@@ -24,8 +24,7 @@ import '../models/frame_id.dart';
 import '../models/fx_plugin_description.dart';
 import '../models/layer.dart';
 import '../models/layer_blend_mode.dart';
-import '../models/layer_effect.dart'
-    show EffectId, LayerEffect;
+import '../models/layer_effect.dart' show EffectId;
 import '../models/layer_folder.dart'
     show LayerFolderIndex, attachFolderLevelsAbove;
 import '../models/layer_id.dart';
@@ -74,6 +73,7 @@ import 'panel_picture_paint.dart' show panelBandHeight;
 import 'storyboard_cut_blocks_painter.dart';
 import 'storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
 import 'storyboard_layer_policy.dart';
+import '../models/cel_rekey.dart' show CelPictureMove;
 import '../models/storyboard_timeline_layout.dart';
 import '../models/storyboard_video_row_name.dart';
 export '../models/storyboard_video_row_name.dart' show storyboardVideoRowName;
@@ -397,11 +397,12 @@ part 'storyboard/storyboard_folded_row.dart';
 /// [seSlot] is the slot of an S row, which its run is found by; null for
 /// every other row.
 ///
-/// [standRow] is the address you can STAND on when the row is neither of
-/// those — a CONTE row of the track ([trackConteRowId], I-73): its cells
-/// are its cuts' own, selected inside a cut on the cut's own axis, so no
-/// track-axis select-drag lands its head on it and it keeps no [row]
-/// (유저 2026-10-08: the sweep across cuts is for later).
+/// [standRow] is the address you can STAND on when the row is one the
+/// track MINTS (`mintedTrackRowId`) — a conte row, the camera row, the
+/// words row. The CAMERA row's cells are its cuts' own, so no track-axis
+/// select-drag lands its head on it and it keeps no [row]
+/// (I-73-cross-cut-sweep-Q3); the conte rows and the words row are rows of
+/// the track's band and keep both.
 ///
 /// [display] is the row as the timeline's rail holds one: a lane — its
 /// carrier and the lane — which is what a header graph seats
@@ -4447,20 +4448,17 @@ MediaAssetDropTarget _storyboardRowDropTarget({
 /// in.
 TimelineFrameRangeGestureLayer _storyboardRowRangeGestureLayer({
   required Key key,
-  required Layer layer,
+  required LayerRowAddress row,
   required TimelineFrameGeometryHandle geometry,
   required double crossAxisExtent,
   required _StoryboardBand band,
   _PointerRowsAt? pointerRowsAt,
 }) => TimelineFrameRangeGestureLayer(
   key: key,
-  row: LayerRowAddress(layer.id),
+  row: row,
   geometry: geometry,
   crossAxisExtent: crossAxisExtent,
-  callbacks: band.callbacksOn(
-    LayerRowAddress(layer.id),
-    pointerRowsAt: pointerRowsAt,
-  ),
+  callbacks: band.callbacksOn(row, pointerRowsAt: pointerRowsAt),
 );
 
 /// THE TRACK'S BAND a storyboard row takes part in: what a sweep from the
@@ -4904,7 +4902,7 @@ class _StoryboardTransitionRow extends KeptPiece
           key: ValueKey<String>(
             'storyboard-transition-range-gesture-slot-${layer.id}',
           ),
-          layer: layer,
+          row: LayerRowAddress(layer.id),
           geometry: frameGeometry,
           crossAxisExtent: height,
           band: band,
@@ -5130,7 +5128,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// film, and it built a paper, a waveform, the words, two grips and the
   /// drop places of EVERY sound of the track — 🔬on the AMMI OP the S rows
   /// were a fifth of reopening the storyboard. Its pieces are now the
-  /// window's, each kept while it stands ([_SeRowWindow], F-658).
+  /// window's, each kept while it stands ([_StoryboardRowWindow], F-658).
   @override
   Widget buildKept(BuildContext context) {
     final layer = this.layer;
@@ -5146,9 +5144,28 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   }
 
   /// The pieces of what [_reach] reaches, each kept while it stands
-  /// ([_SeRowWindow]).
+  /// ([_StoryboardRowWindow]).
   Widget _windowed(Layer layer, List<TimelineDrawingBlock> blocks) =>
-      _SeRowWindow(row: this, layer: layer, blocks: blocks);
+      _StoryboardRowWindow<_SeRowReach>(
+        geometry: frameGeometry,
+        bucket: windowBucket,
+        reach: _reach,
+        pieces: (context, reach, keep) {
+          final pass = (
+            layer: layer,
+            blocks: blocks,
+            window: reach.window,
+            nameFrames: reach.nameFrames,
+            keep: keep,
+            readings: TimelineGridLaw.seLinesReadOf(context),
+          );
+          return [
+            ..._contentSpans(context, pass),
+            ..._interactionLayers(context, pass),
+            _warningLayer(context, pass),
+          ];
+        },
+      );
 
   /// What the row's window reads off the live axis: the frames the panel's
   /// window can reach while its offset stays in the bucket — its whole, not
@@ -5438,7 +5455,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     _StoryboardBand band,
   ) => _storyboardRowRangeGestureLayer(
     key: ValueKey<String>('storyboard-se-range-gesture-slot-${layer.id}'),
-    layer: layer,
+    row: LayerRowAddress(layer.id),
     geometry: geometry,
     crossAxisExtent: height,
     band: band,
@@ -5531,12 +5548,12 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   }
 }
 
-/// What an S row's window hands its pieces through ([_SeRowWindowState]).
+/// What a row's window hands its pieces through ([_StoryboardRowWindow]).
 typedef _KeepPieces = List<Widget> Function(List<Widget> pieces);
 
-/// One pass of an S row's window ([_SeRowWindowState]): the layer and its
-/// blocks, the frames the window reaches, and what each piece is handed
-/// through.
+/// One pass of an S row's window: the layer and its blocks, the frames the
+/// window reaches, what each piece is handed through, and whether the
+/// blocks show their lines in kana ([TimelineGridLaw.seLinesReadOf]).
 typedef _SeRowPass = ({
   Layer layer,
   List<TimelineDrawingBlock> blocks,
@@ -5554,31 +5571,47 @@ typedef _SeRowReach = ({
   int nameFrames,
 });
 
-/// THE PIECES OF AN S ROW'S WINDOW (F-658): those of the frames [row]'s
-/// window reaches off the live axis, each handed back as it was built while
-/// it stands on the same frames ([keptWhileSame]) — so a zoom step or a
-/// bucket crossed builds only the pieces of the sounds it brings into the
-/// window, and the axis lays the rest again ([TimelineFrameSpanLayout]).
+/// THE PIECES OF A ROW'S WINDOW (F-658) — an S row's and the words row's:
+/// those of the frames the row's window reaches off the live axis, each
+/// handed back as it was built while it stands on the same frames
+/// ([keptWhileSame]) — so a zoom step or a bucket crossed builds only the
+/// pieces it brings into the window, and the axis lays the rest again
+/// ([TimelineFrameSpanLayout]).
 ///
-/// ↩️The window's pieces were built again whenever it crossed a bucket,
+/// ↩️The S row's were built again whenever the window crossed a bucket,
 /// and with the row at every zoom step, which keyed the row on the zoom:
 /// a conte zoom step built every piece of every S row in view.
-class _SeRowWindow extends StatefulWidget {
-  const _SeRowWindow({
-    required this.row,
-    required this.layer,
-    required this.blocks,
+class _StoryboardRowWindow<R> extends StatefulWidget {
+  const _StoryboardRowWindow({
+    required this.geometry,
+    required this.bucket,
+    required this.reach,
+    required this.pieces,
   });
 
-  final _StoryboardSeRow row;
-  final Layer layer;
-  final List<TimelineDrawingBlock> blocks;
+  /// The axis the window is read off, and the bucket it moves by.
+  final TimelineFrameGeometryHandle geometry;
+  final ValueListenable<int> bucket;
+
+  /// What the row's window reads off the live axis — what [pieces] is
+  /// picked by, comparing by value.
+  final R Function() reach;
+
+  /// The row's layers over what the window reaches, back to front, each
+  /// piece of them handed through the keep.
+  final List<Widget> Function(
+    BuildContext context,
+    R reach,
+    _KeepPieces keep,
+  )
+  pieces;
 
   @override
-  State<_SeRowWindow> createState() => _SeRowWindowState();
+  State<_StoryboardRowWindow<R>> createState() =>
+      _StoryboardRowWindowState<R>();
 }
 
-class _SeRowWindowState extends State<_SeRowWindow> {
+class _StoryboardRowWindowState<R> extends State<_StoryboardRowWindow<R>> {
   /// The pieces as last built, by their keys, with the frames each stood
   /// on — the row's, and so gone with it ([didUpdateWidget]).
   final Map<Key, Kept<TimelineFrameSpanPlacement>> _held = {};
@@ -5587,36 +5620,29 @@ class _SeRowWindowState extends State<_SeRowWindow> {
   final Set<Key> _handed = {};
 
   /// What moves the window: its bucket, and the axis it is read off.
-  late Listenable _moves = _movesOf(widget.row);
+  late Listenable _moves = _movesNow();
 
-  static Listenable _movesOf(_StoryboardSeRow row) =>
-      Listenable.merge([row.windowBucket, row.frameGeometry]);
+  Listenable _movesNow() => Listenable.merge([widget.bucket, widget.geometry]);
 
-  /// Whether the blocks show their lines in kana
-  /// ([TimelineGridLaw.seLinesReadOf]) — read where this state stands, so
-  /// a turn lets the pieces kept go ([didChangeDependencies]): a piece is
-  /// kept by where it stands, and a line shown otherwise stands there too.
-  bool? _readings;
-
+  /// 🚨What a piece reads off the tree — the theme, the way an SE line is
+  /// shown ([TimelineGridLaw.seLinesReadOf]) — it reads where this state
+  /// stands ([build]), so a turn of it lets the pieces kept go: a piece is
+  /// kept by where it stands, and one shown otherwise stands there too.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final readings = TimelineGridLaw.seLinesReadOf(context);
-    if (readings != _readings) {
-      _readings = readings;
-      _held.clear();
-    }
+    _held.clear();
   }
 
   @override
-  void didUpdateWidget(_SeRowWindow oldWidget) {
+  void didUpdateWidget(_StoryboardRowWindow<R> oldWidget) {
     super.didUpdateWidget(oldWidget);
     // The row is built again only when what it shows changed, and every
     // piece is built from that.
     _held.clear();
-    if (!identical(oldWidget.row.windowBucket, widget.row.windowBucket) ||
-        !identical(oldWidget.row.frameGeometry, widget.row.frameGeometry)) {
-      _moves = _movesOf(widget.row);
+    if (!identical(oldWidget.bucket, widget.bucket) ||
+        !identical(oldWidget.geometry, widget.geometry)) {
+      _moves = _movesNow();
     }
   }
 
@@ -5625,6 +5651,12 @@ class _SeRowWindowState extends State<_SeRowWindow> {
   List<Widget> _keep(List<Widget> pieces) => [
     for (final piece in pieces) _kept(piece),
   ];
+
+  /// 🚨THE SPAN WEARS ITS PIECE'S KEY: a layer's children are told apart by
+  /// theirs, and one that leaves the front of the window left every span
+  /// after it handed the next one's piece — each thrown away and made anew.
+  /// 🔬1500 cuts on the Surface (12-24): three cuts deleted held the UI
+  /// thread 1.6 s, 1.1 of it letting the thrown away go.
 
   Widget _kept(Widget piece) {
     if (piece is! TimelineFrameSpan) {
@@ -5635,10 +5667,21 @@ class _SeRowWindowState extends State<_SeRowWindow> {
       return piece;
     }
     _handed.add(key);
-    return keptWhileSame(_held, key, piece.placement, () => piece);
+    return keptWhileSame(
+      _held,
+      key,
+      piece.placement,
+      () => piece.key != null
+          ? piece
+          : TimelineFrameSpan(
+              key: ValueKey<Key>(key),
+              placement: piece.placement,
+              child: piece.child,
+            ),
+    );
   }
 
-  /// 🚨BUILT BY WHAT IT READS OFF THE AXIS ([_StoryboardSeRow._reach]), not
+  /// 🚨BUILT BY WHAT IT READS OFF THE AXIS ([_StoryboardRowWindow.reach]), not
   /// by every word of the axis: a pixel of the rail splitter moves the
   /// view's breadth, and the window rounds a breadth to the spans it
   /// reaches (storyboard-strips-build-on-every-view-pixel, 10-30) — so a
@@ -5647,27 +5690,13 @@ class _SeRowWindowState extends State<_SeRowWindow> {
   /// built the row's press, range gesture and wash again
   /// (a_rail_step_builds_no_row_test).
   @override
-  Widget build(BuildContext context) => SlicedListenableBuilder<_SeRowReach>(
+  Widget build(BuildContext context) => SlicedListenableBuilder<R>(
     listenable: _moves,
-    slice: widget.row._reach,
-    builder: (context, reach) {
-      final row = widget.row;
-      final pass = (
-        layer: widget.layer,
-        blocks: widget.blocks,
-        window: reach.window,
-        nameFrames: reach.nameFrames,
-        keep: _keep,
-        readings: _readings!,
-      );
+    slice: () => widget.reach(),
+    // ⚠️This state's context, not the builder's ([didChangeDependencies]).
+    builder: (_, reach) {
       _handed.clear();
-      final pieces = Stack(
-        children: [
-          ...row._contentSpans(context, pass),
-          ...row._interactionLayers(context, pass),
-          row._warningLayer(context, pass),
-        ],
-      );
+      final pieces = Stack(children: widget.pieces(context, reach, _keep));
       _held.removeWhere((key, _) => !_handed.contains(key));
       return pieces;
     },

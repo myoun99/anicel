@@ -14,7 +14,8 @@ import '../theme/app_theme.dart';
 import '../timeline/layer_label_controls.dart'
     show layerStepLabel;
 import '../widgets/app_window.dart';
-import '../widgets/number_pad.dart' show NumberPadField;
+import '../widgets/number_pad_field.dart';
+import '../widgets/value_hands.dart' show ValuePencil;
 import '../text/app_strings.dart';
 import '../text/label_words_scope.dart';
 import '../text/model_vocabulary.dart' show LayerMarkWords;
@@ -1439,20 +1440,19 @@ class ExportSequenceNamingModule extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        SizedBox(
-          width: 64,
-          child: _DigitsField(
-            keyValue: 'export-naming-digits-field',
-            digits: naming.digits,
-            enabled: enabled,
-            onChanged: (digits) => onChanged(naming.copyWith(digits: digits)),
-          ),
+        _DigitsField(
+          keyValue: 'export-naming-digits-field',
+          digits: naming.digits,
+          enabled: enabled,
+          onChanged: (digits) => onChanged(naming.copyWith(digits: digits)),
         ),
       ],
     );
   }
 }
 
+/// How many digits a name's number is written in: one box wherever it is
+/// asked, as wide as its number and the pencil beside it.
 class _DigitsField extends StatefulWidget {
   const _DigitsField({
     required this.digits,
@@ -1483,19 +1483,21 @@ class _DigitsFieldState extends State<_DigitsField> {
 
   @override
   Widget build(BuildContext context) {
-    return AppWindowField(
-      label: AppText.strings.exDigits,
-      // Typed on the number pad under the box (F-683-Q1 b).
-      child: NumberPadField(
-        keyValue: widget.keyValue,
-        controller: _controller,
-        enabled: widget.enabled,
-        onChanged: (value) {
-          final parsed = halfWidthInt(value);
-          if (parsed != null) {
-            widget.onChanged(parsed);
-          }
-        },
+    return SizedBox(
+      width: 64 + ValuePencil.reach,
+      child: AppWindowField(
+        label: AppText.strings.exDigits,
+        child: NumberPadField(
+          keyValue: widget.keyValue,
+          controller: _controller,
+          enabled: widget.enabled,
+          onChanged: (value) {
+            final parsed = halfWidthInt(value);
+            if (parsed != null) {
+              widget.onChanged(parsed);
+            }
+          },
+        ),
       ),
     );
   }
@@ -1791,15 +1793,12 @@ class ExportCelNamingModule extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            SizedBox(
-              width: 64,
-              child: _DigitsField(
-                keyValue: 'export-cel-digits-field',
-                digits: naming.frameDigits,
-                enabled: enabled,
-                onChanged: (digits) =>
-                    onChanged(naming.copyWith(frameDigits: digits)),
-              ),
+            _DigitsField(
+              keyValue: 'export-cel-digits-field',
+              digits: naming.frameDigits,
+              enabled: enabled,
+              onChanged: (digits) =>
+                  onChanged(naming.copyWith(frameDigits: digits)),
             ),
             const SizedBox(width: 8),
             Expanded(

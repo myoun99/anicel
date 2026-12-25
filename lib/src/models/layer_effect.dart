@@ -13,6 +13,7 @@ import 'fx_plugin_description.dart';
 import 'fx_plugin_run.dart';
 import 'layer_id.dart';
 import 'mask_outline.dart';
+import 'project_frame_rate.dart';
 import 'property_track.dart';
 import 'string_id.dart';
 import 'unread_json.dart';
@@ -62,9 +63,6 @@ final class EffectId extends StringId {
 /// SECOND answer under one effect (AE ships both and documents that their
 /// results differ, which is the thing this list exists to avoid).
 ///
-/// Levels/curves and glow are the natural next entries; both need a lookup
-/// table or a second pass, which is a later slice — not a different model.
-///
 /// 🚨THE EFFECT-KIND CAPABILITY TABLE — `LayerKind`'s law (audit round 8):
 /// every question the app asks about a kind is a COLUMN, and every kind
 /// answers it in its own declaration as a REQUIRED named parameter, so a new
@@ -75,6 +73,74 @@ final class EffectId extends StringId {
 /// COLUMNS: [drawsItsOwnPicture], [isBasic] and [staysOnItsRow] hold the
 /// same trues and name three facts.
 enum EffectKind {
+  /// AE's Black & White: each colour a grey, by how much of the six colours
+  /// it is asked for (`BlackAndWhite`) — laid in Tint Color's hue where Tint
+  /// is on. Its first values are AE's, which take the colour out as it is
+  /// added.
+  blackAndWhite(
+    'blackAndWhite',
+    label: 'Black & White',
+    parameters: [
+      EffectParameterSpec(
+        id: 'greyReds',
+        label: 'Reds',
+        defaultValue: 40,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec(
+        id: 'greyYellows',
+        label: 'Yellows',
+        defaultValue: 60,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec(
+        id: 'greyGreens',
+        label: 'Greens',
+        defaultValue: 40,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec(
+        id: 'greyCyans',
+        label: 'Cyans',
+        defaultValue: 60,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec(
+        id: 'greyBlues',
+        label: 'Blues',
+        defaultValue: 20,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec(
+        id: 'greyMagentas',
+        label: 'Magentas',
+        defaultValue: 80,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec.flag(id: 'greyIsTinted', label: 'Tint'),
+      EffectParameterSpec.color(
+        id: 'greyTintColor',
+        label: 'Tint Color',
+        defaultValue: 0xFFE1D3B3,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   brightnessContrast(
     'brightnessContrast',
     label: 'Brightness & Contrast',
@@ -282,6 +348,457 @@ enum EffectKind {
     filtersSound: false,
     category: EffectCategory.colorCorrection,
   ),
+
+  /// AE's Channel Mixer: each of red, green and blue so many percent of the
+  /// three and of a constant — or, by its Monochrome, the three all what red
+  /// comes to (`mixedChannelsMatrix`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — of its fourth bundle, with Fast Box Blur; their names, ranges
+  /// and first values are AE's.
+  channelMixer(
+    'channelMixer',
+    label: 'Channel Mixer',
+    parameters: [
+      EffectParameterSpec(
+        id: 'mixRedRed',
+        label: 'Red-Red',
+        defaultValue: 100,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixRedGreen',
+        label: 'Red-Green',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixRedBlue',
+        label: 'Red-Blue',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixRedConstant',
+        label: 'Red-Const',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixGreenRed',
+        label: 'Green-Red',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixGreenGreen',
+        label: 'Green-Green',
+        defaultValue: 100,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixGreenBlue',
+        label: 'Green-Blue',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixGreenConstant',
+        label: 'Green-Const',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixBlueRed',
+        label: 'Blue-Red',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixBlueGreen',
+        label: 'Blue-Green',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixBlueBlue',
+        label: 'Blue-Blue',
+        defaultValue: 100,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixBlueConstant',
+        label: 'Blue-Const',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec.flag(id: 'monochrome', label: 'Monochrome'),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Color Balance: what is dark, between and light of red, of green
+  /// and of blue taken up or down, each on its own (`BalanceCurve`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — of its third bundle, the colour effects left: this, Exposure
+  /// and Gamma/Pedestal/Gain, whose names and first values are AE's and
+  /// whose laws were read off what it drew.
+  colorBalance(
+    'colorBalance',
+    label: 'Color Balance',
+    parameters: [
+      EffectParameterSpec(
+        id: 'shadowRedBalance',
+        label: 'Shadow Red Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'shadowGreenBalance',
+        label: 'Shadow Green Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'shadowBlueBalance',
+        label: 'Shadow Blue Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'midtoneRedBalance',
+        label: 'Midtone Red Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'midtoneGreenBalance',
+        label: 'Midtone Green Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'midtoneBlueBalance',
+        label: 'Midtone Blue Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'highlightRedBalance',
+        label: 'Highlight Red Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'highlightGreenBalance',
+        label: 'Highlight Green Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'highlightBlueBalance',
+        label: 'Highlight Blue Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec.flag(
+        id: 'preserveLuminosity',
+        label: 'Preserve Luminosity',
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Color Balance (HLS): every colour's hue turned, its lightness
+  /// taken to white or to black and its saturation up or down, in HLS
+  /// (`HlsChange.moved`) — a grey stays one.
+  colorBalanceHls(
+    'colorBalanceHls',
+    label: 'Color Balance (HLS)',
+    parameters: [
+      EffectParameterSpec(
+        id: 'hlsHue',
+        label: 'Hue',
+        defaultValue: 0,
+        minimum: -1800,
+        maximum: 1800,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'hlsLightness',
+        label: 'Lightness',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'hlsSaturation',
+        label: 'Saturation',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Exposure: a picture's light made more or less, in stops, with an
+  /// Offset over it and bent by a Gamma Correction (`ExposureCurve`) — the
+  /// Master's three for red, green and blue alike, or each channel's own.
+  ///
+  /// Its Exposure goes 20 stops either way, not AE's 100: twenty take the
+  /// darkest a byte can tell to white, and white to under a byte's one.
+  exposure(
+    'exposure',
+    label: 'Exposure',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'exposureChannels',
+        label: 'Channels',
+        choices: [
+          EffectChoice(id: 'masterChannel', label: 'Master'),
+          EffectChoice(id: 'individualChannels', label: 'Individual Channels'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'masterExposure',
+        label: 'Exposure',
+        defaultValue: 0,
+        minimum: -20,
+        maximum: 20,
+      ),
+      EffectParameterSpec(
+        id: 'masterOffset',
+        label: 'Offset',
+        defaultValue: 0,
+        minimum: -2,
+        maximum: 2,
+      ),
+      EffectParameterSpec(
+        id: 'masterGammaCorrection',
+        label: 'Gamma Correction',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'redExposure',
+        label: 'Red Exposure',
+        defaultValue: 0,
+        minimum: -20,
+        maximum: 20,
+      ),
+      EffectParameterSpec(
+        id: 'redOffset',
+        label: 'Red Offset',
+        defaultValue: 0,
+        minimum: -2,
+        maximum: 2,
+      ),
+      EffectParameterSpec(
+        id: 'redGammaCorrection',
+        label: 'Red Gamma Correction',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'greenExposure',
+        label: 'Green Exposure',
+        defaultValue: 0,
+        minimum: -20,
+        maximum: 20,
+      ),
+      EffectParameterSpec(
+        id: 'greenOffset',
+        label: 'Green Offset',
+        defaultValue: 0,
+        minimum: -2,
+        maximum: 2,
+      ),
+      EffectParameterSpec(
+        id: 'greenGammaCorrection',
+        label: 'Green Gamma Correction',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'blueExposure',
+        label: 'Blue Exposure',
+        defaultValue: 0,
+        minimum: -20,
+        maximum: 20,
+      ),
+      EffectParameterSpec(
+        id: 'blueOffset',
+        label: 'Blue Offset',
+        defaultValue: 0,
+        minimum: -2,
+        maximum: 2,
+      ),
+      EffectParameterSpec(
+        id: 'blueGammaCorrection',
+        label: 'Blue Gamma Correction',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec.flag(
+        id: 'bypassLinearLight',
+        label: 'Bypass Linear Light Conversion',
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Gamma/Pedestal/Gain: what black and white of red, of green and of
+  /// blue go to, a Gamma between them, and the dark lifted by a Black
+  /// Stretch (`PedestalCurve`).
+  ///
+  /// AE's Gamma goes to 32,000 and its other two as far either way; here a
+  /// gamma goes as far as [exposure]'s, and the others five times the
+  /// whole.
+  gammaPedestalGain(
+    'gammaPedestalGain',
+    label: 'Gamma/Pedestal/Gain',
+    parameters: [
+      EffectParameterSpec(
+        id: 'blackStretch',
+        label: 'Black Stretch',
+        defaultValue: 1,
+        minimum: 1,
+        maximum: 4,
+      ),
+      EffectParameterSpec(
+        id: 'redGamma',
+        label: 'Red Gamma',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'redPedestal',
+        label: 'Red Pedestal',
+        defaultValue: 0,
+        minimum: -5,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'redGain',
+        label: 'Red Gain',
+        defaultValue: 1,
+        minimum: -5,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'greenGamma',
+        label: 'Green Gamma',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'greenPedestal',
+        label: 'Green Pedestal',
+        defaultValue: 0,
+        minimum: -5,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'greenGain',
+        label: 'Green Gain',
+        defaultValue: 1,
+        minimum: -5,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'blueGamma',
+        label: 'Blue Gamma',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'bluePedestal',
+        label: 'Blue Pedestal',
+        defaultValue: 0,
+        minimum: -5,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'blueGain',
+        label: 'Blue Gain',
+        defaultValue: 1,
+        minimum: -5,
+        maximum: 5,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   // 🗣️I-132-Q4 (유저 2026-10-27): 「이름 · 범위만 AE 에 맞추고 식은 지금대로」
   // — the names and ranges are AE's Hue/Saturation (Adobe's help, read
   // 2026-10-27: Master Hue −180…180, Master Saturation and Lightness
@@ -321,6 +838,489 @@ enum EffectKind {
     staysOnItsRow: false,
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Invert: what its Channel names of every colour turned over — red,
+  /// green and blue, or one of them, HLS or a part of it, YIQ or a part of
+  /// it, or the alpha, which shows what is clear. Blend With Original of
+  /// what was is kept.
+  ///
+  /// Its names, menu and first values are AE's: it inverts as it is added.
+  invert(
+    'invert',
+    label: 'Invert',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'invertChannel',
+        label: 'Channel',
+        choices: [
+          EffectChoice(id: 'rgb', label: 'RGB'),
+          EffectChoice(id: 'red', label: 'Red'),
+          EffectChoice(id: 'green', label: 'Green'),
+          EffectChoice(id: 'blue', label: 'Blue'),
+          EffectChoice(id: 'hls', label: 'HLS'),
+          EffectChoice(id: 'hue', label: 'Hue'),
+          EffectChoice(id: 'lightness', label: 'Lightness'),
+          EffectChoice(id: 'saturation', label: 'Saturation'),
+          EffectChoice(id: 'yiq', label: 'YIQ'),
+          EffectChoice(id: 'luminance', label: 'Luminance'),
+          EffectChoice(
+            id: 'inPhaseChrominance',
+            label: 'In Phase Chrominance',
+          ),
+          EffectChoice(
+            id: 'quadratureChrominance',
+            label: 'Quadrature Chrominance',
+          ),
+          EffectChoice(id: 'alpha', label: 'Alpha'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'invertBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.channel,
+  ),
+
+  /// AE's Minimax: each pixel the most, or the least, of the square about
+  /// it — a line made thicker or thinner —, of the channels it names
+  /// (`ExtremeSquare`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — of its fourth bundle, with Mosaic; their names, ranges and
+  /// first values are AE's, but a radius past 500.
+  minimax(
+    'minimax',
+    label: 'Minimax',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'minimaxOperation',
+        label: 'Operation',
+        choices: [
+          EffectChoice(id: 'minimum', label: 'Minimum'),
+          EffectChoice(id: 'maximum', label: 'Maximum'),
+          EffectChoice(id: 'minimumThenMaximum', label: 'Minimum Then Maximum'),
+          EffectChoice(id: 'maximumThenMinimum', label: 'Maximum Then Minimum'),
+        ],
+        defaultValue: 1,
+      ),
+      EffectParameterSpec(
+        id: 'minimaxRadius',
+        label: 'Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.choice(
+        id: 'minimaxChannel',
+        label: 'Channel',
+        choices: [
+          EffectChoice(id: 'color', label: 'Color'),
+          EffectChoice(id: 'alphaAndColor', label: 'Alpha and Color'),
+          EffectChoice(id: 'red', label: 'Red'),
+          EffectChoice(id: 'green', label: 'Green'),
+          EffectChoice(id: 'blue', label: 'Blue'),
+          EffectChoice(id: 'alpha', label: 'Alpha'),
+        ],
+      ),
+      EffectParameterSpec.choice(
+        id: 'minimaxDirection',
+        label: 'Direction',
+        choices: _blurWays,
+      ),
+      EffectParameterSpec.flag(
+        id: 'dontShrinkEdges',
+        label: "Don't Shrink Edges",
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'minimaxRadius',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.channel,
+  ),
+
+  /// AE's Shift Channels: the alpha, the red, the green and the blue each
+  /// taken from another, or from what the colour is as a whole
+  /// (`ChannelShift`) — each from itself as it is added.
+  shiftChannels(
+    'shiftChannels',
+    label: 'Shift Channels',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'takeAlphaFrom',
+        label: 'Take Alpha From',
+        choices: _channelSources,
+      ),
+      EffectParameterSpec.choice(
+        id: 'takeRedFrom',
+        label: 'Take Red From',
+        choices: _channelSources,
+        defaultValue: 1,
+      ),
+      EffectParameterSpec.choice(
+        id: 'takeGreenFrom',
+        label: 'Take Green From',
+        choices: _channelSources,
+        defaultValue: 2,
+      ),
+      EffectParameterSpec.choice(
+        id: 'takeBlueFrom',
+        label: 'Take Blue From',
+        choices: _channelSources,
+        defaultValue: 3,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.channel,
+  ),
+
+  /// AE's Leave Color: every colour but those like its Color to Leave taken
+  /// to a grey, Amount to Decolor of the way (`ColorChange.leave`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor-Q2 a (유저 2026-12-22): 「첫
+  /// 묶음에서 빼고 나중 목록에 둔다」 — this, the later one. Its names, ranges
+  /// and first values are AE's.
+  leaveColor(
+    'leaveColor',
+    label: 'Leave Color',
+    parameters: [
+      EffectParameterSpec(
+        id: 'amountToDecolor',
+        label: 'Amount to Decolor',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.color(
+        id: 'colorToLeave',
+        label: 'Color To Leave',
+        defaultValue: 0xFFFF0000,
+      ),
+      EffectParameterSpec(
+        id: 'leaveTolerance',
+        label: 'Tolerance',
+        defaultValue: 15,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'edgeSoftness',
+        label: 'Edge Softness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.choice(
+        id: 'matchColors',
+        label: 'Match Colors',
+        choices: [
+          EffectChoice(id: 'usingRgb', label: 'Using RGB'),
+          EffectChoice(id: 'usingHue', label: 'Using Hue'),
+        ],
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'amountToDecolor',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Levels (Individual Controls): what is in from Input Black to
+  /// Input White spread over all there is, bent by Gamma and put from
+  /// Output Black to Output White — red, green and blue together, each of
+  /// the three on its own, and the alpha (`ChannelTables.levels`), a
+  /// channel's five values by [LevelsChannel]'s ids.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and first values are AE's, a level 0…255 as an 8-bit
+  /// project shows it. Of AE's two it is the one each of whose values keys,
+  /// and a script may set: the other's are one value of its Histogram.
+  levels(
+    'levels',
+    label: 'Levels',
+    parameters: [
+      EffectParameterSpec(
+        id: 'rgbInputBlack',
+        label: 'Input Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'rgbInputWhite',
+        label: 'Input White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'rgbGamma',
+        label: 'Gamma',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'rgbOutputBlack',
+        label: 'Output Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'rgbOutputWhite',
+        label: 'Output White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'redInputBlack',
+        label: 'Red Input Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'redInputWhite',
+        label: 'Red Input White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'redGamma',
+        label: 'Red Gamma',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'redOutputBlack',
+        label: 'Red Output Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'redOutputWhite',
+        label: 'Red Output White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'greenInputBlack',
+        label: 'Green Input Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'greenInputWhite',
+        label: 'Green Input White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'greenGamma',
+        label: 'Green Gamma',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'greenOutputBlack',
+        label: 'Green Output Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'greenOutputWhite',
+        label: 'Green Output White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'blueInputBlack',
+        label: 'Blue Input Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'blueInputWhite',
+        label: 'Blue Input White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'blueGamma',
+        label: 'Blue Gamma',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'blueOutputBlack',
+        label: 'Blue Output Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'blueOutputWhite',
+        label: 'Blue Output White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'alphaInputBlack',
+        label: 'Alpha Input Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'alphaInputWhite',
+        label: 'Alpha Input White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'alphaGamma',
+        label: 'Alpha Gamma',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'alphaOutputBlack',
+        label: 'Alpha Output Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'alphaOutputWhite',
+        label: 'Alpha Output White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Photo Filter: the light a colour is, through one of AE's twenty
+  /// glasses or one of Color's own, by its Density, and as bright as it was
+  /// where Preserve Luminosity is on (`PhotoFilter`). Its first values are
+  /// AE's, which warm the picture as it is added.
+  photoFilter(
+    'photoFilter',
+    label: 'Photo Filter',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'photoFilterGlass',
+        label: 'Filter',
+        choices: [
+          EffectChoice(id: 'warming85', label: 'Warming Filter (85)'),
+          EffectChoice(id: 'warmingLba', label: 'Warming Filter (LBA)'),
+          EffectChoice(id: 'warming81', label: 'Warming Filter (81)'),
+          EffectChoice(id: 'cooling80', label: 'Cooling Filter (80)'),
+          EffectChoice(id: 'coolingLbb', label: 'Cooling Filter (LBB)'),
+          EffectChoice(id: 'cooling82', label: 'Cooling Filter (82)'),
+          EffectChoice(id: 'redGlass', label: 'Red'),
+          EffectChoice(id: 'orangeGlass', label: 'Orange'),
+          EffectChoice(id: 'yellowGlass', label: 'Yellow'),
+          EffectChoice(id: 'greenGlass', label: 'Green'),
+          EffectChoice(id: 'cyanGlass', label: 'Cyan'),
+          EffectChoice(id: 'blueGlass', label: 'Blue'),
+          EffectChoice(id: 'violetGlass', label: 'Violet'),
+          EffectChoice(id: 'magentaGlass', label: 'Magenta'),
+          EffectChoice(id: 'sepiaGlass', label: 'Sepia'),
+          EffectChoice(id: 'deepRedGlass', label: 'Deep Red'),
+          EffectChoice(id: 'deepBlueGlass', label: 'Deep Blue'),
+          EffectChoice(id: 'deepEmeraldGlass', label: 'Deep Emerald'),
+          EffectChoice(id: 'deepYellowGlass', label: 'Deep Yellow'),
+          EffectChoice(id: 'underwaterGlass', label: 'Underwater'),
+          EffectChoice(id: 'customGlass', label: 'Custom'),
+        ],
+      ),
+      EffectParameterSpec.color(
+        id: 'photoFilterColor',
+        label: 'Color',
+        defaultValue: 0xFFEC8A00,
+      ),
+      EffectParameterSpec(
+        id: 'photoFilterDensity',
+        label: 'Density',
+        defaultValue: 25,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.flag(
+        id: 'preserveLuminosity',
+        label: 'Preserve Luminosity',
+        on: true,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'photoFilterDensity',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
     filtersSound: false,
     category: EffectCategory.colorCorrection,
   ),
@@ -367,6 +1367,355 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Vibrance: a colour made stronger, the more the weaker it is and
+  /// the less a skin's, and its Saturation, which makes every one so
+  /// (`Vibrance`).
+  vibrance(
+    'vibrance',
+    label: 'Vibrance',
+    parameters: [
+      EffectParameterSpec(
+        id: 'vibranceAmount',
+        label: 'Vibrance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'vibranceSaturation',
+        label: 'Saturation',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Bulge: what lies round its centre pushed out as by a ball under it
+  /// — or, its height under 0, drawn in (`MovedAbout.bulge`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — the first of its fifth bundle, with Spherize and Twirl; their
+  /// names, ranges and first values are AE's. Left out, of those it has: the
+  /// Antialiasing a quality of AE's own asks for.
+  bulge(
+    'bulge',
+    label: 'Bulge',
+    parameters: [
+      EffectParameterSpec(
+        id: 'bulgeWidth',
+        label: 'Horizontal Radius',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 8000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'bulgeDown',
+        label: 'Vertical Radius',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 8000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.point(id: 'bulgeCenter', label: 'Bulge Center'),
+      EffectParameterSpec(
+        id: 'bulgeHeight',
+        label: 'Bulge Height',
+        defaultValue: 1,
+        minimum: -4,
+        maximum: 4,
+      ),
+      EffectParameterSpec(
+        id: 'taperRadius',
+        label: 'Taper Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 8000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(id: 'pinAllEdges', label: 'Pin All Edges'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Optics Compensation: the picture bent as by a lens, or made
+  /// straight again (`MovedAbout.lens`). Left out: Optimal Pixels, another
+  /// way to share out what is lost, and Resize — a picture here goes on past
+  /// its paper, so none is cut off by a layer's edge to grow.
+  opticsCompensation(
+    'opticsCompensation',
+    label: 'Optics Compensation',
+    parameters: [
+      EffectParameterSpec(
+        id: 'fieldOfView',
+        label: 'Field Of View (FOV)',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 179.99,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.flag(
+        id: 'reverseLensDistortion',
+        label: 'Reverse Lens Distortion',
+      ),
+      EffectParameterSpec.choice(
+        id: 'fovOrientation',
+        label: 'FOV Orientation',
+        choices: [
+          EffectChoice(id: 'horizontal', label: 'Horizontal'),
+          EffectChoice(id: 'vertical', label: 'Vertical'),
+          EffectChoice(id: 'diagonal', label: 'Diagonal'),
+        ],
+      ),
+      EffectParameterSpec.point(id: 'viewCenter', label: 'View Center'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Ripple: rings that run out from a centre, less and less to its
+  /// radius (`MovedAbout.ripple`), at its Wave Speed ([running]).
+  ripple(
+    'ripple',
+    label: 'Ripple',
+    parameters: [
+      EffectParameterSpec(
+        id: 'rippleRadius',
+        label: 'Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.point(id: 'rippleCenter', label: 'Center of Ripple'),
+      EffectParameterSpec.choice(
+        id: 'rippleConversion',
+        label: 'Type of Conversion',
+        choices: [
+          EffectChoice(id: 'asymmetric', label: 'Asymmetric'),
+          EffectChoice(id: 'symmetric', label: 'Symmetric'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'rippleSpeed',
+        label: 'Wave Speed',
+        defaultValue: 1,
+        minimum: -15,
+        maximum: 15,
+        holds: true,
+      ),
+      EffectParameterSpec(
+        id: 'rippleWidth',
+        label: 'Wave Width',
+        defaultValue: 20,
+        minimum: 2,
+        maximum: 100,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'rippleHeight',
+        label: 'Wave Height',
+        defaultValue: 20,
+        minimum: 0,
+        maximum: 400,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'ripplePhase',
+        label: 'Ripple Phase',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+    ],
+    strength: 'rippleRadius',
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Spherize: what lies round its centre laid round a ball
+  /// (`MovedAbout.spherize`).
+  spherize(
+    'spherize',
+    label: 'Spherize',
+    parameters: [
+      EffectParameterSpec(
+        id: 'sphereRadius',
+        label: 'Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 2500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.point(id: 'sphereCenter', label: 'Center of Sphere'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'sphereRadius',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Twirl: what lies round its centre turned about it, most at the
+  /// centre and none at its radius (`MovedAbout.twirl`).
+  twirl(
+    'twirl',
+    label: 'Twirl',
+    parameters: [
+      EffectParameterSpec(
+        id: 'twirlAngle',
+        label: 'Angle',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'twirlRadius',
+        label: 'Twirl Radius',
+        defaultValue: 30,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.point(id: 'twirlCenter', label: 'Twirl Center'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Wave Warp: waves that go one way over the picture, each pixel
+  /// drawn to the side by as much (`MovedAbout.wave`), at its Wave Speed
+  /// ([running]). Left out: the Antialiasing a quality of AE's own asks for.
+  waveWarp(
+    'waveWarp',
+    label: 'Wave Warp',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'waveType',
+        label: 'Wave Type',
+        choices: [
+          EffectChoice(id: 'sine', label: 'Sine'),
+          EffectChoice(id: 'squareWave', label: 'Square'),
+          EffectChoice(id: 'triangle', label: 'Triangle'),
+          EffectChoice(id: 'sawtooth', label: 'Sawtooth'),
+          EffectChoice(id: 'circle', label: 'Circle'),
+          EffectChoice(id: 'semicircle', label: 'Semicircle'),
+          EffectChoice(id: 'uncircle', label: 'Uncircle'),
+          EffectChoice(id: 'noise', label: 'Noise'),
+          EffectChoice(id: 'smoothNoise', label: 'Smooth Noise'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'waveHeight',
+        label: 'Wave Height',
+        defaultValue: 10,
+        minimum: -32000,
+        maximum: 32000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'waveWidth',
+        label: 'Wave Width',
+        defaultValue: 40,
+        minimum: 1,
+        maximum: 32000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'waveDirection',
+        label: 'Direction',
+        defaultValue: 90,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'waveSpeed',
+        label: 'Wave Speed',
+        defaultValue: 1,
+        minimum: -100,
+        maximum: 100,
+        holds: true,
+      ),
+      EffectParameterSpec.choice(
+        id: 'wavePinning',
+        label: 'Pinning',
+        choices: [
+          EffectChoice(id: 'none', label: 'None'),
+          EffectChoice(id: 'allEdges', label: 'All Edges'),
+          EffectChoice(id: 'center', label: 'Center'),
+          EffectChoice(id: 'leftEdge', label: 'Left Edge'),
+          EffectChoice(id: 'topEdge', label: 'Top Edge'),
+          EffectChoice(id: 'rightEdge', label: 'Right Edge'),
+          EffectChoice(id: 'bottomEdge', label: 'Bottom Edge'),
+          EffectChoice(id: 'horizontalEdges', label: 'Horizontal Edges'),
+          EffectChoice(id: 'verticalEdges', label: 'Vertical Edges'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'wavePhase',
+        label: 'Phase',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
   /// AE's Fill: whatever is drawn, all of it in one Color, as opaque as its
   /// Opacity leaves it — what it fills shows through at none. Red to begin
   /// with, as AE's.
@@ -404,6 +1753,73 @@ enum EffectKind {
     category: EffectCategory.generate,
   ),
 
+  /// AE's Gradient Ramp: whatever is drawn, in a colour that goes from the
+  /// one at Start of Ramp to the one at End of Ramp — straight along the way
+  /// between them or all round the first — and as much of the picture's own
+  /// colour as Blend With Original says (`ColorGradient`). It starts at the
+  /// top of the paper and ends at its bottom, as AE's; Ramp Scatter breaks
+  /// its bands up, each pixel's colour read some pixels off.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」.
+  gradientRamp(
+    'gradientRamp',
+    label: 'Gradient Ramp',
+    parameters: [
+      EffectParameterSpec.point(
+        id: 'rampStart',
+        label: 'Start of Ramp',
+        restsAt: (x: 0.5, y: 0),
+      ),
+      EffectParameterSpec.color(
+        id: 'rampStartColor',
+        label: 'Start Color',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec.point(
+        id: 'rampEnd',
+        label: 'End of Ramp',
+        restsAt: (x: 0.5, y: 1),
+      ),
+      EffectParameterSpec.color(
+        id: 'rampEndColor',
+        label: 'End Color',
+        defaultValue: 0xFFFFFFFF,
+      ),
+      EffectParameterSpec.choice(
+        id: 'rampShape',
+        label: 'Ramp Shape',
+        choices: [
+          EffectChoice(id: 'linearRamp', label: 'Linear Ramp'),
+          EffectChoice(id: 'radialRamp', label: 'Radial Ramp'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'rampScatter',
+        label: 'Ramp Scatter',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 512,
+      ),
+      EffectParameterSpec(
+        id: 'rampBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
   /// AE's Gaussian Blur: `blurriness` each way along its `blurDimensions`.
   ///
   /// 🗣️I-132-Q3 (유저 2026-10-27): 「가우시안 · 방향 · 방사형 · 카메라 렌즈」 —
@@ -424,18 +1840,7 @@ enum EffectKind {
         maximum: 500,
         unit: EffectParameterUnit.pixels,
       ),
-      EffectParameterSpec.choice(
-        id: 'blurDimensions',
-        label: 'Blur Dimensions',
-        choices: [
-          EffectChoice(
-            id: 'horizontalAndVertical',
-            label: 'Horizontal and Vertical',
-          ),
-          EffectChoice(id: 'horizontal', label: 'Horizontal'),
-          EffectChoice(id: 'vertical', label: 'Vertical'),
-        ],
-      ),
+      _blurDimensionsSpec,
       // Past the paper's edge the blur reads the edge's own pixels, and
       // what it draws stays on the paper — 🗣️I-132-Q14 (유저 2026-10-28):
       // the edge is the paper's (canvas's), on a layer and a folder alike,
@@ -704,6 +2109,76 @@ enum EffectKind {
     category: EffectCategory.blurAndSharpen,
   ),
 
+  /// AE's Fast Box Blur: every pixel the mean of the box about it, laid
+  /// `iterations` times over (`BoxBlur`) — three as it is added, near a
+  /// Gaussian, and one a plain box.
+  ///
+  /// Its radius goes as far as the other blurs' here, its iterations as far
+  /// as AE's. Its Border Type is the menu every blur has, off as theirs is.
+  fastBoxBlur(
+    'fastBoxBlur',
+    label: 'Fast Box Blur',
+    parameters: [
+      EffectParameterSpec(
+        id: 'blurRadius',
+        label: 'Blur Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'iterations',
+        label: 'Iterations',
+        defaultValue: 3,
+        minimum: 1,
+        maximum: 50,
+      ),
+      _blurDimensionsSpec,
+      blurEdgeSpec,
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'blurRadius',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
+  ),
+
+  /// AE's Sharpen: every pixel taken from the four beside it
+  /// (`RoundLaw.sharpen`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — of its fourth bundle, with Color Emboss, Emboss and Find
+  /// Edges; their names, ranges and first values are AE's.
+  sharpen(
+    'sharpen',
+    label: 'Sharpen',
+    parameters: [
+      EffectParameterSpec(
+        id: 'sharpenAmount',
+        label: 'Sharpen Amount',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 4000,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'sharpenAmount',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
+  ),
+
   /// THE colour key: its Key Operation erases every pixel within the
   /// tolerance of the key colour (Key Colors), or gives back what the keys
   /// before it erased of those (Keep Colors) — AE's Linear Color Key
@@ -851,6 +2326,192 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
+  /// AE's Simple Choker: the picture shrunk by Choke Matte, or grown where
+  /// it is under 0 — by what its blurred alpha makes between two levels
+  /// (`SimpleChoke`, which has why there is no View).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and first value are AE's.
+  simpleChoker(
+    'simpleChoker',
+    label: 'Simple Choker',
+    parameters: [
+      EffectParameterSpec(
+        id: 'chokeMatte',
+        label: 'Choke Matte',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.matte,
+  ),
+
+  /// AE's Noise: each pixel's colour thrown up or down by a number of its
+  /// own, half of Amount of Noise at the most each way and no farther than
+  /// black or white — each channel by one of its own with Use Color Noise
+  /// (`ColorNoise`, which has why there is no Clipping). Another grain at
+  /// every frame its [LayerEffect.basis] reads, as AE's is at every frame.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and first values are AE's.
+  noise(
+    'noise',
+    label: 'Noise',
+    parameters: [
+      EffectParameterSpec(
+        id: 'noiseAmount',
+        label: 'Amount of Noise',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.flag(
+        id: 'useColorNoise',
+        label: 'Use Color Noise',
+        on: true,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'noiseAmount',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.noiseAndGrain,
+  ),
+
+  /// AE's Drop Shadow: one colour under the picture, fallen Distance pixels
+  /// from it along Direction — up at 0, and clockwise — and blurred by
+  /// Softness; with Shadow Only, that alone (`DropShadow`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and first values are AE's, its opacity in the
+  /// percent AE shows it in.
+  dropShadow(
+    'dropShadow',
+    label: 'Drop Shadow',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'shadowColor',
+        label: 'Shadow Color',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec(
+        id: 'shadowOpacity',
+        label: 'Opacity',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'shadowDirection',
+        label: 'Direction',
+        defaultValue: 135,
+        minimum: -1800,
+        maximum: 1800,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'shadowDistance',
+        label: 'Distance',
+        defaultValue: 5,
+        minimum: 0,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'shadowSoftness',
+        label: 'Softness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 1000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(id: 'shadowOnly', label: 'Shadow Only'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.perspective,
+  ),
+
+  /// AE's Color Emboss: the picture's own colours, lit where it changes
+  /// towards a light and darkened where it changes away from one
+  /// (`RoundLaw.emboss`).
+  colorEmboss(
+    'colorEmboss',
+    label: 'Color Emboss',
+    parameters: _embossSpecs,
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// AE's Emboss: [colorEmboss]' light and dark on a middle grey.
+  emboss(
+    'emboss',
+    label: 'Emboss',
+    parameters: _embossSpecs,
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// AE's Find Edges: how steep the picture is at each pixel, dark on white
+  /// — or, inverted, light on black (`RoundLaw.edges`).
+  findEdges(
+    'findEdges',
+    label: 'Find Edges',
+    parameters: [
+      EffectParameterSpec.flag(id: 'invertEdges', label: 'Invert'),
+      EffectParameterSpec(
+        id: 'edgesBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
   /// AE's Glow: the bright part of the picture — past Glow Threshold, in
   /// its colours or its alpha as Glow Based On says — blurred by Glow
   /// Radius and laid with the picture, in its own colours or in two, Color A
@@ -987,17 +2648,95 @@ enum EffectKind {
       EffectParameterSpec.choice(
         id: 'glowDimensions',
         label: 'Glow Dimensions',
-        choices: [
-          EffectChoice(
-            id: 'horizontalAndVertical',
-            label: 'Horizontal and Vertical',
-          ),
-          EffectChoice(id: 'horizontal', label: 'Horizontal'),
-          EffectChoice(id: 'vertical', label: 'Vertical'),
-        ],
+        choices: _blurWays,
       ),
     ],
     spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// AE's Mosaic: the paper cut into blocks alike, each one colour — the
+  /// mean of what lies in it, or, by its Sharp Colors, one pixel's
+  /// (`MosaicEffect`).
+  mosaic(
+    'mosaic',
+    label: 'Mosaic',
+    parameters: [
+      EffectParameterSpec(
+        id: 'horizontalBlocks',
+        label: 'Horizontal Blocks',
+        defaultValue: 10,
+        minimum: 1,
+        maximum: 4000,
+      ),
+      EffectParameterSpec(
+        id: 'verticalBlocks',
+        label: 'Vertical Blocks',
+        defaultValue: 10,
+        minimum: 1,
+        maximum: 4000,
+      ),
+      EffectParameterSpec.flag(id: 'sharpColors', label: 'Sharp Colors'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// AE's Posterize: each channel cut to so many levels, black and white
+  /// among them (`ColorSteps.posterize`). Seven as it is added, as AE's.
+  posterize(
+    'posterize',
+    label: 'Posterize',
+    parameters: [
+      EffectParameterSpec(
+        id: 'posterizeLevel',
+        label: 'Level',
+        defaultValue: 7,
+        minimum: 2,
+        maximum: 255,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// AE's Threshold: white where a pixel is brighter than its Level, of a
+  /// byte's 255 as [levels]' are, and black elsewhere
+  /// (`ColorSteps.threshold`). Half as it is added, as AE's.
+  threshold(
+    'threshold',
+    label: 'Threshold',
+    parameters: [
+      EffectParameterSpec(
+        id: 'thresholdLevel',
+        label: 'Level',
+        defaultValue: 127.5,
+        minimum: 0,
+        maximum: 255,
+      ),
+    ],
+    spreadsPixels: false,
     runsOnSourcePixels: false,
     drawsItsOwnPicture: false,
     isBasic: false,
@@ -1407,9 +3146,12 @@ enum EffectKind {
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
-  /// tint, the fill and the glow, which do as they are added what AE's do,
-  /// the mask, which cuts by its shape once one is drawn, and a plugin's,
-  /// whose defaults are the plugin's to mean ([ResolvedLayerEffect.isNoOp]).
+  /// tint, the fill, the black & white, the photo filter, the invert, the
+  /// threshold, the posterize, the gradient ramp, the bulge, the drop
+  /// shadow, the two embosses, the edge finder, the mosaic and the glow,
+  /// which do as they are added what AE's do, the mask, which cuts by its
+  /// shape once one is drawn, and a plugin's, whose defaults are the
+  /// plugin's to mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
 
   /// Whether this kind filters the row's SOUND, not its picture — a sound
@@ -1468,13 +3210,44 @@ enum EffectKind {
     brightnessContrast ||
     changeColor ||
     changeToColor ||
+    channelMixer ||
+    colorBalance ||
+    colorBalanceHls ||
+    exposure ||
+    gammaPedestalGain ||
     hueSaturation ||
+    blackAndWhite ||
+    photoFilter ||
+    vibrance ||
+    invert ||
+    posterize ||
+    shiftChannels ||
+    threshold ||
+    leaveColor ||
+    levels ||
     tint ||
     fill ||
+    gradientRamp ||
     blur ||
     directionalBlur ||
     radialBlur ||
     cameraLensBlur ||
+    fastBoxBlur ||
+    sharpen ||
+    colorEmboss ||
+    emboss ||
+    findEdges ||
+    minimax ||
+    mosaic ||
+    bulge ||
+    opticsCompensation ||
+    ripple ||
+    spherize ||
+    twirl ||
+    waveWarp ||
+    noise ||
+    simpleChoker ||
+    dropShadow ||
     glow ||
     colorKey => true,
     // A mask's own Opacity is how much of the row its shape shows, AE's
@@ -1493,10 +3266,42 @@ enum EffectKind {
   bool get runsApart => switch (this) {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
-    changeColor || changeToColor => false,
-    blur || directionalBlur || radialBlur || glow => false,
+    changeColor || changeToColor || channelMixer || leaveColor => false,
+    levels || exposure || gammaPedestalGain => false,
+    colorBalance || colorBalanceHls || invert || gradientRamp => false,
+    posterize || shiftChannels || threshold => false,
+    blackAndWhite || photoFilter || vibrance => false,
+    blur || directionalBlur || radialBlur || fastBoxBlur => false,
+    sharpen || colorEmboss || emboss || findEdges => false,
+    minimax || mosaic => false,
+    bulge || opticsCompensation || ripple => false,
+    spherize || twirl || waveWarp => false,
+    noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
+  };
+
+  /// Whether what an effect of this kind makes is another at another frame
+  /// though its values stand still, so a sample of it says which frame it is
+  /// of ([ResolvedLayerEffect.frame]): a plug-in is told its frame, and
+  /// grain is thrown anew at each.
+  ///
+  /// One that runs on by itself reads it too, while it does ([running]).
+  bool get readsTheFrame => this == plugin || this == noise;
+
+  /// What an effect of this kind runs on by while its lanes stand still —
+  /// null for one that stands still with them.
+  ///
+  /// 🔬After Effects 2027 (검증/메인PC 12-24, on
+  /// what-moves-the-pixels-joins-the-fx-list): the speed at a moment times
+  /// all the time up to it, from the layer's start — not what the speeds
+  /// before it came to, so past a key the waves leap — and out from a
+  /// ripple's middle, against the way its phase goes. Its keys hold there
+  /// too ([EffectParameterSpec.holds]).
+  EffectRunning? get running => switch (this) {
+    ripple => (speed: 'rippleSpeed', phase: 'ripplePhase', turn: 360),
+    waveWarp => (speed: 'waveSpeed', phase: 'wavePhase', turn: 2048),
+    _ => null,
   };
 
   /// Every parameter an effect of this kind has: its own ([parameters]),
@@ -1538,9 +3343,14 @@ enum EffectKind {
 /// (`EffectCategoryWords`, keyed by [name] in the string tables).
 enum EffectCategory {
   blurAndSharpen(label: 'Blur & Sharpen'),
+  channel(label: 'Channel'),
   colorCorrection(label: 'Color Correction'),
+  distort(label: 'Distort'),
   generate(label: 'Generate'),
   keying(label: 'Keying'),
+  matte(label: 'Matte'),
+  noiseAndGrain(label: 'Noise & Grain'),
+  perspective(label: 'Perspective'),
   stylize(label: 'Stylize'),
   text(label: 'Text');
 
@@ -1574,6 +3384,72 @@ List<LayerEffect> effectsInTheirOrder(List<LayerEffect> effects) {
             if (!effect.kind.standsFirst) effect,
         ];
 }
+
+/// An emboss's lanes, AE's Emboss's and Color Emboss's alike: where the
+/// light is, up at 0 and clockwise; how far to either side of a pixel the
+/// picture is told apart; how many percent of that; and how much of the
+/// picture stays.
+const _embossSpecs = [
+  EffectParameterSpec(
+    id: 'embossDirection',
+    label: 'Direction',
+    defaultValue: 45,
+    minimum: -1800,
+    maximum: 1800,
+    unit: EffectParameterUnit.degrees,
+  ),
+  EffectParameterSpec(
+    id: 'relief',
+    label: 'Relief',
+    defaultValue: 1,
+    minimum: 0,
+    maximum: 1000,
+    unit: EffectParameterUnit.pixels,
+  ),
+  EffectParameterSpec(
+    id: 'embossContrast',
+    label: 'Contrast',
+    defaultValue: 100,
+    minimum: 0,
+    maximum: 32767,
+  ),
+  EffectParameterSpec(
+    id: 'embossBlend',
+    label: 'Blend With Original',
+    defaultValue: 0,
+    minimum: 0,
+    maximum: 100,
+  ),
+];
+
+/// The ways a blur runs along, AE's menu: both, across alone, up and down
+/// alone.
+const _blurWays = [
+  EffectChoice(id: 'horizontalAndVertical', label: 'Horizontal and Vertical'),
+  EffectChoice(id: 'horizontal', label: 'Horizontal'),
+  EffectChoice(id: 'vertical', label: 'Vertical'),
+];
+
+const _blurDimensionsSpec = EffectParameterSpec.choice(
+  id: 'blurDimensions',
+  label: 'Blur Dimensions',
+  choices: _blurWays,
+);
+
+/// What fx Shift Channels takes a channel from, in the order of
+/// `ChannelSource`.
+const _channelSources = [
+  EffectChoice(id: 'alpha', label: 'Alpha'),
+  EffectChoice(id: 'red', label: 'Red'),
+  EffectChoice(id: 'green', label: 'Green'),
+  EffectChoice(id: 'blue', label: 'Blue'),
+  EffectChoice(id: 'luminance', label: 'Luminance'),
+  EffectChoice(id: 'hue', label: 'Hue'),
+  EffectChoice(id: 'lightness', label: 'Lightness'),
+  EffectChoice(id: 'saturation', label: 'Saturation'),
+  EffectChoice(id: 'fullOn', label: 'Full On'),
+  EffectChoice(id: 'fullOff', label: 'Full Off'),
+];
 
 /// The ids of what the canvas edits of a mask ([EffectKind.mask]): what it
 /// is drawn as and the command that draws it, and where its shape lies.
@@ -1938,7 +3814,7 @@ class LayerEffect {
   /// .point]), every point the kind declares: a transform's track whose
   /// Position alone is keyed — so the transform's own verbs key it, walk
   /// it and name it, as they do [stand]'s ([transformLaneAt]). Unkeyed,
-  /// the paper's middle ([effectPointOnPaper]).
+  /// where its spec has it rest ([EffectParameterSpec.restsAt]).
   final Map<String, TransformTrack> points;
 
   /// Row id → the row of the effect's cut that row parameter
@@ -2047,6 +3923,11 @@ class LayerEffect {
     return null;
   }
 
+  /// Where what lane [lane] keys as a transform's ([transformLaneAt]) stands
+  /// with no key: a point where its spec says, the picture the effect stands
+  /// in the paper's middle.
+  PaperShare restsAt(String lane) => specOf(lane)?.restsAt ?? paperMiddle;
+
   /// [keys] put back where lane [lane] keeps them ([transformLaneAt]) —
   /// [stand] or the point's; this effect as it is for any other lane.
   LayerEffect withTransformKeysAt(String lane, TransformTrack keys) =>
@@ -2088,6 +3969,21 @@ class LayerEffect {
           !(drawn?.isItsBox ?? true))
         spec.id,
   ];
+
+  /// Every lane of this effect that may be keyed, shown or not ([lanes]
+  /// leaves a mask's corners out while it is its box).
+  Iterable<String> get keyedLanes => {
+    ...lanes,
+    ...paths.keys,
+  }.where((lane) => !keepsNoKeysAt(lane));
+
+  /// Whether it draws alike at every frame, as far as it says itself: off,
+  /// or no lane of it keyed, and its sample tells no frame
+  /// ([sampleLayerEffectAt]).
+  bool get drawsAlike =>
+      !enabled ||
+      keyedLanes.every((lane) => laneTrack(lane)?.isEmpty ?? true) &&
+          !_tellsItsFrameAt(this, 0);
 
   /// What every effect writes of itself, whatever its kind — all an
   /// [unread] one may be told here.
@@ -2256,6 +4152,11 @@ class LayerEffect {
       'LayerEffect($kind, enabled: $enabled, parameters: $parameters)';
 }
 
+/// What an effect runs on by ([EffectKind.running]): the lane of its
+/// [speed], the turns a second, and the lane of its [phase] they take back,
+/// [turn] of it each.
+typedef EffectRunning = ({String speed, String phase, double turn});
+
 /// Whose chain an effect is sampled in ([resolveLayerEffectsAt]): the row —
 /// or the V row's track — whose lanes it is ([owner]), and the row whose
 /// picture it runs over ([wearer]) — the owner itself but on an attach row,
@@ -2321,8 +4222,14 @@ class ResolvedLayerEffect {
 
   /// Where each of the kind's points stands at this frame
   /// ([LayerEffect.points] sampled, [effectPointAt]) — null for one at
-  /// rest, the paper's middle, which the paper says ([effectPointOnPaper]).
+  /// rest, which only the paper says where that is ([pointOnPaper]).
   final Map<String, CanvasPoint?> points;
+
+  /// Where point [id] stands on [paper] at this frame: where its keys put
+  /// it, or at rest ([EffectParameterSpec.restsAt]).
+  CanvasPoint pointOnPaper(String id, CanvasSize paper) =>
+      points[id] ??
+      restPoseOn(paper, at: _specOf(specs, id)?.restsAt ?? paperMiddle).center;
 
   /// The row each of the kind's row parameters names ([LayerEffect.layers])
   /// — null for none. Its id alone: what that row draws at this frame is
@@ -2334,18 +4241,22 @@ class ResolvedLayerEffect {
   /// kind.
   final MaskDrawn? drawn;
 
-  /// The frame a PLUGIN's sample is of — null for every other kind's.
+  /// The frame the sample is of, of a kind that is another at another frame
+  /// ([EffectKind.readsTheFrame]), and of one running on by itself till it
+  /// stands where that frame's second has it ([onTheClock]) — null for every
+  /// other's.
   ///
   /// ★A plugin is told the frame it runs at (anicel_frame), so its
-  /// picture may move from frame to frame where its values stand still —
-  /// the one kind whose sample is not its values alone. Every reader that
-  /// asks whether two frames show the same picture (the signature a run of
-  /// frames shares, `computeCutFrameCompositeSignature`) compares samples,
-  /// so a plugin's frames are never taken for one another unbound.
+  /// picture may move from frame to frame where its values stand still, and
+  /// grain does: a sample of theirs is not its values alone. Every reader
+  /// that asks whether two frames show the same picture (the signature a run
+  /// of frames shares, `computeCutFrameCompositeSignature`) compares
+  /// samples, so a plugin's frames are never taken for one another unbound,
+  /// nor a grain's ever.
   ///
   /// 🚨★BOUND, ITS RUN SAYS IT ([==]; card the-first-stroke-on-a-frame-
   /// come-to-runs-its-plugins-once ③, 2026-11-25): the run is told this
-  /// frame (`deviceFxPluginBinding`) and is signed by it only where its
+  /// frame (`deviceFxBinding`) and is signed by it only where its
   /// plugin reads the moment (`FxPluginRunner.readsTheMoment` — card
   /// a-plugin-step-is-keyed-by-a-moment-it-may-not-read, 11-16). ↩️This
   /// was compared beside the run, so a plug-in that reads no moment was
@@ -2386,7 +4297,7 @@ class ResolvedLayerEffect {
   /// What a plugin's effect is run with at this frame ([FxPluginRun]) —
   /// null for every other kind, and for a plugin's where it does not run:
   /// 🗣️I-132-Q34 a, anywhere in any chain, on a route that binds it, on a
-  /// device that has the plugin (`deviceFxPluginBinding`). A plugin's
+  /// device that has the plugin (`deviceFxBinding`). A plugin's
   /// effect without one changes no pixel.
   final FxPluginRun? run;
 
@@ -2394,32 +4305,58 @@ class ResolvedLayerEffect {
   /// is drawn in — the sample itself where it is no mask drawn.
   ResolvedLayerEffect maskLaid(MaskLaid laid) => switch (drawn) {
     null => this,
-    (:final shape, :final path, laid: _) => ResolvedLayerEffect(
-      kind: kind,
-      plugin: plugin,
-      values: values,
-      stand: stand,
-      points: points,
-      layers: layers,
+    (:final shape, :final path, laid: _) => _but(
       drawn: (shape: shape, path: path, laid: laid),
-      frame: frame,
-      worn: worn,
-      run: run,
     ),
   };
 
   /// This sample run with [run].
-  ResolvedLayerEffect withRun(FxPluginRun run) => ResolvedLayerEffect(
+  ResolvedLayerEffect withRun(FxPluginRun run) => _but(run: run);
+
+  /// This sample as it stands when its [frame] comes at [rate]: where it
+  /// runs on by itself ([EffectKind.running]), its phase as far on as its
+  /// speed has taken it, at no speed and of no frame — so two frames it
+  /// stands alike at show one picture, as any other's do.
+  ResolvedLayerEffect onTheClock(ProjectFrameRate rate) {
+    final running = kind.running;
+    final at = frame;
+    if (running == null || at == null) {
+      return this;
+    }
+    final (:speed, :phase, :turn) = running;
+    final seconds = at * rate.denominator / rate.numerator;
+    final gone = turn * parameter(speed) * seconds;
+    return _but(
+      onTime: [
+        for (final EffectParameterSpec(:id) in specs)
+          if (id == speed)
+            0
+          else if (id == phase)
+            parameter(id) - gone
+          else
+            parameter(id),
+      ],
+    );
+  }
+
+  /// This sample but for what is given — [onTime] its values where its
+  /// frame's second has them, which leaves it of no frame.
+  ResolvedLayerEffect _but({
+    List<double>? onTime,
+    Map<String, LayerId?>? layers,
+    MaskDrawn? drawn,
+    FxPluginRun? run,
+  }) => ResolvedLayerEffect(
     kind: kind,
     plugin: plugin,
-    values: values,
+    values: onTime ?? values,
     stand: stand,
     points: points,
-    layers: layers,
-    drawn: drawn,
-    frame: frame,
+    layers: layers ?? this.layers,
+    drawn: drawn ?? this.drawn,
+    frame: onTime == null ? frame : null,
     worn: worn,
-    run: run,
+    run: run ?? this.run,
   );
 
   double parameter(String id) {
@@ -2448,18 +4385,7 @@ class ResolvedLayerEffect {
   ResolvedLayerEffect get namingNoRow =>
       layers.values.every((row) => row == null)
       ? this
-      : ResolvedLayerEffect(
-          kind: kind,
-          plugin: plugin,
-          values: values,
-          stand: stand,
-          points: points,
-          layers: {for (final parameter in layers.keys) parameter: null},
-          drawn: drawn,
-          frame: frame,
-          worn: worn,
-          run: run,
-        );
+      : _but(layers: {for (final parameter in layers.keys) parameter: null});
 
   /// Whether this sample changes no pixel: at its defaults, at its kind's
   /// [EffectKind.strength] of nothing, or laying none of what it makes
@@ -2540,19 +4466,18 @@ class ResolvedLayerEffect {
 
 /// Where point [keys] ([LayerEffect.points]) stand at [time], a frame or
 /// between two — their Position walked as a transform's is — null while
-/// unkeyed: then the point rests where a row does, which only the paper
-/// says ([effectPointOnPaper]).
+/// unkeyed: then the point is at rest, which only the paper says where that
+/// is ([ResolvedLayerEffect.pointOnPaper]).
 CanvasPoint? effectPointAt(TransformTrack keys, double time) =>
     resolveAnchorTrackAtTime(keys.position, time);
 
-/// Where [point] — one sampled ([effectPointAt]) — stands on [paper]: where
-/// its keys put it, or at rest where a row does ([layerIdentityPose]), the
-/// paper's middle.
-///
-/// 🗣️08-07: 「위치는 기본값으로 — 기본 트랜스폼 fx 의 위치 기준, 늘 하던 대로
-/// 공통된 거 사용」.
-CanvasPoint effectPointOnPaper(CanvasPoint? point, CanvasSize paper) =>
-    point ?? layerIdentityPose(paper).center;
+/// The pose what an effect keys as a transform's keeps with no key: a row's
+/// at rest on [paper] ([layerIdentityPose]) — or that, its middle standing
+/// [at] another place of it ([LayerEffect.restsAt]).
+TransformPose restPoseOn(CanvasSize paper, {PaperShare at = paperMiddle}) =>
+    layerIdentityPose(paper).copyWith(
+      center: CanvasPoint(x: paper.width * at.x, y: paper.height * at.y),
+    );
 
 /// Where the picture of an effect that draws its own stands at one time:
 /// [LayerEffect.stand]'s keys and the time to read them at — a frame, or
@@ -2573,15 +4498,19 @@ EffectStand effectStandAt(TransformTrack stand, double time) =>
 
 /// Where [stand] puts the picture on [paper]: its keys resolved as a
 /// transform's are ([TransformTrack.resolveAtTime]) — unkeyed, where a row
-/// stands at rest ([layerIdentityPose]): the paper's middle, at its size.
+/// stands at rest: the paper's middle, at its size. A point, whose keys are
+/// a transform's too, rests [at] its own place ([restPoseOn]).
 ///
 /// 🗣️08-07: 「위치는 기본값으로 — 기본 트랜스폼 fx 의 위치 기준, 늘 하던 대로
 /// 공통된 거 사용」.
-TransformPose effectStandPose(EffectStand stand, CanvasSize paper) =>
-    stand.keys.resolveAtTime(
-      time: stand.time,
-      orElse: () => layerIdentityPose(paper),
-    );
+TransformPose effectStandPose(
+  EffectStand stand,
+  CanvasSize paper, {
+  PaperShare at = paperMiddle,
+}) => stand.keys.resolveAtTime(
+  time: stand.time,
+  orElse: () => restPoseOn(paper, at: at),
+);
 
 /// Colour [keys] at [time], a frame or between two, walking channel by
 /// channel ([argbKeySpace]) — unkeyed, [rest].
@@ -2729,8 +4658,7 @@ ResolvedLayerEffect sampleLayerEffectAt(
     kind: effect.kind,
     plugin: effect.plugin,
     values: [
-      for (final spec in effect.specs)
-        spec.clamp(effectValueAt(effect, spec, time)),
+      for (final spec in effect.specs) _sampledValueAt(effect, spec, time),
     ],
     stand: effect.kind.drawsItsOwnPicture
         ? effectStandAt(effect.stand, time)
@@ -2741,7 +4669,7 @@ ResolvedLayerEffect sampleLayerEffectAt(
     },
     layers: effect.layers,
     drawn: maskDrawnAt(effect, time),
-    frame: effect.plugin == null ? null : read,
+    frame: _tellsItsFrameAt(effect, time) ? read : null,
     worn: switch ((effect.kind.runsApart, worn)) {
       (true, (:final owner, :final wearer)) => (
         owner: owner,
@@ -2752,6 +4680,39 @@ ResolvedLayerEffect sampleLayerEffectAt(
     },
   );
 }
+
+double _sampledValueAt(
+  LayerEffect effect,
+  EffectParameterSpec spec,
+  double time,
+) => spec.clamp(effectValueAt(effect, spec, time));
+
+/// Whether [effect]'s sample at [time] says which frame it is of
+/// ([ResolvedLayerEffect.frame]): its kind reads it always, or runs on by
+/// itself at a speed then ([EffectKind.running]).
+bool _tellsItsFrameAt(LayerEffect effect, double time) =>
+    effect.kind.readsTheFrame ||
+    switch (effect.kind.running) {
+      final running? =>
+        _sampledValueAt(
+              effect,
+              effect.kind.parameterSpec(running.speed)!,
+              time,
+            ) !=
+            0,
+      null => false,
+    };
+
+/// [effects] each as it stands when its frame comes at [rate]
+/// ([ResolvedLayerEffect.onTheClock]) — [effects] itself where none of them
+/// runs on by itself.
+List<ResolvedLayerEffect> effectsOnTheClock(
+  List<ResolvedLayerEffect> effects,
+  ProjectFrameRate rate,
+) =>
+    effects.any((effect) => effect.kind.running != null && effect.frame != null)
+    ? frozenList([for (final effect in effects) effect.onTheClock(rate)])
+    : effects;
 
 /// [color] as the step the composite lays ([EffectKind.layerColor]): after
 /// everything a row's chain makes of its picture, before the row's strength
@@ -2863,6 +4824,21 @@ List<NamedEffectKeyChange> namedEffectKeyChanges(
   }
   return changes;
 }
+
+/// Every name [effects] use, with what it holds, lane by lane — what a row
+/// that joins their naming space takes ([effectsWithNamedValues]).
+List<NamedEffectKeyChange> effectNamesHeld(List<LayerEffect> effects) => [
+  for (final effect in effects)
+    for (final lane in effect.keyedLanes)
+      for (final MapEntry(key: name, value: held)
+          in effect.laneTrack(lane)!.heldByName.entries)
+        NamedEffectKeyChange(
+          effectId: effect.id,
+          lane: lane,
+          name: name,
+          held: held,
+        ),
+];
 
 /// The key [name] ALREADY holds in [effects], on one effect's one lane —
 /// null when the name is free there.

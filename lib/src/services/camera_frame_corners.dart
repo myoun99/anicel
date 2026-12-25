@@ -125,7 +125,7 @@ Rect cameraFramesBounds(Iterable<List<Offset>> frames) =>
     pointsBounds([for (final frame in frames) ...frame]);
 
 /// What a render looks through: a camera [pose] over a frame of
-/// [frameSize] canvas pixels at zoom 1 — the camera's own, or one standing
+/// [frameSize] canvas pixels at scale 1 — the camera's own, or one standing
 /// over a region of the canvas ([cameraViewOver]) — and how what it shoots
 /// lands on the pixels it is shot onto ([PictureLanding]): the camera's
 /// look where it is the camera's own (`Camera.shotLanding`, F-652-Q1).

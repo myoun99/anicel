@@ -1143,6 +1143,7 @@ external int planMask(Pointer<Planned> plan, Pointer<MaskPlane> mask);
     Uint32,
     Int32,
     Int32,
+    Pointer<Int32>,
   )
 >(symbol: 'gpu_engine_plan_mark')
 external int planMark(
@@ -1154,6 +1155,7 @@ external int planMark(
   int rows,
   int shiftX,
   int shiftY,
+  Pointer<Int32> past,
 );
 
 @Native<Uint32 Function(Pointer<Planned>)>(symbol: 'gpu_engine_plan_keys')
@@ -1202,22 +1204,15 @@ external int planChainMatrix(
   Pointer<Double> matrix,
 );
 
-@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
-  symbol: 'gpu_engine_plan_chain_change',
-)
-external int planChainChange(
+@Native<
+  Int32 Function(Pointer<Planned>, Uint32, Uint32, Pointer<Uint32>, Uint32)
+>(symbol: 'gpu_engine_plan_chain_colour')
+external int planChainColour(
   Pointer<Planned> plan,
   int chain,
-  Pointer<Uint32> change,
-);
-
-@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
-  symbol: 'gpu_engine_plan_chain_bright',
-)
-external int planChainBright(
-  Pointer<Planned> plan,
-  int chain,
-  Pointer<Uint32> bright,
+  int law,
+  Pointer<Uint32> words,
+  int count,
 );
 
 @Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>, Uint32)>(
@@ -1227,6 +1222,17 @@ external int planChainGlow(
   Pointer<Planned> plan,
   int chain,
   Pointer<Uint32> glow,
+  int back,
+);
+
+@Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Uint32)>(
+  symbol: 'gpu_engine_plan_chain_choke',
+)
+external int planChainChoke(
+  Pointer<Planned> plan,
+  int chain,
+  int low,
+  int high,
   int back,
 );
 
@@ -1363,6 +1369,65 @@ external int planChainGaussian(
   Pointer<Int32> picture,
   int edge,
   Pointer<Int32> puts,
+);
+
+@Native<
+  Int32 Function(
+    Pointer<Planned>,
+    Uint32,
+    Pointer<Uint32>,
+    Uint32,
+    Pointer<Int32>,
+    Uint32,
+    Pointer<Int32>,
+  )
+>(symbol: 'gpu_engine_plan_chain_boxes')
+external int planChainBoxes(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Uint32> radii,
+  int times,
+  Pointer<Int32> picture,
+  int edge,
+  Pointer<Int32> puts,
+);
+
+@Native<
+  Int32 Function(
+    Pointer<Planned>,
+    Uint32,
+    Pointer<Uint32>,
+    Uint32,
+    Pointer<Int32>,
+    Uint32,
+    Pointer<Int32>,
+  )
+>(symbol: 'gpu_engine_plan_chain_extremes')
+external int planChainExtremes(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Uint32> reaches,
+  int what,
+  Pointer<Int32> picture,
+  int edge,
+  Pointer<Int32> puts,
+);
+
+@Native<
+  Int32 Function(
+    Pointer<Planned>,
+    Uint32,
+    Pointer<Int32>,
+    Pointer<Uint32>,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_plan_chain_mosaic')
+external int planChainMosaic(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Int32> paper,
+  Pointer<Uint32> blocks,
+  int alone,
 );
 
 @Native<
@@ -1587,7 +1652,19 @@ external int screenBytes(Pointer<Screen> screen);
 external Pointer<Under> underNew(Pointer<Engine> engine);
 
 @Native<
-  Void Function(Pointer<Engine>, Pointer<Under>, Pointer<Surface>, Int32, Int32)
+  Void Function(
+    Pointer<Engine>,
+    Pointer<Under>,
+    Pointer<Surface>,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Int32,
+    Int32,
+    Int32,
+    Bool,
+  )
 >(symbol: 'gpu_engine_under_show')
 external void underShow(
   Pointer<Engine> engine,
@@ -1595,12 +1672,47 @@ external void underShow(
   Pointer<Surface> surface,
   int x,
   int y,
+  int light,
+  int dark,
+  int cell,
+  int originX,
+  int originY,
+  bool marked,
 );
 
-@Native<Void Function(Pointer<Engine>, Pointer<Under>)>(
-  symbol: 'gpu_engine_under_hide',
-)
-external void underHide(Pointer<Engine> engine, Pointer<Under> under);
+@Native<Uint32 Function()>(symbol: 'gpu_engine_under_spot_side')
+external int underSpotSide();
+
+@Native<
+  Void Function(
+    Pointer<Engine>,
+    Pointer<Under>,
+    Pointer<Surface>,
+    Uint32,
+    Uint32,
+    Uint32,
+    Uint32,
+    Int32,
+    Int32,
+    Int32,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_under_reads')
+external void underReads(
+  Pointer<Engine> engine,
+  Pointer<Under> under,
+  Pointer<Surface> surface,
+  int x,
+  int y,
+  int light,
+  int dark,
+  int cell,
+  int originX,
+  int originY,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
 
 @Native<
   Void Function(

@@ -122,12 +122,14 @@ pub(crate) fn sixteen_bit(value: f64) -> u32 {
 /// The pipeline of `sources`, one after another, whose entry point is
 /// `entry` — its bindings as that entry uses them. The crate's one builder:
 /// `one_builder.rs` reads the source for a copy.
+#[track_caller]
 pub(crate) fn pipeline(engine: &Engine, sources: &[&str], entry: &str) -> wgpu::ComputePipeline {
     pipeline_with(engine, sources, entry, &[])
 }
 
 /// [`pipeline`] with its sources' `override` constants named in
 /// `constants` set; the rest keep their defaults.
+#[track_caller]
 pub(crate) fn pipeline_with(
     engine: &Engine,
     sources: &[&str],
@@ -145,6 +147,7 @@ pub(crate) fn pipeline_with(
 /// caller is ([`built_here`]). Kept by its caller: there is one of each it
 /// draws with (the grid screen's, `timeline/grid/lay.rs`, and the
 /// screen's draws, `composite/drawn.rs`).
+#[track_caller]
 pub(crate) fn render_pipeline(
     engine: &Engine,
     sources: &[&str],
@@ -211,6 +214,7 @@ const FOREIGN_COMPILE_STACK: usize = 64 << 20;
 /// does not take it for a lost device — which no scope hears: on Vulkan
 /// that is the engine's own patch (vendor/wgpu-hal, vulkan/mod.rs
 /// `map_pipeline_err`; board fx-plugin-sdk-publish, 2026-12-17).
+#[track_caller]
 pub(crate) fn pipeline_or_why(engine: &Engine, sources: &[&str], entry: &str) -> Result<wgpu::ComputePipeline, String> {
     waited_here();
     let (device, source, entry) = (engine.device().clone(), sources.join("\n"), entry.to_owned());
@@ -245,6 +249,7 @@ pub(crate) fn pipeline_or_why(engine: &Engine, sources: &[&str], entry: &str) ->
 /// took Blurriness 2 from 0.36 to 0.55 ms on the RTX 4080, past what the
 /// shared window saved (gaussian-shared-rows, 2026-11-08). ⚠️A word read
 /// before it is written would hold what the last workgroup left there.
+#[track_caller]
 pub(crate) fn pipeline_unzeroed(
     engine: &Engine,
     sources: &[&str],
@@ -255,6 +260,7 @@ pub(crate) fn pipeline_unzeroed(
 }
 
 /// The engine's own pipeline of these: [`Kernel::pipeline`]'s.
+#[track_caller]
 fn build(
     engine: &Engine,
     sources: &[&str],
@@ -336,6 +342,7 @@ impl Kernel {
     /// `device.rs`, says why) while the caller waits where the engine has
     /// none — and where another caller's compile of it is under way, waited
     /// for behind that one. A kernel the engine has is no thread's wait.
+    #[track_caller]
     pub(crate) fn pipeline(&self, engine: &Engine) -> &wgpu::ComputePipeline {
         if let Some(made) = self.kept.get() {
             return made;

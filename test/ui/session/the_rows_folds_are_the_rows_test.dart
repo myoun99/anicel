@@ -21,6 +21,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart'
     show buildAnicelProjectJsonBytes, decodeAnicelProjectDocument;
 import 'package:anicel/src/services/project_lookup.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/rail_view.dart';
 import 'package:anicel/src/ui/session/session_row_button_presses.dart';
 import 'package:anicel/src/ui/timeline/property_lane_model.dart'
     show laneGroupKey;
@@ -433,4 +434,75 @@ void main() {
       isEmpty,
     ], reason: 'one head: open in cut a, open in cut b');
   });
+
+  // 🔬a-cut-hand-still-walks-every-cut-of-a-long-film (검증/서피스,
+  // 2026-12-24): every history change read every row of every cut again.
+  test('🚨a write that changes one cut has that cut\'s rows read, and no '
+      'other\'s', () {
+    final reads = _Reads();
+    Cut cut(int i) => Cut(
+      id: CutId('c$i'),
+      name: '$i',
+      duration: 12,
+      canvasSize: const CanvasSize(width: 8, height: 8),
+      layers: [_CountedLayer('c$i-a', reads)],
+    );
+    final track = Track(
+      id: const TrackId('t'),
+      name: 't',
+      cuts: [for (var i = 0; i < 300; i += 1) cut(i)],
+    );
+    Project filmOf(Track track) => Project(
+      id: const ProjectId('p'),
+      name: 'p',
+      createdAt: DateTime.utc(2026),
+      tracks: [track],
+    );
+    final rail = RailView()..readFolds(filmOf(track));
+    expect(
+      reads.count,
+      greaterThanOrEqualTo(300),
+      reason: '⛔CONTROL: read the first time, every row is',
+    );
+    reads.count = 0;
+
+    rail.readFolds(
+      filmOf(
+        track.copyWith(
+          cuts: [
+            for (final cut in track.cuts)
+              if (cut.id == const CutId('c150'))
+                cut.copyWith(
+                  layers: [cut.layers.single.copyWith(lanesExpanded: true)],
+                )
+              else if (cut.id == const CutId('c200'))
+                cut.copyWith(leadingGapFrames: 4)
+              else
+                cut,
+          ],
+        ),
+      ),
+    );
+
+    expect(rail.expandedLaneLayerIds.value, {const LayerId('c150-a')});
+    expect(reads.count, 0, reason: 'the row twirled is a new one');
+  });
+}
+
+final class _Reads {
+  int count = 0;
+}
+
+/// A row that counts each read of its twirl.
+class _CountedLayer extends Layer {
+  _CountedLayer(String id, this._reads)
+    : super(id: LayerId(id), name: id, frames: const []);
+
+  final _Reads _reads;
+
+  @override
+  bool get lanesExpanded {
+    _reads.count += 1;
+    return super.lanesExpanded;
+  }
 }

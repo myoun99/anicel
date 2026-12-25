@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
+import '../../models/camera_instruction.dart' show CameraInstructionSet;
 import '../../models/camera_path_settings.dart';
 import '../../models/camera_pose.dart';
 import '../../models/camera_work_marks.dart';
@@ -15,7 +16,7 @@ import '../dashed_path.dart' show DashPattern, dashesAlong;
 import '../effective_device_pixel_ratio.dart';
 import '../sheet_painting.dart';
 import '../theme/app_theme.dart' show AppColors;
-import '../timeline/memo_token.dart' show ByIdentity, Kept, keptWhileSame;
+import '../timeline/memo_token.dart' show ByIdentity, ByList, Kept, keptWhileSame;
 
 /// The camera's path over the canvas (I-89 ④): the trail each corner of its
 /// frame draws, every key's frame with its cross and its label
@@ -28,7 +29,7 @@ import '../timeline/memo_token.dart' show ByIdentity, Kept, keptWhileSame;
 /// and every key's frame, cross and label ([cameraPathMarks]) — lies on the
 /// picture's pixels: its lines as large as the export prints them
 /// ([printedAt]), its labels as a camera at 1 prints them, whatever the
-/// camera's zoom. The rest, and a path no export writes, at the size the
+/// camera's scale. The rest, and a path no export writes, at the size the
 /// screen reads it whatever the zoom.
 ///
 /// 🗣️F-421 (유저 2026-10-20): 「캔버스 확대해도 축소해도 크기 안바뀌는
@@ -52,10 +53,12 @@ class CameraPathOverlay extends StatefulWidget {
     required this.settings,
     required this.viewport,
     required this.standing,
+    required this.glossary,
     this.printedAt,
     this.toCanvas,
     this.look = CameraPathLook.own,
     this.writtenFirst,
+    this.worn = const [],
   });
 
   /// How large the export writes a camera's work, in its file's pixels
@@ -69,13 +72,19 @@ class CameraPathOverlay extends StatefulWidget {
     crossArm: 5,
     crossWidth: 1.6,
     labelInset: 4,
+    // Read at a glance over a whole frame: three quarters of a key's
+    // letters. ⚠️Mine.
+    arrowHead: 18,
+    // A little over a key's label (I-232-Q1: 「비슷한거에서 살짝 더
+    // 큰정도」).
+    moveSize: 28,
   );
 
   /// [sizes] in canvas pixels, where the camera stands at [pose]: the
-  /// export's file is the camera's frame, so a pixel of it is `1 / zoom` of
-  /// the canvas's.
+  /// export's file is the camera's frame, so a pixel of it is [pose]'s scale
+  /// of the canvas's.
   static CameraMarkSizes sizesOnTheCanvas(CameraPose pose) =>
-      sizes.scaledBy(1 / pose.zoom);
+      sizes.scaledBy(pose.scale);
 
   /// A cross in time: smaller than a key's — it marks a frame, not a key.
   static const double tickArm = 3;
@@ -103,6 +112,9 @@ class CameraPathOverlay extends StatefulWidget {
   /// what the export writes of it (「출력할때랑 동일한 상태를 보여줌」).
   final bool standing;
 
+  /// The vocabulary a camera's moves are called in ([cameraPathMarks]).
+  final CameraInstructionSet glossary;
+
   /// The camera's pose where its path is printed — the frame the playhead
   /// stands on: the lines the export writes ([cameraPathMarks]) are drawn
   /// as large on the picture as it writes them there
@@ -123,6 +135,9 @@ class CameraPathOverlay extends StatefulWidget {
   /// its labels keep clear of them, and of the ones that path keeps clear
   /// of in turn.
   final CameraPathOverlay? writtenFirst;
+
+  /// What the camera's picture has written over it ([cameraPathMarks]).
+  final List<Offset> worn;
 
   /// [point] of [path] on the screen.
   Offset _place(Offset point) {
@@ -165,9 +180,9 @@ class CameraPathOverlay extends StatefulWidget {
           ).withWordsOf(sizes).scaledBy(viewport.zoom);
   }
 
-  /// What the export writes of it: its trail, and at every key its cross
-  /// and its label, clear of the words already [written]
-  /// ([cameraPathMarks]).
+  /// What the export writes of it: its trail with the moves told along it,
+  /// and at every key its cross and its label, clear of the words already
+  /// [written] ([cameraPathMarks]).
   Iterable<SheetMark> _keyMarks(List<Rect> written) {
     final (:from, :to) = settings.framesShownAt(playhead);
     return cameraPathMarks(
@@ -175,9 +190,11 @@ class CameraPathOverlay extends StatefulWidget {
       place: _place,
       sizes: _shownSizes,
       layer: SheetPaintLayer.picture,
+      defById: glossary.defById,
       from: from,
       to: to,
       written: written,
+      worn: worn,
     );
   }
 
@@ -239,7 +256,7 @@ class CameraPathOverlay extends StatefulWidget {
   /// What the path is drawn from: the playhead only where the drawing reads
   /// it — the frames shown around it ([CameraPathSettings.framesShownAt]),
   /// the ticks inked either side of it ([cameraPathTicks]) — and of the pose
-  /// it is printed at only its zoom ([sizesOnTheCanvas]), so a camera that
+  /// it is printed at only its scale ([sizesOnTheCanvas]), so a camera that
   /// pans draws its path no more.
   Object _drawnFrom(BuildContext context) => (
     path: ByIdentity(path),
@@ -250,10 +267,12 @@ class CameraPathOverlay extends StatefulWidget {
         : null,
     viewport: viewport,
     standing: standing,
-    printedZoom: printedAt?.zoom,
+    glossary: ByIdentity(glossary),
+    printedScale: printedAt?.scale,
     toCanvas: toCanvas,
     look: look,
     writtenFirst: writtenFirst?._drawnFrom(context),
+    worn: ByList(worn),
     accent: AppColors.accent,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),
   );

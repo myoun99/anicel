@@ -56,6 +56,7 @@ void main() {
     return EngineScreenTexture.layerOf(screen.texture!, (
           from: (_) => Offset.zero,
           devicePixelRatio: 1,
+          laidOver: (_) {},
         ))
         as TextureLayer;
   }

@@ -58,6 +58,9 @@ premultiply = { path = "native/premultiply" }
 # A dialogue's reading, drafted (I-217): the words a line is cut into and
 # how its kanji are read — IPADIC baked into the crate, fetched by no build.
 reading = { path = "native/reading" }
+# Where every thread stood while the app's or the engine's gave no turn —
+# evidence of a halt a hand feels and no round here makes at will.
+stands = { path = "native/stands" }
 # A tile's block of pixels, and the thread that gives a freed one back to
 # the allocator — the last memory the app took from the C engine.
 tile_blocks = { path = "native/tile_blocks" }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/camera_work_marks.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -75,6 +76,7 @@ void main() {
         place: same,
         sizes: sizes,
         layer: SheetPaintLayer.picture,
+        defById: CameraInstructionSet.standard.defById,
         from: from,
         to: to,
       ).toList();
@@ -304,6 +306,7 @@ void main() {
       place: laid,
       sizes: sizes,
       layer: SheetPaintLayer.picture,
+      defById: CameraInstructionSet.standard.defById,
     ).toList();
     expectPoints(framesIn(marks)[1].points, [
       for (final corner in frameAround(320, 45)) laid(corner),

@@ -2,13 +2,20 @@ import 'dart:ui' show Offset;
 
 import '../core/collection_equality.dart';
 import '../models/canvas_size.dart';
+import '../models/conte_group.dart' show storyboardLayerForCut;
+import '../models/cut.dart';
 import '../models/cut_id.dart';
 import '../models/layer.dart';
 import '../models/layer_effect.dart'
-    show ResolvedLayerEffect, resolveLayerEffectsAt;
+    show ResolvedLayerEffect, effectsOnTheClock, resolveLayerEffectsAt;
+import '../models/project_frame_rate.dart';
 import '../models/se_name_tag.dart';
+import '../models/storyboard_coverage.dart' show storyboardCoverageCells;
 import '../models/text_cel_style.dart';
 import '../models/timeline_coverage.dart';
+import '../models/track.dart';
+import '../models/track_burn_in.dart';
+import '../models/track_transform_lane_carrier.dart' show trackLaneCarrier;
 import '../models/transform_pose.dart' show layerIdentityPose;
 import 'cut_frame_composite_plan.dart'
     show layerOwnPlacementAt, resolveLayerEffectiveOpacityAt;
@@ -16,7 +23,8 @@ import 'layer_pose_matrix.dart' show LayerPlacement, placementOf;
 
 /// PURE resolution of the on-canvas SE name tags for one (cut, frame) —
 /// what the editing canvas, playback and export each draw over the
-/// composited picture (R5b, §6-z15). Testable without a pixel.
+/// composited picture (R5b, §6-z15). Testable without a pixel. And of the V
+/// row's burn-in, a tag of its own kind over them ([resolveBurnInAt]).
 ///
 /// Track SE rows live on the track's GLOBAL frame axis, so the caller
 /// hands in the track's rows plus the cut's global start; the conversion
@@ -32,10 +40,17 @@ class ResolvedSeNameTag {
     this.effects = const [],
     this.line,
     this.delivery,
+    this.heldBy = const Offset(0.5, 0.5),
   });
 
-  /// The SE row the tag belongs to (its eye is the display switch).
+  /// The row the tag belongs to: an SE row (its eye is the display switch),
+  /// or the V row, by its lane carrier.
   final String layerId;
+
+  /// The point of its box that stands at [content]'s position, as shares of
+  /// the box's width and height: a speaker's its middle, and the burn-in's
+  /// its top right corner, so a longer cut name grows into the picture.
+  final Offset heldBy;
 
   /// Where the SHOT — the frame the camera shows — lies on the canvas at
   /// this frame (`shotPlacement`).
@@ -94,8 +109,8 @@ class ResolvedSeNameTag {
   /// The NAME run as a text block — the same [TextCelContent] the text
   /// layer speaks, so ONE painter draws both (ⓣ).
   ///
-  /// Its position is the box's CENTRE, not the text's top-left: the
-  /// dialogue hangs off the box's right edge, so the box is the thing that
+  /// Its position is the box's CENTRE ([heldBy]), not the text's top-left:
+  /// the dialogue hangs off the box's right edge, so the box is the thing that
   /// has to stay put when the dialogue is turned off (R5 #7).
   final TextCelContent content;
 
@@ -133,6 +148,7 @@ class ResolvedSeNameTag {
     effects: effects,
     line: line,
     delivery: delivery,
+    heldBy: heldBy,
   );
 
   /// By value: a frame's picture is keyed by the tags it lays
@@ -146,6 +162,7 @@ class ResolvedSeNameTag {
           other.content == content &&
           other.line == line &&
           other.delivery == delivery &&
+          other.heldBy == heldBy &&
           other.widthBudget == widthBudget &&
           other.shot == shot &&
           other.inShot == inShot &&
@@ -158,6 +175,7 @@ class ResolvedSeNameTag {
     content,
     line,
     delivery,
+    heldBy,
     widthBudget,
     shot,
     inShot,
@@ -183,19 +201,19 @@ List<ResolvedSeNameTag> resolveSeNameTagsAt({
 
   /// The TRACK frame shown, and the cut whose picture the tags stand over
   /// there — each line says its delivery in it (F-386), the O.L margins'
-  /// heard speaker included.
-  required ({int globalFrame, CutId cutId}) shown,
+  /// heard speaker included. The frame comes at the project's rate, which a
+  /// tag's effects that run on by themselves run by ([effectsOnTheClock]).
+  required ({int globalFrame, ProjectFrameRate rate, CutId cutId}) shown,
   required CanvasSize cameraFrame,
 
   /// Where the shot lies on the canvas at this frame
   /// ([ResolvedSeNameTag.shot]).
   required LayerPlacement shot,
 }) {
-  final (:globalFrame, :cutId) = shown;
+  final (:globalFrame, :rate, :cutId) = shown;
   if (globalFrame < 0) {
     return const [];
   }
-  final budget = seNameTagWidthBudget(cameraFrame);
   final tags = <ResolvedSeNameTag>[];
   for (var rowIndex = 0; rowIndex < trackSeLayers.length; rowIndex += 1) {
     final layer = trackSeLayers[rowIndex];
@@ -232,32 +250,27 @@ List<ResolvedSeNameTag> resolveSeNameTagsAt({
     // at the SHOT's centre — where an unposed row's anchor and position
     // both stand — and the row's pose lays it, exactly as a layer's lays
     // its artwork: in the shot (I-67-Q1). ↩️The canvas centre.
-    final space = layer.kind.poseSpace(shot: cameraFrame)!;
-    final rest = layerIdentityPose(space).center;
-    final own = layerOwnPlacementAt(
-      carrier: layer,
-      space: space,
-      frameIndex: globalFrame,
-    );
+    final rest = layerIdentityPose(cameraFrame).center;
     final anchor = Offset(rest.x, rest.y);
     final nameStyle = tag?.style ?? SeNameTag.defaultStyle;
     tags.add(
       ResolvedSeNameTag(
         layerId: layer.id.value,
-        widthBudget: budget,
+        widthBudget: seNameTagWidthBudget(cameraFrame),
         shot: shot,
-        inShot: own == null
-            ? const LayerPlacement.identity()
-            : placementOf(own, space),
+        inShot: _tagInShot(layer, globalFrame, cameraFrame: cameraFrame),
         opacity: resolveLayerEffectiveOpacityAt(
           layer: layer,
           frameIndex: globalFrame,
         ),
-        effects: resolveLayerEffectsAt(
-          effects: layer.effects,
-          frameIndex: globalFrame,
-          blocks: layer.fxBlocks,
-          worn: (owner: layer.id, wearer: layer.id),
+        effects: effectsOnTheClock(
+          resolveLayerEffectsAt(
+            effects: layer.effects,
+            frameIndex: globalFrame,
+            blocks: layer.fxBlocks,
+            worn: (owner: layer.id, wearer: layer.id),
+          ),
+          rate,
         ),
         content: TextCelContent(
           text: name,
@@ -282,4 +295,86 @@ List<ResolvedSeNameTag> resolveSeNameTagsAt({
     );
   }
   return tags;
+}
+
+/// Where [layer]'s transform lays its tag in the shot at the track's frame
+/// [globalFrame] ([ResolvedSeNameTag.inShot]).
+LayerPlacement _tagInShot(
+  Layer layer,
+  int globalFrame, {
+  required CanvasSize cameraFrame,
+}) {
+  final space = layer.kind.poseSpace(shot: cameraFrame)!;
+  final own = layerOwnPlacementAt(
+    carrier: layer,
+    space: space,
+    frameIndex: globalFrame,
+  );
+  return own == null
+      ? const LayerPlacement.identity()
+      : placementOf(own, space);
+}
+
+/// When a burn-in is read: [intoFilm] frames into the film, which is
+/// [intoCut] into [cut] — the cut whose place on the track holds that frame
+/// — at [framesPerSecond] as they are counted.
+typedef BurnInMoment = ({
+  Cut cut,
+  int intoCut,
+  int intoFilm,
+  int framesPerSecond,
+});
+
+/// [track]'s burn-in ([TrackBurnIn]) [at] a moment; null while it is off, by
+/// its own switch or the row's.
+///
+/// It takes none of the row's effects: those filter the cut's picture,
+/// which this is written over — as an S row's own do its tag.
+ResolvedSeNameTag? resolveBurnInAt(
+  Track track,
+  BurnInMoment at, {
+  required CanvasSize cameraFrame,
+  required LayerPlacement shot,
+}) {
+  if (!track.burnsIn) {
+    return null;
+  }
+  final row = trackLaneCarrier(track);
+  final frame = at.intoFilm;
+  final margin = cameraFrame.height * _burnInMargin;
+  return ResolvedSeNameTag(
+    layerId: row.id.value,
+    widthBudget: seNameTagWidthBudget(cameraFrame),
+    shot: shot,
+    inShot: _tagInShot(row, frame, cameraFrame: cameraFrame),
+    opacity: resolveLayerEffectiveOpacityAt(layer: row, frameIndex: frame),
+    content: TextCelContent(
+      text: burnInText(at),
+      style: track.burnIn.tag.resolveAt(frame).style,
+      position: Offset(cameraFrame.width - margin, margin),
+    ),
+    heldBy: const Offset(1, 0),
+  );
+}
+
+/// How far the burn-in stands off the shot's top and right, as a share of
+/// its height. ⚠️Mine.
+const double _burnInMargin = 0.03;
+
+/// What the burn-in says [at] a moment: the cut and its panel there, the
+/// time in the cut, and the time in the film.
+///
+/// The panel is the conte's, counted within the cut from 1 — a cut with no
+/// conte is one panel, as its page is ([storyboardCoverageCells]).
+String burnInText(BurnInMoment at) {
+  final (:cut, :intoCut, :intoFilm, :framesPerSecond) = at;
+  final panel = storyboardCoverageCells(
+    timeline: storyboardLayerForCut(cut)?.timeline,
+    cutDuration: cut.duration,
+  ).indexWhere((cell) => cell.covers(intoCut));
+  return [
+    burnInPlaceLine(cut.name, panel + 1),
+    burnInClock(intoCut, framesPerSecond),
+    burnInClock(intoFilm, framesPerSecond),
+  ].join('\n');
 }

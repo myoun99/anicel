@@ -37,22 +37,22 @@ class ConteWordsWindow extends StatelessWidget {
 }
 
 /// The words window over the words block the storyboard stands on
-/// (`StoryboardCursor.conteWordsBlockStoodOn`), its answer written where
-/// the conte sheet writes the same column (`setStoryboardCellAction`) — one
+/// (`ConteWords.stoodOn`), its answer written where
+/// the conte sheet writes the same column (`ConteWords.write`) — one
 /// undo. Nothing where no block is stood on.
 Future<void> editConteWordsStoodOn(
   BuildContext context,
   EditorSessionManager session,
 ) {
-  final block = session.storyboardCursor.conteWordsBlockStoodOn;
+  final block = session.conteWords.stoodOn;
   return askAboutThenCommit<ConteWordsBlock, String>(
     context,
     block,
     dialog: (block) => ConteWordsWindow(words: block.words),
-    commit: (words) => session.storyboardCursor.setStoryboardCellAction(
+    commit: (words) => session.conteWords.write(
       cutId: block!.cutId,
       cellIndex: block.cellIndex,
-      action: words,
+      words: words,
     ),
   );
 }

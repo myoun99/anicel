@@ -221,6 +221,36 @@ void main() {
       expect(boardOf(KeyboardBoard.jis), findsNothing);
     });
 
+    // 유저 2026-12-24 records a key in each of two languages with the window
+    // open (card a-key-stops-answering-once-the-keyboard-language-changes).
+    testWidgets('🚨the language changed with it open, the next key has the '
+        'machine\'s board drawn and read — not over one picked in its head',
+        (tester) async {
+      final bindings = await pump(tester, machine: KeyboardBoard.jis);
+      bindings.setActivators(save, const [
+        SingleActivator(LogicalKeyboardKey.equal),
+      ]);
+      await tester.pump();
+
+      KeyboardBoard.debugOfThisMachine = KeyboardBoard.korean;
+      await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(boardOf(KeyboardBoard.korean), findsOneWidget);
+      expect(
+        fillOf(tester, 'equal'),
+        placeColoursOf(ShortcutShelf.file).fill,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('shortcut-board-pick-us')),
+      );
+      await tester.pump();
+      KeyboardBoard.debugOfThisMachine = KeyboardBoard.jis;
+      await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(boardOf(KeyboardBoard.us), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
     // 관제 (12-13, card on-windows-a-jis-symbol-key-is-named-by-its-us-twin):
     // 「그림은 고른 배열로 법에 묻기」 — the keys of the board switched to are
     // read on it, not on the one drawn before.

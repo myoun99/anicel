@@ -1,0 +1,80 @@
+/// CHANNELS TAKEN FROM OTHERS — After Effects' Shift Channels: each of a
+/// pixel's four another of its own, or how bright it is, its hue, its
+/// lightness or its saturation, or all, or none.
+///
+/// 🔬Read off After Effects 2027 (검증 2026-12-23, 32,768 colours a case, on
+/// eleven-colour-effects-join-the-fx-list): a saturation there is how far
+/// the channels lie apart, by as much as they could at that lightness.
+///
+/// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `shift.wgsl`.
+library;
+
+import 'double_hexcone.dart';
+import 'pixel_law.dart';
+
+/// Where a channel is taken from, in the order of After Effects' menu.
+enum ChannelSource {
+  alpha,
+  red,
+  green,
+  blue,
+  luminance,
+  hue,
+  lightness,
+  saturation,
+  fullOn,
+  fullOff,
+}
+
+final class ChannelShift {
+  const ChannelShift({
+    required this.alpha,
+    required this.red,
+    required this.green,
+    required this.blue,
+  });
+
+  final ChannelSource alpha;
+  final ChannelSource red;
+  final ChannelSource green;
+  final ChannelSource blue;
+
+  /// The four as `shift.wgsl` reads them (its head has the layout).
+  List<int> get words => [
+    for (final source in [alpha, red, green, blue]) source.index,
+  ];
+
+  /// Whether what is clear comes out showing: a clear pixel is black, and of
+  /// black's sources only this is any.
+  bool get showsTheClear => alpha == ChannelSource.fullOn;
+
+  /// One straight pixel's channels taken so — a clear one's from black.
+  WidePixel through(WidePixel pixel) {
+    final from = pixel.alpha == 0
+        ? (red: 0, green: 0, blue: 0, alpha: 0)
+        : pixel;
+    final at = hlsOf([from.red, from.green, from.blue]);
+    int of(ChannelSource source) => switch (source) {
+      ChannelSource.alpha => from.alpha,
+      ChannelSource.red => from.red,
+      ChannelSource.green => from.green,
+      ChannelSource.blue => from.blue,
+      ChannelSource.luminance =>
+        (299 * from.red + 587 * from.green + 114 * from.blue + 500) ~/ 1000,
+      ChannelSource.hue => _roundOf(at.hue),
+      ChannelSource.lightness => (at.light + 1) >> 1,
+      ChannelSource.saturation =>
+        (at.chroma * mostChroma(at.light) + 32767) ~/ 65535,
+      ChannelSource.fullOn => 65535,
+      ChannelSource.fullOff => 0,
+    };
+    return (red: of(red), green: of(green), blue: of(blue), alpha: of(alpha));
+  }
+
+  /// [hue] of all the way round, on the 16-bit scale: 65535 of its sixths,
+  /// and the sixths over, apart, as they fit a word in the engine.
+  static int _roundOf(int hue) {
+    final (sixths, over) = (hue ~/ 6, hue % 6);
+    return (sixths * 65535 + (over * 21845 >> 1) + 32768) >> 16;
+  }
+}

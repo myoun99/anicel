@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -48,6 +49,7 @@ void main() {
     CameraPose? printedAt,
     CanvasPoint Function(CanvasPoint point)? toCanvas,
     double ratio = 1,
+    CameraInstructionSet? glossary,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -62,6 +64,7 @@ void main() {
               settings: settings,
               viewport: viewport,
               standing: standing,
+              glossary: glossary ?? CameraInstructionSet.standard,
               printedAt: printedAt,
               toCanvas: toCanvas,
             ),
@@ -104,8 +107,8 @@ void main() {
   });
 
   testWidgets('a camera that pans where it is printed hands back the path as '
-      'drawn: of its pose the marks read its zoom alone — and one that '
-      'zooms draws it again', (tester) async {
+      'drawn: of its pose the marks read its scale alone — and one that '
+      'scales draws it again', (tester) async {
     final before = await drawnAt(
       tester,
       3,
@@ -123,7 +126,7 @@ void main() {
       await drawnAt(
         tester,
         5,
-        printedAt: CameraPose(center: CanvasPoint(x: 140, y: 80), zoom: 2),
+        printedAt: CameraPose(center: CanvasPoint(x: 140, y: 80), scale: 0.5),
       ),
       isNot(same(panned)),
     );
@@ -157,6 +160,16 @@ void main() {
       await drawnAt(tester, 4, ratio: 2),
       isNot(same(onOne)),
       reason: 'the window went to another screen',
+    );
+
+    expect(
+      await drawnAt(
+        tester,
+        4,
+        glossary: CameraInstructionSet(defs: const []),
+      ),
+      isNot(same(onOne)),
+      reason: 'the project calls a camera\'s moves by other words (I-232)',
     );
   });
 }

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/dart_sources.dart';
 import '../helpers/source_ledger.dart';
 
 /// 🚨WHAT A CEL IS KEPT AS STOPS BEING ITS CEL'S THROUGH ONE DOOR
@@ -17,7 +18,11 @@ import '../helpers/source_ledger.dart';
 /// (`an_edited_cel_reads_what_it_was_kept_as_test.dart`): a pass over the
 /// kept cels took a cel's ref out of its map itself till 2026-11-21
 /// (`_rewriteKeptCels` — a canvas resized, a pasteboard's wall moved), and
-/// every pin of the door passed beside it.
+/// every pin of the door passed beside it. ⚠️And a clear is a taking out
+/// of every ref at once: till 2026-12-23 this asked of `.remove(` alone,
+/// and a store let go of every cel with the maps cleared past the door
+/// (`_letGoOfEveryCel`) — a cel pasted into another project lost its
+/// picture once its source was closed.
 void main() {
   /// A line's code, its `//` comment apart.
   String code(String line) {
@@ -59,6 +64,63 @@ void main() {
       paidOff:
           'These lines are gone from the store — take them off the list '
           'here.',
+    );
+  });
+
+  test('🚨every kept ref at once leaves its map where a store lets go of '
+      'every cel, after the door — and nowhere else', () {
+    final source = File(
+      'lib/src/services/brush_frame_store.dart',
+    ).readAsLinesSync().map(code).map((line) => line.trim()).toList();
+    final cleared = [
+      for (final (index, line) in source.indexed)
+        if (line.contains('_fileCels.clear(') ||
+            line.contains('_coldCels.clear('))
+          index,
+    ];
+    final starts = source.indexOf('void _letGoOfEveryCel() {');
+    final door = source.indexWhere(
+      (line) => line.startsWith('_holdOn('),
+      starts,
+    );
+    expect(cleared, hasLength(2));
+    expect(starts, isNonNegative);
+    expect(door, greaterThan(starts));
+    expect(cleared.every((line) => line > door), isTrue);
+    // The one other place the bytes held on could go unasked.
+    expect(
+      source.where(
+        (line) =>
+            line.contains('_heldOn.clear(') ||
+            line.contains('_keptBytes.clear('),
+      ),
+      isEmpty,
+    );
+  });
+
+  // A picture that goes out of its project past `surfaceForACopy` is one a
+  // close holds nothing on for: it is lost once the engine lets its slots
+  // go, and no run shows it till a pool is full.
+  test('🚨a copy takes a picture by the one door that tells its tiles', () {
+    final taken = [
+      for (final file in dartFilesUnder('lib/src/ui/session'))
+        for (final line in file.readAsLinesSync().map(code))
+          if (line.contains(RegExp(r'\b(baked|hotBaked)SurfaceOrN')))
+            '${file.uri.pathSegments.last}: ${line.trim()}',
+    ];
+    expectSetMatchesLedger(
+      taken,
+      const [
+        // Moved within its own project, a reference's canvas kept
+        // (`_celsMoved`).
+        'project_import_doors.dart: '
+            'final cel = _renderCaches.brushFrameStore.bakedSurfaceOrNone(',
+      ],
+      unledgered:
+          'A picture is read out of a store here. Taken for a copy or handed '
+          'to another project, it goes by `surfaceForACopy`; read for this '
+          'project alone, add it to the list with what it is for.',
+      paidOff: 'These lines are gone — take them off the list here.',
     );
   });
 }

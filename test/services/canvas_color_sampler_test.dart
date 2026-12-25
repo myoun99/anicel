@@ -13,6 +13,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -656,6 +657,64 @@ void main() {
       );
       expect(pick([quarter]), 0xFFC8280A);
       expect(pick([quarter], at: 5), isNull);
+    });
+  });
+
+  // Black at the top of the paper, white at its bottom: which pixel a
+  // reader takes is told by the grey it reads.
+  group('a gradient is read by where the pixel lies', () {
+    final red = surfaceWithPixels({
+      for (var at = 1; at < 7; at += 1) (at, at): [0xC8, 0x28, 0x0A, 0xFF],
+    });
+    final ramp = fx(EffectKind.gradientRamp, const {});
+    final worn = LayerEffect.defaults(
+      id: const EffectId('ramp'),
+      kind: EffectKind.gradientRamp,
+    );
+    int? pick(
+      Cut of,
+      CanvasPoint point, [
+      List<ResolvedLayerEffect> overTheCut = const [],
+    ]) => sampleCompositeColor(
+      cut: of,
+      frameIndex: 0,
+      surfaceResolver: (_, _) => red,
+      point: point,
+      overTheCut: overTheCut,
+    );
+
+    test('of its row\'s own paper, before its pose, and as far down as the '
+        'pixel begins', () {
+      final row = layer('a').copyWith(effects: [worn]);
+      expect(pick(cut([row]), CanvasPoint(x: 2.9, y: 2.9)), 0xFF404040);
+      final twice = row.copyWith(
+        transformTrack: TransformTrack.empty().copyWith(
+          scale: PropertyTrack<CanvasPoint>.empty().withKey(
+            0,
+            uniformScale(2.0),
+          ),
+        ),
+      );
+      expect(
+        pick(cut([twice]), CanvasPoint(x: 2, y: 2)),
+        0xFF606060,
+        reason: 'the row\'s own (3, 3) shows there',
+      );
+    });
+
+    test('of the canvas, on an adjustment row and on the V row', () {
+      final adjustment = Layer(
+        id: const LayerId('adjusts'),
+        name: 'adjusts',
+        kind: LayerKind.adjustment,
+        frames: const [],
+        effects: [worn],
+      );
+      final under = cut([layer('a'), adjustment]);
+      expect(pick(under, CanvasPoint(x: 2, y: 2)), 0xFF404040);
+      expect(pick(under, CanvasPoint(x: 6, y: 6)), 0xFFBFBFBF);
+      final bare = cut([layer('a')]);
+      expect(pick(bare, CanvasPoint(x: 6, y: 6), [ramp]), 0xFFBFBFBF);
     });
   });
 

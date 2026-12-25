@@ -130,7 +130,7 @@ void main() {
       ),
     ]);
     final last = poseOn(sheet.camera!, 12);
-    expect(last.zoom, closeTo(100 / 220, 1e-9), reason: 'a larger frame');
+    expect(last.scale, closeTo(2.2, 1e-9), reason: 'a larger frame');
     expect(last.rotationDegrees, closeTo(24, 1e-9));
   });
 
@@ -138,7 +138,7 @@ void main() {
       'canvas on a frame of another size', () {
     const half = CanvasSize(width: 360, height: 270);
     final sheet = read([work('PAN', camera: pan)], frame: half);
-    expect(poseOn(sheet.camera!, 0).zoom, 0.5);
+    expect(poseOn(sheet.camera!, 0).scale, 2);
     expect(poseOn(sheet.camera!, 12).center, CanvasPoint(x: 552, y: 324));
     expect(
       read(
@@ -153,7 +153,7 @@ void main() {
       frame: const CanvasSize(width: 640, height: 270),
     );
     expect(
-      poseOn(wide.camera!, 0).zoom,
+      poseOn(wide.camera!, 0).scale,
       1,
       reason: 'a point that is no middle of this shape says no size',
     );
@@ -203,12 +203,12 @@ void main() {
     expect(poseOn(camera, 6).center, CanvasPoint(x: 600, y: 450));
   });
 
-  // An ease this sharp on one side is read back in two ways, the first a
-  // T.B; the camera that plays it has one, a T.U (swept 2026-12-20).
+  // An ease pulled under the least a camera has is read back in ways of its
+  // own, the first a T.U; the camera that plays it has one, a T.B (swept
+  // 2026-12-20).
   test('🎯an ease of ours that swings past its key is one move still, and its '
       'word the camera row\'s', () {
-    const out = EaseSide(influence: 0.01, speed: -1);
-    const back = EaseSide(speed: -4);
+    const under = EaseSide(influence: 1, speed: -6);
     final own = CutCamera.fromTrack(
       TransformTrack.properties(
         anchorPoint: PropertyTrack.empty(),
@@ -216,24 +216,31 @@ void main() {
         halves: null,
         scale: PropertyTrack(
           keys: {
-            0: PropertyKey(CanvasPoint(x: 1, y: 1), outgoing: out),
-            24: PropertyKey(CanvasPoint(x: 2, y: 2), incoming: back),
+            0: PropertyKey(CanvasPoint(x: 0.5, y: 0.5), outgoing: under),
+            24: PropertyKey(CanvasPoint(x: 1, y: 1)),
           },
         ),
         rotation: PropertyTrack.empty(),
         opacity: PropertyTrack.empty(),
       ),
     );
-    final sheet = read([
+    final works = [
       work(
-        'TU',
+        'TB',
         length: 25,
         camera: [
           for (var frame = 0; frame < 25; frame += 1)
-            at(432, 324, scale: 100 / poseOn(own, frame).zoom),
+            at(432, 324, scale: 100 * poseOn(own, frame).scale),
         ],
       ),
-    ], camera: own);
+    ];
+    expect(
+      cameraMoves(read(works).camera!.track).first.term,
+      'tu',
+      reason: '⛔premise: read by itself it is no one T.B',
+    );
+
+    final sheet = read(works, camera: own);
     expect(sheet.camera, isNull);
     expect(directions(sheet), isEmpty);
   });
@@ -265,7 +272,7 @@ void main() {
       work('FIX', camera: List.filled(13, at(300, 200, scale: 80))),
     ]);
     expect(poseOn(sheet.camera!, 40).center, CanvasPoint(x: 300, y: 200));
-    expect(poseOn(sheet.camera!, 40).zoom, 1.25);
+    expect(poseOn(sheet.camera!, 40).scale, 0.8);
     expect(sheet.camera!.track.keyedFrames, [0]);
     expect(directions(sheet)[0]!.instructionId, 'fix');
   });

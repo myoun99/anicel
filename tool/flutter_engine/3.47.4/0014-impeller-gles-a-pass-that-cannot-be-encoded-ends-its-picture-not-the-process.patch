@@ -15,10 +15,21 @@ after the reset, in a picture's snapshot).
   (DisplayListToTexture): Picture.toImage ends in the error and
   Picture.toImageSync in the image that says "Failed to create snapshot."
   which Flutter has for one that could not be made.
+- The copy that reads a picture asks the framebuffer again once it has
+  read: the read can be the first to meet the device that went, its
+  framebuffer still standing before it and nothing written.
+- A picture's bytes whose copy was counted are told as failed
+  (ImageEncodingImpeller::ConvertDlImageToSkImage): Image.toByteData ends in
+  the error. The queue says done of that copy all the same, and the buffer
+  holds whatever was there — which an import would have laid on a cel.
 - The Windows embedder says it carries this
   (FlutterDesktopOutlivesALostGLContext), for the app to find by name at run
   time: with a stock engine it draws nothing to ask whether a context still
   stands, for the draw itself would end it.
+
+A debug or a profile engine asks a framebuffer's status of every pass that
+draws; a release one asks it of a copy only, and it is there that a stock
+release ends the process.
 
 Stands on no other patch, and 0003 on none of it: where the context is
 made anew the passes after it encode again.
@@ -50,6 +61,61 @@ index f6501c0..efb3a38 100644
    return target.GetRenderTargetTexture();
  }
  
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/blit_command_gles.cc b/engine/src/flutter/impeller/renderer/backend/gles/blit_command_gles.cc
+index 8bd7d1b..a7c4b2c 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/blit_command_gles.cc
++++ b/engine/src/flutter/impeller/renderer/backend/gles/blit_command_gles.cc
+@@ -320,6 +320,14 @@ bool BlitCopyTextureToBufferCommandGLES::Encode(
+                       format, type, data + destination_offset);
+       });
+ 
++  // [anicel 0014] The read itself can be the first to meet a device that went:
++  // the framebuffer stood when it was asked above, and nothing was written. A
++  // context lost since says 0 of it.
++  if (gl.CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
++    VALIDATION_LOG << "The context was lost as the texture was read.";
++    return false;
++  }
++
+   return true;
+ };
+ 
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/blit_command_gles_unittests.cc b/engine/src/flutter/impeller/renderer/backend/gles/blit_command_gles_unittests.cc
+index 4d4def1..2bb6d61 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/blit_command_gles_unittests.cc
++++ b/engine/src/flutter/impeller/renderer/backend/gles/blit_command_gles_unittests.cc
+@@ -152,8 +152,10 @@ TEST(BlitCommandGLESTest, BlitCopyTextureToBufferCommandGLESBindsFramebuffer) {
+   EXPECT_CALL(mock_gles_impl_ref, GenTextures(1, _))
+       .WillOnce(::testing::SetArgPointee<1>(1));
+   EXPECT_CALL(mock_gles_impl_ref, BindFramebuffer(GL_FRAMEBUFFER, 3)).Times(1);
++  // [anicel 0014] Before the read, and after it.
+   EXPECT_CALL(mock_gles_impl_ref, CheckFramebufferStatus(GL_FRAMEBUFFER))
+-      .WillOnce(Return(GL_FRAMEBUFFER_COMPLETE));
++      .Times(2)
++      .WillRepeatedly(Return(GL_FRAMEBUFFER_COMPLETE));
+   EXPECT_CALL(mock_gles_impl_ref, ReadPixels(_, _, _, _, _, _, _)).Times(1);
+   EXPECT_CALL(mock_gles_impl_ref, BindFramebuffer(GL_FRAMEBUFFER, 0)).Times(1);
+ 
+@@ -196,7 +198,8 @@ TEST(BlitCommandGLESTest, BlitCopyTextureToBufferCommandGLESRGBA) {
+       CreateCopyTextureToBufferCommand(source_texture, dest_buffer);
+ 
+   EXPECT_CALL(mock_gles_impl_ref, CheckFramebufferStatus(_))
+-      .WillOnce(Return(GL_FRAMEBUFFER_COMPLETE));
++      .Times(2)
++      .WillRepeatedly(Return(GL_FRAMEBUFFER_COMPLETE));
+   // Expect gl ReadPixels with GL_RGBA.
+   EXPECT_CALL(mock_gles_impl_ref, ReadPixels(_, _, _, _, GL_RGBA, _, _))
+       .Times(1);
+@@ -224,7 +227,8 @@ TEST(BlitCommandGLESTest, BlitCopyTextureToBufferCommandGLESBGRA) {
+       CreateCopyTextureToBufferCommand(source_texture, dest_buffer);
+ 
+   EXPECT_CALL(mock_gles_impl_ref, CheckFramebufferStatus(_))
+-      .WillOnce(Return(GL_FRAMEBUFFER_COMPLETE));
++      .Times(2)
++      .WillRepeatedly(Return(GL_FRAMEBUFFER_COMPLETE));
+   // Expect gl ReadPixels with GL_BGRA_EXT.
+   EXPECT_CALL(mock_gles_impl_ref, ReadPixels(_, _, _, _, GL_BGRA_EXT, _, _))
+       .Times(1);
 diff --git a/engine/src/flutter/impeller/renderer/backend/gles/blit_pass_gles.cc b/engine/src/flutter/impeller/renderer/backend/gles/blit_pass_gles.cc
 index d26a60d..8f8a1f0 100644
 --- a/engine/src/flutter/impeller/renderer/backend/gles/blit_pass_gles.cc
@@ -177,24 +243,77 @@ index 9efab5e..530ca78 100644
        /*defer=*/true);
  }
 diff --git a/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles_unittests.cc b/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles_unittests.cc
-index 6a7ece8..cd5b356 100644
+index 6a7ece8..f232dd1 100644
 --- a/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles_unittests.cc
 +++ b/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles_unittests.cc
-@@ -6,6 +6,7 @@
+@@ -6,7 +6,10 @@
  #include "flutter/testing/testing.h"  // IWYU pragma: keep
  #include "gmock/gmock.h"
  #include "gtest/gtest.h"
 +#include "impeller/base/validation.h"
++#include "impeller/core/allocator.h"
  #include "impeller/core/device_buffer.h"
++#include "impeller/core/device_buffer_descriptor.h"
  #include "impeller/core/formats.h"
  #include "impeller/renderer/backend/gles/command_buffer_gles.h"
-@@ -231,6 +232,48 @@ TEST(RenderPassGLESTest, ResolvingMultisampleTextureCachesResolveFBO) {
+ #include "impeller/renderer/backend/gles/context_gles.h"
+@@ -16,6 +19,7 @@
+ #include "impeller/renderer/backend/gles/test/mock_gles.h"
+ #include "impeller/renderer/backend/gles/texture_gles.h"
+ #include "impeller/renderer/backend/gles/unique_handle_gles.h"
++#include "impeller/renderer/blit_pass.h"
+ #include "impeller/renderer/context.h"
+ #include "impeller/renderer/render_pass.h"
+ #include "impeller/renderer/render_target.h"
+@@ -231,6 +235,115 @@ TEST(RenderPassGLESTest, ResolvingMultisampleTextureCachesResolveFBO) {
    }
  }
  
-+// [anicel 0014] Once the context is lost no framebuffer is made, and the pass
-+// that asked for one ended the process.
++// [anicel 0014] A pass that could not be encoded ended the process. This
++// backend draws into no level of a texture but its first, whatever the build;
++// a framebuffer that a lost context did not make is one more such pass where
++// its status is asked, in a debug or a profile engine
++// (ProcTableGLES::CheckFramebufferStatusDebug).
 +TEST(RenderPassGLESTest, APassThatCannotBeEncodedIsCountedAndEndsNothing) {
++  auto mock_gl = MockGLES::Init(std::make_unique<NiceMock<MockGLESImpl>>(),
++                                std::nullopt, "OpenGL ES 3.0");
++
++  auto context = CreateFakeGLESContext();
++  auto dummy_worker = std::make_shared<MockWorker>();
++  context->AddReactorWorker(dummy_worker);
++  auto reactor = context->GetReactor();
++
++  auto texture = std::make_shared<TextureGLES>(
++      reactor, TextureDescriptor{.storage_mode = StorageMode::kDevicePrivate,
++                                 .format = PixelFormat::kR8G8B8A8UNormInt,
++                                 .size = {10, 10},
++                                 .mip_count = 2,
++                                 .usage = TextureUsage::kRenderTarget});
++  auto render_target = RenderTarget{};
++  render_target.SetColorAttachment(
++      ColorAttachment{Attachment{.texture = texture,
++                                 .load_action = LoadAction::kClear,
++                                 .store_action = StoreAction::kStore,
++                                 .mip_level = 1}},
++      0);
++
++  ScopedValidationDisable no_validation;
++  const auto command_buffer =
++      std::static_pointer_cast<Context>(context)->CreateCommandBuffer();
++  const auto render_pass = command_buffer->CreateRenderPass(render_target);
++  // Asked as the one who draws a picture asks it.
++  const Context& asked = *context;
++  ASSERT_TRUE(render_pass->EncodeCommands());
++  EXPECT_EQ(asked.GetFailedOperationCount(), 0u);
++  ASSERT_TRUE(reactor->React());
++  EXPECT_EQ(asked.GetFailedOperationCount(), 1u);
++}
++
++namespace {
++// [anicel 0014] How many passes were counted as failed of one that reads a
++// texture into a buffer: `said` is what the context says of the framebuffer
++// each time it is asked, and `reads` how often the texture is read.
++size_t FailedOfACopy(const std::vector<GLenum>& said, int reads) {
 +  auto mock_gl_impl = std::make_unique<NiceMock<MockGLESImpl>>();
 +  auto& mock_gl_impl_ref = *mock_gl_impl;
 +  auto mock_gl =
@@ -206,32 +325,57 @@ index 6a7ece8..cd5b356 100644
 +  auto reactor = context->GetReactor();
 +
 +  auto texture = std::make_shared<TextureGLES>(
-+      reactor, TextureDescriptor{.format = PixelFormat::kR8G8B8A8UNormInt,
++      reactor, TextureDescriptor{.storage_mode = StorageMode::kDevicePrivate,
++                                 .format = PixelFormat::kR8G8B8A8UNormInt,
 +                                 .size = {10, 10},
 +                                 .usage = TextureUsage::kRenderTarget});
-+  auto render_target = RenderTarget{};
-+  render_target.SetColorAttachment(
-+      ColorAttachment{Attachment{.texture = texture,
-+                                 .load_action = LoadAction::kClear,
-+                                 .store_action = StoreAction::kStore}},
-+      0);
++  // Asked as the one who draws a picture asks it.
++  const Context& asked = *context;
++  auto buffer = asked.GetResourceAllocator()->CreateBuffer(
++      DeviceBufferDescriptor{.storage_mode = StorageMode::kHostVisible,
++                             .size = 10 * 10 * 4});
 +
-+  // A lost context names nothing.
-+  EXPECT_CALL(mock_gl_impl_ref, GenTextures(_, _))
-+      .WillRepeatedly(SetArgPointee<1>(0));
-+  EXPECT_CALL(mock_gl_impl_ref, GenFramebuffers(_, _))
-+      .WillRepeatedly(SetArgPointee<1>(0));
++  size_t times = 0;
 +  EXPECT_CALL(mock_gl_impl_ref, CheckFramebufferStatus(_))
-+      .WillRepeatedly(Return(0));
++      .Times(said.size())
++      .WillRepeatedly([&](GLenum) { return said[times++]; });
++  EXPECT_CALL(mock_gl_impl_ref, ReadPixels(_, _, _, _, _, _, _)).Times(reads);
 +
 +  ScopedValidationDisable no_validation;
 +  const auto command_buffer =
 +      std::static_pointer_cast<Context>(context)->CreateCommandBuffer();
-+  const auto render_pass = command_buffer->CreateRenderPass(render_target);
-+  ASSERT_TRUE(render_pass->EncodeCommands());
-+  EXPECT_EQ(context->GetFailedOperationCount(), 0u);
-+  ASSERT_TRUE(reactor->React());
-+  EXPECT_EQ(context->GetFailedOperationCount(), 1u);
++  const auto blit_pass = command_buffer->CreateBlitPass();
++  EXPECT_TRUE(blit_pass->AddCopy(texture, buffer));
++  EXPECT_EQ(asked.GetFailedOperationCount(), 0u);
++  EXPECT_TRUE(blit_pass->EncodeCommands());
++  // The queue says done of it whether or not it was: the count is the one
++  // word of it, and ImageEncodingImpeller reads it.
++  auto told = CommandBuffer::Status::kPending;
++  EXPECT_TRUE(asked.GetCommandQueue()
++                  ->Submit({command_buffer},
++                           [&](CommandBuffer::Status status) { told = status; })
++                  .ok());
++  EXPECT_EQ(told, CommandBuffer::Status::kCompleted);
++  return asked.GetFailedOperationCount();
++}
++}  // namespace
++
++// [anicel 0014] A picture read back once the context is lost, which says 0 of
++// a framebuffer: its status is asked in every build, so this is where a
++// release engine ended the process.
++TEST(BlitPassGLESTest, ACopyThatCannotBeEncodedIsCountedAndEndsNothing) {
++  EXPECT_EQ(FailedOfACopy({0}, /*reads=*/0), 1u);
++}
++
++// [anicel 0014] The read is the first to meet the device that went.
++TEST(BlitPassGLESTest, ACopyTheContextIsLostInIsCounted) {
++  EXPECT_EQ(FailedOfACopy({GL_FRAMEBUFFER_COMPLETE, 0}, /*reads=*/1), 1u);
++}
++
++TEST(BlitPassGLESTest, ACopyThatStandsIsNotCounted) {
++  EXPECT_EQ(FailedOfACopy({GL_FRAMEBUFFER_COMPLETE, GL_FRAMEBUFFER_COMPLETE},
++                          /*reads=*/1),
++            0u);
 +}
 +
  class RenderPassGLESCommandTest : public ::testing::Test {
@@ -303,6 +447,119 @@ index 270f295..e8fa0d7 100644
    virtual bool AddTrackingFence(const std::shared_ptr<Texture>& texture) const;
  
    virtual std::shared_ptr<const IdleWaiter> GetIdleWaiter() const;
+diff --git a/engine/src/flutter/lib/ui/painting/image_encoding_impeller.cc b/engine/src/flutter/lib/ui/painting/image_encoding_impeller.cc
+index c64d77d..2fe7465 100644
+--- a/engine/src/flutter/lib/ui/painting/image_encoding_impeller.cc
++++ b/engine/src/flutter/lib/ui/painting/image_encoding_impeller.cc
+@@ -200,6 +200,10 @@ void ImageEncodingImpeller::ConvertDlImageToSkImage(
+     return;
+   }
+ 
++  // [anicel 0014] A copy that could not be encoded leaves the buffer as it was
++  // allocated, and the queue says it is done all the same: who asked for the
++  // picture has to hear so.
++  const size_t failed_before = impeller_context->GetFailedOperationCount();
+   auto command_buffer = impeller_context->CreateCommandBuffer();
+   command_buffer->SetLabel("BlitTextureToBuffer Command Buffer");
+   auto pass = command_buffer->CreateBlitPass();
+@@ -207,12 +211,20 @@ void ImageEncodingImpeller::ConvertDlImageToSkImage(
+   pass->AddCopy(texture, buffer);
+   pass->EncodeCommands();
+   auto completion = [buffer, color_type = color_type.value(), dimensions,
+-                     encode_task = std::move(encode_task)](
++                     encode_task = std::move(encode_task), failed_before,
++                     weak_context =
++                         std::weak_ptr<impeller::Context>(impeller_context)](
+                         impeller::CommandBuffer::Status status) {
+     if (status != impeller::CommandBuffer::Status::kCompleted) {
+       encode_task(fml::Status(fml::StatusCode::kUnknown, ""));
+       return;
+     }
++    if (auto context = weak_context.lock();
++        context && context->GetFailedOperationCount() != failed_before) {
++      encode_task(fml::Status(fml::StatusCode::kUnknown,
++                              "The picture's bytes could not be copied."));
++      return;
++    }
+     buffer->Invalidate();
+     auto sk_image =
+         ConvertBufferToSkImage(buffer, color_type, ToSkISize(dimensions));
+diff --git a/engine/src/flutter/lib/ui/painting/image_encoding_unittests.cc b/engine/src/flutter/lib/ui/painting/image_encoding_unittests.cc
+index 86d4c1d..a0a471a 100644
+--- a/engine/src/flutter/lib/ui/painting/image_encoding_unittests.cc
++++ b/engine/src/flutter/lib/ui/painting/image_encoding_unittests.cc
+@@ -550,6 +550,71 @@ TEST(ImageEncodingImpellerTest, ConvertDlImageToSkImage10XR) {
+   EXPECT_TRUE(did_call);
+ }
+ 
++// [anicel 0014] The queue says done of a copy that could not be encoded, and
++// the buffer holds whatever was there.
++TEST(ImageEncodingImpellerTest, ConvertDlImageToSkImageTellsAFailedCopy) {
++  class LosingContext : public MockImpellerContext {
++   public:
++    size_t GetFailedOperationCount() const override { return failed; }
++    size_t failed = 3;
++  };
++  sk_sp<MockDlImage> image(new MockDlImage());
++  EXPECT_CALL(*image, GetSize)  //
++      .WillRepeatedly(Return(DlISize(100, 100)));
++
++  impeller::TextureDescriptor desc;
++  desc.format = impeller::PixelFormat::kR8G8B8A8UNormInt;
++  desc.size = {100, 100};
++  auto texture = std::make_shared<MockTexture>(desc);
++  EXPECT_CALL(*image, GetImpellerTexture(::testing::_))
++      .WillRepeatedly(Return(texture));
++  MockSnapshotDelegate snapshot_delegate;
++  EXPECT_CALL(snapshot_delegate, MakeRenderContextCurrent)
++      .WillRepeatedly(Return(true));
++
++  for (const bool lost : {false, true}) {
++    std::vector<uint8_t> buffer(100 * 100 * 4);
++    auto context = std::make_shared<LosingContext>();
++    auto command_buffer = std::make_shared<MockCommandBuffer>(context);
++    auto allocator = std::make_shared<MockAllocator>();
++    auto blit_pass = std::make_shared<MockBlitPass>();
++    auto command_queue = std::make_shared<MockCommandQueue>();
++    impeller::DeviceBufferDescriptor device_buffer_desc;
++    device_buffer_desc.size = buffer.size();
++    auto device_buffer = std::make_shared<MockDeviceBuffer>(device_buffer_desc);
++    EXPECT_CALL(*allocator, OnCreateBuffer).WillOnce(Return(device_buffer));
++    EXPECT_CALL(*blit_pass, IsValid).WillRepeatedly(Return(true));
++    EXPECT_CALL(*blit_pass, EncodeCommands).WillOnce([&] {
++      context->failed += lost ? 1 : 0;
++      return true;
++    });
++    EXPECT_CALL(*command_buffer, IsValid).WillRepeatedly(Return(true));
++    EXPECT_CALL(*command_buffer, OnCreateBlitPass).WillOnce(Return(blit_pass));
++    EXPECT_CALL(*context, GetResourceAllocator)
++        .WillRepeatedly(Return(allocator));
++    EXPECT_CALL(*context, CreateCommandBuffer).WillOnce(Return(command_buffer));
++    EXPECT_CALL(*device_buffer, OnGetContents)
++        .Times(lost ? 0 : 1)
++        .WillRepeatedly(Return(buffer.data()));
++    EXPECT_CALL(*command_queue, Submit(_, _, _))
++        .WillOnce(DoAll(
++            InvokeArgument<1>(impeller::CommandBuffer::Status::kCompleted),
++            Return(fml::Status())));
++    EXPECT_CALL(*context, GetCommandQueue)
++        .WillRepeatedly(Return(command_queue));
++
++    int told = 0;
++    ImageEncodingImpeller::ConvertDlImageToSkImage(
++        image,
++        [&](const fml::StatusOr<sk_sp<SkImage>>& image) {
++          told++;
++          EXPECT_EQ(image.ok(), !lost);
++        },
++        snapshot_delegate.GetWeakPtr(), context);
++    EXPECT_EQ(told, 1);
++  }
++}
++
+ TEST(ImageEncodingImpellerTest, PngEncoding10XR) {
+   int width = 100;
+   int height = 100;
 diff --git a/engine/src/flutter/shell/platform/windows/flutter_windows.cc b/engine/src/flutter/shell/platform/windows/flutter_windows.cc
 index 616fcba..1cc2da3 100644
 --- a/engine/src/flutter/shell/platform/windows/flutter_windows.cc

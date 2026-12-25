@@ -1944,10 +1944,10 @@ Future<void> typeTheConte(WidgetTester tester) async {
   final s = sessionOf(tester);
   final cuts = s.repository.requireProject().tracks.first.cuts;
   for (final (i, (cut, panel)) in _contePanels.indexed) {
-    s.storyboardCursor.setStoryboardCellAction(
+    s.conteWords.write(
       cutId: cuts[cut].id,
       cellIndex: panel,
-      action: _conteActions[shotLanguage]![i],
+      words: _conteActions[shotLanguage]![i],
     );
   }
   await settleReal(tester, 10);

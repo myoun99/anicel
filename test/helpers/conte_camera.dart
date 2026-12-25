@@ -1,5 +1,7 @@
 import 'dart:ui' show Offset, Rect, Size;
 
+import 'package:anicel/src/models/camera_move_marks.dart'
+    show CameraTrailStretch;
 import 'package:anicel/src/models/camera_work_marks.dart' show CameraKeyRole;
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
 
@@ -12,6 +14,7 @@ ConteCameraWork conteCameraPan({
   Size screen = const Size(1920, 1080),
   String first = 'IN',
   String last = 'OUT',
+  List<CameraTrailStretch> moves = const [],
 }) {
   List<Offset> frameAt(Offset topLeft) => [
     topLeft,
@@ -37,5 +40,6 @@ ConteCameraWork conteCameraPan({
     trails: [
       for (var corner = 0; corner < 4; corner += 1) [start[corner], end[corner]],
     ],
+    moves: moves,
   );
 }

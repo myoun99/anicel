@@ -215,7 +215,7 @@ void main() {
         frames: const [],
       );
       CameraPose at(double x) =>
-          CameraPose(center: CanvasPoint(x: x, y: 0), zoom: 1);
+          CameraPose(center: CanvasPoint(x: x, y: 0), scale: 1);
       final spans = timelineUnionKeyMarkerSpans(
         keyPrefix: 'timeline',
         layer: layer,

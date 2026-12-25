@@ -56,6 +56,7 @@ import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/an_effect_sampled.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/settle_async.dart';
 
@@ -144,23 +145,84 @@ void main() {
   ];
 
   const none = <ResolvedLayerEffect>[];
+  final blurred = [
+    fx(EffectKind.blur, const {'blurriness': 12}),
+  ];
+  final wrapping = [
+    fx(EffectKind.blur, {
+      'blurriness': 20,
+      blurEdgeSpec.id: BlurEdge.wrapAround.index + 0.0,
+    }),
+  ];
   for (final (name, inPlace, effects, zoom, placement) in [
     ('the stroke over its cel', false, none, 1.0, null),
     ('the result in place of its cel', true, none, 1.0, null),
     ('at a half', true, none, 0.5, null),
     ('at a quarter', true, none, 0.25, null),
     ('through its row\'s keys', true, keyed, 1.0, null),
+    ('through its row\'s blur', true, blurred, 1.0, null),
+    (
+      'along its row\'s line',
+      true,
+      [
+        fx(EffectKind.directionalBlur, const {
+          'blurLength': 30,
+          'direction': 40,
+        }),
+      ],
+      1.0,
+      null,
+    ),
+    (
+      'round its row\'s point',
+      true,
+      [
+        fx(
+          EffectKind.radialBlur,
+          const {'amount': 12},
+          points: const {'center': null},
+        ),
+      ],
+      1.0,
+      null,
+    ),
+    // ↩️A dab whose blur goes past an edge and comes back at the other was
+    // patched in where it was alone: there the picture kept what it showed
+    // before (till 2026-12-23).
+    ('through a blur that wraps round the paper', true, wrapping, 1.0, null),
     // 🚨Every texel edge of a row moved by half a pixel lies on a pixel's
     // centre, and each raster broke that tie its own way until a posed
     // image was drawn off it (`applyLayerPlacement`,
-    // an-enlarged-row-at-half-comes-apart-from-its-frame). Its patches keep
-    // their tiles, as a pose's do.
+    // an-enlarged-row-at-half-comes-apart-from-its-frame).
     (
       'on a row moved by half a pixel',
       true,
       none,
       1.0,
       const LayerPlacement(1, 0, 0, 1, 0.5, 0.5),
+    ),
+    // ↩️A turned row's stroke drew the frame as it stands at every step, and
+    // so did one's posed under a chain of its own (till 2026-12-23).
+    (
+      'on a row turned and enlarged',
+      true,
+      none,
+      1.0,
+      const LayerPlacement(1.04, 0.6, -0.6, 1.04, 60, -40),
+    ),
+    (
+      'on a row turned and enlarged that blurs',
+      true,
+      blurred,
+      1.0,
+      const LayerPlacement(1.04, 0.6, -0.6, 1.04, 60, -40),
+    ),
+    (
+      'on a row reduced, through its keys and its blur',
+      true,
+      [...keyed, ...blurred],
+      1.0,
+      const LayerPlacement(0.7, 0, 0, -0.45, 30.3, 180.2),
     ),
   ]) {
     testWidgets('$name: patched in steps, the picture is the stroke as it '
@@ -273,12 +335,12 @@ void main() {
         // made, of a tile read back, at the step that moved it.
         expect(EngineTileLedger.instance.debugTileReads, readBack);
       }
+      // What wraps comes back anywhere on the paper.
+      final dabsWide = effects != wrapping;
       expect(
         patched.widestPatch,
-        placement == null ? lessThan(tileSize) : greaterThanOrEqualTo(tileSize),
-        reason: placement == null
-            ? '⛔premise: the patches were the dabs\', not their tiles'
-            : '⛔premise: a pose\'s patches keep their tiles',
+        dabsWide ? lessThan(tileSize) : greaterThanOrEqualTo(tileSize),
+        reason: '⛔premise: the patches were the dabs\', not their tiles',
       );
       final afterPatches = await shotOf(tester, screen);
 

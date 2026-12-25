@@ -85,9 +85,10 @@ jobs:
             ''|*[!0-9]*) echo "::error::build number must be digits, got '$BUILD_NUMBER'"; exit 1;;
           esac
           APP_VERSION=$(tr -d '\r' < ../pubspec.yaml | sed -n 's/^version: *\([^+ ]*\).*/\1/p')
-          export APP_VERSION STORE_NOTES="$RUNNER_TEMP/notes/app-store"
+          export APP_VERSION
           echo "version $APP_VERSION, build $BUILD_NUMBER: $PLATFORMS"
           for platform in $PLATFORMS; do
+            export STORE_NOTES="$RUNNER_TEMP/notes/app-store/$platform"
             case "$platform" in
               ios|mac) bundle exec fastlane "$platform" submit ;;
               *) echo "::error::no submission is named '$platform' (ios, mac)"; exit 1;;

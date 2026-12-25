@@ -116,7 +116,7 @@ import 'export/unread_cels_of_a_run.dart' show unreadCelNamed;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'text/app_strings.dart';
 import 'dialogs/app_confirm_dialog.dart'
-    show ConfirmChoice, ConfirmQuestion, askConfirm, showAppNotice;
+    show ConfirmChoice, ConfirmQuestion, askConfirm;
 import 'text/se_name_tag_paint.dart';
 import 'timeline/colour_edit_rows.dart';
 import 'timeline/layer_label_controls.dart';
@@ -131,7 +131,7 @@ import 'timeline/timeline_drag_preview.dart'
         cutShowingDragPreview,
         timelineDragPreviewGlobalLayerFor,
         timelineDragPreviewLayerFor,
-        timelineDragPreviewTrackEffectsFor;
+        timelineDragPreviewTrackRowFor;
 import '../models/layer.dart' show Layer;
 import '../models/layer_kind.dart';
 import '../models/reference_swap.dart' show referenceRedrawFor;
@@ -144,6 +144,8 @@ import '../services/layer_pose_matrix.dart'
         placementOf,
         viewportOfTheShot;
 import '../models/canvas_point.dart';
+import '../models/track_transform_lane_carrier.dart'
+    show trackIdOfTransformLaneCarrier;
 import '../models/transform_track.dart'
     show
         TransformPose,
@@ -155,6 +157,7 @@ import '../models/transform_track.dart'
 import '../models/transition_geometry.dart' show TransitionVeil;
 import '../models/timeline_row_address.dart'
     show LaneRowAddress, TimelineRowAddress;
+import '../models/working_panel.dart';
 import 'widgets/cursor_notice.dart';
 import 'widgets/handle_mark.dart';
 import 'widgets/tick_layer.dart';
@@ -680,11 +683,12 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 
   /// Every row of the open cut and of its track as a drag shows it, in both
   /// forms, the pictures it moves among cels with no row changing (F-330,
-  /// [celPixelsOf]), the V row's chain over them, the camera the canvas
-  /// draws and where the open cut stands as the drag lays it — the fade
-  /// reads the spans against that ([Transitions.activeCutPlaceShown]) —
-  /// equal while the drag changes none of them (a movie's end, a sound's
-  /// silhouette on an SE cell, another track's chain, another cut's rows).
+  /// [celPixelsOf]), the V row over them — its chain and its burn-in — the
+  /// camera the canvas draws and where the open cut stands as the drag lays
+  /// it — the fade reads the spans against that
+  /// ([Transitions.activeCutPlaceShown]) — equal while the drag changes none
+  /// of them (a movie's end, a sound's silhouette on an SE cell, another
+  /// track's V row, another cut's rows).
   ///
   /// ⚠️A new reader of the channel on the canvas reads rows by the same two
   /// functions ([timelineDragPreviewLayerFor], [timelineDragPreviewGlobalLayerFor])
@@ -704,7 +708,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         timelineDragPreviewLayerFor(preview, row.id),
         timelineDragPreviewGlobalLayerFor(preview, row.id),
       ],
-      timelineDragPreviewTrackEffectsFor(preview, track.id),
+      timelineDragPreviewTrackRowFor(preview, track.id),
       if (preview case BlockMoveDragPreview(:final picturesMoved))
         picturesMoved,
       // The stage planes a colour window shows (F-620-Q1).
@@ -1250,8 +1254,9 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// row as the canvas shows it and where its values come from
   /// ([LaneVerbs.laneValueSourceAt]: a track-SE row's is the track's), that
   /// lane's frames running ahead of the cut's by as much as the row's do
-  /// ([EditorSessionManager.rowAxisOffset]). Null for a lane that walks
-  /// none.
+  /// ([EditorSessionManager.rowAxisOffset]), and called as the ruler over
+  /// the row stood on counts them: the film's on the storyboard, the cut's
+  /// on the timeline ([WorkingPanel]). Null for a lane that walks none.
   _RowPath? _rowPathOf(
     EditorSessionManager session,
     Layer layer,
@@ -1271,6 +1276,10 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       return null;
     }
     final axisOffset = session.rowAxisOffset(layer.id);
+    final counted = switch (session.workingPanel) {
+      WorkingPanel.timeline => 0,
+      WorkingPanel.storyboard => axisOffset,
+    };
     final halves = property == TransformPropertyId.position
         ? kept!.keys.halves
         : null;
@@ -1278,17 +1287,22 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         ? _pathKept(
             laneId,
             (lane, null),
-            axisOffset,
-            () => CameraPath.ofLane(lane, axisOffset: axisOffset),
+            (axisOffset, counted),
+            () => CameraPath.ofLane(
+              lane,
+              axisOffset: axisOffset,
+              counted: counted,
+            ),
           )
         : _pathKept(
             laneId,
             (halves.x, halves.y),
-            axisOffset,
+            (axisOffset, counted),
             () => CameraPath.ofHalves(
               halves,
               rest: session.positionAtRest(layer),
               axisOffset: axisOffset,
+              counted: counted,
             ),
           );
     return path == null
@@ -1308,25 +1322,26 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 
   /// The path shown as [laneId], walked by the keys of [lanes] — a lane, or
   /// the two halves of a position told apart — as [built] builds it: again
-  /// only for other keys. Its points between keys are read as the canvas
-  /// asks for them, and kept while it asks again at every step of a scrub.
+  /// only for other keys, or other [frames] of theirs. Its points between
+  /// keys are read as the canvas asks for them, and kept while it asks again
+  /// at every step of a scrub.
   CameraPath? _pathKept(
     String laneId,
     (PropertyTrack<Object?>, PropertyTrack<Object?>?) lanes,
-    int axisOffset,
+    (int axisOffset, int counted) frames,
     CameraPath? Function() built,
   ) {
     if (_pathsKept[laneId] case (
       lanes: final kept,
-      axisOffset: final keptOffset,
+      frames: final keptFrames,
       :final path,
     ) when identical(kept.$1, lanes.$1) &&
         identical(kept.$2, lanes.$2) &&
-        keptOffset == axisOffset) {
+        keptFrames == frames) {
       return path;
     }
     final path = built();
-    _pathsKept[laneId] = (lanes: lanes, axisOffset: axisOffset, path: path);
+    _pathsKept[laneId] = (lanes: lanes, frames: frames, path: path);
     return path;
   }
 
@@ -1335,7 +1350,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     String,
     ({
       (PropertyTrack<Object?>, PropertyTrack<Object?>?) lanes,
-      int axisOffset,
+      (int axisOffset, int counted) frames,
       CameraPath? path,
     })
   >
@@ -1704,8 +1719,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     CanvasSize canvasSize,
   ) => {
     for (final lane in boxed.lanes)
-      effectLaneId(boxed.effect.id, lane): effectPointOnPaper(
-        resolved.points[lane],
+      effectLaneId(boxed.effect.id, lane): resolved.pointOnPaper(
+        lane,
         canvasSize,
       ),
   };
@@ -2077,11 +2092,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       _movedTo,
       description: 'Move camera $at',
     );
-    final zoom = _handleLandings<double>(
+    final scale = _handleLandings<double>(
       session,
       cameraRow.id,
-      (zoom) => _scaledTo(uniformScale(zoom)),
-      description: 'Zoom camera $at',
+      (scale) => _scaledTo(uniformScale(scale)),
+      description: 'Scale camera $at',
     );
     final turn = _handleLandings<double>(
       session,
@@ -2099,7 +2114,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         viewport: viewport,
         onCancelled: session.laneVerbs.endLaneEditPreview,
         move: move,
-        zoom: zoom,
+        scale: scale,
         turn: turn,
         tangents: _cameraPathTangents(session, cameraRow.id),
       ),
@@ -2245,7 +2260,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                 final path = frame.session.camera.activeCutCameraPath(
                   _cameraFrameSizeShown(frame.session),
                 );
-                return path == null
+                final cut = frame.session.activeCutOrNull;
+                return path == null || cut == null
                     ? const SizedBox.shrink()
                     : CameraPathOverlay(
                         path: path,
@@ -2253,7 +2269,9 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                         settings: settings,
                         viewport: viewport,
                         standing: frame.isCameraLayerActive,
+                        glossary: frame.session.camera.cameraInstructionSet,
                         printedAt: pose,
+                        worn: frame.session.seEntries.burnInOnTheShotOf(cut),
                       );
               }),
             ),
@@ -2276,14 +2294,22 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     CanvasViewport viewport,
     CanvasSize canvasSize,
   ) => Positioned.fill(
-    child: ValueListenableBuilder<CameraPathSettings>(
-      valueListenable: CameraPathSettings.ofFx,
-      builder: (context, settings, _) => Stack(
-        fit: StackFit.expand,
-        children: settings.show == CameraPathShow.off
-            ? const []
-            : _rowPathOverlays(frame, settings, viewport, canvasSize),
-      ),
+    // The panel too: a track's row shows on both under one address, and
+    // walking to the other's moves the ruler alone.
+    child: ListenableBuilder(
+      listenable: Listenable.merge([
+        CameraPathSettings.ofFx,
+        frame.session.workingPanelListenable,
+      ]),
+      builder: (context, _) {
+        final settings = CameraPathSettings.ofFx.value;
+        return Stack(
+          fit: StackFit.expand,
+          children: settings.show == CameraPathShow.off
+              ? const []
+              : _rowPathOverlays(frame, settings, viewport, canvasSize),
+        );
+      },
     ),
   );
 
@@ -2305,6 +2331,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
           settings: settings,
           viewport: viewport,
           standing: true,
+          glossary: frame.session.camera.cameraInstructionSet,
           toCanvas: shown.space.toCanvas,
           look: canvasPathLookOf(laneId, frame.activeLayer!.effects),
           writtenFirst: drawn.lastOrNull,

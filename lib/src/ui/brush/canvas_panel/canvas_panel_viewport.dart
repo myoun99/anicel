@@ -104,6 +104,13 @@ class _CanvasPanelViewport {
     return _state._fittedInto(_resolvedVisibleRect(), canvasRect: unframed);
   }
 
+  /// The zoom, in the device units it would be stored in, a view nobody has
+  /// framed is fitted at now — null where the view is stored, and [moved]
+  /// tells every change of it.
+  double? get _fittedZoom => viewportNotifier.value == null
+      ? _state._zoomScale.toDevice(_viewport).zoom
+      : null;
+
   set _viewport(CanvasViewport value) {
     _publishingViewport = true;
     viewportNotifier.value = _state._zoomScale.toDevice(_held(value));

@@ -16,11 +16,11 @@ import 'package:flutter/rendering.dart'
         ContainerRenderObjectMixin,
         RenderBoxContainerDefaultsMixin,
         RenderProxyBox;
+import 'package:flutter/services.dart' show TextInputFormatter;
 
 import '../layout/device_grid.dart';
 import '../layout/device_grid_scroll_controller.dart';
 import '../layout/seated_on_the_grid.dart';
-import '../theme/app_scroll_behavior.dart';
 
 import '../theme/app_theme.dart';
 import '../input/control_press_claim.dart';
@@ -151,6 +151,7 @@ class AppWindow extends StatelessWidget {
     this.actions = const <AppWindowAction>[],
     this.leadingActions = const <AppWindowAction>[],
     this.footerBetween,
+    this.footerBetweenLeast = 0,
     this.footerNote,
     this.onClose,
     this.titleGrip,
@@ -233,6 +234,13 @@ class AppWindow extends StatelessWidget {
   /// (the first launch's window, as drawn and settled — 🗣️유저 2026-12-20,
   /// the-first-run-window-tries-the-pen: 「좋아 그렇게하자」).
   final Widget? footerBetween;
+
+  /// The least width [footerBetween] says its words in: where the ends
+  /// leave it less, it stands on a row of its own above them, the
+  /// footer's whole width ([_SpreadFooter]). ⛔Asked of the window's width
+  /// and never of what it says now: a sentence that comes would move the
+  /// buttons under the hand.
+  final double footerBetweenLeast;
 
   /// Whether the footer is a SPREAD ([leadingActions], [footerBetween]).
   bool get _spreads => leadingActions.isNotEmpty || footerBetween != null;
@@ -466,28 +474,30 @@ class AppWindow extends StatelessWidget {
     );
   }
 
+  /// The tabs, on one row where the window holds them and on as many as it
+  /// takes where it does not: the strip never decides the window's width
+  /// (Preferences has seven, one of them long), and no tab is ever out of
+  /// reach. Each row is [tabBarHeight] tall, so the body under them stands
+  /// on the device's grid however many there are.
+  ///
+  /// 🗣️Stacked, as a footer whose ends do not fit is ([_SpreadFooter],
+  /// 유저 2026-12-03: 「두 줄로 쌓기」). ↩️One row that scrolled sideways,
+  /// until 12-24: a press that begins on a control is the control's, and
+  /// the row was tabs from end to end, so a finger had nowhere to begin —
+  /// on an upright phone at 100% the 「메모리」 tab could not be opened
+  /// (card a-window-s-tabs-past-the-right-edge-cannot-be-reached-by-finger).
   Widget _tabBar(BuildContext context, ThemeData theme) {
-    final colorScheme = theme.colorScheme;
+    final line = BorderSide(color: theme.colorScheme.outlineVariant);
+    final row = DeviceGrid.of(context).position(tabBarHeight);
     return Container(
-      height: DeviceGrid.of(context).position(tabBarHeight),
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
-      ),
-      // Scrolls rather than overflows: a window may carry more tabs than
-      // its width fits (Preferences has seven, one of them long), and the
-      // strip must never be the thing that decides the window's width.
-      // ⚠️A test that taps a tab must `ensureVisible` it first — the
-      // seventh section landed past the right edge and `tap()` missed.
-      child: UnbarredScrollable(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (var i = 0; i < tabs.length; i++) _tab(theme, tabs[i], i),
-            ],
-          ),
-        ),
+      decoration: BoxDecoration(border: Border(bottom: line)),
+      child: Wrap(
+        runSpacing: line.width,
+        children: [
+          for (var i = 0; i < tabs.length; i++)
+            SizedBox(height: row - line.width, child: _tab(theme, tabs[i], i)),
+        ],
       ),
     );
   }
@@ -500,7 +510,6 @@ class AppWindow extends StatelessWidget {
       key: tab.tabKey,
       onTap: silentPress(!tab.enabled || selected ? null : tab.onSelected),
       child: Container(
-        alignment: Alignment.bottomCenter,
         padding: const EdgeInsets.fromLTRB(11, 0, 11, 6),
         decoration: BoxDecoration(
           border: Border(
@@ -510,15 +519,20 @@ class AppWindow extends StatelessWidget {
             ),
           ),
         ),
-        child: Text(
-          tab.label,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: selected
-                ? accent
-                : tab.enabled
-                ? theme.colorScheme.onSurfaceVariant
-                : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-            fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+        // As wide as its word, in a row that says how wide it may be.
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          widthFactor: 1,
+          child: Text(
+            tab.label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: selected
+                  ? accent
+                  : tab.enabled
+                  ? theme.colorScheme.onSurfaceVariant
+                  : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+              fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+            ),
           ),
         ),
       ),
@@ -561,6 +575,7 @@ class AppWindow extends StatelessWidget {
   /// ([_SpreadFooter]).
   Widget _spreadActions() => _SpreadFooter(
     leading: leadingActions.length,
+    betweenLeast: footerBetweenLeast,
     children: [
       for (final action in leadingActions) AppWindowActionButton(action),
       footerBetween ?? const SizedBox.shrink(),
@@ -695,25 +710,41 @@ class _RenderLendsNoWidth extends RenderProxyBox {
 /// 세로로 정렬된느낌」. ⛔So the two rows are never laid at the buttons'
 /// own widths: the columns are what the note asked for.
 ///
+/// 🚨What lies between is never left less than it says its words in
+/// ([betweenLeast]): it stands above the ends then, on a row of its own as
+/// tall as theirs (card the-export-windows-result-is-one-letter-on-an-
+/// upright-phone, 저장 · 공통 2026-12-24) — 🔬on a phone 360 wide, upright
+/// at 100%, the export window's two buttons leave it 101 to 148px, for a
+/// sentence of 218 to 433.
+///
 /// ⚠️Laid out by a render object, not a [LayoutBuilder]: the window asks
 /// its footer how wide it is on one row ([_WideEnoughForItsWords]), which a
 /// LayoutBuilder cannot say.
 class _SpreadFooter extends MultiChildRenderObjectWidget {
-  const _SpreadFooter({required this.leading, required super.children});
+  const _SpreadFooter({
+    required this.leading,
+    required this.betweenLeast,
+    required super.children,
+  });
 
   /// How many of the children are the left end. The one after them is
   /// what lies between, and the rest are the right end.
   final int leading;
 
+  /// The least width of what lies between ([AppWindow.footerBetweenLeast]).
+  final double betweenLeast;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderSpreadFooter(leading);
+      _RenderSpreadFooter(leading, betweenLeast);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderSpreadFooter renderObject,
-  ) => renderObject.leading = leading;
+  ) => renderObject
+    ..leading = leading
+    ..betweenLeast = betweenLeast;
 }
 
 class _SpreadFooterParentData extends ContainerBoxParentData<RenderBox> {}
@@ -726,7 +757,7 @@ class _RenderSpreadFooter extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _SpreadFooterParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _SpreadFooterParentData> {
-  _RenderSpreadFooter(this._leading);
+  _RenderSpreadFooter(this._leading, this._betweenLeast);
 
   static const double _gap = 8;
 
@@ -735,6 +766,14 @@ class _RenderSpreadFooter extends RenderBox
   set leading(int value) {
     if (value == _leading) return;
     _leading = value;
+    markNeedsLayout();
+  }
+
+  double get betweenLeast => _betweenLeast;
+  double _betweenLeast;
+  set betweenLeast(double value) {
+    if (value == _betweenLeast) return;
+    _betweenLeast = value;
     markNeedsLayout();
   }
 
@@ -776,7 +815,7 @@ class _RenderSpreadFooter extends RenderBox
     final width = constraints.maxWidth.isFinite
         ? constraints.maxWidth
         : _oneRow;
-    final cells = _oneRow <= width ? _onOneRow(width) : _onTwoRows(width);
+    final cells = _cellsIn(width);
     final sizes = [
       for (final cell in cells)
         ChildLayoutHelper.layoutChild(
@@ -786,21 +825,35 @@ class _RenderSpreadFooter extends RenderBox
           ).copyWith(maxHeight: constraints.maxHeight),
         ),
     ];
-    final heights = [0.0, 0.0];
-    for (final (i, cell) in cells.indexed) {
-      heights[cell.row] = math.max(heights[cell.row], sizes[i].height);
-    }
-    final tops = [0.0, heights[0] + _gap];
+    // Every row as tall as the tallest: what stands on a row of its own
+    // may say a line more later.
+    final tall = sizes.fold(0.0, (most, size) => math.max(most, size.height));
     for (final (i, cell) in cells.indexed) {
       (cell.child.parentData! as _SpreadFooterParentData).offset = Offset(
         cell.x,
-        tops[cell.row] + (heights[cell.row] - sizes[i].height) / 2,
+        cell.row * (tall + _gap) + (tall - sizes[i].height) / 2,
       );
     }
-    final twoRows = cells.any((cell) => cell.row == 1);
-    size = constraints.constrain(
-      Size(width, twoRows ? tops[1] + heights[1] : heights[0]),
-    );
+    final last = cells.fold(0, (last, cell) => math.max(last, cell.row));
+    size = constraints.constrain(Size(width, last * (tall + _gap) + tall));
+  }
+
+  /// Where each child stands in [width]: the ends on one row where they
+  /// fit and on two where they do not — and above them what lies between,
+  /// where they leave it less than its least.
+  List<_Cell> _cellsIn(double width) {
+    final cells = _oneRow <= width ? _onOneRow(width) : _onTwoRows(width);
+    final between = _ends.between;
+    if (cells.any(
+      (cell) => cell.child == between && cell.width >= _betweenLeast,
+    )) {
+      return cells;
+    }
+    return [
+      (child: between, row: 0, x: 0, width: width),
+      for (final (:child, :row, :x, width: held) in cells)
+        if (child != between) (child: child, row: row + 1, x: x, width: held),
+    ];
   }
 
   /// One row: the left end from the left, the right end from the right,
@@ -1089,7 +1142,16 @@ class AppWindowTextField extends StatelessWidget {
     this.errorText,
     this.multiline = false,
     this.onChanged,
+    this.onEnter,
     this.trailing,
+    this.focusNode,
+    this.selectAllOnFocus,
+    this.keyboardType,
+    this.formatters = const [],
+    this.prefixText,
+    this.style,
+    this.textAlign = TextAlign.start,
+    this.lit = false,
   });
 
   /// The cap; null stands the field alone ([AppWindowField.label]).
@@ -1106,22 +1168,54 @@ class AppWindowTextField extends StatelessWidget {
   final bool multiline;
   final ValueChanged<String>? onChanged;
 
+  /// What Enter does here in place of the window's press.
+  final VoidCallback? onEnter;
+
   /// What stands at the field's right, as wide as it is — a file name's
   /// extension.
   final Widget? trailing;
 
+  final FocusNode? focusNode;
+
+  /// Whether all of the text is selected as the field is given the keyboard
+  /// by no press; null as the platform has it.
+  final bool? selectAllOnFocus;
+
+  /// What a number's field has besides (`NumberPadField`): its keyboard, what
+  /// it takes of what is typed ([typedText]), what stands before it in the
+  /// box, and how it is written.
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter> formatters;
+  final String? prefixText;
+  final TextStyle? style;
+  final TextAlign textAlign;
+
+  /// Whether the box is drawn as one the keyboard is on, with it elsewhere.
+  final bool lit;
+
   @override
   Widget build(BuildContext context) {
-    final press = AppWindow.enterOf(context);
+    final press = onEnter ?? AppWindow.enterOf(context);
     final field = TextField(
       key: fieldKey,
       controller: controller,
+      focusNode: focusNode,
+      selectAllOnFocus: selectAllOnFocus,
       autofocus: autofocus,
       enabled: enabled,
       minLines: multiline ? 8 : 1,
       maxLines: multiline ? 12 : 1,
-      keyboardType: multiline ? TextInputType.multiline : null,
-      decoration: InputDecoration(hintText: hint, errorText: errorText),
+      keyboardType: multiline ? TextInputType.multiline : keyboardType,
+      style: style,
+      textAlign: textAlign,
+      decoration: InputDecoration(
+        hintText: hint,
+        errorText: errorText,
+        prefixText: prefixText,
+        enabledBorder: lit
+            ? Theme.of(context).inputDecorationTheme.focusedBorder
+            : null,
+      ),
       onChanged: onChanged,
       // ⛔Enter does not let go of the keyboard — the in-place field's law
       // ([InlineEditField], F-353). A stock field lets go of it on Enter,
@@ -1131,7 +1225,7 @@ class AppWindowTextField extends StatelessWidget {
       // layer name windows). Closed, the window takes the field with it.
       onEditingComplete: () {},
       onSubmitted: press == null ? null : (_) => press(),
-      inputFormatters: typedText(),
+      inputFormatters: typedText(formatters),
     );
     final trailing = this.trailing;
     return AppWindowField(

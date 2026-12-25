@@ -1,8 +1,37 @@
 //! What a mouse message hands on of the moves `GetMouseMovePointsEx` keeps,
 //! on answers worked out here (I-110 · F-600).
 
-use crate::points::Lost;
-use crate::points_win::{Move, hand_on, handed_on, history_near, mouse_lost, moves_since, told_alike};
+use windows::Win32::Foundation::{POINT, RECT};
+
+use crate::points::{Lost, Point};
+use crate::points_win::{
+    Digitizer, Move, hand_on, handed_on, history_near, mouse_lost, moves_since, told_alike,
+};
+
+#[test]
+fn a_digitizer_s_hundredths_of_a_millimetre_are_the_screen_s_pixels_and_their_parts() {
+    // 🔬Main PC, 12-24: the tablet's range over its three screens.
+    let tablet = Digitizer {
+        range: RECT { left: 0, top: 0, right: 53_086, bottom: 30_036 },
+        screen: RECT { left: -2560, top: 0, right: 3640, bottom: 2880 },
+    };
+    let at = |x, y| tablet.place_of(POINT { x, y });
+    assert_eq!(at(0, 0), (-2560.0, 0.0));
+    assert_eq!(at(53_086, 30_036), (3640.0, 2880.0));
+    assert_eq!(at(26_543, 7_509), (540.0, 720.0));
+    let (x, y) = at(26_544, 7_510);
+    assert!((x - 540.0 - 6200.0 / 53_086.0).abs() < 1e-9 && (y - 720.0 - 2880.0 / 30_036.0).abs() < 1e-9);
+    // A range that does not begin at nothing.
+    let part = Digitizer { range: RECT { left: 100, top: 200, right: 300, bottom: 600 }, ..tablet };
+    assert_eq!(part.place_of(POINT { x: 200, y: 300 }), (540.0, 720.0));
+    // A device Windows says no range of: no place a point is told at.
+    let none = Digitizer { range: RECT::default(), screen: RECT::default() };
+    let told = Point::at(10.0, 20.0, 7);
+    for at in [POINT { x: 0, y: 0 }, POINT { x: 5, y: 5 }] {
+        let point = told.finer((0, 0), Some(none.place_of(at)));
+        assert_eq!((point.x, point.y), (10.0, 20.0));
+    }
+}
 
 /// The message's own move: the newest of every history here.
 const OWN: Move = (50, 0, 105);

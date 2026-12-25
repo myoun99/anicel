@@ -15,6 +15,7 @@ use crate::kernels::composite::{
     KeyChain, MadeOf, Over, Plan, Step, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE,
 };
 use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::{MATRIX_WORDS, matrix_words};
 use crate::kernels::pool::{Pictures, Pool, Stamps};
 use crate::kernels::shared::{ResampleMap, ResampleMode, le_bytes};
@@ -526,7 +527,7 @@ fn a_tile_whose_plan_cannot_name_its_pixels_is_told_by_nothing() {
         ("a buffer closed as a row over its own tiles", frame().with(|frame| {
             frame.steps.push(Step::CloseRow { over: Over::Tiles(OVER_ROW), map: unposed, matrix: None, opacity: WHOLE, mode: NORMAL });
         })),
-        ("a range mark", frame().with(|frame| frame.steps.push(Step::Mark { map: unposed, shift: [0, 0] }))),
+        ("a range mark", frame().with(|frame| frame.steps.push(Step::Mark { map: unposed, shift: [0, 0], past: [0; 4] }))),
     ];
     for (what, frame) in &untold {
         assert!(told(frame, &pool, (0, 0), PAGE).is_none(), "{what}");
@@ -588,7 +589,7 @@ fn hold() -> &'static HeldChains {
 /// A chain over `rect` — a contrast — held as `held` names, if it names.
 fn chain(rect: TileRect, held: Option<(&'static HeldChains, u32)>) -> Chained<'static> {
     let contrast = matrix_words(&contrast()).expect("a matrix in range");
-    Chained { ops: vec![Op::Matrix(contrast)], rect, held }
+    Chained { ops: vec![Op::Colour(Colour::Matrix(contrast))], rect, held }
 }
 
 /// A buffer's close through chain 0, whole in normal.
@@ -674,7 +675,7 @@ fn a_held_buffer_is_told_whatever_its_steps_are() {
                 *masked = true;
             }
         })),
-        ("a range mark", frame().with(|frame| frame.steps.insert(2, Step::Mark { map: unposed, shift: [0, 0] }))),
+        ("a range mark", frame().with(|frame| frame.steps.insert(2, Step::Mark { map: unposed, shift: [0, 0], past: [0; 4] }))),
         ("a buffer", frame().with(|frame| {
             frame.steps.insert(2, Step::Open);
             frame.steps.insert(4, plain);
@@ -687,7 +688,7 @@ fn a_held_buffer_is_told_whatever_its_steps_are() {
     assert!(on(&under, (0, 0)).is_some() && on(&under, (0, 0)) != Some(base.clone()), "the paper under it");
     let over = frame().with(|frame| frame.steps.push(Step::Solid { colour: 0x8000_0000, rect: [0, 0, 9, 9] }));
     assert!(on(&over, (0, 0)).is_some() && on(&over, (0, 0)) != Some(base), "a solid over it");
-    let marked = frame().with(|frame| frame.steps.push(Step::Mark { map: unposed, shift: [0, 0] }));
+    let marked = frame().with(|frame| frame.steps.push(Step::Mark { map: unposed, shift: [0, 0], past: [0; 4] }));
     assert!(on(&marked, (0, 0)).is_none(), "a range mark over it: told by nothing");
     // Opened on the one under it made whole, a buffer is no hold's picture
     // alone — the walk walks its steps, and a run refuses its chain: told

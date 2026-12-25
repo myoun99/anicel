@@ -1,5 +1,6 @@
 import 'layer_id.dart';
 import 'timeline_row_address.dart';
+import 'track_conte_row.dart' show trackConteRowOf;
 import 'track_id.dart';
 import 'track_minted_row_id.dart';
 
@@ -23,6 +24,15 @@ LayerId trackConteWordsRowId(TrackId trackId) =>
 /// The track whose words row [layerId] names; null for every other id.
 TrackId? trackIdOfConteWordsRow(LayerId layerId) =>
     trackOfMintedRowId(_prefix, layerId);
+
+/// The conte row whose blocks lie on [layerId]'s row of the rail: a conte
+/// row's own, and on the words row the conte's own seat's — its blocks are
+/// the panels its words are written on. Null for every other row.
+({TrackId trackId, int seat})? conteRowLyingOn(LayerId layerId) =>
+    switch (trackIdOfConteWordsRow(layerId)) {
+      final trackId? => (trackId: trackId, seat: 0),
+      null => trackConteRowOf(layerId),
+    };
 
 /// Whether [row] is a track's words row.
 bool isTrackConteWordsRow(TimelineRowAddress? row) =>

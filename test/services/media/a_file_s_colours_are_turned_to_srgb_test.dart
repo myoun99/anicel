@@ -281,6 +281,55 @@ void main() {
       );
     });
 
+    test('with a curve of every kind a profile writes one in', () {
+      double fixed(double v) => (v * 65536).round() / 65536;
+      double power(double x, double a, double b) =>
+          math.pow(math.max(0, fixed(a) * x + fixed(b)), 2).toDouble();
+      final curves = <(String, List<int>, double Function(double x))>[
+        (
+          'a line, then a power, each from a height of its own',
+          parametric(4, const [2, 0.8, 0.1, 0.5, 0.3, 0.05, 0.02]),
+          (x) => x < fixed(0.3)
+              ? fixed(0.5) * x + fixed(0.02)
+              : power(x, 0.8, 0.1) + fixed(0.05),
+        ),
+        (
+          'a power from the first on, its line never',
+          parametric(4, const [2, 0.5, 0.5, 1, 0, 0, 0.9]),
+          (x) => power(x, 0.5, 0.5),
+        ),
+        (
+          'a power of what is under none, none',
+          parametric(4, const [2, 1, -0.5, 0, 0, 0, 0]),
+          (x) => power(x, 1, -0.5),
+        ),
+        (
+          'three entries, a line between two',
+          [
+            ...'curv'.codeUnits, 0, 0, 0, 0, ...u32(3), //
+            0, 0, 0x27, 0x10, 0xff, 0xff,
+          ],
+          (x) => x < 0.5
+              ? 2 * x * 10000 / 65535
+              : (10000 + (2 * x - 1) * 55535) / 65535,
+        ),
+      ];
+      for (final (said, curve, linear) in curves) {
+        final file = pngOf(
+          greys,
+          chunks: [
+            iccp(profileOf('GRAY', [('kTRC', curve)])),
+          ],
+        );
+
+        expect(
+          read(file, greys.length),
+          expected(greys, (v) => linear(v / 255), srgbD50),
+          reason: said,
+        );
+      }
+    });
+
     test('with a profile of tables alone, its bytes are as stored — a '
         'profile this does not turn yet', () {
       final file = pngOf(

@@ -122,7 +122,7 @@ void main() {
       'updateCutCamera',
       (c) => c.updateCutCamera(
         cutId: cutOf(c),
-        camera: CutCamera.empty().withKeyframe(2, CameraPose(center: CanvasPoint(x: 10, y: 10), zoom: 2)),
+        camera: CutCamera.empty().withKeyframe(2, CameraPose(center: CanvasPoint(x: 10, y: 10), scale: 2)),
       ),
     );
     banksOnce(
@@ -130,7 +130,7 @@ void main() {
       (c) => c.setCutCameraKeyframe(
         cutId: cutOf(c),
         frameIndex: 1,
-        pose: CameraPose(center: CanvasPoint(x: 5, y: 5), zoom: 1.5),
+        pose: CameraPose(center: CanvasPoint(x: 5, y: 5), scale: 1.5),
       ),
     );
 
@@ -140,7 +140,7 @@ void main() {
       f.coordinator.setCutCameraKeyframe(
         cutId: cutId,
         frameIndex: 1,
-        pose: CameraPose(center: CanvasPoint(x: 5, y: 5), zoom: 1.5),
+        pose: CameraPose(center: CanvasPoint(x: 5, y: 5), scale: 1.5),
       );
       final before = f.history.undoCount;
       f.coordinator.removeCutCameraKeyframe(cutId: cutId, frameIndex: 1);
@@ -159,7 +159,7 @@ void main() {
       f.coordinator.setCutCameraKeyframe(
         cutId: cutId,
         frameIndex: 1,
-        pose: CameraPose(center: CanvasPoint(x: 5, y: 5), zoom: 1.5),
+        pose: CameraPose(center: CanvasPoint(x: 5, y: 5), scale: 1.5),
       );
       final before = f.history.undoCount;
       f.coordinator.clearCutCamera(cutId: cutId);

@@ -20,8 +20,8 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 /// add. ↩️A band holding more than the camera keyed it by a verb of the
 /// camera's own.
 void main() {
-  /// A session whose active cut ramps the camera from zoom 1 at frame 0 to
-  /// zoom 3 at frame 8 — so every frame between them resolves to a
+  /// A session whose active cut ramps the camera from scale 1 at frame 0 to
+  /// scale 3 at frame 8 — so every frame between them resolves to a
   /// DIFFERENT pose, and a freeze that read the wrong frame would show —
   /// with an empty drawing row added beside it.
   EditorSessionManager sessionWithARamp() {
@@ -31,11 +31,11 @@ void main() {
     final centre = CanvasPoint(x: size.width / 2, y: size.height / 2);
     s.selectFrameIndex(0);
     s.camera.setCameraKeyframeAtCurrentFrame(
-      CameraPose(center: centre, zoom: 1),
+      CameraPose(center: centre, scale: 1),
     );
     s.selectFrameIndex(8);
     s.camera.setCameraKeyframeAtCurrentFrame(
-      CameraPose(center: centre, zoom: 3),
+      CameraPose(center: centre, scale: 3),
     );
     s.selectFrameIndex(0);
     s.layerStack.addLayer();
@@ -73,7 +73,7 @@ void main() {
     final s = sessionWithARamp();
     final before = [
       for (var frame = 0; frame < 6; frame += 1)
-        s.camera.cameraPoseAtFrame(frame).zoom,
+        s.camera.cameraPoseAtFrame(frame).scale,
     ];
     final drawn = framesOf(s, drawingOf(s));
 
@@ -89,7 +89,7 @@ void main() {
     );
     for (var frame = 0; frame < 6; frame += 1) {
       expect(
-        s.camera.cameraPoseAtFrame(frame).zoom,
+        s.camera.cameraPoseAtFrame(frame).scale,
         closeTo(before[frame], 1e-9),
         reason:
             'AE behaviour — the RESOLVED pose is what is frozen, so nothing '
@@ -137,13 +137,13 @@ void main() {
     // A key well off the ramp: if the band overwrote it with the resolved
     // pose, this is the value that would vanish.
     s.camera.setCameraKeyframeAtCurrentFrame(
-      CameraPose(center: CanvasPoint(x: 0, y: size.height / 2), zoom: 9),
+      CameraPose(center: CanvasPoint(x: 0, y: size.height / 2), scale: 9),
     );
 
     sweep(s, [cameraOf(s), drawingOf(s)], 0, 5);
     s.cellInstances.createInstancesForSelection();
 
-    expect(s.camera.cameraPoseAtFrame(3).zoom, 9);
+    expect(s.camera.cameraPoseAtFrame(3).scale, 9);
     expect(s.camera.cameraPoseAtFrame(3).center.x, 0);
   });
 

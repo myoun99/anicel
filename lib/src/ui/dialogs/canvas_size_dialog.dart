@@ -220,11 +220,15 @@ class _SizeWindowState extends State<SizeWindow> {
   late final TextEditingController _height = TextEditingController(
     text: '${widget.initialSize.height}',
   );
+  final FocusNode _widthKeyboard = FocusNode();
+  final FocusNode _heightKeyboard = FocusNode();
 
   @override
   void dispose() {
     _width.dispose();
     _height.dispose();
+    _widthKeyboard.dispose();
+    _heightKeyboard.dispose();
     super.dispose();
   }
 
@@ -238,7 +242,10 @@ class _SizeWindowState extends State<SizeWindow> {
   }
 
   List<TypedNumber> _numbers() => [
-    for (final (side, controller) in [('width', _width), ('height', _height)])
+    for (final (side, controller, keyboard) in [
+      ('width', _width, _widthKeyboard),
+      ('height', _height, _heightKeyboard),
+    ])
       (
         keyValue: '${widget.keyPrefix}-$side-field',
         onTyped: (typed) {
@@ -246,16 +253,26 @@ class _SizeWindowState extends State<SizeWindow> {
           _changed();
         },
         startsAt: null,
+        keyboard: keyboard,
       ),
   ];
 
+  CanvasSize? get _entered => CanvasSizeDialog.enteredSize(_width, _height);
+
+  /// Read as it is asked, not as the window was last built: an Enter can
+  /// come in one frame with the last digit.
+  void _submit() {
+    if (_entered case final size?) {
+      widget.onSubmit(size);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final entered = CanvasSizeDialog.enteredSize(_width, _height);
-    final submit = entered == null ? null : () => widget.onSubmit(entered);
+    final entered = _entered;
     return TypedNumbers(
       numbers: _numbers,
-      onEnter: submit,
+      onEnter: _submit,
       child: AppWindow(
         windowKey: widget.windowKey,
         title: widget.title,
@@ -271,6 +288,8 @@ class _SizeWindowState extends State<SizeWindow> {
               keyPrefix: widget.keyPrefix,
               widthController: _width,
               heightController: _height,
+              widthKeyboard: _widthKeyboard,
+              heightKeyboard: _heightKeyboard,
               onChanged: _changed,
             ),
             const SizedBox(height: 12),
@@ -288,7 +307,7 @@ class _SizeWindowState extends State<SizeWindow> {
           context,
           label: widget.submitLabel,
           keys: widget.actionKeys,
-          onSubmit: submit,
+          onSubmit: entered == null ? null : _submit,
         ),
       ),
     );

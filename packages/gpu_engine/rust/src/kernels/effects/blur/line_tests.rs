@@ -640,14 +640,22 @@ fn each_pass_reads_past_the_plate_what_the_one_before_put() {
     }
 }
 
-/// Read past the plate, a tap lands where line.wgsl takes it, inside an
-/// i32 of Q.16: a zoom thrice as far out about a centre 30000 pixels off
-/// lands past it and is refused. Reading nothing past the plate, the same
-/// pass reads nothing there and goes.
+/// However far past the plate a tap lands, it is read as the edge has it: a
+/// zoom thrice as far out about a centre 30000 pixels off puts pixel x's at
+/// 3x + 60002, past what an i32 holds in Q.16. ↩️Refused, where a tap's
+/// place was one word.
 #[test]
-fn a_tap_read_past_the_plate_lands_inside_its_words() {
+fn a_tap_read_far_past_the_plate_is_read_as_its_edge_has_it() {
     let far = about([-30000.5, 64.5], [3.0, 0.0, 0.0, 3.0], IDENTITY, 1);
-    assert!(blur(ONE_TILE, WHOLE_TILE, &[far], pattern).is_some());
-    assert!(blur_past(ONE_TILE, (WHOLE_TILE, Edge::Reflect), &[far], pattern).is_none());
-    assert!(crate::last_error().contains("lands a tap past"), "{}", crate::last_error());
+    let opaque = |x: i32, y: i32| pattern(x, y) | 255 << 24;
+    for edge in [Edge::Repeat, Edge::Reflect, Edge::Wrap] {
+        let blurred = blur_past(ONE_TILE, (WHOLE_TILE, edge), &[far], opaque).expect("blur");
+        for (x, y) in (0..128).flat_map(|y| (0..128).map(move |x| (x, y))) {
+            let at = |p: i32| read_at(edge, p, [0, 128]);
+            let want = opaque(at(3 * x + 60002), at(3 * y - 128));
+            assert_eq!(blurred.at(x, y), want, "{edge:?} at ({x}, {y})");
+        }
+    }
+    let nothing = blur(ONE_TILE, WHOLE_TILE, &[far], opaque).expect("blur");
+    assert_eq!(nothing.row(60, 0..128), vec![0; 128]);
 }

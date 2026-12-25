@@ -3,7 +3,7 @@
 //! is worked out by hand from the two shaders' heads, never against a CPU
 //! copy of them (`kernels/mod.rs` has why).
 
-use super::{Against, Op};
+use super::{Against, Colour, Op};
 use super::tests::{blur, chained, held, pixels, tiles};
 use crate::kernels::blend::mode::{
     ADD, HARD_LIGHT, LUMINOSITY, MULTIPLY, NORMAL, OVERLAY, SATURATION, SCREEN, SOFT_LIGHT,
@@ -52,7 +52,7 @@ fn from_to(first: u32, second: u32, cycle: u32, loops: u32, phase: u32, middle: 
 
 fn ops(bright: Bright, glow: [u32; GLOW_WORDS]) -> [Op<'static>; 2] {
     let (bright, glow) = (bright_words(bright).expect("a threshold"), glow_words(glow).expect("a glow"));
-    [Op::Bright(bright), Op::Glow { glow, against: Against::Back(1) }]
+    [Op::Colour(Colour::Bright(bright)), Op::Glow { glow, against: Against::Back(1) }]
 }
 
 /// Each of `picture`'s pixels as `bright` and `glow` make it with nothing
@@ -188,7 +188,7 @@ fn an_operation_of_three_channels_finds_the_light_whole_where_the_picture_lies()
 fn a_bright_part_is_of_each_channel_or_of_one_brightness() {
     // 51 of 255 is the first bright, 102 more of it all there is.
     let past = |asked| {
-        let ops = [Op::Bright(bright_words([asked, 51 * 257, 102 * 257]).expect("a threshold"))];
+        let ops = [Op::Colour(Colour::Bright(bright_words([asked, 51 * 257, 102 * 257]).expect("a threshold")))];
         let picture = |x: i32, y: i32| match (x, y) {
             (0, 0) => rgba(51, 102, 204, 102),
             (1, 0) => rgba(255, 0, 0, 255),
@@ -250,12 +250,12 @@ fn a_glow_lays_its_light_with_what_its_first_op_was_handed() {
     // Red and blue changed about, so what a chain was handed is told from
     // what the glow was.
     #[rustfmt::skip]
-    let turned = Op::Matrix(matrix_words(&[
+    let turned = Op::Colour(Colour::Matrix(matrix_words(&[
         0.0, 0.0, 1.0, 0.0, 0.0,
         0.0, 1.0, 0.0, 0.0, 0.0,
         1.0, 0.0, 0.0, 0.0, 0.0,
         0.0, 0.0, 0.0, 1.0, 0.0,
-    ]).expect("held"));
+    ]).expect("held")));
     let run = |back| {
         let [bright, _] = ops([EACH_CHANNEL, 35209, 8224], own(ADD, UNDER, 1, 0));
         let glow = Op::Glow { glow: own(ADD, UNDER, 1, 0), against: Against::Back(back) };

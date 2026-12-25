@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:anicel/src/core/neighbour_pairs.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/mask_outline.dart';
@@ -112,6 +115,56 @@ void main() {
         script,
         contains('hold(L[0], [$tf, "ADBE Scale"], [100, 100]);'),
       );
+    });
+
+    /// The frames [value] is keyed on, turning over [count] of them.
+    List<int> keyedOn(int count, double Function(int frame) value) {
+      final script = scriptOf([
+        compOf([
+          AeLayer(
+            name: 'A',
+            source: const AeNullSource(),
+            transform: AeTransform(
+              anchor: const AeChannel.still([4, 4]),
+              position: const AeChannel.still([4, 4]),
+              scale: const AeChannel.still([100, 100]),
+              rotation: AeChannel.sampled(count, (frame) => [value(frame)]),
+              opacity: const AeChannel.still([100]),
+            ),
+          ),
+        ]),
+      ]);
+      final keyed = RegExp(
+        r'"ADBE Rotate Z"\], \[([^\]]*)\]',
+      ).firstMatch(script)!.group(1)!;
+      return [for (final frame in keyed.split(', ')) int.parse(frame)];
+    }
+
+    // 🐛card a-straight-zoom-leaves-for-after-effects-with-a-key-on-every-
+    // frame (검증/서피스 2026-12-24).
+    test('a line no one sees a frame leave is its two ends', () {
+      // A frame of 24 off a line of 100 → 200 by 3e-4, as a straight zoom of
+      // an older build plays.
+      expect(
+        keyedOn(24, (at) => 100 + 100 * at / 23 + 3e-4 * (at.isOdd ? 1 : -1)),
+        [0, 23],
+      );
+    });
+
+    test('🚨but a slow curve is keyed where it is off the line between its '
+        'keys, however little it bends at a frame', () {
+      // An arc 0.05 off its line at the middle, and by a few 1e-5 a frame.
+      double arc(int at) => 0.05 * (1 - math.pow(at / 50 - 1, 2));
+      final keyed = keyedOn(101, arc);
+      expect(keyed, contains(50));
+      expect(keyed.length, inInclusiveRange(5, 20));
+      for (final (from, to) in neighbourPairs(keyed)) {
+        for (var at = from; at <= to; at += 1) {
+          final line =
+              arc(from) + (arc(to) - arc(from)) * (at - from) / (to - from);
+          expect((arc(at) - line).abs(), lessThanOrEqualTo(1e-3));
+        }
+      }
     });
 
     test('a moving anchor is keyed at every frame — it is spatial', () {
@@ -453,10 +506,10 @@ void main() {
       AeMask(
         mode: null,
         inverted: true,
-        // Three corners, and from the third frame four: no line between.
+        // Three corners, and from the fourth frame four: no line between.
         path: AeChannel.sampled(
-          4,
-          (frame) => frame < 2 ? corners : [...corners, 5, 5, 0, 0, 0, 0],
+          6,
+          (frame) => frame < 3 ? corners : [...corners, 5, 5, 0, 0, 0, 0],
         ),
         feather: still,
         opacity: still,
@@ -472,7 +525,7 @@ void main() {
       'hold(L[0], [$parade, 1, "ADBE Mask Opacity"], 40);',
       'hold(L[0], [$parade, 1, "ADBE Mask Offset"], -3);',
       'mask(L[0], MaskMode.NONE, true);',
-      'keys(L[0], [$parade, 2, "ADBE Mask Shape"], [0, 1, 2, 3], '
+      'keys(L[0], [$parade, 2, "ADBE Mask Shape"], [0, 2, 3, 5], '
           '[outline([$said]), outline([$said]), '
           'outline([$said, 5, 5, 0, 0, 0, 0]), '
           'outline([$said, 5, 5, 0, 0, 0, 0])]);',

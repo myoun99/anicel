@@ -113,9 +113,24 @@ fn mask_shrunk(x: i32, y: i32) -> u32 {
 // 「억지로 하나로 만들면 안 된다 — 뜻이 둘이다」) — the arithmetic is shared and
 // the clamp is an argument. ↩️The app spelled the selection's in Dart too
 // (softenMaskBoundary's `insideOutlineOnly`) till 2026-11-14.
+//
+// 🚨THE BOX'S EDGE IS NO EDGE OF A FILL: past it lies what the pixel on it
+// is, for the box is as far as the picture goes (F-747) — inside that, a
+// fill's crop holds a pixel past its ramp. ↩️Till 2026-12-24 nothing was
+// there, and a fill that took a whole canvas left its outermost pixels at
+// 219 of 255.
 fn mask_softened(x: i32, y: i32) -> u32 {
   let centre = mask_byte(x, y);
-  let sides = mask_sides(x, y);
+  var sides = mask_sides(x, y);
+  if (mask.inside_outline_only == 0u) {
+    let inside = vec4<bool>(
+      mask_inside(x - 1, y),
+      mask_inside(x + 1, y),
+      mask_inside(x, y - 1),
+      mask_inside(x, y + 1),
+    );
+    sides = select(vec4<u32>(centre), sides, inside);
+  }
   let around = sides.x + sides.y + sides.z + sides.w;
   let softened = (3u * centre + around + 3u) / 7u;
   return select(softened, min(softened, centre), mask.inside_outline_only != 0u);

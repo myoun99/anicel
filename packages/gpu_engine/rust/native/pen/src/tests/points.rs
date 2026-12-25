@@ -1,7 +1,9 @@
 //! The book of the points the OS saw, and how a datum is paired with its
 //! batch, on answers worked out here.
 
-use crate::points::{Batch, Book, Driven, Kind, LOSSES, Lost, MOST_BATCHES, POINT_WORDS, Point, book};
+use crate::points::{
+    Batch, Book, Driven, Kind, LOSSES, Lost, MOST_BATCHES, PLACERS, POINT_WORDS, Placed, Point, book,
+};
 
 /// A message's batch: its points at `xs` along y 0, one microsecond apart
 /// from `from`, handed to Flutter at the last of them — of contact 1, a pen.
@@ -220,7 +222,7 @@ fn a_point_the_os_says_nothing_more_of_reads_none_for_the_pen() {
 
 #[test]
 fn a_point_is_handed_to_the_app_where_when_and_as_the_pen_read() {
-    let driven = Driven { pressure: 0.75, lean: Some((90.0, 0.5)), twist: Some(270.0) };
+    let driven = Driven { pressure: 0.75, lean: Some((90.0, 0.5)), twist: Some(270.0), place: None };
     let point = Point { pressure: 0.5, tilt: 0.25, orientation: -1.5, driven: Some(driven), ..Point::at(1.5, 2.25, 7) };
     assert_eq!(point.words(), [1.5, 2.25, 7.0, 0.5, 0.25, -1.5, 0.75, 90.0, 0.5, 270.0]);
     // The packet of a device that declares no orientation and no twist.
@@ -229,6 +231,65 @@ fn a_point_is_handed_to_the_app_where_when_and_as_the_pen_read() {
     assert!(bare.words()[7..].iter().all(|word| word.is_nan()), "no lean and no twist read");
     // A performance counter's microseconds a day after boot stay whole.
     assert_eq!(Point::at(0.0, 0.0, 86_400_000_001).words()[2], 86_400_000_001.0);
+}
+
+/// A point the view has at (10, 20) and the screen at (110, 220), its every
+/// number told: a point is another by any that is none.
+fn at_a_pixel() -> Point {
+    let point = Point { pressure: 0.5, tilt: 0.25, orientation: -1.5, ..Point::at(10.0, 20.0, 7) };
+    Point { asked: Some((110, 220, 5)), ..point }
+}
+
+// F-749: a line through whole pixels is a staircase.
+#[test]
+fn a_point_told_at_a_pixel_is_at_the_finer_place_within_a_pixel_of_it() {
+    let point = at_a_pixel();
+    let at = |place| {
+        let finer = point.finer((110, 220), place);
+        let whole = Point { x: point.x, y: point.y, placed: point.placed, ..finer };
+        assert_eq!(whole, point, "its place alone");
+        (finer.x, finer.y, finer.placed)
+    };
+    assert_eq!(at(Some((110.25, 219.5))), (10.25, 19.5, Placed::Finer));
+    // In a pixel round it at most, as a packet's is held to the cursor.
+    assert_eq!(at(Some((109.0, 221.75))), (9.0, 21.75, Placed::Finer));
+    // Another screen's, or a part of the tablet's.
+    assert_eq!(at(Some((112.0, 220.0))), (10.0, 20.0, Placed::Refused));
+    assert_eq!(at(Some((110.0, 218.75))), (10.0, 20.0, Placed::Refused));
+    assert_eq!(at(Some((f64::NAN, 220.0))), (10.0, 20.0, Placed::Refused));
+    // No number is in the pixel at nothing, were the point there.
+    let corner = point.finer((0, 0), Some((f64::NAN, f64::NAN)));
+    assert_eq!((corner.x, corner.y, corner.placed), (10.0, 20.0, Placed::Refused));
+    assert_eq!(at(None), (10.0, 20.0, Placed::ByTheOs));
+}
+
+#[test]
+fn a_point_is_at_its_packet_s_place_where_nothing_told_it_finer_before() {
+    let packet = |place| Some(Driven { pressure: 0.5, lean: None, twist: None, place });
+    let told = at_a_pixel();
+    let driven = told.driven_by(packet(Some((110.25, 220.75))));
+    assert_eq!((driven.x, driven.y, driven.driven), (10.25, 20.75, packet(Some((110.25, 220.75)))));
+    // The app reads a point that waited for its packet: paired again, and
+    // where the packet put it once.
+    let again = driven.driven_by(packet(Some((110.5, 220.5))));
+    assert_eq!((again.x, again.y), (10.25, 20.75));
+    let bare = told.driven_by(packet(None));
+    assert_eq!((bare.x, bare.y, bare.driven), (10.0, 20.0, packet(None)));
+    assert_eq!(told.driven_by(None), told);
+    // One refused at its message is asked again of the packet heard since.
+    let refused = told.finer((110, 220), Some((300.0, 220.0)));
+    assert_eq!(refused.driven_by(packet(Some((110.5, 220.5)))).placed, Placed::Finer);
+}
+
+#[test]
+fn the_points_the_app_takes_are_counted_by_who_told_their_place() {
+    let point = at_a_pixel();
+    let by = |placed| Point { placed, ..point };
+    let mut book = Book::EMPTY;
+    assert_eq!(book.placed(), [0; PLACERS]);
+    book.count_placed(&[by(Placed::Finer), by(Placed::Refused), by(Placed::Finer), point]);
+    book.count_placed(&[by(Placed::Finer)]);
+    assert_eq!(book.placed(), [1, 3, 1], "the OS's own, the finer, the refused");
 }
 
 #[test]

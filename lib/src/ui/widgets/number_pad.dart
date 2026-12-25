@@ -7,18 +7,21 @@ import '../input/control_press_claim.dart';
 import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart';
 import '../theme/app_theme.dart' show AppCursors;
-import '../theme/disabled_ink.dart';
 import 'anchored_popup.dart';
 import 'app_icon_button.dart';
 import 'in_place_edit.dart';
 import 'inline_edit_field.dart';
 import 'selected_text_controller.dart';
-import 'typed_numbers.dart';
 
 /// What a typed number takes besides its digits — which of the pad's keys
 /// stay lit. 🗣️I-134 (유저 2026-10-27): 「-가 존재하는 숫자라면 -넣고 그런식
 /// … 입력할수있는 값에 따라 … 대응 불가능한거면 비활성화시키도록」.
 typedef NumberPadKeys = ({bool minus, bool point});
+
+extension NumberPadKeysTaken on NumberPadKeys {
+  /// Whether the number takes nothing but its digits.
+  bool get digitsOnly => !minus && !point;
+}
 
 /// THE NUMBER PAD a value's pencil opens, anchored under the value — the
 /// number at its top, the keys under it.
@@ -67,15 +70,35 @@ Future<void> showNumberPad(
   ),
 );
 
-/// A number a press types on the number pad, anchored under it ([showNumberPad])
-/// — its face as its host draws it: a colour channel's bare digits, a
-/// window's field box ([NumberPadField]). `keyValue` is the face,
-/// `<keyValue>-input` the field its pad types in.
+/// The number pad for a number in a box of its own, anchored under [box]
+/// ([showNumberPad]): the field it types in is `<keyValue>-input`, and a
+/// number with neither a sign nor a point takes digits alone, on the number
+/// keyboard (`DragValueLabel`'s pencil asks so too).
+Future<void> typeOnTheNumberPad(
+  BuildContext box, {
+  required String keyValue,
+  required String text,
+  required NumberPadKeys keys,
+  required ValueChanged<String> onSubmit,
+}) => showNumberPad(
+  box,
+  keyValue: keyValue,
+  initialText: text,
+  keys: keys,
+  fieldKey: ValueKey<String>('$keyValue-input'),
+  keyboardType: keys.digitsOnly ? TextInputType.number : null,
+  inputFormatters: keys.digitsOnly ? halfWidthDigitsOnly : null,
+  onSubmit: onSubmit,
+);
+
+/// A number a press types on the number pad, anchored under it
+/// ([typeOnTheNumberPad]) — a colour channel's bare digits, its face
+/// [child]. `keyValue` is the face.
 ///
 /// 🗣️F-683 (유저 2026-12-10): 「컬러패널의 RGB 숫자로 입력하는것도 넘버패드
-/// 띄우도록. 아무튼 숫자는 기본적으로 띄우는게 목표」 · F-683-Q1 b: 「상자
-/// 칸은 그대로, 칸을 누르면 그 아래 넘버패드」 — the channels' cell, made
-/// the one every such number is typed in.
+/// 띄우도록. 아무튼 숫자는 기본적으로 띄우는게 목표」. ↩️A window's number box
+/// was this cell too (F-683-Q1 b) till F-746 made it a text field with a
+/// pencil (`NumberPadField`).
 class NumberPadCell extends StatelessWidget {
   const NumberPadCell({
     super.key,
@@ -84,9 +107,6 @@ class NumberPadCell extends StatelessWidget {
     required this.keys,
     required this.onSubmit,
     required this.child,
-    this.enabled = true,
-    this.onOpened,
-    this.onClosed,
   });
 
   final String keyValue;
@@ -99,145 +119,32 @@ class NumberPadCell extends StatelessWidget {
   final ValueChanged<String> onSubmit;
   final Widget child;
 
-  /// Whether a press opens the pad.
-  final bool enabled;
-
-  /// Told as the pad opens, and as it closes.
-  final VoidCallback? onOpened;
-  final VoidCallback? onClosed;
-
-  /// A number with neither a sign nor a point takes digits alone, on the
-  /// number keyboard (`DragValueLabel`'s pencil asks so too).
-  bool get _digitsOnly => !keys.minus && !keys.point;
-
-  Future<void> _open(BuildContext anchor) async {
-    onOpened?.call();
-    await showNumberPad(
-      anchor,
-      keyValue: keyValue,
-      initialText: text,
-      keys: keys,
-      fieldKey: ValueKey<String>('$keyValue-input'),
-      keyboardType: _digitsOnly ? TextInputType.number : null,
-      inputFormatters: _digitsOnly ? halfWidthDigitsOnly : null,
-      onSubmit: onSubmit,
-    );
-    onClosed?.call();
-  }
-
   @override
   Widget build(BuildContext context) => Builder(
     builder: (anchor) {
-      void open() => unawaited(_open(anchor));
+      void open() => unawaited(
+        typeOnTheNumberPad(
+          anchor,
+          keyValue: keyValue,
+          text: text,
+          keys: keys,
+          onSubmit: onSubmit,
+        ),
+      );
       return MouseRegion(
-        cursor: AppCursors.pressWhen(live: enabled),
+        cursor: AppCursors.pressWhen(live: true),
         child: ControlPressClaim(
-          onPressed: enabled ? open : null,
+          onPressed: open,
           child: GestureDetector(
             key: ValueKey<String>(keyValue),
             behavior: HitTestBehavior.opaque,
-            onTap: silentPress(enabled ? open : null),
+            onTap: silentPress(open),
             child: child,
           ),
         ),
       );
     },
   );
-}
-
-/// A window's number in the field box it stood in, typed on the number pad
-/// under it ([NumberPadCell], F-683-Q1 b). [controller] holds the number as
-/// the field's text did: what is typed is written into it, then
-/// [onChanged] hears it. The box is the theme's, as a text field draws it,
-/// lit as focused while its pad is open or a digit typed in its window goes
-/// to it ([TypedNumbers]); `<keyValue>-text` is its number.
-class NumberPadField extends StatefulWidget {
-  const NumberPadField({
-    super.key,
-    required this.keyValue,
-    required this.controller,
-    this.keys = (minus: false, point: false),
-    this.enabled = true,
-    this.decoration,
-    this.style,
-    this.textAlign = TextAlign.start,
-    this.onChanged,
-  });
-
-  final String keyValue;
-  final TextEditingController controller;
-  final NumberPadKeys keys;
-  final bool enabled;
-
-  /// What the box wears besides the theme's — a prefix, a hint.
-  final InputDecoration? decoration;
-
-  /// What the text wears over the theme's, and where it stands — as the
-  /// field it replaced set them.
-  final TextStyle? style;
-  final TextAlign textAlign;
-  final ValueChanged<String>? onChanged;
-
-  @override
-  State<NumberPadField> createState() => _NumberPadFieldState();
-}
-
-class _NumberPadFieldState extends State<NumberPadField> {
-  bool _padOpen = false;
-
-  void _typed(String text) {
-    widget.controller.text = text;
-    widget.onChanged?.call(text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // A text field's own face: its theme's box, its text in the style it
-    // types in.
-    final style =
-        ((theme.useMaterial3
-                    ? theme.textTheme.bodyLarge
-                    : theme.textTheme.titleMedium) ??
-                const TextStyle())
-            .merge(widget.style);
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) => NumberPadCell(
-        keyValue: widget.keyValue,
-        text: widget.controller.text,
-        keys: widget.keys,
-        enabled: widget.enabled,
-        onSubmit: _typed,
-        onOpened: () => setState(() => _padOpen = true),
-        onClosed: () {
-          if (mounted) {
-            setState(() => _padOpen = false);
-          }
-        },
-        child: InputDecorator(
-          decoration: (widget.decoration ?? const InputDecoration())
-              .applyDefaults(theme.inputDecorationTheme)
-              .copyWith(enabled: widget.enabled),
-          isFocused:
-              _padOpen || TypedNumbers.goesTo(context, widget.keyValue),
-          isEmpty: widget.controller.text.isEmpty,
-          child: Text(
-            widget.controller.text,
-            key: ValueKey<String>('${widget.keyValue}-text'),
-            maxLines: 1,
-            textAlign: widget.textAlign,
-            style: style.copyWith(
-              color: dimmedIfDisabled(
-                style.color ?? theme.colorScheme.onSurface,
-                enabled: widget.enabled,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// What a press of a key makes of [value]: [text] typed into its

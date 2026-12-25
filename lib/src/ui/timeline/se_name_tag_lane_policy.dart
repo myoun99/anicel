@@ -50,6 +50,19 @@ const List<String> seNameTagLaneDisplayOrder = [
   seNameTagShowLineLaneId,
 ];
 
+/// …and those of them a tag of [kind] has: a burn-in says no line, so it has
+/// no ink for one and no switch ([SeNameTagKind.burnIn]).
+List<String> seNameTagLanesOf(SeNameTagKind kind) => switch (kind) {
+  SeNameTagKind.speaker => seNameTagLaneDisplayOrder,
+  SeNameTagKind.burnIn => _burnInLanes,
+};
+
+final List<String> _burnInLanes = [
+  for (final laneId in seNameTagLaneDisplayOrder)
+    if (laneId != seNameTagLineInkLaneId && laneId != seNameTagShowLineLaneId)
+      laneId,
+];
+
 /// The rows as SELECTION sees them: the header leads, like Transform's.
 List<String> get seNameTagLaneSelectionOrder => [
   seNameTagGroupLaneId,
@@ -200,7 +213,8 @@ typedef SeNameTagPose = ({
   List<PropertyLaneRow> lanes,
 });
 
-/// The lane rows for one SE row's name tag: the header, and its members
+/// The lane rows for one tag — an SE row's name tag, a V row's burn-in: the
+/// header, and its members
 /// — the tag's own, then its [pose]'s — while the group is twirled open.
 List<PropertyLaneRow> seNameTagPropertyLanes(
   SeNameTag tag, {
@@ -209,26 +223,30 @@ List<PropertyLaneRow> seNameTagPropertyLanes(
   required SeNameTagPose pose,
 }) {
   final keys = tag.track ?? SeNameTagTrack.empty();
+  final members = seNameTagLanesOf(tag.kind);
 
   return [
     PropertyLaneRow(
       laneId: seNameTagGroupLaneId,
       // F-37: `tlNameTagGroup` was tabled for this header and read by nobody.
-      label: AppText.strings.tlNameTagGroup,
+      label: switch (tag.kind) {
+        SeNameTagKind.speaker => AppText.strings.tlNameTagGroup,
+        SeNameTagKind.burnIn => AppText.strings.tlBurnInGroup,
+      },
       // The members' key union, the summary every group header shows
       // ([unionKeyMarks], [unionKeyNames]).
       keyMarks: unionKeyMarks([
-        for (final laneId in seNameTagLaneDisplayOrder)
+        for (final laneId in members)
           seNameTagLaneKeyMarks(keys, laneId),
         ...pose.track.lanes.map(keyMarksOf),
       ]),
       keyLineStretches: unionKeyLineStretches([
-        for (final laneId in seNameTagLaneDisplayOrder)
+        for (final laneId in members)
           seNameTagLaneKeyLine(keys, laneId),
         ...pose.track.lanes.map(keyLineStretchesOf),
       ]),
       keyNames: unionKeyNames([
-        for (final laneId in seNameTagLaneDisplayOrder)
+        for (final laneId in members)
           ?seNameTagLaneLens(laneId)?.get(keys),
         ...pose.track.lanes,
       ]),
@@ -247,18 +265,22 @@ List<PropertyLaneRow> seNameTagPropertyLanes(
       // never the block's own text, so it says the same thing wherever the
       // playhead parks (the user: "프리뷰는 그냥 어떤식으로 될지 확인만
       // 하는거니까"). The dialogue sample disappears with the Show
-      // Dialogue member, which is the one thing it does follow.
+      // Dialogue member, which is the one thing it does follow. A word or
+      // two at most: the preview takes what room the header has left.
       previewText: (
-        name: AppText.strings.seNameTagPreviewName,
+        name: switch (tag.kind) {
+          SeNameTagKind.speaker => AppText.strings.seNameTagPreviewName,
+          SeNameTagKind.burnIn => 'Cut 1',
+        },
         line: AppText.strings.seNameTagPreviewLine,
         tagAt: resolveAt,
       ),
     ),
     if (expanded) ...[
-      for (final laneId in seNameTagLaneDisplayOrder)
+      for (final laneId in members)
         PropertyLaneRow(
           laneId: laneId,
-          label: seNameTagLaneLabel(laneId),
+          label: seNameTagLaneLabel(laneId, kind: tag.kind),
           keyMarks: seNameTagLaneKeyMarks(keys, laneId),
           keyLineStretches: seNameTagLaneKeyLine(keys, laneId),
           keyNames:
@@ -348,7 +370,12 @@ bool seNameTagLaneColorCanBeNone(String laneId) =>
 /// (F-37-Q1): 「전부 번역 — 레인 이름도 한국어로」 — a lane's name is read in
 /// the program language like every other word. The two dialogue words were
 /// already tabled, for a name tag dialog that no longer exists.
-String seNameTagLaneLabel(String laneId) => switch (laneId) {
+String seNameTagLaneLabel(
+  String laneId, {
+  SeNameTagKind kind = SeNameTagKind.speaker,
+}) => switch (laneId) {
+  seNameTagNameInkLaneId when kind == SeNameTagKind.burnIn =>
+    AppText.strings.burnInInkLabel,
   seNameTagSizeLaneId => AppText.strings.seNameTagSizeLabel,
   seNameTagTrackingLaneId => AppText.strings.seNameTagTrackingLabel,
   seNameTagBoldLaneId => AppText.strings.seNameTagBoldLabel,

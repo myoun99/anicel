@@ -22,6 +22,7 @@ import 'convert_to_linked_cut_plan.dart';
 import 'link_group_parts.dart' show LinkPartCopies, LinkPartCopy;
 import 'link_mirror.dart' show linkedCutSiblings, mirroredInsertionIndex;
 import 'linked_cut_field_command.dart' show withLinkedCutFieldsOf;
+import 'one_key_a_name.dart' show withOneKeyAName;
 
 /// The cut a union copy's row comes from, and the one it goes into.
 typedef _Sides = ({LinkingSide from, LinkingSide into});
@@ -120,11 +121,7 @@ class ConvertToLinkedCutCommand implements Command {
       targetCut: requireCut(project, targetCutId),
     );
 
-    // Capture the exact pre-conversion state once (redo re-runs from the
-    // restored state, so re-capturing would be wrong) — the rows of each
-    // cut as [rows] first touches it.
-    _registryBefore ??= project.linkRegistry;
-    final rows = RowsBeingLinked(project, _snapshots);
+    final rows = RowsBeingLinked(project);
     _pictured.clear();
 
     // 1. Matched pairs: merge banks (origin wins) and link.
@@ -132,18 +129,27 @@ class ConvertToLinkedCutCommand implements Command {
       _linkPair(pair, rows);
     }
     _unionOneSided(rows, plan);
-    rows.readTheRowsTheOriginsDo();
+    rows.setTheRowsAsTheOriginsAre();
 
     // Move the joining cels to canonical keys BEFORE the resolver links
     // them (raw rekey).
     brushFrameStore.rekeyFrames(_rekeys = rows.rekeys);
 
+    final linked = _withCuts(
+      project,
+      rows.layersByCut.keys,
+      (cut) => cut.copyWith(layers: rows.layersByCut[cut.id]),
+    ).copyWith(linkRegistry: rows.linked);
+    final family = linkedCutSiblings(linked, cutId: originCutId);
+    _registryBefore = project.linkRegistry;
+    _cutsBefore = {
+      for (final cutId in {...rows.layersByCut.keys, ...family})
+        cutId: requireCut(project, cutId),
+    };
     repository.updateProject(
-      (current) => _withTheOriginsFields(
-        _withCutsLayers(
-          current,
-          rows.layersByCut,
-        ).copyWith(linkRegistry: rows.linked),
+      (_) => _withTheOriginsNamedKeys(
+        _withTheOriginsFields(linked, family),
+        plan,
       ),
     );
     _pictures.keep(_pictured);
@@ -222,66 +228,57 @@ class ConvertToLinkedCutCommand implements Command {
     brushFrameStore.rekeyFrames([
       for (final (from, to) in _rekeys) (to, from),
     ]);
-    // Restore the cuts' original layer lists, their fields and the registry.
+    // Restore what the conversion wrote of each cut, and the registry.
     repository.updateProject(
-      (current) => _withCutsFields(
-        _withCutsLayers(current, _snapshots),
-        _fieldsBefore,
-      ).copyWith(linkRegistry: registryBefore),
+      (current) => _withCuts(current, _cutsBefore.keys, (cut) {
+        final before = _cutsBefore[cut.id]!;
+        return withLinkedCutFieldsOf(cut, before).copyWith(
+          layers: before.layers,
+          camera: before.camera,
+        );
+      }).copyWith(linkRegistry: registryBefore),
     );
   }
 
+  /// Every cut the conversion writes, as it stood before: its rows, its
+  /// camera's keys and the fields its family shares.
+  Map<CutId, Cut> _cutsBefore = const {};
+
   /// [linked] — the conversion's rows and links written — with every cut
-  /// of the family it made carrying the origin's shared fields, each cut's
-  /// own kept in [_fieldsBefore] the first time.
-  Project _withTheOriginsFields(Project linked) {
+  /// of [family], the one it made, carrying the origin's shared fields.
+  Project _withTheOriginsFields(Project linked, List<CutId> family) {
     final origin = requireCut(linked, originCutId);
-    final family = linkedCutSiblings(linked, cutId: originCutId);
-    for (final cutId in family) {
-      _fieldsBefore.putIfAbsent(cutId, () => requireCut(linked, cutId));
-    }
-    return _withCutsFields(linked, {
-      for (final cutId in family) cutId: origin,
-    });
+    return _withCuts(
+      linked,
+      family,
+      (cut) => withLinkedCutFieldsOf(cut, origin),
+    );
   }
 
-  /// [current] with each cut of [from] carrying the shared fields of the
-  /// cut it maps to — execute takes the origin's, undo each cut's own back.
-  static Project _withCutsFields(Project current, Map<CutId, Cut> from) =>
-      from.entries.fold(
-        current,
-        (next, entry) =>
-            updateCutAnywhere(
-              next,
-              entry.key,
-              (cut) => withLinkedCutFieldsOf(cut, entry.value),
-            ) ??
-            (throw StateError('Cut not found: ${entry.key}')),
-      );
-
-  // The shared fields of every cut the conversion gave the origin's,
-  // captured on the first execute.
-  final Map<CutId, Cut> _fieldsBefore = {};
-
-  /// [current] with each cut of [layers] holding its list — execute and
-  /// undo swap the same lists.
-  static Project _withCutsLayers(
-    Project current,
-    Map<CutId, List<Layer>> layers,
-  ) => layers.entries.fold(
-    current,
-    (next, entry) =>
-        updateCutAnywhere(
-          next,
-          entry.key,
-          (cut) => cut.copyWith(layers: entry.value),
-        ) ??
-        (throw StateError('Cut not found: ${entry.key}')),
+  /// [linked] with the rows of each pair [plan] linked holding one key a
+  /// name, the origin's ([withOneKeyAName]).
+  Project _withTheOriginsNamedKeys(
+    Project linked,
+    ConvertToLinkedCutPlan plan,
+  ) => plan.layerPairs.fold(
+    linked,
+    (next, pair) => withOneKeyAName(next, (
+      cutId: originCutId,
+      layerId: pair.originLayerId,
+    )),
   );
 
-  // The exact pre-conversion layer lists of every cut the conversion
-  // writes, captured on the first execute.
-  final Map<CutId, List<Layer>> _snapshots = {};
+  /// [current] with each of [cuts] as [written] gives it.
+  static Project _withCuts(
+    Project current,
+    Iterable<CutId> cuts,
+    Cut Function(Cut cut) written,
+  ) => cuts.fold(
+    current,
+    (next, cutId) =>
+        updateCutAnywhere(next, cutId, written) ??
+        (throw StateError('Cut not found: $cutId')),
+  );
 
   /// The rows only [from] holds ([onlyIds]), each given a linked copy in
   /// [into] — step 2 of [execute], once for each way round.

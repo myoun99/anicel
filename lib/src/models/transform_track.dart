@@ -47,7 +47,7 @@ typedef _PathLanes = ({
 /// [scale] lane holds TWO numbers, one value, like Position and Anchor
 /// Point — AE's Scale is one property with two components, so its keys,
 /// its names and its clipboard line stay one. The camera writes its one
-/// zoom to both (the same option's terms: 「카메라는 줌 하나 그대로」)
+/// scale to both (the same option's terms: 「카메라는 줌 하나 그대로」)
 /// through its own wrapper (`CutCamera`), which is where a [CameraPose]
 /// goes in and comes out; the track itself speaks [TransformPose].
 ///
@@ -501,6 +501,19 @@ Map<String, NamedKeyValue<double>> _movedHalf(
   (final was?, final now?) => movedNamedKeys(half(was), half(now)),
   _ => const {},
 };
+
+/// Every name [track] uses, with what it holds, lane by lane — what a row
+/// that joins its naming space takes ([transformTrackWithNamedKeys]).
+TransformNamedChanges transformNamesHeld(TransformTrack track) =>
+    TransformNamedChanges(
+      anchorPoint: track.anchorPoint.heldByName,
+      position: track.position.heldByName,
+      positionX: track.halves?.x.heldByName ?? const {},
+      positionY: track.halves?.y.heldByName ?? const {},
+      scale: track.scale.heldByName,
+      rotation: track.rotation.heldByName,
+      opacity: track.opacity.heldByName,
+    );
 
 /// [track] with every name in [changes] set to its value and type — the
 /// other half of the link, applied to the written row AND to its 겸용

@@ -13,6 +13,7 @@ import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../../helpers/a_chain_planned.dart';
 import '../../helpers/a_row_laid_on_the_engine.dart';
 
 /// 🚨★★★ORDER IS FREE, AND IT MEANS WHAT IT SAYS.
@@ -69,7 +70,7 @@ void main() {
       expect(plan.preSteps.single.then, isEmpty);
       // The blur stayed on the final draw, where it always was.
       expect(plan.finalEffects, isNotEmpty);
-      expect(plan.outsetPixels, greaterThan(0));
+      expect(plan.outsetPixels.left, greaterThan(0));
     });
 
     test('blur then key is TWO steps, and the first has no key', () {
@@ -85,7 +86,7 @@ void main() {
       expect(plan.finalEffects, isEmpty);
       expect(
         plan.outsetPixels,
-        3,
+        const EdgeInsets.all(3),
         reason: 'what a step before the last paints reaches as far',
       );
     });

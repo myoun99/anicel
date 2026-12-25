@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/ui/session/drags/lane_range_move_drag.dart';
 import 'package:anicel/src/ui/session/lane_edit_subject.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_editing.dart'
@@ -101,11 +103,15 @@ void main() {
               ? null
               : LaneEditPreview.track(
                   trackId: const TrackId('t'),
-                  trackEffects: next.effects ?? const [],
+                  trackRow: Layer(
+                    id: trackTransformLaneCarrierId(const TrackId('t')),
+                    name: 'V',
+                    frames: const [],
+                    effects: next.effects ?? const [],
+                  ),
                 ),
         ),
-        laneVerbTargets:
-            (spanLaneIds, {effects = const [], apart = false}) => spanLaneIds,
+        laneVerbTargets: (spanLaneIds, {on}) => spanLaneIds,
         preview: preview,
         selectionChannel: outline,
         write: write ?? (_, _) => null,

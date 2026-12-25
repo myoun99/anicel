@@ -44,8 +44,9 @@ List<DigitalSheetCameraworkTrack> digitalSheetCameraworks(
     ),
   );
   final camera = cut.layers.cameraLayer;
+  final track = cut.camera.track;
   final moves = camera != null && camera.onTimesheet
-      ? cameraMoves(cut.camera.track)
+      ? cameraMovesRunTogether(cameraMoves(track), track)
       : const <CameraMove>[];
   return [
     if (moves.isNotEmpty)
@@ -110,7 +111,7 @@ List<String> _numbersOn(int frame, Cut cut, CanvasSize cameraSize) {
   return [
     pose.center.x,
     pose.center.y,
-    100 / pose.zoom,
+    pose.scale * 100,
     pose.rotationDegrees,
     cameraSize.width / 2,
     cameraSize.height / 2,

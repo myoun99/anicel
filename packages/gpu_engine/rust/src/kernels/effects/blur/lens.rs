@@ -24,7 +24,7 @@ use super::{
 };
 use crate::device::Engine;
 use crate::fail;
-use crate::kernels::composite::{Lent, TILE, TILE_TEXELS};
+use crate::kernels::composite::{Lent, TILE_TEXELS};
 use crate::kernels::plugin::{Batches, Chunked, Pace, Since, again, batched_then};
 use crate::kernels::shared::{LUMA_WGSL, PREMULTIPLY_WGSL, WIDE_WGSL, chunks, q, room, sixteen_bit};
 
@@ -234,18 +234,6 @@ fn sums_bytes(picture: [i32; 4]) -> [u64; 2] {
     ]
 }
 
-/// Of `rect`'s tiles, those `picture` — [left, top, right, bottom) —
-/// lies on.
-fn lain_on(rect: TileRect, [left, top, right, bottom]: [i32; 4]) -> TileRect {
-    let side = TILE as i32;
-    let [x0, y0] = [left, top].map(|first| first.div_euclid(side));
-    let [x1, y1] = [right, bottom].map(|end| (end + side - 1).div_euclid(side));
-    let (x0, y0) = (x0.max(rect.x0), y0.max(rect.y0));
-    let x1 = x1.min(rect.x0 + rect.columns as i32);
-    let y1 = y1.min(rect.y0 + rect.rows as i32);
-    TileRect { x0, y0, columns: (x1 - x0).max(0) as u32, rows: (y1 - y0).max(0) as u32 }
-}
-
 /// The most one invocation of a gather spends, in charges
 /// ([`ROW_CHARGES`]): every row of the table's `reach` either way of its
 /// pixel, twice where `fringed` — the core read beside the outline
@@ -303,11 +291,13 @@ pub(crate) struct LensBlur {
 impl LensBlur {
     pub(crate) fn new(engine: &Engine) -> Self {
         let more = [WIDE_WGSL, LUMA_WGSL, PREMULTIPLY_WGSL, include_str!("light.wgsl")];
-        Self {
-            sums: LensSums::new(engine),
-            table: IrisTable::new(engine),
-            gather: compile(engine, &more, include_str!("gather.wgsl"), "iris_gather"),
-        }
+        let gather = include_str!("gather.wgsl");
+        engine.at_once(|at_once| {
+            let sums = at_once.begins(|| LensSums::new(engine));
+            let table = at_once.begins(|| IrisTable::new(engine));
+            let gather = compile(engine, &more, gather, "iris_gather");
+            Self { sums: sums.made(), table: table.made(), gather }
+        })
     }
 
     /// Blurs what is handed in over `rect` (`hands[0]`: straight RGBA8
@@ -407,7 +397,7 @@ impl LensBlur {
     /// 99 against 344, 22.7%; at the most, 497.7, 250 against 518, 36.4%):
     /// a part is run wherever it is one.
     pub(crate) fn put_again(rect: TileRect, picture: [i32; 4], lens: &Lens, changed: TileRect) -> Option<TileRect> {
-        let lain = lain_on(rect, picture);
+        let lain = rect.lain_on(picture);
         let far = reach_of(lens.radius);
         let mut tiles = again(lain, Since { changed, far });
         let [left, top, right, bottom] = changed.pixels();

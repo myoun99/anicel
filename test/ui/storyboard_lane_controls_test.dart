@@ -166,9 +166,8 @@ Future<void> _pumpPanel(
   await tester.pumpAndSettle();
 }
 
-/// [_project] with a chain of one effect on its track — the V row's lanes,
-/// so it draws a twirl: a row with nothing to twirl down draws none, as
-/// every row of the timeline's.
+/// [_project] with a chain of one effect on its track — lanes of the V
+/// row's beside its burn-in.
 Project _projectWithAChain() => _project(
   trackEffects: [
     LayerEffect.defaults(

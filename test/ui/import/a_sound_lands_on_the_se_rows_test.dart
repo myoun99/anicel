@@ -317,7 +317,7 @@ void main() {
       layerId: const LayerId('sound-second-cut-layer'),
       canvasSize: first.canvasSize,
     );
-    s.repository.insertCut(trackId: s.activeTrack.id, cut: second);
+    s.repository.addCut(trackId: s.activeTrack.id, cut: second);
     s.selectCut(second.id);
     final start = s.activeCutGlobalStartFrame;
     expect(start, first.duration, reason: 'the premise: it starts after cut 1');
@@ -347,7 +347,7 @@ void main() {
       layerId: const LayerId('sound-ol-cut-layer'),
       canvasSize: first.canvasSize,
     );
-    s.repository.insertCut(trackId: s.activeTrack.id, cut: second);
+    s.repository.addCut(trackId: s.activeTrack.id, cut: second);
     s.selectCut(second.id);
     final stands = s.activeCutGlobalStartFrame;
     s.transitions.updateTransitionInstructions({
@@ -480,7 +480,7 @@ void main() {
         layerId: const LayerId('cell-second-cut-layer'),
         canvasSize: first.canvasSize,
       );
-      s.repository.insertCut(trackId: s.activeTrack.id, cut: second);
+      s.repository.addCut(trackId: s.activeTrack.id, cut: second);
       s.selectCut(second.id);
       final start = s.activeCutGlobalStartFrame;
       expect(
@@ -575,7 +575,7 @@ void main() {
     EditorSessionManager gapped() {
       final s = session();
       final first = s.requireActiveCut;
-      s.repository.insertCut(
+      s.repository.addCut(
         trackId: s.activeTrack.id,
         cut: createDefaultCut(
           cutId: const CutId('after-the-gap'),

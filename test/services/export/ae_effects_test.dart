@@ -1,10 +1,17 @@
+import 'dart:collection';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/mask_outline.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/export/ae_effects.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
 
@@ -26,8 +33,16 @@ void main() {
         },
       );
 
-  AeEffect aeOf(LayerEffect effect, {int frames = 1}) =>
-      aeEffectOf(effect, frames: frames, paper: paper, blocks: null)!;
+  AeEffect aeOf(
+    LayerEffect effect, {
+    int frames = 1,
+    SplayTreeMap<int, TimelineExposure>? blocks,
+  }) => aeEffectOf(
+    effect,
+    comp: (frames: frames, rate: ProjectFrameRate.fps24),
+    paper: paper,
+    blocks: blocks,
+  )!;
 
   List<double> still(AeEffect effect, String number) =>
       effect.values['${effect.matchName}-$number']!.value!;
@@ -70,6 +85,172 @@ void main() {
     expect(still(ae, '0003'), [1]);
   });
 
+  test('a Fast Box Blur and a Channel Mixer are AE\'s own', () {
+    final box = aeOf(
+      effectOf(EffectKind.fastBoxBlur, {
+        'blurRadius': 12.5,
+        'iterations': 2,
+        'blurDimensions': 1,
+      }),
+    );
+    expect(box.matchName, 'ADBE Box Blur2');
+    expect(
+      [for (var at = 1; at < 5; at += 1) still(box, '000$at').single],
+      [12.5, 2, 2, 0],
+    );
+    final mixed = aeOf(
+      effectOf(EffectKind.channelMixer, {
+        'mixRedGreen': -30,
+        'mixBlueConstant': 7,
+        'monochrome': 1,
+      }),
+    );
+    expect(mixed.matchName, 'ADBE CHANNEL MIXER');
+    expect(
+      [
+        for (var at = 1; at < 14; at += 1)
+          still(mixed, '$at'.padLeft(4, '0')).single,
+      ],
+      [100, -30, 0, 0, 0, 100, 0, 0, 0, 0, 100, 7, 1],
+    );
+  });
+
+  /// The values [kind]'s own of AE's, [name]d so, takes of [lanes], all of
+  /// them in its order.
+  List<double> all(EffectKind kind, Map<String, double> lanes, String name) {
+    final ae = aeOf(effectOf(kind, lanes));
+    expect(ae.matchName, name);
+    return [for (final id in ae.values.keys) ...ae.values[id]!.value!];
+  }
+
+  test('Sharpen, Find Edges and the two embosses are AE\'s own', () {
+    expect(all(EffectKind.sharpen, {'sharpenAmount': 50}, 'ADBE Sharpen'), [
+      50,
+    ]);
+    expect(
+      all(EffectKind.findEdges, {
+        'invertEdges': 1,
+        'edgesBlend': 25,
+      }, 'ADBE Find Edges'),
+      [1, 0.25],
+    );
+    for (final (kind, name) in [
+      (EffectKind.emboss, 'ADBE Emboss'),
+      (EffectKind.colorEmboss, 'ADBE Color Emboss'),
+    ]) {
+      expect(all(kind, {'relief': 3, 'embossBlend': 25}, name), [
+        45,
+        3,
+        100,
+        25,
+      ]);
+    }
+  });
+
+  test('What moves pixels is AE\'s own', () {
+    expect(
+      all(EffectKind.bulge, {
+        'bulgeDown': 20,
+        'bulgeHeight': -1.5,
+        'taperRadius': 7,
+        'pinAllEdges': 1,
+      }, 'ADBE Bulge'),
+      [50, 20, paper.width / 2, paper.height / 2, -1.5, 7, 1],
+    );
+    expect(
+      all(EffectKind.opticsCompensation, {
+        'fieldOfView': 70,
+        'reverseLensDistortion': 1,
+        'fovOrientation': 2,
+      }, 'ADBE Optics Compensation'),
+      [70, 1, 3, paper.width / 2, paper.height / 2],
+    );
+    expect(
+      all(EffectKind.ripple, {
+        'rippleRadius': 40,
+        'rippleConversion': 1,
+        'rippleSpeed': -2.5,
+        'ripplePhase': 30,
+      }, 'ADBE Ripple'),
+      [40, paper.width / 2, paper.height / 2, 2, -2.5, 20, 20, 30],
+    );
+    // Two of the lines of its menu of pins are none: the fourth, the ninth.
+    for (final (pins, item) in [(0, 1), (2, 3), (3, 5), (6, 8), (7, 10), (8, 11)]) {
+      expect(
+        all(EffectKind.waveWarp, {
+          'waveType': 3,
+          'waveHeight': 12,
+          'waveDirection': 45,
+          'waveSpeed': 7,
+          'wavePinning': pins.toDouble(),
+          'wavePhase': 60,
+        }, 'ADBE Wave Warp'),
+        [4, 12, 40, 45, 7, item, 60],
+      );
+    }
+    expect(
+      all(EffectKind.spherize, {'sphereRadius': 30}, 'ADBE Spherize'),
+      [30, paper.width / 2, paper.height / 2],
+    );
+    expect(
+      all(EffectKind.twirl, {'twirlAngle': 45}, 'ADBE Twirl'),
+      [45, 30, paper.width / 2, paper.height / 2],
+    );
+  });
+
+  test('waves run on in After Effects by its own clock — but over a row read '
+      'by its blocks, which stands through each: there their phase says where '
+      'they stand', () {
+    final waves = LayerEffect(
+      id: const EffectId('e'),
+      kind: EffectKind.waveWarp,
+      basis: FxBasis.block,
+      parameters: {
+        'waveSpeed': EffectParameter(value: 3),
+        'wavePhase': EffectParameter(value: 100),
+      },
+    );
+    AeEffect over(SplayTreeMap<int, TimelineExposure>? blocks) =>
+        aeOf(waves, frames: 8, blocks: blocks);
+    AeChannel of(AeEffect ae, String number) =>
+        ae.values['ADBE Wave Warp-$number']!;
+
+    final straight = over(null);
+    expect(of(straight, '0005').value, [3]);
+    expect(of(straight, '0007').value, [100]);
+
+    final stood = over(
+      SplayTreeMap.of({
+        for (final (at, cel) in const [(0, 'a'), (4, 'b')])
+          at: TimelineExposure.drawing(FrameId(cel), length: 4),
+      }),
+    );
+    expect(of(stood, '0005').value, [0]);
+    // Half a turn gone by frame four.
+    expect(of(stood, '0007').frames, [
+      for (var frame = 0; frame < 8; frame += 1)
+        if (frame < 4) [100] else [100 - 1024],
+    ]);
+  });
+
+  test('Minimax and Mosaic are AE\'s own', () {
+    expect(
+      all(EffectKind.minimax, {
+        'minimaxRadius': 3,
+        'minimaxChannel': 1,
+        'dontShrinkEdges': 1,
+      }, 'ADBE Minimax'),
+      [2, 3, 2, 1, 1],
+    );
+    expect(
+      all(EffectKind.mosaic, {
+        'verticalBlocks': 7,
+        'sharpColors': 1,
+      }, 'ADBE Mosaic'),
+      [10, 7, 1],
+    );
+  });
+
   // 🗣️I-226-Q4 A: AE has but Repeat Edge Pixels — Black off, the rest
   // on, Reflect and Wrap Around as the nearest it has.
   test('a blur\'s Border Type is AE\'s Repeat Edge Pixels, off for Black '
@@ -77,6 +258,7 @@ void main() {
     for (final (kind, box) in [
       (EffectKind.blur, '0003'),
       (EffectKind.cameraLensBlur, '0021'),
+      (EffectKind.fastBoxBlur, '0004'),
     ]) {
       final ae = [
         for (var word = 0; word < 4; word++)
@@ -244,6 +426,221 @@ void main() {
     expect(all(to, 9), [isNaN, isNaN, 4, 2, 0.1, 1, 2, 0.4, 1]);
     expect(still(to, '0001'), [0.2, 0.4, 0.6, 1]);
     expect(still(to, '0002'), [0, 0, 0.2, 1]);
+    final leave = aeOf(
+      coloured(EffectKind.leaveColor, {
+        'amountToDecolor': 70,
+        'leaveTolerance': 12,
+        'edgeSoftness': 34,
+        'matchColors': 1,
+      }),
+    );
+    expect(leave.matchName, 'ADBE Leave Color');
+    expect(all(leave, 5), [70, isNaN, 12, 34, 2]);
+    expect(still(leave, '0002'), [0.2, 0.4, 0.6, 1]);
+    // As AE adds it: nothing taken out, red left, 15, 0 and by RGB.
+    final added = aeOf(effectOf(EffectKind.leaveColor, const {}));
+    expect(all(added, 5), [0, isNaN, 15, 0, 1]);
+    expect(still(added, '0002'), [1, 0, 0, 1]);
+  });
+
+  test('Levels is AE\'s own with a value a channel: a level of 1 for our '
+      '255, a gamma as it is, each channel\'s five after its group\'s mark',
+      () {
+    final levels = aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: EffectKind.levels,
+        parameters: {
+          for (final (at, spec) in EffectKind.levels.parameters.indexed)
+            spec.id: EffectParameter(
+              value: at % 5 == 2 ? 1 + at / 10 : at * 5.1,
+            ),
+        },
+      ),
+    );
+    expect(levels.matchName, 'ADBE Pro Levels2');
+    expect(
+      [
+        for (final MapEntry(:key, :value) in levels.values.entries)
+          (key, double.parse(value.value!.single.toStringAsFixed(6))),
+      ],
+      [
+        for (var at = 0; at < 25; at += 1)
+          (
+            'ADBE Pro Levels2-00'
+                '${'${4 + at + at ~/ 5 * 2}'.padLeft(2, '0')}',
+            double.parse(
+              (at % 5 == 2 ? 1 + at / 10 : at * 0.02).toStringAsFixed(6),
+            ),
+          ),
+      ],
+    );
+    expect(levels.values.keys.last, 'ADBE Pro Levels2-0036');
+  });
+
+  test('Exposure, Gamma/Pedestal/Gain and Color Balance are AE\'s own, value '
+      'for value, a group\'s two marks between Exposure\'s channels', () {
+    /// [kind]'s lanes each at a value of its own, by the number of AE's
+    /// property it went to.
+    Map<int, double> numbered(EffectKind kind, String matchName) {
+      final made = aeOf(
+        LayerEffect(
+          id: const EffectId('e'),
+          kind: kind,
+          parameters: {
+            for (final (at, spec) in kind.parameters.indexed)
+              spec.id: EffectParameter(
+                value: spec.clamp(
+                  spec.minimum + (spec.maximum - spec.minimum) * (at + 1) / 32,
+                ),
+              ),
+          },
+        ),
+      );
+      expect(made.matchName, matchName);
+      return {
+        for (final MapEntry(:key, :value) in made.values.entries)
+          int.parse(key.substring(matchName.length + 1)): value.value!.single,
+      };
+    }
+
+    double at(EffectKind kind, int lane) {
+      final EffectParameterSpec(:minimum, :maximum) = kind.parameters[lane];
+      return minimum + (maximum - minimum) * (lane + 1) / 32;
+    }
+
+    final exposure = numbered(EffectKind.exposure, 'ADBE Exposure2');
+    expect(exposure.keys, [1, 3, 4, 5, 8, 9, 10, 13, 14, 15, 18, 19, 20, 22]);
+    expect(exposure.values, [
+      1,
+      for (var lane = 1; lane < 13; lane += 1) at(EffectKind.exposure, lane),
+      0,
+    ]);
+    final gain = numbered(
+      EffectKind.gammaPedestalGain,
+      'ADBE Gamma/Pedestal/Gain2',
+    );
+    expect(gain, {
+      for (var lane = 0; lane < 10; lane += 1)
+        lane + 1: at(EffectKind.gammaPedestalGain, lane),
+    });
+    final balance = numbered(EffectKind.colorBalance, 'ADBE Color Balance 2');
+    expect(balance, {
+      for (var lane = 0; lane < 9; lane += 1)
+        lane + 1: at(EffectKind.colorBalance, lane),
+      10: 0,
+    });
+    expect(
+      numbered(EffectKind.colorBalanceHls, 'ADBE Color Balance (HLS)'),
+      {
+        for (var lane = 0; lane < 3; lane += 1)
+          lane + 1: at(EffectKind.colorBalanceHls, lane),
+      },
+    );
+  });
+
+  test('Black & White, Photo Filter and Vibrance are AE\'s own, its Filter '
+      'counting the line of AE\'s menu', () {
+    AeEffect of(EffectKind kind, Map<String, double> lanes) => aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: kind,
+        parameters: {
+          for (final MapEntry(:key, :value) in lanes.entries)
+            key: EffectParameter(value: value),
+        },
+      ),
+    );
+    List<double> value(AeEffect effect, int number) =>
+        effect.values['${effect.matchName}-000$number']!.value!;
+    final grey = of(EffectKind.blackAndWhite, const {
+      'greyMagentas': -20,
+      'greyIsTinted': 1,
+    });
+    expect(grey.matchName, 'ADBE Black&White');
+    expect([for (var at = 1; at < 8; at += 1) value(grey, at).single], [
+      40,
+      60,
+      40,
+      60,
+      20,
+      -20,
+      1,
+    ]);
+    expect(value(grey, 8), [225 / 255, 211 / 255, 179 / 255, 1]);
+    for (final (word, line) in [(0, 1), (19, 20), (20, 22)]) {
+      final glass = of(EffectKind.photoFilter, {
+        'photoFilterGlass': word.toDouble(),
+        'photoFilterDensity': 60,
+      });
+      expect(glass.matchName, 'ADBE PhotoFilterPS');
+      expect(value(glass, 1), [line]);
+      expect(value(glass, 2), [236 / 255, 138 / 255, 0, 1]);
+      expect([...value(glass, 3), ...value(glass, 4)], [60, 1]);
+    }
+    final live = of(EffectKind.vibrance, const {
+      'vibranceAmount': 30,
+      'vibranceSaturation': -10,
+    });
+    expect(live.matchName, 'ADBE Vibrance');
+    expect([...value(live, 1), ...value(live, 2)], [30, -10]);
+  });
+
+  test('Shift Channels, Posterize and Threshold are AE\'s own, a level 0…1 '
+      'to a script', () {
+    AeEffect of(EffectKind kind, Map<String, double> lanes) => aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: kind,
+        parameters: {
+          for (final MapEntry(:key, :value) in lanes.entries)
+            key: EffectParameter(value: value),
+        },
+      ),
+    );
+    final shift = of(EffectKind.shiftChannels, const {
+      'takeAlphaFrom': 8,
+      'takeRedFrom': 0,
+      'takeBlueFrom': 9,
+    });
+    expect(shift.matchName, 'ADBE Shift Channels');
+    expect(
+      [for (final channel in shift.values.values) channel.value!.single],
+      [9, 1, 3, 10],
+    );
+    expect(shift.values.keys.last, 'ADBE Shift Channels-0004');
+    final posterize = of(EffectKind.posterize, const {'posterizeLevel': 5});
+    expect(posterize.matchName, 'ADBE Posterize');
+    expect(posterize.values['ADBE Posterize-0001']!.value, [5]);
+    final threshold = of(EffectKind.threshold, const {'thresholdLevel': 51});
+    expect(threshold.matchName, 'ADBE Threshold2');
+    expect(threshold.values['ADBE Threshold2-0001']!.value, [0.2]);
+  });
+
+  test('Invert is AE\'s own, its Channel counting the lines of AE\'s menu', () {
+    expect(
+      [
+        for (var channel = 0.0; channel < 13; channel += 1)
+          aeOf(
+            LayerEffect(
+              id: const EffectId('e'),
+              kind: EffectKind.invert,
+              parameters: {'invertChannel': EffectParameter(value: channel)},
+            ),
+          ).values['ADBE Invert-0001']!.value!.single,
+      ],
+      // RGB and its three; HLS and its; YIQ and its; Alpha.
+      [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 16],
+    );
+    final made = aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: EffectKind.invert,
+        parameters: {'invertBlend': EffectParameter(value: 30)},
+      ),
+    );
+    expect(made.matchName, 'ADBE Invert');
+    expect(made.values['ADBE Invert-0002']!.value, [30]);
   });
 
   test('Glow is AE\'s own: its threshold of 255 and its midpoint of 1 for '
@@ -301,6 +698,127 @@ void main() {
       [2],
       [1],
     ]);
+  });
+
+  test('Gradient Ramp is AE\'s own, its points where they rest on the paper '
+      'till they are keyed, its blend a share', () {
+    final plain = aeOf(effectOf(EffectKind.gradientRamp, const {}));
+    expect(plain.matchName, 'ADBE Ramp');
+    List<List<double>> valuesOf(AeEffect of) => [
+      for (final number in const [
+        '0001',
+        '0002',
+        '0003',
+        '0004',
+        '0005',
+        '0006',
+        '0007',
+      ])
+        still(of, number),
+    ];
+    expect(valuesOf(plain), [
+      [20, 0],
+      [0, 0, 0, 1],
+      [20, 20],
+      [1, 1, 1, 1],
+      [1],
+      [0],
+      [0],
+    ]);
+    final keyed = aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: EffectKind.gradientRamp,
+        parameters: {
+          'rampShape': EffectParameter(value: 1),
+          'rampScatter': EffectParameter(value: 40),
+          'rampBlend': EffectParameter(value: 25),
+        },
+        colors: {
+          'rampEndColor': PropertyTrack<int>(
+            keys: {0: const PropertyKey<int>(0xFF336699)},
+          ),
+        },
+        points: {
+          'rampEnd': TransformTrack.empty().copyWith(
+            position: PropertyTrack<CanvasPoint>(
+              keys: {0: PropertyKey(CanvasPoint(x: 7, y: 9))},
+            ),
+          ),
+        },
+      ),
+    );
+    expect(valuesOf(keyed), [
+      [20, 0],
+      [0, 0, 0, 1],
+      [7, 9],
+      [0.2, 0.4, 0.6, 1],
+      [2],
+      [40],
+      [0.25],
+    ]);
+  });
+
+  test('Noise is AE\'s own', () {
+    List<List<double>> valuesOf(AeEffect of) => [
+      for (final number in const ['0001', '0002']) still(of, number),
+    ];
+    final plain = aeOf(effectOf(EffectKind.noise, const {}));
+    expect(plain.matchName, 'ADBE Noise2');
+    expect(valuesOf(plain), [
+      [0],
+      [1],
+    ]);
+    expect(
+      valuesOf(
+        aeOf(
+          effectOf(EffectKind.noise, {'noiseAmount': 35, 'useColorNoise': 0}),
+        ),
+      ),
+      [
+        [35],
+        [0],
+      ],
+    );
+  });
+
+  test('Simple Choker is AE\'s own', () {
+    final choker = aeOf(effectOf(EffectKind.simpleChoker, {'chokeMatte': -7}));
+    expect(choker.matchName, 'ADBE Simple Choker');
+    expect(still(choker, '0002'), [-7]);
+  });
+
+  test('Drop Shadow is AE\'s own, its opacity of 255 for our hundred', () {
+    final shadow = aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: EffectKind.dropShadow,
+        parameters: {
+          for (final MapEntry(:key, :value) in const {
+            'shadowOpacity': 40.0,
+            'shadowDirection': 210.0,
+            'shadowDistance': 12.5,
+            'shadowSoftness': 7.0,
+            'shadowOnly': 1.0,
+          }.entries)
+            key: EffectParameter(value: value),
+        },
+        colors: {
+          'shadowColor': PropertyTrack<int>(
+            keys: {0: const PropertyKey<int>(0xFF336699)},
+          ),
+        },
+      ),
+    );
+    expect(shadow.matchName, 'ADBE Drop Shadow');
+    expect(
+      [
+        for (final number in const ['0002', '0003', '0004', '0005', '0006'])
+          still(shadow, number).single,
+      ],
+      [closeTo(102, 1e-9), 210, 12.5, 7, 1],
+    );
+    expect(still(shadow, '0001'), [0.2, 0.4, 0.6, 1]);
   });
 
   test('Radial Blur takes the app\'s values as they are, its centre at '
@@ -577,7 +1095,12 @@ void main() {
       }),
     ]) {
       expect(
-        aeEffectOf(effect, frames: 1, paper: paper, blocks: null),
+        aeEffectOf(
+          effect,
+          comp: (frames: 1, rate: ProjectFrameRate.fps24),
+          paper: paper,
+          blocks: null,
+        ),
         isNull,
         reason: effect.label,
       );

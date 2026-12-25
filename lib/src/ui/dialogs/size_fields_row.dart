@@ -7,7 +7,7 @@ import '../text/app_strings.dart';
 import '../text/pixel_size_label.dart';
 import '../input/control_press_claim.dart';
 import '../widgets/app_window.dart';
-import '../widgets/number_pad.dart' show NumberPadField;
+import '../widgets/number_pad_field.dart';
 import '../widgets/panel_flyout.dart';
 
 /// The width × height pair every size window asks for: two emphasised
@@ -22,6 +22,8 @@ class SizeFieldsRow extends StatelessWidget {
     required this.widthController,
     required this.heightController,
     required this.onChanged,
+    this.widthKeyboard,
+    this.heightKeyboard,
   });
 
   final String keyPrefix;
@@ -31,6 +33,11 @@ class SizeFieldsRow extends StatelessWidget {
   /// A number typed. Null where the size is fixed — the fields show it
   /// and take nothing (a 겸용 cut's, its source's, 🗣️I-100-Q1).
   final VoidCallback? onChanged;
+
+  /// The fields' places at the keyboard, for a window that hands it from one
+  /// to the other (`TypedNumbers`).
+  final FocusNode? widthKeyboard;
+  final FocusNode? heightKeyboard;
 
   @override
   Widget build(BuildContext context) {
@@ -42,13 +49,13 @@ class SizeFieldsRow extends StatelessWidget {
           child: AppWindowField(
             label: strings.canvasWidthLabel,
             emphasized: true,
-            // Typed on the number pad under the box (F-683-Q1 b). ↩️The
-            // width took the keyboard as the window opened; with no field
-            // to take it, its windows open on their yes, as every window
-            // does (F-638).
+            // ⛔It asks for no keyboard as the window opens: that opens on
+            // its yes, as every window does (F-638), and a tablet's keyboard
+            // comes up over it for a press alone.
             child: NumberPadField(
               keyValue: '$keyPrefix-width-field',
               controller: widthController,
+              keyboard: widthKeyboard,
               enabled: onChanged != null,
               onChanged: (_) => onChanged?.call(),
             ),
@@ -65,6 +72,7 @@ class SizeFieldsRow extends StatelessWidget {
             child: NumberPadField(
               keyValue: '$keyPrefix-height-field',
               controller: heightController,
+              keyboard: heightKeyboard,
               enabled: onChanged != null,
               onChanged: (_) => onChanged?.call(),
             ),

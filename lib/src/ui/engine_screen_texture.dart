@@ -3,7 +3,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/rendering.dart'
-    show Layer, PictureLayer, TextureLayer;
+    show
+        ContainerLayer,
+        Layer,
+        MatrixUtils,
+        PictureLayer,
+        TextureLayer;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'dart:ui'
     show
@@ -14,10 +19,13 @@ import 'dart:ui'
         Paint,
         PictureRecorder,
         Rect,
+        SceneBuilder,
         Size;
 import 'package:gpu_engine/gpu_engine.dart';
+import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import '../native/app_gpu_engine.dart';
+import '../native/beneath_the_window.dart' show PlaceBeneath;
 import '../native/screen_texture.dart';
 
 /// How a screen's texture is opened: [ScreenTexture.open]. A test reads one
@@ -46,10 +54,13 @@ const int _screenSideStep = 512;
 /// ([EngineScreenTexture.layerOf], [EngineScreenTexture.standing]): its
 /// corner [from] what that frame was drawn for
 /// ([ScreenTexture.shownFor]; null where none is up), one texel a device
-/// pixel of [devicePixelRatio].
+/// pixel of [devicePixelRatio]. Of a frame seen beneath the window, it is
+/// told over which place each frame of the app's laid the hole
+/// ([laidOver]) — null where it laid none.
 typedef FramePlace = ({
   Offset Function(Object? shownFor) from,
   double devicePixelRatio,
+  void Function(PlaceBeneath? over) laidOver,
 });
 
 /// THE TEXTURE A BOX OF THE ENGINE'S PIXELS IS SHOWN THROUGH: opened once
@@ -176,23 +187,32 @@ final class EngineScreenTexture {
   /// What [texture] shows now, laid at [place] — a box's own, or the
   /// picture another left up for it ([PicturesLeftUp]). Of a frame seen
   /// beneath the window ([ScreenTexture.shownBeneath]) that is a hole in
-  /// what Flutter has drawn there, for it to be seen through.
+  /// what Flutter has drawn there, for it to be seen through, for as long
+  /// as it stands where the hole is ([SeenThroughAHole]) — and so is a spot
+  /// of one it is looked through at ([ScreenTexture.lookedThroughAt]).
   static Layer layerOf(ScreenTexture texture, FramePlace place) {
-    final rect =
-        place.from(texture.shownFor) &
-        Size(
-          texture.width / place.devicePixelRatio,
-          texture.height / place.devicePixelRatio,
-        );
-    return texture.shownBeneath == null
-        ? shownOver(rect, texture.textureId.value)
-        : _holeOver(rect);
-  }
-
-  static Layer _holeOver(Rect rect) {
-    final recorder = PictureRecorder();
-    Canvas(recorder).drawRect(rect, Paint()..blendMode = BlendMode.clear);
-    return PictureLayer(rect)..picture = recorder.endRecording();
+    Rect texels(int x, int y, int width, int height) =>
+        place.from(texture.shownFor) +
+            Offset(x / place.devicePixelRatio, y / place.devicePixelRatio) &
+        Size(width / place.devicePixelRatio, height / place.devicePixelRatio);
+    final rect = texels(0, 0, texture.width, texture.height);
+    if (texture.shownBeneath != null) {
+      return SeenThroughAHole(texture, rect, place.laidOver);
+    }
+    final shown = shownOver(rect, texture.textureId.value);
+    return switch (texture.lookedThroughAt) {
+      null => shown,
+      (place: final beneath, spot: (final x, final y)) =>
+        ContainerLayer()
+          ..append(shown)
+          ..append(
+            LookedThrough(
+              texels(x, y, GpuUnder.spotSide, GpuUnder.spotSide),
+              rect.topLeft,
+              beneath,
+            ),
+          ),
+    };
   }
 
   /// The layer showing the frame up of the texture [textureId] over [rect]
@@ -304,6 +324,108 @@ final class EngineScreenTexture {
     if (handedOn == null) {
       await held?.free();
     }
+  }
+}
+
+/// The frame up of [_texture], seen beneath the window, as Flutter's frames
+/// have it over [_rect]: a hole.
+///
+/// 🚨★★★A HOLE IS LAID ONLY OVER THE PICTURE THAT STANDS BENEATH IT, and
+/// where it does not stand there Flutter shows it itself
+/// ([ScreenTexture.risesFromBeneath]) — in the same frame, whatever moved
+/// it: the view's pan, a panel that opened, a box moved with all round it
+/// and asked for no paint; and once nothing may be seen there any more
+/// ([ScreenTexture.goesBeneath]): the switch thrown, or a frame that failed
+/// there. ⚖️Asked as the frame is put together, for only then is it known
+/// where in the window everything of it lies; and asked of the place alone,
+/// so that no cause has to be told (관제 2026-12-23: 「창을 옮기거나 패널을
+/// 열 때」). ↩️Moved, the hole went at once and the picture
+/// beneath it a frame or two later: till then it was a hole over the
+/// picture's old place, and past its edge over nothing.
+final class SeenThroughAHole extends _LaysAHole {
+  SeenThroughAHole(this._texture, super.hole, this._laidOver);
+
+  final ScreenTexture _texture;
+  final void Function(PlaceBeneath? over) _laidOver;
+
+  /// Risen, the picture itself is laid till the box is painted again.
+  @override
+  void addToScene(SceneBuilder builder) {
+    final beneath = _texture.shownBeneath;
+    if (beneath != null &&
+        !(_texture.goesBeneath && _standsOver(beneath, _over.topLeft))) {
+      _texture.risesFromBeneath();
+      _laid = EngineScreenTexture.shownOver(_over, _texture.textureId.value);
+    }
+    final laid = _laid ??= _hole;
+    laid.addToScene(builder);
+    _laidOver(identical(laid, _hole) ? beneath : null);
+  }
+}
+
+/// A hole over the spot of a frame the window is looked through at
+/// ([ScreenTexture.lookedThroughAt]), Flutter showing the rest: laid where
+/// the picture beneath stands under that frame, and else not at all.
+final class LookedThrough extends _LaysAHole {
+  LookedThrough(super.hole, this._frame, this._place);
+
+  /// The corner of the frame the spot is of.
+  final Offset _frame;
+  final PlaceBeneath _place;
+
+  @override
+  void addToScene(SceneBuilder builder) {
+    _laid = _standsOver(_place, _frame) ? _hole : null;
+    _laid?.addToScene(builder);
+  }
+}
+
+/// A layer that lays a hole [_over] a rect, asked as each frame is put
+/// together whether the picture it is to show stands beneath it
+/// ([SeenThroughAHole]).
+sealed class _LaysAHole extends Layer {
+  _LaysAHole(this._over) {
+    final recorder = PictureRecorder();
+    Canvas(recorder).drawRect(_over, Paint()..blendMode = BlendMode.clear);
+    _hole.picture = recorder.endRecording();
+  }
+
+  final Rect _over;
+  late final PictureLayer _hole = PictureLayer(_over);
+
+  /// What the app's last frame laid here: the hole, or what stands in its
+  /// place.
+  @visibleForTesting
+  Layer? get laid => _laid;
+  Layer? _laid;
+
+  @override
+  bool get alwaysNeedsAddToScene => true;
+
+  /// Whether [corner], in this layer's own space, lies in the window where
+  /// [place] is: on its pixel, which a box between two pixels rounds to.
+  bool _standsOver(PlaceBeneath place, Offset corner) {
+    final around = <Layer>[this];
+    for (var layer = parent; layer != null; layer = layer.parent) {
+      around.add(layer);
+    }
+    final toTheWindow = Matrix4.identity();
+    for (var at = around.length - 1; at > 0; at -= 1) {
+      (around[at] as ContainerLayer).applyTransform(
+        around[at - 1],
+        toTheWindow,
+      );
+    }
+    final at = MatrixUtils.transformPoint(toTheWindow, corner);
+    const within = 0.5 + 1e-3;
+    return (at.dx - place.x).abs() <= within &&
+        (at.dy - place.y).abs() <= within;
+  }
+
+  @override
+  void dispose() {
+    _hole.dispose();
+    super.dispose();
   }
 }
 

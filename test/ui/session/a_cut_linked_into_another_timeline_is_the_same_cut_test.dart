@@ -162,7 +162,7 @@ void main() {
     expect(cutIn(s, 0, first).duration, 16);
 
     open(s, 0);
-    final pose = CameraPose(center: CanvasPoint(x: 5, y: 5), zoom: 1.5);
+    final pose = CameraPose(center: CanvasPoint(x: 5, y: 5), scale: 1.5);
     s.cutCommandCoordinator.setCutCameraKeyframe(
       cutId: first,
       frameIndex: 3,

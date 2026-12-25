@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 
 use super::pages::NO_PAGE;
 use super::{
-    Encoded, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL, bands,
+    Encoded, ISQRT_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL, bands,
     encode, fits, flat, page_table, passes_on_the_plan, pipeline, rows_a_binding, runs, tiles_a_pass,
     whole,
 };
@@ -40,6 +40,7 @@ const WALK: u32 = 16;
 const DIV_FLOOR: u32 = 17;
 const ISQRT: u32 = 18;
 const BY_U32: u32 = 19;
+const ROOT: u32 = 20;
 
 /// The device and the compiled cases every test here runs on, and the warp
 /// that runs R1 over a picture.
@@ -57,7 +58,7 @@ fn rig() -> &'static Rig {
     static RIG: OnceLock<Rig> = OnceLock::new();
     RIG.get_or_init(|| {
         let engine = first_engine();
-        let sources = [WIDE_WGSL, RESAMPLE_WGSL, PREMULTIPLY_WGSL, include_str!("cases.wgsl")];
+        let sources = [WIDE_WGSL, ISQRT_WGSL, RESAMPLE_WGSL, PREMULTIPLY_WGSL, include_str!("cases.wgsl")];
         let pipeline = |entry: &str| pipeline(engine, &sources, entry);
         let wide = pipeline("run_wide");
         let premultiply = pipeline("run_premultiply");
@@ -391,16 +392,43 @@ fn a_wide_dividend_divides_as_the_machine_does() {
     }
 }
 
+/// ⌊√n⌋ below 2^62, guessed in f32 and checked (wide.wgsl's `wide_isqrt`):
+/// on either side of a square, where a guess a part out lands on its
+/// neighbour, of every root to four thousand, about every power of two and
+/// of roots of every width — and the most there is.
 #[test]
 fn a_square_root_is_the_machines() {
-    // ⌊√n⌋ below 2^62: about every square, and the most.
-    let mut roots: Vec<u64> = operands(8, 300).iter().map(|n| n.unsigned_abs() >> 2).collect();
-    for k in [1u64, 2, 3, 0xffff, 0x1_0000, (1 << 31) - 1] {
-        roots.extend([k * k - 1, k * k, k * k + 1]);
+    let mut cases: Vec<u64> = operands(8, 300).iter().map(|n| n.unsigned_abs() >> 2).collect();
+    let powers = (12..32).flat_map(|power| (0..8).map(move |past| (1u64 << power) + past - 4));
+    let any = operands(9, 40_000).into_iter().map(|n| n.unsigned_abs() >> 33);
+    for k in (1..4096).chain(powers).chain(any).filter(|k| (1..1 << 31).contains(k)) {
+        cases.extend([k * k - 1, k * k, k * k + 1, k * k + 2 * k]);
     }
-    roots.push((1 << 62) - 1);
-    let cases: Vec<_> = roots.iter().map(|&n| (ISQRT, n as i64, 0, 0)).collect();
+    cases.push((1 << 62) - 1);
+    let cases: Vec<_> = cases.iter().map(|&n| (ISQRT, n as i64, 0, 0)).collect();
     check(&cases, |n, _, _| i128::from((n as u64).isqrt()));
+}
+
+/// round(√n) of a word, guessed and checked likewise (isqrt.wgsl's
+/// `isqrt_round`): at every root there is, 0 to 65536, the first n that
+/// rounds to it and the last, and its square.
+#[test]
+fn a_word_s_root_rounds_at_every_half() {
+    let mut cases = vec![(ROOT, 0, 0, 0)];
+    let mut want = vec![0];
+    for root in 1..=65_536i64 {
+        for n in [root * root - root + 1, root * root, root * root + root] {
+            if n <= i64::from(u32::MAX) {
+                cases.push((ROOT, n, 0, 0));
+                want.push(i128::from(root));
+            }
+        }
+    }
+    assert_eq!(cases[cases.len() - 1].1, 65_536 * 65_535 + 1, "⛔premise: the last rounds up to 65536");
+    for ((case, want), got) in cases.iter().zip(want).zip(wide(&cases)) {
+        assert_eq!(got, want, "the root of {}", case.1);
+    }
+    check(&[(ROOT, i64::from(u32::MAX), 0, 0)], |_, _, _| 65_536);
 }
 
 // ---- R1's own pieces, by hand ----

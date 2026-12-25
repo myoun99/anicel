@@ -2,9 +2,13 @@
 //! executor runs before a plan lays its result as a row: it reads tiles a
 //! composite put and puts blurred tiles in their place
 //! (gpu-canonical-store ② (a)).
-//! - `gaussian` — fx Gaussian Blur, the Gaussian itself a way a pass.
-//! - `boxes` — the blur brush's box law, which its dab runs
+//! - `ways` — what a blur laid a way at a time goes by, whatever it sums:
+//!   where each pass reads and puts. fx Gaussian Blur is one (`gaussian`,
+//!   the Gaussian itself a way a pass), fx Fast Box Blur (`boxed`) and fx
+//!   Minimax (`extreme`).
+//! - `boxes` — the box law, and the blur brush's boxes, which its dab runs
 //!   (kernels/dab/blur.rs).
+//! - `mosaic` — fx Mosaic: the paper in blocks of one colour each.
 //! - `line` — a blur along a way: fx Directional Blur and Radial Blur.
 //! - `lens` — fx Camera Lens Blur: its row sums, its light, and the mean
 //!   of each pixel's iris over them.
@@ -15,23 +19,27 @@
 //! - `mix` — no blur: what an op of a chain put laid against what it was
 //!   handed, or what the chain was — AE's Effect Opacity, an adjustment's
 //!   mix (I-226 ②) —, kept here as `colour` is.
-//! - `glow` — no blur: fx Glow's light, blurred by the Gaussian, laid with
-//!   the picture it comes of, as a mix lays (`mix`).
+//!   So are what an effect makes of its picture and that blurred
+//!   (`mix::WordsPass`): fx Glow's light laid with the picture it comes of
+//!   (glow.wgsl), fx Simple Choker's matte cut out of it (choke.wgsl).
 //!
 //! They read and store a pixel alike, and keep it premultiplied on the
 //! 16-bit scale in planes between their passes (`held.wgsl`) — one way in
 //! and one way out, so two blurs of one picture cannot store it apart.
 
+pub(crate) mod boxed;
 pub(crate) mod boxes;
 pub(crate) mod colour;
+pub(crate) mod extreme;
 pub(crate) mod gaussian;
-pub(crate) mod glow;
 pub(crate) mod iris;
 pub(crate) mod lens;
 pub(crate) mod line;
 pub(crate) mod mix;
+pub(crate) mod mosaic;
 #[cfg(test)]
 mod pictures;
+pub(crate) mod ways;
 
 use crate::device::Engine;
 use crate::fail;
@@ -96,6 +104,17 @@ impl TileRect {
             && top >= grid[1]
             && right <= grid[2]
             && bottom <= grid[3]
+    }
+
+    /// Its tiles that `pixels` — [left, top, right, bottom) — lie on.
+    pub(crate) fn lain_on(&self, [left, top, right, bottom]: [i32; 4]) -> TileRect {
+        let side = TILE as i32;
+        let [x0, y0] = [left, top].map(|first| first.div_euclid(side));
+        let [x1, y1] = [right, bottom].map(|end| (end + side - 1).div_euclid(side));
+        let (x0, y0) = (x0.max(self.x0), y0.max(self.y0));
+        let x1 = x1.min(self.x0 + self.columns as i32);
+        let y1 = y1.min(self.y0 + self.rows as i32);
+        TileRect { x0, y0, columns: (x1 - x0).max(0) as u32, rows: (y1 - y0).max(0) as u32 }
     }
 
     /// Whether each of its tiles is one of `outer`'s.
@@ -273,6 +292,19 @@ impl Edge {
                     _ => [first, end],
                 }
             }
+        }
+    }
+
+    /// The run of the paper's lines, [first, end), a cut of the paper holds
+    /// for reads over the lines `span`, [from, to), to take there what they
+    /// take on all of it: those they take ([`Edge::hull`]) — the edge among
+    /// them where one past it repeats it — but all of them where one past it
+    /// mirrors or wraps, taken by how long the paper is.
+    pub(crate) fn kept(self, span: [i32; 2], paper: [i32; 2]) -> [i32; 2] {
+        let past = span[0] < paper[0] || span[1] > paper[1];
+        match self {
+            Self::Reflect | Self::Wrap if past => paper,
+            _ => self.hull(span, paper),
         }
     }
 }

@@ -84,8 +84,8 @@ List<MaskCut> masksOf(
 ];
 
 MaskCut _cutOf(ResolvedLayerEffect mask, MaskDrawn drawn, ui.Rect paper) {
-  final center = effectPointOnPaper(
-    mask.points[maskCenterId],
+  final center = mask.pointOnPaper(
+    maskCenterId,
     CanvasSize(width: paper.width.round(), height: paper.height.round()),
   );
   return MaskCut(

@@ -231,11 +231,25 @@ void main() {
 
     await show(LayerKind.animation, LayerBlendMode.multiply);
     await tester.tap(down);
+    await tester.pump();
     await tester.tap(up);
+    await tester.pump();
     expect(committed, [
       (a, LayerBlendMode.colorBurn),
       (a, LayerBlendMode.darken),
     ], reason: 'the chip list: …darken, multiply, color burn…');
+
+    // 🗣️F-748 (유저 2026-12-23): 「연타하면 … 씹히거나 느리게 반응」 —
+    // presses inside one frame each step on from the one before.
+    committed.clear();
+    await tester.tap(up);
+    await tester.tap(up);
+    await tester.tap(up);
+    expect(committed, [
+      (a, LayerBlendMode.darken),
+      (a, LayerBlendMode.normal),
+    ], reason: 'and none past the end of the list');
+    await tester.pump();
 
     await show(LayerKind.animation, LayerBlendMode.normal);
     expect(live(up), isFalse, reason: 'a drawing row starts at Normal');

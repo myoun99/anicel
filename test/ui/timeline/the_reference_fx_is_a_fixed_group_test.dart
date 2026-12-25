@@ -173,7 +173,7 @@ void main() {
       frameIndex: 0,
       activeLayerId: null,
       movieLaidAt: movieLaidAt ?? (_) => null,
-      plugins: null,
+      binding: null,
     );
     return [
       for (final node in map.mapTree(
@@ -403,7 +403,7 @@ void main() {
       frameIndex: 0,
       activeLayerId: null,
       movieLaidAt: s.movieCels.laidAt,
-      plugins: null,
+      binding: null,
     );
     final requests = [
       for (final node in map.mapTree(

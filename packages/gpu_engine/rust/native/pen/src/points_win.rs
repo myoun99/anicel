@@ -12,7 +12,10 @@
 //!
 //! Each batch is handed where the embedder hands Flutter the message's
 //! point: the message's screen pixels put in the view (`ScreenToClient`)
-//! for a pointer, the message's own client pixels for the mouse. A pen's
+//! for a pointer, the message's own client pixels for the mouse. Each point
+//! is where the device has it, finer than the pixel ([`Point::finer`]): a
+//! pointer's by the digitizer's own units ([`Digitizer`]), a mouse's that is
+//! a pen by the packet that put it there. A pen's
 //! points and a mouse's take the tablet driver's reading of the packet at
 //! each one's own place — its pressure, lean and twist — where a Wintab
 //! context is open, by one law ([`wintab::readings_at`]).
@@ -20,7 +23,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::SystemInformation::GetTickCount;
@@ -28,8 +31,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GMMP_USE_DISPLAY_POINTS, GetMouseMovePointsEx, MOUSEMOVEPOINT,
 };
 use windows::Win32::UI::Input::Pointer::{
-    GetPointerInfo, GetPointerInfoHistory, GetPointerPenInfoHistory, POINTER_INFO,
-    POINTER_PEN_INFO,
+    GetPointerDeviceRects, GetPointerInfo, GetPointerInfoHistory, GetPointerPenInfoHistory,
+    POINTER_INFO, POINTER_PEN_INFO,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -40,7 +43,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::mouse_kept::{self, Told};
-use crate::points::{Batch, Kind, Lost, Point, book};
+use crate::points::{Batch, Kind, Lost, Point, a_pixel_apart, book};
 use crate::wintab;
 
 /// The mouse's name among the contacts: past every pointer id, which is
@@ -248,7 +251,9 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
         // SAFETY: room for `pen_count` entries.
         && unsafe { GetPointerPenInfoHistory(id, &mut pen_count, Some(pens.as_mut_ptr())) }.is_ok()
         && pen_count as usize == history.len();
-    let points = points_of(view, &history, pen.then_some(pens.as_slice()));
+    // A message's points are one device's.
+    let digitizer = Digitizer::of(info.sourceDevice);
+    let points = points_of(view, &history, pen.then_some(pens.as_slice()), digitizer);
     let handed = in_view(view, of(l));
     let handed = (f64::from(handed.x), f64::from(handed.y));
     let mut book = book();
@@ -260,7 +265,7 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
 }
 
 /// A pointer message's `history`, the newest first, as its points, the
-/// oldest first: each with the pen's `readings` where it is a pen that gave
+/// oldest first: each where `digitizer` has it, with the pen's `readings` where it is a pen that gave
 /// them, and each a pen's with the tablet driver's reading of the packet at
 /// its own place where a Wintab context is open ([`wintab::readings_at`])
 /// — as a mouse's are ([`mouse`]).
@@ -270,7 +275,12 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
 /// the app read each of its points, and so did every point of a message the
 /// busy thread merged — the stroke's pressure went in steps.
 /// ⛔Not a finger's: the driver's packets are the pen's.
-pub(crate) fn points_of(view: HWND, history: &[POINTER_INFO], readings: Option<&[POINTER_PEN_INFO]>) -> Vec<Point> {
+pub(crate) fn points_of(
+    view: HWND,
+    history: &[POINTER_INFO],
+    readings: Option<&[POINTER_PEN_INFO]>,
+    digitizer: Option<Digitizer>,
+) -> Vec<Point> {
     let now = now_micros();
     let moves: Vec<Move> = history
         .iter()
@@ -293,13 +303,49 @@ pub(crate) fn points_of(view: HWND, history: &[POINTER_INFO], readings: Option<&
                 micros_of(entry.PerformanceCount)
             };
             let point = Point::at(f64::from(place.x), f64::from(place.y), micros);
+            let pixel = (entry.ptPixelLocation.x, entry.ptPixelLocation.y);
+            let finer = digitizer.map(|on| on.place_of(entry.ptHimetricLocation));
+            let point = point.finer(pixel, finer);
             let point = readings.map_or(point, |readings| read(point, &readings[at]));
             match (entry.pointerType == PT_PEN).then(|| pens.next()).flatten() {
-                Some((driven, asked)) => Point { driven, asked: Some(asked), ..point },
+                Some((driven, asked)) => Point { asked: Some(asked), ..point }.driven_by(driven),
                 None => point,
             }
         })
         .collect()
+}
+
+/// A digitizer as Windows lays it on the screen: its range, in hundredths
+/// of a millimetre, and the screen's pixels that range is.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Digitizer {
+    pub(crate) range: RECT,
+    pub(crate) screen: RECT,
+}
+
+impl Digitizer {
+    /// The one a pointer's points are from — none where Windows tells no
+    /// range of it.
+    fn of(device: HANDLE) -> Option<Self> {
+        let (mut range, mut screen) = (RECT::default(), RECT::default());
+        // SAFETY: a device a message named, and two locals.
+        unsafe { GetPointerDeviceRects(device, &mut range, &mut screen) }.ok()?;
+        Some(Self { range, screen })
+    }
+
+    /// Where `at`, in its hundredths of a millimetre, is on the screen — no
+    /// place, where Windows says no range ([`Point::finer`] takes none).
+    pub(crate) fn place_of(&self, at: POINT) -> (f64, f64) {
+        let along = |at: i32, from: (i32, i32), to: (i32, i32)| {
+            let part = f64::from(at - from.0) / f64::from(from.1 - from.0);
+            f64::from(to.0) + part * f64::from(to.1 - to.0)
+        };
+        let (range, screen) = (self.range, self.screen);
+        (
+            along(at.x, (range.left, range.right), (screen.left, screen.right)),
+            along(at.y, (range.top, range.bottom), (screen.top, screen.bottom)),
+        )
+    }
 }
 
 /// `point` with the pressure the pen's `reading` gives — the one reading
@@ -333,7 +379,7 @@ fn since_message(time: u32) -> i64 {
 /// after the move (pen-points-are-taken-off-the-ui-thread).
 /// ↩️Paired by the move's own milliseconds till H61 (11-18): the message
 /// clock steps 15.6 ms, and a step's moves took one packet
-/// ([`wintab::Heard::at`]).
+/// ([`wintab::Heard::along`]).
 pub(crate) fn mouse(view: HWND, l: LPARAM) {
     let client = of(l);
     let own = message_move(view, l);
@@ -363,10 +409,10 @@ pub(crate) fn mouse(view: HWND, l: LPARAM) {
         .map(|(nth, (&(x, y, at_time), driven))| {
             let at = in_view(view, POINT { x, y });
             Point {
-                driven,
                 asked: Some((x, y, at_time)),
                 ..Point::at(f64::from(at.x), f64::from(at.y), micros(nth, at_time))
             }
+            .driven_by(driven)
         })
         .collect();
     let handed = (f64::from(client.x), f64::from(client.y));
@@ -508,16 +554,8 @@ pub(crate) fn told_alike(a: Move, b: Move) -> bool {
     a.2 == b.2 && a_pixel_apart((a.0, a.1), (b.0, b.1))
 }
 
-/// Whether two places are one as two tellers round a pen's place: a pixel
-/// apart at most on each axis — the places [`around`] gives. The history and
-/// the message tell a move so ([`told_alike`]), and the driver's packet and
-/// the cursor it put there (`wintab::Heard::at`).
-pub(crate) fn a_pixel_apart((x, y): (i32, i32), b: (i32, i32)) -> bool {
-    around((x, y, 0)).any(|(near_x, near_y, _)| (near_x, near_y) == b)
-}
-
-/// `at`'s place and the places a pixel from it, at its millisecond — its
-/// own first.
+/// `at`'s place and the places a pixel from it ([`a_pixel_apart`]), at its
+/// millisecond — its own first.
 pub(crate) fn around((x, y, time): Move) -> impl Iterator<Item = Move> {
     const STEPS: [i32; 3] = [0, 1, -1];
     STEPS.into_iter().flat_map(move |dy| STEPS.into_iter().map(move |dx| (x + dx, y + dy, time)))

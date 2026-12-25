@@ -208,7 +208,7 @@ void main() {
       camera: TvpCamera(
         width: 320,
         height: 180,
-        keyedOn: (position: [], zoom: [], rotation: []),
+        keyedOn: (position: [], scale: [], rotation: []),
         positions: [],
       ),
       layers: [],

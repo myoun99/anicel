@@ -1,7 +1,7 @@
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/cut.dart';
-import 'package:anicel/src/models/fx_plugin_binding.dart';
+import 'package:anicel/src/models/fx_binding.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
@@ -11,7 +11,7 @@ import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 /// route that runs none.
 typedef CelReading = ({
   LayerFrameSurfaceResolver surfaces,
-  FxPluginBinding? plugins,
+  FxBinding? plugins,
 });
 
 /// [resolveCutFrameCompositeTree] with each leaf's surface resolved;

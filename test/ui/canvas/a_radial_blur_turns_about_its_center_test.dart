@@ -9,14 +9,17 @@ import 'package:anicel/src/services/composite_effect_paint.dart';
 import 'package:anicel/src/services/directional_blur_passes.dart';
 import 'package:anicel/src/services/shaded_passes.dart';
 
+import '../../helpers/a_chain_planned.dart';
+
 /// 🗣️I-132-Q3 (유저 2026-10-27): AE's Radial Blur — every pixel the average
 /// of the arc through it about its centre (Spin, Amount in degrees) or of
 /// the ray through it from there (Zoom); 🗣️I-132-Q12 b: the centre is a
 /// point of its own, at rest the paper's middle; 🗣️I-132-Q13 a: Draft
 /// takes fewer samples.
 ///
-/// What a chain asks of it: a step of its own as far as the paper's
-/// farthest corner moves, about its centre where the paper lies. ↩️What a
+/// What a chain asks of it: a step of its own that takes each pixel along
+/// its own arc or ray, about its centre where the paper lies — how far its
+/// passes do is a_line_takes_what_is_drawn_no_farther_test's. ↩️What a
 /// dot becomes through it — on a circle about the centre, or on its ray —
 /// was held here on the Flutter chain (`DirectionalBlurShader`) till it
 /// went (the-flutter-fx-chain-is-a-second-chain): the engine's line blur
@@ -48,33 +51,85 @@ void main() {
       }
     });
 
-    test('it reaches as far as the paper\'s farthest corner moves', () {
-      final corner = math.sqrt(64 * 64 * 2);
-      expect(
-        resolveCompositeEffectPlan([
-          radial(amount: 90),
-        ], paper: paper).outsetPixels,
-        closeTo(2 * corner * math.sin(math.pi / 8) + 1, 1e-9),
-        reason: 'a quarter turn: the chord of its half',
-      );
-      expect(
-        resolveCompositeEffectPlan([
-          radial(amount: 50, zoom: true),
-        ], paper: paper).outsetPixels,
-        closeTo(corner * (math.exp(0.25) - 1) + 1, 1e-9),
-        reason: 'half the ray, out',
-      );
-      expect(
-        resolveCompositeEffectPlan([
-          radial(amount: 90, center: CanvasPoint(x: 0, y: 0)),
-        ], paper: paper).outsetPixels,
-        greaterThan(
-          resolveCompositeEffectPlan([
-            radial(amount: 90),
-          ], paper: paper).outsetPixels,
+    // ↩️It reached every way as far as the paper's farthest corner moves,
+    // whatever was drawn and wherever (till 2026-12-23).
+    test('it takes what is drawn along its own arc, or its own ray', () {
+      Rect past(ResolvedLayerEffect effect, Rect drawn) =>
+          resolveCompositeEffectPlan([effect], paper: paper).past(drawn);
+      void lies(Rect at, Rect about) {
+        for (final (side, want) in [
+          (at.left, about.left),
+          (at.top, about.top),
+          (at.right, about.right),
+          (at.bottom, about.bottom),
+        ]) {
+          expect(side, closeTo(want, 5), reason: '$at, not about $about');
+        }
+      }
+
+      // Its passes about (64, 64); a box 40 to 50 out to the right.
+      const drawn = Rect.fromLTRB(104, 60, 114, 68);
+      final far = math.sqrt(50 * 50 + 4 * 4);
+      final across = math.sqrt(0.5);
+      lies(
+        past(radial(amount: 90), drawn),
+        Rect.fromLTRB(
+          64 + (40 - 4) * across,
+          64 - (50 + 4) * across,
+          64 + far,
+          64 + (50 + 4) * across,
         ),
-        reason: 'a centre in the corner lies farther from the paper\'s far '
-            'corner',
+      );
+      // Half the ray, in and out.
+      final (near, out) = (math.exp(-0.25), math.exp(0.25));
+      lies(
+        past(radial(amount: 50, zoom: true), drawn),
+        Rect.fromLTRB(
+          64 + 40 * near,
+          64 - 4 * out,
+          64 + 50 * out,
+          64 + 4 * out,
+        ),
+      );
+      // About the corner it lies in, it goes nowhere far.
+      lies(
+        past(
+          radial(amount: 50, zoom: true, center: CanvasPoint(x: 109, y: 64)),
+          drawn,
+        ),
+        drawn,
+      );
+    });
+
+    // Past the paper it reads the edge's pixels again, off the arc they lie
+    // on: as far every way as the arc of a corner goes, the paper's own.
+    test('one that reads past the paper takes a change as far as its taps go '
+        'on it, and no farther than it', () {
+      final ResolvedLayerEffect(:kind, :values) = radial(amount: 20);
+      final keeps = ResolvedLayerEffect(
+        kind: kind,
+        values: [
+          for (final (i, spec) in kind.parameters.indexed)
+            if (spec.id == blurEdgeSpec.id)
+              1
+            else if (i < values.length)
+              values[i]
+            else
+              spec.defaultValue,
+        ],
+        points: const {'center': null},
+      );
+      final plan = resolveCompositeEffectPlan([keeps], paper: paper);
+      // 10° either way of a corner 90.5 out: a chord of 15.8.
+      final past = plan.past(const Rect.fromLTRB(0, 60, 4, 64));
+      expect(past.left, 0);
+      expect(past.right, inInclusiveRange(4 + 15.8, 4 + 18.5));
+      expect(past.top, inInclusiveRange(60 - 18.5, 60 - 15.8));
+      expect(past.bottom, inInclusiveRange(64 + 15.8, 64 + 18.5));
+      expect(
+        plan.past(const Rect.fromLTRB(-20, 60, 4, 64)),
+        past.expandToInclude(const Rect.fromLTRB(-20, 60, 4, 64)),
+        reason: 'and what was drawn past it, which a share of it leaves',
       );
     });
 

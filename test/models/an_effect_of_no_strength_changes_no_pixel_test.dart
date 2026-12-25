@@ -1,9 +1,10 @@
-import 'package:flutter/painting.dart' show Rect;
+import 'package:flutter/painting.dart' show EdgeInsets, Rect;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 
+import '../helpers/a_chain_planned.dart';
 import '../helpers/an_effect_sampled.dart';
 
 /// 🗣️fx-made-light-by-one-law (유저 2026-10-29 「fx들 가볍게 하는 로직은
@@ -31,6 +32,11 @@ void main() {
       'amountToTint': 0,
       'mapWhiteTo': 0xFFFF0000 + 0.0,
     }),
+    // Nor does it by the clock it runs on by.
+    'a ripple of no radius, its rings run out': fx(
+      EffectKind.ripple,
+      {'rippleRadius': 0, 'ripplePhase': -90},
+    ),
     'a camera lens blur of no radius, its iris turned': fx(
       EffectKind.cameraLensBlur,
       {'blurRadius': 0, 'irisRotation': 30},
@@ -58,7 +64,7 @@ void main() {
         effect,
       ], paper: const Rect.fromLTWH(0, 0, 64, 48));
       expect(plan.isSingleDraw, isTrue);
-      expect(plan.outsetPixels, 0);
+      expect(plan.outsetPixels, EdgeInsets.zero);
       expect(plan.finalEffects, isEmpty);
     });
   }

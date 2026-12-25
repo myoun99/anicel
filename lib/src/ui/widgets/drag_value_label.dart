@@ -192,8 +192,9 @@ class DragValueLabel extends StatefulWidget {
   /// Whole-unit drag steps (sign follows the drag direction). A step and a
   /// notch of the wheel are one unit each.
   ///
-  /// 🚨ONCE A FRAME, the hand's whole moves since the last (🔬
-  /// a-drag-readout-drops-a-move, 10-27): two moves of the hand can land
+  /// 🚨ONCE A FRAME, the hand's whole moves since the last — a drag's, and
+  /// the steps' and the notches' (F-748: two presses inside one frame moved
+  /// one step). (🔬a-drag-readout-drops-a-move, 10-27) Two moves can land
   /// before the host builds the readout again, and a host counting each
   /// from the value it built with lost the first — a −30px drag of the
   /// timeline's zoom stood at 100%, not 80%. Handed on at the top of the
@@ -299,27 +300,12 @@ class _DragValueLabelState extends State<DragValueLabel> {
     final whole = _pendingUnits.truncateToDouble();
     if (whole != 0) {
       _pendingUnits -= whole;
-      _unheardUnits += whole;
-      _unheardCall ??= SchedulerBinding.instance.scheduleFrameCallback(
-        (_) => _handOn(),
-      );
+      _scrubbed.add(whole);
     }
   }
 
-  /// The whole units the hand moved that the host has not been handed —
-  /// handed on once a frame ([DragValueLabel.onDragDelta]).
-  double _unheardUnits = 0;
-
-  /// The frame callback that hands them on, while one waits.
-  int? _unheardCall;
-
-  void _handOn() {
-    _unheardCall = null;
-    final units = _unheardUnits;
-    _unheardUnits = 0;
-    if (units == 0) {
-      return;
-    }
+  /// What the drag under way moved.
+  late final _UnitsOnceAFrame _scrubbed = _UnitsOnceAFrame((units) {
     // ⚠️On the FIRST whole unit, not on the press: a press that never
     // moves the value is not an operation.
     if (!_scrubbedThisPress) {
@@ -327,15 +313,12 @@ class _DragValueLabelState extends State<DragValueLabel> {
     }
     _scrubbedThisPress = true;
     widget.onDragDelta(units);
-  }
+  });
 
   /// The press is over — what it moved handed on first: a scrub it made is
   /// done ([DragValueLabel.onOperationEnd]).
   void _scrubOver() {
-    if (_unheardCall case final call?) {
-      SchedulerBinding.instance.cancelFrameCallbackWithId(call);
-      _handOn();
-    }
+    _scrubbed.handOnNow();
     if (_scrubbedThisPress) {
       _scrubbedThisPress = false;
       widget.onOperationEnd?.call();
@@ -343,15 +326,20 @@ class _DragValueLabelState extends State<DragValueLabel> {
   }
 
   /// One step [direction] (+1 up, -1 down) — a whole operation of its own,
-  /// as a step of a settings bar is: a ± press, a notch of the wheel.
+  /// as a step of a settings bar is: a ± press, a notch of the wheel. Those
+  /// of one frame are one.
   void _step(int direction) {
-    if (!widget.enabled) {
-      return;
+    if (widget.enabled) {
+      _stepped.add(direction.toDouble());
     }
-    widget.onOperationStart?.call();
-    widget.onDragDelta(direction.toDouble());
-    widget.onOperationEnd?.call();
   }
+
+  /// What the ± and the wheel stepped.
+  late final _UnitsOnceAFrame _stepped = _UnitsOnceAFrame((units) {
+    widget.onOperationStart?.call();
+    widget.onDragDelta(units);
+    widget.onOperationEnd?.call();
+  });
 
   void _wheel(PointerScrollEvent event) {
     if (event.scrollDelta.dy == 0) {
@@ -362,9 +350,8 @@ class _DragValueLabelState extends State<DragValueLabel> {
 
   @override
   void dispose() {
-    if (_unheardCall case final call?) {
-      SchedulerBinding.instance.cancelFrameCallbackWithId(call);
-    }
+    _scrubbed.dispose();
+    _stepped.dispose();
     super.dispose();
   }
 
@@ -556,4 +543,52 @@ class _DragValueLabelState extends State<DragValueLabel> {
   MouseCursor get _dragCursor => widget.turned
       ? SystemMouseCursors.resizeUpDown
       : SystemMouseCursors.resizeLeftRight;
+}
+
+/// The whole units a hand moved since the last frame, summed and handed on
+/// at the top of the next ([DragValueLabel.onDragDelta]).
+class _UnitsOnceAFrame {
+  _UnitsOnceAFrame(this._handOn);
+
+  final ValueChanged<double> _handOn;
+
+  double _units = 0;
+
+  /// The frame callback that hands them on, while one waits.
+  int? _call;
+
+  void add(double units) {
+    _units += units;
+    _call ??= SchedulerBinding.instance.scheduleFrameCallback(
+      (_) => _handOnWhole(),
+    );
+  }
+
+  /// Hands on what waits, its frame not waited for.
+  void handOnNow() {
+    if (_letCallGo()) {
+      _handOnWhole();
+    }
+  }
+
+  void _handOnWhole() {
+    _call = null;
+    final units = _units;
+    _units = 0;
+    if (units != 0) {
+      _handOn(units);
+    }
+  }
+
+  /// Whether a call waited, now let go.
+  bool _letCallGo() {
+    final call = _call;
+    if (call != null) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(call);
+    }
+    _call = null;
+    return call != null;
+  }
+
+  void dispose() => _letCallGo();
 }

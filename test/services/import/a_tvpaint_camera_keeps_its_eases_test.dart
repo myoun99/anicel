@@ -223,7 +223,7 @@ void main() {
     ]);
 
     expect(
-      [keyedOn.position, keyedOn.rotation, keyedOn.zoom],
+      [keyedOn.position, keyedOn.rotation, keyedOn.scale],
       [
         [0, 24],
         [0, 8],

@@ -8,7 +8,7 @@ import '../../models/project.dart';
 import '../../models/track.dart';
 import '../../models/track_id.dart';
 import '../../models/track_transform_lane_carrier.dart';
-import '../../services/project_lookup.dart' show projectLayersAnywhere;
+import '../../services/project_lookup.dart' show projectRowStacks;
 import '../timeline/lane_graph.dart' show LaneGraphsView;
 import '../timeline/property_lane_model.dart'
     show laneGroupKey, parseLaneGroupKey;
@@ -18,6 +18,13 @@ import '../timeline/timeline_section_policy.dart';
 /// The standing law's shape (`Standing.keepStandingShown`), for the doors
 /// that seat a row outside the session's own rebuild.
 typedef StandingLaw = void Function({bool reveal, bool filterSparesStanding});
+
+/// What the rows of one stack fold and twirl ([RailView.readFolds]).
+typedef _StackFolds = ({
+  Set<LayerId> foldedAway,
+  Set<LayerId> twirled,
+  Set<String> groups,
+});
 
 /// THE RAIL'S VIEW — which layer rows the rail leaves off the screen: by a
 /// choice of the user's that is not the document's, the hidden sections and
@@ -131,20 +138,12 @@ class RailView {
     final foldedAway = <LayerId>{};
     final twirled = <LayerId>{};
     final groups = <String>{};
-    final layers = project == null
-        ? const <Layer>[]
-        : projectLayersAnywhere(project);
-    for (final track in project?.tracksOfEveryTimeline ?? const <Track>[]) {
-      for (final cut in track.cuts) {
-        foldedAway.addAll(attachRowsFoldedAway(cut.layers));
-      }
-    }
-    for (final layer in layers) {
-      if (layer.lanesExpanded) {
-        twirled.add(layer.id);
-      }
-      for (final laneId in layer.expandedLaneGroups) {
-        groups.add(laneGroupKey(layer.id, laneId));
+    if (project != null) {
+      for (final (track: _, cut: _, :rows) in projectRowStacks(project)) {
+        final folds = _foldsOf[rows] ??= _foldsAmong(rows);
+        foldedAway.addAll(folds.foldedAway);
+        twirled.addAll(folds.twirled);
+        groups.addAll(folds.groups);
       }
     }
     final tracks = <TrackId>{};
@@ -161,6 +160,27 @@ class RailView {
     _tell(_expandedLaneGroupKeys, groups);
     _tell(_twirledTrackIds, tracks);
   }
+
+  /// The folds and twirls of one stack's rows, and each stack's read off it
+  /// once: a write hands on the rows it did not change.
+  ///
+  /// ↩️Every history change read every row of every cut again (검증/서피스,
+  /// 2026-12-24: 20–29 of a cut hand's ~230 ms at 1500 cuts, card
+  /// a-cut-hand-still-walks-every-cut-of-a-long-film).
+  static final Expando<_StackFolds> _foldsOf = Expando("a stack's folds");
+
+  static _StackFolds _foldsAmong(List<Layer> rows) => (
+    foldedAway: attachRowsFoldedAway(rows),
+    twirled: {
+      for (final row in rows)
+        if (row.lanesExpanded) row.id,
+    },
+    groups: {
+      for (final row in rows)
+        for (final laneId in row.expandedLaneGroups)
+          laneGroupKey(row.id, laneId),
+    },
+  );
 
   static void _tell<T>(ValueNotifier<Set<T>> rows, Set<T> next) {
     if (!setEquals(next, rows.value)) {

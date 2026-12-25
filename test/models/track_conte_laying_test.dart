@@ -1,3 +1,5 @@
+import 'dart:math' show Random;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_layer_resolve.dart'
     show attachedGroupSlice;
@@ -586,6 +588,68 @@ void main() {
 
       expect(write(none, settled: before).conte, TrackConte.none);
     });
+
+    // 🐛card the-contes-structure-outlives-the-last-cut-that-wore-it
+    // (검증/메인PC 2026-12-24).
+    test('nor does it outlive the last cut that wore it: the next conte is '
+        'born as it is made', () {
+      final before = write(
+        trackOf([
+          cutOf('a', [
+            conte('a').copyWith(name: 'Story', isVisible: false),
+            rider('a', 'x', name: 'X'),
+          ]),
+          cutOf('b', [cel('b')]),
+        ]),
+      );
+      expect(before.conte.base?.name, 'Story', reason: '⛔premise');
+
+      final gone = write(
+        before.copyWith(cuts: [cutIn(before, 'b')]),
+        settled: before,
+      );
+      expect(gone.conte, TrackConte.none);
+      expect(identical(cutIn(gone, 'b'), cutIn(before, 'b')), isTrue);
+
+      final made = write(
+        edited(gone, 'b', (layers) => [...layers, conte('b')]),
+        settled: gone,
+      );
+      expect(conteOf(made, 'b'), ['Conte']);
+      expect(rowOf(made, 'b', 'Conte').isVisible, isTrue);
+
+      // The cut put back, as its delete's undo does, wears what it wore.
+      final back = write(
+        gone.copyWith(cuts: before.cuts),
+        settled: gone,
+      );
+      expect(back, before);
+
+      // And with no cut left at all.
+      expect(
+        write(before.copyWith(cuts: const []), settled: before).conte,
+        TrackConte.none,
+      );
+    });
+
+    test('and a row that rode the last conte names no row of it any more', () {
+      final before = write(
+        trackOf([
+          cutOf('a', [cel('a'), conte('a'), rider('a', 'x', name: 'X')]),
+        ]),
+      );
+      expect(rowOf(before, 'a', 'X').conteKey, isNotNull, reason: '⛔전제');
+
+      final after = write(
+        edited(before, 'a', (layers) => [
+          for (final layer in layers)
+            if (layer.id != const LayerId('a-conte')) layer,
+        ]),
+        settled: before,
+      );
+
+      expect(rowOf(after, 'a', 'X').conteKey, isNull);
+    });
   });
 
   group('a laid track', () {
@@ -913,4 +977,176 @@ void main() {
     expect(entry.kind, LayerKind.unread);
     expect(entry.unreadKind, 'hologram');
   });
+
+  // 🔬a-cut-hand-still-walks-every-cut-of-a-long-film (검증/서피스,
+  // 2026-12-24): one cut's gap written laid every conte of the track anew.
+  group('the cuts a write left alone', () {
+    test('🚨are read no more for it', () {
+      final reads = _Reads();
+      final first = write(
+        trackOf([
+          for (var i = 0; i < 300; i += 1)
+            cutOf('c$i', [conte('c$i'), rider('c$i', 'x', name: 'X')]),
+        ]),
+      );
+      final before = write(
+        first.copyWith(
+          cuts: [for (final cut in first.cuts) _CountedCut(cut, reads)],
+        ),
+        settled: first,
+      );
+      expect(before.cuts, everyElement(isA<_CountedCut>()), reason: '⛔전제');
+      expect(
+        reads.count,
+        greaterThanOrEqualTo(300),
+        reason: '⛔CONTROL: laid the first time, every cut is read',
+      );
+      reads.count = 0;
+
+      final written = before.copyWith(
+        cuts: [
+          for (final cut in before.cuts)
+            if (cut.id == const CutId('c150'))
+              cut.copyWith(leadingGapFrames: 4)
+            else
+              cut,
+        ],
+      );
+
+      expect(write(written, settled: before), same(written));
+      expect(reads.count, lessThan(10));
+    });
+
+    test('⚔️lie as they would were every cut worked out — whatever the '
+        'writes before', () {
+      for (var seed = 0; seed < 40; seed += 1) {
+        final random = Random(seed);
+        var made = 0;
+        Layer newRow(String cut) {
+          made += 1;
+          return rider(
+            cut,
+            'n$made',
+            name: 'N$made',
+            placement: random.nextBool()
+                ? AttachedPlacement.above
+                : AttachedPlacement.below,
+          );
+        }
+
+        /// One thing a verb does to a cut's conte.
+        Cut edited(Cut cut) {
+          final id = cut.id.value;
+          final layers = [...cut.layers];
+          final riders = [
+            for (final (at, layer) in layers.indexed)
+              if (layer.attachedToLayerId != null) at,
+          ];
+          final at = riders.isEmpty
+              ? null
+              : riders[random.nextInt(riders.length)];
+          switch (random.nextInt(7)) {
+            case 0 when at != null:
+              layers[at] = layers[at].copyWith(name: 'R${made += 1}');
+            case 1 when at != null:
+              layers.removeAt(at);
+            case 2 when at != null:
+              final row = layers.removeAt(at);
+              layers.insert(random.nextInt(layers.length + 1), row);
+            case 3 || 0 || 1 || 2:
+              final base = layers.indexWhere(
+                (layer) => layer.id == LayerId('$id-conte'),
+              );
+              if (base >= 0) {
+                final row = newRow(id);
+                layers.insert(
+                  row.attachedPlacement == AttachedPlacement.above
+                      ? base + 1
+                      : base,
+                  row,
+                );
+              }
+            case 4:
+              return cut.copyWith(
+                leadingGapFrames: cut.leadingGapFrames + 1,
+              );
+            case 5:
+              layers.removeWhere(
+                (layer) =>
+                    layer.id == LayerId('$id-conte') ||
+                    layer.attachedToLayerId == LayerId('$id-conte'),
+              );
+            case 6 when !layers.any((l) => l.id == LayerId('$id-conte')):
+              layers.add(conte(id));
+          }
+          return cut.copyWith(layers: layers);
+        }
+
+        final past = <Track>[];
+        var track = write(
+          trackOf([
+            cutOf('a', [cel('a'), conte('a'), rider('a', 'x', name: 'X')]),
+            cutOf('b', [conte('b'), rider('b', 'y', name: 'Y')]),
+            cutOf('c', [cel('c')]),
+            cutOf('d', [conte('d')]),
+          ]),
+        );
+        for (var step = 0; step < 12; step += 1) {
+          past.add(track);
+          final then = past[random.nextInt(past.length)];
+          final hands = 1 + random.nextInt(2);
+          var written = track;
+          for (var hand = 0; hand < hands; hand += 1) {
+            final cuts = [...written.cuts];
+            final at = random.nextInt(cuts.length);
+            // A verb's edit, or a cut put back as it stood — an undo's.
+            cuts[at] = random.nextInt(4) == 0
+                ? cutIn(then, cuts[at].id.value)
+                : edited(cuts[at]);
+            written = written.copyWith(
+              cuts: cuts,
+              // …with the structure it stood in, now and then.
+              conte: random.nextInt(8) == 0 ? then.conte : written.conte,
+            );
+          }
+
+          final laid = write(written, settled: track);
+
+          // Every cut made anew is known to no laying.
+          final whole = write(
+            written.copyWith(
+              cuts: [for (final cut in written.cuts) cut.copyWith()],
+            ),
+            settled: track,
+          );
+          expect(laid, whole, reason: 'seed $seed, step $step');
+          track = laid;
+        }
+      }
+    });
+  });
+}
+
+final class _Reads {
+  int count = 0;
+}
+
+/// [of] as a cut that counts each read of its layers.
+class _CountedCut extends Cut {
+  _CountedCut(Cut of, this._reads)
+    : super(
+        id: of.id,
+        name: of.name,
+        duration: of.duration,
+        canvasSize: of.canvasSize,
+        layers: of.layers,
+      );
+
+  final _Reads _reads;
+
+  @override
+  List<Layer> get layers {
+    _reads.count += 1;
+    return super.layers;
+  }
 }

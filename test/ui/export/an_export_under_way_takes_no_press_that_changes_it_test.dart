@@ -594,8 +594,10 @@ void main() {
     // Wide enough for both drawers beside the Cels list's cut column, which
     // the project scope makes (I-153), and tall enough for every module
     // open at once, its camera quality row too (F-652-Q3), and a still's
-    // packing and alpha rows (I-214-Q1).
-    await tester.binding.setSurfaceSize(const Size(2200, 3000));
+    // packing and alpha rows (I-214-Q1) — and wider than that, so the four
+    // columns stand side by side and none is scrolled out of reach
+    // (PreviewBesideOrAbove.standsAbove).
+    await tester.binding.setSurfaceSize(const Size(3200, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     theTreeGoesFirst(tester);
     await tester.pumpWidget(

@@ -118,7 +118,7 @@ TransformTrack? transformTrackWithLaneKeysWritten(
 /// playhead), preserving an existing key's sides. Accepted input
 /// per lane (AE display units): position/anchor `x, y`; a half of a
 /// position told apart its one number; scale as the row's
-/// [scaleForm] reads it — a camera's one zoom `150%`, a layer's two
+/// [scaleForm] reads it — a camera's one `150%`, a layer's two
 /// `150, 80%`, the one left as shown carried when [scaleLinked]
 /// ([ScaleLaneForm.typed]); rotation `45` or `45°`; opacity `75` or `75%`
 /// (clamped 0–100). Null on parse failure.

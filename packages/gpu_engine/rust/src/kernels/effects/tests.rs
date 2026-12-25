@@ -3,12 +3,14 @@
 //! case — never against a CPU copy of the walk (`kernels/mod.rs` has
 //! why). The tables are the app's to make; these are made to put one
 //! question each. Its case runner runs the colour matrix's cases too
-//! (`matrix_tests.rs`).
+//! (`matrix_tests.rs`), and the laws' of one pixel ([`law`]).
 
 use std::sync::OnceLock;
 
 use super::{KEY_WGSL, KEYS_PER_RUN, KeyRun};
-use crate::kernels::shared::{Encoded, encode, pipeline, plane, whole, words_buffer};
+use crate::kernels::blend::BLEND_WGSL;
+use crate::kernels::composite::tests::mix;
+use crate::kernels::shared::{Encoded, ISQRT_WGSL, encode, pipeline, plane, whole, words_buffer};
 use crate::testing::{first_engine, read_buffer};
 
 /// The key's cases, compiled once for the whole test process on the tests'
@@ -44,6 +46,76 @@ pub(super) fn run_cases(
         .chunks_exact(4)
         .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
         .collect()
+}
+
+/// A straight pixel on the 16-bit scale.
+pub(super) type Pixel = [u32; 4];
+
+/// The cases of a law of one pixel — what `makes` of `kernels` does of a
+/// `pixel`, by `words` words of its own (law_cases.wgsl) — for
+/// [`through_law`] to run.
+pub(super) fn law(makes: &str, words: usize, kernels: &[&str]) -> wgpu::ComputePipeline {
+    let named = format!(
+        "const LAW_WORDS: u32 = {words}u;
+        fn law_16(pixel: vec4<u32>) -> vec4<u32> {{ return {makes}; }}"
+    );
+    let sources = [&[ISQRT_WGSL, BLEND_WGSL], kernels, &[&named, include_str!("law_cases.wgsl")]].concat();
+    pipeline(first_engine(), &sources, "run_law")
+}
+
+/// Each pixel through the `law` by the words beside it on the GPU, and the
+/// pixels that came out.
+pub(super) fn through_law<const WORDS: usize>(
+    law: &wgpu::ComputePipeline,
+    cases: &[([u32; WORDS], Pixel)],
+) -> Vec<Pixel> {
+    through_table(law, &[0], cases)
+}
+
+/// [`through_law`] of a law that reads a `table`.
+pub(super) fn through_table<const WORDS: usize>(
+    law: &wgpu::ComputePipeline,
+    table: &[u32],
+    cases: &[([u32; WORDS], Pixel)],
+) -> Vec<Pixel> {
+    let words: Vec<u32> = cases
+        .iter()
+        .flat_map(|&(of, [r, g, b, a])| of.into_iter().chain([r | (g << 16), b | (a << 16)]))
+        .collect();
+    run_cases(law, table, &words, cases.len() * 2)
+        .chunks_exact(2)
+        .map(|pair| [pair[0] & 0xffff, pair[0] >> 16, pair[1] & 0xffff, pair[1] >> 16])
+        .collect()
+}
+
+/// Straight pixels from all over the cube, greys and the edges among them.
+pub(super) fn hashed(count: u32) -> impl Iterator<Item = Pixel> {
+    (0..count).map(|at| {
+        let (low, high) = (mix(at ^ 0x510e_527f), mix(at ^ 0x9b05_688c));
+        let [r, g, b, a] = [low & 0xffff, low >> 16, high & 0xffff, high >> 16];
+        match at % 8 {
+            0 => [r, r, r, a],
+            1 => [r, 65535, 0, a],
+            2 => [r, r, b, a],
+            _ => [r, g, b, a],
+        }
+    })
+}
+
+/// What each of a law's `ways` makes of 64 x 64 pixels ([`hashed`]) as the
+/// ledger pins it: each channel a little-endian 16-bit word.
+///
+/// # Panics
+/// Where one of them changes next to nothing.
+pub(super) fn pinned<Words: Copy>(ways: &[Words], through: impl Fn(&[(Words, Pixel)]) -> Vec<Pixel>) -> Vec<u8> {
+    const EACH: usize = 64 * 64;
+    let cases: Vec<_> = ways.iter().flat_map(|&way| hashed(EACH as u32).map(move |pixel| (way, pixel))).collect();
+    let out = through(&cases);
+    for (at, (of, out)) in cases.chunks_exact(EACH).zip(out.chunks_exact(EACH)).enumerate() {
+        let touched = of.iter().zip(out).filter(|((_, was), is)| was != *is).count();
+        assert!(touched > EACH * 3 / 4, "LIVENESS — way {at} touches {touched} pixels");
+    }
+    out.iter().flatten().flat_map(|&channel| (channel as u16).to_le_bytes()).collect()
 }
 
 /// Walks each `(run, texel, original)` over `runs` on the GPU and returns

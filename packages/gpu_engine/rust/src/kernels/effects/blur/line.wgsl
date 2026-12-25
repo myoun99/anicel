@@ -10,6 +10,10 @@
 // tap falls, so what a pixel is blurred to does not say where its plate
 // ends. The taps are summed exactly and divided once.
 //
+// Where one turns or scales, where it falls is worked out exactly once a
+// group of 8 × 8 pixels, for its first; for one further on it is further by
+// whole words of the tap's map, which an i32 adds up to the same bit.
+//
 // Where no tap turns or scales, a tap falls as far from every pixel alike:
 // the pass's taps are one list of pixels round each, each weighed by all
 // of the taps that fall on it, which the CPU worked out (line.rs's
@@ -44,22 +48,48 @@ struct LinePass {
 // fall on: how far across and down it lies, and its weight.
 @group(0) @binding(4) var<storage, read> taps: array<u32>;
 
+const LINE_GROUP: i32 = 8;
+
+// Where each tap of the group's first pixel falls, across and down: the
+// pixel whose centre it is past, and how far, Q.20.
+struct LineFall {
+  pixel: vec2<i32>,
+  past: vec2<i32>,
+}
+
+var<workgroup> falls: array<LineFall, 32>;
+
 fn line_word(at: u32) -> i32 {
   return bitcast<i32>(taps[at]);
 }
 
-// A tap along one axis, Q.16: the centre, the map's row over the pixel's
-// way from it (rounded from Q.36 once), and the shift.
-fn line_axis(centre: i32, m: i32, n: i32, dx: Wide, dy: Wide, shift: i32) -> Wide {
-  let turned = wide_round(wide_add(wide_mul(wide(m), dx), wide_mul(wide(n), dy)), 20u);
-  return wide_add(wide_add(wide(centre), turned), wide(shift));
+// A tap of the pixel `way` from the centre (Q.16) along one axis: the
+// centre, the map's row over that way, and the shift. The row is Q.36, and
+// its place in Q.16 the nearest: half of one is added here and its last four
+// bits left on, so that `line_turned` may add whole words of Q.20 before
+// they go — what is under those cannot change what comes of it.
+fn line_axis(centre: i32, row: vec2<i32>, way: array<Wide, 2>, shift: i32) -> vec2<i32> {
+  let turned = wide_add(wide_mul(wide(row.x), way[0]), wide_mul(wide(row.y), way[1]));
+  let from_centre = wide_shr(wide_add(turned, Wide(1u << 19u, 0u)), 16u);
+  let shifted = wide_sub(wide_add(wide(centre), wide(shift)), wide(32768));
+  let at = wide_add(from_centre, wide_shl(shifted, 4u));
+  return vec2<i32>(bitcast<i32>(wide_shr(at, 20u).x), bitcast<i32>(at.x & 0xfffffu));
 }
 
-// Whether a tap at `p` (Q.16) lies within a pixel of the plate from `low`
-// to `high` (pixels): past that no pixel it falls between is on it, and
-// further on `p` is none an i32 holds.
-fn line_by_plate(p: Wide, low: i32, high: i32) -> bool {
-  return !wide_less(p, wide((low - 1) << 16u)) && !wide_less(wide((high + 1) << 16u), p);
+// Where tap `i` of the pixel `first` falls.
+fn line_fall(i: u32, first: vec2<i32>) -> LineFall {
+  let at = line_.taps_at + i * 6u;
+  let way = array<Wide, 2>(
+    wide_sub(wide(first.x * 65536 + 32768), wide(line_.centre_x)),
+    wide_sub(wide(first.y * 65536 + 32768), wide(line_.centre_y)),
+  );
+  let across = line_axis(
+    line_.centre_x, vec2<i32>(line_word(at), line_word(at + 1u)), way, line_word(at + 4u),
+  );
+  let down = line_axis(
+    line_.centre_y, vec2<i32>(line_word(at + 2u), line_word(at + 3u)), way, line_word(at + 5u),
+  );
+  return LineFall(vec2<i32>(across.x, down.x), vec2<i32>(across.y, down.y));
 }
 
 // The pixel at (x, y) — past the plate as the pass's edge has it: nothing
@@ -75,20 +105,15 @@ fn line_texel(x: i32, y: i32) -> vec4<u32> {
   );
 }
 
-// A tap at (px, py), Q.16, never past what an i32 holds (`line_by_plate`,
-// line.rs): the four pixels it falls between, each weighed by how near —
-// 2^16 in all, so a channel's sum stays a u32.
-fn line_tap(px: i32, py: i32) -> vec4<u32> {
-  let u = px - 32768;
-  let v = py - 32768;
-  let x = u >> 16u;
-  let y = v >> 16u;
-  let fx = u32(((u & 0xffff) + 128) >> 8u);
-  let fy = u32(((v & 0xffff) + 128) >> 8u);
-  return line_texel(x, y) * ((256u - fx) * (256u - fy))
-    + line_texel(x + 1, y) * (fx * (256u - fy))
-    + line_texel(x, y + 1) * ((256u - fx) * fy)
-    + line_texel(x + 1, y + 1) * (fx * fy);
+// A tap `past` (Q.8) the centre of `pixel`, right and down: the four pixels
+// it falls between, each weighed by how near — 2^16 in all, so a channel's
+// sum stays a u32.
+fn line_tap(pixel: vec2<i32>, past: vec2<u32>) -> vec4<u32> {
+  let short = 256u - past;
+  return line_texel(pixel.x, pixel.y) * (short.x * short.y)
+    + line_texel(pixel.x + 1, pixel.y) * (past.x * short.y)
+    + line_texel(pixel.x, pixel.y + 1) * (short.x * past.y)
+    + line_texel(pixel.x + 1, pixel.y + 1) * (past.x * past.y);
 }
 
 // The mean of the pass's taps, whose sum is high · 2^16 + low, each of the
@@ -100,26 +125,23 @@ fn line_mean(high: vec4<u32>, low: vec4<u32>) -> vec4<u32> {
   return (high + ((low + (line_.taps << 15u)) >> vec4<u32>(16u))) / line_.taps;
 }
 
-// Pixel (x, y) of a pass whose taps turn or scale.
-fn line_turned(x: i32, y: i32) -> vec4<u32> {
-  let dx = wide_sub(wide(x * 65536 + 32768), wide(line_.centre_x));
-  let dy = wide_sub(wide(y * 65536 + 32768), wide(line_.centre_y));
+// The pixel `within` its group of a pass whose taps turn or scale. A map's
+// entries are under 2^24 (line.rs), so seven of two of them stay an i32.
+fn line_turned(within: vec2<i32>) -> vec4<u32> {
   var high = vec4<u32>(0u);
   var low = vec4<u32>(0u);
   for (var i = 0u; i < line_.taps; i++) {
     let at = line_.taps_at + i * 6u;
-    let px = line_axis(
-      line_.centre_x, line_word(at), line_word(at + 1u), dx, dy, line_word(at + 4u),
+    let past = falls[i].past + vec2<i32>(
+      line_word(at) * within.x + line_word(at + 1u) * within.y,
+      line_word(at + 2u) * within.x + line_word(at + 3u) * within.y,
     );
-    let py = line_axis(
-      line_.centre_y, line_word(at + 2u), line_word(at + 3u), dx, dy, line_word(at + 5u),
+    let share = ((past >> vec2<u32>(4u)) & vec2<i32>(0xffff)) + 128;
+    let tap = line_tap(
+      falls[i].pixel + (past >> vec2<u32>(20u)), vec2<u32>(share >> vec2<u32>(8u)),
     );
-    if (line_.edge != EDGE_NOTHING || (line_by_plate(px, line_.left, line_.right)
-        && line_by_plate(py, line_.top, line_.bottom))) {
-      let tap = line_tap(bitcast<i32>(px.x), bitcast<i32>(py.x));
-      high += tap >> vec4<u32>(16u);
-      low += tap & vec4<u32>(0xffffu);
-    }
+    high += tap >> vec4<u32>(16u);
+    low += tap & vec4<u32>(0xffffu);
   }
   return line_mean(high, low);
 }
@@ -142,9 +164,20 @@ fn line_straight(x: i32, y: i32) -> vec4<u32> {
 }
 
 @compute @workgroup_size(8, 8, 1)
-fn line_blur(@builtin(global_invocation_id) id: vec3<u32>) {
-  let x = line_.left + i32(id.x);
-  let y = line_.put_top + i32(id.y);
+fn line_blur(
+  @builtin(workgroup_id) group: vec3<u32>,
+  @builtin(local_invocation_id) local: vec3<u32>,
+  @builtin(local_invocation_index) index: u32,
+) {
+  let first = vec2<i32>(line_.left, line_.put_top) + vec2<i32>(group.xy) * LINE_GROUP;
+  // The group's 64 share the pass's taps out, 32 at the most: one each.
+  if (line_.texels == 0u && index < line_.taps) {
+    falls[index] = line_fall(index, first);
+  }
+  workgroupBarrier();
+  let within = vec2<i32>(local.xy);
+  let x = first.x + within.x;
+  let y = first.y + within.y;
   // Only the band's rows. Past them the band after puts its own, so no test
   // of this machine tells `put_bottom` from the plate's bottom (mutant b19,
   // 11-07) — but a pass between two others puts a plane only as tall as its
@@ -156,6 +189,6 @@ fn line_blur(@builtin(global_invocation_id) id: vec3<u32>) {
   if (line_.texels > 0u) {
     held_write(x, y, line_straight(x, y));
   } else {
-    held_write(x, y, line_turned(x, y));
+    held_write(x, y, line_turned(within));
   }
 }

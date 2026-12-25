@@ -279,7 +279,7 @@ void main() {
                     for (final (frame, x) in const [(0, 0.0), (11, 40.0)])
                       frame: CameraPose(
                         center: CanvasPoint(x: x, y: 0),
-                        zoom: 1,
+                        scale: 1,
                         rotationDegrees: 0,
                       ),
                   },

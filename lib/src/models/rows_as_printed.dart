@@ -69,12 +69,24 @@ Layer _foldsAtRest(Layer row) =>
 List<Layer> rowsAsPrinted(List<Layer> rows, EyeOnThePage eye) =>
     mappedOrSame(rows, (row) => rowAsPrinted(row, eye));
 
-/// [cut] with every row as a page prints it ([rowAsPrinted]).
+/// [cut] with every row as a page prints it ([rowAsPrinted]) — made once,
+/// and handed back while the cut is the same one.
+///
+/// 🚨A track is compared as it prints at every edit of any of its cuts
+/// ([trackAsPrinted]), and a film's rows lie folded: every cut was copied
+/// to compare it, and compared field by field with the copy before — 🔬on
+/// the Surface (12-24), 1500 cuts, some 0.2 s of the UI thread an undo.
+/// The print of a cut nothing touched is the very one compared before.
 Cut cutAsPrinted(Cut cut, EyeOnThePage eye) =>
-    switch (rowsAsPrinted(cut.layers, eye)) {
+    _cutPrints[eye]![cut] ??= switch (rowsAsPrinted(cut.layers, eye)) {
       final rows when identical(rows, cut.layers) => cut,
       final rows => cut.copyWith(layers: rows),
     };
+
+/// Each cut's print, held weakly: it goes when the cut does.
+final _cutPrints = {
+  for (final eye in EyeOnThePage.values) eye: Expando<Cut>('cut as printed'),
+};
 
 // A row kept with every field a page may leave out unlike its print, and
 // that print ([rowAsPrinted]): the edit a conte head takes from one to the

@@ -114,12 +114,25 @@ void main() {
               if (!kind.changesNothingAtItsDefaults) kind,
           ],
           [
+            EffectKind.blackAndWhite,
             EffectKind.changeToColor,
+            EffectKind.invert,
+            EffectKind.photoFilter,
             EffectKind.tint,
+            EffectKind.bulge,
+            EffectKind.waveWarp,
             EffectKind.fill,
+            EffectKind.gradientRamp,
             EffectKind.colorKey,
             EffectKind.mask,
+            EffectKind.dropShadow,
+            EffectKind.colorEmboss,
+            EffectKind.emboss,
+            EffectKind.findEdges,
             EffectKind.glow,
+            EffectKind.mosaic,
+            EffectKind.posterize,
+            EffectKind.threshold,
             EffectKind.celNumber,
           ],
         );
@@ -157,6 +170,20 @@ void main() {
         ),
       );
     });
+  });
+
+  test('every blur\'s Border Type is one menu, off as it is added', () {
+    for (final kind in EffectKind.values) {
+      if (kind.category == EffectCategory.blurAndSharpen &&
+          kind.spreadsPixels) {
+        expect(
+          kind.parameterSpec(blurEdgeSpec.id),
+          blurEdgeSpec,
+          reason: '$kind',
+        );
+      }
+    }
+    expect(blurEdgeSpec.defaultValue, 0);
   });
 
   group('resolveLayerEffectsAt', () {

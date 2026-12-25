@@ -1,10 +1,13 @@
 import 'dart:ui' show Rect;
 
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 import 'package:anicel/src/services/shaded_passes.dart';
+
+import '../../helpers/a_chain_planned.dart';
 
 /// 🗣️I-132-Q3 (유저 2026-10-27): AE's Camera Lens Blur; 🗣️I-132-Q15 a
 /// (10-28): 「모든 모양을 정확히 — 행 누적합」 — every pixel the mean of the
@@ -54,7 +57,7 @@ void main() {
     expect(
       resolveCompositeEffectPlan([lens(radius: 37.5)], paper: paper)
           .outsetPixels,
-      37.5,
+      const EdgeInsets.all(37.5),
     );
   });
 

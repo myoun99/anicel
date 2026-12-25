@@ -58,17 +58,15 @@ void main() {
     CanvasPoint? point,
     FloodFillOptions options = exact,
     SymmetryShape? symmetry,
-    void Function()? onOpenRegion,
   }) async =>
       (await fillRangeAt(
         canvasSize: canvasSize,
-        pictureOver: fillPictureOfRows([
+        reads: fillReadsOfRows([
           fillRow(twoBoxes()),
         ], canvasSize: canvasSize),
         point: point ?? seed,
         options: options,
         symmetry: symmetry,
-        onOpenRegion: onOpenRegion,
       ))?.dabsIn(0xFF3366CC) ??
       const [];
 
@@ -114,15 +112,12 @@ void main() {
     expect(piecesRgbaAt([dab], 11, 3), [0x33, 0x66, 0xCC, 255]);
   });
 
-  test('an OPEN copy is refused alone — it does not veto the seed '
-      'side', () async {
-    // Judged per copy. An extended fill refuses a region that reaches the
-    // apron wall; reflecting the seed about x = 2 puts one copy at x = 0.5,
-    // out in the open surround. That copy is dropped and the seed's own
-    // box still fills — the alternative, one bad mirror killing the tap,
-    // would make the guide's own copies veto the stroke the user aimed.
-    var openReported = false;
-    final dab = await fill(
+  // 🗣️F-747 (유저 2026-12-23). ↩️The copy out in the open was dropped by
+  // itself, and with every copy open a notice said why nothing filled.
+  test('a copy nothing closes past the canvas fills to the pasteboard\'s end, '
+      'and the seed\'s own box fills with it', () async {
+    // The seed's reflection about x = 2 is at x = 0.5, out in the open.
+    final dabs = await fill(
       options: const FloodFillOptions(
         expandPx: 0,
         antiAlias: false,
@@ -132,36 +127,22 @@ void main() {
         axis: GuideAxis(origin: CanvasPoint(x: 2, y: 4), angleDegrees: 90),
         lineCount: 2,
       ),
-      onOpenRegion: () => openReported = true,
     );
 
+    expect(piecesAlphaAt(dabs, 3, 3), 255, reason: 'the seed\'s own box');
+    expect(piecesAlphaAt(dabs, 11, 3), 0, reason: 'a box no copy is in');
+    expect(piecesAlphaAt(dabs, 2, 2), 0, reason: 'the ink of its outline');
+    final CanvasSize(:width, :height) = canvasSize;
+    for (final (x, y) in [
+      (0, 0),
+      (width - 1, height - 1),
+      (-width, 2 * height - 1),
+    ]) {
+      expect(piecesAlphaAt(dabs, x, y), 255, reason: 'the open at ($x, $y)');
+    }
     expect(
-      (dab.single.stamp!.width, dab.single.stamp!.height),
-      (2, 2),
-      reason: 'only the enclosed copy survives',
+      piecesBox(dabs),
+      (left: -width, top: -height, width: 3 * width, height: 3 * height),
     );
-    expect(
-      openReported,
-      isFalse,
-      reason: 'something did fill, so there is no leak to report',
-    );
-  });
-
-  test('and when EVERY copy is open, the leak is reported once', () async {
-    var reports = 0;
-    final dab = await fill(
-      // Out in the surround, which the apron leaves unbounded.
-      point: CanvasPoint(x: 0.5, y: 0.5),
-      options: const FloodFillOptions(
-        expandPx: 0,
-        antiAlias: false,
-        extendBeyondCanvas: true,
-      ),
-      symmetry: mirrorDownTheMiddle(),
-      onOpenRegion: () => reports += 1,
-    );
-
-    expect(dab, isEmpty);
-    expect(reports, 1, reason: 'one tap, one notice — not one per copy');
   });
 }

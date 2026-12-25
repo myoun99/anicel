@@ -4,6 +4,7 @@ import '../../models/attached_layer_resolve.dart'
 import '../../models/attached_mode.dart';
 import '../../models/audio_clip.dart';
 import '../../models/canvas_point.dart';
+import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame.dart';
@@ -561,7 +562,7 @@ Layer _rowBaked(
       was: (frame) => fxReadFrame(basis, row.fxBlocks, frame),
       now: (frame) => fxReadFrame(basis, parted.fxBlocks, frame),
     ),
-    paper: layerIdentityPose(cut.canvasSize),
+    paper: cut.canvasSize,
   );
   return parted.copyWith(
     effects: [
@@ -1445,9 +1446,9 @@ final class _Keeping {
   /// ([was]) and after it ([now]).
   final ({int Function(int frame) was, int Function(int frame) now}) reads;
 
-  /// Where a row stands with no key: on the cut's paper
-  /// ([layerIdentityPose]).
-  final TransformPose paper;
+  /// The cut's paper: where a row, and an effect's point, stand with no key
+  /// ([restPoseOn]).
+  final CanvasSize paper;
 
   /// Whether it bakes every frame the cut draws.
   bool get bakesEvery => switch (baked) {
@@ -1559,7 +1560,7 @@ LayerEffect _effectKept(LayerEffect fx, _Keeping keeping) {
     },
     points: {
       for (final MapEntry(key: id, value: keys) in fx.points.entries)
-        id: _transformKept(keys, keeping),
+        id: _transformKept(keys, keeping, at: fx.restsAt(id)),
     },
     paths: {
       for (final MapEntry(key: id, value: keys) in fx.paths.entries)
@@ -1588,11 +1589,15 @@ EffectParameter _parameterKept(
 
 /// [track] as [keeping] keeps it — at rest where a row stands with no key
 /// ([_Keeping.paper]).
-TransformTrack _transformKept(TransformTrack track, _Keeping keeping) {
+TransformTrack _transformKept(
+  TransformTrack track,
+  _Keeping keeping, {
+  PaperShare at = paperMiddle,
+}) {
   if (keeping.keepsAll) {
     return track;
   }
-  final rest = keeping.paper;
+  final rest = restPoseOn(keeping.paper, at: at);
   return TransformTrack.properties(
     anchorPoint: keeping.lane(
       track.anchorPoint,

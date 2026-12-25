@@ -83,37 +83,22 @@ void main() {
       );
     });
 
-    test(
-      'inserts cuts by appending or by index without unique name checks',
-      () {
-        final cutA = _cut(id: 'cut-a', name: 'Shared Name');
-        final cutB = _cut(id: 'cut-b', name: 'Middle');
-        final track = _track(id: 'track-1', name: 'Video', cuts: [cutA]);
-        final project = _project(
-          id: 'project-1',
-          name: 'Project',
-          tracks: [track],
-        );
-        final repository = ProjectRepository(initialProject: project);
-        final cutC = _cut(id: 'cut-c', name: 'Shared Name');
+    test('adds a cut after the last one, whatever it is named', () {
+      final cutA = _cut(id: 'cut-a', name: 'Shared Name');
+      final track = _track(id: 'track-1', name: 'Video', cuts: [cutA]);
+      final project = _project(
+        id: 'project-1',
+        name: 'Project',
+        tracks: [track],
+      );
+      final repository = ProjectRepository(initialProject: project);
+      final cutB = _cut(id: 'cut-b', name: 'Shared Name');
 
-        repository.insertCut(trackId: const TrackId('track-1'), cut: cutC);
-        repository.insertCut(
-          trackId: const TrackId('track-1'),
-          cut: cutB,
-          index: 1,
-        );
+      repository.addCut(trackId: const TrackId('track-1'), cut: cutB);
 
-        final cuts = repository.requireProject().tracks.single.cuts;
-        expect(cuts, [cutA, cutB, cutC]);
-        expect(cuts.map((cut) => cut.name), [
-          'Shared Name',
-          'Middle',
-          'Shared Name',
-        ]);
-        expect(project.tracks.single.cuts, [cutA]);
-      },
-    );
+      expect(repository.requireProject().tracks.single.cuts, [cutA, cutB]);
+      expect(project.tracks.single.cuts, [cutA]);
+    });
 
     // A run behaviour is a SPEC; the cells it covers are ghost exposures
     // derived from it. Every path that EDITS a timeline re-derives, but
@@ -165,9 +150,9 @@ void main() {
         ),
       );
 
-      test('insertCut fills a held run to the cut end', () {
+      test('addCut fills a held run to the cut end', () {
         final repository = repositoryWithTrack();
-        repository.insertCut(
+        repository.addCut(
           trackId: const TrackId('track-1'),
           cut: _cut(
             id: 'cut-1',
@@ -187,12 +172,12 @@ void main() {
         );
       });
 
-      test('insertCut cycles a repeated run instead of holding its tail', () {
+      test('addCut cycles a repeated run instead of holding its tail', () {
         // Hold and repeat differ only in WHICH cel the ghosts name, so a
         // derivation that filled with the last drawing for both would
         // pass the coverage check above and still be wrong.
         final repository = repositoryWithTrack();
-        repository.insertCut(
+        repository.addCut(
           trackId: const TrackId('track-1'),
           cut: _cut(
             id: 'cut-1',
@@ -222,7 +207,7 @@ void main() {
 
       test('insertLayer fills against the cut it lands in', () {
         final repository = repositoryWithTrack();
-        repository.insertCut(
+        repository.addCut(
           trackId: const TrackId('track-1'),
           cut: _cut(id: 'cut-1', name: 'Cut 1'),
         );
@@ -241,78 +226,13 @@ void main() {
         // every insert would repaint rows that did not change.
         final plain = _layer(id: 'plain', name: 'Plain');
         final repository = repositoryWithTrack();
-        repository.insertCut(
+        repository.addCut(
           trackId: const TrackId('track-1'),
           cut: _cut(id: 'cut-1', name: 'Cut 1', layers: [plain]),
         );
 
         expect(identical(placed(repository, 'plain'), plain), isTrue);
       });
-    });
-
-    test('throws when inserting a cut into a missing track', () {
-      final repository = ProjectRepository(
-        initialProject: _project(id: 'project-1', name: 'Project'),
-      );
-
-      expect(
-        () => repository.insertCut(
-          trackId: const TrackId('missing'),
-          cut: _cut(id: 'cut-1', name: 'Cut 1'),
-        ),
-        throwsStateError,
-      );
-    });
-
-    test('throws when inserting a cut at an out-of-range index', () {
-      final track = _track(id: 'track-1', name: 'Video');
-      final project = _project(
-        id: 'project-1',
-        name: 'Project',
-        tracks: [track],
-      );
-      final repository = ProjectRepository(initialProject: project);
-
-      expect(
-        () => repository.insertCut(
-          trackId: const TrackId('track-1'),
-          cut: _cut(id: 'cut-1', name: 'Cut 1'),
-          index: 1,
-        ),
-        throwsA(isA<RangeError>()),
-      );
-      expect(repository.requireProject().tracks.single.cuts, isEmpty);
-    });
-
-    test('removes a cut by project-wide id and returns it', () {
-      final cutA = _cut(id: 'cut-a', name: 'Track 1 Cut');
-      final cutB = _cut(id: 'cut-b', name: 'Track 2 Cut');
-      final trackA = _track(id: 'track-a', name: 'Video A', cuts: [cutA]);
-      final trackB = _track(id: 'track-b', name: 'Video B', cuts: [cutB]);
-      final project = _project(
-        id: 'project-1',
-        name: 'Project',
-        tracks: [trackA, trackB],
-      );
-      final repository = ProjectRepository(initialProject: project);
-
-      final removedCut = repository.removeCut(cutId: const CutId('cut-b'));
-
-      expect(removedCut, cutB);
-      expect(repository.requireProject().tracks.first.cuts, [cutA]);
-      expect(repository.requireProject().tracks.last.cuts, isEmpty);
-      expect(project.tracks.last.cuts, [cutB]);
-    });
-
-    test('throws when removing a missing cut', () {
-      final repository = ProjectRepository(
-        initialProject: _project(id: 'project-1', name: 'Project'),
-      );
-
-      expect(
-        () => repository.removeCut(cutId: const CutId('missing')),
-        throwsStateError,
-      );
     });
 
     test('reorders a cut within one track while preserving cut content', () {
@@ -1157,9 +1077,9 @@ void main() {
 
       test('a track', () {
         expect(
-          () => repository.updateTrackEffects(
+          () => repository.updateTrackFx(
             trackId: const TrackId('track-x'),
-            effects: const [],
+            fx: before.tracks.first.fx,
           ),
           refusesWith('Track not found: track-x'),
         );
@@ -1233,6 +1153,47 @@ void main() {
       });
     });
   });
+
+  // 🔬a-cut-hand-still-walks-every-cut-of-a-long-film (검증/서피스,
+  // 2026-12-24): each write read every cut again for what it had settled.
+  test('🚨a write reads the rows of the cuts it changed alone', () {
+    final reads = _Reads();
+    final repository = ProjectRepository(
+      initialProject: _project(
+        id: 'project-1',
+        name: 'Project',
+        tracks: [
+          _track(
+            id: 'track-1',
+            name: 'Video',
+            cuts: [
+              for (var i = 0; i < 300; i += 1) _CountedCut('c$i', reads),
+            ],
+          ),
+        ],
+      ),
+    );
+    expect(
+      reads.count,
+      greaterThanOrEqualTo(300),
+      reason: '⛔CONTROL: a project from elsewhere is settled whole',
+    );
+    reads.count = 0;
+
+    repository.updateTrailingFrames(7);
+    expect(reads.count, 0);
+
+    repository.updateCutLeadingGap(
+      cutId: const CutId('c150'),
+      leadingGapFrames: 4,
+    );
+    expect(
+      repository.requireProject().tracks.single.cuts[150].leadingGapFrames,
+      4,
+      reason: '⛔전제',
+    );
+    expect(reads.count, lessThan(10));
+  });
 }
 
 Project _project({
@@ -1281,4 +1242,28 @@ Layer _layer({
 
 Frame _frame({required String id}) {
   return Frame(id: FrameId(id), duration: 1);
+}
+
+final class _Reads {
+  int count = 0;
+}
+
+/// A cut that counts each read of its layers.
+class _CountedCut extends Cut {
+  _CountedCut(String id, this._reads)
+    : super(
+        id: CutId(id),
+        name: id,
+        duration: 12,
+        canvasSize: const CanvasSize(width: 8, height: 8),
+        layers: const [],
+      );
+
+  final _Reads _reads;
+
+  @override
+  List<Layer> get layers {
+    _reads.count += 1;
+    return super.layers;
+  }
 }

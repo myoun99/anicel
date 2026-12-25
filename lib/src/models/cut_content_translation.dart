@@ -78,13 +78,15 @@ ResizeWalk resizeWalk({
 bool _stays(ResizeWalk walk) =>
     walk.sx == 1 && walk.sy == 1 && walk.dx == 0 && walk.dy == 0;
 
-/// The ONE number a resize sizes a number by — a camera's zoom, a pixel
+/// The ONE number a resize sizes a number by — a camera's scale, a pixel
 /// value, a cel number's letters, a text's lengths (I-180-Q7): the scale
 /// where it is the same across and down, and where it is not, the two's
 /// geometric mean.
 ///
 /// 🗣️I-180-Q2 a (유저 2026-11-20): 「두 배율의 기하평균」 for a pixel value,
-/// and I-180-Q4 a 「기하평균의 역수 — Q2 와 같은 법」 for the camera's zoom;
+/// and I-180-Q4 a 「기하평균의 역수 — Q2 와 같은 법」 for the camera's zoom —
+/// its frame's scale since 2026-12-23, and so the mean itself, one law with
+/// every other number here;
 /// I-180-Q3's memo 「크기라는건 배율 말한거였음. 가로세로길이 하나만 어긋나게
 /// 바뀌는게아니라」 — a size is one scale, never stretched across alone.
 double resizeSizeOf(ResizeWalk walk) => math.sqrt(walk.sx * walk.sy);
@@ -260,11 +262,11 @@ PropertyTrack<CanvasPoint> _sizedLane(
 /// never the pose facade: `CutCamera(keyframes:)` rebuilds all lanes from
 /// resolved poses, which linearizes holds, erases key names and
 /// synthesizes keys at the union frames (adversarial review). The position
-/// lane and an explicit anchor lane go by [walk]; the zoom by the size
-/// factor's inverse, so the film shows what it showed of the picture
+/// lane and an explicit anchor lane go by [walk]; the scale by the size
+/// factor, so the film shows what it showed of the picture
 /// (🗣️I-180-Q3 a · Q4 a); rotation and opacity pass through. An UNKEYED
 /// position reads [defaultCameraPoseFor] on [from] ([_carriedPosition]),
-/// an unkeyed zoom 1 ([_sizedLane]).
+/// an unkeyed scale 1 ([_sizedLane]).
 CutCamera carryCutCamera(
   CutCamera camera,
   ResizeWalk walk, {
@@ -277,7 +279,7 @@ CutCamera carryCutCamera(
     walk: walk,
   );
   final anchorPoint = _carriedPointTrack(track.anchorPoint, walk);
-  final scale = _sizedLane(track.scale, 1 / resizeSizeOf(walk));
+  final scale = _sizedLane(track.scale, resizeSizeOf(walk));
   if (identical(stands, track) &&
       identical(anchorPoint, track.anchorPoint) &&
       identical(scale, track.scale)) {
@@ -389,11 +391,10 @@ Map<String, EffectParameter> _sizedPixelValues(LayerEffect effect, double by) {
 /// — a cel number's letters), and its pixel values and the size it stands
 /// its picture at by the size factor ([resizeSizeOf]). Points and stands are
 /// the row's paper's, read before its pose as its cels' pixels are, so the
-/// content map carries them. Unkeyed, they read the paper's middle
-/// ([effectPointOnPaper], [effectStandPose]), a row at rest's on [from] —
-/// and are keyed where they stood first, as a position lane is
-/// ([_carriedPosition]). A kind that draws no picture of its own stands
-/// none ([LayerEffect]'s constructor).
+/// content map carries them. Unkeyed, they rest on [from] where the effect
+/// says ([LayerEffect.restsAt], [restPoseOn]) — and are keyed where they
+/// stood first, as a position lane is ([_carriedPosition]). A kind that
+/// draws no picture of its own stands none ([LayerEffect]'s constructor).
 ///
 /// ↩️The resize moved none of these: a radial blur's centre and a cel
 /// number's letters stayed on the old canvas's coordinates as the picture
@@ -403,20 +404,20 @@ LayerEffect _carriedEffect(
   required CanvasSize from,
   required ResizeWalk walk,
 }) {
-  final centre = layerIdentityPose(from).center;
   final size = resizeSizeOf(walk);
-  TransformTrack placed(TransformTrack keys, {required bool sized}) {
-    final stands = _carriedPosition(keys, centre: centre, walk: walk);
-    final scale = sized ? _sizedLane(keys.scale, size) : keys.scale;
-    return identical(scale, keys.scale) ? stands : stands.copyWith(scale: scale);
-  }
+  TransformTrack placed(TransformTrack keys, PaperShare rest) =>
+      _carriedPosition(
+        keys,
+        centre: restPoseOn(from, at: rest).center,
+        walk: _walkOfAShare(rest, walk),
+      );
 
   final points = {
     for (final entry in effect.points.entries)
-      entry.key: placed(entry.value, sized: false),
+      entry.key: placed(entry.value, effect.restsAt(entry.key)),
   };
   final stand = effect.kind.drawsItsOwnPicture
-      ? placed(effect.stand, sized: true)
+      ? _standSized(placed(effect.stand, paperMiddle), size)
       : effect.stand;
   final parameters = _sizedPixelValues(effect, size);
   if (identical(stand, effect.stand) &&
@@ -432,6 +433,24 @@ LayerEffect _carriedEffect(
     parameters: parameters,
   );
 }
+
+/// [stand] with its Scale at [size] times what it stood at.
+TransformTrack _standSized(TransformTrack stand, double size) {
+  final scale = _sizedLane(stand.scale, size);
+  return identical(scale, stand.scale) ? stand : stand.copyWith(scale: scale);
+}
+
+/// [walk] where the paper's place [at] stands for its middle: how far that
+/// place goes as the paper grows — the middle half as far as the far edge,
+/// a place on that edge twice as far as the middle.
+ResizeWalk _walkOfAShare(PaperShare at, ResizeWalk walk) => (
+  sx: walk.sx,
+  sy: walk.sy,
+  dx: walk.dx,
+  dy: walk.dy,
+  centreDx: walk.centreDx * 2 * at.x,
+  centreDy: walk.centreDy * 2 * at.y,
+);
 
 /// [pose] — a picture's on the canvas — carried by [walk]: its centre by
 /// the content map, its size by the scale on each axis, as the picture is.

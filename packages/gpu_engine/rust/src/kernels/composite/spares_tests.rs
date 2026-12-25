@@ -405,17 +405,17 @@ fn two_buffers_at_a_mix_are_each_mixed_with_their_own_tiles() {
         crossfaded(1),
     ];
     let unheld = own.run(&laying, &two_mixed(None), &steps);
-    // What the first ran on, of six tiles, and three planes of twelve: the
-    // first's blur's one and the one it hands its matrix (I-226 ①), and
-    // the second's that hands its matrix — the second running on what the
-    // first ran on, idle once its mix had read it, its blur's own plane
-    // the first's —, the rest put in those idle, the smallest that hold
-    // six tiles being planes.
+    // What the first ran on, of six tiles, and three planes: the first's
+    // blur's one, of the eight tiles' words the output asks of it, and the
+    // one of twelve it hands its matrix (I-226 ①), and the second's that
+    // hands its matrix — the second running on what the first ran on, idle
+    // once its mix had read it, its blur's own plane the first's —, the
+    // rest put in those idle.
     assert_eq!(engine.spares.made(), 1 + 3, "the premise: each ran on a buffer of its own");
-    assert_eq!(engine.spares.bytes(), (6 + 3 * 12) * TILE_BYTES);
+    assert_eq!(engine.spares.bytes(), (6 + 8 + 2 * 12) * TILE_BYTES);
     assert!(unheld == own.run(&laying, &two_mixed(Some(&held)), &steps));
-    // What its mix put, in a plane, alone.
-    assert_eq!(held.bytes_of(5), 12 * TILE_BYTES, "the premise: a hold keeps each one's");
+    // What its mix put, in the plane its blur left idle, alone.
+    assert_eq!(held.bytes_of(5), 8 * TILE_BYTES, "the premise: a hold keeps each one's");
 }
 
 // What a plug-in's read keeps of a chain — here the buffer the walk ran

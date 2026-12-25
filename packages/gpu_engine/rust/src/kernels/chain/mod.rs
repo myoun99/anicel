@@ -9,11 +9,12 @@
 //!
 //! A colour matrix and a key run are the executor's own row laid over
 //! nothing ([`Composite::copied_through`]) — a matrix a blur meets its own
-//! pass, unrounded (`effects::blur::colour`, I-226 ①), as a colour change
-//! always is; a blur is its kernel's (`effects::blur`). An effect of more
-//! ops than one — a glow's bright part, its blur, the light laid with the
-//! picture — lays against what its first was handed ([`Against::Back`]).
-//! A plan names a
+//! pass, unrounded (`effects::blur::colour`, I-226 ①), as a colour change,
+//! tables, a gradient and grain always are; a blur is its kernel's
+//! (`effects::blur`). An effect of more ops than one — a glow's bright
+//! part, its blur, the light laid with the picture; a shadow's cast, its
+//! blur, the picture over it; a choker's blur, the matte that makes — lays
+//! against what its first was handed ([`Against::Back`]). A plan names a
 //! chain on a row or on a buffer's close
 //! ([`Chained`]), and the executor runs it before it walks the steps,
 //! laying what it puts as a row ([`laid_as`]): a row's chain runs in the
@@ -32,7 +33,22 @@
 //! connection-round-checklist 11-07 00:39).
 
 #[cfg(test)]
+mod choke_tests;
+#[cfg(test)]
 mod glow_tests;
+#[cfg(test)]
+mod gradient_tests;
+#[cfg(test)]
+mod noise_tests;
+pub(crate) mod part;
+#[cfg(test)]
+mod part_tests;
+#[cfg(test)]
+mod moved_tests;
+#[cfg(test)]
+mod round_tests;
+#[cfg(test)]
+mod shadow_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -45,10 +61,12 @@ use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
 use crate::kernels::effects::blur::colour::{Colour, ColourPass};
-use crate::kernels::effects::{BRIGHT_WORDS, CHANGE_WORDS, GLOW_WORDS, MATRIX_WORDS};
-use crate::kernels::effects::blur::glow::GlowPass;
-use crate::kernels::effects::blur::mix::{Laying, MixPass};
+use crate::kernels::effects::{CHOKE_WORDS, GLOW_WORDS};
+use crate::kernels::effects::blur::mix::{Laying, MixPass, WordsPass};
+use crate::kernels::effects::blur::boxed::{BoxBlur, Boxes};
+use crate::kernels::effects::blur::extreme::{ExtremeBlur, Extremes};
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
+use crate::kernels::effects::blur::mosaic::{Mosaic, Mosaics};
 use crate::kernels::effects::blur::{Again, Edge, Hands, TileRect};
 use crate::kernels::shared::room;
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, LensBlur};
@@ -57,18 +75,21 @@ use crate::kernels::effects::blur::line::{LineBlur, LinePass};
 /// One op of a chain, its kernel's own parameters.
 #[derive(Clone)]
 pub(crate) enum Op<'a> {
-    /// A colour matrix's words (`effects::matrix_words`).
-    Matrix([u32; MATRIX_WORDS]),
-    /// A colour change's words (`effects::change_words`): fx Change Color
-    /// and Change to Color.
-    Change([u32; CHANGE_WORDS]),
-    /// A threshold's words (`effects::bright_words`): the bright part of
-    /// what it reads, for fx Glow to blur.
-    Bright([u32; BRIGHT_WORDS]),
+    /// Each pixel's colour made another by a law of one pixel ([`Colour`]).
+    ///
+    /// ↩️An op a law — six, each with a C call and a Dart call of its own
+    /// that said the same thing — till 2026-12-23: a law more was nine places
+    /// to write.
+    Colour(Colour),
     /// fx Glow's light — what the op before it put, the bright part
     /// blurred — laid as its words say (`effects::glow_words`) with what
-    /// the op `against` names was handed: its own effect's picture.
+    /// the op `against` names was handed: its own effect's picture. Or fx
+    /// Drop Shadow's shadow, its picture over it.
     Glow { glow: [u32; GLOW_WORDS], against: Against },
+    /// fx Simple Choker's matte: what the op `against` names was handed,
+    /// under the alpha that what the op before put — that blurred — makes
+    /// between two levels (`effects::choke_words`).
+    Choke { between: [u32; CHOKE_WORDS], against: Against },
     /// A run of colour keys, keyed as a row's are (`KeyChain`): every key
     /// against the alpha of what the op reads, a run longer than
     /// `KEYS_PER_RUN` in the executor's runs of it — a key right after a key
@@ -77,6 +98,12 @@ pub(crate) enum Op<'a> {
     Keys(KeyChain),
     /// fx Gaussian Blur, the Gaussian itself a way a pass.
     Gaussian(Blur),
+    /// fx Fast Box Blur, a box a pass.
+    Boxes(Boxes),
+    /// fx Minimax, once: the most or the least about each pixel.
+    Extremes(Extremes),
+    /// fx Mosaic, its blocks counted from its paper.
+    Mosaic(Mosaic),
     /// fx Directional or Radial Blur's passes over `plate`, reading past it
     /// as `edge` has it.
     Line { plate: [i32; 4], edge: Edge, passes: Vec<LinePass> },
@@ -296,14 +323,22 @@ pub(crate) enum MapTiles<'a> {
     Drawn(&'a [Step]),
 }
 
+impl MapTiles<'_> {
+    /// Whether it is tiles laid over the chain's rectangle already.
+    fn is_laid(self) -> bool {
+        matches!(self, MapTiles::Laid(_))
+    }
+}
+
 impl<'a> Op<'a> {
     /// Whether it takes its pixels unrounded from the op before it and
     /// hands them on so to the op after it, where that one does too
-    /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
-    /// Camera Lens Blur, whose passes read and put through held.wgsl, a
-    /// colour matrix, whose pass does where it meets one, and a colour
-    /// change and a bright part, whose pass always does ([`ColourPass`]), a
-    /// mix and a glow, which read what was put as it lies ([`Laying`]),
+    /// ([`Hands::Plane`]): fx Gaussian Blur, Fast Box Blur, Minimax, Mosaic,
+    /// Directional or Radial Blur and Camera Lens Blur, whose passes read
+    /// and put through held.wgsl, a
+    /// colour, whose pass does ([`ColourPass`]) — a matrix's where it meets
+    /// such an op —, a mix, a glow and a choke, which read what was put as
+    /// it lies ([`Laying`]),
     /// a read for a lens run apart, which keeps what it is handed for the
     /// lens and hands it on as it is, and what that lens made, where it is
     /// held so ([`Put::Made`]) — it is handed nothing.
@@ -318,12 +353,14 @@ impl<'a> Op<'a> {
         matches!(
             self,
             Op::Gaussian(_)
+                | Op::Boxes(_)
+                | Op::Extremes(_)
+                | Op::Mosaic(_)
                 | Op::Line { .. }
                 | Op::Lens { .. }
-                | Op::Matrix(_)
-                | Op::Change(_)
-                | Op::Bright(_)
+                | Op::Colour(_)
                 | Op::Glow { .. }
+                | Op::Choke { .. }
                 | Op::Mix { .. }
                 | Op::Read { unrounded: true, .. }
                 | Op::Put(Put::Made { hands: Hands::Plane, .. })
@@ -333,7 +370,7 @@ impl<'a> Op<'a> {
     /// What it lays what the op before it put against, where it lays.
     fn against(&self) -> Option<Against> {
         match *self {
-            Op::Glow { against, .. } | Op::Mix { against, .. } => Some(against),
+            Op::Glow { against, .. } | Op::Choke { against, .. } | Op::Mix { against, .. } => Some(against),
             _ => None,
         }
     }
@@ -382,7 +419,8 @@ pub(crate) fn with_drawn<'b>(ops: &[Op<'b>], drawn: &'b [Option<Lent>]) -> Vec<O
 /// the app runs its steps, the ONE rectangle of tiles they all run over
 /// — a row's in its own space, a folder's on the canvas — and the hold
 /// that keeps what it puts under the number the app gives it, if any
-/// ([`HeldChains`]).
+/// ([`HeldChains`]). A walk runs as much of it as its tiles ask
+/// ([`Chained::asked`]).
 pub(crate) struct Chained<'a> {
     pub(crate) ops: Vec<Op<'a>>,
     pub(crate) rect: TileRect,
@@ -393,23 +431,52 @@ pub(crate) struct Chained<'a> {
 /// on the executor's where no blur meets it.
 pub(crate) struct Chain {
     gaussian: Gaussian,
+    boxes: BoxBlur,
+    extremes: ExtremeBlur,
+    mosaics: Mosaics,
     line: LineBlur,
     lens: LensBlur,
     colour: ColourPass,
-    glow: GlowPass,
+    glow: WordsPass,
+    choke: WordsPass,
     mix: MixPass,
 }
 
 impl Chain {
+    /// Its passes, compiled side by side (🗣️유저 2026-11-13, 「나란히
+    /// 컴파일」): the app compiles them behind its wait window, which stands
+    /// till they are (`compileAppKernelsAhead`).
+    ///
+    /// ↩️One after another till 2026-12-23 (관제 22:03, card
+    /// a-glow-joins-the-fx-list): an effect more was its compile more of
+    /// that window. 🔬The Surface Pro 11, release, no shader kept, the 27 of
+    /// them: 7.1–10.3 s one after another, 2.5–3.4 s so — the lens's gather
+    /// alone is most of it —, the process's memory 90 MB more at its peak.
     pub(crate) fn new(engine: &Engine) -> Self {
-        Self {
-            gaussian: Gaussian::new(engine),
-            line: LineBlur::new(engine),
-            lens: LensBlur::new(engine),
-            colour: ColourPass::new(engine),
-            glow: GlowPass::new(engine),
-            mix: MixPass::new(engine),
-        }
+        engine.at_once(|at_once| {
+            let gaussian = at_once.begins(|| Gaussian::new(engine));
+            let boxes = at_once.begins(|| BoxBlur::new(engine));
+            let extremes = at_once.begins(|| ExtremeBlur::new(engine));
+            let mosaics = at_once.begins(|| Mosaics::new(engine));
+            let line = at_once.begins(|| LineBlur::new(engine));
+            let lens = at_once.begins(|| LensBlur::new(engine));
+            let colour = at_once.begins(|| ColourPass::new(engine));
+            let glow = at_once.begins(|| WordsPass::glow(engine));
+            let choke = at_once.begins(|| WordsPass::choke(engine));
+            let mix = at_once.begins(|| MixPass::new(engine));
+            Self {
+                gaussian: gaussian.made(),
+                boxes: boxes.made(),
+                extremes: extremes.made(),
+                mosaics: mosaics.made(),
+                line: line.made(),
+                lens: lens.made(),
+                colour: colour.made(),
+                glow: glow.made(),
+                choke: choke.made(),
+                mix: mix.made(),
+            }
+        })
     }
 
     /// fx Camera Lens Blur by `lens` over `picture`, run apart over what a
@@ -493,14 +560,16 @@ impl Chain {
     /// ([`Hands::Plane`], [`Op::holds_planes`]) — where a binding holds the
     /// plane, twice the tiles' bytes. ⚠️Past that the two hand tiles, as
     /// every op did before (I-226 ①, 캔버스 베이스 2026-12-16: the device's
-    /// binding is what holds a chain's rectangle at all).
+    /// binding is what holds a chain's rectangle at all). Which of the two
+    /// is `whole`'s to say, the rectangle of the chain that `rect` is a part
+    /// of — itself where it is no part ([`part`]).
     pub(crate) fn run(
         &self,
         engine: &Engine,
         composite: &Composite,
         stored: Stored,
         tiles: Option<Lent>,
-        rect: TileRect,
+        (rect, whole): (TileRect, TileRect),
         ops: &[Op],
     ) -> Option<Lent> {
         let live = live(ops);
@@ -516,7 +585,7 @@ impl Chain {
         // What the chain was handed is held on only where an op lays
         // against it, and what an op was till the last that does has run.
         let head = tiles.filter(|_| lays_against(live, Against::Head));
-        let hands = hands_on(ops, plane_fits(engine, rect));
+        let hands = hands_on(ops, plane_fits(engine, whole));
         let mut handed: Vec<Option<(Lent, Hands)>> = vec![None; ops.len()];
         let mut taken = Hands::Tiles;
         for (at, (op, &next)) in ops.iter().zip(&hands).enumerate() {
@@ -551,6 +620,7 @@ impl Chain {
     fn laid(&self, engine: &Engine, laying: Laying<'_>, op: &Op) -> Option<Lent> {
         match *op {
             Op::Glow { ref glow, .. } => self.glow.run(engine, laying, glow),
+            Op::Choke { ref between, .. } => self.choke.run(engine, laying, between),
             Op::Mix { mix, by, .. } => {
                 let by = match by {
                     Some(MapTiles::Drawn(_)) => return fail("a map drawn from rows is the executor's to draw first"),
@@ -585,14 +655,15 @@ impl Chain {
             // Between tiles the row laid over nothing, the walk's bytes (the
             // head's law); where a blur meets it, the same matrix
             // (matrix.wgsl's matrix_sums) unrounded — no row shows that.
-            Op::Matrix(matrix) if hands == [Hands::Tiles; 2] => {
+            Op::Colour(Colour::Matrix(matrix)) if hands == [Hands::Tiles; 2] => {
                 coloured(Through { keys: None, matrix: Some(matrix) })
             }
-            Op::Matrix(matrix) => self.colour.run(engine, (tiles, rect, hands), Colour::Matrix(matrix)),
-            Op::Change(change) => self.colour.run(engine, (tiles, rect, hands), Colour::Change(change)),
-            Op::Bright(bright) => self.colour.run(engine, (tiles, rect, hands), Colour::Bright(bright)),
+            Op::Colour(colour) => self.colour.run(engine, (tiles, rect, hands), colour),
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
+            Op::Boxes(blur) => self.boxes.run(engine, (tiles, rect, hands), blur),
+            Op::Extremes(blur) => self.extremes.run(engine, (tiles, rect, hands), blur),
+            Op::Mosaic(mosaic) => self.mosaics.run(engine, (tiles, rect, hands), mosaic),
             Op::Line { plate, edge, passes } => {
                 self.line.run(engine, (tiles, rect, hands), (*plate, *edge), passes)
             }
@@ -611,7 +682,7 @@ impl Chain {
                     [taken, next] if taken == next => Some(held.clone()),
                     // Kept unrounded for a lens, and the op after it takes
                     // tiles — or the other way about.
-                    _ => self.colour.run(engine, (tiles, rect, hands), UNCHANGED),
+                    _ => self.colour.run(engine, (tiles, rect, hands), &UNCHANGED),
                 }
             }
             Op::Put(Put::Landed(set)) => stored.copied(engine, composite, *set, rect),
@@ -620,10 +691,12 @@ impl Chain {
             }
             Op::Put(Put::Made { tiles: made, hands: as_made, .. }) => match [*as_made, hands[1]] {
                 [made_so, next] if made_so == next => Some(made.clone()),
-                as_taken => self.colour.run(engine, (made.buffer(), rect, as_taken), UNCHANGED),
+                as_taken => self.colour.run(engine, (made.buffer(), rect, as_taken), &UNCHANGED),
             },
             Op::Held => fail("a step under a hold is run, and the hold keeps none of its chain"),
-            Op::Glow { .. } | Op::Mix { .. } => fail("an op that lays is the chain's to run, after what it lays"),
+            Op::Glow { .. } | Op::Choke { .. } | Op::Mix { .. } => {
+                fail("an op that lays is the chain's to run, after what it lays")
+            }
         }
     }
 }
@@ -657,7 +730,7 @@ fn laid<'m, T>(map: &Option<BlurMap<MapTiles<'m>>>, tiles: impl FnOnce(&'m Lent)
 /// ([`Put::Made`]) — the colour pass rounding a plane to tiles as a blur's
 /// own last pass does, or widening tiles as a blur reads them
 /// (a_colour_a_blur_meets_is_handed_unrounded).
-const UNCHANGED: Colour<'static> = Colour::Matrix(&[
+const UNCHANGED: Colour = Colour::Matrix([
     1 << 16, 0, 0, 0, 0, //
     0, 1 << 16, 0, 0, 0, //
     0, 0, 1 << 16, 0, 0, //
@@ -734,23 +807,4 @@ pub(crate) fn laid_as(rect: TileRect, page: u16) -> TileSet {
     }
 }
 
-/// The rectangle a chain reaching `reach` pixels runs over for the output
-/// `tiles`: theirs, grown by as many whole tiles as `reach` takes each way —
-/// what a pixel of them reads, however many ops it passes through.
-// ⏳The tests alone ask it until the app cuts its chains into ops and asks
-// it for their rectangle (connection-round-checklist 11-06 23:57) — through
-// the C ABI, not a copy of it in Dart.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn reaching(tiles: &[(i32, i32)], reach: u32) -> Option<TileRect> {
-    let grow = reach.div_ceil(TILE) as i32;
-    let left = tiles.iter().map(|&(column, _)| column).min()? - grow;
-    let top = tiles.iter().map(|&(_, row)| row).min()? - grow;
-    let right = tiles.iter().map(|&(column, _)| column).max()? + grow + 1;
-    let bottom = tiles.iter().map(|&(_, row)| row).max()? + grow + 1;
-    Some(TileRect {
-        x0: left,
-        y0: top,
-        columns: (right - left) as u32,
-        rows: (bottom - top) as u32,
-    })
-}
+

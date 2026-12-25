@@ -258,6 +258,20 @@ void main() {
 
   // opening-a-cut-holds-the-ui-before-the-band-starts (2026-12-19): a chunk
   // learned in one go stopped the UI thread for as long as its frames took.
+  test('a chunk learned says nothing past its own frames, a drawing held '
+      'over the seam or not', () {
+    // The held row alone: a keyed one makes each frame a stretch of its own.
+    final held = cut().copyWith(layers: [cut().layers.first]);
+    learnCompositeStructureIn(held, start: 0, end: 64);
+    final (:spans, :learned) = knownCompositeStructureSpansIn(
+      held,
+      start: 0,
+      end: 128,
+    );
+    expect(learned, isFalse);
+    expect(boundsOf(spans), [(0, 64)]);
+  });
+
   test('🚨a learning told enough after each frame learns one frame a time, '
       'goes on where it left off, and says nothing of the chunk till it is '
       'whole', () {

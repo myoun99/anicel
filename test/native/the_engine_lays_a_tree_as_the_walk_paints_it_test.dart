@@ -43,6 +43,7 @@ import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 
 import '../helpers/an_effect_sampled.dart';
 import '../helpers/app_faces.dart';
+import '../helpers/shown_everywhere.dart';
 
 /// 🚨THE ENGINE LAYS A TREE AS THE WALK PAINTED IT (screen-on-the-engine
 /// c5): one tree, laid by the translator on the engine
@@ -332,6 +333,7 @@ void main() {
         tree,
         hold: hold,
         paper: paper ?? canvas.canvasRect,
+        shows: shownEverywhere,
         letters: letters,
         plugins: plugins,
       ),
@@ -1055,7 +1057,7 @@ void main() {
   // further apart than one that cannot: a chain put no further than its
   // picture would leave the canvas clear where the walk spreads it, ~100
   // a pixel past a solid edge. A folder's buffer holds its reach already
-  // (effectBufferBounds), so past its picture it spreads nothing.
+  // (`CompositeEffectPlan.grown`), so past its picture it spreads nothing.
   ResolvedLayerEffect gaussian(
     double blurriness, {
     int dimensions = 0,

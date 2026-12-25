@@ -118,7 +118,8 @@ fn row_keyed(at: u32, word: u32) -> u32 {
 // keyed — nothing where it has no tile, where the tile's page is outside
 // the step's, or where this pass binds no such page. At `at | MASK_SOURCE`
 // it is the plan's mask as a picture instead: its byte at (x, y) the
-// word's alpha, nothing past the box (step_sampled).
+// word's alpha, nothing past the box (step_sampled) — but whole there as
+// far as a range mark's words 3 to 6 say (mod.rs's Step::Mark).
 //
 // A step: kind, mode, opacity, the first and last page it lays tiles from,
 // map_at, the map's first tile column and row, its columns and rows, where
@@ -146,7 +147,8 @@ fn resample_texel(at: u32, x: i32, y: i32) -> u32 {
 fn stored_texel(at: u32, x: i32, y: i32) -> u32 {
   if (composite_with_mask && (at & MASK_SOURCE) != 0u) {
     let mask = MaskPlane(pass_.mask_at, pass_.mask_width, pass_.mask_height, pass_.mask_stride);
-    return mask_byte_of(mask, u32(x - pass_.mask_left), u32(y - pass_.mask_top)) << 24u;
+    let byte = mask_byte_of(mask, u32(x - pass_.mask_left), u32(y - pass_.mask_top));
+    return select(byte, 255u, mark_past(at & ~MASK_SOURCE, x, y)) << 24u;
   }
   let entry = tile_entry(at, x, y);
   if (entry == NO_TILE) {
@@ -155,6 +157,22 @@ fn stored_texel(at: u32, x: i32, y: i32) -> u32 {
   // A page the pass binds none of is NO_PAGE, no case of page_word's.
   let k = plan[pass_.pages_at + (entry >> 16u)];
   return row_keyed(at, stored_word(k, entry & 0xffffu, tile_texel(u32(x), u32(y))));
+}
+
+// Whether step `at` is a range mark that lies whole at (x, y), past its
+// mask's box. ⚠️A row this pass was given none of the mask's bytes for is
+// past the box: it is given every row its steps read (mod.rs's read_band).
+fn mark_past(at: u32, x: i32, y: i32) -> bool {
+  if (plan[at] != STEP_MARK) {
+    return false;
+  }
+  let first = bitcast<vec2<i32>>(vec2<u32>(plan[at + 3u], plan[at + 4u]));
+  let end = bitcast<vec2<i32>>(vec2<u32>(plan[at + 5u], plan[at + 6u]));
+  let here = vec2<i32>(x, y);
+  // A pixel past the box's left or top wraps past its width or height.
+  let column = u32(x - pass_.mask_left);
+  let row = u32(y - pass_.mask_top);
+  return all(here >= first) && all(here < end) && (column >= pass_.mask_width || row >= pass_.mask_height);
 }
 
 // Where the tile set of step `at` has its tile under its own pixel (x, y):

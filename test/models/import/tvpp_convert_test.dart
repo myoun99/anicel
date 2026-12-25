@@ -330,7 +330,7 @@ void main() {
       expect(
         [
           still.camera.keyedOn.position,
-          still.camera.keyedOn.zoom,
+          still.camera.keyedOn.scale,
           still.camera.keyedOn.rotation,
         ],
         [

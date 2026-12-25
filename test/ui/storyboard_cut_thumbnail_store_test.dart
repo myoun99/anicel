@@ -506,7 +506,7 @@ void main() {
           () => cut().copyWith(
             camera: CutCamera(
               keyframes: {
-                0: CameraPose(center: CanvasPoint(x: 1, y: 1), zoom: 2),
+                0: CameraPose(center: CanvasPoint(x: 1, y: 1), scale: 0.5),
               },
             ),
           ),

@@ -136,7 +136,7 @@ void main() {
         x: cut.canvasSize.width / 2 + 300.37,
         y: cut.canvasSize.height / 2 - 120,
       ),
-      zoom: 1.5,
+      scale: 1.5,
       rotationDegrees: 20,
     );
     s.cutCommandCoordinator.setCutCameraKeyframe(

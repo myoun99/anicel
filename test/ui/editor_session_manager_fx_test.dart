@@ -94,20 +94,20 @@ void main() {
         (layer) => layer.kind == LayerKind.camera,
       );
       session.camera.setCameraKeyframeAtCurrentFrame(
-        CameraPose(center: CanvasPoint(x: 100, y: 80), zoom: 2),
+        CameraPose(center: CanvasPoint(x: 100, y: 80), scale: 2),
       );
 
-      expect(session.camera.cameraPoseForCut(session.requireActiveCut, 0).zoom, 2);
+      expect(session.camera.cameraPoseForCut(session.requireActiveCut, 0).scale, 2);
 
       session.effectsAndFx.toggleLayerFx(cameraLayer.id);
       final bypassed = session.camera.cameraPoseForCut(session.requireActiveCut, 0);
-      expect(bypassed.zoom, 1);
+      expect(bypassed.scale, 1);
       expect(bypassed.rotationDegrees, 0);
       expect(bypassed.center.x, session.requireActiveCut.canvasSize.width / 2);
       expect(bypassed.center.y, session.requireActiveCut.canvasSize.height / 2);
 
       session.effectsAndFx.toggleLayerFx(cameraLayer.id);
-      expect(session.camera.cameraPoseForCut(session.requireActiveCut, 0).zoom, 2);
+      expect(session.camera.cameraPoseForCut(session.requireActiveCut, 0).scale, 2);
     });
 
     test('lane value resolvers: anchor defaults to the canvas center and '

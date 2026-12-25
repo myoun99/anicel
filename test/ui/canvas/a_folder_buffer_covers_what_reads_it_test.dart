@@ -14,6 +14,7 @@ import 'package:anicel/src/services/layer_pose_matrix.dart';
 import 'package:anicel/src/ui/canvas/subtree_buffer_bounds.dart';
 import 'package:anicel/src/ui/text/cel_number_paint.dart' show celNumberExtent;
 
+import '../../helpers/a_chain_planned.dart';
 import '../../helpers/placement_reading.dart';
 
 /// 🚨★★★ONE LAW FOR HOW BIG A SUB-TREE'S BUFFER IS (card
@@ -123,7 +124,13 @@ void main() {
           ),
         ],
       );
-      expect(inkOf(lined(edge: BlurEdge.black)), part.inflate(5.5));
+      // Nine taps a pixel apart, straight down, and the pixel each reads
+      // past.
+      expect(
+        inkOf(lined(edge: BlurEdge.black)),
+        const EdgeInsets.symmetric(horizontal: 1, vertical: 5)
+            .inflateRect(part),
+      );
       final all = lined(edge: BlurEdge.replicate);
       expect(inkOf(all), boundsOf(all));
     });
@@ -217,7 +224,7 @@ void main() {
     final reach = resolveCompositeEffectPlan(
       blur,
       paper: canvas.canvasRect,
-    ).outsetPixels;
+    ).outsetPixels.left;
     const content = Rect.fromLTRB(20, 20, 70, 80);
     final held = row(content);
     final scopes = <String, CompositeNode<_Row> Function(

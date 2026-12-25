@@ -5,7 +5,7 @@
 // ⛔NO THRESHOLD IS DEFINED HERE — the app makes its words from the effect
 // (`composite_effect_paint.dart`); this runs them. They are three, which
 // its host reads through
-//   fn bright_word(at: u32) -> u32
+//   fn law_word(at: u32) -> u32
 // :
 //   0  what is asked: each channel for itself (0), how bright the pixel is
 //      (1) — its colour, as opaque as it lies —, or how opaque alone (2)
@@ -24,8 +24,8 @@ const BRIGHT_BY_ALPHA: u32 = 2u;
 // 8224 past it for a threshold of After Effects', so the product and half
 // the divisor stay in u32 for any word up to 65535.
 fn bright_of(value: u32) -> u32 {
-  let none = bright_word(1u);
-  let way = bright_word(2u);
+  let none = law_word(1u);
+  let way = law_word(2u);
   if (value <= none) {
     return 0u;
   }
@@ -33,7 +33,7 @@ fn bright_of(value: u32) -> u32 {
 }
 
 fn bright_16(pixel: vec4<u32>) -> vec4<u32> {
-  let asked = bright_word(0u);
+  let asked = law_word(0u);
   if (asked == BRIGHT_BY_LIGHT) {
     let light = blend_mul(luma_601(pixel.xyz), pixel.w);
     return vec4<u32>(vec3<u32>(W_ONE), bright_of(light));

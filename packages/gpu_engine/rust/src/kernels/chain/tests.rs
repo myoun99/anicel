@@ -6,8 +6,7 @@
 use std::sync::OnceLock;
 
 use super::{
-    Against, Chain, ChainRead, Kept, LensSince, MapTiles, Op, Put, Stored, each_pixel, laid_as, picture_bytes, reaching,
-    tiles_of,
+    Against, Chain, ChainRead, Colour, Kept, LensSince, MapTiles, Op, Put, Stored, each_pixel, laid_as, picture_bytes, tiles_of,
 };
 use crate::kernels::composite::tests::{
     KEY_GREEN, KEY_RED, Pool, contrast, half, key_run, keyed_by_hand, pixel_at, rig as composite_rig,
@@ -23,7 +22,8 @@ use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::mix::Laying;
 use crate::kernels::effects::matrix_tests::{each, graded};
-use crate::kernels::effects::{CHANGE_WORDS, matrix_words};
+use crate::kernels::effects::tables_tests::tables;
+use crate::kernels::effects::{CHANGE_WORDS, Tables, matrix_words};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::abi::gpu_engine_lens_render_read_unwaited;
 use crate::kernels::plugin::abi::gpu_engine_plugin_made_free;
@@ -37,6 +37,30 @@ use crate::told::Listener;
 fn chain() -> &'static Chain {
     static CHAIN: OnceLock<Chain> = OnceLock::new();
     CHAIN.get_or_init(|| Chain::new(composite_rig().engine))
+}
+
+// One more effect is one more compile, and no more of a wait: the app
+// stands behind its window till the chain's are through (`Chain::new`). At
+// the least the 28 there are first: eight passes', the lens's three and the
+// seventeen colour laws'.
+#[test]
+fn a_chains_passes_are_handed_to_the_compiler_at_once() {
+    let engine = an_engine_of_its_own();
+    let handed = |there: &dyn Fn(usize) -> bool| {
+        let begun = std::time::Instant::now();
+        while !there(engine.compiles_handed_not_taken()) && begun.elapsed().as_secs() < 20 {
+            std::thread::yield_now();
+        }
+        engine.compiles_handed_not_taken()
+    };
+    let held = engine.compiles_held();
+    assert_eq!(handed(&|jobs| jobs == 0), 0, "each hold on a thread of its own");
+    std::thread::scope(|scope| {
+        scope.spawn(|| Chain::new(&engine));
+        let at_once = handed(&|jobs| jobs >= 28);
+        drop(held);
+        assert!(at_once >= 28, "{at_once} at once");
+    });
 }
 
 /// Wider than tall and left of the origin, so a tile counted by the wrong
@@ -74,7 +98,7 @@ pub(super) fn chained(tiles: wgpu::Buffer, ops: &[Op]) -> Option<Lent> {
 /// [`chained`], the ops reading `stored` beside the tiles.
 fn chained_over(tiles: wgpu::Buffer, stored: Stored, ops: &[Op]) -> Option<Lent> {
     let rig = composite_rig();
-    chain().run(rig.engine, &rig.composite, stored, Some(Lent::alone(tiles)), RECT, ops)
+    chain().run(rig.engine, &rig.composite, stored, Some(Lent::alone(tiles)), (RECT, RECT), ops)
 }
 
 /// The tiles over `rect` holding `pixels` at `picture`, clear elsewhere:
@@ -181,7 +205,7 @@ fn a_colour_matrix_is_the_executor_s_row_through_it() {
         |x, y| texel(92, x, y) & 0x00ff_ffff | (1 + (x + y).rem_euclid(3) as u32) << 24;
     for (picture, matrix) in [(hashed, contrast()), (faint, graded(1.37, -41.2))] {
         let words = matrix_words(&matrix).expect("a matrix in range");
-        let out = chained(tiles(picture), &[Op::Matrix(words)]).expect("chain");
+        let out = chained(tiles(picture), &[Op::Colour(Colour::Matrix(words))]).expect("chain");
         let stored: Vec<u32> = pixels().map(|(x, y)| picture(x, y)).collect();
         let want: Vec<u32> = each(matrix, &stored)
             .into_iter()
@@ -328,7 +352,7 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
         let first = chained(tiles(picture), &ops[..1]).expect("chain");
         held(&chained(first.buffer().clone(), &ops[1..]).expect("chain"))
     };
-    let matrix = |m| Op::Matrix(matrix_words(&m).expect("a matrix in range"));
+    let matrix = |m| Op::Colour(Colour::Matrix(matrix_words(&m).expect("a matrix in range")));
     let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
     let line = Op::Line {
         plate: PICTURE,
@@ -336,7 +360,10 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
         passes: vec![LinePass::along([1.5, 0.5], 7)],
     };
     let both = in_turn(&[gaussian.clone(), line.clone()]);
-    for identity in [matrix(graded(1.0, 0.0)), Op::Change(CHOOSES_NOTHING)] {
+    let same: fn(u32) -> u32 = |c| c * 257;
+    let turned: fn(u32) -> u32 = |c| (255 - c) * 257;
+    let laid = |channels| Op::Colour(Colour::Tables(Tables { words: tables(channels), paper: PICTURE }));
+    for identity in [matrix(graded(1.0, 0.0)), Op::Colour(Colour::Change(CHOOSES_NOTHING)), laid([same; 4])] {
         assert_same(&in_turn(&[gaussian.clone(), identity.clone(), line.clone()]), &both);
         for blurred in [&gaussian, &line] {
             let alone = in_turn(std::slice::from_ref(blurred));
@@ -344,7 +371,8 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
             assert_same(&in_turn(&[identity.clone(), blurred.clone()]), &alone);
         }
     }
-    for steep in [matrix(graded(3.0, -255.0)), Op::Change(GREENS_REDS)] {
+    let greened = Op::Colour(Colour::Change(GREENS_REDS));
+    for steep in [matrix(graded(3.0, -255.0)), greened, laid([turned, turned, turned, same])] {
         for blurred in [&gaussian, &line] {
             let ops = [blurred.clone(), steep.clone()];
             assert_ne!(in_turn(&ops), one_by_one(&ops), "the premise: a byte between the two is lost");
@@ -369,7 +397,7 @@ fn a_colour_change_leaves_what_it_does_not_choose() {
         1 => rgba(255, 0, 0, (x & 0xff) as u32),
         _ => rgba(12, (y & 0xff) as u32, 240, (x & 0xff) as u32),
     };
-    let ran = |change| held(&chained(tiles(picture), &[Op::Change(change)]).expect("chain"));
+    let ran = |change| held(&chained(tiles(picture), &[Op::Colour(Colour::Change(change))]).expect("chain"));
     let (kept, greened) = (ran(CHOOSES_NOTHING), ran(GREENS_REDS));
     for ((x, y), (kept, greened)) in pixels().zip(kept.into_iter().zip(greened)) {
         let was = picture(x, y);
@@ -378,6 +406,31 @@ fn a_colour_change_leaves_what_it_does_not_choose() {
         let green = rgba(0, 255, 0, was >> 24);
         assert_eq!(kept, if is_clear { 0 } else { was }, "({x}, {y})");
         assert_eq!(greened, if is_clear { 0 } else if red { green } else { was }, "({x}, {y})");
+    }
+}
+
+/// Tables between tiles: each channel of a pixel by its own table, a clear
+/// pixel black, shown where the paper holds it — its first row and column
+/// in, its last ones the last it holds — and clear past it, whatever its
+/// bytes hold; ink past the paper goes through them as ink on it does.
+#[test]
+fn tables_show_what_is_clear_on_the_paper_alone() {
+    let paper = [-3, 5, 70, 200];
+    let ink = |x: i32, y: i32| (x + y).rem_euclid(3) == 0;
+    let picture = |x: i32, y: i32| if ink(x, y) { rgba(10, 20, 30, 128) } else { rgba(9, 9, 9, 0) };
+    let words = tables([|c| c * 257 + 257, |c| c * 514, |c| (255 - c) * 257, |c| 8 * 257 + c * 257 / 2]);
+    let ops = [Op::Colour(Colour::Tables(Tables { words, paper }))];
+    let got = held(&chained(tiles(picture), &ops).expect("chain"));
+    for ((x, y), got) in pixels().zip(got) {
+        let on_paper = (-3..70).contains(&x) && (5..200).contains(&y);
+        let want = if ink(x, y) {
+            rgba(11, 40, 225, 72)
+        } else if on_paper {
+            rgba(1, 0, 255, 8)
+        } else {
+            0
+        };
+        assert_eq!(got, want, "({x}, {y})");
     }
 }
 
@@ -464,7 +517,7 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
         Op::Keys(KeyChain {
             runs: vec![key_run(KEY_RED, false, half)],
         }),
-        Op::Matrix(matrix_words(&graded(0.5, 40.0)).expect("a matrix in range")),
+        Op::Colour(Colour::Matrix(matrix_words(&graded(0.5, 40.0)).expect("a matrix in range"))),
         Op::Gaussian(blur(1.0, 0.7, Edge::Nothing)),
         Op::Line {
             plate: [-100, 10, 200, 240],
@@ -484,7 +537,7 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
     let ran = |op: &Op| {
         let tiles = Lent::alone(tiles_on(&engine, |x, y| spotted(95, x, y)));
         let stored = Stored { pages: std::slice::from_ref(&map_tiles), sets: &sets };
-        let put = chain.run(&engine, &composite, stored, Some(tiles), RECT, std::slice::from_ref(op));
+        let put = chain.run(&engine, &composite, stored, Some(tiles), (RECT, RECT), std::slice::from_ref(op));
         let bytes = read_buffer(&engine, put.expect("chain").buffer());
         bytes[..TILES.len() * TILE_TEXELS as usize * 4].to_vec()
     };
@@ -522,7 +575,7 @@ fn a_chain_runs_its_ops_one_after_another() {
             Op::Keys(KeyChain {
                 runs: vec![key_run(KEY_RED, false, half)],
             }),
-            Op::Matrix(matrix_words(&contrast()).expect("a matrix in range")),
+            Op::Colour(Colour::Matrix(matrix_words(&contrast()).expect("a matrix in range"))),
             Op::Gaussian(blur(1.0, 0.7, Edge::Nothing)),
             Op::Line {
                 plate: [-100, 10, 200, 240],
@@ -541,7 +594,7 @@ fn a_chain_runs_its_ops_one_after_another() {
                     },
                 }),
             },
-            Op::Matrix(tint),
+            Op::Colour(Colour::Matrix(tint)),
         ]
     };
     let whole = held(&chained(tiles(picture), &ops()).expect("chain"));
@@ -777,10 +830,10 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
     let tiles = || Lent::alone(tiles_on(&engine, |x, y| texel(95, x, y)));
     let read = ChainRead::default();
     // A spare of the executor's, kept unrounded: what the read keeps.
-    let first = Op::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range"));
+    let first = Op::Colour(Colour::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range")));
     let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: true };
     let stored = Stored { pages: &[], sets: &[] };
-    composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), RECT, &[first, reading]).expect("read");
+    composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), (RECT, RECT), &[first, reading]).expect("read");
     let alone = Kept { tiles: tiles(), hands: Hands::Tiles, rect: RECT, rows: Vec::new(), map: None };
 
     let Lens { iris, radius, fringe, light, .. } = lens();
@@ -997,20 +1050,6 @@ fn a_read_or_a_put_of_a_set_the_plan_has_not_is_refused() {
         assert_eq!(crate::last_error(), "no tile set 0 of 0");
     }
     assert!(read.kept().is_none(), "a read refused keeps nothing");
-}
-
-/// A chain runs over its output's tiles grown by whole tiles, as many each
-/// way as its reach takes: none for none, one for up to a tile's side, two
-/// past it.
-#[test]
-fn a_chain_runs_over_whole_tiles_as_far_as_it_reaches() {
-    let out = [(2, -1), (4, 0)];
-    let rect = |reach| reaching(&out, reach).map(|rect| (rect.x0, rect.y0, rect.columns, rect.rows));
-    assert_eq!(rect(0), Some((2, -1, 3, 2)));
-    assert_eq!(rect(1), Some((1, -2, 5, 4)));
-    assert_eq!(rect(TILE), Some((1, -2, 5, 4)));
-    assert_eq!(rect(TILE + 1), Some((0, -3, 7, 6)));
-    assert!(reaching(&[], 5).is_none());
 }
 
 /// A mix of what [`RECT`]'s tiles hand — every pixel `handed`, straight

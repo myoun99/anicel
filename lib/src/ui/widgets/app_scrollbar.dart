@@ -354,6 +354,10 @@ class _AppScrollbarState extends State<AppScrollbar>
   }
 
   void _setPressed(bool value) {
+    // A press is let go of wherever its down was, the bar gone or not.
+    if (!mounted) {
+      return;
+    }
     _pressed = value;
     _retarget();
   }

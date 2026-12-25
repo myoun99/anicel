@@ -13,12 +13,14 @@ import 'engine_selection_masks.dart';
 /// under its paint, a pixel it covers taken wholly where `whole` — and
 /// what that coverage is kept for there ([EngineSelectionMasks.keptFor]),
 /// where letting go of the stamp lets go of it (`coverageKeptFor`).
+/// `everywhere` is whether it covers every pixel of its box, whole.
 /// `heldHere` is how many bytes what makes that coverage holds here to
 /// make it again ([EngineStampPictures.bytesHere]).
 typedef StampOfMask = ({
   GpuMask Function() coverage,
   Object? coverageKeptFor,
   int heldHere,
+  bool everywhere,
   bool whole,
   GpuPaint paint,
 });
@@ -377,6 +379,8 @@ abstract final class EngineStampPictures {
   /// its share of the mask the CPU read; none where it is made of what
   /// something else holds and counts (an area's spelling, a selection's
   /// own mask) —, what a census counts the stamp by ([bytesHere]).
+  /// [everywhere] where the coverage is every pixel of the stamp, whole: a
+  /// landing that needs no byte of it asks for none.
   ///
   /// ↩️Till 2026-11-14 the erase was a picture: the CPU made the
   /// selection's mask, built an RGBA image of it and handed it up, at every
@@ -392,6 +396,7 @@ abstract final class EngineStampPictures {
     required GpuMask Function() coverage,
     required Object? coverageKeptFor,
     int heldHere = 0,
+    bool everywhere = false,
     required bool whole,
     required GpuPaint paint,
     required Uint8List Function() rgba,
@@ -404,6 +409,7 @@ abstract final class EngineStampPictures {
       coverage: coverage,
       coverageKeptFor: coverageKeptFor,
       heldHere: heldHere,
+      everywhere: everywhere,
       whole: whole,
       paint: paint,
     ),

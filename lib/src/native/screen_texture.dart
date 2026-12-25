@@ -26,7 +26,7 @@ import 'screen_turns.dart';
 /// A frame of a screen, by the number it was asked for by, what it was
 /// drawn for, and where it is seen beneath the window — null in the app's
 /// own frames ([ScreenTexture.present]).
-typedef _Frame = ({int asked, Object? drawnFor, (int, int)? beneath});
+typedef _Frame = ({int asked, Object? drawnFor, PlaceBeneath? beneath});
 
 /// 🔬What a frame of a screen took on its way up, in microseconds
 /// ([ScreenTexture.upMicros]): its [draw] — handing it to the engine, on the
@@ -421,6 +421,21 @@ sealed class ScreenTexture with _DrawsAhead {
   }) =
       _SurfaceTexture.inTurn;
 
+  /// The app's own screen on [surfaces], each shown by the texture of its
+  /// place in [textures]: no `flutter test` registers one.
+  @visibleForTesting
+  factory ScreenTexture.debugAlternated(
+    List<GpuSurface> surfaces,
+    List<SharedTexture> textures,
+    GpuEngine engine,
+  ) => _AlternatedTextures._(
+    surfaces,
+    textures,
+    surfaces.first.width,
+    surfaces.first.height,
+    engine,
+  );
+
   final int width;
   final int height;
 
@@ -437,15 +452,84 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// Where the frame up is seen beneath the window, its corner at that pixel
   /// of the window's — null where Flutter shows it, or none is up.
-  (int, int)? get shownBeneath => _frames.shown?.beneath;
+  PlaceBeneath? get shownBeneath =>
+      _risen == shownAsked ? null : _frames.shown?.beneath;
 
-  /// Whether a frame begun now can be seen beneath the window
+  /// The frame up, seen beneath the window till now, is Flutter's to show
+  /// from here on: the very picture seen there, on the surface it was drawn
+  /// on — whole, for the frame after it is drawn on another
+  /// ([ScreenTurns.shown]).
+  ///
+  /// 🚨★★★WHAT TAKES THE PLACE OF THE PICTURE SEEN BENEATH HOLDS ITS INK
+  /// ALREADY (관제 2026-12-23: 「한 화면이 떠나는 조건은 센 프레임 수가
+  /// 아니라, 다른 화면이 같은 잉크를 담고 실제로 섰다는 사실이어야 합니다」):
+  /// nothing is drawn for it, and nothing waited for.
+  void risesFromBeneath() {
+    if (shownBeneath == null) {
+      return;
+    }
+    _risen = shownAsked;
+    _showTheOneUp();
+    BeneathTheWindow.left(this);
+  }
+
+  /// Which frame, seen beneath the window till then, rose
+  /// ([risesFromBeneath]).
+  int? _risen;
+
+  /// Whether a frame of its can be seen beneath the window now
   /// ([BeneathTheWindow]).
   bool get goesBeneath => BeneathTheWindow.takes(this, _engine);
 
-  /// [shownBeneath], of the frame begun last.
-  (int, int)? get drawnLastBeneath =>
-      (_frames.laying ?? _frames.shown)?.beneath;
+  /// Whether the window is to be looked through at a spot of a frame that
+  /// stands still ([looksThrough]).
+  bool get isToBeLookedThrough =>
+      _lookedThrough != shownAsked && BeneathTheWindow.asksForALook(_engine);
+
+  /// Has the window looked through at [spot], a spot's corner on the frame
+  /// up, which stands at [place] — once, however often the frame that stands
+  /// still is laid. [layAgain] has it laid again, a hole over the spot or
+  /// none ([lookedThroughAt]).
+  void looksThrough({
+    required PlaceBeneath place,
+    required (int, int) spot,
+    required void Function() layAgain,
+  }) {
+    final up = _drawnOnLast;
+    if (up == null || _frames.laying != null) {
+      return;
+    }
+    final asked = _lookedThrough = shownAsked;
+    unawaited(
+      BeneathTheWindow.looksThrough(
+        this,
+        _engine,
+        (
+          picture: up,
+          place: place,
+          spot: spot,
+          stands: () =>
+              !_freed &&
+              _frames.laying == null &&
+              shownAsked == asked &&
+              shownBeneath == null,
+          layAgain: layAgain,
+        ),
+      ),
+    );
+  }
+
+  /// The frame looked through last, by its number.
+  int? _lookedThrough;
+
+  /// Where on the frame up the spot is that a hole is to be laid over now,
+  /// and where the picture beneath it stands — null where it is looked
+  /// through at none, and over a frame that came after the one that lies
+  /// beneath marked: the hole would show the one before.
+  ({PlaceBeneath place, (int, int) spot})? get lookedThroughAt =>
+      _lookedThrough == shownAsked
+      ? BeneathTheWindow.lookedThroughAt(this)
+      : null;
 
   /// What the target the frame begun last was drawn on holds of it, as who
   /// drew it said ([GpuSurface.kept]) — that frame's, the one
@@ -530,14 +614,9 @@ sealed class ScreenTexture with _DrawsAhead {
   ({
     void Function(GpuSurface next) draw,
     Object? drawnFor,
-    (int, int)? beneath,
+    PlaceBeneath? beneath,
   })?
   _beginning;
-
-  /// Whether the frame being begun is drawn on the very surface the one up
-  /// is: beneath the window both, where what is seen is a copy
-  /// ([GpuUnder.show]) and Flutter reads neither.
-  bool get _onTheOneUp => _beginning?.beneath != null && shownBeneath != null;
 
   /// Told once a frame the GPU finished is up — and whether another was
   /// asked for meanwhile: that one is drawn where it is asked for again
@@ -575,9 +654,9 @@ sealed class ScreenTexture with _DrawsAhead {
   /// screen names it (`_RenderGridScreen._layAt`); the canvas keeps the law
   /// above.
   ///
-  /// WHERE [beneath] IS NAMED, THE FRAME IS SEEN BENEATH THE WINDOW, its
-  /// corner at that pixel of the window's ([BeneathTheWindow], which says
-  /// whether one can be) — from the compositor's next frame on, whatever
+  /// WHERE [beneath] IS NAMED, THE FRAME IS SEEN BENEATH THE WINDOW, at
+  /// that place ([BeneathTheWindow], which says whether one can be) — from
+  /// the compositor's next frame on, whatever
   /// the app's frames do. All else is as it was: one at a time, up once the
   /// GPU has finished it, and Flutter shows the one before till then.
   void present(
@@ -585,7 +664,7 @@ sealed class ScreenTexture with _DrawsAhead {
     Object? drawnFor,
     Future<void> Function(Future<void> done)? upTogether,
     Duration? upWithin,
-    (int, int)? beneath,
+    PlaceBeneath? beneath,
   }) {
     assert(
       upWithin == null || upTogether == null,
@@ -595,7 +674,7 @@ sealed class ScreenTexture with _DrawsAhead {
     _beginning = (draw: draw, drawnFor: drawnFor, beneath: beneath);
     final bool began;
     try {
-      if (_frames.laying == null && !_onTheOneUp && !_surfaceTaken()) {
+      if (_frames.laying == null && !_surfaceTaken()) {
         // None Flutter is done reading: it is drawn where it is asked for
         // again, once one is — told as a frame up behind ([putUp]).
         return;
@@ -754,6 +833,9 @@ sealed class ScreenTexture with _DrawsAhead {
   /// What was drawn last is what Flutter shows — or what is seen beneath
   /// the window ([shownBeneath]), Flutter showing none of it.
   void _show();
+
+  /// Flutter shows the frame up ([risesFromBeneath]).
+  void _showTheOneUp();
 
   /// Whether a frame has been presented: till one is, [textureId] shows
   /// nothing drawn.
@@ -1001,6 +1083,9 @@ final class _AlternatedTextures extends ScreenTexture {
   /// The surface the next frame is drawn on ([_surfaceTaken]).
   int _next = 0;
 
+  /// The surface the frame up is on.
+  int _up = 0;
+
   @override
   ValueListenable<int> get textureId => _shown;
 
@@ -1026,13 +1111,18 @@ final class _AlternatedTextures extends ScreenTexture {
   @override
   void _show() => _showOn(_next);
 
+  @override
+  void _showTheOneUp() => _showOn(_up);
+
   void _showOn(int surface) {
-    if (shownBeneath == null) {
+    final byFlutter = shownBeneath == null;
+    if (byFlutter) {
       final texture = _textures[surface];
       texture.show(0);
       _shown.value = texture.id;
     }
-    _turns.shown(surface, _framesBegun);
+    _up = surface;
+    _turns.shown(surface, _framesBegun, byFlutter: byFlutter);
   }
 
   /// The surface held for the frame drawn ahead ([ScreenTurns.hold]).
@@ -1168,8 +1258,9 @@ final class _SurfaceTexture extends ScreenTexture {
   final List<int> _shownBy;
   final ValueNotifier<int> _id;
 
-  /// Which of [_surfaces] the frame drawn last is on.
+  /// Which of [_surfaces] the frame drawn last is on, and which the one up.
   int _turn = 0;
+  int _up = 0;
 
   @override
   ValueListenable<int> get textureId => _id;
@@ -1187,19 +1278,10 @@ final class _SurfaceTexture extends ScreenTexture {
 
   @override
   void _draw(void Function(GpuSurface next) draw) {
-    if (_onTheOneUp) {
-      _framesDrawn += 1;
-      draw(_surfaces[_turn]);
-      return;
-    }
     // In turn, past the one a frame ahead is on and the one up — a frame
     // drawn ahead goes up out of the turn —, as the app's turn passes them
     // (`ScreenTurns._pick`): on one surface, that one.
-    final up = shownBeneath != null
-        ? _turn
-        : showsAFrame
-        ? _shownBy.indexOf(_id.value)
-        : null;
+    final up = showsAFrame ? _up : null;
     var turn = _framesDrawn % _surfaces.length;
     for (var passed = 1; passed < _surfaces.length; passed += 1) {
       if (turn != _aheadTurn && turn != up) {
@@ -1214,10 +1296,14 @@ final class _SurfaceTexture extends ScreenTexture {
 
   @override
   void _show() {
+    _up = _turn;
     if (shownBeneath == null) {
-      _id.value = _shownBy[_turn];
+      _showTheOneUp();
     }
   }
+
+  @override
+  void _showTheOneUp() => _id.value = _shownBy[_up];
 
   /// The surface the frame drawn ahead is on: the one after the frame
   /// drawn last, where there is another.
@@ -1240,7 +1326,7 @@ final class _SurfaceTexture extends ScreenTexture {
   void _showAhead() {
     _turn = _aheadTurn!;
     _aheadTurn = null;
-    _id.value = _shownBy[_turn];
+    _show();
   }
 
   @override

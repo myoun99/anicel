@@ -129,7 +129,7 @@ const ledger = <String, Why>{
   // The blend mode's ▲▼ by the opacity bar (I-203): a step of the blend
   // mode of the row they stand on.
   'timeline/timeline_layer_controls_row.dart | '
-          "'\$keyPrefix-layer-blend-step-\$way-\${layer.id}'":
+          "'\${widget.keyPrefix}-layer-blend-step-\$way-\${widget.layer.id}'":
       Why.aRow,
   // The buttons at the end of a name (F-409: one button since): the link
   // badge, a reference row's file and a camera's path — one line, as the

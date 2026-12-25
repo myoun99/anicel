@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../../models/key_range_shift.dart'
     show FrameStretch, frameStretched;
-import '../../../models/layer_effect.dart';
 import '../../../models/timeline_frame_range.dart';
 import '../../timeline/property_lane_model.dart'
     show LaneKeyLandings, LaneKeyValues;
@@ -46,6 +45,11 @@ LaneEdit? laneSpanKeysMovedOn(
   return blocked ? null : edit;
 }
 
+/// The lanes a verb acts on for a span of a row's (`LaneVerbs
+/// .laneVerbTargets`).
+typedef LaneVerbTargets =
+    List<String> Function(List<String> spanLaneIds, {LaneEditSubject? on});
+
 /// The lanes a MOVE of [span] carries on [row] — every lane it spans, a
 /// group header standing for its members ([laneVerbTargets]) — or null
 /// when it holds no key there, so nothing would move.
@@ -57,18 +61,9 @@ LaneEdit? laneSpanKeysMovedOn(
 List<String>? laneIdsAMoveCarries(
   LaneEditSubject row,
   TimelineLaneSelection span, {
-  required List<String> Function(
-    List<String> spanLaneIds, {
-    List<LayerEffect> effects,
-    bool apart,
-  })
-  laneVerbTargets,
+  required LaneVerbTargets laneVerbTargets,
 }) {
-  final laneIds = laneVerbTargets(
-    span.spanLaneIds,
-    effects: row.effects,
-    apart: row.transformTrack.halves != null,
-  );
+  final laneIds = laneVerbTargets(span.spanLaneIds, on: row);
   return rowLaneHomesKeyedWhere(rowLaneHomes(row, laneIds), span.contains)
       ? laneIds
       : null;
@@ -139,12 +134,7 @@ class LaneRangeMoveDrag {
   static LaneRangeMoveDrag? begin({
     required TimelineLaneSelection selection,
     required LaneEditSubject subject,
-    required List<String> Function(
-      List<String> spanLaneIds, {
-      List<LayerEffect> effects,
-      bool apart,
-    })
-    laneVerbTargets,
+    required LaneVerbTargets laneVerbTargets,
     required ValueNotifier<TimelineDragPreview?> preview,
     required ValueNotifier<TimelineLaneSelection?> selectionChannel,
     required LaneValuesWrite write,

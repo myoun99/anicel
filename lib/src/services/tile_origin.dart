@@ -28,6 +28,19 @@ Offset tileCoordOriginOffset(TileCoord coord, int tileSize) => Offset(
   (coord.y * tileSize).toDouble(),
 );
 
+/// The squares of [side] that [rect] meets, whole — one's corner at zero, as
+/// a grid of tiles lies.
+Rect squaresMet(Rect rect, double side) {
+  double down(double edge) => (edge / side).floorToDouble() * side;
+  double up(double edge) => (edge / side).ceilToDouble() * side;
+  return Rect.fromLTRB(
+    down(rect.left),
+    down(rect.top),
+    up(rect.right),
+    up(rect.bottom),
+  );
+}
+
 /// The canvas-space bounds of the tiles at [coords] on a [tileSize] grid, or
 /// null when there are none. Integer-aligned by construction.
 ///

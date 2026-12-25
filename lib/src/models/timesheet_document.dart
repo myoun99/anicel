@@ -1007,9 +1007,11 @@ class TimesheetDocument {
   /// camera moves along ([cameraMoves], I-73 ⑤) a line from its key to the
   /// next with its move's name — on the stretch's rows with their place in
   /// it, as an instruction column carries a span's name, to be written once
-  /// on its middle row (「타임시트 CAM 첫 칸에도 같은 이름」). The key that
-  /// ends a stretch begins the next, so it carries the next one. A key's
-  /// row writes the key as every surface does ([TimesheetCell.keyLabel]).
+  /// on its middle row (「타임시트 CAM 첫 칸에도 같은 이름」) — and once to a
+  /// move that runs on through a key ([cameraMovesWorded]), whose own row
+  /// stays the key's. The key that ends a stretch begins the next, so it
+  /// carries the next one. A key's row writes the key as every surface does
+  /// ([TimesheetCell.keyLabel]).
   ///
   /// 🗣️유저 2026-12-01: 「카메라지시란에 6f랑 15f랑 선이 이어져있거든?
   /// 멈춘구간은 선 안긋도록」 · 「타임라인행도 끊도록 통일하자」 — a stretch
@@ -1032,11 +1034,16 @@ class TimesheetDocument {
         );
       }
     }
-    for (final move in cameraMoves(cut.camera.track)) {
-      if (move.to >= rowCount) {
-        continue; // Its line is not on the sheet either.
-      }
-      final word = cameraMoveWord(move, (id) => defById?.call(id));
+    final moves = [
+      for (final move in cameraMoves(cut.camera.track))
+        // Past the sheet's rows, its line is not on the sheet either.
+        if (move.to < rowCount) move,
+    ];
+    final worded = cameraMovesWorded(moves, cut.camera.track);
+    for (final move in moves) {
+      final word = worded.contains(move)
+          ? cameraMoveWord(move, (id) => defById?.call(id))
+          : null;
       for (var row = move.from; row < move.to; row += 1) {
         cells[row] = TimesheetCell(
           row == move.from ? cells[row].kind : TimesheetCellKind.cameraSpan,

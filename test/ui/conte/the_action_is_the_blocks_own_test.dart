@@ -83,10 +83,10 @@ void main() {
     );
     addTearDown(session.dispose);
 
-    session.storyboardCursor.setStoryboardCellAction(
+    session.conteWords.write(
       cutId: const CutId('1'),
       cellIndex: 0,
-      action: 'ハヤト走る',
+      words: 'ハヤト走る',
     );
 
     Layer conteRow(String id) => storyboardLayerForCut(

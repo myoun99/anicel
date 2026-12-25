@@ -995,7 +995,7 @@ void main() {
           camera: CutCamera(
             keyframes: {
               2: CameraPose(center: CanvasPoint(x: 0, y: 0)),
-              6: CameraPose(center: CanvasPoint(x: 5, y: 5), zoom: 2),
+              6: CameraPose(center: CanvasPoint(x: 5, y: 5), scale: 0.5),
             },
           ),
         ),

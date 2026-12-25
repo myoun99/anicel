@@ -96,7 +96,7 @@ void main() {
 
     session.selectFrameIndex(6);
     session.camera.setCameraKeyframeAtCurrentFrame(
-      CameraPose(center: CanvasPoint(x: 10, y: 10), zoom: 1.5),
+      CameraPose(center: CanvasPoint(x: 10, y: 10), scale: 1.5),
     );
     await tester.pumpAndSettle();
 

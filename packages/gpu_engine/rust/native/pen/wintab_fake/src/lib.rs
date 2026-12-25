@@ -57,8 +57,9 @@ pub const PACKET_DATA: usize = 26;
 pub const PACKET_MODE: usize = 27;
 pub const MOVE_MASK: usize = 28;
 
-/// The words of [`Context`] the pen reads: where it lays its packets, x then
-/// y.
+/// The words of [`Context`] the pen reads: how far the tablet's own range
+/// goes, and where the driver lays its packets, x then y.
+pub const IN_EXTENT: usize = 34;
 pub const OUT_ORIGIN: usize = 37;
 pub const OUT_EXTENT: usize = 40;
 
@@ -79,6 +80,9 @@ pub struct Script {
     pub context: Context,
     /// Whether WTOpen gives a context.
     pub opens: bool,
+    /// Whether WTOpen lays its packets by its own output, whatever it was
+    /// asked, and says so in the context it was handed.
+    pub keeps_its_output: bool,
     /// The normal-pressure axis, and whether the device declares it.
     pub has_pressure: bool,
     pub pressure: Axis,
@@ -129,6 +133,7 @@ impl Script {
         has_context: false,
         context: Context([0; 53]),
         opens: false,
+        keeps_its_output: false,
         has_pressure: false,
         pressure: Axis { min: 0, max: 0, units: 0, resolution: 0 },
         has_orientation: false,
@@ -249,6 +254,14 @@ pub unsafe extern "system" fn WTOpenW(window: isize, context: *mut Context, enab
         // SAFETY: the caller's contract.
         played.seen.context = unsafe { context.read_unaligned() };
         played.seen.enable = enable;
+        if played.script.keeps_its_output {
+            let mut took = played.seen.context;
+            for word in [OUT_ORIGIN, OUT_ORIGIN + 1, OUT_EXTENT, OUT_EXTENT + 1] {
+                took.0[word] = played.script.context.0[word];
+            }
+            // SAFETY: the caller's contract.
+            unsafe { context.write_unaligned(took) };
+        }
         if played.script.opens { HANDLE } else { 0 }
     })
 }

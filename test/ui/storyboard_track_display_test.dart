@@ -138,16 +138,19 @@ void main() {
       final trackId = session.selectedTrackId;
       final steps = session.historyManager.undoCount;
 
-      session.cutCommandCoordinator.updateTrackDisplay(
-        trackId: trackId,
-        fxEnabled: true,
-      );
+      void write({required bool fxEnabled}) =>
+          session.cutCommandCoordinator.updateTrackFx(
+            trackId,
+            (now) => (
+              effects: now.effects,
+              burnIn: now.burnIn,
+              fxEnabled: fxEnabled,
+            ),
+          );
+      write(fxEnabled: true);
       expect(session.historyManager.undoCount, steps, reason: 'ON over ON');
 
-      session.cutCommandCoordinator.updateTrackDisplay(
-        trackId: trackId,
-        fxEnabled: false,
-      );
+      write(fxEnabled: false);
       expect(
         session.historyManager.undoCount,
         steps + 1,

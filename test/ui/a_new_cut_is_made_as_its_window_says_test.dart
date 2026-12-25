@@ -22,7 +22,7 @@ import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../helpers/app_shortcuts.dart';
 import '../helpers/home_page_probes.dart';
-import '../helpers/number_pad_keyboard.dart';
+import '../helpers/number_box.dart';
 
 /// 🗣️I-100 (유저 2026-10-14): 「새 컷 만들때, 지금 현재컷? 기준으로 크기
 /// 정하는데, 그게아니라 앞으로는 컷 만들기 버튼 누르면 컷 생성창 열려서,
@@ -253,8 +253,8 @@ void main() {
     testWidgets('a size typed is the size made', (tester) async {
       final session = await pump(tester);
       await pressPlus(tester);
-      await typeInTheCell(tester, 'new-cut-width-field', '1000');
-      await typeInTheCell(tester, 'new-cut-height-field', '500');
+      await typeInTheBox(tester, 'new-cut-width-field', '1000');
+      await typeInTheBox(tester, 'new-cut-height-field', '500');
       await tester.pump();
       await confirm(tester);
 
@@ -304,7 +304,7 @@ void main() {
     ) async {
       final session = await pump(tester);
       await pressPlus(tester);
-      await typeInTheCell(tester, 'new-cut-width-field', '0');
+      await typeInTheBox(tester, 'new-cut-width-field', '0');
       await tester.pump();
       expect(
         tester.widget<ButtonStyleButton>(byKey('new-cut-ok-button')).onPressed,
@@ -317,7 +317,7 @@ void main() {
       expect(byKey('new-cut-dialog'), findsOneWidget);
       expect(session.activeTrack.cuts, hasLength(1));
 
-      await typeInTheCell(tester, 'new-cut-width-field', '800');
+      await typeInTheBox(tester, 'new-cut-width-field', '800');
       await tester.pump();
       await confirm(tester);
       expect(
@@ -409,7 +409,7 @@ void main() {
         );
         expect(field(tester, 'new-cut-text-field').text, '2');
         for (final key in ['new-cut-width-field', 'new-cut-height-field']) {
-          expect(theCellIsLive(tester, key), isFalse);
+          expect(theBoxIsLive(tester, key), isFalse);
         }
         expect(
           (

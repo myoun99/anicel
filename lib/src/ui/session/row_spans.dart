@@ -4,7 +4,7 @@ import '../../models/layer_id.dart';
 import '../../models/timeline_frame_range.dart' show rowBlockLanes;
 import '../../models/range_snap.dart';
 import '../../models/timeline_row_address.dart';
-import '../../models/track_conte_row.dart' show trackConteRowOf;
+import '../../models/track_conte_words_row.dart' show conteRowLyingOn;
 import '../../models/track_frame_axis.dart';
 import '../../models/track_id.dart';
 import '../../services/playback/playback_frame_mapping.dart';
@@ -104,7 +104,7 @@ class RowSpans {
       }
       return (startFrame: first!, endFrameExclusive: lastExclusive);
     }
-    final layer = _trackSe.trackSeAnywhere(layerId)?.layer;
+    final layer = _blockRowOf(layerId);
     if (layer == null) {
       return null;
     }
@@ -122,6 +122,20 @@ class RowSpans {
     }
     return (startFrame: first, endFrameExclusive: lastExclusive);
   }
+
+  /// The row of blocks [layerId] names on its own track, as the rail shows
+  /// it: the cuts' conte on the track's axis for a conte row and the words
+  /// row ([conteRowLyingOn]), and an S row's own layer — resolved on the
+  /// row's OWN track: the active-track lookup left every unselected track's
+  /// sounds snapless. Null for the transition row, whose blocks are spans.
+  Layer? _blockRowOf(LayerId layerId) => switch (conteRowLyingOn(layerId)) {
+    (:final trackId, :final seat) => trackConteRowShown(
+      trackId,
+      _projectSettings.axisForTrack(trackId).entries,
+      seat: seat,
+    ),
+    null => _trackSe.trackSeAnywhere(layerId)?.layer,
+  };
 
   /// "Where does this row's blocks live" as snap lanes — none for a row
   /// that has none to snap to. The cut row's are its cuts; every other
@@ -145,14 +159,9 @@ class RowSpans {
         // 자유롭게 선택되버리는데」). ↩️It read each cut's row as STORED, and
         // a synced row stores no timeline — its panels are the conte's, as
         // the cut shows it: the sweep found none to snap to.
-        if (trackConteRowOf(layerId) case (:final seat, :final trackId)) {
-          return rowBlockLanes(
-            trackConteRowShown(trackId, axis.entries, seat: seat),
-          );
-        }
-        // Resolved on the row's OWN track: the active-track lookup left
-        // every unselected track's sounds snapless.
-        final layer = _trackSe.trackSeAnywhere(layerId)?.layer;
+        //
+        // The words row snaps to the conte's panels, which its blocks are.
+        final layer = _blockRowOf(layerId);
         if (layer != null) {
           return rowBlockLanes(layer);
         }

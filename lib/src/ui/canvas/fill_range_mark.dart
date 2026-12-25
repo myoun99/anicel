@@ -47,7 +47,8 @@ final class FillRangeMark {
 
   /// The range as the engine marks it (`GpuPlan.mark`): 255 on each pixel
   /// [outline] holds and 0 elsewhere, over the range's box in the row's
-  /// space — the mask the checker is laid under (flip lane ⓐ-3).
+  /// space — the mask the checker is laid under (flip lane ⓐ-3) —, and how
+  /// far past that it is whole ([FloodFillRegion.reach]).
   final FloodFillRegion cover;
 
   /// How far the checker is pushed from the row's origin, in the row's

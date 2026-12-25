@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/services/import/import_layer_spot.dart';
@@ -199,6 +200,37 @@ void main() {
       final row = cut.layers.firstWhere((layer) => layer.name == name);
       expect(row.folderId, isNull, reason: name);
     }
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a cut made for a bundle is of the size said of it, and not the '
+      'document\'s — its stack bare in it all the same', (tester) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    const said = CanvasSize(width: 20, height: 12);
+    await tester.runAsync(() async {
+      final path = await writePsd();
+      return s.importDoors.importPsdExpanded(
+        path: path,
+        destination: ImportDestination.newCut,
+        spot: const NewCutOfASizeSpot(said),
+      );
+    });
+
+    final cut = s.repository.requireProject().tracks.first.cuts.firstWhere(
+      (cut) => cut.name == 'BG_a12',
+    );
+    expect(cut.canvasSize, said);
+    final under = cut.layers.firstWhere((layer) => layer.name == 'under');
+    expect(under.folderId, isNull);
+    expect(
+      s.renderCaches.brushFrameStore
+          .bakedSurfaceOrNull(
+            s.brushFrameKeyForCut(cut, under.id, under.frames.single.id),
+          )
+          ?.canvasSize,
+      said,
+    );
     await tester.pumpAndSettle();
   });
 

@@ -1,0 +1,42 @@
+// Grain over one straight pixel by where it lies: each colour thrown up or
+// down by a number of its own, any as likely as another — fx Noise, After
+// Effects' own (🔬AE 2027, 20 of it over greys and 32,768 colours,
+// 2026-12-23, card levels-shadow-and-choker-join-the-fx-list).
+//
+// ⛔NO GRAIN IS DEFINED HERE — the app makes its words from the effect
+// (`ColorNoise`); this runs them. They are three, which its host reads
+// through
+//   fn law_word(at: u32) -> u32
+// :
+//   0  the frame it is thrown for: another frame, other numbers
+//   1  how far the highest throw lies from the lowest, of 65535: half of it
+//      up, half down
+//   2  each channel by a number of its own (1), or all three by red's (0)
+//
+// It throws no farther than black or white, and a pixel keeps its alpha:
+// what is clear stays clear.
+//
+// 🚨INTEGERS ALONE, AND STEP FOR STEP WITH THE APP'S `ColorNoise.through`,
+// which reads the eyedropper's one pixel by the same words — so a pixel is
+// thrown alike whoever draws it, whenever, on any device: what is redrawn
+// under a stroke is what lay there, and a frame made ahead is the one the
+// pen stands on.
+//
+// Needs effects/drawn.wgsl and blend/blend.wgsl.
+
+fn noise_thrown(value: u32, drawn: u32) -> u32 {
+  let wide = law_word(1u);
+  let to = i32(value + blend_mul(drawn >> 16u, wide)) - i32(wide / 2u);
+  return u32(clamp(to, 0, i32(W_ONE)));
+}
+
+fn noise_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
+  let drawn = drawn_numbers(vec3<u32>(vec2<u32>(at), law_word(0u)));
+  let each = law_word(2u) != 0u;
+  return vec4<u32>(
+    noise_thrown(pixel.x, drawn.x),
+    noise_thrown(pixel.y, select(drawn.x, drawn.y, each)),
+    noise_thrown(pixel.z, select(drawn.x, drawn.z, each)),
+    pixel.w,
+  );
+}

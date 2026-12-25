@@ -25,27 +25,41 @@
 #   v3 (v2 + splitting on `"` to reach inside the JSON) turned every quoted
 #      string in the command into a command position, so a shell one-liner
 #      that merely QUOTED the words was refused again.
-# The fix is to stop guessing at the text and take the field: pull
-# `.tool_input.command` out, unescape it, and split that on shell separators
-# alone. `jq` is not on PATH in this environment, hence sed.
+# The fix is to stop guessing at the text and take the field, and to read it
+# as the shell does (hook_reads.sh's shell_walk, as guard_bare_cd.sh).
+# ↩️v4 cut the field out with sed, to the payload's last quote, and split it
+# at `;`, `|` and `&`: a call carries a `description` after its command, so
+# a `git add .` that ended the command had a quote after its dot, and passed
+# (2026-12-24, found as this guard was read against the others).
 set -u
 
-payload=$(cat)
+here=${BASH_SOURCE[0]%/*}
+[ "$here" != "${BASH_SOURCE[0]}" ] || here=.
+. "$here/hook_reads.sh"
+read_payload
+# No refusal without the word and what makes it blanket, side by side.
+[[ $payload =~ add([[:space:]]|\\[nt])+(-A|--all|\.) ]] || exit 0
 
-# .tool_input.command -- greedy to the last quote, which can over-capture a
-# trailing field; harmless, since the tail is split and anchored the same way.
-cmd=$(printf '%s' "$payload" \
-  | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\(.*\)".*/\1/p')
-[ -z "$cmd" ] && exit 0
+blanket=$(awk "$READS_AWK"'
+# git, past its own options, told to `add` everything.
+function on_command(scope, n, words,    k) {
+  for (k = 1; k <= n; k++)
+    if (words[k] !~ /^[A-Za-z_][A-Za-z_0-9]*=/ && !prefix_word(words[k])) break
+  if (k > n || words[k] != "git") return
+  for (k++; k <= n && words[k] ~ /^-/; k++)
+    if (words[k] == "-C" || words[k] == "-c") k++
+  if (k >= n || words[k] != "add") return
+  if (words[k + 1] ~ /^(-A|--all|\.)$/) refused = "refuse"
+}
+BEGIN { RS = "\001" }
+{
+  text = payload_command()
+  if (NO_COMMAND) exit
+  shell_walk(text, "0", 0)
+  printf "%s", refused
+}' <<<"$payload")
 
-hit=$(printf '%s' "$cmd" \
-  | sed 's/\\n/\n/g; s/\\"/"/g' \
-  | tr ';|&' '\n\n\n' \
-  | sed 's/^[[:space:]]*//' \
-  | grep -E '^git\b' \
-  | grep -cE '\badd[[:space:]]+(-A\b|--all\b|\.([[:space:]]|$))')
+[ -z "$blanket" ] && exit 0
 
-[ "$hit" -eq 0 ] && exit 0
-
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hook_says.sh"
+. "$here/hook_says.sh"
 say_deny '⛔ 전체 스테이징(-A / --all / .)은 이 리포에서 금지입니다. 2026-08-23 에 이걸로 오타 파일 둘(`downs=2`·`seen=6783`)이 공개 리포에 커밋됐습니다(c72e6d01). 올릴 파일 경로를 직접 적으세요.'

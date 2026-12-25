@@ -69,7 +69,7 @@ void main() {
   }
 
   Future<PsdExpansion> expanded(
-    CanvasSize canvas,
+    CanvasSize? canvas,
     MediaFitMode fit, {
     bool newCut = false,
   }) async => (await readPsdExpansion(
@@ -158,14 +158,28 @@ void main() {
       'engine copies of it — and the engine runs nothing', (tester) async {
     await tester.runAsync(() async {
       final runs = debugLayRuns;
-      final ours = await expanded(
-        const CanvasSize(width: 1, height: 1),
-        MediaFitMode.none,
-        newCut: true,
-      );
+      final ours = await expanded(null, MediaFitMode.none, newCut: true);
       expect(debugLayRuns, runs);
       expect(ours.canvas, document);
       await expectEngineLaid(ours, document, MediaFitMode.none);
+    });
+  });
+
+  testWidgets('🎯a cut of its own said another size is laid at that: its '
+      'layers unwrapped still, each about the middle', (tester) async {
+    await tester.runAsync(() async {
+      const canvas = CanvasSize(width: 211, height: 133);
+      final ours = await expanded(canvas, MediaFitMode.none, newCut: true);
+      expect(ours.canvas, canvas);
+      expect(ours.layers.any((layer) => layer.name == 'stack.psd'), isFalse);
+      final joined = await expanded(canvas, MediaFitMode.none);
+      for (final (index, cel) in ours.cels.indexed) {
+        expect(
+          cel.surface.tiles.keys,
+          joined.cels[index].surface.tiles.keys,
+          reason: 'laid as in a cut of that size that was there',
+        );
+      }
     });
   });
 

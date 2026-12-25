@@ -104,6 +104,7 @@ const _builtOnlyOutsideTests = <String, String>{
   'audio_sync_settings.json': 'HomePage, _unlessTesting',
   'camera_look_settings.json': 'HomePage, _unlessTesting',
   'camera_path_settings.json': 'HomePage, _unlessTesting',
+  'canvas_scrollbar_settings.json': 'HomePage, _unlessTesting',
   'color_palette.json': 'HomePage, _unlessTesting',
   'frame_count_settings.json': 'HomePage, _unlessTesting',
   'fx_path_settings.json': 'HomePage, _unlessTesting',

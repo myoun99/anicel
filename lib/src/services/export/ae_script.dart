@@ -1,4 +1,8 @@
+import 'dart:collection' show SplayTreeSet;
+import 'dart:math' as math;
+
 import '../../core/collection_equality.dart';
+import '../../core/neighbour_pairs.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/mask_outline.dart' show MaskMode;
 import '../../models/project_frame_rate.dart';
@@ -616,10 +620,9 @@ class _AeScriptWriter {
 
   /// [channel] onto the property at [path] under layer [id] — match names,
   /// or an effect's place among the layer's: its one value, or keys — at
-  /// every frame for a spatial property ([everyFrame]), else only where a
-  /// line through the frames around bends, so the linear keys still give
-  /// every frame its own value. [said] writes a value as the property takes
-  /// it.
+  /// every frame for a spatial property ([everyFrame]), else only where the
+  /// linear keys would not give a frame its own value ([_keyedFrames]).
+  /// [said] writes a value as the property takes it.
   void _channel(
     String id,
     List<Object> path,
@@ -633,10 +636,9 @@ class _AeScriptWriter {
       return;
     }
     final frames = channel.frames!;
-    final kept = [
-      for (var frame = 0; frame < frames.length; frame += 1)
-        if (everyFrame || _bends(frames, frame)) frame,
-    ];
+    final kept = everyFrame
+        ? [for (var frame = 0; frame < frames.length; frame += 1) frame]
+        : _keyedFrames(frames);
     _out.writeln(
       '  keys($id, $at, [${kept.join(', ')}], '
       '[${[for (final frame in kept) said(frames[frame])].join(', ')}]);',
@@ -653,26 +655,78 @@ class _AeScriptWriter {
       : '[${value.map(formatAeNumber).join(', ')}]';
 }
 
-/// Whether [frames] needs a key at [frame] for linear keys to give every
-/// frame its value: the ends, and every frame its neighbours do not lie in
-/// a line with.
-bool _bends(List<List<double>> frames, int frame) {
-  if (frame == 0 || frame == frames.length - 1) {
-    return true;
-  }
-  final before = frames[frame - 1];
-  final at = frames[frame];
-  final after = frames[frame + 1];
-  // A path of other corners: no line goes between the two.
-  if (before.length != at.length || after.length != at.length) {
-    return true;
-  }
-  for (var i = 0; i < at.length; i += 1) {
-    if (((at[i] - before[i]) - (after[i] - at[i])).abs() > 1e-9) {
-      return true;
+/// How far from a frame's value the line between two linear keys may pass
+/// it, in the property's own unit — a percent, a degree, a pixel, a colour
+/// that runs to 1. No one sees it: a thousandth of a percent is a hundredth
+/// of a pixel at the edge of a 2000px picture, of a colour a quarter of an
+/// 8-bit level.
+///
+/// ↩️1e-9, asked of three frames in a row: a straight zoom an older build
+/// saved — its picture's size keyed, where a camera is its frame's — plays
+/// to 3e-4 of a percent as it did, and left with a key on every frame
+/// (card `a-straight-zoom-leaves-for-after-effects-with-a-key-on-every-frame`,
+/// 2026-12-24).
+const double _besideItsLine = 1e-3;
+
+/// The frames of [frames] that need a key for linear keys to give every
+/// frame its value: the ends, both sides of where a path comes to other
+/// corners — no line goes between the two — and between two that do, the
+/// one farthest from their line, as long as that is off it by more than
+/// [_besideItsLine].
+///
+/// Asked of the line between the keys, not of a frame and the two beside
+/// it: a slow curve bends by nothing at any one frame, and is far off its
+/// line at the middle.
+List<int> _keyedFrames(List<List<double>> frames) {
+  final keyed = SplayTreeSet<int>.of([
+    0,
+    for (var frame = 1; frame < frames.length; frame += 1)
+      if (frames[frame].length != frames[frame - 1].length) ...[
+        frame - 1,
+        frame,
+      ],
+    frames.length - 1,
+  ]);
+  final open = neighbourPairs(keyed.toList()).toList();
+  while (open.isNotEmpty) {
+    final (from, to) = open.removeLast();
+    var farthest = _besideItsLine;
+    int? bends;
+    for (var frame = from + 1; frame < to; frame += 1) {
+      final off = _offTheLine(frames, from: from, to: to, at: frame);
+      if (off > farthest) {
+        farthest = off;
+        bends = frame;
+      }
+    }
+    if (bends != null) {
+      keyed.add(bends);
+      open
+        ..add((from, bends))
+        ..add((bends, to));
     }
   }
-  return false;
+  return keyed.toList();
+}
+
+/// How far the value [at] a frame is from the line between those of [from]
+/// and [to], on the number it is the farthest on.
+double _offTheLine(
+  List<List<double>> frames, {
+  required int from,
+  required int to,
+  required int at,
+}) {
+  final start = frames[from];
+  final value = frames[at];
+  final end = frames[to];
+  final share = (at - from) / (to - from);
+  var farthest = 0.0;
+  for (var i = 0; i < value.length; i += 1) {
+    final onTheLine = start[i] + (end[i] - start[i]) * share;
+    farthest = math.max(farthest, (value[i] - onTheLine).abs());
+  }
+  return farthest;
 }
 
 /// [text] as a script string literal, ASCII alone ([writeAeScript]).

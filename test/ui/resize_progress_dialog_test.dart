@@ -24,7 +24,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/files_written_under.dart';
-import '../helpers/number_pad_keyboard.dart';
+import '../helpers/number_box.dart';
 import '../helpers/panel_finders.dart';
 import 'flyout_test_helpers.dart' show flyoutOwnerByItemKey;
 
@@ -59,9 +59,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await typeInTheCell(tester, 'canvas-size-width-field', '1280');
+    await typeInTheBox(tester, 'canvas-size-width-field', '1280');
     await tester.pump();
-    await typeInTheCell(tester, 'canvas-size-height-field', '720');
+    await typeInTheBox(tester, 'canvas-size-height-field', '720');
     // The confirm action pops the request CAPTURED AT BUILD — a real
     // keystroke rebuilds per onChanged, so the frame between entry and
     // press exists for a hand too.
@@ -142,9 +142,9 @@ void main() {
       find.byKey(const ValueKey<String>('resize-cut-canvas-button')),
     );
     await tester.pumpAndSettle();
-    await typeInTheCell(tester, 'canvas-size-width-field', '1280');
+    await typeInTheBox(tester, 'canvas-size-width-field', '1280');
     await tester.pump();
-    await typeInTheCell(tester, 'canvas-size-height-field', '720');
+    await typeInTheBox(tester, 'canvas-size-height-field', '720');
     await tester.pump();
     await tester.tap(
       find.byKey(const ValueKey<String>('canvas-size-confirm-button')),

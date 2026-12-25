@@ -53,7 +53,7 @@ Float64List fxPluginValuesOf(
       case EffectParameterUnit.color:
         values.setAll(at, FxPluginDescription.channelsOf(value.toInt()));
       case EffectParameterUnit.point:
-        final point = effectPointOnPaper(effect.points[spec.id], paper);
+        final point = effect.pointOnPaper(spec.id, paper);
         values
           ..[at] = point.x
           ..[at + 1] = point.y;

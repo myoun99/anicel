@@ -224,7 +224,7 @@ class _PanelBuild {
       cover: state._floorCover,
       onFloor: state._onFloor,
       lane: state._panbarLane,
-      panbars: state.widget.panbars,
+      panbars: state._panbars,
       pill: state.widget.pill,
       leftRailBand: floor?.leftRailBand,
       rightRailBand: floor?.rightRailBand,

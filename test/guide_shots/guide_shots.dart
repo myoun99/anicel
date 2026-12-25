@@ -31,6 +31,7 @@ import 'package:flutter/rendering.dart'
     show ContainerLayer, RenderBox, RenderRepaintBoundary, TextureLayer;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/point_bounds.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/app_language.dart';
@@ -60,6 +61,7 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
+import 'package:anicel/src/ui/camera/camera_frame_overlay.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/effective_device_pixel_ratio.dart';
@@ -366,59 +368,26 @@ Size windowOf(WidgetTester tester) =>
 
 // ─────────────────────────────── drawing
 
-/// The paper's rect on screen: the one big white block inside the canvas
-/// the panels leave visible, found in a capture of the window.
+/// The paper's rect on screen: what the camera's frame shows of it, as the
+/// canvas lays that frame.
+///
+/// ↩️It was looked for in a capture, as the one big white block: a folder
+/// opened as a cut of its own brings its background with it, and the pen
+/// drew nothing there (12-24).
 late Rect paper;
 
-Future<void> findPaper(WidgetTester tester) async {
-  final visible = visibleCanvasRect(tester);
-  await tester.runAsync(() async {
-    final image = await _capture(tester);
-    final data = (await image.toByteData(
-      format: ui.ImageByteFormat.rawRgba,
-    ))!;
-    bool white(int x, int y) {
-      final i = (y * image.width + x) * 4;
-      return data.getUint8(i) == 255 &&
-          data.getUint8(i + 1) == 255 &&
-          data.getUint8(i + 2) == 255;
-    }
-
-    final x0 = visible.left.ceil();
-    final x1 = visible.right.floor();
-    final y0 = visible.top.ceil();
-    final y1 = visible.bottom.floor();
-    var minX = 1 << 30;
-    var minY = 1 << 30;
-    var maxX = -1;
-    var maxY = -1;
-    for (var y = y0; y < y1; y++) {
-      var run = 0;
-      for (var x = x0; x < x1; x++) {
-        if (white(x, y)) run++;
-      }
-      if (run > 120) {
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-    for (var x = x0; x < x1; x++) {
-      var run = 0;
-      for (var y = minY; y <= maxY; y++) {
-        if (white(x, y)) run++;
-      }
-      if (run > (maxY - minY) ~/ 2) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-      }
-    }
-    paper = Rect.fromLTRB(
-      minX.toDouble(),
-      minY.toDouble(),
-      maxX + 1.0,
-      maxY + 1.0,
-    );
-  });
+void findPaper(WidgetTester tester) {
+  final onCanvas = inMainCanvas(find.byType(CameraFrameOverlay));
+  final frame = tester.widget<CameraFrameOverlay>(onCanvas);
+  final box = tester.renderObject<RenderBox>(onCanvas);
+  paper = pointsBounds([
+    for (final corner in cameraFrameCornersInViewport(
+      pose: frame.pose,
+      cameraFrameSize: frame.cameraFrameSize,
+      viewport: frame.viewport,
+    ))
+      box.localToGlobal(corner),
+  ]);
 }
 
 /// Fits the paper to the canvas and finds it — at frame 10 of the cut, where
@@ -427,7 +396,7 @@ Future<void> fitCanvas(WidgetTester tester) async {
   sessionOf(tester).selectFrameIndex(10);
   await tester.tap(inMainCanvas(byKey('canvas-viewport-fit')));
   await settleReal(tester, 4);
-  await findPaper(tester);
+  findPaper(tester);
 }
 
 /// A pen stroke through [points], given as fractions of the paper (0..1),
@@ -563,7 +532,7 @@ Project sampleProject(AppLanguage language) {
     camera: CutCamera(
       keyframes: {
         0: CameraPose(center: CanvasPoint(x: 960, y: 540)),
-        23: CameraPose(center: CanvasPoint(x: 960, y: 540), zoom: 1.25),
+        23: CameraPose(center: CanvasPoint(x: 960, y: 540), scale: 0.8),
       },
     ),
     layers: [

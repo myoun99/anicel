@@ -37,7 +37,10 @@
 # settings entry that passes it.
 set -u
 
-payload=$(cat)
+here=${BASH_SOURCE[0]%/*}
+[ "$here" != "${BASH_SOURCE[0]}" ] || here=.
+. "$here/hook_reads.sh"
+read_payload
 
 # Fast path, no subprocesses: almost every prompt leaves here.
 case "$payload" in
@@ -67,7 +70,7 @@ esac
 
 MEM="${1:-}"
 [ -d "$MEM" ] || exit 0
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hook_says.sh"
+. "$here/hook_says.sh"
 LEGACY="$MEM/.autorun"
 if [ -n "$sid" ]; then
   FLAG="$MEM/.autorun.$sid"

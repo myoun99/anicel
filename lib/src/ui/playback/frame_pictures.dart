@@ -285,8 +285,9 @@ final class _CelsStamp {
 /// Whether every frame's key kept is checked against its tree stacked anew
 /// as it is handed out ([FramePictures.treeStamp]) — the test suite's
 /// (`flutter_test_config.dart`): an input of the tree that moves past the
-/// stamp throws there, in whichever test moves it.
-@visibleForTesting
+/// stamp throws there, in whichever test moves it. And whether each frame a
+/// run names by an earlier one is checked to show what that one does
+/// ([FramePictures.isOnePicture]).
 bool debugCheckFrameStanding = false;
 
 /// The line the nodes of a frame a canvas stands on are held on
@@ -918,6 +919,12 @@ class FramePictures implements PlaybackPictures {
     }
     return true;
   }
+
+  /// Whether [a] and [b] are one picture, each stacked as it is now — a
+  /// test's word on a frame named by another that is said to show the same
+  /// ([debugCheckFrameStanding]).
+  bool isOnePicture(DemandedPicture a, DemandedPicture b) =>
+      _stoodNow(a, _celsNow()).key == _stoodNow(b, _celsNow()).key;
 
   /// [cel] as a frame's key reads it now ([keyOfStack]).
   CelAsOf celNow(BrushFrameKey cel) =>
@@ -1811,6 +1818,26 @@ class FramePictures implements PlaybackPictures {
     return true;
   }
 
+  /// Whether the walk [readAhead] reads for finds its frames read — all of
+  /// them, or all but what this turn may read besides ([TurnOfWork], from
+  /// the first it reads anew).
+  bool isReadAhead(
+    FrameDemand demand, {
+    required int room,
+    required ({int bytes, int from}) toCome,
+  }) {
+    final signed = _keysSigned;
+    TurnOfWork? turn;
+    return _Walk(
+      _firstShownOf(demand),
+      room: room,
+      weighs: _weighsToCome(toCome.bytes, madeFrom: toCome.from),
+    ).goOn(
+      enough: () =>
+          _keysSigned != signed && (turn ??= TurnOfWork()).isSpent,
+    );
+  }
+
   /// What a picture still to come takes of a room ([_toCome]) as [wantedAt]
   /// and [wantedWithin] weigh it.
   int Function(FramePictureKey key, int step) _weighsToCome(
@@ -2025,6 +2052,8 @@ final class _FirstShown {
   final _keys = <List<FramePictureKey>>[];
   var _read = 0;
 
+
+
   /// Whether every step is read.
   bool get isReadWhole => _read >= _length;
 
@@ -2037,7 +2066,6 @@ final class _FirstShown {
         return false;
       }
       final step = _read;
-      _read += 1;
       List<FramePictureKey>? first;
       for (final picture
           in demand.picturesAt(step) ?? const <DemandedPicture>[]) {
@@ -2047,6 +2075,8 @@ final class _FirstShown {
           (first ??= []).add(key);
         }
       }
+      // The steps after it that show the same show none first.
+      _read += demand.alikeFrom(step);
       if (first != null) {
         _steps.add(step);
         _keys.add(first);

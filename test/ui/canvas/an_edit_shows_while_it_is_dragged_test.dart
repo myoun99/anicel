@@ -582,7 +582,7 @@ void main() {
     expect(keyed.rotation.isEmpty, isTrue, reason: 'nor a turn');
   });
 
-  testWidgets('CAMERA × the canvas: a corner of the frame keys the zoom '
+  testWidgets('CAMERA × the canvas: a corner of the frame keys the scale '
       'ALONE — the turn and the middle key nothing with it', (tester) async {
     // 유저 2026-09-28 camera-frame-keys-what-you-grab-Q1 「잡은 것만 — 레이어
     // 핸들과 같은 법」. The frame used to key position, scale and rotation
@@ -598,8 +598,8 @@ void main() {
     // is the 1300-wide page). What changed HERE is the host's wiring, so
     // this drives the very landings the canvas area handed the frame.
     final frame = tester.widget<CameraFrameBox>(find.byType(CameraFrameBox));
-    for (final zoom in [1.4, 1.8, 2.0]) {
-      frame.zoom!.changed(zoom);
+    for (final scale in [1.4, 1.8, 2.0]) {
+      frame.scale!.changed(scale);
       await tester.pump();
     }
     expect(
@@ -607,14 +607,14 @@ void main() {
       isTrue,
       reason: 'nothing is written before the release',
     );
-    frame.zoom!.committed(2.0);
+    frame.scale!.committed(2.0);
     await tester.pump();
 
     final track = session.requireActiveCut.camera.track;
     expect(
       track.scale.keyAt(0)?.value,
       uniformScale(2),
-      reason: 'the zoom keys',
+      reason: 'the scale keys',
     );
     expect(track.position.isEmpty, isTrue, reason: 'the centre does not');
     expect(track.rotation.isEmpty, isTrue, reason: 'nor does the turn');

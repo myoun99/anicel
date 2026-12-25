@@ -16,7 +16,7 @@ import '../text/pixel_size_label.dart';
 import '../text/sample_rate_label.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_window.dart';
-import '../widgets/number_pad.dart' show NumberPadField;
+import '../widgets/number_pad_field.dart';
 import '../widgets/panel_flyout.dart';
 import '../input/control_press_claim.dart';
 
@@ -355,10 +355,17 @@ class _FpsWindowState extends State<_FpsWindow> {
     return fps != null && fps >= 1 ? fps : null;
   }
 
+  /// Read as it is asked, not as the window was last built: an Enter can
+  /// come in one frame with the last digit.
+  void _applyCustom() {
+    if (_customFps case final fps?) {
+      Navigator.of(context).pop(ProjectFrameRate.integer(fps));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppText.strings;
-    final customFps = _customFps;
     return AppWindow(
       windowKey: const ValueKey<String>('project-fps-dialog'),
       title: strings.projectFpsTitle,
@@ -389,7 +396,6 @@ class _FpsWindowState extends State<_FpsWindow> {
           const SizedBox(height: 12),
           AppWindowField(
             label: strings.projectFpsField,
-            // Typed on the number pad under the box (F-683-Q1 b).
             child: NumberPadField(
               keyValue: 'project-fps-field',
               controller: _customController,
@@ -403,11 +409,8 @@ class _FpsWindowState extends State<_FpsWindow> {
           label: strings.commonApply,
           actionKey: const ValueKey<String>('project-fps-apply'),
           emphasis: AppWindowActionEmphasis.primary,
-          onPressed: customFps == null
-              ? null
-              : () => Navigator.of(
-                  context,
-                ).pop(ProjectFrameRate.integer(customFps)),
+          enters: true,
+          onPressed: _customFps == null ? null : _applyCustom,
         ),
       ],
     );

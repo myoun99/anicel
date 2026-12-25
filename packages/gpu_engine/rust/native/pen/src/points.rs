@@ -30,7 +30,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 /// One point of a contact, as the OS saw it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Point {
-    /// Where, in the view's physical pixels, as finely as the OS says it.
+    /// Where, in the view's physical pixels, as finely as the OS or the
+    /// tablet's driver says it ([`Point::finer`]).
     pub(crate) x: f64,
     pub(crate) y: f64,
     /// When the OS saw it, in microseconds on the clock Flutter stamps that
@@ -54,6 +55,40 @@ pub(crate) struct Point {
     /// (wintab.rs `pair`). None where no driver is asked.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) asked: Option<(i32, i32, u32)>,
+    /// Who told the place.
+    pub(crate) placed: Placed,
+}
+
+/// Who told a point's place ([`Point::finer`]). Counted, and read loud
+/// ([`Book::placed`]): a device whose every finer place is refused draws
+/// through whole pixels as it did, and nothing else would say so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Placed {
+    /// The OS, and nothing told it finer.
+    ByTheOs,
+    /// The digitizer or the tablet's driver, within a pixel of the OS's.
+    Finer,
+    /// The OS: a finer one was further than a pixel from it.
+    Refused,
+}
+
+/// How many tellers a place has ([`Placed`]).
+pub(crate) const PLACERS: usize = 3;
+
+/// Whether two places are one as two tellers round a pen's place: a pixel
+/// apart at most on each axis. The history and the message tell a move so
+/// (points_win.rs `told_alike`), the driver's packet and the cursor it put
+/// there (wintab.rs `Heard::along`), and a finer place and the OS's
+/// ([`Point::finer`]).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn a_pixel_apart(a: (i32, i32), b: (i32, i32)) -> bool {
+    a.0.abs_diff(b.0) <= 1 && a.1.abs_diff(b.1) <= 1
+}
+
+/// The pixel `place` is in.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn pixel_of((x, y): (f64, f64)) -> (i32, i32) {
+    (x.floor() as i32, y.floor() as i32)
 }
 
 /// What the tablet DRIVER's packet that put the pen at a point says of the
@@ -75,6 +110,9 @@ pub(crate) struct Driven {
     pub(crate) pressure: f64,
     pub(crate) lean: Option<(f64, f64)>,
     pub(crate) twist: Option<f64>,
+    /// Where the packet has the pen on the screen, where the driver lays
+    /// its packets finer than the screen's pixels.
+    pub(crate) place: Option<(f64, f64)>,
 }
 
 /// The numbers a point is handed to the app as ([`Point::words`]).
@@ -93,7 +131,46 @@ impl Point {
             orientation: f64::NAN,
             driven: None,
             asked: None,
+            placed: Placed::ByTheOs,
         }
+    }
+
+    /// The point, told at the whole pixel `pixel` of the screen, where
+    /// `place` has it there — or as it was, where that is no place of the
+    /// pixel's ([`a_pixel_apart`]).
+    ///
+    /// 🚨A PEN'S PLACE IS NOT THE PIXEL IT IS ON (F-749, 🗣️유저 2026-12-24:
+    /// 「스트로크 떨림 확인하니 tvp보다 더 우리앱이 떨리는거같기도하고?
+    /// 보정off인상황에서」): Windows tells a move at a whole pixel of the
+    /// screen, and a line through whole pixels is a staircase — of two
+    /// canvas pixels a step at half its size. 🔬Main PC, the tablet over
+    /// three screens: 8.6 of its units a pixel across and 10.4 down. Eleven
+    /// curves of 유저's, how far the points strayed from the curve through
+    /// their neighbours: 0.37 of a pixel at the whole ones, 0.10 at these.
+    ///
+    /// ⛔IT ONLY REFINES: a finer place is another teller's, laid on the
+    /// screen by the tablet's own range, and where that is laid otherwise —
+    /// a part of the tablet, another screen, another scale — it names
+    /// another place. The pixel is the cursor's.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn finer(self, pixel: (i32, i32), place: Option<(f64, f64)>) -> Self {
+        let Some(place) = place else { return self };
+        let (right, down) = (place.0 - f64::from(pixel.0), place.1 - f64::from(pixel.1));
+        if !(right + down).is_finite() || !a_pixel_apart(pixel_of(place), pixel) {
+            return Self { placed: Placed::Refused, ..self };
+        }
+        Self { x: self.x + right, y: self.y + down, placed: Placed::Finer, ..self }
+    }
+
+    /// The point with what the driver's packet at its place says of the
+    /// pen — at the packet's finer place, where nothing told one before.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn driven_by(self, driven: Option<Driven>) -> Self {
+        let told = self.placed == Placed::Finer;
+        let finer = driven.and_then(|driven| driven.place).filter(|_| !told);
+        let at = self.asked.map(|(x, y, _)| (x, y));
+        let point = at.map_or(self, |at| self.finer(at, finer));
+        Self { driven, ..point }
     }
 
     /// The point as the app reads it (`qa_pen_points_take`): x, y, its time
@@ -247,6 +324,8 @@ pub(crate) struct Book {
     /// The messages whose points did not all reach the book, by why
     /// ([`Lost`]).
     lost: [u64; LOSSES],
+    /// The points the app took, by who told their place ([`Placed`]).
+    placed: [u64; PLACERS],
 }
 
 static BOOK: Mutex<Book> = Mutex::new(Book::EMPTY);
@@ -262,6 +341,7 @@ impl Book {
         gathered: Vec::new(),
         passed: 0,
         lost: [0; LOSSES],
+        placed: [0; PLACERS],
     };
 
     /// A point of the message a Runner is handing over a point at a time:
@@ -328,5 +408,18 @@ impl Book {
     /// [`Lost`]'s order.
     pub(crate) fn lost(&self) -> [u64; LOSSES] {
         self.lost
+    }
+
+    /// Counts `points`, as the app takes them, by who told their place.
+    pub(crate) fn count_placed(&mut self, points: &[Point]) {
+        for point in points {
+            self.placed[point.placed as usize] += 1;
+        }
+    }
+
+    /// How many points the app took, by who told their place, in
+    /// [`Placed`]'s order.
+    pub(crate) fn placed(&self) -> [u64; PLACERS] {
+        self.placed
     }
 }

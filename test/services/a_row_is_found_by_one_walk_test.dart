@@ -14,8 +14,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// 느리고」 — a big row's picture painter asks the cut holding a row of
 /// every block in its window at every paint, and the conte rail asks each
 /// seat's head wherever it lives several times a build; each ask walked
-/// every row of every cut. Found by one walk a project now ([rowInHandIn],
-/// [layerAnywhereOrNull]), `cutPositionOf`'s law.
+/// every row of every cut. Found by one walk a project now ([rowInHandIn]),
+/// `cutPositionOf`'s law — and, of a layer anywhere ([layerAnywhereOrNull]),
+/// by a look apiece until the looks have walked the project once: every
+/// write makes a project anew, and a hand on a 1500-cut film put every row
+/// of it by id to find the head of a seat (card a-cut-hand-still-walks-
+/// every-cut-of-a-long-film, 2026-12-24).
 void main() {
   group('anywhere', () {
     test('🚨asked again, a project is walked no more', () {
@@ -33,13 +37,52 @@ void main() {
         reason: '⛔CONTROL: one walk reads every cut',
       );
 
+      layerAnywhereOrNull(project, const LayerId('c599-a'));
+      expect(reads.count, walked, reason: 'what was looked for is kept');
+
       for (var i = 0; i < 600; i += 3) {
         expect(
           layerAnywhereOrNull(project, LayerId('c$i-a'))?.id,
           LayerId('c$i-a'),
         );
       }
-      expect(reads.count, walked, reason: 'read off the one walk');
+      expect(
+        reads.count,
+        2 * walked,
+        reason: 'one look the whole way: the next puts every row by id, and '
+            'the rest are read off that',
+      );
+    });
+
+    test('🚨a row standing in the first cuts is looked for there, and no '
+        'further', () {
+      final reads = _Reads();
+      final project = _project([
+        for (var i = 0; i < 600; i += 1)
+          _CountedCut('c$i', ['c$i-a', 'c$i-b'], reads),
+      ]);
+      reads.count = 0;
+
+      for (final row in ['c0-a', 'c0-b', 'c2-a']) {
+        expect(layerAnywhereOrNull(project, LayerId(row))?.id, LayerId(row));
+      }
+
+      expect(reads.count, 1 + 1 + 3);
+    });
+
+    test('however many are asked for, the looks walk the project twice at '
+        'the most, and the putting once', () {
+      final reads = _Reads();
+      final project = _project([
+        for (var i = 0; i < 600; i += 1) _CountedCut('c$i', ['c$i-a'], reads),
+      ]);
+      reads.count = 0;
+
+      for (var i = 0; i < 600; i += 1) {
+        layerAnywhereOrNull(project, LayerId('c$i-a'));
+      }
+
+      expect(reads.count, lessThanOrEqualTo(3 * 600));
     });
 
     test('the first row of an id the walk meets — a track\'s own rows before '
@@ -70,6 +113,39 @@ void main() {
         isTrue,
       );
       expect(layerAnywhereOrNull(project, const LayerId('gone')), isNull);
+      final transitions = project.tracks.single.transitionLayer;
+      expect(layerAnywhereOrNull(project, transitions.id), same(transitions));
+    });
+
+    test('and so once every row is put by id', () {
+      final own = _row('shared');
+      final project = Project(
+        id: const ProjectId('project'),
+        name: 'Project',
+        tracks: [
+          Track(
+            id: const TrackId('t'),
+            name: 't',
+            seLayers: [own],
+            cuts: [
+              _cut('a', ['shared', 'twice']),
+              _cut('b', ['twice']),
+            ],
+          ),
+        ],
+        createdAt: DateTime.utc(2026),
+      );
+      // A look the whole way: the next ask puts them all.
+      expect(layerAnywhereOrNull(project, const LayerId('gone')), isNull);
+
+      final [a, b] = project.tracks.single.cuts;
+      expect(
+        layerAnywhereOrNull(project, const LayerId('twice')),
+        same(a.layers.last),
+      );
+      expect(a.layers.last, isNot(same(b.layers.single)), reason: '⛔전제');
+      expect(layerAnywhereOrNull(project, const LayerId('shared')), same(own));
+      expect(layerAnywhereOrNull(project, const LayerId('none')), isNull);
     });
 
     test('a project made anew is walked anew', () {

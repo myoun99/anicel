@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../playback/audio_level_meter.dart';
+import '../input/press_strip.dart';
 import '../repaint_props.dart';
 import '../text/app_strings.dart' show AppText;
 import '../text/text_measure.dart';
@@ -171,9 +172,11 @@ class TransportBar extends StatelessWidget {
 
   /// The narrowest the bar lays out with its range shown: the IN and OUT
   /// readouts keep their width at either end of the row, and the track
-  /// between them is what gives.
+  /// between them is what gives. ⚠️Of numbers their least box holds: a
+  /// longer film's are drawn smaller there, for a zone is as wide whatever
+  /// file is in it.
   static double minimumWidthIn(BuildContext context) =>
-      2 * (_rangeEndWidthIn(context) + _gap + _inset);
+      2 * (_rangeEndWidthIn(context, _rangeLeastValueWidth) + _gap + _inset);
 
   /// The wash over the span IN/OUT keep — the tracks', and wherever the
   /// same span is marked over the source itself (the import preview's
@@ -211,16 +214,30 @@ class TransportBar extends StatelessWidget {
   /// 따라 넓어진다」) — so the span between them keeps the middle.
   /// ↩️A fixed 76 for the word and the number: room for In/Out and 인/아웃,
   /// while アウト and Sortie were drawn scaled down to fit it.
-  static double _rangeEndWidthIn(BuildContext context) =>
+  static double _rangeEndWidthIn(BuildContext context, double valueWidth) =>
       TextMeasure(context, wordsStyleIn(context)).widest([
         AppText.strings.transportIn,
         AppText.strings.transportOut,
       ]) +
       _wordGap +
-      _rangeValueWidth +
+      valueWidth +
       valueHandsReach;
   static const double _wordGap = 4;
-  static const double _rangeValueWidth = 44;
+
+  /// The box of IN's and OUT's number: as wide as the widest frame number
+  /// here gets, and no narrower than [_rangeLeastValueWidth]. ↩️That alone
+  /// until 12-24: a film of 130,500 frames stood 「1305 / 00」 on two lines
+  /// (검증/서피스).
+  double _rangeValueWidthIn(BuildContext context) => math.max(
+    _rangeLeastValueWidth,
+    TextMeasure(context, DragValueLabel.bareStyleIn(context))
+        .widest(everyDigitIn((digit) => digit * _digits))
+        .ceilToDouble(),
+  );
+  static const double _rangeLeastValueWidth = 44;
+
+  /// How many digits every frame number here is written in.
+  int get _digits => '$frameCount'.length;
 
   int get _lastFrame => frameCount <= 1 ? 0 : frameCount - 1;
 
@@ -237,8 +254,7 @@ class TransportBar extends StatelessWidget {
         height: heightIn(context, range: this.range != null),
       );
     }
-    final digits = '$frameCount'.length;
-    String label(int frame) => '${frame + 1}'.padLeft(digits, '0');
+    String label(int frame) => '${frame + 1}'.padLeft(_digits, '0');
     final range = this.range;
     // A span that can act: it is washed on the seek track, and the end
     // buttons stop at it.
@@ -263,40 +279,42 @@ class TransportBar extends StatelessWidget {
         ),
         SizedBox(
           height: buttonRowHeightIn(context),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(_inset, 0, _inset, 4),
-            child: CustomMultiChildLayout(
-              delegate: _PlayRowLayout(),
-              children: [
-                LayoutId(
-                  id: _PlaySlot.readout,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: ValueListenableBuilder<FrameRulerView>(
-                      valueListenable: rulerView,
-                      builder: (context, view, _) => Text(
-                        _readout(seconds: view.seconds),
-                        key: ValueKey<String>(_key('position')),
-                        style: _wordsIn(context, enabled: _lastFrame > 0),
+          child: PressStrip(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(_inset, 0, _inset, 4),
+              child: CustomMultiChildLayout(
+                delegate: _PlayRowLayout(),
+                children: [
+                  LayoutId(
+                    id: _PlaySlot.readout,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: ValueListenableBuilder<FrameRulerView>(
+                        valueListenable: rulerView,
+                        builder: (context, view, _) => Text(
+                          _readout(seconds: view.seconds),
+                          key: ValueKey<String>(_key('position')),
+                          style: _wordsIn(context, enabled: _lastFrame > 0),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                LayoutId(
-                  id: _PlaySlot.buttons,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _buttons(kept),
+                  LayoutId(
+                    id: _PlaySlot.buttons,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _buttons(kept),
+                    ),
                   ),
-                ),
-                LayoutId(
-                  id: _PlaySlot.sound,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _soundCell(),
+                  LayoutId(
+                    id: _PlaySlot.sound,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _soundCell(),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -307,9 +325,11 @@ class TransportBar extends StatelessWidget {
           ),
           SizedBox(
             height: _rangeRowHeight - 1 + growth,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _inset),
-              child: _rangeRow(context, range, label),
+            child: PressStrip(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: _inset),
+                child: _rangeRow(context, range, label),
+              ),
             ),
           ),
         ],
@@ -454,6 +474,7 @@ class TransportBar extends StatelessWidget {
     final strings = AppText.strings;
     final live = range.onChanged != null;
     final words = _wordsIn(context, enabled: live);
+    final valueWidth = _rangeValueWidthIn(context);
     DragValueLabel value(
       String suffix,
       int frame,
@@ -461,7 +482,7 @@ class TransportBar extends StatelessWidget {
     ) => DragValueLabel(
       keyValue: _key(suffix),
       text: label(frame),
-      width: _rangeValueWidth,
+      width: valueWidth,
       unitsPerPixel: 1,
       enabled: live,
       steps: true,
@@ -474,41 +495,53 @@ class TransportBar extends StatelessWidget {
         }
       },
     );
-    final endWidth = _rangeEndWidthIn(context);
-    Widget end(Alignment alignment, List<Widget> children) => SizedBox(
-      width: endWidth,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: alignment,
-        child: Row(mainAxisSize: MainAxisSize.min, children: children),
-      ),
+    final endWidth = _rangeEndWidthIn(context, valueWidth);
+    Widget end(Alignment alignment, List<Widget> children) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: alignment,
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
-    return Row(
-      children: [
-        end(Alignment.centerLeft, [
+    return LayoutBuilder(
+      builder: (context, room) => _rangeRowOf(
+        range,
+        endWidth: math.max(0, math.min(endWidth, room.maxWidth / 2 - _gap)),
+        inEnd: end(Alignment.centerLeft, [
           Text(strings.transportIn, style: words),
           const SizedBox(width: _wordGap),
           value('in', range.inFrame, _setIn),
         ]),
-        const SizedBox(width: _gap),
-        Expanded(
-          child: TransportRangeTrack(
-            keyValue: _key('range'),
-            frameCount: frameCount,
-            inFrame: range.inFrame,
-            outFrame: range.outFrame,
-            onChanged: range.onChanged,
-          ),
-        ),
-        const SizedBox(width: _gap),
-        end(Alignment.centerRight, [
+        outEnd: end(Alignment.centerRight, [
           value('out', range.outFrame, _setOut),
           const SizedBox(width: _wordGap),
           Text(strings.transportOut, style: words),
         ]),
-      ],
+      ),
     );
   }
+
+  /// [inEnd] and [outEnd], [endWidth] wide each, and the span between.
+  Widget _rangeRowOf(
+    TransportRange range, {
+    required double endWidth,
+    required Widget inEnd,
+    required Widget outEnd,
+  }) => Row(
+    children: [
+      SizedBox(width: endWidth, child: inEnd),
+      const SizedBox(width: _gap),
+      Expanded(
+        child: TransportRangeTrack(
+          keyValue: _key('range'),
+          frameCount: frameCount,
+          inFrame: range.inFrame,
+          outFrame: range.outFrame,
+          onChanged: range.onChanged,
+        ),
+      ),
+      const SizedBox(width: _gap),
+      SizedBox(width: endWidth, child: outEnd),
+    ],
+  );
 
   /// IN never passes OUT, and a typed value that would is pulled back to
   /// it rather than refused: the field's contract everywhere in this app is

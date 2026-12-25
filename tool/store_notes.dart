@@ -6,8 +6,9 @@
 ///
 ///   `dart tool/store_notes.dart <folder>`
 ///
-/// writes `<folder>/app-store/<App Store locale>/release_notes.txt` for
-/// fastlane's deliver, and `<folder>/microsoft/<language>.txt` for the
+/// writes `<folder>/app-store/<platform>/<App Store locale>/release_notes.txt`
+/// for fastlane's deliver, with what the listing has to have put right beside
+/// it ([kListingFolder]), and `<folder>/microsoft/<language>.txt` for the
 /// Microsoft Store. Each store's folder holds its own alone: deliver stops at
 /// a folder beside the languages that is not one (`Loader.language_folders`,
 /// "Unsupported directory name(s)", read 2026-12-23). ↩️The App Store's stood
@@ -44,6 +45,22 @@ const kAppStoreNotesLimit = 4000;
 
 /// Partner Center's 「What's new in this version」, in characters.
 const kMicrosoftStoreNotesLimit = 1500;
+
+/// The two submissions to Apple, by the names store-submit.yml gives them.
+const kAppStorePlatforms = ['ios', 'mac'];
+
+/// `<platform>/<App Store locale>/<deliver's file>` under here goes with the
+/// notes and takes that field's place in the listing.
+///
+/// ⚖️It holds only what the listing has wrong, never the whole of it: the
+/// listing is written in App Store Connect, and a field sent from here goes
+/// over whatever the user wrote there since. The iPhone and iPad app's Korean
+/// description was pasted with the notes under it, 「[키워드] (100자 이내 …)」
+/// to 「[지원 URL]」, and stood so in the store (유저 2026-12-24, card
+/// the-korean-app-store-text-shows-our-notes; the Mac's was read clean that
+/// day) — it goes with 1.0.2, its keywords in their own field, and is taken
+/// out of here once that is public.
+const kListingFolder = 'ios/fastlane/listing';
 
 /// The app's languages: each one's App Store locale, and the line that
 /// sends a reader to [kUpdatesPage].
@@ -145,16 +162,25 @@ void writeStoreNotes(String out) {
     final whatsNew =
         File('assets/launch/$language/whats_new.md').readAsStringSync();
     if (store.appStore case final locale?) {
-      File('$out/app-store/$locale/release_notes.txt')
-        ..createSync(recursive: true)
-        ..writeAsStringSync(
-          storeNotes(
-            whatsNew,
-            platform: WhatsNewPlatform.apple,
-            limit: kAppStoreNotesLimit,
-            more: store.more,
-          ),
-        );
+      final notes = storeNotes(
+        whatsNew,
+        platform: WhatsNewPlatform.apple,
+        limit: kAppStoreNotesLimit,
+        more: store.more,
+      );
+      for (final platform in kAppStorePlatforms) {
+        final folder = '$out/app-store/$platform/$locale';
+        File('$folder/release_notes.txt')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(notes);
+        final listing = Directory('$kListingFolder/$platform/$locale');
+        if (!listing.existsSync()) continue;
+        for (final field in listing.listSync().whereType<File>()) {
+          File('$folder/${field.uri.pathSegments.last}').writeAsStringSync(
+            field.readAsStringSync().replaceAll('\r\n', '\n').trimRight(),
+          );
+        }
+      }
     }
     File('$out/microsoft/$language.txt')
       ..createSync(recursive: true)

@@ -68,7 +68,7 @@ const _drawId = LayerId('parity-draw');
 const _camId = LayerId('parity-cam');
 
 CameraPose _pose(double x) =>
-    CameraPose(center: CanvasPoint(x: x, y: x), zoom: 1.5);
+    CameraPose(center: CanvasPoint(x: x, y: x), scale: 1.5);
 
 Project _project({CutCamera? camera, TransformTrack? drawTransform}) {
   return Project(

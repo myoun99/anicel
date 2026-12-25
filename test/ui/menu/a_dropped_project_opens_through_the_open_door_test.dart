@@ -199,9 +199,9 @@ void main() {
       '번」)', (tester) async {
     final path = '${spelled(folder.path)}/Glow.anicel';
     final session = EditorSessionManager(initialProject: createDefaultProject());
-    session.repository.updateTrackEffects(
-      trackId: session.repository.requireProject().tracks.first.id,
-      effects: [
+    session.effectsAndFx.updateTrackEffects(
+      session.repository.requireProject().tracks.first.id,
+      [
         LayerEffect.fromJson({
           'id': {'value': 'fx-glow'},
           'kind': 'glow2',

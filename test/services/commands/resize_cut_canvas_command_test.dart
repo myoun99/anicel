@@ -422,7 +422,7 @@ void main() {
       final pose = cut.camera.keyframeAt(0)!;
       expect(pose.center.x, 860);
       expect(pose.center.y, 440);
-      expect(pose.zoom, 2.0, reason: 'a resize is a crop, never a scale');
+      expect(pose.scale, 2.0, reason: 'a resize is a crop, never a scale');
       final axis = (cut.guides.guides.single.shape as SymmetryShape).axis;
       expect(axis.origin.x, 200);
       expect(axis.origin.y, 100);
@@ -703,7 +703,7 @@ ProjectRepository _repositoryWithModelContent() {
   final cut = _targetCut.copyWith(
     camera: CutCamera(
       keyframes: {
-        0: CameraPose(center: CanvasPoint(x: 960, y: 540), zoom: 2.0),
+        0: CameraPose(center: CanvasPoint(x: 960, y: 540), scale: 2.0),
       },
     ),
     guides: CutGuides(

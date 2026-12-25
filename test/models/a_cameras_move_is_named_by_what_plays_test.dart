@@ -15,20 +15,20 @@ import 'package:anicel/src/models/transform_track.dart';
 /// move the turn changes along with is written after it. ↩️「3. 회전도
 /// PAN으로 인식하도록」(10-08).
 void main() {
-  CameraPose at(double x, {double zoom = 1, double turn = 0}) => CameraPose(
+  CameraPose at(double x, {double scale = 1, double turn = 0}) => CameraPose(
     center: CanvasPoint(x: x, y: 0),
-    zoom: zoom,
+    scale: scale,
     rotationDegrees: turn,
   );
 
   TransformTrack keyed(Map<int, CameraPose> poses) =>
       CutCamera(keyframes: poses).track;
 
-  test('the zoom growing is T.U and shrinking T.B, whatever moves with it — '
+  test('the frame shrinking is T.U and growing T.B, whatever moves with it — '
       'the turn changing with it says so', () {
     expect(
       cameraMoves(
-        keyed({0: at(0), 10: at(0, zoom: 2), 20: at(50, zoom: 1.5, turn: 9)}),
+        keyed({0: at(0), 10: at(0, scale: 0.5), 20: at(50, scale: 0.75, turn: 9)}),
       ),
       [
         (from: 0, to: 10, term: 'tu', turning: false),
@@ -134,17 +134,165 @@ void main() {
     ]);
   });
 
+  // 🗣️I-232-Q1 (유저 2026-12-22): 「이어지면 생략할때 A->C PAN 이런식으로」 ·
+  // 유저 2026-12-24: 「이어지면 한 줄로」 — 「방향이 바뀌거나 멈추면 거기서
+  // 나뉩니다」.
+  group('🎯moves that go on through a key are called once', () {
+    List<(int, int, String)> called(TransformTrack track) => [
+      for (final move in cameraMovesRunTogether(cameraMoves(track), track))
+        (move.from, move.to, '${move.turning ? 'turning ' : ''}${move.term}'),
+    ];
+    CameraPose place(double x, double y) =>
+        CameraPose(center: CanvasPoint(x: x, y: y));
+
+    test('from the first\'s key to the last\'s, however many', () {
+      expect(called(keyed({0: at(0), 10: at(30), 20: at(90), 24: at(99)})), [
+        (0, 24, 'pan'),
+      ]);
+      expect(
+        called(
+          keyed({
+            0: at(0),
+            10: at(0, scale: 0.8),
+            20: at(0, scale: 0.5),
+          }),
+        ),
+        [(0, 20, 'tu')],
+      );
+      expect(
+        called(keyed({0: at(0), 10: at(0, turn: 9), 20: at(0, turn: 40)})),
+        [(0, 20, cameraTurnTerm)],
+      );
+    });
+
+    test('⛔another term is another move, and a stop parts two', () {
+      expect(
+        called(
+          keyed({
+            0: at(0),
+            10: at(0, scale: 0.5),
+            20: at(0, scale: 0.8),
+            30: at(40, scale: 0.8),
+          }),
+        ),
+        [(0, 10, 'tu'), (10, 20, 'tb'), (20, 30, 'pan')],
+      );
+      expect(called(keyed({0: at(0), 10: at(30), 14: at(30), 20: at(90)})), [
+        (0, 10, 'pan'),
+        (14, 20, 'pan'),
+      ]);
+    });
+
+    test('⛔a pan that turns back is two, and so is one round a corner', () {
+      expect(called(keyed({0: at(0), 10: at(40), 20: at(0)})), [
+        (0, 10, 'pan'),
+        (10, 20, 'pan'),
+      ]);
+      expect(
+        called(keyed({0: place(0, 0), 10: place(40, 0), 20: place(40, 40)})),
+        [(0, 10, 'pan'), (10, 20, 'pan')],
+      );
+    });
+
+    test('three keys laid by hand in a row are one pan, and so is a path that '
+        'bends through its keys, however far round it runs', () {
+      expect(
+        called(keyed({0: place(0, 0), 10: place(40, 3), 20: place(90, 0)})),
+        [(0, 20, 'pan')],
+      );
+      // Half a circle in two quarters: each a quarter turn from the other,
+      // the path one curve through the key between.
+      const reach = 55.23;
+      final round = TransformTrack.empty().copyWith(
+        position: PropertyTrack(
+          keys: {
+            0: PropertyKey(
+              CanvasPoint(x: 0, y: 0),
+              path: SplitPath(
+                ahead: CanvasPoint(x: 0, y: -reach),
+                behind: CanvasPoint(x: 0, y: 0),
+              ),
+            ),
+            10: PropertyKey(
+              CanvasPoint(x: 100, y: -100),
+              path: SplitPath(
+                ahead: CanvasPoint(x: reach, y: 0),
+                behind: CanvasPoint(x: -reach, y: 0),
+              ),
+            ),
+            20: PropertyKey(
+              CanvasPoint(x: 200, y: 0),
+              path: SplitPath(
+                ahead: CanvasPoint(x: 0, y: 0),
+                behind: CanvasPoint(x: 0, y: -reach),
+              ),
+            ),
+          },
+        ),
+      );
+      expect(called(round), [(0, 20, 'pan')]);
+    });
+
+    test('⛔a turn that turns back is two, alone and with a pan that goes on',
+        () {
+      expect(
+        called(keyed({0: at(0), 10: at(0, turn: 30), 20: at(0, turn: 5)})),
+        [(0, 10, cameraTurnTerm), (10, 20, cameraTurnTerm)],
+      );
+      expect(
+        called(keyed({0: at(0), 10: at(30, turn: 30), 20: at(60, turn: 5)})),
+        [(0, 10, 'turning pan'), (10, 20, 'turning pan')],
+      );
+    });
+
+    test('a T.U goes on whatever moves with it', () {
+      expect(
+        called(
+          keyed({
+            0: at(0),
+            10: at(40, scale: 0.8),
+            20: at(0, scale: 0.5),
+          }),
+        ),
+        [(0, 20, 'tu')],
+      );
+    });
+
+    test('where every key is marked, a move wears its word on its longest '
+        'stretch, the first of two as long', () {
+      List<(int, int)> worded(TransformTrack track) => [
+        for (final move in cameraMovesWorded(cameraMoves(track), track))
+          (move.from, move.to),
+      ];
+      expect(worded(keyed({0: at(0), 6: at(30), 20: at(90), 24: at(99)})), [
+        (6, 20),
+      ]);
+      expect(
+        worded(
+          keyed({
+            0: at(0),
+            10: at(40),
+            20: at(80),
+            25: at(80, scale: 0.8),
+            40: at(80, scale: 0.5),
+          }),
+        ),
+        [(0, 10), (25, 40)],
+      );
+    });
+  });
+
   test('a lane keyed alone moves the stretches it changes over', () {
-    final zoomOnly = keyed({0: at(0), 10: at(0)}).copyWith(
+    final scaleOnly = keyed({0: at(0), 10: at(0)}).copyWith(
       scale: PropertyTrack(
         keys: {
           4: PropertyKey(uniformScale(1)),
-          8: PropertyKey(uniformScale(3)),
+          8: PropertyKey(uniformScale(0.5)),
         },
       ),
     );
 
-    expect(cameraMoves(zoomOnly), [
+    expect(cameraMoves(scaleOnly), [
       (from: 4, to: 8, term: 'tu', turning: false),
     ]);
   });

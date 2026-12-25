@@ -35,17 +35,17 @@ void main() {
     s.selectCut(second);
     s.selectFrameIndex(0);
     cameraOf(s).setCameraKeyframeAtCurrentFrame(
-      cameraOf(s).cameraPoseAtCurrentFrame.copyWith(zoom: 1),
+      cameraOf(s).cameraPoseAtCurrentFrame.copyWith(scale: 1),
     );
     s.selectFrameIndex(5);
     cameraOf(s).setCameraKeyframeAtCurrentFrame(
-      cameraOf(s).cameraPoseAtCurrentFrame.copyWith(zoom: 3),
+      cameraOf(s).cameraPoseAtCurrentFrame.copyWith(scale: 3),
     );
 
     s.selectCut(track.cuts[0].id);
     s.selectFrameIndex(0);
     cameraOf(s).setCameraKeyframeAtCurrentFrame(
-      cameraOf(s).cameraPoseAtCurrentFrame.copyWith(zoom: 2),
+      cameraOf(s).cameraPoseAtCurrentFrame.copyWith(scale: 0.5),
     );
 
     final layout = s.projectSettings.projectLayout();
@@ -97,15 +97,15 @@ void main() {
       addTearDown(s.dispose);
       final second = s.repository.requireProject().tracks.first.cuts[1].id;
 
-      expect(cameraOf(s).cameraPoseAtCurrentFrame.zoom, 2, reason: 'cut one is the T.U');
+      expect(cameraOf(s).cameraPoseAtCurrentFrame.scale, 0.5, reason: 'cut one is the T.U');
 
       dragTo(s, secondStart, secondStart + 5);
 
       expect(s.frameScrub.active.value, isTrue);
       expect(s.activeCutId, second, reason: 'the scrub crossed into it');
-      expect(cameraOf(s).cameraPoseAtCurrentFrame.zoom, closeTo(3, 1e-6));
+      expect(cameraOf(s).cameraPoseAtCurrentFrame.scale, closeTo(3, 1e-6));
       expect(
-        cameraOf(s).displayedCameraPose!.zoom,
+        cameraOf(s).displayedCameraPose!.scale,
         closeTo(3, 1e-6),
         reason: 'the DISPLAY frames the cut under the cursor',
       );
@@ -128,13 +128,13 @@ void main() {
     addTearDown(s.dispose);
 
     dragTo(s, secondStart, secondStart + 5);
-    final shownDuringDrag = cameraOf(s).displayedCameraPose!.zoom;
+    final shownDuringDrag = cameraOf(s).displayedCameraPose!.scale;
     s.frameScrub.commitFrameScrub();
 
     expect(s.frameScrub.active.value, isFalse);
     expect(s.currentFrameIndex, 5);
-    expect(cameraOf(s).cameraPoseAtCurrentFrame.zoom, closeTo(shownDuringDrag, 1e-6));
-    expect(cameraOf(s).displayedCameraPose!.zoom, closeTo(shownDuringDrag, 1e-6));
+    expect(cameraOf(s).cameraPoseAtCurrentFrame.scale, closeTo(shownDuringDrag, 1e-6));
+    expect(cameraOf(s).displayedCameraPose!.scale, closeTo(shownDuringDrag, 1e-6));
   });
 
   test('a committed parking frames nothing even where a cut covers it — only '
@@ -157,12 +157,12 @@ void main() {
     addTearDown(s.dispose);
     await pumpArea(tester, s);
 
-    double overlayZoom() => tester
+    double overlayScale() => tester
         .widget<CameraFrameOverlay>(find.byType(CameraFrameOverlay))
         .pose
-        .zoom;
+        .scale;
 
-    expect(overlayZoom(), 2, reason: 'standing in cut one, on its T.U');
+    expect(overlayScale(), 0.5, reason: 'standing in cut one, on its T.U');
     expect(s.currentFrameIndex, 0);
 
     // Onto cut two's FIRST frame: the cursor reads 0 before and after, so
@@ -170,12 +170,12 @@ void main() {
     s.frameScrub.scrubGlobalFrame(secondStart);
     await tester.pump();
     expect(s.currentFrameIndex, 0);
-    expect(overlayZoom(), closeTo(1, 1e-6), reason: 'cut two starts at 1×');
+    expect(overlayScale(), closeTo(1, 1e-6), reason: 'cut two starts at 1×');
 
     s.frameScrub.scrubGlobalFrame(secondStart + 5);
     await tester.pump();
     expect(
-      overlayZoom(),
+      overlayScale(),
       closeTo(3, 1e-6),
       reason: 'the frame rides cut two\'s own curve as the drag moves',
     );

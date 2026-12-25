@@ -20,6 +20,7 @@ import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/camera/camera_frame_overlay.dart';
@@ -361,16 +362,19 @@ void main() {
     final written = chain();
     final before = mountedStack(tester);
 
+    final bright = trackLaneCarrier(
+      session.repository.requireProject().tracks.single,
+    ).copyWith(effects: [brightness(70)]);
     session.dragPreview.value = LaneEditPreview.track(
       trackId: const TrackId('another'),
-      trackEffects: [brightness(70)],
+      trackRow: bright,
     );
     await tester.pump();
     expect(identical(mountedStack(tester), before), isTrue);
 
     session.dragPreview.value = LaneEditPreview.track(
       trackId: track,
-      trackEffects: [brightness(70)],
+      trackRow: bright,
     );
     await tester.pump();
     expect(chain(), isNot(written));

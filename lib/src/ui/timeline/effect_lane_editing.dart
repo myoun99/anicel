@@ -42,7 +42,7 @@ import 'transform_lane_editing.dart'
 /// existing one — the keyframe navigator's diamond toggle.
 ///
 /// Where an effect stands, and a point, is resolved on [paper], the paper
-/// its row stands on — its rest is that paper's middle ([effectStandPose]);
+/// its row stands on, which says where it rests ([LayerEffect.restsAt]);
 /// without one such a lane keys nothing.
 List<LayerEffect>? effectsWithLaneKeyToggled(
   List<LayerEffect> effects, {
@@ -66,6 +66,7 @@ List<LayerEffect>? effectsWithLaneKeyToggled(
               resolvedPose: effectStandPose(
                 effectStandAt(keys, frameIndex.toDouble()),
                 paper,
+                at: _restOf(effects, laneId),
               ),
             ),
           );
@@ -331,24 +332,28 @@ List<LayerEffect>? effectsWithGroupReset(
       next = next.withParameter(spec.id, parameter.copyWith(track: track));
       changed = true;
     }
-    final rest = paper == null ? null : layerIdentityPose(paper);
     // Where it stands and each point, as a transform group is.
-    TransformTrack? reset(TransformTrack keys) => rest == null
-        ? null
-        : transformTrackWithGroupReset(
-            keys,
-            frameIndexes: frames,
-            identity: rest,
-            // No anchor lane: nothing is reset to it.
-            defaultAnchorPoint: rest.center,
-            keyedFramesOnly: keyedFramesOnly,
-          );
-    if (reset(effect.stand) case final stand?) {
+    TransformTrack? reset(TransformTrack keys, PaperShare at) {
+      if (paper == null) {
+        return null;
+      }
+      final rest = restPoseOn(paper, at: at);
+      return transformTrackWithGroupReset(
+        keys,
+        frameIndexes: frames,
+        identity: rest,
+        // No anchor lane: nothing is reset to it.
+        defaultAnchorPoint: rest.center,
+        keyedFramesOnly: keyedFramesOnly,
+      );
+    }
+
+    if (reset(effect.stand, paperMiddle) case final stand?) {
       next = next.copyWith(stand: stand);
       changed = true;
     }
     for (final MapEntry(key: lane, value: keys) in effect.points.entries) {
-      if (reset(keys) case final point?) {
+      if (reset(keys, effect.restsAt(lane)) case final point?) {
         next = next.withTransformKeysAt(lane, point);
         changed = true;
       }
@@ -493,6 +498,12 @@ List<LayerEffect>? _editLane(
   }
   return _editEffect(effects, address.effectId, (effect) => edit(effect, lane));
 }
+
+/// Where what [laneId] keys as a transform's stands with no key
+/// ([LayerEffect.restsAt]).
+PaperShare _restOf(List<LayerEffect> effects, String laneId) =>
+    _readLane(effects, laneId, (effect, lane) => effect.restsAt(lane)) ??
+    paperMiddle;
 
 /// Whether [laneId] is one its effect in [effects] keeps as a transform's
 /// lane — where it stands its picture, or a point

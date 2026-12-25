@@ -16,6 +16,7 @@ use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::tests::lens;
 use crate::kernels::chain::{Against, Chain, ChainRead, Chained, MapTiles, Op, Put, Stored, laid_as, tiles_of};
 use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::Focus;
@@ -75,8 +76,8 @@ fn gaussian(rect: TileRect, sigmas: (f64, f64), reaches: (u32, u32)) -> Op<'stat
 }
 
 /// A blur, then a colour matrix between it and the final paint.
-fn blurred() -> Vec<Op<'static>> {
-    vec![gaussian(RECT, (1.0, 0.7), (3, 2)), Op::Matrix(*matrix())]
+pub(super) fn blurred() -> Vec<Op<'static>> {
+    vec![gaussian(RECT, (1.0, 0.7), (3, 2)), Op::Colour(Colour::Matrix(*matrix()))]
 }
 
 /// A blur along the rows alone.
@@ -112,7 +113,7 @@ pub(super) struct Laying {
 impl Laying {
     /// Row n of `rows` — its origin and size in tiles — on page n, its
     /// pixels [`texel`]'s of seed 81 + n, on the tests' engine.
-    fn new(rows: &[((i32, i32), (u32, u32))]) -> Self {
+    pub(super) fn new(rows: &[((i32, i32), (u32, u32))]) -> Self {
         Self::on(rig().engine, rows)
     }
 
@@ -156,7 +157,7 @@ impl Laying {
     /// `steps` through `chains` over the output `tiles` within `budget`,
     /// under `mask` if any: the output's bytes, or `None` where the plan was
     /// refused.
-    fn over(
+    pub(super) fn over(
         &self,
         tiles: &[(i32, i32)],
         (chains, steps): (&[Chained], &[Step]),
@@ -181,7 +182,7 @@ impl Laying {
     }
 
     /// [`Laying::composited`] at all the device lets a pass take.
-    fn widest(&self, chains: &[Chained], steps: &[Step], mask: Option<&Mask>) -> Vec<u8> {
+    pub(super) fn widest(&self, chains: &[Chained], steps: &[Step], mask: Option<&Mask>) -> Vec<u8> {
         let budget = rig().composite.widest();
         self.composited(chains, steps, mask, budget).expect("composite")
     }
@@ -199,7 +200,7 @@ impl Laying {
         let rig = rig();
         let stored = Stored { pages: &self.pages, sets: &self.sets };
         let tiles = Lent::alone(tiles);
-        let put = chain().run(rig.engine, &rig.composite, stored, Some(tiles), rect, ops).expect("chain");
+        let put = chain().run(rig.engine, &rig.composite, stored, Some(tiles), (rect, rect), ops).expect("chain");
         self.held.push(put.clone());
         self.laid(put.buffer().clone(), rect)
     }

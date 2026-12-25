@@ -1,3 +1,4 @@
+import '../../models/canvas_size.dart';
 import '../../models/import/import_destination.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_mark.dart';
@@ -321,4 +322,26 @@ final class NewCutSpot extends ImportLayerSpot {
 
   @override
   int get hashCode => Object.hash(NewCutSpot, index, leadingGapFrames);
+}
+
+/// A NEW cut made at [size], whatever the size of the file that makes it: a
+/// bundle's, which is its cels' and not its first file's
+/// (`sizeOfABundlesCut`). No drop lands here.
+final class NewCutOfASizeSpot extends ImportLayerSpot {
+  const NewCutOfASizeSpot(this.size, {this.at});
+
+  final CanvasSize size;
+
+  /// Where a drop put the files — null, where a new cut goes of itself.
+  final ImportLayerSpot? at;
+
+  @override
+  ImportDestination? get answeredDestination => ImportDestination.newCut;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NewCutOfASizeSpot && other.size == size && other.at == at;
+
+  @override
+  int get hashCode => Object.hash(NewCutOfASizeSpot, size, at);
 }

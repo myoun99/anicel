@@ -276,8 +276,6 @@ class _BundleCells extends StatelessWidget {
         targets: targets,
         ink: ink,
       ),
-      modified: const SizedBox.shrink(),
-      size: const SizedBox.shrink(),
       resolution: Text(
         line.count,
         key: ValueKey<String>('import-bundle-count-$path'),
@@ -356,7 +354,8 @@ class _BundleName extends StatelessWidget {
     final rename = enabled ? () => verbs.onRename(path) : null;
     return Row(
       children: [
-        _kindChip(context, theme),
+        // Its menu opens at the chip, not at the name it stands in.
+        Builder(builder: (context) => _kindChip(context, theme)),
         const SizedBox(width: 6),
         Flexible(
           child: ControlPressClaim(

@@ -171,12 +171,15 @@ Layer transitionRowFollowingItsCuts({
   required Track before,
   required Track after,
 }) {
+  final row = after.transitionLayer;
+  if (row.instructions.isEmpty) {
+    return row;
+  }
   final now = {for (final placed in cutSpansOf(after)) placed.cut.id: placed};
   final was = [
     for (final placed in cutSpansOf(before))
       if (now.containsKey(placed.cut.id)) placed,
   ];
-  final row = after.transitionLayer;
   final carried = <int, InstructionEvent>{};
   var changed = false;
   for (final MapEntry(key: start, value: event) in row.instructions.entries) {

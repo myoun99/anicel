@@ -21,7 +21,7 @@ void main() {
 
   /// A frame round the page with a pixel out of its left wall, and a ring
   /// inside it: what a gap close floods twice, its rounds many.
-  final pictureOver = fillPictureOfRows([
+  late final reads = fillReadsOfRows([
     fillRow(
       celOfPixels(page, {
         for (var y = 4; y <= 90; y += 1)
@@ -42,7 +42,7 @@ void main() {
 
     final range = await fillRangeAt(
       canvasSize: page,
-      pictureOver: pictureOver,
+      reads: reads,
       point: CanvasPoint(x: 20.5, y: 20.5),
       options: const FloodFillOptions(
         gapClosePx: 2,

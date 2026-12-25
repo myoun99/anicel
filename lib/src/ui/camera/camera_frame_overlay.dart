@@ -58,9 +58,9 @@ List<Offset> cameraFrameCornersInViewport({
 ///
 /// It only DRAWS. On the camera row the frame is grabbed through the box
 /// every row's transform wears (F-222 ③, `RowTransformBox`): the inside
-/// moves the camera, a corner zooms it and outside on stage turns it, each
+/// moves the camera, a corner scales it and outside on stage turns it, each
 /// about its centre. ↩️The frame used to take the hand itself — a corner
-/// for the zoom, a lever knob above the top edge for the turn, anywhere
+/// for the scale, a lever knob above the top edge for the turn, anywhere
 /// else for the move — and the lever went with the transform tool's (유저
 /// 2026-09-22 「회전 꼭짓점은 잔재 싹 삭제」), when every box became one law.
 ///
@@ -93,12 +93,13 @@ class CameraFrameOverlay extends StatelessWidget {
   /// rather than as a second piece of geometry.
   static const double centerCrossArm = 4;
 
-  static const double maxZoom = 100;
+  /// The largest a hand's corner makes the frame.
+  static const double mostScale = 100;
 
   final CameraPose pose;
 
   /// The camera's output picture size; the view rect on canvas is this
-  /// divided by the pose zoom.
+  /// times the pose's scale.
   final CanvasSize cameraFrameSize;
 
   final CanvasViewport viewport;
@@ -125,14 +126,13 @@ class CameraFrameOverlay extends StatelessWidget {
 }
 
 /// The camera row's box (F-222 ③): the frame IS the box — the inside moves
-/// the camera, a corner zooms it, outside on stage turns it, each about its
-/// centre ([RowTransformBox]). No cross: the camera turns and zooms about
+/// the camera, a corner scales it, outside on stage turns it, each about its
+/// centre ([RowTransformBox]). No cross: the camera turns and scales about
 /// its own centre, which nothing places (유저 2026-10-01: 「카메라도 그래서
 /// 십자가 못움직이고 중심기준 회전이 맞을거같으니 십자가 필요없으니」).
 ///
-/// [zoom] lands the CAMERA's zoom. The frame's size is the output's over
-/// the zoom, so the box's own scale is the zoom's inverse — the corner
-/// dragged outward zooms out. ONE scale ([RowBoxOneScale]): the frame
+/// [scale] lands the CAMERA's scale, which is the box's own — the corner
+/// dragged outward makes it larger. ONE scale ([RowBoxOneScale]): the frame
 /// wears its corners alone. Where the camera's path is drawn, a curved
 /// position key's tangent bends it ([tangents], I-89 ④).
 class CameraFrameBox extends StatelessWidget {
@@ -145,7 +145,7 @@ class CameraFrameBox extends StatelessWidget {
     required this.onCancelled,
     this.presses = RowBoxPresses.viewport,
     this.move,
-    this.zoom,
+    this.scale,
     this.turn,
     this.tangents = const [],
   });
@@ -159,21 +159,19 @@ class CameraFrameBox extends StatelessWidget {
   final RowBoxPresses presses;
   final VoidCallback onCancelled;
   final RowBoxLanding<CanvasPoint>? move;
-  final RowBoxLanding<double>? zoom;
+  final RowBoxLanding<double>? scale;
   final RowBoxLanding<double>? turn;
 
   /// The handles of the camera's curved position keys, where its path is
   /// drawn (I-89 ④).
   final List<RowBoxTangent> tangents;
 
-  static double _zoomOf(double frameScale) => (1 / frameScale).clamp(
-    CameraPose.minZoom,
-    CameraFrameOverlay.maxZoom,
-  );
+  static double _withinReach(double scale) =>
+      scale.clamp(CameraPose.leastScale, CameraFrameOverlay.mostScale);
 
   @override
   Widget build(BuildContext context) {
-    final zoom = this.zoom;
+    final scale = this.scale;
     return RowTransformBox(
       corners: [
         for (final corner in cameraFrameCornersInCanvas(
@@ -184,7 +182,7 @@ class CameraFrameBox extends StatelessWidget {
       ],
       pose: TransformPose.uniform(
         center: pose.center,
-        zoom: 1 / pose.zoom,
+        zoom: pose.scale,
         rotationDegrees: pose.rotationDegrees,
       ),
       pasteboard: pasteboard,
@@ -194,11 +192,11 @@ class CameraFrameBox extends StatelessWidget {
       outlined: false,
       onCancelled: onCancelled,
       move: move,
-      scale: zoom == null
+      scale: scale == null
           ? null
           : RowBoxOneScale((
-              changed: (frameScale) => zoom.changed(_zoomOf(frameScale)),
-              committed: (frameScale) => zoom.committed(_zoomOf(frameScale)),
+              changed: (to) => scale.changed(_withinReach(to)),
+              committed: (to) => scale.committed(_withinReach(to)),
             )),
       turn: turn,
       tangents: tangents,

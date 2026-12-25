@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 import '../helpers/a_shown_surface.dart';
 import '../helpers/engine_screen_pins.dart';
 import '../helpers/poll_until.dart';
+import '../helpers/shown_everywhere.dart';
 
 
 /// 🚨THE ENGINE'S SCREEN SHOWS THE FRAME IT KEEPS (screen-on-the-engine c6
@@ -189,6 +190,7 @@ void main() {
         tree,
         hold: hold,
         paper: canvas.canvasRect,
+        shows: shownEverywhere,
         letters: engine.letters,
       );
       final out = engine.composite.run(ledger.pool, plan, [
@@ -1504,6 +1506,7 @@ void main() {
               ],
               hold: hold,
               paper: canvas.canvasRect,
+              shows: shownEverywhere,
               letters: engine.letters,
             );
             draw(ledger.pool, plan);

@@ -39,6 +39,7 @@ import '../widgets/field_slider.dart';
 import '../widgets/glyph_text_button.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/preview_beside_or_above.dart';
 import 'dialog_verb.dart';
 import 'sheet_form_fit_overlay.dart';
 
@@ -264,13 +265,12 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
           prefix: 'sheet-form-fitting',
           onSave: () => unawaited(_save()),
         ),
-        body: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(width: _numbersWidth, child: _numbers()),
-            const VerticalDivider(width: 1),
-            Expanded(child: _sheet()),
-          ],
+        body: PreviewBesideOrAbove(
+          window: room,
+          preview: _sheet(),
+          rest: _numbers(),
+          restWidth: _numbersWidth,
+          edge: const VerticalDivider(width: 1),
         ),
       );
     },
@@ -278,8 +278,8 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
 
   static const double _numbersWidth = 300;
 
-  /// The numbers beside the picture — the drawing's order, each group under
-  /// its name.
+  /// The numbers the picture is fitted by — the drawing's order, each group
+  /// under its name.
   Widget _numbers() {
     final strings = AppText.strings;
     return SingleChildScrollView(

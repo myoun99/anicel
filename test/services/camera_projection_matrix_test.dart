@@ -7,7 +7,7 @@ import 'package:vector_math/vector_math_64.dart' show Vector3;
 
 /// The ONE camera projection behind the export renderer, the playback
 /// painter and the overlay's frame corners (the audit's clone scan,
-/// 2026-09-06): output center = pose center, zoom scales, the world turns
+/// 2026-09-06): output center = pose center, the frame's scale shrinks, the world turns
 /// the opposite way to the camera.
 void main() {
   const frame = CanvasSize(width: 1920, height: 1080);
@@ -33,8 +33,9 @@ void main() {
     expect(mapped.y, closeTo(540, 1e-9));
   });
 
-  test('zoom 2: one canvas pixel off the center is two output pixels', () {
-    final pose = CameraPose(center: CanvasPoint(x: 1000, y: 600), zoom: 2);
+  test('a frame at half its size: one canvas pixel off the center is two '
+      'output pixels', () {
+    final pose = CameraPose(center: CanvasPoint(x: 1000, y: 600), scale: 0.5);
     final mapped = project(pose, 1001, 600);
     expect(mapped.x, closeTo(962, 1e-9));
     expect(mapped.y, closeTo(540, 1e-9));

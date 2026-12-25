@@ -290,8 +290,8 @@ class SessionRowButtonPresses {
   }
 
   bool? _lanesOpen(LayerId id) {
-    // The V row: no layer, so no layer's lanes to ask about — its button is
-    // drawn only while its track has some, and its twirl is its track's.
+    // The V row: no layer, so no layer's lanes to ask about — its burn-in
+    // is always under it, and its twirl is its track's.
     if (trackIdOfTransformLaneCarrier(id) != null) {
       return _twirlsOf(id)?.lanesExpanded;
     }

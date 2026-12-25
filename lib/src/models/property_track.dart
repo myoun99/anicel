@@ -664,6 +664,18 @@ class PropertyTrack<T> {
     return changed ? PropertyTrack(keys: next) : this;
   }
 
+  /// Every name used here, with what it holds — what a track joining this
+  /// one's naming space takes ([withNamedKeys]).
+  Map<String, NamedKeyValue<T>> get heldByName {
+    final held = <String, NamedKeyValue<T>>{};
+    for (final key in keys.values) {
+      if (key.name case final name?) {
+        held.putIfAbsent(name, () => key.held);
+      }
+    }
+    return held;
+  }
+
   /// The key the name [name] holds here, or null when this track does not
   /// use the name.
   ///

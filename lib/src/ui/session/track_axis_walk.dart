@@ -6,8 +6,7 @@ import '../../models/timeline_coverage.dart' show coveringDrawingBlockAt;
 import '../../models/track_frame_axis.dart';
 import '../../models/timeline_run_behavior.dart' show TimelineRunEdgeMode;
 import '../../models/track_camera_row.dart' show trackIdOfCameraRow;
-import '../../models/track_conte_row.dart';
-import '../../models/track_conte_words_row.dart' show trackIdOfConteWordsRow;
+import '../../models/track_conte_words_row.dart' show conteRowLyingOn;
 import '../../models/track_id.dart';
 import '../storyboard_layer_policy.dart'
     show trackCameraRowShown, trackConteRowShown;
@@ -145,11 +144,9 @@ class TrackAxisWalk {
       return;
     }
     final axis = _projectSettings.axisForTrack(track.id);
-    final conteRow = trackConteRowOf(layerId);
+    final conteRow = conteRowLyingOn(layerId);
     final layer = conteRow != null
         ? trackConteRowShown(track.id, axis.entries, seat: conteRow.seat)
-        : trackIdOfConteWordsRow(layerId) != null
-        ? trackConteRowShown(track.id, axis.entries)
         : trackIdOfCameraRow(layerId) != null
         ? trackCameraRowShown(
             track.id,

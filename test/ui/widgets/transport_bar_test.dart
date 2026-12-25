@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,7 @@ import 'package:anicel/src/ui/widgets/transport_bar.dart';
 
 import '../../helpers/app_faces.dart';
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/text_finders.dart';
 import '../../helpers/words_cut_off.dart';
 import '../../helpers/number_pad_keyboard.dart';
 
@@ -931,6 +934,39 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byKey(k('play')), findsOneWidget);
       expect(find.byKey(k('in')), findsOneWidget);
+    });
+
+    // 검증/서피스 2026-12-24, a film of 1500 cuts: 「1305 / 00」.
+    testWidgets('🚨IN and OUT of a long film stand on one line, at the minimum '
+        'width too', (tester) async {
+      double tallest() => [
+        for (final suffix in ['in', 'out'])
+          tester
+              .getSize(
+                find.descendant(
+                  of: find.byKey(k(suffix)),
+                  matching: find.anyText(),
+                ),
+              )
+              .height,
+      ].reduce(math.max);
+      await pump(tester, frameCount: 96, range: span(0, 95));
+      final oneLine = tallest();
+      final minimum = TransportBar.minimumWidthIn(
+        tester.element(find.byType(TransportBar)),
+      );
+      for (final width in [barWidth, minimum]) {
+        await pump(
+          tester,
+          frameCount: 130500,
+          range: span(0, 130499),
+          width: width,
+        );
+        expect(find.text('000001'), findsOneWidget);
+        expect(find.text('130500'), findsOneWidget);
+        expect(tallest(), oneLine, reason: '$width wide');
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('narrower than its buttons, the play row scales rather than '

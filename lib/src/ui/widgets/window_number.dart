@@ -61,18 +61,24 @@ class WindowNumber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: DragValueLabel(
-      keyValue: keyValue,
-      text: value?.toString() ?? noAgreedNumber,
-      unitsPerPixel: 1 / 8,
-      width: width,
-      textStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
-        color: TypedNumbers.goesTo(context, keyValue) ? AppColors.accent : null,
+    child: TypedNumbers.placed(
+      context,
+      keyValue,
+      readout: DragValueLabel(
+        keyValue: keyValue,
+        text: value?.toString() ?? noAgreedNumber,
+        unitsPerPixel: 1 / 8,
+        width: width,
+        textStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
+          color: TypedNumbers.goesTo(context, keyValue)
+              ? AppColors.accent
+              : null,
+        ),
+        digitsOnly: true,
+        steps: true,
+        onDragDelta: (delta) => onChanged((value ?? 0) + delta.round()),
+        onEditSubmit: _typed,
       ),
-      digitsOnly: true,
-      steps: true,
-      onDragDelta: (delta) => onChanged((value ?? 0) + delta.round()),
-      onEditSubmit: _typed,
     ),
   );
 }

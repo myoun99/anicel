@@ -44,25 +44,20 @@ class EditorKeyFunnel extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: road.bindings,
-    builder: (context, child) => Shortcuts.manager(
-      manager: EditorShortcutManager(
-        shortcuts: road.bindings.shortcuts,
-        onHoldKey: enabled ? road.onHoldKey : null,
-      ),
-      child: Actions(
-        actions: {
-          EditorActionIntent: _TheRoad(
-            takes: (actionId) =>
-                !enabled || (admits?.call(actionId) ?? true),
-            runs: enabled ? road.invoke : (_) {},
-          ),
-        },
-        child: child!,
-      ),
+  Widget build(BuildContext context) => Shortcuts.manager(
+    manager: EditorShortcutManager(
+      keys: () => road.bindings.shortcuts,
+      onHoldKey: enabled ? road.onHoldKey : null,
     ),
-    child: child,
+    child: Actions(
+      actions: {
+        EditorActionIntent: _TheRoad(
+          takes: (actionId) => !enabled || (admits?.call(actionId) ?? true),
+          runs: enabled ? road.invoke : (_) {},
+        ),
+      },
+      child: child,
+    ),
   );
 }
 

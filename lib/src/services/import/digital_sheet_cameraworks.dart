@@ -271,9 +271,9 @@ final class _SheetCanvas {
   /// canvas's pictures are as large as its frame.
   final double spread;
 
-  /// The zoom that shows here what the sheet's camera shows at 100%, of the
-  /// same pictures: a frame of 1920 × 1080 sees as much of them as one of
-  /// 1280 × 720 two thirds as near.
+  /// How many times as near a camera here stands to show what the sheet's
+  /// shows, of the same pictures: a frame of 1920 × 1080 sees as much of them
+  /// as one of 1280 × 720 at two thirds of its size.
   final double near;
 
   /// [value]'s place here.
@@ -338,19 +338,19 @@ class _CameraNumbers {
   /// What the numbers are counted from.
   final _SheetCanvas _canvas;
 
-  /// [value] as the app stands a camera: the frame the larger the farther
-  /// back, its turn clockwise both, its scale of the sheet's own frame. The
+  /// [value] as the app stands a camera: the frame's middle, its size and
+  /// its turn, clockwise, are both's — its size of the sheet's own frame. The
   /// point it turns about is not asked — it moves no picture by itself.
   CameraPose _poseOf(DigitalSheetCameraValue value) => CameraPose(
     center: _canvas.placeOf(value),
-    zoom: value.scale > 0 ? 100 / value.scale : 1,
+    scale: value.scale > 0 ? value.scale / 100 : 1,
     rotationDegrees: value.rotation,
   );
 
   /// [value] as a camera of this project shows what the sheet's does.
   CameraPose _shownAs(DigitalSheetCameraValue value) {
     final pose = _poseOf(value);
-    return pose.copyWith(zoom: pose.zoom * _canvas.near);
+    return pose.copyWith(scale: pose.scale / _canvas.near);
   }
 
   _CameraSaid of(DigitalSheetCamerawork work) {
@@ -424,7 +424,7 @@ class _CameraNumbers {
       byFrame,
       keyedOn: (
         position: keyedWhere((pose) => pose.center),
-        zoom: keyedWhere((pose) => pose.zoom),
+        scale: keyedWhere((pose) => pose.scale),
         rotation: keyedWhere((pose) => pose.rotationDegrees),
       ),
     );

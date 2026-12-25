@@ -90,7 +90,7 @@ void main() {
             const TvpCamera(
               width: 10,
               height: 10,
-              keyedOn: (position: [], zoom: [], rotation: []),
+              keyedOn: (position: [], scale: [], rotation: []),
               positions: [],
             ),
         layers: layers,
@@ -291,9 +291,9 @@ void main() {
     });
   });
 
-  group('the camera zoom, in the FILE pose shape', () {
+  group('the camera\'s scale, in the FILE pose shape', () {
     // The LAW (#965, re-measured 2026-08-27): viewed width =
-    // Camera.Width × scale, so Anicel zoom = 1 / scale. The pose's own
+    // Camera.Width × scale, and so is ours. The pose's own
     // sizeX/sizeY is the CLIP CANVAS in file poses (288 stores
     // 2339×1653) and does not participate — #1270 read it as the
     // framing and imported 288 at half its true width.
@@ -320,7 +320,7 @@ void main() {
           camera: TvpCamera(
             width: sizeX.round(),
             height: sizeY.round(),
-            keyedOn: (position: [0], zoom: [0], rotation: [0]),
+            keyedOn: (position: [0], scale: [0], rotation: [0]),
             positions: [pose],
           ),
         ),
@@ -340,20 +340,20 @@ void main() {
         scale: 2.070968,
         frame: frame,
       );
-      final framedWidth = frame.width / camera.keyframeAt(0)!.zoom;
+      final framedWidth = frame.width * camera.keyframeAt(0)!.scale;
       expect(framedWidth, closeTo(960 * 2.070968, 0.01));
     });
 
-    test('more scale = a bigger rectangle = a wider view: zoom is the '
-        'reciprocal', () {
+    test('more scale = a bigger rectangle = a wider view, and it is the '
+        'scale here', () {
       const frame = CanvasSize(width: 960, height: 430);
       final resized = cameraFrom(
           sizeX: 2339, sizeY: 1653, scale: 2.0, frame: frame);
       final base = cameraFrom(
           sizeX: 2339, sizeY: 1653, scale: 1.0, frame: frame);
       expect(
-        resized.keyframeAt(0)!.zoom,
-        closeTo(base.keyframeAt(0)!.zoom / 2, 1e-9),
+        resized.keyframeAt(0)!.scale,
+        closeTo(base.keyframeAt(0)!.scale * 2, 1e-9),
       );
     });
 
@@ -362,7 +362,20 @@ void main() {
       const frame = CanvasSize(width: 1920, height: 1080);
       final camera = cameraFrom(
           sizeX: 1920, sizeY: 1080, scale: 1.0, frame: frame);
-      expect(camera.keyframeAt(0)!.zoom, closeTo(1.0, 1e-9));
+      expect(camera.keyframeAt(0)!.scale, closeTo(1.0, 1e-9));
+    });
+
+    test('a scale no rectangle has is read as none: the frame at its own '
+        'size', () {
+      for (final none in [0.0, -1.0, double.nan, double.infinity]) {
+        final camera = cameraFrom(
+          sizeX: 1920,
+          sizeY: 1080,
+          scale: none,
+          frame: const CanvasSize(width: 1920, height: 1080),
+        );
+        expect(camera.keyframeAt(0)!.scale, 1, reason: '$none');
+      }
     });
 
     test('a STILL camera stays one key — the baked curve must not grow '
@@ -376,7 +389,7 @@ void main() {
           camera: TvpCamera(
             width: 1920,
             height: 1080,
-            keyedOn: (position: [0], zoom: [0], rotation: [0]),
+            keyedOn: (position: [0], scale: [0], rotation: [0]),
             positions: [
               for (var f = 1; f <= 8; f++)
                 TvpCameraPose(
@@ -412,7 +425,7 @@ void main() {
           camera: TvpCamera(
             width: 1920,
             height: 1080,
-            keyedOn: (position: [0, 7], zoom: [0, 7], rotation: [0, 7]),
+            keyedOn: (position: [0, 7], scale: [0, 7], rotation: [0, 7]),
             positions: [for (var f = 1; f <= 8; f++) at(f)],
           ),
         ),

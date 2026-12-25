@@ -45,6 +45,13 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+  // Back once h's loop has gone round eight times: it answers a sent message
+  // (WM_NULL, which does nothing) as it takes the next posted one. So what
+  // was posted last is taken, with up to seven others before it. An idle
+  // loop answers at once, a busy one when it can; one silent for five
+  // seconds is hung, and is not waited for.
+  public static void Taken(IntPtr h) { IntPtr r; for (int i = 0; i < 8; i++) if (SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 5000, out r) == IntPtr.Zero) return; }
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint c, uint t);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -71,7 +78,11 @@ public static class W {
   public static IntPtr Of(uint pid) { IntPtr h = IntPtr.Zero; while ((h = FindWindowEx(IntPtr.Zero, h, "FLUTTER_RUNNER_WIN32_WINDOW", null)) != IntPtr.Zero) { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) return h; } return IntPtr.Zero; }
   public static IntPtr View(IntPtr top) { return FindWindowEx(top, IntPtr.Zero, "FLUTTERVIEW", null); }
   public static IntPtr LP(int x, int y) { return (IntPtr)((y << 16) | (x & 0xFFFF)); }
-  public static IntPtr KeyLP(uint vk, bool up) { uint sc = MapVirtualKey(vk, 0); long l = 1 | (sc << 16); if (up) l |= 0xC0000000; return (IntPtr)l; }
+  // The arrows, Home, End, Page Up, Page Down, Insert and Delete are extended
+  // keys, which only this bit tells from the numeric pad's 2-9, 0 and period:
+  // without it the app hears the pad, and a text field's caret stays put.
+  static long Extended(uint vk) { return (vk >= 33 && vk <= 40) || vk == 45 || vk == 46 ? 1L << 24 : 0; }
+  public static IntPtr KeyLP(uint vk, bool up) { uint sc = MapVirtualKey(vk, 0); long l = 1 | (sc << 16) | Extended(vk); if (up) l |= 0xC0000000; return (IntPtr)l; }
 }
 "@
 # Per-monitor DPI aware (-4), so window rects and client points are in real
@@ -84,7 +95,13 @@ function MMove($v, $x, $y, $btn) { Post $v 0x200 $btn ([W]::LP([int]$x, [int]$y)
 function Held($v, $a, $btn) { $n = 12; for ($i = 1; $i -le $n; $i++) { $x = [int]([int]$a[0] + ([int]$a[2] - [int]$a[0]) * $i / $n); $y = [int]([int]$a[1] + ([int]$a[3] - [int]$a[1]) * $i / $n); MMove $v $x $y $btn; Start-Sleep -Milliseconds 25 } }
 function Down($v, $x, $y) { Post $v 0x201 1 ([W]::LP([int]$x, [int]$y)) }
 function Up($v, $x, $y) { Post $v 0x202 0 ([W]::LP([int]$x, [int]$y)) }
-function Key($v, $vk, $up) { if ($up) { Post $v 0x101 ([int]$vk) ([W]::KeyLP([uint32]$vk, $true)) } else { Post $v 0x100 ([int]$vk) ([W]::KeyLP([uint32]$vk, $false)) } }
+# The letter of a key is made as the app takes the key's down, and goes to the
+# END of its queue. An up posted before that stands ahead of it, and the app —
+# which looks for the letter right behind the down — reads a key without one:
+# the letter is lost. So an up waits until the down is taken. ⛔Not a time to
+# hold it: 30 ms lost 22 letters of 40 to a loop working up to 40 ms at a time
+# (measured 2026-12-24, card the-window-driver-drops-letters-it-types-fast).
+function Key($v, $vk, $up) { if ($up) { [W]::Taken($v); Post $v 0x101 ([int]$vk) ([W]::KeyLP([uint32]$vk, $true)) } else { Post $v 0x100 ([int]$vk) ([W]::KeyLP([uint32]$vk, $false)) } }
 switch ($Cmd) {
   'launch' {
     $env:APPDATA = "$S\appdata"; New-Item -ItemType Directory -Force "$S\appdata" | Out-Null
@@ -164,7 +181,7 @@ switch ($Cmd) {
         'wheel' { $pt = New-Object W+POINT; $pt.X = [int]$a[0]; $pt.Y = [int]$a[1]; [W]::ClientToScreen($v, [ref]$pt) | Out-Null
                   Post $v 0x20A ([int]$a[2] -shl 16) ([W]::LP($pt.X, $pt.Y)) }
         'key'   { foreach ($vk in $a) { Key $v ([int]$vk) $false }; Start-Sleep -Milliseconds 50; [array]::Reverse($a); foreach ($vk in $a) { Key $v ([int]$vk) $true } }
-        'type'  { foreach ($ch in $val.ToCharArray()) { $vk = [int][char]::ToUpper($ch); Key $v $vk $false; Key $v $vk $true; Start-Sleep -Milliseconds 30 } }
+        'type'  { foreach ($ch in $val.ToCharArray()) { $vk = [int][char]::ToUpper($ch); Key $v $vk $false; Key $v $vk $true } }
         'typeu' { foreach ($hx in $a) { $cp = [int]("0x" + $hx); Post $v 0x102 $cp ([W]::KeyLP(0xE5, $false)); Start-Sleep -Milliseconds 30 } }
         'wheelt' { $t = Top; $pt = New-Object W+POINT; $pt.X = [int]$a[0]; $pt.Y = [int]$a[1]; [W]::ClientToScreen($v, [ref]$pt) | Out-Null; Post $t 0x20A ([int]$a[2] -shl 16) ([W]::LP($pt.X, $pt.Y)) }
         'wait'  { Start-Sleep -Milliseconds ([int]$val) }

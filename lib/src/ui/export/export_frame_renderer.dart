@@ -22,7 +22,7 @@ import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/export_spec.dart' show ExportLayerFx, cameraLookUnsaid;
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
-import '../../models/fx_plugin_binding.dart';
+import '../../models/fx_binding.dart';
 import '../../models/import/import_warning.dart'
     show
         ImportWarning,
@@ -407,9 +407,10 @@ class ExportFrameRenderer {
   Future<GpuShown> _heldShot(Future<GpuShown> Function() shot) =>
       _onTheEngine(_pictures).of(Object(), shot);
 
-  /// What runs the plugins [cut]'s chains run in this render: the device's,
-  /// as the canvas runs them (`EditorSessionManager.fxPluginsIn`).
-  FxPluginBinding _pluginsOf(Cut cut) => session.fxPluginsIn(cut);
+  /// What [cut]'s chains are bound by in this render: the device's builds of
+  /// their plugins and the project's clock, as the canvas binds them
+  /// (`EditorSessionManager.fxBindingIn`).
+  FxBinding _bindingOf(Cut cut) => session.fxBindingIn(cut);
 
   /// Decodes the movie pictures [cut] shows at [frameIndex] before its
   /// composite is planned: export walks frames nobody is looking at, so
@@ -478,7 +479,7 @@ class ExportFrameRenderer {
     Cut cut,
     int globalFrame, {
     required int frameIndex,
-  }) => _pluginsOf(cut)(
+  }) => _bindingOf(cut)(
     trackEffectsAt(
       session.effectsAndFx.trackEffectsForCut(cut.id),
       globalFrame,
@@ -1940,8 +1941,8 @@ class ExportFrameRenderer {
   ///
   /// ↩️The picture was the cut's canvas-space composite at full size, which
   /// the painter projected through the camera in one bilinear draw — where
-  /// the canvas reduces by halvings, so that at the user's camera zoom of
-  /// 0.42–0.52 a line a pixel wide came and went (card
+  /// the canvas reduces by halvings, so that where the user's camera showed
+  /// it 0.42–0.52 times as large a line a pixel wide came and went (card
   /// video-export-speed-Q2, 유저 2026-10-13: 「캔버스 규칙으로」).
   Future<_StackUnit> _stackUnit(
     TrackStackContribution position,
@@ -2327,7 +2328,7 @@ class ExportFrameRenderer {
 
   /// [stack] — a cel's rows, each as the cel lays it by its paint — as the
   /// canvas stacks rows: each row's cel by its key, its chain run as the
-  /// device runs it ([_pluginsOf]) at the frame the cel is sampled at
+  /// device runs it ([_bindingOf]) at the frame the cel is sampled at
   /// ([frameIndex], [celGroupFirstExposure]), and each whose chain reads
   /// rows of its cut reading them ([withTheRowsTheyRead]) as the cel lays
   /// its own: as the tab's 레이어 FX keeps each ([_cutForRender]).
@@ -2354,7 +2355,7 @@ class ExportFrameRenderer {
         opacity: laid.paint.opacity,
         blendMode: laid.paint.blendMode,
         placement: row.placement,
-        effects: _pluginsOf(
+        effects: _bindingOf(
           row.cut,
         )(laid.paint.effects, cut: row.cut, frameIndex: frameIndex),
       );
@@ -2449,9 +2450,9 @@ class ExportFrameRenderer {
       guides,
       canvasSize: cut.canvasSize,
       color: color,
-      // As for the camera's work: a canvas pixel is [CameraPose.zoom] of
-      // the file's.
-      scale: view.pose.zoom,
+      // As for the camera's work: a pixel of the file's is
+      // [CameraPose.scale] of the canvas's.
+      scale: 1 / view.pose.scale,
     );
   }
 
@@ -2527,8 +2528,10 @@ class ExportFrameRenderer {
         place: (point) => point,
         sizes: sizes,
         layer: SheetPaintLayer.picture,
+        defById: session.camera.cameraInstructionSet.defById,
         from: from,
         to: to,
+        worn: session.seEntries.burnInOnTheShotOf(cut),
       ).toList(),
     );
   }

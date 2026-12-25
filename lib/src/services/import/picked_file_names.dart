@@ -105,6 +105,60 @@ final class NamesHandedIn {
   }
 }
 
+/// What the names of the files handed in say, each read among those of the
+/// bundle it stands in — or of the ones in none ([NamesHandedIn]). A picture
+/// handed in that stands in another is not come along with, whatever its
+/// folder lists: only what is in a bundle goes together (I-233).
+///
+/// 🐛A1 taken out of a media bundle brought the A2 and A3 left in it: they
+/// were on the cut and in the bundle's folder both (검증/서피스 2026-12-24).
+final class NamesByBundle {
+  NamesByBundle(
+    Iterable<String> paths, {
+    required int? Function(String path) bundleOf,
+    required this.work,
+    required List<String>? Function(String folder) listedIn,
+  }) : _listedIn = listedIn {
+    for (final path in paths) {
+      final bundle = bundleOf(path);
+      (_handedIn[bundle] ??= []).add(path);
+      _standsIn[normalizedMediaPath(path)] = bundle;
+    }
+  }
+
+  final ReviseLetters work;
+  final List<String>? Function(String folder) _listedIn;
+
+  final Map<int?, List<String>> _handedIn = {};
+  final Map<String, int?> _standsIn = {};
+  final Map<int?, NamesHandedIn> _names = {};
+
+  /// What the names of the file handed in at [path] say.
+  PickedFileNames of(String path) {
+    final bundle = _standsIn[normalizedMediaPath(path)];
+    return (_names[bundle] ??= NamesHandedIn(
+      _handedIn[bundle] ?? const [],
+      work: work,
+      listedIn: (folder) => _listedBeside(folder, bundle),
+    )).of(path);
+  }
+
+  List<String>? _listedBeside(String folder, int? bundle) {
+    final listed = _listedIn(folder);
+    return listed == null || _handedIn.length < 2
+        ? listed
+        : [
+            for (final name in listed)
+              if (!_standsInAnother('$folder/$name', than: bundle)) name,
+          ];
+  }
+
+  bool _standsInAnother(String path, {required int? than}) {
+    final key = normalizedMediaPath(path);
+    return _standsIn.containsKey(key) && _standsIn[key] != than;
+  }
+}
+
 /// The pictures that can run together, each [at] its path by its name, and
 /// what their names say of one another — in a work that reads a correction by
 /// [work]'s letters.

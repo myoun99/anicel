@@ -19,14 +19,14 @@ const _canvas = CanvasSize(width: 1920, height: 1080);
 
 /// D5 (R7): the model half of a canvas resize — everything stored in
 /// canvas coordinates moves by the anchor's content offset, and nothing
-/// else changes (zoom/scale/rotation are a crop's invariants).
+/// else changes (scale/rotation are a crop's invariants).
 void main() {
-  test('camera keyframe centres move; zoom and rotation do not', () {
+  test('camera keyframe centres move; scale and rotation do not', () {
     final camera = CutCamera(
       keyframes: {
         0: CameraPose(
           center: CanvasPoint(x: 100, y: 50),
-          zoom: 1.5,
+          scale: 1.5,
           rotationDegrees: 12,
         ),
         8: CameraPose(center: CanvasPoint(x: 300, y: 200)),
@@ -41,7 +41,7 @@ void main() {
 
     expect(moved.keyframeAt(0)!.center.x, 60);
     expect(moved.keyframeAt(0)!.center.y, 75);
-    expect(moved.keyframeAt(0)!.zoom, 1.5);
+    expect(moved.keyframeAt(0)!.scale, 1.5);
     expect(moved.keyframeAt(0)!.rotationDegrees, 12);
     expect(moved.keyframeAt(8)!.center.x, 260);
     expect(moved.keyframeAt(8)!.center.y, 225);
@@ -535,10 +535,9 @@ void main() {
     Layer resized(Layer row, ResizeWalk walk) =>
         carryLayerForResize(row, from: _canvas, walk: walk);
 
-    CanvasPoint centreOf(Layer row, CanvasSize paper) => effectPointOnPaper(
-      effectPointAt(row.effects.single.points['center']!, 0),
-      paper,
-    );
+    CanvasPoint centreOf(Layer row, CanvasSize paper) =>
+        effectPointAt(row.effects.single.points['center']!, 0) ??
+        restPoseOn(paper).center;
 
     TransformTrack keyedAt(CanvasPoint point) => TransformTrack.empty()
         .copyWith(position: PropertyTrack(keys: {0: PropertyKey(point)}));
@@ -567,6 +566,70 @@ void main() {
       final before = centreOf(row, _canvas);
       final moved = resized(row, leftEdge);
       expect(centreOf(moved, grown), before);
+    });
+
+    test('a point that rests at the paper\'s edge stays where the picture '
+        'is, and is left unkeyed where that edge does not go', () {
+      final ramp = LayerEffect.defaults(
+        id: const EffectId('ramp'),
+        kind: EffectKind.gradientRamp,
+      );
+      (CanvasPoint, CanvasPoint) endsOf(Layer row, CanvasSize paper) {
+        final at = sampleLayerEffectAt(
+          row.effects.single,
+          frameIndex: 0,
+          blocks: null,
+          worn: null,
+        );
+        return (
+          at.pointOnPaper('rampStart', paper),
+          at.pointOnPaper('rampEnd', paper),
+        );
+      }
+
+      final row = rowWith([ramp]);
+      final before = endsOf(row, _canvas);
+      expect(before, (
+        CanvasPoint(x: 960, y: 0),
+        CanvasPoint(x: 960, y: 1080),
+      ));
+      expect(endsOf(resized(row, leftEdge), grown), before);
+
+      // Grown 200 down, the picture at the top: the start's edge stays.
+      const taller = CanvasSize(width: 1920, height: 1280);
+      final down = resized(
+        row,
+        resizeWalk(dx: 0, dy: 0, centreDx: 0, centreDy: 100),
+      );
+      expect(endsOf(down, taller), before);
+      expect(down.effects.single.points['rampStart']!.isEmpty, isTrue);
+      expect(down.effects.single.points['rampEnd']!.isEmpty, isFalse);
+
+      // Grown 200 up, the picture at the bottom: the end's edge goes with
+      // it — and 100 at either side, both ends go with theirs.
+      final up = resized(
+        row,
+        resizeWalk(dx: 0, dy: 200, centreDx: 0, centreDy: 100),
+      ).effects.single;
+      expect(up.points['rampStart']!.isEmpty, isFalse);
+      expect(up.points['rampEnd']!.isEmpty, isTrue);
+      final aside = resized(
+        row,
+        resizeWalk(dx: 100, dy: 0, centreDx: 100, centreDy: 0),
+      );
+      expect(identical(aside, row), isTrue);
+
+      // Fitted, twice as large, both ends go with their edges.
+      const twice = CanvasSize(width: 3840, height: 2160);
+      final fitted = resized(
+        row,
+        resizeWalk(sx: 2, sy: 2, dx: 0, dy: 0, centreDx: 0, centreDy: 0),
+      );
+      expect(identical(fitted, row), isTrue);
+      expect(endsOf(fitted, twice), (
+        CanvasPoint(x: 1920, y: 0),
+        CanvasPoint(x: 1920, y: 2160),
+      ));
     });
 
     test('a cel number stands where it stood, at its size', () {
@@ -635,21 +698,22 @@ void main() {
     );
     final sizeAcross = math.sqrt(2);
 
-    test('the camera keeps the film: its place carried, its zoom divided', () {
+    test('the camera keeps the film: its place carried, its frame sized as '
+        'the picture is', () {
       final keyed = CutCamera(
         keyframes: {
-          0: CameraPose(center: CanvasPoint(x: 100, y: 50), zoom: 1.5),
+          0: CameraPose(center: CanvasPoint(x: 100, y: 50), scale: 1.5),
         },
       );
       final moved = carryCutCamera(keyed, twice, from: _canvas);
       expect(moved.track.position.keyAt(0)!.value, CanvasPoint(x: 200, y: 100));
-      expect(moved.track.scale.keyAt(0)!.value, uniformScale(0.75));
+      expect(moved.track.scale.keyAt(0)!.value, uniformScale(3));
 
       final unkeyed = carryCutCamera(CutCamera(), across, from: _canvas);
       expect(
         unkeyed.track.scale.keyAt(0)!.value.x,
-        closeTo(1 / sizeAcross, 1e-12),
-        reason: 'an unkeyed zoom stood at 1 — keyed there, then divided by '
+        closeTo(sizeAcross, 1e-12),
+        reason: 'an unkeyed scale stood at 1 — keyed there, then sized by '
             'the one size factor (I-180-Q4 a)',
       );
       expect(unkeyed.track.position.isEmpty, isTrue);

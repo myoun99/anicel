@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
+import 'package:anicel/src/models/app_camera_look_settings.dart';
+import 'package:anicel/src/models/app_canvas_scrollbar_settings.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/app_frame_count_settings.dart';
 import 'package:anicel/src/models/app_frame_grid_settings.dart';
@@ -15,7 +18,9 @@ import 'package:anicel/src/models/layer_color_settings.dart';
 import 'package:anicel/src/models/pixel_verb_settings.dart';
 import 'package:anicel/src/models/sheet_laying_settings.dart';
 import 'package:anicel/src/services/persistence/app_accent_settings_store.dart';
+import 'package:anicel/src/services/persistence/app_camera_look_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_camera_path_settings_store.dart';
+import 'package:anicel/src/services/persistence/app_canvas_scrollbar_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_frame_count_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_frame_grid_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_gpu_settings_store.dart';
@@ -77,6 +82,9 @@ void main() {
     AppMemory.settings.value = const AppMemorySettings();
     AppGpu.debugReset();
     AppFrameGridSettings.settings.value = const AppFrameGridSettings();
+    AppCameraLookSettings.settings.value = const AppCameraLookSettings();
+    AppCanvasScrollbarSettings.settings.value =
+        const AppCanvasScrollbarSettings();
     AppFrameCountSettings.settings.value = const AppFrameCountSettings();
     CameraPathSettings.settings.value = const CameraPathSettings();
     CameraPathSettings.ofFx.value = const CameraPathSettings();
@@ -104,6 +112,8 @@ void main() {
       'uiscale',
       'onion',
       'grid',
+      'look',
+      'bars',
       'count',
       'campath',
       'fxpath',
@@ -134,6 +144,12 @@ void main() {
         ),
         frameGridSettingsStore: AppFrameGridSettingsStore(
           filePath: path('grid'),
+        ),
+        cameraLookSettingsStore: AppCameraLookSettingsStore(
+          filePath: path('look'),
+        ),
+        canvasScrollbarSettingsStore: AppCanvasScrollbarSettingsStore(
+          filePath: path('bars'),
         ),
         frameCountSettingsStore: AppFrameCountSettingsStore(
           filePath: path('count'),
@@ -232,6 +248,13 @@ void main() {
         unnamedMark: InbetweenMark.one,
       ),
     );
+    // How the camera's shot lands (F-652-Q2) and the canvas's scroll bars.
+    appSettingsOf(first).setCameraLookSettings(
+      const AppCameraLookSettings(landing: PictureLanding.fitted),
+    );
+    appSettingsOf(first).setCanvasScrollbarSettings(
+      const AppCanvasScrollbarSettings(shown: false),
+    );
     // The count window's entry (I-24-open-entry) and the mark-every window's
     // mark (I-130-Q2) — seconds+frames and a pick, because frames and no
     // pick are what a lost store returns (F-489-Q1).
@@ -323,6 +346,9 @@ void main() {
           AppFrameGridSettings.settings.value.blockFrameLines &&
           AppFrameGridSettings.settings.value.unnamedMark ==
               InbetweenMark.one &&
+          AppCameraLookSettings.settings.value.landing ==
+              PictureLanding.fitted &&
+          !AppCanvasScrollbarSettings.settings.value.shown &&
           AppFrameCountSettings.settings.value.lastEveryMark ==
               InbetweenMark.two &&
           CameraPathSettings.settings.value.tickEvery == 6 &&
@@ -353,6 +379,14 @@ void main() {
         blockFrameLines: true,
         unnamedMark: InbetweenMark.one,
       ),
+    );
+    expect(
+      AppCameraLookSettings.settings.value,
+      const AppCameraLookSettings(landing: PictureLanding.fitted),
+    );
+    expect(
+      AppCanvasScrollbarSettings.settings.value,
+      const AppCanvasScrollbarSettings(shown: false),
     );
     expect(
       AppFrameCountSettings.settings.value,

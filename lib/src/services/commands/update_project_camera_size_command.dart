@@ -6,7 +6,7 @@ import '../project_repository.dart';
 ///
 /// Like the frame rate, the camera frame is a project-wide axis: the
 /// canvas overlay, playback framing and export all read it, and every
-/// `CameraPose.zoom` is stated against its width — so changing it
+/// `CameraPose.scale` is stated against its width — so changing it
 /// re-frames every cut without touching a single pose.
 class UpdateProjectCameraSizeCommand implements Command {
   UpdateProjectCameraSizeCommand({

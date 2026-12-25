@@ -13,7 +13,11 @@
 /// this build renames later is carried by a later step.
 library;
 
+import '../../models/canvas_point.dart';
+import '../../models/canvas_size.dart';
+import '../../models/project.dart' show defaultProjectCameraSize;
 import '../../models/property_track.dart';
+import 'camera_scale_of_45.dart';
 
 /// [project] — a document's project as format [saved] wrote it, the map
 /// the reader just decoded and owns — carried where it lies to the format
@@ -23,33 +27,64 @@ Map<String, dynamic> carryAnicelProjectUp(
   required int saved,
 }) {
   if (saved < 42) {
-    _eachEffectIn(project, _colourKeyOf41);
+    _eachObjectIn(project, _colourKeysOf41);
+  }
+  if (saved < 46) {
+    final frame = switch (project['cameraSize']) {
+      final Map<String, dynamic> size => CanvasSize.fromJson(size),
+      _ => defaultProjectCameraSize,
+    };
+    _eachObjectIn(project, (cut) => _cameraScaleOf45(cut, frame: frame));
   }
   return project;
 }
 
-/// [carry] on every effect [json] holds — a row's chain, a track's, a
-/// conte's: each list under `effects`, however deep it lies.
-void _eachEffectIn(
+/// [carry] on every object [json] holds, however deep it lies: a step
+/// takes what it knows by its field — a cut its `camera`, a row, a track
+/// and a conte their `effects` — wherever its format laid it.
+void _eachObjectIn(
   Object? json,
-  void Function(Map<String, dynamic> effect) carry,
+  void Function(Map<String, dynamic> object) carry,
 ) {
   switch (json) {
     case final Map<String, dynamic> map:
-      if (map['effects'] case final List<dynamic> effects) {
-        for (final effect in effects) {
-          if (effect case final Map<String, dynamic> effect) {
-            carry(effect);
-          }
-        }
-      }
+      carry(map);
       for (final value in map.values) {
-        _eachEffectIn(value, carry);
+        _eachObjectIn(value, carry);
       }
     case final List<dynamic> list:
       for (final item in list) {
-        _eachEffectIn(item, carry);
+        _eachObjectIn(item, carry);
       }
+  }
+}
+
+/// The scale of [cut]'s camera, of format 45, as format 46 reads it: how
+/// large its [frame] is on the canvas, `frameScale`, where 45 said how
+/// large the picture came out of it, `scale` ([frameScaleOfPictureScale]).
+void _cameraScaleOf45(Map<String, dynamic> cut, {required CanvasSize frame}) {
+  final camera = cut['camera'];
+  if (camera is! Map<String, dynamic>) {
+    return;
+  }
+  final pictures = camera.remove('scale') as List<dynamic>?;
+  if (pictures == null) {
+    return;
+  }
+  camera['frameScale'] = frameScaleOfPictureScale(
+    PropertyTrack.fromJson(
+      pictures,
+      (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
+    ),
+    frame: frame,
+  ).toJson((value) => value.toJson());
+}
+
+/// The colour keys of [holder]'s chain, of format 41, as format 42 reads
+/// them ([_colourKeyOf41]).
+void _colourKeysOf41(Map<String, dynamic> holder) {
+  if (holder['effects'] case final List<dynamic> effects) {
+    effects.whereType<Map<String, dynamic>>().forEach(_colourKeyOf41);
   }
 }
 

@@ -674,7 +674,7 @@ void main() {
           displayName: 'wide.psd',
           cutId: const CutId('c'),
           duration: 12,
-          canvas: const CanvasSize(width: 1, height: 1),
+          canvas: null,
           fit: MediaFitMode.none,
           mint: ImportIdMint(
             nextLayerId: () => LayerId('L${layers += 1}'),

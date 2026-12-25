@@ -28,19 +28,21 @@
 # up to the first quote the JSON does not escape, so the call's
 # `description` after it is never read as a command.
 set -u
-payload=$(cat)
-case "$payload" in *dart*) ;; *) exit 0 ;; esac
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+here=${BASH_SOURCE[0]%/*}
+[ "$here" != "${BASH_SOURCE[0]}" ] || here=.
 . "$here/hook_reads.sh"
-verdict=$(printf '%s' "$payload" | command_text | command_starts | awk '
-{
-  w = split($0, words, /[ \t]+/)
-  if (w < 2) next
+read_payload
+# No refusal without the two words side by side, whatever is between them.
+[[ ${payload,,} =~ dart(\.exe)?([^a-z0-9]|\\t)+run ]] || exit 0
+verdict=$(awk "$READS_AWK"'
+function on_start(s,    w, words, first, k, word) {
+  w = split(s, words, /[ \t]+/)
+  if (w < 2) return
   first = words[1]
   gsub(/["'"'"']/, "", first)
   sub(/^.*\//, "", first)
-  if (tolower(first) != "dart" && tolower(first) != "dart.exe") next
-  if (words[2] != "run") next
+  if (tolower(first) != "dart" && tolower(first) != "dart.exe") return
+  if (words[2] != "run") return
   for (k = 3; k <= w; k++) {
     word = words[k]
     if (word ~ /^-/) continue
@@ -51,7 +53,9 @@ verdict=$(printf '%s' "$payload" | command_text | command_starts | awk '
     }
     break
   }
-}')
+}
+BEGIN { RS = "^$" }
+{ command_starts(command_text()) }' <<<"$payload")
 
 [ "$verdict" = refuse ] || exit 0
 

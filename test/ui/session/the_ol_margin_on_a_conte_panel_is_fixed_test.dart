@@ -270,10 +270,10 @@ void main() {
         'sheet prints it there', () {
       final s = session();
       addTearDown(s.dispose);
-      s.storyboardCursor.setStoryboardCellAction(
+      s.conteWords.write(
         cutId: receiving,
         cellIndex: 1,
-        action: 'run',
+        words: 'run',
       );
       expect(conteRow(s, receiving).timeline[32]!.memo?.actionMemo, 'run');
       final sheet = buildConteSheetSource(s.repository.requireProject());

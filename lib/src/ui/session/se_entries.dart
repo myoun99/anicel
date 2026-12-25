@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' show Offset;
+
 import '../../services/project_lookup.dart'
     show projectLayersWithOwners, requireCut, requireLayerAnywhere;
 import '../../models/cut.dart';
@@ -9,12 +12,21 @@ import '../../models/dialogue_reading.dart';
 import '../../models/se_dialogue_spacing.dart';
 import '../../models/se_line_type.dart';
 import '../../models/timeline_coverage.dart' show coveringDrawingBlockAt;
+import '../../models/track.dart';
+import '../../models/track_frame_axis.dart';
+import '../../models/track_transform_lane_carrier.dart' show trackWearing;
 import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../services/camera_projection_matrix.dart' show shotPlacement;
-import '../../services/layer_pose_matrix.dart' show LayerPlacement;
+import '../../services/layer_pose_matrix.dart'
+    show LayerPlacement, placedCorners;
+import '../../services/playback/still_stretches.dart' show stillStretchesOf;
 import '../../services/se_name_tag_plan.dart';
+import '../text/se_name_tag_paint.dart' show seNameTagBoxBounds;
 import '../timeline/timeline_drag_preview.dart'
-    show TimelineDragPreview, globalLayersShowingDragPreview;
+    show
+        TimelineDragPreview,
+        globalLayersShowingDragPreview,
+        timelineDragPreviewTrackRowFor;
 import 'active_cut_controllers.dart';
 import 'session_roles.dart';
 import 'camera.dart';
@@ -78,7 +90,8 @@ class SeEntries {
   /// one resolution every drawing surface asks (editing canvas, playback,
   /// the parked stack, export), so none of them can disagree. Works for
   /// ANY cut, not just the active one: it reads the owning track's global
-  /// SE rows at the frame of the track the cut's own frame shows.
+  /// SE rows at the frame of the track the cut's own frame shows — and the V
+  /// row's burn-in over them ([resolveBurnInAt]).
   ///
   /// [preview] is a drag in flight — an SE row's tag or pose scrubbed, its
   /// handle dragged (F-195), its lines moved or stretched
@@ -91,6 +104,116 @@ class SeEntries {
     TimelineDragPreview? preview,
     ({Set<LayerId> layerIds, double opacity})? opacityPreview,
   }) {
+    final axis = _projectSettings.projectAxis();
+    final on = _onItsTrack(cut, localFrameIndex, axis);
+    if (on == null) {
+      return const [];
+    }
+    final (:track, :shown) = on;
+    final row = timelineDragPreviewTrackRowFor(preview, track.id);
+    final worn = row == null ? track : trackWearing(track, row);
+    // Most tracks hold no SE writing at all, and this runs per painted
+    // frame per covered track.
+    if (track.seLayers.isEmpty && !worn.burnsIn) {
+      return const [];
+    }
+    final shot = shotForCutFrame(cut, localFrameIndex);
+    return [
+      ...resolveSeNameTagsAt(
+        trackSeLayers: layersShowingOpacityPreview(
+          globalLayersShowingDragPreview(track.seLayers, preview),
+          opacityPreview,
+        ),
+        shown: (
+          globalFrame: shown,
+          rate: _projectSettings.projectFrameRate,
+          cutId: cut.id,
+        ),
+        cameraFrame: _camera.cameraFrameSize,
+        shot: shot,
+      ),
+      if (_burnInMomentOf(worn, cut, shown, axis) case final at?)
+        ?resolveBurnInAt(
+          worn,
+          at,
+          cameraFrame: _camera.cameraFrameSize,
+          shot: shot,
+        ),
+    ];
+  }
+
+  /// The first frame of [cut] whose name tags stand in the shot as those of
+  /// its [localFrameIndex] do, every frame between the two with it
+  /// ([seNameTagsForCutFrame], [ResolvedSeNameTag.inItsShot]): where the
+  /// stretch the track's SE rows draw alike over starts
+  /// ([stillStretchesOf]) — the frame itself where a burn-in, which counts
+  /// the frames, stands with them.
+  int nameTagsAlikeFrom(Cut cut, int localFrameIndex) {
+    final axis = _projectSettings.projectAxis();
+    final on = _onItsTrack(cut, localFrameIndex, axis);
+    if (on == null || on.track.burnsIn) {
+      return localFrameIndex;
+    }
+    final (:track, :shown) = on;
+    final stood = shown - stillStretchesOf(track.seLayers).startAt(shown);
+    final from = math.max(0, localFrameIndex - stood);
+    // Told by the track's frames, so only where the cut shows them one by
+    // one: a runway holds the cut's last.
+    return _trackFrameShownBy(cut, from, axis) ==
+            shown - (localFrameIndex - from)
+        ? from
+        : localFrameIndex;
+  }
+
+  /// Where [cut]'s burn-in stands in its shot, where the camera carries it:
+  /// the corners of its box, in shares of the camera's frame. None while
+  /// its row burns none in.
+  ///
+  /// As it stands on the cut's first frame: its words change with every
+  /// frame and are as long.
+  List<Offset> burnInOnTheShotOf(Cut cut) {
+    final axis = _projectSettings.projectAxis();
+    final on = _onItsTrack(cut, 0, axis);
+    if (on == null) {
+      return const [];
+    }
+    final (:track, :shown) = on;
+    final frame = _camera.cameraFrameSize;
+    return [
+      if (_burnInMomentOf(track, cut, shown, axis) case final at?)
+        if (resolveBurnInAt(
+              track,
+              at,
+              cameraFrame: frame,
+              shot: const LayerPlacement.identity(),
+            )
+            case final tag?)
+          for (final corner in placedCorners(
+            tag.placement,
+            seNameTagBoxBounds(tag, canvasSize: frame),
+          ))
+            Offset(corner.x / frame.width, corner.y / frame.height),
+    ];
+  }
+
+  /// The track [cut] stands on and the frame of it that the cut's own frame
+  /// [localFrameIndex] shows, or null where it stands on none.
+  ({Track track, int shown})? _onItsTrack(
+    Cut cut,
+    int localFrameIndex,
+    TrackFrameAxis axis,
+  ) {
+    final shown = _trackFrameShownBy(cut, localFrameIndex, axis);
+    final trackId = axis.entryFor(cut.id)?.trackId;
+    final track = trackId == null ? null : _project.trackById(trackId);
+    return shown == null || track == null
+        ? null
+        : (track: track, shown: shown);
+  }
+
+  /// The frame of its track [cut]'s own frame [localFrameIndex] shows, or
+  /// null where the cut stands on none.
+  int? _trackFrameShownBy(Cut cut, int localFrameIndex, TrackFrameAxis axis) {
     // A frame the film PLAYS — the cut's place and the のりしろ an O.L asks
     // before and after it — shows what is heard then: in a margin, the
     // other cut's speaker (I-73-ol-index-space-Q1, 유저 2026-10-09: 「그 칸이
@@ -110,32 +233,42 @@ class SeEntries {
     // 🧪2026-10-09: with a 12-frame O.L the speaker of the track's frame
     // 30 showed on the cut's frame 6, which plays at 24, and was gone by
     // the frame that plays at 30).
-    final axis = _projectSettings.projectAxis();
     final drawn = cutDrawnFrameCount(
       _project.repository.requireProject(),
       cut.id,
     );
     final plays =
         drawn != null && localFrameIndex >= 0 && localFrameIndex < drawn;
-    final shown = plays
+    return plays
         ? axis.globalOf(cut.id, localFrameIndex)
         : axis.clampedToCutGlobalOf(cut.id, localFrameIndex);
-    final trackId = axis.entryFor(cut.id)?.trackId;
-    final track = trackId == null ? null : _project.trackById(trackId);
-    // Most tracks hold no SE writing at all, and this runs per painted
-    // frame per covered track.
-    if (shown == null || track == null || track.seLayers.isEmpty) {
-      return const [];
+  }
+
+  /// When [track]'s burn-in is read at its frame [shown], for the picture of
+  /// [cut] there: the cut it says is the one whose place holds that frame —
+  /// in the のりしろ of an O.L the other's, as the speaker heard there is
+  /// (I-73-ol-index-space-Q1), so the two pictures an O.L lays over each
+  /// other say one place.
+  BurnInMoment? _burnInMomentOf(
+    Track track,
+    Cut cut,
+    int shown,
+    TrackFrameAxis axis,
+  ) {
+    for (final said in [cut, ...track.cuts]) {
+      final entry = axis.entryFor(said.id);
+      if (entry != null &&
+          entry.startFrame <= shown &&
+          shown < entry.endFrame) {
+        return (
+          cut: said,
+          intoCut: shown - entry.startFrame,
+          intoFilm: shown,
+          framesPerSecond: _projectSettings.projectFrameRate.countingBase,
+        );
+      }
     }
-    return resolveSeNameTagsAt(
-      trackSeLayers: layersShowingOpacityPreview(
-        globalLayersShowingDragPreview(track.seLayers, preview),
-        opacityPreview,
-      ),
-      shown: (globalFrame: shown, cutId: cut.id),
-      cameraFrame: _camera.cameraFrameSize,
-      shot: shotForCutFrame(cut, localFrameIndex),
-    );
+    return null;
   }
 
   /// Where [cut]'s SHOT lies on its canvas at its frame [localFrameIndex] —

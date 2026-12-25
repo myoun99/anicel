@@ -1,12 +1,23 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
+import 'package:anicel/src/core/moved_about.dart';
+import 'package:anicel/src/core/pixel_law.dart' show PixelLawKind;
+import 'package:anicel/src/core/round_law.dart';
+import 'package:anicel/src/core/wave_shape.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/levels_channel.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 
+import '../helpers/a_chain_planned.dart';
 import '../helpers/an_effect_sampled.dart';
 
 /// The ONE translation from resolved effect samples to what a draw paints
@@ -17,6 +28,9 @@ import '../helpers/an_effect_sampled.dart';
 /// (`resolveCompositeEffectPaint`) till the Flutter chain went
 /// (the-flutter-fx-chain-is-a-second-chain).
 void main() {
+  // For a chain that does not ask where a pixel lies.
+  const anywhere = (paper: CanvasSize(width: 8, height: 8), x: 0, y: 0);
+
   ResolvedLayerEffect colour({double brightness = 0, double contrast = 0}) =>
       ResolvedLayerEffect(
         kind: EffectKind.brightnessContrast,
@@ -35,11 +49,14 @@ void main() {
         paper: const ui.Rect.fromLTWH(0, 0, 64, 48),
       );
 
+  Matcher lawOf(PixelLawKind kind) =>
+      isA<PaintedLaw>().having((painted) => painted.law.kind, 'law', kind);
+
   test('an empty chain paints nothing and grows no buffer', () {
     expect(paintedEffectsOf(const []), isEmpty);
     final plan = planOf(const []);
     expect(plan.finalEffects, isEmpty);
-    expect(plan.outsetPixels, 0);
+    expect(plan.outsetPixels, EdgeInsets.zero);
   });
 
   test('a colour-only chain is one matrix — no offscreen', () {
@@ -49,7 +66,7 @@ void main() {
       brightnessContrastMatrix(brightness: 20, contrast: 0),
       reason: 'the matrix IS the math core — no second implementation here',
     );
-    expect(planOf([colour(brightness: 20)]).outsetPixels, 0);
+    expect(planOf([colour(brightness: 20)]).outsetPixels, EdgeInsets.zero);
   });
 
   test('two colour effects FOLD into one matrix', () {
@@ -98,6 +115,7 @@ void main() {
 
     final white = pixelThroughChain(
       [bright, shown],
+      on: anywhere,
       red: 255,
       green: 255,
       blue: 255,
@@ -127,6 +145,7 @@ void main() {
     List<int> through(List<ResolvedLayerEffect> chain, int r, int g, int b) {
       final made = pixelThroughChain(
         chain,
+        on: anywhere,
         red: r,
         green: g,
         blue: b,
@@ -229,7 +248,14 @@ void main() {
       int r,
       int g,
       int b,
-    ) => pixelThroughChain(chain, red: r, green: g, blue: b, alpha: 90);
+    ) => pixelThroughChain(
+      chain,
+      on: anywhere,
+      red: r,
+      green: g,
+      blue: b,
+      alpha: 90,
+    );
 
     test('a colour changed is an op of its own, between the colours either '
         'side of it', () {
@@ -241,12 +267,12 @@ void main() {
       ]);
       expect(painted, [
         isA<PaintedColour>(),
-        isA<PaintedChange>(),
+        lawOf(PixelLawKind.change),
         isA<PaintedColour>(),
       ]);
       expect(resolveColorOnlyMatrix([turned()]), isNull);
       expect(planOf([turned()]).finalEffects, hasLength(1));
-      expect(planOf([turned()]).outsetPixels, 0);
+      expect(planOf([turned()]).outsetPixels, EdgeInsets.zero);
     });
 
     test('one that moves nothing, whatever it chooses, is no op', () {
@@ -257,7 +283,7 @@ void main() {
     test('at a share of its opacity it is mixed after it, and the '
         'eyedropper reads the mix', () {
       final painted = paintedEffectsOf([turned(share: 40)]);
-      expect(painted.first, isA<PaintedChange>());
+      expect(painted.first, lawOf(PixelLawKind.change));
       expect((painted.last as PaintedMix).share, 0.4);
       expect(through([turned()], 255, 0, 0), (
         red: 0.0,
@@ -297,7 +323,7 @@ void main() {
                   ...lanes,
                 }),
               ]).single
-              as PaintedChange).change;
+              as PaintedLaw).law as ColorChange;
       ColorChange wanted({
         bool light = false,
         bool saturated = false,
@@ -329,6 +355,32 @@ void main() {
       );
     });
 
+    test('each of Leave Color\'s lanes is its change\'s, and one that takes '
+        'nothing out is no op', () {
+      final painted = paintedEffectsOf([
+        fx(EffectKind.leaveColor, {
+          'amountToDecolor': 60,
+          'colorToLeave': 0xFF3366E6 + 0.0,
+          'leaveTolerance': 25,
+          'edgeSoftness': 35,
+          'matchColors': 1,
+        }),
+      ]);
+      expect(
+        (painted.single as PaintedLaw).law.words,
+        ColorChange.leave(
+          kept: 0xFF3366E6,
+          choice: ColorChoice.hue,
+          tolerance: 0.25,
+          softness: 0.35,
+          amount: 0.6,
+        ).words,
+      );
+      final none = fx(EffectKind.leaveColor, {'edgeSoftness': 35});
+      expect(none.isNoOp, isTrue);
+      expect(paintedEffectsOf([none]), isEmpty);
+    });
+
     test('each of Change Color\'s lanes is its change\'s', () {
       final painted = paintedEffectsOf([
         fx(EffectKind.changeColor, {
@@ -343,7 +395,7 @@ void main() {
         }),
       ]);
       expect(
-        (painted.single as PaintedChange).change.words,
+        (painted.single as PaintedLaw).law.words,
         ColorChange.by(
           chosen: 0xFF3366E6,
           choice: ColorChoice.chroma,
@@ -354,6 +406,323 @@ void main() {
           saturation: 0.1,
           inverted: true,
         ).words,
+      );
+    });
+  });
+
+  group('Levels', () {
+    ResolvedLayerEffect levels(Map<String, double> lanes) =>
+        ResolvedLayerEffect(
+          kind: EffectKind.levels,
+          values: [
+            for (final spec in EffectKind.levels.specs)
+              lanes[spec.id] ?? spec.defaultValue,
+          ],
+        );
+
+    ({double red, double green, double blue, int alpha}) through(
+      Map<String, double> lanes, {
+      int alpha = 90,
+    }) => pixelThroughChain(
+      [levels(lanes)],
+      on: anywhere,
+      red: 51,
+      green: 104,
+      blue: 160,
+      alpha: alpha,
+    );
+
+    test('is an op of its own, between the colours either side of it', () {
+      final halved = levels({'rgbOutputWhite': 100});
+      expect(
+        paintedEffectsOf([
+          colour(brightness: 20),
+          halved,
+          colour(brightness: 10),
+        ]),
+        [isA<PaintedColour>(), isA<PaintedTables>(), isA<PaintedColour>()],
+      );
+      expect(resolveColorOnlyMatrix([halved]), isNull);
+      expect(planOf([halved]).finalEffects, hasLength(1));
+      expect(planOf([halved]).outsetPixels, EdgeInsets.zero);
+    });
+
+    test('just added are no op', () {
+      expect(paintedEffectsOf([levels(const {})]), isEmpty);
+    });
+
+    test('each lane is its channel\'s level, 255 the whole of one', () {
+      (int, int, int, int) of(Map<String, double> lanes) {
+        final read = through(lanes, alpha: 204);
+        return (
+          read.red.round(),
+          read.green.round(),
+          read.blue.round(),
+          read.alpha,
+        );
+      }
+
+      for (final (at, channel) in LevelsChannel.values.indexed) {
+        (int, int, int, int) only(int red, int green, int blue, int alpha) => (
+          at == 0 || at == 1 ? red : 51,
+          at == 0 || at == 2 ? green : 104,
+          at == 0 || at == 3 ? blue : 160,
+          at == 4 ? alpha : 204,
+        );
+        // (c − 51) of 204; c of 204 at most.
+        expect(of({channel.inputBlack: 51}), only(0, 66, 136, 191));
+        expect(of({channel.inputWhite: 204}), only(64, 130, 200, 255));
+        // The square of the share.
+        expect(of({channel.gamma: 0.5}), only(10, 42, 100, 163));
+        // 51 and what of 204 the share is; the share of 204.
+        expect(of({channel.outputBlack: 51}), only(92, 134, 179, 214));
+        expect(of({channel.outputWhite: 204}), only(41, 83, 128, 163));
+      }
+    });
+
+    test('at a share of its opacity it is mixed after it, each picture by how '
+        'much its own alpha covers', () {
+      final set = {'alphaOutputWhite': 0.0, 'effectOpacity': 40.0};
+      expect(paintedEffectsOf([levels(set)]), [
+        isA<PaintedTables>(),
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.4)
+            .having((mix) => mix.back, 'back', 1),
+      ]);
+      // What it made covers nothing, so the colour is all what was there.
+      expect(through({...set, 'rgbOutputWhite': 0}, alpha: 100), (
+        red: 51.0,
+        green: 104.0,
+        blue: 160.0,
+        alpha: 60,
+      ));
+      // Both cover alike: two fifths of the way to black.
+      expect(
+        through({'rgbOutputWhite': 0, 'effectOpacity': 40}, alpha: 100).red,
+        closeTo(30.6, 1e-9),
+      );
+      // An alpha of 100 made whole: 60 of what was there to 102 of black.
+      final lifted = through({
+        'alphaInputWhite': 100,
+        'rgbOutputWhite': 0,
+        'effectOpacity': 40,
+      }, alpha: 100);
+      expect(lifted.alpha, 162);
+      expect(lifted.green, closeTo(104 * 60 / 162, 1e-9));
+    });
+
+    test('nothing of a pixel left is no colour lost', () {
+      expect(through({'alphaOutputWhite': 0}), (
+        red: 51.0,
+        green: 104.0,
+        blue: 160.0,
+        alpha: 0,
+      ));
+    });
+
+    test('a chain that shows what is clear stands for all of the paper, '
+        'whatever its picture is', () {
+      const paper = ui.Rect.fromLTWH(0, 0, 64, 48);
+      const picture = ui.Rect.fromLTWH(-10, 8, 20, 20);
+      ui.Rect standsFor(List<ResolvedLayerEffect> effects, ui.Rect content) =>
+          extentWithItsReach(content, effects, paper: paper);
+      final shows = levels({'alphaOutputBlack': 51});
+      const all = ui.Rect.fromLTRB(-10, 0, 64, 48);
+      expect(standsFor([shows], picture), all);
+      // Between two steps, and before one that reaches past it.
+      final keyed = fx(EffectKind.colorKey, const {});
+      expect(standsFor([shows, keyed], picture), all);
+      expect(standsFor([shows, blur(3)], picture), all.inflate(3));
+      expect(
+        standsFor([levels({'alphaInputBlack': 51})], picture),
+        picture,
+        reason: 'what is clear stays so',
+      );
+      expect(standsFor([shows], ui.Rect.zero), ui.Rect.zero);
+    });
+  });
+
+  test('Exposure, Gamma/Pedestal/Gain and Color Balance are each an op of '
+      'their own that leaves the alpha, and none just added', () {
+    for (final (kind, lane) in [
+      (EffectKind.exposure, 'masterExposure'),
+      (EffectKind.gammaPedestalGain, 'redGain'),
+      (EffectKind.colorBalance, 'midtoneBlueBalance'),
+    ]) {
+      final set = fx(kind, {lane: 2});
+      expect(
+        paintedEffectsOf([colour(brightness: 20), set]),
+        [isA<PaintedColour>(), isA<PaintedTables>()],
+        reason: kind.label,
+      );
+      expect(planOf([set]).outsetPixels, EdgeInsets.zero, reason: kind.label);
+      expect(paintedEffectsOf([fx(kind, const {})]), isEmpty);
+    }
+  });
+
+  group('Invert and Color Balance (HLS)', () {
+    ResolvedLayerEffect inverted(double channel, {double blend = 0}) => fx(
+      EffectKind.invert,
+      {'invertChannel': channel, 'invertBlend': blend},
+    );
+
+    test('a part of HLS is an op of its own, red, green, blue and YIQ a '
+        'matrix of what shows, and the alpha its table', () {
+      final before = colour(brightness: 20);
+      for (var channel = 0; channel < 13; channel += 1) {
+        final painted = paintedEffectsOf([before, inverted(channel + 0.0)]);
+        expect(painted, [
+          isA<PaintedColour>(),
+          switch (channel) {
+            4 || 5 || 6 || 7 => lawOf(PixelLawKind.hls),
+            12 => isA<PaintedTables>(),
+            _ => isA<PaintedColour>(),
+          },
+        ], reason: 'the word at $channel');
+        expect(paintedEffectsOf([inverted(channel + 0.0, blend: 100)]), isEmpty);
+      }
+      expect(
+        paintedEffectsOf([
+          before,
+          fx(EffectKind.colorBalanceHls, const {'hlsHue': 40}),
+        ]),
+        [isA<PaintedColour>(), lawOf(PixelLawKind.hls)],
+      );
+      expect(
+        paintedEffectsOf([fx(EffectKind.colorBalanceHls, const {})]),
+        isEmpty,
+      );
+    });
+
+    test('Blend With Original keeps as much of what was', () {
+      for (final (channel, red, green) in [
+        // Of 200 and 40 to 55 and 215, and of a lightness of 240 to 270.
+        (0.0, 91.25, 171.25),
+        (6.0, 211.25, 51.25),
+      ]) {
+        final out = pixelThroughChain(
+          [inverted(channel, blend: 25)],
+          on: anywhere,
+          red: 200,
+          green: 40,
+          blue: 40,
+          alpha: 90,
+        );
+        expect(out.red, closeTo(red, 0.01));
+        expect(out.green, closeTo(green, 0.01));
+        expect(out.alpha, 90);
+      }
+    });
+
+    test('the alpha inverted shows what is clear, black, all over the paper',
+        () {
+      final alpha = inverted(12);
+      expect(paintedEffectsOf([alpha]).single.drawsAnywhere, isTrue);
+      expect(paintedEffectsOf([inverted(4)]).single.drawsAnywhere, isFalse);
+      ({double red, double green, double blue, int alpha}) through(
+        ResolvedLayerEffect effect,
+        int alpha,
+      ) => pixelThroughChain(
+        [effect],
+        on: anywhere,
+        red: 200,
+        green: 40,
+        blue: 7,
+        alpha: alpha,
+      );
+      expect(through(alpha, 90), (red: 200.0, green: 40.0, blue: 7.0, alpha: 165));
+      expect(through(alpha, 0), (red: 0.0, green: 0.0, blue: 0.0, alpha: 255));
+      expect(through(inverted(12, blend: 25), 40).alpha, 171);
+    });
+  });
+
+  group('Threshold, Posterize and Shift Channels', () {
+    test('are each an op of their own', () {
+      final before = colour(brightness: 20);
+      for (final (effect, made) in [
+        (fx(EffectKind.threshold, const {}), lawOf(PixelLawKind.steps)),
+        (fx(EffectKind.posterize, const {}), lawOf(PixelLawKind.steps)),
+        (
+          fx(EffectKind.shiftChannels, const {'takeRedFrom': 4}),
+          isA<PaintedShift>(),
+        ),
+      ]) {
+        expect(paintedEffectsOf([before, effect]), [
+          isA<PaintedColour>(),
+          made,
+        ], reason: effect.kind.label);
+        expect(planOf([effect]).outsetPixels, EdgeInsets.zero);
+      }
+      expect(
+        paintedEffectsOf([fx(EffectKind.shiftChannels, const {})]),
+        isEmpty,
+        reason: 'each channel from itself',
+      );
+    });
+
+    test('an alpha taken from all there is shows what is clear, black, all '
+        'over the paper, and no other does', () {
+      ResolvedLayerEffect alphaFrom(double source) => fx(
+        EffectKind.shiftChannels,
+        {'takeAlphaFrom': source, 'takeRedFrom': 8},
+      );
+      for (var source = 1.0; source < 10; source += 1) {
+        expect(
+          paintedEffectsOf([alphaFrom(source)]).single.drawsAnywhere,
+          source == 8,
+          reason: 'its word at $source',
+        );
+      }
+      ({double red, double green, double blue, int alpha}) through(
+        double source,
+        int alpha,
+      ) => pixelThroughChain(
+        [alphaFrom(source)],
+        on: anywhere,
+        red: 200,
+        green: 40,
+        blue: 7,
+        alpha: alpha,
+      );
+      expect(
+        through(8, 0),
+        (red: 255.0, green: 0.0, blue: 0.0, alpha: 255),
+      );
+      expect(
+        through(2, 90),
+        (red: 255.0, green: 40.0, blue: 7.0, alpha: 40),
+      );
+    });
+  });
+
+  group('Black & White, Photo Filter and Vibrance', () {
+    test('are each a law of the colour alone, the last none where nothing '
+        'moves', () {
+      for (final (effect, law) in [
+        (fx(EffectKind.blackAndWhite, const {}), PixelLawKind.greys),
+        (fx(EffectKind.photoFilter, const {}), PixelLawKind.glass),
+        (
+          fx(EffectKind.photoFilter, const {'photoFilterGlass': 20}),
+          PixelLawKind.glass,
+        ),
+        (
+          fx(EffectKind.vibrance, const {'vibranceAmount': 1}),
+          PixelLawKind.vibrance,
+        ),
+        (
+          fx(EffectKind.vibrance, const {'vibranceSaturation': 1}),
+          PixelLawKind.vibrance,
+        ),
+      ]) {
+        expect(paintedEffectsOf([effect]), [lawOf(law)]);
+        expect(planOf([effect]).outsetPixels, EdgeInsets.zero);
+      }
+      expect(
+        paintedEffectsOf([
+          fx(EffectKind.vibrance, const {}),
+          fx(EffectKind.photoFilter, const {'photoFilterDensity': 0}),
+        ]),
+        isEmpty,
       );
     });
   });
@@ -411,7 +780,7 @@ void main() {
 
     test('grows its buffer by how far its light goes, along its dimensions',
         () {
-      expect(planOf([glow(const {})]).outsetPixels, 12);
+      expect(planOf([glow(const {})]).outsetPixels, const EdgeInsets.all(12));
       (int, int) reach(double dimensions) => paintedEffectsOf([
         glow({'glowDimensions': dimensions}),
       ]).whereType<GaussianBlur>().single.wholeReach;
@@ -422,6 +791,7 @@ void main() {
       expect(
         pixelThroughChain(
           [glow(const {})],
+          on: anywhere,
           red: 200,
           green: 180,
           blue: 10,
@@ -429,6 +799,329 @@ void main() {
         ),
         (red: 200.0, green: 180.0, blue: 10.0, alpha: 90),
       );
+    });
+  });
+
+  group('Gradient Ramp', () {
+    ResolvedLayerEffect ramp(
+      Map<String, double> lanes, {
+      Map<String, CanvasPoint?> points = const {},
+      double? share,
+    }) {
+      final all = fx(EffectKind.gradientRamp, lanes);
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+        points: points,
+      );
+    }
+
+    // A paper that does not begin where the chain's pixels do.
+    const paper = ui.Rect.fromLTWH(10, 20, 200, 100);
+    List<int> wordsOf(ResolvedLayerEffect of) =>
+        (paintedEffectsOf([of]).first as PaintedGradient).on(paper).words;
+    List<int> place(double x, double y) => [
+      (x * 256).round().toUnsigned(32),
+      (y * 256).round().toUnsigned(32),
+    ];
+
+    test('is an op of its own, between the colours either side of it', () {
+      expect(
+        paintedEffectsOf([
+          colour(brightness: 20),
+          ramp(const {}),
+          colour(brightness: 10),
+        ]),
+        [isA<PaintedColour>(), isA<PaintedGradient>(), isA<PaintedColour>()],
+      );
+      expect(planOf([ramp(const {})]).finalEffects, hasLength(1));
+      expect(planOf([ramp(const {})]).outsetPixels, EdgeInsets.zero);
+      expect(resolveColorOnlyMatrix([ramp(const {})]), isNull);
+    });
+
+    test('goes from the top of the paper to its bottom till its points are '
+        'keyed, black to white', () {
+      expect(wordsOf(ramp(const {})), [
+        ...place(110, 20),
+        ...place(110, 120),
+        0,
+        0xFFFFFF,
+        0,
+        65535,
+        0,
+      ]);
+    });
+
+    test('stands on the paper where its points are, in its colours, as its '
+        'shape and its blend say', () {
+      expect(
+        wordsOf(
+          ramp(
+            {
+              'rampStartColor': 0xFF112233 + 0.0,
+              'rampEndColor': 0xFFAABBCC + 0.0,
+              'rampShape': 1,
+              'rampScatter': 100,
+              'rampBlend': 75,
+            },
+            points: {
+              'rampStart': CanvasPoint(x: -30.5, y: 4),
+              'rampEnd': CanvasPoint(x: 8, y: 9.25),
+            },
+          ),
+        ),
+        [
+          ...place(-20.5, 24),
+          ...place(18, 29.25),
+          0x332211,
+          0xCCBBAA,
+          1,
+          16384,
+          3547,
+        ],
+      );
+    });
+
+    test('at a share of its opacity is mixed with what it was handed; all of '
+        'the original is none of it', () {
+      expect(paintedEffectsOf([ramp(const {}, share: 40)]), [
+        isA<PaintedGradient>(),
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.4)
+            .having((mix) => mix.back, 'back', 1),
+      ]);
+      expect(paintedEffectsOf([ramp({'rampBlend': 100})]), isEmpty);
+      expect(paintedEffectsOf([ramp({'rampBlend': 99})]), hasLength(1));
+    });
+
+    test('the eyedropper reads it where the pixel lies, its alpha kept', () {
+      ({double red, double green, double blue, int alpha}) read(
+        int y, {
+        double? share,
+      }) => pixelThroughChain(
+        [ramp(const {}, share: share)],
+        on: (paper: const CanvasSize(width: 8, height: 100), x: 3, y: y),
+        red: 200,
+        green: 180,
+        blue: 10,
+        alpha: 90,
+      );
+      final fifth = read(20);
+      expect(
+        [fifth.red.round(), fifth.green.round(), fifth.blue.round()],
+        [51, 51, 51],
+      );
+      expect(fifth.alpha, 90);
+      expect(read(100).red, 255);
+      expect(read(20, share: 50).green, closeTo((180 + 51) / 2, 0.01));
+    });
+  });
+
+  group('Noise', () {
+    ResolvedLayerEffect noise(
+      Map<String, double> lanes, {
+      int? frame,
+      double? share,
+    }) {
+      final all = fx(EffectKind.noise, {'noiseAmount': 40, ...lanes});
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+        frame: frame,
+      );
+    }
+
+    List<int> wordsOf(ResolvedLayerEffect of) =>
+        (paintedEffectsOf([of]).first as PaintedNoise).noise.words;
+
+    test('is an op of its own, between the colours either side of it', () {
+      expect(
+        paintedEffectsOf([
+          colour(brightness: 20),
+          noise(const {}),
+          colour(brightness: 10),
+        ]),
+        [isA<PaintedColour>(), isA<PaintedNoise>(), isA<PaintedColour>()],
+      );
+      expect(planOf([noise(const {})]).finalEffects, hasLength(1));
+      expect(planOf([noise(const {})]).outsetPixels, EdgeInsets.zero);
+      expect(resolveColorOnlyMatrix([noise(const {})]), isNull);
+    });
+
+    test('throws as far as its amount, for its frame, each channel its own',
+        () {
+      expect(wordsOf(noise(const {}, frame: 12)), [12, 26214, 1]);
+      expect(wordsOf(noise(const {})).first, 0);
+      expect(wordsOf(noise({'useColorNoise': 0}))[2], 0);
+      expect(wordsOf(noise({'noiseAmount': 100}))[1], 65535);
+    });
+
+    test('at a share of its opacity is mixed with what it was handed; of no '
+        'amount it is none', () {
+      expect(paintedEffectsOf([noise(const {}, share: 40)]), [
+        isA<PaintedNoise>(),
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.4)
+            .having((mix) => mix.back, 'back', 1),
+      ]);
+      expect(noise({'noiseAmount': 0}).isNoOp, isTrue);
+    });
+  });
+
+  group('Drop Shadow', () {
+    ResolvedLayerEffect shadow(Map<String, double> lanes, {double? share}) {
+      final all = fx(EffectKind.dropShadow, lanes);
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+      );
+    }
+
+    test('is what the picture casts, that blurred, and the picture its '
+        'first was handed over it', () {
+      final painted = paintedEffectsOf([
+        colour(brightness: 20),
+        shadow({'shadowSoftness': 10}),
+        colour(brightness: 10),
+      ]);
+      expect(painted, [
+        isA<PaintedColour>(),
+        isA<PaintedCast>(),
+        isA<GaussianBlur>(),
+        isA<PaintedGlow>()
+            .having((over) => over.back, 'back', 2)
+            .having((over) => over.operation, 'operation', isNull)
+            .having((over) => over.light.take(3), 'light', [0, 1, 0]),
+        isA<PaintedColour>(),
+      ]);
+      final blurred = painted[2] as GaussianBlur;
+      expect(blurred.sigmaX, closeTo(2.36715, 1e-4));
+      expect(blurred.sigmaY, closeTo(2.36715, 1e-4));
+      expect(blurred.edge, BlurEdge.black);
+      expect(resolveColorOnlyMatrix([shadow(const {})]), isNull);
+    });
+
+    test('as hard as it falls has no blur; all there is has no picture over '
+        'it', () {
+      expect(paintedEffectsOf([shadow(const {})]), [
+        isA<PaintedCast>(),
+        isA<PaintedGlow>().having((over) => over.back, 'back', 1),
+      ]);
+      expect(planOf([shadow(const {})]).finalEffects, hasLength(1));
+      expect(paintedEffectsOf([shadow({'shadowOnly': 1})]), [
+        isA<PaintedCast>(),
+      ]);
+      expect(planOf([shadow({'shadowOnly': 1})]).finalEffects, hasLength(1));
+      expect(
+        paintedEffectsOf([
+          shadow({'shadowOnly': 1, 'shadowSoftness': 3}),
+        ]),
+        [isA<PaintedCast>(), isA<GaussianBlur>()],
+      );
+    });
+
+    test('at a share of its opacity is mixed with what its first was '
+        'handed', () {
+      for (final (softness, alone, back) in [
+        (10.0, 0.0, 3),
+        (0.0, 0.0, 2),
+        (10.0, 1.0, 2),
+        (0.0, 1.0, 1),
+      ]) {
+        final lanes = {'shadowSoftness': softness, 'shadowOnly': alone};
+        expect(
+          paintedEffectsOf([shadow(lanes, share: 40)]).last,
+          isA<PaintedMix>()
+              .having((mix) => mix.share, 'share', 0.4)
+              .having((mix) => mix.back, 'back', back),
+        );
+      }
+    });
+
+    test('grows its buffer to the sides it falls to, and by its softness '
+        'every way', () {
+      EdgeInsets outset(double direction, {double softness = 0}) => planOf([
+        shadow({
+          'shadowDirection': direction,
+          'shadowDistance': 40,
+          'shadowSoftness': softness,
+        }),
+      ]).outsetPixels;
+      expect(outset(0), const EdgeInsets.only(top: 40));
+      expect(outset(90), const EdgeInsets.only(right: 40));
+      expect(outset(180), const EdgeInsets.only(bottom: 40));
+      expect(outset(270), const EdgeInsets.only(left: 40));
+      expect(outset(135), const EdgeInsets.only(right: 28, bottom: 28));
+      final soft = outset(90, softness: 10);
+      expect(soft.left, 8);
+      expect(soft.right, 48);
+      // One over another falls on from where the first fell.
+      expect(
+        planOf([
+          shadow({'shadowDirection': 90, 'shadowDistance': 40}),
+          blur(4),
+          fx(EffectKind.colorKey, const {}),
+          shadow({'shadowDirection': 270, 'shadowDistance': 3}),
+        ]).outsetPixels,
+        const EdgeInsets.fromLTRB(7, 4, 44, 4),
+      );
+    });
+
+    test('the eyedropper reads a pixel as if there were none', () {
+      expect(
+        pixelThroughChain(
+          [shadow(const {})],
+          on: anywhere,
+          red: 200,
+          green: 180,
+          blue: 10,
+          alpha: 90,
+        ),
+        (red: 200.0, green: 180.0, blue: 10.0, alpha: 90),
+      );
+    });
+  });
+
+  group('Simple Choker', () {
+    ResolvedLayerEffect choker(double matte, {double? share}) {
+      final all = fx(EffectKind.simpleChoker, {'chokeMatte': matte});
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+      );
+    }
+
+    test('is the picture blurred, and what that makes of it — mixed, at a '
+        'share, with what the blur was handed', () {
+      final painted = paintedEffectsOf([
+        colour(brightness: 20),
+        choker(-5, share: 40),
+        colour(brightness: 10),
+      ]);
+      expect(painted, [
+        isA<PaintedColour>(),
+        isA<GaussianBlur>()
+            .having((blur) => blur.edge, 'edge', BlurEdge.black)
+            .having((blur) => blur.sigmaX, 'sigmaX', closeTo(1.88755, 1e-4))
+            .having((blur) => blur.sigmaY, 'sigmaY', closeTo(1.88755, 1e-4)),
+        isA<PaintedChoke>()
+            .having((each) => each.choke.low, 'low', 12)
+            .having((each) => each.choke.high, 'high', 51),
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.4)
+            .having((mix) => mix.back, 'back', 2),
+        isA<PaintedColour>(),
+      ]);
+      expect(planOf([choker(-5)]).finalEffects, hasLength(1));
+      expect(planOf([choker(-5)]).outsetPixels, const EdgeInsets.all(6));
+      expect(resolveColorOnlyMatrix([choker(-5)]), isNull);
+    });
+
+    test('of nothing is none, nor of too little to blur by', () {
+      expect(choker(0).isNoOp, isTrue);
+      expect(choker(-0.01).isNoOp, isFalse);
+      expect(paintedEffectsOf([choker(-0.01)]), isEmpty);
+      expect(planOf([choker(0.01)]).outsetPixels, EdgeInsets.zero);
     });
   });
 
@@ -484,22 +1177,28 @@ void main() {
 
   test('the blur outset is the blurriness, whichever way it runs — what a '
       'group buffer must grow by', () {
-    expect(planOf([blur(6)]).outsetPixels, 6);
-    expect(planOf([blur(9, dimensions: 2)]).outsetPixels, 9);
+    expect(planOf([blur(6)]).outsetPixels, const EdgeInsets.all(6));
+    expect(
+      planOf([blur(9, dimensions: 2)]).outsetPixels,
+      const EdgeInsets.symmetric(vertical: 9),
+    );
     const bounds = ui.Rect.fromLTWH(0, 0, 10, 10);
     expect(
-      effectBufferBounds(bounds, planOf([blur(4)]).outsetPixels),
+      planOf([blur(4)]).grown(bounds),
       const ui.Rect.fromLTWH(-4, -4, 18, 18),
     );
     expect(
-      effectBufferBounds(bounds, planOf([colour(brightness: 5)]).outsetPixels),
+      planOf([colour(brightness: 5)]).grown(bounds),
       bounds,
       reason: 'colour spreads nothing — no buffer growth, no wasted offscreen',
     );
   });
 
   test('blurs one over another reach as far as their reaches together', () {
-    expect(planOf([blur(4), colour(brightness: 5), blur(6)]).outsetPixels, 10);
+    expect(
+      planOf([blur(4), colour(brightness: 5), blur(6)]).outsetPixels,
+      const EdgeInsets.all(10),
+    );
   });
 
   // How far the engine's weights reach and how far its chain puts past
@@ -512,6 +1211,729 @@ void main() {
         paintedEffectsOf([effect]).single as GaussianBlur;
     expect(only(blur(2.5, dimensions: 1)).wholeReach, (3, 0));
     expect(only(blur(4)).wholeReach, (4, 4));
+  });
+
+  test('a Fast Box Blur is its boxes: how wide each way in a 64th of a '
+      'pixel, how many, and as far as they reach together', () {
+    BoxBlur boxes(double radius, {double times = 3, double along = 0}) =>
+        paintedEffectsOf([
+              fx(EffectKind.fastBoxBlur, {
+                'blurRadius': radius,
+                'iterations': times,
+                'blurDimensions': along,
+              }),
+            ]).single
+            as BoxBlur;
+    final both = boxes(12.52);
+    expect((both.radii, both.times), ((801, 801), 3));
+    expect(both.wholeReach, (39, 39));
+    expect(boxes(12, times: 2, along: 1).radii, (768, 0));
+    expect(boxes(12, times: 2, along: 1).wholeReach, (24, 0));
+    expect(boxes(12, times: 1, along: 2).radii, (0, 768));
+    expect(boxes(12, times: 1, along: 2).wholeReach, (0, 12));
+    expect(
+      planOf([
+        fx(EffectKind.fastBoxBlur, const {'blurRadius': 12.52}),
+      ]).outsetPixels,
+      const EdgeInsets.all(39),
+    );
+  });
+
+  test('a box of less than its 64th of a pixel is none', () {
+    for (final (radius, draws) in [(0.0, false), (0.007, false), (0.01, true)]) {
+      expect(
+        paintedEffectsOf([
+          fx(EffectKind.fastBoxBlur, {'blurRadius': radius}),
+        ]).isNotEmpty,
+        draws,
+        reason: '$radius',
+      );
+    }
+  });
+
+  group('What makes a pixel of the ones round it', () {
+    RoundLaw lawOfOne(EffectKind kind, Map<String, double> lanes) =>
+        (paintedEffectsOf([fx(kind, lanes)]).single as PaintedRound).law;
+
+    test('is an op of its own, a change of a pixel as far as it reads', () {
+      const drawn = ui.Rect.fromLTRB(20, 10, 30, 40);
+      for (final (kind, lanes, past) in [
+        (
+          EffectKind.sharpen,
+          const {'sharpenAmount': 1.0},
+          const ui.Rect.fromLTRB(19, 9, 31, 41),
+        ),
+        (
+          EffectKind.findEdges,
+          const <String, double>{},
+          const ui.Rect.fromLTRB(19, 9, 31, 41),
+        ),
+        // 2.6 across and 1.5 up: between the second and the third, and the
+        // first and the second.
+        (
+          EffectKind.emboss,
+          const {'relief': 3.0, 'embossDirection': 60.0},
+          const ui.Rect.fromLTRB(17, 8, 33, 42),
+        ),
+      ]) {
+        final plan = planOf([fx(kind, lanes)]);
+        expect(plan.finalEffects, hasLength(1), reason: '$kind');
+        expect(plan.past(drawn), past, reason: '$kind');
+        expect(plan.clearShown, isNull, reason: '$kind');
+      }
+    });
+
+    test('is told what its kernel counts by', () {
+      final sharp = lawOfOne(EffectKind.sharpen, {'sharpenAmount': 50});
+      expect(sharp.kind, RoundLawKind.sharpen);
+      expect(sharp.words, [3200], reason: '50 of 64, of 4096');
+      expect(sharp.holdsThePaper, isFalse);
+
+      final edges = lawOfOne(EffectKind.findEdges, {
+        'invertEdges': 1,
+        'edgesBlend': 25,
+      });
+      expect(edges.kind, RoundLawKind.edges);
+      expect(edges.words, [1, 49152]);
+      expect(edges.holdsThePaper, isTrue);
+
+      // Up at 0 and clockwise: to the right, a pixel and a half away.
+      final emboss = lawOfOne(EffectKind.emboss, {
+        'embossDirection': 90,
+        'relief': 1.5,
+        'embossContrast': 150,
+      });
+      expect(emboss.kind, RoundLawKind.emboss);
+      expect(emboss.words, [1536, 0, 6144, 0, 65536]);
+      expect((emboss.right, emboss.down), (2, 1));
+      expect(emboss.holdsThePaper, isTrue);
+      final up = lawOfOne(EffectKind.colorEmboss, {
+        'embossDirection': 0,
+        'embossBlend': 50,
+      });
+      expect(up.words, [0, -1024, 4096, 1, 32768]);
+    });
+
+    test('is none where nothing of it shows', () {
+      for (final (kind, lanes) in [
+        (EffectKind.sharpen, const <String, double>{}),
+        (EffectKind.findEdges, const {'edgesBlend': 100.0}),
+        (EffectKind.emboss, const {'embossBlend': 100.0}),
+        (EffectKind.colorEmboss, const {'relief': 0.0}),
+        (EffectKind.colorEmboss, const {'embossContrast': 0.0}),
+      ]) {
+        expect(paintedEffectsOf([fx(kind, lanes)]), isEmpty, reason: '$lanes');
+      }
+      // A grey one is grey all the same.
+      expect(
+        paintedEffectsOf([
+          fx(EffectKind.emboss, const {'relief': 0}),
+        ]),
+        hasLength(1),
+      );
+    });
+
+    test('at a share of its opacity is mixed with what it was handed; the '
+        'eyedropper reads a pixel as if there were none', () {
+      final half = ResolvedLayerEffect(
+        kind: EffectKind.findEdges,
+        values: const [0, 0, 50],
+      );
+      expect(paintedEffectsOf([half]), [
+        isA<PaintedRound>(),
+        isA<PaintedMix>().having((mix) => mix.share, 'share', 0.5),
+      ]);
+      expect(
+        pixelThroughChain(
+          [fx(EffectKind.emboss, const {})],
+          red: 10,
+          green: 20,
+          blue: 30,
+          alpha: 200,
+          on: anywhere,
+        ),
+        (red: 10.0, green: 20.0, blue: 30.0, alpha: 200),
+      );
+    });
+  });
+
+  group('Minimax', () {
+    ResolvedLayerEffect minimax(Map<String, double> lanes) =>
+        fx(EffectKind.minimax, {'minimaxRadius': 3, ...lanes});
+    List<ExtremeSquare> squares(Map<String, double> lanes) =>
+        paintedEffectsOf([minimax(lanes)]).cast<ExtremeSquare>().toList();
+
+    test('is the most, the least, or the one and then the other', () {
+      (bool, bool) goes(Map<String, double> lanes) {
+        final square = squares(lanes).single;
+        return (square.most, square.andBack);
+      }
+
+      expect(
+        [for (var i = 0.0; i < 4; i += 1) goes({'minimaxOperation': i})],
+        [(false, false), (true, false), (false, true), (true, true)],
+      );
+      expect(goes(const {}), (true, false), reason: 'as added');
+    });
+
+    test('goes along its Direction, a whole radius, of the channels named', () {
+      List<(int, int)> along(double direction) => [
+        for (final square in squares({'minimaxDirection': direction}))
+          square.wholeReach,
+      ];
+      expect(along(0), [(3, 3)]);
+      expect(along(1), [(3, 0)]);
+      expect(along(2), [(0, 3)]);
+      expect(squares({'minimaxRadius': 2.5}).single.wholeReach, (3, 3));
+      expect(
+        [
+          for (var i = 0.0; i < 6; i += 1)
+            squares({'minimaxChannel': i}).single.channels,
+        ],
+        ExtremeChannels.values,
+      );
+      expect(
+        [for (final channels in ExtremeChannels.values) channels.word],
+        [0x0e, 0x1e, 0x02, 0x04, 0x08, 0x10],
+      );
+      expect(paintedEffectsOf([minimax({'minimaxRadius': 0.4})]), isEmpty);
+    });
+
+    test('takes a change as far as its squares go, one after the other; its '
+        'edges not shrunk, it is a step on the paper', () {
+      const drawn = ui.Rect.fromLTRB(20, 10, 30, 40);
+      expect(
+        planOf([minimax(const {'minimaxOperation': 3})]).past(drawn),
+        drawn.inflate(6),
+      );
+      final kept = planOf([
+        minimax(const {'minimaxOperation': 3, 'dontShrinkEdges': 1}),
+      ]);
+      final lead = kept.preSteps.single.lead! as PaperEdgeEffect;
+      expect(lead.blurs.single.edge, BlurEdge.replicate);
+      expect(kept.past(drawn), drawn.inflate(6));
+      expect(
+        kept.past(const ui.Rect.fromLTRB(0, 0, 10, 10)),
+        const ui.Rect.fromLTRB(0, 0, 16, 16),
+        reason: 'no farther than the paper',
+      );
+    });
+  });
+
+  group('What reads each pixel from another place', () {
+    const paper = ui.Rect.fromLTWH(10, 20, 100, 50);
+    MovedEffect moved(
+      EffectKind kind,
+      Map<String, double> lanes, {
+      Map<String, CanvasPoint?> points = const {},
+    }) =>
+        resolveCompositeEffectPlan([
+              fx(kind, lanes, points: points),
+            ], paper: paper).preSteps.single.lead!
+            as MovedEffect;
+
+    test('lies round where its centre stands on the paper, as far out as its '
+        'radius', () {
+      final sphere = moved(EffectKind.spherize, {'sphereRadius': 12.5});
+      expect(sphere.law.start, (60, 45), reason: 'the paper\'s middle');
+      expect(sphere.law.moves, (48, 33, 73, 58));
+      final put = moved(
+        EffectKind.spherize,
+        {'sphereRadius': 12.5},
+        points: {'sphereCenter': CanvasPoint(x: 5.25, y: 7)},
+      );
+      expect(put.law.start, (15.25, 27));
+
+      // Keyed past what the engine counts, it is held where it does.
+      final off = moved(
+        EffectKind.spherize,
+        {'sphereRadius': 12.5},
+        points: {'sphereCenter': CanvasPoint(x: 4e6, y: -4e6)},
+      );
+      expect(off.law.start, (524288, -524288));
+
+      // A percent of the diagonal, and 0.879 of that: 29.48.
+      final twirl = moved(EffectKind.twirl, {'twirlAngle': 5});
+      expect(twirl.law.moves, (31, 16, 90, 75));
+
+      final bulge = moved(EffectKind.bulge, {'bulgeDown': 20});
+      expect(bulge.law.moves, (10, 25, 111, 66));
+    });
+
+    test('takes a change to those it moves as near as one is read from, and '
+        'to no other', () {
+      // A ball draws no pixel farther than 0.156 of its 12.5, and one is
+      // read from between two: 3 in all, of 48 to 73 and 33 to 58.
+      final sphere = moved(EffectKind.spherize, {'sphereRadius': 12.5});
+      expect(sphere.law.away, 3);
+      for (final (drawn, past) in const [
+        (
+          ui.Rect.fromLTRB(55, 40, 60, 42),
+          ui.Rect.fromLTRB(52, 37, 63, 45),
+        ),
+        (
+          ui.Rect.fromLTRB(20, 40, 47, 41),
+          ui.Rect.fromLTRB(20, 37, 50, 44),
+        ),
+        (
+          ui.Rect.fromLTRB(20, 40, 45, 41),
+          ui.Rect.fromLTRB(20, 40, 45, 41),
+        ),
+        (
+          ui.Rect.fromLTRB(50, 61, 51, 70),
+          ui.Rect.fromLTRB(50, 61, 51, 70),
+        ),
+      ]) {
+        expect(sphere.past(drawn), past, reason: '$drawn');
+      }
+      expect(sphere.law.past, 1);
+      // Drawn in by twice its ball and more, past its rim: at 0.7 of the way
+      // out, no farther than 1.41 of it.
+      final drawnIn = moved(EffectKind.bulge, {'bulgeHeight': -4}).law;
+      expect((drawnIn.past, drawnIn.away), (22, 33));
+      expect(moved(EffectKind.bulge, {'bulgeHeight': -1}).law.past, 1);
+    });
+
+    /// What [law]'s table says at [step]: its two, [once] to the one.
+    (double, double) said(MovedAbout law, int step, {int once = 1 << 24}) {
+      final [first, second] = Int32List.sublistView(law.words, 18)
+          .sublist(2 * step, 2 * step + 2);
+      return (first / once, second / once);
+    }
+
+    test('reads no pixel farther from itself than it says', () {
+      // The kernel's own sums over every step of the table, a pixel to the
+      // right of the centre.
+      double farthest(MovedEffect effect, double reach) {
+        final law = effect.law;
+        var most = 0.0;
+        for (var step = 0; step <= 2048; step += 1) {
+          final (far, turned) = said(law, step);
+          final (x, y) = (far - 1, turned);
+          most = math.max(most, math.sqrt(x * x + y * y) * reach * step / 2048);
+        }
+        return most;
+      }
+
+      final diagonal = math.sqrt(100 * 100 + 50 * 50);
+      for (final degrees in [5.0, -45.0, 90.0, 200.0, 3600.0]) {
+        final twirl = moved(EffectKind.twirl, {'twirlAngle': degrees});
+        final most = farthest(twirl, 0.3 * 0.879 * diagonal);
+        expect(twirl.law.away, greaterThanOrEqualTo(most.ceil()));
+        expect(twirl.law.away, lessThan(1.2 * most + 3), reason: '$degrees');
+      }
+      final sphere = moved(EffectKind.spherize, {'sphereRadius': 1000});
+      expect(farthest(sphere, 1000), inInclusiveRange(155, 156));
+      expect(sphere.law.away, 157);
+      final bulge = moved(EffectKind.bulge, {'bulgeHeight': -3});
+      expect(bulge.law.away - farthest(bulge, 50), inInclusiveRange(1, 2));
+    });
+
+    test('is told what its kernel counts by', () {
+      final law = moved(EffectKind.bulge, {'bulgeDown': 20}).law;
+      expect(law.words, hasLength(18 + 2 * 2049 + 129));
+      expect(law.words.take(18), [
+        60 * 1024,
+        45 * 1024,
+        (2048 * 65536 / 50).round(),
+        (2048 * 65536 / 20).round(),
+        10,
+        25,
+        111,
+        66,
+        1,
+        9,
+        ...List.filled(8, 0),
+      ]);
+      expect(law.words.skip(18 + 2 * 2049), everyElement(0));
+      (double, double) times(MovedAbout law, int step) => said(law, step);
+
+      // A ball's middle shows two over pi of what lies round it.
+      expect(times(law, 0).$1, closeTo(2 / math.pi, 1e-6));
+      expect(times(law, 2048), (1, 0));
+
+      // A quarter turn clockwise is read from a quarter the other way.
+      final twirl = moved(EffectKind.twirl, {'twirlAngle': 90}).law;
+      expect(times(twirl, 0), (0, -1));
+      expect(times(twirl, 2048), (1, 0));
+
+      // Let go of from half of the way out on: nothing till there.
+      final let = moved(EffectKind.bulge, {'taperRadius': 25}).law;
+      final whole = moved(EffectKind.bulge, const {}).law;
+      expect(times(let, 1000), times(whole, 1000));
+      expect(times(let, 1030).$1, greaterThan(times(whole, 1030).$1));
+      final (halfway, all) = (times(let, 1536).$1, times(whole, 1536).$1);
+      expect((1 - halfway) / (1 - all), closeTo(0.4937, 0.0001));
+    });
+
+    test('a bulge pinned to its edges is let go of over a quarter of the '
+        'paper', () {
+      final law = moved(EffectKind.bulge, {'pinAllEdges': 1}).law;
+      // Four sides, the lesser of them: from the paper's own, whole 25 across
+      // and 12.5 down from them.
+      expect(law.words.skip(10).take(8), [
+        16 | 32 | 64 | 128 | 256,
+        0,
+        10 * 1024,
+        20 * 1024,
+        110 * 1024,
+        70 * 1024,
+        (16777216 / 25).round(),
+        (16777216 / 12.5).round(),
+      ]);
+      final ease = law.words.sublist(18 + 2 * 2049);
+      expect((ease.first, ease.last), (0, 65536));
+      expect(ease[64] / 65536, closeTo(1 - 0.4937, 0.0001));
+    });
+
+    test('a ripple pushes as far across as down, or outward', () {
+      const lanes = {'rippleRadius': 40.0, 'rippleWidth': 10.0};
+      final both = moved(EffectKind.ripple, lanes).law;
+      final outward = moved(EffectKind.ripple, {
+        ...lanes,
+        'rippleConversion': 1,
+        'ripplePhase': 180,
+      }).law;
+      expect((both.words[10], outward.words[10]), (2, 4));
+      // 1.0165 of 40 percent of the diagonal, 45.46.
+      expect(both.moves, (15, 0, 106, 91));
+      expect(both.away, 6);
+      expect(both.strays, (6, 6));
+      expect(both.past, 6);
+      (double, double) pushed(MovedAbout law, int step) =>
+          said(law, step, once: 1 << 14);
+      // A crest at the centre a quarter as high as told, a trough half a turn
+      // on, and nothing at the rim.
+      expect(pushed(both, 0), (5, 5));
+      expect(pushed(outward, 0).$1, -5);
+      expect(pushed(both, 2048), (0, 0));
+      // Ten pixels out, the other way round, and less.
+      final out = (10 / 45.46 * 2048).round();
+      expect(pushed(both, out).$1, inInclusiveRange(-4.6, -4.2));
+    });
+
+    test('a wave goes along its line from the paper\'s corner, and pushes to '
+        'the side', () {
+      const lanes = {'waveHeight': 20.0, 'waveWidth': 60.0};
+      final law = moved(EffectKind.waveWarp, lanes).law;
+      expect(law.words.take(18), [
+        // Half a pixel before the corner: a pixel is where its middle is.
+        9 * 1024 + 512,
+        19 * 1024 + 512,
+        (2048 * 65536 / 120).round(),
+        0,
+        ...[-524288, -524288, 524288, 524288].map((at) => at.toUnsigned(32)),
+        0,
+        21,
+        1 | 2,
+        ...List.filled(7, 0),
+      ]);
+      (double, double) pushed(MovedAbout law, int step) =>
+          said(law, step, once: 1 << 14);
+      // Clockwise of up a quarter, it goes to the right: up at its crest.
+      expect(pushed(law, 512), (0, -20));
+      expect(pushed(law, 1536), (0, 20));
+      // Up, to the left; a half turn on already; a dab's own ways past.
+      final up = moved(EffectKind.waveWarp, {
+        ...lanes,
+        'waveDirection': 0,
+        'wavePhase': -1024,
+      }).law;
+      expect(pushed(up, 512), (-20, 0));
+      expect(up.words[2], 0);
+      expect(up.words[3].toSigned(32), -(2048 * 65536 / 120).round());
+      expect(up.words[11], 1024 * 65536);
+      // To the sides of its way alone, and a pixel past them.
+      for (final (direction, across, down) in [
+        (90.0, 1, 21),
+        (0.0, 21, 1),
+        (30.0, 19, 11),
+      ]) {
+        final wave = moved(EffectKind.waveWarp, {
+          ...lanes,
+          'waveDirection': direction,
+        });
+        expect((wave.law.away, wave.law.strays), (21, (across, down)));
+        const dab = ui.Rect.fromLTRB(5, 5, 6, 6);
+        final spread = ui.Rect.fromLTRB(
+          5.0 - across,
+          5.0 - down,
+          6.0 + across,
+          6.0 + down,
+        );
+        expect(wave.past(dab), spread);
+        expect(wave.takes(dab), spread);
+      }
+    });
+
+    test('what does not move is read from where it lies', () {
+      final sphere = moved(EffectKind.spherize, {'sphereRadius': 1000});
+      const off = ui.Rect.fromLTRB(5000, 5000, 5010, 5010);
+      expect(sphere.past(off), off);
+      expect(sphere.takes(off), off);
+    });
+
+    test('a chain is asked from its last draw back to its first', () {
+      CompositeEffectPlan plan(List<ResolvedLayerEffect> effects) =>
+          resolveCompositeEffectPlan(effects, paper: paper);
+      final sphere = fx(EffectKind.spherize, {'sphereRadius': 12.5});
+      final blur = fx(EffectKind.blur, {'blurriness': 6});
+      final [ball, blurred] = [sphere, blur].map((at) => plan([at])).toList();
+      // Beside the ball, 48 to 73: the blur alone reads into it.
+      const shows = ui.Rect.fromLTRB(76, 40, 80, 42);
+      expect(ball.takes(shows), shows);
+      final asked = plan([sphere, blur]).takes(shows);
+      expect(asked, ball.takes(blurred.takes(shows)));
+      expect(asked, isNot(blurred.takes(ball.takes(shows))));
+      expect(plan([blur, sphere]).takes(shows), blurred.takes(shows));
+    });
+
+    test('a wave is held still where its menu says', () {
+      List<int> pinned(int to) => moved(EffectKind.waveWarp, {
+        'wavePinning': to.toDouble(),
+      }).law.words.sublist(10, 18);
+      const line = 1 | 2;
+      final (across, down) = ((16777216 / 25).round(), (16777216 / 12.5).round());
+      final paperIn = [10240, 20480, 112640, 71680, across, down];
+      expect(pinned(0), [line, 0, 0, 0, 0, 0, 0, 0]);
+      expect(pinned(1), [line | 16 | 32 | 64 | 128, 0, ...paperIn]);
+      // Its middle, whole a quarter of the width from it either way.
+      expect(pinned(2), [line | 512, 0, 61440, 46080, 0, 0, across, across]);
+      for (final (to, sides) in [
+        (3, 16),
+        (4, 32),
+        (5, 64),
+        (6, 128),
+        (7, 32 | 128),
+        (8, 16 | 64),
+      ]) {
+        expect(pinned(to), [line | sides, 0, ...paperIn], reason: '$to');
+      }
+    });
+
+    test('a lens bends as wide as it sees, of the side it is told', () {
+      final law = moved(EffectKind.opticsCompensation, {'fieldOfView': 60}).law;
+      // Half the width over the tangent of half the field: 86.6 pixels off.
+      const off = 86.60254;
+      expect(law.words[10], 8);
+      expect(law.words[2], closeTo(2048 * 65536 / off, 2));
+      // All of the widest pasteboard, a pixel at its sight's end read from
+      // 7.9 times as far.
+      expect(law.moves, (-90, -30, 210, 120));
+      expect(law.away, (6.9 * off).ceil() + 1);
+      expect(said(law, 0), (1, 0));
+      expect(said(law, 1024).$1, closeTo(1 / math.sqrt(0.75), 1e-6));
+      expect(said(law, 2048).$1, closeTo(7.9, 1e-6));
+      for (final (way, wide) in [(1, 50), (2, 111.80340)]) {
+        final other = moved(EffectKind.opticsCompensation, {
+          'fieldOfView': 60,
+          'fovOrientation': way.toDouble(),
+        }).law;
+        expect(
+          other.words[2],
+          closeTo(2048 * 65536 / (wide / 2 * math.sqrt(3)), 4),
+          reason: '$way',
+        );
+      }
+      // Made straight again as far as there is any picture: 167.7 pixels.
+      final again = moved(EffectKind.opticsCompensation, {
+        'fieldOfView': 60,
+        'reverseLensDistortion': 1,
+      }).law;
+      const corner = 167.70510;
+      expect(again.words[10], 0);
+      expect(again.words[2], closeTo(2048 * 65536 / corner, 2));
+      expect(
+        said(again, 2048).$1,
+        closeTo(1 / math.sqrt(1 + corner * corner / off / off), 1e-6),
+      );
+      // Its centre keyed far away, it bends what the engine still counts.
+      final far = moved(
+        EffectKind.opticsCompensation,
+        {'fieldOfView': 60, 'reverseLensDistortion': 1},
+        points: {'viewCenter': CanvasPoint(x: 1e7, y: -1e7)},
+      ).law;
+      expect(far.start, (-90 + 60000, 120 - 60000));
+    });
+
+    test('a turn of each wave goes from its beginning to itself', () {
+      // A quarter, a half less a little and nine tenths of a turn on.
+      const ways = {
+        WaveShape.sine: (0.0, 1.0, 0.0, -0.5878),
+        WaveShape.square: (1.0, 1.0, 1.0, -1.0),
+        WaveShape.triangle: (-1.0, 0.0, 1.0, -0.6),
+        WaveShape.sawtooth: (-1.0, -0.5, 0.0, 0.8),
+        WaveShape.circle: (0.0, 1.0, 0.0, -0.8),
+        WaveShape.semicircle: (1.0, -0.732, -1.0, -0.2),
+        WaveShape.uncircle: (1.0, 0.0, 1.0, -0.2),
+      };
+      for (final MapEntry(key: shape, value: (begun, first, half, last))
+          in ways.entries) {
+        for (final turns in [0, 1, -2]) {
+          final at = [0.0, 0.25, 0.5 - 1e-9, 0.9].map((on) => on + turns);
+          expect(
+            at.map(shape.at),
+            pairwiseCompare<double, double>(
+              [begun, first, half, last],
+              (want, got) => (want - got).abs() < 2e-3,
+              'as',
+            ),
+            reason: '$shape $turns',
+          );
+        }
+      }
+      expect(ways.length + 2, WaveShape.values.length);
+      // As rough as After Effects' own two, and as smooth.
+      for (final (shape, rough, next) in [
+        (WaveShape.noise, 0.46, 0.0),
+        (WaveShape.smoothNoise, 0.16, 0.95),
+      ]) {
+        final all = [for (var at = 0; at < 120; at += 1) shape.at(at / 120)];
+        double alike(int by) {
+          var sum = 0.0;
+          for (var at = 0; at < 120; at += 1) {
+            sum += all[at] * all[(at + by) % 120];
+          }
+          return sum / 120;
+        }
+
+        expect(math.sqrt(alike(0)), closeTo(rough, 0.05), reason: '$shape');
+        expect(alike(1) / alike(0), closeTo(next, 0.15), reason: '$shape');
+        expect(shape.at(1), shape.at(0));
+        expect(shape.at(-0.25), shape.at(0.75));
+      }
+      // Between two of its steps the smooth one is a line, and its last goes
+      // on to its first.
+      const smooth = WaveShape.smoothNoise;
+      for (final step in [40, 119]) {
+        expect(
+          smooth.at((step + 0.25) / 120),
+          closeTo(
+            smooth.at(step / 120) * 0.75 + smooth.at((step + 1) / 120) * 0.25,
+            1e-9,
+          ),
+          reason: '$step',
+        );
+      }
+    });
+
+    test('is none where it moves no pixel', () {
+      for (final (kind, lanes) in [
+        (EffectKind.twirl, const <String, double>{}),
+        (EffectKind.twirl, const {'twirlRadius': 80.0}),
+        (EffectKind.twirl, const {'twirlAngle': 90.0, 'twirlRadius': 0.0}),
+        (EffectKind.spherize, const {'sphereRadius': 0.4}),
+        (EffectKind.bulge, const {'bulgeHeight': 0.0}),
+        (EffectKind.bulge, const {'bulgeWidth': 0.0}),
+        (EffectKind.bulge, const {'bulgeDown': 0.0}),
+        (EffectKind.ripple, const <String, double>{}),
+        (EffectKind.ripple, const {'rippleRadius': 50.0, 'rippleHeight': 0.0}),
+        (EffectKind.waveWarp, const {'waveHeight': 0.0}),
+        (EffectKind.opticsCompensation, const <String, double>{}),
+        (EffectKind.opticsCompensation, const {'reverseLensDistortion': 1.0}),
+      ]) {
+        final plan = resolveCompositeEffectPlan(
+          [fx(kind, lanes)],
+          paper: paper,
+        );
+        expect(plan.preSteps, isEmpty, reason: '$kind $lanes');
+      }
+    });
+
+    test('is refused where a route has no paper for it', () {
+      for (final (kind, lanes) in [
+        (EffectKind.twirl, const {'twirlAngle': 90.0}),
+        (EffectKind.ripple, const {'rippleRadius': 50.0}),
+        (EffectKind.waveWarp, const <String, double>{}),
+      ]) {
+        expect(
+          () => paintedEffectsOf([fx(kind, lanes)]),
+          throwsAssertionError,
+          reason: '$kind',
+        );
+      }
+    });
+  });
+
+  test('a lens runs apart, as a plug-in does: over as far past the board as '
+      'it draws, whatever else its chain does', () {
+    const board = ui.Rect.fromLTWH(-100, -50, 300, 150);
+    CompositeEffectPlan plan(List<ResolvedLayerEffect> effects) =>
+        resolveCompositeEffectPlan(
+          effects,
+          paper: const ui.Rect.fromLTWH(0, 0, 100, 50),
+        );
+    final lens = fx(EffectKind.cameraLensBlur, const {'blurRadius': 5});
+    final blur = fx(EffectKind.blur, const {'blurriness': 90});
+    final alone = plan([lens]);
+    expect(alone.runsApart, isTrue);
+    expect(alone.apartPast(board), alone.past(board));
+    expect(alone.past(board), isNot(board), reason: 'premise');
+    expect(plan([lens, blur]).apartPast(board), alone.past(board));
+    final blurred = plan([blur]);
+    expect(blurred.runsApart, isFalse);
+    expect(blurred.apartPast(board), board);
+  });
+
+  test('a chain that may draw where nothing is drawn is made wherever it '
+      'shows, however little it is handed', () {
+    const paper = ui.Rect.fromLTWH(0, 0, 100, 50);
+    const board = ui.Rect.fromLTWH(-100, -50, 300, 150);
+    const dab = ui.Rect.fromLTWH(40, 20, 5, 5);
+    ui.Rect made(
+      ResolvedLayerEffect effect, {
+      ui.Rect stands = board,
+      ui.Rect shows = board,
+    }) => resolveCompositeEffectPlan([
+      effect,
+    ], paper: paper).runsOver(dab, stands: stands, shows: shows);
+    final lens = fx(EffectKind.cameraLensBlur, const {'blurRadius': 5});
+    expect(made(lens), board);
+    // What is clear, all over the paper, of a picture that stands for less.
+    final inverted = fx(EffectKind.invert, const {'invertChannel': 14});
+    expect(made(inverted, stands: dab), paper);
+    final blur = fx(EffectKind.blur, const {'blurriness': 6});
+    final blurred = made(blur);
+    expect(blurred, isNot(dab));
+    expect(blurred.expandToInclude(paper), paper, reason: 'round the dab');
+    expect(made(blur, shows: dab.shift(const ui.Offset(60, 0))), ui.Rect.zero);
+  });
+
+  test('a Mosaic is a step that takes a change to all its blocks touch, on '
+      'past the paper as they go', () {
+    CompositeEffectPlan blocks(ui.Rect paper) => resolveCompositeEffectPlan([
+      fx(EffectKind.mosaic, {'horizontalBlocks': 7, 'verticalBlocks': 4}),
+    ], paper: paper);
+    const paper = ui.Rect.fromLTWH(10, 20, 100, 50);
+    final lead = blocks(paper).preSteps.single.lead! as MosaicEffect;
+    expect((lead.across, lead.down, lead.sharp), (7, 4, false));
+    // 14.28 across and 12.5 down: the second and the third, and the first.
+    expect(
+      blocks(paper).past(const ui.Rect.fromLTRB(30, 21, 40, 22.5)),
+      const ui.Rect.fromLTRB(24, 20, 53, 33),
+    );
+    // A block that begins where a pixel does takes in none before it.
+    expect(
+      blocks(paper).past(const ui.Rect.fromLTRB(110, 45, 111, 46)),
+      const ui.Rect.fromLTRB(110, 45, 125, 58),
+    );
+    expect(
+      blocks(paper).past(const ui.Rect.fromLTRB(-5, 10, -4, 11)),
+      const ui.Rect.fromLTRB(-19, 7, 10, 20),
+    );
+    expect(blocks(paper).past(ui.Rect.zero), ui.Rect.zero);
+  });
+
+  test('a Channel Mixer is a colour laid on what shows, none as it is '
+      'added', () {
+    expect(paintedEffectsOf([fx(EffectKind.channelMixer, const {})]), isEmpty);
+    expect(
+      paintedEffectsOf([
+        colour(brightness: 40),
+        fx(EffectKind.channelMixer, const {'mixRedGreen': 50}),
+      ]),
+      [isA<PaintedColour>(), isA<PaintedColour>()],
+    );
   });
 
   test('🗣️I-132-Q3: Blur Dimensions says which way the blurriness runs', () {

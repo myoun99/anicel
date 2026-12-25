@@ -7,6 +7,8 @@ import '../../models/layer_effect.dart'
     show LayerEffect, effectsWithRowsRenamed;
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
+import '../../models/row_settings.dart';
+import 'one_key_a_name.dart';
 
 /// The 겸용 변경 plan: what linking [targetCutId] to [originCutId] will
 /// do, computed BEFORE executing — this is the data the friendly
@@ -25,7 +27,9 @@ class ConvertToLinkedCutPlan {
     required this.originOnlyLayerIds,
     required this.targetOnlyLayerIds,
     required this.replacedFrames,
+    required this.replacedSettings,
     required this.replacedEffects,
+    required this.replacedKeys,
     required this.joiningFrameCount,
   });
 
@@ -47,10 +51,19 @@ class ConvertToLinkedCutPlan {
   /// name each one (I-18 link-notice-Q1: 「겸용 변환 안내문을 목록으로」).
   final Map<LayerId, List<FrameId>> replacedFrames;
 
+  /// What the target's rows are set to that becomes the origin's, by target
+  /// row ([rowSetAs]) — so the 안내문 names each. Of a row's effects it says
+  /// what the going of [replacedEffects] does not.
+  final Map<LayerId, List<RowSetting>> replacedSettings;
+
   /// The effects the target's rows let go of, by target row — the group
   /// wears the origin's chain from here on ([effectsReplacedByLinking]) — so
   /// the 안내문 names each, as it does the drawings.
   final Map<LayerId, List<LayerEffect>> replacedEffects;
+
+  /// The names on the target's rows whose key becomes the origin's, by
+  /// target row ([namesReplacedByLinking]) — so the 안내문 names each.
+  final Map<LayerId, NamesReplaced> replacedKeys;
 
   /// How many [replacedFrames] there are.
   int get replacedFrameCount => replacedFrames.values.fold(
@@ -127,12 +140,18 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     targets: targetDrawing,
     alreadyLinked: alreadyLinked,
   );
+  // The target's row an origin's is linked to once all are: its partner, or
+  // the copy the target gains of it — which no row the target has is.
+  LayerId? there(LayerId id) =>
+      originDrawing.byId(id) == null ? null : partners[id]?.id ?? id;
   final matchedTargetIds = <LayerId>{};
   final matchedOriginIds = <LayerId>{};
 
   final pairs = <({LayerId originLayerId, LayerId targetLayerId})>[];
   final replaced = <LayerId, List<FrameId>>{};
+  final replacedSettings = <LayerId, List<RowSetting>>{};
   final replacedEffects = <LayerId, List<LayerEffect>>{};
+  final replacedKeys = <LayerId, NamesReplaced>{};
   var joining = 0;
   for (final origin in originDrawing) {
     final target = partners[origin.id];
@@ -154,6 +173,26 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     if (effects.isNotEmpty) {
       replacedEffects[target.id] = effects;
     }
+    final settings = rowSettingsApart(
+      target.copyWith(
+        effects: [
+          for (final effect in target.effects)
+            if (!effects.contains(effect)) effect,
+        ],
+      ),
+      rowSetAs(origin, row: target, there: there),
+    );
+    if (settings.isNotEmpty) {
+      replacedSettings[target.id] = settings;
+    }
+    final keys = namesReplacedByLinking(
+      project,
+      origin: (cutId: originCut.id, layerId: origin.id),
+      target: (cutId: targetCut.id, layerId: target.id),
+    );
+    if (keys.transform.isNotEmpty || keys.effects.isNotEmpty) {
+      replacedKeys[target.id] = keys;
+    }
     joining += resolution.joiningFrameIds.length;
   }
 
@@ -171,7 +210,9 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
         if (!matchedTargetIds.contains(target.id)) target.id,
     ],
     replacedFrames: replaced,
+    replacedSettings: replacedSettings,
     replacedEffects: replacedEffects,
+    replacedKeys: replacedKeys,
     joiningFrameCount: joining,
   );
 }
@@ -253,7 +294,9 @@ class ConvertToLinkedCutPreviewData {
     required this.layerNamesAppearingInTarget,
     required this.layerNamesAppearingInOrigin,
     required this.replacedDrawings,
+    this.replacedSettings = const [],
     this.replacedEffects = const [],
+    this.replacedKeys = const [],
     required this.joiningFrameCount,
     required this.linksAnything,
     this.canvasSizesDiffer = false,
@@ -269,9 +312,17 @@ class ConvertToLinkedCutPreviewData {
   /// 안내문을 목록으로」).
   final List<String> replacedDrawings;
 
+  /// What the target's rows are set to that becomes the origin's, one line
+  /// each ([ConvertToLinkedCutPlan.replacedSettings]).
+  final List<String> replacedSettings;
+
   /// The target's effects that go, one line each
   /// ([ConvertToLinkedCutPlan.replacedEffects]).
   final List<String> replacedEffects;
+
+  /// The target's named keys that become the origin's, one line each
+  /// ([ConvertToLinkedCutPlan.replacedKeys]).
+  final List<String> replacedKeys;
   final int joiningFrameCount;
   final bool linksAnything;
 
@@ -286,9 +337,9 @@ class ConvertToLinkedCutPreviewData {
 }
 
 /// The effects of [target] that go when it links to [origin], whose chain
-/// the pair wears (`RowsBeingLinked.readTheRowsTheOriginsDo`): each the
-/// origin's chain does not hold — and each it holds with other values, on a
-/// row whose values are the group's too ([LayerKind.mirrorsEffects]).
+/// the pair wears ([rowSetAs]): each the origin's chain does not hold — and
+/// each it holds with other values, on a row whose values are the group's
+/// too ([LayerKind.mirrorsEffects]).
 ///
 /// Which rows an effect reads does not make it another one: a copy names its
 /// own cut's.

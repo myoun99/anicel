@@ -11,9 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 /// picture's snapshot.
 ///
 /// This reads that the patch leaves neither pass that check, that a pass
-/// says it failed instead, and that a picture any pass of which said so is
-/// handed to nobody as if it were drawn. What the engine does with it is
-/// asked by its own tests, which the patch adds.
+/// says it failed instead, and that a picture any pass of which said so — as
+/// it was drawn, or as its bytes were copied out — is handed to nobody as if
+/// it stood. What the engine does with it is asked by its own tests, which
+/// the patch adds.
 void main() {
   const patch =
       'tool/flutter_engine/3.47.4/'
@@ -72,6 +73,43 @@ void main() {
     );
   });
 
+  test('🎯a copy asks the framebuffer again once it has read: the read can be '
+      'the first to meet the device that went', () {
+    // 2026-12-18 19:15, a real reset: the one pixel asked was read as 0, and
+    // nothing said that it had not been read.
+    expect(
+      changed('$gles/blit_command_gles.cc', '+'),
+      matches(
+        RegExp(
+          r'if \(gl\.CheckFramebufferStatus\(GL_FRAMEBUFFER\) != '
+          r'GL_FRAMEBUFFER_COMPLETE\) \{[^}]*return false;\s*\}',
+        ),
+      ),
+    );
+  });
+
+  test('🎯a picture whose bytes could not be copied out is told as failed: '
+      'the queue says done of that copy, and the buffer holds whatever was '
+      'there', () {
+    // An import lays what it reads on a cel (straightRgbaOf), and stops only
+    // where the engine says it gave none.
+    expect(
+      changed(
+        'engine/src/flutter/lib/ui/painting/image_encoding_impeller.cc',
+        '+',
+      ),
+      matches(
+        RegExp(
+          r'const size_t failed_before =\s*'
+          r'impeller_context->GetFailedOperationCount\(\);'
+          r'[\s\S]*'
+          r'context->GetFailedOperationCount\(\) != failed_before\) \{\s*'
+          r'encode_task\(fml::Status\([^;]*;\s*return;\s*\}',
+        ),
+      ),
+    );
+  });
+
   test('the count is the reactor\'s on OpenGL, and none where submitting '
       'says whether it was done', () {
     expect(
@@ -109,10 +147,23 @@ void main() {
     );
   });
 
-  test('the engine\'s own tests ask it of a context that makes nothing', () {
+  test('the engine\'s own tests ask it of a pass that draws, of one that '
+      'copies, and of who reads the copy', () {
     expect(
       changed('$gles/render_pass_gles_unittests.cc', '+'),
-      contains('APassThatCannotBeEncodedIsCountedAndEndsNothing'),
+      allOf(
+        contains('APassThatCannotBeEncodedIsCountedAndEndsNothing'),
+        contains('ACopyThatCannotBeEncodedIsCountedAndEndsNothing'),
+        contains('ACopyTheContextIsLostInIsCounted'),
+        contains('ACopyThatStandsIsNotCounted'),
+      ),
+    );
+    expect(
+      changed(
+        'engine/src/flutter/lib/ui/painting/image_encoding_unittests.cc',
+        '+',
+      ),
+      contains('ConvertDlImageToSkImageTellsAFailedCopy'),
     );
   });
 }

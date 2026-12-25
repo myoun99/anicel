@@ -60,7 +60,6 @@ import 'package:anicel/src/ui/export/export_cels_board.dart'
     show ExportCelBlock;
 import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
 
-import '../helpers/home_page_probes.dart' show tapToolbarButton;
 import '../helpers/named_finders.dart';
 import '../helpers/wait_window.dart';
 import '../ui/timeline/timeline_row_chrome_probe.dart';
@@ -71,6 +70,9 @@ import 'guide_shots.dart';
 /// the name (`labelOfPickedPicture`).
 const _layoutFolder = 'anc_01_012_lo';
 const _correctionFolder = 'anc_01_012_le';
+
+/// The cut they are of, by the number in their names.
+const _cutNumber = '12';
 
 /// The ball's eight drawings, each held three frames: the cut's one second.
 const _hold = 3;
@@ -234,23 +236,6 @@ Future<void> _wholeRow(WidgetTester tester) async {
   await settleReal(tester, 4);
 }
 
-/// The cut's canvas made the material's size, by its own window — while the
-/// paper is still white, so the pen finds it.
-Future<void> _sizeTheCut(WidgetTester tester) async {
-  await tapToolbarButton(
-    tester,
-    const ValueKey<String>('resize-cut-canvas-button'),
-  );
-  await settleReal(tester, 4);
-  await tester.tap(byKey('canvas-size-presets'));
-  await settleReal(tester, 4);
-  await tester.tap(byKey('canvas-size-preset-1920x1080'));
-  await settleReal(tester, 4);
-  await tester.tap(byKey('canvas-size-confirm-button'));
-  await settleReal(tester);
-  await fitCanvas(tester);
-}
-
 /// The project menu's 「폴더 열기」, the system's window answered with
 /// [folder] — the import window stands after it.
 Future<void> _openFolder(WidgetTester tester, String folder) async {
@@ -325,33 +310,39 @@ Future<void> _selectRow(WidgetTester tester, Layer row) async {
   await _drag(tester, _nameOf(tester, row), const Offset(26, 3));
 }
 
-/// The layout folder in the cut, its empty first row gone and the ball on
-/// [_hold]s — the correction page's first steps, and what the key page
-/// starts from.
+/// Where the folder came in: the cut of the number its name says, made at
+/// its cels' size and holding nothing but what was in it — so the page has
+/// no canvas to size and no empty row to delete where a folder is opened.
+void _onTheFoldersCut(EditorSessionManager s) {
+  final cut = s.requireActiveCut;
+  _must(cut.name == _cutNumber, 'the folder is cut $_cutNumber: ${cut.name}');
+  _must(
+    cut.canvasSize == const CanvasSize(width: 1920, height: 1080),
+    'the cut is as large as its cels: ${cut.canvasSize}',
+  );
+  _must(
+    !cut.layers.any(
+      (layer) =>
+          layer.kind == LayerKind.animation && layer.timeline.isEmpty,
+    ),
+    'no row of the cut is empty',
+  );
+}
+
+/// The layout folder in its cut and the ball on [_hold]s — the correction
+/// page's first steps, and what the key page starts from.
 Future<void> _layoutInTheCut(
   WidgetTester tester, {
   bool shots = false,
 }) async {
   final s = sessionOf(tester);
-  final folder = await _writeLayout(tester);
-  await _sizeTheCut(tester);
-  await _openFolder(tester, folder);
+  await _openFolder(tester, await _writeLayout(tester));
   if (shots) {
     await _windowShot(tester, 'import-folder');
   }
   await _import(tester);
-
-  final empty = s.requireActiveCut.layers.singleWhere(
-    (layer) => layer.kind == LayerKind.animation && layer.timeline.isEmpty,
-  );
-  await _selectRow(tester, empty);
-  await _press(tester, 'shared-delete-button');
-  await tester.tap(byKey('delete-layer-confirm-button'));
-  await settleReal(tester, 4);
-  _must(
-    s.requireActiveCut.layers.every((layer) => layer.id != empty.id),
-    'the empty row is deleted',
-  );
+  _onTheFoldersCut(s);
+  await fitCanvas(tester);
 
   final ball = _row(s, 'A');
   _must(ball.mark.process == LayerProcess.layout, 'A is read as layout');
@@ -705,7 +696,7 @@ Cut _cutOfTheSheet(Words words) {
   const cutId = CutId('sheet');
   return Cut(
     id: cutId,
-    name: '12',
+    name: _cutNumber,
     duration: 24,
     canvasSize: const CanvasSize(width: 1920, height: 1080),
     layers: [
@@ -755,11 +746,11 @@ Future<void> sheetShots(WidgetTester tester, AppLanguage language) async {
       instructionDefById: CameraInstructionSet.standard.defById,
     ),
   );
-  await _sizeTheCut(tester);
   await _openFolder(tester, folder);
   await _windowShot(tester, 'import-sheet');
   await _import(tester);
 
+  _onTheFoldersCut(s);
   final now = s.requireActiveCut;
   _must(now.duration == 24, 'the cut is as long as the sheet: ${now.duration}');
   for (final MapEntry(key: row, value: holds) in _sheetHolds.entries) {
@@ -800,10 +791,13 @@ Future<void> sheetShots(WidgetTester tester, AppLanguage language) async {
     '$seen' == '${[960, _panTo.round()]}',
     'the camera moves as the sheet says: $seen',
   );
+  // A track's sounds stand on the film's own frames: the cut's are counted
+  // from where it starts on it.
+  final starts = s.activeCutGlobalStartFrame;
   final sounds = [
     for (final track in s.repository.requireProject().tracks)
       for (final row in track.seLayers)
-        for (final at in row.timeline.keys) at,
+        for (final at in row.timeline.keys) at - starts,
   ];
   _must('$sounds' == '$_bounces', 'the sounds stand on their frames: $sounds');
   final said = {
@@ -818,15 +812,6 @@ Future<void> sheetShots(WidgetTester tester, AppLanguage language) async {
     '$said' == '{(${words.speaker}, ${words.line})}',
     'the sounds say who and what the sheet says: $said',
   );
-  final empty = now.layers.where(
-    (layer) => layer.kind == LayerKind.animation && layer.timeline.isEmpty,
-  );
-  if (empty.isNotEmpty) {
-    await _selectRow(tester, empty.single);
-    await _press(tester, 'shared-delete-button');
-    await tester.tap(byKey('delete-layer-confirm-button'));
-    await settleReal(tester, 4);
-  }
   await barToItsStart(tester);
   s.selectFrameIndex(0);
   await settleReal(tester);

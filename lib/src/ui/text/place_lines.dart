@@ -10,15 +10,23 @@ import '../../models/layer_id.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../../models/project_timeline.dart';
+import '../../models/row_settings.dart';
 import '../../models/storyboard_video_row_name.dart';
 import '../../models/track.dart';
 import '../../models/track_id.dart';
 import '../../models/track_transform_lane_carrier.dart';
+import '../../models/transform_track.dart' show transformPropertyOfLaneId;
+import '../../services/commands/one_key_a_name.dart' show NamesReplaced;
 import '../../services/media/media_asset_uses.dart';
 import '../../services/persistence/cel_places.dart';
 import '../../services/project_lookup.dart';
 import 'app_strings.dart';
-import 'model_vocabulary.dart' show LayerEffectWords;
+import 'model_vocabulary.dart'
+    show
+        EffectParameterSpecWords,
+        LayerEffectWords,
+        RowSettingWords,
+        TransformPropertyWords;
 
 /// What a timeline is called: its name, or the one its number gives.
 String timelineNameOf(ProjectTimeline timeline) =>
@@ -156,17 +164,53 @@ List<String> rowPlaceLines(Project project, LayerId layerId) => [
     _placeLineOf(project, owned),
 ];
 
-/// [effects] of [layerId]'s row, each after the row as [rowPlaceLine] names
-/// it — none for a row [project] does not hold.
+/// What [layerId]'s row has, by its [names], each after the row as
+/// [rowPlaceLine] names it — none for a row [project] does not hold.
+List<String> _linesOfRow(
+  Project project,
+  LayerId layerId,
+  Iterable<String> names,
+) => [
+  for (final row in rowPlaceLines(project, layerId))
+    for (final name in names) '$row · $name',
+];
+
+/// [effects] of [layerId]'s row, a line each ([_linesOfRow]).
 List<String> rowEffectLines(
   Project project,
   LayerId layerId,
   Iterable<LayerEffect> effects,
-) => [
-  for (final row in rowPlaceLines(project, layerId))
-    for (final effect in effects)
-      '$row · ${effect.labelFor(AppText.language)}',
-];
+) => _linesOfRow(project, layerId, [
+  for (final effect in effects) effect.labelFor(AppText.language),
+]);
+
+/// [settings] of [layerId]'s row, a line each ([_linesOfRow]).
+List<String> rowSettingLines(
+  Project project,
+  LayerId layerId,
+  Iterable<RowSetting> settings,
+) => _linesOfRow(project, layerId, [
+  for (final setting in settings) setting.labelFor(AppText.language),
+]);
+
+/// The names of [layerId]'s row whose key becomes another, a line each
+/// ([_linesOfRow]) after the lane it is on.
+List<String> rowKeyNameLines(
+  Project project,
+  LayerId layerId,
+  NamesReplaced names,
+) => _linesOfRow(project, layerId, [
+  for (final (:lane, :name) in names.transform) '${lane.laneLabel} · $name',
+  for (final (:effect, :lane, :name) in names.effects)
+    '${effect.labelFor(AppText.language)} · '
+        '${_effectLaneLabel(effect, lane)} · $name',
+]);
+
+/// [effect]'s lane [lane] as its row calls it: a parameter by its own name,
+/// where the effect stands as a transform's lane.
+String _effectLaneLabel(LayerEffect effect, String lane) =>
+    effect.specOf(lane)?.labelFor(AppText.language) ??
+    transformPropertyOfLaneId(lane)!.laneLabel;
 
 /// The V row of [trackId] as a line — its name ([storyboardVideoRowName]),
 /// after its timeline's where that is not the open one ([ownerLine]); null

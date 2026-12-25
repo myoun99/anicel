@@ -19,9 +19,11 @@ import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'shown_everywhere.dart';
+
 /// The straight pixels a row of [surface] lays through [effects] — at
 /// [placement] where one is named, what a hand holds over it [held] — over
-/// its canvas, one tile of it, laid by [composite] as a route that waits
+/// its canvas ([rowsLaidOnce]), laid by [composite] as a route that waits
 /// for its plug-ins lays it: a round of the plan each, till every step has
 /// run. [recorded] hears each round's end — the one a build still to come
 /// stops too —, [waitsForKernels] each wait for that build.
@@ -116,7 +118,8 @@ Uint8List aRowLaidOnce(
 );
 
 /// [rows] laid once over [canvas], bottom to top, as [aRowLaidOnce] lays
-/// one: one plan, as a round of a route's recording is.
+/// one: one plan, as a round of a route's recording is. The pixels come row
+/// after row over the tiles the canvas takes, each row as wide as they are.
 Uint8List rowsLaidOnce(
   GpuComposite composite,
   EngineLetters letters,
@@ -127,6 +130,8 @@ Uint8List rowsLaidOnce(
   Rect? paper,
 }) {
   final tiles = _ledgerOf(ledger);
+  final across = _tilesOver(canvas.width);
+  final down = _tilesOver(canvas.height);
   return tiles.held((hold) {
     final plan = GpuPlan(appGpuEngine);
     try {
@@ -135,17 +140,21 @@ Uint8List rowsLaidOnce(
         [for (final row in rows) CompositeLeaf<EngineRow>(row)],
         hold: hold,
         paper: paper ?? canvas.canvasRect,
+        shows: shownEverywhere,
         letters: letters,
         plugins: plugins,
       );
       final out = composite.run(
         tiles.pool,
         plan,
-        const [(0, 0)],
+        [
+          for (var y = 0; y < down; y += 1)
+            for (var x = 0; x < across; x += 1) (x, y),
+        ],
         (0, 0, canvas.width, canvas.height),
       );
       try {
-        return out.read();
+        return _rowAfterRow(out.read(), across);
       } finally {
         out.free();
       }
@@ -153,6 +162,25 @@ Uint8List rowsLaidOnce(
       plan.free();
     }
   });
+}
+
+int _tilesOver(int pixels) => (pixels / gpuTileSide).ceil();
+
+/// Tiles read one after another, [across] of them a row, as the rows of
+/// pixels they make together.
+Uint8List _rowAfterRow(Uint8List tiles, int across) {
+  if (across == 1) {
+    return tiles;
+  }
+  final line = gpuTileSide * 4;
+  final out = Uint8List(tiles.length);
+  for (var at = 0; at < tiles.length; at += line) {
+    final (index, y) = (at ~/ gpuTileBytes, at % gpuTileBytes ~/ line);
+    final row = index ~/ across * gpuTileSide + y;
+    final to = (row * across + index % across) * line;
+    out.setRange(to, to + line, tiles, at);
+  }
+  return out;
 }
 
 /// [given], or a ledger of the test's own on the app's engine, its pool

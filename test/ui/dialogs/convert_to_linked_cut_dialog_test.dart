@@ -15,7 +15,9 @@ void main() {
     layerNamesAppearingInTarget: ['only-here'],
     layerNamesAppearingInOrigin: ['only-there'],
     replacedDrawings: replaced,
+    replacedSettings: ['2 · A · Opacity'],
     replacedEffects: ['2 · A · Blur'],
+    replacedKeys: ['2 · A · Position · A'],
     joiningFrameCount: 2,
     linksAnything: true,
   );
@@ -82,9 +84,15 @@ void main() {
         reason: drawing,
       );
     }
+    // …and what the target's rows are set to that becomes the origin's.
+    expect(find.text('Layer settings replaced (1)'), findsOneWidget);
+    expect(find.text('2 · A · Opacity'), findsOneWidget);
     // …and the effects that go with the target's chains.
     expect(find.text('Effects to delete (1)'), findsOneWidget);
     expect(find.text('2 · A · Blur'), findsOneWidget);
+    // …and the named keys that become the origin's.
+    expect(find.text('Keys replaced (1)'), findsOneWidget);
+    expect(find.text('2 · A · Position · A'), findsOneWidget);
     expect(
       find.textContaining('2 drawing(s) join the shared set.'),
       findsOneWidget,

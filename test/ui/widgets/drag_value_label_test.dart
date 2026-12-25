@@ -126,6 +126,7 @@ void main() {
                     keyValue: 'zoom',
                     text: '$built%',
                     width: 64,
+                    steps: true,
                     onDragDelta: (units) {
                       heard?.add('move $units');
                       setState(() => value = built + units.round());
@@ -156,6 +157,39 @@ void main() {
       await tester.pump();
       expect(value(), 75, reason: 'from the value the last frame built');
       await gesture.up();
+    });
+
+    // 🗣️F-748 (유저 2026-12-23): 「연타하면 … 씹히거나 느리게 반응」.
+    testWidgets('two presses of a step before a frame both count, and two '
+        'notches of the wheel', (tester) async {
+      final heard = <String>[];
+      final value = await pumpHost(tester, heard: heard);
+      final up = find.byKey(const ValueKey<String>('zoom-step-up'));
+      final down = find.byKey(const ValueKey<String>('zoom-step-down'));
+      await tester.tap(up);
+      await tester.tap(up);
+      await tester.pump();
+      expect(value(), 102);
+      expect(heard, ['move 2.0', 'end']);
+
+      await tester.tap(down);
+      await tester.pump();
+      expect(value(), 101, reason: 'from the value the last frame built');
+
+      heard.clear();
+      await tester.tap(up);
+      await tester.tap(down);
+      await tester.pump();
+      expect(heard, isEmpty, reason: 'there and back is no move');
+
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(
+        pointer.hover(tester.getCenter(find.byKey(face))),
+      );
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 20)));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 20)));
+      await tester.pump();
+      expect(value(), 99);
     });
 
     testWidgets('a release before the frame hands on what is left, and then '

@@ -10,7 +10,6 @@ import '../../models/cut_id.dart';
 import '../../models/folder_band_rows.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
-import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/project.dart';
@@ -18,6 +17,7 @@ import '../../models/ruler_marker.dart';
 import '../../models/stage_planes.dart';
 import '../../models/track.dart';
 import '../../models/track_id.dart';
+import '../../models/track_transform_lane_carrier.dart';
 import '../../models/track_transitions.dart';
 import '../../models/transform_track.dart';
 import '../../services/editing/cut_deletion_helpers.dart'
@@ -97,7 +97,7 @@ class BlockMoveDragPreview extends TimelineDragPreview {
     this.rekeys = const [],
     this.picturesMoved = const [],
     this.previewGlobalLayers = const {},
-    this.previewTrackEffects,
+    this.previewTrackRows = const {},
     this.cameraCutId,
     this.cameraTrack,
     this.cameraMarkerLayer,
@@ -144,12 +144,13 @@ class BlockMoveDragPreview extends TimelineDragPreview {
   /// same).
   final Map<LayerId, Layer> previewGlobalLayers;
 
-  /// The same, for a V-track's EFFECT chain. The V row's fx lanes could not
-  /// be key-moved at all before 2026-08-08 — the move path looked at a
-  /// track's transform and never at its effects, so the drag answered
-  /// "nothing to move" and refused in silence — so there was nothing to
-  /// preview either.
-  final Map<TrackId, List<LayerEffect>>? previewTrackEffects;
+  /// The same, for a V row by its lane carrier (`trackLaneCarrier`): its
+  /// chain and its burn-in as the move leaves their keys. The V row's fx
+  /// lanes could not be key-moved at all before 2026-08-08 — the move path
+  /// looked at a track's transform and never at its effects, so the drag
+  /// answered "nothing to move" and refused in silence — so there was
+  /// nothing to preview either.
+  final Map<TrackId, Layer> previewTrackRows;
 
   /// KEY-RANGE moves (P3b-2): the previewed CAMERA track for
   /// [cameraCutId] rides along when the selection spans the camera row —
@@ -168,7 +169,7 @@ class BlockMoveDragPreview extends TimelineDragPreview {
       listEquals(other.rekeys, rekeys) &&
       listEquals(other.picturesMoved, picturesMoved) &&
       mapEquals(other.previewGlobalLayers, previewGlobalLayers) &&
-      mapOfListsEquals(other.previewTrackEffects, previewTrackEffects) &&
+      mapEquals(other.previewTrackRows, previewTrackRows) &&
       other.cameraCutId == cameraCutId &&
       other.cameraTrack == cameraTrack &&
       identical(other.cameraMarkerLayer, cameraMarkerLayer) &&
@@ -181,7 +182,7 @@ class BlockMoveDragPreview extends TimelineDragPreview {
     Object.hashAll(rekeys),
     Object.hashAll(picturesMoved),
     mapHash(previewGlobalLayers),
-    mapOfListsHash(previewTrackEffects),
+    mapHash(previewTrackRows),
     cameraCutId,
     cameraTrack,
     identityHashCode(cameraMarkerLayer),
@@ -214,7 +215,7 @@ class BlockMoveDragPreview extends TimelineDragPreview {
 /// row down as an image while a drag moves its cel (`EditingStackMap`).
 ///
 /// Exactly one subject is set — a ROW ([row], with [globalRow] for a
-/// track-owned one), a V TRACK's chain ([trackId]) or the open cut's CAMERA
+/// track-owned one), a V TRACK's ([trackId]) or the open cut's CAMERA
 /// ([cameraCutId]) — because a lane lives on exactly one of them.
 class LaneEditPreview extends TimelineDragPreview {
   /// [row] as the open cut shows it — a track-owned row's cut-local display
@@ -222,15 +223,16 @@ class LaneEditPreview extends TimelineDragPreview {
   /// `TrackSeDisplay.previewFormsOf` decides).
   const LaneEditPreview.row({required Layer this.row, this.globalRow})
     : trackId = null,
-      trackEffects = null,
+      trackRow = null,
       cameraCutId = null,
       cameraTrack = null,
       cameraMarkerLayer = null;
 
-  /// A V track's EFFECT chain — all a track row's lanes edit.
+  /// A V track's row by its lane carrier (`trackLaneCarrier`) — its chain
+  /// and its burn-in, all a track row's lanes edit.
   const LaneEditPreview.track({
     required TrackId this.trackId,
-    required List<LayerEffect> this.trackEffects,
+    required Layer this.trackRow,
   }) : row = null,
        globalRow = null,
        cameraCutId = null,
@@ -248,12 +250,12 @@ class LaneEditPreview extends TimelineDragPreview {
   }) : row = null,
        globalRow = null,
        trackId = null,
-       trackEffects = null;
+       trackRow = null;
 
   final Layer? row;
   final Layer? globalRow;
   final TrackId? trackId;
-  final List<LayerEffect>? trackEffects;
+  final Layer? trackRow;
   final CutId? cameraCutId;
   final TransformTrack? cameraTrack;
   final Layer? cameraMarkerLayer;
@@ -264,7 +266,7 @@ class LaneEditPreview extends TimelineDragPreview {
       other.row == row &&
       other.globalRow == globalRow &&
       other.trackId == trackId &&
-      listEquals(other.trackEffects, trackEffects) &&
+      other.trackRow == trackRow &&
       other.cameraCutId == cameraCutId &&
       other.cameraTrack == cameraTrack &&
       identical(other.cameraMarkerLayer, cameraMarkerLayer);
@@ -274,7 +276,7 @@ class LaneEditPreview extends TimelineDragPreview {
     row,
     globalRow,
     trackId,
-    trackEffects == null ? null : Object.hashAll(trackEffects!),
+    trackRow,
     cameraCutId,
     cameraTrack,
     identityHashCode(cameraMarkerLayer),
@@ -677,11 +679,14 @@ RulerMarkers rulerMarkersUnder(
 };
 
 /// The preview layer for [layerId], or null when [preview] does not target
-/// it.
+/// it — a V row's by its lane carrier ([timelineDragPreviewTrackRowFor]).
 Layer? timelineDragPreviewLayerFor(
   TimelineDragPreview? preview,
   LayerId layerId,
 ) {
+  if (trackIdOfTransformLaneCarrier(layerId) case final trackId?) {
+    return timelineDragPreviewTrackRowFor(preview, trackId);
+  }
   if (preview is ExposureEdgeDragPreview && preview.layerId == layerId) {
     return preview.previewLayer;
   }
@@ -787,18 +792,17 @@ CelPixelsHung celPixelsHungBy(TimelineDragPreview? preview) =>
       _ => (rekeys: const [], pictures: const [], crossings: const []),
     };
 
-/// The EFFECT chain [preview] shows for [trackId]'s V row, or null when it
-/// does not touch that track — a block move carrying the chain's keys, or a
-/// lane edit of one of its values.
-List<LayerEffect>? timelineDragPreviewTrackEffectsFor(
+/// [trackId]'s V row as [preview] shows it, by its lane carrier
+/// (`trackLaneCarrier`), or null when it does not touch that track — a
+/// block move carrying its keys, or a lane edit of one of its values.
+Layer? timelineDragPreviewTrackRowFor(
   TimelineDragPreview? preview,
   TrackId trackId,
 ) => switch (preview) {
-  BlockMoveDragPreview(:final previewTrackEffects) =>
-    previewTrackEffects?[trackId],
-  LaneEditPreview(trackId: final edited, :final trackEffects)
+  BlockMoveDragPreview(:final previewTrackRows) => previewTrackRows[trackId],
+  LaneEditPreview(trackId: final edited, :final trackRow)
       when edited == trackId =>
-    trackEffects,
+    trackRow,
   _ => null,
 };
 
@@ -1021,19 +1025,19 @@ Project projectWithTimelineDragPreview(
       // it stands — itself, so nothing built from it is built again.
       return project;
     case final LaneEditPreview edit:
-      // The edited row, its track's chain or its cut's camera — reaching the
+      // The edited row, its track's V row or its cut's camera — reaching the
       // project views the way a block move's rows and camera keys do.
       final row = edit.row;
       final withRow = row == null
           ? project
           : _projectWithLayersSubstituted(project, {row.id: row});
       final trackId = edit.trackId;
-      final trackEffects = edit.trackEffects;
-      if (trackId != null && trackEffects != null) {
+      final trackRow = edit.trackRow;
+      if (trackId != null && trackRow != null) {
         return updateTrackById(
               withRow,
               trackId,
-              (track) => track.copyWith(effects: trackEffects),
+              (track) => trackWearing(track, trackRow),
             ) ??
             withRow;
       }

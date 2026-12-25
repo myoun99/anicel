@@ -146,7 +146,7 @@ void main() {
     required bool pasteboardNone,
     required ProjectBackground background,
     PasteboardReach reach = PasteboardReach.whole,
-    double zoom = 1,
+    double scale = 1,
     bool square = false,
     CanvasViewport? seenThrough,
     PictureLanding landing = PictureLanding.fitted,
@@ -162,7 +162,7 @@ void main() {
     // are no pixel's — unless [square].
     cameraPoseOf: (_, _) => CameraPose(
       center: CanvasPoint(x: 9, y: 4),
-      zoom: zoom,
+      scale: scale,
       rotationDegrees: square ? 0 : 12,
     ),
     viewport: seenThrough ?? view,
@@ -242,7 +242,7 @@ void main() {
         pasteboardNone: pasteboardNone,
         background: background,
         reach: reach,
-        zoom: wide ? 0.5 : 1,
+        scale: wide ? 2 : 1,
         square: square,
         seenThrough: seenThrough,
         landing: landing,

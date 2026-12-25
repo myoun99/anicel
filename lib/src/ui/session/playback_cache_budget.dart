@@ -274,6 +274,17 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   };
 
   @override
+  bool isReadAhead({required int bytes, required int from}) =>
+      switch (_run.demand) {
+        final demand? => _run.pictures.isReadAhead(
+          demand,
+          room: this.bytes,
+          toCome: (bytes: bytes, from: from),
+        ),
+        null => true,
+      };
+
+  @override
   void letGoPastTheWindow({
     required int bytes,
     required int step,

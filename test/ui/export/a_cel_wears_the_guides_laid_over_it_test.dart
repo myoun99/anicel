@@ -280,7 +280,7 @@ void main() {
       // which no ray of the point crosses there.
       final session = sessionOf([
         shown,
-      ], keys: {0: CameraPose(center: CanvasPoint(x: 260, y: 200), zoom: 2)});
+      ], keys: {0: CameraPose(center: CanvasPoint(x: 260, y: 200), scale: 0.5)});
       final cel = await celOf(session, laid: true, mode: ExportSizeMode.camera);
       expect(cel.width, camera.width);
       expect(inkDown(cel, 280, top: 80, bottom: 100), closeTo(0.85, 0.05));

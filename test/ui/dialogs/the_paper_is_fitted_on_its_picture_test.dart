@@ -54,8 +54,9 @@ void main() {
     WidgetTester tester, {
     UserSheetForm? form,
     void Function()? whileOpening,
+    Size screen = const Size(1400, 1000),
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    await tester.binding.setSurfaceSize(screen);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
@@ -117,6 +118,22 @@ void main() {
     final picture = _pictureOf(tester)!;
     final a3 = SheetPaper.timesheet.pixelSize;
     expect((picture.width, picture.height), (a3.width, a3.height));
+  });
+
+  // 🗣️the-import-windows-list-is-narrow-on-an-upright-phone-Q1 (유저
+  // 2026-12-24): 「앞으로 이렇게 공간부족해서 미리보기옮길땐 위쪽이 규칙」.
+  testWidgets('🎯an upright phone has the picture above its numbers', (
+    tester,
+  ) async {
+    await open(tester, screen: const Size(412, 915));
+    final picture = tester.getRect(
+      find.byKey(const ValueKey<String>('canvas-transport')),
+    );
+    final name = tester.getRect(
+      find.byKey(const ValueKey<String>('sheet-form-fitting-name')),
+    );
+    expect(name.top, greaterThan(picture.bottom));
+    expect(picture.width, greaterThan(412 * 0.7));
   });
 
   testWidgets('a handle held lights the bars it moves, and only those; let '

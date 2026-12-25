@@ -23,7 +23,8 @@ part of '../storyboard_panel.dart';
 ///   F-495).
 ///
 /// It is no layer: it holds nothing the conte does not, so it carries no
-/// grips, no range gesture and no markers of its own.
+/// grips and no markers of its own. A band sweeps it as it does the conte
+/// row ([band]).
 class _StoryboardConteWordsRow extends KeptPiece {
   const _StoryboardConteWordsRow({
     required this.trackId,
@@ -34,6 +35,9 @@ class _StoryboardConteWordsRow extends KeptPiece {
     this.windowIsStill = false,
     this.onRowFramePress,
     this.onEdit,
+    this.band,
+    this.pointerRowsAt,
+    this.dragPreview,
   });
 
   /// The track whose row this is — its keys' word.
@@ -49,8 +53,9 @@ class _StoryboardConteWordsRow extends KeptPiece {
   /// The panel's live axis and window, which the blocks are laid on.
   final TimelineFrameGeometryHandle frameGeometry;
 
-  /// The bucket the row's window moves by — what the plates of the cuts
-  /// with no conte are laid in ([_noConteStretches]), as the conte row's.
+  /// The bucket the row's window moves by — what its blocks are built for
+  /// ([_StoryboardRowWindow]), and the plates of the cuts with no conte are
+  /// laid in ([_noConteStretches]), as the conte row's.
   final ValueListenable<int> windowBucket;
 
   /// Whether the row's window is a still region of its own
@@ -62,6 +67,17 @@ class _StoryboardConteWordsRow extends KeptPiece {
   /// A double click on a block, at its GLOBAL frame of this row's track
   /// ([StoryboardPanel.onEditConteWords]).
   final void Function(TrackId trackId, int globalFrame)? onEdit;
+
+  /// The track's band on the panels ([_StoryboardBand]), as the conte row's
+  /// — null keeps the row display-only.
+  final _StoryboardBand? band;
+
+  /// Where a pointer over the rail stands from this row ([_PointerRowsAt]).
+  final _PointerRowsAt? pointerRowsAt;
+
+  /// The drag in flight, whose trade of words the blocks show
+  /// ([conteWordsTraded]).
+  final ValueListenable<TimelineDragPreview?>? dragPreview;
 
   /// What the row shows — its cuts by how they lie, as the conte row's
   /// are: words written land a new cut, and so a new entry.
@@ -75,58 +91,146 @@ class _StoryboardConteWordsRow extends KeptPiece {
     windowIsStill,
     onRowFramePress != null,
     onEdit != null,
+    band?.facts,
+    pointerRowsAt != null,
+    ByIdentity(dragPreview),
   );
 
+  /// 🚨THE BLOCKS ARE BUILT FOR THE PANEL'S WINDOW, as an S row's pieces
+  /// are ([_StoryboardRowWindow]). ↩️Every panel of the film was built, and
+  /// again with every cut that came or went: 🔬1500 cuts on the Surface
+  /// (12-24) — 7,135 blocks, and three cuts deleted held the UI thread 1.6 s.
   @override
   Widget buildKept(BuildContext context) {
-    final blocks = conteWordsBlocksOn(layoutEntries);
-    final onRowFramePress = this.onRowFramePress;
-    final onEdit = this.onEdit;
+    final dragPreview = this.dragPreview ?? _noDragPreview;
     return _storyboardRowBox(
       key: ValueKey<String>('storyboard-conte-words-row-${trackId.value}'),
       geometry: frameGeometry,
       height: height,
       windowIsStill: windowIsStill,
-      child: Stack(
-        children: [
-          // 🗣️유저 12-14: 「콘티레이어 없는곳은 메모행도 똑같이 검정색
-          // 바탕으로」 — the conte row's plate, bare.
-          _noConteStretches(
-            context,
-            key: ValueKey<String>(
-              'storyboard-conte-words-no-conte-${trackId.value}',
-            ),
-            layoutEntries: layoutEntries,
-            geometry: frameGeometry,
-            height: height,
-            windowBucket: windowBucket,
-          ),
-          _spanLayer(_blocks(context, blocks)),
-          if (onRowFramePress != null || onEdit != null)
-            _storyboardRowPressLayer(
-              key: ValueKey<String>(
-                'storyboard-conte-words-press-${trackId.value}',
-              ),
-              row: LayerRowAddress(trackConteWordsRowId(trackId)),
+      // A trade that changes makes the window anew: its pieces are kept by
+      // where they stand, and a traded word stands where another did.
+      child: SlicedListenableBuilder<ByList<CelPictureMove>>(
+        listenable: dragPreview,
+        slice: () => ByList(_tradedBy(dragPreview.value)),
+        builder: (context, traded) =>
+            _StoryboardRowWindow<({int startIndex, int endIndexExclusive})>(
               geometry: frameGeometry,
-              frameAt: (local) =>
-                  _storyboardRowFrameAt(frameGeometry, local.dx),
-              onRowFramePress: onRowFramePress,
-              onEdit: onEdit == null
-                  ? null
-                  : (frame) => onEdit(trackId, frame),
+              bucket: windowBucket,
+              reach: () => frameGeometry.value.rowDrawnFrames(windowBucket),
+              pieces: (context, window, keep) =>
+                  _pieces(context, window, keep, traded: traded.value),
             ),
-          // Last, over the press: the hover alone ([PressesGoThrough]).
-          _spanLayer(_tips(blocks)),
-        ],
       ),
     );
   }
 
-  /// Each of [blocks] on its paper, its words over it.
-  List<Widget> _blocks(BuildContext context, List<ConteWordsBlock> blocks) {
-    final looks = {
+  /// What [preview] trades on this row.
+  List<CelPictureMove> _tradedBy(TimelineDragPreview? preview) {
+    final row = trackConteWordsRowId(trackId);
+    return [
+      for (final move in celPixelsHungBy(preview).pictures)
+        if (move.toRow == row) move,
+    ];
+  }
+
+  /// The cuts [window] reaches, and the panels it does, their words as
+  /// [traded] in flight.
+  ({List<StoryboardTimelineLayoutEntry> entries, List<ConteWordsBlock> blocks})
+  _reachedBy(
+    ({int startIndex, int endIndexExclusive}) window, {
+    required List<CelPictureMove> traded,
+  }) {
+    bool reached(int start, int endExclusive) => frameRangesOverlap(
+      start,
+      endExclusive,
+      window.startIndex,
+      window.endIndexExclusive,
+    );
+    // A block stands inside its cut ([conteWordsBlocksOn]): only the cuts
+    // the window reaches are asked for theirs.
+    final entries = [
       for (final entry in layoutEntries)
+        if (reached(entry.startFrame, entry.endFrame)) entry,
+    ];
+    // In a trade a panel may show the words of one past the window: there
+    // the whole row is asked.
+    final blocks = [
+      for (final block in conteWordsTraded(
+        conteWordsBlocksOn(traded.isEmpty ? entries : layoutEntries),
+        traded,
+        trackId: trackId,
+      ))
+        if (reached(block.startFrame, block.endFrameExclusive)) block,
+    ];
+    return (entries: entries, blocks: blocks);
+  }
+
+  /// The row's layers over [window], its words as [traded] in flight.
+  List<Widget> _pieces(
+    BuildContext context,
+    ({int startIndex, int endIndexExclusive}) window,
+    _KeepPieces keep, {
+    required List<CelPictureMove> traded,
+  }) {
+    final (:entries, :blocks) = _reachedBy(window, traded: traded);
+    final onRowFramePress = this.onRowFramePress;
+    final onEdit = this.onEdit;
+    final band = this.band;
+    final row = LayerRowAddress(trackConteWordsRowId(trackId));
+    return [
+      // 🗣️유저 12-14: 「콘티레이어 없는곳은 메모행도 똑같이 검정색
+      // 바탕으로」 — the conte row's plate, bare.
+      _noConteStretches(
+        context,
+        key: ValueKey<String>(
+          'storyboard-conte-words-no-conte-${trackId.value}',
+        ),
+        layoutEntries: layoutEntries,
+        geometry: frameGeometry,
+        height: height,
+        windowBucket: windowBucket,
+      ),
+      _spanLayer(keep(_blocks(context, entries, blocks))),
+      if (onRowFramePress != null || onEdit != null)
+        _storyboardRowPressLayer(
+          key: ValueKey<String>(
+            'storyboard-conte-words-press-${trackId.value}',
+          ),
+          row: row,
+          geometry: frameGeometry,
+          frameAt: (local) => _storyboardRowFrameAt(frameGeometry, local.dx),
+          onRowFramePress: onRowFramePress,
+          onEdit: onEdit == null ? null : (frame) => onEdit(trackId, frame),
+          onShiftTap: band?.select.shiftFrom == null
+              ? null
+              : standDownForTheRange,
+        ),
+      if (band != null)
+        _storyboardRowRangeGestureLayer(
+          key: ValueKey<String>(
+            'storyboard-conte-words-range-gesture-${trackId.value}',
+          ),
+          row: row,
+          geometry: frameGeometry,
+          crossAxisExtent: height,
+          band: band,
+          pointerRowsAt: pointerRowsAt,
+        ),
+      // Last, over the press: the hover alone ([PressesGoThrough]).
+      _spanLayer(keep(_tips(blocks))),
+    ];
+  }
+
+  /// Each of [blocks], of the cuts of [entries], on its paper, its words
+  /// over it.
+  List<Widget> _blocks(
+    BuildContext context,
+    List<StoryboardTimelineLayoutEntry> entries,
+    List<ConteWordsBlock> blocks,
+  ) {
+    final looks = {
+      for (final entry in entries)
         if (storyboardLayerForCut(entry.cut) case final base?)
           entry.cutId: timelineRowLookOf(
             context,
@@ -163,6 +267,10 @@ class _StoryboardConteWordsRow extends KeptPiece {
       if (block.words.isNotEmpty)
         _blockSpan(
           block,
+          key: ValueKey<String>(
+            'storyboard-conte-words-tip-span-'
+            '${block.cutId.value}-${block.cellIndex}',
+          ),
           PressesGoThrough(
             child: AppTooltip(
               key: ValueKey<String>(
@@ -177,15 +285,20 @@ class _StoryboardConteWordsRow extends KeptPiece {
         ),
   ];
 
-  /// [child] laid over [block]'s frames.
-  static TimelineFrameSpan _blockSpan(ConteWordsBlock block, Widget child) =>
-      TimelineFrameSpan(
-        placement: TimelineFrameSpanPlacement(
-          startIndex: block.startFrame,
-          endIndexExclusive: block.endFrameExclusive,
-        ),
-        child: child,
-      );
+  /// [child] laid over [block]'s frames — kept by [key], or by the child's
+  /// own.
+  static TimelineFrameSpan _blockSpan(
+    ConteWordsBlock block,
+    Widget child, {
+    Key? key,
+  }) => TimelineFrameSpan(
+    key: key,
+    placement: TimelineFrameSpanPlacement(
+      startIndex: block.startFrame,
+      endIndexExclusive: block.endFrameExclusive,
+    ),
+    child: child,
+  );
 
   /// A layer of the row's [pieces], each laid by its frames' edges on the
   /// live geometry ([TimelineFrameSpanLayout]).

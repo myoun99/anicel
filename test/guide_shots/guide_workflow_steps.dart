@@ -69,7 +69,7 @@ class GuideStep {
   final String see;
 
   /// The heading of [see] the link goes to: the one every language's page
-  /// gives this id (docsify's `## heading :id=<section>`), so the link
+  /// gives this id (`## heading :id=<section>`), so the link
   /// lands on it in each — the heading's own words are each language's.
   final String? section;
 }
@@ -462,6 +462,7 @@ final guideWorkflows = [
         [_project, () => editorActionLabel(EditorActionIds.fileOpenFolder)],
       ],
       see: 'media-pool',
+      section: 'import-bundles',
     ),
     GuideStep(
       'material-files',
@@ -671,7 +672,9 @@ String _titleOf(String guideRoot, String lang, String page) {
       return line.substring(2).trim();
     }
   }
-  throw StateError('$lang/$page.md: no heading to name the link by');
+  throw StateError(
+    '$guideRoot/$lang/$page.md: no heading to name the link by',
+  );
 }
 
 /// The words of the heading of `<lang>/<page>.md` that carries
@@ -687,5 +690,5 @@ String _headingOf(String guideRoot, String lang, String page, String section) {
           .trim();
     }
   }
-  throw StateError('$lang/$page.md: no heading carries $id');
+  throw StateError('$guideRoot/$lang/$page.md: no heading carries $id');
 }

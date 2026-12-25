@@ -10,9 +10,11 @@ import '../../models/layer_id.dart';
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_frame_range.dart';
 import '../../models/timeline_repeat.dart';
+import '../../models/track_conte_words_row.dart' show trackIdOfConteWordsRow;
 import '../../models/track_frame_axis.dart';
 import '../../models/track_id.dart';
 import 'active_cut_controllers.dart';
+import 'conte_words.dart';
 import 'lane_verbs.dart';
 import 'drags/frame_range_move_drag.dart';
 import 'block_move_commands.dart';
@@ -54,6 +56,7 @@ class FrameRangeMoveDragVerbs {
     required Transitions transitions,
     required TrackSeDisplay trackSe,
     required TrackFrameAxis Function(TrackId trackId) trackAxis,
+    required ConteWords conteWords,
   }) : _roles = (
          project: project,
          selection: selection,
@@ -66,6 +69,7 @@ class FrameRangeMoveDragVerbs {
          transitions: transitions,
          trackSe: trackSe,
          trackAxis: trackAxis,
+         conteWords: conteWords,
        ),
        _project = project,
        _selection = selection,
@@ -170,10 +174,16 @@ class FrameRangeMoveDragVerbs {
 
   /// The pictures letting the drag go trades between cels (F-330): those
   /// its last step shows moving ([celPixelsHungBy]) — each read in and
-  /// written again where it goes. None with no drag.
+  /// written again where it goes. None with no drag, and none of the words
+  /// row's, whose words are no cel's.
   List<CelPictureMove> get picturesTheReleaseTrades => _drag == null
       ? const []
-      : celPixelsHungBy(_roles.dragPreview.value).pictures;
+      : [
+          for (final move in celPixelsHungBy(
+            _roles.dragPreview.value,
+          ).pictures)
+            if (trackIdOfConteWordsRow(move.toRow) == null) move,
+        ];
 
   /// Commits the range move as ONE undo step (layer updates + the brush
   /// re-key on cross-layer carries), mirroring the block-move commit.

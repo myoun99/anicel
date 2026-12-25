@@ -656,7 +656,7 @@ void main() {
         Future<void> keyAt(int frame) async {
           session.selectFrameIndex(frame);
           session.camera.setCameraKeyframeAtCurrentFrame(
-            CameraPose(center: CanvasPoint(x: 10.0 * frame, y: 10), zoom: 1),
+            CameraPose(center: CanvasPoint(x: 10.0 * frame, y: 10), scale: 1),
           );
           await tester.pumpAndSettle();
         }

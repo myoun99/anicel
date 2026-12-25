@@ -64,6 +64,27 @@ void main() {
     }
   });
 
+  test('🎯what is seen beneath the window is of no tree: let go of, it is '
+      'drawn on at once — risen, it is Flutter\'s to read as any other', () {
+    final screen = turns(3);
+    expect(screen.take(5), 1);
+    screen.shown(1, 5, byFlutter: false);
+    // Steps, and no frame of the app's between them.
+    expect(screen.take(5), 2);
+    screen.shown(2, 5, byFlutter: false);
+    expect(screen.take(5), 1);
+    screen.shown(1, 5, byFlutter: false);
+    expect(counted.waits, 0);
+
+    screen.shown(1, 5);
+    expect(screen.take(5), 2);
+    screen.shown(2, 5, byFlutter: false);
+    expect(screen.take(6), isNull, reason: 'a tree may show the one risen');
+    expect(screen.take(7), 0);
+    screen.shown(0, 7, byFlutter: false);
+    expect(screen.take(7), 2, reason: 'of no tree');
+  });
+
   test('a surface let go of is drawn on once two frames of the app\'s have '
       'begun since — the tree that showed it submitted', () {
     final screen = turns(2);

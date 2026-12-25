@@ -351,7 +351,7 @@ void main() {
       final row = cut.layers.single;
 
       final run = s
-          .fxPluginsIn(cut)(
+          .fxBindingIn(cut)(
             resolveLayerEffectsAt(
               effects: row.effects,
               frameIndex: 0,

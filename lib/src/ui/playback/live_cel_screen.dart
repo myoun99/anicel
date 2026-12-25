@@ -277,6 +277,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       shown: null,
       asItStands: _frame,
       ground: null,
+      floor: null,
       cutAtCanvas: null,
       cut: widget.cel.cutId,
       viewport: widget.viewport,

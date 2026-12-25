@@ -141,12 +141,12 @@ void main() {
     size: size,
   );
 
-  /// The camera panning [by] canvas pixels right from frame 0 to frame 5, at
-  /// [zoom].
+  /// The camera panning [by] canvas pixels right from frame 0 to frame 5, what
+  /// it sees [zoom] times as large.
   void pan(EditorSessionManager s, {double by = 40, double zoom = 1}) {
     final camera = s.camera;
     s.selectFrameIndex(0);
-    final start = camera.cameraPoseAtCurrentFrame.copyWith(zoom: zoom);
+    final start = camera.cameraPoseAtCurrentFrame.copyWith(scale: 1 / zoom);
     camera.setCameraKeyframeAtCurrentFrame(start);
     s.selectFrameIndex(5);
     camera.setCameraKeyframeAtCurrentFrame(
@@ -343,11 +343,11 @@ void main() {
 
       /// The height of the first key's label inside its frame's top-left
       /// corner, stood on it, under a camera at [zoom] — in a file [mode]
-      /// makes. Clear of the frame's edges, its cross and the other key's
-      /// frame.
+      /// makes. Clear of the frame's edges, its cross, the other key's
+      /// frame and the arrowhead before that.
       Future<int> labelRows(double zoom, ExportSizeMode mode) async {
         final s = sessionOf();
-        pan(s, zoom: zoom);
+        pan(s, by: 60, zoom: zoom);
         s.selectFrameIndex(0);
         final rgba = await shown(s, mode: mode);
         final (width, corner) = switch (mode) {

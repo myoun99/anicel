@@ -125,12 +125,12 @@ class _StoryboardRailRows {
       _state.widget.railExtent ??
       (_state._ownedRailExtent ??= LayerRailExtent());
 
-  /// One V track's EFFECT lanes as committed ([trackEffectLanes]), the
-  /// same lanes while what they are read from holds
-  /// ([KeptStoryboardLanes]). A chain a drag in flight shows is read anew
-  /// ([trackEffectLanes] itself): it is no list a kept row shows.
-  List<PropertyLaneRow> _trackEffectLanes(Track track) =>
-      _lanes.trackEffects(track, _laneReads);
+  /// One V track's own lanes as committed ([trackLanes]), the same lanes
+  /// while what they are read from holds ([KeptStoryboardLanes]). What a
+  /// drag in flight shows is read anew ([trackLanes] itself): it is no list
+  /// a kept row shows.
+  List<PropertyLaneRow> _trackLanes(Track track) =>
+      _lanes.track(track, _laneReads);
 
   /// What every row's lanes are read with on this rail, the row aside.
   StoryboardLaneReads get _laneReads => (
@@ -146,7 +146,7 @@ class _StoryboardRailRows {
   Layer _trackLaneCarrier(Track track) => _lanes.carrierOf(track);
 
   /// The V row's OWN lanes — its Transform group when it has one, then its
-  /// EFFECT chain.
+  /// EFFECT chain and its burn-in.
   ///
   /// The rail ASKS [timelineRowOwnsTransform] rather than deciding: a track row
   /// answers no since the teardown, so the pose lanes and the fade's Opacity
@@ -160,7 +160,7 @@ class _StoryboardRailRows {
             transformGroupHeaderLane.laneId,
           ),
         ),
-      ..._trackEffectLanes(track),
+      ..._trackLanes(track),
     ];
   }
 
@@ -1536,23 +1536,23 @@ class _StoryboardRailRows {
       ),
       if (track.lanesExpanded) ...[
         // No Transform-group labels: a track row does not own one
-        // ([timelineRowOwnsTransform]). Its twirl-down is the fx chain alone —
-        // the same place a layer keeps its effects, and the same lane
-        // substrate. Grabbing a header re-orders the chain, exactly as it does
-        // on a layer's rail (the fx-order drag's subject only differs in WHICH
-        // chain it names).
+        // ([timelineRowOwnsTransform]). Its twirl-down is its fx — the
+        // chain and the burn-in — the same place a layer keeps its own, and
+        // the same lane substrate. Grabbing an effect's header re-orders the
+        // chain, exactly as it does on a layer's rail (the fx-order drag's
+        // subject only differs in WHICH chain it names).
         ..._state._rows.laneRows(
           trackTransformLaneCarrierId(track.id),
-          _trackEffectLanes(track),
+          _trackLanes(track),
           _state._rows.laneLabels(
             carrier: _trackLaneCarrier(track),
             // A layer row's own key ([laneGroupKey]), on the lane carrier.
             groupKeyOf: (lane) =>
                 laneGroupKey(trackTransformLaneCarrierId(track.id), lane.laneId),
-            lanes: _trackEffectLanes(track),
-            // F-195: the V row's chain as an edit in flight shows it — the
-            // one function its key strips read too.
-            follow: (carrier, lane, row) => _followingTrackEffects(
+            lanes: _trackLanes(track),
+            // F-195: the V row as an edit in flight shows it — the one
+            // function its key strips read too.
+            follow: (carrier, lane, row) => _followingTrackRow(
               track,
               (previewed) => row(
                 carrier,
@@ -1560,10 +1560,7 @@ class _StoryboardRailRows {
                     ? lane
                     : laneAsPreviewed(
                         lane,
-                        trackEffectLanes(
-                          track.copyWith(effects: previewed),
-                          _laneReads,
-                        ),
+                        trackLanes(track, _laneReads, worn: previewed),
                       ),
               ),
             ),
@@ -1798,7 +1795,9 @@ class _StoryboardRailRows {
   /// The selection band both rail sweeps draw: the vertical extent that
   /// [covers] sweeps out of [_trackGroupRowGeometry], laid at the
   /// horizontal [span] the selection names, or nothing when the sweep
-  /// reaches no row on this track.
+  /// reaches no row on this track. The empty space over the words row is no
+  /// row ([_isFootRoom]), and the band stops either side of it, as the grid
+  /// and the playhead's column do.
   ///
   /// ⛔ONE BAND FOR BOTH SWEEPS. Drawn separately, a decoration or a
   /// row-geometry change reached the lane band and left the frame band
@@ -1811,40 +1810,54 @@ class _StoryboardRailRows {
     required ({double left, double width}) span,
     required ({String key, String label}) label,
   }) {
+    final runs = <({double top, double height})>[];
     double y = 0;
     double? top;
-    double? bottom;
+    var bottom = 0.0;
+    void close() {
+      if (top case final from?) {
+        runs.add((top: from, height: bottom - from));
+      }
+      top = null;
+    }
+
     for (final slot in _trackGroupRowGeometry(track)) {
-      if (covers(slot)) {
+      if (_isFootRoom(slot)) {
+        close();
+      } else if (covers(slot)) {
         top ??= y;
         bottom = y + slot.height;
       }
       y += slot.height;
     }
-    if (top == null ||
-        bottom == null ||
-        !meetsPane(pane, track, (top: top, height: bottom - top))) {
+    close();
+    final laid = [
+      for (final run in runs)
+        if (meetsPane(pane, track, run)) run,
+    ];
+    if (laid.isEmpty) {
       return const SizedBox.shrink();
     }
     return Stack(
       children: [
-        Positioned(
-          left: span.left,
-          top: top,
-          width: span.width,
-          height: bottom - top,
-          child: Semantics(
-            key: ValueKey<String>(label.key),
-            label: label.label,
-            container: true,
-            child: DecoratedBox(
-              decoration: timelineRangeSelectionBandDecorationAt(
-                cellExtent: scale.pixelsPerFrame,
-                crossExtent: bottom - top,
+        for (final run in laid)
+          Positioned(
+            left: span.left,
+            top: run.top,
+            width: span.width,
+            height: run.height,
+            child: Semantics(
+              key: ValueKey<String>(label.key),
+              label: label.label,
+              container: true,
+              child: DecoratedBox(
+                decoration: timelineRangeSelectionBandDecorationAt(
+                  cellExtent: scale.pixelsPerFrame,
+                  crossExtent: run.height,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -2113,9 +2126,11 @@ class _StoryboardRailRows {
       _state.widget.seSelect?.selectedRange;
 
   /// What a track-axis [selection] covers of [track]'s group, in the
-  /// track's frames — null when it is another track's.
+  /// track's frames — null when it is of a track none of whose rows the
+  /// group lays.
   _RailBand? _trackBandOf(Track track, TrackFrameRangeSelection selection) {
-    if (selection.trackId != track.id) {
+    final words = _closesTheRows(track) ? _conteWordsTrack?.id : null;
+    if (selection.trackId != track.id && selection.trackId != words) {
       return null;
     }
     final spanned = selection.spanRows.toSet();
@@ -2124,7 +2139,7 @@ class _StoryboardRailRows {
       // band covers them exactly as the timeline's covers the lanes it
       // swept.
       covers: (slot) {
-        final address = slot.row ?? slot.laneRow;
+        final address = _bandAddressOf(slot);
         return address != null && spanned.contains(address);
       },
       frames: (
@@ -2133,6 +2148,12 @@ class _StoryboardRailRows {
       ),
     );
   }
+
+  /// The address a band holds [slot] by: a row's of the track's band, or a
+  /// lane's. Null for a row no track-axis sweep reaches — an Audio strip
+  /// takes up space but cannot BE a selection head.
+  static TimelineRowAddress? _bandAddressOf(_StoryboardRailSlot slot) =>
+      slot.row ?? slot.laneRow;
 
   /// A band's [frames] laid along the rail.
   static ({double left, double width}) _bandSpan(
@@ -2286,6 +2307,13 @@ class _StoryboardRailRows {
     );
   }
 
+  /// The conte seat whose blocks lie on [slot] ([conteRowLyingOn]).
+  static int? _conteSeatLyingOn(_StoryboardRailSlot slot) =>
+      switch (slot.standRow) {
+        final row? => conteRowLyingOn(row.layerId)?.seat,
+        null => null,
+      };
+
   /// [slot]'s blocks on [track]'s axis [asOf] a moment — a conte seat's
   /// cut by cut, held inside each cut ([conteRowSpanOnTrack]); an S row's
   /// and the transition row's as the track holds them, through the drag
@@ -2295,7 +2323,7 @@ class _StoryboardRailRows {
     Track track,
     _RailAsOf asOf,
   ) {
-    if (conteRowSeatOf(slot.standRow) case final seat?) {
+    if (_conteSeatLyingOn(slot) case final seat?) {
       return [
         for (final entry in asOf.entries)
           if (conteRowAtSeat(entry.cut, seat) case final layer?)
@@ -2371,20 +2399,26 @@ class _StoryboardRailRows {
   /// 2026-08-11; leading with the V row inverted every cross-row drag) —
   /// and left a hidden section's rows off, as this table does (F-199).
   ///
-  /// 🚨Asked at the drag, of the track [trackId] names as the panel holds
-  /// it THEN ([_trackNamed]): a kept row drags with the lookup it was
-  /// built with.
+  /// Every track's rows are walked and the band is one track's: its words
+  /// row lies past the others' where it is not the last ([_footSlots]).
+  ///
+  /// 🚨Asked at the drag, of the tracks as the panel holds them THEN: a kept
+  /// row drags with the lookup it was built with.
   _RailSweepAt _railSweepOn(TrackId trackId) =>
       (pressedRow, crossOffset, {required from}) {
-    final track = _trackNamed(trackId);
-    if (track == null) {
-      return null;
-    }
-    final geometry = _trackGroupRowGeometry(track);
-    // An Audio strip takes up space but cannot BE a selection head.
+    final slots = [
+      for (final group in _in.project.tracks)
+        for (final slot in _trackGroupRowGeometry(group))
+          (
+            row: _layTrackOf(slot, group) == trackId
+                ? _bandAddressOf(slot)
+                : null,
+            height: slot.height,
+          ),
+    ];
     final swept = _sweptOver(
-      [for (final slot in geometry) slot.row ?? slot.laneRow],
-      [for (final slot in geometry) slot.height],
+      [for (final slot in slots) slot.row],
+      [for (final slot in slots) slot.height],
       anchor: pressedRow,
       crossOffset: crossOffset,
     );
@@ -3416,15 +3450,18 @@ class _StoryboardRailRows {
           ) ??
           laneGraphLineAmong(
             key,
-            rows: [_trackLaneCarrier(track)],
-            lanesOf: (_, open) => trackEffectLanes(
+            rows: [
+              timelineDragPreviewTrackRowFor(preview, track.id) ??
+                  _trackLaneCarrier(track),
+            ],
+            lanesOf: (row, open) => trackLanes(
               track.copyWith(
-                effects: timelineDragPreviewTrackEffectsFor(preview, track.id),
                 expandedLaneGroups: {
                   for (final group in open) ?parseLaneGroupKey(group)?.laneId,
                 },
               ),
               _laneReads,
+              worn: row,
             ),
           );
       if (line != null) {
@@ -3631,14 +3668,14 @@ class _StoryboardRailRows {
         graph: null,
       ));
       // The V track's OWN lane rows ([_trackTransformLaneStrips]'s shape):
-      // its fx chain, and no Transform group — a track row does not own one
+      // its fx, and no Transform group — a track row does not own one
       // ([timelineRowOwnsTransform]). Leaving the removed slots here is
       // exactly how the ring lands on a neighbour: this table is what the
       // bands and the select-drag read, so a slot the rail no longer draws
       // shifts every row under it.
       if (track.lanesExpanded) {
         final carrier = _trackLaneCarrier(track);
-        for (final lane in _trackEffectLanes(track)) {
+        for (final lane in _trackLanes(track)) {
           slots.add((
             row: null,
             laneRow: LaneRowAddress(carrier.id, lane.laneId),
@@ -3709,9 +3746,11 @@ class _StoryboardRailRows {
   /// top ([frozenRows]), and closes the last track's group
   /// ([_closesTheRows]) under [last], that group's own rows.
   ///
-  /// Stood on alone, as the camera row is ([_StoryboardRailSlot.standRow]):
-  /// a reading of the conte's panels, with no layer of its own for a band
-  /// to name, and no layer to wear. The room is no row ([_isFootRoom]).
+  /// A row of its track's band, as the conte row whose panels it reads is
+  /// (🗣️유저 2026-12-14: 「나중엔 메모행도 선택범위관련 동작 작동하게하고싶음」);
+  /// it wears no layer ([_StoryboardRailSlot.display]). ↩️Stood on alone,
+  /// as the camera row is: no sweep reached it. The room is no row
+  /// ([_isFootRoom]).
   List<_StoryboardRailSlot> _footSlots(List<_StoryboardRailSlot> last) {
     final track = _conteWordsTrack;
     if (track == null || !_showsConteWordsRow(track)) {
@@ -3728,10 +3767,10 @@ class _StoryboardRailRows {
     }
     final height = _in.conteWordsHeight;
     final room = _state._middleViewportHeight - above - height;
-    _StoryboardRailSlot slot(LayerRowAddress? standRow, double height) => (
-      row: null,
+    _StoryboardRailSlot slot(LayerRowAddress? row, double height) => (
+      row: row,
       laneRow: null,
-      standRow: standRow,
+      standRow: row,
       bandRow: false,
       lane: false,
       seSlot: null,
@@ -3744,6 +3783,14 @@ class _StoryboardRailRows {
       slot(LayerRowAddress(trackConteWordsRowId(track.id)), height),
     ];
   }
+
+  /// The track [slot], laid by [group]'s rows, is a row of: the words row
+  /// its own, and every other row the group's.
+  static TrackId _layTrackOf(_StoryboardRailSlot slot, Track group) =>
+      switch (slot.standRow) {
+        final row? => trackIdOfConteWordsRow(row.layerId) ?? group.id,
+        null => group.id,
+      };
 
   /// The track whose words the foot shows: the one the cut stood in lies
   /// on — 🗣️I-219-Q1 b 「트랙이 여럿이면 지금 선 컷의 트랙 것만」 — or the
@@ -3947,6 +3994,15 @@ class _StoryboardRailRows {
               windowIsStill: true,
               onRowFramePress: _state.widget.onRowFramePress,
               onEdit: _state.widget.onEditConteWords,
+              // A move of the band trades words along this row alone.
+              band: _bandOn(track, [
+                TimelineDisplayRow.layer(
+                  conteWordsRowHolding(const [], trackId: track.id),
+                  layerIndex: 0,
+                ),
+              ]),
+              pointerRowsAt: pointerRowsAtOnRail,
+              dragPreview: _state.widget.dragPreview,
             ),
           ),
         ],
@@ -4208,21 +4264,15 @@ class _StoryboardRailRows {
     final carrier = _trackLaneCarrier(track);
     final laneEdit = _state.widget.trackLaneEditFor?.call(track);
     final preview = _state.widget.dragPreview;
-    // [lane] as the chain [effects] a drag in flight shows re-derives it.
-    PropertyLaneRow shownAs(
-      PropertyLaneRow lane,
-      List<LayerEffect>? effects,
-    ) => effects == null
+    // [lane] as the row [worn] a drag in flight shows re-derives it.
+    PropertyLaneRow shownAs(PropertyLaneRow lane, Layer? worn) => worn == null
         ? lane
-        : laneAsPreviewed(
-            lane,
-            trackEffectLanes(track.copyWith(effects: effects), _laneReads),
-          );
-    // The fx chain's strips, row for row with its labels — the rail and the
+        : laneAsPreviewed(lane, trackLanes(track, _laneReads, worn: worn));
+    // The fx's strips, row for row with its labels — the rail and the
     // strips share no scaffolding, so the two lists are built from the SAME
     // lane list to keep them in lockstep.
     final laneRange = _laneGestureCallbacksFor(track);
-    return _laneFrameSide(carrier.id, _trackEffectLanes(track), (
+    return _laneFrameSide(carrier.id, _trackLanes(track), (
       laneEdit: laneEdit,
       laneRange: laneRange,
       linesOf: (row) => [
@@ -4230,7 +4280,7 @@ class _StoryboardRailRows {
           layer: carrier,
           lane: shownAs(
             row.lane!,
-            timelineDragPreviewTrackEffectsFor(preview?.value, track.id),
+            timelineDragPreviewTrackRowFor(preview?.value, track.id),
           ),
           reach: null,
         ),
@@ -4242,12 +4292,12 @@ class _StoryboardRailRows {
       // silence.
       // A lane's marks are sized by the cell as it builds — the timeline's
       // lanes are built again by a zoom step too ([TimelineLaneFrameRow]).
-      strip: (row, height) => _followingTrackEffects(
+      strip: (row, height) => _followingTrackRow(
         track,
-        (effects) => _state._onTheZoom((scale) => _StoryboardLaneStripRow(
+        (worn) => _state._onTheZoom((scale) => _StoryboardLaneStripRow(
           rowKey: 'storyboard-track-lane-row-$trackIndex-${row.lane!.laneId}',
           carrier: carrier,
-          lane: shownAs(row.lane!, effects),
+          lane: shownAs(row.lane!, worn),
           height: height,
           timelineScale: scale,
           frameGeometry: _state._windowedFrameGeometry,
@@ -4265,20 +4315,20 @@ class _StoryboardRailRows {
     ));
   }
 
-  /// [build] with [track]'s EFFECT chain as the drag channel shows it — a
-  /// key range slid along it, a value scrubbed in it — or null as
-  /// committed, rebuilt whenever the channel moves. The V row's strips and
-  /// its labels both read the chain through here, so the two cannot come to
-  /// show different chains mid-drag.
-  Widget _followingTrackEffects(
+  /// [build] with [track]'s V row as the drag channel shows it, by its lane
+  /// carrier — a key range slid along it, a value scrubbed in it — or null
+  /// as committed, rebuilt whenever the channel moves. The V row's strips
+  /// and its labels both read it through here, so the two cannot come to
+  /// show different rows mid-drag.
+  Widget _followingTrackRow(
     Track track,
-    Widget Function(List<LayerEffect>? previewed) build,
+    Widget Function(Layer? previewed) build,
   ) => ValueListenableBuilder<TimelineDragPreview?>(
     valueListenable:
         _state.widget.dragPreview ??
         const AlwaysStoppedAnimation<TimelineDragPreview?>(null),
     builder: (context, preview, _) =>
-        build(timelineDragPreviewTrackEffectsFor(preview, track.id)),
+        build(timelineDragPreviewTrackRowFor(preview, track.id)),
   );
 
   /// One S row's lane strips, row for row with [_seLaneLabels]: CONTINUOUS

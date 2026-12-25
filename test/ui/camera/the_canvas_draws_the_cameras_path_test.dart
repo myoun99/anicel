@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_accents.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_resize_anchor.dart';
 import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/camera_work_marks.dart' show cameraArrowArgb;
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -114,11 +116,11 @@ void main() {
   /// the lines it writes are drawn by (F-421).
   double pixel(WidgetTester tester) {
     final overlay = tester.widget<CameraPathOverlay>(path());
-    return overlay.viewport.zoom / overlay.printedAt!.zoom;
+    return overlay.viewport.zoom * overlay.printedAt!.scale;
   }
 
   /// The screen pixels a canvas pixel spans — what a key's label is drawn
-  /// by: a camera at 1's size, whatever the camera's zoom
+  /// by: a camera at 1's size, whatever the camera's scale
   /// (camera-key-names-break-at-the-second-key-on-the-canvas-Q1).
   double labelsZoom(WidgetTester tester) =>
       tester.widget<CameraPathOverlay>(path()).viewport.zoom;
@@ -233,6 +235,46 @@ void main() {
     );
     await tester.pump();
     expect(path(), findsNothing, reason: 'its own setting still does');
+
+    await drain(tester);
+  });
+
+  // 🗣️I-232-Q1 (유저 2026-12-22): 「궤도 위에. 다만 A->B PAN 이런식으로
+  // 적어줄것」.
+  testWidgets('it says what the camera does between its keys, over a trail, '
+      'in the project\'s own words — with an arrowhead at the end of each '
+      'corner\'s', (tester) async {
+    final (s, _) = panning();
+    addTearDown(s.dispose);
+    await pumpArea(tester, s);
+    List<String> said() => [
+      for (final mark in marks(tester))
+        if (mark is SheetWords && mark.text.contains('→')) mark.text,
+    ];
+    expect(said(), ['1f→6f PAN']);
+    final heads = [
+      for (final mark in marks(tester))
+        if (mark is SheetStroke && mark.argb == cameraArrowArgb) mark,
+    ];
+    expect(heads, hasLength(4));
+    for (final (corner, head) in heads.indexed) {
+      final end = keyFrames(tester).last[corner];
+      expect(
+        end.dx - head.points[1].dx,
+        closeTo(CameraPathOverlay.sizes.arrowHead / 2 * pixel(tester), 1e-6),
+      );
+      expect(head.points[1].dy, closeTo(end.dy, 1e-6));
+    }
+
+    cameraOf(s).updateCameraInstructionSet(
+      CameraInstructionSet(
+        defs: const [
+          CameraInstructionDef(id: 'pan', name: 'つけ', iconKey: 'pan'),
+        ],
+      ),
+    );
+    await tester.pump();
+    expect(said(), ['1f→6f つけ']);
 
     await drain(tester);
   });
@@ -524,6 +566,7 @@ void main() {
             settings: const CameraPathSettings(),
             viewport: CanvasViewport(zoom: zoom),
             standing: standing,
+            glossary: CameraInstructionSet.standard,
             printedAt: printedAt,
           ),
         ),
@@ -551,6 +594,12 @@ void main() {
         if (mark is SheetWords) mark.size,
     };
 
+    /// The two keys' labels among [marks].
+    List<SheetWords> labelsOf(List<SheetMark> marks) => [
+      for (final mark in marks)
+        if (mark is SheetWords && const ['1f', '6f'].contains(mark.text)) mark,
+    ];
+
     final camera = CameraPose(center: CanvasPoint(x: 960, y: 540));
 
     /// Every size [marks] are drawn at but their words'.
@@ -565,8 +614,9 @@ void main() {
       final hundred = await pumpPath(tester, zoom: 1, printedAt: camera);
       expect(
         wordsOf(hundred),
-        {24.0},
-        reason: 'a key\'s name: the mock\'s 12 twice over',
+        {24.0, 28.0},
+        reason: 'a key\'s name: the mock\'s 12 twice over — and what the '
+            'camera does between them, a little larger (I-232-Q1)',
       );
       final mock = sizesOf(hundred);
       expect(mock, contains(CameraPathOverlay.sizes.frameWidth));
@@ -580,14 +630,18 @@ void main() {
       final closer = await pumpPath(
         tester,
         zoom: 1,
-        printedAt: camera.copyWith(zoom: 2),
+        printedAt: camera.copyWith(scale: 0.5),
       );
       expect(
         linesOf(closer),
         [for (final size in lines) closeTo(size / 2, 1e-9)],
         reason: 'the file is the frame: a pixel of it is half the canvas\'s',
       );
-      expect(wordsOf(closer), {24.0}, reason: 'a label is not the line\'s');
+      expect(
+        wordsOf(closer),
+        {24.0, 28.0},
+        reason: 'a label is not the line\'s',
+      );
     });
 
     // 🗣️camera-key-names-break-at-the-second-key-on-the-canvas-Q1 (유저
@@ -597,27 +651,24 @@ void main() {
         'camera\'s zoom where the playhead stands — pulled in or pushed out '
         '— and as large as the canvas is zoomed', (tester) async {
       for (final zoom in [1.0, 2.0]) {
-        for (final cameraZoom in [0.5, 1.0, 2.0, 4.0]) {
+        for (final cameraScale in [2.0, 1.0, 0.5, 0.25]) {
           final marks = await pumpPath(
             tester,
             zoom: zoom,
-            printedAt: camera.copyWith(zoom: cameraZoom),
+            printedAt: camera.copyWith(scale: cameraScale),
           );
           expect(
-            [
-              for (final mark in marks)
-                if (mark is SheetWords) (mark.size, mark.slot.height),
-            ],
+            labelsOf(marks),
             hasLength(2),
             reason: '⛔전제: the two keys\' labels',
           );
           expect(
             {
-              for (final mark in marks)
-                if (mark is SheetWords) (mark.size, mark.slot.height),
+              for (final label in labelsOf(marks))
+                (label.size, label.slot.height),
             },
             {(24 * zoom, 30 * zoom)},
-            reason: 'at $zoom under a camera at $cameraZoom',
+            reason: 'at $zoom under a camera at $cameraScale',
           );
           // And as far in from its frame's corner: the label's own room.
           final corners = {
@@ -625,7 +676,7 @@ void main() {
               if (mark is SheetStroke && mark.closed)
                 mark.argb: mark.points.first,
           };
-          for (final mark in marks.whereType<SheetWords>()) {
+          for (final mark in labelsOf(marks)) {
             final inset = mark.slot.topLeft - corners[mark.argb]!;
             expect(inset.dx, closeTo(4 * zoom, 1e-9));
             expect(inset.dy, closeTo(4 * zoom, 1e-9));
@@ -667,7 +718,7 @@ void main() {
         return (
           ticks: [
             for (final mark in marks)
-              if (mark is SheetWords && mark.size != 24 * zoom)
+              if (mark is SheetWords && mark.size < 24 * zoom)
                 mark.size
               else if (mark is SheetStroke &&
                   mark.width == CameraPathOverlay.tickWidth)
@@ -789,7 +840,7 @@ void main() {
     final start = camera.cameraPoseAtCurrentFrame;
     camera.setCameraKeyframeAtCurrentFrame(start);
     s.standOnRow(LayerRowAddress(row), frameIndex: 12);
-    camera.setCameraKeyframeAtCurrentFrame(start.copyWith(zoom: 2));
+    camera.setCameraKeyframeAtCurrentFrame(start.copyWith(scale: 0.5));
     await pumpArea(tester, s);
     expect(pixel(tester), closeTo(labelsZoom(tester) / 2, 1e-9),
         reason: '⛔전제: the playhead\'s camera is pulled in two times');

@@ -7,6 +7,8 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 import 'package:anicel/src/services/directional_blur_passes.dart';
 
+import '../../helpers/a_chain_planned.dart';
+
 /// 🗣️I-132-Q3 · Q8 (유저 2026-10-27): AE's Directional Blur — every pixel the
 /// average of the line through it, [blurLength] across; 0° up, clockwise,
 /// so 0° blurs up and down.
@@ -72,9 +74,10 @@ void main() {
       expect(plan.finalEffects, isEmpty);
     });
 
-    // Two passes: a pixel each past half the line.
-    test('it is a step of its own, and grows the buffer half the line each '
-        'way', () {
+    // Two passes of 7 taps 40/49 apart, and the pixel a tap falls short of
+    // each.
+    test('it is a step of its own, and grows the buffer half the line either '
+        'way it goes', () {
       final plan = resolveCompositeEffectPlan([
         directional(degrees: 90, length: 40),
       ], paper: Rect.zero);
@@ -82,7 +85,10 @@ void main() {
       expect(plan.preSteps.single.lead, isA<ShadedEffect>());
       expect(plan.preSteps.single.then, isEmpty);
       expect(plan.finalEffects, isEmpty);
-      expect(plan.outsetPixels, 22);
+      expect(plan.outsetPixels.left, closeTo(24 * 40 / 49 + 2, 1e-9));
+      expect(plan.outsetPixels.right, closeTo(24 * 40 / 49 + 2, 1e-9));
+      expect(plan.outsetPixels.top, closeTo(2, 1e-9));
+      expect(plan.outsetPixels.bottom, closeTo(2, 1e-9));
     });
 
     test('what comes before it is a step before it, and what follows it the '
@@ -102,10 +108,8 @@ void main() {
       ]);
       expect(plan.preSteps.first.then, [blur]);
       expect(plan.finalEffects, [blur]);
-      expect(
-        plan.outsetPixels,
-        22 + 2 * 3,
-      );
+      expect(plan.outsetPixels.left, closeTo(24 * 40 / 49 + 2 + 6, 1e-9));
+      expect(plan.outsetPixels.top, closeTo(2 + 6, 1e-9));
     });
   });
 }

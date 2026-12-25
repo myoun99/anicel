@@ -451,14 +451,22 @@ fn an_expanded_fill_softens_over_what_it_grew() {
 #[test]
 fn a_fill_is_finished_inside_the_picture_s_box() {
     // At a corner of the grid the crop is cut at its edges, and past them
-    // there is nothing to grow from or soften with: the pixel itself is
+    // lies what the pixel on them is, which is no edge to soften at: the
+    // pixel itself stays whole, and one beside it, its own past the edge, is
     // (3 · 255 + 2 · 255 + 3) / 7 = 182.
     let (crop, rows) = finished((2, 2), checker, (0, 0), 0, (1, true));
     assert_eq!(crop, extent(0, 0, 3, 3));
-    assert_eq!(rows, [[182, 146, 36], [146, 73, 0], [36, 0, 0]]);
+    assert_eq!(rows, [[255, 182, 36], [182, 73, 0], [36, 0, 0]]);
     let (crop, rows) = finished((2, 2), checker, (255, 255), 0, (1, true));
     assert_eq!(crop, extent(253, 253, 256, 256));
-    assert_eq!(rows, [[0, 0, 36], [0, 73, 146], [36, 146, 182]]);
+    assert_eq!(rows, [[0, 0, 36], [0, 73, 182], [36, 182, 255]]);
+}
+
+#[test]
+fn a_fill_of_the_whole_picture_is_whole_to_its_edges() {
+    let (crop, rows) = finished((2, 1), |_, _| [0; 4], (100, 50), 0, (3, true));
+    assert_eq!(crop, extent(0, 0, 256, 128));
+    assert!(rows.iter().all(|row| row.iter().all(|&byte| byte == 255)));
 }
 
 #[test]

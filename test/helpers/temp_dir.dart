@@ -74,24 +74,75 @@ Directory giveTheRunItsOwnTemp() {
     '${Directory.systemTemp.path}${Platform.pathSeparator}'
     'qa_run_${pid}_${DateTime.now().microsecondsSinceEpoch}',
   );
-  IOOverrides.global = _TheRunsTemp(own);
+  IOOverrides.global = TheRunsTemp(own);
   return own;
 }
 
-final class _TheRunsTemp extends IOOverrides {
-  _TheRunsTemp(this._own);
+/// Answers `Directory.systemTemp` with one folder, made at the first ask.
+///
+/// 🚨**A FOLDER THAT WAS THERE AND IS NOT IS SAID, ONCE** (card
+/// a-running-tests-temp-folder-is-emptied-from-outside-on-the-surface). On
+/// one machine the folder of a run went while the run stood in it, three
+/// times from 2026-12-20 to 12-23, once two runs' folders within seconds of
+/// each other: every test left in the file was red with a path not found,
+/// and nothing said who. No code of ours was found that deletes it. What is
+/// said here — between which two moments it went, and what still stands
+/// beside it — tells one folder taken from all of them, and a run's emptied
+/// (`RunTemp`, tool/test_queue.dart) from a cleaner's pick.
+///
+/// ⛔Said, not mended and not thrown: made again it would hide that the
+/// folder went, and a test that needs no folder is no redder for it.
+final class TheRunsTemp extends IOOverrides {
+  TheRunsTemp(this._own, {void Function(String line) say = print})
+    : _say = say;
 
   final Directory _own;
-  bool _made = false;
+  final void Function(String line) _say;
+
+  /// When the folder was last seen standing — null before it is made.
+  DateTime? _stood;
+  bool _said = false;
 
   @override
   Directory getSystemTempDirectory() {
-    if (!_made) {
+    final stood = _stood;
+    if (stood == null) {
       _own.createSync(recursive: true);
-      _made = true;
+      _stood = DateTime.now();
+    } else if (_own.existsSync()) {
+      _stood = DateTime.now();
+    } else if (!_said && !_askedToGo.contains(_spelled(_own.path))) {
+      _said = true;
+      _say(_vanished(_own, stood: stood, now: DateTime.now()));
     }
     return _own;
   }
+}
+
+String _vanished(
+  Directory own, {
+  required DateTime stood,
+  required DateTime now,
+}) =>
+    "🚨 this run's temp folder is gone and no test deleted it: "
+    '${_spelled(own.path)} — it stood at $stood, and at $now it does not. '
+    '${_besides(own.parent)}';
+
+/// What stands in [parent], each with when it was last written in.
+String _besides(Directory parent) {
+  final List<String> beside;
+  try {
+    beside = [
+      for (final entity in parent.listSync(followLinks: false))
+        '${_spelled(entity.path).split('/').last} '
+            '(${entity.statSync().modified})',
+    ]..sort();
+  } on FileSystemException catch (gone) {
+    return 'The folder it was in does not answer: $gone';
+  }
+  return beside.isEmpty
+      ? 'Nothing is left beside it'
+      : 'Beside it stand ${beside.length}: ${beside.join(', ')}';
 }
 
 /// Whatever is still in [temp] when the run's own folders are gone, one

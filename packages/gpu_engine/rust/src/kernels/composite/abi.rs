@@ -24,14 +24,16 @@ use crate::fail;
 use crate::kernels::chain::{Against, ChainRead, Chained, LensSince, MapTiles, Op, Put};
 use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::effects::blur::{Edge, Paper};
-use crate::kernels::effects::blur::gaussian::{Blur, Way};
+use crate::kernels::effects::blur::boxed::BoxWay;
+use crate::kernels::effects::blur::extreme::ExtremeWay;
+use crate::kernels::effects::blur::gaussian::Way;
+use crate::kernels::effects::blur::mosaic::Mosaic;
+use crate::kernels::effects::blur::ways::Blur;
+use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
-use crate::kernels::effects::{
-    BRIGHT_WORDS, CHANGE_WORDS, GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, bright_words, change_words,
-    glow_words, matrix_words,
-};
+use crate::kernels::effects::{GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, choke_words, glow_words, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
 use crate::kernels::plugin::PluginMade;
@@ -660,14 +662,17 @@ pub unsafe extern "C" fn gpu_engine_plan_mask(plan: *mut Planned, mask: *const M
 
 /// Adds a fill range's mark ([`Step::Mark`]) under the plan's mask, posed
 /// as [`gpu_engine_plan_row`] poses a row — the mark's row's pose — its
-/// cells pushed (`shift_x`, `shift_y`), Q.16 of the row's pixels.
+/// cells pushed (`shift_x`, `shift_y`), Q.16 of the row's pixels. Past the
+/// mask's box it lies whole over the four of `past` — left, top, right,
+/// bottom, of the row's pixels —, and nowhere where that is null.
 ///
 /// Returns 1 where it was added, 0 where its pose lands nothing and so it
 /// lays nothing — not added —, and -1 for a sampling no mode has; see the
 /// last error.
 ///
 /// # Safety
-/// `plan` is live and `inverse` holds nine doubles.
+/// `plan` is live, `inverse` holds nine doubles and `past` four words, or
+/// is null.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_plan_mark(
@@ -679,16 +684,19 @@ pub unsafe extern "C" fn gpu_engine_plan_mark(
     rows: u32,
     shift_x: i32,
     shift_y: i32,
+    past: *const i32,
 ) -> i32 {
     // SAFETY: see the function's contract.
     let (plan, inverse) = unsafe { (&mut *plan, *inverse.cast::<[f64; 9]>()) };
+    // SAFETY: see the function's contract.
+    let past = unsafe { past.cast::<[i32; 4]>().as_ref() }.copied().unwrap_or_default();
     let Some(sampled) = sampling(sampling_id) else {
         return -1;
     };
     let Some(map) = ResampleMap::new(inverse, radius_floor, sampled, columns, rows) else {
         return 0;
     };
-    plan.steps.push(Step::Mark { map, shift: [shift_x, shift_y] });
+    plan.steps.push(Step::Mark { map, shift: [shift_x, shift_y], past });
     1
 }
 
@@ -1097,42 +1105,30 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_matrix(plan: *mut Planned, chain:
         fail::<()>("a colour matrix entry past what the matrix holds");
         return -1;
     };
-    plan.op(chain, Op::Matrix(words), None)
+    plan.op(chain, Op::Colour(Colour::Matrix(words)), None)
 }
 
-/// Adds to effect chain `chain` the colour change of `change` — its twelve
-/// words as `change.wgsl` reads them. 0, or -1 where the plan has no such
-/// chain or a word is past what the change holds; see the last error.
+/// Adds to effect chain `chain` a law of one pixel's colour: the one
+/// numbered `law`, by its `count` `words` (`Colour::named`). 0, or -1 where
+/// the plan has no such chain, it is no law's number or its words are not
+/// its own; see the last error.
 ///
 /// # Safety
-/// `plan` is live and `change` holds twelve words.
+/// `plan` is live and `words` holds `count` words.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_change(plan: *mut Planned, chain: u32, change: *const u32) -> i32 {
+pub unsafe extern "C" fn gpu_engine_plan_chain_colour(
+    plan: *mut Planned,
+    chain: u32,
+    law: u32,
+    words: *const u32,
+    count: u32,
+) -> i32 {
     // SAFETY: see the function's contract.
-    let (plan, change) = unsafe { (&mut *plan, *change.cast::<[u32; CHANGE_WORDS]>()) };
-    let Some(words) = change_words(change) else {
-        fail::<()>("a colour change word past what the change holds");
-        return -1;
-    };
-    plan.op(chain, Op::Change(words), None)
-}
-
-/// Adds to effect chain `chain` the bright part of what it reads, for a
-/// glow to blur: past the threshold of `bright`, its three words as
-/// `bright.wgsl` reads them. 0, or -1 where the plan has no such chain or
-/// a word is past what the threshold holds; see the last error.
-///
-/// # Safety
-/// `plan` is live and `bright` holds three words.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_bright(plan: *mut Planned, chain: u32, bright: *const u32) -> i32 {
-    // SAFETY: see the function's contract.
-    let (plan, bright) = unsafe { (&mut *plan, *bright.cast::<[u32; BRIGHT_WORDS]>()) };
-    let Some(words) = bright_words(bright) else {
-        fail::<()>("a threshold word past what the threshold holds");
-        return -1;
-    };
-    plan.op(chain, Op::Bright(words), None)
+    let (plan, words) = unsafe { (&mut *plan, std::slice::from_raw_parts(words, count as usize)) };
+    match Colour::named(law, words) {
+        Some(colour) => plan.op(chain, Op::Colour(colour), None),
+        None => -1,
+    }
 }
 
 /// Adds to effect chain `chain` fx Glow's light, which the op before it
@@ -1157,6 +1153,31 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_glow(
         return -1;
     };
     plan.op(chain, Op::Glow { glow: words, against: against(back) }, None)
+}
+
+/// Adds to effect chain `chain` fx Simple Choker's matte: what the op
+/// `back` before this one was handed, under the alpha that what the op
+/// before put makes between the levels `low` and `high`, of 255. 0, or -1
+/// where the plan has no such chain, `high` is no level over `low` or
+/// `back` is none; see the last error.
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_choke(
+    plan: *mut Planned,
+    chain: u32,
+    low: u32,
+    high: u32,
+    back: u32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    let Some(between) = choke_words([low, high]).filter(|_| back > 0) else {
+        fail::<()>("levels a choke has none between, or a choke of no op's picture");
+        return -1;
+    };
+    plan.op(chain, Op::Choke { between, against: against(back) }, None)
 }
 
 /// What an op that lays lays against, as the C ABI says it: what the op
@@ -1235,29 +1256,106 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
     edge: u32,
     puts: *const i32,
 ) -> i32 {
-    let Some(edge) = Edge::of_menu(edge) else {
-        fail::<()>(format!("an edge of {edge}, none of the menu's four"));
+    // SAFETY: see the function's contract.
+    let (plan, sigmas, reaches, over) = unsafe {
+        let (sigmas, reaches) = (*sigmas.cast::<[f64; 2]>(), *reaches.cast::<[u32; 2]>());
+        (&mut *plan, sigmas, reaches, blur_over(picture, edge, puts))
+    };
+    let Some(over) = over else {
         return -1;
     };
-    // SAFETY: see the function's contract.
-    let (plan, sigmas, reaches, picture, puts) = unsafe {
-        (
-            &mut *plan,
-            *sigmas.cast::<[f64; 2]>(),
-            *reaches.cast::<[u32; 2]>(),
-            *picture.cast::<[i32; 4]>(),
-            *puts.cast::<[i32; 4]>(),
-        )
-    };
     let way = |at: usize| Way { sigma: sigmas[at], reach: reaches[at] };
-    let blur = Blur {
-        across: way(0),
-        down: way(1),
-        picture,
-        edge,
-        puts,
+    plan.op(chain, Op::Gaussian(over([way(0), way(1)])), None)
+}
+
+/// Adds to effect chain `chain` fx Fast Box Blur: `times` boxes across, each
+/// of `radii[0]` 64ths of a pixel either side, then as many down of
+/// `radii[1]` — a way of no radius not blurred —, what it reads and puts as
+/// `gpu_engine_plan_chain_gaussian`'s. 0, or -1 as that does.
+///
+/// # Safety
+/// `plan` is live, `radii` holds two words, `picture` and `puts` four.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_boxes(
+    plan: *mut Planned,
+    chain: u32,
+    radii: *const u32,
+    times: u32,
+    picture: *const i32,
+    edge: u32,
+    puts: *const i32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, radii, over) = unsafe { (&mut *plan, *radii.cast::<[u32; 2]>(), blur_over(picture, edge, puts)) };
+    let Some(over) = over else {
+        return -1;
     };
-    plan.op(chain, Op::Gaussian(blur), None)
+    plan.op(chain, Op::Boxes(over(radii.map(|radius| BoxWay { radius, times }))), None)
+}
+
+/// Adds to effect chain `chain` fx Minimax: each pixel the most — or the
+/// least — of the `reaches[0]` pixels either side of it across and the
+/// `reaches[1]` down, `what` of them (`ExtremeWay`'s: bit 0 the most, bits 1
+/// to 4 red's to alpha's, bit 5 that the other follows it), what it reads
+/// and puts as `gpu_engine_plan_chain_gaussian`'s. 0, or -1 as that does.
+///
+/// # Safety
+/// `plan` is live, `reaches` holds two words, `picture` and `puts` four.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_extremes(
+    plan: *mut Planned,
+    chain: u32,
+    reaches: *const u32,
+    what: u32,
+    picture: *const i32,
+    edge: u32,
+    puts: *const i32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, reaches, over) = unsafe { (&mut *plan, *reaches.cast::<[u32; 2]>(), blur_over(picture, edge, puts)) };
+    let Some(over) = over else {
+        return -1;
+    };
+    plan.op(chain, Op::Extremes(over(reaches.map(|reach| ExtremeWay { reach, what }))), None)
+}
+
+/// Adds to effect chain `chain` fx Mosaic: `blocks[0]` across `paper` —
+/// [left, top, right, bottom) — and `blocks[1]` down it, on past it as they
+/// go, each the mean of its pixels or, where `alone` is not 0, the last
+/// pixel it touches. 0, or -1 — see `gpu_engine_plan_chain_matrix`.
+///
+/// # Safety
+/// `plan` is live, `paper` holds four words, `blocks` two.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_mosaic(
+    plan: *mut Planned,
+    chain: u32,
+    paper: *const i32,
+    blocks: *const u32,
+    alone: u32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, paper, blocks) = unsafe { (&mut *plan, *paper.cast::<[i32; 4]>(), *blocks.cast::<[u32; 2]>()) };
+    plan.op(chain, Op::Mosaic(Mosaic { paper, blocks, alone: alone != 0 }), None)
+}
+
+/// A blur of two ways, across and down, over the `picture` it reads, past it
+/// as `edge` has it, and what it `puts` — none where the edge is none of the
+/// menu's four; see the last error.
+///
+/// # Safety
+/// `picture` and `puts` hold four words each.
+unsafe fn blur_over<W>(
+    picture: *const i32,
+    edge: u32,
+    puts: *const i32,
+) -> Option<impl FnOnce([W; 2]) -> Blur<W>> {
+    let Some(edge) = Edge::of_menu(edge) else {
+        return fail(format!("an edge of {edge}, none of the menu's four"));
+    };
+    // SAFETY: see the function's contract.
+    let (picture, puts) = unsafe { (*picture.cast::<[i32; 4]>(), *puts.cast::<[i32; 4]>()) };
+    Some(move |[across, down]: [W; 2]| Blur { across, down, picture, edge, puts })
 }
 
 /// Adds to effect chain `chain` fx Directional or Radial Blur's `count`

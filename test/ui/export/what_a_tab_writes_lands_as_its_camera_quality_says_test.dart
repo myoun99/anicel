@@ -88,7 +88,7 @@ void main() {
                   keyframes: {
                     0: CameraPose(
                       center: CanvasPoint(x: side / 2, y: side / 2),
-                      zoom: 2,
+                      scale: 0.5,
                     ),
                   },
                 ),
@@ -338,7 +338,7 @@ void main() {
                 canvasSize: canvas,
                 camera: CutCamera(
                   keyframes: {
-                    0: CameraPose(center: CanvasPoint(x: 32, y: 18), zoom: 2),
+                    0: CameraPose(center: CanvasPoint(x: 32, y: 18), scale: 0.5),
                   },
                 ),
                 layers: [

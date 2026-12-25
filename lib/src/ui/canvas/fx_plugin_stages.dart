@@ -132,7 +132,7 @@ final class FxPluginStages implements PluginSteps {
   /// Where the place it is worn at ran the very same step — its picture,
   /// values and moment — over the source before, its input changed only
   /// where the two sources hold another tile, and as far round them as the
-  /// effects before the step reach ([PluginStepSource.reach]): the run is
+  /// effects before the step take it ([PluginStepSource.past]): the run is
   /// told so ([FxPluginSince]) and draws again within its plugin's reach
   /// of them alone, laid over what the last made ([_Stage.run]); sources
   /// that hold the very same tiles take what the last made. ↩️Each write
@@ -224,7 +224,7 @@ final class FxPluginStages implements PluginSteps {
       if (changed != null) {
         return (
           under: output,
-          since: (changed: _grown(changed, from.reach), far: far),
+          since: (changed: _tilesPast(changed, from.past), far: far),
         );
       }
       kept
@@ -243,16 +243,28 @@ final class FxPluginStages implements PluginSteps {
     _ => null,
   };
 
-  /// [changed] grown by [reach] pixels each way: the tiles of the grid a
-  /// change under it reaches.
-  static TileRange _grown(TileRange changed, double reach) =>
-      tileRangeCovering(
-        left: changed.firstX * gpuTileSide - reach,
-        top: changed.firstY * gpuTileSide - reach,
-        right: (changed.lastX + 1) * gpuTileSide + reach,
-        bottom: (changed.lastY + 1) * gpuTileSide + reach,
-        tileSize: gpuTileSide,
-      );
+  /// The tiles of the grid a change of the tiles [changed] reaches, taken as
+  /// far as [past] says.
+  static TileRange _tilesPast(
+    TileRange changed,
+    ui.Rect Function(ui.Rect changed) past,
+  ) {
+    final reached = past(
+      ui.Rect.fromLTRB(
+        changed.firstX.toDouble() * gpuTileSide,
+        changed.firstY.toDouble() * gpuTileSide,
+        (changed.lastX + 1.0) * gpuTileSide,
+        (changed.lastY + 1.0) * gpuTileSide,
+      ),
+    );
+    return tileRangeCovering(
+      left: reached.left,
+      top: reached.top,
+      right: reached.right,
+      bottom: reached.bottom,
+      tileSize: gpuTileSide,
+    );
+  }
 
   /// [record] recorded with every plugin's step met in it run — recorded
   /// again after each step is ([_resolve]) until none is missed, the

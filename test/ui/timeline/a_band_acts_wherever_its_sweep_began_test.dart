@@ -20,6 +20,7 @@ import 'package:anicel/src/ui/timeline/axis_turn.dart'
     show offsetAlong, partAcross, partAlong;
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
+import 'package:anicel/src/ui/widgets/cursor_notice.dart' show cursorNotices;
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/timeline_host.dart';
@@ -356,7 +357,9 @@ void main() {
               final panel = TimelineToolbarPanelContext(session);
               linked ? panel.pasteLinkedFrame() : panel.pasteIndependentFrame();
               await tester.pumpAndSettle();
-              results.add(sheet(session));
+              // …and says the same of what found no place.
+              results.add('${sheet(session)} ${cursorNotices.message}');
+              cursorNotices.clear();
               await tester.pumpWidget(const SizedBox());
             }
             return (pill: lit, independent: results[0], linked: results[1]);

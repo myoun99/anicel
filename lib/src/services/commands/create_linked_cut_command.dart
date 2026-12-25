@@ -253,7 +253,7 @@ class CreateLinkedCutCommand implements Command {
       var next = projectWithCutTakenOut(
         project,
         cutId: newCutId,
-        gapsBefore: _gapsBefore,
+        gaps: _gapsBefore,
       ).copyWith(linkRegistry: registryBefore);
       for (final MapEntry(key: layerId, value: frames)
           in _banksBefore.entries) {

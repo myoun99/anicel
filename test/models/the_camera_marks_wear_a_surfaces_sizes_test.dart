@@ -17,6 +17,8 @@ void main() {
     crossArm: 5,
     crossWidth: 1.6,
     labelInset: 4,
+    arrowHead: 6,
+    moveSize: 14,
   );
 
   /// A 160×90 frame with its top-left corner at (100, 50).
@@ -81,7 +83,7 @@ void main() {
 
   test('a surface\'s sizes in another\'s units are each of them that many '
       'times over, each still its own', () {
-    final twice = sizes.scaledBy(2);
+    final twice = sizes.ringed.scaledBy(2);
     expect(
       [
         twice.frameWidth,
@@ -90,8 +92,32 @@ void main() {
         twice.crossArm,
         twice.crossWidth,
         twice.labelInset,
+        twice.crossRing,
+        twice.arrowHead,
+        twice.moveSize,
       ],
-      [3.6, 2.8, 24, 10, 3.2, 8],
+      [3.6, 2.8, 24, 10, 3.2, 8, 13.2, 12, 28],
+    );
+  });
+
+  test('a surface\'s sizes with another\'s words take its letters and their '
+      'room, and keep every line their own', () {
+    final own = sizes.ringed;
+    final worded = own.withWordsOf(own.scaledBy(2));
+    expect(
+      [worded.labelSize, worded.moveSize, worded.labelInset],
+      [24, 28, 8],
+    );
+    expect(
+      [
+        worded.frameWidth,
+        worded.trailWidth,
+        worded.crossArm,
+        worded.crossWidth,
+        worded.crossRing,
+        worded.arrowHead,
+      ],
+      [1.8, 1.4, 5, 1.6, 6.6, 6],
     );
   });
 }

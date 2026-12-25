@@ -7,6 +7,7 @@ import '../../services/layer_color_preset_library.dart';
 import '../../services/persistence/app_accent_settings_store.dart';
 import '../../services/persistence/app_camera_look_settings_store.dart';
 import '../../services/persistence/app_camera_path_settings_store.dart';
+import '../../services/persistence/app_canvas_scrollbar_settings_store.dart';
 import '../../services/persistence/app_export_settings_store.dart';
 import '../../services/persistence/app_frame_count_settings_store.dart';
 import '../../services/persistence/app_frame_grid_settings_store.dart';
@@ -199,6 +200,12 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
     AppCameraLookSettingsStore.version,
     SettingsReader.appSettings,
     (s) => s.cameraLookLabel,
+  ),
+  _one(
+    'canvas_scrollbar_settings.json',
+    AppCanvasScrollbarSettingsStore.version,
+    SettingsReader.appSettings,
+    (s) => s.canvasScrollbarsLabel,
   ),
   _one(
     'frame_count_settings.json',

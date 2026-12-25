@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
 import '../../helpers/the_sheet_paper_list.dart';
 import '../../helpers/ime_draft.dart';
+import '../../helpers/number_box.dart';
 import '../../helpers/number_pad_keyboard.dart';
 
 const _bar = ValueKey<String>('timesheet-format-stretch-line-action');
@@ -153,7 +154,7 @@ void main() {
     await _press(tester, _bar);
     expect(_pill(tester, _bar).selected, isTrue);
     expect(_pill(tester, _bar).label, strings.sheetStretchLineOn);
-    await typeInTheCell(tester, _threshold.value, '4');
+    await typeInTheBox(tester, _threshold.value, '4');
 
     await _press(tester, _save);
     expect(result!.exposureBarThreshold, 4);
@@ -166,7 +167,7 @@ void main() {
     await _openWindow(tester, TimesheetInfo.empty, (r) => result = r);
     await _press(tester, _bar);
 
-    await draftInTheCell(tester, _threshold.value, '６');
+    await draftInTheBox(tester, _threshold.value, '６');
     await _press(tester, _save);
 
     expect(result!.exposureBarThreshold, 6);
@@ -178,14 +179,8 @@ void main() {
     await _openWindow(tester, TimesheetInfo.empty, (_) {});
     await _press(tester, _bar);
 
-    await openTheCellsKeyboard(tester, _threshold.value);
-    await composeDraft(
-      tester,
-      find.byKey(ValueKey<String>('${_threshold.value}-input')),
-      '６ａ',
-    );
+    await draftInTheBox(tester, _threshold.value, '６ａ');
     await commitDraft(tester, '６ａ');
-    await pressThePadsKey(tester, 'enter');
 
     expect(
       theBoxsNumber(tester, _threshold.value),
@@ -200,13 +195,16 @@ void main() {
     // 「없다가 생기는 UI 금지」: the field used to appear only with the bar.
     await _openWindow(tester, TimesheetInfo.empty, (_) {});
     final spot = tester.getRect(find.byKey(_threshold));
-    expect(theCellIsLive(tester, _threshold.value), isFalse);
-    await tester.tap(find.byKey(_threshold), warnIfMissed: false);
+    expect(theBoxIsLive(tester, _threshold.value), isFalse);
+    await tester.tap(
+      find.byKey(ValueKey<String>('${_threshold.value}-edit')),
+      warnIfMissed: false,
+    );
     await tester.pumpAndSettle();
     expect(theNumberPadsNumber, findsNothing, reason: 'an N off opens no pad');
 
     await _press(tester, _bar);
-    expect(theCellIsLive(tester, _threshold.value), isTrue);
+    expect(theBoxIsLive(tester, _threshold.value), isTrue);
     expect(
       tester.getRect(find.byKey(_threshold)),
       spot,
@@ -237,7 +235,7 @@ void main() {
     TimesheetInfo? second;
     await _openWindow(tester, TimesheetInfo.empty, (r) => second = r);
     await _press(tester, _bar);
-    await typeInTheCell(tester, _threshold.value, 'abc');
+    await typeInTheBox(tester, _threshold.value, 'abc');
     await _press(tester, _save);
     expect(
       second!.exposureBarThreshold,
@@ -264,7 +262,7 @@ void main() {
 
     await _press(tester, _bar);
     expect(_pill(tester, _cellBar).selected, isTrue);
-    await typeInTheCell(tester, _cellThreshold.value, '2');
+    await typeInTheBox(tester, _cellThreshold.value, '2');
     expect(
       theBoxsNumber(tester, _threshold.value),
       '${TimesheetInfo.defaultExposureBarThreshold}',
@@ -284,7 +282,7 @@ void main() {
 
     TimesheetInfo? third;
     await _openWindow(tester, TimesheetInfo.empty, (r) => third = r);
-    await typeInTheCell(tester, _cellThreshold.value, 'abc');
+    await typeInTheBox(tester, _cellThreshold.value, 'abc');
     await _press(tester, _save);
     expect(
       third!.cellExposureBarThreshold,

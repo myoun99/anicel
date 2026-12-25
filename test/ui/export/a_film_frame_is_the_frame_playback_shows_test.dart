@@ -155,9 +155,10 @@ void main() {
       (x, y) => x >= 100 && x < 150 && y >= 60 && y < 100 ? 0x80E02020 : null,
     );
 
-    /// The grid's cut through a camera at [zoom], its centre between pixels.
+    /// The grid's cut through a camera that shows it [zoom] times as large,
+    /// its centre between pixels.
     CameraPose poseAt(double zoom) =>
-        CameraPose(center: CanvasPoint(x: 121.3, y: 79.6), zoom: zoom);
+        CameraPose(center: CanvasPoint(x: 121.3, y: 79.6), scale: 1 / zoom);
 
     /// The grid's cut through a camera at [pose].
     EditorSessionManager session(CameraPose pose) {
@@ -496,12 +497,12 @@ void main() {
 
     // Each with the film's row its foot falls in.
     for (final (pose, foot) in [
-      (CameraPose(center: CanvasPoint(x: 30, y: 19), zoom: 0.4), 26),
-      (CameraPose(center: CanvasPoint(x: 30.3, y: 19.7), zoom: 0.4), 26),
-      (CameraPose(center: CanvasPoint(x: 30, y: 19), zoom: 0.2), 22),
+      (CameraPose(center: CanvasPoint(x: 30, y: 19), scale: 2.5), 26),
+      (CameraPose(center: CanvasPoint(x: 30.3, y: 19.7), scale: 2.5), 26),
+      (CameraPose(center: CanvasPoint(x: 30, y: 19), scale: 5), 22),
     ]) {
       final where =
-          '(${pose.center.x}, ${pose.center.y}) at a zoom of ${pose.zoom}';
+          '(${pose.center.x}, ${pose.center.y}) at a scale of ${pose.scale}';
 
       testWidgets('🎯through a camera at $where, ink drawn to the edge ends '
           'on the stage\'s apron — no line of paper past it', (tester) async {
@@ -588,7 +589,7 @@ void main() {
     ) async {
       await tester.runAsync(() async {
         final (s, renderer) = filmAt(
-          CameraPose(center: CanvasPoint(x: 30.3, y: 19.7), zoom: 0.4),
+          CameraPose(center: CanvasPoint(x: 30.3, y: 19.7), scale: 2.5),
           inked: false,
         );
         final film = await bytesOf(
@@ -614,7 +615,7 @@ void main() {
         // At a quarter, two film pixels a side.
         const small = CanvasSize(width: 8, height: 8);
         final (s, renderer) = filmAt(
-          CameraPose(center: CanvasPoint(x: 4, y: 4), zoom: 0.25),
+          CameraPose(center: CanvasPoint(x: 4, y: 4), scale: 4),
           inked: false,
           size: small,
         );

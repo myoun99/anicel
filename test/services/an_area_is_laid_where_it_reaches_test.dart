@@ -396,7 +396,7 @@ void main() {
           opacity: 0.7,
           antiAlias: antiAlias,
         )!;
-        final range = held.region!;
+        final range = held.region;
         expect(
           (range.left, range.top, range.width, range.height),
           (sheet.left, sheet.top, sheet.width, sheet.height),

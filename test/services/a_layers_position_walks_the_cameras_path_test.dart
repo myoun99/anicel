@@ -1,6 +1,7 @@
 import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/camera_work_marks.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -26,6 +27,8 @@ void main() {
   CameraPath pathOf(PropertyTrack<CanvasPoint> lane, {int axisOffset = 0}) =>
       CameraPath.ofLane(lane, axisOffset: axisOffset)!;
 
+  // The canvas's: a row's path says no camera's move, though they have the
+  // letters for one (I-232).
   const sizes = CameraMarkSizes(
     frameWidth: 1.8,
     trailWidth: 1.4,
@@ -33,6 +36,8 @@ void main() {
     crossArm: 5,
     crossWidth: 1.6,
     labelInset: 4,
+    arrowHead: 6,
+    moveSize: 14,
   );
 
   Offset same(Offset point) => point;
@@ -46,6 +51,7 @@ void main() {
     place: same,
     sizes: at,
     layer: SheetPaintLayer.picture,
+    defById: CameraInstructionSet.standard.defById,
     written: written,
   ).toList();
 
@@ -367,6 +373,52 @@ void main() {
     expect([for (final key in path.keys) key.frameIndex], [0, 10]);
     expectPoints(path.frameAt(5), const [Offset(50, 0)]);
     expect(wordsIn(marksOf(path)).map((label) => label.text), ['1f', '11f']);
+  });
+
+  // 🐛card a-burn-ins-path-counts-its-keys-from-the-cut (검증 2026-12-24).
+  test('and under a ruler that counts the film\'s frames it is called by '
+      'those, its crosses in time standing on the ruler\'s numbers', () {
+    final ahead = PropertyTrack<CanvasPoint>()
+        .withKey(102, p(0, 0))
+        .withKey(112, p(100, 0));
+    final path = CameraPath.ofLane(ahead, axisOffset: 102, counted: 102)!;
+    expect([for (final key in path.keys) key.frameIndex], [0, 10]);
+    expect(
+      wordsIn(marksOf(path)).map((label) => label.text),
+      ['103f', '113f'],
+    );
+    final inTime = wordsIn(
+      cameraPathTicks(
+        path,
+        place: same,
+        every: 5,
+        playhead: 0,
+        arm: 3,
+        width: 1.1,
+        labelSize: 10,
+        labelGap: 2,
+        layer: SheetPaintLayer.picture,
+      ),
+    );
+    expect(
+      inTime.map((label) => label.text),
+      ['106f', '111f'],
+      reason: 'the film\'s 105 and 110, the cut\'s 3 and 8',
+    );
+    // Told apart into its X and its Y, the same.
+    final halves = CameraPath.ofHalves(
+      (
+        x: PropertyTrack<double>().withKey(102, 0).withKey(112, 100),
+        y: PropertyTrack.empty(),
+      ),
+      rest: p(0, 0),
+      axisOffset: 102,
+      counted: 102,
+    )!;
+    expect(
+      wordsIn(marksOf(halves)).map((label) => label.text),
+      ['103f', '113f'],
+    );
   });
 
   test('one that walks nowhere has no path: one key, or none, or every key '

@@ -55,6 +55,7 @@ import '../models/track_conte_laying.dart'
 import '../models/track_transitions.dart'
     show drawnFrameCountOf, transitionHandlesByCut;
 import '../models/transition_geometry.dart' show CutTransitionHandles;
+import '../models/track.dart' show TrackFx;
 import '../models/track_id.dart';
 import 'project_lookup.dart'
     show attachedMirrorGroupOf, layerAnywhereOrNull, requireMemoBlockAt;
@@ -297,8 +298,8 @@ class ProjectRepository {
   // leaves the source untouched). These helpers ARE that name for the
   // ordinary case — they do not replace the editor. A mutation that needs
   // a different message, or that must report WHAT it removed, still calls
-  // the editor itself: [removeCut], [reorderCut] and [deleteLayer] each
-  // do, and each says why where it does it.
+  // the editor itself: [reorderCut] and [deleteLayer] each do, and each
+  // says why where it does it.
 
   /// What one entity kind is called in that message, and the editor that
   /// finds it — the only two things the four kinds differed in.
@@ -466,15 +467,18 @@ class ProjectRepository {
         final last = memo[cut.id];
         // A cut this write did not touch, whose のりしろ did not move, is the
         // very instance the last write settled: all seven hold.
-        final next =
-            last != null && identical(last.cut, cut) && last.handles == handles
-            ? cut
-            : _normalizedCut(
-                cut,
-                project: project,
-                handles: handles,
-                last: last,
-              );
+        if (last != null &&
+            identical(last.cut, cut) &&
+            last.handles == handles) {
+          settled[cut.id] = last;
+          return cut;
+        }
+        final next = _normalizedCut(
+          cut,
+          project: project,
+          handles: handles,
+          last: last,
+        );
         settled[cut.id] = (
           cut: next,
           handles: handles,
@@ -616,7 +620,7 @@ class ProjectRepository {
   }
 
   /// The project's CAMERA frame (shooting frame) — the lens every cut is
-  /// framed through; `CameraPose.zoom` is stated against its width.
+  /// framed through; `CameraPose.scale` is stated against its width.
   void updateProjectCameraSize(CanvasSize cameraSize) {
     updateProject((project) => project.copyWith(cameraSize: cameraSize));
   }
@@ -666,27 +670,16 @@ class ProjectRepository {
     });
   }
 
+  /// [cut] after [trackId]'s last one.
   void addCut({required TrackId trackId, required Cut cut}) {
-    insertCut(trackId: trackId, cut: cut);
-  }
-
-  void insertCut({required TrackId trackId, required Cut cut, int? index}) {
     // A cut built elsewhere — an importer's plan, a duplicate — arrives
     // with run-edge SPECS and no ghosts; the write settles them where it
     // lands (invariant 5 of [_normalized]).
-    _mutate(_track, trackId, (track) {
-      // ⛔NOT [insertedAt]. That law CLAMPS, which is right for a row
-      // landing in a layer list; a cut index past the end is a caller
-      // that computed a position from a stale track, and the throw is
-      // pinned by "throws when inserting a cut at an out-of-range index".
-      final cuts = [...track.cuts];
-      if (index == null) {
-        cuts.add(cut);
-      } else {
-        cuts.insert(index, cut);
-      }
-      return track.copyWith(cuts: cuts);
-    });
+    _mutate(
+      _track,
+      trackId,
+      (track) => track.copyWith(cuts: [...track.cuts, cut]),
+    );
   }
 
   void reorderCut({
@@ -725,21 +718,6 @@ class ProjectRepository {
         ),
       );
     });
-  }
-
-  /// ⚠️Not [_mutate] with [_cut]: this REMOVES, so there is nothing to hand
-  /// an update — and the caller needs the cut BACK, to undo with.
-  Cut removeCut({required CutId cutId}) {
-    Cut? removedCut;
-    updateProject((project) {
-      final without = removeCutAnywhere(project, cutId);
-      removedCut = without.removed;
-      if (removedCut == null) {
-        throw StateError('Cut not found: $cutId');
-      }
-      return without.project;
-    });
-    return removedCut!;
   }
 
   void renameCut({required CutId cutId, required String name}) {
@@ -817,24 +795,22 @@ class ProjectRepository {
     );
   }
 
-  /// The V track's EFFECT CHAIN — the V row's fx over the composited cut,
-  /// keyed on the global axis like its pose.
-  void updateTrackEffects({
-    required TrackId trackId,
-    required List<LayerEffect> effects,
-  }) {
-    _mutate(_track, trackId, (track) => track.copyWith(effects: effects));
-  }
-
-  /// The V track's DISPLAY property (R9 #21): its fx master. It persists —
-  /// R8's rule that an fx switch is model state, applied to the one row
-  /// that still kept its switch in the session. (↩️Its static opacity was
-  /// the other, until I-73.)
-  void updateTrackDisplay({
-    required TrackId trackId,
-    required bool fxEnabled,
-  }) {
-    _mutate(_track, trackId, (track) => track.copyWith(fxEnabled: fxEnabled));
+  /// The V track's FX ([TrackFx]): its EFFECT CHAIN over the composited cut
+  /// and its BURN-IN over that, both keyed on the global axis, and the
+  /// master of the two (R9 #21). The master persists: R8's rule that an fx
+  /// switch is model state, applied to the one row that still kept its
+  /// switch in the session. (↩️A static opacity was the row's other display
+  /// property, until I-73.)
+  void updateTrackFx({required TrackId trackId, required TrackFx fx}) {
+    _mutate(
+      _track,
+      trackId,
+      (track) => track.copyWith(
+        effects: fx.effects,
+        burnIn: fx.burnIn,
+        fxEnabled: fx.fxEnabled,
+      ),
+    );
   }
 
   /// The V row's twirls (F-360): its lanes twirled down or not, and the

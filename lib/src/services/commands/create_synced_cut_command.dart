@@ -164,7 +164,7 @@ class CreateSyncedCutCommand implements Command {
       (project) => projectWithCutTakenOut(
         project,
         cutId: newCutId,
-        gapsBefore: _gapsBefore,
+        gaps: _gapsBefore,
       ).copyWith(linkRegistry: registryBefore),
     );
     _ride.carryBack(remove);

@@ -57,7 +57,7 @@ void main() {
     }
 
     final bound = Shortcuts.manager(
-      manager: EditorShortcutManager(shortcuts: shortcuts),
+      manager: EditorShortcutManager(keys: () => shortcuts),
       child: Actions(
         actions: {
           _Step: CallbackAction<_Step>(onInvoke: act),

@@ -13,7 +13,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart'
-    show ChangeNotifier, Listenable, visibleForTesting;
+    show ChangeNotifier, Listenable, immutable, visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'src/engine_ffi.dart' as rust;
@@ -3336,6 +3336,76 @@ class GpuStampLanding {
   void free() => rust.stampLandingFree(_given.letGo());
 }
 
+/// A law an effect chain makes each pixel's colour another by — that
+/// colour, and where it lies, all it reads but the last four: three read
+/// the ones a little way round it, one another place ([GpuPlan.chainColour])
+/// —, each by the words its kernel's head tells of.
+///
+/// ⚠️In the engine's order (rust/src/kernels/effects/blur/colour.rs,
+/// `Colour::named`): the number it is named by is the place here.
+enum GpuColourLaw {
+  /// A colour changed where it is chosen (`change.wgsl`): 12 words.
+  change,
+
+  /// Each channel through a table of its own (`tables.wgsl`): 512 words,
+  /// then the paper's left, top, right and bottom — inside which alone a
+  /// clear pixel shows as they make it.
+  tables,
+
+  /// How bright it is past a threshold (`bright.wgsl`), what fx Glow
+  /// blurs: 3 words.
+  bright,
+
+  /// A colour that goes from one to another across the picture
+  /// (`gradient.wgsl`): the 9 words `effects::gradient_words` names it by.
+  gradient,
+
+  /// Grain (`noise.wgsl`): 3 words.
+  noise,
+
+  /// What the picture casts, what fx Drop Shadow blurs: its colour,
+  /// R|G<<8|B<<16, how opaque it is there, of 65535 of the picture, and how
+  /// many whole pixels to the right and down it falls.
+  cast,
+
+  /// Every colour moved or turned over in HLS (`hls.wgsl`): 5 words.
+  hls,
+
+  /// A colour cut to black and white or to steps (`steps.wgsl`): 2 words.
+  steps,
+
+  /// Channels taken from others (`shift.wgsl`): 4 words, then the paper's
+  /// left, top, right and bottom, as [tables]'.
+  shift,
+
+  /// A colour made a grey by what colour it is (`greys.wgsl`): 7 words.
+  greys,
+
+  /// A colour seen through a coloured glass (`glass.wgsl`): 10 words, then
+  /// the 257 of its light (`linear.wgsl`).
+  glass,
+
+  /// A colour made stronger where it is weak (`vibrance.wgsl`): 2 words,
+  /// then the 257 of its light.
+  vibrance,
+
+  /// A pixel taken from the four beside it (`blur/sharpen.wgsl`): 1 word.
+  sharpen,
+
+  /// How steep the picture is by the eight round a pixel (`blur/edges.wgsl`):
+  /// the paper's left, top, right and bottom — whose edge stands in for what
+  /// lies past it —, then 2 words.
+  edges,
+
+  /// What the picture is apart towards a light and away from it
+  /// (`blur/emboss.wgsl`): the paper as [edges]', then 5 words.
+  emboss,
+
+  /// Each pixel read from another place round a centre, by how far it lies
+  /// from it (`blur/moved.wgsl`): 9 words, then the 4098 of its table.
+  moved,
+}
+
 /// The blends the executor has beside the app's table of 1 to 27 — the C
 /// engine's stroke ids, which blend.wgsl follows (`BLEND_NORMAL` and on):
 /// the app names those itself (brush_stroke_blend.dart), these only the
@@ -3590,38 +3660,25 @@ class GpuPlan implements _OfAnEngine {
     ),
   );
 
-  /// Adds to effect chain [chain] the colour change of [change] — its
-  /// twelve words, a word below nothing as the i32 it is.
-  void chainChange(int chain, List<int> change) {
-    if (change.length != 12) {
-      throw ArgumentError('a colour change of ${change.length} words, not 12');
-    }
-    _checked(
-      using(
-        (arena) =>
-            rust.planChainChange(_plan, chain, _words(arena, change)),
+  /// Adds to effect chain [chain] a [law] of one pixel's colour, by its
+  /// [words] — a word below nothing as the i32 it is. The engine says so
+  /// where they are not the law's ([GpuColourLaw]).
+  void chainColour(int chain, GpuColourLaw law, List<int> words) => _checked(
+    using(
+      (arena) => rust.planChainColour(
+        _plan,
+        chain,
+        law.index,
+        _words(arena, words),
+        words.length,
       ),
-    );
-  }
-
-  /// Adds to effect chain [chain] the bright part of what it reads, past
-  /// the threshold of [bright] — its three words (`bright.wgsl`): what fx
-  /// Glow blurs.
-  void chainBright(int chain, List<int> bright) {
-    if (bright.length != 3) {
-      throw ArgumentError('a threshold of ${bright.length} words, not 3');
-    }
-    _checked(
-      using(
-        (arena) =>
-            rust.planChainBright(_plan, chain, _words(arena, bright)),
-      ),
-    );
-  }
+    ),
+  );
 
   /// Adds to effect chain [chain] fx Glow's light, which the op before it
   /// put, laid with what the op [back] before this one was handed, as
-  /// [glow] says — its ten words (`glow.wgsl`).
+  /// [glow] says — its ten words (`glow.wgsl`) —, or fx Drop Shadow's
+  /// shadow so.
   void chainGlow(int chain, List<int> glow, {required int back}) {
     if (glow.length != 10) {
       throw ArgumentError('a glow of ${glow.length} words, not 10');
@@ -3633,6 +3690,17 @@ class GpuPlan implements _OfAnEngine {
       ),
     );
   }
+
+  /// Adds to effect chain [chain] fx Simple Choker's matte: what the op
+  /// [back] before this one was handed, under the alpha that what the op
+  /// before put makes between [low], where it is clear, and [high], where
+  /// it is opaque, of 255.
+  void chainChoke(
+    int chain, {
+    required int low,
+    required int high,
+    required int back,
+  }) => _checked(rust.planChainChoke(_plan, chain, low, high, back));
 
   /// Adds to effect chain [chain] its mix: what the op before put laid
   /// against what the op [back] before this one was handed — as many as
@@ -3754,6 +3822,83 @@ class GpuPlan implements _OfAnEngine {
         _rect(arena, puts),
       );
     }),
+  );
+
+  /// Adds to effect chain [chain] fx Fast Box Blur: [times] boxes across,
+  /// then as many down, each of its of [radii] — across, then down, in 64ths
+  /// of a pixel — either side; reading [picture] and putting [puts] as
+  /// [chainGaussian] does.
+  void chainBoxes(
+    int chain, {
+    required (int, int) radii,
+    required int times,
+    required (int, int, int, int) picture,
+    GpuEdge edge = GpuEdge.black,
+    required (int, int, int, int) puts,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainBoxes(
+        _plan,
+        chain,
+        arena<Uint32>(2)
+          ..[0] = radii.$1
+          ..[1] = radii.$2,
+        times,
+        _rect(arena, picture),
+        edge.id,
+        _rect(arena, puts),
+      ),
+    ),
+  );
+
+  /// Adds to effect chain [chain] fx Minimax: each pixel the most or the
+  /// least of the square that [reaches] so far either side of it, across and
+  /// down — [what] of it, bit 0 the most, bits 1 to 4 red's to alpha's, and
+  /// bit 5 that the other follows it —; reading [picture] and putting [puts]
+  /// as [chainGaussian] does.
+  void chainExtremes(
+    int chain, {
+    required (int, int) reaches,
+    required int what,
+    required (int, int, int, int) picture,
+    GpuEdge edge = GpuEdge.black,
+    required (int, int, int, int) puts,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainExtremes(
+        _plan,
+        chain,
+        arena<Uint32>(2)
+          ..[0] = reaches.$1
+          ..[1] = reaches.$2,
+        what,
+        _rect(arena, picture),
+        edge.id,
+        _rect(arena, puts),
+      ),
+    ),
+  );
+
+  /// Adds to effect chain [chain] fx Mosaic: [blocks] across [paper] and
+  /// down it, on past it as they go, each the mean of its pixels or, where
+  /// it is [sharp], the last pixel it touches.
+  void chainMosaic(
+    int chain,
+    (int, int, int, int) paper, {
+    required (int, int) blocks,
+    required bool sharp,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainMosaic(
+        _plan,
+        chain,
+        _rect(arena, paper),
+        arena<Uint32>(2)
+          ..[0] = blocks.$1
+          ..[1] = blocks.$2,
+        sharp ? 1 : 0,
+      ),
+    ),
   );
 
   /// Adds to effect chain [chain] fx Directional or Radial Blur's [passes]
@@ -4067,7 +4212,9 @@ class GpuPlan implements _OfAnEngine {
   /// checker of cells of 8 of its row's pixels, white and black at half
   /// alpha, laid in normal under the plan's [mask] — the range — and posed
   /// as [row] poses its row, by [inverse] and the rest; its cells pushed
-  /// [shift] of the row's pixels, the press's move.
+  /// [shift] of the row's pixels, the press's move. Past the mask's box it
+  /// lies whole over [past] — left, top, right, bottom, of the row's
+  /// pixels —, where one is told.
   ///
   /// False where its pose lands nothing, so it lays nothing and is left
   /// out.
@@ -4077,12 +4224,19 @@ class GpuPlan implements _OfAnEngine {
     required int columns,
     required int rows,
     (double, double) shift = (0, 0),
+    (int, int, int, int)? past,
     double radiusFloor = 1,
   }) {
     if (inverse.length != 9) {
       throw ArgumentError('an inverse of ${inverse.length}, not 9');
     }
     final (dx, dy) = shift;
+    Pointer<Int32> edges(Arena arena) => switch (past) {
+      null => nullptr,
+      (final left, final top, final right, final bottom) =>
+        arena<Int32>(4)
+          ..asTypedList(4).setAll(0, [left, top, right, bottom]),
+    };
     final added = using(
       (arena) => rust.planMark(
         _plan,
@@ -4093,6 +4247,7 @@ class GpuPlan implements _OfAnEngine {
         rows,
         (dx * 65536).round(),
         (dy * 65536).round(),
+        edges(arena),
       ),
     );
     return _checked(added) == 1;
@@ -4744,40 +4899,87 @@ class GpuUnder implements _OfAnEngine {
   @visibleForTesting
   static int get debugLive => _unfreed.length;
 
-  /// [picture] seen on it, its corner at ([x], [y]) of the window's own
-  /// pixels: copied whole as it stands once what was handed over before
-  /// has drawn it, so it may be drawn on again at once. Waited for by none;
-  /// a failure is told by the next [GpuEngine.done].
-  void show(GpuSurface picture, int x, int y) => rust.underShow(
+  /// [picture] seen on it over [floor], its corner at ([x], [y]) of the
+  /// window's own pixels: copied whole as it stands once what was handed
+  /// over before has drawn it, so it may be drawn on again at once. Waited
+  /// for by none; a failure is told by the next [GpuEngine.done].
+  ///
+  /// [floor] is what is seen where the picture shows through, its grid on
+  /// the picture's texels: nothing Flutter draws lies beneath the window.
+  ///
+  /// [marked], the spot read last ([reads]) is a little off, check by check:
+  /// as no eye tells it from the picture, and [look] does.
+  void show(
+    GpuSurface picture,
+    int x,
+    int y, {
+    required GpuQuadPaint floor,
+    bool marked = false,
+  }) => rust.underShow(
     _engine._engine,
     _given.ofIt,
     _engine._its(picture)._surface,
     x,
     y,
+    floor.light,
+    floor.dark,
+    _q8(floor.cell ?? 0),
+    _q8(floor.origin.$1),
+    _q8(floor.origin.$2),
+    marked,
   );
 
-  /// Nothing seen on it till it is shown on again; waited for as [show] is.
-  void hide() => rust.underHide(_engine._engine, _given.ofIt);
+  /// The side of the spot the window is looked through at, in texels.
+  static final int spotSide = rust.underSpotSide();
 
-  /// Whether what is shown on it from here on is what the app's window
-  /// shows there, read off this app's own window as the compositor has it:
-  /// told as soon as what is drawn on it tells, however long that takes —
-  /// a line as good as its paper does not. True as well where the look is
-  /// given up, for the next one or as this is freed.
-  Future<bool> look() {
-    final seen = Completer<bool>();
-    rust.underLook(
+  /// Whether the spot of [picture], on [floor], with its corner on the texel
+  /// ([x], [y]) was read, for it to be [show]n marked: false where it is not
+  /// whole on it.
+  Future<bool> reads(
+    GpuSurface picture,
+    int x,
+    int y, {
+    required GpuQuadPaint floor,
+  }) => _asked(
+    (told, number) => rust.underReads(
       _engine._engine,
       _given.ofIt,
-      _looks.told,
-      _looks.kept(seen),
-    );
-    return seen.future;
+      _engine._its(picture)._surface,
+      x,
+      y,
+      floor.light,
+      floor.dark,
+      _q8(floor.cell ?? 0),
+      _q8(floor.origin.$1),
+      _q8(floor.origin.$2),
+      told,
+      number,
+    ),
+  );
+
+  /// Whether the app's window shows the spot [show]n marked, read off this
+  /// app's own window as the compositor has it — false as well where
+  /// something of the app's lies over it.
+  Future<bool> look() => _asked(
+    (told, number) =>
+        rust.underLook(_engine._engine, _given.ofIt, told, number),
+  );
+
+  static Future<bool> _asked(
+    void Function(
+      Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+      int number,
+    )
+    ask,
+  ) {
+    final came = Completer<bool>();
+    ask(_asks.told, _asks.kept(came));
+    return came.future;
   }
 
-  /// The looks on their way ([look]).
-  static final _looks = _Told<Completer<bool>>(
-    (_, seen, isSeen) => seen.complete(isSeen),
+  /// What was asked and not told yet ([reads], [look]).
+  static final _asks = _Told<Completer<bool>>(
+    (_, came, so) => came.complete(so),
   );
 
   /// Frees it, behind what it was shown before.
@@ -4939,17 +5141,19 @@ class GpuScreen implements _OfAnEngine {
         ],
         GpuShowOpen() => const [1],
         GpuShowClose(:final opacity) => [2, opacity],
-        GpuShowQuad(:final corners, :final light, cell: null) => [
-          4,
-          light,
-          ..._cornerWords(corners),
-        ],
         GpuShowQuad(
           :final corners,
-          :final light,
-          :final dark,
-          :final cell?,
-          origin: (final x, final y),
+          paint: GpuQuadPaint(:final light, cell: null),
+        ) =>
+          [4, light, ..._cornerWords(corners)],
+        GpuShowQuad(
+          :final corners,
+          paint: GpuQuadPaint(
+            :final light,
+            :final dark,
+            :final cell?,
+            origin: (final x, final y),
+          ),
         ) =>
           [
             5,
@@ -5156,13 +5360,24 @@ final class GpuShowClose extends GpuShowStep {
 }
 
 
-/// Lays a colour, or a checker of two, over the quadrilateral [corners] in
-/// normal, at the coverage its edges leave each texel — whole inside and
-/// none past an upright box of whole texels, a solid's bytes there.
+/// Lays [paint] over the quadrilateral [corners] in normal, at the coverage
+/// its edges leave each texel — whole inside and none past an upright box
+/// of whole texels, a solid's bytes there.
 final class GpuShowQuad extends GpuShowStep {
+  const GpuShowQuad(this.corners, this.paint);
+
+  final GpuCorners corners;
+  final GpuQuadPaint paint;
+}
+
+/// What a quadrilateral lays ([GpuShowQuad]), or a floor ([GpuUnder.show]):
+/// a colour, or a checker of two — the engine's `Paint`
+/// (rust/src/kernels/composite/mod.rs).
+@immutable
+final class GpuQuadPaint {
   /// [colour] — straight, `A<<24 | B<<16 | G<<8 | R`, its alpha its
   /// strength.
-  const GpuShowQuad.colour(this.corners, int colour)
+  const GpuQuadPaint.colour(int colour)
     : light = colour,
       dark = colour,
       cell = null,
@@ -5173,21 +5388,30 @@ final class GpuShowQuad extends GpuShowStep {
   /// through [origin]: the app's checker of a plane that shows nothing,
   /// 8 logical pixels a cell from the box's corner
   /// (paper_background.dart `paintAbsentPlane`).
-  const GpuShowQuad.checker(
-    this.corners, {
+  const GpuQuadPaint.checker({
     required this.light,
     required this.dark,
     required double this.cell,
     required this.origin,
   });
 
-  final GpuCorners corners;
   final int light;
   final int dark;
 
   /// Null for a colour.
   final double? cell;
   final (double, double) origin;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GpuQuadPaint &&
+      other.light == light &&
+      other.dark == dark &&
+      other.cell == cell &&
+      other.origin == origin;
+
+  @override
+  int get hashCode => Object.hash(light, dark, cell, origin);
 }
 
 /// Cuts the buffer on top to the quadrilateral [corners]: each texel of it

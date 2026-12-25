@@ -7,6 +7,7 @@ import '../../models/app_language.dart';
 import '../../services/input/wintab_pen_service.dart';
 import '../../services/persistence/app_accent_settings_store.dart';
 import '../../services/persistence/app_camera_path_settings_store.dart';
+import '../../services/persistence/app_canvas_scrollbar_settings_store.dart';
 import '../../services/persistence/app_frame_count_settings_store.dart';
 import '../../services/persistence/app_camera_look_settings_store.dart';
 import '../../services/persistence/app_frame_grid_settings_store.dart';
@@ -35,6 +36,7 @@ import '../../models/app_accents.dart';
 import '../../models/camera_path_settings.dart';
 import '../../models/app_frame_count_settings.dart';
 import '../../models/app_camera_look_settings.dart';
+import '../../models/app_canvas_scrollbar_settings.dart';
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/app_gpu_settings.dart';
 import '../../models/onion_skin_settings.dart';
@@ -81,6 +83,7 @@ class EditorAppSettings {
     AppOnionSkinSettingsStore? onionSkinSettingsStore,
     AppFrameGridSettingsStore? frameGridSettingsStore,
     AppCameraLookSettingsStore? cameraLookSettingsStore,
+    AppCanvasScrollbarSettingsStore? canvasScrollbarSettingsStore,
     AppFrameCountSettingsStore? frameCountSettingsStore,
     AppCameraPathSettingsStore? cameraPathSettingsStore,
     AppCameraPathSettingsStore? fxPathSettingsStore,
@@ -104,6 +107,7 @@ class EditorAppSettings {
        _onionSkinSettingsStore = onionSkinSettingsStore,
        _frameGridSettingsStore = frameGridSettingsStore,
        _cameraLookSettingsStore = cameraLookSettingsStore,
+       _canvasScrollbarSettingsStore = canvasScrollbarSettingsStore,
        _frameCountSettingsStore = frameCountSettingsStore,
        _cameraPathSettingsStore = cameraPathSettingsStore,
        _fxPathSettingsStore = fxPathSettingsStore,
@@ -130,6 +134,7 @@ class EditorAppSettings {
     unawaited(_restoreOnionSkinSettings());
     unawaited(_restoreFrameGridSettings());
     unawaited(_restoreCameraLookSettings());
+    unawaited(_restoreCanvasScrollbarSettings());
     unawaited(_restoreFrameCountSettings());
     unawaited(_restoreCameraPathSettings());
     unawaited(_restoreFxPathSettings());
@@ -225,6 +230,29 @@ class EditorAppSettings {
     settings,
     _cameraLookSettingsStore?.save,
   );
+
+  // --- Canvas scroll bars (the-canvas-scrollbars-can-be-hidden, 2026-12-24) -
+
+  /// Injectable persistence; null (tests) keeps the in-memory defaults.
+  final AppCanvasScrollbarSettingsStore? _canvasScrollbarSettingsStore;
+
+  /// The LIVE value lives app-wide on [AppCanvasScrollbarSettings.settings]
+  /// — every canvas panel reads it there; the session only
+  /// restores/persists.
+  Future<void> _restoreCanvasScrollbarSettings() async {
+    await _restore(
+      AppCanvasScrollbarSettings.settings,
+      _canvasScrollbarSettingsStore?.load,
+      const AppCanvasScrollbarSettings(),
+    );
+  }
+
+  void setCanvasScrollbarSettings(AppCanvasScrollbarSettings settings) =>
+      _publish(
+        AppCanvasScrollbarSettings.settings,
+        settings,
+        _canvasScrollbarSettingsStore?.save,
+      );
 
   // --- Frame count entry (I-24-open-entry, 2026-10-01) ----------------------
 

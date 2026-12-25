@@ -238,8 +238,8 @@ class _BrushEditFill implements GradientRangeHold {
             : range.joining(found),
       );
     }
-    // What the range lays is its region: one that did not change (an open
-    // region joined, or none found) leaves the mark's outline as it stands.
+    // What the range lays is its region: one that did not change — none
+    // found — leaves the mark's outline as it stands.
     final held = ours();
     if (held != null && !identical(held.range?.region, kept?.region)) {
       _mark(held.range, shift: held.shift);
@@ -328,9 +328,7 @@ class _BrushEditFill implements GradientRangeHold {
       return;
     }
     final range = held?.range;
-    // ⚠️An open range is laid as ever, which lays nothing and says why: it
-    // would hold a gradient over nothing.
-    if (range != null && !range.open && _gradientOn) {
+    if (range != null && _gradientOn) {
       _state._heldForGradient = (range: range, drag: null, over: null);
       return;
     }

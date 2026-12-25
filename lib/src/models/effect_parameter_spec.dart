@@ -2,6 +2,13 @@ import 'property_track.dart' show KeyExit, KeyValueSpace;
 import 'transform_track.dart'
     show argbKeySpace, doubleKeySpace, menuKeySpace;
 
+/// A place on a paper of whatever size: shares of its width and its height.
+typedef PaperShare = ({double x, double y});
+
+/// Where a row stands at rest, and a point whose spec says no other place
+/// ([EffectParameterSpec.restsAt]).
+const PaperShare paperMiddle = (x: 0.5, y: 0.5);
+
 /// How a parameter's value reads in the lane's value column.
 enum EffectParameterUnit {
   /// A bare number (Brightness, Contrast, Saturation, Lightness — the
@@ -131,6 +138,7 @@ class EffectParameterSpec {
     required this.minimum,
     required double maximum,
     this.unit = EffectParameterUnit.number,
+    this.holds = false,
     this.ownWords = false,
   }) : assert(
          unit != EffectParameterUnit.choice &&
@@ -147,6 +155,7 @@ class EffectParameterSpec {
          'EffectParameterSpec.command — none has a range of its own.',
        ),
        _maximum = maximum,
+       restsAt = paperMiddle,
        choices = const [];
 
   /// A menu of [choices], the word [defaultValue] counts to — the first
@@ -160,6 +169,8 @@ class EffectParameterSpec {
   }) : defaultValue = defaultValue + 0.0,
        minimum = 0,
        _maximum = null,
+       restsAt = paperMiddle,
+       holds = true,
        unit = EffectParameterUnit.choice;
 
   /// A colour ([EffectParameterUnit.color]), [defaultValue] until a key or a
@@ -172,12 +183,15 @@ class EffectParameterSpec {
   }) : defaultValue = defaultValue + 0.0,
        minimum = 0,
        _maximum = 0xFFFFFFFF + 0.0,
+       restsAt = paperMiddle,
+       holds = false,
        unit = EffectParameterUnit.color,
        choices = const [];
 
   /// A flag ([EffectParameterUnit.flag]), off until a key or a value says
-  /// otherwise — or on, where a plugin's checkbox starts on
-  /// (`FxPluginDescription`): its default is the plugin's to say.
+  /// otherwise — or on, where After Effects' checkbox of the name starts
+  /// on, or a plugin's (`FxPluginDescription`): its default is the plugin's
+  /// to say.
   const EffectParameterSpec.flag({
     required this.id,
     required this.label,
@@ -186,18 +200,22 @@ class EffectParameterSpec {
   }) : defaultValue = on ? 1 : 0,
        minimum = 0,
        _maximum = 1,
+       restsAt = paperMiddle,
+       holds = true,
        unit = EffectParameterUnit.flag,
        choices = const [];
 
   /// A point ([EffectParameterUnit.point]): no number at all — its keys
-  /// are [LayerEffect.points]'.
+  /// are [LayerEffect.points]', and unkeyed it stands where [restsAt] says.
   const EffectParameterSpec.point({
     required this.id,
     required this.label,
+    this.restsAt = paperMiddle,
     this.ownWords = false,
   }) : defaultValue = 0,
        minimum = 0,
        _maximum = 0,
+       holds = false,
        unit = EffectParameterUnit.point,
        choices = const [];
 
@@ -210,6 +228,8 @@ class EffectParameterSpec {
   }) : defaultValue = 0,
        minimum = 0,
        _maximum = 0,
+       restsAt = paperMiddle,
+       holds = false,
        unit = EffectParameterUnit.layer,
        choices = const [];
 
@@ -219,6 +239,8 @@ class EffectParameterSpec {
     : defaultValue = 0,
       minimum = 0,
       _maximum = 0,
+      restsAt = paperMiddle,
+      holds = false,
       unit = EffectParameterUnit.path,
       choices = const [],
       ownWords = false;
@@ -228,6 +250,8 @@ class EffectParameterSpec {
     : defaultValue = 0,
       minimum = 0,
       _maximum = 0,
+      restsAt = paperMiddle,
+      holds = false,
       unit = EffectParameterUnit.command,
       choices = const [],
       ownWords = false;
@@ -239,6 +263,13 @@ class EffectParameterSpec {
   final double? _maximum;
   final EffectParameterUnit unit;
 
+  /// Where a point stands while no key puts it anywhere.
+  ///
+  /// 🗣️08-07: 「위치는 기본값으로 — 기본 트랜스폼 fx 의 위치 기준, 늘 하던 대로
+  /// 공통된 거 사용」 — the paper's middle, but where the two of one effect
+  /// would lie on each other there: a gradient's begin at After Effects' own.
+  final PaperShare restsAt;
+
   /// Whether [label] is its maker's own word, which no table translates
   /// ([EffectChoice.ownWords]) — a plugin's parameter.
   final bool ownWords;
@@ -249,10 +280,10 @@ class EffectParameterSpec {
   /// The largest value — a menu's last word.
   double get maximum => _maximum ?? (choices.length - 1).toDouble();
 
-  /// Whether the value steps from key to key: nothing lies between two of a
-  /// menu's words, nor between on and off.
-  bool get _steps =>
-      unit == EffectParameterUnit.choice || unit == EffectParameterUnit.flag;
+  /// Whether the value stands from a key to the next: nothing lies between
+  /// two of a menu's words, nor between on and off — nor between two speeds
+  /// After Effects runs by ([EffectKind.running]).
+  final bool holds;
 
   /// Whether it holds a number, its keys a number's
   /// ([LayerEffect.parameters]) — every unit but the ones whose value is
@@ -284,12 +315,12 @@ class EffectParameterSpec {
       'Position does, over LayerEffect.points, a path in maskPathKeySpace, '
       'over LayerEffect.paths, and a row and a command not at all.',
     );
-    return _steps ? menuKeySpace : doubleKeySpace;
+    return holds ? menuKeySpace : doubleKeySpace;
   }
 
   /// How a key made on this lane leaves — a step's holds, so its mark says
   /// the step [keySpace] takes; null where a key leaves as it always has.
-  KeyExit? get keyExit => _steps ? KeyExit.hold : null;
+  KeyExit? get keyExit => holds ? KeyExit.hold : null;
 
   double clamp(double value) => value.clamp(minimum, maximum).toDouble();
 }

@@ -15,11 +15,13 @@ import 'package:anicel/src/services/composite_effect_paint.dart'
 
 import '../helpers/a_row_laid_on_the_engine.dart';
 
-/// 🚨fx Change Color and Change to Color are written twice — the engine's
-/// `change.wgsl` over a picture, `ColorChange.through` over the one pixel
-/// the eyedropper reads — in integers, from the same words: the byte the
-/// one lays is the byte the other reads, for every way a colour is chosen
-/// and changed (the-fx-list-grows-on-its-laid-floor, 유저 2026-12-22).
+/// 🚨fx Change Color, Change to Color and Leave Color are written twice — the
+/// engine's `change.wgsl` over a picture, `ColorChange.through` over the one
+/// pixel the eyedropper reads —, and so are Color Balance (HLS) and what
+/// Invert turns over in HLS (`hls.wgsl`, `HlsChange.through`): in integers,
+/// from the same words, the byte the one lays is the byte the other reads,
+/// for every way a colour is chosen and changed
+/// (the-fx-list-grows-on-its-laid-floor, 유저 2026-12-22).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -64,6 +66,56 @@ void main() {
   }
 
   final changes = <String, (EffectKind, Map<String, double>)>{
+    'moved in HLS': (EffectKind.colorBalanceHls, {
+      'hlsHue': 77,
+      'hlsLightness': -31,
+      'hlsSaturation': 23,
+    }),
+    'lightened and dulled in HLS': (EffectKind.colorBalanceHls, {
+      'hlsHue': -163,
+      'hlsLightness': 13,
+      'hlsSaturation': -57,
+    }),
+    'all of an HLS turned over': (EffectKind.invert, {
+      'invertChannel': 4,
+      'invertBlend': 13,
+    }),
+    'a grey by its colour': (EffectKind.blackAndWhite, {
+      'greyCyans': -120,
+      'greyMagentas': 260,
+    }),
+    'a grey laid in a hue': (EffectKind.blackAndWhite, {'greyIsTinted': 1}),
+    'through a glass': (EffectKind.photoFilter, {
+      'photoFilterGlass': 5,
+      'photoFilterDensity': 80,
+      'preserveLuminosity': 0,
+    }),
+    'through a glass, as bright': (EffectKind.photoFilter, {
+      'photoFilterGlass': 20,
+      'photoFilterDensity': 70,
+    }),
+    'its weak colours stronger': (EffectKind.vibrance, {
+      'vibranceAmount': 80,
+      'vibranceSaturation': 25,
+    }),
+    'its strong colours weaker': (EffectKind.vibrance, {
+      'vibranceAmount': -70,
+      'vibranceSaturation': -30,
+    }),
+    'cut to black and white': (EffectKind.threshold, {}),
+    'cut to levels': (EffectKind.posterize, {'posterizeLevel': 9}),
+    'its channels what it is as a whole': (EffectKind.shiftChannels, {
+      'takeRedFrom': 5,
+      'takeGreenFrom': 7,
+      'takeBlueFrom': 6,
+    }),
+    'its channels others and how bright it is': (EffectKind.shiftChannels, {
+      'takeRedFrom': 4,
+      'takeGreenFrom': 0,
+      'takeBlueFrom': 1,
+    }),
+    'a hue turned over': (EffectKind.invert, {'invertChannel': 5}),
+    'a saturation turned over': (EffectKind.invert, {'invertChannel': 7}),
     'turned by red, green and blue': (EffectKind.changeColor, {
       'hueTransform': 77,
       'colorToChange': 0xFFCC4D33 + 0.0,
@@ -89,6 +141,18 @@ void main() {
       'colorToChange': 0xFF11C0A0 + 0.0,
       'matchingSoftness': 100,
       'matchColors': 2,
+    }),
+    'all but one colour greyed': (EffectKind.leaveColor, {
+      'amountToDecolor': 100,
+      'colorToLeave': 0xFFCC4D33 + 0.0,
+      'edgeSoftness': 40,
+    }),
+    'all but one hue half greyed': (EffectKind.leaveColor, {
+      'amountToDecolor': 53,
+      'colorToLeave': 0xFF3366E6 + 0.0,
+      'leaveTolerance': 22,
+      'edgeSoftness': 60,
+      'matchColors': 1,
     }),
     'a hue set': (EffectKind.changeToColor, {
       'changeFrom': 0xFFCC4D33 + 0.0,
@@ -141,6 +205,7 @@ void main() {
         for (var at = 0; at < laid.length; at += 4) {
           final read = pixelThroughChain(
             [effect],
+            on: (paper: cel.canvasSize, x: at ~/ 4 % side, y: at ~/ 4 ~/ side),
             red: was[at],
             green: was[at + 1],
             blue: was[at + 2],

@@ -31,17 +31,17 @@ import '../../helpers/a_lane_key_picked.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/timeline_host.dart';
 
-/// **The camera's zoom, its ease pulled under zero by the hand** (card
+/// **The camera's scale, its ease pulled under zero by the hand** (card
 /// a-camera-ease-pulled-under-zero-breaks-the-cut, 2026-12-20).
 ///
 /// A handle may bend its segment past both its keys, and a layer's scale
-/// past zero is its flip. A camera has no such zoom: it stands at the least
-/// one ([CameraPose.minZoom]), and the ease keeps the shape it was pulled
+/// past zero is its flip. A camera has no such one: it stands at the least
+/// ([CameraPose.leastScale]), and the ease keeps the shape it was pulled
 /// to. ↩️The frames between threw instead, and the cut was not drawn.
 void main() {
   tearDown(debugClearValueControlPointers);
 
-  testWidgets('🚨the zoom\'s handle pulled far under its key leaves the cut a '
+  testWidgets('🚨the scale\'s handle pulled far under its key leaves the cut a '
       'camera at every frame, under the hand and let go of; an undo brings '
       'the ease back', (tester) async {
     final s = await pumpTimelineHost(
@@ -78,11 +78,11 @@ void main() {
 
     KeyExit leaving() =>
         s.requireActiveCut.camera.track.scale.keyAt(0)!.outgoing;
-    List<double> zooms() => [
+    List<double> scales() => [
       for (var frame = 0; frame <= 8; frame += 1)
-        s.camera.cameraPoseAtFrame(frame).zoom,
+        s.camera.cameraPoseAtFrame(frame).scale,
     ];
-    final eased = zooms();
+    final eased = scales();
     expect(eased.reduce(min), 0.1, reason: '⛔premise: no swing yet');
 
     final gesture = await tester.startGesture(
@@ -100,13 +100,13 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expect((leaving() as EaseSide).speed, lessThan(-1));
-    expect(zooms().reduce(min), CameraPose.minZoom);
-    expect([zooms().first, zooms().last], [0.1, 1]);
+    expect(scales().reduce(min), CameraPose.leastScale);
+    expect([scales().first, scales().last], [0.1, 1]);
 
     s.undo();
     await tester.pumpAndSettle();
     expect(leaving(), const EaseSide());
-    expect(zooms(), eased);
+    expect(scales(), eased);
   });
 }
 
@@ -115,8 +115,8 @@ const _camera = LayerId('camera');
 Project _project() {
   final camera = CutCamera(
     keyframes: {
-      for (final (frame, zoom) in const [(0, 0.1), (8, 1.0)])
-        frame: CameraPose(center: CanvasPoint(x: 320, y: 180), zoom: zoom),
+      for (final (frame, scale) in const [(0, 0.1), (8, 1.0)])
+        frame: CameraPose(center: CanvasPoint(x: 320, y: 180), scale: scale),
     },
   );
   final scale = camera.track.scale;

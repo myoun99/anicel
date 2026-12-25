@@ -392,6 +392,32 @@ void main() {
         );
       });
 
+      test('a neighbour that stood off the cut keeps that gap with the hole', () {
+        final repository = ProjectRepository(
+          initialProject: _project(
+            tracks: [
+              _track(
+                id: 'track-1',
+                cuts: [
+                  _cut(id: 'cut-a', name: 'A', duration: 4),
+                  _cut(id: 'cut-b', name: 'B', duration: 6, leadingGap: 2),
+                  _cut(id: 'cut-c', name: 'C', duration: 3, leadingGap: 5),
+                ],
+              ),
+            ],
+          ),
+        );
+        expect(startFramesOf(repository), [0, 6, 17]);
+
+        DeleteCutCommand(
+          repository: repository,
+          editingSession: EditingSessionState(activeCutId: const CutId('cut-a')),
+          cutId: const CutId('cut-b'),
+        ).execute();
+
+        expect(startFramesOf(repository), [0, 17]);
+      });
+
       test('deleting the LAST cut holds the movie end line still', () {
         final repository = ProjectRepository(
           initialProject: _project(
@@ -458,6 +484,34 @@ void main() {
 
         // Not "the cuts are back" — the GAPS are back, which is the part a
         // subtract-it-again undo would get wrong.
+        expect(repository.requireProject(), before);
+      });
+
+      test('undo gives the movie its own tail back when the LAST cut comes '
+          'back', () {
+        final repository = ProjectRepository(
+          initialProject: _project(
+            tracks: [
+              _track(
+                id: 'track-1',
+                cuts: [
+                  _cut(id: 'cut-a', name: 'A', duration: 4),
+                  _cut(id: 'cut-b', name: 'B', duration: 6),
+                ],
+              ),
+            ],
+          ).copyWith(trailingFrames: 3),
+        );
+        final before = repository.requireProject();
+        final command = DeleteCutCommand(
+          repository: repository,
+          editingSession: EditingSessionState(activeCutId: const CutId('cut-a')),
+          cutId: const CutId('cut-b'),
+        )..execute();
+        expect(repository.requireProject().trailingFrames, 9, reason: '⛔전제');
+
+        command.undo();
+
         expect(repository.requireProject(), before);
       });
     });
@@ -574,6 +628,40 @@ void main() {
       reason: 'LIVENESS: a film that falls short is topped up',
     );
   });
+
+  // 🔬a-cut-hand-still-walks-every-cut-of-a-long-film (검증/서피스,
+  // 2026-12-24): every write settles the whole project, and a cut went out
+  // in four of them, back in in four.
+  test('🚨a cut goes out in one write, and comes back in one', () {
+    final repository = _CountingRepository(
+      initialProject: _project(
+        tracks: [
+          _track(
+            id: 'track-1',
+            cuts: [
+              _cut(id: 'cut-a', name: 'A', duration: 4),
+              _cut(id: 'cut-b', name: 'B', duration: 6, leadingGap: 2),
+              _cut(id: 'cut-c', name: 'C', duration: 3),
+            ],
+          ),
+        ],
+      ),
+    );
+    final before = repository.requireProject();
+    final command = DeleteCutCommand(
+      repository: repository,
+      editingSession: EditingSessionState(activeCutId: const CutId('cut-a')),
+      cutId: const CutId('cut-b'),
+    );
+
+    command.execute();
+    expect(repository.writes, 1);
+    expect(cutIdsOf(repository), ['cut-a', 'cut-c'], reason: '⛔전제');
+
+    command.undo();
+    expect(repository.writes, 2);
+    expect(repository.requireProject(), before);
+  });
 }
 
 Project _project({List<Track>? tracks}) {
@@ -610,4 +698,17 @@ Cut _cut({
     leadingGapFrames: leadingGap,
     canvasSize: const CanvasSize(width: 1280, height: 720),
   );
+}
+
+/// A repository that counts its writes.
+class _CountingRepository extends ProjectRepository {
+  _CountingRepository({super.initialProject});
+
+  int writes = 0;
+
+  @override
+  void updateProject(Project Function(Project project) update) {
+    writes += 1;
+    super.updateProject(update);
+  }
 }

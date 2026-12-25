@@ -6,8 +6,8 @@ import 'package:anicel/src/core/alike_maths.dart';
 
 import '../helpers/pinned_fingerprints.dart';
 
-/// The sine, cosine and exponential the app hands the engine are msun's,
-/// the same to the last bit on every device (board
+/// The sine, cosine, exponential and logarithm the app hands the engine are
+/// msun's, the same to the last bit on every device (board
 /// `linux-libm-hands-the-engine-other-last-bits`): within an ulp of the
 /// device's own here, and pinned bit for bit in the one ledger, so a device
 /// that rounded them otherwise fails by name.
@@ -25,6 +25,27 @@ void main() {
     for (final x in _powers()) {
       expect(_ulpsApart(alikeExp(x), math.exp(x)), lessThanOrEqualTo(1),
           reason: 'exp($x)');
+    }
+  });
+
+  test('a logarithm lies within an ulp of the device\'s own', () {
+    for (final x in _wholes()) {
+      expect(_ulpsApart(alikeLog(x), math.log(x)), lessThanOrEqualTo(1),
+          reason: 'log($x)');
+    }
+  });
+
+  test('a power is near the device\'s own, and itself where it changes '
+      'nothing', () {
+    for (final x in [1e-9, 0.01, 0.5, 0.999, 3.0, 1e6]) {
+      for (final power in [0.1, 1 / 2.4, 2.4, 7.0]) {
+        final own = math.pow(x, power);
+        expect(alikePower(x, power), closeTo(own, own * 1e-13),
+            reason: '$x to the $power');
+      }
+      expect(alikePower(x, 1), x);
+      expect(alikePower(1, x), 1);
+      expect(alikePower(0, x), 0);
     }
   });
 
@@ -50,6 +71,14 @@ void main() {
     expect(alikeExp(1000), double.infinity);
     expect(alikeExp(double.negativeInfinity), 0);
     expect(alikeExp(-1000), 0);
+    expect(_bitsOf(alikeLog(1)), _bitsOf(0.0));
+    for (final none in [0.0, -0.0]) {
+      expect(alikeLog(none), double.negativeInfinity);
+    }
+    expect(alikeLog(double.infinity), double.infinity);
+    for (final below in [-1.0, double.negativeInfinity, double.nan]) {
+      expect(alikeLog(below), isNaN);
+    }
   });
 
   test('they are the pinned bits', () {
@@ -66,6 +95,35 @@ void main() {
       pinnedFingerprint('values/alike-maths'),
     );
   });
+
+  test('a logarithm is the pinned bits', () {
+    final values = [for (final x in _wholes()) alikeLog(x)];
+    final bytes = ByteData(values.length * 8);
+    for (final (index, value) in values.indexed) {
+      bytes.setFloat64(index * 8, value, Endian.little);
+    }
+    expect(
+      fingerprintHex(bytes.buffer.asUint8List()),
+      pinnedFingerprint('values/alike-log'),
+    );
+  });
+}
+
+/// Every share of a byte, and from the least there is to the most by
+/// powers of 3, the ones about 1 and √2 where the reduction turns.
+Iterable<double> _wholes() sync* {
+  for (var byte = 1; byte <= 510; byte += 1) {
+    yield byte / 255;
+  }
+  for (var x = 5e-324; x < double.infinity; x *= 3) {
+    yield x;
+  }
+  for (final about in [1.0, math.sqrt2, math.sqrt1_2]) {
+    for (final off in [1e-15, 1e-9, 1e-3]) {
+      yield about * (1 - off);
+      yield about * (1 + off);
+    }
+  }
 }
 
 /// Radians every way the app turns: -100 to 100 by a 64th, -720° to 720° by

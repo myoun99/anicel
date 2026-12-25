@@ -63,14 +63,15 @@ FillRow fillRow(
 }) => (cel: cel, opacity: opacity, placement: placement);
 
 /// What a fill reads of a frame of [rows], bottom first, on a page of
-/// [canvasSize] that paints no paper — the door [fillRangeAt] asks
-/// ([FillPictureOver]) — in the canvas's space, or [space]'s: the engine's
-/// own picture ([fillPictureOf]), of rows named here as a canvas names
-/// them. A file using it opens the engine first (`opensTheEnginesScreens`).
+/// [canvasSize] that paints no paper — what [fillRangeAt] asks
+/// ([FillReads]) — in the canvas's space, or [space]'s: where the frame
+/// draws ([fillDrawnOf]) and the engine's own picture of it
+/// ([fillPictureOf]), of rows named here as a canvas names them. A file
+/// using it opens the engine first (`opensTheEnginesScreens`).
 ///
 /// ⚠️WHICH rows a canvas reads, and that it paints no paper, are the
-/// canvas's own (`fillPictureOver`): pinned on a session, not here.
-FillPictureOver fillPictureOfRows(
+/// canvas's own (`fillReadsOf`): pinned on a session, not here.
+FillReads fillReadsOfRows(
   List<FillRow> rows, {
   required CanvasSize canvasSize,
   LayerPlacement? space,
@@ -84,33 +85,29 @@ FillPictureOver fillPictureOfRows(
   );
 
   final cels = {for (final (at, row) in rows.indexed) keyOf(at): row.cel};
-  return (box) {
-    final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
-    return fillPictureOf(
-      stackedFrameOf(
-        [
-          for (final (at, row) in rows.indexed)
-            CompositeLeaf<CanvasStackRow>(
-              CanvasLayerImageRequest(
-                frameKey: keyOf(at),
-                opacity: row.opacity,
-                placement: row.placement,
-              ),
-            ),
-        ],
-        page: (
-          canvasSize: canvasSize,
-          pasteboardReach: PasteboardReach.whole,
-          paintPaper: false,
-          paperBackground: ProjectBackground.defaultBackground,
-          look: null,
+  final frame = stackedFrameOf(
+    [
+      for (final (at, row) in rows.indexed)
+        CompositeLeaf<CanvasStackRow>(
+          CanvasLayerImageRequest(
+            frameKey: keyOf(at),
+            opacity: row.opacity,
+            placement: row.placement,
+          ),
         ),
-        surfaceOf: (cel) => cels[cel],
-      ),
-      composite,
-      letters,
-      box,
-      space: space,
-    );
-  };
+    ],
+    page: (
+      canvasSize: canvasSize,
+      pasteboardReach: PasteboardReach.whole,
+      paintPaper: false,
+      paperBackground: ProjectBackground.defaultBackground,
+      look: null,
+    ),
+    surfaceOf: (cel) => cels[cel],
+  );
+  final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
+  return (
+    drawn: fillDrawnOf(frame, letters, space: space),
+    over: (box) => fillPictureOf(frame, composite, letters, box, space: space),
+  );
 }

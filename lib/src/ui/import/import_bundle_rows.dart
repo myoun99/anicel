@@ -99,22 +99,48 @@ final class _BundleRowsOfTheWindow extends _RowsOfTheirOwn {
     ImportBundleKind.media => AppText.strings.panelMedia,
   };
 
+  /// The size of the cut [bundle] makes ([sizeOfABundlesCut]), as far as its
+  /// pictures are measured.
+  CanvasSize? cutSizeOf(ImportBundle bundle) => sizeOfABundlesCut(
+    rowsIn(bundle).map(_window._bundledPicturesOf).nonNulls,
+  );
+
   // -- what its line says and does -----------------------------------------
+
+  /// [newCut], with the size it is made at once each of [bundle]'s pictures
+  /// is measured — a word that changed as they are would say sizes the cut
+  /// does not get.
+  String _ofItsSize(ImportBundle bundle, String newCut) {
+    final measured = rowsIn(bundle).every(
+      (key) =>
+          _window._bundledPicturesOf(key) == null ||
+          _window._pictureSizeRead(normalizedMediaPath(key)),
+    );
+    final size = measured ? cutSizeOf(bundle) : null;
+    return size == null ? newCut : madeAt(newCut, size);
+  }
+
+  static String madeAt(String newCut, CanvasSize size) =>
+      '$newCut · ${pixelSizeLabel(size.width, size.height)}';
 
   String _intoOf(ImportBundle bundle, _BundlesOwnCut cut) {
     final strings = AppText.strings;
-    final name = bundle.name;
     return switch (bundle.kind) {
       ImportBundleKind.cut => switch (cut.own) {
         final there? => _window._sheetRows.seats.existing(there),
-        null when cut.name.isEmpty => strings.imIntoNewCut,
-        null => strings.imIntoNewCutOf(cut.name),
+        null => _ofItsSize(
+          bundle,
+          cut.name.isEmpty
+              ? strings.imIntoNewCut
+              : strings.imIntoNewCutOf(cut.name),
+        ),
       },
       ImportBundleKind.newProject => _kindLabel(bundle.kind),
-      ImportBundleKind.folder when name.isEmpty => strings.imIntoCutsNewFolder,
-      ImportBundleKind.folder => strings.imIntoCutsFolder(name),
-      ImportBundleKind.media when name.isEmpty => strings.imIntoMediaNewFolder,
-      ImportBundleKind.media => strings.imIntoMediaFolder(name),
+      // Its line says the folder's name. ↩️Said here too, the word was cut
+      // short in every language, however wide the window (검증/메인PC
+      // 2026-12-24 on I-233).
+      ImportBundleKind.folder => strings.imIntoCutsNewFolder,
+      ImportBundleKind.media => strings.imIntoMediaNewFolder,
     };
   }
 

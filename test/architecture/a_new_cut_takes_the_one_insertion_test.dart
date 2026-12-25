@@ -66,7 +66,7 @@ void main() {
     expect(command, contains('projectWithCutTakenOut('));
   });
 
-  // ↩️I-150: a duplicate put its cut in with a bare `insertCut`, and pushed
+  // ↩️I-150: a duplicate put its cut in with a bare insert, and pushed
   // the cuts behind it with room to spare — the paste it now shares would
   // have done the same.
   test('and 동기컷 생성 goes through it (I-150-Q3)', () {
@@ -82,6 +82,6 @@ void main() {
       'lib/src/services/commands/duplicate_cut_command.dart',
     ).readAsStringSync();
     expect(command, contains('CutInsertion('));
-    expect(command, isNot(contains('.insertCut(')));
+    expect(command, isNot(contains('.addCut(')));
   });
 }

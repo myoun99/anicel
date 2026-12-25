@@ -26,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../helpers/an_effect_sampled.dart';
+import '../helpers/shown_everywhere.dart';
 
 /// A MASK CUTS THE PICTURE BEFORE ITS CHAIN RUNS (fx-masks-and-mattes,
 /// 🗣️유저 2026-12-18 「늘 맨 앞(AE 와 같게)」): what each of them leaves of a
@@ -86,6 +87,7 @@ void main() {
           nodes,
           hold: hold,
           paper: canvas.canvasRect,
+          shows: shownEverywhere,
           letters: letters,
           plugins: apart,
         );

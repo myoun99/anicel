@@ -2206,7 +2206,6 @@ class _FillSettings extends StatelessWidget {
         SettingsSwitchRow(
           tileKey: const ValueKey<String>('fill-extend-beyond-canvas-switch'),
           label: AppText.strings.brFillBeyondCanvas,
-          help: AppText.strings.brOpenRegionsRefuse,
           value: options.extendBeyondCanvas,
           onChanged: (value) =>
               onChanged(options.copyWith(extendBeyondCanvas: value)),

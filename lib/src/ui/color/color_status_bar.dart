@@ -141,9 +141,9 @@ class _ColorStatusBarState extends State<ColorStatusBar> {
           // Three digits, always — the cell holds its width at 5 and at
           // 255 so the next label never shifts.
           width: width,
-          // Typed on the number pad under it, as every number is
-          // ([NumberPadCell]) — 🗣️F-683 (유저 2026-12-10): 「컬러패널의 RGB
-          // 숫자로 입력하는것도 넘버패드 띄우도록」. ↩️The readout turned into
+          // Typed on the number pad under it ([NumberPadCell]) — 🗣️F-683
+          // (유저 2026-12-10): 「컬러패널의 RGB 숫자로 입력하는것도 넘버패드
+          // 띄우도록」. ↩️The readout turned into
           // a field in its place, the keyboard up at once.
           child: NumberPadCell(
             keyValue: 'color-status-${label.toLowerCase()}',

@@ -1,5 +1,5 @@
 // The shared functions run on what a test hands in — the GPU half of
-// `tests.rs`, appended there to wide.wgsl, resample.wgsl and
+// `tests.rs`, appended there to wide.wgsl, isqrt.wgsl, resample.wgsl and
 // premultiply.wgsl.
 //
 // `run_wide`: a case is six words — what to run, a and b as two words
@@ -33,6 +33,7 @@ const RUN_WALK: u32 = 16u;
 const RUN_DIV_FLOOR: u32 = 17u;
 const RUN_ISQRT: u32 = 18u;
 const RUN_BY_U32: u32 = 19u;
+const RUN_ROOT: u32 = 20u;
 
 fn low(a: Wide) -> Wide128 {
   return Wide128(a, 0u, 0u);
@@ -100,6 +101,9 @@ fn run_wide(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     case RUN_ISQRT: {
       out = Wide128(wide_isqrt(a), 0u, 0u, 0u);
+    }
+    case RUN_ROOT: {
+      out = Wide128(isqrt_round(a.x), 0u, 0u, 0u);
     }
     case RUN_LESS: {
       out = Wide128(flag(wide_less(a, b)), flag(wide_below(a, b)), 0u, 0u);

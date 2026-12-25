@@ -36,17 +36,23 @@ void main() {
     expectEveryEntrySaysWhy(_notAnotherInFlight);
   });
 
-  test('the scan sees a planted map by its field, and not one in a '
-      'comment', () {
+  test('the scan sees a planted map by its field, over as many lines as it '
+      'takes, and not one in a comment', () {
     const planted = '''
 final Map<int, Future<void>> _opening = {};
 final _decoding = <String, Future<int?>>{};
 // final Map<int, Future<void>> _said = {};
 final Map<int, int> _counts = {};
+final Map<
+  String,
+  ({int Function() bytes, Future<void> landed})
+>
+_onTheWay = {};
 ''';
     expect(_mapsOfFutures('planted.dart', planted), [
       'planted.dart: _opening',
       'planted.dart: _decoding',
+      'planted.dart: _onTheWay',
     ]);
   });
 }
@@ -75,11 +81,22 @@ const _notAnotherInFlight = <String, String>{
 };
 
 /// Each map of futures [source] declares, by `path: field`, comments apart.
-List<String> _mapsOfFutures(String path, String source) => [
-  for (final line in source.split('\n'))
-    if (!line.trimLeft().startsWith('//') && _mapOfFutures.hasMatch(line))
-      '$path: ${_field.firstMatch(line)?.group(1)}',
-];
+///
+/// ⚠️A declaration is read whole, over as many lines as it takes: read line
+/// by line, a type grown past one line went out of sight with its map still
+/// there (12-24, `_heldOnTheWay`).
+List<String> _mapsOfFutures(String path, String source) {
+  final code = source
+      .split('\n')
+      .where((line) => !line.trimLeft().startsWith('//'))
+      .join('\n');
+  return [
+    for (final map in _mapOfFutures.allMatches(code))
+      '$path: ${map.namedGroup('typed') ?? map.namedGroup('literal')}',
+  ];
+}
 
-final _mapOfFutures = RegExp(r'Map<[^;]*,\s*Future<|<[^<;]*,\s*Future<.*>\{');
-final _field = RegExp(r'(\w+)\s*=');
+final _mapOfFutures = RegExp(
+  r'Map<[^;=]*,\s*Future<[^;=]*>\s*(?<typed>\w+)\s*=|'
+  r'(?<literal>\w+)\s*=\s*<[^<;]*,\s*Future<[^;]*?>\{',
+);

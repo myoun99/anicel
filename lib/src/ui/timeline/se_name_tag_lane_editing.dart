@@ -293,7 +293,7 @@ SeNameTag? seNameTagWithGroupReset(
   if (frames.isEmpty) {
     return null;
   }
-  const fresh = SeNameTag();
+  final fresh = tag.fresh;
   final keys = tag.track ?? SeNameTagTrack.empty();
   PropertyTrack<T> keyed<T>(
     PropertyTrack<T> lane,

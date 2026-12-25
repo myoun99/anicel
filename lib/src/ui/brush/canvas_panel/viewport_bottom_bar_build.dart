@@ -419,7 +419,10 @@ class _BottomBarBuild {
     // and nothing is scaled.
     return FittedBox(
       fit: BoxFit.scaleDown,
-      child: SizedBox(height: constraints.maxHeight, child: row),
+      child: SizedBox(
+        height: constraints.maxHeight,
+        child: PressStrip(child: row),
+      ),
     );
   }
 

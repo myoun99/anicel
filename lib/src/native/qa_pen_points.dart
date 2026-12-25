@@ -56,6 +56,9 @@ external int _passed();
 @Native<Size Function(Pointer<Uint64>, Size)>(symbol: 'qa_pen_points_lost')
 external int _lost(Pointer<Uint64> out, int room);
 
+@Native<Size Function(Pointer<Uint64>, Size)>(symbol: 'qa_pen_points_placed')
+external int _placed(Pointer<Uint64> out, int room);
+
 /// THE POINTS THE OS SAW (H56) — the book a platform's reader writes each
 /// message's points into before Flutter hears of the message, read here by
 /// the point the message's datum is handed at.
@@ -174,19 +177,39 @@ abstract final class QaPenPoints {
   /// — each a stretch of a line the OS saw and no stroke got (H59 법 A:
   /// counted first). The book itself keeps every point a reader writes.
   static ({int full, int unread}) get lost {
+    final [full, unread] = _counts(_lost, _losses);
+    return (full: full, unread: unread);
+  }
+
+  /// How many points the app took, by who told their place (points.rs
+  /// `Placed`): the OS itself, a [finer] teller within a pixel of the OS's
+  /// — or one [refused], further from it than that, and the point left at
+  /// the OS's (F-749: a line through whole pixels is a staircase, and a
+  /// device whose every finer place is refused draws one yet).
+  static ({int byTheOs, int finer, int refused}) get placed {
+    final [byTheOs, finer, refused] = _counts(_placed, _placers);
+    return (byTheOs: byTheOs, finer: finer, refused: refused);
+  }
+
+  /// The ways a message's points are lost (points.rs `LOSSES`), and the
+  /// tellers of a point's place (`PLACERS`).
+  static const int _losses = 2;
+  static const int _placers = 3;
+
+  /// The [many] counts [read] writes — none while a test plays the book.
+  static List<int> _counts(
+    int Function(Pointer<Uint64> out, int room) read,
+    int many,
+  ) {
     if (debugTake != null) {
-      return (full: 0, unread: 0);
+      return List.filled(many, 0);
     }
-    final out = malloc<Uint64>(_losses);
+    final out = malloc<Uint64>(many);
     try {
-      final count = _lost(out, _losses);
-      int at(int why) => why < count ? out[why] : 0;
-      return (full: at(0), unread: at(1));
+      final count = read(out, many);
+      return List.generate(many, (at) => at < count ? out[at] : 0);
     } finally {
       malloc.free(out);
     }
   }
-
-  /// The ways a message's points are lost (points.rs `LOSSES`).
-  static const int _losses = 2;
 }

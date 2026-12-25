@@ -239,7 +239,10 @@ void main() {
     });
 
     /// A run of five frames showing cut `a`, frame for frame.
-    PlayingDemand playing({int Function(Duration)? lead}) => PlayingDemand(
+    PlayingDemand playing({
+      int Function(Duration)? lead,
+      int Function(int frame)? alikeTo,
+    }) => PlayingDemand(
       lap: const PlaybackLap.whole(5),
       loops: () => loops,
       playhead: () => playhead,
@@ -250,8 +253,22 @@ void main() {
         ghosts: FrameGhosts.none,
       )],
       playlistFrameOf: (cutId, frameIndex) => cutId == a ? frameIndex : null,
+      alikeTo: alikeTo,
       lead: lead,
     );
+
+    test('the frames on from a step that show what it does are counted to '
+        'where that changes, and no further than the lap\'s end', () {
+      playhead = 3;
+      // The first two frames are one picture; the third is held past the end.
+      final demand = playing(alikeTo: (frame) => frame < 2 ? 2 : 9);
+      expect(
+        [for (var step = 0; step < 5; step += 1) demand.alikeFrom(step)],
+        [2, 1, 2, 1, 3],
+        reason: 'frames 3, 4, 0, 1, 2',
+      );
+      expect(playing().alikeFrom(0), 1, reason: 'nothing more is known');
+    });
 
     test('a run that loops wants a lap from the playhead, round to the '
         'frame behind it', () {

@@ -238,7 +238,7 @@ void main() {
         layerId: const LayerId('anew-second-cut-layer'),
         canvasSize: first.canvasSize,
       );
-      session.repository.insertCut(trackId: session.activeTrack.id, cut: second);
+      session.repository.addCut(trackId: session.activeTrack.id, cut: second);
       session.selectCut(second.id);
       expect(middleOf(session, first.id, row), redPixel, reason: 'premise');
 

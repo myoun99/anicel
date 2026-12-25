@@ -17,8 +17,9 @@
 
 use super::{Dispatch, GROUP, Held};
 
-/// The box law every blur of box passes runs: box.wgsl's `blur_mean` and
-/// `blur_slide`, and the `BoxPass` it reads.
+/// The box law every blur of box passes runs — fx Fast Box Blur's too
+/// (`boxed`): box.wgsl's `blur_mean` and `blur_slide`, and the `BoxPass` it
+/// reads.
 pub(crate) const BOX_WGSL: &str = include_str!("box.wgsl");
 /// A way's three passes in one dispatch, over strips in a workgroup's
 /// memory: three.wgsl's `blur_way`, for what includes it to load and store.
@@ -30,7 +31,7 @@ pub(crate) const PASS_WGSL: &str = include_str!("pass.wgsl");
 pub(crate) const PASS_WORDS: usize = 6;
 
 /// pass.wgsl's BLUR_RUN — the pixels one thread slides its sum along.
-const RUN: u32 = 64;
+pub(super) const RUN: u32 = 64;
 /// three.wgsl's BLUR_ROOM: the pixels a workgroup's strip holds.
 const ROOM: i32 = 1024;
 

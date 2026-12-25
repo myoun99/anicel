@@ -1946,7 +1946,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         _layout.addTab(tabId, toDockId: dockId);
       });
       _rail.ensureRailOpen(dockId);
-      _claimPanelIfFront(tabId, dockId);
+      _landed(tabId, dockId);
     }
   }
 
@@ -2033,6 +2033,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         _layout.addTab(tabId, toDockId: _defaultDockOf(tabId));
       });
       _rail.ensureRailOpen(_defaultDockOf(tabId));
+      _unfoldFor(tabId);
       return;
     }
     // An already-placed panel can still be out of sight — in a rail group
@@ -2042,6 +2043,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _mutatingLayout(() {
       _layout.selectTab(location.dockId, tabId);
     });
+    _unfoldFor(tabId);
     _panelFlash.flash(tabId);
   }
 
@@ -2274,10 +2276,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// [_claimPanelOf] for a door that PLACES a panel rather than fronting it
   /// — its tab dropped somewhere, the Panels list showing it again: the
   /// panel was the one in hand, and it is touched when it lands in front of
-  /// [dockId]. A tab added behind another is no panel brought forward.
-  void _claimPanelIfFront(String tabId, String dockId) {
+  /// [dockId], its group opened where it was folded ([_unfoldFor]). A tab
+  /// added behind another is no panel brought forward.
+  void _landed(String tabId, String dockId) {
     if (_layout.activeTabIn(dockId) == tabId) {
       _claimPanelOf(tabId);
+      _unfoldFor(tabId);
     }
   }
 
@@ -2291,7 +2295,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         insertIndex: insertIndex,
       );
     });
-    _claimPanelIfFront(data.tabId, dockId);
+    _landed(data.tabId, dockId);
   }
 
   /// One rail's COLUMN: every group the user has open on that side,
@@ -2405,14 +2409,45 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     );
   }
 
-  bool _bottomDockCollapsed = false;
+  /// The docks folded to their strip — the floating region and any group
+  /// of a rail alike (every-panel-folds-to-a-line, 유저 2026-12-24: 「아래의
+  /// 타임라인패널처럼 접기 버튼을 통해 한줄로 접는 기능」).
+  Set<String> _foldedDocks = {};
 
-  /// The floating region's fold — its chevron's one writer, which the key
-  /// presses too (I-40).
-  void _toggleRegionFolded() {
-    _rebuild(() => _bottomDockCollapsed = !_bottomDockCollapsed);
+  bool _isFolded(String dockId) => _foldedDocks.contains(dockId);
+
+  bool get _bottomDockCollapsed => _isFolded(EditorWorkspace.bottomGroupId);
+
+  /// [dockId]'s fold — its chevron's one writer.
+  void _toggleFolded(String dockId) {
+    _rebuild(() {
+      if (!_foldedDocks.remove(dockId)) {
+        _foldedDocks.add(dockId);
+      }
+    });
     _layoutPersistence.scheduleLayoutSave();
   }
+
+  /// [tabId]'s group opens where it is folded, the panel in front of it:
+  /// who presses a panel's tab, asks for it by name or puts it down there
+  /// asks to see it — and stays folded where the panel has a line of its
+  /// own to show there ([EditorPanelTab.collapsedExtent]), the timeline and
+  /// the conte.
+  ///
+  /// 🗣️every-panel-folds-to-a-line-Q1 = 1 (유저 2026-12-24): 「접기 단추를
+  /// 두고, 탭을 누르면 펴진다」.
+  void _unfoldFor(String tabId) {
+    final at = _layout.locateTab(tabId);
+    if (at != null &&
+        _isFolded(at.dockId) &&
+        _layout.activeTabIn(at.dockId) == tabId &&
+        _tabs.tabFor(tabId).collapsedExtent <= 0) {
+      _toggleFolded(at.dockId);
+    }
+  }
+
+  /// The floating region's, which the key presses too (I-40).
+  void _toggleRegionFolded() => _toggleFolded(EditorWorkspace.bottomGroupId);
 
   /// How far the floating region is pulled in from BOTH side edges, once
   /// somebody has SAID how far. Null means nobody has, and the default

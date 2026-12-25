@@ -40,7 +40,10 @@ BOARD="${2:-}"
 WHEN="${3:-start}"
 [ -n "$BOARD" ] || exit 0
 
-payload=$(cat)
+here=${BASH_SOURCE[0]%/*}
+[ "$here" != "${BASH_SOURCE[0]}" ] || here=.
+. "$here/hook_reads.sh"
+read_payload
 case "$payload" in
   *'"session_id"'*) ;;
   *) exit 0 ;;
@@ -63,7 +66,7 @@ if [ -z "$name" ]; then
   [ "$WHEN" = start ] || exit 0
   [ -e "$NAMES/.asked.$sid" ] && exit 0
   mkdir -p "$NAMES" 2>/dev/null && : > "$NAMES/.asked.$sid"
-  . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hook_says.sh"
+  . "$here/hook_says.sh"
   say_context UserPromptSubmit "📨 이 세션은 보드에 담당 이름을 등록하지 않았습니다 — 다른 세션이 이 세션 앞으로 남긴 전달을 받으려면 한 번 등록하세요:
   bash tool/run.sh board_me <담당 이름>   (예: 보드/인프라 · 공통 · 타임라인/콘티 · 캔버스 베이스 패널)
 등록하면 남기는 법도 그 명령이 알려 줍니다. 담당이 없는 세션이면 그대로 두면 됩니다. 이 안내는 다시 나오지 않습니다."
@@ -96,21 +99,26 @@ registered=$(stat -c %Y "$NAMES/$sid" 2>/dev/null) || registered=""
 machine="${COMPUTERNAME:-${HOSTNAME:-}}"
 machine="${machine//\\/\\\\}"
 machine="${machine//\"/\\\"}"
-text=$(
-  {
-    [ -n "$secret" ] && printf 'header = "Authorization: Bearer %s"\n' "$secret"
-    printf 'request = "POST"\nget\n'
-    printf 'data-urlencode = "to=%s"\n' "$quoted"
-    printf 'data-urlencode = "session=%s"\n' "${sid//\"/}"
-    printf 'data-urlencode = "machine=%s"\n' "$machine"
-    [ -n "$registered" ] && printf 'data-urlencode = "registered=%s"\n' "$registered"
-    printf 'data-urlencode = "when=%s"\n' "$WHEN"
-    printf 'url = "%s/letters/take"\n' "${BOARD%/}"
-  } | curl -s -f -m 5 -K - 2>/dev/null
-) || exit 0
+# One program, not a pipe of two shells beside it (hook_reads.sh says what a
+# program that starts costs).
+asks=
+[ -z "$secret" ] || asks="header = \"Authorization: Bearer $secret\"
+"
+asks+="request = \"POST\"
+get
+data-urlencode = \"to=$quoted\"
+data-urlencode = \"session=${sid//\"/}\"
+data-urlencode = \"machine=$machine\"
+"
+[ -z "$registered" ] || asks+="data-urlencode = \"registered=$registered\"
+"
+asks+="data-urlencode = \"when=$WHEN\"
+url = \"${BOARD%/}/letters/take\"
+"
+text=$(curl -s -f -m 5 -K - 2>/dev/null <<<"$asks") || exit 0
 [ -n "$text" ] || exit 0
 
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hook_says.sh"
+. "$here/hook_says.sh"
 if [ "$WHEN" = stop ]; then
   say_block "$text
 

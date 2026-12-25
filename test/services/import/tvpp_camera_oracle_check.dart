@@ -84,7 +84,7 @@ void main() {
         // The two apps count the turn opposite ways, and the app's zoom
         // is TVPaint's scale turned over (`planTvpCamera`).
         ((o['angle'] as num).toDouble(), -shown.rotationDegrees),
-        ((o['scale'] as num).toDouble(), 1 / shown.zoom),
+        ((o['scale'] as num).toDouble(), shown.scale),
       ]) {
         keyedWorst = math.max(keyedWorst, (want - got).abs());
       }

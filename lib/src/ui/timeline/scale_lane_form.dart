@@ -33,8 +33,8 @@ sealed class ScaleLaneForm {
   /// 의 사슬)** — 켜면 한 칸을 바꿀 때 다른 칸도 같은 비율로」 · 「이걸
   /// 트랜스폼등 fx에도 적용하고싶음」 — the ONE switch the transform tool's
   /// 「배율 연동」 is (`transform-fx-scale-x-y-Q1`, 유저 2026-10-07: 「Scale
-  /// 행에 사슬 버튼 — 변형 도구의 「배율 연동」과 한 스위치」). One zoom has
-  /// nothing to link.
+  /// 행에 사슬 버튼 — 변형 도구의 「배율 연동」과 한 스위치」). One scale
+  /// has nothing to link.
   CanvasPoint? typed(
     String input, {
     required CanvasPoint current,
@@ -50,19 +50,19 @@ sealed class ScaleLaneForm {
   bool get links;
 }
 
-/// The form [row]'s Scale takes: a camera's one zoom, every other row's
-/// two scales — asked by the lane that prints it and by the verb that
+/// The form [row]'s Scale takes: a camera's one scale, every other row's
+/// two — asked by the lane that prints it and by the verb that
 /// writes it, so the two cannot come to read one row two ways.
 ScaleLaneForm scaleLaneFormOf(Layer row) =>
-    row.kind == LayerKind.camera ? const OneZoom() : const TwoScales();
+    row.kind == LayerKind.camera ? const OneScale() : const TwoScales();
 
 /// Display percent per pixel of a scrub — the rate the lane has always
 /// scrubbed at.
 const double _percentPerPixel = 0.5;
 
-/// A CAMERA's scale: ONE zoom, above zero — `150%`.
-final class OneZoom extends ScaleLaneForm {
-  const OneZoom();
+/// A CAMERA's scale: ONE, above zero, how large its frame is — `150%`.
+final class OneScale extends ScaleLaneForm {
+  const OneScale();
 
   @override
   String label(CanvasPoint scale) =>

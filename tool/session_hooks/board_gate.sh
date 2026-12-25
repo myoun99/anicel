@@ -93,8 +93,28 @@ REPO="myoun99/anicel"
 #
 # 🚨백그라운드로 띄운다: 재컴파일은 10초쯤 걸리고, 턴이 그걸 기다릴
 # 이유가 없다.
-("$HERE/board_up.sh" "$MEM" >/dev/null 2>&1 &)
+if [ -z "${BOARD_GATE_INSIDE:-}" ]; then
+  ("$HERE/board_up.sh" "$MEM" >/dev/null 2>&1 &)
 
+  # 🚨A GATE THAT DID NOT FINISH SAYS SO (관제 2026-12-25). Claude Code ends a
+  # hook at its timeout (install.dart: 40 s) without a word, and a turn that
+  # was not looked at reads exactly like one with nothing wrong. ⇒ All that
+  # follows runs inside a limit of its own, short of that one, and whatever
+  # ends it but its own last line — the limit, an unset name — is said to
+  # the person and kept in .board_gate.log. ⛔Said, not a block: on a machine
+  # that busy the next turn's end would be held by the same thing.
+  # `BOARD_GATE_LIMIT` is board_gate_test.sh's.
+  limit="${BOARD_GATE_LIMIT:-33}"
+  BOARD_GATE_INSIDE=yes timeout "$limit" bash "$HERE/board_gate.sh" "$@"
+  ended=$?
+  if [ "$ended" -ne 0 ]; then
+    why="exit $ended"
+    [ "$ended" -eq 124 ] && why="${limit}초 안에 끝나지 않음"
+    printf '%(%F %T)T board_gate: %s\n' -1 "$why" >> "$MEM/.board_gate.log"
+    say_aside "🚨턴 끝의 보드 검사가 끝까지 돌지 못했습니다 ($why) — 이번 턴의 보드와 PR 은 검사되지 않았습니다."
+  fi
+  exit 0
+fi
 
 # --- 답할 수 없는 결정 카드가 남았나 --------------------------------------
 # 🚨2026-08-26, 유저: 「지금 답할것 질문이 자세하게 안써있고 **대답칸도 없어서**
@@ -129,17 +149,34 @@ boardComplaint=""
 # turn was held whichever way a session went (타임라인/콘티 stepped in it).
 # ⇒ The numbers go to the checker in ANICEL_OPEN_PRS, set ONLY when gh
 # answered: unset means 「nobody asked」, and the checker then calls no ack
-# dead. The red list further down is read off this same answer — one call
-# where there were two, inside a 15s hook timeout.
-# ⚠️Every row carries a mark, 「red」 or 「ok」, never an empty field: a tab
-# is IFS whitespace, so `read` would fold an empty middle field into the
-# title.
-openRows=""
+# dead. The red list and the ready list further down are read off this same
+# answer — one call where there were three.
+# ⚠️Every row carries both marks, 「red」 or 「ok」 and 「clean」 or 「held」,
+# never an empty field: a tab is IFS whitespace, so `read` would fold an
+# empty middle field into the title.
+#
+# 🚨A TURN'S END STARTS FEW PROGRAMS (2026-12-25, card fewer-programs-start-
+# while-a-game-is-up). This gate started about 380 at every turn's end of
+# every session, and took 32 s of its 40 s timeout on a busy machine — a
+# hook that times out does not complain, it does not run. Nearly all of it
+# was asked once for each of forty landings: the clock, a date read, and
+# the whole board (72 MB) twice. ⇒ Whatever is asked about every PR is
+# asked of the shell itself, or once for all of them.
+asked=""
+ready=""
+red=""
 if [ -x "$GH" ] && openRows=$("$GH" pr list --repo "$REPO" --state open --limit 100 \
-    --json number,title,statusCheckRollup \
-    --jq '.[] | "\(.number)\t\(if ([.statusCheckRollup[]? | (.conclusion // .state // "") | ascii_upcase | select(. == "FAILURE" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" or . == "ERROR")] | length > 0) then "red" else "ok" end)\t\(.title)"' \
+    --json number,title,statusCheckRollup,mergeStateStatus \
+    --jq '.[] | "\(.number)\t\(if ([.statusCheckRollup[]? | (.conclusion // .state // "") | ascii_upcase | select(. == "FAILURE" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" or . == "ERROR")] | length > 0) then "red" else "ok" end)\t\(if .mergeStateStatus == "CLEAN" then "clean" else "held" end)\t\(.title)"' \
     2>/dev/null); then
-  ANICEL_OPEN_PRS="$(printf '%s\n' "$openRows" | cut -f1 | tr '\n' ' ')"
+  asked=yes
+  ANICEL_OPEN_PRS=""
+  while IFS=$'\t' read -r num checks merge title; do
+    [ -z "$num" ] && continue
+    ANICEL_OPEN_PRS="$ANICEL_OPEN_PRS$num "
+    [ "$checks" = red ] && red="$red$num"$'\t'"$title"$'\n'
+    [ "$merge" = clean ] && ready="$ready$num"$'\t'"$title"$'\n'
+  done <<< "$openRows"
   export ANICEL_OPEN_PRS
 fi
 # A server is asked with the door's secret, which sits beside the flags.
@@ -151,10 +188,10 @@ case "$PLACE" in
   *) boardThere=; [ -f "$PLACE" ] && boardThere=yes ;;
 esac
 if [ -x "$MEM/board_check.exe" ] && [ -n "$boardThere" ]; then
-  gateErr="$(mktemp 2>/dev/null || echo "$MEM/.board_check.err")"
+  gateErr="${TMPDIR:-/tmp}/board-check-err.$$"
   raw=$("$MEM/board_check.exe" "$PLACE" 2>"$gateErr")
   gateCode=$?
-  gateWhy=$(cat "$gateErr" 2>/dev/null)
+  gateWhy=$(<"$gateErr")
   rm -f "$gateErr"
   # ⚠️Each ends with an empty line: the PR half below appends to it.
   if [ "$gateCode" -ge 2 ]; then
@@ -244,19 +281,22 @@ fi
 # project keeps stepping in.
 WORKTREE="$(cd "$HERE/../.." && pwd -W)"
 if [ -d "$WORKTREE" ]; then
-  junk=$(ls "$WORKTREE" 2>/dev/null | grep -E '\.log$|^downs=|^seen=|^out\.txt$' | head -20)
-  if [ -n "$junk" ]; then
-    list=$(echo "$junk" | tr '\n' ' ')
+  list=""
+  for junk in "$WORKTREE"/*.log "$WORKTREE"/downs=* "$WORKTREE"/seen=* "$WORKTREE"/out.txt; do
+    [ -e "$junk" ] && list="$list${junk##*/} "
+  done
+  if [ -n "$list" ]; then
     say_block "리포 루트에 세션 산출물이 남았습니다: $list
 리다이렉트는 스크래치패드로 보내야 합니다(리포 폴더는 유저의 작업 공간). 지우고 턴을 끝내세요 — 검사가 없던 동안 12개가 쌓였고 그중 둘은 공개 리포에 커밋됐습니다."
     exit 0
   fi
 fi
 
-# ⚠️No gh = the PR half cannot run, but the BOARD half already did — so
-# report that rather than exiting silently. Failing open must not mean
-# swallowing a complaint that needed no network.
-if [ ! -x "$GH" ]; then
+# ⚠️No gh, or one that did not answer = the PR half cannot run, but the BOARD
+# half already did — so report that rather than exiting silently. Failing
+# open must not mean swallowing a complaint that needed no network. ↩️A gh
+# that did not answer left here without a word until 2026-12-25.
+if [ -z "$asked" ]; then
   if [ -n "$boardComplaint" ]; then
     say_block "$boardComplaint"
   fi
@@ -270,17 +310,12 @@ fi
 # and that is a habit, not a mechanism.
 #
 # ⚠️`mergeStateStatus` cannot tell red from still-running — both read
-# UNSTABLE — so the failing set comes from the check rollup instead (the
-# open rows asked for at the top, marked 「red」 there).
+# UNSTABLE — so the failing set comes from the check rollup instead. Both
+# marks are on the open rows asked for at the top.
 # 🧪Positive-controlled before it shipped: flipped to SUCCESS the same
 # selector matched all 20 recent PRs, so the traversal and the case fold
 # work, and a real failed job reports `failure`, which ascii_upcase lands on
 # FAILURE above. ⛔An empty result from a repo with no red PR proves nothing.
-ready=$("$GH" pr list --repo "$REPO" --state open \
-  --json number,title,mergeStateStatus \
-  --jq '.[] | select(.mergeStateStatus=="CLEAN") | "\(.number)\t\(.title)"' \
-  2>/dev/null) || exit 0
-red=$(printf '%s\n' "$openRows" | awk -F'\t' '$2 == "red" { print $1 "\t" substr($0, length($1) + length($2) + 3) }')
 
 # The ack file exempts a number from BOTH lists: deciding to leave a PR alone
 # is one decision, whatever colour it is.
@@ -294,9 +329,14 @@ red=$(printf '%s\n' "$openRows" | awk -F'\t' '$2 == "red" { print $1 "\t" substr
 # ⛔ONE reader, called from both checks. The same question was being asked in
 # two places, and only one of them had to drift for them to disagree again.
 # Comment lines never match: they start with `#`, not with the key.
-acked() {
-  grep -qE "^$1([[:space:]]|$)" "$ACK" 2>/dev/null
-}
+declare -A ackedKeys=()
+if [ -f "$ACK" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    key="${line%%[[:space:]]*}"
+    [ -n "$key" ] && ackedKeys["$key"]=1
+  done < "$ACK"
+fi
+acked() { [ -n "${ackedKeys["$1"]:-}" ]; }
 
 listed() {
   while IFS=$'\t' read -r num title; do
@@ -313,25 +353,23 @@ listed() {
 #
 # ⚠️착지 기준선(landedSince) 이후만 본다. 그 전 것은 보드가 생기기 전 이력이라
 # 카드가 없는 게 정상이고, 매 턴 그것들을 물고 늘어지는 게이트는 읽히지 않는다.
-since=$(grep -o '"landedSince":"[^"]*"' "$MEM/board.jsonl" 2>/dev/null | tail -1 | cut -d'"' -f4)
+since=""
 cardless=""
-lastMerge=""
-if [ -n "$since" ] && [ -f "$MEM/board.jsonl" ]; then
-  # 🚨ONE round trip, not two. This gate has a 15s hook timeout and already
-  # measured 7.9s on three `gh` calls; a fourth for `lastMerge` alone would
-  # put a slow network over the edge, and a hook that times out does not
-  # complain — it simply does not run, which looks exactly like「nothing to
-  # block」. So mergedAt rides along on the query that was already being
-  # made, and the max is taken locally.
+if [ -f "$MEM/board.jsonl" ]; then
+  since=$(grep -o '"landedSince":"[^"]*"' "$MEM/board.jsonl" 2>/dev/null)
+  since="${since##*:\"}"
+  since="${since%\"}"
+fi
+if [ -n "$since" ]; then
   mine=$("$GH" pr list --repo "$REPO" --state merged --author @me --limit 40 \
     --json number,title,mergedAt \
     --jq ".[] | select(.mergedAt > \"$since\") | \"\(.number)\t\(.title)\t\(.mergedAt)\"" 2>/dev/null)
-  # When my most recent landing happened, in THIS machine's clock — the board
-  # writes local timestamps and gh answers in UTC, so one of them has to move
-  # before they can be compared. See the stale-card check below.
-  lastMerge=$(printf '%s' "$mine" | cut -f3 | sort | tail -1)
-  [ -n "$lastMerge" ] && lastMerge=$(date -d "$lastMerge" +%Y-%m-%dT%H:%M:%S 2>/dev/null)
-  while IFS=$'\t' read -r num title _mergedAt; do
+  # Twenty minutes ago as gh writes a moment, so that the two compare as they
+  # stand (the grace period below).
+  TZ=UTC0 printf -v graceEnds '%(%Y-%m-%dT%H:%M:%SZ)T' "$((EPOCHSECONDS - 1200))"
+  owed=""
+  numbers=""
+  while IFS=$'\t' read -r num title mergedAt; do
     [ -z "$num" ] && continue
     # ⚠️THE ACK IS FOR ANOTHER SESSION'S LANDING, and only that.
     # `--author @me` cannot tell sessions apart — every session on this
@@ -352,30 +390,33 @@ if [ -n "$since" ] && [ -f "$MEM/board.jsonl" ]; then
     # ⇒ Twenty minutes. Long enough that the owner has finished the turn it
     # merged in; short enough that a landing nobody cards still gets named
     # the same evening. **Nobody has to guess whose PR it is any more.**
-    if [ -n "$_mergedAt" ]; then
-      ageMin=$(( ( $(date +%s) - $(date -d "$_mergedAt" +%s 2>/dev/null || echo 0) ) / 60 ))
-      [ "$ageMin" -lt 20 ] && continue
-    fi
-    # 🚨THE COMPARISON, which this loop went without. From the day it was
-    # added until 2026-08-28 the body did nothing but `continue` — it never
-    # looked at board.jsonl and never appended, so `cardless` was ALWAYS
-    # empty and this half of the gate was dead. That is the SECOND dead half
-    # in this file (the first is the `REPO` overwrite documented above), and
-    # both looked exactly like "nothing to block" every single turn.
-    # ⇒ The user found eight uncarded landings by scrolling the board.
-    #
-    # A card counts if the board mentions the number either way it can be
-    # written: the `pr` field the gate's own message asks for, or `#1234`
-    # inside a note.
-    if grep -q "\"pr\":$num\b" "$MEM/board.jsonl" 2>/dev/null; then
-      continue
-    fi
-    if grep -q "#$num\b" "$MEM/board.jsonl" 2>/dev/null; then
-      continue
-    fi
-    cardless="$cardless#$num $title
-"
+    [ -n "$mergedAt" ] && [[ "$mergedAt" > "$graceEnds" ]] && continue
+    owed="$owed$num"$'\t'"$title"$'\n'
+    numbers="$numbers $num"
   done <<< "$mine"
+  # 🚨THE COMPARISON, which this went without. From the day it was added
+  # until 2026-08-28 the loop did nothing but `continue` — it never looked at
+  # board.jsonl and never appended, so `cardless` was ALWAYS empty and this
+  # half of the gate was dead. That is the SECOND dead half in this file (the
+  # first is the `REPO` overwrite documented above), and both looked exactly
+  # like "nothing to block" every single turn.
+  # ⇒ The user found eight uncarded landings by scrolling the board.
+  #
+  # A card counts if the board mentions the number either way it can be
+  # written: the `pr` field the gate's own message asks for, or `#1234`
+  # inside a note. ⛔The board is read ONCE for all of them.
+  if [ -n "$numbers" ]; then
+    numbers="${numbers# }"
+    named=$(grep -oE "(\"pr\":|#)(${numbers// /|})\b" "$MEM/board.jsonl" 2>/dev/null | sort -u)
+    while IFS=$'\t' read -r num title; do
+      [ -z "$num" ] && continue
+      case $'\n'"$named"$'\n' in
+        *$'\n\"pr\":'"$num"$'\n'* | *$'\n#'"$num"$'\n'*) continue ;;
+      esac
+      cardless="$cardless#$num $title
+"
+    done <<< "$owed"
+  fi
 fi
 
 # --- 답이 온 뒤로 착수 전 칸에 그대로 앉아 있는 카드 → board_check 로 갔다 ---

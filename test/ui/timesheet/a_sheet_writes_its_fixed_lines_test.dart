@@ -54,7 +54,7 @@ void main() {
 
   CameraPose at(double x) => CameraPose(
     center: CanvasPoint(x: x, y: 0),
-    zoom: 1,
+    scale: 1,
     rotationDegrees: 0,
   );
 
@@ -410,7 +410,15 @@ void main() {
       expect(written({0: at(0), 22: at(40)}), ['1f-23f PAN']);
     });
 
-    test('two moves that meet are not one', () {
+    // 🗣️유저 2026-12-24: 「이어지면 한 줄로」 — 「방향이 바뀌거나 멈추면
+    // 거기서 나뉩니다」.
+    test('🎯a move that goes on through a key is one, to the end of it', () {
+      expect(written({0: at(0), 12: at(40), 23: at(80)}), [
+        '1f-24f PAN (全尺)',
+      ]);
+    });
+
+    test('⛔one that turns back there is two', () {
       expect(written({0: at(0), 12: at(40), 23: at(0)}), [
         '1f-13f PAN, 13f-24f PAN',
       ]);

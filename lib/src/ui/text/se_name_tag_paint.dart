@@ -173,9 +173,15 @@ SeNameTagLaid _laidOf(
         ? 0.0
         : measured.letterSize / _lettersPerRulePixel;
     final storey = ruled + (lettered?.textSize.height ?? 0);
+    final held =
+        measured.box.topLeft +
+        ui.Offset(
+          measured.box.width * tag.heldBy.dx,
+          measured.box.height * tag.heldBy.dy,
+        );
     name = at(
       tag.content,
-      anchor + (anchor - ui.Offset(0, storey / 2) - measured.box.center),
+      anchor + (anchor - ui.Offset(0, storey / 2) - held),
     );
     final named = name.box;
     final half =
@@ -240,7 +246,8 @@ TextCelStyle _deliveryLetters(TextCelStyle style, {required double size}) {
   );
 }
 
-/// The tag's anchor — the box's centre. Null position means "centre on
+/// The tag's anchor — the box's centre, or whichever point of it the tag is
+/// held by ([ResolvedSeNameTag.heldBy]). Null position means "centre on
 /// the canvas", the grammar [TextCelContent] already speaks.
 ui.Offset seNameTagAnchorOf(
   ResolvedSeNameTag tag, {

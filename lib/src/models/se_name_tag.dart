@@ -181,13 +181,50 @@ class SeNameTagTrack {
   );
 }
 
+/// What a tag over the picture says — and so the look a new one has and
+/// what of it a hand sets.
+enum SeNameTagKind {
+  /// An SE row's: who speaks, and the line beside it.
+  speaker,
+
+  /// The V row's BURN-IN: the cut, and the time there (`TrackBurnIn`). It
+  /// says no line, so it has no ink for one and no switch.
+  burnIn,
+}
+
 class SeNameTag {
   const SeNameTag({
     this.style = defaultStyle,
     this.lineStyle = defaultLineStyle,
     this.showLine = true,
     this.track,
+  }) : kind = SeNameTagKind.speaker;
+
+  const SeNameTag._({
+    required this.kind,
+    required this.style,
+    required this.lineStyle,
+    required this.showLine,
+    this.track,
   });
+
+  /// A new burn-in's tag.
+  static const SeNameTag burnIn = SeNameTag._(
+    kind: SeNameTagKind.burnIn,
+    style: burnInStyle,
+    lineStyle: defaultLineStyle,
+    showLine: false,
+  );
+
+  final SeNameTagKind kind;
+
+  /// What a new tag of this [kind] is — what a reset puts back.
+  SeNameTag get fresh => newOf(kind);
+
+  static SeNameTag newOf(SeNameTagKind kind) => switch (kind) {
+    SeNameTagKind.speaker => const SeNameTag(),
+    SeNameTagKind.burnIn => burnIn,
+  };
 
   /// The keyable members (R5 #7). Null while the tag has never been keyed,
   /// which is every tag until someone does — so the common one stays as
@@ -236,7 +273,8 @@ class SeNameTag {
       underline: flag(keys.underline, run.underline),
       strikethrough: flag(keys.strikethrough, run.strikethrough),
     );
-    return SeNameTag(
+    return SeNameTag._(
+      kind: kind,
       style: shared(style).copyWith(
         color: ink(keys.nameInk, style.color),
         backgroundColor: keys.boxColor.isEmpty
@@ -287,6 +325,17 @@ class SeNameTag {
     backgroundColor: 0xFFC95C5C,
   );
 
+  /// The burn-in's look: white letters in a black box — read over any
+  /// picture, and told from a speaker's red one. Set to the right, being
+  /// held by its top right corner (I-234-Q1). ⚠️Mine.
+  static const TextCelStyle burnInStyle = TextCelStyle(
+    fontSize: 34,
+    bold: true,
+    align: TextCelAlign.right,
+    color: 0xFFFFFFFF,
+    backgroundColor: 0xFF000000,
+  );
+
   /// The line reads on the picture, so it takes an outline instead of a
   /// box — a second filled box beside the first would read as two names.
   static const TextCelStyle defaultLineStyle = TextCelStyle(
@@ -303,7 +352,8 @@ class SeNameTag {
     TextCelStyle? lineStyle,
     bool? showLine,
     SeNameTagTrack? track,
-  }) => SeNameTag(
+  }) => SeNameTag._(
+    kind: kind,
     style: style ?? this.style,
     lineStyle: lineStyle ?? this.lineStyle,
     showLine: showLine ?? this.showLine,
@@ -312,25 +362,34 @@ class SeNameTag {
 
   Map<String, dynamic> toJson() => {
     'style': style.toJson(),
-    'lineStyle': lineStyle.toJson(),
-    if (!showLine) 'showLine': false,
+    if (kind == SeNameTagKind.speaker) ...{
+      'lineStyle': lineStyle.toJson(),
+      if (!showLine) 'showLine': false,
+    },
     // Written only once a member is keyed, so an untouched tag's JSON is
     // byte-identical to what it was before keying existed.
     if (track != null && !track!.isEmpty) 'keys': track!.toJson(),
   };
 
-  factory SeNameTag.fromJson(Map<String, dynamic> json) {
+  /// Read back as the [kind] of tag it was written as — which is said by
+  /// where it is kept, not by the tag.
+  factory SeNameTag.fromJson(
+    Map<String, dynamic> json, {
+    SeNameTagKind kind = SeNameTagKind.speaker,
+  }) {
+    final fresh = newOf(kind);
     // A stored `position` from before R5 #7 is simply dropped: the SE row's
     // transform is where a tag's place lives now, and there is no
     // production data to migrate ([[no-production-data-yet]]).
-    return SeNameTag(
+    return SeNameTag._(
+      kind: kind,
       style: json['style'] is Map<String, dynamic>
           ? TextCelStyle.fromJson(json['style'] as Map<String, dynamic>)
-          : defaultStyle,
+          : fresh.style,
       lineStyle: json['lineStyle'] is Map<String, dynamic>
           ? TextCelStyle.fromJson(json['lineStyle'] as Map<String, dynamic>)
-          : defaultLineStyle,
-      showLine: json['showLine'] as bool? ?? true,
+          : fresh.lineStyle,
+      showLine: json['showLine'] as bool? ?? fresh.showLine,
       track: json['keys'] is Map<String, dynamic>
           ? SeNameTagTrack.fromJson(json['keys'] as Map<String, dynamic>)
           : null,
@@ -341,13 +400,14 @@ class SeNameTag {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is SeNameTag &&
+          other.kind == kind &&
           other.style == style &&
           other.lineStyle == lineStyle &&
           other.showLine == showLine &&
           other.track == track;
 
   @override
-  int get hashCode => Object.hash(style, lineStyle, showLine, track);
+  int get hashCode => Object.hash(kind, style, lineStyle, showLine, track);
 }
 
 // ↩️`shotRectIn` — the camera's rect on the canvas at the resting pose —

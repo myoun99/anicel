@@ -4,9 +4,9 @@ import 'camera_pose.dart';
 import 'canvas_point.dart';
 import 'canvas_size.dart';
 
-/// ONE scale along both axes, as the Scale lane keys it — a camera's zoom,
+/// ONE scale along both axes, as the Scale lane keys it — a camera's frame,
 /// or a layer scaled evenly.
-CanvasPoint uniformScale(double zoom) => CanvasPoint(x: zoom, y: zoom);
+CanvasPoint uniformScale(double scale) => CanvasPoint(x: scale, y: scale);
 
 /// A LAYER's transform at one frame, as After Effects holds one: where its
 /// anchor lands ([center] — Position), how it is scaled along each of its
@@ -80,7 +80,7 @@ class TransformPose {
   TransformPose.ofCamera(CameraPose camera)
     : this.uniform(
         center: camera.center,
-        zoom: camera.zoom,
+        zoom: camera.scale,
         rotationDegrees: camera.rotationDegrees,
       );
 
@@ -108,14 +108,14 @@ class TransformPose {
   /// Position and Anchor Point (x across, y down).
   CanvasPoint get scale => CanvasPoint(x: scaleX, y: scaleY);
 
-  /// The camera's pose out of a track's. A camera keeps ONE zoom, and its
-  /// Scale lane keys one number into both scales (`OneZoom`), so the two
+  /// The camera's pose out of a track's. A camera's frame has ONE scale, and
+  /// its Scale lane keys one number into both (`OneScale`), so the two
   /// are the same here — asserted, because a camera read off a pose with
   /// two would silently drop one.
   ///
-  /// 🚨The zoom is at least [CameraPose.minZoom]: an ease between two keys
+  /// 🚨The scale is at least [CameraPose.leastScale]: an ease between two keys
   /// may swing under both of them — a layer's scale past zero, which is its
-  /// flip — and no camera looks through a zoom of nothing. ↩️It threw, and
+  /// flip — and no camera looks through a frame of nothing. ↩️It threw, and
   /// the cut was not drawn (card a-camera-ease-pulled-under-zero-breaks-
   /// the-cut, 2026-12-20). ⛔Not the handle that is held: the ease keeps
   /// the shape it was pulled to, and a track's own numbers are untouched.
@@ -126,7 +126,7 @@ class TransformPose {
     );
     return CameraPose(
       center: center,
-      zoom: max(scaleX, CameraPose.minZoom),
+      scale: max(scaleX, CameraPose.leastScale),
       rotationDegrees: rotationDegrees,
     );
   }

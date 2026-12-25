@@ -223,9 +223,9 @@ typedef PluginStepRow = ({Object lineage, Map<TileCoord, BitmapTile> tiles});
 
 /// What a step's input is made of, where a plan can say: [source] — the
 /// row's own surface, or what the step before it made ([StepMade]) — and the
-/// effects run over it since, [before], which paint [reach] pixels past
-/// it (`CompositeEffectPlan.outsetPixels`): where a tile of the source
-/// changed, the input changed that far round it (`FxPluginSince`).
+/// effects run over it since, [before], and where a change of the source
+/// changes what they made of it, [past] (`CompositeEffectPlan.past`): where
+/// the input changed (`FxPluginSince`).
 ///
 /// 🚨★WHAT LETS A STEP BE KEPT PAST ITS RECORDING (float-warp-resamples-in-
 /// the-c-engine (2) ⓒ, 관제 2026-11-11): a frame is recorded again at every
@@ -236,7 +236,7 @@ typedef PluginStepRow = ({Object lineage, Map<TileCoord, BitmapTile> tiles});
 typedef PluginStepSource = ({
   Object source,
   List<ResolvedLayerEffect> before,
-  double reach,
+  ui.Rect Function(ui.Rect changed) past,
 });
 
 /// The steps run apart a plan meets — a plug-in's, a camera lens blur's —,

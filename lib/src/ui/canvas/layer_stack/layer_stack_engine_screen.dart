@@ -586,6 +586,10 @@ final class StackedOutline {
 /// What a [StackedQuad] lays.
 sealed class StackPaint {
   const StackPaint();
+
+  /// As the engine lays it on a target whose view's corner is on the texel
+  /// [corner], at [devicePixelRatio] texels a logical pixel.
+  GpuQuadPaint on((int, int) corner, double devicePixelRatio);
 }
 
 /// A colour, its alpha its strength: straight `0xAARRGGBB`.
@@ -593,6 +597,10 @@ final class StackColour extends StackPaint {
   const StackColour(this.argb);
 
   final int argb;
+
+  @override
+  GpuQuadPaint on((int, int) corner, double devicePixelRatio) =>
+      GpuQuadPaint.colour(gpuColourOf(argb));
 }
 
 /// A checker of [light] and [dark] (`0xAARRGGBB`): [dark] in the cells
@@ -609,6 +617,17 @@ final class StackChecker extends StackPaint {
   final int light;
   final int dark;
   final double cell;
+
+  @override
+  GpuQuadPaint on((int, int) corner, double devicePixelRatio) {
+    final (x, y) = corner;
+    return GpuQuadPaint.checker(
+      light: gpuColourOf(light),
+      dark: gpuColourOf(dark),
+      cell: cell * devicePixelRatio,
+      origin: (x.toDouble(), y.toDouble()),
+    );
+  }
 }
 
 /// A stack laid for a show ([EngineStackScreen.showStack]): the engine's
@@ -705,22 +724,12 @@ final class _Stacked {
   }
 
   void _layQuad(_Landed at, StackPaint paint) {
+    _steps.add(GpuShowQuad(at.corners, paint.on(corner, devicePixelRatio)));
     switch (paint) {
       case StackColour(:final argb):
-        _steps.add(GpuShowQuad.colour(at.corners, gpuColourOf(argb)));
         _shape.add((#colour, at.shape, argb));
       case StackChecker(:final light, :final dark, :final cell):
         _anchored = true;
-        final (x, y) = corner;
-        _steps.add(
-          GpuShowQuad.checker(
-            at.corners,
-            light: gpuColourOf(light),
-            dark: gpuColourOf(dark),
-            cell: cell * devicePixelRatio,
-            origin: (x.toDouble(), y.toDouble()),
-          ),
-        );
         _shape.add((#checker, at.shape, light, dark, cell));
     }
   }
@@ -1279,17 +1288,7 @@ final class _Lays {
 
 /// The tiles of a kept frame the world pixels [where] meet, whole: what a
 /// lay over them makes again (`Screen::compose`).
-Rect _tilesMet(Rect where) {
-  final side = gpuTileSide.toDouble();
-  double down(double edge) => (edge / side).floorToDouble() * side;
-  double up(double edge) => (edge / side).ceilToDouble() * side;
-  return Rect.fromLTRB(
-    down(where.left),
-    down(where.top),
-    up(where.right),
-    up(where.bottom),
-  );
-}
+Rect _tilesMet(Rect where) => squaresMet(where, gpuTileSide.toDouble());
 
 /// The texels of a target shown [through] a camera whose read reaches the
 /// canvas pixels [where] — [left, top, right, bottom), null where none
@@ -1327,6 +1326,41 @@ Rect _tilesMet(Rect where) {
   return left >= right || top >= bottom ? null : (left, top, right, bottom);
 }
 
+/// The box all a fill reads of [frame] lies in ([FillReads.drawn]), in the
+/// space its seed is in: the canvas, or [space], the artwork of a row posed
+/// on it — null where the frame draws nothing.
+DirtyRegion? fillDrawnOf(
+  StackedFrame frame,
+  EngineLetters letters, {
+  GuideTransform? space,
+}) {
+  final pass = _FrameReading(frame._painter);
+  final ink = treeInkOn(
+    frame._painter.page.canvasSize.canvasRect,
+    mapCompositeLeaves<_PaintRow, EngineRow>(
+      pass._rootNodes,
+      (row) => pass._engineRowOf(row, _noRangeHeld, letters),
+    ),
+  );
+  if (ink.isEmpty) {
+    return null;
+  }
+  if (space == null) {
+    return DirtyRegion.wholePixelsOf(ink);
+  }
+  final back = canvasToArtwork(space);
+  return back == null
+      ? null
+      // A posed read takes in a pixel of the canvas round each of its own
+      // ([GpuFloodPicture.posed]).
+      : DirtyRegion.wholePixelsOf(placedRectBounds(back, ink.inflate(2)));
+}
+
+/// A frame read for a fill is its cels as they are stored: no hand is on it,
+/// so no row of it holds a range.
+GpuMask _noRangeHeld(FloodFillRegion _) =>
+    throw StateError('a frame a fill reads holds no range');
+
 /// The picture a fill pressed on [frame] reads, over the pixels [box] of
 /// the space its seed is in — the canvas, or [space], the artwork of a row
 /// posed on it: [frame]'s rows as a screen lays them ([_planned]) — blends,
@@ -1350,7 +1384,7 @@ Rect _tilesMet(Rect where) {
 /// 🗣️lens-blur-sends-every-band-in-one-submit-Q3 b (유저 2026-12-18):
 /// 「켠 채 읽는다(화면과 같은 그림)」 — each step run apart in it, a plug-in's
 /// and a lens blur's, as it shows: the press records it through them
-/// (`fillPictureOver`, [FxPluginStages.recordedThrough]). ↩️Drawn as if
+/// (`fillReadsOf`, [FxPluginStages.recordedThrough]). ↩️Drawn as if
 /// off, a press waiting for no round of them: the session's rule as the
 /// fill came to the engine (2026-11-12, 6bd7706fb), never the user's.
 ///
@@ -1374,10 +1408,9 @@ GpuFloodPicture fillPictureOf(
     frame,
     composite,
     letters,
-    // A frame read for a fill is its cels as they are stored: no hand is on
-    // it, so no row of it holds a range.
-    maskOf: (_) => throw StateError('a frame a fill reads holds no range'),
+    maskOf: _noRangeHeld,
     holds: holds,
+    reads: space == null ? box.rect : null,
     run: (pool, plan, world) => switch (space) {
       null => GpuFloodPicture(composite, pool, plan, extent),
       // Nothing shows past the world the frame holds — its page and every
@@ -1405,7 +1438,8 @@ GpuFloodPicture fillPictureOf(
 /// are weighed — laid whole for the canvas [standing] stands for, if any
 /// ([EngineChainHolds.settleOnce]) — once [run]'s work is done: when
 /// [doneOf] its answer ends, where the engine runs it with no one waiting
-/// ([GpuScreen.compose]) — as it is answered, with none.
+/// ([GpuScreen.compose]) — as it is answered, with none. [reads] is what
+/// [run] reads of the canvas, where that is not of the world.
 ///
 /// 🚨ONE PLANNING: what a screen keeps ([EngineStackScreen._laid]) and what
 /// a fill reads ([fillPictureOf]) are the same rows by the same law.
@@ -1421,6 +1455,7 @@ T _planned<T>(
   required T Function(GpuPool pool, GpuPlan plan, Rect world) run,
   Future<void>? Function(T ran)? doneOf,
   Object? standing,
+  Rect? reads,
 }) {
   final pass = _FrameReading(frame._painter);
   // A frame of nothing keeps one pixel of nothing: shown through any
@@ -1450,6 +1485,11 @@ T _planned<T>(
         ],
         hold: hold,
         paper: paper,
+        // The world lies on the pasteboard in view, and moves on it as a hand
+        // draws: a chain runs over what of it that holds.
+        shows: reads == null
+            ? pass._visibleCanvasRect
+            : pass._visibleCanvasRect.expandToInclude(reads),
         letters: letters,
         holding: _holding(holds, composite.engine, pass, origins, paper),
         plugins: stages == null
@@ -1642,6 +1682,7 @@ extension on _FrameReading {
     null => null,
     final range => EngineMark(
       mask: maskOf(range.cover),
+      past: range.cover.reach,
       bounds: range.bounds,
       shift: range.shift,
     ),

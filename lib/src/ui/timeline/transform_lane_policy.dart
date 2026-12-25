@@ -19,6 +19,7 @@ import '../../models/transform_track.dart';
 import '../../services/camera_pose_resolver.dart'
     show resolveCameraPoseAtTime;
 import '../text/app_strings.dart';
+import '../text/model_vocabulary.dart' show TransformPropertyWords;
 import '../theme/lane_curve_palette.dart';
 import '../text/readout_text.dart';
 import 'property_lane_model.dart';
@@ -117,10 +118,10 @@ PropertyLaneRow transformUnionHeader({
 }
 
 /// THE CAMERA ROW'S LANE — its keys' union ([transformUnionHeader]) with,
-/// over the line between them, the move each stretch makes
-/// ([cameraMoves], I-73 ⑤) by its name in the vocabulary [defById] reads,
-/// in the row's key colour (`timelineStretchWordSpan`): the timeline's
-/// camera row and the storyboard's draw this one lane.
+/// over the line between them, each move the camera makes, once
+/// ([cameraMovesWorded], I-73 ⑤), by its name in the vocabulary [defById]
+/// reads, in the row's key colour (`timelineStretchWordSpan`): the
+/// timeline's camera row and the storyboard's draw this one lane.
 ///
 /// The line runs where the words are — 「멈춘구간은 선 안긋도록」(유저
 /// 2026-12-01, [PropertyLaneRow.keyLineStretches]) — so the two ask one
@@ -134,7 +135,7 @@ PropertyLaneRow cameraUnionHeader(
     track: track,
     expanded: false,
     stretchWords: [
-      for (final move in moves)
+      for (final move in cameraMovesWorded(moves, track))
         (
           from: move.from,
           to: move.to,
@@ -220,7 +221,7 @@ List<PropertyLaneRow> transformPropertyLanes(
     if (includeAnchorAndOpacity)
       _lane(
         laneIdOf('anchor-point'),
-        AppText.strings.tlLaneAnchorPoint,
+        TransformPropertyId.anchorPoint.laneLabel,
         track.anchorPoint,
         _reading(
           anchorAt,
@@ -239,7 +240,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         (
           keys: x,
           laneId: laneIdOf('position-x'),
-          label: AppText.strings.tlLanePositionX,
+          label: TransformPropertyId.positionX.laneLabel,
           colour: LaneCurvePalette.across,
           of: (center) => center.x,
         ),
@@ -250,7 +251,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         (
           keys: y,
           laneId: laneIdOf('position-y'),
-          label: AppText.strings.tlLanePositionY,
+          label: TransformPropertyId.positionY.laneLabel,
           colour: LaneCurvePalette.down,
           of: (center) => center.y,
         ),
@@ -261,20 +262,20 @@ List<PropertyLaneRow> transformPropertyLanes(
       transformPositionLane(
         track,
         laneId: laneIdOf('position'),
-        label: AppText.strings.tlLanePosition,
+        label: TransformPropertyId.position.laneLabel,
         poseAt: poseAt,
         shownFrame: shownFrame,
         apart: tellsApart ? false : null,
       ),
     _lane(
       laneIdOf('scale'),
-      AppText.strings.tlLaneScale,
+      TransformPropertyId.scale.laneLabel,
       track.scale,
       _reading(
         poseAt,
         (pose) => scaleForm.numbers(pose.scale),
         parts: switch (scaleForm) {
-          OneZoom() => const [LaneCurvePalette.scale],
+          OneScale() => const [LaneCurvePalette.scale],
           TwoScales() => const [
             LaneCurvePalette.scale,
             LaneCurvePalette.scaleDown,
@@ -289,7 +290,7 @@ List<PropertyLaneRow> transformPropertyLanes(
     ),
     _lane(
       laneIdOf('rotation'),
-      AppText.strings.tlLaneRotation,
+      TransformPropertyId.rotation.laneLabel,
       track.rotation,
       _reading(
         poseAt,
@@ -305,7 +306,7 @@ List<PropertyLaneRow> transformPropertyLanes(
     if (includeAnchorAndOpacity)
       _lane(
         laneIdOf('opacity'),
-        AppText.strings.tlLaneOpacity,
+        TransformPropertyId.opacity.laneLabel,
         track.opacity,
         _reading(
           opacityAt,

@@ -189,7 +189,7 @@ void main() {
     const frameSize = CanvasSize(width: 40, height: 30);
     final pose = CameraPose(
       center: CanvasPoint(x: 15, y: 10),
-      zoom: 1.5,
+      scale: 1 / 1.5,
       rotationDegrees: 12,
     );
     final turned = (

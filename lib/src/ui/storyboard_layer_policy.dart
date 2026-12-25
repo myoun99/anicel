@@ -4,11 +4,13 @@ import 'dart:math' as math;
 import '../core/collection_equality.dart' show listsMatch;
 import '../core/signed_memo.dart';
 import '../models/attached_layer_resolve.dart' show attachedRowAsShown;
+import '../models/cel_rekey.dart' show CelPictureMove;
 import '../models/conte_group.dart';
 import '../models/cut.dart';
 import '../models/cut_camera.dart' show cameraDrawnFrameFloor;
 import '../models/cut_id.dart';
 import '../models/frame.dart';
+import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_folder.dart';
 import '../models/layer_id.dart';
@@ -23,6 +25,7 @@ import '../models/project.dart';
 import '../models/track_camera_head.dart' show cameraHeadOf;
 import '../models/track_camera_row.dart';
 import '../models/track_conte_row.dart';
+import '../models/track_conte_words_row.dart';
 import '../models/track_id.dart';
 import '../models/track_projection_row.dart';
 import '../models/track_transitions.dart' show cutDrawnFrameCount;
@@ -234,15 +237,39 @@ int? conteOwnFrameAt(Cut cut, int fromCutStart) {
       : storyboardConteStart(base.timeline) + fromCutStart;
 }
 
-/// A cut's row at [seat] and its blocks counted in the CONTE's frames —
-/// 0 at the cut's start on the track; null where the cut holds no row
-/// there, or nothing of it to show. Read off the cut's [laying] alone.
-({Layer row, Map<int, TimelineExposure> blocks})? _conteCellsOf(
-  _ConteLaying laying,
+/// A cut's row at a seat and its blocks counted in the CONTE's frames — 0
+/// at the cut's start on the track.
+typedef _ConteCells = ({Layer row, Map<int, TimelineExposure> blocks});
+
+/// The cells of a cut's row at [seat] ([_conteCellsReadOff]), read once for
+/// a conte group and a length: where the cut stands on the track moves none
+/// of them, and a write hands on the group of every cut it left alone.
+///
+/// ↩️A film's row is laid anew when any cut of it changed, and it read the
+/// cells of every cut again (검증/서피스, 2026-12-24: 11–14 of a cut hand's
+/// ~230 ms at 1500 cuts, card a-cut-hand-still-walks-every-cut-of-a-long-
+/// film).
+_ConteCells? _conteCellsOf(_ConteLaying laying, int seat) => _conteCells
+    .putIfAbsent(seat, () => SignedMemo("a conte row's cells"))
+    .resolve(
+      laying.group,
+      laying.duration,
+      () => _conteCellsReadOff(laying.group, laying.duration, seat),
+    );
+
+/// [_conteCellsOf]'s memo for each seat, as [_conteRowsShown] keeps its own.
+final Map<int, SignedMemo<int, _ConteCells?>> _conteCells = {};
+
+/// The cells of the row at [seat] of a cut [duration] frames long, read off
+/// its conte [group]; null where the cut holds no row there, or nothing of
+/// it to show.
+_ConteCells? _conteCellsReadOff(
+  List<ConteSeat> group,
+  int duration,
   int seat,
 ) {
   // The cut's conte — its group's base ([storyboardLayerForCut]).
-  final base = conteRowAtSeatOf(laying.group, 0);
+  final base = conteRowAtSeatOf(group, 0);
   if (base == null) {
     return null;
   }
@@ -250,7 +277,7 @@ int? conteOwnFrameAt(Cut cut, int fromCutStart) {
   if (seat == 0) {
     final tiled = storyboardTimelineFilledToCover(
       timeline: base.timeline,
-      cutDuration: laying.duration,
+      cutDuration: duration,
       conteStart: conteStart,
     );
     return tiled == null
@@ -264,7 +291,7 @@ int? conteOwnFrameAt(Cut cut, int fromCutStart) {
             },
           );
   }
-  final row = conteRowAtSeatOf(laying.group, seat);
+  final row = conteRowAtSeatOf(group, seat);
   if (row == null) {
     return null;
   }
@@ -282,7 +309,7 @@ int? conteOwnFrameAt(Cut cut, int fromCutStart) {
   // blocks, so no order of these rows lays another row (🔬11-22: handed
   // top row first, every pin of the row stays green — an equivalent
   // mutant, not a missing pin).
-  final layers = [for (final seated in laying.group.reversed) seated.row];
+  final layers = [for (final seated in group.reversed) seated.row];
   final shown = row.kind.groupsLayers
       ? folderBandOf(row, layers.subtreeMembersOf(row.id))
       : attachedRowAsShown(row, layers);
@@ -291,7 +318,7 @@ int? conteOwnFrameAt(Cut cut, int fromCutStart) {
     blocks: captureTimelineRun(
       timeline: shown.timeline,
       index: conteStart,
-      count: laying.duration,
+      count: duration,
     ).exposures,
   );
 }
@@ -451,6 +478,65 @@ List<ConteWordsBlock> _conteWordsBlocksOf(
             conteStart: conteStart,
           ),
         ),
+  ];
+}
+
+/// [trackId]'s words row as a trade reads a row: [blocks] on the track's
+/// frames, a SYNCED attach row of the conte's — its blocks are the conte's,
+/// and what each holds is its own ([_conteWordsCelOf]): the words.
+Layer conteWordsRowHolding(
+  List<ConteWordsBlock> blocks, {
+  required TrackId trackId,
+}) => Layer(
+  id: trackConteWordsRowId(trackId),
+  name: '',
+  kind: LayerKind.storyboard,
+  attachedToLayerId: trackConteRowId(trackId),
+  frames: [
+    for (final block in blocks)
+      Frame(id: _conteWordsCelOf(block), duration: 1),
+  ],
+  timeline: {
+    for (final block in blocks)
+      block.startFrame: TimelineExposure.drawing(
+        _conteWordsCelOf(block),
+        length: block.endFrameExclusive - block.startFrame,
+      ),
+  },
+);
+
+/// The cel [block] is on [conteWordsRowHolding]'s row, named by where it
+/// starts there.
+FrameId _conteWordsCelOf(ConteWordsBlock block) =>
+    FrameId('${block.startFrame}');
+
+/// [blocks] of [trackId]'s words row with the words [moves] trade among
+/// them each where it goes — as they stand where no move is that row's.
+List<ConteWordsBlock> conteWordsTraded(
+  List<ConteWordsBlock> blocks,
+  List<CelPictureMove> moves, {
+  required TrackId trackId,
+}) {
+  final row = trackConteWordsRowId(trackId);
+  final from = {
+    for (final move in moves)
+      if (move.toRow == row) move.toCel: move.fromCel,
+  };
+  if (from.isEmpty) {
+    return blocks;
+  }
+  final words = {
+    for (final block in blocks) _conteWordsCelOf(block): block.words,
+  };
+  return [
+    for (final block in blocks)
+      (
+        cutId: block.cutId,
+        cellIndex: block.cellIndex,
+        startFrame: block.startFrame,
+        endFrameExclusive: block.endFrameExclusive,
+        words: words[from[_conteWordsCelOf(block)]] ?? block.words,
+      ),
   ];
 }
 

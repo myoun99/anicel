@@ -6,8 +6,10 @@ import '../../models/cut.dart';
 import '../../models/cut_warm_extent.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
+import '../cut_frame_composite_plan.dart' show debugCheckFilmRowsKept;
 import 'cut_frame_composite_signature.dart';
 import 'cut_frame_composite_spans.dart';
+import 'still_stretches.dart';
 
 /// What is KNOWN of [cut]'s frames in `[start, end)` as spans that each
 /// composite to ONE tree, clipped to the range — named by their STRUCTURE:
@@ -171,23 +173,40 @@ class _StructureTable {
     return StructureLearning.nothingLeft;
   }
 
+  CutFrameCompositeSignature _signatureAt(int frameIndex) =>
+      computeCutFrameCompositeSignature(
+        cut: cut,
+        frameIndex: frameIndex,
+        revisionOf: _noRevision,
+      );
+
   StructureLearning _learn(int index, bool Function() enough) {
     final spans = _begun[index] ??= [];
     final to = math.min((index + 1) * _chunkFrames, _extent);
+    final still = stillStretchesOf(cut.layers);
     var at = spans.lastOrNull?.endExclusive ?? index * _chunkFrames;
     do {
+      // The frames that show what this one does, by its rows' own word: one
+      // laid for them all.
+      final end = math.min(still.endAt(at) ?? to, to);
+      final signature = _signatureAt(at);
+      assert(
+        !debugCheckFilmRowsKept ||
+            [
+              for (var held = at + 1; held < end; held += 1) held,
+            ].every((held) => _signatureAt(held) == signature),
+        'frames $at to $end of ${cut.id} are said to show one thing '
+        '(stillStretchesOf), and do not — a row moves by what it does not '
+        'name',
+      );
       joinCompositeSpan(
         spans,
         start: at,
-        endExclusive: at + 1,
-        signature: computeCutFrameCompositeSignature(
-          cut: cut,
-          frameIndex: at,
-          revisionOf: _noRevision,
-        ),
+        endExclusive: end,
+        signature: signature,
       );
       _framesResolved += 1;
-      at += 1;
+      at = end;
     } while (at < to && !enough());
     if (at < to) {
       return StructureLearning.underWay;

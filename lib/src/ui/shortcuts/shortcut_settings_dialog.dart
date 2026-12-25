@@ -84,7 +84,14 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// ⚠️MY READING: where the OS does not say, the program language's
   /// ([KeyboardBoard.ofLanguage]) — and a switch lasts while the window is
   /// open, so the next opening follows the keyboard again.
-  KeyboardBoard _board =
+  KeyboardBoard get _board => _switchedTo ?? _machines;
+  KeyboardBoard? _switchedTo;
+
+  /// The machine's, as the last key found it ([_onAnyKey]): another once
+  /// another language is chosen, which nothing tells the app.
+  KeyboardBoard _machines = _machinesNow();
+
+  static KeyboardBoard _machinesNow() =>
       KeyboardBoard.ofThisMachine() ??
       KeyboardBoard.ofLanguage(AppText.language);
 
@@ -163,9 +170,16 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   }
 
   /// Any key, anywhere: the drawing shows the modifiers as they are held
-  /// now. Nothing is taken.
+  /// now, on the keyboard the machine has now. Nothing is taken.
   bool _onAnyKey(KeyEvent event) {
     _showHeld();
+    final machines = _machinesNow();
+    if (machines != _machines) {
+      setState(() {
+        _machines = machines;
+        _reading = null;
+      });
+    }
     return false;
   }
 
@@ -896,7 +910,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
           label: _boardLabel(board),
           selected: _board == board,
           onTap: () => setState(() {
-            _board = board;
+            _switchedTo = board;
             _reading = null;
           }),
         ),

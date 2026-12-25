@@ -20,6 +20,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import '../helpers/a_plugin_that_shifts.dart';
 import '../helpers/a_row_laid_on_the_engine.dart';
+import '../helpers/an_effect_sampled.dart';
 import '../helpers/fx_plugin_file.dart';
 
 /// 🚨★A PLUG-IN'S STEP IS KEPT ON THE CEL IT READ, where the cel is all it
@@ -384,6 +385,43 @@ void main() {
         [blurred, anew],
       );
       expect(made, whole);
+    });
+
+    test('and to the sides alone a shadow before it falls to', () async {
+      for (final (direction, reached) in [
+        (0.0, (firstX: 1, lastX: 1, firstY: -2, lastY: 0)),
+        (90.0, (firstX: 1, lastX: 3, firstY: 0, lastY: 0)),
+        (180.0, (firstX: 1, lastX: 1, firstY: 0, lastY: 2)),
+        (270.0, (firstX: -1, lastX: 1, firstY: 0, lastY: 0)),
+      ]) {
+        final shadow = fx(EffectKind.dropShadow, {
+          'shadowDirection': direction,
+          'shadowDistance': 200,
+        });
+        final (:runner, :effect) = wearing(
+          'invert',
+          invert,
+          [],
+          'invert $direction',
+        );
+        await aRowLaidOnTheEngine(
+          composite,
+          letters,
+          celOf(first),
+          [shadow, effect],
+        );
+        await aRowLaidOnTheEngine(
+          composite,
+          letters,
+          celOf({...first, TileCoord(x: 1, y: 0): tileOf(40)}),
+          [shadow, effect],
+        );
+        expect(
+          runner.told.last,
+          (changed: reached, far: 0),
+          reason: 'falling to $direction',
+        );
+      }
     });
 
     test('a write after the pen came back to a cel its step was kept on — '

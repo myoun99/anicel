@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/services/camera_lens_blur_passes.dart';
-import 'package:anicel/src/services/composite_effect_paint.dart';
+
 import 'package:anicel/src/services/shaded_passes.dart';
+
+import '../helpers/a_chain_planned.dart';
 
 /// A camera lens blur's pass, as its lanes lay it: its iris gathered out of
 /// its rows summed ([IrisGatherPass]), the light read where its Highlight or
@@ -200,8 +202,8 @@ void main() {
       );
     });
 
-    test('its radius is canvas pixels, the rows it spans', () {
-      expect(irisOf(const {'blurRadius': 12.0}).reach, 12);
+    test('its radius is canvas pixels', () {
+      expect(irisOf(const {'blurRadius': 12.0}).radius, 12);
     });
 
     test('begins at the Square, and at no blur', () {

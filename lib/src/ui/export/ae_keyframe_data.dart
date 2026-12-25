@@ -14,9 +14,10 @@ import '../../services/export/ae_script.dart' show formatAeNumber;
 /// One baked transform sample for After Effects keyframe-data text.
 ///
 /// The mapping mirrors the app's camera render transform
-/// (`translate(out/2)·scale(zoom)·rotate(−θ)·translate(−center)`), which is
+/// (`translate(out/2)·scale(1/s)·rotate(−θ)·translate(−center)`), which is
 /// exactly an AE layer whose Anchor Point animates while Position stays at
-/// the comp center: anchor = camera center, scale = zoom·100, rotation =
+/// the comp center: anchor = camera center, scale = 100/s — the layer's is
+/// the picture's, the camera's its frame's ([CameraPose.scale]) —, rotation =
 /// −rotationDegrees (the world spins opposite the camera).
 class AeTransformSample {
   const AeTransformSample({
@@ -129,15 +130,15 @@ List<AeTransformSample> bakeCameraAeSamples({
 }
 
 /// [pose] as the AE layer that looks through the camera: the canvas
-/// anchored at the camera's centre and pinned to the comp's, scaled by its
-/// zoom and turned against it — the class doc's mapping, ONE spelling for
+/// anchored at the camera's centre and pinned to the comp's, scaled and
+/// turned against it — the class doc's mapping, ONE spelling for
 /// the clipboard's bake and the AE Script tab's camera comp.
 AeTransformSample aeCameraSampleOf(int frame, CameraPose pose) {
   return AeTransformSample(
     frame: frame,
     anchorX: pose.center.x,
     anchorY: pose.center.y,
-    scalePercent: pose.zoom * 100,
+    scalePercent: 100 / pose.scale,
     rotationDegrees: -pose.rotationDegrees,
   );
 }

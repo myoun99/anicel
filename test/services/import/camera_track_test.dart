@@ -19,12 +19,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// both make their cut's camera here.
 void main() {
   const canvas = CanvasSize(width: 1920, height: 1080);
-  const keyedNowhere = (position: <int>[], zoom: <int>[], rotation: <int>[]);
+  const keyedNowhere = (position: <int>[], scale: <int>[], rotation: <int>[]);
 
-  CameraPose pose(double x, double y, {double zoom = 1, double turn = 0}) =>
+  CameraPose pose(double x, double y, {double scale = 1, double turn = 0}) =>
       CameraPose(
         center: CanvasPoint(x: x, y: y),
-        zoom: zoom,
+        scale: scale,
         rotationDegrees: turn,
       );
 
@@ -53,7 +53,7 @@ void main() {
       );
       expect(shown.center.x, closeTo(baked.center.x, 1), reason: '$frame');
       expect(shown.center.y, closeTo(baked.center.y, 1), reason: '$frame');
-      expect(shown.zoom, closeTo(baked.zoom, 4e-4), reason: '$frame');
+      expect(shown.scale, closeTo(baked.scale, 4e-4), reason: '$frame');
       expect(
         shown.rotationDegrees,
         closeTo(baked.rotationDegrees, 0.04),
@@ -77,7 +77,7 @@ void main() {
       'nearer it', () {
     final poses = baked(
       48,
-      (f) => pose(100 + f * 10.0, 80 + f * 2.5, zoom: 1 + f / 100, turn: f / 4),
+      (f) => pose(100 + f * 10.0, 80 + f * 2.5, scale: 1 + f / 100, turn: f / 4),
     );
     final camera = keyed(poses);
 
@@ -125,7 +125,7 @@ void main() {
     final poses = baked(48, (f) {
       final t = f / 47;
       final eased = t * t * (3 - 2 * t);
-      return pose(100 + 900 * eased, 80, zoom: 1 + eased, turn: 30 * eased);
+      return pose(100 + 900 * eased, 80, scale: 1 + eased, turn: 30 * eased);
     });
     final camera = keyed(poses);
 
@@ -156,7 +156,7 @@ void main() {
       return pose(
         100 + 3 * eased,
         80 - 2 * eased,
-        zoom: 1 + 3e-4 * eased,
+        scale: 1 + 3e-4 * eased,
         turn: 0.1 * eased,
       );
     });
@@ -232,7 +232,7 @@ void main() {
     final poses = baked(30, (f) {
       final t = f / 29;
       final ahead = 1 - (1 - t) * (1 - t);
-      return pose(100 + 300 * ahead, 80, zoom: 1 + ahead, turn: 30 * ahead);
+      return pose(100 + 300 * ahead, 80, scale: 1 + ahead, turn: 30 * ahead);
     });
     final camera = keyed(poses);
 
@@ -282,7 +282,7 @@ void main() {
     final poses = baked(49, (f) => pose(100 + f * 5.0, 80));
     final camera = keyed(
       poses,
-      keyedOn: (position: [0, 24, 48], zoom: [0], rotation: [0]),
+      keyedOn: (position: [0, 24, 48], scale: [0], rotation: [0]),
     );
 
     expect(camera.track.position.keys.keys, [0, 24, 48]);
@@ -290,14 +290,14 @@ void main() {
   });
 
   test('each lane is keyed on its own frames, as the file keys them apart '
-      '— a zoom keyed once is one key however the position moves', () {
+      '— a scale keyed once is one key however the position moves', () {
     final poses = baked(
       48,
-      (f) => pose(100 + f * 10.0, 80, zoom: 2, turn: f.clamp(0, 23) * 2.0),
+      (f) => pose(100 + f * 10.0, 80, scale: 2, turn: f.clamp(0, 23) * 2.0),
     );
     final camera = keyed(
       poses,
-      keyedOn: (position: [0, 47], zoom: [0], rotation: [0, 23]),
+      keyedOn: (position: [0, 47], scale: [0], rotation: [0, 23]),
     );
 
     expect(camera.track.position.keys.keys, [0, 47]);
@@ -312,7 +312,7 @@ void main() {
     final poses = baked(20, (f) => pose(f < 10 ? 100 : 400, 80));
     final camera = keyed(
       poses,
-      keyedOn: (position: [0, 10], zoom: [0], rotation: [0]),
+      keyedOn: (position: [0, 10], scale: [0], rotation: [0]),
     );
 
     expect(camera.track.position.keys.keys, [0, 10]);
@@ -344,7 +344,7 @@ void main() {
       });
       final camera = keyed(
         ends,
-        keyedOn: (position: [0, 18], zoom: [0], rotation: [0]),
+        keyedOn: (position: [0, 18], scale: [0], rotation: [0]),
       );
       expect(
         shownOn(camera, Iterable.generate(7, (i) => 12 + i)),
@@ -356,7 +356,7 @@ void main() {
       final starts = baked(19, (f) => ends[18 - f]!);
       final late = keyed(
         starts,
-        keyedOn: (position: [0, 18], zoom: [0], rotation: [0]),
+        keyedOn: (position: [0, 18], scale: [0], rotation: [0]),
       );
       expect(shownOn(late, Iterable.generate(7)), hasLength(1));
       expect(late.track.position.keys.keys, [0, 6, 18]);
@@ -373,7 +373,7 @@ void main() {
       expect(
         keyed(
           poses,
-          keyedOn: (position: [0, 143], zoom: [0], rotation: [0]),
+          keyedOn: (position: [0, 143], scale: [0], rotation: [0]),
         ).track.position.keys.keys,
         [0, 143],
       );
@@ -393,7 +393,7 @@ void main() {
       expect(
         keyed(
           poses,
-          keyedOn: (position: [0, 9], zoom: [0], rotation: [0]),
+          keyedOn: (position: [0, 9], scale: [0], rotation: [0]),
         ).track.position.keys.keys,
         [0, 9],
       );
@@ -426,7 +426,7 @@ void main() {
     final poses = baked(26, (f) => pose(877, 694 + 1036 * along(f / 25)));
     final camera = keyed(
       poses,
-      keyedOn: (position: [0, 25], zoom: [0], rotation: [0]),
+      keyedOn: (position: [0, 25], scale: [0], rotation: [0]),
     );
     final keys = camera.track.position.keys;
 
@@ -440,6 +440,52 @@ void main() {
     expectPlaysBack(poses, camera);
   });
 
+  /// A zoom from its whole frame to `1 / to` of it, its PICTURE eased in and
+  /// out over 48 frames — what no one ease of the frame plays to the last
+  /// digit — keyed within [px] pixels at the edge of a 1920 one.
+  Iterable<int> zoomKeyed({required double to, required double px}) {
+    final pictures = PropertyTrack(
+      keys: {
+        0: PropertyKey(uniformScale(1), outgoing: const EaseSide()),
+        47: PropertyKey(uniformScale(to), incoming: const EaseSide()),
+      },
+    );
+    return frameSizeWay(
+      [for (var f = 0; f < 48; f += 1) f],
+      [
+        for (var f = 0; f < 48; f += 1)
+          uniformScale(
+            1 /
+                pictures
+                    .resolveAt(
+                      frameIndex: f,
+                      orElse: () => uniformScale(1),
+                      space: pointKeySpace,
+                    )
+                    .x,
+          ),
+      ],
+      within: px / 960,
+    ).keys.keys;
+  }
+
+  test('🎯one ease is looked for by the frame it is farthest off on, before a '
+      'key is laid', () {
+    // The ease nearest by squares is 1.30px off on its worst frame, and the
+    // nearest there is 0.78.
+    expect(zoomKeyed(to: 2, px: 1), [0, 47]);
+    expect(zoomKeyed(to: 2, px: 0.7), hasLength(3), reason: 'none plays it');
+  });
+
+  test('🚨and a key that has to be is none beside the way\'s end: a way of '
+      'one frame is a cut, and no sheet names it a move', () {
+    for (final (to, px) in [(1.5, 0.3), (2.0, 0.7), (3.0, 1.0)]) {
+      final keys = zoomKeyed(to: to, px: px).toList();
+      expect(keys, hasLength(3), reason: '⛔premise: $to within $px');
+      expect(47 - keys[1], greaterThan(1), reason: '$to within $px');
+    }
+  });
+
   test('a long straight move is its two ends, however long', () {
     final poses = baked(2000, (f) => pose(f * 1.0, 0));
     final camera = keyed(poses);
@@ -449,28 +495,28 @@ void main() {
   });
 
   /// A straight move over 25 frames, wobbled three times back and forth —
-  /// what no one way follows — by [by] px, by [zoomBy] of zoom and [turnBy]
+  /// what no one way follows — by [by] px, by [scaleBy] of scale and [turnBy]
   /// degrees: a way's tolerance must take the wobble whole for the way to
   /// stand alone.
   SplayTreeMap<int, CameraPose> wobbled({
     required double by,
-    required double zoomBy,
+    required double scaleBy,
     required double turnBy,
   }) => baked(25, (f) {
     final wobble = math.sin(6 * math.pi * f / 24);
     return pose(
       100 + 10.0 * f + by * wobble,
       80,
-      zoom: 1 + f / 50 + zoomBy * wobble,
+      scale: 1 + f / 50 + scaleBy * wobble,
       turn: 2.0 * f + turnBy * wobble,
     );
   });
 
   test('🗣️a way that plays the file\'s within a pixel is one way — and a '
-      'zoom or a turn within what moves one (유저 10-13: 「1px 까지 '
+      'scale or a turn within what moves one (유저 10-13: 「1px 까지 '
       '허용」)', () {
     // Under a pixel's worth, over the quarter's the import kept before.
-    final poses = wobbled(by: 0.6, zoomBy: 3e-4, turnBy: 0.03);
+    final poses = wobbled(by: 0.6, scaleBy: 3e-4, turnBy: 0.03);
     final camera = keyed(poses);
 
     expect(camera.track.position.keys.keys, [0, 24]);
@@ -481,7 +527,7 @@ void main() {
 
   test('and one that misses by more than a pixel is keyed again, on every '
       'lane', () {
-    final poses = wobbled(by: 1.5, zoomBy: 6e-4, turnBy: 0.06);
+    final poses = wobbled(by: 1.5, scaleBy: 6e-4, turnBy: 0.06);
     final camera = keyed(poses);
 
     expect(camera.track.position.keys.length, greaterThan(2));
@@ -494,7 +540,7 @@ void main() {
     Iterable<int> keyedFor(double by) => transformTrackOfFramePoses(
       {
         for (final MapEntry(key: frame, value: pose)
-            in wobbled(by: by, zoomBy: 0, turnBy: 0).entries)
+            in wobbled(by: by, scaleBy: 0, turnBy: 0).entries)
           frame: (
             pose: TransformPose(center: CanvasPoint(x: 360, y: 270)),
             anchorPoint: pose.center,

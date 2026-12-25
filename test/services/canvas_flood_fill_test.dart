@@ -8,6 +8,7 @@ import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/dirty_region.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
@@ -39,7 +40,7 @@ void main() {
 
   /// What a fill reads of a frame of one row whose [ink] pixels — off the
   /// canvas too — are opaque black.
-  FillPictureOver pictureOf(Set<(int, int)> ink) => fillPictureOfRows([
+  FillReads readsOf(Set<(int, int)> ink) => fillReadsOfRows([
     fillRow(
       celOfPixels(canvasSize, {
         for (final at in ink) at: const [0, 0, 0, 255],
@@ -57,7 +58,7 @@ void main() {
         'resampling)', () async {
       final dab = (await fillRangeAt(
         canvasSize: canvasSize,
-        pictureOver: pictureOf(boxOutline()),
+        reads: readsOf(boxOutline()),
         point: CanvasPoint(x: 3, y: 3),
         options: const FloodFillOptions(expandPx: 0, antiAlias: false),
       ))!.dabsIn(0xFF3366CC).single;
@@ -85,14 +86,17 @@ void main() {
         'read and each mask it finished are freed', () async {
       final before = GpuFloods.liveBytes;
       var read = 0;
-      final pictureOver = pictureOf(boxOutline());
+      final (:drawn, :over) = readsOf(boxOutline());
       final range = await fillRangeAt(
         canvasSize: canvasSize,
-        pictureOver: (box) {
-          final picture = pictureOver(box);
-          read = GpuFloods.liveBytes - before;
-          return picture;
-        },
+        reads: (
+          drawn: drawn,
+          over: (box) {
+            final picture = over(box);
+            read = GpuFloods.liveBytes - before;
+            return picture;
+          },
+        ),
         point: CanvasPoint(x: 3, y: 3),
       );
 
@@ -105,7 +109,10 @@ void main() {
       expect(
         await fillRangeAt(
           canvasSize: canvasSize,
-          pictureOver: (_) => fail('nothing is pressed: nothing to read'),
+          reads: (
+            drawn: null,
+            over: (_) => fail('nothing is pressed: nothing to read'),
+          ),
           point: CanvasPoint(x: -1, y: 0),
         ),
         isNull,
@@ -131,7 +138,7 @@ void main() {
       final pieces =
           (await fillRangeAt(
             canvasSize: canvas,
-            pictureOver: fillPictureOfRows([
+            reads: fillReadsOfRows([
               fillRow(
                 celOfPixels(canvas, {
                   for (var y = 0; y < canvas.height; y += 1)
@@ -188,7 +195,7 @@ void main() {
       ) async => piecesBox(
         (await fillRangeAt(
           canvasSize: page,
-          pictureOver: fillPictureOfRows([
+          reads: fillReadsOfRows([
             fillRow(celOfPixels(page, pixels)),
           ], canvasSize: page),
           point: at,
@@ -256,10 +263,18 @@ void main() {
       );
 
       test('a closed region crossing the canvas edge fills whole, off-canvas '
-          'pixels included', () async {
+          'pixels included — of one picture', () async {
+        final reads = readsOf(boxAcrossLeftEdge());
+        final asked = <DirtyRegion>[];
         final dab = (await fillRangeAt(
           canvasSize: canvasSize,
-          pictureOver: pictureOf(boxAcrossLeftEdge()),
+          reads: (
+            drawn: reads.drawn,
+            over: (box) {
+              asked.add(box);
+              return reads.over(box);
+            },
+          ),
           point: CanvasPoint(x: 0, y: 3),
           options: past,
         ))!.dabsIn(0xFF3366CC).single;
@@ -270,13 +285,14 @@ void main() {
         expect((stamp.width, stamp.height), (6, 2));
         expect(dab.center, CanvasPoint(x: 1, y: 4));
         expect(dab.size, 6);
+        expect(asked, hasLength(1), reason: 'the canvas is not asked for too');
       });
 
       test('the same region WITHOUT the option clips at the canvas edge '
           '(default boundary unchanged)', () async {
         final dab = (await fillRangeAt(
           canvasSize: canvasSize,
-          pictureOver: pictureOf(boxAcrossLeftEdge()),
+          reads: readsOf(boxAcrossLeftEdge()),
           point: CanvasPoint(x: 0, y: 3),
           options: const FloodFillOptions(expandPx: 0, antiAlias: false),
         ))!.dabsIn(0xFF3366CC).single;
@@ -286,60 +302,227 @@ void main() {
         expect(dab.center, CanvasPoint(x: 2, y: 4));
       });
 
-      test('an OPEN region refuses to fill and reports the leak', () async {
-        var leaked = false;
-        final dab =
+      // 🗣️F-747 (유저 2026-12-23): 「캔버스 밖까지 안둘러쌓여있어도 칠
+      // 가능하게」, and how far (12-24): 「페이스트보드 끝까지」. ↩️It was
+      // refused, and a notice said why; then it filled to the canvas's edge.
+      group('a region nothing closes past the canvas', () {
+        // Two legs down past the canvas's bottom edge, open below.
+        final legs = {
+          for (var x = 2; x <= 5; x += 1) (x, 2),
+          for (var y = 3; y <= 11; y += 1) ...{(2, y), (5, y)},
+        };
+
+        Future<List<BrushDab>> pressed(
+          Set<(int, int)> ink, {
+          required double x,
+          required double y,
+        }) async =>
             (await fillRangeAt(
               canvasSize: canvasSize,
-              pictureOver: pictureOf(const {}),
-              point: CanvasPoint(x: 3, y: 3),
+              reads: readsOf(ink),
+              point: CanvasPoint(x: x, y: y),
               options: past,
-              onOpenRegion: () => leaked = true,
             ))?.dabsIn(0xFF3366CC) ??
             const [];
 
-        expect(dab, isEmpty);
-        expect(leaked, isTrue);
+        // The pasteboard of an 8 × 8 canvas.
+        const pasteboard = (left: -8, top: -8, width: 24, height: 24);
+
+        test('fills to the pasteboard\'s end, on the canvas and past it, '
+            'wherever in it it is pressed', () async {
+          for (final (x, y) in [(3.0, 5.0), (0.0, 0.0), (3.0, 14.0), (-7.0, 9.0)]) {
+            final all = await pressed(legs, x: x, y: y);
+            expect(piecesBox(all), pasteboard, reason: 'pressed at $x, $y');
+            for (var y = -8; y < 16; y += 1) {
+              for (var x = -8; x < 16; x += 1) {
+                expect(
+                  piecesRgbaAt(all, x, y),
+                  legs.contains((x, y)) ? [0, 0, 0, 0] : [0x33, 0x66, 0xCC, 255],
+                  reason: 'at ($x, $y)',
+                );
+              }
+            }
+          }
+        });
+
+        test('with nothing drawn fills the pasteboard', () async {
+          for (final (x, y) in [(3.0, 3.0), (3.0, 9.0), (-8.0, -8.0)]) {
+            expect(
+              piecesBox(await pressed(const {}, x: x, y: y)),
+              pasteboard,
+            );
+          }
+        });
+
+        test('fills nothing where it is pressed past the pasteboard', () async {
+          for (final (x, y) in [(3.0, 16.0), (-9.0, 3.0)]) {
+            expect(await pressed(legs, x: x, y: y), isEmpty);
+            expect(await pressed(const {}, x: x, y: y), isEmpty);
+          }
+        });
+
+        test('closed past it, pressed past it, fills whole', () async {
+          final closed = {...legs, for (var x = 2; x <= 5; x += 1) (x, 12)};
+          for (final y in [5.0, 9.0]) {
+            expect(
+              piecesBox(await pressed(closed, x: 3, y: y)),
+              (left: 3, top: 3, width: 2, height: 9),
+              reason: 'pressed at $y',
+            );
+          }
+        });
       });
 
-      test('🚨I-160: an OPEN range says so when it is LAID, not when it is '
-          'flooded — a press resting on it has filled nothing yet', () async {
-        var leaked = 0;
+      test('what is drawn is told by its tiles, and not as the whole page '
+          'it lies on', () {
+        const page = CanvasSize(width: 1024, height: 1024);
+        final reads = fillReadsOfRows([
+          fillRow(
+            celOfPixels(page, {
+              for (final at in boxAcrossLeftEdge()) at: const [0, 0, 0, 255],
+            }),
+          ),
+        ], canvasSize: page);
+        expect(
+          reads.drawn,
+          DirtyRegion(
+            left: -128,
+            top: 0,
+            rightExclusive: 128,
+            bottomExclusive: 128,
+          ),
+        );
+      });
+
+      test('it reads what is drawn under its wall and a ring round it, '
+          'once', () async {
+        const size = CanvasSize(width: 4000, height: 3000);
+        DirtyRegion box(int left, int top, int right, int bottom) =>
+            DirtyRegion(
+              left: left,
+              top: top,
+              rightExclusive: right,
+              bottomExclusive: bottom,
+            );
+        const off = FloodFillOptions(expandPx: 0, antiAlias: false);
+        for (final (name, drawn, options, read) in [
+          ('nothing drawn: the pixel pressed', null, past, box(30, 30, 31, 31)),
+          ('all of it on the canvas', box(9, 9, 90, 90), past, box(7, 7, 92, 92)),
+          (
+            'a box across the left edge',
+            box(-40, 10, 60, 50),
+            past,
+            box(-42, 8, 62, 52),
+          ),
+          (
+            'the same, the option off: as far as the canvas',
+            box(-40, 10, 60, 50),
+            off,
+            box(0, 8, 62, 52),
+          ),
+          (
+            'the same, its gaps closed and grown',
+            box(-40, 10, 60, 50),
+            past.copyWith(gapClosePx: 4, expandPx: 5),
+            box(-55, -5, 75, 65),
+          ),
+          (
+            'more than one buffer holds: a ring round the canvas',
+            box(-4000, -3000, 8000, 6000),
+            past,
+            box(-1024, -1024, 5024, 4024),
+          ),
+          (
+            'as far out, and small',
+            box(-3990, 10, 100, 60),
+            past,
+            box(-3992, 8, 102, 62),
+          ),
+        ]) {
+          final asked = <DirtyRegion>[];
+          final range = await fillRangeAt(
+            canvasSize: size,
+            reads: (
+              drawn: drawn,
+              over: (over) {
+                asked.add(over);
+                return null;
+              },
+            ),
+            point: CanvasPoint(x: 30, y: 30),
+            options: options,
+          );
+          expect(range, isNull, reason: 'no picture to read');
+          expect(asked, [read], reason: name);
+        }
+      });
+
+      test('and where that is more than one buffer holds, it fills no '
+          'farther than it read', () async {
+        const size = CanvasSize(width: 4000, height: 3000);
         final range = (await fillRangeAt(
-          canvasSize: canvasSize,
-          pictureOver: pictureOf(const {}),
-          point: CanvasPoint(x: 3, y: 3),
+          canvasSize: size,
+          reads: fillReadsOfRows([
+            fillRow(
+              celOfPixels(size, {
+                for (final at in [(-3900, -2900), (7900, 5900)])
+                  at: const [0, 0, 0, 255],
+              }),
+            ),
+          ], canvasSize: size),
+          point: CanvasPoint(x: 30, y: 30),
           options: past,
-          onOpenRegion: () => leaked += 1,
         ))!;
-
-        expect(range.open, isTrue);
-        expect(leaked, 0, reason: 'flooded, not laid');
         expect(
-          range.covers(CanvasPoint(x: 3, y: 3)),
-          isTrue,
-          reason: 'a press moving over it does not flood it again',
+          range.region.reach,
+          DirtyRegion(
+            left: -1024,
+            top: -1024,
+            rightExclusive: 5024,
+            bottomExclusive: 4024,
+          ),
         );
-        expect(
-          range.coveredWithin(null),
-          isNull,
-          reason: 'nothing is marked where nothing fills',
-        );
-        expect(range.dabsIn(0xFF3366CC), isEmpty);
-        expect(leaked, 1, reason: 'the lift says why nothing filled');
       });
 
-      test('🚨I-160 「연속 채우기」: ranges joined lay as one — an open one '
-          'adds nothing to lay, and is said only when every one was '
-          'open', () async {
-        var leaked = 0;
-        final open = (await fillRangeAt(
-          canvasSize: canvasSize,
-          pictureOver: pictureOf(const {}),
-          point: CanvasPoint(x: 3, y: 3),
-          options: past,
-          onOpenRegion: () => leaked += 1,
-        ))!;
+      // The flood reads what is drawn and a ring round it (`_readUnder`): a
+      // region whose finish or closed gap reaches past its line still reads
+      // as closed.
+      test('a grow, its ramp and a closed gap do not open a closed '
+          'region', () async {
+        for (final (name, ink, options) in [
+          (
+            'grown and softened',
+            boxFrom(-3, 2, 4, 5),
+            const FloodFillOptions(
+              // Its ramp ends a pixel short of the pasteboard's wall.
+              expandPx: 4,
+              antiAlias: true,
+              extendBeyondCanvas: true,
+            ),
+          ),
+          (
+            'a gap in its line out there',
+            boxFrom(-6, 0, 6, 8).difference(const {(-6, 4)}),
+            const FloodFillOptions(
+              gapClosePx: 2,
+              expandPx: 0,
+              antiAlias: false,
+              extendBeyondCanvas: true,
+            ),
+          ),
+        ]) {
+          final dabs = (await fillRangeAt(
+            canvasSize: canvasSize,
+            reads: readsOf(ink),
+            point: CanvasPoint(x: 1, y: 3),
+            options: options,
+          ))!.dabsIn(0xFF3366CC);
+          expect(piecesAlphaAt(dabs, -2, 3), 255, reason: name);
+          expect(piecesAlphaAt(dabs, -8, 15), 0, reason: '$name: not out');
+        }
+      });
+
+      test('🚨I-160 「연속 채우기」: ranges joined lay as one', () {
         FillRange square(int left) => FillRange.over(
           FloodFillRegion(
             left: left,
@@ -354,7 +537,7 @@ void main() {
         expect(both.covers(CanvasPoint(x: 1, y: 1)), isTrue);
         expect(both.covers(CanvasPoint(x: 7, y: 1)), isTrue);
         expect(both.covers(CanvasPoint(x: 4, y: 1)), isFalse);
-        final region = both.region!;
+        final region = both.region;
         expect((region.left, region.width, region.height), (0, 8, 2));
         expect(
           [for (var x = 0; x < 8; x += 1) region.mask[x]],
@@ -362,30 +545,13 @@ void main() {
           reason: 'both laid, and nothing between them',
         );
 
-        final closed = square(0);
-        final passed = closed.joining(open);
-        expect(
-          identical(passed.region, closed.region),
-          isTrue,
-          reason: 'an open region adds nothing to lay',
-        );
-        expect(
-          passed.covers(CanvasPoint(x: 3, y: 3)),
-          isTrue,
-          reason: 'but a press passing over it does not flood it again',
-        );
-        expect(passed.dabsIn(0xFF3366CC), isNotEmpty);
-        expect(leaked, 0, reason: 'something filled: nothing to say');
-
-        expect(open.joining(open).dabsIn(0xFF3366CC), isEmpty);
-        expect(leaked, 1, reason: 'every region open: said once');
       });
 
-      test('the same open tap WITHOUT the option floods to the canvas wall '
-          'as before', () async {
+      test('an open tap WITHOUT the option floods to the canvas\'s '
+          'wall', () async {
         final dab = (await fillRangeAt(
           canvasSize: canvasSize,
-          pictureOver: pictureOf(const {}),
+          reads: readsOf(const {}),
           point: CanvasPoint(x: 3, y: 3),
           options: const FloodFillOptions(expandPx: 0, antiAlias: false),
         ))!.dabsIn(0xFF3366CC).single;
@@ -393,73 +559,71 @@ void main() {
         expect((dab.stamp!.width, dab.stamp!.height), (8, 8));
       });
 
-      /// 🚨I-109: the apron is as wide as the pasteboard in use — at 1.5x
-      /// the 8 × 8 canvas's wall stands 2 past each edge, x in [-2, 10).
+      /// 🚨I-109: the wall is the pasteboard's in use — at 1.5x the 8 × 8
+      /// canvas's stands 2 past each edge, x in [-2, 10).
       group('at the pasteboard\'s size', () {
         Future<List<BrushDab>> fill(
           Set<(int, int)> ink, {
           required CanvasPoint at,
           required PasteboardReach reach,
-          void Function()? onOpenRegion,
         }) async =>
             (await fillRangeAt(
               canvasSize: canvasSize,
-              pictureOver: pictureOf(ink),
+              reads: readsOf(ink),
               point: at,
               options: past,
-              onOpenRegion: onOpenRegion,
               pasteboardReach: reach,
             ))?.dabsIn(0xFF3366CC) ??
             const [];
 
-        // 🚨EACH side by itself: a box open past one wall of the apron
-        // floods to that wall alone (mutants FD09–FD11 lived on the left
-        // side's pin, 2026-11-12).
-        for (final (side, ink, at) in [
-          ('left', boxFrom(-3, 2, 4, 5), CanvasPoint(x: 0, y: 3)),
-          ('top', boxFrom(2, -3, 5, 4), CanvasPoint(x: 3, y: 0)),
-          ('right', boxFrom(3, 2, 10, 5), CanvasPoint(x: 7, y: 3)),
-          ('bottom', boxFrom(2, 3, 5, 10), CanvasPoint(x: 3, y: 7)),
+        // 🚨EACH side by itself: a box open past one wall floods to that
+        // wall alone (mutants FD09–FD11 lived on the left side's pin,
+        // 2026-11-12), and fills up to it — ↩️refused as open till F-747.
+        for (final (side, ink, at, box) in [
+          (
+            'left',
+            boxFrom(-3, 2, 4, 5),
+            CanvasPoint(x: 0, y: 3),
+            (left: -2, top: 3, width: 6, height: 2),
+          ),
+          (
+            'top',
+            boxFrom(2, -3, 5, 4),
+            CanvasPoint(x: 3, y: 0),
+            (left: 3, top: -2, width: 2, height: 6),
+          ),
+          (
+            'right',
+            boxFrom(3, 2, 10, 5),
+            CanvasPoint(x: 7, y: 3),
+            (left: 4, top: 3, width: 6, height: 2),
+          ),
+          (
+            'bottom',
+            boxFrom(2, 3, 5, 10),
+            CanvasPoint(x: 3, y: 7),
+            (left: 3, top: 4, width: 2, height: 6),
+          ),
         ]) {
           test('a box whose wall stands past the pasteboard\'s on the $side '
-              'is open', () async {
-            var leaked = false;
+              'fills up to that', () async {
             final dabs = await fill(
               ink,
               at: at,
               reach: PasteboardReach.quarter,
-              onOpenRegion: () => leaked = true,
             );
-            expect(dabs, isEmpty);
-            expect(leaked, isTrue);
+            expect(piecesBox(dabs), box);
           });
         }
 
-        test('a box closed inside it fills, off-canvas pixels '
-            'included', () async {
-          final dab = (await fill(
-            {
-              for (var x = -2; x <= 4; x += 1) ...{(x, 2), (x, 5)},
-              for (var y = 3; y <= 4; y += 1) ...{(-2, y), (4, y)},
-            },
-            at: CanvasPoint(x: 0, y: 3),
-            reach: PasteboardReach.quarter,
-          )).single;
-          expect((dab.stamp!.width, dab.stamp!.height), (5, 2));
-          expect(dab.center, CanvasPoint(x: 1.5, y: 4));
-        });
-
         test('off, the fill beyond the canvas is the fill inside '
             'it', () async {
-          var leaked = false;
           final dab = (await fill(
             const {},
             at: CanvasPoint(x: 3, y: 3),
             reach: PasteboardReach.none,
-            onOpenRegion: () => leaked = true,
           )).single;
           expect((dab.stamp!.width, dab.stamp!.height), (8, 8));
-          expect(leaked, isFalse);
         });
       });
     });
@@ -473,7 +637,7 @@ void main() {
         final dabs =
             (await fillRangeAt(
               canvasSize: canvasSize,
-              pictureOver: pictureOf(boxOutline()),
+              reads: readsOf(boxOutline()),
               point: CanvasPoint(x: 3, y: 3),
               options: const FloodFillOptions(expandPx: 0, antiAlias: false),
             ))?.dabsIn(0xFF3366CC) ??

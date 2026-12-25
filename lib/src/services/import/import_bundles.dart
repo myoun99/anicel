@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show immutable;
 
+import '../../models/canvas_size.dart';
 import '../../models/import/cut_folder_parse.dart' show cutNumberInFolderName;
 import '../../models/leading_zeros.dart';
 import 'digital_sheet_cuts.dart'
@@ -142,12 +143,56 @@ List<SheetSeat> seatsInABundle(
   ];
 }
 
+/// A row of a bundle that comes in as pictures, as the size of the bundle's
+/// cut is asked ([sizeOfABundlesCut]).
+typedef BundledPictures = ({
+  /// How many of a number it has — none for one whose name has no number.
+  int numbered,
+
+  /// Whether a sheet in the bundle has any of them on a column.
+  bool onASheet,
+
+  /// The pixels of each — null where they could not be read.
+  CanvasSize? size,
+});
+
+/// The size of the cut a bundle makes, of its [rows] in their order: its
+/// CELS' — the first numbered row a sheet of it calls, or the first run of
+/// numbered pictures, or the first numbered one alone. With none, its first
+/// picture's, as of every cut a file makes; with no picture either, null —
+/// the size of the cut stood in.
+///
+/// 🗣️관제 2026-12-24 on I-233: 「묶음이 새로 만드는 컷의 크기 = 그 묶음에서
+/// 셀이 되는 연번 그림(시트가 부르는 줄이 있으면 그 줄)의 크기 … 시트가 있든
+/// 없든 같다」 — a background is often wider than the cels, for a pan, and a
+/// correction drawn in the cut goes back at the cut's size. ↩️The bundle's
+/// first row made it at its own: `_BG` stands before `A`, so the cut was the
+/// background's size — and one a sheet made, the size of the cut stood in
+/// (보드/인프라 the same day).
+CanvasSize? sizeOfABundlesCut(Iterable<BundledPictures> rows) {
+  final read = [
+    for (final row in rows)
+      if (row.size != null) row,
+  ];
+  CanvasSize? ofTheFirst(bool Function(BundledPictures row) test) =>
+      read.where(test).firstOrNull?.size;
+  return ofTheFirst((row) => row.numbered > 0 && row.onASheet) ??
+      ofTheFirst((row) => row.numbered > 1) ??
+      ofTheFirst((row) => row.numbered > 0) ??
+      read.firstOrNull?.size;
+}
+
 /// The bundles of the import window, and which rows stand in which — a row by
 /// its key, in one of them or in none.
 final class ImportBundles {
   final Map<int, ImportBundle> _bundles = {};
   final Map<String, int> _in = {};
   int _made = 0;
+
+  /// How many times rows were put in a bundle or out of one: what is read by
+  /// which stand together is read anew when it has moved on.
+  int get moves => _moves;
+  int _moves = 0;
 
   /// Every bundle, in the order they were made.
   Iterable<ImportBundle> get all => _bundles.values;
@@ -165,6 +210,7 @@ final class ImportBundles {
 
   /// The rows at [keys] put in [bundle] — null, out of any.
   void put(Iterable<String> keys, int? bundle) {
+    _moves += 1;
     for (final key in keys) {
       if (bundle == null || !_bundles.containsKey(bundle)) {
         _in.remove(key);
@@ -182,8 +228,8 @@ final class ImportBundles {
 
   /// [id]'s rows let out of it, and it gone.
   void dissolve(int id) {
-    _in.removeWhere((_, bundle) => bundle == id);
     _bundles.remove(id);
+    put(_in.keys.where((key) => _in[key] == id).toList(), null);
   }
 
   /// The rows at [keys] gone from the window, and with them the bundles they

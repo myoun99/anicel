@@ -656,7 +656,7 @@ void main() {
       tester,
     ) async {
       final t = toggle();
-      await pumpTable(tester, extra: [t.column]);
+      await pumpTable(tester, extra: [t.column], width: null);
 
       expect(
         find.byType(BooleanDot),
@@ -674,7 +674,7 @@ void main() {
     testWidgets('a switch the context decided shows its answer and takes no '
         'press', (tester) async {
       final t = toggle(locked: true);
-      await pumpTable(tester, extra: [t.column]);
+      await pumpTable(tester, extra: [t.column], width: null);
 
       await tester.tap(cell('bake', 'b.png'), warnIfMissed: false);
       await tester.pumpAndSettle();

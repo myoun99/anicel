@@ -21,7 +21,8 @@ import '../../models/property_track.dart'
         NamedKeyValue,
         PropertyKey,
         PropertyTrack;
-import '../../models/se_name_tag.dart' show SeNameTag, SeNameTagTrack;
+import '../../models/se_name_tag.dart'
+    show SeNameTag, SeNameTagKind, SeNameTagTrack;
 import '../../models/se_sound.dart' show SeSound;
 import '../../models/timeline_frame_range.dart';
 import '../../models/timeline_row_address.dart';
@@ -73,9 +74,9 @@ import '../timeline/se_name_tag_lane_policy.dart'
     show
         laneIsSeNameTag,
         seNameTagGroupLaneId,
-        seNameTagLaneDisplayOrder,
         seNameTagLaneTakesSides,
-        seNameTagLaneUsesName;
+        seNameTagLaneUsesName,
+        seNameTagLanesOf;
 import '../timeline/se_sound_lane_editing.dart'
     show
         seSoundWithGroupReset,
@@ -299,13 +300,14 @@ class LaneVerbs {
   /// grabs it moves those keys ("한번에 잡아 이동"). Keeping the two apart
   /// is the whole of #20 — one used to be doing the other's job.
   ///
-  /// [effects] and [apart] are what the row shows under them: its chain, and
-  /// whether its position is told apart ([transformLaneOrder]).
+  /// [on] is the row, for what it shows under them: its chain, whether its
+  /// position is told apart ([transformLaneOrder]), and what its tag over
+  /// the picture has ([seNameTagLanesOf]).
   List<String> laneVerbTargets(
     List<String> spanLaneIds, {
-    List<LayerEffect> effects = const [],
-    bool apart = false,
+    LaneEditSubject? on,
   }) {
+    final apart = on?.transformTrack.halves != null;
     final targets = <String>[];
     void add(String laneId) {
       if (!targets.contains(laneId)) {
@@ -323,7 +325,9 @@ class LaneVerbs {
       // (`SeNameTagPose`, Q3 · Q4) — and the reference fx's for its three
       // (F-374).
       if (laneId == seNameTagGroupLaneId) {
-        seNameTagLaneDisplayOrder.forEach(add);
+        seNameTagLanesOf(
+          on?.seNameTag?.kind ?? SeNameTagKind.speaker,
+        ).forEach(add);
         transformLaneOrder(apart: apart).forEach(add);
         continue;
       }
@@ -337,7 +341,7 @@ class LaneVerbs {
       }
       final address = parseEffectLaneId(laneId);
       if (address != null && address.parameterId == null) {
-        for (final effect in effects) {
+        for (final effect in on?.effects ?? const <LayerEffect>[]) {
           if (effect.id == address.effectId) {
             effectLaneDisplayOrder(effect).forEach(add);
             break;
@@ -605,8 +609,8 @@ class LaneVerbs {
   /// family. R5 #8's window conversion on the way OUT retires with it:
   /// what goes in was global to begin with.
   /// ★And a V TRACK's own lane rows answer with a CARRIER layer — the
-  /// track's transform and chain wearing the carrier id, the very shape
-  /// the rails already draw those rows with ([_vLaneCarrier]). Without it
+  /// track's burn-in and chain wearing the carrier id, the very shape
+  /// the rails draw those rows with ([trackLaneCarrier]). Without it
   /// the verbs looked the carrier up as a layer, found nothing, and
   /// reported "no keys here": Delete then fell through to the CEL path and
   /// removed the active layer's drawing instead. The commit funnels below
@@ -615,23 +619,7 @@ class LaneVerbs {
   /// ([RowWrittenById.rowWrittenById]), its verbs reading and writing in
   /// that cut ([_cutWriting]): a header graph's line of that cut is edited
   /// where it is (I-89-Q23).
-  Layer? laneVerbLayerFor(LayerId layerId) {
-    final carrierTrackId = trackIdOfTransformLaneCarrier(layerId);
-    if (carrierTrackId != null) {
-      final track = _project.trackById(carrierTrackId);
-      return track == null
-          ? null
-          : Layer(
-              id: layerId,
-              name: 'V',
-              frames: const [],
-              // No transform of its own any more; the V row's lane carrier
-              // exists for the EFFECT chain alone.
-              effects: track.effects,
-            );
-    }
-    return _project.rowWrittenById(layerId);
-  }
+  Layer? laneVerbLayerFor(LayerId layerId) => _project.laneRowById(layerId);
 
   /// Whether [layer]'s fx are its base's — no lane of its own for a verb to
   /// work ([rowWearsBaseComposite]). ↩️The verbs asked 「an attach row」,
@@ -669,7 +657,7 @@ class LaneVerbs {
   /// where a key an earlier cut made still holds it. A drag in flight is read
   /// in its global form, so the value column follows the hand. Every other
   /// row resolves against [shown] itself, which may be a preview, on its own
-  /// frames.
+  /// frames — a V row's lane carrier on the track's.
   ({Layer layer, int frame}) laneValueSourceAt(Layer shown, int frameIndex) {
     final global = _project.isTrackSeLayerId(shown.id)
         ? timelineDragPreviewGlobalLayerFor(
@@ -678,11 +666,8 @@ class LaneVerbs {
               ) ??
               _project.trackSeGlobalLayerById(shown.id)
         : null;
-    if (global == null) {
-      return (layer: shown, frame: frameIndex);
-    }
     return (
-      layer: global,
+      layer: global ?? shown,
       frame: _laneVerbFrameAt(shown.id, frameIndex, frameIsGlobal: false),
     );
   }
@@ -1504,12 +1489,21 @@ class LaneVerbs {
 
   /// The lane path's NAME TAG commit — the third funnel, beside
   /// [_commitTransformTrack] and [_commitLaneEffects]. The coordinator
-  /// finds an SE row wherever it lives, so the tag goes home as it is.
+  /// finds an SE row wherever it lives, so the tag goes home as it is — a V
+  /// row's to its burn-in (`TrackBurnIn`).
   void _commitLaneSeNameTag(
     Layer layer,
     SeNameTag tag, {
     required String description,
   }) {
+    if (trackIdOfTransformLaneCarrier(layer.id) case final trackId?) {
+      _effectsAndFx.updateTrackBurnIn(
+        trackId,
+        (burnIn) => burnIn.copyWith(tag: tag),
+        description: description,
+      );
+      return;
+    }
     _project.cutCommandCoordinator.setSeNameTag(
       layerId: layer.id,
       seNameTag: tag,
@@ -1541,17 +1535,15 @@ class LaneVerbs {
     if (layer.kind == LayerKind.camera) {
       return _TransformHome.cutCamera;
     }
-    // A V row's carrier has no transform to go home to any more: the row's
-    // lanes are its EFFECT chain alone, so a transform edit here would be
-    // writing where nothing reads.
     if (trackIdOfTransformLaneCarrier(layer.id) != null) {
-      return _TransformHome.nowhere;
+      return _TransformHome.trackBurnIn;
     }
     return _TransformHome.row;
   }
 
   /// The commit of a row's OWN transform lanes — the camera row goes home to
-  /// the cut, a V row's carrier to nowhere, every other row to its layer.
+  /// the cut, a V row's carrier to its track's burn-in, every other row to
+  /// its layer.
   ///
   /// ↩️The lane MOVE spelled the camera-or-layer half of this again inline
   /// (and without the carrier's arm); it commits through here now
@@ -1567,8 +1559,12 @@ class LaneVerbs {
         if (_cutTakingCamera(layer, track) != null) {
           _updateCameraTrack(layer.id, track, description: description);
         }
-      case _TransformHome.nowhere:
-        return;
+      case _TransformHome.trackBurnIn:
+        _effectsAndFx.updateTrackBurnIn(
+          trackIdOfTransformLaneCarrier(layer.id)!,
+          (burnIn) => burnIn.copyWith(pose: track),
+          description: description,
+        );
       case _TransformHome.row:
         // No window conversion: [laneVerbLayerFor] hands these verbs the
         // GLOBAL layer for a track-SE row, so the track they edited is
@@ -1640,22 +1636,12 @@ class LaneVerbs {
   }
 
   /// [edit] on [layer] as a lane edit in flight shows it — the twin of
-  /// [_commitRowLanes], home for home: a V row's chain is its TRACK's, the
-  /// row's own lanes show where [_ownTransformPreview] says, and every
-  /// other family rides on the row, so one row carries them all in flight.
-  /// Null where it shows nothing, and where the commit would refuse it: a
-  /// range move holds there.
+  /// [_commitRowLanes], home for home: the row's own lanes show where
+  /// [_ownTransformPreview] says, and every other family rides on the row,
+  /// so one row carries them all in flight. Null where the commit would
+  /// refuse it: a range move holds there.
   TimelineDragPreview? _laneEditPreview(Layer layer, LaneEdit edit) {
     final effects = edit.effects;
-    final carrierTrackId = trackIdOfTransformLaneCarrier(layer.id);
-    if (carrierTrackId != null) {
-      return effects == null
-          ? null
-          : LaneEditPreview.track(
-              trackId: carrierTrackId,
-              trackEffects: effects,
-            );
-    }
     var row = effects == null ? layer : layer.copyWith(effects: effects);
     if (edit.nameTag case final tag?) {
       row = row.copyWith(seNameTag: tag);
@@ -1672,8 +1658,8 @@ class LaneVerbs {
   }
 
   /// [track] on [layer] as a lane edit in flight shows it — the twin of
-  /// [_commitTransformTrack], home for home. Null where it shows nothing,
-  /// and where that commit would refuse it: a range move holds there.
+  /// [_commitTransformTrack], home for home. Null where that commit would
+  /// refuse it: a range move holds there.
   TimelineDragPreview? _ownTransformPreview(Layer layer, TransformTrack track) {
     switch (_transformHomeOf(layer)) {
       case _TransformHome.cutCamera:
@@ -1685,8 +1671,7 @@ class LaneVerbs {
                 cameraTrack: track,
                 cameraMarkerLayer: layer.copyWith(),
               );
-      case _TransformHome.nowhere:
-        return null;
+      case _TransformHome.trackBurnIn:
       case _TransformHome.row:
         return _rowPreview(layer.copyWith(transformTrack: track));
     }
@@ -1742,7 +1727,8 @@ class LaneVerbs {
   }
 
   /// [row] as an edit in flight leaves it, on its OWN axis: what the open cut
-  /// shows of it and, for a track-owned row, the track's own form.
+  /// shows of it and, for a track-owned row, the track's own form — and a V
+  /// row by its track, no cut showing it.
   ///
   /// ⛔ONE for all three families (transform, effects, name tag). The
   /// name-tag arm was fixed alone once (d524af02) and the other two went on
@@ -1750,6 +1736,9 @@ class LaneVerbs {
   /// clones — so on any non-first cut every diamond of a moving track-SE row
   /// sat a cut's start to the right for the length of the drag.
   TimelineDragPreview _rowPreview(Layer row) {
+    if (trackIdOfTransformLaneCarrier(row.id) case final trackId?) {
+      return LaneEditPreview.track(trackId: trackId, trackRow: row);
+    }
     final forms = _previewFormsOf(row);
     return LaneEditPreview.row(row: forms.shown, globalRow: forms.global);
   }
@@ -1833,15 +1822,11 @@ class LaneVerbs {
     if (layer == null || _wearsBaseFx(layer)) {
       return null;
     }
+    final subject = laneEditSubjectOf(layer);
     final targets = _laneVerbTargetsFor(
       layer,
-      laneVerbTargets(
-        lane.spanLaneIds,
-        effects: layer.effects,
-        apart: _laneTransformTrackOf(layer).halves != null,
-      ),
+      laneVerbTargets(lane.spanLaneIds, on: subject),
     );
-    final subject = laneEditSubjectOf(layer);
     return (
       layer: layer,
       targets: targets,
@@ -3529,8 +3514,10 @@ enum _TransformHome {
   /// The camera row's: the open cut's camera track.
   cutCamera,
 
-  /// A V row's carrier: none since the track transform teardown.
-  nowhere,
+  /// A V row's carrier: its track's burn-in, which it carries in the shot
+  /// (`TrackBurnIn.pose`). ↩️Nowhere, between the track transform's teardown
+  /// (2026-08-09) and the burn-in (I-234).
+  trackBurnIn,
 
   /// Every other row's: its own.
   row,

@@ -134,6 +134,10 @@ abstract interface class FrameDemand {
   /// nothing — or null past the last step.
   List<DemandedPicture>? picturesAt(int step);
 
+  /// How many steps from [step] on, itself one of them, are known to show
+  /// what it does ([picturesAt]) — one where nothing more is known.
+  int alikeFrom(int step);
+
   /// How many steps on [cutId]'s frame [frameIndex] is next shown, or null
   /// when no step shows it.
   int? stepOf(CutId cutId, int frameIndex);
@@ -322,6 +326,11 @@ class StandingDemand implements FrameDemand {
     return null;
   }
 
+  /// Its steps go out to either side of where the playhead stands: each is
+  /// asked by itself.
+  @override
+  int alikeFrom(int step) => 1;
+
   /// A playhead that moves is a new demand ([resolveCut]'s caller asks
   /// again), so this one never moves.
   @override
@@ -348,6 +357,7 @@ class PlayingDemand implements FrameDemand {
     required this.playhead,
     required this.picturesOf,
     required this.playlistFrameOf,
+    this.alikeTo,
     this.lead,
   }) : _askedAt = playhead();
 
@@ -363,6 +373,10 @@ class PlayingDemand implements FrameDemand {
   /// a cut plays alone, every covered track's — and both halves of an O.L —
   /// while the film does.
   final List<DemandedPicture> Function(int playlistFrame) picturesOf;
+
+  /// The first playlist frame after [playlistFrame] not known to show what
+  /// it does — the next one where none is given.
+  final int Function(int playlistFrame)? alikeTo;
 
   /// The playlist frame [cutId]'s own frame [frameIndex] is shown at, or
   /// null when the run does not show that cut.
@@ -385,6 +399,16 @@ class PlayingDemand implements FrameDemand {
       return null;
     }
     return picturesOf(lap.fold(playhead() + step));
+  }
+
+  @override
+  int alikeFrom(int step) {
+    final alikeTo = this.alikeTo;
+    if (alikeTo == null) {
+      return 1;
+    }
+    final frame = lap.fold(playhead() + step);
+    return math.min(alikeTo(frame), lap.endExclusive) - frame;
   }
 
   @override

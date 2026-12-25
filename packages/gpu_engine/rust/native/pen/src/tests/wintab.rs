@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
-use windows::Win32::Foundation::POINT;
+use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::Input::Pointer::POINTER_INFO;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -18,13 +18,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, PCWSTR, s, w};
 use wintab32::{
-    Axis, Context, MOVE_MASK, OPTIONS, OUT_EXTENT, OUT_ORIGIN, PACKET_DATA, PACKET_MODE, Packet, Script,
-    Seen,
+    Axis, Context, IN_EXTENT, MOVE_MASK, OPTIONS, OUT_EXTENT, OUT_ORIGIN, PACKET_DATA, PACKET_MODE,
+    Packet, Script, Seen,
 };
 
-use crate::points::Driven;
-use crate::points_win::Move;
-use crate::wintab::{self, Heard, Output, QUEUE, Refusal, Scales};
+use crate::points::{Driven, Point};
+use crate::points_win::{Digitizer, Move};
+use crate::wintab::{self, Heard, Output, QUEUE, Refusal, Scales, Screen};
 
 /// The `qat_*` exports of one reader.
 #[derive(Clone, Copy)]
@@ -600,14 +600,31 @@ fn heard_at(time: u32, pressure: u32) -> wintab::Packet {
 }
 
 /// A system context's output over a screen 100 pixels on a side.
-const SCREEN: Output = Output { origin: [0, 0], extent: [100, 100] };
+const SCREEN: Output = laid([0, 0], [100, 100]);
+
+/// An output laid on the screen a unit a pixel.
+const fn laid(origin: [i32; 2], extent: [i32; 2]) -> Output {
+    Output { origin, extent, screen: Screen { origin, extent } }
+}
 
 /// The screen pixel the output's (0, 0) is: its bottom row's first.
 const HERE: (i32, i32) = (0, 99);
 
 /// The pressure of the packet that put the cursor at [`HERE`] at `time`.
 fn here(heard: &Heard, time: u32, within: u32) -> Option<u32> {
-    heard.at((HERE.0, HERE.1, time), within, SCREEN).map(|packet| packet.normal_pressure)
+    pressure_at(heard, (HERE.0, HERE.1, time), within)
+}
+
+/// The pressure of the packet that put the cursor where `place` is.
+fn pressure_at(heard: &Heard, place: Move, within: u32) -> Option<u32> {
+    pressures_along(heard, &[place], within, SCREEN)[0]
+}
+
+/// The pressures of the packets that put the cursor at `moves`, the newest
+/// first.
+fn pressures_along(heard: &Heard, moves: &[Move], within: u32, output: Output) -> Vec<Option<u32>> {
+    let packets = heard.along(moves, within, output);
+    packets.into_iter().map(|packet| packet.map(|packet| packet.normal_pressure)).collect()
 }
 
 /// What was heard of `packets`, in their order.
@@ -666,9 +683,47 @@ fn a_move_is_given_the_packet_at_its_place_nearest_it_within_the_window() {
 fn a_packet_elsewhere_gives_a_move_nothing_however_near_in_time() {
     let away = |time, (x, y), pressure| wintab::Packet { x, y, ..heard_at(time, pressure) };
     let heard = hearing(&[heard_at(100, 1), away(104, (2, 0), 2), away(105, (1, 1), 3)]);
-    assert_eq!(here(&heard, 104, 150), Some(3), "a pixel round its place is its place");
-    assert_eq!(heard.at((0, 97, 104), 150, SCREEN).map(|packet| packet.normal_pressure), Some(3));
-    assert_eq!(heard.at((50, 50, 104), 150, SCREEN), None, "no packet put it there");
+    assert_eq!(pressure_at(&heard, (0, 97, 104), 150), Some(3), "a pixel round its place is its place");
+    assert_eq!(pressure_at(&heard, (50, 50, 104), 150), None, "no packet put it there");
+    assert_eq!(here(&heard, 104, 150), Some(1), "its own pixel's before the one round it");
+    // Within the clock's two steps: a packet of another time is another's.
+    let still = hearing(&[heard_at(100, 1), away(150, (1, 1), 2)]);
+    assert_eq!(here(&still, 150, 150), Some(2), "fifty milliseconds are further than a pixel");
+    assert_eq!(here(&still, 125, 150), Some(1));
+}
+
+// F-749: a pen moved slowly is at a pixel and the next within one step of
+// the message clock, and each packet is a pixel round both.
+#[test]
+fn moves_of_a_step_take_a_packet_each_in_their_order() {
+    let put = |time, x, pressure| wintab::Packet { x, ..heard_at(time, pressure) };
+    let heard = hearing(&[put(100, 10, 1), put(104, 11, 2), put(108, 12, 3), put(112, 13, 4)]);
+    let at = |x| (x, HERE.1, 116);
+    let along = |moves: &[Move]| pressures_along(&heard, moves, 150, SCREEN);
+    assert_eq!(along(&[at(13), at(12), at(11), at(10)]), [4, 3, 2, 1].map(Some));
+    // The pen came back over its own places: the later move's are the later.
+    let back = hearing(&[put(100, 10, 1), put(104, 11, 2), put(108, 10, 3), put(112, 11, 4)]);
+    let again = pressures_along(&back, &[at(11), at(10), at(11), at(10)], 150, SCREEN);
+    assert_eq!(again, [4, 3, 2, 1].map(Some));
+    // More moves than packets at a place: a packet is given again, never
+    // none — and the older moves' order is kept past it.
+    assert_eq!(along(&[at(13), at(13), at(13), at(13), at(12)]), [4, 3, 4, 4, 2].map(Some));
+}
+
+// The packets of a driver as fine as its tablet: the one whose place is
+// the move's, not one at the pixel's far side.
+#[test]
+fn a_move_is_the_packet_s_nearest_its_middle() {
+    let fine = Output { origin: [0, 0], extent: [1000, -1000], screen: Screen { origin: [0, 0], extent: [100, -100] } };
+    // Three packets a way, a pixel's middle apart at most: across, then down.
+    let laid = [295, 304, 318];
+    let put = |x, y, pressure| wintab::Packet { x, y, ..heard_at(100, pressure) };
+    let across = hearing(&[put(laid[0], 305, 1), put(laid[1], 305, 2), put(laid[2], 305, 3)]);
+    let down = hearing(&[put(305, laid[0], 1), put(305, laid[1], 2), put(305, laid[2], 3)]);
+    for (at, pressure) in [(29, 1), (30, 2), (31, 3)] {
+        assert_eq!(pressures_along(&across, &[(at, 30, 100)], 150, fine), [Some(pressure)]);
+        assert_eq!(pressures_along(&down, &[(30, at, 100)], 150, fine), [Some(pressure)]);
+    }
 }
 
 #[test]
@@ -677,7 +732,7 @@ fn a_move_of_a_step_of_the_message_clock_takes_the_packet_at_its_own_place() {
     // told at two steps of the message clock (…843 · …859), and the packets
     // the driver put them with, one every 4 ms — over a virtual screen
     // −2,560, 0 · 6,200 × 2,880, where a packet's y is 2,879 less the move's.
-    let screen = Output { origin: [-2560, 0], extent: [6200, 2880] };
+    let screen = laid([-2560, 0], [6200, 2880]);
     let put = |time, x, y, pressure| wintab::Packet { x, y, ..heard_at(time, pressure) };
     let heard = hearing(&[
         put(841, 1174, 713, 8652),
@@ -695,9 +750,9 @@ fn a_move_of_a_step_of_the_message_clock_takes_the_packet_at_its_own_place() {
         (1142, 2174, 859),
         (1134, 2176, 859),
     ];
-    let pressures: Vec<_> =
-        moves.iter().map(|&at| heard.at(at, 150, screen).map(|packet| packet.normal_pressure)).collect();
-    assert_eq!(pressures, [8652, 8660, 8676, 8684, 8685, 8653].map(Some), "each its own packet's");
+    let newest_first: Vec<Move> = moves.into_iter().rev().collect();
+    let pressures = pressures_along(&heard, &newest_first, 150, screen);
+    assert_eq!(pressures, [8653, 8685, 8684, 8676, 8660, 8652].map(Some), "each its own packet's");
 }
 
 #[test]
@@ -720,11 +775,75 @@ fn a_packet_older_than_the_window_ends_the_search() {
 #[test]
 fn a_system_context_s_y_runs_up_and_a_negative_extent_s_down() {
     let packet = wintab::Packet { x: 40, y: 50, ..Default::default() };
-    assert_eq!(SCREEN.place_of(&packet), (40, 49));
-    let below = Output { origin: [-2560, 100], extent: [6200, 2880] };
-    assert_eq!(below.place_of(&wintab::Packet { y: 100, ..packet }), (40, 2979), "its bottom row");
-    let down = Output { origin: [0, 0], extent: [100, -100] };
-    assert_eq!(down.place_of(&packet), (40, 50));
+    assert_eq!(SCREEN.place_of(&packet), (40.5, 49.5), "the middle of a pixel");
+    let below = laid([-2560, 100], [6200, 2880]);
+    assert_eq!(below.place_of(&wintab::Packet { y: 100, ..packet }), (40.5, 2979.5), "its bottom row");
+    let down = laid([0, 0], [100, -100]);
+    assert_eq!(down.place_of(&packet), (40.5, 50.5));
+}
+
+/// The main PC's tablet over its three screens, as its driver says its
+/// default system context (12-24).
+fn over_three_screens() -> Context {
+    let mut context = system_context();
+    let mut put = |from: usize, words: [i32; 2]| {
+        for (at, word) in words.into_iter().enumerate() {
+            context.0[from + at] = word as u32;
+        }
+    };
+    put(IN_EXTENT, [53_085, 30_035]);
+    put(OUT_ORIGIN, [-2560, 0]);
+    put(OUT_EXTENT, [6200, 2880]);
+    context
+}
+
+/// What a point the mouse told at (520, 1779) is given of a packet a
+/// driver over three screens lays at `(x, y)`: whether a pressure, and
+/// the place.
+fn given_at(x: i32, y: i32, keeps_its_output: bool) -> Option<Option<(f64, f64)>> {
+    let (driver, _turn) = driver();
+    let _window = AppWindow::show();
+    let put = Packet { x, y, ..queued(1000, 100) };
+    driver.play(&Script { keeps_its_output, context: over_three_screens(), ..installed(&[put]) });
+    assert_eq!(crate::qat_open(20), 1);
+    wintab::drain();
+    let readings = wintab::readings_at(1000, &[(520, 1779, 1000)]);
+    crate::qat_close();
+    readings[0].map(|reading| reading.place)
+}
+
+// F-749: the driver's own output is the screen's pixels, and a line through
+// them a staircase.
+#[test]
+fn the_context_is_asked_its_own_output_as_fine_as_the_tablet() {
+    let (driver, _turn) = driver();
+    let _window = AppWindow::show();
+    let script = Script { context: over_three_screens(), ..installed(&[]) };
+    let seen = read(driver, RUST, &script, &[]).seen;
+    let words = |from: usize| [seen.context.0[from] as i32, seen.context.0[from + 1] as i32];
+    // 8.6 of the tablet's units a pixel across and 10.4 down.
+    assert_eq!(words(OUT_EXTENT), [6200 * 11, 2880 * 11]);
+    assert_eq!(words(OUT_ORIGIN), [-2560 * 11, 0]);
+    assert_eq!(words(IN_EXTENT), [53_085, 30_035], "the tablet's part is the driver's own");
+}
+
+#[test]
+fn a_move_is_given_the_place_its_packet_has_the_pen_at() {
+    // The unit 3 of the pixel's 11 across, and the unit 4 down: 1,100 rows
+    // up of 2,880, less the 7 below it.
+    let place = given_at(520 * 11 + 3, 1100 * 11 + 6, false).flatten().expect("the packet's");
+    assert!((place.0 - (520.0 + 3.5 / 11.0)).abs() < 1e-9, "{place:?}");
+    assert!((place.1 - (1779.0 + 4.5 / 11.0)).abs() < 1e-9, "{place:?}");
+    // Held to the cursor as its pixel is: a pixel round it, and no more.
+    assert!(given_at(519 * 11, 1100 * 11, false).is_some());
+    assert!(given_at(522 * 11 - 1, 1100 * 11, false).is_some());
+    assert!(given_at(522 * 11, 1100 * 11, false).is_none());
+    assert!(given_at(519 * 11 - 1, 1100 * 11, false).is_none());
+}
+
+#[test]
+fn a_driver_that_lays_its_packets_by_the_pixel_gives_the_pressure_and_no_place() {
+    assert_eq!(given_at(520, 1100, true), Some(None));
 }
 
 #[test]
@@ -742,8 +861,15 @@ fn how_far_the_newest_packet_is_behind_a_message_is_noted() {
 /// A system context whose output's y runs down: a packet's place is the
 /// screen's own pixel.
 fn running_down() -> Context {
+    high(-1)
+}
+
+/// A system context `high` pixels high, of a tablet as coarse as the screen.
+fn high(high: i32) -> Context {
     let mut context = system_context();
-    context.0[OUT_EXTENT + 1] = (-1i32) as u32;
+    context.0[OUT_ORIGIN + 1] = 0;
+    context.0[OUT_EXTENT + 1] = high as u32;
+    context.0[IN_EXTENT + 1] = high.unsigned_abs();
     context
 }
 
@@ -777,10 +903,10 @@ fn a_reading_leans_and_turns_only_where_the_device_declares_it() {
     let pressure = 512.0 * (1.0 / 1023.0);
     let scales = |twist| Scales::of(Some(kept_axis(0, 1023)), Some([kept_axis(0, 3599), kept_axis(-900, 900), twist]));
     let bare = Scales::of(Some(kept_axis(0, 1023)), None);
-    assert_eq!(bare.reading(&pen), Driven { pressure, lean: None, twist: None });
-    let leaning = scales(kept_axis(5, 5)).reading(&pen);
-    assert_eq!(leaning, Driven { pressure, lean: Some((90.0, 0.5)), twist: None });
-    assert_eq!(scales(kept_axis(0, 359)).reading(&pen).twist, Some(270.0));
+    assert_eq!(bare.reading(&pen, None), Driven { pressure, lean: None, twist: None, place: None });
+    let leaning = scales(kept_axis(5, 5)).reading(&pen, None);
+    assert_eq!(leaning, Driven { pressure, lean: Some((90.0, 0.5)), twist: None, place: None });
+    assert_eq!(scales(kept_axis(0, 359)).reading(&pen, None).twist, Some(270.0));
 }
 
 // The packet that gives a move its pressure gives it its lean and its twist
@@ -793,8 +919,7 @@ fn a_move_is_given_the_lean_and_twist_of_the_packet_at_its_place_as_its_pressure
     let newest = Packet { x: 60, time: 1004, ..packet(800, 2700, -300, 180) };
     // An output 100 high: the fake's packets, at its (40, 50), are the
     // screen's (40, 49).
-    let mut context = system_context();
-    (context.0[OUT_ORIGIN + 1], context.0[OUT_EXTENT + 1]) = (0, 100);
+    let context = high(100);
     let script = Script {
         has_pressure: true,
         pressure: axis(0, 1000),
@@ -812,6 +937,7 @@ fn a_move_is_given_the_lean_and_twist_of_the_packet_at_its_place_as_its_pressure
         pressure: pressure * (1.0 / 1000.0),
         lean: Some((bearing, altitude)),
         twist: Some(twist),
+        place: None,
     };
     let want = [Some(read(500.0, 90.0, 0.5, 90.0)), Some(read(800.0, 270.0, -300.0 / 900.0, 180.0))];
     assert_eq!(readings, want);
@@ -824,8 +950,7 @@ fn a_mouse_move_is_given_the_pressure_of_the_packet_at_its_place() {
     let packets = [queued(1000, 100), queued(1010, 200), queued(1020, 300)];
     // An output 100 high: the fake's packets, at its (40, 50), are the
     // screen's (40, 49).
-    let mut context = system_context();
-    (context.0[OUT_ORIGIN + 1], context.0[OUT_EXTENT + 1]) = (0, 100);
+    let context = high(100);
     let script = Script { has_pressure: true, pressure: axis(0, 1000), context, ..installed(&packets) };
     driver.play(&script);
     let mut gap = 0;
@@ -952,9 +1077,7 @@ const ASLEEP: std::time::Duration = std::time::Duration::from_secs(10);
 /// A driver of `packets` whose output is 100 high: the fake's packets, at
 /// its (40, 50), are the screen's (40, 49).
 fn a_hundred_high(packets: &[Packet]) -> Script {
-    let mut context = system_context();
-    (context.0[OUT_ORIGIN + 1], context.0[OUT_EXTENT + 1]) = (0, 100);
-    Script { has_pressure: true, pressure: axis(0, 1000), context, ..installed(packets) }
+    Script { has_pressure: true, pressure: axis(0, 1000), context: high(100), ..installed(packets) }
 }
 
 #[test]
@@ -1026,12 +1149,18 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     let mut there = POINT { x: far.into(), y: far.into() };
     // SAFETY: the window shown, and a local.
     let _ = unsafe { ClientToScreen(window.0, &mut there) };
+    // A tablet of four units a pixel.
+    let mut context = running_down();
+    for way in 0..2 {
+        let pixels = context.0[OUT_EXTENT + way] as i32;
+        context.0[IN_EXTENT + way] = 4 * pixels.unsigned_abs();
+    }
     let script = |packets: &[Packet]| Script {
         has_pressure: true,
         pressure: axis(0, 1000),
         has_orientation: true,
         orientation: [axis(0, 3599), axis(-900, 900), axis(0, 359)],
-        context: running_down(),
+        context,
         ..installed(packets)
     };
     // The pen at hand elsewhere: nothing heard at the move's place.
@@ -1042,9 +1171,13 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     crate::points_win::mouse(window.0, LPARAM(word | (word << 16)));
     // The packet that put the cursor there, heard after the message.
     let leaning = Packet { azimuth: 900, altitude: 450, twist: 90, ..queued(time.wrapping_sub(1), 250) };
-    driver.play(&script(&[Packet { x: there.x, y: there.y, ..leaning }]));
+    driver.play(&script(&[Packet { x: 4 * there.x + 1, y: 4 * there.y + 2, ..leaning }]));
     wintab::drain();
+    let counted = crate::points::book().placed();
     let count = crate::qa_pen_points_take(crate::points::Kind::Mouse as i32, f64::from(far), f64::from(far));
+    let mut placed = [0; crate::points::PLACERS];
+    // SAFETY: room for each teller's count.
+    let tellers = unsafe { crate::qa_pen_points_placed(placed.as_mut_ptr(), placed.len()) };
     let mut words = [0.0; crate::points::POINT_WORDS];
     // SAFETY: room for one point.
     let read = unsafe { crate::qa_pen_points_taken(words.as_mut_ptr(), 1) };
@@ -1052,6 +1185,39 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     assert_eq!((count, read), (1, 1));
     let read_of_pen = [250.0 * (1.0 / 1000.0), 90.0, 0.5, 90.0];
     assert_eq!(words[6..], read_of_pen, "what the driver's packet says of the pen, as the point is read");
+    let place = [f64::from(far) + 0.375, f64::from(far) + 0.625];
+    assert_eq!(words[..2], place, "and where it has the pen");
+    let finer = crate::points::Placed::Finer as usize;
+    assert_eq!((tellers, placed[finer]), (placed.len(), counted[finer] + 1), "counted as the app takes it");
+}
+
+// A batch as the app reads it, the oldest first, all of one millisecond at
+// one place: the points nothing was heard for at the message take what is
+// heard now in their order, and one that had a packet keeps what it said.
+#[test]
+fn the_points_a_batch_had_no_packet_for_take_theirs_in_their_order() {
+    let (driver, _turn) = driver();
+    let _window = AppWindow::show();
+    let put = |time, pressure| Packet { x: 10, y: 10, ..queued(time, pressure) };
+    driver.play(&Script {
+        has_pressure: true,
+        pressure: axis(0, 1000),
+        context: running_down(),
+        ..installed(&[put(1000, 100), put(1004, 200), put(1008, 300)])
+    });
+    assert_eq!(crate::qat_open(20), 1);
+    wintab::drain();
+    let unheard = Point { asked: Some((10, 10, 1008)), ..Point::at(0.0, 0.0, 0) };
+    let had = Driven { pressure: 0.9, lean: None, twist: None, place: None };
+    let paired = |mut points: [Point; 3]| {
+        wintab::pair(&mut points);
+        points.map(|point| (pressure_of(&point.driven) * 1000.0).round())
+    };
+    let none_heard = paired([unheard; 3]);
+    let newest_heard = paired([unheard, unheard, Point { driven: Some(had), ..unheard }]);
+    crate::qat_close();
+    assert_eq!(none_heard, [100.0, 200.0, 300.0]);
+    assert_eq!(newest_heard, [100.0, 200.0, 900.0]);
 }
 
 #[test]
@@ -1350,6 +1516,30 @@ fn a_mouse_message_hears_what_the_receiver_sent_before_it_in_the_order_read() {
 }
 
 #[test]
+fn a_pointer_s_points_are_where_its_digitizer_has_them() {
+    let window = AppWindow::show();
+    let mut corner = POINT::default();
+    // SAFETY: the window shown, and a local.
+    let _ = unsafe { ClientToScreen(window.0, &mut corner) };
+    // A hundred units of the digitizer's a pixel, from the view's corner.
+    let digitizer = Digitizer {
+        range: RECT { left: 0, top: 0, right: 100_000, bottom: 100_000 },
+        screen: RECT { left: corner.x, top: corner.y, right: corner.x + 1000, bottom: corner.y + 1000 },
+    };
+    let entry = |(x, y), (across, down)| POINTER_INFO {
+        pointerType: PT_TOUCH,
+        ptPixelLocation: POINT { x: corner.x + x, y: corner.y + y },
+        ptHimetricLocation: POINT { x: across, y: down },
+        PerformanceCount: 1,
+        ..POINTER_INFO::default()
+    };
+    let history = [entry((12, 21), (1234, 2050)), entry((10, 20), (1025, 1975)), entry((10, 20), (1025, 1500))];
+    let points = crate::points_win::points_of(window.0, &history, None, Some(digitizer));
+    let places: Vec<_> = points.iter().map(|point| (point.x, point.y)).collect();
+    assert_eq!(places, [(10.0, 20.0), (10.25, 19.75), (12.34, 20.5)], "the oldest first");
+}
+
+#[test]
 fn a_pen_s_points_are_given_the_driver_s_pressure_as_a_mouse_s_are() {
     let (driver, _turn) = driver();
     let window = AppWindow::show();
@@ -1373,8 +1563,8 @@ fn a_pen_s_points_are_given_the_driver_s_pressure_as_a_mouse_s_are() {
     };
     // The newest first, as the OS keeps a pointer's history.
     let history = [entry(PT_PEN, 1019), entry(PT_PEN, 1004), entry(PT_PEN, 900)];
-    let points = crate::points_win::points_of(window.0, &history, None);
-    let finger = crate::points_win::points_of(window.0, &[entry(PT_TOUCH, 1019)], None);
+    let points = crate::points_win::points_of(window.0, &history, None, None);
+    let finger = crate::points_win::points_of(window.0, &[entry(PT_TOUCH, 1019)], None, None);
     crate::qat_close();
     let driven: Vec<u64> = points.iter().map(|point| pressure_of(&point.driven).to_bits()).collect();
     let want = [f64::NAN, 100.0 * (1.0 / 1000.0), 300.0 * (1.0 / 1000.0)];

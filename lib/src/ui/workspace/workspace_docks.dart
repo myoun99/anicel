@@ -98,6 +98,7 @@ class _WorkspaceDocks {
         _state._mutatingLayout(() {
           _state._layout.selectTab(dockId, tabId);
         });
+        _state._unfoldFor(tabId);
       },
       onTabMoved: (data, insertIndex) =>
           _state._placeTab(data, dockId, insertIndex),
@@ -293,8 +294,9 @@ class _WorkspaceDocks {
     );
   }
 
-  /// The collapsed floating region: its 문턱 plus whatever the ACTIVE tab
-  /// says it needs at that size ([EditorPanelTab.collapsedExtent]).
+  /// [dockId] folded — the floating region, or a rail's group: its 문턱
+  /// plus whatever the ACTIVE tab says it needs at that size
+  /// ([EditorPanelTab.collapsedExtent]).
   ///
   /// Collapsed is not CLOSED — 유저 확정. The region stays on screen, keeps
   /// its threshold, and keeps taking drops; it just stops asking for a
@@ -308,8 +310,8 @@ class _WorkspaceDocks {
   /// is what turns that crop into a representation, and it is also what lets
   /// a tab with nothing to say at that size collapse to its sill alone
   /// (유저 확정 for 콘티·뷰어).
-  double _collapsedBottomHeight() {
-    final tabId = _state._layout.activeTabIn(EditorWorkspace.bottomGroupId);
+  double foldedHeight(String dockId) {
+    final tabId = _state._layout.activeTabIn(dockId);
     final extent = tabId == null
         ? 0.0
         : _state._tabs.tabFor(tabId).collapsedExtent;
@@ -325,7 +327,7 @@ class _WorkspaceDocks {
       // but in a window short enough for even that to crowd the drawing out
       // it is still the window that decides.
       return math.min(
-        _collapsedBottomHeight(),
+        foldedHeight(EditorWorkspace.bottomGroupId),
         math.max(0.0, bottomDockCeiling(availableExtent)),
       );
     }
@@ -416,7 +418,7 @@ class _WorkspaceDocks {
     // over ([buildBottomDock]): the tabs' grip bands stand clear of it
     // (F-257).
     stripEdgeOutline: _floatingRingWidth,
-    trailing: [_bottomCollapseButton(onTop: onTop)],
+    trailing: [foldButton(EditorWorkspace.bottomGroupId, onTop: onTop)],
     collapsed: _state._bottomDockCollapsed,
   );
 
@@ -499,20 +501,25 @@ class _WorkspaceDocks {
     );
   }
 
-  Widget _bottomCollapseButton({bool onTop = false}) {
+  /// What folds [dockId] to its strip and opens it again: the floating
+  /// region and a rail's group alike. [onTop] says which edge the strip
+  /// stands on.
+  Widget foldButton(String dockId, {required bool onTop}) {
+    final region = dockId == EditorWorkspace.bottomGroupId;
+    final folded = _state._isFolded(dockId);
     return AppIconButton(
-      keyValue: 'floating-bottom-collapse',
-      tooltip: _state._bottomDockCollapsed
+      keyValue: region ? 'floating-bottom-collapse' : '$dockId-collapse',
+      tooltip: folded
           ? AppText.strings.panelExpandRegion
           : AppText.strings.panelCollapseRegion,
       size: AppIconButtonSize.dense,
-      shortcuts: const [EditorActionIds.regionFold],
-      onPressed: _state._toggleRegionFolded,
+      shortcuts: [if (region) EditorActionIds.regionFold],
+      onPressed: () => _state._toggleFolded(dockId),
       // The chevron points where the region would GO — toward the artwork
       // to open, toward the frame to collapse — so it flips with the edge
       // rather than always meaning "down".
       icon: Icon(
-        _state._bottomDockCollapsed == onTop
+        folded == onTop
             ? Icons.keyboard_arrow_down
             : Icons.keyboard_arrow_up,
       ),

@@ -8,7 +8,6 @@ import '../../models/storyboard_coverage.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart';
-import '../../models/track_conte_words_row.dart';
 import '../../services/editing/run_id_mint.dart' show mintConteInkId;
 import '../storyboard_layer_policy.dart';
 import 'active_cut_controllers.dart';
@@ -40,74 +39,6 @@ class StoryboardCursor {
   final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
   final RangeSelections _rangeSelections;
-
-  /// The words block the storyboard stands on (I-219): the conte panel
-  /// under the playhead, where the row stood on is a track's words row —
-  /// what its Edit button and a double click on the block open. Null off
-  /// that row, in a gap and where no panel stands there (F-105: 「편집
-  /// 버튼은 빈 칸에서 꺼진다」).
-  ConteWordsBlock? get conteWordsBlockStoodOn {
-    final row = _selection.storyboardStandingRow;
-    final trackId = row is LayerRowAddress
-        ? trackIdOfConteWordsRow(row.layerId)
-        : null;
-    if (trackId == null) {
-      return null;
-    }
-    return conteWordsBlockAt(
-      conteWordsBlocksOn([
-        for (final entry in _timeline.trackFrameAxis().entries)
-          if (entry.trackId == trackId) entry,
-      ]),
-      _selection.editingGlobalFrame,
-    );
-  }
-
-  /// Writes a conte cell's ACTION text, undoably.
-  ///
-  /// A cell is a panel of the cut's storyboard row, so the text lands on the
-  /// exposure that OPENS it — block-owned like the inbetween dots, which is
-  /// what lets it ride every move and copy with no re-indexing. Typing into
-  /// a cut with no storyboard row does nothing yet: there is no block to
-  /// hang it on until the row exists.
-  void setStoryboardCellAction({
-    required CutId cutId,
-    required int cellIndex,
-    required String action,
-  }) {
-    final cut = _project.cutById(cutId);
-    if (cut == null) {
-      return;
-    }
-    final layer = storyboardLayerForCut(cut);
-    if (layer == null) {
-      return;
-    }
-    final cells = storyboardCoverageCells(
-      timeline: layer.timeline,
-      cutDuration: cut.duration,
-    );
-    if (cellIndex < 0 || cellIndex >= cells.length) {
-      return;
-    }
-    // The cell counts the conte's frames; the row's keys count the cut's
-    // (F-227: an arriving O.L's のりしろ comes first).
-    final blockStart =
-        storyboardConteStart(layer.timeline) + cells[cellIndex].startIndex;
-    final entry = layer.timeline[blockStart];
-    if (entry == null || !entry.isDrawing || entry.ghost) {
-      return;
-    }
-    _project.cutCommandCoordinator.updateExposureMemo(
-      cutId: cutId,
-      layerId: layer.id,
-      blockStartIndex: blockStart,
-      memo: (entry.memo ?? const ExposureMemo.empty()).copyWith(
-        actionMemo: action,
-      ),
-    );
-    _changes.notifyChanged();
-  }
 
   /// 🚨THE HANDWRITING ID A BLOCK'S FIRST STROKE ON THE CONTE WOULD TAKE,
   /// named before it exists — the block of [cutId]'s storyboard row that

@@ -27,8 +27,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use crate::points::{Driven, Point};
-use crate::points_win::{Move, a_pixel_apart};
+use crate::points::{Driven, Point, a_pixel_apart, pixel_of};
+use crate::points_win::Move;
 use crate::receiver::{self, Work};
 
 use windows::Win32::Foundation::{FreeLibrary, HMODULE, HWND};
@@ -251,7 +251,8 @@ impl Scales {
     /// where the device declares an orientation, and its twist where it
     /// declares one — read once here for the app's poll ([`Scales::record`])
     /// and for a point ([`pair`]) alike.
-    pub(crate) fn reading(&self, packet: &Packet) -> Driven {
+    /// `place` where the packet has the pen ([`Output::finer_place_of`]).
+    pub(crate) fn reading(&self, packet: &Packet, place: Option<(f64, f64)>) -> Driven {
         let turn = |units: i32, span: i32| f64::from(units) * 360.0 / f64::from(span);
         let pose = packet.orientation;
         Driven {
@@ -260,6 +261,7 @@ impl Scales {
                 (turn(pose.azimuth, span), f64::from(pose.altitude) / f64::from(right))
             }),
             twist: self.twist.map(|span| turn(pose.twist, span)),
+            place,
         }
     }
 
@@ -272,7 +274,7 @@ impl Scales {
     /// wrong one); the twist about the barrel in degrees 0..360, clockwise as
     /// Wintab's orTwist runs; and 1 when the device declares a twist.
     pub(crate) fn record(&self, packet: &Packet) -> [f32; 8] {
-        let reading = self.reading(packet);
+        let reading = self.reading(packet, None);
         let (bearing, altitude, oriented) =
             reading.lean.map_or((0.0, 0.0, 0.0), |(bearing, altitude)| (bearing as f32, altitude as f32, 1.0));
         let (twist, twisted) = reading.twist.map_or((0.0, 0.0), |twist| (twist as f32, 1.0));
@@ -285,6 +287,12 @@ impl Scales {
         (f64::from(packet.normal_pressure) * self.pressure).clamp(0.0, 1.0)
     }
 }
+
+/// How far apart on the message clock, in ms, a packet and a move are as
+/// far as a pixel apart in place: two of the clock's steps (15.6 ms), in
+/// which the time says little of which packet a move is. 🔬F-749's curves
+/// come out alike from 20 to 100.
+const A_PIXEL_IN_MS: f64 = 32.0;
 
 /// What the driver said of the pen, kept past the drain that took it: the
 /// newest [`QUEUE`] packets, the oldest first.
@@ -324,10 +332,39 @@ impl Heard {
         self.packets.iter().skip(self.packets.len() - handed)
     }
 
-    /// The packet that put the cursor where `place` is: of the packets at
-    /// its place as `output` lays them on the screen — a pixel round it at
-    /// most ([`a_pixel_apart`]) — the nearest its time on the message clock,
-    /// `within` ms of it at most; of two as near, the newer.
+    /// The packets that put the cursor at each of `moves`, the newest first
+    /// as a history is: each move's of those before the one the move after
+    /// it is of, and of any where none of those is at its place
+    /// ([`Heard::at`]).
+    ///
+    /// 🚨IN THEIR ORDER (F-749): a pen moved slowly is at a pixel and the
+    /// next in one step of the message clock, a packet of either being a
+    /// pixel round the other — each move taking the nearest by itself, one
+    /// packet was two moves' and the next no one's. 🔬Main PC, the pen as a
+    /// mouse, eleven curves of 유저's: how far the points strayed from the
+    /// curve through their neighbours, in pixels — at the cursor's 0.41, at
+    /// each one's nearest packet 0.19, in order 0.12, the packets themselves
+    /// 0.11 — and moves of one packet, 33 of 1,532, are 5.
+    pub(crate) fn along(&self, moves: &[Move], within: u32, output: Output) -> Vec<Option<&Packet>> {
+        let all = self.packets.len();
+        let mut before = all;
+        moves
+            .iter()
+            .map(|&at| {
+                if let Some(nth) = self.at(at, before, within, output) {
+                    before = nth;
+                    return self.packets.get(nth);
+                }
+                self.at(at, all, within, output).and_then(|nth| self.packets.get(nth))
+            })
+            .collect()
+    }
+
+    /// The packet, of the oldest `before`, that put the cursor where
+    /// `place` is: of those at its place as `output` lays them on the screen
+    /// — a pixel round it at most ([`a_pixel_apart`]), `within` ms of it on
+    /// the message clock — the nearest, a pixel off as far as
+    /// [`A_PIXEL_IN_MS`] on the clock; of two as near, the newer.
     ///
     /// 🚨BY ITS PLACE, NOT ITS TIME (H61, 2026-11-18): a move's time is the
     /// message clock's, which steps 15.6 ms — the four moves of a step are
@@ -342,20 +379,25 @@ impl Heard {
     /// ⚠️Wintab's `pkTime` is read as the message clock's own milliseconds,
     /// as Qt reads it; the input inspector shows how far apart the two run
     /// ([`Heard::behind`]).
-    pub(crate) fn at(&self, (x, y, time): Move, within: u32, output: Output) -> Option<&Packet> {
-        let mut nearest: Option<(u32, &Packet)> = None;
-        for packet in self.packets.iter().rev() {
+    fn at(&self, (x, y, time): Move, before: usize, within: u32, output: Output) -> Option<usize> {
+        let mut nearest: Option<(f64, usize)> = None;
+        for (nth, packet) in self.packets.iter().enumerate().take(before).rev() {
             let after = packet.time.wrapping_sub(time) as i32;
             if i64::from(after) < -i64::from(within) {
                 break; // and every packet before it, older still
             }
-            let off = after.unsigned_abs();
-            let here = a_pixel_apart(output.place_of(packet), (x, y));
-            if here && off <= within && nearest.is_none_or(|(best, _)| off < best) {
-                nearest = Some((off, packet));
+            let later = after.unsigned_abs();
+            if later > within || !a_pixel_apart(output.pixel_of(packet), (x, y)) {
+                continue;
+            }
+            let place = output.place_of(packet);
+            let from = |at: f64, pixel: i32| (at - f64::from(pixel) - 0.5).abs();
+            let off = from(place.0, x).max(from(place.1, y)) + f64::from(later) / A_PIXEL_IN_MS;
+            if nearest.is_none_or(|(best, _)| off < best) {
+                nearest = Some((off, nth));
             }
         }
-        nearest.map(|(_, packet)| packet)
+        nearest.map(|(_, nth)| nth)
     }
 
     /// Notes how far the newest packet is behind a message at `time`.
@@ -365,24 +407,87 @@ impl Heard {
 }
 
 /// Where an open context lays its packets: its output's origin and extent —
-/// the screen's pixels, for a system context.
+/// and the screen's pixels they are, a system context's own output.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Output {
+    pub(crate) origin: [i32; 2],
+    pub(crate) extent: [i32; 2],
+    pub(crate) screen: Screen,
+}
+
+/// The screen's pixels a system context's packets are: the default system
+/// context's own output, before it was asked finer ([`Output::ask_finer`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Screen {
     pub(crate) origin: [i32; 2],
     pub(crate) extent: [i32; 2],
 }
 
 impl Output {
-    /// The screen pixel `packet` is at. Wintab's y runs up its output from
-    /// the bottom row where the extent is positive, as a system context's
-    /// is, and down from the top where it is negative.
+    /// Asks of `context`, the default system context, its own output in
+    /// units as fine as the tablet's: each pixel as many as the tablet has
+    /// there, or one more — the finer of the two ways. The pixels it was.
+    ///
+    /// 🚨THE SYSTEM CONTEXT'S OWN OUTPUT IS THE SCREEN'S PIXELS (F-749): its
+    /// packets told no more of the pen's place than the cursor does. The
+    /// same output in finer units is laid on the screen as it was — the
+    /// tablet's part, the screens it is mapped to and the way y runs are the
+    /// driver's own yet. ⛔No finer than the tablet: there is nothing more
+    /// to tell.
+    fn ask_finer(context: &mut LogContext) -> Screen {
+        let screen = Screen {
+            origin: [context.out_origin[0], context.out_origin[1]],
+            extent: [context.out_extent[0], context.out_extent[1]],
+        };
+        let a_pixel_is = |way: usize| {
+            let (units, pixels) = (context.in_extent[way].unsigned_abs(), screen.extent[way].unsigned_abs());
+            units.div_ceil(pixels.max(1)).max(1) as i32
+        };
+        let fine = a_pixel_is(0).max(a_pixel_is(1));
+        for way in 0..2 {
+            context.out_origin[way] = screen.origin[way].saturating_mul(fine);
+            context.out_extent[way] = screen.extent[way].saturating_mul(fine);
+        }
+        screen
+    }
+
+    /// Where `packet` has the pen on the screen, in its pixels: the middle
+    /// of the unit it names. Wintab's y runs up its output from the bottom
+    /// row where the extent is positive, as a system context's is, and down
+    /// from the top where it is negative.
     ///
     /// 🔬Main PC, a system context over a virtual screen 2,880 high (k-h61,
     /// 11-18): a move at (x, y) had its packet at x and 2,879 − y.
-    pub(crate) fn place_of(&self, packet: &Packet) -> (i32, i32) {
-        let ([_, top], [_, high]) = (self.origin, self.extent);
-        let y = if high < 0 { packet.y } else { top + (high - 1) - (packet.y - top) };
-        (packet.x, y)
+    pub(crate) fn place_of(&self, packet: &Packet) -> (f64, f64) {
+        let across = |way: usize, unit: i32| {
+            let part = (f64::from(unit) - f64::from(self.origin[way]) + 0.5) / f64::from(self.units(way));
+            part * f64::from(self.pixels(way))
+        };
+        let (right, along) = (across(0, packet.x), across(1, packet.y));
+        let down = if self.extent[1] < 0 { along } else { f64::from(self.pixels(1)) - along };
+        (f64::from(self.screen.origin[0]) + right, f64::from(self.screen.origin[1]) + down)
+    }
+
+    /// How many units the output is `way`, and the pixels they are.
+    fn units(&self, way: usize) -> u32 {
+        self.extent[way].unsigned_abs().max(1)
+    }
+
+    fn pixels(&self, way: usize) -> u32 {
+        self.screen.extent[way].unsigned_abs().max(1)
+    }
+
+    /// [`Output::place_of`], where it says more than the pixel does: the
+    /// driver took the finer units it was asked for.
+    fn finer_place_of(&self, packet: &Packet) -> Option<(f64, f64)> {
+        let finer = (0..2).all(|way| self.units(way) > self.pixels(way));
+        finer.then(|| self.place_of(packet))
+    }
+
+    /// The screen's pixel `packet` is in: what the cursor's is held to,
+    /// however fine the driver lays its packets.
+    pub(crate) fn pixel_of(&self, packet: &Packet) -> (i32, i32) {
+        pixel_of(self.place_of(packet))
     }
 }
 
@@ -397,10 +502,12 @@ struct Opened {
 }
 
 impl Opened {
-    /// What the packet heard that put the cursor at `at` says of the pen
-    /// ([`Heard::at`]); None where none did.
-    fn reading_at(&self, at: Move) -> Option<Driven> {
-        self.heard.at(at, self.within, self.output).map(|packet| self.scales.reading(packet))
+    /// What the packets heard that put the cursor at each of `moves`, the
+    /// newest first, say of the pen ([`Heard::along`]); None where none did.
+    fn readings_at(&self, moves: &[Move]) -> Vec<Option<Driven>> {
+        let reading = |packet| self.scales.reading(packet, self.output.finer_place_of(packet));
+        let packets = self.heard.along(moves, self.within, self.output);
+        packets.into_iter().map(|packet| packet.map(reading)).collect()
     }
 }
 
@@ -617,6 +724,7 @@ pub(crate) fn open_drained_every(within: u32, every: Duration) -> Result<(), Ref
     context.packet_data = PACKET_DATA;
     context.packet_mode = 0; // absolute
     context.move_mask = PACKET_DATA;
+    let screen = Output::ask_finer(&mut context);
     // SAFETY: the app's window and the context just filled in.
     let opened = unsafe { (driver.open)(window, &raw mut context, true.into()) };
     if opened.is_null() {
@@ -639,6 +747,7 @@ pub(crate) fn open_drained_every(within: u32, every: Duration) -> Result<(), Ref
     let output = Output {
         origin: [context.out_origin[0], context.out_origin[1]],
         extent: [context.out_extent[0], context.out_extent[1]],
+        screen,
     };
     tablet.opened = Some(Opened { context: opened, scales, within, output, heard: Heard::default() });
     drop(tablet);
@@ -669,7 +778,7 @@ pub(crate) fn poll(out: &mut [f32]) -> usize {
 
 /// What the driver's packet that put the cursor at each of `moves` — screen
 /// pixels, and the message clock — says of the pen ([`Driven`]), within the
-/// window the context opened with ([`Heard::at`]); None where no packet
+/// window the context opened with ([`Heard::along`]); None where no packet
 /// did, and all None while no context is open. Asks the driver nothing;
 /// notes how far the newest packet heard is behind the message being
 /// handled, at `message` — and has the receiver drain where a move's
@@ -685,7 +794,7 @@ pub(crate) fn readings_at(message: u32, moves: &[Move]) -> Vec<Option<Driven>> {
         return vec![None; moves.len()];
     };
     opened.heard.behind(message);
-    let readings: Vec<Option<Driven>> = moves.iter().map(|&at| opened.reading_at(at)).collect();
+    let readings = opened.readings_at(moves);
     let at_hand = opened.heard.gap.is_some_and(|gap| gap.unsigned_abs() <= opened.within);
     drop(tablet);
     if at_hand && readings.iter().any(Option::is_none) {
@@ -714,9 +823,16 @@ pub(crate) fn pair(points: &mut [Point]) {
     let Some(opened) = tablet.opened.as_ref() else {
         return;
     };
-    for point in points.iter_mut().filter(|point| point.driven.is_none()) {
-        if let Some(at) = point.asked {
-            point.driven = opened.reading_at(at);
+    // The newest first, as a history is: every one asked, for the others'
+    // order.
+    let asked: Vec<&mut Point> = points.iter_mut().rev().filter(|point| point.asked.is_some()).collect();
+    if asked.iter().all(|point| point.driven.is_some()) {
+        return;
+    }
+    let moves: Vec<Move> = asked.iter().filter_map(|point| point.asked).collect();
+    for (point, reading) in asked.into_iter().zip(opened.readings_at(&moves)) {
+        if point.driven.is_none() {
+            *point = point.driven_by(reading);
         }
     }
 }

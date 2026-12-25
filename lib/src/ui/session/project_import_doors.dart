@@ -359,12 +359,8 @@ class ProjectImportDoors {
         allFrames[index].picture.dispose();
       }
     }
-    // A NEW cut is made at the file's own size, which its locked 1:1 fit
-    // fills exactly.
     final first = decoded.first.picture;
-    final arrival = gate.targetCut == null
-        ? gate.withCanvasSize(first.size)
-        : gate;
+    final arrival = gate.withAFileOf(first.size);
     final source = arrival.source;
     // The file where the user keeps it — what the pool points at, kept
     // inside or not. A carried one's bytes are held as well, before it
@@ -724,9 +720,7 @@ class ProjectImportDoors {
     if (first == null) {
       return null;
     }
-    final arrival = gate.targetCut == null
-        ? gate.withCanvasSize(first.size)
-        : gate;
+    final arrival = gate.withAFileOf(first.size);
     final laidOn = (canvas: arrival.canvasSize, fit: fit);
     final store = _renderCaches.brushFrameStore;
     final prints = List<Object?>.filled(sources.length, null);
@@ -858,22 +852,20 @@ class ProjectImportDoors {
     );
     final cutId = gate.cutId;
     final duration = gate.stillDuration(lengthFrames: lengthFrames);
-    final newCut = gate.targetCut == null;
-
     final expansion = await readPsdExpansion(
       bytes: bytes,
       displayName: gate.displayName,
       cutId: cutId,
       duration: duration,
-      canvas: gate.canvasSize,
-      newCut: newCut,
+      canvas: gate.canvasKnown,
+      newCut: gate.targetCut == null,
       fit: fit,
       mint: gate.mint,
     );
     if (expansion == null || expansion.layers.isEmpty) {
       return null;
     }
-    final arrival = newCut ? gate.withCanvasSize(expansion.canvas) : gate;
+    final arrival = gate.withAFileOf(expansion.canvas);
 
     // A document's rows show no file, so no copy of them is born showing
     // one: nothing is left to give a panel ([ImportLanded]).
@@ -981,11 +973,9 @@ class ProjectImportDoors {
       );
       final firstPage = kept.first;
       final spanCount = kept.count;
-      // A NEW cut is made at the span's first page, at the size the
-      // renderer calls 1:1 — the size the window's locked 1:1 fit draws.
-      final arrival = gate.targetCut == null
-          ? gate.withCanvasSize(pagePixelSize(document, firstPage))
-          : gate;
+      // A file's size is its span's first page's, at the size the renderer
+      // calls 1:1 — the size the window's locked 1:1 fit draws.
+      final arrival = gate.withAFileOf(pagePixelSize(document, firstPage));
       final source = arrival.source;
       final identity = readMediaIdentity(source);
       final cutId = arrival.cutId;
@@ -1252,11 +1242,9 @@ class ProjectImportDoors {
       inFrame: settings.inFrame,
       outFrame: settings.outFrame,
     );
-    final arrival = gate.targetCut == null
-        ? gate.withCanvasSize(
-            CanvasSize(width: info.width, height: info.height),
-          )
-        : gate;
+    final arrival = gate.withAFileOf(
+      CanvasSize(width: info.width, height: info.height),
+    );
     final source = arrival.source;
     if (!rasterize) {
       return (

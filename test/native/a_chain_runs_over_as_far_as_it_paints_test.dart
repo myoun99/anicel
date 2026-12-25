@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 
 import '../helpers/a_plugin_that_shifts.dart';
 import '../helpers/an_effect_sampled.dart';
+import '../helpers/shown_everywhere.dart';
 
 /// 🚨A CHAIN RUNS OVER ITS PICTURE, WHICH HAS ITS REACH IN IT ONCE
 /// (`extentWithItsReach`), and each Gaussian of it over the ink there is:
@@ -83,6 +84,7 @@ void main() {
       [node],
       hold: hold,
       paper: canvas.canvasRect,
+      shows: shownEverywhere,
       letters: letters,
     );
     return plan;
@@ -155,6 +157,7 @@ void main() {
           [(0, 100)],
         ),
         (
+          // Held to the paper's edge, the step itself paints no farther.
           'one after a step that may draw anywhere in the picture',
           [
             fx(EffectKind.directionalBlur, {
@@ -164,7 +167,7 @@ void main() {
             blur(100),
           ],
           1,
-          [(111, 111)],
+          [(100, 100)],
         ),
       ]) {
     test('$said — a row\'s, a folder\'s and an adjustment\'s', () {
@@ -213,6 +216,7 @@ void main() {
             [node],
             hold: hold,
             paper: canvas.canvasRect,
+            shows: shownEverywhere,
             letters: letters,
           );
           final laid = composite.run(
@@ -251,6 +255,7 @@ void main() {
             [folder([child], [through])],
             hold: hold,
             paper: canvas.canvasRect,
+            shows: shownEverywhere,
             letters: letters,
             plugins: (
               steps: FxPluginStages.recording!,

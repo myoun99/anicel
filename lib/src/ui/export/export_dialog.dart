@@ -68,6 +68,7 @@ import '../conte/conte_words_in.dart';
 import '../envelope/cut_envelope_builder.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/overflow_scrollers.dart';
+import '../widgets/preview_beside_or_above.dart';
 import 'export_envelope_render.dart';
 import 'conte_pdf_writer.dart';
 import 'ae_script_plan.dart';
@@ -261,6 +262,14 @@ class ExportDialogState extends State<ExportDialog> {
 
   bool _presetsOpen = true;
   bool _queueOpen = true;
+
+  /// The parts that stand in another place once the preview is above
+  /// ([_previewAboveTheRest]), each as it was left on a device that is
+  /// turned: the preview's zoom, the field being typed in, where the list
+  /// was scrolled to.
+  final GlobalKey _previewKept = GlobalKey();
+  final GlobalKey _settingsKept = GlobalKey();
+  final GlobalKey _celsListKept = GlobalKey();
 
   /// Where the run under way writes when what it makes is handed over
   /// afterwards: a folder of its own in this run's room
@@ -734,6 +743,7 @@ class ExportDialogState extends State<ExportDialog> {
     final (cut: _, :pages, :at) = _celPages();
     final naming = _celsSpec.namingInForce;
     return ExportCelsBoard(
+      key: _celsListKept,
       rules: _celRules(cut),
       rulesNeed: _celRulesNeed,
       stack: _celStack(cut, row),
@@ -4414,8 +4424,8 @@ class ExportDialogState extends State<ExportDialog> {
           body: CursorNoticeOverlay(
             controller: _notices,
             // 🗣️I-153-Q3 (유저 2026-11-04: 「창 전체가 가로로 스크롤」): a
-            // screen narrower than the four columns with what still fits of
-            // the drawers stands them at their width and scrolls the body
+            // screen narrower than the columns with what still fits of the
+            // drawers stands them at their width and scrolls the body
             // sideways — nothing is cut or folded for it. ↩️The columns
             // overflowed and were cut where the window, which never grows
             // past the screen ([AppWindow.screenShare]), ended.
@@ -4423,12 +4433,11 @@ class ExportDialogState extends State<ExportDialog> {
               minWidth: _columnsWidth(
                 presetsOpen: room.presetsOpen,
                 queueOpen: room.queueOpen,
+                previewAbove: room.previewAbove,
               ),
-              child: _zones(
-                theme,
-                presetsOpen: room.presetsOpen,
-                queueOpen: room.queueOpen,
-              ),
+              child: room.previewAbove
+                  ? _previewAboveTheRest(theme, room)
+                  : _fourColumns(theme, room),
             ),
           ),
           leadingActions: [
@@ -4439,6 +4448,7 @@ class ExportDialogState extends State<ExportDialog> {
             ),
           ],
           footerBetween: _footerBetween(theme),
+          footerBetweenLeast: _sentenceLeastWidth,
           actions: _windowActions(context),
         );
       },
@@ -4481,18 +4491,24 @@ class ExportDialogState extends State<ExportDialog> {
   /// The Cels list's folder columns widen it where the rule makes them
   /// (I-153-Q1 「고를 때 생긴다」) — the Cels tab's rule, whichever tab is
   /// shown.
-  double get _previewColumnWidth {
+  double get _previewColumnWidth => _celsBoardWidth + 2 * _zoneInset;
+
+  double get _celsBoardWidth {
     final naming = _celsSpec.namingInForce;
     return ExportCelsBoard.minimumWidthFor(
-          _celRulesNeed,
-          folderColumns: [
-            naming.projectFolder,
-            naming.cutFolder,
-          ].where((made) => made).length,
-        ) +
-        16;
+      _celRulesNeed,
+      folderColumns: [
+        naming.projectFolder,
+        naming.cutFolder,
+      ].where((made) => made).length,
+    );
   }
+
   static const double _settingsColumnWidth = 272;
+
+  /// What the preview's column and the settings' stand clear of their edges
+  /// by.
+  static const double _zoneInset = 8;
 
   /// The window's size and whether each drawer still fits: its share of the
   /// app screen ([AppWindow.screenShare]), never narrower than the four
@@ -4503,16 +4519,22 @@ class ExportDialogState extends State<ExportDialog> {
   /// ~700): a tight surface collapses the queue, then the presets, to
   /// presentational strips — the STORED preference stays untouched, so the
   /// drawer comes back the moment the room does.
-  ({double width, double height, bool presetsOpen, bool queueOpen})
-  _windowMetrics(BoxConstraints constraints) {
+  ///
+  /// With the preview above ([PreviewBesideOrAbove.standsAbove]) the columns
+  /// under it are the other three.
+  _WindowRoom _windowMetrics(BoxConstraints constraints) {
     final room = AppWindow.screenShare(
       constraints,
       least: Size(_columnsWidth(presetsOpen: false, queueOpen: false), 0),
     );
+    final previewAbove = PreviewBesideOrAbove.standsAbove(room);
     var presetsOpen = _presetsOpen;
     var queueOpen = _queueOpen;
-    double widthFor() =>
-        _columnsWidth(presetsOpen: presetsOpen, queueOpen: queueOpen);
+    double widthFor() => _columnsWidth(
+      presetsOpen: presetsOpen,
+      queueOpen: queueOpen,
+      previewAbove: previewAbove,
+    );
     if (widthFor() > room.width && queueOpen) {
       queueOpen = false;
     }
@@ -4533,18 +4555,21 @@ class ExportDialogState extends State<ExportDialog> {
     return (
       width: room.width,
       height: room.height,
+      previewAbove: previewAbove,
       presetsOpen: presetsOpen,
       queueOpen: queueOpen,
     );
   }
 
-  /// The four columns side by side, each drawer open or folded.
+  /// The four columns side by side, each drawer open or folded — or the
+  /// three that stand under the preview, with it above.
   double _columnsWidth({
     required bool presetsOpen,
     required bool queueOpen,
+    bool previewAbove = false,
   }) =>
       _drawerWidth(presetsOpen, _presetsDrawerWidth) +
-      _previewColumnWidth +
+      (previewAbove ? 0 : _previewColumnWidth) +
       _settingsColumnWidth +
       _drawerWidth(queueOpen, _queueDrawerWidth) +
       4;
@@ -4576,42 +4601,75 @@ class ExportDialogState extends State<ExportDialog> {
   /// at the head of the settings column now ([_nameAccordion]) and the place
   /// is asked when Export is pressed ([_askWhere]) — 유저 2026-10-06:
   /// 「이름줄 없는거 맘에들고」.
-  Widget _zones(
-    ThemeData theme, {
-    required bool presetsOpen,
-    required bool queueOpen,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: _drawerWidth(presetsOpen, _presetsDrawerWidth),
-          child: _presetsZone(open: presetsOpen),
-        ),
-        VerticalDivider(width: 1, color: theme.dividerColor),
-        Expanded(child: _previewZone(theme)),
-        VerticalDivider(width: 1, color: theme.dividerColor),
-        SizedBox(width: _settingsColumnWidth, child: _settingsZone()),
-        VerticalDivider(width: 1, color: theme.dividerColor),
-        SizedBox(
-          width: _drawerWidth(queueOpen, _queueDrawerWidth),
-          child: _queueZone(open: queueOpen),
-        ),
-      ],
-    );
-  }
+  Widget _fourColumns(ThemeData theme, _WindowRoom room) => _betweenTheDrawers(
+    theme,
+    room,
+    children: [
+      Expanded(child: _previewZone(theme, celsList: true)),
+      VerticalDivider(width: 1, color: theme.dividerColor),
+      SizedBox(width: _settingsColumnWidth, child: _settingsZone()),
+    ],
+  );
 
-  /// What stands between the footer's two ends: the progress of the run
-  /// under way — there for the length of an export and at no other time
-  /// (유저 2026-10-06: 「진행표시 원래위치대로 넣자. 출력때만 보이게」) — or the
-  /// sentence the last run ended on; and, against the Export button, the
-  /// order this export takes on this machine.
+  /// The preview across the window's whole width, and the other columns
+  /// under it: the settings between the drawers, with the Cels list at their
+  /// head — wider than the window there, and scrolled sideways by itself.
+  ///
+  /// 🗣️the-import-windows-list-is-narrow-on-an-upright-phone-Q2 (유저
+  /// 2026-12-24: 「미리보기를 위에, 설정을 아래에」), by the law the import
+  /// window goes by ([PreviewBesideOrAbove]). ↩️The four columns stood in
+  /// any window, and an upright phone showed the preview's left alone.
+  Widget _previewAboveTheRest(ThemeData theme, _WindowRoom room) =>
+      PreviewBesideOrAbove.above(
+        preview: _previewZone(theme, celsList: false),
+        rest: _betweenTheDrawers(
+          theme,
+          room,
+          children: [Expanded(child: _settingsZone(celsList: true))],
+        ),
+      );
+
+  /// [children] between the presets and the queue.
+  Widget _betweenTheDrawers(
+    ThemeData theme,
+    _WindowRoom room, {
+    required List<Widget> children,
+  }) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(
+        width: _drawerWidth(room.presetsOpen, _presetsDrawerWidth),
+        child: _presetsZone(open: room.presetsOpen),
+      ),
+      VerticalDivider(width: 1, color: theme.dividerColor),
+      ...children,
+      VerticalDivider(width: 1, color: theme.dividerColor),
+      SizedBox(
+        width: _drawerWidth(room.queueOpen, _queueDrawerWidth),
+        child: _queueZone(open: room.queueOpen),
+      ),
+    ],
+  );
+
+  /// What stands between the footer's two ends: the sentence the last run
+  /// ended on, with all of the room — and until one has ended, against the
+  /// Export button, the order this export takes on this machine, beside it
+  /// the progress of the run under way, there for the length of an export
+  /// and at no other time (유저 2026-10-06: 「진행표시 원래위치대로 넣자.
+  /// 출력때만 보이게」).
+  ///
+  /// ↩️The order line stood beside the ended run's sentence too, until 12-24
+  /// — and being laid first left it one letter on an upright phone (card
+  /// the-export-windows-result-is-one-letter-on-an-upright-phone).
   ///
   /// ⚠️The order line is the one explanation this window carries. It is
   /// there because the user asked for it by name
   /// ([AppStrings.exOrderAsksFirst]) — not a precedent for a caption under
   /// a control.
   Widget _footerBetween(ThemeData theme) {
+    if (!_isExporting && _statusMessage != null) {
+      return _statusNote(theme);
+    }
     final order = _orderSentence;
     return LayoutBuilder(
       builder: (context, room) => Row(
@@ -4669,13 +4727,21 @@ class ExportDialogState extends State<ExportDialog> {
 
   static const double _footerGap = 12;
 
+  /// The least width the sentence a run ends on is read whole in, on its
+  /// two lines ([_statusNote]). 🔬A film's, cancelled, is the longest a run
+  /// ends on with no file's name in it: 218 to 433px in the six languages
+  /// (2026-12-24, Japanese the most).
+  static const double _sentenceLeastWidth = 240;
+
   /// The least the footer's bar is given — drawn so in the F-289 mock.
   static const double _progressLeastWidth = 24;
 
+  /// On two lines where one does not hold it: both stand within the height
+  /// of the buttons beside it.
   Widget _statusNote(ThemeData theme) => EllipsisText(
     _statusMessage ?? '',
     key: const ValueKey<String>('export-status'),
-    maxLines: 1,
+    maxLines: 2,
     style: theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     ),
@@ -4775,18 +4841,19 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   /// The preview — the file under the window's hand, in a canvas-base panel
-  /// ([ExportPreviewPanel]) — and under it, on the Cels tab, the list.
+  /// ([ExportPreviewPanel]) — and under it, on the Cels tab, the list, where
+  /// it stands with the preview ([celsList]).
   ///
   /// ↩️A scrub bar, a line saying where the playhead stood and a line naming
   /// the first file stood between the picture and the list. The band under
   /// the panel — a player, a book's page turner — turns the picture now,
   /// and the file's name is on the picture (유저 2026-10-06: 「파일이름 위치도 심플해서
   /// 좋아」).
-  Widget _previewZone(ThemeData theme) {
+  Widget _previewZone(ThemeData theme, {required bool celsList}) {
     final file = _previewFile();
     final well = AppShapes.container(AppShapes.wellRadius);
     return Padding(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(_zoneInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -4799,12 +4866,15 @@ class ExportDialogState extends State<ExportDialog> {
                   side: BorderSide(color: theme.dividerColor),
                 ),
               ),
-              child: _previewPanel(file),
+              child: KeyedSubtree(
+                key: _previewKept,
+                child: _previewPanel(file),
+              ),
             ),
           ),
           // The Cels tab's list stands under its preview (유저 2026-10-06:
           // 「가로/아래가 좋고」).
-          if (_picksCels) ...[
+          if (celsList && _picksCels) ...[
             const SizedBox(height: 6),
             _celsBoard(),
           ],
@@ -4905,7 +4975,9 @@ class ExportDialogState extends State<ExportDialog> {
     }
   }
 
-  Widget _settingsZone() {
+  /// The tab's settings — under the Cels list, where it stands with them
+  /// ([celsList]).
+  Widget _settingsZone({bool celsList = false}) {
     final children = switch (_tab) {
       ExportTab.sequence => _sequenceModules(),
       ExportTab.image => _imageModules(),
@@ -4917,10 +4989,15 @@ class ExportDialogState extends State<ExportDialog> {
     // A plain scroll view (not a lazy list): a handful of modules, and
     // collapsed accordions must exist for finders/ensureVisible.
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(8),
+      key: _settingsKept,
+      padding: const EdgeInsets.all(_zoneInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (celsList && _picksCels) ...[
+            OverflowScrollers(minWidth: _celsBoardWidth, child: _celsBoard()),
+            const SizedBox(height: exportModuleGap),
+          ],
           for (final child in children) ...[
             child,
             const SizedBox(height: exportModuleGap),
@@ -6270,6 +6347,16 @@ enum _Tally {
     _Tally.files => strings.exFileCount(count),
   };
 }
+
+/// The window's size, and how it stands its columns in it
+/// ([ExportDialogState._windowMetrics]).
+typedef _WindowRoom = ({
+  double width,
+  double height,
+  bool previewAbove,
+  bool presetsOpen,
+  bool queueOpen,
+});
 
 /// The user's own setup on the window: the tab, the specs, the place, and
 /// what is typed in each name field ([ExportDialogState._setupNow]).

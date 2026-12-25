@@ -1,7 +1,8 @@
 import 'dart:async' show unawaited;
 
 import '../widgets/app_icon_button.dart';
-import '../widgets/number_pad.dart' show NumberPadField;
+import '../widgets/number_pad_field.dart';
+import '../widgets/value_hands.dart' show ValuePencil;
 import 'package:flutter/material.dart';
 
 import '../../models/app_language.dart';
@@ -177,7 +178,7 @@ class _AudioSettingsSectionState extends State<AudioSettingsSection> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SizedBox(
-                    width: 72,
+                    width: 72 + ValuePencil.reach,
                     child: _OffsetField(
                       key: const ValueKey<String>('settings-av-offset-value'),
                       offset: settings.offset,
@@ -477,9 +478,9 @@ class _AudioSettingsSectionState extends State<AudioSettingsSection> {
   }
 }
 
-/// A compact signed-integer field, typed on the number pad under it
-/// (F-683-Q1 b), that commits what is typed and snaps back to the live
-/// value on bad input. ↩️It committed on submit and on focus loss.
+/// A compact signed-integer field that commits the number once it is meant
+/// ([NumberPadField.onSettled]) — a lone minus on the way to one is none —
+/// and snaps back to the live value on bad input.
 class _OffsetField extends StatefulWidget {
   const _OffsetField({
     super.key,
@@ -505,7 +506,7 @@ class _OffsetFieldState extends State<_OffsetField> {
   void didUpdateWidget(covariant _OffsetField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.offset != oldWidget.offset || widget.unit != oldWidget.unit) {
-      _controller.text = '${widget.offset}';
+      _showTheOffset();
     }
   }
 
@@ -515,18 +516,23 @@ class _OffsetFieldState extends State<_OffsetField> {
     super.dispose();
   }
 
-  void _commit() {
-    final parsed = halfWidthInt(_controller.text);
-    if (parsed == null) {
-      _controller.text = '${widget.offset}';
-      return;
-    }
-    if (parsed != widget.offset) {
+  /// The caret after it: Enter leaves the keyboard on the field.
+  void _showTheOffset() {
+    final text = '${widget.offset}';
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  void _commit(String typed) {
+    final parsed = halfWidthInt(typed);
+    if (parsed != null && parsed != widget.offset) {
       widget.onCommitted(parsed);
-    } else {
-      // Same value: still normalize the text (e.g. "+3" → "3").
-      _controller.text = '${widget.offset}';
     }
+    // Whatever was typed, the box shows the offset there is: "+3" is "3",
+    // and one past the end is the end, where that changed nothing too.
+    _showTheOffset();
   }
 
   @override
@@ -537,8 +543,7 @@ class _OffsetFieldState extends State<_OffsetField> {
       keys: (minus: true, point: false),
       textAlign: TextAlign.end,
       style: const TextStyle(fontSize: 12),
-      decoration: const InputDecoration(isDense: true),
-      onChanged: (_) => _commit(),
+      onSettled: _commit,
     );
   }
 }

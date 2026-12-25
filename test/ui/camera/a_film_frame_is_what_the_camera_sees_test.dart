@@ -209,14 +209,14 @@ void main() {
     expect(pixel(1, 2), white);
   });
 
-  testWidgets('a camera zoomed 2 magnifies around its centre, landing as '
+  testWidgets('a camera half its size magnifies around its centre, landing as '
       "the tab's camera quality says", (tester) async {
     Future<List<int> Function(int x, int y)> zoomed([
       PictureLanding? cameraLook,
     ]) => filmed(
       tester,
       cel: inkAt(3, 3),
-      pose: CameraPose(center: CanvasPoint(x: 4, y: 4), zoom: 2),
+      pose: CameraPose(center: CanvasPoint(x: 4, y: 4), scale: 0.5),
       cameraLook: cameraLook,
     );
     // Canvas (3,3)..(4,4) maps to the film's 4 + 2 * (3 - 4) = 2..4.

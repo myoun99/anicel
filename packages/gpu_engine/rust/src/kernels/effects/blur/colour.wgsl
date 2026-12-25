@@ -1,67 +1,67 @@
-// A chain's colour matrix where a blur hands it a plane or it hands one to
-// a blur (I-226 ①, 🗣️유저 2026-12-16 「공통 바닥부터」 — fx 사이 16bit
-// 이상), and its colour changes and a glow's bright part wherever they
-// stand: matrix.wgsl's matrix_16, change.wgsl's change_16 or bright.wgsl's
-// bright_16 over each pixel straight on the 16-bit scale (held_straight),
-// no byte rounded between it and the blur. What it puts is premultiplied
-// and stored as a blur stores it (held_write).
+// A law of one pixel's colour over a chain's picture, wherever it stands —
+// a matrix where it meets a blur (I-226 ①, 🗣️유저 2026-12-16 「공통
+// 바닥부터」 — fx 사이 16bit 이상). `law_at` is the law's: it makes of a
+// pixel, straight on the 16-bit scale (held_straight), and of where it lies
+// — and, where it reads any, of the ones round it (round.wgsl) —, what is
+// put there, premultiplied — no byte rounded between it and a blur. It is
+// stored as a blur stores it (held_write).
 //
-// Needs matrix.wgsl, change.wgsl, bright.wgsl and held.wgsl before it.
+// ⛔NO LAW IS NAMED HERE: its kernel's file has it, and colour.rs's
+// `KERNELS` writes `law_at` from it. Needs that, and held.wgsl before it.
 
+// The law's words, all but its table's. A law that shows what is
+// clear has the paper's left, top, right and bottom among them as i32s — the
+// tables these alone, a shift after its own four.
 @group(0) @binding(3) var<uniform> colour_words: array<vec4<u32>, 5>;
+// The channels' tables, a light's, or a move's.
+@group(0) @binding(4) var<storage, read> colour_table: array<u32>;
+
+fn law_word(at: u32) -> u32 {
+  return colour_words[at / 4u][at % 4u];
+}
 
 fn matrix_word(at: u32) -> u32 {
-  return colour_words[at / 4u][at % 4u];
+  return law_word(at);
 }
 
-fn change_word(at: u32) -> u32 {
-  return colour_words[at / 4u][at % 4u];
+fn table_word(at: u32) -> u32 {
+  return colour_table[at];
 }
 
-fn bright_word(at: u32) -> u32 {
-  return colour_words[at / 4u][at % 4u];
+// Whether `at` is on the paper the words from the `fours`th four on tell of.
+fn on_the_paper(fours: u32, at: vec2<i32>) -> bool {
+  let paper = vec4<i32>(colour_words[fours]);
+  return all(at >= paper.xy) && all(at < paper.zw);
 }
 
-fn colour_past_the_grid(id: vec3<u32>) -> bool {
-  return id.x >= held.grid_columns * TILE_SIDE || id.y >= held.grid_rows * TILE_SIDE;
+// What the picture casts at `at`: one colour, fallen some whole pixels from
+// it, where it is opaque and as opaque as a share of that (`effects::
+// cast_words`) — fx Drop Shadow's, for its Gaussian to blur.
+fn cast_at(at: vec2<i32>) -> vec4<u32> {
+  let words = colour_words[0];
+  let caster = at - vec2<i32>(words.zw);
+  var alpha = 0u;
+  if (held_tile_word(caster.x, caster.y) >= 0) {
+    alpha = held_read(caster.x, caster.y).w;
+  }
+  return vec4<u32>(blend_unpack8(words.x).xyz, blend_mul(alpha, words.y));
 }
 
-fn colour_at(id: vec3<u32>) -> vec2<i32> {
-  return vec2<i32>(held.grid_x0 + i32(id.x), held.grid_y0 + i32(id.y));
-}
-
-fn colour_put(at: vec2<i32>, shown: vec4<u32>) {
-  held_write(at.x, at.y, vec4<u32>(
+// A pixel that is `shown` straight, as it is put.
+fn law_laid(shown: vec4<u32>) -> vec4<u32> {
+  return vec4<u32>(
     blend_mul(shown.x, shown.w),
     blend_mul(shown.y, shown.w),
     blend_mul(shown.z, shown.w),
     shown.w,
-  ));
+  );
 }
 
 @compute @workgroup_size(8, 8)
-fn matrix_run(@builtin(global_invocation_id) id: vec3<u32>) {
-  if (colour_past_the_grid(id)) {
+fn colour_run(@builtin(global_invocation_id) id: vec3<u32>) {
+  if (id.x >= held.grid_columns * TILE_SIDE || id.y >= held.grid_rows * TILE_SIDE) {
     return;
   }
-  let at = colour_at(id);
-  colour_put(at, matrix_16(0u, held_straight(at.x, at.y)));
-}
-
-@compute @workgroup_size(8, 8)
-fn change_run(@builtin(global_invocation_id) id: vec3<u32>) {
-  if (colour_past_the_grid(id)) {
-    return;
-  }
-  let at = colour_at(id);
-  colour_put(at, change_16(held_straight(at.x, at.y)));
-}
-
-@compute @workgroup_size(8, 8)
-fn bright_run(@builtin(global_invocation_id) id: vec3<u32>) {
-  if (colour_past_the_grid(id)) {
-    return;
-  }
-  let at = colour_at(id);
-  colour_put(at, bright_16(held_straight(at.x, at.y)));
+  let at = vec2<i32>(held.grid_x0 + i32(id.x), held.grid_y0 + i32(id.y));
+  held_write(at.x, at.y, law_at(at));
 }

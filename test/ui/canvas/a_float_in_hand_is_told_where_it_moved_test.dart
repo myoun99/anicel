@@ -186,9 +186,11 @@ void main() {
       final moved = frame.movedSince(before);
 
       expect(moved.located, isTrue, reason: 'it is a patch');
+      // Half a pixel past where the pose lays it — a pixel is laid by its
+      // centre — and the hairline.
       expect(
         moved.dirty,
-        was.expandToInclude(float.value!.drawnWorldRect).inflate(1),
+        was.expandToInclude(float.value!.drawnWorldRect).inflate(1.5),
       );
     });
 

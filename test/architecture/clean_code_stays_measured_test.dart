@@ -1020,17 +1020,18 @@ void main() {
   ///
   /// ⚠️464 → 459 on 2026-11-12, four names in and nine out
   /// (fill-runs-in-the-c-engine — the bucket's flood on the engine; master
-  /// stood at 464 under 469). `fillPictureOver` (eight) is the one door a
+  /// stood at 464 under 469). `fillReadsOf` (seven — eight with the box,
+  /// `fillPictureOver`, till F-747) is the one door a
   /// canvas's fill reads its frame's picture by, and its parameters are
-  /// what that read is of — the box, the frame's pictures and the canvas
+  /// what that read is of — the frame's pictures and the canvas
   /// whose rows a layer read names, the cut and the frame, the read source
   /// and the row stood on, and the space the seed is in. `fillRangeOn`
   /// (seven) is the one call a fill pressed on a session is asked by — the
   /// canvas's, and the helper's of the tests that press one, which spelled
   /// it a second time till then — and its parameters are the press's own:
   /// the session and the point, the tool's options, the space the point is
-  /// in, the fill's opacity, the guide's symmetry and who hears of an open
-  /// region. `fillPictureOf` (six) is the engine's picture of a stacked
+  /// in, the fill's opacity, the guide's symmetry and — till F-747 — who
+  /// heard of an open region. `fillPictureOf` (six) is the engine's picture of a stacked
   /// frame over a box, in a space, with the tools it is laid by, and
   /// `_planned` (six) the one laying of a frame's plan that the screen and
   /// that picture share — the screen's `_laid` was it alone. Gone with the
@@ -1570,6 +1571,20 @@ void main() {
   /// (five) is `openingArc` again, told a landing's press, the first sample
   /// past it and the next. 🔬`clean_code_diff` over master (`b81c29fa1`)
   /// names that one gone and none added.
+  ///
+  /// 496 → 497 on 2026-12-24, one named (F-746): `typeOnTheNumberPad`
+  /// (five) — the pad opened for a number in a box of its own, by a
+  /// window's field and a colour channel's cell. They spelled its field's
+  /// key, its keyboard and what it takes each for itself; what is left is
+  /// what each says of its number: where, its key, its text, what it takes
+  /// and who hears it. 🔬`clean_code_diff` over master (`b81c29fa1`)
+  /// names that one added and nothing gone.
+  ///
+  /// 497 → 496 on 2026-12-24, one gone (a-tall-wave-warp-is-refused-by-the-
+  /// engine-and-blanks-the-canvas): `_TreePlan._chainOf` (five) is handed the
+  /// rows its chain reads with the picture it runs over (`_Handed`).
+  /// 🔬`clean_code_diff` over master (`0f10bb5c1`) names that one gone and none
+  /// added.
   const wideSignatures = 496;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's

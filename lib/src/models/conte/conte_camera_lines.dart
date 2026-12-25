@@ -12,10 +12,10 @@ import '../project_frame_rate.dart' show secondsPlusFramesLabel;
 typedef ConteCameraStretch = ({CameraMove? move, int frames});
 
 /// WHAT THE CAMERA DOES WHILE A CONTE CELL IS ON (I-93): the cut's frames
-/// [from] to [to], in order, as each of [moves] ([cameraMoves]) where it
-/// moves and a FIX where none does — a line each on the cell's ACTION
-/// column ([conteCameraLine]). A cell no move reaches has none: its FIX
-/// says nothing the blank does not.
+/// [from] to [to], in order, as each of [moves] ([cameraMovesRunTogether])
+/// where it moves and a FIX where none does — a line each on the cell's
+/// ACTION column ([conteCameraLine]). A cell no move reaches has none: its
+/// FIX says nothing the blank does not.
 ///
 /// 🗣️I-93 (유저 2026-10-12): 「콘티용지패널 내용란에 고정텍스트로 PAN이나
 /// TU나 추가로 콘티엔 시간정보가 같은 칸내에선 없으니 FIX부분 도
@@ -120,15 +120,17 @@ String conteCameraLine(
 }
 
 /// [move] by the two keys it runs between and its word, in the glossary
-/// [defById] reads: `A-B T.U`, `1f-5f T.U`.
+/// [defById] reads: `A-B T.U`, `1f-5f T.U` — [toward] between the keys, an
+/// arrow over the picture (I-232-Q1: 「A->B PAN 이런식으로」).
 String cameraMoveLine(
   CameraMove move, {
   required CameraInstructionDef? Function(String id) defById,
   required Map<int, String> keyNames,
+  String toward = '-',
 }) {
   final from = cameraKeyLabel(keyNames[move.from], move.from);
   final to = cameraKeyLabel(keyNames[move.to], move.to);
-  return '$from-$to ${cameraMoveWord(move, defById)}';
+  return '$from$toward$to ${cameraMoveWord(move, defById)}';
 }
 
 /// [move] as a timesheet page writes it: [cameraMoveLine] and no length, the

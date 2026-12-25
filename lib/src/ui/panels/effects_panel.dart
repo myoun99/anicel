@@ -99,8 +99,7 @@ class _EffectsPanelState extends State<EffectsPanel> {
     expandedGroupKeys: widget.rail.expandedLaneGroupKeys,
   );
 
-  /// A V row's, kept as the conte's rail keeps them — its lane carrier one
-  /// object while the track stands.
+  /// A V row's, kept as the conte's rail keeps them.
   late final _trackLanes = KeptStoryboardLanes(
     widget.session.repository.requireProject,
   );
@@ -131,7 +130,7 @@ class _EffectsPanelState extends State<EffectsPanel> {
         );
         return (
           row: _trackLanes.carrierOf(track),
-          lanesOf: (_) => _trackLanes.trackEffects(track, reads),
+          lanesOf: (_) => _trackLanes.track(track, reads),
           frameIsGlobal: true,
         );
       case null:

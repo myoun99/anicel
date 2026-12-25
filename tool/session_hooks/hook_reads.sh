@@ -5,18 +5,48 @@
 # guard_dart_run.sh and guard_shared_target.sh each read both with the same
 # awk, and guard_app_launch.sh (2026-12-02) would have been the third copy,
 # so the reading is here once.
-# guard_git_add.sh reads `git` lines with sed, and reads none of this.
 # 🆕THE SHELL'S OWN READING, ONCE (2026-12-16, card the-target-guard-reads-
 # the-target-dir-flag): guard_bare_cd.sh walked the shell by its quoting,
 # nesting and heredoc rules; guard_shared_target.sh now asks where each
 # cargo runs, which is the same walk. It moved here (READS_AWK below), and
 # the words in front of a program that only run it went into one function
 # both readings call.
+#
+# 🚨A GUARD STARTS NO PROGRAM TO SAY YES (관제 2026-12-24, card fewer-
+# programs-start-while-a-game-is-up). Five guards run in front of every
+# command of every session, and one ordinary command had them start sixty
+# programs: on Windows each `$( )` and each side of a pipe is a bash.exe of
+# its own, beside the cat, dirname and awk they were for. While a game runs,
+# its anti-cheat driver counts every handle of the machine as each program
+# starts, and on 2026-12-24 at 21:25 it did so inside four new bash.exe as
+# Windows checked its own kernel: the two held each other's lock and the
+# machine stood still (card the-main-pc-froze-in-a-game-at-21-25-while-our-
+# tests-ran). ⇒ The shell reads the payload itself (read_payload) and asks
+# what a refusal cannot be without; only a command that has it is handed to
+# awk — one awk, fed by `<<<`. ⛔No `$( )` and no pipe on the way to yes:
+# test/tool/a_guard_starts_no_program_to_say_yes_test.dart reads for them.
+
+# read_payload: the hook's payload on stdin → $payload. In blocks: `read`
+# up to a delimiter takes a pipe one byte at a time.
+read_payload() {
+  local part
+  payload=
+  while IFS= read -r -N 65536 part || [ -n "$part" ]; do payload+=$part; done
+}
+
+# after_command: $payload from its command on → $asked. What stands before
+# it is the session's own (its folder is this checkout), and what stands
+# after it (`description`) is left on: too much is only one more awk.
+after_command() { asked=${payload#*\"command\"}; }
 
 # READS_AWK: awk functions for a guard's own awk program —
 # `awk "$READS_AWK"'<its program>'`:
 #  · drop_wrappers(s): s past the words in front of a command that only run
-#    what follows (command_starts, below, says which);
+#    what follows: any `NAME=value`, and exec · command · time · env · nice ·
+#    timeout · unshare with their options (and the value an option takes) and
+#    timeout's duration, in any order and number; its blanks in front dropped.
+#    ⚠️`env -S` is not taken to carry a value: its string is the command, and
+#    read as words its first word is still the program;
 #  · payload_command(): $0, a hook's payload, → .tool_input.command with its
 #    JSON escapes undone and nothing else — a backslash stays one, for the
 #    shell to read; NO_COMMAND set when the payload has none;
@@ -29,12 +59,19 @@
 #    quoting instead: a backslash is a letter, a backtick escapes, and a
 #    bracket opens no scope. ⚠️It runs one walk at a time: a string found
 #    in a walk (bash -c '…') is walked after that walk returns;
+#  · command_text(): $0, a hook's payload, → its command as payload_command
+#    gives it, but a `\\` as `/`, so a Windows path and a bash path read the
+#    same — for a guard that reads words, not the shell;
+#  · command_starts(text): calls the program's own on_start(s) for each place
+#    a command starts in text — after `;` `&&` `||` `|`, a newline, a
+#    bracket or a backtick — past the words in front of it that only run what
+#    follows (drop_wrappers). A guard reads the first word as the program;
 #  · prefix_word(word): a word in front of a command that leaves the next
 #    word the command (if · then · do · { · ! · time · builtin · command …);
 #  · norm_path(path): a path as the shell on either side spells it, read
 #    the same — lower case, `\` as `/`, one `/` at a time, no `/` at the
 #    end, `/c/…` as `c:/…`.
-READS_AWK=$(cat <<'AWK'
+IFS= read -r -d '' READS_AWK <<'AWK'
 BEGIN {
   # The long names too: `env --chdir <dir>` read as an option alone made
   # <dir> the program (2026-12-16, beside 검증/메인PC's `env -C`).
@@ -104,6 +141,32 @@ function payload_command(    n, i, c, d, text) {
     text = text c
   }
   return text
+}
+
+function command_text(    rest, text, i, c, d) {
+  if (!match($0, /"command"[ \t]*:[ \t]*"/)) return ""
+  rest = substr($0, RSTART + RLENGTH)
+  text = ""
+  for (i = 1; i <= length(rest); i++) {
+    c = substr(rest, i, 1)
+    if (c == "\"") break
+    if (c == "\\") {
+      d = substr(rest, ++i, 1)
+      if (d == "n") c = "\n"
+      else if (d == "t") c = "\t"
+      else if (d == "\\") c = "/"
+      else c = d
+    }
+    text = text c
+  }
+  return text
+}
+function command_starts(text,    n, i, s, segments) {
+  n = split(text, segments, /[;&|\n(){}`]/)
+  for (i = 1; i <= n; i++) {
+    s = drop_wrappers(segments[i])
+    if (s != "") on_start(s)
+  }
 }
 
 # A word ended: it is one of the command's, unless it is where a
@@ -245,61 +308,15 @@ function shell_walk(text, base, ps,    m, i, c, d, h, line, delim) {
   sw_end_command()
 }
 AWK
-)
 
-# command_text: the payload on stdin → .tool_input.command, its JSON escapes
-# undone, a `\\` as `/` so a Windows path and a bash path read the same.
-# ⛔NOT TO THE LAST QUOTE (guard_bare_cd.sh's lesson): read up to the first
-# quote the JSON does not escape, so the call's `description` after it is
-# never read as a command. Nothing printed when there is no command.
-command_text() {
-  awk '
-BEGIN { RS = "^$" }
-{
-  if (!match($0, /"command"[ \t]*:[ \t]*"/)) exit
-  rest = substr($0, RSTART + RLENGTH)
-  text = ""
-  for (i = 1; i <= length(rest); i++) {
-    c = substr(rest, i, 1)
-    if (c == "\"") break
-    if (c == "\\") {
-      d = substr(rest, ++i, 1)
-      if (d == "n") c = "\n"
-      else if (d == "t") c = "\t"
-      else if (d == "\\") c = "/"
-      else c = d
-    }
-    text = text c
-  }
-  printf "%s", text
-}'
-}
-
-# command_starts: a command's text on stdin → one line for each place a
-# command starts in it — after `;` `&&` `||` `|`, a newline, a bracket or a
-# backtick — past the words in front of it that only run what follows: any
-# `NAME=value`, and exec · command · time · env · nice · timeout with their
-# options (and the value an option takes) and timeout's duration, in any
-# order and number; its blanks in front dropped. A guard reads each line's
-# first word as the program.
 # 🆕TIMEOUT, AND A WRAPPER'S OPTIONS (관제 2026-12-04 07:00, card
 # dart-run-guard-misses-a-wrapper-word): `timeout 600 dart run
 # tool/refactor/clones.dart` ran past guard_dart_run.sh — `timeout` was not
 # among the words, `nice -n 19` left `-n` as the program, and a
 # `NAME=value` after `env` was not skipped.
-# ⚠️`env -S` is not taken to carry a value: its string is the command, and
-# read as words its first word is still the program.
 # 🆕And unshare (2026-12-16, card the-target-guard-reads-the-target-dir-
 # flag): the brush session's `unshare -n cargo …` read `unshare` as the
 # program.
-command_starts() {
-  awk "$READS_AWK"'
-BEGIN { RS = "^$" }
-{
-  n = split($0, segments, /[;&|\n(){}`]/)
-  for (i = 1; i <= n; i++) {
-    s = drop_wrappers(segments[i])
-    if (s != "") print s
-  }
-}'
-}
+# ⛔NOT TO THE LAST QUOTE (guard_bare_cd.sh's lesson): a command is read up to
+# the first quote the JSON does not escape, so the call's `description` after
+# it is never read as a command.

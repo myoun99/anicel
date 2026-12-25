@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../services/flutter_test_run.dart';
 import '../services/font_library_service.dart';
-import '../services/fx_plugins/device_fx_plugin_binding.dart';
+import '../services/fx_plugins/device_fx_binding.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
 import '../services/fx_preset_library.dart';
 import '../services/layer_color_preset_library.dart';
@@ -58,7 +58,7 @@ import '../models/cut_id.dart';
 import '../models/cut_position.dart';
 import '../models/frame.dart';
 import '../models/frame_id.dart';
-import '../models/fx_plugin_binding.dart';
+import '../models/fx_binding.dart';
 import '../models/layer.dart';
 import '../models/layer_effect.dart' show EffectId;
 import '../models/layer_id.dart';
@@ -97,6 +97,7 @@ import '../core/dev_profile.dart';
 import '../core/identity_memo.dart';
 import '../core/press_aftermath.dart';
 import 'playback/canvas_playback_controller.dart';
+import 'playback/frame_pictures.dart' show debugCheckFrameStanding;
 import 'session/active_cut_span.dart';
 import 'session/cut_placement.dart';
 import 'session/block_shift.dart';
@@ -124,6 +125,7 @@ import 'canvas/tile_picture_budget.dart';
 import 'canvas/stroke_in_flight.dart';
 import 'session/cache_budgets.dart';
 import '../services/memory_allowance.dart';
+import '../services/brush_frame_store.dart' show BrushFrameStore;
 import '../services/brush_tip_stamp_cache.dart';
 import '../services/history_manager.dart';
 import '../services/history_places.dart';
@@ -160,6 +162,7 @@ import 'session/project_audio.dart';
 import 'session/movie_cel_hydrator.dart';
 import 'session/playback_rig.dart';
 import 'session/render_caches.dart';
+import 'session/run_frames.dart';
 import 'session/stands_with_its_picture.dart';
 import 'session/frame_range_move_drag.dart';
 import 'session/edge_drag.dart';
@@ -170,6 +173,7 @@ import 'session/visibility_solo.dart';
 import 'session/transitions.dart';
 import 'session/camera.dart';
 import 'session/camera_view_mode.dart';
+import 'session/conte_words.dart';
 import 'session/cut_under_playhead.dart';
 import 'session/playhead_cursors.dart';
 import 'debug/playhead_trace.dart';
@@ -970,6 +974,49 @@ class EditorSessionManager extends ChangeNotifier
     );
   }
 
+  /// The pictures a run shows of [cut]'s frame [frameIndex]: the frame's,
+  /// on its paper or not, and its shot's name tags laid over it
+  /// ([FrameGhosts.nameTags]).
+  ///
+  /// 🚨EACH NAMED BY THE FIRST FRAME THAT SHOWS IT ([TrackFxOverCuts
+  /// .playedAlikeFrom], [SeEntries.nameTagsAlikeFrom]): a cel held a cut
+  /// long is one picture asked for by one name, read once. ↩️Named by its
+  /// own frame, each was laid and signed to be found the picture before it.
+  /// ⚠️By its own frame while a drag in flight moves the frames: where the
+  /// rows stand under it is not in the rows.
+  List<DemandedPicture> _playedPicturesOf(
+    Cut cut,
+    int frameIndex, {
+    required bool paintPaper,
+  }) {
+    DemandedPicture at(int frameIndex) => (
+      cut: cut,
+      frameIndex: frameIndex,
+      paintPaper: paintPaper,
+      ghosts: FrameGhosts.none,
+    );
+    if (playbackRig.framesInFlight()) {
+      return [at(frameIndex), nameTagsPictureOf(cut, frameIndex)];
+    }
+    final shown = at(trackFxOverCuts.playedAlikeFrom(cut, frameIndex));
+    final tags = nameTagsPictureOf(
+      cut,
+      seEntries.nameTagsAlikeFrom(cut, frameIndex),
+    );
+    assert(
+      !debugCheckFrameStanding ||
+          playbackRig.framePictures.isOnePicture(shown, at(frameIndex)) &&
+              playbackRig.framePictures.isOnePicture(
+                tags,
+                nameTagsPictureOf(cut, frameIndex),
+              ),
+      'frame $frameIndex of ${cut.id} is said to play as its '
+      '${shown.frameIndex} and its tags as its ${tags.frameIndex}, and does '
+      'not',
+    );
+    return [shown, tags];
+  }
+
   /// A run begins, and from here the warmer follows what it shows in the
   /// order it plays ([PlayingDemand]): the frame under the playhead first,
   /// so the pictures about to be shown are the ones made, and round to the
@@ -1000,71 +1047,42 @@ class EditorSessionManager extends ChangeNotifier
     // that (a drawing out on the runway) is no frame of the film's.
     final mediaStarts = <CutId, int>{};
     final drawn = drawnFrameCountsOf(repository.requireProject());
-    // The pictures each frame of the film shows, read once a frame while
-    // the project stands ([IdentityMemo]): the tracks' cuts and their
-    // transitions are the project's. 🔬Read anew at every asking, they were
-    // 21% of the UI isolate's samples while the conte played the Surface's
-    // 1500-cut test file — the budget's walks ask some 9,000 steps each, a
-    // few walks a picture made (2026-12-04, card conte-view-playback-costs-
-    // three-times-the-cpu-on-a-1500-cut-file).
-    // ⚠️At most `framesKept` frames: a run that plays on asks the frames
-    // behind its playhead no more, and past that many it reads anew from
-    // none — a miss costs what an asking did.
-    const framesKept = 1 << 15;
-    final shownUnder = IdentityMemo<Map<int, List<DemandedPicture>>>();
-    List<DemandedPicture> shownOnTheFilmAt(int frame) {
-      final shown = shownUnder.resolve(
-        identity: repository.requireProject(),
-        build: () => {},
-      );
-      if (shown[frame] case final known?) {
-        return known;
-      }
-      if (shown.length >= framesKept) {
-        shown.clear();
-      }
-      return shown[frame] = List.unmodifiable([
-        for (final contribution in rowSpans.trackStackContributionsAt(
-          frame,
-        )) ...[
-          (
-            cut: contribution.cut,
-            frameIndex: contribution.localFrameIndex,
-            // The film's stage — its lowest track covered here — is on its
-            // paper; a track over it is not (`CanvasTrackStackView`).
-            paintPaper: contribution.isBottomTrack,
-            ghosts: FrameGhosts.none,
-          ),
-          // Its shot's name tags, laid over it ([FrameGhosts.nameTags]).
-          nameTagsPictureOf(contribution.cut, contribution.localFrameIndex),
-        ],
-      ]);
-    }
+    final frames = RunFrames(
+      project: repository.requireProject,
+      inFlight: playbackRig.framesInFlight,
+      read: alone
+          ? (frame) => switch (resolvePlaybackPosition(
+              playlist: playlist,
+              globalFrameIndex: frame,
+            )) {
+              final position? => _playedPicturesOf(
+                position.cut,
+                position.localFrameIndex,
+                paintPaper: true,
+              ),
+              null => const <DemandedPicture>[],
+            }
+          : (frame) => [
+              for (final contribution in rowSpans.trackStackContributionsAt(
+                frame,
+              ))
+                // The film's stage — its lowest track covered here — is on
+                // its paper; a track over it is not (`CanvasTrackStackView`).
+                ..._playedPicturesOf(
+                  contribution.cut,
+                  contribution.localFrameIndex,
+                  paintPaper: contribution.isBottomTrack,
+                ),
+            ],
+    );
 
     playbackRig.prerenderScheduler.follow(
       PlayingDemand(
         lap: lap,
         loops: () => comesRound && playback.loopMode == PlaybackLoopMode.loop,
         playhead: () => playback.playlistFrame,
-        picturesOf: alone
-            ? (frame) {
-                final position = resolvePlaybackPosition(
-                  playlist: playlist,
-                  globalFrameIndex: frame,
-                );
-                return [
-                  if (position != null) ...[
-                    (
-                      cut: position.cut,
-                      frameIndex: position.localFrameIndex,
-                      paintPaper: true,
-                      ghosts: FrameGhosts.none,
-                    ),
-                    nameTagsPictureOf(position.cut, position.localFrameIndex),
-                  ],
-                ];
-              }
-            : shownOnTheFilmAt,
+        picturesOf: frames.at,
+        alikeTo: frames.alikeTo,
         playlistFrameOf: alone
             ? (cutId, frameIndex) =>
                   cutId == playlist.first.cutId ? frameIndex : null
@@ -1153,6 +1171,7 @@ class EditorSessionManager extends ChangeNotifier
     staging: mediaStagingStore,
     laneVerbs: laneVerbs,
     transitions: transitions,
+    conteWords: conteWords,
     conteLineOf: (band, row) => rangeSelections.conteLinePieces(band, row),
   );
   late final LayerClipboard layerClipboard = LayerClipboard(board: _appClipboard.layers, project: this, selection: this, changes: this, layerStack: layerStack, renderCaches: renderCaches, mediaBytesOf: projectFile.mediaByteSourceFor, staging: mediaStagingStore, rowSelection: rowSelectionVerbs, layerVerbs: layerVerbs);
@@ -1806,7 +1825,7 @@ class EditorSessionManager extends ChangeNotifier
   //
   // A collaborator (session/cell_verbs.dart). Callers name it: a forwarder here
   // would be a second name for the same verb (round 8, G4).
-  late final CellVerbs cells = CellVerbs(project: this, selection: this, changes: this, controllers: activeCutControllers, laneVerbs: laneVerbs, rangeSelections: rangeSelections, clipboard: clipboard, transitions: transitions);
+  late final CellVerbs cells = CellVerbs(project: this, selection: this, changes: this, controllers: activeCutControllers, laneVerbs: laneVerbs, rangeSelections: rangeSelections, clipboard: clipboard, transitions: transitions, conteWords: conteWords);
 
   // ── the pixel verbs: the 색 편집 list and 전체 잘라내기 ─────────────
   //
@@ -2167,18 +2186,40 @@ class EditorSessionManager extends ChangeNotifier
   /// elsewhere or thrown away ([ProjectFile.workIsSettled]): no launch asks
   /// about it again. ⛔Not where nothing was settled — a tab that never
   /// showed, an app torn down unasked — for there it is still the work.
-  void _letGoOfTheFilesItHolds() {
+  ///
+  /// Its cels go between the two — after [BrushFrameStore.filesReadFrom] is
+  /// asked (F-505), before a file goes: what another project or the
+  /// clipboard has of a cel is brought out of its file as its store lets go
+  /// ([BrushFrameStore.comingOutOf]), and a file that goes waits for that.
+  void _letGoOfTheCelsAndTheirFiles() {
     final files = {
       ?projectFile.path,
       for (final store in renderCaches.celStores) ...store.filesReadFrom,
     };
     final settled = projectFile.workIsSettled;
+    for (final store in renderCaches.celStores) {
+      store.dispose();
+    }
     for (final path in files) {
       OpenProjectFile.instance.releaseFor(path);
       if (settled && SessionScratch.isLeftSave(path)) {
-        SessionScratch.discardLeftSave(path);
+        _discardOnceLeft(path);
       }
     }
+  }
+
+  /// The left save at [path] gone ([SessionScratch.discardLeftSave]) — at
+  /// once, or, while a cel's bytes are on their way out of it
+  /// ([BrushFrameStore.comingOutOf]), once they are: noted settled meanwhile,
+  /// for a run that ends before.
+  void _discardOnceLeft(String path) {
+    final left = BrushFrameStore.comingOutOf(path);
+    if (left == null) {
+      SessionScratch.discardLeftSave(path);
+      return;
+    }
+    SessionScratch.leftSaveIsPlaced(path);
+    unawaited(left.then((_) => SessionScratch.discardLeftSave(path)));
   }
 
   /// Everything the constructor wired up or opened, in the order it must be
@@ -2312,13 +2353,7 @@ class EditorSessionManager extends ChangeNotifier
     // Listens to the standing row while a mask is being drawn: before it.
     maskDrawing.dispose,
     standing.dispose,
-    _letGoOfTheFilesItHolds,
-    // After the files: that reads what the stores read from (F-505).
-    () {
-      for (final store in renderCaches.celStores) {
-        store.dispose();
-      }
-    },
+    _letGoOfTheCelsAndTheirFiles,
     // The app's timeline tiles keep the resolvers they were baked against —
     // this project's, its whole session behind them (F-505, measured: the
     // first holder of a closed tab). The project on screen bakes its own
@@ -2546,6 +2581,17 @@ class EditorSessionManager extends ChangeNotifier
     playbackRig: playbackRig,
   );
 
+  /// The V row's fx over the cuts of its track, as the canvas and a run lay
+  /// them.
+  late final TrackFxOverCuts trackFxOverCuts = TrackFxOverCuts(
+    project: this,
+    selection: this,
+    dragPreview: dragPreview,
+    effectsAndFx: effectsAndFx,
+    rowSpans: rowSpans,
+    transitions: transitions,
+  );
+
   // ── the editing canvas: its own object, in its own file ─────────────
   //
   // A collaborator (session/editing_canvas.dart): what the canvas draws at
@@ -2561,18 +2607,11 @@ class EditorSessionManager extends ChangeNotifier
     controllers: activeCutControllers,
     opacityVerbs: opacityVerbs,
     trackSe: trackSe,
-    trackFx: TrackFxOverCuts(
-      project: this,
-      selection: this,
-      dragPreview: dragPreview,
-      effectsAndFx: effectsAndFx,
-      rowSpans: rowSpans,
-      transitions: transitions,
-    ),
+    trackFx: trackFxOverCuts,
     movieLaidAt: (key) => movieCels.laidAt(key),
     ghostsAt: (cut, frameIndex, dragPreview) =>
         onionSkin.ghostsAt(cut, frameIndex, dragPreview),
-    pluginsIn: fxPluginsIn,
+    bindingIn: fxBindingIn,
     nameTagsAt: (cut, frameIndex, dragPreview, opacityPreview) =>
         seEntries.seNameTagsForCutFrame(
           cut,
@@ -2582,10 +2621,10 @@ class EditorSessionManager extends ChangeNotifier
         ),
   );
 
-  /// What runs the plugins [cut]'s chains run on this device
-  /// ([deviceFxPluginBinding]): its builds ([InstalledFxPlugins.runnerFor]),
+  /// What [cut]'s chains are bound by on this device ([deviceFxBinding]):
+  /// its builds of the plugins they run ([InstalledFxPlugins.runnerFor]),
   /// the project's frame rate, and each row's cel as the store holds it.
-  FxPluginBinding fxPluginsIn(Cut cut) => deviceFxPluginBinding(
+  FxBinding fxBindingIn(Cut cut) => deviceFxBinding(
     runnerFor: fxPlugins.runnerFor,
     frameRate: repository.requireProject().frameRate,
     surfaceOf: (layer, frame) =>
@@ -3448,6 +3487,18 @@ class EditorSessionManager extends ChangeNotifier
   @override
   FrameId mintFrameId(LayerId layerId) => frame_ids.mintFrameId(layerId);
 
+  // ── the conte's words: their own object, in their own file ──────────
+  //
+  // A collaborator (session/conte_words.dart) — what a track's words row
+  // holds, and the writer of the conte sheet's content column. Callers name
+  // it.
+  late final ConteWords conteWords = ConteWords(
+    project: this,
+    selection: this,
+    projectSettings: projectSettings,
+    changes: this,
+  );
+
   // ── the storyboard cursor: its own object, in its own file ──────────
   //
   // A collaborator (session/storyboard_cursor.dart). Callers name it: a forwarder here
@@ -3983,6 +4034,7 @@ class EditorSessionManager extends ChangeNotifier
     retime: this,
     dragPreview: dragPreview,
     trackAxis: projectSettings.axisForTrack,
+    conteWords: conteWords,
   );
 
   /// The door a collaborator announces through — `notifyListeners` is

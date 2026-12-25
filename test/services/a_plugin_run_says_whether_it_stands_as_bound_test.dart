@@ -13,7 +13,7 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
-import 'package:anicel/src/services/fx_plugins/device_fx_plugin_binding.dart';
+import 'package:anicel/src/services/fx_plugins/device_fx_binding.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/a_plugin_that_shifts.dart';
@@ -52,7 +52,7 @@ void main() {
   late BitmapSurface held;
   late FxPluginRunner runner;
   FxPluginRun bound() =>
-      deviceFxPluginBinding(
+      deviceFxBinding(
         runnerFor: (_) => runner,
         frameRate: ProjectFrameRate.fps24,
         surfaceOf: (_, _) => held,

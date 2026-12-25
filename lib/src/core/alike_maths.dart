@@ -26,16 +26,16 @@ import 'dart:typed_data';
 // is preserved.
 // ====================================================
 //
-// (FreeBSD msun's notices: the first is s_sin.c's, s_cos.c's and
+// (FreeBSD msun's notices: the first is s_sin.c's, s_cos.c's, e_log.c's and
 // e_rem_pio2.c's, the second k_sin.c's and k_cos.c's, the third e_exp.c's
 // — the files these are ported from by way of the `libm` crate 0.2.16 the
 // GPU engine calls. assets/licenses/LICENSE-fdlibm.txt carries them to the
 // about screen.)
 
 /// 🗣️gpu-same-formula (유저 2026-11-05 「기기가 달라도 같아야 한다」) ·
-/// native-to-rust-Q14 (2026-11-07): a sine, a cosine and an exponential
-/// the same to the last bit on every device. `dart:math`'s call the
-/// device's maths library, which IEEE does not require to round correctly:
+/// native-to-rust-Q14 (2026-11-07): a sine, a cosine, an exponential and a
+/// logarithm the same to the last bit on every device. `dart:math`'s call
+/// the device's maths library, which IEEE does not require to round right:
 /// glibc's and the Windows CRT's part in a last bit (board
 /// `linux-libm-hands-the-engine-other-last-bits` — the values the app
 /// hands the engine went red on Linux against a ledger pinned on Windows).
@@ -131,6 +131,46 @@ double alikeExp(double x) {
   final c = r - rr * (_p1 + rr * (_p2 + rr * (_p3 + rr * (_p4 + rr * _p5))));
   final y = 1 + (r * c / (2 - c) - lo + hi);
   return k == 0 ? y : _scaledByTwoTo(y, k);
+}
+
+/// [x], 0 or more, to the [power], above 0 — itself to the last bit by a
+/// power of one —, the same on every device ([alikeSin]).
+double alikePower(double x, double power) =>
+    power == 1 ? x : alikeExp(alikeLog(x) * power);
+
+/// The natural logarithm of [x], the same on every device ([alikeSin]):
+/// [x] as 2^k·(1 + f), √2/2 ≤ 1 + f < √2, the logarithm of 1 + f by msun's
+/// fit.
+double alikeLog(double x) {
+  var k = 0;
+  var scaled = x;
+  var high = _highWord(x);
+  if (high < 0x00100000 || high >> 31 != 0) {
+    if (x == 0) {
+      return double.negativeInfinity;
+    }
+    if (high >> 31 != 0) {
+      return double.nan;
+    }
+    k = -54;
+    scaled = x * _two54;
+    high = _highWord(scaled);
+  } else if (high >= 0x7ff00000) {
+    return x;
+  }
+  final low = _lowWord(scaled);
+  high += 0x3ff00000 - 0x3fe6a09e;
+  k += (high >> 20) - 0x3ff;
+  final f = _ofWords((high & 0x000fffff) + 0x3fe6a09e, low) - 1;
+  final hfsq = 0.5 * f * f;
+  final s = f / (2 + f);
+  final z = s * s;
+  final w = z * z;
+  final t1 = w * (_lg2 + w * (_lg4 + w * _lg6));
+  final t2 = z * (_lg1 + w * (_lg3 + w * (_lg5 + w * _lg7)));
+  final r = t2 + t1;
+  final dk = k.toDouble();
+  return s * (hfsq + r) + dk * _ln2Lo - hfsq + f + dk * _ln2Hi;
 }
 
 /// msun's __kernel_sin: sin of [x] + [y] for |x + y| ≤ π/4, [y] the tail
@@ -252,6 +292,11 @@ int _highWord(double x) {
   return _word.getUint32(4, Endian.little);
 }
 
+int _lowWord(double x) {
+  _word.setFloat64(0, x, Endian.little);
+  return _word.getUint32(0, Endian.little);
+}
+
 /// The double whose high and low 32 bits are [high] and [low] — how each
 /// constant below is written, bit for bit as msun has it.
 double _ofWords(int high, int low) {
@@ -294,7 +339,18 @@ final _p3 = _ofWords(0x3F11566A, 0xAF25DE2C);
 final _p4 = _ofWords(0xBEBBBD41, 0xC5D26BF1);
 final _p5 = _ofWords(0x3E663769, 0x72BEA4D0);
 
+final _lg1 = _ofWords(0x3FE55555, 0x55555593);
+final _lg2 = _ofWords(0x3FD99999, 0x9997FA04);
+final _lg3 = _ofWords(0x3FD24924, 0x94229359);
+final _lg4 = _ofWords(0x3FCC71C5, 0x1D8E78AF);
+final _lg5 = _ofWords(0x3FC74664, 0x96CB03DE);
+final _lg6 = _ofWords(0x3FC39A09, 0xD078C69F);
+final _lg7 = _ofWords(0x3FC2F112, 0xDF3E5244);
+
 final _twoTo1023 = _ofWords(0x7FE00000, 0);
+
+/// 2^54, msun's step out of the subnormals.
+final _two54 = _ofWords(0x43500000, 0);
 
 /// 2^-1022 · 2^53, msun's step into the subnormals.
 final _twoToMinus969 = _ofWords(0x03600000, 0);

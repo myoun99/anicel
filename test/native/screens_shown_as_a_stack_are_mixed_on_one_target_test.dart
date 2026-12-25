@@ -93,16 +93,18 @@ void main() {
     const box = ((0.0, 0.0), (32.0, 0.0), (32.0, 16.0), (0.0, 16.0));
     final laid = await drawn(
       (target) => GpuScreen.showStack(appGpuComposite, target, [
-        const GpuShowQuad.checker(
+        const GpuShowQuad(
           box,
-          light: 0xFFFFFFFF,
-          dark: 0xFFCCCCCC,
-          cell: 8,
-          origin: (0, 0),
+          GpuQuadPaint.checker(
+            light: 0xFFFFFFFF,
+            dark: 0xFFCCCCCC,
+            cell: 8,
+            origin: (0, 0),
+          ),
         ),
-        const GpuShowQuad.colour(
+        const GpuShowQuad(
           ((0.0, 32.0), (16.0, 32.0), (16.0, 48.0), (0.0, 48.0)),
-          blue,
+          GpuQuadPaint.colour(blue),
         ),
       ], rect: whole),
     );

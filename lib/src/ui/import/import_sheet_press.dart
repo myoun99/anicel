@@ -74,11 +74,14 @@ final class _Press {
     required this.spot,
     required List<_AskedSheet> sheets,
     required List<_AskedBundle> bundles,
+    required CanvasSize? Function(ImportBundle bundle) sizeOf,
     required String? Function(String path) sheetOf,
   }) : _sheets = sheets,
+       _sizeOf = sizeOf,
        _bundles = {for (final asked in bundles) asked.bundle.id: asked},
        _sheetOf = sheetOf,
-       _stoodIn = _session.activeCutOrNull?.id {
+       _stoodIn = _session.activeCutOrNull?.id,
+       _stoodInSize = _session.activeCutOrNull?.canvasSize {
     for (final cut in _cuts) {
       _there.add(cut.id);
       _hadLines.add(cut.id);
@@ -97,6 +100,10 @@ final class _Press {
   final List<_AskedSheet> _sheets;
   final Map<int, _AskedBundle> _bundles;
 
+  /// The size of the cut a bundle makes ([sizeOfABundlesCut]) — asked as it is
+  /// made, the pictures all measured by then.
+  final CanvasSize? Function(ImportBundle bundle) _sizeOf;
+
   /// The sheet whose cut the pictures at a path, in no bundle, come into —
   /// null where that is the open one.
   final String? Function(String path) _sheetOf;
@@ -109,6 +116,9 @@ final class _Press {
   /// 들어가고 컷3엔 BG만 생기는게 동작의 일관성임」. ↩️They followed the last cut
   /// a row before them had made.
   final CutId? _stoodIn;
+
+  /// Its size, which a cut made for a bundle with no picture in it has.
+  final CanvasSize? _stoodInSize;
 
   /// The last cut a picture row in no bundle made for itself: the one the
   /// sheets beside it are laid on.
@@ -207,6 +217,16 @@ final class _Press {
     }
   }
 
+  /// Where the first row of [home] makes the cut of its bundle: at the size
+  /// that is of, wherever a new one goes.
+  ImportLayerSpot? spotOfTheCutOf(_Home home) => switch (home) {
+    _InItsBundle(:final asked) => switch (_sizeOf(asked.bundle)) {
+      final size? => NewCutOfASizeSpot(size, at: spot),
+      null => spot,
+    },
+    _ => spot,
+  };
+
   /// Opens the cut a new one is to stand after: the last the press made, or
   /// the one stood in — not one a row before it opened for itself.
   void _showWhereACutGoes() => _show(_lastMade ?? _stoodIn);
@@ -264,7 +284,10 @@ final class _Press {
   /// that makes none of its own — a sound's.
   void makeTheCutOf(_Home home) {
     final name = home is _InItsBundle ? home.asked.name : '';
-    _session.cutVerbs.createCut(name: name.isEmpty ? null : name);
+    _session.cutVerbs.createCut(
+      name: name.isEmpty ? null : name,
+      canvasSize: _stoodInSize,
+    );
     final open = _session.activeCutOrNull?.id;
     if (open != null && !_there.contains(open)) {
       _isOf(home, _madeNow(open));
@@ -281,7 +304,9 @@ final class _Press {
     final sheet = _sheets
         .where((sheet) => sheet.its && sheet.bundle?.id == asked.bundle.id)
         .firstOrNull;
-    final made = sheet == null ? null : _make(sheet.sheet);
+    final made = sheet == null
+        ? null
+        : _make(sheet.sheet, size: _sizeOf(asked.bundle) ?? _stoodInSize);
     if (made != null && asked.name.isNotEmpty) {
       _session.cutVerbs.renameCut(made, asked.name);
     }
@@ -306,6 +331,20 @@ final class _Press {
     };
   }
 
+  /// The cuts the sheets in [bundle] — null, in none — are laid on, made in its
+  /// turn: after its pictures, and before the next one's. ⛔Not one to be 겸용:
+  /// which of its rows came in is read off its first ([_brought]), known once
+  /// every picture is in ([lay]) — and it stands beside that one whenever it
+  /// is made.
+  ///
+  /// 🐛They were made as the sheets were laid, past every picture: the cut of
+  /// a folder with a sheet alone in it stood after those of the folders below
+  /// it (검증/서피스 2026-12-24 on I-233).
+  void makeTheCutsIn(ImportBundle? bundle) => _sheets
+      .where((asked) => asked.bundle?.id == bundle?.id)
+      .where((asked) => asked.into != SheetSeat.linked)
+      .forEach(_cutOf);
+
   /// The cut 「열린 컷」 is for [asked]: the one the pictures beside it made for
   /// themselves, or the one stood in.
   CutId? _openFor(_AskedSheet asked) =>
@@ -317,9 +356,9 @@ final class _Press {
       ? 'linked ${asked.set} ${asked.number}'
       : _newOf(asked.number);
 
-  /// A cut made for [sheet], which is open then: the next one's place is
-  /// right after it.
-  CutId? _make(DigitalSheet sheet) {
+  /// A cut of [size] — null, of the one before it — made for [sheet], which is
+  /// open then: the next one's place is right after it.
+  CutId? _make(DigitalSheet sheet, {CanvasSize? size}) {
     _showWhereACutGoes();
     final landing = _session.importLanding.newCutLanding(spot);
     if (landing == null) {
@@ -328,7 +367,13 @@ final class _Press {
     if (spot case final NewCutSpot at) {
       spot = at.following(sheet.duration);
     }
-    return _madeNow(_session.digitalSheets.makeCutFor(sheet, landing: landing));
+    return _madeNow(
+      _session.digitalSheets.makeCutFor(
+        sheet,
+        landing: landing,
+        canvasSize: size,
+      ),
+    );
   }
 
   CutId _madeNow(CutId cut) {

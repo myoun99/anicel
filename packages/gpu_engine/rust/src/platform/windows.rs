@@ -1006,25 +1006,34 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
     // 🧭an-engine-setup-hangs-in-a-batch: a turn says whose it is — the
     // process that holds it — for whoever waits on it to say.
+    //
+    // 🧪COMPILE AFTER COMPILE, TILL A TURN IS SEEN (board
+    // a-turn-says-whose-it-is-misses-the-turn-under-load, 2026-12-24): ↩️one
+    // was looked at, and on a machine under load the look can come once its
+    // turn is gone — a batch of lanes stopped on that. Each compiles a
+    // kernel of its own ([`seven_slowly`]).
     #[test]
     fn a_turn_says_whose_it_is() {
         let turn = a_device_of_its_own();
         let kept = kept_in("whose");
         let folder = kept.path();
         let engine = keeping(&turn, &folder);
-        let slowly = seven_slowly();
-        let whose = std::thread::scope(|scope| {
-            let compiling = scope.spawn(|| pipeline(&engine, &[slowly.as_str()], "main"));
-            loop {
-                let whose = kept_files(&folder, "turn")
-                    .into_iter()
-                    .find_map(|(path, _)| std::fs::read_to_string(path).ok().filter(|it| !it.is_empty()));
-                if whose.is_some() || compiling.is_finished() {
-                    break whose;
+        let seen_in_one = |_| {
+            let slowly = seven_slowly();
+            std::thread::scope(|scope| {
+                let compiling = scope.spawn(|| pipeline(&engine, &[slowly.as_str()], "main"));
+                loop {
+                    let whose = kept_files(&folder, "turn")
+                        .into_iter()
+                        .find_map(|(path, _)| std::fs::read_to_string(path).ok().filter(|it| !it.is_empty()));
+                    if whose.is_some() || compiling.is_finished() {
+                        break whose;
+                    }
+                    std::thread::yield_now();
                 }
-                std::thread::yield_now();
-            }
-        });
+            })
+        };
+        let whose = (0..64).find_map(seen_in_one);
         assert_eq!(whose, Some(std::process::id().to_string()));
     }
 

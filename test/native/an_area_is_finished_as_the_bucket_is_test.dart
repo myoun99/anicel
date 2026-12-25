@@ -66,7 +66,7 @@ void main() {
     final (left, top, _, _) = shape.first;
     return (await fillRangeAt(
       canvasSize: canvasSize,
-      pictureOver: fillPictureOfRows([
+      reads: fillReadsOfRows([
         fillRow(
           celOfPixels(canvasSize, {
             for (final (left, top, right, bottom) in shape)

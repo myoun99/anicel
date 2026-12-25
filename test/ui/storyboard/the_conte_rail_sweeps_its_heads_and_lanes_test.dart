@@ -24,6 +24,8 @@ import 'package:anicel/src/ui/input/value_control_pointers.dart';
 import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
     show effectGroupLaneId, effectLaneId;
+import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart'
+    show seNameTagGroupLaneId;
 import 'package:anicel/src/ui/timeline/property_lane_model.dart'
     show laneGroupKey;
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
@@ -139,10 +141,11 @@ void main() {
     WidgetTester tester, {
     bool conteOnT2 = false,
     bool riders = false,
+    double tall = 1400,
   }) => pumpStoryboardHost(
     tester,
     film(conteOnT2: conteOnT2, riders: riders),
-    surface: const Size(1600, 1400),
+    surface: Size(1600, tall),
     pixelsPerFrame: 12,
   );
 
@@ -384,15 +387,16 @@ void main() {
   });
 
   testWidgets('🚨the GRAPH column opens every graph it crosses — the camera '
-      'head\'s, each effect header\'s on the V row and the conte\'s', (
-    tester,
-  ) async {
-    final session = await pump(tester);
+      'head\'s, each effect header\'s and the burn-in\'s on the V row and the '
+      'conte\'s', (tester) async {
+    // Tall enough for every graph the stroke opens.
+    final session = await pump(tester, tall: 2000);
     await tap(tester, 'storyboard-track-lane-toggle-t1');
     await tap(tester, 'storyboard-lane-toggle-a-conte');
     final keys = [
       'a-cam|transform-group',
       for (final effect in effects) '$carrier|${effectGroupLaneId(effect)}',
+      '$carrier|$seNameTagGroupLaneId',
       'a-conte|transform-group',
     ];
     expect(
@@ -577,20 +581,18 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('⛔the V row draws a twirl only while its track has lanes, as '
-      'every row does — the twirl the sweep paints', (tester) async {
+  testWidgets('⛔the V row draws a twirl whatever its track\'s chain: its '
+      'burn-in is under it (I-234)', (tester) async {
     await pump(tester);
     expect(
       find.named('storyboard-track-lane-toggle-t1'),
       findsOneWidget,
-      reason: 't1 has a chain of two effects to twirl down',
+      reason: 't1 has a chain of two effects to twirl down as well',
     );
     expect(
       find.named('storyboard-track-lane-toggle-t2'),
-      findsNothing,
-      reason:
-          '↩️it stood on a track with none, turning nothing — a button the '
-          'sweep, by the timeline rows\' law, could not paint',
+      findsOneWidget,
+      reason: '↩️t2, with no effect, had nothing to twirl down and drew none',
     );
   });
 

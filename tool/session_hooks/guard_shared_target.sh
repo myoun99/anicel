@@ -57,13 +57,13 @@
 # checkout's root), and a variable as said above.
 set -u
 
-payload=$(cat)
+here=${BASH_SOURCE[0]%/*}
+[ "$here" != "${BASH_SOURCE[0]}" ] || here=.
+. "$here/hook_reads.sh"
+read_payload
 case "${payload,,}" in *cargo*) ;; *) exit 0 ;; esac
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-. "$here/hook_reads.sh"
-verdict=$(printf '%s' "$payload" | awk "$READS_AWK"'
+verdict=$(awk "$READS_AWK"'
 # Where a scope stands, the target folder it exported, and whether it is a
 # WSL shell: what the scope it began in had, when it began.
 function scope_of(s,    p) {
@@ -284,7 +284,7 @@ BEGIN { RS = "^$" }
   for (q = 1; q <= NESTS; q++)
     if (NEST_TEXT[q] != "") shell_walk(NEST_TEXT[q], "n" q, 0)
   if (REFUSE) print "refuse"
-}')
+}' <<<"$payload")
 
 [ "$verdict" = refuse ] || exit 0
 

@@ -114,6 +114,43 @@ const absentPlaneChecker = StackChecker(
   cell: absentPlaneCell,
 );
 
+/// The stage's floor over the box whole, moved by no view
+/// ([StageFloorPainter]), told to what is drawn over it ([under]).
+class StageFloor extends StatelessWidget {
+  const StageFloor({super.key, required this.backdrop, required this.child});
+
+  final StagePlane backdrop;
+  final Widget child;
+
+  /// The floor what [context] draws lies on — null where none is told, or
+  /// one that is seen through itself.
+  ///
+  /// 🚨ASKED OF WHO LAYS IT: a picture seen beneath the window is seen
+  /// without what Flutter lays under it, and lies on the same floor laid
+  /// again there (`PlaceBeneath`). Read from the project a second time, the
+  /// two could part.
+  static StagePlane? under(BuildContext context) =>
+      switch (context.dependOnInheritedWidgetOfExactType<_FloorLaid>()) {
+        _FloorLaid(:final plane) when plane.none || plane.color.a == 1 => plane,
+        _ => null,
+      };
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: StageFloorPainter(backdrop: backdrop),
+    child: _FloorLaid(plane: backdrop, child: child),
+  );
+}
+
+class _FloorLaid extends InheritedWidget {
+  const _FloorLaid({required this.plane, required super.child});
+
+  final StagePlane plane;
+
+  @override
+  bool updateShouldNotify(_FloorLaid oldWidget) => plane != oldWidget.plane;
+}
+
 /// What a camera view shows past its frame — the stage's floor there
 /// ([StageFloorPainter]).
 const Color stageLetterbox = Color(0xFF15191C);

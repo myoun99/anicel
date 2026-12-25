@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/editing/editing_session_state.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -32,6 +33,8 @@ import 'package:anicel/src/services/composite_effect_paint.dart'
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart' show effectGroupLaneId;
 import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/ui/track_effect_paint_policy.dart';
+
+import '../helpers/a_chain_planned.dart';
 
 /// The V row's EFFECT CHAIN: a layer's fx one level up, filtering the whole
 /// composited cut (user 2026-08-08). Track data on the GLOBAL axis, like the
@@ -154,10 +157,13 @@ void main() {
 
     test('a colour effect is a matrix and grows nothing, a blur reaches', () {
       expect(paintedOf([_brightness()], 0), [isA<PaintedColour>()]);
-      expect(planOf([_brightness()], 0).outsetPixels, 0);
+      expect(planOf([_brightness()], 0).outsetPixels, EdgeInsets.zero);
 
       expect(paintedOf([_blur(radius: 9)], 0), [isA<GaussianBlur>()]);
-      expect(planOf([_blur(radius: 9)], 0).outsetPixels, 9);
+      expect(
+        planOf([_blur(radius: 9)], 0).outsetPixels,
+        const EdgeInsets.all(9),
+      );
     });
 
     test('it samples at the GLOBAL frame — the axis the keys live on', () {
@@ -256,12 +262,16 @@ void main() {
     List<LayerEffect> effectsOf(ProjectRepository repository) =>
         repository.requireProject().tracks.single.effects;
 
+    TrackFx Function(TrackFx now) wearing(List<LayerEffect> effects) =>
+        (now) => (
+          effects: effects,
+          burnIn: now.burnIn,
+          fxEnabled: now.fxEnabled,
+        );
+
     test('writes the chain and undoes it', () {
       final f = fixture(_project());
-      f.coordinator.updateTrackEffects(
-        trackId: _track,
-        effects: [_brightness()],
-      );
+      f.coordinator.updateTrackFx(_track, wearing([_brightness()]));
       expect(effectsOf(f.repository), hasLength(1));
       expect(f.history.undoCount, 1);
 
@@ -272,7 +282,7 @@ void main() {
     test('an unchanged chain is not an undo entry', () {
       final effects = [_brightness()];
       final f = fixture(_project(effects: effects));
-      f.coordinator.updateTrackEffects(trackId: _track, effects: effects);
+      f.coordinator.updateTrackFx(_track, wearing(effects));
       expect(f.history.undoCount, 0);
     });
   });

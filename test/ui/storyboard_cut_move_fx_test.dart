@@ -95,8 +95,7 @@ void main() {
     final manager = await pumpHost(tester);
     // Twirl the V track's lane strips open (the chevron). There is no
     // Transform group header to open after it any more — a track row does not
-    // own one — so the twirl-down is its fx chain alone, and a track with no
-    // chain draws no twirl.
+    // own one — so the twirl-down is its fx.
     manager.effectsAndFx.updateTrackEffects(manager.activeTrack.id, [
       LayerEffect(id: const EffectId('glow'), kind: EffectKind.blur),
     ]);

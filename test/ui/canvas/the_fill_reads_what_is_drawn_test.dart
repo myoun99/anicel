@@ -22,7 +22,7 @@ import '../../helpers/fill_pieces.dart';
 /// on, the white shape running onto the pasteboard flooded to the wall and
 /// was refused as open. Every case is asked as a canvas asks it
 /// ([fillPressedOn]), on a project whose paper is white: what leaves the
-/// paper out is the canvas's own door (`fillPictureOver`).
+/// paper out is the canvas's own door (`fillReadsOf`).
 void main() {
   opensTheEnginesScreens();
   const canvasSize = CanvasSize(width: 8, height: 8);
@@ -45,7 +45,6 @@ void main() {
     required CanvasPoint at,
     bool pastTheCanvas = false,
     bool pasteboardInUse = true,
-    void Function()? onOpenRegion,
   }) async {
     final session = sessionOfRows(
       [drawingRow('ink')],
@@ -67,7 +66,6 @@ void main() {
             antiAlias: false,
             extendBeyondCanvas: pastTheCanvas,
           ),
-          onOpenRegion: onOpenRegion,
         ))?.dabsIn(0xFF3366CC) ??
         const [];
   }
@@ -104,19 +102,12 @@ void main() {
 
   test('🚨with the fill past the canvas on, a white shape running onto the '
       'pasteboard fills whole — its pasteboard part too', () async {
-    var refused = false;
     final dabs = await fill(
       inkOf(block(-3, 2, 3, 5)),
       at: CanvasPoint(x: 1, y: 3),
       pastTheCanvas: true,
-      onOpenRegion: () => refused = true,
     );
 
-    expect(
-      refused,
-      isFalse,
-      reason: '↩️the white shape flooded into the paper to the wall',
-    );
     expect(piecesBox(dabs), (left: -3, top: 2, width: 7, height: 4));
     expect(piecesAlphaAt(dabs, -3, 2), 255, reason: 'on the pasteboard');
   });
@@ -130,34 +121,30 @@ void main() {
     expect(piecesBox(dabs), (left: 0, top: 2, width: 4, height: 4));
   });
 
-  // I-109: the apron a fill past the canvas floods into reaches as far as
-  // the PROJECT's pasteboard does — the canvas's door reads it of the
-  // project (`fillRangeOn`).
+  // I-109: a fill past the canvas goes as far as the PROJECT's pasteboard
+  // does — the canvas's door reads it of the project (`fillRangeOn`).
   test('on a project that uses no pasteboard the fill past the canvas is '
-      'the canvas\'s: the empty canvas fills to the paper\'s edge, where '
-      'a project with one refuses it as open', () async {
-    var refused = false;
+      'the canvas\'s', () async {
     final dabs = await fill(
-      inkOf(block(2, 2, 5, 5)),
-      at: CanvasPoint(x: 0, y: 0),
+      inkOf(block(-3, 2, 3, 5)),
+      at: CanvasPoint(x: 1, y: 3),
       pastTheCanvas: true,
       pasteboardInUse: false,
-      onOpenRegion: () => refused = true,
     );
-    expect(refused, isFalse, reason: 'an apron the project has not');
-    expect(piecesBox(dabs), (left: 0, top: 0, width: 8, height: 8));
+    expect(piecesBox(dabs), (left: 0, top: 2, width: 4, height: 4));
+  });
 
-    expect(
-      await fill(
-        inkOf(block(2, 2, 5, 5)),
-        at: CanvasPoint(x: 0, y: 0),
-        pastTheCanvas: true,
-        onOpenRegion: () => refused = true,
-      ),
-      isEmpty,
-      reason: '⛔premise: with a pasteboard the same press floods to its wall',
+  // 🗣️F-747 (유저 2026-12-24): 「페이스트보드 끝까지」. ↩️Refused as open, a
+  // notice saying so, and for a day filled to the canvas's edge.
+  test('what nothing closes past the canvas fills to the pasteboard\'s '
+      'end', () async {
+    final dabs = await fill(
+      inkOf(block(-3, 2, 3, 5)),
+      at: CanvasPoint(x: 0, y: 0),
+      pastTheCanvas: true,
     );
-    expect(refused, isTrue);
+    expect(piecesBox(dabs), (left: -8, top: -8, width: 24, height: 24));
+    expect(piecesAlphaAt(dabs, 1, 3), 0, reason: 'the ink walls it still');
   });
 
   test('black line art walls a fill: nothing drawn and black ink differ '

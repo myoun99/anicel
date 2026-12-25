@@ -367,8 +367,15 @@ class ImportFileTable extends StatefulWidget {
 
   /// Below this much room a name is no longer READ, and the name is the
   /// row's subject. The fixed columns used to take whatever they were given
-  /// and leave the name 20px (유저 2026-09-11: 「이름은 표시도안되고」).
-  static const double nameMinWidth = 120;
+  /// and leave the name 20px (유저 2026-09-11: 「이름은 표시도안되고」) — 120 of
+  /// it a name's wherever it stands, a bundle's row as far in as it does.
+  static const double nameMinWidth = 120 + _indent;
+
+  /// The room its rows' switches, labels and names take, at the names' least:
+  /// what is left of the list where it is given up for something beside it,
+  /// its columns a scroll away.
+  static const double namesWidth =
+      _sidePadding + switchWidth + labelWidth + nameMinWidth;
 
   /// What a name is given when nothing asks the table to be narrower.
   static const double namePreferredWidth = 200;
@@ -533,8 +540,7 @@ class _TableLine extends StatelessWidget {
     required this.toggle,
     this.label,
     required this.name,
-    required this.modified,
-    required this.size,
+    this.dated,
     required this.resolution,
     required this.cell,
   });
@@ -544,8 +550,14 @@ class _TableLine extends StatelessWidget {
   final Widget Function(double width) toggle;
   final Widget? label;
   final Widget name;
-  final Widget modified;
-  final Widget size;
+
+  /// When its file was changed and how big it is — null for a line of no
+  /// file, whose name has their room too.
+  ///
+  /// ↩️A bundle's line kept both cells empty beside a name cut short:
+  /// 「c001」 was 「c…」 after 「新規プロジェクト」, on a window as wide as the
+  /// screen (검증/서피스 2026-12-24 on I-233).
+  final ({Widget modified, Widget size})? dated;
   final Widget resolution;
   final Widget Function(ImportColumn<Object?> column, double width) cell;
 
@@ -562,14 +574,16 @@ class _TableLine extends StatelessWidget {
         child: label,
       ),
       Expanded(child: name),
-      SizedBox(
-        width: metrics.modifiedWidth,
-        child: Padding(
-          padding: const EdgeInsets.only(left: ImportTableMetrics.gap),
-          child: modified,
+      if (dated case (:final modified, :final size)) ...[
+        SizedBox(
+          width: metrics.modifiedWidth,
+          child: Padding(
+            padding: const EdgeInsets.only(left: ImportTableMetrics.gap),
+            child: modified,
+          ),
         ),
-      ),
-      SizedBox(width: metrics.sizeWidth, child: size),
+        SizedBox(width: metrics.sizeWidth, child: size),
+      ],
       SizedBox(width: metrics.resolutionWidth, child: resolution),
       for (var index = 0; index < columns.length; index += 1)
         cell(columns[index], metrics.columnWidths[index]),
@@ -634,12 +648,14 @@ class _FileCells extends StatelessWidget {
           Text(row.extension, maxLines: 1, style: dim),
         ],
       ),
-      modified: Text(row.modified, style: dim, maxLines: 1),
-      size: Text(
-        row.size,
-        style: dim,
-        maxLines: 1,
-        textAlign: TextAlign.right,
+      dated: (
+        modified: Text(row.modified, style: dim, maxLines: 1),
+        size: Text(
+          row.size,
+          style: dim,
+          maxLines: 1,
+          textAlign: TextAlign.right,
+        ),
       ),
       resolution: _resolution(dim),
       cell: (column, width) => _OptionCell(
@@ -964,12 +980,14 @@ class _ImportFileTableState extends State<ImportFileTable> {
         AppText.strings.commonNameField,
         style: dim,
       ),
-      modified: Text(AppText.strings.imModified, style: dim, maxLines: 1),
-      size: Text(
-        AppText.strings.imSize,
-        style: dim,
-        maxLines: 1,
-        textAlign: TextAlign.right,
+      dated: (
+        modified: Text(AppText.strings.imModified, style: dim, maxLines: 1),
+        size: Text(
+          AppText.strings.imSize,
+          style: dim,
+          maxLines: 1,
+          textAlign: TextAlign.right,
+        ),
       ),
       resolution: Text(
         AppText.strings.imResolution,
@@ -984,10 +1002,17 @@ class _ImportFileTableState extends State<ImportFileTable> {
     );
   }
 
+  /// The room the list keeps past its last row, where bundles can stand: a row
+  /// let go there is out of any ([_BundleDropList]). ↩️None till 2026-12-24 —
+  /// a list as long as the window, its every row in a bundle, had no place to
+  /// take one out to (검증/메인PC on I-233).
+  double _roomPastTheRows(ImportTableMetrics metrics) =>
+      widget.bundles == null ? 0 : metrics.rowHeight;
+
   Widget _rowList(ThemeData theme, ImportTableMetrics metrics) =>
       ListView.builder(
         controller: _scroll,
-        padding: EdgeInsets.zero,
+        padding: EdgeInsets.only(bottom: _roomPastTheRows(metrics)),
         itemCount: widget.rows.length,
         itemExtent: metrics.rowHeight,
         itemBuilder: (context, index) =>
@@ -1182,7 +1207,8 @@ class _ImportFileTableState extends State<ImportFileTable> {
         axis: Axis.vertical,
         offset: _scroll.hasClients ? _scroll.offset : 0,
         viewportExtent: constraints.maxHeight,
-        contentExtent: widget.rows.length * metrics.rowHeight,
+        contentExtent:
+            widget.rows.length * metrics.rowHeight + _roomPastTheRows(metrics),
         onOffsetChanged: (offset) {
           if (_scroll.hasClients) {
             _scroll.jumpTo(offset);

@@ -29,11 +29,11 @@ import '../../helpers/canvas_on_its_pixels.dart';
 ///
 /// The camera keys 2 → 8 → 14 on a 24-frame cut: a pan, then a zoom in.
 void main() {
-  CameraPose at(double x, {double zoom = 1}) =>
-      CameraPose(center: CanvasPoint(x: x, y: 0), zoom: zoom);
+  CameraPose at(double x, {double scale = 1}) =>
+      CameraPose(center: CanvasPoint(x: x, y: 0), scale: scale);
 
   final moving = CutCamera(
-    keyframes: {2: at(0), 8: at(30), 14: at(30, zoom: 2)},
+    keyframes: {2: at(0), 8: at(30), 14: at(30, scale: 0.5)},
   );
   const keys = [2, 8, 14];
 
