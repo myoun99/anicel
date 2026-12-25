@@ -825,15 +825,17 @@ final class _CelBlobPress<P> {
     CelParts<P> parts, {
     required this.showsSomething,
   }) : _key = key,
-       _parts = parts,
-       pieces = [..._celStreamOf(key, parts)];
+       _parts = parts;
 
   final BrushFrameKey _key;
   final CelParts<P> _parts;
 
   /// The stream, for the maker to go through in order: what it is to
   /// [press].
-  final List<_StreamPiece<P>> pieces;
+  ///
+  /// ⚠️Written once asked for, as [press] is opened: this is made by the
+  /// isolate that has the cel, and crosses to the one that presses it.
+  late final List<_StreamPiece<P>> pieces = [..._celStreamOf(_key, _parts)];
 
   /// Handed in, for the stream holds no copy of it: a stream never needed
   /// one — its reader decodes the picture — and the head's is the only one
@@ -856,16 +858,14 @@ final class _CelBlobPress<P> {
   /// [pieces] having been pressed: its head — written of what the stream was
   /// written of, so the two cannot say two cels — and its stream.
   List<Uint8List> close() => [
-    AnicelCelBlob._headOfABlob(
-      key: _key,
+    AnicelCelBlob._headOfABlob(_key, press.codec, (
       canvasSize: _parts.canvasSize,
       tileSize: _parts.tileSize,
-      codec: press.codec,
       showsSomething: showsSomething,
       photoPaths: celPhotoPaths([
         for (final photo in _parts.photos) _photoOf(photo),
       ]),
-    ),
+    )),
     ...press.close(),
   ];
 }
@@ -895,8 +895,11 @@ Future<T> onAWorkerWithCelBlob<T>(
   return _onAWorkerAskingTiles(
     key.cel,
     surface,
-    (parts, tileCount) =>
-        _pressedAsItComes(key, parts, tileCount, showsSomething, then),
+    (parts, tileCount) => _pressedAsItComes(
+      _CelBlobPress(key, parts, showsSomething: showsSomething),
+      tileCount,
+      then,
+    ),
     blocks,
   );
 }
@@ -904,14 +907,11 @@ Future<T> onAWorkerWithCelBlob<T>(
 /// ⚠️Made HERE, so the closure crosses with what it names alone
 /// (`onAWorkerReporting`'s 🚨).
 FutureOr<T> Function(Future<int> Function(int first) ask) _pressedAsItComes<T>(
-  BrushFrameKey key,
-  CelParts<int> parts,
+  _CelBlobPress<int> blob,
   int tileCount,
-  bool showsSomething,
   T Function(List<Uint8List> blob) then,
 ) => (ask) async {
-  final bytes = BitmapTile.bytesFor(parts.tileSize);
-  final blob = _CelBlobPress(key, parts, showsSomething: showsSomething);
+  final bytes = BitmapTile.bytesFor(blob._parts.tileSize);
   // The batch in the block now: from which tile to which, and where it is.
   var (first, end, batch) = (0, 0, nullptr.cast<Uint8>());
   try {
@@ -1056,7 +1056,7 @@ AnicelCelEntry _celEntryOf(_ByteReader reader) {
 /// path's refs (`AnicelCelFileRef.photoPaths`), what the media pool asks of
 /// a cel it will not decode (I-97 E: 사용 중 · 제거 · 다시 연결). It is
 /// written from the same picture as the stream it wraps, in the same call
-/// ([AnicelCelBlob._assembled]), and nothing writes one without the other:
+/// ([_CelBlobPress.close]), and nothing writes one without the other:
 /// a cel whose photos change is a cel written again — a pool file moved is
 /// a rewrite of every cel that names it, never a new head over an old
 /// stream (저장 세션과 합의, 2026-10-15).
@@ -1175,14 +1175,7 @@ class AnicelCelBlob {
           // payload through, so the header has to describe the payload it is
           // wrapping. And the source's photo index and whether it shows
           // anything, which the stream spliced through still answers to.
-          _headOfABlob(
-            key: key,
-            canvasSize: source.canvasSize,
-            tileSize: source.tileSize,
-            codec: source.codec,
-            showsSomething: source.showsSomething,
-            photoPaths: source.photoPaths,
-          ),
+          _headOfABlob(key, source.codec, source.head),
           Uint8List.sublistView(source.bytes, source._deflatedOffset),
         ]),
       );
@@ -1236,28 +1229,26 @@ class AnicelCelBlob {
     }
   }
 
-  /// A blob's head, up to its stream. [photoPaths] is what the picture the
-  /// stream was written from names ([celPhotoPaths]), and [showsSomething]
-  /// what it shows ([BitmapSurface.showsSomething]).
+  /// A blob's head, up to its stream, [codec] what that is pressed by. Of
+  /// [cel], `photoPaths` is what the picture the stream was written from
+  /// names ([celPhotoPaths]), and `showsSomething` what it shows
+  /// ([BitmapSurface.showsSomething]).
   ///
   /// ⛔The header is written HERE and only here — a new blob's
   /// ([_CelBlobPress.close]) and a re-keyed one's ([reKeyed]). Two spellings
   /// of this header is a file format that can drift from itself, and the
   /// re-key was the second until the photo index came (I-97).
-  static Uint8List _headOfABlob({
-    required BrushFrameKey key,
-    required CanvasSize canvasSize,
-    required int tileSize,
-    required int codec,
-    required bool showsSomething,
-    required List<String> photoPaths,
-  }) =>
+  static Uint8List _headOfABlob(
+    BrushFrameKey key,
+    int codec,
+    AnicelCelSummary cel,
+  ) =>
       (_ByteWriter()
             ..u8(_anicelCelBlobVersion)
-            ..celIdentity(key, canvasSize, tileSize)
+            ..celIdentity(key, cel.canvasSize, cel.tileSize)
             ..u8(codec)
-            ..u8(showsSomething ? 1 : 0)
-            ..celPhotoIndex(photoPaths))
+            ..u8(cel.showsSomething ? 1 : 0)
+            ..celPhotoIndex(cel.photoPaths))
           .takeBytes();
 
   /// The whole blob — header + deflate stream. Archive entries carry
@@ -1463,7 +1454,7 @@ class _ByteWriter {
 
   /// What a cel is — its key, its canvas and its tile size — as both its
   /// heads write it after their version: the stream's ([celStreamHeader])
-  /// and the blob's (`AnicelCelBlob._assembled`). ONE spelling, so the two
+  /// and the blob's (`AnicelCelBlob._headOfABlob`). ONE spelling, so the two
   /// heads cannot drift apart over what the cel is.
   void celIdentity(BrushFrameKey key, CanvasSize canvasSize, int tileSize) {
     string(key.projectId.value);
