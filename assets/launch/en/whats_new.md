@@ -117,3 +117,4 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - "Queue" and "Presets" in the export window now open when pressed on smaller laptop and tablet screens too. Folded for want of room, they used to stay shut when pressed.
 - When you delete a cut, or duplicate one and undo it, its pictures leave the memory too. Pictures of cuts that were gone used to stay, and memory use grew.
 - A "Gaussian Blur" exported with the AE script now blurs in After Effects in nearly the same colors as in the app. Where two colors met, they used to mix differently. It arrives in After Effects as "Fast Box Blur".
+- In the import window, press a row's on/off button and drag quickly up or down, and every row you pass now switches, even when the list is long. The list used to scroll, and only the row you pressed first was switched.
