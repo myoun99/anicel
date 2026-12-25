@@ -914,12 +914,38 @@ void main() {
       await laidWith(holds, frameOf(7, revision: 2), standing: conte);
       expect(holds.heldBytes, 2 * once, reason: '⛔premise: both held');
 
-      holds.standDown(conte);
+      holds.standDown((stander) => identical(stander, conte));
       expect(holds.heldBytes, once, reason: 'the canvas\'s stays');
-      holds.standDown(theCanvas);
+      holds.standDown((stander) => identical(stander, theCanvas));
       expect(holds.heldBytes, 0);
       await appGpuEngine.done();
       expect(GpuHeldChains.liveBytes - before, 0, reason: 'the engine\'s');
+    });
+
+    test('a canvas gone while its laying was still to run stands on none of '
+        'it: the next laid whole lets go of it', () async {
+      final holds = holdsIn(1 << 30);
+      final its = holds.idOf('its');
+      final run = Completer<void>();
+      holds.settleOnce(run.future, standing: conte);
+      holds.standDown((stander) => identical(stander, conte));
+      run.complete();
+      await pumpEventQueue();
+
+      holds.idOf('the canvas\'s');
+      holds.settleOnce(null, standing: theCanvas);
+      expect(holds.idOf('its'), isNot(its));
+      holds.settleOnce(null);
+    });
+
+    test('one named by a step, which no canvas stands on, stays as a canvas '
+        'goes', () async {
+      final holds = holdsIn(1 << 30);
+      await laidWith(holds, frameOf(5));
+      final step = holds.heldBytes;
+      expect(step, greaterThan(0), reason: '⛔premise: held');
+      holds.standDown((stander) => identical(stander, conte));
+      expect(holds.heldBytes, step);
     });
 
     test('one whose run is still to come is let go of once it is done; '

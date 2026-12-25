@@ -306,10 +306,9 @@ class EngineFramePictureStore<K extends Object> {
   /// its turn comes: composited where it is fresh alone, in world pixels,
   /// and the film's elsewhere as it is ([EngineStackScreen.composeOver]).
   ///
-  /// [holds] says where its chains' puts are held, if anywhere — for the
-  /// canvas [standing] stands for, where one stands on the frame to draw
-  /// ([EngineStackScreen.compose]); one asked for meanwhile is laid for the
-  /// first who asked.
+  /// [holds] says where its chains' puts are held, if anywhere — for
+  /// [standing] ([EngineStackScreen.compose]); one asked for meanwhile is
+  /// laid for the first who asked.
   Future<EngineFramePicture?> lay(
     K key,
     StackedFrame frame, {

@@ -153,9 +153,11 @@ final class EngineChainHolds {
   /// S5_BA cut 352 still held 2.7 GB as it was let go of: the runs of a
   /// drag never all end (Surface, 2026-11-20). ⛔A step names no canvas:
   /// patched in where it changed, it would let go of the folders it did not
-  /// reach and the frame draw them again (8954628b5, 2026-11-04). ⛔Nor
-  /// does a frame made ahead: its holds are kept for the next one
-  /// (de930c597, F-529-Q1).
+  /// reach and the frame draw them again (8954628b5, 2026-11-04).
+  ///
+  /// ⛔A FRAME MADE AHEAD LETS GO OF NOTHING (not [ofThePensFrame]): its
+  /// holds are kept for the next one (de930c597, F-529-Q1). They stand for
+  /// its cut, [standing], and go with that ([standDown]).
   ///
   /// 🚨WEIGHED ONCE THE GPU HAS RUN IT (the-ui-thread-never-enters-the-
   /// driver B1-a, 2026-11-15): a screen's compose is handed to the engine
@@ -168,7 +170,14 @@ final class EngineChainHolds {
       for (final key in _naming) (key: key, hold: _asked[key]!..runs += 1),
     ];
     _runsToCome += 1;
-    final laid = standing == null ? null : _laidWhole(standing, named);
+    if (standing != null) {
+      for (final (key: _, :hold) in named) {
+        hold.standers.add(standing);
+      }
+    }
+    final laid = standing == null || !ofThePensFrame
+        ? null
+        : _laidWhole(standing, own: {..._naming});
     _naming.clear();
     if (done == null) {
       _weigh(named, laid);
@@ -213,19 +222,11 @@ final class EngineChainHolds {
     }
   }
 
-  /// [canvas] laid whole naming [named]: it stands on those, and on none
+  /// [canvas] laid whole naming its [own]: it stands on those, and on none
   /// else it stood on — a weighed hold no canvas stands on let go of, but
   /// one named meanwhile ([idOf]) — once the run is weighed (what this
   /// gives) and once every run named so far is.
-  void Function() _laidWhole(
-    Object canvas,
-    List<({Object key, _Hold hold})> named,
-  ) {
-    final own = <Object>{};
-    for (final (:key, :hold) in named) {
-      own.add(key);
-      hold.standers.add(canvas);
-    }
+  void Function() _laidWhole(Object canvas, {required Set<Object> own}) {
     final meanwhile = <Object>{};
     _namedSince.add(meanwhile);
     void standOnOwnAlone() {
@@ -246,15 +247,17 @@ final class EngineChainHolds {
     return standOnOwnAlone;
   }
 
-  /// [canvas] stands on none of these any more — gone with its screen: a
-  /// weighed hold no other canvas stands on is let go of.
-  void standDown(Object canvas) {
+  /// Who is [gone] stands on none of these any more — a canvas with its
+  /// screen, a cut with the project that held it: a weighed hold no other
+  /// stands on is let go of.
+  void standDown(bool Function(Object stander) gone) {
     for (final hold in _asked.values) {
-      hold.standers.remove(canvas);
+      hold.standers.removeWhere(gone);
     }
     for (final key in [..._holds.keys]) {
       final hold = _holds.peek(key)!;
-      if (hold.standers.remove(canvas)) {
+      if (hold.standers.any(gone)) {
+        hold.standers.removeWhere(gone);
         _letGoUnstood(key, hold);
       }
     }
@@ -304,8 +307,9 @@ final class EngineChainHolds {
 }
 
 /// A number the engine holds a chain's put under, what it weighed when
-/// last settled, the runs naming it still to be done, and the canvases
-/// whose last laying whole named it ([EngineChainHolds.settleOnce]).
+/// last settled, the runs naming it still to be done, and who stands on it
+/// ([EngineChainHolds.settleOnce]): the canvases whose last laying whole
+/// named it, or the cuts whose frames made ahead did.
 final class _Hold {
   _Hold(this.id);
 

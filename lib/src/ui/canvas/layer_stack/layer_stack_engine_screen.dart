@@ -43,9 +43,9 @@ final class EngineStackScreen {
   /// all of it the first time, and when the world the frame holds is not
   /// the one kept: a stroke past the page grows it. Where it changed is
   /// the caller's to say ([StackedFrame.movedSince]); null is everywhere.
-  /// Its chains' puts are held in [holds], if any — for the canvas
-  /// [standing] stands for, where it lays whole the frame that canvas
-  /// stands on to draw ([EngineChainHolds.settleOnce]).
+  /// Its chains' puts are held in [holds], if any — for [standing]: the
+  /// canvas, where it lays whole the frame that canvas stands on to draw,
+  /// or the cut a frame made ahead is of ([EngineChainHolds.settleOnce]).
   ///
   /// Ends once the GPU has laid it, or fails by why it did not: the
   /// engine lays it with this isolate waiting for none of it
@@ -1435,7 +1435,7 @@ GpuFloodPicture fillPictureOf(
 /// any, as what the node shows ([_FrameReading._pictureOf]) on this paper
 /// ([_holding]) — and what its plug-ins' steps make kept past it where
 /// those are the pen's frame's ([EngineChainHolds.ofThePensFrame]). Those
-/// are weighed — laid whole for the canvas [standing] stands for, if any
+/// are weighed — laid for [standing], if anything
 /// ([EngineChainHolds.settleOnce]) — once [run]'s work is done: when
 /// [doneOf] its answer ends, where the engine runs it with no one waiting
 /// ([GpuScreen.compose]) — as it is answered, with none. [reads] is what

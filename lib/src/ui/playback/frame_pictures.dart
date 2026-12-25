@@ -14,8 +14,10 @@ import '../../models/brush_frame_key.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/cut_position.dart';
 import '../../models/fx_plugin_run.dart';
 import '../../models/pasteboard_bounds.dart';
+import '../../models/project.dart';
 import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
 import '../../native/engine_chain_holds.dart';
 import '../../native/engine_frame_tools.dart' show appEngineFrameToolsOpen;
@@ -519,7 +521,8 @@ class FramePictures implements PlaybackPictures {
 
   /// [canvas] stands on no frame any more — a view that drew live, gone
   /// ([EngineChainHolds.standDown]).
-  void standDown(Object canvas) => heldNodes.standDown(canvas);
+  void standDown(Object canvas) =>
+      heldNodes.standDown((stander) => identical(stander, canvas));
 
   /// 🗣️gpu-canonical-store-Q11 (유저 2026-11-10): 「장치를 잃으면 앱은 꺼지지
   /// 않고 새 장치를 열어 사본으로 되살린다」 — what the frames stand on went
@@ -568,6 +571,33 @@ class FramePictures implements PlaybackPictures {
       ),
     );
   }
+
+  /// Lets go of what a cut [project] holds in none of its timelines —
+  /// deleted, or a copy undone — was shown by: its pictures, but the ones a
+  /// screen holds, which go at the next change of the project, and what the
+  /// chains of its frames made ahead put ([aheadNodes]). Told at every
+  /// announcement; a project it was told of already asks nothing.
+  ///
+  /// ⚠️A cut an undo may still bring back too: its pictures are made again,
+  /// as an undone stroke's are.
+  ///
+  /// 🔬Three cuts (312 frames) duplicated, deleted and undone left some 150
+  /// MB of their pictures a round, till the playback line was full (Surface,
+  /// 2026-12-24, card the-pictures-of-an-undone-cut-stay-in-memory) — and,
+  /// every fourth frame of theirs made, 160 MB of pictures a round and 290
+  /// of their folders' chains (the same file in a test, 12-25).
+  void letGoOfGoneCuts(Project project) {
+    if (identical(project, _projectStoodIn)) {
+      return;
+    }
+    _projectStoodIn = project;
+    bool isGone(CutId cut) => cutPositionOf(project, cut) == null;
+    store.letGoUnpinnedWhere((key) => isGone(key.cutId));
+    aheadNodes.standDown((stander) => stander is CutId && isGone(stander));
+  }
+
+  /// The project [letGoOfGoneCuts] was last told of.
+  Project? _projectStoodIn;
 
   void dispose() {
     layerImages.frameStore.refusedThisMomentMoved.removeListener(
@@ -1481,7 +1511,7 @@ class FramePictures implements PlaybackPictures {
           due,
           over: ghosts == null ? null : (film: film!, fresh: ghosts),
           holds: canvas == null ? aheadNodes : heldNodes,
-          standing: canvas,
+          standing: canvas ?? key.cutId,
           shownNow: shownNow,
         )) {
       return false;
@@ -1495,9 +1525,10 @@ class FramePictures implements PlaybackPictures {
   }
 
   /// Lays [key]'s picture of [frame] in its turn ([make]), over the film
-  /// [over] says, its chains held in [holds] for the canvas [standing]
-  /// stands for, if any; false where the turn did not come, or
-  /// [shouldAbort] left the store's line before its lay was made.
+  /// [over] says, its chains held in [holds] for [standing]: the canvas
+  /// that stands on the frame, or the cut a frame made ahead is of; false
+  /// where the turn did not come, or [shouldAbort] left the store's line
+  /// before its lay was made.
   Future<bool> _lay(
     FramePictureKey key,
     StackedFrame frame,
@@ -1505,7 +1536,7 @@ class FramePictures implements PlaybackPictures {
     bool Function() due, {
     required ({FramePictureKey film, ui.Rect fresh})? over,
     required EngineChainHolds holds,
-    required Object? standing,
+    required Object standing,
     required bool shownNow,
   }) async {
     final turn = await quietTurns.inAQuiet(

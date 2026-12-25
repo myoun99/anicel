@@ -372,6 +372,42 @@ void main() {
     });
   });
 
+  // 🔬A copy of three cuts made, played and undone left some 290 MB of its
+  // folders' chains a round, till the line was full (S5_20, 2026-12-25, card
+  // the-pictures-of-an-undone-cut-stay-in-memory).
+  testWidgets('the chains laid ahead for a cut go with the cut, and no other '
+      'cut\'s', (tester) async {
+    await tester.runAsync(() async {
+      final s = session();
+      addTearDown(s.dispose);
+      final pictures = s.playbackRig.framePictures;
+      await pictures.make(drawn(s), shouldAbort: () => false);
+      final own = pictures.aheadNodes.heldBytes;
+      expect(own, greaterThan(0), reason: '⛔premise: held');
+
+      s.cutVerbs.duplicateActiveCut();
+      expect(s.requireActiveCut.id, isNot(const CutId('cut')));
+      await pictures.make(
+        (
+          cut: s.requireActiveCut,
+          frameIndex: 0,
+          paintPaper: true,
+          ghosts: FrameGhosts.none,
+        ),
+        shouldAbort: () => false,
+      );
+      expect(
+        pictures.aheadNodes.heldBytes,
+        greaterThan(own),
+        reason: '⛔premise: the copy\'s beside them, the first cut\'s not let '
+            'go of for them',
+      );
+
+      s.undo();
+      expect(pictures.aheadNodes.heldBytes, own);
+    });
+  });
+
   testWidgets('⚖️the chains laid ahead take what the line has free beside '
       'the pictures: past it the one used longest ago goes', (tester) async {
     await tester.runAsync(() async {
