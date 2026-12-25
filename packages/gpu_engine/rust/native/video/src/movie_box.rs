@@ -156,7 +156,9 @@ pub(crate) fn edits(moov: &[u8], trak: &Atom) -> Vec<Edit> {
 ///
 /// A leading empty edit (media time -1) holds the track back on the
 /// movie's timeline — where it is PLACED, not where it starts — and is
-/// passed over, as the sound decoder passes it over.
+/// passed over: the pictures are counted from their first. The sound decoder
+/// counts how much later than them its sound comes in (native/audio
+/// `start.rs`, `late_by`).
 ///
 /// ⚠️The sound decoder reads the same of its track's list (native/audio
 /// `start.rs`, `sound_edit`). Two readers — a third is the time to make

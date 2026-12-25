@@ -30,6 +30,15 @@
 //! `export/edit_list.rs`), and a list is asked before the mark is. What Q7
 //! still covers is every other movie the sink writer wrote, and this app's
 //! exports from before.
+//!
+//! 🚨**A SOUND THAT COMES IN LATER THAN ITS PICTURES COMES IN LATER HERE**
+//! (card a-movies-late-sound-lands-at-its-start, 2026-12-25). A movie says
+//! it by an empty edit before the sound's own: it holds the track back on
+//! the movie's timeline. As long is silence, before the sound's first frame
+//! ([Start::late]) — in the sound itself, so that it, its wave and an export
+//! are late alike. ↩️The empty edit was passed over as being where the sound
+//! is PLACED, and nothing placed it: a sound half a second late was heard
+//! half a second before what it belongs to.
 
 use crate::container::Container;
 
@@ -50,6 +59,9 @@ pub(crate) struct Start {
     pub(crate) taken: i64,
     /// Frames of sound after the lead, or -1: everything that came.
     pub(crate) keep: i64,
+    /// Frames of silence before the sound: how much later than its movie's
+    /// pictures it comes in.
+    pub(crate) late: i64,
 }
 
 impl Start {
@@ -64,7 +76,7 @@ impl Default for Start {
     /// No file a bundled decoder reads puts frames of its own before its
     /// sound but an MP3, whose opener counts its lead.
     fn default() -> Start {
-        Start { lead: 0, taken: 0, keep: -1 }
+        Start { lead: 0, taken: 0, keep: -1, late: 0 }
     }
 }
 
@@ -187,70 +199,111 @@ pub(crate) struct MovieSound {
     pub(crate) media_scale: u32,
 }
 
+/// The tracks of `moov` whose media says it is `handler` — its `hdlr`'s
+/// handler: `soun` for sound, `vide` for pictures — in order, each its
+/// `trak` and the `mdia` in it.
+fn tracks(container: &Container, moov: Atom, handler: &[u8; 4]) -> impl Iterator<Item = (Atom, Atom)> {
+    let mut at = moov.body;
+    let boxes = std::iter::from_fn(move || {
+        let atom = box_at(container, at, moov.end)?;
+        at = atom.end;
+        Some(atom)
+    });
+    boxes.filter(|atom| &atom.kind == b"trak").filter_map(move |trak| {
+        let mdia = box_find(container, trak.body, trak.end, b"mdia")?;
+        let hdlr = box_find(container, mdia.body, mdia.end, b"hdlr")?;
+        let mut said = [0u8; 12];
+        (container.read_all_at(hdlr.body, &mut said) && &said[8..] == handler).then_some((trak, mdia))
+    })
+}
+
 /// The first sound track of the `size` bytes of movie, or None when it has
 /// none.
 pub(crate) fn first_sound(container: &Container, size: i64) -> Option<MovieSound> {
     let moov = box_find(container, 0, size, b"moov")?;
     let mvhd = box_find(container, moov.body, moov.end, b"mvhd")?;
-    let mut at = moov.body;
-    while let Some(trak) = box_at(container, at, moov.end) {
-        at = trak.end;
-        let sound = || {
-            let mdia = box_find(container, trak.body, trak.end, b"mdia")?;
-            let hdlr = box_find(container, mdia.body, mdia.end, b"hdlr")?;
-            let mut handler = [0u8; 12];
-            if !container.read_all_at(hdlr.body, &mut handler) || &handler[8..] != b"soun" {
-                return None;
-            }
-            let minf = box_find(container, mdia.body, mdia.end, b"minf")?;
-            let stbl = box_find(container, minf.body, minf.end, b"stbl")?;
-            let media_scale =
-                box_find(container, mdia.body, mdia.end, b"mdhd").map_or(0, |mdhd| time_scale(container, &mdhd));
-            Some(MovieSound { moov, trak, minf, stbl, movie_scale: time_scale(container, &mvhd), media_scale })
-        };
-        if &trak.kind == b"trak"
-            && let Some(sound) = sound()
-        {
-            return Some(sound);
+    tracks(container, moov, b"soun").find_map(|(trak, mdia)| {
+        let minf = box_find(container, mdia.body, mdia.end, b"minf")?;
+        let stbl = box_find(container, minf.body, minf.end, b"stbl")?;
+        let media_scale =
+            box_find(container, mdia.body, mdia.end, b"mdhd").map_or(0, |mdhd| time_scale(container, &mdhd));
+        Some(MovieSound { moov, trak, minf, stbl, movie_scale: time_scale(container, &mvhd), media_scale })
+    })
+}
+
+/// One edit of a track's list: how long it lasts, in ticks of the movie's
+/// clock, and where in the media it starts, in the media's — below 0 for an
+/// empty one, which plays nothing for as long as it lasts.
+struct Edit {
+    lasts: i64,
+    starts: i64,
+}
+
+/// The edits of `trak`'s list, in order, as far as they read — none where
+/// it has no list.
+fn edits(container: &Container, trak: &Atom) -> impl Iterator<Item = Edit> {
+    let elst = box_find(container, trak.body, trak.end, b"edts")
+        .and_then(|edts| box_find(container, edts.body, edts.end, b"elst"));
+    let mut head = [0u8; 8];
+    let elst = elst.filter(|elst| container.read_all_at(elst.body, &mut head));
+    let wide = head[0] == 1;
+    let bytes: i64 = if wide { 20 } else { 12 };
+    let entry = move |elst: Atom, index: u32| {
+        let at = elst.body + 8 + i64::from(index) * bytes;
+        let mut entry = [0u8; 20];
+        if at + bytes > elst.end || !container.read_all_at(at, &mut entry[..bytes as usize]) {
+            return None;
         }
-    }
-    None
+        Some(if wide {
+            Edit { lasts: big_endian(&entry[..8]) as i64, starts: big_endian(&entry[8..16]) as i64 }
+        } else {
+            Edit { lasts: big_endian(&entry[..4]) as i64, starts: i64::from(big_endian(&entry[4..8]) as u32 as i32) }
+        })
+    };
+    let count = big_endian(&head[4..]) as u32;
+    elst.into_iter().flat_map(move |elst| (0..count).map_while(move |index| entry(elst, index)))
 }
 
 /// What `sound`'s edit list says, at `rate` — the lead and the keep — or
 /// None when it has none.
 ///
-/// The edit that says it is the first that plays media: a leading empty edit
-/// (media time -1) holds the track back on the movie's timeline, which is
-/// where the sound is PLACED, not where it starts — ⚠️not read here.
+/// The edit that says it is the first that plays media; the empty ones
+/// before it say how late the sound comes in ([held_back]).
 fn sound_edit(container: &Container, sound: &MovieSound, rate: i32) -> Option<(i64, i64)> {
-    let edts = box_find(container, sound.trak.body, sound.trak.end, b"edts")?;
-    let elst = box_find(container, edts.body, edts.end, b"elst")?;
-    let mut list = [0u8; 8];
-    if sound.movie_scale == 0 || sound.media_scale == 0 || !container.read_all_at(elst.body, &mut list) {
+    if sound.movie_scale == 0 || sound.media_scale == 0 {
         return None;
     }
-    let wide = list[0] == 1;
-    let entry_bytes: i64 = if wide { 20 } else { 12 };
-    let entries = big_endian(&list[4..]) as u32;
-    for index in 0..entries {
-        let at = elst.body + 8 + i64::from(index) * entry_bytes;
-        let mut entry = [0u8; 20];
-        if at + entry_bytes > elst.end || !container.read_all_at(at, &mut entry[..entry_bytes as usize]) {
-            return None;
+    let edit = edits(container, &sound.trak).find(|edit| edit.starts >= 0)?;
+    let keep = if edit.lasts > 0 { ticks_to_frames(edit.lasts, sound.movie_scale, rate) } else { -1 };
+    Some((ticks_to_frames(edit.starts, sound.media_scale, rate), keep))
+}
+
+/// How long the empty edits `trak`'s list opens with hold it back, in ticks
+/// of the movie's clock.
+fn held_back(container: &Container, trak: &Atom) -> i64 {
+    let empty = edits(container, trak).take_while(|edit| edit.starts < 0);
+    empty.fold(0, |held, edit| held.saturating_add(edit.lasts.max(0)))
+}
+
+/// How much later than its movie's pictures `sound` comes in, in frames at
+/// `rate` ([Start::late]). None later: a sound with no pictures beside it,
+/// which has nothing to be late to.
+///
+/// ⚠️THAN ITS PICTURES, not than the movie's clock: the pictures are counted
+/// from their first, whatever their own list holds back before it
+/// (native/video `movie_box.rs`, `media_start`), so a movie that holds both
+/// back alike has them together. One whose pictures are held back longer
+/// than its sound still has them that much early: only pictures shown later
+/// would answer that, and a sound cut at its front would lose what is said
+/// there.
+fn late_by(container: &Container, sound: &MovieSound, rate: i32) -> i64 {
+    match tracks(container, sound.moov, b"vide").next() {
+        Some((pictures, _)) if sound.movie_scale != 0 => {
+            let late = held_back(container, &sound.trak).saturating_sub(held_back(container, &pictures));
+            ticks_to_frames(late.max(0), sound.movie_scale, rate)
         }
-        let (duration, media_time) = if wide {
-            (big_endian(&entry[..8]) as i64, big_endian(&entry[8..16]) as i64)
-        } else {
-            (big_endian(&entry[..4]) as i64, i64::from(big_endian(&entry[4..8]) as u32 as i32))
-        };
-        if media_time < 0 {
-            continue;
-        }
-        let keep = if duration > 0 { ticks_to_frames(duration, sound.movie_scale, rate) } else { -1 };
-        return Some((ticks_to_frames(media_time, sound.media_scale, rate), keep));
+        _ => 0,
     }
-    None
 }
 
 /// The next word of hexadecimal in `text` from `*at`, past the spaces
@@ -382,6 +435,7 @@ pub(crate) fn container_start(container: &Container, rate: i32, start: &mut Star
         // says nothing takes its format's standard, unless Media Foundation
         // wrote it (the law at the head of this file).
         let Some(sound) = first_sound(container, container.size()) else { return };
+        start.late = late_by(container, &sound, rate);
         if let Some((lead, keep)) = sound_edit(container, &sound, rate).or_else(|| itunes_note(container, &sound)) {
             start.lead = lead;
             start.keep = keep;
