@@ -32,16 +32,16 @@ fn mix_put_at(x: i32, y: i32, share: u32) {
 }
 
 @compute @workgroup_size(8, 8)
-fn mix_run(@builtin(global_invocation_id) id: vec3<u32>) {
-  let place = mix_share.yz + id.xy;
+fn mix_run(@builtin(global_invocation_id) here: vec3<u32>) {
+  let place = mix_share.yz + held_id(here).xy;
   if (put_in_grid(place)) {
     mix_put_at(held.grid_x0 + i32(place.x), held.grid_y0 + i32(place.y), mix_share.x);
   }
 }
 
 @compute @workgroup_size(8, 8)
-fn mix_run_by(@builtin(global_invocation_id) id: vec3<u32>) {
-  let place = mix_share.yz + id.xy;
+fn mix_run_by(@builtin(global_invocation_id) here: vec3<u32>) {
+  let place = mix_share.yz + held_id(here).xy;
   if (!put_in_grid(place)) {
     return;
   }

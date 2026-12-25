@@ -40,15 +40,18 @@ pub(crate) mod mosaic;
 #[cfg(test)]
 mod pictures;
 pub(crate) mod placed;
+#[cfg(test)]
+mod submits_tests;
 pub(crate) mod ways;
 
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::composite::{Lent, TILE, TILE_TEXELS};
+use crate::kernels::plugin::Pace;
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Laid, TILE_WGSL, encode, encode_laid, fits, flat, pipeline, pipeline_unzeroed,
-    plane, whole, words_buffer,
+    Encoded, ISQRT_WGSL, Laid, TILE_WGSL, chunks, encode, encode_laid, fits, flat, pipeline,
+    pipeline_unzeroed, plane, whole, words_buffer,
 };
 
 /// The workgroup's side in both passes' shaders.
@@ -77,7 +80,7 @@ impl TileRect {
         ]
     }
 
-    fn tiles(&self) -> u64 {
+    pub(crate) fn tiles(&self) -> u64 {
         u64::from(self.columns) * u64::from(self.rows)
     }
 
@@ -197,12 +200,89 @@ impl Held {
 }
 
 /// One dispatch: where it reads and puts, the words of its own pass
-/// (binding 3), and its workgroups.
+/// (binding 3), its workgroups, and what one spends at most ([`Spends`]).
 struct Dispatch {
     from: Held,
     to: Held,
     words: Vec<u32>,
     groups: (u32, u32),
+    spends: Spends,
+}
+
+/// What a workgroup of a pass spends at most: how many invocations it is,
+/// how many pixels each puts, and how many it reads for them — what a
+/// submit of the pass is sized by ([`submits`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Spends {
+    threads: u32,
+    puts: u32,
+    reads: u32,
+}
+
+impl Spends {
+    /// A workgroup of [`GROUP`] a side, each invocation putting a pixel by
+    /// the `reads` it reads.
+    fn square(reads: u32) -> Self {
+        Self { threads: GROUP * GROUP, puts: 1, reads }
+    }
+
+    /// The most workgroups one submit holds at `pace`.
+    fn a_submit(self, pace: Pace) -> u64 {
+        let charges = u64::from(self.puts) * PUT_CHARGES + u64::from(self.reads) * READ_CHARGES;
+        pace.chunk(u32::try_from(charges).unwrap_or(u32::MAX), self.threads)
+    }
+}
+
+/// What a pixel a pass puts costs, and what each it reads for it, in the
+/// charges a device's [`Pace`] is measured in.
+///
+/// 🔬Measured on the Surface Pro 11 (2026-12-25 05:02,
+/// `what_a_pixel_of_a_pass_charges`), a pass over 2048 pixels square: a
+/// matrix 1,173 a pixel; a Gaussian of 61 taps 1,341 and of 241 taps 2,053;
+/// a box 728; the most of 17 pixels 1,684; a line of 8 taps 4,090 and of 32
+/// taps 4,456 at most. These hold every one of them: a larger one only
+/// makes a pass's submits smaller.
+const PUT_CHARGES: u64 = 4500;
+const READ_CHARGES: u64 = 40;
+
+/// The pixels a pass that lays one law on each reads, at most: one laid by
+/// words, tables or the pixels round it.
+const LAW_READS: u32 = 16;
+
+/// A part of a dispatch one submit runs: which, its first workgroup across
+/// and down, and how many.
+type Piece = (usize, [u32; 2], [u32; 2]);
+
+/// `dispatches` cut into submits, one after another: each as many of their
+/// workgroups as the device finishes within the budget at `pace`
+/// ([`Spends::a_submit`]) — a dispatch of more goes in several, and as many
+/// as one holds go in one.
+///
+/// 🚨ONE LAW FOR WHAT ONE SUBMIT HOLDS (`shared::chunks` has it, and whose
+/// word it is): the plug-ins', a lens blur's gather's, a walk's, and every
+/// pass of a chain's (캔버스 베이스 2026-12-25). ↩️A pass went in one
+/// dispatch till then, however many pixels it read: a page of the engine's
+/// holds 32,767 tiles, and 🔬a Wave Warp takes the Surface some 50 µs a
+/// tile — a second and a half in one, where Windows resets a device that
+/// answers nothing for two. A device whose pace is not measured is taken
+/// to be the slowest met ([`Pace::UNTOLD`]).
+fn submits(dispatches: &[((u32, u32), Spends)], pace: Pace) -> Vec<Vec<Piece>> {
+    let mut submits: Vec<Vec<Piece>> = Vec::new();
+    // How much of a budget the last of them takes.
+    let mut taken = f64::INFINITY;
+    for (at, &((across, down), spends)) in dispatches.iter().enumerate() {
+        let most = spends.a_submit(pace);
+        for (first, size) in chunks([across, down], most) {
+            let share = f64::from(size[0]) * f64::from(size[1]) / most as f64;
+            if taken + share > 1.0 {
+                submits.push(Vec::new());
+                taken = 0.0;
+            }
+            taken += share;
+            submits.last_mut().expect("one begun").push((at, first, size));
+        }
+    }
+    submits
 }
 
 /// A blur's pipeline: held.wgsl and what it needs, then `own`, whose entry
@@ -399,13 +479,14 @@ fn bands(rows: [i32; 2], fits: impl Fn([i32; 2]) -> bool) -> Option<Vec<[i32; 2]
 }
 
 /// held.wgsl's `Held` for a pass reading `from` and putting `to` over
-/// `rect`'s tiles.
-fn held_words(from: Held, to: Held, rect: TileRect) -> Vec<u32> {
+/// `rect`'s tiles, a submit of its workgroups from the `first` on.
+fn held_words(from: Held, to: Held, rect: TileRect, first: [u32; 2]) -> Vec<u32> {
     let grid = rect.pixels();
-    let mut words = Vec::with_capacity(12);
+    let mut words = Vec::with_capacity(16);
     words.extend(from.words());
     words.extend(to.words());
     words.extend([grid[0] as u32, grid[1] as u32, rect.columns, rect.rows]);
+    words.extend([first[0], first[1], 0, 0]);
     words
 }
 
@@ -441,7 +522,8 @@ fn plane_turns(dispatches: &[Dispatch]) -> Vec<[Option<usize>; 2]> {
 /// bindings of `room` bytes, and `more` bound from the fifth on; returns
 /// what the last one put, as `hands[1]` says: where it put none, nothing
 /// — or what `under` holds there, where given ([`Again`]).
-/// Submits the work; the caller waits. The dispatches may be a picture's
+/// Submits the work, as many times as the device's pace has it
+/// ([`submits`]); the caller waits. The dispatches may be a picture's
 /// bands one after another ([`bands`]), each reading what is handed in
 /// first and putting what it hands out last: the planes go to each in
 /// turn.
@@ -472,32 +554,25 @@ fn run(
     // laid with the passes.
     let put_bytes = hands[1].bytes(rect);
     let out = engine.spares.of(engine, put_bytes);
-    let uniforms: Vec<[wgpu::Buffer; 2]> = dispatches
-        .iter()
-        .map(|dispatch| {
-            [
-                held_words(dispatch.from, dispatch.to, rect),
-                dispatch.words.clone(),
-            ]
-            .map(|words| words_buffer(engine, "blur pass", &words, wgpu::BufferUsages::UNIFORM))
-        })
-        .collect();
-    let encoded: Vec<Encoded> = dispatches
-        .iter()
-        .zip(&uniforms)
-        .zip(turns)
-        .map(|((dispatch, [held, own]), [read, put])| {
+    let uniform = |words: &[u32]| words_buffer(engine, "blur pass", words, wgpu::BufferUsages::UNIFORM);
+    let own: Vec<wgpu::Buffer> = dispatches.iter().map(|dispatch| uniform(&dispatch.words)).collect();
+    let costs: Vec<_> = dispatches.iter().map(|dispatch| (dispatch.groups, dispatch.spends)).collect();
+    let laid = [Laid { buffer: out.buffer(), bytes: put_bytes, under }];
+    for (nth, pieces) in submits(&costs, Pace::known(engine).unwrap_or(Pace::UNTOLD)).iter().enumerate() {
+        let held: Vec<wgpu::Buffer> = pieces
+            .iter()
+            .map(|&(at, first, _)| uniform(&held_words(dispatches[at].from, dispatches[at].to, rect, first)))
+            .collect();
+        let encoded = pieces.iter().zip(&held).map(|(&(at, _, size), held)| {
+            let [read, put] = turns[at];
             let from = read.map_or(tiles, |plane| planes[plane].buffer());
             let to = put.map_or(out.buffer(), |plane| planes[plane].buffer());
-            let mut bound = vec![(0, held), (1, from), (2, to), (3, own)];
+            let mut bound = vec![(0, held), (1, from), (2, to), (3, &own[at])];
             bound.extend((4..).zip(more.iter().copied()));
-            Encoded {
-                pipeline,
-                bound: whole(&bound),
-                groups: flat(dispatch.groups),
-            }
-        })
-        .collect();
-    encode_laid(engine, &[Laid { buffer: out.buffer(), bytes: put_bytes, under }], &encoded);
+            Encoded { pipeline, bound: whole(&bound), groups: flat(size.into()) }
+        });
+        // What is laid before the passes, before the first of them.
+        encode_laid(engine, if nth == 0 { &laid } else { &[] }, &encoded.collect::<Vec<_>>());
+    }
     Some(out)
 }

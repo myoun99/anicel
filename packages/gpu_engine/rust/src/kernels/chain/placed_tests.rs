@@ -164,6 +164,12 @@ pub(super) fn laid(pixel: u32) -> [f64; 4] {
 }
 
 
+/// A picture an `times`th as large, each way.
+pub(super) fn smaller(times: f64) -> Colour {
+    let map = [times, 0.0, 0.0, 0.0, times, 0.0, 0.0, 0.0, 1.0];
+    Colour::Placed(Laid::of(0, map).law())
+}
+
 /// What `law` makes of `picture`, handed it from tiles.
 fn made(law: Placed, picture: impl Fn(i32, i32) -> u32) -> Vec<u32> {
     held(&chained(tiles(&picture), &[Op::Colour(Colour::Placed(law))]).expect("chain"))

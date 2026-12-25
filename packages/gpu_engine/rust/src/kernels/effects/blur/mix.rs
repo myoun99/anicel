@@ -3,7 +3,7 @@
 //! of a chain put against what it, or an op before it, was handed
 //! ([`laid_against`]).
 
-use super::{Again, Dispatch, GROUP, Hands, TileRect, compile, run};
+use super::{Again, Dispatch, GROUP, Hands, LAW_READS, Spends, TileRect, compile, run};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
@@ -116,6 +116,7 @@ fn laid_against(
         to: to.held(rect),
         words,
         groups: (tiles.columns * per_tile, tiles.rows * per_tile),
+        spends: Spends::square(LAW_READS),
     };
     let more: Vec<&wgpu::Buffer> = [put].into_iter().chain(by).collect();
     let room = room(engine);

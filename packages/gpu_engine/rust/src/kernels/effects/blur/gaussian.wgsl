@@ -60,9 +60,10 @@ fn gaussian_place(line: i32, first: i32, beside: u32, step: i32) -> vec2<i32> {
 // round every stretch, put or not: a barrier waits for all of them.
 @compute @workgroup_size(256, 1, 1)
 fn gaussian_blur(
-  @builtin(workgroup_id) group: vec3<u32>,
+  @builtin(workgroup_id) here: vec3<u32>,
   @builtin(local_invocation_index) thread: u32,
 ) {
+  let group = held_group(here);
   let down = way_.down == 1u;
   let beside = gaussian_beside(down);
   let steps = GAUSSIAN_THREADS / beside;

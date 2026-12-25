@@ -20,9 +20,9 @@ fn blur_put(line: i32, p: i32, mean: vec4<u32>) {
 }
 
 @compute @workgroup_size(8, 8, 1)
-fn box_blur(@builtin(global_invocation_id) id: vec3<u32>) {
+fn box_blur(@builtin(global_invocation_id) here: vec3<u32>) {
   // The pixel a box runs a part into is one it reads, past its radius.
   let radius = way_.each_side - min(way_.own, 1u);
   let pass_ = BoxPass(way_.down, radius, way_.first, way_.end, way_.line_first, way_.line_end);
-  blur_run(pass_, id);
+  blur_run(pass_, held_id(here));
 }

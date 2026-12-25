@@ -28,7 +28,7 @@
 mod tests;
 
 use super::ways::{Pass, Reads, Spread, WAY_WGSL, WayBlur};
-use super::compile_unzeroed;
+use super::{Spends, compile_unzeroed};
 use crate::device::Engine;
 use crate::fail;
 
@@ -101,6 +101,11 @@ impl Spread for Way {
         let along_groups = along.div_ceil(THREADS / beside * stride) * between;
         let line_groups = lines.div_ceil(lines_a_group);
         if down { (line_groups, along_groups) } else { (along_groups, line_groups) }
+    }
+
+    /// A thread a pixel, by every tap either side of it.
+    fn spends(reads: &Reads) -> Spends {
+        Spends { threads: THREADS, ..Spends::square(2 * reads.each_side + 1) }
     }
 
     /// Unzeroed: what a thread reads of the window its workgroup wrote in the

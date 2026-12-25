@@ -11,11 +11,13 @@
 pub(crate) mod tests;
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::pool::{Cel, Pictures};
 
+use super::parts::in_halves;
 use super::still::Still;
 use super::{
     Budget, Composite, MadeOf, Named, Placed, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet,
@@ -257,8 +259,8 @@ impl Kept {
     /// Made `again`, what stands still of the plan it was last made again
     /// of is laid once for both, where it is worth it (still.rs).
     ///
-    /// Nothing where a run fails or the pool makes no page more: the tiles
-    /// placed by then stay placed, each slot held once a tile.
+    /// Nothing where a run fails or the pool makes no page more: none of
+    /// those to run is placed.
     fn make(
         &mut self,
         engine: &Engine,
@@ -274,36 +276,22 @@ impl Kept {
         let kept = self.pictures.held_as(engine, &made_of)?;
         self.place(tiles.iter().zip(&kept).filter_map(|(&tile, &at)| Some((tile, at?))));
         let left = run_for(&made_of, |tile| kept[tile].is_some());
-        let (fresh, same): (Vec<_>, Vec<_>) = left.into_iter().partition(|&(tile, first)| tile == first);
-        let moves = if again { self.still.moves(plan, &fresh.iter().map(|&(tile, _)| tiles[tile]).collect::<Vec<_>>()) } else { None };
-        // A run puts no more than a page of the pool takes. 🚨The runs
-        // are one compose: the buffers each made for itself are kept
-        // for the next compose, where a run alone would let go of
-        // those the run before it took (`spares`).
-        let _composing = engine.spares.composing();
-        for some in fresh.chunks(self.pictures.slots(engine)?) {
-            let these: Vec<(i32, i32)> = some.iter().map(|&(tile, _)| tiles[tile]).collect();
-            let (places, pages) = self.pictures.fresh(engine, self.cel, these.len())?;
-            let onto = Placed { pages: &pages, at: &places };
-            let by_parts = moves.as_ref().and_then(|moves| {
-                self.still.lay(engine, composite, plan, moves, &these, self.extent, onto, budget)
-            });
-            if by_parts.is_none() && composite.run_onto(engine, plan, &these, self.extent, onto, budget).is_none() {
-                self.pictures.release(places.into_iter(), std::iter::empty());
-                return None;
-            }
-            // Its own from here on: none of its tiles yet, each one's as
-            // it is placed.
-            self.own.extend(places.iter().map(|&at| (at, Made { tiles: 0, bytes: TILE_BYTES })));
-            self.bytes += places.len() as u64 * TILE_BYTES;
-            self.place(these.into_iter().zip(places.iter().copied()));
-            // Laid in parts, a tile is told by nothing (still.rs): no other
-            // picture's holds it for one made whole.
-            if by_parts.is_none() {
-                let told = some.iter().zip(&places);
-                self.pictures.kept_as(told.filter_map(|(&(tile, _), &at)| Some((made_of[tile].clone()?, at))));
-            }
+        let (mut fresh, same): (Vec<_>, Vec<_>) = left.into_iter().partition(|&(tile, first)| tile == first);
+        // Laid in as few runs as there may be, where they are laid in runs.
+        if plan.runs_any_first() {
+            in_halves(&mut fresh, |&(tile, _)| tiles[tile]);
         }
+        let these: Vec<(i32, i32)> = fresh.iter().map(|&(tile, _)| tiles[tile]).collect();
+        let (places, by_parts) = self.run(engine, composite, plan, &these, again, budget)?;
+        // Its own from here on: none of its tiles yet, each one's as it is
+        // placed.
+        self.own.extend(places.iter().map(|&at| (at, Made { tiles: 0, bytes: TILE_BYTES })));
+        self.bytes += places.len() as u64 * TILE_BYTES;
+        self.place(these.into_iter().zip(places.iter().copied()));
+        // Laid in parts, a tile is told by nothing (still.rs): no other
+        // picture's holds it for one made whole.
+        let told = fresh.iter().zip(&places).skip(by_parts);
+        self.pictures.kept_as(told.filter_map(|(&(tile, _), &at)| Some((made_of[tile].clone()?, at))));
         let at_first = |&(tile, first): &(usize, usize)| {
             let (column, row) = tiles[first];
             Some((tiles[tile], self.set.at(column, row)?))
@@ -313,6 +301,54 @@ impl Kept {
         self.pictures.hold(engine, &held)?;
         self.place(same.into_iter());
         Some(())
+    }
+
+    /// `plan` run over `tiles` onto a fresh slot each: the slots, and how
+    /// many of them, the first, were laid by what stands still of it. None
+    /// held where a run fails.
+    ///
+    /// 🚨ONE WALK OF THEM ALL, however many pages their slots are on: each
+    /// walk runs the chains no hold keeps over what its tiles ask, so one a
+    /// page of the pool ran them again a page. ↩️A walk took no more tiles
+    /// than a page of the pool till 2026-12-25, from when they were copied
+    /// there after it: 🔬ink all over 188 by 188 tiles, a Wave Warp of 3000
+    /// at 45° on it, was walked 70 times, each over what lay 24 tiles round
+    /// 512 of them — some 590,000 tiles run through it for 35,344 (card
+    /// a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas).
+    fn run(
+        &mut self,
+        engine: &Engine,
+        composite: &Composite,
+        plan: &Plan,
+        tiles: &[(i32, i32)],
+        again: bool,
+        budget: Budget,
+    ) -> Option<(Vec<TileAt>, usize)> {
+        if tiles.is_empty() {
+            return Some((Vec::new(), 0));
+        }
+        // 🚨The walks are one compose: the buffers each made for itself
+        // are kept for the next compose, where a walk alone would let go of
+        // those the walk before it took (`spares`).
+        let _composing = engine.spares.composing();
+        let at_a_time = self.pictures.slots(engine)?;
+        let (places, pages) = self.pictures.fresh(engine, self.cel, tiles.len())?;
+        let onto = |run: Range<usize>| Placed { pages: &pages, at: &places[run] };
+        let moves = if again { self.still.moves(plan, tiles) } else { None };
+        let by_parts = moves.map_or(0, |moves| {
+            let reached = self.still.reaches(engine, composite, plan, &moves, tiles, at_a_time, budget);
+            let (some, onto) = (&tiles[..reached], onto(0..reached));
+            let laid = reached > 0
+                && self.still.lay(engine, composite, plan, &moves, some, self.extent, onto, budget).is_some();
+            if laid { reached } else { 0 }
+        });
+        let rest = &tiles[by_parts..];
+        let whole = onto(by_parts..tiles.len());
+        if !rest.is_empty() && composite.run_onto(engine, plan, rest, self.extent, whole, budget).is_none() {
+            self.pictures.release(places.into_iter(), std::iter::empty());
+            return None;
+        }
+        Some((places, by_parts))
     }
 
     /// Each tile of `placed` held at the place given with it from here on

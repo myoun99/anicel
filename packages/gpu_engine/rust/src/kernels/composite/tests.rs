@@ -280,7 +280,7 @@ fn within(pages: usize, tiles: usize) -> Budget {
         pages,
         tiles,
         levels: DEPTH,
-        by: None,
+        ..rig().composite.widest()
     }
 }
 
@@ -3364,7 +3364,7 @@ fn a_row_lays_nothing_where_it_is_not_live() {
             &tiles,
             NO_EDGE,
             None,
-            &super::Target::Tiles(&out),
+            &super::Target::Tiles { onto: &out, first: 0 },
             composite.widest(),
         )
         .expect("walk");

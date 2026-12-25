@@ -105,8 +105,8 @@
 //! stood 94 to 207 ms (the head of this file).
 //!
 //! 🚨WITHIN A HAND'S WORK, NO MORE THAN ONE COMPOSE'S WORTH: as a compose
-//! that took a spare ends — a kept picture's making, all the walks its
-//! pool's pages cut it into (`Kept::make`), or a walk in none —, the
+//! that took a spare ends — a kept picture's making, the walk of what
+//! moves in it and of the rest (`Kept::run`), or a walk in none —, the
 //! spares it did not take are let go: sizes move with a view and a
 //! chain's reach, and one of a size no longer asked for would be kept
 //! for nothing. ⛔A compose that takes none lets go of none: each kept
@@ -201,7 +201,7 @@ struct Idle<K> {
     /// that compose's then, which lets go of the others as it ends.
     kept: Vec<(bool, K)>,
     /// The composes under way: one within another is one — a walk within
-    /// a picture's making (`Kept::make`), a walk within a walk.
+    /// a picture's making (`Kept::run`), a walk within a walk.
     composing: u32,
     /// Whether the compose under way took one.
     took: bool,

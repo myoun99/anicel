@@ -369,8 +369,7 @@ impl Bounds {
     fn fits(self, memory: Option<VideoMemory>, grows: u64) -> bool {
         let used = memory.as_ref().map_or(self.bytes, |memory| memory.used);
         let budget = self.budget_instead.or(memory.as_ref().and_then(|memory| memory.budget));
-        let within_budget = budget.is_none_or(|budget| used.checked_add(grows).is_some_and(|sum| sum <= budget));
-        self.within_its_bytes(grows) && within_budget
+        self.within_its_bytes(grows) && platform::within_budget(used, budget, grows)
     }
 
     fn within_its_bytes(self, grows: u64) -> bool {

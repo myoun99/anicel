@@ -32,8 +32,8 @@ struct Matte {
 @group(0) @binding(3) var<uniform> matte: Matte;
 
 @compute @workgroup_size(8, 8)
-fn matte_run(@builtin(global_invocation_id) id: vec3<u32>) {
-  let place = vec2<u32>(matte.from_x, matte.from_y) + id.xy;
+fn matte_run(@builtin(global_invocation_id) here: vec3<u32>) {
+  let place = vec2<u32>(matte.from_x, matte.from_y) + held_id(here).xy;
   if (!put_in_grid(place)) {
     return;
   }

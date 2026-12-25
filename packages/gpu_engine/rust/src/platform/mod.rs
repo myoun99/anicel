@@ -309,6 +309,12 @@ pub struct VideoMemory {
     pub total: Option<u64>,
 }
 
+/// Whether `used` bytes grown by `grows` keep within `budget` — where there
+/// is one.
+pub(crate) fn within_budget(used: u64, budget: Option<u64>, grows: u64) -> bool {
+    budget.is_none_or(|budget| used.checked_add(grows).is_some_and(|sum| sum <= budget))
+}
+
 /// WHY A DEVICE WENT, as far as the engine can tell — what the app says of
 /// it to the person once it stands on another (`gpu_engine_went_by`).
 ///

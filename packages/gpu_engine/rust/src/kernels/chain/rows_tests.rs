@@ -130,6 +130,12 @@ fn made(pinned: &Pinned, picture: impl Fn(i32, i32) -> u32) -> Vec<u32> {
     held(&chained(tiles(&picture), &[Op::Colour(law(pinned))]).expect("chain"))
 }
 
+/// The first of [`pins`] over all the pixels the tiles hold, a pixel
+/// halved `halved` times.
+pub(super) fn crossed(halved: u32) -> Colour {
+    law(&Pinned { lays: [-128, 0, 256, 256], halved, ..pins()[0] })
+}
+
 /// Corners that cross, one in among the others, and the first of them small
 /// enough to halve a pixel for, once and more — and corners that cross side
 /// by side, two runs to a row, of which no more is laid than a part.

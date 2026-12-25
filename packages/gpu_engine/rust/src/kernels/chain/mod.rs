@@ -38,6 +38,8 @@ mod band_tests;
 #[cfg(test)]
 mod matte_tests;
 #[cfg(test)]
+mod cut_tests;
+#[cfg(test)]
 mod glow_tests;
 #[cfg(test)]
 mod gradient_tests;
@@ -439,6 +441,7 @@ pub(crate) fn with_drawn<'b>(ops: &[Op<'b>], drawn: &'b [Option<Lent>]) -> Vec<O
 /// that keeps what it puts under the number the app gives it, if any
 /// ([`HeldChains`]). A walk runs as much of it as its tiles ask
 /// ([`Chained::asked`]).
+#[derive(Clone)]
 pub(crate) struct Chained<'a> {
     pub(crate) ops: Vec<Op<'a>>,
     pub(crate) rect: TileRect,

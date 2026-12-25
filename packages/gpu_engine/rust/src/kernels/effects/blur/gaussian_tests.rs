@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use super::super::pictures::{
     Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, white, wrapped,
 };
-use super::super::{Dispatch, Edge, Hands, Held, TileRect, bands, plane_turns};
+use super::super::{Dispatch, Edge, Hands, Held, Spends, TileRect, bands, plane_turns};
 use super::super::ways::MOST_REACH;
 use super::{Blur, Gaussian, Taps, Way, integers, stride_of, taps_of};
 use crate::device::Engine;
@@ -623,7 +623,7 @@ fn a_picture_in_bands_is_blurred_as_it_is_whole() {
 #[test]
 fn no_pass_puts_the_plane_the_pass_before_read() {
     let plane = Held::Plane { x0: 0, y0: 0, width: 1 };
-    let pass = |from, to| Dispatch { from, to, words: Vec::new(), groups: (1, 1) };
+    let pass = |from, to| Dispatch { from, to, words: Vec::new(), groups: (1, 1), spends: Spends::square(1) };
     let bands: Vec<Dispatch> =
         (0..3).flat_map(|_| [pass(Held::Tiles, plane), pass(plane, Held::Tiles)]).collect();
     let turns = |passes: &[Dispatch]| plane_turns(passes);

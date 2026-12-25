@@ -15,7 +15,7 @@
 //! gpu-canonical-store-Q2, 2026-11-08 — `gaussian`), and with it went what
 //! only it read: an edge a pass reads past the picture by.
 
-use super::{Dispatch, GROUP, Held};
+use super::{Dispatch, GROUP, Held, Spends};
 
 /// The box law every blur of box passes runs — fx Fast Box Blur's too
 /// (`boxed`): box.wgsl's `blur_mean` and `blur_slide`, and the `BoxPass` it
@@ -74,8 +74,16 @@ impl Pass {
             to: self.to,
             words: self.words().to_vec(),
             groups: (runs.div_ceil(GROUP), lines.div_ceil(GROUP)),
+            spends: slid(self.radius),
         }
     }
+}
+
+/// What a workgroup of [`RUN`]s spends: each a sum of the box round its
+/// first pixel, slid along the rest by two pixels each — and by two more
+/// where it takes a part of them (box.wgsl's `blur_slide`).
+pub(super) fn slid(radius: u32) -> Spends {
+    Spends { puts: RUN, ..Spends::square(2 * radius + 1 + 4 * RUN) }
 }
 
 /// A way's three passes cut into strips of a workgroup each (three.wgsl's

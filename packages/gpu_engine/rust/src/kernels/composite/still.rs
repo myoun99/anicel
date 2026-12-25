@@ -258,11 +258,41 @@ impl Still {
         Some(Moves(cut))
     }
 
+    /// How many of the output `tiles`, the first of them, `plan` is laid on
+    /// by what is kept of what stands still ([`Self::lay`]) — laid there
+    /// now where it was not yet, `at_a_time` of them at a time: none while
+    /// no pass that takes it is made, and none past what is kept at most.
+    /// The caller walks `plan` whole over the rest.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn reaches(
+        &mut self,
+        engine: &Engine,
+        composite: &Composite,
+        plan: &Plan,
+        moves: &Moves,
+        tiles: &[(i32, i32)],
+        at_a_time: usize,
+        budget: Budget,
+    ) -> usize {
+        let passes = composite.passes.count();
+        let Some(kept) = self.kept.as_mut().filter(|_| self.waits != Some(passes)) else {
+            return 0;
+        };
+        let mut filled = |some: &&[(i32, i32)]| {
+            let laid = kept.filled(engine, composite, plan, moves, some, self.room, budget);
+            if laid == Some(false) {
+                self.waits = Some(passes);
+            }
+            laid == Some(true)
+        };
+        tiles.chunks(at_a_time).take_while(|some| filled(some)).map(<[_]>::len).sum()
+    }
+
     /// `plan` composited over the output `tiles` onto their places, as
     /// [`Composite::run_onto`] does, by what is kept of what stands still —
-    /// laid first on the tiles it was not yet. None, its places as they
-    /// were, where it is not: past what is kept at most, or while no pass
-    /// that takes it is made. The caller walks `plan` whole there.
+    /// each one it reaches ([`Self::reaches`]). None, its places as they
+    /// were, where no pass that takes it is made: the caller walks `plan`
+    /// whole there.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn lay(
         &mut self,
@@ -276,15 +306,7 @@ impl Still {
         budget: Budget,
     ) -> Option<()> {
         let passes = composite.passes.count();
-        if self.waits == Some(passes) {
-            return None;
-        }
-        let kept = self.kept.as_mut()?;
-        let laid = if kept.filled(engine, composite, plan, moves, tiles, self.room, budget)? {
-            kept.walked(engine, composite, plan, moves, tiles, extent, onto, budget)
-        } else {
-            None
-        };
+        let laid = self.kept.as_ref()?.walked(engine, composite, plan, moves, tiles, extent, onto, budget);
         self.waits = laid.is_none().then_some(passes);
         #[cfg(test)]
         if laid.is_some() {

@@ -83,6 +83,11 @@ impl Wall {
     }
 }
 
+/// A wall each pixel of which covers `covers` of its picture's, each way.
+pub(super) fn covering(covers: f64) -> Colour {
+    Colour::Tiled(tiled_words(Wall { covers: [covers; 2], ..STILL }.words()).expect("a wall"))
+}
+
 fn made(wall: &Wall, picture: impl Fn(i32, i32) -> u32) -> Vec<u32> {
     let law = tiled_words(wall.words()).expect("a wall");
     held(&chained(tiles(&picture), &[Op::Colour(Colour::Tiled(law))]).expect("chain"))

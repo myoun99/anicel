@@ -14,11 +14,11 @@
 //! it reads past ([`Edge::kept`]). What it puts outside the ask is no
 //! picture's: only the ask is right.
 
-use super::{Against, Chained, Op, Put, live};
+use super::{Against, Chained, Op, Put, hands_on, last_against, live};
 use crate::kernels::effects::MATRIX_WORDS;
 use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::blur::ways::{Blur, Spread};
-use crate::kernels::effects::blur::{Edge, TileRect};
+use crate::kernels::effects::blur::{Edge, Hands, TileRect};
 
 /// Pixels, [left, top, right, bottom): at least one.
 pub(crate) type Pixels = [i32; 4];
@@ -58,15 +58,17 @@ impl<'a> Chained<'a> {
     /// What of it runs to put the pixels `asked` of it: none where it puts
     /// none of them, and so none of it is to run.
     ///
-    /// Whole, whatever part is asked: one a hold keeps — what it keeps is
+    /// Whole, whatever part is asked: one its hold `keeps` — what it keeps is
     /// laid for asks to come —, and one with an op whose tiles are the whole
     /// rectangle's ([`Op::runs_whole`]). One that keeps what it reads for a
     /// step run apart runs though nothing of it is asked: the host waits for
-    /// what it reads ([`Op::Read`]).
-    pub(crate) fn asked(&self, asked: Option<Pixels>) -> Option<Part<'a>> {
+    /// what it reads ([`Op::Read`]). One its hold does not keep runs as if
+    /// none were named.
+    pub(crate) fn asked(&self, asked: Option<Pixels>, keeps: bool) -> Option<Part<'a>> {
         let (ops, whole) = (live(&self.ops), self.rect.pixels());
         let waited = ops.iter().any(|op| matches!(op, Op::Read { .. }));
-        let in_part = self.held.is_none() && !ops.iter().any(Op::runs_whole);
+        let held = self.held.filter(|_| keeps);
+        let in_part = held.is_none() && !ops.iter().any(Op::runs_whole);
         let asked = match asked.and_then(|asked| common(asked, whole)) {
             None if !waited => return None,
             Some(asked) if in_part => asked,
@@ -80,8 +82,32 @@ impl<'a> Chained<'a> {
             let run = rect.pixels();
             ops.iter().zip(&needs[1..]).map(|(op, &puts)| op.cut(puts, run)).collect()
         };
-        Some(Part { chained: Chained { ops, rect, held: self.held }, whole: self.rect, reads: needs[0] })
+        Some(Part { chained: Chained { ops, rect, held }, whole: self.rect, reads: needs[0] })
     }
+
+    /// The tiles the buffers it runs by take at once, at most: what it runs
+    /// on and what it puts among them ([`at_once`]).
+    pub(crate) fn holds(&self) -> u64 {
+        self.rect.tiles() * at_once(live(&self.ops))
+    }
+}
+
+/// How many tiles' bytes a chain of `ops` holds at once, at most, for each
+/// tile it runs over (`Chain::run`): the tiles it was handed; what an op
+/// takes of the one before it and what it puts — a plane twice a tile's —,
+/// with what an op before was handed that one yet to run lays against; and
+/// what the op that goes by the most between the two does. ⛔Not the most of
+/// any one op's: what one lets go of is a spare of a size of its own, and
+/// serves the next only where it is as large. ⚠️Not what is handed to it
+/// beside its tiles, a map's.
+fn at_once(ops: &[Op]) -> u64 {
+    let tiles = |hands: &Hands| if *hands == Hands::Plane { 2 } else { 1 };
+    let puts = hands_on(ops, true);
+    let takes = |at: usize| at.checked_sub(1).map_or(0, |before| tiles(&puts[before]));
+    let held = |at: usize| (1..at).filter(|&of| last_against(ops, of) >= Some(at)).map(takes).sum::<u64>();
+    let handed = (0..ops.len()).map(|at| takes(at) + tiles(&puts[at]) + held(at)).max();
+    let between = ops.iter().map(Op::between).max();
+    1 + handed.unwrap_or(0) + between.unwrap_or(0)
 }
 
 /// What of what each of `ops` is handed is read for the pixels `asked` of
@@ -124,6 +150,24 @@ impl<'a> Op<'a> {
             | Op::Mosaic(_)
             | Op::Line { .. }
             | Op::Put(Put::Landed(_)) => false,
+        }
+    }
+
+    /// The tiles' bytes its kernel holds between its passes for each tile
+    /// it puts: a plane its next pass reads, two in turn where it goes three
+    /// times or more (`effects::blur`'s `run`) — of a lens blur the sums of
+    /// its rows, two words a channel.
+    fn between(&self) -> u64 {
+        let planes = |passes: usize| 2 * passes.saturating_sub(1).min(2) as u64;
+        match self {
+            Op::Gaussian(blur) => planes(blur.reads().0.len()),
+            Op::Boxes(blur) => planes(blur.reads().0.len()),
+            Op::Extremes(blur) => planes(blur.reads().0.len()),
+            Op::Line { passes, .. } => planes(passes.len()),
+            Op::Mosaic(_) => planes(4),
+            Op::Lens { .. } => 8,
+            Op::Colour(_) | Op::Glow { .. } | Op::Matte { .. } | Op::Keys(_) => 0,
+            Op::Read { .. } | Op::Put(_) | Op::Held | Op::Mix { .. } => 0,
         }
     }
 

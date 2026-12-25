@@ -21,7 +21,7 @@ mod tests;
 
 use std::marker::PhantomData;
 
-use super::{Dispatch, Edge, Hands, Held, TileRect, bands, run, words_buffer};
+use super::{Dispatch, Edge, Hands, Held, Spends, TileRect, bands, run, words_buffer};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
@@ -50,6 +50,9 @@ pub(crate) trait Spread: Copy + std::fmt::Debug {
 
     /// The workgroups a pass of its kernel takes.
     fn groups(pass: &Pass) -> (u32, u32);
+
+    /// What a workgroup of a pass that reads so spends.
+    fn spends(reads: &Reads) -> Spends;
 
     /// The way it goes once more over what its blur made, both ways gone —
     /// none where it goes once.
@@ -82,7 +85,7 @@ impl<W: Spread> Blur<W> {
     /// What it sums by, pass by pass: the rows' along it, then the columns'
     /// down it — and both once more where its ways go again —, and the words
     /// of them all.
-    pub(super) fn reads(&self) -> (Vec<Reads>, Vec<u32>) {
+    pub(crate) fn reads(&self) -> (Vec<Reads>, Vec<u32>) {
         let (mut reads, mut words) = (Vec::new(), Vec::new());
         let mut ways = Some((self.across, self.down));
         while let Some((across, down)) = ways {
@@ -163,6 +166,7 @@ impl Pass {
             to: self.to,
             words: self.words(),
             groups: W::groups(self),
+            spends: W::spends(&self.reads),
         }
     }
 }

@@ -58,7 +58,8 @@ fn law_laid(shown: vec4<u32>) -> vec4<u32> {
 }
 
 @compute @workgroup_size(8, 8)
-fn colour_run(@builtin(global_invocation_id) id: vec3<u32>) {
+fn colour_run(@builtin(global_invocation_id) here: vec3<u32>) {
+  let id = held_id(here);
   if (id.x >= held.grid_columns * TILE_SIDE || id.y >= held.grid_rows * TILE_SIDE) {
     return;
   }

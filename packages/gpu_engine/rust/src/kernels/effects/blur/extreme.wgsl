@@ -26,7 +26,8 @@ fn extreme_tap(line: i32, p: i32) -> vec4<u32> {
 }
 
 @compute @workgroup_size(8, 8, 1)
-fn extreme_run(@builtin(global_invocation_id) id: vec3<u32>) {
+fn extreme_run(@builtin(global_invocation_id) here: vec3<u32>) {
+  let id = held_id(here);
   let p = way_.first + i32(id.x);
   let line = way_.line_first + i32(id.y);
   if (p >= way_.end || line >= way_.line_end) {

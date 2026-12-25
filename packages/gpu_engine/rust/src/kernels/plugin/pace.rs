@@ -225,6 +225,12 @@ pub(crate) struct Pace {
 }
 
 impl Pace {
+    /// What a device is taken to spend till its own is measured
+    /// ([`Pace::known`]): the slowest met. 🔬The Galaxy Tab S9 Ultra lays
+    /// 512 steps over a tile at their dearest, 4,000 charges a pixel of
+    /// each, in some 150 ms (composite/mod.rs's `UNTOLD_STEPS`, 2026-12-19).
+    pub(crate) const UNTOLD: Self = Self { lane: 0.0, pixel: 4.5e-12 };
+
     /// The engine's, measured at the first ask — the app's where it makes
     /// the effect chains ready (`gpu_engine_composite_chains` has why).
     pub(crate) fn of(engine: &Engine) -> Option<Self> {

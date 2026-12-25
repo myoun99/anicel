@@ -11,7 +11,7 @@ use super::placed::{
     PLACED_WGSL, POLAR_WGSL, Placed, Polar, ROWS_WGSL, Rows, TILED_WGSL, TILED_WORDS, paper_of, placed_words,
     polar_words, rows_words, tiled_words,
 };
-use super::{Dispatch, GROUP, Hands, TileRect, compile, run};
+use super::{Dispatch, GROUP, Hands, LAW_READS, Spends, TileRect, compile, run};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
@@ -149,6 +149,19 @@ impl Colour {
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
+    }
+
+    /// How many pixels it reads to put one, at most ([`Spends`]): what lays
+    /// a picture smaller takes the mean of so many places, eight a side the
+    /// most, between the four pixels round each.
+    fn reads_a_pixel(&self) -> u32 {
+        const PLACES: u32 = 8 * 8;
+        match self {
+            Self::Placed(_) => 4 * PLACES,
+            Self::Rows(rows) => 2 * 4 << (2 * rows.words[4]),
+            Self::Tiled(_) => PLACES,
+            _ => LAW_READS,
+        }
     }
 
     /// The pixels of what it is handed that it reads to put `put`: those —
@@ -315,6 +328,7 @@ impl ColourPass {
             to: hands[1].held(rect),
             words,
             groups: (rect.columns * per_tile, rect.rows * per_tile),
+            spends: Spends::square(colour.reads_a_pixel()),
         };
         let (room, more): (_, Vec<_>) = (room(engine), table.iter().collect());
         run(engine, &self.0[kernel], (tiles, rect, hands), (0, room), &[dispatch], (&more, None))

@@ -7,7 +7,7 @@
 mod tests;
 
 use super::ways::{Pass, Reads, Spread, WAY_WGSL, WayBlur};
-use super::{GROUP, compile};
+use super::{GROUP, Spends, compile};
 use crate::device::Engine;
 use crate::fail;
 
@@ -69,6 +69,10 @@ impl Spread for ExtremeWay {
     fn groups(pass: &Pass) -> (u32, u32) {
         let [along, lines] = [pass.along, pass.lines].map(|[first, end]| ((end - first) as u32).div_ceil(GROUP));
         (along, lines)
+    }
+
+    fn spends(reads: &Reads) -> Spends {
+        Spends::square(2 * reads.each_side + 1)
     }
 
     fn again(&self) -> Option<Self> {

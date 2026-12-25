@@ -154,8 +154,8 @@ fn glow_laid(light: GlowLight, picture: vec4<u32>) -> vec4<u32> {
 }
 
 @compute @workgroup_size(8, 8)
-fn glow_run(@builtin(global_invocation_id) id: vec3<u32>) {
-  let place = vec2<u32>(glow.from_x, glow.from_y) + id.xy;
+fn glow_run(@builtin(global_invocation_id) here: vec3<u32>) {
+  let place = vec2<u32>(glow.from_x, glow.from_y) + held_id(here).xy;
   if (!put_in_grid(place)) {
     return;
   }

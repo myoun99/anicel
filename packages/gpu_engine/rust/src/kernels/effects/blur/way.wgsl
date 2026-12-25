@@ -33,16 +33,16 @@ struct WayPass {
 // Whether the pass reads anything at `p` along `line`: past the picture
 // nothing, where its edge has it so.
 //
-// 🚨WHAT IT ANSWERS IS SELECTED BY, NEVER BRANCHED ON, AND IT HAS NO `&&`
-// AND NO `||` ITSELF, which are branches too (board
-// a-box-blur-and-minimax-lay-wrong-pixels-on-the-galaxy, 검증/메인PC
-// 12-25): a tap that left at once where there was nothing to read — `if
-// (!way_reads(line, p)) { return vec4<u32>(0u); }` — read nothing for the
-// rest of its loop on the Galaxy Tab's Adreno once its loop's first turn
-// had left so, inside the picture as well: a box of a part of a pixel lost
-// the pixel before it all along the run a line begins with. The pixel is
-// read whatever this says (`way_place` has one to read), and set aside.
-// `ways_tests.rs` reads this file for the branch.
+// 🚨IT HAS NO `&&` AND NO `||`, AND WHAT IT ANSWERS IS SELECTED BY, NEVER
+// BRANCHED ON (board a-box-blur-and-minimax-lay-wrong-pixels-on-the-galaxy,
+// 검증/메인PC 12-25): once the first turn of a tap's loop had found nothing
+// to read, the Galaxy Tab's Adreno read nothing for the rest of it, inside
+// the picture as well — a box of a part of a pixel lost the pixel before it
+// all along the run a line begins with. It is the short circuits, asked in
+// the loop, that it goes wrong by: `&` and `|` in their stead alone, the
+// tap still leaving at once where this says so, had every pixel right. That
+// branch went with them, a tap's cost being the same either way.
+// `ways_tests.rs` reads this file for both.
 fn way_reads(line: i32, p: i32) -> bool {
   let at = vec2<i32>(p, line);
   let first = vec2<i32>(way_.edge_first, way_.cross_first);
@@ -53,7 +53,8 @@ fn way_reads(line: i32, p: i32) -> bool {
 // Where the pixel the pass reads at `p` along `line` lies: past the picture,
 // as its edge has it (edge.wgsl) — the nearest inside where that is nothing,
 // which a pass's source holds as it does where that repeats (ways.rs's
-// `read`).
+// `read`). ⚠️No test tells that from `p` itself where nothing is read
+// past: a pixel its source has none of reads clear, and is set aside.
 fn way_place(line: i32, p: i32) -> vec2<i32> {
   let edge = select(way_.edge, EDGE_REPEAT, way_.edge == EDGE_NOTHING);
   let at = edge_at(p, way_.edge_first, way_.edge_end, edge);

@@ -25,7 +25,9 @@ mod tests;
 
 use std::collections::BTreeMap;
 
-use super::{Dispatch, Edge, GROUP, Hands, Held, TileRect, bands, compile_unzeroed, run, words_buffer};
+use super::{
+    Dispatch, Edge, GROUP, Hands, Held, Spends, TileRect, bands, compile_unzeroed, run, words_buffer,
+};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
@@ -294,6 +296,8 @@ impl LineBlur {
                     to: if k + 1 == puts.len() { hands[1].held(rect) } else { plane_of(*put) },
                     words: [&words[..], &[put[0] as u32, put[1] as u32]].concat(),
                     groups: (width.div_ceil(GROUP), ((put[1] - put[0]) as u32).div_ceil(GROUP)),
+                    // Each tap mixes the four pixels round where it falls.
+                    spends: Spends::square(4 * passes[k].taps),
                 });
             }
         }
