@@ -1274,6 +1274,10 @@ fn a_button_s_datum_takes_its_own_message_s_batch_not_a_move_s_that_ended_there(
         let before = now() - 1;
         crate::points_win::hear(window.0, WM_MOUSEMOVE, WPARAM(0), there);
         assert_eq!(take(before), None, "{message:#x}: the move is told when it is written");
+        // One message takes the window longer than the clock's one step; two
+        // written here may be told at one, and the earlier is its (`Book::take`).
+        let written = now();
+        while now() == written {}
         crate::points_win::hear(window.0, message, WPARAM(0), there);
         assert_eq!(take(now()), Some(vec![]), "{message:#x}: its own, of no point");
         assert_eq!(take(now()), None, "{message:#x}: and the move's is gone");
