@@ -21,6 +21,11 @@ import '../../helpers/project_scratch_folder.dart';
 void main() {
   tearDown(QaVideoDecoder.instance.close);
 
+  // Its pictures told apart by their luma, each named as this app names
+  // them — and so written with no GPU (`writeEncodedMovie`'s `colours`).
+  const ours = (primaries: 6, transfer: 1, matrix: 6, range: 0);
+  int greyOf(int picture) => (encodedMovieLumaOf(picture) - 16) * 255 ~/ 219;
+
   const noPull = (numerator: 1, denominator: 1);
   const pulled = (numerator: 1001, denominator: 1000);
   const ntsc24 = ProjectFrameRate.ntsc(24);
@@ -41,12 +46,11 @@ void main() {
       deleteAfterSessionEnds(directory);
       final path = '${directory.path}${Platform.pathSeparator}movie.mp4';
       const pictures = 11;
-      int redOf(int picture) => 20 + picture * 20;
       if (!await writeEncodedMovie(
         path,
         frames: pictures,
         fps: (numerator: movie.numerator, denominator: movie.denominator),
-        picture: (frame, _) => (red: redOf(frame), green: 0, blue: 0),
+        colours: ours,
       )) {
         return;
       }
@@ -60,12 +64,12 @@ void main() {
 
       expect(clock.projectFramesCovering(document.info.frameCount), pictures);
       for (var frame = 0; frame < pictures; frame += 1) {
-        final red = decoder.frameOf(document, clock.movieFrameAt(frame))![0];
+        final grey = decoder.frameOf(document, clock.movieFrameAt(frame))![0];
         expect(
-          (red - redOf(frame)).abs(),
-          lessThan(10),
-          reason: 'frame $frame shows a red of $red, not its picture\'s '
-              '${redOf(frame)}',
+          (grey - greyOf(frame)).abs(),
+          lessThan(6),
+          reason: 'frame $frame shows a grey of $grey, not its picture\'s '
+              '${greyOf(frame)}',
         );
       }
     });

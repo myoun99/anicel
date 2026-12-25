@@ -486,7 +486,7 @@ mod tests {
                 for count in [told_apart, 240, 7200].into_iter().filter(|&count| count >= told_apart) {
                     let times = table(scale, rate, count, nearest);
                     let (num, den) = rate_of(scale as u32, &times).expect("a rate");
-                    assert_eq!((i64::from(num), i64::from(den)), rate, "{count} pictures in {scale}ths, nearest: {nearest}");
+                    assert_eq!((i64::from(num), i64::from(den)), rate, "{count} in {scale}ths, nearest: {nearest}");
                 }
             }
         }
