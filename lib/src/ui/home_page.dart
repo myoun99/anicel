@@ -799,16 +799,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     GestureBinding.instance.pointerRouter.addGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.addHandler(_warmerHand.heardKey);
     HardwareKeyboard.instance.addHandler(_handAtRest.heardKey);
-    EngineRefusals.told.addListener(_sayWhatTheEngineRefused);
-    EngineRefusals.openedAnother.addListener(_sayTheDeviceStartedAgain);
-    LostScreen.went.addListener(_keepTheWorkOfALostScreen);
+    for (final (said, hear) in _saidOfTheDevice) {
+      said.addListener(hear);
+    }
     // Gone before this shell listened — a reset during the launch.
     scheduleMicrotask(_keepTheWorkOfALostScreen);
-    RasterWatch.stood.addListener(_noteTheRasterStood);
-    ScreenCanary.notSaid.addListener(_noteThePixelNotSaid);
-    LostScreen.stoodAgain.addListener(_noteTheScreenStoodAgain);
-    BakedWords.instance.bakedAgain.addListener(_noteTheWordsBakedAgain);
-    appEngineGetsReady.addListener(_waitForTheEngineBehindTheWindow);
     // A launch is held from before its first frame. `runApp` builds the
     // tree, then draws it: asked between the two — a microtask of that
     // build — the window is in the first frame. ⛔A post-frame callback
@@ -1323,6 +1318,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  /// What is said of the screen, the graphics device and the engine, and
+  /// what this shell does of each — heard while it stands.
+  late final List<(Listenable, VoidCallback)> _saidOfTheDevice = [
+    (EngineRefusals.told, _sayWhatTheEngineRefused),
+    (EngineRefusals.openedAnother, _sayTheDeviceStartedAgain),
+    (LostScreen.went, _keepTheWorkOfALostScreen),
+    (RasterWatch.stood, _noteTheRasterStood),
+    (ScreenCanary.notSaid, _noteThePixelNotSaid),
+    (LostScreen.stoodAgain, _noteTheScreenStoodAgain),
+    (BakedWords.instance.bakedAgain, _noteTheWordsBakedAgain),
+    (appEngineGetsReady, _waitForTheEngineBehindTheWindow),
+  ];
+
   /// A job the graphics device refused, said in the common window — once a
   /// cause ([EngineRefusals]), over whichever project is on screen: the
   /// device is every project's.
@@ -1488,14 +1496,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.removeHandler(_warmerHand.heardKey);
     HardwareKeyboard.instance.removeHandler(_handAtRest.heardKey);
-    EngineRefusals.told.removeListener(_sayWhatTheEngineRefused);
-    EngineRefusals.openedAnother.removeListener(_sayTheDeviceStartedAgain);
-    LostScreen.went.removeListener(_keepTheWorkOfALostScreen);
-    RasterWatch.stood.removeListener(_noteTheRasterStood);
-    ScreenCanary.notSaid.removeListener(_noteThePixelNotSaid);
-    LostScreen.stoodAgain.removeListener(_noteTheScreenStoodAgain);
-    BakedWords.instance.bakedAgain.removeListener(_noteTheWordsBakedAgain);
-    appEngineGetsReady.removeListener(_waitForTheEngineBehindTheWindow);
+    for (final (said, hear) in _saidOfTheDevice) {
+      said.removeListener(hear);
+    }
     _cursorOwner.dispose();
     _autosaveClock.dispose();
     _handAtRest.dispose();
