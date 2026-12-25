@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/native/app_stands.dart';
+import 'package:anicel/src/native/qa_display_timing.dart';
 import 'package:anicel/src/services/diagnostics/kept_log.dart';
 import 'package:anicel/src/ui/held_pointer.dart';
 import 'package:anicel/src/ui/stand_watch.dart';
@@ -20,6 +21,7 @@ import '../helpers/settle_async.dart';
 void main() {
   final beats = <bool>[];
   String? told;
+  final screen = _Screen();
 
   File log() => File(standLog.path);
   File jobs() => File(longJobLog.path);
@@ -34,6 +36,8 @@ void main() {
   setUp(() {
     beats.clear();
     told = null;
+    screen.age = 0;
+    StandWatch.display = () => screen;
     AppStands.debugBeat = ({required more}) {
       beats.add(more);
       final now = told;
@@ -182,7 +186,7 @@ void main() {
     StandWatch.drawn([frame(begun: 50, build: 50, queue: 50, raster: 49)]);
     expect(await written(tester), isEmpty);
     StandWatch.drawn([
-      frame(raster: 200),
+      frame(raster: 196),
       frame(),
       frame(begun: 300),
       frame(queue: 400),
@@ -192,7 +196,7 @@ void main() {
     expect(lines, hasLength(5));
     expect(
       lines[2],
-      endsWith('begun after 0 ms build 4 ms raster 200 ms of 204 ms'),
+      endsWith('begun after 0 ms build 4 ms raster 196 ms of 200 ms'),
     );
     expect(
       lines[3],
@@ -223,7 +227,53 @@ void main() {
     expect(lines.last, 'for 300 ms');
     await frameAfter(3);
     expect(await written(tester), lines);
+
+    // None asked for is none waited for, and frames that come one after
+    // another are no one frame's wait.
+    await tester.pump(StandWatch.every * 8);
+    for (var frame = 0; frame < 8; frame += 1) {
+      SchedulerBinding.instance.scheduleFrame();
+      await tester.pump(StandWatch.every);
+    }
+    await tester.pump(StandWatch.every);
+    expect(await written(tester), lines);
     await handGone(tester);
+  });
+
+  testWidgets('a screen that had no beat is written once they come again, '
+      'one a frame late is not', (tester) async {
+    Future<void> looked(int age) {
+      screen.age = age;
+      return tester.pump(StandWatch.every);
+    }
+
+    StandWatch.heard(const PointerHoverEvent());
+    await looked(-7);
+    await looked(99);
+    await looked(3);
+    expect(await written(tester), isEmpty);
+    await looked(100);
+    await looked(150);
+    screen.says = false;
+    await looked(3);
+    expect(await written(tester), isEmpty, reason: 'it does not say');
+    screen.says = true;
+    await looked(3);
+    final lines = await written(tester);
+    expect(lines.first, endsWith('the screen had no beat'));
+    expect(lines.last, 'for 150 ms');
+    await looked(4);
+    expect(await written(tester), lines);
+    await looked(100);
+    await looked(4);
+    expect((await written(tester)).last, 'for 100 ms');
+    await handGone(tester);
+  });
+
+  test('the screen\'s beats are the engine\'s word of them', () {
+    StandWatch.debugForget();
+    expect(StandWatch.display(), same(QaDisplayTiming.instance));
+    expect(StandWatch.display(), Platform.isWindows ? isNotNull : isNull);
   });
 
   testWidgets('a cursor that stood under a held pen or mouse is written, '
@@ -333,4 +383,29 @@ void main() {
     expect(lines.last, 'for 1000 ms');
     await handGone(tester);
   });
+}
+
+/// A screen whose last beat was [age] ms ago.
+class _Screen implements DisplayTiming {
+  int age = 0;
+  bool says = true;
+
+  @override
+  int get nowMicros => 5000000;
+
+  @override
+  VblankGrid? vblankGrid() => says
+      ? (
+          vblankMicros: 0,
+          periodMicros: 6944.4,
+          composedVblankMicros: nowMicros - age * 1000,
+          composedEveryMicros: 6944.4,
+        )
+      : null;
+
+  @override
+  void waitUntil(int micros) {}
+
+  @override
+  bool composeEveryVblank({required bool on}) => false;
 }

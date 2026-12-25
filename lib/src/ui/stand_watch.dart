@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../core/build_stamp.dart';
 import '../native/app_stands.dart';
+import '../native/qa_display_timing.dart';
 import '../services/diagnostics/kept_log.dart';
 import 'held_pointer.dart';
 
@@ -32,7 +33,9 @@ import 'held_pointer.dart';
 /// screen has no beat of its own here — or was asked for that long and not
 /// begun, which the engine has no word of. And the system's cursor and a pen
 /// or a mouse held down, where one stood while the other went
-/// ([HeldPointer]).
+/// ([HeldPointer]) — and the screen itself, where the compositor said of no
+/// beat of it for as long: a cursor whose place went on is not seen to go
+/// there.
 ///
 /// ONLY IN A BUILD NOBODY STAMPED, ON WINDOWS ([install]): one made on this
 /// machine, for the hands that found it. A release build carries it asleep
@@ -67,6 +70,16 @@ abstract final class StandWatch {
   /// one begun last.
   static int _waited = 0;
   static Duration _begun = Duration.zero;
+
+  /// What tells the screen's beats: the engine's own word of the
+  /// compositor's, or a test's.
+  @visibleForTesting
+  static DisplayTiming? Function() display = _ownDisplay;
+  static DisplayTiming? _ownDisplay() => QaDisplayTiming.instance;
+
+  /// How old the screen's last beat was as it was looked at last — zero
+  /// while they come.
+  static Duration _screenStood = Duration.zero;
 
   /// The pen or the mouse held down — null while none is.
   static HeldPointer? _held;
@@ -145,6 +158,7 @@ abstract final class StandWatch {
   static void _turn(Timer beats) {
     _held?.looked();
     _lookAtTheFrame();
+    _lookAtTheScreen();
     _quiet += 1;
     final more = every * _quiet < rest;
     if (!more) {
@@ -172,6 +186,24 @@ abstract final class StandWatch {
     _waited = 0;
   }
 
+  /// Whether the screen's beats come, by the compositor's word.
+  static void _lookAtTheScreen() {
+    final timing = display();
+    final beat = timing?.vblankGrid()?.composedVblankMicros;
+    if (timing == null || beat == null) {
+      return;
+    }
+    final age = Duration(microseconds: timing.nowMicros - beat);
+    if (age >= HeldPointer.longStand) {
+      _screenStood = age;
+    } else if (_screenStood > Duration.zero) {
+      _write('the screen had no beat', [
+        'for ${_screenStood.inMilliseconds} ms',
+      ]);
+      _screenStood = Duration.zero;
+    }
+  }
+
   static void _beat({required bool more}) {
     final told = AppStands.beat(more: more);
     if (told != null) {
@@ -194,5 +226,7 @@ abstract final class StandWatch {
     _waited = 0;
     _begun = Duration.zero;
     _held = null;
+    display = _ownDisplay;
+    _screenStood = Duration.zero;
   }
 }
