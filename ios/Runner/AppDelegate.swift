@@ -1025,8 +1025,9 @@ final class OsClipboardWire: NSObject {
   }
 }
 
-/// The app's Flutter view controller, subclassed for one reason: to give
-/// up the home indicator.
+/// The app's Flutter view controller, subclassed for what UIKit asks a view
+/// controller alone: the home indicator, the screen's edges, the touches as
+/// they land — and what the Pencil may write in.
 ///
 /// `SystemChrome.setEnabledSystemUIMode(.immersiveSticky)` hides the status
 /// bar on iOS but cannot touch the home indicator — that answer belongs to
@@ -1054,6 +1055,46 @@ class AnicelViewController: FlutterViewController {
     setFlutterViewDidRenderCallback {
       (UIApplication.shared.delegate as? AppDelegate)?.handedFiles.firstFrame()
     }
+    thePencilWritesInTheFieldInHandAlone()
+  }
+
+  /// The Pencil is a pen on this screen, and handwriting only in the field
+  /// being typed in.
+  ///
+  /// iPadOS reads the Pencil as handwriting (Scribble) wherever a view says
+  /// it may, and quick marks of a Pencil it so reads do not all reach the
+  /// app: web canvases lose whole strokes till Scribble is turned off
+  /// (WebKit 217430, Excalidraw 3955), a UIKit canvas lost its Pencil's
+  /// touches till it said where writing may begin (egoist/mygo 3134, seen
+  /// on an iPad Pro). Flutter says it may anywhere: its text input plugin
+  /// puts a UIIndirectScribbleInteraction on this whole view, which asks
+  /// Dart at a Pencil's touch whether a text field lies near
+  /// (`setUpIndirectScribbleInteraction`) — on the canvas and on every
+  /// button.
+  ///
+  /// So that one is taken off, and a drawing app's own answer is given in
+  /// its place (Apple, WWDC 2020 10106: a canvas suppresses Scribble by
+  /// `scribbleInteraction(_:shouldBeginAt:)`). ⚠️What it costs: a field is
+  /// tapped before it is written in — the Pencil written straight into one
+  /// not open yet writes nothing.
+  ///
+  /// ⛔Not what makes the Pencil's quick presses late on the iPad (board
+  /// F-748), which this was written for: with Scribble off in Settings they
+  /// were as late (유저 2026-12-25, 「손글씨끄고 연타해도 똑같았어」). Kept by
+  /// the user's word the same day: 「우리가 한 고침은 의미있다고 생각해서
+  /// 냅둬도 괜찮을거같은데」.
+  ///
+  /// UNVERIFIED-ON-DEVICE like the rest of this file.
+  private func thePencilWritesInTheFieldInHandAlone() {
+    // By name: the class is generic over its delegate, and Flutter's is not
+    // ours to name.
+    if let huntsForFields = NSClassFromString("UIIndirectScribbleInteraction") {
+      for interaction in view.interactions
+      where interaction.isKind(of: huntsForFields) {
+        view.removeInteraction(interaction)
+      }
+    }
+    view.addInteraction(UIScribbleInteraction(delegate: self))
   }
 
   override var prefersHomeIndicatorAutoHidden: Bool {
@@ -1159,5 +1200,27 @@ class AnicelViewController: FlutterViewController {
     _ = Self.penLedger?.perform(
       NSSelectorFromString("updateTouches:"), with: touches)
     super.touchesEstimatedPropertiesUpdated(touches)
+  }
+}
+
+extension AnicelViewController: UIScribbleInteractionDelegate {
+  /// Whether the Pencil landing at [location] may be read as handwriting:
+  /// in the field being typed in, whose view Flutter lays over it
+  /// (`FlutterTextInputPlugin.setEditableSizeAndTransform`), and nowhere
+  /// else.
+  func scribbleInteraction(
+    _ interaction: UIScribbleInteraction, shouldBeginAt location: CGPoint
+  ) -> Bool {
+    guard let field = Self.fieldInHand(within: view) else { return false }
+    return field.convert(field.bounds, to: view).contains(location)
+  }
+
+  /// The text field that holds the keyboard, if one within [view] does.
+  private static func fieldInHand(within view: UIView) -> UIView? {
+    if view.isFirstResponder && view is UITextInput { return view }
+    for inner in view.subviews {
+      if let field = fieldInHand(within: inner) { return field }
+    }
+    return nil
   }
 }
