@@ -6,6 +6,7 @@ import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/input/hand_at_rest.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:flutter/material.dart';
@@ -36,7 +37,8 @@ void main() {
     deleteTempQuietly(folder);
   });
 
-  /// A tick of the clock, and the save it began let run to its end.
+  /// A tick of the clock, the save it began let run to its end, and the
+  /// hand at rest: what the clock says waits for it.
   Future<void> aTickSaves(
     WidgetTester tester,
     EditorSessionManager session,
@@ -54,6 +56,7 @@ void main() {
         return restAt > 20;
       }, beat: const Duration(milliseconds: 5));
     });
+    await tester.pump(HandAtRest.rest);
     await tester.pump();
   }
 
