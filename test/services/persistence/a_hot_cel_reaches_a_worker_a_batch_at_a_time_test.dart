@@ -327,6 +327,16 @@ void main() {
       expect(counted.givenBack, 1);
       expect(QaCelPress.debugHeld, 0);
     });
+
+    test('and so does one refused to a blob made here', () {
+      EngineTileLedger.debugBeforeRead = (_) => throw GpuReadFailed('lost');
+
+      expect(
+        () => AnicelCelBlob.ofSurface(key, surfaceOf(seeded(2))),
+        throwsA(isA<GpuReadFailed>()),
+      );
+      expect(QaCelPress.debugHeld, 0);
+    });
   });
 
   group('on a real worker', () {

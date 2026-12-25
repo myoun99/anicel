@@ -71,6 +71,21 @@ void main() {
     expect(cooled().codec, anicelCodecZstd);
   });
 
+  test('a payload longer than what crosses to the engine at once comes back '
+      'whole, by either codec', () {
+    final bytes = Uint8List((5 << 19) + 3);
+    for (var at = 0; at < bytes.length; at += 1) {
+      bytes[at] = (at >> 9) ^ (at * 7);
+    }
+    addTearDown(() => QaCelCompressor.debugForceRefusal = false);
+    for (final refused in [false, true]) {
+      QaCelCompressor.debugForceRefusal = refused;
+      final packed = compressAnicelPayload(bytes);
+      expect(packed.codec, refused ? anicelCodecDeflate : anicelCodecZstd);
+      expect(decompressAnicelPayload(packed.codec, packed.bytes), bytes);
+    }
+  });
+
   /// The other half of the contract. ↩️「without an engine」 until the
   /// connection round: a refusal is what is left of that world.
   group('where zstd refuses', () {
