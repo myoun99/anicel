@@ -28,9 +28,8 @@ bool pointerIsStillOn(BuildContext context, Offset globalPosition) =>
 /// [pointerIsStillOn], asked of the box itself — for a claim that IS its
 /// box ([PressClaim]) and has no context to find one by.
 ///
-/// A control pressed on less than its box — a strip's button, on its circle
-/// — says so itself ([PressClaim.holdsPress]), and what is off that is off
-/// it.
+/// Its own box says where it is pressed ([PressClaim.holdsPress]): an icon
+/// button on the circle one sees, and what is off that is off it.
 bool pointerIsStillOnBox(RenderBox? box, Offset globalPosition) {
   if (box == null || !box.hasSize) {
     return false;

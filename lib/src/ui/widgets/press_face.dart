@@ -257,16 +257,21 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
     }
   }
 
-  /// The shape it is pressed on, where that is not its whole box
-  /// (`AppIconButtonMetrics.pressedOnItsShape`) — the one [stateLayer] fills,
-  /// so what one sees and what one presses cannot come apart.
-  @protected
-  ShapeBorder? get pressedShape => null;
-
+  /// It is pressed on the shape [stateLayer] fills — what one sees and what
+  /// one presses cannot come apart — and on its whole box where it lays
+  /// none.
+  ///
+  /// 🗣️유저 2026-12-25: 「버튼 자체를 인식 자체를 원으로」 · 「눌리는자리도
+  /// 원으로 하라고」 — every icon button's, large and small. The corners of
+  /// its box are what it stands on: a drag there scrolls that, a tap does
+  /// nothing. ↩️From 12-24 a bar gave the ground round its small buttons to
+  /// them (F-748, zoom presses swallowed on an iPad); 「씹힌다는건 렉걸려서
+  /// 동작이 매끄럽게 바로되지 않는단거지 눌리는범위 얘기가아니야. 그런건
+  /// 건들지마」.
   @override
   bool holdsPress(Offset position) =>
       size.contains(position) &&
-      (pressedShape?.getOuterPath(Offset.zero & size).contains(position) ??
+      (stateLayer?.shape.getOuterPath(Offset.zero & size).contains(position) ??
           true);
 
   @override

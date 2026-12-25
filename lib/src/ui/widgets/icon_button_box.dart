@@ -36,16 +36,6 @@ abstract interface class AppIconButtonMetrics {
   /// and the colours alone turn over. ↩️From 08-28 a strip's ON was the
   /// glyph's ink, as it still is everywhere else.
   bool get fillsWhenOn;
-
-  /// Whether the button is pressed on the shape it draws, and not on the
-  /// corners of its box round it.
-  ///
-  /// 🗣️유저 2026-12-25: 「눌리는 자리까지 원으로 확실하게 통일하면
-  /// 좋을거같긴해」. The corners are the strip's: a drag there scrolls it, a
-  /// tap does nothing.
-  /// ⏳The small buttons keep the room F-748 gave them until the user says
-  /// (`a-lit-strip-button-is-told-at-a-glance-Q3`).
-  bool get pressedOnItsShape;
 }
 
 /// A box the parent already promised — the rails' 20–22px slots and the
@@ -80,9 +70,6 @@ class AppIconButtonBox implements AppIconButtonMetrics {
 
   @override
   bool get fillsWhenOn => false;
-
-  @override
-  bool get pressedOnItsShape => false;
 }
 
 /// ⛔A NEW TOKEN IS NOT A FREE MOVE. Adding one because a number is off by
@@ -105,7 +92,6 @@ enum AppIconButtonSize implements AppIconButtonMetrics {
     height: 42,
     iconSize: 20,
     fillsWhenOn: true,
-    pressedOnItsShape: true,
   ),
 
   /// Timeline lanes and the workspace chrome: a bar button with a smaller
@@ -126,7 +112,6 @@ enum AppIconButtonSize implements AppIconButtonMetrics {
     required this.height,
     required this.iconSize,
     this.fillsWhenOn = false,
-    this.pressedOnItsShape = false,
   });
 
   @override
@@ -139,8 +124,6 @@ enum AppIconButtonSize implements AppIconButtonMetrics {
   final double iconSize;
   @override
   final bool fillsWhenOn;
-  @override
-  final bool pressedOnItsShape;
 
   @override
   bool get parentOwnsBox => false;

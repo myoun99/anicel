@@ -375,7 +375,6 @@ class _AppIconButtonFaceState extends State<AppIconButtonFace>
         danger: widget.danger,
         isSelected: widget.isSelected,
       ),
-      pressedOnItsShape: widget.size.pressedOnItsShape,
       minWidth: box.minWidth,
       maxWidth: box.maxWidth,
       minHeight: box.height,
@@ -418,7 +417,6 @@ class IconButtonPressFace extends SingleChildRenderObjectWidget {
     required this.focus,
     required this.ink,
     required this.shape,
-    this.pressedOnItsShape = false,
     required this.minWidth,
     required this.maxWidth,
     required this.minHeight,
@@ -437,9 +435,6 @@ class IconButtonPressFace extends SingleChildRenderObjectWidget {
   final IconButtonFocus focus;
   final IconButtonInk ink;
   final ShapeBorder shape;
-
-  /// [AppIconButtonMetrics.pressedOnItsShape].
-  final bool pressedOnItsShape;
   final double minWidth;
   final double maxWidth;
 
@@ -473,7 +468,6 @@ class IconButtonPressFace extends SingleChildRenderObjectWidget {
     focus: focus,
     ink: ink,
     shape: shape,
-    pressedOnItsShape: pressedOnItsShape,
     ground: FaceGround.of(context),
     minWidth: minWidth,
     maxWidth: maxWidth,
@@ -495,7 +489,6 @@ final class IconButtonPressSpec implements FaceSpec<IconButtonPressSpec> {
     required this.focus,
     required this.ink,
     required this.shape,
-    required this.pressedOnItsShape,
     required this.ground,
     required this.minWidth,
     required this.maxWidth,
@@ -511,7 +504,6 @@ final class IconButtonPressSpec implements FaceSpec<IconButtonPressSpec> {
   final IconButtonFocus focus;
   final IconButtonInk ink;
   final ShapeBorder shape;
-  final bool pressedOnItsShape;
 
   /// The ground it stands on ([FaceGround]).
   final Color? ground;
@@ -557,7 +549,6 @@ final class IconButtonPressSpec implements FaceSpec<IconButtonPressSpec> {
   bool operator ==(Object other) =>
       other is IconButtonPressSpec &&
       paintsAs(other) &&
-      other.pressedOnItsShape == pressedOnItsShape &&
       other.focus == focus &&
       other.tooltip == tooltip &&
       other.onPressed == onPressed &&
@@ -571,7 +562,6 @@ final class IconButtonPressSpec implements FaceSpec<IconButtonPressSpec> {
     focus,
     ink,
     shape,
-    pressedOnItsShape,
     ground,
     minWidth,
     maxWidth,
@@ -627,10 +617,6 @@ class RenderIconButtonPressFace extends RenderShiftedBox
     ground: _spec.ground,
     fill: _spec.ink.fill,
   );
-
-  @override
-  ShapeBorder? get pressedShape =>
-      _spec.pressedOnItsShape ? _spec.shape : null;
 
   /// The state layer painted right now — for tests.
   @visibleForTesting

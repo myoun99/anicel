@@ -181,7 +181,6 @@ void main() {
             fillsWhenOn: true,
           ),
           shape: shape,
-          pressedOnItsShape: true,
           minWidth: 60,
           maxWidth: 60,
           minHeight: 30,
@@ -235,24 +234,52 @@ void main() {
     expect(ink.foreground(const {}), AppColors.danger);
   });
 
-  testWidgets('a button that is no strip\'s keeps its box, and says ON by its '
-      'ink', (tester) async {
-    var pressed = 0;
-    await pump(
-      tester,
-      child: AppIconButton(
-        keyValue: button.value,
-        tooltip: '',
-        icon: const Icon(Icons.brush),
-        isSelected: true,
-        onPressed: () => pressed += 1,
-      ),
-    );
-    expect(faceOf(tester).debugStateLayer!.color, isNull);
-    await tester.tapAt(
-      tester.getRect(find.byKey(button)).topLeft + const Offset(1, 1),
-    );
-    expect(pressed, 1);
+  group('a button that is no strip\'s', () {
+    for (final size in <AppIconButtonMetrics>[
+      ...AppIconButtonSize.values.where((size) => !size.fillsWhenOn),
+      const AppIconButtonBox(width: 20, height: 22, iconSize: 14),
+    ]) {
+      for (final outlined in [false, true]) {
+        final said = '${size.minWidth} by ${size.height}'
+            '${outlined ? ', its edge drawn' : ''}';
+        testWidgets('🚨$said: is pressed on what one sees of it, in the room '
+            'it has, and says ON by its ink', (tester) async {
+          var pressed = 0;
+          await pump(
+            tester,
+            child: AppIconButton(
+              keyValue: button.value,
+              tooltip: '',
+              size: size,
+              outlined: outlined,
+              icon: const Icon(Icons.brush),
+              isSelected: true,
+              onPressed: () => pressed += 1,
+            ),
+          );
+          final face = faceOf(tester);
+          expect(face.size.width, inInclusiveRange(size.minWidth, size.maxWidth));
+          expect(face.size.height, size.height);
+          expect(face.debugStateLayer!.color, isNot(AppColors.accent));
+          expect(
+            face.debugStateLayer!.shape,
+            outlined ? isNot(isA<CircleBorder>()) : isA<CircleBorder>(),
+          );
+          final seen = lit(face);
+          final box = tester.getRect(find.byKey(button));
+          for (var y = 0.5; y < box.height; y += 1) {
+            for (var x = 0.5; x < box.width; x += 1) {
+              final at = Offset(x, y);
+              expect(face.holdsPress(at), seen.contains(at), reason: '$at');
+            }
+          }
+          await tester.tapAt(box.topLeft + const Offset(0.5, 0.5));
+          expect(pressed, 0, reason: 'the corner is what it stands on');
+          await tester.tapAt(box.center);
+          expect(pressed, 1);
+        });
+      }
+    }
   });
 
   testWidgets('a strip\'s circles stand in one column, whatever cluster '

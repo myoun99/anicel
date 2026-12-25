@@ -494,7 +494,8 @@ void main() {
 
       final before = tool.value.size;
       final bar = tester.getRect(find.byKey(sizeBar));
-      await tester.tapAt(Offset(bar.left + bar.width * 0.8, bar.center.dy));
+      // On its track, short of the two hands at its end.
+      await tester.tapAt(Offset(bar.left + bar.width * 0.3, bar.center.dy));
       await tester.pumpAndSettle();
       expect(tool.value.size, isNot(before));
       expect(find.byKey(sizeBar), findsOneWidget, reason: 'it stays open');
