@@ -500,6 +500,13 @@ mod tests {
             let (num, den) = rate_of(1000, &times).expect("a rate");
             assert_eq!((i64::from(num), i64::from(den)), rate, "picture {held_at} held");
         }
+        // Each held takes its own rounding off the rest: these, all short.
+        let mut times = table(1000, (24, 1), 240, false);
+        for held_at in [0, 3, 6, 9, 12] {
+            assert_eq!(times[held_at].1, 41, "⛔premise: of 41 and two thirds");
+            times[held_at].1 += 5000;
+        }
+        assert_eq!(rate_of(1000, &times), Some((24, 1)), "five held");
     }
 
     // The sink writer's movie has no list on its pictures; its sound's is
