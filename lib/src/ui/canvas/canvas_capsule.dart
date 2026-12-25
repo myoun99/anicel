@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../input/press_strip.dart';
 import '../theme/app_theme.dart';
 import '../widgets/live_sheet.dart';
 import '../widgets/still_raster.dart';
@@ -132,15 +131,13 @@ class CanvasBarPill extends StatelessWidget {
   Widget build(BuildContext context) => CanvasCapsule(
     keyValue: keyValue,
     height: CanvasCapsule.barPillHeight,
-    child: PressStrip(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(width: CanvasCapsule.barPillEnd),
-          ...children,
-          const SizedBox(width: CanvasCapsule.barPillEnd),
-        ],
-      ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(width: CanvasCapsule.barPillEnd),
+        ...children,
+        const SizedBox(width: CanvasCapsule.barPillEnd),
+      ],
     ),
   );
 }

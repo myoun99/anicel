@@ -70,8 +70,7 @@ enum AppScrollbarLanePress {
   relativeDrag,
 
   /// The thumb alone takes a press: the lane is laid over controls, and what
-  /// lands beside the thumb is theirs (a command bar's pills — F-748's law, a
-  /// pill's whole height is its buttons').
+  /// lands beside the thumb is theirs (a command bar's pills).
   thumbAlone,
 }
 

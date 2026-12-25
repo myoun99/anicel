@@ -20,10 +20,6 @@ import '../helpers/source_ledger.dart';
 void main() {
   const home = 'lib/src/ui/input/hit_gate.dart';
   const ledger = {
-    // A bar's ground: a press between two of its controls is the nearer
-    // one's. It lets more through than its child's own boxes do, and shuts
-    // nothing out.
-    'lib/src/ui/input/press_strip.dart',
     // The playback view's actuation probe: it absorbs, and records where a
     // press landed — it lets nothing through to gate.
     'lib/src/ui/playback/playback_actuation_gate.dart',

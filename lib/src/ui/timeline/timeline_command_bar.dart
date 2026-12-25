@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../input/press_strip.dart';
 import '../widgets/app_scrollbar.dart'
     show AppScrollbarLane, AppScrollbarLanePress, AppScrollbarLaneScope;
 import '../widgets/command_pill.dart';
@@ -321,24 +320,9 @@ class _Seat extends StatelessWidget {
     return switch (piece) {
       // Seated only in a frame that has the piece; a bar losing it swaps
       // the frame, and this seat goes with the old one.
-      _Piece.transport => switch (pieces.transport) {
-        final transport? => _bare(context, transport),
-        null => const SizedBox.shrink(),
-      },
+      _Piece.transport => pieces.transport ?? const SizedBox.shrink(),
       _Piece.leading => pieces.leading ?? const SizedBox.shrink(),
-      _Piece.cluster => _bare(context, pieces.cluster),
+      _Piece.cluster => pieces.cluster,
     };
   }
-
-  /// [row], which no pill holds, taking its presses as a pill's row does —
-  /// a pill's whole height, half way to a neighbour ([PressStrip]). 관제
-  /// 12-24 (F-748): 「같은 단추가 놓인 곳에 따라 눌리는 자리가 다르면 안
-  /// 됩니다」.
-  ///
-  /// ⛔Not round the pills' own row: the ground between two pills is what a
-  /// drag scrolls them by (F-685).
-  static Widget _bare(BuildContext context, Widget row) => SizedBox(
-    height: CommandPill.heightIn(context),
-    child: PressStrip(child: Center(widthFactor: 1, child: row)),
-  );
 }

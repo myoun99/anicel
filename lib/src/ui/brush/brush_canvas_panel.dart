@@ -188,7 +188,6 @@ import '../text/text_measure.dart';
 import '../listenable_rebind.dart';
 import '../told_outside_the_build.dart';
 import '../input/hit_gate.dart';
-import '../input/press_strip.dart';
 import '../input/value_control_pointers.dart';
 import '../canvas/canvas_viewport_offset.dart';
 

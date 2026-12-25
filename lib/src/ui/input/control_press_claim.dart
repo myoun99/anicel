@@ -5,7 +5,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../widgets/axis_bar_gesture.dart';
-import 'press_strip.dart';
 import 'value_control_pointers.dart';
 
 /// 「Is [globalPosition] still inside the box [context] draws?」 — the ONE
@@ -27,16 +26,11 @@ bool pointerIsStillOn(BuildContext context, Offset globalPosition) =>
 
 /// [pointerIsStillOn], asked of the box itself — for a claim that IS its
 /// box ([PressClaim]) and has no context to find one by.
-///
-/// What a bar gives its control round the box is the control's too
-/// ([PressStrip], F-748): a press that lands there and comes up there is a
-/// click on it.
 bool pointerIsStillOnBox(RenderBox? box, Offset globalPosition) {
   if (box == null || !box.hasSize) {
     return false;
   }
-  return box.size.contains(box.globalToLocal(globalPosition)) ||
-      RenderPressStrip.gives(box, globalPosition);
+  return box.size.contains(box.globalToLocal(globalPosition));
 }
 
 /// When a claimed control acts. The buttons are two families, and 유저
@@ -349,7 +343,7 @@ class RenderControlPressClaim extends RenderProxyBoxWithHitTestBehavior
 /// ⛔ONE CODE. [RenderControlPressClaim] is this around a child; a face is
 /// this as itself. What a press does, when it fires and what it holds is
 /// written here once.
-mixin PressClaim on RenderBox implements PressedBox {
+mixin PressClaim on RenderBox {
   /// What this control does — null is a dead control, and then nothing
   /// fires, but the claim still stands ([ControlPressClaim.onPressed]).
   VoidCallback? get onPress;
@@ -685,7 +679,7 @@ class RenderDragVerbClaim extends RenderProxyBoxWithHitTestBehavior
 /// It runs after whatever the box itself does with the event: a recogniser
 /// offered the down in the same box is offered it first, as one a level
 /// deeper was.
-mixin HoldsDragVerb on RenderBox implements PressedBox {
+mixin HoldsDragVerb on RenderBox {
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
     super.handleEvent(event, entry);
