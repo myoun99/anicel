@@ -4,6 +4,7 @@
 library;
 
 import 'dart:ffi';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -139,6 +140,17 @@ abstract final class QaCelCompressor {
     } finally {
       malloc.free(dst);
     }
+  }
+
+  /// How many bytes [frame] says it holds, or null where it does not say.
+  static int? sizeOf(Uint8List frame) {
+    if (frame.isEmpty) {
+      return null;
+    }
+    // Its header, and not all of it, crosses.
+    final head = Uint8List.sublistView(frame, 0, math.min(frame.length, 18));
+    final size = withNativeBytes(head, (src) => _sizeOf(src, head.length));
+    return size < 0 ? null : size;
   }
 
   /// The bytes a frame written by [compress] holds, in a native block of

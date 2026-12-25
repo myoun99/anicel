@@ -15,6 +15,7 @@ import 'package:ffi/ffi.dart' show malloc;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'anicel_payload_codec.dart';
+import 'payload_stretches.dart';
 import '../cel_shells.dart';
 import '../../core/collection_equality.dart' show listEquals;
 import '../../core/on_a_worker.dart';
@@ -593,10 +594,19 @@ AnicelLaidCel layCelEntry(
 }) {
   BitmapTile.checkSize(entry.tileSize);
   final got = <LaidPixels>[];
+  // A list that is several tiles' — one colour's ([PayloadStretches.tile]) —
+  // is asked its word once.
+  final words = Map<Uint8List, LaidWord>.identity();
   LaidPixels laid(Uint8List pixels, int? address) {
+    if (words[pixels] case final word?) {
+      return word;
+    }
     final one = address == null
         ? LaidPixels.copyOf(pixels, tileSize: entry.tileSize)
         : LaidPixels.inPlace(pixels, address);
+    if (one is LaidWord) {
+      words[pixels] = one;
+    }
     got.add(one);
     return one;
   }
@@ -668,8 +678,7 @@ BitmapSurface laidCelSurface(
 final class LaidInPlace {
   LaidInPlace(AnicelLaidInPlace laid)
     : cel = laid.laid,
-      _inflated = Pointer.fromAddress(laid.inflated),
-      _length = laid.length,
+      _inflated = laid.inflated,
       _spans = {
         for (final (:pixels, x: _, y: _) in laid.laid.tiles)
           if (pixels case LaidSpan(:final address)) address,
@@ -682,8 +691,7 @@ final class LaidInPlace {
   static int debugHolding = 0;
 
   final AnicelLaidCel cel;
-  final Pointer<Uint8> _inflated;
-  final int _length;
+  final List<BlockAt> _inflated;
   final Set<int> _spans;
 
   /// The spans waited on, and the adoption.
@@ -737,14 +745,12 @@ final class LaidInPlace {
     if (_waiting > 0) {
       return;
     }
-    assert(_spoiled());
-    malloc.free(_inflated);
+    for (final (:address, :length) in _inflated) {
+      final block = Pointer<Uint8>.fromAddress(address);
+      assert(spoilPayload(block.asTypedList(length)));
+      malloc.free(block);
+    }
     debugHolding -= 1;
-  }
-
-  bool _spoiled() {
-    _inflated.asTypedList(_length).fillRange(0, _length, spoiledPayloadByte);
-    return true;
   }
 }
 
@@ -1016,6 +1022,13 @@ AnicelCelEntry decodeCelEntry(Uint8List bytes) {
   }
 }
 
+/// [decodeCelEntry] of the stream [stretches] is, read to its end.
+AnicelCelEntry _celEntryOfStretches(PayloadStretches stretches) {
+  final entry = _celEntryOf(_ByteReader.ofStretches(stretches));
+  stretches.end();
+  return entry;
+}
+
 AnicelCelEntry _celEntryOf(_ByteReader reader) {
   final (:key, :canvasSize, :tileSize, follows: photos, version: _) =
       _celStreamHeaderOf(reader);
@@ -1023,7 +1036,7 @@ AnicelCelEntry _celEntryOf(_ByteReader reader) {
   final tileByteLength = tileSize * tileSize * BitmapTile.bytesPerPixel;
   List<AnicelTileRecord> tiles(int count) => [
     for (var i = 0; i < count; i += 1)
-      (x: reader.i32(), y: reader.i32(), pixels: reader.bytes(tileByteLength)),
+      (x: reader.i32(), y: reader.i32(), pixels: reader.tile(tileByteLength)),
   ];
   final drawing = tiles(tileCount);
   return AnicelCelEntry(
@@ -1314,11 +1327,22 @@ class AnicelCelBlob {
   /// ([readAnicelPayload]), so [read] lays them somewhere of its own — a
   /// surface ([toSurface]), the tile blocks ([layCelEntry]) — and never
   /// answers the entry, or anything holding a view of it.
-  R decoded<R>(R Function(AnicelCelEntry entry) read) => readAnicelPayload(
-    codec,
-    Uint8List.sublistView(bytes, _deflatedOffset),
-    (inflated) => read(decodeCelEntry(inflated)),
-  );
+  R decoded<R>(R Function(AnicelCelEntry entry) read) {
+    final payload = Uint8List.sublistView(bytes, _deflatedOffset);
+    final stretches = PayloadStretches.of(codec, payload);
+    if (stretches == null) {
+      return readAnicelPayload(
+        codec,
+        payload,
+        (inflated) => read(decodeCelEntry(inflated)),
+      );
+    }
+    try {
+      return read(_celEntryOfStretches(stretches));
+    } finally {
+      stretches.letGo();
+    }
+  }
 
   /// Whether [other] holds the very picture this one does, whatever cel each
   /// is kept as: the same tiles, pixel for pixel, on the same canvas.
@@ -1368,10 +1392,20 @@ class AnicelCelBlob {
   AnicelLaidInPlace laidInPlace(
     AnicelCelEntry Function(AnicelCelEntry entry) cut,
   ) {
-    final (:block, :length) = takeAnicelPayload(
-      codec,
-      Uint8List.sublistView(bytes, _deflatedOffset),
-    );
+    final payload = Uint8List.sublistView(bytes, _deflatedOffset);
+    final stretches = PayloadStretches.of(codec, payload);
+    if (stretches != null) {
+      try {
+        final laid = layCelEntry(
+          cut(_celEntryOfStretches(stretches)),
+          inPlace: stretches.addressOf,
+        );
+        return (laid: laid, inflated: stretches.takeBlocks());
+      } finally {
+        stretches.letGo();
+      }
+    }
+    final (:block, :length) = takeAnicelPayload(codec, payload);
     try {
       final entry = decodeCelEntry(block.asTypedList(length));
       final views = Set<Uint8List>.identity()
@@ -1383,8 +1417,7 @@ class AnicelCelBlob {
               ? block.address + pixels.offsetInBytes
               : null,
         ),
-        inflated: block.address,
-        length: length,
+        inflated: [(address: block.address, length: length)],
       );
     } on Object {
       malloc.free(block);
@@ -1394,9 +1427,8 @@ class AnicelCelBlob {
 }
 
 /// A cel laid in place on a worker ([AnicelCelBlob.laidInPlace]): [laid],
-/// and the bytes it was inflated into — [length] of them at the address
-/// [inflated] —, which its spans lie in ([LaidSpan]).
-typedef AnicelLaidInPlace = ({AnicelLaidCel laid, int inflated, int length});
+/// and the bytes it was inflated into, which its spans lie in ([LaidSpan]).
+typedef AnicelLaidInPlace = ({AnicelLaidCel laid, List<BlockAt> inflated});
 
 /// The bytes of a head, or of what a cel's stream says between its tiles —
 /// ⛔never the tiles themselves, which go to the press off where they lie
@@ -1568,64 +1600,80 @@ class _ByteWriter {
 class _ByteReader {
   _ByteReader(Uint8List bytes)
     : _data = ByteData.sublistView(bytes),
-      _bytes = bytes;
+      _bytes = bytes,
+      _stretches = null;
 
-  final ByteData _data;
-  final Uint8List _bytes;
+  /// A reader of [stretches] from its start: what it reads comes as it is
+  /// read.
+  _ByteReader.ofStretches(PayloadStretches stretches)
+    : _data = ByteData(0),
+      _bytes = stretches.bytes,
+      _stretches = stretches;
+
+  ByteData _data;
+  Uint8List _bytes;
+  final PayloadStretches? _stretches;
   int _offset = 0;
 
   int get offset => _offset;
 
-  int u8() => _data.getUint8(_offset++);
+  /// Where the next [count] bytes lie, gone past.
+  ///
+  /// 🚨ASKED BEFORE [_data] AND [_bytes] ARE NAMED, in a statement of its
+  /// own: what comes may come into another buffer, the one before it given
+  /// back — and `_data.getUint8(_next(1))` names [_data] first.
+  int _next(int count) {
+    final stretches = _stretches;
+    if (stretches != null && stretches.have - _offset < count) {
+      _offset = stretches.more(_offset, count);
+      _bytes = stretches.bytes;
+      _data = ByteData.sublistView(_bytes);
+    }
+    final at = _offset;
+    _offset += count;
+    return at;
+  }
+
+  int u8() {
+    final at = _next(1);
+    return _data.getUint8(at);
+  }
 
   int u16() {
-    final value = _data.getUint16(_offset, Endian.little);
-    _offset += 2;
-    return value;
+    final at = _next(2);
+    return _data.getUint16(at, Endian.little);
   }
 
   int u32() {
-    final value = _data.getUint32(_offset, Endian.little);
-    _offset += 4;
-    return value;
+    final at = _next(4);
+    return _data.getUint32(at, Endian.little);
   }
 
   int i32() {
-    final value = _data.getInt32(_offset, Endian.little);
-    _offset += 4;
-    return value;
+    final at = _next(4);
+    return _data.getInt32(at, Endian.little);
   }
 
   double f32() {
-    final value = _data.getFloat32(_offset, Endian.little);
-    _offset += 4;
-    return value;
+    final at = _next(4);
+    return _data.getFloat32(at, Endian.little);
   }
 
-  String string() {
-    final length = u16();
-    final value = utf8.decode(
-      Uint8List.sublistView(_bytes, _offset, _offset + length),
-    );
-    _offset += length;
-    return value;
-  }
+  String string() => _text(u16());
 
   /// A string written by `_ByteWriter.longString`.
-  String longString() {
-    final length = u32();
-    final value = utf8.decode(
-      Uint8List.sublistView(_bytes, _offset, _offset + length),
-    );
-    _offset += length;
-    return value;
+  String longString() => _text(u32());
+
+  String _text(int length) => utf8.decode(_view(_next(length), length));
+
+  /// A tile's [length] bytes, there as long as what is read is.
+  Uint8List tile(int length) {
+    final at = _next(length);
+    return _stretches?.tile(at, length) ?? _view(at, length);
   }
 
-  Uint8List bytes(int length) {
-    final value = Uint8List.sublistView(_bytes, _offset, _offset + length);
-    _offset += length;
-    return value;
-  }
+  Uint8List _view(int at, int length) =>
+      Uint8List.sublistView(_bytes, at, at + length);
 
   /// A cel head — the stream's and the blob's alike: its version, refused
   /// with [refusal] when a later build wrote it (past [newest]); what the

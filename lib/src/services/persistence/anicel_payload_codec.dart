@@ -170,7 +170,7 @@ R readAnicelPayload<R>(
   try {
     return read(bytes);
   } finally {
-    assert(_spoiled(bytes));
+    assert(spoilPayload(bytes));
   }
 });
 
@@ -208,7 +208,8 @@ R _decompressed<R>(
 /// in a debug build ([readAnicelPayload]).
 const int spoiledPayloadByte = 0xDD;
 
-bool _spoiled(Uint8List bytes) {
+/// Fills [bytes] with it: for an `assert`, which only a debug build asks.
+bool spoilPayload(Uint8List bytes) {
   bytes.fillRange(0, bytes.length, spoiledPayloadByte);
   return true;
 }
