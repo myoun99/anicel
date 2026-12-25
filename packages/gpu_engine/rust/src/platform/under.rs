@@ -170,7 +170,14 @@ impl Under {
     /// the pasteboard, through a pasteboard or a paper in part, and where a
     /// backdrop is absent (유저 2026-12-23: 「줌인/아웃하면 페이스트보드 밖?
     /// 배경쪽이 밝아졋다가 선 그리기 시작하면 다시 정상적으로 돌아와」).
+    ///
+    /// None where it would lie over the window: asked at each, for Flutter
+    /// may make its surface again while the app runs.
     fn laid(&mut self, engine: &Engine, picture: &wgpu::Texture, floor: Paint) -> Option<wgpu::SurfaceTexture> {
+        if !self.beneath.is_beneath() {
+            self.stands(None)?;
+            return fail("the screen would lie over the app's window, not beneath it".to_owned());
+        }
         let asked = (picture.size(), picture.format());
         if self.made_for != Some(asked) {
             self.screen.configure(&engine.device(), &wgpu::SurfaceConfiguration {
@@ -348,7 +355,7 @@ pub unsafe extern "C" fn gpu_engine_under_new(engine: *const Engine) -> *mut Und
     #[cfg(windows)]
     let made = match display::Beneath::the_app() {
         Some(beneath) => engine.on_thread(|| Under::new(engine, beneath)),
-        None => fail("the app shows no window a screen could stand beneath".to_owned()),
+        None => fail("the app shows no window whose pictures lie over a screen".to_owned()),
     };
     #[cfg(not(windows))]
     let made: Option<Under> = fail("this platform has no screen beneath the window".to_owned());
@@ -483,6 +490,9 @@ pub(crate) mod tests {
     use std::time::{Duration, Instant};
 
     use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, TRUE, WPARAM};
+    use windows::Win32::Graphics::DirectComposition::{
+        DCompositionCreateDevice2, IDCompositionDesktopDevice, IDCompositionTarget,
+    };
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
     use windows::Win32::Graphics::Gdi::CreateSolidBrush;
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -497,8 +507,9 @@ pub(crate) mod tests {
     use crate::device::{Engine, storage_texture};
     use crate::testing::a_device_of_its_own;
 
-    /// A window of the test's own, never shown.
-    pub(crate) struct Hidden(HWND);
+    /// A window of the test's own, never shown — and its place on top taken,
+    /// as Flutter's is by its pictures, till it is let go of.
+    pub(crate) struct Hidden(HWND, Option<IDCompositionTarget>);
 
     impl Hidden {
         /// A window that draws nothing, and is never the one in front. ⚠️One of
@@ -555,7 +566,13 @@ pub(crate) mod tests {
                     None,
                 )
             };
-            Self(made.expect("a window"))
+            let window = made.expect("a window");
+            // SAFETY: a window of this thread's.
+            let top = unsafe {
+                let device: IDCompositionDesktopDevice = DCompositionCreateDevice2(None).expect("the compositor's");
+                device.CreateTargetForHwnd(window, true).expect("on top")
+            };
+            Self(window, Some(top))
         }
 
         /// The compositor has it from here on as any window that is up — and
@@ -662,6 +679,22 @@ pub(crate) mod tests {
             under.stands(Some((seed as i32, 3))).expect("stands");
         }
         under.stands(None).expect("nothing seen");
+    }
+
+    /// Where the window's own pictures lie on top no more, or never did, a
+    /// screen would hide them.
+    #[test]
+    fn no_picture_goes_up_where_it_would_lie_over_the_window() {
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let (mut under, mut window) = beneath_a_window(&engine);
+        let drawn = picture(&engine, (40, 24), wgpu::TextureFormat::Bgra8Unorm, 0);
+        under.show(&engine, &drawn, GREEN, (1, 1)).expect("beneath");
+        assert!(under.beneath.is_seen());
+        window.1 = None;
+        assert_eq!(under.show(&engine, &drawn, GREEN, (1, 1)), None);
+        assert_eq!(crate::testing::last_error(), "the screen would lie over the app's window, not beneath it");
+        assert!(!under.beneath.is_seen(), "and what was seen there is taken away");
     }
 
     /// A floor no picture here is of.
