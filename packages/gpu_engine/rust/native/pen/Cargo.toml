@@ -39,3 +39,9 @@ objc2 = "0.6"
 # its readings are held to.
 [dev-dependencies]
 wintab_fake = { path = "wintab_fake" }
+
+# AppKit gives its events to the process's first thread, which the test
+# harness keeps for itself.
+[[test]]
+name = "points_through_a_busy_app"
+harness = false
