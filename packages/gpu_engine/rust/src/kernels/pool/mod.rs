@@ -553,6 +553,27 @@ pub(crate) struct Writing {
     unwritten: Unwritten,
 }
 
+/// Room for `tiles` tiles' bytes on their way to their places, mapped as it
+/// is made.
+///
+/// 🚨WRITTEN WHERE IT IS (`MAP_WRITE`), not only a copy's source: wgpu maps
+/// a buffer that says so, and one that does not it fills through another as
+/// large, made and zeroed beside it and copied over by the GPU (wgpu-core
+/// 30.0.1, device/resource.rs, `create_buffer`) — so till 2026-12-26 a store
+/// held each tile twice on its way. 🔬A look at a cel of 324 MB painted
+/// whole asked for 1,359 MB at its most, 1,034 so (the Surface,
+/// `flutter test`, card `opening-one-big-picture-asks-for-twice-its-size`);
+/// and by turns in one run, 150 stores each way, till the GPU was done:
+/// 4 tiles 0.51 → 0.44 ms, 64 1.42 → 1.08, 128 8.5 → 2.8, 512 19.1 → 6.9.
+fn staging(engine: &Engine, tiles: usize) -> wgpu::Buffer {
+    engine.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("tiles stored"),
+        size: tiles as u64 * TILE_BYTES,
+        usage: wgpu::BufferUsages::MAP_WRITE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: true,
+    })
+}
+
 impl Writing {
     /// The pool's pages as they stood when its places were booked: what a
     /// put reads the cel's tiles on, by the places they were given then.
@@ -563,12 +584,7 @@ impl Writing {
     /// Copies `tiles` — straight RGBA8, a tile's bytes each, one a place —
     /// into the places, by the write path in one submit.
     fn write(&self, engine: &Engine, tiles: &[&[u8]]) -> Option<()> {
-        let staging = engine.device().create_buffer(&wgpu::BufferDescriptor {
-            label: Some("tiles stored"),
-            size: self.places.len() as u64 * TILE_BYTES,
-            usage: wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: true,
-        });
+        let staging = staging(engine, self.places.len());
         let copied = match staging.get_mapped_range_mut(..) {
             Ok(mut mapped) => {
                 let bytes = TILE_BYTES as usize;
