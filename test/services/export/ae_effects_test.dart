@@ -7,6 +7,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -541,6 +542,53 @@ void main() {
       }, 'ADBE Median'),
       [4, 1],
     );
+  });
+
+  test('what another row tells is AE\'s own, its menus counted from 1 and a '
+      'wipe of 1 — and each says the row it reads', () {
+    expect(
+      all(EffectKind.displacementMap, {
+        'displacedAcrossBy': 4,
+        'mostAcross': 20,
+        'displacedDownBy': 10,
+        'mostDown': -7,
+        'wrapPixelsAround': 1,
+      }, 'ADBE Displacement Map'),
+      [5, 20, 11, -7, 1],
+    );
+    expect(
+      all(EffectKind.setMatte, {
+        'mattedBy': 9,
+        'invertMatte': 1,
+      }, 'ADBE Set Matte3'),
+      [10, 1, 1, 1],
+    );
+    expect(
+      all(EffectKind.setMatte, {
+        'matteCutsTheOriginal': 0,
+        'premultiplyMatte': 0,
+      }, 'ADBE Set Matte3'),
+      [4, 0, 0, 0],
+    );
+    expect(
+      all(EffectKind.gradientWipe, {
+        'wipeCompletion': 40,
+        'wipeSoftness': 25,
+        'invertGradient': 1,
+      }, 'ADBE Gradient Wipe'),
+      [0.4, 0.25, 1],
+    );
+    const map = LayerId('m');
+    for (final kind in EffectKind.values) {
+      for (final parameter in kind.parameters) {
+        if (parameter.unit == EffectParameterUnit.layer) {
+          final ae = aeOf(effectOf(kind, {}).withLayer(parameter.id, map));
+          expect(ae.reads, map, reason: '$kind');
+          expect(ae.isToldByIt, kind.isToldByARow, reason: '$kind');
+          expect(aeOf(effectOf(kind, {})).reads, isNull, reason: '$kind');
+        }
+      }
+    }
   });
 
   test('a Channel Blur and an Unsharp Mask take the values as they are, a '

@@ -983,6 +983,51 @@ enum EffectKind {
     category: EffectCategory.channel,
   ),
 
+  /// Set Matte: the picture as opaque as a number of another row's there
+  /// (`MattedByARow.matte`) — what is left of its own alpha, or in its place
+  /// with Composite Matte with Original off. Its names and first values are
+  /// AE's. Left out: how AE lays a matte of another size, as Displacement
+  /// Map's map.
+  ///
+  /// The row's track matte cuts by a row too, the picture as it is shown;
+  /// this one stands in the chain, the effects after it on what it leaves.
+  setMatte(
+    'setMatte',
+    label: 'Set Matte',
+    parameters: [
+      EffectParameterSpec.layer(
+        id: 'takenMatte',
+        label: 'Take Matte From Layer',
+      ),
+      EffectParameterSpec.choice(
+        id: 'mattedBy',
+        label: 'Use For Matte',
+        choices: _mattes,
+        defaultValue: 3,
+      ),
+      EffectParameterSpec.flag(id: 'invertMatte', label: 'Invert Matte'),
+      EffectParameterSpec.flag(
+        id: 'matteCutsTheOriginal',
+        label: 'Composite Matte with Original',
+        on: true,
+      ),
+      EffectParameterSpec.flag(
+        id: 'premultiplyMatte',
+        label: 'Premultiply Matte Layer',
+        on: true,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.channel,
+  ),
+
   /// AE's Shift Channels: the alpha, the red, the green and the blue each
   /// taken from another, or from what the colour is as a whole
   /// (`ChannelShift`) — each from itself as it is added.
@@ -1549,6 +1594,63 @@ enum EffectKind {
         id: 'pinLowerRight',
         label: 'Lower Right',
         restsAt: (x: 1, y: 1),
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// Displacement Map: each pixel read from as far off, across and down, as
+  /// a number of another row's picture there says (`DisplacedByARow`) — the
+  /// most one way at all of it and as much the other at none —, its names,
+  /// ranges and first values AE's. Left out: how AE lays a map of another
+  /// size, as every row here is of one paper, and Expand Output, as
+  /// Magnify's Resize Layer is.
+  displacementMap(
+    'displacementMap',
+    label: 'Displacement Map',
+    parameters: [
+      EffectParameterSpec.layer(
+        id: 'displacementLayer',
+        label: 'Displacement Map Layer',
+      ),
+      EffectParameterSpec.choice(
+        id: 'displacedAcrossBy',
+        label: 'Use For Horizontal Displacement',
+        choices: _displacements,
+      ),
+      EffectParameterSpec(
+        id: 'mostAcross',
+        label: 'Max Horizontal Displacement',
+        defaultValue: 5,
+        minimum: -32000,
+        maximum: 32000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.choice(
+        id: 'displacedDownBy',
+        label: 'Use For Vertical Displacement',
+        choices: _displacements,
+        defaultValue: 1,
+      ),
+      EffectParameterSpec(
+        id: 'mostDown',
+        label: 'Max Vertical Displacement',
+        defaultValue: 5,
+        minimum: -32000,
+        maximum: 32000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(
+        id: 'wrapPixelsAround',
+        label: 'Wrap Pixels Around',
       ),
     ],
     spreadsPixels: true,
@@ -3598,14 +3700,45 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
+  /// Gradient Wipe: the picture gone where another row's is dark first, and
+  /// last where it is bright (`MattedByARow.wipe`). Its names and first
+  /// values are AE's. Left out: how AE lays a gradient of another size, as
+  /// Displacement Map's map.
+  gradientWipe(
+    'gradientWipe',
+    label: 'Gradient Wipe',
+    parameters: [
+      _wipeCompletionSpec,
+      EffectParameterSpec(
+        id: 'wipeSoftness',
+        label: 'Transition Softness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.layer(id: 'gradientLayer', label: 'Gradient Layer'),
+      EffectParameterSpec.flag(id: 'invertGradient', label: 'Invert Gradient'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'wipeCompletion',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.transition,
+  ),
+
   /// AE's Iris Wipe: a star of nothing opened in the picture
   /// (`WipeShape.star`), its corners half as many as its points — half of
   /// those lie between two corners, After Effects' own count.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
-  /// 늘린다」 — AE's Transition effects but for the two that take another
-  /// layer (Gradient Wipe, Card Wipe) and Block Dissolve; names, ranges and
-  /// first values are AE's, a feather's range as far as a box blur reaches.
+  /// 늘린다」 — AE's Transition effects but for Card Wipe, which takes another
+  /// layer for its back, and Block Dissolve; names, ranges and first values
+  /// are AE's, a feather's range as far as a box blur reaches.
   irisWipe(
     'irisWipe',
     label: 'Iris Wipe',
@@ -4234,6 +4367,7 @@ enum EffectKind {
     colorBalance || colorBalanceHls || invert || gradientRamp => true,
     checkerboard || grid || circle || fourColorGradient => true,
     posterize || shiftChannels || threshold || unmult => true,
+    displacementMap || gradientWipe || setMatte => true,
     blackAndWhite || photoFilter || vibrance => true,
     blur || directionalBlur || radialBlur || fastBoxBlur => true,
     channelBlur || unsharpMask => true,
@@ -4266,6 +4400,7 @@ enum EffectKind {
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     checkerboard || grid || circle || fourColorGradient => false,
     posterize || shiftChannels || threshold => false,
+    displacementMap || gradientWipe || setMatte => false,
     blackAndWhite || photoFilter || vibrance => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
     channelBlur || unsharpMask => false,
@@ -4279,6 +4414,14 @@ enum EffectKind {
     tritone || lumaKey || unmult => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
+  };
+
+  /// Whether another row's picture tells what an effect of this kind makes of
+  /// each pixel (`ToldByARow`): one that names no row changes none, whatever
+  /// its values — and a camera lens blur does, by its radius alone.
+  bool get isToldByARow => switch (this) {
+    displacementMap || gradientWipe || setMatte => true,
+    _ => false,
   };
 
   /// Whether what an effect of this kind makes is another at another frame
@@ -4515,16 +4658,51 @@ const _wipeFeatherSpec = EffectParameterSpec(
 /// What fx Shift Channels takes a channel from, in the order of
 /// `ChannelSource`.
 const _channelSources = [
-  EffectChoice(id: 'alpha', label: 'Alpha'),
-  EffectChoice(id: 'red', label: 'Red'),
-  EffectChoice(id: 'green', label: 'Green'),
-  EffectChoice(id: 'blue', label: 'Blue'),
+  _ofAlpha,
+  _ofRed,
+  _ofGreen,
+  _ofBlue,
+  ..._ofTheColour,
+  EffectChoice(id: 'fullOn', label: 'Full On'),
+  EffectChoice(id: 'fullOff', label: 'Full Off'),
+];
+
+/// Which number of another row's pixel a Displacement Map goes by, in AE's
+/// order — its last two move nothing.
+const _displacements = [
+  _ofRed,
+  _ofGreen,
+  _ofBlue,
+  _ofAlpha,
+  ..._ofTheColour,
+  _full,
+  EffectChoice(id: 'half', label: 'Half'),
+  _off,
+];
+
+/// And which a Set Matte does.
+const _mattes = [
+  _ofRed,
+  _ofGreen,
+  _ofBlue,
+  _ofAlpha,
+  ..._ofTheColour,
+  _full,
+  _off,
+];
+
+const _full = EffectChoice(id: 'full', label: 'Full');
+const _off = EffectChoice(id: 'off', label: 'Off');
+
+const _ofAlpha = EffectChoice(id: 'alpha', label: 'Alpha');
+const _ofRed = EffectChoice(id: 'red', label: 'Red');
+const _ofGreen = EffectChoice(id: 'green', label: 'Green');
+const _ofBlue = EffectChoice(id: 'blue', label: 'Blue');
+const _ofTheColour = [
   EffectChoice(id: 'luminance', label: 'Luminance'),
   EffectChoice(id: 'hue', label: 'Hue'),
   EffectChoice(id: 'lightness', label: 'Lightness'),
   EffectChoice(id: 'saturation', label: 'Saturation'),
-  EffectChoice(id: 'fullOn', label: 'Full On'),
-  EffectChoice(id: 'fullOff', label: 'Full Off'),
 ];
 
 /// The ids of what the canvas edits of a mask ([EffectKind.mask]): what it
@@ -5457,10 +5635,11 @@ class ResolvedLayerEffect {
 
   /// This sample naming no row ([layers]) — as a row a chain reads wears
   /// its own: 🗣️I-132-Q22 a, a blur map's own blur map is not read.
-  ResolvedLayerEffect get namingNoRow =>
-      layers.values.every((row) => row == null)
+  ResolvedLayerEffect get namingNoRow => _namesNoRow
       ? this
       : _but(layers: {for (final parameter in layers.keys) parameter: null});
+
+  bool get _namesNoRow => layers.values.every((row) => row == null);
 
   /// Whether this sample changes no pixel: at its defaults, at its kind's
   /// [EffectKind.strength] of nothing, or laying none of what it makes
@@ -5471,7 +5650,9 @@ class ResolvedLayerEffect {
   /// ([EffectKind.changesNothingAtItsDefaults]): a cel number's letters are
   /// what it does, and what a plugin does at its defaults is the plugin's.
   ///
-  /// A mask cuts from when it is drawn, whatever its values ([drawn]).
+  /// A mask cuts from when it is drawn, whatever its values ([drawn]), and
+  /// one another row tells runs from when it names one
+  /// ([EffectKind.isToldByARow]).
   ///
   /// A sound's filter changes none at any value ([EffectKind.filtersSound]):
   /// what it does is the row's sound's, baked a span at a time.
@@ -5487,6 +5668,9 @@ class ResolvedLayerEffect {
     }
     if (kind.strength case final strength? when parameter(strength) <= 0) {
       return true;
+    }
+    if (kind.isToldByARow) {
+      return _namesNoRow;
     }
     // A point put anywhere may move a pixel: its kind's part says whether.
     if (!kind.changesNothingAtItsDefaults ||

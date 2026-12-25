@@ -685,6 +685,108 @@ void main() {
     expect(its.x + its.columns, greaterThan(own.x + own.columns));
   });
 
+  test('what another row tells reads it as wide as it runs, and shows the '
+      'same cut to what shows', () async {
+    const map = LayerId('map');
+    final displaced = fx(
+      EffectKind.displacementMap,
+      const {'mostAcross': 60, 'mostDown': 45, 'displacedAcrossBy': 3},
+      layers: {'displacementLayer': map},
+    );
+    final wiped = fx(
+      EffectKind.gradientWipe,
+      const {'wipeCompletion': 50, 'wipeSoftness': 60},
+      layers: {'gradientLayer': map},
+    );
+    final standing = fx(
+      EffectKind.setMatte,
+      const {'mattedBy': 4, 'matteCutsTheOriginal': 0},
+      layers: {'takenMatte': map},
+    );
+    for (final chain in [
+      [displaced],
+      [wave, displaced, blur],
+      [displaced, wiped],
+      [standing],
+      [displaced, standing, wave],
+    ]) {
+      for (final (node, drawn) in [
+        (row(chain), row([wave])),
+        (row(chain, at: onItsSide), row([wave], at: onItsSide)),
+        (folder([row([wave])], chain), folder([row(const [])], [blur])),
+      ]) {
+        final reader = CompositeReadsRows<EngineRow>(
+          node: node,
+          rows: {
+            map: [drawn],
+          },
+        );
+        final (whole, _) = await through(reader, shownEverywhere);
+        final (cut, _) = await through(reader, paper);
+        expect(whole.any((byte) => byte != 0), isTrue, reason: '$chain');
+        expect(_apart(whole, cut), 0, reason: '$chain');
+        final (without, _) = await through(node, shownEverywhere);
+        expect(whole, isNot(without), reason: 'it is read');
+      }
+    }
+  });
+
+  // 🗣️I-132-Q21 a: read where it lies on the canvas, wherever its reader's
+  // pose takes that.
+  test('a posed row is told by what lies under where it shows', () async {
+    const map = LayerId('map');
+    // No half wave of the blots, which would lay each on a gap.
+    const moved = GuideTransform(1, 0, 0, 1, 15, -10);
+    final matte = fx(
+      EffectKind.setMatte,
+      const {},
+      layers: {'takenMatte': map},
+    );
+    Future<Uint8List> laid(CompositeNode<EngineRow> node) async =>
+        (await through(node, paper)).$1;
+    final matted = await laid(
+      CompositeReadsRows<EngineRow>(
+        node: row([matte], at: moved),
+        rows: {
+          map: [row(const [], of: aDab)],
+        },
+      ),
+    );
+    final whole = await laid(row(const [], at: moved));
+    final tells = await laid(row(const [], of: aDab));
+    var shown = 0;
+
+    for (var at = 3; at < matted.length; at += 4) {
+      final want = whole[at] * tells[at] / 255;
+      expect(matted[at], closeTo(want, 1), reason: 'byte $at');
+      if (want > 9) {
+        shown += 1;
+      }
+    }
+    expect(shown, greaterThan(1000), reason: '⛔premise');
+  });
+
+  test('a row that draws nothing tells as one that is clear: a matte of it '
+      'cuts all there is', () async {
+    const map = LayerId('map');
+    final matte = fx(
+      EffectKind.setMatte,
+      const {},
+      layers: {'takenMatte': map},
+    );
+    final (laid, _) = await through(
+      CompositeReadsRows<EngineRow>(
+        node: row([matte]),
+        rows: {map: const []},
+      ),
+      paper,
+    );
+    expect(laid.every((byte) => byte == 0), isTrue);
+    final (bare, _) = await through(row([matte]), paper);
+    final (plain, _) = await through(row(const []), paper);
+    expect(bare, plain, reason: 'a row that is none of the cut\'s tells none');
+  });
+
   test('what is clear is shown where none of the ink of its chain lies', () {
     const from = 180;
     for (final effects in [

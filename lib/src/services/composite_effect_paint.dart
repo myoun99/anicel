@@ -29,6 +29,7 @@ import '../core/point_bounds.dart';
 import '../core/polar_turn.dart';
 import '../core/round_law.dart';
 import '../core/tiled_wall.dart';
+import '../core/told_by_a_row.dart';
 import '../core/unmult.dart';
 import '../core/vibrance.dart';
 import '../core/wave_shape.dart';
@@ -308,6 +309,15 @@ final class _MovedPart extends _PaintPart {
   final EffectOperation? over;
 }
 
+/// What another row's picture tells each pixel of: a step of its own
+/// ([ToldEffect]) — no [law] where it is asked with no paper, as
+/// [_MovedPart]'s.
+final class _ToldPart extends _PaintPart {
+  const _ToldPart(this.law);
+
+  final ToldByARow? law;
+}
+
 /// A plugin's effect: a step of its own over the picture before it, read
 /// back from the GPU ([PluginEffect]), [reach] past its input.
 final class _PluginPart extends _PaintPart {
@@ -513,6 +523,9 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.offset ||
     EffectKind.motionTile ||
     EffectKind.polarCoordinates => _laidElsewherePart(effect, paper),
+    EffectKind.displacementMap ||
+    EffectKind.gradientWipe ||
+    EffectKind.setMatte => _toldPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.linearWipe ||
@@ -1262,6 +1275,68 @@ _PaintPart _movingAllPart(ResolvedLayerEffect effect, ui.Rect? paper) {
     _ => const _NoPart(),
   };
 }
+
+/// An fx another row's picture tells ([ToldEffect]) — none where it moves
+/// nothing.
+_PaintPart _toldPart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  if (paper == null) {
+    return const _ToldPart(null);
+  }
+  final lane = effect.parameter;
+  final whole = paperOnWholePixels(paper);
+  switch (effect.kind) {
+    case EffectKind.displacementMap:
+      Displaced way(String by, String most) {
+        // The words of its menus, in order: the row's eight, all there is,
+        // and then two that move nothing — a half, and off.
+        const those = [..._toldNumbers, ChannelSource.fullOn];
+        final at = lane(by).round();
+        return at < those.length
+            ? (by: those[at], most: lane(most))
+            : (by: ChannelSource.fullOff, most: 0);
+      }
+      final law = DisplacedByARow(
+        whole,
+        across: way('displacedAcrossBy', 'mostAcross'),
+        down: way('displacedDownBy', 'mostDown'),
+        wraps: effect.flag('wrapPixelsAround'),
+      );
+      return law.staysPut ? const _NoPart() : _ToldPart(law);
+    case EffectKind.gradientWipe:
+      return _ToldPart(
+        MattedByARow.wipe(
+          whole,
+          completion: lane('wipeCompletion') / 100,
+          softness: lane('wipeSoftness') / 100,
+          inverted: effect.flag('invertGradient'),
+        ),
+      );
+    case _:
+      const all = [ChannelSource.fullOn, ChannelSource.fullOff];
+      return _ToldPart(
+        MattedByARow.matte(
+          whole,
+          by: [..._toldNumbers, ...all][lane('mattedBy').round()],
+          premultiplied: effect.flag('premultiplyMatte'),
+          inverted: effect.flag('invertMatte'),
+          cuts: effect.flag('matteCutsTheOriginal'),
+        ),
+      );
+  }
+}
+
+/// The numbers of a row's pixel, in the order of the menus of them: a
+/// Displacement Map's and a Set Matte's.
+const _toldNumbers = [
+  ChannelSource.red,
+  ChannelSource.green,
+  ChannelSource.blue,
+  ChannelSource.alpha,
+  ChannelSource.luminance,
+  ChannelSource.hue,
+  ChannelSource.lightness,
+  ChannelSource.saturation,
+];
 
 /// An fx that lays its paper's picture whole somewhere else ([MovedEffect])
 /// — none where that is where it was, or where none of it shows.
@@ -2179,11 +2254,12 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
           _MosaicPart() ||
           _MedianPart() ||
           _MovedPart() ||
+          _ToldPart() ||
           _PluginPart():
         assert(
           false,
-          'A shaded effect, a blur on the paper, a mosaic, a median, a move '
-          'and a plugin are steps of their own — see '
+          'A shaded effect, a blur on the paper, a mosaic, a median, a move, '
+          'what another row tells and a plugin are steps of their own — see '
           'resolveCompositeEffectPlan.',
         );
       case _NoPart():
@@ -2261,7 +2337,8 @@ _PaintPart _radialBlurPart(ResolvedLayerEffect effect, ui.Rect? paper) {
 }
 
 /// The row of its cut whose picture a step of [effect] reads — a camera
-/// lens blur's blur map (🗣️I-132-Q16 a) — null where it reads none.
+/// lens blur's blur map (🗣️I-132-Q16 a), or the one that tells it
+/// ([ToldEffect]) — null where it reads none.
 LayerId? effectReadsRow(ResolvedLayerEffect effect) =>
     effect.layers.values.nonNulls.firstOrNull;
 
@@ -2576,6 +2653,23 @@ final class MovedEffect extends EffectStepLead {
   bool get drawsAnywhere => false;
 }
 
+/// An fx that another row's picture tells, as [law] says: the row it names
+/// ([effectReadsRow]), read as it shows — nothing changed where that is none
+/// of the cut's.
+final class ToldEffect extends EffectStepLead {
+  const ToldEffect(this.effect, this.law);
+
+  final ResolvedLayerEffect effect;
+  final ToldByARow law;
+
+  @override
+  ui.Rect past(ui.Rect drawn) => law.past(drawn);
+
+  /// It shows what is clear, all over the paper.
+  @override
+  bool get drawsAnywhere => law.showsTheClear;
+}
+
 /// A plugin's effect past a cel's own pixels (🗣️I-132-Q34 a), run over the
 /// step's input read back from the GPU — where a route can wait for it
 /// (`FxPluginStages`); drawn as if off where it cannot.
@@ -2809,6 +2903,7 @@ CompositeEffectPlan resolveCompositeEffectPlan(
           laid: laid,
           over: over,
         ),
+        _ToldPart(:final law?) => ToldEffect(effect, law),
         _PluginPart(:final reach) => PluginEffect(effect, reach: reach),
         _ => null,
       };
@@ -2862,7 +2957,9 @@ CompositeEffectPlan resolveCompositeEffectPlan(
     draws: [
       for (final (i, then) in painted.indexed) ...[?leads[i], ...then],
     ],
-    clearShown: painted.any((run) => run.any((each) => each.drawsAnywhere))
+    clearShown:
+        painted.any((run) => run.any((each) => each.drawsAnywhere)) ||
+            leads.whereType<ToldEffect>().any((lead) => lead.drawsAnywhere)
         ? paper
         : null,
   );

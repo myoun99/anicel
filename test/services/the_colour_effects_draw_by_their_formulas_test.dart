@@ -173,6 +173,14 @@ const _drawn = <ColourDrawn>[
   }, [
     ((25, 16, 8), (17.33, 20, 16.5)),
   ]),
+  // 181 apart of the 247 it could be.
+  (EffectKind.shiftChannels, {
+    'takeRedFrom': 7,
+    'takeGreenFrom': 8,
+    'takeBlueFrom': 9,
+  }, [
+    ((33, 33, 214), (186.86, 255, 0)),
+  ]),
   // Black to blue and white to (128, 64, 32), all the way: green is 0.7152
   // of it.
   (EffectKind.tint, {

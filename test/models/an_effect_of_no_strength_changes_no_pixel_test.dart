@@ -2,6 +2,7 @@ import 'package:flutter/painting.dart' show EdgeInsets, Rect;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 
 import '../helpers/a_chain_planned.dart';
@@ -76,11 +77,39 @@ void main() {
         continue;
       }
       expect(
-        fx(kind, {strength: 1}).isNoOp,
+        fx(
+          kind,
+          {strength: 1},
+          layers: {if (kind.isToldByARow) 'told by': const LayerId('m')},
+        ).isNoOp,
         isFalse,
         reason: '$kind at a $strength of 1',
       );
     }
+  });
+
+  test('one another row tells changes pixels at its defaults once it names '
+      'one, and none by any value till then', () {
+    const named = {'displacementLayer': LayerId('m')};
+    const moved = {'mostAcross': 30.0};
+    expect(fx(EffectKind.displacementMap, moved).isNoOp, isTrue);
+    expect(
+      fx(EffectKind.displacementMap, const {}, layers: named).isNoOp,
+      isFalse,
+    );
+    expect(
+      fx(EffectKind.displacementMap, moved, layers: named).namingNoRow.isNoOp,
+      isTrue,
+    );
+    expect(
+      fx(
+        EffectKind.gradientWipe,
+        const {'wipeSoftness': 50},
+        layers: {'gradientLayer': const LayerId('m')},
+      ).isNoOp,
+      isTrue,
+      reason: 'one that has not begun',
+    );
   });
 
   test('a kind with no strength is a no-op only at its defaults', () {

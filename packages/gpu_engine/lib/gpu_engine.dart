@@ -3567,6 +3567,21 @@ enum GpuLaysLaw {
   taken,
 }
 
+/// A law by which another row's picture tells an effect chain what each pixel
+/// is ([GpuPlan.chainTold]), each by the words its kernel's file tells of.
+///
+/// ⚠️In the engine's order (rust/src/kernels/effects/blur/told.rs,
+/// `Told::named`): the number it is named by is the place here.
+enum GpuToldLaw {
+  /// It read from as far off as the row says (`blur/displaced.wgsl`): 9
+  /// words.
+  displaced,
+
+  /// It as opaque as the row's number lies between two levels
+  /// (`blur/matted.wgsl`): 10 words.
+  matted,
+}
+
 /// The blends the executor has beside the app's table of 1 to 27 — the C
 /// engine's stroke ids, which blend.wgsl follows (`BLEND_NORMAL` and on):
 /// the app names those itself (brush_stroke_blend.dart), these only the
@@ -3932,6 +3947,26 @@ class GpuPlan implements _OfAnEngine, Finalizable {
         _words(arena, words),
         words.length,
         back,
+      ),
+    ),
+  );
+
+  /// Adds to effect chain [chain] what [row], a map drawn from a row of the
+  /// cut ([mapDrawn]), tells of each pixel by [law], which reads [words].
+  void chainTold(
+    int chain,
+    GpuToldLaw law,
+    List<int> words, {
+    required int row,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainTold(
+        _plan,
+        chain,
+        law.index,
+        _words(arena, words),
+        words.length,
+        row,
       ),
     ),
   );

@@ -6,7 +6,7 @@
 use std::sync::OnceLock;
 
 use super::tests::{Pixel, law, pinned, through_law};
-use super::{HEXCONE_WGSL, SHIFT_WGSL, shift_words};
+use super::{CHANNEL_WGSL, HEXCONE_WGSL, SHIFT_WGSL, shift_words};
 use crate::kernels::shared::LUMA_WGSL;
 use crate::testing::assert_pinned;
 
@@ -30,7 +30,7 @@ const FULL_OFF: u32 = 9;
 /// Each pixel through its shift on the GPU, and the pixels that came out.
 fn through(cases: &[(Shift, Pixel)]) -> Vec<Pixel> {
     static LAW: OnceLock<wgpu::ComputePipeline> = OnceLock::new();
-    let kernels = [LUMA_WGSL, HEXCONE_WGSL, SHIFT_WGSL];
+    let kernels = [LUMA_WGSL, HEXCONE_WGSL, CHANNEL_WGSL, SHIFT_WGSL];
     let law = LAW.get_or_init(|| law("shift_16(pixel, law_word(4u) == 1u)", 5, &kernels));
     through_law(law, cases)
 }
@@ -48,12 +48,15 @@ fn each_channel_is_the_one_it_is_taken_from() {
 }
 
 /// 40000, 10000 and 10000 are as bright as 16378, as light as 25000, and
-/// 30000 apart where they could be 50000: 22888.5 of 65535. A green's hue
+/// 30000 apart of the 50000 they could be: 39321 of 65535. A green's hue
 /// is a third of the way round, and red's from the blue side all but all.
+/// Black and white lie apart by none of none, and red by all it can.
 #[test]
 fn a_channel_may_be_what_the_colour_is_as_a_whole() {
     let brick = [40000, 10000, 10000, 300];
-    assert_eq!(one([ALPHA, LUMINANCE, LIGHTNESS, SATURATION], brick), [16378, 25000, 22889, 300]);
+    assert_eq!(one([ALPHA, LUMINANCE, LIGHTNESS, SATURATION], brick), [16378, 25000, 39321, 300]);
+    let strong = |r, g, b| one([ALPHA, SATURATION, GREEN, BLUE], [r, g, b, 300])[0];
+    assert_eq!([strong(0, 0, 0), strong(FULL, FULL, FULL), strong(FULL, 0, 0)], [0, 0, FULL]);
     assert_eq!(one([HUE, RED, GREEN, BLUE], brick)[3], 0);
     assert_eq!(one([HUE, RED, GREEN, BLUE], [10000, 40000, 10000, 300])[3], 21845);
     assert_eq!(one([HUE, RED, GREEN, BLUE], [FULL, 0, 1, 300])[3], FULL);

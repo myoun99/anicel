@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/channel_shift.dart' show ChannelSource;
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
 import 'package:anicel/src/core/moved_about.dart';
@@ -17,6 +18,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/levels_channel.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 import 'package:anicel/src/services/effect_operation.dart';
@@ -2203,6 +2205,160 @@ void main() {
       255,
       reason: 'as far as the engine counts (median.rs, FARTHEST)',
     );
+  });
+
+  group('What another row tells', () {
+    const paper = ui.Rect.fromLTRB(10.4, 20, 110, 70.5);
+    // The paper on whole pixels, as every step on it has it.
+    const sides = [10, 20, 110, 71];
+    ResolvedLayerEffect told(EffectKind kind, Map<String, double> lanes) => fx(
+      kind,
+      lanes,
+      layers: {
+        kind.parameters
+            .firstWhere((each) => each.unit == EffectParameterUnit.layer)
+            .id: const LayerId('m'),
+      },
+    );
+    CompositeEffectPlan by(EffectKind kind, Map<String, double> lanes) =>
+        resolveCompositeEffectPlan([told(kind, lanes)], paper: paper);
+    ToldEffect leadOf(CompositeEffectPlan plan) =>
+        plan.preSteps.single.lead! as ToldEffect;
+
+    /// [most] pixels as the engine takes them (displaced.wgsl).
+    int engine(double most) => (most * 4294967296 / 65535).round();
+
+    test('displaces a pixel by the numbers its menus name, as far as the '
+        'most, and tells a change as far on', () {
+      final plan = by(EffectKind.displacementMap, {
+        'displacedAcrossBy': 3,
+        'mostAcross': 7.5,
+        'displacedDownBy': 7,
+        'mostDown': -2,
+      });
+      final lead = leadOf(plan);
+      expect(effectReadsRow(lead.effect), const LayerId('m'));
+      expect(lead.law.words, [
+        ...sides,
+        ChannelSource.alpha.index,
+        engine(7.5),
+        ChannelSource.saturation.index,
+        engine(-2),
+        0,
+      ]);
+      expect(
+        plan.past(const ui.Rect.fromLTRB(30, 30, 31, 31)),
+        const ui.Rect.fromLTRB(21, 27, 40, 34),
+      );
+      expect(plan.past(ui.Rect.zero), ui.Rect.zero);
+      expect(plan.clearShown, isNull);
+    });
+
+    test('wrapped, may bring any of it to any of the paper', () {
+      final plan = by(EffectKind.displacementMap, {'wrapPixelsAround': 1});
+      expect(leadOf(plan).law.words.last, 1);
+      final whole = ui.Rect.fromLTRB(
+        sides[0] + 0.0,
+        sides[1] + 0.0,
+        sides[2] + 0.0,
+        sides[3] + 0.0,
+      );
+      expect(
+        plan.past(const ui.Rect.fromLTRB(30, 30, 31, 31)),
+        whole,
+      );
+    });
+
+    test('displaces none by a half or by none, nor by no pixels — and all '
+        'as far by all there is', () {
+      for (final lanes in const [
+        {'displacedAcrossBy': 9.0, 'displacedDownBy': 10.0},
+        {'displacedAcrossBy': 10.0, 'mostDown': 0.0},
+        {'mostAcross': 0.0, 'mostDown': 0.0},
+      ]) {
+        expect(
+          by(EffectKind.displacementMap, lanes).preSteps,
+          isEmpty,
+          reason: '$lanes',
+        );
+      }
+      final one = leadOf(
+        by(EffectKind.displacementMap, {'displacedAcrossBy': 9}),
+      );
+      expect(one.law.words.sublist(4), [
+        ChannelSource.fullOff.index,
+        0,
+        ChannelSource.green.index,
+        engine(5),
+        0,
+      ]);
+      final all = leadOf(
+        by(EffectKind.displacementMap, {'displacedAcrossBy': 8}),
+      );
+      expect(all.law.words.sublist(4, 6), [
+        ChannelSource.fullOn.index,
+        engine(5),
+      ]);
+    });
+
+    test('mattes by the number its menu names — what is clear on the paper '
+        'shown where that stands for its alpha', () {
+      final cut = by(EffectKind.setMatte, {'mattedBy': 4});
+      expect(leadOf(cut).law.words, [
+        ...sides,
+        ChannelSource.luminance.index,
+        1,
+        0,
+        0,
+        65535,
+        1,
+      ]);
+      expect(cut.clearShown, isNull);
+      final stands = by(EffectKind.setMatte, {
+        'mattedBy': 8,
+        'invertMatte': 1,
+        'matteCutsTheOriginal': 0,
+        'premultiplyMatte': 0,
+      });
+      expect(leadOf(stands).law.words.sublist(4), [
+        ChannelSource.fullOn.index,
+        0,
+        1,
+        0,
+        65535,
+        0,
+      ]);
+      expect(stands.clearShown, paper);
+      expect(
+        cut.past(const ui.Rect.fromLTRB(30, 30, 31, 31)),
+        const ui.Rect.fromLTRB(30, 30, 31, 31),
+      );
+    });
+
+    test('wipes by how bright it is, from where that is dark: a level of a '
+        'byte soft at the least', () {
+      List<int> words(double completion, double softness) => leadOf(
+        by(EffectKind.gradientWipe, {
+          'wipeCompletion': completion,
+          'wipeSoftness': softness,
+        }),
+      ).law.words.sublist(4);
+      expect(ChannelSource.luminance.index, 4);
+      expect(words(100, 0), [4, 1, 0, 65535, 257, 1]);
+      expect(words(50, 0), [4, 1, 0, 32639, 257, 1]);
+      expect(words(50, 100), [4, 1, 0, 0, 65535, 1]);
+      expect(words(25, 40), [4, 1, 0, 16384 + 6554 - 26214 - 1, 26214, 1]);
+      expect(
+        leadOf(
+          by(EffectKind.gradientWipe, {
+            'wipeCompletion': 1,
+            'invertGradient': 1,
+          }),
+        ).law.words.sublist(4, 7),
+        [4, 1, 1],
+      );
+      expect(by(EffectKind.gradientWipe, const {}).preSteps, isEmpty);
+    });
   });
 
   group('A pattern', () {

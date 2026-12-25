@@ -1585,6 +1585,160 @@ void main() {
     );
   });
 
+  group('a row an effect reads', () {
+    LayerEffect reading(
+      String row, {
+      EffectKind kind = EffectKind.displacementMap,
+      String parameter = 'displacementLayer',
+      bool enabled = true,
+    }) => LayerEffect(
+      id: EffectId('reads $row'),
+      kind: kind,
+      enabled: enabled,
+    ).withLayer(parameter, LayerId(row));
+
+    AeComp mapIn(AeComp comp, String row) =>
+        (comp.maps[LayerId(row)]!.source as AeCompSource).comp;
+
+    // After Effects reads a layer as it was before its effects and its
+    // transform; the app as it shows (🗣️I-132-Q21 a), its eye not asked and
+    // in no blend.
+    test('🎯is read as it shows by itself: a comp of it alone, on a layer '
+        'switched off', () {
+      final comps = compsOf([
+        folder('f'),
+        row('m', blocks: {0: ('1', 6)}, folder: 'f').copyWith(
+          isVisible: false,
+          blendMode: LayerBlendMode.multiply,
+          effects: [blurOf(10)],
+        ),
+        row('a', blocks: {0: ('1', 6)}).copyWith(effects: [reading('m')]),
+        row('b', blocks: {0: ('1', 6)}).copyWith(
+          effects: [
+            reading('m', kind: EffectKind.setMatte, parameter: 'takenMatte'),
+          ],
+        ),
+      ]);
+      final canvas = compNamed(comps, 'C1 canvas');
+      expect(
+        [for (final layer in canvas.layers) layer.name],
+        ['F', 'M map', 'M', 'A', 'B'],
+      );
+      expect(canvas.maps, {
+        const LayerId('m'): same(layerNamed(canvas, 'M map')),
+      });
+      final read = layerNamed(canvas, 'M map');
+      expect(read.enabled, isFalse);
+      expect(read.transform!.position.value, [
+        canvas.width / 2,
+        canvas.height / 2,
+      ]);
+      final alone = mapIn(canvas, 'm');
+      expect([for (final layer in alone.layers) layer.name], ['F', 'M']);
+      final shown = layerNamed(alone, 'M');
+      expect((shown.enabled, shown.blend), (true, LayerBlendMode.normal));
+      expect(shown.effects.single.matchName, 'ADBE Box Blur2');
+      expect(shown.parent, same(layerNamed(alone, 'F')));
+      expect(comps.where((comp) => comp.name == 'M map'), hasLength(1));
+      expect(comps.indexOf(alone), lessThan(comps.indexOf(canvas)));
+      expect(
+        layerNamed(canvas, 'A').effects.single.reads,
+        const LayerId('m'),
+      );
+      expect(canvas.leftOut, isEmpty);
+    });
+
+    test('is in each comp its readers are laid in: a folder\'s, a clipping '
+        'group\'s and its base\'s', () {
+      final clip = compsOf([
+        row('m', blocks: {0: ('1', 6)}),
+        row('b', blocks: {0: ('1', 6)}).copyWith(effects: [reading('m')]),
+        row('c', blocks: {0: ('1', 6)}).copyWith(
+          clipsToBelow: true,
+          effects: [reading('m')],
+        ),
+      ]);
+      expect(compNamed(clip, 'C1 canvas').maps, isEmpty);
+      for (final name in ['B clipping', 'B base']) {
+        final comp = compNamed(clip, name);
+        expect(comp.maps.keys, [const LayerId('m')], reason: name);
+        expect(comp.layers, contains(same(comp.maps.values.single)));
+      }
+      expect(
+        clip.where((comp) => comp.name == 'M map'),
+        hasLength(1),
+        reason: 'one comp of it, however many read it',
+      );
+      final inside = compNamed(
+        compsOf([
+          folder('f', blend: LayerBlendMode.multiply),
+          row('m', blocks: {0: ('1', 6)}, folder: 'f'),
+          row('a', blocks: {0: ('1', 6)}, folder: 'f').copyWith(
+            effects: [reading('m')],
+          ),
+        ]),
+        'F',
+      );
+      expect(inside.maps.keys, [const LayerId('m')]);
+    });
+
+    test('is a folder\'s comp, or read by a folder or an adjustment row, as '
+        'any', () {
+      final canvas = compNamed(
+        compsOf([
+          folder('f', blend: LayerBlendMode.multiply),
+          row('m', blocks: {0: ('1', 6)}, folder: 'f'),
+          folder('g').copyWith(effects: [reading('f')]),
+          row('a', blocks: {0: ('1', 6)}, folder: 'g'),
+          Layer(
+            id: const LayerId('n'),
+            name: 'N',
+            kind: LayerKind.adjustment,
+            frames: const [],
+            effects: [reading('a')],
+          ),
+        ]),
+        'C1 canvas',
+      );
+      expect(canvas.maps.keys, [const LayerId('f')]);
+      expect(layerNamed(mapIn(canvas, 'f'), 'F').source, isA<AeCompSource>());
+      expect(
+        canvas.leftOut,
+        [(row: 'N', what: AeLeftOut.effect)],
+        reason: 'A is in G\'s comp',
+      );
+    });
+
+    test('is no guide in its comp where it is a direction row: After Effects '
+        'draws no guide of a comp laid in another', () {
+      final canvas = compNamed(
+        compsOf([
+          row('d', blocks: {0: ('1', 6)}).copyWith(
+            kind: LayerKind.instruction,
+          ),
+          row('a', blocks: {0: ('1', 6)}).copyWith(effects: [reading('d')]),
+        ]),
+        'C1 canvas',
+      );
+      expect(layerNamed(canvas, 'D').guide, isTrue, reason: '⛔premise');
+      expect(layerNamed(mapIn(canvas, 'd'), 'D').guide, isFalse);
+    });
+
+    test('is none where the effect is off, or it is no row of the cut', () {
+      final canvas = compNamed(
+        compsOf([
+          row('m', blocks: {0: ('1', 6)}),
+          row('a', blocks: {0: ('1', 6)}).copyWith(
+            effects: [reading('m', enabled: false), reading('gone')],
+          ),
+        ]),
+        'C1 canvas',
+      );
+      expect(canvas.maps, isEmpty);
+      expect(canvas.leftOut, isEmpty);
+    });
+  });
+
   // 🗣️I-117-Q2: what an export left out is said when it ends — the rows
   // whose effects or clip AE is not handed, and an AE layer whose blur went
   // as the nearest After Effects has (🗣️I-226-Q4 A) — once a layer however

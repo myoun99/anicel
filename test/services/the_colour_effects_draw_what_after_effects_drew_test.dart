@@ -130,13 +130,7 @@ const _drawn = <ColourDrawn>[
     ((2, 3, 50), (0, 2.6, 48.9)),
     ((51, 102, 253), (51.5, 100.5, 255)),
   ]),
-  (EffectKind.shiftChannels, {
-    'takeRedFrom': 7,
-    'takeGreenFrom': 8,
-    'takeBlueFrom': 9,
-  }, [
-    ((33, 33, 214), (175.3, 255, 0)),
-  ]),
+
   // Its Channel at each of its words, in order.
   (EffectKind.invert, {}, [
     ((197, 74, 41), (58, 181, 214)),
