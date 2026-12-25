@@ -1764,8 +1764,11 @@ final class PaintedPattern extends PaintedByPixel {
 
   final ResolvedLayerEffect effect;
 
+  /// By itself and as Normal it lies on the whole paper; by any other blend
+  /// it changes the picture's colour alone, After Effects' own.
   @override
-  bool get drawsAnywhere => true;
+  bool get drawsAnywhere =>
+      laying.over == null || laying.over == LayerBlendMode.normal;
 
   ({LayerBlendMode? over, int share}) get laying => _layingOf(effect);
 
@@ -1835,7 +1838,16 @@ final class PaintedPattern extends PaintedByPixel {
         : 0.0;
     final (:red, :green, :blue) = _wideColourOf(colour);
     final shown = (red: red, green: green, blue: blue, alpha: taken.round());
-    return laying.over == null ? shown : _overIt(pixel, shown);
+    if (laying.over == null) {
+      return shown;
+    }
+    final over = _overIt(pixel, shown);
+    return (
+      red: over.red,
+      green: over.green,
+      blue: over.blue,
+      alpha: drawsAnywhere ? over.alpha : pixel.alpha,
+    );
   }
 }
 
@@ -1867,20 +1879,9 @@ final class PaintedFourColors extends PaintedByPixel {
     final (:red, :green, :blue) = this
         .on(on.paper.canvasRect)
         .shownAt((x: on.x, y: on.y));
-    if (over == null) {
-      final alpha = (pixel.alpha * share / 65535).round();
-      return (red: red, green: green, blue: blue, alpha: alpha);
-    }
-    final shown = _overIt(
-      (red: pixel.red, green: pixel.green, blue: pixel.blue, alpha: 65535),
-      (red: red, green: green, blue: blue, alpha: share),
-    );
-    return (
-      red: shown.red,
-      green: shown.green,
-      blue: shown.blue,
-      alpha: pixel.alpha,
-    );
+    final alpha = (pixel.alpha * share / 65535).round();
+    final shown = (red: red, green: green, blue: blue, alpha: alpha);
+    return over == null ? shown : _overIt(pixel, shown);
   }
 }
 

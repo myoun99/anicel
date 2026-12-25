@@ -11,7 +11,10 @@
 //   0       what is laid: squares by turns (0), lines (1), a disc or a ring
 //           (2)
 //   1       the blend it is laid by (blend.wgsl's), or by itself, the
-//           picture gone (PATTERN_ALONE)
+//           picture gone (PATTERN_ALONE). By itself and by Normal it shows
+//           where the picture is clear too; by any other it changes the
+//           picture's colour alone (🔬2026-12-26, card
+//           a-pattern-laid-by-a-blend-stays-within-the-drawing)
 //   2, 3    its colour, R|G<<8|B<<16, and how much of it, of 65535
 //   4…7     the paper's left, top, right and bottom, i32s: nothing is laid
 //           past it
@@ -115,5 +118,6 @@ fn pattern_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
   if (blend == PATTERN_ALONE) {
     return law_laid(colour);
   }
-  return law_laid(blend_composite(blend, colour, pixel));
+  let over = blend_by_an_effect(blend, colour, pixel);
+  return law_laid(vec4<u32>(over.xyz, select(pixel.w, over.w, blend == BLEND_NORMAL)));
 }

@@ -470,6 +470,59 @@ fn blend_composite(mode: u32, src: vec4<u32>, dst: vec4<u32>) -> vec4<u32> {
   );
 }
 
+// A channel of the four modes that After Effects' effects blend by what there
+// is of a colour — premultiplied, out of `a_o` — where every other mode is
+// blended straight and mixed by the alphas after: an add's sum, held to all
+// there is, a difference's, a dodge's quotient, and a burn's, which is a
+// dodge's of what each lacks.
+fn blend_of_what_there_is(mode: u32, s: u32, d: u32, a_s: u32, a_d: u32, a_o: u32) -> u32 {
+  switch (mode) {
+    case BLEND_ADD: {
+      return min(s + d, a_o);
+    }
+    case BLEND_DIFFERENCE: {
+      return max(s, d) - min(s, d);
+    }
+    case BLEND_COLOR_DODGE: {
+      return min(blend_dodge(s, d), a_o);
+    }
+    default: {
+      // BLEND_COLOR_BURN. A product rounded is no more than its alpha.
+      return a_o - min(blend_dodge(a_s - s, a_d - d), a_o);
+    }
+  }
+}
+
+// src over dst as an After Effects effect lays what it makes by a Blending
+// Mode and an Opacity of its own (🔬AE 2027, 2026-12-26, every mode over
+// eight colours at every alpha, card
+// a-pattern-laid-by-a-blend-stays-within-the-drawing: to 2 of 255). Over what
+// is all there it is a row's own composite but for four that blend what there
+// is of a colour (blend_of_what_there_is): 204 at 60 % added to 201 is 255,
+// where mixed after it is 233. Over what is half clear the four that mix the
+// channels find dst laid over src's own colour, so that a grey takes the
+// source's hue.
+fn blend_by_an_effect(mode: u32, src: vec4<u32>, dst: vec4<u32>) -> vec4<u32> {
+  if (blend_is_triple(mode)) {
+    let there = blend_composite(BLEND_BEHIND, src, dst);
+    // None of either is black, and none of that is black still.
+    return vec4<u32>(blend_composite(mode, src, vec4<u32>(there.xyz, W_ONE)).xyz, there.w);
+  }
+  let a_o = blend_alpha_over(src.w, dst.w);
+  let own = (mode == BLEND_ADD) | (mode == BLEND_DIFFERENCE) | (mode == BLEND_COLOR_DODGE) | (mode == BLEND_COLOR_BURN);
+  if (!own | (a_o == 0u)) {
+    return blend_composite(mode, src, dst);
+  }
+  var made = vec3<u32>(0u);
+  for (var channel = 0; channel < 3; channel = channel + 1) {
+    let s = blend_mul(src[channel], src.w);
+    let d = blend_mul(dst[channel], dst.w);
+    let held = blend_of_what_there_is(mode, s, d, src.w, dst.w, a_o);
+    made[channel] = blend_over_alpha(held * W_ONE, a_o);
+  }
+  return vec4<u32>(made, a_o);
+}
+
 // An eraser of alpha a_s on dst: the alpha falls by it, the colour stays —
 // and a pixel left with no alpha holds no colour (blend_settled).
 fn blend_erase(a_s: u32, dst: vec4<u32>) -> vec4<u32> {

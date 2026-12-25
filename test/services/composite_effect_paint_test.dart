@@ -19,6 +19,7 @@ import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/levels_channel.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
+import 'package:anicel/src/services/effect_operation.dart';
 
 import '../helpers/a_chain_planned.dart';
 import '../helpers/an_effect_sampled.dart';
@@ -2074,11 +2075,14 @@ void main() {
       const ink = ui.Rect.fromLTWH(3, 4, 5, 6);
       const stands = ui.Rect.fromLTWH(0, 0, 64, 48);
       for (final kind in kinds) {
-        expect(
-          planOf([fx(kind, const {})]).inkPast(ink, stands: stands),
-          kind == EffectKind.fourColorGradient ? ink : stands,
-          reason: kind.label,
-        );
+        ui.Rect? past(EffectOperation blend) => planOf([
+          fx(kind, {'patternBlend': blend.index.toDouble()}),
+        ]).inkPast(ink, stands: stands);
+        final anywhere = kind == EffectKind.fourColorGradient ? ink : stands;
+        expect(past(EffectOperation.none), anywhere, reason: kind.label);
+        expect(past(EffectOperation.normal), anywhere, reason: kind.label);
+        // By any other blend a pattern changes what is there alone.
+        expect(past(EffectOperation.multiply), ink, reason: kind.label);
       }
     });
 
@@ -2175,6 +2179,10 @@ void main() {
       expect(read(0, x: -5, alpha: 200).alpha, 0);
       expect(read(0, x: 2, alpha: 200).alpha, 255);
       expect(read(1, x: 128).alpha, 0, reason: 'clear, where none is laid');
+      final multiply = EffectOperation.multiply.index.toDouble();
+      expect(read(multiply, x: 2).alpha, 0, reason: 'nothing to multiply');
+      expect(read(multiply, x: 2, alpha: 200).alpha, 200);
+      expect(read(1, x: 2, alpha: 200).alpha, 255);
     });
   });
 

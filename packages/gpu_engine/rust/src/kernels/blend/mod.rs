@@ -32,6 +32,7 @@ pub(crate) mod mode {
     pub(crate) const LINEAR_BURN: u32 = 13;
     pub(crate) const SUBTRACT: u32 = 14;
     pub(crate) const DARKER_COLOR: u32 = 20;
+    pub(crate) const HUE: u32 = 22;
     pub(crate) const SATURATION: u32 = 23;
     pub(crate) const LUMINOSITY: u32 = 25;
     pub(crate) const GLOW_ADD: u32 = 27;

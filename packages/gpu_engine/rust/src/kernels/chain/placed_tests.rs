@@ -321,6 +321,10 @@ fn a_lens_is_laid_by_its_blend_or_alone() {
     let add = Laid { blend: mode::ADD, ..lens };
     assert_eq!(at(add, 60, 120), rgba(200, 120, 40, 255));
     assert_eq!(at(add, 0, 120), grey(0, 0));
+    // As an effect lays it (blend_by_an_effect): 100 over what 60 leaves of
+    // 255, where a row's dodge at 60 % would be 139.
+    let dodge = Laid { blend: mode::COLOR_DODGE, share: 39321, ..lens };
+    assert_eq!(at(dodge, 60, 120), rgba(131, 70, 21, 255));
     let alone = Laid { blend: ALONE, share: 32768, ..lens };
     assert_eq!(at(alone, 60, 120), rgba(100, 60, 20, 128));
     assert_eq!(at(alone, 0, 120), 0);

@@ -130,7 +130,7 @@ fn placed_at(at: vec2<i32>) -> vec4<u32> {
     if (law_word(17u) == PLACED_ALONE) {
       return law_laid(shown);
     }
-    return law_laid(blend_composite(law_word(17u), shown, was));
+    return law_laid(blend_by_an_effect(law_word(17u), shown, was));
   }
   if (((how & PLACED_PAST) != 0u) & !(lays & placed_past(at))) {
     return round_read(at);

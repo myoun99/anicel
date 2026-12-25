@@ -165,14 +165,69 @@ fn a_pattern_over_a_picture_is_laid_by_its_blend() {
     }
     let add = Laid { blend: mode::ADD, share: 65535, ..disc };
     for ((x, y), out) in through(grey, add.op()) {
-        // A sum past what there is is all there is, and that is laid.
-        let told = 100.0 + 155.0 * disc.taken(x, y);
+        // As much of it as is laid is added, up to all there is.
+        let told = (100.0 + 200.0 * disc.taken(x, y)).min(255.0);
         assert!((f64::from(out & 255) - told).abs() < 1.51, "({x}, {y}): {out:08x} for {told}");
         assert_eq!(out >> 8 & 255, 100, "({x}, {y})");
     }
     for ((x, y), out) in through(|_, _| 0, disc.op()) {
         let told = disc.taken(x, y) * 127.5;
         assert!((f64::from(out >> 24) - told).abs() < 1.01, "({x}, {y}): {out:08x} for {told}");
+    }
+}
+
+/// A pixel of 201, 60 and 40, each a quarter more there than the one to its
+/// left: clear, twice half-clear and whole.
+fn by_quarters(x: i32, _: i32) -> u32 {
+    let alpha = [0, 64, 128, 255][x.rem_euclid(4) as usize];
+    if alpha == 0 { 0 } else { rgba(201, 60, 40, alpha) }
+}
+
+/// What a mode makes of two channels, 0…1, straight — or, some of them, of
+/// what there is of each (`true`).
+type Mode = (fn(f64, f64) -> f64, bool);
+
+fn modes() -> [(u32, Mode); 4] {
+    [
+        (mode::MULTIPLY, (|s, d| s * d, false)),
+        (mode::SCREEN, (|s, d| s + d - s * d, false)),
+        (mode::ADD, (|s, d| s + d, true)),
+        (mode::DIFFERENCE, (|s, d| (s - d).abs(), true)),
+    ]
+}
+
+/// `colour`, `share` of it, laid over `was` that is as opaque as `alpha`, by
+/// a mode: what each channel is, and how opaque it all is.
+fn laid_over((of, there): Mode, (colour, share): (f64, f64), (was, alpha): (f64, f64)) -> (f64, f64) {
+    let out = share + alpha * (1.0 - share);
+    let made = if there {
+        of(colour * share, was * alpha)
+    } else {
+        share * (1.0 - alpha) * colour + alpha * (share * of(colour, was) + (1.0 - share) * was)
+    };
+    ((made / out).min(1.0), out)
+}
+
+/// By any blend but Normal a pattern changes the picture's colour and none of
+/// how clear it is: where that is clear there is nothing of it. After
+/// Effects' own (🔬2026-12-26, card
+/// a-pattern-laid-by-a-blend-stays-within-the-drawing).
+#[test]
+fn by_a_blend_a_pattern_lies_within_the_picture() {
+    let disc = Laid { colour: 0x0033_4dcc, share: 39321, ..Laid::of(DISC, [70.0, 128.0], [75.0, -1.0], [0.0; 2]) };
+    for (blend, of) in modes() {
+        for ((x, y), out) in through(by_quarters, Laid { blend, ..disc }.op()) {
+            let was = by_quarters(x, y);
+            assert_eq!(out >> 24, was >> 24, "{blend} at ({x}, {y}): {out:08x}");
+            let (taken, alpha) = (disc.taken(x, y) * 0.6, f64::from(was >> 24) / 255.0);
+            if alpha == 0.0 {
+                continue;
+            }
+            for (made, (colour, was)) in channels(out).into_iter().zip([(204.0, 201.0), (77.0, 60.0), (51.0, 40.0)]) {
+                let (told, _) = laid_over(of, (colour / 255.0, taken), (was / 255.0, alpha));
+                assert!((made - told * 255.0).abs() < 1.51, "{blend} at ({x}, {y}): {made} for {}", told * 255.0);
+            }
+        }
     }
 }
 
@@ -265,8 +320,8 @@ fn lines(_: i32, y: i32) -> u32 {
     if y & 1 == 0 { rgba(10, 20, 30, 128) } else { 0 }
 }
 
-/// Four colours go in by how near their places lie; a pixel keeps its
-/// alpha, and what is clear stays clear.
+/// Four colours go in by how near their places lie, each pixel as opaque as
+/// it was by themselves, and as much more over it; what is clear stays clear.
 #[test]
 fn four_colours_go_in_by_how_near_they_lie() {
     for blend in [5.0, 100.0, 9000.0] {
@@ -276,9 +331,10 @@ fn four_colours_go_in_by_how_near_they_lie() {
                     assert_eq!(out, 0, "({x}, {y})");
                     continue;
                 }
-                assert_eq!(out >> 24, 128, "({x}, {y})");
-                for (made, told) in channels(out).into_iter().zip(shown(blend, x, y)) {
-                    assert!((made - told).abs() < 1.01, "{blend} at ({x}, {y}): {made} for {told}");
+                assert_eq!(out >> 24, if by == ALONE { 128 } else { 192 }, "({x}, {y})");
+                for ((made, told), was) in channels(out).into_iter().zip(shown(blend, x, y)).zip([10.0, 20.0, 30.0]) {
+                    let told = if by == ALONE { told } else { (128.0 * told + 63.75 * was) / 191.75 };
+                    assert!((made - told).abs() < 1.51, "{blend} at ({x}, {y}): {made} for {told}");
                 }
             }
         }
@@ -299,13 +355,20 @@ fn as_much_of_four_colours_is_laid_as_is_told() {
     for ((x, y), out) in through(grey, coloured(four(100.0, 0, 32768, ALONE))) {
         assert_eq!(out >> 24, 128, "({x}, {y})");
     }
-    // Over a half-clear pixel it is laid as over a whole one.
-    let laid = through(lines, coloured(four(100.0, 0, 32768, mode::NORMAL)));
-    for ((x, y), out) in laid.filter(|((_, y), _)| y & 1 == 0) {
-        assert_eq!(out >> 24, 128, "({x}, {y})");
-        for ((made, told), was) in channels(out).into_iter().zip(shown(100.0, x, y)).zip([10.0, 20.0, 30.0]) {
-            let told = f64::midpoint(was, told);
-            assert!((made - told).abs() < 1.51, "({x}, {y}): {made} for {told}");
+    // Over a half-clear pixel as much of it as that is there, and it is that
+    // much less clear after: After Effects' own (🔬2026-12-26).
+    for (blend, of) in modes() {
+        for ((x, y), out) in through(by_quarters, coloured(four(100.0, 0, 39321, blend))) {
+            let alpha = f64::from(by_quarters(x, y) >> 24) / 255.0;
+            if alpha == 0.0 {
+                assert_eq!(out, 0, "({x}, {y})");
+                continue;
+            }
+            for ((made, colour), was) in channels(out).into_iter().zip(shown(100.0, x, y)).zip([201.0, 60.0, 40.0]) {
+                let (told, thick) = laid_over(of, (colour / 255.0, 0.6 * alpha), (was / 255.0, alpha));
+                assert!((f64::from(out >> 24) - thick * 255.0).abs() < 0.51, "{blend} at ({x}, {y}): {out:08x}");
+                assert!((made - told * 255.0).abs() < 1.51, "{blend} at ({x}, {y}): {made} for {}", told * 255.0);
+            }
         }
     }
 }

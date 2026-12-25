@@ -19,9 +19,10 @@
 //   15     the blend they are laid by (blend.wgsl's), or by themselves, the
 //          picture's colour gone (FOUR_ALONE)
 //
-// A pixel lies at its top left corner, and keeps its alpha: what is clear
-// stays clear. Laid by themselves, a pixel is as much less there as less of
-// them is laid.
+// A pixel lies at its top left corner. They are as clear as it is, and as
+// much more as less of them is laid: what is clear stays clear, and a
+// half-clear pixel they are laid over is less so after (🔬2026-12-26, card
+// a-pattern-laid-by-a-blend-stays-within-the-drawing).
 //
 // Needs shared/wide.wgsl, effects/drawn.wgsl and blend/blend.wgsl.
 
@@ -74,12 +75,10 @@ fn four_shown(at: vec2<i32>) -> vec3<u32> {
 }
 
 fn four_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
-  let shown = four_shown(at);
-  let laid = law_word(14u);
+  let shown = vec4<u32>(four_shown(at), blend_mul(pixel.w, law_word(14u)));
   let blend = law_word(15u);
   if (blend == FOUR_ALONE) {
-    return vec4<u32>(shown, blend_mul(pixel.w, laid));
+    return shown;
   }
-  let over = blend_composite(blend, vec4<u32>(shown, laid), vec4<u32>(pixel.xyz, W_ONE));
-  return vec4<u32>(over.xyz, pixel.w);
+  return blend_by_an_effect(blend, shown, pixel);
 }

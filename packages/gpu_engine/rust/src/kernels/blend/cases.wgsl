@@ -2,7 +2,8 @@
 // of `tests.rs`, appended to blend.wgsl there. A case is nine words: what to
 // run, then src and dst as straight RGBA on the 16-bit scale. A mode id runs
 // blend_composite; the ids from 100 run one function each, reading what
-// they need from src, src.x, src.w and dst.
+// they need from src, src.x, src.w and dst; and a mode's id over 200 runs
+// blend_by_an_effect.
 
 @group(0) @binding(0) var<storage, read> cases: array<u32>;
 @group(0) @binding(1) var<storage, read_write> results: array<vec4<u32>>;
@@ -17,6 +18,7 @@ const RUN_PACK: u32 = 106u;
 const RUN_UNPACK: u32 = 107u;
 const RUN_PLUS: u32 = 108u;
 const RUN_OVER_ALPHA: u32 = 109u;
+const RUN_BY_AN_EFFECT: u32 = 200u;
 
 @compute @workgroup_size(64)
 fn run_cases(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -61,7 +63,11 @@ fn run_cases(@builtin(global_invocation_id) id: vec3<u32>) {
       out = blend_plus(src, dst);
     }
     default: {
-      out = blend_composite(run, src, dst);
+      if (run >= RUN_BY_AN_EFFECT) {
+        out = blend_by_an_effect(run - RUN_BY_AN_EFFECT, src, dst);
+      } else {
+        out = blend_composite(run, src, dst);
+      }
     }
   }
   results[i] = out;

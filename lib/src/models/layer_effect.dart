@@ -2074,7 +2074,8 @@ enum EffectKind {
   /// AE's Checkerboard: squares of one colour by turns, the first right of
   /// Anchor and down from it, and nothing between them (`LaidPattern`). As
   /// it is added it takes the picture's place, its Blending Mode None, as
-  /// AE's; by any other it is laid over the picture, on the paper alone.
+  /// AE's; as Normal it is laid over the picture, on the paper alone, and by
+  /// any other it changes the colour of what is drawn and nothing past it.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」. Its names and first values are AE's, and its fellows' below.
