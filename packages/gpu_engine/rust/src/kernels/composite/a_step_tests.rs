@@ -220,6 +220,41 @@ fn a_step_said_to_be_one_goes_in_one_submit_however_late_its_bodies_come() {
     scene.through();
 }
 
+// 🚨AND IT GOES AS ITS LAST BODY IS THROUGH, whatever was handed over behind
+// it by then: a cel made ahead, a fold — the pen does not wait for those.
+#[test]
+fn a_step_through_goes_ahead_of_what_is_handed_over_behind_it() {
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    let scene = Arc::new(Scene::new(engine));
+    for x in [20.0, 24.0] {
+        scene.step(x);
+        scene.through();
+    }
+    scene.composite.settle();
+    // A body that stands till it is let go, telling as it begins.
+    let stands = || {
+        let ((go, wait), (tell, begun)) = (std::sync::mpsc::channel::<()>(), std::sync::mpsc::channel::<()>());
+        engine.posted(move || {
+            let _ = tell.send(());
+            wait.recv().ok()
+        });
+        (go, begun)
+    };
+    let before = scene.submitted();
+    engine.together(true);
+    scene.step(28.0);
+    let (ahead, _) = stands();
+    engine.together(false);
+    let (behind, begun) = stands();
+    ahead.send(()).expect("it stands ahead of the end");
+    begun.recv().expect("begun behind the end");
+    let now = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+    behind.send(()).expect("it stands behind the end");
+    assert_eq!(now - before, 1);
+    scene.through();
+}
+
 // 🚨WHO STANDS FOR A DONE IS TOLD OF WHAT IS THERE, said to go together or not:
 // it hands over nothing while it stands, so nothing else would send it.
 #[test]
