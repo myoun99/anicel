@@ -11,6 +11,7 @@ import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/input/hand_at_rest.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:anicel/src/ui/text/app_strings.dart';
 
@@ -184,21 +185,34 @@ void main() {
     expect(file.readAsBytesSync(), before);
   });
 
-  testWidgets('🎯nor asks a never-saved project where to go — the question a '
-      'tick asks of one', (tester) async {
-    final session = await theShell(tester);
-    expect(
-      session.projectFile.placeToSave,
-      isNull,
-      reason: '⛔premise: never saved',
-    );
-    changed(session);
-    await theScreenGoes(tester);
-    AppSave.settings.value = const AppSaveSettings(periodicSnapshotMinutes: 1);
-    await tester.pump(const Duration(minutes: 1));
-    await settled(tester);
+  for (final (moment, gone) in [
+    ('the screen gone before the tick', true),
+    ('nor one waiting for the hand as the screen goes', false),
+  ]) {
+    testWidgets('🎯nor asks a never-saved project where to go — the question '
+        'a tick asks of one: $moment', (tester) async {
+      final session = await theShell(tester);
+      expect(
+        session.projectFile.placeToSave,
+        isNull,
+        reason: '⛔premise: never saved',
+      );
+      changed(session);
+      if (gone) {
+        await theScreenGoes(tester);
+      }
+      AppSave.settings.value = const AppSaveSettings(
+        periodicSnapshotMinutes: 1,
+      );
+      await tester.pump(const Duration(minutes: 1));
+      if (!gone) {
+        await theScreenGoes(tester);
+      }
+      await tester.pump(HandAtRest.rest);
+      await settled(tester);
 
-    expect(askedOf(), [AppText.strings.screenWentTitle]);
-    expect(session.projectFile.hasUnsavedChanges, isTrue);
-  });
+      expect(askedOf(), [AppText.strings.screenWentTitle]);
+      expect(session.projectFile.hasUnsavedChanges, isTrue);
+    });
+  }
 }

@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/input/hand_at_rest.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/panel_finders.dart' show visibleCanvasPoint;
@@ -118,6 +119,36 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     return session;
   }
+
+  testWidgets('a pen held down where it stands is no rest, and neither is a '
+      'key', (tester) async {
+    await due(tester);
+    final press = await tester.startGesture(
+      visibleCanvasPoint(tester),
+      kind: PointerDeviceKind.stylus,
+    );
+    await tester.pump(HandAtRest.rest * 3);
+    expect(find.byKey(box), findsNothing);
+    await press.up();
+
+    for (var step = 0; step < 6; step += 1) {
+      await tester.pump(const Duration(seconds: 1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+      expect(find.byKey(box), findsNothing);
+    }
+    await tester.pump(HandAtRest.rest);
+    await tester.pumpAndSettle();
+    expect(find.byKey(box), findsOneWidget);
+  });
+
+  // A timer of its own left behind is the framework's to report.
+  testWidgets('the window closed before the hand rests, nothing waits on', (
+    tester,
+  ) async {
+    await due(tester);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
 
   testWidgets('saved before the hand rests, it is asked nothing', (
     tester,
