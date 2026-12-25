@@ -68,12 +68,14 @@ import 'package:anicel/src/ui/effective_device_pixel_ratio.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart'
     show debugLayerOfScreen;
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/playback/transport_column.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
 import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
+import 'package:anicel/src/ui/widgets/dock_edge_splitter.dart';
 import 'package:anicel/src/ui/widgets/empty_state_text.dart';
 
 import '../helpers/app_faces.dart';
@@ -348,15 +350,36 @@ Future<void> dragGrip(WidgetTester tester, String grip, Offset by) async {
   await settle(tester, 4);
 }
 
-/// The bottom dock (timeline / storyboard), from its grip to the window's
-/// bottom edge.
+/// The bottom dock (timeline / storyboard), from its top edge to the
+/// window's bottom.
+///
+/// ↩️It was as wide as its grip, which stops short of the panel's round
+/// corners — and cut the transport in two since that stands down the panel's
+/// left edge (112f6bce2).
 Rect bottomDock(WidgetTester tester) {
   final grip = tester.getRect(byKey('dock-resize-bottom'));
   return Rect.fromLTRB(
-    grip.left,
+    grip.left - DockEdgeSplitter.endInset,
     grip.top,
-    grip.right,
+    grip.right + DockEdgeSplitter.endInset,
     windowOf(tester).height,
+  );
+}
+
+/// The bottom dock down to [bottom], with a little room under it — or to the
+/// end of the transport at its left, where that stands lower.
+Rect dockDownTo(WidgetTester tester, double bottom) {
+  final dock = bottomDock(tester);
+  final transport = find.descendant(
+    of: find.byType(TransportColumn),
+    matching: find.byType(Column),
+  );
+  final last = tester.widget<Column>(transport.first).children.last;
+  return Rect.fromLTRB(
+    dock.left,
+    dock.top,
+    dock.right,
+    math.max(bottom, tester.getRect(find.byWidget(last)).bottom) + 16,
   );
 }
 
@@ -922,7 +945,7 @@ Rect timelineRows(WidgetTester tester) {
     final r = box.localToGlobal(Offset.zero) & box.size;
     if (r.bottom > bottom && r.bottom <= dock.bottom) bottom = r.bottom;
   }
-  return Rect.fromLTRB(dock.left, dock.top, dock.right, bottom + 16);
+  return dockDownTo(tester, bottom);
 }
 
 /// Everything on screen whose string key, or name, starts with one of
@@ -1704,15 +1727,12 @@ Future<void> layerKindShots(WidgetTester tester) async {
   await settleReal(tester, 4);
   await tester.tap(byKey('timeline-mode-storyboard-button'));
   await settleReal(tester);
-  final board = bottomDock(tester);
   await shot(
     tester,
     'linked-cut',
-    rect: Rect.fromLTRB(
-      board.left,
-      board.top,
-      board.right,
-      keyed(tester, ['storyboard-track-label-row-']).bottom + 16,
+    rect: dockDownTo(
+      tester,
+      keyed(tester, ['storyboard-track-label-row-']).bottom,
     ),
     ratio: 2,
   );
@@ -2172,15 +2192,12 @@ void guideShots(AppLanguage language) {
       s.selectFrameIndex(9);
       await tester.tap(byKey('timeline-mode-storyboard-button'));
       await settleReal(tester);
-      final board = bottomDock(tester);
       await shot(
         tester,
         'storyboard',
-        rect: Rect.fromLTRB(
-          board.left,
-          board.top,
-          board.right,
-          keyed(tester, ['storyboard-track-label-row-']).bottom + 16,
+        rect: dockDownTo(
+          tester,
+          keyed(tester, ['storyboard-track-label-row-']).bottom,
         ),
         ratio: 2,
       );

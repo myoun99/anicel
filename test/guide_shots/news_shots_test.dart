@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds;
 import 'package:anicel/src/ui/export/export_settings_modules.dart';
+import 'package:anicel/src/ui/playback/transport_column.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppTypography;
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
@@ -549,7 +550,7 @@ Future<void> _keyPastePicture(WidgetTester tester) async {
     tester,
     'key-paste',
     rect: Rect.fromLTRB(
-      dock.left,
+      tester.getRect(find.byType(TransportColumn)).right,
       dock.top + 36,
       end.right + 5 * (end.center.dx - lane.center.dx) / 16,
       lane.center.dy + 14,
