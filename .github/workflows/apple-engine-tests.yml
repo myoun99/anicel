@@ -10,11 +10,11 @@ name: Apple engine tests
 # ⛔DISPATCH ONLY: no schedule, no push, no pull_request. A check this put
 # on a PR would stand in merge_check's way, and nightly macOS runners were
 # the likeliest trigger of the 2026-09-01 suspension (testflight.yml).
-# ⛔No signing identity, no secrets, no upload. ↩️One build, and only to
-# compile the Mac app's Swift (2026-11-30, board
+# ⛔No signing identity, no secrets, no upload. ↩️Two builds, and only to
+# compile the two apps' Swift: the Mac's (2026-11-30, board
 # the-mac-build-stops-at-a-swift-name-the-handed-files-door-wears — round
 # 1105's Mac build stopped on a Swift name after its tests had passed, so
-# the head had looked checked).
+# the head had looked checked), and the iPhone's and iPad's since 12-27.
 on:
   workflow_dispatch:
 
@@ -53,6 +53,14 @@ jobs:
       # certificate.
       - name: The Mac app compiles
         run: flutter build macos --debug
+
+      # The other app's, asked the same way (관제 2026-12-27): with apple.yml
+      # turned off, its Swift was first compiled by TestFlight's build — the
+      # round's last, with everything else cut. The pencil's own reports and
+      # its frames (ios/Runner/AppDelegate.swift) had been read by no
+      # compiler. For a device, as that build is.
+      - name: The iPad app compiles
+        run: flutter build ios --debug --no-codesign
 
       # The pen's own tests, which ask AppKit what a Mac pen's lines rest on
       # (native/pen/src/tests/appkit.rs). gpu-engine.yml's Mac job has them
