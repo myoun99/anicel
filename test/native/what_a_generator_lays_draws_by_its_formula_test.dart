@@ -20,6 +20,11 @@ typedef _Drawn = (EffectKind, Map<String, double>, Map<(int, int), double>);
 
 const _bySliders = {'patternSizeFrom': 2.0, 'patternWidth': 40.0};
 const _middle = {'circleCenter.x': 128.5, 'circleCenter.y': 128.5};
+const _whiteAndHard = {
+  'insideColor': 4294967295.0, // 0xFFFFFFFF
+  'outsideColor': 4294967295.0,
+  'beamSoftness': 0.0,
+};
 
 /// How much of a pixel each covers, counted by hand off where its edges lie
 /// (card effects-made-our-own-way, 2026-12-26): a pixel from x to x + 1 and
@@ -28,7 +33,7 @@ const _middle = {'circleCenter.x': 128.5, 'circleCenter.y': 128.5};
 /// ↩️What After Effects 2027 made of them was held here till that day: a
 /// square and a line stood by a pixel's corner, a circle's edge was a pixel
 /// and a half wide.
-const _drawn = <_Drawn>[
+final _drawn = <_Drawn>[
   // From 100 on across and 90.5 down, 40 by 24: a row of half a pixel
   // between two of them is half of either.
   (
@@ -148,6 +153,118 @@ const _drawn = <_Drawn>[
       (213, 128): 127.5,
       (214, 128): 255,
     },
+  ),
+  // 5 thick along the middle of a row, round at either end: (18.5, 99.5)
+  // lies 2.0616 from where it begins.
+  (
+    EffectKind.beam,
+    {
+      ..._whiteAndHard,
+      'beamStart.x': 20.5,
+      'beamStart.y': 100,
+      'beamEnd.x': 220.5,
+      'beamEnd.y': 100,
+      'beamLength': 1,
+      'beamStartThickness': 5,
+      'beamEndThickness': 5,
+    },
+    {
+      (100, 96): 0,
+      (100, 97): 127.5,
+      (100, 98): 255,
+      (100, 101): 255,
+      (100, 102): 127.5,
+      (100, 103): 0,
+      (18, 99): 239.3,
+      (17, 99): 0,
+      (222, 99): 239.3,
+    },
+  ),
+  // From 20 thick to nothing, 200 on: half way 5 either side of its middle,
+  // less by how it leans, the root of 1 - 0.05².
+  (
+    EffectKind.beam,
+    {
+      ..._whiteAndHard,
+      'beamStart.x': 28.5,
+      'beamStart.y': 60.5,
+      'beamEnd.x': 228.5,
+      'beamEnd.y': 60.5,
+      'beamLength': 1,
+      'beamStartThickness': 20,
+      'beamEndThickness': 0,
+    },
+    {
+      (128, 54): 0,
+      (128, 55): 129.1,
+      (128, 56): 255,
+      (128, 64): 255,
+      (128, 65): 129.1,
+      (128, 66): 0,
+    },
+  ),
+  // From three tenths of the way to seven. As it lies that is 60 on, 31
+  // thick, to 140, 19 thick; and where it goes four times as far from the
+  // eye, 0.63158 of it on the picture to 0.90323.
+  for (final (inDepth, left, right) in [
+    (0.0, {(73, 60): 255.0, (72, 60): 0.0}, {(177, 60): 255.0, (178, 60): 0.0}),
+    (1.0, {(144, 60): 181.2, (143, 60): 0.0}, {(214, 60): 255.0, (215, 60): 152.2}),
+  ])
+    (
+      EffectKind.beam,
+      {
+        ..._whiteAndHard,
+        'beamStart.x': 28.5,
+        'beamStart.y': 60.5,
+        'beamEnd.x': 228.5,
+        'beamEnd.y': 60.5,
+        'beamLength': 0.4,
+        'beamStartThickness': 40,
+        'beamEndThickness': 10,
+        'beamInDepth': inDepth,
+      },
+      {...left, ...right},
+    ),
+  // 50 across and 30 down from the middle of a pixel: (30, 24) off it lies
+  // on it, three fifths of the one and four of the other.
+  (
+    EffectKind.ellipse,
+    {
+      ..._whiteAndHard,
+      'ellipseCenter.x': 128.5,
+      'ellipseCenter.y': 128.5,
+      'ellipseWidth': 100,
+      'ellipseHeight': 60,
+      'ellipseThickness': 4,
+    },
+    {
+      (128, 128): 0,
+      (175, 128): 0,
+      (176, 128): 127.5,
+      (177, 128): 255,
+      (180, 128): 127.5,
+      (181, 128): 0,
+      (78, 128): 255,
+      (76, 128): 127.5,
+      (128, 158): 255,
+      (128, 160): 127.5,
+      (128, 161): 0,
+      (128, 98): 255,
+      (158, 152): 255,
+      (98, 104): 255,
+    },
+  ),
+  (
+    EffectKind.ellipse,
+    {
+      ..._whiteAndHard,
+      'ellipseCenter.x': 128.5,
+      'ellipseCenter.y': 128.5,
+      'ellipseWidth': 100,
+      'ellipseHeight': 60,
+      'ellipseThickness': 1,
+    },
+    {(158, 152): 255, (98, 152): 255, (178, 128): 255, (179, 128): 0},
   ),
 ];
 
@@ -481,6 +598,45 @@ void main() {
             'patternBlend': operation.index.toDouble(),
           }),
       made(EffectKind.fourColorGradient, {'fourBlend': 20, 'fourJitter': 300}),
+      for (final over in const [0.0, 1.0]) ...[
+        made(EffectKind.beam, {
+          'beamStart.x': 30.3,
+          'beamStart.y': 40.7,
+          'beamEnd.x': 215,
+          'beamEnd.y': 190.2,
+          'beamLength': 0.8,
+          'beamStartThickness': 90,
+          'beamEndThickness': 0.5,
+          'beamSoftness': 0.7,
+          'overOriginal': over,
+        }),
+        made(EffectKind.beam, {
+          'beamLength': 0,
+          'beamStartThickness': 70,
+          'beamEndThickness': 70,
+          'beamSoftness': 1,
+          'overOriginal': over,
+        }),
+        made(EffectKind.ellipse, {
+          'ellipseWidth': 190,
+          'ellipseHeight': 70,
+          'ellipseThickness': 50,
+          'overOriginal': over,
+        }),
+        made(EffectKind.ellipse, {
+          'ellipseWidth': 0,
+          'ellipseHeight': 120,
+          'ellipseThickness': 30,
+          'beamSoftness': 0.1,
+          'overOriginal': over,
+        }),
+      ],
+      made(EffectKind.solidComposite, {
+        'sourceOpacity': 70,
+        'solidOpacity': 80,
+        'solidColor': 4291579187.0, // 0xFFCC4D33
+      }),
+      made(EffectKind.solidComposite, {}),
     ];
     final over = aPictureOfFourTiles(fading);
     for (final effect in all) {

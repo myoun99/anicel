@@ -4,6 +4,7 @@ import '../../models/canvas_point.dart';
 import '../../core/argb_channels.dart';
 import '../../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
 import '../../core/photo_filter.dart' show PhotoGlass;
+import '../../core/selective_color.dart' show ColourGroup;
 import '../../models/canvas_size.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
@@ -56,6 +57,8 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.mirror: 'ADBE Mirror',
   EffectKind.motionTile: 'ADBE Tile',
   EffectKind.texturize: 'ADBE Texturize',
+  EffectKind.beam: 'ADBE Laser',
+  EffectKind.ellipse: 'ADBE ELLIPSE',
 };
 
 /// Those whose parameters are its under numbers of their own: After Effects
@@ -137,7 +140,8 @@ AeEffect? aeEffectOf(
     EffectKind.grid => kin.grid(),
     EffectKind.circle => kin.circle(),
     EffectKind.fourColorGradient => kin.fourColorGradient(),
-
+    EffectKind.solidComposite => kin.solidComposite(),
+    EffectKind.selectiveColor => kin.selectiveColor(),
     EffectKind.magnify => kin.magnify(),
 
     EffectKind.offset => kin.offset(),
@@ -446,6 +450,32 @@ class _AeKin {
     '0014': _number(
       (at) => EffectOperation.of(at, 'patternBlend').inFourColors.toDouble(),
     ),
+  });
+
+  AeEffect solidComposite() => _ae('ADBE Solid Composite', {
+    '0001': _same('sourceOpacity'),
+    '0002': _color('solidColor'),
+    '0003': _same('solidOpacity'),
+    '0004': _number(
+      (at) => EffectOperation.over(at, 'solidBlend').overSolid.toDouble(),
+    ),
+  });
+
+  /// Its Details hold a group's four from its ninth property and the next
+  /// one's from six past those, for a group's two marks stand between them;
+  /// the four over them are only what its menu shows of these.
+  AeEffect selectiveColor() => _ae('ADBE SelectiveColor', {
+    '0001': _menu('inkMethod'),
+    for (final group in ColourGroup.values)
+      for (final (at, ink) in const [
+        'Cyan',
+        'Magenta',
+        'Yellow',
+        'Black',
+      ].indexed)
+        '${9 + 6 * group.index + at}'.padLeft(4, '0'): _same(
+          '${group.name}$ink',
+        ),
   });
 
   /// Where the squares of a pattern stand and how wide they are.

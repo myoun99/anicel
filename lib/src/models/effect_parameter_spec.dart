@@ -158,6 +158,19 @@ class EffectParameterSpec {
        restsAt = paperMiddle,
        choices = const [];
 
+  /// So much more or less, a hundredth each: −100…100, neither at 0.
+  const EffectParameterSpec.signedPercent({
+    required this.id,
+    required this.label,
+  }) : defaultValue = 0,
+       minimum = -100,
+       _maximum = 100,
+       unit = EffectParameterUnit.number,
+       holds = false,
+       ownWords = false,
+       restsAt = paperMiddle,
+       choices = const [];
+
   /// A menu of [choices], the word [defaultValue] counts to — the first
   /// unless it says — chosen until a key or a value says otherwise.
   const EffectParameterSpec.choice({

@@ -158,6 +158,25 @@ void main() {
       128,
       1,
     ),
+    // Of a hundred pixels, half its thickness.
+    'a beam': (
+      (by) => fx(
+        EffectKind.beam,
+        {
+          'beamLength': 1,
+          'beamStartThickness': 200,
+          'beamEndThickness': 200,
+          'beamSoftness': by / 100,
+        },
+        points: {
+          'beamStart': CanvasPoint(x: 28, y: -900),
+          'beamEnd': CanvasPoint(x: 28, y: 900),
+        },
+      ),
+      white,
+      127,
+      -1,
+    ),
     // So wide that the middle of their edge is straight.
     'a circle': (
       (by) => fx(

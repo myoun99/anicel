@@ -41,6 +41,11 @@ export 'effect_parameter_spec.dart';
 /// it was handed (`EffectOperation`, in this order).
 const List<EffectChoice> effectOperations = [
   EffectChoice(id: 'none', label: 'None'),
+  ...effectBlends,
+];
+
+/// Those of them that lay it over something.
+const List<EffectChoice> effectBlends = [
   EffectChoice(id: 'operationNormal', label: 'Normal'),
   EffectChoice(id: 'operationAdd', label: 'Add'),
   EffectChoice(id: 'operationMultiply', label: 'Multiply'),
@@ -169,20 +174,8 @@ enum EffectKind {
     'brightnessContrast',
     label: 'Brightness & Contrast',
     parameters: [
-      EffectParameterSpec(
-        id: 'brightness',
-        label: 'Brightness',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
-      ),
-      EffectParameterSpec(
-        id: 'contrast',
-        label: 'Contrast',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
-      ),
+      EffectParameterSpec.signedPercent(id: 'brightness', label: 'Brightness'),
+      EffectParameterSpec.signedPercent(id: 'contrast', label: 'Contrast'),
     ],
     spreadsPixels: false,
     runsOnSourcePixels: false,
@@ -224,19 +217,13 @@ enum EffectKind {
         maximum: 1800,
         unit: EffectParameterUnit.degrees,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'lightnessTransform',
         label: 'Lightness Transform',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'saturationTransform',
         label: 'Saturation Transform',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
       EffectParameterSpec.color(
         id: 'colorToChange',
@@ -561,68 +548,41 @@ enum EffectKind {
     'colorBalance',
     label: 'Color Balance',
     parameters: [
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'shadowRedBalance',
         label: 'Shadow Red Balance',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'shadowGreenBalance',
         label: 'Shadow Green Balance',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'shadowBlueBalance',
         label: 'Shadow Blue Balance',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'midtoneRedBalance',
         label: 'Midtone Red Balance',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'midtoneGreenBalance',
         label: 'Midtone Green Balance',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'midtoneBlueBalance',
         label: 'Midtone Blue Balance',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'highlightRedBalance',
         label: 'Highlight Red Balance',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'highlightGreenBalance',
         label: 'Highlight Green Balance',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'highlightBlueBalance',
         label: 'Highlight Blue Balance',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
       EffectParameterSpec.flag(
         id: 'preserveLuminosity',
@@ -655,19 +615,10 @@ enum EffectKind {
         maximum: 1800,
         unit: EffectParameterUnit.degrees,
       ),
-      EffectParameterSpec(
-        id: 'hlsLightness',
-        label: 'Lightness',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
-      ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(id: 'hlsLightness', label: 'Lightness'),
+      EffectParameterSpec.signedPercent(
         id: 'hlsSaturation',
         label: 'Saturation',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
     ],
     spreadsPixels: false,
@@ -909,19 +860,13 @@ enum EffectKind {
         maximum: 180,
         unit: EffectParameterUnit.degrees,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'saturation',
         label: 'Master Saturation',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'lightness',
         label: 'Master Lightness',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
     ],
     spreadsPixels: false,
@@ -1140,8 +1085,53 @@ enum EffectKind {
     category: EffectCategory.channel,
   ),
 
-  /// Leave Color: every colour but those like its Color to Leave taken to
-  /// the grey as light, Amount to Decolor of the way (`ColorChange.leave`).
+  /// Solid Composite: a colour under the picture, that laid over it by a
+  /// blend of its own (`solid.wgsl`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names, ranges and first values are AE's.
+  solidComposite(
+    'solidComposite',
+    label: 'Solid Composite',
+    parameters: [
+      EffectParameterSpec(
+        id: 'sourceOpacity',
+        label: 'Source Opacity',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.color(
+        id: 'solidColor',
+        label: 'Color',
+        defaultValue: 0xFFFFFFFF,
+      ),
+      EffectParameterSpec(
+        id: 'solidOpacity',
+        label: 'Opacity',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.choice(
+        id: 'solidBlend',
+        label: 'Blending Mode',
+        choices: effectBlends,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.channel,
+  ),
+
+  /// AE's Leave Color: every colour but those like its Color to Leave taken
+  /// to a grey, Amount to Decolor of the way (`ColorChange.leave`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor-Q2 a (유저 2026-12-22): 「첫
   /// 묶음에서 빼고 나중 목록에 둔다」 — this, the later one. Its names, ranges
@@ -1463,6 +1453,152 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// Selective Color: how much ink each of nine groups of colours has — as
+  /// much more of what it has, or of the whole (`SelectiveColor`).
+  ///
+  /// Its lanes are those AE keeps in its Details; the menu it has over them
+  /// but shows one group's at a time.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names, ranges and first values are AE's.
+  selectiveColor(
+    'selectiveColor',
+    label: 'Selective Color',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'inkMethod',
+        label: 'Method',
+        choices: [
+          EffectChoice(id: 'inkRelative', label: 'Relative'),
+          EffectChoice(id: 'inkAbsolute', label: 'Absolute'),
+        ],
+      ),
+      EffectParameterSpec.signedPercent(id: 'redsCyan', label: 'Reds Cyan'),
+      EffectParameterSpec.signedPercent(
+        id: 'redsMagenta',
+        label: 'Reds Magenta',
+      ),
+      EffectParameterSpec.signedPercent(id: 'redsYellow', label: 'Reds Yellow'),
+      EffectParameterSpec.signedPercent(id: 'redsBlack', label: 'Reds Black'),
+      EffectParameterSpec.signedPercent(
+        id: 'yellowsCyan',
+        label: 'Yellows Cyan',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'yellowsMagenta',
+        label: 'Yellows Magenta',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'yellowsYellow',
+        label: 'Yellows Yellow',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'yellowsBlack',
+        label: 'Yellows Black',
+      ),
+      EffectParameterSpec.signedPercent(id: 'greensCyan', label: 'Greens Cyan'),
+      EffectParameterSpec.signedPercent(
+        id: 'greensMagenta',
+        label: 'Greens Magenta',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'greensYellow',
+        label: 'Greens Yellow',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'greensBlack',
+        label: 'Greens Black',
+      ),
+      EffectParameterSpec.signedPercent(id: 'cyansCyan', label: 'Cyans Cyan'),
+      EffectParameterSpec.signedPercent(
+        id: 'cyansMagenta',
+        label: 'Cyans Magenta',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'cyansYellow',
+        label: 'Cyans Yellow',
+      ),
+      EffectParameterSpec.signedPercent(id: 'cyansBlack', label: 'Cyans Black'),
+      EffectParameterSpec.signedPercent(id: 'bluesCyan', label: 'Blues Cyan'),
+      EffectParameterSpec.signedPercent(
+        id: 'bluesMagenta',
+        label: 'Blues Magenta',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'bluesYellow',
+        label: 'Blues Yellow',
+      ),
+      EffectParameterSpec.signedPercent(id: 'bluesBlack', label: 'Blues Black'),
+      EffectParameterSpec.signedPercent(
+        id: 'magentasCyan',
+        label: 'Magentas Cyan',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'magentasMagenta',
+        label: 'Magentas Magenta',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'magentasYellow',
+        label: 'Magentas Yellow',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'magentasBlack',
+        label: 'Magentas Black',
+      ),
+      EffectParameterSpec.signedPercent(id: 'whitesCyan', label: 'Whites Cyan'),
+      EffectParameterSpec.signedPercent(
+        id: 'whitesMagenta',
+        label: 'Whites Magenta',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'whitesYellow',
+        label: 'Whites Yellow',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'whitesBlack',
+        label: 'Whites Black',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'neutralsCyan',
+        label: 'Neutrals Cyan',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'neutralsMagenta',
+        label: 'Neutrals Magenta',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'neutralsYellow',
+        label: 'Neutrals Yellow',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'neutralsBlack',
+        label: 'Neutrals Black',
+      ),
+      EffectParameterSpec.signedPercent(id: 'blacksCyan', label: 'Blacks Cyan'),
+      EffectParameterSpec.signedPercent(
+        id: 'blacksMagenta',
+        label: 'Blacks Magenta',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'blacksYellow',
+        label: 'Blacks Yellow',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'blacksBlack',
+        label: 'Blacks Black',
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   /// AE's Tint: black to `mapBlackTo`, white to `mapWhiteTo` and what lies
   /// between to the mix its luminance says — a layer colour's own matrix
   /// ([layerColor]) by how bright it is — at `amountToTint` of it.
@@ -1553,19 +1689,13 @@ enum EffectKind {
     'vibrance',
     label: 'Vibrance',
     parameters: [
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'vibranceAmount',
         label: 'Vibrance',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
-      EffectParameterSpec(
+      EffectParameterSpec.signedPercent(
         id: 'vibranceSaturation',
         label: 'Saturation',
-        defaultValue: 0,
-        minimum: -100,
-        maximum: 100,
       ),
     ],
     spreadsPixels: false,
@@ -2243,6 +2373,76 @@ enum EffectKind {
     category: EffectCategory.generate,
   ),
 
+  /// Beam: a soft line of two colours from its Starting Point to its Ending
+  /// Point — as much of it as Length says, as far along as Time does
+  /// (`DrawnBeam`) — by itself, or over the picture where Composite On
+  /// Original is on.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names, ranges and first values are AE's.
+  beam(
+    'beam',
+    label: 'Beam',
+    parameters: [
+      EffectParameterSpec.point(
+        id: 'beamStart',
+        label: 'Starting Point',
+        restsAt: (x: 0.1, y: 0.5),
+      ),
+      EffectParameterSpec.point(
+        id: 'beamEnd',
+        label: 'Ending Point',
+        restsAt: (x: 0.9, y: 0.5),
+      ),
+      EffectParameterSpec(
+        id: 'beamLength',
+        label: 'Length',
+        defaultValue: 0.25,
+        minimum: 0,
+        maximum: 1,
+      ),
+      EffectParameterSpec(
+        id: 'beamTime',
+        label: 'Time',
+        defaultValue: 0.5,
+        minimum: 0,
+        maximum: 1,
+      ),
+      EffectParameterSpec(
+        id: 'beamStartThickness',
+        label: 'Starting Thickness',
+        defaultValue: 8,
+        minimum: 0,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'beamEndThickness',
+        label: 'Ending Thickness',
+        defaultValue: 8,
+        minimum: 0,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      ..._beamColourSpecs,
+      EffectParameterSpec.flag(
+        id: 'beamInDepth',
+        label: '3D Perspective',
+        on: true,
+      ),
+      _beamOverOriginalSpec,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
   /// AE's Checkerboard: squares of one colour by turns, the first right of
   /// Anchor and down from it, and nothing between them (`LaidPattern`). As
   /// it is added it takes the picture's place, its Blending Mode None, as
@@ -2369,6 +2569,51 @@ enum EffectKind {
       _patternColorSpec,
       _patternOpacitySpec,
       _patternBlendSpec,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
+  /// Ellipse: the outline of one about its Center, soft and of two colours as
+  /// [beam]'s line is (`DrawnBeam.round`).
+  ellipse(
+    'ellipse',
+    label: 'Ellipse',
+    parameters: [
+      EffectParameterSpec.point(id: 'ellipseCenter', label: 'Center'),
+      EffectParameterSpec(
+        id: 'ellipseWidth',
+        label: 'Width',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 2000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'ellipseHeight',
+        label: 'Height',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 2000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'ellipseThickness',
+        label: 'Thickness',
+        defaultValue: 8,
+        minimum: 0,
+        maximum: 1000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      ..._beamColourSpecs,
+      _beamOverOriginalSpec,
     ],
     spreadsPixels: false,
     runsOnSourcePixels: false,
@@ -4658,9 +4903,9 @@ enum EffectKind {
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
   /// tint, the fill, the black & white, the photo filter, the invert, the
-  /// threshold, the posterize, the gradient ramp, the bulge, the matte
-  /// choker, the two bevels, the two shadows, the two embosses, the edge
-  /// finder, the mosaic and the glow,
+  /// threshold, the posterize, the gradient ramp, the beam, the ellipse, the
+  /// solid, the bulge, the matte choker, the two bevels, the two shadows, the
+  /// two embosses, the edge finder, the mosaic and the glow,
   /// which do as they are added what AE's do, the mask, which cuts by its
   /// shape once one is drawn, and a plugin's, whose defaults are the
   /// plugin's to mean ([ResolvedLayerEffect.isNoOp]).
@@ -4724,6 +4969,7 @@ enum EffectKind {
     arithmetic => true,
     levels || exposure || gammaPedestalGain || tritone => true,
     colorBalance || colorBalanceHls || invert || gradientRamp => true,
+    beam || ellipse || solidComposite || selectiveColor => true,
     checkerboard || grid || circle || fourColorGradient => true,
     posterize || shiftChannels || threshold || unmult => true,
     displacementMap || gradientWipe || setMatte || texturize => true,
@@ -4759,6 +5005,7 @@ enum EffectKind {
     arithmetic => false,
     levels || exposure || gammaPedestalGain => false,
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
+    beam || ellipse || solidComposite || selectiveColor => false,
     checkerboard || grid || circle || fourColorGradient => false,
     posterize || shiftChannels || threshold => false,
     displacementMap || gradientWipe || setMatte || texturize => false,
@@ -4963,6 +5210,34 @@ const _embossSpecs = [
     maximum: 100,
   ),
 ];
+
+/// How a beam is coloured from its middle to its edge and how soft that is,
+/// AE's Beam's and Ellipse's alike.
+const _beamColourSpecs = [
+  EffectParameterSpec(
+    id: 'beamSoftness',
+    label: 'Softness',
+    defaultValue: 0.5,
+    minimum: 0,
+    maximum: 1,
+  ),
+  EffectParameterSpec.color(
+    id: 'insideColor',
+    label: 'Inside Color',
+    defaultValue: 0xFFFFBEFA,
+  ),
+  EffectParameterSpec.color(
+    id: 'outsideColor',
+    label: 'Outside Color',
+    defaultValue: 0xFFFF1919,
+  ),
+];
+
+/// Whether what is drawn lies over the picture, or is there by itself.
+const _beamOverOriginalSpec = EffectParameterSpec.flag(
+  id: 'overOriginal',
+  label: 'Composite On Original',
+);
 
 /// The ways a blur runs along, AE's menu: both, across alone, up and down
 /// alone.

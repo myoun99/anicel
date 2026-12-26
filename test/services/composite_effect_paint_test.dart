@@ -736,6 +736,134 @@ void main() {
     });
   });
 
+  test('Selective Color is a law of the colour alone, and none where no ink '
+      'moves', () {
+    for (final group in ['reds', 'magentas', 'whites', 'neutrals', 'blacks']) {
+      for (final ink in ['Cyan', 'Magenta', 'Yellow', 'Black']) {
+        final moved = fx(EffectKind.selectiveColor, {'$group$ink': 1});
+        expect(paintedEffectsOf([moved]), [lawOf(PixelLawKind.selective)]);
+        expect(planOf([moved]).outsetPixels, EdgeInsets.zero);
+      }
+    }
+    expect(
+      paintedEffectsOf([
+        fx(EffectKind.selectiveColor, const {'inkMethod': 1}),
+        fx(EffectKind.selectiveColor, const {
+          'bluesCyan': 20,
+          'bluesMagenta': 20,
+          'bluesYellow': 20,
+          'bluesBlack': -20,
+        }),
+      ]),
+      isEmpty,
+    );
+  });
+
+  group('What is laid whatever lies there', () {
+    const paper = CanvasSize(width: 64, height: 48);
+    const kinds = [
+      EffectKind.beam,
+      EffectKind.ellipse,
+      EffectKind.solidComposite,
+    ];
+
+    test('a beam, an ellipse and a colour under it draw all over the paper',
+        () {
+      const ink = ui.Rect.fromLTWH(3, 4, 5, 6);
+      const stands = ui.Rect.fromLTWH(0, 0, 64, 48);
+      for (final kind in kinds) {
+        for (final over in [0.0, 1.0]) {
+          final effect = fx(kind, {
+            if (kind != EffectKind.solidComposite) 'overOriginal': over,
+          });
+          expect(
+            planOf([effect]).inkPast(ink, stands: stands),
+            stands,
+            reason: '${kind.label}, $over',
+          );
+        }
+      }
+    });
+
+    ({double red, double green, double blue, int alpha}) read(
+      ResolvedLayerEffect effect, {
+      required int x,
+      int alpha = 255,
+    }) => pixelThroughChain(
+      [effect],
+      red: 10,
+      green: 20,
+      blue: 30,
+      alpha: alpha,
+      on: (paper: paper, x: x, y: 24),
+    );
+
+    test('🚨the eyedropper reads nothing of them past the paper', () {
+      for (final (effect, past) in [
+        // By itself there is nothing but it.
+        (fx(EffectKind.beam, const {'beamLength': 1}), 0),
+        (fx(EffectKind.beam, const {'beamLength': 1, 'overOriginal': 1}), 255),
+        (fx(EffectKind.ellipse, const {'overOriginal': 1}), 255),
+        // The picture alone, as much of it as is let.
+        (fx(EffectKind.solidComposite, const {'sourceOpacity': 40}), 102),
+      ]) {
+        for (final x in [-1, 64]) {
+          expect(
+            read(effect, x: x).alpha,
+            closeTo(past, 0.6),
+            reason: '${effect.kind.label} at $x',
+          );
+        }
+      }
+      expect(
+        read(fx(EffectKind.solidComposite, const {}), x: 63, alpha: 0),
+        (red: 255.0, green: 255.0, blue: 255.0, alpha: 255),
+      );
+      expect(
+        read(
+          fx(EffectKind.solidComposite, const {'solidOpacity': 40}),
+          x: 63,
+          alpha: 0,
+        ).alpha,
+        102,
+      );
+    });
+
+    List<int> wordsOf(EffectKind kind, Map<String, double> lanes) =>
+        PaintedBeam(fx(kind, lanes))
+            .on(const ui.Rect.fromLTWH(0, 0, 640, 480))
+            .words(blend: 32, paper: const [0, 0, 640, 480]);
+
+    test('a beam lies where its points rest, and an ellipse as wide as it '
+        'says', () {
+      final beam = wordsOf(EffectKind.beam, const {'beamLength': 1});
+      // A tenth in from either side, half way down; 8 thick.
+      expect(beam.sublist(8, 11), [64 * 1024, 240 * 1024, 4 * 1024]);
+      expect(beam.sublist(83, 88), [0, 0, 1 << 30, 0, 512 * 1024]);
+      final round = wordsOf(EffectKind.ellipse, const {
+        'ellipseWidth': 200,
+        'ellipseHeight': 60,
+        'ellipseThickness': 12,
+      });
+      expect(round.sublist(8, 11), [320 * 1024, 240 * 1024, 6 * 1024]);
+      expect(round[83] / 1024, closeTo(100, 0.01));
+      expect(round[84 + 5 * 63] / 1024, closeTo(30, 0.02));
+    });
+
+    test('a beam that comes nearer lies so by its 3D Perspective alone', () {
+      List<int> as(double inDepth) => wordsOf(EffectKind.beam, {
+        'beamStartThickness': 4,
+        'beamEndThickness': 40,
+        'beamInDepth': inDepth,
+      });
+      expect(as(1), isNot(as(0)));
+      expect(as(1), wordsOf(EffectKind.beam, const {
+        'beamStartThickness': 4,
+        'beamEndThickness': 40,
+      }));
+    });
+  });
+
   group('Black & White, Photo Filter and Vibrance', () {
     test('are each a law of the colour alone, the last none where nothing '
         'moves', () {

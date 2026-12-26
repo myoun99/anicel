@@ -41,6 +41,7 @@ import '../services/composite_effect_paint.dart'
         PaintedApart,
         PaintedAsOpaque,
         PaintedBand,
+        PaintedBeam,
         PaintedBevel,
         PaintedBright,
         PaintedByPixel,
@@ -63,6 +64,7 @@ import '../services/composite_effect_paint.dart'
         PaintedRim,
         PaintedRound,
         PaintedShift,
+        PaintedSolid,
         PaintedTables,
         PaintedTaken,
         PaintedThrown,
@@ -1394,6 +1396,14 @@ class _TreePlan {
             paper: _paperWords,
           ),
         ),
+        PaintedBeam(:final over) => (
+          GpuColourLaw.beam,
+          painted.on(paper).words(blend: _operationOf(over), paper: _paperWords),
+        ),
+        PaintedSolid(:final over, :final colour, :final shares) => (
+          GpuColourLaw.solid,
+          [_blendOf(over), colour, shares.solid, shares.source, ..._paperWords],
+        ),
         PaintedFourColors(:final laying) => (
           GpuColourLaw.four,
           painted.on(paper).words(
@@ -1426,6 +1436,7 @@ class _TreePlan {
     PixelLawKind.greys => GpuColourLaw.greys,
     PixelLawKind.glass => GpuColourLaw.glass,
     PixelLawKind.vibrance => GpuColourLaw.vibrance,
+    PixelLawKind.selective => GpuColourLaw.selective,
   };
 
   static GpuColourLaw _roundLaw(RoundLawKind kind) => switch (kind) {

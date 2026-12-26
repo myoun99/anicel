@@ -385,6 +385,76 @@ void main() {
     );
   });
 
+  test('Beam, Ellipse, Solid Composite and Selective Color are AE\'s own', () {
+    const inside = [1.0, 190 / 255, 250 / 255, 1.0];
+    const outside = [1.0, 25 / 255, 25 / 255, 1.0];
+    final (width, height) = (paper.width.toDouble(), paper.height.toDouble());
+    expect(
+      all(EffectKind.beam, {
+        'beamLength': 0.4,
+        'beamTime': 0.75,
+        'beamStartThickness': 30,
+        'beamEndThickness': 10,
+        'beamSoftness': 0.2,
+        'beamInDepth': 0,
+        'overOriginal': 1,
+      }, 'ADBE Laser'),
+      [
+        width * 0.1, height / 2, width * 0.9, height / 2, //
+        0.4, 0.75, 30, 10, 0.2, ...inside, ...outside, 0, 1,
+      ],
+    );
+    expect(
+      all(EffectKind.ellipse, {
+        'ellipseWidth': 60,
+        'ellipseHeight': 70,
+        'ellipseThickness': 9,
+      }, 'ADBE ELLIPSE'),
+      [width / 2, height / 2, 60, 70, 9, 0.5, ...inside, ...outside, 0],
+    );
+    // Two lines stand among the words of its menu.
+    for (final (word, number) in const [(0, 1), (1, 3), (6, 8), (14, 10)]) {
+      expect(
+        all(EffectKind.solidComposite, {
+          'sourceOpacity': 80,
+          'solidOpacity': 70,
+          'solidBlend': word.toDouble(),
+        }, 'ADBE Solid Composite'),
+        [80, 1, 1, 1, 1, 70, number],
+      );
+    }
+    final inks = all(EffectKind.selectiveColor, {
+      'inkMethod': 1,
+      'redsCyan': 1,
+      'redsBlack': 4,
+      'yellowsMagenta': 6,
+      'blacksYellow': 35,
+    }, 'ADBE SelectiveColor');
+    expect(inks, hasLength(1 + 4 * 9));
+    expect(
+      [
+        for (final (at, value) in inks.indexed)
+          if (value != 0) (at, value),
+      ],
+      [(0, 2), (1, 1), (4, 4), (6, 6), (35, 35)],
+    );
+    final moves = aeOf(
+      effectOf(EffectKind.selectiveColor, {
+        'redsCyan': 1,
+        'yellowsCyan': 2,
+        'blacksBlack': 3,
+      }),
+    );
+    expect(
+      [
+        for (final number in const ['0009', '0015', '0060'])
+          still(moves, number).single,
+      ],
+      [1, 2, 3],
+      reason: 'a group\'s four, and between them its two marks',
+    );
+  });
+
   test('What moves pixels is AE\'s own', () {
     expect(
       all(EffectKind.bulge, {

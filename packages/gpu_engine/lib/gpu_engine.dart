@@ -3583,6 +3583,17 @@ enum GpuColourLaw {
   /// The picture's colours as OKLab has them (`in_lab.wgsl`), what [edges]
   /// goes by: OKLab's 514.
   inLab,
+  /// A soft line of two colours over it, or an ellipse's outline
+  /// (`beam.wgsl`): 18 words, then 65 that tell its edge and five for each
+  /// of 64 lines.
+  beam,
+
+  /// A colour under it (`solid.wgsl`): 8 words.
+  solid,
+
+  /// Its inks moved by which groups of colours it belongs to
+  /// (`selective.wgsl`): one word, OKLab's 514, then 57 of moves.
+  selective,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before

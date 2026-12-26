@@ -611,6 +611,70 @@ const _drawn = <ColourDrawn>[
   }, [
     ((197, 74, 41), (92.75, 154.25, 170.75)),
   ]),
+  // A red is all reds: of the whole of cyan half goes, and of magenta half
+  // comes back. One of half the light is 0.59987 of it as strong, and a grey
+  // for the rest; a grey has none.
+  (EffectKind.selectiveColor, {
+    'inkMethod': 1,
+    'redsCyan': 50,
+    'redsMagenta': -50,
+  }, [
+    ((255, 0, 0), (127.5, 127.5, 0)),
+    ((128, 0, 0), (51.52, 76.48, 0)),
+    ((90, 90, 90), (90, 90, 90)),
+    ((0, 255, 0), (0, 255, 0)),
+  ]),
+  // By what there is of each a red has no cyan to have more of.
+  (EffectKind.selectiveColor, {
+    'redsCyan': 50,
+    'redsMagenta': -50,
+    'redsBlack': -10,
+  }, [
+    ((255, 0, 0), (255, 153, 25.5)),
+  ]),
+  // White, black, and a grey half as light to look at as white, 0.4997.
+  (EffectKind.selectiveColor, {
+    'inkMethod': 1,
+    'whitesYellow': 100,
+    'neutralsBlack': 20,
+    'blacksCyan': -100,
+  }, [
+    ((255, 255, 255), (255, 255, 0)),
+    ((0, 0, 0), (255, 0, 0)),
+    ((99, 99, 99), (48.2, 48, 48)),
+  ]),
+  // Each group asked alike is every colour asked: a tenth of all of an ink,
+  // or of what there is of each — of 58, 181 and 214.
+  (EffectKind.selectiveColor, {
+    'inkMethod': 1,
+    'redsCyan': 10,
+    'yellowsCyan': 10,
+    'greensCyan': 10,
+    'cyansCyan': 10,
+    'bluesCyan': 10,
+    'magentasCyan': 10,
+    'whitesCyan': 10,
+    'neutralsCyan': 10,
+    'blacksCyan': 10,
+  }, [
+    ((197, 74, 41), (171.5, 74, 41)),
+    ((58, 99, 247), (32.5, 99, 247)),
+    ((230, 230, 230), (204.5, 230, 230)),
+  ]),
+  (EffectKind.selectiveColor, {
+    'redsBlack': 10,
+    'yellowsBlack': 10,
+    'greensBlack': 10,
+    'cyansBlack': 10,
+    'bluesBlack': 10,
+    'magentasBlack': 10,
+    'whitesBlack': 10,
+    'neutralsBlack': 10,
+    'blacksBlack': 10,
+  }, [
+    ((197, 74, 41), (191.2, 55.9, 19.6)),
+    ((255, 255, 255), (255, 255, 255)),
+  ]),
 ];
 
 void main() {

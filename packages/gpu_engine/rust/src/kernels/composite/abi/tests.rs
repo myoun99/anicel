@@ -375,6 +375,9 @@ const ROWS: u32 = 24;
 const DISC: u32 = 25;
 const RIM: u32 = 26;
 const LAB: u32 = 27;
+const BEAM: u32 = 28;
+const SOLID: u32 = 29;
+const SELECTIVE: u32 = 30;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -737,7 +740,10 @@ fn what_a_chain_s_call_refuses_says_why() {
             (DISC, &[1, 0, 65535], "a disc of 3 words"),
             (RIM, &[0; 12], "a rim of 12 words"),
             (LAB, &[0; 514], "a picture in OKLab of 514 words"),
-            (LAB + 1, &[0; 4], "no colour law 28"),
+            (BEAM, &[0; 18], "a beam of 18 words"),
+            (SOLID, &[0; 8], "a solid of 8 words"),
+            (SELECTIVE, &[0; 28], "a move of inks of 28 words"),
+            (SELECTIVE + 1, &[0; 4], "no colour law 31"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

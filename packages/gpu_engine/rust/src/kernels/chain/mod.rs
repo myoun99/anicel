@@ -36,6 +36,8 @@
 #[cfg(test)]
 mod band_tests;
 #[cfg(test)]
+mod beam_tests;
+#[cfg(test)]
 mod bevel_tests;
 #[cfg(test)]
 mod disc_tests;
@@ -78,6 +80,8 @@ mod round_tests;
 mod shadow_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod solid_tests;
 #[cfg(test)]
 mod unmult_tests;
 #[cfg(test)]

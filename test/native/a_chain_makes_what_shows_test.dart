@@ -358,6 +358,23 @@ void main() {
       wave,
       fx(EffectKind.tritone, const {'toneBlend': 40}),
     ],
+    'a beam over it': [
+      fx(EffectKind.beam, const {
+        'beamLength': 1,
+        'beamStartThickness': 80,
+        'overOriginal': 1,
+      }),
+    ],
+    'an ellipse by itself': [
+      fx(EffectKind.ellipse, const {
+        'ellipseWidth': 160,
+        'ellipseHeight': 60,
+        'ellipseThickness': 30,
+      }),
+    ],
+    'a colour under it': [
+      fx(EffectKind.solidComposite, const {'solidOpacity': 70}),
+    ],
     'an offset of a wave': [
       wave,
       fx(EffectKind.offset, const {}, points: {'shiftCenterTo': centre}),

@@ -308,6 +308,7 @@ void main() {
           'add-effect-minimax',
           'add-effect-setMatte',
           'add-effect-shiftChannels',
+          'add-effect-solidComposite',
         ],
         'fx-category-colorCorrection': [
           'add-effect-blackAndWhite',
@@ -323,6 +324,7 @@ void main() {
           'add-effect-leaveColor',
           'add-effect-levels',
           'add-effect-photoFilter',
+          'add-effect-selectiveColor',
           'add-effect-tint',
           'add-effect-tritone',
           'add-effect-vibrance',
@@ -343,8 +345,10 @@ void main() {
         ],
         'fx-category-generate': [
           'add-effect-fourColorGradient',
+          'add-effect-beam',
           'add-effect-checkerboard',
           'add-effect-circle',
+          'add-effect-ellipse',
           'add-effect-fill',
           'add-effect-gradientRamp',
           'add-effect-grid',

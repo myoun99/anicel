@@ -114,6 +114,13 @@ final class EdgeTable {
   /// Nothing, however far.
   static final EdgeTable none = EdgeTable._(0, 1, (_) => 0);
 
+  /// A straight edge under [softness]: by how far in from it, below 0 out of
+  /// it.
+  factory EdgeTable.straight(double softness) {
+    final soft = SoftEdge(softness);
+    return EdgeTable._(-soft.reach, soft.reach, soft.past);
+  }
+
   /// Bars [wide] pixels, [apart] from middle to middle — or one alone —,
   /// under [softness]: by how far from the nearest one's middle.
   factory EdgeTable.bars(double wide, {required double softness, double? apart}) {

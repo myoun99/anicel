@@ -15,6 +15,7 @@ import '../core/color_change.dart';
 import '../core/color_gradient.dart';
 import '../core/color_matrix.dart';
 import '../core/color_steps.dart';
+import '../core/drawn_beam.dart';
 import '../core/four_colors.dart';
 import '../core/grain.dart';
 import '../core/hls_change.dart';
@@ -31,6 +32,7 @@ import '../core/placed_picture.dart';
 import '../core/point_bounds.dart';
 import '../core/polar_turn.dart';
 import '../core/round_law.dart';
+import '../core/selective_color.dart';
 import '../core/soft_edge.dart';
 import '../core/tiled_wall.dart';
 import '../core/told_by_a_row.dart';
@@ -169,6 +171,10 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
 
 /// A pixel, and the paper it is of.
 typedef PixelOfPaper = ({CanvasSize paper, int x, int y});
+
+/// Whether it lies on that, and not beside it.
+bool _liesOnIt(PixelOfPaper of) =>
+    of.x >= 0 && of.y >= 0 && of.x < of.paper.width && of.y < of.paper.height;
 
 int _byte(double channel) => channel.round().clamp(0, 255);
 
@@ -410,6 +416,9 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     ),
     EffectKind.photoFilter => _PixelPart.of(_photoFilterOf(effect)),
     EffectKind.vibrance => _vibrancePart(effect),
+    EffectKind.selectiveColor => _selectivePart(effect),
+    EffectKind.solidComposite => _PixelPart(PaintedSolid(effect)),
+    EffectKind.beam || EffectKind.ellipse => _PixelPart(PaintedBeam(effect)),
     EffectKind.threshold => _PixelPart.of(
       ColorSteps.threshold(effect.parameter('thresholdLevel') / 255),
     ),
@@ -652,6 +661,20 @@ PhotoFilter _photoFilterOf(ResolvedLayerEffect effect) {
           density: density,
           keepsBrightness: keepsBrightness,
         );
+}
+
+/// fx Selective Color, where it moves any ink.
+_PaintPart _selectivePart(ResolvedLayerEffect effect) {
+  final moves = SelectiveColor([
+    for (final group in ColourGroup.values)
+      (
+        cyan: effect.parameter('${group.name}Cyan') / 100,
+        magenta: effect.parameter('${group.name}Magenta') / 100,
+        yellow: effect.parameter('${group.name}Yellow') / 100,
+        black: effect.parameter('${group.name}Black') / 100,
+      ),
+  ], ofTheWhole: effect.parameter('inkMethod').round() == 1);
+  return moves.changesNothing ? const _NoPart() : _PixelPart.of(moves);
 }
 
 _PaintPart _vibrancePart(ResolvedLayerEffect effect) {
@@ -2031,11 +2054,10 @@ final class PaintedPattern extends PaintedByPixel {
 
   @override
   WidePixel through(WidePixel pixel, PixelOfPaper on) {
-    final paper = on.paper;
-    final onPaper =
-        on.x >= 0 && on.y >= 0 && on.x < paper.width && on.y < paper.height;
-    final taken = onPaper
-        ? this.on(paper.canvasRect).takenAt(on.x, on.y) * laying.share / 65535
+    final taken = _liesOnIt(on)
+        ? this.on(on.paper.canvasRect).takenAt(on.x, on.y) *
+              laying.share /
+              65535
         : 0.0;
     final (:red, :green, :blue) = _wideColourOf(colour);
     final shown = (red: red, green: green, blue: blue, alpha: taken.round());
@@ -2043,6 +2065,101 @@ final class PaintedPattern extends PaintedByPixel {
       return shown;
     }
     return drawsAnywhere ? _overIt(pixel, shown) : _withinIt(pixel, shown);
+  }
+}
+
+/// A soft line of two colours ([DrawnBeam], `Colour::Beam`): fx Beam's, or an
+/// ellipse's outline, fx Ellipse's.
+final class PaintedBeam extends PaintedByPixel {
+  const PaintedBeam(this.effect);
+
+  final ResolvedLayerEffect effect;
+
+  @override
+  bool get drawsAnywhere => true;
+
+  /// What it is laid by; null where it is there by itself.
+  LayerBlendMode? get over =>
+      effect.flag('overOriginal') ? LayerBlendMode.normal : null;
+
+  /// It on [paper], in the pixels that lies in.
+  DrawnBeam on(ui.Rect paper) {
+    final lane = effect.parameter;
+    final colours = (
+      inside: effect.color('insideColor'),
+      outside: effect.color('outsideColor'),
+    );
+    final soft = lane('beamSoftness');
+    if (effect.kind == EffectKind.ellipse) {
+      return DrawnBeam.round(
+        _placeOn(paper, effect, 'ellipseCenter'),
+        across: lane('ellipseWidth') / 2,
+        down: lane('ellipseHeight') / 2,
+        half: lane('ellipseThickness') / 2,
+        colours: colours,
+        soft: soft,
+      );
+    }
+    final (startX, startY) = _placeOn(paper, effect, 'beamStart');
+    final (endX, endY) = _placeOn(paper, effect, 'beamEnd');
+    return DrawnBeam.shot(
+      (x: startX, y: startY, half: lane('beamStartThickness') / 2),
+      (x: endX, y: endY, half: lane('beamEndThickness') / 2),
+      length: lane('beamLength'),
+      time: lane('beamTime'),
+      away: effect.flag('beamInDepth'),
+      colours: colours,
+      soft: soft,
+    );
+  }
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) {
+    final shown = _liesOnIt(on)
+        ? this.on(on.paper.canvasRect).shownAt(on.x, on.y)
+        : (red: 0, green: 0, blue: 0, alpha: 0);
+    return over == null ? shown : _overIt(pixel, shown);
+  }
+}
+
+/// A colour under the picture (`Colour::Solid`): fx Solid Composite's.
+final class PaintedSolid extends PaintedByPixel {
+  const PaintedSolid(this.effect);
+
+  final ResolvedLayerEffect effect;
+
+  @override
+  bool get drawsAnywhere => true;
+
+  /// What the picture is laid over it by.
+  LayerBlendMode get over => EffectOperation.over(effect, 'solidBlend').mode!;
+
+  int get colour => argbAsRgbWord(effect.color('solidColor'));
+
+  /// How much there is of it and of the picture, of 65535.
+  ({int solid, int source}) get shares => (
+    solid: _wide(effect.parameter('solidOpacity') * 2.55),
+    source: _wide(effect.parameter('sourceOpacity') * 2.55),
+  );
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) {
+    final (:red, :green, :blue) = _wideColourOf(colour);
+    final (:solid, :source) = shares;
+    return _overIt(
+      (
+        red: red,
+        green: green,
+        blue: blue,
+        alpha: _liesOnIt(on) ? solid : 0,
+      ),
+      (
+        red: pixel.red,
+        green: pixel.green,
+        blue: pixel.blue,
+        alpha: (pixel.alpha * source / 65535).round(),
+      ),
+    );
   }
 }
 
