@@ -43,6 +43,14 @@ class StripRoom extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<StripRoom>()?.edges ??
       EdgeInsets.symmetric(horizontal: _sideOf(context));
 
+  /// Of [edgesOf], what the strips themselves take — each its whole width,
+  /// whether pills stand there or not. The rest is the window's own: the
+  /// safe area.
+  static EdgeInsets stripsOf(BuildContext context) {
+    final strip = _sideOf(context);
+    return EdgeInsets.fromLTRB(strip, strip, strip, 0);
+  }
+
   /// [edgesOf], as far in as a ground of the strips' own would reach: with
   /// none the pills stand further in than that, for the room round them.
   static EdgeInsets groundEdgesOf(BuildContext context) =>

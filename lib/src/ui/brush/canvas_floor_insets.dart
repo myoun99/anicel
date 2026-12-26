@@ -23,7 +23,8 @@ enum CanvasEdge {
 
 /// What stands on an [edge] of the canvas's floor, where it stands
 /// ([CanvasFloorInsets.edgePills]) — the brush's values on the drawing
-/// (I-34), and the verbs that act on what is selected (I-228).
+/// (I-34), the verbs that act on what is selected (I-228), and the strips'
+/// own pills where they lie on the canvas (`StripGround`).
 ///
 /// ★Seated before anything is laid out ([rect], `BrushBarGround.rectOf`),
 /// for framing is read before the layout: whatever panel lies on the floor
@@ -55,37 +56,48 @@ class CanvasEdgePill {
   /// Where it stands on a floor of [floor] size.
   final Rect rect;
   final Size floor;
-  final Widget child;
+
+  /// What stands there — null for what the floor's own panel does not draw:
+  /// a strip's pills, which the workspace lays over it.
+  final Widget? child;
 
   static const double _margin = CanvasCapsule.margin;
 
   /// The band it takes of its edge: itself and the margin past it, from the
   /// floor's edge in — the one side of these insets that is not zero.
-  EdgeInsets get band => switch (edge) {
-    CanvasEdge.left => EdgeInsets.only(left: rect.right + _margin),
+  EdgeInsets get band => _bandTo(_margin);
+
+  /// [band], with [apart] past it.
+  EdgeInsets _bandTo(double apart) => switch (edge) {
+    CanvasEdge.left => EdgeInsets.only(left: rect.right + apart),
     CanvasEdge.right => EdgeInsets.only(
-      right: floor.width - rect.left + _margin,
+      right: floor.width - rect.left + apart,
     ),
-    CanvasEdge.top => EdgeInsets.only(top: rect.bottom + _margin),
+    CanvasEdge.top => EdgeInsets.only(top: rect.bottom + apart),
     CanvasEdge.bottom => EdgeInsets.only(
-      bottom: floor.height - rect.top + _margin,
+      bottom: floor.height - rect.top + apart,
     ),
   };
 
   /// How far in from the floor's edges a thing that would stand at [thing]
-  /// stands to be clear of it: [band] where the two meet, nothing where
+  /// stands to be [apart] from it: past it where the two meet, nothing where
   /// they do not.
   ///
-  /// ⚠️Half a pixel short of the margin: a thing standing exactly the margin
+  /// ⚠️Half a pixel short of [apart]: a thing standing exactly that far
   /// away is clear, whatever its place was rounded to.
-  EdgeInsets _clearOf(Rect thing) =>
-      thing.inflate(_margin - 0.5).overlaps(rect) ? band : EdgeInsets.zero;
+  EdgeInsets _clearOf(Rect thing, double apart) =>
+      thing.inflate(apart - 0.5).overlaps(rect)
+      ? _bandTo(apart)
+      : EdgeInsets.zero;
 
   /// The pill for the box of its [rect]: an edge shorter than the pill gets
   /// the whole pill, smaller — never one that overflows, and never one
   /// missing a control: the page strip's law on this edge, and the page
-  /// turner's under the bars.
-  Widget get fitted => FittedBox(fit: BoxFit.scaleDown, child: child);
+  /// turner's under the bars. Null with no [child].
+  Widget? get fitted => switch (child) {
+    final child? => FittedBox(fit: BoxFit.scaleDown, child: child),
+    null => null,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -107,6 +119,12 @@ class CanvasEdgePill {
 /// 🗣️I-228 (유저 2026-12-24): 「브러시 바나 스크롤바랑 겹치면 그보다 더 바깥쪽
 /// (패널쪽)이 되게」 — so from a panel out: the shared pill, the brush's bar,
 /// the scrollbar.
+///
+/// 🗣️F-750 (유저 2026-12-26): 「띠 없음이면 막는게 없으면 공간 다 쓰게.」 —
+/// and before them all the strips' own pills where they lie on the canvas:
+/// what would lie on one steps in past it, and beside none of them has the
+/// whole edge. ↩️The width of a strip was kept from everything, down the
+/// whole of each side.
 class CanvasEdgePills {
   const CanvasEdgePills(this.standing);
 
@@ -124,14 +142,17 @@ class CanvasEdgePills {
   EdgeInsets get band =>
       standing.fold(EdgeInsets.zero, (deep, pill) => _deeper(deep, pill.band));
 
-  /// How far in from the floor's edges a thing stands to be clear of them
-  /// all, [placed] being where it stands that far in — asked again of where
-  /// it stepped to, for stepping past one may bring it onto another.
-  EdgeInsets clearOf(Rect Function(EdgeInsets clear) placed) {
+  /// How far in from the floor's edges a thing stands to be [apart] from
+  /// them all, [placed] being where it stands that far in — asked again of
+  /// where it stepped to, for stepping past one may bring it onto another.
+  EdgeInsets clearOf(
+    Rect Function(EdgeInsets clear) placed, {
+    double apart = _margin,
+  }) {
     var clear = EdgeInsets.zero;
     for (var step = 0; step < standing.length; step += 1) {
       for (final pill in standing) {
-        clear = _deeper(clear, pill._clearOf(placed(clear)));
+        clear = _deeper(clear, pill._clearOf(placed(clear), apart));
       }
     }
     return clear;
@@ -241,9 +262,10 @@ class CanvasFloorInsets extends InheritedWidget {
   /// (F-346).
   final EdgeInsets insets;
 
-  /// What the window's strips lie on of the floor's edges — nothing while
-  /// they stand on a ground of their own, for the floor starts where that
-  /// ends (`StripGround`).
+  /// What the window's safe area keeps of the floor's edges, where the floor
+  /// runs under it — nothing while the strips stand on a ground of their
+  /// own, for the floor starts where that ends (`StripGround`). The strips'
+  /// pills are among [edgePills].
   ///
   /// ★Everything that floats over the floor is laid in the box these leave,
   /// as it is laid in the whole floor beside a ground: so [insets],
@@ -296,7 +318,8 @@ class CanvasFloorInsets extends InheritedWidget {
   /// brush's values (I-34, 유저 2026-10-18: 「캔버스 패널의 왼쪽 중앙 알약
   /// 만들어서 거기로 이동」), but where the workspace stands them on the top
   /// strip or not at all — and before them the shared pill of a frame panel,
-  /// opened (I-228).
+  /// opened (I-228). Before those the strips' own pills, where they lie on
+  /// the canvas (`StripGround`).
   ///
   /// 🗣️I-157 (유저 2026-11-04): 「배경에 있는 패널에선 다 브러시사이즈 알약
   /// 보이도록. 배경에 깔린 타임시트용지던 뭐던」 — so the floor says it, as it

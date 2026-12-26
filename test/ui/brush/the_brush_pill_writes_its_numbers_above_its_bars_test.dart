@@ -207,7 +207,7 @@ void main() {
   });
 
   testWidgets('each number stands right above its bar — two pixels over it, '
-      'across the pill a pixel in from its ring either side — and stays '
+      'across the pill a pixel in from its edge either side — and stays '
       'there whatever the bar says', (tester) async {
     final brushTool = await pumpPill(tester);
     final pill = tester.getRect(capsule);
@@ -478,7 +478,7 @@ void main() {
       }
     }
 
-    testWidgets('each bar\'s ± run the whole pill inside its ring, a half '
+    testWidgets('each bar\'s ± run the whole pill inside its edge, a half '
         'each, and its track keeps its thickness, centred over them', (
       tester,
     ) async {

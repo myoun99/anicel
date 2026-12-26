@@ -82,7 +82,8 @@ import '../shortcuts/editor_key_funnel.dart' show EditorKeyRoad;
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../shortcuts/panel_actions.dart';
 import '../shortcuts/shortcut_settings_dialog.dart';
-import '../layout/top_strip_bottom.dart' show projectTabMinWidth;
+import '../layout/top_strip_bottom.dart'
+    show projectTabMaxWidth, projectTabMinWidth;
 import '../theme/app_theme.dart';
 import '../theme/strip_ground.dart';
 
@@ -117,6 +118,10 @@ class EditorTopStrip extends StatelessWidget {
   /// A tab's ✕ — the shell's, because closing asks about unsaved work with
   /// the project on screen, and lets its session go.
   final ValueChanged<EditorSessionManager> onCloseProject;
+
+  /// How wide the battery's pill stands at the strip's end.
+  static double batteryWidthIn(BuildContext context) =>
+      _BatteryGauge.widthIn(context);
 
   /// The project on screen: what every entry in the project popover acts on.
   EditorSessionManager get session => projects.active;
@@ -799,6 +804,10 @@ class EditorTopStrip extends StatelessWidget {
               battery: battery,
             ),
           ),
+          ListenableBuilder(
+            listenable: panelsMenu,
+            builder: (context, _) => panelsMenu.cornerKept(context),
+          ),
         ],
       ),
     );
@@ -1216,7 +1225,7 @@ class _ProjectTabRow extends StatelessWidget {
   final ValueChanged<EditorSessionManager> onClose;
 
   static const double _minTabWidth = projectTabMinWidth;
-  static const double _maxTabWidth = 200;
+  static const double _maxTabWidth = projectTabMaxWidth;
 
   /// The least the row keeps: one tab's place, in its pill.
   static const double leastWidth = _minTabWidth + StripPill.pad * 2;

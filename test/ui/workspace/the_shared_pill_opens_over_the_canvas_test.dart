@@ -131,8 +131,8 @@ Future<void> _openedWith(
 CanvasFloorInsets _floor(WidgetTester tester) =>
     tester.widget<CanvasFloorInsets>(find.byType(CanvasFloorInsets));
 
-/// The canvas as it is seen: the floor less the strips on it and what covers
-/// its edges.
+/// The canvas as it is seen: the floor less the window's safe area on it and
+/// what covers its edges.
 Rect _seen(WidgetTester tester) {
   final floor = _floor(tester);
   return (floor.strips + floor.insets).deflateRect(
@@ -153,8 +153,10 @@ void _wearGround(WidgetTester tester, {required bool laid}) {
 
 /// ⛔Premise: the strips lie on the canvas where they have no ground.
 void _expectWorn(WidgetTester tester, {required bool laid}) => expect(
-  _floor(tester).strips,
-  laid ? EdgeInsets.zero : isNot(EdgeInsets.zero),
+  _floor(
+    tester,
+  ).edgePills.standing.where((pill) => pill.name.startsWith('strip-')),
+  laid ? isEmpty : isNotEmpty,
   reason: '⛔premise: the ground',
 );
 

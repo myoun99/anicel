@@ -2237,6 +2237,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     widget.fontLibraryService,
                                 keepFontFiles: _keepFontFiles,
                                 panelsMenu: _panelsMenu,
+                                topStripBattery: widget.battery != null,
                                 brushTool: _brushTool,
                                 transformOptions: _transformOptions,
                                 colorBackground: _colorWheelBackground,

@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_accents.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/native/device_battery.dart' show BatteryReading;
 import 'package:anicel/src/ui/brush/brush_bar.dart' show BrushBar;
 import 'package:anicel/src/ui/brush/brush_bar_place.dart';
 import 'package:anicel/src/ui/brush/canvas_floor_insets.dart' show CanvasEdge;
@@ -50,6 +52,7 @@ void main() {
     WidgetTester tester, {
     bool laid = false,
     Size size = window,
+    ValueListenable<BatteryReading>? battery,
   }) async {
     ground(laid);
     addTearDown(
@@ -58,7 +61,10 @@ void main() {
     openTestWindow(tester, size);
     await tester.pumpWidget(
       AppColorsRederive(
-        child: MaterialApp(theme: buildAppTheme(), home: const HomePage()),
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: HomePage(battery: battery),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -72,20 +78,43 @@ void main() {
       ),
   };
 
+  /// The rail groups that stand open.
+  List<String> openRails() {
+    const body = 'rail-group-body-';
+    return [
+      for (final element in find
+          .byWidgetPredicate(
+            (widget) => switch (widget.key) {
+              ValueKey<String>(:final value) => value.startsWith(body),
+              _ => false,
+            },
+          )
+          .evaluate())
+        (element.widget.key! as ValueKey<String>).value.substring(body.length),
+    ];
+  }
+
   /// What floats on the canvas beside the strips, by its name.
   Map<String, Rect> floatsOf(WidgetTester tester) => {
-    for (final name in const [
+    for (final name in [
       'floating-bottom-region',
       'canvas-view-pill',
       'canvas-panbar-vertical',
       'canvas-panbar-horizontal',
       'canvas-brush-pill',
-      'rail-group-body-${EditorWorkspace.leftGroupId}',
-      'rail-group-body-${EditorWorkspace.rightGroupId}',
+      for (final id in openRails()) 'rail-group-body-$id',
     ])
       for (final found in key(name).evaluate().take(1))
         name: tester.getRect(find.byWidget(found.widget).first),
   };
+
+  /// The panels beside the drawing put away, each by its own button.
+  Future<void> closeTheSides(WidgetTester tester) async {
+    for (final id in openRails()) {
+      await tester.tap(railGroupButton(id));
+      await tester.pumpAndSettle();
+    }
+  }
 
   /// [pills] and [floats] with no two of one touching one of the other.
   void expectApart(Map<String, Rect> pills, Map<String, Rect> floats) {
@@ -143,23 +172,56 @@ void main() {
     expect(rail.topLeft, const Offset(taken + apart, taken + apart));
   });
 
-  testWidgets('the region pulled all the way out stops short of the pills, '
-      'and so does one on the top edge', (tester) async {
-    await pumpApp(tester);
-    final region = key('floating-bottom-region');
+  final region = key('floating-bottom-region');
+
+  /// The region as wide as it goes.
+  Future<void> pullTheRegionOut(WidgetTester tester) async {
     await tester.timedDrag(
       key('bottom-inset-left'),
       const Offset(-900, 0),
       const Duration(milliseconds: 300),
     );
     await tester.pumpAndSettle();
+    // Past the time a second press would make it a double tap.
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  // 🗣️F-750 (유저 2026-12-26): 「띠 없음이면 막는게 없으면 공간 다 쓰게.
+  // 예를들어 타임라인패널이면 좌우 끝까지 원래 띠가 있던부분까지
+  // 확장가능한다던가.」
+  testWidgets('🎯the region pulled all the way out has each side to the '
+      'window\'s edge, or to the pills that stand there', (tester) async {
+    await pumpApp(tester, size: Size(window.width, 1200));
+    await pullTheRegionOut(tester);
+    final pills = pillsOf(tester);
+    final last = pills['strip:${EditorWorkspace.leftGroupId}']!;
+    expect(
+      last.bottom,
+      greaterThan(tester.getRect(region).top),
+      reason: '⛔premise: the left pills come down beside it',
+    );
     expect(tester.getRect(region).left, taken + apart);
-    expect(tester.getRect(region).right, window.width - taken - apart);
-    expectApart(pillsOf(tester), {'the region': tester.getRect(region)});
+    expect(tester.getRect(region).right, window.width);
+    expectApart(pills, {'the region': tester.getRect(region)});
+
+    // Folded, it is lower than the last of the left ones.
+    await tester.tap(key('floating-bottom-collapse'));
+    await tester.pumpAndSettle();
+    expect(
+      last.bottom + apart,
+      lessThan(tester.getRect(region).top),
+      reason: '⛔premise',
+    );
+    expect(tester.getRect(region).left, 0);
+    expect(tester.getRect(region).right, window.width);
+    await tester.tap(key('floating-bottom-collapse'));
+    await tester.pumpAndSettle();
 
     menuOf(tester).setRegionOnTop(true);
     await tester.pumpAndSettle();
     expect(tester.getRect(region).top, taken + apart);
+    expect(tester.getRect(region).left, taken + apart);
+    expect(tester.getRect(region).right, window.width - taken - apart);
     // The view's pill lies as far past it as beside a ground.
     double pastTheRegion() =>
         tester.getRect(key('canvas-view-pill').first).top -
@@ -177,22 +239,238 @@ void main() {
     expect(tester.getRect(region).top, taken + apart);
   });
 
+  for (final (grip, hand) in const [
+    ('bottom-inset-left', 100.0),
+    ('bottom-inset-right', -100.0),
+  ]) {
+    testWidgets('$grip: the side under the hand moves with it, off a pill as '
+        'off the window\'s edge, and the region stands in the middle again', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      await pullTheRegionOut(tester);
+      final before = tester.getRect(region);
+      await tester.timedDrag(
+        key(grip),
+        Offset(hand, 0),
+        const Duration(milliseconds: 300),
+      );
+      await tester.pumpAndSettle();
+      final after = tester.getRect(region);
+      expect(
+        hand > 0 ? after.left - before.left : after.right - before.right,
+        closeTo(hand, 1),
+      );
+      expect(after.left, closeTo(window.width - after.right, 1));
+    });
+  }
+
   testWidgets('beside a ground the region reaches the strips, as it did', (
     tester,
   ) async {
     await pumpApp(tester, laid: true);
-    final region = key('floating-bottom-region');
-    await tester.timedDrag(
-      key('bottom-inset-left'),
-      const Offset(-900, 0),
-      const Duration(milliseconds: 300),
-    );
-    await tester.pumpAndSettle();
+    await pullTheRegionOut(tester);
     expect(tester.getRect(region).left, StripPill.thickness + 4);
+    expect(
+      tester.getRect(region).right,
+      window.width - StripPill.thickness - 4,
+    );
     menuOf(tester).setRegionOnTop(true);
     await tester.pumpAndSettle();
     expect(tester.getRect(region).top, StripPill.thickness + 4);
   });
+
+  Future<void> openProjects(WidgetTester tester, int more) async {
+    for (var i = 0; i < more; i += 1) {
+      await tester.tap(key('top-strip-project-button'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('menu-file-new'));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  testWidgets('🎯what the projects\' tabs do not reach has the window\'s top: '
+      'the view pill and the right panels — and steps under them as they '
+      'come', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(railGroupButton(EditorWorkspace.rightGroupId));
+    await tester.pumpAndSettle();
+    Rect view() => tester.getRect(key('canvas-view-pill').first);
+    Rect panel() => tester.getRect(
+      key('rail-group-body-${EditorWorkspace.rightGroupId}'),
+    );
+    expect(view().top, 6);
+    expect(panel().top, apart);
+    expect(panel().right, window.width - taken - apart);
+    expectApart(pillsOf(tester), floatsOf(tester));
+
+    await openProjects(tester, 1);
+    expect(view().top, taken + 6, reason: 'a second tab reaches the pill');
+    expect(panel().top, apart, reason: 'and not the panel');
+    expectApart(pillsOf(tester), floatsOf(tester));
+
+    await openProjects(tester, 5);
+    expect(panel().top, taken + apart);
+    expectApart(pillsOf(tester), floatsOf(tester));
+  });
+
+  testWidgets('a right panel under the region on top has the window\'s side, '
+      'lower than the last of its strip\'s pills', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(railGroupButton(EditorWorkspace.rightGroupId));
+    menuOf(tester).setRegionOnTop(true);
+    await tester.pumpAndSettle();
+    await pullTheRegionOut(tester);
+    final last = pillsOf(tester)['strip:${EditorWorkspace.rightGroupId}']!;
+    final panel = tester.getRect(
+      key('rail-group-body-${EditorWorkspace.rightGroupId}'),
+    );
+    expect(panel.top, greaterThan(last.bottom + apart), reason: '⛔premise');
+    expect(panel.top, greaterThan(tester.getRect(region).bottom));
+    expect(panel.right, window.width - apart);
+    expectApart(pillsOf(tester), floatsOf(tester));
+  });
+
+  // 🗣️F-750 (유저 2026-12-26): 「오른쪽 띠는 오른쪽위에 브러시바가 없다거나
+  // 해서 공간이 비면 오른쪽 위 끝까지 붙어있다던가.」
+  group('the right strip\'s pills', () {
+    const right = 'strip:${EditorWorkspace.rightGroupId}';
+    double topOf(WidgetTester tester) => pillsOf(tester)[right]!.top;
+
+    testWidgets('🎯stand in the window\'s corner while the top strip holds '
+        'nothing at its end, and under it with the brush\'s bar there', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      final bar = menuOf(tester).brushBar;
+      expect(bar.onStrip, isFalse, reason: '⛔premise');
+      expect(topOf(tester), apart);
+      expectApart(pillsOf(tester), floatsOf(tester));
+
+      bar.stand(place: const BrushBarPlace.strip());
+      await tester.pumpAndSettle();
+      expect(topOf(tester), taken + apart);
+      expectApart(pillsOf(tester), floatsOf(tester));
+
+      ground(true);
+      bar.stand(place: BrushBarPlace.home);
+      await tester.pumpAndSettle();
+      expect(
+        topOf(tester),
+        StripPill.thickness + 8,
+        reason: 'beside a ground they start under the top strip',
+      );
+    });
+
+    testWidgets('start under the battery, where there is one', (tester) async {
+      final battery = ValueNotifier<BatteryReading>((
+        percent: 87,
+        charging: false,
+      ));
+      addTearDown(battery.dispose);
+      await pumpApp(tester, battery: battery);
+      expect(topOf(tester), taken + apart);
+    });
+
+    testWidgets('🚨leave the projects\' tabs the row up to the corner', (
+      tester,
+    ) async {
+      await pumpApp(tester, size: const Size(900, 1100));
+      await openProjects(tester, 6);
+      final pills = pillsOf(tester);
+      final tabs = pills['strip:projects']!;
+      expect(pills[right]!.top, apart);
+      expect(tabs.right, lessThanOrEqualTo(pills[right]!.left - apart + 0.5));
+      expect(
+        tabs.right,
+        greaterThan(pills[right]!.left - 120),
+        reason: '⛔premise: the tabs fill their row',
+      );
+    });
+  });
+
+  testWidgets('🎯the scrollbar stands at the window\'s edge below the right '
+      'strip\'s pills, and in past them where it would lie on one', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await closeTheSides(tester);
+    Rect bar() => tester.getRect(key('canvas-panbar-vertical').first);
+    final last = pillsOf(tester)['strip:${EditorWorkspace.rightGroupId}']!;
+    expect(bar().top, greaterThan(last.bottom), reason: '⛔premise');
+    expect(bar().right, window.width - 6);
+
+    openTestWindow(tester, const Size(1600, 640));
+    await tester.pumpAndSettle();
+    expect(
+      bar().top,
+      lessThan(pillsOf(tester)['strip:${EditorWorkspace.rightGroupId}']!
+          .bottom),
+      reason: '⛔premise',
+    );
+    expect(bar().right, window.width - taken - 6);
+  });
+
+  // Every window, the region on either edge, open and folded, the tools on
+  // either side: nothing lies on a pill, and what stops short of the window
+  // stops at one.
+  for (final (name, size) in const [
+    ('a desktop', window),
+    ('a low window', Size(1280, 620)),
+    ('a tablet on its side', Size(1475, 995)),
+    ('a tablet upright', Size(744, 1133)),
+    ('a phone on its side', Size(1000, 557)),
+    ('a phone upright', Size(412, 860)),
+  ]) {
+    testWidgets('🎯$name: nothing lies on a pill, and the region has the rest '
+        'of its row', (tester) async {
+      await pumpApp(tester, size: size);
+      expect(tester.takeException(), isNull);
+      var pulled = false;
+      for (final onRight in [false, true]) {
+        menuOf(tester).setToolRailOnRight(onRight);
+        for (final onTop in [false, true]) {
+          menuOf(tester).setRegionOnTop(onTop);
+          await tester.pumpAndSettle();
+          if (!pulled) {
+            await pullTheRegionOut(tester);
+            pulled = true;
+          }
+          for (final folded in [false, true]) {
+            final where = 'tools on the right: $onRight, region on top: '
+                '$onTop, folded: $folded';
+            final pills = pillsOf(tester);
+            final at = tester.getRect(region);
+            expect(tester.takeException(), isNull, reason: where);
+            expectApart(pills, {'the region ($where)': at});
+            for (final (edge, side) in [
+              ('left', at.left),
+              ('right', size.width - at.right),
+            ]) {
+              if (side == 0) {
+                continue;
+              }
+              expect(side, taken + apart, reason: '$edge — $where');
+              expect(
+                pills.values.any(
+                  (pill) =>
+                      (edge == 'left'
+                          ? pill.right <= taken + 0.5
+                          : pill.left >= size.width - taken - 0.5) &&
+                      pill.top < at.bottom + 40 &&
+                      pill.bottom > at.top - 40,
+                ),
+                isTrue,
+                reason: 'nothing stands at the $edge — $where',
+              );
+            }
+            await tester.tap(key('floating-bottom-collapse'));
+            await tester.pumpAndSettle();
+          }
+        }
+      }
+    });
+  }
 
   /// Whether a press at [at] is the canvas's.
   bool reaches(WidgetTester tester, Offset at) {
@@ -216,7 +494,7 @@ void main() {
     final pills = pillsOf(tester);
     final between = <String, Offset>{
       'the top strip, past the projects': Offset(
-        pills['strip:projects']!.right + 200,
+        pills['strip:projects']!.right + 40,
         taken / 2,
       ),
       'the left strip, under its last pill': Offset(
@@ -334,7 +612,7 @@ void main() {
     );
     expect(
       pills['strip:${EditorWorkspace.rightGroupId}']!.top,
-      kept.dy + taken + apart,
+      kept.dy + apart,
     );
     expectApart(pills, floatsOf(tester));
     expect(

@@ -12,6 +12,9 @@ double get topStripHeight => StripPill.stripExtent;
 /// keeps for its projects however narrow the window is.
 const double projectTabMinWidth = 96;
 
+/// The most one stands in, however long its project's name is.
+const double projectTabMaxWidth = 200;
+
 /// Where the editor's top strip ends on the screen under [context]: below
 /// the inset the editor's safe area keeps over it ([deviceGridInsetsOf]) —
 /// a phone's or a tablet's status bar — and its own height, landed on the

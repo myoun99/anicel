@@ -138,22 +138,16 @@ class _WorkspaceDocks {
   /// they stand on the other after its own ([arrangeStrips]) — their panels
   /// open where they did. A new group is made on neither then: no strip has
   /// a place left for its button.
-  Widget buildEdgeDock(String dockId, EditorPanelDockSide side) =>
-      ListenableBuilder(
-        listenable: _state._pillsAsked,
-        builder: (context, _) =>
-            _edgeDock(dockId, side, StripRoom.of(context)),
-      );
-
-  Widget _edgeDock(String dockId, EditorPanelDockSide side, Size room) {
+  Widget buildEdgeDock(EditorPanelDockSide side, Size room) {
     final right = side == EditorPanelDockSide.right;
-    final hasTools = _state._layout.tabsIn(dockId).isNotEmpty;
-    final across = _state._rail.arrangementIn(room).panelsAcross;
-    final groups = [
-      if (!across || !hasTools) ..._state._rail._railGroups(right: right),
-      if (across && !hasTools) ..._state._rail._railGroups(right: !right),
-    ];
-    final emptySlot = across ? null : _emptyRailSlot(right: right);
+    final dockId = _WorkspaceRail.toolDockOf(right: right);
+    final (tools: hasTools, :groups) = _state._rail.stripHolds(
+      right: right,
+      room: room,
+    );
+    final emptySlot = _state._rail.arrangementIn(room).panelsAcross
+        ? null
+        : _emptyRailSlot(right: right);
     final ground = StripGround.worn;
     final strip = Padding(
       padding: EdgeInsets.fromLTRB(
@@ -411,7 +405,7 @@ class _WorkspaceDocks {
   Widget buildBottomDock({
     required double availableExtent,
     required Widget? content,
-    bool inset = false,
+    EdgeInsets from = EdgeInsets.zero,
     bool onTop = false,
     List<Widget> grips = const [],
   }) {
@@ -421,7 +415,7 @@ class _WorkspaceDocks {
     }
     return SuperellipseClip(
       key: const ValueKey<String>('floating-bottom-region'),
-      shape: _floatingBottomShape(inset: inset, onTop: onTop),
+      shape: _floatingBottomShape(from, onTop: onTop),
       // The height is the layout's to hand out now (see
       // [bottomDockHeight]); the region just fills what it is given.
       //
@@ -444,9 +438,11 @@ class _WorkspaceDocks {
   /// there would show the scaffold through the notch rather than the
   /// artwork, which reads as a rendering fault rather than as a shape. So
   /// the rule is about where the edges ARE, and it keeps holding when the
-  /// region gains its symmetric side inset.
-  RoundedSuperellipseBorder _floatingBottomShape({
-    required bool inset,
+  /// region gains its symmetric side inset — asked of each of its corners by
+  /// how far in from the window it stands ([from]), for one side may stand
+  /// past a strip's pills and the other not.
+  RoundedSuperellipseBorder _floatingBottomShape(
+    EdgeInsets from, {
     required bool onTop,
   }) {
     const radius = Radius.circular(AppShapes.floatingPanelRadius);
@@ -454,12 +450,23 @@ class _WorkspaceDocks {
     // facing the artwork is round. Which is which flips with the region's
     // edge, and pulling the sides in rounds the flush pair too, because
     // then they are not touching the frame either.
-    final flush = inset ? radius : Radius.zero;
+    Radius flush(double side) =>
+        side > 0 || from.top > 0 ? radius : Radius.zero;
+    final (left, right) = (flush(from.left), flush(from.right));
     return AppShapes.containerRadius(
-      BorderRadius.vertical(
-        top: onTop ? flush : radius,
-        bottom: onTop ? radius : flush,
-      ),
+      onTop
+          ? BorderRadius.only(
+              topLeft: left,
+              topRight: right,
+              bottomLeft: radius,
+              bottomRight: radius,
+            )
+          : BorderRadius.only(
+              topLeft: radius,
+              topRight: radius,
+              bottomLeft: left,
+              bottomRight: right,
+            ),
     );
   }
 

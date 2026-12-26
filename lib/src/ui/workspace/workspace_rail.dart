@@ -554,7 +554,10 @@ class _WorkspaceRail {
             ]) -
             (StripPill.gap + projectTabMinWidth + StripPill.pad * 2) -
             // The brush's bars stand whole where they were put.
-            (_state._barOnStrip.value ? StripBrushGroup.fullWidth : 0),
+            (_state._barAlongStrip.value == null
+                ? 0
+                : StripBrushGroup.fullWidth) -
+            (_cornerIsFree ? _cornerKept : 0),
       ),
       history: _state._railToolsOnly.value ? 0 : _historyButtons,
       tools: ToolsPanel.toolCount,
@@ -562,6 +565,212 @@ class _WorkspaceRail {
         beside: beside,
         across: _railGroups(right: !onRight).length + beside,
       ),
+    );
+  }
+
+  /// The dock the tools stand in when their strip is the one on that side.
+  static String toolDockOf({required bool right}) => right
+      ? EditorWorkspace.toolRightGroupId
+      : EditorWorkspace.toolLeftGroupId;
+
+  /// What the strip down one side holds in a window that gives the strips
+  /// [room], from the top: the tools' column, and the panels' buttons.
+  ({bool tools, List<String> groups}) stripHolds({
+    required bool right,
+    required Size room,
+  }) {
+    final tools = _state._layout.tabsIn(toolDockOf(right: right)).isNotEmpty;
+    final across = arrangementIn(room).panelsAcross;
+    return (
+      tools: tools,
+      groups: [
+        if (!across || !tools) ..._railGroups(right: right),
+        if (across && !tools) ..._railGroups(right: !right),
+      ],
+    );
+  }
+
+  /// How far the pills down one side run, end to end — null where the strip
+  /// holds none.
+  double? _pillsRun({required bool right, required Size room}) {
+    final (:tools, :groups) = stripHolds(right: right, room: room);
+    if (!tools && groups.isEmpty) {
+      return null;
+    }
+    final besideTools =
+        !_state._railToolsOnly.value && !arrangementIn(room).historyOnTop;
+    // Past the strip's own length the tools scroll.
+    return math.min(
+      StripPill.runOf([
+        if (tools && besideTools) _historyButtons,
+        if (tools) ToolsPanel.toolCount,
+        groups.length,
+      ]),
+      room.height - StripGround.worn.start - StripPill.margin,
+    );
+  }
+
+  /// Whether nothing stands at the top strip's end where that strip lies on
+  /// the canvas: neither the brush's bar nor the battery.
+  bool get _cornerIsFree =>
+      _state._stripsOnCanvas.top > 0 &&
+      _state._barAlongStrip.value != BrushBarPlace.stripEnd &&
+      !_state.widget.topStripBattery;
+
+  /// What the right strip's pills take of the top one's end.
+  static double get _cornerKept => StripPill.gap + StripPill.thickness;
+
+  /// How far up past the other strip's the right one's pills start: from the
+  /// window's own corner, where the top strip leaves it free.
+  ///
+  /// 🗣️F-750 (유저 2026-12-26): 「오른쪽 띠는 오른쪽위에 브러시바가 없다거나
+  /// 해서 공간이 비면 오른쪽 위 끝까지 붙어있다던가.」
+  ///
+  /// ⛔Whether the projects' tabs reach that far is not asked: they come and
+  /// go as projects are opened, and the pills would move with them. They
+  /// have the row up to the corner ([cornerKept]).
+  double riseIn(Size room) =>
+      _cornerIsFree && _pillsRun(right: true, room: room) != null
+      ? _state._stripsOnCanvas.top
+      : 0;
+
+  /// The end the top strip leaves to the right one's pills, where they stand
+  /// in the corner ([riseIn]).
+  Widget cornerKept(BuildContext context) => SizedBox(
+    width: riseIn(StripRoom.of(context)) > 0 ? _cornerKept : 0,
+  );
+
+  /// How far in from each end of the top strip its pills stand: to the last
+  /// of the projects' tabs — and the brush's bar where it was put past them —
+  /// and to what is at the strip's very end, the bar or the battery.
+  ///
+  /// ⛔Each tab counted as wide as one may be: what stands clear of them
+  /// steps aside as projects are opened, and not as one is named.
+  ({double start, double end}) _topPillsIn(Size room) {
+    final battery = _state.widget.topStripBattery
+        ? EditorTopStrip.batteryWidthIn(_state.context)
+        : 0.0;
+    final end = battery > 0 ? StripPill.gap + battery : 0.0;
+    final head =
+        StripPill.runOf([
+          2,
+          _state._tabs.floorTabIds().length,
+          _topGroups().length,
+          if (arrangementIn(room).historyOnTop) _historyButtons,
+        ]) +
+        StripPill.gap;
+    final shared =
+        room.width -
+        StripPill.margin * 2 -
+        head -
+        (riseIn(room) > 0 ? _cornerKept : 0) -
+        end;
+    final projects = _state.widget.projects?.sessions.length ?? 1;
+    final tabs = math.min(
+      shared,
+      projects * projectTabMaxWidth + StripPill.pad * 2,
+    );
+    const bar = StripBrushGroup.fullWidth;
+    final from = StripPill.margin + head;
+    return switch (_state._barAlongStrip.value) {
+      null => (start: from + tabs, end: _inFromTheEnd(battery)),
+      BrushBarPlace.stripEnd => (
+        start: from + tabs,
+        end: _inFromTheEnd(bar + end),
+      ),
+      final along => (
+        start: from + tabs + math.max(0, shared - bar - tabs) * along + bar,
+        end: _inFromTheEnd(battery),
+      ),
+    };
+  }
+
+  static double _inFromTheEnd(double pills) =>
+      pills > 0 ? StripPill.margin + pills : 0;
+
+  /// The strips' pills where they lie on a canvas of [box] size — those of
+  /// one side as one, for nothing stands between them. None beside a ground
+  /// of the strips' own.
+  CanvasEdgePills pillsOnCanvas(Size box, Size room) {
+    final lies = _state._stripsOnCanvas;
+    if (lies.top == 0) {
+      return CanvasEdgePills.none;
+    }
+    var pills = CanvasEdgePills.none;
+    void stand(String name, CanvasEdge edge, Rect rect) => pills = pills.and(
+      CanvasEdgePill(
+        name: 'strip-$name',
+        edge: edge,
+        rect: rect,
+        floor: box,
+        child: null,
+      ),
+    );
+    for (final right in const [false, true]) {
+      if (_pillsRun(right: right, room: room) case final run?) {
+        stand(
+          right ? 'right' : 'left',
+          right ? CanvasEdge.right : CanvasEdge.left,
+          Rect.fromLTWH(
+            right
+                ? box.width - StripPill.margin - StripPill.thickness
+                : StripPill.margin,
+            lies.top + StripGround.worn.start - (right ? riseIn(room) : 0),
+            StripPill.thickness,
+            run,
+          ),
+        );
+      }
+    }
+    final (:start, :end) = _topPillsIn(room);
+    final row = Rect.fromLTRB(
+      StripPill.margin,
+      StripPill.margin,
+      box.width - StripPill.margin,
+      StripPill.margin + StripPill.thickness,
+    );
+    stand(
+      'top',
+      CanvasEdge.top,
+      Rect.fromLTRB(row.left, row.top, start, row.bottom),
+    );
+    if (end > 0) {
+      stand(
+        'top-end',
+        CanvasEdge.top,
+        Rect.fromLTRB(box.width - end, row.top, row.right, row.bottom),
+      );
+    }
+    return pills;
+  }
+
+  /// Where one rail's column of panels [width] wide starts: how far in from
+  /// its side of the floor, and how far down it — [room] is what the region
+  /// leaves of the floor, over it or under it, and the column steps in past
+  /// the strips' [pills] where it would lie on them.
+  static ({double from, double top}) seatOf({
+    required bool right,
+    required double width,
+    required Rect room,
+    required CanvasEdgePills pills,
+  }) {
+    const gap = _EditorWorkspaceState._railGroupGap;
+    Rect at(EdgeInsets clear) {
+      final from = math.max(gap, right ? clear.right : clear.left);
+      final top = math.max(room.top + gap, clear.top);
+      final left = right ? room.right - from - width : from;
+      return Rect.fromLTRB(
+        left,
+        top,
+        left + width,
+        math.max(top, room.bottom),
+      );
+    }
+
+    final stands = at(pills.clearOf(at, apart: gap));
+    return (
+      from: (right ? room.right - stands.right : stands.left) - gap,
+      top: stands.top,
     );
   }
 
@@ -676,8 +885,8 @@ class _WorkspaceRail {
   /// has to compare against this rather than against the width alone.
   ({double top, double bottom})? railBand({
     required bool right,
-    required double stop,
-    required bool onTop,
+    required double top,
+    required double foot,
     required double height,
     required DeviceGrid grid,
   }) {
@@ -685,15 +894,10 @@ class _WorkspaceRail {
     if (open.isEmpty) {
       return null;
     }
-    // The band's own top is a link in the chain to a rail-docked canvas:
-    // the panel, and anything docked in it, begins here. `stop` is
-    // already on the grid, and `position` composes exactly against a
-    // snapped anchor — so this carries ONE rounding for the whole thing
-    // rather than one for the stop and another for the gap.
-    final top = grid.position(
-      (onTop ? stop : 0) + _EditorWorkspaceState._railGroupGap,
-    );
-    final available = math.max(0.0, height - top - (onTop ? 0 : stop));
+    // The band's own [top] is a link in the chain to a rail-docked canvas:
+    // the panel, and anything docked in it, begins there — the column's own
+    // top, on the grid already ([seatOf]).
+    final available = math.max(0.0, height - top - foot);
     // 🚨★★The band has to be laid out by the SAME arithmetic as the
     // column, in the same order, or it describes a rail that is not
     // drawn. The column runs `take(height)` then `take(gap)` per group, so

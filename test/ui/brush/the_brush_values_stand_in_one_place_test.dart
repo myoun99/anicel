@@ -467,7 +467,7 @@ void main() {
     // room — 405 for a pill 494 tall (measured 2026-10-19, on the commit
     // that wrote this pin too).
     // ↩️28 until its numbers stood over its bars (I-135): as wide as they
-    // are, and the ring's pixel either side — 37 in the app's face
+    // are, and a pixel clear of each edge — 37 in the app's face
     // (`the_brush_pill_writes_its_numbers_above_its_bars_test`).
     expect(
       tester.getSize(find.byKey(pill)).width,

@@ -4464,9 +4464,9 @@ class _CanvasEditorPanelShell extends StatelessWidget {
       _CanvasDocumentName.heightIn(context) + _capsuleMargin;
 
   /// What [transport] hides of the artwork's bottom edge — a docked panel's
-  /// band and the rule over it; the floor's capsule, its margin on either
-  /// side, and whatever lies on that edge under it
-  /// ([CanvasEdgePills.underTransport]). Nothing with no transport.
+  /// band; the floor's capsule, its margin on either side, and whatever lies
+  /// on that edge under it ([CanvasEdgePills.underTransport]). Nothing with
+  /// no transport.
   ///
   /// 🗣️A book's page turner is cover as a movie's player is — what F-346
   /// asked of it where it stood on the left edge (유저 2026-10-12: 「왼쪽
@@ -4659,7 +4659,12 @@ class _CanvasEditorPanelShell extends StatelessWidget {
             child: _CanvasDocumentName(name, absent: documentAbsent),
           ),
         for (final pill in edgePills.standing)
-          _EdgePillSeat(pill, key: ValueKey<String>('edge-${pill.name}')),
+          if (pill.fitted case final fitted?)
+            _EdgePillSeat(
+              pill,
+              key: ValueKey<String>('edge-${pill.name}'),
+              child: fitted,
+            ),
         if (warning case final warning?)
           _seated(
             EdgeInsets.fromLTRB(
@@ -4870,7 +4875,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
       : _transportCover + _acrossLane + _capsuleMargin;
 
   /// THE TRANSPORT, where it stands — on the floor, in a capsule under the
-  /// horizontal bar; docked, a band under the lanes, ruled off as they are.
+  /// horizontal bar; docked, a band under the lanes.
   /// Wherever a document runs, panbars or none: the other half of the one
   /// answer [transportCover] gives framing, which keeps the artwork out
   /// from under it on the same two arms.
@@ -5028,9 +5033,12 @@ class _CanvasDocumentName extends StatelessWidget {
 
 /// A pill on an edge where the floor seated it ([CanvasEdgePill.rect]).
 class _EdgePillSeat extends StatelessWidget {
-  const _EdgePillSeat(this.pill, {super.key});
+  const _EdgePillSeat(this.pill, {super.key, required this.child});
 
   final CanvasEdgePill pill;
+
+  /// See [CanvasEdgePill.fitted].
+  final Widget child;
 
   @override
   Widget build(BuildContext context) => Positioned.fromRect(
@@ -5041,7 +5049,7 @@ class _EdgePillSeat extends StatelessWidget {
     // this shell).
     child: RepaintBoundary(
       key: ValueKey<String>('canvas-edge-${pill.name}'),
-      child: pill.fitted,
+      child: child,
     ),
   );
 }
