@@ -13,12 +13,11 @@
 #[path = "median_tests.rs"]
 mod tests;
 
-use super::{Dispatch, GROUP, Hands, Spends, TileRect, checked, compile, compile_unzeroed, held_words, run, submits};
+use super::{Dispatch, GROUP, Hands, Pass, Spends, TileRect, checked, compile, compile_unzeroed, run, submit, uniform};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE, TILE_BYTES, TILE_TEXELS};
-use crate::kernels::plugin::Pace;
-use crate::kernels::shared::{Encoded, encode, flat, room, whole, words_buffer};
+use crate::kernels::shared::room;
 
 /// How far a square reaches at most, AE's own: the window down a column is
 /// then the 511 its nine bits hold (median.wgsl).
@@ -266,7 +265,7 @@ impl Medians {
         let ends = Ends { tiles, out: out.buffer(), rect, hands };
         for block in blocks {
             for passes in self.passes(engine, &ends, (median, block), &scratch) {
-                submit(engine, &ends, &passes);
+                submit(engine, rect, &passes, &[]);
             }
         }
         Some(out)
@@ -286,9 +285,8 @@ impl Medians {
         let margins = 2 * median.margin();
         let Scratch { flat, columns, ranks, made, asks } = scratch;
         let [flat, ranks, made, asks] = [flat, ranks, made, asks].map(Lent::buffer);
-        let words = |of: (u32, u32)| {
-            words_buffer(engine, "median pass", &median.words(block, of), wgpu::BufferUsages::UNIFORM)
-        };
+        let [from, to] = ends.hands.map(|hands| hands.held(ends.rect));
+        let words = |of: (u32, u32)| uniform(engine, &median.words(block, of));
         let summed = match ends.hands[0] {
             // Every pixel of a tile is a byte.
             Hands::Tiles => &self.counts,
@@ -296,6 +294,8 @@ impl Medians {
         };
         let lay = Pass {
             pipeline: &self.lay,
+            from,
+            to,
             words: words((0, FIRST)),
             bound: vec![(1, ends.tiles), (4, flat), (8, asks)],
             groups: (block.columns + margins, block.rows + margins),
@@ -303,6 +303,8 @@ impl Medians {
         };
         let put = Pass {
             pipeline: &self.put,
+            from,
+            to,
             words: words((0, FIRST)),
             bound: vec![(2, ends.out), (4, flat), (7, made)],
             groups: (block.columns * TILE as u32 / GROUP, block.rows * TILE as u32 / GROUP),
@@ -314,6 +316,8 @@ impl Medians {
                 let windows = columns[nth % 2].buffer();
                 let down = Pass {
                     pipeline: &summed.down,
+                    from,
+                    to,
                     words: words((channel, high)),
                     bound: vec![(4, flat), (5, windows), (8, asks)],
                     groups: (block.columns + margins, block.rows),
@@ -321,6 +325,8 @@ impl Medians {
                 };
                 let across = Pass {
                     pipeline: &summed.across,
+                    from,
+                    to,
                     words: words((channel, high)),
                     bound: vec![(4, flat), (5, windows), (6, ranks), (7, made), (8, asks)],
                     groups: (block.columns, block.rows),
@@ -344,35 +350,4 @@ struct Ends<'a> {
     out: &'a wgpu::Buffer,
     rect: TileRect,
     hands: [Hands; 2],
-}
-
-/// One pass over a block: its words, what it binds beside them, its
-/// workgroups and what one spends.
-struct Pass<'a> {
-    pipeline: &'a wgpu::ComputePipeline,
-    words: wgpu::Buffer,
-    bound: Vec<(u32, &'a wgpu::Buffer)>,
-    groups: (u32, u32),
-    spends: Spends,
-}
-
-/// Runs `passes` in turn, in as many submits as the device's pace has them.
-fn submit(engine: &Engine, ends: &Ends<'_>, passes: &[Pass<'_>]) {
-    let costs: Vec<_> = passes.iter().map(|pass| (pass.groups, pass.spends)).collect();
-    for pieces in submits(&costs, Pace::known(engine).unwrap_or(Pace::UNTOLD)) {
-        let [from, to] = ends.hands.map(|hands| hands.held(ends.rect));
-        let held: Vec<wgpu::Buffer> = pieces
-            .iter()
-            .map(|&(_, first, _)| {
-                words_buffer(engine, "median held", &held_words(from, to, ends.rect, first), wgpu::BufferUsages::UNIFORM)
-            })
-            .collect();
-        let encoded = pieces.iter().zip(&held).map(|(&(at, _, size), held)| {
-            let Pass { pipeline, words, bound, .. } = &passes[at];
-            let mut all = vec![(0, held), (3, words)];
-            all.extend(bound);
-            Encoded { pipeline, bound: whole(&all), groups: flat(size.into()) }
-        });
-        encode(engine, &encoded.collect::<Vec<_>>());
-    }
 }

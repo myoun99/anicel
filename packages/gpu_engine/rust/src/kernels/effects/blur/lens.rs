@@ -19,14 +19,14 @@ mod gather_tests;
 
 use super::iris::{Focus, Iris, IrisTable, reach_of};
 use super::{
-    Again, Edge, Encoded, GROUP, Hands, Held, Laid, Paper, TileRect, bands, checked, compile, encode, encode_laid,
+    Again, Edge, Encoded, GROUP, Hands, Held, Laid, Paper, TileRect, bands, checked, compile, encode_laid,
     fits, flat, held_words, plane, whole, words_buffer,
 };
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE_TEXELS};
 use crate::kernels::plugin::{Batches, Chunked, Pace, Since, again, batched_then};
-use crate::kernels::shared::{LUMA_WGSL, PREMULTIPLY_WGSL, WIDE_WGSL, chunks, q, room, sixteen_bit};
+use crate::kernels::shared::{LUMA_WGSL, PREMULTIPLY_WGSL, WIDE_WGSL, chunks, encode, q, room, sixteen_bit};
 
 /// The most gain a light takes — the app's Highlight Gain's.
 pub(crate) const MOST_GAIN: f64 = 100.0;

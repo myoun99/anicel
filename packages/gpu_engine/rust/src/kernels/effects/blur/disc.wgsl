@@ -19,16 +19,15 @@
 // Its words: whether the most is wanted (1) or the least (0), and how many
 // pixels its table has. Its table, for each: how far to the right it lies
 // and, 16 bits up, down; and its part, of 65536.
-//
-// Needs round.wgsl before it.
+
 
 fn disc_at(at: vec2<i32>) -> vec4<u32> {
   let grows = law_word(0u) == 1u;
-  var found = round_read(at);
+  var found = held_seen(at);
   var made = vec4<u32>(0u);
   for (var i = 0u; i < law_word(1u); i++) {
     let lies = bitcast<i32>(table_word(2u * i));
-    let pixel = round_read(at + vec2<i32>(extractBits(lies, 0u, 16u), lies >> 16u));
+    let pixel = held_seen(at + vec2<i32>(extractBits(lies, 0u, 16u), lies >> 16u));
     found = select(found, pixel, select((pixel.w < found.w), (pixel.w > found.w), grows));
     // The parts are 65536 in all, so this is 65535 · 65536 at most.
     made += found * table_word(2u * i + 1u);
