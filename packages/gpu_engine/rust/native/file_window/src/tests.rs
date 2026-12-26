@@ -66,9 +66,9 @@ fn an_answer_is_told_with_every_path_it_has() {
     ] {
         let answer = told(answer);
         let read = unsafe { &*answer };
-        assert_eq!((read.status, read.filter, read.path_count), (status, filter, paths.len() as i32));
-        let words = words(&paths);
-        assert_eq!(unsafe { std::slice::from_raw_parts(read.paths, words.len()) }, words);
+        assert_eq!((read.status, read.filter), (status, filter));
+        let told = unsafe { std::slice::from_raw_parts(read.paths, read.length as usize) };
+        assert_eq!(String::from_utf16(told).unwrap(), paths.join("\0"));
         unsafe { qa_file_window_forget(answer) };
     }
 }
