@@ -191,7 +191,19 @@ class BrushFrameStore {
   /// ([keepShellOf]) — the app's engine's where none is given
   /// ([DrawingEngines.celShells]): every store's looks keep the same.
   BrushFrameStore({CelShells? shells})
-    : _celShells = shells ?? DrawingEngines.celShells;
+    : _celShells = shells ?? DrawingEngines.celShells {
+    _everyStore.add(WeakReference(this));
+  }
+
+  /// Every store somebody has: whose cels may stand on the bytes another's
+  /// are kept as ([_KeptBytes.store]). One closed has no cel left to stand
+  /// on them ([_letGoOfEveryCel]).
+  static final List<WeakReference<BrushFrameStore>> _everyStore = [];
+
+  static List<BrushFrameStore> _everyStoreNow() {
+    _everyStore.removeWhere((store) => store.target == null);
+    return [for (final store in _everyStore) ?store.target];
+  }
 
   final CelShells _celShells;
 
@@ -2964,7 +2976,11 @@ class BrushFrameStore {
   /// nowhere any more ([_lost]) —, whichever cel's they
   /// are: one drawn on, for what its edit left ([_heldOn]), and one pasted
   /// of a kept cel, which is kept nowhere itself till a park or a save and
-  /// holds that cel's very tiles ([storeCopiedSurface]).
+  /// holds that cel's very tiles ([storeCopiedSurface]) — in whichever
+  /// project it was pasted: the store that reads the bytes is the one it was
+  /// copied of, closed since or not. ↩️Told of that store's own cels alone
+  /// till 2026-12-27, a cel pasted into another project left its frame
+  /// blank with no word there, and so for good.
   ///
   /// ↩️Till 1.0.2 the refusal was told of a cel read by its own kept bytes
   /// alone ([_takeKept]): a frame standing on one of these was given up on
@@ -2973,24 +2989,30 @@ class BrushFrameStore {
   /// (검증/서피스 2026-12-23: a cel pasted, then the room held).
   /// ⛔Not one the engine holds whole: only a step back waits, and the cel
   /// shows.
-  void _refusedWhereItWaits(_KeptBytes from, _Refused? kept) {
-    final waiting = [
-      for (final MapEntry(key: cel, value: now) in _bakedSurfaces.entries)
-        if (from.waitsIn(now) && !_celShells.isWhole(now)) cel,
-    ];
-    for (final cel in waiting) {
-      _refusedThisMoment(cel, kept);
+  static void _refusedWhereItWaits(_KeptBytes from, _Refused? kept) {
+    for (final store in _everyStoreNow()) {
+      final waiting = [
+        for (final MapEntry(key: cel, value: now)
+            in store._bakedSurfaces.entries)
+          if (from.waitsIn(now) && !store._celShells.isWhole(now)) cel,
+      ];
+      for (final cel in waiting) {
+        store._refusedThisMoment(cel, kept);
+      }
     }
   }
 
   /// The bytes [ref] names read: whichever cel was refused for them
   /// ([_refusedWhereItWaits]) is no more.
-  void _readWhereItWaited(AnicelCelFileRef ref) {
-    final read = [
-      for (final MapEntry(key: cel, value: kept) in _refusedNow.entries)
-        if (identical(kept?.ref, ref)) cel,
-    ];
-    read.forEach(_readThisMoment);
+  static void _readWhereItWaited(AnicelCelFileRef ref) {
+    for (final store in _everyStoreNow()) {
+      final read = [
+        for (final MapEntry(key: cel, value: kept)
+            in store._refusedNow.entries)
+          if (identical(kept?.ref, ref)) cel,
+      ];
+      read.forEach(store._readThisMoment);
+    }
   }
 
   /// Why [key]'s cel standing on [picture] — its hot picture, or one a way

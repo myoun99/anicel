@@ -111,6 +111,48 @@ void main() {
   int filesInTheRoom() =>
       filesWrittenUnder(Directory(SessionScratch.stagedFolder())).length;
 
+  /// Every file of the run's room gone from its name, as a volume that
+  /// blinked leaves it — and back, by what this answers.
+  void Function() theRoomAway() {
+    final room = SessionScratch.stagedFolder();
+    final away = [
+      for (final name in filesWrittenUnder(Directory(room)))
+        (
+          path: '$room/$name',
+          away: File('$room/$name').renameSync('$room/$name.away'),
+        ),
+    ];
+    void back() {
+      for (final (:path, :away) in away) {
+        if (away.existsSync()) {
+          away.renameSync(path);
+        }
+      }
+    }
+
+    addTearDown(back);
+    return back;
+  }
+
+  test('🚨pasted into another project, the one it came of open still: both '
+      'are told unread, and neither once a tile of either reads', () {
+    final g = named('g');
+    parkCold(source, {f: cel(4, 5)});
+    other.storeBakedSurface(g, copied());
+    slotsGone();
+    final back = theRoomAway();
+    final pasted = other.hotBakedSurfaceOrNull(g)!;
+
+    expect(() => pasted.tiles[left]!.pixels, throwsA(isA<CelUnreadableNow>()));
+    expect(source.celsRefusedThisMoment, [f]);
+    expect(other.celsRefusedThisMoment, [g]);
+
+    back();
+    readsWhole(pasted);
+    expect(source.celsRefusedThisMoment, isEmpty);
+    expect(other.celsRefusedThisMoment, isEmpty);
+  });
+
   /// What every way of keeping the cel answers alike.
   void whicheverKeepsIt(void Function() keep) {
     setUp(keep);
@@ -124,6 +166,34 @@ void main() {
       slotsGone();
 
       readsWhole(other.hotBakedSurfaceOrNull(named('g'))!);
+    });
+
+    test('🚨pasted into another project, the one it came of closed and the '
+        'room away a moment: it is told unread there, and no more once it '
+        'reads', () async {
+      final g = named('g');
+      other.storeBakedSurface(g, copied());
+      source.dispose();
+      await source.drainTiering();
+      slotsGone();
+      final back = theRoomAway();
+      final pasted = other.hotBakedSurfaceOrNull(g)!;
+
+      expect(
+        () => pasted.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      // ⛔Mutation: told of the store's own cels alone → the frame it stands
+      // on blank with no word, and nothing that reads it again.
+      expect(other.celsRefusedThisMoment, [g]);
+      expect(other.unreadNow(g).why, CelReadMiss.gone);
+      expect(other.unreadNow(g).keptIn, CelKeptIn.runsRoom);
+      expect(await other.readAgain(g), isFalse);
+
+      back();
+      expect(await other.readAgain(g), isTrue);
+      expect(other.celsRefusedThisMoment, isEmpty);
+      readsWhole(pasted);
     });
 
     test('🚨held by a clipboard alone, it reads once every cel of its store '
