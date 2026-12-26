@@ -286,6 +286,15 @@ void main() {
       wave,
       fx(EffectKind.simpleChoker, const {'chokeMatte': -8}),
     ],
+    'a wave choked and rounded': [
+      wave,
+      fx(EffectKind.matteChoker, const {
+        'geometricSoftness1': 5,
+        'choke1': -8,
+        'greyLevelSoftness1': 90,
+        'choke2': 3,
+      }),
+    ],
     'a bulge of a wave': [
       wave,
       fx(

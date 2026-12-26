@@ -3207,6 +3207,83 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
+  /// AE's Matte Choker: the picture shrunk by Choke, or grown where it is
+  /// under 0, by as many pixels, as [simpleChoker]'s is; and its corners
+  /// rounded and what is small in it closed or lost by Geometric Softness,
+  /// the edge left as soft as Gray Level Softness says of that. Again by the
+  /// second three, and all of it as often as Iterations says.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and ranges are AE's.
+  matteChoker(
+    'matteChoker',
+    label: 'Matte Choker',
+    parameters: [
+      EffectParameterSpec(
+        id: 'geometricSoftness1',
+        label: 'Geometric Softness 1',
+        defaultValue: 4,
+        minimum: 0,
+        maximum: 100,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'choke1',
+        label: 'Choke 1',
+        defaultValue: 1,
+        minimum: -127,
+        maximum: 127,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'greyLevelSoftness1',
+        label: 'Gray Level Softness 1',
+        defaultValue: 10,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'geometricSoftness2',
+        label: 'Geometric Softness 2',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'choke2',
+        label: 'Choke 2',
+        defaultValue: 0,
+        minimum: -127,
+        maximum: 127,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'greyLevelSoftness2',
+        label: 'Gray Level Softness 2',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'iterations',
+        label: 'Iterations',
+        defaultValue: 1,
+        minimum: 1,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.matte,
+  ),
+
   /// AE's Simple Choker: the picture shrunk by Choke Matte, or grown where
   /// it is under 0, by as many pixels (`RoundLaw.spread`).
   ///
@@ -4341,8 +4418,9 @@ enum EffectKind {
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
   /// tint, the fill, the black & white, the photo filter, the invert, the
-  /// threshold, the posterize, the gradient ramp, the bulge, the drop
-  /// shadow, the two embosses, the edge finder, the mosaic and the glow,
+  /// threshold, the posterize, the gradient ramp, the bulge, the matte
+  /// choker, the drop shadow, the two embosses, the edge finder, the mosaic
+  /// and the glow,
   /// which do as they are added what AE's do, the mask, which cuts by its
   /// shape once one is drawn, and a plugin's, whose defaults are the
   /// plugin's to mean ([ResolvedLayerEffect.isNoOp]).
@@ -4416,7 +4494,8 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
     spherize || twirl || waveWarp => true,
-    median || noise || simpleChoker || dropShadow || glow => true,
+    median || noise || dropShadow || glow => true,
+    matteChoker || simpleChoker => true,
     irisWipe || linearWipe || radialWipe || venetianBlinds => true,
     lumaKey || colorKey => true,
     // A mask's own Opacity is how much of the row its shape shows, AE's
@@ -4449,7 +4528,8 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
     spherize || twirl || waveWarp => false,
-    median || noise || simpleChoker || dropShadow || glow => false,
+    median || noise || dropShadow || glow => false,
+    matteChoker || simpleChoker => false,
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,
     tritone || lumaKey || unmult => false,
     colorKey || celNumber || mask || layerColor => false,

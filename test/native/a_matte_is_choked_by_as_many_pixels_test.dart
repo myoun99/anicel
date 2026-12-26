@@ -15,9 +15,9 @@ import 'package:anicel/src/services/guide_geometry.dart' show GuideTransform;
 import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
 
-/// 🚨fx Simple Choker as its lane says it: so many pixels (card
-/// effects-made-our-own-way). What the engine makes of one disc is pinned
-/// there (kernels/chain/disc_tests.rs), and which discs a number is in
+/// 🚨fx Simple Choker and Matte Choker as their lanes say it: so many pixels
+/// (card effects-made-our-own-way). What the engine makes of one disc is
+/// pinned there (kernels/chain/disc_tests.rs), and which discs a number is in
 /// disc_spread_test; this is that the lane comes to them, and the ops to one
 /// effect.
 void main() {
@@ -45,8 +45,8 @@ void main() {
     _ => const [...ink, 128],
   };
 
-  Future<List<int> Function(int x, int y)> choked(
-    double matte, {
+  Future<List<int> Function(int x, int y)> through(
+    ResolvedLayerEffect effect, {
     GuideTransform? placement,
     List<int> Function(int x, int y)? picture,
   }) async {
@@ -64,9 +64,7 @@ void main() {
         tileSize: side,
         tiles: {TileCoord(x: 0, y: 0): BitmapTile(size: side, pixels: pixels)},
       ),
-      [
-        fx(EffectKind.simpleChoker, {'chokeMatte': matte}),
-      ],
+      [effect],
       placement: placement,
     );
     return (int x, int y) => laid.sublist(
@@ -74,6 +72,16 @@ void main() {
       (y * side + x) * 4 + 4,
     );
   }
+
+  Future<List<int> Function(int x, int y)> choked(
+    double matte, {
+    GuideTransform? placement,
+    List<int> Function(int x, int y)? picture,
+  }) => through(
+    fx(EffectKind.simpleChoker, {'chokeMatte': matte}),
+    placement: placement,
+    picture: picture,
+  );
 
   // The first pixel each is of, and its alphas from it on: all before are
   // opaque, and all after as the last. A half of a pixel is a half of it.
@@ -164,5 +172,82 @@ void main() {
       expect(past(20), [...ink, 255], reason: 'grown, ($dx, $dy)');
       expect(past(21), [0, 0, 0, 0], reason: 'and no more, ($dx, $dy)');
     }
+  });
+
+  // A square of forty, a hole of five in it and a speck of three beside it.
+  List<int> square(int x, int y) {
+    bool within(int left, int top, int wide) =>
+        x >= left && x < left + wide && y >= top && y < top + wide;
+    return within(30, 30, 40) && !within(48, 48, 5) || within(90, 48, 3)
+        ? const [...ink, 255]
+        : const [0, 0, 0, 0];
+  }
+
+  ResolvedLayerEffect matteChoker(Map<String, double> lanes) =>
+      fx(EffectKind.matteChoker, {
+        'geometricSoftness1': 0,
+        'choke1': 0,
+        'greyLevelSoftness1': 0,
+        ...lanes,
+      });
+
+  test('a Matte Choker is as many pixels too, by the one and then by the '
+      'other, as often as it is told', () async {
+    for (final (lanes, from, left) in const [
+      ({'choke1': 5.0}, 59, 0),
+      ({'choke2': 5.0}, 59, 0),
+      ({'choke1': 5.0, 'choke2': 2.5}, 56, 128),
+      ({'choke1': 2.0, 'iterations': 3.0}, 58, 0),
+      ({'choke1': -5.0}, 69, 0),
+    ]) {
+      final at = await through(matteChoker(lanes));
+      expect(at(from - 1, 32), [...ink, 255], reason: '$lanes');
+      expect(at(from, 32).last, left, reason: '$lanes');
+      expect(at(from + 1, 32), [0, 0, 0, 0], reason: '$lanes');
+    }
+  });
+
+  // By hand: a corner half of a Gaussian's of sigma s stands where the two
+  // ways' shares multiply to a half, on its diagonal 0.545 s in from each
+  // side - a softness of 9 is a sigma of 3, and 1.6 pixels.
+  test('its Geometric Softness rounds corners, closes a hole and loses a '
+      'speck, and leaves an edge where it was', () async {
+    final at = await through(
+      matteChoker({'geometricSoftness1': 9}),
+      picture: square,
+    );
+    expect(at(29, 40), [0, 0, 0, 0]);
+    expect(at(30, 40), [...ink, 255]);
+    expect(at(69, 40), [...ink, 255]);
+    expect(at(70, 40), [0, 0, 0, 0]);
+    for (final (x, y) in [(30, 30), (69, 30), (30, 69), (69, 69)]) {
+      expect(at(x, y).last, 0, reason: 'the corner ($x, $y)');
+    }
+    expect(at(32, 32), [...ink, 255]);
+    expect(at(50, 50).last, 255, reason: 'the hole');
+    expect(at(91, 49), [0, 0, 0, 0], reason: 'the speck');
+  });
+
+  test('its Gray Level Softness is how much of the blur\'s its edge keeps: '
+      'all of it cuts nothing, and a half goes twice as fast about the same '
+      'middle', () async {
+    final alphas = <double, List<int>>{};
+    for (final grey in const [100.0, 50.0]) {
+      final at = await through(
+        matteChoker({'geometricSoftness1': 9, 'greyLevelSoftness1': grey}),
+      );
+      alphas[grey] = [for (var x = 40; x < 88; x += 1) at(x, 32).last];
+    }
+    for (final (n, all) in alphas[100]!.indexed) {
+      expect(
+        alphas[50]![n],
+        closeTo(((all / 255 - 0.25) * 2).clamp(0, 1) * 255, 1.01),
+        reason: '${40 + n}',
+      );
+    }
+    // Where it is opaque to the middle of the 64th, by sigma 3: a sixth of
+    // it off is 0.4338 of it, a half off 0.3085 of it.
+    expect(alphas[100]![24], closeTo(0.4338 * 255, 1.5));
+    expect(alphas[100]![25], closeTo(0.3085 * 255, 1.5));
   });
 }

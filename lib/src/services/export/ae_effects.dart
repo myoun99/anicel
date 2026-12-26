@@ -129,6 +129,7 @@ AeEffect? aeEffectOf(
     EffectKind.gradientWipe => kin.gradientWipe(),
     EffectKind.texturize => kin.texturize(),
     EffectKind.motionTile => kin.motionTile(),
+    EffectKind.matteChoker => kin.matteChoker(),
     EffectKind.simpleChoker => kin.simpleChoker(),
     EffectKind.unmult => kin.unmult(),
     EffectKind.blur => kin.gaussianBlur(),
@@ -363,13 +364,13 @@ class _AeKin {
     '0005': _number((at) => at.parameter('hueTolerance') / 50),
     '0006': _number((at) => at.parameter('lightnessTolerance') / 50),
     '0007': _number((at) => at.parameter('saturationTolerance') / 50),
-    '0008': _number((at) => at.parameter('changeSoftness') / 100),
+    '0008': _share('changeSoftness'),
     '0009': _flag('viewCorrectionMatte'),
   });
 
   AeEffect fill() => _ae('ADBE Fill', {
     '0002': _color('fillColor'),
-    '0005': _number((at) => at.parameter('fillOpacity') / 100),
+    '0005': _share('fillOpacity'),
   });
 
   AeEffect gradientRamp() => _ae('ADBE Ramp', {
@@ -379,7 +380,7 @@ class _AeKin {
     '0004': _color('rampEndColor'),
     '0005': _menu('rampShape'),
     '0006': _same('rampScatter'),
-    '0007': _number((at) => at.parameter('rampBlend') / 100),
+    '0007': _share('rampBlend'),
   });
 
   /// Its properties at 6 and 9 are the two marks of its Feather's group.
@@ -449,6 +450,16 @@ class _AeKin {
     ),
   };
 
+  /// Its two grey level softnesses are 0…1 to a script.
+  AeEffect matteChoker() => _ae('ADBE Matte Choker', {
+    for (final (at, stage) in const ['1', '2'].indexed) ...{
+      '000${3 * at + 1}': _same('geometricSoftness$stage'),
+      '000${3 * at + 2}': _same('choke$stage'),
+      '000${3 * at + 3}': _share('greyLevelSoftness$stage'),
+    },
+    '0007': _same('iterations'),
+  });
+
   AeEffect simpleChoker() =>
       _ae('ADBE Simple Choker', {'0002': _same('chokeMatte')});
 
@@ -509,11 +520,11 @@ class _AeKin {
 
   AeEffect offset() => _ae('ADBE Offset', {
     '0001': _point('shiftCenterTo'),
-    '0002': _number((at) => at.parameter('offsetBlend') / 100),
+    '0002': _share('offsetBlend'),
   });
 
   AeEffect polarCoordinates() => _ae('ADBE Polar Coordinates', {
-    '0001': _number((at) => at.parameter('polarInterpolation') / 100),
+    '0001': _share('polarInterpolation'),
     '0002': _menu('polarConversion'),
   });
 
@@ -592,8 +603,8 @@ class _AeKin {
   });
 
   AeEffect gradientWipe() => _ae('ADBE Gradient Wipe', {
-    '0001': _number((at) => at.parameter('wipeCompletion') / 100),
-    '0002': _number((at) => at.parameter('wipeSoftness') / 100),
+    '0001': _share('wipeCompletion'),
+    '0002': _share('wipeSoftness'),
     '0005': _flag('invertGradient'),
   });
 
@@ -604,7 +615,7 @@ class _AeKin {
 
   AeEffect findEdges() => _ae('ADBE Find Edges', {
     '0001': _flag('invertEdges'),
-    '0002': _number((at) => at.parameter('edgesBlend') / 100),
+    '0002': _share('edgesBlend'),
   });
 
   AeEffect directionalBlur() => _ae('ADBE Motion Blur', {
@@ -779,6 +790,9 @@ class _AeKin {
       _channel((at) => [value(at)]);
 
   AeChannel _same(String id) => _number((at) => at.parameter(id));
+
+  /// Lane [id], a percent here and 0…1 to a script.
+  AeChannel _share(String id) => _number((at) => at.parameter(id) / 100);
 
   /// The speed or the phase of what runs on by itself ([EffectKind.running]):
   /// as its lane has it, for After Effects' clock runs as the app's — but

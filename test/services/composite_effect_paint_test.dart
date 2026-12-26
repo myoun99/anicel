@@ -1162,6 +1162,37 @@ void main() {
   });
 
   // The two go by one law, so a key's edge goes as far as a choke's.
+  test('a Matte Choker blurs its choke and cuts it back, twice over; what '
+      'does nothing is not there', () {
+    List<PaintedEffect> painted(Map<String, double> lanes) => paintedEffectsOf([
+      fx(EffectKind.matteChoker, {
+        'geometricSoftness1': 0,
+        'choke1': 0,
+        ...lanes,
+      }),
+    ]);
+    expect(painted(const {}), isEmpty);
+    expect(painted(const {'greyLevelSoftness1': 0}), isEmpty);
+    expect(painted(const {'geometricSoftness1': 6}), [
+      isA<GaussianBlur>()
+          .having((blur) => blur.sigmaX, 'sigma', 2)
+          .having((blur) => blur.sigmaY, 'sigma', 2),
+      isA<PaintedTables>(),
+      isA<PaintedAsOpaque>().having((each) => each.back, 'back', 2),
+    ]);
+    expect(
+      painted(const {'geometricSoftness2': 6, 'choke1': 1, 'iterations': 2}),
+      [
+        for (var at = 0; at < 2; at += 1) ...[
+          isA<PaintedRound>(),
+          isA<GaussianBlur>(),
+        ],
+        isA<PaintedAsOpaque>().having((each) => each.back, 'back', 4),
+      ],
+      reason: 'the second\'s Gray Level Softness is a hundred: nothing cut',
+    );
+  });
+
   test('a luma key is thinned by what a choke is', () {
     List<int> firstWords(EffectKind kind, String lane) => paintedEffectsOf([
       fx(kind, {lane: 2.5}),
