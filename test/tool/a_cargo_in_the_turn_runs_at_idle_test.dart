@@ -46,7 +46,7 @@ void main() {
     );
   });
 
-  test("🚨it lowers the shell that calls it, a subshell too — not the "
+  test('🚨it lowers the shell that calls it, a subshell too — not the '
       "script's: a bundle's gates run in one", () {
     final law = read('tool/at_idle.sh');
     final code = [
