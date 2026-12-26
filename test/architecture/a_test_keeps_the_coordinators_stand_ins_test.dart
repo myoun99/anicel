@@ -7,7 +7,7 @@ import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/dart_sources.dart';
-import '../helpers/temp_dir.dart';
+import '../helpers/project_scratch_folder.dart';
 
 /// Card a-tests-teardown-takes-the-coordinators-stand-in-away-on-a-mac:
 /// the_coordinators_stand_ins.dart has the law and what was red.
