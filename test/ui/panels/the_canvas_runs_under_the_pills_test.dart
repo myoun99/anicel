@@ -392,15 +392,16 @@ void main() {
   });
 
   for (final mode in AppColorMode.values) {
-    testWidgets('${mode.name}: with no ground a pill is the panels\' colour '
-        'in a line of its own, and so is all that floats', (tester) async {
+    // 🗣️F-750 (유저 2026-12-26): 「지금 띠 없애면 테두리에 하얀선 넣는데,
+    // 진짜 평면적으로 보여주고싶은거도 있어서 이 흰 테두리 안넣도록」.
+    testWidgets('${mode.name}: with no ground a pill is the panels\' colour, '
+        'and neither it nor all that floats wears a line', (tester) async {
       await pumpApp(tester);
       AppColors.accentSettings.value = AppAccentSettings(
         mode: mode,
         stripGround: false,
       );
       await tester.pumpAndSettle();
-      final line = BorderSide(color: AppColors.hairlineStrong);
       final face =
           tester
                   .widget<DecoratedBox>(
@@ -414,8 +415,8 @@ void main() {
                   .decoration
               as ShapeDecoration;
       expect(face.color, AppColors.surface);
-      expect((face.shape as OutlinedBorder).side, line);
-      for (final ringed in [
+      expect((face.shape as OutlinedBorder).side, BorderSide.none);
+      for (final edged in [
         find.ancestor(
           of: key('floating-bottom-region'),
           matching: find.byType(DecoratedBox),
@@ -425,13 +426,13 @@ void main() {
           matching: find.byType(DecoratedBox),
         ),
       ]) {
-        final box = tester.widget<DecoratedBox>(ringed.first);
-        expect(box.position, DecorationPosition.foreground);
+        final box = tester.widget<DecoratedBox>(edged.first);
         expect(
           ((box.decoration as ShapeDecoration).shape as OutlinedBorder).side
-              .color,
-          line.color,
+              .style,
+          BorderStyle.none,
         );
+        expect((box.decoration as ShapeDecoration).shadows, isNull);
       }
       expect(
         (tester
@@ -440,7 +441,7 @@ void main() {
                 as SuperellipseFace)
             .edge
             .side,
-        line,
+        BorderSide.none,
       );
     });
   }

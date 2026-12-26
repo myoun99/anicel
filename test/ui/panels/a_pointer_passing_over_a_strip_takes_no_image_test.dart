@@ -37,7 +37,8 @@ const _colours = 'strip:${EditorWorkspace.rightGroupId}';
 const _projects = 'strip:projects';
 
 /// The pills this test's page shows: two of the tools' strip and its panels',
-/// the colour's and the panels' on the other, and three of the top one.
+/// the panels' on the other, the colours among them, and three of the top
+/// one.
 const _pills = [
   'strip:history',
   'strip:tools',

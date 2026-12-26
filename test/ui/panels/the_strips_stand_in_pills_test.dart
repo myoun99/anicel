@@ -37,13 +37,13 @@ void main() {
 
   group('where the pills stand', () {
     // The app's own: undo's six, ten tools, five panels under them, and
-    // across, the colour with four panels.
+    // five across.
     StripArrangement at(double down, {double top = 1000, int history = 6}) =>
         arrangeStrips(
           room: (down: down, top: top),
           history: history,
           tools: 10,
-          panels: (beside: const [5], across: const [1, 9]),
+          panels: (beside: 5, across: 10),
         );
     final whole = StripPill.runOf(const [6, 10, 5]);
     final withoutUndo = StripPill.runOf(const [10, 5]);
@@ -66,7 +66,7 @@ void main() {
       final undo = StripPill.gap + StripPill.extentOf(6);
       expect(at(whole - 1, top: undo).historyOnTop, isTrue);
       expect(at(whole - 1, top: undo - 1).historyOnTop, isFalse);
-      final across = StripPill.runOf(const [1, 9]);
+      final across = StripPill.extentOf(10);
       expect(at(across).panelsAcross, isTrue);
       expect(at(across - 1).panelsAcross, isFalse);
     });
@@ -94,6 +94,11 @@ void main() {
     expect(
       StripPill.runOf(const [1, 3]),
       StripPill.extentOf(1) + StripPill.gap + StripPill.extentOf(3),
+    );
+    expect(
+      StripPill.runOf(const [0, 1, 0, 3]),
+      StripPill.runOf(const [1, 3]),
+      reason: 'a pill of no button does not stand',
     );
   });
 
@@ -131,9 +136,15 @@ void main() {
     }
     expectTheToolsWhole(tester);
 
-    // Across, the two colours in a pill of their own.
+    // Across, the button that shows the two colours with the other panels'
+    // (유저 2026-12-26: 「컬러패널도 일반 패널이니까 독립되지 않도록」).
     final colours = pillOf(railGroupButton(EditorWorkspace.rightGroupId));
-    expect(tester.getSize(colours), const Size.square(StripPill.thickness));
+    expect(tester.getRect(colours).height, StripPill.extentOf(5));
+    expect(
+      tester.getRect(railGroupButton(EditorWorkspace.rightGroupId)).top,
+      tester.getRect(colours).top + StripPill.pad,
+      reason: 'first of them, as it was',
+    );
   });
 
   testWidgets('🎯a tablet on its side: undo stands on the top strip, and '
@@ -165,12 +176,13 @@ void main() {
       tester.getRect(button).left,
       greaterThan(1000 - StripPill.stripExtent),
     );
-    final colours = pillOf(railGroupButton(EditorWorkspace.rightGroupId));
+    final across = pillOf(railGroupButton(EditorWorkspace.rightGroupId));
     expect(
-      tester.getSize(colours),
-      const Size.square(StripPill.thickness),
-      reason: 'the colours still by themselves',
+      tester.getRect(across),
+      tester.getRect(pillOf(button)),
+      reason: 'one pill of all the panels\'',
     );
+    expect(tester.getRect(across).height, StripPill.extentOf(10));
     final body = key('rail-group-body-${EditorWorkspace.leftGroupId}');
     expect(body, findsOneWidget, reason: '⛔premise: its panel is open');
     expect(tester.getRect(body).left, lessThan(500));

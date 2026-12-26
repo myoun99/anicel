@@ -539,10 +539,7 @@ class _WorkspaceRail {
   StripArrangement arrangementIn(Size room) {
     final layout = _state._layout;
     final onRight = layout.tabsIn(EditorWorkspace.toolRightGroupId).isNotEmpty;
-    List<int> pills(List<String> groups) => [
-      for (final pill in _state._strips._pillsOf(groups)) pill.length,
-    ];
-    final beside = _railGroups(right: onRight);
+    final beside = _railGroups(right: onRight).length;
     return arrangeStrips(
       room: (
         down: room.height - StripGround.worn.start - StripPill.margin,
@@ -553,7 +550,7 @@ class _WorkspaceRail {
               // The app's own two, the floor's, and what is laid on it.
               2,
               _state._tabs.floorTabIds().length,
-              ...pills(_topGroups()),
+              _topGroups().length,
             ]) -
             (StripPill.gap + projectTabMinWidth + StripPill.pad * 2) -
             // The brush's bars stand whole where they were put.
@@ -562,8 +559,8 @@ class _WorkspaceRail {
       history: _state._railToolsOnly.value ? 0 : _historyButtons,
       tools: ToolsPanel.toolCount,
       panels: (
-        beside: pills(beside),
-        across: pills([..._railGroups(right: !onRight), ...beside]),
+        beside: beside,
+        across: _railGroups(right: !onRight).length + beside,
       ),
     );
   }
@@ -587,11 +584,6 @@ class _WorkspaceRail {
           ),
         );
 
-  /// Whether [railId]'s button shows the two colours ([_colorRailFace]).
-  bool wearsColours(String railId) =>
-      _state.widget.colorBackground != null &&
-      _state._layout.tabsIn(railId).contains(EditorWorkspace.colorTabId);
-
   /// The dual swatch, when [railId] is the group holding the colour picker.
   ///
   /// Null everywhere else: a rail button says what it holds with the glyph
@@ -599,7 +591,8 @@ class _WorkspaceRail {
   /// worth saying.
   Widget? _colorRailFace(String railId) {
     final background = _state.widget.colorBackground;
-    if (background == null || !wearsColours(railId)) {
+    if (background == null ||
+        !_state._layout.tabsIn(railId).contains(EditorWorkspace.colorTabId)) {
       return null;
     }
     return SlicedValueListenableBuilder<BrushToolState, int>(
@@ -765,51 +758,40 @@ class _WorkspaceRail {
     // cannot carry a 14px corner by itself (유저, R2 #11).
     Widget group(int i, double top) {
       final railId = room.open[i];
-      return DecoratedBox(
-        // Outside the clip, as the region's ring is ([buildBottomDock]).
-        position: DecorationPosition.foreground,
-        decoration: ShapeDecoration(
-          shape: AppShapes.container(
-            AppShapes.floatingPanelRadius,
-            side: StripGround.worn.panelEdge,
-          ),
-        ),
-        child: SuperellipseClip(
-          shape: AppShapes.container(AppShapes.floatingPanelRadius),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: colorScheme.surface,
-                    shape: AppShapes.container(AppShapes.floatingPanelRadius),
-                  ),
-                  // The edges the two grips below lie on (F-452).
-                  child: DockSplitterEdges(
-                    left: room.right,
-                    right: !room.right,
-                    bottom: true,
-                    child: ScrollWindowPart(
-                      controller: controller,
-                      top: top,
-                      head: strip,
-                      floor: _state._isFolded(railId)
-                          ? _state._docks.foldedHeight(railId)
-                          : _state._verticalDockMinimumExtent(railId),
-                      child: room.hosts[railId] ?? const SizedBox.shrink(),
-                    ),
+      return SuperellipseClip(
+        shape: AppShapes.container(AppShapes.floatingPanelRadius),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: colorScheme.surface,
+                  shape: AppShapes.container(AppShapes.floatingPanelRadius),
+                ),
+                // The edges the two grips below lie on (F-452).
+                child: DockSplitterEdges(
+                  left: room.right,
+                  right: !room.right,
+                  bottom: true,
+                  child: ScrollWindowPart(
+                    controller: controller,
+                    top: top,
+                    head: strip,
+                    floor: _state._isFolded(railId)
+                        ? _state._docks.foldedHeight(railId)
+                        : _state._verticalDockMinimumExtent(railId),
+                    child: room.hosts[railId] ?? const SizedBox.shrink(),
                   ),
                 ),
               ),
-              _widthGrip(railId, room),
-              // As the region has none while folded: its height is the
-              // strip's.
-              if (!_state._isFolded(railId)) ...[
-                _heightGrip(railId, railExtent),
-                _cornerGrip(railId, room, railExtent),
-              ],
+            ),
+            _widthGrip(railId, room),
+            // As the region has none while folded: its height is the strip's.
+            if (!_state._isFolded(railId)) ...[
+              _heightGrip(railId, railExtent),
+              _cornerGrip(railId, room, railExtent),
             ],
-          ),
+          ],
         ),
       );
     }

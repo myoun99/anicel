@@ -14,10 +14,12 @@ class _WorkspaceStripButtons {
 
   final _EditorWorkspaceState _state;
 
-  /// [groups]' buttons along [axis] in their pills ([_pillsOf]), and
-  /// [emptySlot]'s, at the end of the last, while something it would take is
-  /// in flight. [after] a pill of the strip's own, the first stands the
-  /// pills' gap from it.
+  /// [groups]' buttons along [axis] in one pill, in their order, and
+  /// [emptySlot]'s at its end while something it would take is in flight.
+  /// [after] a pill of the strip's own, it stands the pills' gap from it.
+  ///
+  /// 🗣️F-750 (유저 2026-12-26): 「컬러패널도 일반 패널이니까 독립되지
+  /// 않도록」. ↩️The button that shows the colours stood in a pill of its own.
   ///
   /// 띠는 스크롤하지 않는다 (유저 확정): a strip that scrolls hands drags to
   /// its scroll arena before the buttons ever see them, and dragging a
@@ -36,48 +38,28 @@ class _WorkspaceStripButtons {
     ]),
     builder: (context, _) {
       final slot = emptySlot == null ? null : _emptySlot(emptySlot);
-      final pills = _pillsOf(groups);
-      if (slot != null &&
-          (pills.isEmpty || _state._rail.wearsColours(pills.last.last))) {
-        pills.add([]);
+      if (groups.isEmpty && slot == null) {
+        return const SizedBox.shrink();
       }
       return Flex(
         direction: axis,
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final (i, ids) in pills.indexed) ...[
-            if (after || i > 0) alongBox(axis, StripPill.gap),
-            StripPill(
-              debugLabel: 'strip:${ids.firstOrNull ?? emptySlot}',
-              child: StripPillButtons(
-                axis: axis,
-                children: [
-                  for (final railId in ids) _button(railId),
-                  if (i == pills.length - 1) ?slot,
-                ],
-              ),
+          if (after) alongBox(axis, StripPill.gap),
+          StripPill(
+            debugLabel: 'strip:${groups.firstOrNull ?? emptySlot}',
+            child: StripPillButtons(
+              axis: axis,
+              children: [
+                for (final railId in groups) _button(railId),
+                ?slot,
+              ],
             ),
-          ],
+          ),
         ],
       );
     },
   );
-
-  /// [groups] in the pills they stand in: together, in their order, and the
-  /// one that shows the colours in one of its own (F-750's drawing).
-  List<List<String>> _pillsOf(List<String> groups) {
-    final pills = <List<String>>[];
-    var alone = true;
-    for (final id in groups) {
-      final colours = _state._rail.wearsColours(id);
-      if (colours || alone) {
-        pills.add([]);
-      }
-      pills.last.add(id);
-      alone = colours;
-    }
-    return pills;
-  }
 
   Widget _button(String railId) {
     final dragging = _state._draggingTab.value;

@@ -8,8 +8,8 @@ import 'live_sheet.dart';
 import 'still_raster.dart';
 
 /// A PILL ON A STRIP — the plate one cluster of a strip's buttons stands on:
-/// undo and its neighbours, the tools, the panels' buttons, the colour, the
-/// open projects, the brush's values.
+/// undo and its neighbours, the tools, the panels' buttons, the open
+/// projects, the brush's values.
 ///
 /// 🗣️F-750 (유저 2026-12-25, of the drawings on its card's Q2: 「띠는 가로
 /// 만들고」): the clusters of the two side strips and of the top one are
@@ -52,15 +52,17 @@ class StripPill extends StatelessWidget {
   static double extentOf(int buttons) =>
       pad * 2 + buttons * (AppShapes.controlLarge + buttonGap) - buttonGap;
 
-  /// How far [pills] run, each of so many buttons, one after another.
-  static double runOf(List<int> pills) =>
-      pills.fold(-gap, (run, buttons) => run + gap + extentOf(buttons));
+  /// How far [pills] run, each of so many buttons, one after another — one
+  /// of none does not stand.
+  static double runOf(List<int> pills) => pills
+      .where((buttons) => buttons > 0)
+      .fold(-gap, (run, buttons) => run + gap + extentOf(buttons));
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: ShapeDecoration(
       color: StripGround.worn.pill,
-      shape: AppShapes.pill(side: StripGround.worn.pillEdge),
+      shape: AppShapes.pill(),
     ),
     child: StillRaster(
       debugLabel: debugLabel,

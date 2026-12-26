@@ -68,21 +68,17 @@ enum StripGround {
     none => AppColors.surfaceHigh,
   };
 
-  /// The line round a pill: with no ground of ours under it, it lies on a
-  /// colour the user picked.
-  BorderSide get pillEdge => switch (this) {
-    laid => BorderSide.none,
-    none => BorderSide(color: AppColors.hairlineStrong),
-  };
-
-  /// The ring round what floats on the canvas — its capsules and the region
-  /// — and round a panel beside a strip: where the pills float with them,
-  /// all of them wear the pills' line.
+  /// The ring round what floats on the canvas — its capsules and the region.
+  ///
+  /// 🗣️F-750 (유저 2026-12-26, having tried it): 「지금 띠 없애면 테두리에
+  /// 하얀선 넣는데, 진짜 평면적으로 보여주고싶은거도 있어서 이 흰 테두리
+  /// 안넣도록. 배경이랑 색 겹쳐서 시인성 떨어져도되」 — with no ground
+  /// nothing that floats wears a line, and none a shadow. ↩️A hairline went
+  /// round the pills, the capsules, the region and the panels.
   BorderSide get floatEdge => switch (this) {
     laid => BorderSide(color: AppColors.backdrop),
-    none => pillEdge,
+    none => BorderSide.none,
   };
-  BorderSide get panelEdge => pillEdge;
 
   /// Of [strips], what the strips take of the window's edges, how far in the
   /// canvas starts.

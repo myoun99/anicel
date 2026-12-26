@@ -14,29 +14,29 @@ typedef StripArrangement = ({bool historyOnTop, bool panelsAcross});
 /// scrolled, and on a tablet the last of them stood out of sight.
 ///
 /// Each pill by the buttons it holds: undo's [history] (0 where it is not
-/// worn), the [tools], and the [panels]' — those beside the tools, and all
-/// the strip across would hold with them among its own. A pill goes only
-/// where it fits; what fits nowhere stays, and the tools scroll.
+/// worn), the [tools], and the [panels]' — the one beside the tools, and the
+/// one across with those among its own. A pill goes only where it fits; what
+/// fits nowhere stays, and the tools scroll.
 StripArrangement arrangeStrips({
   required ({double down, double top}) room,
   required int history,
   required int tools,
-  required ({List<int> beside, List<int> across}) panels,
+  required ({int beside, int across}) panels,
 }) {
   final (:down, :top) = room;
   final (:beside, :across) = panels;
   final historyOnTop =
       history > 0 &&
-      StripPill.runOf([history, tools, ...beside]) > down &&
+      StripPill.runOf([history, tools, beside]) > down &&
       StripPill.gap + StripPill.extentOf(history) <= top;
   final stays = StripPill.runOf([
-    if (history > 0 && !historyOnTop) history,
+    if (!historyOnTop) history,
     tools,
-    ...beside,
+    beside,
   ]);
   return (
     historyOnTop: historyOnTop,
     panelsAcross:
-        beside.isNotEmpty && stays > down && StripPill.runOf(across) <= down,
+        beside > 0 && stays > down && StripPill.extentOf(across) <= down,
   );
 }
