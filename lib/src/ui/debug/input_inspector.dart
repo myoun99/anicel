@@ -25,6 +25,7 @@ import 'debug_type.dart';
 import 'how_a_line_lies.dart';
 import 'measurement_mode.dart';
 import 'press_times.dart';
+import 'stroke_waits.dart';
 
 /// The cross-platform INPUT INSPECTOR (pen program, PEN-1).
 ///
@@ -81,7 +82,13 @@ abstract final class InputInspector {
       heard: (event) {
         _put(os, event.slot, event);
         if (event.handed case final handed? when visible.value) {
-          PressTimes.handed(handed);
+          StrokeWaits.handed(handed);
+          // ⛔A move's is no press's: the presses keep as many of the OS's
+          // words as they have touches and lifts, and a stroke's moves would
+          // push those out.
+          if (!event.moved) {
+            PressTimes.handed(handed);
+          }
         }
       },
     ),
@@ -296,6 +303,7 @@ abstract final class InputInspector {
     if (event is PointerMoveEvent) {
       PressTimes.moved(event);
     }
+    StrokeWaits.heard(event);
     _followStroke(event, phase);
   }
 
@@ -401,6 +409,7 @@ abstract final class InputInspector {
   static void clear() {
     events.clear();
     PressTimes.forget();
+    StrokeWaits.forget();
     _stroke.clear();
     _lies = null;
     os.clear();
@@ -810,6 +819,8 @@ class InputInspectorPanel extends StatelessWidget {
       // And how the newest stroke's places lie, whoever told them: on a
       // platform with no finer place to ask for, what its OS hands over.
       ' ${InputInspector.liesSaid()}'
+      // And how long after the OS stamped them its messages were heard.
+      ' ${StrokeWaits.said()}'
       // And while the tablet driver's stream is open, how far its newest
       // packet ran behind the mouse message and the overflows its queue
       // said: a pkTime on another clock pairs no mouse point with the driver.

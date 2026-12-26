@@ -185,8 +185,8 @@ abstract final class PressTimes {
   static List<String> _cellsOf(_Press? press) => press == null
       ? List.filled(_handWidths.length, '-')
       : [
-          _wait(_handedAfter(press.downAt), press.downWaited),
-          _wait(_handedAfter(press.upAt), press.upWaited),
+          _wait(handedAfter(press.downAt), press.downWaited),
+          _wait(handedAfter(press.upAt), press.upWaited),
           _ms(press.acted),
           _ms(press.shown),
           _ms(press.picture),
@@ -211,7 +211,8 @@ abstract final class PressTimes {
   }
 
   /// How long after [stamp] the OS handed the app what it stamped so.
-  static int? _handedAfter(int? stamp) => stamp == null
+  @visibleForTesting
+  static int? handedAfter(int? stamp) => stamp == null
       ? null
       : _handed.reversed
             .where((word) => word.stamp == stamp)

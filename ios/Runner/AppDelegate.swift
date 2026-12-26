@@ -1097,9 +1097,9 @@ final class ShareSheetWire: NSObject {
 }
 
 /// What UIKit handed the app's view, as UIKit stamped it, for the input
-/// inspector's OS lines and its presses (lib/src/native/os_input_trace.dart
-/// says the message): each touch and each lift, and when the view was
-/// handed it.
+/// inspector's OS lines, its presses and its strokes
+/// (lib/src/native/os_input_trace.dart says the message): each touch, each
+/// move and each lift, and when the view was handed it.
 ///
 /// 🗣️F-748 (유저 2026-12-25): the canvas's zoom buttons answer the Pencil
 /// late on the iPad and a finger at once. A press acts at its lift, and
@@ -1317,6 +1317,7 @@ class AnicelViewController: FlutterViewController {
   }
 
   override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+    sayToTheInspector(touches, "MOVE")
     noteToPenLedger(touches, event)
     super.touchesMoved(touches, with: event)
   }

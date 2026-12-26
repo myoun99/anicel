@@ -9,7 +9,7 @@ import '../helpers/source_body.dart';
 /// buttons answer late, a finger's at once): the runner says each touch and
 /// each lift UIKit handed Flutter's view, when UIKit stamped it and when it
 /// was handed — which the input inspector sets beside when the app heard it
-/// (`PressTimes`).
+/// (`PressTimes`). And each move, for a stroke's (`StrokeWaits`).
 ///
 /// ⚠️A SOURCE PIN, because no machine this suite runs on is an iPad: it can
 /// say the view controller says each before Flutter has it, and in the
@@ -19,6 +19,7 @@ void main() {
 
   for (final (callback, action) in const [
     ('touchesBegan', 'DOWN'),
+    ('touchesMoved', 'MOVE'),
     ('touchesEnded', 'UP'),
     ('touchesCancelled', 'CANCEL'),
   ]) {

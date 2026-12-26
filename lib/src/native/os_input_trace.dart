@@ -8,9 +8,9 @@ import 'package:flutter/services.dart';
 /// makes a down of an Android ACTION_DOWN alone and nothing in the app makes
 /// one, so the question is what the OS sent. 관제 2026-11-25: the line's
 /// place is every platform's — the runner that speaks fills it (Android's,
-/// `OsInput.kt`; iOS's, `OsInputWire` in AppDelegate.swift, of a touch and
-/// its lift alone), the others keep it saying `-` — and the keys go beside
-/// it (a lift of F the app never heard).
+/// `OsInput.kt`; iOS's, `OsInputWire` in AppDelegate.swift, of a touch, its
+/// moves and its lift), the others keep it saying `-` — and the keys go
+/// beside it (a lift of F the app never heard).
 ///
 /// The runner is told on [channel] whether to speak (`watch`, true or
 /// false) — and says each event back on it (`heard`). ⛔Not an event
@@ -55,16 +55,18 @@ abstract final class OsInputTrace {
 
 /// One event the OS said: which stream, the slot it keeps — one for each
 /// tool or key and action, the latest of it — its line, and how long the OS
-/// kept it from the app, where the runner says.
+/// kept it from the app, where the runner says — and whether it is a move,
+/// of which there are as many as a stroke is long.
 typedef OsInputEvent = ({
   String stream,
   String slot,
   String line,
   OsHanded? handed,
+  bool moved,
 });
 
-/// A touch or a lift the OS stamped [stamp] — the stamp the engine gives
-/// the app's own event of it — and handed the app [waited] after, both in
+/// A touch, a move or a lift the OS stamped [stamp] — the stamp the engine
+/// gives the app's own event of it — and handed the app [waited] after, both in
 /// microseconds.
 typedef OsHanded = ({int stamp, int waited});
 
@@ -105,6 +107,7 @@ OsInputEvent? osInputEventOf(Object? message) {
           ),
           _ => null,
         },
+        moved: message['action'] == 'MOVE',
       );
     case 'key':
       final who = '${message.said('key')} ${message.said('action')}';
@@ -119,6 +122,7 @@ OsInputEvent? osInputEventOf(Object? message) {
             ' dev=${message.said('device')}'
             ' src=${message.hex('source')}',
         handed: null,
+        moved: false,
       );
   }
   return null;
