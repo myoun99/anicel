@@ -2,7 +2,7 @@
 # THE SHARED TARGET'S TURN — one cargo at a time builds into the trunk's
 # target folder, and keeps it from its build to its last test.
 #
-#   bash tool/cargo_turn.sh [--folder hook] <cargo arguments…>
+#   bash tool/cargo_turn.sh [--folder hook | --folder <path>] <cargo arguments…>
 #   bash tool/cargo_turn.sh [--folder hook] --hold <pid>
 #   bash tool/cargo_turn.sh [--folder hook] --where
 #
@@ -41,6 +41,16 @@
 # scripts there — after a gate the hook built 14 of them and 30 crates
 # again (45 s). Apart, neither builds a file of the other's.
 #
+# `--folder <path>` — a word with a / in it — is a folder of the caller's
+# own: what is only a shared folder's stays behind (the floor under its
+# builds, the emptying, the word against an incremental cache), and the
+# rest is one law: Idle, the machine's window, the ceiling, and a turn that
+# stands in that folder and keeps nobody else waiting. 🚨It is how a cargo
+# with a folder of its own runs here (card an-engine-test-waits-30-s-for-
+# the-adapters-under-load): till 2026-12-27 it was let past this script,
+# and on the Surface one ran at Normal beside the machine's Idle engine
+# tests, which starved — an adapter 30 s in coming, at 05:22 that day.
+#
 # WHY (관제 2026-11-06, native-memory-safety): the trunk and every lane
 # build the GPU engine's workspace into that one folder — wgpu is minutes
 # cold, and the folder was 14 GB that day (47 GB on 2026-11-07), so one per
@@ -69,10 +79,11 @@
 # hand-run one alike — a session's Bash or PowerShell call
 # that would build there any other way is refused before it runs
 # (session_hooks/guard_shared_target.sh). A cargo whose target folder is
-# elsewhere — --target-dir or CARGO_TARGET_DIR off this folder — shares
-# nothing, and needs no turn. ↩️A lane's own default `target` was let
-# through as one too, till a lane built 3.4 GB of it on C: (2026-12-14):
-# every checkout builds here, which is this turn's WHY.
+# elsewhere shares nothing, and waits for no turn of these — it names that
+# folder here (`--folder <path>`), and the guard holds it to that. ↩️A
+# lane's own default `target` was let through as one too, till a lane
+# built 3.4 GB of it on C: (2026-12-14): every checkout builds here, which
+# is this turn's WHY.
 #
 # ⛔NO INCREMENTAL CACHE IN A SHARED FOLDER (관제 2026-11-08 01:10,
 # connection-round-checklist 01:06): cargo keeps one per crate and checkout
@@ -137,6 +148,7 @@ COMMON="$(git -C "$TOOL_DIR" rev-parse --path-format=absolute --git-common-dir)"
 }
 TRUNK_ROOT="$(cd "$COMMON/.." && pwd)"
 FOLDER=crate
+OWN=
 if [ "$1" = --folder ]; then
   FOLDER="$2"
   shift 2
@@ -150,8 +162,14 @@ case "$FOLDER" in
     SHARED_TARGET="$TRUNK_ROOT/packages/gpu_engine/rust/target-hook"
     TURN="$COMMON/cargo-target-hook.turn"
     ;;
+  */*)
+    OWN=1
+    SHARED_TARGET="$(mkdir -p "$FOLDER" && cd "$FOLDER" && pwd)" || exit 2
+    TURN="$SHARED_TARGET/.turn"
+    ;;
   *)
-    echo "cargo_turn: no shared target is named '$FOLDER' (crate, hook)" >&2
+    echo "cargo_turn: no shared target is named '$FOLDER' (crate, hook)," \
+      "and a folder of your own has a / in it" >&2
     exit 2
     ;;
 esac
@@ -228,7 +246,7 @@ first_in_line() {
   done
 }
 
-floor_shared_target() { floor_target "$SHARED_TARGET"; }
+floor_shared_target() { [ -n "$OWN" ] || floor_target "$SHARED_TARGET"; }
 
 # The GB free on the drive that holds $1, whole.
 free_gb() {
@@ -284,7 +302,7 @@ until takes_the_turn; do
       continue
     fi
     if [ -z "$told" ]; then
-      echo "cargo_turn: the shared target is held ($(cat "$TURN/what" 2>/dev/null || echo 'by the line before this run')) — waiting" >&2
+      echo "cargo_turn: the target folder is held ($(cat "$TURN/what" 2>/dev/null || echo 'by the line before this run')) — waiting" >&2
       told=1
     fi
   fi
@@ -316,7 +334,7 @@ echo "$$" >"$TURN/pid"
 echo "$(pwd) · cargo $* · at most $LIMIT s" >"$TURN/what"
 # shellcheck disable=SC2064
 trap "floor_shared_target; rm -rf '$TURN'" EXIT
-[ -z "$told" ] || echo "cargo_turn: the shared target is this run's now" >&2
+[ -z "$told" ] || echo "cargo_turn: the target folder is this run's now" >&2
 empty_a_crowded_crate_folder
 
 # Ends process [1] and every process it started, deepest first. Killing a
@@ -416,7 +434,8 @@ else
   # engine tests beside it starved. ⛔Not a hold: the hook's cargo is its
   # caller's, under a `flutter` command this script did not start.
   at_idle
-  CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@" <&0 &
+  [ -n "$OWN" ] || export CARGO_INCREMENTAL=0
+  CARGO_TARGET_DIR="$SHARED_TARGET" cargo "$@" <&0 &
 fi
 run=$!
 # A signal leaves its word, and the round that finds it ends the run: ended

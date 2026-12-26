@@ -25,7 +25,7 @@ void main() {
     final hold = turn.indexOf('  cat <&0 >/dev/null &\n');
     final otherwise = turn.indexOf('\nelse\n', hold);
     final lowered = turn.indexOf('\n  at_idle\n');
-    final cargo = turn.indexOf(r'CARGO_INCREMENTAL=0 cargo "$@" <&0 &');
+    final cargo = turn.indexOf(r'CARGO_TARGET_DIR="$SHARED_TARGET" cargo "$@"');
 
     expect(turn, contains(r'. "$TOOL_DIR/at_idle.sh"'));
     expect(hold, isNonNegative);

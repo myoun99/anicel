@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# PreToolUse guard: a cargo that would build into the trunk's shared target
-# folder runs in its turn (tool/cargo_turn.sh), or not at all.
+# PreToolUse guard: a cargo that builds on this machine runs through
+# tool/cargo_turn.sh, or not at all — in the shared target folder's turn
+# when it builds there, at Idle and out of the machine's window wherever
+# it builds.
 #
 # 관제 2026-11-06 (native-memory-safety): two cargos in that folder at once
 # replace each other's builds — a land's doc-tests failed twice with
@@ -20,12 +22,19 @@
 # CARGO_TARGET_DIR in front of it or exported before it) is the engine's;
 # or with none, its crate (--manifest-path, else where it runs) is in the
 # engine's folder, or is not read — a variable, a substitution.
-# WHAT RUNS: the turn itself (`bash tool/cargo_turn.sh …`); a cargo whose
-# target folder is anywhere else (a variable there is taken for somewhere
-# else); a cargo in the fuzz crate (a workspace of its own), in a crate
-# outside the engine, or in a WSL distribution's own tree; a cargo that
-# builds nothing (metadata · tree · fmt …); `cargo` that is only text — an
-# argument, a quoted word, a comment, a heredoc's body.
+# …AND A CARGO THAT BUILDS ANYWHERE ELSE (card an-engine-test-waits-30-s-
+# for-the-adapters-under-load, 2026-12-27) — into a target folder of its
+# own (a variable there is taken for one), in the fuzz crate, in a crate
+# outside the engine: it is told `--folder <path>` of the same script.
+# ↩️These ran as they were, sharing no build. But they share the machine:
+# the user's 12-18 answer is that a cargo a session runs is at Idle, and at
+# 05:22 on 12-27 one with a folder of its own ran at Normal on the Surface
+# while an engine test beside it waited 30 s for its adapter and went red.
+# WHAT RUNS: that script itself (`bash tool/cargo_turn.sh …`); a cargo in
+# a WSL distribution's own tree, which Windows' classes do not reach; a
+# clean of a folder of one's own; a cargo that builds nothing (metadata ·
+# tree · fmt …); `cargo` that is only text — an argument, a quoted word, a
+# comment, a heredoc's body.
 # 🆕A LANE TOO, AND A PLACE NOT READ (관제 2026-12-14 00:21, card the-
 # shared-target-guard-misses-a-cargo-run-through-a-variable-path): a lane's
 # `cd $R && cargo …` built a target of its own, 3.4 GB on C:. Until then a
@@ -139,7 +148,7 @@ function nest(scope, place, text, linux, target,    s) {
 }
 function on_command(scope, n, words) { judge(scope, n, words, 1) }
 function judge(scope, n, words, k,
-    j, rest, w, prog, front, target, manifest, verb, place, here, wrapper) {
+    j, rest, w, prog, front, target, manifest, verb, shared, here, wrapper) {
   scope_of(scope)
   # Not time nor command: they are wrappers, read below with their options.
   # (2026-12-16, pinning the wrapper table beside 검증/메인PC: eaten here,
@@ -267,12 +276,14 @@ function judge(scope, n, words, k,
   if (target == "") target = front
   if (target == "") target = TARGET[scope]
   if (target != "") {
-    if (target !~ /^[$`]/ &&
-        is_shared(place_of(here, target, LINUX[scope]))) REFUSE = 1
-    return
+    shared = target !~ /^[$`]/ &&
+      is_shared(place_of(here, target, LINUX[scope]))
+  } else {
+    if (manifest != "") here = place_of(here, manifest, LINUX[scope])
+    shared = in_engine(here)
   }
-  place = manifest == "" ? here : place_of(here, manifest, LINUX[scope])
-  if (in_engine(place)) REFUSE = 1
+  if (shared) REFUSE = 1
+  else if (!LINUX[scope] && verb != "clean") OWN = 1
 }
 BEGIN { RS = "^$" }
 {
@@ -284,9 +295,14 @@ BEGIN { RS = "^$" }
   for (q = 1; q <= NESTS; q++)
     if (NEST_TEXT[q] != "") shell_walk(NEST_TEXT[q], "n" q, 0)
   if (REFUSE) print "refuse"
+  else if (OWN) print "own"
 }' <<<"$payload")
 
-[ "$verdict" = refuse ] || exit 0
+[ -n "$verdict" ] || exit 0
 
 . "$here/hook_says.sh"
-say_deny '⛔ 트렁크의 공유 target(packages/gpu_engine/rust/target)에 짓는 cargo 는 차례를 잡고 돈다: `bash tool/cargo_turn.sh <cargo 인자>` — 트렁크든 레인이든 그 자리에서. 두 cargo 가 겹치면 서로의 빌드를 갈아 끼운다(11-06 착지 게이트의 doc-test 가 `E0463 can'"'"'t find crate for media` 로 두 번 떨어졌다). 레인도 같다 — 레인 폴더의 제 target 은 C: 에 3.4 GB 를 쌓았다(12-14). 변수로 적은 자리(cd $R · --manifest-path $M)는 읽지 못해 엔진으로 본다 — 엔진 밖이면 경로를 글자로 쓴다. 공유가 필요 없으면 --target-dir 이나 CARGO_TARGET_DIR 를 다른 곳(예: D:\rust\target-<이름>)에 두면 그대로 돈다.'
+[ "$verdict" = refuse ] || {
+  say_deny '⛔ 이 기계에서 짓는 cargo 는 어느 폴더에 짓든 tool/cargo_turn.sh 를 거친다: `bash tool/cargo_turn.sh --folder <그 target 폴더> <cargo 인자>` — 크레이트가 있는 자리에서, --target-dir · CARGO_TARGET_DIR 는 빼고(폴더 이름에 / 가 있어야 한다). 공유 폴더의 차례는 안 기다리고, Idle 로 돌며 측정 창과 시간 한도를 지킨다. 그냥 부르면 보통 순위로 돌아 옆의 시험을 굶긴다(12-27 05:22 서피스: 엔진 시험이 어댑터를 30초 기다리다 빨개졌다).'
+  exit 0
+}
+say_deny '⛔ 트렁크의 공유 target(packages/gpu_engine/rust/target)에 짓는 cargo 는 차례를 잡고 돈다: `bash tool/cargo_turn.sh <cargo 인자>` — 트렁크든 레인이든 그 자리에서. 두 cargo 가 겹치면 서로의 빌드를 갈아 끼운다(11-06 착지 게이트의 doc-test 가 `E0463 can'"'"'t find crate for media` 로 두 번 떨어졌다). 레인도 같다 — 레인 폴더의 제 target 은 C: 에 3.4 GB 를 쌓았다(12-14). 변수로 적은 자리(cd $R · --manifest-path $M)는 읽지 못해 엔진으로 본다 — 엔진 밖이면 경로를 글자로 쓴다. 공유가 필요 없으면 `bash tool/cargo_turn.sh --folder <다른 폴더> <cargo 인자>`(예: /d/rust/target-<이름>) — 그 폴더의 차례만 잡는다.'
