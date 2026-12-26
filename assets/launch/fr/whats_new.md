@@ -77,6 +77,8 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - **Les dessins des lignes désactivées figurent aussi dans la liste** — Dans l'onglet « Cellulos · Feuille de temps » de la fenêtre d'export, il fallait activer une ligne pour voir ses dessins. Ils sont maintenant là dès le départ, désactivés : vous voyez ce que contient une ligne avant de l'activer, et vous pouvez n'activer qu'un seul dessin.
 - **Déplacez un panneau par son bouton** — Il fallait saisir la fine bande au-dessus du bouton. Faites maintenant glisser directement un bouton d'une bande latérale ou l'onglet d'un panneau. Si vous relâchez à l'intérieur du bouton, il est pressé, comme avant.
 - **Les groupes de boutons se détachent nettement** — Seuls de fins traits séparaient les boutons dans les bandes de gauche et de droite et le bandeau du haut. Chaque groupe repose maintenant sur son propre fond en forme de pilule.
+  ![Avant](strips-before.png)
+  ![Maintenant](strips.png)
 - **Les boutons peuvent flotter sur le canevas, sans bandes** — Désactivez « Fond des barres d'outils » dans « Préférences » › « Affichage ». Les bandes disparaissent et seuls les groupes de boutons restent sur le canevas. Celui-ci s'étend jusqu'aux bords de la fenêtre, et vous pouvez dessiner entre les groupes.
 - **Les boutons activés se voient d'un coup d'œil** — Seule la couleur de l'icône changeait. Dans les bandes de gauche et de droite et le bandeau du haut, un bouton activé est maintenant un cercle rempli de la couleur d'accentuation.
 - **Une interface plus plate et plus nette, sans contours** — Les traits qui entouraient les groupes de boutons sur le canevas, le panneau du bas et les pastilles de couleur ont disparu.

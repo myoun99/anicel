@@ -77,6 +77,8 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **Drawings of rows that are off are listed too** — In the export window's "Cels · Timesheet" tab, a row that was off showed its drawings only once you had turned it on. They are now there from the start, turned off, so you can see what a row holds before turning it on, or turn on a single drawing.
 - **Drag a panel by its button** — You used to have to catch the thin band above the button. Now drag a button on a side strip, or a panel's tab, just as it is. Let go inside the button and it is pressed, as before.
 - **Groups of buttons stand apart** — Only thin lines used to part the buttons on the left, right and top strips. Now each group sits on a pill-shaped ground of its own.
+  ![Before](strips-before.png)
+  ![Now](strips.png)
 - **The buttons can float over the canvas, with no strips** — Turn off "Toolbar background" in "Preferences" › "Display". The strips go, and only the groups of buttons stay over the canvas. The canvas runs to the window's edges, and you can draw in the gaps between the groups.
 - **Buttons that are on stand out** — Only the icon's color used to change. On the left, right and top strips, a button that is on is now a circle filled with the accent color.
 - **A flatter, cleaner look without outlines** — The lines around the groups of buttons on the canvas, around the bottom panel and around the color circles are gone.
