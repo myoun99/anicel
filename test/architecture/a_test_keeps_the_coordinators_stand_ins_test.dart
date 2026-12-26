@@ -34,7 +34,7 @@ void main() {
 
     test('🚨the next has the stand-ins again', () async {
       final folder = Directory.systemTemp.createTempSync('anicel-stand-ins');
-      addTearDown(() => deleteTempQuietly(folder));
+      deleteAfterSessionEnds(folder);
       final from = File('${folder.path}/from')..writeAsStringSync('new');
       final to = File('${folder.path}/to')..writeAsStringSync('old');
 
