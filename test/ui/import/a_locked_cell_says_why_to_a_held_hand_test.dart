@@ -208,14 +208,9 @@ void main() {
       final table = await pumpTable(tester);
       final a = tester.getRect(bakeCell('a.png'));
       final b = tester.getRect(bakeCell('b.png'));
-      // The line between the two rows. The hand stops short of b's own
-      // cell, so this asks of the long press alone. ↩️It had to: a held pen
-      // hovered what it was drawn over, and b's tooltip answered that —
-      // until a held pen hovered nothing (card a-held-pen-sweeping-over-
-      // cells-raises-their-hover-tooltips, below).
-      final line = (a.center.dy + b.center.dy) / 2;
-      final rest = Offset(a.center.dx, line + 2);
-      expect(rest.dy, lessThan(b.top));
+      // The hand comes to rest on b's own cell, just past the line the two
+      // meet at.
+      final rest = Offset(a.center.dx, b.top + 2);
 
       // Pressed on a's cell just above that line, drawn over it a pixel at a
       // time, and held there past the long-press time — never past the slop.

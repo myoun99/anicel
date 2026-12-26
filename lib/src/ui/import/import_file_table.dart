@@ -1401,20 +1401,25 @@ class _OptionCell extends StatelessWidget {
         customBorder: AppShapes.container(AppShapes.wellRadius),
         onTap: silentPress(press),
         child: column.style == ImportColumnStyle.toggle
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // The claim above fires the toggle; the ring is only
-                  // its look (enabled, or dead when locked) — the app's
-                  // one boolean, guide-sym ⑥⑧.
-                  BooleanDot(
-                    value: value == true,
-                    enabled: !locked && enabled,
-                    size: ImportTableMetrics.dotSize,
-                  ),
-                  const SizedBox(width: ImportTableMetrics.dotGap),
-                  Text(column.cellWordOf(path), style: wordStyle),
-                ],
+            // As tall as the row, as the row's switch is: a swept column's
+            // cells meet ([PressFace.pressedShape]).
+            ? Center(
+                widthFactor: 1,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // The claim above fires the toggle; the ring is only
+                    // its look (enabled, or dead when locked) — the app's
+                    // one boolean, guide-sym ⑥⑧.
+                    BooleanDot(
+                      value: value == true,
+                      enabled: !locked && enabled,
+                      size: ImportTableMetrics.dotSize,
+                    ),
+                    const SizedBox(width: ImportTableMetrics.dotGap),
+                    Text(column.cellWordOf(path), style: wordStyle),
+                  ],
+                ),
               )
             : Container(
                 padding: const EdgeInsets.symmetric(
