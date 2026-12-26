@@ -1029,15 +1029,19 @@ void main() {
         0x204060, 50000, 7300, -5000, //
       ])
       ..chainLays(closeChain, GpuLaysLaw.over, const [], back: 1)
-      // The grain under what the two make between two levels.
-      ..chainLays(closeChain, GpuLaysLaw.matte, const [60, 180, 0], back: 2)
+      // The grain as opaque as what the two make.
+      ..chainLays(closeChain, GpuLaysLaw.matte, const [0], back: 2)
+      // Grown to the pixel at its left, and half as much to the one below.
+      ..chainColour(closeChain, GpuColourLaw.disc, const [
+        1, 0, 0, 0xFFFF, 32768, 0x10000, 32768, //
+      ])
       // It cut by what a line aslant leaves of the paper.
       ..chainColour(closeChain, GpuColourLaw.wipe, [
         0, 1, 0, 0, 300, 120, //
         153600, 61440, 46341, 46341, 0, 0, 0,
         ...List.filled(160, 0),
       ])
-      ..chainLays(closeChain, GpuLaysLaw.matte, const [0, 255, 1], back: 1)
+      ..chainLays(closeChain, GpuLaysLaw.matte, const [1], back: 1)
       ..chainMix(closeChain, 40000, head: true)
       ..open();
     threeTileRow(

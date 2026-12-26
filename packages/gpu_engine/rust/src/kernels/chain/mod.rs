@@ -36,6 +36,8 @@
 #[cfg(test)]
 mod band_tests;
 #[cfg(test)]
+mod disc_tests;
+#[cfg(test)]
 mod matte_tests;
 #[cfg(test)]
 mod cut_tests;

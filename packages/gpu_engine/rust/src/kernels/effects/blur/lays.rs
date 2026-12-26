@@ -24,9 +24,9 @@ pub(crate) enum Lays {
     /// fx Glow's light — the bright part, blurred — and its picture
     /// (`effects::glow_words`).
     Glow(InLab<GLOW_WORDS>),
-    /// The picture as opaque as what was put lies between two levels
-    /// (`effects::matte_words`): fx Simple Choker's, by itself blurred, and
-    /// a feathered wipe's.
+    /// The picture as opaque as what was put, or by so much of it
+    /// (`effects::matte_words`): fx Simple Choker's, itself grown or shrunk,
+    /// and a feathered wipe's.
     Matte([u32; MATTE_WORDS]),
     /// The picture carried on away from what was put, itself blurred
     /// (`effects::apart_words`): fx Unsharp Mask.

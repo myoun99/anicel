@@ -7,6 +7,7 @@
 //! A law more is its kernel's file, a variant of [`Colour`], how the app
 //! names it ([`Colour::named`]) and what of its file it runs ([`KERNELS`]).
 
+use super::disc::{DISC_WGSL, Disc, disc_words};
 use super::placed::{
     PLACED_WGSL, POLAR_WGSL, Placed, Polar, ROWS_WGSL, Rows, TILED_WGSL, TILED_WORDS, paper_of, placed_words,
     polar_words, rows_words, tiled_words,
@@ -97,6 +98,9 @@ pub(crate) enum Colour {
     /// It laid a row at a time (`placed::rows_words`): fx Corner Pin where no
     /// one map lays it.
     Rows(Rows),
+    /// The most or the least of it within so far of each pixel
+    /// (`disc::disc_words`): fx Simple Choker, and the edge of fx Luma Key.
+    Disc(Disc),
     /// How much of a pixel is left by where it lies, that much of it put or
     /// how much alone (`effects::wipe_words`): fx Linear Wipe, Radial Wipe,
     /// Venetian Blinds and Iris Wipe.
@@ -147,6 +151,7 @@ impl Colour {
             22 => ("a wall of tiles", read(words, tiled_words, Self::Tiled)),
             23 => ("a turn round a middle", read(words, polar_words, Self::Polar)),
             24 => ("a picture laid by its rows", rows_words(words).map(Self::Rows)),
+            25 => ("a disc", disc_words(words).map(Self::Disc)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -161,6 +166,7 @@ impl Colour {
             Self::Placed(_) => 4 * PLACES,
             Self::Rows(rows) => 2 * 4 << (2 * rows.words[4]),
             Self::Tiled(_) => PLACES,
+            Self::Disc(disc) => disc.places().max(LAW_READS),
             _ => LAW_READS,
         }
     }
@@ -172,6 +178,7 @@ impl Colour {
         let round = |[x, y]: [i32; 2]| [put[0] - x, put[1] - y, put[2] + x, put[3] + y];
         match self {
             Self::Sharpen(_) | Self::Edges(_) => round([1, 1]),
+            Self::Disc(disc) => round(disc.reach()),
             // Between two pixels, and the next one to that way.
             Self::Emboss([_, _, _, _, across, down, ..]) => {
                 round([*across, *down].map(|by| ((by as i32).abs() >> PART_BITS) + 1))
@@ -236,7 +243,7 @@ impl Makes {
 
 /// Every law's kernel: the sources it takes, and what they make. Each law's
 /// place here is [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], Makes); 26] = [
+const KERNELS: [(&[&str], Makes); 27] = [
     (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
     (&[HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
     (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at))")),
@@ -263,6 +270,7 @@ const KERNELS: [(&[&str], Makes); 26] = [
     (&[WIDE_WGSL, ROUND_WGSL, TILED_WGSL], Laid("tiled_at(at)")),
     (&[WIDE_WGSL, ROUND_WGSL, POLAR_WGSL], Laid("polar_at(at)")),
     (&[WIDE_WGSL, ROUND_WGSL, ROWS_WGSL], Laid("rows_at(at)")),
+    (&[ROUND_WGSL, DISC_WGSL], Laid("disc_at(at)")),
 ];
 
 /// `makes` compiled, a pixel of the picture at a time, from its `sources`.
@@ -348,6 +356,7 @@ impl ColourPass {
             Colour::Tiled(words) => (23, words, None),
             Colour::Polar(of) => (24, &of.words, Some(&of.table[..])),
             Colour::Rows(of) => (25, &of.words, Some(&of.table[..])),
+            Colour::Disc(of) => (26, &of.words, Some(&of.table[..])),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
         let more = table.as_ref();

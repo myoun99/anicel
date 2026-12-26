@@ -1,6 +1,7 @@
 /// A LAW THAT MAKES EACH PIXEL OF THE ONES A LITTLE WAY ROUND IT — fx
-/// Sharpen, Find Edges, Emboss and Color Emboss —, as the numbers the
-/// engine's kernels take (rust/src/kernels/effects/blur/round.wgsl).
+/// Sharpen, Find Edges, Emboss and Color Emboss, and what grows and shrinks
+/// under fx Simple Choker —, as the numbers the engine's kernels take
+/// (rust/src/kernels/effects/blur/round.wgsl).
 ///
 /// 📐Sharpen is the Laplacian taken off a picture (Gonzalez and Woods,
 /// "Digital Image Processing" §3.6), Find Edges how steep one is by Sobel's
@@ -15,6 +16,9 @@
 /// reach the ones beside it.
 library;
 
+import 'dart:math' as math;
+
+import 'disc_spread.dart';
 import 'turn_trig.dart';
 
 /// Which law: the engine's kernel for each (`composite_tree_plan.dart`).
@@ -27,6 +31,9 @@ enum RoundLawKind {
 
   /// `emboss.wgsl`.
   emboss,
+
+  /// `disc.wgsl`.
+  disc,
 }
 
 /// One of them, as an effect sets it.
@@ -82,6 +89,27 @@ final class RoundLaw {
       down: _reach(down),
     );
   }
+
+  /// What lets a picture go [by] pixels past where it ends, or, below 0,
+  /// keeps it as many within: one after another, none for none.
+  static List<RoundLaw> spread(double by) => [
+    for (final disc in discsOf(by.abs())) RoundLaw._disc(disc, grows: by > 0),
+  ];
+
+  RoundLaw._disc(List<DiscPlace> disc, {required bool grows})
+    : this._(
+        RoundLawKind.disc,
+        [
+          _yes(grows),
+          for (final (:across, :down, :part) in disc) ...[
+            across & 0xFFFF | (down & 0xFFFF) << 16,
+            part,
+          ],
+        ],
+        right: disc.map((place) => place.across).reduce(math.max),
+        down: disc.map((place) => place.down).reduce(math.max),
+        holdsThePaper: false,
+      );
 
   /// What the kernels count once, a whole and a pixel as.
   static const int _once = 4096;

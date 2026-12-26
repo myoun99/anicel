@@ -15,11 +15,11 @@ import 'package:anicel/src/services/guide_geometry.dart' show GuideTransform;
 import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
 
-/// 🚨fx Simple Choker as its lane says it: from the chokes After Effects
-/// was given, the edges After Effects made (2026-12-23, card
-/// levels-shadow-and-choker-join-the-fx-list). What the engine makes of two
-/// levels is pinned there (kernels/chain/choke_tests.rs); this is that the
-/// lane comes to them, and the ops to one effect.
+/// 🚨fx Simple Choker as its lane says it: so many pixels (card
+/// effects-made-our-own-way). What the engine makes of one disc is pinned
+/// there (kernels/chain/disc_tests.rs), and which discs a number is in
+/// disc_spread_test; this is that the lane comes to them, and the ops to one
+/// effect.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -37,7 +37,7 @@ void main() {
 
   const ink = [204, 77, 51];
 
-  // As After Effects' sheet has it: opaque to the middle, and past it
+  // Opaque to the middle, and past it
   // nothing — or, in the lower half, half of it.
   List<int> edge(int x, int y) => switch ((x, y)) {
     (< 64, _) => const [...ink, 255],
@@ -75,63 +75,45 @@ void main() {
     );
   }
 
-  // The first pixel each is of, and After Effects 2027's alphas from it on:
-  // all before are opaque, and all after as the last.
+  // The first pixel each is of, and its alphas from it on: all before are
+  // opaque, and all after as the last. A half of a pixel is a half of it.
   final hard = {
-    0.5: (62, [252, 203, 17, 0]),
-    1.0: (62, [239, 122, 0]),
-    2.0: (62, [204, 0]),
-    5.0: (61, [184, 0]),
-    10.0: (59, [252, 46, 0]),
-    20.0: (57, [20, 0]),
-    -0.5: (63, [238, 52, 3, 0]),
-    -1.0: (64, [133, 16, 0]),
-    -2.0: (65, [51, 0]),
-    -5.0: (66, [77, 0]),
-    -10.0: (67, [222, 16, 0]),
-    -20.0: (71, [14, 0]),
-  };
-  final intoHalf = {
-    0.5: (62, [253, 229, 137, 112, 110]),
-    1.0: (62, [247, 189, 68, 10, 2]),
-    2.0: (62, [229, 128, 0]),
-    5.0: (62, [160, 10, 0]),
-    10.0: (61, [169, 1, 0]),
-    20.0: (59, [219, 28, 0]),
-    -0.5: (64, [172, 147, 146]),
-    -1.0: (64, [255]),
-    -20.0: (64, [255]),
-  };
-  // How far of 255 a pixel of an edge may lie from After Effects': its
-  // blurs are not the Gaussian every blur here is, only as wide.
-  int within(double matte) => switch (matte.abs()) {
-    <= 5 => 13,
-    <= 10 => 16,
-    _ => 36,
+    0.25: (63, [191, 0]),
+    0.5: (63, [128, 0]),
+    1.0: (63, [0]),
+    2.0: (62, [0]),
+    2.75: (61, [64, 0]),
+    5.0: (59, [0]),
+    8.5: (55, [128, 0]),
+    12.0: (52, [0]),
+    -0.25: (64, [64, 0]),
+    -0.5: (64, [128, 0]),
+    -1.0: (65, [0]),
+    -2.0: (66, [0]),
+    -5.0: (69, [0]),
+    -8.5: (72, [128, 0]),
+    -20.0: (84, [0]),
   };
 
-  for (final (name, y, edges) in [
-    ('against nothing', 32, hard),
-    ('against half of it', 96, intoHalf),
-  ]) {
-    test('$name an edge stands where After Effects\' does', () async {
-      for (final MapEntry(key: matte, value: (from, alphas))
-          in edges.entries) {
-        final at = await choked(matte);
-        for (var x = 40; x < 88; x += 1) {
-          final n = x - from;
-          final want = n < 0
-              ? 255
-              : alphas[n < alphas.length ? n : alphas.length - 1];
-          expect(
-            at(x, y).last,
-            closeTo(want, within(matte)),
-            reason: '$matte at $x',
-          );
-        }
+  // What is half clear stays so, up to the ink as much farther or nearer.
+  test('an edge goes as many pixels as it is choked by, and what is half '
+      'clear is as clear', () async {
+    for (final MapEntry(key: matte, value: (from, alphas)) in hard.entries) {
+      final at = await choked(matte);
+      for (var x = 20; x < 88; x += 1) {
+        final n = x - from;
+        final ofInk = n < 0
+            ? 255
+            : alphas[n < alphas.length ? n : alphas.length - 1];
+        expect(at(x, 40).last, ofInk, reason: '$matte at $x');
+        expect(
+          at(x, 96).last,
+          closeTo(128 + ofInk * 127 / 255, 0.51),
+          reason: '$matte at $x, beside the half of it',
+        );
       }
-    });
-  }
+    }
+  });
 
   // ↩️What it grew was black, as After Effects has it, till 2026-12-26 (card
   // effects-made-our-own-way).
@@ -140,9 +122,26 @@ void main() {
     final shrunk = await choked(5);
     expect(shrunk(40, 32), [...ink, 255]);
     final grown = await choked(-20);
-    expect(grown(63, 32), [...ink, 255]);
-    expect(grown(66, 32), [...ink, 255]);
-    expect(grown(100, 96), [...ink, 255], reason: 'the half of it, whole');
+    for (final (x, y) in [(63, 32), (66, 32), (83, 32), (70, 96)]) {
+      expect(grown(x, y), [...ink, 255], reason: '($x, $y)');
+    }
+    expect(grown(100, 96), [...ink, 128], reason: 'the half of it, a half');
+  });
+
+  // Ink one pixel wide, and one of two: 1 keeps neither, a half of a pixel
+  // a half of the wide one's two.
+  test('a line is as much thinner, and is gone where it is no wider', () async {
+    List<int> lines(int x, int y) =>
+        x == 30 || x == 50 || x == 51 ? const [...ink, 255] : const [0, 0, 0, 0];
+    final half = await choked(0.5, picture: lines);
+    expect([30, 50, 51].map((x) => half(x, 60).last), [128, 128, 128]);
+    final one = await choked(1, picture: lines);
+    expect([30, 50, 51].map((x) => one(x, 60).last), [0, 0, 0]);
+    final wider = await choked(-1, picture: lines);
+    expect(
+      [28, 29, 30, 31, 32, 48, 49, 52, 53].map((x) => wider(x, 60).last),
+      [0, 255, 255, 255, 0, 0, 255, 255, 0],
+    );
   });
 
   // The row carried so that what lies past each of its sides shows.
@@ -162,8 +161,8 @@ void main() {
       List<int> past(int far) =>
           at(x - (dx.sign * far).toInt(), y - (dy.sign * far).toInt());
       expect(past(0), [...ink, 255], reason: 'its last pixel');
-      expect(past(5), [...ink, 255], reason: 'grown, ($dx, $dy)');
-      expect(past(10), [0, 0, 0, 0], reason: 'and no more, ($dx, $dy)');
+      expect(past(20), [...ink, 255], reason: 'grown, ($dx, $dy)');
+      expect(past(21), [0, 0, 0, 0], reason: 'and no more, ($dx, $dy)');
     }
   });
 }

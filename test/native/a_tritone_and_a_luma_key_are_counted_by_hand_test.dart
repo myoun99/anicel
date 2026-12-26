@@ -142,11 +142,16 @@ void main() {
     final thick = await laid(key(thin: -2), marks);
     for (var y = 14; y < 27; y += 1) {
       for (var x = 182; x < 195; x += 1) {
-        final far = [(x - 188).abs(), (y - 20).abs()].reduce(
-          (a, b) => a > b ? a : b,
-        );
+        final far = (x - 188) * (x - 188) + (y - 20) * (y - 20);
         expect(hard(x, y)[3], far == 0 ? 0 : 255);
-        expect(thin(x, y)[3], far <= 2 ? 0 : 255, reason: '($x, $y)');
+        // A pixel √5 away is within .764 of the radii from 2 to 3, and one
+        // √8 away within .172.
+        expect(thin(x, y)[3], switch (far) {
+          <= 4 => 0,
+          5 => 60,
+          8 => 211,
+          _ => 255,
+        }, reason: '($x, $y)');
         expect(thick(x, y)[3], 255);
       }
     }

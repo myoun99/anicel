@@ -51,7 +51,6 @@ import 'effect_operation.dart';
 import 'fx_plugin_values.dart' show fxPluginRowsOf, fxPluginValuesOf;
 import 'glow.dart';
 import 'shaded_passes.dart';
-import 'simple_choke.dart';
 
 /// How far past its own coverage a blur of [radius] paints. Used to outset
 /// `saveLayer` bounds so a group's blur is not clipped at the buffer edge.
@@ -930,7 +929,7 @@ _PaintPart _channelBlurPart(ResolvedLayerEffect effect) {
   }
   final alpha = radiusOf('alpha');
   return _wayPart([
-    if (alpha > 0) ...[blur(alpha), const PaintedChoke(SimpleChoke.none)],
+    if (alpha > 0) ...[blur(alpha), const PaintedAsOpaque(back: 1)],
     for (final MapEntry(key: by, value: those) in colours.entries)
       if (by > 0) ...[
         blur(by),
@@ -990,18 +989,16 @@ _PaintPart _shadowPart(ResolvedLayerEffect effect) {
   ]);
 }
 
-/// A choker: the picture blurred, and the matte that makes of the picture
-/// itself — nothing where the choke is too small to blur by anything, whose
-/// levels are the whole of an alpha's.
+/// A choker: the picture grown or shrunk by as many pixels, and the picture
+/// itself as opaque as that.
 _PaintPart _chokePart(ResolvedLayerEffect effect) {
-  final choke = SimpleChoke.of(effect.parameter('chokeMatte'));
-  if (choke.reach <= 0) {
-    return const _NoPart();
-  }
-  return _SpatialPart([
-    GaussianBlur(across: choke.reach, down: choke.reach, edge: BlurEdge.black),
-    PaintedChoke(choke),
-  ]);
+  final spread = RoundLaw.spread(-effect.parameter('chokeMatte'));
+  return spread.isEmpty
+      ? const _NoPart()
+      : _SpatialPart([
+          for (final law in spread) PaintedRound(law),
+          PaintedAsOpaque(back: spread.length),
+        ]);
 }
 
 /// A wipe: how much it leaves by where on the paper a pixel lies — blurred
@@ -1015,36 +1012,24 @@ _PaintPart _wipePart(ResolvedLayerEffect effect) {
 }
 
 /// A luma key: the pixels its band of light leaves, the edge of what stays
-/// thinned — or, under 0, thickened — and then feathered.
-///
-/// Thinned by the least of the square about each pixel, the erosion of
-/// mathematical morphology (Serra 1982): a dark pixel thinned by 2 leaves a
-/// hole 5 a side. The eyedropper reads the key as it is, neither thinned nor
+/// thinned — or, under 0, thickened — as fx Simple Choker's is, and then
+/// feathered. The eyedropper reads the key as it is, neither thinned nor
 /// feathered.
-_PaintPart _lumaKeyPart(ResolvedLayerEffect effect) {
-  final thin = effect.parameter('lumaThin').round();
-  return _mattePart(
-    PaintedBand(
-      LightBand.key(
-        // The words of Key Type, in order.
-        LumaKeyType.values[effect.parameter('lumaKeyType').round()],
-        threshold: effect.parameter('lumaThreshold'),
-        tolerance: effect.parameter('lumaTolerance'),
-      ),
+_PaintPart _lumaKeyPart(ResolvedLayerEffect effect) => _mattePart(
+  PaintedBand(
+    LightBand.key(
+      // The words of Key Type, in order.
+      LumaKeyType.values[effect.parameter('lumaKeyType').round()],
+      threshold: effect.parameter('lumaThreshold'),
+      tolerance: effect.parameter('lumaTolerance'),
     ),
-    [
-      ExtremeSquare.along(
-        0,
-        radius: thin.abs(),
-        most: thin < 0,
-        andBack: false,
-        channels: ExtremeChannels.alpha,
-        edge: BlurEdge.black,
-      ),
-      GaussianBlur.soft(effect.parameter('lumaFeather')),
-    ],
-  );
-}
+  ),
+  [
+    for (final law in RoundLaw.spread(-effect.parameter('lumaThin')))
+      PaintedRound(law),
+    GaussianBlur.soft(effect.parameter('lumaFeather')),
+  ],
+);
 
 /// The background fx Unmult lifts a picture off, by its menu, and the level
 /// that is it.
@@ -1061,10 +1046,10 @@ Unmult _unmultOf(ResolvedLayerEffect effect) {
 /// How much of a picture stays by [matte], each pixel by itself — or, where
 /// one of [round] reads past a pixel, that much alone, gone through those,
 /// and the picture cut by what comes of it.
-_PaintPart _mattePart(PaintedMatte matte, List<WayBlur> round) {
+_PaintPart _mattePart(PaintedMatte matte, List<PaintedEffect> round) {
   final reading = [
-    for (final blur in round)
-      if (blur.wholeReach != (0, 0)) blur,
+    for (final each in round)
+      if (each is! WayBlur || each.wholeReach != (0, 0)) each,
   ];
   return reading.isEmpty
       ? _PixelPart(matte)
@@ -1995,14 +1980,15 @@ final class PaintedBright extends PaintedEffect {
 }
 
 /// A [law] that makes each pixel of the ones a little way round it — fx
-/// Sharpen, Find Edges and the two embosses (`Colour::Sharpen` and its kin).
+/// Sharpen, Find Edges and the two embosses, and what a choke grows and
+/// shrinks by (`Colour::Sharpen` and its kin).
 final class PaintedRound extends PaintedEffect {
   const PaintedRound(this.law);
 
   final RoundLaw law;
 
-  /// It draws nowhere that nothing is drawn, but a pixel changed changes the
-  /// ones round it.
+  /// It draws nowhere that nothing is drawn, save where that grows, but a
+  /// pixel changed changes the ones round it.
   @override
   ui.Rect past(ui.Rect drawn) => EdgeInsets.symmetric(
     horizontal: law.right.toDouble(),
@@ -2116,11 +2102,11 @@ final class PaintedMatteAlone extends PaintedEffect {
   const PaintedMatteAlone(this.matte, {required this.forWhat});
 
   final PaintedMatte matte;
-  final List<WayBlur> forWhat;
+  final List<PaintedEffect> forWhat;
 
   @override
   ui.Rect past(ui.Rect drawn) =>
-      forWhat.fold(drawn, (drawn, blur) => blur.past(drawn));
+      forWhat.fold(drawn, (drawn, each) => each.past(drawn));
 }
 
 /// The picture its effect was handed, [back] before this, cut by what that
@@ -2131,13 +2117,13 @@ final class PaintedCut extends PaintedEffect {
   final int back;
 }
 
-/// The picture under the matte that the effect before it — that picture
-/// blurred — makes between the two levels of [choke] (`Op::Matte`). Past
-/// what the blur draws there is none.
-final class PaintedChoke extends PaintedEffect {
-  const PaintedChoke(this.choke);
+/// The picture its effect was handed, [back] before this, as opaque as what
+/// that effect made since: a choke's, and one whose alpha is blurred apart
+/// (`Op::Matte`).
+final class PaintedAsOpaque extends PaintedEffect {
+  const PaintedAsOpaque({required this.back});
 
-  final SimpleChoke choke;
+  final int back;
 }
 
 /// Each colour of the picture carried on, away from what the effect before
@@ -2977,7 +2963,7 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     PaintedByPixel() ||
     PaintedCast() ||
     PaintedRound() ||
-    PaintedChoke() ||
+    PaintedAsOpaque() ||
     PaintedApart() ||
     PaintedTaken() ||
     PaintedCut() ||

@@ -2,11 +2,12 @@
 //! Blinds and Iris Wipe — on a real GPU, by what wipe.wgsl's head says is
 //! hidden.
 
+use super::matte_tests::a_level_whole;
 use super::tests::{chained, held, pixels, tiles};
 use super::{Against, Colour, Op};
 use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{MATTE_WORDS, WIPE_NAMED, WIPE_WORDS, matte_words, wipe_words};
+use crate::kernels::effects::{WIPE_NAMED, WIPE_WORDS, matte_words, wipe_words};
 
 const LINE: u32 = 0;
 const SECTOR: u32 = 1;
@@ -210,7 +211,7 @@ fn past_the_paper_a_pixel_goes_as_its_edge_does() {
 /// wipe leaves of the picture: what a blur between the two softens.
 #[test]
 fn what_is_left_alone_cuts_the_picture_as_the_wipe_does() {
-    let cuts: [u32; MATTE_WORDS] = matte_words([0, 255, 1]).expect("a matte");
+    let cuts = matte_words([1]).expect("a matte");
     let line = || Named::line([30.25, 60.0], [0.6, 0.8]);
     let alone = Named { alone: true, ..line() };
     let matte = held(&chained(tiles(ink), &[alone.op()]).expect("chain"));
@@ -225,13 +226,13 @@ fn what_is_left_alone_cuts_the_picture_as_the_wipe_does() {
 }
 
 /// A share of a pixel is rounded to the nearest of its 65535, not down: seen
-/// between two levels next to each other.
+/// 255 times as large.
 #[test]
 fn a_share_is_rounded_to_the_nearest() {
     let between = |wipe: Named, low: u32| {
-        let levels = matte_words([low, low + 1, 0]).expect("a matte");
         let alone = Named { alone: true, ..wipe };
-        let ops = [alone.op(), Op::Laid { lays: Lays::Matte(levels), against: Against::Back(1) }];
+        let [fifteen, whole] = a_level_whole(low);
+        let ops = [alone.op(), fifteen, whole];
         held(&chained(tiles(|_, _| rgba(255, 255, 255, 255)), &ops).expect("chain"))[60 * 384 + 50 + 128] >> 24
     };
     // A quarter past one edge and nine sixteenths past the other: 9215.9.
