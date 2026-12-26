@@ -101,7 +101,7 @@ class MovesWaitForTheirPictures {
   void noLongerShownBy(Object screen) {
     _screens.remove(screen);
     if (_screens.isEmpty) {
-      _letGoOfTheSteps();
+      _letGoOfWhatGoesByThePlace();
       _landTheOneWaiting();
     }
   }
@@ -156,6 +156,14 @@ class MovesWaitForTheirPictures {
   void _letGoOfTheSteps() =>
       _line.removeWhere((asked) => asked.kind == _Asked.step);
 
+  /// The places are gone, and with them what was asked of one: a key would
+  /// act on whatever is stood on instead.
+  void _letGoOfWhatGoesByThePlace() => _line.removeWhere(
+    (asked) => switch (asked.kind) {
+      _Asked.step || _Asked.key => true,
+      _Asked.stroke || _Asked.hurried => false,
+    },
+  );
 
   /// Whether the first in line is being done: what it asks is asked in its
   /// turn — a move it makes is its own, and leaves those after it in line.
@@ -247,15 +255,30 @@ class MovesWaitForTheirPictures {
   /// what the shortcut funnel acts on (`HomePage._invokeAction`), on the
   /// place the move before it lands on.
   ///
+  /// 🚨AND A KEY THAT IS NO STEP [stays] IN LINE whatever comes after it: an
+  /// undo, a delete, a paste, a tool. ↩️A pen on the canvas took them out
+  /// with the steps, unsaid: a stroke, Ctrl+Z and a stroke again, quick
+  /// behind a flip, left the stroke taken back where it was (관제 2026-12-27
+  /// on Q6's cost, 「펜 · 클릭 같은 「다른 자리로」 누름은 지금처럼 줄을
+  /// 비운다」: it was said of the steps — the user is told, and may say no).
+  ///
   /// A step asked while a press is held is taken after it, on the place it
   /// is drawn on ([afterWhatCameFirst]'s order, at the pictures' pace).
-  void inTurn(VoidCallback walk, {required bool repeated}) {
+  void inTurn(
+    VoidCallback walk, {
+    required bool repeated,
+    bool stays = false,
+  }) {
     if (_waiting == null && (_doing || _line.isEmpty)) {
       walk();
       return;
     }
     if (!repeated) {
-      _line.add((kind: _Asked.step, act: walk, screenIsLaidOut: null));
+      _line.add((
+        kind: stays ? _Asked.key : _Asked.step,
+        act: walk,
+        screenIsLaidOut: null,
+      ));
       _goOnAfterTheFrame();
     }
   }
@@ -359,7 +382,7 @@ class MovesWaitForTheirPictures {
     if (_stood()?.scope == waiting.from.scope) {
       waiting.land();
     } else {
-      _letGoOfTheSteps();
+      _letGoOfWhatGoesByThePlace();
     }
   }
 
@@ -373,7 +396,7 @@ class MovesWaitForTheirPictures {
   /// Lets go of the move that waits, unlanded, and of the steps in line —
   /// the places it went among are gone (a viewer's document changed).
   void letGo() {
-    _letGoOfTheSteps();
+    _letGoOfWhatGoesByThePlace();
     _letGoOfTheOneWaiting();
   }
 
@@ -392,6 +415,10 @@ enum _Asked {
   /// at the pictures' pace, and out of the line with a press on the screen
   /// or a move to a place that comes after it.
   step,
+
+  /// What a key does where the playhead stands by its turn: it goes at the
+  /// pictures' pace, and stays whatever comes after it.
+  key,
 
   /// A press on a screen that stands on the playhead's place, held: handed
   /// on to it at the pictures' pace.

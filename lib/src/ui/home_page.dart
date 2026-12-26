@@ -1622,9 +1622,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// picture, 유저 2026-11-18 「차례를 기다린다」): what a key does, it does
   /// in its turn — pressed while a move waits for its frame, once the move
   /// lands, on the frame it lands on, after the steps pressed before it; a
-  /// key held is not lined up (Q4 = 1). What [_invokeAction] asks before
-  /// this answers the press itself: the window the app waits behind, and a
-  /// run it stops.
+  /// key held is not lined up (Q4 = 1). A step on the sheet leaves the line
+  /// with a pen that comes down after it, and nothing else does
+  /// ([StandsWithItsPicture.inTurn]). What [_invokeAction] asks before this
+  /// answers the press itself: the window the app waits behind, and a run
+  /// it stops.
   ///
   /// ⚠️A SAVE's turn waits for no picture, and no press or move after it
   /// takes it out of the line: what it writes stands nowhere, and one that
@@ -1642,7 +1644,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case EditorActionIds.fileSave || EditorActionIds.fileSaveAs:
         moves.afterWhatCameFirst(act);
       default:
-        moves.inTurn(act, repeated: EditorShortcutManager.actsForARepeat);
+        moves.inTurn(
+          act,
+          repeated: EditorShortcutManager.actsForARepeat,
+          stays: definition?.sheetMove == null,
+        );
     }
   }
 

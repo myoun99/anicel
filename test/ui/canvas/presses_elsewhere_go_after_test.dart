@@ -53,6 +53,12 @@ void main() {
   void step(int place, {bool repeated = false}) =>
       moves.inTurn(() => goTo(place), repeated: repeated);
 
+  void key(String what) => moves.inTurn(
+    () => done.add('$what on $at'),
+    repeated: false,
+    stays: true,
+  );
+
   /// Everything a box takes, by [name] — a press's points with the place
   /// stood on as it took them.
   Widget box(String name) => Listener(
@@ -295,6 +301,98 @@ void main() {
     ]);
   });
 
+  testWidgets('🚨a key pressed between two strokes acts between them, once '
+      'the picture is there', (tester) async {
+    await aPressHeld(tester);
+    key('undo');
+    await tester.tapAt(onTheCanvas);
+    await tester.pump();
+    await tester.pump();
+    expect(done, isEmpty, reason: 'no key hurries a picture');
+
+    there.add(1);
+    picture.complete();
+    await tester.idle();
+    for (var i = 0; i < 3; i += 1) {
+      await tester.pump();
+    }
+    expect(done, [
+      ...theStroke,
+      'undo on 1',
+      'canvas down 20.0 on 1',
+      'canvas up',
+    ]);
+  });
+
+  testWidgets('🚨a step a key was pressed after stays with it: the key acts '
+      'where it was asked to', (tester) async {
+    await aPage(tester);
+    goTo(1);
+    step(2);
+    key('delete');
+    step(3);
+    await tester.tapAt(onTheCanvas);
+    there.addAll([1, 2, 3]);
+    picture.complete();
+    await tester.idle();
+    for (var i = 0; i < 4; i += 1) {
+      await tester.pump();
+    }
+
+    expect(done, [
+      'at 1',
+      'at 2',
+      'delete on 2',
+      'canvas down 20.0 on 2',
+      'canvas up',
+    ], reason: 'and the step after it goes with the pen');
+  });
+
+  testWidgets('a press elsewhere goes after a key in line, with no stroke '
+      'held', (tester) async {
+    await aPage(tester);
+    goTo(1);
+    key('undo');
+    await tester.tapAt(onThePanel);
+    expect(done, ['at 1'], reason: 'which waits for no picture then');
+    await tester.pump();
+    await tester.pump();
+
+    expect(done, ['at 1', 'undo on 1', 'panel down 40.0 on 1', 'panel up']);
+  });
+
+  testWidgets('a key stays through a move to a place — a scrub under way — '
+      'and goes with the places', (tester) async {
+    await aPage(tester);
+    goTo(1);
+    key('undo');
+    goTo(2);
+    there.add(2);
+    picture.complete();
+    await tester.idle();
+    await tester.pump();
+    expect(done, ['at 2', 'undo on 2']);
+
+    done.clear();
+    picture = Completer<void>();
+    goTo(4);
+    key('undo');
+    goTo(0);
+    await tester.pump();
+    expect(done, ['at 0', 'undo on 0'], reason: 'one there at once, too');
+
+    done.clear();
+    goTo(4);
+    key('undo');
+    moves.letGo();
+    goTo(5);
+    key('redo');
+    goTo(0);
+    await tester.pump();
+    await tester.pump();
+    expect(done, ['at 0', 'redo on 0']);
+  });
+
   testWidgets('a stroke held is drawn though the move it waited for is let go '
       'of', (tester) async {
     await aPressHeld(tester);
@@ -353,6 +451,24 @@ void main() {
 
     expect(tester.takeException(), isStateError);
     expect(done, [...theStroke, 'panel down 40.0 on 1', 'panel up']);
+  });
+
+  testWidgets('a key asked under a pen held down acts as the pen draws on, '
+      'and a step does not', (tester) async {
+    await aPage(tester);
+    goTo(1);
+    await tester.pump();
+    final pen = await tester.startGesture(onTheCanvas);
+    step(2);
+    key('undo');
+    there.addAll([1, 2]);
+    picture.complete();
+    await tester.idle();
+    await tester.pump();
+    await tester.pump();
+    await pen.up();
+
+    expect(done, ['at 1', 'canvas down 20.0 on 1', 'undo on 1', 'canvas up']);
   });
 
   testWidgets('🚨a stroke behind one that moves the canvas goes where that '

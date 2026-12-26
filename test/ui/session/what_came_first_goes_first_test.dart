@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -512,6 +513,145 @@ void main() {
     await pen.up();
     await tester.pump(const Duration(seconds: 1));
   });
+
+  /// A stroke at 60, [undo] and a stroke at 90, all while a move to frame 1
+  /// waits: what the picture finds once it comes.
+  Future<void> undoneBetweenTwoStrokes(
+    WidgetTester tester,
+    Future<void> Function() undo, {
+    PointerDeviceKind hand = PointerDeviceKind.mouse,
+  }) async {
+    final (:session, path: _, :cel, :ink) = await aSavedProject(tester);
+    picture.awaited(() => session.selectFrameIndex(1));
+    await tester.pump();
+    final undos = session.historyManager.undoCount;
+    await strokeAt(tester, 60, hand: hand);
+    expect(session.historyManager.undoCount, undos, reason: 'premise: held');
+    await undo();
+    await strokeAt(tester, 90, hand: hand);
+    await frames(tester);
+
+    picture.comes();
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+
+    expect(session.currentFrameIndex, 1);
+    expect(session.historyManager.undoCount, undos + 1);
+    expect(
+      session.historyManager.redoCount,
+      0,
+      reason: 'the stroke after the undo is the one that stays',
+    );
+    expect(inkOf(session, cel), isNot(same(ink)));
+  }
+
+  Future<void> ctrlZ(WidgetTester tester) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  }
+
+  Future<void> twoFingerTap(WidgetTester tester) async {
+    final at = visibleCanvasPoint(tester) + const Offset(-80, 40);
+    final fingers = [
+      for (final dx in [0.0, 60.0])
+        await tester.startGesture(at + Offset(dx, 0)),
+    ];
+    await tester.pump();
+    for (final finger in fingers) {
+      await finger.up();
+    }
+    await tester.pump();
+  }
+
+  testWidgets('🚨a stroke, Ctrl+Z and a stroke again leave the second', (
+    tester,
+  ) => undoneBetweenTwoStrokes(tester, () => ctrlZ(tester)));
+
+  testWidgets('🚨and the pen still down on the second as the undo\'s turn '
+      'comes', (tester) async {
+    final (:session, path: _, cel: _, ink: _) = await aSavedProject(tester);
+    picture.awaited(() => session.selectFrameIndex(1));
+    await tester.pump();
+    final undos = session.historyManager.undoCount;
+    await strokeAt(tester, 60);
+    await ctrlZ(tester);
+    final at = visibleCanvasPoint(tester) + const Offset(90, 0);
+    final pen = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryButton,
+    );
+    await pen.down(at, timeStamp: later);
+    await pen.moveTo(at + const Offset(12, 6), timeStamp: later * 2);
+
+    picture.comes();
+    await theMoveLands(tester, session);
+    await frames(tester);
+    expect(session.historyManager.undoCount, undos);
+    expect(session.historyManager.redoCount, 1, reason: 'undone, pen down');
+    expect(session.brushInputActive.value, isTrue);
+    await pen.moveTo(at + const Offset(24, 6), timeStamp: later * 3);
+    await pen.up(timeStamp: later * 4);
+    await tester.pumpAndSettle();
+
+    expect(session.historyManager.undoCount, undos + 1);
+    expect(session.historyManager.redoCount, 0);
+  });
+
+  testWidgets(
+    '🚨and by the rail\'s button',
+    (tester) => undoneBetweenTwoStrokes(tester, () async {
+      await tester.tap(find.byKey(const ValueKey<String>('undo-button')));
+      await tester.pump();
+    }),
+  );
+
+  testWidgets('🚨a frame gone to on the ruler between two strokes takes the '
+      'second alone', (tester) async {
+    final (:session, path: _, :cel, :ink) = await aSavedProject(tester);
+    final first = celStoodOn(session);
+    final firstInk = inkOf(session, first);
+    expect(first, isNot(cel), reason: 'premise: a cel a frame');
+    picture.awaited(() => session.selectFrameIndex(1));
+    await tester.pump();
+    final undos = session.historyManager.undoCount;
+    await strokeAt(tester, 60);
+    final ruler = tester.getRect(
+      find
+          .byKey(const ValueKey<String>('timeline-frame-ruler-scrub-area'))
+          .first,
+    );
+    await tester.tapAt(
+      Offset(ruler.left + 3, ruler.center.dy),
+      kind: PointerDeviceKind.mouse,
+    );
+    await strokeAt(tester, 90);
+    await frames(tester);
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+
+    expect(session.currentFrameIndex, 0);
+    expect(session.historyManager.undoCount, undos + 2);
+    expect(inkOf(session, cel), isNot(same(ink)));
+    expect(inkOf(session, first), isNot(same(firstInk)));
+  });
+
+  for (final draws in [false, true]) {
+    testWidgets('🚨and by two fingers on a tablet, '
+        '${draws ? 'which draw' : 'a pen drawing'}', (tester) async {
+      AppInput.settings.value = AppInput.settings.value.copyWith(
+        touchDragOneFinger: draws
+            ? CanvasTouchDragAction.draw
+            : CanvasTouchDragAction.none,
+      );
+      addTearDown(() => AppInput.settings.value = const AppInputSettings());
+      await undoneBetweenTwoStrokes(
+        tester,
+        () => twoFingerTap(tester),
+        hand: draws ? PointerDeviceKind.touch : PointerDeviceKind.stylus,
+      );
+    });
+  }
 
   testWidgets('a step back pressed after the strokes held takes the last of '
       'them back', (tester) async {
