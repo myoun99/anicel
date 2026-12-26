@@ -304,6 +304,15 @@ void main() {
     });
   }
 
+  testWidgets('🚨two rows\' switches meet: there is no place between them '
+      'that is the row\'s', (tester) async {
+    await pumpTable(tester);
+    final boxes = [for (final file in files) tester.getRect(switchOf(file))];
+    for (final (i, box) in boxes.indexed.skip(1)) {
+      expect(box.top, boxes[i - 1].bottom, reason: files[i]);
+    }
+  });
+
   // 🚨F-475 (유저 2026-10-26): 「버튼에서 시작한 조작은 스크롤을
   // 발동시키지않음」 — of a list longer than its window, and a hand so quick
   // that its first step is a row and more: past every device's slop.
