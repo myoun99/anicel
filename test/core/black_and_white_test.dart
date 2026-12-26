@@ -1,6 +1,7 @@
 import 'package:anicel/src/core/argb_channels.dart';
 import 'package:anicel/src/core/black_and_white.dart';
 import 'package:anicel/src/core/oklab.dart';
+import 'package:anicel/src/core/six_hues.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A grey by what colour it is (`black_and_white.dart`), held to what each
@@ -37,7 +38,7 @@ void main() {
   test('the six lie where it has them', () {
     for (final (at, colour) in six.indexed) {
       final lies = oklabOf([for (final channel in colour) channel * 257]);
-      final (red, yellow) = BlackAndWhite.corners[at];
+      final (red, yellow) = SixHues.corners[at];
       expect(lies.red / 16, closeTo(red, 0.6), reason: '$colour');
       expect(lies.yellow / 16, closeTo(yellow, 0.6), reason: '$colour');
     }

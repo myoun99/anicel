@@ -244,8 +244,13 @@ pub(crate) fn shift_words(words: [u32; SHIFT_WORDS]) -> Option<[u32; SHIFT_WORDS
     words[..4].iter().all(|&source| source < 10).then_some(words)
 }
 
+/// Which two of the six hues a colour lies between, by where it lies in
+/// OKLab.
+pub(crate) const SIXTHS_WGSL: &str = include_str!("sixths.wgsl");
+
 /// One straight pixel made a grey by what colour it is; its host defines
-/// `law_word` (the file's head has the words). Needs [`OKLAB_WGSL`].
+/// `law_word` (the file's head has the words). Needs [`OKLAB_WGSL`] and
+/// [`SIXTHS_WGSL`].
 pub(crate) const GREYS_WGSL: &str = include_str!("greys.wgsl");
 
 /// The words of one grey, and those the app names one by: its own, then

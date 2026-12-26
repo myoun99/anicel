@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use super::change_tests::oklab_table;
 use super::tests::{Pixel, law, pinned, through_table};
-use super::{GREYS_WGSL, GREYS_WORDS, LINEAR_WGSL, OKLAB_WGSL, greys_words};
+use super::{GREYS_WGSL, GREYS_WORDS, LINEAR_WGSL, OKLAB_WGSL, SIXTHS_WGSL, greys_words};
 
 use crate::testing::assert_pinned;
 
@@ -54,7 +54,8 @@ fn greys(times: [f64; 6], tint: [f64; 2]) -> Greys {
 /// Each pixel through its greys on the GPU, and the pixels that came out.
 fn through(cases: &[(Greys, Pixel)]) -> Vec<Pixel> {
     static LAW: OnceLock<wgpu::ComputePipeline> = OnceLock::new();
-    let law = LAW.get_or_init(|| law("greys_16(pixel)", GREYS_WORDS, &[LINEAR_WGSL, OKLAB_WGSL, GREYS_WGSL]));
+    let law =
+        LAW.get_or_init(|| law("greys_16(pixel)", GREYS_WORDS, &[LINEAR_WGSL, OKLAB_WGSL, SIXTHS_WGSL, GREYS_WGSL]));
     for (greys, _) in cases {
         assert!(greys_words(named(greys)).is_some(), "greys in range");
     }
