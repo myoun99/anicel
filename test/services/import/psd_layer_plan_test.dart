@@ -57,7 +57,7 @@ void main() {
     clipping: clipping,
     blendKey: blend,
     role: PsdLayerRole.raster,
-    picture: pixels ? _picture(right - left, bottom - top) : null,
+    picture: pixels ? _picture() : null,
     adjustmentKey: adjustment,
     hasLayerEffects: effects,
     hasUnbakedMask: unbakedMask,
@@ -525,18 +525,10 @@ void main() {
   });
 }
 
-/// A picture of [width] × [height] with nothing in it: the plan reads that
-/// a layer has one, not what it holds.
-PsdLayerPicture _picture(int width, int height) => PsdLayerPicture(
-  PsdPlanes(
-    mode: PsdColorMode.rgb,
-    colorPlanes: const [],
-    alphaPlane: null,
-    width: width,
-    height: height,
-    palette: null,
-    warnings: <ImportWarning>[],
-  ),
+/// A picture nobody may unpack: the plan reads that a layer has one, not what
+/// it holds.
+PsdLayerPicture _picture() => PsdLayerPicture(
+  () => throw StateError('the plan unpacks no picture'),
   left: 0,
   top: 0,
 );

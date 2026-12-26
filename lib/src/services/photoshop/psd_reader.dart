@@ -260,6 +260,16 @@ PsdDocument readPsdDocument(
     );
   }
 
+  if (channelCount > colorMode.colorPlaneCount + 1) {
+    // Said by the header, whichever reading the caller wants.
+    warnings.add(
+      const ImportWarning(
+        'psdExtraChannels',
+        'Extra document channels ignored.',
+      ),
+    );
+  }
+
   // Colour mode data — the palette lives here and nothing else we want.
   final colorDataLength = reader.readUint32();
   Uint8List? palette;
@@ -407,21 +417,15 @@ List<PsdLayer> _readLayers(
   final records = <_LayerRecord>[
     for (var i = 0; i < count; i += 1) _readLayerRecord(reader, psb: psb),
   ];
-  final layers = <PsdLayer>[];
-  for (final record in records) {
-    layers.add(
-      _readLayerPixels(
-        reader,
-        record: record,
-        psb: psb,
-        depth: depth,
-        colorMode: colorMode,
-        palette: palette,
-        warnings: warnings,
-      ),
-    );
-  }
-  return layers;
+  final file = (
+    bytes: reader.bytes,
+    psb: psb,
+    depth: depth,
+    colorMode: colorMode,
+    palette: palette,
+    warnings: warnings,
+  );
+  return [for (final record in records) _layerOf(reader, record, file)];
 }
 
 _LayerRecord _readLayerRecord(
@@ -573,18 +577,29 @@ bool _effectsSwitchedOn(PhotoshopByteReader reader) {
   }
 }
 
-PsdLayer _readLayerPixels(
-  PhotoshopByteReader reader, {
-  required _LayerRecord record,
-  required bool psb,
-  required int depth,
-  required PsdColorMode colorMode,
-  required Uint8List? palette,
-  required List<ImportWarning> warnings,
-}) {
-  final colorPlanes = <int, Uint8List>{};
-  Uint8List? alpha;
-  Uint8List? maskPlane;
+/// What unpacking a layer's planes asks of its document.
+typedef _LayersFile = ({
+  Uint8List bytes,
+  bool psb,
+  int depth,
+  PsdColorMode colorMode,
+  Uint8List? palette,
+  List<ImportWarning> warnings,
+});
+
+/// A channel of a layer where its file holds it: [length] bytes from [at],
+/// a plane of [width] × [height].
+typedef _StoredPlane = ({int at, int length, int width, int height});
+
+/// [record]'s layer, its channels next in [reader] — walked past, each
+/// where it lies, and unpacked as the layer's picture is asked
+/// ([PsdLayerPicture]).
+PsdLayer _layerOf(
+  PhotoshopByteReader reader,
+  _LayerRecord record,
+  _LayersFile file,
+) {
+  final stored = <int, _StoredPlane>{};
   for (final (id, byteLength) in record.channels) {
     final planeStart = reader.offset;
     final isMask = id == -2;
@@ -599,64 +614,26 @@ PsdLayer _readLayerPixels(
       // filler we do not have; the merged reading is the answer when it
       // matters.
       reader.offset = planeStart + byteLength;
-      warnings.add(
+      file.warnings.add(
         ImportWarning('psdVectorMask', '{name}: vector mask ignored.', {
           'name': record.name,
         }),
       );
       continue;
     }
-    final plane = readPsdChannelPlane(
-      reader,
+    stored[id] = (
+      at: planeStart,
+      length: byteLength,
       width: planeWidth,
       height: planeHeight,
-      depth: depth,
-      psb: psb,
-      payloadLength: byteLength,
-      warnings: warnings,
     );
-    if (id >= 0) {
-      colorPlanes[id] = plane;
-    } else if (id == -1) {
-      alpha = plane;
-    } else if (isMask) {
-      maskPlane = plane;
-    }
     reader.offset = planeStart + byteLength;
   }
 
-  final mask = record.mask;
-  final maskOn = mask != null && !mask.disabled;
-  PsdLayerPicture? picture;
-  if (record.width > 0 && record.height > 0 && colorPlanes.isNotEmpty) {
-    picture = PsdLayerPicture(
-      PsdPlanes(
-        mode: colorMode,
-        colorPlanes: [
-          for (var i = 0; i < colorMode.colorPlaneCount; i += 1)
-            colorPlanes[i] ?? Uint8List(record.width * record.height),
-        ],
-        alphaPlane: alpha,
-        width: record.width,
-        height: record.height,
-        palette: palette,
-        warnings: warnings,
-      ),
-      left: record.left,
-      top: record.top,
-      mask: maskOn && maskPlane != null
-          ? (
-              plane: maskPlane,
-              left: mask.left,
-              top: mask.top,
-              width: mask.width,
-              height: mask.height,
-              defaultColor: mask.defaultColor,
-            )
-          : null,
-    );
-  }
-  final maskBaked = picture?.mask != null;
+  final maskOn = !(record.mask?.disabled ?? true);
+  final hasPicture =
+      record.width > 0 && record.height > 0 && stored.keys.any((id) => id >= 0);
+  final maskBaked = hasPicture && maskOn && stored.containsKey(-2);
 
   return PsdLayer(
     name: record.name,
@@ -669,12 +646,64 @@ PsdLayer _readLayerPixels(
     clipping: record.clipping,
     blendKey: record.blendKey,
     role: record.role,
-    picture: picture,
+    picture: hasPicture
+        ? PsdLayerPicture(
+            _unpackerOf(record, stored, file, maskBaked: maskBaked),
+            left: record.left,
+            top: record.top,
+          )
+        : null,
     adjustmentKey: record.adjustmentKey,
     collapsed: record.collapsed,
     hasLayerEffects: record.hasLayerEffects,
     hasUnbakedMask: maskOn && !maskBaked,
     locked: record.locked,
+  );
+}
+
+/// What unpacks the planes [stored] of [record]'s layer from its [file].
+PsdLayerPlanes Function() _unpackerOf(
+  _LayerRecord record,
+  Map<int, _StoredPlane> stored,
+  _LayersFile file, {
+  required bool maskBaked,
+}) {
+  Uint8List? unpacked(int id) => switch (stored[id]) {
+    null => null,
+    final plane => readPsdChannelPlane(
+      PhotoshopByteReader(file.bytes)..offset = plane.at,
+      width: plane.width,
+      height: plane.height,
+      depth: file.depth,
+      psb: file.psb,
+      payloadLength: plane.length,
+      warnings: file.warnings,
+    ),
+  };
+  return () => (
+    planes: PsdPlanes(
+      mode: file.colorMode,
+      colorPlanes: [
+        for (var i = 0; i < file.colorMode.colorPlaneCount; i += 1)
+          unpacked(i) ?? Uint8List(record.width * record.height),
+      ],
+      alphaPlane: unpacked(-1),
+      width: record.width,
+      height: record.height,
+      palette: file.palette,
+      warnings: file.warnings,
+    ),
+    mask: switch (record.mask) {
+      final mask? when maskBaked => (
+        plane: unpacked(-2)!,
+        left: mask.left,
+        top: mask.top,
+        width: mask.width,
+        height: mask.height,
+        defaultColor: mask.defaultColor,
+      ),
+      _ => null,
+    },
   );
 }
 
@@ -700,7 +729,7 @@ Uint8List? _readComposite(
     case 0:
       for (var c = 0; c < channelCount; c += 1) {
         planes.add(
-          _normalise(
+          psdPlaneToEightBit(
             Uint8List.fromList(reader.readBytes(bytesPerRow * height)),
             width: width,
             height: height,
@@ -719,7 +748,7 @@ Uint8List? _readComposite(
       for (var c = 0; c < channelCount; c += 1) {
         final rows = counts.sublist(c * height, (c + 1) * height);
         planes.add(
-          _normalise(
+          psdPlaneToEightBit(
             decodePackBitsRows(
               reader,
               rowLengths: rows,
@@ -748,14 +777,6 @@ Uint8List? _readComposite(
     return null;
   }
   final hasAlpha = planes.length > colorPlaneCount;
-  if (planes.length > colorPlaneCount + 1) {
-    warnings.add(
-      const ImportWarning(
-        'psdExtraChannels',
-        'Extra document channels ignored.',
-      ),
-    );
-  }
   // A fourth channel with no merged-transparency flag is a spot or saved
   // selection channel as often as it is transparency. Photoshop shows the
   // composite opaque in that case, so we do too — packed with no alpha
@@ -772,19 +793,3 @@ Uint8List? _readComposite(
     warnings: warnings,
   );
 }
-
-Uint8List _normalise(
-  Uint8List raw, {
-  required int width,
-  required int height,
-  required int depth,
-  required int bytesPerRow,
-}) => depth == 8 && bytesPerRow == width
-    ? raw
-    : psdPlaneToEightBit(
-        raw,
-        width: width,
-        height: height,
-        depth: depth,
-        bytesPerRow: bytesPerRow,
-      );

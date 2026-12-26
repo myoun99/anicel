@@ -15,6 +15,9 @@ class PhotoshopByteReader {
   final ByteData _data;
   int offset = 0;
 
+  /// What it reads, whole.
+  Uint8List get bytes => _bytes;
+
   int get length => _bytes.length;
   int get remaining => _bytes.length - offset;
   bool get isAtEnd => offset >= _bytes.length;

@@ -159,8 +159,8 @@ void main() {
   // of the layer, and past its rectangle its default (0: hidden). The
   // import cuts these rows into tiles and never holds the whole.
   test("a layer's rows are its whole picture's, cropped", () {
-    final layer = PsdLayerPicture(
-      PsdPlanes(
+    final unpacked = (
+      planes: PsdPlanes(
         mode: PsdColorMode.rgb,
         colorPlanes: planes.sublist(0, 3),
         alphaPlane: alpha,
@@ -169,8 +169,6 @@ void main() {
         palette: null,
         warnings: <ImportWarning>[],
       ),
-      left: 100,
-      top: 50,
       mask: (
         plane: noise(20 * 6),
         left: 110,
@@ -180,6 +178,7 @@ void main() {
         defaultColor: 0,
       ),
     );
+    final layer = PsdLayerPicture(() => unpacked, left: 100, top: 50);
     final whole = layer.rgba();
     const crop = (left: 5, top: 2, width: 25, height: 8);
     final seen = <int>[];

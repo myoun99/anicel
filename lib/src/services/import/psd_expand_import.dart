@@ -142,7 +142,8 @@ _ReadAndCut? _readAndCut(
   required CanvasSize? canvas,
   required MediaFitMode fit,
 }) {
-  final document = readPsdDocument(bytes);
+  // The merged picture is MERGE's to lay: nothing of a stack reads it.
+  final document = readPsdDocument(bytes, withComposite: false);
   if (document.layers.isEmpty) {
     return null;
   }
@@ -172,7 +173,8 @@ _ReadAndCut? _readAndCut(
       }
       // Its rows packed one at a time straight into the tiles they land in
       // — the layer is never held whole, only its planes and the row under
-      // way, as a PNG's rows go in as they are inflated (`cutFileInWorker`).
+      // way, as a PNG's rows go in as they are inflated (`cutFileInWorker`),
+      // and its planes go before the next layer's are unpacked.
       // ↩️Each layer was packed whole as the document was read and cropped
       // to a copy of its own here till 2026-11-16 (card
       // psd-planes-pack-on-the-engine) — 6 % of the worker's pack and cut,

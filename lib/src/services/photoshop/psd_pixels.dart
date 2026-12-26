@@ -159,6 +159,10 @@ Uint8List psdPlaneToEightBit(
   required int depth,
   required int bytesPerRow,
 }) {
+  if (depth == 8) {
+    // A byte a sample already, a row's bytes its width.
+    return raw;
+  }
   final samples = Uint8List(width * height);
   switch (depth) {
     case 1:
@@ -169,15 +173,6 @@ Uint8List psdPlaneToEightBit(
           // Bitmap mode is ink coverage: a set bit is black.
           samples[y * width + x] = bit == 1 ? 0 : 255;
         }
-      }
-    case 8:
-      for (var y = 0; y < height; y += 1) {
-        samples.setRange(
-          y * width,
-          y * width + width,
-          raw,
-          y * bytesPerRow,
-        );
       }
     case 16:
       final view = ByteData.sublistView(raw);
@@ -398,21 +393,28 @@ final class PsdPlanes {
 
 int _clampByte(int value) => value < 0 ? 0 : (value > 255 ? 255 : value);
 
-/// A layer's picture as its file holds it: its [planes], their top-left at
-/// ([left], [top]) in the document, and the [mask] that is on — baked into
-/// alpha as each row is packed.
+/// A layer's planes unpacked, and the mask that is on.
+typedef PsdLayerPlanes = ({PsdPlanes planes, LayerMask? mask});
+
+/// A layer's picture as its file holds it, its top-left at ([left], [top])
+/// in the document: its planes, and the mask that is on — baked into alpha
+/// as each row is packed.
+///
+/// 🚨UNPACKED EACH TIME IT IS ASKED, AND KEPT BY NOTHING
+/// (a-layered-psd-is-unpacked-whole-before-it-is-cut, 2026-12-26): a
+/// document has tens of layers the size of its canvas, and one is cut at a
+/// time. ↩️Every layer's planes were unpacked as the document was read and
+/// held till the last was cut.
 final class PsdLayerPicture {
   const PsdLayerPicture(
-    this.planes, {
+    this._unpacked, {
     required this.left,
     required this.top,
-    this.mask,
   });
 
-  final PsdPlanes planes;
+  final PsdLayerPlanes Function() _unpacked;
   final int left;
   final int top;
-  final LayerMask? mask;
 
   /// Its [crop] — in its own pixels — a row at a time: each packed and its
   /// mask baked into ONE buffer, handed to [row] with its index from 0 —
@@ -421,6 +423,7 @@ final class PsdLayerPicture {
     ({int left, int top, int width, int height}) crop, {
     required void Function(int y, Uint8List rgba) row,
   }) {
+    final (:planes, :mask) = _unpacked();
     final buffer = Uint8List(crop.width * 4);
     for (var y = 0; y < crop.height; y += 1) {
       planes.packInto(
@@ -428,7 +431,7 @@ final class PsdLayerPicture {
         from: (crop.top + y) * planes.width + crop.left,
         count: crop.width,
       );
-      _bake(buffer, left + crop.left, top + crop.top + y);
+      _bake(mask, buffer, left + crop.left, top + crop.top + y);
       row(y, buffer);
     }
   }
@@ -436,11 +439,13 @@ final class PsdLayerPicture {
   /// Every pixel of it, row after row — packed whole, each time it is
   /// asked. ⚠️The import never asks: it cuts [rows].
   Uint8List rgba() {
+    final (:planes, :mask) = _unpacked();
     final width = planes.width;
     final whole = Uint8List(width * planes.height * 4);
     planes.packInto(whole, from: 0, count: width * planes.height);
     for (var y = 0; y < planes.height; y += 1) {
       _bake(
+        mask,
         Uint8List.sublistView(whole, y * width * 4, (y + 1) * width * 4),
         left,
         top + y,
@@ -449,8 +454,7 @@ final class PsdLayerPicture {
     return whole;
   }
 
-  void _bake(Uint8List row, int left, int top) {
-    final mask = this.mask;
+  static void _bake(LayerMask? mask, Uint8List row, int left, int top) {
     if (mask == null) {
       return;
     }
