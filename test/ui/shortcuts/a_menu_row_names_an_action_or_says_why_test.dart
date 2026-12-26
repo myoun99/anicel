@@ -133,6 +133,10 @@ const ledger = <String, Why>{
   // or 「그 파일」?): 「주지 않는다」. The row above it only opens that list.
   "menu/editor_top_strip.dart | 'menu-recent-\${entry.path}'": Why.declined,
   "menu/editor_top_strip.dart | 'menu-recent-projects'": Why.aSecondLevel,
+  // The open projects that have no tab of their own on the strip: which of
+  // them is on screen, one out of the list, as the conte's timelines are.
+  // Its ✕ is the row's own command, as a tab's is.
+  "menu/editor_top_strip.dart | 'project-tab-overflow-\$index'": Why.aChoice,
   // 🗣️F-580 (유저 2026-11-10): 「브러시 가져오기 버튼등이 있는 브러시
   // 라이브러리, 단축키로 있을 필요없어보이니 해당 항목 깔끔하게 삭제」 — every
   // row of the library — its ⋯'s, its press menus' and its ＋ — built by its
