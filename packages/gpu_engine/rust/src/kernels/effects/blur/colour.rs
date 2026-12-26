@@ -20,12 +20,12 @@ use crate::kernels::effects::{
     BAND_WORDS, BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, CHANNEL_WGSL, DRAWN_WGSL,
     EDGES_WORDS, EMBOSS_WORDS, FOUR_WGSL, Four, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL,
     GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, InLab, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL,
-    Moved, NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, PATTERN_WGSL, Pattern, SHARPEN_WORDS, SHIFT_WGSL, SHIFT_WORDS,
-    SOFT_WGSL, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL, VIBRANCE_WORDS,
-    WIPE_WGSL, Wipe,
+    Moved, NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, PATTERN_WGSL, Pattern, RIM_WGSL, RIM_WORDS, SHARPEN_WORDS, SHIFT_WGSL,
+    SHIFT_WORDS, SOFT_WGSL, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL,
+    VIBRANCE_WORDS, WIPE_WGSL, Wipe,
     band_words, bright_words, cast_words, change_words, edges_words, emboss_words, four_words, glass_words,
-    gradient_words, greys_words, hls_words, moved_words, noise_words, pattern_words, sharpen_words, shift_words,
-    steps_words, unmult_words, vibrance_words, wipe_words,
+    gradient_words, greys_words, hls_words, moved_words, noise_words, pattern_words, rim_words, sharpen_words,
+    shift_words, steps_words, unmult_words, vibrance_words, wipe_words,
 };
 use crate::kernels::shared::{LUMA_WGSL, RESAMPLE_PLACE_WGSL, WIDE_WGSL, room, words_buffer};
 
@@ -102,6 +102,8 @@ pub(crate) enum Colour {
     /// The most or the least of it within so far of each pixel
     /// (`disc::disc_words`): fx Simple Choker, and the edge of fx Luma Key.
     Disc(Disc),
+    /// The paper's rim lit (`effects::rim_words`): fx Bevel Edges.
+    Rim([u32; RIM_WORDS]),
     /// How much of a pixel is left by where it lies, that much of it put or
     /// how much alone (`effects::wipe_words`): fx Linear Wipe, Radial Wipe,
     /// Venetian Blinds and Iris Wipe.
@@ -153,6 +155,7 @@ impl Colour {
             23 => ("a turn round a middle", read(words, polar_words, Self::Polar)),
             24 => ("a picture laid by its rows", rows_words(words).map(Self::Rows)),
             25 => ("a disc", disc_words(words).map(Self::Disc)),
+            26 => ("a rim", read(words, rim_words, Self::Rim)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -244,7 +247,7 @@ impl Makes {
 
 /// Every law's kernel: the sources it takes, and what they make. Each law's
 /// place here is [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], Makes); 27] = [
+const KERNELS: [(&[&str], Makes); 28] = [
     (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
     (&[HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
     (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at))")),
@@ -272,6 +275,7 @@ const KERNELS: [(&[&str], Makes); 27] = [
     (&[WIDE_WGSL, ROUND_WGSL, POLAR_WGSL], Laid("polar_at(at)")),
     (&[WIDE_WGSL, ROUND_WGSL, ROWS_WGSL], Laid("rows_at(at)")),
     (&[ROUND_WGSL, DISC_WGSL], Laid("disc_at(at)")),
+    (&[RIM_WGSL], Straight("rim_16(pixel, at)")),
 ];
 
 /// `makes` compiled, a pixel of the picture at a time, from its `sources`.
@@ -358,6 +362,7 @@ impl ColourPass {
             Colour::Polar(of) => (24, &of.words, Some(&of.table[..])),
             Colour::Rows(of) => (25, &of.words, Some(&of.table[..])),
             Colour::Disc(of) => (26, &of.words, Some(&of.table[..])),
+            Colour::Rim(words) => (27, words, None),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
         let more = table.as_ref();

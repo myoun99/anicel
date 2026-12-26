@@ -310,6 +310,10 @@ void main() {
         points: {'lightSource': CanvasPoint(x: -300, y: 500)},
       ),
     ],
+    'a wave lit at its ends': [
+      wave,
+      fx(EffectKind.bevelAlpha, const {'edgeThickness': 40}),
+    ],
     'a bulge of a wave': [
       wave,
       fx(

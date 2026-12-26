@@ -1208,6 +1208,36 @@ void main() {
     });
   });
 
+  test('a bevel is its picture softened as far as its edge is thick, and it '
+      'lit by how that rises', () {
+    List<PaintedEffect> painted(Map<String, double> lanes) => paintedEffectsOf([
+      fx(EffectKind.bevelAlpha, {'lightAngle': 90, ...lanes}),
+    ]);
+    final [height, light] = painted(const {
+      'edgeThickness': 9,
+      'lightColor': 0xFFFF8000 + 0.0,
+      'lightIntensity': 0.5,
+    });
+    expect(height, isA<GaussianBlur>().having((it) => it.sigmaX, 'sigma', 3));
+    final [times, ...rest] = (light as PaintedBevel).words;
+    // The first of a Gaussian of 3 and the one beside it, 1 and 0.9460, of
+    // the 7.5 all of it comes to: 3.86 times.
+    expect(times, closeTo(3.86 * 256, 2));
+    expect(rest, [-4096, 0, 32768, 16448, 0]);
+    // A pixel more than shows is read, and none more is drawn.
+    const box = ui.Rect.fromLTRB(3, 4, 5, 6);
+    expect((light.takes(box), light.past(box)), (box.inflate(1), box));
+    // Thinner than a pixel it is a pixel's, as much fainter.
+    final [thin as GaussianBlur, faint as PaintedBevel] = painted(const {
+      'edgeThickness': 0.25,
+      'lightIntensity': 0.8,
+    });
+    expect(thin.sigmaX, closeTo(1 / 3, 1e-9));
+    expect(faint.words.last, (0.2 * 65536).round());
+    expect(painted(const {'edgeThickness': 0}), isEmpty);
+    expect(painted(const {'lightIntensity': 0}), isEmpty);
+  });
+
   group('Simple Choker', () {
     ResolvedLayerEffect choker(double matte, {double? share}) => fx(
       EffectKind.simpleChoker,

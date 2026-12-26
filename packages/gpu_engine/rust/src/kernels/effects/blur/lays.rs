@@ -1,7 +1,8 @@
 //! How an effect lays what it made of a picture with that picture: a law of
-//! the two pixels that lie at one place, by words of its own alone. No blur,
-//! but kept with them, as a mix is (mix.rs): it reads and stores a pixel as
-//! they do (held.wgsl).
+//! the two pixels that lie at one place — and of what was put, those beside
+//! it too, where it says so ([`Lays::reads`]) —, by words of its own alone.
+//! No blur, but kept with them, as a mix is (mix.rs): it reads and stores a
+//! pixel as they do (held.wgsl).
 //!
 //! A law more is its kernel's file, a variant of [`Lays`], how the app names
 //! it ([`Lays::named`]) and its file among the [`KERNELS`].
@@ -12,8 +13,8 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
 use crate::kernels::effects::{
-    APART_WORDS, GLOW_WORDS, InLab, LINEAR_WGSL, MATTE_WORDS, OKLAB_WGSL, TAKEN_WORDS, apart_words, glow_words,
-    matte_words, taken_words,
+    APART_WORDS, BEVEL_WORDS, GLOW_WORDS, InLab, LINEAR_WGSL, MATTE_WORDS, OKLAB_WGSL, TAKEN_WORDS, apart_words,
+    bevel_words, glow_words, matte_words, taken_words,
 };
 use crate::kernels::shared::words_buffer;
 
@@ -36,6 +37,9 @@ pub(crate) enum Lays {
     Taken([u32; TAKEN_WORDS]),
     /// The picture over what was put, by no words: fx Drop Shadow's shadow.
     Over([u32; 0]),
+    /// The picture lit by how what was put, itself blurred, rises
+    /// (`effects::bevel_words`): fx Bevel Alpha.
+    Bevel([u32; BEVEL_WORDS]),
 }
 
 impl Lays {
@@ -50,9 +54,19 @@ impl Lays {
             2 => ("a carrying on", read(words, apart_words, Self::Apart)),
             3 => ("a taking of colours", read(words, taken_words, Self::Taken)),
             4 => ("a picture over it", read(words, Some, Self::Over)),
+            5 => ("a bevel", read(words, bevel_words, Self::Bevel)),
             _ => return fail(format!("no law {law} that lays")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
+    }
+
+    /// The pixels of what was put that it reads to put `puts`: those, or the
+    /// ones beside them too.
+    pub(crate) fn reads(&self, puts: [i32; 4]) -> [i32; 4] {
+        match self {
+            Self::Bevel(_) => [puts[0] - 1, puts[1] - 1, puts[2] + 1, puts[3] + 1],
+            Self::Glow(_) | Self::Matte(_) | Self::Apart(_) | Self::Taken(_) | Self::Over(_) => puts,
+        }
     }
 
     /// Its place among the [`KERNELS`], its words as its file has them,
@@ -64,6 +78,7 @@ impl Lays {
             Self::Apart(words) => (2, words, None),
             Self::Taken(words) => (3, words, None),
             Self::Over(words) => (4, words, None),
+            Self::Bevel(words) => (5, words, None),
         }
     }
 }
@@ -79,12 +94,13 @@ fn read<const GIVEN: usize, Held>(
 }
 
 /// Every law's file, where it is entered and what it takes beside put.wgsl.
-const KERNELS: [(&str, &str, &[&str]); 5] = [
+const KERNELS: [(&str, &str, &[&str]); 6] = [
     (include_str!("glow.wgsl"), "glow_run", &[LINEAR_WGSL, OKLAB_WGSL]),
     (include_str!("matte.wgsl"), "matte_run", &[]),
     (include_str!("apart.wgsl"), "apart_run", &[]),
     (include_str!("taken.wgsl"), "taken_run", &[]),
     (include_str!("over.wgsl"), "over_run", &[]),
+    (include_str!("bevel.wgsl"), "bevel_run", &[]),
 ];
 
 pub(crate) struct LaysPass(Vec<wgpu::ComputePipeline>);

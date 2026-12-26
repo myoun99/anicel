@@ -36,6 +36,8 @@
 #[cfg(test)]
 mod band_tests;
 #[cfg(test)]
+mod bevel_tests;
+#[cfg(test)]
 mod disc_tests;
 #[cfg(test)]
 mod matte_tests;
@@ -58,6 +60,8 @@ mod pattern_tests;
 mod placed_tests;
 #[cfg(test)]
 mod polar_tests;
+#[cfg(test)]
+mod rim_tests;
 #[cfg(test)]
 mod rows_tests;
 #[cfg(test)]

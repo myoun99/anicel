@@ -19,6 +19,7 @@ import '../core/four_colors.dart';
 import '../core/hls_change.dart';
 import '../core/laid_pattern.dart';
 import '../core/light_band.dart';
+import '../core/lit_rim.dart';
 import '../core/moved_about.dart';
 import '../core/photo_filter.dart';
 import '../core/picture_by_rows.dart';
@@ -32,6 +33,7 @@ import '../core/round_law.dart';
 import '../core/soft_edge.dart';
 import '../core/tiled_wall.dart';
 import '../core/told_by_a_row.dart';
+import '../core/turn_trig.dart';
 import '../core/unmult.dart';
 import '../core/vibrance.dart';
 import '../core/wave_shape.dart';
@@ -515,6 +517,8 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.texturize => _toldPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.radialShadow => _radialShadowPart(effect, paper),
+    EffectKind.bevelAlpha => _bevelPart(effect),
+    EffectKind.bevelEdges => _PixelPart(PaintedRim(effect)),
     EffectKind.matteChoker => _matteChokePart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.linearWipe ||
@@ -1027,6 +1031,27 @@ _PaintPart _radialShadowPart(ResolvedLayerEffect effect, ui.Rect? paper) {
   return _SpatialPart([
     ...made,
     if (!effect.flag('shadowOnly')) PaintedOver(back: made.length),
+  ]);
+}
+
+/// fx Bevel Alpha, where its edges have a thickness: how opaque the picture
+/// is, softened that far, as a height, and the picture lit by how that
+/// rises. No edge is thinner than a pixel, but as much fainter.
+_PaintPart _bevelPart(ResolvedLayerEffect effect) {
+  final thickness = effect.parameter('edgeThickness');
+  if (thickness <= 0) {
+    return const _NoPart();
+  }
+  final height = GaussianBlur.soft(math.max(thickness, 1));
+  return _SpatialPart([
+    height,
+    PaintedBevel(
+      height,
+      degrees: effect.parameter('lightAngle'),
+      argb: effect.color('lightColor'),
+      intensity:
+          effect.parameter('lightIntensity') * math.min(thickness, 1),
+    ),
   ]);
 }
 
@@ -2103,6 +2128,30 @@ final class PaintedBand extends PaintedMatte {
       : (red: pixel.red, green: pixel.green, blue: pixel.blue, alpha: 0);
 }
 
+/// The paper's rim lit ([LitRim], `Colour::Rim`): fx Bevel Edges'.
+final class PaintedRim extends PaintedByPixel {
+  const PaintedRim(this.bevel);
+
+  final ResolvedLayerEffect bevel;
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) => _coloured(
+    pixel,
+    this
+        .on(on.paper.canvasRect)
+        .through(pixel.red, pixel.green, pixel.blue, (x: on.x, y: on.y)),
+  );
+
+  /// It on [paper], in the pixels that lies in.
+  LitRim on(ui.Rect paper) => LitRim.of(
+    paperOnWholePixels(paper),
+    share: bevel.parameter('edgeThickness'),
+    degrees: bevel.parameter('lightAngle'),
+    argb: bevel.color('lightColor'),
+    intensity: bevel.parameter('lightIntensity'),
+  );
+}
+
 /// What an fx wipe leaves of a picture by where on the paper it lies
 /// ([WipeShape], `Colour::Wipe`): [effect]'s Linear Wipe, Radial Wipe,
 /// Venetian Blinds or Iris Wipe.
@@ -2211,6 +2260,46 @@ final class PaintedAsOpaque extends PaintedEffect {
   const PaintedAsOpaque({required this.back});
 
   final int back;
+}
+
+/// The picture lit by how the effect before it — that picture, blurred —
+/// rises towards a light (`Op::Laid`, blur/bevel.wgsl). It draws no pixel
+/// more nor less.
+final class PaintedBevel extends PaintedEffect {
+  /// What [height] blurs lit from [degrees], up at 0 and clockwise, by
+  /// [intensity] of the colour [argb], 0…1: all of it on the first pixel of
+  /// an edge that faces the light squarely, and as much less past that as
+  /// the blur falls off there.
+  PaintedBevel(
+    GaussianBlur height, {
+    required double degrees,
+    required int argb,
+    required double intensity,
+  }) : words = [
+         (256 / _steepest(height)).round(),
+         (-turnSin(degrees) * 4096).round(),
+         (turnCos(degrees) * 4096).round(),
+         for (final channel in const [argbRed, argbGreen, argbBlue])
+           (channel(argb) / 255 * intensity * 65536).round(),
+       ];
+
+  /// How much an edge [height] blurs rises between the two pixels beside its
+  /// first.
+  static double _steepest(GaussianBlur height) {
+    var all = height.weighs(0);
+    for (var far = 1; far <= height.wholeReach.$1; far += 1) {
+      all += 2 * height.weighs(far);
+    }
+    return (height.weighs(0) + height.weighs(1)) / all;
+  }
+
+  /// bevel.wgsl's: how many times, of 256, the way from the light, of 4096,
+  /// and its light, of 65536.
+  final List<int> words;
+
+  /// Those beside each too, whose height it rises from.
+  @override
+  ui.Rect takes(ui.Rect shows) => shows.inflate(1);
 }
 
 /// Each colour of the picture carried on, away from what the effect before
@@ -3071,6 +3160,7 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     PaintedRound() ||
     PaintedAsOpaque() ||
     PaintedApart() ||
+    PaintedBevel() ||
     PaintedTaken() ||
     PaintedCut() ||
     PaintedOver() ||

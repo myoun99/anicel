@@ -3548,6 +3548,9 @@ enum GpuColourLaw {
   /// (`blur/disc.wgsl`): whether the most is wanted, then two words for each
   /// pixel within that, 128 of them the most.
   disc,
+
+  /// The paper's rim lit as four slopes (`rim.wgsl`): 11 words.
+  rim,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before
@@ -3578,6 +3581,10 @@ enum GpuLaysLaw {
   /// The picture over what was put, as fx Drop Shadow's lies over its shadow
   /// (`blur/over.wgsl`): no word.
   over,
+
+  /// The picture lit by how what was put, it blurred, rises towards a light
+  /// (`blur/bevel.wgsl`): 6 words.
+  bevel,
 }
 
 /// A law by which another row's picture tells an effect chain what each pixel

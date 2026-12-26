@@ -135,6 +135,8 @@ void main() {
             EffectKind.unmult,
             EffectKind.mask,
             EffectKind.matteChoker,
+            EffectKind.bevelAlpha,
+            EffectKind.bevelEdges,
             EffectKind.dropShadow,
             EffectKind.radialShadow,
             EffectKind.colorEmboss,

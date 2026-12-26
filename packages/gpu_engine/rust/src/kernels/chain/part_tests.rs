@@ -221,6 +221,11 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
             decal(near),
             Op::Laid { lays: Lays::Apart([3, 9000, 700]), against: back(1) },
         ]),
+        // One pixel round of what was blurred, and no more of the picture.
+        ("a bevel's".into(), vec![
+            decal(near),
+            Op::Laid { lays: Lays::Bevel([300, 2900, -2800i32 as u32, 60000, 30000, 9]), against: back(1) },
+        ]),
         ("a channel blur's".into(), vec![
             decal(near),
             Op::Laid { lays: Lays::Taken([5, -70i32 as u32, 9, 170, 201]), against: back(1) },
