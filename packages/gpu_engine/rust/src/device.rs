@@ -2846,7 +2846,8 @@ fn used(rest: wgpu::Limits) -> wgpu::Limits {
     wgpu::Limits {
         max_bind_groups: 1,
         max_uniform_buffers_per_shader_stage: 2,
-        max_uniform_buffer_binding_size: 88,
+        // compound.wgsl's levels: every API gives 16384 and more.
+        max_uniform_buffer_binding_size: 192,
         max_storage_textures_per_shader_stage: 1,
         max_sampled_textures_per_shader_stage: 1,
         max_samplers_per_shader_stage: 1,
@@ -7321,7 +7322,7 @@ mod tests {
         assert_eq!(
             last_error(),
             "the adapter gives the kernels too little: \
-             max_uniform_buffer_binding_size 80 of 88, \
+             max_uniform_buffer_binding_size 80 of 192, \
              max_compute_invocations_per_workgroup 128 of 256, \
              max_compute_workgroup_size_x 128 of 256",
         );
@@ -7337,7 +7338,7 @@ mod tests {
             ("max_uniform_buffers_per_shader_stage", 2, |most, n| {
                 most.max_uniform_buffers_per_shader_stage = n;
             }),
-            ("max_uniform_buffer_binding_size", 88, |most, n| {
+            ("max_uniform_buffer_binding_size", 192, |most, n| {
                 most.max_uniform_buffer_binding_size = n.into();
             }),
             ("max_storage_textures_per_shader_stage", 1, |most, n| {

@@ -16,6 +16,7 @@ use crate::kernels::effects::blur::extreme::ExtremeWay;
 use crate::kernels::effects::blur::gaussian::Way;
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::median::Median;
+use crate::kernels::effects::blur::told::Told;
 use crate::kernels::effects::blur::ways::Blur;
 use crate::kernels::effects::blur::{Edge, SUBMIT_BUDGET, TileRect};
 use crate::kernels::effects::matrix_words;
@@ -49,6 +50,22 @@ impl Rig {
     }
 }
 
+/// What is handed blurred as far as `row` is bright, by a Gaussian of 11
+/// pixels at the most: halved three times on its way.
+fn blurred_by(row: &Lent) -> Op<'_> {
+    let [left, top, right, bottom] = PAPER.map(|side| side as u32);
+    let told = Told::named(3, &[left, top, right, bottom, 11 << 16, 0]).expect("a law");
+    Op::Told { told, row: Some(MapTiles::Laid(row)) }
+}
+
+/// What the op before it made, mixed with what that was handed by `row`.
+fn mixed_by(row: &Lent) -> Op<'_> {
+    Op::Mix { mix: 30000, against: Against::Back(1), by: Some(MapTiles::Laid(row)) }
+}
+
+/// An op told by a row's tiles.
+type ByARow = for<'a> fn(&'a Lent) -> Op<'a>;
+
 /// A device so slow that a submit holds a few workgroups of a pass — fewer
 /// than lie side by side across [`RECT`], so a row of them is cut too —
 /// puts what one that runs each pass in a submit does: each kernel is told
@@ -61,20 +78,23 @@ fn a_chain_cut_into_submits_puts_what_it_puts_in_one() {
     slow.engine.plugin_pace.set(Pace::new(0.0, budget / (few * a_group))).expect("none known before");
     let decal = || gaussian((2.5, 7), PAPER, Edge::Nothing, PAPER);
     let mixed = vec![decal(), Op::Mix { mix: 30000, against: Against::Back(1), by: None }];
-    let ran = |rig: &Rig, by_a_picture: bool, ops: &[Op]| {
-        let by = Lent::alone(tiles_on(&rig.engine, RECT, |x, y| texel(9, x, y)));
-        let by_it = Op::Mix { mix: 30000, against: Against::Back(1), by: Some(MapTiles::Laid(&by)) };
-        let ops = if by_a_picture { vec![ops[0].clone(), by_it] } else { ops.to_vec() };
+    let ran = |rig: &Rig, last: Option<ByARow>, ops: &[Op]| {
+        let row = Lent::alone(tiles_on(&rig.engine, RECT, |x, y| texel(9, x, y)));
+        let ops: Vec<Op> = ops.iter().cloned().chain(last.map(|last| last(&row))).collect();
         let handed = Lent::alone(tiles_on(&rig.engine, RECT, |x, y| texel(7, x, y)));
         let before = rig.submitted();
         let out = rig.run(&ops, handed, RECT);
         (rig.submitted() - before, read_buffer(&rig.engine, out.buffer()))
     };
-    let more = [("a mix".into(), mixed.clone(), false), ("a mix by a picture".into(), mixed, true)];
+    let more = [
+        ("a mix".into(), mixed, None),
+        ("a mix by a picture".into(), vec![decal()], Some(mixed_by as ByARow)),
+        ("a compound blur".into(), vec![], Some(blurred_by as ByARow)),
+    ];
     // By one edge each: where a pass begins has nothing to do with it.
     let chains = chains().into_iter().filter(|(name, _)| !["Repeat", "Reflect"].iter().any(|edge| name.ends_with(edge)));
-    for (name, ops, by) in chains.map(|(name, ops)| (name, ops, false)).chain(more) {
-        let ((many, cut), (few, whole)) = (ran(&slow, by, &ops), ran(&quick, by, &ops));
+    for (name, ops, last) in chains.map(|(name, ops)| (name, ops, None)).chain(more) {
+        let ((many, cut), (few, whole)) = (ran(&slow, last, &ops), ran(&quick, last, &ops));
         // A median by counts lays, makes each channel and puts in submits
         // of their own, whatever the device's pace.
         let counts = ops.iter().filter(|op| matches!(op, Op::Median(median) if median.reach > 8)).count() as u64;
@@ -142,8 +162,13 @@ fn a_chain_holds_no_more_than_it_is_said_to() {
     let mut said = Vec::new();
     let lens = Op::Lens { picture: PAPER, lens: lens(), map: None };
     let median = Median { paper: PAPER, reach: 140, with_alpha: false };
-    let two = ("one median after another".into(), vec![Op::Median(median), Op::Median(median)]);
-    for (name, ops) in chains().into_iter().chain([two, ("a lens".into(), vec![lens])]) {
+    let row = Lent::alone(tiles_on(&rig.engine, RECT, |x, y| texel(9, x, y)));
+    let more = [
+        ("one median after another".into(), vec![Op::Median(median), Op::Median(median)]),
+        ("a compound blur".into(), vec![blurred_by(&row)]),
+        ("a lens".into(), vec![lens]),
+    ];
+    for (name, ops) in chains().into_iter().chain(more) {
         let holds = Chained { ops: ops.clone(), rect: RECT, held: None }.holds();
         rig.engine.spares.let_go();
         rig.engine.wait().expect("idle");

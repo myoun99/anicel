@@ -182,6 +182,33 @@ void main() {
     }
   });
 
+  // A line of white a pixel wide, blurred by 12: a Gaussian of 4 pixels has a
+  // tenth of it at its middle, 25.4 of 255, and e^(-1/2) of that 4 pixels
+  // off; one of 2 — by a grey of a half — twice as much, 50.9, and e^(-2) of
+  // that there.
+  test('a compound blur lays each pixel by a Gaussian as wide as the row is '
+      'bright there', () async {
+    for (final (row, inverts, middle, off) in const [
+      ([255, 255, 255, 255], 0.0, 25.4, 15.4),
+      ([255, 255, 255, 128], 0.0, 50.8, 6.9),
+      ([128, 128, 128, 255], 0.0, 50.8, 6.9),
+      ([127, 127, 127, 255], 1.0, 50.8, 6.9),
+      ([0, 0, 0, 255], 0.0, 255.0, 0.0),
+      ([255, 255, 255, 255], 1.0, 255.0, 0.0),
+    ]) {
+      final at = await laid(
+        EffectKind.compoundBlur,
+        {'maximumBlur': 12, 'invertBlur': inverts},
+        (x, _) => x == 101 ? const [255, 255, 255, 255] : const [0, 0, 0, 0],
+        (_, _) => row,
+      );
+      for (final (x, value) in [(101, middle), (97, off), (105, off)]) {
+        final made = at(x, 100)[3];
+        expect(made, closeTo(value, 1.6), reason: '$row, $inverts at $x');
+      }
+    }
+  });
+
   // The row is a grey of a level more a pixel: a wipe half through is gone
   // up to the middle of it, and one softened by a fifth from 102 to 153.
   test('a gradient wipe is gone where the row is dark first, over as much of '

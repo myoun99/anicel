@@ -2587,6 +2587,34 @@ void main() {
       );
     });
 
+    test('blurs where it is white as a Gaussian Blur of its Maximum Blur '
+        'does, and as far; and none by none of it', () {
+      ({List<int> words, double reach}) blur(
+        double most, [
+        double inverts = 0,
+      ]) {
+        final plan = by(EffectKind.compoundBlur, {
+          'maximumBlur': most,
+          'invertBlur': inverts,
+        });
+        final past = plan.past(const ui.Rect.fromLTRB(500, 500, 501, 501));
+        return (words: leadOf(plan).law.words, reach: 500 - past.left);
+      }
+
+      // A third of it is its sigma, in 65536ths.
+      expect(blur(20).words, [...sides, 436907, 0]);
+      expect(blur(7.5, 1).words.sublist(4), [163840, 1]);
+      expect(
+        [for (final most in [0.5, 1.0, 20.0, 4000.0]) blur(most).reach],
+        [1, 1, 20, 4000],
+      );
+      for (final most in [0.0, 0.00002]) {
+        expect(
+          by(EffectKind.compoundBlur, {'maximumBlur': most}).preSteps,
+          isEmpty,
+        );
+      }
+    });
   });
 
   group('A pattern', () {

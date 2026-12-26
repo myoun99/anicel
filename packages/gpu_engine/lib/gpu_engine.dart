@@ -3604,6 +3604,9 @@ enum GpuToldLaw {
   /// It lit as a surface as high as the row is bright
   /// (`blur/textured.wgsl`): 7 words, then its light's 257.
   textured,
+
+  /// It blurred as far as the row is bright (`blur/compound.rs`): 6 words.
+  blurred,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C

@@ -2861,6 +2861,38 @@ enum EffectKind {
     category: EffectCategory.blurAndSharpen,
   ),
 
+  /// Compound Blur: each pixel laid by a Gaussian of its own, as wide as
+  /// another row's picture is bright there (`BlurredByARow`), and where that
+  /// is white as [blur]'s Blurriness is. Its names, ranges and first values
+  /// are AE's. Left out: how AE lays a layer of another size, as Displacement
+  /// Map's map.
+  compoundBlur(
+    'compoundBlur',
+    label: 'Compound Blur',
+    parameters: [
+      EffectParameterSpec.layer(id: 'blurLayer', label: 'Blur Layer'),
+      EffectParameterSpec(
+        id: 'maximumBlur',
+        label: 'Maximum Blur',
+        defaultValue: 20,
+        minimum: 0,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(id: 'invertBlur', label: 'Invert Blur'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'maximumBlur',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
+  ),
+
   /// Unsharp Mask: every colour carried on, away from what the picture
   /// blurred is there, by its Amount of what the two are apart
   /// (`PaintedApart`). Its names and ranges are AE's, but its Amount ends at
@@ -4625,7 +4657,7 @@ enum EffectKind {
     displacementMap || gradientWipe || setMatte || texturize => true,
     blackAndWhite || photoFilter || vibrance => true,
     blur || directionalBlur || radialBlur || fastBoxBlur => true,
-    channelBlur || unsharpMask => true,
+    channelBlur || compoundBlur || unsharpMask => true,
     cameraLensBlur || sharpen || colorEmboss || emboss || findEdges => true,
     minimax || mosaic || motionTile => true,
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
@@ -4659,7 +4691,7 @@ enum EffectKind {
     displacementMap || gradientWipe || setMatte || texturize => false,
     blackAndWhite || photoFilter || vibrance => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
-    channelBlur || unsharpMask => false,
+    channelBlur || compoundBlur || unsharpMask => false,
     sharpen || colorEmboss || emboss || findEdges => false,
     minimax || mosaic || motionTile => false,
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
@@ -4678,6 +4710,7 @@ enum EffectKind {
   /// its values — and a camera lens blur does, by its radius alone.
   bool get isToldByARow => switch (this) {
     displacementMap || gradientWipe || setMatte || texturize => true,
+    compoundBlur => true,
     _ => false,
   };
 

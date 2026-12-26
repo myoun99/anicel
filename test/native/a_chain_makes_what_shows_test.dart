@@ -736,8 +736,15 @@ void main() {
       const {'lightDirection': 30},
       layers: {'textureLayer': map},
     );
+    final blurred = fx(
+      EffectKind.compoundBlur,
+      const {'maximumBlur': 30},
+      layers: {'blurLayer': map},
+    );
 
     for (final chain in [
+      [blurred],
+      [wave, blurred, lit, blur],
       [lit],
       [wave, lit, blur],
       [displaced],

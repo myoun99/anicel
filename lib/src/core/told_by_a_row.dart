@@ -1,8 +1,8 @@
 /// LAWS THAT ANOTHER ROW'S PICTURE TELLS: where each pixel of a picture is
 /// read from (Displacement Map), how much of it is left (Set Matte, Gradient
-/// Wipe) or how it is lit (Texturize), by the row's picture there, as the
-/// numbers their kernels in the engine take
-/// (rust/src/kernels/effects/blur/told.rs).
+/// Wipe), how it is lit (Texturize) or how far it is blurred (Compound Blur),
+/// by the row's picture there, as the numbers their kernels in the engine
+/// take (rust/src/kernels/effects/blur/told.rs).
 ///
 /// ⛔Nothing here makes a pixel: the eyedropper reads one of its own row,
 /// which another row's cannot reach.
@@ -30,6 +30,9 @@ sealed class ToldByARow {
 
   /// Whether it shows what is clear, all over the paper.
   bool get showsTheClear => false;
+
+  /// Whether it leaves every pixel as it is, whatever the row's is.
+  bool get changesNothing => false;
 }
 
 /// What a pixel moves by one way, and how far at the most: [by] the row's
@@ -54,8 +57,8 @@ final class DisplacedByARow extends ToldByARow {
   /// it — else what the picture has there does.
   final bool wraps;
 
-  /// Whether it leaves every pixel where it is.
-  bool get staysPut => across.most == 0 && down.most == 0;
+  @override
+  bool get changesNothing => across.most == 0 && down.most == 0;
 
   @override
   List<int> get words => [
@@ -198,4 +201,33 @@ final class TexturedByARow extends ToldByARow {
   /// Every pixel is lit by the eight round it.
   @override
   Rect past(Rect drawn) => drawn.inflate(1);
+}
+
+/// Each pixel laid by a Gaussian of its own, as wide as the row is bright
+/// there (`compound.wgsl`).
+final class BlurredByARow extends ToldByARow {
+  const BlurredByARow(
+    super.paper, {
+    required this.sigma,
+    required this.reach,
+    required this.inverted,
+  });
+
+  /// How wide it is where the row is white — or black, where [inverted] —, in
+  /// pixels, and how far that shows.
+  final double sigma;
+  final double reach;
+  final bool inverted;
+
+  /// 65536ths of a pixel.
+  int get _sigma => (sigma * 65536).round();
+
+  @override
+  bool get changesNothing => _sigma == 0;
+
+  @override
+  List<int> get words => [...sidesOf(paper), _sigma, if (inverted) 1 else 0];
+
+  @override
+  Rect past(Rect drawn) => drawn.inflate(reach.ceilToDouble());
 }

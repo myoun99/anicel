@@ -585,6 +585,13 @@ void main() {
       }, 'ADBE Texturize'),
       [200, 0.3],
     );
+    expect(
+      all(EffectKind.compoundBlur, {
+        'maximumBlur': 7.5,
+        'invertBlur': 1,
+      }, 'ADBE Compound Blur'),
+      [7.5, 1],
+    );
 
     // Each under the number After Effects gives it, those left out skipped.
     for (final (kind, numbers) in const [
@@ -592,7 +599,7 @@ void main() {
       (EffectKind.setMatte, ['0002', '0003', '0005', '0006']),
       (EffectKind.gradientWipe, ['0001', '0002', '0005']),
       (EffectKind.texturize, ['0002', '0003']),
-
+      (EffectKind.compoundBlur, ['0002', '0004']),
     ]) {
       final ae = aeOf(effectOf(kind, {}));
       expect(ae.values.keys, [

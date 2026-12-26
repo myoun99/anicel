@@ -298,7 +298,7 @@ void main() {
           'add-effect-cameraLensBlur',
           'add-effect-fastBoxBlur',
           'add-effect-channelBlur',
-
+          'add-effect-compoundBlur',
           'add-effect-unsharpMask',
           'add-effect-sharpen',
         ],

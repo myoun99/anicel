@@ -123,6 +123,7 @@ void main() {
       {'wipeCompletion': 50, 'wipeSoftness': 60},
     ),
     'a picture lit by itself': (EffectKind.texturize, {}),
+    'a picture blurred by itself': (EffectKind.compoundBlur, {}),
     'a matte choked twice': (EffectKind.matteChoker, {'choke2': 3}),
     'a radial shadow': (EffectKind.radialShadow, {'shadowSoftness': 9}),
     'a bevel': (EffectKind.bevelAlpha, {'edgeThickness': 6}),

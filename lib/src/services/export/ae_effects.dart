@@ -130,6 +130,7 @@ AeEffect? aeEffectOf(
     EffectKind.setMatte => kin.setMatte(),
     EffectKind.gradientWipe => kin.gradientWipe(),
     EffectKind.texturize => kin.texturize(),
+    EffectKind.compoundBlur => kin.compoundBlur(),
     EffectKind.motionTile => kin.motionTile(),
     EffectKind.matteChoker => kin.matteChoker(),
     EffectKind.simpleChoker => kin.simpleChoker(),
@@ -614,6 +615,11 @@ class _AeKin {
   AeEffect texturize() => _ae('ADBE Texturize', {
     '0002': _same('lightDirection'),
     '0003': _same('textureContrast'),
+  });
+
+  AeEffect compoundBlur() => _ae('ADBE Compound Blur', {
+    '0002': _same('maximumBlur'),
+    '0004': _flag('invertBlur'),
   });
 
   AeEffect findEdges() => _ae('ADBE Find Edges', {
