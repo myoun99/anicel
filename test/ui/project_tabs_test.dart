@@ -170,7 +170,7 @@ void main() {
     expect(projects.sessions, [first, second]);
 
     await tapKey(tester, 'project-tab-close-0');
-    await tapKey(tester, 'system-exit-close');
+    await tapKey(tester, 'system-exit-dont-save');
     expect(projects.sessions, [second]);
     expect(identical(workspaceOf(tester).session, second), isTrue);
   });
@@ -788,7 +788,7 @@ void main() {
       findsOneWidget,
     );
     expect(identical(projects.active, first), isTrue, reason: 'its own tab');
-    await tapKey(tester, 'system-exit-close');
+    await tapKey(tester, 'system-exit-dont-save');
     expect(
       find.byKey(const ValueKey<String>('system-exit-dialog')),
       findsOneWidget,

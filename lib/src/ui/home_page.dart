@@ -2611,5 +2611,5 @@ final class _ProjectHooks {
   }
 }
 
-/// R26 #43's four answers live in [UnsavedWorkChoice] now, shared with the
+/// R26 #43's answers live in [UnsavedWorkChoice] now, shared with the
 // window's gate and a tab's close button.

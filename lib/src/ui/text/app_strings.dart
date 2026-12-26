@@ -666,6 +666,7 @@ enum AppStrings {
   String get openedNewerFormat => _s('openedNewerFormat');
   String get closeProjectBody => _s('closeProjectBody');
   String get closeProjectVanishedBody => _s('closeProjectVanishedBody');
+  String get commonDontSave => _s('commonDontSave');
   String get commonSaveAs => _s('commonSaveAs');
 
   /// 「다른 이름으로 저장」 as the row that opens its formats wears it —
@@ -3359,11 +3360,12 @@ enum AppStrings {
         'This project was saved by a newer Anicel. What this version does '
         'not know may not be shown. To keep the file as it is, Save asks '
         'for a new place — what is not shown here is not saved there.',
-    'closeProjectBody': 'Your changes are not saved. Close anyway?',
+    'closeProjectBody': 'Save your changes before closing?',
     'closeProjectVanishedBody':
         "This project's file is gone. Closing now takes the drawings that "
-        'live only inside it. Save As writes what is still open to a new '
-        'file.',
+        'live only inside it. Save writes what is still open back to where '
+        'the file was.',
+    'commonDontSave': 'Don\'t save',
     'commonSaveAs': 'Save as',
     'saveAsTitle': 'Save as',
     'saveProgressRunning': 'Saving…',
@@ -3660,8 +3662,8 @@ enum AppStrings {
     'closeProjectFailedCopyBody':
         'The work this project could not save is only in its failed copy '
         'inside the app, and the failed copy disappears when the program '
-        'closes. To keep it, use Save as, or “Back up failed copy…” in the '
-        'File menu.',
+        'closes. Save tries the file again. To keep the work somewhere else, '
+        'cancel, and use Save as or “Back up failed copy…” in the File menu.',
     'projectFileVanished':
         // 🚨The old wording ended 「…and saving would lose them」. That was a
         // PREDICTION, and it stopped being true on one of the two platforms
@@ -5414,11 +5416,12 @@ enum AppStrings {
         '形式 {saved} のプロジェクトのため開けません（この Anicel が開けるのは形式 {oldest} からです）。',
     'openedNewerFormat':
         '新しいバージョンの Anicel で保存されたプロジェクトです。このバージョンが知らない部分は表示されないことがあります。元のファイルを守るため、保存先は新しく選びます（表示されない部分はそこに保存されません）。',
-    'closeProjectBody': '変更は保存されていません。閉じますか？',
+    'closeProjectBody': '閉じる前に変更を保存しますか？',
     'closeProjectVanishedBody':
         'このプロジェクトのファイルがなくなっています。このまま閉じると、その中にしか'
-        'ない絵も一緒に失われます。「名前を付けて保存」なら、今開いているものを新しい'
-        'ファイルに書き出せます。',
+        'ない絵も一緒に失われます。「保存」すると、今開いているものを元の場所に'
+        '書き直します。',
+    'commonDontSave': '保存しない',
     'commonSaveAs': '名前を付けて保存',
     'saveAsTitle': '名前を付けて保存',
     'saveProgressRunning': '保存中…',
@@ -5725,7 +5728,7 @@ enum AppStrings {
     'failedCopyVanishOnClose': '失敗版はプログラムを閉じると消えます。',
     'failedCopyBackingUp': 'バックアップ中…',
     'closeProjectFailedCopyBody':
-        'このプロジェクトが保存できなかった作業はアプリ内の失敗版にしかなく、失敗版はプログラムを閉じると消えます。残すには「名前を付けて保存」するか、ファイルメニューの「失敗版をバックアップ…」を使ってください。',
+        'このプロジェクトが保存できなかった作業はアプリ内の失敗版にしかなく、失敗版はプログラムを閉じると消えます。「保存」すると同じファイルにもう一度書き込みます。別の場所に残すには「キャンセル」して、ファイルメニューの「名前を付けて保存」か「失敗版をバックアップ…」を使ってください。',
     'projectFileVanished':
         'このプロジェクトのファイルが見つかりません — 削除か移動された可能性があります。ゴミ箱に残っていれば今すぐ戻してください。保存済みの絵はそのファイルの中にしかありません。',
     'unreadCelTitle': '絵を読めませんでした',
@@ -8371,11 +8374,11 @@ enum AppStrings {
         '형식 {saved}의 프로젝트라서 열 수 없습니다(이 Anicel 은 형식 {oldest}부터 엽니다).',
     'openedNewerFormat':
         '더 새 버전의 Anicel 로 저장된 프로젝트입니다. 이 버전이 모르는 부분은 보이지 않을 수 있습니다. 원래 파일을 지키려고 저장할 곳을 새로 묻습니다(보이지 않는 부분은 거기 저장되지 않습니다).',
-    'closeProjectBody': '변경 사항이 저장되지 않았습니다. 그래도 닫을까요?',
+    'closeProjectBody': '닫기 전에 변경 사항을 저장할까요?',
     'closeProjectVanishedBody':
         '이 프로젝트의 파일이 사라졌습니다. 지금 닫으면 그 안에만 있던 그림도 함께 '
-        '사라집니다. 「다른 이름으로 저장」하면 지금 열려 있는 것을 새 파일로 '
-        '옮길 수 있습니다.',
+        '사라집니다. 「저장」하면 지금 열려 있는 것을 원래 자리에 다시 씁니다.',
+    'commonDontSave': '저장 안 함',
     'commonSaveAs': '다른 이름으로 저장',
     'saveAsTitle': '다른 이름으로 저장',
     'saveProgressRunning': '저장 중…',
@@ -8678,7 +8681,7 @@ enum AppStrings {
     'failedCopyVanishOnClose': '실패본은 프로그램을 닫으면 사라집니다.',
     'failedCopyBackingUp': '백업 중…',
     'closeProjectFailedCopyBody':
-        '이 프로젝트가 저장하지 못한 작업은 앱 안의 실패본에만 있고, 실패본은 프로그램을 닫으면 사라집니다. 남기려면 「다른 이름으로 저장」하거나 파일 메뉴의 「실패본 백업…」을 쓰세요.',
+        '이 프로젝트가 저장하지 못한 작업은 앱 안의 실패본에만 있고, 실패본은 프로그램을 닫으면 사라집니다. 「저장」하면 같은 파일에 다시 써 봅니다. 다른 곳에 남기려면 「취소」하고 파일 메뉴의 「다른 이름으로 저장」이나 「실패본 백업…」을 쓰세요.',
     'projectFileVanished':
         '이 프로젝트의 파일이 사라졌습니다 — 지워졌거나 옮겨졌습니다. 휴지통에 아직 있다면 지금 되살리세요. 이미 저장했던 그림들은 그 파일 안에만 있습니다.',
     // 🗣️유저 2026-11-11 (gpu-canonical-store-Q14) chose this sentence as
@@ -11362,11 +11365,12 @@ enum AppStrings {
     'openedNewerFormat':
         'Ce projet a été enregistré par une version plus récente d’Anicel. Ce que cette version ne connaît pas peut ne pas s’afficher. Pour préserver le fichier, Enregistrer demande un nouvel emplacement — ce qui n’est pas affiché ici n’y sera pas enregistré.',
     'closeProjectBody':
-        'Vos modifications ne sont pas enregistrées. Fermer quand même ?',
+        'Enregistrer vos modifications avant de fermer ?',
     'closeProjectVanishedBody':
         'Le fichier de ce projet a disparu. Fermer maintenant emporte les '
-        "dessins qui n'existent que dedans. « Enregistrer sous » écrit dans "
-        'un nouveau fichier ce qui est encore ouvert.',
+        "dessins qui n'existent que dedans. « Enregistrer » réécrit ce qui "
+        "est encore ouvert à l'emplacement du fichier.",
+    'commonDontSave': 'Ne pas enregistrer',
     'commonSaveAs': 'Enregistrer sous',
     'saveAsTitle': 'Enregistrer sous',
     'saveProgressRunning': 'Enregistrement…',
@@ -11702,7 +11706,8 @@ enum AppStrings {
     'closeProjectFailedCopyBody':
         "Le travail que ce projet n'a pas pu enregistrer n'existe que dans "
         "sa copie d'échec à l'intérieur de l'app, et elle disparaît à la "
-        'fermeture du programme. Pour le garder, utilisez « Enregistrer '
+        'fermeture du programme. « Enregistrer » réessaie le même fichier. '
+        'Pour le garder ailleurs, annulez, puis utilisez « Enregistrer '
         "sous » ou « Sauvegarder la copie d'échec… » dans le menu Fichier.",
     'projectFileVanished':
         "Le fichier de ce projet n'est plus là — supprimé ou déplacé. "
@@ -14569,10 +14574,11 @@ enum AppStrings {
         '此项目为格式 {saved}，无法打开（此 Anicel 从格式 {oldest} 起才能打开）。',
     'openedNewerFormat':
         '此项目由更新版本的 Anicel 保存。此版本不认识的部分可能不会显示。为保护原文件，保存时会询问新的位置（此处未显示的部分不会保存到那里）。',
-    'closeProjectBody': '你的更改尚未保存。仍要关闭吗？',
+    'closeProjectBody': '关闭前要保存更改吗？',
     'closeProjectVanishedBody':
         '此项目的文件已不在。现在关闭会一并失去只存在于该文件中的画稿。'
-        '使用「另存为」可将当前仍打开的内容写入新文件。',
+        '选择「保存」会将当前仍打开的内容重新写回原位置。',
+    'commonDontSave': '不保存',
     'commonSaveAs': '另存为',
     'saveAsTitle': '另存为',
     'saveProgressRunning': '正在保存…',
@@ -14850,7 +14856,7 @@ enum AppStrings {
     'failedCopyVanishOnClose': '程序关闭后失败副本会消失。',
     'failedCopyBackingUp': '正在备份…',
     'closeProjectFailedCopyBody':
-        '此项目未能保存的工作只存在于应用内的失败副本中，程序关闭后失败副本会消失。如需保留，请使用“另存为”，或文件菜单中的“备份失败副本…”。',
+        '此项目未能保存的工作只存在于应用内的失败副本中，程序关闭后失败副本会消失。选择“保存”会再次写入同一文件。如需保留到别处，请先取消，再使用文件菜单中的“另存为”或“备份失败副本…”。',
     'projectFileVanished':
         '此项目的文件已不在原处 — 可能被删除或移动了。若还能从回收站恢复，请现在恢复：已保存过的画面只存在于该文件中。',
     'unreadCelTitle': '无法读取画面',
@@ -17417,9 +17423,10 @@ enum AppStrings {
         '此專案為格式 {saved}，無法開啟（此 Anicel 從格式 {oldest} 起才能開啟）。',
     'openedNewerFormat':
         '此專案由較新版本的 Anicel 儲存。此版本不認得的部分可能不會顯示。為保護原檔案，儲存時會詢問新的位置（此處未顯示的部分不會儲存到那裡）。',
-    'closeProjectBody': '您的變更尚未儲存。仍要關閉嗎？',
+    'closeProjectBody': '關閉前要儲存變更嗎？',
     'closeProjectVanishedBody':
-        '此專案的檔案已經不在。現在關閉會一併失去只存在於該檔案中的畫稿。使用「另存新檔」可將目前仍開啟的內容寫入新檔案。',
+        '此專案的檔案已經不在。現在關閉會一併失去只存在於該檔案中的畫稿。選擇「儲存」會將目前仍開啟的內容重新寫回原位置。',
+    'commonDontSave': '不儲存',
     'commonSaveAs': '另存新檔',
     'saveAsTitle': '另存新檔',
     'saveProgressRunning': '正在儲存…',
@@ -17670,7 +17677,7 @@ enum AppStrings {
     'failedCopyVanishOnClose': '程式關閉後失敗副本會消失。',
     'failedCopyBackingUp': '正在備份…',
     'closeProjectFailedCopyBody':
-        '此專案未能儲存的工作只存在於應用程式內的失敗副本中，程式關閉後失敗副本會消失。如需保留，請使用「另存新檔」，或檔案選單中的「備份失敗副本…」。',
+        '此專案未能儲存的工作只存在於應用程式內的失敗副本中，程式關閉後失敗副本會消失。選擇「儲存」會再次寫入同一檔案。如需保留到別處，請先取消，再使用檔案選單中的「另存新檔」或「備份失敗副本…」。',
     'projectFileVanished':
         '此專案的檔案已不在原處 — 可能被刪除或移動了。若還能從資源回收筒還原，請現在還原：已儲存過的畫面只存在於該檔案中。',
     'unreadCelTitle': '無法讀取畫面',

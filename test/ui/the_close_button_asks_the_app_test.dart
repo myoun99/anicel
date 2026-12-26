@@ -104,14 +104,18 @@ void main() {
     expect(find.byType(HomePage), findsOneWidget);
   });
 
-  testWidgets('an EDITED project: Close lets the window go', (tester) async {
+  testWidgets('an EDITED project: 「저장 안 함」 lets the window go', (
+    tester,
+  ) async {
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pump();
     await makeDirty(tester);
 
     final answer = askAsTheRunnerDoes(tester);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('system-exit-close')));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('system-exit-dont-save')),
+    );
     await tester.pumpAndSettle();
 
     expect(answer(), contains(literal('kAppSaidExit')));

@@ -258,6 +258,7 @@ void main() {
     'openedNewerFormat': (s) => s.openedNewerFormat,
     'closeProjectBody': (s) => s.closeProjectBody,
     'closeProjectVanishedBody': (s) => s.closeProjectVanishedBody,
+    'commonDontSave': (s) => s.commonDontSave,
     'commonSaveAs': (s) => s.commonSaveAs,
     'saveAsTitle': (s) => s.saveAsTitle,
     'saveProgressRunning': (s) => s.saveProgressRunning,

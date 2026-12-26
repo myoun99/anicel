@@ -1647,7 +1647,7 @@ Future<ProjectPick?> _pickScopedSaveTarget(
 }
 
 /// What a dirty session's user chose at the gate.
-enum UnsavedWorkChoice { cancel, saveAs, save, discard }
+enum UnsavedWorkChoice { save, discard, cancel }
 
 /// The one question both doors ask before a dirty session is torn down.
 ///
@@ -1700,8 +1700,8 @@ Future<bool> ensureUnsavedWorkSettled(
       title: strings.closeProjectTitle,
       titleIcon: Icons.logout_outlined,
       // A vanished file wins the wording even when there are unsaved
-      // edits too: 「your changes are not saved」 describes a loss the four
-      // buttons can undo, and this one they mostly cannot. A failed copy
+      // edits too: 「save your changes?」 describes a loss the buttons can
+      // undo, and this one they mostly cannot. A failed copy
       // comes next: the work is somewhere, but only until the program
       // closes (유저 2026-09-23: 「이 실패본은 프로그램 닫으면 사라진다고
       // 안내」).
@@ -1710,17 +1710,11 @@ Future<bool> ensureUnsavedWorkSettled(
           : session.projectFile.failedCopy != null
           ? strings.closeProjectFailedCopyBody
           : strings.closeProjectBody,
+      // 🗣️F-752 (유저 2026-12-26): 「다른프로툴처럼 저장/저장안함/취소 로
+      // 하고싶은데 … 다른이름으로저장이 사라짐. 이거는 애초에 필요없어보임」 —
+      // three answers, in that order. ⛔Not the app's own, its yes last
+      // ([AppConfirmDialog.actions]): this one is asked for as the others'.
       actions: [
-        AppWindowAction(
-          label: strings.commonCancel,
-          actionKey: const ValueKey<String>('system-exit-cancel'),
-          onPressed: () => Navigator.of(context).pop(UnsavedWorkChoice.cancel),
-        ),
-        AppWindowAction(
-          label: strings.commonSaveAs,
-          actionKey: const ValueKey<String>('system-exit-save-as'),
-          onPressed: () => Navigator.of(context).pop(UnsavedWorkChoice.saveAs),
-        ),
         // 🗣️F-479-Q2 (유저 2026-10-27): 「닫기 창은 「저장」을 강조 버튼으로 —
         // Enter = 저장하고 닫기」 — the accent is on the answer that keeps the
         // work, so the window opens on it: a stray Enter saves once more and
@@ -1737,10 +1731,15 @@ Future<bool> ensureUnsavedWorkSettled(
         // the button this window opens on (F-479-Q1) — a stray Enter from
         // losing what the window exists to keep.
         AppWindowAction(
-          label: strings.commonClose,
-          actionKey: const ValueKey<String>('system-exit-close'),
+          label: strings.commonDontSave,
+          actionKey: const ValueKey<String>('system-exit-dont-save'),
           emphasis: AppWindowActionEmphasis.danger,
           onPressed: () => Navigator.of(context).pop(UnsavedWorkChoice.discard),
+        ),
+        AppWindowAction(
+          label: strings.commonCancel,
+          actionKey: const ValueKey<String>('system-exit-cancel'),
+          onPressed: () => Navigator.of(context).pop(UnsavedWorkChoice.cancel),
         ),
       ],
     ),
@@ -1756,19 +1755,19 @@ Future<bool> ensureUnsavedWorkSettled(
       session.projectFile.discardUnsavedWork();
       return true;
     case UnsavedWorkChoice.save:
-    case UnsavedWorkChoice.saveAs:
       if (!context.mounted) {
         return false;
       }
-      // The File menu's own saves do the work (one writer, one picker); a
-      // save that fails or a cancelled picker leaves the project dirty, so
-      // the tear-down is called off.
-      if (choice == UnsavedWorkChoice.saveAs) {
-        await promptSaveProjectAs(context, session);
-      } else {
-        await saveProject(context, session);
-      }
-      return !session.projectFile.hasUnsavedChanges;
+      // The File menu's own Save does the work (one writer, one picker) —
+      // asking where, for a project with no place. A save that fails or a
+      // cancelled picker leaves the work as it was, so the tear-down is
+      // called off.
+      //
+      // ⛔Asked as the gate asks, and not of the edits alone: a project with
+      // none and its file gone answered 「nothing unsaved」 to a save that
+      // had failed, and closed on the only copy of its drawings (12-26).
+      await saveProject(context, session);
+      return !session.projectFile.wouldLoseWork();
   }
 }
 
