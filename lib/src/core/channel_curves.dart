@@ -4,12 +4,13 @@
 /// tables the engine and the eyedropper read.
 ///
 /// 🔬Read off After Effects 2027 (검증 2026-12-23, 256 greys or 32,768
-/// colours a case, on eleven-colour-effects-join-the-fx-list): within 0.03
-/// of 255 of its Exposure and 0.3 of its Color Balance; its
-/// Gamma/Pedestal/Gain rounds to bytes, which is not followed.
+/// colours a case, on eleven-colour-effects-join-the-fx-list): within 0.3 of
+/// 255 of its Color Balance; its Gamma/Pedestal/Gain rounds to bytes, which
+/// is not followed. An Exposure is no reading of it.
 library;
 
 import 'alike_maths.dart';
+import 'light_table.dart' show srgbLight, srgbValue;
 
 /// What a channel's value comes out as.
 typedef ChannelCurve = double Function(double value);
@@ -32,11 +33,10 @@ final class ToneCurve {
       : middle + (highlight - middle) * (2 * value - 1);
 }
 
-/// After Effects' Exposure over one channel: its light made two to the
-/// [exposure] times as much, [offset] more, and bent by [gamma].
+/// An exposure over one channel: its light made two to the [exposure] times
+/// as much — a photograph's stops —, [offset] more, and bent by [gamma].
 ///
-/// Its light is the channel to the power of 2.4 — a plain power, not sRGB's
-/// curve — and what is below nothing is nothing.
+/// Its light is sRGB's ([srgbLight]), and what is below nothing is nothing.
 final class ExposureCurve {
   const ExposureCurve({
     required this.exposure,
@@ -53,12 +53,14 @@ final class ExposureCurve {
   /// (AE's Bypass Linear Light Conversion).
   final bool inLight;
 
-  static const double _lightPower = 2.4;
-
   double of(double value) {
-    final power = inLight ? _lightPower : 1.0;
-    final light = alikePower(value, power) * alikePower(2, exposure) + offset;
-    return light <= 0 ? 0 : alikePower(light, 1 / (gamma * power));
+    final light = inLight ? srgbLight(value) : value;
+    final put = light * alikePower(2, exposure) + offset;
+    if (put <= 0) {
+      return 0;
+    }
+    final bent = alikePower(put, 1 / gamma);
+    return inLight ? srgbValue(bent) : bent;
   }
 }
 

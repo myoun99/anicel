@@ -1,12 +1,9 @@
-/// A COLOUR SEEN THROUGH A COLOURED GLASS — After Effects' Photo Filter: of
-/// the light a colour is, what the glass lets through.
+/// A COLOUR SEEN THROUGH A COLOURED GLASS — fx Photo Filter: of the light a
+/// colour is, what the glass lets through.
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-23, its twenty filters and one
-/// of its own, on eleven-colour-effects-join-the-fx-list): a value's 2.4th
-/// power is its light, and a glass takes from light's X, Y and Z by what it
-/// lets through of white's. Where one leaves a channel past white, it is cut
-/// there before the brightness is kept (four of them so, 2026-12-23, on
-/// what-reads-round-a-pixel-joins-the-fx-list).
+/// A glass takes from light's X, Y and Z by what it lets through of white's.
+/// Where one leaves a channel past white, it is cut there before the
+/// brightness is kept.
 library;
 
 import 'dart:math' as math;
@@ -109,7 +106,7 @@ final class PhotoFilter implements PixelLaw {
 
   PhotoFilter._(this.words);
 
-  static final LightTable _light = LightTable.power;
+  static final LightTable _light = LightTable.srgb;
 
   @override
   final List<int> words;

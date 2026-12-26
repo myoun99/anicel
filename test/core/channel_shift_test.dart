@@ -52,7 +52,7 @@ void main() {
         green: ChannelSource.lightness,
         blue: ChannelSource.saturation,
       ),
-      (red: 18970, green: 25000, blue: 22889, alpha: 300),
+      (red: 16378, green: 25000, blue: 22889, alpha: 300),
     );
     expect(
       through(

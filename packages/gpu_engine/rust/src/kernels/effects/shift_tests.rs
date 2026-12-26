@@ -47,13 +47,13 @@ fn each_channel_is_the_one_it_is_taken_from() {
     assert_eq!(one([ALPHA, FULL_ON, FULL_OFF, BLUE], pixel), [FULL, 0, 20000, 300]);
 }
 
-/// 40000, 10000 and 10000 are as bright as 18970, as light as 25000, and
+/// 40000, 10000 and 10000 are as bright as 16378, as light as 25000, and
 /// 30000 apart where they could be 50000: 22888.5 of 65535. A green's hue
 /// is a third of the way round, and red's from the blue side all but all.
 #[test]
 fn a_channel_may_be_what_the_colour_is_as_a_whole() {
     let brick = [40000, 10000, 10000, 300];
-    assert_eq!(one([ALPHA, LUMINANCE, LIGHTNESS, SATURATION], brick), [18970, 25000, 22889, 300]);
+    assert_eq!(one([ALPHA, LUMINANCE, LIGHTNESS, SATURATION], brick), [16378, 25000, 22889, 300]);
     assert_eq!(one([HUE, RED, GREEN, BLUE], brick)[3], 0);
     assert_eq!(one([HUE, RED, GREEN, BLUE], [10000, 40000, 10000, 300])[3], 21845);
     assert_eq!(one([HUE, RED, GREEN, BLUE], [FULL, 0, 1, 300])[3], FULL);
@@ -65,7 +65,7 @@ fn a_clear_pixel_is_black_and_shows_where_it_may() {
     let clear = [500, 600, 700, 0];
     let shown = |shows| [on[0], on[1], on[2], on[3], shows];
     let got = through(&[(shown(1), clear), (shown(0), clear), (shown(0), [500, 600, 700, 1])]);
-    assert_eq!(got, [[FULL, 0, 0, FULL], [0; 4], [FULL, 600, 582, FULL]]);
+    assert_eq!(got, [[FULL, 0, 0, FULL], [0; 4], [FULL, 600, 586, FULL]]);
 }
 
 #[test]

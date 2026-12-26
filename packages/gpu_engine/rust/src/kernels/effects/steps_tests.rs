@@ -30,12 +30,12 @@ fn whitest(from: u32) -> impl Fn(Pixel) -> Pixel {
     move |pixel| one([0, from], pixel)
 }
 
-/// Red is as bright as 0.299 of white, 19595, green as 38469 and blue as
-/// 7471.
+/// Red is as bright as 0.2126 of white, 13933, green as 46871 and blue as
+/// 4732.
 #[test]
 fn as_bright_as_it_says_is_white_and_all_else_black() {
     let (white, black) = ([FULL, FULL, FULL, 300], [0, 0, 0, 300]);
-    for (pixel, bright) in [([FULL, 0, 0, 300], 19595), ([0, FULL, 0, 300], 38469), ([0, 0, FULL, 300], 7471)] {
+    for (pixel, bright) in [([FULL, 0, 0, 300], 13933), ([0, FULL, 0, 300], 46871), ([0, 0, FULL, 300], 4732)] {
         assert_eq!(whitest(bright)(pixel), white, "{pixel:?}");
         assert_eq!(whitest(bright + 1)(pixel), black, "{pixel:?}");
     }

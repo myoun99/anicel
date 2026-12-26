@@ -273,6 +273,9 @@ fn a_choice_by_three_is_the_way_across_its_shares() {
     }
     let itself = chosen(by_three([32768, 0, 6, 6, 6]), &[RED, [FULL, 0, 4000, 1]]);
     assert_eq!(itself, [FULL, 0], "no tolerance to speak of: itself alone");
+    // Black lies at none of all three, to the bit.
+    let none = change(BY_THREE, [0; 4], [32768, 0, 0, 0, 0], AS_IT_IS);
+    assert_eq!(chosen(none, &[BLACK, [257, 257, 257, FULL]]), [FULL, 0], "no tolerance: itself still");
 }
 
 /// Half chosen, a colour made black is half as light a red.

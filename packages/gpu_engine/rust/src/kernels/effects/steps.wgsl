@@ -34,5 +34,5 @@ fn steps_16(pixel: vec4<u32>) -> vec4<u32> {
       pixel.w,
     );
   }
-  return vec4<u32>(vec3<u32>(select(0u, 65535u, luma_601(pixel.xyz) >= level)), pixel.w);
+  return vec4<u32>(vec3<u32>(select(0u, 65535u, luma(pixel.xyz) >= level)), pixel.w);
 }
