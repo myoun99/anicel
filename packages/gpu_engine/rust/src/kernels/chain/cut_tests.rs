@@ -153,7 +153,7 @@ fn a_chain_holds_no_more_than_it_is_said_to() {
         assert!(took * 20 <= holds * TILE_BYTES * 21, "{name}: {took} bytes, said to hold {holds} tiles");
         said.push(holds / RECT.tiles());
     }
-    let each = [4, 6, 7, 6, 6, 6, 9, 2, 74, 5, 7, 7, 7, 6, 7, 7, 7, 7, 7, 8, 9, 6, 6];
+    let each = [4, 6, 7, 6, 6, 6, 9, 2, 74, 5, 7, 7, 7, 5, 7, 7, 7, 7, 7, 8, 9, 6, 6];
     assert_eq!(said[..23], each, "for each tile, by chain");
     assert_eq!(said.last(), Some(&10), "a lens");
     let one = Chained { ops: vec![Op::Colour(Colour::Matrix([0; 20]))], rect: RECT, held: None };

@@ -38,6 +38,7 @@ pub(crate) mod extreme;
 pub(crate) mod gaussian;
 pub(crate) mod iris;
 pub(crate) mod lays;
+pub(crate) mod disc;
 pub(crate) mod lens;
 pub(crate) mod line;
 pub(crate) mod median;

@@ -19,6 +19,7 @@ use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::median::Median;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::told::Told;
+use super::disc_tests::disc;
 use super::glow_tests::{bright, screened};
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
 use crate::kernels::effects::change_tests::srgb_light;
@@ -188,17 +189,21 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
         ("a move between two others".into(), vec![decal(near), Op::Colour(moved()), decal(near)]),
         ("a glow's".into(), vec![shines(), decal(near), screened(2)]),
         ("a shadow's".into(), vec![cast, decal(near), Op::Laid { lays: Lays::Over([]), against: back(2) }]),
-        ("a choker's".into(), vec![decal(near), Op::Laid { lays: Lays::Matte([40, 200, 0]), against: back(1) }]),
+        ("a choker's".into(), vec![
+            disc(0, &[([0, 0], 30000), ([-2, 0], 0), ([0, 11], 35536)]),
+            disc(0, &[([0, 0], 0), ([37, -24], 65536)]),
+            Op::Laid { lays: Lays::Matte([0]), against: back(2) },
+        ]),
         ("a feathered wipe's".into(), vec![
             Op::Colour(wipe(true)),
             decal(near),
-            Op::Laid { lays: Lays::Matte([0, 255, 1]), against: back(2) },
+            Op::Laid { lays: Lays::Matte([1]), against: back(2) },
         ]),
         ("a wipe between two others".into(), vec![decal(near), Op::Colour(wipe(false)), decal(near)]),
         ("a softened light's".into(), vec![
             Op::Colour(band(true)),
             decal(near),
-            Op::Laid { lays: Lays::Matte([0, 255, 1]), against: back(2) },
+            Op::Laid { lays: Lays::Matte([1]), against: back(2) },
         ]),
         ("a light between two others".into(), vec![decal(near), Op::Colour(band(false)), decal(near)]),
         ("one mixed with what the chain was handed".into(), vec![

@@ -3208,8 +3208,10 @@ enum EffectKind {
   ),
 
   /// AE's Simple Choker: the picture shrunk by Choke Matte, or grown where
-  /// it is under 0 — by what its blurred alpha makes between two levels
-  /// (`SimpleChoke`, which has why there is no View).
+  /// it is under 0, by as many pixels (`RoundLaw.spread`).
+  ///
+  /// ⏳Its View is not here: the matte in white on black in place of the
+  /// picture, for looking at while it is set.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」. Its names and first value are AE's.
@@ -3223,6 +3225,7 @@ enum EffectKind {
         defaultValue: 0,
         minimum: -100,
         maximum: 100,
+        unit: EffectParameterUnit.pixels,
       ),
     ],
     spreadsPixels: true,

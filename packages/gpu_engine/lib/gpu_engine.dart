@@ -3542,6 +3542,11 @@ enum GpuColourLaw {
   /// It laid a row at a time (`blur/rows.wgsl`): 9 words, then six for each
   /// of the two runs of each row.
   rows,
+
+  /// The most or the least of it within so far of each pixel
+  /// (`blur/disc.wgsl`): whether the most is wanted, then two words for each
+  /// pixel within that, 128 of them the most.
+  disc,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before
@@ -3555,9 +3560,8 @@ enum GpuLaysLaw {
   /// words, then OKLab's 514 (`oklab.wgsl`).
   glow,
 
-  /// The picture as opaque as what was put lies between two levels, of 255 —
-  /// clear at the first, opaque at the second —, or, where the third is 1,
-  /// that much of as opaque as it is (`blur/matte.wgsl`): 3 words.
+  /// The picture as opaque as what was put, or, where its word is 1, that
+  /// much of as opaque as it is (`blur/matte.wgsl`): 1 word.
   matte,
 
   /// The picture carried on away from what was put, it blurred, so many

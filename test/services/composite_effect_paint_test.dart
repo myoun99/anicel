@@ -1127,8 +1127,8 @@ void main() {
       {'chokeMatte': matte, 'effectOpacity': ?share},
     );
 
-    test('is the picture blurred, and what that makes of it — mixed, at a '
-        'share, with what the blur was handed', () {
+    test('is a disc grown by another, and the picture as opaque as that — '
+        'mixed, at a share, with what the first was handed', () {
       final painted = paintedEffectsOf([
         colour(brightness: 20),
         choker(-5, share: 40),
@@ -1136,29 +1136,40 @@ void main() {
       ]);
       expect(painted, [
         isA<PaintedColour>(),
-        isA<GaussianBlur>()
-            .having((blur) => blur.edge, 'edge', BlurEdge.black)
-            .having((blur) => blur.sigmaX, 'sigmaX', closeTo(1.88755, 1e-4))
-            .having((blur) => blur.sigmaY, 'sigmaY', closeTo(1.88755, 1e-4)),
-        isA<PaintedChoke>()
-            .having((each) => each.choke.low, 'low', 12)
-            .having((each) => each.choke.high, 'high', 51),
+        for (final reach in [2, 3])
+          isA<PaintedRound>()
+              .having((each) => each.law.kind, 'kind', RoundLawKind.disc)
+              .having((each) => each.law.words.first, 'grows', 1)
+              .having((each) => each.law.right, 'right', reach)
+              .having((each) => each.law.down, 'down', reach),
+        isA<PaintedAsOpaque>().having((each) => each.back, 'back', 2),
         isA<PaintedMix>()
             .having((mix) => mix.share, 'share', 0.4)
-            .having((mix) => mix.back, 'back', 2),
+            .having((mix) => mix.back, 'back', 3),
         isA<PaintedColour>(),
       ]);
       expect(planOf([choker(-5)]).finalEffects, hasLength(1));
-      expect(planOf([choker(-5)]).outsetPixels, const EdgeInsets.all(6));
+      expect(planOf([choker(-5)]).outsetPixels, const EdgeInsets.all(5));
       expect(resolveColorOnlyMatrix([choker(-5)]), isNull);
     });
 
-    test('of nothing is none, nor of too little to blur by', () {
+    test('over nothing shrinks it, and of nothing is none', () {
+      final shrunk = paintedEffectsOf([choker(1)]).first as PaintedRound;
+      expect(shrunk.law.words.first, 0);
       expect(choker(0).isNoOp, isTrue);
-      expect(choker(-0.01).isNoOp, isFalse);
-      expect(paintedEffectsOf([choker(-0.01)]), isEmpty);
-      expect(planOf([choker(0.01)]).outsetPixels, EdgeInsets.zero);
+      expect(paintedEffectsOf([choker(0)]), isEmpty);
     });
+  });
+
+  // The two go by one law, so a key's edge goes as far as a choke's.
+  test('a luma key is thinned by what a choke is', () {
+    List<int> firstWords(EffectKind kind, String lane) => paintedEffectsOf([
+      fx(kind, {lane: 2.5}),
+    ]).whereType<PaintedRound>().single.law.words;
+    expect(
+      firstWords(EffectKind.lumaKey, 'lumaThin'),
+      firstWords(EffectKind.simpleChoker, 'chokeMatte'),
+    );
   });
 
   // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — an effect's opacity
@@ -1287,7 +1298,7 @@ void main() {
             reachY,
             edge,
           ),
-          PaintedChoke(:final choke) => (choke.low, choke.high),
+          PaintedAsOpaque(:final back) => back,
           PaintedTaken(:final colours, :final onThePaper) => (
             colours: colours,
             onThePaper: onThePaper,
@@ -1309,7 +1320,7 @@ void main() {
       ]);
       expect(laidBy(painted), [
         (20.0, 20.0, BlurEdge.black),
-        (0, 255),
+        1,
         of10,
         (colours: 5, onThePaper: false),
         (2.0, 2.0, BlurEdge.black),
@@ -1324,7 +1335,7 @@ void main() {
         of10,
         (colours: 4, onThePaper: false),
       ]);
-      expect(of(const {'alphaBlurriness': 10}), [of10, (0, 255)]);
+      expect(of(const {'alphaBlurriness': 10}), [of10, 1]);
       expect(of(const {}), isEmpty);
       expect(of(const {'blurDimensions': 1}), isEmpty);
       expect(

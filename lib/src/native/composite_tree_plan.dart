@@ -38,11 +38,11 @@ import '../services/composite_effect_paint.dart'
         MosaicEffect,
         MovedEffect,
         PaintedApart,
+        PaintedAsOpaque,
         PaintedBand,
         PaintedBright,
         PaintedByPixel,
         PaintedCast,
-        PaintedChoke,
         PaintedColour,
         PaintedCut,
         PaintedEffect,
@@ -1319,12 +1319,8 @@ class _TreePlan {
       [if (law.holdsThePaper) ..._paperWords, ...law.words],
     ),
 
-    PaintedChoke(:final choke) => (chain) => plan.chainLays(
-      chain,
-      GpuLaysLaw.matte,
-      [choke.low, choke.high, 0],
-      back: 1,
-    ),
+    PaintedAsOpaque(:final back) => (chain) =>
+        plan.chainLays(chain, GpuLaysLaw.matte, const [0], back: back),
     PaintedApart(:final words) => (chain) =>
         plan.chainLays(chain, GpuLaysLaw.apart, words, back: 1),
     PaintedTaken(:final colours, :final onThePaper) => (chain) =>
@@ -1337,7 +1333,7 @@ class _TreePlan {
       plan.chainColour(chain, law, words);
     },
     PaintedCut(:final back) => (chain) =>
-        plan.chainLays(chain, GpuLaysLaw.matte, const [0, 255, 1], back: back),
+        plan.chainLays(chain, GpuLaysLaw.matte, const [1], back: back),
     PaintedGlow(:final operation, :final light, :final back) => (chain) =>
         plan.chainLays(
           chain,
@@ -1416,6 +1412,7 @@ class _TreePlan {
     RoundLawKind.sharpen => GpuColourLaw.sharpen,
     RoundLawKind.edges => GpuColourLaw.edges,
     RoundLawKind.emboss => GpuColourLaw.emboss,
+    RoundLawKind.disc => GpuColourLaw.disc,
   };
 
   /// The paper's left, top, right and bottom, as a law takes them: after its

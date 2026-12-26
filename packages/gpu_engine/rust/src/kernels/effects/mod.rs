@@ -563,16 +563,14 @@ impl Moved {
     }
 }
 
-/// The words of one matte (blur/matte.wgsl's `Matte`, put.wgsl's three left
-/// out): what is clear up to, of 255, what is opaque from, and whether it
-/// cuts the picture's own alpha.
-pub(crate) const MATTE_WORDS: usize = 3;
+/// The word of one matte (blur/matte.wgsl's `Matte`, put.wgsl's three left
+/// out): whether it cuts the picture's own alpha.
+pub(crate) const MATTE_WORDS: usize = 1;
 
-/// `words` as matte.wgsl may run them; `None` where the second is no level
-/// over the first, or it neither cuts an alpha nor stands for it.
+/// `words` as matte.wgsl may run them; `None` where it neither cuts an alpha
+/// nor stands for it.
 pub(crate) fn matte_words(words: [u32; MATTE_WORDS]) -> Option<[u32; MATTE_WORDS]> {
-    let [low, high, cuts] = words;
-    (low < high && high <= 255 && cuts < 2).then_some(words)
+    (words[0] < 2).then_some(words)
 }
 
 /// The words of one carrying on (blur/apart.wgsl's `Apart`, put.wgsl's

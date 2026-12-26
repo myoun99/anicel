@@ -370,6 +370,7 @@ const PLACED: u32 = 21;
 const TILED: u32 = 22;
 const POLAR: u32 = 23;
 const ROWS: u32 = 24;
+const DISC: u32 = 25;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -487,7 +488,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(coloured(plan, 1, CHANGE, &change), 0);
         assert_eq!(coloured(plan, 1, TABLES, &tables), 0);
         assert_eq!(laid(plan, 1, PICTURE_OVER, &[], 1), 0);
-        assert_eq!(laid(plan, 1, MATTE, &[12, 230, 1], 4), 0);
+        assert_eq!(laid(plan, 1, MATTE, &[1], 4), 0);
         assert_eq!(laid(plan, 1, APART, &[2, 32768, 1500], 3), 0);
         assert_eq!(laid(plan, 1, TAKEN, &[5, 3, -2i32 as u32, 200, 90], 1), 0);
         let told = |law, words: &[u32], row| gpu_engine_plan_chain_told(plan, 1, law, words.as_ptr(), words.len() as u32, row);
@@ -584,7 +585,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 paper: [3, -2, 200, 90],
             })),
             Op::Laid { lays: Lays::Over([]), against: Against::Back(1) },
-            Op::Laid { lays: Lays::Matte([12, 230, 1]), against: Against::Back(4) },
+            Op::Laid { lays: Lays::Matte([1]), against: Against::Back(4) },
             Op::Laid { lays: Lays::Apart([2, 32768, 1500]), against: Against::Back(3) },
             Op::Laid { lays: Lays::Taken([5, 3, -2i32 as u32, 200, 90]), against: Against::Back(1) },
             Op::Told { told: Told::Displaced(displaced), row: Some(MapTiles::Drawn(&map_rows)) },
@@ -712,7 +713,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (TILED, &[0; 9], "a wall of tiles of 9 words"),
             (POLAR, &[0; 9], "a turn round a middle of 9 words"),
             (ROWS, &[0; 9], "a picture laid by its rows of 9 words"),
-            (ROWS + 1, &[0; 4], "no colour law 25"),
+            (DISC, &[1, 0, 65535], "a disc of 3 words"),
+            (DISC + 1, &[0; 4], "no colour law 26"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());
@@ -724,8 +726,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (0, GLOW, &[0; GLOW_NAMED], 1, "a glow of 528 words"),
             (0, GLOW, &[1; 10], 1, "a glow of 10 words"),
             (0, PICTURE_OVER, &[0], 1, "a picture over it of 1 words"),
-            (0, MATTE, &[9, 9, 0], 1, "a matte of 3 words"),
-            (0, MATTE, &[9, 256, 0], 1, "a matte of 3 words"),
+            (0, MATTE, &[2], 1, "a matte of 1 words"),
+            (0, MATTE, &[0, 1], 1, "a matte of 2 words"),
             (0, APART, &[256, 0, 0], 1, "a carrying on of 3 words"),
             (0, TAKEN, &[0; 5], 1, "a taking of colours of 5 words"),
             (0, PICTURE_OVER + 1, &[], 1, "no law 5 that lays"),
