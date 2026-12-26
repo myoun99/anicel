@@ -81,16 +81,16 @@ fn pattern_taken(at: vec2<i32>) -> u32 {
 fn pattern_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
   let blend = law_word(1u);
   if (!on_the_paper(PATTERN_PAPER, at)) {
-    return law_laid(select(pixel, vec4<u32>(0u), blend == PATTERN_ALONE));
+    return blend_premultiplied(select(pixel, vec4<u32>(0u), blend == PATTERN_ALONE));
   }
   let shape = pattern_taken(at);
   let taken = select(shape, W_ONE - shape, law_word(16u) != 0u);
   let colour = vec4<u32>(blend_unpack8(law_word(2u)).xyz, blend_mul(taken, law_word(3u)));
   if (blend == PATTERN_ALONE) {
-    return law_laid(colour);
+    return blend_premultiplied(colour);
   }
   if (blend == BLEND_NORMAL) {
-    return law_laid(blend_composite(blend, colour, pixel));
+    return blend_premultiplied(blend_composite(blend, colour, pixel));
   }
-  return law_laid(blend_within(blend, colour, pixel));
+  return blend_premultiplied(blend_within(blend, colour, pixel));
 }

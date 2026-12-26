@@ -1,9 +1,9 @@
 // fx Find Edges (colour.rs): how steep a picture is at each pixel, across
-// and down, by the eight round it (Sobel's) — dark lines on white, or light
-// ones on black. Premultiplied, so what is clear beside a colour is an edge
-// of it, and never more than a pixel holds: as After Effects' is (검증
-// 2026-12-23, on what-reads-round-a-pixel-joins-the-fx-list), to 0.03 of
-// 255. The alpha is kept.
+// and down, by the eight round it (Sobel and Feldman, "A 3×3 isotropic
+// gradient operator for image processing", 1968) — dark lines on white, or
+// light ones on black. Premultiplied, so where a drawing ends there is an
+// edge, a colour that does not show has none, and none is more than a pixel
+// holds. The alpha is kept.
 //
 // Its words: the paper's left, top, right and bottom; whether the lines are
 // light; how much of it lies over the picture, of 65536.

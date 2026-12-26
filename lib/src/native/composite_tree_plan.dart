@@ -53,6 +53,7 @@ import '../services/composite_effect_paint.dart'
         PaintedMatteAlone,
         PaintedMix,
         PaintedNoise,
+        PaintedOver,
         PaintedPattern,
         PaintedRound,
         PaintedShift,
@@ -1347,6 +1348,8 @@ class _TreePlan {
           ],
           back: back,
         ),
+    PaintedOver(:final back) => (chain) =>
+        plan.chainLays(chain, GpuLaysLaw.over, const [], back: back),
     PaintedMix(:final share, :final back) => _mixed(share, back: back),
   };
 

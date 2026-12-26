@@ -786,7 +786,7 @@ void main() {
         isA<PaintedGlow>().having((glow) => glow.back, 'back', 2),
         isA<PaintedColour>(),
       ]);
-      expect((painted[1] as PaintedBright).words, [0, 35209, 8224]);
+      expect((painted[1] as PaintedBright).words.take(3), [0, 39321, 26214]);
       final blurred = painted[2] as GaussianBlur;
       expect(blurred.sigmaX, closeTo(10 / 3, 1e-9));
       expect(blurred.sigmaY, closeTo(10 / 3, 1e-9));
@@ -1016,10 +1016,7 @@ void main() {
         isA<PaintedColour>(),
         isA<PaintedCast>(),
         isA<GaussianBlur>(),
-        isA<PaintedGlow>()
-            .having((over) => over.back, 'back', 2)
-            .having((over) => over.operation, 'operation', isNull)
-            .having((over) => over.light.take(3), 'light', [0, 1, 0]),
+        isA<PaintedOver>().having((over) => over.back, 'back', 2),
         isA<PaintedColour>(),
       ]);
       final blurred = painted[2] as GaussianBlur;
@@ -1033,7 +1030,7 @@ void main() {
         'it', () {
       expect(paintedEffectsOf([shadow(const {})]), [
         isA<PaintedCast>(),
-        isA<PaintedGlow>().having((over) => over.back, 'back', 1),
+        isA<PaintedOver>().having((over) => over.back, 'back', 1),
       ]);
       expect(planOf([shadow(const {})]).finalEffects, hasLength(1));
       expect(paintedEffectsOf([shadow({'shadowOnly': 1})]), [
@@ -1079,7 +1076,8 @@ void main() {
       expect(outset(90), const EdgeInsets.only(right: 40));
       expect(outset(180), const EdgeInsets.only(bottom: 40));
       expect(outset(270), const EdgeInsets.only(left: 40));
-      expect(outset(135), const EdgeInsets.only(right: 28, bottom: 28));
+      // 28.28 each way: it lies on the twenty-ninth pixel too.
+      expect(outset(135), const EdgeInsets.only(right: 29, bottom: 29));
       final soft = outset(90, softness: 10);
       expect(soft.left, 10);
       expect(soft.right, 50);
@@ -1093,6 +1091,19 @@ void main() {
         ]).outsetPixels,
         const EdgeInsets.fromLTRB(7, 4, 44, 4),
       );
+    });
+
+    // What is asked again where the picture changed, or of a part of it: the
+    // picture lies there itself, and its shadow falls there from the left.
+    test('takes what shows from where that falls from', () {
+      final cast =
+          paintedEffectsOf([
+                shadow({'shadowDirection': 90, 'shadowDistance': 40.5}),
+              ]).first
+              as PaintedCast;
+      const shows = ui.Rect.fromLTRB(100, 100, 120, 130);
+      expect(cast.takes(shows), const ui.Rect.fromLTRB(59, 100, 120, 130));
+      expect(cast.past(shows), const ui.Rect.fromLTRB(100, 100, 161, 130));
     });
 
     test('the eyedropper reads a pixel as if there were none', () {
@@ -1448,7 +1459,7 @@ void main() {
     test('is told what its kernel counts by', () {
       final sharp = lawOfOne(EffectKind.sharpen, {'sharpenAmount': 50});
       expect(sharp.kind, RoundLawKind.sharpen);
-      expect(sharp.words, [3200], reason: '50 of 64, of 4096');
+      expect(sharp.words, [2048], reason: 'half of 4096');
       expect(sharp.holdsThePaper, isFalse);
 
       final edges = lawOfOne(EffectKind.findEdges, {

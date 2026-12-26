@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/core/color_change.dart';
+import 'package:anicel/src/core/light_table.dart';
+import 'package:anicel/src/core/oklab.dart';
 import 'package:anicel/src/models/separable_blend_mode.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/services/brush_stroke_blend.dart';
@@ -990,12 +992,19 @@ void main() {
         ).words,
       )
       // What is bright of them, over them in two colours: once and a half
-      // along the cycle, from a fifth of it on.
-      ..chainColour(closeChain, GpuColourLaw.bright, const [1, 20000, 8224])
+      // along the cycle, begun a fifth of a turn before it.
+      ..chainColour(closeChain, GpuColourLaw.bright, [
+        ...[0, 20000, 45535],
+        ...LightTable.srgb.words,
+      ])
       ..chainLays(
         closeChain,
         GpuLaysLaw.glow,
-        [screen, 1, 1, 32768, 1, 0x20c0ff, 0xff4010, 384, 13107, 30000],
+        [
+          ...[screen, 1, 1, 32768, 1, 384, 13107, 30000],
+          ...[215000, -9000, 40000, 160000, 45000, 28000],
+          ...oklabWords,
+        ],
         back: 1,
       )
       // Red turned over, green deepened, blue lifted, and what is clear
@@ -1017,14 +1026,9 @@ void main() {
       ..chainColour(closeChain, GpuColourLaw.noise, const [90, 20000, 1])
       // What it casts, up and to the right, and it over that.
       ..chainColour(closeChain, GpuColourLaw.cast, const [
-        0x204060, 50000, 7, -5, //
+        0x204060, 50000, 7300, -5000, //
       ])
-      ..chainLays(
-        closeChain,
-        GpuLaysLaw.glow,
-        const [GpuBlend.alone, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000],
-        back: 1,
-      )
+      ..chainLays(closeChain, GpuLaysLaw.over, const [], back: 1)
       // The grain under what the two make between two levels.
       ..chainLays(closeChain, GpuLaysLaw.matte, const [60, 180, 0], back: 2)
       // It cut by what a line aslant leaves of the paper.

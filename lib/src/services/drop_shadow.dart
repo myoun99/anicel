@@ -1,17 +1,18 @@
-/// WHAT A PICTURE CASTS — After Effects' Drop Shadow, as the numbers the
-/// engine's ops take: one colour where the picture is opaque, fallen some
-/// whole pixels from it (`Colour::Cast`), that blurred, and the picture over it.
+/// WHAT A PICTURE CASTS — fx Drop Shadow, as the numbers the engine's ops
+/// take: one colour where the picture is opaque, fallen some way from it
+/// (`Colour::Cast`), that blurred, and the picture over it (Porter and Duff,
+/// "Compositing digital images", 1984).
 ///
-/// 🔬Read off After Effects 2027 (관제 2026-12-23, on
-/// levels-shadow-and-choker-join-the-fx-list).
+/// ↩️Read off After Effects 2027 (2026-12-23) till 2026-12-26 (card
+/// effects-made-our-own-way): it fell whole pixels, what was past the last
+/// left out, so that one of 5 along a diagonal lay 3 away and one that went
+/// slowly went by jerks.
 library;
-
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show immutable;
 
-import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
+import '../core/turn_trig.dart';
 import '../models/layer_effect.dart';
 
 /// One shadow as the engine takes it.
@@ -28,21 +29,20 @@ final class DropShadow {
 
   factory DropShadow.of(ResolvedLayerEffect shadow) {
     // Up at 0, and clockwise.
-    final way = shadow.parameter('shadowDirection') * math.pi / 180;
-    final far = shadow.parameter('shadowDistance');
+    final way = shadow.parameter('shadowDirection');
+    final far = shadow.parameter('shadowDistance') * perPixel;
     return DropShadow._(
       colour: argbAsRgbWord(shadow.color('shadowColor')),
       share: (shadow.parameter('shadowOpacity') / 100 * 65535).round(),
-      // It falls a whole number of pixels each way, what is past the last
-      // left out: After Effects' of 5 along a diagonal lies 3 away, not 4,
-      // and its of 20 at 30 degrees 9 across — half of 20, as a sine of 30
-      // degrees has it, is a last bit short of 10.
-      right: (far * alikeSin(way)).truncate(),
-      down: (-far * alikeCos(way)).truncate(),
+      right: (far * turnSin(way)).round(),
+      down: (-far * turnCos(way)).round(),
       reach: shadow.parameter('shadowSoftness'),
       isAlone: shadow.flag('shadowOnly'),
     );
   }
+
+  /// How finely where it falls is told: so many to the pixel.
+  static const int perPixel = 1024;
 
   /// The colour, R|G<<8|B<<16.
   final int colour;
@@ -50,6 +50,7 @@ final class DropShadow {
   /// How opaque it is under an opaque pixel, of 65535.
   final int share;
 
+  /// How far it falls, [perPixel] to the pixel.
   final int right;
   final int down;
 

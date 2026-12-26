@@ -19,9 +19,9 @@ fn round_read(at: vec2<i32>) -> vec4<u32> {
 }
 
 // And the one `there` as it is seen from `at`, whose pixel the law makes: on
-// the paper the paper's edge stands in for what lies past it — After Effects'
-// layer ends there, and holds —; past it the picture is as it lies. The paper
-// is the law's first four words.
+// the paper the paper's edge stands in for what lies past it, so that a
+// colour that fills it ends in no edge; past it the picture is as it lies.
+// The paper is the law's first four words.
 fn round_seen(there: vec2<i32>, at: vec2<i32>) -> vec4<u32> {
   if (on_the_paper(0u, at)) {
     let paper = vec4<i32>(colour_words[0]);

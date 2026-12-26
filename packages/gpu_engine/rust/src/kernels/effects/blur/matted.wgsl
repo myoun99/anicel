@@ -14,12 +14,12 @@
 //   9    whether that much of the picture's own alpha is left (1), or it
 //        stands for it (0): what is clear on the paper is black there
 //
-// Needs told.wgsl and colour.wgsl's law_laid.
+// Needs told.wgsl.
 
 fn matted_at(at: vec2<i32>) -> vec4<u32> {
   let own = held_straight(at.x, at.y);
   let row = told_pixel(at);
-  let told = told_of(law_word(4u), select(row, law_laid(row), law_word(5u) == 1u));
+  let told = told_of(law_word(4u), select(row, blend_premultiplied(row), law_word(5u) == 1u));
   let value = select(told, 65535u - told, law_word(6u) == 1u);
   let way = law_word(8u);
   let past = u32(clamp(i32(value) - bitcast<i32>(law_word(7u)), 0, i32(way)));
@@ -27,5 +27,5 @@ fn matted_at(at: vec2<i32>) -> vec4<u32> {
   let shown = (past * 65535u + way / 2u) / way;
   let stands = (law_word(9u) == 0u) & ((own.w > 0u) | on_the_paper(0u, at));
   let alpha = select(blend_mul(own.w, shown), shown, stands);
-  return law_laid(vec4<u32>(select(vec3<u32>(0u), own.xyz, own.w > 0u), alpha));
+  return blend_premultiplied(vec4<u32>(select(vec3<u32>(0u), own.xyz, own.w > 0u), alpha));
 }

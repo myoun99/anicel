@@ -12,7 +12,7 @@ use super::{GLASS_WGSL, GLASS_WORDS, LIGHT_WORDS, LINEAR_WGSL, glass_words};
 
 use crate::testing::assert_pinned;
 
-const ONE: i32 = 1 << 16;
+const ONE: u32 = 1 << 16;
 const FULL: u32 = 65535;
 
 /// Each place's light its square: a value `at` 256ths of the way, `at` ·
@@ -32,8 +32,8 @@ fn named<const NAMED: usize>(own: &[u32]) -> [u32; NAMED] {
     [own, &squares()[..]].concat().try_into().expect("as many as the law takes")
 }
 
-/// Each pixel through its glass on the GPU: what goes of each light into
-/// the red's, the green's and the blue's, and whether it stays as bright.
+/// Each pixel through its glass on the GPU: how much of the red, the green
+/// and the blue light goes through, and whether it stays as bright.
 fn glassed(cases: &[([u32; GLASS_WORDS], Pixel)]) -> Vec<Pixel> {
     static LAW: OnceLock<wgpu::ComputePipeline> = OnceLock::new();
     let law = LAW.get_or_init(|| law("glass_16(pixel)", GLASS_WORDS, &[LINEAR_WGSL, GLASS_WGSL]));
@@ -43,11 +43,8 @@ fn glassed(cases: &[([u32; GLASS_WORDS], Pixel)]) -> Vec<Pixel> {
     through_table(law, &squares(), cases)
 }
 
-const fn glass(shares: [i32; 9], keeps: bool) -> [u32; GLASS_WORDS] {
-    let [a, b, c, d, e, f, g, h, i] = shares;
-    [
-        a as u32, b as u32, c as u32, d as u32, e as u32, f as u32, g as u32, h as u32, i as u32, keeps as u32,
-    ]
+const fn glass([red, green, blue]: [u32; 3], keeps: bool) -> [u32; GLASS_WORDS] {
+    [red, green, blue, keeps as u32]
 }
 
 /// Between two places a light lies on the line from the one to the other,
@@ -83,7 +80,7 @@ fn a_part_is_as_much_by_a_share_the_shader_knows() {
     }
 }
 
-const CLEAR: [i32; 9] = [ONE, 0, 0, 0, ONE, 0, 0, 0, ONE];
+const CLEAR: [u32; 3] = [ONE; 3];
 
 #[test]
 fn a_clear_glass_gives_every_pixel_back() {
@@ -93,25 +90,19 @@ fn a_clear_glass_gives_every_pixel_back() {
     }
 }
 
-/// A quarter of a light is half its value, four of it twice that; the light
-/// of 100 without that of 60 is 80's.
+/// A quarter of a light is half its value, a sixteenth a quarter of it.
 #[test]
-fn what_goes_of_each_light_into_each_channel_is_its_words() {
+fn as_much_of_each_light_goes_through_as_its_word_says() {
     let one = |shares, pixel| glassed(&[(glass(shares, false), pixel)])[0];
     let pixel = [at(100), at(60), at(40), 300];
-    assert_eq!(
-        one([ONE / 4, 0, 0, 0, ONE / 4, 0, 0, 0, ONE / 4], pixel),
-        [at(50), at(30), at(20), 300]
-    );
-    assert_eq!(one([0, ONE, 0, 0, 0, ONE, ONE, 0, 0], pixel), [at(60), at(40), at(100), 300]);
-    assert_eq!(one([ONE, -ONE, 0, -ONE, ONE, 0, 4 * ONE, 0, 0], pixel), [at(80), 0, at(200) - 1, 300]);
-    assert_eq!(one([7 * ONE, 0, 0, 0, 0, 0, 0, 0, 0], pixel)[0], FULL, "past white is white");
+    assert_eq!(one([ONE / 4, ONE, ONE / 16], pixel), [at(50), at(60), at(10), 300]);
+    assert_eq!(one([ONE / 16, 0, ONE / 4], pixel), [at(25), 0, at(20), 300]);
 }
 
 /// Red is as bright as 0.3 of white, 19661 of 65536.
 #[test]
 fn a_glass_that_keeps_it_leaves_a_colour_as_bright_as_it_was() {
-    let dark = glass([0; 9], true);
+    let dark = glass([0; 3], true);
     assert_eq!(glassed(&[(dark, [FULL, 0, 0, 300])]), [[19661, 19661, 19661, 300]]);
     assert_eq!(glassed(&[(glass(CLEAR, true), [at(100), at(60), at(40), 300])]), [[at(100), at(60), at(40), 300]]);
 }
@@ -125,8 +116,8 @@ fn a_glass_is_of_light_that_rises() {
         words[word] = is;
         glass_words(words).is_none()
     };
-    assert!(past(0, 8 << 16) && past(8, -(8 << 16) as u32), "eight times a light");
-    assert!(past(9, 2), "neither yes nor no");
+    assert!((0..3).all(|word| past(word, ONE + 1)), "more than a light");
+    assert!(past(3, 2), "neither yes nor no");
     assert!(past(GLASS_WORDS + 7, 6 * 6 * 256), "no more than the place before");
     assert!(past(GLASS_WORDS + 256, (1 << 24) + 1), "past one");
 }
@@ -134,6 +125,6 @@ fn a_glass_is_of_light_that_rises() {
 /// Glasses over a hashed picture: the ledger's.
 #[test]
 fn every_device_runs_the_pinned_glasses() {
-    let warm = [60000, 9000, -2000, 3000, 40000, 1000, -500, 2500, 20000];
+    let warm = [60000, 40000, 20000];
     assert_pinned("effects/glass", &pinned(&[glass(warm, false), glass(warm, true)], glassed));
 }

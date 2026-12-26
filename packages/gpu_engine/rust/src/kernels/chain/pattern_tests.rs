@@ -288,7 +288,7 @@ const PLACES: [[f64; 2]; 4] = [[25.5, 25.5], [230.0, 26.0], [-60.0, 230.0], [230
 const COLOURS: [[u32; 3]; 4] = [[230, 210, 60], [60, 190, 90], [190, 60, 180], [60, 90, 200]];
 
 /// Where a colour of bytes lies in OKLab, 2^18 at one: Ottosson's matrices.
-fn lab_of(colour: [u32; 3]) -> [f64; 3] {
+pub(super) fn lab_of(colour: [u32; 3]) -> [f64; 3] {
     let [red, green, blue] = colour.map(|byte| {
         let value = f64::from(byte) / 255.0;
         if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
@@ -307,7 +307,7 @@ fn lab_of(colour: [u32; 3]) -> [f64; 3] {
 }
 
 /// The bytes of what lies there: the way back.
-fn bytes_of([light, red, yellow]: [f64; 3]) -> [f64; 3] {
+pub(super) fn bytes_of([light, red, yellow]: [f64; 3]) -> [f64; 3] {
     let [long, middle, short] = [
         light + 0.396_337_78 * red + 0.215_803_76 * yellow,
         light - 0.105_561_35 * red - 0.063_854_17 * yellow,

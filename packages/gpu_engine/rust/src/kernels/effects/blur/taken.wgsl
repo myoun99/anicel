@@ -35,7 +35,7 @@ fn taken_run(@builtin(global_invocation_id) here: vec3<u32>) {
   let y = held.grid_y0 + i32(place.y);
   let own = held_read(x, y);
   let put = put_straight(x, y, taken.put_tiles, held_apart(own));
-  let told = vec3<u32>(blend_mul(put.x, own.w), blend_mul(put.y, own.w), blend_mul(put.z, own.w));
+  let told = blend_premultiplied(vec4<u32>(put.xyz, own.w)).xyz;
   let of_it = (vec3<u32>(taken.colours) & vec3<u32>(1u, 2u, 4u)) != vec3<u32>(0u);
   let colours = select(own.xyz, told, of_it);
   let inside = (x >= taken.left) & (x < taken.right) & (y >= taken.top) & (y < taken.bottom);

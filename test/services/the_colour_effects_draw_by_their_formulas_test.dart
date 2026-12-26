@@ -64,81 +64,71 @@ const _drawn = <ColourDrawn>[
     ((90, 90, 90), (205.61, 205.61, 205.61)),
     ((128, 128, 128), (255, 255, 255)),
   ]),
-  // Of white's X, Y and Z under D50, by Lindbloom's matrices.
+  // Of each light what its glass lets through: a Wratten 85 all of the red,
+  // 0.632 of the green and 0.286 of the blue, a quarter as dense the fourth
+  // root of each; and moved to as bright as it was, by the compositing
+  // standard's weights (0.3, 0.59, 0.11).
   (EffectKind.photoFilter, {}, [
-    ((197, 74, 41), (196.8, 73.66, 43.34)),
-    ((74, 197, 123), (92.66, 189.29, 113.49)),
-    ((58, 99, 247), (84.04, 90.79, 220.04)),
-    ((156, 189, 82), (164.26, 185.25, 79.6)),
-    ((123, 132, 140), (131.28, 129.44, 131.15)),
+    ((197, 74, 41), (199.1, 73.4, 38.51)),
+    ((74, 197, 123), (79.08, 195.6, 116.65)),
+    ((58, 99, 247), (62.44, 99.97, 229.68)),
   ]),
   (EffectKind.photoFilter, {
     'photoFilterDensity': 100,
   }, [
-    ((197, 74, 41), (211.86, 62.44, 62.44)),
-    ((58, 99, 247), (169.98, 79.7, 45.09)),
-    ((156, 189, 82), (201.83, 169.43, 62)),
+    ((58, 99, 247), (74.26, 102.01, 186.5)),
+    ((156, 189, 82), (173.14, 182.35, 70.9)),
   ]),
   (EffectKind.photoFilter, {
     'preserveLuminosity': 0,
   }, [
-    ((74, 197, 123), (84.39, 181.02, 105.22)),
-    ((123, 132, 140), (121.88, 120.05, 121.75)),
+    ((123, 132, 140), (123, 127.52, 127.16)),
   ]),
   (EffectKind.photoFilter, {
     'photoFilterGlass': 3,
     'photoFilterDensity': 100,
     'preserveLuminosity': 0,
   }, [
-    ((74, 197, 123), (0, 80.6, 169.53)),
-    ((58, 99, 247), (0, 57.95, 255)),
-    ((123, 132, 140), (0, 53.64, 176.8)),
+    ((74, 197, 123), (44.55, 148.43, 123)),
+    ((123, 132, 140), (77.16, 98.39, 140)),
   ]),
   (EffectKind.photoFilter, {
-    'photoFilterGlass': 11,
+    'photoFilterGlass': 13,
+    'photoFilterDensity': 100,
+  }, [
+    ((156, 189, 82), (229.89, 137.65, 155.89)),
+  ]),
+  (EffectKind.photoFilter, {
+    'photoFilterGlass': 14,
     'photoFilterDensity': 100,
     'preserveLuminosity': 0,
   }, [
-    ((197, 74, 41), (84.01, 0, 48.5)),
-    ((156, 189, 82), (69.68, 38.88, 93.52)),
-    ((123, 132, 140), (0, 24.27, 126.95)),
+    ((200, 200, 200), (180.42, 146.47, 95.32)),
   ]),
-  // Its red past white, cut there before the brightness is kept.
+  // A deep red at half its density holds a tenth of green and of blue.
   (EffectKind.photoFilter, {
     'photoFilterGlass': 15,
-    'photoFilterDensity': 100,
-  }, [
-    ((197, 74, 41), (225.13, 55.4, 64.07)),
-    ((58, 99, 247), (204.38, 59.16, 61.44)),
-    ((156, 189, 82), (255, 129.76, 129.76)),
-  ]),
-  // A dark glass, of white's Y a sixtieth.
-  (EffectKind.photoFilter, {
-    'photoFilterGlass': 16,
-    'photoFilterDensity': 100,
+    'photoFilterDensity': 50,
     'preserveLuminosity': 0,
   }, [
-    ((200, 200, 200), (0, 24.32, 160.5)),
-    ((255, 255, 255), (0, 34.18, 205.35)),
+    ((197, 74, 41), (197, 19.7, 7.31)),
   ]),
-  (EffectKind.photoFilter, {
-    'photoFilterGlass': 19,
-    'photoFilterDensity': 100,
-    'preserveLuminosity': 0,
-  }, [
-    ((197, 74, 41), (93.42, 71.74, 21.58)),
-    ((74, 197, 123), (0, 140.47, 83.42)),
-    ((123, 132, 140), (0, 98.18, 95.18)),
-  ]),
+  // One of its own colour, which white shows as; and half of it.
   (EffectKind.photoFilter, {
     'photoFilterGlass': 20,
     'photoFilterColor': 0xFF3366E6 + 0.0,
     'photoFilterDensity': 100,
     'preserveLuminosity': 0,
   }, [
-    ((58, 99, 247), (0, 43.28, 212.83)),
-    ((156, 189, 82), (67.98, 73.03, 89.9)),
-    ((123, 132, 140), (0, 49.58, 124.8)),
+    ((156, 189, 82), (27.07, 73.54, 73.08)),
+  ]),
+  (EffectKind.photoFilter, {
+    'photoFilterGlass': 20,
+    'photoFilterColor': 0xFF3366E6 + 0.0,
+    'photoFilterDensity': 50,
+    'preserveLuminosity': 0,
+  }, [
+    ((156, 189, 82), (69.57, 119.31, 77.43)),
   ]),
   // As bright as 110.9 and as 144.1.
   (EffectKind.threshold, {}, [

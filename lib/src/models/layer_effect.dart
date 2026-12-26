@@ -1329,10 +1329,10 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
-  /// AE's Photo Filter: the light a colour is, through one of AE's twenty
-  /// glasses or one of Color's own, by its Density, and as bright as it was
-  /// where Preserve Luminosity is on (`PhotoFilter`). Its first values are
-  /// AE's, which warm the picture as it is added.
+  /// AE's Photo Filter: the light a colour is, through one of twenty glasses
+  /// or one of Color's own, by its Density, and as bright as it was where
+  /// Preserve Luminosity is on (`PhotoFilter`). Its first values are AE's,
+  /// which warm the picture as it is added.
   photoFilter(
     'photoFilter',
     label: 'Photo Filter',
@@ -2907,8 +2907,8 @@ enum EffectKind {
     category: EffectCategory.blurAndSharpen,
   ),
 
-  /// AE's Sharpen: every pixel taken from the four beside it
-  /// (`RoundLaw.sharpen`).
+  /// Sharpen: every pixel carried on away from the four beside it, by its
+  /// Amount in hundredths of what it is apart from them (`RoundLaw.sharpen`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」 — of its fourth bundle, with Color Emboss, Emboss and Find
@@ -3556,7 +3556,7 @@ enum EffectKind {
   ),
 
   /// AE's Mosaic: the paper cut into blocks alike, each one colour — the
-  /// mean of what lies in it, or, by its Sharp Colors, one pixel's
+  /// mean of what lies in it, or, by its Sharp Colors, its middle pixel's
   /// (`MosaicEffect`).
   mosaic(
     'mosaic',

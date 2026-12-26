@@ -1,7 +1,6 @@
 /// LIGHT IN X, Y AND Z — a red, green and blue light and the X, Y and Z it
 /// is under D50, by the matrices (`matrix3.dart`) that carry the one to the
-/// other: a picture file's primaries to sRGB's (`colour_profile.dart`), and
-/// what a coloured glass lets through (`photo_filter.dart`).
+/// other: a picture file's primaries to sRGB's (`colour_profile.dart`).
 library;
 
 import 'dart:typed_data';

@@ -8,7 +8,6 @@ use super::part::{Part, Pixels};
 use super::tests::lens;
 use super::{Against, Chain, ChainRead, Chained, Colour, MapTiles, Op, Put, Stored, laid_as, tiles_of};
 use crate::device::Engine;
-use crate::kernels::blend::mode::SCREEN;
 use crate::kernels::composite::held::HeldChains;
 use crate::kernels::composite::tests::{Pool, contrast, pixel_at, rig, texel};
 use crate::kernels::composite::{Lent, TileSet, WHOLE};
@@ -20,11 +19,10 @@ use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::median::Median;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::told::Told;
+use super::glow_tests::{bright, screened};
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
 use crate::kernels::effects::change_tests::srgb_light;
-use crate::kernels::effects::{
-    GLOW_WORDS, MOVED_WORDS, WIPE_NAMED, band_words, matrix_words, moved_words, wipe_words,
-};
+use crate::kernels::effects::{MOVED_WORDS, WIPE_NAMED, band_words, matrix_words, moved_words, wipe_words};
 use crate::testing::read_buffer;
 
 /// The tiles a whole chain runs over here: 640 × 512 pixels, past the
@@ -34,8 +32,6 @@ pub(super) const RECT: TileRect = TileRect { x0: -1, y0: -1, columns: 5, rows: 4
 /// A paper lying in [`RECT`] and on none of its edges, nor on a tile's.
 pub(super) const PAPER: Pixels = [-70, -50, 430, 300];
 
-/// A light whole over the picture it is of, in screen ([`GLOW_WORDS`]).
-const GLOW: [u32; GLOW_WORDS] = [SCREEN, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000];
 
 /// A chain's hold, where it names one, keeps what it puts.
 const KEPT: bool = true;
@@ -168,7 +164,8 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
     let past = |[left, top, right, bottom]: Pixels| [left - 20, top - 20, right + 20, bottom + 20];
     let decal = |way| gaussian(way, PAPER, Edge::Nothing, past(PAPER));
     let back = |back| Against::Back(back);
-    let cast = Op::Colour(Colour::Cast([0x0020_4080, 60000, 37, -21i32 as u32]));
+    let cast = Op::Colour(Colour::Cast([0x0020_4080, 60000, 37 * 1024 + 300, (-21 * 1024 + 700) as u32]));
+    let shines = || bright([0, 20000, 30000]);
     let mut chains = vec![
         ("a Gaussian putting past its picture".into(), vec![decal(near)]),
         ("one of two passes a way".into(), vec![decal(far)]),
@@ -189,16 +186,8 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
         ]),
         ("laws round a pixel, one after another".into(), round_a_pixel().map(Op::Colour).into()),
         ("a move between two others".into(), vec![decal(near), Op::Colour(moved()), decal(near)]),
-        ("a glow's".into(), vec![
-            Op::Colour(Colour::Bright([0, 20000, 30000])),
-            decal(near),
-            Op::Laid { lays: Lays::Glow(GLOW), against: back(2) },
-        ]),
-        ("a shadow's".into(), vec![
-            cast,
-            decal(near),
-            Op::Laid { lays: Lays::Glow(GLOW), against: back(2) },
-        ]),
+        ("a glow's".into(), vec![shines(), decal(near), screened(2)]),
+        ("a shadow's".into(), vec![cast, decal(near), Op::Laid { lays: Lays::Over([]), against: back(2) }]),
         ("a choker's".into(), vec![decal(near), Op::Laid { lays: Lays::Matte([40, 200, 0]), against: back(1) }]),
         ("a feathered wipe's".into(), vec![
             Op::Colour(wipe(true)),
@@ -222,12 +211,7 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
             matrix(),
             Op::Mix { mix: 30000, against: back(1), by: None },
         ]),
-        ("a glow's after another".into(), vec![
-            matrix(),
-            Op::Colour(Colour::Bright([0, 20000, 30000])),
-            decal(near),
-            Op::Laid { lays: Lays::Glow(GLOW), against: back(2) },
-        ]),
+        ("a glow's after another".into(), vec![matrix(), shines(), decal(near), screened(2)]),
         ("an unsharp mask's".into(), vec![
             decal(near),
             Op::Laid { lays: Lays::Apart([3, 9000, 700]), against: back(1) },
@@ -384,10 +368,13 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     let lit = Some([199, 99, 211, 105]);
     assert_eq!(told(0).map(by_a_row), [Some([158, 89, 252, 115]), Some(ask), lit]);
     assert_eq!(told(1).map(by_a_row), [Some(PAPER), Some(ask), lit]);
-    let cast = Op::Colour(Colour::Cast([0, WHOLE - 1, 137, -21i32 as u32]));
-    assert_eq!(read_for(vec![cast.clone()], ask), (Some([63, 121, 73, 125]), (0, 0, 2, 1)));
-    let shadowed = Op::Laid { lays: Lays::Glow(GLOW), against: Against::Back(1) };
-    assert_eq!(read_for(vec![cast, shadowed], ask), (Some([63, 100, 210, 125]), (0, 0, 2, 1)));
+    let cast = |right: i32, down: i32| Op::Colour(Colour::Cast([0, WHOLE - 1, right as u32, down as u32]));
+    let whole = cast(137 * 1024, -21 * 1024);
+    assert_eq!(read_for(vec![whole.clone()], ask), (Some([63, 121, 73, 125]), (0, 0, 2, 1)));
+    // Between two pixels, both.
+    assert_eq!(read_for(vec![cast(137 * 1024 + 1, -21 * 1024 - 1)], ask), (Some([62, 121, 73, 126]), (0, 0, 2, 1)));
+    let shadowed = Op::Laid { lays: Lays::Over([]), against: Against::Back(1) };
+    assert_eq!(read_for(vec![whole, shadowed], ask), (Some([63, 100, 210, 125]), (0, 0, 2, 1)));
     let mixed = Op::Mix { mix: 9, against: Against::Head, by: None };
     let nothing = gaussian((2.5, 7), PAPER, Edge::Nothing, [0, 0, 9, 9]);
     assert_eq!(read_for(vec![nothing, mixed], ask), (Some(ask), (1, 0, 1, 1)));

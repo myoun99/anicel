@@ -589,7 +589,11 @@ fn blend_pack8(pixel: vec4<u32>) -> u32 {
 // blend_mul(c·257, a·257) exactly. So a transparent pixel carries no colour
 // into its neighbours.
 fn blend_unpack8_premultiplied(texel: u32) -> vec4<u32> {
-  let pixel = blend_unpack8(texel);
+  return blend_premultiplied(blend_unpack8(texel));
+}
+
+// A straight pixel premultiplied.
+fn blend_premultiplied(pixel: vec4<u32>) -> vec4<u32> {
   return vec4<u32>(
     blend_mul(pixel.x, pixel.w),
     blend_mul(pixel.y, pixel.w),

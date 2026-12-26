@@ -1,15 +1,9 @@
-/// GRAIN — After Effects' Noise as one pixel's law: each colour thrown up
-/// or down by a number of the pixel's own, any as likely as another.
-///
-/// 🔬Read off After Effects 2027 (관제 2026-12-23, on
-/// levels-shadow-and-choker-join-the-fx-list): an Amount of 20 throws a
-/// tenth of all there is each way, evenly, and one of 100 a half, held at
-/// black and white.
-///
-/// ↩️Its Clipping is not here: at 16 bits a channel the Noise of its menu
-/// (`ADBE Noise2`) gave the same picture with it on as off, value for value
-/// (2026-12-23). Coming round from the other end with it off is the older
-/// `ADBE Noise`'s, which its menu does not have.
+/// GRAIN — fx Noise as one pixel's law: each colour thrown up or down by a
+/// number of the pixel's own, any as likely as another — noise evenly
+/// spread, which has a width and no other number, as Roberts' has
+/// ("Picture coding using pseudo-random noise", 1962): the Amount is that
+/// width, of all there is from black to white, half of it up and half down,
+/// held at the two.
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `noise.wgsl`: the
 /// engine runs it over a picture and this over the eyedropper's one pixel,

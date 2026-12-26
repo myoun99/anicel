@@ -98,8 +98,8 @@ fn a_law_that_reads_more_goes_in_more_submits() {
         drop(slow.run(&[Op::Colour(law)], handed, RECT));
         slow.submitted() - before
     };
-    let bright = Colour::Bright([0, 20000, 30000]);
-    let many = [crossed(0), bright, covering(20.0), smaller(7.0), crossed(3)].map(submits);
+    let grain = Colour::Noise([0, 20000, 1]);
+    let many = [crossed(0), grain, covering(20.0), smaller(7.0), crossed(3)].map(submits);
     assert!(many.is_sorted_by(|less, more| less < more), "{many:?}");
 }
 
