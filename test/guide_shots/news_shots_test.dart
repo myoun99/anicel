@@ -554,7 +554,7 @@ Future<void> _burnInPicture(WidgetTester tester) async {
 Future<void> _foldedPictures(WidgetTester tester) async {
   await dragGrip(tester, 'bottom', const Offset(0, 300));
   if (byKey('rail-group-body-rail-L2').evaluate().isEmpty) {
-    await tester.tap(byKey('rail-group-rail-L2'));
+    await tester.tap(byKey(railGroupButtonKey('rail-L2')));
     await settleReal(tester, 6);
   }
   final upper = tester.getRect(byKey('rail-group-body-rail-L1'));
