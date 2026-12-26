@@ -15,6 +15,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST};
 
+use crate::own_kept::{self, Kept, Make};
 use crate::own_reports::{Counts, Form, Line, Missing, Place, Report, Said, Told, Ways, learn};
 use crate::points::{Driven, Placed, Point};
 use crate::receiver;
@@ -25,6 +26,7 @@ static ON: AtomicBool = AtomicBool::new(false);
 enum Sent {
     Report(isize, Report),
     Looked(Line, Result<Form, Missing>),
+    Known(Line, Form),
 }
 
 /// How many reports wait for a message of the pen's at the most: past them the
@@ -61,6 +63,23 @@ pub(crate) fn turn(on: bool) {
     }
 }
 
+/// Every tablet heard since the start, and what each is: whose a form found
+/// is.
+static TABLETS: Mutex<Vec<(isize, Make)>> = Mutex::new(Vec::new());
+
+/// On the receiver's thread: the `tablets` heard from here on — and what a run
+/// before found of their reports, sent.
+pub(crate) fn hears(tablets: Vec<(isize, Make)>) {
+    for Kept { make, id, long, form } in own_kept::kept() {
+        for (device, _) in tablets.iter().filter(|tablet| tablet.1 == make) {
+            let _ = SENT.0.try_send(Sent::Known(Line { device: *device, id, long }, form.clone()));
+        }
+    }
+    let mut every = TABLETS.lock().unwrap_or_else(PoisonError::into_inner);
+    every.retain(|(device, _)| tablets.iter().all(|tablet| tablet.0 != *device));
+    every.extend(tablets);
+}
+
 /// On the receiver's thread: `device`'s `reports`, each `long`, heard at
 /// `micros` (points_win.rs `now_micros`).
 pub(crate) fn hear(device: isize, reports: &[u8], long: usize, micros: i64) {
@@ -91,6 +110,7 @@ pub(crate) fn laid(points: Vec<Point>, on_glass: &[bool], view: (f64, f64), told
             match sent {
                 Sent::Report(device, report) => ways.report(device, report),
                 Sent::Looked(line, found) => ways.looked(line, found),
+                Sent::Known(line, form) => ways.known(line, form),
             }
         }
         let by = ways.message(&words, told);
@@ -109,9 +129,24 @@ fn look(line: Line, heard: std::collections::VecDeque<crate::own_reports::Heard>
     let looking = move || {
         // SAFETY: this thread's own rank.
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST) };
-        let _ = SENT.0.send(Sent::Looked(line, learn(&heard)));
+        let found = learn(&heard);
+        let form = found.as_ref().ok().cloned();
+        let _ = SENT.0.send(Sent::Looked(line, found));
+        if let Some(form) = form {
+            keep(line, form);
+        }
     };
     let _ = std::thread::Builder::new().name("pen reports".to_owned()).spawn(looking);
+}
+
+/// Keeps the `form` found of `line`'s reports for the runs after.
+fn keep(line: Line, form: Form) {
+    let tablets = TABLETS.lock().unwrap_or_else(PoisonError::into_inner);
+    let make = tablets.iter().find(|tablet| tablet.0 == line.device).map(|tablet| tablet.1);
+    drop(tablets);
+    if let Some(make) = make {
+        own_kept::keep(Kept { make, id: line.id, long: line.long, form });
+    }
 }
 
 /// The point `place` is, of a message whose `newest` point says the rest of

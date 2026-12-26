@@ -60,6 +60,7 @@ use windows::Win32::UI::Input::{
 use windows::core::{PCSTR, s, w};
 
 use crate::hid_axis::Axis;
+use crate::own_kept::Make;
 use crate::points_win::now_micros;
 use crate::{own_win, receiver};
 use crate::report::{self, PAGE_DIGITIZER, USAGE_TWIST, USAGE_X_TILT, USAGE_Y_TILT};
@@ -329,6 +330,19 @@ impl Own {
         own
     }
 
+    /// What each of its devices is, of all `devices`.
+    pub(crate) fn makes(&self, devices: &[(isize, RID_DEVICE_INFO_HID)]) -> Vec<(isize, Make)> {
+        let make = |hid: &RID_DEVICE_INFO_HID| Make {
+            vendor: hid.dwVendorId,
+            product: hid.dwProductId,
+            version: hid.dwVersionNumber,
+            page: hid.usUsagePage,
+            usage: hid.usUsage,
+        };
+        let own = devices.iter().filter(|device| self.devices.contains(&device.0));
+        own.map(|(device, hid)| (*device, make(hid))).collect()
+    }
+
     /// Its collections delivered to `window`, as `flags` say: whether they
     /// are — of none, not.
     fn registered(&self, window: HWND, flags: RAWINPUTDEVICE_FLAGS) -> bool {
@@ -348,8 +362,10 @@ pub(crate) fn hear_own(window: HWND, on: bool) {
         return;
     }
     let told = |device| Some((device, told_of(device)?));
-    let own = Own::of(&devices().into_iter().flatten().filter_map(told).collect::<Vec<_>>());
+    let devices: Vec<_> = devices().into_iter().flatten().filter_map(told).collect();
+    let own = Own::of(&devices);
     if own.registered(window, RAWINPUTDEVICE_FLAGS(0)) {
+        own_win::hears(own.makes(&devices));
         OWN.set(own);
     }
 }
