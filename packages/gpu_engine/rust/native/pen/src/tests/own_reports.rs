@@ -299,6 +299,24 @@ fn a_number_is_found_short_of_the_bits_another_has_in_its_last_byte() {
     assert_eq!((pressure.field.from + pressure.field.bits, pressure.mean), (93, CINTIQ.pressure), "{pressure:?}");
 }
 
+// 🚨Nor short of the bits it takes elsewhere on the glass, or for a harder
+// hand: those are nought for as long as the pen is not there.
+#[test]
+fn a_number_is_found_to_its_end_wherever_the_pen_went_and_however_light() {
+    for (part, from) in [(0.06, 0.0), (0.25, 9_000.0)] {
+        let there = |hand: Hand| Hand { x: from + hand.x * part, y: from + hand.y * part, hard: hand.hard * 0.4, ..hand };
+        let hands: Vec<Hand> = draws(3, 200).into_iter().map(there).collect();
+        let mut heard = heard(CINTIQ, &hands);
+        // What a tablet has past it may say nothing yet.
+        heard.iter_mut().for_each(|heard| heard.report.bytes[12..].fill(0));
+        let form = learn(&heard).unwrap_or_else(|missing| panic!("{part} from {from}: {missing:?}"));
+        let ends = [form.across.field, form.down.field, form.pressure.field].map(|field| field.from + field.bits);
+        // Each to the end of its bytes: across begins at 32, down at 56 and
+        // the pressure at 80.
+        assert_eq!(ends, [56, 80, 96], "{part} from {from}: {form:?}");
+    }
+}
+
 // 🔬A tablet says at times that the pen is at its nought, mostly as it lifts
 // (검증/메인PC 2026-12-26, a hand on the Cintiq): a report that is no pen's
 // place makes none of the others wrong. ⚖️A shorter mean, as far back on the

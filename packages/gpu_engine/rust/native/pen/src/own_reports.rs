@@ -332,6 +332,14 @@ type Word = fn(&Said) -> Option<f64>;
 /// shorter one is as near for as long as the pen has not been where it takes
 /// the next bit. And the nearest may begin in the bits below the number's
 /// own, which is less than one of the tablet's own counts.
+///
+/// 🚨BUT IT ENDS WHERE THE NUMBER DOES ([`whole`]): so long a run from some way
+/// below it stops as far short of its end. Found while the pen went about one
+/// part of the glass, or drew with a light hand, it was the number till the pen
+/// took the bits above, and began from nought again there. ↩️So a hand twice as
+/// hard as any it was found of drew with next to no pressure (a test,
+/// 2026-12-27) — and so was the place found in one part of three of 유저's
+/// morning on the Cintiq, to begin again every 790 px across.
 fn nearest(
     heard: &VecDeque<Heard>,
     long: RangeInclusive<usize>,
@@ -352,21 +360,43 @@ fn nearest(
     if words.len() < TOLD_BY || words.iter().filter(|word| word.1.abs() > went).count() < FAR {
         return None;
     }
-    let whole = bits(heard);
-    let mut best: Option<(Field, Mean, f64)> = None;
-    for from in 0..whole {
-        let runs = long.clone().rev().filter(|bits| from + bits <= whole).map(|bits| Field { from, bits });
+    let end = bits(heard);
+    let mut near: Vec<(Field, Mean, f64)> = Vec::new();
+    for from in 0..end {
+        let runs = long.clone().rev().filter(|bits| from + bits <= end).map(|bits| Field { from, bits });
         let Some((field, says)) = runs.map(|field| (field, all(heard, field))).find(|run| goes(&run.1)) else {
             continue;
         };
-        for mean in Mean::all() {
-            let Some(off) = off(&says, mean) else { continue };
-            if best.is_none_or(|best| off < best.2) {
-                best = Some((field, mean, off));
-            }
-        }
+        let every = Mean::all().filter_map(|mean| Some((field, mean, off(&says, mean)?)));
+        near.extend(every.min_by(|one, other| one.2.total_cmp(&other.2)));
     }
-    best
+    let (field, mean, off) = near.iter().min_by(|one, other| one.2.total_cmp(&other.2)).copied()?;
+    let end = |run: Field| if run.bits == *long.end() { at_a_byte(heard, run) } else { run.from + run.bits };
+    Some((whole(field, off, &near, end), mean, off))
+}
+
+/// The run the number of `field` is told by, which has it as near as `off`: to
+/// where the longest ends of those that begin in it, further up, and are as
+/// `near` to a tenth, each to its own `end`. The number's own first bit is one
+/// of them, and what begins below it takes none of its end.
+fn whole(field: Field, off: f64, near: &[(Field, Mean, f64)], end: impl Fn(Field) -> usize) -> Field {
+    let of_it = |run: &&(Field, Mean, f64)| {
+        (field.from..field.from + field.bits).contains(&run.0.from) && run.2 <= 1.1 * off
+    };
+    let end = near.iter().filter(of_it).map(|run| end(run.0)).max();
+    Field { bits: end.map_or(field.bits, |end| end - field.from), ..field }
+}
+
+/// Where a `run` ends that is as long as any is looked for, and so ended by
+/// nothing the reports say: with the byte before its end, where no bit past
+/// that ever changed — it may be another number's, that has not yet.
+fn at_a_byte(heard: &VecDeque<Heard>, run: Field) -> usize {
+    let end = run.from + run.bits;
+    let still = |from: usize| {
+        let bit = |heard: &Heard| Field { from, bits: 1 }.of(&heard.report.bytes);
+        heard.iter().all(|one| bit(one) == bit(&heard[0]))
+    };
+    if (end / 8 * 8..end).all(still) { end / 8 * 8 } else { end }
 }
 
 /// The number the pen's place is told by, where `of` is that of the driver's
