@@ -3457,7 +3457,7 @@ enum GpuColourLaw {
   bright,
 
   /// A colour that goes from one to another across the picture
-  /// (`gradient.wgsl`): the 9 words `effects::gradient_words` names it by.
+  /// (`gradient.wgsl`): the 10 words `effects::gradient_words` names it by.
   gradient,
 
   /// Grain (`noise.wgsl`): 3 words.
@@ -3519,15 +3519,17 @@ enum GpuColourLaw {
   unmult,
 
   /// A pattern of one colour laid over a pixel by where on its paper it lies
-  /// (`pattern.wgsl`): 17 words.
+  /// (`pattern.wgsl`): 17 words, then the 65 of each of its two tables.
   pattern,
 
   /// Four colours of four places across the picture
-  /// (`four_colours.wgsl`): 16 words.
+  /// (`four_colours.wgsl`): 12 words, then the 514 of OKLab's table and
+  /// where each of the four lies there, three apiece.
   four,
 
   /// The whole picture laid elsewhere by one map (`blur/placed.wgsl`): 18
-  /// words, then the map's nine doubles, each its low word first.
+  /// words, then the map's nine doubles, each its low word first, and the 65
+  /// of a lens's table (`soft.wgsl`).
   placed,
 
   /// It laid over and over, smaller (`blur/tiled.wgsl`): 19 words.

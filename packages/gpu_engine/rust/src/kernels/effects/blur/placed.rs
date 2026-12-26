@@ -5,7 +5,7 @@
 //! one by, held to what its kernel's sums do (each file's head has the
 //! words), and what of the picture it reads.
 
-use crate::kernels::effects::{Tabled, lays_by};
+use crate::kernels::effects::{SOFT_WORDS, Tabled, is_a_shape, lays_by};
 use crate::kernels::shared::ResampleMap;
 
 /// The kernels; their host defines `law_word` and `table_word`. Each needs
@@ -17,8 +17,9 @@ pub(super) const ROWS_WGSL: &str = include_str!("rows.wgsl");
 
 /// The words the app names one map by: its own, then the map's nine doubles
 /// — a pixel it lays to where that is read, both corners at whole pixels, row
-/// after row, each its low word first.
-pub(crate) const PLACED_NAMED: usize = PLACED_WORDS + 2 * 9;
+/// after row, each its low word first —, then how much of a pixel its lens
+/// takes.
+pub(crate) const PLACED_NAMED: usize = PLACED_WORDS + 2 * 9 + SOFT_WORDS;
 const PLACED_WORDS: usize = 18;
 
 /// placed.wgsl's bits, the two that say what is read past the paper one
@@ -29,22 +30,23 @@ const PAST: u32 = 4;
 const LENS: u32 = 8;
 const NOWHERE: u32 = 16;
 
-/// `words` as placed.wgsl runs them, and their map's.
+/// `words` as placed.wgsl runs them, and their map's and their lens's.
 #[derive(Clone)]
 pub(crate) struct Placed {
     pub(super) words: [u32; PLACED_WORDS],
-    pub(super) table: Box<[u32; ResampleMap::WORDS]>,
+    pub(super) table: Box<[u32; ResampleMap::WORDS + SOFT_WORDS]>,
     map: Option<ResampleMap>,
 }
 
 /// `named` as `placed.wgsl` may run it, its map told in that's integers —
 /// one that lands nothing by the bit for it; `None` where it goes a way it
 /// has none for, or past what the sums there hold: a paper or what it lays
-/// 2^19 pixels away or farther or of no pixel, a middle or a lens 2^18, a
-/// way out longer than one, an edge steeper than a pixel, more laid than all
-/// of it, or by no blend.
+/// 2^19 pixels away or farther or of no pixel, a middle 2^18, a way out
+/// longer than one, a lens that is no shape of soft.wgsl's, more laid than
+/// all of it, or by no blend.
 pub(crate) fn placed_words(named: [u32; PLACED_NAMED]) -> Option<Placed> {
-    let (words, doubles) = named.split_at(PLACED_WORDS);
+    let (words, told) = named.split_at(PLACED_WORDS);
+    let (doubles, taken) = told.split_at(2 * 9);
     let mut words: [u32; PLACED_WORDS] = words.try_into().ok()?;
     let near = |at: usize| (words[at] as i32).unsigned_abs() < 1 << 28;
     let whole = words[4] < NOWHERE
@@ -52,9 +54,10 @@ pub(crate) fn placed_words(named: [u32; PLACED_NAMED]) -> Option<Placed> {
         && words[4] & (PAST | LENS) != PAST | LENS
         && holds(rect(&words, 0))
         && holds(rect(&words, 5))
-        && [9, 10, 13, 14].into_iter().all(near)
+        && [9, 10].into_iter().all(near)
         && words[11..13].iter().all(|&way| (way as i32).unsigned_abs() <= 1 << 16)
-        && (1..=1 << 24).contains(&words[15])
+        && is_a_shape(taken, words[13], words[14])
+        && words[15] < 2
         && words[16] <= 65535
         && lays_by(words[17]);
     if !whole {
@@ -66,7 +69,9 @@ pub(crate) fn placed_words(named: [u32; PLACED_NAMED]) -> Option<Placed> {
     if map.is_none() {
         words[4] |= NOWHERE;
     }
-    Some(Placed { words, table: Box::new(map.map_or([0; ResampleMap::WORDS], |map| map.words())), map })
+    let map_words = map.map_or([0; ResampleMap::WORDS], |map| map.words());
+    let table = [&map_words[..], taken].concat().try_into().ok()?;
+    Some(Placed { words, table: Box::new(table), map })
 }
 
 impl Placed {

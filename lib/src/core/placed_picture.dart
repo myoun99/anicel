@@ -18,12 +18,13 @@ import 'dart:ui' show Rect;
 import 'place_law.dart';
 import 'plane_map.dart';
 import 'point_bounds.dart';
+import 'soft_edge.dart';
 import 'turn_trig.dart';
 
-/// What of the picture a magnifier takes: how far [reach] from its middle —
-/// or, where that has an [inner] square, from it — nothing is left, over
-/// how [wide] an edge; and how much of it is laid, 0…1.
-typedef _Lens = ({double inner, double reach, double wide, double share});
+/// What of the picture a magnifier takes, by how far from its middle a pixel
+/// lies — or, [square], how far across and how far down —, and how much of it
+/// is laid, 0…1.
+typedef _Lens = ({EdgeTable taken, bool square, double share});
 
 final class PlacedPicture implements PlaceLaw {
   PlacedPicture._({
@@ -34,14 +35,14 @@ final class PlacedPicture implements PlaceLaw {
     required PlaneMap forth,
     (double, double) point = (0, 0),
     (double, double) way = (1, 0),
-    _Lens lens = (inner: 0, reach: 1, wide: 1, share: 1),
+    _Lens? lens,
   }) : lays = somethingOf(lays, paper),
        _how = how,
        _back = back,
        _forth = forth,
        _point = point,
        _way = way,
-       _lens = lens;
+       _lens = lens ?? (taken: EdgeTable.none, square: false, share: 1);
 
   /// fx Offset: [paper]'s picture moved by [shift], what leaves it on one
   /// side back on the other.
@@ -122,8 +123,8 @@ final class PlacedPicture implements PlaceLaw {
   }
 
   /// fx Magnify: what lies round [centre] [times] as large, within [size]
-  /// of it — a disc, or, [square], as far across and down —, its edge
-  /// softened [feather] pixels either way, and [share] of it laid.
+  /// of it — a disc, or, [square], as far across and down —, its edge under
+  /// a softness of [feather], and [share] of it laid.
   factory PlacedPicture.lens(
     Rect paper,
     (double, double) centre, {
@@ -135,8 +136,7 @@ final class PlacedPicture implements PlaceLaw {
   }) {
     final (x, y) = _held(centre);
     final far = math.min(size, _farthest);
-    final wide = math.min(feather, _farthest) + 0.75;
-    final reach = far + wide;
+    final reach = far + SoftEdge(feather).reach;
     return PlacedPicture._(
       paper: paper,
       how: _lensed,
@@ -155,9 +155,10 @@ final class PlacedPicture implements PlaceLaw {
       ]),
       point: (x, y),
       lens: (
-        inner: square ? far - wide : 0,
-        reach: square ? 2 * wide : reach,
-        wide: 2 * wide,
+        taken: square
+            ? EdgeTable.bars(2 * far, softness: feather)
+            : EdgeTable.disc(far, softness: feather),
+        square: square,
         share: share,
       ),
     );
@@ -169,10 +170,9 @@ final class PlacedPicture implements PlaceLaw {
   static const int _past = 4;
   static const int _lensed = 8;
 
-  /// What the kernel counts a pixel, one way out of a line and once as.
+  /// What the kernel counts a pixel and one way out of a line as.
   static const int _parts = 1024;
   static const int _whole = 65536;
-  static const int _once = 1 << 24;
 
   /// Where among the words it says what it is laid by, and what lays it over
   /// what lies there as it is (`blend.wgsl`'s BLEND_NORMAL).
@@ -228,9 +228,9 @@ final class PlacedPicture implements PlaceLaw {
       parts(_point.$2),
       (_way.$1 * _whole).round(),
       (_way.$2 * _whole).round(),
-      parts(_lens.inner),
-      parts(_lens.reach),
-      (_once / _lens.wide).round(),
+      _lens.taken.begins,
+      _lens.taken.each,
+      if (_lens.square) 1 else 0,
       (_lens.share * (_whole - 1)).round(),
       _over,
       for (final entry in own.entries) ...[
@@ -240,6 +240,7 @@ final class PlacedPicture implements PlaceLaw {
         ),
         doubles.getUint32(4, Endian.little),
       ],
+      ..._lens.taken.taken,
     ]);
   }
 

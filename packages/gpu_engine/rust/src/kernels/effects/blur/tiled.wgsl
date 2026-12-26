@@ -1,7 +1,6 @@
 // The picture laid over and over, smaller — fx Motion Tile —: a wall of
 // tiles, the paper's own picture in each, and a pixel the mean of what it
-// covers of them, premultiplied (🔬AE 2027, 2026-12-24, card
-// what-moves-the-pixels-joins-the-fx-list: exact on ten walls but at noise).
+// covers of them, premultiplied.
 //
 // The wall is told as it lies in the picture's own pixels, unfolded: tile
 // after tile of the paper's, the first — where the tile's middle was put —

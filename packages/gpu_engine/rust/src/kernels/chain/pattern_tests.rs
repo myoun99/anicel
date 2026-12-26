@@ -6,7 +6,9 @@ use super::tests::{chained, held, pixels, tiles};
 use super::{Colour, Op};
 use crate::kernels::blend::mode;
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{FOUR_WORDS, PATTERN_WORDS, four_words, pattern_words};
+use crate::kernels::effects::change_tests::oklab_table;
+use crate::kernels::effects::{FOUR_NAMED, PATTERN_NAMED, SOFT_WORDS, four_words, pattern_words};
+use crate::kernels::shared::sixteen_bit;
 
 const SQUARES: u32 = 0;
 const LINES: u32 = 1;
@@ -14,12 +16,42 @@ const DISC: u32 = 2;
 /// Laid by itself, the picture gone.
 const ALONE: u32 = 32;
 
-const TURNED: u32 = 1;
-const SOFT_ACROSS: u32 = 2;
-const SOFT_DOWN: u32 = 4;
-
 /// All the pixels the tiles hold.
 const ALL: [i32; 4] = [-128, 0, 256, 256];
+
+/// How much of a pixel a shape takes by how far from its middle that lies:
+/// all of it as far as it `begins`, and none `wide` pixels on.
+#[derive(Clone, Copy)]
+struct Shape {
+    begins: f64,
+    wide: f64,
+    eased: bool,
+}
+
+impl Shape {
+    const NONE: Self = Self { begins: -9000.0, wide: 1.0, eased: false };
+
+    /// `half` a bar, or a disc's radius, its edge a pixel's own.
+    fn hard(half: f64) -> Self {
+        Self { begins: half - 0.5, wide: 1.0, eased: false }
+    }
+
+    /// The table's numbers, 0…1.
+    fn told(&self) -> [f64; SOFT_WORDS] {
+        std::array::from_fn(|at| {
+            let past = at as f64 / 64.0;
+            1.0 - if self.eased { past * past * (3.0 - 2.0 * past) } else { past }
+        })
+    }
+
+    /// Between two of those.
+    fn taken(&self, far: f64) -> f64 {
+        let on = ((far - self.begins) / self.wide * 64.0).clamp(0.0, 64.0);
+        let at = (on as usize).min(63);
+        let told = self.told();
+        told[at] + (told[at + 1] - told[at]) * (on - at as f64)
+    }
+}
 
 /// A pattern as the app names it, in pixels.
 #[derive(Clone, Copy)]
@@ -30,37 +62,31 @@ struct Laid {
     share: u32,
     paper: [i32; 4],
     place: [f64; 2],
-    sizes: [f64; 2],
-    begins: [f64; 2],
-    wide: [f64; 2],
-    how: u32,
+    apart: [f64; 2],
+    shapes: [Shape; 2],
+    turned: bool,
 }
 
 impl Laid {
-    /// White by itself, hard at its edges.
-    fn of(what: u32, place: [f64; 2], sizes: [f64; 2], begins: [f64; 2]) -> Self {
-        Self {
-            what,
-            blend: ALONE,
-            colour: 0x00ff_ffff,
-            share: 65535,
-            paper: ALL,
-            place,
-            sizes,
-            begins,
-            wide: [1.0; 2],
-            how: 0,
-        }
+    /// White by itself.
+    fn of(what: u32, place: [f64; 2], apart: [f64; 2], shapes: [Shape; 2]) -> Self {
+        Self { what, blend: ALONE, colour: 0x00ff_ffff, share: 65535, paper: ALL, place, apart, shapes, turned: false }
     }
 
-    fn words(&self) -> [u32; PATTERN_WORDS] {
+    /// White by itself, a disc of so many pixels about a place.
+    fn disc(place: [f64; 2], radius: f64) -> Self {
+        Self::of(DISC, place, [1.0; 2], [Shape::hard(radius), Shape::NONE])
+    }
+
+    fn words(&self) -> [u32; PATTERN_NAMED] {
         let mut words = vec![self.what, self.blend, self.colour, self.share];
         words.extend(self.paper.map(|side| side as u32));
         let parts = |pixels: f64| (pixels * 1024.0).round() as i32 as u32;
-        words.extend([self.place, self.sizes, self.begins].concat().into_iter().map(parts));
-        words.extend(self.wide.map(|wide| (f64::from(1 << 24) / wide).round() as u32));
-        words.push(self.how);
-        words.try_into().expect("seventeen words")
+        words.extend([self.place, self.apart, self.shapes.map(|shape| shape.begins)].concat().into_iter().map(parts));
+        words.extend(self.shapes.map(|shape| (64.0 * f64::from(1 << 24) / shape.wide).round() as u32));
+        words.push(u32::from(self.turned));
+        words.extend(self.shapes.iter().flat_map(Shape::told).map(sixteen_bit));
+        words.try_into().expect("its words")
     }
 
     fn op(&self) -> Op<'static> {
@@ -69,41 +95,21 @@ impl Laid {
 
     /// How much of a pixel it takes, 0…1, by its head's own words.
     fn taken(&self, x: i32, y: i32) -> f64 {
-        let way = [f64::from(x) - self.place[0], f64::from(y) - self.place[1]];
+        let way = [f64::from(x) + 0.5 - self.place[0], f64::from(y) + 0.5 - self.place[1]];
         let taken = if self.what == DISC {
-            let out = (way[0] + 0.5).hypot(way[1] + 0.5);
-            let part = |at: usize| edge(self.sizes[at] - out, self.wide[at], true);
-            part(0) * (1.0 - part(1))
+            let out = way[0].hypot(way[1]);
+            let [disc, hole] = self.shapes.map(|shape| shape.taken(out));
+            (disc - hole).max(0.0)
         } else {
-            let soft = [SOFT_ACROSS, SOFT_DOWN].map(|bit| self.how & bit != 0);
-            let [across, down] = [0, 1].map(|axis| self.along(way[axis], axis, soft[axis]));
-            if self.what == SQUARES {
-                across.min(down).max(1.0 - across.max(down))
-            } else if soft == [false, false] {
-                (across + down).min(1.0)
-            } else {
-                1.0 - (1.0 - across) * (1.0 - down)
-            }
+            let [across, down] = [0, 1].map(|axis| {
+                let nearest = (way[axis] / self.apart[axis]).round() * self.apart[axis];
+                self.shapes[axis].taken((way[axis] - nearest).abs())
+            });
+            let neither = (1.0 - across) * (1.0 - down);
+            if self.what == SQUARES { across * down + neither } else { 1.0 - neither }
         };
-        if self.how & TURNED != 0 { 1.0 - taken } else { taken }
+        if self.turned { 1.0 - taken } else { taken }
     }
-
-    fn along(&self, way: f64, axis: usize, soft: bool) -> f64 {
-        let size = self.sizes[axis];
-        let nearest = (way / size + 0.5).floor();
-        let past = way - nearest * size;
-        if self.what == LINES {
-            return edge(self.begins[axis] - past.abs(), self.wide[axis], soft);
-        }
-        let there = edge(self.begins[axis] + past, self.wide[axis], soft);
-        if nearest.rem_euclid(2.0) == 0.0 { there } else { 1.0 - there }
-    }
-}
-
-/// How much is there `far` past where an edge `wide` pixels wide begins.
-fn edge(far: f64, wide: f64, eased: bool) -> f64 {
-    let part = (far / wide).clamp(0.0, 1.0);
-    if eased { part * part * (3.0 - 2.0 * part) } else { part }
 }
 
 /// Every pixel of `pixel` through `op`.
@@ -116,19 +122,21 @@ fn grey(_: i32, _: i32) -> u32 {
 }
 
 fn patterns() -> Vec<Laid> {
-    let squares = Laid::of(SQUARES, [100.0, 90.5], [40.0, 24.0], [0.5, 0.5]);
-    let lines = Laid::of(LINES, [-20.25, 60.0], [32.0, 25.5], [2.5, 4.0]);
-    let disc = Laid::of(DISC, [70.0, 128.0], [75.0, -1.0], [0.0; 2]);
+    let soft = |begins: f64, wide: f64| Shape { begins, wide, eased: true };
+    let squares = Laid::of(SQUARES, [120.0, 102.5], [80.0, 48.0], [Shape::hard(20.0), Shape::hard(12.0)]);
+    let lines = Laid::of(LINES, [-20.25, 60.0], [32.0, 25.5], [Shape::hard(2.0), Shape::hard(3.5)]);
+    let disc = Laid::disc([70.0, 128.0], 75.25);
     vec![
         squares,
-        Laid { begins: [5.5, 3.5], wide: [11.0, 7.0], how: SOFT_ACROSS | SOFT_DOWN, ..squares },
-        Laid { begins: [5.5, 0.5], wide: [11.0, 1.0], how: SOFT_ACROSS, ..squares },
+        Laid { shapes: [soft(14.5, 11.0), soft(0.0, 24.0)], ..squares },
         lines,
-        Laid { how: TURNED, ..lines },
-        Laid { wide: [1.0, 7.0], how: SOFT_DOWN, ..lines },
-        Laid { wide: [1.5, 1.5], ..disc },
-        Laid { sizes: [95.0, 40.0], wide: [41.5, 1.5], ..disc },
-        Laid { sizes: [75.75, 60.0], wide: [1.5, 21.5], how: TURNED, ..disc },
+        Laid { turned: true, ..lines },
+        Laid { shapes: [lines.shapes[0], soft(0.0, 7.0)], ..lines },
+        disc,
+        Laid { shapes: [soft(53.5, 41.5), Shape::hard(40.0)], ..disc },
+        Laid { shapes: [Shape::hard(75.75), soft(50.0, 21.5)], turned: true, ..disc },
+        // So soft that there is more of the hole in its middle than of it.
+        Laid { shapes: [soft(-40.0, 120.0), Shape::hard(30.0)], ..disc },
     ]
 }
 
@@ -156,7 +164,7 @@ fn a_pattern_over_a_picture_is_laid_by_its_blend() {
         blend: mode::NORMAL,
         colour: 0x0000_00c8,
         share: 32768,
-        ..Laid::of(DISC, [70.0, 128.0], [75.0, -1.0], [0.0; 2])
+        ..Laid::disc([70.0, 128.0], 75.0)
     };
     for ((x, y), out) in through(grey, disc.op()) {
         let told = 100.0 + 100.0 * disc.taken(x, y) * 32768.0 / 65535.0;
@@ -165,8 +173,8 @@ fn a_pattern_over_a_picture_is_laid_by_its_blend() {
     }
     let add = Laid { blend: mode::ADD, share: 65535, ..disc };
     for ((x, y), out) in through(grey, add.op()) {
-        // As much of it as is laid is added, up to all there is.
-        let told = (100.0 + 200.0 * disc.taken(x, y)).min(255.0);
+        // As far toward the two together, all there is, as it is laid.
+        let told = 100.0 + 155.0 * disc.taken(x, y);
         assert!((f64::from(out & 255) - told).abs() < 1.51, "({x}, {y}): {out:08x} for {told}");
         assert_eq!(out >> 8 & 255, 100, "({x}, {y})");
     }
@@ -183,49 +191,37 @@ fn by_quarters(x: i32, _: i32) -> u32 {
     if alpha == 0 { 0 } else { rgba(201, 60, 40, alpha) }
 }
 
-/// What a mode makes of two channels, 0…1, straight — or, some of them, of
-/// what there is of each (`true`).
-type Mode = (fn(f64, f64) -> f64, bool);
+/// What a mode makes of two channels, 0…1, straight.
+type Mode = fn(f64, f64) -> f64;
 
-fn modes() -> [(u32, Mode); 4] {
+fn modes() -> [(u32, Mode); 5] {
     [
-        (mode::MULTIPLY, (|s, d| s * d, false)),
-        (mode::SCREEN, (|s, d| s + d - s * d, false)),
-        (mode::ADD, (|s, d| s + d, true)),
-        (mode::DIFFERENCE, (|s, d| (s - d).abs(), true)),
+        (mode::MULTIPLY, |s, d| s * d),
+        (mode::SCREEN, |s, d| s + d - s * d),
+        (mode::ADD, |s, d| (s + d).min(1.0)),
+        (mode::DIFFERENCE, |s, d| (s - d).abs()),
+        (mode::OVERLAY, |s, d| if d < 0.5 { 2.0 * s * d } else { 1.0 - 2.0 * (1.0 - s) * (1.0 - d) }),
     ]
 }
 
-/// `colour`, `share` of it, laid over `was` that is as opaque as `alpha`, by
-/// a mode: what each channel is, and how opaque it all is.
-fn laid_over((of, there): Mode, (colour, share): (f64, f64), (was, alpha): (f64, f64)) -> (f64, f64) {
-    let out = share + alpha * (1.0 - share);
-    let made = if there {
-        of(colour * share, was * alpha)
-    } else {
-        share * (1.0 - alpha) * colour + alpha * (share * of(colour, was) + (1.0 - share) * was)
-    };
-    ((made / out).min(1.0), out)
-}
-
 /// By any blend but Normal a pattern changes the picture's colour and none of
-/// how clear it is: where that is clear there is nothing of it. After
-/// Effects' own (🔬2026-12-26, card
-/// a-pattern-laid-by-a-blend-stays-within-the-drawing).
+/// how clear it is, a half-clear pixel's as a whole one's: where the picture
+/// is clear there is nothing of it.
 #[test]
 fn by_a_blend_a_pattern_lies_within_the_picture() {
-    let disc = Laid { colour: 0x0033_4dcc, share: 39321, ..Laid::of(DISC, [70.0, 128.0], [75.0, -1.0], [0.0; 2]) };
+    let disc = Laid { colour: 0x0033_4dcc, share: 39321, ..Laid::disc([70.0, 128.0], 75.0) };
     for (blend, of) in modes() {
         for ((x, y), out) in through(by_quarters, Laid { blend, ..disc }.op()) {
             let was = by_quarters(x, y);
             assert_eq!(out >> 24, was >> 24, "{blend} at ({x}, {y}): {out:08x}");
-            let (taken, alpha) = (disc.taken(x, y) * 0.6, f64::from(was >> 24) / 255.0);
-            if alpha == 0.0 {
+            if was == 0 {
                 continue;
             }
+            let taken = disc.taken(x, y) * 0.6;
             for (made, (colour, was)) in channels(out).into_iter().zip([(204.0, 201.0), (77.0, 60.0), (51.0, 40.0)]) {
-                let (told, _) = laid_over(of, (colour / 255.0, taken), (was / 255.0, alpha));
-                assert!((made - told * 255.0).abs() < 1.51, "{blend} at ({x}, {y}): {made} for {}", told * 255.0);
+                let told = was * (1.0 - taken) + 255.0 * taken * of(colour / 255.0, was / 255.0);
+                // A byte of a quarter clear one is four of its colour.
+                assert!((made - told).abs() < 2.51, "{blend} at ({x}, {y}): {made} for {told}");
             }
         }
     }
@@ -236,7 +232,7 @@ fn by_a_blend_a_pattern_lies_within_the_picture() {
 #[test]
 fn a_pattern_is_laid_on_its_paper_alone() {
     let paper = [-10, 20, 90, 200];
-    let whole = Laid { paper, ..Laid::of(DISC, [0.0; 2], [2000.0, -1.0], [0.0; 2]) };
+    let whole = Laid { paper, ..Laid::disc([0.0; 2], 2000.0) };
     let on = |x: i32, y: i32| (-10..90).contains(&x) && (20..200).contains(&y);
     for ((x, y), out) in through(grey, whole.op()) {
         assert_eq!(out, if on(x, y) { u32::MAX } else { 0 }, "({x}, {y})");
@@ -249,7 +245,7 @@ fn a_pattern_is_laid_on_its_paper_alone() {
 
 #[test]
 fn a_pattern_past_what_the_sums_hold_is_refused() {
-    let whole = Laid::of(SQUARES, [0.0; 2], [16.0, 8.0], [0.5; 2]).words();
+    let whole = Laid::of(SQUARES, [0.0; 2], [32.0, 16.0], [Shape::hard(8.0), Shape::hard(4.0)]).words();
     assert!(pattern_words(whole).is_some());
     let far = 1 << 26;
     for (at, past) in [
@@ -269,46 +265,85 @@ fn a_pattern_past_what_the_sums_hold_is_refused() {
         (12, far),
         (13, far),
         (14, 0),
-        (14, (1 << 24) + 1),
+        (14, (64 << 24) + 1),
         (15, 0),
-        (16, 8),
+        (16, 2),
+        (17, 65536),
+        (17 + 64, 65536),
+        (17 + 65, 65536),
+        (17 + 129, 65536),
     ] {
         let mut words = whole;
         words[at] = past;
         assert!(pattern_words(words).is_none(), "{at}: {past}");
     }
-    // A disc of no hole, and one that is none.
-    let mut disc = Laid::of(DISC, [0.0; 2], [0.0, -1.0], [0.0; 2]).words();
+    // A disc lies no way apart from another.
+    let mut disc = Laid::disc([0.0; 2], 9.0).words();
+    disc[10] = 0;
     assert!(pattern_words(disc).is_some());
-    disc[11] = far;
-    assert!(pattern_words(disc).is_none());
 }
 
 const PLACES: [[f64; 2]; 4] = [[25.5, 25.5], [230.0, 26.0], [-60.0, 230.0], [230.0, 230.0]];
-const COLOURS: [[u32; 3]; 4] = [[255, 255, 0], [0, 255, 0], [255, 0, 255], [0, 30, 255]];
+/// Colours whose mixtures a screen has.
+const COLOURS: [[u32; 3]; 4] = [[230, 210, 60], [60, 190, 90], [190, 60, 180], [60, 90, 200]];
 
-fn four(blend: f64, wide: u32, laid: u32, by: u32) -> [u32; FOUR_WORDS] {
-    let parts = |pixels: f64| (pixels * 16.0).round() as i32 as u32;
-    let mut words: Vec<u32> = PLACES.concat().into_iter().map(parts).collect();
-    words.extend(COLOURS.map(|[red, green, blue]| red | green << 8 | blue << 16));
-    words.extend([parts(blend), wide, laid, by]);
-    words.try_into().expect("sixteen words")
+/// Where a colour of bytes lies in OKLab, 2^18 at one: Ottosson's matrices.
+fn lab_of(colour: [u32; 3]) -> [f64; 3] {
+    let [red, green, blue] = colour.map(|byte| {
+        let value = f64::from(byte) / 255.0;
+        if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+    });
+    let [long, middle, short] = [
+        0.412_221_47 * red + 0.536_332_54 * green + 0.051_445_99 * blue,
+        0.211_903_50 * red + 0.680_699_55 * green + 0.107_396_96 * blue,
+        0.088_302_46 * red + 0.281_718_84 * green + 0.629_978_70 * blue,
+    ]
+    .map(f64::cbrt);
+    [
+        0.210_454_26 * long + 0.793_617_79 * middle - 0.004_072_05 * short,
+        1.977_998_50 * long - 2.428_592_21 * middle + 0.450_593_71 * short,
+        0.025_904_04 * long + 0.782_771_77 * middle - 0.808_675_77 * short,
+    ]
 }
 
-fn coloured(words: [u32; FOUR_WORDS]) -> Op<'static> {
+/// The bytes of what lies there: the way back.
+fn bytes_of([light, red, yellow]: [f64; 3]) -> [f64; 3] {
+    let [long, middle, short] = [
+        light + 0.396_337_78 * red + 0.215_803_76 * yellow,
+        light - 0.105_561_35 * red - 0.063_854_17 * yellow,
+        light - 0.089_484_18 * red - 1.291_485_55 * yellow,
+    ]
+    .map(|cone| cone * cone * cone);
+    [
+        4.076_741_66 * long - 3.307_711_59 * middle + 0.230_969_93 * short,
+        -1.268_438_00 * long + 2.609_757_40 * middle - 0.341_319_40 * short,
+        -0.004_196_09 * long - 0.703_418_61 * middle + 1.707_614_70 * short,
+    ]
+    .map(|light| 255.0 * if light <= 0.003_130_8 { 12.92 * light } else { 1.055 * light.powf(1.0 / 2.4) - 0.055 })
+}
+
+fn four(blend: f64, wide: u32, laid: u32, by: u32) -> [u32; FOUR_NAMED] {
+    let parts = |pixels: f64| (pixels * 16.0).round() as i32 as u32;
+    let mut words: Vec<u32> = PLACES.concat().into_iter().map(parts).collect();
+    words.extend([parts(blend), wide, laid, by]);
+    words.extend(oklab_table());
+    words.extend(COLOURS.map(lab_of).concat().into_iter().map(|at| (at * f64::from(1 << 18)).round() as i32 as u32));
+    words.try_into().expect("its words")
+}
+
+fn coloured(words: [u32; FOUR_NAMED]) -> Op<'static> {
     Op::Colour(Colour::Four(four_words(words).expect("four colours")))
 }
 
 /// What the four make of a pixel, by the head's own words.
 fn shown(blend: f64, x: i32, y: i32) -> [f64; 3] {
     let goes = PLACES.map(|[across, down]| {
-        let (right, under) = (f64::from(x) - across, f64::from(y) - down);
+        let (right, under) = (f64::from(x) + 0.5 - across, f64::from(y) + 0.5 - down);
         1.0 / (right * right + under * under + blend * blend)
     });
     let all: f64 = goes.iter().sum();
-    [0, 1, 2].map(|channel| {
-        goes.iter().zip(COLOURS).map(|(go, colour)| go * f64::from(colour[channel])).sum::<f64>() / all
-    })
+    let labs = COLOURS.map(lab_of);
+    bytes_of([0, 1, 2].map(|at| goes.iter().zip(labs).map(|(go, lab)| go * lab[at]).sum::<f64>() / all))
 }
 
 fn channels(pixel: u32) -> [f64; 3] {
@@ -321,7 +356,7 @@ fn lines(_: i32, y: i32) -> u32 {
 }
 
 /// Four colours go in by how near their places lie, each pixel as opaque as
-/// it was by themselves, and as much more over it; what is clear stays clear.
+/// it was, by themselves or over it; what is clear stays clear.
 #[test]
 fn four_colours_go_in_by_how_near_they_lie() {
     for blend in [5.0, 100.0, 9000.0] {
@@ -331,9 +366,8 @@ fn four_colours_go_in_by_how_near_they_lie() {
                     assert_eq!(out, 0, "({x}, {y})");
                     continue;
                 }
-                assert_eq!(out >> 24, if by == ALONE { 128 } else { 192 }, "({x}, {y})");
-                for ((made, told), was) in channels(out).into_iter().zip(shown(blend, x, y)).zip([10.0, 20.0, 30.0]) {
-                    let told = if by == ALONE { told } else { (128.0 * told + 63.75 * was) / 191.75 };
+                assert_eq!(out >> 24, 128, "({x}, {y})");
+                for (made, told) in channels(out).into_iter().zip(shown(blend, x, y)) {
                     assert!((made - told).abs() < 1.51, "{blend} at ({x}, {y}): {made} for {told}");
                 }
             }
@@ -355,19 +389,17 @@ fn as_much_of_four_colours_is_laid_as_is_told() {
     for ((x, y), out) in through(grey, coloured(four(100.0, 0, 32768, ALONE))) {
         assert_eq!(out >> 24, 128, "({x}, {y})");
     }
-    // Over a half-clear pixel as much of it as that is there, and it is that
-    // much less clear after: After Effects' own (🔬2026-12-26).
-    for (blend, of) in modes() {
+    // Over a half-clear pixel as much of it as over a whole one, and it is as
+    // clear after as before.
+    for (blend, of) in modes().into_iter().chain([(mode::NORMAL, (|s, _| s) as Mode)]) {
         for ((x, y), out) in through(by_quarters, coloured(four(100.0, 0, 39321, blend))) {
-            let alpha = f64::from(by_quarters(x, y) >> 24) / 255.0;
-            if alpha == 0.0 {
-                assert_eq!(out, 0, "({x}, {y})");
+            assert_eq!(out >> 24, by_quarters(x, y) >> 24, "{blend} at ({x}, {y}): {out:08x}");
+            if out == 0 {
                 continue;
             }
             for ((made, colour), was) in channels(out).into_iter().zip(shown(100.0, x, y)).zip([201.0, 60.0, 40.0]) {
-                let (told, thick) = laid_over(of, (colour / 255.0, 0.6 * alpha), (was / 255.0, alpha));
-                assert!((f64::from(out >> 24) - thick * 255.0).abs() < 0.51, "{blend} at ({x}, {y}): {out:08x}");
-                assert!((made - told * 255.0).abs() < 1.51, "{blend} at ({x}, {y}): {made} for {}", told * 255.0);
+                let told = 0.4 * was + 153.0 * of(colour / 255.0, was / 255.0);
+                assert!((made - told).abs() < 2.51, "{blend} at ({x}, {y}): {made} for {told}");
             }
         }
     }
@@ -411,13 +443,16 @@ fn four_colours_past_what_the_sums_hold_are_refused() {
     for (at, past) in [
         (0, 1 << 20),
         (7, (-(1 << 20)) as u32),
-        (8, 1 << 24),
-        (12, 0),
-        (12, 1 << 20),
-        (13, 65536),
-        (14, 65536),
-        (15, 0),
-        (15, 33),
+        (8, 0),
+        (8, 1 << 20),
+        (9, 65536),
+        (10, 65536),
+        (11, 0),
+        (11, 33),
+        (12 + 256, (1 << 24) + 1),
+        (12 + 257 + 5, 0),
+        (12 + 514, (1 << 18) + 1),
+        (12 + 525, (-(1 << 18) - 1) as u32),
     ] {
         let mut words = whole;
         words[at] = past;

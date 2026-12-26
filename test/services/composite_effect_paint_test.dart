@@ -14,6 +14,7 @@ import 'package:anicel/src/core/pixel_law.dart' show PixelLawKind, WidePixel;
 import 'package:anicel/src/core/place_law.dart';
 import 'package:anicel/src/core/placed_picture.dart';
 import 'package:anicel/src/core/round_law.dart';
+import 'package:anicel/src/core/soft_edge.dart' show blurSigmaPerRadius;
 import 'package:anicel/src/core/wave_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -880,6 +881,7 @@ void main() {
         0,
         65535,
         0,
+        256,
       ]);
     });
 
@@ -908,7 +910,8 @@ void main() {
           0xCCBBAA,
           1,
           16384,
-          3547,
+          25600,
+          256,
         ],
       );
     });
@@ -938,13 +941,15 @@ void main() {
         alpha: 90,
       );
       final fifth = read(20);
-      expect(
-        [fifth.red.round(), fifth.green.round(), fifth.blue.round()],
-        [51, 51, 51],
-      );
+      // Its middle is 20.5 down, and it is thrown half a byte either way.
+      expect(fifth.red, closeTo(52.275, 0.51));
+      expect((fifth.green, fifth.blue), (fifth.red, fifth.red));
       expect(fifth.alpha, 90);
       expect(read(100).red, 255);
-      expect(read(20, share: 50).green, closeTo((180 + 51) / 2, 0.01));
+      expect(
+        read(20, share: 50).green,
+        closeTo((180 + fifth.green) / 2, 0.01),
+      );
     });
   });
 
@@ -2095,12 +2100,15 @@ void main() {
         'magnifyFeather': 4,
         'magnifyLink': link,
       }).law.words;
-      // How far out it reaches, 1024 to the pixel: three quarters of one past
-      // its feather.
-      expect(
-        [for (final link in [0.0, 1.0, 2.0]) lens(link)[14] / 1024],
-        [14.75, 34.75, 42.75],
-      );
+      // How far out it is all there, 1024 to the pixel: its feather, a third
+      // of that and half a pixel within its size.
+      for (final (link, far) in const [
+        (0.0, 10 - 4 - 4 / 3 - 0.5),
+        (1.0, 30 - 4 - 4 / 3 - 0.5),
+        (2.0, 30 - 12 - 4 - 0.5),
+      ]) {
+        expect(lens(link)[13] / 1024, closeTo(far, 0.001), reason: '$link');
+      }
     });
 
     test('an offset is laid over what was there by what its blend leaves, '

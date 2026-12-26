@@ -17,10 +17,10 @@ use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
     BAND_WORDS, BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, CHANNEL_WGSL, DRAWN_WGSL,
-    EDGES_WORDS, EMBOSS_WORDS, FOUR_WGSL, FOUR_WORDS, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL,
+    EDGES_WORDS, EMBOSS_WORDS, FOUR_WGSL, Four, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL,
     GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, InLab, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL,
-    Moved, NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, PATTERN_WGSL, PATTERN_WORDS, SHARPEN_WORDS, SHIFT_WGSL, SHIFT_WORDS,
-    STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL, VIBRANCE_WORDS,
+    Moved, NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, PATTERN_WGSL, Pattern, SHARPEN_WORDS, SHIFT_WGSL, SHIFT_WORDS,
+    SOFT_WGSL, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL, VIBRANCE_WORDS,
     WIPE_WGSL, Wipe,
     band_words, bright_words, cast_words, change_words, edges_words, emboss_words, four_words, glass_words,
     gradient_words, greys_words, hls_words, moved_words, noise_words, pattern_words, sharpen_words, shift_words,
@@ -109,10 +109,10 @@ pub(crate) enum Colour {
     Unmult([u32; UNMULT_WORDS]),
     /// A pattern of one colour over it by where it lies
     /// (`effects::pattern_words`): fx Checkerboard, Grid and Circle.
-    Pattern([u32; PATTERN_WORDS]),
+    Pattern(Pattern),
     /// Four colours of four places across it (`effects::four_words`): fx
     /// 4-Color Gradient.
-    Four([u32; FOUR_WORDS]),
+    Four(Four),
 }
 
 impl Colour {
@@ -254,9 +254,9 @@ const KERNELS: [(&[&str], Makes); 26] = [
     (&[WIDE_WGSL, WIPE_WGSL], Laid("wipe_at(held_read(at.x, at.y), at)")),
     (&[ROUND_WGSL, LUMA_WGSL, BAND_WGSL], Laid("band_at(at)")),
     (&[UNMULT_WGSL], Laid("unmult_16(held_straight(at.x, at.y))")),
-    (&[WIDE_WGSL, PATTERN_WGSL], Laid("pattern_16(held_straight(at.x, at.y), at)")),
-    (&[WIDE_WGSL, DRAWN_WGSL, FOUR_WGSL], Straight("four_16(pixel, at)")),
-    (&[WIDE_WGSL, RESAMPLE_PLACE_WGSL, ROUND_WGSL, PLACED_WGSL], Laid("placed_at(at)")),
+    (&[WIDE_WGSL, SOFT_WGSL, PATTERN_WGSL], Laid("pattern_16(held_straight(at.x, at.y), at)")),
+    (&[WIDE_WGSL, DRAWN_WGSL, LINEAR_WGSL, OKLAB_WGSL, FOUR_WGSL], Straight("four_16(pixel, at)")),
+    (&[WIDE_WGSL, SOFT_WGSL, RESAMPLE_PLACE_WGSL, ROUND_WGSL, PLACED_WGSL], Laid("placed_at(at)")),
     (&[WIDE_WGSL, ROUND_WGSL, TILED_WGSL], Laid("tiled_at(at)")),
     (&[WIDE_WGSL, ROUND_WGSL, POLAR_WGSL], Laid("polar_at(at)")),
     (&[WIDE_WGSL, ROUND_WGSL, ROWS_WGSL], Laid("rows_at(at)")),
@@ -338,8 +338,8 @@ impl ColourPass {
             Colour::Wipe(of) => (17, &of.words, Some(&of.table[..])),
             Colour::Band(words) => (18, words, None),
             Colour::Unmult(words) => (19, words, None),
-            Colour::Pattern(words) => (20, words, None),
-            Colour::Four(words) => (21, words, None),
+            Colour::Pattern(of) => (20, &of.words, Some(&of.table[..])),
+            Colour::Four(of) => (21, &of.words, Some(&of.table[..])),
             Colour::Placed(of) => (22, &of.words, Some(&of.table[..])),
             Colour::Tiled(words) => (23, words, None),
             Colour::Polar(of) => (24, &of.words, Some(&of.table[..])),

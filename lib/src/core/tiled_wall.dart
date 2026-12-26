@@ -2,10 +2,10 @@
 /// the engine's kernel takes (rust/src/kernels/effects/blur/tiled.wgsl): the
 /// wall as it lies in the picture's own pixels, a pixel covering so many.
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-24, on
-/// what-moves-the-pixels-joins-the-fx-list): each of ten walls where that
-/// lays it, a tile as wide as its share of the paper, to no whole pixel, and
-/// a pixel the mean of what it covers of the wall.
+/// A tile is as wide as its share of the paper, to no whole pixel, and a
+/// pixel is the mean of what it covers of the wall — a box filter, as
+/// Heckbert's "Fundamentals of Texture Mapping" (1989) has a picture made
+/// smaller.
 library;
 
 import 'dart:math' as math;
