@@ -359,7 +359,9 @@ void main() {
 
   testWidgets('🚨the corner of a tool is the strip\'s: a drag from there '
       'scrolls it, a tap changes no tool', (tester) async {
-    openTestWindow(tester, const Size(1400, 520));
+    // Lower than the other strip's pill needs to take the panels' buttons in
+    // too: they stay under the tools, and the column is longer than its room.
+    openTestWindow(tester, const Size(1400, 500));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );
