@@ -21,6 +21,7 @@ use crate::kernels::effects::blur::median::Median;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::told::Told;
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
+use crate::kernels::effects::change_tests::srgb_light;
 use crate::kernels::effects::{
     GLOW_WORDS, MOVED_NAMED, MOVED_WORDS, WIPE_NAMED, band_words, matrix_words, moved_words, wipe_words,
 };
@@ -304,13 +305,20 @@ fn a_part_puts_what_the_whole_does_where_it_is_asked() {
 }
 
 /// Each pixel read from as far off as a red and a green say, 40.5 pixels
-/// across and 9 down at the most, and past the paper by `past`; and as opaque
-/// as a brightness is, or cut to that.
-fn told(past: u32) -> [Told; 2] {
+/// across and 9 down at the most, and past the paper by `past`; as opaque as
+/// a brightness is, or cut to that; and lit from the lower left.
+fn told(past: u32) -> [Told; 3] {
     let [left, top, right, bottom] = PAPER.map(|side| side as u32);
     let displaced = [left, top, right, bottom, 1, 40 * 65537 + 32640, 2, (-9 * 65537i32) as u32, past];
     let matted = [left, top, right, bottom, 4, 1, 0, 9000, 30000, past];
-    [(0, &displaced[..]), (1, &matted[..])].map(|(law, words)| Told::named(law, words).expect("a law"))
+    let light = [left, top, right, bottom, -11585i32 as u32, 11585, 5_000_000];
+    let textured = [&light[..], &srgb_light()].concat();
+    [(0, &displaced[..]), (1, &matted[..]), (2, &textured[..])]
+        .map(|(law, words)| Told::named(law, words).expect("a law"))
+}
+
+fn told_by<'a>(told: &Told, row: MapTiles<'a>) -> Op<'a> {
+    Op::Told { told: told.clone(), row: Some(row) }
 }
 
 // What another row tells a part is what it tells the whole there: the row
@@ -319,20 +327,21 @@ fn told(past: u32) -> [Told; 2] {
 #[test]
 fn a_part_is_told_what_the_whole_is_where_it_is_asked() {
     let (picture, tells) = (|x, y| texel(7, x, y), |x, y| texel(9, x, y));
-    for (told, wraps) in [0, 1].into_iter().flat_map(|past| told(past).map(|told| (told, past == 1))) {
+    let laws = [0, 1].into_iter().flat_map(|past| told(past).map(|told| (told, past == 1)));
+    for (nth, (told, wraps)) in laws.enumerate() {
         let by = Lent::alone(tiles(RECT, tells));
-        let whole = put(&[Op::Told { told, row: Some(MapTiles::Laid(&by)) }], (RECT, RECT), NONE_STORED, picture);
-        let chained = Chained { ops: vec![Op::Told { told, row: Some(MapTiles::Drawn(&[])) }], rect: RECT, held: None };
+        let whole = put(&[told_by(&told, MapTiles::Laid(&by))], (RECT, RECT), NONE_STORED, picture);
+        let chained = Chained { ops: vec![told_by(&told, MapTiles::Drawn(&[]))], rect: RECT, held: None };
         for ask in asks() {
             let part = chained.asked(Some(ask), KEPT).expect("asked of it");
             let (rect, reads) = (part.chained.rect, part.reads.expect("it reads some"));
             let by = Lent::alone(tiles(rect, tells));
-            let got = put(&[Op::Told { told, row: Some(MapTiles::Laid(&by)) }], (rect, RECT), NONE_STORED, |x, y| {
+            let got = put(&[told_by(&told, MapTiles::Laid(&by))], (rect, RECT), NONE_STORED, |x, y| {
                 if inside(reads, x, y) { picture(x, y) } else { texel(8, x, y) }
             });
             let [left, top, right, bottom] = ask;
             for (x, y) in (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y))) {
-                assert_eq!(got(x, y), whole(x, y), "{told:?}, wraps {wraps}: ({x}, {y}) of {ask:?}, run over {rect:?}");
+                assert_eq!(got(x, y), whole(x, y), "the {nth}th, wraps {wraps}: ({x}, {y}) of {ask:?}, run over {rect:?}");
             }
         }
     }
@@ -373,8 +382,9 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     assert_eq!(read, [Some([199, 99, 211, 105]), Some([199, 99, 211, 105]), Some([197, 98, 213, 106])]);
     // From 40.5 pixels to either side and 9 above and below, and the next.
     let by_a_row = |told: Told| read_for(vec![Op::Told { told, row: Some(MapTiles::Drawn(&[])) }], ask).0;
-    assert_eq!(told(0).map(by_a_row), [Some([158, 89, 252, 115]), Some(ask)]);
-    assert_eq!(told(1).map(by_a_row), [Some(PAPER), Some(ask)]);
+    let lit = Some([199, 99, 211, 105]);
+    assert_eq!(told(0).map(by_a_row), [Some([158, 89, 252, 115]), Some(ask), lit]);
+    assert_eq!(told(1).map(by_a_row), [Some(PAPER), Some(ask), lit]);
     let cast = Op::Colour(Colour::Cast([0, WHOLE - 1, 137, -21i32 as u32]));
     assert_eq!(read_for(vec![cast.clone()], ask), (Some([63, 121, 73, 125]), (0, 0, 2, 1)));
     let shadowed = Op::Laid { lays: Lays::Glow(GLOW), against: Against::Back(1) };
@@ -427,7 +437,7 @@ fn a_chain_kept_or_run_apart_runs_whole() {
     let by = |by| Chained { ops: vec![Op::Mix { mix: 9, against: Against::Head, by }], rect: RECT, held: None };
     assert_eq!(by(Some(MapTiles::Laid(&laid))).asked(ask, KEPT).expect("asked").chained.rect, RECT);
     assert_ne!(by(Some(MapTiles::Drawn(&[]))).asked(ask, KEPT).expect("asked").chained.rect, RECT);
-    let told = |row| Chained { ops: vec![Op::Told { told: told(0)[1], row }], rect: RECT, held: None };
+    let told = |row| Chained { ops: vec![Op::Told { told: told(0)[1].clone(), row }], rect: RECT, held: None };
     assert_eq!(told(Some(MapTiles::Laid(&laid))).asked(ask, KEPT).expect("asked").chained.rect, RECT);
     assert_ne!(told(Some(MapTiles::Drawn(&[]))).asked(ask, KEPT).expect("asked").chained.rect, RECT);
     let of_a_hold = Chained { ops: vec![matrix()], rect: RECT, held: Some((&held, 4)) };

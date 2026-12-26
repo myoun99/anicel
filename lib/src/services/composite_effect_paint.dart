@@ -525,7 +525,8 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.polarCoordinates => _laidElsewherePart(effect, paper),
     EffectKind.displacementMap ||
     EffectKind.gradientWipe ||
-    EffectKind.setMatte => _toldPart(effect, paper),
+    EffectKind.setMatte ||
+    EffectKind.texturize => _toldPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.linearWipe ||
@@ -1309,6 +1310,14 @@ _PaintPart _toldPart(ResolvedLayerEffect effect, ui.Rect? paper) {
           completion: lane('wipeCompletion') / 100,
           softness: lane('wipeSoftness') / 100,
           inverted: effect.flag('invertGradient'),
+        ),
+      );
+    case EffectKind.texturize:
+      return _ToldPart(
+        TexturedByARow(
+          whole,
+          light: lane('lightDirection'),
+          contrast: lane('textureContrast'),
         ),
       );
     case _:

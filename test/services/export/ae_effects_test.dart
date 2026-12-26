@@ -578,6 +578,27 @@ void main() {
       }, 'ADBE Gradient Wipe'),
       [0.4, 0.25, 1],
     );
+    expect(
+      all(EffectKind.texturize, {
+        'lightDirection': 200,
+        'textureContrast': 0.3,
+      }, 'ADBE Texturize'),
+      [200, 0.3],
+    );
+
+    // Each under the number After Effects gives it, those left out skipped.
+    for (final (kind, numbers) in const [
+      (EffectKind.displacementMap, ['0002', '0003', '0004', '0005', '0007']),
+      (EffectKind.setMatte, ['0002', '0003', '0005', '0006']),
+      (EffectKind.gradientWipe, ['0001', '0002', '0005']),
+      (EffectKind.texturize, ['0002', '0003']),
+
+    ]) {
+      final ae = aeOf(effectOf(kind, {}));
+      expect(ae.values.keys, [
+        for (final number in numbers) '${ae.matchName}-$number',
+      ]);
+    }
     const map = LayerId('m');
     for (final kind in EffectKind.values) {
       for (final parameter in kind.parameters) {

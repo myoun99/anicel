@@ -3580,6 +3580,10 @@ enum GpuToldLaw {
   /// It as opaque as the row's number lies between two levels
   /// (`blur/matted.wgsl`): 10 words.
   matted,
+
+  /// It lit as a surface as high as the row is bright
+  /// (`blur/textured.wgsl`): 7 words, then its light's 257.
+  textured,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C

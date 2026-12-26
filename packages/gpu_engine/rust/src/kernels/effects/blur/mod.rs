@@ -25,7 +25,7 @@
 //!   blurred, a law a file: fx Glow's light laid with the picture it comes
 //!   of, or the picture laid under a matte.
 //! - `told` — no blur: what another row's picture tells of each pixel, a law
-//!   a file: fx Displacement Map, Set Matte and Gradient Wipe.
+//!   a file: fx Displacement Map, Set Matte, Gradient Wipe and Texturize.
 //!
 //! They read and store a pixel alike, and keep it premultiplied on the
 //! 16-bit scale in planes between their passes (`held.wgsl`) — one way in

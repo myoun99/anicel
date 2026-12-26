@@ -148,6 +148,40 @@ void main() {
     drawn(await matted({'matteCutsTheOriginal': 0}), [118, 118, 118]);
   });
 
+  // A step from 100 to 200 of 255 up to the right, three pixels high from
+  // black to white, rises 3 · 100/255 · 4/8 = 0.588 a pixel at its foot and at
+  // its head, and is lit 1.416, 0.584 and 1 times over sqrt(1 + 0.588²) as
+  // the light goes away from it, against it and along it; twice as high, by
+  // 90 degrees, 2.176 over 1.544, and not at all by 270.
+  test('a texture lights the picture as a surface as high as the row is '
+      'bright', () async {
+    for (final (light, contrast, lit) in const [
+      (135.0, 1.0, [140.3, 70.8, 218.5]),
+      (315.0, 1.0, [92.7, 44.6, 146.8]),
+      (0.0, 1.0, [119.5, 59.3, 187.2]),
+      (90.0, 2.0, [149.8, 76.0, 232.9]),
+      (270.0, 2.0, [0.0, 0.0, 0.0]),
+    ]) {
+      final at = await laid(
+        EffectKind.texturize,
+        {'lightDirection': light, 'textureContrast': contrast},
+        (_, _) => const [128, 64, 200, 255],
+        (x, _) => x < 128 ? const [100, 100, 100, 255] : const [200, 200, 200, 255],
+      );
+      for (final x in [127, 128]) {
+        final made = at(x, 60);
+        for (final (channel, value) in lit.indexed) {
+          final reason = '$light, $contrast at $x: $made';
+          expect(made[channel], closeTo(value, 0.6), reason: reason);
+        }
+        expect(made[3], 255);
+      }
+      for (final x in [0, 126, 129, 255]) {
+        expect(at(x, 60), [128, 64, 200, 255], reason: 'flat at $x');
+      }
+    }
+  });
+
   // The row is a grey of a level more a pixel: a wipe half through is gone
   // up to the middle of it, and one softened by a fifth from 102 to 153.
   test('a gradient wipe is gone where the row is dark first, over as much of '

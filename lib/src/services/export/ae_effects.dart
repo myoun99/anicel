@@ -136,6 +136,7 @@ AeEffect? aeEffectOf(
     EffectKind.displacementMap => kin.displacementMap(),
     EffectKind.setMatte => kin.setMatte(),
     EffectKind.gradientWipe => kin.gradientWipe(),
+    EffectKind.texturize => kin.texturize(),
     EffectKind.motionTile => kin.motionTile(),
     EffectKind.simpleChoker => kin.simpleChoker(),
     EffectKind.unmult => kin.unmult(),
@@ -603,6 +604,11 @@ class _AeKin {
     '0001': _number((at) => at.parameter('wipeCompletion') / 100),
     '0002': _number((at) => at.parameter('wipeSoftness') / 100),
     '0005': _flag('invertGradient'),
+  });
+
+  AeEffect texturize() => _ae('ADBE Texturize', {
+    '0002': _same('lightDirection'),
+    '0003': _same('textureContrast'),
   });
 
   AeEffect findEdges() => _ae('ADBE Find Edges', {

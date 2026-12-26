@@ -52,6 +52,11 @@ fn oklab_table() -> [u32; OKLAB_WORDS] {
     })
 }
 
+/// Its first: sRGB's light, as a law that works in it is named by.
+pub(crate) fn srgb_light() -> [u32; LIGHT_WORDS] {
+    std::array::from_fn(|word| oklab_table()[word])
+}
+
 /// `change` as the app names it: its own words, then OKLab's.
 pub(crate) fn named(change: Change) -> [u32; CHANGE_NAMED] {
     [&change[..], &oklab_table()[..]].concat().try_into().expect("as many as the law takes")

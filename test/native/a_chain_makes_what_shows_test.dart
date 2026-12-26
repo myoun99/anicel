@@ -703,7 +703,15 @@ void main() {
       const {'mattedBy': 4, 'matteCutsTheOriginal': 0},
       layers: {'takenMatte': map},
     );
+    final lit = fx(
+      EffectKind.texturize,
+      const {'lightDirection': 30},
+      layers: {'textureLayer': map},
+    );
+
     for (final chain in [
+      [lit],
+      [wave, lit, blur],
       [displaced],
       [wave, displaced, blur],
       [displaced, wiped],
