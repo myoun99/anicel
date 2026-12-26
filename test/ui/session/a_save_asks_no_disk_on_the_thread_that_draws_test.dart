@@ -70,8 +70,6 @@ void main() {
     debugWorkersRunHere = true;
     AppFile.debugWaitsHere = null;
     FolderPicker.debugOperatingSystem = null;
-    FolderPicker.debugCoordinatedReplacer = null;
-    FolderPicker.debugCoordinatedToucher = null;
     ProviderDocuments.debugReset();
     OpenProjectFile.instance.releaseAll();
     deleteTempQuietly(directory);

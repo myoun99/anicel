@@ -47,6 +47,7 @@ import '../tool/machine_cache.dart';
 import 'helpers/a_shown_surface.dart';
 import 'helpers/screens_left_of_the_engine.dart';
 import 'helpers/temp_dir.dart';
+import 'helpers/the_coordinators_stand_ins.dart';
 import 'helpers/the_apps_engine_let_go.dart' show theAppsEngineLostAndLetGo;
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
@@ -85,6 +86,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // in the same callback: `deleteAfterSessionEnds` in
   // `test/helpers/project_scratch_folder.dart`.
   setUp(() => addTearDown(OpenProjectFile.instance.releaseAll));
+  // Before the file's own setUps, so what one of them installs stands.
+  setUp(standInForTheFileCoordinator);
   // 🚨**AN ERROR THE DEVICE RAISED THAT NO JOB WAS REFUSED BY IS THE
   // TEST'S** (🗣️관제 2026-11-11: 「기록된 오류가 남아 있으면 시험이 끝날 때
   // 빨개지는 장치를 같이 둬라」). ↩️Till the device-loss lane such an error
@@ -381,25 +384,14 @@ void startATestFile() {
   FolderPicker.debugSaveDestinationPicker = null;
   FolderPicker.debugOperatingSystem = null;
   FolderPicker.debugBookmarkResolver = null;
-  // The native file coordinator does not exist under `flutter test`, and
-  // since 2026-09-13 every save on a platform that has one goes through
-  // it — so a test that fakes an Apple OS needs a stand-in or every whole
-  // write it makes fails at the swap. These doubles do what the native
-  // side does on one volume (a move) and say yes to the rest. A test that
-  // wants to watch, refuse or stage installs its own; one that wants「no
-  // coordinator」fakes a platform without one.
-  FolderPicker.debugCoordinatedReplacer =
-      ({required String sourcePath, required String destinationPath}) async {
-        File(sourcePath).renameSync(destinationPath);
-        return true;
-      };
+  // Here for what a file does before its first test; each test stands them
+  // again ([testExecutable]).
+  standInForTheFileCoordinator();
   FolderPicker.debugCoordinatedReader = null;
   FolderPicker.debugDownloadRequester = null;
   FolderPicker.debugArrival = null;
   FolderPicker.debugWaitClock = null;
   FolderPicker.debugReadPiece = null;
-  FolderPicker.debugCoordinatedInPlaceReader = (_) async => true;
-  FolderPicker.debugCoordinatedToucher = (_) async => true;
   // PICK-7: the provider seam and the documents a run has been handed — a
   // working copy left registered would make another suite's file hand
   // itself back to a document that was never there.

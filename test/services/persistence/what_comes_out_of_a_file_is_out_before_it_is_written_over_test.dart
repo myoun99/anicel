@@ -352,7 +352,6 @@ void main() {
         movedAsThePlatformMovesIt(sourcePath, destinationPath);
         return true;
       };
-      addTearDown(() => FolderPicker.debugCoordinatedReplacer = null);
     });
 
     Future<void> swap() =>

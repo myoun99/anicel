@@ -27,8 +27,6 @@ void main() {
   });
   tearDown(() {
     FolderPicker.debugOperatingSystem = null;
-    FolderPicker.debugCoordinatedReplacer = null;
-    FolderPicker.debugCoordinatedToucher = null;
     deleteTempQuietly(folder);
     // The fallback deliberately leaves its staging file for the run's room
     // to take at exit; a test must not leave it for the NEXT test.

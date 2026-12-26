@@ -37,10 +37,7 @@ void main() {
     directory = await Directory.systemTemp.createTemp('anicel-moved-mid-save');
     path = '${directory.path}/project.anicel'.replaceAll(r'\', '/');
   });
-  tearDown(() {
-    FolderPicker.debugCoordinatedReplacer = null;
-    return deleteTempQuietly(directory);
-  });
+  tearDown(() => deleteTempQuietly(directory));
 
   BrushFrameKey key(String frame) => BrushFrameKey(
     projectId: const ProjectId('p'),
@@ -221,7 +218,6 @@ void main() {
         {path},
       );
 
-      FolderPicker.debugCoordinatedReplacer = null;
       final lost = await service.save(
         project: project,
         brushFrameStore: store,

@@ -33,7 +33,6 @@ void main() {
 
   tearDown(() {
     FolderPicker.debugOperatingSystem = null;
-    FolderPicker.debugCoordinatedReplacer = null;
     blocker.deleteSync();
     deleteTempQuietly(folder);
   });

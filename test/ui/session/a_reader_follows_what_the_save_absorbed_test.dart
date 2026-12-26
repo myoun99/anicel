@@ -692,15 +692,9 @@ void main() {
     testWidgets('where a coordinator swaps the file in, the reader lets go '
         'before the coordinator is asked', (tester) async {
       ProjectFile.lettingGoAtMost = const Duration(hours: 1);
-      // Back to what the suite gave them, not to nothing.
+      // Back to what the suite gave it, not to nothing.
       final os = FolderPicker.debugOperatingSystem;
-      final replacer = FolderPicker.debugCoordinatedReplacer;
-      final toucher = FolderPicker.debugCoordinatedToucher;
-      addTearDown(() {
-        FolderPicker.debugOperatingSystem = os;
-        FolderPicker.debugCoordinatedReplacer = replacer;
-        FolderPicker.debugCoordinatedToucher = toucher;
-      });
+      addTearDown(() => FolderPicker.debugOperatingSystem = os);
       final (:session, :path) = await carrying(
         tester,
         directory,
