@@ -21,13 +21,12 @@ final class LightTable {
           (of(at / _places) * wholeLight).round(),
       ]);
 
-  /// The 2.4th power, as AE's Exposure has a channel's light too
-  /// (`ExposureCurve`).
-  static final LightTable power = LightTable._(
-    (value) => value == 0 ? 0 : alikePower(value, 2.4),
-  );
-
   /// sRGB's own.
+  ///
+  /// 🚨A CHANNEL'S LIGHT IS THIS CURVE'S, whoever works in light. ↩️A photo
+  /// filter and an exposure took its 2.4th power, as After Effects was seen
+  /// to (2026-12-23): one law since 2026-12-26 (card
+  /// effects-made-our-own-way).
   static final LightTable srgb = LightTable._(srgbLight);
 
   /// A value's cube, whose way back is its cube root: what OKLab's cones
@@ -71,10 +70,15 @@ final class LightTable {
 }
 
 /// The light a channel of [value], 0…1, stands for by sRGB's own curve,
-/// straight near black.
+/// straight near black (IEC 61966-2-1).
 double srgbLight(double value) => value <= 0.04045
     ? value / 12.92
     : alikePower((value + 0.055) / 1.055, 2.4);
+
+/// What a channel shows [light], none or more, by: [srgbLight] back.
+double srgbValue(double light) => light <= 0.0031308
+    ? light * 12.92
+    : 1.055 * alikePower(light, 1 / 2.4) - 0.055;
 
 /// As much of [light] as [share] of 2^16 is — [light] below 2^26, its high
 /// bits and its low twelve apart, as they fit a word in the engine.

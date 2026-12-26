@@ -208,14 +208,14 @@ void main() {
         'lies between by its luminance, and keeps the alpha', () {
       expect(through([tint()], 0, 0, 0), [0x20, 0x10, 0x40, 90]);
       expect(through([tint()], 255, 255, 255), [0xE0, 0xC0, 0x60, 90]);
-      // Green shows 0.587 of the way, AE's luminance.
-      expect(through([tint()], 0, 255, 0), [145, 119, 83, 90]);
+      // Green shows 0.7152 of the way.
+      expect(through([tint()], 0, 255, 0), [169, 142, 87, 90]);
     });
 
-    test('a tint just added takes the hue out, as AE\'s does', () {
+    test('a tint just added takes the hue out', () {
       expect(
         through([fx(EffectKind.tint, const {})], 0, 255, 0),
-        [150, 150, 150, 90],
+        [182, 182, 182, 90],
       );
     });
 

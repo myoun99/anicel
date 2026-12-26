@@ -1,26 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_effect.dart';
-import 'package:anicel/src/services/composite_effect_paint.dart';
 
-import '../helpers/an_effect_sampled.dart';
-
-/// (An effect and its lanes, what a pixel of each colour came out as.)
-typedef _Drawn = (
-  EffectKind,
-  Map<String, double>,
-  List<((int, int, int), (double, double, double))>,
-);
+import '../helpers/a_colour_drawn.dart';
 
 /// What After Effects 2027 drew (검증 2026-12-23, on
 /// eleven-colour-effects-join-the-fx-list), 16 bits a channel, of 255: the
 /// lanes not named are as they are added.
 ///
-/// Exposure's own channels are asked with the Master set and its Master with
-/// a channel set: the other's lanes change nothing.
+/// ⛔An effect leaves this list as it is made by a formula of its own (card
+/// effects-made-our-own-way): the_colour_effects_draw_by_their_formulas_test
+/// holds it then.
 ///
 /// The Channel Mixer's: on what-reads-round-a-pixel-joins-the-fx-list.
-const _drawn = <_Drawn>[
+const _drawn = <ColourDrawn>[
   (EffectKind.channelMixer, {
     'mixRedRed': 50,
     'mixRedGreen': 30,
@@ -78,81 +70,6 @@ const _drawn = <_Drawn>[
     ((197, 74, 41), (123.3, 109.3, 77.3)),
     ((58, 99, 247), (125.5, 111.5, 79.5)),
     ((156, 189, 82), (152.9, 138.9, 106.9)),
-  ]),
-  (EffectKind.photoFilter, {}, [
-    ((197, 74, 41), (196.6, 73.6, 44)),
-    ((74, 197, 123), (92.6, 189.2, 114)),
-    ((58, 99, 247), (85.2, 90.2, 220.1)),
-    ((156, 189, 82), (163.7, 185.5, 80.1)),
-    ((123, 132, 140), (130.6, 129.7, 131.9)),
-  ]),
-  (EffectKind.photoFilter, {
-    'photoFilterDensity': 100,
-  }, [
-    ((197, 74, 41), (213.5, 61.7, 61.7)),
-    ((58, 99, 247), (170.8, 79.9, 42.1)),
-    ((156, 189, 82), (199.3, 171.4, 58.1)),
-  ]),
-  (EffectKind.photoFilter, {
-    'preserveLuminosity': 0,
-  }, [
-    ((74, 197, 123), (85.5, 182.1, 106.8)),
-    ((123, 132, 140), (122.1, 121.2, 123.4)),
-  ]),
-  (EffectKind.photoFilter, {
-    'photoFilterGlass': 3,
-    'photoFilterDensity': 100,
-    'preserveLuminosity': 0,
-  }, [
-    ((74, 197, 123), (0, 88.2, 166.4)),
-    ((58, 99, 247), (0, 66.2, 255)),
-    ((123, 132, 140), (0, 61.2, 173.3)),
-  ]),
-  (EffectKind.photoFilter, {
-    'photoFilterGlass': 11,
-    'photoFilterDensity': 100,
-    'preserveLuminosity': 0,
-  }, [
-    ((197, 74, 41), (92, 0, 51.3)),
-    ((156, 189, 82), (78.6, 49.5, 95.6)),
-    ((123, 132, 140), (0, 34.8, 128)),
-  ]),
-  // Its red past white, cut there before the brightness is kept.
-  (EffectKind.photoFilter, {
-    'photoFilterGlass': 15,
-    'photoFilterDensity': 100,
-  }, [
-    ((197, 74, 41), (223.9, 53.8, 75.8)),
-    ((58, 99, 247), (204.1, 57.4, 71.5)),
-    ((156, 189, 82), (255, 129.8, 129.8)),
-  ]),
-  // A dark glass, of white's Y a sixtieth.
-  (EffectKind.photoFilter, {
-    'photoFilterGlass': 16,
-    'photoFilterDensity': 100,
-    'preserveLuminosity': 0,
-  }, [
-    ((200, 200, 200), (0, 36, 163.2)),
-    ((255, 255, 255), (0, 45.8, 208.1)),
-  ]),
-  (EffectKind.photoFilter, {
-    'photoFilterGlass': 19,
-    'photoFilterDensity': 100,
-    'preserveLuminosity': 0,
-  }, [
-    ((197, 74, 41), (101.5, 76.2, 24.4)),
-    ((74, 197, 123), (0, 143.9, 87.5)),
-    ((123, 132, 140), (0, 101.4, 99.2)),
-  ]),
-  (EffectKind.photoFilter, {
-    'photoFilterGlass': 20,
-    'photoFilterColor': 0xFF3366E6 + 0.0,
-    'photoFilterDensity': 100,
-    'preserveLuminosity': 0,
-  }, [
-    ((58, 99, 247), (0, 49.1, 212.9)),
-    ((156, 189, 82), (75, 75.3, 92.1)),
-    ((123, 132, 140), (0, 53.6, 125.4)),
   ]),
   (EffectKind.vibrance, {
     'vibranceAmount': 100,
@@ -212,35 +129,6 @@ const _drawn = <_Drawn>[
   }, [
     ((2, 3, 50), (0, 2.6, 48.9)),
     ((51, 102, 253), (51.5, 100.5, 255)),
-  ]),
-  (EffectKind.threshold, {}, [
-    ((206, 74, 197), (0, 0, 0)),
-    ((49, 181, 58), (255, 255, 255)),
-  ]),
-  (EffectKind.threshold, {
-    'thresholdLevel': 204,
-  }, [
-    ((214, 189, 255), (0, 0, 0)),
-    ((255, 173, 230), (255, 255, 255)),
-  ]),
-  (EffectKind.threshold, {
-    'thresholdLevel': 255,
-  }, [
-    ((255, 255, 255), (255, 255, 255)),
-    ((255, 255, 247), (0, 0, 0)),
-  ]),
-  (EffectKind.threshold, {
-    'thresholdLevel': 0,
-  }, [
-    ((0, 0, 0), (0, 0, 0)),
-    ((0, 0, 8), (255, 255, 255)),
-  ]),
-  (EffectKind.shiftChannels, {
-    'takeRedFrom': 4,
-    'takeGreenFrom': 5,
-    'takeBlueFrom': 6,
-  }, [
-    ((25, 16, 8), (17.8, 20, 16.5)),
   ]),
   (EffectKind.shiftChannels, {
     'takeRedFrom': 7,
@@ -340,67 +228,6 @@ const _drawn = <_Drawn>[
   }, [
     ((197, 74, 41), (158, 96.5, 80)),
     ((0, 255, 255), (63.7, 191.2, 191.2)),
-  ]),
-  (EffectKind.exposure, {
-    'exposureChannels': 1,
-    'masterExposure': 3,
-    'redExposure': 1,
-    'redOffset': 0.05,
-    'redGammaCorrection': 1.3,
-    'greenExposure': -0.5,
-    'greenGammaCorrection': 0.8,
-    'blueOffset': 0.1,
-  }, [
-    ((2, 2, 2), (97.6, 0.5, 97.7)),
-    ((9, 9, 9), (98, 3.3, 97.8)),
-    ((40, 40, 40), (110.4, 21, 102.3)),
-    ((90, 90, 90), (155.6, 57.9, 125.4)),
-    ((128, 128, 128), (194.9, 89.9, 152.5)),
-    ((180, 180, 180), (248, 137.7, 196.3)),
-    ((230, 230, 230), (255, 187.1, 241.8)),
-    ((253, 253, 253), (255, 210.8, 255)),
-  ]),
-  (EffectKind.exposure, {
-    'masterOffset': -0.1,
-  }, [
-    ((2, 2, 2), (0, 0, 0)),
-    ((9, 9, 9), (0, 0, 0)),
-    ((40, 40, 40), (0, 0, 0)),
-    ((90, 90, 90), (0, 0, 0)),
-    ((128, 128, 128), (94, 94, 94)),
-    ((180, 180, 180), (161.4, 161.4, 161.4)),
-    ((230, 230, 230), (217.2, 217.2, 217.2)),
-    ((253, 253, 253), (241.9, 241.9, 241.9)),
-  ]),
-  (EffectKind.exposure, {
-    'masterExposure': 1,
-    'masterOffset': 0.05,
-    'masterGammaCorrection': 1.3,
-    'redExposure': 3,
-  }, [
-    ((2, 2, 2), (97.6, 97.6, 97.6)),
-    ((9, 9, 9), (98, 98, 98)),
-    ((40, 40, 40), (110.4, 110.4, 110.4)),
-    ((90, 90, 90), (155.6, 155.6, 155.6)),
-    ((128, 128, 128), (194.9, 194.9, 194.9)),
-    ((180, 180, 180), (248, 248, 248)),
-    ((230, 230, 230), (255, 255, 255)),
-    ((253, 253, 253), (255, 255, 255)),
-  ]),
-  (EffectKind.exposure, {
-    'masterExposure': 1,
-    'masterOffset': 0.05,
-    'masterGammaCorrection': 1.3,
-    'bypassLinearLight': 1,
-  }, [
-    ((2, 2, 2), (31.4, 31.4, 31.4)),
-    ((9, 9, 9), (50.1, 50.1, 50.1)),
-    ((40, 40, 40), (117.1, 117.1, 117.1)),
-    ((90, 90, 90), (205.6, 205.6, 205.6)),
-    ((128, 128, 128), (255, 255, 255)),
-    ((180, 180, 180), (255, 255, 255)),
-    ((230, 230, 230), (255, 255, 255)),
-    ((253, 253, 253), (255, 255, 255)),
   ]),
   (EffectKind.gammaPedestalGain, {
     'redGamma': 1.5,
@@ -559,25 +386,12 @@ const _drawn = <_Drawn>[
 
 void main() {
   test('each comes out as After Effects draws it', () {
-    for (final (kind, lanes, drawn) in _drawn) {
-      final effect = fx(kind, lanes);
+    for (final drawn in _drawn) {
       // After Effects works a Gamma/Pedestal/Gain out in bytes.
-      final within = kind == EffectKind.gammaPedestalGain ? 1.0 : 0.35;
-      for (final ((red, green, blue), (r, g, b)) in drawn) {
-        final out = pixelThroughChain(
-          [effect],
-          red: red,
-          green: green,
-          blue: blue,
-          alpha: 90,
-          on: const (paper: CanvasSize(width: 8, height: 8), x: 0, y: 0),
-        );
-        final reason = '${kind.label} $lanes of ($red, $green, $blue)';
-        expect(out.red, closeTo(r, within), reason: reason);
-        expect(out.green, closeTo(g, within), reason: reason);
-        expect(out.blue, closeTo(b, within), reason: reason);
-        expect(out.alpha, 90, reason: reason);
-      }
+      expectDrawn(
+        drawn,
+        within: drawn.$1 == EffectKind.gammaPedestalGain ? 1.0 : 0.35,
+      );
     }
   });
 }

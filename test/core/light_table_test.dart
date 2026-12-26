@@ -10,26 +10,30 @@ void main() {
         fail('$value came back $back');
       }
     }
-    // A 2.4th power's first places are a few steps of light apart.
-    for (var value = 0; value <= 65535; value += 1) {
-      final back = LightTable.power.valueOf(LightTable.power.lightOf(value));
-      if ((back - value).abs() > (value < 1024 ? 5 : 1)) {
-        fail('$value came back $back');
-      }
-    }
   });
 
   test('each curve is what it is named for, one at one', () {
-    // Half a value is 0.21404 of the light by sRGB's, 0.18946 by the power.
+    // Half a value is 0.21404 of the light by sRGB's, an eighth by a cube.
     expect(LightTable.srgb.lightOf(32768) / wholeLight, closeTo(.21404, 2e-4));
-    expect(LightTable.power.lightOf(32768) / wholeLight, closeTo(.18946, 2e-4));
-    for (final table in [LightTable.srgb, LightTable.power]) {
+    expect(LightTable.cube.lightOf(32768) / wholeLight, closeTo(.125, 2e-4));
+    for (final table in [LightTable.srgb, LightTable.cube]) {
       expect((table.lightOf(0), table.lightOf(65535)), (0, wholeLight));
       expect(table.valueOf(wholeLight + 1), 65535);
       expect(table.words, hasLength(257));
     }
     // Straight near black.
     expect(srgbLight(0.04), 0.04 / 12.92);
+  });
+
+  test('a light is shown by the value it came of, to the last bit but a few',
+      () {
+    for (var at = 0; at <= 1000; at += 1) {
+      final value = at / 1000;
+      expect(srgbValue(srgbLight(value)), closeTo(value, 1e-7));
+    }
+    // Half of all the light, and a light past white.
+    expect(srgbValue(0.5), closeTo(0.735357, 1e-6));
+    expect(srgbValue(2), closeTo(1.353256, 1e-6));
   });
 
   test('a part of a light is as much of it as the share says', () {

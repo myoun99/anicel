@@ -22,11 +22,11 @@ void main() {
     expect(ColorSteps.threshold(0.5).words, [0, 32768]);
     expect(ColorSteps.threshold(0).words, [0, 1]);
     expect(ColorSteps.threshold(1).words, [0, 65535]);
-    // Red is as bright as 19595 of 65535, green as 38469, blue as 7471.
+    // Red is as bright as 13933 of 65535, green as 46871, blue as 4732.
     for (final (colour, bright) in [
-      ([65535, 0, 0], 19595),
-      ([0, 65535, 0], 38469),
-      ([0, 0, 65535], 7471),
+      ([65535, 0, 0], 13933),
+      ([0, 65535, 0], 46871),
+      ([0, 0, 65535], 4732),
     ]) {
       ColorSteps at(int level) => ColorSteps.threshold(level / 65535);
       expect(through(at(bright - 1), colour), white, reason: '$colour');

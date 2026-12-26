@@ -29,18 +29,31 @@ const List<double> identityColorMatrix = <double>[
 
 /// Rec. 709 luminance weights — the same ones `ui.ColorFilter.saturation`
 /// uses, so our saturation and Flutter's agree to the bit.
+///
+/// 🚨HOW BRIGHT A COLOUR IS HAS THIS ONE ANSWER, whoever asks: a saturation,
+/// a layer colour, a tint, a tritone, a track matte, a glow, a threshold, a
+/// luma key, a lens blur's light. ↩️Those After Effects has too went by Rec.
+/// 601's, as it was seen to weigh them (2026-12-20…24): one law since
+/// 2026-12-26 (card effects-made-our-own-way).
 const double luminanceR = 0.2126;
 const double luminanceG = 0.7152;
 const double luminanceB = 0.0722;
 
-/// Rec. 601's, which After Effects' Tint reads a colour's lightness by
-/// (measured there, 관제 2026-12-22: 32,768 colours within 0.04 of 255,
-/// where Rec. 709's are up to 33 off).
-const ({double r, double g, double b}) rec601Luminance = (
-  r: 0.299,
-  g: 0.587,
-  b: 0.114,
-);
+/// How bright a colour is, on the scale its channels are.
+double luminanceOf(num red, num green, num blue) =>
+    luminanceR * red + luminanceG * green + luminanceB * blue;
+
+/// It in whole numbers, step for step with the engine's `luma`
+/// (rust/src/kernels/shared/luma.wgsl): each channel 0…65535, rounded half
+/// up.
+int lumaOf(int red, int green, int blue) =>
+    (lumaSumOf(red, green, blue) + lumaWhole ~/ 2) ~/ lumaWhole;
+
+/// It [lumaWhole] times over, exact.
+int lumaSumOf(int red, int green, int blue) =>
+    2126 * red + 7152 * green + 722 * blue;
+
+const int lumaWhole = 10000;
 
 /// `outer ∘ inner`: the matrix that applies [inner] first and then
 /// [outer]. Folding a multi-part effect (hue + saturation + lightness) into
@@ -226,23 +239,15 @@ List<double> lightnessMatrix(double lightness) {
 
 /// LAYER COLOUR — black to [main], white to [sub], opaque ARGB both, and
 /// what lies between to the mix of the two its luminance says: how CLIP
-/// STUDIO's レイヤーカラー shows a layer. Alpha is left as it is.
-/// After Effects' Tint is the same by its own [luminance].
-List<double> layerColorMatrix({
-  required int main,
-  required int sub,
-  ({double r, double g, double b}) luminance = const (
-    r: luminanceR,
-    g: luminanceG,
-    b: luminanceB,
-  ),
-}) {
+/// STUDIO's レイヤーカラー shows a layer, and what fx Tint makes of one. Alpha
+/// is left as it is.
+List<double> layerColorMatrix({required int main, required int sub}) {
   List<double> channel(int from, int to) {
     final reach = (to - from) / 255;
     return [
-      reach * luminance.r,
-      reach * luminance.g,
-      reach * luminance.b,
+      reach * luminanceR,
+      reach * luminanceG,
+      reach * luminanceB,
       0,
       from.toDouble(),
     ];

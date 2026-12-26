@@ -1350,7 +1350,7 @@ enum EffectKind {
 
   /// AE's Tint: black to `mapBlackTo`, white to `mapWhiteTo` and what lies
   /// between to the mix its luminance says — a layer colour's own matrix
-  /// ([layerColor]) by AE's luminance — at `amountToTint` of it.
+  /// ([layerColor]) by how bright it is — at `amountToTint` of it.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
   /// 바꾸기 fx 들부터」. Named and first set as AE's: it takes the hue out as

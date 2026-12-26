@@ -252,7 +252,7 @@ const KERNELS: [(&[&str], Makes); 26] = [
     (&[ROUND_WGSL, EMBOSS_WGSL], Straight("emboss_16(pixel, at)")),
     (&[WIDE_WGSL, ROUND_WGSL, MOVED_WGSL], Laid("moved_at(at)")),
     (&[WIDE_WGSL, WIPE_WGSL], Laid("wipe_at(held_read(at.x, at.y), at)")),
-    (&[ROUND_WGSL, BAND_WGSL], Laid("band_at(at)")),
+    (&[ROUND_WGSL, LUMA_WGSL, BAND_WGSL], Laid("band_at(at)")),
     (&[UNMULT_WGSL], Laid("unmult_16(held_straight(at.x, at.y))")),
     (&[WIDE_WGSL, PATTERN_WGSL], Laid("pattern_16(held_straight(at.x, at.y), at)")),
     (&[WIDE_WGSL, DRAWN_WGSL, FOUR_WGSL], Straight("four_16(pixel, at)")),

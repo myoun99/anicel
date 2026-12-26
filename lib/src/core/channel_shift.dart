@@ -9,6 +9,7 @@
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `shift.wgsl`.
 library;
 
+import 'color_matrix.dart' show lumaOf;
 import 'double_hexcone.dart';
 import 'pixel_law.dart';
 
@@ -59,8 +60,7 @@ final class ChannelShift {
       ChannelSource.red => from.red,
       ChannelSource.green => from.green,
       ChannelSource.blue => from.blue,
-      ChannelSource.luminance =>
-        (299 * from.red + 587 * from.green + 114 * from.blue + 500) ~/ 1000,
+      ChannelSource.luminance => lumaOf(from.red, from.green, from.blue),
       ChannelSource.hue => _roundOf(at.hue),
       ChannelSource.lightness => (at.light + 1) >> 1,
       ChannelSource.saturation =>

@@ -545,8 +545,8 @@ void main() {
       );
     });
 
-    test('a matte read by how bright it is weighs its colours as After '
-        'Effects does, as the screen\'s does', () {
+    test('a matte read by how bright it is weighs its colours by Rec. 709, '
+        'as the screen\'s does', () {
       final shape = surfaceWithPixels({
         (1, 1): [0xFF, 0x00, 0x00, 0xFF],
         (2, 2): [0x00, 0xFF, 0x00, 0xFF],
@@ -558,7 +558,7 @@ void main() {
       final black = surfaceWithPixels({
         for (var at = 1; at < 4; at += 1) (at, at): [0x00, 0x00, 0x00, 0xFF],
       });
-      for (final (at, light) in const [(1, 76), (2, 150), (3, 29)]) {
+      for (final (at, light) in const [(1, 54), (2, 182), (3, 18)]) {
         final picked = sampleCompositeColor(
           cut: cut([
             layer('under'),

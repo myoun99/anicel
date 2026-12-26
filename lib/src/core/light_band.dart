@@ -1,15 +1,13 @@
 /// WHAT STAYS OF A PICTURE BY HOW BRIGHT IT IS — fx Luma Key's: a pixel all
 /// there or gone, by whether its light lies from one level up to another.
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-24, on
-/// what-moves-the-pixels-joins-the-fx-list): of 32,768 colours at a level of
-/// 100 the darkest kept lay at 100.01 of 255 and the brightest gone at
-/// 100.00, and of 256 greys each of the four key types left what this does.
-///
+
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH ITS KERNEL (rust/src/kernels/
 /// effects/blur/band.wgsl), from the same words: the eyedropper reads the
 /// pixels the picture shows.
 library;
+
+import 'color_matrix.dart' show lumaSumOf, lumaWhole;
 
 /// What a luma key keys out, in the order After Effects lists them.
 enum LumaKeyType { brighter, darker, similar, dissimilar }
@@ -45,9 +43,9 @@ final class LightBand {
     };
   }
 
-  /// A hundredth of the engine's 16-bit scale's one: what a light is told
-  /// by, its red, green and blue counted 30, 59 and 11 times.
-  static const int _perLevel = 257 * 100;
+  /// How bright one of 255 is, as a light is told: a ten-thousandth of the
+  /// engine's 16-bit scale's one ([lumaSumOf]).
+  static const int _perLevel = 257 * lumaWhole;
   static const int _most = 255 * _perLevel;
 
   /// The least light over [level] of 255.
@@ -63,7 +61,7 @@ final class LightBand {
 
   /// Whether a pixel of this colour stays, each channel 0…65535.
   bool keeps(int red, int green, int blue) {
-    final light = 30 * red + 59 * green + 11 * blue;
+    final light = lumaSumOf(red, green, blue);
     return (light >= _from && light < _past) != _outside;
   }
 }

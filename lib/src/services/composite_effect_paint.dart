@@ -430,7 +430,6 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
         layerColorMatrix(
           main: effect.color('mapBlackTo'),
           sub: effect.color('mapWhiteTo'),
-          luminance: rec601Luminance,
         ),
         effect.parameter('amountToTint') / 100,
       ),
@@ -1021,15 +1020,11 @@ _PaintPart _mattePart(PaintedMatte matte, List<WayBlur> round) {
         ], byPixel: matte.through);
 }
 
-/// fx Tritone: how bright each pixel is, as Rec. 601 has it, and a colour
-/// for that — each channel by a curve of its own —, as much of the
-/// picture's own kept as its Blend With Original says.
+/// fx Tritone: how bright each pixel is, and a colour for that — each
+/// channel by a curve of its own —, as much of the picture's own kept as its
+/// Blend With Original says.
 _PaintPart _tritonePart(ResolvedLayerEffect effect) {
-  final grey = layerColorMatrix(
-    main: 0xFF000000,
-    sub: 0xFFFFFFFF,
-    luminance: rec601Luminance,
-  );
+  final grey = layerColorMatrix(main: 0xFF000000, sub: 0xFFFFFFFF);
   final tables = ChannelTables.of([
     for (final channel in const [argbRed, argbGreen, argbBlue])
       ToneCurve(
@@ -1044,13 +1039,11 @@ _PaintPart _tritonePart(ResolvedLayerEffect effect) {
     PaintedTables(tables),
     if (laid < 1) PaintedMix(laid, back: 2),
   ], byPixel: (pixel, on) {
-    final light = rec601Luminance.r * pixel.red +
-        rec601Luminance.g * pixel.green +
-        rec601Luminance.b * pixel.blue;
+    final light = luminanceOf(pixel.red, pixel.green, pixel.blue).round();
     final toned = tables.through((
-      red: light.round(),
-      green: light.round(),
-      blue: light.round(),
+      red: light,
+      green: light,
+      blue: light,
       alpha: pixel.alpha,
     ));
     int mixed(int made, int was) => (was + (made - was) * laid).round();

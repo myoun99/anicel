@@ -35,7 +35,7 @@ fn bright_of(value: u32) -> u32 {
 fn bright_16(pixel: vec4<u32>) -> vec4<u32> {
   let asked = law_word(0u);
   if (asked == BRIGHT_BY_LIGHT) {
-    let light = blend_mul(luma_601(pixel.xyz), pixel.w);
+    let light = blend_mul(luma(pixel.xyz), pixel.w);
     return vec4<u32>(vec3<u32>(W_ONE), bright_of(light));
   }
   if (asked == BRIGHT_BY_ALPHA) {

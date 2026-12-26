@@ -9,6 +9,7 @@
 /// middle one.
 library;
 
+import 'color_matrix.dart' show lumaOf;
 import 'pixel_law.dart';
 
 final class ColorSteps implements PixelLaw {
@@ -40,8 +41,7 @@ final class ColorSteps implements PixelLaw {
   WideColour through(int red, int green, int blue) {
     final [does, level] = words;
     if (does == _cuts) {
-      final light = (299 * red + 587 * green + 114 * blue + 500) ~/ 1000;
-      final cut = light >= level ? _whole : 0;
+      final cut = lumaOf(red, green, blue) >= level ? _whole : 0;
       return (red: cut, green: cut, blue: cut);
     }
     int stepped(int value) {

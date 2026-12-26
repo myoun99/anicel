@@ -130,7 +130,9 @@ fn an_even_field_glows_as_after_effects_has_it() {
     // Twice round and a quarter of a turn on: half way between the two.
     let half_on = [[191, 155, 207], [224, 188, 240], [255, 237, 255], even(255), [125, 174, 255], [210, 255, 255], [255, 89, 255]];
     near(2, bright, two(A, B, ROUND, 512, 0x4000, 0x8000), half_on);
-    let faint = [even(66), even(99), [183, 180, 206], even(255), [0, 85, 255], [157, 218, 255], [255, 0, 255]];
+    // The sixth is as bright as 158.06 by Rec. 709 — 0.658 of the way past
+    // that threshold, a colour that much the first's laid that strong.
+    let faint = [even(66), even(99), [183, 180, 206], even(255), [0, 85, 255], [185, 226, 255], [255, 0, 255]];
     is(quarter, two(A, B, ROUND, 256, 0, 0x8000), faint);
 }
 
@@ -201,10 +203,10 @@ fn a_bright_part_is_of_each_channel_or_of_one_brightness() {
     };
     let white = |alpha| rgba(255, 255, 255, alpha);
     assert_eq!(past(EACH_CHANNEL), [rgba(0, 128, 255, 102), rgba(255, 0, 0, 255), white(102), 0]);
-    // 0.299 of 51, 0.587 of 102 and 0.114 of 204 is 98.379, and two fifths
-    // of that, as opaque as it lies, no light; red's own is 76.245, 0.247500
+    // 0.2126 of 51, 0.7152 of 102 and 0.0722 of 204 is 98.5, and two fifths
+    // of that, as opaque as it lies, no light; red's own is 54.213, 0.0315
     // past, and white's two fifths are 102, half way.
-    assert_eq!(past(LIGHT), [0, white(63), white(128), 0]);
+    assert_eq!(past(LIGHT), [0, white(8), white(128), 0]);
     assert_eq!(past(ALPHA), [white(128), white(255), white(128), 0]);
 }
 

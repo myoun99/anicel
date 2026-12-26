@@ -23,7 +23,7 @@ fn shift_from(source: u32, pixel: vec4<u32>, at: Hls) -> u32 {
     case 1u: { return pixel.x; }
     case 2u: { return pixel.y; }
     case 3u: { return pixel.z; }
-    case 4u: { return luma_601(pixel.xyz); }
+    case 4u: { return luma(pixel.xyz); }
     case 5u: { return shift_round(at.hue); }
     case 6u: { return (at.light + 1u) >> 1u; }
     case 7u: { return blend_mul(at.chroma, hls_most(at.light)); }

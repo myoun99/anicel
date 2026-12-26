@@ -8,6 +8,7 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/models/separable_blend_mode.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/services/brush_stroke_blend.dart';
@@ -975,11 +976,19 @@ void main() {
         puts: (0, 0, 3 * gpuTileSide, gpuTileSide),
       )
       // The colours like a red, by hue, turned back and lightened.
-      ..chainColour(closeChain, GpuColourLaw.change, const [
-        1, 0x334dcc, 11139, 65535, 39322, //
-        217432719, 1407440000, 0, 0,
-        -77777, 23456, -20011,
-      ])
+      ..chainColour(
+        closeChain,
+        GpuColourLaw.change,
+        ColorChange.by(
+          chosen: 0xFFCC4D33,
+          choice: ColorChoice.hue,
+          tolerance: 0.3,
+          softness: 0.4,
+          hueDegrees: -71,
+          lightness: 0.18,
+          saturation: -0.15,
+        ).words,
+      )
       // What is bright of them, over them in two colours: once and a half
       // along the cycle, from a fifth of it on.
       ..chainColour(closeChain, GpuColourLaw.bright, const [1, 20000, 8224])
