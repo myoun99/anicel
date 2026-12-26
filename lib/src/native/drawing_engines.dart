@@ -86,6 +86,10 @@ final class _TheAppsLedger implements CelShells {
       EngineTileLedger.opened?.lay(surface, cel: cel);
 
   @override
+  void layAhead(BitmapSurface surface, {required Object cel}) =>
+      EngineTileLedger.opened?.layAhead(surface, cel: cel);
+
+  @override
   void tellInkOf(BitmapSurface surface) =>
       EngineTileLedger.opened?.tellInkOf(surface);
 

@@ -1329,7 +1329,9 @@ class GpuSurface implements _OfAnEngine {
     );
   });
 
-  /// Frees the surface; Flutter must no longer show it.
+  /// Frees the surface; Flutter must no longer show it. It goes as the
+  /// engine's thread comes to it, behind what was asked of the engine
+  /// before, this isolate waiting for none of it.
   void free() => rust.surfaceFree(_given.letGo());
 }
 

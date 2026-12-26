@@ -11,6 +11,7 @@ import '../../models/canvas_size.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
+import '../../models/layer_folder.dart' show LayerFolderIndex;
 import '../../models/layer_id.dart';
 import '../../models/media_asset.dart' show MediaFitMode;
 import '../persistence/brush_drawing_binary_codec.dart' show AnicelLaidCel;
@@ -40,6 +41,9 @@ class PsdExpandedCel {
   final LayerId layerId;
   final FrameId frameId;
   final BitmapSurface surface;
+
+  /// Its name in the drawings' store, as `BrushFrameKey.cel` says a key's.
+  (LayerId, FrameId) get cel => (layerId, frameId);
 }
 
 class PsdExpansion {
@@ -76,6 +80,9 @@ class PsdExpansion {
 /// a-raster-import-goes-gpu-cpu-gpu-cpu, 2026-11-14: before it each was cut
 /// here — 10 layers of 2400×1600 held it 185 ms laid 1:1, 411 ms fitted,
 /// Surface, test engine).
+///
+/// [onShown] is handed each cel the stack shows as it is cut
+/// ([_cutSideBySide]).
 Future<PsdExpansion?> readPsdExpansion({
   required Uint8List bytes,
   required String displayName,
@@ -85,6 +92,7 @@ Future<PsdExpansion?> readPsdExpansion({
   required MediaFitMode fit,
   required ImportIdMint mint,
   required bool newCut,
+  void Function(PsdExpandedCel cel)? onShown,
 }) async {
   // The merged picture is MERGE's to lay: nothing of a stack reads it.
   final document = readPsdDocument(bytes, withComposite: false);
@@ -105,13 +113,49 @@ Future<PsdExpansion?> readPsdExpansion({
     mint: mint,
     newCut: newCut,
   );
-  final surfaces = <PsdLayerPlacement, BitmapSurface>{};
+  return PsdExpansion(
+    layers: plan.layers,
+    cels: await _cutSideBySide(document, plan, laidOn, onShown),
+    warnings: plan.warnings,
+    canvas: laidOn,
+  );
+}
+
+/// The cel of each of [plan]'s placements on [canvas], in its order, its
+/// layer of [document] cut on a worker of its own — and [onShown] handed
+/// each the stack shows, as it is cut: its own eye and its folders' open
+/// ([LayerFolderIndex.rowVisible]).
+///
+/// 🚨WHOEVER SHOWS THEM IS HANDED THEM ONE AT A TIME (card
+/// a-layered-psds-layers-are-cut-one-after-another, 2026-12-26): all of
+/// them come up in one frame, and that frame put every tile of every layer
+/// on the engine — 🔬24 layers of 4000×2500, the Surface: 200 to 530 ms of
+/// the engine's thread at once, up to 2.2 s beside other work, and whoever
+/// asked it anything next waited behind them all.
+Future<List<PsdExpandedCel>> _cutSideBySide(
+  PsdDocument document,
+  PsdExpandPlan plan,
+  CanvasSize canvas,
+  void Function(PsdExpandedCel cel)? onShown,
+) async {
+  final stack = LayerFolderIndex(plan.layers);
+  final shown = {
+    for (final layer in plan.layers)
+      if (stack.rowVisible(layer)) layer.id,
+  };
+  PsdExpandedCel celOf(PsdLayerPlacement placement, BitmapSurface surface) =>
+      PsdExpandedCel(
+        layerId: placement.layerId,
+        frameId: placement.frameId,
+        surface: surface,
+      );
+  final cels = <PsdLayerPlacement, PsdExpandedCel>{};
   await Turns(
     workersFor(Platform.numberOfProcessors, ceiling: 8),
   ).eachAsItLands(
     [
       for (final placement in plan.placements)
-        if (_layOf(placement, laidOn) case final lay?)
+        if (_layOf(placement, canvas) case final lay?)
           (placement: placement, lay: lay),
     ],
     decoded: (item) => _cutOnWorker(
@@ -119,24 +163,19 @@ Future<PsdExpansion?> readPsdExpansion({
       item.placement.crop,
       item.lay,
     ),
-    landed: (item, cel) async {
-      surfaces[item.placement] = await layCut(item.lay, cel);
+    landed: (item, tiles) async {
+      final cel = celOf(item.placement, await layCut(item.lay, tiles));
+      cels[item.placement] = cel;
+      if (shown.contains(cel.layerId)) {
+        onShown?.call(cel);
+      }
       return false;
     },
   );
-  return PsdExpansion(
-    layers: plan.layers,
-    cels: [
-      for (final placement in plan.placements)
-        PsdExpandedCel(
-          layerId: placement.layerId,
-          frameId: placement.frameId,
-          surface: surfaces[placement] ?? nothingLaid(laidOn),
-        ),
-    ],
-    warnings: plan.warnings,
-    canvas: laidOn,
-  );
+  return [
+    for (final placement in plan.placements)
+      cels[placement] ?? celOf(placement, nothingLaid(canvas)),
+  ];
 }
 
 /// How [placement]'s part of its layer is laid on [canvas], or null where
