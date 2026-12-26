@@ -725,7 +725,11 @@ class GpuEngine {
 
   GpuDeviceWent? _wentAsClosed;
 
-  /// What this engine submitted that the GPU has not said it finished, the
+  /// What this engine has encoded and not submitted, where anything is
+  /// ([leftOpen]) — `left open +MICROS FILE:LINE as-one=N behind=N asked=N`:
+  /// since when, how many say more of it comes ([inOneSubmit]), the bodies
+  /// behind it, and how many wait to be told of it — then what it submitted
+  /// that the GPU has not said it finished, the
   /// oldest first, after the newest eight it has — a line each:
   /// `submit #N at MICROS FILE:LINE dispatches=N groups=N STATE`, STATE
   /// `unfinished`, or `heard=+MICROS done` — how long after it was made
@@ -737,6 +741,12 @@ class GpuEngine {
     16384,
     (buffer, capacity) => rust.engineUnfinished(_engine, buffer, capacity),
   );
+
+  /// How long what this engine encoded has stood unsubmitted — none where
+  /// nothing does: a step's is sent within milliseconds, and nothing is
+  /// seen of what stands. Asks nothing of the engine's thread or the device.
+  Duration get leftOpen =>
+      Duration(microseconds: _closed ? 0 : rust.engineLeftOpen(_engine));
 
   /// How many submits of this engine the GPU has not said it finished — as
   /// of the device's last poll (rust/src/submits.rs, `Submits::behind`).
