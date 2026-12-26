@@ -899,6 +899,7 @@ List<String> engineLines({GpuAllocatorBlocks? blocks}) {
       'ENGINE  ${engine.adapterName}  ${viewsWords(blocks)}',
       ' state  gone ${engine.isGone ? engine.wentBy.name : 'no'}  '
           'late waits ${engine.waitsPastTheirLimit}  '
+          'left open ${engine.leftOpen.inMilliseconds} ms  '
           'unfinished $unfinished',
     ],
     ' says   picture pages ${mb(engine?.pictureBytes)}  '

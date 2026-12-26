@@ -42,7 +42,7 @@ void main() {
     );
     expect(
       engineLines().singleWhere((line) => line.startsWith(' state')),
-      endsWith('unfinished 0'),
+      endsWith('left open 0 ms  unfinished 0'),
     );
   });
 }
