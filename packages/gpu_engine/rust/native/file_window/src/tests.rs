@@ -16,14 +16,14 @@ use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, GW_OWNER, GetForegroundWindow,
-    GetMessageW, GetWindow, GetWindowThreadProcessId, IDCANCEL, IsWindow, IsWindowVisible, MSG, PostMessageW,
+    GetMessageW, GetWindow, GetWindowThreadProcessId, IDCANCEL, IDOK, IsWindow, IsWindowVisible, MESSAGEBOX_RESULT, MSG, PostMessageW,
     RegisterClassW, SetForegroundWindow, SetTimer, TranslateMessage, WINDOW_EX_STYLE, WM_COMMAND, WM_TIMER,
     WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows::core::{BOOL, HSTRING, w};
 
 use crate::c::{FileWindowAsk, qa_file_window_let_go, read, told};
-use crate::win::{Answer, Ask, FileWindow, Kind};
+use crate::win::{Answer, Ask, FileWindow, Kind, answered};
 
 fn words(of: &[&str]) -> Vec<u16> {
     of.iter().flat_map(|word| word.encode_utf16().chain([0])).collect()
@@ -129,6 +129,13 @@ fn owned_by(owner: HWND) -> Option<HWND> {
     sought.1
 }
 
+/// Whether `window` is one of this process's.
+fn is_ours(window: HWND) -> bool {
+    let mut of = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&raw mut of)) };
+    of == std::process::id()
+}
+
 /// What was seen from outside: when the window came up, whether the app was
 /// held till then and under it, and what stood in front, each as it came.
 #[derive(Default, Debug)]
@@ -139,14 +146,14 @@ struct Seen {
     in_front: Vec<&'static str>,
 }
 
-/// Watches `app` from a thread of its own, and cancels the window it finds a
-/// second after it came up.
-fn watched(app: HWND, over: Arc<AtomicBool>) -> thread::JoinHandle<Seen> {
+/// Watches `app` from a thread of its own, and presses `button` of the
+/// window it finds a second after it came up.
+fn watched(app: HWND, button: MESSAGEBOX_RESULT, over: Arc<AtomicBool>) -> thread::JoinHandle<Seen> {
     let (app, started) = (app.0 as isize, Instant::now());
     thread::spawn(move || {
         let app = HWND(app as *mut _);
         let mut seen = Seen { held_meanwhile: true, ..Default::default() };
-        let mut cancelled = false;
+        let mut pressed = false;
         // Some turns past the end, for what comes to the front then.
         let mut after = 0;
         while after < 150 && started.elapsed() < Duration::from_secs(120) {
@@ -154,8 +161,10 @@ fn watched(app: HWND, over: Arc<AtomicBool>) -> thread::JoinHandle<Seen> {
             let front = unsafe { GetForegroundWindow() };
             let name = match front {
                 _ if front == app => "app",
-                _ if Some(front) == window => "file window",
                 _ if front.is_invalid() => "none",
+                // Its own on its way and as it goes too, when it is not
+                // yet shown or no more.
+                _ if is_ours(front) => "file window",
                 _ => "another",
             };
             if seen.in_front.last() != Some(&name) {
@@ -169,9 +178,9 @@ fn watched(app: HWND, over: Arc<AtomicBool>) -> thread::JoinHandle<Seen> {
                 Some(window) => {
                     let up = *seen.up_after.get_or_insert_with(|| started.elapsed());
                     seen.held_under_it = held;
-                    if !cancelled && started.elapsed() > up + Duration::from_secs(1) {
-                        cancelled = true;
-                        let _ = unsafe { PostMessageW(Some(window), WM_COMMAND, WPARAM(IDCANCEL.0 as usize), LPARAM(0)) };
+                    if !pressed && started.elapsed() > up + Duration::from_secs(1) {
+                        pressed = true;
+                        let _ = unsafe { PostMessageW(Some(window), WM_COMMAND, WPARAM(button.0 as usize), LPARAM(0)) };
                     }
                 }
                 None => {}
@@ -216,24 +225,37 @@ fn longest_without_a_turn() -> Duration {
     BEAT.with_borrow(|beat| beat.map_or(Duration::MAX, |(last, longest)| longest.max(last.elapsed())))
 }
 
-/// A window opened at `folder` and cancelled: the answer, the longest the
-/// app went without a turn, and what was seen from outside.
-fn asked_at(folder: Option<&str>) -> (Answer, Duration, Seen) {
+/// The thread a window is put up on.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum On {
+    ItsOwn,
+    /// As the plugin has it: what this is held against.
+    TheApps,
+}
+
+/// A window put up for `ask` and pressed at `button`: the answer, the longest
+/// the app went without a turn, and what was seen from outside.
+fn asked(on: On, ask: Ask, button: MESSAGEBOX_RESULT) -> (Answer, Duration, Seen) {
     let app = an_app();
     pump_for(Duration::from_millis(200));
     let over = Arc::new(AtomicBool::new(false));
-    let seen = watched(app, over.clone());
-    let window = FileWindow::open(Some(app), an_ask(folder)).unwrap();
+    let seen = watched(app, button, over.clone());
+    let folder = ask.folder.clone();
     let answer = Arc::new(Mutex::new(None));
-    let taker = {
-        let answer = answer.clone();
-        thread::spawn(move || {
-            let taken = window.answer();
-            *answer.lock().unwrap_or_else(PoisonError::into_inner) = Some(taken);
-        })
-    };
-    pump(|| answer.lock().unwrap().is_some());
-    taker.join().unwrap();
+    if on == On::TheApps {
+        *answer.lock().unwrap() = Some(answered(Some(app), &ask));
+    } else {
+        let window = FileWindow::open(Some(app), ask).unwrap();
+        let taker = {
+            let answer = answer.clone();
+            thread::spawn(move || {
+                let taken = window.answer();
+                *answer.lock().unwrap_or_else(PoisonError::into_inner) = Some(taken);
+            })
+        };
+        pump(|| answer.lock().unwrap().is_some());
+        taker.join().unwrap();
+    }
     pump_for(Duration::from_millis(100));
     let longest = longest_without_a_turn();
     over.store(true, Ordering::Relaxed);
@@ -243,12 +265,12 @@ fn asked_at(folder: Option<&str>) -> (Answer, Duration, Seen) {
     assert!(unsafe { IsWindowEnabled(app) }.as_bool(), "the app is let go of");
     let _ = unsafe { DestroyWindow(app) };
     let answer = answer.lock().unwrap().take().unwrap();
-    println!("{folder:?}: {answer:?}, longest without a turn {longest:?}, {seen:?}");
+    println!("{on:?}, {folder:?}: {answer:?}, longest without a turn {longest:?}, {seen:?}");
     (answer, longest, seen)
 }
 
 fn it_goes_on(folder: Option<&str>) {
-    let (answer, longest, seen) = asked_at(folder);
+    let (answer, longest, seen) = asked(On::ItsOwn, an_ask(folder), IDCANCEL);
     assert_eq!(answer, Answer::Cancelled);
     assert!(seen.up_after.is_some(), "a window came up");
     assert!(seen.held_meanwhile && seen.held_under_it, "nothing of the app is pressed meanwhile");
@@ -266,5 +288,24 @@ fn the_app_goes_on_while_the_window_is_built() {
 #[test]
 #[ignore = "puts a window up and takes the foreground"]
 fn the_app_goes_on_while_the_place_does_not_answer() {
-    it_goes_on(Some(r"\\10.255.255.1\nowhere"));
+    let folder = Some(r"\\10.255.255.1\nowhere");
+    let (_, stood, _) = asked(On::TheApps, an_ask(folder), IDCANCEL);
+    assert!(stood > Duration::from_secs(1), "⛔premise: on the app's own thread it stands: {stood:?}");
+    it_goes_on(folder);
+}
+
+#[test]
+#[ignore = "puts a window up and takes the foreground"]
+fn a_place_picked_is_told_whole() {
+    let folder = std::env::temp_dir();
+    let folder = folder.to_str().unwrap().trim_end_matches('\\');
+    let ask = Ask { kind: Kind::Place, name: Some(HSTRING::from("絵 컷.png")), many: false, ..an_ask(Some(folder)) };
+    let (answer, longest, _) = asked(On::ItsOwn, ask, IDOK);
+    let Answer::Picked { paths, filter } = answer else { panic!("{answer:?}") };
+    assert_eq!(filter, 1);
+    assert_eq!(paths.len(), 1);
+    let path = paths[0].to_string();
+    assert!(path.ends_with("\\絵 컷.png"), "{path}");
+    assert!(!std::path::Path::new(&path).exists(), "asked for, and not made");
+    assert!(longest < Duration::from_millis(100), "{longest:?}");
 }

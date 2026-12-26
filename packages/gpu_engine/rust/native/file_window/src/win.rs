@@ -113,7 +113,7 @@ impl Drop for Apartment {
     }
 }
 
-fn answered(owner: Option<HWND>, ask: &Ask) -> Answer {
+pub(crate) fn answered(owner: Option<HWND>, ask: &Ask) -> Answer {
     let asked = Apartment::enter().and_then(|_apartment| shown(owner, ask));
     match asked {
         Ok(answer) => answer,
