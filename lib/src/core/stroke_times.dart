@@ -91,11 +91,12 @@ abstract final class StrokeTimes {
   static ({_Stroke stroke, _Step step})? _out;
 
   /// A stroke of a brush [size] across was pressed by [by], a kind of
-  /// pointer, at a point stamped [at].
+  /// pointer, at a point stamped [at] ([sampled]).
   static void pressed({
     required String by,
     required double size,
     required Duration at,
+    bool byReport = false,
   }) {
     if (_asksBeats == null) {
       return;
@@ -111,13 +112,19 @@ abstract final class StrokeTimes {
     }
     _laid = null;
     _out = null;
-    sampled(at);
+    sampled(at, byReport: byReport);
   }
 
-  /// The stroke took a point its driver stamped [at].
-  static void sampled(Duration at) {
-    if (_asksBeats != null) {
-      _taken = (driver: at.inMicroseconds, heard: now);
+  /// The stroke took a point its driver stamped [at] — or the app itself, as
+  /// it heard the report of the pen's tablet the point is of ([byReport]).
+  static void sampled(Duration at, {bool byReport = false}) {
+    if (_asksBeats == null) {
+      return;
+    }
+    _taken = (driver: at.inMicroseconds, heard: now);
+    if (_strokes.lastOrNull case final stroke?) {
+      stroke.points += 1;
+      stroke.byReports += byReport ? 1 : 0;
     }
   }
 
@@ -229,11 +236,26 @@ typedef _Step = ({int first, int driver, int heard, int begun});
 typedef _Seen = ({_Step step, int up, int seen});
 
 class _Stroke {
-  _Stroke({required this.by, required this.size, required this.pressed});
+  _Stroke({required String by, required this.size, required this.pressed})
+    : _by = by;
 
-  final String by;
+  final String _by;
   final double size;
   final DateTime pressed;
+
+  /// The points it took, and those of them its tablet's own reports laid.
+  int points = 0;
+  int byReports = 0;
+
+  /// What drew it, and whether its points were its tablet's own reports': as
+  /// they were, ⛔not as a switch has them be — ↩️it had, and a stroke none
+  /// of whose points was one was told as theirs (유저's forty strokes of
+  /// 2026-12-26). Apart from the driver's, for their times are not its.
+  String get by => switch (byReports) {
+    0 => _by,
+    _ when byReports == points => '$_by by its reports',
+    _ => '$_by by its reports in part',
+  };
 
   /// Its steps, those of them another took the place of before the screen
   /// showed them, and those in no frame beneath the window.
@@ -314,7 +336,10 @@ class _Stroke {
     String two(int number) => '$number'.padLeft(2, '0');
     final at =
         '${two(pressed.hour)}:${two(pressed.minute)}:${two(pressed.second)}';
-    return '$at $by, ${size.toStringAsFixed(1)} px, $steps steps '
+    final part = byReports > 0 && byReports < points
+        ? ' ($byReports of $points)'
+        : '';
+    return '$at $by$part, ${size.toStringAsFixed(1)} px, $steps steps '
         '($unseen unseen, $elsewhere not beneath): ${_sum.said}';
   }
 }

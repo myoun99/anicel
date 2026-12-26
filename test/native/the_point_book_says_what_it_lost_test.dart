@@ -51,6 +51,11 @@ void main() {
               byThem: 0,
               wentOver: 0,
               cameBack: 0,
+              heard: 0,
+              words: 0,
+              looks: 0,
+              missing: 0,
+              beside: 0,
               found: 0,
               lost: 0,
             )
@@ -58,7 +63,10 @@ void main() {
     );
     expect(
       QaPenPoints.reportsSaid(),
-      counted ? '0 of 0 strokes, over 0 back 0, found 0 lost 0' : null,
+      counted
+          ? '0 of 0 strokes, over 0 back 0; heard 0 and 0 words, looks 0 '
+                'missing nothing, beside 0, found 0 lost 0'
+          : null,
     );
   });
 

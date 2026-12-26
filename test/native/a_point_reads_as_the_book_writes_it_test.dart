@@ -5,12 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 /// count the crate holds this file's to — read back as the point: the
 /// crate's own case writes these same numbers.
 void main() {
-  test("a point reads as the book writes it, the driver's packet last", () {
+  test("a point reads as the book writes it, the driver's packet behind it, "
+      'and last whether a report of the tablet laid it', () {
     const nan = double.nan;
     final points = QaPenPoints.pointsOf([
-      1.5, 2.25, 7, 0.5, 0.25, -1.5, 0.75, 90, 0.5, 270, //
-      3, 4, 9, nan, nan, nan, nan, nan, nan, nan, //
-      5, 6, 11, nan, nan, nan, 0.25, nan, nan, nan,
+      1.5, 2.25, 7, 0.5, 0.25, -1.5, 0.75, 90, 0.5, 270, 0, //
+      3, 4, 9, nan, nan, nan, nan, nan, nan, nan, 0, //
+      5, 6, 11, nan, nan, nan, 0.25, nan, nan, nan, 1,
     ]);
     expect(points, [
       (
@@ -25,6 +26,7 @@ void main() {
           lean: (bearing: 90.0, altitude: 0.5),
           twist: 270.0,
         ),
+        byReport: false,
       ),
       (
         x: 3.0,
@@ -34,6 +36,7 @@ void main() {
         tilt: null,
         orientation: null,
         driven: null,
+        byReport: false,
       ),
       (
         x: 5.0,
@@ -43,6 +46,7 @@ void main() {
         tilt: null,
         orientation: null,
         driven: (pressure: 0.25, lean: null, twist: null),
+        byReport: true,
       ),
     ]);
   });

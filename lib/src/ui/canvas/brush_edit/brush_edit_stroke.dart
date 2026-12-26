@@ -39,9 +39,10 @@ class _BrushEditStroke {
     final strokeSettings = _settingsOfAPress(mappedErase: mappedErase);
     _state._activeStrokeInputSettings = strokeSettings;
     StrokeTimes.pressed(
-      by: PenPath.toldBy(event.kind),
+      by: event.kind.name,
       size: strokeSettings.size,
       at: press.timeStamp,
+      byReport: PenPath.isByReport(press),
     );
     _state._opening.startContact(
       _state._pressure.noteSample(press, opening: true),
@@ -327,7 +328,6 @@ class _BrushEditStroke {
     required ({bool pressure, bool speed}) read,
   }) {
     StrokeSteps.sampled();
-    StrokeTimes.sampled(at);
     void paint() => paintSampleAt(penPosition, at: at);
     if (_state._opening.holds(
       paint,

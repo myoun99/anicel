@@ -5,14 +5,14 @@
 //! 느리거든?」 · 「우리는 그런거조차 극복해서 펜을 1자리ms대로 가고싶긴해. 뭐든
 //! 극한으로해서」. 🔬A Cintiq under 유저's hand (검증/메인PC, thirty lines):
 //! the tablet reports every 4 ms in a form of its maker's own, and its driver
-//! answers each a millisecond later with the pen's report Windows makes a
-//! pointer of — whose place is the plain mean of the last FOUR of the
-//! tablet's (what is left over is the driver's own rounding: 0.074 px of
-//! 0.077), and whose pressure is the tablet's of two reports before. Every
-//! program that hears the pen of Windows, or of Wintab, draws that much
-//! behind it: 7 ms, and a landing 10 ms late. And the mean takes nothing off
-//! that the eye would see: the tablet's own place shakes 0.027 px from one
-//! report to the next under a slow hand, the driver's 0.043.
+//! answers each with the pen's report Windows makes a pointer of — whose place
+//! is the plain mean of the last FOUR of the tablet's (what is left over is
+//! the driver's own rounding: 0.074 px of 0.077), and whose pressure is the
+//! tablet's of two reports before. Every program that hears the pen of
+//! Windows, or of Wintab, draws that much behind it: 7 ms, and a landing 10 ms
+//! late. And the mean takes nothing off that the eye would see: the tablet's
+//! own place shakes 0.027 px from one report to the next under a slow hand,
+//! the driver's 0.043.
 //!
 //! So a stroke's points are taken of the tablet's reports: the same points,
 //! each where the pen was as its message came. ⛔NONE IS MADE UP (유저 12-14,
@@ -21,9 +21,9 @@
 //!
 //! 🚨THE DRIVER'S PLACE IS WHAT IT IS LAID BY. The driver lays the tablet on
 //! the screen as its user set the pen to — up to 5 px off a straight line on
-//! that Cintiq, otherwise in every corner. So where the
-//! tablet's nought is on the screen is told by the driver's newest words, each
-//! less the four reports it was made of, and a report's place from there
+//! that Cintiq, otherwise in every corner. So where the tablet's nought is on
+//! the screen is told by the driver's newest words, each less the four reports
+//! it was made of ([`Order`]), and a report's place from there
 //! ([`Way::place`]).
 //!
 //! 🚨THE FORM IS FOUND, NOT WRITTEN DOWN ([`learn`]): no document says where
@@ -100,6 +100,11 @@ pub(crate) struct Mean {
 const FURTHEST: usize = 8;
 
 impl Mean {
+    /// How many reports behind the newest its middle is, twice.
+    fn twice_behind(self) -> u64 {
+        (2 * self.past + self.of - 1) as u64
+    }
+
     fn all() -> impl Iterator<Item = Self> {
         (1..=FURTHEST).flat_map(|of| (0..=FURTHEST - of).map(move |past| Self { of, past }))
     }
@@ -180,8 +185,7 @@ impl Curve {
     }
 }
 
-/// A report, and the driver's word that answered it — None where which did is
-/// not certain.
+/// A report, and the driver's word set beside it — None where none is.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Heard {
     pub(crate) report: Report,
@@ -195,6 +199,10 @@ pub(crate) struct Heard {
 /// of its own, and a word of the driver's is of no report heard: the pen was
 /// away, or some went unheard.
 const A_REST: i64 = 20_000;
+
+/// How many reports to either side of the one it seems to answer, by when
+/// they came, a word may be of.
+const REACH: i64 = 3;
 
 /// How many of the driver's words a form is told by.
 const TOLD_BY: usize = 200;
@@ -211,14 +219,55 @@ const FAR: usize = 50;
 const NEAR: f64 = 0.5;
 const AS_HARD: f64 = 0.02;
 
+/// What of a form was not found, in the order they are looked for: for
+/// whoever asks why a pen is drawn by its driver's words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Missing {
+    Across = 1,
+    Down,
+    Pressure,
+    Tip,
+}
+
 /// The form of the reports `heard`, the oldest first, by what the driver said
-/// of them; None where there is too little to tell it by, or it is not found
-/// whole.
-pub(crate) fn learn(heard: &VecDeque<Heard>) -> Option<Form> {
-    let across = place(heard, |said| Some(said.at.0))?;
-    let down = place(heard, |said| Some(said.at.1))?;
-    let (pressure, curve) = pressure(heard)?;
-    Some(Form { across, down, pressure, curve, tip: tip(heard)? })
+/// of them; else what of it there is too little to tell by, or is not there.
+pub(crate) fn learn(heard: &VecDeque<Heard>) -> Result<Form, Missing> {
+    let places = |heard: &VecDeque<Heard>, near: f64| {
+        let across = place(heard, |said| Some(said.at.0), near).ok_or(Missing::Across)?;
+        Ok([across, place(heard, |said| Some(said.at.1), near).ok_or(Missing::Down)?])
+    };
+    // The words are about where they belong yet, and so is the place.
+    let heard = &settled(heard, &places(heard, f64::MAX)?);
+    let [across, down] = places(heard, NEAR)?;
+    let (pressure, curve) = pressure(heard).ok_or(Missing::Pressure)?;
+    Ok(Form { across, down, pressure, curve, tip: tip(heard).ok_or(Missing::Tip)? })
+}
+
+/// `heard` with each of its words beside the report it is of ([`Order`]), by
+/// the pen's place as the two `roughly` tell it, across and down; those it is
+/// not told of beside none.
+fn settled(heard: &VecDeque<Heard>, roughly: &[Made; 2]) -> VecDeque<Heard> {
+    let says = roughly.map(|made| all(heard, made.field));
+    let along = |of: usize, nth: usize| {
+        Some(roughly[of].per * roughly[of].mean.at(heard, nth, |nth| Some(says[of][nth]))?)
+    };
+    let mut settled = heard.clone();
+    let words = settled.iter_mut().enumerate().filter_map(|(nth, heard)| Some((nth as i64, heard.said.take()?)));
+    let words: Vec<(i64, Said)> = words.collect();
+    let mut order = Order::default();
+    for (number, &(nth, said)) in (0..).zip(&words) {
+        let before = usize::try_from(number - 1).ok().map(|before| &words[before].1);
+        let about = nth - number;
+        if order.is_lost() || rested(before, &said) {
+            order.anew(about);
+        }
+        let of = |ahead: i64| usize::try_from(number + ahead).ok().filter(|&nth| nth < heard.len());
+        order.set(about, |ahead| Some((said.at.0 - along(0, of(ahead)?)?, said.at.1 - along(1, of(ahead)?)?)));
+        if let Some(nth) = order.ahead().and_then(of) {
+            settled[nth].said = Some(said);
+        }
+    }
+    settled
 }
 
 /// How many bits there are in each of `heard`.
@@ -323,14 +372,14 @@ fn nearest(
 }
 
 /// The number the pen's place is told by, where `of` is that of the driver's
-/// word: by its steps.
-fn place(heard: &VecDeque<Heard>, of: Word) -> Option<Made> {
+/// word: by its steps, as `near` as that.
+fn place(heard: &VecDeque<Heard>, of: Word, near: f64) -> Option<Made> {
     let off = |says: &[f64], mean| {
         let steps = steps(heard, says, mean, of);
         let per = slope(&steps)?;
         Some(on_the_whole(steps.iter().map(|&(own, word)| per * own - word), 2.0 * NEAR))
     };
-    let (field, mean, _) = nearest(heard, 12..=24, of, WENT, off).filter(|found| found.2 < NEAR)?;
+    let (field, mean, _) = nearest(heard, 12..=24, of, WENT, off).filter(|found| found.2 < near)?;
     Some(Made { field, mean, per: slope(&steps(heard, &all(heard, field), mean, of))? })
 }
 
@@ -403,8 +452,9 @@ enum By {
     /// The reports: the number of the next to go, and the point that went
     /// last.
     Reports { next: u64, last: Place },
-    /// The driver's words, from where they pass the point that went last.
-    Words { past: Option<Place> },
+    /// The driver's words, from where they pass the point that went last: a
+    /// report's, and its number.
+    Words { past: Option<(u64, Place)> },
 }
 
 /// How many reports are kept: some seconds of a pen.
@@ -412,13 +462,6 @@ const KEPT: usize = 1500;
 /// How many of the driver's words are heard before a form is looked for, and
 /// before it is again.
 const AGAIN: usize = 400;
-/// How long after a report the driver's word of it comes at the most, and how
-/// long before that report no other came, in microseconds, where the two are
-/// told together by when they came. 🔬The Cintiq's comes 0.36 ± 0.06 ms after;
-/// but reports are heard late at times, three or four at once, and a word
-/// beside those is beside another's.
-const ANSWERED: i64 = 1_500;
-const ALONE: i64 = 2_500;
 /// How many of the driver's newest words the tablet is laid by: the middle one
 /// of them, so that a word beside another's report lays nothing.
 const LAID_BY: usize = 7;
@@ -431,10 +474,212 @@ const TOO_MANY: usize = 16;
 /// 유저's quickest was 19 (4,700 px in a second).
 const LEAP: f64 = 200.0;
 
-/// How many of `words` came after `last`, a report's point.
-fn after(words: &[Said], last: Place) -> usize {
-    words.iter().filter(|said| said.micros > last.micros).count()
+/// How much of how far a [`Beside`] was off is left as of the next word.
+const FADES: f64 = 0.8;
+/// How much further off than the least a [`Beside`] is, in pixels, to be none
+/// of the ways the words may go; and how near two of them lay the tablet for
+/// it to be all one which it is.
+const FURTHER: f64 = 1.2;
+const ALL_ONE: f64 = 0.75;
+/// How much nearer another way is to have a word, in pixels, for the tablet
+/// not to be laid by it.
+const NEARER: f64 = 0.2;
+/// How much further off a word puts a way for each report that is from where
+/// the word came, in pixels: less than any going of the pen's tells, and
+/// enough that no words and reports that went unheard, one after another
+/// under a slow hand, add up.
+const HAIR: f64 = 0.3;
+
+/// Where the tablet's nought is by the few newest words that lay it.
+#[derive(Clone, Debug, Default)]
+struct Laid(VecDeque<(f64, f64)>);
+
+impl Laid {
+    fn by(&mut self, nought: (f64, f64)) {
+        if self.0.len() == LAID_BY {
+            self.0.pop_front();
+        }
+        self.0.push_back(nought);
+    }
+
+    fn at(&self) -> Option<(f64, f64)> {
+        Some((middle(self.0.iter().map(|at| at.0))?, middle(self.0.iter().map(|at| at.1))?))
+    }
+
+    /// Whether words enough laid it, for one that is another's not to.
+    fn is_told(&self) -> bool {
+        self.0.len() > LAID_BY / 2
+    }
 }
+
+/// One way the driver's words may go beside the reports: each by the report
+/// whose number is its own and `ahead`.
+#[derive(Clone, Debug)]
+struct Beside {
+    ahead: i64,
+    laid: Laid,
+    /// How far the newest word had the tablet from where those before it did,
+    /// and each of late.
+    now: f64,
+    off: f64,
+    /// How far each word of late was from where it would have come.
+    late: f64,
+}
+
+impl Beside {
+    fn at(ahead: i64, off: f64) -> Self {
+        Self { ahead, laid: Laid::default(), now: off, off, late: 0.0 }
+    }
+
+    fn whole(&self) -> f64 {
+        self.off + self.late
+    }
+}
+
+/// Whether the pen was away between the word `before` and `said`: it comes
+/// back anywhere, and its driver may lay the tablet a little otherwise there.
+fn rested(before: Option<&Said>, said: &Said) -> bool {
+    before.is_none_or(|before| !before.down && said.micros - before.micros > A_REST)
+}
+
+/// Which report each of the driver's words is of.
+///
+/// 🚨THE DRIVER SAYS ONE WORD OF EACH REPORT, IN THEIR ORDER, and that is what
+/// tells which is whose — never by how long after it one came. Either is late
+/// as the PC is busy: 🔬a word came 0.3 ms after its report on a quiet one,
+/// and 1.3 ms after, or up to 5, beside tests that ran — and Windows stamps
+/// it before the app hears of the report (유저's own hand, 2026-12-26: not
+/// one stroke of twelve went by its reports while they were told together by
+/// when they came).
+///
+/// So all that is asked is how far ahead of a word's number its report's is.
+/// 🚨IT IS THE ONE BY WHICH THE TABLET'S NOUGHT STANDS STILL: beside
+/// another's report a word has the tablet as far off as the pen went between
+/// the two, now this way and now that. Where the pen hardly goes it is all
+/// one which it is.
+#[derive(Clone, Debug, Default)]
+struct Order {
+    /// The ways it may be, one after another.
+    besides: Vec<Beside>,
+    /// The one it is, and where that lays the tablet; None till that is told.
+    told: Option<(i64, Laid)>,
+    /// How many words in a row were not where they were foretold.
+    astray: usize,
+}
+
+impl Order {
+    /// From here on it may be anything about `about`.
+    fn anew(&mut self, about: i64) {
+        self.besides = (about - REACH..=about + REACH).map(|ahead| Beside::at(ahead, 0.0)).collect();
+        self.told = None;
+    }
+
+    /// Whether it is to be told anew before another word is set.
+    fn is_lost(&self) -> bool {
+        self.besides.is_empty()
+    }
+
+    /// How far ahead the last it may be is.
+    fn furthest(&self) -> i64 {
+        self.besides.last().map_or(0, |last| last.ahead)
+    }
+
+    /// How far ahead of a word's number its report's is, where that is told.
+    fn ahead(&self) -> Option<i64> {
+        self.told.as_ref().map(|told| told.0)
+    }
+
+    /// Where the tablet's nought is on the screen, about where the pen is.
+    fn nought(&self) -> Option<(f64, f64)> {
+        self.told.as_ref()?.1.at()
+    }
+
+    /// The next word, which came `about` so far from its report, and `lays`
+    /// the tablet's nought there if that is so far ahead.
+    fn set(&mut self, about: i64, lays: impl Fn(i64) -> Option<(f64, f64)>) {
+        let stands = self.nought();
+        for beside in &mut self.besides {
+            let Some(nought) = lays(beside.ahead) else { continue };
+            let from = stands.or_else(|| beside.laid.at()).unwrap_or(nought);
+            beside.now = apart(nought, from).sqrt().min(2.0 * ASTRAY);
+            beside.off = beside.off * FADES + beside.now;
+            beside.late = beside.late * FADES + HAIR * (beside.ahead - about).abs().min(REACH) as f64;
+            beside.laid.by(nought);
+        }
+        let Some(least) = self.besides.iter().min_by(|one, other| one.whole().total_cmp(&other.whole())).cloned() else {
+            return;
+        };
+        if self.told.is_some() {
+            self.lay(&least);
+            self.reach();
+        } else if self.is_told(&least) {
+            self.told = Some((least.ahead, least.laid));
+            self.astray = 0;
+        } else if least.laid.is_told() {
+            self.strays(least.now >= ASTRAY);
+        }
+    }
+
+    /// Lays the tablet by the word set last, beside the report it is of: the
+    /// one the others' order has it of, until `least` is by much the nearer —
+    /// a word or a report went unheard.
+    fn lay(&mut self, least: &Beside) {
+        let Some((ahead, laid)) = &mut self.told else { return };
+        let had = self.besides.iter().find(|beside| beside.ahead == *ahead);
+        let is = had.filter(|had| had.whole() < least.whole() + FURTHER).unwrap_or(least);
+        *ahead = is.ahead;
+        // Nor is it laid by a word that may be the next report's as well.
+        let nearest = self.besides.iter().map(|beside| beside.now).fold(f64::MAX, f64::min);
+        if is.now > nearest + NEARER {
+            return;
+        }
+        let (Some(&nought), Some(stands)) = (is.laid.0.back(), laid.at()) else { return };
+        let strays = apart(nought, stands) >= ASTRAY * ASTRAY;
+        if !strays {
+            laid.by(nought);
+        }
+        self.strays(strays);
+    }
+
+    /// As many ways to either side of the one it is, for as long as words and
+    /// reports go unheard.
+    fn reach(&mut self) {
+        let Some(ahead) = self.ahead().filter(|ahead| ahead + REACH != self.furthest()) else { return };
+        let most = self.besides.iter().map(Beside::whole).fold(0.0, f64::max);
+        let had = std::mem::take(&mut self.besides);
+        let beside = |ahead| {
+            let had = had.iter().find(|beside| beside.ahead == ahead).cloned();
+            had.unwrap_or_else(|| Beside::at(ahead, most))
+        };
+        self.besides = (ahead - REACH..=ahead + REACH).map(beside).collect();
+    }
+
+    /// Whether the word set last was not where it was foretold. A report that
+    /// is not the pen's place puts as many out as the driver takes the mean
+    /// of; more than any may, and all of it is told anew.
+    fn strays(&mut self, does: bool) {
+        self.astray = if does { self.astray + 1 } else { 0 };
+        if does && self.astray.is_multiple_of(FURTHEST + 1) {
+            self.told = None;
+            self.besides.clear();
+        }
+    }
+
+    /// Whether it is `least` for certain: that has the tablet stand still, and
+    /// each other has it further off, or as good as where this one does.
+    fn is_told(&self, least: &Beside) -> bool {
+        let is_no_other = |other: &Beside| {
+            let near = |(other, one)| apart(other, one) < ALL_ONE * ALL_ONE;
+            other.whole() > least.whole() + FURTHER || other.laid.at().zip(least.laid.at()).is_some_and(near)
+        };
+        least.laid.is_told() && least.off < FURTHER && self.besides.iter().all(is_no_other)
+    }
+}
+
+/// How many words go together by when they came: so few that hardly any
+/// report went unheard among them, so many that no few that came late are
+/// beside another's.
+const TOGETHER: usize = 48;
 
 /// A report that is further from the one before than a pen goes.
 struct Leap;
@@ -450,23 +695,31 @@ pub(crate) struct Way {
     since: usize,
     in_vain: u32,
     form: Option<Form>,
-    /// Where the driver laid the tablet's nought by its newest words
-    /// ([`LAID_BY`]), those of the run of reports the pen is in.
-    laid: VecDeque<(f64, f64)>,
-    run: u64,
-    /// How many words in a row were not where they were foretold.
-    astray: usize,
+    /// The driver's words, and the number of the first of them among every
+    /// word; and of the first not set beside its report yet.
+    words: VecDeque<Said>,
+    first_word: u64,
+    unset: u64,
+    /// Which report each is of, and where that lays the tablet.
+    order: Order,
     stroke: Option<By>,
-    /// The number of the report after the last a stroke took, and how many
-    /// words of the driver's came since that one.
+    /// The number of the report after the last a stroke took.
     taken: u64,
-    since_taken: usize,
     pub(crate) counts: Counts,
 }
 
-/// What became of the reports, for whoever reads the pen's workings.
+/// What became of the reports, for whoever reads the pen's workings: how far
+/// a pen that is drawn by its driver's words got with its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
+    /// The reports heard, and the words of the driver's.
+    pub(crate) reports: u64,
+    pub(crate) words: u64,
+    /// The times a form was looked for, and what the last look did not find.
+    pub(crate) looks: u64,
+    pub(crate) missing: Option<Missing>,
+    /// The words told which report they are of, a form known.
+    pub(crate) beside: u64,
     /// The times a form was found, and let go of.
     pub(crate) found: u64,
     pub(crate) lost: u64,
@@ -480,6 +733,7 @@ pub(crate) struct Counts {
 impl Way {
     /// A report came.
     pub(crate) fn report(&mut self, report: Report) {
+        self.counts.reports += 1;
         let run = self.heard.back().map_or(0, |before| {
             before.run + u64::from(report.micros - before.report.micros > A_REST)
         });
@@ -501,7 +755,7 @@ impl Way {
     }
 
     /// What to look for a form in ([`learn`], off the thread that asks), where
-    /// it is time to: what it finds is [`Self::found`]'s.
+    /// it is time to: what it finds is [`Self::looked`]'s.
     pub(crate) fn to_learn(&mut self) -> Option<VecDeque<Heard>> {
         // A line of reports that is no pen's is looked through seldomer and
         // seldomer.
@@ -510,13 +764,57 @@ impl Way {
         }
         self.since = 0;
         self.in_vain += 1;
-        Some(self.heard.clone())
+        self.counts.looks += 1;
+        Some(self.by_when_they_came())
     }
 
-    pub(crate) fn found(&mut self, form: Form) {
-        self.form = Some(form);
-        self.in_vain = 0;
-        self.counts.found += 1;
+    /// The reports, each with the word that came nearest to it: as many of
+    /// them together, one right after another, as hardly any report went
+    /// unheard among, so that no few that came late are beside another's.
+    fn by_when_they_came(&self) -> VecDeque<Heard> {
+        let mut heard = self.heard.clone();
+        let words: Vec<(i64, Said)> = (0..).zip(self.words.iter().copied()).collect();
+        let runs = words.chunk_by(|one, next| next.1.micros - one.1.micros <= A_REST);
+        for few in runs.flat_map(|run| run.chunks(TOGETHER)) {
+            let ahead = self.nearest_ahead(few);
+            for &(nth, said) in few {
+                if let Some(heard) = usize::try_from(nth + ahead).ok().and_then(|nth| heard.get_mut(nth)) {
+                    heard.said = Some(said);
+                }
+            }
+        }
+        heard
+    }
+
+    /// How far ahead of its own number the report is that each of a `few`
+    /// words came nearest to, on the whole.
+    ///
+    /// 🚨AND ONE FURTHER: a report is heard when the app gets to it, which may
+    /// be after its word was stamped. A word beside a later report than its
+    /// own is only made of some further back; beside an earlier one it would
+    /// be made of what had not come.
+    fn nearest_ahead(&self, few: &[(i64, Said)]) -> i64 {
+        let Some(&(first, said)) = few.first() else { return 0 };
+        let about = self.by(said.micros).map_or(0, |nth| nth as i64) - first;
+        let off = |ahead: i64| {
+            let apart = |&(nth, said): &(i64, Said)| {
+                let report = usize::try_from(nth + ahead).ok().and_then(|nth| self.heard.get(nth));
+                report.map_or(A_REST, |heard| (heard.report.micros - said.micros).abs().min(A_REST))
+            };
+            few.iter().map(apart).sum::<i64>()
+        };
+        (about - 2 * REACH..=about + 2 * REACH).min_by_key(|&ahead| off(ahead)).unwrap_or(about) + 1
+    }
+
+    /// What a look for a form came to.
+    pub(crate) fn looked(&mut self, found: Result<Form, Missing>) {
+        self.counts.missing = found.as_ref().err().copied();
+        if let Ok(form) = found {
+            self.form = Some(form);
+            self.order = Order::default();
+            self.in_vain = 0;
+            self.counts.found += 1;
+        }
     }
 
     /// The driver's `words` of one message, the oldest first: the points its
@@ -541,32 +839,59 @@ impl Way {
         points
     }
 
-    /// Puts `said` beside the report it answers, and lays the tablet by it.
+    /// Takes `said`, one of the driver's: it is said over by a message of the
+    /// same moment, and is one word.
     fn said(&mut self, said: Said) {
+        if self.words.back().is_some_and(|last| said.micros <= last.micros) {
+            return;
+        }
         self.since += 1;
-        let Some(nth) = self.answered(&said) else {
-            return;
-        };
-        self.heard[nth].said = Some(said);
-        let Some(laid) = self.lays(&said, nth) else {
-            return;
-        };
-        // After a rest the pen may be anywhere, laid otherwise there.
-        if self.run != self.heard[nth].run {
-            self.run = self.heard[nth].run;
-            self.laid.clear();
+        self.counts.words += 1;
+        self.words.push_back(said);
+        if self.words.len() > KEPT {
+            self.words.pop_front();
+            self.first_word += 1;
         }
-        let as_foretold = self.nought().is_none_or(|nought| apart(laid, nought) < ASTRAY * ASTRAY);
-        self.astray = if as_foretold { 0 } else { self.astray + 1 };
-        // A report that is not the pen's place puts as many words out as the
-        // driver takes the mean of; more than any may, and it is laid anew.
-        if (1..=FURTHEST).contains(&self.astray) {
+        self.sets();
+    }
+
+    /// Sets the words beside their reports, as many as have come.
+    fn sets(&mut self) {
+        if self.form.is_none() {
+            self.unset = self.next_word();
             return;
         }
-        if self.laid.len() == LAID_BY {
-            self.laid.pop_front();
+        self.unset = self.unset.max(self.first_word);
+        while let Some(&said) = self.word(self.unset) {
+            let number = self.unset as i64;
+            let before = self.unset.checked_sub(1).and_then(|before| self.word(before));
+            // Which came nearest to it is told by one that came after it.
+            if self.heard.back().is_none_or(|last| last.report.micros <= said.micros) {
+                return;
+            }
+            let about = self.nearest_ahead(&[(0, said)]) + self.first as i64 - number;
+            if self.order.is_lost() || rested(before, &said) {
+                self.order.anew(about);
+            }
+            if number + self.order.furthest() >= self.next() as i64 {
+                return;
+            }
+            let mut order = std::mem::take(&mut self.order);
+            order.set(about, |ahead| self.lays(&said, self.nth(u64::try_from(number + ahead).ok()?)?));
+            self.counts.beside += u64::from(order.ahead().is_some());
+            self.order = order;
+            self.unset += 1;
         }
-        self.laid.push_back(laid);
+    }
+
+    /// The word of a number; None where it is not kept.
+    fn word(&self, number: u64) -> Option<&Said> {
+        self.words.get(usize::try_from(number.checked_sub(self.first_word)?).ok()?)
+    }
+
+    /// The number the next word is to have.
+    fn next_word(&self) -> u64 {
+        self.first_word + self.words.len() as u64
     }
 
     /// The last report that came by `micros`.
@@ -574,23 +899,12 @@ impl Way {
         self.heard.partition_point(|heard| heard.report.micros <= micros).checked_sub(1)
     }
 
-    /// The report `said` answers, by when both came; None where that does not
-    /// tell it.
-    fn answered(&self, said: &Said) -> Option<usize> {
-        let nth = self.by(said.micros)?;
-        let came = self.heard[nth].report.micros;
-        let alone = nth.checked_sub(1).is_none_or(|before| came - self.heard[before].report.micros > ALONE);
-        (alone && said.micros - came <= ANSWERED).then_some(nth)
-    }
-
-    /// Whether words enough laid the tablet, for one that is another's not to.
-    fn is_laid(&self) -> bool {
-        self.laid.len() > LAID_BY / 2
-    }
-
-    /// Where the tablet's nought is on the screen, about where the pen is.
-    fn nought(&self) -> Option<(f64, f64)> {
-        Some((middle(self.laid.iter().map(|laid| laid.0))?, middle(self.laid.iter().map(|laid| laid.1))?))
+    /// The number of the report `said` is of: by the order they go in, or
+    /// till that is told by when it came.
+    fn answered(&self, said: &Said) -> u64 {
+        let number = self.first_word + self.words.partition_point(|word| word.micros < said.micros) as u64;
+        let by_order = self.order.ahead().and_then(|ahead| u64::try_from(number as i64 + ahead).ok());
+        by_order.unwrap_or_else(|| self.first + self.by(said.micros).unwrap_or(0) as u64)
     }
 
     /// Where the driver laid the tablet's nought, if `said` answers the report
@@ -607,7 +921,7 @@ impl Way {
     /// Where the report of a number has the pen; None where it has it off the
     /// glass.
     fn place(&self, number: u64) -> Option<Place> {
-        let (form, nought) = (self.form.as_ref()?, self.nought()?);
+        let (form, nought) = (self.form.as_ref()?, self.order.nought()?);
         let report = &self.heard.get(self.nth(number)?)?.report;
         let along = |made: &Made| Some(made.per * made.field.of(&report.bytes)?);
         if form.tip.of(&report.bytes)? != 1.0 {
@@ -632,27 +946,19 @@ impl Way {
             return None;
         };
         self.counts.by_reports += 1;
-        self.takes(number + 1, place, &[*said]);
+        self.takes(number + 1, place);
         // A press is one point: the rest goes with the message after it.
         Some(vec![place])
     }
 
     fn landing(&self, said: &Said) -> Option<(u64, Place)> {
-        let past = self.form.as_ref().filter(|_| self.is_laid())?.pressure.mean.past;
-        let newest = self.by(said.micros)?;
-        if said.micros - self.heard[newest].report.micros > A_REST {
+        self.order.ahead()?;
+        let past = self.form.as_ref()?.pressure.mean.past as u64;
+        if said.micros - self.heard.back()?.report.micros > A_REST {
             return None;
         }
-        let certain = self.answered(said).is_some();
-        let back = |many: usize| (self.first + newest.saturating_sub(many) as u64).max(self.taken);
-        let to = self.first + newest as u64;
-        let on = |from: u64| (from..=to).filter_map(|number| Some((number, self.place(number)?)));
-        if certain {
-            return on(back(past)).next();
-        }
-        // Several came at once: the one that is as hard as the driver says.
-        let off = |place: &Place| (place.pressure - said.pressure).abs();
-        on(back(past + FURTHEST)).min_by(|one, other| off(&one.1).total_cmp(&off(&other.1)))
+        let from = self.answered(said).saturating_sub(past).max(self.taken);
+        (from..self.next()).find_map(|number| Some((number, self.place(number)?)))
     }
 
     /// The pen went, or lifted.
@@ -663,22 +969,20 @@ impl Way {
         };
         let onward = self.onward(next, last.at);
         if let Ok([.., last]) = onward.as_deref() {
-            self.takes(next + onward.as_ref().map_or(0, Vec::len) as u64, *last, words);
+            self.takes(next + onward.as_ref().map_or(0, Vec::len) as u64, *last);
             return onward.ok();
         }
-        self.since_taken += after(words, last);
         if onward.is_ok() && !self.left_behind(next, newest) {
             return Some(vec![last]);
         }
         self.counts.went_over += 1;
-        Some(self.past(words, last))
+        Some(self.past(words, (next - 1, last)))
     }
 
     /// The line has every report before the one of `next`, whose `last` that
-    /// is; with the `words` of a message.
-    fn takes(&mut self, next: u64, last: Place, words: &[Said]) {
+    /// is.
+    fn takes(&mut self, next: u64, last: Place) {
         self.taken = next;
-        self.since_taken = after(words, last);
         self.stroke = Some(By::Reports { next, last });
     }
 
@@ -697,40 +1001,37 @@ impl Way {
     }
 
     /// Whether the driver's `newest` word is past the line, whose next report
-    /// is `next`: that has not come though its word has, or has the pen off
-    /// the glass still while the driver has it on.
+    /// is `next`: that has not come though the driver made its word of later
+    /// ones, or has the pen off the glass still while the driver has it on. Or
+    /// which report that word is of is not told any more.
+    ///
+    /// ⚖️One that is late by less than the driver is behind is waited for: the
+    /// word has nothing for the line that is not in it.
     fn left_behind(&self, next: u64, newest: &Said) -> bool {
-        let nth = self.nth(next).map(|nth| nth.min(self.heard.len().saturating_sub(1)));
-        let came = nth.and_then(|nth| self.heard.get(nth)).map_or(i64::MIN, |heard| heard.report.micros);
-        newest.down && self.form.as_ref().is_none_or(|form| {
-            let behind = self.behind(form.across.mean).max(self.behind(form.pressure.mean));
-            newest.micros - behind > came
-        })
+        let past = |form: &Form| {
+            let behind = form.across.mean.twice_behind().max(form.pressure.mean.twice_behind());
+            2 * self.answered(newest) > 2 * next + behind
+        };
+        newest.down && (self.order.ahead().is_none() || self.form.as_ref().is_none_or(past))
     }
 
-    /// Those of `words` whose place is past `last`, a report's; `last` over of
-    /// none. The driver says again what went already, for as long as it is
-    /// behind: both by when it says it, and by how many it said since — a word
-    /// may be late too.
-    fn past(&mut self, words: &[Said], last: Place) -> Vec<Place> {
-        let mean = self.form.as_ref().map_or(Mean { of: 1, past: 0 }, |form| form.across.mean);
-        let behind = self.behind(mean);
-        let before = self.since_taken.saturating_sub(words.len());
-        let past = |&(nth, said): &(usize, &Said)| {
-            said.micros - behind > last.micros && before + nth >= mean.past + mean.of.div_ceil(2)
-        };
-        let points: Vec<Place> = words.iter().enumerate().filter(past).map(|(_, said)| said.place()).collect();
+    /// Those of `words` whose place is past `last`, a report's of a number;
+    /// that over of none. The driver says again what went already, for as long
+    /// as it is behind.
+    fn past(&mut self, words: &[Said], last: (u64, Place)) -> Vec<Place> {
+        let behind = self.form.as_ref().map_or(0, |form| form.across.mean.twice_behind());
+        let past = |said: &&Said| 2 * self.answered(said) > 2 * last.0 + behind;
+        let points: Vec<Place> = words.iter().filter(past).map(Said::place).collect();
         let still = points.is_empty();
         self.stroke = Some(By::Words { past: still.then_some(last) });
-        if still { vec![last] } else { points }
+        if still { vec![last.1] } else { points }
     }
 
     /// A message of a stroke that goes by the driver's words: those `past` a
     /// point of a report's, and once its newest is a report's for certain the
     /// reports further than it. A line goes over and back with no step in it:
     /// the driver's own word is what the reports are laid by.
-    fn by_words(&mut self, words: &[Said], newest: &Said, past: Option<Place>) -> Option<Vec<Place>> {
-        self.since_taken += past.map_or(0, |last| after(words, last));
+    fn by_words(&mut self, words: &[Said], newest: &Said, past: Option<(u64, Place)>) -> Option<Vec<Place>> {
         let further = self.further(newest);
         if further.is_empty() {
             return past.map(|last| self.past(words, last));
@@ -740,30 +1041,22 @@ impl Way {
         let said = points.last().map_or(i64::MIN, |last| last.micros);
         points.extend(further.iter().map(|point| Place { micros: point.micros.max(said), ..*point }));
         self.counts.came_back += 1;
-        self.takes(self.next(), *points.last()?, words);
+        self.takes(self.next(), *points.last()?);
         Some(points)
     }
 
     /// The reports the pen went on by since where `newest` has it: all that
-    /// came; none where which it answers is not certain.
+    /// came; none where which it answers is not told.
     fn further(&self, newest: &Said) -> Vec<Place> {
         let of = || {
+            self.order.ahead()?;
             let mean = self.form.as_ref()?.across.mean;
-            let answered = self.first + self.answered(newest).filter(|_| self.is_laid())? as u64;
             // The first past the middle of those it is the mean of.
-            let next = (answered + 1).checked_sub((mean.past + mean.of / 2) as u64)?.max(self.taken);
+            let next = (self.answered(newest) + 1).checked_sub((mean.past + mean.of / 2) as u64)?.max(self.taken);
             let points = self.onward(next, newest.at).ok()?;
             (next + points.len() as u64 == self.next()).then_some(points)
         };
         of().unwrap_or_default()
-    }
-
-    /// How far `mean` of the reports is behind the newest, in microseconds, at
-    /// the pace they came last.
-    fn behind(&self, mean: Mean) -> i64 {
-        let last = self.heard.iter().rev().take(FURTHEST).map(|heard| heard.report.micros);
-        let (first, newest) = (last.clone().min().unwrap_or(0), last.max().unwrap_or(0));
-        (newest - first) * (2 * mean.past + mean.of - 1) as i64 / (2 * (FURTHEST - 1)) as i64
     }
 
     /// The stroke is over: a form whose words went astray is let go of here,
@@ -771,12 +1064,14 @@ impl Way {
     /// under it: the next is told by what is said from here on.
     fn ended(&mut self) {
         self.stroke = None;
-        if self.astray >= TOO_MANY {
+        if self.order.astray >= TOO_MANY {
             self.form = None;
-            self.laid.clear();
-            (self.astray, self.since) = (0, 0);
+            self.order = Order::default();
+            self.since = 0;
             (self.first, self.taken) = (self.next(), self.next());
             self.heard.clear();
+            self.first_word = self.next_word();
+            self.words.clear();
             self.counts.lost += 1;
         }
     }
@@ -840,16 +1135,23 @@ impl Ways {
         self.ways.iter_mut().filter_map(|(line, way)| Some((*line, way.to_learn()?))).collect()
     }
 
-    pub(crate) fn found(&mut self, line: Line, form: Form) {
+    pub(crate) fn looked(&mut self, line: Line, found: Result<Form, Missing>) {
         if let Some((_, way)) = self.ways.iter_mut().find(|way| way.0 == line) {
-            way.found(form);
+            way.looked(found);
         }
     }
 
-    /// The strokes heard of, and what became of the reports of every line.
+    /// The strokes heard of, and what became of the reports of every line:
+    /// what is missing is what the one that came furthest misses, and the
+    /// driver's words are every line's.
     pub(crate) fn counts(&self) -> (u64, Counts) {
         let every = self.ways.iter().map(|way| way.1.counts);
         let sum = every.fold(Counts::default(), |sum, of| Counts {
+            reports: sum.reports + of.reports,
+            words: sum.words.max(of.words),
+            looks: sum.looks + of.looks,
+            missing: sum.missing.max(of.missing),
+            beside: sum.beside + of.beside,
             found: sum.found + of.found,
             lost: sum.lost + of.lost,
             by_reports: sum.by_reports + of.by_reports,

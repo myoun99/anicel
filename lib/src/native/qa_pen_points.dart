@@ -18,7 +18,8 @@ import 'gpu_engine_asset.dart';
 /// null where the reader gives none, and the message's own datum says it —
 /// and what the tablet driver's packet said of the pen at its moment
 /// ([DriverReading]), where the reader paired a pen's or a mouse's point
-/// with the driver's packet (points.rs `Point::driven`).
+/// with the driver's packet (points.rs `Point::driven`) — and whether the
+/// pen's place is one of its tablet's own reports' (`Placed::ByReports`).
 typedef OsPoint = ({
   double x,
   double y,
@@ -27,6 +28,7 @@ typedef OsPoint = ({
   double? tilt,
   double? orientation,
   DriverReading? driven,
+  bool byReport,
 });
 
 /// What the tablet driver's packet that put the pen at a point said of it
@@ -82,7 +84,7 @@ external int _reports(Pointer<Uint64> out, int room);
 /// with no order between them.
 abstract final class QaPenPoints {
   /// The numbers a point is handed as (points.rs `POINT_WORDS`).
-  static const int _words = 10;
+  static const int _words = 11;
 
   static bool _started = false;
 
@@ -131,20 +133,34 @@ abstract final class QaPenPoints {
   }
 
   /// What became of those reports since they were turned to: the strokes
-  /// heard of, how many began by them, the times one went over to the
-  /// driver's words and came back, and the times the form of the reports was
-  /// found and let go of (own_reports.rs `Counts`). Null while they are not.
+  /// heard of, how many began by them, and the times one went over to the
+  /// driver's words and came back — and how far a pen drawn by those words
+  /// got with its reports (own_reports.rs `Counts`): how many were heard and
+  /// how many words of the driver's, how many times their form was looked
+  /// for and what the last look missed ([missing]), the words told their
+  /// report, and the times a form was found and let go of. Null while they
+  /// are not.
   static ({
     int strokes,
     int byThem,
     int wentOver,
     int cameBack,
+    int heard,
+    int words,
+    int looks,
+    int missing,
+    int beside,
     int found,
     int lost,
   })?
-  get reports => switch (_byReports ? _counts(_reports, 6) : const <int>[]) {
+  get reports => switch (_byReports ? _counts(_reports, 11) : const <int>[]) {
     [
       final strokes,
+      final heard,
+      final words,
+      final looks,
+      final missing,
+      final beside,
       final found,
       final lost,
       final byThem,
@@ -156,17 +172,39 @@ abstract final class QaPenPoints {
         byThem: byThem,
         wentOver: wentOver,
         cameBack: cameBack,
+        heard: heard,
+        words: words,
+        looks: looks,
+        missing: missing,
+        beside: beside,
         found: found,
         lost: lost,
       ),
     _ => null,
   };
 
+  /// What a look for the form of a tablet's reports may miss, the nearer to
+  /// all of it the later (own_reports.rs `Missing`) — nothing first.
+  static const List<String> missing = [
+    'nothing',
+    'across',
+    'down',
+    'pressure',
+    'tip',
+  ];
+
   /// [reports] as the strip and the log say them.
+  ///
+  /// 🚨HOW FAR IT GOT IS SAID WITH IT (유저's forty strokes of 2026-12-26):
+  /// not one had gone by its tablet's reports, and nothing written of them
+  /// told whether none were heard or none understood.
   static String? reportsSaid() => switch (reports) {
     final reports? =>
       '${reports.byThem} of ${reports.strokes} strokes, '
-          'over ${reports.wentOver} back ${reports.cameBack}, '
+          'over ${reports.wentOver} back ${reports.cameBack}; '
+          'heard ${reports.heard} and ${reports.words} words, '
+          'looks ${reports.looks} missing ${missing[reports.missing]}, '
+          'beside ${reports.beside}, '
           'found ${reports.found} lost ${reports.lost}',
     null => null,
   };
@@ -218,7 +256,8 @@ abstract final class QaPenPoints {
   /// The points [words] hand, [_words] numbers each as the book writes them
   /// (points.rs `Point::words`): x, y, the time in microseconds, the
   /// pressure, the tilt, the orientation, and the driver's pressure,
-  /// bearing, altitude and twist — NaN read as none.
+  /// bearing, altitude and twist — NaN read as none — and whether its place
+  /// is a report's.
   @visibleForTesting
   static List<OsPoint> pointsOf(List<double> words) {
     double? given(double word) => word.isNaN ? null : word;
@@ -232,6 +271,7 @@ abstract final class QaPenPoints {
           tilt: given(words[at + 4]),
           orientation: given(words[at + 5]),
           driven: _drivenAt(words, at + 6),
+          byReport: words[at + 10] == 1,
         ),
     ];
   }

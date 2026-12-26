@@ -39,6 +39,7 @@ void main() {
     List<({Offset at, Duration time, double? force})> points,
     List<Offset> asked, {
     List<double?> driven = const [],
+    Set<int> byReports = const {},
     PointerDeviceKind? kind,
     List<PointerDeviceKind>? kinds,
   }) {
@@ -58,6 +59,7 @@ void main() {
             tilt: null,
             orientation: null,
             driven: _driven(index < driven.length ? driven[index] : null),
+            byReport: byReports.contains(index),
           ),
       ];
     };
@@ -119,14 +121,8 @@ void main() {
     final here = defaultTargetPlatform == TargetPlatform.windows;
     hover();
     expect((QaPenPoints.byReports, QaPenPoints.cursorAlong), (false, false));
-    expect(PenPath.toldBy(PointerDeviceKind.stylus), 'stylus');
     expect(under(reports: false, cursor: true), (false, here));
     expect(under(reports: true, cursor: false), (here, false));
-    expect(
-      PenPath.toldBy(PointerDeviceKind.stylus),
-      here ? 'stylus by its reports' : 'stylus',
-    );
-    expect(PenPath.toldBy(PointerDeviceKind.mouse), 'mouse');
     expect(under(reports: false, cursor: false), (false, false));
   }, variant: const TargetPlatformVariant({
     TargetPlatform.windows,
@@ -240,7 +236,7 @@ void main() {
         (at: const Offset(500, 380), time: const Duration(milliseconds: 31), force: 0.25),
         (at: const Offset(560, 390), time: const Duration(milliseconds: 35), force: null),
         (at: handed, time: const Duration(milliseconds: 39), force: 0.75),
-      ], [], driven: [0.2, null, 0.7]);
+      ], [], driven: [0.2, null, 0.7], byReports: {1});
       List<double?> driven(PointerDeviceKind kind) {
         heard.clear();
         final buttons = kind == PointerDeviceKind.mouse ? kPrimaryButton : 0;
@@ -268,6 +264,12 @@ void main() {
 
       expect(driven(PointerDeviceKind.mouse), [0.2, null, 0.7]);
       expect(heard.first.original, isNotNull, reason: 'heard in its frame');
+      expect([for (final event in heard) PenPath.isByReport(event)], [
+        false,
+        true,
+        false,
+      ]);
+      expect(PenPath.isByReport(const PointerMoveEvent()), isFalse);
       expect(driven(PointerDeviceKind.stylus), [0.2, null, 0.7]);
     },
   );

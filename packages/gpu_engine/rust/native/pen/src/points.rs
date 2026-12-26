@@ -120,7 +120,7 @@ pub(crate) struct Driven {
 }
 
 /// The numbers a point is handed to the app as ([`Point::words`]).
-pub(crate) const POINT_WORDS: usize = 10;
+pub(crate) const POINT_WORDS: usize = 11;
 
 impl Point {
     /// A point the OS says nothing of but where and when.
@@ -180,7 +180,8 @@ impl Point {
     /// The point as the app reads it (`qa_pen_points_take`): x, y, its time
     /// in microseconds — whole, below 2⁵³ for 285 years of a clock — the
     /// pressure, the tilt, the orientation, and the driver's pressure,
-    /// bearing, altitude and twist ([`Driven`]); NaN for each that is none.
+    /// bearing, altitude and twist ([`Driven`]); NaN for each that is none —
+    /// and 1 where it is the pen's place in a report of its tablet's own.
     pub(crate) fn words(&self) -> [f64; POINT_WORDS] {
         let driven = self.driven;
         let lean = driven.and_then(|driven| driven.lean);
@@ -195,6 +196,7 @@ impl Point {
             lean.map_or(f64::NAN, |(bearing, _)| bearing),
             lean.map_or(f64::NAN, |(_, altitude)| altitude),
             driven.and_then(|driven| driven.twist).unwrap_or(f64::NAN),
+            f64::from(u8::from(self.placed == Placed::ByReports)),
         ]
     }
 }

@@ -1213,7 +1213,7 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     let read = unsafe { crate::qa_pen_points_taken(words.as_mut_ptr(), 1) };
     crate::qat_close();
     assert_eq!((count, read), (1, 1));
-    let read_of_pen = [250.0 * (1.0 / 1000.0), 90.0, 0.5, 90.0];
+    let read_of_pen = [250.0 * (1.0 / 1000.0), 90.0, 0.5, 90.0, 0.0];
     assert_eq!(words[6..], read_of_pen, "what the driver's packet says of the pen, as the point is read");
     let place = [f64::from(far) + 0.375, f64::from(far) + 0.625];
     assert_eq!(words[..2], place, "and where it has the pen");

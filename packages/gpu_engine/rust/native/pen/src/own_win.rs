@@ -15,7 +15,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST};
 
-use crate::own_reports::{Counts, Form, Line, Place, Report, Said, Told, Ways, learn};
+use crate::own_reports::{Counts, Form, Line, Missing, Place, Report, Said, Told, Ways, learn};
 use crate::points::{Driven, Placed, Point};
 use crate::receiver;
 
@@ -24,7 +24,7 @@ static ON: AtomicBool = AtomicBool::new(false);
 /// What another thread has for the ways.
 enum Sent {
     Report(isize, Report),
-    Found(Line, Form),
+    Looked(Line, Result<Form, Missing>),
 }
 
 /// How many reports wait for a message of the pen's at the most: past them the
@@ -90,7 +90,7 @@ pub(crate) fn laid(points: Vec<Point>, on_glass: &[bool], view: (f64, f64), told
         for sent in SENT.1.lock().unwrap_or_else(PoisonError::into_inner).try_iter() {
             match sent {
                 Sent::Report(device, report) => ways.report(device, report),
-                Sent::Found(line, form) => ways.found(line, form),
+                Sent::Looked(line, found) => ways.looked(line, found),
             }
         }
         let by = ways.message(&words, told);
@@ -104,14 +104,12 @@ pub(crate) fn laid(points: Vec<Point>, on_glass: &[bool], view: (f64, f64), told
 }
 
 /// Looks for the form of `line`'s reports, on a thread of its own that gives
-/// way to every other: 🔬0.4 s of one, on the main PC.
+/// way to every other: 🔬0.6 s of one, on the main PC.
 fn look(line: Line, heard: std::collections::VecDeque<crate::own_reports::Heard>) {
     let looking = move || {
         // SAFETY: this thread's own rank.
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST) };
-        if let Some(form) = learn(&heard) {
-            let _ = SENT.0.send(Sent::Found(line, form));
-        }
+        let _ = SENT.0.send(Sent::Looked(line, learn(&heard)));
     };
     let _ = std::thread::Builder::new().name("pen reports".to_owned()).spawn(looking);
 }

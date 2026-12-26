@@ -5,9 +5,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::own_reports::{CINTIQ, EVERY, Hand, ROUNDED, draws, report};
-use crate::own_reports::{Counts, Told};
+use crate::own_reports::{Counts, Missing, Told};
 use crate::own_win::{counts, hear, laid, turn};
 use crate::points::{Driven, Placed, Point};
+use crate::qa_pen_points_reports;
 
 /// What is sent is the process's: one test of it at a time, each from off.
 fn alone() -> MutexGuard<'static, ()> {
@@ -111,9 +112,37 @@ fn a_pen_s_points_are_where_its_tablet_said_once_its_form_is_found() {
     assert!(messages[..30].iter().all(as_the_driver_said));
     let strokes = counts().0;
     assert!(strokes > 3 && counts().1.by_reports == 1, "{:?}", counts());
+    // As the app reads them (qa_pen_points.dart `reports`).
+    let mut told = [7; 12];
+    // SAFETY: as many as there is room for.
+    assert_eq!(unsafe { qa_pen_points_reports(told.as_mut_ptr(), told.len()) }, 11);
+    let of = counts().1;
+    let heard = [strokes, hands.len() as u64, hands.len() as u64 - 3, of.looks, 0, of.beside];
+    assert_eq!(told[..6], heard);
+    assert_eq!(told[6..], [1, 0, 1, of.went_over, of.came_back, 7]);
+    assert!(of.looks > 0 && of.beside > 0, "{of:?}");
     // Turned off, all of it is let go of.
     turn(false);
     assert_eq!(counts(), (0, Counts::default()));
+}
+
+#[test]
+fn the_app_reads_what_became_of_the_reports_as_it_is_written() {
+    let dart = include_str!("../../../../../../../lib/src/native/qa_pen_points.dart");
+    let between = |from: &str, to: &str| -> Vec<String> {
+        let rest = dart.split_once(from).expect(from).1;
+        let lines = rest.split_once(to).expect(to).0.lines().map(str::trim);
+        lines.filter(|line| line.ends_with(',')).map(|line| line.trim_matches([',', '\'']).to_owned()).collect()
+    };
+    let read = between("_counts(_reports, 11) : const <int>[]) {", "] =>");
+    let read: Vec<&str> = read.iter().map(|line| line.trim_start_matches("final ")).collect();
+    // qa_pen_points_reports, in its order.
+    let heard = ["strokes", "heard", "words", "looks", "missing", "beside"];
+    assert_eq!(read, [heard.as_slice(), &["found", "lost", "byThem", "wentOver", "cameBack"]].concat());
+    let parts = [Missing::Across, Missing::Down, Missing::Pressure, Missing::Tip];
+    let said = between("static const List<String> missing = [", "];");
+    assert_eq!(said.len(), 1 + parts.len());
+    assert!(parts.iter().all(|part| said[*part as usize] == format!("{part:?}").to_lowercase()), "{said:?}");
 }
 
 #[test]

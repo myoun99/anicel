@@ -442,18 +442,21 @@ fn a_full_book_pushes_its_oldest_batch_out_and_counts_it() {
 fn a_point_the_os_says_nothing_more_of_reads_none_for_the_pen() {
     let words = Point::at(1.0, 2.0, 3).words();
     assert_eq!(words[..3], [1.0, 2.0, 3.0]);
-    assert!(words[3..].iter().all(|word| word.is_nan()));
+    assert!(words[3..10].iter().all(|word| word.is_nan()));
+    assert_eq!(words[10], 0.0);
 }
 
 #[test]
 fn a_point_is_handed_to_the_app_where_when_and_as_the_pen_read() {
     let driven = Driven { pressure: 0.75, lean: Some((90.0, 0.5)), twist: Some(270.0), place: None };
     let point = Point { pressure: 0.5, tilt: 0.25, orientation: -1.5, driven: Some(driven), ..Point::at(1.5, 2.25, 7) };
-    assert_eq!(point.words(), [1.5, 2.25, 7.0, 0.5, 0.25, -1.5, 0.75, 90.0, 0.5, 270.0]);
+    assert_eq!(point.words(), [1.5, 2.25, 7.0, 0.5, 0.25, -1.5, 0.75, 90.0, 0.5, 270.0, 0.0]);
+    let by_a_report = Point { placed: Placed::ByReports, ..point };
+    assert_eq!((by_a_report.words()[10], by_a_report.words()[..10] == point.words()[..10]), (1.0, true));
     // The packet of a device that declares no orientation and no twist.
     let bare = Point { driven: Some(Driven { lean: None, twist: None, ..driven }), ..point };
     assert_eq!(bare.words()[..7], point.words()[..7]);
-    assert!(bare.words()[7..].iter().all(|word| word.is_nan()), "no lean and no twist read");
+    assert!(bare.words()[7..10].iter().all(|word| word.is_nan()), "no lean and no twist read");
     // A performance counter's microseconds a day after boot stay whole.
     assert_eq!(Point::at(0.0, 0.0, 86_400_000_001).words()[2], 86_400_000_001.0);
 }

@@ -22,6 +22,7 @@ import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/pen_into_the_line.dart';
 import 'package:anicel/src/ui/debug/stroke_steps.dart';
 
+import '../../helpers/the_points_the_os_saw.dart';
 import '../brush_canvas_test_helpers.dart';
 
 /// 🚨★★★ONE STEP OF A STROKE A FRAME SHOWN, NOT ONE A FRAME BUILT
@@ -44,14 +45,16 @@ void main() {
   });
 
   /// A pen pressed on a canvas whose pictures go up [together] — on none
-  /// where null — drawn on [overlay], its line steadied by [correction];
-  /// and how it moves, a sample a call, 8 ms apart.
+  /// where null — drawn on [overlay], its line steadied by [correction],
+  /// landing where its tablet's own report has it where [byReport]; and how
+  /// it moves, a sample a call, 8 ms apart.
   Future<({void Function(Offset at) move, void Function(Offset at) lift})>
   aPenOn(
     WidgetTester tester, {
     required ActiveStrokeOverlayModel overlay,
     required PicturesUpTogether? together,
     BrushCorrection? correction,
+    bool byReport = false,
   }) async {
     final cel = BitmapSurface(
       canvasSize: const CanvasSize(width: 400, height: 40),
@@ -95,18 +98,22 @@ void main() {
         position: canvasGlobalOffset(tester, const Offset(10, 20)),
       ),
     );
-    tester.binding.handlePointerEvent(
-      PointerDownEvent(
-        pointer: 1,
-        kind: kind,
-        buttons: kPrimaryButton,
-        position: canvasGlobalOffset(tester, const Offset(10, 20)),
-        timeStamp: time,
-        pressure: 1,
-        pressureMin: 0,
-        pressureMax: 1,
-      ),
+    final down = PointerDownEvent(
+      pointer: 1,
+      kind: kind,
+      buttons: kPrimaryButton,
+      position: canvasGlobalOffset(tester, const Offset(10, 20)),
+      timeStamp: time,
+      pressure: 1,
+      pressureMin: 0,
+      pressureMax: 1,
     );
+    if (byReport) {
+      pairWithThePointsTheOsSaw(down, [
+        seenAt(down.position, time: time, byReport: true),
+      ]);
+    }
+    tester.binding.handlePointerEvent(down);
     await tester.pump();
     return (
       move: (Offset at) {
@@ -140,7 +147,8 @@ void main() {
 
   // 🗣️유저 2026-12-26 (card a-real-pens-line-trails-more-than-a-mouses).
   testWidgets('a hand\'s stroke tells its times by the stamps of its own '
-      'points, the newest in each step', (tester) async {
+      'points, the newest in each step, and which of them its tablet\'s own '
+      'reports laid', (tester) async {
     StrokeTimes.debugMicros = () => 20000;
     addTearDown(() {
       StrokeTimes.debugMicros = null;
@@ -152,7 +160,12 @@ void main() {
     final overlay = ActiveStrokeOverlayModel(tileSize: 128);
     addTearDown(overlay.dispose);
     final together = PicturesUpTogether();
-    final pen = await aPenOn(tester, overlay: overlay, together: together);
+    final pen = await aPenOn(
+      tester,
+      overlay: overlay,
+      together: together,
+      byReport: true,
+    );
     // The press's own step, stamped 0.
     StrokeTimes.goesUp()!(20000);
     together.seenBeneath = true;
@@ -165,7 +178,12 @@ void main() {
     // Seen at 30000, by the press's stamp of 0 ms — and at 40000, by the
     // second move's of 16.
     final told = StrokeTimes.told().last;
-    expect(told, contains(' stylus, 4.0 px, 2 steps (0 unseen, 0 not '));
+    expect(
+      told,
+      contains(
+        ' stylus by its reports in part (1 of 3), 4.0 px, 2 steps (0 unseen, ',
+      ),
+    );
     expect(told, contains(' 2 pictures, '));
     expect(told, contains(': 12.0/21 → 0.0/1 → '), reason: '20 and 4 ms');
     expect(told, endsWith(' = 27.0/31'), reason: '30 and 24 ms');

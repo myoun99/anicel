@@ -29,9 +29,9 @@ void main() {
 
   /// The stroke takes a point stamped at [stamp], [late] after it, and dabs
   /// are laid by it.
-  void point(int stamp, {int late = 2000}) {
+  void point(int stamp, {int late = 2000, bool byReport = false}) {
     now = stamp + late;
-    StrokeTimes.sampled(Duration(microseconds: stamp));
+    StrokeTimes.sampled(Duration(microseconds: stamp), byReport: byReport);
     StrokeTimes.queued();
   }
 
@@ -198,6 +198,51 @@ void main() {
     expect(told, contains('2 strokes before these'));
     expect(told[1], startsWith('the run by stylus: 34 pictures, '));
     expect(told, hasLength(4 + StrokeTimes.strokesTold));
+  });
+
+  // ↩️The switch named it: forty strokes of 유저's were told as their tablet's
+  // reports' of which not one was (2026-12-26).
+  test('🚨a stroke is its tablet\'s own reports\' by the points it took, and '
+      'apart from the driver\'s', () {
+    void stroke({required bool pressed, required List<bool> then}) {
+      StrokeTimes.pressed(
+        by: 'stylus',
+        size: 5,
+        at: Duration.zero,
+        byReport: pressed,
+      );
+      for (final byReport in then) {
+        point(100000, byReport: byReport);
+      }
+      step(103000, up: 107000);
+    }
+
+    stroke(pressed: true, then: [true, true]);
+    stroke(pressed: true, then: [true, false]);
+    stroke(pressed: false, then: [false, true, false]);
+    stroke(pressed: false, then: [false, false]);
+    final told = StrokeTimes.told();
+    expect(
+      [
+        for (final line in told)
+          if (line.startsWith('the run by ')) line.split(':').first,
+      ],
+      [
+        'the run by stylus by its reports',
+        'the run by stylus by its reports in part',
+        'the run by stylus',
+      ],
+    );
+    expect(
+      [for (final line in told.skip(4)) line.substring(9).split(' px').first],
+      [
+        'stylus by its reports, 5.0',
+        'stylus by its reports in part (2 of 3), 5.0',
+        'stylus by its reports in part (1 of 4), 5.0',
+        'stylus, 5.0',
+      ],
+    );
+    expect(told[2], contains(': 2 pictures, '), reason: 'summed by the name');
   });
 
   test('the beats are asked again once they are old', () {

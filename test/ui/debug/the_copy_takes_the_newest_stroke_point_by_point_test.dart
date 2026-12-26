@@ -71,6 +71,7 @@ void main() {
       tilt: null,
       orientation: null,
       driven: null,
+      byReport: false,
     );
     QaPenPoints.debugTake = (_, _, _, _) => [point(1, 1.5), point(2, 2.5)];
     final event = move(2, const Offset(2.5, 5));

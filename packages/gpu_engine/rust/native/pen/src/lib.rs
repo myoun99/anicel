@@ -429,10 +429,13 @@ pub extern "C" fn qa_pen_cursor_along(on: i32) {
 }
 
 /// What became of the tablet's own reports since they were turned to, into
-/// `out`: the strokes heard of, the times the form of its reports was found
-/// and let go of, the strokes that began by the reports, and the times one
-/// went over to the driver's words and came back. The count written, at most
-/// `room`; none but on Windows.
+/// `out` (own_reports.rs `Counts`): the strokes heard of; the reports heard,
+/// and the driver's words; the times the form of the reports was looked for,
+/// and which of its parts the last look did not find, 0 for none; the words
+/// told which report they are of; the times a form was found, and let go of;
+/// and the strokes that began by the reports, and the times one went over to
+/// the driver's words and came back. The count written, at most `room`; none
+/// but on Windows.
 ///
 /// # Safety
 /// `out` is null or `room` writable `u64`s.
@@ -441,10 +444,15 @@ pub unsafe extern "C" fn qa_pen_points_reports(out: *mut u64, room: usize) -> us
     #[cfg(windows)]
     let counts = {
         let (strokes, of) = own_win::counts();
-        [strokes, of.found, of.lost, of.by_reports, of.went_over, of.came_back]
+        let missing = of.missing.map_or(0, |missing| missing as u64);
+        [
+            [strokes, of.reports, of.words, of.looks, missing, of.beside].as_slice(),
+            &[of.found, of.lost, of.by_reports, of.went_over, of.came_back],
+        ]
+        .concat()
     };
     #[cfg(not(windows))]
-    let counts = [];
+    let counts: [u64; 0] = [];
     // SAFETY: the function's contract.
     unsafe { hand_counts(&counts, out, room) }
 }

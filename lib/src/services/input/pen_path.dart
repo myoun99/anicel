@@ -38,10 +38,9 @@ abstract final class PenPath {
     'the points the OS saw',
   );
 
-  /// What the tablet driver's packet said at a point, by the event made
-  /// at it ([drivenOf]).
-  static final Expando<DriverReading> _driven = Expando<DriverReading>(
-    "the driver's reading at a point",
+  /// The point an event was made over at ([drivenOf], [isByReport]).
+  static final Expando<OsPoint> _madeAt = Expando<OsPoint>(
+    'the point an event was made at',
   );
 
   /// Pairs [event], made of [datum] at [ratio] physical pixels a logical
@@ -77,17 +76,10 @@ abstract final class PenPath {
           tilt: point.tilt,
           orientation: point.orientation,
           driven: point.driven,
+          byReport: point.byReport,
         ),
     ];
   }
-
-  /// What says where the points of a pointer of [kind] are: itself, and a
-  /// pen's tablet where its line goes by the tablet's own reports — whose
-  /// times are not its driver's.
-  static String toldBy(PointerDeviceKind kind) =>
-      kind == PointerDeviceKind.stylus && QaPenPoints.byReports
-      ? '${kind.name} by its reports'
-      : kind.name;
 
   /// Whether [datum] is what a message of a contact makes, whose points are
   /// written for it.
@@ -124,7 +116,7 @@ abstract final class PenPath {
     var before = original.position - original.delta;
     for (final point in points) {
       final at = _at(original, point, before);
-      _driven[at] = point.driven;
+      _madeAt[at] = point;
       made.add(at.transformed(event.transform));
       before = at.position;
     }
@@ -145,7 +137,12 @@ abstract final class PenPath {
   /// ↩️The pressure alone (pen-points-are-taken-off-the-ui-thread,
   /// 2026-11-18): the lean and the twist were still the newest packet's.
   static DriverReading? drivenOf(PointerEvent event) =>
-      _driven[event.original ?? event];
+      _madeAt[event.original ?? event]?.driven;
+
+  /// Whether the point [event] was made at is where a report of its tablet's
+  /// own has the pen, whose time is not its driver's.
+  static bool isByReport(PointerEvent event) =>
+      _madeAt[event.original ?? event]?.byReport ?? false;
 
   /// [original] made over at [point], moved from [before].
   static PointerEvent _at(
