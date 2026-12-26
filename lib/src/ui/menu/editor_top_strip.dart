@@ -1269,6 +1269,7 @@ class _ProjectTabRow extends StatelessWidget {
                       child: _ProjectTabOverflow(
                         projects: projects,
                         hidden: hidden,
+                        onClose: onClose,
                       ),
                     ),
                 ],
@@ -1363,11 +1364,20 @@ class _ProjectTab extends StatelessWidget {
 
 /// The tabs that did not fit, in a list — and, while the project on screen
 /// is one of them, its name, since no tab is lit anywhere else.
+///
+/// Each row has its tab's ✕: on an upright phone two projects leave no tab
+/// at all, and the ✕ is the one way a project closes. ↩️The rows were names
+/// alone, and there neither closed.
 class _ProjectTabOverflow extends StatelessWidget {
-  const _ProjectTabOverflow({required this.projects, required this.hidden});
+  const _ProjectTabOverflow({
+    required this.projects,
+    required this.hidden,
+    required this.onClose,
+  });
 
   final OpenProjects projects;
   final List<EditorSessionManager> hidden;
+  final ValueChanged<EditorSessionManager> onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -1380,14 +1390,24 @@ class _ProjectTabOverflow extends StatelessWidget {
       tooltip: '+${hidden.length}',
       padding: EdgeInsets.zero,
       // ⛔NOT a check: the open one accents, as a tab does.
-      entriesBuilder: () => hidden.asFlyoutValueChoices(
-        current: active,
-        choiceOf: (session) => PanelFlyoutChoice(
-          key: 'project-tab-overflow-${sessions.indexOf(session)}',
-          label: projectTabLabel(projects, session),
-        ),
-        onPicked: projects.activate,
-      ),
+      entriesBuilder: () => [
+        for (final session in hidden)
+          if (sessions.indexOf(session) case final index)
+            PanelFlyoutItem(
+              keyValue: 'project-tab-overflow-$index',
+              label: projectTabLabel(projects, session),
+              selected: identical(session, active),
+              onSelected: () => projects.activate(session),
+              actions: [
+                PanelFlyoutRowAction(
+                  keyValue: 'project-tab-close-$index',
+                  icon: Icons.close,
+                  tooltip: AppText.strings.commonClose,
+                  onPressed: () => onClose(session),
+                ),
+              ],
+            ),
+      ],
       child: Center(
         child: EllipsisText(
           activeHidden
