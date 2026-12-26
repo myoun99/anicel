@@ -139,7 +139,14 @@ void main() {
   }
 
   /// [state]'s run, and how many of a sheet's costly parts it made.
+  ///
+  /// ⚠️The window's preview makes its page of the same parts, counted with
+  /// the run's: it is let finish first. ↩️Still at it as the run began, in
+  /// a crowd, it made the page's ink in the middle of the run's count — 3
+  /// of 2 (🔬the same red alone, with three seconds given to the engine
+  /// before the run).
   Future<int> partsOfRun(WidgetTester tester, ExportDialogState state) async {
+    await tester.untilTheExportPreviewLands();
     final before = state.debugSheetPartsMade;
     await tester.runAsync(state.export);
     await tester.pump();
