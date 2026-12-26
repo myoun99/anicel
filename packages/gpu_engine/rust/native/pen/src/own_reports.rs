@@ -256,11 +256,9 @@ fn settled(heard: &VecDeque<Heard>, roughly: &[Made; 2]) -> VecDeque<Heard> {
     let words: Vec<(i64, Said)> = words.collect();
     let mut order = Order::default();
     for (number, &(nth, said)) in (0..).zip(&words) {
-        let before = usize::try_from(number - 1).ok().map(|before| &words[before].1);
+        let before = usize::try_from(number - 1).ok().map(|before| words[before].1);
         let about = nth - number;
-        if order.is_lost() || rested(before, &said) {
-            order.anew(about);
-        }
+        order.turns_to(before, said, about);
         let of = |ahead: i64| usize::try_from(number + ahead).ok().filter(|&nth| nth < heard.len());
         order.set(about, |ahead| Some((said.at.0 - along(0, of(ahead)?)?, said.at.1 - along(1, of(ahead)?)?)));
         if let Some(nth) = order.ahead().and_then(of) {
@@ -538,7 +536,7 @@ impl Beside {
 
 /// Whether the pen was away between the word `before` and `said`: it comes
 /// back anywhere, and its driver may lay the tablet a little otherwise there.
-fn rested(before: Option<&Said>, said: &Said) -> bool {
+fn rested(before: Option<Said>, said: Said) -> bool {
     before.is_none_or(|before| !before.down && said.micros - before.micros > A_REST)
 }
 
@@ -568,15 +566,14 @@ struct Order {
 }
 
 impl Order {
-    /// From here on it may be anything about `about`.
-    fn anew(&mut self, about: i64) {
-        self.besides = (about - REACH..=about + REACH).map(|ahead| Beside::at(ahead, 0.0)).collect();
-        self.told = None;
-    }
-
-    /// Whether it is to be told anew before another word is set.
-    fn is_lost(&self) -> bool {
-        self.besides.is_empty()
+    /// The word after `before` is `said`, which came `about` so far from its
+    /// report: lost, or its pen back, it may be anything about that from here
+    /// on.
+    fn turns_to(&mut self, before: Option<Said>, said: Said, about: i64) {
+        if self.besides.is_empty() || rested(before, said) {
+            self.besides = (about - REACH..=about + REACH).map(|ahead| Beside::at(ahead, 0.0)).collect();
+            self.told = None;
+        }
     }
 
     /// How far ahead the last it may be is.
@@ -864,15 +861,13 @@ impl Way {
         self.unset = self.unset.max(self.first_word);
         while let Some(&said) = self.word(self.unset) {
             let number = self.unset as i64;
-            let before = self.unset.checked_sub(1).and_then(|before| self.word(before));
+            let before = self.unset.checked_sub(1).and_then(|before| self.word(before)).copied();
             // Which came nearest to it is told by one that came after it.
             if self.heard.back().is_none_or(|last| last.report.micros <= said.micros) {
                 return;
             }
             let about = self.nearest_ahead(&[(0, said)]) + self.first as i64 - number;
-            if self.order.is_lost() || rested(before, &said) {
-                self.order.anew(about);
-            }
+            self.order.turns_to(before, said, about);
             if number + self.order.furthest() >= self.next() as i64 {
                 return;
             }
