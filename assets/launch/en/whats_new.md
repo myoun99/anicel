@@ -81,14 +81,14 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **The playback buttons stand down the left of the panel** — They used to share the top row of the timeline and the Conte panel, and on a narrow screen only a few of the other buttons were in view. They are now at the left edge, and the top row shows more of the others. The playback speed and "Show X-sheet" are on the tab row at the bottom, to the left of "Collapse".
   ![The left end of the timeline](playback-buttons.png)
 - **Scribble writes only in the box you are typing in (iPad)** — It used to look for handwriting each time Apple Pencil touched the canvas or a button too. Now tap a box to open it, then write in it by hand.
-- **Saving and opening very large drawings takes far less memory** — With a very large drawing, such as one filled beyond the edges of the paper, saving or opening the project used to take several times the drawing's own size in extra memory. On a tablet with little memory, the app could close at that moment.
+- **Saving very large drawings takes far less memory** — With a very large drawing, such as one filled beyond the edges of the paper, saving the project used to take several times the drawing's own size in extra memory. On a tablet with little memory, the app could close at that moment. Opening such a project takes a little less memory too.
 
 ## Fixed
 
 - A drawing you move or copy while a save is running is no longer lost. If that save was writing the whole file anew, the drawing could be lost, and no save after it went through.
 - In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could as a save began, and a little after one, while the sync app was reading the project file.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
-- With autosave on, the window that asks where to save a project you have not saved yet no longer comes up between one stroke and the next. It used to get in the way, and the next stroke was not drawn.
+- When autosave is due in a project you have never saved, "Never saved" now appears at the bottom of the canvas instead of a window. Tap it to choose where to save. The window used to come up while you were drawing, and the next stroke was not drawn.
 - A picture copied from another project and pasted now stays as it is after you close that project. Once you had closed it and looked through many other pictures, the pasted one could look empty or fail to save.
 - Pictures of different sizes brought in with a timesheet now all go into their own cels on it. Only those of the first size did, and the rest stood on rows of their own.
 - Once a file that had gone missing is back, "Refresh from file" takes it off the media files not found. It used to stay listed there until you opened the project again.

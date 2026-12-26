@@ -81,14 +81,14 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - **Les boutons de lecture se placent en colonne, à gauche du panneau** — Ils partageaient la ligne de boutons en haut de la timeline et du panneau Conte, et sur un écran étroit on ne voyait que quelques-uns des autres boutons. Ils sont maintenant au bord gauche, et la ligne du haut laisse voir davantage de boutons. La vitesse de lecture et « Afficher en feuille d'exposition » se trouvent sur la ligne d'onglets du bas, à gauche de « Réduire ».
   ![Le bord gauche de la timeline](playback-buttons.png)
 - **Griffonner n'écrit que dans le champ en cours de saisie (iPad)** — Une écriture manuscrite était recherchée à chaque contact de l'Apple Pencil, même sur le canevas et les boutons. Maintenant, touchez un champ pour l'ouvrir, puis écrivez-y à la main.
-- **Enregistrer et ouvrir de très grands dessins demande bien moins de mémoire** — Avec un très grand dessin, par exemple rempli au-delà des bords du papier, l'enregistrement et l'ouverture prenaient en plus plusieurs fois la taille du dessin en mémoire. Sur une tablette qui en a peu, l'application pouvait se fermer à ce moment-là.
+- **Enregistrer de très grands dessins demande bien moins de mémoire** — Avec un très grand dessin, par exemple rempli au-delà des bords du papier, l'enregistrement prenait en plus plusieurs fois la taille du dessin en mémoire. Sur une tablette qui en a peu, l'application pouvait se fermer à ce moment-là. L'ouverture d'un tel projet demande aussi un peu moins de mémoire.
 
 ## Corrections
 
 - Un dessin déplacé ou copié pendant un enregistrement n'est plus perdu. Si le fichier entier était en train d'être réécrit, le dessin pouvait être perdu et plus aucun enregistrement n'aboutissait.
 - L'écran ne se fige plus avec un projet placé dans un dossier synchronisé. Il pouvait se figer deux à cinq secondes quand vous dessiniez ou feuilletiez les images, au début d'un enregistrement ou un peu après, pendant que l'application de synchronisation lisait le fichier du projet.
 - Changer un réglage, un pinceau ou un panneau n'attend plus le disque. Avec un disque lent, l'écran pouvait se figer un instant.
-- Avec la sauvegarde auto, la fenêtre qui demande où enregistrer un projet jamais enregistré n'apparaît plus entre deux traits qui se suivent. Elle s'interposait, et le trait suivant n'était pas dessiné.
+- Quand vient le moment de la sauvegarde auto dans un projet jamais enregistré, « Jamais enregistré » s'affiche au bas du canevas au lieu d'une fenêtre. Touchez-le pour choisir où enregistrer. La fenêtre s'ouvrait pendant que vous dessiniez, et le trait suivant ne se traçait pas.
 - Un dessin copié d'un autre projet et collé reste tel quel après la fermeture de ce projet. Une fois celui-ci fermé et beaucoup d'autres dessins affichés, le dessin collé pouvait paraître vide ou ne pas s'enregistrer.
 - Des dessins de tailles différentes importés avec une feuille de temps vont tous dans leurs cellulos. Seuls ceux de la première taille y allaient ; les autres restaient sur des lignes à part.
 - Quand un fichier disparu est de retour, « Actualiser depuis le fichier » le retire des fichiers multimédias introuvables. Il y restait jusqu'à la réouverture du projet.
