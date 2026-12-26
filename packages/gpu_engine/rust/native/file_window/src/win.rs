@@ -8,7 +8,9 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
     CoUninitialize,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, GetActiveWindow, GetFocus, IsWindowEnabled, SetFocus,
+};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
     FOS_ALLOWMULTISELECT, FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog,
@@ -49,15 +51,26 @@ pub enum Answer {
 
 /// The window's owner, held: nothing of it is pressed or typed in till this
 /// goes. One held already is left as it is.
-struct Held(isize);
+///
+/// 🚨MADE AND LET GO ON THE OWNER'S OWN THREAD, which alone says which of its
+/// windows is typed into: an owner disabled leaves the keys with the window
+/// it draws in — the shortcut that asked for this one, pressed again, would
+/// ask for another — and one shown again while it is held is refused them
+/// (`SetFocus` within a window disabled), so they are given back here.
+pub(crate) struct Held {
+    owner: HWND,
+    typed_into: HWND,
+}
 
 impl Held {
-    fn hold(owner: HWND) -> Option<Self> {
+    pub(crate) fn hold(owner: HWND) -> Option<Self> {
         // SAFETY: a window's own state; one that is gone is refused.
         unsafe {
             IsWindowEnabled(owner).as_bool().then(|| {
+                let typed_into = GetFocus();
                 let _ = EnableWindow(owner, false);
-                Self(owner.0 as isize)
+                let _ = SetFocus(None);
+                Self { owner, typed_into }
             })
         }
     }
@@ -66,32 +79,52 @@ impl Held {
 impl Drop for Held {
     fn drop(&mut self) {
         // SAFETY: as in `hold`.
-        let _ = unsafe { EnableWindow(HWND(self.0 as *mut c_void), true) };
+        unsafe {
+            let _ = EnableWindow(self.owner, true);
+            // Not where a person is at another program meanwhile: the owner
+            // hands the keys on itself, brought forward.
+            if GetActiveWindow() == self.owner && !self.typed_into.is_invalid() {
+                let _ = SetFocus(Some(self.typed_into));
+            }
+        }
     }
 }
 
-/// A window on its way, up, or answered.
-pub struct FileWindow(JoinHandle<Answer>);
+/// A window on its way, up, or answered: its owner is held till this goes,
+/// on the thread that opened it ([`Held`]).
+pub struct FileWindow {
+    answering: Option<JoinHandle<Answer>>,
+    _held: Option<Held>,
+}
 
 impl FileWindow {
-    /// One put up over `owner` for `ask`, on a thread of its own: at once.
+    /// One put up over `owner` — a window of this thread's — for `ask`, on a
+    /// thread of its own: at once.
     pub fn open(owner: Option<HWND>, ask: Ask) -> std::io::Result<Self> {
         let held = owner.and_then(Held::hold);
         let owner = owner.map(|owner| owner.0 as isize);
-        thread::Builder::new()
+        let answering = thread::Builder::new()
             .name("file window".into())
             .spawn(move || {
-                let owner = owner.map(|owner| HWND(owner as *mut c_void));
-                let answer = answered(owner, &ask);
-                drop(held);
-                answer
-            })
-            .map(Self)
+                answered(owner.map(|owner| HWND(owner as *mut c_void)), &ask)
+            })?;
+        Ok(Self { answering: Some(answering), _held: held })
     }
 
-    /// What was made of it, once it was: waits.
+    /// What was made of it, asked once: what waits for it ([`Answering`]),
+    /// on whichever thread.
+    pub fn answering(&mut self) -> Answering {
+        Answering(self.answering.take())
+    }
+}
+
+/// The answer of a window, to be waited for.
+pub struct Answering(Option<JoinHandle<Answer>>);
+
+impl Answering {
+    /// ⚠️Waits for a person.
     pub fn answer(self) -> Answer {
-        self.0.join().unwrap_or(Answer::Failed(E_FAIL))
+        self.0.and_then(|answering| answering.join().ok()).unwrap_or(Answer::Failed(E_FAIL))
     }
 }
 
