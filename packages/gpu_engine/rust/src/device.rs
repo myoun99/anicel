@@ -1159,10 +1159,6 @@ thread_local! {
     /// ([`Encoding`]): a write of the queue's made now would run ahead of
     /// what the bodies before encoded on it ([`Queue::write_buffer`]).
     static SHARED_HELD: Cell<u32> = const { Cell::new(0) };
-    /// How many callers are handing over, body after body, what goes to the
-    /// GPU in one submit ([`Engine::together`]) — said in turn, on the
-    /// engine's thread.
-    static TOGETHER: Cell<u32> = const { Cell::new(0) };
 }
 
 /// That no encoding on this thread holds parts a submit made now would run
@@ -1637,6 +1633,7 @@ impl Engine {
         let (caller, refused) = (std::thread::current().id(), self.posted_refused.clone());
         let counted = POSTED_HERE.with(Arc::clone);
         let (queue, behind, handed) = (self.queue.clone(), self.thread.bodies_behind.clone(), !self.thread.is_here());
+        let said = self.thread.said_as_one.clone();
         if handed {
             behind.fetch_add(1, Ordering::AcqRel);
         }
@@ -1659,7 +1656,7 @@ impl Engine {
             // ([`Self::together`]), and none holding an encoder here — a
             // body this one is a part of: what they left encoded goes now
             // ([`Encoding`]).
-            if behind.load(Ordering::Acquire) == 0 && TOGETHER.get() == 0 && HOLDING.with(Cell::get) == 0 {
+            if behind.load(Ordering::Acquire) == 0 && said.load(Ordering::Acquire) == 0 && HOLDING.with(Cell::get) == 0 {
                 queue.flush_open();
             }
         });
@@ -1682,13 +1679,11 @@ impl Engine {
     /// rows, 4,854 steps: each submit's finish and submit took 0.6 to
     /// 0.7 ms of the 5.0 a step has the engine's thread.
     pub(crate) fn together(&self, begins: bool) {
-        let queue = self.queue.clone();
+        let (queue, said) = (self.queue.clone(), self.thread.said_as_one.clone());
         self.posted(move || {
-            let left = match begins {
-                true => TOGETHER.get() + 1,
-                false => TOGETHER.get().saturating_sub(1),
-            };
-            TOGETHER.set(left);
+            let before = said.load(Ordering::Acquire);
+            let left = if begins { before + 1 } else { before.saturating_sub(1) };
+            said.store(left, Ordering::Release);
             if left == 0 {
                 queue.flush_open();
             }
@@ -2137,7 +2132,7 @@ impl Engine {
         };
         let (asker, refused) = (std::thread::current().id(), self.posted_refused.clone());
         let (polls, device, tells) = (self.polls.clone(), self.device.clone(), self.tells.clone());
-        let queue = self.queue.clone();
+        let (queue, said) = (self.queue.clone(), self.thread.said_as_one.clone());
         self.thread.posts(move || {
             // 🚨WHAT A BODY REFUSED IS TOLD BEHIND THE POLL, AS A WAIT TELLS
             // A REFUSAL (board flaky-tests, 브러시/렌더링 2026-12-09): on a
@@ -2153,7 +2148,7 @@ impl Engine {
                 let _ = polled.set((asked.elapsed(), Instant::now()));
                 told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit, refused);
             });
-            let ask = match together && TOGETHER.get() > 0 {
+            let ask = match together && said.load(Ordering::Acquire) > 0 {
                 true => queue.asked_of_the_open(ask),
                 false => Some(ask),
             };
@@ -3207,6 +3202,18 @@ pub(crate) struct EngineThread {
     /// where none is, the one ending submits what they left encoded
     /// ([`Queue::flush_open`]).
     bodies_behind: Arc<AtomicUsize>,
+    /// How many callers are handing over, body after body, what goes to the
+    /// GPU in one submit ([`Engine::together`]) — said in turn, by bodies.
+    ///
+    /// 🚨THE ENGINE'S, WHICHEVER OF ITS THREADS HAS THE TURN: what outlives
+    /// a body is kept by none of them. ↩️Till 2026-12-26 each thread kept
+    /// its own (card the-playhead-stands-still-in-a-fast-scrub-and-takes-
+    /// the-ruler-no-more, 브러시/렌더링): a body between the two words that
+    /// left its turn ([`Self::stands_aside`]), or had it back there, and the
+    /// end was counted on another thread than the beginning. That one's
+    /// count stood above none for good — nothing left encoded went from it
+    /// again, and who asked to be told was asked of what never went.
+    said_as_one: Arc<AtomicUsize>,
 }
 
 /// The turns at an [`EngineThread`]'s jobs — as many as the threads it was
@@ -3465,6 +3472,7 @@ impl EngineThread {
             refusals: Refusals::default(),
             beside: Vec::new(),
             bodies_behind: Arc::default(),
+            said_as_one: Arc::default(),
         };
         for _ in 0..count {
             if let Err(error) = started.works(Turn::Held) {

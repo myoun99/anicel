@@ -220,6 +220,70 @@ fn a_step_said_to_be_one_goes_in_one_submit_however_late_its_bodies_come() {
     scene.through();
 }
 
+/// `meanwhile` handed over, and run, while a body stands aside for a compile
+/// — begun before it, and with its turn back behind it: on two of the
+/// engine's threads.
+fn while_a_body_stands_aside(engine: &Engine, meanwhile: impl FnOnce()) {
+    let (aside, stood) = std::sync::mpsc::channel();
+    let (compiled, compile_ends) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|scope| {
+        let stands = scope.spawn(move || {
+            engine.on_thread(|| {
+                engine.compiling(move |_| {
+                    let _ = aside.send(());
+                    let _ = compile_ends.recv_timeout(2 * WAIT_LIMIT);
+                });
+                Some(std::thread::current().id())
+            })
+        });
+        stood.recv_timeout(WAIT_LIMIT).expect("the body stood aside for its compile");
+        meanwhile();
+        let mut beside = None;
+        engine.on_thread(|| beside = Some(std::thread::current().id()));
+        let _ = compiled.send(());
+        assert_ne!(stands.join().expect("it had its turn back"), beside, "LIVENESS: on two threads");
+    });
+}
+
+// 🚨★★★…WHICHEVER OF THE ENGINE'S THREADS HEARS THE TWO WORDS (card the-
+// playhead-stands-still-in-a-fast-scrub-and-takes-the-ruler-no-more, 2026-12-26):
+// a body that stands aside between them leaves its turn to another. ↩️Each
+// thread counted for itself: the first had the beginning for good, and once it
+// had its turn back nothing handed over after went to the GPU, nor was told.
+#[test]
+fn a_step_said_across_a_body_that_stands_aside_ends_where_it_is_said_to() {
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    let scene = Arc::new(Scene::new(engine));
+    for x in [20.0, 24.0] {
+        scene.step(x);
+        scene.through();
+    }
+    scene.composite.settle();
+    let behind = || engine.on_thread(|| ());
+    let steps = |x| {
+        let before = scene.submitted();
+        scene.steps(x, behind);
+        scene.submitted() - before
+    };
+    let told = || scene.done().recv_timeout(WAIT_LIMIT).is_ok();
+
+    // Begun before it, ended while it stands aside.
+    engine.together(true);
+    while_a_body_stands_aside(engine, || engine.together(false));
+    assert_eq!(steps(28.0), 5, "ended: a body at a time");
+    assert!(told(), "what was asked behind them");
+
+    // Begun while it stands aside, ended with its turn back.
+    while_a_body_stands_aside(engine, || engine.together(true));
+    assert_eq!(steps(32.0), 0, "begun: none goes before the end");
+    engine.together(false);
+    while_a_body_stands_aside(engine, || {
+        assert_eq!(steps(36.0), 5, "ended, on the thread it began on too");
+        assert!(told(), "what was asked behind them there");
+    });
+}
+
 // 🚨AND IT GOES AS ITS LAST BODY IS THROUGH, whatever was handed over behind
 // it by then: a cel made ahead, a fold — the pen does not wait for those.
 #[test]

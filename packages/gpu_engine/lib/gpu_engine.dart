@@ -940,14 +940,15 @@ class GpuEngine {
   /// in-a-fast-scrub-and-takes-the-ruler-no-more): 🔬검증/서피스, three of some
   /// forty fresh openings scrubbed on the Surface, the whole canvas stood till
   /// a press on something else, a frame's done 100 s in the engine's hands
-  /// with nothing of it at the GPU. ⚠️That this does it is read off the code
-  /// and not seen: the engine keeps the count of who says so on the one of
-  /// its threads that hears it (device.rs `TOGETHER`), and another has its
-  /// turn once a body between the beginning and the end waits. The end is
-  /// counted there, the beginning stands where it was, and nothing encoded
-  /// on that thread is sent from then on, nor told that is waited for.
-  /// ↪️On again once the engine keeps the count with its turn, and more than
-  /// forty openings scrubbed so on the Surface have not stood once.
+  /// with nothing of it at the GPU. The engine kept the count of who says so
+  /// on the one of its threads that heard it, and another has its turn once a
+  /// body between the beginning and the end waits: the beginning stood where
+  /// it was, and nothing encoded on that thread was sent from then on.
+  /// 🔬Seen: with that count set to 0 in an app that stood the canvas
+  /// followed the ruler twelve times of twelve, and with 1 none of twelve.
+  /// ↪️The engine keeps it with its turn now (device.rs, `said_as_one`): on
+  /// again once more than forty openings scrubbed so on the Surface have not
+  /// stood once.
   static bool saysAsOne = false;
 
   void _allHanded() {
