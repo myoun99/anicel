@@ -505,6 +505,9 @@ sealed class ScreenTexture with _DrawsAhead {
   /// ([BeneathTheWindow]).
   bool get goesBeneath => BeneathTheWindow.takes(this, _engine);
 
+  /// Whether one can be once no other screen's is ([BeneathTheWindow.isSeen]).
+  bool get mayGoBeneath => BeneathTheWindow.isSeen(_engine);
+
   /// Whether the window is to be looked through at a spot of a frame that
   /// stands still ([looksThrough]).
   bool get isToBeLookedThrough =>

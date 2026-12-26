@@ -75,6 +75,9 @@ abstract final class BeneathTheWindow {
   /// How many times what was seen there was left.
   static int _leaves = 0;
 
+  /// Who is told as the place is free next ([onceFree]).
+  static void Function()? _onceFree;
+
   /// How many screens were opened: a look at one says nothing of the next.
   static int _opened = 0;
 
@@ -124,9 +127,12 @@ abstract final class BeneathTheWindow {
 
   /// Whether a frame of [screen], drawn by [engine], can go up there now.
   static bool takes(Object screen, GpuEngine? engine) =>
+      (_by == null || identical(_by, screen)) && isSeen(engine);
+
+  /// Whether what [engine] draws is seen there: whosever frames are now.
+  static bool isSeen(GpuEngine? engine) =>
       AppGpu.settings.value.beneathTheWindow &&
       !_refused &&
-      (_by == null || identical(_by, screen)) &&
       _held.of(engine) != null &&
       _found;
 
@@ -160,11 +166,18 @@ abstract final class BeneathTheWindow {
       return;
     }
     final leave = _leaving = ++_leaves;
-    _onceShown(() => _leaving == leave, () {
+    onceShown(() => _leaving == leave, () {
       _leaving = null;
       _by = null;
+      final told = _onceFree;
+      _onceFree = null;
+      told?.call();
     });
   }
+
+  /// Calls [then] as no screen's frames are seen there next ([left]) — of
+  /// those who asked before that, the last.
+  static void onceFree(void Function() then) => _onceFree = then;
 
   /// Calls [then] once Flutter has shown the frame being built, or the next,
   /// and those it was handed before — as long as [still] says so.
@@ -173,7 +186,7 @@ abstract final class BeneathTheWindow {
   /// asks the app for none, nor does a canvas at rest, and counted alone they
   /// came only where something else did — a brush's cursor. 🔬2026-12-23, a
   /// stroke that went on with nothing else asking: not looked at in 60 s.
-  static void _onceShown(
+  static void onceShown(
     bool Function() still,
     void Function() then, [
     int frames = ScreenTurns.framesTillSubmitted + 1,
@@ -183,7 +196,7 @@ abstract final class BeneathTheWindow {
         return;
       }
       if (frames > 0) {
-        _onceShown(still, then, frames - 1);
+        onceShown(still, then, frames - 1);
         return;
       }
       then();
@@ -264,10 +277,10 @@ abstract final class BeneathTheWindow {
   }
 
   /// Ends once Flutter has shown the frame being built, or the next, and
-  /// those it was handed before ([_onceShown]).
+  /// those it was handed before ([onceShown]).
   static Future<void> _shown() {
     final shown = Completer<void>();
-    _onceShown(() => true, shown.complete);
+    onceShown(() => true, shown.complete);
     return shown.future;
   }
 
@@ -297,6 +310,7 @@ abstract final class BeneathTheWindow {
     _held.free();
     _by = null;
     _leaving = null;
+    _onceFree = null;
     _refused = false;
     _found = false;
     _looking = false;

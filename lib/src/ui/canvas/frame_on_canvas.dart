@@ -4,8 +4,10 @@ import '../told_outside_the_build.dart';
 
 /// Where the playhead stands for a frame the canvas shows, and the canvas
 /// that shows it: handed with the frame to the screen it goes up on, and
-/// told apart by identity alone (`PlayheadCursors.stand`).
-typedef CanvasStand = ({FrameOnCanvas canvas, Object stand});
+/// told apart by identity alone (`PlayheadCursors.stand`) — and whether a
+/// run or a drag of it takes the playhead along ([carried]): the next frame
+/// is on its way then, however long this one stands.
+typedef CanvasStand = ({FrameOnCanvas canvas, Object stand, bool carried});
 
 /// Where the playhead [stands], and the stand whose picture is [up] on the
 /// canvas — the same one where no picture is to come

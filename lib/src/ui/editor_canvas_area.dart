@@ -853,6 +853,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     stands: (
       canvas: session.playheadCursors.canvas,
       stand: () => session.playheadCursors.stand,
+      carried: () => session.playheadIsCarried,
     ),
     key: const ValueKey<String>('canvas-track-stack-view'),
   ));

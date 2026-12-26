@@ -275,11 +275,14 @@ void main() {
     final canvas = FrameOnCanvas();
     addTearDown(canvas.dispose);
 
-    await pumpRun(tester, run, 'blue', stood: (canvas: canvas, stand: 'blue'));
+    CanvasStand on(String stand) =>
+        (canvas: canvas, stand: stand, carried: true);
+
+    await pumpRun(tester, run, 'blue', stood: on('blue'));
     expect(await middle(tester), blue, reason: '⛔premise: blue is up');
     expect(standsOn(canvas), ('blue', onItsWay: false));
 
-    await pumpRun(tester, run, 'red', stood: (canvas: canvas, stand: 'red'));
+    await pumpRun(tester, run, 'red', stood: on('red'));
     expect(
       await middle(tester),
       blue,

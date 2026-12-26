@@ -1127,6 +1127,7 @@ class _InteractiveCanvasBuild {
       stood: (
         canvas: session.playheadCursors.canvas,
         stand: session.playheadCursors.stand,
+        carried: session.playheadIsCarried,
       ),
       around: _state._laidWith(planes, (
         canvasSize: _canvasSize,

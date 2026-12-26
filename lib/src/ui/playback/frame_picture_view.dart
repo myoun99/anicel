@@ -2490,8 +2490,15 @@ class _RenderFrameScreen extends RenderBox
   /// The app's frame being put together lays this box's hole [over] that
   /// place, or none ([FramePlace.laidOver]).
   void _laidOver(PlaceBeneath? over) {
+    final rose = over == null && _laidBeneath != null;
     _laidBeneath = over;
     _tellTheStrokes();
+    if (rose) {
+      // Moved with no paint of its own, a paint's to begin its rest. ⛔Not at
+      // each frame that lays none: the wait asks for frames, and each would
+      // begin it anew.
+      _goesBeneathOnceItRests();
+    }
   }
 
   /// Whether the frame gone up is seen through the hole laid already: no
@@ -2607,23 +2614,106 @@ class _RenderFrameScreen extends RenderBox
   ];
   int _spot = 0;
 
+  /// What this box's frames are drawn for as it came to rest
+  /// ([_goesBeneathOnceItRests]) — null while it does not.
+  _DrawnFor? _restsFor;
+
+  /// How often a rest was begun anew ([_goesBeneathOnceItRests]): whether
+  /// the one waited for is the last.
+  int _rests = 0;
+
+  /// The least a canvas stands still before it is taken for at rest. My
+  /// choice (2026-12-27): past the next step of a key held down, 33 ms at
+  /// Windows' own pace — the frames counted beside it are 50 ms at 60 Hz,
+  /// and 21 at 144.
+  static const Duration _aRest = Duration(milliseconds: 40);
+
+  /// Has the canvas's own picture drawn once more where it stands, to be
+  /// seen beneath the window, once it has stood still for [_aRest] and as
+  /// long as Flutter may still show a frame from before it did
+  /// ([BeneathTheWindow.onceShown]): nothing painted here, and the box where
+  /// it was in the window. Not while the playhead is carried along
+  /// ([CanvasStand]).
+  ///
+  /// 🚨BEFORE THE PEN IS DOWN. The first picture seen there waits for a
+  /// frame of the app's that lays a hole over it, and for that frame to come
+  /// to the glass; each after it is seen from the compositor's next on.
+  /// ↩️Till 2026-12-27 the first was a stroke's own first step: 🔬검증/
+  /// 서피스, filmed (card a-stroke-a-tenth-of-a-second-behind-the-frame-key-
+  /// shows-late), the first stroke on a frame stepped to showed nothing for
+  /// 55–84 ms and then all of it at once — two seconds of rest before it or
+  /// none —, the next one on the same frame 11–17.
+  ///
+  /// ⛔Not at once: a frame of Flutter's with the hole of the picture before
+  /// would show this one ahead of the playhead it goes with. And a playhead
+  /// or a view that goes on moving has none of its pictures drawn twice
+  /// (관제 2026-12-27: 「재생하는 동안과 손가락으로 넘기는 동안에는 베끼지 않는
+  /// 것」).
+  void _goesBeneathOnceItRests() {
+    _rests += 1;
+    _restsFor = null;
+    final texture = _shownThrough.texture;
+    if (!attached ||
+        texture == null ||
+        !_isTheCanvasItself ||
+        _stood!.carried ||
+        !texture.mayGoBeneath ||
+        // Painted again as it goes up.
+        texture.comesUp ||
+        texture.shownBeneath != null &&
+            texture.shownFor == _drawnFor(_cornerOn(texture))) {
+      return;
+    }
+    if (!texture.goesBeneath) {
+      BeneathTheWindow.onceFree(_goesBeneathOnceItRests);
+      return;
+    }
+    final rest = _rests;
+    bool rests() => attached && _rests == rest;
+    final place = _inTheWindow(_cornerOn(texture));
+    final till =
+        SchedulerBinding.instance.currentSystemFrameTimeStamp + _aRest;
+    void rested() {
+      final corner = _cornerOn(texture);
+      if (_inTheWindow(corner) != place) {
+        _goesBeneathOnceItRests();
+      } else if (SchedulerBinding.instance.currentSystemFrameTimeStamp <
+          till) {
+        BeneathTheWindow.onceShown(rests, rested, 0);
+      } else {
+        _restsFor = _drawnFor(corner);
+        markNeedsPaint();
+      }
+    }
+
+    BeneathTheWindow.onceShown(rests, rested);
+  }
+
   /// Whether a frame drawn now is the one up drawn again where it is seen:
-  /// the same cut, at the same frame, through the same view — and the first
-  /// of them a step of what is in the hand.
+  /// the same cut, at the same frame, through the same view — and seen
+  /// beneath the window already, or a step of what is in the hand. Or it is
+  /// drawn for the box at rest ([_goesBeneathOnceItRests]): a frame that a
+  /// pan moved and drew nothing for among them
+  /// ([_servedByTheFrameDrawnLast]).
   ///
   /// 🚨WHAT MOVES THE VIEW, OR THE PLAYHEAD, GOES UP IN THE APP'S FRAMES:
   /// what Flutter draws over the canvas moves with those, and nothing times
-  /// the two together. A step of what is in the hand moves neither: the
-  /// first drawn after the view came to rest is the first seen there, and
-  /// each after it, till the view moves again.
+  /// the two together. A step of what is in the hand moves neither, and at
+  /// rest nothing does: the first drawn after the view came to rest is the
+  /// first seen there, and each after it, till the view moves again.
   ///
   /// ⚠️THE ONE PLACE THAT SAYS SO (관제 2026-12-22, card the-under-window-
   /// canvas-loses-its-switch-in-1-0-3, 유저 「일부 남는단게 별로같은데
   /// 해결못해?」): a canvas always seen beneath the window is this rule gone.
-  bool _isTheOneUpAgain(ScreenTexture texture, (int, int) corner) =>
-      texture.showsAFrame &&
-      texture.shownFor == _drawnFor(corner) &&
-      (texture.shownBeneath != null || _view._showsAStep);
+  bool _isTheOneUpAgain(ScreenTexture texture, (int, int) corner) {
+    if (!texture.showsAFrame) {
+      return false;
+    }
+    final now = _drawnFor(corner);
+    return _restsFor == now ||
+        texture.shownFor == now &&
+            (texture.shownBeneath != null || _view._showsAStep);
+  }
 
   /// A frame the GPU finished is up on the texture: painted again to show
   /// it ([EngineScreenTexture.standing]).
@@ -2740,8 +2830,14 @@ class _RenderFrameScreen extends RenderBox
       _stood?.canvas.letGoOf(this);
       stood?.canvas.shownOn(this);
     }
+    final restsAnew = stood != null && !stood.carried && stood != _stood;
     _stood = stood;
     stood?.canvas.moved();
+    if (restsAnew && (_shownThrough.texture?.mayGoBeneath ?? false)) {
+      // Its rest begins at a paint, and a stand whose picture is the one up
+      // asks for none: the next frame of a drawing held.
+      _showWhatIsUp();
+    }
   }
 
   CanvasViewport? _viewportOrNull;
@@ -3245,6 +3341,7 @@ class _RenderFrameScreen extends RenderBox
     _tellTheStrokes();
     if (_seen.ownUp && shown != null) {
       _looksThroughTheWindow();
+      _goesBeneathOnceItRests();
     }
     if (shown == null) {
       return;

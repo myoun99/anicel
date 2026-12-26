@@ -1519,7 +1519,7 @@ void main() {
       screen,
       inAFolder(const []),
       laidBy: store,
-      stood: () => (canvas: canvas, stand: playhead),
+      stood: () => (canvas: canvas, stand: playhead, carried: false),
     );
     await tester.pump();
     final before = await shotOf(tester, screen);

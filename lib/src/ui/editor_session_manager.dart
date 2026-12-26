@@ -428,6 +428,10 @@ class EditorSessionManager extends ChangeNotifier
     PlayheadTrace.follow(_playheadNow);
   }
 
+  /// Whether a run or a drag of it takes the playhead along.
+  bool get playheadIsCarried =>
+      playbackRig.playback.isActive || frameScrub.active.value;
+
   /// Where the playhead stands, for the debug window's trace of it.
   PlayheadNow _playheadNow() {
     final playback = playbackRig.playback;
