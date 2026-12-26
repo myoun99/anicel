@@ -23,6 +23,8 @@ mod every_test_pool;
 #[cfg(test)]
 mod every_verb;
 #[cfg(test)]
+mod no_structs_by_number_in_a_uniform;
+#[cfg(test)]
 mod one_builder;
 #[cfg(test)]
 mod one_checkout;
