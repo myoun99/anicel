@@ -740,6 +740,9 @@ enum AppStrings {
   /// F-551: the wait window a block dragged onto another row's pictures
   /// lets go behind — the pictures traded (F-330).
   String get pictureTradeTitle => _s('pictureTradeTitle');
+  /// The canvas's warning of a project the autosave has nowhere to write
+  /// (`NeverSavedPill`), and the window it opens.
+  String get neverSavedOnTheCanvas => _s('neverSavedOnTheCanvas');
   String get unsavedAutosaveTitle => _s('unsavedAutosaveTitle');
   String get unsavedAutosaveBody => _s('unsavedAutosaveBody');
   String get commonNotNow => _s('commonNotNow');
@@ -3379,6 +3382,7 @@ enum AppStrings {
     'duplicateProgressRunning': 'Duplicating…',
     'workProgressRunning': 'Working…',
     'pictureTradeTitle': 'Swap drawings',
+    'neverSavedOnTheCanvas': 'Never saved',
     'unsavedAutosaveTitle': 'Save your project',
     'unsavedAutosaveBody':
         'This project has never been saved, so autosave has nowhere to '
@@ -5430,6 +5434,7 @@ enum AppStrings {
     'duplicateProgressRunning': '複製中…',
     'workProgressRunning': '処理中…',
     'pictureTradeTitle': '作画の入れ替え',
+    'neverSavedOnTheCanvas': 'まだ一度も保存していません',
     'unsavedAutosaveTitle': 'プロジェクトを保存',
     'unsavedAutosaveBody':
         'このプロジェクトはまだ一度も保存されていないため、自動保存の書き込み'
@@ -8383,6 +8388,7 @@ enum AppStrings {
     'duplicateProgressRunning': '복제하는 중…',
     'workProgressRunning': '처리 중…',
     'pictureTradeTitle': '원화 맞바꾸기',
+    'neverSavedOnTheCanvas': '아직 저장한 적 없음',
     'unsavedAutosaveTitle': '프로젝트 저장',
     'unsavedAutosaveBody':
         '이 프로젝트는 한 번도 저장된 적이 없어서 자동 저장이 쓸 곳이 '
@@ -11367,6 +11373,7 @@ enum AppStrings {
     'duplicateProgressRunning': 'Duplication…',
     'workProgressRunning': 'Traitement…',
     'pictureTradeTitle': 'Échanger les dessins',
+    'neverSavedOnTheCanvas': 'Jamais enregistré',
     'unsavedAutosaveTitle': 'Enregistrez votre projet',
     'unsavedAutosaveBody':
         "Ce projet n'a jamais été enregistré : la sauvegarde automatique "
@@ -14569,6 +14576,7 @@ enum AppStrings {
     'duplicateProgressRunning': '复制中…',
     'workProgressRunning': '正在处理…',
     'pictureTradeTitle': '交换画稿',
+    'neverSavedOnTheCanvas': '尚未保存过',
     'unsavedAutosaveTitle': '保存你的项目',
     'unsavedAutosaveBody':
         '此项目从未保存过，自动保存没有可写入的位置。选择一个文件后，'
@@ -17412,6 +17420,7 @@ enum AppStrings {
     'duplicateProgressRunning': '複製中…',
     'workProgressRunning': '正在處理…',
     'pictureTradeTitle': '交換畫稿',
+    'neverSavedOnTheCanvas': '尚未儲存過',
     'unsavedAutosaveTitle': '儲存您的專案',
     'unsavedAutosaveBody': '此專案從未儲存過，自動儲存沒有可寫入的位置。選擇檔案後，自動儲存就會開始守護它。',
     'commonNotNow': '暫不',

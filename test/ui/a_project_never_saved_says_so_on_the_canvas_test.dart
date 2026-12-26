@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/services/persistence/app_save_settings.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -19,9 +20,12 @@ import '../helpers/settle_async.dart';
 /// Card the-autosave-box-swallows-a-stroke (관제 2026-12-25): a project never
 /// saved is drawn on when the autosave clock comes due, and the window that
 /// asks for its first file came up between two strokes — the next one closed
-/// it and was laid nowhere. It waits till the hand rests: every stroke of
-/// the run is laid, and then the window is up.
+/// it and was laid nowhere. -Q1 (유저 2026-12-26): 「캔버스 위의 알약으로
+/// 알린다」 — no window comes up by itself: a pill on the canvas says so, up
+/// once the hand rests, and every stroke is laid, before it and under it.
 void main() {
+  const pill = ValueKey<String>('never-saved-pill');
+  const words = ValueKey<String>('never-saved-pill-words');
   const box = ValueKey<String>('unsaved-autosave-dialog');
   const later = ValueKey<String>('unsaved-autosave-later');
 
@@ -67,7 +71,7 @@ void main() {
 
   for (final kind in [PointerDeviceKind.stylus, PointerDeviceKind.mouse]) {
     testWidgets('🎯${kind.name}: a clock due under a stroke takes none of the '
-        'strokes after it — the window is up once the hand rests, once', (
+        'strokes after it, nor does the pill it puts up', (
       tester,
     ) async {
       final session = await up(tester);
@@ -77,23 +81,106 @@ void main() {
         kind: kind,
         whileDown: () => tester.pump(const Duration(minutes: 1)),
       );
-      // ⛔Mutation: the window up as the tick comes due → the next stroke
-      // closes it, and is laid nowhere.
+      // ⛔Mutation: the pill up as the tick comes due → under the hand that
+      // is on its way.
       for (var next = 0; next < 6; next += 1) {
-        expect(find.byKey(box), findsNothing);
+        expect(find.byKey(pill), findsNothing);
         await stroke(tester, session, kind: kind);
         await tester.pump(const Duration(milliseconds: 700));
       }
 
       await tester.pump(HandAtRest.rest);
       await tester.pumpAndSettle();
-      expect(find.byKey(box), findsOneWidget);
+      expect(find.byKey(pill), findsOneWidget);
+      await stroke(tester, session, kind: kind);
+      await tester.pumpAndSettle();
+      expect(find.byKey(box), findsNothing, reason: 'none comes by itself');
+      expect(find.byKey(pill), findsOneWidget);
+    });
+  }
 
-      await tester.tap(find.byKey(later));
+  /// The pill up over a project never saved.
+  Future<EditorSessionManager> asked(WidgetTester tester) async {
+    final session = await up(tester);
+    session.projectFile.markDirty();
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(HandAtRest.rest);
+    await tester.pumpAndSettle();
+    expect(find.byKey(pill), findsOneWidget);
+    return session;
+  }
+
+  testWidgets('pressed, the window asks for the first file; closed unanswered '
+      'the pill stands, and 「나중에」 ends it for good', (tester) async {
+    await asked(tester);
+    await tester.tap(find.byKey(words));
+    await tester.pumpAndSettle();
+    expect(find.byKey(box), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(box), findsNothing);
+    expect(find.byKey(pill), findsOneWidget);
+
+    await tester.tap(find.byKey(words));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(later));
+    await tester.pumpAndSettle();
+    expect(find.byKey(pill), findsNothing);
+    await tester.pump(const Duration(minutes: 3));
+    await tester.pump(HandAtRest.rest);
+    await tester.pumpAndSettle();
+    expect(find.byKey(pill), findsNothing, reason: 'asked once a project');
+  });
+
+  testWidgets('the window\'s 「다른 이름으로 저장」 is Save As', (tester) async {
+    final session = await asked(tester);
+    var picked = 0;
+    FolderPicker.debugOperatingSystem = 'windows';
+    addTearDown(() => FolderPicker.debugOperatingSystem = null);
+    FolderPicker.debugSaveDestinationPicker = ({
+      required suggestedName,
+      initialDirectory,
+    }) async {
+      picked += 1;
+      return const FolderGrant.cancelled();
+    };
+    addTearDown(() => FolderPicker.debugSaveDestinationPicker = null);
+    await tester.tap(find.byKey(words));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('unsaved-autosave-save')),
+    );
+    await tester.pumpAndSettle();
+    expect(picked, 1);
+    expect(session.projectFile.placeToSave, isNull);
+    expect(find.byKey(pill), findsOneWidget, reason: 'saved nowhere yet');
+  });
+
+  for (final (how, end) in [
+    ('saved', (EditorSessionManager session) {
+      session.projectFile.bindToSavedFile(
+        'C:/work.anicel',
+        mediaInFile: const {},
+        fontsInFile: const {},
+        cleanAsOf: session.projectFile.editCount,
+      );
+    }),
+    ('opened from a file', (EditorSessionManager session) {
+      session.projectFile.bindToOpenedFile(
+        'C:/work.anicel',
+        mediaInFile: const {},
+        fontsInFile: const {},
+        unsaved: false,
+      );
+    }),
+    ('the autosave turned off', (EditorSessionManager session) {
+      AppSave.settings.value = const AppSaveSettings();
+    }),
+  ]) {
+    testWidgets('$how, the pill goes', (tester) async {
+      end(await asked(tester));
       await tester.pumpAndSettle();
-      await tester.pump(const Duration(minutes: 3));
-      await tester.pumpAndSettle();
-      expect(find.byKey(box), findsNothing, reason: 'asked once a project');
+      expect(find.byKey(pill), findsNothing);
     });
   }
 
@@ -105,11 +192,11 @@ void main() {
     for (var step = 0; step < 6; step += 1) {
       await pen.moveBy(const Offset(4, 0));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.byKey(box), findsNothing);
+      expect(find.byKey(pill), findsNothing);
     }
     await tester.pump(HandAtRest.rest);
     await tester.pumpAndSettle();
-    expect(find.byKey(box), findsOneWidget);
+    expect(find.byKey(pill), findsOneWidget);
     await pen.removePointer();
   });
 
@@ -129,17 +216,17 @@ void main() {
       kind: PointerDeviceKind.stylus,
     );
     await tester.pump(HandAtRest.rest * 3);
-    expect(find.byKey(box), findsNothing);
+    expect(find.byKey(pill), findsNothing);
     await press.up();
 
     for (var step = 0; step < 6; step += 1) {
       await tester.pump(const Duration(seconds: 1));
       await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
-      expect(find.byKey(box), findsNothing);
+      expect(find.byKey(pill), findsNothing);
     }
     await tester.pump(HandAtRest.rest);
     await tester.pumpAndSettle();
-    expect(find.byKey(box), findsOneWidget);
+    expect(find.byKey(pill), findsOneWidget);
   });
 
   // A timer of its own left behind is the framework's to report.
@@ -162,11 +249,11 @@ void main() {
     );
     await tester.pump(HandAtRest.rest);
     await tester.pumpAndSettle();
-    expect(find.byKey(box), findsNothing);
+    expect(find.byKey(pill), findsNothing);
   });
 
-  testWidgets('behind another tab before the hand rests, its question is not '
-      'spent: asked at a tick after it is shown', (tester) async {
+  testWidgets('behind another tab, it says so on its own canvas alone: once '
+      'it is shown', (tester) async {
     final session = await due(tester);
     final projects = tester
         .widget<EditorTopStrip>(find.byType(EditorTopStrip))
@@ -176,14 +263,11 @@ void main() {
     expect(projects.active, isNot(same(session)), reason: '⛔premise');
     await tester.pump(HandAtRest.rest);
     await tester.pumpAndSettle();
-    expect(find.byKey(box), findsNothing);
+    expect(find.byKey(pill), findsNothing);
 
     await projects.activate(session);
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(minutes: 1));
-    await tester.pump(HandAtRest.rest);
-    await tester.pumpAndSettle();
-    expect(find.byKey(box), findsOneWidget);
+    expect(find.byKey(pill), findsOneWidget);
   });
 
   testWidgets('🚨what the clock could not save is told once the hand rests '
@@ -251,6 +335,6 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     await tester.pump(HandAtRest.rest);
     await tester.pumpAndSettle();
-    expect(find.byKey(box), findsNothing);
+    expect(find.byKey(pill), findsNothing);
   });
 }

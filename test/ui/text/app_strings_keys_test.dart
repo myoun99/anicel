@@ -276,6 +276,7 @@ void main() {
     'openWaitingCloudTemplate': (s) => s.openWaitingCloudTemplate,
     'openWaitingReadingTemplate': (s) => s.openWaitingReadingTemplate,
     'resizeProgressRunning': (s) => s.resizeProgressRunning,
+    'neverSavedOnTheCanvas': (s) => s.neverSavedOnTheCanvas,
     'unsavedAutosaveTitle': (s) => s.unsavedAutosaveTitle,
     'unsavedAutosaveBody': (s) => s.unsavedAutosaveBody,
     'commonNotNow': (s) => s.commonNotNow,

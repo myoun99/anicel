@@ -12,7 +12,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart'
-    show Listenable, Uint8List, ValueNotifier, visibleForTesting;
+    show
+        Listenable,
+        Uint8List,
+        ValueListenable,
+        ValueNotifier,
+        visibleForTesting;
 
 import '../../core/on_a_worker.dart';
 import '../../models/media_asset.dart' show MediaCarry;
@@ -925,6 +930,25 @@ class ProjectFile {
   /// after.
   bool _placeless = false;
 
+  /// How the autosave's question of a project with no place stands
+  /// ([placeToSave]): where is it to go. On the canvas while it stands
+  /// (`NeverSavedPill`), and over with any binding to a file.
+  ValueListenable<PlaceAsk> get placeAsk => _placeAsk;
+  final ValueNotifier<PlaceAsk> _placeAsk = ValueNotifier(PlaceAsk.none);
+
+  /// The autosave came due on work it has nowhere to write: asked, unless
+  /// the project was placed meanwhile, or a person said 「나중에」
+  /// ([declineAPlace]).
+  void askForAPlace() {
+    if (placeToSave == null && _placeAsk.value == PlaceAsk.none) {
+      _placeAsk.value = PlaceAsk.standing;
+    }
+  }
+
+  /// A person answered the question 「나중에」: it is put no more while the
+  /// project is open.
+  void declineAPlace() => _placeAsk.value = PlaceAsk.declined;
+
   /// Whether this project HAS a file on disk and that file is gone.
   ///
   /// 🚨A clean cel lives as a ref into the project file — the store drops
@@ -1128,6 +1152,7 @@ class ProjectFile {
     _fontsInFile = fontsInFile;
     _projectFilePath = filePath;
     _placeless = false;
+    _placeAsk.value = PlaceAsk.none;
     _nameAfter(filePath);
     _editsInFile = cleanAsOf;
     _forgetFailedCopy();
@@ -1165,6 +1190,7 @@ class ProjectFile {
     _fontsInFile = fontsInFile;
     _projectFilePath = filePath;
     _placeless = false;
+    _placeAsk.value = PlaceAsk.none;
     _nameAfter(filePath);
     _fileGeneration += 1;
     invalidateConformStoredBytes();
@@ -1229,6 +1255,19 @@ class ProjectFile {
     _failedCopy = null;
     _failedCopyEdits = null;
   }
+}
+
+/// How the autosave's question of a project with no place stands
+/// ([ProjectFile.placeAsk]).
+enum PlaceAsk {
+  /// Not put — nothing came due, or the project has a place.
+  none,
+
+  /// Put, and not answered.
+  standing,
+
+  /// Answered 「나중에」, and not put again.
+  declined,
 }
 
 /// Where a medium's bytes are, how to keep them there while they are read,

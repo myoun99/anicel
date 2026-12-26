@@ -12,7 +12,8 @@ import 'package:flutter/services.dart' show KeyEvent;
 /// The window asking a never-saved project for its first file came up there,
 /// and the stroke drawn on it closed it and was laid nowhere. 🔬검증/서피스,
 /// that day: every one of the strokes missing, pen and mouse, was the first
-/// after that window.
+/// after that window. ↩️It is a pill on the canvas now (`NeverSavedPill`,
+/// -Q1), and what the clock could not save is said in a window still.
 ///
 /// ⛔Not for the answer to a press: whoever pressed waits for it.
 final class HandAtRest {

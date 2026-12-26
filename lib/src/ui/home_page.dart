@@ -1004,9 +1004,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // PEN-12 #8: a NEVER-SAVED project snapshots nowhere — instead of
         // piling files into hidden app-data dirs for a document with no
         // identity yet, the first dirty pass asks the user to pick a real
-        // file (OpenToonz-style).
+        // file (OpenToonz-style): on its canvas (`NeverSavedPill`), and
+        // once the hand rests ([HandAtRest]) — a tick held for a stroke
+        // comes due at its lift, and the next stroke may begin where the
+        // pill comes up.
         needsProjectFile: () => session.projectFile.placeToSave == null,
-        onUnsavedProject: () => _promptUnsavedAutosave(session),
+        onUnsavedProject: () =>
+            _handAtRest.say(session.projectFile.askForAPlace),
         onFailed: (error) => _tellWhatTheClockCouldNotSave(session, error),
       ),
     )..hang(this);
@@ -2539,67 +2543,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     });
   }
-
-  /// PEN-12 #8: a dirty NEVER-SAVED project asked for its first real
-  /// file — offer the Save As picker right here; declining stops the
-  /// asking for the rest of the session (the user chose to live risky).
-  ///
-  /// Asked only with that project ON SCREEN (I-7): the picker saves the
-  /// project it is asked about, and a tab behind the one in front is asked
-  /// at a tick after it is shown — its question is not spent meanwhile.
-  ///
-  /// And once the hand rests ([HandAtRest]): a tick held for a stroke comes
-  /// due at its lift, and this window came up under the next one.
-  void _promptUnsavedAutosave(EditorSessionManager session) {
-    // Every platform prompts. PICK-2: the Save As flow behind this is the
-    // OS file dialog on Windows and Linux, and a folder grant plus a name
-    // prompt on iPadOS, macOS and Android — the in-app browser it used to
-    // reach on mobile is gone.
-    final hooks = _hooks[session];
-    if (hooks == null ||
-        hooks.unsavedAutosavePromptShown ||
-        !mounted ||
-        !identical(session, _session)) {
-      return;
-    }
-    hooks.unsavedAutosavePromptShown = true;
-    _handAtRest.say(() => unawaited(_askForItsFirstFile(session, hooks)));
-  }
-
-  Future<void> _askForItsFirstFile(
-    EditorSessionManager session,
-    _ProjectHooks hooks,
-  ) async {
-    // What went on while the hand did not rest.
-    if (!mounted || LostScreen.hasGone) {
-      return;
-    }
-    if (!identical(session, _session)) {
-      hooks.unsavedAutosavePromptShown = false;
-      return;
-    }
-    if (session.projectFile.placeToSave != null) {
-      return;
-    }
-    final save = await askConfirm(
-      context,
-      ConfirmQuestion(
-        keys: (
-          window: const ValueKey<String>('unsaved-autosave-dialog'),
-          decline: const ValueKey<String>('unsaved-autosave-later'),
-          accept: const ValueKey<String>('unsaved-autosave-save'),
-        ),
-        title: AppText.strings.unsavedAutosaveTitle,
-        titleIcon: Icons.save_outlined,
-        message: AppText.strings.unsavedAutosaveBody,
-      ),
-      decline: ConfirmChoice(AppText.strings.commonNotNow),
-      accept: ConfirmChoice(AppText.strings.commonSaveAs),
-    );
-    if ((save ?? false) && mounted) {
-      await promptSaveProjectAs(context, session);
-    }
-  }
 }
 
 /// What the shell hangs on ONE open project, held so it can be taken off
@@ -2614,10 +2557,6 @@ final class _ProjectHooks {
   /// Autosave (P3): dirty-session snapshots into the project's file. The
   /// service decides WHETHER; the shell's one clock decides WHEN.
   final ProjectAutosaveService autosave;
-
-  /// PEN-12 #8: the never-saved autosave prompt fires once per project — a
-  /// declined prompt must not nag every tick.
-  bool unsavedAutosavePromptShown = false;
 
   /// Whether the vanished-file notice was said for the current
   /// disappearance — see `_warnIfProjectFileVanished`.

@@ -1418,24 +1418,33 @@ class _InteractiveCanvasBuild {
 
   /// The warnings of this frame — a picture of it that would not read
   /// ([UnreadCelsPill] — -Q6 a), and the frame itself where the graphics
-  /// device refused it ([RefusedFramePill]) — with the picture they are of.
+  /// device refused it ([RefusedFramePill]) — with the picture they are of,
+  /// and under them the project's own ([NeverSavedPill]): it stands frame
+  /// after frame, so it stands still, and what a frame warns of comes and
+  /// goes over it.
   Widget _warning(EditorSessionManager session) => keptWhileSame<Symbol, Object>(
     _state._canvasKept,
     #warning,
     (ByIdentity(session), _canvasSize),
-    () => ShownWithThePicture(
-      shown: session.playheadCursors.shown,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          UnreadCelsPill(
-            session: session,
-            turned: _state._frameTurned,
-            canvasSize: _canvasSize,
+    () => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ShownWithThePicture(
+          shown: session.playheadCursors.shown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              UnreadCelsPill(
+                session: session,
+                turned: _state._frameTurned,
+                canvasSize: _canvasSize,
+              ),
+              const RefusedFramePill(),
+            ],
           ),
-          const RefusedFramePill(),
-        ],
-      ),
+        ),
+        NeverSavedPill(session: session),
+      ],
     ),
   );
 

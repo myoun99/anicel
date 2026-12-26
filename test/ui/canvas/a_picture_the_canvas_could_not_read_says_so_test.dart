@@ -11,6 +11,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/services/persistence/app_save_settings.dart';
 import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -186,6 +187,25 @@ void main() {
     await tester.pump();
     return session;
   }
+
+  testWidgets('a project never saved says so under it, and stays where it is '
+      'as the frame\'s own warning comes and goes', (tester) async {
+    AppSave.settings.value = const AppSaveSettings(periodicSnapshotMinutes: 60);
+    addTearDown(() => AppSave.settings.value = const AppSaveSettings());
+    const neverSaved = ValueKey<String>('never-saved-pill');
+    await pump(tester);
+    sessionOf(tester).projectFile.askForAPlace();
+    await tester.pump();
+    final alone = tester.getRect(find.byKey(neverSaved));
+
+    await reportedIn(() => onC1(tester));
+    expect(find.byKey(pill), findsOneWidget, reason: '⛔premise');
+    expect(tester.getRect(find.byKey(neverSaved)), alone);
+    expect(
+      tester.getRect(find.byKey(pill)).bottom,
+      lessThanOrEqualTo(alone.top),
+    );
+  });
 
   testWidgets('the frame whose picture would not read wears the pill, '
       'counted, and the frame that reads does not', (tester) async {
