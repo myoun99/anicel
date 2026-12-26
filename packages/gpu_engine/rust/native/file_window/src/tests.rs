@@ -1,0 +1,270 @@
+//! What is asked and answered, as the app's side has it — and the window put
+//! up over a window of the test's own: what the app it belongs to does
+//! meanwhile. ⚠️Those put real windows up and take the foreground, so none
+//! runs unasked:
+//! `cargo test -p file_window -- --ignored --nocapture --test-threads=1`.
+
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use windows::Win32::Foundation::{E_ACCESSDENIED, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, GW_OWNER, GetForegroundWindow,
+    GetMessageW, GetWindow, GetWindowThreadProcessId, IDCANCEL, IsWindow, IsWindowVisible, MSG, PostMessageW,
+    RegisterClassW, SetForegroundWindow, SetTimer, TranslateMessage, WINDOW_EX_STYLE, WM_COMMAND, WM_TIMER,
+    WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+};
+use windows::core::{BOOL, HSTRING, w};
+
+use crate::c::{FileWindowAsk, qa_file_window_let_go, read, told};
+use crate::win::{Answer, Ask, FileWindow, Kind};
+
+fn words(of: &[&str]) -> Vec<u16> {
+    of.iter().flat_map(|word| word.encode_utf16().chain([0])).collect()
+}
+
+#[test]
+fn an_ask_is_read_as_the_app_wrote_it() {
+    let (folder, name) = (words(&["C:\\컷"]), words(&["絵.png"]));
+    let filters = words(&["", "*.png;*.jpg", "All", "*.*"]);
+    let ask = FileWindowAsk {
+        kind: 2,
+        many: 1,
+        folder: folder.as_ptr(),
+        name: name.as_ptr(),
+        button: std::ptr::null(),
+        filters: filters.as_ptr(),
+        filter_count: 2,
+    };
+    let read = unsafe { read(&ask) };
+    assert_eq!((read.kind, read.many), (Kind::Place, true));
+    assert_eq!(read.folder, Some(HSTRING::from("C:\\컷")));
+    assert_eq!(read.name, Some(HSTRING::from("絵.png")));
+    assert_eq!(read.button, None);
+    let filter = |name: &str, patterns: &str| (HSTRING::from(name), HSTRING::from(patterns));
+    assert_eq!(read.filters, [filter("", "*.png;*.jpg"), filter("All", "*.*")]);
+}
+
+#[test]
+fn an_answer_is_told_with_every_path_it_has() {
+    for (answer, status, filter, paths) in [
+        (Answer::Cancelled, 0, 0, vec![]),
+        (Answer::Failed(E_ACCESSDENIED), E_ACCESSDENIED.0, 0, vec![]),
+        (
+            Answer::Picked { paths: vec![HSTRING::from("C:\\컷\\a.png"), HSTRING::from("D:\\b")], filter: 2 },
+            1,
+            2,
+            vec!["C:\\컷\\a.png", "D:\\b"],
+        ),
+    ] {
+        let answer = told(answer);
+        let read = unsafe { &*answer };
+        assert_eq!((read.status, read.filter, read.path_count), (status, filter, paths.len() as i32));
+        let words = words(&paths);
+        assert_eq!(unsafe { std::slice::from_raw_parts(read.paths, words.len()) }, words);
+        unsafe { qa_file_window_let_go(answer) };
+    }
+}
+
+thread_local! {
+    /// When the app's window had its last turn, and the longest it went
+    /// without one.
+    static BEAT: RefCell<Option<(Instant, Duration)>> = const { RefCell::new(None) };
+}
+
+unsafe extern "system" fn beats(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if message == WM_TIMER {
+        BEAT.with_borrow_mut(|beat| {
+            let now = Instant::now();
+            let longest = beat.map_or(Duration::ZERO, |(last, longest)| longest.max(now - last));
+            *beat = Some((now, longest));
+        });
+        return LRESULT(0);
+    }
+    unsafe { DefWindowProcW(window, message, w, l) }
+}
+
+/// A window of this thread's, in front, given a turn every ten milliseconds.
+fn an_app() -> HWND {
+    unsafe {
+        let class = w!("anicel file window test");
+        RegisterClassW(&WNDCLASSW {
+            lpfnWndProc: Some(beats),
+            hInstance: GetModuleHandleW(None).unwrap().into(),
+            lpszClassName: class,
+            ..Default::default()
+        });
+        let window = CreateWindowExW(
+            WINDOW_EX_STYLE(0), class, w!("file window test"), WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            80, 80, 640, 420, None, None, None, None,
+        )
+        .unwrap();
+        let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let _ = AttachThreadInput(front, GetCurrentThreadId(), true);
+        let _ = SetForegroundWindow(window);
+        let _ = AttachThreadInput(front, GetCurrentThreadId(), false);
+        BEAT.with_borrow_mut(|beat| *beat = None);
+        SetTimer(Some(window), 1, 10, None);
+        window
+    }
+}
+
+/// The visible windows `owner` owns, the last found.
+fn owned_by(owner: HWND) -> Option<HWND> {
+    unsafe extern "system" fn look(window: HWND, l: LPARAM) -> BOOL {
+        let sought = unsafe { &mut *(l.0 as *mut (HWND, Option<HWND>)) };
+        if unsafe { GetWindow(window, GW_OWNER) } == Ok(sought.0) && unsafe { IsWindowVisible(window) }.as_bool() {
+            sought.1 = Some(window);
+        }
+        true.into()
+    }
+    let mut sought = (owner, None);
+    let _ = unsafe { EnumWindows(Some(look), LPARAM(&raw mut sought as isize)) };
+    sought.1
+}
+
+/// What was seen from outside: when the window came up, whether the app was
+/// held till then and under it, and what stood in front, each as it came.
+#[derive(Default, Debug)]
+struct Seen {
+    up_after: Option<Duration>,
+    held_meanwhile: bool,
+    held_under_it: bool,
+    in_front: Vec<&'static str>,
+}
+
+/// Watches `app` from a thread of its own, and cancels the window it finds a
+/// second after it came up.
+fn watched(app: HWND, over: Arc<AtomicBool>) -> thread::JoinHandle<Seen> {
+    let (app, started) = (app.0 as isize, Instant::now());
+    thread::spawn(move || {
+        let app = HWND(app as *mut _);
+        let mut seen = Seen { held_meanwhile: true, ..Default::default() };
+        let mut cancelled = false;
+        // Some turns past the end, for what comes to the front then.
+        let mut after = 0;
+        while after < 150 && started.elapsed() < Duration::from_secs(120) {
+            let window = owned_by(app);
+            let front = unsafe { GetForegroundWindow() };
+            let name = match front {
+                _ if front == app => "app",
+                _ if Some(front) == window => "file window",
+                _ if front.is_invalid() => "none",
+                _ => "another",
+            };
+            if seen.in_front.last() != Some(&name) {
+                seen.in_front.push(name);
+            }
+            let held = !unsafe { IsWindowEnabled(app) }.as_bool();
+            match window {
+                None if seen.up_after.is_none() && started.elapsed() > Duration::from_millis(30) => {
+                    seen.held_meanwhile &= held;
+                }
+                Some(window) => {
+                    let up = *seen.up_after.get_or_insert_with(|| started.elapsed());
+                    seen.held_under_it = held;
+                    if !cancelled && started.elapsed() > up + Duration::from_secs(1) {
+                        cancelled = true;
+                        let _ = unsafe { PostMessageW(Some(window), WM_COMMAND, WPARAM(IDCANCEL.0 as usize), LPARAM(0)) };
+                    }
+                }
+                None => {}
+            }
+            if over.load(Ordering::Relaxed) {
+                after += 1;
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        seen
+    })
+}
+
+fn an_ask(folder: Option<&str>) -> Ask {
+    Ask {
+        kind: Kind::File,
+        many: true,
+        folder: folder.map(HSTRING::from),
+        name: None,
+        button: None,
+        filters: vec![(HSTRING::from("All"), HSTRING::from("*.*"))],
+    }
+}
+
+/// This thread's messages, till `done`.
+fn pump(done: impl Fn() -> bool) {
+    let mut message = MSG::default();
+    while !done() && unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
+        unsafe {
+            let _ = TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+}
+
+fn pump_for(time: Duration) {
+    let started = Instant::now();
+    pump(|| started.elapsed() > time);
+}
+
+fn longest_without_a_turn() -> Duration {
+    BEAT.with_borrow(|beat| beat.map_or(Duration::MAX, |(last, longest)| longest.max(last.elapsed())))
+}
+
+/// A window opened at `folder` and cancelled: the answer, the longest the
+/// app went without a turn, and what was seen from outside.
+fn asked_at(folder: Option<&str>) -> (Answer, Duration, Seen) {
+    let app = an_app();
+    pump_for(Duration::from_millis(200));
+    let over = Arc::new(AtomicBool::new(false));
+    let seen = watched(app, over.clone());
+    let window = FileWindow::open(Some(app), an_ask(folder)).unwrap();
+    let answer = Arc::new(Mutex::new(None));
+    let taker = {
+        let answer = answer.clone();
+        thread::spawn(move || {
+            let taken = window.answer();
+            *answer.lock().unwrap_or_else(PoisonError::into_inner) = Some(taken);
+        })
+    };
+    pump(|| answer.lock().unwrap().is_some());
+    taker.join().unwrap();
+    pump_for(Duration::from_millis(100));
+    let longest = longest_without_a_turn();
+    over.store(true, Ordering::Relaxed);
+    pump(|| seen.is_finished());
+    let seen = seen.join().unwrap();
+    assert!(unsafe { IsWindow(Some(app)) }.as_bool());
+    assert!(unsafe { IsWindowEnabled(app) }.as_bool(), "the app is let go of");
+    let _ = unsafe { DestroyWindow(app) };
+    let answer = answer.lock().unwrap().take().unwrap();
+    println!("{folder:?}: {answer:?}, longest without a turn {longest:?}, {seen:?}");
+    (answer, longest, seen)
+}
+
+fn it_goes_on(folder: Option<&str>) {
+    let (answer, longest, seen) = asked_at(folder);
+    assert_eq!(answer, Answer::Cancelled);
+    assert!(seen.up_after.is_some(), "a window came up");
+    assert!(seen.held_meanwhile && seen.held_under_it, "nothing of the app is pressed meanwhile");
+    assert!(longest < Duration::from_millis(100), "{longest:?}");
+    assert_eq!(seen.in_front, ["app", "file window", "app"], "and it is in front again after");
+}
+
+#[test]
+#[ignore = "puts a window up and takes the foreground"]
+fn the_app_goes_on_while_the_window_is_built() {
+    it_goes_on(None);
+}
+
+/// A place that answers late: a machine no road leads to.
+#[test]
+#[ignore = "puts a window up and takes the foreground"]
+fn the_app_goes_on_while_the_place_does_not_answer() {
+    it_goes_on(Some(r"\\10.255.255.1\nowhere"));
+}

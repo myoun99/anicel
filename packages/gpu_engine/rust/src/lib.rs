@@ -59,6 +59,10 @@ pub use audio_device;
 pub use audio_mix;
 pub use compress;
 pub use display;
+// Windows' file window on a thread of its own (card
+// the-app-stands-while-windows-builds-its-file-window, 2026-12-26):
+// `qa_file_window_*` are answered here (windows_file_window.dart).
+pub use file_window;
 // A file opened, read and written while Dart's collector is free to run
 // (card the-app-halts-for-two-seconds-just-after-the-pen-is-down,
 // 2026-12-25): `qa_file_*` are answered here, each called from Dart as
