@@ -1,12 +1,9 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 
 import '../../core/red_and_blue_swapped.dart';
 import '../../models/app_input_settings.dart';
-import '../canvas/raster_picture.dart' show withPicture;
 import 'tool_cursor_look.dart';
 
 /// The system cursor the drawing tools ask for over the canvas, for the
@@ -255,18 +252,7 @@ Future<String?> _makeLookCursor(
   required int side,
   required double scale,
 }) async {
-  final recorder = ui.PictureRecorder();
-  look.painter.paint(ui.Canvas(recorder)..scale(scale), look.extent);
-  final image = await withPicture(
-    recorder,
-    (picture) => picture.toImage(side, side),
-  );
-  final ByteData? rgba;
-  try {
-    rgba = await image.toByteData();
-  } finally {
-    image.dispose();
-  }
+  final rgba = await look.pixels(width: side, height: side, scale: scale);
   if (rgba == null) {
     return null;
   }

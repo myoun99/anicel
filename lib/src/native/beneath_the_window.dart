@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
@@ -16,7 +17,8 @@ typedef PlaceBeneath = ({int x, int y});
 /// A screen beneath the app's window, as [BeneathTheWindow] asks it: a
 /// picture seen at a place on it — [marked], the spot of it read last a
 /// little off —, that spot of a picture read, whether the window shows the
-/// mark, and it let go of ([GpuUnder]).
+/// mark, a small picture over it — null where there can be none —, and it let
+/// go of ([GpuUnder]).
 typedef ScreenBeneath = ({
   void Function(
     GpuSurface picture,
@@ -26,8 +28,29 @@ typedef ScreenBeneath = ({
   show,
   Future<bool> Function(GpuSurface picture, (int, int) spot) reads,
   Future<bool> Function() look,
+  OverTheOneBeneath? Function() over,
   void Function() free,
 });
+
+/// A small picture over the one seen beneath the window, as
+/// [BeneathTheWindow] asks it: laid, put with its corner on a pixel of the
+/// window's — nowhere where null — and whether it went there, and let go of
+/// ([GpuOver]).
+typedef OverTheOneBeneath = ({
+  void Function(SmallPicture picture) lays,
+  bool Function(PlaceBeneath? corner) stands,
+  void Function() free,
+});
+
+/// A picture small enough to be handed over by its texels, four bytes each:
+/// their colours times their alpha, and that.
+final class SmallPicture {
+  const SmallPicture(this.texels, {required this.width, required this.height});
+
+  final Uint8List texels;
+  final int width;
+  final int height;
+}
 
 /// A frame that stands still, for the window to be looked through at a spot
 /// of it ([BeneathTheWindow.looksThrough]): its picture, where it stands, the
@@ -64,7 +87,21 @@ abstract final class BeneathTheWindow {
     _opened += 1;
     _found = false;
     return debugOpen(engine);
-  }, (screen) => screen?.free());
+  }, _letGoOf);
+
+  static void _letGoOf(ScreenBeneath? screen) {
+    _over?.free();
+    _over = null;
+    _overAsked = false;
+    _laidOver = null;
+    screen?.free();
+  }
+
+  /// The small picture over what is seen there, asked of a screen once —
+  /// null where it has none —, and what was laid on it last.
+  static OverTheOneBeneath? _over;
+  static bool _overAsked = false;
+  static SmallPicture? _laidOver;
 
   /// The screen whose frames are seen on it.
   static Object? _by;
@@ -118,10 +155,65 @@ abstract final class BeneathTheWindow {
             under.show(picture, place.x, place.y, marked: marked),
         reads: (picture, spot) => under.reads(picture, spot.$1, spot.$2),
         look: under.look,
+        over: () => _openOver(under),
         free: under.free,
       );
     } on GpuRefused {
       return null;
+    }
+  }
+
+  static OverTheOneBeneath? _openOver(GpuUnder under) {
+    try {
+      final over = under.over();
+      return (
+        lays: (picture) =>
+            over.lays(picture.texels, picture.width, picture.height),
+        stands: (corner) =>
+            corner == null ? over.goes() : over.stands(corner.x, corner.y),
+        free: over.free,
+      );
+    } on GpuRefused {
+      return null;
+    }
+  }
+
+  /// [picture] stands over the frame seen there, its corner on [corner],
+  /// from the compositor's next frame on and in none of the app's: whether
+  /// it does — asked where the app's last frame, or the one being put
+  /// together, lays the hole both are seen through.
+  ///
+  /// 🗣️유저 2026-12-25 (card the-line-stands-within-ten-ms-of-the-pen): 「펜
+  /// 따라오는거 1자리수도 가능한가? 진짜 극한으로하면」. 🔬Main PC, 2026-12-26,
+  /// a heavy cut and the machine under load: moved in the app's frames the
+  /// brush's outline had the line run 22.7 ms behind the pen, 17.9 where it
+  /// stood still.
+  static bool standsOver(SmallPicture picture, PlaceBeneath corner) {
+    if (!_overAsked) {
+      _overAsked = true;
+      _over = _held.orNull?.over();
+    }
+    final over = _over;
+    if (over == null) {
+      return false;
+    }
+    if (!identical(_laidOver, picture)) {
+      over.lays(picture);
+      _laidOver = picture;
+    }
+    if (over.stands(corner)) {
+      return true;
+    }
+    // Nor does it take the next: the app's own frames show it from here on.
+    over.free();
+    _over = null;
+    return false;
+  }
+
+  /// [picture] stands there no more, where it is the one that does.
+  static void goesFromOver(SmallPicture picture) {
+    if (identical(_laidOver, picture)) {
+      _over?.stands(null);
     }
   }
 
@@ -174,6 +266,8 @@ abstract final class BeneathTheWindow {
     onceShown(() => _leaving == leave, () {
       _leaving = null;
       _by = null;
+      // What stood over it is of the canvas that left; the next lays its own.
+      _over?.stands(null);
       final told = _onceFree;
       _onceFree = null;
       told?.call();

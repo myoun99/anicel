@@ -5406,10 +5406,80 @@ class GpuUnder implements _OfAnEngine {
     (_, came, so) => came.complete(so),
   );
 
+  /// A small picture over what is shown on it, seen nowhere yet. ⛔Refused
+  /// where the platform lays none there ([GpuRefused]).
+  GpuOver over() => GpuOver._(this);
+
   /// Frees it, behind what it was shown before.
   void free() {
     _unfreed.remove(this);
     rust.underFree(_given.letGo());
+  }
+}
+
+/// A small picture over the one a [GpuUnder] shows, seen where that is
+/// (rust/src/platform/under.rs, `gpu_engine_under_over`): moved by itself,
+/// nothing drawn for it and in no frame of Flutter's.
+class GpuOver implements _OfAnEngine {
+  GpuOver._(GpuUnder under)
+    : _engine = under._engine,
+      _given = _Held(_made(under), _name) {
+    _unfreed.add(this);
+  }
+
+  static Pointer<rust.Over> _made(GpuUnder under) {
+    final made = rust.underOver(under._engine._engine, under._given.ofIt);
+    if (made == nullptr) {
+      throw GpuRefused(_lastError());
+    }
+    return made;
+  }
+
+  static const String _name = 'a picture over the one beneath the window';
+
+  @override
+  final GpuEngine _engine;
+
+  final _Held<rust.Over> _given;
+
+  static final _unfreed = <GpuOver>{};
+
+  /// How many are not freed ([GpuUnder.debugLive]).
+  @visibleForTesting
+  static int get debugLive => _unfreed.length;
+
+  /// [texels] — [width] by [height] of them, four bytes each, their colours
+  /// times their alpha — is the picture from here on, wherever it stands.
+  /// Waited for by none; a failure is told by the next [GpuEngine.done].
+  void lays(Uint8List texels, int width, int height) {
+    if (texels.length != width * height * 4 || texels.isEmpty) {
+      throw ArgumentError.value(
+        texels.length,
+        'texels',
+        'the bytes of a picture $width by $height',
+      );
+    }
+    rust.overLays(
+      _engine._engine,
+      _given.ofIt,
+      texels.address,
+      width,
+      height,
+    );
+  }
+
+  /// Its corner at ([x], [y]) of the window's own pixels, from the
+  /// compositor's next frame on. Whether the compositor took it.
+  bool stands(int x, int y) => rust.overStands(_given.ofIt, x, y);
+
+  /// It is seen no more, till it [stands] somewhere again. Whether the
+  /// compositor took it.
+  bool goes() => rust.overGoes(_given.ofIt);
+
+  /// Frees it, behind what it was laid before.
+  void free() {
+    _unfreed.remove(this);
+    rust.overFree(_given.letGo());
   }
 }
 

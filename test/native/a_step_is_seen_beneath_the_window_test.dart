@@ -195,6 +195,7 @@ void main() {
           looked += 1;
           return looks.isEmpty ? Future.value(true) : looks.removeAt(0);
         },
+        over: () => null,
         free: () {},
       );
     };
@@ -2125,6 +2126,7 @@ void main() {
               reads: (picture, spot) =>
                   under.reads(picture, spot.$1, spot.$2),
               look: () async => found = await under.look(),
+              over: () => null,
               free: under.free,
             );
             final (clock: _, :together, :stroke, float: _, seenThrough: _) =

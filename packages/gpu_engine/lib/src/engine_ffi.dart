@@ -36,6 +36,8 @@ final class ShownSheets extends Opaque {}
 
 final class Under extends Opaque {}
 
+final class Over extends Opaque {}
+
 final class Export extends Opaque {}
 
 final class Readout extends Opaque {}
@@ -1772,6 +1774,33 @@ external void underLook(
   Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
   int number,
 );
+
+@Native<Pointer<Over> Function(Pointer<Engine>, Pointer<Under>)>(
+  symbol: 'gpu_engine_under_over',
+)
+external Pointer<Over> underOver(Pointer<Engine> engine, Pointer<Under> under);
+
+@Native<
+  Void Function(Pointer<Engine>, Pointer<Over>, Pointer<Uint8>, Uint32, Uint32)
+>(symbol: 'gpu_engine_over_lays', isLeaf: true)
+external void overLays(
+  Pointer<Engine> engine,
+  Pointer<Over> over,
+  Pointer<Uint8> texels,
+  int width,
+  int height,
+);
+
+@Native<Bool Function(Pointer<Over>, Int32, Int32)>(
+  symbol: 'gpu_engine_over_stands',
+)
+external bool overStands(Pointer<Over> over, int x, int y);
+
+@Native<Bool Function(Pointer<Over>)>(symbol: 'gpu_engine_over_goes')
+external bool overGoes(Pointer<Over> over);
+
+@Native<Void Function(Pointer<Over>)>(symbol: 'gpu_engine_over_free')
+external void overFree(Pointer<Over> over);
 
 @Native<Void Function(Pointer<Under>)>(symbol: 'gpu_engine_under_free')
 external void underFree(Pointer<Under> under);

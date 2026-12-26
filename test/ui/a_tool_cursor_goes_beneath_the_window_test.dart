@@ -1,0 +1,358 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_gpu_settings.dart';
+import 'package:anicel/src/native/beneath_the_window.dart';
+import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
+import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
+import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/brush/tool_cursor_look.dart';
+import 'package:anicel/src/ui/brush/tool_cursor_sprite.dart';
+import 'package:anicel/src/ui/canvas/picture_up_view.dart';
+
+import '../helpers/a_shown_surface.dart';
+import '../helpers/brush_canvas_fixture.dart';
+import '../helpers/settle_async.dart';
+
+/// 🚨★★★WHERE THE CANVAS'S PICTURE IS SEEN BENEATH THE WINDOW, SO IS THE
+/// CURSOR THE APP DRAWS OVER IT — moved in no frame of the app's (card
+/// the-line-stands-within-ten-ms-of-the-pen). 🗣️유저 2026-12-25: 「펜
+/// 따라오는거 1자리수도 가능한가? 진짜 극한으로하면」.
+void main() {
+  // What was laid over, where it stood each time — nowhere where null —, how
+  // often one was opened and let go of, and whether the compositor takes it.
+  final laid = <SmallPicture>[];
+  final stood = <PlaceBeneath?>[];
+  var opened = 0;
+  var freed = 0;
+  var takes = true;
+  var there = true;
+
+  late PicturesUpTogether canvas;
+  late ValueNotifier<Offset?> aim;
+
+  setUp(() {
+    laid.clear();
+    stood.clear();
+    (opened, freed, takes, there) = (0, 0, true, true);
+    canvas = PicturesUpTogether();
+    aim = ValueNotifier(const Offset(40, 30));
+    AppGpu.settings.value = const AppGpuSettings(beneathTheWindow: true);
+    BeneathTheWindow.debugOpen = (_) => (
+      show: (_, _, {required marked}) {},
+      reads: (_, _) => Future.value(true),
+      look: () => Future.value(true),
+      over: () {
+        opened += 1;
+        return there
+            ? (
+                lays: laid.add,
+                stands: (corner) {
+                  stood.add(corner);
+                  return takes;
+                },
+                free: () => freed += 1,
+              )
+            : null;
+      },
+      free: () {},
+    );
+    BeneathTheWindow.debugFind(null);
+  });
+  tearDown(() {
+    BeneathTheWindow.debugForget();
+    AppGpu.debugReset();
+    aim.dispose();
+  });
+
+  const sprite = ValueKey<String>('the sprite');
+  const window = ValueKey<String>('the window');
+
+  /// A sprite of [side] by [side], its point in its middle, over a canvas of
+  /// 200 by 100 at (10, 20) of the window.
+  Future<void> shows(
+    WidgetTester tester, {
+    double side = 8,
+    Color colour = const Color(0xFF00FF00),
+    bool goesBeneath = true,
+  }) => tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: RepaintBoundary(
+        key: window,
+        child: ColoredBox(
+          color: const Color(0xFFFFFFFF),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 10, top: 20),
+              child: SizedBox(
+                width: 200,
+                height: 100,
+                child: ToolCursorSprite(
+                  key: sprite,
+                  position: aim,
+                  look: ToolCursorLook(
+                    key: (side, colour),
+                    painter: _Filled(colour),
+                    extent: Size.square(side),
+                    hotspot: Offset(side / 2, side / 2),
+                  ),
+                  over: goesBeneath ? canvas : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// Whether the app's frame up has the sprite's [colour] in it.
+  Future<bool> inTheFrame(
+    WidgetTester tester, {
+    Color colour = const Color(0xFF00FF00),
+  }) async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(window),
+    );
+    final bytes = await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final bytes = await image.toByteData();
+      image.dispose();
+      return bytes!;
+    });
+    final wanted = [
+      (colour.r * 255).round(),
+      (colour.g * 255).round(),
+      (colour.b * 255).round(),
+    ];
+    final pixels = bytes!.buffer.asUint8List();
+    for (var at = 0; at < pixels.length; at += 4) {
+      if (pixels[at] == wanted[0] &&
+          pixels[at + 1] == wanted[1] &&
+          pixels[at + 2] == wanted[2]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// The canvas's picture comes to be seen beneath, and the look is made for
+  /// there.
+  Future<void> goesBeneath(WidgetTester tester) async {
+    canvas.seenBeneath = true;
+    tester.renderObject(find.byKey(sprite)).markNeedsPaint();
+    await tester.pump();
+    expect(
+      await settleAsync(tester, () => stood.isNotEmpty),
+      isTrue,
+      reason: '⛔premise: it stands over the canvas\'s picture',
+    );
+  }
+
+  Future<void> atOneToOne(WidgetTester tester, [double ratio = 1]) async {
+    tester.view.devicePixelRatio = ratio;
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  testWidgets('while the app\'s frames show the canvas, they show the cursor: '
+      'nothing is made for beneath', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    aim.value = const Offset(60, 30);
+    expect(SchedulerBinding.instance.hasScheduledFrame, isTrue);
+    await tester.pump();
+    expect(await inTheFrame(tester), isTrue);
+    expect(opened, 0);
+  });
+
+  testWidgets('🎯a cursor over a canvas seen beneath the window stands there '
+      'too, in none of the app\'s frames, and a move asks for none', (
+    tester,
+  ) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await goesBeneath(tester);
+
+    expect(await inTheFrame(tester), isFalse);
+    expect(laid, hasLength(1));
+    expect((laid.single.width, laid.single.height), (8, 8));
+    expect(laid.single.texels, [
+      for (var n = 0; n < 64; n += 1) ...[0, 255, 0, 255],
+    ]);
+    // The canvas at (10, 20), the aim at (40, 30) and the look's point at
+    // (4, 4) of it.
+    expect(stood.last, (x: 46, y: 46));
+
+    await tester.pumpAndSettle();
+    stood.clear();
+    aim.value = const Offset(60.4, 31.6);
+    aim.value = const Offset(70, 32);
+    expect(SchedulerBinding.instance.hasScheduledFrame, isFalse);
+    expect(stood, [(x: 66, y: 48), (x: 76, y: 48)]);
+    expect(laid, hasLength(1), reason: 'moved, not laid again');
+  });
+
+  testWidgets('it is made in the screen\'s pixels and stands on one', (
+    tester,
+  ) async {
+    await atOneToOne(tester, 1.5);
+    await shows(tester);
+    await goesBeneath(tester);
+    expect((laid.single.width, laid.single.height), (12, 12));
+    expect(stood.last, (x: 69, y: 69));
+  });
+
+  testWidgets('🚨in the very frame the canvas rises, so does the cursor, '
+      'where it is by then', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await goesBeneath(tester);
+    aim.value = const Offset(90, 40);
+    expect(await inTheFrame(tester), isFalse, reason: '⛔premise');
+
+    canvas.seenBeneath = false;
+    expect(await inTheFrame(tester), isTrue);
+    stood.clear();
+    aim.value = const Offset(100, 40);
+    expect(SchedulerBinding.instance.hasScheduledFrame, isTrue);
+    expect(stood, isEmpty, reason: 'the app\'s frames show it');
+  });
+
+  testWidgets('🚨another look takes the place of the one that stands, which '
+      'stands till it is made', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await goesBeneath(tester);
+
+    const red = Color(0xFFFF0000);
+    await shows(tester, side: 12, colour: red);
+    expect(await inTheFrame(tester, colour: red), isFalse);
+    expect(
+      await settleAsync(tester, () => laid.length == 2),
+      isTrue,
+      reason: 'LIVENESS: the new look is made',
+    );
+    expect((laid.last.width, laid.last.height), (12, 12));
+    expect(laid.last.texels.take(4), [255, 0, 0, 255]);
+    expect(stood.last, (x: 44, y: 44), reason: 'by its own point');
+    await tester.pumpAndSettle();
+    expect(await inTheFrame(tester, colour: red), isFalse);
+  });
+
+  testWidgets('it goes with its aim, and comes back with it', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await goesBeneath(tester);
+    aim.value = null;
+    expect(stood.last, isNull);
+    await tester.pump();
+
+    aim.value = const Offset(20, 20);
+    await tester.pump();
+    expect(stood.last, (x: 26, y: 36));
+    expect(await inTheFrame(tester), isFalse);
+    expect(laid, hasLength(1), reason: 'the look is as it was');
+  });
+
+  testWidgets('it goes with its tool, taken off', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await goesBeneath(tester);
+    await tester.pumpWidget(const SizedBox());
+    expect(stood.last, isNull);
+  });
+
+  testWidgets('🚨a canvas that left leaves no cursor beneath', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await goesBeneath(tester);
+    final screen = Object();
+    final picture = shownSurfaceOf(4, 4);
+    addTearDown(picture.free);
+    BeneathTheWindow.show(screen, null, picture, (x: 0, y: 0));
+    canvas.seenBeneath = false;
+    BeneathTheWindow.left(screen);
+    await tester.pumpAndSettle();
+    expect(stood.last, isNull);
+  });
+
+  for (final (said, hinders) in <(String, void Function())>[
+    ('where no picture can stand over the canvas\'s', () => there = false),
+    ('where the compositor takes none', () => takes = false),
+  ]) {
+    testWidgets('🚨$said, the app\'s frames show the cursor', (tester) async {
+      hinders();
+      await atOneToOne(tester);
+      await shows(tester);
+      canvas.seenBeneath = true;
+      tester.renderObject(find.byKey(sprite)).markNeedsPaint();
+      await tester.pump();
+      expect(
+        await settleAsync(tester, () => opened > 0),
+        isTrue,
+        reason: 'LIVENESS: it was asked',
+      );
+      await tester.pumpAndSettle();
+      expect(await inTheFrame(tester), isTrue);
+      aim.value = const Offset(60, 30);
+      expect(SchedulerBinding.instance.hasScheduledFrame, isTrue);
+      await tester.pump();
+      expect(opened, 1, reason: 'asked once');
+      expect(freed, there ? 1 : 0);
+    });
+  }
+
+  testWidgets('a cursor larger than the canvas is the app\'s frames\'', (
+    tester,
+  ) async {
+    await atOneToOne(tester);
+    await shows(tester, side: 201);
+    canvas.seenBeneath = true;
+    tester.renderObject(find.byKey(sprite)).markNeedsPaint();
+    await tester.pumpAndSettle();
+    expect(await inTheFrame(tester), isTrue);
+    expect(opened, 0);
+  });
+
+  testWidgets('on the canvas panel it is the brush\'s outline, over the '
+      'panel\'s own pictures', (tester) async {
+    final frameKeys = BrushCanvasFixture.createFrameKeys();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrushCanvasPanel(
+            coordinator: BrushCanvasFixture.createCoordinator(
+              frameKeys: frameKeys,
+            ),
+            availableFrameKeys: frameKeys,
+            cacheInvalidationSink: BrushEditCacheInvalidationSink(),
+            brushToolState: ValueNotifier(BrushToolState.defaults),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final outline = find.byKey(const ValueKey<String>('brush-cursor-overlay'));
+    expect(
+      tester.widget<ToolCursorSprite>(outline).over,
+      same(PictureUpViewScope.togetherOf(tester.element(outline))),
+    );
+    expect(tester.widget<ToolCursorSprite>(outline).over, isNotNull);
+  });
+}
+
+class _Filled extends CustomPainter {
+  const _Filled(this.colour);
+
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      canvas.drawRect(Offset.zero & size, Paint()..color = colour);
+
+  @override
+  bool shouldRepaint(_Filled oldDelegate) => oldDelegate.colour != colour;
+}

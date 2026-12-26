@@ -99,6 +99,7 @@ void main() {
     const readByWhatWasHandedOver = {
       'gpu_engine_plan_free',
       'gpu_engine_under_free',
+      'gpu_engine_over_free',
     };
     expect(
       unwaited,

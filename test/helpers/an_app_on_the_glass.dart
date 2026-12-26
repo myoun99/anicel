@@ -108,6 +108,7 @@ class AppOnTheGlass {
       },
       reads: (_, _) => Future.value(true),
       look: () => Future.value(true),
+      over: () => null,
       free: () {},
     );
     final opener = debugOpenEngineScreen;
