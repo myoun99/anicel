@@ -63,6 +63,16 @@ jobs:
   # master has no such run, so it runs as before — that run is its gate. The
   # fail-safe above holds: a tree that differs, a call that fails, any doubt
   # at all, and `again` stays false.
+  #
+  # 🌙…AND A PULL REQUEST TAKES A DISPATCHED RUN'S ANSWER (card a-new-test-
+  # meets-linux-first-in-the-bundle-pr, 관제 2026-12-27): a test that is
+  # right on Windows alone met Linux first in the day's bundle PR, eleven
+  # of thirteen named reds till 12-19, and each cost that PR a second run.
+  # So the commit the bundle will be cut at is dispatched here while the
+  # wide check runs over it, and its PR, when it opens at that commit, has
+  # its answer: the day still takes one run, hours sooner. ⛔A dispatched
+  # run's alone: it reads no diff and so runs every job, where another
+  # pull request's may have stood some down for its own base.
   scope:
     name: what changed
     runs-on: ubuntu-latest
@@ -115,7 +125,12 @@ jobs:
         run: |
           again=false
           head="${{ github.sha }}"
-          if [ "${{ github.event_name }}" = "push" ]; then
+          case "${{ github.event_name }}" in
+            push) by=pull_request ;;
+            pull_request) by=workflow_dispatch ;;
+            *) by= ;;
+          esac
+          if [ -n "$by" ]; then
             tree=$(git rev-parse --verify -q "$head^{tree}" || true)
             second=$(git rev-parse --verify -q "$head^2" || true)
             for c in "$head" $second; do
@@ -123,11 +138,11 @@ jobs:
               [ "$(git rev-parse --verify -q "$c^{tree}" || true)" = "$tree" ] \
                 || continue
               green=$(gh api \
-                "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=$c&event=pull_request&status=success&per_page=1" \
+                "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=$c&event=$by&status=success&per_page=1" \
                 --jq '.total_count' 2>/dev/null || true)
               if [ "${green:-0}" -gt 0 ] 2>/dev/null; then
                 again=true
-                echo "tree ${tree:0:12} passed as pull-request head ${c:0:12}"
+                echo "tree ${tree:0:12} passed as ${c:0:12}, by a $by run"
                 break
               fi
             done
