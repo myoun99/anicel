@@ -497,6 +497,13 @@ const LAID_BY: usize = 7;
 /// how many in a row may be further before the form is let go of.
 const ASTRAY: f64 = 2.0;
 const TOO_MANY: usize = 16;
+
+/// How far off a word's pressure is from what the form makes of its report,
+/// where the driver makes it otherwise than the form has it. 🔬A form of a
+/// quarter of 유저's morning on the Cintiq, held to all of it: 0.008 for 95 of
+/// 100, 0.04 at the most where its words had been harder than any it was of,
+/// and one of 5,036 at 0.08.
+const BENT: f64 = 0.1;
 /// How far a pen may go from one report to the next, in pixels: further is no
 /// pen's going, and the driver's words have the line. ⚠️Mine:
 /// 유저's quickest was 19 (4,700 px in a second).
@@ -726,6 +733,9 @@ pub(crate) struct Way {
     unset: u64,
     /// Which report each is of, and where that lays the tablet.
     order: Order,
+    /// How many of them in a row were as hard as the form has no report
+    /// ([`BENT`]) — kept, once too many were, till the stroke ends.
+    bent: usize,
     stroke: Option<By>,
     /// The number of the report after the last a stroke took.
     taken: u64,
@@ -902,8 +912,24 @@ impl Way {
             order.set(about, |ahead| self.lays(&said, self.nth(u64::try_from(number + ahead).ok()?)?));
             self.counts.beside += u64::from(order.ahead().is_some());
             self.order = order;
+            if let Some(nth) = self.order.ahead().and_then(|ahead| self.nth(u64::try_from(number + ahead).ok()?)) {
+                self.presses(&said, nth);
+            }
             self.unset += 1;
         }
+    }
+
+    /// Holds the form to how hard `said` has the pen, a word of the report at
+    /// `nth`.
+    ///
+    /// ⚠️ITS USER SETS HOW HARD IS HARD, and may set it otherwise at any time —
+    /// between two runs of the app as within one.
+    fn presses(&mut self, said: &Said, nth: usize) {
+        let Some(form) = self.form.as_ref().filter(|_| said.down && self.bent < TOO_MANY) else { return };
+        let says = |nth: usize| form.pressure.field.of(&self.heard.get(nth)?.report.bytes);
+        let Some(own) = form.pressure.mean.at(&self.heard, nth, says) else { return };
+        let off = (form.curve.at(own).clamp(0.0, 1.0) - said.pressure).abs();
+        self.bent = if off > BENT { self.bent + 1 } else { 0 };
     }
 
     /// The word of a number; None where it is not kept.
@@ -1086,7 +1112,8 @@ impl Way {
     /// under it: the next is told by what is said from here on.
     fn ended(&mut self) {
         self.stroke = None;
-        if self.order.astray >= TOO_MANY {
+        if self.order.astray >= TOO_MANY || self.bent >= TOO_MANY {
+            self.bent = 0;
             self.form = None;
             self.order = Order::default();
             self.since = 0;

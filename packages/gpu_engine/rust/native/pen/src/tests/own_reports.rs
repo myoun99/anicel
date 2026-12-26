@@ -32,6 +32,8 @@ pub(super) struct Driver {
     from: (f64, f64),
     /// How hard is on the glass.
     lands_at: f64,
+    /// How its user has the pen bent: hard, to this power.
+    bend: f64,
 }
 
 pub(super) const CINTIQ: Driver = Driver {
@@ -40,6 +42,7 @@ pub(super) const CINTIQ: Driver = Driver {
     per: (0.0241, 0.0240),
     from: (-2560.0, 300.0),
     lands_at: 1.0,
+    bend: 0.8,
 };
 
 /// How long there is between two reports, and from one to the driver's word.
@@ -88,8 +91,7 @@ impl Driver {
         let steps = |at: f64, step: f64| (at / step).round() * step;
         let (x, y) = (mean(self.place, |hand| hand.x)?, mean(self.place, |hand| hand.y)?);
         let hard = mean(self.pressure, |hand| hand.hard)?;
-        // Its user pressed the pen to be bent a little.
-        let pressure = (hard / 8191.0).powf(0.8);
+        let pressure = (hard / 8191.0).powf(self.bend);
         let at = (steps(self.from.0 + self.per.0 * x, 0.19), steps(self.from.1 + self.per.1 * y, 0.09));
         let (micros, down) = (nth as i64 * EVERY + WORD, hard >= self.lands_at);
         Some(Said { micros, at, pressure: if down { pressure } else { 0.0 }, down })
@@ -1313,6 +1315,46 @@ fn a_word_out_of_its_place_as_the_pen_lifts_lets_go_of_no_form() {
         played.says(&[said]);
     }
     assert_eq!((played.way.counts.by_reports, played.way.counts.lost), (1, 0));
+}
+
+// 🚨HOW HARD IS HARD IS ITS USER'S TO SET, between two runs as within one: a
+// form that has it otherwise is let go of, and the one found next has it so.
+#[test]
+fn a_pen_set_to_be_harder_is_found_again_after_the_stroke_that_showed_it() {
+    let mut played = Played::taught();
+    played.driver.bend = 1.6;
+    played.play(&draws(1, 90));
+    assert_eq!((played.way.counts.lost, played.way.counts.found), (1, 1));
+    played.play(&draws(3, 200));
+    assert_eq!((played.way.counts.lost, played.way.counts.found), (1, 2));
+    let from = played.nth;
+    let messages = played.play(&draws(1, 90));
+    let mut points = Played::strokes(&messages).remove(0);
+    points.dedup_by_key(|point| point.micros);
+    assert_eq!(points.len(), 90, "each report once");
+    for (point, hand) in points.iter().zip(&played.hands[from + 40..]) {
+        assert!((point.pressure - (hand.hard / 8191.0).powf(1.6)).abs() < 0.02, "{point:?} of {hand:?}");
+    }
+}
+
+// ⛔But not by a stroke harder than any it was found of, nor by a word now and
+// then.
+#[test]
+fn a_form_is_kept_through_pressures_it_never_saw() {
+    let light = |hand: Hand| Hand { hard: hand.hard / 2.0, ..hand };
+    let mut played = Played::new(CINTIQ);
+    played.play(&draws(3, 200).into_iter().map(light).collect::<Vec<_>>());
+    assert_eq!(played.way.counts.found, 1, "premise: of a light hand");
+    let from = played.nth;
+    played.hands.extend(draws(2, 200));
+    for nth in from..played.hands.len() {
+        played.report();
+        let mut said = played.driver.word(&played.hands, nth).expect("a word");
+        said.pressure = if said.down && nth % 15 == 0 { 0.9 } else { said.pressure };
+        played.says(&[said]);
+    }
+    let counts = played.way.counts;
+    assert_eq!((counts.found, counts.lost), (1, 0), "{counts:?}");
 }
 
 // …and looked for as soon as the first was, however long that took to find.
