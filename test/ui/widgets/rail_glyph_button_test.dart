@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/app_faces.dart';
 import '../../helpers/named_finders.dart';
 
@@ -688,7 +689,7 @@ void main() {
         'duration it goes and lets go', (tester) async {
       await pumpRail(tester);
       final bare = globalRoutes();
-      await tester.longPress(byName('rail-4'));
+      await longPress(tester, byName('rail-4'));
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('tip 4'), findsOneWidget);
 

@@ -1,9 +1,5 @@
 import 'package:flutter/gestures.dart'
-    show
-        PointerDeviceKind,
-        kLongPressTimeout,
-        kPrimaryMouseButton,
-        kSecondaryMouseButton;
+    show PointerDeviceKind, kPrimaryMouseButton, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -28,6 +24,7 @@ import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/timeline_host.dart';
@@ -486,7 +483,7 @@ void main() {
 
       for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
         final hand = await tester.startGesture(at, kind: kind);
-        await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+        await holdPastTheLongPress(tester);
         await tester.pump();
         expect(menuRows(tester), isEmpty, reason: '$kind');
         await hand.up();

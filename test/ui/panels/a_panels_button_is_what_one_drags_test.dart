@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/lifting_buttons.dart';
 import '../../helpers/rail_group_button.dart';
 
@@ -200,7 +201,7 @@ void main() {
     final names = [for (final tab in tabs(tester).tabs) tab.label].join(' · ');
 
     var hand = await tester.startGesture(tester.getCenter(button));
-    await tester.pump(const Duration(seconds: 1));
+    await holdPastTheLongPress(tester);
     expect(find.text(names), findsOneWidget, reason: '⛔premise');
     await hand.up();
     await tester.pumpAndSettle(const Duration(seconds: 2));
@@ -212,7 +213,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 50));
     await hand.moveBy(const Offset(-4, 0));
-    await tester.pump(const Duration(seconds: 1));
+    await holdPastTheLongPress(tester);
     expect(find.byType(DragChip), findsOneWidget, reason: '⛔premise');
     expect(find.text(names), findsNothing);
     await hand.up();

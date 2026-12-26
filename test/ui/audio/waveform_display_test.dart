@@ -26,6 +26,8 @@ import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
+import '../../helpers/a_hand_held.dart';
+
 /// One second of audio at half amplitude → 24 frames at 24 fps.
 final _peaks = AudioPeaks(
   bucketsPerSecond: 80,
@@ -105,7 +107,7 @@ void main() {
 
     // The row is wider than the viewport — press a visible spot near its
     // left edge instead of the (offscreen) center.
-    await tester.longPressAt(tester.getTopLeft(strip) + const Offset(30, 10));
+    await longPressAt(tester, tester.getTopLeft(strip) + const Offset(30, 10));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('audio-clip-menu-remove')),

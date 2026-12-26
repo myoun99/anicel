@@ -312,6 +312,8 @@ void main() {
       await tester.binding.delayed(
         kLongPressTimeout + const Duration(milliseconds: 50),
       );
+      // The frame that was on its way.
+      await tester.pump();
       await then(hand);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));

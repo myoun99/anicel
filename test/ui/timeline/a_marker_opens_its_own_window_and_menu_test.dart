@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/timeline/timeline_block_markers.dart'
     show BlockMarkerRibbonPainter;
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/timeline_host.dart';
 
 /// 🗣️I-202 (유저 2026-12-08): 「마커에 대한 조작 그냥 따로 변경. 우선 블록의
@@ -290,7 +291,7 @@ Future<void> _rightClick(WidgetTester tester, Offset at) async {
 /// down — beside the list, which stands clear of the hand.
 Future<void> _hold(WidgetTester tester, Offset at) async {
   final hand = await tester.startGesture(at, kind: PointerDeviceKind.touch);
-  await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+  await holdPastTheLongPress(tester);
   await tester.pump();
   await hand.up();
   await tester.pumpAndSettle();

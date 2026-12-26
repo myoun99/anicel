@@ -6,6 +6,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/app_icon_button_probe.dart';
 
 /// The app tooltip is ONE box that summons the window every tooltip in the
@@ -136,7 +137,7 @@ void main() {
       grid((i) => AppTooltip(message: 'tip $i', child: box(i))),
     );
     final bare = globalRoutes();
-    await tester.longPress(find.byKey(const ValueKey('box-5')));
+    await longPress(tester, find.byKey(const ValueKey('box-5')));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('tip 5'), findsOneWidget);
     expect(globalRoutes(), bare + 1);
@@ -158,7 +159,7 @@ void main() {
         ),
       ),
     );
-    await tester.longPress(find.byKey(const ValueKey('box-5')));
+    await longPress(tester, find.byKey(const ValueKey('box-5')));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('tip 5'), findsNothing);
 

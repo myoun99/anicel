@@ -1,11 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/gestures.dart'
-    show
-        PointerDeviceKind,
-        kDoubleTapMinTime,
-        kLongPressTimeout,
-        kSecondaryMouseButton;
+    show PointerDeviceKind, kDoubleTapMinTime, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +15,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/project_scratch_folder.dart' show deleteAfterSessionEnds;
 
@@ -926,7 +923,7 @@ Future<void> _rightClick(WidgetTester tester, Offset at) async {
 /// A finger held at [at] for the long-press time, then let go there.
 Future<void> _hold(WidgetTester tester, Offset at) async {
   final hand = await tester.startGesture(at, kind: PointerDeviceKind.touch);
-  await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+  await holdPastTheLongPress(tester);
   await tester.pump();
   await hand.up();
   await tester.pumpAndSettle();

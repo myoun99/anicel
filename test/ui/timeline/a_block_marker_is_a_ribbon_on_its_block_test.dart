@@ -2,11 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart'
-    show
-        PointerDeviceKind,
-        kLongPressTimeout,
-        kPressTimeout,
-        kSecondaryMouseButton;
+    show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/block_marker.dart';
@@ -38,6 +34,7 @@ import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart'
     show timelineRowWritingAcross;
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/raster_parity.dart';
 import 'timeline_frame_geometry_probe.dart';
 
@@ -465,7 +462,7 @@ void main() {
         'held',
         (tester, at) async {
           final gesture = await tester.startGesture(at);
-          await tester.pump(kLongPressTimeout + kPressTimeout);
+          await holdPastTheLongPress(tester);
           await gesture.up();
           await tester.pump(const Duration(milliseconds: 500));
         },

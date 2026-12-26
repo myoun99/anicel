@@ -47,6 +47,7 @@ import 'package:anicel/src/ui/timeline/timeline_frame_coordinate_policy.dart'
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart';
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/drawn_shapes.dart';
 import '../../helpers/scrollable_of.dart';
@@ -1356,7 +1357,7 @@ void main() {
       await tester.ensureVisible(_laneKey('rotation', 8));
       await tester.pumpAndSettle();
 
-      await tester.longPress(_laneKey('rotation', 8));
+      await longPress(tester, _laneKey('rotation', 8));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey<String>('lane-key-menu-delete')),
@@ -1803,7 +1804,7 @@ void main() {
       // edge — and the 문턱 is on that edge now. A marker under the
       // threshold is a fact about the sheet's height, not about what a
       // long-press does to a key, and this test is about the latter.
-      await tester.longPress(laneKey('rotation', 0));
+      await longPress(tester, laneKey('rotation', 0));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey<String>('lane-key-menu-delete')),

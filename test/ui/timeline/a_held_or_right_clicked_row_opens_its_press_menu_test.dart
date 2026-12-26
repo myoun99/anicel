@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/theme/ruler_marker_palette.dart'
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/a_row_by_its_name.dart';
 import '../../helpers/wait_window.dart' show theStepUnderWayLands;
 import '../../helpers/a_session_of_painted_rows.dart'
@@ -122,7 +123,7 @@ void main() {
       timelineCellCenter(tester, row, 2),
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump();
     expect(_menuRows(tester), isNotEmpty, reason: 'held, it opened');
     expect(session.frameRangeSelection.value, band);
@@ -178,9 +179,7 @@ void main() {
           kind: PointerDeviceKind.touch,
         );
         await hand.moveBy(const Offset(4, 0));
-        await tester.pump(
-          kLongPressTimeout + const Duration(milliseconds: 50),
-        );
+        await holdPastTheLongPress(tester);
         await tester.pump();
         expect(_menuRows(tester), isEmpty);
         await hand.up();
@@ -202,9 +201,7 @@ void main() {
           kind: PointerDeviceKind.touch,
         );
         await hand.moveBy(const Offset(3, 0));
-        await tester.pump(
-          kLongPressTimeout + const Duration(milliseconds: 50),
-        );
+        await holdPastTheLongPress(tester);
         await tester.pump();
         expect(_menuRows(tester), isNotEmpty);
         await hand.up();
@@ -275,7 +272,7 @@ void main() {
       lessThan(40),
       reason: '⛔전제: cell 6 still under the finger',
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump();
     expect(_menuRows(tester), isEmpty);
     await hand.up();
@@ -363,7 +360,7 @@ void main() {
       kind: PointerDeviceKind.touch,
     );
     await travelled.moveBy(const Offset(0, 30));
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump();
     expect(_menuRows(tester), isEmpty, reason: 'past a tap, no menu');
     await travelled.up();
@@ -373,7 +370,7 @@ void main() {
       timelineCellCenter(tester, row, 2),
       kind: PointerDeviceKind.mouse,
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump();
     expect(_menuRows(tester), isNotEmpty);
     await mouse.up();
@@ -613,7 +610,7 @@ void main() {
           timelineCellCenter(tester, session.activeLayerId!.value, 2),
           kind: PointerDeviceKind.stylus,
         );
-        await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+        await holdPastTheLongPress(tester);
         await tester.pump();
         await pen.up();
         await tester.pumpAndSettle();
@@ -665,7 +662,7 @@ void main() {
       tester.getCenter(find.named('timeline-layer-visibility-$row')),
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump();
     expect(_menuRows(tester), isEmpty);
     await hand.up();

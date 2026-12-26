@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/panels/panel_sill.dart' show PanelSettingsMenu;
 import 'package:anicel/src/ui/widgets/app_tooltip.dart' show SummonedTooltip;
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/panel_sill.dart';
 
 /// 🗣️the-shared-context-menu-spreads-to-more-panels (유저 2026-12-03: 「이
@@ -152,7 +153,7 @@ void main() {
       tester.getCenter(tab('paint')),
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump(const Duration(seconds: 1));
     expect(_menuLine(tester), isNotEmpty, reason: 'held, it opened');
     expect(SummonedTooltip.debugTarget, isNull, reason: 'no tooltip');
@@ -186,7 +187,7 @@ void main() {
       kind: PointerDeviceKind.touch,
     );
     await finger.moveBy(const Offset(9, 12));
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump(const Duration(seconds: 1));
     expect(_menuLine(tester), isEmpty, reason: '⛔premise: moved, no menu');
     expect(SummonedTooltip.debugTarget, isNull, reason: 'no tooltip');

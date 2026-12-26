@@ -78,6 +78,13 @@ void main() {
     return acts;
   }
 
+  /// The key down is held [more], and what came due meanwhile is asked for —
+  /// on the second frame after it (`onceTheHandIsHeard`).
+  Future<void> heldFor(WidgetTester tester, Duration more) async {
+    await tester.pump(more);
+    await tester.pump();
+  }
+
   /// Holds the key for [held], the OS repeating it every [osRepeat] where
   /// it does, and lets it go.
   Future<void> hold(
@@ -98,6 +105,7 @@ void main() {
         );
       }
     }
+    await tester.pump();
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
   }
 
@@ -107,16 +115,16 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
     expect(acts, [false], reason: 'the press acts at once');
-    await tester.pump(_unsaid.delay - const Duration(milliseconds: 1));
+    await heldFor(tester, _unsaid.delay - const Duration(milliseconds: 1));
     expect(acts, [false], reason: 'no repeat before the delay');
-    await tester.pump(const Duration(milliseconds: 1));
+    await heldFor(tester, const Duration(milliseconds: 1));
     expect(acts, [false, true], reason: 'the first repeat, at the delay');
-    await tester.pump(_unsaid.interval * 30);
+    await heldFor(tester, _unsaid.interval * 30);
     expect(acts.length, 32, reason: 'thirty more in thirty intervals');
     expect(acts.skip(1), everyElement(isTrue));
 
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
-    await tester.pump(_unsaid.delay * 4);
+    await heldFor(tester, _unsaid.delay * 4);
     expect(acts.length, 32, reason: 'let go, it repeats no more');
   });
 
@@ -128,14 +136,17 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
     await tester.binding.delayed(_unsaid.delay * 1.02);
+    // The frame that was on its way.
+    await tester.pump();
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
     await tester.pump();
     expect(acts, [false]);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
-    await tester.pump(_unsaid.delay);
+    await heldFor(tester, _unsaid.delay);
     expect(acts, [false, false, true], reason: '⛔전제: it repeats');
     await tester.binding.delayed(_unsaid.interval);
+    await tester.pump();
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
     await tester.pump();
     expect(acts.length, 3);
@@ -168,11 +179,11 @@ void main() {
       final acts = await pumpBound(tester);
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
-      await tester.pump(const Duration(milliseconds: 249));
+      await heldFor(tester, const Duration(milliseconds: 249));
       expect(acts, [false], reason: 'no repeat before the OS\'s delay');
-      await tester.pump(const Duration(milliseconds: 1));
+      await heldFor(tester, const Duration(milliseconds: 1));
       expect(acts, [false, true], reason: 'the first, at the OS\'s delay');
-      await tester.pump(const Duration(milliseconds: 500));
+      await heldFor(tester, const Duration(milliseconds: 500));
       expect(acts.length, 7, reason: 'five more, one every 100 ms');
 
       await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
@@ -187,7 +198,7 @@ void main() {
       final acts = await pumpBound(tester);
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
-      await tester.pump(const Duration(seconds: 2));
+      await heldFor(tester, const Duration(seconds: 2));
       expect(acts, [false]);
 
       await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
@@ -200,7 +211,7 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
-    await tester.pump(_unsaid.delay * 2);
+    await heldFor(tester, _unsaid.delay * 2);
 
     expect(acts, [false]);
   });
@@ -211,7 +222,7 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyQ);
-    await tester.pump(_unsaid.delay * 2);
+    await heldFor(tester, _unsaid.delay * 2);
     expect(acts, [false], reason: 'Q binds nothing: nothing repeats');
 
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyQ);
@@ -245,7 +256,7 @@ void main() {
     );
 
     expect(await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX), isFalse);
-    await tester.pump(_unsaid.delay * 2);
+    await heldFor(tester, _unsaid.delay * 2);
     expect(acts, isEmpty);
 
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
@@ -304,11 +315,11 @@ void main() {
       final acts = await pumpBound(tester, shortcuts: ctrlX);
 
       await holdUnderAPen(tester, LogicalKeyboardKey.keyX);
-      await tester.pump(_unsaid.delay + _unsaid.interval * 10);
+      await heldFor(tester, _unsaid.delay + _unsaid.interval * 10);
       expect(acts, [false, ...List.filled(11, true)]);
 
       windowsHoldsCtrl = false;
-      await tester.pump(_unsaid.interval * 10);
+      await heldFor(tester, _unsaid.interval * 10);
       expect(acts.length, 12, reason: 'a bare X presses nothing');
 
       await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
@@ -325,7 +336,7 @@ void main() {
         isTrue,
         reason: 'the OS\'s repeat it came before is said already',
       );
-      await tester.pump(_unsaid.delay + _unsaid.interval * 10);
+      await heldFor(tester, _unsaid.delay + _unsaid.interval * 10);
       expect(acts.length, 12);
 
       await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
@@ -346,7 +357,7 @@ void main() {
       );
 
       await holdUnderAPen(tester, LogicalKeyboardKey.keyX);
-      await tester.pump(_unsaid.delay);
+      await heldFor(tester, _unsaid.delay);
       expect(lines.last, endsWith('Key X (repeat) → undo (handled)'));
 
       await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
@@ -363,7 +374,7 @@ void main() {
       );
 
       await holdUnderAPen(tester, LogicalKeyboardKey.keyS);
-      await tester.pump(_unsaid.delay + _unsaid.interval * 10);
+      await heldFor(tester, _unsaid.delay + _unsaid.interval * 10);
       expect(acts.length, 12);
 
       await tester.sendKeyUpEvent(LogicalKeyboardKey.keyS);

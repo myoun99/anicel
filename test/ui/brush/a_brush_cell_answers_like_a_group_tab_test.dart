@@ -309,6 +309,8 @@ void main() {
         await walk(tester, gesture, const Offset(0, 40));
         await gesture.moveTo(tester.getCenter(tab('paint')));
         await tester.binding.delayed(const Duration(milliseconds: 400));
+        // The frame that was on its way.
+        await tester.pump();
         await gesture.moveTo(
           tester.getCenter(
             find.byKey(const ValueKey<String>('brush-preset-list')),

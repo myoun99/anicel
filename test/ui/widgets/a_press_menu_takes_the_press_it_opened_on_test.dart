@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/widgets/press_menu_region.dart';
 
+import '../../helpers/a_hand_held.dart';
+
 /// 🗣️I-188 (유저 2026-12-02): 「우클릭 말고도 길게누르기로도
 /// 통일작동하게」 — and the drawing: 「그 뒤 손을 떼도 아무것도 안 함」.
 /// [PressMenuRegion]'s own two promises, on a bare box with a tap and a drag
@@ -46,7 +48,7 @@ void main() {
       tester.getCenter(find.byType(GestureDetector)),
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     return hand;
   }
 
@@ -108,7 +110,7 @@ void main() {
       for (final move in moves) {
         await hand.moveBy(move);
       }
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await holdPastTheLongPress(tester);
       await hand.up();
       await tester.pump();
       return menus;
@@ -144,10 +146,11 @@ void main() {
         tester.getCenter(find.byType(GestureDetector)),
         kind: PointerDeviceKind.touch,
       );
-      // The clock rings, and no frame has come round.
+      // The clock rings, and the frame that was on its way runs.
       await tester.binding.delayed(
         kLongPressTimeout + const Duration(milliseconds: 50),
       );
+      await tester.pump();
       expect(menus, isEmpty);
       await then(hand);
       await tester.pump();
@@ -175,7 +178,7 @@ void main() {
       });
       expect(menus, isEmpty);
       // The second press has its own hold.
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await holdPastTheLongPress(tester);
       expect(menus, hasLength(1));
     });
 
@@ -206,7 +209,7 @@ void main() {
       ),
     );
     final held = await tester.startGesture(const Offset(50, 50));
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     expect(menus, isEmpty, reason: 'no hold opens it');
     await held.up();
 

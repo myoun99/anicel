@@ -23,6 +23,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_hand_held.dart';
+
 const long = 'A sentence far too long for the room it is given';
 
 void main() {
@@ -158,7 +160,7 @@ void main() {
       final press = await tester.startGesture(
         tester.getCenter(find.byType(EllipsisText)),
       );
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await holdPastTheLongPress(tester);
       await tester.pump(const Duration(milliseconds: 200));
       expect(SummonedTooltip.debugShownMessage, long);
       await press.up();
@@ -182,7 +184,7 @@ void main() {
       final press = await tester.startGesture(
         tester.getCenter(find.byType(EllipsisText)),
       );
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await holdPastTheLongPress(tester);
       await press.up();
       await tester.pump();
       expect(held, 1);
@@ -324,7 +326,7 @@ void main() {
       final press = await tester.startGesture(
         tester.getCenter(find.byType(VerticalWritingText)),
       );
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await holdPastTheLongPress(tester);
       await tester.pump(const Duration(milliseconds: 200));
       expect(SummonedTooltip.debugShownMessage, '가나다라마바사아자차');
       await press.up();

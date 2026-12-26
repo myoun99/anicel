@@ -1,7 +1,6 @@
 import 'dart:collection';
 
-import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kLongPressTimeout;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +19,7 @@ import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart'
 import 'package:anicel/src/ui/timeline_tab_host.dart' show TimelineTabHost;
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/timeline_host.dart';
 import 'timeline_row_chrome_probe.dart';
@@ -258,7 +258,7 @@ void main() {
         onTheBlock(tester, block, TimelineTabHost),
         kind: PointerDeviceKind.touch,
       );
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await holdPastTheLongPress(tester);
       await tester.pump();
       expect(
         find.byType(PopupMenuItem<PanelFlyoutItem>),
