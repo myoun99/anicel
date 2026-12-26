@@ -36,9 +36,11 @@
 
 use std::sync::Arc;
 
+use crate::device::gpu_engine_timed;
 use crate::kernels::blend::mode::NORMAL;
+use crate::kernels::composite::picture_cost::{gpu_of, took};
 use crate::kernels::composite::tests::{Rig, rig, surface_on, with_map};
-use crate::kernels::composite::{Outline, Plan, Step, TILE, TileAt, TileSet, WHOLE};
+use crate::kernels::composite::{Budget, Compiled, Composite, Outline, Plan, Step, TILE, TileAt, TileSet, WHOLE};
 use crate::kernels::fold::cost::{KINDS, timed};
 use crate::kernels::fold::tests::tile_of;
 use crate::kernels::shared::{ResampleMap, ResampleMode, words_buffer};
@@ -50,6 +52,8 @@ const SCREEN: (u32, u32) = (3584, 2560);
 const ZOOM: f64 = 0.63;
 /// The tiles a page holds.
 const PAGE_TILES: u32 = 256;
+/// The shows the GPU's own clock is read over ([`what_pages_a_plan_reads_none_of_cost`]).
+const SHOWS: usize = 15;
 const PAPER: u32 = 0xffff_ffff;
 
 /// The canvas's tiles the screen reads at [`ZOOM`], across and down.
@@ -65,8 +69,14 @@ fn row_of(words: impl Fn(u32) -> Option<Vec<u32>>) -> (Vec<wgpu::Buffer>, TileSe
 }
 
 /// [`row_of`] over a canvas of `columns` × `rows` tiles.
-pub(crate) fn row_over(
+pub(crate) fn row_over(canvas: (u32, u32), words: impl Fn(u32) -> Option<Vec<u32>>) -> (Vec<wgpu::Buffer>, TileSet) {
+    row_on(canvas, PAGE_TILES, words)
+}
+
+/// [`row_over`] on pages of `a_page` tiles.
+fn row_on(
     (columns, rows): (u32, u32),
+    a_page: u32,
     words: impl Fn(u32) -> Option<Vec<u32>>,
 ) -> (Vec<wgpu::Buffer>, TileSet) {
     let engine = rig().engine;
@@ -74,7 +84,7 @@ pub(crate) fn row_over(
     let tiles = (0..columns * rows)
         .map(|at| {
             let words = words(at)?;
-            let (page, slot) = (at / PAGE_TILES, at % PAGE_TILES);
+            let (page, slot) = (at / a_page, at % a_page);
             if pages.len() <= page as usize {
                 pages.push(Vec::new());
             }
@@ -147,4 +157,93 @@ fn two_painted() -> (Vec<wgpu::Buffer>, Vec<TileSet>) {
     Arc::make_mut(&mut second.tiles).iter_mut().flatten().for_each(|tile| tile.page += after);
     pages.extend(more);
     (pages, vec![first, second])
+}
+
+/// 🔬What binding more pages than a plan reads costs (`Compiled::by_steps`)
+/// — by name, in release, on the machine asked about:
+///
+/// `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_pages_a_plan_reads_none_of_cost`
+///
+/// The screen drawn whole off one painted row, its tiles on 3, 5 and 9
+/// pages, by a pass that binds as many, by the step's and by the widest —
+/// read bilinear at × 0.8, a tent at [`ZOOM`], and as it is at × 1. The
+/// GPU's own clock over a show, where the device has one, beside the wall's.
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_pages_a_plan_reads_none_of_cost() {
+    let engine = rig().engine;
+    let composite = Composite::new(engine).expect("compile the composite");
+    composite.paced(engine).expect("the pace");
+    let info = engine.adapter.get_info();
+    let (width, height) = SCREEN;
+    println!("pages cost: {} ({:?}), {width} × {height}", info.name, info.backend);
+    let camera = |zoom: f64, mode| {
+        let inverse = [1.0 / zoom, 0.0, 0.0, 0.0, 1.0 / zoom, 0.0, 0.0, 0.0, 1.0];
+        ResampleMap::new(inverse, 1.0, mode, width, height).expect("a camera lands")
+    };
+    let ways = [
+        ("bilinear at × 0.8", camera(0.8, ResampleMode::Bilinear)),
+        ("the tent at × 0.63", camera(ZOOM, ResampleMode::Blend)),
+        ("as it is", camera(1.0, ResampleMode::Bilinear)),
+    ];
+    let surface = surface_on(engine, SCREEN, wgpu::TextureFormat::Rgba8Unorm);
+    let paper = Step::Solid { colour: PAPER, rect: [0, 0, width as i32, height as i32] };
+    let painted = KINDS.iter().find(|kind| kind.name == "painted").expect("the painted kind");
+    let widest = composite.pages.per_pass();
+    // SAFETY: the engine is live.
+    unsafe { gpu_engine_timed(engine, true) };
+    // The first round lets the device's clock come up and is not said.
+    for said in [false, true] {
+        for on in [3, 5, 9].into_iter().filter(|&on| on <= widest) {
+            let (columns, rows) = canvas_tiles();
+            let a_page = (columns * rows).div_ceil(on as u32);
+            let row = |at| Some(tile_of(at, |block| painted.count(at, block)));
+            let (pages, set) = row_on((columns, rows), a_page, row);
+            assert_eq!(pages.len(), on, "⛔premise");
+            let sets = [set];
+            for (way, map) in ways {
+                let steps = [paper, with_map(0, map, WHOLE, NORMAL)];
+                let plan = Plan {
+                    pages: &pages,
+                    sets: &sets,
+                    keys: &[],
+                    matrices: &[],
+                    chains: &[],
+                    steps: &steps,
+                    mask: None,
+                    stamps: None,
+                    variant: 0,
+                };
+                let show = |by: Option<Compiled>| {
+                    let budget = Budget { by, ..composite.widest() };
+                    composite.show(engine, &plan, &surface, [0, 0, width, height], budget).expect("show");
+                };
+                show(None);
+                composite.settle();
+                let its_own = *composite.passes.asked_by_plans().last().expect("a pass asked for");
+                let mut binds = vec![on, its_own.pages, widest];
+                binds.dedup();
+                for pages in binds {
+                    let by = Compiled { pages, ..its_own };
+                    if composite.passes.asked(by).1 {
+                        composite.apart.begin(engine);
+                    }
+                    composite.settle();
+                    let [wall] = timed([&mut || show(Some(by))]);
+                    let _ = took(engine);
+                    for _ in 0..SHOWS {
+                        show(Some(by));
+                        engine.wait().expect("wait for the GPU");
+                    }
+                    let gpu = gpu_of(&took(engine)).0 / SHOWS as f64;
+                    if said {
+                        let pass = format!("{way:<20} on {on} pages, a pass of {pages:>2}");
+                        println!("pages cost: {pass}: gpu {gpu:6.2} ms · wall {wall:6.2} ms");
+                    }
+                }
+            }
+        }
+    }
+    // SAFETY: as above.
+    unsafe { gpu_engine_timed(engine, false) };
 }
