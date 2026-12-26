@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_instruction.dart'
     show InstructionEvent;
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
@@ -19,6 +20,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart';
+import 'package:anicel/src/ui/conte/conte_book_page.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
@@ -209,6 +211,75 @@ void main() {
     expect(washOn(tester, 3), endsOf(pages, 3, '8'));
   });
 
+  /// The middle of [place], a rect of page [pageIndex]'s paper, on the
+  /// screen.
+  Offset onScreen(WidgetTester tester, int pageIndex, Rect place) {
+    final page = find.byKey(ValueKey<String>('conte-page-$pageIndex'));
+    final at = tester
+        .widget<ConteBookPage>(page)
+        .views
+        .shown
+        .canvasToViewport(CanvasPoint(x: place.center.dx, y: place.center.dy));
+    return tester.getTopLeft(page) + Offset(at.x, at.y);
+  }
+
+  // F-753 (유저 2026-12-26): 「컷 번호 써져있는 칸 눌러도 해당컷으로
+  // 이동하게. 그림칸 눌러서 이동하는거랑 법/규칙 통일」 · -Q1 「시간 칸도
+  // 간다」.
+  for (final (column, end) in const [('number', 0), ('seconds', 1)]) {
+    testWidgets('🎯a press on a cut\'s $column goes to the cut, as one on its '
+        'picture does — and one that drags pans the paper', (tester) async {
+      final (session, pages) = await pump(tester);
+      Offset printed(String cutId) =>
+          onScreen(tester, 2, endsOf(pages, 2, cutId)[end]);
+      Rect picture(String cutId) =>
+          pages[2].cells.firstWhere((cell) => cell.cutId == cutId).pictureRect;
+
+      await tester.tapAt(printed('3'));
+      await tester.pumpAndSettle();
+      final byPrint = (session.activeCutId, session.currentFrameIndex);
+      final row = session.activeLayerId;
+      expect(byPrint, (const CutId('3'), 0));
+      expect(washOn(tester, 2), endsOf(pages, 2, '3'));
+
+      session.selectCut(const CutId('1'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(onScreen(tester, 2, picture('3')));
+      await tester.pumpAndSettle();
+      expect((session.activeCutId, session.currentFrameIndex), byPrint);
+      expect(session.activeLayerId, row, reason: 'on the same row');
+
+      final before = printed('4');
+      await tester.dragFrom(before, const Offset(0, -120));
+      await tester.pumpAndSettle();
+      expect(session.activeCutId, const CutId('3'), reason: 'no press');
+      expect(printed('4'), isNot(before), reason: 'the paper went along');
+    });
+  }
+
+  testWidgets('the words\' column takes no such press (F-753-Q1 = a)', (
+    tester,
+  ) async {
+    final (session, pages) = await pump(tester);
+    final metrics = pages[2].metrics;
+    final [_, seconds] = endsOf(pages, 2, '3');
+
+    await tester.tapAt(
+      onScreen(
+        tester,
+        2,
+        Rect.fromLTRB(
+          metrics.dialogueLeft,
+          seconds.top,
+          metrics.timeLeft,
+          seconds.bottom,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(session.activeCutId, const CutId('1'));
+  });
+
   /// Cuts `1` and `2` of 24 frames joined by an O.L of 12 on frames
   /// 18–29: `2` runs six frames of its own before its start, and its
   /// conte — two cells of 12 — begins there (F-227).
@@ -291,24 +362,22 @@ void main() {
       reason: '⛔전제: back on the first cell',
     );
 
-    // A press on the second cell's picture — the tap layer lays the
-    // page's cells last first.
-    await tester.tap(
-      find
-          .descendant(
-            of: find.byKey(const ValueKey<String>('conte-page-2')),
-            matching: find.descendant(
-              of: find.byKey(const ValueKey<String>('conte-cell-tap-layer')),
-              matching: find.byType(GestureDetector),
-            ),
-          )
-          .first,
-    );
-    await tester.pumpAndSettle();
+    // A press on the second cell's picture, and one on either column beside
+    // a cell (F-753).
+    for (final (cell, place, frame) in [
+      (cells.last, cells.last.pictureRect, 18),
+      for (final end in [0, 1]) ...[
+        (cells.first, endsOfCell(cells.first, pages[2].metrics)[end], 6),
+        (cells.last, endsOfCell(cells.last, pages[2].metrics)[end], 18),
+      ],
+    ]) {
+      await tester.tapAt(onScreen(tester, 2, place));
+      await tester.pumpAndSettle();
 
-    // The conte's 12 is its own 18 — where the press lands, on that cell.
-    expect(session.cutUnderPlayhead.resolve()?.localFrame, 18);
-    expect(washOn(tester, 2), endsOfCell(cells.last, pages[2].metrics));
+      // The conte's 12 is its own 18 — where the press lands, on that cell.
+      expect(session.cutUnderPlayhead.resolve()?.localFrame, frame);
+      expect(washOn(tester, 2), endsOfCell(cell, pages[2].metrics));
+    }
   });
 
   // D7-2-Q4 (유저 2026-12-19): 「눈금자가 캔버스를 따라간다」.

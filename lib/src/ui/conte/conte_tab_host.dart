@@ -672,12 +672,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
     if (at == null || at.page != page.pageIndex) {
       return const [];
     }
-    final metrics = page.metrics;
-    final band = at.cell.rowBandRect(metrics);
-    return [
-      Rect.fromLTRB(band.left, band.top, metrics.cutColumnRight, band.bottom),
-      Rect.fromLTRB(metrics.timeLeft, band.top, band.right, band.bottom),
-    ];
+    final (:cut, :time) = at.cell.rowEnds(page.metrics);
+    return [cut, time];
   }
 
   Widget _canvasPanel(
