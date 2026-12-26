@@ -96,6 +96,9 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 
 - Un dessin déplacé ou copié pendant un enregistrement n'est plus perdu. Si le fichier entier était en train d'être réécrit, le dessin pouvait être perdu et plus aucun enregistrement n'aboutissait.
 - Un trait tracé juste après être passé à une autre image ou à un autre plan n'est plus oublié à l'enregistrement. Si vous enregistriez avant que l'écran ait suivi, le trait pouvait manquer dans le fichier, sans aucun avertissement.
+- Dessiner rapidement juste après être passé à une autre image n'interrompt plus le trait.
+- Sur un téléphone tenu à la verticale, vous pouvez maintenant fermer un projet quand plusieurs sont ouverts. Chaque ligne de la liste des projets a son bouton de fermeture.
+- L'écran ne saccade plus quand vous importez un PSD fusionné. Un PSD dont des dessins sont cachés par un masque donne aussi un fichier de projet plus petit qu'avant.
 - Quand le fichier d'un projet a disparu et que l'enregistrement échoue à la fermeture, la fenêtre reste ouverte. Elle se fermait alors que rien n'avait été enregistré.
 - L'écran ne se fige plus avec un projet placé dans un dossier synchronisé. Il pouvait se figer deux à cinq secondes quand vous dessiniez ou feuilletiez les images, au début d'un enregistrement ou un peu après, pendant que l'application de synchronisation lisait le fichier du projet.
 - Changer un réglage, un pinceau ou un panneau n'attend plus le disque. Avec un disque lent, l'écran pouvait se figer un instant.
