@@ -1,17 +1,14 @@
-//! The laws that work in light — a glass, and a vibrance — on a real GPU,
-//! checked against what is worked out by hand from glass.wgsl's and
-//! vibrance.wgsl's heads and against the ledger — never against a CPU copy
-//! of a formula (`kernels/mod.rs` has why; those the app's eyedropper keeps
-//! are held against these kernels on the app's side). The light is the
-//! app's to make; this one is a square, whose root a hand can take.
+//! The law that works in light, a glass, on a real GPU, checked against what
+//! is worked out by hand from glass.wgsl's head and against the ledger —
+//! never against a CPU copy of a formula (`kernels/mod.rs` has why; the one
+//! the app's eyedropper keeps is held against this kernel on the app's
+//! side). The light is the app's to make; this one is a square, whose root a
+//! hand can take.
 
 use std::sync::OnceLock;
 
 use super::tests::{Pixel, hashed, law, pinned, through_table};
-use super::{
-    GLASS_WGSL, GLASS_WORDS, HEXCONE_WGSL, LIGHT_WORDS, LINEAR_WGSL, VIBRANCE_WGSL, VIBRANCE_WORDS, glass_words,
-    vibrance_words,
-};
+use super::{GLASS_WGSL, GLASS_WORDS, LIGHT_WORDS, LINEAR_WGSL, glass_words};
 
 use crate::testing::assert_pinned;
 
@@ -134,99 +131,9 @@ fn a_glass_is_of_light_that_rises() {
     assert!(past(GLASS_WORDS + 256, (1 << 24) + 1), "past one");
 }
 
-/// Each pixel through its vibrance and its saturation on the GPU.
-fn livened(cases: &[([u32; VIBRANCE_WORDS], Pixel)]) -> Vec<Pixel> {
-    static LAW: OnceLock<wgpu::ComputePipeline> = OnceLock::new();
-    let law =
-        LAW.get_or_init(|| law("vibrance_16(pixel)", VIBRANCE_WORDS, &[HEXCONE_WGSL, LINEAR_WGSL, VIBRANCE_WGSL]));
-    for (words, _) in cases {
-        assert!(vibrance_words(named(words)).is_some(), "a vibrance in range");
-    }
-    through_table(law, &squares(), cases)
-}
-
-const fn moved(vibrance: i32, saturation: i32) -> [u32; VIBRANCE_WORDS] {
-    [vibrance as u32, saturation as u32]
-}
-
-fn live(words: [u32; VIBRANCE_WORDS], colour: [u32; 3]) -> [u32; 3] {
-    let [r, g, b] = colour;
-    let [r, g, b, a] = livened(&[(words, [r, g, b, 300])])[0];
-    assert_eq!(a, 300);
-    [r, g, b]
-}
-
+/// Glasses over a hashed picture: the ledger's.
 #[test]
-fn a_colour_nothing_moves_is_itself() {
-    let cases: Vec<_> = hashed(1 << 14).map(|pixel| (moved(0, 0), pixel)).collect();
-    for ((_, was), is) in cases.iter().zip(livened(&cases)) {
-        assert_eq!(is, *was);
-    }
-}
-
-/// A saturation's grey is .288 of the red light and .712 of the green, and
-/// none of the blue: 141.42 places are of twice the light of 100.
-#[test]
-fn a_saturation_moves_a_colour_from_its_grey() {
-    assert_eq!(live(moved(0, -ONE), [at(100), at(100), 0]), [at(100); 3]);
-    assert_eq!(live(moved(0, -ONE), [0, 0, at(100)]), [0; 3]);
-    assert_eq!(live(moved(0, ONE), [0, 0, at(100)]), [0, 0, at(141) + 108 - 1]);
-    // From a grey's light of 2^24 · .288: past white, and past black.
-    assert_eq!(live(moved(0, ONE), [FULL, 0, 0]), [FULL, 0, 0]);
-}
-
-/// A colour as strong as it goes is made no stronger, and by the whole of a
-/// vibrance the other way it loses a quarter of its strength: a red's green
-/// and blue then have a quarter of its light, half its value.
-#[test]
-fn a_vibrance_moves_the_weak_and_leaves_the_strong() {
-    let red = [at(100), 0, 0];
-    assert_eq!(live(moved(ONE, 0), red), red);
-    assert_eq!(live(moved(-ONE, 0), red), [at(100), at(50), at(50)]);
-    let grey = [at(100); 3];
-    for way in [ONE, -ONE] {
-        assert_eq!(live(moved(way, 0), grey), grey);
-        assert_eq!(live(moved(way, 0), [0; 3]), [0; 3]);
-    }
-}
-
-/// How much farther apart a vibrance leaves the channels of a weak colour,
-/// its highest 100 places up and the two others at 90, `turned` so many
-/// channels round from red.
-fn apart(by: i32, turned: usize, high: u32, low: u32) -> i32 {
-    let mut colour = [at(low); 3];
-    colour[turned] = at(high);
-    let made = live(moved(by, 0), colour);
-    let least = made[(turned + 1) % 3];
-    (made[turned] as i32 - least as i32) - (high - low) as i32 * 256
-}
-
-#[test]
-fn a_skin_and_the_dark_are_moved_less() {
-    let (red, green, blue) = (apart(ONE / 2, 0, 100, 90), apart(ONE / 2, 1, 100, 90), apart(ONE / 2, 2, 100, 90));
-    assert!(green == blue && red > 0 && red * 3 < green * 2, "{red} {green} {blue}");
-    let (dark, light) = (apart(ONE, 2, 10, 9), apart(ONE, 2, 100, 90));
-    assert!(dark > 0 && dark * 10 < light, "{dark} {light}");
-    assert!(apart(-ONE, 0, 100, 90) < 0 && apart(-ONE, 0, 100, 90) == apart(-ONE, 1, 100, 90));
-}
-
-#[test]
-fn a_vibrance_goes_no_farther_than_the_whole_way() {
-    let good = named(&moved(ONE, -ONE));
-    assert!(vibrance_words(good).is_some());
-    for (word, is) in [(0, ONE as u32 + 1), (1, (-ONE - 1) as u32), (VIBRANCE_WORDS + 1, 0)] {
-        let mut words = good;
-        words[word] = is;
-        assert!(vibrance_words(words).is_none(), "word {word}");
-    }
-}
-
-/// Glasses and vibrances over a hashed picture: the ledger's.
-#[test]
-fn every_device_runs_the_pinned_laws_in_light() {
+fn every_device_runs_the_pinned_glasses() {
     let warm = [60000, 9000, -2000, 3000, 40000, 1000, -500, 2500, 20000];
-    let glasses = [glass(warm, false), glass(warm, true)];
-    assert_pinned("effects/glass", &pinned(&glasses, glassed));
-    let ways = [moved(40000, 0), moved(-50000, 0), moved(30000, 20000), moved(0, -25000)];
-    assert_pinned("effects/vibrance", &pinned(&ways, livened));
+    assert_pinned("effects/glass", &pinned(&[glass(warm, false), glass(warm, true)], glassed));
 }

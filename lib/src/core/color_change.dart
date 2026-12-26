@@ -1,6 +1,7 @@
 /// A COLOUR CHANGED WHERE IT IS CHOSEN — fx Change Color, Change to Color and
-/// Leave Color as one pixel's law: how much of a colour is chosen, what it is
-/// made, and the two mixed by how much.
+/// Leave Color as one pixel's law, and Color Balance (HLS), which chooses
+/// them all: how much of a colour is chosen, what it is made, and the two
+/// mixed by how much.
 ///
 /// It chooses and moves in OKLab (`oklab.dart`), where what looks alike lies
 /// near: a turn changes a colour's hue and leaves it as light and as strong
@@ -105,6 +106,22 @@ final class ColorChange implements PixelLaw {
       ],
     );
   }
+
+  /// Color Balance (HLS): every colour turned, lightened and strengthened as
+  /// [ColorChange.by] does the ones it chooses.
+  factory ColorChange.ofAll({
+    required double hueDegrees,
+    required double lightness,
+    required double saturation,
+  }) => ColorChange.by(
+    chosen: 0xFF000000,
+    choice: ColorChoice.rgb,
+    tolerance: 1,
+    softness: 0,
+    hueDegrees: hueDegrees,
+    lightness: lightness,
+    saturation: saturation,
+  );
 
   /// Leave Color: the colours like [kept] as they are, every other [amount]
   /// of the way — all of it at 1 — to the grey that looks as light.
@@ -211,7 +228,7 @@ final class ColorChange implements PixelLaw {
     final near = _near(oklabOf(colour));
     return switch (choice) {
       ColorChoice.rgb => colour,
-      ColorChoice.hue => _hueOf(near, _apart(near.red, near.yellow)),
+      ColorChoice.hue => _hueOf(near, oklabApart(near.red, near.yellow)),
       ColorChoice.chroma => [near.red, near.yellow],
     };
   }
@@ -220,7 +237,7 @@ final class ColorChange implements PixelLaw {
   /// its lightness.
   static List<int> _byThreeOf(Oklab at) {
     final near = _near(at);
-    final strong = _apart(near.red, near.yellow);
+    final strong = oklabApart(near.red, near.yellow);
     return [..._hueOf(near, strong), strong, near.light];
   }
 
@@ -250,12 +267,6 @@ final class ColorChange implements PixelLaw {
   static int _acrossOf(double share) =>
       (2 * _round * alikeSin(share * math.pi / 2)).round();
 
-  /// How far apart two lie, so far one way and the other.
-  static int _apart(int x, int y) => math.sqrt(x * x + y * y).round();
-
-  /// How far from the greys what lies [at] does, taken of the halves as the
-  /// engine's words hold them.
-  static int _strengthOf(Oklab at) => 2 * _apart(at.red >> 1, at.yellow >> 1);
 
   /// Where round the greys what lies [at], [strong] far from them, does.
   static List<int> _hueOf(Oklab at, int strong) {
@@ -272,7 +283,7 @@ final class ColorChange implements PixelLaw {
   /// [at]'s hue as the way of it, 2^16 long — none, of a colour too weak to
   /// have one.
   static List<int> _wayOf(Oklab at) {
-    final strong = _strengthOf(at);
+    final strong = oklabChroma(at);
     return strong < 4 * _justSeen
         ? const [0, 0]
         : [
@@ -340,7 +351,7 @@ final class ColorChange implements PixelLaw {
     final choice = _told[0] & _choice;
     if (choice == ColorChoice.chroma.index) {
       final near = _near(at);
-      return _apart(near.red - _told[1], near.yellow - _told[2]);
+      return oklabApart(near.red - _told[1], near.yellow - _told[2]);
     }
     if (choice == ColorChoice.rgb.index) {
       return _rootOfSquares([
@@ -349,7 +360,7 @@ final class ColorChange implements PixelLaw {
       ]);
     }
     final [x, y, strong, light] = _byThreeOf(at);
-    final across = _apart(x - _told[1], y - _told[2]);
+    final across = oklabApart(x - _told[1], y - _told[2]);
     return choice == ColorChoice.hue.index
         ? across
         : _farByThree([
@@ -392,7 +403,7 @@ final class ColorChange implements PixelLaw {
   Oklab _made(Oklab at) {
     final [cos, sin, red, yellow, toRed, toYellow, light, lighter] = _told
         .sublist(10);
-    final strong = _strengthOf(at);
+    final strong = oklabChroma(at);
     return (
       light: (oklabPart(at.light, light) + lighter).clamp(0, oklabOne),
       red:

@@ -1,28 +1,37 @@
-/// A COLOUR MADE STRONGER WHERE IT IS WEAK — After Effects' Vibrance, and
-/// the Saturation it has beside it, laid after.
+/// A COLOUR MADE STRONGER WHERE IT IS WEAK — fx Vibrance, and the Saturation
+/// beside it, which makes every one so: in OKLab (`oklab.dart`), so each
+/// stays as light as it looks and of its own hue.
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-23, 32,768 colours a case, on
-/// eleven-colour-effects-join-the-fx-list), its figures what those came to:
-/// in light, a skin's hues are moved less, and a colour the less the
-/// stronger or the darker it is.
+/// How weak one is goes by OKLab's chroma, none of it left to go at 0.4 —
+/// 100 % of one in CSS Color 4's `oklch()`. A skin's hues are moved less: the
+/// nearer a colour's is to the line the skins of every people lie by, the I
+/// axis of NTSC's YIQ (47 CFR §73.682), which leaves a middle grey at 55° in
+/// OKLab.
+///
+/// ↩️In light, by curves After Effects 2027 was read to have (2026-12-23),
+/// till 2026-12-26 (유저: our own, on published formulas — card
+/// effects-made-our-own-way): a blue all its colour was taken out of was
+/// black.
+///
+/// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `vibrance.wgsl`, from
+/// the same [Vibrance.words] (`double_hexcone.dart` has why).
 library;
 
-import 'double_hexcone.dart';
-import 'light_table.dart';
+import 'double_hexcone.dart' show partOf, shareOf, wholeShare;
+import 'oklab.dart';
 import 'pixel_law.dart';
 
 final class Vibrance implements PixelLaw {
-  /// Each −1…1.
+  /// Each −1…1: at one a colour with next to none of it has twice as much,
+  /// at minus one none.
   factory Vibrance({required double vibrance, required double saturation}) =>
       Vibrance._([
         (vibrance * wholeShare).round(),
         (saturation * wholeShare).round(),
-        ..._light.words,
+        ...oklabWords,
       ]);
 
   Vibrance._(this.words);
-
-  static final LightTable _light = LightTable.srgb;
 
   /// Whether it is no change.
   bool get changesNothing => words[0] == 0 && words[1] == 0;
@@ -33,96 +42,38 @@ final class Vibrance implements PixelLaw {
   @override
   PixelLawKind get kind => PixelLawKind.vibrance;
 
+  /// How red and how yellow a skin is, for how strong: 55° round.
+  static const (int, int) _skin = (37590, 53684);
+
   @override
   WideColour through(int red, int green, int blue) {
-    final [r, g, b] = _saturated(
-      _vibrant([
-        for (final channel in [red, green, blue]) _light.lightOf(channel),
-      ], words[0]),
-      words[1],
+    final at = oklabOf([red, green, blue]);
+    final strong = oklabChroma(at);
+    // 0.4 of 2^18 is 2^16 of eight fifths.
+    final share = strong * 5 >> 3;
+    final weak = share < wholeShare ? wholeShare - share : 0;
+    final way = partOf(partOf(weak, _held(at, strong)), words[0].abs());
+    final by = partOf(
+      wholeShare + (words[0] < 0 ? -way : way),
+      wholeShare + words[1],
     );
-    return (
-      red: _light.valueOf(r),
-      green: _light.valueOf(g),
-      blue: _light.valueOf(b),
-    );
+    final [r, g, b] = oklabColour((
+      light: at.light,
+      red: oklabPart(at.red, by),
+      yellow: oklabPart(at.yellow, by),
+    ));
+    return (red: r, green: g, blue: b);
+  }
+
+  /// How much of its way a colour [strong] goes: half, of a skin's hue, and
+  /// the more the farther it is from one, by the fourth power of the cosine.
+  static int _held(Oklab at, int strong) {
+    final along =
+        oklabPart(at.red, _skin.$1) + oklabPart(at.yellow, _skin.$2);
+    final near = along <= 0 || strong == 0
+        ? 0
+        : shareOf(along < strong ? along : strong, strong);
+    final square = partOf(near, near);
+    return wholeShare - (partOf(square, square) >> 1);
   }
 }
-
-List<int> _vibrant(List<int> light, int by) {
-  final most = light.reduce((a, b) => a > b ? a : b);
-  final least = light.reduce((a, b) => a < b ? a : b);
-  if (by == 0 || most == least) {
-    return light;
-  }
-  final strong = shareOf(most - least, most);
-  final weak = wholeShare - strong;
-  // What there is to do by how light it is: none at black, all from a
-  // sixteenth of the light on.
-  final lit = most >> 4 < wholeShare ? most >> 4 : wholeShare;
-  final deep = partOf(lit, 2 * wholeShare - lit);
-  final spread = wholeShare - partOf(strong, weak);
-  final bends = partOf(
-    partOf(wholeShare - (most >> 8), wholeShare - partOf(spread, spread)),
-    deep,
-  );
-  final int saturation;
-  final int brighter;
-  if (by < 0) {
-    final held = partOf(deep, partOf(strong, wholeShare + strong) >> 1);
-    saturation = partOf(
-      partOf(strong, wholeShare - (-by >> 2)),
-      wholeShare - partOf(-by, wholeShare - held),
-    );
-    brighter = -partOf(bends, -by);
-  } else {
-    final skin = partOf(
-      _skin(hlsOf(light).hue),
-      wholeShare - partOf(strong, strong),
-    );
-    final way = partOf(by, wholeShare - partOf(skin, wholeShare - by));
-    final room = partOf(
-      partOf(partOf(way, _fiveSixths), partOf(weak, wholeShare - (least >> 8))),
-      partOf(deep, wholeShare - partOf(skin, _skinHolds)),
-    );
-    final whole = wholeShare - room;
-    saturation = shareOf(strong < whole ? strong : whole, whole);
-    brighter = partOf(bends, way) >> 2;
-  }
-  final top = lightPart(most, wholeShare + brighter);
-  return [
-    for (final channel in light)
-      lightPart(
-        top,
-        wholeShare - partOf(shareOf(most - channel, most - least), saturation),
-      ),
-  ];
-}
-
-/// 5/6 of 2^16, and .485.
-const int _fiveSixths = 54613;
-const int _skinHolds = 31785;
-
-/// How much of a skin's [hue] is: whole from red to 30 degrees, none from 45
-/// on, and from 300 on more again.
-int _skin(int hue) => hue <= 1 << 15
-    ? wholeShare
-    : hue < 3 << 14
-    ? ((3 << 14) - hue) << 2
-    : hue <= 5 << 16
-    ? 0
-    : hue - (5 << 16);
-
-List<int> _saturated(List<int> light, int by) {
-  final grey = lightPart(light[0], 18874) + lightPart(light[1], 46662);
-  return [
-    for (final channel in light)
-      _noLess(
-        channel < grey
-            ? grey - lightPart(grey - channel, wholeShare + by)
-            : grey + lightPart(channel - grey, wholeShare + by),
-      ),
-  ];
-}
-
-int _noLess(int light) => light < 0 ? 0 : light;

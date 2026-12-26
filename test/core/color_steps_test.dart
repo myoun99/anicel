@@ -35,16 +35,16 @@ void main() {
   });
 
   test('a posterize puts each channel on the step its share falls in, one '
-      'where two meet as After Effects does', () {
+      'where two meet on the upper', () {
     expect(ColorSteps.posterize(7).words, [1, 7]);
     expect([
       for (final levels in [1, 300]) ColorSteps.posterize(levels).words[1],
     ], [2, 255]);
     final three = ColorSteps.posterize(3);
-    expect(through(three, [21844, 21845, 43690]), [0, 32768, 32768]);
-    expect(through(three, [43700, 65535, 0]), [65535, 65535, 0]);
+    expect(through(three, [21844, 21845, 43689]), [0, 32768, 32768]);
+    expect(through(three, [43690, 65535, 0]), [65535, 65535, 0]);
     expect(
-      through(ColorSteps.posterize(2), [32766, 32767, 20000]),
+      through(ColorSteps.posterize(2), [32767, 32768, 20000]),
       [0, 65535, 0],
     );
   });

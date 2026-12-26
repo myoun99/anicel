@@ -1,6 +1,6 @@
 /// EACH CHANNEL THROUGH A TABLE OF ITS OWN — a colour effect whose every
-/// channel is answered by that channel alone: After Effects' Levels, and
-/// those `channel_curves.dart` bends a channel by.
+/// channel is answered by that channel alone: fx Levels, and those
+/// `channel_curves.dart` bends a channel by.
 ///
 /// 🚨INTEGERS ALONE FROM THE TABLES ON, STEP FOR STEP WITH THE ENGINE'S
 /// `tables.wgsl`: the engine reads them over a picture and this over the
@@ -17,10 +17,6 @@ import 'pixel_law.dart';
 /// One channel's levels, each a share of all there is, 0…1: what is in from
 /// [inputBlack] to [inputWhite] spread over all of it, bent by [gamma], and
 /// put from [outputBlack] to [outputWhite].
-///
-/// 🔬Read off After Effects 2027 (관제 2026-12-22, 32,768 colours through
-/// six cases, on the-fx-list-grows-on-its-laid-floor): 2.2 of 65535 apart at
-/// most, an input turned over and a half-clear colour too.
 final class ChannelLevels {
   const ChannelLevels({
     this.inputBlack = 0,
@@ -78,13 +74,10 @@ final class ChannelTables {
   ChannelTables.ofAlpha(this._alpha)
     : _colours = const [_asItIs, _asItIs, _asItIs];
 
-  /// After Effects' Levels, each channel's own, and [all]'s over what red's,
-  /// green's and blue's put.
-  ///
-  /// 🔬Its order, read off After Effects 2027 (관제 2026-12-23, on
-  /// levels-shadow-and-choker-join-the-fx-list): greys through red's own and
-  /// the three's together lie 0.01 of 255 from this at most, and 27 the
-  /// other way about.
+  /// fx Levels, each channel's own, and [all]'s over what red's, green's and
+  /// blue's put: the whole picture's levels are laid on the picture the
+  /// channels' make, so a cast taken out by them stays out however the whole
+  /// is stretched after.
   ChannelTables.levels({
     required ChannelLevels all,
     required ChannelLevels red,

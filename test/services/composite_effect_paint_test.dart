@@ -626,7 +626,7 @@ void main() {
           before,
           fx(EffectKind.colorBalanceHls, const {'hlsHue': 40}),
         ]),
-        [isA<PaintedColour>(), lawOf(PixelLawKind.hls)],
+        [isA<PaintedColour>(), lawOf(PixelLawKind.change)],
       );
       expect(
         paintedEffectsOf([fx(EffectKind.colorBalanceHls, const {})]),

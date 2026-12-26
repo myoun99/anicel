@@ -72,6 +72,18 @@ fn oklab_of(c: vec3<u32>) -> vec3<i32> {
   );
 }
 
+// How far apart two lie, so far one way and the other.
+fn oklab_apart(by: vec2<i32>) -> u32 {
+  return isqrt_round(u32(by.x * by.x) + u32(by.y * by.y));
+}
+
+// How strong the colour that lies at `lab` is, 2^18 at one: how far from the
+// greys, taken of the halves, whose squares together are below 2^32 of any
+// colour's.
+fn oklab_chroma(lab: vec3<i32>) -> u32 {
+  return 2u * oklab_apart(lab.yz >> vec2<u32>(1u));
+}
+
 // The red, green and blue light of a colour as light as `lab_light`, its
 // cones as far from a grey's as `keeps` of 1024 of `apart`.
 fn oklab_light(lab_light: i32, apart: vec3<i32>, keeps: i32) -> vec3<i32> {

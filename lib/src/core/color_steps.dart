@@ -1,12 +1,11 @@
-/// A COLOUR CUT TO STEPS — After Effects' Threshold, by how bright it is,
-/// and its Posterize, each channel by itself.
+/// A COLOUR CUT TO STEPS — fx Threshold, by how bright it is (Rec. 709's
+/// luma), and Posterize, each channel by itself: SVG's `discrete` transfer
+/// (Filter Effects Level 1, feFuncR), which a value on the edge of two steps
+/// is past.
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-23, on
-/// eleven-colour-effects-join-the-fx-list): of 32,768 colours at three
-/// thresholds none fell on the other side, and white was white at the whole
-/// of it. A Posterize was after every grey, in the 32768 steps AE has 16
-/// bits in, which put a grey two thirds of the way, of three levels, on the
-/// middle one.
+/// ↩️Told apart in 32768 parts first, as After Effects 2027 was read to do
+/// (2026-12-23), till 2026-12-26 (card effects-made-our-own-way): a grey two
+/// thirds of the way, of three levels, was on the middle one.
 library;
 
 import 'color_matrix.dart' show lumaOf;
@@ -45,8 +44,7 @@ final class ColorSteps implements PixelLaw {
       return (red: cut, green: cut, blue: cut);
     }
     int stepped(int value) {
-      final share = (value * 32768 + 32767) ~/ _whole;
-      final (at, last) = (share * level >> 15, level - 1);
+      final (at, last) = (value * level ~/ _whole, level - 1);
       return ((at < last ? at : last) * _whole + (last >> 1)) ~/ last;
     }
 

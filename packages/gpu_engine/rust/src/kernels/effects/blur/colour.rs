@@ -18,10 +18,10 @@ use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
     BAND_WORDS, BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, CHANNEL_WGSL, DRAWN_WGSL,
     EDGES_WORDS, EMBOSS_WORDS, FOUR_WGSL, FOUR_WORDS, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL,
-    GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL, Moved,
-    NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, OKLAB_WORDS, PATTERN_WGSL, PATTERN_WORDS, SHARPEN_WORDS, SHIFT_WGSL,
-    SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tabled, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL,
-    VIBRANCE_WORDS, WIPE_WGSL, Wipe,
+    GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, InLab, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL,
+    Moved, NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, PATTERN_WGSL, PATTERN_WORDS, SHARPEN_WORDS, SHIFT_WGSL, SHIFT_WORDS,
+    STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL, VIBRANCE_WORDS,
+    WIPE_WGSL, Wipe,
     band_words, bright_words, cast_words, change_words, edges_words, emboss_words, four_words, glass_words,
     gradient_words, greys_words, hls_words, moved_words, noise_words, pattern_words, sharpen_words, shift_words,
     steps_words, unmult_words, vibrance_words, wipe_words,
@@ -41,8 +41,8 @@ pub(crate) enum Colour {
     /// Contrast, Hue/Saturation, Tint and Fill, an onion skin's tint.
     Matrix([u32; MATRIX_WORDS]),
     /// A colour change's (`effects::change_words`): fx Change Color, Change
-    /// to Color and Leave Color.
-    Change(Tabled<CHANGE_WORDS, OKLAB_WORDS>),
+    /// to Color, Leave Color and Color Balance (HLS).
+    Change(InLab<CHANGE_WORDS>),
     /// Each channel through a table of its own, the paper beside them: fx
     /// Levels, Color Balance, Exposure and Gamma/Pedestal/Gain.
     Tables(Tables),
@@ -56,8 +56,8 @@ pub(crate) enum Colour {
     /// What the picture casts (`effects::cast_words`): one colour, fallen
     /// so many pixels away, for fx Drop Shadow to blur.
     Cast([u32; CAST_WORDS]),
-    /// A change in HLS's (`effects::hls_words`): fx Color Balance (HLS) and
-    /// what fx Invert turns over there.
+    /// A turn in HLS's (`effects::hls_words`): what fx Invert turns over
+    /// there.
     Hls([u32; HLS_WORDS]),
     /// A cut to steps' (`effects::steps_words`): fx Threshold and Posterize.
     Steps([u32; STEPS_WORDS]),
@@ -66,12 +66,12 @@ pub(crate) enum Colour {
     Shift([u32; SHIFT_WORDS]),
     /// A grey's by what colour it is (`effects::greys_words`): fx Black &
     /// White.
-    Greys([u32; GREYS_WORDS]),
+    Greys(InLab<GREYS_WORDS>),
     /// A coloured glass's (`effects::glass_words`): fx Photo Filter.
     Glass(Lit<GLASS_WORDS>),
     /// A vibrance's and a saturation's (`effects::vibrance_words`): fx
     /// Vibrance.
-    Vibrance(Lit<VIBRANCE_WORDS>),
+    Vibrance(InLab<VIBRANCE_WORDS>),
     /// So many times what a pixel is apart from the four beside it
     /// (`effects::sharpen_words`): fx Sharpen.
     Sharpen([u32; SHARPEN_WORDS]),
@@ -128,7 +128,7 @@ impl Colour {
             3 => ("a gradient", read(words, gradient_words, Self::Gradient)),
             4 => ("a grain", read(words, noise_words, Self::Noise)),
             5 => ("a cast", read(words, cast_words, Self::Cast)),
-            6 => ("a change in HLS", read(words, hls_words, Self::Hls)),
+            6 => ("a turn in HLS", read(words, hls_words, Self::Hls)),
             7 => ("a cut to steps", read(words, steps_words, Self::Steps)),
             8 => ("a shift of channels", read(words, shift_words, Self::Shift)),
             9 => ("a grey", read(words, greys_words, Self::Greys)),
@@ -244,9 +244,9 @@ const KERNELS: [(&[&str], Makes); 26] = [
     (&[HEXCONE_WGSL, HLS_WGSL], Straight("hls_16(pixel)")),
     (&[LUMA_WGSL, STEPS_WGSL], Straight("steps_16(pixel)")),
     (&[LUMA_WGSL, HEXCONE_WGSL, CHANNEL_WGSL, SHIFT_WGSL], Straight("shift_16(pixel, on_the_paper(1u, at))")),
-    (&[HEXCONE_WGSL, GREYS_WGSL], Straight("greys_16(pixel)")),
+    (&[LINEAR_WGSL, OKLAB_WGSL, GREYS_WGSL], Straight("greys_16(pixel)")),
     (&[LINEAR_WGSL, GLASS_WGSL], Straight("glass_16(pixel)")),
-    (&[HEXCONE_WGSL, LINEAR_WGSL, VIBRANCE_WGSL], Straight("vibrance_16(pixel)")),
+    (&[HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL, VIBRANCE_WGSL], Straight("vibrance_16(pixel)")),
     (&[ROUND_WGSL, SHARPEN_WGSL], Straight("sharpen_16(pixel, at)")),
     (&[ROUND_WGSL, EDGES_WGSL], Straight("edges_16(pixel, at)")),
     (&[ROUND_WGSL, EMBOSS_WGSL], Straight("emboss_16(pixel, at)")),
@@ -328,7 +328,7 @@ impl ColourPass {
             Colour::Hls(words) => (7, words, None),
             Colour::Steps(words) => (8, words, None),
             Colour::Shift(words) => (9, words, None),
-            Colour::Greys(words) => (10, words, None),
+            Colour::Greys(of) => (10, &of.words, Some(&of.table[..])),
             Colour::Glass(of) => (11, &of.words, Some(&of.table[..])),
             Colour::Vibrance(of) => (12, &of.words, Some(&of.table[..])),
             Colour::Sharpen(words) => (13, words, None),

@@ -1,6 +1,6 @@
-// HLS, the double hexcone, as After Effects' colour effects work in it — a
-// grey's hue red's —, and what moves a number in it: what change.wgsl and
-// hls.wgsl need before them.
+// HLS, the double hexcone (Joblove and Greenberg, "Color spaces for computer
+// graphics", 1978) — a grey's hue red's —, and how a share of a number is
+// taken: what the laws of a colour need before them.
 //
 // In integers, so every device gives the same number: a channel is 65535 at
 // one, a hue 2^16 a sextant, a lightness the highest channel and the lowest

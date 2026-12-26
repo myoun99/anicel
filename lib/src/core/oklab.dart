@@ -53,6 +53,13 @@ Oklab oklabOf(List<int> colour) {
 }
 
 
+/// How far apart two lie, so far one way and the other.
+int oklabApart(int x, int y) => math.sqrt(x * x + y * y).round();
+
+/// How strong what lies [at] is, [oklabOne] at one: how far from the greys,
+/// taken of the halves as the engine's words hold them.
+int oklabChroma(Oklab at) => 2 * oklabApart(at.red >> 1, at.yellow >> 1);
+
 /// The straight colour that lies [at] — and where a screen has none there,
 /// the strongest it has as light, of that hue: CSS Color 4 §13.2 brings a
 /// colour into its gamut so, halving the way.

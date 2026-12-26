@@ -263,10 +263,6 @@ List<double> layerColorMatrix({required int main, required int sub}) {
 
 /// MIXED: red, green and blue each so much of the three and of white, by its
 /// row of [shares].
-///
-/// 🔬As After Effects' Channel Mixer mixes them (검증 2026-12-23, 32,768
-/// colours, on what-reads-round-a-pixel-joins-the-fx-list): within 0.01 of
-/// 255.
 List<double> mixedChannelsMatrix(List<List<double>> shares) => [
   for (final [red, green, blue, constant] in shares) ...[
     red, green, blue, 0, constant * 255, //
@@ -288,21 +284,20 @@ List<double> invertedChannelsMatrix(Set<int> channels) {
   ];
 }
 
-/// Rec. 601's luminance and the two chrominances of its YIQ, each by what of
-/// a colour it is and what of it each channel holds.
-///
-/// 🔬As After Effects' Invert holds them (검증 2026-12-23, 32,768 colours a
-/// part, on eleven-colour-effects-join-the-fx-list): within 0.012 of 255.
+/// NTSC's YIQ, each part by what of a colour it is and what of it each
+/// channel holds: Rec. 601's luminance Y, and I and Q, 0.8773 of R − Y and
+/// 0.4921 of B − Y turned 33 degrees (SMPTE 170M; 47 CFR §73.682 has them to
+/// two places).
 enum YiqPart {
   luminance([0.299, 0.587, 0.114], [1, 1, 1], middle: 0.5),
   inPhase(
-    [0.595716, -0.274453, -0.321263],
-    [0.9563, -0.2721, -1.1070],
+    [0.5959, -0.27456, -0.32134],
+    [0.95599, -0.27201, -1.10674],
     middle: 0,
   ),
   quadrature(
-    [0.211456, -0.522591, 0.311135],
-    [0.6210, -0.6474, 1.7046],
+    [0.21154, -0.52274, 0.3112],
+    [0.62082, -0.6472, 1.70423],
     middle: 0,
   );
 
@@ -328,8 +323,8 @@ List<double> invertedYiqMatrix(YiqPart part) => <double>[
 ];
 
 /// FILL — every channel the one of [color], an ARGB read as opaque, and the
-/// alpha [opacity] of what it was: After Effects' Fill at an opacity shows
-/// none of what it fills (measured there, 관제 2026-12-22).
+/// alpha [opacity] of what it was: so much of one colour in the picture's
+/// place (Porter and Duff's `in`, 1984), and none of what was there.
 List<double> fillMatrix(int color, {required double opacity}) => <double>[
   0, 0, 0, 0, argbRed(color).toDouble(), //
   0, 0, 0, 0, argbGreen(color).toDouble(),
