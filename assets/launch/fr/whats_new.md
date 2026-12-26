@@ -121,3 +121,4 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - Dans la fenêtre d'importation, appuyez sur le bouton d'activation d'une ligne et faites glisser vite vers le haut ou le bas : toutes les lignes traversées basculent maintenant, même si la liste est longue. La liste défilait, et seule la première ligne basculait.
 - Quand la caméra est plus large que le canevas, une « Image » exportée avec « Vue caméra » activée garde maintenant, autour du canevas, le fond que vous avez choisi. Cette marge était recouverte d'un noir semi-transparent.
 - L'exportation d'une image contenant un dessin illisible s'arrête maintenant toujours pour vous demander quoi faire. Il arrivait, rarement, que ce dessin soit omis sans vous le demander.
+- « Ajuster la timeline à la vue » revient toujours à la première image du plan. Selon la taille de la fenêtre et la position du défilement, seul le zoom changeait et le début du plan restait hors de l'écran.

@@ -121,3 +121,4 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - In the import window, press a row's on/off button and drag quickly up or down, and every row you pass now switches, even when the list is long. The list used to scroll, and only the row you pressed first was switched.
 - When the camera is wider than the canvas, an "Image" exported with "Camera view" on now keeps the background you chose around the canvas. That margin used to be covered in half-transparent black.
 - Exporting a frame with a picture that cannot be read now always stops and asks you what to do. On rare occasions the picture was left out without asking.
+- "Timeline Zoom to Fit" always brings you back to the first frame of the cut. Depending on the size of the window and how far you had scrolled, only the zoom changed and the start of the cut stayed out of view.
