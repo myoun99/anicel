@@ -1,7 +1,11 @@
 import 'dart:async';
-import 'dart:isolate';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
+import '../../core/each_as_it_lands.dart';
+import '../../core/on_a_worker.dart';
+import '../../core/turns.dart';
+import '../../core/worker_count.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut_id.dart';
@@ -10,11 +14,12 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/media_asset.dart' show MediaFitMode;
 import '../persistence/brush_drawing_binary_codec.dart' show AnicelLaidCel;
+import '../photoshop/psd_layer_picture.dart';
 import '../photoshop/psd_reader.dart';
 import 'media_import_planner.dart' show ImportIdMint;
 import 'psd_layer_plan.dart';
 import 'raster_cel_import.dart';
-import 'tile_cutter.dart' show TileCutter, giveBackCut, laidCelOf, tileCutOf;
+import 'tile_cutter.dart' show TileCutter, laidCelOf, tileCutOf;
 import '../../models/import/import_warning.dart';
 
 /// The pixel half of EXPAND: read the document, plan the stack, and turn
@@ -63,12 +68,14 @@ class PsdExpansion {
 /// ([planPsdExpansion]). It is laid out on [canvas] — null, at the
 /// document's own size.
 ///
-/// Each layer's pixels are cut where the document is read ([_readAndCut]):
-/// the isolate that paints takes their tiles, and lays on the engine only
-/// those a fit resamples ([layCut]). ↩️(2026-11-14, card
-/// a-raster-import-goes-gpu-cpu-gpu-cpu) the document's pixels came here
-/// and each layer was cut here — 10 layers of 2400×1600 held it 185 ms
-/// laid 1:1, 411 ms fitted (Surface, test engine).
+/// The document is read here, which walks past its layers and unpacks none
+/// ([PsdLayerPicture]); each is cut on a worker of its own, side by side,
+/// sent its own bytes alone — and the engine lays only the tiles of one a
+/// fit resamples ([layCut]). ↩️Till 2026-12-26 one worker read the document
+/// and cut its layers one after another (card
+/// a-raster-import-goes-gpu-cpu-gpu-cpu, 2026-11-14: before it each was cut
+/// here — 10 layers of 2400×1600 held it 185 ms laid 1:1, 411 ms fitted,
+/// Surface, test engine).
 Future<PsdExpansion?> readPsdExpansion({
   required Uint8List bytes,
   required String displayName,
@@ -79,69 +86,6 @@ Future<PsdExpansion?> readPsdExpansion({
   required ImportIdMint mint,
   required bool newCut,
 }) async {
-  // Off the UI isolate: a layout PSD is routinely a hundred megabytes, and
-  // its layer section is the expensive half.
-  final read = await Isolate.run(
-    () => _readAndCut(bytes, canvas: canvas, fit: fit),
-  );
-  if (read == null) {
-    return null;
-  }
-  final (:document, :laidOn, :cuts) = read;
-  try {
-    final plan = planPsdExpansion(
-      document: document,
-      displayName: displayName,
-      cutId: cutId,
-      duration: duration,
-      canvas: laidOn,
-      fit: fit,
-      mint: mint,
-      newCut: newCut,
-    );
-    final cels = <PsdExpandedCel>[];
-    for (final placement in plan.placements) {
-      final cut = cuts.remove(placement.sourceIndex);
-      cels.add(
-        PsdExpandedCel(
-          layerId: placement.layerId,
-          frameId: placement.frameId,
-          surface: cut == null
-              ? nothingLaid(laidOn)
-              : await layCut(cut.lay, cut.cel),
-        ),
-      );
-    }
-    return PsdExpansion(
-      layers: plan.layers,
-      cels: cels,
-      warnings: plan.warnings,
-      canvas: laidOn,
-    );
-  } finally {
-    // A cut no cel took: nothing adopts its blocks, so they go back here.
-    for (final cut in cuts.values) {
-      giveBackCut(cut.cel.tiles);
-    }
-  }
-}
-
-/// What the isolate that read a Photoshop document hands back: the
-/// document, the canvas its stack is laid on, and each layer an expansion
-/// lays cut there by its lay — by the layer's index.
-typedef _ReadAndCut = ({
-  PsdDocument document,
-  CanvasSize laidOn,
-  Map<int, ({CelLay lay, AnicelLaidCel cel})> cuts,
-});
-
-/// [bytes] read as a Photoshop document and each layer an expansion lays
-/// ([psdLayersLaid]) cut where it was read — or null when it has no layers.
-_ReadAndCut? _readAndCut(
-  Uint8List bytes, {
-  required CanvasSize? canvas,
-  required MediaFitMode fit,
-}) {
   // The merged picture is MERGE's to lay: nothing of a stack reads it.
   final document = readPsdDocument(bytes, withComposite: false);
   if (document.layers.isEmpty) {
@@ -151,47 +95,88 @@ _ReadAndCut? _readAndCut(
   // here.
   final laidOn =
       canvas ?? CanvasSize(width: document.width, height: document.height);
-  final laid = psdLayersLaid(document: document, canvas: laidOn, fit: fit);
-  final cuts = <int, ({CelLay lay, AnicelLaidCel cel})>{};
-  try {
-    for (final MapEntry(key: index, value: at) in laid.entries) {
-      final source = document.layers[index];
-      final crop = at.crop;
-      final lay = celLayOf(
-        picture: CanvasSize(width: crop.width, height: crop.height),
-        canvas: laidOn,
-        // The rect already carries the document's fit — fitting each layer
-        // on its own would scatter a stack that lines up in Photoshop.
-        placement: rectPlacement(
-          at.rect,
-          width: crop.width,
-          height: crop.height,
+  final plan = planPsdExpansion(
+    document: document,
+    displayName: displayName,
+    cutId: cutId,
+    duration: duration,
+    canvas: laidOn,
+    fit: fit,
+    mint: mint,
+    newCut: newCut,
+  );
+  final surfaces = <PsdLayerPlacement, BitmapSurface>{};
+  await Turns(
+    workersFor(Platform.numberOfProcessors, ceiling: 8),
+  ).eachAsItLands(
+    [
+      for (final placement in plan.placements)
+        if (_layOf(placement, laidOn) case final lay?)
+          (placement: placement, lay: lay),
+    ],
+    decoded: (item) => _cutOnWorker(
+      document.layers[item.placement.sourceIndex].picture!.apart(),
+      item.placement.crop,
+      item.lay,
+    ),
+    landed: (item, cel) async {
+      surfaces[item.placement] = await layCut(item.lay, cel);
+      return false;
+    },
+  );
+  return PsdExpansion(
+    layers: plan.layers,
+    cels: [
+      for (final placement in plan.placements)
+        PsdExpandedCel(
+          layerId: placement.layerId,
+          frameId: placement.frameId,
+          surface: surfaces[placement] ?? nothingLaid(laidOn),
         ),
-      );
-      if (lay == null) {
-        continue;
-      }
-      // Its rows packed one at a time straight into the tiles they land in
-      // — the layer is never held whole, only its planes and the row under
-      // way, as a PNG's rows go in as they are inflated (`cutFileInWorker`),
-      // and its planes go before the next layer's are unpacked.
-      // ↩️Each layer was packed whole as the document was read and cropped
-      // to a copy of its own here till 2026-11-16 (card
-      // psd-planes-pack-on-the-engine) — 6 % of the worker's pack and cut,
-      // measured (`PsdPlanes`).
-      final picture = source.picture!;
-      final tiles = TileCutter.cutting(
-        tileCutOf(lay.cut),
+    ],
+    warnings: plan.warnings,
+    canvas: laidOn,
+  );
+}
+
+/// How [placement]'s part of its layer is laid on [canvas], or null where
+/// none of it lands.
+CelLay? _layOf(PsdLayerPlacement placement, CanvasSize canvas) {
+  final PsdLayerPlacement(:crop, :rect) = placement;
+  return celLayOf(
+    picture: CanvasSize(width: crop.width, height: crop.height),
+    canvas: canvas,
+    // The rect already carries the document's fit — fitting each layer on
+    // its own would scatter a stack that lines up in Photoshop.
+    placement: rectPlacement(rect, width: crop.width, height: crop.height),
+  );
+}
+
+/// [picture]'s [crop] cut on a worker into the tiles [lay] lays it on, its
+/// rows unpacked one at a time straight into them, as a PNG's go in as they
+/// are inflated (`cutFileInWorker`).
+/// ↩️Each layer was packed whole as the document was read and cropped to a
+/// copy of its own till 2026-11-16 (card psd-planes-pack-on-the-engine) —
+/// 6 % of the worker's pack and cut, measured (`PsdPlanes`).
+///
+/// ⛔ITS OWN FUNCTION, so the worker is sent its arguments and nothing else:
+/// `Isolate.run` copies the closure's whole context chain (the .tvpp door's
+/// measured lesson).
+Future<AnicelLaidCel> _cutOnWorker(
+  PsdLayerPicture picture,
+  PsdBox crop,
+  CelLay lay,
+) {
+  final layout = lay.cut.layout;
+  final cut = tileCutOf(lay.cut);
+  return onAWorker(
+    () => laidCelOf(
+      layout,
+      TileCutter.cutting(
+        cut,
         crop.width,
         (row) => picture.rows(crop, row: row),
-      );
-      cuts[index] = (lay: lay, cel: laidCelOf(lay.cut.layout, tiles));
-    }
-  } on Object {
-    for (final cut in cuts.values) {
-      giveBackCut(cut.cel.tiles);
-    }
-    rethrow;
-  }
-  return (document: document, laidOn: laidOn, cuts: cuts);
+      ),
+    ),
+  );
 }

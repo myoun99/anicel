@@ -8,7 +8,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/services/photoshop/psd_pixels.dart';
 
 void main() {
@@ -24,26 +23,21 @@ void main() {
   final alpha = noise(count);
   final palette = noise(768);
 
-  ({Uint8List rgba, List<String> said}) packed(
+  Uint8List packed(
     PsdColorMode mode, {
     required Uint8List? alphaPlane,
     Uint8List? palette,
     int width = width,
     int height = height,
     List<Uint8List>? colour,
-  }) {
-    final warnings = <ImportWarning>[];
-    final rgba = psdPlanesToRgba(
-      mode: mode,
-      colorPlanes: colour ?? planes.sublist(0, mode.colorPlaneCount),
-      alphaPlane: alphaPlane,
-      width: width,
-      height: height,
-      palette: palette,
-      warnings: warnings,
-    );
-    return (rgba: rgba, said: [for (final warning in warnings) warning.key]);
-  }
+  }) => psdPlanesToRgba(
+    mode: mode,
+    colorPlanes: colour ?? planes.sublist(0, mode.colorPlaneCount),
+    alphaPlane: alphaPlane,
+    width: width,
+    height: height,
+    palette: palette,
+  );
 
   int clamp(int value) => value < 0 ? 0 : (value > 255 ? 255 : value);
   List<int> grey(int i) => List.filled(3, planes[0][i]);
@@ -81,7 +75,7 @@ void main() {
     for (final withAlpha in [true, false]) {
       final alphaSaid = withAlpha ? 'with' : 'without';
       test('$name $alphaSaid alpha: each pixel its rule', () {
-        final (:rgba, said: _) = packed(
+        final rgba = packed(
           mode,
           alphaPlane: withAlpha ? alpha : null,
           palette: palette,
@@ -101,12 +95,12 @@ void main() {
 
   test('lab: each pixel is that pixel packed alone', () {
     for (final withAlpha in [true, false]) {
-      final (:rgba, said: _) = packed(
+      final rgba = packed(
         PsdColorMode.lab,
         alphaPlane: withAlpha ? alpha : null,
       );
       for (var i = 0; i < count; i += 1) {
-        final (rgba: one, said: _) = packed(
+        final one = packed(
           PsdColorMode.lab,
           alphaPlane: withAlpha ? Uint8List.fromList([alpha[i]]) : null,
           width: 1,
@@ -125,13 +119,13 @@ void main() {
     }
   });
 
-  test('a mode it can only convert says so, once', () {
-    String said(PsdColorMode mode, {Uint8List? palette}) =>
-        packed(mode, alphaPlane: null, palette: palette).said.join(',');
-    expect(said(PsdColorMode.rgb), '');
-    expect(said(PsdColorMode.grayscale), '');
-    expect(said(PsdColorMode.bitmap), '');
-    expect(said(PsdColorMode.indexed, palette: palette), '');
+  test('a mode it can only convert says so', () {
+    String? said(PsdColorMode mode, {Uint8List? palette}) =>
+        psdModeWarning(mode, palette: palette)?.key;
+    expect(said(PsdColorMode.rgb), isNull);
+    expect(said(PsdColorMode.grayscale), isNull);
+    expect(said(PsdColorMode.bitmap), isNull);
+    expect(said(PsdColorMode.indexed, palette: palette), isNull);
     expect(said(PsdColorMode.duotone), 'psdDuotone');
     expect(said(PsdColorMode.multichannel), 'psdMultichannel');
     expect(said(PsdColorMode.indexed), 'psdIndexedNoPalette');
@@ -144,7 +138,7 @@ void main() {
   });
 
   test('a colour plane the file left out reads as zero', () {
-    final (:rgba, said: _) = packed(
+    final rgba = packed(
       PsdColorMode.rgb,
       alphaPlane: null,
       colour: [planes[0]],
@@ -152,49 +146,5 @@ void main() {
     for (var i = 0; i < count; i += 1) {
       expect(rgba.sublist(i * 4, i * 4 + 4), [planes[0][i], 0, 0, 255]);
     }
-  });
-
-  // 🚨A layer cut a row at a time is its whole picture, cropped: each row
-  // of the crop packed and its mask baked where it lies — a mask over part
-  // of the layer, and past its rectangle its default (0: hidden). The
-  // import cuts these rows into tiles and never holds the whole.
-  test("a layer's rows are its whole picture's, cropped", () {
-    final unpacked = (
-      planes: PsdPlanes(
-        mode: PsdColorMode.rgb,
-        colorPlanes: planes.sublist(0, 3),
-        alphaPlane: alpha,
-        width: width,
-        height: height,
-        palette: null,
-        warnings: <ImportWarning>[],
-      ),
-      mask: (
-        plane: noise(20 * 6),
-        left: 110,
-        top: 53,
-        width: 20,
-        height: 6,
-        defaultColor: 0,
-      ),
-    );
-    final layer = PsdLayerPicture(() => unpacked, left: 100, top: 50);
-    final whole = layer.rgba();
-    const crop = (left: 5, top: 2, width: 25, height: 8);
-    final seen = <int>[];
-    Uint8List? buffer;
-    layer.rows(
-      crop,
-      row: (y, rgba) {
-        seen.add(y);
-        expect(identical(buffer ?? rgba, rgba), isTrue, reason: 'one buffer');
-        buffer = rgba;
-        final from = ((crop.top + y) * width + crop.left) * 4;
-        expect(rgba, whole.sublist(from, from + crop.width * 4), reason: '$y');
-      },
-    );
-    expect(seen, [for (var y = 0; y < crop.height; y += 1) y]);
-    final hidden = whole[(0 * width + 0) * 4 + 3];
-    expect(hidden, 0, reason: 'past the mask, its default hides');
   });
 }

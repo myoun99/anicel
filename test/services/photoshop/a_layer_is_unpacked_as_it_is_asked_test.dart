@@ -86,6 +86,28 @@ void main() {
     expect(() => document.layers.last.pixels, throwsFormatException);
   });
 
+  test('a file that ends inside a layer is refused as the layer is asked',
+      () {
+    final whole = layered();
+    for (final end in [planeOf(whole, 0xB2) + 10, planeOf(whole, 0xB2) - 2]) {
+      final document = readPsdDocument(Uint8List.sublistView(whole, 0, end));
+      expect(document.layers.first.pixels!.take(4), [0xA1, 0, 0, 0xA2]);
+      expect(() => document.layers.last.pixels, throwsFormatException);
+    }
+  });
+
+  test('32-bit samples it cannot step back together are said, once', () {
+    final bytes = layered();
+    bytes[23] = 32;
+    for (final red in [0xA1, 0xB2]) {
+      bytes[planeOf(bytes, red) - 1] = 3;
+    }
+    expect(
+      [for (final said in readPsdDocument(bytes).warnings) said.key],
+      ['psdBitDepth', 'psd32Bit'],
+    );
+  });
+
   test('that it has a picture, and a mask that is baked into it, are known '
       'before', () {
     final document = readPsdDocument(layered());

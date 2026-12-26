@@ -15,9 +15,6 @@ class PhotoshopByteReader {
   final ByteData _data;
   int offset = 0;
 
-  /// What it reads, whole.
-  Uint8List get bytes => _bytes;
-
   int get length => _bytes.length;
   int get remaining => _bytes.length - offset;
   bool get isAtEnd => offset >= _bytes.length;
@@ -79,6 +76,17 @@ class PhotoshopByteReader {
     return view;
   }
 
+  /// [count] bytes from [at], the cursor left where it is — or what there
+  /// are of them where the file ends first, for whoever reads them to find.
+  Uint8List bytesAt(int at, int count) {
+    final from = at < length ? at : length;
+    return Uint8List.sublistView(
+      _bytes,
+      from,
+      count < length - from ? from + count : length,
+    );
+  }
+
   /// Fixed-length ASCII (chunk signatures, type tags).
   String readAscii(int count) => ascii.decode(readBytes(count));
 
@@ -138,15 +146,41 @@ Uint8List decodePackBitsScanlines(
   required int height,
   int scanlineCountBytes = 2,
 }) {
-  final scanlineLengths = List<int>.generate(
-    height,
-    (_) => scanlineCountBytes == 4 ? reader.readUint32() : reader.readUint16(),
-  );
   return decodePackBitsRows(
     reader,
-    rowLengths: scanlineLengths,
+    rowLengths: _scanlineLengths(reader, height, scanlineCountBytes),
     bytesPerRow: bytesPerRow,
   );
+}
+
+List<int> _scanlineLengths(
+  PhotoshopByteReader reader,
+  int height,
+  int scanlineCountBytes,
+) => List<int>.generate(
+  height,
+  (_) => scanlineCountBytes == 4 ? reader.readUint32() : reader.readUint16(),
+);
+
+/// [decodePackBitsScanlines]'s plane a row at a time: what unpacks row `y`
+/// of it into [row], a row's bytes long.
+void Function(int y) packBitsScanlinesInto(
+  Uint8List row,
+  PhotoshopByteReader reader, {
+  required int height,
+  int scanlineCountBytes = 2,
+}) {
+  final lengths = _scanlineLengths(reader, height, scanlineCountBytes);
+  final starts = <int>[];
+  var start = reader.offset;
+  for (final length in lengths) {
+    starts.add(start);
+    start += length;
+  }
+  return (y) {
+    reader.offset = starts[y];
+    _unpackScanline(reader.readBytes(lengths[y]), row, 0, row.length);
+  };
 }
 
 /// The rows of a PackBits plane whose length table has ALREADY been read.
@@ -162,34 +196,46 @@ Uint8List decodePackBitsRows(
   final height = rowLengths.length;
   final output = Uint8List(bytesPerRow * height);
   for (var y = 0; y < height; y += 1) {
-    final compressed = reader.readBytes(rowLengths[y]);
-    var read = 0;
-    var write = y * bytesPerRow;
-    final rowEnd = write + bytesPerRow;
-    while (read < compressed.length && write < rowEnd) {
-      final control = compressed[read].toSigned(8);
-      read += 1;
-      if (control >= 0) {
-        final count = control + 1;
-        if (read + count > compressed.length || write + count > rowEnd) {
-          throw const FormatException('Corrupt RLE scanline.');
-        }
-        output.setRange(write, write + count, compressed, read);
-        read += count;
-        write += count;
-      } else if (control != -128) {
-        final count = 1 - control;
-        if (read >= compressed.length || write + count > rowEnd) {
-          throw const FormatException('Corrupt RLE scanline.');
-        }
-        output.fillRange(write, write + count, compressed[read]);
-        read += 1;
-        write += count;
-      }
-    }
-    if (write != rowEnd) {
-      throw const FormatException('RLE scanline ended short.');
-    }
+    _unpackScanline(
+      reader.readBytes(rowLengths[y]),
+      output,
+      y * bytesPerRow,
+      (y + 1) * bytesPerRow,
+    );
   }
   return output;
+}
+
+/// One packed scanline into [output], from [write] to [rowEnd].
+void _unpackScanline(
+  Uint8List compressed,
+  Uint8List output,
+  int write,
+  int rowEnd,
+) {
+  var read = 0;
+  while (read < compressed.length && write < rowEnd) {
+    final control = compressed[read].toSigned(8);
+    read += 1;
+    if (control >= 0) {
+      final count = control + 1;
+      if (read + count > compressed.length || write + count > rowEnd) {
+        throw const FormatException('Corrupt RLE scanline.');
+      }
+      output.setRange(write, write + count, compressed, read);
+      read += count;
+      write += count;
+    } else if (control != -128) {
+      final count = 1 - control;
+      if (read >= compressed.length || write + count > rowEnd) {
+        throw const FormatException('Corrupt RLE scanline.');
+      }
+      output.fillRange(write, write + count, compressed[read]);
+      read += 1;
+      write += count;
+    }
+  }
+  if (write != rowEnd) {
+    throw const FormatException('RLE scanline ended short.');
+  }
 }

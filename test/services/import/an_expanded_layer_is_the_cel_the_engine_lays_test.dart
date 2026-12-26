@@ -1,10 +1,12 @@
-// An expanded Photoshop layer is cut where its document is read (card
-// a-raster-import-goes-gpu-cpu-gpu-cpu): the isolate that paints takes its
-// tiles, and lays on the engine only those a fit resamples — the cels the
-// engine lays of the same layers. ↩️The document's pixels came to the
-// isolate that paints, and each layer was cut there.
+// An expanded Photoshop layer is cut on a worker of its own, side by side
+// (card a-layered-psd-is-unpacked-whole-before-it-is-cut): the isolate that
+// paints takes its tiles, and lays on the engine only those a fit resamples
+// (card a-raster-import-goes-gpu-cpu-gpu-cpu) — the cels the engine lays of
+// the same layers. ↩️One worker read the document and cut them in turn, and
+// before it the isolate that paints did.
 import 'dart:typed_data';
 
+import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/core/rgba_premultiply.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -202,6 +204,69 @@ void main() {
         final ours = await expanded(canvas, fit);
         await expectEngineLaid(ours, canvas, fit);
       }
+    });
+  });
+
+  /// A stack of solid squares, each [side] pixels at [left] of a document
+  /// [width] wide.
+  Uint8List squares(int width, List<({int left, int side})> of) => buildPsd(
+    width: width,
+    height: 1600,
+    layers: [
+      for (final (index, (:left, :side)) in of.indexed)
+        PsdTestLayer(
+          name: '$index',
+          left: left,
+          top: 0,
+          right: left + side,
+          bottom: side,
+          planes: psdSolidPlanes(side, side, [index + 1, 0, 0]),
+        ),
+    ],
+  );
+
+  Future<List<BitmapSurface>> laid(Uint8List bytes, CanvasSize? canvas) async {
+    final expansion = await readPsdExpansion(
+      bytes: bytes,
+      displayName: 'squares.psd',
+      cutId: const CutId('c'),
+      duration: 12,
+      canvas: canvas,
+      fit: MediaFitMode.none,
+      mint: mint(),
+      newCut: true,
+    );
+    return [for (final cel in expansion!.cels) cel.surface];
+  }
+
+  testWidgets('🚨the cels stand in the document\'s order, whichever worker is '
+      'done first', (tester) async {
+    await tester.runAsync(() async {
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = true);
+      final surfaces = await laid(
+        squares(1600, [
+          (left: 0, side: 1600),
+          for (var i = 1; i < 6; i += 1) (left: 0, side: 8),
+        ]),
+        null,
+      );
+      expect(
+        [for (final surface in surfaces) surface.tiles.values.first.pixels[0]],
+        [1, 2, 3, 4, 5, 6],
+      );
+    });
+  });
+
+  testWidgets('a layer that falls past the canvas it is laid on is an empty '
+      'cel', (tester) async {
+    await tester.runAsync(() async {
+      final surfaces = await laid(
+        squares(8000, [(left: 0, side: 8), (left: 3996, side: 8)]),
+        const CanvasSize(width: 64, height: 1600),
+      );
+      expect(surfaces.first.tiles, isEmpty);
+      expect(surfaces.last.tiles, isNotEmpty);
     });
   });
 }

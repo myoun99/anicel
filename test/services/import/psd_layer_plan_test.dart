@@ -10,6 +10,7 @@ import 'package:anicel/src/services/import/media_import_planner.dart'
     show ImportIdMint;
 import 'package:anicel/src/services/import/psd_layer_plan.dart';
 import 'package:anicel/src/services/photoshop/psd_blend_modes.dart';
+import 'package:anicel/src/services/photoshop/psd_layer_picture.dart';
 import 'package:anicel/src/services/photoshop/psd_pixels.dart';
 import 'package:anicel/src/services/photoshop/psd_reader.dart';
 import 'package:anicel/src/models/import/import_warning.dart';
@@ -525,10 +526,10 @@ void main() {
   });
 }
 
-/// A picture nobody may unpack: the plan reads that a layer has one, not what
-/// it holds.
-PsdLayerPicture _picture() => PsdLayerPicture(
-  () => throw StateError('the plan unpacks no picture'),
-  left: 0,
-  top: 0,
+/// A picture of nothing: the plan reads that a layer has one, not what it
+/// holds.
+PsdLayerPicture _picture() => const PsdLayerPicture(
+  samples: (mode: PsdColorMode.rgb, depth: 8, psb: false, palette: null),
+  stored: {},
+  at: (left: 0, top: 0, width: 0, height: 0),
 );

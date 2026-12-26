@@ -72,28 +72,29 @@ void main() {
   // MERGE lays — it was unpacked for nothing (card
   // a-layered-psd-is-unpacked-whole-before-it-is-cut). A merged picture
   // packed by no way there is would be told of, had it been read.
-  test('a stack comes without its merged picture being read, saying what its '
-      'layers lost', () async {
+  test('a stack comes without its merged picture being read, saying once '
+      'what its layers lost', () async {
     final layered = buildPsd(
       width: 4,
       height: 4,
       channels: 6,
       mode: 4,
       layers: [
-        PsdTestLayer(
-          name: 'ink',
-          left: 0,
-          top: 0,
-          right: 4,
-          bottom: 4,
-          planes: psdSolidPlanes(4, 4, [0, 255, 255, 255]),
-        ),
+        for (final name in ['ink', 'paint'])
+          PsdTestLayer(
+            name: name,
+            left: 0,
+            top: 0,
+            right: 4,
+            bottom: 4,
+            planes: psdSolidPlanes(4, 4, [0, 255, 255, 255]),
+          ),
       ],
     );
     final expansion = await expand(
       Uint8List.fromList([...layered, 0, 9, 0, 0]),
     );
-    expect(expansion!.cels, hasLength(1));
+    expect(expansion!.cels, hasLength(2));
     final said = [for (final warning in expansion.warnings) warning.key];
     expect(said, unorderedEquals(['psdExtraChannels', 'psdCmyk']));
   });
