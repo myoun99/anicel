@@ -171,8 +171,9 @@ base class GpuRefused extends StateError {
   bool get ofTheJobItself => !ofAGoneDevice && !ofAFreedHandle;
 
   /// Whether it was refused as more than a page of this device's tiles
-  /// takes at once — a chain run over too many, a row that reads too many
-  /// (rust/src/kernels/composite/mod.rs) —, read as [ofAGoneDevice] is:
+  /// takes at once — a chain run over too many, or over many times as many
+  /// where it is run in parts, a row that reads too many
+  /// (rust/src/kernels/composite/) —, read as [ofAGoneDevice] is:
   /// asked again, the same job is refused again, whatever memory is free.
   bool get ofMoreThanAPage => message.contains(_aPageHolds);
 }
