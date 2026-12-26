@@ -920,6 +920,26 @@ impl Queue {
         }
     }
 
+    /// How long what the bodies handed over unwaited left encoded has been
+    /// open, in microseconds since the first of it — none where nothing is.
+    pub(crate) fn left_open(&self) -> Option<i64> {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        open.as_ref().map(|open| open.recording.stands().0)
+    }
+
+    /// [`Self::left_open`] in a line, where anything is, with what keeps it
+    /// or would send it: who said that more of it comes ([`Engine::together`]),
+    /// the bodies behind, and how many wait to be told of it.
+    fn left_open_told(&self) -> String {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(Open { recording, by }) = &*open else {
+            return String::new();
+        };
+        let ((micros, asks), said) = (recording.stands(), self.thread.said_as_one.load(Ordering::Acquire));
+        let (behind, file, line) = (self.thread.bodies_behind.load(Ordering::Acquire), by.file(), by.line());
+        format!("left open +{micros} {file}:{line} as-one={said} behind={behind} asked={asks}\n")
+    }
+
     /// ⚠️A write of the queue's runs at the head of the next submit, ahead
     /// of all it holds: what the bodies before it left encoded goes first
     /// ([`Self::flush_open`]) — and no body holds an encoder of theirs as
@@ -4415,10 +4435,12 @@ pub unsafe extern "C" fn gpu_engine_noted(
     engine.refusals.taken().map_or(0, |error| copy_out(&error, buffer, capacity))
 }
 
-/// Copies what `engine` submitted that the GPU has not said it finished,
-/// and the newest it has ([`Submits::told`]), into `buffer` (UTF-8) and
-/// returns its full length. Asks nothing of the engine's thread or the
-/// device: what the app writes down as a device goes (H63).
+/// Copies what `engine` has encoded and not submitted
+/// ([`Queue::left_open_told`]), then what it submitted that the GPU has not
+/// said it finished, and the newest it has ([`Submits::told`]), into
+/// `buffer` (UTF-8) and returns its full length. Asks nothing of the
+/// engine's thread or the device: what the app writes down as a device goes
+/// (H63).
 ///
 /// # Safety
 /// `engine` is live and `buffer` holds `capacity` bytes.
@@ -4430,7 +4452,23 @@ pub unsafe extern "C" fn gpu_engine_unfinished(
 ) -> usize {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    copy_out(&engine.queue.submits.told(), buffer, capacity)
+    copy_out(&(engine.queue.left_open_told() + &engine.queue.submits.told()), buffer, capacity)
+}
+
+/// How long what `engine` has encoded has stood unsubmitted, in
+/// microseconds ([`Queue::left_open`]) — 0 where nothing is. Asks nothing of
+/// the engine's thread or the device: a step's bodies are through within
+/// milliseconds, and what stands longer is seen by none
+/// (`lib/src/ui/stand_watch.dart` writes it down; card the-playhead-stands-
+/// still-in-a-fast-scrub-and-takes-the-ruler-no-more, 🗣️관제 2026-12-26).
+///
+/// # Safety
+/// `engine` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_left_open(engine: *const Engine) -> i64 {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    engine.queue.left_open().unwrap_or(0)
 }
 
 /// How many submits `engine` made that the GPU has not said it finished

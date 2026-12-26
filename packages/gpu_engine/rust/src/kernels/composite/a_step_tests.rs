@@ -8,7 +8,9 @@ use super::screen::{Camera, Screen, ShowStep};
 use super::shown::Shown;
 use super::tests::row;
 use super::{Composite, Outline, Paint, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet, WHOLE};
-use crate::device::{Encoding, Engine, Sent, WAIT_LIMIT, gpu_engine_done_within, storage_texture};
+use crate::device::{
+    Encoding, Engine, Sent, WAIT_LIMIT, gpu_engine_done_within, gpu_engine_left_open, gpu_engine_unfinished, storage_texture,
+};
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::dab::landing::{Asked, Laid};
 use crate::kernels::dab::stroke::Stroke;
@@ -282,6 +284,41 @@ fn a_step_said_across_a_body_that_stands_aside_ends_where_it_is_said_to() {
         assert_eq!(steps(36.0), 5, "ended, on the thread it began on too");
         assert!(told(), "what was asked behind them there");
     });
+}
+
+// 🗣️관제 2026-12-26: what stands unsubmitted says so itself — how long, and
+// what keeps it.
+#[test]
+fn what_is_left_open_says_how_long_it_stands_and_what_keeps_it() {
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    let scene = Arc::new(Scene::new(engine));
+    scene.step(20.0);
+    scene.through();
+    let told = || {
+        let mut buffer = vec![0u8; 16384];
+        // SAFETY: a live engine, and the buffer's room.
+        let length = unsafe { gpu_engine_unfinished(std::ptr::from_ref(engine), buffer.as_mut_ptr(), buffer.len()) };
+        let told = std::str::from_utf8(&buffer[..length]).expect("UTF-8");
+        told.lines().next().unwrap_or_default().to_owned()
+    };
+    // SAFETY: the engine is live through the call.
+    let stood = || unsafe { gpu_engine_left_open(std::ptr::from_ref(engine)) };
+    assert_eq!(stood(), 0, "nothing is open");
+    assert!(told().starts_with("submit #"), "{}", told());
+
+    engine.together(true);
+    scene.steps(24.0, || engine.on_thread(|| ()));
+    let done = scene.done();
+    engine.on_thread(|| ());
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    assert!(stood() >= 5_000, "since the first of its bodies: {}", stood());
+    let line = told();
+    assert!(line.starts_with("left open +") && line.ends_with(" as-one=1 behind=0 asked=1"), "{line}");
+
+    engine.together(false);
+    done.recv().expect("told").expect("each body worked");
+    assert_eq!(stood(), 0, "gone");
 }
 
 // 🚨AND IT GOES AS ITS LAST BODY IS THROUGH, whatever was handed over behind

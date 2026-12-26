@@ -330,6 +330,9 @@ external int engineUnfinished(
   int capacity,
 );
 
+@Native<Int64 Function(Pointer<Engine>)>(symbol: 'gpu_engine_left_open')
+external int engineLeftOpen(Pointer<Engine> engine);
+
 @Native<Uint64 Function(Pointer<Engine>)>(symbol: 'gpu_engine_submits_behind')
 external int engineSubmitsBehind(Pointer<Engine> engine);
 
