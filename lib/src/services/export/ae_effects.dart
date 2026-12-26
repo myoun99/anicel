@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import '../../models/canvas_point.dart';
 import '../../core/argb_channels.dart';
+import '../../core/cloud_noise.dart' show CloudKind;
 import '../../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
 import '../../core/photo_filter.dart' show PhotoGlass;
 import '../../core/selective_color.dart' show ColourGroup;
@@ -142,6 +143,7 @@ AeEffect? aeEffectOf(
     EffectKind.circle => kin.circle(),
     EffectKind.fourColorGradient => kin.fourColorGradient(),
     EffectKind.solidComposite => kin.solidComposite(),
+    EffectKind.fractalNoise => kin.fractalNoise(),
     EffectKind.selectiveColor => kin.selectiveColor(),
     EffectKind.magnify => kin.magnify(),
 
@@ -461,6 +463,46 @@ class _AeKin {
       (at) => EffectOperation.over(at, 'solidBlend').overSolid.toDouble(),
     ),
   });
+
+  /// Its values are the app's as they are, and its clouds After Effects' own
+  /// of those: no two throw alike. Ridged, which its menu has none of, is
+  /// what lies far from the middle turned over.
+  AeEffect fractalNoise() {
+    bool isRidged(ResolvedLayerEffect at) =>
+        at.parameter('fractalType').round() == CloudKind.ridged.index;
+    return _ae('ADBE Fractal Noise', {
+      // Basic, or Turbulent Basic.
+      '0001': _number(
+        (at) => at.parameter('fractalType').round() == 0 ? 1 : 4,
+      ),
+      '0003': _number(
+        (at) => at.flag('noiseInverted') == isRidged(at) ? 0 : 1,
+      ),
+      '0004': _same('noiseContrast'),
+      '0005': _same('noiseBrightness'),
+      '0006': _menu('noiseOverflow'),
+      '0008': _same('noiseRotation'),
+      '0009': _flag('noiseUniformScaling'),
+      '0010': _same('noiseScale'),
+      '0011': _same('noiseScaleWidth'),
+      '0012': _same('noiseScaleHeight'),
+      '0013': _point('turbulenceOffset'),
+      '0031': _flag('perspectiveOffset'),
+      '0015': _same('complexity'),
+      '0017': _same('subInfluence'),
+      '0018': _same('subScaling'),
+      '0019': _same('subRotation'),
+      '0020': _point('subOffset'),
+      '0023': _same('evolution'),
+      '0025': _flag('cycleEvolution'),
+      '0026': _same('cycle'),
+      '0027': _same('randomSeed'),
+      '0029': _same('patternOpacity'),
+      '0030': _number(
+        (at) => EffectOperation.of(at, 'patternBlend').inNoise.toDouble(),
+      ),
+    });
+  }
 
   /// Its Details hold a group's four from its ninth property and the next
   /// one's from six past those, for a group's two marks stand between them;

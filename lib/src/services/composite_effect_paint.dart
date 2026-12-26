@@ -11,6 +11,8 @@ import '../core/channel_arithmetic.dart';
 import '../core/channel_curves.dart';
 import '../core/channel_shift.dart';
 import '../core/channel_tables.dart';
+import '../core/cloud_noise.dart';
+import '../core/gradient_noise.dart' show GradientNoise;
 import '../core/color_change.dart';
 import '../core/color_gradient.dart';
 import '../core/color_matrix.dart';
@@ -468,6 +470,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       effect,
       PaintedFourColors(effect),
     ),
+    EffectKind.fractalNoise => _laidPart(effect, PaintedClouds(effect)),
     EffectKind.noise => _PixelPart(
       PaintedNoise(
         Grain(
@@ -2235,6 +2238,73 @@ final class PaintedFourColors extends PaintedByPixel {
     }
     return _withinIt(pixel, (red: red, green: green, blue: blue, alpha: share));
   }
+}
+
+/// Clouds over a picture ([CloudNoise]), as clear as that is
+/// (`Colour::Clouds`): fx Fractal Noise.
+final class PaintedClouds extends PaintedByPixel {
+  const PaintedClouds(this.effect);
+
+  final ResolvedLayerEffect effect;
+
+  ({LayerBlendMode? over, int share}) get laying => _layingOf(effect);
+
+  /// Them on [paper], in the pixels that lies in.
+  CloudNoise on(ui.Rect paper) {
+    final lane = effect.parameter;
+    final scale = lane('noiseScale') / 100;
+    return CloudNoise(
+      CloudKind.values[lane('fractalType').round()],
+      _evolvedNoise(effect),
+      lattices: CloudLattices(
+        offset: _placeOn(paper, effect, 'turbulenceOffset'),
+        centre: (paper.center.dx, paper.center.dy),
+        size: effect.flag('noiseUniformScaling')
+            ? (scale, scale)
+            : (lane('noiseScaleWidth') / 100, lane('noiseScaleHeight') / 100),
+        degrees: lane('noiseRotation'),
+        each: (
+          size: lane('subScaling') / 100,
+          degrees: lane('subRotation'),
+          offset: _wayOf(paper, effect, 'subOffset'),
+        ),
+        perspective: effect.flag('perspectiveOffset'),
+      ),
+      deep: lane('complexity'),
+      influence: lane('subInfluence') / 100,
+      seed: lane('randomSeed').round(),
+      contrast: lane('noiseContrast') / 100,
+      brightness: lane('noiseBrightness') / 100,
+      overflow: CloudOverflow.values[lane('noiseOverflow').round()],
+      inverted: effect.flag('noiseInverted'),
+    );
+  }
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) {
+    final (:over, :share) = laying;
+    final grey = this.on(on.paper.canvasRect).greyAt(on.x, on.y);
+    if (over == null) {
+      final alpha = (pixel.alpha * share / 65535).round();
+      return (red: grey, green: grey, blue: grey, alpha: alpha);
+    }
+    return _withinIt(pixel, (red: grey, green: grey, blue: grey, alpha: share));
+  }
+}
+
+/// The noise of [effect], as far on as its Evolution is.
+GradientNoise _evolvedNoise(ResolvedLayerEffect effect) => GradientNoise(
+  turns: effect.parameter('evolution') / 360,
+  cycle: effect.flag('cycleEvolution')
+      ? effect.parameter('cycle').round()
+      : null,
+);
+
+/// How far the point [id] of [effect] lies from the corner of [paper], where
+/// it rests.
+(double, double) _wayOf(ui.Rect paper, ResolvedLayerEffect effect, String id) {
+  final (x, y) = _placeOn(paper, effect, id);
+  return (x - paper.left, y - paper.top);
 }
 
 /// [laid] over [pixel], as the eyedropper reads what an effect lays by a

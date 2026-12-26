@@ -175,6 +175,7 @@ void main() {
       EffectKind.checkerboard: 'チェッカーボード',
       EffectKind.grid: 'グリッド',
       EffectKind.circle: '円',
+      EffectKind.fractalNoise: 'フラクタルノイズ',
       EffectKind.fourColorGradient: '4色グラデーション',
       EffectKind.blur: 'ブラー（ガウス）',
       EffectKind.directionalBlur: 'ブラー（方向）',

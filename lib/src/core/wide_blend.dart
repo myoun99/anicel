@@ -2,11 +2,17 @@
 /// colour is to a blend, and a colour made as bright as is asked.
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `blend.wgsl`
-/// (`blend_lum`, `blend_set_lum`), for the laws of one pixel that the
-/// eyedropper runs here (`pixel_law.dart`).
+/// (`blend_mul`, `blend_lum`, `blend_set_lum`), for the laws of one pixel
+/// that the eyedropper runs here (`pixel_law.dart`).
 library;
 
 const int _whole = 65535;
+
+/// As much of [a] as [b] of 65535 is.
+int blendMul(int a, int b) {
+  final t = a * b + 0x8000;
+  return (t + (t >> 16)) >> 16;
+}
 
 /// How bright a colour is by 0.3, 0.59 and 0.11 of its red, green and blue.
 int blendLuminosity(List<int> colour) =>

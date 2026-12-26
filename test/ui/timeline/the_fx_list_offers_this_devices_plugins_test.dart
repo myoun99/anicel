@@ -364,7 +364,11 @@ void main() {
           'add-effect-matteChoker',
           'add-effect-simpleChoker',
         ],
-        'fx-category-noiseAndGrain': ['add-effect-median', 'add-effect-noise'],
+        'fx-category-noiseAndGrain': [
+          'add-effect-fractalNoise',
+          'add-effect-median',
+          'add-effect-noise',
+        ],
         'fx-category-perspective': [
           'add-effect-bevelAlpha',
           'add-effect-bevelEdges',

@@ -2849,6 +2849,7 @@ void main() {
       EffectKind.grid,
       EffectKind.circle,
       EffectKind.fourColorGradient,
+      EffectKind.fractalNoise,
     ];
 
     test('of no opacity over the picture is no paint, and by itself leaves '
@@ -2861,18 +2862,22 @@ void main() {
       }
     });
 
-    test('of one colour draws where nothing is, and four colours only where '
-        'something is', () {
+    test('of one colour draws where nothing is, and four colours and clouds '
+        'only where something is', () {
       const ink = ui.Rect.fromLTWH(3, 4, 5, 6);
       const stands = ui.Rect.fromLTWH(0, 0, 64, 48);
       for (final kind in kinds) {
         ui.Rect? past(EffectOperation blend) => planOf([
           fx(kind, {'patternBlend': blend.index.toDouble()}),
         ]).inkPast(ink, stands: stands);
+        final byItsColour = switch (kind) {
+          EffectKind.fourColorGradient || EffectKind.fractalNoise => false,
+          _ => true,
+        };
         for (final blend in EffectOperation.values) {
           // By any blend but Normal a pattern changes what is there alone.
           final anywhere =
-              kind != EffectKind.fourColorGradient &&
+              byItsColour &&
               (blend == EffectOperation.none ||
                   blend == EffectOperation.normal);
           expect(

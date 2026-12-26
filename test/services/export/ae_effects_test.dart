@@ -15,6 +15,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart'
     show GaussianBlur;
+import 'package:anicel/src/services/effect_operation.dart';
 import 'package:anicel/src/services/export/ae_effects.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
 
@@ -383,6 +384,57 @@ void main() {
         40, 25, 60, 4,
       ],
     );
+  });
+
+  test('Fractal Noise takes the values as they are, and its ridges as what '
+      'lies far from the middle turned over', () {
+    List<double> clouds(Map<String, double> lanes) =>
+        all(EffectKind.fractalNoise, lanes, 'ADBE Fractal Noise');
+    expect(
+      clouds({
+        'fractalType': 1,
+        'noiseContrast': 130,
+        'noiseBrightness': -4,
+        'noiseOverflow': 2,
+        'noiseRotation': 12,
+        'noiseUniformScaling': 0,
+        'noiseScale': 70,
+        'noiseScaleWidth': 80,
+        'noiseScaleHeight': 90,
+        'perspectiveOffset': 1,
+        'complexity': 5,
+        'subInfluence': 45,
+        'subScaling': 55,
+        'subRotation': 6,
+        'evolution': 77,
+        'cycleEvolution': 1,
+        'cycle': 3,
+        'randomSeed': 9,
+        'patternOpacity': 60,
+        'patternBlend': 2,
+      }),
+      [
+        4, 0, 130, -4, 3, 12, 0, 70, 80, 90, //
+        paper.width / 2, paper.height / 2, 1, 5, 45, 55, 6, 0, 0, //
+        77, 1, 3, 9, 60, 4,
+      ],
+    );
+    List<double> kind(double type, double inverted) => clouds({
+      'fractalType': type,
+      'noiseInverted': inverted,
+    }).sublist(0, 2);
+    expect([for (final inverted in [0.0, 1.0]) kind(0, inverted)], [
+      [1, 0],
+      [1, 1],
+    ]);
+    expect([for (final inverted in [0.0, 1.0]) kind(2, inverted)], [
+      [4, 1],
+      [4, 0],
+    ]);
+    double laid(EffectOperation blend) =>
+        clouds({'patternBlend': blend.index.toDouble()}).last;
+    expect(laid(EffectOperation.color), laid(EffectOperation.saturation));
+    expect(laid(EffectOperation.luminosity), 21);
   });
 
   test('Beam, Ellipse, Solid Composite and Selective Color are AE\'s own', () {

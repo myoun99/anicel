@@ -71,6 +71,14 @@ enum EffectOperation {
   /// Alpha, the third.
   int get inFourColors => inPattern > 3 ? inPattern - 1 : inPattern;
 
+  /// And in its Fractal Noise's, which has no Color: one that lays a grey by
+  /// that is told as one that does by Saturation, the same picture.
+  int get inNoise => switch (this) {
+    color => saturation.inFourColors,
+    luminosity => inFourColors - 1,
+    _ => inFourColors,
+  };
+
   /// And in its Solid Composite's, which has no word for none: 0 there.
   final int overSolid;
 

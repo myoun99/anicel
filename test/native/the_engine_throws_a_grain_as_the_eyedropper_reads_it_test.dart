@@ -5,6 +5,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -20,7 +21,8 @@ import '../helpers/an_effect_sampled.dart';
 /// `Grain.through` over the one pixel the eyedropper reads — in
 /// integers, from the same words: the number the one throws a pixel by is
 /// the number the other does, or the eyedropper picks a colour that is
-/// nowhere on the screen.
+/// nowhere on the screen. fx Fractal Noise as well: `clouds.wgsl` over
+/// `perlin.wgsl`, and `CloudNoise.greyAt` over `GradientNoise`.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -47,12 +49,57 @@ void main() {
     });
   }
 
-  for (final (name, lanes, frame) in <(String, Map<String, double>, int)>[
-    ('a fifth of it', const {'noiseAmount': 20}, 0),
-    ('all of it, at a later frame', const {'noiseAmount': 100}, 4321),
-    ('all three by one number', const {'noiseAmount': 60, 'useColorNoise': 0}, 7),
-    ('a third of it', const {'noiseAmount': 33.3}, 1),
-  ]) {
+  const grain = EffectKind.noise;
+  const clouds = EffectKind.fractalNoise;
+  for (final (name, kind, lanes, frame)
+      in <(String, EffectKind, Map<String, double>, int)>[
+        ('a fifth of it', grain, const {'noiseAmount': 20}, 0),
+        (
+          'all of it, at a later frame',
+          grain,
+          const {'noiseAmount': 100},
+          4321,
+        ),
+        ('all three by one number', grain, const {'noiseAmount': 60, 'useColorNoise': 0}, 7),
+        ('a third of it', grain, const {'noiseAmount': 33.3}, 1),
+        ('clouds as they are added', clouds, const {}, 0),
+        for (var type = 0; type < 3; type += 1)
+          for (var past = 0; past < 3; past += 1)
+            (
+              'clouds of type $type, past white by $past',
+              clouds,
+              {
+                'fractalType': type.toDouble(),
+                'noiseInverted': (past % 2).toDouble(),
+                'noiseOverflow': past.toDouble(),
+                'noiseContrast': 250,
+                'noiseBrightness': 20,
+                'noiseScale': 30,
+                'complexity': 2.5 + type,
+                'evolution': 100.0 * type - 200,
+                'randomSeed': 7.0 * past,
+              },
+              0,
+            ),
+        (
+          'clouds stretched, turned, moved and coming round',
+          clouds,
+          const {
+            'noiseUniformScaling': 0,
+            'noiseScaleWidth': 80,
+            'noiseScaleHeight': 20,
+            'noiseRotation': 33,
+            'perspectiveOffset': 1,
+            'subInfluence': 120,
+            'subScaling': 71,
+            'subRotation': -20,
+            'evolution': 1000,
+            'cycleEvolution': 1,
+            'cycle': 2,
+          },
+          0,
+        ),
+      ]) {
     test('$name: what the engine lays is what the eyedropper reads', () async {
       final cel = BitmapSurface(
         canvasSize: canvas,
@@ -65,10 +112,17 @@ void main() {
         },
       );
       for (final share in [100.0, 40.0]) {
-        final effect = fx(EffectKind.noise, {
-          ...lanes,
-          'effectOpacity': share,
-        }, frame: frame);
+        final effect = fx(
+          kind,
+          {...lanes, 'effectOpacity': share},
+          points: {
+            if (kind == clouds) ...{
+              'turbulenceOffset': CanvasPoint(x: 20, y: 90),
+              'subOffset': CanvasPoint(x: 7, y: -3),
+            },
+          },
+          frame: frame,
+        );
         final laid = await aRowLaidOnTheEngine(composite, letters, cel, [
           effect,
         ]);
@@ -111,7 +165,7 @@ void main() {
         expect(
           changed,
           greaterThan(side * side * 6 ~/ 10),
-          reason: '⛔premise: grain over what is there',
+          reason: '⛔premise: another colour over what is there',
         );
       }
     });

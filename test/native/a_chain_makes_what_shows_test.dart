@@ -322,6 +322,17 @@ void main() {
         points: {'bulgeCenter': centre},
       ),
     ],
+    'clouds twirled': [
+      fx(
+        EffectKind.fractalNoise,
+        const {'noiseScale': 30, 'patternBlend': 0},
+      ),
+      fx(
+        EffectKind.twirl,
+        const {'twirlAngle': 90},
+        points: {'twirlCenter': centre},
+      ),
+    ],
     'a transform of a wave, fainter': [
       wave,
       fx(

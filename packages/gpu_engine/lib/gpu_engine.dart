@@ -3594,6 +3594,10 @@ enum GpuColourLaw {
   /// Its inks moved by which groups of colours it belongs to
   /// (`selective.wgsl`): one word, OKLab's 514, then 57 of moves.
   selective,
+
+  /// Clouds over a pixel by where it lies (`clouds.wgsl`): 9 words, then
+  /// fourteen for each of twenty noises.
+  clouds,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before

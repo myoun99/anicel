@@ -21,6 +21,7 @@ import 'dart:math' as math;
 
 import 'soft_edge.dart';
 import 'whole_root.dart';
+import 'wide_blend.dart';
 
 final class LaidPattern {
   LaidPattern._(
@@ -161,10 +162,10 @@ final class LaidPattern {
     } else {
       final a = _edges.first.at(_fromNearest(across, wide));
       final b = _edges.last.at(_fromNearest(down, high));
-      final neither = _both(_all - a, _all - b);
+      final neither = blendMul(_all - a, _all - b);
       taken = _what == _lines
           ? _all - neither
-          : math.min(_both(a, b) + neither, _all);
+          : math.min(blendMul(a, b) + neither, _all);
     }
     return turned == 0 ? taken : _all - taken;
   }
@@ -173,11 +174,5 @@ final class LaidPattern {
   static int _fromNearest(int way, int apart) {
     final past = way % apart;
     return math.min(past, apart - past);
-  }
-
-  /// As much of [a] as [b] of 65535 is, as the engine's `blend_mul`.
-  static int _both(int a, int b) {
-    final t = a * b + 0x8000;
-    return (t + (t >> 16)) >> 16;
   }
 }

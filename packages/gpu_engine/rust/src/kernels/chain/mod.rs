@@ -44,6 +44,8 @@ mod disc_tests;
 #[cfg(test)]
 mod matte_tests;
 #[cfg(test)]
+mod clouds_tests;
+#[cfg(test)]
 mod cut_tests;
 #[cfg(test)]
 mod glow_tests;

@@ -43,6 +43,8 @@
 //! - the beam (`beam.wgsl`): fx Beam and Ellipse, a soft line of two colours
 //!   by how far from it a pixel lies, and the solid (`solid.wgsl`): fx Solid
 //!   Composite, a colour under the picture;
+//! - the clouds (`clouds.wgsl`): fx Fractal Noise, one noise over another
+//!   (`perlin.wgsl`);
 //! - the inks (`selective.wgsl`): fx Selective Color, moved by which groups
 //!   of colours one belongs to;
 //! - the band (`blur/band.wgsl`): fx Luma Key, what stays of a picture by how
@@ -918,6 +920,62 @@ pub(crate) fn solid_words(words: [u32; SOLID_WORDS]) -> Option<[u32; SOLID_WORDS
         && words[2..4].iter().all(|&share| share <= 65535)
         && is_a_paper(&words[4..]);
     whole.then_some(words)
+}
+
+/// Two noises by where on a lattice a pixel lies; its host defines
+/// `perlin_word` and `table_word` (the file's head has the words). Needs
+/// drawn.wgsl and shared/wide.wgsl.
+pub(crate) const PERLIN_WGSL: &str = include_str!("perlin.wgsl");
+
+/// The words of one noise, those of one of its lattices, and how many
+/// corners of that it draws at one place.
+pub(crate) const PERLIN_WORDS: usize = 2;
+pub(crate) const LATTICE_WORDS: usize = 13;
+pub(crate) const PERLIN_CORNERS: u32 = 8;
+
+/// Whether `noise` and its `lattices` are as `perlin.wgsl` may run them: it
+/// comes round, its moment before it does, and none of them a cell of time
+/// ahead.
+pub(crate) fn perlin_holds<'a>(noise: &[u32], mut lattices: impl Iterator<Item = &'a [u32]>) -> bool {
+    let &[moment, round] = noise else { return false };
+    (1..=1 << 16).contains(&round) && moment >> 16 < round && lattices.all(|words| words[LATTICE_WORDS - 1] < 1 << 16)
+}
+
+/// Clouds over one straight pixel by where it lies; its host defines
+/// `law_word` and `table_word` (the file's head has the words). Needs
+/// shared/wide.wgsl, drawn.wgsl and [`PERLIN_WGSL`].
+pub(crate) const CLOUDS_WGSL: &str = include_str!("clouds.wgsl");
+
+/// The words of one sky, those of its table — its noises, a lattice each and
+/// how much of it goes in —, and those the app names one by.
+pub(crate) const CLOUDS_WORDS: usize = 9;
+pub(crate) const CLOUDS_TABLE: usize = (LATTICE_WORDS + 1) * CLOUDS_NOISES;
+pub(crate) const CLOUDS_NAMED: usize = CLOUDS_WORDS + CLOUDS_TABLE;
+const CLOUDS_NOISES: usize = 20;
+
+/// A sky, as `clouds.wgsl` runs it.
+pub(crate) type Clouds = Tabled<CLOUDS_WORDS, CLOUDS_TABLE>;
+
+/// `named` as `clouds.wgsl` may run it; `None` where its noise is none, its
+/// kind or its overflow none it has, its noises none or more than its table,
+/// it is laid by no blend, or it is past what the sums there hold: more than
+/// all of a noise, a hundred times as strong or as bright as it comes and
+/// more.
+pub(crate) fn clouds_words(named: [u32; CLOUDS_NAMED]) -> Option<Clouds> {
+    let clouds = Clouds::split(&named)?;
+    let [_, _, kind, noises, strong, bright, past, blend, laid] = clouds.words;
+    let table = || clouds.table.chunks_exact(LATTICE_WORDS + 1);
+    let whole = perlin_holds(&clouds.words[..PERLIN_WORDS], table().map(|noise| &noise[..LATTICE_WORDS]))
+        && kind < 3
+        && (1..=CLOUDS_NOISES as u32).contains(&noises)
+        && strong < 1 << 23
+        && (bright as i32).unsigned_abs() < 1 << 23
+        && past & 3 < 3
+        && past < 8
+        && lays_by(blend)
+        && laid <= 65535
+        && table().all(|noise| noise[LATTICE_WORDS] <= 1 << 16);
+    whole.then_some(clouds)
 }
 
 /// How much of a pixel a wipe leaves, by where it lies; its host defines

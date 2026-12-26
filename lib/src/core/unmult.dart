@@ -36,6 +36,7 @@ library;
 import 'dart:math' as math;
 
 import 'pixel_law.dart';
+import 'wide_blend.dart';
 
 final class Unmult {
   /// Off a black, or a [white], as bright as [level], coming in as gently as
@@ -88,7 +89,7 @@ final class Unmult {
     if (kept == 0) {
       return (red: 0, green: 0, blue: 0, alpha: 0);
     }
-    final ground = _of(_level, _all - kept);
+    final ground = blendMul(_level, _all - kept);
     int over(int channel) => lifted
         ? (channel - ground).clamp(0, kept) * _all ~/ kept
         : channel;
@@ -96,10 +97,7 @@ final class Unmult {
       red: over(r),
       green: over(g),
       blue: over(b),
-      alpha: _of(kept, alpha),
+      alpha: blendMul(kept, alpha),
     );
   }
-
-  /// As much of [a] as [b] of 65535 is, as the engine's `blend_mul`.
-  static int _of(int a, int b) => (a * b + _all ~/ 2) ~/ _all;
 }

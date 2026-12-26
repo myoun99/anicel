@@ -3736,6 +3736,150 @@ enum EffectKind {
     category: EffectCategory.matte,
   ),
 
+  /// Fractal Noise: clouds over the picture, as clear as that is — one noise
+  /// after another, each finer than the one before by Sub Scaling and as
+  /// strong as Sub Influence of it, another cloud little by little as
+  /// Evolution turns (`CloudNoise`, which has what each Fractal Type is).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names are AE's but its types', and what it makes the app's
+  /// own (effects-made-our-own-way, 유저 2026-12-26: 「공개된식을 기반으로」).
+  /// ⚠️So there is no Noise Type — a noise by its slopes has the one run
+  /// between its corners — and no Center Subscale, for it is nothing at
+  /// every corner and would be so where they all met.
+  fractalNoise(
+    'fractalNoise',
+    label: 'Fractal Noise',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'fractalType',
+        label: 'Fractal Type',
+        choices: [
+          EffectChoice(id: 'basic', label: 'Basic'),
+          EffectChoice(id: 'turbulent', label: 'Turbulent'),
+          EffectChoice(id: 'ridged', label: 'Ridged'),
+        ],
+      ),
+      EffectParameterSpec.flag(id: 'noiseInverted', label: 'Invert'),
+      EffectParameterSpec(
+        id: 'noiseContrast',
+        label: 'Contrast',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 10000,
+      ),
+      EffectParameterSpec(
+        id: 'noiseBrightness',
+        label: 'Brightness',
+        defaultValue: 0,
+        minimum: -10000,
+        maximum: 10000,
+      ),
+      EffectParameterSpec.choice(
+        id: 'noiseOverflow',
+        label: 'Overflow',
+        choices: [
+          EffectChoice(id: 'clip', label: 'Clip'),
+          EffectChoice(id: 'softClamp', label: 'Soft Clamp'),
+          EffectChoice(id: 'wrapBack', label: 'Wrap Back'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'noiseRotation',
+        label: 'Rotation',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.flag(
+        id: 'noiseUniformScaling',
+        label: 'Uniform Scaling',
+        on: true,
+      ),
+      EffectParameterSpec(
+        id: 'noiseScale',
+        label: 'Scale',
+        defaultValue: 100,
+        minimum: 1,
+        maximum: 10000,
+      ),
+      EffectParameterSpec(
+        id: 'noiseScaleWidth',
+        label: 'Scale Width',
+        defaultValue: 100,
+        minimum: 1,
+        maximum: 10000,
+      ),
+      EffectParameterSpec(
+        id: 'noiseScaleHeight',
+        label: 'Scale Height',
+        defaultValue: 100,
+        minimum: 1,
+        maximum: 10000,
+      ),
+      EffectParameterSpec.point(
+        id: 'turbulenceOffset',
+        label: 'Offset Turbulence',
+      ),
+      EffectParameterSpec.flag(
+        id: 'perspectiveOffset',
+        label: 'Perspective Offset',
+      ),
+      EffectParameterSpec(
+        id: 'complexity',
+        label: 'Complexity',
+        defaultValue: 6,
+        minimum: 1,
+        maximum: 20,
+      ),
+      EffectParameterSpec(
+        id: 'subInfluence',
+        label: 'Sub Influence (%)',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 10000,
+      ),
+      EffectParameterSpec(
+        id: 'subScaling',
+        label: 'Sub Scaling',
+        defaultValue: 50,
+        minimum: 10,
+        maximum: 10000,
+      ),
+      EffectParameterSpec(
+        id: 'subRotation',
+        label: 'Sub Rotation',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.point(
+        id: 'subOffset',
+        label: 'Sub Offset',
+        restsAt: (x: 0, y: 0),
+      ),
+      ..._evolutionSpecs,
+      _patternOpacitySpec,
+      EffectParameterSpec.choice(
+        id: 'patternBlend',
+        label: 'Blending Mode',
+        choices: effectOperations,
+        defaultValue: 1,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.noiseAndGrain,
+  ),
+
   /// Median: each colour of a pixel the middle one of the square about it,
   /// Radius pixels either way (`MedianEffect`) — its alpha kept, or made so
   /// too with Operate On Alpha Channel. Its names and ranges are AE's.
@@ -5055,7 +5199,7 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
     spherize || transform || twirl || waveWarp => true,
-    median || noise || dropShadow || radialShadow || glow => true,
+    median || noise || fractalNoise || dropShadow || radialShadow || glow => true,
     matteChoker || simpleChoker || bevelAlpha || bevelEdges => true,
     irisWipe || linearWipe || radialWipe || venetianBlinds => true,
     lumaKey || colorKey => true,
@@ -5091,7 +5235,7 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
     spherize || transform || twirl || waveWarp => false,
-    median || noise || dropShadow || radialShadow || glow => false,
+    median || noise || fractalNoise || dropShadow || radialShadow || glow => false,
     matteChoker || simpleChoker || bevelAlpha || bevelEdges => false,
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,
     tritone || lumaKey || unmult => false,
@@ -5381,6 +5525,34 @@ const _patternBlendSpec = EffectParameterSpec.choice(
   label: 'Blending Mode',
   choices: effectOperations,
 );
+
+/// How far on in its evolution a noise is, whether it comes round, after how
+/// many turns, and which of all there are it is.
+const _evolutionSpecs = [
+  EffectParameterSpec(
+    id: 'evolution',
+    label: 'Evolution',
+    defaultValue: 0,
+    minimum: -36000,
+    maximum: 36000,
+    unit: EffectParameterUnit.degrees,
+  ),
+  EffectParameterSpec.flag(id: 'cycleEvolution', label: 'Cycle Evolution'),
+  EffectParameterSpec(
+    id: 'cycle',
+    label: 'Cycle (in Revolutions)',
+    defaultValue: 1,
+    minimum: 1,
+    maximum: 88,
+  ),
+  EffectParameterSpec(
+    id: 'randomSeed',
+    label: 'Random Seed',
+    defaultValue: 0,
+    minimum: 0,
+    maximum: 100000,
+  ),
+];
 
 /// How far a wipe has come and how soft its edge is, AE's of its Linear and
 /// Radial Wipe and its Venetian Blinds — the feather as many pixels as
