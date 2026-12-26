@@ -649,6 +649,38 @@ void main() {
       expect(inGauge(find.text('42%')), findsOneWidget);
     });
 
+    // Card the-apps-look-is-drawn-anew…, 2026-12-26: with no ground under the
+    // strips the charge lay on the canvas bare, and was hard to read there.
+    testWidgets('stands in a pill of its own, clear of the pill\'s round '
+        'ends, whatever the charge', (tester) async {
+      final battery = batteryAt(100);
+      await pumpAt(tester, 1200, battery: battery);
+      final pill = find.descendant(
+        of: inStrip(gauge),
+        matching: find.byType(StripPill),
+      );
+      expect(tester.getRect(pill), tester.getRect(inStrip(gauge)));
+      expect(tester.getSize(pill).height, StripPill.thickness);
+      for (final percent in [100, 87, 7]) {
+        battery.value = (percent: percent, charging: false);
+        await tester.pump();
+        final plate = tester.getRect(pill);
+        final icon = tester.getRect(
+          find.descendant(of: pill, matching: find.byType(Icon)),
+        );
+        final words = tester.getRect(
+          find.descendant(of: pill, matching: find.text('$percent%')),
+        );
+        expect(icon.left - plate.left, StripPill.pad + StripPill.rowEnd);
+        expect(
+          plate.right - words.right,
+          greaterThanOrEqualTo(StripPill.pad + StripPill.rowEnd),
+          reason: '$percent%',
+        );
+        expect(words.center.dy, closeTo(plate.center.dy, 1));
+      }
+    });
+
     testWidgets('a device without one keeps no place for it', (tester) async {
       await pumpAt(tester, 1200);
       expect(inStrip(gauge), findsNothing);

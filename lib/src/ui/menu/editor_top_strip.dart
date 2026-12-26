@@ -915,7 +915,7 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
         strip.size.width -
         (widget.battery == null
             ? 0
-            : _BatteryGauge.gap + _BatteryGauge.widthIn(context)) -
+            : StripPill.gap + _BatteryGauge.widthIn(context)) -
         StripBrushGroup.fullWidth;
     return end > tabs
         ? (from: tabs, travel: end - tabs)
@@ -1022,7 +1022,7 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
           constraints.maxWidth -
               _ProjectTabRow.leastWidth -
               StripBrushGroup.fixedWidth -
-              (gauge == null ? 0 : _BatteryGauge.gap + gauge.width),
+              (gauge == null ? 0 : StripPill.gap + gauge.width),
           narrowest,
         );
         return _withTheGroup(
@@ -1046,7 +1046,7 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
     if (gauge == null) {
       return _held(tabs, group, along);
     }
-    const gap = SizedBox(width: _BatteryGauge.gap);
+    final gap = SizedBox(width: StripPill.gap);
     return along < BrushBarPlace.stripEnd
         ? Row(
             children: [
@@ -1076,6 +1076,10 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
 /// The device's battery at the strip's very end (I-103-Q1): an icon that
 /// fills with the charge — the bolt while on power — and the percent.
 ///
+/// In a pill, as all that stands on a strip is: with no ground under the
+/// strips (`StripGround`) the canvas is what it would lie on. ↩️It alone
+/// stood bare, and read at 1.6~2.9 to 1 on it.
+///
 /// ONE width whatever it says ([widthIn]), so a charge that loses a digit
 /// moves nothing beside it.
 class _BatteryGauge extends StatelessWidget {
@@ -1083,9 +1087,6 @@ class _BatteryGauge extends StatelessWidget {
 
   final ValueListenable<BatteryReading> battery;
   final double width;
-
-  /// Between the brush's group and the gauge.
-  static const double gap = 8;
 
   static const double _iconSize = 16;
   static const double _iconGap = 2;
@@ -1106,9 +1107,11 @@ class _BatteryGauge extends StatelessWidget {
   static TextStyle _styleIn(BuildContext context) =>
       DefaultTextStyle.of(context).style.merge(const TextStyle(fontSize: 12));
 
-  /// The icon and the widest percent the gauge can write — measured, as the
-  /// bars' floors are, so another face or OS text size still fits.
+  /// The pill round the icon and the widest percent the gauge can write —
+  /// measured, as the bars' floors are, so another face or OS text size still
+  /// fits.
   static double widthIn(BuildContext context) =>
+      (StripPill.pad + StripPill.rowEnd) * 2 +
       _iconSize +
       _iconGap +
       TextMeasure(context, _styleIn(context)).widest([
@@ -1119,28 +1122,35 @@ class _BatteryGauge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return ValueListenableBuilder<BatteryReading>(
-      valueListenable: battery,
-      builder: (context, reading, _) => SizedBox(
-        key: const ValueKey<String>('top-strip-battery'),
-        width: width,
-        child: Row(
-          children: [
-            Icon(
-              reading.charging
-                  ? Icons.battery_charging_full
-                  : _levels[(reading.percent * (_levels.length - 1) / 100)
-                        .round()],
-              size: _iconSize,
-              color: color,
+    return SizedBox(
+      key: const ValueKey<String>('top-strip-battery'),
+      width: width,
+      child: StripPill(
+        debugLabel: 'strip:battery',
+        child: ValueListenableBuilder<BatteryReading>(
+          valueListenable: battery,
+          builder: (context, reading, _) => SizedBox(
+            height: AppShapes.controlLarge,
+            child: Row(
+              children: [
+                const SizedBox(width: StripPill.rowEnd),
+                Icon(
+                  reading.charging
+                      ? Icons.battery_charging_full
+                      : _levels[(reading.percent * (_levels.length - 1) / 100)
+                            .round()],
+                  size: _iconSize,
+                  color: color,
+                ),
+                const SizedBox(width: _iconGap),
+                Text(
+                  '${reading.percent}%',
+                  maxLines: 1,
+                  style: _styleIn(context).copyWith(color: color),
+                ),
+              ],
             ),
-            const SizedBox(width: _iconGap),
-            Text(
-              '${reading.percent}%',
-              maxLines: 1,
-              style: _styleIn(context).copyWith(color: color),
-            ),
-          ],
+          ),
         ),
       ),
     );

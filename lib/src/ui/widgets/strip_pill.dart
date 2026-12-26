@@ -36,6 +36,10 @@ class StripPill extends StatelessWidget {
   /// Between two buttons in it.
   static const double buttonGap = 4;
 
+  /// The room a row that is no button leaves at each end of it, clear of its
+  /// round ones.
+  static const double rowEnd = 8;
+
   /// Its short side: a strip's button and the [pad]s.
   static const double thickness = AppShapes.controlLarge + pad * 2;
 

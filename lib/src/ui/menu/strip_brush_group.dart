@@ -31,13 +31,9 @@ class StripBrushGroup extends StatelessWidget {
 
   static const double _gripGap = 2;
 
-  /// The room its row leaves at each end of its pill, clear of the pill's
-  /// round ones.
-  static const double _end = 8;
-
   /// Everything of the group that is not a bar.
   static const double fixedWidth =
-      (StripPill.pad + _end) * 2 +
+      (StripPill.pad + StripPill.rowEnd) * 2 +
       BrushBarGrip.run +
       _gripGap +
       BrushValuesRow.fixedWidth;
@@ -46,7 +42,8 @@ class StripBrushGroup extends StatelessWidget {
   static const double fullWidth = fixedWidth + BrushValueBars.fullBar * 2;
 
   /// How far in from the group's start a hand on its grip holds it.
-  static const double heldAt = StripPill.pad + _end + BrushBarGrip.run / 2;
+  static const double heldAt =
+      StripPill.pad + StripPill.rowEnd + BrushBarGrip.run / 2;
 
   @override
   Widget build(BuildContext context) => StripPill(
@@ -56,7 +53,7 @@ class StripBrushGroup extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(width: _end),
+          const SizedBox(width: StripPill.rowEnd),
           BrushBarGrip(bar: bar, axis: Axis.horizontal),
           const SizedBox(width: _gripGap),
           switch (bars) {
@@ -66,7 +63,7 @@ class StripBrushGroup extends StatelessWidget {
             ),
             null => _GroupButton(brushTool: brushTool),
           },
-          if (bars != null) const SizedBox(width: _end),
+          if (bars != null) const SizedBox(width: StripPill.rowEnd),
         ],
       ),
     ),
