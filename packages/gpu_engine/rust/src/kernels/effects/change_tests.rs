@@ -40,7 +40,7 @@ const LIGHT: i32 = 1 << 18;
 
 /// OKLab's table as the app makes it: sRGB's light at each 256th of the way
 /// from black to white, then each its cube.
-fn oklab_table() -> [u32; OKLAB_WORDS] {
+pub(crate) fn oklab_table() -> [u32; OKLAB_WORDS] {
     std::array::from_fn(|word| {
         let value = (word % LIGHT_WORDS) as f64 / 256.0;
         let light = match word < LIGHT_WORDS {

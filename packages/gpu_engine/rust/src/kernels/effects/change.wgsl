@@ -51,11 +51,6 @@ fn change_pair(at: u32) -> vec2<i32> {
   return vec2<i32>(change_told(at), change_told(at + 1u));
 }
 
-// How far from the greys the two of OKLab lie, or two lie apart, each 2^16 at
-// one.
-fn change_across(by: vec2<i32>) -> u32 {
-  return isqrt_round(u32(by.x * by.x) + u32(by.y * by.y));
-}
 
 // `x`, below 2^17 either way, over `whole`, 2^14 at one, a half away from
 // none.
@@ -91,14 +86,14 @@ fn change_far(c: vec3<u32>, fine: vec3<i32>) -> u32 {
   let lab = (fine + 2) >> vec3<u32>(2u);
   let choice = law_word(0u) & CHANGE_CHOICE;
   if (choice == CHANGE_BY_CHROMA) {
-    return change_across(lab.yz - change_pair(1u));
+    return oklab_apart(lab.yz - change_pair(1u));
   }
   if (choice == 0u) {
     let off = abs(vec3<i32>(c) - vec3<i32>(change_pair(1u), change_told(3u))) >> vec3<u32>(1u);
     return isqrt_round(u32(off.x * off.x) + u32(off.y * off.y) + u32(off.z * off.z));
   }
-  let strong = change_across(lab.yz);
-  let across = change_across(change_hue(lab.yz, strong) - change_pair(1u));
+  let strong = oklab_apart(lab.yz);
+  let across = oklab_apart(change_hue(lab.yz, strong) - change_pair(1u));
   if (choice == CHANGE_BY_HUE) {
     return across;
   }
@@ -128,7 +123,7 @@ fn change_made(lab: vec3<i32>) -> vec3<i32> {
   let turn = change_pair(10u);
   let more = change_pair(12u);
   let toward = change_pair(14u);
-  let strong = 2 * i32(change_across(lab.yz >> vec2<u32>(1u)));
+  let strong = i32(oklab_chroma(lab));
   return vec3<i32>(
     clamp(oklab_part(lab.x, change_told(16u)) + change_told(17u), 0, OKLAB_ONE),
     oklab_part(lab.y, turn.x) - oklab_part(lab.z, turn.y) + more.x + oklab_part(strong, toward.x),

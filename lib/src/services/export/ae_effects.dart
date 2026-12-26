@@ -79,25 +79,17 @@ const _inAeOrder = <EffectKind, String>{
 ///   lets about 15 % more through.
 /// - Levels and Fill are AE's own to a value a byte cannot tell (measured in
 ///   After Effects 2027, 2026-12-22 — `channel_tables.dart`,
-///   `fillMatrix`), and so are Color Balance (2026-12-23,
-///   `channel_curves.dart`), Color Balance (HLS) and Invert (2026-12-23,
-///   `hls_change.dart`, `YiqPart`), Posterize (2026-12-23,
-///   `color_steps.dart`), Black & White and Vibrance (2026-12-23,
-///   `black_and_white.dart`, `vibrance.dart`), and
-///   Gamma/Pedestal/Gain but for AE's own rounding to bytes
-///   (`PedestalCurve`).
-/// - What goes by how bright a colour is goes by Rec. 709 here
-///   (`luminanceOf`), and what works in light by sRGB's curve
-///   (`srgbLight`): Tint, Tritone, Threshold, Luma Key, Shift Channels'
-///   Luminance and a Glow in two colours, and Exposure and Photo Filter,
-///   take the app's values as they are.
-/// - Hue/Saturation, Radial Blur and Camera Lens Blur take the app's
-///   values as they are: their names and ranges are AE's (I-132-Q4, their
-///   forms the app's). So do Change Color, Change to Color and Leave Color,
-///   which choose and move a colour in OKLab here (`color_change.dart`; card
-///   effects-made-our-own-way) — a tolerance of a whole 2 where AE counts to
-///   2. Their menus are AE's words in AE's order, counted
-///   from 1; a 0…255 the app holds where AE holds 0…1 is divided down.
+///   `fillMatrix`).
+/// - Every other of a colour's takes the app's values as they are, its names
+///   and ranges AE's and its formula the app's (I-132-Q4; card
+///   effects-made-our-own-way): what goes by how bright a colour is goes by
+///   Rec. 709 here (`luminanceOf`), what works in light by sRGB's curve
+///   (`srgbLight`), and what chooses or moves a colour, Black & White's
+///   greys, Vibrance and Color Balance (HLS) among them, in OKLab
+///   (`oklab.dart`) — a tolerance of a whole 2 where AE counts to 2. So do
+///   Radial Blur and Camera Lens Blur. Their menus are AE's words in AE's
+///   order, counted from 1; a 0…255 the app holds where AE holds 0…1 is
+///   divided down.
 AeEffect? aeEffectOf(
   LayerEffect effect, {
   required ({int frames, ProjectFrameRate rate}) comp,

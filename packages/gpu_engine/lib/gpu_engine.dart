@@ -3467,7 +3467,7 @@ enum GpuColourLaw {
   /// many whole pixels to the right and down it falls.
   cast,
 
-  /// Every colour moved or turned over in HLS (`hls.wgsl`): 5 words.
+  /// Every colour turned over in HLS (`hls.wgsl`): 2 words.
   hls,
 
   /// A colour cut to black and white or to steps (`steps.wgsl`): 2 words.
@@ -3477,7 +3477,8 @@ enum GpuColourLaw {
   /// left, top, right and bottom, as [tables]'.
   shift,
 
-  /// A colour made a grey by what colour it is (`greys.wgsl`): 7 words.
+  /// A colour made a grey by what colour it is (`greys.wgsl`): 14 words,
+  /// then OKLab's 514 (`oklab.wgsl`).
   greys,
 
   /// A colour seen through a coloured glass (`glass.wgsl`): 10 words, then
@@ -3485,7 +3486,7 @@ enum GpuColourLaw {
   glass,
 
   /// A colour made stronger where it is weak (`vibrance.wgsl`): 2 words,
-  /// then the 257 of its light.
+  /// then OKLab's 514.
   vibrance,
 
   /// A pixel taken from the four beside it (`blur/sharpen.wgsl`): 1 word.

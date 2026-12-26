@@ -397,8 +397,8 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.channelMixer => _mixerPart(effect),
     EffectKind.levels => _levelsPart(effect),
     EffectKind.colorBalance => _curvesPart(_balanceCurves(effect)),
-    EffectKind.colorBalanceHls => _PixelPart.of(
-      HlsChange.moved(
+    EffectKind.colorBalanceHls => _changePart(
+      ColorChange.ofAll(
         hueDegrees: effect.parameter('hlsHue'),
         lightness: effect.parameter('hlsLightness') / 100,
         saturation: effect.parameter('hlsSaturation') / 100,
@@ -807,30 +807,28 @@ List<ChannelCurve> _exposureCurves(ResolvedLayerEffect effect) {
 
 /// fx Color Balance's curves, each value a percent.
 List<ChannelCurve> _balanceCurves(ResolvedLayerEffect effect) {
-  List<double> of(String range) => [
-    for (final channel in const ['Red', 'Green', 'Blue'])
-      effect.parameter('$range${channel}Balance') / 100,
-  ];
+  final keepsLight = effect.flag('preserveLuminosity');
+  List<double> of(String range) {
+    final three = [
+      for (final channel in const ['Red', 'Green', 'Blue'])
+        effect.parameter('$range${channel}Balance') / 100,
+    ];
+    return keepsLight ? balanceOfNoLight(three) : three;
+  }
+
   final (shadows, midtones, highlights) = (
     of('shadow'),
     of('midtone'),
     of('highlight'),
   );
-  final curves = effect.flag('preserveLuminosity')
-      ? BalanceCurve.keepingLight(
-          shadows: shadows,
-          midtones: midtones,
-          highlights: highlights,
-        )
-      : [
-          for (var channel = 0; channel < 3; channel += 1)
-            BalanceCurve(
-              shadow: shadows[channel],
-              midtone: midtones[channel],
-              highlight: highlights[channel],
-            ),
-        ];
-  return [for (final curve in curves) curve.of];
+  return [
+    for (var channel = 0; channel < 3; channel += 1)
+      BalanceCurve(
+        shadow: shadows[channel],
+        midtone: midtones[channel],
+        highlight: highlights[channel],
+      ).of,
+  ];
 }
 
 /// fx Change to Color's change.

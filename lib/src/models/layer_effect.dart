@@ -96,10 +96,10 @@ final class EffectId extends StringId {
 /// COLUMNS: [drawsItsOwnPicture], [isBasic] and [staysOnItsRow] hold the
 /// same trues and name three facts.
 enum EffectKind {
-  /// AE's Black & White: each colour a grey, by how much of the six colours
-  /// it is asked for (`BlackAndWhite`) — laid in Tint Color's hue where Tint
-  /// is on. Its first values are AE's, which take the colour out as it is
-  /// added.
+  /// AE's Black & White: each colour a grey, by how light a grey each of the
+  /// six colours is asked to be (`BlackAndWhite`) — laid in Tint Color's hue
+  /// where Tint is on. Its first values are AE's, which take the colour out
+  /// as it is added.
   blackAndWhite(
     'blackAndWhite',
     label: 'Black & White',
@@ -486,7 +486,8 @@ enum EffectKind {
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」 — of its third bundle, the colour effects left: this, Exposure
   /// and Gamma/Pedestal/Gain, whose names and first values are AE's and
-  /// whose laws were read off what it drew.
+  /// whose laws are the app's (유저 2026-12-26, card
+  /// effects-made-our-own-way).
   colorBalance(
     'colorBalance',
     label: 'Color Balance',
@@ -571,8 +572,8 @@ enum EffectKind {
   ),
 
   /// AE's Color Balance (HLS): every colour's hue turned, its lightness
-  /// taken to white or to black and its saturation up or down, in HLS
-  /// (`HlsChange.moved`) — a grey stays one.
+  /// taken to white or to black and its saturation up or down
+  /// (`ColorChange.ofAll`) — a grey stays one.
   colorBalanceHls(
     'colorBalanceHls',
     label: 'Color Balance (HLS)',
