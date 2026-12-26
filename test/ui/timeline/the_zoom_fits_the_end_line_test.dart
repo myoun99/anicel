@@ -143,6 +143,32 @@ void main() {
     expect(session.timelineZoom.of(session.activeCutId).value, zoom);
   });
 
+  // 🚨WHEREVER IT WAS SCROLLED TO. The step leaves the axis where it stood,
+  // and from some places — one of thirty, as the cells round — that is a hair
+  // past the end the step made shorter; the layout then asks for a pull there
+  // after this frame, as the fit asks for the start (`TimelineScrollOffsetSync`).
+  testWidgets('🚨from wherever the axis stood it goes to its start', (
+    tester,
+  ) async {
+    await open(tester);
+    final astray = <String>[];
+    for (var from = 60.0; from <= 1500; from += 37) {
+      await dragTimelineZoom(tester, 25);
+      frameAxisOf(tester).jumpTo(from);
+      await tester.pumpAndSettle();
+      expect(frameAxisOf(tester).pixels, greaterThan(0), reason: '⛔전제');
+
+      await tester.tap(fit);
+      await tester.pumpAndSettle();
+      if (frameAxisOf(tester).pixels != 0) {
+        astray.add('from $from at ${frameAxisOf(tester).pixels}');
+        frameAxisOf(tester).jumpTo(0);
+        await tester.pumpAndSettle();
+      }
+    }
+    expect(astray, isEmpty);
+  });
+
   testWidgets('on the conte, the movie\'s end line', (tester) async {
     final session = await open(tester);
     await tester.tap(
