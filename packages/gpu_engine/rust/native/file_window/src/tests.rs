@@ -185,8 +185,8 @@ fn typed_into(app: HWND) -> bool {
 }
 
 /// What was seen from outside: when the window came up, whether the app was
-/// held till then and under it, whether it was typed into meanwhile, and what
-/// stood in front, each as it came.
+/// held till then and under it, whether it was typed into till the window was
+/// gone, and what stood in front, each as it came.
 #[derive(Default, Debug)]
 struct Seen {
     up_after: Option<Duration>,
@@ -221,7 +221,6 @@ fn watched(app: HWND, button: MESSAGEBOX_RESULT, over: Arc<AtomicBool>) -> threa
                 seen.in_front.push(name);
             }
             let held = !unsafe { IsWindowEnabled(app) }.as_bool();
-            seen.typed_into |= held && typed_into(app);
             match window {
                 None if seen.up_after.is_none() && started.elapsed() > Duration::from_millis(30) => {
                     seen.held_meanwhile &= held;
@@ -235,6 +234,10 @@ fn watched(app: HWND, button: MESSAGEBOX_RESULT, over: Arc<AtomicBool>) -> threa
                     }
                 }
                 None => {}
+            }
+            // Till it is gone: the app in front again takes its keys back.
+            if seen.up_after.is_none() || window.is_some() {
+                seen.typed_into |= held && typed_into(app);
             }
             if over.load(Ordering::Relaxed) {
                 after += 1;

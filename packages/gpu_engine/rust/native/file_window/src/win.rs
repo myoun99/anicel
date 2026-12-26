@@ -55,8 +55,9 @@ pub enum Answer {
 /// 🚨MADE AND LET GO ON THE OWNER'S OWN THREAD, which alone says which of its
 /// windows is typed into: an owner disabled leaves the keys with the window
 /// it draws in — the shortcut that asked for this one, pressed again, would
-/// ask for another — and one shown again while it is held is refused them
-/// (`SetFocus` within a window disabled), so they are given back here.
+/// ask for another. They are given back as it is let go: an owner brought
+/// forward as the window goes takes them itself, and one whose window never
+/// came up is not brought forward.
 pub(crate) struct Held {
     owner: HWND,
     typed_into: HWND,
@@ -81,8 +82,7 @@ impl Drop for Held {
         // SAFETY: as in `hold`.
         unsafe {
             let _ = EnableWindow(self.owner, true);
-            // Not where a person is at another program meanwhile: the owner
-            // hands the keys on itself, brought forward.
+            // Not where a person is at another program meanwhile.
             if GetActiveWindow() == self.owner && !self.typed_into.is_invalid() {
                 let _ = SetFocus(Some(self.typed_into));
             }
