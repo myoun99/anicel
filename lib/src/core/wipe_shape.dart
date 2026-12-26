@@ -3,10 +3,11 @@
 /// (rust/src/kernels/effects/wipe.wgsl): what lies past a line, in a sector,
 /// in stripes or in a star.
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-23, on
-/// what-moves-the-pixels-joins-the-fx-list): how opaque it left a picture,
-/// pixel by pixel — within 1 of 255 at the rms but at a slanted edge, where
-/// After Effects counts a pixel's corners.
+/// 📐A pixel an edge crosses is hidden by how far past it its middle lies
+/// alone, over a pixel (Gupta and Sproull, "Filtering edges for gray-scale
+/// displays", 1981). ↩️What each hides was held to what After Effects 2027
+/// left of a picture till 2026-12-26 (card effects-made-our-own-way), and
+/// came to the same but at a slanted edge.
 ///
 /// 🚨[WipeShape.leftAt] RUNS THE SAME STEPS over the one pixel the
 /// eyedropper reads, from the same words.
@@ -18,8 +19,8 @@ import 'dart:ui' show Offset, Rect;
 
 import 'turn_trig.dart';
 
-/// Which way a sector opens from where it starts, in the order After Effects
-/// lists them.
+/// Which way a sector opens from where it starts, in the order the effect's
+/// menu lists them.
 enum SectorWay { clockwise, counterclockwise, both }
 
 final class WipeShape {
