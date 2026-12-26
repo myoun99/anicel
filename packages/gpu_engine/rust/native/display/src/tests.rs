@@ -87,6 +87,7 @@ fn with_no_display_a_wait_returns_at_once_and_nothing_is_composed() {
 #[cfg(windows)]
 mod window {
     use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, TRUE, WPARAM};
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
     use windows::Win32::Graphics::Gdi::{
         DEVMODEW, DISPLAY_DEVICE_ATTACHED_TO_DESKTOP, DISPLAY_DEVICEW, ENUM_CURRENT_SETTINGS,
         EnumDisplayDevicesW, EnumDisplayMonitors, EnumDisplaySettingsW, HDC, HMONITOR,
@@ -135,8 +136,9 @@ mod window {
 
     /// A window the app's would be found as: of the runner's class, shown,
     /// in this process. It draws nothing — the compositor has no picture of
-    /// a window without a redirection bitmap — and stands one pixel tall, in
-    /// nobody's way for the second it stands: across the edge two screens
+    /// a window without a redirection bitmap — and is cloaked, as the engine's
+    /// own tests' are (platform/under/composed.rs): never on the screen of
+    /// whoever is at the machine. It lies across the edge two screens
     /// share where there are such, so it lies on both; otherwise on a screen
     /// away from the origin. Either way its client area is not where a
     /// reading in client coordinates would put it.
@@ -227,6 +229,12 @@ mod window {
                     None,
                 )
                 .expect("a window");
+                // Its view is a child, unseen with it: a top one alone is cloaked.
+                if within.is_none() {
+                    let cloaked = TRUE;
+                    DwmSetWindowAttribute(window, DWMWA_CLOAK, (&raw const cloaked).cast(), size_of_val(&cloaked) as u32)
+                        .expect("cloaked before it is shown");
+                }
                 let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
                 Self { window, crossing }
             }
