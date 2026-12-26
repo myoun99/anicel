@@ -87,6 +87,15 @@ class ContactCensus {
   /// nothing about another still down. ⛔And a hand says nothing of
   /// another.
   ///
+  /// 🚨NOR A PRESS OF ONE THAT CAME AFTER IT, by the events' own clock: a
+  /// press held for its frame is handed to the binding again late
+  /// (`PressesOnHold`), and is heard here after presses that came after it.
+  /// 🐞Heard as a press of the hand's now, it cancelled the one that was
+  /// down (검증/서피스 2026-12-27, card a-save-leaves-out-strokes-still-held-
+  /// and-says-nothing): a colour or a tool pressed while strokes were held
+  /// took nothing as it was let up, and the stroke the pen was on ended
+  /// where it stood.
+  ///
   /// ↩️F-232 (유저 2026-10-09, the census line the moment undo did nothing
   /// — `mouse#5027 +5.1s` held while only the pen moved) had a pen in the
   /// air let go of a MOUSE press too. That press was the pen's own echo
@@ -103,12 +112,13 @@ class ContactCensus {
     final hovering = event is PointerHoverEvent;
     // A hover is no contact at all, its own pointer included; a press is
     // the contact now, and every OTHER press of its hand is lost.
-    bool lost(int pointer, PointerDeviceKind kind) =>
+    bool lost(int pointer, PointerDeviceKind kind, Duration since) =>
         _oneContactHand(kind) == hand &&
+        since <= event.timeStamp &&
         (hovering || pointer != event.pointer);
 
     _down.entries
-        .where((down) => lost(down.key, down.value.kind))
+        .where((down) => lost(down.key, down.value.kind, down.value.since))
         .map((down) => down.key)
         .toList()
         .forEach(_cancel);

@@ -115,6 +115,32 @@ void main() {
     expect(census.anyDown, isFalse);
   });
 
+  // Card a-save-leaves-out-strokes-still-held-and-says-nothing (검증/서피스
+  // 2026-12-27): the strokes held for a frame are handed to the binding
+  // again once it stands (`PressesOnHold`) — heard after a press that came
+  // after them, and is down.
+  test('🚨a press handed on late says nothing of one that came after it', () {
+    void downAt(int pointer, int seconds) => census.note(
+      PointerDownEvent(
+        pointer: pointer,
+        kind: PointerDeviceKind.stylus,
+        timeStamp: Duration(seconds: seconds),
+      ),
+    );
+    downAt(1, 1);
+    census.note(
+      const PointerUpEvent(pointer: 1, timeStamp: Duration(seconds: 2)),
+    );
+    downAt(2, 3);
+
+    downAt(1, 1);
+
+    expect(cancelled, isEmpty);
+    expect(census.anyDown, isTrue);
+    downAt(3, 4);
+    expect(cancelled, unorderedEquals([1, 2]), reason: 'the next one does');
+  });
+
   test('the eraser end is the same pen', () {
     down(1, PointerDeviceKind.stylus);
 

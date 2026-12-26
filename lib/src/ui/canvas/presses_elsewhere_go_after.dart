@@ -73,7 +73,9 @@ class _RenderPressesElsewhereGoAfter extends RenderProxyBox {
     if (event is PointerDownEvent) {
       _held.hold(event);
       moves.afterWhatCameFirst(_held.handOn);
-    } else {
+    } else if (event is! PointerCancelEvent) {
+      // A cancel is of a press taken here, as it is handed on: what lies
+      // under it never had it.
       entry.goesThrough(event);
     }
   }

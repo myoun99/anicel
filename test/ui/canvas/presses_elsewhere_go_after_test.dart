@@ -52,6 +52,8 @@ void main() {
         done.add('$name down ${event.localPosition.dx} on $at'),
     onPointerMove: (_) => done.add('$name move'),
     onPointerUp: (_) => done.add('$name up'),
+    // A press taken back before it was ever handed on is no box's to hear.
+    onPointerCancel: (_) => done.add('$name cancel'),
     onPointerSignal: (event) => done.add(
       '$name wheel ${event.localPosition.dx} '
       '${(event as PointerScrollEvent).scrollDelta.dy}',

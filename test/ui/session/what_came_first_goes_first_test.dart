@@ -20,6 +20,7 @@ import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:anicel/src/ui/theme/app_theme.dart';
 
 import '../../helpers/a_move_lands.dart';
+import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/home_page_probes.dart' show addLayer;
 import '../../helpers/named_finders.dart';
 import '../../helpers/opened_session.dart';
@@ -36,7 +37,13 @@ import '../timeline/timeline_cell_probe.dart' show timelineCellCenter;
 ///
 /// 🚨The picture never comes here till a test lets it ([_ThePicture]): the
 /// canvas stands for as long as the strokes are held.
+///
+/// ⚠️A press that is still down as they are drawn is given its own time
+/// ([later]): the strokes stand at none, and which came first is told by
+/// it (`ContactCensus`).
 void main() {
+  const later = Duration(seconds: 1);
+
   late Directory folder;
   late _ThePicture picture;
 
@@ -63,11 +70,15 @@ void main() {
   BitmapSurface? inkOf(EditorSessionManager session, BrushFrameKey cel) =>
       session.renderCaches.brushFrameStore.bakedSurfaceOrNull(cel);
 
-  Future<void> strokeAt(WidgetTester tester, double dx) async {
+  Future<void> strokeAt(
+    WidgetTester tester,
+    double dx, {
+    PointerDeviceKind hand = PointerDeviceKind.mouse,
+  }) async {
     final at = visibleCanvasPoint(tester) + Offset(dx, 0);
     final pen = await tester.startGesture(
       at,
-      kind: PointerDeviceKind.mouse,
+      kind: hand,
       buttons: kPrimaryButton,
     );
     await tester.pump();
@@ -124,7 +135,8 @@ void main() {
     return (session: session, path: path, cel: cel, ink: inkOf(session, cel));
   }
 
-  /// [aSavedProject], a move to frame 1 waiting, and two strokes held.
+  /// [aSavedProject], laid out as [ready] leaves it, a move to frame 1
+  /// waiting, and two strokes of [hand] held.
   Future<
     ({
       EditorSessionManager session,
@@ -134,14 +146,19 @@ void main() {
       int undos,
     })
   >
-  twoStrokesHeld(WidgetTester tester) async {
+  twoStrokesHeld(
+    WidgetTester tester, {
+    PointerDeviceKind hand = PointerDeviceKind.mouse,
+    Future<void> Function()? ready,
+  }) async {
     final (:session, :path, :cel, :ink) = await aSavedProject(tester);
+    await ready?.call();
     picture.awaited(() => session.selectFrameIndex(1));
     await tester.pump();
     expect(session.standsWithItsPicture.waitsFor.value, 1, reason: 'premise');
     final undos = session.historyManager.undoCount;
-    await strokeAt(tester, 60);
-    await strokeAt(tester, 90);
+    await strokeAt(tester, 60, hand: hand);
+    await strokeAt(tester, 90, hand: hand);
     expect(
       session.standsWithItsPicture.holdsPresses,
       isTrue,
@@ -309,6 +326,123 @@ void main() {
     await theMoveLands(tester, session);
     expect(session.activeLayerId, other.id, reason: 'and the row is stood on');
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  // A pen's hand and a mouse's hold one contact at a time, and a finger's
+  // does not: the strokes handed on are told from the press by that.
+  const mouse = PointerDeviceKind.mouse;
+  const pen = PointerDeviceKind.stylus;
+  const finger = PointerDeviceKind.touch;
+  for (final (name, draws, presses, held) in [
+    ('the mouse that drew them, at once', mouse, mouse, false),
+    ('the mouse that drew them', mouse, mouse, true),
+    ('the pen that drew them', pen, pen, true),
+    ('a finger, a pen having drawn them', pen, finger, true),
+  ]) {
+    testWidgets('🚨a button pressed after the strokes held acts the first '
+        'time, as it is let up — by $name', (tester) async {
+      final (:session, path: _, cel: _, ink: _, :undos) = await twoStrokesHeld(
+        tester,
+        hand: draws,
+      );
+      final eraser = find.byKey(const ValueKey<String>('tool-eraser-button'));
+      bool erasing() => tester.appIconButton(eraser).isSelected;
+      expect(erasing(), isFalse, reason: 'premise');
+
+      final press = await tester.createGesture(
+        kind: presses,
+        buttons: kPrimaryButton,
+      );
+      await press.down(tester.getCenter(eraser), timeStamp: later);
+      if (held) {
+        await frames(tester);
+        expectDrawn(session, undos);
+        expect(erasing(), isFalse, reason: 'not before it is let up');
+      }
+      await press.up(timeStamp: later * 2);
+      await frames(tester);
+
+      expectDrawn(session, undos);
+      expect(erasing(), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
+  testWidgets('🚨a colour pressed after the strokes held is in hand the first '
+      'time', (tester) async {
+    Future<void> press(String key) async {
+      final on = find.byKey(ValueKey<String>(key));
+      await tester.ensureVisible(on);
+      await tester.pumpAndSettle();
+      await tester.tap(on);
+      await tester.pumpAndSettle();
+    }
+
+    final red = find.byKey(const ValueKey<String>('palette-p1-slot-1'));
+    final (:session, path: _, cel: _, ink: _, :undos) = await twoStrokesHeld(
+      tester,
+      ready: () async {
+        await press('tool-color-button');
+        await press('panel-tab-color-palette');
+        await tester.ensureVisible(red);
+        await tester.pumpAndSettle();
+      },
+    );
+    int inHand() => tester
+        .widget<EditorCanvasArea>(find.byType(EditorCanvasArea))
+        .brushToolState
+        .value
+        .color;
+    final before = inHand();
+
+    final hand = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryButton,
+    );
+    await hand.down(tester.getCenter(red), timeStamp: later);
+    await frames(tester);
+    expectDrawn(session, undos);
+    expect(inHand(), before, reason: 'not before it is let up');
+    await hand.up(timeStamp: later * 2);
+    await frames(tester);
+
+    expectDrawn(session, undos);
+    expect(inHand(), 0xFFE53935);
+    expect(before, isNot(0xFFE53935));
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('🚨the stroke the pen is on goes on as the ones before it are '
+      'drawn', (tester) async {
+    final (:session, path: _, :cel, :ink, :undos) = await twoStrokesHeld(
+      tester,
+    );
+    final at = visibleCanvasPoint(tester) + const Offset(-120, 0);
+    final pen = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryButton,
+    );
+    await pen.down(at, timeStamp: later);
+    await pen.moveTo(at + const Offset(24, 0), timeStamp: later * 2);
+
+    picture.comes();
+    await theMoveLands(tester, session);
+    await frames(tester);
+    expect(
+      session.historyManager.undoCount,
+      undos + 2,
+      reason: 'the two before it, and not the one the pen is on',
+    );
+    final drawn = inkOf(session, cel);
+    expect(session.brushInputActive.value, isTrue);
+    await pen.moveTo(at + const Offset(60, 0), timeStamp: later * 3);
+    await tester.pump();
+    await pen.up(timeStamp: later * 4);
+    await tester.pumpAndSettle();
+
+    expect(session.historyManager.undoCount, undos + 3);
+    expect(drawn, isNot(same(ink)));
+    expect(inkOf(session, cel), isNot(same(drawn)));
   });
 
   testWidgets('🚨a project the OS opens takes none of the strokes held', (
