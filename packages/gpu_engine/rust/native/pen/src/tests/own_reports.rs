@@ -783,6 +783,32 @@ fn a_form_is_found_and_drawn_by_however_late_a_busy_pc_hears() {
     }
 }
 
+// Beside reports heard later yet, the words are to be set by where the pen is
+// before a form is told by them.
+#[test]
+fn a_form_is_found_on_a_pc_busier_than_that() {
+    for (slower, late) in [(2, 3_000), (3, 9_000)] {
+        let mut played = Played::new(CINTIQ);
+        played.heard_by(Pc { slower, late, ..BUSILY }, &draws(6, 200));
+        assert_eq!(played.way.counts.found, 1, "{:?}", played.way.counts);
+    }
+}
+
+// 🔬In the strokes of 유저's hand the tablet and its driver stop together for
+// some 30 ms now and then: which word is of which report is as it was. ⛔Not
+// so once the pen was off the glass: it comes back anywhere.
+#[test]
+fn a_stroke_goes_on_by_its_reports_after_a_moment_with_none() {
+    let mut played = Played::taught();
+    let hands = draws(1, 90);
+    played.clock = played.nth as i64 * EVERY;
+    played.heard_by(QUIETLY, &hands[..80]);
+    played.clock += 30_000;
+    played.heard_by(QUIETLY, &hands[80..]);
+    let counts = played.way.counts;
+    assert_eq!((counts.by_reports, counts.went_over, counts.came_back), (1, 0, 0), "{counts:?}");
+}
+
 // Its pressure further behind than its place: the driver has the pen on the
 // glass for as long after the tablet has it off.
 #[test]
@@ -973,6 +999,25 @@ fn words_and_reports_that_go_unheard_add_up_to_nothing() {
             assert!(reports > 500, "{reports} of 700, {:?}", played.way.counts);
             assert!(off < 1.5 * furthest, "{off} of {furthest} a report, seven or more unheard");
         }
+    }
+}
+
+// By when they came a word is beside one two or three off its own on a busy
+// PC, and a pen that comes back is told anew by the first word it has.
+#[test]
+fn a_pen_that_comes_back_to_a_busy_pc_is_where_its_reports_say() {
+    for (slower, late) in [(1, 0), (2, 3_000), (3, 6_000)] {
+        let mut played = Played::taught();
+        for nth in 0..12 {
+            played.clock = played.clock.max(played.nth as i64 * EVERY) + 100_000 + nth * 700;
+            let messages = played.heard_by(Pc { slower, late, ..BUSILY }, &slowly(draws(1, 60 + nth as usize))[20..]);
+            for stroke in Played::strokes(&messages) {
+                let (reports, off) = played.off(&stroke);
+                assert_eq!(reports, stroke.len(), "the {nth}th, {slower} {late}");
+                assert!(reports > 60 && off < ROUNDED, "{off} off, the {nth}th, {slower} {late}");
+            }
+        }
+        assert_eq!((played.way.counts.by_reports, played.way.counts.lost), (12, 0), "{slower} {late}");
     }
 }
 
