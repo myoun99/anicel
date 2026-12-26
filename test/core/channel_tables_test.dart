@@ -88,9 +88,11 @@ void main() {
     );
   });
 
-  // Read off After Effects 2027's own render (관제 2026-12-23).
-  test('red\'s levels and the three\'s together answer as After Effects does',
-      () {
+  // Counted by hand, red's own first: what is in as far as it lies from
+  // black to white, to the power of one over gamma, and as far again between
+  // what goes out. 60 of 255 is 0.2255 of the way from 0.1 to 0.7, 0.3704
+  // bent by 1.5, and 0.4593 between 0.2 and 0.9: 30101.
+  test('red\'s levels go before the three\'s together', () {
     final tables = tablesOf(
       all: const ChannelLevels(
         inputBlack: 0.1,
