@@ -4,10 +4,10 @@
 //! (`kernels/mod.rs` has why).
 
 use super::{Against, Colour, Op};
-use super::tests::{blur, chained, held, pixels, tiles};
+use super::tests::{AS_IT_IS, blur, chained, held, pixels, tiles};
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{CAST_WORDS, CHANGE_WORDS, GLOW_WORDS, cast_words};
+use crate::kernels::effects::{CAST_WORDS, GLOW_WORDS, cast_words};
 
 const WHOLE: u32 = 65535;
 const TWO_FIFTHS: u32 = 26214;
@@ -17,7 +17,7 @@ const PICTURE_OVER: [u32; GLOW_WORDS] = [32, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000];
 
 /// A colour change that chooses no colour: the picture as it is, handed on
 /// as a plane where the op after it takes one.
-const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
+
 
 fn cast(share: u32, right: i32, down: i32) -> Op<'static> {
     Op::Colour(Colour::Cast(cast_words([0xf01e3c, share, right as u32, down as u32]).expect("a cast")))

@@ -133,36 +133,51 @@ pub(crate) fn matrix_words(matrix: &[f64; MATRIX_WORDS]) -> Option<[u32; MATRIX_
 /// and the change in HLS need before them.
 pub(crate) const HEXCONE_WGSL: &str = include_str!("hexcone.wgsl");
 
+/// OKLab and the way back, over one straight colour; its host defines
+/// `table_word` (the file's head has the table's words). Needs
+/// [`HEXCONE_WGSL`]'s shares and [`LINEAR_WGSL`].
+pub(crate) const OKLAB_WGSL: &str = include_str!("oklab.wgsl");
+
+/// The words of OKLab's table: a light's, then the cubes'.
+pub(crate) const OKLAB_WORDS: usize = 2 * LIGHT_WORDS;
+
 /// A colour changed where it is chosen, over one straight pixel; its host
-/// defines `law_word` (the file's head has a change's words).
+/// defines `law_word` (the file's head has a change's words). Needs
+/// [`OKLAB_WGSL`].
 pub(crate) const CHANGE_WGSL: &str = include_str!("change.wgsl");
 
-/// The words of one colour change.
-pub(crate) const CHANGE_WORDS: usize = 12;
+/// The words of one colour change, and those the app names one by: its own,
+/// then OKLab's.
+pub(crate) const CHANGE_WORDS: usize = 18;
+pub(crate) const CHANGE_NAMED: usize = CHANGE_WORDS + OKLAB_WORDS;
 
-/// `words` as `change.wgsl` may run them; `None` where one is past what its
-/// sums hold: a colour, a hue, a lightness or a saturation that is none,
-/// or a move longer than there is way to go, to a grey or in HLS.
-pub(crate) fn change_words(words: [u32; CHANGE_WORDS]) -> Option<[u32; CHANGE_WORDS]> {
-    const TURN: u32 = 6 << 16;
+/// `named` as `change.wgsl` may run it; `None` where one is past what its
+/// sums hold: a colour named that is none, or one taken farther than twice
+/// as strong and as far again as any lies.
+pub(crate) fn change_words(named: [u32; CHANGE_NAMED]) -> Option<Tabled<CHANGE_WORDS, OKLAB_WORDS>> {
     const ONE: u32 = 1 << 16;
-    const WHITE: u32 = 2 * 65535;
-    let [how, named, hue, light, saturation, _, _, _, _, to_hue, to_light, to_saturation] = words;
-    // Set to one that there is, or moved by no more than there is.
-    let made = |bit: u32, word: u32, most: u32, way: u32| {
-        if how >> bit & 1 == 1 { word <= most } else { (word as i32).unsigned_abs() <= way }
+    const OKLAB_ONE: u32 = 1 << 18;
+    let change = Tabled::<CHANGE_WORDS, OKLAB_WORDS>::split(&named)?;
+    let words = &change.words;
+    let within = |at: std::ops::Range<usize>, most: u32| {
+        words[at].iter().all(|&word| (word as i32).unsigned_abs() <= most)
     };
-    let to_its_grey = how >> 8 & 1 == 1;
-    let whole = how < 1 << 9
-        && named < 1 << 24
-        && hue < TURN
-        && light <= WHITE
-        && saturation <= ONE
-        && made(4, to_hue, TURN - 1, TURN / 2)
-        && (!to_its_grey || to_hue <= ONE)
-        && made(5, to_light, WHITE, WHITE)
-        && made(6, to_saturation, ONE, ONE);
-    whole.then_some(words)
+    let whole = words[0] < 1 << 4
+        && within(1..5, ONE)
+        && within(5..10, ONE)
+        && within(10..12, 2 * ONE)
+        && within(12..14, OKLAB_ONE)
+        && within(14..16, 2 * ONE)
+        && within(16..17, ONE)
+        && within(17..18, OKLAB_ONE)
+        && change.table.chunks_exact(LIGHT_WORDS).all(is_a_light);
+    whole.then_some(change)
+}
+
+/// Whether `curve` is one a value comes back by: more at each place than at
+/// the one before, and no more than all the light there is.
+fn is_a_light(curve: &[u32]) -> bool {
+    curve.windows(2).all(|pair| pair[0] < pair[1]) && curve[LIGHT_WORDS - 1] <= 1 << 24
 }
 
 /// Every colour moved in HLS, over one straight pixel; its host defines
@@ -263,10 +278,7 @@ impl<const WORDS: usize> Lit<WORDS> {
     /// The words `named` says, then the light's; `None` where the light is
     /// not more at each place than at the one before, or past one.
     fn of(named: &[u32]) -> Option<Self> {
-        let lit = Self::split(named)?;
-        let light = &lit.table;
-        let rises = light.windows(2).all(|pair| pair[0] < pair[1]) && light[LIGHT_WORDS - 1] <= 1 << 24;
-        rises.then_some(lit)
+        Self::split(named).filter(|lit| is_a_light(&lit.table[..]))
     }
 }
 

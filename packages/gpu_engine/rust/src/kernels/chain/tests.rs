@@ -21,9 +21,10 @@ use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::mix::Laying;
+use crate::kernels::effects::change_tests::{change, told as changing};
 use crate::kernels::effects::matrix_tests::{each, graded};
 use crate::kernels::effects::tables_tests::tables;
-use crate::kernels::effects::{CHANGE_WORDS, Tables, matrix_words};
+use crate::kernels::effects::{Tables, matrix_words};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::abi::gpu_engine_lens_render_read_unwaited;
 use crate::kernels::plugin::abi::gpu_engine_plugin_made_free;
@@ -363,7 +364,7 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
     let same: fn(u32) -> u32 = |c| c * 257;
     let turned: fn(u32) -> u32 = |c| (255 - c) * 257;
     let laid = |channels| Op::Colour(Colour::Tables(Tables { words: tables(channels), paper: PICTURE }));
-    for identity in [matrix(graded(1.0, 0.0)), Op::Colour(Colour::Change(CHOOSES_NOTHING)), laid([same; 4])] {
+    for identity in [matrix(graded(1.0, 0.0)), AS_IT_IS, chooses_nothing(), laid([same; 4])] {
         assert_same(&in_turn(&[gaussian.clone(), identity.clone(), line.clone()]), &both);
         for blurred in [&gaussian, &line] {
             let alone = in_turn(std::slice::from_ref(blurred));
@@ -371,8 +372,7 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
             assert_same(&in_turn(&[identity.clone(), blurred.clone()]), &alone);
         }
     }
-    let greened = Op::Colour(Colour::Change(GREENS_REDS));
-    for steep in [matrix(graded(3.0, -255.0)), greened, laid([turned, turned, turned, same])] {
+    for steep in [matrix(graded(3.0, -255.0)), greens_reds(), laid([turned, turned, turned, same])] {
         for blurred in [&gaussian, &line] {
             let ops = [blurred.clone(), steep.clone()];
             assert_ne!(in_turn(&ops), one_by_one(&ops), "the premise: a byte between the two is lost");
@@ -380,13 +380,21 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
     }
 }
 
-/// A colour change (`change.wgsl`'s words) that chooses no colour.
-const CHOOSES_NOTHING: [u32; CHANGE_WORDS] = [0; CHANGE_WORDS];
+/// Each channel taken from itself, on no paper (`shift.wgsl`'s words): an op
+/// that leaves every pixel as it was, for what comes after to read a plane.
+pub(super) const AS_IT_IS: Op = Op::Colour(Colour::Shift([0, 1, 2, 3, 0, 0, 0, 0]));
 
-/// One that turns every colour within a sextant of red by two sextants,
-/// less the further it is: red goes green.
-const GREENS_REDS: [u32; CHANGE_WORDS] =
-    [1, 0x0000ff, 0, 65535, 1 << 16, 1, 16384 * 16384, 0, 0, 2 << 16, 0, 0];
+/// A colour change that chooses no colour but one no picture here has.
+fn chooses_nothing() -> Op<'static> {
+    Op::Colour(Colour::Change(changing(change(0, [257, 0, 0, 0], [0; 5], [0; 8]))))
+}
+
+/// One that makes green of every colour whose hue lies within a sixth of the
+/// way round of red's, less the further it is.
+fn greens_reds() -> Op<'static> {
+    let green = [0, 0, -61313, 47055, 0, 0, 0, 227132];
+    Op::Colour(Colour::Change(changing(change(1, [14297, 8001, 0, 0], [16, 16368, 0, 0, 0], green))))
+}
 
 /// A colour change between tiles: no pixel of a colour it does not choose
 /// is another, at any alpha, and one it chooses keeps its alpha.
@@ -397,8 +405,8 @@ fn a_colour_change_leaves_what_it_does_not_choose() {
         1 => rgba(255, 0, 0, (x & 0xff) as u32),
         _ => rgba(12, (y & 0xff) as u32, 240, (x & 0xff) as u32),
     };
-    let ran = |change| held(&chained(tiles(picture), &[Op::Colour(Colour::Change(change))]).expect("chain"));
-    let (kept, greened) = (ran(CHOOSES_NOTHING), ran(GREENS_REDS));
+    let ran = |change| held(&chained(tiles(picture), &[change]).expect("chain"));
+    let (kept, greened) = (ran(chooses_nothing()), ran(greens_reds()));
     for ((x, y), (kept, greened)) in pixels().zip(kept.into_iter().zip(greened)) {
         let was = picture(x, y);
         let is_clear = was >> 24 == 0;

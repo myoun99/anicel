@@ -30,6 +30,10 @@ final class LightTable {
   /// sRGB's own.
   static final LightTable srgb = LightTable._(srgbLight);
 
+  /// A value's cube, whose way back is its cube root: what OKLab's cones
+  /// answer a light with (`oklab.dart`).
+  static final LightTable cube = LightTable._((value) => value * value * value);
+
   static const int _places = 256;
 
   /// The table as `linear.wgsl` reads it.
@@ -45,15 +49,21 @@ final class LightTable {
         : words[at] + (((words[at + 1] - words[at]) * past + 128) >> 8);
   }
 
+  /// The last place but white's whose light is no more than [light].
+  int placeOf(int light) {
+    var at = 0;
+    for (var step = _places >> 1; step > 0; step >>= 1) {
+      at += words[at + step] <= light ? step : 0;
+    }
+    return at;
+  }
+
   /// The value [light] is shown by — white where it is all there is or more.
   int valueOf(int light) {
     if (light >= words[_places]) {
       return 65535;
     }
-    var at = 0;
-    for (var step = _places >> 1; step > 0; step >>= 1) {
-      at += words[at + step] <= light ? step : 0;
-    }
+    final at = placeOf(light);
     final gap = words[at + 1] - words[at];
     final on = (at << 8) + (((light - words[at]) << 8) + (gap >> 1)) ~/ gap;
     return on > 32768 ? on - 1 : on;

@@ -801,8 +801,7 @@ List<ChannelCurve> _balanceCurves(ResolvedLayerEffect effect) {
   return [for (final curve in curves) curve.of];
 }
 
-/// fx Change to Color's change. Its tolerances are a percent of 2, as After
-/// Effects keeps them.
+/// fx Change to Color's change.
 ColorChange _changeToColor(ResolvedLayerEffect effect) {
   // The words of Change, in order: Hue; Hue & Lightness; Hue & Saturation;
   // Hue, Lightness & Saturation.
@@ -810,9 +809,9 @@ ColorChange _changeToColor(ResolvedLayerEffect effect) {
   return ColorChange.to(
     from: effect.color('changeFrom'),
     to: effect.color('changeTo'),
-    hueTolerance: effect.parameter('hueTolerance') / 50,
-    lightnessTolerance: effect.parameter('lightnessTolerance') / 50,
-    saturationTolerance: effect.parameter('saturationTolerance') / 50,
+    hueTolerance: effect.parameter('hueTolerance') / 100,
+    lightnessTolerance: effect.parameter('lightnessTolerance') / 100,
+    saturationTolerance: effect.parameter('saturationTolerance') / 100,
     softness: effect.parameter('changeSoftness') / 100,
     light: what == 1 || what == 3,
     saturated: what == 2 || what == 3,

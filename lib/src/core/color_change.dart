@@ -1,11 +1,13 @@
-/// A COLOUR CHANGED WHERE IT IS CHOSEN — After Effects' Change Color, Change
-/// to Color and Leave Color as one pixel's law: how much of a colour is
-/// chosen, what it is made, and the two mixed by how much.
+/// A COLOUR CHANGED WHERE IT IS CHOSEN — fx Change Color, Change to Color and
+/// Leave Color as one pixel's law: how much of a colour is chosen, what it is
+/// made, and the two mixed by how much.
 ///
-/// 🔬Read off After Effects 2027 (관제 2026-12-22, 32,768 colours through 88
-/// cases, on the-fx-list-grows-on-its-laid-floor): the two that change one
-/// work in HLS (the double hexcone), a grey's hue red's. The figures below
-/// are what its answers came to.
+/// It chooses and moves in OKLab (`oklab.dart`), where what looks alike lies
+/// near: a turn changes a colour's hue and leaves it as light and as strong
+/// as it looked. Its own formulas, on published ones
+/// (effects-made-our-own-way, 유저 2026-12-26: 「공개된식을 기반으로」).
+/// ↩️It worked in HLS by distances, reaches and fades read off After Effects
+/// 2027 (2026-12-22).
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `change.wgsl`: the
 /// engine runs it over a picture and this over the eyedropper's one pixel,
@@ -14,46 +16,61 @@
 /// product and quotient there fits 32 bits, so it is written here as there.
 library;
 
+import 'dart:math' as math;
+
+import 'alike_maths.dart';
 import 'argb_channels.dart';
-import 'double_hexcone.dart';
+import 'double_hexcone.dart' show movedToward, partOf, shareOf, wholeShare;
+import 'oklab.dart';
 import 'pixel_law.dart';
 
 /// What chooses a colour ([ColorChange.by]): how far it is from the one
 /// named.
 enum ColorChoice {
-  /// By red, green and blue together.
+  /// By red, green and blue together: the straight way between the two
+  /// through the colours' cube, a share of its diagonal.
   rgb,
 
-  /// By hue alone.
+  /// By hue alone, a share of half the way round. A colour too weak to tell
+  /// its hue lies in between, a grey as far from every one.
   hue,
 
-  /// By hue and strength, whatever the lightness.
+  /// By hue and strength, whatever the lightness: how far apart the two lie
+  /// in OKLab but for that, a share of 0.4 — all there is of either to CSS
+  /// Color 4 (§9.3).
   chroma,
 }
 
-
-/// The first word's bits: which choice — the last by hue, lightness and
-/// saturation each on its own —, and what becomes of it.
+/// The first word's bits: which choice — the last by hue, strength and
+/// lightness each on its own —, and what becomes of it.
 const int _choice = 3;
 const int _byThree = 3;
 const int _inverted = 1 << 2;
 const int _showsTheChoice = 1 << 3;
-const int _setsHue = 1 << 4;
-const int _setsLight = 1 << 5;
-const int _setsSaturation = 1 << 6;
-const int _movesAsChosen = 1 << 7;
-const int _toItsGrey = 1 << 8;
 
-/// Where a colour lies in HLS, how far its channels lie apart said as a
-/// share of the most they do at its lightness ([mostChroma]).
-typedef _Hls = ({int hue, int light, int saturation});
+/// A hue's place on its circle about the greys, and a colour's strength where
+/// that is told whole: 0.02, a difference just seen (CSS Color 4 §12.2's JND
+/// of a deltaE OK).
+const int _round = 1 << 14;
+const int _justSeen = 1311;
+
+/// OKLab's 0.4, a share of all of a choice by strength.
+const double _strong = 0.4 * wholeShare;
+
+/// The way across the colours' cube, a channel halved.
+final double _across = 32767 * math.sqrt(3);
+
+/// Nothing taken, nothing added: where a change leaves a colour that is
+/// moved by none of it.
+const List<int> _asItIs = [wholeShare, 0, 0, 0, 0, 0, wholeShare, 0];
 
 /// A colour change as the engine runs it.
 final class ColorChange implements PixelLaw {
-  ColorChange._(this.words) : assert(words.length == 12);
+  ColorChange._(this._told) : assert(_told.length == _toldWords);
 
-  /// Change Color: the colours like [chosen] turned [hueDegrees], and their
-  /// lightness and saturation moved by a share of all there is (−1…1).
+  /// Change Color: the colours like [chosen] turned [hueDegrees], so much
+  /// stronger — none left at −1, twice at 1 — and so far toward white, or
+  /// below 0 toward black, by [saturation] and [lightness] (−1…1).
   ///
   /// [tolerance] and [softness] are 0…1 of what the choice spans.
   factory ColorChange.by({
@@ -67,52 +84,59 @@ final class ColorChange implements PixelLaw {
     bool inverted = false,
     bool showsTheChoice = false,
   }) {
+    // Toward white and black alike a colour goes straight, its strength with
+    // it: all of it there is white, or black.
+    final left = 1 - lightness.abs();
+    final by = (1 + saturation) * left * wholeShare;
+    final turn = hueDegrees * math.pi / 180;
     return ColorChange._words(
       how:
           choice.index |
           (inverted ? _inverted : 0) |
           (showsTheChoice ? _showsTheChoice : 0),
-      named: chosen,
+      named: _namedFor(choice, chosen),
       reach: _reachOf(choice, tolerance, softness),
       made: [
-        hueTurnOf(hueDegrees),
-        (lightness * hlsWhite).round(),
-        (saturation * wholeShare).round(),
+        (by * alikeCos(turn)).round(),
+        (by * alikeSin(turn)).round(),
+        0, 0, 0, 0, //
+        (left * wholeShare).round(),
+        (math.max(lightness, 0) * oklabOne).round(),
       ],
     );
   }
 
   /// Leave Color: the colours like [kept] as they are, every other [amount]
-  /// of the way — all of it at 1 — to the grey as bright as it is.
+  /// of the way — all of it at 1 — to the grey that looks as light.
   ///
   /// [tolerance] and [softness] are 0…1 of what the choice spans, as
   /// Change Color's are ([ColorChange.by]).
-  ///
-  /// ⚠️After Effects works this one of the three in bytes: a colour at the
-  /// very edge of the choice may be let go there and kept here, or a step
-  /// of its fade off (🔬 of 32,768 colours 22 to 115 at the edge, 2.8 of
-  /// 255 off in a fade by channels and 5.2 by hue). ⛔Not followed: a
-  /// second way to choose, for its rounding alone.
   factory ColorChange.leave({
     required int kept,
     required ColorChoice choice,
     required double tolerance,
     required double softness,
     required double amount,
-  }) => ColorChange._words(
-    how: choice.index | _inverted | _toItsGrey,
-    named: kept,
-    reach: _reachOf(choice, tolerance, softness),
-    made: [(amount * wholeShare).round(), 0, 0],
+  }) => ColorChange.by(
+    chosen: kept,
+    choice: choice,
+    tolerance: tolerance,
+    softness: softness,
+    hueDegrees: 0,
+    lightness: 0,
+    saturation: -amount,
+    inverted: true,
   );
 
   /// Change to Color: the colours like [from] made [to]'s hue — and its
-  /// lightness and saturation, where [light] and [saturated] — or, where
+  /// lightness and strength, where [light] and [saturated] — or, where
   /// [transforms], moved as far as [from] is from [to].
   ///
-  /// The three tolerances are 0…2 as After Effects keeps them; a colour's
-  /// three distances, each over its own, add up to 1 at the edge of the
-  /// choice. [softness] is the share of that way it fades over.
+  /// The three tolerances are 0…1 of what each may be off by: a hue half the
+  /// way round, a strength of 0.4, a lightness from black to white. How far
+  /// a colour lies is its three shares of them as the sides of a box are of
+  /// the way across it, 1 at the edge of the choice; [softness] is how much
+  /// of that way, from the edge in, the choice fades over.
   factory ColorChange.to({
     required int from,
     required int to,
@@ -125,94 +149,164 @@ final class ColorChange implements PixelLaw {
     bool transforms = false,
     bool showsTheChoice = false,
   }) {
-    final source = _liesAt(_wide(argbAsRgbWord(from)));
-    final target = _liesAt(_wide(argbAsRgbWord(to)));
-    final sets =
-        _setsHue |
-        (light ? _setsLight : 0) |
-        (saturated ? _setsSaturation : 0);
-    final made = transforms
-        ? (
-            hue: shorterTurn(target.hue - source.hue),
-            light: target.light - source.light,
-            saturation: target.saturation - source.saturation,
-          )
-        : target;
+    final source = oklabOf(_wide(argbAsRgbWord(from)));
+    final target = oklabOf(_wide(argbAsRgbWord(to)));
+    final fade = (softness * _edge).round();
     return ColorChange._words(
-      how:
-          _byThree |
-          (showsTheChoice ? _showsTheChoice : 0) |
-          (transforms ? _movesAsChosen : sets),
-      named: from,
+      how: _byThree | (showsTheChoice ? _showsTheChoice : 0),
+      named: _byThreeOf(source),
       reach: [
-        (hueTolerance * (hueTurn >> 1)).round(),
-        (lightnessTolerance * 8 * hlsWhite).round(),
-        (saturationTolerance * 8 * wholeShare).round(),
-        (softness * wholeShare).round(),
+        _edge - fade,
+        fade,
+        _acrossOf(hueTolerance),
+        (saturationTolerance * _strong).round(),
+        (lightnessTolerance * wholeShare).round(),
       ],
       made: [
-        made.hue,
-        if (light) made.light else 0,
-        if (saturated) made.saturation else 0,
+        ...switch ((saturated, transforms)) {
+          (true, true) => [
+            wholeShare,
+            0,
+            target.red - source.red,
+            target.yellow - source.yellow,
+            0,
+            0,
+          ],
+          (true, false) => [0, 0, target.red, target.yellow, 0, 0],
+          (false, true) => [..._turnBetween(source, target), 0, 0, 0, 0],
+          (false, false) => [0, 0, 0, 0, ..._wayOf(target)],
+        },
+        ...switch ((light, transforms)) {
+          (true, true) => [wholeShare, target.light - source.light],
+          (true, false) => [0, target.light],
+          _ => [wholeShare, 0],
+        },
       ],
     );
   }
 
   factory ColorChange._words({
     required int how,
-    required int named,
+    required List<int> named,
     required List<int> reach,
     required List<int> made,
-  }) {
-    final at = _liesAt(_wide(argbAsRgbWord(named)));
-    return ColorChange._([
-      how,
-      argbAsRgbWord(named),
-      at.hue,
-      at.light,
-      at.saturation,
-      ...reach,
-      ...made,
-    ]);
+  }) => ColorChange._([
+    how,
+    ...named,
+    ...List.filled(4 - named.length, 0),
+    ...reach,
+    ...List.filled(5 - reach.length, 0),
+    ...made,
+  ]);
+
+  /// How many of [words] are the change's own: the table's follow.
+  static const int _toldWords = 18;
+
+  /// Where the edge of a choice by three lies.
+  static const int _edge = 1 << 15;
+
+  /// The colour [chosen] as its [choice] has it.
+  static List<int> _namedFor(ColorChoice choice, int chosen) {
+    final colour = _wide(argbAsRgbWord(chosen));
+    final near = _near(oklabOf(colour));
+    return switch (choice) {
+      ColorChoice.rgb => colour,
+      ColorChoice.hue => _hueOf(near, _apart(near.red, near.yellow)),
+      ColorChoice.chroma => [near.red, near.yellow],
+    };
   }
 
-  /// How far off by [choice] a colour may be: AE's own scales, what a
-  /// [tolerance] of all comes to squared, and what a [softness] of all
-  /// fades over past it, whatever the tolerance or the colour.
+  /// What lies [at] as a choice by three has it: its hue, its strength and
+  /// its lightness.
+  static List<int> _byThreeOf(Oklab at) {
+    final near = _near(at);
+    final strong = _apart(near.red, near.yellow);
+    return [..._hueOf(near, strong), strong, near.light];
+  }
+
+  /// [at] as a choice reads it, 2^16 at one.
+  static Oklab _near(Oklab at) => (
+    light: (at.light + 2) >> 2,
+    red: (at.red + 2) >> 2,
+    yellow: (at.yellow + 2) >> 2,
+  );
+
+  /// How far off by [choice] a colour may be: whole within a [tolerance] of
+  /// what that spans, and fading over a [softness] of it past that.
   static List<int> _reachOf(
     ColorChoice choice,
     double tolerance,
     double softness,
   ) {
-    final (:reach, :fade) = switch (choice) {
-      ColorChoice.rgb => (reach: 3 * _square(tolerance * 4096), fade: 1 << 25),
-      ColorChoice.hue => (
-        reach: _square(tolerance * 256 / 255 * (hueTurn >> 3)),
-        fade: 2814880000,
-      ),
-      // Its distances are whole numbers, and one just at the tolerance is
-      // within it.
-      ColorChoice.chroma => (reach: _square(tolerance * 360) + 1, fade: 53083),
+    int far(double share) => switch (choice) {
+      ColorChoice.rgb => (share * _across).round(),
+      ColorChoice.hue => _acrossOf(math.min(share, 1)),
+      ColorChoice.chroma => (share * _strong).round(),
     };
-    return [reach.round(), (fade * softness).round(), 0, 0];
+    return [far(tolerance), far(tolerance + softness) - far(tolerance)];
+  }
+
+  /// The straight way between two hues a [share] of half a turn apart.
+  static int _acrossOf(double share) =>
+      (2 * _round * alikeSin(share * math.pi / 2)).round();
+
+  /// How far apart two lie, so far one way and the other.
+  static int _apart(int x, int y) => math.sqrt(x * x + y * y).round();
+
+  /// How far from the greys what lies [at] does, taken of the halves as the
+  /// engine's words hold them.
+  static int _strengthOf(Oklab at) => 2 * _apart(at.red >> 1, at.yellow >> 1);
+
+  /// Where round the greys what lies [at], [strong] far from them, does.
+  static List<int> _hueOf(Oklab at, int strong) {
+    final whole = math.max(strong, _justSeen);
+    return [_over(at.red, whole), _over(at.yellow, whole)];
+  }
+
+  /// [x] over [whole], [_round] at one, a half away from none.
+  static int _over(int x, int whole) {
+    final over = ((x.abs() << 14) + (whole >> 1)) ~/ whole;
+    return x < 0 ? -over : over;
+  }
+
+  /// [at]'s hue as the way of it, 2^16 long — none, of a colour too weak to
+  /// have one.
+  static List<int> _wayOf(Oklab at) {
+    final strong = _strengthOf(at);
+    return strong < 4 * _justSeen
+        ? const [0, 0]
+        : [
+            (at.red / strong * wholeShare).round(),
+            (at.yellow / strong * wholeShare).round(),
+          ];
+  }
+
+  /// The turn from [from]'s hue to [to]'s, as its cosine and its sine: none
+  /// where either has no hue.
+  static List<int> _turnBetween(Oklab from, Oklab to) {
+    final [x, y] = _wayOf(from);
+    final [toX, toY] = _wayOf(to);
+    final (cos, sin) = (x * toX + y * toY, x * toY - y * toX);
+    return cos == 0 && sin == 0
+        ? const [wholeShare, 0]
+        : [(cos / wholeShare).round(), (sin / wholeShare).round()];
   }
 
   @override
   PixelLawKind get kind => PixelLawKind.change;
 
-  /// The change as `change.wgsl` reads it (its head has the layout).
+  /// The change as `change.wgsl` reads it (its head has the layout), and
+  /// then its table.
   @override
-  final List<int> words;
+  late final List<int> words = [..._told, ...oklabWords];
+
+  final List<int> _told;
 
   /// Whether no colour comes out another, whatever is chosen: it is moved
   /// by nothing, and the picture is what shows.
   bool get changesNothing =>
-      words[0] & (_showsTheChoice | _setsHue | _setsLight | _setsSaturation) ==
-          0 &&
-      words.skip(9).every((by) => by == 0);
-
-  static double _square(double value) => value * value;
-
+      _told[0] & _showsTheChoice == 0 &&
+      _asItIs.indexed.every((each) => _told[10 + each.$1] == each.$2);
 
   /// The channels of [rgb], a word as the engine reads a colour
   /// ([argbAsRgbWord]), on the 16-bit scale.
@@ -225,134 +319,92 @@ final class ColorChange implements PixelLaw {
   @override
   WideColour through(int red, int green, int blue) {
     final colour = [red, green, blue];
-    final how = words[0];
-    final at = _liesAt(colour);
-    var chosen = _chosen(colour, at);
-    if (how & _inverted != 0) {
+    final at = oklabOf(colour);
+    var chosen = _chosen(_far(colour, at));
+    if (_told[0] & _inverted != 0) {
       chosen = wholeShare - chosen;
     }
-    if (how & _showsTheChoice != 0) {
+    if (_told[0] & _showsTheChoice != 0) {
       final seen = chosen - (chosen >> 16);
       return (red: seen, green: seen, blue: seen);
     }
     if (chosen == 0) {
       return (red: red, green: green, blue: blue);
     }
-    final [r, g, b] = movedToward(
-      colour,
-      how & _toItsGrey != 0
-          ? movedToward(colour, List.filled(3, _brightness(colour)), words[9])
-          : _colourOf(_made(at, chosen)),
-      chosen,
-    );
+    final [r, g, b] = movedToward(colour, oklabColour(_made(at)), chosen);
     return (red: r, green: g, blue: b);
   }
 
-  /// How bright [colour] is to After Effects, as the engine has it
-  /// (`luma_601`).
-  static int _brightness(List<int> colour) =>
-      (299 * colour[0] + 587 * colour[1] + 114 * colour[2] + 500) ~/ 1000;
-
-  static _Hls _liesAt(List<int> colour) {
-    final (:hue, :light, :chroma) = hlsOf(colour);
-    return (
-      hue: hue,
-      light: light,
-      saturation: chroma == 0 ? 0 : shareOf(chroma, mostChroma(light)),
-    );
-  }
-
-  static List<int> _colourOf(_Hls at) => hlsColour((
-    hue: at.hue,
-    light: at.light,
-    chroma: partOf(mostChroma(at.light), at.saturation),
-  ));
-
-  int _chosen(List<int> colour, _Hls at) {
-    final turned = (at.hue - words[2]).abs();
-    final way = turned < hueTurn - turned ? turned : hueTurn - turned;
-    switch (words[0] & _choice) {
-      case 1:
-        return _falloff((way >> 2) * (way >> 2));
-      case _byThree:
-        return _chosenByThree([
-          way,
-          (at.light - words[3]).abs(),
-          (at.saturation - words[4]).abs(),
-        ]);
-      case final choice:
-        final here = [for (final channel in colour) _sixteenths(channel)];
-        final named = [
-          for (final channel in _wide(words[1])) _sixteenths(channel),
-        ];
-        if (choice == 0) {
-          return _falloffPast(here, named);
-        }
-        return _falloffPast(_strength(here), _strength(named));
+  /// How far [colour], which lies [at], is from the one named.
+  int _far(List<int> colour, Oklab at) {
+    final choice = _told[0] & _choice;
+    if (choice == ColorChoice.chroma.index) {
+      final near = _near(at);
+      return _apart(near.red - _told[1], near.yellow - _told[2]);
     }
-  }
-
-  int _falloffPast(List<int> here, List<int> named) => _falloff(
-    here.indexed.fold(0, (squares, each) {
-      final off = each.$2 - named[each.$1];
-      return squares + off * off;
-    }),
-  );
-
-  /// AE's I and Q, each a whole number of 255ths of its own span — 🔬the
-  /// steps its answers fall on, over 200,000 of them.
-  static List<int> _strength(List<int> sixteenths) {
-    final [r, g, b] = sixteenths;
-    return [
-      (32693 * r - 15038 * g - 17655 * b + (13840 << 4)) >> 20,
-      (13231 * r - 32727 * g + 19491 * b + (22672 << 4)) >> 20,
-    ];
-  }
-
-  /// [channel] in sixteenths of a byte.
-  static int _sixteenths(int channel) => (channel * 16 + 128) ~/ 257;
-
-  /// All of a colour whose distance squared is under the tolerance's, and
-  /// less of one past it, by the squares.
-  int _falloff(int squares) {
-    final past = squares - words[5];
-    if (past < 0) {
-      return wholeShare;
+    if (choice == ColorChoice.rgb.index) {
+      return _rootOfSquares([
+        for (final (channel, is_) in colour.indexed)
+          (is_ - _told[1 + channel]).abs() >> 1,
+      ]);
     }
-    return past >= words[6] ? 0 : wholeShare - shareOf(past, words[6]);
+    final [x, y, strong, light] = _byThreeOf(at);
+    final across = _apart(x - _told[1], y - _told[2]);
+    return choice == ColorChoice.hue.index
+        ? across
+        : _farByThree([
+            across,
+            (strong - _told[3]).abs(),
+            (light - _told[4]).abs(),
+          ]);
   }
 
-  /// Each distance a share of its own tolerance, all of them together 1 at
-  /// the edge. A tolerance of nothing chooses nothing.
-  int _chosenByThree(List<int> off) {
-    var way = 0;
-    for (var axis = 0; axis < 3; axis += 1) {
-      final reach = words[5 + axis];
-      if (reach == 0 || off[axis] > reach) {
-        return 0;
+  /// Each of the three a share of its own tolerance — [_edge] at the edge,
+  /// one past it as far off as nothing reaches.
+  int _farByThree(List<int> off) {
+    final shares = <int>[];
+    for (final (axis, by) in off.indexed) {
+      final reach = _told[7 + axis];
+      if (by > reach) {
+        return 0xffff;
       }
-      way += shareOf(off[axis], reach);
+      shares.add(shareOf(by, math.max(reach, 1)) >> 1);
     }
-    if (way > wholeShare) {
-      return 0;
-    }
-    final left = wholeShare - way;
-    return left >= words[8] ? wholeShare : shareOf(left, words[8]);
+    return _rootOfSquares(shares);
   }
 
-  _Hls _made(_Hls at, int chosen) {
-    final how = words[0];
-    final share = how & _movesAsChosen != 0 ? chosen : wholeShare;
+  static int _rootOfSquares(List<int> of) =>
+      math.sqrt(of.fold<int>(0, (sum, each) => sum + each * each)).round();
+
+  /// How much of a colour so [far] off is chosen: all of it within the
+  /// reach, and past it less the farther, by a curve as level where it
+  /// begins as where it ends (Hermite's 3t² − 2t³).
+  int _chosen(int far) {
+    final past = math.max(far - _told[5], 0);
+    if (past >= _told[6]) {
+      return past == 0 ? wholeShare : 0;
+    }
+    final way = shareOf(past, _told[6]);
+    return wholeShare - partOf(partOf(way, way), 3 * wholeShare - 2 * way);
+  }
+
+  /// Where a colour that lies [at] is taken.
+  Oklab _made(Oklab at) {
+    final [cos, sin, red, yellow, toRed, toYellow, light, lighter] = _told
+        .sublist(10);
+    final strong = _strengthOf(at);
     return (
-      hue: how & _setsHue != 0
-          ? words[9]
-          : movedBy(at.hue, words[9], share) % hueTurn,
-      light: how & _setsLight != 0
-          ? words[10]
-          : movedBy(at.light, words[10], share).clamp(0, hlsWhite),
-      saturation: how & _setsSaturation != 0
-          ? words[11]
-          : movedBy(at.saturation, words[11], share).clamp(0, wholeShare),
+      light: (oklabPart(at.light, light) + lighter).clamp(0, oklabOne),
+      red:
+          oklabPart(at.red, cos) -
+          oklabPart(at.yellow, sin) +
+          red +
+          oklabPart(strong, toRed),
+      yellow:
+          oklabPart(at.red, sin) +
+          oklabPart(at.yellow, cos) +
+          yellow +
+          oklabPart(strong, toYellow),
     );
   }
 }

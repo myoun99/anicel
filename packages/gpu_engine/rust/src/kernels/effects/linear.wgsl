@@ -25,26 +25,33 @@ fn light_of(value: u32) -> u32 {
   return low + (((table_word((on >> 8u) + 1u) - low) * past + 128u) >> 8u);
 }
 
+// The last place but white's whose light is no more than `light`, of a curve
+// of 257 words, as a light's are, that begins at the table's `first`.
+fn curve_place(first: u32, light: u32) -> u32 {
+  var at = 0u;
+  for (var step = LIGHT_PLACES >> 1u; step > 0u; step >>= 1u) {
+    if (table_word(first + at + step) <= light) {
+      at += step;
+    }
+  }
+  return at;
+}
+
 // The value `light` is shown by, white where it is all there is or more.
 fn light_value(light: u32) -> u32 {
   if (light >= table_word(LIGHT_PLACES)) {
     return 65535u;
   }
-  var at = 0u;
-  for (var step = LIGHT_PLACES >> 1u; step > 0u; step >>= 1u) {
-    if (table_word(at + step) <= light) {
-      at += step;
-    }
-  }
+  let at = curve_place(0u, light);
   let low = table_word(at);
   let gap = table_word(at + 1u) - low;
   let on = (at << 8u) + (((light - low) << 8u) + (gap >> 1u)) / gap;
   return select(on, on - 1u, on > 32768u);
 }
 
-// As much of `light`, 2^24 at one and under 2^26, as `share` of 2^16 is, for
-// a share under eight whole ones of the first — its high bits and its low
-// twelve apart, each product below 2^32.
+// As much of `light`, 2^24 at one, as `share` of 2^16 is — its high bits and
+// its low twelve apart, each product below 2^32: a light under 2^26 by a
+// share under four whole ones, one under 2^28 by a whole one.
 fn light_part(light: u32, share: u32) -> u32 {
   return ((light >> 12u) * share + (((light & 0xfffu) * share) >> 12u) + 8u) >> 4u;
 }

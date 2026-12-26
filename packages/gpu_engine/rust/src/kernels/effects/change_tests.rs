@@ -1,21 +1,22 @@
-//! The colour change on a real GPU, checked against what is worked out by
-//! hand from change.wgsl's head and against the ledger — never against a
-//! CPU copy of the formula (`kernels/mod.rs` has why; the one the app's
-//! eyedropper keeps is held against this kernel on the app's side). The
-//! changes are the app's to make; these are made to put one question each.
+//! The colour change on a real GPU, checked against what is worked out
+//! beside it — by hand from change.wgsl's head, and in doubles off
+//! Ottosson's own figures — and against the ledger, never against a CPU copy
+//! of the kernel (`kernels/mod.rs` has why; the one the app's eyedropper
+//! keeps is held against it on the app's side). The changes are the app's to
+//! make; these are made to put one question each.
 
 use std::sync::OnceLock;
 
-use super::tests::{Pixel, law, through_law};
-use super::{CHANGE_WGSL, CHANGE_WORDS, HEXCONE_WGSL, change_words};
-use crate::kernels::composite::tests::mix;
-use crate::kernels::shared::LUMA_WGSL;
+use super::tests::{Pixel, hashed, law, through_table};
+use super::{
+    CHANGE_NAMED, CHANGE_WGSL, CHANGE_WORDS, HEXCONE_WGSL, LIGHT_WORDS, LINEAR_WGSL, OKLAB_WGSL, OKLAB_WORDS, Tabled,
+    change_words,
+};
 use crate::testing::assert_pinned;
 
 type Change = [u32; CHANGE_WORDS];
 
-const ONE: u32 = 0x10000;
-const SEXTANT: u32 = 0x10000;
+const ONE: i32 = 0x10000;
 const FULL: u32 = 65535;
 
 const BY_RGB: u32 = 0;
@@ -24,19 +25,60 @@ const BY_CHROMA: u32 = 2;
 const BY_THREE: u32 = 3;
 const INVERTED: u32 = 1 << 2;
 const SHOWS_THE_CHOICE: u32 = 1 << 3;
-const SETS: [u32; 3] = [1 << 4, 1 << 5, 1 << 6];
-const MOVES_AS_CHOSEN: u32 = 1 << 7;
-const TO_ITS_GREY: u32 = 1 << 8;
 
 const RED: Pixel = [FULL, 0, 0, 300];
+const BLACK: Pixel = [0, 0, 0, 1];
+const GREY: Pixel = [128 * 257, 128 * 257, 128 * 257, 2];
+const WHITE: Pixel = [FULL, FULL, FULL, 3];
 
+/// Red's hue, its strength and how light it is: 0.22486 and 0.12585, which
+/// lie 0.25768 from a grey, and 0.62796.
+const RED_LIES: [i32; 4] = [14297, 8001, 16887, 41154];
+
+/// As light as white, what a colour is made: OKLab's own scale.
+const LIGHT: i32 = 1 << 18;
+
+/// OKLab's table as the app makes it: sRGB's light at each 256th of the way
+/// from black to white, then each its cube.
+fn oklab_table() -> [u32; OKLAB_WORDS] {
+    std::array::from_fn(|word| {
+        let value = (word % LIGHT_WORDS) as f64 / 256.0;
+        let light = match word < LIGHT_WORDS {
+            true if value <= 0.04045 => value / 12.92,
+            true => libm::pow((value + 0.055) / 1.055, 2.4),
+            false => value * value * value,
+        };
+        (light * f64::from(1 << 24)).round() as u32
+    })
+}
+
+/// `change` as the app names it: its own words, then OKLab's.
+pub(crate) fn named(change: Change) -> [u32; CHANGE_NAMED] {
+    [&change[..], &oklab_table()[..]].concat().try_into().expect("as many as the law takes")
+}
+
+/// It as the kernel takes it.
+pub(crate) fn told(change: Change) -> Tabled<CHANGE_WORDS, OKLAB_WORDS> {
+    change_words(named(change)).expect("a change in range")
+}
+
+/// A change by its words: how, the colour named as its choice has it, how
+/// far and over how much it is chosen and the three tolerances, and what
+/// becomes of it.
+pub(crate) fn change(how: u32, lies: [i32; 4], reach: [i32; 5], made: [i32; 8]) -> Change {
+    let words = lies.into_iter().chain(reach).chain(made).map(|word| word as u32);
+    [how].into_iter().chain(words).collect::<Vec<_>>().try_into().expect("all its words")
+}
 
 /// Each pixel through its change on the GPU, and the pixels that came out.
 fn through(cases: &[(Change, Pixel)]) -> Vec<Pixel> {
     static LAW: OnceLock<wgpu::ComputePipeline> = OnceLock::new();
-    let law = LAW.get_or_init(|| law("change_16(pixel)", CHANGE_WORDS, &[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL]));
-    let held = |&(change, pixel): &(Change, Pixel)| (change_words(change).expect("a change in range"), pixel);
-    through_law(law, &cases.iter().map(held).collect::<Vec<_>>())
+    let sources = [HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL, CHANGE_WGSL];
+    let law = LAW.get_or_init(|| law("change_16(pixel)", CHANGE_WORDS, &sources));
+    for &(change, _) in cases {
+        assert!(change_words(named(change)).is_some(), "{change:?} is in range");
+    }
+    through_table(law, &oklab_table(), cases)
 }
 
 fn one(change: Change, pixel: Pixel) -> Pixel {
@@ -58,237 +100,229 @@ fn chosen(change: Change, pixels: &[Pixel]) -> Vec<u32> {
         .collect()
 }
 
-/// Red named — hue 0, half as light as white, all the saturation there is
-/// — with the choice `how`, its reaches, and what is made.
-fn from_red(how: u32, reach: [u32; 4], made: [i32; 3]) -> Change {
-    let [a, b, c, d] = reach;
-    let [hue, light, saturation] = made.map(|word| word as u32);
-    [how, 0x0000ff, 0, FULL, ONE, a, b, c, d, hue, light, saturation]
+/// Every colour chosen whole, and `made`.
+fn all(made: [i32; 8]) -> Change {
+    change(BY_RGB, [0; 4], [ONE, 0, 0, 0, 0], made)
 }
 
-/// Every colour chosen whole, moved by `made`.
-fn moved(made: [i32; 3]) -> Change {
-    from_red(BY_RGB, [u32::MAX, 0, 0, 0], made)
+const AS_IT_IS: [i32; 8] = [ONE, 0, 0, 0, 0, 0, ONE, 0];
+
+/// Those `how` chooses within `reach`, and past it over `fade`.
+fn choice(how: u32, lies: [i32; 4], reach: i32, fade: i32) -> Change {
+    change(how, lies, [reach, fade, 0, 0, 0], AS_IT_IS)
 }
 
+fn bytes(r: u32, g: u32, b: u32) -> Pixel {
+    [r * 257, g * 257, b * 257, FULL]
+}
+
+/// That `made` is `wanted`, in bytes, to a half of one: as near as the
+/// strongest a screen has is met.
+fn assert_is(made: Pixel, wanted: [f64; 3], said: &str) {
+    let near = made.iter().zip(wanted).all(|(&is, wanted)| (f64::from(is) / 257.0 - wanted).abs() < 0.5);
+    assert!(near, "{said}: {made:?} is not {wanted:?}");
+}
+
+/// Where the primaries, white and a grey lie, as CSS Color 4 and Ottosson
+/// have them: 0.62796, 0.22486, 0.12585 for red, 0.86644, −0.23389, 0.17950
+/// for green, 0.45201, −0.03246, −0.31153 for blue, 0.59987 for #808080.
 #[test]
-fn a_hue_turns_by_sextants_and_a_grey_has_reds() {
-    let turn = |sextants: i32| moved([sextants * SEXTANT as i32, 0, 0]);
-    assert_eq!(one(turn(2), RED), [0, FULL, 0, 300]);
-    assert_eq!(one(turn(-2), RED), [0, 0, FULL, 300]);
-    assert_eq!(one(turn(1), RED), [FULL, FULL, 0, 300]);
-    let grey = [30000, 30000, 30000, 9];
-    assert_eq!(one(turn(2), grey), grey, "a grey has no hue to turn");
-    // Saturated, it is red at its lightness: 60000 of 131070, all of the
-    // 60000 there is room for to one side of it.
-    assert_eq!(one(moved([0, 0, ONE as i32]), grey), [60000, 0, 0, 9]);
+fn a_colour_lies_where_ottosson_has_it() {
+    let law = law(
+        "vec4<u32>(vec3<u32>((oklab_of(pixel.xyz) >> vec3<u32>(3u)) + vec3<i32>(0, 32768, 32768)), law_word(0u))",
+        1,
+        &[HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL],
+    );
+    let lies = [
+        (bytes(255, 0, 0), [0.62796, 0.22486, 0.12585]),
+        (bytes(0, 255, 0), [0.86644, -0.23389, 0.17950]),
+        (bytes(0, 0, 255), [0.45201, -0.03246, -0.31153]),
+        (bytes(204, 77, 51), [0.58728, 0.13919, 0.09168]),
+        (WHITE, [1.0, 0.0, 0.0]),
+        (GREY, [0.59987, 0.0, 0.0]),
+        (BLACK, [0.0; 3]),
+    ];
+    let cases = lies.map(|(pixel, _)| ([0u32], pixel));
+    for ((pixel, wanted), is) in lies.into_iter().zip(through_table(&law, &oklab_table(), &cases)) {
+        let is = [is[0] as i32, is[1] as i32 - 32768, is[2] as i32 - 32768].map(|is| f64::from(is) / 32768.0);
+        let near = is.iter().zip(wanted).all(|(is, wanted)| (is - wanted).abs() < 6e-5);
+        assert!(near, "{pixel:?}: {is:?}, not {wanted:?}");
+    }
 }
 
-/// (51, 102, 153): 210° at a lightness of 52428, half as strong as there
-/// is room for. Half of white lighter leaves room for 13107, half of it
-/// 6554 — its red 55705 up to its blue 62259, green half way.
-#[test]
-fn a_lightness_moved_keeps_the_hue_and_the_share_of_strength() {
-    let slate = [51 * 257, 102 * 257, 153 * 257, FULL];
-    assert_eq!(one(moved([0, 0, 0]), slate), slate);
-    assert_eq!(one(moved([0, 65535, 0]), slate), [55705, 58982, 62259, FULL]);
-    assert_eq!(one(moved([0, 131070, 0]), slate), [FULL; 4], "no further than white");
-    assert_eq!(one(moved([0, -131070, 0]), slate), [0, 0, 0, FULL], "nor than black");
-    assert_eq!(one(moved([0, 0, -(ONE as i32)]), slate), [26214, 26214, 26214, FULL]);
-}
-
-/// Every hue a sixth apart and half way between comes back as it was, and
-/// so does a hashed picture, moved by nothing.
+/// Every colour, the edges of what a screen shows among them, comes back
+/// from OKLab as it was, to two fifths of a byte.
 #[test]
 fn moved_by_nothing_every_colour_is_as_it_was() {
-    let around = [
-        [FULL, 0, 0, 1], [FULL, 32768, 0, 2], [FULL, FULL, 0, 3], [32768, FULL, 0, 4],
-        [0, FULL, 0, 5], [0, FULL, 32768, 6], [0, FULL, FULL, 7], [0, 32768, FULL, 8],
-        [0, 0, FULL, 9], [32768, 0, FULL, 10], [FULL, 0, FULL, 11], [FULL, 0, 32768, 12],
-        [0, 0, 0, 0], [FULL; 4],
-    ];
-    let bytes = (0..4096).map(|at| mix(at ^ 0x3c6e_f372)).map(|word| {
-        [word & 0xff, (word >> 8) & 0xff, (word >> 16) & 0xff, word >> 24].map(|byte| byte * 257)
-    });
-    let cases: Vec<(Change, Pixel)> = around.into_iter().chain(bytes).map(|pixel| (moved([0; 3]), pixel)).collect();
-    for ((_, pixel), out) in cases.iter().zip(through(&cases)) {
-        // A channel worked back from its hue is within one of 65535.
-        assert!(pixel.iter().zip(out).all(|(&was, is)| was.abs_diff(is) <= 1), "{pixel:?} came out {out:?}");
+    let edges = [RED, bytes(0, 255, 0), bytes(0, 0, 255), bytes(255, 255, 0), bytes(0, 255, 255), bytes(255, 0, 255)];
+    let greys = (0..256).map(|at| bytes(at, at, at));
+    let cases: Vec<_> = edges.into_iter().chain(greys).chain(hashed(8192)).map(|pixel| (all(AS_IT_IS), pixel)).collect();
+    for ((_, was), is) in cases.iter().zip(through(&cases)) {
+        assert!(was.iter().zip(is).all(|(&was, is)| was.abs_diff(is) <= 100), "{was:?} came out {is:?}");
     }
 }
 
-/// Named red, and pixels ten bytes and nine off it in green: 25600 of
-/// 1/256 of a byte squared, and 20736.
+/// (204, 77, 51) at 0.58728, 0.13919, 0.09168, worked in doubles off
+/// Ottosson's figures: turned it is as light and as strong, where a screen
+/// has such a one — half a turn on it has none, and the strongest it has.
 #[test]
-fn a_choice_by_channels_is_all_within_its_tolerance_and_fades_by_squares() {
-    let off = |g: u32, b: u32| [FULL, g * 257, b * 257, 40];
-    let cut = from_red(BY_RGB, [25600, 0, 0, 0], [0; 3]);
-    let pixels = [RED, off(9, 0), off(10, 0), off(9, 5)];
-    assert_eq!(chosen(cut, &pixels), [FULL, FULL, 0, 0]);
-    // 10² + 5² + 5² is half way through a fade as wide as the tolerance,
-    // and 20² + 0² past its end.
-    let fades = from_red(BY_RGB, [25600, 25600, 0, 0], [0; 3]);
-    let pixels = [off(10, 0), [FULL - 5 * 257, 10 * 257, 5 * 257, 40], off(20, 0), off(14, 0)];
-    assert_eq!(chosen(fades, &pixels), [FULL, 32768, 0, 65536 - 62915]);
-    let mut turned = fades;
-    turned[0] |= INVERTED;
-    assert_eq!(chosen(turned, &pixels), [0, 32768, FULL, 62915]);
-    assert_eq!(chosen(from_red(BY_RGB, [0; 4], [0; 3]), &[RED]), [0], "no tolerance, no fade: nothing");
+fn a_turned_colour_is_as_light_and_as_strong() {
+    let brick = bytes(204, 77, 51);
+    let turned = |cos: i32, sin: i32| one(all([cos, sin, 0, 0, 0, 0, ONE, 0]), brick);
+    assert_is(turned(32768, -56756), [180.07, 79.52, 165.51], "a sixth back");
+    assert_is(turned(0, ONE), [108.02, 137.44, 0.0], "a quarter");
+    assert_is(turned(-ONE, 0), [0.0, 139.69, 161.05], "a half");
 }
 
-/// A quarter of a sextant either way of red, over the turn's seam: 4096²
-/// at the scale a hue's square is held at.
+/// Its strength taken away it is a grey as light, 124.28 — and twice as
+/// strong the strongest a screen has of its hue. Toward white and black it
+/// goes straight, its strength with it.
 #[test]
-fn a_choice_by_hue_goes_the_shorter_way_round() {
-    let quarters = [[FULL, 16384, 0, 1], [FULL, 0, 16384, 2], [FULL, 32768, 32768, 3], [0, FULL, FULL, 4]];
-    let within = from_red(BY_HUE, [4096 * 4096 + 1, 0, 0, 0], [0; 3]);
-    assert_eq!(chosen(within, &quarters), [FULL, FULL, FULL, 0]);
-    let short = from_red(BY_HUE, [4096 * 4096, 0, 0, 0], [0; 3]);
-    assert_eq!(chosen(short, &quarters), [0, 0, FULL, 0]);
-    // Cyan is half a turn off, 49152² there, the furthest a hue may be.
-    let past_all = from_red(BY_HUE, [49152 * 49152 + 1, 0, 0, 0], [0; 3]);
-    assert_eq!(chosen(past_all, &quarters), [FULL; 4]);
+fn a_colour_goes_straight_to_its_grey_to_white_and_to_black() {
+    let brick = bytes(204, 77, 51);
+    let by = |strong: i32, light: i32, lighter: i32| one(all([strong, 0, 0, 0, 0, 0, light, lighter]), brick);
+    assert_is(by(0, ONE, 0), [124.28; 3], "its grey");
+    assert_is(by(32768, ONE, 0), [167.99, 105.79, 91.79], "half as strong");
+    assert_is(by(2 * ONE, ONE, 0), [222.86, 48.15, 0.0], "twice");
+    assert_is(by(45875, 45875, 78643), [224.76, 133.58, 113.35], "0.3 of the way to white");
+    assert_is(by(32768, 32768, 0), [77.64, 24.25, 13.31], "half the way to black");
+    assert_eq!(by(0, 0, LIGHT), [FULL; 4], "white");
+    assert_eq!(by(0, 0, 0), [0, 0, 0, FULL], "black");
 }
 
-/// Red's I and Q are 127 and 51, a grey's 0 and 0, whatever its lightness:
-/// 18730 apart, squared (🔬After Effects' own number, 2026-12-22).
-#[test]
-fn a_choice_by_chroma_asks_no_lightness() {
-    let greys = [[0, 0, 0, 1], [128 * 257, 128 * 257, 128 * 257, 2], [FULL, FULL, FULL, 3]];
-    let to = |reach| from_red(BY_CHROMA, [reach, 0, 0, 0], [0; 3]);
-    assert_eq!(chosen(to(18730), &greys), [0; 3]);
-    assert_eq!(chosen(to(18731), &greys), [FULL; 3]);
-    assert_eq!(chosen(to(1), &[RED, [FULL, 257, 0, 1], [FULL, 4 * 257, 0, 1]]), [FULL, FULL, 0]);
-}
-
-/// A hue, a lightness and a saturation off by a share each of what they
-/// may be: the shares add up, and past one nothing is chosen.
-#[test]
-fn a_choice_by_three_adds_up_its_shares() {
-    let reach = [SEXTANT, 4 * SEXTANT, 4 * SEXTANT, ONE];
-    // Hue a quarter of a sextant; and a half as dark: 32767 of 262144, both
-    // taken down by eight — 4095 of 32768.
-    let orange = [FULL, 16384, 0, 1];
-    let dark = [32768, 0, 0, 2];
-    let pixels = [RED, orange, dark, [FULL, FULL, 0, 3], [FULL, FULL - 257, 0, 3]];
-    let by_three = from_red(BY_THREE, reach, [0; 3]);
-    assert_eq!(chosen(by_three, &pixels), [FULL, 49152, 65536 - 8190, 0, 258]);
-    // Fading over the last half, a quarter off is whole and three quarters
-    // are half.
-    let half = from_red(BY_THREE, [SEXTANT, reach[1], reach[2], ONE / 2], [0; 3]);
-    assert_eq!(chosen(half, &[orange, [FULL, 49152, 0, 1]]), [FULL, 32768]);
-    for axis in 0..3 {
-        let mut none = by_three;
-        none[5 + axis] = 0;
-        assert_eq!(chosen(none, &[RED]), [0], "a tolerance of nothing chooses nothing");
-    }
-}
-
+/// Set to blue it is blue whatever it was, and to the hue of (51, 102, 230)
+/// as strong and as light as it was — a grey, a grey.
 #[test]
 fn what_is_set_is_set_and_the_rest_kept() {
-    let dark = [32768, 0, 0, 7];
-    // Blue's hue, white's lightness halved again, half its strength.
-    let made = [4 * SEXTANT as i32, 98302, 32768];
-    let set = |sets: u32| from_red(BY_RGB | sets, [u32::MAX, 0, 0, 0], if sets & SETS[1] == 0 { [made[0], 0, 0] } else { made });
-    assert_eq!(one(set(SETS[0]), dark), [0, 0, 32768, 7]);
-    // 98302 leaves room for 32768; half of it is 16384.
-    assert_eq!(one(set(SETS[0] | SETS[1] | SETS[2]), dark), [40959, 40959, 57343, 7]);
+    let blue = all([0, 0, -8509, -81665, 0, 0, 0, 118491]);
+    for pixel in [RED, WHITE, bytes(204, 77, 51)] {
+        assert_is(one(blue, pixel), [0.0, 0.0, 255.0], "blue");
+    }
+    // Its way is −0.02011 and −0.20113 over 0.20213.
+    let hued = all([0, 0, 0, 0, -6521, -65211, ONE, 0]);
+    assert_is(one(hued, bytes(120, 60, 40)), [54.11, 77.53, 128.46], "its hue");
+    assert_is(one(hued, GREY), [128.0; 3], "a grey");
 }
 
-/// Half chosen, a turn of two sextants is laid half over red; moved as far
-/// as chosen it is one sextant, half laid.
+/// Ten bytes off in green are 1285 of the halved scale, and the farthest two
+/// lie apart 32767 · √3; chosen whole to the reach, then less by 3t² − 2t³:
+/// a half half way over the fade, and 27/32 a quarter.
 #[test]
-fn a_part_chosen_mixes_and_may_move_as_far_as_chosen() {
-    let half = |how| {
-        let mut change = from_red(BY_RGB | how, [25600, 25600, 0, 0], [2 * SEXTANT as i32, 0, 0]);
-        // Named so that red is half way through the fade.
-        change[1] = (255 - 10) | (5 << 8) | (5 << 16);
-        change
-    };
-    assert_eq!(one(half(0), RED), [32767, 32768, 0, 300]);
-    assert_eq!(one(half(MOVES_AS_CHOSEN), RED), [FULL, 32768, 0, 300]);
+fn a_choice_by_channels_is_whole_within_its_reach_and_fades_past_it() {
+    let red = [FULL as i32, 0, 0, 0];
+    let off = |g: u32| [FULL, g * 257, 0, 40];
+    assert_eq!(chosen(choice(BY_RGB, red, 1285, 0), &[RED, off(10), off(11)]), [FULL, FULL, 0]);
+    assert_eq!(chosen(choice(BY_RGB, red, 1284, 0), &[off(10)]), [0]);
+    // Three and four bytes, halved 385 and 514: 642 together, a half down.
+    let apart = [FULL - 3 * 257, 4 * 257, 0, 40];
+    assert_eq!(chosen(choice(BY_RGB, red, 642, 0), &[apart]), [FULL]);
+    assert_eq!(chosen(choice(BY_RGB, red, 641, 0), &[apart]), [0]);
+    let fades = choice(BY_RGB, red, 257, 2056);
+    let pixels = [off(2), off(10), off(6), off(18)];
+    assert_eq!(chosen(fades, &pixels), [FULL, 32768, 55296, 0]);
+    let mut turned = fades;
+    turned[0] |= INVERTED;
+    assert_eq!(chosen(turned, &pixels), [0, 32768, 10240, FULL]);
+    // Black and white, the whole way through the cube.
+    let black = [0; 4];
+    assert_eq!(chosen(choice(BY_RGB, black, 56754, 0), &[WHITE]), [FULL]);
+    assert_eq!(chosen(choice(BY_RGB, black, 56753, 0), &[WHITE]), [0]);
+    assert_eq!(chosen(choice(BY_RGB, red, 0, 0), &[RED, off(1)]), [FULL, 0], "no reach: itself alone");
 }
 
-/// (204, 102, 51) is as bright as 32558: 0.299 of 52428, 0.587 of 26214
-/// and 0.114 of 13107. Half the way there each channel goes half of what
-/// it is off, 19870, 6344 and 19451; half chosen, half of that again.
+/// Red named. A dark red is of its hue; its hue a quarter and a half of the
+/// way round are √2 and 2 of 16384 across, a grey 1, in the middle.
 #[test]
-fn toward_its_grey_a_colour_keeps_how_bright_it_is() {
-    let brown = [204 * 257, 102 * 257, 51 * 257, 300];
-    let greyed = |share: u32| from_red(BY_RGB | TO_ITS_GREY, [u32::MAX, 0, 0, 0], [share as i32, 0, 0]);
-    assert_eq!(one(greyed(ONE), brown), [32558, 32558, 32558, 300]);
-    assert_eq!(one(greyed(ONE / 2), brown), [42493, 29386, 22833, 300]);
-    assert_eq!(one(greyed(0), brown), brown);
-    // Named ten bytes less red and five more of the others: half way
-    // through a fade as wide as the tolerance.
-    let mut half = from_red(BY_RGB | TO_ITS_GREY, [25600, 25600, 0, 0], [ONE as i32 / 2, 0, 0]);
-    half[1] = (204 - 10) | (107 << 8) | (56 << 16);
-    assert_eq!(one(half, brown), [47460, 27800, 17970, 300]);
+fn a_choice_by_hue_goes_across_and_a_grey_lies_in_the_middle() {
+    let lies = [RED_LIES[0], RED_LIES[1], 0, 0];
+    let quarter = [32675, 38057, 0, 1];
+    let half = [0, 39547, 44147, 1];
+    let within = |reach| chosen(choice(BY_HUE, lies, reach, 0), &[RED, [20000, 0, 0, 1], quarter, half, BLACK, GREY, WHITE]);
+    assert_eq!(within(6), [FULL, FULL, 0, 0, 0, 0, 0]);
+    assert_eq!(within(16380), [FULL, FULL, 0, 0, 0, 0, 0]);
+    assert_eq!(within(16388), [FULL, FULL, 0, 0, FULL, FULL, FULL]);
+    assert_eq!(within(23150), [FULL, FULL, 0, 0, FULL, FULL, FULL]);
+    assert_eq!(within(23190), [FULL, FULL, FULL, 0, FULL, FULL, FULL]);
+    assert_eq!(within(32740), [FULL, FULL, FULL, 0, FULL, FULL, FULL]);
+    assert_eq!(within(32768), [FULL; 7]);
+}
+
+/// Red named: every grey is as far from it, 0.25768, however light.
+#[test]
+fn a_choice_by_chroma_asks_no_lightness() {
+    let greys = [BLACK, GREY, WHITE];
+    let red = [14736, 8247, 0, 0];
+    assert_eq!(chosen(choice(BY_CHROMA, red, 16880, 0), &greys), [0; 3]);
+    assert_eq!(chosen(choice(BY_CHROMA, red, 16895, 0), &greys), [FULL; 3]);
+}
+
+/// Red named, and a grey half of the way round its hue may be off by, half
+/// of what its strength may and a 36th of its lightness: √(½² + ½² + 0.028²)
+/// of the way to the edge, 23188 of 32768.
+#[test]
+fn a_choice_by_three_is_the_way_across_its_shares() {
+    let by_three = |reach: [i32; 5]| change(BY_THREE, RED_LIES, reach, AS_IT_IS);
+    let half = [32768, 33774, 65535];
+    let within = |far: i32| chosen(by_three([far, 0, half[0], half[1], half[2]]), &[RED, GREY]);
+    assert_eq!(within(23150), [FULL, 0]);
+    assert_eq!(within(23230), [FULL, FULL]);
+    for axis in 0..3 {
+        let mut short = [32768, 0, half[0], half[1], half[2]];
+        short[2 + axis] = [16000, 16000, 1000][axis];
+        assert_eq!(chosen(by_three(short), &[RED, GREY]), [FULL, 0], "past one tolerance, {axis}");
+    }
+    let itself = chosen(by_three([32768, 0, 6, 6, 6]), &[RED, [FULL, 0, 4000, 1]]);
+    assert_eq!(itself, [FULL, 0], "no tolerance to speak of: itself alone");
+}
+
+/// Half chosen, a colour made black is half as light a red.
+#[test]
+fn a_part_chosen_is_mixed_by_as_much() {
+    let red = [FULL as i32, 2570, 0, 0];
+    let half = change(BY_RGB, red, [257, 2056, 0, 0, 0], [0; 8]);
+    assert_eq!(one(half, RED), [32767, 0, 0, 300]);
+    assert_eq!(one(change(BY_RGB, red, [256, 0, 0, 0, 0], [0; 8]), RED), RED, "none of it");
 }
 
 #[test]
 fn a_change_is_its_words_in_range_and_nothing_past_it() {
-    let good = moved([-(3 * SEXTANT as i32), -131070, -(ONE as i32)]);
-    assert_eq!(change_words(good), Some(good));
-    let past = [
-        (0, 1 << 9), (1, 1 << 24), (2, 6 * SEXTANT), (3, 131071), (4, ONE + 1),
-        (9, 3 * SEXTANT + 1), (10, 131071), (11, ONE + 1),
-        (9, (-(3 * SEXTANT as i32) - 1) as u32), (10, -131071i32 as u32), (11, (-(ONE as i32) - 1) as u32),
-    ];
+    let made = [-2 * ONE, 2 * ONE, -LIGHT, LIGHT, 2 * ONE, -ONE, ONE, -LIGHT];
+    let good = change(BY_THREE, RED_LIES, [32768, 0, 1, 1, 1], made);
+    assert!(change_words(named(good)).is_some());
+    let past = [(0, 1 << 4), (1, ONE + 1), (4, -ONE - 1), (5, ONE + 1), (9, ONE + 1), (10, 2 * ONE + 1),
+        (11, -2 * ONE - 1), (13, LIGHT + 1), (15, 2 * ONE + 1), (16, ONE + 1), (17, -LIGHT - 1)];
     for (at, word) in past {
-        let mut change = good;
-        change[at] = word;
-        assert_eq!(change_words(change), None, "word {at} of {word}");
+        let mut words = named(good);
+        words[at] = word as u32;
+        assert!(change_words(words).is_none(), "word {at} of {word}");
     }
-    for (axis, most) in [(0, 6 * SEXTANT - 1), (1, 131070), (2, ONE)] {
-        let mut set = good;
-        set[0] = SETS[axis];
-        set[9 + axis] = most;
-        assert_eq!(change_words(set), Some(set), "set to the most there is");
-        set[9 + axis] = most + 1;
-        assert_eq!(change_words(set), None, "and past it");
-    }
-    let mut greyed = moved([ONE as i32, 0, 0]);
-    greyed[0] = TO_ITS_GREY;
-    assert_eq!(change_words(greyed), Some(greyed), "all the way to its grey");
-    for past in [ONE + 1, -1i32 as u32] {
-        greyed[9] = past;
-        assert_eq!(change_words(greyed), None, "and no share of a way");
+    // A light, and a cube, no value comes back by: one like the one before.
+    for at in [CHANGE_WORDS + 9, CHANGE_WORDS + LIGHT_WORDS + 9] {
+        let mut words = named(good);
+        words[at] = words[at - 1];
+        assert!(change_words(words).is_none(), "word {at} like the one before");
     }
 }
 
-/// Changes with no exact sums — a turn by channels, by hue and by chroma,
-/// each fading, one turned over; a colour set and a colour moved toward
-/// another; last, all but one hue taken toward its grey — over a hashed
-/// picture: the ledger's.
+/// Changes with no exact sums — a turn chosen by channels, by hue and by
+/// chroma, each fading, one turned over; a colour set and a colour moved
+/// toward another by three; a choice shown; all but one hue taken toward its
+/// grey — over a hashed picture: the ledger's.
 #[test]
 fn every_device_runs_the_pinned_changes() {
-    // (204, 77, 51): 10°, 65535 light, 0.6 strong.
-    let named = [0x33_4dcc, 11139, 65535, 39322];
-    let change = |how: u32, reach: [u32; 4], made: [i32; 3]| -> Change {
-        let mut words = [0; CHANGE_WORDS];
-        words[0] = how;
-        words[1..5].copy_from_slice(&named);
-        words[5..9].copy_from_slice(&reach);
-        words[9..].copy_from_slice(&made.map(|word| word as u32));
-        words
-    };
+    // (204, 77, 51), and what makes (51, 102, 230) of it.
+    let (lies, across) = ([13683, 9012, 10923, 38487], [9122, 6008, 0, 0]);
     let changes = [
-        change(BY_RGB, [1132462, 16777216, 0, 0], [98304, -31234, 9111]),
-        change(BY_HUE, [217432719, 1407440000, 0, 0], [-77777, 23456, -20011]),
-        change(BY_CHROMA | INVERTED, [2917, 26542, 0, 0], [140001, 1, 39999]),
-        change(BY_THREE | SETS[0] | SETS[2], [58982, 1048560, 524288, 32768], [240299, 0, 51234]),
-        change(BY_THREE | MOVES_AS_CHOSEN, [98304, 2097120, 1048576, 65536], [-164056, 12345, 5555]),
-        change(BY_CHROMA | SHOWS_THE_CHOICE, [8101, 53083, 0, 0], [0, 0, 0]),
-        change(BY_HUE | INVERTED | TO_ITS_GREY, [217432719, 1407440000, 0, 0], [50111, 0, 0]),
+        change(BY_RGB, [52428, 19789, 13107, 0], [8513, 14188, 0, 0, 0], [20252, 54321, 0, 0, 0, 0, 50000, 62140]),
+        change(BY_HUE, [lies[0], lies[1], 0, 0], [7650, 9000, 0, 0, 0], [-41000, 23456, 0, 0, 0, 0, 51234, 0]),
+        change(BY_CHROMA | INVERTED, across, [3932, 13107, 0, 0, 0], [70000, 71000, 0, 0, 0, 0, ONE, 0]),
+        change(BY_THREE, lies, [16384, 16384, 14000, 13107, 32768], [0, 0, 0, 0, -6521, -65211, ONE, 0]),
+        change(BY_THREE, lies, [8192, 24576, 32768, 26214, 65535], [ONE, 0, -41760, -76756, 0, 0, ONE, -9196]),
+        change(BY_CHROMA | SHOWS_THE_CHOICE, across, [3932, 20000, 0, 0, 0], AS_IT_IS),
+        change(BY_HUE | INVERTED, [lies[0], lies[1], 0, 0], [7650, 9000, 0, 0, 0], [15425, 0, 0, 0, 0, 0, ONE, 0]),
     ];
-    let cases: Vec<(Change, Pixel)> = changes
-        .iter()
-        .flat_map(|&change| (0..64 * 64).map(move |at| {
-            let (low, high) = (mix(at ^ 0x510e_527f), mix(at ^ 0x9b05_688c));
-            (change, [low & 0xffff, low >> 16, high & 0xffff, high >> 16])
-        }))
-        .collect();
+    let cases: Vec<(Change, Pixel)> =
+        changes.iter().flat_map(|&change| hashed(64 * 64).map(move |pixel| (change, pixel))).collect();
     let out = through(&cases);
     for (change, out) in out.chunks_exact(64 * 64).enumerate() {
         let of = &cases[change * 64 * 64..][..64 * 64];
@@ -296,7 +330,5 @@ fn every_device_runs_the_pinned_changes() {
         assert!(touched > 200, "LIVENESS — change {change} touches {touched} pixels");
     }
     let bytes: Vec<u8> = out.iter().flatten().flat_map(|&channel| (channel as u16).to_le_bytes()).collect();
-    let (changed, left) = bytes.split_at(6 * 64 * 64 * 8);
-    assert_pinned("effects/colour-change", changed);
-    assert_pinned("effects/colour-left", left);
+    assert_pinned("effects/colour-change", &bytes);
 }
