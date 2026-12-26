@@ -78,9 +78,6 @@ const _strokedOnPurpose = <String, String>{
       'a translucent wash or none inside an outline, in the export window — '
       'drawn live, never from an image '
       '(a-live-dock-frame-costs-a-whole-draw-Q11)',
-  'lib/src/ui/dialogs/instruction_set_editor_dialog.dart #1':
-      'a circle (`CircleBorder`), not a superellipse — a dialog\'s, drawn '
-      'live and never from an image, and a circle\'s side was not probed',
 };
 
 /// Each `ShapeDecoration(` in [source] handed a colour and a side — written

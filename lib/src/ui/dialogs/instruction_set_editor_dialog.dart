@@ -6,6 +6,7 @@ import '../timeline/instruction_icon_palette.dart';
 import '../theme/app_theme.dart' show AppCursors, AppShapes;
 import '../widgets/app_window.dart';
 import '../widgets/glyph_text_button.dart';
+import '../widgets/swatch_dot.dart';
 import 'app_prompt_dialog.dart';
 import 'dialog_verb.dart';
 import '../text/app_strings.dart';
@@ -323,20 +324,18 @@ class _InstructionDefLooksState extends State<_InstructionDefLooks> {
                   onTap: silentPress(
                     () => _pick(() => _colorValue = color),
                   ),
-                  child: Container(
-                    width: 28,
-                    height: 28,
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    // The mark of the one picked, and no line round the
+                    // rest ([SwatchDot]).
                     decoration: ShapeDecoration(
-                      color: Color(color),
                       shape: CircleBorder(
-                        side: BorderSide(
-                          color: _colorValue == color
-                              ? colorScheme.secondary
-                              : colorScheme.outlineVariant,
-                          width: _colorValue == color ? 2 : 1,
-                        ),
+                        side: _colorValue == color
+                            ? BorderSide(color: colorScheme.secondary, width: 2)
+                            : BorderSide.none,
                       ),
                     ),
+                    child: SwatchDot(Color(color), extent: 28),
                   ),
                 ),
               ),

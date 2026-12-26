@@ -2,7 +2,8 @@ import '../widgets/app_tooltip.dart';
 import 'package:flutter/material.dart';
 import '../input/control_press_claim.dart';
 import '../text/app_strings.dart' show AppText;
-import '../theme/app_theme.dart' show AppColors, AppCursors;
+import '../theme/app_theme.dart' show AppCursors;
+import '../widgets/swatch_dot.dart';
 
 /// The Photoshop-style overlapped foreground/background swatch pair.
 ///
@@ -43,24 +44,8 @@ class ColorSlotPair extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget swatch(String key, Color color) {
-      return Container(
-        key: ValueKey<String>(key),
-        width: _slot,
-        height: _slot,
-        // 🚨F-23 (유저 2026-08-24): 「앞으로 그런 **색 보여주는건 싹 다 일반
-        // 동그라미로 변경**」 — the canvas swatch was already a circle, this
-        // pair and the readout's chip were rounded rectangles, and three
-        // shapes for one meaning is the report.
-        decoration: BoxDecoration(
-          color: color,
-          // The stronger line: a white slot on a light pill has nothing else
-          // to end it.
-          border: Border.all(color: AppColors.hairlineStrong),
-          shape: BoxShape.circle,
-        ),
-      );
-    }
+    Widget swatch(String key, Color color) =>
+        SwatchDot(color, key: ValueKey<String>(key), extent: _slot);
 
     return SizedBox(
       width: extent,

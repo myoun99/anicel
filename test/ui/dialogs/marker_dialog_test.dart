@@ -5,6 +5,7 @@ import 'package:anicel/src/ui/dialogs/marker_dialog.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/ruler_marker_palette.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
+import 'package:anicel/src/ui/widgets/swatch_dot.dart';
 
 import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/text_finders.dart';
@@ -115,9 +116,9 @@ void main() {
       ['ruler-marker-color-sky'],
     );
     for (final color in RulerMarkerColor.values) {
-      final swatch = pill(tester, color).leading! as DecoratedBox;
+      final swatch = pill(tester, color).leading! as SwatchDot;
       expect(
-        (swatch.decoration as BoxDecoration).color,
+        swatch.color,
         rulerMarkerRibbon(color),
         reason: 'each pill wears its ribbon\'s colour before its name',
       );

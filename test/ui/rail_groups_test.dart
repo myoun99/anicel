@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
 import 'package:anicel/src/ui/widgets/dock_edge_splitter.dart';
 import 'package:anicel/src/ui/widgets/face_ink_well.dart';
+import 'package:anicel/src/ui/widgets/swatch_dot.dart';
 
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/drawn_shapes.dart';
@@ -188,12 +189,8 @@ void main() {
   });
 
   group('the colour group', () {
-    Color swatchColor(WidgetTester tester, String key) {
-      final container = tester.widget<Container>(
-        find.byKey(ValueKey<String>(key)),
-      );
-      return (container.decoration! as BoxDecoration).color!;
-    }
+    Color swatchColor(WidgetTester tester, String key) =>
+        tester.widget<SwatchDot>(find.byKey(ValueKey<String>(key))).color;
 
     testWidgets('its BUTTON is the dual swatch — the two colours you paint '
         'with are readable without opening anything', (tester) async {
