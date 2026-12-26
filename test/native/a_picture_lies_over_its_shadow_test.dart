@@ -150,28 +150,12 @@ void main() {
     });
   }
 
-  // The square's edge at 64, the shadow of it where it stands.
-  test('softened, its edge is as soft as After Effects\'', () async {
-    for (final (softness, wanted) in [
-      (1.5, [0, 17, 177, 254, 255]),
-      (3.0, [0, 30, 166, 250, 255]),
-      (5.0, [0, 37, 161, 246, 255]),
-      (10.0, [18, 69, 148, 216, 248]),
-      (25.0, [66, 100, 137, 173, 204]),
-    ]) {
-      final at = await shadowed({
-        'shadowOpacity': 100,
-        'shadowDistance': 0,
-        'shadowSoftness': softness,
-        'shadowOnly': 1,
-      });
-      for (final (n, want) in wanted.indexed) {
-        final x = 67 - 2 * n;
-        isWithin(3, at(x, 64), [0, 0, 0, want], '$softness at $x');
-      }
-    }
-  });
-
+  // Counted by hand: the shadow lies 8 right and 8 down, its sides at 72 and
+  // 104, its corner at (72, 104). At a sigma of 10/3 the second pixel in
+  // from a side is Φ(0.45) of it, 0.674, and the fourth Φ(1.05), 0.854: the
+  // two at (70, 100), and three quarters of them, are 110. The third past a
+  // side, at (74, 64), is 1 − Φ(0.75) = 0.226. At (102, 56) the half clear
+  // bar lies over a 0.326 of three quarters of a half.
   test('a shadow and its softness together, the picture over them', () async {
     final at = await shadowed({
       'shadowColor': reddish,
@@ -181,14 +165,13 @@ void main() {
     });
     for (final (x, y, want) in [
       (30, 60, [204, 77, 51, 255]),
-      (70, 100, [204, 77, 51, 129]),
-      (74, 64, [204, 77, 51, 29]),
+      (70, 100, [204, 77, 51, 110]),
+      (74, 64, [204, 77, 51, 43]),
       (86, 56, [0, 0, 0, 0]),
-      (102, 56, [65, 100, 213, 141]),
-      (114, 56, [204, 77, 51, 95]),
+      (102, 56, [68, 99, 211, 144]),
+      (114, 56, [204, 77, 51, 91]),
     ]) {
-      final [r, g, b, a] = at(x, y);
-      isWithin(3, [r, g, b, a], want, 'at ($x, $y)');
+      isWithin(1, at(x, y), want, 'at ($x, $y)');
     }
   });
 

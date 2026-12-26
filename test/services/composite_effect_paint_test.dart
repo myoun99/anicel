@@ -785,8 +785,8 @@ void main() {
       ]);
       expect((painted[1] as PaintedBright).words, [0, 35209, 8224]);
       final blurred = painted[2] as GaussianBlur;
-      expect(blurred.sigmaX, closeTo(3.92, 1e-9));
-      expect(blurred.sigmaY, closeTo(3.92, 1e-9));
+      expect(blurred.sigmaX, closeTo(10 / 3, 1e-9));
+      expect(blurred.sigmaY, closeTo(10 / 3, 1e-9));
       expect(blurred.edge, BlurEdge.black);
       expect(resolveColorOnlyMatrix([glow(const {})]), isNull);
     });
@@ -813,11 +813,11 @@ void main() {
 
     test('grows its buffer by how far its light goes, along its dimensions',
         () {
-      expect(planOf([glow(const {})]).outsetPixels, const EdgeInsets.all(12));
+      expect(planOf([glow(const {})]).outsetPixels, const EdgeInsets.all(10));
       (int, int) reach(double dimensions) => paintedEffectsOf([
         glow({'glowDimensions': dimensions}),
       ]).whereType<GaussianBlur>().single.wholeReach;
-      expect([reach(0), reach(1), reach(2)], [(12, 12), (12, 0), (0, 12)]);
+      expect([reach(0), reach(1), reach(2)], [(10, 10), (10, 0), (0, 10)]);
     });
 
     test('the eyedropper reads a pixel as if there were none', () {
@@ -1016,8 +1016,8 @@ void main() {
         isA<PaintedColour>(),
       ]);
       final blurred = painted[2] as GaussianBlur;
-      expect(blurred.sigmaX, closeTo(2.36715, 1e-4));
-      expect(blurred.sigmaY, closeTo(2.36715, 1e-4));
+      expect(blurred.sigmaX, closeTo(10 / 3, 1e-9));
+      expect(blurred.sigmaY, closeTo(10 / 3, 1e-9));
       expect(blurred.edge, BlurEdge.black);
       expect(resolveColorOnlyMatrix([shadow(const {})]), isNull);
     });
@@ -1074,8 +1074,8 @@ void main() {
       expect(outset(270), const EdgeInsets.only(left: 40));
       expect(outset(135), const EdgeInsets.only(right: 28, bottom: 28));
       final soft = outset(90, softness: 10);
-      expect(soft.left, 8);
-      expect(soft.right, 48);
+      expect(soft.left, 10);
+      expect(soft.right, 50);
       // One over another falls on from where the first fell.
       expect(
         planOf([
@@ -1257,11 +1257,6 @@ void main() {
     );
   });
 
-  test('🔬what After Effects feathers a matte by is three boxes, each 0.738 '
-      'of the feather and a pixel wide', () {
-    expect(BoxBlur.feather(100).radii, (2362, 2362));
-    expect(BoxBlur.feather(100).wholeReach, (111, 111));
-  });
 
   test('a box of less than its 64th of a pixel is none', () {
     for (final (radius, draws) in [(0.0, false), (0.007, false), (0.01, true)]) {

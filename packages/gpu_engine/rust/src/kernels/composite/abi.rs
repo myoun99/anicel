@@ -1287,7 +1287,6 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_keys(plan: *mut Planned, chain: u
 /// Adds to effect chain `chain` fx Gaussian Blur: across by sigma
 /// `sigmas[0]` reaching `reaches[0]` pixels either side, down by
 /// `sigmas[1]` reaching `reaches[1]` — a way of no reach not blurred —,
-/// each way's curve let down by `less` of its middle's height (`Way::less`),
 /// reading `picture` — past it as `edge` has it, the app's menu word:
 /// 0 nothing, 1 its nearest pixel, 2 its pixels mirrored, 3 its far side
 /// (`Edge::of_menu`) — and putting `puts`, nothing outside it: [left, top,
@@ -1304,7 +1303,6 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
     chain: u32,
     sigmas: *const f64,
     reaches: *const u32,
-    less: f64,
     picture: *const i32,
     edge: u32,
     puts: *const i32,
@@ -1317,7 +1315,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
     let Some(over) = over else {
         return -1;
     };
-    let way = |at: usize| Way { sigma: sigmas[at], reach: reaches[at], less };
+    let way = |at: usize| Way { sigma: sigmas[at], reach: reaches[at] };
     plan.op(chain, Op::Gaussian(over([way(0), way(1)])), None)
 }
 

@@ -311,7 +311,7 @@ class _Watched extends GpuPlan {
     int chain, {
     required GpuGaussianWay across,
     required GpuGaussianWay down,
-    double less = 0,
+
     required (int, int, int, int) picture,
     GpuEdge edge = GpuEdge.black,
     required (int, int, int, int) puts,
@@ -321,7 +321,7 @@ class _Watched extends GpuPlan {
       chain,
       across: across,
       down: down,
-      less: less,
+
       picture: picture,
       edge: edge,
       puts: puts,

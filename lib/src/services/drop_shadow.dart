@@ -13,7 +13,6 @@ import 'package:flutter/foundation.dart' show immutable;
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
 import '../models/layer_effect.dart';
-import 'softness.dart';
 
 /// One shadow as the engine takes it.
 @immutable
@@ -40,7 +39,7 @@ final class DropShadow {
       // degrees has it, is a last bit short of 10.
       right: (far * alikeSin(way)).truncate(),
       down: (-far * alikeCos(way)).truncate(),
-      reach: 3 * math.sqrt(softnessVariance(shadow.parameter('shadowSoftness'))),
+      reach: shadow.parameter('shadowSoftness'),
       isAlone: shadow.flag('shadowOnly'),
     );
   }
@@ -54,8 +53,8 @@ final class DropShadow {
   final int right;
   final int down;
 
-  /// How far its Gaussian reaches, both ways: three sigma — nowhere at no
-  /// Softness.
+  /// How far its Gaussian reaches, both ways ([blurSigmaPerRadius]) —
+  /// nowhere at no Softness.
   final double reach;
 
   /// Whether the shadow is all there is: the picture is not laid over it.

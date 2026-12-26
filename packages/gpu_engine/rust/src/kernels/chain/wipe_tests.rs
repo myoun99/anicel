@@ -153,13 +153,14 @@ fn a_sector_hides_what_lies_past_both_its_edges_or_either() {
     assert_eq!(shares, [191, 64]);
 }
 
-/// Stripes begin a 16th of a pixel past the middle of the pixel at their
-/// place, and go on both ways alike — finer than a pixel too.
+/// Stripes begin at their place, and go on both ways alike — finer than a
+/// pixel too.
 #[test]
 fn stripes_hide_so_much_of_every_so_much() {
-    let left = Named::stripes([64.0, 9.0], [1.0, 0.0], 5.0, 2.0).left();
-    // Hidden from 64.0625 to 66.0625, a pixel's own middle at its number.
-    let row = [143, 0, 112, 255, 255];
+    let left = Named::stripes([64.25, 9.0], [1.0, 0.0], 5.0, 2.0).left();
+    // Hidden from 64.25 to 66.25: a quarter of pixel 64 is left, and three of
+    // 66.
+    let row = [64, 0, 191, 255, 255];
     for x in -128..256 {
         assert_eq!(left(x, 11), row[(x - 64_i32).rem_euclid(5) as usize], "{x}");
     }

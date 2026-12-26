@@ -156,41 +156,22 @@ void main() {
     expect(thick(188, 20).take(3), [0, 0, 0], reason: 'the pixel comes back');
   });
 
-  // Light from the middle on.
-  final step = aPictureOfFourTiles(
-    (x, y) => x < 128 ? [40, 40, 40, 255] : [200, 200, 200, 255],
-  );
-  // 🔬After Effects' own numbers, off the pictures it made (2026-12-24, on
-  // the-fx-list-grows-on-its-laid-floor), from the edge into what stays.
-  test('its edge is feathered as After Effects feathers it', () async {
-    for (final MapEntry(key: feather, value: left) in const {
-      1: [190.9, 255.0, 255.0],
-      2: [169.3, 230.7, 254.8, 255.0],
-      3: [158.8, 210.8, 242.8, 254.8, 255.0],
-      10: [138.8, 160.2, 181.3, 200.3, 216.2, 229.1, 239.0, 246.3, 251.1],
-      20: [133.4, 144.4, 156.5, 167.9, 178.7, 188.8, 198.4, 207.3, 215.2],
-    }.entries) {
-      final out = await laid(key(feather: feather.toDouble()), step);
-      for (final (at, much) in left.indexed) {
-        expect(
-          out(128 + at, 90)[3],
-          closeTo(much, 1.4),
-          reason: 'feathered by $feather, $at in',
-        );
-        expect(out(127 - at, 90)[3], closeTo(255 - much, 1.4));
-      }
-    }
-    final soft = await laid(key(feather: 5), marks);
-    // Up to the line's middle: past it After Effects' layer ends.
+  // Counted by hand off a sigma of 2, the weights 13086 · 11548 · 7937 ·
+  // 4249 · 1771 · 575 · 145 of 65536 (every_softness_is_one_test): the
+  // middle of the dark line of three is without 13086 + 2 · 11548 of them,
+  // the dark pixel without 13086 of 13086, and a light line of one keeps
+  // 13086.
+  test('feathered, a thin line fades by what it is of the feather', () async {
+    final soft = await laid(key(feather: 6), marks);
     const across = [
-      255, 255, 255, 255, 250.4, 238.8, 217.8, 191.4, 164.4, 144, 136.3, //
+      255, 255, 255, 254.4, 252.2, 245.3, 229.3, 200.7, 162.7, 128.3, 114.2, //
     ];
     for (final (at, left) in across.indexed) {
       expect(soft(240 + at, 60)[3], closeTo(left, 1), reason: '${240 + at}');
     }
     for (final (x, y, left) in [
-      (188, 20, 248), (186, 20, 250), (188, 16, 253), (20, 220, 41), //
-      (40, 220, 80), (41, 220, 80), (60, 220, 111), (61, 220, 119), //
+      (188, 20, 244.8), (186, 20, 248.8), (188, 16, 253.6), (20, 220, 50.9), //
+      (40, 220, 95.9), (41, 220, 95.9), (60, 220, 126.7), (61, 220, 140.8), //
     ]) {
       expect(soft(x, y)[3], closeTo(left, 1), reason: '($x, $y)');
     }

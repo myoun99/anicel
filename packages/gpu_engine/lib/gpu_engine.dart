@@ -4013,15 +4013,13 @@ class GpuPlan implements _OfAnEngine, Finalizable {
       _checked(rust.planChainStepHeld(_plan, chain));
 
   /// Adds to effect chain [chain] fx Gaussian Blur, the Gaussian itself a
-  /// way a pass, [across] and [down] — each let down by [less] of its
-  /// middle's height, nothing under it —: reading [picture] — past it as
-  /// its [edge] has it — and putting [puts], nothing outside it; both
-  /// inside the chain's tiles.
+  /// way a pass, [across] and [down]: reading [picture] — past it as its
+  /// [edge] has it — and putting [puts], nothing outside it; both inside
+  /// the chain's tiles.
   void chainGaussian(
     int chain, {
     required GpuGaussianWay across,
     required GpuGaussianWay down,
-    double less = 0,
     required (int, int, int, int) picture,
     GpuEdge edge = GpuEdge.black,
     required (int, int, int, int) puts,
@@ -4035,7 +4033,6 @@ class GpuPlan implements _OfAnEngine, Finalizable {
         chain,
         _doubles(arena, [across.sigma, down.sigma]),
         reaches,
-        less,
         _rect(arena, picture),
         edge.id,
         _rect(arena, puts),

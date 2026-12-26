@@ -1,7 +1,6 @@
-/// How wide After Effects blurs a thing by a number of its own — a shadow
-/// by its Softness, a matte past 5 by its Choke Matte, twice: three boxes
-/// on end, each reaching 0.1845 of the number either side of a pixel, the
-/// last pixel each way by the part of it reached.
+/// How wide After Effects blurs a matte past 5 by its Choke Matte, twice:
+/// three boxes on end, each reaching 0.1845 of the number either side of a
+/// pixel, the last pixel each way by the part of it reached.
 ///
 /// 🔬Read off After Effects 2027 (관제 2026-12-23, on
 /// levels-shadow-and-choker-join-the-fx-list): eleven softnesses from 0.1

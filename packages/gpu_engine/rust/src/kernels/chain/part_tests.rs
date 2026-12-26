@@ -63,7 +63,7 @@ fn inside([left, top, right, bottom]: Pixels, x: i32, y: i32) -> bool {
 /// A Gaussian of `(sigma, reach)` both ways over the picture `picture`,
 /// putting `puts`.
 pub(super) fn gaussian((sigma, reach): (f64, u32), picture: Pixels, edge: Edge, puts: Pixels) -> Op<'static> {
-    let way = Way { sigma, reach, less: 0.0 };
+    let way = Way { sigma, reach };
     Op::Gaussian(Blur { across: way, down: Way { reach: reach - 1, ..way }, picture, edge, puts })
 }
 
