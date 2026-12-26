@@ -320,6 +320,48 @@ fn two_lines_made_in_one_stand_are_each_handed_their_own() {
     assert_eq!((last.len(), last[0], kept.moves.len()), (60, (4, 0, time(second + 1)), 0));
 }
 
+// 🐞검증/서피스 2026-12-26 (card a-press-inside-a-stall-loses-its-first-moves):
+// two strokes of 80 moves 5 ms apart in one stand of a second, the message of
+// each at its last place and at the time of a move before it — the 28th's and
+// the second's 13th. The first went straight on from there to its end, and of
+// the second only 13 moves were left, or the last 64.
+#[test]
+fn a_message_at_its_last_move_s_place_and_an_earlier_one_s_time_takes_its_whole_line() {
+    // Down and up again, twice, the second 40 to the right.
+    let line = |from: i32| (0..=80).map(move |n: i32| (from + n, 100 + 3 * (40 - (n - 40).abs())));
+    let between = (81..93).map(|x: i32| (x, 100));
+    let way: Vec<(i32, i32)> = line(0).chain(between).chain(line(93)).collect();
+    let mut kept = Kept::from((0, 100, 995), 0);
+    let made: Vec<Move> = way.iter().zip(0..).map(|(&(x, y), nth)| (x, y, 1000 + 5 * nth)).collect();
+    for read in (1..=made.len()).step_by(8).chain([made.len()]) {
+        let history: Vec<Move> = made[..read].iter().rev().take(64).copied().collect();
+        kept.hear(&history, history.len() as i32, read as i64 * 5_000);
+    }
+    kept.press(made[0]);
+    let mut written = Some(made[0]);
+    let mut drawn = |kept: &mut Kept, own: Move| {
+        let taken = taken_by(kept, own);
+        let history: Vec<Move> = taken.into_iter().rev().collect();
+        hand_on(own, &history, None, &mut written).1.into_iter().rev().collect::<Vec<Move>>()
+    };
+    // Heard live till the UI stood.
+    assert_eq!(drawn(&mut kept, made[20]), made[1..=20]);
+    let at = |place: usize, time: usize| (made[place].0, made[place].1, made[time].2);
+    assert_eq!(drawn(&mut kept, at(80, 28)), made[21..=80]);
+    kept.press(made[93]);
+    assert_eq!(drawn(&mut kept, at(173, 93 + 13)), made[94..=173]);
+}
+
+// …and where it goes over its place more than once after that, no further
+// than the first: a line drawn short of a move or two is not another's.
+#[test]
+fn a_message_at_an_earlier_time_takes_through_the_first_pass_over_its_place_alone() {
+    let mut kept = Kept::from((0, 0, 900), 0);
+    let passes = [(50, 0, 1000), (10, 0, 1200), (90, 0, 1300), (10, 0, 1400)];
+    kept.moves.extend(passes.iter().map(|&at| (at, 0)));
+    assert_eq!(taken_by(&mut kept, (10, 1, 1010)), passes[..2]);
+}
+
 // What a mouse does first after a rest was made since it was last seen
 // there, not spread over the rest.
 #[test]

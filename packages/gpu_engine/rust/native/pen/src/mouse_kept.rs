@@ -44,7 +44,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::mouse_seen;
-use crate::points::{Lost, book};
+use crate::points::{Lost, a_pixel_apart, book};
 use crate::points_win::{Move, around, made_at, mouse_history, mouse_lost, newer_than, told_alike};
 
 /// The view the mouse was over has it no more: the word of
@@ -186,8 +186,21 @@ impl Kept {
     /// and the moves kept up to its own went with the next message's: after
     /// it, the stroke gone back over them. ↩️Its millisecond alone was
     /// asked; and till 12-25 the newest at its place, however long after it.
+    ///
+    /// 🚨AND THE FIRST MADE AFTER IT WHERE THERE IS NO OTHER (🐞검증/서피스
+    /// 2026-12-26, card a-press-inside-a-stall-loses-its-first-moves): the
+    /// moves made while the UI's thread stands wait for it as ONE message, at
+    /// the last one's place — ⚠️and, by what was drawn, at times with the
+    /// time of one before it. Five of 54 pairs of strokes in one stand of a
+    /// second: the first went to its 28th move, 40 ms into the stand, and
+    /// straight on to its last; and of the second there was what the OS's 64
+    /// keep of its first moves, or of its last. The first of them, for the
+    /// line may go over the place again: what is after it is another
+    /// message's.
     pub(crate) fn take_through(&mut self, own: Move) -> Option<Vec<(Move, i64)>> {
-        let at = self.moves.iter().position(|&(kept, _)| told_alike(kept, own)).or_else(|| self.place_of(own))?;
+        let alike = || self.moves.iter().position(|&(kept, _)| told_alike(kept, own));
+        let after = || self.moves.iter().position(|&(kept, _)| a_pixel_apart((kept.0, kept.1), (own.0, own.1)));
+        let at = alike().or_else(|| self.place_of(own)).or_else(after)?;
         Some(self.moves.drain(..=at).rev().collect())
     }
 }
