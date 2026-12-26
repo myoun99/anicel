@@ -154,6 +154,11 @@ const kSmallWork = 600;
 /// a run, and so is the ticket of a tool from before [Standing.work].
 const kUnknownWork = 3600;
 
+/// What an analysis is taken to be, in seconds: the middle of the four
+/// gates' own that lay on the main PC on 2026-12-27 (248 to 1,643 s, each
+/// beside other runs).
+const kAnalysisWork = 450;
+
 /// One held ticket as the line reads it: the suites its run holds, or null
 /// while it waits; the test files its `flutter test` names — null when it
 /// names none (the whole suite, a folder) or is no `flutter test`; the
@@ -495,12 +500,27 @@ int? askedSuites(List<String> command) {
   return asked;
 }
 
+/// Whether [command] is an analysis: `dart analyze` or `flutter analyze`.
+/// A session hands the line one while the machine's window is open
+/// (tool/session_hooks/guard_dart_run.sh).
+bool _analyzes(List<String> command) {
+  for (var i = 0; i + 1 < command.length; i++) {
+    if ((command[i] == 'dart' || command[i] == 'flutter') &&
+        command[i + 1] == 'analyze') {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// How many test files [command] names, if it is a `flutter test` that
-/// names them — see [filesNamed].
+/// names them — see [filesNamed]. An analysis is one thing to do, and holds
+/// one place: no more could work on it.
 int? filesAsked(
   List<String> command, {
   bool Function(String word) isFolder = FileSystemEntity.isDirectorySync,
 }) {
+  if (_analyzes(command)) return 1;
   final at = _flutterTestAt(command);
   return at == null
       ? null
@@ -527,8 +547,9 @@ int? filesNamed(
 
 /// The machine-seconds the `flutter test` in [command] should take by
 /// [known] ([workOf]) — null when it names no test files (the whole suite,
-/// a folder) or is no `flutter test`.
+/// a folder) or is no `flutter test`. An analysis is [kAnalysisWork].
 int? workAsked(List<String> command, Map<String, int> known) {
+  if (_analyzes(command)) return kAnalysisWork;
   final at = _flutterTestAt(command);
   if (at == null) return null;
   final files = [

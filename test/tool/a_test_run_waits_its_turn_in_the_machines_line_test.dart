@@ -601,6 +601,20 @@ void main() {
       expect(workAsked(['dart', 'run', 'x.dart'], known), isNull);
     });
 
+    test('an analysis is one thing to do: one place, and not an hour of the '
+        'line', () {
+      for (final command in [
+        ['dart', 'analyze'],
+        ['flutter', 'analyze', '--no-pub'],
+        ['timeout', '900', 'flutter', 'analyze'],
+      ]) {
+        expect(filesAsked(command), 1, reason: '$command');
+        expect(workAsked(command, const {}), kAnalysisWork);
+        expect(placed(command, 1), command, reason: 'run as it was given');
+      }
+      expect(kAnalysisWork, lessThan(kUnknownWork));
+    });
+
     test('its turn runs it at the suites the line gave, whatever it said', () {
       expect(placed(['flutter', 'test', 'a_test.dart'], 10), [
         'flutter', 'test', '--concurrency=10', 'a_test.dart', //
