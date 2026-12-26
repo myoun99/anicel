@@ -181,7 +181,8 @@ impl<'a> Op<'a> {
     /// `whole` alone.
     fn reads(&self, puts: Pixels, whole: Pixels) -> Option<Pixels> {
         match self {
-            Op::Laid { .. } | Op::Mix { .. } | Op::Keys(_) => Some(puts),
+            Op::Laid { lays, .. } => Some(lays.reads(puts)),
+            Op::Mix { .. } | Op::Keys(_) => Some(puts),
             Op::Colour(colour) => Some(colour.reads(puts)),
             Op::Told { told, .. } => Some(told.reads(puts)),
             Op::Gaussian(blur) => blurred_from(blur, puts),

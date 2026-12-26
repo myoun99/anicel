@@ -125,6 +125,8 @@ void main() {
     'a picture lit by itself': (EffectKind.texturize, {}),
     'a matte choked twice': (EffectKind.matteChoker, {'choke2': 3}),
     'a radial shadow': (EffectKind.radialShadow, {'shadowSoftness': 9}),
+    'a bevel': (EffectKind.bevelAlpha, {'edgeThickness': 6}),
+    'the paper\'s rim': (EffectKind.bevelEdges, {'edgeThickness': 0.4}),
 
     'a colour': (
       EffectKind.brightnessContrast,

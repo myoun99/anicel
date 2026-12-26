@@ -1195,6 +1195,26 @@ void main() {
     );
   });
 
+  test('the two bevels are AE\'s own, value for value', () {
+    const white = [1.0, 1.0, 1.0, 1.0];
+    expect(
+      all(
+        EffectKind.bevelAlpha,
+        {'edgeThickness': 7, 'lightAngle': 30},
+        'ADBE Bevel Alpha',
+      ),
+      [7, 30, ...white, 0.4],
+    );
+    expect(
+      all(
+        EffectKind.bevelEdges,
+        {'edgeThickness': 0.25, 'lightIntensity': 0.5},
+        'ADBE Bevel Edges',
+      ),
+      [0.25, -60, ...white, 0.5],
+    );
+  });
+
   test('Matte Choker is AE\'s own, its grey softnesses 0…1', () {
     final choker = aeOf(
       effectOf(EffectKind.matteChoker, {

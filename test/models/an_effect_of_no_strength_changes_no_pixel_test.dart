@@ -42,6 +42,10 @@ void main() {
       EffectKind.cameraLensBlur,
       {'blurRadius': 0, 'irisRotation': 30},
     ),
+    'bevelled edges of no light, wider': fx(
+      EffectKind.bevelEdges,
+      {'lightIntensity': 0, 'edgeThickness': 0.4},
+    ),
   };
 
   for (final MapEntry(key: name, value: effect) in noStrength.entries) {

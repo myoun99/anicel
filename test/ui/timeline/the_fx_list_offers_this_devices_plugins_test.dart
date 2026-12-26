@@ -360,6 +360,8 @@ void main() {
         ],
         'fx-category-noiseAndGrain': ['add-effect-median', 'add-effect-noise'],
         'fx-category-perspective': [
+          'add-effect-bevelAlpha',
+          'add-effect-bevelEdges',
           'add-effect-dropShadow',
           'add-effect-radialShadow',
         ],

@@ -34,9 +34,10 @@
 //!   lays the picture over it (`blur/over.wgsl`);
 //! - what lies apart from a picture blurred (`blur/apart.wgsl`): fx Unsharp
 //!   Mask; and colours of it taken (`blur/taken.wgsl`): fx Channel Blur;
-//! - the matte (`blur/matte.wgsl`): fx Simple Choker, a picture under the
-//!   alpha its blurred one makes between two levels, and a feathered wipe's
-//!   under what it leaves, blurred;
+//! - the disc (`blur/disc.wgsl`): what fx Simple Choker and Matte Choker
+//!   grow or shrink a picture by, and the matte (`blur/matte.wgsl`): the
+//!   picture as opaque as that, and a feathered wipe's under what it leaves,
+//!   blurred;
 //! - the wipe (`wipe.wgsl`): fx Linear Wipe, Radial Wipe, Venetian Blinds and
 //!   Iris Wipe, how much of a pixel is left by where it lies;
 //! - the band (`blur/band.wgsl`): fx Luma Key, what stays of a picture by how
@@ -44,6 +45,9 @@
 //! - the sharpening, the edges and the emboss (`blur/sharpen.wgsl`,
 //!   `blur/edges.wgsl`, `blur/emboss.wgsl`): fx Sharpen, Find Edges, Emboss
 //!   and Color Emboss, a pixel by the ones a little way round it;
+//! - the bevel (`blur/bevel.wgsl`): fx Bevel Alpha, a picture lit by how it
+//!   rises, blurred, and the rim (`rim.wgsl`): fx Bevel Edges, the paper's
+//!   own;
 //! - the move (`blur/moved.wgsl`): fx Twirl, Spherize and Bulge, a pixel
 //!   read from another place round a centre;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
@@ -487,6 +491,37 @@ pub(crate) fn emboss_words(words: [u32; EMBOSS_WORDS]) -> Option<[u32; EMBOSS_WO
     let [_, _, _, _, across, down, times, own, laid] = words;
     let near = |by: u32| (by as i32).unsigned_abs() < 1 << 20;
     (near(across) && near(down) && times <= 512 << 12 && own < 2 && laid <= 1 << 16).then_some(words)
+}
+
+/// The words of one bevel (blur/bevel.wgsl's `Bevel`, put.wgsl's three left
+/// out).
+pub(crate) const BEVEL_WORDS: usize = 6;
+
+/// `words` as bevel.wgsl may run them; `None` where it lights by more than
+/// 128 times what the picture rises, from farther than 4096 either way, or by
+/// more than all of a colour.
+pub(crate) fn bevel_words(words: [u32; BEVEL_WORDS]) -> Option<[u32; BEVEL_WORDS]> {
+    let [times, across, down, lights @ ..] = words;
+    let near = |by: u32| (by as i32).unsigned_abs() <= 1 << 12;
+    (times <= 1 << 15 && near(across) && near(down) && lights.iter().all(|&light| light <= 1 << 16)).then_some(words)
+}
+
+/// The paper's rim lit, over one straight pixel by where it lies; its host
+/// defines `law_word` (the file's head has the words).
+pub(crate) const RIM_WGSL: &str = include_str!("rim.wgsl");
+
+/// The words of one rim.
+pub(crate) const RIM_WORDS: usize = 11;
+
+/// `words` as `rim.wgsl` may run them; `None` where the paper lies 2^20
+/// pixels away or farther, or it goes as far in, or a light is past the
+/// scale.
+pub(crate) fn rim_words(words: [u32; RIM_WORDS]) -> Option<[u32; RIM_WORDS]> {
+    let far = words.map(|word| (word as i32).unsigned_abs());
+    let whole = far[..4].iter().all(|&side| side < 1 << 20)
+        && words[4] < 1 << 30
+        && far[5..].iter().all(|&light| light <= 65535);
+    whole.then_some(words)
 }
 
 /// Each pixel read from another place, by how far out from a centre or along

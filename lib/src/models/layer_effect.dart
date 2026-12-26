@@ -3385,6 +3385,66 @@ enum EffectKind {
     category: EffectCategory.noiseAndGrain,
   ),
 
+  /// AE's Bevel Alpha: the picture's colours lit where it ends towards the
+  /// light and darkened where it ends away from it, by Light Intensity at
+  /// its edge and by less from there, to none Edge Thickness pixels in
+  /// (`PaintedBevel`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and ranges are AE's.
+  bevelAlpha(
+    'bevelAlpha',
+    strength: 'lightIntensity',
+    label: 'Bevel Alpha',
+    parameters: [
+      EffectParameterSpec(
+        id: 'edgeThickness',
+        label: 'Edge Thickness',
+        defaultValue: 2,
+        minimum: 0,
+        maximum: 200,
+        unit: EffectParameterUnit.pixels,
+      ),
+      ..._bevelLightSpecs,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.perspective,
+  ),
+
+  /// AE's Bevel Edges: [bevelAlpha]'s light on the paper's own edges, Edge
+  /// Thickness of its shorter side in (`LitRim`).
+  bevelEdges(
+    'bevelEdges',
+    strength: 'lightIntensity',
+    label: 'Bevel Edges',
+    parameters: [
+      EffectParameterSpec(
+        id: 'edgeThickness',
+        label: 'Edge Thickness',
+        defaultValue: 0.1,
+        minimum: 0,
+        maximum: 0.5,
+      ),
+      ..._bevelLightSpecs,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.perspective,
+  ),
+
   /// AE's Drop Shadow: one colour under the picture, fallen Distance pixels
   /// from it along Direction — up at 0, and clockwise — and blurred by
   /// Softness; with Shadow Only, that alone (`DropShadow`).
@@ -4496,8 +4556,8 @@ enum EffectKind {
   /// the cel number, whose letters are what it does, the colour key, the
   /// tint, the fill, the black & white, the photo filter, the invert, the
   /// threshold, the posterize, the gradient ramp, the bulge, the matte
-  /// choker, the two shadows, the two embosses, the edge finder, the mosaic
-  /// and the glow,
+  /// choker, the two bevels, the two shadows, the two embosses, the edge
+  /// finder, the mosaic and the glow,
   /// which do as they are added what AE's do, the mask, which cuts by its
   /// shape once one is drawn, and a plugin's, whose defaults are the
   /// plugin's to mean ([ResolvedLayerEffect.isNoOp]).
@@ -4572,7 +4632,7 @@ enum EffectKind {
     bulge || opticsCompensation || ripple => true,
     spherize || twirl || waveWarp => true,
     median || noise || dropShadow || radialShadow || glow => true,
-    matteChoker || simpleChoker => true,
+    matteChoker || simpleChoker || bevelAlpha || bevelEdges => true,
     irisWipe || linearWipe || radialWipe || venetianBlinds => true,
     lumaKey || colorKey => true,
     // A mask's own Opacity is how much of the row its shape shows, AE's
@@ -4606,7 +4666,7 @@ enum EffectKind {
     bulge || opticsCompensation || ripple => false,
     spherize || twirl || waveWarp => false,
     median || noise || dropShadow || radialShadow || glow => false,
-    matteChoker || simpleChoker => false,
+    matteChoker || simpleChoker || bevelAlpha || bevelEdges => false,
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,
     tritone || lumaKey || unmult => false,
     colorKey || celNumber || mask || layerColor => false,
@@ -4725,6 +4785,31 @@ List<LayerEffect> effectsInTheirOrder(List<LayerEffect> effects) {
             if (!effect.kind.standsFirst) effect,
         ];
 }
+
+/// A bevel's light, AE's Bevel Alpha's and Bevel Edges' alike: where it
+/// comes from — up at 0, and clockwise —, its colour and how strong it is.
+const _bevelLightSpecs = [
+  EffectParameterSpec(
+    id: 'lightAngle',
+    label: 'Light Angle',
+    defaultValue: -60,
+    minimum: -3600,
+    maximum: 3600,
+    unit: EffectParameterUnit.degrees,
+  ),
+  EffectParameterSpec.color(
+    id: 'lightColor',
+    label: 'Light Color',
+    defaultValue: 0xFFFFFFFF,
+  ),
+  EffectParameterSpec(
+    id: 'lightIntensity',
+    label: 'Light Intensity',
+    defaultValue: 0.4,
+    minimum: 0,
+    maximum: 1,
+  ),
+];
 
 /// An emboss's lanes, AE's Emboss's and Color Emboss's alike: where the
 /// light is, up at 0 and clockwise; how far to either side of a pixel the

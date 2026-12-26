@@ -50,6 +50,8 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.irisWipe: 'ADBE IRIS_WIPE',
   EffectKind.tritone: 'ADBE Tritone',
   EffectKind.lumaKey: 'ADBE Luma Key',
+  EffectKind.bevelAlpha: 'ADBE Bevel Alpha',
+  EffectKind.bevelEdges: 'ADBE Bevel Edges',
 };
 
 /// [effect] as the After Effects effect nearest it, over [comp] on [paper] —

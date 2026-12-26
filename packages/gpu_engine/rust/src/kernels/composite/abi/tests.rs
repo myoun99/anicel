@@ -371,6 +371,7 @@ const TILED: u32 = 22;
 const POLAR: u32 = 23;
 const ROWS: u32 = 24;
 const DISC: u32 = 25;
+const RIM: u32 = 26;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -397,6 +398,7 @@ const MATTE: u32 = 1;
 const APART: u32 = 2;
 const TAKEN: u32 = 3;
 const PICTURE_OVER: u32 = 4;
+const BEVEL: u32 = 5;
 
 // Every call names a field of its op: a row keyed and a row chained, a
 // chain of every op — a lens blur among them reading a map drawn from
@@ -427,6 +429,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     let glow = [6, 1, 2, 777, 2, 700, 0x2345, 0x3000, 150_000, 30_000, 20_000, 140_000, 0, -9000i32 as u32];
     let glow: [u32; GLOW_NAMED] = [&glow, &oklab_table()[..]].concat().try_into().expect("its words");
     let cast = [0x204060, 50000, 7200, -5000i32 as u32, 2000];
+    let bevel = [500, 2000, -3000i32 as u32, 50000, 20000, 9000];
+    let rim = [3, -2, 200, 90, 9000, 9000, -3000, 0, 5000, 100, -20000].map(|word: i32| word as u32);
     let gradient = [2560, -300i32 as u32, 9000, 70000, 0x3c1ef0, 0x10ff80, 1, 30000, 700, 256];
     let displaced = [0, 0, 250, 128, 1, 7 * 65537, 2, (-5 * 65537i32) as u32, 1];
     let matted = [0, 0, 250, 128, 4, 1, 1, 6000, 40000, 0];
@@ -491,6 +495,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(laid(plan, 1, MATTE, &[1], 4), 0);
         assert_eq!(laid(plan, 1, APART, &[2, 32768, 1500], 3), 0);
         assert_eq!(laid(plan, 1, TAKEN, &[5, 3, -2i32 as u32, 200, 90], 1), 0);
+        assert_eq!(laid(plan, 1, BEVEL, &bevel, 2), 0);
+        assert_eq!(coloured(plan, 1, RIM, &rim), 0);
         let told = |law, words: &[u32], row| gpu_engine_plan_chain_told(plan, 1, law, words.as_ptr(), words.len() as u32, row);
         assert_eq!(told(0, &displaced, 0), 0);
         assert_eq!(told(1, &matted, 0), 0);
@@ -588,6 +594,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
             Op::Laid { lays: Lays::Matte([1]), against: Against::Back(4) },
             Op::Laid { lays: Lays::Apart([2, 32768, 1500]), against: Against::Back(3) },
             Op::Laid { lays: Lays::Taken([5, 3, -2i32 as u32, 200, 90]), against: Against::Back(1) },
+            Op::Laid { lays: Lays::Bevel(bevel), against: Against::Back(2) },
+            Op::Colour(Colour::Rim(rim)),
             Op::Told { told: Told::Displaced(displaced), row: Some(MapTiles::Drawn(&map_rows)) },
             Op::Told { told: Told::Matted(matted), row: Some(MapTiles::Drawn(&map_rows)) },
             Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
@@ -714,7 +722,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (POLAR, &[0; 9], "a turn round a middle of 9 words"),
             (ROWS, &[0; 9], "a picture laid by its rows of 9 words"),
             (DISC, &[1, 0, 65535], "a disc of 3 words"),
-            (DISC + 1, &[0; 4], "no colour law 26"),
+            (RIM, &[0; 12], "a rim of 12 words"),
+            (RIM + 1, &[0; 4], "no colour law 27"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());
@@ -730,7 +739,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (0, MATTE, &[0, 1], 1, "a matte of 2 words"),
             (0, APART, &[256, 0, 0], 1, "a carrying on of 3 words"),
             (0, TAKEN, &[0; 5], 1, "a taking of colours of 5 words"),
-            (0, PICTURE_OVER + 1, &[], 1, "no law 5 that lays"),
+            (0, BEVEL, &[0, 4097, 0, 0, 0, 0], 1, "a bevel of 6 words"),
+            (0, BEVEL + 1, &[], 1, "no law 6 that lays"),
         ] {
             assert_eq!(laid(plan, chain, law, words, back), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

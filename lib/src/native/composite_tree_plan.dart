@@ -40,6 +40,7 @@ import '../services/composite_effect_paint.dart'
         PaintedApart,
         PaintedAsOpaque,
         PaintedBand,
+        PaintedBevel,
         PaintedBright,
         PaintedByPixel,
         PaintedCast,
@@ -55,6 +56,7 @@ import '../services/composite_effect_paint.dart'
         PaintedNoise,
         PaintedOver,
         PaintedPattern,
+        PaintedRim,
         PaintedRound,
         PaintedShift,
         PaintedTables,
@@ -1318,9 +1320,10 @@ class _TreePlan {
       _roundLaw(law.kind),
       [if (law.holdsThePaper) ..._paperWords, ...law.words],
     ),
-
     PaintedAsOpaque(:final back) => (chain) =>
         plan.chainLays(chain, GpuLaysLaw.matte, const [0], back: back),
+    PaintedBevel(:final words) => (chain) =>
+        plan.chainLays(chain, GpuLaysLaw.bevel, words, back: 1),
     PaintedApart(:final words) => (chain) =>
         plan.chainLays(chain, GpuLaysLaw.apart, words, back: 1),
     PaintedTaken(:final colours, :final onThePaper) => (chain) =>
@@ -1384,6 +1387,7 @@ class _TreePlan {
         ),
         PaintedNoise(:final noise) => (GpuColourLaw.noise, noise.words),
         PaintedUnmult(:final unmult) => (GpuColourLaw.unmult, unmult.words),
+        PaintedRim() => (GpuColourLaw.rim, painted.on(paper).words),
         PaintedWipe() => (
           GpuColourLaw.wipe,
           painted.on(paper).words(alone: alone),
