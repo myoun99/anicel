@@ -40,6 +40,8 @@ mod beam_tests;
 #[cfg(test)]
 mod bevel_tests;
 #[cfg(test)]
+mod depth_tests;
+#[cfg(test)]
 mod disc_tests;
 #[cfg(test)]
 mod matte_tests;
@@ -68,6 +70,8 @@ mod polar_tests;
 mod relief_tests;
 #[cfg(test)]
 mod rim_tests;
+#[cfg(test)]
+mod rough_tests;
 #[cfg(test)]
 mod rows_tests;
 #[cfg(test)]

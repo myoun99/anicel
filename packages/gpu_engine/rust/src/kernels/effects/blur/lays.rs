@@ -9,14 +9,16 @@
 
 use super::compile;
 use super::mix::{Laying, PUT_WGSL, laid_against};
+use super::rough::{Rough, rough_words};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
 use crate::kernels::effects::{
-    APART_WORDS, BEVEL_WORDS, GLOW_WORDS, InLab, LINEAR_WGSL, MATTE_WORDS, OKLAB_WGSL, RELIEF_WORDS, TAKEN_WORDS,
-    apart_words, bevel_words, glow_words, matte_words, relief_words, taken_words,
+    APART_WORDS, BEVEL_WORDS, CLOUDS_WGSL, DRAWN_WGSL, GLOW_WORDS, InLab, LINEAR_WGSL, MATTE_WORDS, OKLAB_WGSL,
+    PERLIN_WGSL, RELIEF_WORDS, TAKEN_WORDS, apart_words, bevel_words, glow_words, matte_words, relief_words,
+    taken_words,
 };
-use crate::kernels::shared::words_buffer;
+use crate::kernels::shared::{WIDE_WGSL, words_buffer};
 
 /// A law by which what an op put is laid with what an op before it was
 /// handed.
@@ -44,6 +46,9 @@ pub(crate) enum Lays {
     /// what was put, itself softened, says (`effects::relief_words`): fx
     /// Emboss and Color Emboss.
     Relief([u32; RELIEF_WORDS]),
+    /// The picture eaten into from its edges, by how deep what was put has
+    /// each pixel lie (`rough::rough_words`): fx Roughen Edges.
+    Rough(Rough),
 }
 
 impl Lays {
@@ -60,6 +65,7 @@ impl Lays {
             4 => ("a picture over it", read(words, Some, Self::Over)),
             5 => ("a bevel", read(words, bevel_words, Self::Bevel)),
             6 => ("a relief", read(words, relief_words, Self::Relief)),
+            7 => ("a rough edge", read(words, rough_words, Self::Rough)),
             _ => return fail(format!("no law {law} that lays")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -70,7 +76,12 @@ impl Lays {
     pub(crate) fn reads(&self, puts: [i32; 4]) -> [i32; 4] {
         match self {
             Self::Bevel(_) | Self::Relief(_) => [puts[0] - 1, puts[1] - 1, puts[2] + 1, puts[3] + 1],
-            Self::Glow(_) | Self::Matte(_) | Self::Apart(_) | Self::Taken(_) | Self::Over(_) => puts,
+            Self::Glow(_)
+            | Self::Matte(_)
+            | Self::Apart(_)
+            | Self::Taken(_)
+            | Self::Over(_)
+            | Self::Rough(_) => puts,
         }
     }
 
@@ -85,6 +96,7 @@ impl Lays {
             Self::Over(words) => (4, words, None),
             Self::Bevel(words) => (5, words, None),
             Self::Relief(words) => (6, words, None),
+            Self::Rough(of) => (7, &of.words, Some(&of.table[..])),
         }
     }
 }
@@ -100,7 +112,7 @@ fn read<const GIVEN: usize, Held>(
 }
 
 /// Every law's file, where it is entered and what it takes beside put.wgsl.
-const KERNELS: [(&str, &str, &[&str]); 7] = [
+const KERNELS: [(&str, &str, &[&str]); 8] = [
     (include_str!("glow.wgsl"), "glow_run", &[LINEAR_WGSL, OKLAB_WGSL]),
     (include_str!("matte.wgsl"), "matte_run", &[]),
     (include_str!("apart.wgsl"), "apart_run", &[]),
@@ -108,6 +120,7 @@ const KERNELS: [(&str, &str, &[&str]); 7] = [
     (include_str!("over.wgsl"), "over_run", &[]),
     (include_str!("bevel.wgsl"), "bevel_run", &[]),
     (include_str!("relief.wgsl"), "relief_run", &[]),
+    (include_str!("rough.wgsl"), "rough_run", &[WIDE_WGSL, DRAWN_WGSL, PERLIN_WGSL, CLOUDS_WGSL]),
 ];
 
 pub(crate) struct LaysPass(Vec<wgpu::ComputePipeline>);

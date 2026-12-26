@@ -150,6 +150,7 @@ void main() {
             EffectKind.glow,
             EffectKind.mosaic,
             EffectKind.posterize,
+            EffectKind.roughenEdges,
             EffectKind.threshold,
             EffectKind.celNumber,
           ],

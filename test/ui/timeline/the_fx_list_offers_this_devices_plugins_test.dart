@@ -384,8 +384,9 @@ void main() {
           'add-effect-mosaic',
           'add-effect-motionTile',
           'add-effect-posterize',
-          'add-effect-threshold',
+          'add-effect-roughenEdges',
           'add-effect-texturize',
+          'add-effect-threshold',
         ],
         'fx-category-text': ['add-effect-celNumber'],
         'fx-category-transition': [

@@ -154,6 +154,9 @@ final class CloudNoise {
   /// The most noises one cloud has.
   static const int mostNoises = 20;
 
+  /// How many of its [words] stand before its noises.
+  static const int howWords = 9;
+
   static const int _turned = 4;
 
   final GradientNoise _noise;

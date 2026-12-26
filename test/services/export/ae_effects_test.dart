@@ -575,6 +575,25 @@ void main() {
       }
     }
     expect(
+      all(EffectKind.roughenEdges, {
+        'edgeType': 7,
+        'edgeBorder': 20,
+        'edgeSharpness': 0.5,
+        'fractalInfluence': 0.7,
+        'edgeScale': 45,
+        'edgeStretch': -30,
+        'complexity': 3,
+        'evolution': 90,
+        'cycleEvolution': 1,
+        'cycle': 2,
+        'randomSeed': 5,
+      }, 'ADBE Roughen Edges'),
+      [
+        8, 0, 0, 0, 1, 20, 0.5, 0.7, 45, -30, //
+        paper.width / 2, paper.height / 2, 3, 90, 1, 2, 5,
+      ],
+    );
+    expect(
       all(EffectKind.spherize, {'sphereRadius': 30}, 'ADBE Spherize'),
       [30, paper.width / 2, paper.height / 2],
     );

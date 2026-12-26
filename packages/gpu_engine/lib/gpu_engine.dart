@@ -3602,6 +3602,14 @@ enum GpuColourLaw {
   /// Each pixel read from where a noise pushes it (`blur/stirred.wgsl`): 15
   /// words, then fourteen for each of ten noises.
   stirred,
+
+  /// How deep within its picture each pixel lies, as an alpha
+  /// (`blur/depth.wgsl`), a step of it: 4 words.
+  depth,
+
+  /// How much of each pixel its picture covers, as an alpha
+  /// (`blur/covered.wgsl`): 1 word.
+  covered,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before
@@ -3641,6 +3649,11 @@ enum GpuLaysLaw {
   /// — a [GpuColourLaw.height], softened — says (`blur/relief.wgsl`): 4
   /// words, then the paper's left, top, right and bottom.
   relief,
+
+  /// The picture eaten into from its edges, as far as clouds say, by how
+  /// deep what was put has each pixel lie (`blur/rough.wgsl`): 16 words, then
+  /// fourteen for each of twenty noises.
+  rough,
 }
 
 /// A law by which another row's picture tells an effect chain what each pixel

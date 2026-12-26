@@ -609,6 +609,30 @@ pub(crate) fn rim_words(words: [u32; RIM_WORDS]) -> Option<[u32; RIM_WORDS]> {
 /// blur/round.wgsl and [`KEPT_WGSL`].
 pub(crate) const MOVED_WGSL: &str = include_str!("blur/moved.wgsl");
 
+/// How much of a pixel its picture covers; its host defines `law_word` (the
+/// file's head has the words). Needs blur/held.wgsl.
+pub(crate) const COVERED_WGSL: &str = include_str!("blur/covered.wgsl");
+
+/// How deep within its picture a pixel lies; its host defines `law_word`
+/// (the file's head has the words). Needs shared/isqrt.wgsl and
+/// blur/held.wgsl.
+pub(crate) const DEPTH_WGSL: &str = include_str!("blur/depth.wgsl");
+
+/// The words of one step of a depth, and its last two kinds.
+pub(crate) const DEPTH_WORDS: usize = 4;
+pub(crate) const DEPTH_STRETCH: u32 = 2;
+pub(crate) const DEPTH_ACROSS: u32 = 3;
+
+/// `words` as `depth.wgsl` may run them; `None` where a pixel of depth is
+/// none or more than all there is, it looks at nothing or 2^10 pixels off,
+/// or does what it does not — or along a row, by stretches with no middle.
+pub(crate) fn depth_words(words: [u32; DEPTH_WORDS]) -> Option<[u32; DEPTH_WORDS]> {
+    let [pixel, count, step, what] = words;
+    let far = if what == DEPTH_ACROSS { count.checked_add(step / 2) } else { count.checked_mul(step) };
+    let holds = (1..=0xffff).contains(&pixel) && count > 0 && step > 0 && far.is_some_and(|far| far < 1 << 10);
+    (holds && what <= DEPTH_ACROSS && (what != DEPTH_ACROSS || step % 2 == 1)).then_some(words)
+}
+
 /// How much of its move a pixel keeps where the paper holds it; its host
 /// defines `law_word` (the file's head has the words). Needs
 /// shared/wide.wgsl and blur/round.wgsl.

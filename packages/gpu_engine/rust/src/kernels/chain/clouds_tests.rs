@@ -32,14 +32,14 @@ pub(super) type Lattice = ([f64; 6], f64, f64);
 
 /// Clouds as the app names them, told in plain numbers.
 #[derive(Clone)]
-struct Clouds {
+pub(super) struct Clouds {
     /// In cells of time.
     moment: f64,
     round: u32,
     kind: u32,
     noises: Vec<Lattice>,
-    strong: f64,
-    bright: f64,
+    pub(super) strong: f64,
+    pub(super) bright: f64,
     past: u32,
     blend: u32,
     laid: f64,
@@ -62,7 +62,7 @@ impl Clouds {
     }
 
     /// Of three, each finer than the one before, turned and moved.
-    fn deep(kind: u32) -> Self {
+    pub(super) fn deep(kind: u32) -> Self {
         let noises = vec![
             ([0.031, 0.007, -4.2537, -0.007, 0.031, 1.5071], 0.0, 0.8),
             ([0.06, 0.02, 9.1253, -0.02, 0.06, -70.7531], 0.618, 0.5),
@@ -71,7 +71,7 @@ impl Clouds {
         Self { noises, ..Self::plain(kind) }
     }
 
-    fn words(&self) -> [u32; CLOUDS_NAMED] {
+    pub(super) fn words(&self) -> [u32; CLOUDS_NAMED] {
         let parts = |of: f64, whole: f64| (of * whole).round() as i64 as u32;
         let mut words = vec![
             parts(self.moment, 65536.0),
@@ -94,7 +94,7 @@ impl Clouds {
     }
 
     /// The grey they make at (`x`, `y`), 0 … 1.
-    fn grey(&self, x: i32, y: i32) -> f64 {
+    pub(super) fn grey(&self, x: i32, y: i32) -> f64 {
         let at = |noise: &Lattice| noise_at(place_on(noise, x, y, self.moment), self.round)[0];
         let noises = self.noises.iter().map(|noise| (at(noise), noise.2));
         let far = match self.kind {

@@ -64,6 +64,7 @@ import '../services/composite_effect_paint.dart'
         PaintedPlaced,
         PaintedRelief,
         PaintedRim,
+        PaintedRough,
         PaintedRound,
         PaintedShift,
         PaintedSolid,
@@ -1343,6 +1344,12 @@ class _TreePlan {
       [...words, ..._paperWords],
       back: 2,
     ),
+    PaintedRough(:final back) => (chain) => plan.chainLays(
+      chain,
+      GpuLaysLaw.rough,
+      painted.on(paper).words(alone: _operationOf(null)),
+      back: back,
+    ),
     PaintedApart(:final words) => (chain) =>
         plan.chainLays(chain, GpuLaysLaw.apart, words, back: 1),
     PaintedTaken(:final colours, :final onThePaper) => (chain) =>
@@ -1451,6 +1458,8 @@ class _TreePlan {
     RoundLawKind.sharpen => GpuColourLaw.sharpen,
     RoundLawKind.edges => GpuColourLaw.edges,
     RoundLawKind.disc => GpuColourLaw.disc,
+    RoundLawKind.depth => GpuColourLaw.depth,
+    RoundLawKind.covered => GpuColourLaw.covered,
   };
 
   /// The paper's left, top, right and bottom, as a law takes them: after its

@@ -353,6 +353,27 @@ void main() {
       ),
       wave,
     ],
+    'a wave eaten into from its edges': [
+      wave,
+      fx(
+        EffectKind.roughenEdges,
+        const {'edgeBorder': 5, 'complexity': 3.5, 'edgeSharpness': 0.4},
+        points: {'turbulenceOffset': centre},
+      ),
+    ],
+    'what is eaten of a wave, coloured': [
+      wave,
+      fx(
+        EffectKind.roughenEdges,
+        const {
+          'edgeType': 7,
+          'edgeColor': 0xFFE0A020 + 0.0,
+          'edgeScale': 60,
+          'edgeStretch': -40,
+        },
+        points: {'turbulenceOffset': centre},
+      ),
+    ],
     'a transform of a wave, fainter': [
       wave,
       fx(

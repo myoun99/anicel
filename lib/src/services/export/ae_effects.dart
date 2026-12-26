@@ -134,6 +134,7 @@ AeEffect? aeEffectOf(
 
     EffectKind.ripple => kin.ripple(rate),
     EffectKind.waveWarp => kin.waveWarp(rate),
+    EffectKind.roughenEdges => kin.roughenEdges(),
     EffectKind.turbulentDisplace => kin.turbulentDisplace(),
     EffectKind.photoFilter => kin.photoFilter(),
     EffectKind.threshold => kin.threshold(),
@@ -641,6 +642,23 @@ class _AeKin {
         Pinning.bottomEdge => 17,
       },
     ),
+  });
+
+  /// Its values are the app's as they are, its noise After Effects' own.
+  AeEffect roughenEdges() => _ae('ADBE Roughen Edges', {
+    '0001': _menu('edgeType'),
+    '0010': _color('edgeColor'),
+    '0002': _same('edgeBorder'),
+    '0003': _same('edgeSharpness'),
+    '0004': _same('fractalInfluence'),
+    '0005': _same('edgeScale'),
+    '0006': _same('edgeStretch'),
+    '0007': _point('turbulenceOffset'),
+    '0008': _same('complexity'),
+    '0009': _same('evolution'),
+    '0012': _flag('cycleEvolution'),
+    '0013': _same('cycle'),
+    '0014': _same('randomSeed'),
   });
 
   AeEffect waveWarp(ProjectFrameRate rate) => _ae('ADBE Wave Warp', {

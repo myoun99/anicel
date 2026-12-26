@@ -12,17 +12,18 @@ import '../core/channel_curves.dart';
 import '../core/channel_shift.dart';
 import '../core/channel_tables.dart';
 import '../core/cloud_noise.dart';
-import '../core/gradient_noise.dart' show GradientNoise;
-import '../core/let_go.dart' show Pinning;
 import '../core/color_change.dart';
 import '../core/color_gradient.dart';
 import '../core/color_matrix.dart';
 import '../core/color_steps.dart';
+import '../core/depth_within.dart';
 import '../core/drawn_beam.dart';
 import '../core/four_colors.dart';
+import '../core/gradient_noise.dart' show GradientNoise;
 import '../core/grain.dart';
 import '../core/hls_change.dart';
 import '../core/laid_pattern.dart';
+import '../core/let_go.dart' show Pinning;
 import '../core/light_band.dart';
 import '../core/lit_rim.dart';
 import '../core/moved_about.dart';
@@ -34,6 +35,7 @@ import '../core/place_law.dart';
 import '../core/placed_picture.dart';
 import '../core/point_bounds.dart';
 import '../core/polar_turn.dart';
+import '../core/rough_edge.dart';
 import '../core/round_law.dart';
 import '../core/selective_color.dart';
 import '../core/soft_edge.dart';
@@ -537,6 +539,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.transform => _transformedPart(effect, paper),
     EffectKind.turbulentDisplace => _stirredPart(effect, paper),
     EffectKind.bevelAlpha => _bevelPart(effect),
+    EffectKind.roughenEdges => _roughPart(effect),
     EffectKind.bevelEdges => _PixelPart(PaintedRim(effect)),
     EffectKind.matteChoker => _matteChokePart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
@@ -1157,6 +1160,16 @@ _PaintPart _chokePart(ResolvedLayerEffect effect) {
           for (final law in spread) PaintedRound(law),
           PaintedAsOpaque(back: spread.length),
         ]);
+}
+
+/// How deep each pixel lies within the picture, and that eaten into as deep
+/// as clouds say.
+_PaintPart _roughPart(ResolvedLayerEffect effect) {
+  final rounds = RoundLaw.within(PaintedRough.depthOf(effect));
+  return _SpatialPart([
+    for (final law in rounds) PaintedRound(law),
+    PaintedRough(effect, back: rounds.length),
+  ]);
 }
 
 /// fx Matte Choker: what a choke does, softened and cut back about its
@@ -2606,6 +2619,60 @@ final class PaintedAsOpaque extends PaintedEffect {
   final int back;
 }
 
+/// The picture its effect was handed, [back] before this, eaten into from its
+/// edges by how deep within it that effect has told each pixel to lie
+/// ([RoughEdge], `Op::Laid`, blur/rough.wgsl): fx Roughen Edges'.
+final class PaintedRough extends PaintedEffect {
+  const PaintedRough(this.effect, {required this.back});
+
+  final ResolvedLayerEffect effect;
+  final int back;
+
+  /// How deep the pixels of [effect]'s picture are told to lie: as deep as
+  /// it eats, wherever the paper lies.
+  static DepthWithin depthOf(ResolvedLayerEffect effect) =>
+      PaintedRough(effect, back: 0).on(ui.Rect.zero).depth;
+
+  /// It on [paper], in the pixels that lies in.
+  RoughEdge on(ui.Rect paper) {
+    final lane = effect.parameter;
+    final kind = RoughKind.values[lane('edgeType').round()];
+    final influence = lane('fractalInfluence');
+    final size = lane('edgeScale') / 100 / 4;
+    double stretched(double by) => size * math.pow(10, math.max(0, by) / 100);
+    final argb = effect.color('edgeColor');
+    return RoughEdge(
+      kind,
+      border: lane('edgeBorder'),
+      sharpness: lane('edgeSharpness'),
+      clouds: CloudNoise(
+        kind.clouds,
+        _evolvedNoise(effect),
+        lattices: CloudLattices(
+          offset: _placeOn(paper, effect, 'turbulenceOffset'),
+          centre: (paper.center.dx, paper.center.dy),
+          size: (
+            stretched(lane('edgeStretch')),
+            stretched(-lane('edgeStretch')),
+          ),
+          degrees: 0,
+          each: (size: .5, degrees: 0, offset: (0, 0)),
+          perspective: false,
+        ),
+        deep: lane('complexity'),
+        influence: .5,
+        seed: lane('randomSeed').round(),
+        // White where they have no say, so an edge goes all of its way.
+        contrast: influence,
+        brightness: (1 - influence) / 2,
+        overflow: CloudOverflow.clip,
+        inverted: false,
+      ),
+      colour: (argbRed(argb), argbGreen(argb), argbBlue(argb)),
+    );
+  }
+}
+
 /// The picture lit by how the effect before it — that picture, blurred —
 /// rises towards a light (`Op::Laid`, blur/bevel.wgsl). It draws no pixel
 /// more nor less.
@@ -3548,6 +3615,7 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     PaintedApart() ||
     PaintedBevel() ||
     PaintedRelief() ||
+    PaintedRough() ||
     PaintedTaken() ||
     PaintedCut() ||
     PaintedOver() ||

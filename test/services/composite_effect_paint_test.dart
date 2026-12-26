@@ -1366,6 +1366,105 @@ void main() {
     expect(painted(const {'lightIntensity': 0}), isEmpty);
   });
 
+  test('a rough edge is told how deep each pixel lies and eats as deep as its '
+      'clouds say, over a tenth of that for each of its Edge Sharpness', () {
+    const box = ui.Rect.fromLTRB(3, 4, 5, 6);
+    const paper = ui.Rect.fromLTWH(10, 20, 100, 50);
+    ({List<RoundLaw> depth, List<int> words}) rough(Map<String, double> lanes) {
+      final [...depth, last as PaintedRough] = paintedEffectsOf([
+        fx(EffectKind.roughenEdges, lanes),
+      ]);
+      expect(last.back, depth.length);
+      expect((last.past(box), last.takes(box)), (box, box));
+      return (
+        depth: [for (final law in depth) (law as PaintedRound).law],
+        words: last.on(paper).words(alone: 32),
+      );
+    }
+
+    // Eight pixels and a half, half one more for the edge's own and one that
+    // may lie in the last: told nine away, 7281 to each.
+    final (:depth, :words) = rough(const {
+      'edgeColor': 0xFFFF8000 + 0.0,
+      'edgeType': 1,
+    });
+    expect([for (final law in depth) law.kind], [
+      RoundLawKind.covered,
+      RoundLawKind.depth,
+      RoundLawKind.depth,
+    ]);
+    expect([for (final law in depth) law.words], [
+      [643],
+      [7281, 9, 1, 0],
+      [7281, 9, 1, 3],
+    ]);
+    expect(
+      [for (final law in depth) (law.right, law.down)],
+      [(2, 2), (0, 9), (9, 0)],
+    );
+    expect(words.length, 16 + 14 * 20);
+    expect(words.first, 2, reason: 'what is gone is coloured');
+    expect(
+      words.sublist(10, 16),
+      [7281, 8 * 7281, 7281, 0xFFFF, 0x8080, 0],
+      reason: 'a pixel, eight and one',
+    );
+    // Its own clouds: of its kind, two of them, all of Border where they
+    // have no say.
+    expect(words.sublist(3, 9), [0, 2, 65536, 0, 0, 32]);
+    expect(rough(const {'fractalInfluence': 0}).words.sublist(5, 7), [
+      0,
+      (65535 / 2).round(),
+    ]);
+    // How each Edge Type has it: what goes and what stays, of which clouds.
+    expect(
+      [
+        for (var type = 0.0; type < 8; type += 1)
+          (
+            rough({'edgeType': type}).words.first,
+            rough({'edgeType': type}).words[3],
+          ),
+      ],
+      [(0, 0), (2, 0), (0, 1), (0, 2), (0, 0), (2, 0), (1, 0), (3, 0)],
+    );
+    // A Border of forty, over four pixels at a sharpness of one; a rusty one
+    // over all of it, and so told as far past it as half of that.
+    int over(Map<String, double> lanes) {
+      final (:depth, :words) = rough({'edgeBorder': 40, ...lanes});
+      return (words[12] / depth.last.words.first).round();
+    }
+
+    expect(over(const {}), 4);
+    expect(over(const {'edgeSharpness': 0}), 40);
+    expect(over(const {'edgeSharpness': 10}), 1);
+    expect(over(const {'edgeType': 4}), 40);
+    // Told by fewer pixels where they are far: seven down and as many again
+    // eight apart, and stretches of thirteen.
+    final rusty = rough(const {'edgeBorder': 40, 'edgeType': 5}).depth;
+    expect([for (final law in rusty.skip(1)) law.words], [
+      [1074, 7, 1, 0],
+      [1074, 7, 8, 1],
+      [1074, 6, 1, 2],
+      [1074, 61, 13, 3],
+    ]);
+    expect(
+      [for (final law in rusty) (law.right, law.down)],
+      [(2, 2), (0, 7), (0, 56), (6, 0), (67, 0)],
+    );
+    // As far as its lanes go it is one the engine runs.
+    final most = rough(const {'edgeBorder': 500, 'edgeSharpness': 0});
+    final [pixel, reach, apart, _] = most.depth.last.words;
+    expect(reach + apart ~/ 2, lessThan(1024));
+    expect(pixel * reach, lessThanOrEqualTo(65535));
+    expect(most.words[10] + most.words[11], lessThanOrEqualTo(65535));
+    expect(
+      paintedEffectsOf([
+        fx(EffectKind.roughenEdges, const {'edgeBorder': 0}),
+      ]),
+      isEmpty,
+    );
+  });
+
   group('Simple Choker', () {
     ResolvedLayerEffect choker(double matte, {double? share}) => fx(
       EffectKind.simpleChoker,

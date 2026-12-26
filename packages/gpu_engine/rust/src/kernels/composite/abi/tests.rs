@@ -380,6 +380,8 @@ const SOLID: u32 = 29;
 const SELECTIVE: u32 = 30;
 const CLOUDS: u32 = 31;
 const STIRRED: u32 = 32;
+const DEPTH: u32 = 33;
+const COVERED: u32 = 34;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -408,6 +410,7 @@ const TAKEN: u32 = 3;
 const PICTURE_OVER: u32 = 4;
 const BEVEL: u32 = 5;
 const RELIEF: u32 = 6;
+const ROUGH: u32 = 7;
 
 // Every call names a field of its op: a row keyed and a row chained, a
 // chain of every op — a lens blur among them reading a map drawn from
@@ -747,7 +750,9 @@ fn what_a_chain_s_call_refuses_says_why() {
             (SELECTIVE, &[0; 28], "a move of inks of 28 words"),
             (CLOUDS, &[0; 289], "a sky of 289 words"),
             (STIRRED, &[0; 155], "a stir of 155 words"),
-            (STIRRED + 1, &[0; 4], "no colour law 33"),
+            (DEPTH, &[70, 0, 1, 0], "a depth of 4 words"),
+            (COVERED, &[65536], "a covering of 1 words"),
+            (COVERED + 1, &[0; 4], "no colour law 35"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());
@@ -765,7 +770,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (0, TAKEN, &[0; 5], 1, "a taking of colours of 5 words"),
             (0, BEVEL, &[0, 4097, 0, 0, 0, 0], 1, "a bevel of 6 words"),
             (0, RELIEF, &[0; 8], 1, "a relief of 8 words"),
-            (0, RELIEF + 1, &[], 1, "no law 7 that lays"),
+            (0, ROUGH, &[0; 296], 1, "a rough edge of 296 words"),
+            (0, ROUGH + 1, &[], 1, "no law 8 that lays"),
         ] {
             assert_eq!(laid(plan, chain, law, words, back), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

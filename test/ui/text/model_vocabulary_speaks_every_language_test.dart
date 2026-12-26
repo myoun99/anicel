@@ -206,6 +206,7 @@ void main() {
       EffectKind.motionTile: 'モーションタイル',
       EffectKind.glow: 'グロー',
       EffectKind.posterize: 'ポスタリゼーション',
+      EffectKind.roughenEdges: 'ラフエッジ',
       EffectKind.texturize: 'テクスチャ',
       EffectKind.threshold: 'しきい値',
       EffectKind.gradientWipe: 'グラデーションワイプ',

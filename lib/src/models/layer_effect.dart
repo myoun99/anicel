@@ -4523,24 +4523,92 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
-  /// AE's Threshold: white where a pixel is brighter than its Level, of a
-  /// byte's 255 as [levels]' are, and black elsewhere
-  /// (`ColorSteps.threshold`). Half as it is added, as AE's.
-  threshold(
-    'threshold',
-    label: 'Threshold',
+  /// Roughen Edges: the picture eaten into from its edges, as far as Border
+  /// at the most and as clouds say — how Edge Type has it (`RoughEdge`,
+  /// `RoughKind`) —, all of Border where Fractal Influence is none; what is
+  /// gone of the kinds of a colour that of Edge Color. The clouds lie by
+  /// Offset, a quarter as large as fx Fractal Noise's at the same Scale, and
+  /// ten times as wide or as high at the ends of Stretch.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and ranges are AE's, and what it makes the app's own
+  /// (effects-made-our-own-way, 유저 2026-12-26: 「공개된식을 기반으로」).
+  roughenEdges(
+    'roughenEdges',
+    label: 'Roughen Edges',
     parameters: [
-      EffectParameterSpec(
-        id: 'thresholdLevel',
-        label: 'Level',
-        defaultValue: 127.5,
-        minimum: 0,
-        maximum: 255,
+      EffectParameterSpec.choice(
+        id: 'edgeType',
+        label: 'Edge Type',
+        choices: [
+          EffectChoice(id: 'roughen', label: 'Roughen'),
+          EffectChoice(id: 'roughenColor', label: 'Roughen Color'),
+          EffectChoice(id: 'cut', label: 'Cut'),
+          EffectChoice(id: 'spiky', label: 'Spiky'),
+          EffectChoice(id: 'rusty', label: 'Rusty'),
+          EffectChoice(id: 'rustyColor', label: 'Rusty Color'),
+          EffectChoice(id: 'photocopy', label: 'Photocopy'),
+          EffectChoice(id: 'photocopyColor', label: 'Photocopy Color'),
+        ],
       ),
+      EffectParameterSpec.color(
+        id: 'edgeColor',
+        label: 'Edge Color',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec(
+        id: 'edgeBorder',
+        label: 'Border',
+        defaultValue: 8,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'edgeSharpness',
+        label: 'Edge Sharpness',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'fractalInfluence',
+        label: 'Fractal Influence',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 1,
+      ),
+      EffectParameterSpec(
+        id: 'edgeScale',
+        label: 'Scale',
+        defaultValue: 100,
+        minimum: 10,
+        maximum: 1000,
+      ),
+      EffectParameterSpec(
+        id: 'edgeStretch',
+        label: 'Stretch Width or Height',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec.point(
+        id: 'turbulenceOffset',
+        label: 'Offset (Turbulence)',
+      ),
+      EffectParameterSpec(
+        id: 'complexity',
+        label: 'Complexity',
+        defaultValue: 2,
+        minimum: 1,
+        maximum: 10,
+      ),
+      ..._evolutionSpecs,
     ],
-    spreadsPixels: false,
+    spreadsPixels: true,
     runsOnSourcePixels: false,
     drawsItsOwnPicture: false,
+    strength: 'edgeBorder',
     isBasic: false,
     staysOnItsRow: false,
     addedByItsKind: true,
@@ -4581,6 +4649,32 @@ enum EffectKind {
     staysOnItsRow: false,
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// AE's Threshold: white where a pixel is brighter than its Level, of a
+  /// byte's 255 as [levels]' are, and black elsewhere
+  /// (`ColorSteps.threshold`). Half as it is added, as AE's.
+  threshold(
+    'threshold',
+    label: 'Threshold',
+    parameters: [
+      EffectParameterSpec(
+        id: 'thresholdLevel',
+        label: 'Level',
+        defaultValue: 127.5,
+        minimum: 0,
+        maximum: 255,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
     filtersSound: false,
     category: EffectCategory.stylize,
   ),
@@ -5256,7 +5350,7 @@ enum EffectKind {
     checkerboard || grid || circle || fourColorGradient => true,
     posterize || shiftChannels || threshold || unmult => true,
     displacementMap || gradientWipe || setMatte || texturize => true,
-    blackAndWhite || photoFilter || vibrance => true,
+    blackAndWhite || photoFilter || vibrance || roughenEdges => true,
     blur || directionalBlur || radialBlur || fastBoxBlur => true,
     channelBlur || compoundBlur || unsharpMask => true,
     cameraLensBlur || sharpen || colorEmboss || emboss || findEdges => true,
@@ -5292,7 +5386,7 @@ enum EffectKind {
     checkerboard || grid || circle || fourColorGradient => false,
     posterize || shiftChannels || threshold => false,
     displacementMap || gradientWipe || setMatte || texturize => false,
-    blackAndWhite || photoFilter || vibrance => false,
+    blackAndWhite || photoFilter || vibrance || roughenEdges => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
     channelBlur || compoundBlur || unsharpMask => false,
     sharpen || colorEmboss || emboss || findEdges => false,
