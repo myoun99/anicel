@@ -426,7 +426,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     let bright: [u32; BRIGHT_NAMED] = [&[0, 9000, 40000], &srgb_light()[..]].concat().try_into().expect("its words");
     let glow = [6, 1, 2, 777, 2, 700, 0x2345, 0x3000, 150_000, 30_000, 20_000, 140_000, 0, -9000i32 as u32];
     let glow: [u32; GLOW_NAMED] = [&glow, &oklab_table()[..]].concat().try_into().expect("its words");
-    let cast = [0x204060, 50000, 7200, -5000i32 as u32];
+    let cast = [0x204060, 50000, 7200, -5000i32 as u32, 2000];
     let gradient = [2560, -300i32 as u32, 9000, 70000, 0x3c1ef0, 0x10ff80, 1, 30000, 700, 256];
     let displaced = [0, 0, 250, 128, 1, 7 * 65537, 2, (-5 * 65537i32) as u32, 1];
     let matted = [0, 0, 250, 128, 4, 1, 1, 6000, 40000, 0];

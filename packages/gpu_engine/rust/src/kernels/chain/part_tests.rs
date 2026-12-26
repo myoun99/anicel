@@ -165,7 +165,7 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
     let past = |[left, top, right, bottom]: Pixels| [left - 20, top - 20, right + 20, bottom + 20];
     let decal = |way| gaussian(way, PAPER, Edge::Nothing, past(PAPER));
     let back = |back| Against::Back(back);
-    let cast = Op::Colour(Colour::Cast([0x0020_4080, 60000, 37 * 1024 + 300, (-21 * 1024 + 700) as u32]));
+    let cast = Op::Colour(Colour::Cast([0x0020_4080, 60000, 37 * 1024 + 300, (-21 * 1024 + 700) as u32, 3000]));
     let shines = || bright([0, 20000, 30000]);
     let mut chains = vec![
         ("a Gaussian putting past its picture".into(), vec![decal(near)]),
@@ -373,7 +373,7 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     let lit = Some([199, 99, 211, 105]);
     assert_eq!(told(0).map(by_a_row), [Some([158, 89, 252, 115]), Some(ask), lit]);
     assert_eq!(told(1).map(by_a_row), [Some(PAPER), Some(ask), lit]);
-    let cast = |right: i32, down: i32| Op::Colour(Colour::Cast([0, WHOLE - 1, right as u32, down as u32]));
+    let cast = |right: i32, down: i32| Op::Colour(Colour::Cast([0, WHOLE - 1, right as u32, down as u32, 0]));
     let whole = cast(137 * 1024, -21 * 1024);
     assert_eq!(read_for(vec![whole.clone()], ask), (Some([63, 121, 73, 125]), (0, 0, 2, 1)));
     // Between two pixels, both.

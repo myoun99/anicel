@@ -136,6 +136,7 @@ void main() {
             EffectKind.mask,
             EffectKind.matteChoker,
             EffectKind.dropShadow,
+            EffectKind.radialShadow,
             EffectKind.colorEmboss,
             EffectKind.emboss,
             EffectKind.findEdges,

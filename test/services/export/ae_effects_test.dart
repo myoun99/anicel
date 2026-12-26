@@ -1179,6 +1179,22 @@ void main() {
     expect(still(choker, '0002'), [-7]);
   });
 
+  // Its light a quarter in from the upper left of the paper, and the layer
+  // resized, that its shadow ends with it nowhere.
+  test('Radial Shadow is AE\'s own, its opacity and its influence 0…1', () {
+    expect(
+      all(EffectKind.radialShadow, {
+        'shadowOpacity': 40,
+        'projectionDistance': 12,
+        'shadowSoftness': 6,
+        'shadowRender': 1,
+        'colorInfluence': 150,
+        'shadowOnly': 1,
+      }, 'ADBE Radial Shadow'),
+      [0, 0, 0, 1, 0.4, 10, 5, 12, 6, 2, 1.5, 1, 1],
+    );
+  });
+
   test('Matte Choker is AE\'s own, its grey softnesses 0…1', () {
     final choker = aeOf(
       effectOf(EffectKind.matteChoker, {

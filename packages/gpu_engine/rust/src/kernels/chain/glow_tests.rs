@@ -223,7 +223,7 @@ fn a_light_keeps_its_colour_as_it_fades() {
 /// The light of a cast as opaque as a pixel is, `opaque` of 255, in the two
 /// colours a glow names: straight, of 255.
 fn in_two_colours(opaque: u32, words: Glow) -> [f64; 4] {
-    let cast = Op::Colour(Colour::Cast(cast_words([0, 65535, 0, 0]).expect("a cast")));
+    let cast = Op::Colour(Colour::Cast(cast_words([0, 65535, 0, 0, 0]).expect("a cast")));
     let [out] = made([rgba(0, 0, 0, opaque)], &[cast, glow(words, 1)]);
     [0, 8, 16, 24].map(|at| f64::from(out >> at & 255))
 }

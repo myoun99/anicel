@@ -6,6 +6,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -16,11 +17,12 @@ import 'package:anicel/src/services/guide_geometry.dart' show GuideTransform;
 import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
 
-/// 🚨fx Drop Shadow as its lanes say it, each edge of it counted by hand:
-/// one colour as far off as it is told, what falls between two pixels on
-/// both, and the picture over it (Porter and Duff's). What the engine makes
-/// of a cast's words is pinned there (kernels/chain/shadow_tests.rs); this
-/// is that the lanes come to those words, and the ops to one effect.
+/// 🚨fx Drop Shadow and Radial Shadow as their lanes say them, each edge
+/// counted by hand: one colour as far off as it is told, or as large as its
+/// light throws it, what falls between two pixels on both, and the picture
+/// over it (Porter and Duff's). What the engine makes of a cast's words is
+/// pinned there (kernels/chain/shadow_tests.rs); this is that the lanes come
+/// to those words, and the ops to one effect.
 /// ↩️After Effects' own pixels till 2026-12-26 (card
 /// effects-made-our-own-way).
 void main() {
@@ -46,10 +48,10 @@ void main() {
     _ => const [0, 0, 0, 0],
   };
 
-  /// The straight pixel at each place asked of [picture] through a shadow
-  /// of [set], standing at [placement].
-  Future<List<int> Function(int x, int y)> shadowed(
-    Map<String, double> set, {
+  /// The straight pixel at each place asked of [picture] through [effect],
+  /// standing at [placement].
+  Future<List<int> Function(int x, int y)> through(
+    ResolvedLayerEffect effect, {
     GuideTransform? placement,
     List<int> Function(int x, int y)? picture,
   }) async {
@@ -67,7 +69,7 @@ void main() {
         tileSize: side,
         tiles: {TileCoord(x: 0, y: 0): BitmapTile(size: side, pixels: pixels)},
       ),
-      [fx(EffectKind.dropShadow, set)],
+      [effect],
       placement: placement,
     );
     return (int x, int y) => laid.sublist(
@@ -75,6 +77,16 @@ void main() {
       (y * side + x) * 4 + 4,
     );
   }
+
+  Future<List<int> Function(int x, int y)> shadowed(
+    Map<String, double> set, {
+    GuideTransform? placement,
+    List<int> Function(int x, int y)? picture,
+  }) => through(
+    fx(EffectKind.dropShadow, set),
+    placement: placement,
+    picture: picture,
+  );
 
   // As much as shows of a colour.
   void isWithin(int by, List<int> got, List<num> want, String said) {
@@ -240,5 +252,102 @@ void main() {
         );
       }
     }
+  });
+
+  // A light half as far again from what its shadow falls on as the picture
+  // is throws it twice as large as it lies from it: the square from (40, 40)
+  // to (48, 48) lies from (16, 36) to (32, 52), what falls between two of its
+  // pixels on both, and the half clear bar beside it from 80 to 96.
+  group('a radial shadow from a light at (64, 44)', () {
+    List<int> inks(int x, int y) => switch ((x, y)) {
+      (_, < 40) || (_, >= 48) => const [0, 0, 0, 0],
+      (>= 40 && < 48, _) => const [204, 77, 51, 255],
+      (>= 72 && < 80, _) => const [51, 102, 230, 128],
+      _ => const [0, 0, 0, 0],
+    };
+    Future<List<int> Function(int x, int y)> thrown(
+      Map<String, double> set, [
+      GuideTransform? placement,
+    ]) => through(
+      fx(
+        EffectKind.radialShadow,
+        {'projectionDistance': 50, 'shadowOpacity': 100, ...set},
+        points: {'lightSource': CanvasPoint(x: 64, y: 44)},
+      ),
+      placement: placement,
+      picture: inks,
+    );
+
+    test('is as large as that throws it, the picture over it', () async {
+      final at = await thrown(const {});
+      for (final (x, y, want) in [
+        (14, 44, [0, 0, 0, 0]),
+        (15, 44, [0, 0, 0, 63.75]),
+        (16, 44, [0, 0, 0, 191.25]),
+        (17, 44, [0, 0, 0, 255]),
+        (30, 44, [0, 0, 0, 255]),
+        (31, 44, [0, 0, 0, 191.25]),
+        (32, 44, [0, 0, 0, 63.75]),
+        (33, 44, [0, 0, 0, 0]),
+        (24, 34, [0, 0, 0, 0]),
+        (24, 35, [0, 0, 0, 63.75]),
+        (24, 36, [0, 0, 0, 191.25]),
+        (24, 51, [0, 0, 0, 191.25]),
+        (24, 52, [0, 0, 0, 63.75]),
+        (24, 53, [0, 0, 0, 0]),
+        (44, 44, [204, 77, 51, 255]),
+        (76, 44, [51, 102, 230, 128]),
+        (88, 44, [0, 0, 0, 128]),
+      ]) {
+        isWithin(1, at(x, y), want, 'at ($x, $y)');
+      }
+    });
+
+    // As much of its own as the light goes through it, 127 of 255: of 200
+    // and of 0 in the shadow's.
+    test('is stained by what is half clear where it is a Glass Edge, by as '
+        'much as Color Influence says', () async {
+      const set = {'shadowColor': reddish, 'shadowOnly': 1.0};
+      final regular = await thrown({...set, 'colorInfluence': 200});
+      final glass = await thrown({...set, 'shadowRender': 1});
+      final twice = await thrown({
+        ...set,
+        'shadowRender': 1,
+        'colorInfluence': 200,
+      });
+      isWithin(1, regular(88, 44), [204, 77, 51, 128], 'regular');
+      isWithin(1, glass(88, 44), [127.8, 89.5, 140.1, 128], 'glass');
+      isWithin(1, twice(88, 44), [51.6, 101.9, 229.3, 128], 'twice');
+      for (final at in [regular, glass, twice]) {
+        expect(at(24, 44), [204, 77, 51, 255], reason: 'an opaque pixel');
+        expect(at(76, 44), [0, 0, 0, 0], reason: 'the shadow alone');
+      }
+    });
+
+    // Softness of 6 is a sigma of 2, and with the third of a pixel that lies
+    // between two of twice as large 2.0817: half a pixel past its side is
+    // 1 − Φ(0.2402) = 0.4051 of it, two and a half 1 − Φ(1.2009) = 0.1149.
+    test('is softened where it lies, as much at whichever side', () async {
+      final at = await thrown(const {'shadowSoftness': 6});
+      for (final (x, y) in [(32, 44), (15, 44), (24, 35), (24, 52)]) {
+        isWithin(2, at(x, y), [0, 0, 0, 103.3], 'at ($x, $y)');
+      }
+      for (final (x, y) in [(34, 44), (13, 44), (24, 33), (24, 54)]) {
+        isWithin(2, at(x, y), [0, 0, 0, 29.3], 'at ($x, $y)');
+      }
+    });
+
+    // Carried 100 to the right, and four times as large: from 64 − 4 · 24 =
+    // −32 to 0 of the paper, its sides over two pixels more each way.
+    test('falls past the paper', () async {
+      final at = await thrown(
+        const {'projectionDistance': 75},
+        const GuideTransform(1, 0, 0, 1, 100, 0),
+      );
+      expect(at(65, 44).last, 0);
+      expect(at(70, 44), [0, 0, 0, 255]);
+      expect(at(97, 44), [0, 0, 0, 255]);
+      expect(at(102, 44).last, 0);
+    });
   });
 }

@@ -3463,9 +3463,10 @@ enum GpuColourLaw {
   /// Grain (`noise.wgsl`): 3 words.
   noise,
 
-  /// What the picture casts, what fx Drop Shadow blurs: its colour,
-  /// R|G<<8|B<<16, how opaque it is there, of 65535 of the picture, and how
-  /// far to the right and down it falls, 1024 to the pixel.
+  /// What the picture casts, what a shadow blurs: its colour, R|G<<8|B<<16,
+  /// how opaque it is there, of 65535 of the picture, how far to the right
+  /// and down it falls, 1024 to the pixel, and how much of its own colour a
+  /// pixel gives the light that goes through it, of 4096.
   cast,
 
   /// Every colour turned over in HLS (`hls.wgsl`): 2 words.

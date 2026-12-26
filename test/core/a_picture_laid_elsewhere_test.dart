@@ -367,6 +367,33 @@ void main() {
     );
   });
 
+  test('what is thrown is as much farther from its light, and all the way '
+      'what lies at the light alone, wherever it falls', () {
+    PlacedPicture thrown(double far) =>
+        PlacedPicture.thrown(paper, (50, 40), far: far);
+    const past = Rect.fromLTRB(130, 100, 150, 110);
+    const before = Rect.fromLTRB(-20, -10, -5, -2);
+    const light = Rect.fromLTRB(50, 40, 50, 40);
+    for (final (far, shows, there) in const [
+      (0.5, past, Rect.fromLTRB(90, 70, 100, 75)),
+      (0.5, before, Rect.fromLTRB(15, 15, 22.5, 19)),
+      (1.0, past, light),
+      (1.0, before, light),
+    ]) {
+      final read = thrown(far).takes(shows);
+      final most = there.inflate(4).expandToInclude(shows);
+      expect(read.expandToInclude(there), read, reason: '$far, $shows');
+      expect(most.expandToInclude(read), most, reason: '$far, $shows');
+    }
+    // What lies at the light falls everywhere.
+    const everywhere = Rect.fromLTRB(-140, -70, 220, 170);
+    expect(thrown(1).lays, everywhere, reason: 'premise');
+    expect(thrown(1).past(const Rect.fromLTRB(45, 35, 55, 45)), everywhere);
+    // And what lies elsewhere nowhere.
+    const elsewhere = Rect.fromLTRB(100, 90, 110, 100);
+    expect(thrown(1).past(elsewhere), elsewhere);
+  });
+
   test('a map that runs to its horizon where it is asked takes all there is, '
       'and one that steepens draws all it lays', () {
     PlacedPicture deeper(double by) => PlacedPicture.pin(

@@ -3445,6 +3445,83 @@ enum EffectKind {
     category: EffectCategory.perspective,
   ),
 
+  /// AE's Radial Shadow: one colour under the picture, thrown from its Light
+  /// Source by Projection Distance — how far the picture stands of the way
+  /// from where it falls to there, a percent — and blurred by Softness, as
+  /// [dropShadow]'s; as Glass Edge, stained by the picture's own colour where
+  /// that is half clear, by Color Influence (`PictureCast`,
+  /// `PlacedPicture.thrown`).
+  ///
+  /// ⛔NO RESIZE LAYER: it says whether the shadow ends with After Effects'
+  /// layer, and here what is drawn past the paper is drawn. It is handed on
+  /// as on (`aeEffectOf`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and ranges are AE's.
+  radialShadow(
+    'radialShadow',
+    label: 'Radial Shadow',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'shadowColor',
+        label: 'Shadow Color',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec(
+        id: 'shadowOpacity',
+        label: 'Opacity',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.point(
+        id: 'lightSource',
+        label: 'Light Source',
+        restsAt: (x: 0.25, y: 0.25),
+      ),
+      EffectParameterSpec(
+        id: 'projectionDistance',
+        label: 'Projection Distance',
+        defaultValue: 10,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'shadowSoftness',
+        label: 'Softness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.choice(
+        id: 'shadowRender',
+        label: 'Render',
+        choices: [
+          EffectChoice(id: 'regularShadow', label: 'Regular'),
+          EffectChoice(id: 'glassEdge', label: 'Glass Edge'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'colorInfluence',
+        label: 'Color Influence',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 200,
+      ),
+      EffectParameterSpec.flag(id: 'shadowOnly', label: 'Shadow Only'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.perspective,
+  ),
+
   /// AE's Color Emboss: the picture's own colours, lit where it changes
   /// towards a light and darkened where it changes away from one
   /// (`RoundLaw.emboss`).
@@ -4419,7 +4496,7 @@ enum EffectKind {
   /// the cel number, whose letters are what it does, the colour key, the
   /// tint, the fill, the black & white, the photo filter, the invert, the
   /// threshold, the posterize, the gradient ramp, the bulge, the matte
-  /// choker, the drop shadow, the two embosses, the edge finder, the mosaic
+  /// choker, the two shadows, the two embosses, the edge finder, the mosaic
   /// and the glow,
   /// which do as they are added what AE's do, the mask, which cuts by its
   /// shape once one is drawn, and a plugin's, whose defaults are the
@@ -4494,7 +4571,7 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
     spherize || twirl || waveWarp => true,
-    median || noise || dropShadow || glow => true,
+    median || noise || dropShadow || radialShadow || glow => true,
     matteChoker || simpleChoker => true,
     irisWipe || linearWipe || radialWipe || venetianBlinds => true,
     lumaKey || colorKey => true,
@@ -4528,7 +4605,7 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
     spherize || twirl || waveWarp => false,
-    median || noise || dropShadow || glow => false,
+    median || noise || dropShadow || radialShadow || glow => false,
     matteChoker || simpleChoker => false,
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,
     tritone || lumaKey || unmult => false,

@@ -295,6 +295,21 @@ void main() {
         'choke2': 3,
       }),
     ],
+    'a wave\'s shadow thrown a third of its way': [
+      wave,
+      fx(EffectKind.radialShadow, const {
+        'projectionDistance': 33,
+        'shadowSoftness': 40,
+      }),
+    ],
+    'the same of it alone, from off the paper': [
+      wave,
+      fx(
+        EffectKind.radialShadow,
+        const {'projectionDistance': 25, 'shadowOnly': 1},
+        points: {'lightSource': CanvasPoint(x: -300, y: 500)},
+      ),
+    ],
     'a bulge of a wave': [
       wave,
       fx(

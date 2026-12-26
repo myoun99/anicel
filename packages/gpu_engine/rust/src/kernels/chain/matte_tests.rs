@@ -24,7 +24,7 @@ const CASTS: u32 = 200 | 90 << 8 | 30 << 16;
 
 /// Casts `right` of what it reads, `share` of its alpha.
 fn cast(share: u32, right: i32) -> Op<'static> {
-    Op::Colour(Colour::Cast(cast_words([CASTS, share, (right * 1024) as u32, 0]).expect("a cast")))
+    Op::Colour(Colour::Cast(cast_words([CASTS, share, (right * 1024) as u32, 0, 0]).expect("a cast")))
 }
 
 fn matte(cuts: u32) -> Op<'static> {
