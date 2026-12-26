@@ -97,6 +97,8 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - Un dessin déplacé ou copié pendant un enregistrement n'est plus perdu. Si le fichier entier était en train d'être réécrit, le dessin pouvait être perdu et plus aucun enregistrement n'aboutissait.
 - Un trait tracé juste après être passé à une autre image ou à un autre plan n'est plus oublié à l'enregistrement. Si vous enregistriez avant que l'écran ait suivi, le trait pouvait manquer dans le fichier, sans aucun avertissement.
 - Dessiner rapidement juste après être passé à une autre image n'interrompt plus le trait.
+- Un trait commencé à l'instant où vous passez à l'image suivante ne disparaît plus. Il est tracé sur la nouvelle image dès son premier point.
+- Sur la ligne d'un calque, la case de feuille d'exposition et le bouton de repli répondent maintenant jusqu'à leurs bords haut et bas. Avant, appuyer près du bord sélectionnait la ligne.
 - Sur un téléphone tenu à la verticale, vous pouvez maintenant fermer un projet quand plusieurs sont ouverts. Chaque ligne de la liste des projets a son bouton de fermeture.
 - L'écran ne saccade plus quand vous importez un PSD fusionné. Un PSD dont des dessins sont cachés par un masque donne aussi un fichier de projet plus petit qu'avant.
 - Quand le fichier d'un projet a disparu et que l'enregistrement échoue à la fermeture, la fenêtre reste ouverte. Elle se fermait alors que rien n'avait été enregistré.
