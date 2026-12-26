@@ -95,6 +95,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 ## Fixed
 
 - A drawing you move or copy while a save is running is no longer lost. If that save was writing the whole file anew, the drawing could be lost, and no save after it went through.
+- A stroke drawn right after you move to another frame or cut is no longer left out of a save. If you saved before the screen had caught up, the stroke could be missing from the file, with nothing said.
 - When a project's file has gone missing and saving on the way out fails, the window stays open. It used to close even though nothing had been saved.
 - In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could as a save began, and a little after one, while the sync app was reading the project file.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
