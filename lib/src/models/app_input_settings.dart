@@ -35,6 +35,7 @@ class AppInputSettings {
   const AppInputSettings({
     this.tabletService = TabletService.standard,
     this.pressureCurve = BrushPressureCurve.linear,
+    this.curvesFastStrokes = false,
     this.canvasRightClick = const CanvasPointerMapping(
       action: CanvasPointerAction.eyedropper,
     ),
@@ -307,6 +308,17 @@ class AppInputSettings {
   /// ↩️It was one exponent — output = input^gamma — on a soft↔hard bar.
   final BrushPressureCurve pressureCurve;
 
+  /// Whether a stroke's line is curved the way the hand turns where its
+  /// points stand far apart (`StrokeBends`), read as each stroke begins.
+  ///
+  /// 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」, 「기본끔」 — chosen by
+  /// drawing with it and without, off a switch in the debug window that the
+  /// next launch forgot.
+  ///
+  /// ⛔NOT the stabilizer: that one steadies a hand that trembles, a brush's
+  /// own (`BrushCorrection`); this moves no point the pen gave.
+  final bool curvesFastStrokes;
+
   /// The pen SPEED that reads as 100% input, in canvas pixels per second.
   ///
   /// A brush with a 速度 curve asks "how fast is the pen moving, as 0..1",
@@ -358,6 +370,7 @@ class AppInputSettings {
   AppInputSettings copyWith({
     TabletService? tabletService,
     BrushPressureCurve? pressureCurve,
+    bool? curvesFastStrokes,
     CanvasPointerMapping? canvasRightClick,
     CanvasPointerMapping? canvasWheelClick,
     CanvasPointerMapping? canvasPenTail,
@@ -381,6 +394,7 @@ class AppInputSettings {
   }) => AppInputSettings(
     tabletService: tabletService ?? this.tabletService,
     pressureCurve: pressureCurve ?? this.pressureCurve,
+    curvesFastStrokes: curvesFastStrokes ?? this.curvesFastStrokes,
     canvasRightClick: canvasRightClick ?? this.canvasRightClick,
     canvasWheelClick: canvasWheelClick ?? this.canvasWheelClick,
     canvasPenTail: canvasPenTail ?? this.canvasPenTail,
@@ -413,6 +427,7 @@ class AppInputSettings {
   Map<String, dynamic> toJson() => {
     'tabletService': tabletService.name,
     'pressureCurve': pressureCurve.toJson(),
+    'curvesFastStrokes': curvesFastStrokes,
     'canvasRightClick': canvasRightClick.toJson(),
     'canvasWheelClick': canvasWheelClick.toJson(),
     'canvasPenTail': canvasPenTail.toJson(),
@@ -435,33 +450,6 @@ class AppInputSettings {
     'penTrials': penTrials.toJson(),
   };
 
-  static List<double> _doubleList(Object? json, List<double> fallback) {
-    if (json is! List) {
-      return fallback;
-    }
-    final values = <double>[
-      for (final entry in json)
-        if (entry is num) entry.toDouble(),
-    ];
-    return values.isEmpty ? fallback : values;
-  }
-
-  /// PEN-15: a stored list that still matches a PREVIOUS default swaps to
-  /// the current default — expanded defaults reach existing settings
-  /// files while genuinely customized lists persist untouched.
-  static List<double> _upgradedList(
-    List<double> stored, {
-    required List<List<double>> legacyDefaults,
-    required List<double> current,
-  }) {
-    for (final legacy in legacyDefaults) {
-      if (listEquals(stored, legacy)) {
-        return current;
-      }
-    }
-    return stored;
-  }
-
   /// The rack a settings file holds, as it was left — an empty one
   /// included: only a file that holds no rack reads as the one the app
   /// starts with. A size at nothing or below it, or no number at all, is a
@@ -474,14 +462,6 @@ class AppInputSettings {
     _ => defaultToolSizes,
   };
 
-  /// The zoom's lock a settings file holds: one at nothing, or below it, is
-  /// a file somebody edited by hand, and no lock.
-  static double? _zoomCeilingFrom(Object? stored) => switch (stored) {
-    final num percent when percent > 0 && percent.isFinite =>
-      percent.toDouble(),
-    _ => null,
-  };
-
   static AppInputSettings fromJson(
     Map<String, dynamic> json,
   ) => AppInputSettings(
@@ -491,6 +471,7 @@ class AppInputSettings {
     pressureCurve: json['pressureCurve'] == null
         ? BrushPressureCurve.linear
         : BrushPressureCurve.fromJson(json['pressureCurve']),
+    curvesFastStrokes: json['curvesFastStrokes'] as bool? ?? false,
     canvasRightClick: CanvasPointerMapping.fromJson(
       json['canvasRightClick'],
       fallback: const CanvasPointerMapping(
@@ -546,6 +527,7 @@ class AppInputSettings {
       other is AppInputSettings &&
       other.tabletService == tabletService &&
       other.pressureCurve == pressureCurve &&
+      other.curvesFastStrokes == curvesFastStrokes &&
       other.canvasRightClick == canvasRightClick &&
       other.canvasWheelClick == canvasWheelClick &&
       other.canvasPenTail == canvasPenTail &&
@@ -571,6 +553,7 @@ class AppInputSettings {
   int get hashCode => Object.hashAll([
     tabletService,
     pressureCurve,
+    curvesFastStrokes,
     canvasRightClick,
     canvasWheelClick,
     canvasPenTail,
@@ -593,6 +576,42 @@ class AppInputSettings {
     penTrials,
   ]);
 }
+
+/// The numbers a settings file lists, or [fallback] where it lists none.
+List<double> _doubleList(Object? json, List<double> fallback) {
+  if (json is! List) {
+    return fallback;
+  }
+  final values = <double>[
+    for (final entry in json)
+      if (entry is num) entry.toDouble(),
+  ];
+  return values.isEmpty ? fallback : values;
+}
+
+/// PEN-15: a stored list that still matches a PREVIOUS default swaps to
+/// the current default — expanded defaults reach existing settings
+/// files while genuinely customized lists persist untouched.
+List<double> _upgradedList(
+  List<double> stored, {
+  required List<List<double>> legacyDefaults,
+  required List<double> current,
+}) {
+  for (final legacy in legacyDefaults) {
+    if (listEquals(stored, legacy)) {
+      return current;
+    }
+  }
+  return stored;
+}
+
+/// The zoom's lock a settings file holds: one at nothing, or below it, is
+/// a file somebody edited by hand, and no lock.
+double? _zoomCeilingFrom(Object? stored) => switch (stored) {
+  final num percent when percent > 0 && percent.isFinite =>
+    percent.toDouble(),
+  _ => null,
+};
 
 /// The tablet backend choice (PEN-2). CSP's '사용할 태블릿 서비스'
 /// analogue: standard = the OS pointer path ('Tablet PC'), wintab = the

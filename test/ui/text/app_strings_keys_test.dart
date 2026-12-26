@@ -312,6 +312,7 @@ void main() {
     'cameraRatioCurrent': (s) => s.cameraRatioCurrent,
     'commonResize': (s) => s.commonResize,
     'inputPressureCurve': (s) => s.inputPressureCurve,
+    'inputCurveFastStrokes': (s) => s.inputCurveFastStrokes,
     'inputCanvasHeading': (s) => s.inputCanvasHeading,
     'inputRightClick': (s) => s.inputRightClick,
     'inputWheelClick': (s) => s.inputWheelClick,

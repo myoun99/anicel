@@ -796,6 +796,7 @@ enum AppStrings {
 
   // --- Input settings ---
   String get inputPressureCurve => _s('inputPressureCurve');
+  String get inputCurveFastStrokes => _s('inputCurveFastStrokes');
   String get inputCanvasHeading => _s('inputCanvasHeading');
   String get inputRightClick => _s('inputRightClick');
   String get inputWheelClick => _s('inputWheelClick');
@@ -3430,6 +3431,7 @@ enum AppStrings {
     'cameraRatioCurrent': 'Current',
     'commonResize': 'Resize',
     'inputPressureCurve': 'Pen pressure response',
+    'inputCurveFastStrokes': 'Curve fast strokes',
     'inputCanvasHeading': 'Canvas',
     'inputRightClick': 'Right click / pen side button',
     'inputWheelClick': 'Wheel click / pen upper button',
@@ -5520,6 +5522,7 @@ enum AppStrings {
     'cameraRatioCurrent': '今の比率',
     'commonResize': 'サイズ変更',
     'inputPressureCurve': '筆圧カーブ',
+    'inputCurveFastStrokes': '速い線を曲線でつなぐ',
     'inputCanvasHeading': 'カンバス',
     'inputRightClick': '右クリック / ペンのサイドボタン',
     'inputWheelClick': 'ホイールクリック / ペンの上ボタン',
@@ -8534,6 +8537,7 @@ enum AppStrings {
     'cameraRatioCurrent': '지금 비율',
     'commonResize': '크기 변경',
     'inputPressureCurve': '필압 곡선',
+    'inputCurveFastStrokes': '빠른 획을 곡선으로 잇기',
     'inputCanvasHeading': '캔버스',
     'inputRightClick': '우클릭 / 펜 사이드 버튼',
     'inputWheelClick': '휠 클릭 / 펜 위쪽 버튼',
@@ -11586,6 +11590,7 @@ enum AppStrings {
     'cameraRatioCurrent': 'Actuel',
     'commonResize': 'Redimensionner',
     'inputPressureCurve': 'Réponse à la pression',
+    'inputCurveFastStrokes': 'Courber les traits rapides',
     'inputCanvasHeading': 'Canevas',
     'inputRightClick': 'Clic droit / bouton latéral du stylet',
     'inputWheelClick': 'Clic molette / bouton supérieur du stylet',
@@ -14844,6 +14849,7 @@ enum AppStrings {
     'cameraRatioCurrent': '当前比例',
     'commonResize': '调整尺寸',
     'inputPressureCurve': '压感曲线',
+    'inputCurveFastStrokes': '快速笔画用曲线连接',
     'inputCanvasHeading': '画布',
     'inputRightClick': '右键 / 笔侧键',
     'inputWheelClick': '滚轮点击 / 笔上键',
@@ -17749,6 +17755,7 @@ enum AppStrings {
     'cameraRatioCurrent': '目前比例',
     'commonResize': '調整尺寸',
     'inputPressureCurve': '筆壓曲線',
+    'inputCurveFastStrokes': '快速筆畫用曲線連接',
     'inputCanvasHeading': '畫布',
     'inputRightClick': '右鍵 / 筆側鍵',
     'inputWheelClick': '滾輪點按 / 筆上鍵',

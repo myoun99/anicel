@@ -88,6 +88,15 @@ void main() {
     expect(CursorHand.right.mirrors, isFalse);
   });
 
+  // 🗣️F-749-Q1 (유저 2026-12-26): 「기본끔」 — and in a file written before
+  // the switch was there.
+  test('a fast stroke is curved only once somebody says so', () {
+    expect(const AppInputSettings().curvesFastStrokes, isFalse);
+    final before = const AppInputSettings().toJson()
+      ..remove('curvesFastStrokes');
+    expect(AppInputSettings.fromJson(before).curvesFastStrokes, isFalse);
+  });
+
   // 🗣️I-61-Q3 (유저 2026-10-14): 「기본값은 off」 — and a file written before
   // the switch was there reads it off too.
   test('a finger resting is no stroke\'s Shift until the switch says so', () {
@@ -506,6 +515,9 @@ void main() {
     // disagree. Adding a field without adding it to `==` fails HERE.
     const base = AppInputSettings();
     final flipped = <String, AppInputSettings>{
+      'curvesFastStrokes': base.copyWith(
+        curvesFastStrokes: !base.curvesFastStrokes,
+      ),
       'extraFingerModifier': base.copyWith(
         extraFingerModifier: !base.extraFingerModifier,
       ),

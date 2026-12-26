@@ -1,21 +1,21 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
-import 'package:anicel/src/ui/debug/measurement_mode.dart';
 
 import '../../helpers/a_pen_on_the_canvas.dart';
 
 /// F-749 (유저 2026-12-25): a pen's line bent between points far apart,
-/// behind the debug window's switch — and it ends where the pen is, bent or
-/// not.
+/// where the settings say so (-Q1, 12-26) — and it ends where the pen is,
+/// bent or not.
 void main() {
   setUp(CanvasTouchContacts.reset);
   tearDown(() {
     CanvasTouchContacts.reset();
-    MeasurementMode.reset();
+    AppInput.settings.value = AppInputSettings.testCorpusBaseline;
   });
 
   const middle = Offset(100, 100);
@@ -27,12 +27,15 @@ void main() {
       middle + Offset.fromDirection(i * 20 * math.pi / 180, radius),
   ];
 
+  void bends(bool bent) => AppInput.settings.value = AppInput.settings.value
+      .copyWith(curvesFastStrokes: bent);
+
   Future<({List<BrushDab> beforeLift, List<BrushDab> committed})> draw(
     WidgetTester tester, {
     required bool bent,
     double? stabilization,
   }) {
-    MeasurementMode.bentStrokes.value = bent;
+    bends(bent);
     return drawWithPen(
       tester,
       hand,
@@ -65,7 +68,7 @@ void main() {
   testWidgets('seen small, the same circle is of points near one another', (
     tester,
   ) async {
-    MeasurementMode.bentStrokes.value = true;
+    bends(true);
     final small = await drawWithPen(
       tester,
       hand,
