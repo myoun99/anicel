@@ -1,5 +1,6 @@
 package com.myoun.anicel
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import io.flutter.embedding.engine.FlutterEngine
@@ -62,6 +63,10 @@ internal object OsInput {
                 "flags" to event.flags,
                 "source" to event.source,
                 "t" to event.eventTime,
+                // The stamp the engine gives the app's own event of it
+                // (AndroidTouchProcessor), and now, on that clock.
+                "stamp" to event.eventTime * 1000,
+                "handed" to SystemClock.uptimeMillis() * 1000,
                 "x" to event.getX(p).toDouble(),
                 "y" to event.getY(p).toDouble(),
             ),

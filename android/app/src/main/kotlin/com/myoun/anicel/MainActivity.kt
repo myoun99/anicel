@@ -17,6 +17,7 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.system.ErrnoException
 import android.system.Os
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -338,6 +339,22 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // A pen over the glass handed on as soon as Android has it, where the
+        // app says so (lib/src/native/hover_at_once.dart).
+        //
+        // UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "anicel/hover_at_once",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "turn" -> {
+                    handHoverOnAtOnce(call.arguments == true)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         osClipboard =
             OsClipboardWire(
                 applicationContext,
@@ -356,6 +373,18 @@ class MainActivity : FlutterActivity() {
         return mapOf(
             "delay" to ViewConfiguration.getKeyRepeatTimeout(),
             "interval" to ViewConfiguration.getKeyRepeatDelay(),
+        )
+    }
+
+    // Of every pointer: the call is of a class of devices, and a pen's is a
+    // mouse's and a finger's too. A finger's is handed over at once already,
+    // from its press on (FlutterView's own ask).
+    private fun handHoverOnAtOnce(on: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return
+        }
+        findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)?.requestUnbufferedDispatch(
+            if (on) InputDevice.SOURCE_CLASS_POINTER else InputDevice.SOURCE_CLASS_NONE,
         )
     }
 

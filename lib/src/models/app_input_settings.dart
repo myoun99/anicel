@@ -350,7 +350,7 @@ class AppInputSettings {
   /// pointer's kind has to ask this again. OFF by default.
   final bool touchIgnored;
 
-  /// What is tried of the pen on 유저's own machine alone ([PenTrials.here]).
+  /// What is tried of the pen, each where it is to be had ([PenTrial.here]).
   final PenTrials penTrials;
 
   static const Object _unset = Object();

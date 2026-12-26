@@ -11,6 +11,8 @@ import 'package:anicel/src/models/pen_trials.dart';
 import 'package:anicel/src/ui/debug/input_inspector.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 
+import '../../helpers/app_icon_button_probe.dart';
+
 /// The debug window is ONE switch (유저 2026-11-24,
 /// one-debug-window-shows-everything Q2): what is worth pinning is that it
 /// stays OFF unless asked for — a window left on ships the instruments
@@ -121,51 +123,57 @@ void main() {
   // Cards a-real-pens-line-trails-more-than-a-mouses and
   // the-brush-cursor-stands-at-a-strokes-first-point: in the builds made on
   // this machine, and where drivers say a pen late and Windows holds its
-  // cursor.
-  testWidgets("whether a pen's line goes by its tablet's own reports, and "
-      "whether the cursor goes along with it, are the debug window's head's "
-      "to throw on Windows, kept with the input's settings", (tester) async {
+  // cursor. Card every-platforms-pen-is-read-as-near-to-the-tablet-as-it-
+  // lets-us: where Android holds a pen over the glass.
+  testWidgets('what is tried of the pen, each where it is to be had, is the '
+      "debug window's head's to throw, kept with the input's settings", (
+    tester,
+  ) async {
     addTearDown(
       () => AppInput.settings.value = AppInputSettings.testCorpusBaseline,
     );
     MeasurementMode.debugWindow.value = true;
     await tester.pumpWidget(const AnicelApp());
     await tester.pump();
-    final reports = find.byKey(
-      const ValueKey<String>('debug-window-pen-by-its-reports'),
+    Finder button(PenTrial trial) => find.byKey(
+      ValueKey<String>('debug-window-pen-trial-${trial.name}'),
     );
-    final cursor = find.byKey(
-      const ValueKey<String>('debug-window-cursor-along-pen'),
-    );
-    if (defaultTargetPlatform != TargetPlatform.windows) {
-      expect(reports, findsNothing);
-      expect(cursor, findsNothing);
-      return;
-    }
+    final had = [
+      for (final trial in PenTrial.values)
+        if (button(trial).evaluate().isNotEmpty) trial,
+    ];
+    expect(had, switch (defaultTargetPlatform) {
+      TargetPlatform.windows => [PenTrial.byItsReports, PenTrial.cursorAlong],
+      TargetPlatform.android => [PenTrial.hoverAtOnce],
+      _ => <PenTrial>[],
+    });
     final settings = AppInput.settings;
     final off = settings.value;
     expect(off.penTrials, const PenTrials());
-    AppInputSettings under(PenTrials trials) => off.copyWith(penTrials: trials);
-    Future<void> press(Finder button) async {
-      await tester.tap(button);
+    // Each thrown by its own, on and then off.
+    final thrown = <PenTrial>{};
+    for (final (press, on) in [
+      for (final trial in had) (trial, true),
+      for (final trial in had) (trial, false),
+    ]) {
+      await tester.tap(button(press));
       await tester.pump();
+      on ? thrown.add(press) : thrown.remove(press);
+      expect(
+        settings.value,
+        off.copyWith(penTrials: PenTrials({...thrown})),
+        reason: '$press',
+      );
+      expect(
+        tester.appIconButton(button(press)).isSelected,
+        on,
+        reason: '$press',
+      );
     }
-
-    // All four of what the two may be, each thrown by its own.
-    await press(reports);
-    expect(settings.value, under(const PenTrials(byItsReports: true)));
-    await press(cursor);
-    expect(
-      settings.value,
-      under(const PenTrials(byItsReports: true, cursorAlong: true)),
-    );
-    await press(reports);
-    expect(settings.value, under(const PenTrials(cursorAlong: true)));
-    await press(cursor);
-    expect(settings.value, off);
   }, variant: const TargetPlatformVariant({
     TargetPlatform.windows,
     TargetPlatform.android,
+    TargetPlatform.iOS,
   }));
 
   // The composite's variant is none in every build till the debug window's

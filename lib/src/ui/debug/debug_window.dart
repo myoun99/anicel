@@ -419,47 +419,10 @@ class _Head extends StatelessWidget {
                 icon: const Icon(Icons.flip_to_back),
               ),
             ),
-            // And whether a pen's line goes by its tablet's own reports (유저
-            // 2026-12-26, 「뭐든 극한으로해서」): kept between runs as well, and
-            // here in the builds made on this machine alone.
-            if (PenTrials.here())
-              ValueListenableBuilder<AppInputSettings>(
-                valueListenable: AppInput.settings,
-                builder: (context, settings, _) => AppIconButton(
-                  keyValue: 'debug-window-pen-by-its-reports',
-                  tooltip: "Pen by the Tablet's Own Reports",
-                  size: AppIconButtonSize.micro,
-                  isSelected: settings.penTrials.byItsReports,
-                  onPressed: () => DebugWindow.appSettings?.setInputSettings(
-                    settings.copyWith(
-                      penTrials: settings.penTrials.copyWith(
-                        byItsReports: !settings.penTrials.byItsReports,
-                      ),
-                    ),
-                  ),
-                  icon: const Icon(Icons.sensors),
-                ),
-              ),
-            // And whether the cursor goes along with a pen from its first
-            // point on, had where that one is.
-            if (PenTrials.here())
-              ValueListenableBuilder<AppInputSettings>(
-                valueListenable: AppInput.settings,
-                builder: (context, settings, _) => AppIconButton(
-                  keyValue: 'debug-window-cursor-along-pen',
-                  tooltip: 'Cursor Along with the Pen',
-                  size: AppIconButtonSize.micro,
-                  isSelected: settings.penTrials.cursorAlong,
-                  onPressed: () => DebugWindow.appSettings?.setInputSettings(
-                    settings.copyWith(
-                      penTrials: settings.penTrials.copyWith(
-                        cursorAlong: !settings.penTrials.cursorAlong,
-                      ),
-                    ),
-                  ),
-                  icon: const Icon(Icons.near_me),
-                ),
-              ),
+            // And what is tried of the pen, each where it is to be had (유저
+            // 2026-12-26, 「뭐든 극한으로해서」): kept between runs as well.
+            for (final trial in PenTrial.values)
+              if (trial.here()) _PenTrialButton(trial),
             AppIconButton(
               keyValue: 'debug-window-close',
               tooltip: 'Close',
@@ -469,6 +432,44 @@ class _Head extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Throws one of what is tried of the pen, by itself.
+class _PenTrialButton extends StatelessWidget {
+  const _PenTrialButton(this._trial);
+
+  final PenTrial _trial;
+
+  @override
+  Widget build(BuildContext context) {
+    final (:tooltip, :icon) = switch (_trial) {
+      PenTrial.byItsReports => (
+        tooltip: "Pen by the Tablet's Own Reports",
+        icon: Icons.sensors,
+      ),
+      PenTrial.cursorAlong => (
+        tooltip: 'Cursor Along with the Pen',
+        icon: Icons.near_me,
+      ),
+      PenTrial.hoverAtOnce => (
+        tooltip: 'Pen over the Glass at Once',
+        icon: Icons.bolt,
+      ),
+    };
+    return ValueListenableBuilder<AppInputSettings>(
+      valueListenable: AppInput.settings,
+      builder: (context, settings, _) => AppIconButton(
+        keyValue: 'debug-window-pen-trial-${_trial.name}',
+        tooltip: tooltip,
+        size: AppIconButtonSize.micro,
+        isSelected: settings.penTrials.thrown.contains(_trial),
+        onPressed: () => DebugWindow.appSettings?.setInputSettings(
+          settings.copyWith(penTrials: settings.penTrials.turned(_trial)),
+        ),
+        icon: Icon(icon),
       ),
     );
   }
