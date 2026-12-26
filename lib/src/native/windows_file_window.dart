@@ -83,28 +83,35 @@ final class WindowsFileWindow extends FileSelectorPlatform {
     List<XTypeGroup>? acceptedTypeGroups,
     String? initialDirectory,
     String? confirmButtonText,
-  }) async {
-    final picked = await _pick(
-      _Kind.file,
-      groups: acceptedTypeGroups,
-      folder: initialDirectory,
-      button: confirmButtonText,
-    );
-    return picked.paths.isEmpty ? null : XFile(picked.paths.first);
-  }
+  }) async => (await _files(
+    false,
+    acceptedTypeGroups,
+    initialDirectory,
+    confirmButtonText,
+  )).firstOrNull;
 
   @override
   Future<List<XFile>> openFiles({
     List<XTypeGroup>? acceptedTypeGroups,
     String? initialDirectory,
     String? confirmButtonText,
-  }) async {
+  }) => _files(true, acceptedTypeGroups, initialDirectory, confirmButtonText);
+
+  static Future<List<XFile>> _files(
+    bool many,
+    List<XTypeGroup>? groups,
+    String? folder,
+    String? button,
+  ) async {
+    final options = FileDialogOptions(
+      initialDirectory: folder,
+      confirmButtonText: button,
+    );
     final picked = await _pick(
       _Kind.file,
-      many: true,
-      groups: acceptedTypeGroups,
-      folder: initialDirectory,
-      button: confirmButtonText,
+      options,
+      many: many,
+      groups: groups,
     );
     return [for (final path in picked.paths) XFile(path)];
   }
@@ -116,10 +123,8 @@ final class WindowsFileWindow extends FileSelectorPlatform {
   }) async {
     final picked = await _pick(
       _Kind.place,
+      options,
       groups: acceptedTypeGroups,
-      folder: options.initialDirectory,
-      name: options.suggestedName,
-      button: options.confirmButtonText,
     );
     return picked.paths.isEmpty
         ? null
@@ -134,29 +139,18 @@ final class WindowsFileWindow extends FileSelectorPlatform {
   @override
   Future<String?> getDirectoryPathWithOptions(
     FileDialogOptions options,
-  ) async => (await _pick(
-    _Kind.folder,
-    folder: options.initialDirectory,
-    button: options.confirmButtonText,
-  )).paths.firstOrNull;
+  ) async => (await _pick(_Kind.folder, options)).paths.firstOrNull;
 
   @override
   Future<List<String>> getDirectoryPathsWithOptions(
     FileDialogOptions options,
-  ) async => (await _pick(
-    _Kind.folder,
-    many: true,
-    folder: options.initialDirectory,
-    button: options.confirmButtonText,
-  )).paths;
+  ) async => (await _pick(_Kind.folder, options, many: true)).paths;
 
   static Future<_Picked> _pick(
-    _Kind kind, {
+    _Kind kind,
+    FileDialogOptions options, {
     bool many = false,
     List<XTypeGroup>? groups,
-    String? folder,
-    String? name,
-    String? button,
   }) async {
     final filters = filterWords(groups ?? const []);
     final window = using((arena) {
@@ -165,9 +159,11 @@ final class WindowsFileWindow extends FileSelectorPlatform {
       final ask = arena<_Ask>()
         ..ref.kind = kind.index
         ..ref.many = many ? 1 : 0
-        ..ref.folder = word(folder)
-        ..ref.name = word(name)
-        ..ref.button = word(button)
+        ..ref.folder = word(options.initialDirectory)
+        ..ref.name = word(
+          options is SaveDialogOptions ? options.suggestedName : null,
+        )
+        ..ref.button = word(options.confirmButtonText)
         ..ref.filters = word(filters.join('\x00'))
         ..ref.filterCount = filters.length ~/ 2;
       return _open(ask).address;
