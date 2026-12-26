@@ -62,7 +62,7 @@ class StripPill extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: ShapeDecoration(
       color: StripGround.worn.pill,
-      shape: AppShapes.pill(),
+      shape: AppShapes.pill,
     ),
     child: StillRaster(
       debugLabel: debugLabel,

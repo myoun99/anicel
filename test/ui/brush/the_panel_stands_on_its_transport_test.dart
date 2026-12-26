@@ -109,8 +109,8 @@ void main() {
   }
 
   group('docked', () {
-    testWidgets('the transport is a band along the bottom, ruled off, and '
-        'the lanes stand on it', (tester) async {
+    testWidgets('the transport is a band along the bottom, as tall as its '
+        'rows, and the lanes stand on it', (tester) async {
       await mount(tester, harness(onFloor: false));
       final panel = rectOf(tester, 'canvas-editor-panel-shell');
       final band = rectOf(tester, 'canvas-transport');
@@ -121,7 +121,7 @@ void main() {
       expect(band.bottom, panel.bottom);
       expect(probe.height, bandHeight, reason: 'the band\'s own height');
       expect(probe.bottom, panel.bottom);
-      expect(band.top, probe.top - 1, reason: 'one rule over the rows');
+      expect(band.top, probe.top, reason: 'no line over the rows (F-750)');
 
       expect(
         rectOf(tester, 'canvas-panbar-horizontal'),
@@ -174,7 +174,7 @@ void main() {
         (onChanged) => harness(onFloor: false, onViewportChanged: onChanged),
       );
       final pill = pillBandOf(tester);
-      const under = lane + bandHeight + 1;
+      const under = lane + bandHeight;
       expect(centre.dx, closeTo((panelSize.width - lane) / 2, 0.5));
       expect(
         centre.dy,

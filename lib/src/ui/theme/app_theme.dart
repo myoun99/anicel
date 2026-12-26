@@ -425,15 +425,10 @@ abstract final class AppShapes {
 
   /// A STRIP'S PILL (`StripPill`): its ends are half circles, round the
   /// circles that stand in them ([iconButton]).
-  ///
-  /// A rounded rectangle, whose side the framework draws as a ring of fills
-  /// ([SuperellipseFace]'s doc has the measure) — a stadium's is a stroke.
-  static RoundedRectangleBorder pill({BorderSide side = BorderSide.none}) =>
-      RoundedRectangleBorder(
-        // Longer than any pill is thick: held to half of that.
-        borderRadius: const BorderRadius.all(Radius.circular(999)),
-        side: side,
-      );
+  static const RoundedRectangleBorder pill = RoundedRectangleBorder(
+    // Longer than any pill is thick: held to half of that.
+    borderRadius: BorderRadius.all(Radius.circular(999)),
+  );
 
   /// The shape of a container with an absolute [radius] — one of
   /// [windowRadius], [wellRadius] or [floatingPanelRadius].
