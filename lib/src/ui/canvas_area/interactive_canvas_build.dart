@@ -268,7 +268,7 @@ class _InteractiveCanvasBuild {
   }) {
     return (
       drawnOn: _drawnOn,
-      row: rowSaysNow(session),
+
       handedDown: handedDown,
       camera: (isCameraLayerActive, showCameraOverlay, _cameraOverlayVisible),
       runs: (_isPlaybackActive, _canvasPlays, _inGap),

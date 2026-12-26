@@ -224,9 +224,10 @@ void main() {
     expect(inkOf(session, cels[0]), isNot(same(went)));
   });
 
-  // The cel is the one stood on; where it lies is not.
+  // The cel is the one stood on; where it lies is not. A stroke still down as
+  // the frame is built lies where that has it.
   testWidgets('🚨right behind a step along a drawing that moves it lies where '
-      'the drawing has come', (tester) async {
+      'the drawing has come, up again before the frame', (tester) async {
     final (:session, :cels) = await twoDrawn(tester);
     final row = session.activeLayerId!;
     session.selectFrameIndex(1);
@@ -243,7 +244,8 @@ void main() {
     session.edgeDrag
       ..updateExposureEdgeDrag(3)
       ..endExposureEdgeDrag();
-    for (final (frame, place) in [(1, '320, 180'), (3, '120, 60')]) {
+    // Neither where it lies unmoved, which no pose says.
+    for (final (frame, place) in [(1, '300, 170'), (3, '120, 60')]) {
       session.laneVerbs.setLaneValueAt(
         row,
         'position',
@@ -272,7 +274,7 @@ void main() {
           await theMoveLands(tester, session);
           await tester.pumpAndSettle();
         }
-      });
+      }, overBeforeTheFrame: true);
       expect(celStoodOn(session), cels[1], reason: 'premise: one cel');
       final drawn = inkOf(session, cels[1])!;
       expect(drawn, isNot(same(was)));
@@ -284,6 +286,37 @@ void main() {
 
     final there = await strokeOnFrameThree(settled: true);
     expect(await strokeOnFrameThree(settled: false), there);
+  });
+
+  // A press on a frame with nothing on it makes its cel and draws once that
+  // is built, so none of these is drawn wrong; what else a press takes hold
+  // of is as it was built.
+  testWidgets('🚨a canvas is not laid out for a cut or a row\'s eye till it is '
+      'built for it, though no cel tells', (tester) async {
+    final (:session, cels: _) = await twoDrawn(tester);
+    final duration = session.requireActiveCut.duration;
+    session.cutVerbs.createCut();
+    session.selectGlobalFrame(6);
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+    final row = session.activeLayerId!;
+    void eye() => session.layerSwitches.toggleLayerVisibility(row);
+
+    for (final (where, stand) in <(String, VoidCallback)>[
+      ('its eye shut', eye),
+      ('its eye open', eye),
+      ('the other cut', () => session.selectGlobalFrame(duration + 6)),
+    ]) {
+      expect(session.editingCanvas.activeBrushEditorSelection, isNull);
+      final canvas = canvasOf(tester).standing!;
+      expect(canvas.isLaidOut(), isTrue, reason: 'premise: $where');
+      stand();
+      expect(session.standsWithItsPicture.waitsFor.value, isNull);
+      expect(canvas.isLaidOut(), isFalse, reason: where);
+      await tester.pumpAndSettle();
+      expect(canvasOf(tester).standing!.isLaidOut(), isTrue, reason: where);
+    }
+    expect(session.editingCanvas.activeBrushEditorSelection, isNull);
   });
 
   testWidgets('🚨right behind a step onto a row that takes no stroke it draws '
@@ -434,7 +467,10 @@ void main() {
       expect(playback.isActive, isTrue, reason: 'premise');
       expect(canvasOf(tester).standing!.isLaidOut(), isTrue, reason: '$frame');
     }
+    // And no move waits for it: it shows no frame the playhead stands on.
+    session.playbackRig.framePictures.store.letGoUnpinnedWhere((_) => true);
     playback.stop();
+    expect(session.standsWithItsPicture.waitsFor.value, isNull);
     await theMoveLands(tester, session);
     await tester.pumpAndSettle();
   });
