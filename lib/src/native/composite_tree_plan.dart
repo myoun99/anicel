@@ -59,6 +59,7 @@ import '../services/composite_effect_paint.dart'
         PaintedShift,
         PaintedTables,
         PaintedTaken,
+        PaintedThrown,
         PaintedUnmult,
         PaintedWipe,
         PaperEdgeEffect,
@@ -1118,7 +1119,7 @@ class _TreePlan {
     Object? source,
   }) {
     final steps = handed.steps;
-    final carried = paintedEffectsOf(steps.finalEffects);
+    final carried = paintedEffectsOf(steps.finalEffects, paper: paper);
     final colour = _laidThrough(carried);
     final pastColour = carried.length - (colour == null ? 0 : 1);
     if (_withoutAChain(
@@ -1202,7 +1203,7 @@ class _TreePlan {
             ),
           );
       }
-      paint(paintedEffectsOf(step.then));
+      paint(paintedEffectsOf(step.then, paper: paper));
     }
     paint(carried);
     return ops;
@@ -1308,11 +1309,10 @@ class _TreePlan {
     ),
     PaintedBright(:final words) => (chain) =>
         plan.chainColour(chain, GpuColourLaw.bright, words),
-    PaintedCast(:final shadow) => (chain) => plan.chainColour(
-      chain,
-      GpuColourLaw.cast,
-      [shadow.colour, shadow.share, shadow.right, shadow.down],
-    ),
+    PaintedCast(:final cast) => (chain) =>
+        plan.chainColour(chain, GpuColourLaw.cast, cast.words),
+    PaintedThrown(:final law) => (chain) =>
+        plan.chainColour(chain, GpuColourLaw.placed, law.words),
     PaintedRound(:final law) => (chain) => plan.chainColour(
       chain,
       _roundLaw(law.kind),

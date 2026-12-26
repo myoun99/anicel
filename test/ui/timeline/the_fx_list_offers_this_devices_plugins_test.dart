@@ -359,7 +359,10 @@ void main() {
           'add-effect-simpleChoker',
         ],
         'fx-category-noiseAndGrain': ['add-effect-median', 'add-effect-noise'],
-        'fx-category-perspective': ['add-effect-dropShadow'],
+        'fx-category-perspective': [
+          'add-effect-dropShadow',
+          'add-effect-radialShadow',
+        ],
         'fx-category-stylize': [
           'add-effect-colorEmboss',
           'add-effect-emboss',

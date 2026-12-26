@@ -1026,7 +1026,7 @@ void main() {
       ..chainColour(closeChain, GpuColourLaw.noise, const [90, 20000, 1])
       // What it casts, up and to the right, and it over that.
       ..chainColour(closeChain, GpuColourLaw.cast, const [
-        0x204060, 50000, 7300, -5000, //
+        0x204060, 50000, 7300, -5000, 2000, //
       ])
       ..chainLays(closeChain, GpuLaysLaw.over, const [], back: 1)
       // The grain as opaque as what the two make.

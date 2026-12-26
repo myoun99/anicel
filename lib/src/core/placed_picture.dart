@@ -1,6 +1,6 @@
 /// A WHOLE PICTURE LAID ELSEWHERE BY ONE MAP — fx Offset, Mirror, Corner Pin
-/// and Magnify —, as the numbers the engine's kernel takes
-/// (rust/src/kernels/effects/blur/placed.wgsl).
+/// and Magnify, and what a Radial Shadow throws —, as the numbers the
+/// engine's kernel takes (rust/src/kernels/effects/blur/placed.wgsl).
 ///
 /// Each reads a pixel by where its middle lies, so a picture mirrored about
 /// its paper's middle is itself turned over, and one pinned at the paper's
@@ -143,16 +143,8 @@ final class PlacedPicture implements PlaceLaw {
       lays: wholePixelsOver(
         Rect.fromLTRB(x - reach, y - reach, x + reach, y + reach),
       ).intersect(widestPasteboardOf(paper)),
-      back: PlaneMap([
-        1 / times, 0, x - x / times, //
-        0, 1 / times, y - y / times, //
-        0, 0, 1,
-      ]),
-      forth: PlaneMap([
-        times, 0, x - x * times, //
-        0, times, y - y * times, //
-        0, 0, 1,
-      ]),
+      back: _nearer((x, y), 1 / times),
+      forth: _nearer((x, y), times),
       point: (x, y),
       lens: (
         taken: square
@@ -163,6 +155,36 @@ final class PlacedPicture implements PlaceLaw {
       ),
     );
   }
+
+  /// fx Radial Shadow: what is cast thrown from [light], as large as it is
+  /// [far] on the way from there to where it falls, 0…1 — at all of it, what
+  /// lies at the light alone, everywhere.
+  ///
+  /// 📐A picture that stands even with what it throws on throws itself as
+  /// many times as large as that is farther from the light: a planar
+  /// projected shadow (Blinn, "Me and my (fake) shadow", 1988).
+  factory PlacedPicture.thrown(
+    Rect paper,
+    (double, double) light, {
+    required double far,
+  }) {
+    final from = _held(light);
+    final near = math.max(1 - far, 1 / _whole);
+    return PlacedPicture._(
+      paper: paper,
+      how: 0,
+      lays: widestPasteboardOf(paper),
+      back: _nearer(from, near),
+      forth: _nearer(from, 1 / near),
+    );
+  }
+
+  /// A place [times] as far from a point as it lies.
+  static PlaneMap _nearer((double, double) point, double times) => PlaneMap([
+    times, 0, point.$1 * (1 - times), //
+    0, times, point.$2 * (1 - times), //
+    0, 0, 1,
+  ]);
 
   /// How the kernel goes, its bits.
   static const int _wraps = 1;

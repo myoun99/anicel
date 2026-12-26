@@ -446,14 +446,15 @@ pub(crate) fn bright_words(named: [u32; BRIGHT_NAMED]) -> Option<Lit<BRIGHT_WORD
 }
 
 /// The words of one cast (blur/cast.wgsl's head has them).
-pub(crate) const CAST_WORDS: usize = 4;
+pub(crate) const CAST_WORDS: usize = 5;
 
 /// `words` as cast.wgsl may run them; `None` where the colour or the share
-/// is none, or it falls 65536 pixels away or farther.
+/// is none, it falls 65536 pixels away or farther, or a pixel stains more
+/// than twice the light that goes through it.
 pub(crate) fn cast_words(words: [u32; CAST_WORDS]) -> Option<[u32; CAST_WORDS]> {
-    let [colour, share, right, down] = words;
+    let [colour, share, right, down, stain] = words;
     let near = |way: u32| (way as i32).unsigned_abs() < 1 << 26;
-    (colour < 1 << 24 && share <= 65535 && near(right) && near(down)).then_some(words)
+    (colour < 1 << 24 && share <= 65535 && near(right) && near(down) && stain <= 2 << 12).then_some(words)
 }
 
 /// The words of one sharpening (blur/sharpen.wgsl): how many times what a

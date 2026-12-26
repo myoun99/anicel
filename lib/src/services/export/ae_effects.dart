@@ -140,6 +140,7 @@ AeEffect? aeEffectOf(
     EffectKind.radialBlur => kin.radialBlur(),
     EffectKind.cameraLensBlur => kin.cameraLensBlur(),
     EffectKind.dropShadow => kin.dropShadow(),
+    EffectKind.radialShadow => kin.radialShadow(),
     EffectKind.glow => kin.glow(),
     EffectKind.colorKey => kin.linearColorKey(),
     // None that After Effects has — a mask is its layer's own there
@@ -657,6 +658,20 @@ class _AeKin {
     '0004': _same('shadowDistance'),
     '0005': _same('shadowSoftness'),
     '0006': _flag('shadowOnly'),
+  });
+
+  /// Its opacity and its Color Influence are 0…1 to a script. The layer is
+  /// resized, so that no shadow ends with it, as none does here.
+  AeEffect radialShadow() => _ae('ADBE Radial Shadow', {
+    '0001': _color('shadowColor'),
+    '0002': _share('shadowOpacity'),
+    '0003': _point('lightSource'),
+    '0004': _same('projectionDistance'),
+    '0005': _same('shadowSoftness'),
+    '0006': _menu('shadowRender'),
+    '0007': _share('colorInfluence'),
+    '0008': _flag('shadowOnly'),
+    '0009': const AeChannel.still([1]),
   });
 
   AeEffect glow() => _ae('ADBE Glo2', {

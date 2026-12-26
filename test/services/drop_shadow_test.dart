@@ -17,16 +17,14 @@ void main() {
       'shadowDirection': direction,
       'shadowDistance': distance,
     });
-    return (shadow.right, shadow.down);
+    return (shadow.cast.right, shadow.cast.down);
   }
 
   test('as it is added: black at half, 5 pixels down to the right, as hard '
       'as it falls', () {
     final shadow = of(const {});
-    expect(shadow.colour, 0);
-    expect(shadow.share, 32768);
-    // 3.5355 pixels.
-    expect((shadow.right, shadow.down), (3620, 3620));
+    // 3.5355 pixels each way.
+    expect(shadow.cast.words, [0, 32768, 3620, 3620, 0]);
     expect(shadow.reach, 0);
     expect(shadow.isAlone, isFalse);
   });
@@ -37,8 +35,8 @@ void main() {
       'shadowOpacity': 100,
       'shadowOnly': 1,
     });
-    expect(shadow.colour, 0x996633);
-    expect(shadow.share, 65535);
+    expect(shadow.cast.colour, 0x996633);
+    expect(shadow.cast.share, 65535);
     expect(shadow.isAlone, isTrue);
   });
 

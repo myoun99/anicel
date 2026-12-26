@@ -123,6 +123,8 @@ void main() {
       {'wipeCompletion': 50, 'wipeSoftness': 60},
     ),
     'a picture lit by itself': (EffectKind.texturize, {}),
+    'a matte choked twice': (EffectKind.matteChoker, {'choke2': 3}),
+    'a radial shadow': (EffectKind.radialShadow, {'shadowSoftness': 9}),
 
     'a colour': (
       EffectKind.brightnessContrast,

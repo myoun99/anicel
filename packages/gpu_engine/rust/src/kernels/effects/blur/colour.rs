@@ -55,7 +55,7 @@ pub(crate) enum Colour {
     /// Grain over it (`effects::noise_words`): fx Noise.
     Noise([u32; NOISE_WORDS]),
     /// What the picture casts (`effects::cast_words`): one colour, fallen
-    /// so far away, for fx Drop Shadow to blur.
+    /// so far away, for fx Drop Shadow and Radial Shadow to blur.
     Cast([u32; CAST_WORDS]),
     /// A turn in HLS's (`effects::hls_words`): what fx Invert turns over
     /// there.
@@ -88,7 +88,8 @@ pub(crate) enum Colour {
     /// Bulge, Ripple, Wave Warp and Optics Compensation.
     Moved(Moved),
     /// The whole picture laid elsewhere by one map (`placed::placed_words`):
-    /// fx Offset, Mirror, Corner Pin and Magnify.
+    /// fx Offset, Mirror, Corner Pin and Magnify, and what a Radial Shadow
+    /// throws.
     Placed(Placed),
     /// A wall of it, smaller (`placed::tiled_words`): fx Motion Tile.
     Tiled([u32; TILED_WORDS]),
@@ -184,7 +185,7 @@ impl Colour {
                 round([*across, *down].map(|by| ((by as i32).abs() >> PART_BITS) + 1))
             }
             // Between two pixels where it falls so.
-            Self::Cast([_, _, right, down]) => {
+            Self::Cast([_, _, right, down, _]) => {
                 let [right, down] = [*right as i32, *down as i32];
                 let whole = [right, down].map(|by| by >> PART_BITS);
                 let past = [right, down].map(|by| -(-by >> PART_BITS));

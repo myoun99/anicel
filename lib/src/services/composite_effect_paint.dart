@@ -22,6 +22,7 @@ import '../core/light_band.dart';
 import '../core/moved_about.dart';
 import '../core/photo_filter.dart';
 import '../core/picture_by_rows.dart';
+import '../core/picture_cast.dart';
 import '../core/pixel_law.dart';
 import '../core/place_law.dart';
 import '../core/placed_picture.dart';
@@ -513,6 +514,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.setMatte ||
     EffectKind.texturize => _toldPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
+    EffectKind.radialShadow => _radialShadowPart(effect, paper),
     EffectKind.matteChoker => _matteChokePart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.linearWipe ||
@@ -978,7 +980,7 @@ _PaintPart _glowPart(ResolvedLayerEffect effect) {
 _PaintPart _shadowPart(ResolvedLayerEffect effect) {
   final shadow = DropShadow.of(effect);
   return _SpatialPart([
-    PaintedCast(shadow),
+    PaintedCast(shadow.cast),
     if (shadow.reach > 0)
       GaussianBlur(
         across: shadow.reach,
@@ -987,6 +989,44 @@ _PaintPart _shadowPart(ResolvedLayerEffect effect) {
       ),
     if (!shadow.isAlone)
       PaintedOver(back: shadow.reach > 0 ? 2 : 1),
+  ]);
+}
+
+/// A radial shadow: what the picture casts thrown from where its light
+/// stands, that blurred — not where it is as hard as it falls —, and the
+/// picture over it, but where the shadow is all that is asked for.
+///
+/// 📐Blurred where it lies: a light of some width softens the shadow of what
+/// stands even with it as much everywhere.
+_PaintPart _radialShadowPart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  if (paper == null) {
+    return const _SplitPart('What a light throws goes by where its paper is.');
+  }
+  final far = effect.parameter('projectionDistance') / 100;
+  final blur = GaussianBlur.soft(effect.parameter('shadowSoftness'));
+  // The words of Render, in order: Regular, Glass Edge.
+  final stained = effect.parameter('shadowRender').round() == 1;
+  final made = <PaintedEffect>[
+    PaintedCast(
+      PictureCast(
+        effect.color('shadowColor'),
+        opacity: effect.parameter('shadowOpacity') / 100,
+        stained: stained ? effect.parameter('colorInfluence') / 100 : 0,
+      ),
+    ),
+    if (far > 0)
+      PaintedThrown(
+        PlacedPicture.thrown(
+          paperOnWholePixels(paper),
+          _placeOn(paper, effect, 'lightSource'),
+          far: far,
+        ),
+      ),
+    if (blur.wholeReach != (0, 0)) blur,
+  ];
+  return _SpatialPart([
+    ...made,
+    if (!effect.flag('shadowOnly')) PaintedOver(back: made.length),
   ]);
 }
 
@@ -2206,12 +2246,11 @@ final class PaintedTaken extends PaintedEffect {
   final bool onThePaper;
 }
 
-/// What a picture casts ([DropShadow]): what a drop shadow's Gaussian blurs
-/// (`Colour::Cast`).
+/// What a picture casts (`Colour::Cast`): what a shadow's Gaussian blurs.
 final class PaintedCast extends PaintedEffect {
-  const PaintedCast(this.shadow);
+  const PaintedCast(this.cast);
 
-  final DropShadow shadow;
+  final PictureCast cast;
 
   /// To the sides it falls to, alone: the picture is still to be laid over
   /// it, so what is drawn is where either lies.
@@ -2226,10 +2265,24 @@ final class PaintedCast extends PaintedEffect {
   /// any of it lies on, falling between two.
   ui.Rect _fallen(ui.Rect of, int way) => wholePixelsOver(
     of.translate(
-      way * shadow.right / DropShadow.perPixel,
-      way * shadow.down / DropShadow.perPixel,
+      way * cast.right / PictureCast.perPixel,
+      way * cast.down / PictureCast.perPixel,
     ),
   );
+}
+
+/// What the effect before it made, laid elsewhere by one map
+/// (`Colour::Placed`): a radial shadow, thrown from its light.
+final class PaintedThrown extends PaintedEffect {
+  const PaintedThrown(this.law);
+
+  final PlacedPicture law;
+
+  @override
+  ui.Rect past(ui.Rect drawn) => law.past(drawn);
+
+  @override
+  ui.Rect takes(ui.Rect shows) => law.takes(shows);
 }
 
 /// The picture that the effect [back] before this was handed, over what the
@@ -2278,10 +2331,13 @@ final class PaintedMix extends PaintedEffect {
 /// one matrix — but a colour of what shows ([_ColourPart.ofWhatShows]),
 /// which stands after it; nothing for an effect that changes no pixel. The
 /// engine lays each (composite_tree_plan.dart).
-List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
+List<PaintedEffect> paintedEffectsOf(
+  List<ResolvedLayerEffect> effects, {
+  ui.Rect? paper,
+}) {
   final painted = <PaintedEffect>[];
   for (final effect in effects) {
-    switch (_paintPartOf(effect)) {
+    switch (_paintPartOf(effect, paper: paper)) {
       // Reaching here means a route resolved a chain without splitting it —
       // an assert rather than a silent skip, because the silent version
       // looks exactly like "the artist set Amount to 0".
@@ -2966,7 +3022,9 @@ CompositeEffectPlan resolveCompositeEffectPlan(
     runs.add(<ResolvedLayerEffect>[]);
   }
   final last = runs.length - 1;
-  final painted = [for (final run in runs) paintedEffectsOf(run)];
+  final painted = [
+    for (final run in runs) paintedEffectsOf(run, paper: paper),
+  ];
   if (last == 0 && !_paints(painted[last])) {
     return CompositeEffectPlan.none;
   }
@@ -3009,6 +3067,7 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     WayBlur() ||
     PaintedByPixel() ||
     PaintedCast() ||
+    PaintedThrown() ||
     PaintedRound() ||
     PaintedAsOpaque() ||
     PaintedApart() ||

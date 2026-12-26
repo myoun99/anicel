@@ -19,7 +19,7 @@ const PICTURE_OVER: Op<'static> = Op::Laid { lays: Lays::Over([]), against: Agai
 /// A shadow fallen so many pixels to the right and down.
 fn cast(share: u32, right: f64, down: f64) -> Op<'static> {
     let [right, down] = [right, down].map(|by| (by * 1024.0) as i32 as u32);
-    Op::Colour(Colour::Cast(cast_words([0xf01e3c, share, right, down]).expect("a cast")))
+    Op::Colour(Colour::Cast(cast_words([0xf01e3c, share, right, down, 0]).expect("a cast")))
 }
 
 /// Ink of every colour in four alphas, to the last pixel of the grid.
@@ -68,6 +68,31 @@ fn a_cast_falls_between_pixels_too() {
     assert_eq!(fallen(-0.75, 0.5), [((9, 10), 96), ((10, 10), 32), ((9, 11), 96), ((10, 11), 32)]);
 }
 
+/// Light through a pixel half clear takes half of its colour, and of one a
+/// quarter clear a quarter of it — twice as much where it is stained twice,
+/// and never more than all; a pixel that lets none through gives none.
+#[test]
+fn a_cast_takes_the_colour_of_what_light_goes_through() {
+    const INK: [u32; 3] = [200, 100, 0];
+    let stained = |stain: u32, alpha: u32| {
+        let picture = move |_: i32, _: i32| rgba(INK[0], INK[1], INK[2], alpha);
+        let words = cast_words([0xf01e3c, WHOLE, 0, 0, stain]).expect("a cast");
+        held(&chained(tiles(picture), &[Op::Colour(Colour::Cast(words))]).expect("chain"))[0]
+    };
+    // As much of the ink's as `own` of 255, of the shadow's what is left.
+    let mixed = |own: u32, alpha: u32| {
+        let [r, g, b] = [0, 1, 2].map(|at| ([0x3c, 0x1e, 0xf0][at] * (255 - own) + INK[at] * own + 127) / 255);
+        rgba(r, g, b, alpha)
+    };
+    for alpha in [255, 191, 127, 63] {
+        assert_eq!(stained(0, alpha), mixed(0, alpha), "none, {alpha}");
+        assert_eq!(stained(4096, alpha), mixed(255 - alpha, alpha), "once, {alpha}");
+        assert_eq!(stained(2048, alpha), mixed((255 - alpha) / 2, alpha), "half, {alpha}");
+        assert_eq!(stained(8192, alpha), mixed((2 * (255 - alpha)).min(255), alpha), "twice, {alpha}");
+    }
+    assert_eq!(stained(8192, 0), 0);
+}
+
 /// The picture lies over what it casts: whole where it is opaque, and the
 /// shadow through it as far as it is clear.
 #[test]
@@ -109,9 +134,16 @@ fn a_cast_hands_its_pixels_on_unrounded() {
 #[test]
 fn a_cast_past_what_it_holds_is_refused() {
     const FAR: u32 = (1 << 26) - 1;
-    let held: [u32; CAST_WORDS] = [0xffffff, WHOLE, FAR, FAR.wrapping_neg()];
+    let held: [u32; CAST_WORDS] = [0xffffff, WHOLE, FAR, FAR.wrapping_neg(), 8192];
     assert_eq!(cast_words(held), Some(held));
-    for (at, word) in [(0, 1 << 24), (1, 65536), (2, FAR + 1), (3, (FAR + 1).wrapping_neg()), (2, i32::MIN as u32)] {
+    for (at, word) in [
+        (0, 1 << 24),
+        (1, 65536),
+        (2, FAR + 1),
+        (3, (FAR + 1).wrapping_neg()),
+        (2, i32::MIN as u32),
+        (4, 8193),
+    ] {
         let mut words = held;
         words[at] = word;
         assert!(cast_words(words).is_none(), "word {at} of {word}");

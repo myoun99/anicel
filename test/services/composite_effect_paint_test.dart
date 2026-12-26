@@ -1121,6 +1121,93 @@ void main() {
     });
   });
 
+  group('Radial Shadow', () {
+    const paper = ui.Rect.fromLTWH(0, 0, 64, 48);
+    List<PaintedEffect> laid(Map<String, double> lanes) => paintedEffectsOf([
+      fx(EffectKind.radialShadow, lanes),
+    ], paper: paper);
+
+    test('is what the picture casts, thrown from its light and blurred, and '
+        'the picture over it', () {
+      final painted = laid(const {'shadowSoftness': 21});
+      expect(painted, [
+        isA<PaintedCast>().having(
+          (each) => each.cast.words,
+          'words',
+          [0, 32768, 0, 0, 0],
+        ),
+        // A quarter in from the paper's upper left, and a tenth of it on.
+        isA<PaintedThrown>().having(
+          (each) => each.law.words,
+          'words',
+          PlacedPicture.thrown(paper, (16, 12), far: 0.1).words,
+        ),
+        isA<GaussianBlur>()
+            .having((blur) => blur.sigmaX, 'sigma', 7)
+            .having((blur) => blur.edge, 'edge', BlurEdge.black),
+        isA<PaintedOver>().having((over) => over.back, 'back', 3),
+      ]);
+    });
+
+    test('goes to no blur, to nowhere, and with no picture over it, as its '
+        'lanes say', () {
+      expect(
+        [
+          for (final lanes in const [
+            <String, double>{},
+            {'shadowOnly': 1.0},
+            {'projectionDistance': 0.0},
+          ])
+            [for (final painted in laid(lanes)) painted.runtimeType],
+        ],
+        [
+          [PaintedCast, PaintedThrown, PaintedOver],
+          [PaintedCast, PaintedThrown],
+          [PaintedCast, PaintedOver],
+        ],
+      );
+    });
+
+    test('takes a colour of the picture as a Glass Edge alone', () {
+      int stain(Map<String, double> lanes) =>
+          (laid(lanes).first as PaintedCast).cast.stain;
+      expect(stain(const {'colorInfluence': 200}), 0);
+      expect(stain(const {'shadowRender': 1}), 4096);
+      expect(stain(const {'shadowRender': 1, 'colorInfluence': 50}), 2048);
+    });
+
+    test('is as large as its light throws it, and the eyedropper reads a '
+        'pixel as if there were none', () {
+      const ink = ui.Rect.fromLTRB(20, 10, 30, 40);
+      final past = planOf([
+        fx(
+          EffectKind.radialShadow,
+          const {'projectionDistance': 50},
+          points: {'lightSource': CanvasPoint(x: 0, y: 0)},
+        ),
+      ]).past(ink);
+      for (final (got, want) in [
+        (past.left, ink.left),
+        (past.top, ink.top),
+        (past.right, 60.0),
+        (past.bottom, 80.0),
+      ]) {
+        expect(got, closeTo(want, 4));
+      }
+      expect(
+        pixelThroughChain(
+          [fx(EffectKind.radialShadow, const {})],
+          on: anywhere,
+          red: 200,
+          green: 180,
+          blue: 10,
+          alpha: 90,
+        ),
+        (red: 200.0, green: 180.0, blue: 10.0, alpha: 90),
+      );
+    });
+  });
+
   group('Simple Choker', () {
     ResolvedLayerEffect choker(double matte, {double? share}) => fx(
       EffectKind.simpleChoker,
