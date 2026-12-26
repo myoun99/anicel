@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
-    show layerKindIcon;
+    show layerKindIcon, layerRailCellAcross;
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
@@ -126,7 +126,10 @@ void main() {
         hasTapAction: false,
       ),
     );
-    expect(tester.getSize(cell), const Size(layerTypeSlotWidth, 24));
+    expect(
+      tester.getSize(cell),
+      const Size(layerTypeSlotWidth, layerRailCellAcross),
+    );
     handle.dispose();
   });
 }
