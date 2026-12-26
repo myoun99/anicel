@@ -3731,6 +3731,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
                   StripRoom.groundEdgesOf(context),
                 ),
                 overlay: overlay,
+                leftRailBand: ground.leftRailBand,
                 rightRailBand: ground.rightRailBand,
                 edgePills: _edgePillsOn(context, ground, frame),
                 viewPillBelow: _viewPillBelow,

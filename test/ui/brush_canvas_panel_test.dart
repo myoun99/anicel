@@ -146,6 +146,7 @@ Widget floorPillHarness({
   final placed = onFloor
       ? CanvasFloorInsets(
           insets: floorCover,
+          leftRailBand: floorLeftRailBand,
           rightRailBand: floorRightRailBand,
           edgePills: CanvasEdgePills.none.and(switch (leftPill) {
             null => null,

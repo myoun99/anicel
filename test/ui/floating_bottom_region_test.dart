@@ -381,6 +381,22 @@ void main() {
       expect(tester.getRect(pill()).center.dx, closeTo(before, 0.5));
     });
 
+    testWidgets('in a window whose rails leave less than the pill, it stands '
+        'between them', (tester) async {
+      // Half a tablet's screen (the-view-pill-goes-under-the-side-panels-on-
+      // a-narrow-window): its ends lay under the panels on either side.
+      await pumpApp(tester, size: const Size(1000, 1200));
+      final canvas = tester.getRect(mainCanvasPanelShell());
+      final cover = canvasFloorCover(tester);
+      expect(cover.left, greaterThan(0));
+      expect(cover.right, greaterThan(0));
+      for (final piece in [pill(), hBar()]) {
+        final rect = tester.getRect(piece);
+        expect(rect.left, greaterThan(canvas.left + cover.left));
+        expect(rect.right, lessThan(canvas.right - cover.right));
+      }
+    });
+
     testWidgets('the vertical panbar steps aside only for a rail that is '
         'actually beside it', (tester) async {
       // 유저, R3 #5: a rail panel is as tall as it was left at, so a short

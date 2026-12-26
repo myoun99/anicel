@@ -4507,7 +4507,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     this.documentAbsent = false,
     this.warning,
     this.overlay = EdgeInsets.zero,
-    this.rightRailBand,
+    this.rails = CanvasSideRails.none,
     required this.onViewPillLaidOut,
     required this.panbars,
   });
@@ -4597,9 +4597,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// row). What stands on that edge steps in by it; framing does not.
   final EdgeInsets overlay;
 
-  /// The vertical band the rail on the right edge occupies — see
-  /// [CanvasFloorInsets.rightRailBand].
-  final CanvasFloorBand? rightRailBand;
+  /// See [CanvasFloorInsets.rails].
+  final CanvasSideRails rails;
 
   static const double _capsuleMargin = CanvasCapsule.margin;
 
@@ -4666,26 +4665,35 @@ class _CanvasEditorPanelShell extends StatelessWidget {
               child: fitted,
             ),
         if (warning case final warning?)
-          _seated(
-            EdgeInsets.fromLTRB(
-              _capsuleMargin,
-              0,
-              (onFloor ? 0 : lane) + _capsuleMargin,
-              _overTheBars,
-            ),
-            height: CanvasCapsule.barPillHeight,
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              heightFactor: 1,
+          Positioned(
+            left: 0,
+            top: 0,
+            right: onFloor ? 0 : lane,
+            bottom: 0,
+            child: CustomSingleChildLayout(
+              delegate: _BottomEdgeSeat(
+                height: CanvasCapsule.barPillHeight,
+                stands: edgePills.seat(
+                  EdgeInsets.fromLTRB(
+                    _capsuleMargin,
+                    0,
+                    _capsuleMargin,
+                    _overTheBars,
+                  ),
+                  CanvasCapsule.barPillHeight,
+                ),
+                rails: rails,
+              ),
               child: warning,
             ),
           ),
         Positioned(
           // The pill answers the same way the horizontal bar does (유저,
-          // R4): it holds the window's centre across the axis it sits on,
-          // and yields only on the axis that would bury it — the region
-          // docked on TOP is above it, a rail beside it is not. On a docked
-          // panel it floats over what the lanes and the transport leave.
+          // R4): it holds the window's centre along the edge it sits on,
+          // whatever opens at the sides, and yields to what would bury it —
+          // the region docked on TOP, and a side panel that reaches it
+          // ([CanvasSideRails]). On a docked panel it floats over what the
+          // lanes and the transport leave.
           left: 0,
           top: cover.top + overlay.top,
           right: onFloor ? 0 : lane,
@@ -4721,6 +4729,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
                       coverTop: cover.top + overlay.top,
                       height: _CanvasViewportBottomBar.heightIn(context),
                       edgePills: edgePills,
+                      rails: rails,
                       onLaidOut: onViewPillLaidOut,
                     ),
                     // BOUNDED on purpose: an unbounded pill would offer itself
@@ -4794,7 +4803,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
             delegate: _FloorVerticalBarSeat(
               cover: cover,
               bottomCover: _transportCover,
-              railBand: rightRailBand,
+              rails: rails,
               lane: lane,
               wholeFrom: panbars == CanvasPanbars.tall
                   ? edgePills.overViewPill(
@@ -4821,10 +4830,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         if (panbars == CanvasPanbars.both)
           Positioned.fill(
             child: CustomSingleChildLayout(
-              delegate: _FloorHorizontalBarSeat(
-                lane: lane,
-                stands: _floorBarSeat,
-              ),
+              delegate: _barAcross(_floorBarSeat),
               child: CanvasCapsule(
                 keyValue: 'canvas-panbar-horizontal',
                 height: lane,
@@ -4845,11 +4851,28 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         (transport == null
             ? overlay.bottom + _capsuleMargin
             : _transportCover);
-    final width = edgePills.standing.firstOrNull?.floor.width ?? 0;
-    final side = (width - _capsuleTrack(width)) / 2;
-    final own = EdgeInsets.fromLTRB(side, 0, side, bottom);
-    return _acrossLane == 0 ? own : edgePills.seat(own, lane);
+    EdgeInsets past(EdgeInsets clear) => EdgeInsets.fromLTRB(
+      clear.left,
+      0,
+      clear.right,
+      math.max(bottom, clear.bottom),
+    );
+    final floor = edgePills.standing.firstOrNull?.floor;
+    return past(
+      floor == null || _acrossLane == 0
+          ? EdgeInsets.zero
+          : edgePills.clearOf((clear) => _barAcross(past(clear)).rectIn(floor)),
+    );
   }
+
+  /// The horizontal bar's capsule, standing [stands] in from the floor's
+  /// edges.
+  _BottomEdgeSeat _barAcross(EdgeInsets stands) => _BottomEdgeSeat(
+    height: lane,
+    stands: stands,
+    rails: rails,
+    lengthOn: _capsuleTrack,
+  );
 
   /// [child], [height] tall, up from the floor's bottom edge at [own] — and
   /// clear of what stands on the edges ([edgePills]).
@@ -5064,6 +5087,7 @@ class _ViewPillSeat extends SingleChildLayoutDelegate {
     required this.coverTop,
     required this.height,
     required this.edgePills,
+    required this.rails,
     required this.onLaidOut,
   });
 
@@ -5075,12 +5099,13 @@ class _ViewPillSeat extends SingleChildLayoutDelegate {
   final double height;
 
   final CanvasEdgePills edgePills;
+  final CanvasSideRails rails;
   final ValueChanged<bool> onLaidOut;
 
   static const double _margin = _CanvasEditorPanelShell._capsuleMargin;
 
-  /// What stands on the edges takes of the sides of the row the pill stands
-  /// in, and that row's own margins.
+  /// What stands on the edges and the side columns take of the sides of the
+  /// row the pill stands in, and that row's own margins.
   EdgeInsets _sides(double width) => _sidesAt(
     edgePills.clearOf((clear) {
       final sides = _sidesAt(clear);
@@ -5093,9 +5118,10 @@ class _ViewPillSeat extends SingleChildLayoutDelegate {
     }),
   );
 
-  EdgeInsets _sidesAt(EdgeInsets clear) => EdgeInsets.only(
-    left: math.max(_margin, clear.left),
-    right: math.max(_margin, clear.right),
+  EdgeInsets _sidesAt(EdgeInsets clear) => rails.sides(
+    top: _topAt(clear),
+    bottom: _topAt(clear) + height,
+    clear: clear,
   );
 
   /// How far down the window the pill stands.
@@ -5113,19 +5139,14 @@ class _ViewPillSeat extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    Offset at(EdgeInsets clear) {
-      final sides = _sidesAt(clear);
-      return Offset(
-        math.max(
-          sides.left,
-          math.min(
-            (size.width - childSize.width) / 2,
-            size.width - sides.right - childSize.width,
-          ),
-        ),
-        _topAt(clear),
-      );
-    }
+    Offset at(EdgeInsets clear) => Offset(
+      middleBetween(
+        _sidesAt(clear),
+        run: size.width,
+        length: childSize.width,
+      ),
+      _topAt(clear),
+    );
 
     final clear = edgePills.clearOf((clear) => at(clear) & childSize);
     onLaidOut(clear.top > 0);
@@ -5136,7 +5157,8 @@ class _ViewPillSeat extends SingleChildLayoutDelegate {
   bool shouldRelayout(_ViewPillSeat oldDelegate) =>
       oldDelegate.coverTop != coverTop ||
       oldDelegate.height != height ||
-      oldDelegate.edgePills != edgePills;
+      oldDelegate.edgePills != edgePills ||
+      oldDelegate.rails != rails;
 }
 
 /// Seats the floor's vertical panbar in the middle of the visible HEIGHT,
@@ -5149,7 +5171,7 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
   const _FloorVerticalBarSeat({
     required this.cover,
     required this.bottomCover,
-    required this.railBand,
+    required this.rails,
     required this.lane,
     this.wholeFrom,
     required this.edgePills,
@@ -5171,8 +5193,8 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
   /// ([_CanvasEditorPanelShell.transportCover]).
   final double bottomCover;
 
-  /// See [_CanvasEditorPanelShell.rightRailBand].
-  final CanvasFloorBand? railBand;
+  /// See [CanvasFloorInsets.rails].
+  final CanvasSideRails rails;
 
   /// See [_CanvasEditorPanelShell.edgePills].
   final CanvasEdgePills edgePills;
@@ -5200,16 +5222,8 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
       final centred = (cover.top + visible) / 2 - track / 2;
       top = math.max(clear.top, math.min(centred, foot - track));
     }
-    final intrudes = canvasFloorBandIntrudes(
-      railBand,
-      top: top,
-      bottom: top + track,
-    );
-    final right = math.max(
-      intrudes ? cover.right + _margin : _margin,
-      clear.right,
-    );
-    return Rect.fromLTWH(size.width - right - lane, top, lane, track);
+    final sides = rails.sides(top: top, bottom: top + track, clear: clear);
+    return Rect.fromLTWH(size.width - sides.right - lane, top, lane, track);
   }
 
   @override
@@ -5224,15 +5238,15 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
   bool shouldRelayout(_FloorVerticalBarSeat oldDelegate) =>
       oldDelegate.cover != cover ||
       oldDelegate.bottomCover != bottomCover ||
-      oldDelegate.railBand != railBand ||
+      oldDelegate.rails != rails ||
       oldDelegate.lane != lane ||
       oldDelegate.wholeFrom != wholeFrom ||
       oldDelegate.edgePills != edgePills;
 }
 
-/// Seats the floor's horizontal panbar on the bottom edge, [bottom] up it,
-/// as long as the panel's width allows
-/// ([_CanvasEditorPanelShell._capsuleTrack]).
+/// Seats what holds the middle of the bottom edge: the floor's horizontal
+/// panbar, as long as the panel's width allows
+/// ([_CanvasEditorPanelShell._capsuleTrack]), and the canvas's warning.
 ///
 /// 🆕유저 (R4): 가로스크롤바나 알약은 그냥 양옆에서 펼치든말든 중앙에. The
 /// two axes are NOT the same question, and the answer differs by axis
@@ -5241,39 +5255,70 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
 ///  * ALONG the edge it rides, the bar holds the window's centre. A side
 ///    panel opening is not a reason for the thing you read to walk
 ///    sideways — that is the 「읽는 것은 안 움직인다」 rule, and the
-///    earlier pass over-applied "centre on what you can see" to it.
+///    earlier pass over-applied "centre on what you can see" to it. Only
+///    one that would cover it moves it, as far as that ([CanvasSideRails]).
 ///  * ACROSS that edge it still yields, because there it is not a matter
 ///    of taste: a bar on the bottom edge with the region docked below
 ///    would be UNDER it.
 ///
 /// The capsule's corner follows the lane it stands in, its stated axis.
-class _FloorHorizontalBarSeat extends SingleChildLayoutDelegate {
-  const _FloorHorizontalBarSeat({required this.lane, required this.stands});
+class _BottomEdgeSeat extends SingleChildLayoutDelegate {
+  const _BottomEdgeSeat({
+    required this.height,
+    required this.stands,
+    required this.rails,
+    this.lengthOn,
+  });
 
-  /// See [_CanvasEditorPanelShell.lane].
-  final double lane;
+  final double height;
 
-  /// See [_CanvasEditorPanelShell._floorBarSeat].
+  /// How far in from the edges it stands, for what covers them and what
+  /// stands on them.
   final EdgeInsets stands;
+
+  /// See [CanvasFloorInsets.rails].
+  final CanvasSideRails rails;
+
+  /// How long it would be on an edge so long — null for as long as what it
+  /// holds is.
+  final double Function(double edge)? lengthOn;
+
+  EdgeInsets _sidesIn(Size size) {
+    final foot = size.height - stands.bottom;
+    return rails.sides(top: foot - height, bottom: foot, clear: stands);
+  }
+
+  double _between(Size size) =>
+      math.max(0, size.width - _sidesIn(size).horizontal);
+
+  /// Where one of its own length stands on a floor of [size].
+  Rect rectIn(Size size) {
+    final own = Size(math.min(lengthOn!(size.width), _between(size)), height);
+    return getPositionForChild(size, own) & own;
+  }
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints.tightFor(
-        width: _CanvasEditorPanelShell._capsuleTrack(constraints.maxWidth),
-        height: lane,
-      );
+      lengthOn == null
+      ? BoxConstraints(maxWidth: _between(constraints.biggest))
+      : BoxConstraints.tight(rectIn(constraints.biggest).size);
 
-  /// Centred, and as far past the centre as [stands] is further in on the
-  /// other side — both sides are as far in while nothing stands beside it.
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
-    (size.width - childSize.width) / 2 + stands.left - stands.right,
+    middleBetween(
+      _sidesIn(size),
+      run: size.width,
+      length: childSize.width,
+    ),
     size.height - stands.bottom - childSize.height,
   );
 
   @override
-  bool shouldRelayout(_FloorHorizontalBarSeat oldDelegate) =>
-      oldDelegate.lane != lane || oldDelegate.stands != stands;
+  bool shouldRelayout(_BottomEdgeSeat oldDelegate) =>
+      oldDelegate.height != height ||
+      oldDelegate.stands != stands ||
+      oldDelegate.rails != rails ||
+      oldDelegate.lengthOn != lengthOn;
 }
 
 /// The floor's controls, laid on the drawing.
