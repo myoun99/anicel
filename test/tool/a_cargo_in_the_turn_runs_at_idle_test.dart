@@ -46,6 +46,23 @@ void main() {
     );
   });
 
+  test("🚨it lowers the shell that calls it, a subshell too — not the "
+      "script's: a bundle's gates run in one", () {
+    final law = read('tool/at_idle.sh');
+    final code = [
+      for (final line in law.split('\n'))
+        if (!line.trimLeft().startsWith('#')) line,
+    ].join('\n');
+    expect(code, contains(r'local shell=$BASHPID '));
+    expect(code, contains(r'/proc/$shell/winpid'));
+    expect(code, isNot(contains(r'$$')));
+    expect(
+      read('tool/lane.sh'),
+      contains(r'( gates "$name" "$p" land ) >"$out" 2>&1'),
+      reason: 'the subshell this is about',
+    );
+  });
+
   test('one at_idle for both scripts — tool/at_idle.sh, sourced by each', () {
     final law = read('tool/at_idle.sh');
     expect(law, contains('at_idle() {'));

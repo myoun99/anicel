@@ -189,8 +189,8 @@ export LANE_TEST_LOG="$E/flutter.log"; : > "$LANE_TEST_LOG"
 cat > "$E/bin/flutter" <<'EOF'
 #!/bin/bash
 echo "$(basename "$PWD") flutter $*" >> "$LANE_TEST_LOG"
-[ -z "${LANE_TEST_PRIORITY:-}" ] || powershell.exe -NoProfile -Command \
-  "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass" | tr -d '\r' >> "$LANE_TEST_LOG.priority"
+[ -z "${LANE_TEST_PRIORITY:-}" ] || echo "$1 $(powershell.exe -NoProfile -Command \
+  "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass" | tr -d '\r')" >> "$LANE_TEST_LOG.priority"
 # A `pub get` not offline, and an analyze or a test that runs one itself,
 # could download: each is written down where no section clears it. When
 # LANE_TEST_FLUTTER says absent, a package of the app is not in the cache,
@@ -408,6 +408,9 @@ gone() {
   return 1
 }
 gates_run() { grep -c "flutter analyze\|flutter test.* test/architecture" "$LANE_TEST_LOG"; }
+# The classes the gates' own flutter ran in: a land resolves packages with
+# flutter too, and that is none of them.
+gates_class() { sed -n 's/^\(analyze\|test\) //p' "$LANE_TEST_LOG.priority" 2>/dev/null | sort -u | tr '\n' ' '; }
 mirror_heads() { git -C "$E/mirror.git" for-each-ref --format='%(refname:short)' refs/heads | tr '\n' ' '; }
 commit() { echo "$3" > "$1/$2"; git -C "$1" add "$2" 2>/dev/null; git -C "$1" commit -q -m "$3" 2>/dev/null; }
 stamp() { git -C "$1" rev-parse -q --verify "refs/lane-gated/$2" 2>/dev/null || echo none; }
@@ -707,7 +710,7 @@ if command -v powershell.exe >/dev/null 2>&1; then
   rm -f "$LANE_TEST_LOG.priority"
   O=$(LANE_TEST_PRIORITY=1 out "$E/home" land x)
   has "the lane lands" "$O" "merged work/x"
-  check "and every gate ran at Idle" "$(sort -u "$LANE_TEST_LOG.priority" 2>/dev/null | tr '\n' ' ')" "Idle "
+  check "and every gate ran at Idle" "$(gates_class)" "Idle "
 else
   echo "  (not Windows: nothing is lowered here)"
 fi
@@ -1122,8 +1125,12 @@ check "and goes" "$(ls "$T.line" 2>/dev/null | wc -l | tr -d ' ')" 0
 say "1 A BUNDLE: the lanes queued together stack, and the gates run once on the top — a lane that conflicts is left out as it was, and a red one is found by halving, refused, and the lanes after it land without it"
 for n in 1 2 3; do quiet "$E/home" open "b$n"; commit "$HW/lane-b$n" "b$n.txt" "b$n"; done
 G0=$(gates_run)
-O=$(out "$E/home" land b1 b2 b3)
+rm -f "$LANE_TEST_LOG.priority"
+O=$(LANE_TEST_PRIORITY=1 out "$E/home" land b1 b2 b3)
 has "three lanes land together" "$O" "merged b1 b2 b3"
+if command -v powershell.exe >/dev/null 2>&1; then
+  check "and their gates ran at Idle too" "$(gates_class)" "Idle "
+fi
 has "and say so" "$O" "[exit 0]"
 check "under one run of the gates" "$(( $(gates_run) - G0 ))" 2
 check "in their order, master at the last" "$(git -C "$E/home" log --format=%s -3 master | tr '\n' ' ')" "b3 b2 b1 "
