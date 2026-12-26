@@ -46,8 +46,11 @@ external Pointer<Void> _open(Pointer<_Ask> ask);
 )
 external Pointer<_Answer> _answer(Pointer<Void> window);
 
-@Native<Void Function(Pointer<_Answer>)>(symbol: 'qa_file_window_let_go')
-external void _letGo(Pointer<_Answer> answer);
+@Native<Void Function(Pointer<_Answer>)>(symbol: 'qa_file_window_forget')
+external void _forget(Pointer<_Answer> answer);
+
+@Native<Void Function(Pointer<Void>)>(symbol: 'qa_file_window_let_go')
+external void _letGo(Pointer<Void> window);
 
 /// What was picked: the paths — none where it was cancelled — and which of
 /// the filters stood, counted from one (0 none).
@@ -65,8 +68,8 @@ enum _Kind { file, folder, place }
 /// the user's — and for as long as the place it opens at did not answer.
 ///
 /// The window belongs to the app's, held from the moment one is asked for:
-/// nothing of the app is pressed while it is on its way or up, and
-/// everything else of it goes on.
+/// nothing of the app is pressed or typed in while it is on its way or up,
+/// and everything else of it goes on.
 final class WindowsFileWindow extends FileSelectorPlatform {
   /// Answers every file window from here on, on Windows.
   static void install() {
@@ -169,8 +172,13 @@ final class WindowsFileWindow extends FileSelectorPlatform {
         ..ref.filterCount = filters.length ~/ 2;
       return _open(ask).address;
     });
-    // A worker waits: the window stands for as long as a person takes.
-    return onAWorker(() => _waitedFor(window));
+    try {
+      // A worker waits: the window stands for as long as a person takes.
+      return await onAWorker(() => _waitedFor(window));
+    } finally {
+      // Here, on the thread that opened it: the app is its to let go.
+      _letGo(Pointer.fromAddress(window));
+    }
   }
 
   static _Picked _waitedFor(int window) {
@@ -192,7 +200,7 @@ final class WindowsFileWindow extends FileSelectorPlatform {
       }
       return (paths: paths, filter: told.filter);
     } finally {
-      _letGo(answer);
+      _forget(answer);
     }
   }
 

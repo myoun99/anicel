@@ -5,7 +5,7 @@ use std::ptr::null_mut;
 use windows::Win32::Foundation::E_FAIL;
 use windows::core::{HSTRING, PCWSTR};
 
-use crate::win::{Answer, Ask, FileWindow, Kind};
+use crate::win::{Answer, Answering, Ask, FileWindow, Kind};
 
 /// What a window is put up with. A null word is one not given.
 #[repr(C)]
@@ -96,12 +96,12 @@ pub(crate) fn told(answer: Answer) -> *mut FileWindowAnswer {
 }
 
 /// A window put up over the app's for `ask`, on its way as this returns: to
-/// be waited for by [`qa_file_window_answer`], once. Null where the system
-/// gave it no thread.
+/// be waited for by [`qa_file_window_answer`], once, and given back by
+/// [`qa_file_window_let_go`]. Null where the system gave it no thread.
 ///
 /// # Safety
-/// `ask` and its words are as [`FileWindowAsk`] says; read before this
-/// returns.
+/// On the app's thread. `ask` and its words are as [`FileWindowAsk`] says;
+/// read before this returns.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qa_file_window_open(ask: *const FileWindowAsk) -> *mut FileWindow {
     // SAFETY: see the function's contract.
@@ -111,23 +111,35 @@ pub unsafe extern "C" fn qa_file_window_open(ask: *const FileWindowAsk) -> *mut 
 }
 
 /// What was made of `window`, to be given back by
-/// [`qa_file_window_let_go`]. ⚠️Waits for a person: off the app's thread.
+/// [`qa_file_window_forget`]. ⚠️Waits for a person: off the app's thread.
 ///
 /// # Safety
-/// `window` is [`qa_file_window_open`]'s, not waited for yet.
+/// `window` is null or [`qa_file_window_open`]'s, not given back yet; nothing
+/// else is asked of it till this returns.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qa_file_window_answer(window: *mut FileWindow) -> *mut FileWindowAnswer {
-    if window.is_null() {
-        return told(Answer::Failed(E_FAIL));
-    }
     // SAFETY: see the function's contract.
-    told(unsafe { Box::from_raw(window) }.answer())
+    let answering = unsafe { window.as_mut() }.map(FileWindow::answering);
+    told(answering.map_or(Answer::Failed(E_FAIL), Answering::answer))
+}
+
+/// Gives `window` back, answered: the app is pressed and typed into again.
+///
+/// # Safety
+/// On the app's thread. `window` is null or [`qa_file_window_open`]'s, not
+/// given back yet, and not being waited for.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_file_window_let_go(window: *mut FileWindow) {
+    if !window.is_null() {
+        // SAFETY: see the function's contract.
+        drop(unsafe { Box::from_raw(window) });
+    }
 }
 
 /// # Safety
 /// `answer` is [`qa_file_window_answer`]'s, not given back yet.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn qa_file_window_let_go(answer: *mut FileWindowAnswer) {
+pub unsafe extern "C" fn qa_file_window_forget(answer: *mut FileWindowAnswer) {
     // SAFETY: see the function's contract: a `Told` by its first field.
     drop(unsafe { Box::from_raw(answer.cast::<Told>()) });
 }

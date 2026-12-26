@@ -13,17 +13,18 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{E_ACCESSDENIED, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, IsWindowEnabled, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, GW_OWNER, GetForegroundWindow,
-    GetMessageW, GetWindow, GetWindowThreadProcessId, IDCANCEL, IDOK, IsWindow, IsWindowVisible, MESSAGEBOX_RESULT, MSG, PostMessageW,
-    RegisterClassW, SetForegroundWindow, SetTimer, TranslateMessage, WINDOW_EX_STYLE, WM_COMMAND, WM_TIMER,
-    WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, GA_ROOT, GW_OWNER, GetAncestor, GetForegroundWindow,
+    GUITHREADINFO, GW_CHILD, GetGUIThreadInfo, GetMessageW, GetWindow, GetWindowThreadProcessId, IDCANCEL,
+    IDOK, IsWindow, IsWindowVisible, MESSAGEBOX_RESULT, MSG, PostMessageW, RegisterClassW, SetForegroundWindow,
+    SetTimer, TranslateMessage, WINDOW_EX_STYLE, WM_ACTIVATE, WM_COMMAND, WM_TIMER, WNDCLASSW, WS_CHILD,
+    WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows::core::{BOOL, HSTRING, w};
 
-use crate::c::{FileWindowAsk, qa_file_window_let_go, read, told};
-use crate::win::{Answer, Ask, FileWindow, Kind, answered};
+use crate::c::{FileWindowAsk, qa_file_window_forget, read, told};
+use crate::win::{Answer, Ask, FileWindow, Held, Kind, answered};
 
 fn words(of: &[&str]) -> Vec<u16> {
     of.iter().flat_map(|word| word.encode_utf16().chain([0])).collect()
@@ -68,8 +69,32 @@ fn an_answer_is_told_with_every_path_it_has() {
         assert_eq!((read.status, read.filter, read.path_count), (status, filter, paths.len() as i32));
         let words = words(&paths);
         assert_eq!(unsafe { std::slice::from_raw_parts(read.paths, words.len()) }, words);
-        unsafe { qa_file_window_let_go(answer) };
+        unsafe { qa_file_window_forget(answer) };
     }
+}
+
+/// The app draws in a window within its own (the runner's), and that one is
+/// typed into: 🚨its frame alone held, the keys pressed while the window is on
+/// its way — the same shortcut again — would be the app's still.
+///
+/// The windows here are never shown, and take the foreground from nobody.
+#[test]
+fn an_app_held_is_not_typed_into_and_let_go_is_again() {
+    let made = |style, within| unsafe {
+        CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!(""), style, 0, 0, 9, 9, within, None, None, None)
+    };
+    let app = made(WS_OVERLAPPEDWINDOW, None).unwrap();
+    let drawn = made(WS_CHILD | WS_VISIBLE, Some(app)).unwrap();
+    let _ = unsafe { SetFocus(Some(drawn)) };
+    assert_eq!(unsafe { GetFocus() }, drawn, "⛔premise: it is typed into");
+    let held = Held::hold(app);
+    assert!(!unsafe { IsWindowEnabled(app) }.as_bool());
+    assert!(unsafe { GetFocus() }.is_invalid(), "typed into, held");
+    assert!(Held::hold(app).is_none(), "held already: the first's to let go");
+    drop(held);
+    assert!(unsafe { IsWindowEnabled(app) }.as_bool());
+    assert_eq!(unsafe { GetFocus() }, drawn, "and typed into again");
+    let _ = unsafe { DestroyWindow(app) };
 }
 
 thread_local! {
@@ -87,10 +112,18 @@ unsafe extern "system" fn beats(window: HWND, message: u32, w: WPARAM, l: LPARAM
         });
         return LRESULT(0);
     }
+    if message == WM_ACTIVATE {
+        // As the runner's own window does (win32_window.cpp).
+        if let Ok(drawn) = unsafe { GetWindow(window, GW_CHILD) } {
+            let _ = unsafe { SetFocus(Some(drawn)) };
+        }
+        return LRESULT(0);
+    }
     unsafe { DefWindowProcW(window, message, w, l) }
 }
 
-/// A window of this thread's, in front, given a turn every ten milliseconds.
+/// A window of this thread's, in front, given a turn every ten milliseconds,
+/// and typed into where it draws: a window within it, as the app's is.
 fn an_app() -> HWND {
     unsafe {
         let class = w!("anicel file window test");
@@ -105,10 +138,16 @@ fn an_app() -> HWND {
             80, 80, 640, 420, None, None, None, None,
         )
         .unwrap();
+        let drawn = CreateWindowExW(
+            WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WS_CHILD | WS_VISIBLE,
+            0, 0, 640, 420, Some(window), None, None, None,
+        )
+        .unwrap();
         let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
         let _ = AttachThreadInput(front, GetCurrentThreadId(), true);
         let _ = SetForegroundWindow(window);
         let _ = AttachThreadInput(front, GetCurrentThreadId(), false);
+        let _ = SetFocus(Some(drawn));
         BEAT.with_borrow_mut(|beat| *beat = None);
         SetTimer(Some(window), 1, 10, None);
         window
@@ -136,13 +175,24 @@ fn is_ours(window: HWND) -> bool {
     of == std::process::id()
 }
 
+/// Whether the app of `app` is typed into: a window of it has the keys.
+fn typed_into(app: HWND) -> bool {
+    unsafe {
+        let mut said = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        let read = GetGUIThreadInfo(GetWindowThreadProcessId(app, None), &raw mut said);
+        read.is_ok() && !said.hwndFocus.is_invalid() && GetAncestor(said.hwndFocus, GA_ROOT) == app
+    }
+}
+
 /// What was seen from outside: when the window came up, whether the app was
-/// held till then and under it, and what stood in front, each as it came.
+/// held till then and under it, whether it was typed into meanwhile, and what
+/// stood in front, each as it came.
 #[derive(Default, Debug)]
 struct Seen {
     up_after: Option<Duration>,
     held_meanwhile: bool,
     held_under_it: bool,
+    typed_into: bool,
     in_front: Vec<&'static str>,
 }
 
@@ -171,6 +221,7 @@ fn watched(app: HWND, button: MESSAGEBOX_RESULT, over: Arc<AtomicBool>) -> threa
                 seen.in_front.push(name);
             }
             let held = !unsafe { IsWindowEnabled(app) }.as_bool();
+            seen.typed_into |= held && typed_into(app);
             match window {
                 None if seen.up_after.is_none() && started.elapsed() > Duration::from_millis(30) => {
                     seen.held_meanwhile &= held;
@@ -245,16 +296,18 @@ fn asked(on: On, ask: Ask, button: MESSAGEBOX_RESULT) -> (Answer, Duration, Seen
     if on == On::TheApps {
         *answer.lock().unwrap() = Some(answered(Some(app), &ask));
     } else {
-        let window = FileWindow::open(Some(app), ask).unwrap();
+        let mut window = FileWindow::open(Some(app), ask).unwrap();
+        let answering = window.answering();
         let taker = {
             let answer = answer.clone();
             thread::spawn(move || {
-                let taken = window.answer();
+                let taken = answering.answer();
                 *answer.lock().unwrap_or_else(PoisonError::into_inner) = Some(taken);
             })
         };
         pump(|| answer.lock().unwrap().is_some());
         taker.join().unwrap();
+        drop(window);
     }
     pump_for(Duration::from_millis(100));
     let longest = longest_without_a_turn();
@@ -263,6 +316,7 @@ fn asked(on: On, ask: Ask, button: MESSAGEBOX_RESULT) -> (Answer, Duration, Seen
     let seen = seen.join().unwrap();
     assert!(unsafe { IsWindow(Some(app)) }.as_bool());
     assert!(unsafe { IsWindowEnabled(app) }.as_bool(), "the app is let go of");
+    assert_eq!(unsafe { GetFocus() }, unsafe { GetWindow(app, GW_CHILD) }.unwrap(), "and typed into where it draws");
     let _ = unsafe { DestroyWindow(app) };
     let answer = answer.lock().unwrap().take().unwrap();
     println!("{on:?}, {folder:?}: {answer:?}, longest without a turn {longest:?}, {seen:?}");
@@ -274,6 +328,7 @@ fn it_goes_on(folder: Option<&str>) {
     assert_eq!(answer, Answer::Cancelled);
     assert!(seen.up_after.is_some(), "a window came up");
     assert!(seen.held_meanwhile && seen.held_under_it, "nothing of the app is pressed meanwhile");
+    assert!(!seen.typed_into, "nor typed into");
     assert!(longest < Duration::from_millis(100), "{longest:?}");
     assert_eq!(seen.in_front, ["app", "file window", "app"], "and it is in front again after");
 }

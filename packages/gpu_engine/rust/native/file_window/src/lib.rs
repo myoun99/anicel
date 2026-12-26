@@ -8,8 +8,8 @@
 //! puts the window up on the thread the app draws on, and waits there.
 //!
 //! The window belongs to the app's, which is held from the moment one is
-//! asked for (`EnableWindow`): nothing of it is pressed under a window on its
-//! way.
+//! asked for till it is answered: nothing of it is pressed or typed in under a
+//! window on its way.
 
 // The checkout this crate is built from, different in each: a build that
 // another checkout left in the shared target folder is built again here,
@@ -25,7 +25,8 @@ mod win;
 
 #[cfg(windows)]
 pub use c::{
-    FileWindowAnswer, FileWindowAsk, qa_file_window_answer, qa_file_window_let_go, qa_file_window_open,
+    FileWindowAnswer, FileWindowAsk, qa_file_window_answer, qa_file_window_forget, qa_file_window_let_go,
+    qa_file_window_open,
 };
 #[cfg(windows)]
 pub use win::FileWindow;
