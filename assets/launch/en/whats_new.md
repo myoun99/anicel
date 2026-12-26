@@ -38,10 +38,10 @@ We heard that it was a bother that the buttons under a selection showed only wit
 
 ## New
 
-- **Glow** — Makes the bright parts of a picture shine and spread into what is around them. Add "Glow" from the "Effects" menu › "Video" › "Stylize". Set how bright a part has to be to shine ("Glow Threshold"), how far it spreads ("Glow Radius") and how strong it is ("Glow Intensity"), or tint it in two colors with "A & B Colors". It is made to match the Glow in After Effects, and carries over as it is when you export with the AE script.
+- **Glow** — Makes the bright parts of a picture shine and spread into what is around them. Add "Glow" from the "Effects" menu › "Video" › "Stylize". Set how bright a part has to be to shine ("Glow Threshold"), how far it spreads ("Glow Radius") and how strong it is ("Glow Intensity"), or tint it in two colors with "A & B Colors". When you export with the AE script, its values go into After Effects' Glow as they are. How it spreads may look a little different there.
   ![Before](glow-before.png)
   ![With "Glow"](glow.png)
-- **Nearly 50 new effects** — "Minimax" and "Simple Choker" thicken or thin lines; "Linear Wipe", "Radial Wipe", "Iris Wipe" and "Venetian Blinds" wipe a picture away or in, little by little; and "Drop Shadow", "Mosaic", "Emboss" and "Noise" are here too. "Gradient Ramp", "4-Color Gradient", "Checkerboard", "Grid" and "Circle" draw patterns, "Luma Key" keys by brightness, and "Unmult" lifts a picture off black or white. Correct colors with "Levels", "Exposure", "Color Balance", "Tritone", "Invert", "Black & White" and more, and bend the picture with "Corner Pin", "Bulge", "Ripple", "Wave Warp", "Polar Coordinates", "Optics Compensation" and more. The waves of "Ripple" and "Wave Warp" move without any keys. They are in the "Effects" menu › "Video", grouped as in After Effects, and their values carry over as they are when you export with the AE script.
+- **About 60 new effects** — "Minimax", "Simple Choker" and "Matte Choker" thicken or thin lines; "Linear Wipe", "Radial Wipe", "Iris Wipe", "Gradient Wipe" and "Venetian Blinds" wipe a picture away or in, little by little; and "Drop Shadow", "Radial Shadow", "Mosaic", "Emboss" and "Noise" are here too. "Sharpen" and "Unsharp Mask" make a picture crisper, and "Channel Blur", "Compound Blur" and "Median" soften it. "Gradient Ramp", "4-Color Gradient", "Checkerboard", "Grid" and "Circle" draw patterns, "Luma Key" keys by brightness, and "Unmult" lifts a picture off black or white. Correct colors with "Levels", "Exposure", "Color Balance", "Tritone", "Invert", "Black & White" and more, and bend the picture with "Corner Pin", "Bulge", "Ripple", "Wave Warp", "Polar Coordinates", "Optics Compensation", "Displacement Map" and more. The waves of "Ripple" and "Wave Warp" move without any keys. They are in the "Effects" menu › "Video", by category. When you export with the AE script, their values go as they are into the nearest After Effects effect. The app draws them its own way, so they may look a little different there.
   ![Before](effect-none.png)
   ![Minimax](effect-minimax.png)
   ![Drop Shadow](effect-drop-shadow.png)
@@ -58,6 +58,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 
 ## Improved
 
+- **"Change Color" and "Change to Color" pick the colors that look alike** — Choosing the red of a coat could change the skin as well, and turning a color changed how bright it was. Now the colors that look alike are picked together, and turning a color keeps its brightness. The same values pick a different range, so please look over "Matching Tolerance" and "Hue Tolerance" in projects made in an earlier version. "Tint" comes out a little darker in reds and blues and a little lighter in greens, and "Mask Feather" of a "Mask" spreads a little less.
 - **Blurs are faster** — On a picture drawn on only part of the frame, "Gaussian Blur" and "Directional Blur" are drawn about two to three times as fast. "Directional Blur" is that much faster on a picture that fills the frame, too.
 - **Drawing on a layer with a blur is lighter** — Each move of the brush used to blur the layer's whole picture again. Now only the part the brush touches is blurred again. On a rotated layer, too, only the part the brush touches is drawn again.
 - **Numbered pictures import faster** — Each file used to be read twice. Now it is read once, and TGA files are decoded faster (Surface Pro 11, 83 TGA files of 15 MB each: 7 s to 2 s). PNG files come in about 1.2 to 1.8 times as fast, too.
@@ -98,9 +99,11 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - A stroke drawn right after you move to another frame or cut is no longer left out of a save. If you saved before the screen had caught up, the stroke could be missing from the file, with nothing said.
 - Drawing quickly right after moving to another frame no longer cuts a stroke short.
 - A stroke drawn the moment you step to the next frame no longer disappears. It is drawn on the new frame from its first point.
+- Right after stepping to another frame, a stroke, an undo and another stroke made in quick succession now happen in the order you made them. The undo could be lost, and the first stroke stayed.
 - On a layer's row, the timesheet cell and the fold button now respond right up to their top and bottom edges. Pressing near an edge used to select the row instead.
 - On a phone held upright, a project can now be closed when two or more are open. Each line of the project list has its own close button.
 - The screen no longer catches when you import a merged PSD. A PSD with pictures hidden by a mask also makes a smaller project file than before.
+- Opening a PSD with many layers out into layers no longer makes the screen stand still for a moment.
 - When a project's file has gone missing and saving on the way out fails, the window stays open. It used to close even though nothing had been saved.
 - In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could as a save began, and a little after one, while the sync app was reading the project file.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
@@ -110,6 +113,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - Once a file that had gone missing is back, "Refresh from file" takes it off the media files not found. It used to stay listed there until you opened the project again.
 - On Windows, shortcuts keep working when you switch the keyboard language. One set on a key that changes with the language, such as "=" and "^", could stop working after the switch.
 - On Windows, when the graphics device stops and you press "Save and restart", the restarted app comes up in front. It hid behind other windows and looked as if it had closed.
+- On Windows, the app no longer stands still while the file window is slow to open. With a network folder that was slow to answer, the whole app could stop for tens of seconds.
 - On Windows, a line drawn while the app stands still for a moment stays as you drew it. It could come out straightened or tangled.
 - A project with an effect plug-in that never finishes its work now opens without a long stall. It used to stall about a second for every frame under that effect.
 - When you use "Convert to linked cut" on cuts made apart, the transform, camera and effect keys of the same name now take the same value. Each cut kept its own, and editing one suddenly changed the other.
