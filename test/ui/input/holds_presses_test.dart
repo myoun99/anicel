@@ -144,6 +144,36 @@ void main() {
     ]);
   });
 
+  testWidgets('🚨two fingers down together are held as one hand and go as '
+      'they came, and the press after them is its own', (tester) async {
+    await aPage(tester);
+    holds = true;
+    final one = await tester.startGesture(const Offset(30, 40));
+    final other = await tester.startGesture(const Offset(60, 40));
+    final hand = last;
+    await one.moveTo(const Offset(35, 40));
+    await one.up();
+    expect(heard, ['held'], reason: 'the second is of the hand of the first');
+    expect(held.isDown(hand), isTrue, reason: 'the second finger is');
+    await other.up();
+    expect(held.isDown(hand), isFalse);
+    final next = await tester.startGesture(const Offset(90, 40));
+    await next.up();
+    expect(heard, ['held', 'held'], reason: 'the next press is its own');
+
+    holds = false;
+    held.handOn(hand);
+    expect(heard.skip(2), [
+      'down ${const Offset(10, 20)}',
+      'down ${const Offset(25, 20)}',
+      'move ${const Offset(12.5, 20)}',
+      'up',
+      'up',
+    ]);
+    held.handOn(last);
+    expect(heard.skip(7), ['down ${const Offset(40, 20)}', 'up']);
+  });
+
   testWidgets('a wheel and a trackpad go through as they come', (tester) async {
     await aPage(tester);
     Future<List<String>> told() async {
