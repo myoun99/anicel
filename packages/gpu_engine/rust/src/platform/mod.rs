@@ -90,7 +90,7 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use crate::device::{Engine, Sent, WAIT_LIMIT, answered_within, let_go};
+use crate::device::{Engine, Sent, WAIT_LIMIT, answered_within, let_go_unwaited};
 use crate::fail;
 
 /// Where the GPU is waited for by wgpu alone (`windows::Signal`): no screen
@@ -528,13 +528,22 @@ pub unsafe extern "C" fn gpu_engine_surface_new(
     })
 }
 
+/// Lets `surface` go on the engine's thread, in its turn, its caller
+/// waiting for none of it: it counts nothing.
+///
+/// 🔬It waited for its turn till 2026-12-26 (card a-layered-psds-layers-are-
+/// cut-one-after-another): the app frees a screen's at the end of the frame
+/// it goes in, behind all that frame handed over. A project opened of 24
+/// layers of 4000×2500, the Surface, release: the app's thread stood here
+/// for 213 to 789 ms, six times of seven (검증/서피스).
+///
 /// # Safety
 /// `surface` came from `gpu_engine_surface_new` and Flutter no longer
 /// shows it.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_surface_free(surface: *mut Surface) {
     // SAFETY: see the function's contract.
-    unsafe { let_go(surface) };
+    unsafe { let_go_unwaited(surface) };
 }
 
 /// The texture a kernel writes to fill `surface`.
@@ -562,7 +571,7 @@ pub unsafe extern "C" fn gpu_engine_surface_texture(surface: *const Surface) -> 
 /// # Safety
 /// `engine` and `surface` are live, `surface` made on `engine`; `rect`
 /// holds four words. `surface` is let go of on the engine's thread
-/// ([`let_go`]), behind this in turn.
+/// ([`let_go_unwaited`]), behind this in turn.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_surface_settle(
     engine: *const Engine,

@@ -651,6 +651,57 @@ void main() {
       expect(loose.hasItsBytesHere, isTrue);
     });
 
+    // Card a-layered-psds-layers-are-cut-one-after-another (2026-12-26):
+    // what an import lays ahead of the frame that shows it.
+    test('🚨but what a frame is about to show has room made as a frame\'s '
+        'own asking makes it: the slot stored longest ago goes', () {
+      final ledger = EngineTileLedger(
+        appGpuEngine,
+        byteBudget: 0,
+        roomBatch: 1,
+      );
+      final stored = aTileOfItsOwn();
+      ledger.held((hold) => hold.slotsOf(a, [stored]));
+      final slots = ledger.pool.bytes ~/ gpuTileBytes;
+      final rest = [for (var n = 1; n < slots; n++) aTileOfItsOwn()];
+      ledger.held((hold) => hold.slotsOf(a, rest));
+      final bytes = ledger.pool.bytes;
+      final count = ledger.slotCount;
+      final loose = aTileOfItsOwn();
+
+      ledger.layAhead(aCelOf({left: loose}), cel: b);
+
+      expect(ledger.slotOf(loose), isNotNull);
+      expect(ledger.slotOf(stored), isNull);
+      expect(ledger.slotCount, count);
+      expect(ledger.pool.bytes, bytes, reason: 'and no page more');
+    });
+
+    test('nothing is laid ahead of a cel with nothing to lay: one of a '
+        'colour, one with a slot, one of another side', () {
+      final ledger = EngineTileLedger(appGpuEngine);
+      final colour = BitmapTile.ofOneColour(
+        size: gpuTileSide,
+        word: 0xFF0000FF,
+      );
+      final stored = aTileOfItsOwn();
+      ledger.held((hold) => hold.slotsOf(a, [stored]));
+      final count = ledger.slotCount;
+
+      ledger
+        ..layAhead(aCelOf({left: colour, right: stored}), cel: a)
+        ..layAhead(
+          BitmapSurface(
+            canvasSize: canvasSize,
+            tileSize: gpuTileSide ~/ 2,
+            tiles: {left: aTileOfItsOwn(size: gpuTileSide ~/ 2)},
+          ),
+          cel: a,
+        );
+
+      expect(ledger.slotCount, count);
+    });
+
     test('a cel of tiles of another side than the engine\'s is not its '
         'to lay', () {
       final ledger = EngineTileLedger(appGpuEngine);
