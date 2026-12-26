@@ -3,11 +3,12 @@
 /// as the numbers the engine's kernel takes
 /// (rust/src/kernels/effects/blur/rows.wgsl).
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-24, on
-/// what-moves-the-pixels-joins-the-fx-list): a row of canvas pixels is drawn
-/// from one side of the shape to the next, and from the third to the fourth;
-/// each side runs evenly from its one corner of the picture to its other, and
-/// the row evenly from side to side.
+/// As a drawn polygon is scan converted (Heckbert, "Fundamentals of Texture
+/// Mapping", 1989): a row of canvas pixels is drawn from one side of the
+/// shape to the next, and from the third to the fourth; each side runs evenly
+/// from its one corner of the picture to its other, and the row evenly from
+/// side to side. So two pictures pinned to one side meet along all of it,
+/// however either's other corners lie.
 library;
 
 import 'dart:math' as math;
@@ -71,8 +72,7 @@ final class PictureByRows implements PlaceLaw {
       halved,
       ...sidesOf(lays),
       for (var row = 0; row < lays.height.round() * taps; row += 1)
-        // A pixel by where its corner lies, a part of one by its middle.
-        ..._shape.runsAt(lays.top + (row + 0.5) / taps - 0.5, lays),
+        ..._shape.runsAt(lays.top + (row + 0.5) / taps, lays),
     ]);
   }
 
@@ -82,7 +82,7 @@ final class PictureByRows implements PlaceLaw {
   int _halvings() {
     var laid = 0.0;
     for (var y = lays.top; y < lays.bottom; y += 1) {
-      laid += _shape.widthAt(y);
+      laid += _shape.widthAt(y + 0.5);
     }
     final wide = math.sqrt(paper.width * paper.height / math.max(laid, 1));
     return [1.5, 3, 6].where((most) => wide > most).length;
@@ -172,14 +172,16 @@ final class _Shape {
     double step(double all) =>
         (all / (to.x - from.x)).clamp(-_steepest, _steepest);
     final (across, down) = (step(to.u - from.u), step(to.v - from.v));
-    // Read from where the kernel counts it to begin: a step may be long.
+    // Read from where the kernel counts it to begin: a step may be long. It
+    // counts a pixel from its corner, there and in the picture: half a pixel
+    // off, each way.
     final told = (begins * _parts).round();
-    final before = told / _parts - from.x;
+    final before = told / _parts - from.x + 0.5;
     return [
       told,
       (ends * _parts).round(),
-      ((from.u + across * before) * _parts).round(),
-      ((from.v + down * before) * _parts).round(),
+      ((from.u + across * before - 0.5) * _parts).round(),
+      ((from.v + down * before - 0.5) * _parts).round(),
       (across * _step).round(),
       (down * _step).round(),
     ];

@@ -2,10 +2,13 @@
 /// and Magnify —, as the numbers the engine's kernel takes
 /// (rust/src/kernels/effects/blur/placed.wgsl).
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-24, on
-/// what-moves-the-pixels-joins-the-fx-list), each to a rounding of its own
-/// where it shows the picture as large or larger: an offset, a mirror and a
-/// pin read a pixel by where its corner lies, a lens by its middle.
+/// Each reads a pixel by where its middle lies, so a picture mirrored about
+/// its paper's middle is itself turned over, and one pinned at the paper's
+/// own corners itself.
+///
+/// ↩️An offset, a mirror and a pin by where its corner lies, as After Effects
+/// 2027 was read to (2026-12-24), till 2026-12-26 (card
+/// effects-made-our-own-way).
 library;
 
 import 'dart:math' as math;
@@ -71,8 +74,8 @@ final class PlacedPicture implements PlaceLaw {
   }) {
     final turn = PlaneTurn(degrees);
     final (across, down) = (turn.cos, turn.sin);
-    final held = _held(centre);
-    final far = 2 * ((held.$1 + 0.5) * across + (held.$2 + 0.5) * down);
+    final (x, y) = _held(centre);
+    final far = 2 * (x * across + y * down);
     final over = PlaneMap([
       1 - 2 * across * across, -2 * across * down, far * across, //
       -2 * across * down, 1 - 2 * down * down, far * down, //
@@ -84,27 +87,25 @@ final class PlacedPicture implements PlaceLaw {
       lays: widestPasteboardOf(paper),
       back: over,
       forth: over,
-      point: held,
+      point: (x - 0.5, y - 0.5),
       way: (across, down),
     );
   }
 
-  /// fx Corner Pin: [paper]'s picture laid between four corners — [forth]
-  /// takes a point of it from [paper]'s corner there, from [first] on, where
-  /// its first lies; [back] is the other way.
+  /// fx Corner Pin: [paper]'s picture laid between four corners, as a plane
+  /// is seen through them (Heckbert, "Fundamentals of Texture Mapping",
+  /// 1989) — [forth] takes a point of it from [paper]'s corner there, from
+  /// [first] on, where its first lies; [back] is the other way.
   factory PlacedPicture.pin(
     Rect paper, {
     required (double, double) first,
     required List<double> forth,
     required List<double> back,
   }) {
-    // A pixel by where its corner lies: half a pixel off, there and back.
-    final from = PlaneMap.move(-paper.left - 0.5, -paper.top - 0.5);
-    final to = PlaneMap.move(paper.left + 0.5, paper.top + 0.5);
     final there = PlaneMap.move(
-      first.$1 + 0.5,
-      first.$2 + 0.5,
-    ).after(PlaneMap(forth)).after(from);
+      first.$1,
+      first.$2,
+    ).after(PlaneMap(forth)).after(PlaneMap.move(-paper.left, -paper.top));
     final all = widestPasteboardOf(paper);
     return PlacedPicture._(
       paper: paper,
@@ -113,9 +114,9 @@ final class PlacedPicture implements PlaceLaw {
         final landed? => wholePixelsOver(landed).intersect(all),
         null => all,
       },
-      back: to
+      back: PlaneMap.move(paper.left, paper.top)
           .after(PlaneMap(back))
-          .after(PlaneMap.move(-first.$1 - 0.5, -first.$2 - 0.5)),
+          .after(PlaneMap.move(-first.$1, -first.$2)),
       forth: there,
     );
   }

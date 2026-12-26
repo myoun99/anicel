@@ -164,8 +164,8 @@ void main() {
   }
 
   final wave = fx(EffectKind.waveWarp, const {
-    'waveHeight': 420,
-    'waveWidth': 70,
+    'waveHeight': 840,
+    'waveWidth': 140,
     'waveDirection': 30,
   });
   final blur = fx(EffectKind.blur, const {'blurriness': 45});

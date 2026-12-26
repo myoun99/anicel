@@ -145,8 +145,7 @@ pub(crate) fn polar_words(named: [u32; POLAR_NAMED]) -> Option<Polar> {
     let turn = Polar::split(&named)?;
     let [_, _, _, _, how, goes, across, down, round, out] = turn.words;
     let paper = paper_of(&turn.words);
-    let [wide, high] = [0, 1].map(|way| (paper[2 + way] - paper[way]).unsigned_abs());
-    let farthest = if how == UNROLLS { u64::from(wide) + u64::from(high) } else { u64::from(high) };
+    let high = u64::from((paper[3] - paper[1]).unsigned_abs());
     let rises = |table: &[u32], most: u32| {
         table.windows(2).all(|pair| pair[0] <= pair[1]) && table[POLAR_STEPS - 1] <= most
     };
@@ -156,8 +155,7 @@ pub(crate) fn polar_words(named: [u32; POLAR_NAMED]) -> Option<Polar> {
         && paper.iter().all(|side| side.unsigned_abs() < 1 << 16)
         && goes <= 1 << 16
         && [across, down].iter().all(|&middle| (middle as i32).unsigned_abs() < 1 << 26)
-        && (how != UNROLLS || round < 1 << 30)
-        && farthest * u64::from(out) < 1 << 36
+        && if how == UNROLLS { round < 1 << 30 } else { high * u64::from(out) < 1 << 36 }
         && rises(turned, 1 << 29)
         && rises(sines, 1 << 30);
     whole.then_some(turn)

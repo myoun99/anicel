@@ -3503,7 +3503,7 @@ enum GpuColourLaw {
   emboss,
 
   /// Each pixel read from another place round a centre, by how far it lies
-  /// from it, or along a line (`blur/moved.wgsl`): 18 words, then the 4227
+  /// from it, or along a line (`blur/moved.wgsl`): 18 words, then the 4098
   /// of its table.
   moved,
 

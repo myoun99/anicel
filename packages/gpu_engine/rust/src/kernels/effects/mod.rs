@@ -492,11 +492,8 @@ pub(crate) const MOVED_WGSL: &str = include_str!("blur/moved.wgsl");
 /// The words of one move and those of its table, and those the app names one
 /// by: its own, then its table's.
 pub(crate) const MOVED_WORDS: usize = 18;
-pub(crate) const MOVED_TABLE: usize = MOVED_TOLD + MOVED_EASE;
+pub(crate) const MOVED_TABLE: usize = 2 * (2048 + 1);
 pub(crate) const MOVED_NAMED: usize = MOVED_WORDS + MOVED_TABLE;
-/// Its table's two parts: what each step says, and how a move is let go of.
-const MOVED_TOLD: usize = 2 * (2048 + 1);
-const MOVED_EASE: usize = 128 + 1;
 
 pub(crate) type Moved = Tabled<MOVED_WORDS, MOVED_TABLE>;
 
@@ -513,16 +510,14 @@ pub(crate) fn moved_words(named: [u32; MOVED_NAMED]) -> Option<Moved> {
     const OUTWARD: u32 = 4;
     const NOTHING: u32 = 8;
     const SIDES: u32 = 240;
-    const LESSER: u32 = 256;
-    const MIDDLE: u32 = 512;
+    const MIDDLE: u32 = 256;
     let moved = Moved::split(&named)?;
     let words = moved.words.map(|word| word as i32);
     let how = moved.words[10];
     let says = how & (PIXELS | OUTWARD);
-    let a_way = how < 1024
+    let a_way = how < 512
         && says != PIXELS | OUTWARD
         && (how & LINE == 0 || says == PIXELS && how & NOTHING == 0)
-        && (how & LESSER == 0 || how & SIDES != 0)
         && (how & MIDDLE == 0 || how & SIDES == 0);
     let begins = |at: i32| at.unsigned_abs() < 1 << 30;
     let near = |way: usize| {
@@ -533,15 +528,13 @@ pub(crate) fn moved_words(named: [u32; MOVED_NAMED]) -> Option<Moved> {
     };
     let lets_go = how & (SIDES | MIDDLE) == 0
         || words[12..16].iter().all(|&at| begins(at)) && words[16..].iter().all(|&each| each > 0);
-    let (told, ease) = moved.table.split_at(MOVED_TOLD);
     let most: u32 = if says == 0 { 8 << 24 } else { 1 << 29 };
     let whole = a_way
         && near(0)
         && near(1)
         && words[8..10].iter().all(|far| (0..1 << 20).contains(far))
         && lets_go
-        && told.iter().all(|&said| (said as i32).unsigned_abs() < most)
-        && ease.iter().all(|&left| left <= 1 << 16);
+        && moved.table.iter().all(|&said| (said as i32).unsigned_abs() < most);
     whole.then_some(moved)
 }
 
