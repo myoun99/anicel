@@ -105,7 +105,7 @@ impl Mean {
         (2 * self.past + self.of - 1) as u64
     }
 
-    fn all() -> impl Iterator<Item = Self> {
+    pub(crate) fn all() -> impl Iterator<Item = Self> {
         (1..=FURTHEST).flat_map(|of| (0..=FURTHEST - of).map(move |past| Self { of, past }))
     }
 
@@ -153,7 +153,7 @@ pub(crate) struct Form {
 /// A line that never falls through what was seen of it, straight between and
 /// on past its ends.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Curve(Vec<(f64, f64)>);
+pub(crate) struct Curve(pub(crate) Vec<(f64, f64)>);
 
 /// How many parts a curve's reach is seen in.
 const PARTS: usize = 32;
@@ -175,6 +175,13 @@ impl Curve {
             line.push((middle(part.iter().map(|at| at.0))?, middle(part.iter().map(|at| at.1))?.max(before)));
         }
         (line.len() > 1).then_some(Self(line))
+    }
+
+    /// The one `line` is, as [`Self::through`] makes them; None where it is
+    /// none such.
+    pub(crate) fn of(line: Vec<(f64, f64)>) -> Option<Self> {
+        let goes_on = line.windows(2).all(|two| two[0].0 < two[1].0 && two[0].1 <= two[1].1);
+        (goes_on && (2..=PARTS).contains(&line.len())).then_some(Self(line))
     }
 
     pub(crate) fn at(&self, x: f64) -> f64 {
@@ -857,6 +864,15 @@ impl Way {
         }
     }
 
+    /// The form a run before found (own_kept.rs): gone by from here on, and
+    /// held to the driver's words as one just found is — but where this run
+    /// found one of its own, or let go of one.
+    pub(crate) fn known(&mut self, form: Form) {
+        if self.counts.found + self.counts.lost == 0 {
+            self.form = Some(form);
+        }
+    }
+
     /// The driver's `words` of one message, the oldest first: the points its
     /// stroke has by the reports instead — none where the words are to be
     /// taken as they are.
@@ -950,11 +966,6 @@ impl Way {
         self.words.get(usize::try_from(number.checked_sub(self.first_word)?).ok()?)
     }
 
-    /// The number the next word is to have.
-    fn next_word(&self) -> u64 {
-        self.first_word + self.words.len() as u64
-    }
-
     /// The last report that came by `micros`.
     fn by(&self, micros: i64) -> Option<usize> {
         self.heard.partition_point(|heard| heard.report.micros <= micros).checked_sub(1)
@@ -1014,9 +1025,6 @@ impl Way {
 
     fn landing(&self, said: &Said) -> Option<(u64, Place)> {
         let past = self.form.as_ref()?.pressure.mean.past as u64;
-        if said.micros - self.heard.back()?.report.micros > A_REST {
-            return None;
-        }
         let from = self.answered(said).saturating_sub(past).max(self.taken);
         (from..self.next()).find_map(|number| Some((number, self.place(number)?)))
     }
@@ -1109,7 +1117,6 @@ impl Way {
     /// came; none where which it answers is not told.
     fn further(&self, newest: &Said) -> Vec<Place> {
         let of = || {
-            self.order.ahead()?;
             let mean = self.form.as_ref()?.across.mean;
             // The first past the middle of those it is the mean of.
             let next = (self.answered(newest) + 1).checked_sub((mean.past + mean.of / 2) as u64)?.max(self.taken);
@@ -1120,19 +1127,12 @@ impl Way {
     }
 
     /// The stroke is over: a form whose words went astray is let go of here,
-    /// and no sooner — a line is of one form —, with every report heard
-    /// under it: the next is told by what is said from here on.
+    /// and no sooner — a line is of one form —, with all that was heard under
+    /// it: the next is told by what is said from here on.
     fn ended(&mut self) {
         self.stroke = None;
         if self.order.astray >= TOO_MANY || self.bent >= TOO_MANY {
-            self.bent = 0;
-            self.form = None;
-            self.order = Order::default();
-            self.since = 0;
-            (self.first, self.taken) = (self.next(), self.next());
-            self.heard.clear();
-            self.first_word = self.next_word();
-            self.words.clear();
+            *self = Self { counts: self.counts, ..Self::default() };
             self.counts.lost += 1;
         }
     }
@@ -1163,14 +1163,29 @@ pub(crate) struct Ways {
 impl Ways {
     pub(crate) fn report(&mut self, device: isize, report: Report) {
         let line = Line { device, id: report.bytes.first().copied().unwrap_or(0), long: report.bytes.len() };
+        if let Some(way) = self.way(line) {
+            way.report(report);
+        }
+    }
+
+    /// The way of `line`, a new one where nothing was heard of it; None past
+    /// as many as are heard.
+    fn way(&mut self, line: Line) -> Option<&mut Way> {
         let nth = self.ways.iter().position(|way| way.0 == line).unwrap_or(self.ways.len());
         if nth == LINES {
-            return;
+            return None;
         }
         if nth == self.ways.len() {
             self.ways.push((line, Way::default()));
         }
-        self.ways[nth].1.report(report);
+        Some(&mut self.ways[nth].1)
+    }
+
+    /// [`Way::known`], of `line`.
+    pub(crate) fn known(&mut self, line: Line, form: Form) {
+        if let Some(way) = self.way(line) {
+            way.known(form);
+        }
     }
 
     /// [`Way::message`], by the one line the stroke is of.

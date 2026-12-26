@@ -34,6 +34,8 @@ mod mouse_kept;
 #[cfg(windows)]
 mod mouse_seen;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod own_kept;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod own_reports;
 #[cfg(windows)]
 mod own_win;
@@ -415,6 +417,20 @@ pub extern "C" fn qa_pen_points_by_reports(on: i32) {
     own_win::turn(on != 0);
     #[cfg(not(windows))]
     let _ = on;
+}
+
+/// Has the forms found of tablets' own reports kept in the file named by the
+/// `length` bytes of UTF-8 at `file`, from run to run (`own_kept`): Windows'
+/// alone, and nowhere till one is named. Asked before
+/// [`qa_pen_points_by_reports`] turns to them.
+///
+/// # Safety
+/// `file` is null or `length` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_pen_points_keep_forms_in(file: *const u8, length: usize) {
+    // SAFETY: the function's contract.
+    let named = (!file.is_null()).then(|| unsafe { std::slice::from_raw_parts(file, length) });
+    own_kept::keep_in(named.and_then(|named| std::str::from_utf8(named).ok()).map(Into::into));
 }
 
 /// Has the cursor go along with a pen from the point it came down at, from
