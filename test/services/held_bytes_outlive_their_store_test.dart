@@ -20,6 +20,7 @@ import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 
+import '../helpers/a_picture_kept_nowhere.dart';
 import '../helpers/a_room_that_refuses.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
@@ -436,7 +437,7 @@ void main() {
     slotsGone();
     expect(
       () => other.hotBakedSurfaceOrNull(g)!.tiles[left]!.pixels,
-      throwsStateError,
+      throwsKeptNowhere,
       reason: '⛔premise: what they read is gone',
     );
 

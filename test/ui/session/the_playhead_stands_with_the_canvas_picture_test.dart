@@ -420,6 +420,7 @@ void main() {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
     // Held past the first repeats, with no word from the OS (an iPad's).
     await tester.pump(_unsaid.delay + _unsaid.interval * 3);
+    await tester.pump();
     expect(
       session.standsWithItsPicture.waitsFor.value,
       1,

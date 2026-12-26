@@ -157,8 +157,8 @@ Future<void> closeTab(WidgetTester tester, int index) async {
   final tabs = projects.sessions.length - 1;
   final close = 'project-tab-close-$index';
   for (var tries = 0; projects.sessions.length > tabs && tries < 20; tries++) {
-    if (byKey('system-exit-close').evaluate().isNotEmpty) {
-      await tester.tap(byKey('system-exit-close'));
+    if (byKey('system-exit-dont-save').evaluate().isNotEmpty) {
+      await tester.tap(byKey('system-exit-dont-save'));
     } else if (byKey(close).evaluate().isNotEmpty) {
       await tester.tap(byKey(close));
     }

@@ -154,7 +154,11 @@ class _WorkspaceBrushPresets {
   final BrushHandSettingsStore _brushHandSettingsStore =
       BrushHandSettingsStore();
 
-  Timer? _brushHandSettingsSave;
+  /// The bank saved once a slider settles.
+  late final _handSettingsSave = SettingsSavedAtRest(
+    const Duration(milliseconds: 400),
+    _saveHandSettings,
+  );
 
   /// What the workspace does whenever the tool state moves — four rules, in
   /// this order.
@@ -218,21 +222,11 @@ class _WorkspaceBrushPresets {
     } else {
       _brushHandSettings[key] = overlay;
     }
-    // Debounced: this fires on every slider frame, and the file is the
-    // cheapest thing in the app to write too often.
-    _brushHandSettingsSave?.cancel();
-    _brushHandSettingsSave = Timer(
-      const Duration(milliseconds: 400),
-      saveHandSettings,
-    );
+    _handSettingsSave.changed();
   }
 
-  /// Writes the bank as it stands — where the debounce above and the
-  /// workspace's dispose end.
-  void saveHandSettings() => unawaited(
-    _brushHandSettingsStore.save(
-      Map<String, BrushHandSettings>.of(_brushHandSettings),
-    ),
+  Future<void> _saveHandSettings() => _brushHandSettingsStore.save(
+    Map<String, BrushHandSettings>.of(_brushHandSettings),
   );
 
   /// Reads what the hand left on each brush in the last session — giving
@@ -331,7 +325,7 @@ class _WorkspaceBrushPresets {
     final held = toolChoiceOf(_state._brushTool);
     _state._presetLibrary.resetToDefaults();
     _brushHandSettings.clear();
-    saveHandSettings();
+    unawaited(_saveHandSettings());
     takeUpBrushes(
       _state._brushTool,
       presets: held.presets,

@@ -1,0 +1,136 @@
+//! Windows' end of the tablet's own reports (own_reports.rs): the reports
+//! heard as Raw Input, on the receiver's thread (raw.rs `hear_own`), and a
+//! pen message's points laid by them as the message is read (points_win.rs
+//! `pointer`), on the UI's.
+//!
+//! OFF TILL IT IS TURNED ON ([`turn`]): it is measured first by 유저's own
+//! hand on their own PC (관제 2026-12-26, card a-real-pens-line-trails-more-
+//! than-a-mouses), and nothing is heard, sent or looked for till then.
+
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::{LazyLock, Mutex, PoisonError};
+
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST};
+
+use crate::own_reports::{Counts, Form, Line, Missing, Place, Report, Said, Told, Ways, learn};
+use crate::points::{Driven, Placed, Point};
+use crate::receiver;
+
+static ON: AtomicBool = AtomicBool::new(false);
+
+/// What another thread has for the ways.
+enum Sent {
+    Report(isize, Report),
+    Looked(Line, Result<Form, Missing>),
+}
+
+/// How many reports wait for a message of the pen's at the most: past them the
+/// newest are let go of, as if they had not come — the pen is over another
+/// window, and nobody takes any.
+const WAITING: usize = 2048;
+
+/// Sent, and never waited on, as every other thing the receiver hears for the
+/// UI's thread is (receiver.rs).
+static SENT: LazyLock<(SyncSender<Sent>, Mutex<Receiver<Sent>>)> = LazyLock::new(|| {
+    let (send, heard) = mpsc::sync_channel(WAITING);
+    (send, Mutex::new(heard))
+});
+
+thread_local! {
+    /// The UI's thread's alone.
+    static WAYS: RefCell<Ways> = RefCell::default();
+    /// The device the last message was of: another, and the tablets are
+    /// looked for again — one may have come since.
+    static LAST: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Has a pen's points laid by its tablet's own reports from here on, or no
+/// more. Asked on the UI's thread, and again for nothing.
+///
+/// Either way nothing heard till then is of any use: what still waited as it
+/// was turned off would be the first heard as it is turned on again.
+pub(crate) fn turn(on: bool) {
+    if ON.swap(on, Ordering::AcqRel) != on {
+        LAST.set(0);
+        WAYS.take();
+        SENT.1.lock().unwrap_or_else(PoisonError::into_inner).try_iter().for_each(drop);
+        receiver::tell(receiver::WM_HEAR_OWN, WPARAM(usize::from(on)), LPARAM(0));
+    }
+}
+
+/// On the receiver's thread: `device`'s `reports`, each `long`, heard at
+/// `micros` (points_win.rs `now_micros`).
+pub(crate) fn hear(device: isize, reports: &[u8], long: usize, micros: i64) {
+    for bytes in reports.chunks_exact(long) {
+        let _ = SENT.0.try_send(Sent::Report(device, Report { micros, bytes: bytes.to_vec() }));
+    }
+}
+
+/// A pen message's `points`, the oldest first, laid by the reports of its
+/// tablet: `on_glass` says of each whether the pen was on it, `view` is where
+/// the screen's nought is in the view, and `device` the one that says them.
+pub(crate) fn laid(points: Vec<Point>, on_glass: &[bool], view: (f64, f64), told: Told, device: isize) -> Vec<Point> {
+    if !ON.load(Ordering::Acquire) {
+        return points;
+    }
+    if LAST.replace(device) != device {
+        receiver::tell(receiver::WM_HEAR_OWN, WPARAM(1), LPARAM(0));
+    }
+    let word = |(point, &down): (&Point, &bool)| Said {
+        micros: point.micros,
+        at: (point.x - view.0, point.y - view.1),
+        pressure: point.pressure,
+        down,
+    };
+    let words: Vec<Said> = points.iter().zip(on_glass).map(word).collect();
+    let by = WAYS.with_borrow_mut(|ways| {
+        for sent in SENT.1.lock().unwrap_or_else(PoisonError::into_inner).try_iter() {
+            match sent {
+                Sent::Report(device, report) => ways.report(device, report),
+                Sent::Looked(line, found) => ways.looked(line, found),
+            }
+        }
+        let by = ways.message(&words, told);
+        ways.to_learn().into_iter().for_each(|(line, heard)| look(line, heard));
+        by
+    });
+    match (by, points.last()) {
+        (Some(by), Some(newest)) => by.into_iter().map(|place| of(place, view, newest)).collect(),
+        _ => points,
+    }
+}
+
+/// Looks for the form of `line`'s reports, on a thread of its own that gives
+/// way to every other: 🔬0.6 s of one, on the main PC.
+fn look(line: Line, heard: std::collections::VecDeque<crate::own_reports::Heard>) {
+    let looking = move || {
+        // SAFETY: this thread's own rank.
+        let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST) };
+        let _ = SENT.0.send(Sent::Looked(line, learn(&heard)));
+    };
+    let _ = std::thread::Builder::new().name("pen reports".to_owned()).spawn(looking);
+}
+
+/// The point `place` is, of a message whose `newest` point says the rest of
+/// the pen: how it leans and turns.
+pub(crate) fn of(place: Place, view: (f64, f64), newest: &Point) -> Point {
+    Point {
+        x: place.at.0 + view.0,
+        y: place.at.1 + view.1,
+        micros: place.micros,
+        pressure: place.pressure,
+        driven: newest.driven.map(|driven| Driven { pressure: place.pressure, place: None, ..driven }),
+        asked: None,
+        placed: Placed::ByReports,
+        ..*newest
+    }
+}
+
+/// The strokes heard of since it was turned on, and what became of the
+/// reports ([`Counts`]) — on the UI's thread.
+pub(crate) fn counts() -> (u64, Counts) {
+    WAYS.with_borrow(Ways::counts)
+}

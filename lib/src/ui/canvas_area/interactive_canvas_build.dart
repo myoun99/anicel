@@ -464,7 +464,7 @@ class _InteractiveCanvasBuild {
       // F-293: the cut tool's stamp lands where 픽셀 붙여넣기 lands — the
       // ground is read by the one that reads it for the paste.
       pieceGround: session.pixelVerbs.pieceGround,
-      celNamed: (cel) => unreadCelNamed(session.cutById(cel.cutId), cel),
+      celsNamed: session.unreadPictures.namesOf,
       projectFileOf: () => session.projectFile.path,
       // Camera mode still needs artwork on screen: fall
       // back to the first drawn layer at the playhead.
@@ -1416,19 +1416,35 @@ class _InteractiveCanvasBuild {
     ),
   );
 
-  /// The warning of a picture of this frame that would not read
-  /// ([UnreadCelsPill] — -Q6 a), with the picture it is of.
+  /// The warnings of this frame — a picture of it that would not read
+  /// ([UnreadCelsPill] — -Q6 a), and the frame itself where the graphics
+  /// device refused it ([RefusedFramePill]) — with the picture they are of,
+  /// and under them the project's own ([NeverSavedPill]): it stands frame
+  /// after frame, so it stands still, and what a frame warns of comes and
+  /// goes over it.
   Widget _warning(EditorSessionManager session) => keptWhileSame<Symbol, Object>(
     _state._canvasKept,
     #warning,
     (ByIdentity(session), _canvasSize),
-    () => ShownWithThePicture(
-      shown: session.playheadCursors.shown,
-      child: UnreadCelsPill(
-        session: session,
-        turned: _state._frameTurned,
-        canvasSize: _canvasSize,
-      ),
+    () => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ShownWithThePicture(
+          shown: session.playheadCursors.shown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              UnreadCelsPill(
+                session: session,
+                turned: _state._frameTurned,
+                canvasSize: _canvasSize,
+              ),
+              const RefusedFramePill(),
+            ],
+          ),
+        ),
+        NeverSavedPill(session: session),
+      ],
     ),
   );
 

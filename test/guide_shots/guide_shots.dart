@@ -68,12 +68,16 @@ import 'package:anicel/src/ui/effective_device_pixel_ratio.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart'
     show debugLayerOfScreen;
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/playback/transport_column.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/shared_pill_scope.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
+import 'package:anicel/src/ui/widgets/command_pill.dart' show CommandPill;
 import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
+import 'package:anicel/src/ui/widgets/dock_edge_splitter.dart';
 import 'package:anicel/src/ui/widgets/empty_state_text.dart';
 
 import '../helpers/app_faces.dart';
@@ -182,8 +186,25 @@ Future<void> _write(ui.Image image, String name) async {
   File('$outDir/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
 }
 
-/// The window, or [rect] of it (logical pixels), as `<lang>/<name>.png`
-/// — once every frame grid has its tiles in ([gridsLaid]).
+/// A scene of the pictures, with the app's shadows as the app has them: a
+/// test draws each as a black band as wide as its lift
+/// ([debugDisableShadows]), and every menu and pill in the guide wore one.
+void pictureScene(String name, WidgetTesterCallback scene) => testWidgets(
+  name,
+  (tester) async {
+    debugDisableShadows = false;
+    try {
+      await scene(tester);
+    } finally {
+      debugDisableShadows = true;
+    }
+  },
+  variant: TargetPlatformVariant.only(TargetPlatform.windows),
+);
+
+/// The window, or as much of [rect] (logical pixels) as is in it, as
+/// `<lang>/<name>.png` — once every frame grid has its tiles in
+/// ([gridsLaid]).
 Future<void> shot(
   WidgetTester tester,
   String name, {
@@ -192,7 +213,14 @@ Future<void> shot(
 }) async {
   await gridsLaid(tester);
   await tester.runAsync(() async {
-    await _write(await _pictured(tester, rect, ratio), name);
+    await _write(
+      await _pictured(
+        tester,
+        rect?.intersect(Offset.zero & windowOf(tester)),
+        ratio,
+      ),
+      name,
+    );
   });
 }
 
@@ -328,7 +356,7 @@ Future<void> hoverShot(
   await shot(
     tester,
     name,
-    rect: frame(edge).intersect(Offset.zero & window),
+    rect: frame(edge),
     ratio: 2,
   );
   await mouse.removePointer();
@@ -348,15 +376,36 @@ Future<void> dragGrip(WidgetTester tester, String grip, Offset by) async {
   await settle(tester, 4);
 }
 
-/// The bottom dock (timeline / storyboard), from its grip to the window's
-/// bottom edge.
+/// The bottom dock (timeline / storyboard), from its top edge to the
+/// window's bottom.
+///
+/// ↩️It was as wide as its grip, which stops short of the panel's round
+/// corners — and cut the transport in two since that stands down the panel's
+/// left edge (112f6bce2).
 Rect bottomDock(WidgetTester tester) {
   final grip = tester.getRect(byKey('dock-resize-bottom'));
   return Rect.fromLTRB(
-    grip.left,
+    grip.left - DockEdgeSplitter.endInset,
     grip.top,
-    grip.right,
+    grip.right + DockEdgeSplitter.endInset,
     windowOf(tester).height,
+  );
+}
+
+/// The bottom dock down to [bottom], with a little room under it — or to the
+/// end of the transport at its left, where that stands lower.
+Rect dockDownTo(WidgetTester tester, double bottom) {
+  final dock = bottomDock(tester);
+  final transport = find.descendant(
+    of: find.byType(TransportColumn),
+    matching: find.byType(Column),
+  );
+  final last = tester.widget<Column>(transport.first).children.last;
+  return Rect.fromLTRB(
+    dock.left,
+    dock.top,
+    dock.right,
+    math.max(bottom, tester.getRect(find.byWidget(last)).bottom) + 16,
   );
 }
 
@@ -902,13 +951,35 @@ Future<void> placeMedia(WidgetTester tester, Words words) async {
 
 // ─────────────────────────────── crops
 
-/// The bottom dock's toolbar row, as far as the frame group — the cut,
-/// layer and frame groups the getting-started page names.
+/// The bottom dock's cut, layer and frame groups, the ones the
+/// getting-started page names: between them and what stands around them.
 Rect toolbarRow(WidgetTester tester) {
-  final dock = bottomDock(tester);
-  final frames = keyed(tester, ['timeline-toolbar-frame-group']);
-  return Rect.fromLTRB(dock.left, dock.top, frames.right + 8, dock.top + 42);
+  final cuts = tester.getRect(
+    find.ancestor(
+      of: byKey('cut-menu-button'),
+      matching: find.byType(CommandPill),
+    ),
+  );
+  final layers = handleRect(tester, 'timeline-toolbar-layer-group');
+  final frames = handleRect(tester, 'timeline-toolbar-frame-group');
+  return cuts.expandToInclude(frames).inflate((layers.left - cuts.right) / 2);
 }
+
+/// The open menus and the flyouts beside them, whole, with [under] — what
+/// they were opened from — and room for their shadow: found by the surface
+/// they all wear, so an entry added to one is in its picture. ↩️They were
+/// framed by the keys of the entries somebody had thought of, and the cut's
+/// ended in the middle.
+Rect openMenus(WidgetTester tester, [String? under]) => [
+  for (final surface in find.byWidgetPredicate(
+    (widget) =>
+        widget is Material &&
+        widget.elevation == AppPopupSurface.elevation &&
+        widget.color == AppPopupSurface.color,
+  ).evaluate())
+    tester.getRect(find.byElementPredicate((e) => e == surface)),
+  if (under != null) handleRect(tester, under),
+].reduce((all, one) => all.expandToInclude(one)).inflate(12);
 
 /// The bottom dock down to its last row, with a little room under it.
 Rect timelineRows(WidgetTester tester) {
@@ -922,7 +993,7 @@ Rect timelineRows(WidgetTester tester) {
     final r = box.localToGlobal(Offset.zero) & box.size;
     if (r.bottom > bottom && r.bottom <= dock.bottom) bottom = r.bottom;
   }
-  return Rect.fromLTRB(dock.left, dock.top, dock.right, bottom + 16);
+  return dockDownTo(tester, bottom);
 }
 
 /// Everything on screen whose string key, or name, starts with one of
@@ -972,17 +1043,53 @@ Future<void> bringIn(WidgetTester tester, Finder target) async {
   await tester.pump();
 }
 
+/// The shared pill opened over the canvas for [within] and put away after it:
+/// every other picture shows the canvas as the app opens it (I-228).
+Future<void> withSharedPill(
+  WidgetTester tester,
+  Future<void> Function() within,
+) async {
+  final open = SharedPillScope.maybeOf(
+    tester.element(byKey('timeline-shared-pill-button')),
+  )!;
+  open.value = true;
+  await settleReal(tester, 4);
+  await within();
+  open.value = false;
+  await settleReal(tester, 4);
+}
+
+/// Presses [key], a button of the shared pill, and puts the pill away. ⛔Not
+/// for one that asks in a window what it is to do: with the button that
+/// opened it gone, the answer does nothing (`confirmThenCommit`).
+Future<void> pressShared(WidgetTester tester, String key) =>
+    withSharedPill(tester, () async {
+      await tester.tap(byKey(key));
+      await settleReal(tester, 4);
+    });
+
 /// Each of [handles] as a picture of its own, `icon-<handle>.png` — a
 /// button's face for the table row that says what it does (law-사이트,
 /// 유저 2026-10-28: 「도구 막대 이런거 브러시 설명같은거 다 브러시 아이콘 스샷
 /// 첨부해서 설명하면 알기쉬우니까 최대한 스샷으로」).
+///
+/// The transport's are taller than wide, one under another as they stand,
+/// and a page draws every icon as tall as its line: cut square, theirs are as
+/// large in it as the rest.
 Future<void> iconShots(WidgetTester tester, List<String> handles) async {
   for (final handle in handles) {
     await bringIn(tester, byHandle(handle));
+    final face = handleRect(tester, handle);
     await shot(
       tester,
       'icon-$handle',
-      rect: handleRect(tester, handle),
+      rect: transportButtons.contains(handle)
+          ? Rect.fromCenter(
+              center: face.center,
+              width: face.width,
+              height: face.width,
+            )
+          : face,
       ratio: 2,
     );
   }
@@ -1001,12 +1108,18 @@ Future<void> workflowIconShots(WidgetTester tester) async {
       await tester.tap(byHandle(under).first);
       await settleReal(tester, 4);
     }
-    if (byHandle(step.icon).evaluate().isEmpty) {
-      throw StateError(
-        "the workflow step ${step.id}'s face ${step.icon} is not on screen",
-      );
+    Future<void> face() async {
+      if (byHandle(step.icon).evaluate().isEmpty) {
+        throw StateError(
+          "the workflow step ${step.id}'s face ${step.icon} is not on screen",
+        );
+      }
+      await iconShots(tester, [step.icon]);
     }
-    await iconShots(tester, [step.icon]);
+
+    await (sharedPillButtons.contains(step.icon)
+        ? withSharedPill(tester, face)
+        : face());
     if (under != null) {
       await closeWindow(tester);
     }
@@ -1249,32 +1362,30 @@ const viewButtons = [
 /// menu the layer pill opens from its name — and the transport buttons
 /// beside them.
 Future<void> timelineShots(WidgetTester tester) async {
-  for (final pill in ['layer', 'frame', 'shared']) {
-    await bringIn(tester, byHandle('timeline-toolbar-$pill-group'));
-    await shot(
-      tester,
-      'pill-$pill',
-      rect: handleRect(tester, 'timeline-toolbar-$pill-group').inflate(2),
-      ratio: 2,
-    );
-  }
-  await iconShots(tester, [
-    'timeline-toolbar-add-layer-button',
-    ...framePillButtons,
-    ...sharedPillButtons,
-    ...transportButtons,
-  ]);
+  await withSharedPill(tester, () async {
+    for (final pill in ['layer', 'frame', 'shared']) {
+      await bringIn(tester, byHandle('timeline-toolbar-$pill-group'));
+      await shot(
+        tester,
+        'pill-$pill',
+        rect: handleRect(tester, 'timeline-toolbar-$pill-group').inflate(2),
+        ratio: 2,
+      );
+    }
+    await iconShots(tester, [
+      'timeline-toolbar-add-layer-button',
+      ...framePillButtons,
+      ...sharedPillButtons,
+      ...transportButtons,
+    ]);
+  });
   await barToItsStart(tester);
   await tester.tap(byKey('timeline-layer-menu-button'));
   await settleReal(tester, 4);
   await shot(
     tester,
     'menu-layer',
-    rect: keyed(tester, [
-      'timeline-layer-menu-button',
-      'timeline-rename-layer-button',
-      'timeline-detach-layer-button',
-    ]).inflate(8),
+    rect: openMenus(tester, 'timeline-layer-menu-button'),
     ratio: 2,
   );
   await closeWindow(tester);
@@ -1296,7 +1407,7 @@ Future<void> rowAndMenuShots(WidgetTester tester) async {
     await shot(
       tester,
       'menu-$menu',
-      rect: keyed(tester, ['top-strip-$menu-button', 'menu-']).inflate(8),
+      rect: openMenus(tester, 'top-strip-$menu-button'),
       ratio: 2,
     );
     await closeWindow(tester);
@@ -1424,10 +1535,7 @@ Future<ui.Image> _numbered(List<ui.Image> pictures, double ratio) async {
 /// `menu-<drawer>.png`; the work settings window as `work-settings.png`;
 /// and each tab of Preferences as `prefs-<tab>.png`, as tall as it is.
 Future<void> settingsShots(WidgetTester tester) async {
-  for (final (drawer, rows) in [
-    ('project-settings', 'project-settings-'),
-    ('window-panels', 'panels-menu-item-'),
-  ]) {
+  for (final drawer in ['project-settings', 'window-panels']) {
     await tester.tap(byKey('top-strip-settings-button'));
     await settleReal(tester, 4);
     await tester.tap(byKey('menu-$drawer'));
@@ -1435,8 +1543,7 @@ Future<void> settingsShots(WidgetTester tester) async {
     await shot(
       tester,
       'menu-$drawer',
-      rect: keyed(tester, ['top-strip-settings-button', 'menu-', rows])
-          .inflate(8),
+      rect: openMenus(tester, 'top-strip-settings-button'),
       ratio: 2,
     );
     await _closeMenus(tester);
@@ -1498,10 +1605,7 @@ Future<void> effectsShots(WidgetTester tester) async {
   await shot(
     tester,
     'menu-effects',
-    rect: keyed(
-      tester,
-      ['timeline-effects-button', 'fx-', 'add-effect-'],
-    ).inflate(12),
+    rect: openMenus(tester, 'timeline-effects-button'),
     ratio: 2,
   );
   // An effect added shows itself: the row's lanes open with it.
@@ -1547,7 +1651,7 @@ Future<void> effectsShots(WidgetTester tester) async {
   await settleReal(tester, 4);
   await tester.tap(second);
   await settleReal(tester, 4);
-  await tester.tap(byKey('shared-edit-button'));
+  await pressShared(tester, 'shared-edit-button');
   await settle(tester, 10);
   await settleReal(tester, 4);
   await shot(
@@ -1669,7 +1773,7 @@ Future<void> layerKindShots(WidgetTester tester) async {
   await shot(tester, 'folder', rect: timelineRows(tester), ratio: 2);
   await undoAll();
 
-  await tester.tap(byKey('timeline-toolbar-add-layer-menu'));
+  await tester.tap(byKey('timeline-toolbar-add-layer-button'));
   await settleReal(tester, 4);
   await tester.tap(byKey('add-layer-kind-adjustment'));
   await settleReal(tester, 4);
@@ -1686,15 +1790,7 @@ Future<void> layerKindShots(WidgetTester tester) async {
   await shot(
     tester,
     'menu-cut',
-    rect: menuShot(tester, [
-      'cut-menu-button',
-      'rename-cut-button',
-      'cut-mark-button',
-      'cut-staff-button',
-      'resize-cut-canvas-button',
-      'add-cut-create-linked',
-      'convert-cut-to-linked-button',
-    ], 0),
+    rect: menuShot(tester),
     ratio: 2,
   );
   await tester.tap(byKey('add-cut-create-linked'));
@@ -1704,15 +1800,12 @@ Future<void> layerKindShots(WidgetTester tester) async {
   await settleReal(tester, 4);
   await tester.tap(byKey('timeline-mode-storyboard-button'));
   await settleReal(tester);
-  final board = bottomDock(tester);
   await shot(
     tester,
     'linked-cut',
-    rect: Rect.fromLTRB(
-      board.left,
-      board.top,
-      board.right,
-      keyed(tester, ['storyboard-track-label-row-']).bottom + 16,
+    rect: dockDownTo(
+      tester,
+      keyed(tester, ['storyboard-track-label-row-']).bottom,
     ),
     ratio: 2,
   );
@@ -1899,16 +1992,16 @@ Future<int> _addGuides(WidgetTester tester) async {
 /// How wide a menu's picture is: the menu and the rows it was opened over.
 const menuShotWidth = 820.0;
 
-/// An open menu made of [items], with the dock's left part behind it, down
-/// to [bottom].
-Rect menuShot(WidgetTester tester, List<String> items, double bottom) {
-  final menu = keyed(tester, items).inflate(16);
+/// An open menu with the dock's left part behind it, down to its end or, where
+/// that is lower, to [bottom].
+Rect menuShot(WidgetTester tester, [double bottom = 0]) {
+  final menu = openMenus(tester);
   final dock = bottomDock(tester);
   return Rect.fromLTRB(
     dock.left,
-    math.max(0, math.min(menu.top, dock.top)),
+    math.min(menu.top, dock.top),
     dock.left + menuShotWidth,
-    math.min(window.height, math.max(menu.bottom, bottom)),
+    math.max(menu.bottom, bottom),
   );
 }
 
@@ -1950,7 +2043,7 @@ void guideShots(AppLanguage language) {
     },
   );
 
-  testWidgets(
+  pictureScene(
     'the storyboard at work, ${language.name}',
     (tester) async {
       outDir = '$outRoot/${language.name}/img';
@@ -1991,10 +2084,9 @@ void guideShots(AppLanguage language) {
       await settleReal(tester);
       await shot(tester, 'overview-conte');
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
-  testWidgets(
+  pictureScene(
     'the first moves, ${language.name}',
     (tester) async {
       outDir = '$outRoot/${language.name}/img';
@@ -2004,10 +2096,9 @@ void guideShots(AppLanguage language) {
       await settleReal(tester, 4);
       await firstMovesShot(tester);
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
-  testWidgets(
+  pictureScene(
     'guide shots, ${language.name}',
     (tester) async {
       outDir = '$outRoot/${language.name}/img';
@@ -2081,7 +2172,7 @@ void guideShots(AppLanguage language) {
       s.selectLayer(seLayerIdForTrack(const TrackId('default-track'), 1));
       s.selectFrameIndex(18);
       await settleReal(tester, 4);
-      await tester.tap(byKey('shared-edit-button'));
+      await pressShared(tester, 'shared-edit-button');
       // Past the window's fade in: caught early, the timeline showed
       // through it.
       await settle(tester, 10);
@@ -2104,26 +2195,18 @@ void guideShots(AppLanguage language) {
       await shot(
         tester,
         'labels',
-        rect: menuShot(tester, [
-          markButton,
-          'layer-mark-option-',
-          'layer-mark-stage-',
-        ], timelineRows(tester).bottom),
+        rect: menuShot(tester, timelineRows(tester).bottom),
         ratio: 2,
       );
       await closeWindow(tester);
 
       // Adding a layer: the kinds and the attach layers.
-      await tester.tap(byKey('timeline-toolbar-add-layer-menu'));
+      await tester.tap(byKey('timeline-toolbar-add-layer-button'));
       await settleReal(tester, 4);
       await shot(
         tester,
         'add-layer',
-        rect: menuShot(tester, [
-          'timeline-toolbar-add-layer-menu',
-          'add-layer-kind-',
-          'add-layer-attach-',
-        ], 0),
+        rect: menuShot(tester),
         ratio: 2,
       );
       await closeWindow(tester);
@@ -2172,15 +2255,12 @@ void guideShots(AppLanguage language) {
       s.selectFrameIndex(9);
       await tester.tap(byKey('timeline-mode-storyboard-button'));
       await settleReal(tester);
-      final board = bottomDock(tester);
       await shot(
         tester,
         'storyboard',
-        rect: Rect.fromLTRB(
-          board.left,
-          board.top,
-          board.right,
-          keyed(tester, ['storyboard-track-label-row-']).bottom + 16,
+        rect: dockDownTo(
+          tester,
+          keyed(tester, ['storyboard-track-label-row-']).bottom,
         ),
         ratio: 2,
       );
@@ -2205,6 +2285,9 @@ void guideShots(AppLanguage language) {
       await settleReal(tester, 4);
       await tester.tap(byKey('menu-file-export'));
       await settleReal(tester, 10);
+      // Past the cut's fade in, which opens on black.
+      await tester.tap(byKey('export-transport-track'));
+      await settleReal(tester, 10);
       await shot(
         tester,
         'export',
@@ -2220,6 +2303,5 @@ void guideShots(AppLanguage language) {
         rect: windowBody(tester, find.byType(AppWindow).last),
       );
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 }

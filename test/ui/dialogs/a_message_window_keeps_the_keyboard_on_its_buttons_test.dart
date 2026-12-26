@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart';
 
+import '../../helpers/shared_pill.dart';
 import '../flyout_test_helpers.dart';
 import '../../helpers/room_for_the_pills.dart';
 import '../../helpers/timeline_host.dart';
@@ -81,6 +82,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: project())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
 
     unawaited(
       showAppNotice(
@@ -138,6 +140,7 @@ void main() {
       tester,
       project(),
       surface: timelineTabWithRoomForItsPills,
+      sharedPill: true,
     );
     session.rowSelectionVerbs.beginRowSelection(
       LayerRowAddress(session.activeLayerId!),
@@ -264,7 +267,7 @@ void main() {
   // Enter = 저장하고 닫기」. The Enter itself is driven through a real save
   // in `unsaved_work_gate_test.dart`.
   testWidgets('the window before unsaved work is thrown away opens on 저장 '
-      '— never on the 닫기 that throws it away', (tester) async {
+      '— never on the 저장 안 함 that throws it away', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pump();
     // Any command marks the session dirty — a new drawing is the cheapest.
@@ -278,7 +281,7 @@ void main() {
     const gate = ValueKey<String>('system-exit-dialog');
     expect(find.byKey(gate), findsOneWidget, reason: '⛔전제: the gate');
     final focused = [
-      for (final key in const ['cancel', 'save-as', 'save', 'close'])
+      for (final key in const ['save', 'dont-save', 'cancel'])
         if (focusIsIn(
           tester,
           find.byKey(ValueKey<String>('system-exit-$key')),
@@ -294,6 +297,7 @@ void main() {
       tester,
       project(),
       surface: timelineTabWithRoomForItsPills,
+      sharedPill: true,
     );
     session.rowSelectionVerbs.beginRowSelection(
       LayerRowAddress(session.activeLayerId!),

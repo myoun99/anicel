@@ -24,6 +24,7 @@ void main() {
       createDefaultProject(),
       surface: const Size(1600, 700),
       pixelsPerFrame: 12,
+      sharedPill: true,
     );
   }
 

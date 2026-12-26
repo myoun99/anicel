@@ -8,6 +8,7 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/dirty_region.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
@@ -15,6 +16,10 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 import 'package:anicel/src/services/persistence/compress_in_worker.dart';
+
+import '../../helpers/a_cels_stream.dart';
+import '../../helpers/cel_photo_fixture.dart';
+import '../../helpers/cel_text_fixture.dart';
 
 /// 🚨★★★**PARKING IS WHAT MEMORY PRESSURE DOES, SO IT MUST NOT ASK FOR
 /// MEMORY.** The park and cool paths built an `AnicelCelEntry` first — a
@@ -39,8 +44,11 @@ import 'package:anicel/src/services/persistence/compress_in_worker.dart';
 /// blob came to be made from a picture.
 ///
 /// ↩️The stream was made here and only compressed on the worker; the worker
-/// makes it now, of a copy handed to it a batch of tiles at a time (card
-/// `the-cooling-serialises-each-hot-cel-on-the-ui-isolate`, 2026-11-13).
+/// makes it now, of tiles handed to it a batch at a time (card
+/// `the-cooling-serialises-each-hot-cel-on-the-ui-isolate`, 2026-11-13) —
+/// each pressed as it comes, the stream held nowhere (card
+/// `saving-one-big-picture-asks-for-three-to-four-times-its-size`,
+/// 2026-12-26).
 void main() {
   const tileSize = 128;
   const key = BrushFrameKey(
@@ -76,7 +84,7 @@ void main() {
     final surface = celOf(2);
     final inline = AnicelCelBlob.ofSurface(key, surface);
     // Anti-vacuity: this is a real payload, not an empty buffer.
-    final stream = encodeCelEntryFromSurface(key, surface);
+    final stream = celStreamOf(key, surface);
     expect(stream.length, greaterThan(2 * BitmapTile.bytesFor(tileSize)));
 
     final crossed = await pressedBlobOnAWorker(key, surface);
@@ -91,5 +99,43 @@ void main() {
     expect(assembled.codec, inline.codec);
     // And it still reads back as the same picture.
     expect(assembled.decoded((back) => back.tiles.length), surface.tiles.length);
+  });
+
+  test('so is one that carries texts, photos and where a file lies: its '
+      'plates\' tiles come after the drawing\'s', () async {
+    debugWorkersRunHere = false;
+    addTearDown(() => debugWorkersRunHere = true);
+    final ink = tileOf({
+      (3, 4): [1, 2, 3, 255],
+    });
+    final letters = tileOf({
+      (9, 9): [7, 7, 7, 128],
+    });
+    final picture = BitmapSurface(
+      canvasSize: celTextTestCanvas,
+      tileSize: celTextTestTileSize,
+      tiles: {TileCoord(x: 1, y: 1): ink, TileCoord(x: 0, y: 2): letters},
+      laidBounds: DirtyRegion(
+        left: -5,
+        top: 0,
+        rightExclusive: 300,
+        bottomExclusive: 200,
+      ),
+    ).withTexts([
+      // A plate of a tile the drawing has, and of one of its own.
+      textOf(3, words: '글자', plate: {
+        TileCoord(x: 0, y: 0): ink,
+        TileCoord(x: 1, y: 0): tileOf({
+          (0, 0): [9, 8, 7, 255],
+        }),
+      }),
+      textOf(4, words: 'second'),
+    ]).withPhotos([photoOf(1, path: 'C:/pool/a.png')]);
+
+    final crossed = await blobPressedOnAWorker(celTextTestKey, picture);
+
+    expect(crossed.bytes, AnicelCelBlob.ofSurface(celTextTestKey, picture).bytes);
+    expect(crossed.photoPaths, ['C:/pool/a.png']);
+    expect(crossed.toSurface(), picture);
   });
 }

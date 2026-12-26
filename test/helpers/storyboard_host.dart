@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
 import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/panels/panel_collapsed_scope.dart';
 import 'package:anicel/src/ui/session/panel_view_memory.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
 import 'package:anicel/src/ui/sliced_value_listenable_builder.dart'
@@ -15,13 +17,16 @@ import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
 import 'package:anicel/src/ui/timeline/timeline_frame_ruler.dart'
     show TimelineFrameRuler;
 
+import 'shared_pill.dart';
+
 /// THE STORYBOARD TAB AS THE WORKSPACE HOSTS IT (`workspace_tabs.dart`),
 /// with nothing of the app around it: [project] opened in a session, the
 /// rail wired to it as the workspace wires it (`TabRailWiring`) and built
 /// again when its view moves, the conte at the zoom it opens at unless
 /// [pixelsPerFrame] names another — kept as the workspace keeps it, which
 /// the zooms it writes move, and heard by [onPixelsPerFrameChanged] when
-/// the test asks.
+/// the test asks. [folded] lays it as its region folded lays it, and
+/// [sharedPill] stands the pill of shared verbs over it.
 ///
 /// 📏heavy-tests-timeline (2026-10-20): opening the app and turning to the
 /// conte was two of a storyboard test's three seconds — 2.1s, against 0.45s
@@ -38,6 +43,8 @@ Future<EditorSessionManager> pumpStoryboardHost(
   RowPictures? pictures,
   double conteWordsHeight = StoryboardPanel.defaultConteWordsHeight,
   double Function(double delta)? onResizeConteWords,
+  bool folded = false,
+  bool sharedPill = false,
 }) async {
   final session = EditorSessionManager(initialProject: project);
   addTearDown(session.dispose);
@@ -52,6 +59,8 @@ Future<EditorSessionManager> pumpStoryboardHost(
     pictures: pictures,
     conteWordsHeight: conteWordsHeight,
     onResizeConteWords: onResizeConteWords,
+    folded: folded,
+    sharedPill: sharedPill,
   );
   return session;
 }
@@ -80,8 +89,12 @@ Future<void> pumpStoryboardHostOn(
   RowPictures? pictures,
   double conteWordsHeight = StoryboardPanel.defaultConteWordsHeight,
   double Function(double delta)? onResizeConteWords,
+  bool folded = false,
+  bool sharedPill = false,
 }) async {
-  await tester.binding.setSurfaceSize(surface);
+  await tester.binding.setSurfaceSize(
+    surface + Offset(0, sharedPill ? sharedPillRoom : 0),
+  );
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final zoom = ValueNotifier(pixelsPerFrame);
   addTearDown(zoom.dispose);
@@ -89,6 +102,10 @@ Future<void> pumpStoryboardHostOn(
     zoom.value = next;
     onPixelsPerFrameChanged(next);
   }
+
+  Widget pilled(Widget tab) => sharedPill
+      ? underItsSharedPill(session, WorkingPanel.storyboard, tab: tab)
+      : tab;
 
   await tester.pumpWidget(
     MaterialApp(
@@ -100,25 +117,30 @@ Future<void> pumpStoryboardHostOn(
       // what keeps a press inkless (`splashFactory`), among the rest.
       theme: buildAppTheme(),
       home: Scaffold(
-        body: ListenableBuilder(
-          // The workspace's merge for this tab, less what it owns itself,
-          // and the session as the tab prints it.
-          listenable: session.railView.drawn,
-          builder: (context, _) => SlicedListenableBuilder<Object?>(
-            listenable: session,
-            slice: () => StoryboardTabHost.printedBy(session),
-            builder: (context, _) => StoryboardTabHost(
-              session: session,
-              rail: TabRailWiring.of(session, pictures: pictures),
-              pixelsPerFrame: zoom.value,
-              pixelsPerFrameListenable: zoom,
-              onPixelsPerFrameChanged: write,
-              rulerView: rulerView,
-              onRulerViewChanged: (_) {},
-              thumbnails: null,
-              rowsChannel: rowsChannel,
-              conteWordsHeight: conteWordsHeight,
-              onResizeConteWords: onResizeConteWords,
+        body: pilled(
+          PanelCollapsedScope(
+            collapsed: folded,
+            child: ListenableBuilder(
+              // The workspace's merge for this tab, less what it owns itself,
+              // and the session as the tab prints it.
+              listenable: session.railView.drawn,
+              builder: (context, _) => SlicedListenableBuilder<Object?>(
+                listenable: session,
+                slice: () => StoryboardTabHost.printedBy(session),
+                builder: (context, _) => StoryboardTabHost(
+                  session: session,
+                  rail: TabRailWiring.of(session, pictures: pictures),
+                  pixelsPerFrame: zoom.value,
+                  pixelsPerFrameListenable: zoom,
+                  onPixelsPerFrameChanged: write,
+                  rulerView: rulerView,
+                  onRulerViewChanged: (_) {},
+                  thumbnails: null,
+                  rowsChannel: rowsChannel,
+                  conteWordsHeight: conteWordsHeight,
+                  onResizeConteWords: onResizeConteWords,
+                ),
+              ),
             ),
           ),
         ),

@@ -18,11 +18,12 @@ import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
     show AnicelZipLayout, parseAnicelZipLayoutFile;
-import 'package:anicel/src/services/persistence/anicel_payload_codec.dart';
+import 'package:anicel/src/services/persistence/anicel_payload_codec.dart'
+    show anicelCodecZstd;
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart'
     show anicelCelKeyOfEntryName, isAnicelCelEntryName;
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
-    show encodeCelEntryFromSurface;
+    show AnicelCelBlob;
 import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -210,8 +211,7 @@ void _duplicateDeleteUndo(EditorSessionManager s) {
   );
 }
 
-/// What pressing [key]'s cel as a save does costs, here: its stream off
-/// the surface, then its compression.
+/// What pressing [key]'s cel as a save does costs, here.
 void _sayPressed(EditorSessionManager s, BrushFrameKey key) {
   final surface = s.renderCaches.brushFrameStore.hotBakedSurfaceOrNull(key);
   if (surface == null) {
@@ -219,15 +219,11 @@ void _sayPressed(EditorSessionManager s, BrushFrameKey key) {
     return;
   }
   final watch = Stopwatch()..start();
-  final payload = encodeCelEntryFromSurface(key, surface);
-  final streamed = watch.elapsedMilliseconds;
-  watch.reset();
-  final pressed = compressAnicelPayload(payload);
+  final pressed = AnicelCelBlob.ofSurface(key, surface);
   _say(
     'pressed canvas=${surface.canvasSize.width}x${surface.canvasSize.height} '
     'tiles=${surface.keptTileCount}/${surface.tileCount} '
-    'stream=${payload.length}B ${streamed}ms '
-    'compress=${pressed.bytes.length}B ${watch.elapsedMilliseconds}ms '
+    'pressed=${pressed.bytes.length}B ${watch.elapsedMilliseconds}ms '
     'codec=${pressed.codec == anicelCodecZstd ? 'zstd' : 'deflate'}',
   );
 }

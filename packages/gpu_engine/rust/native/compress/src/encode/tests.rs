@@ -6,7 +6,7 @@
 //! while both answered alike (connection-round-checklist A, 관제
 //! 2026-11-07).
 
-use super::compress;
+use super::{Press, compress};
 use crate::tests::{Answers, Noise, kinds};
 
 /// The Rust's answer for `data` into `capacity` bytes.
@@ -18,17 +18,40 @@ fn ours(data: &[u8], capacity: usize) -> Option<Vec<u8>> {
     })
 }
 
+/// `data` pressed as it comes, `piece` saying how long the next piece is.
+fn pressed(data: &[u8], mut piece: impl FnMut() -> usize) -> Option<Vec<u8>> {
+    let mut press = Press::new(data.len())?;
+    let mut frame = Vec::new();
+    let mut rest = data;
+    while !rest.is_empty() {
+        assert!(!press.whole(), "whole before its input is");
+        let (now, later) = rest.split_at(piece().clamp(1, rest.len()));
+        assert_eq!(press.push(now), Some(press.written().len()));
+        frame.extend_from_slice(press.written());
+        press.take();
+        rest = later;
+    }
+    assert!(press.whole());
+    assert_eq!(press.push(b"!"), None, "no more than it said");
+    Some(frame)
+}
+
 fn bound(size: usize) -> usize {
     crate::qa_zstd_compress_bound(size as i64) as usize
 }
 
 /// The Rust's frame of `data`, which decodes to `data` — into the row the
-/// ledger holds to the C's.
+/// ledger holds to the C's — and the frame of it come in pieces, the same.
 fn same_frame(answers: &mut Answers, data: &[u8], what: &str) {
     let mine = ours(data, bound(data.len())).unwrap_or_else(|| panic!("{what}: the Rust compresses it"));
     let mut back = vec![0u8; data.len()];
     assert_eq!(crate::frame::decompress(&mut back, &mine), Ok(data.len()), "{what}: decoded whole");
     assert!(back == data, "{what}: the input back");
+    let mut noise = Noise(data.len() as u64 | 1);
+    let mut pieces = || noise.below([64, 5000, 300_000][noise.0 as usize % 3]) + 1;
+    // ⛔Mutation: a block read before it is whole, what it may reach let go,
+    // or a block given no more room than its size.
+    assert!(pressed(data, &mut pieces).as_deref() == Some(&mine), "{what}: the same come in pieces");
     answers.add(mine.len() as i64, &mine);
 }
 
@@ -109,6 +132,8 @@ fn a_short_destination_is_answered_as_the_c_answers_it() {
 fn nothing_to_compress_is_refused() {
     assert_eq!(compress(&mut [0u8; 64], &[]), None);
     assert_eq!(compress(&mut [], b"cel"), None);
+    assert!(Press::new(0).is_none());
+    assert!(Press::new(super::CURRENT_MAX - 1).is_none(), "past what the port takes");
 }
 
 /// `count` letters of `alphabet` from `first` on — `first` one in eight,
@@ -194,6 +219,42 @@ fn a_frame_past_its_window_states_the_window() {
         same_frame(&mut answers, &cut(&mut noise, size), &format!("past the window, round {round}, {size} bytes"));
     }
     answers.pinned("compress/encode-past-the-window");
+}
+
+// What is kept of an input is moved along with its window: a frame of 21 MiB
+// moves it several times, whatever the pieces it comes in, and the same cel
+// comes back at the window's edge after each move.
+#[test]
+fn an_input_many_windows_long_is_pressed_as_it_is_held_whole() {
+    let cel = kinds(1 << 20, 11).into_iter().find(|(kind, _)| *kind == "cel").expect("a cel").1;
+    let mut noise = Noise(0x4A7F_2C1D_93E6_B805);
+    let mut data = Vec::new();
+    for round in 0..3 {
+        data.extend_from_slice(&cel);
+        data.extend(letters(&mut noise, (3 << 20) + 32 * round - 32, 64, b'!'));
+    }
+    data.extend_from_slice(&cel[..700_001]);
+    let whole = ours(&data, bound(data.len())).expect("held whole");
+    // A tile, all of it, and any number.
+    for (what, step) in [("a tile", 128 * 128 * 4), ("whole", data.len())] {
+        assert!(pressed(&data, || step).as_deref() == Some(&whole), "{what} at a time");
+    }
+    assert!(pressed(&data, || noise.below(1 << 20) + 1).as_deref() == Some(&whole), "any number at a time");
+}
+
+// 🚨What `Press` is for: it holds two windows and a block, however long the
+// input is. ⛔Mutation: kept as long as the input → the save asks for the
+// cel's size again.
+#[test]
+fn a_press_holds_its_window_and_not_its_input() {
+    let mut press = Press::new(1 << 30).expect("a frame of a gibibyte");
+    let piece = vec![7; 1 << 20];
+    for _ in 0..40 {
+        press.push(&piece).expect("it takes it");
+        press.take();
+    }
+    assert!(press.held() <= (8 << 20) + (128 << 10), "{} bytes held of 40 MiB", press.held());
+    assert!(!press.whole(), "and says it is not all here");
 }
 
 // The same cel again after other bytes: up to 4 MiB back the C matches it,

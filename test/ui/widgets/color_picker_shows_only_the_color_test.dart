@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/color/color_slot_pair.dart';
+import 'package:anicel/src/ui/color/color_status_bar.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/color_swatch_button.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart' show Pill;
+import 'package:anicel/src/ui/widgets/swatch_dot.dart';
 
 /// **F-23 — the picker stopped saying what your finger is already on.**
 ///
@@ -105,35 +107,60 @@ void main() {
     expect(picked.last, 0xFF336699);
   });
 
-  testWidgets('every swatch that shows a colour is a circle', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(),
-        home: Scaffold(
-          body: Center(
-            child: ColorSlotPair(
-              foreground: const Color(0xFF112233),
-              background: const Color(0xFF445566),
-              onBackgroundTap: () {},
-            ),
-          ),
-        ),
+  // 🗣️유저 2026-12-26: 「컬러 아이콘이 전체적으로 테두리있는거 발견했거든?
+  // … 그거도 테두리없이 심플하게」. White, so that a line round it is seen.
+  const white = Color(0xFFFFFFFF);
+  for (final (shows, colour) in <(String, Widget)>[
+    (
+      'the pair of the colours\' button',
+      ColorSlotPair(
+        foreground: white,
+        background: white,
+        onBackgroundTap: () {},
       ),
-    );
-    await tester.pumpAndSettle();
-
-    for (final key in [
-      'color-wheel-foreground-swatch',
-      'color-wheel-background-swatch',
-    ]) {
-      final box = tester.widget<Container>(find.byKey(ValueKey<String>(key)));
-      expect(
-        (box.decoration! as BoxDecoration).shape,
-        BoxShape.circle,
-        reason: '$key — 「색 보여주는건 싹 다 일반 동그라미로 변경」',
+    ),
+    (
+      'a swatch that opens the wheel',
+      ColorSwatchButton(
+        keyValue: 'probe',
+        color: 0xFFFFFFFF,
+        onChanged: (_) {},
+      ),
+    ),
+    (
+      'the readout',
+      ColorStatusBar(color: 0xFFFFFFFF, onColorChanged: (_) {}),
+    ),
+  ]) {
+    testWidgets('$shows shows a colour as the app\'s one dot, with nothing '
+        'drawn round it', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(body: Center(child: colour)),
+        ),
       );
-    }
-  });
+      await tester.pumpAndSettle();
+      final dots = find.byType(SwatchDot);
+      expect(dots, findsWidgets);
+      for (final dot in dots.evaluate()) {
+        expect((dot.widget as SwatchDot).color, white);
+        expect(
+          dot.renderObject,
+          paintsExactlyCountTimes(#drawCircle, 1),
+          reason: 'its fill, and no line',
+        );
+        // Nothing else of its size stands round it.
+        final at = tester.getRect(find.byWidget(dot.widget));
+        for (final box in find.byType(DecoratedBox).evaluate()) {
+          final face = (box.widget as DecoratedBox).decoration;
+          if (tester.getRect(find.byWidget(box.widget)) == at) {
+            expect((face as BoxDecoration).border, isNull);
+          }
+        }
+      }
+    });
+  }
 
   test('the button label is a translated string, not typed Korean', () {
     expect(AppText.strings.colorUseCurrent, isNotEmpty);

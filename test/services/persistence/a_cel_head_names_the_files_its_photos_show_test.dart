@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
-import 'package:anicel/src/services/persistence/anicel_payload_codec.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -81,17 +80,17 @@ void main() {
     final picture = drawingOf({
       a: ink,
     }).withPhotos([photoOf(1, path: 'C:/pool/a.png')]);
-    final compressed = compressAnicelPayload(
-      encodeCelEntryFromSurface(key, picture),
-    );
-    final blob = AnicelCelBlob.fromCompressedBody(
-      key: key,
-      canvasSize: picture.canvasSize,
-      tileSize: picture.tileSize,
-      photoPaths: const ['C:/pool/elsewhere.png'],
-      showsSomething: true,
-      codec: compressed.codec,
-      body: compressed.bytes,
+    // One cel's head on another's stream.
+    final stream = AnicelCelBlob.ofSurface(key, picture).bytes;
+    final head = AnicelCelBlob.ofSurface(
+      key,
+      picture.withPhotos([photoOf(1, path: 'C:/pool/elsewhere.png')]),
+    ).bytes;
+    final blob = AnicelCelBlob(
+      Uint8List.fromList([
+        ...head.take(AnicelCelBlob.headerLengthOf(head)),
+        ...stream.skip(AnicelCelBlob.headerLengthOf(stream)),
+      ]),
     );
 
     expect(

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/native/qa_display_timing.dart';
 import 'package:anicel/src/ui/look_only_frames.dart';
@@ -12,6 +13,8 @@ import 'package:anicel/src/ui/playback/looking_ticker.dart';
 import 'package:anicel/src/ui/present_pacing.dart';
 import 'package:anicel/src/ui/raster_watch.dart';
 import 'package:anicel/src/ui/screen_canary.dart';
+
+import '../helpers/the_apps_engine_let_go.dart';
 
 /// The test binding with the PRODUCTION mixins a playback's frames go
 /// through — looks, not drawn where they change nothing, and its clock
@@ -156,41 +159,85 @@ void main() {
     );
   });
 
-  testWidgets('a pixel not said back within the raster watch\'s patience is '
-      'said — and one a timer far later than it was set for found is not: '
-      'the machine stood still, no context did', (tester) async {
-    Future<void> settle() async {
+  // Card a-busy-pc-is-told-as-a-lost-graphics-device (🗣️유저 12-25 「창
+  // 떠서 저장하고 다시시작눌렀어」, of a device that stood).
+  group('a pixel that is late', () {
+    late Completer<Uint8List> coming;
+
+    Future<void> waited(WidgetTester tester, Duration time) async {
+      now = now.add(time);
+      await tester.pump(time);
       for (var turn = 0; turn < 3; turn += 1) {
         await tester.pump();
       }
     }
 
-    // What will not come.
-    context = (argb) => Completer<Uint8List>().future;
+    // Made as it is asked for: completed on the test's own clock.
+    setUp(() => context = (argb) => (coming = Completer()).future);
 
-    unawaited(ScreenCanary.ask());
-    await settle();
-    expect(asked, ['runner', drawOf(1)]);
-    // The timer comes, and the clock says three waits went by.
-    now = now.add(RasterWatch.patience * 3);
-    await tester.pump(RasterWatch.patience);
-    await settle();
-    expect(ScreenCanary.notSaid.value, isNull, reason: 'a sleep, a debugger');
+    testWidgets('is waited for however late it comes, and said back as '
+        'asked it is no loss', (tester) async {
+      await tester.runAsync(openAppGpuEngine);
+      unawaited(ScreenCanary.ask());
+      await waited(tester, Duration.zero);
+      expect(asked, ['runner', drawOf(1)]);
+      for (var waits = 0; waits < 9; waits += 1) {
+        await waited(tester, RasterWatch.patience);
+      }
+      expect(ScreenCanary.notSaid.value, isNull, reason: 'a busy machine');
 
-    final askedAt = now;
-    unawaited(ScreenCanary.ask());
-    await settle();
-    expect(asked.sublist(2), ['runner', drawOf(2)], reason: 'asked again');
-    now = now.add(RasterWatch.patience);
-    await tester.pump(RasterWatch.patience);
-    await settle();
-    expect(ScreenCanary.notSaid.value, (
-      asked: ScreenCanary.bytesOf(ScreenCanary.colorOf(2))
-          .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-          .join(),
-      instead: 'nothing in ${RasterWatch.patience.inSeconds} s',
-      askedAt: askedAt,
-    ));
+      // One asking at a time: none is laid behind one that waits.
+      unawaited(ScreenCanary.ask());
+      await waited(tester, Duration.zero);
+      expect(asked, ['runner', drawOf(1)]);
+
+      coming.complete(ScreenCanary.bytesOf(ScreenCanary.colorOf(1)));
+      await waited(tester, Duration.zero);
+      expect(ScreenCanary.notSaid.value, isNull);
+      context = (argb) async => ScreenCanary.bytesOf(argb);
+      unawaited(ScreenCanary.ask());
+      await waited(tester, Duration.zero);
+      expect(asked.sublist(2), ['runner', drawOf(2)], reason: 'LIVENESS');
+    });
+
+    testWidgets('and fails as it comes is said as any that fails is — with '
+        'no engine open its silence alone is none', (tester) async {
+      theAppHasNoEngineYet();
+      final askedAt = now;
+      unawaited(ScreenCanary.ask());
+      await waited(tester, Duration.zero);
+      for (var waits = 0; waits < 3; waits += 1) {
+        await waited(tester, RasterWatch.patience);
+      }
+      expect(ScreenCanary.notSaid.value, isNull);
+      coming.completeError(StateError('the context is lost'));
+      await waited(tester, Duration.zero);
+      expect(
+        ScreenCanary.notSaid.value?.instead,
+        'failed: Bad state: the context is lost',
+      );
+      expect(asked.last, 'told [${askedAt.millisecondsSinceEpoch}]');
+    });
+
+    testWidgets('🚨is a loss once the engine the app had as it was asked is '
+        'gone too — another in its place by then or not', (tester) async {
+      await tester.runAsync(openAppGpuEngine);
+      final askedAt = now;
+      unawaited(ScreenCanary.ask());
+      await waited(tester, Duration.zero);
+      await waited(tester, RasterWatch.patience);
+      expect(ScreenCanary.notSaid.value, isNull);
+
+      theAppsEngineLostAndLetGo();
+      await tester.runAsync(openAppGpuEngine);
+      await waited(tester, RasterWatch.patience);
+      expect(ScreenCanary.notSaid.value, (
+        asked: '3779b1ff',
+        instead: "nothing, and the app's engine went",
+        askedAt: askedAt,
+      ));
+      expect(asked.last, 'told [${askedAt.millisecondsSinceEpoch}]');
+    });
   });
 
   test('while frames are handed over nothing is asked, the runner neither — '

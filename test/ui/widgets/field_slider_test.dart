@@ -490,7 +490,7 @@ void main() {
         'a new value, or a drag frame, does not rebuild it', (tester) async {
       final value = ValueNotifier<double>(0.3);
       addTearDown(value.dispose);
-      await tester.pumpWidget(harness(value: value));
+      await tester.pumpWidget(harness(value: value, displayScale: 100));
       const upKey = ValueKey<String>('field-slider-step-up');
       final up = tester.widget(find.byKey(upKey));
 
@@ -504,11 +504,13 @@ void main() {
         (tester) async {
       final value = ValueNotifier<double>(0.3);
       addTearDown(value.dispose);
-      await tester.pumpWidget(harness(value: value));
+      await tester.pumpWidget(harness(value: value, displayScale: 100));
       const upKey = ValueKey<String>('field-slider-step-up');
       final up = tester.widget(find.byKey(upKey));
 
-      await tester.pumpWidget(harness(value: value, enabled: false));
+      await tester.pumpWidget(
+        harness(value: value, displayScale: 100, enabled: false),
+      );
 
       expect(identical(tester.widget(find.byKey(upKey)), up), isFalse);
     });

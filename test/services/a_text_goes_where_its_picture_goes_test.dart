@@ -14,11 +14,12 @@ import 'package:anicel/src/services/bitmap_surface_geometry.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
-import 'package:anicel/src/services/persistence/anicel_payload_codec.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
+import 'package:anicel/src/services/persistence/compress_in_worker.dart';
 import 'package:anicel/src/services/undo_surface_snapshot.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/a_cels_stream.dart';
 import '../helpers/cel_text_fixture.dart';
 
 /// R9-rest (the text tool, 유저 2026-10-06: 「주인은 셀임 … 셀의 그림이랑 정확히
@@ -195,7 +196,7 @@ void main() {
     test('a text longer than a 16-bit length can say is written whole', () {
       final long = 'あ' * 40000;
       final read = decodeCelEntry(
-        encodeCelEntryFromSurface(
+        celStreamOf(
           key,
           drawingOf(const {}).withTexts([textOf(1, words: long)]),
         ),
@@ -205,7 +206,7 @@ void main() {
     });
 
     test('a cel with no text writes a zero where its texts would be', () {
-      final withNone = encodeCelEntryFromSurface(key, drawingOf({a: ink}));
+      final withNone = celStreamOf(key, drawingOf({a: ink}));
 
       expect(withNone.first, anicelCelBinaryVersion);
       // Ahead of the one byte that ends it (v5).
@@ -213,21 +214,9 @@ void main() {
       expect(withNone.sublist(textsEnd - 4, textsEnd), [0, 0, 0, 0]);
     });
 
-    test('a parked cel — the same blob, compressed — comes back with them', () {
-      // The cooling pass's own shape: the stream straight off the surface,
-      // compressed, wrapped in the blob header.
-      final compressed = compressAnicelPayload(
-        encodeCelEntryFromSurface(key, picture),
-      );
-      final blob = AnicelCelBlob.fromCompressedBody(
-        key: key,
-        canvasSize: picture.canvasSize,
-        tileSize: picture.tileSize,
-        photoPaths: const [],
-        showsSomething: picture.showsSomething,
-        codec: compressed.codec,
-        body: compressed.bytes,
-      );
+    test('a parked cel — the blob a worker makes — comes back with them',
+        () async {
+      final blob = await blobPressedOnAWorker(key, picture);
 
       expect(AnicelCelBlob(blob.bytes).toSurface(), picture);
     });

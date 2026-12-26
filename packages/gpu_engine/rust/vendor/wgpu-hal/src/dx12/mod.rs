@@ -839,9 +839,20 @@ pub struct Queue {
     idle_fence_value: AtomicU64,
     pending_waits: Mutex<Vec<(Direct3D12::ID3D12Fence, u64)>>,
     pending_signals: Mutex<Vec<(Direct3D12::ID3D12Fence, u64)>>,
+    /// ANICEL: what the last submit signals once the GPU is through with it
+    /// ([`Queue::signalled`]).
+    signalled: Mutex<Option<(Direct3D12::ID3D12Fence, u64)>>,
 }
 
 impl Queue {
+    /// ANICEL — not wgpu's: the fence the last submit signals, and the value
+    /// it is signalled with once the GPU is through with that submit — none
+    /// before the first. For who waits for the GPU outside wgpu-core, whose
+    /// own wait holds a lock a present takes.
+    pub fn signalled(&self) -> Option<(Direct3D12::ID3D12Fence, u64)> {
+        self.signalled.lock().clone()
+    }
+
     pub fn as_raw(&self) -> &Direct3D12::ID3D12CommandQueue {
         &self.raw
     }
@@ -1844,6 +1855,8 @@ impl crate::Queue for Queue {
 
         unsafe { self.raw.Signal(&signal_fence.raw, signal_value) }
             .into_device_result("Signal fence")?;
+        // ANICEL: for who waits outside wgpu-core (`Queue::signalled`).
+        *self.signalled.lock() = Some((signal_fence.raw.clone(), signal_value));
 
         // Drain caller-staged signals after our own Signal so each
         // additional fence value publishes once the submit completes.

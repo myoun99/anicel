@@ -13,6 +13,7 @@ import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
 import 'package:anicel/src/services/undo_surface_snapshot.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/a_cels_stream.dart';
 import '../helpers/cel_text_fixture.dart';
 
 /// F-374-Q8 (유저 2026-10-17: 「맞춘다 — 참조 그림은 벽 밖까지 통째로」): a
@@ -62,7 +63,7 @@ void main() {
 
     test('where the file lies ends the stream — a one, then its four '
         'edges', () {
-      final bytes = encodeCelEntryFromSurface(key, laidPicture());
+      final bytes = celStreamOf(key, laidPicture());
       final end = ByteData.sublistView(bytes, bytes.length - 17);
 
       expect(end.getUint8(0), 1);
@@ -72,7 +73,7 @@ void main() {
     });
 
     test('a cel no file was laid on ends in a zero', () {
-      final withNone = encodeCelEntryFromSurface(key, drawingOf({inside: ink}));
+      final withNone = celStreamOf(key, drawingOf({inside: ink}));
 
       expect(withNone.first, anicelCelBinaryVersion);
       expect(withNone.last, 0);

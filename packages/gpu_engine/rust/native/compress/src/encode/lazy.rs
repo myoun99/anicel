@@ -3,9 +3,10 @@
 //! byte each (`ZSTD_RowFindBestMatch`, lazy2) and a binary tree sorted
 //! lazily from hash chains (`ZSTD_DUBT_findBestMatch`, btlazy2).
 //!
-//! Positions are held as the C's indices — a byte's index is its offset
-//! plus [`START`] — so that 0 stays "empty" in every table and each limit
-//! compares as the C's does.
+//! Positions are held as the C's indices — a byte's index is its offset in
+//! the input plus [`START`] — so that 0 stays "empty" in every table and
+//! each limit compares as the C's does. The bytes themselves are read off
+//! what is kept of the input ([`Shared::origin`]).
 
 use std::ops::Range;
 
@@ -29,14 +30,6 @@ const ROW_LOG_MAX: u32 = 6;
 const SEARCH_STRENGTH: u32 = 8;
 /// `kLazySkippingStep`.
 const LAZY_SKIPPING_STEP: usize = 8;
-
-fn index(position: usize) -> u32 {
-    position as u32 + START
-}
-
-fn position(index: u32) -> usize {
-    (index - START) as usize
-}
 
 fn read32(src: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(src[at..at + 4].try_into().expect("4 bytes"))
@@ -107,6 +100,13 @@ struct Shared {
     /// `window.lowLimit` and `window.dictLimit`, one index here: with no
     /// dictionary the window is one segment.
     low: u32,
+    /// The index of the first byte `src` holds: [`START`] of an input held
+    /// whole, and higher once the front of one that comes a piece at a time
+    /// is let go ([`Finder::let_go`]). ⛔Told apart here, where an index
+    /// becomes a place in `src`, and not at each read: a read off a place
+    /// and an offset was 15–20% of a cel's time (Surface Pro 11,
+    /// 2026-12-26).
+    origin: u32,
     next_to_update: u32,
     /// `lazySkipping`.
     skipping: bool,
@@ -114,6 +114,16 @@ struct Shared {
 }
 
 impl Shared {
+    /// The index of the byte at `position` of `src`.
+    fn index(&self, position: usize) -> u32 {
+        position as u32 + self.origin
+    }
+
+    /// Where in `src` the byte of `index` is.
+    fn position(&self, index: u32) -> usize {
+        (index - self.origin) as usize
+    }
+
     /// `ZSTD_getLowestMatchIndex` (and `ZSTD_getLowestPrefixIndex`, the
     /// same here): the oldest index a match at `current` may reach.
     fn lowest(&self, current: u32) -> u32 {
@@ -155,7 +165,7 @@ impl Rows {
     }
 
     fn hash(&self, shared: &Shared, src: &[u8], index: u32) -> u32 {
-        hash(src, position(index), self.hash_log + TAG_BITS, shared.min_match, self.salt)
+        hash(src, shared.position(index), self.hash_log + TAG_BITS, shared.min_match, self.salt)
     }
 
     /// `ZSTD_row_nextIndex`: the slot a row's next entry takes — the head
@@ -186,7 +196,7 @@ impl Rows {
     /// `ZSTD_row_fillHashCache`: the hashes from `index` on, not past
     /// position `limit`.
     fn fill_cache(&mut self, shared: &Shared, src: &[u8], index: u32, limit: isize) {
-        let first = position(index) as isize;
+        let first = shared.position(index) as isize;
         let count = if first > limit { 0 } else { (limit - first + 1) as u32 };
         for at in index..index + count.min(CACHE as u32) {
             let hash = self.hash(shared, src, at);
@@ -221,7 +231,7 @@ impl Rows {
         if target.wrapping_sub(from) > 384 {
             self.insert(shared, src, from, from + 96);
             from = target - 32;
-            self.fill_cache(shared, src, from, position(target) as isize + 1);
+            self.fill_cache(shared, src, from, shared.position(target) as isize + 1);
         }
         self.insert(shared, src, from, target);
         shared.next_to_update = target;
@@ -248,7 +258,7 @@ impl Rows {
     /// `ZSTD_RowFindBestMatch`: the longest match at `ip` among the
     /// entries of its row whose tag agrees; `ip` is entered behind them.
     fn search(&mut self, shared: &mut Shared, src: &[u8], ip: usize, end: usize) -> (usize, u32) {
-        let current = index(ip);
+        let current = shared.index(ip);
         let low = shared.lowest(current);
         let mut attempts = 1u32 << shared.search_log.min(self.log);
         let hash = if !shared.skipping {
@@ -274,7 +284,7 @@ impl Rows {
             if candidate < low {
                 break;
             }
-            prefetch(&src[position(candidate)]);
+            prefetch(&src[shared.position(candidate)]);
             self.candidates[found] = candidate;
             found += 1;
             attempts -= 1;
@@ -286,7 +296,7 @@ impl Rows {
 
         let (mut best, mut off_base) = (3, NOT_FOUND);
         for &candidate in &self.candidates[..found] {
-            let from = position(candidate);
+            let from = shared.position(candidate);
             // Only one that agrees on the bytes ending past the best yet.
             if read32(src, from + best - 3) == read32(src, ip + best - 3) {
                 let length = count(src, ip, from, end);
@@ -336,7 +346,7 @@ impl Tree {
     /// chain, unsorted.
     fn update(&mut self, shared: &mut Shared, src: &[u8], target: u32) {
         for at in shared.next_to_update..target {
-            let hash = hash(src, position(at), self.hash_log, shared.min_match, 0) as usize;
+            let hash = hash(src, shared.position(at), self.hash_log, shared.min_match, 0) as usize;
             let next = shared.hash[hash];
             shared.hash[hash] = at;
             let pair = self.pair(at);
@@ -348,7 +358,7 @@ impl Tree {
 
     /// `ZSTD_insertDUBT1`: sorts the unsorted `current` into the tree.
     fn insert(&mut self, shared: &Shared, src: &[u8], current: u32, end: usize, mut compares: u32, tree_low: u32) {
-        let ip = position(current);
+        let ip = shared.position(current);
         let mut smaller = self.pair(current);
         let mut larger = smaller + 1;
         let mut candidate = self.nodes[smaller];
@@ -358,7 +368,7 @@ impl Tree {
             if current - shared.low > max_distance { current - max_distance } else { shared.low };
         while compares > 0 && candidate > window_low {
             let next = self.pair(candidate);
-            let from = position(candidate);
+            let from = shared.position(candidate);
             let mut length = common_smaller.min(common_larger);
             length += count(src, ip + length, from + length, end);
             if ip + length == end {
@@ -394,7 +404,7 @@ impl Tree {
     /// tree, then walks the tree for `ip`, inserting it.
     fn find(&mut self, shared: &mut Shared, src: &[u8], ip: usize, end: usize) -> (usize, u32) {
         let hash = hash(src, ip, self.hash_log, shared.min_match, 0) as usize;
-        let current = index(ip);
+        let current = shared.index(ip);
         let window_low = shared.lowest(current);
         let mask = self.mask();
         let tree_low = if mask >= current { 0 } else { current - mask };
@@ -436,7 +446,7 @@ impl Tree {
         shared.hash[hash] = current;
         while compares > 0 && candidate > window_low {
             let next = self.pair(candidate);
-            let from = position(candidate);
+            let from = shared.position(candidate);
             let mut length = common_smaller.min(common_larger);
             length += count(src, ip + length, from + length, end);
             if length > best {
@@ -482,7 +492,7 @@ impl Tree {
 
     /// `ZSTD_BtFindBestMatch`.
     fn search(&mut self, shared: &mut Shared, src: &[u8], ip: usize, end: usize) -> (usize, u32) {
-        let current = index(ip);
+        let current = shared.index(ip);
         if current < shared.next_to_update {
             return (0, NOT_FOUND);
         }
@@ -513,6 +523,7 @@ impl Finder {
             search_log,
             min_match: min_match.clamp(4, 6),
             low: START,
+            origin: START,
             next_to_update: START,
             skipping: false,
             hash: vec![0; 1 << hash_log],
@@ -534,11 +545,17 @@ impl Finder {
         Finder { shared, search }
     }
 
+    /// The first `gone` bytes of `src` are no longer in it: none a block to
+    /// come may reach.
+    pub(super) fn let_go(&mut self, gone: usize) {
+        self.shared.origin += gone as u32;
+    }
+
     /// `ZSTD_window_enforceMaxDist` for the block starting at `start`, and
     /// insertion resumed no lower than the window.
     pub(super) fn enter_block(&mut self, start: usize) {
         let max_distance = 1u32 << self.shared.window_log;
-        let start = index(start);
+        let start = self.shared.index(start);
         if start > max_distance && self.shared.low < start - max_distance {
             self.shared.low = start - max_distance;
         }
@@ -548,7 +565,7 @@ impl Finder {
     /// `ZSTD_buildSeqStore`'s "limited update": past a long match from the
     /// last block, only the last 192 positions before `start` go in.
     pub(super) fn skip_long_match(&mut self, start: usize) {
-        let current = index(start);
+        let current = self.shared.index(start);
         let next = self.shared.next_to_update;
         if current > next + 384 {
             self.shared.next_to_update = current - 192.min(current - next - 384);
@@ -575,12 +592,13 @@ impl Finder {
         let Range { start: istart, end: iend } = block;
         let rows = matches!(self.search, Search::Rows(_));
         let limit = iend as isize - 8 - if rows { CACHE as isize } else { 0 };
-        let prefix = position(self.shared.low);
+        let prefix = self.shared.position(self.shared.low);
         let mut ip = istart + usize::from(istart == prefix);
         let mut anchor = istart;
         let (mut offset_1, mut offset_2) = (reps[0], reps[1]);
         let (mut saved_1, mut saved_2) = (0, 0);
-        let max_rep = index(ip) - self.shared.lowest(index(ip));
+        let first = self.shared.index(ip);
+        let max_rep = first - self.shared.lowest(first);
         if offset_2 > max_rep {
             (saved_2, offset_2) = (offset_2, 0);
         }

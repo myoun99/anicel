@@ -126,6 +126,7 @@
 
 TOOL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$TOOL_DIR/machine_folder.sh"
+. "$TOOL_DIR/nap.sh"
 . "$TOOL_DIR/measure_window.sh"
 . "$TOOL_DIR/at_idle.sh"
 FLOOR_WHO=cargo_turn
@@ -205,18 +206,23 @@ trap 'rm -f "$LINE/$TICKET"' EXIT
 # (tool/measure_window.sh): every cargo but the hook's, while it is open.
 HOLD=
 [ "$1" = --hold ] && HOLD=1
-in_the_window() { [ -z "$HOLD" ] && window_words >/dev/null; }
+in_the_window() { [ -z "$HOLD" ] && window_is_open; }
 
-# The oldest ticket in the line at $1 of a waiter that lives; a dead
+# The oldest ticket in the line at $1 of a waiter that lives → $FIRST; a dead
 # waiter's goes.
 # ⚠️TWO PLACES, NOT THREE: tool/lane.sh keeps the same line for the land's
 # turn (2026-11-14) — change both or neither.
 first_in_line() {
   local ticket
-  for ticket in $(ls "$1" 2>/dev/null | sort); do
+  FIRST=
+  # The shell lists them in order itself, and lists the pattern where there
+  # is none.
+  for ticket in "$1"/*; do
+    [ -e "$ticket" ] || continue
+    ticket="${ticket##*/}"
     if kill -0 "${ticket##*-}" 2>/dev/null; then
-      echo "$ticket"
-      return
+      FIRST="$ticket"
+      return 0
     fi
     rm -f "$1/$ticket"
   done
@@ -243,13 +249,24 @@ empty_a_crowded_crate_folder() {
     "now), and this run builds it from cold" >&2
 }
 
+# Whether the turn is this run's now. A turn that stands is not asked for.
+takes_the_turn() {
+  first_in_line "$LINE"
+  [ "$FIRST" = "$TICKET" ] && ! in_the_window && [ ! -d "$TURN" ] \
+    && mkdir "$TURN" 2>/dev/null
+}
+
 told=
 waited=
-until [ "$(first_in_line "$LINE")" = "$TICKET" ] && ! in_the_window && mkdir "$TURN" 2>/dev/null; do
+# 🚨A ROUND STARTS NO PROGRAM (tool/nap.sh): a turn's age, which only `find`
+# can tell, and the sign of life for a land are once a minute's.
+until takes_the_turn; do
+  minute=
+  a_minute_round 5 && minute=1
   if in_the_window; then
     # Out of the line while the window is open, so that no hook behind this
     # run is held back by it; back in at the line's end once it closes.
-    rm -f "$LINE/$TICKET"
+    [ ! -f "$LINE/$TICKET" ] || rm -f "$LINE/$TICKET"
     [ -n "$waited" ] || echo "cargo_turn: $(window_words)" >&2
     waited=1
   else
@@ -258,9 +275,11 @@ until [ "$(first_in_line "$LINE")" = "$TICKET" ] && ! in_the_window && mkdir "$T
       waited=
       continue
     fi
-    holder="$(cat "$TURN/pid" 2>/dev/null || true)"
+    holder=
+    { read -r holder <"$TURN/pid"; } 2>/dev/null
     if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
-      || [ -n "$(find "$TURN" -maxdepth 0 -mmin +$STALE_MINUTES 2>/dev/null)" ]; then
+      || { [ -n "$minute" ] \
+        && [ -n "$(find "$TURN" -maxdepth 0 -mmin +$STALE_MINUTES 2>/dev/null)" ]; }; then
       rm -rf "$TURN"
       continue
     fi
@@ -271,8 +290,8 @@ until [ "$(first_in_line "$LINE")" = "$TICKET" ] && ! in_the_window && mkdir "$T
   fi
   # A land that waits here is alive: its turn is not one to take over
   # (lane.sh, still_landing).
-  [ -z "$LANE_LAND_TURN" ] || touch -c "$LANE_LAND_TURN"
-  sleep 5
+  [ -z "$LANE_LAND_TURN" ] || [ -z "$minute" ] || touch -c "$LANE_LAND_TURN"
+  nap 5
 done
 # 🆕A HUNG RUN GIVES THE TURN BACK (관제 2026-12-15, card a-hung-crate-
 # test-holds-the-landing-turn-for-everyone): a land's crate tests hung at
@@ -400,10 +419,18 @@ else
   CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@" <&0 &
 fi
 run=$!
-trap 'end_tree "$run"; exit 130' INT
-trap 'end_tree "$run"; exit 143' TERM
+# A signal leaves its word, and the round that finds it ends the run: ended
+# in the trap, inside the wait, the shell itself aborted and cargo ran on
+# (tool/nap.sh).
+stopped=
+trap 'stopped=130' INT
+trap 'stopped=143' TERM
 started=$SECONDS
 while kill -0 "$run" 2>/dev/null; do
+  if [ -n "$stopped" ]; then
+    end_tree "$run"
+    exit "$stopped"
+  fi
   if [ $((SECONDS - started)) -ge "$LIMIT" ]; then
     [ -z "$HOLD" ] || end_the_build_of "$CALLER"
     end_tree "$run"
@@ -411,6 +438,7 @@ while kill -0 "$run" 2>/dev/null; do
     echo "cargo_turn: cargo ran past ${LIMIT} s — ended, with what it started" >&2
     exit 124
   fi
-  sleep 1
+  nap 1
 done
+[ -z "$stopped" ] || exit "$stopped"
 wait "$run"

@@ -6,17 +6,24 @@ import '../../core/path_names.dart';
 /// [folder] under its own name. A file already there by the same name is
 /// replaced, as an export into that folder replaces it; a folder already
 /// there takes the moved one's contents beside its own.
-void moveIntoFolder(String source, String folder) {
+///
+/// [onFile] hears where each FILE of it stands now, as it gets there.
+void moveIntoFolder(
+  String source,
+  String folder, {
+  void Function(String path)? onFile,
+}) {
   final target = '$folder${Platform.pathSeparator}${fileNameOfPath(source)}';
   if (FileSystemEntity.isDirectorySync(source)) {
     Directory(target).createSync(recursive: true);
     for (final child in Directory(source).listSync()) {
-      moveIntoFolder(child.path, target);
+      moveIntoFolder(child.path, target, onFile: onFile);
     }
     Directory(source).deleteSync();
     return;
   }
   moveFileOnto(source, target);
+  onFile?.call(target);
 }
 
 /// Moves the FILE at [source] onto [target] — to that path, under that

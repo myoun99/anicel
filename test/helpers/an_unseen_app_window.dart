@@ -10,9 +10,11 @@ import 'package:ffi/ffi.dart';
 /// Windows alone. Its thread is the test's: what the system asks of it
 /// waits for [answers].
 final class UnseenAppWindow {
-  UnseenAppWindow._(this._window);
+  UnseenAppWindow._(this._window, this._onTop);
 
-  /// One of 800 × 600 that draws nothing: what lies beneath it is seen.
+  /// One of 800 × 600 that draws nothing: what lies beneath it is seen —
+  /// and nothing is what it puts up on top, as the engine we ship puts
+  /// Flutter's pictures (its change 0010).
   factory UnseenAppWindow.open() => using((arena) {
     Pointer<Utf16> named(String name) => name.toNativeUtf16(allocator: arena);
     final app = named('FLUTTER_RUNNER_WIN32_WINDOW');
@@ -53,11 +55,45 @@ final class UnseenAppWindow {
       throw StateError('a window that is not cloaked is not shown');
     }
     _show(window, _showNoActivate);
-    made(flutters, _child | _visible, window);
-    return UnseenAppWindow._(window);
+    final view = made(flutters, _child | _visible, window);
+    return UnseenAppWindow._(window, _onTopOf(view));
   });
 
   final int _window;
+
+  /// The compositor's device and its place on top of Flutter's window.
+  final List<Pointer<_Com>> _onTop;
+
+  static List<Pointer<_Com>> _onTopOf(int window) => using((arena) {
+    final made = arena<Pointer<_Com>>();
+    final asked = arena<Uint32>(4)
+      ..[0] = 0xC37EA93A
+      ..[1] = 0x450DE7AA
+      ..[2] = 0x46976FB1
+      ..[3] = 0xF30704CB;
+    if (_compositor(nullptr, asked, made) != 0) {
+      throw StateError('no compositor to ask');
+    }
+    final device = made.value;
+    final create = device.ref.verbs[6]
+        .cast<
+          NativeFunction<
+            Int32 Function(
+              Pointer<_Com>,
+              IntPtr,
+              Int32,
+              Pointer<Pointer<_Com>>,
+            )
+          >
+        >()
+        .asFunction<
+          int Function(Pointer<_Com>, int, int, Pointer<Pointer<_Com>>)
+        >();
+    if (create(device, window, 1, made) != 0) {
+      throw StateError('no place on top of the window');
+    }
+    return [made.value, device];
+  });
 
   /// Answers what was asked of its thread so far: the compositor's print
   /// of it waits for that.
@@ -68,7 +104,20 @@ final class UnseenAppWindow {
     }
   });
 
-  void close() => _destroy(_window);
+  void close() {
+    for (final object in _onTop) {
+      object.ref.verbs[2]
+          .cast<NativeFunction<Uint32 Function(Pointer<_Com>)>>()
+          .asFunction<int Function(Pointer<_Com>)>()(object);
+    }
+    _destroy(_window);
+  }
+}
+
+/// An object of the compositor's, by its table of verbs: the third lets go
+/// of it, and an `IDCompositionDevice`'s seventh is `CreateTargetForHwnd`.
+final class _Com extends Struct {
+  external Pointer<Pointer<Void>> verbs;
 }
 
 const _noActivate = 0x08000000;
@@ -99,6 +148,12 @@ final class _WindowClass extends Struct {
   external Pointer<Utf16> menu;
   external Pointer<Utf16> name;
 }
+
+final _compositor = DynamicLibrary.open('dcomp.dll')
+    .lookupFunction<
+      Int32 Function(Pointer<Void>, Pointer<Uint32>, Pointer<Pointer<_Com>>),
+      int Function(Pointer<Void>, Pointer<Uint32>, Pointer<Pointer<_Com>>)
+    >('DCompositionCreateDevice2');
 
 final _user32 = DynamicLibrary.open('user32.dll');
 

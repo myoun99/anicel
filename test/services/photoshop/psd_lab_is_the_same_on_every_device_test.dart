@@ -9,7 +9,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/core/srgb_byte.dart';
-import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/services/photoshop/psd_pixels.dart';
 
 void main() {
@@ -44,7 +43,6 @@ void main() {
         width: width,
         height: height,
         palette: null,
-        warnings: <ImportWarning>[],
       );
 
   test('🎯a Lab picture comes out as the same bytes on every device', () {

@@ -57,6 +57,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'bash_executable.dart';
+import 'held_assets.dart';
 import 'import_graph.dart';
 import 'master_check.dart';
 import 'process_tree.dart';
@@ -436,7 +437,7 @@ Future<void> main(List<String> args) async {
     stderr.writeln('$here.');
     exit(2);
   }
-  _atIdle();
+  runAtIdle();
 
   final root = _repoRoot();
   if (root == null) {
@@ -790,31 +791,6 @@ String? _flagValue(List<String> args, String name) {
 
 void _report(String message) => stdout.writeln('[affected] $message');
 
-/// 🗣️유저 2026-09-24 「PC 굳히지 말 것」: every suite this launches runs at
-/// Idle, whoever launched the tool. `lane.sh` lowers its own shell before
-/// its gates; a run started straight from a shell lowered nothing, and on
-/// 2026-10-15 two of them at Normal starved the user's release build of
-/// its AOT compile. Lowered here, the tool hands Idle to everything it
-/// launches — Windows gives an Idle parent's class to its children.
-void _atIdle() {
-  if (!Platform.isWindows) {
-    return;
-  }
-  try {
-    Process.runSync('powershell.exe', idleArguments(pid));
-  } on ProcessException {
-    // No PowerShell to ask: the run goes on at the class it was given.
-  }
-}
-
-/// What PowerShell is asked to run process [processId] at Idle with.
-List<String> idleArguments(int processId) => [
-  '-NoProfile',
-  '-NonInteractive',
-  '-Command',
-  "(Get-Process -Id $processId).PriorityClass = 'Idle'",
-];
-
 /// Why the checkout at [there] cannot run half of this run's batches
 /// beside it ([runInBatches]) — or null when it can: another checkout, at
 /// the commit this one ([here]) is at, neither holding a change nobody
@@ -1101,75 +1077,83 @@ List<String> nextBatch(
 /// light files at eight suites: 251 s as one run, 188 · 203 s as two.
 /// The batches that run apart (the collector's, the real-time pins, the
 /// engines' own) are never paired: what they are apart from is company.
-Future<void> runInBatches(
+///
+/// 🚨A CHECKOUT THAT STARTS NOTHING IS LEFT, AND ITS FILES RUN IN THE OTHER
+/// (관제 2026-12-26, card a-dead-tester-took-half-the-wide-check). [run] and
+/// [runInTwin] answer whether their batch ran at all. One that did not has
+/// failed at its checkout, not at its files: the files stand in the line
+/// again and nothing more is handed to that checkout. That day one checkout
+/// started nothing for an hour, and every second batch of the wide check
+/// went into it — 24 batches, 1,147 files nobody ran. Once no checkout is
+/// left the run stops there, and what ran nowhere is returned.
+Future<List<String>> runInBatches(
   List<String> files, {
   required Map<String, int> known,
   required bool inTheLine,
   required String Function(String path) read,
   required Future<int> Function(List<String> left) take,
-  required Future<void> Function(
-    List<String> batch,
-    int suites, {
-    required BatchKind kind,
-  })
-  run,
-  Future<void> Function(
-    List<String> batch,
-    int suites, {
-    required BatchKind kind,
-  })?
-  runInTwin,
+  required RunBatch run,
+  RunBatch? runInTwin,
   void Function()? putDown,
 }) async {
-  Future<void> held(Future<void> Function() round) async {
-    try {
-      await round();
-    } finally {
-      putDown?.call();
-    }
-  }
-
+  var here = run;
+  var twin = runInTwin;
   final split = partitionByTag(files, read);
-  for (final kind in kRunOrder) {
+  for (final (at, kind) in kRunOrder.indexed) {
     var left = split[kind]!;
-    if (kind == BatchKind.collector) {
-      if (left.isNotEmpty) {
-        final suites = await take(left);
-        await held(() => run(left, suites, kind: kind));
-      }
-      continue;
-    }
-    if (kind == BatchKind.realtime) {
-      for (final file in left) {
-        final suites = await take([file]);
-        await held(() => run([file], suites, kind: kind));
-      }
-      continue;
-    }
     while (left.isNotEmpty) {
-      final suites = await take(left);
-      final twin = kind == BatchKind.crowd && suites >= 2 ? runInTwin : null;
-      final there = twin == null ? 0 : suites ~/ 2;
-      final batch = nextBatch(
-        left,
-        known,
-        suites: suites - there,
-        inTheLine: inTheLine,
-      );
+      final next = kind == BatchKind.realtime ? [left.first] : left;
+      final suites = await take(next);
+      final pair = kind == BatchKind.crowd && suites >= 2 ? twin : null;
+      final there = pair == null ? 0 : suites ~/ 2;
+      final batch = switch (kind) {
+        BatchKind.collector || BatchKind.realtime => next,
+        _ => nextBatch(
+          left,
+          known,
+          suites: suites - there,
+          inTheLine: inTheLine,
+        ),
+      };
       final rest = _without(left, batch);
-      final beside = twin == null || rest.isEmpty
+      final beside = pair == null || rest.isEmpty
           ? const <String>[]
           : nextBatch(rest, known, suites: there, inTheLine: inTheLine);
-      await held(
-        () => Future.wait([
-          run(batch, beside.isEmpty ? suites : suites - there, kind: kind),
-          if (beside.isNotEmpty) twin!(beside, there, kind: kind),
-        ]),
-      );
-      left = _without(rest, beside);
+      final List<bool> ran;
+      try {
+        ran = await Future.wait([
+          here(batch, beside.isEmpty ? suites : suites - there, kind: kind),
+          if (beside.isNotEmpty) pair!(beside, there, kind: kind),
+        ]);
+      } finally {
+        putDown?.call();
+      }
+      final twinRan = beside.isEmpty || ran.last;
+      left = _without(left, [if (ran.first) ...batch, if (twinRan) ...beside]);
+      if (!twinRan) twin = null;
+      if (!ran.first) {
+        if (twin == null) {
+          return [
+            ...left,
+            for (final later in kRunOrder.skip(at + 1)) ...split[later]!,
+          ];
+        }
+        here = twin;
+        twin = null;
+      }
     }
   }
+  return const [];
 }
+
+/// Runs one batch in one checkout, and answers whether it ran: false when
+/// not one test started there ([runInBatches]).
+typedef RunBatch =
+    Future<bool> Function(
+      List<String> batch,
+      int suites, {
+      required BatchKind kind,
+    });
 
 /// [left] but the files of [ran], in [left]'s order.
 List<String> _without(List<String> left, List<String> ran) {
@@ -1281,7 +1265,6 @@ Future<int> _runTests(
 
   var skipped = 0;
   final exits = <int, int>{};
-  final neverRan = <int>[];
   final runsOf = <int, List<SuiteRun>>{};
   final flaky = <String>{};
   final moved = <String>{};
@@ -1304,6 +1287,13 @@ Future<int> _runTests(
   // file of two bundles, and nothing said whether the bundle or the file
   // stopped it — a cut file ran nowhere again.
   final stoodInCut = <String>{};
+  // The files of a batch cut with none of its tests open ([_BatchResult.
+  // stoodIdle]): no test of theirs stood, so they run once more, as if the
+  // batch had not been.
+  final idled = <String>[];
+  // What ran nowhere, once no checkout was left that starts a batch
+  // ([runInBatches]).
+  final nowhere = <String>[];
   final unrun = <String>[];
   final slow = <SlowTest>[];
   final reports = takeReportsFolder();
@@ -1316,10 +1306,13 @@ Future<int> _runTests(
   final times = RunTimes();
   final started = DateTime.now();
   var asked = started;
+  sweepHeldAssets(Directory.current.path);
+  if (twin != null) sweepHeldAssets(twin);
   Future<void> runBatches(Turn turn) async {
     // Runs every file of [files] in batches ([runInBatches]) and hands
     // [record] each batch's number, report, result and the checkout it ran
-    // in.
+    // in — but one that stood idle where [idleGoesBack], whose files go to
+    // [idled].
     Future<void> runAll(
       List<String> files,
       void Function(
@@ -1331,8 +1324,10 @@ Future<int> _runTests(
       )
       record, {
       bool bundled = false,
-    }) {
-      Future<void> launch(
+      bool idleGoesBack = false,
+    }) async {
+      // One start of [batch]: whether any test ran.
+      Future<bool> start(
         List<String> batch,
         int suites,
         BatchKind kind, {
@@ -1377,9 +1372,14 @@ Future<int> _runTests(
                 'could not make the context ${kind.engineFlags.join(' ')} '
                 'asks for ($kNoTesterContext). Its files are neither red '
                 'nor green.');
+          } else if (result.startedNothing) {
+            return false;
+          } else if (result.stoodIdle && idleGoesBack) {
+            idled.addAll(batch);
           } else {
             record(i, report, result, where, made?.entries);
           }
+          return true;
         } finally {
           made?.end();
           final wall = DateTime.now().difference(began);
@@ -1393,7 +1393,44 @@ Future<int> _runTests(
         }
       }
 
-      return runInBatches(
+      // 🚨A BATCH THAT RAN NOTHING IS NEITHER RED NOR GREEN (관제
+      // 2026-12-26, card a-dead-tester-took-half-the-wide-check). It exits
+      // non-zero with no test result at all — flutter could not start — and
+      // reading that as a failing test costs an hour. It did on this tool's
+      // first day in anger, when an over-long command line made cmd.exe
+      // refuse to launch flutter: exit 1 and one mojibake line, at a glance
+      // a red suite. So it is told by whether any result appeared, not by an
+      // error string we cannot even decode. ↩️Till that day it was counted
+      // among the red and said once the run was over.
+      //
+      // What holds the checkout's libraries steps aside ([stepAsideIn]) and
+      // it starts once more, at once: a second time in a row is this
+      // checkout's answer, and [runInBatches] hands it nothing more.
+      Future<bool> launch(
+        List<String> batch,
+        int suites,
+        BatchKind kind, {
+        String? checkout,
+      }) async {
+        if (await start(batch, suites, kind, checkout: checkout)) return true;
+        final where = checkout ?? Directory.current.path;
+        final held = stepAsideIn(where);
+        _report('⚠️not one test ran in $where — the files of that batch are '
+            'neither red nor green. '
+            '${held.moved.isEmpty ? '' : 'A process that will not go holds '
+                  '${held.moved.join(', ')}: moved to '
+                  '$kHeldAssets. '}'
+            '${held.stuck.isEmpty ? '' : '${held.stuck.join(', ')} can be '
+                  'neither deleted nor moved. '}'
+            'It starts there once more.');
+        asked = DateTime.now();
+        if (await start(batch, suites, kind, checkout: checkout)) return true;
+        _report('🚨twice in a row not one test ran in $where — the launch '
+            'error is above, and nothing more is run there.');
+        return false;
+      }
+
+      nowhere.addAll(await runInBatches(
         files,
         known: known,
         inTheLine: inTheLine,
@@ -1411,15 +1448,15 @@ Future<int> _runTests(
             : (batch, suites, {required kind}) =>
                   launch(batch, suites, kind, checkout: twin),
         putDown: turn.putDown,
-      );
+      ));
     }
 
-    await runAll(selected, bundled: true, (
-      i,
-      report,
-      result,
-      root,
-      entries,
+    void keep(
+      int i,
+      File report,
+      _BatchResult result,
+      String root,
+      Map<String, List<String>>? entries,
     ) {
       if (entries == null) {
         runsOf[i] = _recordBatch(report, cache, root: root);
@@ -1446,11 +1483,16 @@ Future<int> _runTests(
       }
       slow.addAll(_slowIn(report, root: root));
       skipped += result.skipped;
-      if (result.exitCode != 0) {
-        exits[i] = result.exitCode;
-        if (!result.ranTests) neverRan.add(i + 1);
-      }
-    });
+      if (result.exitCode != 0) exits[i] = result.exitCode;
+    }
+
+    await runAll(selected, bundled: true, idleGoesBack: true, keep);
+    if (idled.isNotEmpty) {
+      _report('${idled.length} file(s) of a batch that stood with no test '
+          'running — running them once more.');
+      await runAll(idled, keep);
+    }
+    if (nowhere.isNotEmpty) return;
 
     // 🗣️Q4 b: a red file runs once more with the same inputs; green the
     // second time, it is flaky.
@@ -1576,7 +1618,10 @@ Future<int> _runTests(
         ].join(', ')}');
   }
 
-  if (redsOf(
+  if (nowhere.isNotEmpty) {
+    // No verdict to write: [redsTo] stays unwritten, and `master_check`
+    // says the check did not finish.
+  } else if (redsOf(
         runsOf,
         exits.keys,
         (file) =>
@@ -1596,25 +1641,17 @@ Future<int> _runTests(
     stood: stoodInCut,
   );
 
-  // A batch that exits non-zero having run NOTHING is not a test failure,
-  // and reading it as one costs an hour. It happened on this tool's first
-  // day in anger: an over-long command line made cmd.exe refuse to launch
-  // flutter at all, and what reached the reader was exit 1 plus a single
-  // mojibake line in the system locale — indistinguishable at a glance
-  // from a red suite. The message below is the distinction, drawn from
-  // whether any test result appeared rather than from parsing an error
-  // string we cannot even decode.
-  if (neverRan.isNotEmpty) {
-    _report('batch(es) ${neverRan.join(', ')} FAILED TO START — no test '
-        'result came back at all, so this is not a failing test. Look at '
-        'the launch error above, not at the suite.');
-  }
-
   // The verdict goes LAST and says the word, because a run this long is
   // read through `tail` and a pipeline reports the exit code of whatever
   // ended it. A green tail under a red run has already nearly been
   // believed once.
-  if (failed.isEmpty) {
+  if (nowhere.isNotEmpty) {
+    _report('STOPPED — ${nowhere.length} of ${selected.length} file(s) RAN '
+        'NOWHERE: no checkout is left that starts a batch, so this is no '
+        'verdict. Look at the launch error above, not at the suite.'
+        '${failed.isEmpty ? '' : ' Red before it stopped: batch(es) '
+              '${failed.join(', ')}.'}');
+  } else if (failed.isEmpty) {
     _report('PASSED (${runsOf.length} batch(es), exit 0)');
   } else {
     _report('FAILED — batch(es) ${failed.join(', ')} of ${runsOf.length}, '
@@ -1627,7 +1664,7 @@ Future<int> _runTests(
         'a pass: a machine whose tester makes one sees them. '
         '${unrun.join(', ')}');
   }
-  return worst;
+  return nowhere.isNotEmpty && worst == 0 ? 1 : worst;
 }
 
 /// What of [files] runs past the cache, given the [green] among them —
@@ -1865,7 +1902,8 @@ final _ownClock = RegExp(r'^(\d+):(\d\d) [+~-]\d', multiLine: true);
 
 /// What a batch of [wall] spent of the CPU, beside what the rest of the
 /// machine of [processors] spent then ([CpuWatch]) — each side with the
-/// five that spent most by name.
+/// five that spent most by name, and before them what of the machine's whole
+/// was spent at all, where that is known.
 String cpuSaid(CpuSpent spent, Duration wall, int processors) {
   String side(List<(String, Duration)> named) {
     final most = [
@@ -1875,7 +1913,10 @@ String cpuSaid(CpuSpent spent, Duration wall, int processors) {
         '${most.isEmpty ? '' : ' (${most.join(' · ')})'}';
   }
 
-  return 'CPU of the machine\'s ${spanOf(wall * processors)}: its own '
+  final busy = spent.busy == Duration.zero
+      ? ''
+      : ', ${spanOf(spent.busy)} spent';
+  return 'CPU of the machine\'s ${spanOf(wall * processors)}$busy: its own '
       '${side(spent.ours)}, beside it ${side(spent.others)}';
 }
 
@@ -1888,9 +1929,18 @@ class _BatchResult {
     required this.ownClock,
     required this.spent,
     required this.cut,
+    required this.stoodIdle,
   });
   final int exitCode;
   final bool ranTests;
+
+  /// Whether the batch failed with not one test run: flutter never got as
+  /// far as a test.
+  bool get startedNothing => exitCode != 0 && !ranTests;
+
+  /// Whether the batch was cut for its silence with none of its tests open
+  /// ([stillRunning]) — no test stood, only the run did.
+  final bool stoodIdle;
 
   /// Whether the batch was cut — silent too long, or grown past its
   /// memory — and so ended with tests still running ([stoodFiles]).
@@ -2032,6 +2082,17 @@ const kSilentBatch = Duration(minutes: 15);
 /// How often a batch's silence is looked at.
 const kLookForSilence = Duration(seconds: 30);
 
+/// How long a batch may stand with every test it began over ([allOver])
+/// before it is cut.
+///
+/// 🗣️관제 2026-12-26 (card a-dead-tester-took-half-the-wide-check): the 580
+/// tests of a batch had all ended and one tester would not go, and the
+/// fifteen minutes of [kSilentBatch] — the time a test may take — were
+/// waited out with no test running. ⚖️What the other 60 batches of that
+/// check took outside their tests' own clock — the start, the compile and
+/// the end together — was 74 s at most.
+const kIdleBatch = Duration(minutes: 2);
+
 /// When one batch last finished a test, as its output says ([heard]) — so
 /// one that has finished none for [kSilentBatch] can be told ([isPast]).
 /// The batch's start counts as its first finish.
@@ -2151,8 +2212,15 @@ Future<_BatchResult> _flutterTestIn(
   final context = NoContextWatch();
   final silence = BatchSilence(DateTime.now());
   var silent = false;
+  var idle = 0;
   final look = Timer.periodic(kLookForSilence, (_) async {
-    if (silent || !silence.isPast(kSilentBatch, DateTime.now())) return;
+    if (silent) return;
+    final now = DateTime.now();
+    idle = silence.isPast(kIdleBatch, now) && allOver(_textOf(report))
+        ? idle + 1
+        : 0;
+    // Twice in a row: one look alone may fall between two tests.
+    if (idle < 2 && !silence.isPast(kSilentBatch, now)) return;
     silent = true;
     // 🗣️관제 2026-11-24 07:3x: where it stood, said before it is cut
     // (stuck_stacks.dart says why).
@@ -2187,18 +2255,19 @@ Future<_BatchResult> _flutterTestIn(
   memory.stop();
   final spent = cpu.stop();
   await Future.wait(pumped);
-  final cut = silent
-      ? 'no test finished for ${kSilentBatch.inMinutes} min'
-      : memory.outgrew;
+  // With no report to name them by, the cut is said all the same.
+  final open = stillRunning(_textOf(report));
+  final stoodIdle = silent && open.isEmpty;
+  final cut = !silent
+      ? memory.outgrew
+      : idle >= 2
+      ? 'every test was over and the run did not end for '
+            '${kIdleBatch.inMinutes} min'
+      : 'no test finished for ${kSilentBatch.inMinutes} min';
   if (cut != null) {
-    var open = const <String>[];
-    try {
-      open = stillRunning(File(report).readAsStringSync());
-    } on FileSystemException {
-      // No report to name them by; the cut is said all the same.
-    }
     final named = open.isEmpty ? '(none named)' : open.join(' | ');
-    _report('🚨 $cut — cut the batch, red. Still running: $named');
+    _report('🚨 $cut — cut the batch${stoodIdle ? '' : ', red'}. Still '
+        'running: $named');
   }
   return _BatchResult(
     cut != null && code == 0 ? 1 : code,
@@ -2208,5 +2277,16 @@ Future<_BatchResult> _flutterTestIn(
     ownClock: ownClock,
     spent: spent,
     cut: cut != null,
+    stoodIdle: stoodIdle,
   );
+}
+
+/// What the batch's report at [path] says so far; nothing when it cannot
+/// be read.
+String _textOf(String path) {
+  try {
+    return File(path).readAsStringSync();
+  } on FileSystemException {
+    return '';
+  }
 }

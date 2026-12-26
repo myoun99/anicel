@@ -452,9 +452,8 @@ void main() {
             'in whole',
       );
       return (await tester.runAsync(() async {
-        final bytes = await s.projectFile
-            .mediaByteSourceFor(entry.path)
-            .read();
+        final source = await s.projectFile.mediaByteSourceFor(entry.path);
+        final bytes = await source.read();
         final file = File('${tempDir.path}${Platform.pathSeparator}held.mp4');
         await file.writeAsBytes(bytes);
         return file.path;

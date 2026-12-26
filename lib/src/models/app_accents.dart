@@ -16,6 +16,7 @@ class AppAccentSettings {
   const AppAccentSettings({
     this.accent = defaultAccent,
     this.mode = AppColorMode.dark,
+    this.stripGround = true,
   });
 
   /// The historical program teal.
@@ -27,6 +28,15 @@ class AppAccentSettings {
   /// accent because both are how the app's own colours look, and the app
   /// root already re-derives its theme from this notifier.
   final AppColorMode mode;
+
+  /// Whether the window's strips have a ground of their own under their
+  /// pills — or the pills stand on the canvas, which then runs to the
+  /// window's edges (F-750-Q2). What that decides: `StripGround`.
+  ///
+  /// 🗣️유저 2026-12-25: 「띠는 가로 만들고, 나는 옵션으로 둘수있나? 내가 직접
+  /// 써보고 판단하게」 — so it is here to be tried, and goes when one of the
+  /// two is chosen.
+  final bool stripGround;
 
   /// 🪦**색 라벨의 톤과 글자 굵기가 여기 있었다. 둘 다 골랐고, 끝났다.**
   ///
@@ -50,15 +60,20 @@ class AppAccentSettings {
   /// 7px, 거기 눌러 넣은 세로획이 1px 아래로 내려가면 알파가 경계를 못 넘어
   /// **획째로 사라졌다**(「글자가 1px같은게 사라졌어」). 판마다 있던
   /// `saveLayer` 도 함께 사라졌다.
-  AppAccentSettings copyWith({Color? accent, AppColorMode? mode}) =>
-      AppAccentSettings(
-        accent: accent ?? this.accent,
-        mode: mode ?? this.mode,
-      );
+  AppAccentSettings copyWith({
+    Color? accent,
+    AppColorMode? mode,
+    bool? stripGround,
+  }) => AppAccentSettings(
+    accent: accent ?? this.accent,
+    mode: mode ?? this.mode,
+    stripGround: stripGround ?? this.stripGround,
+  );
 
   Map<String, dynamic> toJson() => {
     'accent': accent.toARGB32(),
     'mode': mode.name,
+    'stripGround': stripGround,
   };
 
   /// A stored `accent2` from an older build is simply not read: the key stays
@@ -69,16 +84,18 @@ class AppAccentSettings {
         accent: Color(json['accent'] as int? ?? defaultAccent.toARGB32()),
         mode: AppColorMode.values.asNameMap()[json['mode']] ??
             AppColorMode.dark,
+        stripGround: json['stripGround'] != false,
       );
 
   @override
   bool operator ==(Object other) =>
       other is AppAccentSettings &&
       other.accent == accent &&
-      other.mode == mode;
+      other.mode == mode &&
+      other.stripGround == stripGround;
 
   @override
-  int get hashCode => Object.hash(accent, mode);
+  int get hashCode => Object.hash(accent, mode, stripGround);
 }
 
 /// The chrome's two palettes (I-143, 유저 2026-10-29: 다크 · 라이트 둘 — no

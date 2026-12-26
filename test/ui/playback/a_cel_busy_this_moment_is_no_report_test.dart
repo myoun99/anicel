@@ -38,10 +38,10 @@ void main() {
     FlutterError.onError = told.add;
     try {
       reportPictureFailure(
-        error,
-        StackTrace.current,
+        (error, StackTrace.current),
         library: 'a maker',
         doing: 'making it',
+        of: null,
       );
     } finally {
       FlutterError.onError = reported;

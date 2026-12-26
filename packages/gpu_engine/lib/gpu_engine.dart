@@ -164,6 +164,17 @@ base class GpuRefused extends StateError {
   /// the holder's words ([_Held.ofIt]), read as [ofAGoneDevice] is: its
   /// words begin with what it was, 'a fold' or 'a plan'.
   bool get ofAFreedHandle => message.contains(_askedAfterItWasFreed);
+
+  /// Whether the job itself is what was refused: the engine that refused
+  /// it stands, and nothing it asked of had been freed. Others of that
+  /// engine's are done as before — a film's next frame, another cut's.
+  bool get ofTheJobItself => !ofAGoneDevice && !ofAFreedHandle;
+
+  /// Whether it was refused as more than a page of this device's tiles
+  /// takes at once — a chain run over too many, a row that reads too many
+  /// (rust/src/kernels/composite/mod.rs) —, read as [ofAGoneDevice] is:
+  /// asked again, the same job is refused again, whatever memory is free.
+  bool get ofMoreThanAPage => message.contains(_aPageHolds);
 }
 
 /// What the engine says of a device that is gone, wherever it says it
@@ -173,6 +184,10 @@ const _aGoneDevice = 'the graphics device is gone';
 /// What a holder says of what was asked after it was freed, wherever it
 /// says it ([GpuRefused.ofAFreedHandle]).
 const _askedAfterItWasFreed = 'was asked after it was freed';
+
+/// What the engine says of a job past what a page of tiles holds, wherever
+/// it says it ([GpuRefused.ofMoreThanAPage]).
+const _aPageHolds = '; a page holds ';
 
 /// A refusal a thread of the engine's told this isolate with no word of
 /// its own — a body handed over unwaited tells only whether it worked —:
@@ -450,10 +465,19 @@ class GpuEngine {
   /// driver made of each pipeline on it (rust/vendor/wgpu-hal,
   /// compile_cache.rs). 🗣️유저 2026-11-13,
   /// the-wait-window-stands-seven-seconds-on-the-surface-Q1 「디스크 캐시」.
-  static void keepShadersIn(String folder) => using((arena) {
-    final bytes = utf8.encode(folder);
-    rust.keepShadersIn(_bytes(arena, bytes), bytes.length);
-  });
+  /// And, [rememberingPasses], which passes its plans ask for: a build whose
+  /// shaders are others makes them there as the hand rests, not each under
+  /// the hand that first asks for it (rust/src/kernels/composite/
+  /// asked_before.rs).
+  static void keepShadersIn(String folder, {required bool rememberingPasses}) =>
+      using((arena) {
+        final bytes = utf8.encode(folder);
+        rust.keepShadersIn(
+          _bytes(arena, bytes),
+          bytes.length,
+          rememberingPasses ? 1 : 0,
+        );
+      });
 
   /// The app goes: no thread of the engine's tells this isolate anything
   /// from here on (rust/src/told.rs — a listener called once its isolate
@@ -873,6 +897,65 @@ class GpuEngine {
     return ended.future;
   }
 
+  /// Whether Flutter's GPU is through with its frame numbered [frame]
+  /// ([FluttersFrames.drawn]) — asked before a surface that frame may read is
+  /// drawn over, and waited for by nobody. True where Flutter numbers none.
+  bool isThroughWithFlutters(int frame) {
+    if (FluttersFrames.debugFrames case final frames?) {
+      return frames.through() >= frame;
+    }
+    return _closed ||
+        !FluttersFrames.told ||
+        rust.fluttersFrameThrough(_engine, FluttersFrames._fence) >= frame;
+  }
+
+  /// What [hands] answers, all it hands the engine — and, [tillTheTurnsEnd],
+  /// what the microtasks it asks for hand it — in one submit to the GPU
+  /// (rust/src/device.rs, `Engine::together`): sent once the last of it is
+  /// handed over, or by what of it is to go at once, a frame's going up
+  /// beneath the window ([GpuUnder.show]) or a cut that keeps the device no
+  /// longer than a budget. A [done] asked meanwhile is told of that submit.
+  ///
+  /// ⛔For what comes one behind another while the GPU has nothing else to
+  /// begin on — a step of a stroke, a frame drawn: a submit costs the
+  /// engine's thread whatever it holds.
+  ///
+  /// Where [saysAsOne] is off it is handed over as anything else is, each
+  /// body sent as the engine is through with it.
+  T inOneSubmit<T>(T Function() hands, {bool tillTheTurnsEnd = false}) {
+    if (!saysAsOne) {
+      return hands();
+    }
+    rust.engineTogether(_engine, true);
+    try {
+      return hands();
+    } finally {
+      tillTheTurnsEnd ? scheduleMicrotask(_allHanded) : _allHanded();
+    }
+  }
+
+  /// Whether [inOneSubmit] says so to the engine.
+  ///
+  /// 🚨⛔OFF SINCE 2026-12-26 (관제, for 1117; card the-playhead-stands-still-
+  /// in-a-fast-scrub-and-takes-the-ruler-no-more): 🔬검증/서피스, three of some
+  /// forty fresh openings scrubbed on the Surface, the whole canvas stood till
+  /// a press on something else, a frame's done 100 s in the engine's hands
+  /// with nothing of it at the GPU. ⚠️That this does it is read off the code
+  /// and not seen: the engine keeps the count of who says so on the one of
+  /// its threads that hears it (device.rs `TOGETHER`), and another has its
+  /// turn once a body between the beginning and the end waits. The end is
+  /// counted there, the beginning stands where it was, and nothing encoded
+  /// on that thread is sent from then on, nor told that is waited for.
+  /// ↪️On again once the engine keeps the count with its turn, and more than
+  /// forty openings scrubbed so on the Surface have not stood once.
+  static bool saysAsOne = false;
+
+  void _allHanded() {
+    if (!_closed) {
+      rust.engineTogether(_engine, false);
+    }
+  }
+
   /// Whether the GPU finished, within [bound], all that was submitted on
   /// this engine before it, in turn — as [done] would end — this isolate
   /// waiting that long and no longer, outside the driver
@@ -1142,6 +1225,11 @@ class GpuSurface implements _OfAnEngine {
       ),
     );
   }
+
+  /// How many times the system's compositor reads it still, seen beneath the
+  /// app's window ([GpuUnder.show]): none where that is a copy of it, and
+  /// none of what Flutter reads ([SharedTexture.unread]).
+  int get unreadBeneath => rust.surfaceUnread(_surface);
 
   /// Fills the target with the pattern for [seed] and waits for the GPU;
   /// returns the submit-to-done time.
@@ -3402,8 +3490,43 @@ enum GpuColourLaw {
   emboss,
 
   /// Each pixel read from another place round a centre, by how far it lies
-  /// from it (`blur/moved.wgsl`): 9 words, then the 4098 of its table.
+  /// from it, or along a line (`blur/moved.wgsl`): 18 words, then the 4227
+  /// of its table.
   moved,
+
+  /// How much of a pixel a wipe leaves by where on its paper it lies
+  /// (`wipe.wgsl`): 13 words, then the 160 of its table.
+  wipe,
+
+  /// What stays by how bright it is (`blur/band.wgsl`): 8 words.
+  band,
+
+  /// A pixel lifted off the black or the white it is laid on
+  /// (`unmult.wgsl`): 4 words.
+  unmult,
+
+  /// A pattern of one colour laid over a pixel by where on its paper it lies
+  /// (`pattern.wgsl`): 17 words.
+  pattern,
+
+  /// Four colours of four places across the picture
+  /// (`four_colours.wgsl`): 16 words.
+  four,
+
+  /// The whole picture laid elsewhere by one map (`blur/placed.wgsl`): 18
+  /// words, then the map's nine doubles, each its low word first.
+  placed,
+
+  /// It laid over and over, smaller (`blur/tiled.wgsl`): 19 words.
+  tiled,
+
+  /// It bent round its middle, or rolled out again (`blur/polar.wgsl`): 10
+  /// words, then the 2050 of its table.
+  polar,
+
+  /// It laid a row at a time (`blur/rows.wgsl`): 9 words, then six for each
+  /// of the two runs of each row.
+  rows,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C
@@ -3553,16 +3676,64 @@ Pointer<Double> _lensWords(Arena arena, GpuLens lens) => _doubles(arena, [
   lens.saturation,
 ]);
 
+/// A row's tiles as the engine keeps them for the plans that lay it
+/// ([GpuPlan.lays]): [columns] × [rows] canvas tiles whose top-left is
+/// column [x0], row [y0] — [tiles] row by row, null for one with nothing on
+/// it. Good while each of those slots is its tile's, and let go of with this
+/// object; a plan it was laid on keeps its own hold.
+///
+/// 🚨HANDED OVER ONCE, NOT A PLAN (card a-stroke-trails-three-times-
+/// tvpaints, 관제 2026-12-24): a stroke's step plans the whole frame, and
+/// every row but the one drawn on is what it was at the step before.
+final class GpuTileSet implements Finalizable {
+  factory GpuTileSet(
+    int x0,
+    int y0,
+    int columns,
+    int rows,
+    List<GpuTile?> tiles,
+  ) {
+    final made = using(
+      (arena) => rust.tileSetNew(
+        x0,
+        y0,
+        columns,
+        rows,
+        _tileWords(arena, columns, rows, tiles),
+      ),
+    );
+    final set = GpuTileSet._(made);
+    _freed.attach(set, made.cast());
+    debugMade += 1;
+    return set;
+  }
+
+  GpuTileSet._(this._set);
+
+  /// Test seam: how many were handed to the engine.
+  @visibleForTesting
+  static int debugMade = 0;
+
+  static final NativeFinalizer _freed = NativeFinalizer(
+    Native.addressOf<NativeFunction<Void Function(Pointer<rust.TileSet>)>>(
+      rust.tileSetFree,
+    ).cast(),
+  );
+
+  final Pointer<rust.TileSet> _set;
+}
+
 /// A plan the executor runs, built step by step, bottom to top
 /// (rust/src/kernels/composite/abi.rs): tile sets of the pool, key chains,
 /// colour matrices, effect chains and the blur maps their lens blurs read,
 /// and rows, folders, clips and solid colours laying them. The executor
 /// checks it where it runs.
-class GpuPlan implements _OfAnEngine {
+class GpuPlan implements _OfAnEngine, Finalizable {
   /// A plan of nothing, for an executor of [engine]'s to run: what it
   /// names is that engine's ([_OfAnEngine]).
   GpuPlan(this._engine)
-    : _given = _Held(rust.planNew(_engine._engine), 'a plan');
+    : _given = _Held(rust.planNew(_engine._engine), 'a plan'),
+      _namesAChain = false;
 
   @override
   final GpuEngine _engine;
@@ -3573,20 +3744,51 @@ class GpuPlan implements _OfAnEngine {
   Pointer<rust.Planned> get _plan => _given.ofIt;
   final _Held<rust.Planned> _given;
 
-  /// Adds the tile set of [columns] × [rows] canvas tiles whose top-left is
-  /// column [x0], row [y0] — [tiles] row by row, null for one with nothing
-  /// on it — and returns the index a row lays it by.
+  /// This plan over [sets] — one in place of each it lays, in the order
+  /// they were added ([lays]) —, laying them as it lays its own: the
+  /// caller's to [free]. Nothing is added to either from here on, and
+  /// neither needs the other.
+  ///
+  /// 🚨THE REST OF A FRAME'S PLAN IS MADE ONCE (card a-stroke-trails-
+  /// three-times-tvpaints, 2026-12-24): a step of a stroke lays the frame
+  /// the step before laid, the drawn row's tiles others.
+  GpuPlan again(List<GpuTileSet> sets) => using((arena) {
+    final named = arena<Pointer<rust.TileSet>>(_held(sets.length));
+    for (final (at, set) in sets.indexed) {
+      named[at] = set._set;
+    }
+    final again = rust.planAgain(_engine._engine, _plan, named, sets.length);
+    sets.forEach(_reachable);
+    if (again == nullptr) {
+      throw GpuRefused(_lastError());
+    }
+    return GpuPlan._(_engine, again, namesAChain: _namesAChain);
+  });
+
+  GpuPlan._(
+    this._engine,
+    Pointer<rust.Planned> plan, {
+    required bool namesAChain,
+  }) : _given = _Held(plan, 'a plan'),
+      _namesAChain = namesAChain;
+
+  /// Lets go of the plan with this object where nothing [free]s it before:
+  /// one kept to be laid [again] for as long as what it is the plan of is.
+  void goesWithThis() => _freed.attach(this, _plan.cast(), detach: this);
+
+  static final NativeFinalizer _freed = NativeFinalizer(
+    Native.addressOf<NativeFunction<Void Function(Pointer<rust.Planned>)>>(
+      rust.planFree,
+    ).cast(),
+  );
+
+  /// Adds [set] and returns the index a row lays it by.
+  int lays(GpuTileSet set) => rust.planSet(_plan, set._set);
+
+  /// [lays], for a set this plan alone lays ([GpuTileSet.new] has the
+  /// rest).
   int set(int x0, int y0, int columns, int rows, List<GpuTile?> tiles) =>
-      using(
-        (arena) => rust.planSet(
-          _plan,
-          x0,
-          y0,
-          columns,
-          rows,
-          _tileWords(arena, columns, rows, tiles),
-        ),
-      );
+      lays(GpuTileSet(x0, y0, columns, rows, tiles));
 
   /// Adds a key chain of no runs and returns the index a row or a chain's
   /// op keys by.
@@ -3646,7 +3848,7 @@ class GpuPlan implements _OfAnEngine {
   /// Whether an effect chain was added ([chain]): what the executor runs
   /// its chain kernels for ([GpuComposite.chainsAreToCome]).
   bool get namesAChain => _namesAChain;
-  bool _namesAChain = false;
+  bool _namesAChain;
 
   /// Adds to effect chain [chain] the colour matrix of [matrix] —
   /// `ColorFilter.matrix`'s twenty.
@@ -3691,16 +3893,19 @@ class GpuPlan implements _OfAnEngine {
     );
   }
 
-  /// Adds to effect chain [chain] fx Simple Choker's matte: what the op
-  /// [back] before this one was handed, under the alpha that what the op
-  /// before put makes between [low], where it is clear, and [high], where
-  /// it is opaque, of 255.
-  void chainChoke(
+  /// Adds to effect chain [chain] a picture under a matte: what the op
+  /// [back] before this one was handed, as opaque as what the op before put
+  /// lies between [low], where it is clear, and [high], where it is opaque,
+  /// of 255 — or, where it [cuts], that much of as opaque as it is.
+  void chainMatte(
     int chain, {
-    required int low,
-    required int high,
     required int back,
-  }) => _checked(rust.planChainChoke(_plan, chain, low, high, back));
+    int low = 0,
+    int high = 255,
+    bool cuts = false,
+  }) => _checked(
+    rust.planChainMatte(_plan, chain, low, high, cuts ? 1 : 0, back),
+  );
 
   /// Adds to effect chain [chain] its mix: what the op before put laid
   /// against what the op [back] before this one was handed — as many as
@@ -3797,13 +4002,15 @@ class GpuPlan implements _OfAnEngine {
       _checked(rust.planChainStepHeld(_plan, chain));
 
   /// Adds to effect chain [chain] fx Gaussian Blur, the Gaussian itself a
-  /// way a pass, [across] and [down]: reading [picture] — past it as its
-  /// [edge] has it — and putting [puts], nothing outside it; both inside
-  /// the chain's tiles.
+  /// way a pass, [across] and [down] — each let down by [less] of its
+  /// middle's height, nothing under it —: reading [picture] — past it as
+  /// its [edge] has it — and putting [puts], nothing outside it; both
+  /// inside the chain's tiles.
   void chainGaussian(
     int chain, {
     required GpuGaussianWay across,
     required GpuGaussianWay down,
+    double less = 0,
     required (int, int, int, int) picture,
     GpuEdge edge = GpuEdge.black,
     required (int, int, int, int) puts,
@@ -3817,6 +4024,7 @@ class GpuPlan implements _OfAnEngine {
         chain,
         _doubles(arena, [across.sigma, down.sigma]),
         reaches,
+        less,
         _rect(arena, picture),
         edge.id,
         _rect(arena, puts),
@@ -4257,6 +4465,7 @@ class GpuPlan implements _OfAnEngine {
   /// any is ([tilesMade]): each reads its answer off the plan.
   void free() {
     final plan = _given.letGo();
+    _freed.detach(this);
     if (_weighing == 0) {
       _letGoOf(plan);
     } else {
@@ -4899,59 +5108,45 @@ class GpuUnder implements _OfAnEngine {
   @visibleForTesting
   static int get debugLive => _unfreed.length;
 
-  /// [picture] seen on it over [floor], its corner at ([x], [y]) of the
-  /// window's own pixels: copied whole as it stands once what was handed
-  /// over before has drawn it, so it may be drawn on again at once. Waited
-  /// for by none; a failure is told by the next [GpuEngine.done].
+  /// [picture] seen on it, its corner at ([x], [y]) of the window's own
+  /// pixels: as it stands once what was handed over before has drawn it, so
+  /// it may be drawn on again where the compositor reads it no more
+  /// ([GpuSurface.unreadBeneath]). Waited for by none; a failure is told by
+  /// the next [GpuEngine.done].
   ///
-  /// [floor] is what is seen where the picture shows through, its grid on
-  /// the picture's texels: nothing Flutter draws lies beneath the window.
+  /// Nothing is seen through it: nothing Flutter draws lies beneath the
+  /// window, so the floor the picture lies on is drawn with it.
   ///
   /// [marked], the spot read last ([reads]) is a little off, check by check:
   /// as no eye tells it from the picture, and [look] does.
-  void show(
-    GpuSurface picture,
-    int x,
-    int y, {
-    required GpuQuadPaint floor,
-    bool marked = false,
-  }) => rust.underShow(
-    _engine._engine,
-    _given.ofIt,
-    _engine._its(picture)._surface,
-    x,
-    y,
-    floor.light,
-    floor.dark,
-    _q8(floor.cell ?? 0),
-    _q8(floor.origin.$1),
-    _q8(floor.origin.$2),
-    marked,
-  );
+  void show(GpuSurface picture, int x, int y, {bool marked = false}) =>
+      rust.underShow(
+        _engine._engine,
+        _given.ofIt,
+        _engine._its(picture)._surface,
+        x,
+        y,
+        marked,
+      );
+
+  /// How many surfaces more than a screen in the app's own frames one seen
+  /// here is drawn on by turns: the compositor holds what it is handed — and
+  /// none, where that is a copy.
+  static final int surfacesMore = rust.underSurfacesMore();
 
   /// The side of the spot the window is looked through at, in texels.
   static final int spotSide = rust.underSpotSide();
 
-  /// Whether the spot of [picture], on [floor], with its corner on the texel
-  /// ([x], [y]) was read, for it to be [show]n marked: false where it is not
-  /// whole on it.
-  Future<bool> reads(
-    GpuSurface picture,
-    int x,
-    int y, {
-    required GpuQuadPaint floor,
-  }) => _asked(
+  /// Whether the spot of [picture] with its corner on the texel ([x], [y])
+  /// was read, for it to be [show]n marked: false where it is not whole on
+  /// it.
+  Future<bool> reads(GpuSurface picture, int x, int y) => _asked(
     (told, number) => rust.underReads(
       _engine._engine,
       _given.ofIt,
       _engine._its(picture)._surface,
       x,
       y,
-      floor.light,
-      floor.dark,
-      _q8(floor.cell ?? 0),
-      _q8(floor.origin.$1),
-      _q8(floor.origin.$2),
       told,
       number,
     ),
@@ -5370,7 +5565,7 @@ final class GpuShowQuad extends GpuShowStep {
   final GpuQuadPaint paint;
 }
 
-/// What a quadrilateral lays ([GpuShowQuad]), or a floor ([GpuUnder.show]):
+/// What a quadrilateral lays ([GpuShowQuad]):
 /// a colour, or a checker of two — the engine's `Paint`
 /// (rust/src/kernels/composite/mod.rs).
 @immutable
@@ -8642,14 +8837,6 @@ class SharedTexture {
       }
       return SharedTexture._(id!);
     }
-    if (Platform.isWindows) {
-      // Told on as Android's are: a stock engine never calls it.
-      shim.textureReadsToldTo(
-        Native.addressOf<NativeFunction<Void Function(Int64, Int32, Uint64)>>(
-          rust.screenRead,
-        ),
-      );
-    }
     final id = shim.textureRegister(
       front._handle,
       back?._handle ?? nullptr,
@@ -8674,14 +8861,15 @@ class SharedTexture {
   /// How many of this texture's paints Flutter's raster has submitted and
   /// its GPU has not yet read (rust/src/screen_reads.rs) — none where
   /// Flutter tells nothing: a stock engine, and every platform's texture
-  /// but Android's and Windows' ([untold]).
+  /// but Android's ([untold]) — Windows' tells of its frames, and not of a
+  /// texture ([FluttersFrames]).
   int get unread => rust.screenUnread(id);
 
   /// Why this platform's texture can tell no read of Flutter's GPU — [unread]
   /// is then always 0 and a screen draws by its frames alone — in the
   /// adapter's own words, for the frame statistics' `wait` line: null where
-  /// it tells: Android's by patch 0007, Windows' by patch 0008 where the
-  /// Flutter that runs is Anicel's ([shim.flutterTellsReads]).
+  /// it tells: Android's by patch 0007, Windows' by patch 0015 where the
+  /// Flutter that runs is Anicel's ([FluttersFrames.told]).
   ///
   /// 🗣️관제 2026-11-24 (card every-platform-knows-the-screen-was-read ②,
   /// 유저 11-23 「전플랫폼 최대한 통일하는방향으로」): one law, the Dart
@@ -8693,18 +8881,17 @@ class SharedTexture {
   /// here: no adapter of Android's knows which context Flutter drew by.
   static String? get untold => untoldOn(
     Platform.operatingSystem,
-    flutterTells: Platform.isWindows && shim.flutterTellsReads(),
+    flutterTells: FluttersFrames.told,
   );
 
-  /// [untold] on [os], whose Flutter tells a surface's reads where
+  /// [untold] on [os], whose Flutter tells what its GPU has read where
   /// [flutterTells] — asked of Windows' alone, the one adapter whose
   /// engine may be stock or Anicel's.
   @visibleForTesting
   static String? untoldOn(String os, {bool flutterTells = false}) =>
       switch (os) {
         'android' => null,
-        // Patch 0008: the descriptor's read_signal, told by a fence behind
-        // the frame (windows/gpu_engine_plugin_c_api.cpp).
+        // Patch 0015: its frames by their numbers, each passed by a fence.
         'windows' when flutterTells => null,
         // A stock engine's: a surface descriptor's release_callback is
         // called as it is bound, before the GPU reads it
@@ -8749,6 +8936,32 @@ class SharedTexture {
     shim.textureUnregister(id);
     return Future.value();
   }
+}
+
+/// 🚨FLUTTER'S OWN FRAMES, NUMBERED, AND A FENCE THAT PASSES EACH ONCE ITS
+/// GPU IS THROUGH WITH IT: what a screen asks before it draws over a surface
+/// one of them reads ([GpuEngine.isThroughWithFlutters]). Windows' alone,
+/// where the Flutter that runs is Anicel's — patch 0015, asked by name
+/// (windows/gpu_engine_plugin_c_api.cpp).
+abstract final class FluttersFrames {
+  /// The frames a test has Flutter draw: the number of the last, and of the
+  /// last its GPU is through with.
+  @visibleForTesting
+  static ({int Function() drawn, int Function() through})? debugFrames;
+
+  static Pointer<Void> get _fence =>
+      _asked ??= shim.fluttersFramesFence?.call() ?? nullptr;
+  static Pointer<Void>? _asked;
+
+  /// Whether there is such a fence.
+  static bool get told => debugFrames != null || _fence != nullptr;
+
+  /// The number of the frame Flutter drew last, its commands with the GPU —
+  /// 0 where none is [told].
+  static int get drawn => switch (debugFrames) {
+    final frames? => frames.drawn(),
+    null => told ? shim.fluttersFramesDrawn() : 0,
+  };
 }
 
 /// Windows' textures on their way out of Flutter's hands, each done as

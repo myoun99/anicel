@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/home_page_probes.dart';
+import '../../helpers/shared_pill.dart';
 import '../../helpers/timeline_host.dart';
 import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/text_finders.dart';
@@ -33,6 +34,7 @@ void main() {
         tester,
         newUntitledProject(),
         surface: const Size(1003, 446),
+        sharedPill: true,
       );
 
   /// The app, for the storyboard's pill.
@@ -41,6 +43,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     return tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;

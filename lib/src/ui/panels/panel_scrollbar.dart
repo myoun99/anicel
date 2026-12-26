@@ -174,6 +174,7 @@ class _PanelScrollbarState extends State<PanelScrollbar> {
               child: AppControllerScrollbar(
                 controller: widget.controller,
                 axis: axis,
+                lanePress: AppScrollbarLaneScope.pressOf(context),
               ),
             ),
         ],

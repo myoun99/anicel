@@ -15,6 +15,9 @@ import 'brush_settings_group.dart';
 /// ⚠️THE NAMES ARE WRITTEN IN BRUSH FILES: renaming a value drops it from
 /// every brush that showed it.
 enum BrushSettingsRow {
+  size(BrushSettingsGroup.ink),
+  opacity(BrushSettingsGroup.ink),
+  blend(BrushSettingsGroup.ink),
   flow(BrushSettingsGroup.ink),
   tip(BrushSettingsGroup.tip),
   tipOrder(BrushSettingsGroup.tip),
@@ -32,16 +35,16 @@ enum BrushSettingsRow {
   scatter(BrushSettingsGroup.scattering),
   scatterCount(BrushSettingsGroup.scattering),
   scatterBothAxes(BrushSettingsGroup.scattering),
-  dualTip(BrushSettingsGroup.texture),
-  dualScale(BrushSettingsGroup.texture),
-  dualDensity(BrushSettingsGroup.texture),
-  dualBlend(BrushSettingsGroup.texture),
-  dualRoundness(BrushSettingsGroup.texture),
-  dualAngle(BrushSettingsGroup.texture),
-  dualSpacing(BrushSettingsGroup.texture),
-  dualScatter(BrushSettingsGroup.texture),
-  dualScatterCount(BrushSettingsGroup.texture),
-  dualScatterBothAxes(BrushSettingsGroup.texture),
+  dualTip(BrushSettingsGroup.dual),
+  dualScale(BrushSettingsGroup.dual),
+  dualDensity(BrushSettingsGroup.dual),
+  dualBlend(BrushSettingsGroup.dual),
+  dualRoundness(BrushSettingsGroup.dual),
+  dualAngle(BrushSettingsGroup.dual),
+  dualSpacing(BrushSettingsGroup.dual),
+  dualScatter(BrushSettingsGroup.dual),
+  dualScatterCount(BrushSettingsGroup.dual),
+  dualScatterBothAxes(BrushSettingsGroup.dual),
   texture(BrushSettingsGroup.texture),
   textureScale(BrushSettingsGroup.texture),
   textureDensity(BrushSettingsGroup.texture),
@@ -67,12 +70,45 @@ enum BrushSettingsRow {
   final BrushSettingsGroup group;
 
   /// What a brush shows when nothing says otherwise — a brush another
-  /// app's file brought, or one whose own file names none: the three every
-  /// brush is shown with (I-141, the three the user named — 손떨림 보정
-  /// 적용 · 손떨림 보정 · 안티앨리어스).
+  /// app's file brought, or one whose own file names none: the three the
+  /// user named for every brush (I-141 — 손떨림 보정 적용 · 손떨림 보정 ·
+  /// 안티앨리어스), the size and the opacity ([_joinedShown]).
+  ///
+  /// ⛔Not the blend (유저 2026-12-25, card
+  /// a-brush-shows-its-blend-only-where-it-is-turned): a brush shows it as
+  /// Clip Studio's own do from the start, where it is a setting that kind of
+  /// brush is turned by (`_shownByGroup`), and any other once its eye is
+  /// turned on. ↩️It showed for every brush for a day, in no build.
   static const Set<BrushSettingsRow> shownByDefault = {
+    ..._joinedShown,
     antiAlias,
     stabilizerOn,
     stabilizer,
+  };
+
+  /// The rows that joined after a release had written what brushes show, and
+  /// show from the start: the size and the opacity, with their curves (유저
+  /// 2026-12-24). A choice written before them says nothing of them, so
+  /// they show in it — and a brush that hides one says so ([namesOf]).
+  static const Set<BrushSettingsRow> _joinedShown = {size, opacity};
+
+  /// [shown] as a brush's file writes it: the names of the rows, in the
+  /// panel's order, and with a minus the ones of [_joinedShown] that are
+  /// hidden.
+  static List<String> namesOf(Set<BrushSettingsRow> shown) => [
+    for (final row in values)
+      if (shown.contains(row))
+        row.name
+      else if (_joinedShown.contains(row))
+        '-${row.name}',
+  ];
+
+  /// What [names] shows ([namesOf]). A name this build does not know is a
+  /// row it does not have.
+  static Set<BrushSettingsRow> named(List<dynamic> names) => {
+    for (final row in values)
+      if (names.contains(row.name) ||
+          _joinedShown.contains(row) && !names.contains('-${row.name}'))
+        row,
   };
 }

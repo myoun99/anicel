@@ -58,7 +58,7 @@ const WIDE: f64 = 2_305_843_009_213_693_952.0;
 pub(crate) const CEILING: f64 = 16.0;
 /// resample.wgsl's mode for a map that copies words, whichever was asked.
 const COPY: u32 = 2;
-/// Where a map's mode is among its words (resample.wgsl's `resample_map`).
+/// Where a map's mode is among its words (resample_place.wgsl's `resample_map`).
 const MODE_WORD: usize = 7;
 /// 1 in Q.20 and in Q.36.
 const ONE: i32 = 1 << 20;
@@ -70,7 +70,7 @@ const ONE_36: i64 = 1 << 36;
 const SLACK: f64 = 16.0;
 
 impl ResampleMap {
-    /// Words one map takes, resample.wgsl's `ResampleMap` field by field.
+    /// Words one map takes, resample_place.wgsl's `ResampleMap` field by field.
     pub(crate) const WORDS: usize = 16;
 
     /// The map of `inverse` — destination point to source point, row-major
@@ -113,7 +113,16 @@ impl ResampleMap {
         columns: u32,
         rows: u32,
     ) -> Option<Self> {
-        Self::asked(inverse, radius_floor, mode, columns, rows).map(Self::nearest_move_made_whole)
+        Self::asked(inverse, radius_floor, mode, columns, rows, false).map(Self::nearest_move_made_whole)
+    }
+
+    /// The map of an effect that reads each of its pixels from another place
+    /// (effects/blur/placed.wgsl), of `inverse` as [`Self::new`]'s: what is
+    /// in front — w over 0 — is where `inverse` itself has it so, and not on
+    /// the side of the output's farthest corner. A corner pin's quad may lie
+    /// in a corner of the paper, its horizon between it and the rest.
+    pub(crate) fn facing(inverse: [f64; 9], columns: u32, rows: u32) -> Option<Self> {
+        Self::asked(inverse, 1.0, ResampleMode::Bilinear, columns, rows, true)
     }
 
     /// [`Self::new`]'s map as it was asked, a Nearest move by part of a
@@ -126,7 +135,7 @@ impl ResampleMap {
         columns: u32,
         rows: u32,
     ) -> Option<Self> {
-        Self::asked(inverse, radius_floor, mode, columns, rows)
+        Self::asked(inverse, radius_floor, mode, columns, rows, false)
     }
 
     fn asked(
@@ -135,6 +144,7 @@ impl ResampleMap {
         mode: ResampleMode,
         columns: u32,
         rows: u32,
+        faces: bool,
     ) -> Option<Self> {
         let mut m = inverse;
         let projective = !(m[6] == 0.0 && m[7] == 0.0 && m[8] == 1.0);
@@ -149,6 +159,7 @@ impl ResampleMap {
             if !(most.abs() > 0.0) {
                 return None;
             }
+            let most = if faces { most.abs() } else { most };
             for entry in &mut m {
                 *entry /= most;
             }
@@ -200,7 +211,7 @@ impl ResampleMap {
 
     /// 🔬A Nearest map that only moves, by any part of a pixel, reads at
     /// every pixel the word a whole number of pixels off: R1's centre of
-    /// pixel x lands at u = 2^16·x + rnd(2c, 5) exactly (resample.wgsl's
+    /// pixel x lands at u = 2^16·x + rnd(2c, 5) exactly (resample_place.wgsl's
     /// resample_affine_located, a and e one), and rnd(u, 16) carries the
     /// 2^16·x through whole ([`nearest_whole`]). So it is made that
     /// whole-pixel move here and R1 copies it ([`Self::is_copy`]): the
@@ -289,6 +300,38 @@ impl ResampleMap {
         ])
     }
 
+    /// The source pixels that bilinear taps spread over each of the
+    /// destination pixels `x0..x1` × `y0..y1` read (effects/blur/
+    /// placed.wgsl), as `[left, top, right, bottom)`: the box where the
+    /// rectangle's corners land, wider by as far as a tap may lie from a
+    /// pixel's middle by the map's slope anywhere in it, and the pixel after.
+    /// `None` where a corner lies past a homography's horizon, or so near it
+    /// that nothing lands there (RESAMPLE_W_FLOOR).
+    pub(crate) fn taps_read(&self, [x0, y0, x1, y1]: [i64; 4]) -> Option<[i64; 4]> {
+        const W_FLOOR: f64 = 1.0 / 4096.0;
+        let entry = |held: i32| f64::from(held) / f64::from(ONE);
+        let last = |held: i32| f64::from(held) * f64::from(1 << self.shift) / ONE_36 as f64;
+        let (g, h) = (last(self.g), last(self.h));
+        let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(|(x, y)| {
+            let (x, y) = (x as f64, y as f64);
+            (x, y, g * x + h * y + self.i as f64 / ONE_36 as f64)
+        });
+        let nearest = corners.iter().map(|&(_, _, w)| w).fold(f64::MAX, f64::min);
+        if nearest <= W_FLOOR {
+            return None;
+        }
+        let side = |a: f64, b: f64, c: i64| {
+            let landed = corners.map(|(x, y, w)| (a * x + b * y + c as f64 / f64::from(ONE)) / w);
+            let (low, high) = (landed.into_iter().fold(f64::MAX, f64::min), landed.into_iter().fold(f64::MIN, f64::max));
+            let slope = |own: f64, last: f64| (own - low * last).abs().max((own - high * last).abs());
+            let far = (slope(a, g) + slope(b, h)) / nearest / 2.0;
+            ((low - far).floor() as i64 - 1, (high + far).ceil() as i64 + 1)
+        };
+        let (left, right) = side(entry(self.a), entry(self.b), self.c);
+        let (top, bottom) = side(entry(self.d), entry(self.e), self.f);
+        Some([left, top, right, bottom])
+    }
+
     /// Whether the map is affine — no homogeneous row but (0, 0, 1). The one
     /// place it is decided: the kernel reads it as its last word, and a plan
     /// bounding a row's reads asks it here.
@@ -365,6 +408,18 @@ impl ResampleModes {
     /// These and `other`'s.
     pub(crate) fn and(self, other: Self) -> Self {
         Self(self.0 | other.0)
+    }
+
+    /// These as a number a file keeps, and read back by
+    /// [`Self::of_bits`].
+    pub(crate) fn bits(self) -> u32 {
+        self.0
+    }
+
+    /// The modes [`Self::bits`] wrote as `bits` — none where one of them is
+    /// no mode.
+    pub(crate) fn of_bits(bits: u32) -> Option<Self> {
+        (bits & !Self::ALL.0 == 0).then_some(Self(bits))
     }
 
     /// How many modes these are.

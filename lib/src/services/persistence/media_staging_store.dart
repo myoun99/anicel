@@ -8,6 +8,7 @@ import '../../core/path_names.dart';
 import '../../core/progress_share.dart';
 import '../../models/media_asset.dart'
     show MediaCarry, isOneStoredName, mediaCarryName, mediaNameParts;
+import '../../native/app_file.dart';
 import '../media/media_byte_source.dart'
     show MediaByteSource, MediaWindowReader;
 import 'media_blob_codec.dart';
@@ -96,6 +97,13 @@ class MediaStagingStore {
   /// a conform cache that names its output by that path.
   String get directoryPath =>
       _injected ?? '${defaultDirectory().replaceAll(r'\', '/')}/$_namespace';
+
+  /// This store as it stands, for a worker to look in ([findNamed]): the
+  /// same folder — a run's room is found by the run, and a worker is none —
+  /// and the copies that are only waiting on a reader.
+  MediaStagingStore asItStands() =>
+      MediaStagingStore(directoryPath: directoryPath)
+        .._retireWhenLetGo.addAll(_retireWhenLetGo);
 
   final String? _injected;
 
@@ -711,9 +719,9 @@ List<({String path, bool framed, int storedLength})> _stageBytes(
     if (basePath == null) {
       continue;
     }
-    final RandomAccessFile handle;
+    final AppFile handle;
     try {
-      handle = File(carry.poolPath).openSync();
+      handle = AppFile.openSync(carry.poolPath);
     } on FileSystemException {
       continue;
     }

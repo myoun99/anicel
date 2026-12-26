@@ -12,6 +12,11 @@ class _BrushEditStroke {
 
   final _InteractiveBrushEditCanvasViewState _state;
 
+  /// The pen's line bent between points far apart (F-749): made at
+  /// pointer-down where the switch is on ([MeasurementMode.bentStrokes]),
+  /// none otherwise, and fed AFTER the lock.
+  StrokeBends? _bends;
+
   /// A stroke begins under [event]: the pointer is ours, the settings are
   /// the tool's (or the eraser's on a mapped tail), the stabiliser, the
   /// snap session, the symmetry, the dynamics and the ground mixer are
@@ -30,16 +35,15 @@ class _BrushEditStroke {
     PenIntoTheLine.pressed(press.timeStamp);
     final canvasPosition = _onTheShiftLine(pressed);
     final startsInsidePasteboard = _state._isInsidePasteboard(canvasPosition);
-    // PEN-12 #4: a TOUCH stroke starts UNCOMMITTED — until it crosses the
-    // touch slop a simultaneous second finger may still turn the pair
-    // into navigation (cancelling only an invisible dot); once committed
-    // the stroke owns the screen and extra fingers are ignored.
-    _state._touchStrokeDownPosition = event.kind == PointerDeviceKind.touch
-        ? event.localPosition
-        : null;
-    _state._touchStrokeCommitted = false;
+    _beginUncommitted(event);
     final strokeSettings = _settingsOfAPress(mappedErase: mappedErase);
     _state._activeStrokeInputSettings = strokeSettings;
+    StrokeTimes.pressed(
+      by: event.kind.name,
+      size: strokeSettings.size,
+      at: press.timeStamp,
+      byReport: PenPath.isByReport(press),
+    );
     _state._opening.startContact(
       _state._pressure.noteSample(press, opening: true),
     );
@@ -76,6 +80,17 @@ class _BrushEditStroke {
       lands: _BrushEditOpening.landsOf(event.kind),
     );
     StrokeSteps.armed();
+  }
+
+  /// PEN-12 #4: a TOUCH stroke starts UNCOMMITTED — until it crosses the
+  /// touch slop a simultaneous second finger may still turn the pair
+  /// into navigation (cancelling only an invisible dot); once committed
+  /// the stroke owns the screen and extra fingers are ignored.
+  void _beginUncommitted(PointerDownEvent event) {
+    _state._touchStrokeDownPosition = event.kind == PointerDeviceKind.touch
+        ? event.localPosition
+        : null;
+    _state._touchStrokeCommitted = false;
   }
 
   /// The stroke's settings snapshot — every downstream dab reads it, so
@@ -357,6 +372,12 @@ class _BrushEditStroke {
       start: (position: at, readings: _readings),
       at: startedAt,
     );
+    _bends = MeasurementMode.bentStrokes.value
+        ? StrokeBends(
+            start: (position: at, readings: _readings),
+            zoom: _state.widget.viewport.zoom,
+          )
+        : null;
   }
 
   /// What the pen reads now.
@@ -384,29 +405,82 @@ class _BrushEditStroke {
     }
   }
 
-  /// While the line has not reached the pen, frames move it on — Clip
-  /// Studio's line keeps going while the pen rests (F-418).
-  void _keepSteadying() {
-    if (_state._steadyingFrameAsked || (_state._stabilizer?.settled ?? true)) {
+  /// The app's next frame is asked for, to take the line on.
+  bool _steadyingFrameAsked = false;
+
+  /// The screen's beats that take the line on in the frames' place — null
+  /// while none do.
+  Timer? _steadyingBeats;
+
+  /// While the line has not reached the pen, it is taken on — Clip Studio's
+  /// line keeps going while the pen rests (F-418): by the app's frames, or —
+  /// while the canvas's picture is seen beneath the window
+  /// ([_BrushEditOverlay.isSeenBeneath]) — by a timer, a beat of the screen
+  /// each, on from [at] of the frames' clock.
+  ///
+  /// 🚨★★★NO FRAME OF THE APP'S FOR A LINE SEEN IN NONE. 🗣️유저 2026-12-25
+  /// (card the-line-stands-within-ten-ms-of-the-pen): 「그을때마다 모든행
+  /// 준비하던거 안하게하는거처럼 그런 다방면으로 검사하면 …」. A line that is
+  /// steadied stands behind a moving pen always, so every stroke asked for
+  /// every frame, each only to find a sample had come since: 🔬133 a second
+  /// at Clip Studio's 0 under the system's own cursor (2026-12-26, 144 Hz,
+  /// a cut of 63 rows on a busy machine), and the line 2.0 ± 0.5 ms further
+  /// behind the pen for the thread they took.
+  void _keepSteadying([Duration at = Duration.zero]) {
+    if (_steadyingFrameAsked ||
+        _steadyingBeats != null ||
+        (_state._stabilizer?.settled ?? true)) {
       return;
     }
-    _state._steadyingFrameAsked = true;
-    SchedulerBinding.instance.scheduleFrameCallback(_steadyOneFrame);
+    if (_state._overlay.isSeenBeneath) {
+      final beat = _aBeatOfTheScreen;
+      _steadyingBeats = Timer.periodic(
+        beat,
+        // By the beats gone, heard late or not.
+        (beats) => _takeTheLineOn(at + beat * beats.tick),
+      );
+      return;
+    }
+    _steadyingFrameAsked = true;
+    SchedulerBinding.instance.scheduleFrameCallback((frameAt) {
+      _steadyingFrameAsked = false;
+      if (_takeTheLineOn(frameAt)) {
+        // On screen THIS frame, in the one step the frame lays.
+        _state._overlay.stepPendingOverlayDabs();
+      }
+      _keepSteadying(frameAt);
+    });
   }
 
-  void _steadyOneFrame(Duration frameAt) {
-    _state._steadyingFrameAsked = false;
+  /// How long the screen shows one picture, in the whole milliseconds a
+  /// timer counts by — 60 a second at the slowest, as where the platform
+  /// tells none.
+  Duration get _aBeatOfTheScreen => Duration(
+    milliseconds:
+        (1000 / math.max(60, View.of(_state.context).display.refreshRate))
+            .ceil(),
+  );
+
+  /// Takes the steadied line on to [at], the pen resting since its latest
+  /// sample; whether it moved.
+  bool _takeTheLineOn(Duration at) {
     final stabilizer = _state._stabilizer;
     if (!_state.mounted || stabilizer == null) {
-      return;
+      return false;
     }
-    final moved = stabilizer.lookAtFrame(frameAt);
-    if (moved.isNotEmpty) {
-      _paintSteadied(moved);
-      // On screen THIS frame, in the one step the frame lays.
-      _state._overlay.stepPendingOverlayDabs();
+    final moved = stabilizer.lookAgain(at);
+    _paintSteadied(moved);
+    if (stabilizer.settled) {
+      _stopTheBeats();
     }
-    _keepSteadying();
+    return moved.isNotEmpty;
+  }
+
+  /// No beat takes the line on any more: it stands where the pen is, or its
+  /// stroke is over.
+  void _stopTheBeats() {
+    _steadyingBeats?.cancel();
+    _steadyingBeats = null;
   }
 
   /// The pen lifted: the line goes straight to where it was (F-418-Q2).
@@ -584,14 +658,30 @@ class _BrushEditStroke {
   void advanceStrokeThroughGuides(CanvasPoint canvasPosition) {
     final lock = _state._strokeLock;
     if (lock == null) {
-      advanceStrokeTo(canvasPosition);
+      drawTo(canvasPosition);
       return;
     }
     for (final locked in lock.follow(
       canvasPosition,
       shift: _state._press.constrainHeld,
     )) {
-      advanceStrokeTo(locked);
+      drawTo(locked);
+    }
+  }
+
+  /// The pen's line goes on to [canvasPosition], where it is steadied and
+  /// locked already: straight — or bent the way the hand turns, where the
+  /// two points stand far apart and it is asked for ([StrokeBends]). All of
+  /// it now, either way: the line ends where the pen is.
+  void drawTo(CanvasPoint canvasPosition) {
+    final bends = _bends;
+    if (bends == null) {
+      advanceStrokeTo(canvasPosition);
+      return;
+    }
+    final way = bends.to((position: canvasPosition, readings: _readings));
+    for (final point in way) {
+      paintReading(point.readings, () => advanceStrokeTo(point.position));
     }
   }
 
@@ -900,6 +990,8 @@ class _BrushEditStroke {
     // The reservoir is per stroke: a new stroke starts with a clean brush.
     _state._groundMixer = null;
     _state._stabilizer = null;
+    _stopTheBeats();
+    _bends = null;
     _state._drawn = null;
     _state._collectedDabs.clear();
     _state._pendingOverlayDabs.clear();

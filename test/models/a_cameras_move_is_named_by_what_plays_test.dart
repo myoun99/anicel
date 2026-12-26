@@ -136,7 +136,7 @@ void main() {
 
   // 🗣️I-232-Q1 (유저 2026-12-22): 「이어지면 생략할때 A->C PAN 이런식으로」 ·
   // 유저 2026-12-24: 「이어지면 한 줄로」 — 「방향이 바뀌거나 멈추면 거기서
-  // 나뉩니다」.
+  // 나뉩니다」. ↩️On a paper's fixed lines alone (유저 2026-12-25).
   group('🎯moves that go on through a key are called once', () {
     List<(int, int, String)> called(TransformTrack track) => [
       for (final move in cameraMovesRunTogether(cameraMoves(track), track))
@@ -258,28 +258,6 @@ void main() {
       );
     });
 
-    test('where every key is marked, a move wears its word on its longest '
-        'stretch, the first of two as long', () {
-      List<(int, int)> worded(TransformTrack track) => [
-        for (final move in cameraMovesWorded(cameraMoves(track), track))
-          (move.from, move.to),
-      ];
-      expect(worded(keyed({0: at(0), 6: at(30), 20: at(90), 24: at(99)})), [
-        (6, 20),
-      ]);
-      expect(
-        worded(
-          keyed({
-            0: at(0),
-            10: at(40),
-            20: at(80),
-            25: at(80, scale: 0.8),
-            40: at(80, scale: 0.5),
-          }),
-        ),
-        [(0, 10), (25, 40)],
-      );
-    });
   });
 
   test('a lane keyed alone moves the stretches it changes over', () {

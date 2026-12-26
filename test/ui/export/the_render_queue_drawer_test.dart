@@ -50,7 +50,7 @@ void main() {
   ExportJob enqueue(ExportQueueModel queue, {String? name}) => queue.enqueue(
     spec: const ImageExportSpec(),
     destination: const ExportIntoFolder('/out'),
-    typedName: name,
+    ofFilm: (typedName: name, trim: untrimmedExport),
   );
 
   testWidgets('an empty queue says so rather than showing a bare column', (

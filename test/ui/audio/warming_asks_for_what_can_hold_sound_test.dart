@@ -44,15 +44,17 @@ void main() {
 
   /// A rate change is the cheapest of the three warm triggers to reach —
   /// the other two are a project open and a frame-rate change, and all
-  /// three call the same walk.
-  void warm(EditorSessionManager session) {
+  /// three call the same walk. Through once each sound it warms has been
+  /// looked for (`AudioConformStore.resolveBytes`) and asked for.
+  Future<void> warm(EditorSessionManager session) async {
     session.projectAudio.setProjectAudioSampleRate(
       session.projectAudio.projectAudioSampleRate == 48000 ? 44100 : 48000,
     );
+    await pumpEventQueue();
   }
 
   test('warming asks for the movie too — its soundtrack is a sound this '
-      'project references', () {
+      'project references', () async {
     final session = sessionWith([
       MediaAsset(
         path: 'dialogue.wav',
@@ -66,14 +68,14 @@ void main() {
       ),
     ]);
 
-    warm(session);
+    await warm(session);
 
     expect(conformed, containsAll(['dialogue.wav', 'reference.mp4']));
     session.dispose();
   });
 
   test('a pool of stills and documents asks for nothing — they have nowhere '
-      'to put a soundtrack', () {
+      'to put a soundtrack', () async {
     // ⛔Not a saving, a fact. And the cost it avoids is not one read: a
     // source with no conform can never match one, so a still asked once is
     // a still asked on every open, forever.
@@ -90,16 +92,17 @@ void main() {
       ),
     ]);
 
-    warm(session);
+    await warm(session);
 
     expect(conformed, isEmpty);
     session.dispose();
   });
 
-  test('an empty pool asks for nothing — the walk is not a fixed list', () {
+  test('an empty pool asks for nothing — the walk is not a fixed '
+      'list', () async {
     final session = sessionWith(const []);
 
-    warm(session);
+    await warm(session);
 
     expect(conformed, isEmpty);
     session.dispose();

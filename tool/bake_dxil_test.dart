@@ -10,8 +10,8 @@ import 'package:anicel/src/native/gpu_adapter_choice.dart';
 
 /// THE BAKE — what DXC makes of all the app compiles ahead of its first
 /// use ([compileAppKernelsAhead]), for the one shader model
-/// `ANICEL_BAKE_MODEL` names (`60` for 6.0 to `69` for 6.9), kept in the
-/// folder `ANICEL_BAKE_INTO` names. tool/release_build.sh runs it once a
+/// `ANICEL_BAKE_MODEL` names (`60` for 6.0 to `69` for 6.9 — none, the
+/// device's own), kept in the folder `ANICEL_BAKE_INTO` names. tool/release_build.sh runs it once a
 /// model as it makes a Windows build, and lays the DXIL beside the engine,
 /// where a launch reads it (rust/src/platform/windows.rs,
 /// `baked_beside_engine`).
@@ -34,7 +34,9 @@ void main() {
   test(
     'what DXC makes of all the app compiles ahead, for one shader model',
     () async {
-      final model = int.parse(Platform.environment['ANICEL_BAKE_MODEL']!);
+      final model = int.tryParse(
+        Platform.environment['ANICEL_BAKE_MODEL'] ?? '',
+      );
       final into = Platform.environment['ANICEL_BAKE_INTO']!;
       debugGpuAdapterChoice = GpuAdapterChoice.first;
       // The folder the app keeps its shaders in, named as a test names it:
@@ -42,7 +44,9 @@ void main() {
       // ignore: invalid_use_of_visible_for_testing_member
       debugAppShaderFolder = into;
       GpuEngine.compileShadersAs(model);
+      final compiling = Stopwatch()..start();
       await compileAppKernelsAhead();
+      stdout.writeln('the list took ${compiling.elapsedMilliseconds} ms');
       final baked = Directory(into)
           .listSync()
           .whereType<File>()
@@ -55,7 +59,7 @@ void main() {
       // since the grid screen's one render pass (aafd1eeb2, F-658-Q3) its
       // draws say vs_6_x and ps_6_x — 1108's Windows build stopped here on
       // a ps_6_0 that read as no profile at all (관제 12-10).
-      final asked = model % 10;
+      final asked = model == null ? 9 : model % 10;
       for (final file in baked) {
         final profile = RegExp(
           r'[a-z]s_6_(\d)',

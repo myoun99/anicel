@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/timeline/timeline_shift_buttons.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/home_page_probes.dart';
+import '../helpers/shared_pill.dart';
 
 /// T17 — a button must answer about NOW, and to do that it has to subscribe
 /// to everything its predicate reads.
@@ -31,6 +32,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     return tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;

@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import '../../core/inflate_into.dart';
-import '../../core/mask_into_alpha.dart';
 import '../../core/srgb_byte.dart';
 import 'photoshop_byte_reader.dart';
 import '../../models/import/import_warning.dart';
@@ -50,75 +49,111 @@ enum PsdColorMode {
 int psdBytesPerRow({required int width, required int depth}) =>
     depth == 1 ? (width + 7) >> 3 : width * (depth >> 3);
 
-/// Reads one channel plane and normalises it to 8 bits per sample.
+/// A plane a row at a time, 8 bits a sample: [read] unpacks row `y` of it
+/// into [row], ONE buffer for them all.
+typedef PsdPlaneRows = ({Uint8List row, void Function(int y) read});
+
+/// The rows of a channel's plane as its file holds it — [stored], its
+/// compression first — each unpacked as it is read, and normalised to 8
+/// bits per sample.
 ///
-/// [payloadLength] is what the record said this channel occupies AFTER its
-/// two-byte compression tag — the ZIP branches need it because a deflate
-/// stream does not announce its own length here.
+/// 🚨A PLANE IS NOT HELD UNPACKED: PackBits packs each row apart. ⚠️A
+/// deflate stream does not, so one is inflated whole first — Photoshop
+/// writes its 16- and 32-bit layers so.
 ///
 /// Everything above 8 bits comes down to 8: the cel store is 8-bit RGBA, so
-/// a 16-bit document is not refused, it is stepped down (and the caller
+/// a 16-bit document is not refused, it is stepped down (and the reader
 /// says so out loud).
-Uint8List readPsdChannelPlane(
-  PhotoshopByteReader reader, {
+PsdPlaneRows psdPlaneRows(
+  Uint8List stored, {
   required int width,
   required int height,
   required int depth,
   required bool psb,
-  required int payloadLength,
-  required List<ImportWarning> warnings,
 }) {
-  if (width <= 0 || height <= 0) {
-    return Uint8List(0);
-  }
+  final reader = PhotoshopByteReader(stored);
   final compression = reader.readUint16();
   final bytesPerRow = psdBytesPerRow(width: width, depth: depth);
-  final Uint8List raw;
+  final raw = Uint8List(bytesPerRow);
+  final void Function(int y) read;
   switch (compression) {
     case 0:
-      raw = Uint8List.fromList(reader.readBytes(bytesPerRow * height));
+      read = _rowsInto(raw, reader.readBytes(bytesPerRow * height));
     case 1:
-      raw = decodePackBitsScanlines(
+      read = packBitsScanlinesInto(
+        raw,
         reader,
-        bytesPerRow: bytesPerRow,
         height: height,
         scanlineCountBytes: psb ? 4 : 2,
       );
     case 2:
-    case 3:
-      raw = Uint8List(bytesPerRow * height);
-      inflateInto(reader.readBytes(payloadLength - 2), raw);
-      if (compression == 3) {
+    case _zipPredicted:
+      final whole = Uint8List(bytesPerRow * height);
+      inflateInto(reader.readBytes(reader.remaining), whole);
+      if (compression == _zipPredicted) {
         _undoPrediction(
-          raw,
+          whole,
           width: width,
           height: height,
           depth: depth,
           bytesPerRow: bytesPerRow,
-          warnings: warnings,
         );
       }
+      read = _rowsInto(raw, whole);
     default:
       throw FormatException('Unknown Photoshop compression $compression.');
   }
-  return psdPlaneToEightBit(
-    raw,
-    width: width,
-    height: height,
-    depth: depth,
-    bytesPerRow: bytesPerRow,
+  if (depth == 8) {
+    return (row: raw, read: read);
+  }
+  final row = Uint8List(width);
+  return (
+    row: row,
+    read: (y) {
+      read(y);
+      row.setAll(
+        0,
+        psdPlaneToEightBit(
+          raw,
+          width: width,
+          height: 1,
+          depth: depth,
+          bytesPerRow: bytesPerRow,
+        ),
+      );
+    },
   );
 }
 
+void Function(int y) _rowsInto(Uint8List row, Uint8List plane) =>
+    (y) => row.setRange(0, row.length, plane, y * row.length);
+
+const int _zipPredicted = 3;
+
+/// What reading a channel [stored] so at [depth] loses, or null.
+///
+/// 32-bit prediction transposes the float bytes before delta-coding them,
+/// and no animation PSD has ever arrived that way. Saying so beats
+/// guessing: the plane reads as noise otherwise, which looks like our bug.
+ImportWarning? psdPlaneWarning(Uint8List stored, {required int depth}) =>
+    depth == 32 &&
+        stored.length >= 2 &&
+        PhotoshopByteReader(stored).readUint16() == _zipPredicted
+    ? const ImportWarning(
+        'psd32Bit',
+        '32-bit predicted channel data is not supported.',
+      )
+    : null;
+
 /// ZIP-with-prediction stores each sample as its delta from the one before
-/// it on the same row.
+/// it on the same row — its bytes left as they are at 32 bits
+/// ([psdPlaneWarning]).
 void _undoPrediction(
   Uint8List raw, {
   required int width,
   required int height,
   required int depth,
   required int bytesPerRow,
-  required List<ImportWarning> warnings,
 }) {
   if (depth == 8) {
     for (var y = 0; y < height; y += 1) {
@@ -139,17 +174,7 @@ void _undoPrediction(
         view.setUint16(start + x * 2, (current + previous) & 0xFFFF);
       }
     }
-    return;
   }
-  // 32-bit prediction transposes the float bytes before delta-coding them,
-  // and no animation PSD has ever arrived that way. Saying so beats
-  // guessing: the plane reads as noise otherwise, which looks like our bug.
-  warnings.add(
-    const ImportWarning(
-      'psd32Bit',
-      '32-bit predicted channel data is not supported.',
-    ),
-  );
 }
 
 Uint8List psdPlaneToEightBit(
@@ -159,6 +184,10 @@ Uint8List psdPlaneToEightBit(
   required int depth,
   required int bytesPerRow,
 }) {
+  if (depth == 8) {
+    // A byte a sample already, a row's bytes its width.
+    return raw;
+  }
   final samples = Uint8List(width * height);
   switch (depth) {
     case 1:
@@ -169,15 +198,6 @@ Uint8List psdPlaneToEightBit(
           // Bitmap mode is ink coverage: a set bit is black.
           samples[y * width + x] = bit == 1 ? 0 : 255;
         }
-      }
-    case 8:
-      for (var y = 0; y < height; y += 1) {
-        samples.setRange(
-          y * width,
-          y * width + width,
-          raw,
-          y * bytesPerRow,
-        );
       }
     case 16:
       final view = ByteData.sublistView(raw);
@@ -218,13 +238,49 @@ int _eightBitOf(double value) {
   return (value * 255).round();
 }
 
-/// Turns colour planes into straight (un-premultiplied) RGBA8: the whole
-/// picture, packed by [PsdPlanes] — what the composite is read as.
+/// What a document of [mode] loses as it is read, or null.
 ///
 /// A mode we cannot reproduce exactly is CONVERTED rather than refused —
 /// the user's rule is "follow CSP", which opens these and changes their
-/// colour rather than turning them away. [warnings] is where that gets
-/// said; the import window shows it beside the file.
+/// colour rather than turning them away. This is where that gets said; the
+/// import window shows it beside the file.
+///
+/// ↩️Said by each picture as it was unpacked, so once a layer, till
+/// 2026-12-26: a layer is unpacked on a worker, which has no list to say it
+/// into.
+ImportWarning? psdModeWarning(PsdColorMode mode, {Uint8List? palette}) =>
+    switch (mode) {
+      PsdColorMode.duotone => const ImportWarning(
+        'psdDuotone',
+        'Duotone read as grayscale.',
+      ),
+      PsdColorMode.multichannel => const ImportWarning(
+        'psdMultichannel',
+        'Multichannel read as grayscale of its first channel.',
+      ),
+      PsdColorMode.indexed when _wholePalette(palette) == null =>
+        const ImportWarning(
+          'psdIndexedNoPalette',
+          'Indexed colour without a palette read as grayscale.',
+        ),
+      PsdColorMode.cmyk => const ImportWarning(
+        'psdCmyk',
+        'CMYK converted to RGB without a profile — colour shifts.',
+      ),
+      PsdColorMode.lab => const ImportWarning(
+        'psdLab',
+        'Lab converted to RGB without a profile — colour shifts.',
+      ),
+      _ => null,
+    };
+
+/// [palette], or null where the file gave none or one short of its 768
+/// bytes.
+Uint8List? _wholePalette(Uint8List? palette) =>
+    palette != null && palette.length >= 768 ? palette : null;
+
+/// Turns colour planes into straight (un-premultiplied) RGBA8: the whole
+/// picture, packed by [PsdPlanes] — what the composite is read as.
 Uint8List psdPlanesToRgba({
   required PsdColorMode mode,
   required List<Uint8List> colorPlanes,
@@ -232,7 +288,6 @@ Uint8List psdPlanesToRgba({
   required int width,
   required int height,
   required Uint8List? palette,
-  required List<ImportWarning> warnings,
 }) {
   final rgba = Uint8List(width * height * 4);
   PsdPlanes(
@@ -242,7 +297,6 @@ Uint8List psdPlanesToRgba({
     width: width,
     height: height,
     palette: palette,
-    warnings: warnings,
   ).packInto(rgba, from: 0, count: width * height);
   return rgba;
 }
@@ -266,7 +320,6 @@ Uint8List psdPlanesToRgba({
 /// ⛔Not on the engine, as the card first said: what this makes is cut on
 /// the worker it runs on, which has no engine.
 final class PsdPlanes {
-  /// Says once, into [warnings], what a mode it can only convert loses.
   PsdPlanes({
     required this.mode,
     required List<Uint8List> colorPlanes,
@@ -274,37 +327,9 @@ final class PsdPlanes {
     required this.width,
     required this.height,
     required Uint8List? palette,
-    required List<ImportWarning> warnings,
   }) : _colour = colorPlanes,
        _alpha = alphaPlane,
-       _palette = palette != null && palette.length >= 768 ? palette : null {
-    final said = switch (mode) {
-      PsdColorMode.duotone => const ImportWarning(
-        'psdDuotone',
-        'Duotone read as grayscale.',
-      ),
-      PsdColorMode.multichannel => const ImportWarning(
-        'psdMultichannel',
-        'Multichannel read as grayscale of its first channel.',
-      ),
-      PsdColorMode.indexed when _palette == null => const ImportWarning(
-        'psdIndexedNoPalette',
-        'Indexed colour without a palette read as grayscale.',
-      ),
-      PsdColorMode.cmyk => const ImportWarning(
-        'psdCmyk',
-        'CMYK converted to RGB without a profile — colour shifts.',
-      ),
-      PsdColorMode.lab => const ImportWarning(
-        'psdLab',
-        'Lab converted to RGB without a profile — colour shifts.',
-      ),
-      _ => null,
-    };
-    if (said != null) {
-      warnings.add(said);
-    }
-  }
+       _palette = _wholePalette(palette);
 
   final PsdColorMode mode;
   final int width;
@@ -312,7 +337,6 @@ final class PsdPlanes {
   final List<Uint8List> _colour;
   final Uint8List? _alpha;
 
-  /// Null where the file gave none, or one short of its 768 bytes.
   final Uint8List? _palette;
 
   Uint8List _plane(int index) => index < _colour.length
@@ -397,66 +421,6 @@ final class PsdPlanes {
 }
 
 int _clampByte(int value) => value < 0 ? 0 : (value > 255 ? 255 : value);
-
-/// A layer's picture as its file holds it: its [planes], their top-left at
-/// ([left], [top]) in the document, and the [mask] that is on — baked into
-/// alpha as each row is packed.
-final class PsdLayerPicture {
-  const PsdLayerPicture(
-    this.planes, {
-    required this.left,
-    required this.top,
-    this.mask,
-  });
-
-  final PsdPlanes planes;
-  final int left;
-  final int top;
-  final LayerMask? mask;
-
-  /// Its [crop] — in its own pixels — a row at a time: each packed and its
-  /// mask baked into ONE buffer, handed to [row] with its index from 0 —
-  /// and the next row's once [row] returns, so [row] takes what it keeps.
-  void rows(
-    ({int left, int top, int width, int height}) crop, {
-    required void Function(int y, Uint8List rgba) row,
-  }) {
-    final buffer = Uint8List(crop.width * 4);
-    for (var y = 0; y < crop.height; y += 1) {
-      planes.packInto(
-        buffer,
-        from: (crop.top + y) * planes.width + crop.left,
-        count: crop.width,
-      );
-      _bake(buffer, left + crop.left, top + crop.top + y);
-      row(y, buffer);
-    }
-  }
-
-  /// Every pixel of it, row after row — packed whole, each time it is
-  /// asked. ⚠️The import never asks: it cuts [rows].
-  Uint8List rgba() {
-    final width = planes.width;
-    final whole = Uint8List(width * planes.height * 4);
-    planes.packInto(whole, from: 0, count: width * planes.height);
-    for (var y = 0; y < planes.height; y += 1) {
-      _bake(
-        Uint8List.sublistView(whole, y * width * 4, (y + 1) * width * 4),
-        left,
-        top + y,
-      );
-    }
-    return whole;
-  }
-
-  void _bake(Uint8List row, int left, int top) {
-    final mask = this.mask;
-    if (mask == null) {
-      return;
-    }
-    applyMaskToAlphaRow(row, left: left, top: top, mask: mask);
-  }
-}
 
 /// Lab is defined against a white point; sRGB against D65. The conversion
 /// below uses D65 straight through, which is the "no profile" answer the

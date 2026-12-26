@@ -14,6 +14,8 @@ import 'package:anicel/src/services/brush_preset_file_service.dart';
 import 'package:anicel/src/services/brush_tip_library_service.dart';
 import 'package:anicel/src/services/brush_tip_mask_defaults.dart'
     show paperGrainTextureMask;
+import 'package:anicel/src/services/persistence/versioned_settings_file.dart'
+    show removeVersionedSettings;
 import 'package:anicel/src/ui/brush/brush_hand_settings_store.dart';
 import 'package:anicel/src/ui/brush/brush_preset_panel.dart';
 import 'package:anicel/src/ui/brush/brush_settings_panel.dart';
@@ -51,15 +53,13 @@ import '../helpers/until_the_brushes_land.dart';
 void main() {
   // Every test starts with nothing remembered: the bank is one sandbox file
   // per test process, and what one test's hand set would otherwise come back
-  // on the next test's brushes.
-  setUp(() {
-    final bank = File(
+  // on the next test's brushes. In its turn: the one before may be on its
+  // way yet, saved as its workspace went.
+  setUp(
+    () => removeVersionedSettings(
       BrushHandSettingsStore.defaultBrushHandSettingsFilePath(),
-    );
-    if (bank.existsSync()) {
-      bank.deleteSync();
-    }
-  });
+    ),
+  );
 
   /// The app with the built-in presets loaded, on temp files.
   ///
@@ -141,11 +141,12 @@ void main() {
 
   double size(WidgetTester tester) => tester.widget<FieldSlider>(sizeBar).value;
 
-  /// A tap on the strip's size bar, [along] of the way across — the bar sets
-  /// the value at the pointer and keeps it.
+  /// A tap on the strip's size bar, [along] of the way across its track —
+  /// the bar sets the value at the pointer and keeps it.
   Future<void> setSizeAt(WidgetTester tester, double along) async {
     final bar = tester.getRect(sizeBar);
-    await tester.tapAt(Offset(bar.left + bar.width * along, bar.center.dy));
+    final track = bar.width - FieldSlider.handsReach;
+    await tester.tapAt(Offset(bar.left + track * along, bar.center.dy));
     await tester.pumpAndSettle();
   }
 

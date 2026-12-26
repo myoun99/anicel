@@ -70,22 +70,17 @@ class BrushHandSettingsStore {
       ) ??
       const {};
 
-  /// Writes the bank — SYNCHRONOUSLY, so saves land in the order they are
-  /// asked.
+  /// Writes the bank, the saves landing in the order they are asked
+  /// ([saveVersionedSettings]).
   ///
-  /// 🔬F-181 (2026-09-27): two unawaited ASYNC saves raced. A debounced save
-  /// of the old bank, started just before a library reset, finished AFTER
-  /// the reset's save of the emptied one and put the forgotten values back
-  /// on disk — `writeAsString` promises nothing about the order two writes
-  /// to one file finish in. A synchronous write cannot be overtaken, and the
-  /// bank is a few hundred bytes written once a slider settles (the
-  /// workspace debounces it), far below a frame. ⛔Queuing the async writes
-  /// instead left a write still open when the next thing touched the file.
-  /// (Every settings file's asynchronous writes keep their order now —
-  /// [saveVersionedSettings] — and this one stays synchronous for that
-  /// last reason.)
-  Future<void> save(Map<String, BrushHandSettings> bank) async =>
-      saveVersionedSettingsSync(
+  /// 🔬F-181 (2026-09-27): two unawaited saves raced. A debounced save of
+  /// the old bank, started just before a library reset, finished AFTER the
+  /// reset's save of the emptied one and put the forgotten values back on
+  /// disk. ↩️It was written synchronously from that day till 2026-12-24 — a
+  /// write of a few hundred bytes, 0.4 s after a size is set, on the isolate
+  /// that draws the stroke begun meanwhile.
+  Future<void> save(Map<String, BrushHandSettings> bank) =>
+      saveVersionedSettings(
         filePath: filePath,
         version: version,
         json: {'brushes': brushHandSettingsBankToJson(bank)},

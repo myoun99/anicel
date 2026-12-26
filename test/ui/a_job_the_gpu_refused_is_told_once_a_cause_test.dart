@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed, GpuRefused;
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/native/engine_refusals.dart';
+import 'package:anicel/src/ui/dialogs/app_confirm_dialog.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/playback/picture_failure_report.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 /// 🗣️gpu-canonical-store-Q14 (유저 2026-11-11): 「공통 알림 창으로 한 번
@@ -18,6 +20,11 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 void main() {
   void report(Object error) =>
       FlutterError.reportError(FlutterErrorDetails(exception: error));
+
+  final aFrame = (
+    cut: createDefaultProject().tracks.first.cuts.first.copyWith(name: '12'),
+    frameIndex: 4,
+  );
 
   test('a refusal is told whichever door it ends at — once a cause, what '
       'else is thrown never, and not in the turn it is heard in — and each '
@@ -69,6 +76,26 @@ void main() {
 
     expect(reported, hasLength(3));
     expect(uncaught, hasLength(1));
+    expect(EngineRefusals.toldOf, RefusalTold.aJob);
+
+    expect(EngineRefusals.toldAt, isNull, reason: 'no one said of what');
+
+    // A job past what the device takes at once is a cause of its own — told
+    // with the frame it is of, where what reported it said.
+    reportPictureFailure(
+      (
+        GpuRefused('step 0 runs on 51983 tiles; a page holds 32767'),
+        StackTrace.empty,
+      ),
+      library: 'test',
+      doing: 'making a frame ahead',
+      of: aFrame,
+    );
+    expect(await told(), 3);
+    expect(EngineRefusals.toldOf, RefusalTold.tooLarge);
+    expect(EngineRefusals.toldAt, (of: 'c12', frame: 4));
+    report(GpuRefused('a row reads 9000 tiles at once; a page holds 2048'));
+    expect(await told(), 3, reason: 'its cause is told');
   });
 
   test('main watches both doors before the app is run', () {
@@ -93,13 +120,19 @@ void main() {
     await tester.pumpAndSettle();
     final window = find.byKey(const ValueKey<String>('gpu-refused-notice'));
 
-    /// [error] reported as what caught it reports it, both doors watched
-    /// over the test's own — and put back before anything is expected.
-    Future<void> refused(Object error) async {
+    /// [error] reported as what caught it reports it — making a frame, the
+    /// frame it is [of] — both doors watched over the test's own, and put
+    /// back before anything is expected.
+    Future<void> refused(Object error, {PicturedFrame? of}) async {
       final wasReported = FlutterError.onError;
       final wasUncaught = PlatformDispatcher.instance.onError;
       EngineRefusals.install();
-      report(error);
+      reportPictureFailure(
+        (error, StackTrace.empty),
+        library: 'test',
+        doing: 'making a picture',
+        of: of,
+      );
       FlutterError.onError = wasReported;
       PlatformDispatcher.instance.onError = wasUncaught;
       expect(tester.takeException(), same(error), reason: 'still reported');
@@ -117,6 +150,7 @@ void main() {
         findsOneWidget,
       );
     }
+    expect(find.byType(DetailsDisclosure), findsNothing, reason: 'of none');
     await tester.tap(find.byKey(const ValueKey<String>('app-notice-close')));
     await tester.pumpAndSettle();
     expect(window, findsNothing, reason: '⛔premise: closed');
@@ -126,5 +160,30 @@ void main() {
 
     await refused(GpuReadFailed('lost'));
     expect(window, findsOneWidget, reason: 'another cause');
+    await tester.tap(find.byKey(const ValueKey<String>('app-notice-close')));
+    await tester.pumpAndSettle();
+
+    // No restart draws what asks for more than the device takes at once —
+    // and the window names the frame that did: the walk ahead met it, and
+    // the one on screen is drawn as it should be.
+    await refused(
+      GpuRefused('step 0 runs on 51983 tiles; a page holds 32767'),
+      of: aFrame,
+    );
+    for (final said in [AppText.strings.refusedFrameHeading, 'c12 · 5']) {
+      expect(
+        find.descendant(of: window, matching: find.textContaining(said)),
+        findsOneWidget,
+        reason: said,
+      );
+    }
+    expect(
+      find.descendant(
+        of: window,
+        matching: find.text(AppText.strings.gpuTooLargeNotice),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(AppText.strings.gpuRefusedNotice), findsNothing);
   });
 }

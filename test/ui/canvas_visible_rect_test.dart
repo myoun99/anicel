@@ -60,6 +60,8 @@ void main() {
     Future<CanvasViewport> pumpAndFit(
       WidgetTester tester, {
       required EdgeInsets insets,
+      EdgeInsets strips = EdgeInsets.zero,
+      Size box = const Size(800, 600),
     }) async {
       final frameKeys = BrushCanvasFixture.createFrameKeys();
       await tester.pumpWidget(
@@ -67,12 +69,13 @@ void main() {
           home: Scaffold(
             body: Center(
               child: SizedBox(
-                width: 800,
-                height: 600,
+                width: box.width,
+                height: box.height,
                 // Being covered is what makes a panel the floor, so the
                 // cover IS the way to say "something is floating on me".
                 child: CanvasFloorInsets(
                   insets: insets,
+                  strips: strips,
                   child: BrushCanvasPanel(
                     coordinator: BrushCanvasFixture.createCoordinator(
                       frameKeys: frameKeys,
@@ -117,6 +120,45 @@ void main() {
       // artwork is centred in whatever the panel measured — not a literal.
       expect(centre.dy, greaterThan(0));
       expect(centre.dy, lessThan(600));
+    });
+
+    testWidgets('🎯what the strips\' pills lie on is no window either: the '
+        'artwork, and everything that floats, stand in the box they leave as '
+        'on a floor of that size', (tester) async {
+      const floating = [
+        'canvas-view-pill',
+        'canvas-panbar-vertical',
+        'canvas-panbar-horizontal',
+      ];
+      Map<String, Rect> stands(Offset from) => {
+        for (final name in floating)
+          name: tester
+              .getRect(find.byKey(ValueKey<String>(name)))
+              .shift(
+                -tester
+                        .getRect(
+                          find.byKey(
+                            const ValueKey<String>('canvas-editor-panel-shell'),
+                          ),
+                        )
+                        .topLeft -
+                    from,
+              ),
+      };
+      const strips = EdgeInsets.fromLTRB(54, 78, 34, 0);
+      const cover = EdgeInsets.only(right: 40, bottom: 120);
+      final left = strips.deflateSize(const Size(800, 600));
+      final beside = await pumpAndFit(tester, insets: cover, box: left);
+      final centre = artworkCentre(beside);
+      final floats = stands(Offset.zero);
+
+      final under = await pumpAndFit(tester, insets: cover, strips: strips);
+      expect(under.zoom, closeTo(beside.zoom, 1e-9));
+      expect(
+        (artworkCentre(under) - centre - strips.topLeft).distance,
+        lessThan(0.01),
+      );
+      expect(stands(strips.topLeft), floats);
     });
 
     testWidgets('with a tall cover along the bottom, Fit lifts the artwork '

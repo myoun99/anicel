@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/build_stamp.dart';
 import '../../core/one_pass_at_a_time.dart';
+import '../../native/app_file.dart';
 import '../persistence/app_support_path.dart';
 
 /// A diagnostic's file at the app's container root, kept across runs: a
@@ -43,9 +44,13 @@ final class KeptLog {
       final file = File(path);
       file.parent.createSync(recursive: true);
       final before = file.existsSync()
-          ? file.readAsLinesSync()
+          ? AppFile.readAsLinesSync(file.path)
           : const <String>[];
-      file.writeAsStringSync(_after(before, block), flush: true);
+      AppFile.writeAsStringSync(
+        file.path,
+        _after(before, block),
+        flush: true,
+      );
     } on Object {
       // A diagnostic that can fail the save after it is worse than none.
     }
@@ -118,6 +123,20 @@ final class KeptLog {
   }
 }
 
-/// What the app was doing where a thread of it stood under a hand
+/// What the app was doing where the thread it is drawn on stood under a hand
 /// (`StandWatch`), in the builds made on this machine alone.
 const KeptLog standLog = KeptLog('stand-log.txt');
+
+/// The same where a job of the engine's took as long and the app had its
+/// turns. ⛔Not in [standLog]: 🔬on the main PC with others' tests on every
+/// core (2026-12-25) one did every few seconds, and the [KeptLog.kept]
+/// newest blocks were all theirs within two minutes of a stand of the app's.
+const KeptLog longJobLog = KeptLog('long-job-log.txt');
+
+/// How late the app heard the pen under a hand (`StandWatch`), in the same
+/// builds.
+const KeptLog penHeardLog = KeptLog('pen-heard-log.txt');
+
+/// How late a hand's strokes were seen, and where the time went
+/// (`StrokeTimes`), in the same builds.
+const KeptLog strokeTimesLog = KeptLog('stroke-times-log.txt');

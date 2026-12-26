@@ -666,6 +666,7 @@ enum AppStrings {
   String get openedNewerFormat => _s('openedNewerFormat');
   String get closeProjectBody => _s('closeProjectBody');
   String get closeProjectVanishedBody => _s('closeProjectVanishedBody');
+  String get commonDontSave => _s('commonDontSave');
   String get commonSaveAs => _s('commonSaveAs');
 
   /// 「다른 이름으로 저장」 as the row that opens its formats wears it —
@@ -740,6 +741,9 @@ enum AppStrings {
   /// F-551: the wait window a block dragged onto another row's pictures
   /// lets go behind — the pictures traded (F-330).
   String get pictureTradeTitle => _s('pictureTradeTitle');
+  /// The canvas's warning of a project the autosave has nowhere to write
+  /// (`NeverSavedPill`), and the window it opens.
+  String get neverSavedOnTheCanvas => _s('neverSavedOnTheCanvas');
   String get unsavedAutosaveTitle => _s('unsavedAutosaveTitle');
   String get unsavedAutosaveBody => _s('unsavedAutosaveBody');
   String get commonNotNow => _s('commonNotNow');
@@ -941,11 +945,32 @@ enum AppStrings {
 
   /// The fold over those drawings, beside [saveCelsLostHeading]'s.
   String get saveCelsLostRoomHeading => _s('saveCelsLostRoomHeading');
+
+  /// What a save says of the drawings it was made without, their bytes
+  /// refused; they are named under [saveCelsLostHeading].
+  String get saveCelsUnreadTemplate => _s('saveCelsUnreadTemplate');
   String get projectFileVanished => _s('projectFileVanished');
 
   /// What the common window says of a job the graphics device refused
   /// (`EngineRefusals`, gpu-canonical-store-Q14).
   String get gpuRefusedNotice => _s('gpuRefusedNotice');
+
+  /// … and what it says where what was refused is a job past what the
+  /// graphics card takes at once (`RefusalTold.tooLarge`): no restart helps
+  /// it. The window of a refused frame says it as its why.
+  String get gpuTooLargeNotice => _s('gpuTooLargeNotice');
+
+  /// The window of a frame the graphics card refused
+  /// (`refused_frame_window.dart`): its title, what it lists — the words of
+  /// the canvas's pill too —, why where nothing more is known, and its ways.
+  String get refusedFrameTitle => _s('refusedFrameTitle');
+  String get refusedFrameHeading => _s('refusedFrameHeading');
+  String get refusedFrameWhy => _s('refusedFrameWhy');
+  String get refusedFrameDrawAgain => _s('refusedFrameDrawAgain');
+  String get refusedFrameDrawAgainTip => _s('refusedFrameDrawAgainTip');
+  String get refusedFrameDrawAgainToExport =>
+      _s('refusedFrameDrawAgainToExport');
+  String get refusedFrameLeaveOutTip => _s('refusedFrameLeaveOutTip');
 
   /// The window a cel whose picture would not read opens
   /// (`unread_cel_window.dart`): its title, the fold over WHAT would not
@@ -963,8 +988,22 @@ enum AppStrings {
   /// read (`UnreadCelsPill`) — the window's heading, counted.
   String get unreadCelsOnTheCanvasTemplate =>
       _s('unreadCelsOnTheCanvasTemplate');
+  /// A picture that read and is not what was saved
+  /// (`BrushFrameStore.isNotAsSaved`): the canvas's warning of [count] of
+  /// them, the window it opens, and that window's ways.
+  String get changedCelsOnTheCanvasTemplate =>
+      _s('changedCelsOnTheCanvasTemplate');
+  String get changedCelTitle => _s('changedCelTitle');
+  String get changedCelHeading => _s('changedCelHeading');
+  String get changedCelWhy => _s('changedCelWhy');
+  String get changedCelAsItIs => _s('changedCelAsItIs');
+  String get changedCelAsItIsTip => _s('changedCelAsItIsTip');
+  String get changedCelResetTip => _s('changedCelResetTip');
+  String get changedCelCancelTip => _s('changedCelCancelTip');
+
   String get unreadCelFileGone => _s('unreadCelFileGone');
   String get unreadCelFileBusy => _s('unreadCelFileBusy');
+  String get unreadCelFileTorn => _s('unreadCelFileTorn');
   String get unreadCelRoomGone => _s('unreadCelRoomGone');
   String get unreadCelRoomBusy => _s('unreadCelRoomBusy');
   String get unreadCelMovieGone => _s('unreadCelMovieGone');
@@ -989,6 +1028,10 @@ enum AppStrings {
   String get unreadCelCancelTip => _s('unreadCelCancelTip');
   String get unreadCelLeaveOut => _s('unreadCelLeaveOut');
   String get unreadCelLeaveOutTip => _s('unreadCelLeaveOutTip');
+  String get unreadCelSaveWithout => _s('unreadCelSaveWithout');
+  String get unreadCelSaveWithoutTip => _s('unreadCelSaveWithoutTip');
+  String get unreadCelReadAgainToSave => _s('unreadCelReadAgainToSave');
+  String get unreadCelCancelSaveTip => _s('unreadCelCancelSaveTip');
 
   /// What the common window says once the app stands on another engine,
   /// its graphics device gone (`EngineRefusals.openedAnother`,
@@ -1050,6 +1093,9 @@ enum AppStrings {
   String get colorModeLabel => _s('colorModeLabel');
   String get colorModeDark => _s('colorModeDark');
   String get colorModeLight => _s('colorModeLight');
+
+  /// Whether the strips have a ground under their pills (F-750-Q2).
+  String get stripGroundLabel => _s('stripGroundLabel');
   String get blockFrameLinesLabel => _s('blockFrameLinesLabel');
   String get unnamedMarkLabel => _s('unnamedMarkLabel');
   String get drawingCursorLabel => _s('drawingCursorLabel');
@@ -1404,6 +1450,8 @@ enum AppStrings {
   String get tlFrameCommands => _s('tlFrameCommands');
   String get tlLayer => _s('tlLayer');
   String get tlFrame => _s('tlFrame');
+  String get tlEdit => _s('tlEdit');
+  String get tlEditCommands => _s('tlEditCommands');
   String get tlKey => _s('tlKey');
   /// I-25: the link window's button, and why it is off on a linked cut's row.
   String get linkWindowUnlink => _s('linkWindowUnlink');
@@ -2033,6 +2081,12 @@ enum AppStrings {
   String get noticeExportNoPicture => _s('noticeExportNoPicture');
   String get noticeExportNotPlaced => _s('noticeExportNotPlaced');
   String get noticeExportSameName => _s('noticeExportSameName');
+
+  /// The export window's button that hands what the last run left to another
+  /// app, on a phone and a tablet (`ShareSheet`).
+  String get exShare => _s('exShare');
+  String get noticeShareDidNotOpen => _s('noticeShareDidNotOpen');
+  String get noticeShareTooMany => _s('noticeShareTooMany');
   String get exDigits => _s('exDigits');
   String get exApplyLayerFx => _s('exApplyLayerFx');
   String get exMuxSeMix => _s('exMuxSeMix');
@@ -2692,6 +2746,7 @@ enum AppStrings {
   String get brGroupTip => _s('brGroupTip');
   String get brGroupMixing => _s('brGroupMixing');
   String get brGroupScattering => _s('brGroupScattering');
+  String get brGroupDual => _s('brGroupDual');
   String get brGroupTexture => _s('brGroupTexture');
   String get brGroupCorrection => _s('brGroupCorrection');
   String get brGroupInAndOut => _s('brGroupInAndOut');
@@ -2702,6 +2757,9 @@ enum AppStrings {
 
   String get brBlend => _s('brBlend');
   String get brBlendMode => _s('brBlendMode');
+
+  /// The row a tool's blend is chosen in, in its settings.
+  String get toolBlend => _s('toolBlend');
   String get brDualBlend => _s('brDualBlend');
   String get brTextureMode => _s('brTextureMode');
   String get brTextureModeCompare => _s('brTextureModeCompare');
@@ -3302,11 +3360,12 @@ enum AppStrings {
         'This project was saved by a newer Anicel. What this version does '
         'not know may not be shown. To keep the file as it is, Save asks '
         'for a new place — what is not shown here is not saved there.',
-    'closeProjectBody': 'Your changes are not saved. Close anyway?',
+    'closeProjectBody': 'Save your changes before closing?',
     'closeProjectVanishedBody':
         "This project's file is gone. Closing now takes the drawings that "
-        'live only inside it. Save As writes what is still open to a new '
-        'file.',
+        'live only inside it. Save writes what is still open back to where '
+        'the file was.',
+    'commonDontSave': 'Don\'t save',
     'commonSaveAs': 'Save as',
     'saveAsTitle': 'Save as',
     'saveProgressRunning': 'Saving…',
@@ -3330,6 +3389,7 @@ enum AppStrings {
     'duplicateProgressRunning': 'Duplicating…',
     'workProgressRunning': 'Working…',
     'pictureTradeTitle': 'Swap drawings',
+    'neverSavedOnTheCanvas': 'Never saved',
     'unsavedAutosaveTitle': 'Save your project',
     'unsavedAutosaveBody':
         'This project has never been saved, so autosave has nowhere to '
@@ -3552,6 +3612,10 @@ enum AppStrings {
         'file they were stored in was removed while the project was open.',
     'saveCelsLostHeading': 'Affected drawings',
     'saveCelsLostGone': 'A drawing the project no longer has',
+    'saveCelsUnreadTemplate':
+        'Saved, but {count} drawing(s) would not read and were left out. '
+        'They stay unsaved and are tried again at the next save; what the '
+        'file last held of them stays.',
     'saveCelsLostRoomTemplate':
         'Saved, but {count} drawing(s) could not be included: the copy the '
         'app had set aside in its own working folder while memory was full '
@@ -3598,8 +3662,8 @@ enum AppStrings {
     'closeProjectFailedCopyBody':
         'The work this project could not save is only in its failed copy '
         'inside the app, and the failed copy disappears when the program '
-        'closes. To keep it, use Save as, or “Back up failed copy…” in the '
-        'File menu.',
+        'closes. Save tries the file again. To keep the work somewhere else, '
+        'cancel, and use Save as or “Back up failed copy…” in the File menu.',
     'projectFileVanished':
         // 🚨The old wording ended 「…and saving would lose them」. That was a
         // PREDICTION, and it stopped being true on one of the two platforms
@@ -3620,12 +3684,30 @@ enum AppStrings {
     'unreadCelLastSavedUnread': 'Could not read the last saved one either',
     'unreadCelFromHistoryFailed': 'Could not restore it from history',
     'unreadCelsOnTheCanvasTemplate': 'Drawing not read {count}',
+    'changedCelsOnTheCanvasTemplate': 'Altered drawing {count}',
+    'changedCelTitle': 'This drawing is not as it was saved',
+    'changedCelHeading': 'Altered drawing',
+    'changedCelWhy':
+        'The data of this drawing inside the project file changed after it '
+        'was saved — a failing disk, or a copy that went wrong. It is shown '
+        'as it reads, so parts of it may differ from what was saved.',
+    'changedCelAsItIs': 'Keep it as it is',
+    'changedCelAsItIsTip':
+        'Takes the drawing as it is shown. The next save writes it anew, and '
+        'nothing more is said of it.',
+    'changedCelResetTip':
+        'Starts this drawing over, empty. The drawing shown now is lost, its '
+        'undo history is cut, and Undo does not bring it back.',
+    'changedCelCancelTip': 'Changes nothing. The notice stays.',
     'unreadCelFileGone':
         'The project file this drawing is kept in is no longer there — '
         'deleted or moved.',
     'unreadCelFileBusy':
         'The project file this drawing is kept in is there, but it does not '
         'read, even read again.',
+    'unreadCelFileTorn':
+        'The data of this drawing inside the project file is damaged — it '
+        'does not read, even read again.',
     'unreadCelRoomGone':
         'The copy of this drawing the app had set aside in its own working '
         'folder while memory was full is no longer there.',
@@ -3679,9 +3761,40 @@ enum AppStrings {
     'unreadCelLeaveOutTip':
         'The export goes on with this drawing left out of its files, and says '
         'what was left out when it ends. The project keeps the drawing.',
+    'unreadCelSaveWithout': 'Save without it',
+    'unreadCelSaveWithoutTip':
+        'The rest is saved, and you are told what was left out. This '
+        'drawing stays unsaved and is tried again at the next save; what '
+        'the file last held of it stays.',
+    'unreadCelReadAgainToSave':
+        'Nothing is lost. If it reads, the save goes on with it; if not, '
+        'the window stays.',
+    'unreadCelCancelSaveTip':
+        'Nothing is written. The file stays as it was, and the work stays '
+        'unsaved.',
     'gpuRefusedNotice':
         'The graphics card could not complete an operation. What you just '
         'did may not have been applied. Save, then restart the program.',
+    'gpuTooLargeNotice':
+        'An effect or a drawing asks for more than this graphics card can '
+        "draw at once, so it was not drawn. Lower the effect's value and it "
+        'is drawn again.',
+    'refusedFrameTitle': 'Could not draw a frame',
+    'refusedFrameHeading': 'Frame not drawn',
+    'refusedFrameWhy':
+        'The graphics card could not draw this frame. It may be short of '
+        'memory.',
+    'refusedFrameDrawAgain': 'Draw again',
+    'refusedFrameDrawAgainTip':
+        'Nothing is lost. The frame is drawn again; if it cannot be, the '
+        'warning stays.',
+    'refusedFrameDrawAgainToExport':
+        'Nothing is lost. If it can be drawn, the export goes on with it; if '
+        'not, this window asks again.',
+    'refusedFrameLeaveOutTip':
+        'The export goes on without this frame, and says what was left out '
+        'when it ends. In a film its place is an empty picture. The project '
+        'stays as it is.',
     'gpuStartedAgainNotice':
         'The graphics card restarted. You can keep working. The stroke you '
         'were drawing may not have been applied.',
@@ -3721,6 +3834,7 @@ enum AppStrings {
     'colorModeLabel': 'Appearance',
     'colorModeDark': 'Dark',
     'colorModeLight': 'Light',
+    'stripGroundLabel': 'Toolbar background',
     'blockFrameLinesLabel': 'Frame lines inside blocks',
     'unnamedMarkLabel': 'Mark of an unnamed block',
     'drawingCursorLabel': 'Cursor',
@@ -4194,6 +4308,9 @@ enum AppStrings {
     'noticeExportNotPlaced': 'This drawing is not on the timeline',
     'noticeExportSameName':
         'A row of the same name already exports this picture',
+    'exShare': 'Share',
+    'noticeShareDidNotOpen': 'The share window did not open',
+    'noticeShareTooMany': 'Too many files for the share window to take at once',
     'exDigits': 'Digits',
     'exApplyLayerFx': 'Layer FX',
     'exMuxSeMix': 'Mux the SE mix into the video',
@@ -4602,6 +4719,7 @@ enum AppStrings {
     'brGroupTip': 'Brush tip',
     'brGroupMixing': 'Mixing',
     'brGroupScattering': 'Scattering',
+    'brGroupDual': 'Dual brush',
     'brGroupTexture': 'Texture',
     'brGroupCorrection': 'Correction',
     'brGroupInAndOut': 'Start and end',
@@ -4611,6 +4729,7 @@ enum AppStrings {
     'brHideFromPanel': 'Hide from the panel',
     'brBlend': 'Blend',
     'brBlendMode': 'Brush blend mode',
+    'toolBlend': 'Blend mode',
     'brDualBlend': 'Dual blend',
     'brTextureMode': 'Texture mode',
     'brTextureModeCompare': 'Compare',
@@ -4918,6 +5037,8 @@ enum AppStrings {
     'tlCut': 'Cut',
     'tlLayer': 'Layer',
     'tlFrame': 'Frame',
+    'tlEdit': 'Edit',
+    'tlEditCommands': 'Edit commands',
     'tlKey': 'Key',
     'linkWindowUnlink': 'Unlink',
     'linkWindowUnlinkLinkedCut': "A linked cut's layers unlink with the cut",
@@ -5295,11 +5416,12 @@ enum AppStrings {
         '形式 {saved} のプロジェクトのため開けません（この Anicel が開けるのは形式 {oldest} からです）。',
     'openedNewerFormat':
         '新しいバージョンの Anicel で保存されたプロジェクトです。このバージョンが知らない部分は表示されないことがあります。元のファイルを守るため、保存先は新しく選びます（表示されない部分はそこに保存されません）。',
-    'closeProjectBody': '変更は保存されていません。閉じますか？',
+    'closeProjectBody': '閉じる前に変更を保存しますか？',
     'closeProjectVanishedBody':
         'このプロジェクトのファイルがなくなっています。このまま閉じると、その中にしか'
-        'ない絵も一緒に失われます。「名前を付けて保存」なら、今開いているものを新しい'
-        'ファイルに書き出せます。',
+        'ない絵も一緒に失われます。「保存」すると、今開いているものを元の場所に'
+        '書き直します。',
+    'commonDontSave': '保存しない',
     'commonSaveAs': '名前を付けて保存',
     'saveAsTitle': '名前を付けて保存',
     'saveProgressRunning': '保存中…',
@@ -5323,6 +5445,7 @@ enum AppStrings {
     'duplicateProgressRunning': '複製中…',
     'workProgressRunning': '処理中…',
     'pictureTradeTitle': '作画の入れ替え',
+    'neverSavedOnTheCanvas': 'まだ一度も保存していません',
     'unsavedAutosaveTitle': 'プロジェクトを保存',
     'unsavedAutosaveBody':
         'このプロジェクトはまだ一度も保存されていないため、自動保存の書き込み'
@@ -5357,7 +5480,7 @@ enum AppStrings {
     'menuAction.window-panels': 'パネル',
     'shortcutAction.window-tool-rail-right': 'ツールバーを右端に',
     'shortcutAction.window-region-on-top': 'タイムライン領域を上に',
-    'shortcutAction.window-brush-values-on-strip': 'ブラシの値を上部のバーに',
+    'shortcutAction.window-brush-bar': 'ブラシバー',
     'shortcutAction.window-rail-tools-only': 'ツールバーはツールだけ',
     'shortcutAction.window-full-screen': '全画面表示',
     'shortcutAction.window-region-fold': 'タイムライン領域を畳む / 開く',
@@ -5576,6 +5699,8 @@ enum AppStrings {
         '保存しましたが、{count} 枚の絵を含められませんでした。それらが入っていたプロジェクトファイルが、開いている間に削除されました。',
     'saveCelsLostHeading': '該当する絵',
     'saveCelsLostGone': 'プロジェクトにもう無い絵',
+    'saveCelsUnreadTemplate':
+        '保存しましたが、{count} 枚の絵を読めず、除きました。その絵は未保存のまま残り、次の保存でもう一度試します。ファイルに前に保存した絵はそのままです。',
     'saveCelsLostRoomTemplate':
         '保存しましたが、{count} 枚の絵を含められませんでした。メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたそれらのコピーが、開いている間に削除されました。',
     'saveCelsLostRoomHeading': 'アプリが退避していた絵',
@@ -5603,7 +5728,7 @@ enum AppStrings {
     'failedCopyVanishOnClose': '失敗版はプログラムを閉じると消えます。',
     'failedCopyBackingUp': 'バックアップ中…',
     'closeProjectFailedCopyBody':
-        'このプロジェクトが保存できなかった作業はアプリ内の失敗版にしかなく、失敗版はプログラムを閉じると消えます。残すには「名前を付けて保存」するか、ファイルメニューの「失敗版をバックアップ…」を使ってください。',
+        'このプロジェクトが保存できなかった作業はアプリ内の失敗版にしかなく、失敗版はプログラムを閉じると消えます。「保存」すると同じファイルにもう一度書き込みます。別の場所に残すには「キャンセル」して、ファイルメニューの「名前を付けて保存」か「失敗版をバックアップ…」を使ってください。',
     'projectFileVanished':
         'このプロジェクトのファイルが見つかりません — 削除か移動された可能性があります。ゴミ箱に残っていれば今すぐ戻してください。保存済みの絵はそのファイルの中にしかありません。',
     'unreadCelTitle': '絵を読めませんでした',
@@ -5612,8 +5737,18 @@ enum AppStrings {
     'unreadCelLastSavedUnread': '最後の保存版も読めませんでした',
     'unreadCelFromHistoryFailed': '履歴から復元できませんでした',
     'unreadCelsOnTheCanvasTemplate': '読めなかった絵 {count}',
+    'changedCelsOnTheCanvasTemplate': 'データが変わった絵 {count}',
+    'changedCelTitle': '保存したときと違う絵です',
+    'changedCelHeading': 'データが変わった絵',
+    'changedCelWhy':
+        'プロジェクトファイルの中にあるこの絵のデータが、保存した後に変わっています。ディスクの不良や、正しく写せなかったコピーで起こります。読めたまま表示しているので、一部が保存したものと違うことがあります。',
+    'changedCelAsItIs': 'このまま使う',
+    'changedCelAsItIsTip': '今見えている絵をこの絵として使います。次の保存で新しく書き、もう知らせません。',
+    'changedCelResetTip': 'この絵を空の絵からやり直します。今見えている絵は失われ、この絵の取り消し履歴も切れ、元に戻すでは戻りません。',
+    'changedCelCancelTip': '何も変えません。知らせは残ります。',
     'unreadCelFileGone': 'この絵が入っているプロジェクトファイルがありません — 削除されたか移動されました。',
     'unreadCelFileBusy': 'この絵が入っているプロジェクトファイルはありますが、読み直しても読めません。',
+    'unreadCelFileTorn': 'プロジェクトファイルの中にあるこの絵のデータが壊れていて、読み直しても読めません。',
     'unreadCelRoomGone':
         'メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたこの絵のコピーがありません。',
     'unreadCelRoomBusy':
@@ -5643,8 +5778,24 @@ enum AppStrings {
     'unreadCelLeaveOut': '除いて書き出す',
     'unreadCelLeaveOutTip':
         'この絵を除いたまま書き出しを続け、終わったら抜けたものを知らせます。プロジェクトの絵はそのままです。',
+    'unreadCelSaveWithout': '除いて保存',
+    'unreadCelSaveWithoutTip':
+        'ほかはすべて保存し、抜けたものを知らせます。この絵は未保存のまま残り、次の保存でもう一度試します。ファイルに前に保存した絵はそのままです。',
+    'unreadCelReadAgainToSave': '失うものはありません。読めればその絵を入れて保存を続けます。読めなければ画面は残ります。',
+    'unreadCelCancelSaveTip': '何も書き込みません。ファイルは前のまま、作業は未保存のまま残ります。',
     'gpuRefusedNotice':
         'グラフィックカードが処理を完了できませんでした。直前の操作が反映されていない可能性があります。保存してからプログラムを再起動してください。',
+    'gpuTooLargeNotice':
+        'エフェクトか絵が、このグラフィックカードが一度に描ける大きさを超えているため、描けませんでした。エフェクトの値を下げればまた描かれます。',
+    'refusedFrameTitle': 'フレームを描けませんでした',
+    'refusedFrameHeading': '描けなかったフレーム',
+    'refusedFrameWhy': 'グラフィックカードがこのフレームを描けませんでした。メモリが足りない可能性があります。',
+    'refusedFrameDrawAgain': '描き直す',
+    'refusedFrameDrawAgainTip': '失うものはありません。このフレームをもう一度描きます。描けなければ警告は残ります。',
+    'refusedFrameDrawAgainToExport':
+        '失うものはありません。描ければそのフレームを入れて書き出しを続けます。描けなければもう一度尋ねます。',
+    'refusedFrameLeaveOutTip':
+        'このフレームを除いたまま書き出しを続け、終わったら抜けたものを知らせます。動画ではその位置が何もない画面になります。プロジェクトはそのままです。',
     'gpuStartedAgainNotice':
         'グラフィックカードが再起動しました。そのまま作業を続けられます。'
         '描いていたストロークは反映されていない可能性があります。',
@@ -5676,6 +5827,7 @@ enum AppStrings {
     'colorModeLabel': 'カラーモード',
     'colorModeDark': 'ダーク',
     'colorModeLight': 'ライト',
+    'stripGroundLabel': 'ツールバーの背景',
     'blockFrameLinesLabel': 'ブロック内のフレーム線',
     'unnamedMarkLabel': '名前のないブロックのマーク',
     'drawingCursorLabel': 'カーソル',
@@ -6002,10 +6154,16 @@ enum AppStrings {
     'effectKind.blackAndWhite': '白黒',
     'effectKind.photoFilter': 'レンズフィルター',
     'effectKind.vibrance': '自然な彩度',
+    'effectKind.tritone': 'トライトーン',
     'effectKind.bulge': 'バルジ',
+    'effectKind.cornerPin': 'コーナーピン',
+    'effectKind.magnify': 'ズーム',
+    'effectKind.mirror': 'ミラー',
+    'effectKind.offset': 'オフセット',
     'effectKind.spherize': '球面',
     'effectKind.twirl': '回転',
     'effectKind.opticsCompensation': 'レンズ補正',
+    'effectKind.polarCoordinates': '極座標',
     'effectKind.ripple': '波紋',
     'effectKind.waveWarp': '波形ワープ',
     'effectKind.changeColor': '色を変更',
@@ -6024,6 +6182,10 @@ enum AppStrings {
     'effectKind.tint': '色かぶり補正',
     'effectKind.fill': '塗り',
     'effectKind.gradientRamp': 'グラデーション',
+    'effectKind.checkerboard': 'チェッカーボード',
+    'effectKind.grid': 'グリッド',
+    'effectKind.circle': '円',
+    'effectKind.fourColorGradient': '4色グラデーション',
     'effectKind.blur': 'ブラー（ガウス）',
     'effectKind.directionalBlur': 'ブラー（方向）',
     'effectKind.radialBlur': 'ブラー（放射状）',
@@ -6037,10 +6199,17 @@ enum AppStrings {
     'effectKind.emboss': 'エンボス',
     'effectKind.findEdges': '輪郭検出',
     'effectKind.mosaic': 'モザイク',
+    'effectKind.motionTile': 'モーションタイル',
     'effectKind.glow': 'グロー',
     'effectKind.posterize': 'ポスタリゼーション',
     'effectKind.threshold': 'しきい値',
+    'effectKind.irisWipe': 'アイリスワイプ',
+    'effectKind.linearWipe': 'リニアワイプ',
+    'effectKind.radialWipe': '放射状ワイプ',
+    'effectKind.venetianBlinds': 'ブラインド',
     'effectKind.linearColorKey': 'リニアカラーキー',
+    'effectKind.lumaKey': 'ルミナンスキー',
+    'effectKind.unmult': 'Unmult',
     'effectKind.mask': 'マスク',
     'effectKind.layerColor': 'レイヤーカラー',
     'effectKind.celNumber': 'セル番号',
@@ -6058,6 +6227,7 @@ enum AppStrings {
     'effectCategory.perspective': '遠近',
     'effectCategory.stylize': 'スタイライズ',
     'effectCategory.text': 'テキスト',
+    'effectCategory.transition': 'トランジション',
     'soundPreset.dialogue': 'セリフ',
     'soundPreset.music': '音楽',
     'soundPreset.soundEffects': '効果音',
@@ -6097,6 +6267,14 @@ enum AppStrings {
     'effectParameter.horizontalBlocks': '水平ブロック',
     'effectParameter.verticalBlocks': '垂直ブロック',
     'effectParameter.sharpColors': 'シャープカラー',
+    'effectParameter.tileCenter': 'タイルの中心',
+    'effectParameter.tileWidth': 'タイルの幅',
+    'effectParameter.tileHeight': 'タイルの高さ',
+    'effectParameter.tileOutputWidth': '出力幅',
+    'effectParameter.tileOutputHeight': '出力高さ',
+    'effectParameter.tileMirrors': 'ミラーエッジ',
+    'effectParameter.tilePhase': 'フェーズ',
+    'effectParameter.tilePhaseAcross': '水平フェーズシフト',
     'effectParameter.irisShape': 'シェイプ',
     'effectParameter.irisRoundness': '真円率',
     'effectParameter.irisAspectRatio': '縦横比',
@@ -6180,10 +6358,28 @@ enum AppStrings {
     'effectParameter.twirlRadius': '回転半径',
     'effectParameter.twirlCenter': '回転の中心点',
     'effectParameter.pinAllEdges': 'すべてのエッジを固定',
+    'effectParameter.pinUpperLeft': '左上',
+    'effectParameter.pinUpperRight': '右上',
+    'effectParameter.pinLowerLeft': '左下',
+    'effectParameter.pinLowerRight': '右下',
+    'effectParameter.magnifyShape': 'シェイプ',
+    'effectParameter.magnifyCenter': '中心',
+    'effectParameter.magnification': '拡大率',
+    'effectParameter.magnifyLink': 'リンク',
+    'effectParameter.magnifySize': 'サイズ',
+    'effectParameter.magnifyFeather': 'ぼかし',
+    'effectParameter.magnifyOpacity': '不透明度',
+    'effectParameter.magnifyBlend': '描画モード',
+    'effectParameter.mirrorCenter': '反射の中心',
+    'effectParameter.mirrorAngle': '反射角度',
+    'effectParameter.shiftCenterTo': '中央をシフト',
+    'effectParameter.offsetBlend': '元の画像とブレンド',
     'effectParameter.fieldOfView': '視界',
     'effectParameter.reverseLensDistortion': 'レンズディストーションを反転',
     'effectParameter.fovOrientation': '視界の方向',
     'effectParameter.viewCenter': '視界の中心',
+    'effectParameter.polarInterpolation': '補間',
+    'effectParameter.polarConversion': '変換の種類',
     'effectParameter.rippleRadius': '半径',
     'effectParameter.rippleCenter': '波紋の中心',
     'effectParameter.rippleConversion': '変換の種類',
@@ -6232,6 +6428,50 @@ enum AppStrings {
     'effectParameter.colorToLeave': '保持するカラー',
     'effectParameter.leaveTolerance': '許容量',
     'effectParameter.edgeSoftness': 'エッジの柔らかさ',
+    'effectParameter.toneHighlights': 'ハイライト',
+    'effectParameter.toneMidtones': 'ミッドトーン',
+    'effectParameter.toneShadows': 'シャドウ',
+    'effectParameter.toneBlend': '元の画像とブレンド',
+    'effectParameter.lumaKeyType': 'キーの種類',
+    'effectParameter.lumaThreshold': 'しきい値',
+    'effectParameter.lumaTolerance': '許容量',
+    'effectParameter.lumaThin': 'エッジを細く',
+    'effectParameter.lumaFeather': 'エッジのぼかし',
+    'effectParameter.unmultLifts': 'カラーマット削除',
+    'effectParameter.patternAnchor': 'アンカー',
+    'effectParameter.patternSizeFrom': 'グリッドサイズ',
+    'effectParameter.patternCorner': 'コーナー',
+    'effectParameter.patternWidth': '幅',
+    'effectParameter.patternHeight': '高さ',
+    'effectParameter.patternFeatherWidth': 'ぼかしの幅',
+    'effectParameter.patternFeatherHeight': 'ぼかしの高さ',
+    'effectParameter.patternColor': 'カラー',
+    'effectParameter.patternOpacity': '不透明度',
+    'effectParameter.patternBlend': '描画モード',
+    'effectParameter.gridBorder': 'ボーダー',
+    'effectParameter.gridInverted': 'グリッドを反転',
+    'effectParameter.circleCenter': '中心',
+    'effectParameter.circleRadius': '半径',
+    'effectParameter.circleEdge': 'エッジ',
+    'effectParameter.circleEdgeRadius': 'エッジの半径',
+    'effectParameter.circleThickness': '太さ',
+    'effectParameter.circleFeatherOuter': 'エッジの外側のぼかし',
+    'effectParameter.circleFeatherInner': 'エッジの内側のぼかし',
+    'effectParameter.circleInverted': '円を反転',
+    'effectParameter.fourPoint1': 'ポイント1',
+    'effectParameter.fourColor1': 'カラー1',
+    'effectParameter.fourPoint2': 'ポイント2',
+    'effectParameter.fourColor2': 'カラー2',
+    'effectParameter.fourPoint3': 'ポイント3',
+    'effectParameter.fourColor3': 'カラー3',
+    'effectParameter.fourPoint4': 'ポイント4',
+    'effectParameter.fourColor4': 'カラー4',
+    'effectParameter.fourBlend': 'ブレンド',
+    'effectParameter.fourJitter': '変位',
+    'effectParameter.unmultSoftness': '柔らかさ',
+    'effectParameter.unmultWhite': '白レベル',
+    'effectParameter.unmultBlack': '黒レベル',
+    'effectParameter.unmultGround': '背景色',
     'effectParameter.mapBlackTo': 'ブラックをマップ',
     'effectParameter.mapWhiteTo': 'ホワイトをマップ',
     'effectParameter.amountToTint': '色合いの量',
@@ -6282,6 +6522,21 @@ enum AppStrings {
     'effectParameter.glowDimensions': 'グローの方向',
     'effectParameter.posterizeLevel': 'レベル',
     'effectParameter.thresholdLevel': 'レベル',
+    'effectParameter.irisCenter': 'アイリス中心',
+    'effectParameter.irisPoints': 'アイリスポイント',
+    'effectParameter.irisOuter': '外半径',
+    'effectParameter.irisUsesInner': '内半径を使用',
+    'effectParameter.irisInner': '内半径',
+    'effectParameter.irisTurn': '回転',
+    'effectParameter.irisFeather': 'ぼかし',
+    'effectParameter.wipeCompletion': '変換終了',
+    'effectParameter.wipeAngle': 'ワイプ角度',
+    'effectParameter.wipeFeather': '境界のぼかし',
+    'effectParameter.wipeStart': '開始角度',
+    'effectParameter.wipeCenter': 'ワイプの中心',
+    'effectParameter.wipeWay': 'ワイプ',
+    'effectParameter.blindsDirection': '方向',
+    'effectParameter.blindsWidth': '幅',
     'effectParameter.shadowRedBalance': 'シャドウ赤バランス',
     'effectParameter.shadowGreenBalance': 'シャドウ緑バランス',
     'effectParameter.shadowBlueBalance': 'シャドウ青バランス',
@@ -6377,6 +6632,28 @@ enum AppStrings {
     'effectChoice.uncircle': '非円形',
     'effectChoice.noise': 'ノイズ',
     'effectChoice.smoothNoise': 'ノイズ（滑らか）',
+    'effectChoice.clockwise': '時計廻り',
+    'effectChoice.keyOutBrighter': '明るさをキーアウト',
+    'effectChoice.keyOutDarker': '暗さをキーアウト',
+    'effectChoice.keyOutSimilar': '近似色をキーアウト',
+    'effectChoice.keyOutDissimilar': '異色をキーアウト',
+    'effectChoice.offWhite': '白',
+    'effectChoice.cornerPoint': 'コーナーポイント',
+    'effectChoice.widthSlider': '幅スライダー',
+    'effectChoice.widthAndHeightSliders': '幅＆高さスライダー',
+    'effectChoice.edgeRadius': 'エッジの半径',
+    'effectChoice.edgeThickness': '太さ',
+    'effectChoice.edgeThicknessByRadius': '太さ*半径',
+    'effectChoice.edgeFeatherByRadius': '太さ＆ぼかし*半径',
+    'effectChoice.magnifyCircle': '円',
+    'effectChoice.magnifySquare': '正方形',
+    'effectChoice.linkSize': 'サイズを拡大率に比例',
+    'effectChoice.linkSizeAndFeather': 'サイズとぼかしを拡大率に比例',
+    'effectChoice.rectToPolar': '長方形から極線へ',
+    'effectChoice.polarToRect': '極線から長方形へ',
+    'effectChoice.offBlack': '黒',
+    'effectChoice.counterclockwise': '反時計廻り',
+    'effectChoice.both': '両方',
     'effectChoice.allEdges': 'すべてのエッジ',
     'effectChoice.center': '中央',
     'effectChoice.leftEdge': '左エッジ',
@@ -6752,6 +7029,9 @@ enum AppStrings {
     'noticeExportNoPicture': 'このセルにはオンの行の絵がありません',
     'noticeExportNotPlaced': 'タイムラインに置かれていない絵です',
     'noticeExportSameName': '同じ名前の行がこの絵を書き出します',
+    'exShare': '共有',
+    'noticeShareDidNotOpen': '共有ウィンドウを開けませんでした',
+    'noticeShareTooMany': 'ファイルが多すぎて、共有ウィンドウに一度に渡せません',
     'exDigits': '桁数',
     'exApplyLayerFx': 'レイヤーFX',
     'exMuxSeMix': 'SEミックスを動画に多重化',
@@ -6820,6 +7100,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}: 絵を読めませんでした — {detail}',
     'importWarning.fileUnreadable': '{file}: ファイルを読めませんでした — {detail}',
     'importWarning.celLeftOutUnread': '{place}: 読めなかったため除きました',
+    'importWarning.frameLeftOutRefused': '{place}: グラフィックカードが描けなかったため除きました',
     'importWarning.psdBitDepth': '{depth}ビットのドキュメントを8ビットに落としました。',
     'importWarning.psdVectorMask': '{name}: ベクターマスクを無視しました。',
     'importWarning.psdComposite': '合成画像の圧縮形式 {compression} には対応していません — 飛ばしました。',
@@ -7251,6 +7532,7 @@ enum AppStrings {
     'brGroupTip': 'ブラシ先端',
     'brGroupMixing': '混色',
     'brGroupScattering': '散布',
+    'brGroupDual': 'デュアルブラシ',
     'brGroupTexture': '質感',
     'brGroupCorrection': '補正',
     'brGroupInAndOut': '入り抜き',
@@ -7261,6 +7543,7 @@ enum AppStrings {
     'shortcutAction.frame-auto-create': 'フレーム自動生成',
     'brBlend': '合成',
     'brBlendMode': 'ブラシの合成モード',
+    'toolBlend': '合成モード',
     'brDualBlend': 'デュアルの合成',
     'brTextureMode': 'テクスチャ合成',
     'brTextureModeCompare': '比較',
@@ -7714,6 +7997,8 @@ enum AppStrings {
     'tlCut': 'カット',
     'tlLayer': 'レイヤー',
     'tlFrame': 'フレーム',
+    'tlEdit': '編集',
+    'tlEditCommands': '編集操作',
     'tlKey': 'キー',
     'shortcutAction.frame-select-row-span': '行全体を選択',
     'linkWindowUnlink': '兼用を解除',
@@ -8089,11 +8374,11 @@ enum AppStrings {
         '형식 {saved}의 프로젝트라서 열 수 없습니다(이 Anicel 은 형식 {oldest}부터 엽니다).',
     'openedNewerFormat':
         '더 새 버전의 Anicel 로 저장된 프로젝트입니다. 이 버전이 모르는 부분은 보이지 않을 수 있습니다. 원래 파일을 지키려고 저장할 곳을 새로 묻습니다(보이지 않는 부분은 거기 저장되지 않습니다).',
-    'closeProjectBody': '변경 사항이 저장되지 않았습니다. 그래도 닫을까요?',
+    'closeProjectBody': '닫기 전에 변경 사항을 저장할까요?',
     'closeProjectVanishedBody':
         '이 프로젝트의 파일이 사라졌습니다. 지금 닫으면 그 안에만 있던 그림도 함께 '
-        '사라집니다. 「다른 이름으로 저장」하면 지금 열려 있는 것을 새 파일로 '
-        '옮길 수 있습니다.',
+        '사라집니다. 「저장」하면 지금 열려 있는 것을 원래 자리에 다시 씁니다.',
+    'commonDontSave': '저장 안 함',
     'commonSaveAs': '다른 이름으로 저장',
     'saveAsTitle': '다른 이름으로 저장',
     'saveProgressRunning': '저장 중…',
@@ -8117,6 +8402,7 @@ enum AppStrings {
     'duplicateProgressRunning': '복제하는 중…',
     'workProgressRunning': '처리 중…',
     'pictureTradeTitle': '원화 맞바꾸기',
+    'neverSavedOnTheCanvas': '아직 저장한 적 없음',
     'unsavedAutosaveTitle': '프로젝트 저장',
     'unsavedAutosaveBody':
         '이 프로젝트는 한 번도 저장된 적이 없어서 자동 저장이 쓸 곳이 '
@@ -8151,7 +8437,7 @@ enum AppStrings {
     'menuAction.window-panels': '패널',
     'shortcutAction.window-tool-rail-right': '툴 바를 오른쪽에',
     'shortcutAction.window-region-on-top': '타임라인 영역을 위로',
-    'shortcutAction.window-brush-values-on-strip': '브러시 값을 상단띠로',
+    'shortcutAction.window-brush-bar': '브러시 막대',
     'shortcutAction.window-rail-tools-only': '툴 바에 도구만',
     'shortcutAction.window-full-screen': '전체 창 모드',
     'shortcutAction.window-region-fold': '타임라인 영역 접기 / 펼치기',
@@ -8366,6 +8652,8 @@ enum AppStrings {
         '저장했지만 그림 {count}장을 담지 못했습니다. 그 그림들이 들어 있던 프로젝트 파일이 열려 있는 동안 삭제되었습니다.',
     'saveCelsLostHeading': '해당 그림들',
     'saveCelsLostGone': '프로젝트에 더는 없는 그림',
+    'saveCelsUnreadTemplate':
+        '저장했지만 그림 {count}장을 읽지 못해 뺐습니다. 그 그림은 저장 안 된 채로 남아 다음 저장 때 다시 시도합니다. 파일에 전에 저장된 그림은 그대로입니다.',
     'saveCelsLostRoomTemplate':
         '저장했지만 그림 {count}장을 담지 못했습니다. 메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 그 그림들의 사본이 열려 있는 동안 삭제되었습니다.',
     'saveCelsLostRoomHeading': '앱이 옮겨 두었던 그림들',
@@ -8393,7 +8681,7 @@ enum AppStrings {
     'failedCopyVanishOnClose': '실패본은 프로그램을 닫으면 사라집니다.',
     'failedCopyBackingUp': '백업 중…',
     'closeProjectFailedCopyBody':
-        '이 프로젝트가 저장하지 못한 작업은 앱 안의 실패본에만 있고, 실패본은 프로그램을 닫으면 사라집니다. 남기려면 「다른 이름으로 저장」하거나 파일 메뉴의 「실패본 백업…」을 쓰세요.',
+        '이 프로젝트가 저장하지 못한 작업은 앱 안의 실패본에만 있고, 실패본은 프로그램을 닫으면 사라집니다. 「저장」하면 같은 파일에 다시 써 봅니다. 다른 곳에 남기려면 「취소」하고 파일 메뉴의 「다른 이름으로 저장」이나 「실패본 백업…」을 쓰세요.',
     'projectFileVanished':
         '이 프로젝트의 파일이 사라졌습니다 — 지워졌거나 옮겨졌습니다. 휴지통에 아직 있다면 지금 되살리세요. 이미 저장했던 그림들은 그 파일 안에만 있습니다.',
     // 🗣️유저 2026-11-11 (gpu-canonical-store-Q14) chose this sentence as
@@ -8404,8 +8692,19 @@ enum AppStrings {
     'unreadCelLastSavedUnread': '마지막 저장 판도 읽지 못했습니다',
     'unreadCelFromHistoryFailed': '기록에서 되살리지 못했습니다',
     'unreadCelsOnTheCanvasTemplate': '읽지 못한 그림 {count}',
+    'changedCelsOnTheCanvasTemplate': '데이터가 바뀐 그림 {count}',
+    'changedCelTitle': '저장한 것과 다른 그림입니다',
+    'changedCelHeading': '데이터가 바뀐 그림',
+    'changedCelWhy':
+        '프로젝트 파일 안에 있는 이 그림의 데이터가 저장한 뒤에 바뀌었습니다. 디스크 불량이나 잘못 옮겨진 사본에서 생깁니다. 읽힌 그대로 보여 주고 있어, 일부가 저장한 것과 다를 수 있습니다.',
+    'changedCelAsItIs': '그대로 쓰기',
+    'changedCelAsItIsTip': '지금 보이는 그림을 이 그림으로 씁니다. 다음 저장 때 새로 적고, 더 알리지 않습니다.',
+    'changedCelResetTip':
+        '이 그림을 빈 그림에서 다시 시작합니다. 지금 보이는 그림은 사라지고, 이 그림의 실행 취소 기록도 끊겨 실행 취소로 돌아오지 않습니다.',
+    'changedCelCancelTip': '아무것도 바꾸지 않습니다. 알림은 남습니다.',
     'unreadCelFileGone': '이 그림이 들어 있는 프로젝트 파일이 없습니다 — 지워지거나 옮겨졌습니다.',
     'unreadCelFileBusy': '이 그림이 들어 있는 프로젝트 파일은 있지만, 다시 읽어도 읽히지 않습니다.',
+    'unreadCelFileTorn': '프로젝트 파일 안에 있는 이 그림의 데이터가 깨져서, 다시 읽어도 읽히지 않습니다.',
     'unreadCelRoomGone': '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본이 없습니다.',
     'unreadCelRoomBusy':
         '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본은 있지만, 다시 읽어도 읽히지 않습니다.',
@@ -8433,8 +8732,26 @@ enum AppStrings {
     'unreadCelCancelTip': '아무것도 바꾸지 않습니다. 그림은 그대로 두고, 다음에 그릴 때 다시 읽습니다.',
     'unreadCelLeaveOut': '뺀 채로 내보내기',
     'unreadCelLeaveOutTip': '이 그림을 뺀 채로 내보내기를 이어 가고, 끝나면 빠진 것을 알립니다. 프로젝트의 그림은 그대로입니다.',
+    'unreadCelSaveWithout': '뺀 채로 저장',
+    'unreadCelSaveWithoutTip':
+        '나머지를 모두 저장하고 빠진 것을 알립니다. 이 그림은 저장 안 된 채로 남아 다음 저장 때 다시 시도합니다. 파일에 전에 저장된 그림은 그대로 둡니다.',
+    'unreadCelReadAgainToSave':
+        '잃는 것은 없습니다. 읽히면 그 그림을 넣어 저장을 이어 갑니다. 안 읽히면 창이 남습니다.',
+    'unreadCelCancelSaveTip': '아무것도 쓰지 않습니다. 파일은 전 그대로이고, 작업은 저장 안 된 채로 남습니다.',
     'gpuRefusedNotice':
         '그래픽 장치가 작업을 처리하지 못했습니다. 방금 한 작업이 반영되지 않았을 수 있습니다. 저장한 뒤 앱을 다시 시작해 주세요.',
+    'gpuTooLargeNotice':
+        '이펙트나 그림이 이 그래픽 장치가 한 번에 그릴 수 있는 크기를 넘어서 그리지 못했습니다. 이펙트의 값을 줄이면 다시 그려집니다.',
+    'refusedFrameTitle': '프레임을 그리지 못했습니다',
+    'refusedFrameHeading': '그리지 못한 프레임',
+    'refusedFrameWhy': '그래픽 장치가 이 프레임을 그리지 못했습니다. 메모리가 모자랄 수 있습니다.',
+    'refusedFrameDrawAgain': '다시 그리기',
+    'refusedFrameDrawAgainTip':
+        '잃는 것은 없습니다. 이 프레임을 다시 그려 봅니다. 안 그려지면 경고가 남습니다.',
+    'refusedFrameDrawAgainToExport':
+        '잃는 것은 없습니다. 그려지면 그 프레임을 넣어 내보내기를 이어 갑니다. 안 그려지면 다시 묻습니다.',
+    'refusedFrameLeaveOutTip':
+        '이 프레임을 뺀 채로 내보내기를 이어 가고, 끝나면 빠진 것을 알립니다. 영상에서는 그 자리가 빈 화면입니다. 프로젝트는 그대로입니다.',
     // 🗣️유저 2026-11-11 (a-lost-gpu-device-keeps-the-unsaved-tiles-Q1):
     // 「그래픽 장치가 다시 시작되었다고 알린다」 · 「그래픽장치가 왜
     // 다시시작되었는지는 알수있게. 사용자는 앱 원인인지 다른건지 모르니까
@@ -8475,6 +8792,7 @@ enum AppStrings {
     'colorModeLabel': '화면 모드',
     'colorModeDark': '다크',
     'colorModeLight': '라이트',
+    'stripGroundLabel': '툴 바 배경',
     'blockFrameLinesLabel': '블록 안 프레임선',
     'unnamedMarkLabel': '이름 없는 블록의 마크',
     'drawingCursorLabel': '커서',
@@ -8803,10 +9121,16 @@ enum AppStrings {
     // ⛔AE's own Korean word is 「진동」, a shaking: its dictionary gives Vibrance
     // and Oscillate one word (유저 2026-12-24 「이름 제안대로 바꾸자」).
     'effectKind.vibrance': '자연스러운 채도',
+    'effectKind.tritone': '삼중톤',
     'effectKind.bulge': '돌출',
+    'effectKind.cornerPin': '모퉁이 고정',
+    'effectKind.magnify': '확대',
+    'effectKind.mirror': '거울',
+    'effectKind.offset': '오프셋',
     'effectKind.spherize': '구형화',
     'effectKind.twirl': '돌리기',
     'effectKind.opticsCompensation': '광학 보정',
+    'effectKind.polarCoordinates': '극좌표',
     'effectKind.ripple': '잔물결',
     'effectKind.waveWarp': '파도 비틀기',
     'effectKind.changeColor': '색상 변경',
@@ -8825,6 +9149,10 @@ enum AppStrings {
     'effectKind.tint': '색조',
     'effectKind.fill': '칠',
     'effectKind.gradientRamp': '그라디언트 경사',
+    'effectKind.checkerboard': '바둑판',
+    'effectKind.grid': '격자',
+    'effectKind.circle': '원',
+    'effectKind.fourColorGradient': '4색 그라디언트',
     'effectKind.blur': '가우시안 흐림',
     'effectKind.directionalBlur': '방향 흐림',
     'effectKind.radialBlur': '방사형 흐림',
@@ -8838,12 +9166,19 @@ enum AppStrings {
     'effectKind.emboss': '엠보스',
     'effectKind.findEdges': '가장자리 찾기',
     'effectKind.mosaic': '모자이크',
+    'effectKind.motionTile': '동작 타일',
     // ⛔AE's own Korean word is 「광선」, a ray, and its Beam is 「광선」 too; its
     // presets say 「글로우」, as Korean animators do (유저 2026-12-24, the same).
     'effectKind.glow': '글로우',
     'effectKind.posterize': '포스터화',
     'effectKind.threshold': '임계값',
+    'effectKind.irisWipe': '조리개 지우기',
+    'effectKind.linearWipe': '선형 지우기',
+    'effectKind.radialWipe': '방사형 지우기',
+    'effectKind.venetianBlinds': '베니스식 차양',
     'effectKind.linearColorKey': '선형 색상 키',
+    'effectKind.lumaKey': '루마 키',
+    'effectKind.unmult': 'Unmult',
     'effectKind.mask': '마스크',
     'effectKind.layerColor': '레이어 컬러',
     'effectKind.celNumber': '셀 번호',
@@ -8861,6 +9196,7 @@ enum AppStrings {
     'effectCategory.perspective': '원근',
     'effectCategory.stylize': '스타일화',
     'effectCategory.text': '텍스트',
+    'effectCategory.transition': '전환',
     'soundPreset.dialogue': '대사',
     'soundPreset.music': '음악',
     'soundPreset.soundEffects': '효과음',
@@ -8900,6 +9236,14 @@ enum AppStrings {
     'effectParameter.horizontalBlocks': '가로 블록',
     'effectParameter.verticalBlocks': '세로 블록',
     'effectParameter.sharpColors': '선명한 색상',
+    'effectParameter.tileCenter': '타일 중심',
+    'effectParameter.tileWidth': '타일 폭',
+    'effectParameter.tileHeight': '타일 높이',
+    'effectParameter.tileOutputWidth': '출력 폭',
+    'effectParameter.tileOutputHeight': '출력 높이',
+    'effectParameter.tileMirrors': '가장자리 반전',
+    'effectParameter.tilePhase': '위상',
+    'effectParameter.tilePhaseAcross': '가로 위상 전환',
     'effectParameter.irisShape': '모양',
     'effectParameter.irisRoundness': '원형률',
     'effectParameter.irisAspectRatio': '종횡비',
@@ -8983,10 +9327,28 @@ enum AppStrings {
     'effectParameter.twirlRadius': '돌리기 반경',
     'effectParameter.twirlCenter': '돌리기 중심',
     'effectParameter.pinAllEdges': '모든 가장자리 고정',
+    'effectParameter.pinUpperLeft': '왼쪽 위',
+    'effectParameter.pinUpperRight': '오른쪽 위',
+    'effectParameter.pinLowerLeft': '왼쪽 아래',
+    'effectParameter.pinLowerRight': '오른쪽 아래',
+    'effectParameter.magnifyShape': '모양',
+    'effectParameter.magnifyCenter': '가운데',
+    'effectParameter.magnification': '확대',
+    'effectParameter.magnifyLink': '링크',
+    'effectParameter.magnifySize': '크기',
+    'effectParameter.magnifyFeather': '페더',
+    'effectParameter.magnifyOpacity': '불투명도',
+    'effectParameter.magnifyBlend': '혼합 모드',
+    'effectParameter.mirrorCenter': '반사 중심',
+    'effectParameter.mirrorAngle': '반사각',
+    'effectParameter.shiftCenterTo': '중심 이동',
+    'effectParameter.offsetBlend': '원본과 혼합',
     'effectParameter.fieldOfView': 'FOV(시야)',
     'effectParameter.reverseLensDistortion': '렌즈 왜곡 반전',
     'effectParameter.fovOrientation': '시야 방향',
     'effectParameter.viewCenter': '뷰 중심',
+    'effectParameter.polarInterpolation': '보간',
+    'effectParameter.polarConversion': '변환 유형',
     'effectParameter.rippleRadius': '반경',
     'effectParameter.rippleCenter': '잔물결 중심',
     'effectParameter.rippleConversion': '변환 유형',
@@ -9035,6 +9397,50 @@ enum AppStrings {
     'effectParameter.colorToLeave': '유지할 색상',
     'effectParameter.leaveTolerance': '허용치',
     'effectParameter.edgeSoftness': '가장자리 부드러움',
+    'effectParameter.toneHighlights': '밝은 영역',
+    'effectParameter.toneMidtones': '중간 영역',
+    'effectParameter.toneShadows': '어두운 영역',
+    'effectParameter.toneBlend': '원본과 혼합',
+    'effectParameter.lumaKeyType': '키 유형',
+    'effectParameter.lumaThreshold': '임계값',
+    'effectParameter.lumaTolerance': '허용치',
+    'effectParameter.lumaThin': '가장자리 얇게',
+    'effectParameter.lumaFeather': '가장자리 페더',
+    'effectParameter.unmultLifts': '색상 매트 제거',
+    'effectParameter.patternAnchor': '앵커',
+    'effectParameter.patternSizeFrom': '원본 크기',
+    'effectParameter.patternCorner': '모퉁이',
+    'effectParameter.patternWidth': '폭',
+    'effectParameter.patternHeight': '높이',
+    'effectParameter.patternFeatherWidth': '페더 폭',
+    'effectParameter.patternFeatherHeight': '페더 높이',
+    'effectParameter.patternColor': '색상',
+    'effectParameter.patternOpacity': '불투명도',
+    'effectParameter.patternBlend': '혼합 모드',
+    'effectParameter.gridBorder': '테두리',
+    'effectParameter.gridInverted': '격자 반전',
+    'effectParameter.circleCenter': '가운데',
+    'effectParameter.circleRadius': '반경',
+    'effectParameter.circleEdge': '가장자리',
+    'effectParameter.circleEdgeRadius': '가장자리 반경',
+    'effectParameter.circleThickness': '두께',
+    'effectParameter.circleFeatherOuter': '페더 외부 가장자리',
+    'effectParameter.circleFeatherInner': '페더 내부 가장자리',
+    'effectParameter.circleInverted': '원 반전',
+    'effectParameter.fourPoint1': '점 1',
+    'effectParameter.fourColor1': '색상 1',
+    'effectParameter.fourPoint2': '점 2',
+    'effectParameter.fourColor2': '색상 2',
+    'effectParameter.fourPoint3': '점 3',
+    'effectParameter.fourColor3': '색상 3',
+    'effectParameter.fourPoint4': '점 4',
+    'effectParameter.fourColor4': '색상 4',
+    'effectParameter.fourBlend': '혼합',
+    'effectParameter.fourJitter': '지터',
+    'effectParameter.unmultSoftness': '부드러움',
+    'effectParameter.unmultWhite': '흰색 레벨',
+    'effectParameter.unmultBlack': '검정 레벨',
+    'effectParameter.unmultGround': '배경색',
     'effectParameter.mapBlackTo': '검정으로 매핑',
     'effectParameter.mapWhiteTo': '흰색으로 매핑',
     'effectParameter.amountToTint': '색조 조절량',
@@ -9085,6 +9491,21 @@ enum AppStrings {
     'effectParameter.glowDimensions': '글로우 차원',
     'effectParameter.posterizeLevel': '레벨',
     'effectParameter.thresholdLevel': '레벨',
+    'effectParameter.irisCenter': '조리개 중심',
+    'effectParameter.irisPoints': '조리개 지점',
+    'effectParameter.irisOuter': '외부 반경',
+    'effectParameter.irisUsesInner': '내부 반경 사용',
+    'effectParameter.irisInner': '내부 반경',
+    'effectParameter.irisTurn': '회전',
+    'effectParameter.irisFeather': '페더',
+    'effectParameter.wipeCompletion': '전환 완료',
+    'effectParameter.wipeAngle': '지우기 각도',
+    'effectParameter.wipeFeather': '페더',
+    'effectParameter.wipeStart': '시작 각도',
+    'effectParameter.wipeCenter': '지우기 중심',
+    'effectParameter.wipeWay': '지우기',
+    'effectParameter.blindsDirection': '방향',
+    'effectParameter.blindsWidth': '폭',
     'effectParameter.shadowRedBalance': '어두운 영역 빨강 균형',
     'effectParameter.shadowGreenBalance': '어두운 영역 녹색 균형',
     'effectParameter.shadowBlueBalance': '어두운 영역 파랑 균형',
@@ -9180,6 +9601,28 @@ enum AppStrings {
     'effectChoice.uncircle': '언서클',
     'effectChoice.noise': '노이즈',
     'effectChoice.smoothNoise': '부드러운 노이즈',
+    'effectChoice.clockwise': '시계 방향',
+    'effectChoice.keyOutBrighter': '밝은 픽셀 제거',
+    'effectChoice.keyOutDarker': '어두운 픽셀 제거',
+    'effectChoice.keyOutSimilar': '유사 픽셀 제거',
+    'effectChoice.keyOutDissimilar': '다른 픽셀 제거',
+    'effectChoice.offWhite': '흰색',
+    'effectChoice.cornerPoint': '모퉁이 점',
+    'effectChoice.widthSlider': '폭 슬라이더',
+    'effectChoice.widthAndHeightSliders': '폭 및 높이 슬라이더',
+    'effectChoice.edgeRadius': '가장자리 반경',
+    'effectChoice.edgeThickness': '두께',
+    'effectChoice.edgeThicknessByRadius': '두께 * 반경',
+    'effectChoice.edgeFeatherByRadius': '두께 및 페더 * 반경',
+    'effectChoice.magnifyCircle': '원',
+    'effectChoice.magnifySquare': '사각형',
+    'effectChoice.linkSize': '크기 확대',
+    'effectChoice.linkSizeAndFeather': '크기 및 페더 확대',
+    'effectChoice.rectToPolar': '직교 좌표계를 극좌표계로',
+    'effectChoice.polarToRect': '극좌표계를 직교 좌표계로',
+    'effectChoice.offBlack': '검정',
+    'effectChoice.counterclockwise': '반시계 방향',
+    'effectChoice.both': '모두',
     'effectChoice.allEdges': '모든 가장자리',
     'effectChoice.center': '가운데',
     'effectChoice.leftEdge': '왼쪽 가장자리',
@@ -9554,6 +9997,9 @@ enum AppStrings {
     'noticeExportNoPicture': '이 셀에 켜진 그림이 존재하지 않습니다',
     'noticeExportNotPlaced': '타임라인에 놓이지 않은 그림입니다',
     'noticeExportSameName': '같은 이름의 줄이 이 그림을 내보냅니다',
+    'exShare': '공유',
+    'noticeShareDidNotOpen': '공유 창을 열지 못했습니다',
+    'noticeShareTooMany': '공유 창에 한 번에 넘기기에는 파일이 너무 많습니다',
     'exDigits': '자릿수',
     'exApplyLayerFx': '레이어 FX',
     'exMuxSeMix': 'SE 믹스를 영상에 먹싱',
@@ -9622,6 +10068,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}: 그림을 읽지 못했습니다 — {detail}',
     'importWarning.fileUnreadable': '{file}: 파일을 읽지 못했습니다 — {detail}',
     'importWarning.celLeftOutUnread': '{place}: 읽지 못해 뺐습니다',
+    'importWarning.frameLeftOutRefused': '{place}: 그래픽 장치가 그리지 못해 뺐습니다',
     'importWarning.psdBitDepth': '{depth}비트 문서를 8비트로 낮췄습니다.',
     'importWarning.psdVectorMask': '{name}: 벡터 마스크를 무시했습니다.',
     'importWarning.psdComposite': '합성 이미지의 압축 방식 {compression} 은(는) 지원하지 않습니다 — 건너뛰었습니다.',
@@ -10047,6 +10494,7 @@ enum AppStrings {
     'brGroupTip': '브러시 끝',
     'brGroupMixing': '혼색',
     'brGroupScattering': '살포',
+    'brGroupDual': '듀얼 브러시',
     'brGroupTexture': '질감',
     'brGroupCorrection': '보정',
     'brGroupInAndOut': '시작과 끝',
@@ -10057,6 +10505,7 @@ enum AppStrings {
     'shortcutAction.frame-auto-create': '프레임 자동 생성',
     'brBlend': '합성',
     'brBlendMode': '브러시 합성 모드',
+    'toolBlend': '합성 모드',
     'brDualBlend': '듀얼 합성',
     'brTextureMode': '텍스처 합성',
     'brTextureModeCompare': '비교',
@@ -10510,6 +10959,8 @@ enum AppStrings {
     'tlCut': '컷',
     'tlLayer': '레이어',
     'tlFrame': '프레임',
+    'tlEdit': '편집',
+    'tlEditCommands': '편집 명령',
     'tlKey': '키',
     'shortcutAction.frame-select-row-span': '행 전체 선택',
     'linkWindowUnlink': '겸용 해제',
@@ -10914,11 +11365,12 @@ enum AppStrings {
     'openedNewerFormat':
         'Ce projet a été enregistré par une version plus récente d’Anicel. Ce que cette version ne connaît pas peut ne pas s’afficher. Pour préserver le fichier, Enregistrer demande un nouvel emplacement — ce qui n’est pas affiché ici n’y sera pas enregistré.',
     'closeProjectBody':
-        'Vos modifications ne sont pas enregistrées. Fermer quand même ?',
+        'Enregistrer vos modifications avant de fermer ?',
     'closeProjectVanishedBody':
         'Le fichier de ce projet a disparu. Fermer maintenant emporte les '
-        "dessins qui n'existent que dedans. « Enregistrer sous » écrit dans "
-        'un nouveau fichier ce qui est encore ouvert.',
+        "dessins qui n'existent que dedans. « Enregistrer » réécrit ce qui "
+        "est encore ouvert à l'emplacement du fichier.",
+    'commonDontSave': 'Ne pas enregistrer',
     'commonSaveAs': 'Enregistrer sous',
     'saveAsTitle': 'Enregistrer sous',
     'saveProgressRunning': 'Enregistrement…',
@@ -10939,6 +11391,7 @@ enum AppStrings {
     'duplicateProgressRunning': 'Duplication…',
     'workProgressRunning': 'Traitement…',
     'pictureTradeTitle': 'Échanger les dessins',
+    'neverSavedOnTheCanvas': 'Jamais enregistré',
     'unsavedAutosaveTitle': 'Enregistrez votre projet',
     'unsavedAutosaveBody':
         "Ce projet n'a jamais été enregistré : la sauvegarde automatique "
@@ -10974,8 +11427,7 @@ enum AppStrings {
     'menuAction.window-panels': 'Panneaux',
     'shortcutAction.window-tool-rail-right': "Barre d'outils à droite",
     'shortcutAction.window-region-on-top': 'Zone de timeline en haut',
-    'shortcutAction.window-brush-values-on-strip':
-        'Valeurs du pinceau dans le bandeau du haut',
+    'shortcutAction.window-brush-bar': 'Barre du pinceau',
     'shortcutAction.window-rail-tools-only':
         "Seulement les outils dans la barre d'outils",
     'shortcutAction.window-full-screen': 'Plein écran',
@@ -11199,6 +11651,11 @@ enum AppStrings {
         'ouvert.',
     'saveCelsLostHeading': 'Dessins concernés',
     'saveCelsLostGone': 'Dessin absent du projet',
+    'saveCelsUnreadTemplate':
+        "Enregistré, mais {count} dessin(s) n'ont pas pu être lus et "
+        'manquent. Ils restent non enregistrés et seront retentés au '
+        'prochain enregistrement ; leur version déjà dans le fichier est '
+        'conservée.',
     'saveCelsLostRoomTemplate':
         'Enregistré, mais {count} dessin(s) manquent : la copie que '
         'l\'application avait mise de côté dans son propre dossier de travail '
@@ -11249,7 +11706,8 @@ enum AppStrings {
     'closeProjectFailedCopyBody':
         "Le travail que ce projet n'a pas pu enregistrer n'existe que dans "
         "sa copie d'échec à l'intérieur de l'app, et elle disparaît à la "
-        'fermeture du programme. Pour le garder, utilisez « Enregistrer '
+        'fermeture du programme. « Enregistrer » réessaie le même fichier. '
+        'Pour le garder ailleurs, annulez, puis utilisez « Enregistrer '
         "sous » ou « Sauvegarder la copie d'échec… » dans le menu Fichier.",
     'projectFileVanished':
         "Le fichier de ce projet n'est plus là — supprimé ou déplacé. "
@@ -11261,12 +11719,31 @@ enum AppStrings {
     'unreadCelLastSavedUnread': "L'enregistré n'a pas pu être lu non plus",
     'unreadCelFromHistoryFailed': "Impossible de le restaurer depuis l'historique",
     'unreadCelsOnTheCanvasTemplate': 'Dessin non lu {count}',
+    'changedCelsOnTheCanvasTemplate': 'Dessin altéré {count}',
+    'changedCelTitle': "Ce dessin n'est plus tel qu'il a été enregistré",
+    'changedCelHeading': 'Dessin altéré',
+    'changedCelWhy':
+        'Les données de ce dessin dans le fichier de projet ont changé après '
+        "l'enregistrement : disque défaillant ou copie mal faite. Il est "
+        "affiché tel qu'il se lit ; certaines parties peuvent différer de ce "
+        'qui a été enregistré.',
+    'changedCelAsItIs': 'Garder tel quel',
+    'changedCelAsItIsTip':
+        "Garde le dessin tel qu'il est affiché. Le prochain enregistrement "
+        "l'écrit à neuf, et il n'est plus signalé.",
+    'changedCelResetTip':
+        'Recommence ce dessin à vide. Le dessin affiché est perdu, son '
+        "historique d'annulation est coupé, et Annuler ne le ramène pas.",
+    'changedCelCancelTip': "Ne change rien. L'avis reste.",
     'unreadCelFileGone':
         "Le fichier de projet qui contient ce dessin n'est plus là — supprimé "
         'ou déplacé.',
     'unreadCelFileBusy':
         'Le fichier de projet qui contient ce dessin est là, mais il ne se '
         'lit pas, même relu.',
+    'unreadCelFileTorn':
+        'Les données de ce dessin dans le fichier de projet sont '
+        'endommagées : il ne se lit pas, même relu.',
     'unreadCelRoomGone':
         "La copie de ce dessin que l'application avait mise de côté dans son "
         "propre dossier de travail quand la mémoire était pleine n'est plus "
@@ -11321,10 +11798,40 @@ enum AppStrings {
     'unreadCelLeaveOutTip':
         "L'export continue sans ce dessin dans ses fichiers et dit, à la fin, "
         'ce qui manque. Le projet garde le dessin.',
+    'unreadCelSaveWithout': 'Enregistrer sans lui',
+    'unreadCelSaveWithoutTip':
+        'Le reste est enregistré, et ce qui manque vous est dit. Ce dessin '
+        'reste non enregistré et sera retenté au prochain enregistrement ; '
+        'sa version déjà dans le fichier est conservée.',
+    'unreadCelReadAgainToSave':
+        "Rien n'est perdu. S'il se lit, l'enregistrement continue avec lui "
+        '; sinon, la fenêtre reste.',
+    'unreadCelCancelSaveTip':
+        "Rien n'est écrit. Le fichier reste tel quel, et le travail reste "
+        'non enregistré.',
     'gpuRefusedNotice':
         "La carte graphique n'a pas pu terminer une opération. Ce que vous "
         "venez de faire n'a peut-être pas été appliqué. Enregistrez, puis "
         'redémarrez le programme.',
+    'gpuTooLargeNotice':
+        'Un effet ou un dessin demande plus que cette carte graphique ne peut '
+        "dessiner d'un coup : il n'a pas été dessiné. Baissez la valeur de "
+        "l'effet et il se dessine à nouveau.",
+    'refusedFrameTitle': "Une image n'a pas pu être dessinée",
+    'refusedFrameHeading': 'Image non dessinée',
+    'refusedFrameWhy':
+        "La carte graphique n'a pas pu dessiner cette image. Elle manque "
+        'peut-être de mémoire.',
+    'refusedFrameDrawAgain': 'Redessiner',
+    'refusedFrameDrawAgainTip':
+        "Rien n'est perdu. L'image est redessinée ; si c'est impossible, "
+        "l'avertissement reste.",
+    'refusedFrameDrawAgainToExport':
+        "Rien n'est perdu. Si elle peut être dessinée, l'export continue avec "
+        'elle ; sinon, cette fenêtre redemande.',
+    'refusedFrameLeaveOutTip':
+        "L'export continue sans cette image et dit, à la fin, ce qui manque. "
+        'Dans un film, sa place est une image vide. Le projet reste tel quel.',
     'gpuStartedAgainNotice':
         'La carte graphique a redémarré. Vous pouvez continuer à travailler. '
         "Le trait que vous étiez en train de dessiner n'a peut-être pas été "
@@ -11698,10 +12205,16 @@ enum AppStrings {
     'effectKind.blackAndWhite': 'Noir et blanc',
     'effectKind.photoFilter': 'Filtre photo',
     'effectKind.vibrance': 'Vibrance',
+    'effectKind.tritone': 'Trichrome',
     'effectKind.bulge': 'Renflement',
+    'effectKind.cornerPin': 'Quatre coins',
+    'effectKind.magnify': 'Loupe',
+    'effectKind.mirror': 'Miroir',
+    'effectKind.offset': 'Décalage',
     'effectKind.spherize': 'Sphérisation',
     'effectKind.twirl': 'Tourbillon',
     'effectKind.opticsCompensation': 'Compensation optique',
+    'effectKind.polarCoordinates': 'Coordonnées polaires',
     'effectKind.ripple': 'Ondulation',
     'effectKind.waveWarp': 'Onde progressive',
     'effectKind.changeColor': 'Correction colorimétrique',
@@ -11720,6 +12233,10 @@ enum AppStrings {
     'effectKind.tint': 'Teinte',
     'effectKind.fill': 'Remplir',
     'effectKind.gradientRamp': 'Gamme des dégradés',
+    'effectKind.checkerboard': 'Damier',
+    'effectKind.grid': 'Grille',
+    'effectKind.circle': 'Cercle',
+    'effectKind.fourColorGradient': 'Dégradé 4 couleurs',
     'effectKind.blur': 'Flou gaussien',
     'effectKind.directionalBlur': 'Flou directionnel',
     'effectKind.radialBlur': 'Flou radial',
@@ -11733,10 +12250,17 @@ enum AppStrings {
     'effectKind.emboss': 'Estampage',
     'effectKind.findEdges': 'Détection des contours',
     'effectKind.mosaic': 'Mosaïque',
+    'effectKind.motionTile': 'Juxtaposition directionnelle',
     'effectKind.glow': 'Lueur diffuse',
     'effectKind.posterize': 'Postérisation',
     'effectKind.threshold': 'Seuil',
+    'effectKind.irisWipe': 'Volet en diaphragme en x',
+    'effectKind.linearWipe': 'Volet linéaire',
+    'effectKind.radialWipe': 'Volet radial',
+    'effectKind.venetianBlinds': 'Store vénitien',
     'effectKind.linearColorKey': 'Masquage linéaire par couleur',
+    'effectKind.lumaKey': 'Incrustation Luminance',
+    'effectKind.unmult': 'Unmult',
     'effectKind.mask': 'Masque',
     'effectKind.layerColor': 'Couleur du calque',
     'effectKind.celNumber': 'Numéro de cellulo',
@@ -11754,6 +12278,7 @@ enum AppStrings {
     'effectCategory.perspective': 'Perspective',
     'effectCategory.stylize': 'Esthétiques',
     'effectCategory.text': 'Texte',
+    'effectCategory.transition': 'Transition',
     'soundPreset.dialogue': 'Dialogue',
     'soundPreset.music': 'Musique',
     'soundPreset.soundEffects': 'Effets sonores',
@@ -11793,6 +12318,14 @@ enum AppStrings {
     'effectParameter.horizontalBlocks': 'Carreaux horizontaux',
     'effectParameter.verticalBlocks': 'Carreaux verticaux',
     'effectParameter.sharpColors': 'Couleur centrale',
+    'effectParameter.tileCenter': 'Juxtaposition centrale',
+    'effectParameter.tileWidth': 'Juxtaposition en largeur',
+    'effectParameter.tileHeight': 'Juxtaposition en hauteur',
+    'effectParameter.tileOutputWidth': 'Largeur en sortie',
+    'effectParameter.tileOutputHeight': 'Hauteur en sortie',
+    'effectParameter.tileMirrors': 'Contours du miroir',
+    'effectParameter.tilePhase': 'Phase',
+    'effectParameter.tilePhaseAcross': 'Changement de phase horizontale',
     'effectParameter.irisShape': 'Forme',
     'effectParameter.irisRoundness': 'Arrondi',
     'effectParameter.irisAspectRatio': 'Format',
@@ -11876,11 +12409,29 @@ enum AppStrings {
     'effectParameter.twirlRadius': 'Rayon',
     'effectParameter.twirlCenter': 'Centre',
     'effectParameter.pinAllEdges': 'Exclure les contours',
+    'effectParameter.pinUpperLeft': 'Supérieur gauche',
+    'effectParameter.pinUpperRight': 'Supérieur droit',
+    'effectParameter.pinLowerLeft': 'Inférieur gauche',
+    'effectParameter.pinLowerRight': 'Inférieur droit',
+    'effectParameter.magnifyShape': 'Forme',
+    'effectParameter.magnifyCenter': 'Centre',
+    'effectParameter.magnification': 'Zoom',
+    'effectParameter.magnifyLink': 'Interdépendance',
+    'effectParameter.magnifySize': 'Taille',
+    'effectParameter.magnifyFeather': 'Contour progressif',
+    'effectParameter.magnifyOpacity': 'Opacité',
+    'effectParameter.magnifyBlend': 'Mode de transfert',
+    'effectParameter.mirrorCenter': 'Centre',
+    'effectParameter.mirrorAngle': 'Angle',
+    'effectParameter.shiftCenterTo': 'Décaler vers',
+    'effectParameter.offsetBlend': 'Part de l\'original',
     'effectParameter.fieldOfView': "Angle d'ouverture (FOV)",
     'effectParameter.reverseLensDistortion':
         'Inverser la déformation de la lentille',
     'effectParameter.fovOrientation': "Orientation de l'angle d'ouverture",
     'effectParameter.viewCenter': 'Centre',
+    'effectParameter.polarInterpolation': 'Interpolation',
+    'effectParameter.polarConversion': 'Type de conversion',
     'effectParameter.rippleRadius': 'Rayon',
     'effectParameter.rippleCenter': 'Centre',
     'effectParameter.rippleConversion': 'Type de conversion',
@@ -11929,6 +12480,50 @@ enum AppStrings {
     'effectParameter.colorToLeave': 'Couleur à conserver',
     'effectParameter.leaveTolerance': 'Tolérance',
     'effectParameter.edgeSoftness': 'Lissage',
+    'effectParameter.toneHighlights': 'Tons clairs',
+    'effectParameter.toneMidtones': 'Tons moyens',
+    'effectParameter.toneShadows': 'Tons foncés',
+    'effectParameter.toneBlend': 'Part de l\'original',
+    'effectParameter.lumaKeyType': 'Masquer',
+    'effectParameter.lumaThreshold': 'Seuil',
+    'effectParameter.lumaTolerance': 'Tolérance',
+    'effectParameter.lumaThin': 'Contour',
+    'effectParameter.lumaFeather': 'Lissage',
+    'effectParameter.unmultLifts': 'Suppression de halo coloré',
+    'effectParameter.patternAnchor': 'Ancrage',
+    'effectParameter.patternSizeFrom': 'Taille des cases',
+    'effectParameter.patternCorner': 'Coin',
+    'effectParameter.patternWidth': 'Largeur',
+    'effectParameter.patternHeight': 'Hauteur',
+    'effectParameter.patternFeatherWidth': 'Largeur du contour progressif',
+    'effectParameter.patternFeatherHeight': 'Hauteur du contour progressif',
+    'effectParameter.patternColor': 'Couleur',
+    'effectParameter.patternOpacity': 'Opacité',
+    'effectParameter.patternBlend': 'Mode de transfert',
+    'effectParameter.gridBorder': 'Bordure',
+    'effectParameter.gridInverted': 'Inverser la grille',
+    'effectParameter.circleCenter': 'Centre',
+    'effectParameter.circleRadius': 'Rayon',
+    'effectParameter.circleEdge': 'Contour',
+    'effectParameter.circleEdgeRadius': 'Rayon contour',
+    'effectParameter.circleThickness': 'Epaisseur',
+    'effectParameter.circleFeatherOuter': 'Contour progressif extérieur',
+    'effectParameter.circleFeatherInner': 'Contour progressif intérieur',
+    'effectParameter.circleInverted': 'Inverser le cercle',
+    'effectParameter.fourPoint1': 'Point 1',
+    'effectParameter.fourColor1': 'Couleur 1',
+    'effectParameter.fourPoint2': 'Point 2',
+    'effectParameter.fourColor2': 'Couleur 2',
+    'effectParameter.fourPoint3': 'Point 3',
+    'effectParameter.fourColor3': 'Couleur 3',
+    'effectParameter.fourPoint4': 'Point 4',
+    'effectParameter.fourColor4': 'Couleur 4',
+    'effectParameter.fourBlend': 'Fondu',
+    'effectParameter.fourJitter': 'Bougé',
+    'effectParameter.unmultSoftness': 'Lissage',
+    'effectParameter.unmultWhite': 'Niveau de blanc',
+    'effectParameter.unmultBlack': 'Niveau de noir',
+    'effectParameter.unmultGround': 'Couleur d\'arrière-plan',
     'effectParameter.mapBlackTo': 'Foncée',
     'effectParameter.mapWhiteTo': 'Claire',
     'effectParameter.amountToTint': 'Facteur',
@@ -11979,6 +12574,21 @@ enum AppStrings {
     'effectParameter.glowDimensions': 'Dimensions',
     'effectParameter.posterizeLevel': 'Niveau',
     'effectParameter.thresholdLevel': 'Niveau',
+    'effectParameter.irisCenter': 'Centre de l\'étoile',
+    'effectParameter.irisPoints': 'Pointes',
+    'effectParameter.irisOuter': 'Rayon externe',
+    'effectParameter.irisUsesInner': 'Utiliser le rayon interne',
+    'effectParameter.irisInner': 'Rayon interne',
+    'effectParameter.irisTurn': 'Rotation',
+    'effectParameter.irisFeather': 'Contour progressif',
+    'effectParameter.wipeCompletion': 'Pourcentage',
+    'effectParameter.wipeAngle': 'Angle',
+    'effectParameter.wipeFeather': 'Contour progressif',
+    'effectParameter.wipeStart': 'Angle initial',
+    'effectParameter.wipeCenter': 'Centre',
+    'effectParameter.wipeWay': 'Sens',
+    'effectParameter.blindsDirection': 'Direction',
+    'effectParameter.blindsWidth': 'Epaisseur',
     'effectParameter.shadowRedBalance': 'Balance rouge foncé',
     'effectParameter.shadowGreenBalance': 'Balance vert foncé',
     'effectParameter.shadowBlueBalance': 'Balance bleu foncé',
@@ -12076,6 +12686,29 @@ enum AppStrings {
     'effectChoice.uncircle': 'Anticirculaire',
     'effectChoice.noise': 'Bruit',
     'effectChoice.smoothNoise': 'Bruit lissé',
+    'effectChoice.clockwise': 'Horaire',
+    'effectChoice.keyOutBrighter': 'Pixels plus clairs',
+    'effectChoice.keyOutDarker': 'Pixels plus foncés',
+    'effectChoice.keyOutSimilar': 'Pixels similaires',
+    'effectChoice.keyOutDissimilar': 'Pixels différents',
+    'effectChoice.offWhite': 'Blanc',
+    'effectChoice.cornerPoint': 'Coin',
+    'effectChoice.widthSlider': 'Curseur de largeur',
+    'effectChoice.widthAndHeightSliders': 'Curseurs de largeur et hauteur',
+    'effectChoice.edgeRadius': 'Rayon contour',
+    'effectChoice.edgeThickness': 'Epaisseur',
+    'effectChoice.edgeThicknessByRadius': 'Epaisseur selon rayon',
+    'effectChoice.edgeFeatherByRadius':
+        'Epaisseur - contour progressif selon rayon',
+    'effectChoice.magnifyCircle': 'Cercle',
+    'effectChoice.magnifySquare': 'Carré',
+    'effectChoice.linkSize': 'Taille - zoom',
+    'effectChoice.linkSizeAndFeather': 'Taille/contour progressif - zoom',
+    'effectChoice.rectToPolar': 'Rect. -> polaire',
+    'effectChoice.polarToRect': 'Polaire -> rect.',
+    'effectChoice.offBlack': 'Noir',
+    'effectChoice.counterclockwise': 'Antihoraire',
+    'effectChoice.both': 'Aller-retour',
     'effectChoice.allEdges': 'Pourtour',
     'effectChoice.center': 'Centre',
     'effectChoice.leftEdge': 'Bord gauche',
@@ -12471,6 +13104,9 @@ enum AppStrings {
         'Aucune ligne active n\'a de dessin pour ce cellulo',
     'noticeExportNotPlaced': 'Ce dessin n\'est pas sur la timeline',
     'noticeExportSameName': 'Une ligne du même nom exporte déjà ce dessin',
+    'exShare': 'Partager',
+    'noticeShareDidNotOpen': 'La fenêtre de partage ne s\'est pas ouverte',
+    'noticeShareTooMany': 'Trop de fichiers pour la fenêtre de partage',
     'exDigits': 'Chiffres',
     'exApplyLayerFx': 'FX de calque',
     'exMuxSeMix': 'Intégrer le mixage SE dans la vidéo',
@@ -12548,6 +13184,8 @@ enum AppStrings {
         '{file} : impossible de lire le fichier — {detail}',
     'importWarning.celLeftOutUnread':
         '{place} : laissé de côté — le dessin ne se lisait pas',
+    'importWarning.frameLeftOutRefused':
+        '{place} : laissé de côté — la carte graphique n\'a pas pu le dessiner',
     'importWarning.psdBitDepth': 'Document {depth} bits ramené à 8 bits.',
     'importWarning.psdVectorMask': '{name} : masque vectoriel ignoré.',
     'importWarning.psdComposite':
@@ -13056,6 +13694,7 @@ enum AppStrings {
     'brGroupTip': 'Pointe',
     'brGroupMixing': 'Mélange',
     'brGroupScattering': 'Dispersion',
+    'brGroupDual': 'Pinceau double',
     'brGroupTexture': 'Texture',
     'brGroupCorrection': 'Correction',
     'brGroupInAndOut': 'Début et fin',
@@ -13066,6 +13705,7 @@ enum AppStrings {
     'shortcutAction.frame-auto-create': "Création auto d'images",
     'brBlend': 'Fusion',
     'brBlendMode': 'Mode de fusion du pinceau',
+    'toolBlend': 'Mode de fusion',
     'brEditGroup': 'Modifier le groupe',
     'brFolderIcon': 'Icône du dossier',
     'brFolderName': 'Nom du dossier',
@@ -13513,6 +14153,8 @@ enum AppStrings {
     'tlCut': 'Plan',
     'tlLayer': 'Calque',
     'tlFrame': 'Image',
+    'tlEdit': 'Édition',
+    'tlEditCommands': "Commandes d'édition",
     'tlKey': 'Clé',
     'shortcutAction.frame-select-row-span': 'Sélectionner toute la ligne',
     'linkWindowUnlink': 'Délier',
@@ -13608,6 +14250,7 @@ enum AppStrings {
     'colorModeLabel': 'Apparence',
     'colorModeDark': 'Sombre',
     'colorModeLight': 'Clair',
+    'stripGroundLabel': "Fond des barres d'outils",
     'unnamedMarkLabel': "Marque d'un bloc sans nom",
     // A label chip's short form: the English ones, which an animator reads
     // the same in any language (유저 2026-08-31 「업계 용어부분쪽 관련 말고는
@@ -13931,10 +14574,11 @@ enum AppStrings {
         '此项目为格式 {saved}，无法打开（此 Anicel 从格式 {oldest} 起才能打开）。',
     'openedNewerFormat':
         '此项目由更新版本的 Anicel 保存。此版本不认识的部分可能不会显示。为保护原文件，保存时会询问新的位置（此处未显示的部分不会保存到那里）。',
-    'closeProjectBody': '你的更改尚未保存。仍要关闭吗？',
+    'closeProjectBody': '关闭前要保存更改吗？',
     'closeProjectVanishedBody':
         '此项目的文件已不在。现在关闭会一并失去只存在于该文件中的画稿。'
-        '使用「另存为」可将当前仍打开的内容写入新文件。',
+        '选择「保存」会将当前仍打开的内容重新写回原位置。',
+    'commonDontSave': '不保存',
     'commonSaveAs': '另存为',
     'saveAsTitle': '另存为',
     'saveProgressRunning': '正在保存…',
@@ -13955,6 +14599,7 @@ enum AppStrings {
     'duplicateProgressRunning': '复制中…',
     'workProgressRunning': '正在处理…',
     'pictureTradeTitle': '交换画稿',
+    'neverSavedOnTheCanvas': '尚未保存过',
     'unsavedAutosaveTitle': '保存你的项目',
     'unsavedAutosaveBody':
         '此项目从未保存过，自动保存没有可写入的位置。选择一个文件后，'
@@ -13987,7 +14632,7 @@ enum AppStrings {
     'menuAction.window-panels': '面板',
     'shortcutAction.window-tool-rail-right': '工具条在右侧',
     'shortcutAction.window-region-on-top': '时间轴区域置顶',
-    'shortcutAction.window-brush-values-on-strip': '画笔数值放在顶部栏',
+    'shortcutAction.window-brush-bar': '画笔栏',
     'shortcutAction.window-rail-tools-only': '工具条只放工具',
     'shortcutAction.window-full-screen': '全屏',
     'shortcutAction.window-region-fold': '折叠 / 展开时间轴区域',
@@ -14186,6 +14831,8 @@ enum AppStrings {
     'saveCelsLostTemplate': '已保存，但有 {count} 张画面未能包含：存放它们的项目文件在项目打开期间被删除了。',
     'saveCelsLostHeading': '相关画面',
     'saveCelsLostGone': '项目中已不存在的画面',
+    'saveCelsUnreadTemplate':
+        '已保存，但有 {count} 张画面无法读取，未包含在内。这些画面保持未保存，下次保存时再次尝试；文件中之前保存的画面保持不变。',
     'saveCelsLostRoomTemplate': '已保存，但有 {count} 张画面未能包含：内存不足时应用移到自己工作文件夹里的那些画面的副本，在项目打开期间被删除了。',
     'saveCelsLostRoomHeading': '应用暂存过的画面',
     'saveFailedTitle': '无法保存',
@@ -14209,7 +14856,7 @@ enum AppStrings {
     'failedCopyVanishOnClose': '程序关闭后失败副本会消失。',
     'failedCopyBackingUp': '正在备份…',
     'closeProjectFailedCopyBody':
-        '此项目未能保存的工作只存在于应用内的失败副本中，程序关闭后失败副本会消失。如需保留，请使用“另存为”，或文件菜单中的“备份失败副本…”。',
+        '此项目未能保存的工作只存在于应用内的失败副本中，程序关闭后失败副本会消失。选择“保存”会再次写入同一文件。如需保留到别处，请先取消，再使用文件菜单中的“另存为”或“备份失败副本…”。',
     'projectFileVanished':
         '此项目的文件已不在原处 — 可能被删除或移动了。若还能从回收站恢复，请现在恢复：已保存过的画面只存在于该文件中。',
     'unreadCelTitle': '无法读取画面',
@@ -14218,8 +14865,17 @@ enum AppStrings {
     'unreadCelLastSavedUnread': '上次保存的画面也无法读取',
     'unreadCelFromHistoryFailed': '无法从历史记录恢复',
     'unreadCelsOnTheCanvasTemplate': '未能读取的画面 {count}',
+    'changedCelsOnTheCanvasTemplate': '数据已改变的画面 {count}',
+    'changedCelTitle': '此画面与保存时不同',
+    'changedCelHeading': '数据已改变的画面',
+    'changedCelWhy': '项目文件中此画面的数据在保存后发生了改变，可能是磁盘故障或复制出错。现按读取到的内容显示，部分可能与保存时不同。',
+    'changedCelAsItIs': '照此使用',
+    'changedCelAsItIsTip': '将现在显示的画面作为此画面使用。下次保存时重新写入，不再提示。',
+    'changedCelResetTip': '将此画面从空白重新开始。现在显示的画面将丢失，此画面的撤销历史也会被切断，且撤销无法恢复。',
+    'changedCelCancelTip': '不做任何更改。提示会保留。',
     'unreadCelFileGone': '存放此画面的项目文件已不存在——已被删除或移动。',
     'unreadCelFileBusy': '存放此画面的项目文件仍在，但重新读取也无法读取。',
+    'unreadCelFileTorn': '项目文件中此画面的数据已损坏，重新读取也无法读取。',
     'unreadCelRoomGone': '内存不足时应用移到自己工作文件夹里的此画面的副本已不存在。',
     'unreadCelRoomBusy': '内存不足时应用移到自己工作文件夹里的此画面的副本仍在，但重新读取也无法读取。',
     'unreadCelMovieGone': '此画面是影片中的一帧，但该影片文件已不存在——已被删除或移动。',
@@ -14241,7 +14897,20 @@ enum AppStrings {
     'unreadCelCancelTip': '不做任何更改。画面保持原样，下次绘制时会重新读取。',
     'unreadCelLeaveOut': '不含此画面导出',
     'unreadCelLeaveOutTip': '不含此画面继续导出，结束后告知缺少的内容。项目中的画面保持不变。',
+    'unreadCelSaveWithout': '不含此画面保存',
+    'unreadCelSaveWithoutTip':
+        '其余内容全部保存，并告知缺少的画面。此画面保持未保存，下次保存时再次尝试；文件中之前保存的画面保持不变。',
+    'unreadCelReadAgainToSave': '不会丢失任何内容。读取成功则带上该画面继续保存；读取失败则窗口保留。',
+    'unreadCelCancelSaveTip': '不写入任何内容。文件保持原样，作品保持未保存。',
     'gpuRefusedNotice': '显卡未能完成操作。刚才的操作可能没有生效。请保存后重新启动程序。',
+    'gpuTooLargeNotice': '效果或画面超出了此显卡一次能绘制的大小，因此未能绘制。调低效果的数值后会重新绘制。',
+    'refusedFrameTitle': '未能绘制一帧',
+    'refusedFrameHeading': '未能绘制的帧',
+    'refusedFrameWhy': '显卡未能绘制此帧。可能是显存不足。',
+    'refusedFrameDrawAgain': '重新绘制',
+    'refusedFrameDrawAgainTip': '不会丢失任何内容。会再次绘制此帧；若仍无法绘制，警告会保留。',
+    'refusedFrameDrawAgainToExport': '不会丢失任何内容。能绘制则带上此帧继续导出；若不能，会再次询问。',
+    'refusedFrameLeaveOutTip': '不含此帧继续导出，结束后告知缺少的内容。在影片中，该位置为空白画面。项目保持不变。',
     'gpuStartedAgainNotice': '显卡已重新启动。您可以继续工作。正在绘制的笔画可能没有生效。',
     'gpuWentUnsaid': '无法确定原因。常见原因是显卡驱动更新、从睡眠中唤醒或驱动程序错误。',
     'gpuWentByMemory': '原因：显存不足。',
@@ -14568,10 +15237,16 @@ enum AppStrings {
     'effectKind.blackAndWhite': '黑色和白色',
     'effectKind.photoFilter': '照片滤镜',
     'effectKind.vibrance': '自然饱和度',
+    'effectKind.tritone': '三色调',
     'effectKind.bulge': '凸出',
+    'effectKind.cornerPin': '边角定位',
+    'effectKind.magnify': '放大',
+    'effectKind.mirror': '镜像',
+    'effectKind.offset': '偏移',
     'effectKind.spherize': '球面化',
     'effectKind.twirl': '旋转扭曲',
     'effectKind.opticsCompensation': '光学补偿',
+    'effectKind.polarCoordinates': '极坐标',
     'effectKind.ripple': '波纹',
     'effectKind.waveWarp': '波形变形',
     'effectKind.changeColor': '更改颜色',
@@ -14590,6 +15265,10 @@ enum AppStrings {
     'effectKind.tint': '色调',
     'effectKind.fill': '填充',
     'effectKind.gradientRamp': '梯度渐变',
+    'effectKind.checkerboard': '棋盘',
+    'effectKind.grid': '网格',
+    'effectKind.circle': '圆形',
+    'effectKind.fourColorGradient': '四色渐变',
     'effectKind.blur': '高斯模糊',
     'effectKind.directionalBlur': '定向模糊',
     'effectKind.radialBlur': '径向模糊',
@@ -14603,10 +15282,17 @@ enum AppStrings {
     'effectKind.emboss': '浮雕',
     'effectKind.findEdges': '查找边缘',
     'effectKind.mosaic': '马赛克',
+    'effectKind.motionTile': '动态拼贴',
     'effectKind.glow': '发光',
     'effectKind.posterize': '色调分离',
     'effectKind.threshold': '阈值',
+    'effectKind.irisWipe': '光圈擦除',
+    'effectKind.linearWipe': '线性擦除',
+    'effectKind.radialWipe': '径向擦除',
+    'effectKind.venetianBlinds': '百叶窗',
     'effectKind.linearColorKey': '线性颜色键',
+    'effectKind.lumaKey': '亮度键',
+    'effectKind.unmult': 'Unmult',
     'effectKind.mask': '蒙版',
     'effectKind.layerColor': '图层颜色',
     'effectKind.celNumber': '赛璐珞编号',
@@ -14624,6 +15310,7 @@ enum AppStrings {
     'effectCategory.perspective': '透视',
     'effectCategory.stylize': '风格化',
     'effectCategory.text': '文本',
+    'effectCategory.transition': '过渡',
     'soundPreset.dialogue': '对白',
     'soundPreset.music': '音乐',
     'soundPreset.soundEffects': '音效',
@@ -14663,6 +15350,14 @@ enum AppStrings {
     'effectParameter.horizontalBlocks': '水平块',
     'effectParameter.verticalBlocks': '垂直块',
     'effectParameter.sharpColors': '锐化颜色',
+    'effectParameter.tileCenter': '拼贴中心',
+    'effectParameter.tileWidth': '拼贴宽度',
+    'effectParameter.tileHeight': '拼贴高度',
+    'effectParameter.tileOutputWidth': '输出宽度',
+    'effectParameter.tileOutputHeight': '输出高度',
+    'effectParameter.tileMirrors': '镜像边缘',
+    'effectParameter.tilePhase': '相位',
+    'effectParameter.tilePhaseAcross': '水平位移',
     'effectParameter.irisShape': '形状',
     'effectParameter.irisRoundness': '圆度',
     'effectParameter.irisAspectRatio': '长宽比',
@@ -14746,10 +15441,28 @@ enum AppStrings {
     'effectParameter.twirlRadius': '旋转扭曲半径',
     'effectParameter.twirlCenter': '旋转扭曲中心',
     'effectParameter.pinAllEdges': '固定所有边缘',
+    'effectParameter.pinUpperLeft': '左上',
+    'effectParameter.pinUpperRight': '右上',
+    'effectParameter.pinLowerLeft': '左下',
+    'effectParameter.pinLowerRight': '右下',
+    'effectParameter.magnifyShape': '形状',
+    'effectParameter.magnifyCenter': '中心',
+    'effectParameter.magnification': '放大率',
+    'effectParameter.magnifyLink': '链接',
+    'effectParameter.magnifySize': '大小',
+    'effectParameter.magnifyFeather': '羽化',
+    'effectParameter.magnifyOpacity': '不透明度',
+    'effectParameter.magnifyBlend': '混合模式',
+    'effectParameter.mirrorCenter': '反射中心',
+    'effectParameter.mirrorAngle': '反射角度',
+    'effectParameter.shiftCenterTo': '将中心转换为',
+    'effectParameter.offsetBlend': '与原始图像混合',
     'effectParameter.fieldOfView': '视场 (FOV)',
     'effectParameter.reverseLensDistortion': '反转镜头扭曲',
     'effectParameter.fovOrientation': 'FOV 方向',
     'effectParameter.viewCenter': '视图中心',
+    'effectParameter.polarInterpolation': '插值',
+    'effectParameter.polarConversion': '转换类型',
     'effectParameter.rippleRadius': '半径',
     'effectParameter.rippleCenter': '波纹中心',
     'effectParameter.rippleConversion': '转换类型',
@@ -14798,6 +15511,50 @@ enum AppStrings {
     'effectParameter.colorToLeave': '要保留的颜色',
     'effectParameter.leaveTolerance': '容差',
     'effectParameter.edgeSoftness': '边缘柔和度',
+    'effectParameter.toneHighlights': '高光',
+    'effectParameter.toneMidtones': '中间调',
+    'effectParameter.toneShadows': '阴影',
+    'effectParameter.toneBlend': '与原始图像混合',
+    'effectParameter.lumaKeyType': '键控类型',
+    'effectParameter.lumaThreshold': '阈值',
+    'effectParameter.lumaTolerance': '容差',
+    'effectParameter.lumaThin': '薄化边缘',
+    'effectParameter.lumaFeather': '羽化边缘',
+    'effectParameter.unmultLifts': '移除颜色遮罩',
+    'effectParameter.patternAnchor': '锚点',
+    'effectParameter.patternSizeFrom': '大小依据',
+    'effectParameter.patternCorner': '边角',
+    'effectParameter.patternWidth': '宽度',
+    'effectParameter.patternHeight': '高度',
+    'effectParameter.patternFeatherWidth': '羽化宽度',
+    'effectParameter.patternFeatherHeight': '羽化高度',
+    'effectParameter.patternColor': '颜色',
+    'effectParameter.patternOpacity': '不透明度',
+    'effectParameter.patternBlend': '混合模式',
+    'effectParameter.gridBorder': '边界',
+    'effectParameter.gridInverted': '反转网格',
+    'effectParameter.circleCenter': '中心',
+    'effectParameter.circleRadius': '半径',
+    'effectParameter.circleEdge': '边缘',
+    'effectParameter.circleEdgeRadius': '边缘半径',
+    'effectParameter.circleThickness': '厚度',
+    'effectParameter.circleFeatherOuter': '羽化外侧边缘',
+    'effectParameter.circleFeatherInner': '羽化内侧边缘',
+    'effectParameter.circleInverted': '反转圆形',
+    'effectParameter.fourPoint1': '点 1',
+    'effectParameter.fourColor1': '颜色 1',
+    'effectParameter.fourPoint2': '点 2',
+    'effectParameter.fourColor2': '颜色 2',
+    'effectParameter.fourPoint3': '点 3',
+    'effectParameter.fourColor3': '颜色 3',
+    'effectParameter.fourPoint4': '点 4',
+    'effectParameter.fourColor4': '颜色 4',
+    'effectParameter.fourBlend': '混合',
+    'effectParameter.fourJitter': '抖动',
+    'effectParameter.unmultSoftness': '柔和度',
+    'effectParameter.unmultWhite': '白色阶',
+    'effectParameter.unmultBlack': '黑色阶',
+    'effectParameter.unmultGround': '背景颜色',
     'effectParameter.mapBlackTo': '将黑色映射到',
     'effectParameter.mapWhiteTo': '将白色映射到',
     'effectParameter.amountToTint': '着色数量',
@@ -14848,6 +15605,21 @@ enum AppStrings {
     'effectParameter.glowDimensions': '发光维度',
     'effectParameter.posterizeLevel': '级别',
     'effectParameter.thresholdLevel': '级别',
+    'effectParameter.irisCenter': '光圈中心',
+    'effectParameter.irisPoints': '点光圈',
+    'effectParameter.irisOuter': '外径',
+    'effectParameter.irisUsesInner': '使用内径',
+    'effectParameter.irisInner': '内径',
+    'effectParameter.irisTurn': '旋转',
+    'effectParameter.irisFeather': '羽化',
+    'effectParameter.wipeCompletion': '过渡完成',
+    'effectParameter.wipeAngle': '擦除角度',
+    'effectParameter.wipeFeather': '羽化',
+    'effectParameter.wipeStart': '起始角度',
+    'effectParameter.wipeCenter': '擦除中心',
+    'effectParameter.wipeWay': '擦除',
+    'effectParameter.blindsDirection': '方向',
+    'effectParameter.blindsWidth': '宽度',
     'effectParameter.shadowRedBalance': '阴影红色平衡',
     'effectParameter.shadowGreenBalance': '阴影绿色平衡',
     'effectParameter.shadowBlueBalance': '阴影蓝色平衡',
@@ -14943,6 +15715,28 @@ enum AppStrings {
     'effectChoice.uncircle': '非圆形',
     'effectChoice.noise': '杂色',
     'effectChoice.smoothNoise': '平滑杂色',
+    'effectChoice.clockwise': '顺时针',
+    'effectChoice.keyOutBrighter': '抠出较亮区域',
+    'effectChoice.keyOutDarker': '抠出较暗区域',
+    'effectChoice.keyOutSimilar': '抠出亮度相似的区域',
+    'effectChoice.keyOutDissimilar': '抠出亮度不同的区域',
+    'effectChoice.offWhite': '白色',
+    'effectChoice.cornerPoint': '边角点',
+    'effectChoice.widthSlider': '宽度滑块',
+    'effectChoice.widthAndHeightSliders': '宽度和高度滑块',
+    'effectChoice.edgeRadius': '边缘半径',
+    'effectChoice.edgeThickness': '厚度',
+    'effectChoice.edgeThicknessByRadius': '厚度 * 半径',
+    'effectChoice.edgeFeatherByRadius': '厚度和羽化 * 半径',
+    'effectChoice.magnifyCircle': '圆形',
+    'effectChoice.magnifySquare': '正方形',
+    'effectChoice.linkSize': '大小至放大率',
+    'effectChoice.linkSizeAndFeather': '大小和羽化至放大率',
+    'effectChoice.rectToPolar': '矩形到极线',
+    'effectChoice.polarToRect': '极线到矩形',
+    'effectChoice.offBlack': '黑色',
+    'effectChoice.counterclockwise': '逆时针',
+    'effectChoice.both': '两者兼有',
     'effectChoice.allEdges': '全部边缘',
     'effectChoice.center': '居中',
     'effectChoice.leftEdge': '左侧边缘',
@@ -15309,6 +16103,9 @@ enum AppStrings {
     'noticeExportNoPicture': '此赛璐珞没有已开启的画',
     'noticeExportNotPlaced': '此画未放在时间轴上',
     'noticeExportSameName': '同名的行已导出此画',
+    'exShare': '分享',
+    'noticeShareDidNotOpen': '未能打开分享窗口',
+    'noticeShareTooMany': '文件过多，无法一次交给分享窗口',
     'exDigits': '位数',
     'exApplyLayerFx': '图层 FX',
     'exMuxSeMix': '将 SE 混音封装进视频',
@@ -15377,6 +16174,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}：无法读取该画面——{detail}',
     'importWarning.fileUnreadable': '{file}：无法读取文件——{detail}',
     'importWarning.celLeftOutUnread': '{place}：未能读取，已略去',
+    'importWarning.frameLeftOutRefused': '{place}：显卡未能绘制，已略去',
     'importWarning.psdBitDepth': '{depth} 位文档已降为 8 位。',
     'importWarning.psdVectorMask': '{name}：已忽略矢量蒙版。',
     'importWarning.psdComposite': '合成图像使用压缩方式 {compression}——已跳过。',
@@ -15791,6 +16589,7 @@ enum AppStrings {
     'brGroupTip': '笔尖',
     'brGroupMixing': '混色',
     'brGroupScattering': '散布',
+    'brGroupDual': '双重画笔',
     'brGroupTexture': '纹理',
     'brGroupCorrection': '修正',
     'brGroupInAndOut': '入笔和收笔',
@@ -15801,6 +16600,7 @@ enum AppStrings {
     'shortcutAction.frame-auto-create': '自动创建帧',
     'brBlend': '混合',
     'brBlendMode': '画笔混合模式',
+    'toolBlend': '混合模式',
     'brEditGroup': '编辑分组',
     'brFolderIcon': '文件夹图标',
     'brFolderName': '文件夹名称',
@@ -16206,6 +17006,8 @@ enum AppStrings {
     'tlCut': '镜头',
     'tlLayer': '图层',
     'tlFrame': '帧',
+    'tlEdit': '编辑',
+    'tlEditCommands': '编辑命令',
     'tlKey': '关键帧',
     'shortcutAction.frame-select-row-span': '选择整行',
     'linkWindowUnlink': '取消链接',
@@ -16292,6 +17094,7 @@ enum AppStrings {
     'colorModeLabel': '外观',
     'colorModeDark': '深色',
     'colorModeLight': '浅色',
+    'stripGroundLabel': '工具条背景',
     'unnamedMarkLabel': '无名块的标记',
     'tlLayerMarkNone': '无标记',
     'tlLayerMarkSource': '素材',
@@ -16620,9 +17423,10 @@ enum AppStrings {
         '此專案為格式 {saved}，無法開啟（此 Anicel 從格式 {oldest} 起才能開啟）。',
     'openedNewerFormat':
         '此專案由較新版本的 Anicel 儲存。此版本不認得的部分可能不會顯示。為保護原檔案，儲存時會詢問新的位置（此處未顯示的部分不會儲存到那裡）。',
-    'closeProjectBody': '您的變更尚未儲存。仍要關閉嗎？',
+    'closeProjectBody': '關閉前要儲存變更嗎？',
     'closeProjectVanishedBody':
-        '此專案的檔案已經不在。現在關閉會一併失去只存在於該檔案中的畫稿。使用「另存新檔」可將目前仍開啟的內容寫入新檔案。',
+        '此專案的檔案已經不在。現在關閉會一併失去只存在於該檔案中的畫稿。選擇「儲存」會將目前仍開啟的內容重新寫回原位置。',
+    'commonDontSave': '不儲存',
     'commonSaveAs': '另存新檔',
     'saveAsTitle': '另存新檔',
     'saveProgressRunning': '正在儲存…',
@@ -16643,6 +17447,7 @@ enum AppStrings {
     'duplicateProgressRunning': '複製中…',
     'workProgressRunning': '正在處理…',
     'pictureTradeTitle': '交換畫稿',
+    'neverSavedOnTheCanvas': '尚未儲存過',
     'unsavedAutosaveTitle': '儲存您的專案',
     'unsavedAutosaveBody': '此專案從未儲存過，自動儲存沒有可寫入的位置。選擇檔案後，自動儲存就會開始守護它。',
     'commonNotNow': '暫不',
@@ -16673,7 +17478,7 @@ enum AppStrings {
     'menuAction.window-panels': '面板',
     'shortcutAction.window-tool-rail-right': '工具列在右側',
     'shortcutAction.window-region-on-top': '時間軸區域置頂',
-    'shortcutAction.window-brush-values-on-strip': '筆刷數值放在頂部欄',
+    'shortcutAction.window-brush-bar': '筆刷列',
     'shortcutAction.window-rail-tools-only': '工具列只放工具',
     'shortcutAction.window-full-screen': '全螢幕',
     'shortcutAction.window-region-fold': '折疊 / 展開時間軸區域',
@@ -16846,6 +17651,8 @@ enum AppStrings {
     'saveCelsLostTemplate': '已儲存，但有 {count} 張畫面未能包含：存放它們的專案檔案在專案開啟期間被刪除了。',
     'saveCelsLostHeading': '相關畫面',
     'saveCelsLostGone': '專案中已不存在的畫面',
+    'saveCelsUnreadTemplate':
+        '已儲存，但有 {count} 張畫面無法讀取，未包含在內。這些畫面保持未儲存，下次儲存時再次嘗試；檔案中之前儲存的畫面保持不變。',
     'saveCelsLostRoomTemplate':
         '已儲存，但有 {count} 張畫面未能包含：記憶體不足時應用程式移到自己工作資料夾裡的那些畫面的副本，在專案開啟期間被刪除了。',
     'saveCelsLostRoomHeading': '應用程式暫存過的畫面',
@@ -16870,7 +17677,7 @@ enum AppStrings {
     'failedCopyVanishOnClose': '程式關閉後失敗副本會消失。',
     'failedCopyBackingUp': '正在備份…',
     'closeProjectFailedCopyBody':
-        '此專案未能儲存的工作只存在於應用程式內的失敗副本中，程式關閉後失敗副本會消失。如需保留，請使用「另存新檔」，或檔案選單中的「備份失敗副本…」。',
+        '此專案未能儲存的工作只存在於應用程式內的失敗副本中，程式關閉後失敗副本會消失。選擇「儲存」會再次寫入同一檔案。如需保留到別處，請先取消，再使用檔案選單中的「另存新檔」或「備份失敗副本…」。',
     'projectFileVanished':
         '此專案的檔案已不在原處 — 可能被刪除或移動了。若還能從資源回收筒還原，請現在還原：已儲存過的畫面只存在於該檔案中。',
     'unreadCelTitle': '無法讀取畫面',
@@ -16879,8 +17686,17 @@ enum AppStrings {
     'unreadCelLastSavedUnread': '上次儲存的畫面也無法讀取',
     'unreadCelFromHistoryFailed': '無法從歷史記錄恢復',
     'unreadCelsOnTheCanvasTemplate': '未能讀取的畫面 {count}',
+    'changedCelsOnTheCanvasTemplate': '資料已改變的畫面 {count}',
+    'changedCelTitle': '此畫面與儲存時不同',
+    'changedCelHeading': '資料已改變的畫面',
+    'changedCelWhy': '專案檔案中此畫面的資料在儲存後發生了改變，可能是磁碟故障或複製出錯。現按讀取到的內容顯示，部分可能與儲存時不同。',
+    'changedCelAsItIs': '照此使用',
+    'changedCelAsItIsTip': '將現在顯示的畫面作為此畫面使用。下次儲存時重新寫入，不再提示。',
+    'changedCelResetTip': '將此畫面從空白重新開始。現在顯示的畫面將遺失，此畫面的復原歷史也會被切斷，且復原無法恢復。',
+    'changedCelCancelTip': '不做任何變更。提示會保留。',
     'unreadCelFileGone': '存放此畫面的專案檔案已不存在——已被刪除或移動。',
     'unreadCelFileBusy': '存放此畫面的專案檔案仍在，但重新讀取也無法讀取。',
+    'unreadCelFileTorn': '專案檔案中此畫面的資料已損毀，重新讀取也無法讀取。',
     'unreadCelRoomGone': '記憶體不足時應用程式移到自己工作資料夾裡的此畫面的副本已不存在。',
     'unreadCelRoomBusy': '記憶體不足時應用程式移到自己工作資料夾裡的此畫面的副本仍在，但重新讀取也無法讀取。',
     'unreadCelMovieGone': '此畫面是影片中的一格，但該影片檔案已不存在 — 已被刪除或移動。',
@@ -16902,7 +17718,20 @@ enum AppStrings {
     'unreadCelCancelTip': '不做任何變更。畫面保持原樣，下次繪製時會重新讀取。',
     'unreadCelLeaveOut': '不含此畫面匯出',
     'unreadCelLeaveOutTip': '不含此畫面繼續匯出，結束後告知缺少的內容。專案中的畫面保持不變。',
+    'unreadCelSaveWithout': '不含此畫面儲存',
+    'unreadCelSaveWithoutTip':
+        '其餘內容全部儲存，並告知缺少的畫面。此畫面保持未儲存，下次儲存時再次嘗試；檔案中之前儲存的畫面保持不變。',
+    'unreadCelReadAgainToSave': '不會遺失任何內容。讀取成功則帶上該畫面繼續儲存；讀取失敗則視窗保留。',
+    'unreadCelCancelSaveTip': '不寫入任何內容。檔案保持原樣，作品保持未儲存。',
     'gpuRefusedNotice': '顯示卡未能完成操作。剛才的操作可能沒有生效。請儲存後重新啟動程式。',
+    'gpuTooLargeNotice': '效果或畫面超出了此顯示卡一次能繪製的大小，因此未能繪製。調低效果的數值後會重新繪製。',
+    'refusedFrameTitle': '未能繪製影格',
+    'refusedFrameHeading': '未能繪製的影格',
+    'refusedFrameWhy': '顯示卡未能繪製此影格。可能是顯示記憶體不足。',
+    'refusedFrameDrawAgain': '重新繪製',
+    'refusedFrameDrawAgainTip': '不會遺失任何內容。會再次繪製此影格；若仍無法繪製，警告會保留。',
+    'refusedFrameDrawAgainToExport': '不會遺失任何內容。能繪製則帶上此影格繼續匯出；若不能，會再次詢問。',
+    'refusedFrameLeaveOutTip': '不含此影格繼續匯出，結束後告知缺少的內容。在影片中，該位置為空白畫面。專案保持不變。',
     'gpuStartedAgainNotice': '顯示卡已重新啟動。您可以繼續工作。正在繪製的筆畫可能沒有生效。',
     'gpuWentUnsaid': '無法確定原因。常見原因是顯示卡驅動程式更新、從睡眠中喚醒或驅動程式錯誤。',
     'gpuWentByMemory': '原因：顯示記憶體不足。',
@@ -17229,10 +18058,16 @@ enum AppStrings {
     'effectKind.blackAndWhite': '黑白',
     'effectKind.photoFilter': '相片濾鏡',
     'effectKind.vibrance': '自然飽和度',
+    'effectKind.tritone': '三色調',
     'effectKind.bulge': '凸出',
+    'effectKind.cornerPin': '邊角定位',
+    'effectKind.magnify': '放大',
+    'effectKind.mirror': '鏡像',
+    'effectKind.offset': '位移',
     'effectKind.spherize': '球面化',
     'effectKind.twirl': '旋轉扭曲',
     'effectKind.opticsCompensation': '光學補償',
+    'effectKind.polarCoordinates': '極座標',
     'effectKind.ripple': '波紋',
     'effectKind.waveWarp': '波形變形',
     'effectKind.changeColor': '變更顏色',
@@ -17251,6 +18086,10 @@ enum AppStrings {
     'effectKind.tint': '色調',
     'effectKind.fill': '填充',
     'effectKind.gradientRamp': '漸層',
+    'effectKind.checkerboard': '棋盤',
+    'effectKind.grid': '格線',
+    'effectKind.circle': '圓形',
+    'effectKind.fourColorGradient': '四色漸層',
     'effectKind.blur': '高斯模糊',
     'effectKind.directionalBlur': '方向性模糊',
     'effectKind.radialBlur': '放射狀模糊',
@@ -17264,10 +18103,17 @@ enum AppStrings {
     'effectKind.emboss': '浮雕',
     'effectKind.findEdges': '尋找邊緣',
     'effectKind.mosaic': '馬賽克',
+    'effectKind.motionTile': '動態拼貼',
     'effectKind.glow': '光暈',
     'effectKind.posterize': '色調分離',
     'effectKind.threshold': '臨界值',
+    'effectKind.irisWipe': '光圈擦除',
+    'effectKind.linearWipe': '線性擦除',
+    'effectKind.radialWipe': '放射狀擦除',
+    'effectKind.venetianBlinds': '百葉窗',
     'effectKind.linearColorKey': '線性色鍵',
+    'effectKind.lumaKey': '亮度鍵',
+    'effectKind.unmult': 'Unmult',
     'effectKind.mask': '遮罩',
     'effectKind.layerColor': '圖層顏色',
     'effectKind.celNumber': '賽璐珞編號',
@@ -17285,6 +18131,7 @@ enum AppStrings {
     'effectCategory.perspective': '透視',
     'effectCategory.stylize': '風格化',
     'effectCategory.text': '文字',
+    'effectCategory.transition': '轉場',
     'soundPreset.dialogue': '對白',
     'soundPreset.music': '音樂',
     'soundPreset.soundEffects': '音效',
@@ -17322,6 +18169,14 @@ enum AppStrings {
     'effectParameter.horizontalBlocks': '水平區塊',
     'effectParameter.verticalBlocks': '垂直區塊',
     'effectParameter.sharpColors': '銳利化顏色',
+    'effectParameter.tileCenter': '拼貼中心',
+    'effectParameter.tileWidth': '拼貼寬度',
+    'effectParameter.tileHeight': '拼貼高度',
+    'effectParameter.tileOutputWidth': '輸出寬度',
+    'effectParameter.tileOutputHeight': '輸出高度',
+    'effectParameter.tileMirrors': '鏡像邊緣',
+    'effectParameter.tilePhase': '相位',
+    'effectParameter.tilePhaseAcross': '水平位移',
     'effectParameter.irisShape': '形狀',
     'effectParameter.irisRoundness': '圓度',
     'effectParameter.irisAspectRatio': '長寬比',
@@ -17405,10 +18260,28 @@ enum AppStrings {
     'effectParameter.twirlRadius': '旋轉扭曲半徑',
     'effectParameter.twirlCenter': '旋轉扭曲中心',
     'effectParameter.pinAllEdges': '固定所有邊緣',
+    'effectParameter.pinUpperLeft': '左上',
+    'effectParameter.pinUpperRight': '右上',
+    'effectParameter.pinLowerLeft': '左下',
+    'effectParameter.pinLowerRight': '右下',
+    'effectParameter.magnifyShape': '形狀',
+    'effectParameter.magnifyCenter': '中心',
+    'effectParameter.magnification': '放大率',
+    'effectParameter.magnifyLink': '連結',
+    'effectParameter.magnifySize': '大小',
+    'effectParameter.magnifyFeather': '羽化',
+    'effectParameter.magnifyOpacity': '不透明度',
+    'effectParameter.magnifyBlend': '混合模式',
+    'effectParameter.mirrorCenter': '反射中心',
+    'effectParameter.mirrorAngle': '反射角度',
+    'effectParameter.shiftCenterTo': '將中心轉換為',
+    'effectParameter.offsetBlend': '與原始影像混合',
     'effectParameter.fieldOfView': '視野 (FOV)',
     'effectParameter.reverseLensDistortion': '反轉鏡頭扭曲',
     'effectParameter.fovOrientation': 'FOV 方向',
     'effectParameter.viewCenter': '檢視中心',
+    'effectParameter.polarInterpolation': '內插',
+    'effectParameter.polarConversion': '轉換類型',
     'effectParameter.rippleRadius': '半徑',
     'effectParameter.rippleCenter': '波紋中心',
     'effectParameter.rippleConversion': '轉換類型',
@@ -17457,6 +18330,50 @@ enum AppStrings {
     'effectParameter.colorToLeave': '要保留的顏色',
     'effectParameter.leaveTolerance': '容許度',
     'effectParameter.edgeSoftness': '邊緣柔和度',
+    'effectParameter.toneHighlights': '亮部',
+    'effectParameter.toneMidtones': '中間調',
+    'effectParameter.toneShadows': '陰影',
+    'effectParameter.toneBlend': '與原始影像混合',
+    'effectParameter.lumaKeyType': '鍵控類型',
+    'effectParameter.lumaThreshold': '臨界值',
+    'effectParameter.lumaTolerance': '容許度',
+    'effectParameter.lumaThin': '薄化邊緣',
+    'effectParameter.lumaFeather': '羽化邊緣',
+    'effectParameter.unmultLifts': '移除顏色遮罩',
+    'effectParameter.patternAnchor': '錨點',
+    'effectParameter.patternSizeFrom': '大小依據',
+    'effectParameter.patternCorner': '邊角',
+    'effectParameter.patternWidth': '寬度',
+    'effectParameter.patternHeight': '高度',
+    'effectParameter.patternFeatherWidth': '羽化寬度',
+    'effectParameter.patternFeatherHeight': '羽化高度',
+    'effectParameter.patternColor': '顏色',
+    'effectParameter.patternOpacity': '不透明度',
+    'effectParameter.patternBlend': '混合模式',
+    'effectParameter.gridBorder': '邊界',
+    'effectParameter.gridInverted': '反轉格線',
+    'effectParameter.circleCenter': '中心',
+    'effectParameter.circleRadius': '半徑',
+    'effectParameter.circleEdge': '邊緣',
+    'effectParameter.circleEdgeRadius': '邊緣半徑',
+    'effectParameter.circleThickness': '厚度',
+    'effectParameter.circleFeatherOuter': '羽化外側邊緣',
+    'effectParameter.circleFeatherInner': '羽化內側邊緣',
+    'effectParameter.circleInverted': '反轉圓形',
+    'effectParameter.fourPoint1': '點 1',
+    'effectParameter.fourColor1': '顏色 1',
+    'effectParameter.fourPoint2': '點 2',
+    'effectParameter.fourColor2': '顏色 2',
+    'effectParameter.fourPoint3': '點 3',
+    'effectParameter.fourColor3': '顏色 3',
+    'effectParameter.fourPoint4': '點 4',
+    'effectParameter.fourColor4': '顏色 4',
+    'effectParameter.fourBlend': '混合',
+    'effectParameter.fourJitter': '抖動',
+    'effectParameter.unmultSoftness': '柔和度',
+    'effectParameter.unmultWhite': '白色階',
+    'effectParameter.unmultBlack': '黑色階',
+    'effectParameter.unmultGround': '背景顏色',
     'effectParameter.mapBlackTo': '將黑色對應至',
     'effectParameter.mapWhiteTo': '將白色對應至',
     'effectParameter.amountToTint': '著色數量',
@@ -17507,6 +18424,21 @@ enum AppStrings {
     'effectParameter.glowDimensions': '光暈方向',
     'effectParameter.posterizeLevel': '色階',
     'effectParameter.thresholdLevel': '色階',
+    'effectParameter.irisCenter': '光圈中心',
+    'effectParameter.irisPoints': '光圈點',
+    'effectParameter.irisOuter': '外徑',
+    'effectParameter.irisUsesInner': '使用內徑',
+    'effectParameter.irisInner': '內徑',
+    'effectParameter.irisTurn': '旋轉',
+    'effectParameter.irisFeather': '羽化',
+    'effectParameter.wipeCompletion': '轉場完成',
+    'effectParameter.wipeAngle': '擦除角度',
+    'effectParameter.wipeFeather': '羽化',
+    'effectParameter.wipeStart': '起始角度',
+    'effectParameter.wipeCenter': '擦除中心',
+    'effectParameter.wipeWay': '擦除',
+    'effectParameter.blindsDirection': '方向',
+    'effectParameter.blindsWidth': '寬度',
     'effectParameter.shadowRedBalance': '陰影紅色平衡',
     'effectParameter.shadowGreenBalance': '陰影綠色平衡',
     'effectParameter.shadowBlueBalance': '陰影藍色平衡',
@@ -17602,6 +18534,28 @@ enum AppStrings {
     'effectChoice.uncircle': '非圓形',
     'effectChoice.noise': '雜色',
     'effectChoice.smoothNoise': '平滑雜色',
+    'effectChoice.clockwise': '順時針',
+    'effectChoice.keyOutBrighter': '去除較亮的區域',
+    'effectChoice.keyOutDarker': '去除較暗的區域',
+    'effectChoice.keyOutSimilar': '去除亮度相似的區域',
+    'effectChoice.keyOutDissimilar': '去除亮度不同的區域',
+    'effectChoice.offWhite': '白色',
+    'effectChoice.cornerPoint': '邊角點',
+    'effectChoice.widthSlider': '寬度滑桿',
+    'effectChoice.widthAndHeightSliders': '寬度和高度滑桿',
+    'effectChoice.edgeRadius': '邊緣半徑',
+    'effectChoice.edgeThickness': '厚度',
+    'effectChoice.edgeThicknessByRadius': '厚度 * 半徑',
+    'effectChoice.edgeFeatherByRadius': '厚度和羽化 * 半徑',
+    'effectChoice.magnifyCircle': '圓形',
+    'effectChoice.magnifySquare': '正方形',
+    'effectChoice.linkSize': '大小至放大率',
+    'effectChoice.linkSizeAndFeather': '大小和羽化至放大率',
+    'effectChoice.rectToPolar': '矩形到極線',
+    'effectChoice.polarToRect': '極線到矩形',
+    'effectChoice.offBlack': '黑色',
+    'effectChoice.counterclockwise': '逆時針',
+    'effectChoice.both': '兩者',
     'effectChoice.allEdges': '全部邊緣',
     'effectChoice.center': '置中',
     'effectChoice.leftEdge': '左側邊緣',
@@ -17964,6 +18918,9 @@ enum AppStrings {
     'noticeExportNoPicture': '此賽璐珞沒有已開啟的畫',
     'noticeExportNotPlaced': '此畫未放在時間軸上',
     'noticeExportSameName': '同名的列已匯出此畫',
+    'exShare': '分享',
+    'noticeShareDidNotOpen': '未能開啟分享視窗',
+    'noticeShareTooMany': '檔案過多，無法一次交給分享視窗',
     'exDigits': '位數',
     'exApplyLayerFx': '圖層 FX',
     'exMuxSeMix': '將 SE 混音封裝進影片',
@@ -18027,6 +18984,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}：無法讀取該畫面——{detail}',
     'importWarning.fileUnreadable': '{file}：無法讀取檔案——{detail}',
     'importWarning.celLeftOutUnread': '{place}：未能讀取，已略過',
+    'importWarning.frameLeftOutRefused': '{place}：顯示卡未能繪製，已略過',
     'importWarning.psdBitDepth': '{depth} 位元文件已降為 8 位元。',
     'importWarning.psdVectorMask': '{name}：已忽略向量遮罩。',
     'importWarning.psdComposite': '合成影像使用壓縮方式 {compression}——已略過。',
@@ -18441,6 +19399,7 @@ enum AppStrings {
     'brGroupTip': '筆尖',
     'brGroupMixing': '混色',
     'brGroupScattering': '散佈',
+    'brGroupDual': '雙重筆刷',
     'brGroupTexture': '紋理',
     'brGroupCorrection': '修正',
     'brGroupInAndOut': '起筆和收筆',
@@ -18451,6 +19410,7 @@ enum AppStrings {
     'shortcutAction.frame-auto-create': '自動建立影格',
     'brBlend': '混合',
     'brBlendMode': '筆刷混合模式',
+    'toolBlend': '混合模式',
     'brEditGroup': '編輯群組',
     'brFolderIcon': '資料夾圖示',
     'brFolderName': '資料夾名稱',
@@ -18851,6 +19811,8 @@ enum AppStrings {
     'tlCut': '鏡頭',
     'tlLayer': '圖層',
     'tlFrame': '影格',
+    'tlEdit': '編輯',
+    'tlEditCommands': '編輯指令',
     'tlKey': '關鍵影格',
     'shortcutAction.frame-select-row-span': '選取整列',
     'linkWindowUnlink': '取消連結',
@@ -18937,6 +19899,7 @@ enum AppStrings {
     'colorModeLabel': '外觀',
     'colorModeDark': '深色',
     'colorModeLight': '淺色',
+    'stripGroundLabel': '工具列背景',
     'unnamedMarkLabel': '無名區塊的標記',
     'tlLayerMarkNone': '無標記',
     'tlLayerMarkSource': '素材',

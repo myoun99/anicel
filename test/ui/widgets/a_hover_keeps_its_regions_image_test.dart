@@ -6,7 +6,6 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
-import 'package:anicel/src/ui/widgets/live_sheet.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
@@ -52,12 +51,7 @@ void main() {
             child: SizedBox(
               width: ToolsPanel.dockWidth,
               height: 800,
-              child: StillRaster(
-                debugLabel: 'strip',
-                child: LiveSheet(
-                  child: ToolsPanel(tool: CanvasTool.brush, onPress: (_) {}),
-                ),
-              ),
+              child: ToolsPanel(tool: CanvasTool.brush, onPress: (_) {}),
             ),
           ),
         ),

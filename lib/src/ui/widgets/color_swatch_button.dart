@@ -18,6 +18,7 @@ import 'field_slider.dart';
 import 'icon_button_box.dart' show AppIconButtonSize, resetWearsAccent;
 import 'pill_strip.dart' show TogglePill;
 import 'rail_glyph_button.dart' show RailPlateButton;
+import 'swatch_dot.dart';
 import '../repaint_props.dart';
 
 /// The ONE color-picking control (R28 #9): a round swatch that opens the
@@ -145,13 +146,13 @@ class ColorSwatchButton extends StatelessWidget {
       // The app's superellipse, round as the swatch (no circular corner —
       // `app_shapes_coverage_test`).
       shape: AppShapes.container(diameter / 2),
-      child: SizedBox(
-        width: diameter,
-        height: diameter,
-        child: CustomPaint(
-          painter: _SwatchPainter(color: none ? null : color, mixed: mixed),
+      child: switch (none || mixed ? null : color) {
+        final shown? => SwatchDot(Color(shown), extent: diameter),
+        null => SizedBox.square(
+          dimension: diameter,
+          child: CustomPaint(painter: _NoOneColourPainter(mixed: mixed)),
         ),
-      ),
+      },
     ),
   );
 
@@ -170,16 +171,14 @@ class ColorSwatchButton extends StatelessWidget {
   );
 }
 
-/// The swatch face: the colour, the 「없음」 diagonal, or the dash of
-/// several colours at once.
+/// The swatch's face where it has no one colour to show ([SwatchDot]): the
+/// 「없음」 diagonal, or the dash of several colours at once, in a ring.
 ///
 /// ⛔A slash rather than an empty circle. Absence and 「a very dark colour」
 /// are one glyph apart on this app's surfaces, and the box colour's default
 /// is dark — an unfilled circle would have read as 「#202020」 to the eye.
-class _SwatchPainter extends CustomPainter with RepaintOnProps {
-  const _SwatchPainter({required this.color, this.mixed = false});
-
-  final int? color;
+class _NoOneColourPainter extends CustomPainter with RepaintOnProps {
+  const _NoOneColourPainter({required this.mixed});
 
   /// Several colours at once: the face shows none of them.
   final bool mixed;
@@ -188,20 +187,11 @@ class _SwatchPainter extends CustomPainter with RepaintOnProps {
   void paint(Canvas canvas, Size size) {
     final centre = size.center(Offset.zero);
     final radius = size.shortestSide / 2;
-    final shown = mixed ? null : color;
-    final fill = Paint()..style = PaintingStyle.fill;
-    if (shown != null) {
-      fill.color = Color(shown);
-      canvas.drawCircle(centre, radius, fill);
-    }
     final edge = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
       ..color = AppColors.hairline;
     canvas.drawCircle(centre, radius - 0.5, edge);
-    if (shown != null) {
-      return;
-    }
     final inset = radius * 0.7071; // cos 45°, so the ends meet the circle
     final mark = edge..color = AppColors.textDim;
     if (mixed) {
@@ -222,7 +212,7 @@ class _SwatchPainter extends CustomPainter with RepaintOnProps {
   }
 
   @override
-  Object get props => (color, mixed);
+  Object get props => mixed;
 }
 
 /// Opens the shared color picker anchored to [anchorContext]'s widget.

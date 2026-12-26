@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/stage_planes.dart';
+import 'package:anicel/src/ui/canvas/paper_background.dart'
+    show absentPlaneDark, absentPlaneLight;
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/an_app_on_the_glass.dart';
@@ -42,6 +44,9 @@ void main() {
 
   for (final ratio in const [1.0, 1.5]) {
     testWidgets('at a ratio of $ratio', (tester) async {
+      // The shade the app lays past the camera's frame.
+      late int shade;
+
       /// The window at each step of the way, by its name.
       Future<Map<String, ({Shot shot, Set<int> halfClear})>> photos({
         required bool beneath,
@@ -83,6 +88,8 @@ void main() {
           taken['$said, landed'] = await app.photo();
         }
 
+        final dim = app.session.cameraViewMode.dim.value;
+        shade = (dim * 255).round() << 24;
         final planes = app.session.projectSettings;
         for (final MapEntry(key: said, value: stage) in stages.entries) {
           planes
@@ -132,6 +139,36 @@ void main() {
       }
       expect(other, isEmpty);
 
+      // And by what the stage is set to, for the two could be off alike: a
+      // floor past the pasteboard as it was set, and one seen through the
+      // pasteboard as the two make it — in hand and landed.
+      const backdrop = 0xFFC87832;
+      int through(int floor) => _over(0x6626323A, floor);
+      for (final when in const ['a stroke in hand', 'landed']) {
+        for (final (said, colour) in [
+          ('a dark one', 0xFF141517),
+          ('a light one', 0xFFEDE6D8),
+          ('a strong one', 0xFF1E8C46),
+          ('none', absentPlaneLight),
+          ('none', absentPlaneDark),
+          ('a pasteboard seen through, on a colour', backdrop),
+          ('a pasteboard seen through, on a colour', through(backdrop)),
+          ('a pasteboard seen through, on none', through(absentPlaneLight)),
+          ('a pasteboard seen through, on none', through(absentPlaneDark)),
+        ]) {
+          for (final (way, taken) in [
+            ('in the app', inTheApp),
+            ('beneath', beneath),
+          ]) {
+            expect(
+              _pixelsOf(taken['$said, $when']!.shot, _over(shade, colour)),
+              greaterThan(100000),
+              reason: '$said, $when, $way: ${colour.toRadixString(16)}',
+            );
+          }
+        }
+      }
+
       // LIVENESS: the floor is seen past the pasteboard, and through it.
       int apart(String one, String two) {
         final (a, b) = (inTheApp[one]!.shot.rgba, inTheApp[two]!.shot.rgba);
@@ -156,4 +193,28 @@ void main() {
       );
     });
   }
+}
+
+/// [top] over an opaque [floor], both 0xAARRGGBB.
+int _over(int top, int floor) {
+  final alpha = (top >> 24) / 255;
+  var made = 0xFF;
+  for (final shift in const [16, 8, 0]) {
+    final (above, below) = (top >> shift & 0xFF, floor >> shift & 0xFF);
+    made = made << 8 | (above * alpha + below * (1 - alpha)).round();
+  }
+  return made;
+}
+
+/// How many pixels of [shot] are [argb], a rounding a channel aside.
+int _pixelsOf(Shot shot, int argb) {
+  var count = 0;
+  for (var at = 0; at < shot.rgba.length; at += 4) {
+    final itIs = const [16, 8, 0].indexed.every(
+      (one) =>
+          (shot.rgba[at + one.$1] - (argb >> one.$2 & 0xFF)).abs() <= 1,
+    );
+    count += itIs ? 1 : 0;
+  }
+  return count;
 }

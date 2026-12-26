@@ -169,7 +169,7 @@ fn line_blur(
   @builtin(local_invocation_id) local: vec3<u32>,
   @builtin(local_invocation_index) index: u32,
 ) {
-  let first = vec2<i32>(line_.left, line_.put_top) + vec2<i32>(group.xy) * LINE_GROUP;
+  let first = vec2<i32>(line_.left, line_.put_top) + vec2<i32>(held_group(group).xy) * LINE_GROUP;
   // The group's 64 share the pass's taps out, 32 at the most: one each.
   if (line_.texels == 0u && index < line_.taps) {
     falls[index] = line_fall(index, first);

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 
+import '../../models/app_input_settings.dart' show AppInput;
 import '../../native/qa_pen_points.dart';
 
 /// 🚨★★★**EVERY POINT THE OS SAW GOES INTO THE LINE, EACH AT ITS OWN TIME**
@@ -37,10 +38,9 @@ abstract final class PenPath {
     'the points the OS saw',
   );
 
-  /// What the tablet driver's packet said at a point, by the event made
-  /// at it ([drivenOf]).
-  static final Expando<DriverReading> _driven = Expando<DriverReading>(
-    "the driver's reading at a point",
+  /// The point an event was made over at ([drivenOf], [isByReport]).
+  static final Expando<OsPoint> _madeAt = Expando<OsPoint>(
+    'the point an event was made at',
   );
 
   /// Pairs [event], made of [datum] at [ratio] physical pixels a logical
@@ -50,14 +50,18 @@ abstract final class PenPath {
   /// Every datum a message makes, as it comes in — ahead of every gate,
   /// so a datum kept out still takes its message's points out of the book.
   static void arrived(PointerEvent event, ui.PointerData datum, double ratio) {
-    if (!_pairs(datum.change)) {
+    if (!_pairs(datum)) {
       return;
     }
     QaPenPoints.start();
+    final trials = AppInput.settings.value.penTrials.going;
+    QaPenPoints.byReports = trials.byItsReports;
+    QaPenPoints.cursorAlong = trials.cursorAlong;
     final points = QaPenPoints.take(
       datum.kind,
       datum.physicalX,
       datum.physicalY,
+      datum.timeStamp,
     );
     if (points == null || points.isEmpty) {
       return;
@@ -72,14 +76,27 @@ abstract final class PenPath {
           tilt: point.tilt,
           orientation: point.orientation,
           driven: point.driven,
+          byReport: point.byReport,
         ),
     ];
   }
 
-  /// The changes a message of a contact makes: the ones its points are
-  /// written for.
-  static bool _pairs(ui.PointerChange change) => switch (change) {
-    ui.PointerChange.hover ||
+  /// Whether [datum] is what a message of a contact makes, whose points are
+  /// written for it.
+  ///
+  /// 🚨NOT THE HOVER THE ENGINE MAKES UP AHEAD OF A PRESS (card a-stroke-
+  /// that-ends-where-it-landed-loses-its-way-in-a-stall, 🔬검증/메인PC on a
+  /// Galaxy Tab, 2026-12-25): to bring the pointer where it is
+  /// pressed (pointer_data_packet_converter.cc, `synthesized`), of the
+  /// press's own message — the press's points are the press's. ↩️The hover
+  /// took them, and the press what ended on its pixel next: the lift's.
+  /// ⛔But the move it makes up ahead of a lift does: the line goes the way
+  /// the lift's points go, and the lift after it is where they end.
+  static bool _pairs(ui.PointerData datum) => switch (datum.change) {
+    ui.PointerChange.hover =>
+      !datum.synthesized &&
+          (datum.signalKind ?? ui.PointerSignalKind.none) ==
+              ui.PointerSignalKind.none,
     ui.PointerChange.down ||
     ui.PointerChange.move ||
     ui.PointerChange.up => true,
@@ -99,7 +116,7 @@ abstract final class PenPath {
     var before = original.position - original.delta;
     for (final point in points) {
       final at = _at(original, point, before);
-      _driven[at] = point.driven;
+      _madeAt[at] = point;
       made.add(at.transformed(event.transform));
       before = at.position;
     }
@@ -120,7 +137,12 @@ abstract final class PenPath {
   /// ↩️The pressure alone (pen-points-are-taken-off-the-ui-thread,
   /// 2026-11-18): the lean and the twist were still the newest packet's.
   static DriverReading? drivenOf(PointerEvent event) =>
-      _driven[event.original ?? event];
+      _madeAt[event.original ?? event]?.driven;
+
+  /// Whether the point [event] was made at is where a report of its tablet's
+  /// own has the pen, whose time is not its driver's.
+  static bool isByReport(PointerEvent event) =>
+      _madeAt[event.original ?? event]?.byReport ?? false;
 
   /// [original] made over at [point], moved from [before].
   static PointerEvent _at(

@@ -43,9 +43,9 @@ final class EngineStackScreen {
   /// all of it the first time, and when the world the frame holds is not
   /// the one kept: a stroke past the page grows it. Where it changed is
   /// the caller's to say ([StackedFrame.movedSince]); null is everywhere.
-  /// Its chains' puts are held in [holds], if any — for the canvas
-  /// [standing] stands for, where it lays whole the frame that canvas
-  /// stands on to draw ([EngineChainHolds.settleOnce]).
+  /// Its chains' puts are held in [holds], if any — for [standing]: the
+  /// canvas, where it lays whole the frame that canvas stands on to draw,
+  /// or the cut a frame made ahead is of ([EngineChainHolds.settleOnce]).
   ///
   /// Ends once the GPU has laid it, or fails by why it did not: the
   /// engine lays it with this isolate waiting for none of it
@@ -521,6 +521,23 @@ final class StackedScreen extends ScreenStackPart {
   final PictureLanding landing;
 }
 
+/// [paint] over the whole target, moved by no view: the floor the canvas
+/// lies on (`StageFloor`), laid under all of it.
+///
+/// 🚨THE CANVAS'S OWN PICTURE HAS ITS FLOOR IN IT, WHEREVER IT IS SHOWN: in
+/// the app's frames, where Flutter lays the same floor under it, and
+/// beneath the window, where nothing lies under it (`PlaceBeneath`).
+/// 관제 2026-12-23 (card the-backdrop-is-black-while-the-canvas-is-seen-
+/// beneath-the-window): 「배경색 · 체크무늬 · 반투명 페이스트보드를 두 길이
+/// 같은 코드로 그리게 해서, 다를 수가 없게 합니다」. ↩️Flutter laid the one and
+/// the engine another under each picture it put beneath, a second pass over
+/// all of it at every step.
+final class StackedFloor extends ScreenStackPart {
+  const StackedFloor(this.paint);
+
+  final StackPaint paint;
+}
+
 /// [paint] over the quadrilateral [corners] of the canvas [viewport]
 /// shows, landed as [landing] says, its edges anti-aliased by what they
 /// cover of each texel ([GpuShowQuad]) — or, [onTheGrid], an upright
@@ -583,7 +600,7 @@ final class StackedOutline {
   cut;
 }
 
-/// What a [StackedQuad] lays.
+/// What a [StackedQuad] or a [StackedFloor] lays.
 sealed class StackPaint {
   const StackPaint();
 
@@ -670,6 +687,8 @@ final class _Stacked {
       switch (part) {
         case StackedScreen(:final screen, :final viewport, :final landing):
           _layScreen(screen, viewport, landing);
+        case StackedFloor(:final paint):
+          _layQuad(_whole, paint);
         case StackedQuad(
           :final corners,
           :final paint,
@@ -721,6 +740,18 @@ final class _Stacked {
       ),
     );
     _shape.add(#screen);
+  }
+
+  /// The whole target, off its own corner: a floor of one colour is where
+  /// it was, whatever the cameras over it are moved by.
+  _Landed get _whole {
+    final (columns, rows) = size;
+    return _landedOff((
+      (0, 0),
+      (columns * 256, 0),
+      (columns * 256, rows * 256),
+      (0, rows * 256),
+    ), (0, 0));
   }
 
   void _layQuad(_Landed at, StackPaint paint) {
@@ -1435,14 +1466,16 @@ GpuFloodPicture fillPictureOf(
 /// any, as what the node shows ([_FrameReading._pictureOf]) on this paper
 /// ([_holding]) — and what its plug-ins' steps make kept past it where
 /// those are the pen's frame's ([EngineChainHolds.ofThePensFrame]). Those
-/// are weighed — laid whole for the canvas [standing] stands for, if any
+/// are weighed — laid for [standing], if anything
 /// ([EngineChainHolds.settleOnce]) — once [run]'s work is done: when
 /// [doneOf] its answer ends, where the engine runs it with no one waiting
 /// ([GpuScreen.compose]) — as it is answered, with none. [reads] is what
 /// [run] reads of the canvas, where that is not of the world.
 ///
 /// 🚨ONE PLANNING: what a screen keeps ([EngineStackScreen._laid]) and what
-/// a fill reads ([fillPictureOf]) are the same rows by the same law.
+/// a fill reads ([fillPictureOf]) are the same rows by the same law
+/// ([_FramePlan.anew]) — a frame drawn live laid again over what moved,
+/// where that is all that did ([_FramePlan.again]).
 ///
 /// Throws [FrameKernelsToCome], nothing run, where the frame has an effect
 /// chain and the chains' kernels are not compiled yet.
@@ -1457,57 +1490,38 @@ T _planned<T>(
   Object? standing,
   Rect? reads,
 }) {
-  final pass = _FrameReading(frame._painter);
-  // A frame of nothing keeps one pixel of nothing: shown through any
-  // camera, it shows nothing.
-  final world = switch (pass.frameExtent()) {
-    final extent when extent.isEmpty => const Rect.fromLTWH(0, 0, 1, 1),
-    final extent => extent,
-  };
+  final rows = frame._painter;
+  final pass = _FrameReading(rows);
+  final on = (
+    composite: composite,
+    letters: letters,
+    maskOf: maskOf,
+    holds: holds,
+    reads: reads,
+  );
   final stages = FxPluginStages.recording;
   final ledger = EngineTileLedger.instance;
-  final paper = frame._painter.page.canvasSize.canvasRect;
-  final origins =
-      Map<CompositeNode<EngineRow>, CompositeNode<_PaintRow>>.identity();
   return ledger.held((hold) {
-    final plan = GpuPlan(composite.engine);
     Future<void>? done;
+    GpuPlan? again;
     try {
-      planCompositeTree(
-        plan,
-        [
-          ...mapCompositeLeaves<_PaintRow, EngineRow>(
-            pass._rootNodes,
-            (row) => pass._engineRowOf(row, maskOf, letters),
-            told: holds == null ? null : (node, to) => origins[to] = node,
-          ),
-          ...pass._marks(),
-        ],
-        hold: hold,
-        paper: paper,
-        // The world lies on the pasteboard in view, and moves on it as a hand
-        // draws: a chain runs over what of it that holds.
-        shows: reads == null
-            ? pass._visibleCanvasRect
-            : pass._visibleCanvasRect.expandToInclude(reads),
-        letters: letters,
-        holding: _holding(holds, composite.engine, pass, origins, paper),
-        plugins: stages == null
-            ? null
-            : (
-                steps: stages,
-                composite: composite,
-                ofThePensFrame: holds?.ofThePensFrame ?? false,
-              ),
-      );
+      again = stages == null ? rows.plan?.again(pass, on, hold) : null;
+      if (again == null) {
+        rows.keeps(_FramePlan.anew(pass, on, hold, stages));
+      }
+      final laid = rows.plan!;
+      final plan = again ?? laid.plan;
       // Not run while its chains' kernels are still to be compiled: the
       // run would compile them here, the app stopped meanwhile.
       FrameKernelsToCome.throwIfNamedBy(plan, composite);
-      final ran = run(ledger.pool, plan, world);
+      final ran = run(ledger.pool, plan, laid.world);
       done = doneOf?.call(ran);
       return ran;
     } finally {
-      plan.free();
+      again?.free();
+      if (stages != null || !(rows.plan?.isWorthKeeping ?? false)) {
+        rows.keeps(null);
+      }
       holds?.settleOnce(done, standing: standing);
     }
   });
@@ -1643,7 +1657,15 @@ extension on _FrameReading {
   /// each row it looks at, its pixels as it lays them keyed to what a check
   /// looks for, where the row lies, in the check's colour — on top of every
   /// row, as a check is read.
-  List<CompositeNode<EngineRow>> _marks() {
+  ///
+  /// Each told by [told], as every row is ([_FramePlan.anew]).
+  List<CompositeNode<EngineRow>> _marks(
+    EngineRow Function(
+      _PaintRow row,
+      EngineRow Function(_FrameReading pass) as,
+    )
+    told,
+  ) {
     final look = _painter.page.look;
     final marks = look?.marks ?? const <PixelMark>[];
     if (look == null || marks.isEmpty) {
@@ -1654,7 +1676,8 @@ extension on _FrameReading {
         if (node case CompositeLeaf(
           payload: final _SurfaceRow row,
         ) when _looksAt(look, row))
-          for (final mark in marks) CompositeLeaf(_markOf(row, mark)),
+          for (final mark in marks)
+            CompositeLeaf(told(row, (pass) => pass._markOf(row, mark))),
     ];
   }
 

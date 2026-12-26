@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/widgets/press_menu_region.dart';
 
+import '../../helpers/a_hand_held.dart';
+
 /// 🗣️I-188 (유저 2026-12-02): 「우클릭 말고도 길게누르기로도
 /// 통일작동하게」 — and the drawing: 「그 뒤 손을 떼도 아무것도 안 함」.
 /// [PressMenuRegion]'s own two promises, on a bare box with a tap and a drag
@@ -46,7 +48,7 @@ void main() {
       tester.getCenter(find.byType(GestureDetector)),
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     return hand;
   }
 
@@ -108,7 +110,7 @@ void main() {
       for (final move in moves) {
         await hand.moveBy(move);
       }
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await holdPastTheLongPress(tester);
       await hand.up();
       await tester.pump();
       return menus;
@@ -131,6 +133,63 @@ void main() {
     });
   });
 
+  // 🐛(card a-sweep-begun-in-a-stall-opens-the-rows-menu, 검증/메인PC
+  // 2026-12-25, 갤탭): the app stood still from the press on, and the hold's
+  // clock rang before what the hand had done meanwhile was heard.
+  group('a hold whose clock rang before the hand was heard', () {
+    Future<List<Offset>> heardAfterTheClock(
+      WidgetTester tester,
+      Future<void> Function(TestGesture hand) then,
+    ) async {
+      final (:menus, heard: _) = await pumpRegion(tester);
+      final hand = await tester.startGesture(
+        tester.getCenter(find.byType(GestureDetector)),
+        kind: PointerDeviceKind.touch,
+      );
+      // The clock rings, and the frame that was on its way runs.
+      await tester.binding.delayed(
+        kLongPressTimeout + const Duration(milliseconds: 50),
+      );
+      await tester.pump();
+      expect(menus, isEmpty);
+      await then(hand);
+      await tester.pump();
+      return menus;
+    }
+
+    testWidgets('🎯opens no menu where the hand had gone off its button', (
+      tester,
+    ) async {
+      final menus = await heardAfterTheClock(tester, (hand) async {
+        await hand.moveBy(const Offset(200, 0));
+      });
+      expect(menus, isEmpty);
+    });
+
+    testWidgets('🎯nor where it had let go, or pressed again since', (
+      tester,
+    ) async {
+      final menus = await heardAfterTheClock(tester, (hand) async {
+        await hand.up();
+        await tester.startGesture(
+          tester.getCenter(find.byType(GestureDetector)),
+          kind: PointerDeviceKind.touch,
+        );
+      });
+      expect(menus, isEmpty);
+      // The second press has its own hold.
+      await holdPastTheLongPress(tester);
+      expect(menus, hasLength(1));
+    });
+
+    testWidgets('…and opens it where it had stayed', (tester) async {
+      final menus = await heardAfterTheClock(tester, (hand) async {
+        await hand.moveBy(const Offset(3, 0));
+      });
+      expect(menus, hasLength(1));
+    });
+  });
+
   testWidgets('a region that opens on no hold opens on the press it is told '
       'of, and on no other', (tester) async {
     final menus = <Offset>[];
@@ -150,7 +209,7 @@ void main() {
       ),
     );
     final held = await tester.startGesture(const Offset(50, 50));
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     expect(menus, isEmpty, reason: 'no hold opens it');
     await held.up();
 

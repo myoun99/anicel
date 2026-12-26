@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show File;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -8,10 +9,12 @@ import '../../controllers/default_project_helpers.dart'
     show newUntitledProject;
 import '../../core/build_stamp.dart';
 import '../../core/path_names.dart';
-import '../../services/brush_frame_store.dart' show CelKeptIn;
+import '../../models/brush_frame_key.dart';
+import '../../services/brush_frame_store.dart'
+    show CelKeptIn, CelUnreadableNow;
+import '../../services/persistence/anicel_file_service.dart' show CelLeftOut;
 import '../../services/persistence/anicel_project_archive.dart';
 import '../../services/persistence/app_documents.dart';
-import '../../services/persistence/cel_places.dart';
 import '../../services/persistence/failed_save_copies.dart';
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/persistence/folder_grant.dart';
@@ -24,11 +27,12 @@ import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_progress_dialog.dart';
 import '../../native/device_battery.dart';
 import '../../native/window_full_screen.dart';
+import '../brush/brush_bar.dart';
+import '../brush/brush_bar_place.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/brush_value_group.dart';
 import '../brush/tools_panel.dart' show RailButton;
 import '../canvas/guide_overlay.dart' show guideColorOf;
-import '../widgets/anchored_popup.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/kept_tail_row.dart';
@@ -37,7 +41,7 @@ import '../text/app_strings.dart';
 import '../../models/media_asset.dart' show MediaAssetKind;
 import '../../models/names_used.dart' show staffUsedIn;
 import '../../models/timesheet_info.dart';
-import '../text/place_lines.dart' show celPlaceLine;
+import '../text/place_lines.dart' show celPlaceLines;
 import '../text/text_measure.dart';
 import '../open_projects.dart';
 import '../widgets/app_icon_button.dart';
@@ -45,11 +49,12 @@ import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
 import 'menu_item.dart';
 import 'open_from_rows.dart';
-import '../widgets/setting_source_button.dart';
-import '../widgets/strip_group_rule.dart';
+import '../widgets/strip_pill.dart';
 import '../dialogs/folder_pick_flow.dart';
 import '../dialogs/dialog_verb.dart';
 import '../dialogs/feedback_window.dart';
+import '../dialogs/unread_cel_window.dart'
+    show askOfAnUnreadCel, unreadCelWhyWords, waysToSavePastAnUnreadCel;
 import '../dialogs/preferences_dialog.dart';
 import '../dialogs/work_settings_window.dart';
 import '../debug/measurement_mode.dart';
@@ -61,12 +66,14 @@ import '../workspace/workspace_door_commands.dart';
 import '../export/export_plan.dart'
     show ExportFrameTask, sanitizeExportFileComponent, unnamedExportName;
 import '../export/frame_image_file.dart';
+import '../export/unread_cels_of_a_run.dart' show UnreadCelsOfARun;
 import '../import/import_warnings_notice.dart' show showWhatTheFileLeftOut;
 import '../../models/export_format_selection.dart';
 import '../../models/import/import_warning.dart' show ImportWarning;
 import '../panels/workspace_panels_menu.dart';
 import 'project_open_door.dart';
 import 'project_settings_menu.dart';
+import 'strip_brush_group.dart';
 import '../session/project_file_door.dart'
     show SaveAsked, StagedArchive;
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
@@ -75,7 +82,9 @@ import '../shortcuts/editor_key_funnel.dart' show EditorKeyRoad;
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../shortcuts/panel_actions.dart';
 import '../shortcuts/shortcut_settings_dialog.dart';
+import '../layout/top_strip_bottom.dart' show projectTabMinWidth;
 import '../theme/app_theme.dart';
+import '../theme/strip_ground.dart';
 
 /// The editor's top strip: two icon buttons and the work's name, the way
 /// Procreate and Callipeg do it.
@@ -129,9 +138,9 @@ class EditorTopStrip extends StatelessWidget {
   /// mid-stroke, and an anchored popover closes the moment you touch the
   /// canvas — a value button could never be adjusted against a test mark.
   ///
-  /// They stand here only when [panelsMenu] says the brush's values are the
-  /// strip's ([WorkspacePanelsMenuController.brushValuesOnStrip]); by
-  /// default the canvas's pill holds them (I-34).
+  /// They stand here only where the brush's bar stands on the strip
+  /// ([WorkspacePanelsMenuController.brushBar]); by default it stands on the
+  /// canvas's left edge (I-34).
   ///
   /// Null leaves the right end empty (passive hosts and focused tests).
   final ValueNotifier<BrushToolState>? brushTool;
@@ -611,17 +620,19 @@ class EditorTopStrip extends StatelessWidget {
               ? () => panelsMenu.setRegionOnTop(!panelsMenu.regionOnTop)
               : null,
         ),
-        // 🗣️I-34 (유저 2026-10-18): the brush's values stand in the canvas's
-        // pill unless this row puts them back here.
+        // 🗣️the-brush-values-pill-stands-anywhere-Q1 (유저 2026-12-24):
+        // 「패널설정에서 브러시를 상단띠로버튼 없앰. 드래그로 옮기면되니까 …
+        // 스크롤도 없앨수있게하듯이, 브러시바도 패널설정에서 없애게
+        // 가능하도록」.
         menuItem(
-          id: 'window-brush-values-on-strip',
-          label: editorActionLabel(EditorActionIds.brushValuesOnStrip),
-          shortcuts: const [EditorActionIds.brushValuesOnStrip],
-          icon: editorActionIcon(EditorActionIds.brushValuesOnStrip),
-          checked: panelsMenu.brushValuesOnStrip,
-          onPressed: panelsMenu.canMoveBrushValues
-              ? () => panelsMenu.setBrushValuesOnStrip(
-                  !panelsMenu.brushValuesOnStrip,
+          id: 'window-brush-bar',
+          label: editorActionLabel(EditorActionIds.brushBar),
+          shortcuts: const [EditorActionIds.brushBar],
+          icon: editorActionIcon(EditorActionIds.brushBar),
+          checked: panelsMenu.brushBar.shown,
+          onPressed: panelsMenu.isAttached
+              ? () => panelsMenu.brushBar.stand(
+                  shown: !panelsMenu.brushBar.shown,
                 )
               : null,
         ),
@@ -725,62 +736,80 @@ class EditorTopStrip extends StatelessWidget {
     ),
   ];
 
-  @override
-  Widget build(BuildContext context) {
-    return Row(
+  /// What the app and the project on screen are set by, in one pill.
+  Widget _appPill(BuildContext context) => StripPill(
+    debugLabel: 'strip:app',
+    child: StripPillButtons(
       children: [
-        const SizedBox(width: 3),
         _StripPopoverButton(
           keyValue: 'top-strip-project-button',
           tooltip: AppText.strings.topStripProject,
           icon: Icons.folder_outlined,
           entriesBuilder: () => _projectEntries(context),
         ),
-        const SizedBox(width: 4),
         _StripPopoverButton(
           keyValue: 'top-strip-settings-button',
           tooltip: AppText.strings.topStripSettings,
           icon: Icons.settings_outlined,
           entriesBuilder: () => _settingsEntries(context),
         ),
-        const SizedBox(width: StripGroupRule.margin),
-        const StripGroupRule(),
-        const SizedBox(width: StripGroupRule.margin),
-        _FloorSwitch(panelsMenu: panelsMenu),
-        // 🗣️I-147 (유저 2026-10-30): 「상단띠에서 배경에 붙은 고정패널이랑
-        // 변동이랑 구분하기위해 사이에 세로선추가. 환경설정/캔버스패널 사이에
-        // 있는 같은 세로선」 — the floor's own two before it, which nothing
-        // moves, and the buttons whose panels lie on the floor after it —
-        // which stand the rule's margin before them where there are any
-        // (`_WorkspaceStripButtons.build`).
-        const SizedBox(width: StripGroupRule.margin),
-        const StripGroupRule(),
-        ListenableBuilder(
-          listenable: panelsMenu,
-          builder: (context, _) => panelsMenu.floorGroups(context),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          // The brush's values stand here only where the workspace says
-          // so ([WorkspacePanelsMenuController.brushValuesOnStrip]).
-          child: SlicedListenableBuilder<bool>(
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final ground = StripGround.worn;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        ground.margin,
+        ground.margin,
+        ground.margin,
+        ground.inner,
+      ),
+      child: Row(
+        children: [
+          _appPill(context),
+          _FloorSwitch(panelsMenu: panelsMenu),
+          // 🗣️I-147 (유저 2026-10-30): 「상단띠에서 배경에 붙은 고정패널이랑
+          // 변동이랑 구분하기위해 사이에 세로선추가」 — the floor's own two,
+          // which nothing moves, in one pill, and the buttons whose panels lie
+          // on the floor in the next. ↩️The rule itself went as the strip's
+          // clusters took their plates (F-750).
+          ListenableBuilder(
             listenable: panelsMenu,
-            slice: () => panelsMenu.brushValuesOnStrip,
-            builder: (context, onStrip) => _TabsAndBrushGroup(
-              tabs: _ProjectTabRow(projects: projects, onClose: onCloseProject),
-              brushTool: onStrip ? brushTool : null,
+            builder: (context, _) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                panelsMenu.floorGroups(context),
+                panelsMenu.historyPill(context),
+              ],
+            ),
+          ),
+          SizedBox(width: StripPill.gap),
+          Expanded(
+            child: _TabsAndBrushGroup(
+              tabs: (key) => _ProjectTabRow(
+                rowKey: key,
+                projects: projects,
+                onClose: onCloseProject,
+              ),
+              brushTool: brushTool,
+              bar: panelsMenu.brushBar,
               battery: battery,
             ),
           ),
-        ),
-        const SizedBox(width: 3),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// The strip's flexible stretch: the project tabs, then the brush's group at
-/// its end — and the ORDER THEY GIVE WAY IN when the window narrows.
+/// The strip's flexible stretch: the project tabs, then the brush's group
+/// where its bar stands here ([BrushBar.onStrip]) — at the strip's end, or
+/// anywhere in what the tabs leave empty (유저 2026-12-24: 「그리고 상단띠에도
+/// 빈공간에 둘수있음. 상단띠는 젤 지금의 젤 오른쪽이 스냅영역」) — and the
+/// ORDER THEY GIVE WAY IN when the window narrows.
 ///
 /// 🗣️top-strip-narrow-overflow-Q1 (유저 2026-10-01): 「줄이지 않고 바로 ⋯
 /// 목록으로」, corrected a minute later — 「답변 정정. 막대 먼저 줄어들고 다음
@@ -820,37 +849,165 @@ class EditorTopStrip extends StatelessWidget {
 /// answer's words are each bar's: held to one width — the wider writing's,
 /// English 「Size … 2000.0 px」 at 127.6 — the pair would ask for 255.2 of
 /// those 254.
-class _TabsAndBrushGroup extends StatelessWidget {
+class _TabsAndBrushGroup extends StatefulWidget {
   const _TabsAndBrushGroup({
     required this.tabs,
     required this.brushTool,
+    required this.bar,
     required this.battery,
   });
 
-  final Widget tabs;
+  /// The tabs, their row under the key it is handed — its width is where the
+  /// strip's empty part starts.
+  final Widget Function(Key rowKey) tabs;
   final ValueNotifier<BrushToolState>? brushTool;
+  final BrushBar bar;
   final ValueListenable<BatteryReading>? battery;
 
   @override
-  Widget build(BuildContext context) {
+  State<_TabsAndBrushGroup> createState() => _TabsAndBrushGroupState();
+}
+
+class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
+  final GlobalKey _tabsRow = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.bar.overStrip = _placeAt;
+  }
+
+  @override
+  void didUpdateWidget(_TabsAndBrushGroup oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.bar, oldWidget.bar)) {
+      _leave(oldWidget.bar);
+      widget.bar.overStrip = _placeAt;
+    }
+  }
+
+  @override
+  void dispose() {
+    _leave(widget.bar);
+    super.dispose();
+  }
+
+  void _leave(BrushBar bar) {
+    if (bar.overStrip == _placeAt) {
+      bar.overStrip = null;
+    }
+  }
+
+  RenderBox? get _box => switch (context.findRenderObject()) {
+    final RenderBox box when box.hasSize => box,
+    _ => null,
+  };
+
+  /// Where the strip's empty part starts, and how far a bar there may travel
+  /// in it — none, and the bar at the strip's end over the tabs, where it is
+  /// shorter than the bar.
+  ({double from, double travel}) _blankIn(RenderBox strip) {
+    final tabs = switch (_tabsRow.currentContext?.findRenderObject()) {
+      final RenderBox row when row.hasSize => row.size.width,
+      _ => 0.0,
+    };
+    final end =
+        strip.size.width -
+        (widget.battery == null
+            ? 0
+            : StripPill.gap + _BatteryGauge.widthIn(context)) -
+        StripBrushGroup.fullWidth;
+    return end > tabs
+        ? (from: tabs, travel: end - tabs)
+        : (from: math.max(0, end), travel: 0);
+  }
+
+  /// The place on the strip a hand at [global] means — null below the strip.
+  BrushBarPlace? _placeAt(Offset global) {
+    final strip = _box;
+    if (strip == null || widget.brushTool == null) {
+      return null;
+    }
+    final at = strip.globalToLocal(global);
+    if (at.dy >= strip.size.height) {
+      return null;
+    }
+    final blank = _blankIn(strip);
+    return BrushBarPlace.strip(
+      BrushBarPlace.alongAt(
+        at.dx - StripBrushGroup.heldAt - blank.from,
+        travel: blank.travel,
+        snap: BrushBarPlace.stripEnd,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      SlicedListenableBuilder<(bool, double)>(
+        listenable: widget.bar,
+        slice: () => (widget.bar.onStrip, widget.bar.place.along),
+        builder: (context, _) => _row(context),
+      ),
+      if (widget.brushTool case final tool?)
+        SlicedListenableBuilder<BrushBarPlace?>(
+          listenable: widget.bar,
+          slice: () => widget.bar.carried,
+          builder: (context, carried) => _landing(context, tool, carried),
+        ),
+    ],
+  );
+
+  /// The bar in hand where it lands on the strip ([BrushBar.carried]).
+  Widget _landing(
+    BuildContext context,
+    ValueNotifier<BrushToolState> tool,
+    BrushBarPlace? carried,
+  ) {
+    final strip = _box;
+    if (carried == null || !carried.onStrip || strip == null) {
+      return const SizedBox.shrink();
+    }
+    final blank = _blankIn(strip);
+    return Positioned(
+      left: blank.from + blank.travel * carried.along,
+      top: 0,
+      bottom: 0,
+      child: Center(
+        child: BrushBarLanding(
+          child: StripBrushGroup(
+            bar: widget.bar,
+            brushTool: tool,
+            bars: BrushValueBars.full,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context) {
+    final tabs = widget.tabs(_tabsRow);
+    final bar = widget.bar;
     // 🗣️I-103-Q1 (유저 2026-10-16): the battery stands after the brush's
     // group, at the very end, and is KEPT with it as the list button's place
     // is — the group gives way to its button that much sooner (the cost the
     // answer named), and a strip too narrow for even that shows both,
     // smaller.
-    final gauge = switch (battery) {
+    final gauge = switch (widget.battery) {
       final battery? => _BatteryGauge(
         battery: battery,
         width: _BatteryGauge.widthIn(context),
       ),
       null => null,
     };
-    final tool = brushTool;
+    final tool = bar.onStrip ? widget.brushTool : null;
     if (tool == null) {
       return gauge == null
           ? tabs
           : KeptTailRow(
-              headKeeps: _ProjectTabRow._minTabWidth,
+              headKeeps: _ProjectTabRow.leastWidth,
               head: tabs,
               tail: gauge,
             );
@@ -863,35 +1020,65 @@ class _TabsAndBrushGroup extends StatelessWidget {
           // only their list button's place and the group's fixed parts
           // and the battery stand.
           constraints.maxWidth -
-              _ProjectTabRow._minTabWidth -
-              _BrushGroup.fixedWidth -
-              (gauge == null ? 0 : _BatteryGauge.gap + gauge.width),
+              _ProjectTabRow.leastWidth -
+              StripBrushGroup.fixedWidth -
+              (gauge == null ? 0 : StripPill.gap + gauge.width),
           narrowest,
         );
-        final group = bars != null
-            ? _BrushGroup(brushTool: tool, bars: bars)
-            : _BrushGroupButton(brushTool: tool);
-        return KeptTailRow(
-          headKeeps: _ProjectTabRow._minTabWidth,
-          head: tabs,
-          tail: gauge == null
-              ? group
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    group,
-                    const SizedBox(width: _BatteryGauge.gap),
-                    gauge,
-                  ],
-                ),
+        return _withTheGroup(
+          tabs,
+          StripBrushGroup(bar: bar, brushTool: tool, bars: bars),
+          gauge,
+          bar.place.along,
         );
       },
     );
   }
+
+  /// Off the strip's end the group stands by itself between the tabs and the
+  /// gauge; at the end the two are one, and give way as one.
+  static Widget _withTheGroup(
+    Widget tabs,
+    Widget group,
+    Widget? gauge,
+    double along,
+  ) {
+    if (gauge == null) {
+      return _held(tabs, group, along);
+    }
+    final gap = SizedBox(width: StripPill.gap);
+    return along < BrushBarPlace.stripEnd
+        ? Row(
+            children: [
+              Expanded(child: _held(tabs, group, along)),
+              gap,
+              gauge,
+            ],
+          )
+        : _held(
+            tabs,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [group, gap, gauge],
+            ),
+            along,
+          );
+  }
+
+  static Widget _held(Widget tabs, Widget tail, double along) => KeptTailRow(
+    headKeeps: _ProjectTabRow.leastWidth,
+    head: tabs,
+    tail: tail,
+    tailAlong: along,
+  );
 }
 
 /// The device's battery at the strip's very end (I-103-Q1): an icon that
 /// fills with the charge — the bolt while on power — and the percent.
+///
+/// In a pill, as all that stands on a strip is: with no ground under the
+/// strips (`StripGround`) the canvas is what it would lie on. ↩️It alone
+/// stood bare, and read at 1.6~2.9 to 1 on it.
 ///
 /// ONE width whatever it says ([widthIn]), so a charge that loses a digit
 /// moves nothing beside it.
@@ -900,9 +1087,6 @@ class _BatteryGauge extends StatelessWidget {
 
   final ValueListenable<BatteryReading> battery;
   final double width;
-
-  /// Between the brush's group and the gauge.
-  static const double gap = 8;
 
   static const double _iconSize = 16;
   static const double _iconGap = 2;
@@ -923,9 +1107,11 @@ class _BatteryGauge extends StatelessWidget {
   static TextStyle _styleIn(BuildContext context) =>
       DefaultTextStyle.of(context).style.merge(const TextStyle(fontSize: 12));
 
-  /// The icon and the widest percent the gauge can write — measured, as the
-  /// bars' floors are, so another face or OS text size still fits.
+  /// The pill round the icon and the widest percent the gauge can write —
+  /// measured, as the bars' floors are, so another face or OS text size still
+  /// fits.
   static double widthIn(BuildContext context) =>
+      (StripPill.pad + StripPill.rowEnd) * 2 +
       _iconSize +
       _iconGap +
       TextMeasure(context, _styleIn(context)).widest([
@@ -936,130 +1122,31 @@ class _BatteryGauge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return ValueListenableBuilder<BatteryReading>(
-      valueListenable: battery,
-      builder: (context, reading, _) => SizedBox(
-        key: const ValueKey<String>('top-strip-battery'),
-        width: width,
-        child: Row(
-          children: [
-            Icon(
-              reading.charging
-                  ? Icons.battery_charging_full
-                  : _levels[(reading.percent * (_levels.length - 1) / 100)
-                        .round()],
-              size: _iconSize,
-              color: color,
-            ),
-            const SizedBox(width: _iconGap),
-            Text(
-              '${reading.percent}%',
-              maxLines: 1,
-              style: _styleIn(context).copyWith(color: color),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The brush's group as the strip shows it.
-class _BrushGroup extends StatelessWidget {
-  const _BrushGroup({required this.brushTool, required this.bars});
-
-  final ValueNotifier<BrushToolState> brushTool;
-  final BrushBarWidths bars;
-
-  /// Between the blend, the rule and the bars — the rule's own margin.
-  static const double _gap = StripGroupRule.margin;
-
-  /// Everything of the group that is not a bar.
-  static const double fixedWidth =
-      BrushBlendModeControl.buttonWidth +
-      _gap +
-      StripGroupRule.width +
-      _gap +
-      BrushValueBars.fixedWidth;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      // 유저 확정 order, left to right: blend + its lock, a rule, then
-      // size and opacity each with their pressure curve, then the colour.
-      // The rule is what makes the first two read as one group rather
-      // than as a button that has wandered next to a slider.
-      BrushBlendModeControl(brushTool: brushTool),
-      const SizedBox(width: _gap),
-      const StripGroupRule(),
-      const SizedBox(width: _gap),
-      BrushValueBars(brushTool: brushTool, widths: bars),
-      // 컬러 창은 상단띠에서 오른쪽 서브띠 맨 위로 (유저 확정). It was
-      // the one surface that opened DOWNWARD out of a strip; as a rail
-      // group it opens sideways like everything else, and the swatch
-      // goes with it — the rail button IS the pair now. 42px back.
-    ],
-  );
-}
-
-/// The brush's group as ONE button, for a strip with no room for the group:
-/// pressed, the same controls open under it, one to a line — a window this
-/// narrow has no width to lay them side by side in.
-///
-/// ⚠️The bars' own note stands (below): a popover closes on the first press
-/// outside it, so here a value is set by open → set → close → draw. That is
-/// the cost the answer was shown and took, for windows too narrow for the
-/// narrowed bars.
-class _BrushGroupButton extends StatelessWidget {
-  const _BrushGroupButton({required this.brushTool});
-
-  final ValueNotifier<BrushToolState> brushTool;
-
-  static const double _padding = 8;
-  static const double _lineGap = BrushValueBars.lineGap;
-
-  @override
-  Widget build(BuildContext context) {
-    // The names of what is under it, in the words those controls wear —
-    // what the button says, and what its popover is called (the popover's
-    // name is read out, so it is words and not a key).
-    final name =
-        '${AppText.strings.brBlend} · ${AppText.strings.brSize} · '
-        '${AppText.strings.brOpacity}';
-    return RailButton(
-      keyValue: 'top-strip-brush-group-button',
-      tooltip: name,
-      icon: const Icon(Icons.more_horiz),
-      selected: false,
-      onPressed: () => unawaited(
-        showAnchoredPopup<void>(
-          context,
-          label: name,
-          width:
-              _padding * 2 +
-              BrushValueBars.fullBar +
-              BrushValueBars.gap +
-              SettingSourceButton.slotWidth,
-          height:
-              _padding * 2 + BrushValueBars.barHeight * 3 + _lineGap * 2,
-          builder: (context, _) => Padding(
-            padding: const EdgeInsets.all(_padding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return SizedBox(
+      key: const ValueKey<String>('top-strip-battery'),
+      width: width,
+      child: StripPill(
+        debugLabel: 'strip:battery',
+        child: ValueListenableBuilder<BatteryReading>(
+          valueListenable: battery,
+          builder: (context, reading, _) => SizedBox(
+            height: AppShapes.controlLarge,
+            child: Row(
               children: [
-                SizedBox(
-                  height: BrushValueBars.barHeight,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: BrushBlendModeControl(brushTool: brushTool),
-                  ),
+                const SizedBox(width: StripPill.rowEnd),
+                Icon(
+                  reading.charging
+                      ? Icons.battery_charging_full
+                      : _levels[(reading.percent * (_levels.length - 1) / 100)
+                            .round()],
+                  size: _iconSize,
+                  color: color,
                 ),
-                const SizedBox(height: _lineGap),
-                BrushValueBars(
-                  brushTool: brushTool,
-                  widths: BrushValueBars.full,
-                  layout: BrushValuesLayout.popover,
+                const SizedBox(width: _iconGap),
+                Text(
+                  '${reading.percent}%',
+                  maxLines: 1,
+                  style: _styleIn(context).copyWith(color: color),
                 ),
               ],
             ),
@@ -1104,8 +1191,11 @@ String projectTabLabel(OpenProjects projects, EditorSessionManager session) {
 /// project is both shown and closed. Its ✕ is always there, not on hover:
 /// a control that appears under the pointer is UI this app does not make.
 ///
-/// ⛔Selection is COLOUR only — the shown tab wears the raised fill and the
-/// accent label. The tabs share the row and shrink with it, their names cut
+/// 🗣️F-750 ④ (유저 2026-12-24): 「프로젝트 탭은 탭처럼」 — the tabs lie in one
+/// pill, and the shown one is a pill within it ([StripGround.pillShown]), its
+/// name in the ink the other names stand back from.
+/// ⛔Selection is COLOUR only: the drawing wrote the shown name bolder too,
+/// and a name that bolds moves its tab's end. The tabs share the row and shrink with it, their names cut
 /// short; what cannot fit at [_minTabWidth] waits in a list at the row's
 /// end, in a tab's place — the panel strips' law for a row too full
 /// (「넘치면 오버플로로 넘긴다」), and with it their other half: the tabs
@@ -1113,13 +1203,23 @@ String projectTabLabel(OpenProjects projects, EditorSessionManager session) {
 /// pointer when you pick one), so a selected tab in the list is spoken for
 /// by the list's button instead.
 class _ProjectTabRow extends StatelessWidget {
-  const _ProjectTabRow({required this.projects, required this.onClose});
+  const _ProjectTabRow({
+    required this.rowKey,
+    required this.projects,
+    required this.onClose,
+  });
+
+  /// The row of tabs' own — as wide as they are.
+  final Key rowKey;
 
   final OpenProjects projects;
   final ValueChanged<EditorSessionManager> onClose;
 
-  static const double _minTabWidth = 96;
+  static const double _minTabWidth = projectTabMinWidth;
   static const double _maxTabWidth = 200;
+
+  /// The least the row keeps: one tab's place, in its pill.
+  static const double leastWidth = _minTabWidth + StripPill.pad * 2;
 
   @override
   Widget build(BuildContext context) {
@@ -1127,38 +1227,54 @@ class _ProjectTabRow extends StatelessWidget {
     final active = projects.active;
     return LayoutBuilder(
       builder: (context, constraints) {
+        final width = constraints.maxWidth - StripPill.pad * 2;
         var room = sessions.length;
-        if (room * _minTabWidth > constraints.maxWidth) {
+        if (room * _minTabWidth > width) {
           // The list's button takes one tab's place.
-          room = (constraints.maxWidth / _minTabWidth).floor() - 1;
+          room = (width / _minTabWidth).floor() - 1;
           room = room < 0 ? 0 : room;
         }
         final shown = sessions.take(room).toList();
         final hidden = sessions.skip(room).toList();
-        return Row(
-          children: [
-            for (final session in shown)
-              Flexible(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: _maxTabWidth),
-                  child: _ProjectTab(
-                    index: sessions.indexOf(session),
-                    label: projectTabLabel(projects, session),
-                    selected: identical(session, active),
-                    onSelected: () => projects.activate(session),
-                    onClose: () => onClose(session),
-                  ),
-                ),
+        return Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          child: StripPill(
+            key: rowKey,
+            debugLabel: 'strip:projects',
+            child: SizedBox(
+              height: AppShapes.controlLarge,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final session in shown)
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: _maxTabWidth,
+                        ),
+                        child: _ProjectTab(
+                          index: sessions.indexOf(session),
+                          label: projectTabLabel(projects, session),
+                          selected: identical(session, active),
+                          onSelected: () => projects.activate(session),
+                          onClose: () => onClose(session),
+                        ),
+                      ),
+                    ),
+                  if (hidden.isNotEmpty)
+                    SizedBox(
+                      width: _minTabWidth,
+                      child: _ProjectTabOverflow(
+                        projects: projects,
+                        hidden: hidden,
+                      ),
+                    ),
+                ],
               ),
-            if (hidden.isNotEmpty)
-              SizedBox(
-                width: _minTabWidth,
-                child: _ProjectTabOverflow(
-                  projects: projects,
-                  hidden: hidden,
-                ),
-              ),
-          ],
+            ),
+          ),
         );
       },
     );
@@ -1184,12 +1300,7 @@ class _ProjectTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final shape = AppShapes.control(AppShapes.controlSmall);
-    const around = EdgeInsets.symmetric(horizontal: 2, vertical: 8);
-    final content = Padding(
-      padding: const EdgeInsets.only(left: 10, right: 3),
-      child: _nameAndClose(colorScheme),
-    );
+    final shape = AppShapes.container(AppShapes.controlLarge / 2);
     // 🚨A PLATE ON THE STRIP'S SHEET: its hover is laid there, under it,
     // and the strip keeps its image (card an-ink-well-repaints-its-
     // material-for-a-hover-it-lays-no-ink-for, 2026-11-23). ↩️A `Material`
@@ -1202,16 +1313,16 @@ class _ProjectTab extends StatelessWidget {
     // 층에」) — and pressing it does nothing, so it takes no press at all.
     // ↩️Its fill was a ground of its own over the sheet, its ✕ lit in place
     // on it (`LiveSheet.inPlace`).
-    return Padding(
-      padding: around,
-      child: RailPlateButton(
-        key: ValueKey<String>('project-tab-$index'),
-        name: 'project-tab-$index',
-        tooltip: label,
-        onPressed: selected ? null : onSelected,
-        shape: shape,
-        fill: selected ? colorScheme.surfaceContainerHigh : null,
-        child: content,
+    return RailPlateButton(
+      key: ValueKey<String>('project-tab-$index'),
+      name: 'project-tab-$index',
+      tooltip: label,
+      onPressed: selected ? null : onSelected,
+      shape: shape,
+      fill: selected ? StripGround.worn.pillShown : null,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 18, right: 12),
+        child: _nameAndClose(colorScheme),
       ),
     );
   }
@@ -1232,7 +1343,7 @@ class _ProjectTab extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             color: selected
-                ? colorScheme.primary
+                ? colorScheme.onSurface
                 : colorScheme.onSurfaceVariant,
           ),
         ),
@@ -1325,18 +1436,23 @@ class _FloorSwitch extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final active = panelsMenu.floorTabId;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final tab in tabs)
-              RailButton(
-                keyValue: 'top-strip-floor-${tab.tabId}',
-                tooltip: tab.label,
-                icon: Icon(tab.icon),
-                selected: tab.tabId == active,
-                onPressed: () => panelsMenu.selectFloorTab(tab.tabId),
-              ),
-          ],
+        return Padding(
+          padding: EdgeInsets.only(left: StripPill.gap),
+          child: StripPill(
+            debugLabel: 'strip:floor',
+            child: StripPillButtons(
+              children: [
+                for (final tab in tabs)
+                  RailButton(
+                    keyValue: 'top-strip-floor-${tab.tabId}',
+                    tooltip: tab.label,
+                    icon: Icon(tab.icon),
+                    selected: tab.tabId == active,
+                    onPressed: () => panelsMenu.selectFloorTab(tab.tabId),
+                  ),
+              ],
+            ),
+          ),
         );
       },
     );
@@ -1446,12 +1562,15 @@ Future<ProjectPick?> pickProjectFile(
 /// poured in, kept for the saves that follow ([placeStagedFileForUser]).
 /// A caller that does not go on saving there lets it go
 /// ([ProviderDocuments.letGo]).
+///
+/// [stageArchive] answers whether it wrote: false where the person called
+/// the save off, and no picker opens.
 @visibleForTesting
 Future<ProjectPick?> pickProjectSaveTarget(
   BuildContext context,
   String suggestedName,
   String initialDirectory, {
-  required Future<void> Function(String stagingPath) stageArchive,
+  required Future<bool> Function(String stagingPath) stageArchive,
 }) async {
   var name = suggestedName;
   if (!name.toLowerCase().endsWith(anicelProjectSuffix)) {
@@ -1487,7 +1606,7 @@ Future<ProjectPick?> _pickDesktopSaveTarget(
 Future<ProjectPick?> _pickScopedSaveTarget(
   BuildContext context,
   String name,
-  Future<void> Function(String stagingPath) stageArchive,
+  Future<bool> Function(String stagingPath) stageArchive,
 ) async {
   final grant = await placeStagedFileForUser(
     context,
@@ -1509,8 +1628,7 @@ Future<ProjectPick?> _pickScopedSaveTarget(
         // second write is gone now (the caller adopts what the picker
         // placed), so what is placed has to be the current state, and only
         // a fresh write is that.
-        await stageArchive(stagingPath);
-        return true;
+        return await stageArchive(stagingPath);
       } on Object catch (error) {
         // A staging failure used to return null silently — the Save As
         // button read as dead, and on the exit path it silently cancelled
@@ -1539,7 +1657,7 @@ Future<ProjectPick?> _pickScopedSaveTarget(
 }
 
 /// What a dirty session's user chose at the gate.
-enum UnsavedWorkChoice { cancel, saveAs, save, discard }
+enum UnsavedWorkChoice { save, discard, cancel }
 
 /// The one question both doors ask before a dirty session is torn down.
 ///
@@ -1592,8 +1710,8 @@ Future<bool> ensureUnsavedWorkSettled(
       title: strings.closeProjectTitle,
       titleIcon: Icons.logout_outlined,
       // A vanished file wins the wording even when there are unsaved
-      // edits too: 「your changes are not saved」 describes a loss the four
-      // buttons can undo, and this one they mostly cannot. A failed copy
+      // edits too: 「save your changes?」 describes a loss the buttons can
+      // undo, and this one they mostly cannot. A failed copy
       // comes next: the work is somewhere, but only until the program
       // closes (유저 2026-09-23: 「이 실패본은 프로그램 닫으면 사라진다고
       // 안내」).
@@ -1602,17 +1720,11 @@ Future<bool> ensureUnsavedWorkSettled(
           : session.projectFile.failedCopy != null
           ? strings.closeProjectFailedCopyBody
           : strings.closeProjectBody,
+      // 🗣️F-752 (유저 2026-12-26): 「다른프로툴처럼 저장/저장안함/취소 로
+      // 하고싶은데 … 다른이름으로저장이 사라짐. 이거는 애초에 필요없어보임」 —
+      // three answers, in that order. ⛔Not the app's own, its yes last
+      // ([AppConfirmDialog.actions]): this one is asked for as the others'.
       actions: [
-        AppWindowAction(
-          label: strings.commonCancel,
-          actionKey: const ValueKey<String>('system-exit-cancel'),
-          onPressed: () => Navigator.of(context).pop(UnsavedWorkChoice.cancel),
-        ),
-        AppWindowAction(
-          label: strings.commonSaveAs,
-          actionKey: const ValueKey<String>('system-exit-save-as'),
-          onPressed: () => Navigator.of(context).pop(UnsavedWorkChoice.saveAs),
-        ),
         // 🗣️F-479-Q2 (유저 2026-10-27): 「닫기 창은 「저장」을 강조 버튼으로 —
         // Enter = 저장하고 닫기」 — the accent is on the answer that keeps the
         // work, so the window opens on it: a stray Enter saves once more and
@@ -1629,10 +1741,15 @@ Future<bool> ensureUnsavedWorkSettled(
         // the button this window opens on (F-479-Q1) — a stray Enter from
         // losing what the window exists to keep.
         AppWindowAction(
-          label: strings.commonClose,
-          actionKey: const ValueKey<String>('system-exit-close'),
+          label: strings.commonDontSave,
+          actionKey: const ValueKey<String>('system-exit-dont-save'),
           emphasis: AppWindowActionEmphasis.danger,
           onPressed: () => Navigator.of(context).pop(UnsavedWorkChoice.discard),
+        ),
+        AppWindowAction(
+          label: strings.commonCancel,
+          actionKey: const ValueKey<String>('system-exit-cancel'),
+          onPressed: () => Navigator.of(context).pop(UnsavedWorkChoice.cancel),
         ),
       ],
     ),
@@ -1648,19 +1765,19 @@ Future<bool> ensureUnsavedWorkSettled(
       session.projectFile.discardUnsavedWork();
       return true;
     case UnsavedWorkChoice.save:
-    case UnsavedWorkChoice.saveAs:
       if (!context.mounted) {
         return false;
       }
-      // The File menu's own saves do the work (one writer, one picker); a
-      // save that fails or a cancelled picker leaves the project dirty, so
-      // the tear-down is called off.
-      if (choice == UnsavedWorkChoice.saveAs) {
-        await promptSaveProjectAs(context, session);
-      } else {
-        await saveProject(context, session);
-      }
-      return !session.projectFile.hasUnsavedChanges;
+      // The File menu's own Save does the work (one writer, one picker) —
+      // asking where, for a project with no place. A save that fails or a
+      // cancelled picker leaves the work as it was, so the tear-down is
+      // called off.
+      //
+      // ⛔Asked as the gate asks, and not of the edits alone: a project with
+      // none and its file gone answered 「nothing unsaved」 to a save that
+      // had failed, and closed on the only copy of its drawings (12-26).
+      await saveProject(context, session);
+      return !session.projectFile.wouldLoseWork();
   }
 }
 
@@ -1694,6 +1811,10 @@ Future<void> saveProject(
 /// a save that failed must call the close off rather than take the project
 /// down with it. Failure is reported the way every other file error in this
 /// strip is, once the window is out of the way.
+///
+/// A picture that would not read stops the save, and the person is asked of
+/// it ([savedPastUnreadPictures]): cancelled there, nothing is written and
+/// nothing more is said.
 Future<bool> saveProjectShowingProgress(
   BuildContext context,
   EditorSessionManager session,
@@ -1709,23 +1830,31 @@ Future<bool> saveProjectShowingProgress(
   // the running label; every count comes inside a named stretch now.
   final line = _SaveLine(AppText.strings.savePrepareRunning);
   try {
-    await runWithAppProgress<void>(
-      context: context,
-      title: AppText.strings.commonSave,
-      titleIcon: Icons.save_outlined,
-      runningLabel: AppText.strings.saveProgressRunning,
-      windowKey: const ValueKey<String>('save-progress-dialog'),
-      runningStatus: line,
-      task: (report) =>
-          session.projectDoor.saveProjectToFile(
-            path,
-            asked: SaveAsked.byAPerson,
-            onProgress: report,
-            onStretch: line.say,
-          ),
+    final saved = await savedPastUnreadPictures<void>(
+      context,
+      session,
+      (onLeftOut) => runWithAppProgress<void>(
+        context: context,
+        title: AppText.strings.commonSave,
+        titleIcon: Icons.save_outlined,
+        runningLabel: AppText.strings.saveProgressRunning,
+        windowKey: const ValueKey<String>('save-progress-dialog'),
+        runningStatus: line,
+        task: (report) =>
+            session.projectDoor.saveProjectToFile(
+              path,
+              asked: SaveAsked.byAPerson,
+              onLeftOut: onLeftOut,
+              onProgress: report,
+              onStretch: line.say,
+            ),
+      ),
     );
+    if (saved == null) {
+      return false;
+    }
     if (context.mounted) {
-      _tellWhatTheSaveCouldNotCarry(context, session);
+      tellWhatTheSaveCouldNotCarry(context, session, leftOut: saved.leftOut);
     }
     return true;
   } on SaveFailure catch (failure) {
@@ -1740,6 +1869,45 @@ Future<bool> saveProjectShowingProgress(
     return false;
   } finally {
     line.dispose();
+  }
+}
+
+/// 🚨[save] — a person's, into the project's file or a copy of it — past
+/// each picture of [session] that would not read, as the person answers of
+/// it: read again, or left out with every other that would not
+/// ([UnreadCelsOfARun], the export's own). [save] is made again each time —
+/// handed the ear for what it goes without once the person said to.
+///
+/// Answers what [save] did with the pictures left out — or null where the
+/// person cancelled: nothing was written.
+///
+/// 🗣️a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
+/// closes-Q1 a (유저 2026-12-23): 「창으로 묻는다(내보내기와 같은 창)」.
+Future<({T saved, Set<BrushFrameKey> leftOut})?> savedPastUnreadPictures<T>(
+  BuildContext context,
+  EditorSessionManager session,
+  Future<T> Function(CelLeftOut? onLeftOut) save,
+) async {
+  final unread = session.unreadPictures;
+  final run = UnreadCelsOfARun(ways: waysToSavePastAnUnreadCel);
+  try {
+    final saved = await run.savePast(
+      save,
+      ask: (miss, ways) async {
+        if (context.mounted) {
+          await askOfAnUnreadCel(
+            context,
+            what: [...unread.namesOf([miss.cel]).values],
+            why: unreadCelWhyWords([miss]),
+            ways: ways,
+          );
+        }
+      },
+      readAgain: unread.readAgain,
+    );
+    return (saved: saved, leftOut: run.leftOut);
+  } on CelUnreadableNow {
+    return null;
   }
 }
 
@@ -1864,16 +2032,33 @@ Future<void> backUpFailedCopy(
   // backed up until the picker has put it somewhere. 🗣️↩️No window says
   // 「Backed up」 after it any more: no wait window says its work is over
   // (유저 11-05, bundle-red-paste-behind-the-wait-window-Q1 · Q2).
-  Future<void> backUpTo(String destination, {required String running}) =>
-      runWithAppProgress<void>(
+  //
+  // Brought up to date first, it is a save like any other: a picture that
+  // would not read is asked of, and one left out said once the backup is
+  // where it goes. ↩️It threw there, and no backup was made at all while
+  // one picture would not read (저장 12-24).
+  var leftOut = const <BrushFrameKey>{};
+  Future<bool> backUpTo(String destination, {required String running}) async {
+    final backedUp = await savedPastUnreadPictures<void>(
+      context,
+      session,
+      (onLeftOut) => runWithAppProgress<void>(
         context: context,
         title: strings.commonSave,
         titleIcon: Icons.backup_outlined,
         runningLabel: running,
         windowKey: const ValueKey<String>('failed-copy-backup-progress'),
-        task: (report) =>
-            session.projectDoor.backUpFailedCopy(chosen.copyPath, destination),
-      );
+        task: (report) => session.projectDoor.backUpFailedCopy(
+          chosen.copyPath,
+          destination,
+          onLeftOut: onLeftOut,
+        ),
+      ),
+    );
+    leftOut = backedUp?.leftOut ?? const {};
+    return backedUp != null;
+  }
+
   try {
     final beside = folderOfPath(chosen.projectPath);
     final pick = await pickProjectSaveTarget(
@@ -1890,9 +2075,12 @@ Future<void> backUpFailedCopy(
       // A backup is a copy to keep, not where the project saves from now
       // on: a working copy kept for a document it went into goes (PICK-7).
       ProviderDocuments.letGo(pick.path);
-      return;
+    } else {
+      await backUpTo(pick.path, running: strings.failedCopyBackingUp);
     }
-    await backUpTo(pick.path, running: strings.failedCopyBackingUp);
+    if (leftOut.isNotEmpty && context.mounted) {
+      tellWhatTheSaveCouldNotCarry(context, session, leftOut: leftOut);
+    }
   } on Object catch (error) {
     if (context.mounted) {
       showFileError(context, error);
@@ -1985,17 +2173,22 @@ Future<FailedSaveCopy?> _pickFailedCopy(
 /// everything it can still reach rather than coming apart, and this is
 /// where the person is told what it could not carry.
 ///
+/// And the pictures the save was made without ([leftOut]), theirs refused
+/// and the person — or the clock — going on: unsaved still, so what is said
+/// of them is another sentence.
+///
 /// ⛔Through [showAppNotice] because F-10 says every refusal does, and from
 /// BOTH ends a save can finish at: [saveProjectShowingProgress] — the menu,
 /// the shortcut, the unsaved-work prompt — and a Save As the picker PLACED,
 /// which returns without passing through it (F-72, 2026-09-11: that end
 /// never asked, so a copy one cel short said nothing).
-void _tellWhatTheSaveCouldNotCarry(
+void tellWhatTheSaveCouldNotCarry(
   BuildContext context,
-  EditorSessionManager session,
-) {
+  EditorSessionManager session, {
+  required Set<BrushFrameKey> leftOut,
+}) {
   final lost = session.projectDoor.celsLostToAMissingFile;
-  if (lost.isEmpty) {
+  if (lost.isEmpty && leftOut.isEmpty) {
     return;
   }
   final strings = AppText.strings;
@@ -2019,6 +2212,12 @@ void _tellWhatTheSaveCouldNotCarry(
           ]
           case final cels when cels.isNotEmpty)
         (cels: cels, sentence: sentence, heading: heading),
+    if (leftOut.isNotEmpty)
+      (
+        cels: [...leftOut],
+        sentence: strings.saveCelsUnreadTemplate,
+        heading: strings.saveCelsLostHeading,
+      ),
   ];
   unawaited(
     showAppNotice(
@@ -2034,11 +2233,11 @@ void _tellWhatTheSaveCouldNotCarry(
       details: [
         for (final (:cels, sentence: _, :heading) in told)
           NoticeDetails([
-            for (final place in celPlacesOf(
+            ...celPlaceLines(
               session.repository.requireProject(),
               cels,
-            ))
-              celPlaceLine(place, framePlace: session.framePlaceLabel),
+              framePlace: session.framePlaceLabel,
+            ).values,
           ], heading: heading),
       ],
       windowKey: const ValueKey<String>('save-cels-lost-notice'),
@@ -2067,6 +2266,7 @@ typedef ProjectArchiveWriter =
       String stagingPath,
       void Function(double) report,
       void Function(SaveStretch stretch) say,
+      CelLeftOut? onLeftOut,
     );
 
 Future<void> promptSaveProjectAs(
@@ -2091,15 +2291,18 @@ Future<void> promptSaveProjectAs(
   // adoption below — the two are one decision ("this file is the project
   // now") split across the picker that sits between them.
   StagedArchive? staged;
+  var leftOut = const <BrushFrameKey>{};
   final write =
       writeArchive ??
       (
         String path,
         void Function(double) report,
         void Function(SaveStretch stretch) say,
+        CelLeftOut? onLeftOut,
       ) => session.projectDoor.writeArchiveCopy(
         path,
         asked: SaveAsked.byAPerson,
+        onLeftOut: onLeftOut,
         onProgress: report,
         onStretch: say,
       );
@@ -2135,17 +2338,23 @@ Future<void> promptSaveProjectAs(
     stageArchive: (stagingPath) async {
       final line = _SaveLine('');
       try {
-        await runWithAppProgress<void>(
-          context: context,
-          title: AppText.strings.commonSave,
-          titleIcon: Icons.save_outlined,
-          runningLabel: AppText.strings.savePrepareRunning,
-          windowKey: const ValueKey<String>('save-progress-dialog'),
-          runningStatus: line,
-          task: (report) async {
-            staged = await write(stagingPath, report, line.say);
-          },
+        final written = await savedPastUnreadPictures(
+          context,
+          session,
+          (onLeftOut) => runWithAppProgress(
+            context: context,
+            title: AppText.strings.commonSave,
+            titleIcon: Icons.save_outlined,
+            runningLabel: AppText.strings.savePrepareRunning,
+            windowKey: const ValueKey<String>('save-progress-dialog'),
+            runningStatus: line,
+            task: (report) =>
+                write(stagingPath, report, line.say, onLeftOut),
+          ),
         );
+        staged = written?.saved;
+        leftOut = written?.leftOut ?? const {};
+        return written != null;
       } finally {
         line.dispose();
       }
@@ -2185,7 +2394,7 @@ Future<void> promptSaveProjectAs(
     recordRecentProject(
       RecentProject(path: path, folderBookmark: pick.folderBookmark),
     );
-    _tellWhatTheSaveCouldNotCarry(context, session);
+    tellWhatTheSaveCouldNotCarry(context, session, leftOut: leftOut);
     return;
   }
   if (await saveProjectShowingProgress(context, session, path)) {

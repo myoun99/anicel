@@ -9,10 +9,11 @@
 //! 절대명령 1).
 //!
 //! WHO WAKES IT, AND WHEN — the law this module is (관제 02:0x, approved):
-//! - the OS: a pen's HID report, as WM_INPUT to its window ([`crate::raw`]);
+//! - the OS: a pen's HID report, as WM_INPUT to its window, and a touchpad
+//!   that comes or goes ([`crate::raw`]);
 //! - its timer: a high-resolution waitable timer, armed only while a work
 //!   that comes round every so often lasts — a Wintab context open
-//!   ([`Work::Drain`]), a mouse button down ([`Work::Keep`]) — and at the
+//!   ([`Work::Drain`]), a view watched for the mouse ([`Work::Keep`]) — and at the
 //!   soonest of them ([`Schedule::next`]). With none, no timer: it wakes for
 //!   messages alone;
 //! - the UI: one posted message ([`now`]) — a press to keep from, a move
@@ -56,7 +57,7 @@ use windows::Win32::UI::Input::HRAWINPUT;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, HWND_MESSAGE, MSG, MWMO_INPUTAVAILABLE,
     MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT,
-    RegisterClassW, SendMessageW, TranslateMessage, WM_APP, WM_INPUT, WNDCLASSW,
+    RegisterClassW, SendMessageW, TranslateMessage, WM_APP, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WNDCLASSW,
 };
 use windows::core::{PCWSTR, w};
 
@@ -65,7 +66,7 @@ use windows::core::{PCWSTR, w};
 pub(crate) enum Work {
     /// The Wintab context's queue drained ([`crate::wintab`]).
     Drain = 0,
-    /// The mouse's history read while a button is down ([`crate::mouse_kept`]).
+    /// The mouse looked at, and read over the view ([`crate::mouse_seen`]).
     Keep = 1,
 }
 
@@ -78,10 +79,10 @@ pub(crate) struct Schedule {
 }
 
 impl Schedule {
-    /// `work`, done at `at`: due again `every` on while it `lasts`, and off
-    /// the schedule where it does not.
-    pub(crate) fn done(&mut self, work: Work, every: Duration, at: Instant, lasts: bool) {
-        self.due[work as usize] = lasts.then_some((every, at + every));
+    /// `work`, done at `at`: due again `next` on, and off the schedule
+    /// where it does not last.
+    pub(crate) fn done(&mut self, work: Work, next: Option<Duration>, at: Instant) {
+        self.due[work as usize] = next.map(|next| (next, at + next));
     }
 
     /// The works due by `at`, each with how often it comes round.
@@ -107,11 +108,13 @@ pub(crate) fn if_free<T>(lock: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
     }
 }
 
-/// Does `work` now, on the receiver's thread: whether it lasts.
-fn run(work: Work) -> bool {
+/// Does `work` now, on the receiver's thread, asked to every `every`: how
+/// long till its next turn, or None where it does not last. The mouse's own
+/// says how soon (mouse_seen.rs `Seen::next`).
+fn run(work: Work, every: Duration) -> Option<Duration> {
     match work {
-        Work::Drain => crate::wintab::drain_on_its_own(),
-        Work::Keep => crate::mouse_kept::keep_on_its_own(),
+        Work::Drain => crate::wintab::drain_on_its_own().then_some(every),
+        Work::Keep => crate::mouse_seen::look_on_its_own(),
     }
 }
 
@@ -121,6 +124,12 @@ const WM_NOW: u32 = WM_APP + 1;
 /// Listens to the pen's HID reports with the `Hid` its LPARAM points at, or
 /// stops with none ([`crate::raw::listen`]): 1 where it listens.
 pub(crate) const WM_LISTEN: u32 = WM_APP + 2;
+/// Sees every touchpad that comes and goes from now on
+/// ([`crate::raw::see_pads`]): 1 where it does.
+pub(crate) const WM_SEE_PADS: u32 = WM_APP + 3;
+/// Hears every tablet's own reports from now on ([`crate::raw::hear_own`]),
+/// those there now looked for — or no more, of a WPARAM of 0.
+pub(crate) const WM_HEAR_OWN: u32 = WM_APP + 4;
 
 thread_local! {
     /// The works' turns, on the receiver's thread alone.
@@ -147,10 +156,15 @@ fn window() -> Option<HWND> {
 /// Has the receiver do `work` now, and every `every` from then while it
 /// lasts — waiting on nothing.
 pub(crate) fn now(work: Work, every: Duration) {
+    let micros = LPARAM(isize::try_from(every.as_micros()).unwrap_or(isize::MAX));
+    tell(WM_NOW, WPARAM(work as usize), micros);
+}
+
+/// Tells the receiver `message`, waiting on nothing.
+pub(crate) fn tell(message: u32, w: WPARAM, l: LPARAM) {
     if let Some(window) = window() {
-        let micros = LPARAM(isize::try_from(every.as_micros()).unwrap_or(isize::MAX));
-        // SAFETY: the receiver's window; a post lost is the next turn's.
-        let _ = unsafe { PostMessageW(Some(window), WM_NOW, WPARAM(work as usize), micros) };
+        // SAFETY: the receiver's window; a post lost leaves things as they are.
+        let _ = unsafe { PostMessageW(Some(window), message, w, l) };
     }
 }
 
@@ -178,8 +192,8 @@ fn receive(made: &Sender<Option<isize>>) {
         wait(timer, SCHEDULE.with(|schedule| schedule.borrow().next()));
         answer_all();
         for (work, every) in SCHEDULE.with(|schedule| schedule.borrow().due_by(Instant::now())) {
-            let lasts = run(work);
-            SCHEDULE.with(|schedule| schedule.borrow_mut().done(work, every, Instant::now(), lasts));
+            let next = run(work, every);
+            SCHEDULE.with(|schedule| schedule.borrow_mut().done(work, next, Instant::now()));
         }
     }
 }
@@ -258,12 +272,21 @@ unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARA
         WM_NOW => {
             if let Some(&work) = WORKS.get(w.0) {
                 let every = Duration::from_micros(l.0.unsigned_abs() as u64);
-                let lasts = run(work);
-                SCHEDULE.with(|schedule| schedule.borrow_mut().done(work, every, Instant::now(), lasts));
+                let next = run(work, every);
+                SCHEDULE.with(|schedule| schedule.borrow_mut().done(work, next, Instant::now()));
             }
             LRESULT(0)
         }
         WM_LISTEN => LRESULT(isize::from(crate::raw::listen(window, l))),
+        WM_SEE_PADS => LRESULT(isize::from(crate::raw::see_pads(window))),
+        WM_HEAR_OWN => {
+            crate::raw::hear_own(window, w.0 != 0);
+            LRESULT(0)
+        }
+        WM_INPUT_DEVICE_CHANGE => {
+            crate::raw::look_for_pads();
+            LRESULT(0)
+        }
         _ => {
             if message == WM_INPUT {
                 crate::raw::take(HRAWINPUT(l.0 as *mut c_void));

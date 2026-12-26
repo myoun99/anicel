@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/persistence/app_input_settings_store.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
+import 'package:anicel/src/models/pen_trials.dart';
 import '../helpers/project_scratch_folder.dart';
 import '../helpers/temp_dir.dart';
 
@@ -102,6 +104,55 @@ void main() {
     expect(const AppInputSettings().touchIgnored, isFalse);
     final before = const AppInputSettings().toJson()..remove('touchIgnored');
     expect(AppInputSettings.fromJson(before).touchIgnored, isFalse);
+  });
+
+  // 관제 2026-12-26: off as it comes, and thrown in the builds made on this
+  // machine alone, till 유저 has drawn with it.
+  // 🗣️관제 2026-12-26: 「이 PC 에서 지은 빌드에만 보이고 스토어 · 1117 에서는
+  // 켤 수 없음」.
+  test('🚨 what is tried of the pen is to be had in a build made on this '
+      'machine and on Windows — in none a release stamped, nor elsewhere', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const thrown = PenTrials(byItsReports: true, cursorAlong: true);
+    for (final platform in TargetPlatform.values) {
+      debugDefaultTargetPlatformOverride = platform;
+      final windows = platform == TargetPlatform.windows;
+      expect(PenTrials.here(build: ''), windows, reason: '$platform');
+      expect(PenTrials.here(build: '1117'), isFalse, reason: '$platform');
+      expect(PenTrials.here(), windows, reason: 'the tests are of no release');
+      expect(thrown.going, windows ? thrown : const PenTrials());
+    }
+  });
+
+  test("a pen's line goes by its driver's word, and the cursor where Windows "
+      'has it, until their switches say otherwise, and each is kept', () {
+    const as = AppInputSettings();
+    (bool, bool) of(AppInputSettings settings) =>
+        (settings.penTrials.byItsReports, settings.penTrials.cursorAlong);
+    expect(of(as), (false, false));
+    final before = as.toJson()..remove('penTrials');
+    expect(of(AppInputSettings.fromJson(before)), (false, false));
+    for (final (trials, thrown) in [
+      (const PenTrials(byItsReports: true), (true, false)),
+      (const PenTrials(cursorAlong: true), (false, true)),
+    ]) {
+      final kept = as.copyWith(penTrials: trials);
+      expect(of(kept), thrown);
+      expect(kept, isNot(as));
+      expect(AppInputSettings.fromJson(kept.toJson()), kept);
+      expect(of(kept.copyWith(touchIgnored: true)), thrown);
+      expect(trials.copyWith(), trials);
+      expect(
+        trials.copyWith(byItsReports: true, cursorAlong: true),
+        const PenTrials(byItsReports: true, cursorAlong: true),
+      );
+    }
+    // A file edited by hand, or of a build that kept them otherwise.
+    expect(PenTrials.fromJson(true), const PenTrials());
+    expect(
+      PenTrials.fromJson(const {'byItsReports': 'yes', 'cursorAlong': true}),
+      const PenTrials(cursorAlong: true),
+    );
   });
 
   test('json + store round-trips', () async {

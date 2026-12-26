@@ -12,6 +12,8 @@ import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/services/composite_effect_paint.dart'
+    show GaussianBlur;
 import 'package:anicel/src/services/export/ae_effects.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
 
@@ -70,8 +72,8 @@ void main() {
     );
   });
 
-  test('a Gaussian\'s Blurriness is turned to AE\'s sigma, its menu to AE\'s '
-      'count from 1', () {
+  test('a Gaussian is AE\'s Fast Box Blur, four boxes that spread as far, '
+      'its menu AE\'s count from 1', () {
     final ae = aeOf(
       effectOf(EffectKind.blur, {
         'blurriness': 30,
@@ -79,10 +81,78 @@ void main() {
         'repeatEdgePixels': 1,
       }),
     );
-    expect(ae.matchName, 'ADBE Gaussian Blur 2');
-    expect(still(ae, '0001').single, closeTo(30 * 1.17, 1e-9));
-    expect(still(ae, '0002'), [3], reason: 'the app\'s third word, Vertical');
-    expect(still(ae, '0003'), [1]);
+    expect(ae.matchName, 'ADBE Box Blur2');
+    expect(still(ae, '0001').single, aeBoxRadiusOf(30));
+    expect(still(ae, '0002'), [4]);
+    expect(still(ae, '0003'), [3], reason: 'the app\'s third word, Vertical');
+    expect(still(ae, '0004'), [1]);
+  });
+
+  // After Effects' box: 2·radius + 1 pixels, what the radius runs on past a
+  // pixel taken of the next one out.
+  test('four boxes of the radius a Blurriness goes as lay an edge as the '
+      'app\'s Gaussian does', () {
+    /// How much of white a pixel [past] an edge is, through [weights], as
+    /// many either side of their middle.
+    double edge(List<double> weights, int past) {
+      final middle = weights.length ~/ 2;
+      return [
+        for (final (at, weight) in weights.indexed)
+          if (at - middle > past) weight,
+      ].fold(0, (sum, weight) => sum + weight);
+    }
+
+    List<double> through(List<double> weights, List<double> box) => [
+      for (var at = 0; at < weights.length + box.length - 1; at += 1)
+        [
+          for (final (by, share) in box.indexed)
+            if (at - by >= 0 && at - by < weights.length)
+              weights[at - by] * share,
+        ].fold(0, (sum, weight) => sum + weight),
+    ];
+
+    for (final (blurriness, off) in const [
+      (4.0, 0.7),
+      (5.0, 2.2),
+      (8.0, 1.4),
+      (12.0, 1.5),
+      (12.5, 1.6),
+      (40.0, 1.4),
+      (100.0, 1.4),
+    ]) {
+      final radius = aeBoxRadiusOf(blurriness);
+      final ofTheNext = radius - radius.floor();
+      final box = [
+        ofTheNext,
+        for (var at = 0; at < 2 * radius.floor() + 1; at += 1) 1.0,
+        ofTheNext,
+      ].map((share) => share / (2 * radius + 1)).toList();
+      var boxes = [1.0];
+      for (var time = 0; time < aeBoxesPerGaussian; time += 1) {
+        boxes = through(boxes, box);
+      }
+      final blur = GaussianBlur(
+        across: blurriness,
+        down: 0,
+        edge: BlurEdge.black,
+      );
+      final reach = blur.wholeReach.$1;
+      final weights = [
+        for (var far = -reach; far <= reach; far += 1) blur.weighs(far),
+      ];
+      final whole = weights.fold(0.0, (sum, weight) => sum + weight);
+      final bell = [for (final weight in weights) weight / whole];
+      for (var past = -reach; past <= reach; past += 1) {
+        expect(
+          255 * edge(boxes, past),
+          closeTo(255 * edge(bell, past), off),
+          reason: 'a Blurriness of $blurriness, $past past the edge',
+        );
+      }
+    }
+    expect(aeBoxRadiusOf(0), 0);
+    expect(aeBoxRadiusOf(12), closeTo(2.95, 0.005));
+    expect(aeBoxRadiusOf(40), closeTo(10.91, 0.005));
   });
 
   test('a Fast Box Blur and a Channel Mixer are AE\'s own', () {
@@ -147,6 +217,173 @@ void main() {
     }
   });
 
+  test('🚨every kind is an effect in AE but the ones it has none of', () {
+    expect(
+      [
+        for (final kind in EffectKind.values)
+          // These two are made of more than a kind: a plug-in, a file's own.
+          if (kind != EffectKind.plugin &&
+              kind != EffectKind.unread &&
+              aeEffectOf(
+                    effectOf(kind, const {}),
+                    comp: (frames: 1, rate: ProjectFrameRate.fps24),
+                    paper: paper,
+                    blocks: null,
+                  ) ==
+                  null)
+            kind,
+      ],
+      unorderedEquals([
+        // Its layer's own there (`aeMaskOf`).
+        EffectKind.mask,
+        EffectKind.celNumber,
+        EffectKind.layerColor,
+        EffectKind.equalizer,
+        EffectKind.compressor,
+        EffectKind.noiseRemoval,
+      ]),
+    );
+  });
+
+  test('A Luma Key is AE\'s own', () {
+    expect(
+      all(EffectKind.lumaKey, {
+        'lumaKeyType': 3,
+        'lumaThreshold': 100,
+        'lumaTolerance': 30,
+        'lumaThin': -2,
+        'lumaFeather': 5,
+      }, 'ADBE Luma Key'),
+      [4, 100, 30, -2, 5],
+    );
+  });
+
+  test('A wipe is AE\'s own', () {
+    expect(
+      all(EffectKind.linearWipe, {
+        'wipeCompletion': 40,
+        'wipeAngle': -30,
+        'wipeFeather': 12,
+      }, 'ADBE Linear Wipe'),
+      [40, -30, 12],
+    );
+    expect(
+      all(EffectKind.radialWipe, {
+        'wipeCompletion': 40,
+        'wipeStart': 45,
+        'wipeWay': 2,
+        'wipeFeather': 12,
+      }, 'ADBE Radial Wipe'),
+      [40, 45, paper.width / 2, paper.height / 2, 3, 12],
+    );
+    expect(
+      all(EffectKind.venetianBlinds, {
+        'wipeCompletion': 40,
+        'blindsDirection': 15,
+        'wipeFeather': 3,
+      }, 'ADBE Venetian Blinds'),
+      [40, 15, 20, 3],
+    );
+    expect(
+      all(EffectKind.irisWipe, {
+        'irisPoints': 12,
+        'irisOuter': 80,
+        'irisUsesInner': 1,
+        'irisInner': 40,
+        'irisTurn': 20,
+        'irisFeather': 5,
+      }, 'ADBE IRIS_WIPE'),
+      [paper.width / 2, paper.height / 2, 12, 80, 1, 40, 20, 5],
+    );
+  });
+
+  test('An Unmult is AE\'s own, its one level the picked background\'s, '
+      '0…1 to a script', () {
+    const levels = {'unmultBlack': 51.0, 'unmultWhite': 204.0};
+    expect(
+      all(EffectKind.unmult, {...levels, 'unmultLifts': 0}, 'ADBE Unmult'),
+      [1, 0.2, 1, 0],
+    );
+    expect(
+      all(EffectKind.unmult, {
+        ...levels,
+        'unmultGround': 1,
+        'unmultSoftness': 510,
+      }, 'ADBE Unmult'),
+      [2, 0.8, 2, 1],
+    );
+  });
+
+  test('A pattern is AE\'s own, its blend by the number of its word in that '
+      'menu', () {
+    const white = [1, 1, 1, 1];
+    expect(
+      all(EffectKind.checkerboard, {
+        'patternSizeFrom': 2,
+        'patternWidth': 40,
+        'patternHeight': 24,
+        'patternFeatherWidth': 10,
+        'patternFeatherHeight': 6,
+        'patternOpacity': 50,
+        'patternBlend': 2,
+      }, 'ADBE Checkerboard'),
+      [
+        paper.width / 2, paper.height / 2, 3, //
+        paper.width * 0.58, paper.height * 0.58, //
+        40, 24, 10, 6, ...white, 50, 5,
+      ],
+    );
+    expect(
+      all(EffectKind.grid, {
+        'gridBorder': 8,
+        'gridInverted': 1,
+        'patternFeatherWidth': 10,
+        'patternFeatherHeight': 6,
+      }, 'ADBE Grid'),
+      [
+        paper.width / 2, paper.height / 2, 1, //
+        paper.width * 0.6, paper.height * 0.6, //
+        32, 24, 8, 10, 6, 1, ...white, 100, 1,
+      ],
+    );
+    List<double> circle(Map<String, double> lanes) =>
+        all(EffectKind.circle, {
+          'circleEdgeRadius': 40,
+          'circleThickness': 20,
+          ...lanes,
+        }, 'ADBE Circle');
+    expect(
+      circle({
+        'circleEdge': 1,
+        'circleFeatherOuter': 3,
+        'circleFeatherInner': 4,
+        'circleInverted': 1,
+        'patternBlend': 17,
+      }),
+      [
+        paper.width / 2, paper.height / 2, 75, 2, 40, 3, 4, 1, //
+        ...white, 100, 18,
+      ],
+      reason: 'its one slider is an edge\'s radius under Edge Radius',
+    );
+    expect(circle({'circleEdge': 3})[4], 20, reason: 'and else a thickness');
+    expect(
+      all(EffectKind.fourColorGradient, {
+        'fourBlend': 40,
+        'fourJitter': 25,
+        'patternOpacity': 60,
+        'patternBlend': 2,
+      }, 'ADBE 4ColorGradient'),
+      [
+        4, 2, 1, 1, 0, 1, //
+        36, 2, 0, 1, 0, 1, //
+        4, 18, 1, 0, 1, 1, //
+        36, 18, 0, 0, 1, 1, //
+        40, 25, 60, 4,
+      ],
+    );
+  });
+
   test('What moves pixels is AE\'s own', () {
     expect(
       all(EffectKind.bulge, {
@@ -195,6 +432,54 @@ void main() {
     expect(
       all(EffectKind.twirl, {'twirlAngle': 45}, 'ADBE Twirl'),
       [45, 30, paper.width / 2, paper.height / 2],
+    );
+  });
+
+  test('What lays its picture elsewhere is AE\'s own', () {
+    final (wide, high) = (paper.width.toDouble(), paper.height.toDouble());
+    expect(
+      all(EffectKind.cornerPin, const {}, 'ADBE Corner Pin'),
+      [0, 0, wide, 0, 0, high, wide, high],
+      reason: 'the lower left before the lower right',
+    );
+    expect(
+      all(EffectKind.magnify, {
+        'magnifyShape': 1,
+        'magnification': 300,
+        'magnifyLink': 2,
+        'magnifySize': 12,
+        'magnifyFeather': 5,
+        'magnifyOpacity': 60,
+        'magnifyBlend': 2,
+      }, 'ADBE Magnify'),
+      [2, wide / 2, high / 2, 300, 3, 12, 5, 60, 4],
+      reason: 'the third line of its menu is none',
+    );
+    expect(
+      all(EffectKind.mirror, {'mirrorAngle': 30}, 'ADBE Mirror'),
+      [wide, high / 2, 30],
+    );
+    expect(
+      all(EffectKind.offset, {'offsetBlend': 25}, 'ADBE Offset'),
+      [wide / 2, high / 2, 0.25],
+    );
+    expect(
+      all(EffectKind.polarCoordinates, {
+        'polarInterpolation': 50,
+      }, 'ADBE Polar Coordinates'),
+      [0.5, 2],
+    );
+    expect(
+      all(EffectKind.motionTile, {
+        'tileWidth': 40,
+        'tileHeight': 30,
+        'tileOutputWidth': 47,
+        'tileOutputHeight': 61,
+        'tileMirrors': 1,
+        'tilePhase': -50,
+        'tilePhaseAcross': 1,
+      }, 'ADBE Tile'),
+      [wide / 2, high / 2, 40, 30, 47, 61, 1, -50, 1],
     );
   });
 
@@ -256,7 +541,7 @@ void main() {
   test('a blur\'s Border Type is AE\'s Repeat Edge Pixels, off for Black '
       'alone', () {
     for (final (kind, box) in [
-      (EffectKind.blur, '0003'),
+      (EffectKind.blur, '0004'),
       (EffectKind.cameraLensBlur, '0021'),
       (EffectKind.fastBoxBlur, '0004'),
     ]) {
@@ -364,6 +649,12 @@ void main() {
     expect(still(tint, '0002'), [0.2, 0.4, 0.6, 1]);
     expect(still(tint, '0003'), [40]);
     expect(tint.opacity!.value, [100]);
+    final tones = aeOf(coloured(EffectKind.tritone, 'toneBlend', 40));
+    expect(tones.matchName, 'ADBE Tritone');
+    for (final number in ['0001', '0002', '0003']) {
+      expect(still(tones, number), [0.2, 0.4, 0.6, 1]);
+    }
+    expect(still(tones, '0004'), [40]);
     final fill = aeOf(coloured(EffectKind.fill, 'fillOpacity', 40));
     expect(fill.matchName, 'ADBE Fill');
     expect(still(fill, '0002'), [0.2, 0.4, 0.6, 1]);
@@ -888,8 +1179,12 @@ void main() {
       frames: 3,
     );
     expect(ae.enabled, isFalse);
-    final frames = ae.values['ADBE Gaussian Blur 2-0001']!.frames!;
-    expect(frames.map((value) => value.single), [0, 10 * 1.17, 20 * 1.17]);
+    final frames = ae.values['ADBE Box Blur2-0001']!.frames!;
+    expect(frames.map((value) => value.single), [
+      0,
+      aeBoxRadiusOf(10),
+      aeBoxRadiusOf(20),
+    ]);
   });
 
   // fx-masks-and-mattes: a mask is AE's own kind of thing — its layer's,

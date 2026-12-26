@@ -24,8 +24,8 @@ import 'track.dart';
 
 const defaultProjectCameraSize = CanvasSize(width: 1920, height: 1080);
 
-/// The default BACKDROP: the app's own floor colour — one step darker than
-/// chrome, and NOT pure black (유저, R4 #2).
+/// The default BACKDROP: darker than the chrome, and NOT pure black (유저,
+/// R4 #2).
 ///
 /// It was the filmic ground a fade-out landed on (R3b), which is why it was
 /// black. Black turned out to cost more than it bought: with the pasteboard
@@ -43,10 +43,11 @@ const defaultProjectCameraSize = CanvasSize(width: 1920, height: 1080);
 /// gap, a translucent track. The default is the editor's opinion, not a
 /// constraint on the film.
 ///
-/// ⚠️Must stay in step with `AppPalette.dark.backdrop`, the same colour
-/// stated in the UI layer (the models layer may not import the theme). On
-/// screen it is the colour it says in either palette (`stageColorOnScreen`,
-/// F-598 — ↩️I-143-Q5 had read it as the floor of the palette worn).
+/// On screen it is the colour it says in either palette
+/// (`stageColorOnScreen`, F-598 — ↩️I-143-Q5 had read it as the floor of the
+/// palette worn). ⛔Not the theme's number, though it began as the dark
+/// floor's: a project that says nothing of its backdrop MEANS this one, so
+/// it stays as the theme moves on (F-750).
 const defaultProjectBackdropArgb = 0xFF141517;
 
 /// The default PASTEBOARD: the same as the backdrop (유저, R3 #4, held).

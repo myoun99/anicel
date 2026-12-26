@@ -85,6 +85,54 @@ void main() {
     expect(screen.take(7), 2, reason: 'of no tree');
   });
 
+  // The compositor's frames, a pen saying where it is twice in each: it lets
+  // go of what was put up and never seen as it has the one after it in a
+  // frame, and of the one it showed till then a frame later, as that frame
+  // is on the glass.
+  test('🎯the compositor handed the surfaces themselves, a step waits for '
+      'none of them on four, and on three it would', () {
+    int waitedOn(ScreenTurns screen) {
+      var seen = 0;
+      int? leaving;
+      for (var frame = 1; frame <= 60; frame += 1) {
+        final put = <int>[];
+        for (var step = 0; step < 2; step += 1) {
+          now += 4000;
+          if (screen.take(1) case final surface?) {
+            expect(unread[surface], 0);
+            screen.shown(surface, 1, byFlutter: false);
+            unread[surface] += 1;
+            put.add(surface);
+          }
+        }
+        if (leaving != null) {
+          unread[leaving] -= 1;
+        }
+        leaving = null;
+        if (put.isNotEmpty) {
+          for (final unseen in put.take(put.length - 1)) {
+            unread[unseen] -= 1;
+          }
+          (leaving, seen) = (seen, put.last);
+        }
+      }
+      return counted.waits;
+    }
+
+    ScreenTurns beneath(int surfaces) {
+      final screen = turns(surfaces)..shown(0, 1, byFlutter: false);
+      unread[0] = 1;
+      return screen;
+    }
+
+    expect(waitedOn(beneath(3)), greaterThan(0));
+    final three = beneath(3);
+    unread = [1, 0, 0, 0];
+    expect(waitedOn(three..grow(1)), 0);
+    expect(three.surfaces, 4);
+    expect(counted.readsPastTheBound, 0);
+  });
+
   test('a surface let go of is drawn on once two frames of the app\'s have '
       'begun since — the tree that showed it submitted', () {
     final screen = turns(2);
@@ -311,5 +359,68 @@ void main() {
       'on first', () {
     final screen = turns(3);
     expect(screen.take(0), isNot(0));
+  });
+
+  // Card a-fast-scrub-shows-pictures-of-frames-ahead: submitted is not
+  // read — on Windows a fence says so of the frame this names.
+  test('🎯a surface names the frame by whose beginning the last tree that '
+      'showed it was submitted, and one in no tree names none', () {
+    final screen = turns(3);
+    expect(screen.submittedBy(1), isNull, reason: 'never up');
+    expect(screen.submittedBy(0), isNull, reason: 'up still');
+    screen.shown(1, 5);
+    expect(screen.submittedBy(0), 7);
+    expect(screen.take(7), 2);
+    screen.shown(2, 7);
+    expect(screen.submittedBy(1), 9);
+    expect(screen.submittedBy(0), 7, reason: 'let go of once');
+    expect(
+      screen.wouldTake(screen.submittedBy(0)!),
+      isTrue,
+      reason: 'the frame it is handed out from',
+    );
+  });
+
+  test('a frame turned back lacks a read alone where the app\'s frames had '
+      'freed a surface, and no other wait does', () {
+    final screen = turns(3);
+    expect(screen.take(1), 1);
+    expect(screen.lacksARead, isFalse);
+    screen.shown(1, 1);
+    expect(screen.take(1), 2);
+    screen.shown(2, 1);
+    unread[0] = 1;
+    unread[1] = 1;
+    expect(screen.take(2), isNull);
+    expect(screen.lacksARead, isFalse, reason: 'their trees may be to come');
+    expect(screen.take(3), isNull);
+    expect(screen.lacksARead, isTrue);
+    unread[1] = 0;
+    expect(screen.take(3), 1);
+    expect(screen.lacksARead, isFalse);
+  });
+
+  test("🎯the frame of Flutter's asked for is the last drawn as the app's "
+      'frame began, not one drawn since', () {
+    final drawn = DrawnAsFramesBegan();
+    for (var frame = 1; frame <= 100; frame += 1) {
+      drawn.began(frame, 1000 + frame);
+      for (var back = 0; back < DrawnAsFramesBegan.kept; back += 1) {
+        if (frame - back >= 1) {
+          expect(drawn.by(frame - back), 1000 + frame - back);
+        }
+      }
+    }
+  });
+
+  test('a surface that rested longer than is looked back on asks the oldest '
+      'kept: drawn after its own', () {
+    final drawn = DrawnAsFramesBegan();
+    for (var frame = 1; frame <= 50; frame += 1) {
+      drawn.began(frame, 1000 + frame);
+    }
+    const oldest = 50 - DrawnAsFramesBegan.kept + 1;
+    expect(drawn.by(3), 1000 + oldest);
+    expect(drawn.by(oldest - 1), 1000 + oldest);
   });
 }

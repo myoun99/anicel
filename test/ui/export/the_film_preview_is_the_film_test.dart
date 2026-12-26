@@ -266,6 +266,51 @@ void main() {
     });
   });
 
+  // Card a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas:
+  // what goes out in the place of a frame the graphics device refused.
+  testWidgets('a film\'s bare frame is a gap\'s at the film\'s size: nothing '
+      'of its cut, clear where the film keeps its clear colour', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final session = sessionOn(const ProjectBackground.color(cream));
+      inkLeftHalf(session);
+      for (final format in [mp4, gif]) {
+        for (final mode in ExportSizeMode.values) {
+          final renderer = filmRenderer(session, format);
+          final bare = await bytesOf(
+            await pictureOfFilmFrame(
+              renderer.bareFilmFrame(
+                first(session),
+                mode,
+                preserveAlpha: format.wantsAlpha,
+              ),
+            ),
+          );
+          final gap = ExportFrameTask(
+            cut: session.requireActiveCut,
+            frameIndex: -1,
+          );
+          expect(
+            bare,
+            await bytesOf(
+              await pictureOfFilmFrame(
+                renderer
+                    .videoRun([gap], mode, preserveAlpha: format.wantsAlpha)
+                    .frame(0),
+              ),
+            ),
+            reason: '${format.container} at the $mode size',
+          );
+          expect(
+            pixelOf(bare, eighth, 4 * eighth, tileSide).$4,
+            format.wantsAlpha ? 0 : 255,
+          );
+        }
+      }
+    });
+  });
+
   testWidgets('🚨a film\'s frame asked at a preview\'s size is the same '
       'frame, smaller — and at its own size, the frame its run writes', (
     tester,

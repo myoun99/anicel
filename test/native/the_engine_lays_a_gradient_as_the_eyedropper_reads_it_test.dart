@@ -98,16 +98,12 @@ void main() {
         },
       );
       for (final share in [100.0, 40.0]) {
-        final of = fx(EffectKind.gradientRamp, {
+        final effect = fx(EffectKind.gradientRamp, {
           'rampStartColor': 0xFFCC4D33 + 0.0,
           'rampEndColor': 0xFF1040E6 + 0.0,
           ...lanes,
-        });
-        final effect = ResolvedLayerEffect(
-          kind: of.kind,
-          values: [...of.values, share],
-          points: points,
-        );
+          'effectOpacity': share,
+        }, points: points);
         final laid = await aRowLaidOnTheEngine(composite, letters, cel, [
           effect,
         ]);

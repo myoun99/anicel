@@ -25,9 +25,12 @@ import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../../services/canvas_selection_region.dart' show SelectionCombineMode;
 
-/// The strip's standing hand settings — the group whose members a tool
-/// either honours or has no use for (TP2). See [BrushToolState.supports].
-enum ToolParameter { blend, size, opacity, pressure }
+/// The standing hand settings — the group whose members a tool either
+/// honours or has no use for (TP2). See [BrushToolState.supports].
+///
+/// ↩️The pressure curve was a fourth till it left the bars for the brush
+/// settings (유저 2026-12-24), where only a brush has it.
+enum ToolParameter { blend, size, opacity }
 
 /// Which canvas tool the pointer drives — the VERB only.
 ///
@@ -1308,8 +1311,7 @@ class BrushToolState {
   /// - brush / eraser: everything (the eraser's blend is FIXED to erase, not
   ///   absent — the strip says that with a padlock, not by dimming).
   /// - fills: blend + opacity. Not size — the area comes from the flood or
-  ///   from the drawn outline, never from a tip width. Not pressure — one
-  ///   tap is not a stroke.
+  ///   from the drawn outline, never from a tip width.
   /// - stamp: blend + opacity. Its SIZE is the tool settings' `%`, kept off
   ///   the strip's slider on purpose (08-12: 크기 슬라이더와 공유 금지).
   /// - grab / select / move / guide / eyedropper: none. They put no pixels
@@ -1320,17 +1322,13 @@ class BrushToolState {
   ///   with the brush (유저 2026-10-04: 「브러시 값 따르기 마련(사이즈나
   ///   불투명도나 전부다)」), its own where it does not ([activeSize],
   ///   [activeOpacity]). Not size where it lays the FILL alone: the area is
-  ///   the drawn shape's, as the fill tool's is. Not pressure — the tool
-  ///   lays the stroke, and no pen is read while it does.
+  ///   the drawn shape's, as the fill tool's is.
   bool supports(ToolParameter parameter) => switch (tool) {
     CanvasTool.brush || CanvasTool.eraser => true,
-    CanvasTool.shape => switch (parameter) {
-      ToolParameter.pressure => false,
-      ToolParameter.size => shapePart.laysLine,
-      _ => true,
-    },
+    CanvasTool.shape =>
+      parameter != ToolParameter.size || shapePart.laysLine,
     CanvasTool.fill || CanvasTool.fillShape || CanvasTool.cutStamp =>
-      parameter == ToolParameter.blend || parameter == ToolParameter.opacity,
+      parameter != ToolParameter.size,
     _ => false,
   };
 

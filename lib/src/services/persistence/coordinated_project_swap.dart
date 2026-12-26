@@ -1,11 +1,9 @@
 import 'dart:io';
 
-import '../../models/brush_frame_key.dart';
 import '../brush_frame_store.dart';
 import 'anicel_file_service.dart';
 import 'folder_grant.dart' show FolderPicker;
 import 'open_project_file.dart';
-import 'same_file.dart';
 import 'save_failure.dart' show SaveNotSwappedIn;
 
 /// Swaps [from] — a complete archive the stores' refs already point into —
@@ -25,18 +23,31 @@ import 'save_failure.dart' show SaveNotSwappedIn;
 /// bytes at the new offsets. Released before, held again after — the shape
 /// the direct road's rename uses for the same reason.
 ///
-/// ⚠️Keys dirty AGAIN (drawn on while the save ran) keep their refs into
-/// [from] and their dirt: repointing them through `adoptSavedFile` would
-/// CLEAR that dirt, and the next save would quietly skip the stroke — the
-/// exact loss shape the editTick round closed. Which is also why [from] is
-/// not deleted here: it holds those cels until the next save writes them
-/// again, and a temp beside the file is swept by the next whole write like
-/// any stray.
+/// ⚠️EVERY ref into [from], a cel's moved or copied while the save ran too,
+/// and only the refs ([BrushFrameStore.repointFileRefs]): what the save
+/// wrote went clean as it was adopted, and what was drawn since is as
+/// unsaved as it was. ↩️Till 2026-12-25 those of a cel changed meanwhile
+/// stayed on [from], 「it holds those cels until the next save writes them
+/// again」 — where the platform MOVES [from] in, it is there no more; and
+/// the rest went through `adoptSavedFile`, which took the dirt of
+/// everything drawn meanwhile for this save's.
 Future<void> replaceProjectFileCoordinated({
   required String from,
   required String to,
   required List<BrushFrameStore> stores,
 }) async {
+  // [from] is held through the swap, which moves it from under its name: a
+  // cel drawn on while the platform is asked reads its bytes through that
+  // ([OpenProjectFile.again]).
+  await OpenProjectFile.instance.holdApart(from);
+  // What is on its way out of either is out first
+  // ([BrushFrameStore.comingOutOf]) — asked last, so nothing waits between
+  // its answer and the swap.
+  Future<void>? comingOut() =>
+      BrushFrameStore.comingOutOf(from) ?? BrushFrameStore.comingOutOf(to);
+  for (var out = comingOut(); out != null; out = comingOut()) {
+    await out;
+  }
   OpenProjectFile.instance.releaseFor(to);
   final replaced = await FolderPicker.replaceFileCoordinated(
     sourcePath: from,
@@ -56,23 +67,13 @@ Future<void> replaceProjectFileCoordinated({
     );
   }
   for (final store in stores) {
-    final snapshot = store.bakedSnapshotForSave();
-    final dirtyAgain = store.dirtyCelKeysSinceSave;
-    final moved = <BrushFrameKey, AnicelCelFileRef>{
-      for (final entry in snapshot.fileRefs.entries)
-        if (!dirtyAgain.contains(entry.key) &&
-            namesTheSameFile(entry.value.filePath, from))
-          entry.key: entry.value.movedTo(filePath: to),
-    };
-    if (moved.isNotEmpty) {
-      store.adoptSavedFile(moved, dirtyTicksAtSnapshot: snapshot.dirtyTicks);
-    }
+    store.repointFileRefs(from, to);
   }
+  OpenProjectFile.instance.releaseFor(from);
   // The refs read from [to] now — held, as after every adopting save
-  // ([OpenProjectFile.hold]).
-  OpenProjectFile.instance.hold(to);
-  // The direct road sweeps its strays after every whole write; this road
-  // does the same, sparing only [from] — gone if the platform moved it, and
-  // still the home of any key dirty again if it copied.
-  AnicelFileService.sweepStaleSaveTemps(to, except: from);
+  // ([OpenProjectFile.holdApart]).
+  await OpenProjectFile.instance.holdApart(to);
+  // The direct road sweeps its strays after every whole write; so does
+  // this one, [from] among them where the platform copied it.
+  await AnicelFileService.sweepStaleSaveTemps(to);
 }

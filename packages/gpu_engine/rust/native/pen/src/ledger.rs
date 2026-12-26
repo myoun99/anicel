@@ -40,9 +40,13 @@ pub(crate) struct Sample {
     pub(crate) tilt_state: i32,
 }
 
-/// Far more samples than one stroke's wait can span: the brush asks about a
-/// sample within milliseconds of recording it.
-pub(crate) const RING: usize = 512;
+/// More samples than an app that stands for seconds has waiting: the brush
+/// asks about a sample as it handles its event, and an event may wait as
+/// long as the app stands — 3 s of a mouse of 1 kHz, which macOS notes with
+/// the pen's. ↩️512 till 12-25, 2.6 s of a pen of 200 Hz: past them the first
+/// of a line made meanwhile was asked for in vain (card a-lost-point-reads-
+/// as-none-on-mac-and-linux).
+pub(crate) const RING: usize = 4096;
 
 pub(crate) struct Ledger {
     ring: [Option<Sample>; RING],

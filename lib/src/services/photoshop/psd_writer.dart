@@ -150,21 +150,25 @@ class PsdBuilder {
       ..u32(0)
       ..u32(0);
     final layerInfo = _layerInfo(mergedAlpha: composite.channels == 4);
+    final length = _lengthOf(layerInfo);
     out
-      ..u32(4 + layerInfo.length + 4)
-      ..u32(layerInfo.length)
-      ..bytes(layerInfo)
-      // No global layer mask.
-      ..u32(0);
+      ..u32(4 + length + 4)
+      ..u32(length);
+    layerInfo.forEach(out.bytes);
+    // No global layer mask.
+    out.u32(0);
     _writeComposite(out, composite);
     return out.take();
   }
 
   /// The layer info section: the count, every record, then every record's
   /// planes in the same order — padded to an even length.
-  Uint8List _layerInfo({required bool mergedAlpha}) {
+  ///
+  /// In pieces, for the document to lay end to end: they are most of the
+  /// file. ↩️Joined here first till 2026-12-26, so held once more.
+  List<Uint8List> _layerInfo({required bool mergedAlpha}) {
     if (_records.isEmpty) {
-      return Uint8List(0);
+      return const [];
     }
     // A negative count says the composite's fourth channel is its alpha.
     final out = _BigEndian()
@@ -172,16 +176,16 @@ class PsdBuilder {
     for (final record in _records) {
       record.writeTo(out);
     }
-    for (final record in _records) {
-      for (final (_, data) in record.channels) {
-        out.bytes(data);
-      }
-    }
-    if (out.length.isOdd) {
-      out.u8(0);
-    }
-    return out.take();
+    final pieces = [
+      out.take(),
+      for (final record in _records)
+        for (final (_, data) in record.channels) data,
+    ];
+    return [...pieces, if (_lengthOf(pieces).isOdd) Uint8List(1)];
   }
+
+  static int _lengthOf(List<Uint8List> pieces) =>
+      pieces.fold(0, (length, piece) => length + piece.length);
 
   /// The merged picture, PackBits: every row length of every channel up
   /// front, then the rows — channel by channel, in RGB(A) order.
@@ -487,8 +491,6 @@ int _runAt(Uint8List row, int at) {
 /// Bytes, most significant first, as every number in the file is stored.
 class _BigEndian {
   final BytesBuilder _out = BytesBuilder(copy: false);
-
-  int get length => _out.length;
 
   void u8(int value) => _out.addByte(value & 0xFF);
 

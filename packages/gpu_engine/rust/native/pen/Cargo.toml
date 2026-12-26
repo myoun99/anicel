@@ -11,12 +11,15 @@ publish = false
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
     "Win32_Foundation",
+    "Win32_Graphics_DirectManipulation",
     "Win32_Graphics_Gdi",
     "Win32_Security",
+    "Win32_System_Com",
     "Win32_System_LibraryLoader",
     "Win32_System_Performance",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_UI_Controls",
     "Win32_UI_Input",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Input_Pointer",
@@ -39,3 +42,9 @@ objc2 = "0.6"
 # its readings are held to.
 [dev-dependencies]
 wintab_fake = { path = "wintab_fake" }
+
+# AppKit gives its events to the process's first thread, which the test
+# harness keeps for itself.
+[[test]]
+name = "points_through_a_busy_app"
+harness = false

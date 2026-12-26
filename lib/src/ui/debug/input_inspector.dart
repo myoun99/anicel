@@ -24,6 +24,8 @@ import 'key_trace.dart';
 import 'debug_type.dart';
 import 'how_a_line_lies.dart';
 import 'measurement_mode.dart';
+import 'press_times.dart';
+import 'stroke_waits.dart';
 
 /// The cross-platform INPUT INSPECTOR (pen program, PEN-1).
 ///
@@ -45,7 +47,8 @@ abstract final class InputInspector {
   /// cannot disagree. Tests flip it and MUST tearDown-reset via [reset].
   static final ValueNotifier<bool> visible = MeasurementMode.debugWindow
     ..addListener(_watchKeys)
-    ..addListener(_watchTheOs);
+    ..addListener(_watchTheOs)
+    ..addListener(_watchPresses);
 
   /// 🗣️F-241 (유저 2026-09-29): 「컨트롤 좌우 화살표 … 됏다가 안됏다가
   /// 이상함」 — a key that sometimes does nothing, and not on the X-sheet
@@ -76,9 +79,24 @@ abstract final class InputInspector {
   static void _watchTheOs() => unawaited(
     OsInputTrace.listen(
       on: visible.value,
-      heard: (event) => _put(os, event.slot, event),
+      heard: (event) {
+        _put(os, event.slot, event);
+        if (event.handed case final handed? when visible.value) {
+          StrokeWaits.handed(handed);
+          // ⛔A move's is no press's: the presses keep as many of the OS's
+          // words as they have touches and lifts, and a stroke's moves would
+          // push those out.
+          if (!event.moved) {
+            PressTimes.handed(handed);
+          }
+        }
+      },
     ),
   );
+
+  /// F-748: where each press on a control went ([PressTimes]).
+  static void _watchPresses() =>
+      PressTimes.watch(on: visible.value, changed: _bumpRevision);
 
   static bool _noteKey(KeyEvent event) {
     if (event is! KeyUpEvent) {
@@ -282,6 +300,10 @@ abstract final class InputInspector {
     if (phase == 'down' && event.kind == PointerDeviceKind.touch) {
       touchDownCount += 1;
     }
+    if (event is PointerMoveEvent) {
+      PressTimes.moved(event);
+    }
+    StrokeWaits.heard(event);
     _followStroke(event, phase);
   }
 
@@ -386,6 +408,8 @@ abstract final class InputInspector {
   /// Clears the events + peak + counters/notes (the card's ⟲).
   static void clear() {
     events.clear();
+    PressTimes.forget();
+    StrokeWaits.forget();
     _stroke.clear();
     _lies = null;
     os.clear();
@@ -616,6 +640,7 @@ class InputInspectorPanel extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      _presses(),
                       _strip(),
                       ..._comeAndGo(colorScheme),
                     ],
@@ -734,6 +759,29 @@ class InputInspectorPanel extends StatelessWidget {
       _sidecarSaid(service.label, service.latest.value),
   ];
 
+  /// F-748: the newest presses on controls, a pen's beside a finger's, each
+  /// row in its place before it has anything to say ([PressTimes.rows]).
+  Widget _presses() => Column(
+    key: const ValueKey<String>('input-inspector-presses'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final row in PressTimes.rows())
+        Row(
+          children: [
+            for (final (at, cell) in row.indexed)
+              Expanded(
+                flex: PressTimes.widths[at],
+                child: Text(
+                  cell,
+                  textAlign: TextAlign.right,
+                  style: _line.copyWith(color: AppColors.accent),
+                ),
+              ),
+          ],
+        ),
+    ],
+  );
+
   /// PEN-10 diagnosis strip: the touch-down counter (the pen-hover
   /// palm-rejection check) and what the pointer stream lost on its way.
   Widget _strip() => Text(
@@ -741,6 +789,13 @@ class InputInspectorPanel extends StatelessWidget {
     key: const ValueKey<String>('input-inspector-touch-count'),
     style: _line.copyWith(color: _inspectorSecondInk),
   );
+
+  /// And while a pen's line goes by its tablet's own reports, what became of
+  /// them.
+  static String _reportsHeard() => switch (QaPenPoints.reportsSaid()) {
+    final said? => ' reports=$said',
+    null => '',
+  };
 
   static String _stripSaid() =>
       'touch downs=${InputInspector.touchDownCount}'
@@ -754,15 +809,18 @@ class InputInspectorPanel extends StatelessWidget {
       ' echo=${InputInspector.echoes}'
       // H56: and the messages whose points the OS saw no datum took — each
       // a stretch of a line lost.
-      ' passed=${QaPenPoints.passed}'
+      ' passed=${QaPenPoints.passed ?? _uncounted}'
       // H59 법 A: and those whose points did not all reach the book, by why.
-      ' lost=${_lostSaid(QaPenPoints.lost)}'
+      ' lost=${lostSaid(QaPenPoints.lost)}'
       // F-749: and the points told finer than the OS's pixel — or refused
       // it, a device whose lines go through whole pixels yet.
-      ' place=${_placedSaid(QaPenPoints.placed)}'
+      ' place=${placedSaid(QaPenPoints.placed)}'
+      '${_reportsHeard()}'
       // And how the newest stroke's places lie, whoever told them: on a
       // platform with no finer place to ask for, what its OS hands over.
       ' ${InputInspector.liesSaid()}'
+      // And how long after the OS stamped them its messages were heard.
+      ' ${StrokeWaits.said()}'
       // And while the tablet driver's stream is open, how far its newest
       // packet ran behind the mouse message and the overflows its queue
       // said: a pkTime on another clock pairs no mouse point with the driver.
@@ -850,6 +908,7 @@ class InputInspectorPanel extends StatelessWidget {
   static List<String> textLines() => [
     _titleSaid,
     ..._readoutsSaid(),
+    for (final row in PressTimes.rows()) row.join('  '),
     _stripSaid(),
     for (final said in _comeAndGoSaid()) said.text,
   ];
@@ -878,12 +937,21 @@ String _wintabHeard() {
       : ' wt open try=${opening.tries} ${opening.refusal?.name ?? '-'}';
 }
 
+/// A count nobody keeps on this platform, as the strip says it: no nought.
+const String _uncounted = 'uncounted';
+
 /// What the point book lost ([QaPenPoints.lost]), by why, as the strip
 /// says it.
-String _lostSaid(({int full, int unread}) lost) =>
-    'full ${lost.full} unread ${lost.unread}';
+@visibleForTesting
+String lostSaid(({int full, int unread})? lost) =>
+    lost == null ? _uncounted : 'full ${lost.full} unread ${lost.unread}';
 
 /// Who told the places of the points the app took ([QaPenPoints.placed]),
 /// as the strip says it.
-String _placedSaid(({int byTheOs, int finer, int refused}) placed) =>
-    'os ${placed.byTheOs} finer ${placed.finer} refused ${placed.refused}';
+@visibleForTesting
+String placedSaid(
+  ({int byTheOs, int finer, int refused, int byReports})? placed,
+) => placed == null
+    ? _uncounted
+    : 'os ${placed.byTheOs} finer ${placed.finer} '
+          'refused ${placed.refused} reports ${placed.byReports}';

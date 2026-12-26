@@ -699,18 +699,21 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
     AnicelCelFileRef saved, {
     CacheInvalidationSink? cacheInvalidationSink,
   }) async {
-    final picture = await frameStore.lastSavedPicture(key, saved);
-    if (picture == null || !_standsAt(picture.canvasSize)) {
+    final read = await frameStore.lastSavedPicture(key, saved);
+    if (read == null || !_standsAt(read.picture.canvasSize)) {
       return false;
     }
     _takenAs(
       key,
       _sessionAfresh(
         key,
-        resizeBitmapSurfaceCanvas(picture, sessionStore.canvasSize),
+        resizeBitmapSurfaceCanvas(read.picture, sessionStore.canvasSize),
       ),
       cacheInvalidationSink,
     );
+    if (!read.asSaved) {
+      frameStore.tellNotAsSaved(key);
+    }
     return true;
   }
 
@@ -732,6 +735,33 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
     }
     _takenAs(key, _sessionAfresh(key, picture), cacheInvalidationSink);
     return true;
+  }
+
+  /// 그대로 쓰기 (a-torn-picture-in-the-project-file-stops-every-save-Q1,
+  /// 유저 2026-12-25): [key]'s picture, not what was saved
+  /// (`BrushFrameStore.isNotAsSaved`), made the cel's own as it reads — an
+  /// edit, so the next save writes it anew and the file says of it what it
+  /// is. False where it would not read this moment, nothing changed.
+  ///
+  /// ⚠️Stored as another surface over the same tiles: the very one it shows
+  /// is no news to the store (`BrushFrameStore.storeBakedSurface`), and the
+  /// file would keep telling of it.
+  bool takeAsItReads(
+    BrushFrameKey key, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) {
+    final BitmapSurface? shown;
+    try {
+      shown = frameStore.bakedSurfaceOrNone(key);
+    } on CelUnreadableNow {
+      return false;
+    }
+    return shown != null &&
+        takeHeldPicture(
+          key,
+          shown.putTiles(const []),
+          cacheInvalidationSink: cacheInvalidationSink,
+        );
   }
 
   /// 초기화 (-Q2): [key]'s cel begun again on nothing — the picture it kept
@@ -758,6 +788,7 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
     CacheInvalidationSink? cacheInvalidationSink,
   ) {
     _unread.read(frameStore.canonicalKeyOf(key));
+    frameStore.settleAsItIs(key);
     _restore(key, state, cacheInvalidationSink);
   }
 }

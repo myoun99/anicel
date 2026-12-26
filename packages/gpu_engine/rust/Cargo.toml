@@ -33,6 +33,9 @@ audio_device = { path = "native/audio_device" }
 audio_mix = { path = "native/audio_mix" }
 compress = { path = "native/compress" }
 display = { path = "native/display" }
+# A file opened, read and written with nothing of Dart's heap held: what a
+# worker of the app's waits for the disk by, nobody else waits for.
+files = { path = "native/files" }
 # A GPU fx plugin (fx spec 2): checked and counted there, run here on the
 # engine's device (kernels/plugin). From the SDK's own repository, at the tag
 # this app speaks (유저 2026-12-09 the-fx-sdk-zip-has-no-public-path-Q1 「C」:
@@ -173,7 +176,12 @@ libc = "0.2"
 
 # A window of a test's own, for the screen beneath it (platform/under.rs).
 [target.'cfg(windows)'.dev-dependencies]
-windows = { version = "0.62", features = ["Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = [
+  "Win32_Graphics_DirectComposition",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 # build.rs checks the pinned dxcompiler.dll against its SHA-256.
 [build-dependencies]

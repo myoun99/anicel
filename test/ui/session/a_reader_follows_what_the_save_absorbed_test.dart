@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/import/import_file_settings.dart';
 import 'package:anicel/src/ui/session/project_file.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import '../../helpers/carried_media_fixture.dart';
+import '../../helpers/moved_as_the_platform_moves_it.dart';
 import '../../helpers/staged_carry.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
@@ -381,7 +382,7 @@ void main() {
       expect(told, isEmpty, reason: 'its bytes are still where it reads them');
       session.undo();
       expect(
-        fileOf(session).mediaByteSourceFor(path).span?.path,
+        (await fileOf(session).mediaByteSourceFor(path)).span?.path,
         file,
         reason: 'the asset an undo brings back reads what the file kept',
       );
@@ -691,15 +692,9 @@ void main() {
     testWidgets('where a coordinator swaps the file in, the reader lets go '
         'before the coordinator is asked', (tester) async {
       ProjectFile.lettingGoAtMost = const Duration(hours: 1);
-      // Back to what the suite gave them, not to nothing.
+      // Back to what the suite gave it, not to nothing.
       final os = FolderPicker.debugOperatingSystem;
-      final replacer = FolderPicker.debugCoordinatedReplacer;
-      final toucher = FolderPicker.debugCoordinatedToucher;
-      addTearDown(() {
-        FolderPicker.debugOperatingSystem = os;
-        FolderPicker.debugCoordinatedReplacer = replacer;
-        FolderPicker.debugCoordinatedToucher = toucher;
-      });
+      addTearDown(() => FolderPicker.debugOperatingSystem = os);
       final (:session, :path) = await carrying(
         tester,
         directory,
@@ -714,8 +709,7 @@ void main() {
       FolderPicker.debugCoordinatedReplacer =
           ({required String sourcePath, required String destinationPath}) async {
             toldWhenReplaced = told;
-            // What the native side does on one volume: a move.
-            File(sourcePath).renameSync(destinationPath);
+            movedAsThePlatformMovesIt(sourcePath, destinationPath);
             return true;
           };
       FolderPicker.debugCoordinatedToucher = (path) async => true;

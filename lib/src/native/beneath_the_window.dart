@@ -9,10 +9,9 @@ import 'kept_on_its_engine.dart';
 import 'screen_turns.dart';
 
 /// Where a frame is seen beneath the window: its corner's pixel of the
-/// window's, and the floor it lies on there — what the app lays under the
-/// picture (`StageFloor`), which the hole over it takes away with it
-/// ([GpuUnder.show]).
-typedef PlaceBeneath = ({int x, int y, GpuQuadPaint floor});
+/// window's. The floor it lies on is in the picture (`StackedFloor`): the
+/// one the app lays under it (`StageFloor`) goes with the hole over it.
+typedef PlaceBeneath = ({int x, int y});
 
 /// A screen beneath the app's window, as [BeneathTheWindow] asks it: a
 /// picture seen at a place on it — [marked], the spot of it read last a
@@ -25,12 +24,7 @@ typedef ScreenBeneath = ({
     required bool marked,
   })
   show,
-  Future<bool> Function(
-    GpuSurface picture,
-    PlaceBeneath place,
-    (int, int) spot,
-  )
-  reads,
+  Future<bool> Function(GpuSurface picture, (int, int) spot) reads,
   Future<bool> Function() look,
   void Function() free,
 });
@@ -61,7 +55,7 @@ typedef FrameThatStands = ({
 ///
 /// One screen's at a time: a second canvas's frames go up in the app's
 /// meanwhile, as every frame does where the platform has no such screen —
-/// and as all do while it is not asked for
+/// and as all do where it was turned off
 /// ([AppGpuSettings.beneathTheWindow]): asked of each frame as it is drawn,
 /// so that thrown, it holds from the next one on.
 abstract final class BeneathTheWindow {
@@ -117,15 +111,9 @@ abstract final class BeneathTheWindow {
     try {
       final under = GpuUnder(engine);
       return (
-        show: (picture, place, {required marked}) => under.show(
-          picture,
-          place.x,
-          place.y,
-          floor: place.floor,
-          marked: marked,
-        ),
-        reads: (picture, place, spot) =>
-            under.reads(picture, spot.$1, spot.$2, floor: place.floor),
+        show: (picture, place, {required marked}) =>
+            under.show(picture, place.x, place.y, marked: marked),
+        reads: (picture, spot) => under.reads(picture, spot.$1, spot.$2),
         look: under.look,
         free: under.free,
       );
@@ -251,7 +239,7 @@ abstract final class BeneathTheWindow {
       await _shown();
       final FrameThatStands(:picture, :place, :spot) = up;
       if (!stands() ||
-          !await beneath.reads(picture, place, spot) ||
+          !await beneath.reads(picture, spot) ||
           !stands()) {
         return;
       }

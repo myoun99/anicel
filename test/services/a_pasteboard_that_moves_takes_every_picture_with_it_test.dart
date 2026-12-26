@@ -25,6 +25,7 @@ import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/commands/set_project_pasteboard_command.dart';
+import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/project_repository.dart';
@@ -436,6 +437,51 @@ void main() {
         PasteboardReach.quarter,
       );
     });
+
+    for (final (what, spoil) in <(String, void Function(File))>[
+      ('whose file is gone', (file) => file.deleteSync()),
+      (
+        'torn',
+        (file) => file.writeAsBytesSync(Uint8List(file.lengthSync())),
+      ),
+      (
+        'torn past its head',
+        (file) {
+          final bytes = file.readAsBytesSync();
+          final head = AnicelCelBlob.headerLengthOf(bytes);
+          file.writeAsBytesSync(bytes..fillRange(head, bytes.length, 0));
+        },
+      ),
+    ]) {
+      test('🚨kept in a file, one $what: left as it was and told unread, the '
+          'wall moved with the rest', () {
+        final store = BrushFrameStore();
+        final hot = key('hot');
+        final refs = keepInAFile(store, {cut: drawn(), clean: drawn()});
+        store.storeBakedSurface(hot, drawn());
+        final file = File(refs[cut]!.filePath);
+        final bytes = file.readAsBytesSync();
+        spoil(file);
+
+        // ⛔Mutation: the refusal let out of the pass → the wall moved, the
+        // hot cel cut, and nothing holding what it was for the undo.
+        final taken = store.adoptPasteboardReach(PasteboardReach.quarter);
+
+        expect(taken.keys.toSet(), {hot, clean});
+        expect(store.celsRefusedThisMoment, [cut]);
+        expect(store.isCelFileBacked(cut), isTrue);
+        expect(store.dirtyCelKeysSinceSave, {hot, clean});
+
+        file.writeAsBytesSync(bytes);
+        store.adoptPasteboardReach(PasteboardReach.whole);
+        expect(
+          store.bakedSurfaceOrNull(cut)!.tileAt(pastLeft)!.pixels.first,
+          50,
+          reason: 'nothing of it was taken',
+        );
+        expect(store.celsRefusedThisMoment, isEmpty);
+      });
+    }
 
     // 🗣️a-save-grows-the-file-without-drawing (2026-10-28): a cel the move
     // takes not a pixel of is no cut — not handed to the undo, not dirty,

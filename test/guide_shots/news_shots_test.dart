@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds;
 import 'package:anicel/src/ui/export/export_settings_modules.dart';
+import 'package:anicel/src/ui/playback/transport_column.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppTypography;
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
@@ -72,54 +73,49 @@ void main() {
   });
 
   for (final language in AppLanguage.values) {
-    testWidgets(
+    pictureScene(
       'what the effects draw, ${language.name}',
       (tester) async {
         await _open(tester, language, _plain(sampleProject(language)));
         await _opacityPictures(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'what a blur reads past the paper, ${language.name}',
       (tester) async {
         await _open(tester, language, _plain(sampleProject(language)));
         await _borderPictures(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       "a mask, and another row's shape, ${language.name}",
       (tester) async {
         await _open(tester, language, _plain(sampleProject(language)));
         await _maskPictures(tester);
         await _mattePictures(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'the effects menu and the keys, ${language.name}',
       (tester) async {
         await _open(tester, language, _plain(sampleProject(language)));
         await _menuPicture(tester);
         await _keyPastePicture(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'a range pasted with all it holds, ${language.name}',
       (tester) async {
         await _open(tester, language, _aShortStart(sampleProject(language)));
         await _bandPastePicture(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'the windows and menus that are new, ${language.name}',
       (tester) async {
         await _open(tester, language, _withADirection(sampleProject(language)));
@@ -128,10 +124,9 @@ void main() {
         await _modifierPicture(tester);
         await _timesheetExportPicture(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'the panels on the left, ${language.name}',
       (tester) async {
         await _open(tester, language, sampleProject(language));
@@ -143,25 +138,22 @@ void main() {
         );
         await _narrowLibraryPictures(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       "a sound's offset, ${language.name}",
       (tester) async {
         await _open(tester, language, sampleProject(language));
         await _soundOffsetPicture(tester, wordsFor(language));
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'the conte paper at the playhead, ${language.name}',
       (tester) async {
         await _open(tester, language, sampleProject(language));
         await _contePictures(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
   }
 }
@@ -491,10 +483,7 @@ Future<void> _menuPicture(WidgetTester tester) async {
   await shot(
     tester,
     'effects-menu',
-    rect: keyed(
-      tester,
-      ['timeline-effects-button', 'fx-', 'add-effect-'],
-    ).inflate(12),
+    rect: openMenus(tester, 'timeline-effects-button'),
     ratio: 2,
   );
   await closeWindow(tester);
@@ -531,16 +520,10 @@ Future<void> _keyPastePicture(WidgetTester tester) async {
   await settleReal(tester, 4);
   await tester.tap(first);
   await settleReal(tester, 4);
-  await tester.ensureVisible(byKey('shared-copy-button'));
-  await settleReal(tester, 4);
-  await tester.tap(byKey('shared-copy-button'));
-  await settleReal(tester, 4);
+  await pressShared(tester, 'shared-copy-button');
   s.selectFrameIndex(4);
   await settleReal(tester, 4);
-  await tester.ensureVisible(byKey('shared-paste-independent-button'));
-  await settleReal(tester, 4);
-  await tester.tap(byKey('shared-paste-independent-button'));
-  await settleReal(tester, 6);
+  await pressShared(tester, 'shared-paste-independent-button');
   // From the frames' numbers down to the pasted lane, past the cut's end.
   final dock = bottomDock(tester);
   final lane = tester.getRect(byKey('timeline-lane-key-$layer-position-4'));
@@ -549,7 +532,7 @@ Future<void> _keyPastePicture(WidgetTester tester) async {
     tester,
     'key-paste',
     rect: Rect.fromLTRB(
-      dock.left,
+      tester.getRect(find.byType(TransportColumn)).right,
       dock.top + 36,
       end.right + 5 * (end.center.dx - lane.center.dx) / 16,
       lane.center.dy + 14,
@@ -623,12 +606,6 @@ Future<void> _bandPastePicture(WidgetTester tester) async {
     await penStroke(tester, ellipse(ballPath[i], 0.045, 0.08));
     await settleReal(tester, 3);
   }
-  Future<void> press(String button) async {
-    await bringIn(tester, byKey(button));
-    await settleReal(tester, 2);
-    await tester.tap(byKey(button));
-    await settleReal(tester, 4);
-  }
   s.standOnRow(const LayerRowAddress(ballLayer), frameIndex: 0);
   s.updateFrameRangeSelectionDrag(
     layerId: ballLayer,
@@ -644,13 +621,13 @@ Future<void> _bandPastePicture(WidgetTester tester) async {
     ],
   );
   await settleReal(tester, 4);
-  await press('shared-copy-button');
+  await pressShared(tester, 'shared-copy-button');
   s.clearFrameRangeSelection();
   // The range's own top row that holds cels: a paste lays the clip's rows
   // from the row stood on down.
   s.standOnRow(row(LayerKind.instruction), frameIndex: 13);
   await settleReal(tester, 4);
-  await press('shared-paste-independent-button');
+  await pressShared(tester, 'shared-paste-independent-button');
   final cut = s.requireActiveCut;
   final ball = cut.layers.firstWhere((it) => it.id == ballLayer);
   if (!s.activeTrack.transitionLayer.instructions.containsKey(13) ||
@@ -778,7 +755,7 @@ Future<void> _strengthPicture(WidgetTester tester) async {
   s.selectLayer(row.id);
   s.selectFrameIndex(13);
   await settleReal(tester, 4);
-  await tester.tap(byKey('shared-edit-button'));
+  await pressShared(tester, 'shared-edit-button');
   await settle(tester, 10);
   await settleReal(tester, 4);
   await shot(
@@ -850,7 +827,7 @@ Future<void> _soundOffsetPicture(WidgetTester tester, Words words) async {
   s.selectLayer(bounceRow);
   s.selectFrameIndex(bounceFrame);
   await settleReal(tester, 6);
-  await tester.tap(byKey('shared-edit-button'));
+  await pressShared(tester, 'shared-edit-button');
   await settle(tester, 10);
   await settleReal(tester, 6);
   final window = windowBody(tester, byKey('instance-edit-dialog'));
@@ -924,7 +901,7 @@ Future<void> _railPicture(WidgetTester tester) async {
     'left-rail',
     rect: keyed(tester, [
       for (final id in ['rail-L3', 'rail-L4', 'rail-L5']) railGroupButtonKey(id),
-    ]).inflate(6).intersect(Offset.zero & window),
+    ]).inflate(6),
     ratio: 3,
   );
 }
@@ -933,19 +910,10 @@ Future<void> _railPicture(WidgetTester tester) async {
 /// off the rail of the tool settings, which hold theirs as wide as they
 /// need.
 Future<void> _narrowLibraryPictures(WidgetTester tester) async {
-  final grip = find.descendant(
-    of: byKey('panel-tab-brushes'),
-    matching: find.byWidgetPredicate(
-      (widget) => switch (widget.key) {
-        ValueKey<String>(:final value) => value.startsWith('panel-grip-'),
-        _ => false,
-      },
-    ),
-  );
   await tester.tap(byKey(railGroupButtonKey('rail-R1')));
   await settleReal(tester, 4);
   final hand = await tester.startGesture(
-    tester.getCenter(grip),
+    tester.getCenter(byKey('panel-tab-brushes')),
     kind: PointerDeviceKind.mouse,
   );
   await tester.pump(const Duration(milliseconds: 20));

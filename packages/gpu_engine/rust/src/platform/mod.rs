@@ -31,9 +31,9 @@
 //! - Android: Anicel's Flutter, patches 0007 (Vulkan, by an empty submit)
 //!   and 0008 (GL, by a fence behind the frame) — the texture tells its paints
 //!   submitted and read.
-//! - Windows: patch 0008 too, where the Flutter that runs is Anicel's —
-//!   the shim hands a surface descriptor who is told
-//!   (windows/gpu_engine_plugin_c_api.cpp).
+//! - Windows: patch 0015, where the Flutter that runs is Anicel's — a fence
+//!   passes each of its frames, and the app asks it of the last that may read
+//!   the buffer ([`flutters_frames`]).
 //! - Linux, iOS and macOS: nothing says it yet, and the frames alone
 //!   answer (the card's table of what each could tell it by, and why not
 //!   where it cannot).
@@ -42,6 +42,7 @@
 mod android;
 #[cfg(target_vendor = "apple")]
 mod apple;
+pub(crate) mod flutters_frames;
 #[cfg(target_os = "linux")]
 mod linux;
 pub(crate) mod under;
@@ -77,6 +78,10 @@ use self::unsupported as native;
 #[cfg(windows)]
 use self::windows as native;
 
+#[cfg(not(windows))]
+pub(crate) use self::unsignalled::{Signal, signalled};
+#[cfg(windows)]
+pub(crate) use self::windows::{AskedAnywhere, Signal, signalled};
 pub(crate) use native::{
     adapter_luid, asking_the_driver_of, buffer_apart, device_went_by, video_memory, views_held,
 };
@@ -87,6 +92,25 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::device::{Engine, Sent, WAIT_LIMIT, answered_within, let_go};
 use crate::fail;
+
+/// Where the GPU is waited for by wgpu alone (`windows::Signal`): no screen
+/// here is put up by a present of wgpu's, the one call of ours that a wait
+/// of its own holds up.
+#[cfg(not(windows))]
+mod unsignalled {
+    #[derive(Clone)]
+    pub(crate) enum Signal {}
+
+    impl Signal {
+        pub(crate) fn waited_out(&self) {
+            match *self {}
+        }
+    }
+
+    pub(crate) fn signalled(_: &wgpu::Queue) -> Option<Signal> {
+        None
+    }
+}
 
 /// A buffer of `desc` made by wgpu's own allocator, or none where the
 /// device refuses it for want of memory: [`buffer_apart`] where wgpu's own
@@ -227,8 +251,19 @@ pub(crate) fn adapters_said(listed: &[wgpu::Adapter]) -> String {
 }
 
 /// The folder the app named for the shaders the engines it opens compile
-/// ([`gpu_engine_keep_shaders_in`]) — none till it names one.
-static SHADERS_KEPT_IN: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// ([`gpu_engine_keep_shaders_in`]) — none till it names one —, and whether
+/// they keep there which passes the app's plans ask for, too
+/// ([`passes_remembered_in`]).
+static SHADERS_KEPT_IN: Mutex<Option<(PathBuf, bool)>> = Mutex::new(None);
+
+/// The folder where the engines opened now keep which passes plans ask for
+/// (kernels/composite/asked_before.rs) — none where the app named none for
+/// it: a test's runs share one folder on a machine, and each would make at
+/// its first rest what all of them asked for.
+pub(crate) fn passes_remembered_in() -> Option<PathBuf> {
+    let named = SHADERS_KEPT_IN.lock().unwrap_or_else(PoisonError::into_inner);
+    named.as_ref().filter(|&&(_, remembers)| remembers).map(|(folder, _)| folder.clone())
+}
 
 /// Keeps what `device`'s shader compiler makes in the app's folder for
 /// them ([`SHADERS_KEPT_IN`]), for the next launch to hand the driver
@@ -248,8 +283,8 @@ static SHADERS_KEPT_IN: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// 점점 괜찮아져」). 🗣️관제 the same day: the law split by platform made one
 /// (절대명령 1).
 pub(crate) fn keep_shaders(device: &wgpu::Device) {
-    let folder = SHADERS_KEPT_IN.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    native::keep_shaders(device, folder);
+    let named = SHADERS_KEPT_IN.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    native::keep_shaders(device, named.map(|(folder, _)| folder));
 }
 
 /// Lets go of each of `device`'s shader modules' naga IR once a pipeline
@@ -282,16 +317,17 @@ pub(crate) fn pipelines_found(device: &wgpu::Device) -> Option<u64> {
 
 /// Names the folder — `folder`'s `length` bytes of UTF-8 — where each
 /// engine opened from now on keeps the shaders it compiles
-/// ([`keep_shaders`]); none where `length` is 0.
+/// ([`keep_shaders`]), and — `remembers` not 0 — which passes the app's
+/// plans ask for ([`passes_remembered_in`]); none where `length` is 0.
 ///
 /// # Safety
 /// `folder` holds `length` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_keep_shaders_in(folder: *const u8, length: usize) {
+pub unsafe extern "C" fn gpu_engine_keep_shaders_in(folder: *const u8, length: usize, remembers: i32) {
     let named = (length > 0).then(|| {
         // SAFETY: see the function's contract.
         let bytes = unsafe { std::slice::from_raw_parts(folder, length) };
-        PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
+        (PathBuf::from(String::from_utf8_lossy(bytes).into_owned()), remembers != 0)
     });
     *SHADERS_KEPT_IN.lock().unwrap_or_else(PoisonError::into_inner) = named;
 }
@@ -307,6 +343,12 @@ pub struct VideoMemory {
     pub budget: Option<u64>,
     pub in_system: Option<u64>,
     pub total: Option<u64>,
+}
+
+/// Whether `used` bytes grown by `grows` keep within `budget` — where there
+/// is one.
+pub(crate) fn within_budget(used: u64, budget: Option<u64>, grows: u64) -> bool {
+    budget.is_none_or(|budget| used.checked_add(grows).is_some_and(|sum| sum <= budget))
 }
 
 /// WHY A DEVICE WENT, as far as the engine can tell — what the app says of
@@ -344,6 +386,8 @@ pub(crate) type DriverAsked = Box<dyn Fn() -> bool + Send>;
 pub struct Surface {
     pub(crate) texture: wgpu::Texture,
     shared: native::SharedHandle,
+    /// By whom it is read beneath the app's window (under.rs).
+    beneath: under::ReadBeneath,
 }
 
 /// The format of a surface of BGRA or RGBA 8-bit unorm texels.
@@ -402,16 +446,21 @@ const AHB_USAGE_CPU_READ_RARELY: u64 = 2;
 /// (the Vulkan spec's table of AHardwareBuffer usage equivalence).
 const AHB_USAGE_GPU_FRAMEBUFFER: u64 = 1 << 9;
 
+/// AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY (hardware_buffer.h): what the
+/// system's compositor may show as it is, drawing nothing itself.
+const AHB_USAGE_COMPOSER_OVERLAY: u64 = 1 << 11;
+
 /// The AHardwareBuffer usage a surface laid `laid` is allocated with on
 /// Android (android.rs, `allocated`): Flutter samples it, the grid's screen
-/// draws on it (`kernels/timeline/grid/lay.rs`), and the CPU may
+/// draws on it (`kernels/timeline/grid/lay.rs`), the system's compositor
+/// shows it itself (under/handed.rs), and the CPU may
 /// read it now and then where [`Laid::ForTheCpuToo`]. Written here rather
 /// than there because a host test reads it — no test machine compiles the
 /// Android file (관제 2026-11-24 02:36: the check's two layouts must be
 /// two in fact, card the-galaxy-tab-canvas-went-slow-on-build-1095).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) const fn ahb_usage(laid: Laid) -> u64 {
-    let gpu = AHB_USAGE_GPU_SAMPLED_IMAGE | AHB_USAGE_GPU_FRAMEBUFFER;
+    let gpu = AHB_USAGE_GPU_SAMPLED_IMAGE | AHB_USAGE_GPU_FRAMEBUFFER | AHB_USAGE_COMPOSER_OVERLAY;
     match laid {
         Laid::ForTheCpuToo => gpu | AHB_USAGE_CPU_READ_RARELY,
         Laid::AsTheDriverChooses => gpu,
@@ -433,6 +482,7 @@ mod laid_tests {
         for laid in [Laid::ForTheCpuToo, Laid::AsTheDriverChooses] {
             assert_ne!(ahb_usage(laid) & AHB_USAGE_GPU_SAMPLED_IMAGE, 0, "Flutter samples both");
             assert_ne!(ahb_usage(laid) & AHB_USAGE_GPU_FRAMEBUFFER, 0, "the grid's screen draws on both");
+            assert_ne!(ahb_usage(laid) & AHB_USAGE_COMPOSER_OVERLAY, 0, "the compositor shows both");
         }
     }
 }
@@ -448,7 +498,7 @@ impl Surface {
             return fail("this adapter cannot store to bgra8unorm from a compute pass");
         }
         match native::create(engine.device(), width, height, format, laid) {
-            Ok((texture, shared)) => Some(Self { texture, shared }),
+            Ok((texture, shared)) => Some(Self { texture, shared, beneath: Default::default() }),
             Err(error) => fail(error),
         }
     }

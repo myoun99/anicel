@@ -354,6 +354,81 @@ void main() {
     expect(target.fingerprint(), whole(moved));
   });
 
+  test('🚨a floor lies under the whole target, past what is laid over it and '
+      'through it, and stays where a pan moves the stack over it', () {
+    final a = screenOf(frameOf(cel(20), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(21), 'b', 0xFFF0E0D0));
+    const floor = StackColour(0xFF204080);
+    // All of it thinned: what it lays is seen through.
+    StackedGroup thinned([Offset pan = Offset.zero]) =>
+        StackedGroup(stackOf(a, b, pan: pan), opacity: 40000);
+    List<ScreenStackPart> onIt([Offset pan = Offset.zero]) => [
+      const StackedFloor(floor),
+      thinned(pan),
+    ];
+    final (bare, target) = (aTarget(), aTarget());
+    askedOn(bare, [thinned()]);
+    askedOn(target, onIt());
+
+    final (over, seen) = (bare.read(), target.read());
+    var (through, past) = (0, 0);
+    for (var at = 0; at < seen.length; at += 4) {
+      final alpha = over[at + 3];
+      if (alpha == 0) past += 1;
+      if (alpha > 0 && alpha < 255) through += 1;
+      expect(seen[at + 3], 255, reason: 'nothing is seen through both');
+      for (final (channel, laid) in const [(0, 0x20), (1, 0x40), (2, 0x80)]) {
+        expect(
+          seen[at + channel],
+          closeTo(over[at + channel] + laid * (255 - alpha) / 255, 2),
+          reason: 'texel ${at ~/ 4}, channel $channel',
+        );
+      }
+    }
+    expect(through, greaterThan(0), reason: 'LIVENESS: seen through it');
+    expect(past, greaterThan(1000), reason: 'LIVENESS: past it');
+
+    const pan = Offset(9, -4);
+    expect(askedOn(target, onIt(pan))?.moved, (9, -4));
+    expect(target.fingerprint(), whole(onIt(pan)));
+  });
+
+  test('a floor that is a checker has its cells from where the view\'s '
+      'corner stands on the target', () {
+    final a = screenOf(frameOf(cel(22), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(23), 'b', 0xFFF0E0D0));
+    const checker = StackChecker(
+      light: 0xFFFFFFFF,
+      dark: 0xFFCCCCCC,
+      cell: 8,
+    );
+    Uint8List shown(List<ScreenStackPart> parts) {
+      final target = aTarget();
+      EngineStackScreen.showStack(
+        parts,
+        target,
+        size,
+        devicePixelRatio: 1,
+        corner: (5, 3),
+      );
+      return target.read();
+    }
+
+    final over = shown(stackOf(a, b));
+    final seen = shown([const StackedFloor(checker), ...stackOf(a, b)]);
+    var past = 0;
+    for (var at = 0; at < seen.length; at += 4) {
+      if (over[at + 3] != 0) {
+        continue;
+      }
+      past += 1;
+      final (x, y) = (at ~/ 4 % size.$1, at ~/ 4 ~/ size.$1);
+      final light = ((x - 5) / 8).floor() + ((y - 3) / 8).floor();
+      expect(seen[at], light.isEven ? 0xFF : 0xCC, reason: '($x, $y)');
+    }
+    expect(past, greaterThan(1000), reason: 'LIVENESS: past what is over it');
+  });
+
   test("a stack laying a checker — the target's own cells — is drawn "
       'whole when panned', () {
     final a = screenOf(frameOf(cel(9), 'a', 0xFF30A060));

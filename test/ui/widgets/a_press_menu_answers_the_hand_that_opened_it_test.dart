@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/press_menu_region.dart';
 
+import '../../helpers/a_hand_held.dart';
+
 /// 🗣️I-188 ② (유저 2026-12-03): 「꾹누른채로 띄우면 호버할때 버튼들
 /// 호버되고, 떼면 뗀 자리가 버튼이면 바로 버튼발동하는거 가능한가? 프로들
 /// 그런식이잖아. 펜이든 뭐든 왼클릭꾹이든 마우스로 우클릭꾹이든」 — the press
@@ -142,7 +144,7 @@ void main() {
       pressPoint(tester),
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump();
     expect(row('first'), findsOneWidget, reason: '⛔premise: it opened');
 
@@ -239,7 +241,7 @@ void main() {
       pressPoint(tester),
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump();
     expect(row('deeper'), findsNothing, reason: '⛔premise: not open yet');
 

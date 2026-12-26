@@ -37,7 +37,6 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
-import 'package:anicel/src/services/persistence/move_into_folder.dart';
 import 'package:anicel/src/services/photoshop/psd_reader.dart';
 import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/dialogs/folder_pick_flow.dart'
@@ -631,7 +630,7 @@ void main() {
       FolderPicker.debugFilesExporter = (sources) async {
         final name = fileNameOfPath(sources.single);
         handed.add(name);
-        moveIntoFolder(sources.single, temp.path);
+        File(sources.single).copySync('${temp.path}/$name');
         // Where the one file landed, as the export picker answers.
         return FolderGrant.granted(
           path: '${temp.path}/$name',

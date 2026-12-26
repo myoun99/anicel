@@ -28,8 +28,10 @@ import '../ui/timeline/timeline_row_chrome_probe.dart';
 
 import '../ui/flyout_test_helpers.dart'
     show flyoutOwnerByItemKey, readCommandEnabled;
+import 'a_move_lands.dart';
 import 'app_icon_button_probe.dart';
 import 'named_finders.dart';
+import 'shared_pill.dart';
 import 'text_finders.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
@@ -43,6 +45,14 @@ Future<void> tapToolbarButton(WidgetTester tester, ValueKey<String> key) async {
     await tester.tap(menuButton);
     await tester.pumpAndSettle();
   }
+  if (key.value.startsWith('shared-')) {
+    await openSharedPill(tester);
+    // Over the canvas, which holds a press for the frame a move waits for
+    // (`PressesWaitForTheFrame`).
+    if (find.byType(EditorWorkspace).evaluate().isNotEmpty) {
+      await theMoveLands(tester, _sessionOf(tester));
+    }
+  }
   final button = find.byKey(key);
   await tester.ensureVisible(button);
   await tester.pumpAndSettle();
@@ -50,11 +60,18 @@ Future<void> tapToolbarButton(WidgetTester tester, ValueKey<String> key) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> addLayer(WidgetTester tester) async {
+/// A layer of [kind] — the add menu's name for it — added as a user adds
+/// one: the layer pill's ＋, and the kind in the list it opens.
+Future<void> addLayer(
+  WidgetTester tester, {
+  String kind = 'animation',
+}) async {
   await tapToolbarButton(
     tester,
     const ValueKey<String>('timeline-toolbar-add-layer-button'),
   );
+  await tester.tap(find.byKey(ValueKey<String>('add-layer-kind-$kind')));
+  await tester.pumpAndSettle();
 }
 
 Finder timelineLayerRows() {
@@ -194,10 +211,7 @@ const secondCutRowId = 'default-layer-2';
 /// on it.
 Future<String> createSecondCutWithADrawingRow(WidgetTester tester) async {
   final cutId = await createSecondCut(tester);
-  await tapToolbarButton(
-    tester,
-    const ValueKey<String>('timeline-toolbar-add-layer-button'),
-  );
+  await addLayer(tester);
   return cutId;
 }
 
@@ -460,6 +474,9 @@ Future<bool> isActionButtonEnabled(
   if (flyoutOwnerByItemKey.containsKey(key.value)) {
     return readCommandEnabled(tester, key);
   }
+  if (key.value.startsWith('shared-')) {
+    await openSharedPill(tester);
+  }
   final button = find.byKey(key);
   final widget = tester.widget(button);
 
@@ -607,6 +624,7 @@ void expectTimelineActionTooltips() {
 }
 
 Future<void> expectTimelineActionKeys(WidgetTester tester) async {
+  await openSharedPill(tester);
   expect(
     find.byKey(const ValueKey<String>('new-frame-button')),
     findsOneWidget,

@@ -41,15 +41,16 @@ bool shownPaceFallsShort(double? perSecond, {required bool keepsItsClock}) =>
 
 const String _none = '–';
 
-/// The run whose pace a bar writes ([ShownPaceReadout]): the panel's
+/// The run whose pace a panel's sill writes ([ShownPaceReadout]): the panel's
 /// playback and the scope its transport plays (`paceRunFor`).
 typedef PaceRun = ({CanvasPlaybackController controller, PlaybackScope scope});
 
 /// The frames a second a run of [scope] shows, as it plays — 🗣️I-208 (유저
 /// 2026-12-09): 「재생시 실제 지금 갱신되는 fps를 어딘가에 표시하고싶음」 ·
 /// Q1 b 「타임라인 · 콘티 막대, 컷 이름과 줌 % 사이 · 늘 보임」 (「타임라인 줌
-/// 왼쪽이란 뜻이었음」) · Q2 a 「최근 1초의 장 수를 1/4초마다」. Its place is
-/// always laid, as wide as the widest pace it writes ([shownPaceFigure]):
+/// 왼쪽이란 뜻이었음」) · Q2 a 「최근 1초의 장 수를 1/4초마다」 — and on the
+/// panel's sill since I-228-Q2 (유저 2026-12-24: 「오른쪽의 재생속도 … 문턱
+/// 오른쪽정렬」, `FramePanelSill`). Its place is always laid, as wide as the widest pace it writes ([shownPaceFigure]):
 /// the words change, nothing beside them moves — ⛔없다가 생기는 UI. The
 /// pace stands at its place's left and the goal at a place of its own
 /// after it — 🗣️I-208-Q3 (유저 2026-12-10): 「왼쪽 숫자인 현재 재생fps는
@@ -61,8 +62,6 @@ typedef PaceRun = ({CanvasPlaybackController controller, PlaybackScope scope});
 /// nothing on the run's frames: the controller notifies on every one, and
 /// the readout rebuilds when what it writes changes. On a [TickLayer] of
 /// its own, a changed pace lays out and paints itself alone.
-///
-/// No [run] keeps the place and writes the dash.
 class ShownPaceReadout extends StatefulWidget {
   const ShownPaceReadout({
     super.key,
@@ -71,10 +70,9 @@ class ShownPaceReadout extends StatefulWidget {
     required this.style,
   });
 
-  final PaceRun? run;
+  final PaceRun run;
   final ProjectFrameRate rate;
 
-  /// The words' style — the zoom readout's beside it.
   final TextStyle style;
 
   /// How often the pace is read while the run plays (I-208-Q2 a).
@@ -92,32 +90,31 @@ class _ShownPaceReadoutState extends State<ShownPaceReadout> {
   @override
   void initState() {
     super.initState();
-    widget.run?.controller.addListener(_runMoved);
+    widget.run.controller.addListener(_runMoved);
     _runMoved();
   }
 
   @override
   void didUpdateWidget(ShownPaceReadout oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final (was, now) = (oldWidget.run?.controller, widget.run?.controller);
+    final (was, now) = (oldWidget.run.controller, widget.run.controller);
     if (was != now) {
-      was?.removeListener(_runMoved);
-      now?.addListener(_runMoved);
+      was.removeListener(_runMoved);
+      now.addListener(_runMoved);
     }
     _runMoved();
   }
 
   @override
   void dispose() {
-    widget.run?.controller.removeListener(_runMoved);
+    widget.run.controller.removeListener(_runMoved);
     _reading?.cancel();
     super.dispose();
   }
 
-  bool get _ownRunPlays => switch (widget.run) {
-    final run? => run.controller.isPlaying && run.controller.scope == run.scope,
-    null => false,
-  };
+  bool get _ownRunPlays =>
+      widget.run.controller.isPlaying &&
+      widget.run.controller.scope == widget.run.scope;
 
   /// The controller moved — on every frame of a run: the reading starts as
   /// a run of its own does and ends with it, and nothing else is done here.
@@ -135,9 +132,9 @@ class _ShownPaceReadoutState extends State<ShownPaceReadout> {
 
   void _read() {
     final plays = _ownRunPlays;
-    final controller = widget.run?.controller;
-    final perSecond = plays ? controller!.shownPerSecond : null;
-    final keeps = plays && controller!.keepsItsClock;
+    final controller = widget.run.controller;
+    final perSecond = plays ? controller.shownPerSecond : null;
+    final keeps = plays && controller.keepsItsClock;
     final rate = widget.rate;
     String figure(double? pace, bool kept) =>
         shownPaceFigure(pace, keepsItsClock: kept, rate: rate);

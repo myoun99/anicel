@@ -18,6 +18,8 @@ final class Stand extends Opaque {}
 
 final class Planned extends Opaque {}
 
+final class TileSet extends Opaque {}
+
 final class MaskPlane extends Opaque {}
 
 final class HeldChains extends Opaque {}
@@ -217,10 +219,10 @@ final class Plugin extends Opaque {}
 
 final class PluginMade extends Opaque {}
 
-@Native<Void Function(Pointer<Uint8>, Size)>(
+@Native<Void Function(Pointer<Uint8>, Size, Int32)>(
   symbol: 'gpu_engine_keep_shaders_in',
 )
-external void keepShadersIn(Pointer<Uint8> folder, int length);
+external void keepShadersIn(Pointer<Uint8> folder, int length, int remembers);
 
 @Native<Void Function(Uint32)>(symbol: 'gpu_engine_compile_shaders_as')
 external void compileShadersAs(int model);
@@ -364,6 +366,9 @@ external void doneThen(
   int wait,
 );
 
+@Native<Void Function(Pointer<Engine>, Bool)>(symbol: 'gpu_engine_together')
+external void engineTogether(Pointer<Engine> engine, bool begins);
+
 @Native<Bool Function(Pointer<Engine>, Uint64, Pointer<Uint64>)>(
   symbol: 'gpu_engine_done_waited',
 )
@@ -449,6 +454,11 @@ external Pointer<Void> surfaceHandle(Pointer<Surface> surface);
   symbol: 'gpu_engine_surface_texture',
 )
 external Pointer<Texture> surfaceTexture(Pointer<Surface> surface);
+
+@Native<Int64 Function(Pointer<Engine>, Pointer<Void>)>(
+  symbol: 'gpu_engine_flutters_frame_through',
+)
+external int fluttersFrameThrough(Pointer<Engine> engine, Pointer<Void> fence);
 
 @Native<Void Function(Pointer<Engine>, Pointer<Surface>, Pointer<Uint32>)>(
   symbol: 'gpu_engine_surface_settle',
@@ -670,27 +680,42 @@ external int poolFoldedBytes(Pointer<Pool> pool);
 )
 external Pointer<Planned> planNew(Pointer<Engine> engine);
 
+@Native<
+  Pointer<Planned> Function(
+    Pointer<Engine>,
+    Pointer<Planned>,
+    Pointer<Pointer<TileSet>>,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_plan_again')
+external Pointer<Planned> planAgain(
+  Pointer<Engine> engine,
+  Pointer<Planned> plan,
+  Pointer<Pointer<TileSet>> sets,
+  int count,
+);
+
 @Native<Void Function(Pointer<Planned>)>(symbol: 'gpu_engine_plan_free')
 external void planFree(Pointer<Planned> plan);
 
 @Native<
-  Uint32 Function(
-    Pointer<Planned>,
-    Int32,
-    Int32,
-    Uint32,
-    Uint32,
-    Pointer<Uint32>,
-  )
->(symbol: 'gpu_engine_plan_set')
-external int planSet(
-  Pointer<Planned> plan,
+  Pointer<TileSet> Function(Int32, Int32, Uint32, Uint32, Pointer<Uint32>)
+>(symbol: 'gpu_engine_tile_set_new')
+external Pointer<TileSet> tileSetNew(
   int x0,
   int y0,
   int columns,
   int rows,
   Pointer<Uint32> tiles,
 );
+
+@Native<Void Function(Pointer<TileSet>)>(symbol: 'gpu_engine_tile_set_free')
+external void tileSetFree(Pointer<TileSet> set);
+
+@Native<Uint32 Function(Pointer<Planned>, Pointer<TileSet>)>(
+  symbol: 'gpu_engine_plan_set',
+)
+external int planSet(Pointer<Planned> plan, Pointer<TileSet> set);
 
 @Native<Int32 Function(Pointer<Planned>, Pointer<Double>)>(
   symbol: 'gpu_engine_plan_matrix',
@@ -1225,14 +1250,15 @@ external int planChainGlow(
   int back,
 );
 
-@Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Uint32)>(
-  symbol: 'gpu_engine_plan_chain_choke',
-)
-external int planChainChoke(
+@Native<
+  Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Uint32, Uint32)
+>(symbol: 'gpu_engine_plan_chain_matte')
+external int planChainMatte(
   Pointer<Planned> plan,
   int chain,
   int low,
   int high,
+  int cuts,
   int back,
 );
 
@@ -1356,6 +1382,7 @@ external int heldBytes();
     Uint32,
     Pointer<Double>,
     Pointer<Uint32>,
+    Double,
     Pointer<Int32>,
     Uint32,
     Pointer<Int32>,
@@ -1366,6 +1393,7 @@ external int planChainGaussian(
   int chain,
   Pointer<Double> sigmas,
   Pointer<Uint32> reaches,
+  double less,
   Pointer<Int32> picture,
   int edge,
   Pointer<Int32> puts,
@@ -1658,11 +1686,6 @@ external Pointer<Under> underNew(Pointer<Engine> engine);
     Pointer<Surface>,
     Int32,
     Int32,
-    Uint32,
-    Uint32,
-    Int32,
-    Int32,
-    Int32,
     Bool,
   )
 >(symbol: 'gpu_engine_under_show')
@@ -1672,13 +1695,16 @@ external void underShow(
   Pointer<Surface> surface,
   int x,
   int y,
-  int light,
-  int dark,
-  int cell,
-  int originX,
-  int originY,
   bool marked,
 );
+
+@Native<Uint64 Function(Pointer<Surface>)>(
+  symbol: 'gpu_engine_surface_unread',
+)
+external int surfaceUnread(Pointer<Surface> surface);
+
+@Native<Uint32 Function()>(symbol: 'gpu_engine_under_surfaces_more')
+external int underSurfacesMore();
 
 @Native<Uint32 Function()>(symbol: 'gpu_engine_under_spot_side')
 external int underSpotSide();
@@ -1690,11 +1716,6 @@ external int underSpotSide();
     Pointer<Surface>,
     Uint32,
     Uint32,
-    Uint32,
-    Uint32,
-    Int32,
-    Int32,
-    Int32,
     Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
     Uint64,
   )
@@ -1705,11 +1726,6 @@ external void underReads(
   Pointer<Surface> surface,
   int x,
   int y,
-  int light,
-  int dark,
-  int cell,
-  int originX,
-  int originY,
   Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
   int number,
 );

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
@@ -15,10 +17,12 @@ import 'package:anicel/src/ui/session/transitions.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/storyboard_playhead_mapping.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
+import 'package:anicel/src/ui/timeline/instance_editor_commands.dart'
+    show editOnPanel;
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart'
     show timelineDragPreviewGlobalLayerFor;
 import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart'
-    show TimelineActionToolbar;
+    show SharedCommandPill, TimelineActionToolbar;
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart'
     show StoryboardToolbarPanelContext;
 
@@ -37,6 +41,7 @@ Future<StoryboardPanel> _openStoryboard(WidgetTester tester) async {
     tester,
     createDefaultProject(),
     surface: const Size(1400, 800),
+    sharedPill: true,
   );
   return tester.widget<StoryboardPanel>(find.byType(StoryboardPanel));
 }
@@ -625,9 +630,11 @@ void main() {
   /// `transition_row_in_cut_test.dart`; between them the fork is pinned from
   /// both sides.
   group('the instance-edit verb on the global axis', () {
-    /// The panel's own dispatch, read off the toolbar it mounts — so the test
-    /// cannot pass while the host wires the callback to something else.
-    void editInstance(WidgetTester tester) {
+    SharedCommandPill pillOf(WidgetTester tester) =>
+        tester.widget<SharedCommandPill>(find.byType(SharedCommandPill));
+
+    /// The panel's own dispatch, as its shared pill's Edit button presses it.
+    Future<void> editInstance(WidgetTester tester) async {
       final toolbar = tester.widget<TimelineActionToolbar>(
         find.byType(TimelineActionToolbar),
       );
@@ -637,11 +644,13 @@ void main() {
         reason: 'the storyboard must mount ITS OWN dispatch context (B8)',
       );
       expect(
-        toolbar.panelContext.canEditInstance,
+        pillOf(tester).panelContext.canEditInstance,
         isTrue,
         reason: 'the pill has to be ENABLED, or the wiring is unreachable',
       );
-      toolbar.onEditInstance!();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('shared-edit-button')),
+      );
     }
 
     testWidgets('opens the span dialog when a span covers the playhead', (
@@ -659,7 +668,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      editInstance(tester);
+      await editInstance(tester);
       await tester.pumpAndSettle();
 
       expect(find.byType(InstructionEventDialog), findsOneWidget);
@@ -701,13 +710,18 @@ void main() {
       expect(session.activeLayer?.kind, isNot(LayerKind.transition));
       expect(session.editingGlobalFrame, 7);
 
-      final toolbar = tester.widget<TimelineActionToolbar>(
-        find.byType(TimelineActionToolbar),
-      );
-      expect(toolbar.panelContext.canEditInstance, isFalse);
+      final panel = pillOf(tester).panelContext;
+      expect(panel.canEditInstance, isFalse);
       // The pill is dark, so press its dispatch directly: a gate that only
       // greyed the button would still create through it.
-      toolbar.onEditInstance!();
+      unawaited(
+        editOnPanel(
+          tester.element(find.byType(SharedCommandPill)),
+          session,
+          panel: panel,
+          previewAxis: Axis.horizontal,
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.byType(InstructionEventDialog), findsNothing);

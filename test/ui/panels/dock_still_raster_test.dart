@@ -6,6 +6,8 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 
+import '../../helpers/test_window.dart';
+
 /// Every dock is one region drawn from a still image while it stays the
 /// same (유저 2026-09-25, raster-cache-when-still-Q1) — except a region
 /// showing the canvas, the one surface whose pixels may never move
@@ -29,8 +31,7 @@ void main() {
 
   testWidgets('the dock showing the canvas never takes an image, the others '
       'do', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
     // Frames with nothing changing — what a stroke gives every region
@@ -63,8 +64,7 @@ void main() {
 
   testWidgets('the tool strips and the top strip, which no dock holds, are '
       'drawn from their images as the docks are (F-533)', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
     // One region is taken a frame.
@@ -80,17 +80,20 @@ void main() {
     expect(
       fromImage,
       containsAll([
-        'strip:${EditorWorkspace.toolLeftGroupId}',
-        'strip:${EditorWorkspace.toolRightGroupId}',
-        'top-strip',
+        'strip:history',
+        'strip:tools',
+        'strip:${EditorWorkspace.leftGroupId}',
+        'strip:${EditorWorkspace.rightGroupId}',
+        'strip:app',
+        'strip:floor',
+        'strip:projects',
       ]),
     );
   });
 
   testWidgets('a capsule on the canvas is drawn from its image, the dock under '
       'it not (F-533)', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
     // One region is taken a frame.

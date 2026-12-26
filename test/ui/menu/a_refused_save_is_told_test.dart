@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/poll_until.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/text_finders.dart';
 
@@ -538,15 +539,13 @@ void main() {
 
     await tester.pump(const Duration(minutes: 1));
     final notice = find.byKey(const ValueKey<String>('save-failure-notice'));
-    // A real save crosses into an isolate, which needs real time.
-    await tester.runAsync(
-      () => pollUntil(
-        () async {
-          await tester.pump();
-          return notice.evaluate().isNotEmpty;
-        },
-        beat: const Duration(milliseconds: 5),
-      ),
+    // A real save crosses into an isolate, which needs real time; and it
+    // takes the screen's turns between, which are the pumped clock's — as
+    // the rest is that the notice waits for (`HandAtRest`).
+    await settleAsync(
+      tester,
+      () => notice.evaluate().isNotEmpty,
+      step: const Duration(milliseconds: 50),
     );
 
     expect(notice, findsOneWidget);

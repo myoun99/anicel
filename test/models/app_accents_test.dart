@@ -28,7 +28,11 @@ void main() {
     // ⚠️Spelled out rather than only round-tripped: `fromJson` hands defaults
     // back for missing keys, so a `toJson` that silently dropped one would
     // still round-trip clean.
-    expect(settings.toJson(), {'accent': 0xFF123456, 'mode': 'dark'});
+    expect(settings.toJson(), {
+      'accent': 0xFF123456,
+      'mode': 'dark',
+      'stripGround': true,
+    });
     expect(AppAccentSettings.fromJson(settings.toJson()), settings);
     const light = AppAccentSettings(
       accent: Color(0xFF123456),
@@ -36,6 +40,14 @@ void main() {
     );
     expect(light.toJson()['mode'], 'light');
     expect(AppAccentSettings.fromJson(light.toJson()), light);
+    const pillsAlone = AppAccentSettings(stripGround: false);
+    expect(pillsAlone, isNot(const AppAccentSettings()));
+    expect(AppAccentSettings.fromJson(pillsAlone.toJson()), pillsAlone);
+    expect(
+      pillsAlone.copyWith(mode: AppColorMode.light).stripGround,
+      isFalse,
+      reason: 'another choice made beside it leaves it',
+    );
   });
 
   test('a file from before the light palette opens dark (I-143)', () {
@@ -43,6 +55,7 @@ void main() {
       'accent': 0xFF123456,
     });
     expect(restored.mode, AppColorMode.dark);
+    expect(restored.stripGround, isTrue, reason: 'F-750-Q2: how it comes');
     expect(
       AppAccentSettings.fromJson(const <String, dynamic>{'mode': 'sepia'}).mode,
       AppColorMode.dark,

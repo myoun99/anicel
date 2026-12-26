@@ -4,9 +4,12 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/conte_group.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 
 /// 🗣️I-73 (유저 2026-10-08): 「콘티레이어 권고한대로 머리만 한벌 ok」 ·
 /// 「7. 맞음」 (the conte rows under the V row: +N · the base · −N). A cut's
@@ -117,6 +120,41 @@ void main() {
         reason: 'a row riding another is not the cut\'s one',
       );
       expect(holdsSingletonOfKind(full().layers, LayerKind.camera), isFalse);
+    });
+  });
+
+  group('a cut\'s panels', () {
+    Cut panelled(int duration) => cutOf('panelled', [
+      Layer(
+        id: const LayerId('conte'),
+        name: 'conte',
+        kind: LayerKind.storyboard,
+        frames: [
+          for (final id in ['1', '2']) Frame(id: FrameId(id), duration: 1),
+        ],
+        timeline: {
+          0: const TimelineExposure.drawing(FrameId('1'), length: 5),
+          5: const TimelineExposure.drawing(FrameId('2'), length: 7),
+        },
+      ),
+    ]).copyWith(duration: duration);
+
+    List<(int, int)> spansOf(Cut cut) => [
+      for (final panel in contePanelsOf(cut))
+        (panel.startIndex, panel.endIndexExclusive),
+    ];
+
+    test('its conte\'s blocks under the coverage rule, and one over the '
+        'whole cut where it has none', () {
+      expect(spansOf(panelled(12)), [(0, 5), (5, 12)]);
+      expect(spansOf(cutOf('bare', const [])), [(0, 12)]);
+    });
+
+    test('are read once for a cut, and anew for the cut an edit makes', () {
+      final cut = panelled(12);
+      expect(identical(contePanelsOf(cut), contePanelsOf(cut)), isTrue);
+      expect(spansOf(cut.copyWith(duration: 9)), [(0, 5), (5, 9)]);
+      expect(spansOf(cut), [(0, 5), (5, 12)]);
     });
   });
 

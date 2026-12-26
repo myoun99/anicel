@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use super::part::{Part, Pixels};
 use super::tests::lens;
 use super::{Against, Chain, ChainRead, Chained, Colour, MapTiles, Op, Put, Stored, laid_as, tiles_of};
+use crate::device::Engine;
 use crate::kernels::blend::mode::SCREEN;
 use crate::kernels::composite::held::HeldChains;
 use crate::kernels::composite::tests::{Pool, contrast, pixel_at, rig, texel};
@@ -17,18 +18,23 @@ use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
-use crate::kernels::effects::{GLOW_WORDS, MOVED_NAMED, MOVED_WORDS, matrix_words, moved_words};
+use crate::kernels::effects::{
+    GLOW_WORDS, MOVED_NAMED, MOVED_WORDS, WIPE_NAMED, band_words, matrix_words, moved_words, wipe_words,
+};
 use crate::testing::read_buffer;
 
 /// The tiles a whole chain runs over here: 640 × 512 pixels, past the
 /// origin both ways.
-const RECT: TileRect = TileRect { x0: -1, y0: -1, columns: 5, rows: 4 };
+pub(super) const RECT: TileRect = TileRect { x0: -1, y0: -1, columns: 5, rows: 4 };
 
 /// A paper lying in [`RECT`] and on none of its edges, nor on a tile's.
-const PAPER: Pixels = [-70, -50, 430, 300];
+pub(super) const PAPER: Pixels = [-70, -50, 430, 300];
 
 /// A light whole over the picture it is of, in screen ([`GLOW_WORDS`]).
 const GLOW: [u32; GLOW_WORDS] = [SCREEN, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000];
+
+/// A chain's hold, where it names one, keeps what it puts.
+const KEPT: bool = true;
 
 /// Every edge a blur may read past.
 const EDGES: [Edge; 4] = [Edge::Nothing, Edge::Repeat, Edge::Reflect, Edge::Wrap];
@@ -40,9 +46,14 @@ fn chain() -> &'static Chain {
 
 /// The tiles over `rect` holding `pixel` at each of its pixels.
 fn tiles(rect: TileRect, pixel: impl Fn(i32, i32) -> u32) -> wgpu::Buffer {
+    tiles_on(rig().engine, rect, pixel)
+}
+
+/// [`tiles`], on `engine`.
+pub(super) fn tiles_on(engine: &Engine, rect: TileRect, pixel: impl Fn(i32, i32) -> u32) -> wgpu::Buffer {
     let mut pool = Pool::default();
     pool.drawn(pixel, (rect.x0, rect.y0), (rect.columns, rect.rows), |_, _| Some(0));
-    pool.upload(rig().engine).swap_remove(0)
+    pool.upload(engine).swap_remove(0)
 }
 
 fn inside([left, top, right, bottom]: Pixels, x: i32, y: i32) -> bool {
@@ -51,8 +62,8 @@ fn inside([left, top, right, bottom]: Pixels, x: i32, y: i32) -> bool {
 
 /// A Gaussian of `(sigma, reach)` both ways over the picture `picture`,
 /// putting `puts`.
-fn gaussian((sigma, reach): (f64, u32), picture: Pixels, edge: Edge, puts: Pixels) -> Op<'static> {
-    let way = Way { sigma, reach };
+pub(super) fn gaussian((sigma, reach): (f64, u32), picture: Pixels, edge: Edge, puts: Pixels) -> Op<'static> {
+    let way = Way { sigma, reach, less: 0.0 };
     Op::Gaussian(Blur { across: way, down: Way { reach: reach - 1, ..way }, picture, edge, puts })
 }
 
@@ -111,7 +122,7 @@ fn round_a_pixel() -> [Colour; 3] {
 
 /// A twirl of 40 pixels across and 25 down, 20 pixels in from [`PAPER`]'s
 /// left and halfway down it, that draws in.
-fn moved() -> Colour {
+pub(super) fn moved() -> Colour {
     let [left, top, _, bottom] = PAPER;
     let (centre, down) = (left + 20, (top + bottom) / 2);
     let steps = 2048;
@@ -129,9 +140,27 @@ fn moved() -> Colour {
     Colour::Moved(moved_words(words.try_into().expect("a move's words")).expect("a move"))
 }
 
+/// A wipe past a slanted line through [`PAPER`]'s middle, put on the picture
+/// or `alone`.
+fn wipe(alone: bool) -> Colour {
+    let [left, top, right, bottom] = PAPER;
+    let mut words = vec![0, i32::from(alone), left, top, right, bottom];
+    words.extend([(left + right) * 512, (top + bottom) * 512, 39322, 52429]);
+    words.resize(WIPE_NAMED, 0);
+    let words: Vec<u32> = words.into_iter().map(|word| word as u32).collect();
+    Colour::Wipe(wipe_words(words.try_into().expect("a wipe's words")).expect("a wipe"))
+}
+
+/// What stays on [`PAPER`] of the light half, put on the picture or `alone`.
+fn band(alone: bool) -> Colour {
+    let [left, top, right, bottom] = PAPER.map(|side| side as u32);
+    let words = [left, top, right, bottom, u32::from(alone), 100 * 25700, 256 * 25700, 0];
+    Colour::Band(band_words(words).expect("a band"))
+}
+
 /// Chains of every op that reads round a pixel, or lays against what an op
 /// before it was handed — each with what tells it apart.
-fn chains() -> Vec<(String, Vec<Op<'static>>)> {
+pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
     let (near, far) = ((2.5, 7), (30.0, 90));
     let past = |[left, top, right, bottom]: Pixels| [left - 20, top - 20, right + 20, bottom + 20];
     let decal = |way| gaussian(way, PAPER, Edge::Nothing, past(PAPER));
@@ -161,11 +190,34 @@ fn chains() -> Vec<(String, Vec<Op<'static>>)> {
             decal(near),
             Op::Glow { glow: GLOW, against: back(2) },
         ]),
-        ("a choker's".into(), vec![decal(near), Op::Choke { between: [40, 200], against: back(1) }]),
+        ("a choker's".into(), vec![decal(near), Op::Matte { between: [40, 200, 0], against: back(1) }]),
+        ("a feathered wipe's".into(), vec![
+            Op::Colour(wipe(true)),
+            decal(near),
+            Op::Matte { between: [0, 255, 1], against: back(2) },
+        ]),
+        ("a wipe between two others".into(), vec![decal(near), Op::Colour(wipe(false)), decal(near)]),
+        ("a softened light's".into(), vec![
+            Op::Colour(band(true)),
+            decal(near),
+            Op::Matte { between: [0, 255, 1], against: back(2) },
+        ]),
+        ("a light between two others".into(), vec![decal(near), Op::Colour(band(false)), decal(near)]),
         ("one mixed with what the chain was handed".into(), vec![
             decal(near),
             matrix(),
             Op::Mix { mix: 30000, against: Against::Head, by: None },
+        ]),
+        ("a colour mixed with what it was handed".into(), vec![
+            decal(near),
+            matrix(),
+            Op::Mix { mix: 30000, against: back(1), by: None },
+        ]),
+        ("a glow's after another".into(), vec![
+            matrix(),
+            Op::Colour(Colour::Bright([0, 20000, 30000])),
+            decal(near),
+            Op::Glow { glow: GLOW, against: back(2) },
         ]),
     ];
     for edge in EDGES {
@@ -220,7 +272,7 @@ fn a_part_puts_what_the_whole_does_where_it_is_asked() {
         let whole = put(&ops, (RECT, RECT), NONE_STORED, picture);
         let chained = Chained { ops, rect: RECT, held: None };
         for ask in asks() {
-            let part = chained.asked(Some(ask)).expect("asked of it");
+            let part = chained.asked(Some(ask), KEPT).expect("asked of it");
             let Part { chained: Chained { ops, rect, .. }, reads, .. } = part;
             let reads = reads.unwrap_or([0; 4]);
             let got = put(&ops, (rect, RECT), NONE_STORED, |x, y| {
@@ -237,7 +289,7 @@ fn a_part_puts_what_the_whole_does_where_it_is_asked() {
 /// What a chain of `ops` over [`RECT`] reads of what it is handed for
 /// `ask`, and the tiles it runs over.
 fn read_for(ops: Vec<Op<'static>>, ask: Pixels) -> (Option<Pixels>, (i32, i32, u32, u32)) {
-    let part = Chained { ops, rect: RECT, held: None }.asked(Some(ask)).expect("asked of it");
+    let part = Chained { ops, rect: RECT, held: None }.asked(Some(ask), KEPT).expect("asked of it");
     let TileRect { x0, y0, columns, rows } = part.chained.rect;
     (part.reads, (x0, y0, columns, rows))
 }
@@ -254,7 +306,7 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     assert_eq!(read_for(vec![matrix()], ask), (Some(ask), (1, 0, 1, 1)));
     assert_eq!(read_for(vec![decal()], ask), (Some([193, 94, 217, 110]), (1, 0, 1, 1)));
     assert_eq!(read_for(vec![decal()], [200, 100, 250, 104]), (Some([193, 94, 257, 110]), (1, 0, 2, 1)));
-    let part = Chained { ops: vec![decal()], rect: RECT, held: None }.asked(Some(ask)).expect("asked of it");
+    let part = Chained { ops: vec![decal()], rect: RECT, held: None }.asked(Some(ask), KEPT).expect("asked of it");
     assert!(matches!(part.chained.ops[..], [Op::Gaussian(Blur { puts, .. })] if puts == ask));
     assert_eq!(read_for(vec![decal(), matrix(), decal()], ask), (Some([186, 88, 224, 116]), (1, 0, 1, 1)));
     let far = on_the_paper((30.0, 90), Edge::Repeat);
@@ -308,7 +360,7 @@ fn a_chain_kept_or_run_apart_runs_whole() {
     let ask = Some([200, 100, 201, 101]);
     let held = HeldChains::default();
     let laid = Lent::alone(tiles(RECT, |_, _| 0));
-    let runs = |ops: Vec<Op<'static>>| Chained { ops, rect: RECT, held: None }.asked(ask).expect("asked").chained.rect;
+    let runs = |ops: Vec<Op<'static>>| Chained { ops, rect: RECT, held: None }.asked(ask, KEPT).expect("asked").chained.rect;
     let read = Op::Read { read: ChainRead::default(), rows: vec![], map: None, unrounded: false };
     let made = Op::Put(Put::Made { tiles: laid.clone(), rect: RECT, hands: Hands::Tiles });
     let picture = RECT.pixels();
@@ -317,14 +369,18 @@ fn a_chain_kept_or_run_apart_runs_whole() {
         assert_eq!(runs(vec![matrix(), op]), RECT, "op {at}");
     }
     let by = |by| Chained { ops: vec![Op::Mix { mix: 9, against: Against::Head, by }], rect: RECT, held: None };
-    assert_eq!(by(Some(MapTiles::Laid(&laid))).asked(ask).expect("asked").chained.rect, RECT);
-    assert_ne!(by(Some(MapTiles::Drawn(&[]))).asked(ask).expect("asked").chained.rect, RECT);
-    let kept = Chained { ops: vec![matrix()], rect: RECT, held: Some((&held, 4)) }.asked(ask).expect("asked");
+    assert_eq!(by(Some(MapTiles::Laid(&laid))).asked(ask, KEPT).expect("asked").chained.rect, RECT);
+    assert_ne!(by(Some(MapTiles::Drawn(&[]))).asked(ask, KEPT).expect("asked").chained.rect, RECT);
+    let of_a_hold = Chained { ops: vec![matrix()], rect: RECT, held: Some((&held, 4)) };
+    // One its hold does not keep runs in part, as if none were named.
+    let past = of_a_hold.asked(ask, false).expect("asked").chained;
+    assert!(past.held.is_none() && past.rect != RECT);
+    let kept = of_a_hold.asked(ask, KEPT).expect("asked");
     assert_eq!((kept.chained.rect, kept.whole, kept.reads), (RECT, RECT, Some(RECT.pixels())));
     assert!(kept.chained.held.is_some(), "and is kept");
     let lens = Op::Lens { picture, lens: lens(), map: None };
     let landed = Chained { ops: vec![lens, Op::Put(Put::Landed(0)), matrix()], rect: RECT, held: None };
-    let part = landed.asked(ask).expect("asked");
+    let part = landed.asked(ask, KEPT).expect("asked");
     assert_eq!((tiles_of(part.chained.rect).len(), part.reads), (1, None));
     let runs = &part.chained.ops[..];
     assert!(matches!(runs, [Op::Put(_), Op::Colour(Colour::Matrix(_))]), "what comes before it is run by none");
@@ -335,7 +391,7 @@ fn a_chain_kept_or_run_apart_runs_whole() {
 #[test]
 fn a_chain_nothing_is_asked_of_runs_only_for_what_it_keeps_apart() {
     let held = HeldChains::default();
-    let asked = |ops, held, ask| Chained { ops, rect: RECT, held }.asked(ask).map(|part| part.chained.rect);
+    let asked = |ops, held, ask| Chained { ops, rect: RECT, held }.asked(ask, KEPT).map(|part| part.chained.rect);
     let off = Some([600, 0, 700, 90]);
     for ask in [None, off] {
         assert_eq!(asked(vec![matrix()], None, ask), None);
@@ -356,7 +412,7 @@ fn a_part_puts_what_a_plug_in_made() {
     let ops = vec![Op::Put(Put::Landed(0)), gaussian((2.5, 7), PAPER, Edge::Nothing, PAPER)];
     let whole = put(&ops, (RECT, RECT), stored, |_, _| 0);
     let ask = [250, 120, 260, 130];
-    let part = Chained { ops, rect: RECT, held: None }.asked(Some(ask)).expect("asked");
+    let part = Chained { ops, rect: RECT, held: None }.asked(Some(ask), KEPT).expect("asked");
     let rect = part.chained.rect;
     assert_eq!((rect.x0, rect.y0, rect.columns, rect.rows), (1, 0, 2, 2));
     let got = put(&part.chained.ops, (rect, RECT), stored, |_, _| 0);

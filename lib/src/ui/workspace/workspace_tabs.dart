@@ -454,9 +454,15 @@ class _WorkspaceTabs {
           // panel — color/size/knob tweaks must not rebuild it.
           // I-128: the shortcut buttons stand above the tools unless the
           // workspace holds the strip to its tools alone.
-          builder: (context) => ValueListenableBuilder<bool>(
-            valueListenable: _state._railToolsOnly,
-            builder: (context, toolsOnly, _) =>
+          // And undo's cluster leaves for the top strip where this one is too
+          // short for it, by what the layout has in it and the window's own
+          // height ([_WorkspaceRail.arrangementIn]).
+          builder: (context) => ListenableBuilder(
+            listenable: Listenable.merge([
+              _state._pillsAsked,
+              _state._layout,
+            ]),
+            builder: (context, _) =>
                 SlicedValueListenableBuilder<BrushToolState, CanvasTool>(
                   valueListenable: _state._brushTool,
                   slice: (state) => state.tool,
@@ -467,9 +473,9 @@ class _WorkspaceTabs {
                     onPress: _state._pressTool,
                     // The between-strokes group. Its own listeners, so
                     // undoing does not rebuild the tool column above it.
-                    historyControls: toolsOnly
-                        ? null
-                        : _state._rail._railHistoryControls(),
+                    historyControls: _state._rail.historyBesideTools(
+                      StripRoom.of(context),
+                    ),
                   ),
                 ),
           ),
@@ -1118,9 +1124,20 @@ class _WorkspaceTabs {
           sparesSplitters: false,
           // ↩️유저 확정 (2026-08-10): 재생 그룹과 설정은 문턱으로 — the
           // settings went to the top strip, and the transport to the head of
-          // the panel's own bar (F-111-Q1, 10-08) — its right group from
-          // F-463, its left group's head since F-491 — which its host seats
-          // (`FramePanelTransport`).
+          // the panel's own bar (F-111-Q1, 10-08), and down its left edge
+          // since I-228, where its host seats it (`FramePanelFrame`).
+          sill: (context) => FramePanelSill(
+            session: _state.widget.session,
+            panel: WorkingPanel.timeline,
+            turn: ValueListenableBuilder<TimelineOrientation>(
+              valueListenable: _state._timelineOrientation,
+              builder: (context, orientation, _) => TimelineOrientationToggle(
+                orientation: orientation,
+                onChanged: _state._setTimelineOrientation,
+              ),
+            ),
+          ),
+          sillGivesWay: true,
           // 접으면 버튼행만 (유저 확정): the panel keeps its command bar and
           // offstages the grid, so the fold is 문턱 30 + this 36 = 66 — and
           // every verb a rough pass needs is still on screen while folded.
@@ -1207,7 +1224,6 @@ class _WorkspaceTabs {
                 );
               },
               orientation: _state._timelineOrientation.value,
-              onOrientationChanged: _state._setTimelineOrientation,
               pixelsPerFrame: _state._timelinePixelsPerFrame.value,
               pixelsPerFrameListenable: _state._timelinePixelsPerFrame,
               onPixelsPerFrameChanged: _state._setTimelineZoom,
@@ -1241,6 +1257,11 @@ class _WorkspaceTabs {
           locked: locked,
           // F-452: as the timeline's.
           sparesSplitters: false,
+          sill: (context) => FramePanelSill(
+            session: _state.widget.session,
+            panel: WorkingPanel.storyboard,
+          ),
+          sillGivesWay: true,
           collapsedExtent: TimelineCommandBar.heightIn(_state.context),
           builder: (context) => _panelHost(
             // What it hears beside the session it prints — the timeline
@@ -1554,7 +1575,8 @@ class _WorkspaceTabs {
   /// Drawn again as the session changes; as a sheet's photo is written
   /// (I-97: a sheet's photo is a use as well, and a sheet's ink is written
   /// without the session saying so); as a file's facts are read, which the
-  /// pool's columns show; and as [view] moves.
+  /// pool's columns show, and the sizes the project file holds; and as [view]
+  /// moves.
   Widget _mediaPoolPanel({
     required MediaPoolPicks picks,
     required ValueNotifier<MediaPoolView> view,
@@ -1568,6 +1590,7 @@ class _WorkspaceTabs {
         session,
         pool.sheetPhotoWrites,
         pool.mediaFactsRead,
+        session.projectFile.storedBytesRead,
         view,
       ]),
       builder: (context, _) => MediaPoolPanel(

@@ -95,6 +95,7 @@ void main() {
       String name, {
       int cpu = 0,
       int born = 1,
+      int priority = 0,
     }) => (
       pid: pid,
       parent: parent,
@@ -102,6 +103,7 @@ void main() {
       name: name,
       bytes: 0,
       cpu: cpu * second,
+      priority: priority,
     );
 
     test("the batch's tree is its own, and the rest is named, most first — "
@@ -184,6 +186,65 @@ void main() {
       expect(spent.others, isEmpty);
     });
 
+    // Card an-engine-test-waits-30-s-for-the-adapters-under-load.
+    test('what stood above Idle is told by it, apart from its namesakes at '
+        'Idle', () {
+      final looks = <List<ProcessRow>>[
+        [
+          row(10, 1, 'flutter.bat', priority: 8),
+          row(30, 1, 'rustc.exe', priority: 4),
+          row(31, 1, 'rustc.exe', priority: 8),
+        ],
+        [
+          // Its run lowered itself once it had started.
+          row(10, 1, 'flutter.bat', cpu: 2, priority: 4),
+          row(30, 1, 'rustc.exe', cpu: 40, priority: 4),
+          row(31, 1, 'rustc.exe', cpu: 50, priority: 8),
+          row(32, 1, 'MsMpEng.exe', cpu: 6, priority: 6),
+          row(33, 1, 'dwm.exe', cpu: 5, priority: 13),
+          row(34, 1, 'ps.exe', cpu: 4),
+        ],
+      ];
+      var i = 0;
+      final spent = CpuWatch(
+        10,
+        read: () => looks[i++ < 1 ? 0 : 1],
+        every: const Duration(days: 1),
+      ).stop();
+      expect(spent.ours, [('flutter.bat', const Duration(seconds: 2))]);
+      expect(spent.others, [
+        ('rustc.exe at Normal', const Duration(seconds: 50)),
+        ('rustc.exe', const Duration(seconds: 40)),
+        ('MsMpEng.exe below Normal', const Duration(seconds: 6)),
+        ('dwm.exe above Normal', const Duration(seconds: 5)),
+        ('ps.exe', const Duration(seconds: 4)),
+      ]);
+    });
+
+    test('what the whole machine spent is told from the first look to the '
+        'last, whatever the names come to', () {
+      var ticks = 700 * second;
+      final watch = CpuWatch(
+        10,
+        read: () => [row(10, 1, 'flutter.bat')],
+        busy: () => ticks,
+        every: const Duration(days: 1),
+      );
+      ticks += 90 * second;
+      final spent = watch.stop();
+      expect(spent.busy, const Duration(seconds: 90));
+      expect(spent.others, isEmpty);
+    });
+
+    test('the table is read with where each process stands, on Windows', () {
+      final mine = readProcessTable().singleWhere((row) => row.pid == pid);
+      expect(mine.priority, Platform.isWindows ? greaterThan(0) : 0);
+      expect(
+        File('tool/process_tree.dart').readAsStringSync(),
+        contains('priority: entry.ref.priority,'),
+      );
+    });
+
     test('it is said against the whole machine for the batch\'s wall', () {
       expect(
         cpuSaid(
@@ -197,17 +258,18 @@ void main() {
               ('flutter_tester.exe', const Duration(minutes: 20, seconds: 1)),
               ('dart.exe', const Duration(minutes: 9, seconds: 30)),
             ],
+            busy: const Duration(minutes: 54, seconds: 2),
           ),
           const Duration(minutes: 2, seconds: 47),
           20,
         ),
-        "CPU of the machine's 55:40: its own 41:20 (flutter_tester.exe "
+        "CPU of the machine's 55:40, 54:02 spent: its own 41:20 (flutter_tester.exe "
         '30:05 · dartaotruntime.exe 8:15 · dart.exe 3:00), beside it 29:31 '
         '(flutter_tester.exe 20:01 · dart.exe 9:30)',
       );
       expect(
         cpuSaid(
-          (ours: const [], others: const []),
+          (ours: const [], others: const [], busy: Duration.zero),
           const Duration(seconds: 3),
           20,
         ),
@@ -221,6 +283,7 @@ void main() {
       Duration since(int before) =>
           Duration(microseconds: (mine() - before) ~/ 10);
       final before = mine();
+      final allBefore = readMachineBusy();
       // ↩️Off Windows this stopped here till 2026-11-24: `ps` was asked no
       // CPU time, and read 0. procps prints whole seconds — a step of three
       // is past half a second there too.
@@ -253,10 +316,30 @@ void main() {
       // table's ticks are a hundred nanoseconds, and read as anything else
       // they would be many times this.
       expect(spent, lessThan(busy.elapsed + const Duration(seconds: 1)));
+      // The machine's own count holds this process's with everybody's, and
+      // is no more than all its processors could spend. The two are kept a
+      // clock's tick apart. ⚠️On a full machine a count with the idle time
+      // in it, or without the user's, stands between the two as well
+      // (12-25): what is summed is read from the source below, as this
+      // process's is.
+      if (Platform.isWindows) {
+        const tick = Duration(milliseconds: 100);
+        final all = Duration(
+          microseconds: (readMachineBusy() - allBefore) ~/ 10,
+        );
+        expect(all, greaterThanOrEqualTo(spent - tick));
+        expect(
+          all,
+          lessThan(busy.elapsed * Platform.numberOfProcessors + tick),
+        );
+      }
       // GetProcessTimes: [2] the kernel's, [3] the user's.
       expect(
         File('tool/process_tree.dart').readAsStringSync(),
-        contains('cpu: times[2] + times[3],'),
+        allOf(
+          contains('cpu: times[2] + times[3],'),
+          contains('return times[1] + times[2] - times[0];'),
+        ),
       );
     });
   });

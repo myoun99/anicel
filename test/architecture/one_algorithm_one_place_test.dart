@@ -1078,8 +1078,18 @@ import '../../tool/refactor/clone_scan.dart';
 /// _TimelineRowEditChromeLayerState._updateGripDrag`, the pair the near
 /// copies below read as one algorithm. A grip is the row's, on every row,
 /// and its drag is summed in the one place that holds it (I-237).
+/// 69 → 71 (2026-12-25, a-workers-file-lets-the-collector-go). 🔬
+/// `clones.dart` on the lane over master (`26266fc44`): two added, none
+/// gone — `ClipImportDoor.bake | TvppImportDoor.bake` (41 tokens) and
+/// `_Room._refuse | _WorkspaceBrushPresets.followBrushTool` (41). Both
+/// stood a token or two under the count and neither body was copied. The
+/// two bakes each say they are for the session born for them and put their
+/// work between the memory log's lines, the one way now
+/// (`MemoryBlackBox.during`): two doors, ⛔not merged, by the rule of
+/// three. The other two keep an entry of a map where there is one and tell
+/// who listens: alike in shape, a movie's keeper and a brush's hand.
 void main() {
-  const ceiling = 69;
+  const ceiling = 71;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1688,8 +1698,17 @@ final _bodies = cloneBodies('lib');
 /// gone, none added — `ProjectRepository.removeCut |
 /// ProjectRepository.deleteLayer` (72%): a cut goes in the one write that
 /// closes its hole (`DeleteCutCommand`), and the repository takes none out.
+///
+/// 181 → 177 (2026-12-25, a-workers-file-lets-the-collector-go). 🔬
+/// `near_clones.dart --top 2000` on the lane over master (`26266fc44`):
+/// four gone, none added — `_FileWindowReader.readIntoSync | readInto`
+/// (91%): a file is read one way (`AppFile`); `BrushTipLibraryService.
+/// loadMask` beside each of `loadVersionedSettings` and its `…Sync` (78,
+/// 71%): what a settings file still waits to be written is read first; and
+/// `recordRecentProject | storeRecentProjects` (70%): the one asks the
+/// other.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 181;
+  const ceiling = 177;
 
   test(
     'near-miss copies across bodies do not grow past their count',

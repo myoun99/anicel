@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+import '../helpers/shared_pill.dart';
+
 /// A place no window opens — what a list built for its rows alone is
 /// handed where a row's window would open (`TimelineBarMenus.effects`): a
 /// test that READS the rows, or presses one that opens nothing, has no
@@ -53,8 +55,12 @@ const Map<String, String> flyoutOwnerByItemKey = {
   // open first.
 };
 
-/// Opens the flyout that owns [itemKey] (no-op for direct buttons).
+/// Opens the flyout that owns [itemKey] (no-op for direct buttons), or the
+/// shared pill for one of its own.
 Future<void> openOwningFlyout(WidgetTester tester, String itemKey) async {
+  if (itemKey.startsWith('shared-')) {
+    return openSharedPill(tester);
+  }
   final owner = flyoutOwnerByItemKey[itemKey];
   if (owner == null) {
     return;

@@ -41,7 +41,7 @@ import '../../helpers/temp_dir.dart';
 /// carried bytes」.
 /// ⚠️Sound is not in the walk: its picture is the waveform the conform store
 /// makes, and that store asks the same question itself
-/// (`resolveByteSource: projectFile.mediaByteSourceFor`,
+/// (`resolveBytes: projectFile.soundBytesFor`,
 /// `media_carried_read_side_test`).
 void main() {
   late Directory directory;

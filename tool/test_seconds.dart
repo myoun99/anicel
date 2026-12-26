@@ -304,6 +304,18 @@ List<({String path, String name})> redTests(
 Iterable<ReportedTest> unfinished(Report read) =>
     read.tests.where((test) => test.end == null && !test.isLoading);
 
+/// Whether all [report] says began — a file's load among it — has ended:
+/// nothing runs and nothing compiles. False of a report that says nothing
+/// yet, whose run is still building.
+///
+/// ⚠️Not 「the run is done」, which only its `done` says ([Report.ended]): a
+/// run may stand so between two tests, and one whose tester will not go
+/// stands so for good.
+bool allOver(String report) {
+  final read = readReport(report);
+  return read.tests.isNotEmpty && read.tests.every((test) => test.end != null);
+}
+
 /// The files [report] says were in a test that never finished
 /// ([unfinished]) — those that stood when their batch was cut — each by
 /// its path from [root], a bundle's file by its own path ([Report.filesOf]).

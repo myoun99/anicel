@@ -12,7 +12,7 @@ enum SaveStretch {
 
   /// The cels drawn since the last save that the save takes from RAM, each
   /// read off the engine and pressed on a worker before the writer starts
-  /// (`AnicelFileService._workForDirtyKey`).
+  /// (`_CelSources.workFor`).
   ///
   /// 🗣️F-680 (유저 2026-12-09): 「셀같은거 뭔가 큰 변경? 있고 저장하면
   /// 준비중이 오래걸리는데 이 항목 뭔지? 투명하게해서 퍼센테이지

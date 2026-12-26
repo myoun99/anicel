@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/stroke_by_the_span.dart';
+import 'package:anicel/src/core/stroke_times.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_correction.dart';
@@ -21,6 +22,7 @@ import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/pen_into_the_line.dart';
 import 'package:anicel/src/ui/debug/stroke_steps.dart';
 
+import '../../helpers/the_points_the_os_saw.dart';
 import '../brush_canvas_test_helpers.dart';
 
 /// 🚨★★★ONE STEP OF A STROKE A FRAME SHOWN, NOT ONE A FRAME BUILT
@@ -43,14 +45,16 @@ void main() {
   });
 
   /// A pen pressed on a canvas whose pictures go up [together] — on none
-  /// where null — drawn on [overlay], its line steadied by [correction];
-  /// and how it moves, a sample a call, 8 ms apart.
+  /// where null — drawn on [overlay], its line steadied by [correction],
+  /// landing where its tablet's own report has it where [byReport]; and how
+  /// it moves, a sample a call, 8 ms apart.
   Future<({void Function(Offset at) move, void Function(Offset at) lift})>
   aPenOn(
     WidgetTester tester, {
     required ActiveStrokeOverlayModel overlay,
     required PicturesUpTogether? together,
     BrushCorrection? correction,
+    bool byReport = false,
   }) async {
     final cel = BitmapSurface(
       canvasSize: const CanvasSize(width: 400, height: 40),
@@ -94,18 +98,22 @@ void main() {
         position: canvasGlobalOffset(tester, const Offset(10, 20)),
       ),
     );
-    tester.binding.handlePointerEvent(
-      PointerDownEvent(
-        pointer: 1,
-        kind: kind,
-        buttons: kPrimaryButton,
-        position: canvasGlobalOffset(tester, const Offset(10, 20)),
-        timeStamp: time,
-        pressure: 1,
-        pressureMin: 0,
-        pressureMax: 1,
-      ),
+    final down = PointerDownEvent(
+      pointer: 1,
+      kind: kind,
+      buttons: kPrimaryButton,
+      position: canvasGlobalOffset(tester, const Offset(10, 20)),
+      timeStamp: time,
+      pressure: 1,
+      pressureMin: 0,
+      pressureMax: 1,
     );
+    if (byReport) {
+      pairWithThePointsTheOsSaw(down, [
+        seenAt(down.position, time: time, byReport: true),
+      ]);
+    }
+    tester.binding.handlePointerEvent(down);
     await tester.pump();
     return (
       move: (Offset at) {
@@ -137,10 +145,57 @@ void main() {
     );
   }
 
+  // 🗣️유저 2026-12-26 (card a-real-pens-line-trails-more-than-a-mouses).
+  testWidgets('a hand\'s stroke tells its times by the stamps of its own '
+      'points, the newest in each step, and which of them its tablet\'s own '
+      'reports laid', (tester) async {
+    StrokeTimes.debugMicros = () => 20000;
+    addTearDown(() {
+      StrokeTimes.debugMicros = null;
+      StrokeTimes.debugForget();
+    });
+    StrokeTimes.watch(
+      () => (screen: 0, screenEvery: 10000, composed: 0, composedEvery: 1000),
+    );
+    final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+    addTearDown(overlay.dispose);
+    final together = PicturesUpTogether();
+    final pen = await aPenOn(
+      tester,
+      overlay: overlay,
+      together: together,
+      byReport: true,
+    );
+    // The press's own step, stamped 0.
+    StrokeTimes.goesUp()!(20000);
+    together.seenBeneath = true;
+    pen.move(const Offset(80, 20));
+    pen.move(const Offset(120, 20));
+    await tester.idle();
+    // Up a beat of the screen later.
+    StrokeTimes.goesUp()!(30000);
+
+    // Seen at 30000, by the press's stamp of 0 ms — and at 40000, by the
+    // second move's of 16.
+    final told = StrokeTimes.told().last;
+    expect(
+      told,
+      contains(
+        ' stylus by its reports in part (1 of 3), 4.0 px, 2 steps (0 unseen, ',
+      ),
+    );
+    expect(told, contains(' 2 pictures, '));
+    expect(told, contains(': 12.0/21 → 0.0/1 → '), reason: '20 and 4 ms');
+    expect(told, endsWith(' = 27.0/31'), reason: '30 and 24 ms');
+    pen.lift(const Offset(120, 20));
+    await tester.pump();
+    await tester.pump();
+  });
+
   for (final (line, correction) in [
     ('a line as the pen went', BrushCorrection.none),
     ('a steadied line', const BrushCorrection()),
-    // Behind the pen, the frames move it on (`_steadyOneFrame`).
+    // Behind the pen, the frames move it on (`_takeTheLineOn`).
     (
       'a line steadied far behind the pen',
       const BrushCorrection(stabilization: 100),
@@ -171,7 +226,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 8));
       }
       // The pen rests: from the second frame after its last sample, a line
-      // behind it is moved on by the frames alone (StrokeStabilizer.lookAtFrame).
+      // behind it is moved on by the frames alone (StrokeStabilizer.lookAgain).
       for (var frame = 0; frame < 3; frame++) {
         await tester.pump(const Duration(milliseconds: 8));
       }
@@ -251,7 +306,27 @@ void main() {
       expect(overlay.moveMark.count, steps, reason: 'a frame is being drawn');
       drawn.complete();
       await tester.idle();
-      expect(overlay.moveMark.count, steps + 1, reason: 'as it goes up');
+      steps += 1;
+      expect(overlay.moveMark.count, steps, reason: 'as it goes up');
+
+      // Up as they go to the GPU ([PicturesUpTogether.goesAhead]): the next
+      // goes beside one on its way, and waits for the first of two.
+      final gates = [Completer<void>(), Completer<void>()];
+      together.goesAhead(gates.first.future);
+      pen.move(const Offset(240, 20));
+      await tester.idle();
+      steps += 1;
+      expect(overlay.moveMark.count, steps, reason: 'one is on its way');
+      together.goesAhead(gates.last.future);
+      pen.move(const Offset(280, 20));
+      await tester.idle();
+      pen.move(const Offset(320, 20));
+      await tester.idle();
+      expect(overlay.moveMark.count, steps, reason: 'two are on their way');
+      gates.first.complete();
+      await tester.idle();
+      expect(overlay.moveMark.count, steps + 1, reason: 'one of them through');
+      gates.last.complete();
 
       pen.lift(const Offset(200, 20));
       await tester.pump();
@@ -366,6 +441,113 @@ void main() {
       await tester.pump();
     });
   }
+
+  testWidgets('🚨in the app\'s own frames each takes a resting pen\'s line '
+      'on, and shows it itself, till it stands at the pen', (tester) async {
+    final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+    addTearDown(overlay.dispose);
+    final pen = await aPenOn(
+      tester,
+      overlay: overlay,
+      together: PicturesUpTogether(),
+      correction: const BrushCorrection(stabilization: 100),
+    );
+    pen.move(const Offset(200, 20));
+    // The first after a sample tells where the pen's time stands.
+    await tester.pump(const Duration(milliseconds: 8));
+    var tip = overlay.dabs.last.center.x;
+    for (var frame = 0; frame < 5; frame += 1) {
+      expect(
+        tester.binding.transientCallbackCount,
+        greaterThan(0),
+        reason: 'the next one is asked for',
+      );
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(overlay.dabs.last.center.x, greaterThan(tip));
+      tip = overlay.dabs.last.center.x;
+    }
+    for (var frame = 0; frame < 1000 && tip < 199; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 8));
+      tip = overlay.dabs.last.center.x;
+    }
+    expect(tip, closeTo(200, 1));
+
+    pen.lift(const Offset(200, 20));
+    await tester.pump();
+    await tester.pump();
+  });
+
+  // 🗣️유저 2026-12-25 (card the-line-stands-within-ten-ms-of-the-pen):
+  // 「그을때마다 모든행 준비하던거 안하게하는거처럼 …」 — a line behind the pen
+  // asked for every frame of the app's, and was seen in none.
+  testWidgets('🚨where the canvas\'s picture is seen beneath the window, a '
+      'steadied line behind the pen is taken on in no frame of the app\'s',
+      (tester) async {
+    final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+    addTearDown(overlay.dispose);
+    final together = PicturesUpTogether();
+    final pen = await aPenOn(
+      tester,
+      overlay: overlay,
+      together: together,
+      correction: const BrushCorrection(stabilization: 100),
+    );
+    final beats = <Timer>[];
+    Future<void> hearing(Future<void> Function() what) => runZoned(
+      what,
+      zoneSpecification: ZoneSpecification(
+        createPeriodicTimer: (self, parent, zone, period, beat) {
+          beats.add(parent.createPeriodicTimer(zone, period, beat));
+          return beats.last;
+        },
+      ),
+    );
+    double tip() => overlay.dabs.last.center.x;
+    Future<void> rest(Duration time) async {
+      await tester.binding.delayed(time);
+      await tester.idle();
+      expect(
+        tester.binding.transientCallbackCount,
+        0,
+        reason: 'no frame is asked for a line no frame shows',
+      );
+    }
+
+    // A while into the run, by the frames' clock.
+    await tester.pump(const Duration(seconds: 1));
+    pen.move(const Offset(100, 20));
+    await tester.pump(const Duration(milliseconds: 8));
+    expect(
+      tester.binding.transientCallbackCount,
+      greaterThan(0),
+      reason: 'seen in the frames, the next one is to take it on',
+    );
+
+    // Seen beneath from here on: the frame asked last takes it on, and the
+    // beats go on from where that left it, no sample come since.
+    together.seenBeneath = true;
+    await hearing(() => tester.pump(const Duration(milliseconds: 8)));
+    final left = tip();
+    expect(left, lessThan(60), reason: '⛔premise: the line is far behind');
+    await rest(const Duration(milliseconds: 40));
+    final soon = tip();
+    expect(soon, greaterThan(left), reason: 'the beats take the line on');
+    expect(soon, lessThan(95), reason: 'by the time gone, not to the pen');
+
+    // The pen goes on, and rests: its line comes to where it is.
+    pen.move(const Offset(200, 20));
+    await rest(const Duration(seconds: 8));
+    expect(tip(), closeTo(200, 1));
+    expect(beats.single.isActive, isFalse, reason: 'it stands at the pen');
+
+    // Lifted while the line is behind: no beat is left.
+    await hearing(() async => pen.move(const Offset(300, 20)));
+    expect(beats.last.isActive, isTrue, reason: '⛔premise: it is behind');
+    pen.lift(const Offset(300, 20));
+    expect(beats.where((beat) => beat.isActive), isEmpty);
+    await tester.pump();
+    await tester.pump();
+  });
 
   // 🔬What the frame statistics count of it (`StrokeSteps`): each step as
   // it goes, with the dabs it carried.

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -13,10 +14,13 @@ import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 
+import '../helpers/a_picture_kept_nowhere.dart';
 import '../helpers/a_room_that_refuses.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
@@ -404,16 +408,29 @@ void main() {
       expect(tile.pixels, pixelsOf(4), reason: 'what was held ahead');
     });
 
-    test('an edit no press came before reads its stretch here, and '
+    // 🗣️Card the-app-halts-for-two-seconds-just-after-the-pen-is-down (유저
+    // 2026-12-24, 「펜다운하고 0.1초쯤 시점에서? 앱이 자주 멈칫해서 2초뒤쯤
+    // 돌아오는데」). ↩️Till 2026-12-25 it read its stretch on this thread.
+    test('🚨an edit no press came before waits for no file here either, and '
         'thaws nothing', () async {
       behindAWall();
       final tile = await aTileTaken('f');
+      final path = refs[key('f')]!.filePath;
+      OpenProjectFile.instance.hold(path);
+      addTearDown(() => OpenProjectFile.instance.releaseFor(path));
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = true);
+      final here = <String>[];
+      AppFile.debugWaitsHere = here.add;
+      addTearDown(() => AppFile.debugWaitsHere = null);
 
       expect(
         walledHereBy(() => store.storeBakedSurface(key('f'), ink(9))),
         1,
         reason: 'the picture it stores: no cel thawed for its tile',
       );
+      await store.drainTiering();
+      expect(here, isEmpty);
       expect(tile.hasItsBytesHere, isFalse);
       expect(store.keptBytesHeldOn, 1);
       engine.slots = false;
@@ -449,8 +466,8 @@ void main() {
       );
     });
 
-    test('🚨an edit landing while it is written holds the stretch itself, '
-        'and what was written ahead goes', () async {
+    test('🚨an edit landing while it is written takes it: one file of it',
+        () async {
       final tile = await aTileTaken('f');
       final room = celsInTheRoom();
 
@@ -481,6 +498,7 @@ void main() {
       expect(tile.hasItsBytesHere, isFalse);
       expect(store.coldBakedBytes, 0);
       store.storeBakedSurface(key('f'), ink(9));
+      await store.drainTiering();
 
       expect(tile.pixels, pixelsOf(4));
       expect(engine.readsOfASlot, 1);
@@ -510,6 +528,7 @@ void main() {
       File(refs[key('f')]!.filePath).deleteSync();
       engine.slots = false;
       store.storeBakedSurface(key('f'), ink(9));
+      await store.drainTiering();
       expect(tile.hasItsBytesHere, isFalse, reason: '⛔premise: none to hand');
       expect(store.keptBytesHeldOn, 0, reason: '⛔premise: none held');
       // Kept anew, as a save keeps it.
@@ -523,7 +542,7 @@ void main() {
       }, dirtyTicksAtSnapshot: snapshot.dirtyTicks);
       expect(store.isCelFileBacked(key('f')), isTrue, reason: '⛔premise');
 
-      expect(() => tile.pixels, throwsStateError);
+      expect(() => tile.pixels, throwsKeptNowhere);
     });
 
     test('what was held ahead goes as the engine\'s tiles rest, no edit '
@@ -743,6 +762,7 @@ void main() {
       File(refs[key('f')]!.filePath).deleteSync();
 
       store.storeBakedSurface(key('f'), ink(9));
+      await store.drainTiering();
 
       expect(tile.hasItsBytesHere, isTrue);
       expect(tile.pixels, pixelsOf(4));
@@ -755,6 +775,7 @@ void main() {
       engine.slots = false;
 
       store.storeBakedSurface(key('f'), ink(9));
+      await store.drainTiering();
 
       expect(tile.hasItsBytesHere, isFalse);
       expect(

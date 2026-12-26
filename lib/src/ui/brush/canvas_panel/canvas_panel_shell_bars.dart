@@ -298,7 +298,7 @@ class _CanvasPanelShellBars {
   }
 
   /// The three bars as kept now — what the shell's furniture is laid from
-  /// (`_PanelBuild._furniture`).
+  /// (`_PanelBuild._shell`).
   ({Widget right, Widget horizontal, Widget bottom}) memoizedBars() {
     _ensureShellBars();
     return (

@@ -60,9 +60,10 @@ fn gaussian_place(line: i32, first: i32, beside: u32, step: i32) -> vec2<i32> {
 // round every stretch, put or not: a barrier waits for all of them.
 @compute @workgroup_size(256, 1, 1)
 fn gaussian_blur(
-  @builtin(workgroup_id) group: vec3<u32>,
+  @builtin(workgroup_id) here: vec3<u32>,
   @builtin(local_invocation_index) thread: u32,
 ) {
+  let group = held_group(here);
   let down = way_.down == 1u;
   let beside = gaussian_beside(down);
   let steps = GAUSSIAN_THREADS / beside;
@@ -89,7 +90,19 @@ fn gaussian_blur(
     let held = min(stretch, end - at);
     for (var k = thread; k < u32(held) * beside; k += GAUSSIAN_THREADS) {
       let tapped = gaussian_place(line_first, first, k % beside, at + i32(k / beside));
-      gaussian_window[k] = blend_pack16(way_tap(tapped.x, tapped.y));
+      // ⚖️Past its picture nothing is read, by a branch, where `way_tap` reads
+      // and sets aside: on the Galaxy Tab's Adreno that cost a tenth at every
+      // reach (100 pixels 42.6 → 45.6 ms, 500 pixels 99.9 → 108.2; board
+      // a-gaussian-blur-costs-a-tenth-more-on-the-galaxy, 검증/메인PC
+      // 2026-12-25). This branch loses no pixel there, as one in a box's sum
+      // did (way.wgsl's `way_reads`): 156 blurs, of every edge and thirteen
+      // reaches, came out the same byte for byte.
+      var pixel = vec2<u32>(0u);
+      if (way_reads(tapped.x, tapped.y)) {
+        let place = way_place(tapped.x, tapped.y);
+        pixel = blend_pack16(held_read(place.x, place.y));
+      }
+      gaussian_window[k] = pixel;
     }
     workgroupBarrier();
     // By the tap's distance, not its place: the threads of a stretch held

@@ -180,7 +180,6 @@ void main() {
               panelContext: TimelineToolbarPanelContext(s),
               onAddLayer: () {},
               onDeleteLayer: () {},
-              onEditInstance: () {},
             ),
           ),
         ),

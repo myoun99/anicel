@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data' show Int16List;
@@ -6,10 +7,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused, GpuShown;
 
 import '../../core/path_names.dart';
 import '../../core/set_toggle.dart';
+import '../../native/share_sheet.dart';
 import '../../models/kept_span.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
@@ -37,8 +39,10 @@ import '../../services/persistence/provider_documents.dart'
     show ProviderDocument;
 import '../../services/persistence/session_scratch.dart';
 import '../editor_session_manager.dart';
+import '../ui_scaled_outbound.dart' show placeOnThePlatform;
 import '../frame_shots.dart' show pictureOfLaid;
 import '../panel_pictures.dart';
+import '../text/place_lines.dart' show cutNameWritten, refusedPlaceLine;
 import '../../models/export_overrides.dart';
 import '../../models/held_blocks.dart' show FrameSpan;
 import '../../models/layer.dart';
@@ -130,9 +134,12 @@ import '../widgets/app_window.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/display_settings_section.dart' show CameraLookRow;
 import '../dialogs/folder_pick_flow.dart';
+import '../dialogs/refused_frame_window.dart';
 import '../dialogs/unread_cel_window.dart'
     show askOfAnUnreadCel, unreadCelWhyWords;
 import 'tdts_handed_over.dart';
+import '../../native/engine_refusals.dart' show RefusedPlace;
+import 'refused_frames_of_a_run.dart';
 import 'unread_cels_of_a_run.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
@@ -260,8 +267,34 @@ class ExportDialogState extends State<ExportDialog> {
     null => null,
   };
 
+  /// [_placedName] for a run of [files]: the lone file of a run asked a
+  /// place of its own wears the name it was given there, whatever its rule
+  /// calls it.
+  ///
+  /// ⛔A file's place holds ONE file. Written on regardless, every file of
+  /// the run would land on that one name, each over the last — so a run
+  /// that reaches here with more is stopped before it writes (the queue
+  /// asks such a job its place again, [_placesStillFit]).
+  String? _placedNameOfARunOf(int files) {
+    final name = _placedName;
+    if (name != null && files > 1) {
+      throw StateError(
+        'A place asked for one file cannot take the $files this run writes.',
+      );
+    }
+    return name;
+  }
+
   bool _presetsOpen = true;
   bool _queueOpen = true;
+
+  /// The drawer a hand opened last: the window does not fold it for want of
+  /// room ([_windowMetrics]).
+  _Drawer? _pressedOpen;
+
+  final Map<_Drawer, GlobalKey> _drawerPlaces = {
+    for (final drawer in _Drawer.values) drawer: GlobalKey(),
+  };
 
   /// The parts that stand in another place once the preview is above
   /// ([_previewAboveTheRest]), each as it was left on a device that is
@@ -284,12 +317,12 @@ class ExportDialogState extends State<ExportDialog> {
   final Map<String, bool> _expanded = {};
   final ExportQueueModel _queue = ExportQueueModel();
 
-  // A lone file's name, typed — empty until it is, and what the file is
-  // called meanwhile shows behind it ([_nameFieldOf], F-404).
+  // The name typed for a lone file, or for a sequence's stills — empty
+  // until it is, and what they are called meanwhile shows behind it
+  // ([_nameFieldOf], F-404).
   final TextEditingController _sequenceFileController = TextEditingController();
   final TextEditingController _imageFileController = TextEditingController();
   final TextEditingController _conteFileController = TextEditingController();
-  late final TextEditingController _namingBaseController;
   late final TextEditingController _celSuffixController;
 
   /// The naming module's prefix fields, one a kind.
@@ -305,6 +338,17 @@ class ExportDialogState extends State<ExportDialog> {
   bool _cancelRequested = false;
   String? _statusMessage;
 
+  /// The files the last run left, each where it can be read from now — its
+  /// path, or the URI of a document that has none: what the share window is
+  /// opened with ([_shareAction]). A run that starts lets go of them
+  /// ([_letGoOfTheMade]), and one that keeps nothing — stopped before its
+  /// files were handed over ([_stoppedKeepsNothing]), or let go at its
+  /// window — leaves none.
+  final Set<String> _made = {};
+
+  /// The outboxes some of [_made] stand in still ([_discardOutboxes]).
+  final List<String> _outboxesMadeIn = [];
+
   /// What the files of the run under way left out of them — said when it
   /// ends ([_sayWhatWasLeftOut]), each once: a cut's two XDTS say the same.
   final Set<ImportWarning> _leftOut = {};
@@ -314,6 +358,20 @@ class ExportDialogState extends State<ExportDialog> {
   /// [UnreadCelsOfARun.leftOut], and every file of it is drawn past them
   /// ([_pastUnread]). A new one each run: the next asks again (-Q2).
   UnreadCelsOfARun _unread = UnreadCelsOfARun();
+
+  /// The frames of the run under way the graphics device refused, as
+  /// [_unread] is of the pictures that would not read ([_pastRefused]).
+  RefusedFramesOfARun _refused = RefusedFramesOfARun();
+
+  /// What a run met and was told to leave out is its own (-Q2): each run —
+  /// Export's, a queue's — starts with none.
+  ///
+  /// ↩️A queue went on with the last run's: what that had been told to
+  /// leave out went out of the queue's files too, unasked.
+  void _leaveOutNothing() {
+    _unread = UnreadCelsOfARun();
+    _refused = RefusedFramesOfARun();
+  }
 
   /// The pictures the files of the run under way go without, as the person
   /// said of them ([UnreadCelsOfARun.leftOut]) — none between runs: a
@@ -461,9 +519,6 @@ class ExportDialogState extends State<ExportDialog> {
     _specs = restored.lastSpecs;
     _presetsOpen = restored.presetsDrawerOpen;
     _queueOpen = restored.queueDrawerOpen;
-    _namingBaseController = TextEditingController(
-      text: _specs.sequence.naming.baseName,
-    );
     _celSuffixController = TextEditingController(
       text: _specs.cels.naming.suffix,
     );
@@ -534,7 +589,6 @@ class ExportDialogState extends State<ExportDialog> {
     _sequenceFileController.dispose();
     _imageFileController.dispose();
     _conteFileController.dispose();
-    _namingBaseController.dispose();
     _celSuffixController.dispose();
     for (final controller in _celPrefixControllers.values) {
       controller.dispose();
@@ -548,6 +602,7 @@ class ExportDialogState extends State<ExportDialog> {
     }
     _queue.dispose();
     _notices.dispose();
+    _letGoOfTheMade();
     _availability.removeListener(_onAvailabilityChanged);
     if (_ownsAvailability) {
       _availability.dispose();
@@ -618,7 +673,6 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   void _syncControllersFromSpecs() {
-    _namingBaseController.text = _specs.sequence.naming.baseName;
     _celSuffixController.text = _celNaming.suffix;
     _syncCelNameFields();
   }
@@ -823,7 +877,7 @@ class ExportDialogState extends State<ExportDialog> {
       ],
       onSwitched: _isExporting
           ? null
-          : (layer, on) => _toggleCelRows(cut, [layer], on),
+          : (layer, on) => _toggleCelRow(cut, layer, on),
       onAxisPicked: switch (row) {
         final ExportCelsLayerRow stack when !_isExporting =>
           (layer) => _pickCelAxis(cut, stack, layer),
@@ -834,7 +888,7 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// [layer] picked to number the cels of the stack [row] is — kept as the
   /// hand's answer only where it is not the rules'
-  /// ([exportCelsAxisByTheRules]), as a row's switch is ([_toggleCelRows]).
+  /// ([exportCelsAxisByTheRules]), as a row's switch is ([_toggleCelRow]).
   void _pickCelAxis(Cut cut, ExportCelsLayerRow row, Layer layer) {
     final base = row.layer;
     final ruled = exportCelsAxisByTheRules(
@@ -872,7 +926,7 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// [layer] put into [cut]'s film, or taken out — kept as the hand's
   /// answer only where it is not the rules', as a row of the cels is
-  /// ([_toggleCelRows]).
+  /// ([_toggleCelRow]).
   void _toggleFilmLayer(Cut cut, Layer layer, bool include) {
     final rule = exportFilmLayersOf(cut: cut, spec: _celsSpec);
     _editCelDelta(
@@ -884,25 +938,40 @@ class ExportDialogState extends State<ExportDialog> {
     );
   }
 
-  /// A row's switch ([exportRowSwitched]). On a row whose stack holds no
-  /// picture there is no file to turn: its BASE is put back in, and its
-  /// files come with it (ⓑ, 유저 2026-10-09: 「가」) — the row on, if it had
-  /// been switched off while it held some.
-  void _switchCelRow(Cut cut, ExportCelsBoardRow row, bool on) {
-    if (row.sheets.any((sheet) => sheet.planned)) {
-      _editCelOverrides(
+  /// A row's switch ([exportRowSwitched]). On one the files hold nothing of,
+  /// its BASE is put back in first ([exportRowPutIn] — ⓑ, 유저 2026-10-09:
+  /// 「가」), the row's own switch on with it.
+  void _switchCelRow(Cut cut, ExportCelsBoardRow row, bool on) =>
+      _editCelRow(
+        cut,
+        row,
+        off: !on,
         (overrides) => exportRowSwitched(overrides, row.sheets, on: on),
       );
-      return;
-    }
-    if (on && row is ExportCelsLayerRow) {
-      final base = row.layer.id;
-      _editCelDelta(cut.id, (delta) => delta.withRowOff(base, false));
-      _toggleCelRows(cut, [
-        for (final layer in cut.layers)
-          if (layer.id == base) layer,
-      ], true);
-    }
+
+  /// Rewrites what the hand did to [row] of [cut] — put into the files
+  /// first where they hold nothing of it, its own switch [off] or on
+  /// ([exportRowPutIn]).
+  void _editCelRow(
+    Cut cut,
+    ExportCelsBoardRow row,
+    ExportProjectOverrides Function(ExportProjectOverrides overrides) edit, {
+    required bool off,
+  }) {
+    final rules = _celsSelectionOf(cut, withDelta: false);
+    _editCelOverrides(
+      (overrides) => edit(
+        overrides.withCelsDelta(
+          cut.id,
+          exportRowPutIn(
+            overrides.deltaFor(cut.id) ?? ExportCelsCutDelta(),
+            row,
+            rules: rules,
+            off: off,
+          ),
+        ),
+      ),
+    );
   }
 
   /// Moves where the Cels list stands, and shows it.
@@ -963,7 +1032,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// pointer is (유저 2026-10-06: 「나갈 수 없는 그림은 작동하려하면 이유
   /// 띄우자」). ↩️The block's own press, till F-688 gave it the switch over
   /// it.
-  void _switchCelSheet(ExportCelsBoardRow row, ExportListSheet sheet) {
+  void _switchCelSheet(ExportCelsBoardRow built, ExportListSheet sheet) {
     final refused = sheet.refused;
     if (refused != null) {
       final strings = AppText.strings;
@@ -974,7 +1043,14 @@ class ExportDialogState extends State<ExportDialog> {
       });
       return;
     }
-    _editCelOverrides(
+    // The row as it stands now, as [sheet] is ([_celSheetNow]): a sweep's
+    // first block has put it in by its second.
+    final (plan: _, :cut, :rows, standing: _) = _celsList();
+    final row = rows.firstWhere((row) => row.idValue == built.idValue);
+    _editCelRow(
+      cut,
+      row,
+      off: true,
       (overrides) => exportFileSwitched(
         overrides,
         row.sheets,
@@ -1159,28 +1235,16 @@ class ExportDialogState extends State<ExportDialog> {
     ];
   }
 
-  /// The cuts [plan] lists files for — drawings, and the documents beside
-  /// them — in the order the export walks them.
-  ///
-  /// 🔎F-415 (검증 2026-11-16 ②): a 겸용 pair with nothing drawn yet, under
-  /// the project scope, listed no drawing, so the list stood on the cut the
-  /// window opened on — and the pair's timesheets, listed in the cut the
-  /// export walks the pair from, stood in no row. A document is a file the
-  /// list shows as a drawing is.
-  List<Cut> _celListCuts(ExportCelGroupPlan plan) {
-    final listed = {
-      for (final sheet in plan.sheets) sheet.cut.id,
-      for (final document in plan.documents) document.listedIn.id,
-    };
-    return [
-      for (final cut in resolveExportCuts(
-        project: _project,
-        activeCutId: _activeCut.id,
-        range: ExportRange.allCuts,
-      ))
-        if (listed.contains(cut.id)) cut,
-    ];
-  }
+  /// The cuts [plan]'s list can show ([ExportCelGroupPlan.listedCuts]), in
+  /// the order the export walks them.
+  List<Cut> _celListCuts(ExportCelGroupPlan plan) => [
+    for (final cut in resolveExportCuts(
+      project: _project,
+      activeCutId: _activeCut.id,
+      range: ExportRange.allCuts,
+    ))
+      if (plan.listedCuts.contains(cut.id)) cut,
+  ];
 
   /// The cut the list shows: the one picked while the plan still lists it,
   /// the cut the window opened on while it does, and the first the plan
@@ -1236,10 +1300,9 @@ class ExportDialogState extends State<ExportDialog> {
   /// UNTRIMMED project-scope video keeps the gap black frames (full-track
   /// sync, the old behavior); a trimmed range is content-only.
   List<ExportFrameTask> _sequencePlanForRun({required bool video}) {
-    final spec = _specs.sequence;
-    final SequenceExportSpec(:inFrame, :outFrame) = spec;
-    final untrimmed = inFrame == null && outFrame == null;
-    if (video && untrimmed && spec.scope == ExportScopeKind.project) {
+    if (video &&
+        _trim == untrimmedExport &&
+        _specs.sequence.scope == ExportScopeKind.project) {
       return buildExportFramePlan(
         project: _project,
         activeCutId: _activeCut.id,
@@ -1251,13 +1314,24 @@ class ExportDialogState extends State<ExportDialog> {
     if (axis.isEmpty) {
       return axis;
     }
-    final kept = KeptSpan(
-      length: axis.length,
-      inFrame: inFrame,
-      outFrame: outFrame,
-    );
+    final kept = _keptOf(axis.length);
     return axis.sublist(kept.first, kept.last + 1);
   }
+
+  /// What IN/OUT keep of the Sequence tab's frames — this window's alone,
+  /// and each queued job's.
+  ExportTrim _trim = untrimmedExport;
+
+  /// Test seam: what IN/OUT keep.
+  @visibleForTesting
+  ExportTrim get debugTrim => _trim;
+
+  /// [_trim] on an axis of [length] frames.
+  KeptSpan _keptOf(int length) => KeptSpan(
+    length: length,
+    inFrame: _trim.inFrame,
+    outFrame: _trim.outFrame,
+  );
 
   ExportProjectOverrides get _overrides =>
       _project.exportOverrides;
@@ -1453,7 +1527,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// None is read for a render whose [layers] draw no ink — a Photoshop
   /// document's other rows (I-117).
   ///
-  /// 🚨READ AS A FILE READS ITS CELS (`celsAsWritten`'s law): ink whose
+  /// 🚨READ AS A FILE READS ITS CELS (`CelLooks.forAFile`): ink whose
   /// bytes would not read this moment stops the render with why
   /// (`CelUnreadableNow`) — the run asks of it
   /// (an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1) — and
@@ -1648,15 +1722,28 @@ class ExportDialogState extends State<ExportDialog> {
           continue;
         }
         _sheetPartsMade += 1;
-        await take(
-          key,
-          await panels.frame(
-            cut,
-            picture.pictureFrame,
-            width: contePictureRenderWidth(picture, page.metrics, width),
-            region: picture.canvasRegion,
-          ),
+        Future<GpuShown?> made() => panels.frame(
+          cut,
+          picture.pictureFrame,
+          width: contePictureRenderWidth(picture, page.metrics, width),
+          region: picture.canvasRegion,
         );
+        // A panel the graphics device refuses is left blank on its page, the
+        // book's others as they are. ⛔Asked of a run alone: a preview says
+        // it on the panel (`ExportPreviewPanel`).
+        final frame = _isExporting
+            ? await _pastRefused(
+                made,
+                place: (
+                  of: cutNameWritten(cut.name),
+                  frame: picture.pictureFrame,
+                ),
+                without: () async => null,
+              )
+            : await made();
+        if (frame != null) {
+          await take(key, frame);
+        }
       }
     }
   }
@@ -1780,13 +1867,12 @@ class ExportDialogState extends State<ExportDialog> {
   int _sheetPartsMade = 0;
 
   String _sequenceFileNameFor(int index) {
-    final naming = _specs.sequence.naming;
-    final base = naming.baseName.isEmpty
-        ? _nameFieldOf(ExportTab.sequence)!.unnamed
-        : naming.baseName;
-    final number = '${index + 1}'.padLeft(naming.digits, '0');
+    final number = '${index + 1}'.padLeft(
+      _specs.sequence.naming.digits,
+      '0',
+    );
     final extension = _specs.sequence.format.stillFormat.fileExtension;
-    return '${base}_$number.$extension';
+    return '${_typedName(ExportTab.sequence)}_$number.$extension';
   }
 
   /// The two sentences EVERY export ends with. Six routines wrote the
@@ -2285,19 +2371,14 @@ class ExportDialogState extends State<ExportDialog> {
   /// untrimmed run is the one that keeps a project's gaps
   /// ([_sequencePlanForRun]).
   TransportRange _sequenceRange() {
-    final spec = _specs.sequence;
     final length = _sequenceAxisPlan().length;
-    final kept = KeptSpan(
-      length: math.max(1, length),
-      inFrame: spec.inFrame,
-      outFrame: spec.outFrame,
-    );
+    final kept = _keptOf(math.max(1, length));
     return TransportRange(
       inFrame: kept.first,
       outFrame: kept.last,
       onChanged: length > 1 && !_isExporting
-          ? (start, end) => _updateSpec(
-              spec.copyWith(
+          ? (start, end) => setState(
+              () => _trim = (
                 inFrame: start <= 0 ? null : start,
                 outFrame: end >= length - 1 ? null : end,
               ),
@@ -2321,11 +2402,7 @@ class ExportDialogState extends State<ExportDialog> {
           return (name: null, absent: false);
         }
         final page = _sequencePosition.clamp(0, length - 1);
-        final kept = KeptSpan(
-          length: length,
-          inFrame: spec.inFrame,
-          outFrame: spec.outFrame,
-        );
+        final kept = _keptOf(length);
         // Stills are numbered through the frames IN/OUT keep. A frame
         // outside them is no file: it says which frame it is.
         return page < kept.first || page > kept.last
@@ -2448,8 +2525,8 @@ class ExportDialogState extends State<ExportDialog> {
     return name;
   }
 
-  /// The name typed for [tab]'s lone file — or, while its field is empty,
-  /// what the file is called meanwhile, the name shown behind the field
+  /// The name typed for [tab]'s files — or, while its field is empty,
+  /// what they are called meanwhile, the name shown behind the field
   /// ([_nameFieldOf]). An extension typed after it is not part of it: the
   /// format names the extension, so a stale one swaps instead of stacking
   /// (`name.mp4` + MOV → `name.mov`, never `name.mp4.mov`).
@@ -2502,6 +2579,31 @@ class ExportDialogState extends State<ExportDialog> {
     }
   }
 
+  /// Writes [bytes] whole as the run's file [path].
+  Future<void> _writeWhole(String path, List<int> bytes) async {
+    await _folderReadyFor(path);
+    await File(path).writeAsBytes(bytes, flush: true);
+    _wrote(path);
+  }
+
+  /// [path], a file of the run under way, is written: one of those it leaves
+  /// ([_made]) — where it was asked. One made in a room is not there to
+  /// stay, and the hand-over says where it went ([_handOverOutboxes]).
+  void _wrote(String path) {
+    if (_runOutbox == null) {
+      _made.add(path);
+    }
+  }
+
+  /// Lets go of what the run before left ([_made]), and of the rooms it was
+  /// kept in.
+  void _letGoOfTheMade() {
+    _made.clear();
+    final outboxes = [..._outboxesMadeIn];
+    _outboxesMadeIn.clear();
+    _discardOutboxes(outboxes);
+  }
+
   /// Test seam: hears every step a run reports, which the bar — counted in
   /// its own pixels, and laid out only when a frame is drawn — cannot show
   /// a test while the run is under way.
@@ -2537,7 +2639,8 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   Future<void> _runGuarded(Future<String> Function() run) async {
-    _unread = UnreadCelsOfARun();
+    _leaveOutNothing();
+    _letGoOfTheMade();
     setState(() {
       _isExporting = true;
       _cancelRequested = false;
@@ -2549,7 +2652,9 @@ class ExportDialogState extends State<ExportDialog> {
       }
     } on Object catch (error) {
       if (mounted) {
-        setState(() => _statusMessage = AppText.strings.exFailed(error));
+        setState(
+          () => _statusMessage = AppText.strings.exFailed(_saidOf(error)),
+        );
       }
     } finally {
       if (mounted) {
@@ -2559,6 +2664,11 @@ class ExportDialogState extends State<ExportDialog> {
       }
     }
   }
+
+  /// What ended a run, as the window says it: the error's own words — but a
+  /// refusal of the graphics device, whose words are the engine's.
+  static Object _saidOf(Object error) =>
+      error is GpuRefused ? refusedFrameWhyWords(error) : error;
 
   /// What the files of the run just ended left out of them ([_leftOut]),
   /// in the notice a reader of a file says what it could not bring in —
@@ -2570,6 +2680,7 @@ class ExportDialogState extends State<ExportDialog> {
       ..._leftOut,
       // The pictures the person said to go on without (-Q1).
       ..._unread.leftOutSaid(_session.unreadPictures),
+      ..._refused.leftOutSaid(_session.framePlaceLabel),
     ];
     _leftOut.clear();
     unawaited(showWhatTheFileLeftOut(context, leftOut));
@@ -2590,7 +2701,7 @@ class ExportDialogState extends State<ExportDialog> {
       if (mounted) {
         await askOfAnUnreadCel(
           context,
-          what: [_session.unreadPictures.nameOf(miss.cel)],
+          what: [..._session.unreadPictures.namesOf([miss.cel]).values],
           why: unreadCelWhyWords([miss]),
           ways: ways,
         );
@@ -2600,6 +2711,39 @@ class ExportDialogState extends State<ExportDialog> {
     // sheet's (`EditorSessionManager.unreadPictures`).
     readAgain: _session.unreadPictures.readAgain,
   );
+
+  /// 🚨[render], a frame or a file of the run under way, drawn past each
+  /// picture that would not read ([_pastUnread]) and past the graphics
+  /// device's refusal of it ([RefusedFramesOfARun.past]): the window over
+  /// this one asks — 다시 그리기, or 뺀 채로 내보내기, [without] going out in
+  /// the place of [place].
+  Future<T> _pastRefused<T>(
+    Future<T> Function() render, {
+    required RefusedPlace place,
+    required Future<T> Function() without,
+  }) => _refused.past(
+    () => _pastUnread(render),
+    place: place,
+    without: without,
+    ask: (why, ways) async {
+      if (mounted) {
+        await askOfARefusedFrame(
+          context,
+          why: why,
+          what: [
+            refusedPlaceLine(
+              place.of,
+              from: place.frame,
+              to: place.frame,
+              framePlace: _session.framePlaceLabel,
+            ),
+          ],
+          ways: ways,
+        );
+      }
+    },
+  );
+
 
   /// [run] where the destination sends it: into [_location] — its lone file
   /// at the place it was asked ([_placedFile]) — or, handing over, into
@@ -2660,7 +2804,9 @@ class ExportDialogState extends State<ExportDialog> {
   /// their runs through it alike.
   ///
   /// What was handed over is gone from the room afterwards — and so is
-  /// what the user let go. Backing out of the window is neither, and nor
+  /// what the user let go — save for a file read from there still, which
+  /// is there for the share window ([_made]). Backing out of the window is
+  /// neither, and nor
   /// is a hand-over that failed half way (F-221-Q7): the hand-over asks
   /// about it, and opens the window again for what is left, before it
   /// answers here ([placedOrLetGo]). Only a failure with nothing left to
@@ -2668,7 +2814,7 @@ class ExportDialogState extends State<ExportDialog> {
   ///
   /// [sentence] is what the run said of its outputs. A lone file the window
   /// placed under a name of its own is named as it landed there
-  /// ([handOverFilesForUser]'s `onLoneFileLanded`) — the name it was made
+  /// ([HandOverPlaced.loneFileName]) — the name it was made
   /// under, which the sentence carries, swapped for it (H112, the Galaxy
   /// Tab: 「1.png (1)」 stood in the folder and the line said 「1.png」).
   ///
@@ -2684,18 +2830,17 @@ class ExportDialogState extends State<ExportDialog> {
       if (outputs.isEmpty || !mounted) {
         return null;
       }
-      String? landedAs;
       final handed = await handOverFilesForUser(
         context,
         paths: outputs,
         into: into,
-        onLoneFileLanded: (name) => landedAs = name,
       );
-      if (handed == HandOver.declined) {
+      if (handed is! HandOverPlaced) {
         return AppText.strings.exHandOverDeclined;
       }
+      _made.addAll(handed.files);
       final made = fileNameOfPath(outputs.first);
-      return switch ((sentence, landedAs)) {
+      return switch ((sentence, handed.loneFileName)) {
         (final said?, final landed?) when landed != made => said.replaceAll(
           made,
           landed,
@@ -2749,8 +2894,16 @@ class ExportDialogState extends State<ExportDialog> {
     return outputs;
   }
 
+  /// Deletes the [outboxes] — but one a file the run left is read from
+  /// ([_made]), which goes when that file does ([_letGoOfTheMade]).
   void _discardOutboxes(List<String> outboxes) {
     for (final outbox in outboxes) {
+      if (_made.any(
+        (file) => file.startsWith('$outbox${Platform.pathSeparator}'),
+      )) {
+        _outboxesMadeIn.add(outbox);
+        continue;
+      }
       try {
         Directory(outbox).deleteSync(recursive: true);
       } on FileSystemException {
@@ -2885,9 +3038,10 @@ class ExportDialogState extends State<ExportDialog> {
       tdtsInto: _tdtsInto,
       // What was typed, not what it makes: a field left empty comes back
       // empty, its file still called what the export covers.
-      typedName: _loneFileName() == null
-          ? null
-          : _nameFieldOf(_tab)!.controller.text.trim(),
+      ofFilm: (
+        typedName: _nameFieldOf(_tab)?.controller.text.trim(),
+        trim: _trim,
+      ),
     );
     _takeDestination(destination);
   }
@@ -2905,8 +3059,9 @@ class ExportDialogState extends State<ExportDialog> {
       _specs = _specs.withSpec(job.spec);
       _destination = job.destination;
       _tdtsInto = job.tdtsInto;
+      _trim = job.ofFilm.trim;
       final field = _nameFieldOf(job.tab);
-      final typed = job.typedName;
+      final typed = job.ofFilm.typedName;
       if (field != null && typed != null) {
         field.controller.text = typed;
       }
@@ -2943,6 +3098,7 @@ class ExportDialogState extends State<ExportDialog> {
       return;
     }
     final setup = _setupNow();
+    _leaveOutNothing();
     setState(() {
       _isExporting = true;
       _cancelRequested = false;
@@ -2959,6 +3115,7 @@ class ExportDialogState extends State<ExportDialog> {
     var ran = false;
     try {
       ran = await _placesStillFit();
+      _letGoOfTheMade();
       while (ran && !_cancelRequested) {
         final job = _queue.nextQueued;
         if (job == null) {
@@ -3003,6 +3160,7 @@ class ExportDialogState extends State<ExportDialog> {
     tab: _tab,
     specs: _specs,
     destination: _destination,
+    trim: _trim,
     names: {
       for (final field in ExportTab.values.map(_nameFieldOf).nonNulls)
         field.controller: field.controller.text,
@@ -3014,6 +3172,7 @@ class ExportDialogState extends State<ExportDialog> {
     _tab = setup.tab;
     _specs = setup.specs;
     _destination = setup.destination;
+    _trim = setup.trim;
     for (final MapEntry(key: controller, value: text) in setup.names.entries) {
       controller.text = text;
     }
@@ -3101,8 +3260,10 @@ class ExportDialogState extends State<ExportDialog> {
       // window's alone now (`homeFolded`).
       _queue.update(
         job.id,
-        (current) =>
-            current.copyWith(status: ExportJobStatus.failed, message: '$error'),
+        (current) => current.copyWith(
+          status: ExportJobStatus.failed,
+          message: '${_saidOf(error)}',
+        ),
       );
       return ExportJobStatus.failed;
     } finally {
@@ -3129,7 +3290,9 @@ class ExportDialogState extends State<ExportDialog> {
   ///
   /// A null render or a null encode answer skips that file (the service's
   /// rule); the finished sentence counts the skips, and says so only when
-  /// there were any.
+  /// there were any — ⛔not a file the graphics device refused, which is not
+  /// blank: the end's notice names those ([_sayWhatWasLeftOut]). ↩️They were
+  /// counted among the blank ones (검증/서피스 2026-12-25).
   ///
   /// [thenWrite] are the files of the run that are no picture — a digital
   /// sheet, a cut's film — written after the pictures, a file each, counted
@@ -3141,32 +3304,29 @@ class ExportDialogState extends State<ExportDialog> {
     required String Function(int index) fileNameFor,
     required _Tally says,
     ExportImageEncoder? Function(int index)? encoderFor,
+    RefusedPlace Function(int index)? placeOf,
     List<_AfterFile> thenWrite = const [],
   }) async {
     final files = count + thenWrite.length;
-    // The lone file of a run asked a place of its own wears the name it was
-    // given there, whatever its rule calls it ([_placedName]).
-    final placedName = _placedName;
-    if (placedName != null && files > 1) {
-      // ⛔A file's place holds ONE file. Written on regardless, every file
-      // of the run would land on that one name, each over the last — so a
-      // run that reaches here with more is stopped before it writes
-      // (the queue asks such a job its place again, [_placesStillFit]).
-      throw StateError(
-        'A place asked for one file cannot take the $files this run writes.',
-      );
-    }
+    final placedName = _placedNameOfARunOf(files);
     final steps = thenWrite.fold(count, (sum, file) => sum + file.steps);
-    final summary = await _exportService.exportImages(
+    final refusedBefore = _refused.count;
+    var (:written, :processed) = await _exportService.exportImages(
       count: count,
-      renderImage: (index) => _pastUnread(() => renderImage(index)),
+      renderImage: (index) => _pastRefused(
+        () => renderImage(index),
+        place: placeOf?.call(index) ?? (of: fileNameFor(index), frame: null),
+        without: () async => null,
+      ),
       fileNameFor: placedName == null ? fileNameFor : (_) => placedName,
       directoryPath: _outputDirectory,
       encoderFor: encoderFor,
       isCancelled: () => _cancelRequested,
       onProgress: (completed, _) => _reportProgress(completed, steps),
+      onFile: _wrote,
     );
-    var (:written, :processed) = summary;
+    final skipped = processed - written - (_refused.count - refusedBefore);
+    assert(skipped >= 0, 'a run counts its own refused frames, no others');
     var stepsDone = processed;
     // Nothing more is written once the pictures were stopped short.
     final picturesDone = processed == count;
@@ -3193,7 +3353,7 @@ class ExportDialogState extends State<ExportDialog> {
     }
     return _exportDone(
       says.done(strings, written),
-      skipped: processed - written,
+      skipped: skipped,
     );
   }
 
@@ -3320,16 +3480,13 @@ class ExportDialogState extends State<ExportDialog> {
       picturesOverInkOf: (page) => contePicturesOverInkIn(_session, page),
       words: words,
     );
-    final file = File(
-      _joinLocation(_singleFileName(ExportTab.conte, 'pdf')),
-    );
-    await _folderReadyFor(file.path);
-    await file.writeAsBytes(bytes, flush: true);
+    final path = _joinLocation(_singleFileName(ExportTab.conte, 'pdf'));
+    await _writeWhole(path, bytes);
     _reportProgress(pages.length + 1, pages.length + 1);
     // Named as written: the sentence once said 'conte.pdf' whatever was
     // typed, true only while the field came filled with 'conte' (F-404).
     return AppText.strings.exDoneConteDocument(
-      fileNameOfPath(file.path),
+      fileNameOfPath(path),
       AppText.strings.exPageCount(pages.length),
     );
   }
@@ -3392,16 +3549,13 @@ class ExportDialogState extends State<ExportDialog> {
     if (bytes == null) {
       return _exportDone(AppText.strings.exFileCount(0), skipped: 1);
     }
-    final file = File(
-      _joinLocation(
-        _singleFileName(ExportTab.conte, ExportStillFormat.psd.fileExtension),
-      ),
+    final path = _joinLocation(
+      _singleFileName(ExportTab.conte, ExportStillFormat.psd.fileExtension),
     );
-    await _folderReadyFor(file.path);
-    await file.writeAsBytes(bytes, flush: true);
+    await _writeWhole(path, bytes);
     _reportProgress(total, total);
     return AppText.strings.exDoneConteDocument(
-      fileNameOfPath(file.path),
+      fileNameOfPath(path),
       AppText.strings.exPageCount(pages.length),
     );
   }
@@ -3465,9 +3619,17 @@ class ExportDialogState extends State<ExportDialog> {
     // paints).
     final run = renderer.videoRun(plan, sizeMode, preserveAlpha: alphaVideo);
     try {
-      return await widget.videoExportService.exportVideo(
+      final summary = await widget.videoExportService.exportVideo(
         count: plan.length,
-        renderFrame: (index) => _pastUnread(() => run.frame(index)),
+        renderFrame: (index) => _pastRefused(
+          () => run.frame(index),
+          place: refusedPlaceOf(plan[index]),
+          without: () => renderer.bareFilmFrame(
+            plan[index],
+            sizeMode,
+            preserveAlpha: alphaVideo,
+          ),
+        ),
         outputFilePath: path,
         frameRate: _session.projectSettings.projectFrameRate,
         audioMixPath: audioMixPath,
@@ -3480,6 +3642,10 @@ class ExportDialogState extends State<ExportDialog> {
         isCancelled: () => _cancelRequested,
         onProgress: onProgress,
       );
+      if (summary.written > 0) {
+        _wrote(path);
+      }
+      return summary;
     } finally {
       // The pictures the run held from one frame to the next.
       renderer.dispose();
@@ -3631,6 +3797,7 @@ class ExportDialogState extends State<ExportDialog> {
       return await _runImageExport(
         count: plan.length,
         renderImage: run.frame,
+        placeOf: (index) => refusedPlaceOf(plan[index]),
         fileNameFor: _sequenceFileNameFor,
         encoderFor: (_) => encoder,
         says: _Tally.frames,
@@ -3663,11 +3830,19 @@ class ExportDialogState extends State<ExportDialog> {
         onLeftOut: _leftOut.addAll,
       ),
       guideInk: guideColorOf(context),
-      unread: (leaveOut: _unread.leftOut, past: _pastUnread),
+      run: (
+        leaveOut: _unread.leftOut,
+        past: (render) => _pastRefused(
+          render,
+          place: refusedPlaceOf(task),
+          without: () async => null,
+        ),
+      ),
     );
-    return written
-        ? AppText.strings.exDoneFile(fileName)
-        : AppText.strings.exNothingInFrame;
+    if (!written) {
+      return AppText.strings.exNothingInFrame;
+    }
+    return AppText.strings.exDoneFile(fileName);
   }
 
   /// The Simple Cels tab's run: each file of its plan, the screen of the
@@ -3954,9 +4129,10 @@ class ExportDialogState extends State<ExportDialog> {
         ),
       ),
     );
-    final file = File(_joinLocation('$name.jsx'));
-    await _folderReadyFor(file.path);
-    await file.writeAsString(writeAeScript(script), flush: true);
+    await _writeWhole(
+      _joinLocation('$name.jsx'),
+      utf8.encode(writeAeScript(script)),
+    );
     _leftOut.addAll(aeLeftOutOf(script.comps));
   }
 
@@ -3975,7 +4151,9 @@ class ExportDialogState extends State<ExportDialog> {
         for (var frame = 0; frame < framesOf(cut); frame += 1)
           ExportFrameTask(cut: cut, frameIndex: frame),
       ];
-      if (await _writeAudioMix(run, _joinLocation(fileName))) {
+      final path = _joinLocation(fileName);
+      if (await _writeAudioMix(run, path)) {
+        _wrote(path);
         sounds[cut.id] = fileName;
       }
     }
@@ -4000,8 +4178,7 @@ class ExportDialogState extends State<ExportDialog> {
       cutStartFrame: _trackStartOf(cut),
     );
     final file = File(_joinLocation(sheet.fileName));
-    await _folderReadyFor(file.path);
-    await file.writeAsString(content, flush: true);
+    await _writeWhole(file.path, utf8.encode(content));
     _leftOut.addAll(
       cutXdtsMisses(
         _session,
@@ -4043,11 +4220,7 @@ class ExportDialogState extends State<ExportDialog> {
     }
     final placed = _joinLocation(sheet.fileName);
     final path = into?.besideThem(placed) ?? placed;
-    await _folderReadyFor(path);
-    await File(path).writeAsString(
-      withTab ?? tdtsFileContent(sheets),
-      flush: true,
-    );
+    await _writeWhole(path, utf8.encode(withTab ?? tdtsFileContent(sheets)));
   }
 
   /// What a timesheet's tab is called: the label picked, in the sheet's own
@@ -4105,11 +4278,9 @@ class ExportDialogState extends State<ExportDialog> {
   }) async {
     final (document, _) = _sheetDocFor(cut);
     final viewer = viewerSheetFor(document.sheetKind);
-    final folder = Directory(
-      '${beside.parent.path}${Platform.pathSeparator}'
-      '${xdtsInkFolderName(beside.uri.pathSegments.last)}',
-    );
-    await folder.create(recursive: true);
+    final folder =
+        '${beside.parent.path}${Platform.pathSeparator}'
+        '${xdtsInkFolderName(beside.uri.pathSegments.last)}';
     final paper = XdtsSheetForm(viewer, columns: document.xdtsColumns);
     final pageCount = document.pages.length;
     for (var page = 0; page < pageCount; page += 1) {
@@ -4132,19 +4303,19 @@ class ExportDialogState extends State<ExportDialog> {
       );
       try {
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        await File(
-          '${folder.path}${Platform.pathSeparator}'
-          '${xdtsInkPageFileName(page)}',
-        ).writeAsBytes(png!.buffer.asUint8List(), flush: true);
+        await _writeWhole(
+          '$folder${Platform.pathSeparator}${xdtsInkPageFileName(page)}',
+          png!.buffer.asUint8List(),
+        );
       } finally {
         image.dispose();
       }
     }
-    await File(
-      '${folder.path}${Platform.pathSeparator}config.ini',
-    ).writeAsString(
-      xdtsViewerConfig(sheet: viewer, handles: document.transitionHandles),
-      flush: true,
+    await _writeWhole(
+      '$folder${Platform.pathSeparator}config.ini',
+      utf8.encode(
+        xdtsViewerConfig(sheet: viewer, handles: document.transitionHandles),
+      ),
     );
   }
 
@@ -4520,6 +4691,14 @@ class ExportDialogState extends State<ExportDialog> {
   /// presentational strips — the STORED preference stays untouched, so the
   /// drawer comes back the moment the room does.
   ///
+  /// A strip that is pressed opens its drawer, whatever the room: the other
+  /// one yields to it, and where that is not enough the columns scroll
+  /// sideways as in any window too narrow for them. ↩️The press set the
+  /// stored preference alone, which was on already under a drawer folded
+  /// for the room: nothing opened, and on a screen 1600 wide what was added
+  /// to the queue could not be seen (card
+  /// the-export-queue-strip-opens-nothing-on-a-narrower-screen, 2026-12-24).
+  ///
   /// With the preview above ([PreviewBesideOrAbove.standsAbove]) the columns
   /// under it are the other three.
   _WindowRoom _windowMetrics(BoxConstraints constraints) {
@@ -4535,10 +4714,10 @@ class ExportDialogState extends State<ExportDialog> {
       queueOpen: queueOpen,
       previewAbove: previewAbove,
     );
-    if (widthFor() > room.width && queueOpen) {
+    if (widthFor() > room.width && _pressedOpen != _Drawer.queue) {
       queueOpen = false;
     }
-    if (widthFor() > room.width && presetsOpen) {
+    if (widthFor() > room.width && _pressedOpen != _Drawer.presets) {
       presetsOpen = false;
     }
     // 🗣️유저 2026-09-16: 「미리보기 셀 리스트 가로길이가 길어서 미리보기
@@ -4576,6 +4755,30 @@ class ExportDialogState extends State<ExportDialog> {
 
   static double _drawerWidth(bool open, double openWidth) =>
       open ? openWidth : _collapsedDrawerWidth;
+
+  /// A hand opened [drawer], or folded it. One opened wider than the window
+  /// has room for is scrolled into sight.
+  void _pressDrawer(_Drawer drawer, {required bool open}) {
+    setState(() {
+      switch (drawer) {
+        case _Drawer.presets:
+          _presetsOpen = open;
+        case _Drawer.queue:
+          _queueOpen = open;
+      }
+      if (open) {
+        _pressedOpen = drawer;
+      }
+    });
+    _persist();
+    if (open) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_drawerPlaces[drawer]!.currentContext case final place?) {
+          unawaited(Scrollable.ensureVisible(place));
+        }
+      });
+    }
+  }
 
   List<AppWindowTab> _tabStrip() => [
     for (final tab in ExportTab.values)
@@ -4638,6 +4841,7 @@ class ExportDialogState extends State<ExportDialog> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SizedBox(
+        key: _drawerPlaces[_Drawer.presets],
         width: _drawerWidth(room.presetsOpen, _presetsDrawerWidth),
         child: _presetsZone(open: room.presetsOpen),
       ),
@@ -4645,6 +4849,7 @@ class ExportDialogState extends State<ExportDialog> {
       ...children,
       VerticalDivider(width: 1, color: theme.dividerColor),
       SizedBox(
+        key: _drawerPlaces[_Drawer.queue],
         width: _drawerWidth(room.queueOpen, _queueDrawerWidth),
         child: _queueZone(open: room.queueOpen),
       ),
@@ -4747,15 +4952,18 @@ class ExportDialogState extends State<ExportDialog> {
     ),
   );
 
-  /// The footer's right end: Export — and, for the length of a run, Cancel
-  /// against its left.
+  /// The footer's right end: Export — and against its left, for the length
+  /// of a run, Cancel; between runs, on a phone and a tablet, 「공유」 in
+  /// that place ([_shareAction]).
   List<AppWindowAction> _windowActions(BuildContext context) => [
     if (_isExporting)
       AppWindowAction(
         label: AppText.strings.commonCancel,
         actionKey: const ValueKey<String>('export-cancel-button'),
         onPressed: cancelExport,
-      ),
+      )
+    else if (ShareSheet.opensHere)
+      _shareAction(),
     AppWindowAction(
       label: AppText.strings.exExport,
       actionKey: const ValueKey<String>('export-run-button'),
@@ -4763,6 +4971,33 @@ class ExportDialogState extends State<ExportDialog> {
       onPressed: _canExport ? () => unawaited(export()) : null,
     ),
   ];
+
+  /// 「공유」: what the last run left ([_made]), in the device's share window.
+  ///
+  /// 🗣️a-finished-film-is-handed-to-another-app-Q1 (유저 2026-12-24): 「폰과
+  /// 태블릿에만 둔다」 — where the export ends. That is this footer, whose
+  /// sentence says how the last run ended; off while that run left nothing.
+  AppWindowAction _shareAction() => AppWindowAction(
+    label: AppText.strings.exShare,
+    actionKey: const ValueKey<String>('export-share-button'),
+    onPressed: null,
+    onPressedAt: _made.isEmpty ? null : (button) => unawaited(_share(button)),
+  );
+
+  Future<void> _share(BuildContext button) async {
+    final answer = await ShareSheet.open(
+      [..._made],
+      from: placeOnThePlatform(button),
+    );
+    final said = switch (answer) {
+      ShareAnswer.opened => null,
+      ShareAnswer.tooMany => AppText.strings.noticeShareTooMany,
+      ShareAnswer.refused => AppText.strings.noticeShareDidNotOpen,
+    };
+    if (said != null && mounted) {
+      _notices.show(said);
+    }
+  }
 
   /// The name of a file a hand names, at the head of the settings column —
   /// where every other name is set: the name typed alone, and beside it the
@@ -4795,10 +5030,7 @@ class ExportDialogState extends State<ExportDialog> {
         key: const ValueKey<String>('export-presets-strip'),
         caption: AppText.strings.exPresets,
         chevron: Icons.chevron_right,
-        onTap: () {
-          setState(() => _presetsOpen = true);
-          _persist();
-        },
+        onTap: () => _pressDrawer(_Drawer.presets, open: true),
       );
     }
     return Column(
@@ -4807,17 +5039,13 @@ class ExportDialogState extends State<ExportDialog> {
         Align(
           alignment: Alignment.centerRight,
           child: ControlPressClaim(
-            onPressed: () {
-              setState(() => _presetsOpen = false);
-              _persist();
-            },
+            onPressed: () => _pressDrawer(_Drawer.presets, open: false),
             child: InkWell(
               mouseCursor: AppCursors.press,
               key: const ValueKey<String>('export-presets-collapse'),
-              onTap: silentPress(() {
-                setState(() => _presetsOpen = false);
-                _persist();
-              }),
+              onTap: silentPress(
+                () => _pressDrawer(_Drawer.presets, open: false),
+              ),
               child: const Padding(
                 padding: EdgeInsets.all(2),
                 child: Icon(Icons.chevron_left, size: 13),
@@ -5053,10 +5281,12 @@ class ExportDialogState extends State<ExportDialog> {
       else
         _namingAccordion(
           summary: _patternPreview(),
-          isDefault: spec.naming == const ExportSequenceNaming(),
+          isDefault:
+              spec.naming == const ExportSequenceNaming() &&
+              _sequenceFileController.text.isEmpty,
           onReset: () {
+            _sequenceFileController.clear();
             _updateSpec(spec.copyWith(naming: const ExportSequenceNaming()));
-            _namingBaseController.text = const ExportSequenceNaming().baseName;
           },
           child: ExportSequenceNamingModule(
             naming: spec.naming,
@@ -5064,7 +5294,8 @@ class ExportDialogState extends State<ExportDialog> {
             // name behind both fields ([_nameFieldOf]).
             ghost: _nameFieldOf(ExportTab.sequence)!.unnamed,
             enabled: !_isExporting,
-            baseNameController: _namingBaseController,
+            baseNameController: _sequenceFileController,
+            onNamed: () => setState(() {}),
             onChanged: (naming) => _updateSpec(spec.copyWith(naming: naming)),
           ),
         ),
@@ -5198,23 +5429,20 @@ class ExportDialogState extends State<ExportDialog> {
     _settleStanding();
   }
 
-  /// Turns [rows] of [cut] on or off — storing null where the wish equals
+  /// Turns [row] of [cut] on or off — storing null where the wish equals
   /// the rule's outcome, so the delta stays exactly the hand exceptions
-  /// (Reset = clear, a filter press re-applies the rule). A line of the
-  /// attach column ([ExportCelsStack]), and the base a row with no file
-  /// puts back ([_switchCelRow]). ↩️A list row's switch, and a folder's
-  /// (every row under it at once).
-  void _toggleCelRows(Cut cut, Iterable<Layer> rows, bool include) {
+  /// (Reset = clear, a filter press re-applies the rule): a line of the
+  /// attach column ([ExportCelsStack]). ↩️A list row's switch, and a
+  /// folder's (every row under it at once).
+  void _toggleCelRow(Cut cut, Layer row, bool include) {
     final rule = _celsSelectionOf(cut, withDelta: false);
-    _editCelDelta(cut.id, (delta) {
-      for (final row in rows) {
-        delta = delta.withLayerOverride(
-          row.id,
-          include == rule.includes(row) ? null : include,
-        );
-      }
-      return delta;
-    });
+    _editCelDelta(
+      cut.id,
+      (delta) => delta.withLayerOverride(
+        row.id,
+        include == rule.includes(row) ? null : include,
+      ),
+    );
   }
 
   /// A filter press — the label, its take, 기준 · 어태치 · 시트만 — drops the
@@ -6275,10 +6503,7 @@ class ExportDialogState extends State<ExportDialog> {
         caption: AppText.strings.exQueue,
         chevron: Icons.chevron_left,
         badgeCount: _queue.jobs.length,
-        onTap: () {
-          setState(() => _queueOpen = true);
-          _persist();
-        },
+        onTap: () => _pressDrawer(_Drawer.queue, open: true),
       );
     }
     return Column(
@@ -6287,17 +6512,13 @@ class ExportDialogState extends State<ExportDialog> {
         Align(
           alignment: Alignment.centerLeft,
           child: ControlPressClaim(
-            onPressed: () {
-              setState(() => _queueOpen = false);
-              _persist();
-            },
+            onPressed: () => _pressDrawer(_Drawer.queue, open: false),
             child: InkWell(
               mouseCursor: AppCursors.press,
               key: const ValueKey<String>('export-queue-collapse'),
-              onTap: silentPress(() {
-                setState(() => _queueOpen = false);
-                _persist();
-              }),
+              onTap: silentPress(
+                () => _pressDrawer(_Drawer.queue, open: false),
+              ),
               child: const Padding(
                 padding: EdgeInsets.all(2),
                 child: Icon(Icons.chevron_right, size: 13),
@@ -6348,6 +6569,9 @@ enum _Tally {
   };
 }
 
+/// The window's two columns that fold to a strip.
+enum _Drawer { presets, queue }
+
 /// The window's size, and how it stands its columns in it
 /// ([ExportDialogState._windowMetrics]).
 typedef _WindowRoom = ({
@@ -6364,6 +6588,7 @@ typedef _Setup = ({
   ExportTab tab,
   ExportTabSpecs specs,
   ExportDestination? destination,
+  ExportTrim trim,
   Map<TextEditingController, String> names,
 });
 

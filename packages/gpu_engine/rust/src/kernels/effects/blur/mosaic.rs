@@ -7,7 +7,7 @@
 #[path = "mosaic_tests.rs"]
 mod tests;
 
-use super::{Dispatch, GROUP, Hands, Held, TileRect, bands, compile, run};
+use super::{Dispatch, GROUP, Hands, Held, Spends, TileRect, bands, compile, run};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
@@ -160,6 +160,9 @@ impl Pass {
                 u32::from(handed),
             ],
             groups: (cells[0], cells[1]),
+            // Every cell it takes in that lies in one it puts, and one more
+            // where the two do not meet.
+            spends: Spends::square((mine / theirs) as u32 + 2),
         }
     }
 }

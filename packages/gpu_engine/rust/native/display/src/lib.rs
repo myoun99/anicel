@@ -26,11 +26,21 @@
 // never run as this one's (gpu_engine's kernels/shared/one_checkout.rs).
 const _CHECKOUT: Option<&str> = option_env!("QA_CHECKOUT");
 
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(any(test, target_os = "android"))]
+mod crop;
+#[cfg(target_os = "ios")]
+mod ios;
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]
 mod win;
 
+#[cfg(target_os = "android")]
+pub use android::{Beneath, Buffer, Fence, windows};
+#[cfg(target_os = "ios")]
+pub use ios::{Beneath, Buffer, Fence, windows};
 #[cfg(windows)]
 pub use win::{Beneath, Shown, app_window, shown_of};
 

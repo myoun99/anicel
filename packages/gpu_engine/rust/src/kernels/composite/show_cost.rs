@@ -34,6 +34,8 @@
 //! changed; what it saved did not pay for the state it added. Weigh it
 //! again on a device whose reads of the plan cost more — by this test.
 
+use std::sync::Arc;
+
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::tests::{Rig, rig, surface_on, with_map};
 use crate::kernels::composite::{Outline, Plan, Step, TILE, TileAt, TileSet, WHOLE};
@@ -142,7 +144,7 @@ fn two_painted() -> (Vec<wgpu::Buffer>, Vec<TileSet>) {
     let row = || row_of(|at| Some(tile_of(at, |block| painted.count(at, block))));
     let ((mut pages, first), (more, mut second)) = (row(), row());
     let after = pages.len() as u16;
-    second.tiles.iter_mut().flatten().for_each(|tile| tile.page += after);
+    Arc::make_mut(&mut second.tiles).iter_mut().flatten().for_each(|tile| tile.page += after);
     pages.extend(more);
     (pages, vec![first, second])
 }

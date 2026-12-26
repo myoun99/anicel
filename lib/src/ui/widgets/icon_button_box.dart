@@ -25,6 +25,23 @@ abstract interface class AppIconButtonMetrics {
   /// A token's are quantized onto the device grid first; a promised box is
   /// not ours to round.
   bool get parentOwnsBox;
+
+  /// Whether the ON state FILLS the button's shape with the accent, the glyph
+  /// in what stands on it — a button of the strips, and no other.
+  ///
+  /// 🗣️F-750 ② (유저 2026-12-24): 「이게 눌린건지 뭔지 모르겟음 … 주변을
+  /// 강조색으로 버튼 동그랗게 칠한다던가? 내부 색도 반전시키는게 나으면
+  /// 그렇게해도되고. 일단 이는 띠에 있는 버튼만 … 패널그룹쪽 말고」, and
+  /// 12-25: 「버튼은 반전이 좋고」. The shape is the hover's and the press's,
+  /// and the colours alone turn over. ↩️From 08-28 a strip's ON was the
+  /// glyph's ink, as it still is everywhere else.
+  bool get fillsWhenOn;
+
+  /// Whether the button is a CELL of a column whose cells meet, one a drag
+  /// sweeps down: pressed on the whole of its box, and not on the circle it
+  /// shows ([PressFace.pressedShape]). A rail's button is one whatever its
+  /// size says ([RailGlyphButton]).
+  bool get isACell;
 }
 
 /// A box the parent already promised — the rails' 20–22px slots and the
@@ -42,6 +59,7 @@ class AppIconButtonBox implements AppIconButtonMetrics {
     required double width,
     required this.height,
     required this.iconSize,
+    this.isACell = false,
   }) : minWidth = width,
        maxWidth = width;
 
@@ -55,7 +73,13 @@ class AppIconButtonBox implements AppIconButtonMetrics {
   final double iconSize;
 
   @override
+  final bool isACell;
+
+  @override
   bool get parentOwnsBox => true;
+
+  @override
+  bool get fillsWhenOn => false;
 }
 
 /// ⛔A NEW TOKEN IS NOT A FREE MOVE. Adding one because a number is off by
@@ -72,7 +96,13 @@ enum AppIconButtonSize implements AppIconButtonMetrics {
   /// AROUND (R9 #17: a tight box, so the slim rail holds the button instead
   /// of the button dictating a 72px rail) — shrinking it here would reopen
   /// that decision from the wrong end.
-  tool(minWidth: 42, maxWidth: 42, height: 42, iconSize: 20),
+  tool(
+    minWidth: 42,
+    maxWidth: 42,
+    height: 42,
+    iconSize: 20,
+    fillsWhenOn: true,
+  ),
 
   /// Timeline lanes and the workspace chrome: a bar button with a smaller
   /// glyph, because the row it sits in is shorter than a panel's.
@@ -91,6 +121,7 @@ enum AppIconButtonSize implements AppIconButtonMetrics {
     required this.maxWidth,
     required this.height,
     required this.iconSize,
+    this.fillsWhenOn = false,
   });
 
   @override
@@ -101,6 +132,11 @@ enum AppIconButtonSize implements AppIconButtonMetrics {
   final double height;
   @override
   final double iconSize;
+  @override
+  final bool fillsWhenOn;
+
+  @override
+  bool get isACell => false;
 
   @override
   bool get parentOwnsBox => false;
@@ -168,10 +204,10 @@ enum AppIconButtonSize implements AppIconButtonMetrics {
 bool resetWearsAccent({required bool resets, required bool live}) =>
     resets && live;
 
-/// An icon button's box: the app's control corner for its OWN height — a
-/// bar button and a strip button are different sizes, and the corner is a
-/// RATIO of the short axis, so each asks for its own — with the edge drawn
-/// when [outlined] ([AppIconButton.outlined]).
+/// An icon button's shape: a circle ([AppShapes.iconButton]) — and, where its
+/// edge is drawn ([outlined], [AppIconButton.outlined]), a plate with the
+/// app's control corner for its OWN height, which is a RATIO of the short
+/// axis.
 ///
 /// One shape for every face that wears it: [AppIconButtonFace] and the
 /// rail's glyph (`RailGlyphButton`).
@@ -180,18 +216,18 @@ ShapeBorder appIconButtonShape(
   required bool outlined,
   required bool danger,
   required bool isSelected,
-}) => AppShapes.control(
-  height,
-  side: outlined
-      ? BorderSide(
+}) => !outlined
+    ? AppShapes.iconButton
+    : AppShapes.control(
+        height,
+        side: BorderSide(
           color: danger
               ? AppColors.danger
               : isSelected
               ? AppColors.accent
               : AppColors.hairlineStrong,
-        )
-      : BorderSide.none,
-);
+        ),
+      );
 
 /// THE INK OF AN ICON BUTTON — its glyph's colour and the state layer under
 /// it, for whatever state it is in — read in Material's ORDER: the button's
@@ -206,13 +242,18 @@ ShapeBorder appIconButtonShape(
 final class IconButtonInk {
   /// [litReset]: a reset that can be pressed, which wears the accent
   /// ([resetWearsAccent] — the face asks it, as every reset's family does).
+  /// [fillsWhenOn]: [AppIconButtonMetrics.fillsWhenOn].
   IconButtonInk.of(
     BuildContext context, {
     required bool isSelected,
     required bool danger,
+    required bool fillsWhenOn,
     bool litReset = false,
-  }) : _own = danger
+  }) : fill = isSelected && fillsWhenOn && !danger ? AppColors.accent : null,
+       _own = danger
            ? _dangerInk
+           : isSelected && fillsWhenOn
+           ? _onAccentInk
            : isSelected || litReset
            ? _accentInk
            : null,
@@ -228,7 +269,8 @@ final class IconButtonInk {
   /// (`CommaButton`). They say no colour of their own: their style is
   /// their box.
   IconButtonInk.textButton(BuildContext context)
-    : _own = null,
+    : fill = null,
+      _own = null,
       _theme = TextButtonTheme.of(context).style,
       _defaults = _m3TextDefaultsFor(Theme.of(context).colorScheme),
       _asksIconColor = false;
@@ -236,6 +278,10 @@ final class IconButtonInk {
   /// Whether the foreground asks the theme's `iconColor` first — an icon
   /// button's glyph does, a text button's word never does.
   final bool _asksIconColor;
+
+  /// What fills the button's shape at rest, the state layer over it — null
+  /// for a button that shows none ([AppIconButtonMetrics.fillsWhenOn]).
+  final Color? fill;
 
   /// 🚨DANGER OUTRANKS SELECTED. The red is about the thing the button acts
   /// on and stands until that is fixed; selected says only that its popover
@@ -252,6 +298,13 @@ final class IconButtonInk {
   /// theme answers.
   static ButtonStyle get _accentInk => IconButton.styleFrom(
     foregroundColor: AppColors.accent,
+  );
+
+  /// The same one step for a button the accent fills: what stands on the
+  /// accent, and the state layer derived from that — a hover on a lit button
+  /// shows as one on an unlit one does.
+  static ButtonStyle get _onAccentInk => IconButton.styleFrom(
+    foregroundColor: AppColors.onAccent,
   );
 
   /// The same one step, in [AppColors.danger] — so the state layer under a
@@ -330,6 +383,7 @@ final class IconButtonInk {
   @override
   bool operator ==(Object other) =>
       other is IconButtonInk &&
+      other.fill == fill &&
       identical(other._own, _own) &&
       identical(other._theme, _theme) &&
       identical(other._defaults, _defaults) &&
@@ -337,6 +391,7 @@ final class IconButtonInk {
 
   @override
   int get hashCode => Object.hash(
+    fill,
     identityHashCode(_own),
     identityHashCode(_theme),
     identityHashCode(_defaults),

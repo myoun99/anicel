@@ -16,7 +16,7 @@ import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
-import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart'
+import 'package:anicel/src/ui/canvas/canvas_selection_pill.dart'
     show SelectionNudgeWay;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';

@@ -1,7 +1,7 @@
 /// WHERE A MATTE IS CUT — After Effects' Simple Choker as the numbers the
 /// engine's ops take: how far the picture is blurred, and the two levels of
 /// that blur's alpha between which the picture's own goes from clear to
-/// opaque (`Op::Choke`). Under what is drawn the matte shrinks, past it it
+/// opaque (`Op::Matte`). Under what is drawn the matte shrinks, past it it
 /// grows.
 ///
 /// 🔬Read off After Effects 2027 (관제 2026-12-23, on

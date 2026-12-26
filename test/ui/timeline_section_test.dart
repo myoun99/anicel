@@ -190,7 +190,6 @@ void main() {
             onToggleLayerTimesheet: (_) {},
             onLayerMarkSelected: (_, _) {},
             orientation: orientation,
-            onOrientationChanged: (_) {},
           ),
         ),
       );
@@ -288,7 +287,6 @@ void main() {
               onToggleLayerTimesheet: (_) {},
               onLayerMarkSelected: (_, _) {},
               orientation: TimelineOrientation.horizontal,
-              onOrientationChanged: (_) {},
             ),
           ),
         );

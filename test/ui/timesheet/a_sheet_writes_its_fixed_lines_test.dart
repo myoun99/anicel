@@ -395,6 +395,35 @@ void main() {
         isEmpty,
       );
     });
+
+    test('a cut lying whole inside the O.L is both its cuts, and writes it '
+        'once — on its last page, where it is left', () {
+      final bare = Track(
+        id: track,
+        name: 'Video',
+        cuts: [
+          cutNamed('1', cells: const [4]).copyWith(leadingGapFrames: 10),
+        ],
+      );
+      final inside = Project(
+        id: const ProjectId('sheet-inside'),
+        name: 'Sheet inside',
+        createdAt: DateTime.utc(2026, 12, 24),
+        tracks: [
+          bare.copyWith(
+            transitionLayer: bare.transitionLayer.copyWith(
+              instructions: {
+                8: const InstructionEvent(instructionId: 'ol', length: 10),
+              },
+            ),
+          ),
+        ],
+      );
+      expect(pagesOf(inside, 0, 2), [
+        <String>[],
+        ['c1 × c1 カットO.L'],
+      ]);
+    });
   });
 
   group('🎯(全尺): a move from the cut\'s first frame to its last', () {
@@ -411,11 +440,14 @@ void main() {
     });
 
     // 🗣️유저 2026-12-24: 「이어지면 한 줄로」 — 「방향이 바뀌거나 멈추면
-    // 거기서 나뉩니다」.
-    test('🎯a move that goes on through a key is one, to the end of it', () {
+    // 거기서 나뉩니다」; 2026-12-25: 「대신 1f~21f T.U 이런식으로 물결로
+    // 생략. 아닐땐 - 이 표시」.
+    test('🎯a move that goes on through a key is one, to the end of it, with a '
+        '~ for the key it passes', () {
       expect(written({0: at(0), 12: at(40), 23: at(80)}), [
-        '1f-24f PAN (全尺)',
+        '1f~24f PAN (全尺)',
       ]);
+      expect(written({0: at(0), 9: at(40), 20: at(80)}), ['1f~21f PAN']);
     });
 
     test('⛔one that turns back there is two', () {

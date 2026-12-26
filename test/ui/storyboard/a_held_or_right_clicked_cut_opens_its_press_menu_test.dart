@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/storyboard_host.dart';
 import '../storyboard_cut_block_probe.dart';
 
@@ -34,6 +35,7 @@ void main() {
       session,
       surface: const Size(1600, 900),
       pixelsPerFrame: 12,
+      sharedPill: true,
     );
     return session;
   }
@@ -125,9 +127,7 @@ void main() {
           kind: PointerDeviceKind.touch,
         );
         await hand.moveBy(const Offset(4, 0));
-        await tester.pump(
-          kLongPressTimeout + const Duration(milliseconds: 50),
-        );
+        await holdPastTheLongPress(tester);
         await tester.pump();
         expect(_menuRows(tester), isEmpty);
         await hand.up();
@@ -178,7 +178,7 @@ void main() {
       kind: PointerDeviceKind.touch,
     );
     await hand.moveBy(const Offset(4, 0));
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump();
     expect(_menuRows(tester), isNotEmpty);
     await hand.up();
@@ -195,7 +195,7 @@ void main() {
       cutBlockCenter(tester, first.id.value),
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump();
     final keys = [for (final item in _menuRows(tester)) item.keyValue];
     expect(keys, isNotEmpty);
@@ -280,7 +280,7 @@ void main() {
       tester.getTopLeft(transition) + const Offset(30, 8),
       kind: PointerDeviceKind.touch,
     );
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await holdPastTheLongPress(tester);
     await tester.pump();
     expect(
       [for (final item in _menuRows(tester)) item.keyValue].last,

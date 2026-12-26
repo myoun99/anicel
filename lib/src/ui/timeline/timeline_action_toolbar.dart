@@ -1,14 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/app_frame_count_settings.dart';
+import '../canvas/canvas_capsule.dart';
 import '../cut_command_group.dart';
 import '../editor_session_manager.dart';
 import '../playback/playback_stillness.dart';
 import '../sliced_value_listenable_builder.dart';
 import '../widgets/app_icon_button.dart';
+import 'axis_turn.dart' show extentAlong, sizeAlong;
 import 'colour_edit_rows.dart';
 import 'comma_button.dart';
 import 'fx_command_pill.dart';
+import 'instance_editor_commands.dart' show editOnPanel;
+import 'layer_name_commands.dart' show deleteRowSelectionWithDialog;
+import 'shared_pill_scope.dart';
 import 'timeline_shift_buttons.dart';
 import '../widgets/command_pill.dart';
 import '../widgets/kept_tail_row.dart' show FoldFloor;
@@ -144,80 +151,22 @@ class _BakedCommandGroupState extends State<_BakedCommandGroup> {
   }
 }
 
-class TimelineActionToolbar extends StatelessWidget {
-  const TimelineActionToolbar({
+/// The pills of ONE frame panel — its bar's, and the shared one over the
+/// canvas: what their buttons read, and how each is drawn.
+abstract class _PanelPills extends StatelessWidget {
+  const _PanelPills({
     super.key,
     required this.session,
     required this.panelContext,
-    required this.onAddLayer,
-    this.onDeleteRowSelection,
-    required this.onDeleteLayer,
-    this.onEditInstance,
-    this.hiddenSections = const {},
-    this.onToggleSection,
   });
 
   final EditorSessionManager session;
 
   /// B8 — WHICH PANEL is pressing. Every layer/frame/shared/fx verb and
-  /// gate on this bar reads the host's context rather than the session's
-  /// cut-local one, so the same bar acts against the panel it is mounted
-  /// in. The cut group is the stated exception (already panel-correct).
+  /// gate on these pills reads the host's context rather than the session's
+  /// cut-local one, so the same pills act against the panel they are of.
+  /// The cut group is the stated exception (already panel-correct).
   final ToolbarPanelContext panelContext;
-
-  /// ⛔KEPT FOR ITS HOSTS, NO LONGER THE `＋`'s ACTION.
-  ///
-  /// ⑥ 유저 2026-08-12: 「레이어 +버튼, 선택된 레이어 기준이아니라 애니메이션
-  /// 레이어 생성.」 The `＋` makes an ANIMATION layer now — a button that made
-  /// a different kind depending on where you were standing could not be
-  /// pressed without first looking, which is the opposite of what a bar
-  /// button is for. The band above it still offers every kind explicitly.
-  final VoidCallback onAddLayer;
-
-  /// F: the shared delete's ROW rung, with its confirmation. Null lets the
-  /// rung run unconfirmed (a host with no dialogs to show).
-  final VoidCallback? onDeleteRowSelection;
-  final VoidCallback onDeleteLayer;
-
-  /// Opens the unified instance-edit dialog for the active layer at the
-  /// playhead (kind-dispatched by the host).
-  ///
-  /// NULL when the host cannot serve it — the frame pill's menu entry greys
-  /// out rather than pretending. Nothing passes null today (the dispatch is
-  /// [instance_editor_commands.dart] now, and both panels reach it); the
-  /// nullability stays because a host that cannot serve a command should be
-  /// able to say so rather than hand over one that does nothing.
-  final VoidCallback? onEditInstance;
-
-  // ⛔`resolveCanEditInstance` is GONE (B8): it was a one-question side
-  // channel for the storyboard's transition row, and the panel context now
-  // carries that answer with every other panel-scoped gate — one interface
-  // instead of a hook per question.
-
-  // ⛔`currentRow` is GONE (a-gate-rebuilds-the-whole-toolbar, 2026-10-24).
-  // It said which rail is asking, for the ONE case the shift pair needs it:
-  // nothing selected, so the shove aims at the row this rail stands on. The
-  // timeline left it null — its current row IS the active layer, the
-  // session's own fallback; the storyboard could not, because its rail's
-  // standing row is separate state from the drawing target (user
-  // 2026-07-27), and that is the whole reason the pair used to be mounted a
-  // second time beside this bar. It was the storyboard's
-  // [ToolbarPanelContext.shiftCurrentRow] passed BY VALUE, so its host had
-  // to build the bar again for every stand; the pair asks [panelContext]
-  // now, the answer its keys read too.
-
-  /// Sections hidden from the grids; the Layer menu's show/hide items and
-  /// the rail's fold chevrons both flip this.
-  final Set<TimelineSection> hiddenSections;
-  final ValueChanged<TimelineSection>? onToggleSection;
-
-  /// Whether the Add button has anywhere to go — THE PANEL's one sentence
-  /// (B8). The host-answers-first side channel and the session read both
-  /// live inside [ToolbarPanelContext.canCreateInstance] now: the timeline
-  /// context is [EditorSessionManager.canCreateInstance] verbatim, the
-  /// storyboard's asks its own standing row (transition span, S-row entry)
-  /// after the shared selection rungs.
-  bool get _canCreateInstance => panelContext.canCreateInstance;
 
   /// The bar's menus for this panel — the lists these pills open, and the
   /// ones a key presses a row of ([TimelineBarMenus]).
@@ -231,13 +180,6 @@ class TimelineActionToolbar extends StatelessWidget {
 
   /// What every group on this bar hears ([toolbarGateNews]).
   Listenable get _news => toolbarGateNews(session);
-
-  // ⛔The two PROJECT-axis dropdowns (fps, audio sample rate) LEFT this bar
-  // (유저 확정, 2026-08-10). They print project values and nothing about the
-  // playhead, they are touched about once per project, and they were sitting
-  // in the middle of the frame verbs — so they are entries of the settings
-  // pill then, and are the project settings of the top strip's ⚙ now
-  // ([ProjectSettingsMenu]).
 
   /// R26 #42: the app's standard icon button (the canvas bottom bar's
   /// style, promoted) — this toolbar used to size its own.
@@ -336,6 +278,66 @@ class TimelineActionToolbar extends StatelessWidget {
       onPressed: button.press,
     );
   }
+}
+
+class TimelineActionToolbar extends _PanelPills {
+  const TimelineActionToolbar({
+    super.key,
+    required super.session,
+    required super.panelContext,
+    required this.onAddLayer,
+    required this.onDeleteLayer,
+    this.hiddenSections = const {},
+    this.onToggleSection,
+  });
+
+  /// ⛔KEPT FOR ITS HOSTS, NO LONGER THE `＋`'s ACTION.
+  ///
+  /// ⑥ 유저 2026-08-12: 「레이어 +버튼, 선택된 레이어 기준이아니라 애니메이션
+  /// 레이어 생성.」 The `＋` makes an ANIMATION layer now — a button that made
+  /// a different kind depending on where you were standing could not be
+  /// pressed without first looking, which is the opposite of what a bar
+  /// button is for. The band above it still offers every kind explicitly.
+  final VoidCallback onAddLayer;
+
+  final VoidCallback onDeleteLayer;
+
+  // ⛔`resolveCanEditInstance` is GONE (B8): it was a one-question side
+  // channel for the storyboard's transition row, and the panel context now
+  // carries that answer with every other panel-scoped gate — one interface
+  // instead of a hook per question.
+
+  // ⛔`currentRow` is GONE (a-gate-rebuilds-the-whole-toolbar, 2026-10-24).
+  // It said which rail is asking, for the ONE case the shift pair needs it:
+  // nothing selected, so the shove aims at the row this rail stands on. The
+  // timeline left it null — its current row IS the active layer, the
+  // session's own fallback; the storyboard could not, because its rail's
+  // standing row is separate state from the drawing target (user
+  // 2026-07-27), and that is the whole reason the pair used to be mounted a
+  // second time beside this bar. It was the storyboard's
+  // [ToolbarPanelContext.shiftCurrentRow] passed BY VALUE, so its host had
+  // to build the bar again for every stand; the pair asks [panelContext]
+  // now, the answer its keys read too.
+
+  /// Sections hidden from the grids; the Layer menu's show/hide items and
+  /// the rail's fold chevrons both flip this.
+  final Set<TimelineSection> hiddenSections;
+  final ValueChanged<TimelineSection>? onToggleSection;
+
+  /// Whether the Add button has anywhere to go — THE PANEL's one sentence
+  /// (B8). The host-answers-first side channel and the session read both
+  /// live inside [ToolbarPanelContext.canCreateInstance] now: the timeline
+  /// context is [EditorSessionManager.canCreateInstance] verbatim, the
+  /// storyboard's asks its own standing row (transition span, S-row entry)
+  /// after the shared selection rungs.
+  bool get _canCreateInstance => panelContext.canCreateInstance;
+
+  // ⛔The two PROJECT-axis dropdowns (fps, audio sample rate) LEFT this bar
+  // (유저 확정, 2026-08-10). They print project values and nothing about the
+  // playhead, they are touched about once per project, and they were sitting
+  // in the middle of the frame verbs — so they are entries of the settings
+  // pill then, and are the project settings of the top strip's ⚙ now
+  // ([ProjectSettingsMenu]).
 
   // ⛔`_groupDivider` is gone. A group is a PILL now and its border says
   // where it ends — a rule drawn between two bordered things says nothing
@@ -368,10 +370,10 @@ class TimelineActionToolbar extends StatelessWidget {
       ),
       children: [
         const PillDivider(),
-        // The ＋ and its band, as the row a press menu lists too (I-188).
-        _buttons.addLayerButton().strap(
-          menuKey: 'timeline-toolbar-add-layer-menu',
-        ),
+        // The ＋, as the row a press menu lists too (I-188): it opens its
+        // list.
+        if (_buttons.addLayerButton() case final add)
+          flyoutRowButton(add.row, accent: add.accent),
         // ⛔THE LAYER RENAME IS GONE FROM HERE TOO — T25 (유저 2026-08-14:
         // 「레이어 이름변경 버튼 필요없어지니 삭제」).
         //
@@ -405,225 +407,6 @@ class TimelineActionToolbar extends StatelessWidget {
         // axis, so from here the shared pill can never be handed a cut.
       ],
     ),
-  );
-
-  /// 🚨★★★ THE SHARED PILL — verbs that belong to no noun (⑰㉕, 유저 2026-08-12:
-  /// 「프레임알약 옆에 공용버튼 들어가는 알약만들고 거기」).
-  ///
-  /// It has **no name cell**, and that is the point: its verbs act on whatever
-  /// is selected, and a selection is not a thing with a menu. Giving it one
-  /// would have been a border drawn around a gap.
-  ///
-  /// ⛔Three delete buttons died for this one: `delete-cut-button` in the cut
-  /// menu, `delete-layer-button` in the layer menu, and the loose
-  /// `timeline-delete-layer-button` beside it. Each was hard-wired to one
-  /// noun, which is why the same word did different things depending on where
-  /// you reached for it — and why nothing on the bar could delete a CUT while
-  /// the cut menu was closed.
-  ///
-  /// ↩️The four ⚠️ below and the cel's line were this pill's OWN listeners;
-  /// every group hears them now ([toolbarGateNews],
-  /// a-gate-rebuilds-the-whole-toolbar), and each still says why.
-  /// ⚠️Subscribed to the ROW SELECTION, and it has to be.
-  ///
-  /// The subject this pill asks for is mostly session state that arrives with
-  /// a notify — but ⑨'s row selection is a [ValueNotifier] on purpose (it
-  /// grows per pointer move, and a notify per move would rebuild every panel).
-  /// Without this the pill's `deleteSubject` was only re-read when something
-  /// ELSE happened to notify, so selecting rows left the one delete greyed
-  /// out — the state was right and the button had not looked again (㉞'s
-  /// shape, one floor up).
-  /// ⚠️And to the CURRENT ROW, for the same reason one floor along.
-  ///
-  /// T25 moved Edit Instance in here, and it brought its subscription with
-  /// it: `currentRow` publishes through its own notifier WITHOUT a session
-  /// notify (it moves per press), so a baked button that only re-reads on a
-  /// session notify shows the answer from whichever row you were standing on
-  /// last. Dropping this listener while moving the button is exactly how
-  /// ㉞'s shape comes back, and the storyboard's transition row caught it
-  /// immediately — its Edit Instance is enabled by the HOST's answer about
-  /// the standing row and nothing else.
-  /// ⚠️It listens to ALL FOUR selection channels, not two.
-  ///
-  /// The row selection and the standing row were enough while every button
-  /// here read a row or the playhead. The copy, cut and paste gates read the
-  /// clipboard's band — the cell band or the cut band — and a gate that is
-  /// not listened to is a button that lights one notify late. (Found first
-  /// by the deselect button's test, a live cell band leaving it dark, while
-  /// that button was here; it left this pill on 08-26.)
-  /// 🚨And it hears them through its KEY — the gates it shows — not bare
-  /// (2026-10-24, card the-whole-block-drag-has-no-door). A block moves as
-  /// the selection it is (UI-R8), so every step of a move, and every pointer
-  /// move of a sweep, moves the band heard here. Built again on each, with
-  /// the same key, the pill still dirtied the panel's layout scope: the
-  /// panel's whole host was laid out and painted again at every step of the
-  /// drag (F-244: a drag step is a tick). Every group hears its gates this
-  /// way now.
-  /// 🚨★★★AND THE THING A SELECTION IS NOT: WHETHER THE CEL HAS A DRAWING.
-  ///
-  /// 「지금 무엇이 선택됐나」 is what this pill is for, but the gates in its
-  /// key do not only ask which rows and ranges are marked — they ask whether
-  /// the cel you are standing on has anything in it, and that changes
-  /// without any selection moving. 픽셀 비우기 empties the cel you are
-  /// already standing on; nothing else fired, so the buttons stayed lit over
-  /// a block the user had just cleared (유저 2026-08-27: 「인덱스 이동해서 그림
-  /// 사라진거 확인하더라도 버튼 여전히 활성화되있고」).
-  ///
-  /// ⛔The PLAYHEAD was deliberately not among this pill's listeners. It
-  /// looked like the same hole, and it was not: removing the cel's line
-  /// reddened its test, removing a playhead line did not — the pill re-read
-  /// on a scrub through the rebuild the session's own notify carried. An
-  /// addition whose necessity cannot be shown is the shape that put
-  /// 「갱신된다」 into #1269 with no guard at all.
-  ///
-  /// ↩️F-75 (유저 2026-09-11): the playhead half WAS a hole — one that
-  /// listener could never close. A committed seek is not a session notify,
-  /// and the bar around this pill was cached on its host's token, so a seek
-  /// between two drawn cels, equal on every other gate, reused the bar whole
-  /// and this pill never looked again. The answer travelled in the hosts'
-  /// tokens until the groups heard the seek themselves.
-  ///
-  /// 🚨A ZONE PER GROUP, as the frame pill is: the verbs between two
-  /// dividers are built again for their own gates alone (card
-  /// the-shared-pill-is-first-built-on-the-first-stroke-after-launch,
-  /// 2026-11-20). ↩️The pill was one group on one key of every gate it
-  /// showed, so the first stroke on an empty cel — the 색 편집 head lighting
-  /// at pen-down (pen-up-dock-tail-Q2) — built all eleven verbs again, 72 of
-  /// the pill's 96 elements in the test VM.
-  Widget _sharedPill() => _StaticCommandGroup(
-    news: _news,
-    gates: () => AppText.settings.value.programLanguage,
-    builder: (context) => _sharedCommandPill(),
-    zoned: true,
-  );
-
-  Widget _sharedCommandPill() => CommandPill(
-    key: const ValueKey<String>('timeline-toolbar-shared-group'),
-    children: [
-      _StaticCommandGroup(
-        news: _news,
-        gates: () => (
-          AppText.settings.value.programLanguage,
-          // T25: the fifth resident reads its own subject, for the same
-          // reason the delete reads `deleteSubject` — the button's
-          // enablement and what the press DOES have to come from one
-          // answer.
-          onEditInstance != null && panelContext.canEditInstance,
-          // I-18: 자동 이름 지정, likewise.
-          panelContext.canAutoName,
-        ),
-        builder: (context) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // ⛔THE DESELECT IS NOT HERE. It was, for one round, and that made
-            // TWO buttons called 선택 해제 wearing the same `Icons.deselect` —
-            // this one letting go of the timeline's selections, `rail-deselect-
-            // button` letting go of the marquee, and nothing on screen saying
-            // which was which (유저 2026-08-27: 「선택해제 타임라인에 중복으로
-            // 존재하는거」).
-            //
-            // The rail's is the one that stayed, and it lets go of the marquee
-            // alone (유저 2026-10-14, I-40) — a tap lets go of the timeline's
-            // selections (T10). ⚠️The 취소 button, if it is built, goes beside
-            // THAT one; the note about holding its neighbour slot moved with
-            // the button it was about.
-            // Edit, then 자동 이름 지정 — their decisions at their rows
-            // ([TimelinePillButtons.sharedEditButtons]).
-            for (final button in _buttons.sharedEditButtons(
-              context,
-              onEditInstance: onEditInstance,
-            ))
-              _pillButton(button),
-          ],
-        ),
-      ),
-      const PillDivider(),
-      _StaticCommandGroup(
-        news: _news,
-        gates: () => (
-          AppText.settings.value.programLanguage,
-          panelContext.deleteSubject,
-          // ㉕: the three that joined the delete read their own gates.
-          // T3 made it four — 잘라내기 asks the same question copy does.
-          // B8: every gate is the PANEL's now — the timeline context
-          // answers with the session getters this key used to name, the
-          // storyboard's with its standing row, host answer included (the
-          // side channel this key used to carry as its last entry).
-          panelContext.canCutRun,
-          panelContext.canCopyFrame,
-          panelContext.canPasteLinkedFrame,
-          panelContext.canPasteIndependentFrame,
-          // I-45: the link-independent button, from its own one answer.
-          panelContext.canUnlink,
-          // F-455: 복제, likewise.
-          panelContext.canDuplicate,
-          // I-78: 병합, likewise.
-          panelContext.canMerge,
-        ),
-        builder: (context) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Cut to delete — their decisions at their rows
-            // ([TimelinePillButtons.sharedClipButtons]).
-            for (final button in _buttons.sharedClipButtons(
-              context,
-              onDeleteRowSelection: onDeleteRowSelection,
-            ))
-              _pillButton(button),
-          ],
-        ),
-      ),
-      const PillDivider(),
-      // 🚨THE TWO PIXEL VERBS, on THIS pill.
-      //
-      // 유저 2026-08-10 put ③ here in the first place — 「다만 이 버튼은
-      // 타임라인에 두는게 나을듯」 — and the reason holds for both: the
-      // selection that decides HOW MANY drawings change is the frame range,
-      // and it is drawn here. A button belongs beside the thing that
-      // decides how much it does. The marquee only decides how much of ONE
-      // drawing.
-      //
-      // ⚠️They sit after the delete rather than beside the deselect, whose
-      // neighbour slot is held for the 취소 button (see there).
-      //
-      // ⛔Dimmed with nothing to act on, never hidden.
-      //
-      // ✅ONE BUTTON, FOUR VERBS (유저 2026-08-27, I-8-Q3/Q4): 「그걸 하나의
-      // 버튼으로 넣어서 앵커팝오버로 열리도록 한 버튼으로. 색 편집 버튼이란
-      // 느낌? 그 안에 색관련 편집버튼 존재하는느낌」 — and 「기존에 있던
-      // 색변환이랑 픽셀삭제 그 버튼 안에 들어가는거 잊지말고」.
-      //
-      // The head RUNS NOTHING. 색 편집 is a category, not a verb, so a
-      // press that also did one of its verbs would be one button answering
-      // two questions. The retired buttons' key strings live on as the
-      // menu items', so tests only gain a menu-open tap.
-      _StaticCommandGroup(
-        news: _news,
-        // The 색 편집 head reads the gate its rows open behind.
-        gates: () => (
-          AppText.settings.value.programLanguage,
-          session.pixelVerbs.canOpenColourEdit,
-        ),
-        // The head as the row a press menu lists
-        // ([TimelinePillButtons.colourEditButton]); a press opens its rows
-        // under it, with the list's heading.
-        builder: (context) {
-          final row = _buttons.colourEditButton(context).row;
-          return _iconButton(
-            key: ValueKey<String>(row.keyValue),
-            tooltip: row.label,
-            icon: row.icon!,
-            onPressed: row.enabled
-                ? () => showPanelFlyout(
-                    context,
-                    entries: _menus.colourEdit(context),
-                    onDismissed: ColourEditRows(session).closed,
-                  )
-                : null,
-          );
-        },
-      ),
-    ],
   );
 
   /// The FRAME pill — the verbs a rough pass wears out, none of them folded.
@@ -780,6 +563,38 @@ class TimelineActionToolbar extends StatelessWidget {
         fxCommandPill(context, _menus, keyValue: 'timeline-effects-button'),
   );
 
+  /// 「편집」: shows the [SharedCommandPill] over the canvas and puts it away
+  /// again ([SharedPillScope]) — first on the bar, for it belongs to none of
+  /// the nouns after it.
+  ///
+  /// ⚠️A TRIAL (I-228-Q3, 유저 2026-12-25: 「공용버튼을 편집버튼안에 넣는건
+  /// 일단 시안만 보고싶은거였고 솔직히 아름답지는 않은거같은데 일단 직접
+  /// 써보고 판단하게」): it came in one commit, and that commit taken back
+  /// stands the pill beside the frame pill again (유저 2026-08-12: 「프레임알약
+  /// 옆에 공용버튼 들어가는 알약만들고 거기」).
+  ///
+  /// Dark on a bar with no canvas beside it to show the pill on.
+  Widget _sharedPillSwitch(BuildContext context) {
+    final open = SharedPillScope.maybeOf(context);
+    return _StaticCommandGroup(
+      news: Listenable.merge([session.languageSettings, open]),
+      gates: () => (AppText.settings.value.programLanguage, open?.value),
+      zoned: true,
+      builder: (context) => CommandPill.bakedWhole(
+        key: const ValueKey<String>('timeline-toolbar-edit-group'),
+        enabled: open != null,
+        on: open?.value ?? false,
+        head: PillNameCell.toggle(
+          keyValue: 'timeline-shared-pill-button',
+          label: AppText.strings.tlEdit,
+          tooltip: AppText.strings.tlEditCommands,
+          on: open?.value ?? false,
+          onPressed: open == null ? null : () => open.value = !open.value,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // ⛔The outer border and fill are gone. Every noun wears its own pill
@@ -802,6 +617,8 @@ class TimelineActionToolbar extends StatelessWidget {
       key: const ValueKey<String>('timeline-action-toolbar'),
       mainAxisSize: MainAxisSize.min,
       children: [
+        _sharedPillSwitch(context),
+        const SizedBox(width: 6),
         // 컷 · 레이어 · 프레임 · FX — the four nouns, in the order the data
         // nests (유저 확정). Keyed on the language for the same reason as
         // the others: every name cell prints a word.
@@ -809,8 +626,8 @@ class TimelineActionToolbar extends StatelessWidget {
         // nowhere to make one, and a bake keyed on the language alone kept
         // the ＋ lit through it.
         // 🗣️F-463 ⑥: 「컷쪽은 컷알약까지 최소폭」 — the least of the pills
-        // the bar shows ([FoldFloor]), and the transport before them is
-        // kept with it (F-491).
+        // the bar shows ([FoldFloor]) — and the transport before them, where
+        // the panel is folded to its bar, is kept with it (F-491).
         FoldFloor(
           child: _StaticCommandGroup(
             news: _news,
@@ -827,12 +644,286 @@ class TimelineActionToolbar extends StatelessWidget {
         const SizedBox(width: 6),
         _framePill(),
         const SizedBox(width: 6),
-        // 유저 확정: 프레임 알약 옆. It follows the nouns because it is not
-        // one — everything in it acts on the selection.
-        _sharedPill(),
-        const SizedBox(width: 6),
         _fxPill(),
       ],
     );
   }
+}
+
+/// 🚨★★★ THE SHARED PILL — verbs that belong to no noun (⑰㉕, 유저 2026-08-12:
+/// 「프레임알약 옆에 공용버튼 들어가는 알약만들고 거기」), standing over the
+/// canvas on the edge its panel lies on.
+///
+/// 🗣️I-228 (유저 2026-12-24): 「공용알약만 버튼으로 묶고, 열면 항상
+/// 열려있도록. 해당버튼 다시눌러서 닫지않는이상」 — 「캔버스쪽으로 알약으로서
+/// 펼쳐진다는거야」: the bar's 「편집」 opens and shuts it
+/// ([SharedPillScope]), the workspace seats it. ↩️It stood on the bar,
+/// beside the frame pill, where an iPad held upright showed four of the
+/// bar's 29 buttons.
+///
+/// It has **no name cell**, and that is the point: its verbs act on whatever
+/// is selected, and a selection is not a thing with a menu. Giving it one
+/// would have been a border drawn around a gap.
+///
+/// ⛔Three delete buttons died for this one: `delete-cut-button` in the cut
+/// menu, `delete-layer-button` in the layer menu, and the loose
+/// `timeline-delete-layer-button` beside it. Each was hard-wired to one
+/// noun, which is why the same word did different things depending on where
+/// you reached for it — and why nothing on the bar could delete a CUT while
+/// the cut menu was closed.
+///
+/// ↩️The four ⚠️ below and the cel's line were this pill's OWN listeners;
+/// every group hears them now ([toolbarGateNews],
+/// a-gate-rebuilds-the-whole-toolbar), and each still says why.
+/// ⚠️Subscribed to the ROW SELECTION, and it has to be.
+///
+/// The subject this pill asks for is mostly session state that arrives with
+/// a notify — but ⑨'s row selection is a [ValueNotifier] on purpose (it
+/// grows per pointer move, and a notify per move would rebuild every panel).
+/// Without this the pill's `deleteSubject` was only re-read when something
+/// ELSE happened to notify, so selecting rows left the one delete greyed
+/// out — the state was right and the button had not looked again (㉞'s
+/// shape, one floor up).
+/// ⚠️And to the CURRENT ROW, for the same reason one floor along.
+///
+/// T25 moved Edit Instance in here, and it brought its subscription with
+/// it: `currentRow` publishes through its own notifier WITHOUT a session
+/// notify (it moves per press), so a baked button that only re-reads on a
+/// session notify shows the answer from whichever row you were standing on
+/// last. Dropping this listener while moving the button is exactly how
+/// ㉞'s shape comes back, and the storyboard's transition row caught it
+/// immediately — its Edit Instance is enabled by the HOST's answer about
+/// the standing row and nothing else.
+/// ⚠️It listens to ALL FOUR selection channels, not two.
+///
+/// The row selection and the standing row were enough while every button
+/// here read a row or the playhead. The copy, cut and paste gates read the
+/// clipboard's band — the cell band or the cut band — and a gate that is
+/// not listened to is a button that lights one notify late. (Found first
+/// by the deselect button's test, a live cell band leaving it dark, while
+/// that button was here; it left this pill on 08-26.)
+/// 🚨And it hears them through its KEY — the gates it shows — not bare
+/// (2026-10-24, card the-whole-block-drag-has-no-door). A block moves as
+/// the selection it is (UI-R8), so every step of a move, and every pointer
+/// move of a sweep, moves the band heard here. Built again on each, with
+/// the same key, the pill still dirtied the panel's layout scope: the
+/// panel's whole host was laid out and painted again at every step of the
+/// drag (F-244: a drag step is a tick). Every group hears its gates this
+/// way now.
+/// 🚨★★★AND THE THING A SELECTION IS NOT: WHETHER THE CEL HAS A DRAWING.
+///
+/// 「지금 무엇이 선택됐나」 is what this pill is for, but the gates in its
+/// key do not only ask which rows and ranges are marked — they ask whether
+/// the cel you are standing on has anything in it, and that changes
+/// without any selection moving. 픽셀 비우기 empties the cel you are
+/// already standing on; nothing else fired, so the buttons stayed lit over
+/// a block the user had just cleared (유저 2026-08-27: 「인덱스 이동해서 그림
+/// 사라진거 확인하더라도 버튼 여전히 활성화되있고」).
+///
+/// ⛔The PLAYHEAD was deliberately not among this pill's listeners. It
+/// looked like the same hole, and it was not: removing the cel's line
+/// reddened its test, removing a playhead line did not — the pill re-read
+/// on a scrub through the rebuild the session's own notify carried. An
+/// addition whose necessity cannot be shown is the shape that put
+/// 「갱신된다」 into #1269 with no guard at all.
+///
+/// ↩️F-75 (유저 2026-09-11): the playhead half WAS a hole — one that
+/// listener could never close. A committed seek is not a session notify,
+/// and the bar around this pill was cached on its host's token, so a seek
+/// between two drawn cels, equal on every other gate, reused the bar whole
+/// and this pill never looked again. The answer travelled in the hosts'
+/// tokens until the groups heard the seek themselves.
+///
+/// 🚨A ZONE PER GROUP, as the frame pill is: the verbs between two
+/// dividers are built again for their own gates alone (card
+/// the-shared-pill-is-first-built-on-the-first-stroke-after-launch,
+/// 2026-11-20). ↩️The pill was one group on one key of every gate it
+/// showed, so the first stroke on an empty cel — the 색 편집 head lighting
+/// at pen-down (pen-up-dock-tail-Q2) — built all eleven verbs again, 72 of
+/// the pill's 96 elements in the test VM.
+class SharedCommandPill extends _PanelPills {
+  const SharedCommandPill({
+    super.key,
+    required super.session,
+    required super.panelContext,
+    this.axis = Axis.horizontal,
+    this.previewAxis = Axis.horizontal,
+  });
+
+  /// The way its buttons run: along the edge it stands on.
+  final Axis axis;
+
+  /// The way the panel's frames run — the Edit window draws its pictures so.
+  final Axis previewAxis;
+
+  /// How many buttons each group holds, the 색 편집 head after them.
+  static const int _editButtons = 2;
+  static const int _clipButtons = 8;
+
+  /// How large it stands along [axis], known before it is laid out: whoever
+  /// seats it asks ([CanvasEdgePill.rect]).
+  static Size sizeAlongEdge(Axis axis) {
+    const button = AppIconButtonSize.bar;
+    return sizeAlong(
+      axis,
+      along:
+          CanvasCapsule.barPillEnd * 2 +
+          PillDivider.extent * 2 +
+          extentAlong(axis, Size(button.minWidth, button.height)) *
+              (_editButtons + _clipButtons + 1),
+      across: CanvasCapsule.barPillHeight,
+    );
+  }
+
+  /// A group's [buttons], [count] of them as [sizeAlongEdge] reckons.
+  Widget _run(int count, List<Widget> buttons) {
+    assert(buttons.length == count, 'the pill is seated for $count here');
+    return Flex(
+      direction: axis,
+      mainAxisSize: MainAxisSize.min,
+      children: buttons,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => CanvasBarPill(
+    keyValue: 'timeline-toolbar-shared-group',
+    axis: axis,
+    children: [
+      _StaticCommandGroup(
+        news: _news,
+        zoned: true,
+        gates: () => (
+          AppText.settings.value.programLanguage,
+          // T25: the fifth resident reads its own subject, for the same
+          // reason the delete reads `deleteSubject` — the button's
+          // enablement and what the press DOES have to come from one
+          // answer.
+          panelContext.canEditInstance,
+          // I-18: 자동 이름 지정, likewise.
+          panelContext.canAutoName,
+        ),
+        builder: (context) => _run(
+          _editButtons,
+          [
+            // ⛔THE DESELECT IS NOT HERE. It was, for one round, and that made
+            // TWO buttons called 선택 해제 wearing the same `Icons.deselect` —
+            // this one letting go of the timeline's selections, `rail-deselect-
+            // button` letting go of the marquee, and nothing on screen saying
+            // which was which (유저 2026-08-27: 「선택해제 타임라인에 중복으로
+            // 존재하는거」).
+            //
+            // The rail's is the one that stayed, and it lets go of the marquee
+            // alone (유저 2026-10-14, I-40) — a tap lets go of the timeline's
+            // selections (T10). ⚠️The 취소 button, if it is built, goes beside
+            // THAT one; the note about holding its neighbour slot moved with
+            // the button it was about.
+            // Edit, then 자동 이름 지정 — their decisions at their rows
+            // ([TimelinePillButtons.sharedEditButtons]).
+            for (final button in _buttons.sharedEditButtons(
+              context,
+              onEditInstance: () => unawaited(
+                editOnPanel(
+                  context,
+                  session,
+                  panel: panelContext,
+                  previewAxis: previewAxis,
+                ),
+              ),
+            ))
+              _pillButton(button),
+          ],
+        ),
+      ),
+      PillDivider(run: axis),
+      _StaticCommandGroup(
+        news: _news,
+        zoned: true,
+        gates: () => (
+          AppText.settings.value.programLanguage,
+          panelContext.deleteSubject,
+          // ㉕: the three that joined the delete read their own gates.
+          // T3 made it four — 잘라내기 asks the same question copy does.
+          // B8: every gate is the PANEL's now — the timeline context
+          // answers with the session getters this key used to name, the
+          // storyboard's with its standing row, host answer included (the
+          // side channel this key used to carry as its last entry).
+          panelContext.canCutRun,
+          panelContext.canCopyFrame,
+          panelContext.canPasteLinkedFrame,
+          panelContext.canPasteIndependentFrame,
+          // I-45: the link-independent button, from its own one answer.
+          panelContext.canUnlink,
+          // F-455: 복제, likewise.
+          panelContext.canDuplicate,
+          // I-78: 병합, likewise.
+          panelContext.canMerge,
+        ),
+        builder: (context) => _run(
+          _clipButtons,
+          [
+            // Cut to delete — their decisions at their rows
+            // ([TimelinePillButtons.sharedClipButtons]).
+            for (final button in _buttons.sharedClipButtons(
+              context,
+              onDeleteRowSelection: () =>
+                  unawaited(deleteRowSelectionWithDialog(context, session)),
+            ))
+              _pillButton(button),
+          ],
+        ),
+      ),
+      PillDivider(run: axis),
+      // 🚨THE TWO PIXEL VERBS, on THIS pill.
+      //
+      // 유저 2026-08-10 put ③ here in the first place — 「다만 이 버튼은
+      // 타임라인에 두는게 나을듯」 — and the reason holds for both: the
+      // selection that decides HOW MANY drawings change is the frame range,
+      // and it is drawn here. A button belongs beside the thing that
+      // decides how much it does. The marquee only decides how much of ONE
+      // drawing.
+      //
+      // ⚠️They sit after the delete rather than beside the deselect, whose
+      // neighbour slot is held for the 취소 button (see there).
+      //
+      // ⛔Dimmed with nothing to act on, never hidden.
+      //
+      // ✅ONE BUTTON, FOUR VERBS (유저 2026-08-27, I-8-Q3/Q4): 「그걸 하나의
+      // 버튼으로 넣어서 앵커팝오버로 열리도록 한 버튼으로. 색 편집 버튼이란
+      // 느낌? 그 안에 색관련 편집버튼 존재하는느낌」 — and 「기존에 있던
+      // 색변환이랑 픽셀삭제 그 버튼 안에 들어가는거 잊지말고」.
+      //
+      // The head RUNS NOTHING. 색 편집 is a category, not a verb, so a
+      // press that also did one of its verbs would be one button answering
+      // two questions. The retired buttons' key strings live on as the
+      // menu items', so tests only gain a menu-open tap.
+      _StaticCommandGroup(
+        news: _news,
+        zoned: true,
+        // The 색 편집 head reads the gate its rows open behind.
+        gates: () => (
+          AppText.settings.value.programLanguage,
+          session.pixelVerbs.canOpenColourEdit,
+        ),
+        // The head as the row a press menu lists
+        // ([TimelinePillButtons.colourEditButton]); a press opens its rows
+        // under it, with the list's heading.
+        builder: (context) {
+          final row = _buttons.colourEditButton(context).row;
+          return _iconButton(
+            key: ValueKey<String>(row.keyValue),
+            tooltip: row.label,
+            icon: row.icon!,
+            onPressed: row.enabled
+                ? () => showPanelFlyout(
+                    context,
+                    entries: _menus.colourEdit(context),
+                    onDismissed: ColourEditRows(session).closed,
+                  )
+                : null,
+          );
+        },
+      ),
+    ],
+  );
 }

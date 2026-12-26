@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../../native/app_file.dart';
 import '../../services/import/media_identity_reader.dart';
 import '../../core/path_names.dart';
 import '../../services/persistence/media_staging_store.dart';
@@ -358,12 +359,11 @@ class EditorVoiceRecording {
       _deleteCueBeepDirectory(); // A stale one only happens if the file vanished.
       final directory = Directory.systemTemp.createTempSync('qa_cue_');
       _cueBeepDirectory = directory;
-      final file = File('${directory.path}/cue-beep.wav');
-      file.writeAsBytesSync(wav);
-      audioConformStore.invalidate(file.path);
-      audioConformStore.warmPaths([file.path]);
-      _cueBeepPath = file.path;
-      return file.path;
+      final path = '${directory.path}/cue-beep.wav';
+      AppFile.writeAsBytesSync(path, wav);
+      audioConformStore.invalidate(path);
+      audioConformStore.warmPaths([path]);
+      return _cueBeepPath = path;
     } on Object {
       return null; // No beep is a degraded cue, never a failed take.
     }

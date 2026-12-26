@@ -830,49 +830,26 @@ void main() {
       ]..sort((x, y) => x.$1.compareTo(y.$1));
     }
 
-    /// a's camera turned back at its key 12, and on again at 20: three moves
-    /// (유저 2026-12-24: 「둘다 그렇게하자」, to a pan that comes back being
-    /// two).
-    Future<void> turnAAt12(
-      WidgetTester tester,
-      EditorSessionManager session,
+    // 🗣️유저 2026-12-25 (「그렇게 하자」, to 「타임라인 · 콘티 패널의 카메라
+    // 행도 시트의 카메라란과 같이 구간마다」). ↩️Once to a move that runs on
+    // through its keys (2026-12-24).
+    testWidgets('🎯each stretch a cut\'s camera moves along is named over its '
+        'line, at the cut\'s own place — the last held to the cut', (
+      tester,
     ) async {
-      expect(session.activeCutOrNull?.id, a, reason: '⛔premise');
-      session.selectFrameIndex(12);
-      session.camera.setCameraKeyframeAtCurrentFrame(
-        CameraPose(center: CanvasPoint(x: 400, y: 180), scale: 1),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    // 🗣️유저 2026-12-24: 「이어지면 한 줄로」. ↩️Each stretch between two keys
-    // was named.
-    testWidgets('🎯a move that runs on through its keys is named once, over '
-        'its longest stretch, at the cut\'s own place', (tester) async {
       await pumpPanel(tester);
-
-      expect(wordsOf(tester, 'a-cam'), [
-        (0, 13, 'PAN'),
-      ], reason: 'a\'s keys 0 · 12 · 20 · 30');
-      expect(wordsOf(tester, 'b-cam'), [
-        (30, 37, 'PAN'),
-      ], reason: 'b\'s 2 · 6 · 12, from 24');
-    });
-
-    testWidgets('🎯each move a cut\'s camera makes is named over its line — '
-        'the last held to the cut', (tester) async {
-      await turnAAt12(tester, await pumpPanel(tester));
 
       expect(wordsOf(tester, 'a-cam'), [
         (0, 13, 'PAN'),
         (12, 21, 'PAN'),
         (20, 24, 'PAN'),
       ], reason: 'a\'s keys 0 · 12 · 20 · 30, the last past its end');
+      expect(wordsOf(tester, 'b-cam'), [(26, 31, 'PAN'), (30, 37, 'PAN')]);
     });
 
     testWidgets('🚨over an O.L a move is named only where its cut runs on the '
         'one line — two lines leave no room for a word', (tester) async {
-      await turnAAt12(tester, await pumpPanel(tester, transitions: ol));
+      await pumpPanel(tester, transitions: ol);
 
       expect(wordsOf(tester, 'a-cam'), [
         (0, 13, 'PAN'),
@@ -903,7 +880,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(wordsOf(tester, 'b-cam'), [(30, 37, 'パン')]);
+      expect(wordsOf(tester, 'b-cam'), [(26, 31, 'パン'), (30, 37, 'パン')]);
     });
   });
 

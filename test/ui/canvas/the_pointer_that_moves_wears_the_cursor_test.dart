@@ -26,6 +26,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/panel_finders.dart';
+import '../../helpers/test_window.dart';
 
 /// 🗣️F-562 (유저 2026-11-04): 「변형도구 사용시, 꼭짓점 끄는 그런 캔버스쪽
 /// 조작할때, 손가락커서가 될때가있고 아닐때가있음. 선택도구로 선택하고
@@ -179,6 +180,8 @@ void main() {
   for (final MapEntry(key: way, value: enter) in entrances.entries) {
     testWidgets('$way: a mouse resting on 확정 does not take the cursor from '
         'the pen dragging the box — 확정 going live under it', (tester) async {
+      // Room for the box and the pen under it, clear of the dock's grip.
+      openTestWindow(tester, const Size(1600, 1000));
       await tester.pumpWidget(
         MaterialApp(home: HomePage(initialProject: project())),
       );

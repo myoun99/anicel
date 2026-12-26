@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import 'canvas/canvas_selection_layer.dart' show SelectionNudgeWay;
+import 'canvas/canvas_selection_pill.dart' show SelectionNudgeWay;
 import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import 'dialogs/behind_the_wait_window.dart';
 import 'editor_session_manager.dart';

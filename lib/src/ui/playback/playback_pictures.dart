@@ -28,8 +28,9 @@ abstract interface class PlaybackPictures {
   /// its red.
   PictureStanding standingOf(DemandedPicture picture);
 
-  /// Remembers that making [picture] threw at the content it has now.
-  void noteFailure(DemandedPicture picture);
+  /// Remembers that making [picture] threw at the content it has now —
+  /// [error], where what asked for it has it.
+  void noteFailure(DemandedPicture picture, {Object? error});
 
   /// The bytes making [picture] would add — what its parts will be made as,
   /// where what they are made of is in hand ([readIn]): by what is kept

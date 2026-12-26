@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ViewportOffset;
 
 import '../../models/app_input_settings.dart' show AppInput;
 import '../session/row_span_selection.dart';
@@ -689,6 +690,35 @@ class _FileCells extends StatelessWidget {
         );
 }
 
+/// A list with its rows' [sweep] INSIDE its scroll, round the rows' viewport.
+///
+/// 🚨A press on a switch is the switch's, never the list's (F-475: 「버튼에서
+/// 시작한 조작은 스크롤을 발동시키지않음」), and of two drags on one press the
+/// deeper hears a move first. ↩️The sweep stood round the whole list, so a
+/// mouse whose first step was over a pixel — any quick hand's — scrolled the
+/// rows, and one switch of all it crossed was turned (검증/서피스 2026-12-26).
+/// The rails need no such list: theirs stand in what their panel scrolls.
+class _SweptList extends ListView {
+  _SweptList({
+    required this.sweep,
+    super.controller,
+    super.padding,
+    super.itemExtent,
+    super.itemCount,
+    required super.itemBuilder,
+  }) : super.builder();
+
+  final Widget Function(Widget rows) sweep;
+
+  @override
+  Widget buildViewport(
+    BuildContext context,
+    ViewportOffset offset,
+    AxisDirection axisDirection,
+    List<Widget> slivers,
+  ) => sweep(super.buildViewport(context, offset, axisDirection, slivers));
+}
+
 class _ImportFileTableState extends State<ImportFileTable> {
   final ScrollController _scroll = ScrollController();
 
@@ -842,16 +872,9 @@ class _ImportFileTableState extends State<ImportFileTable> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: RailColumnSwipe<String>(
-                    axis: Axis.vertical,
-                    columns: _swipeColumns(),
-                    rowsIn: (from, to) => _rowsIn(
-                      from,
-                      to,
-                      metrics.rowHeight,
-                      constraints.maxHeight,
-                    ),
-                    child: _takingRows(metrics, _rowList(theme, metrics)),
+                  child: _takingRows(
+                    metrics,
+                    _rowList(theme, metrics, constraints.maxHeight),
                   ),
                 ),
                 SizedBox(
@@ -1009,8 +1032,19 @@ class _ImportFileTableState extends State<ImportFileTable> {
   double _roomPastTheRows(ImportTableMetrics metrics) =>
       widget.bundles == null ? 0 : metrics.rowHeight;
 
-  Widget _rowList(ThemeData theme, ImportTableMetrics metrics) =>
-      ListView.builder(
+  Widget _rowList(
+    ThemeData theme,
+    ImportTableMetrics metrics,
+    double viewport,
+  ) =>
+      _SweptList(
+        sweep: (rows) => RailColumnSwipe<String>(
+          axis: Axis.vertical,
+          columns: _swipeColumns(),
+          rowsIn: (from, to) =>
+              _rowsIn(from, to, metrics.rowHeight, viewport),
+          child: rows,
+        ),
         controller: _scroll,
         padding: EdgeInsets.only(bottom: _roomPastTheRows(metrics)),
         itemCount: widget.rows.length,
@@ -1171,6 +1205,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
           width: ImportFileTable.switchWidth,
           height: metrics.lineHeight,
           iconSize: 14,
+          isACell: true,
         ),
         onChanged: widget.enabled && !switched.locked && switchRows != null
             ? (bool on) => switchRows(targets, on)

@@ -250,6 +250,66 @@ void main() {
       expect(offsetOf(), 0);
     });
 
+    testWidgets('where the thumb alone takes a press, what lies under the '
+        'lane takes the rest, and the thumb still drags', (tester) async {
+      var under = 0;
+      var offset = 0.0;
+      for (final axis in Axis.values) {
+        under = 0;
+        offset = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: StatefulBuilder(
+                builder: (context, setState) => sizedAlong(
+                  axis,
+                  along: laneSize,
+                  across: 14,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => under += 1,
+                      ),
+                      AppScrollbar(
+                        axis: axis,
+                        offset: offset,
+                        viewportExtent: 100,
+                        contentExtent: 1000,
+                        lanePress: AppScrollbarLanePress.thumbAlone,
+                        minThumbExtent: 24,
+                        onOffsetChanged: (next) =>
+                            setState(() => offset = next),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        Offset at(double along) =>
+            offsetAlong(axis, along: along, across: 7);
+
+        await tester.tapAt(at(200));
+        await tester.pump();
+        expect((under, offset), (1, 0), reason: '$axis beside the thumb');
+
+        await tester.tapAt(at(15));
+        await tester.pump();
+        expect((under, offset), (1, 0), reason: '$axis on the thumb');
+
+        await tester.dragFrom(
+          at(15),
+          offsetAlong(axis, along: 100, across: 0),
+        );
+        await tester.pump();
+        expect(thumbStartFor(offset), closeTo(100, 0.001), reason: '$axis');
+      }
+    });
+
     // F-77: a panbar over an empty stage keeps its place and takes nothing.
     testWidgets('disabled, a lane tap jumps nothing', (tester) async {
       final offsetOf = await pumpBar(

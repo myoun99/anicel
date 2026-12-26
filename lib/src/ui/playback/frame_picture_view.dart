@@ -23,6 +23,7 @@ import '../../native/app_kernels_ahead.dart' show appEngineGetsReady;
 import '../../native/beneath_the_window.dart';
 import '../../native/engine_frame_tools.dart';
 import '../../native/screen_texture.dart' show ScreenTexture;
+import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/playback/frame_demand.dart';
 import '../brush/canvas_floor_insets.dart' show CanvasFloorInsets;
@@ -36,6 +37,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         LiveRows,
         LiveSurfaceTokens,
         ScreenStackPart,
+        StackedFloor,
         StackedFrame,
         StackedScreen,
         pluginStepsOf,
@@ -363,14 +365,19 @@ abstract interface class _FrameFeed {
 }
 
 /// Reports [thrown], the first throw a cel's reading gave while [doing]
-/// — the cel noted and drawn without.
-void _report((Object, StackTrace)? thrown, String doing) {
-  if (thrown case (final error, final stack)) {
+/// — the cel noted and drawn without — or what refused a picture [of] a
+/// frame, null where it is of none.
+void _report(
+  (Object, StackTrace)? thrown,
+  String doing, {
+  required DemandedPicture? of,
+}) {
+  if (thrown != null) {
     reportPictureFailure(
-      error,
-      stack,
+      thrown,
       library: 'frame picture view',
       doing: doing,
+      of: of == null ? null : (cut: of.cut, frameIndex: of.frameIndex),
     );
   }
 }
@@ -544,10 +551,10 @@ class _FramePictureViewState extends State<FramePictureView>
   /// opened — or found unable to open, nothing waits for them then — and
   /// its line come behind kernels still to be compiled, or through them.
   ///
-  /// And asks again for a frame whose making was given up on once it is let
-  /// be ([FramePictures.givenUpMoved], [_askAgainIfLetBe]).
+  /// And says a frame whose making was given up on, and asks for it again
+  /// once it is let be ([FramePictures.givenUpMoved], [_givenUpMoved]).
   void _hearItsStore() {
-    _pictures.givenUpMoved.addListener(_askAgainIfLetBe);
+    _pictures.givenUpMoved.addListener(_givenUpMoved);
     _store.waits.addListener(_paintAgain);
     _store.wentWithItsTools.addListener(_itsPicturesWent);
     _askForItsTools();
@@ -562,9 +569,25 @@ class _FramePictureViewState extends State<FramePictureView>
 
   /// Hears [pictures] and their store no more ([_hearItsStore]).
   void _hearNoMore(FramePictures pictures) {
-    pictures.givenUpMoved.removeListener(_askAgainIfLetBe);
+    pictures.givenUpMoved.removeListener(_givenUpMoved);
     pictures.store.waits.removeListener(_paintAgain);
     pictures.store.wentWithItsTools.removeListener(_itsPicturesWent);
+  }
+
+  /// ⚠️Said here as well as at the paint ([_waitsAtPaint]): a frame given
+  /// up on while it stands on the screen is drawn as it stood, and paints
+  /// nothing again.
+  void _givenUpMoved() {
+    _askAgainIfLetBe();
+    _place?.saysRefused(this, _refusal);
+  }
+
+  /// The frame this view stands on, where the graphics device refused it
+  /// and it was given up on for that ([FramePictures.refusalAt]).
+  RefusedFrame? get _refusal {
+    final key = _showing;
+    final why = key == null ? null : _pictures.refusalAt(key);
+    return why == null ? null : (why: why, again: () => _pictures.letBe(key!));
   }
 
   /// The frame this view stands on, its picture neither there nor being
@@ -646,16 +669,20 @@ class _FramePictureViewState extends State<FramePictureView>
   /// ⛔Not a frame drawn as it stands while its picture is on its way: it
   /// is on the screen. Nor one that waits for its plugins alone (🗣️관제
   /// 2026-11-10 23:05: the answer is of the engine's getting ready).
+  ///
+  /// And whether the graphics device refused the frame ([_refusal]).
   @override
-  void _waitsAtPaint({required bool refused}) => _place?.says(
-    this,
-    waits:
-        _store.toolsAreToCome ||
-        refused ||
-        (_making != null &&
-            (!_standsMeanwhile || _standsBare) &&
-            _store.waitsForKernels),
-  );
+  void _waitsAtPaint({required bool refused}) => _place
+    ?..says(
+      this,
+      waits:
+          _store.toolsAreToCome ||
+          refused ||
+          (_making != null &&
+              (!_standsMeanwhile || _standsBare) &&
+              _store.waitsForKernels),
+    )
+    ..saysRefused(this, _refusal);
 
   @override
   bool _hasAFrame(StackedFrame? asItStands) =>
@@ -721,7 +748,9 @@ class _FramePictureViewState extends State<FramePictureView>
   void dispose() {
     widget.run.landings.removeListener(_landed);
     _hearNoMore(_pictures);
-    _place?.says(this, waits: false);
+    _place
+      ?..says(this, waits: false)
+      ..saysRefused(this, null);
     _liveChanges?.removeListener(_liveMoved);
     _letGo(_store);
     _standingOn?.free();
@@ -792,6 +821,7 @@ class _FramePictureViewState extends State<FramePictureView>
           onScreen: onScreen,
         ),
         'reading what is on screen already',
+        of: widget.picture,
       );
     }
     final frame = _pictures.frameAsItStands(
@@ -852,6 +882,7 @@ class _FramePictureViewState extends State<FramePictureView>
             onScreen: (cel) => _pictures.keptUnread(cel, picture),
           ),
           'reading a cel its read ahead missed',
+          of: picture,
         );
         if (stackedCelsOf(nodes).any(
               (cel) => !inHand.contains(cel) && _pictures.inHand(cel, picture),
@@ -887,7 +918,7 @@ class _FramePictureViewState extends State<FramePictureView>
       return true;
     }
     if (key == _showing) {
-      return false;
+      return _standOnItsPageIfRefused();
     }
     // 🚨A PAGE A PEN DRAWS ON IS A PICTURE TOO ([FramePictures.makeShown]):
     // drawn as it stood, each step of its first stroke composed the whole
@@ -923,7 +954,11 @@ class _FramePictureViewState extends State<FramePictureView>
   void _written() {
     if (_shown?.failed case final failed? when !_standing.whole) {
       _standing.whole = true;
-      _report(failed, 'writing a step into the picture shown');
+      _report(
+        failed,
+        'writing a step into the picture shown',
+        of: widget.picture,
+      );
     }
     if (_writing) {
       return;
@@ -963,13 +998,39 @@ class _FramePictureViewState extends State<FramePictureView>
   }
 
   /// A frame with nothing of it to wait for — its page alone where nothing
-  /// is drawn live, or one whose making threw — drawn as it stands.
+  /// is drawn live, or one whose making threw — drawn as it stands: its
+  /// page alone too where the graphics device refused it ([_refusal]).
+  ///
+  /// 🚨A CANVAS SHOWS NO OTHER FRAME'S PICTURE FOR ONE THAT WAS REFUSED
+  /// (card a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas,
+  /// 검증/메인PC 2026-12-25; 유저 2026-09-17: 「보이는 중이랑 결과랑 절대로
+  /// 다르면 안 되」). ↩️Drawn as its cels stand, it was refused at each paint
+  /// as its picture had been, and a screen stays on what it showed: the cut
+  /// before it stood there, under a warning that was of another.
   void _standAsStored(FramePictureKey key) {
     _letGo(_store, forAnother: true);
-    final now = _pictures.drawingNow(widget.nodes, widget.picture);
-    _asItStands = now.frame;
     _showing = key;
-    _report(now.thrown, 'drawing a frame as its cels stand');
+    final now = _pictures.drawingNow(
+      _refusal == null ? widget.nodes : const [],
+      widget.picture,
+    );
+    _asItStands = now.frame;
+    _report(
+      now.thrown,
+      'drawing a frame as its cels stand',
+      of: widget.picture,
+    );
+  }
+
+  /// The frame this view stands on already, drawn as it stood till its
+  /// picture came, on its page alone once the graphics device refused that
+  /// picture ([_standAsStored]). Whether the view draws another for it.
+  bool _standOnItsPageIfRefused() {
+    if (_refusal == null || _asItStands != null) {
+      return false;
+    }
+    _standAsStored(_showing!);
+    return true;
   }
 
   /// [_make]s [key]'s frame — or, where the frame drawn as it stands is the
@@ -1093,11 +1154,12 @@ class _FramePictureViewState extends State<FramePictureView>
     }
     _making = key;
     final nodes = widget.nodes;
+    final picture = widget.picture;
     unawaited(
       _pictures
           .makeShown(
             nodes,
-            widget.picture,
+            picture,
             shouldAbort: () => !mounted || _making != key,
             canvas: _canvas,
           )
@@ -1112,8 +1174,16 @@ class _FramePictureViewState extends State<FramePictureView>
               // moment it had thrown, for as long as it threw, and came back
               // to no frame of the app's (🔬2026-11-11: its pin never
               // ended; 🗣️관제: 「끝나지 않는 재시도로 가지 않는지」).
-              _pictures.noteFailureAt(key, cels: stackedCelsOf(nodes));
-              _report((error, stack), 'making the frame a screen shows');
+              _pictures.noteFailureAt(
+                key,
+                cels: stackedCelsOf(nodes),
+                error: error,
+              );
+              _report(
+                (error, stack),
+                'making the frame a screen shows',
+                of: picture,
+              );
             },
           )
           .whenComplete(() {
@@ -1440,9 +1510,18 @@ class _FramePictureViewState extends State<FramePictureView>
       // Drawn as it stands, which waits for them in this paint's show.
       _standing.whole = true;
       return;
-    } on StateError catch (error, stack) {
+    } on Object catch (error, stack) {
+      // A picture that would not read, as the engine's own refusal: the
+      // frame is drawn as it stands, and that is where it is told.
+      if (error is! StateError && error is! CelUnreadableNow) {
+        rethrow;
+      }
       _standing.whole = true;
-      _report((error, stack), 'writing a step into the picture shown');
+      _report(
+        (error, stack),
+        'writing a step into the picture shown',
+        of: widget.picture,
+      );
       return;
     } finally {
       _writing = false;
@@ -1578,6 +1657,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// shown — false where they threw, said.
   Future<bool> _writeWhatIsOwed() async {
     final (owed, live, shown) = (_owed!, _live!, _shown);
+    final picture = widget.picture;
     _owed = null;
     final FramePictureKey? went;
     try {
@@ -1590,7 +1670,11 @@ class _FramePictureViewState extends State<FramePictureView>
         holds: _pictures.heldNodes,
       );
     } on Object catch (error, stack) {
-      _report((error, stack), 'writing a step through its plugins');
+      _report(
+        (error, stack),
+        'writing a step through its plugins',
+        of: picture,
+      );
       return false;
     }
     if (went != null && mounted) {
@@ -1667,6 +1751,7 @@ class _FramePictureViewState extends State<FramePictureView>
       final stood = ++_stood;
       // What no cel stores is no part of the frame's picture ([_keptUnder]).
       final keepable = !_showsUnstored(frame.tokens);
+      final picture = widget.picture;
       unawaited(
         composed.then<void>(
           (_) => _keepWhatStood(
@@ -1680,7 +1765,11 @@ class _FramePictureViewState extends State<FramePictureView>
             if (identical(_composedOn, frame)) {
               _composedOn = null;
             }
-            _report((error, stack), 'drawing a frame as it stands');
+            _report(
+              (error, stack),
+              'drawing a frame as it stands',
+              of: picture,
+            );
             _keepWhatStood(screen, frame, laidBy: null);
           },
         ),
@@ -1702,8 +1791,8 @@ class _FramePictureViewState extends State<FramePictureView>
     // ⛔Not the stored cels where the view draws rows live: a frame of no
     // row is a page the pen may be drawing on — nor the live rows of a
     // frame that waits for its plugins, nor of one it stands bare for
-    // ([_standsBare]).
-    final asItStands = _waits || _standsBare
+    // ([_standsBare]), nor of one refused ([_standAsStored]).
+    final asItStands = _waits || _standsBare || _refusal != null
         ? _asItStands
         : _live ?? _asItStands;
     final repaint = Listenable.merge([_repaint, _liveChanges]);
@@ -2326,7 +2415,11 @@ class _RenderFrameScreen extends RenderBox
       compiled.then(
         (_) => _paintAgain(),
         onError: (Object error, StackTrace stack) {
-          _report((error, stack), 'compiling the kernels a frame is laid on');
+          _report(
+            (error, stack),
+            'compiling the kernels a frame is laid on',
+            of: null,
+          );
           // Laid by the paint all the same: its run says why it cannot be.
           _paintAgain();
         },
@@ -2447,9 +2540,9 @@ class _RenderFrameScreen extends RenderBox
 
   /// Where a frame drawn now, its view's corner on the texel [corner] of
   /// [texture], is seen beneath the window ([BeneathTheWindow]): the pixel
-  /// of the window's that texture's corner stands on, and the floor the
-  /// app lays under it. Null where it is seen in the app's frames, as every
-  /// frame is but the canvas's own picture at rest ([_isTheOneUpAgain]).
+  /// of the window's that texture's corner stands on. Null where it is seen
+  /// in the app's frames, as every frame is but the canvas's own picture at
+  /// rest ([_isTheOneUpAgain]).
   PlaceBeneath? _beneathNow(ScreenTexture texture, (int, int) corner) =>
       _isTheCanvasItself &&
           _isTheOneUpAgain(texture, corner) &&
@@ -2459,7 +2552,7 @@ class _RenderFrameScreen extends RenderBox
 
   /// Whether this box is the canvas's own picture, whole and nothing drawn
   /// behind it but a floor somebody says ([StageFloor]): the one that is
-  /// seen beneath the window.
+  /// seen beneath the window, and has that floor in it ([StackedFloor]).
   bool get _isTheCanvasItself =>
       _overlays != null &&
       _floor != null &&
@@ -2474,11 +2567,7 @@ class _RenderFrameScreen extends RenderBox
   PlaceBeneath _inTheWindow((int, int) corner) {
     final (cornerX, cornerY) = corner;
     final at = localToGlobal(Offset.zero) * _devicePixelRatio;
-    return (
-      x: at.dx.round() - cornerX,
-      y: at.dy.round() - cornerY,
-      floor: stackPaintOfPlane(_floor!)!.on(corner, _devicePixelRatio),
-    );
+    return (x: at.dx.round() - cornerX, y: at.dy.round() - cornerY);
   }
 
   /// Has the window looked through at a spot of the frame up, where it is
@@ -3005,20 +3094,37 @@ class _RenderFrameScreen extends RenderBox
     // Read before the frame is presented: its draw is the frame begun last
     // from there on.
     final last = texture.drawnOnLast;
-    texture.present(
-      (next) => _showOn(next, (texture.width, texture.height), (
-        viewport: _viewport,
-        devicePixelRatio: _devicePixelRatio,
-        landing: _landing,
-        corner: corner,
-        holding: _holdingOn(corner),
-        last: last,
-        sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
-      )),
-      drawnFor: _drawnFor(corner),
-      upTogether: _together?.joined,
-      beneath: beneath,
-    );
+    try {
+      texture.present(
+        (next) => _showOn(next, (texture.width, texture.height), (
+          viewport: _viewport,
+          devicePixelRatio: _devicePixelRatio,
+          landing: _landing,
+          corner: corner,
+          holding: _holdingOn(corner),
+          last: last,
+          sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
+        )),
+        drawnFor: _drawnFor(corner),
+        upTogether: _together?.joined,
+        beneath: beneath,
+        goesAhead: _together?.goesAhead,
+      );
+    } on CelUnreadableNow catch (unread, stack) {
+      // 🚨As the engine's own refusal of a frame is, which the texture
+      // hears itself: what is up stands, and the paint goes on. ↩️It went
+      // out of the paint, and the box it was painting stayed unpainted —
+      // of a park held this moment from 12-18, and of a picture kept
+      // nowhere from the day that said its cel (found 12-24, card
+      // a-cel-pasted-into-another-project-loses-its-picture-once-its-
+      // source-closes).
+      _report(
+        (unread, stack),
+        'drawing a frame as it stands',
+        // Of no frame: what would not read is a cel, which it names itself.
+        of: null,
+      );
+    }
   }
 
   /// The frame as it is drawn now onto [target] of [size] texels, laid [on]
@@ -3040,6 +3146,7 @@ class _RenderFrameScreen extends RenderBox
       landing: on.landing,
     );
     final parts = <ScreenStackPart>[
+      if (_isTheCanvasItself) StackedFloor(stackPaintOfPlane(_floor!)!),
       ...(_around?.call(picture) ?? [picture]),
       for (final over in _overs)
         ...switch (over) {

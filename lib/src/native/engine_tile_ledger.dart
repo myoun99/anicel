@@ -763,7 +763,7 @@ final GpuEngine _engine;
     if (tile.inkBoundsKnown) {
       shell.rememberInkBounds(tile.inkBounds);
     }
-    slot.out = true;
+    slot.goesOut(_goneFrom);
     slot.place.slot = null;
     _slotCount -= 1;
     _give(shell, slot.at).shell = pixels._cel;
@@ -1456,7 +1456,7 @@ final GpuEngine _engine;
     if (slot.out) {
       return;
     }
-    slot.out = true;
+    slot.goesOut(_goneFrom);
     slot.keepsNothing();
     slot.place.slot = null;
     pool.release(slot.at);
@@ -1640,7 +1640,7 @@ final GpuEngine _engine;
   /// one block [blocks] gives.
   ///
   /// 🚨A READ ASKS FOR NO MORE THAN ONE BATCH: a cel is parked when memory
-  /// is tight (`encodeCelEntryFromSurface`), so its bytes go a batch at a
+  /// is tight (`AnicelCelBlob.ofSurface`), so its bytes go a batch at a
   /// time through one block, never the cel whole. 🔢64 tiles, 4 MiB here
   /// and as much on the GPU's side, a cel of 2116 tiles (5800² inked
   /// whole) in 34 maps — 브러시/렌더링's pick (flip lane ⓓ), to measure.
@@ -1841,15 +1841,22 @@ final GpuEngine _engine;
   /// each letting its slot go, so hardly a plan found its grids — 🔬the
   /// same stroke after it, 159 ms of 1,279 still asking, 118 of them each
   /// tile's slot (k1279).
-  TileGrid _gridOf(
+  ///
+  /// 🚨ITS PAGES ARE ASKED BEFORE ITS SLOTS ([_stands], card
+  /// a-stroke-trails-three-times-tvpaints, 2026-12-24): what a stroke leaves
+  /// behind goes from the pages of what lands ([landedCel]), and a cel read
+  /// from its file lies on pages of its own. ↩️Every slot of every row was
+  /// asked at every step — a cut of sixty rows, each slot read from where it
+  /// lies in memory, which a busy machine is slowest at.
+  _KeptGrid _gridOf(
     TileHold hold,
     Object cel,
     Map<TileCoord, BitmapTile> tiles,
   ) {
     final kept = _grids[tiles];
-    if (kept != null && !kept.slots.any((slot) => slot.out)) {
+    if (kept != null && _stands(kept)) {
       hold._keptKeys.add(kept.keys);
-      return kept.grid;
+      return kept;
     }
     final coords = tiles.keys;
     final (firstX: x0, :lastX, firstY: y0, :lastY) = tileRangeOf(coords)!;
@@ -1867,14 +1874,38 @@ final GpuEngine _engine;
       rows: rows,
       tiles: List<GpuTile?>.unmodifiable(grid),
     );
-    _grids[tiles] = (
+    final pages = {for (final slot in slots) slot.at.page};
+    return _grids[tiles] = _KeptGrid(
       slots: slots,
       keys: Set<Object>.identity()
         ..addAll(tiles.values.map((tile) => tile.pixelsKey)),
       grid: answered,
+      pages: pages,
+      gone: _goneFromAny(pages),
     );
-    return answered;
   }
+
+  /// Whether none of [kept]'s slots is out: none is where its pages have
+  /// lost none since it was last seen to stand, and each is asked where they
+  /// have.
+  bool _stands(_KeptGrid kept) {
+    final gone = _goneFromAny(kept.pages);
+    if (gone == kept.gone) {
+      return true;
+    }
+    if (kept.slots.any((slot) => slot.out)) {
+      return false;
+    }
+    kept.gone = gone;
+    return true;
+  }
+
+  /// How many slots went out of each page of the pool's, by its number
+  /// ([_Slot.goesOut]) — never fewer, whatever is stored there next.
+  final Map<int, int> _goneFrom = {};
+
+  int _goneFromAny(Iterable<int> pages) =>
+      pages.fold(0, (sum, page) => sum + (_goneFrom[page] ?? 0));
 
   /// The grid each map of tiles was last answered ([_gridOf]).
   final Expando<_KeptGrid> _grids = Expando('engine tile grids');
@@ -2732,7 +2763,15 @@ final class _Slot {
   }
 
   /// Let go already — by its key's finalizer, a full pool or a give-back.
-  bool out = false;
+  bool get out => _out;
+  bool _out = false;
+
+  /// Out from here on, and counted among those [goneFrom] says its page
+  /// lost ([EngineTileLedger._goneFrom]): none goes uncounted.
+  void goesOut(Map<int, int> goneFrom) {
+    _out = true;
+    goneFrom.update(at.page, (gone) => gone + 1, ifAbsent: () => 1);
+  }
 
   /// Asked for by a copy that is still on its way
   /// (`EngineTileLedger.copyHereABatch`): not one the next batch asks for
@@ -2807,11 +2846,35 @@ final class _KeptCel {
 /// ([EngineTileLedger.shellsOfLaid]).
 typedef _BytesHeld = ({Object? holds, Pointer<Uint8> bytes});
 
-/// What a call of [EngineTileLedger.held] is handed: the slots asked for
-/// through it stay till that call returns.
 /// A grid answered for a map of tiles ([EngineTileLedger._gridOf]): the
-/// slots it answered, its tiles' keys, and the grid.
-typedef _KeptGrid = ({List<_Slot> slots, Set<Object> keys, TileGrid grid});
+/// slots it answered, its tiles' keys, and the grid — with the pages those
+/// slots are on, and how many went out of them as it was last seen to stand
+/// ([EngineTileLedger._stands]).
+final class _KeptGrid {
+  _KeptGrid({
+    required this.slots,
+    required this.keys,
+    required this.grid,
+    required this.pages,
+    required this.gone,
+  });
+
+  final List<_Slot> slots;
+  final Set<Object> keys;
+  final TileGrid grid;
+  final Set<int> pages;
+  int gone;
+
+  /// It as the engine keeps it for the plans that lay it
+  /// ([TileHold.setOf]).
+  late final GpuTileSet set = GpuTileSet(
+    grid.x0,
+    grid.y0,
+    grid.columns,
+    grid.rows,
+    grid.tiles,
+  );
+}
 
 /// What [TileHold.gridOf] answers.
 typedef TileGrid = ({
@@ -2822,6 +2885,8 @@ typedef TileGrid = ({
   List<GpuTile?> tiles,
 });
 
+/// What a call of [EngineTileLedger.held] is handed: the slots asked for
+/// through it stay till that call returns.
 final class TileHold {
   TileHold._(this._ledger);
 
@@ -2866,7 +2931,15 @@ final class TileHold {
   /// The box [tiles]' coordinates span and, row by row, the slot of each
   /// — null at a place with none: a cel as a kernel reads one. [tiles] is
   /// not empty.
-  TileGrid gridOf(Object cel, Map<TileCoord, BitmapTile> tiles) {
+  TileGrid gridOf(Object cel, Map<TileCoord, BitmapTile> tiles) =>
+      _gridOf(cel, tiles).grid;
+
+  /// [gridOf] as a plan lays it ([GpuPlan.lays]): the engine's once, while
+  /// the grid stands.
+  GpuTileSet setOf(Object cel, Map<TileCoord, BitmapTile> tiles) =>
+      _gridOf(cel, tiles).set;
+
+  _KeptGrid _gridOf(Object cel, Map<TileCoord, BitmapTile> tiles) {
     if (!_open) {
       throw StateError('a hold is asked inside the call it was handed to');
     }

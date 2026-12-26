@@ -1,21 +1,30 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
+    show addLayerKinds;
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerKindDisplayName, layerKindIcon;
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import '../helpers/app_icon_button_probe.dart';
+import '../helpers/app_shortcuts.dart';
 import '../helpers/dart_sources.dart';
+import '../helpers/test_window.dart';
 
 /// ⑤⑥ 유저 2026-08-12 — the Add Layer entrance.
 void main() {
-  Future<EditorSessionManager> pump(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1700, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+  Future<EditorSessionManager> pump(
+    WidgetTester tester, {
+    Size window = const Size(1700, 900),
+  }) async {
+    openTestWindow(tester, window);
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
@@ -25,30 +34,103 @@ void main() {
 
   Future<void> openAddMenu(WidgetTester tester) async {
     await tester.tap(
-      find.byKey(const ValueKey<String>('timeline-toolbar-add-layer-menu')),
+      find.byKey(const ValueKey<String>('timeline-toolbar-add-layer-button')),
     );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the ＋ makes an ANIMATION layer, whatever is selected', (
-    tester,
-  ) async {
+  // 🗣️유저 2026-12-24 (I-228-Q1): 「레이어추가의 오른쪽 펼치기버튼 없애고,
+  // 기존 새 레이어 버튼의 동작을 레이어 추가 펼치기버튼으로 교체. 그거누르면
+  // 무슨 레이어 추가할지 정하는식으로」. ↩️⑥: the press made an animation
+  // layer.
+  testWidgets('🎯the ＋ makes nothing: it opens the kinds, under it, and one '
+      'chosen is added', (tester) async {
+    final session = await pump(tester);
+    expect(
+      tester
+          .appIconButton(
+            find.byKey(
+              const ValueKey<String>('timeline-toolbar-add-layer-button'),
+            ),
+          )
+          .iconColor,
+      AppColors.addGlyph(enabled: true),
+      reason: 'a ＋ still (`add_glyph_accent_test`)',
+    );
+    final before = session.layers.length;
+    await openAddMenu(tester);
+    expect(session.layers, hasLength(before));
+
+    final opener = tester.getRect(
+      find.byKey(const ValueKey<String>('timeline-toolbar-add-layer-button')),
+    );
+    final row = find.byKey(const ValueKey<String>('add-layer-kind-image'));
+    expect(
+      (tester.getRect(row).left - opener.left).abs(),
+      lessThan(opener.width),
+      reason: 'at the button, not at the pill\'s head',
+    );
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(session.layers, hasLength(before + 1));
+    expect(session.activeLayer!.kind, LayerKind.image);
+  });
+
+  for (final (screen, window) in const [
+    ('a phone', Size(502, 1092)),
+    ('an upright iPad mini', Size(744, 1133)),
+  ]) {
+    testWidgets('on $screen every row it opens stands on the screen', (
+      tester,
+    ) async {
+      await pump(tester, window: window);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('timeline-toolbar-add-layer-button')),
+      );
+      await tester.pumpAndSettle();
+      await openAddMenu(tester);
+
+      final rows = find.byWidgetPredicate(
+        (widget) => switch (widget.key) {
+          ValueKey<String>(:final value) => value.startsWith('add-layer-'),
+          _ => false,
+        },
+      );
+      expect(
+        rows,
+        findsNWidgets(addLayerKinds.length + 4),
+        reason: 'the kinds, and the attach rows after them',
+      );
+      for (final found in rows.evaluate()) {
+        final row = tester.getRect(find.byWidget(found.widget));
+        expect(
+          (Offset.zero & window).intersect(row),
+          row,
+          reason: '${found.widget.key}',
+        );
+      }
+    });
+  }
+
+  testWidgets('its key still adds an ANIMATION layer, whatever is selected, '
+      'and opens nothing', (tester) async {
     // ⑥ 유저: 「레이어 +버튼, 선택된 레이어 기준이아니라 애니메이션레이어 생성.」
     final session = await pump(tester);
+    await useAnicelKeys(tester);
     session.layerStack.addLayerOfKind(LayerKind.se);
     await tester.pumpAndSettle();
     expect(session.activeLayer!.kind, LayerKind.se);
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('timeline-toolbar-add-layer-button')),
-    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
     await tester.pumpAndSettle();
 
+    expect(session.activeLayer!.kind, LayerKind.animation);
     expect(
-      session.activeLayer!.kind,
-      LayerKind.animation,
-      reason: 'a button that made a different kind depending on where you '
-          'stood could not be pressed without first looking',
+      find.byKey(const ValueKey<String>('add-layer-kind-animation')),
+      findsNothing,
     );
   });
 

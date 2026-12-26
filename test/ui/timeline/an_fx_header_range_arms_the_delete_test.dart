@@ -30,6 +30,7 @@ void main() {
         tester,
         createDefaultProject(),
         surface: const Size(870, 546),
+        sharedPill: true,
       );
 
   for (final kind in const [

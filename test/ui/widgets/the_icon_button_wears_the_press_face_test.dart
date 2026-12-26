@@ -48,6 +48,7 @@ class _OldFace extends StatelessWidget {
           context,
           isSelected: isSelected,
           danger: danger,
+          fillsWhenOn: size.fillsWhenOn,
         );
         final foreground = ink.foreground(states);
         return ConstrainedBox(
@@ -71,6 +72,7 @@ class _OldFace extends StatelessWidget {
               ),
               ink.overlay(states),
               ground: AppColors.surface,
+              fill: ink.fill,
             ),
             child: Align(
               widthFactor: 1.0,
@@ -340,15 +342,17 @@ void main() {
         ),
       );
       final context = tester.element(find.byType(SizedBox));
-      for (final (isSelected, danger) in const [
-        (false, false),
-        (true, false),
-        (false, true),
+      for (final (isSelected, danger, fillsWhenOn) in const [
+        (false, false, false),
+        (true, false, false),
+        (true, false, true),
+        (false, true, false),
       ]) {
         final ink = IconButtonInk.of(
           context,
           isSelected: isSelected,
           danger: danger,
+          fillsWhenOn: fillsWhenOn,
         );
         for (final base in <Set<WidgetState>>[
           {},

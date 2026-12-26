@@ -28,6 +28,8 @@ import 'package:anicel/src/services/playback/editor_cache_invalidation_hub.dart'
 import 'package:anicel/src/ui/media/viewer_raster_budget.dart';
 import 'package:anicel/src/ui/storyboard_cut_thumbnail_store.dart';
 
+import '../helpers/the_places_failures_say.dart';
+
 /// The camera frame every store here renders through.
 ui.Size _original() => const ui.Size(1920, 1080);
 
@@ -780,6 +782,36 @@ void main() {
     );
     expect(renders, 2, reason: 'the next panel still rendered');
     expect(store.thumbnailFor(cut(), 8, shownHeight: 72), isNotNull);
+  });
+
+  testWidgets('a failed render is said by the frame it is of — a panel\'s '
+      'and a big row\'s cel alike', (tester) async {
+    final refused = StateError('refused');
+    final store = StoryboardCutThumbnailStore(
+      originalSize: _original,
+      render: (_, _, _, _) => throw refused,
+      renderCel: (_, _, _, _) => throw refused,
+    );
+    addTearDown(store.dispose);
+    const cel = BrushFrameKey(
+      projectId: ProjectId('p'),
+      trackId: TrackId('t'),
+      cutId: CutId('cut'),
+      layerId: LayerId('layer'),
+      frameId: FrameId('f1'),
+    );
+
+    for (final (asked, frame) in [
+      (() => store.thumbnailFor(cut(), 8, shownHeight: 72), 8),
+      (() => store.celPictureFor(cut(), cel, 3, shownHeight: 48), 3),
+    ]) {
+      final (:said, :stop) = hearTheirPlaces();
+      await shownUntilIdle(tester, store, asked);
+      await tester.pump();
+      stop();
+      expect(tester.takeException(), same(refused));
+      expect(said, [(of: 'cCut', frame: frame)]);
+    }
   });
 
   // 2026-09-11: the store held every panel ever looked at, uncounted. It is

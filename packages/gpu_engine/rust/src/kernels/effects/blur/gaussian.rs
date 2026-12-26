@@ -19,13 +19,16 @@
 //! A way that reaches far goes in two ([`taps_of`]): every pixel through a
 //! cubic B-spline, then a Gaussian of the pixels each some pixels on from
 //! the last.
+//!
+//! A way may have its curve let down ([`Way::less`]): what fx Luma Key's
+//! edge is feathered by.
 
 #[cfg(test)]
 #[path = "gaussian_tests.rs"]
 mod tests;
 
 use super::ways::{Pass, Reads, Spread, WAY_WGSL, WayBlur};
-use super::compile_unzeroed;
+use super::{Spends, compile_unzeroed};
 use crate::device::Engine;
 use crate::fail;
 
@@ -42,10 +45,15 @@ pub(crate) type Blur = super::ways::Blur<Way>;
 
 /// One way of a Gaussian: its sigma in pixels, and how many pixels either
 /// side of a pixel its weights reach — none where the way is not blurred.
+///
+/// `less` is how far down the curve is let, of its middle's height: a weight
+/// is what stands over that, and nothing under it. None is a Gaussian; what
+/// it is where a curve is to end is one that comes down to nothing there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Way {
     pub(crate) sigma: f64,
     pub(crate) reach: u32,
+    pub(crate) less: f64,
 }
 
 impl Spread for Way {
@@ -59,6 +67,9 @@ impl Spread for Way {
         }
         if !self.sigma.is_finite() {
             return fail(format!("{self:?}: a sigma is a number"));
+        }
+        if !(0.0..1.0).contains(&self.less) {
+            return fail(format!("{self:?}: a curve let down stands over it at its middle"));
         }
         Some(())
     }
@@ -92,6 +103,17 @@ impl Spread for Way {
         if down { (line_groups, along_groups) } else { (along_groups, line_groups) }
     }
 
+    /// A thread a pixel, by every tap either side of it.
+    ///
+    /// 🔬A pixel of a pass (`what_a_pixel_of_a_pass_charges`, 2026-12-25):
+    /// the Surface 587 of 5 taps, 1,602 of 61 and 2,480 of 99, some 7,800
+    /// of 255 and 88,000 of 2,047 — the farther its taps lie, the more each
+    /// costs; the Galaxy Tab 917 of 61.
+    fn spends(reads: &Reads) -> Spends {
+        let taps = u64::from(2 * reads.each_side + 1);
+        Spends { threads: THREADS, charges: 600 + if taps <= 128 { 26 } else { 45 } * taps }
+    }
+
     /// Unzeroed: what a thread reads of the window its workgroup wrote in the
     /// same stretch, before the barrier it reads after (gaussian.wgsl).
     fn compile(engine: &Engine) -> wgpu::ComputePipeline {
@@ -99,15 +121,15 @@ impl Spread for Way {
     }
 }
 
-/// The weights of a way of `sigma` reaching `reach` pixels: e^(−i²/2σ²)
-/// at i = 0 ..= reach — `libm`'s, the same Rust on every device, where
-/// `f64::exp` is the device's maths library's (shared/one_maths.rs) —
-/// scaled so the 2·reach + 1 of them sum to 65536, taken as integers
-/// ([`integers`]).
-pub(crate) fn weights(sigma: f64, reach: u32) -> Vec<u32> {
+/// The weights of `way`: e^(−i²/2σ²) at i = 0 ..= reach, let down by its
+/// `less` — `libm`'s, the same Rust on every device, where `f64::exp` is the
+/// device's maths library's (shared/one_maths.rs) — scaled so the
+/// 2·reach + 1 of them sum to 65536, taken as integers ([`integers`]).
+fn weights(Way { sigma, reach, less }: Way) -> Vec<u32> {
     let twice_variance = 2.0 * sigma * sigma;
-    let gaussian: Vec<f64> =
-        (0..=reach).map(|i| libm::exp(-f64::from(i * i) / twice_variance)).collect();
+    let gaussian: Vec<f64> = (0..=reach)
+        .map(|i| (libm::exp(-f64::from(i * i) / twice_variance) - less).max(0.0))
+        .collect();
     let total = gaussian[0] + 2.0 * gaussian[1..].iter().sum::<f64>();
     integers(&gaussian.iter().map(|g| g * f64::from(WHOLE) / total).collect::<Vec<f64>>())
 }
@@ -147,20 +169,30 @@ impl Taps {
 /// read. At a stride a 25th of the reach or less, an edge of white and black
 /// blurs to within half of one in 255 of the one sum, which is itself cut
 /// at its reach, three sigma, and a third of one off the Gaussian.
+///
+/// So is a curve let down ([`Way::less`]), to 0.54, the one under the
+/// splines let down as far.
 fn taps_of(way: Way) -> Vec<Taps> {
     if way.reach == 0 {
         return Vec::new();
     }
     let stride = stride_of(way);
     if stride == 1 {
-        return vec![Taps { stride, weights: weights(way.sigma, way.reach) }];
+        return vec![Taps { stride, weights: weights(way) }];
     }
     let apart = f64::from(stride);
     let left = (way.sigma * way.sigma - apart * apart / 3.0).sqrt();
     let spline = 2 * stride - 1;
     vec![
         Taps { stride: 1, weights: spline_weights(stride) },
-        Taps { stride, weights: weights(left / apart, (way.reach - spline) / stride) },
+        Taps {
+            stride,
+            weights: weights(Way {
+                sigma: left / apart,
+                reach: (way.reach - spline) / stride,
+                ..way
+            }),
+        },
     ]
 }
 

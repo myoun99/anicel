@@ -311,10 +311,11 @@ fn ground_copied(
     let y0 = held.iter().map(|((_, row), _)| *row).min()?;
     let columns = (held.iter().map(|((column, _), _)| *column).max()? - x0 + 1) as u32;
     let rows = (held.iter().map(|((_, row), _)| *row).max()? - y0 + 1) as u32;
-    let mut set = TileSet { x0, y0, columns, rows, tiles: vec![None; (columns * rows) as usize] };
+    let mut tiles = vec![None; (columns * rows) as usize];
     for &((column, row), under) in &held {
-        set.tiles[((row - y0) as u32 * columns + (column - x0) as u32) as usize] = Some(under);
+        tiles[((row - y0) as u32 * columns + (column - x0) as u32) as usize] = Some(under);
     }
+    let set = TileSet { x0, y0, columns, rows, tiles: tiles.into() };
     let at: Vec<(i32, i32)> = held.iter().map(|&(tile, _)| tile).collect();
     let executor = ground.executor;
     let copied = executor.copied(engine, ground.pages, &set, &at, executor.widest())?;

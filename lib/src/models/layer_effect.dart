@@ -36,6 +36,29 @@ import 'transform_track.dart'
 // would import each other (I-132, 2026-10-30).
 export 'effect_parameter_spec.dart';
 
+/// The words an effect that makes a picture of its own lays it by, over what
+/// it was handed (`EffectOperation`, in this order).
+const List<EffectChoice> effectOperations = [
+  EffectChoice(id: 'none', label: 'None'),
+  EffectChoice(id: 'operationNormal', label: 'Normal'),
+  EffectChoice(id: 'operationAdd', label: 'Add'),
+  EffectChoice(id: 'operationMultiply', label: 'Multiply'),
+  EffectChoice(id: 'operationScreen', label: 'Screen'),
+  EffectChoice(id: 'operationOverlay', label: 'Overlay'),
+  EffectChoice(id: 'operationSoftLight', label: 'Soft Light'),
+  EffectChoice(id: 'operationHardLight', label: 'Hard Light'),
+  EffectChoice(id: 'operationDarken', label: 'Darken'),
+  EffectChoice(id: 'operationLighten', label: 'Lighten'),
+  EffectChoice(id: 'operationDifference', label: 'Difference'),
+  EffectChoice(id: 'operationHue', label: 'Hue'),
+  EffectChoice(id: 'operationSaturation', label: 'Saturation'),
+  EffectChoice(id: 'operationColor', label: 'Color'),
+  EffectChoice(id: 'operationLuminosity', label: 'Luminosity'),
+  EffectChoice(id: 'operationColorDodge', label: 'Color Dodge'),
+  EffectChoice(id: 'operationColorBurn', label: 'Color Burn'),
+  EffectChoice(id: 'operationExclusion', label: 'Exclusion'),
+];
+
 /// Stable identity of one effect INSTANCE on a layer — the lane address
 /// (`fx:<id>:<parameter>`) and the undo commands both name effects by this,
 /// so reordering the chain never re-points a key edit at the wrong effect.
@@ -1367,6 +1390,47 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Tritone: how bright each pixel is said in three colours — its
+  /// darks, what is half as bright as white, and its lights, straight
+  /// between them (`ToneCurve`). It colours as it is added, as AE's.
+  tritone(
+    'tritone',
+    label: 'Tritone',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'toneHighlights',
+        label: 'Highlights',
+        defaultValue: LayerColor.white,
+      ),
+      EffectParameterSpec.color(
+        id: 'toneMidtones',
+        label: 'Midtones',
+        defaultValue: 0xFF7F6446,
+      ),
+      EffectParameterSpec.color(
+        id: 'toneShadows',
+        label: 'Shadows',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec(
+        id: 'toneBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   /// AE's Vibrance: a colour made stronger, the more the weaker it is and
   /// the less a skin's, and its Saturation, which makes every one so
   /// (`Vibrance`).
@@ -1456,6 +1520,187 @@ enum EffectKind {
     category: EffectCategory.distort,
   ),
 
+  /// AE's Corner Pin: the paper's picture laid between four corners
+  /// (`PlacedPicture.pin`), and nothing of it anywhere else.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — with Magnify, Mirror, Offset, Polar Coordinates and Motion
+  /// Tile; their names, ranges and first values are AE's.
+  cornerPin(
+    'cornerPin',
+    label: 'Corner Pin',
+    parameters: [
+      EffectParameterSpec.point(
+        id: 'pinUpperLeft',
+        label: 'Upper Left',
+        restsAt: (x: 0, y: 0),
+      ),
+      EffectParameterSpec.point(
+        id: 'pinUpperRight',
+        label: 'Upper Right',
+        restsAt: (x: 1, y: 0),
+      ),
+      EffectParameterSpec.point(
+        id: 'pinLowerLeft',
+        label: 'Lower Left',
+        restsAt: (x: 0, y: 1),
+      ),
+      EffectParameterSpec.point(
+        id: 'pinLowerRight',
+        label: 'Lower Right',
+        restsAt: (x: 1, y: 1),
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Magnify: what lies round its centre shown larger, in a disc or a
+  /// square, over the picture by its Blending Mode (`PlacedPicture.lens`).
+  /// Left out: Scaling, other ways to make pixels up than its Standard, and
+  /// Resize Layer, as Optics Compensation's is.
+  magnify(
+    'magnify',
+    label: 'Magnify',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'magnifyShape',
+        label: 'Shape',
+        choices: [
+          EffectChoice(id: 'magnifyCircle', label: 'Circle'),
+          EffectChoice(id: 'magnifySquare', label: 'Square'),
+        ],
+      ),
+      EffectParameterSpec.point(id: 'magnifyCenter', label: 'Center'),
+      EffectParameterSpec(
+        id: 'magnification',
+        label: 'Magnification',
+        defaultValue: 150,
+        minimum: 100,
+        maximum: 20000,
+      ),
+      EffectParameterSpec.choice(
+        id: 'magnifyLink',
+        label: 'Link',
+        choices: [
+          EffectChoice(id: 'none', label: 'None'),
+          EffectChoice(id: 'linkSize', label: 'Size To Magnification'),
+          EffectChoice(
+            id: 'linkSizeAndFeather',
+            label: 'Size & Feather To Magnification',
+          ),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'magnifySize',
+        label: 'Size',
+        defaultValue: 100,
+        minimum: 1,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'magnifyFeather',
+        label: 'Feather',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 1000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'magnifyOpacity',
+        label: 'Opacity',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.choice(
+        id: 'magnifyBlend',
+        label: 'Blending Mode',
+        choices: effectOperations,
+        defaultValue: 1,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Mirror: past a line, what lies as far before it
+  /// (`PlacedPicture.mirror`). The line stands at the paper's right edge as
+  /// it is added, as AE's: what a layer of AE's has no pixels to show, a
+  /// picture here goes on past its paper with.
+  mirror(
+    'mirror',
+    label: 'Mirror',
+    parameters: [
+      EffectParameterSpec.point(
+        id: 'mirrorCenter',
+        label: 'Reflection Center',
+        restsAt: (x: 1, y: 0.5),
+      ),
+      EffectParameterSpec(
+        id: 'mirrorAngle',
+        label: 'Reflection Angle',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Offset: the paper's picture moved, what leaves it on one side back
+  /// on the other (`PlacedPicture.offset`).
+  offset(
+    'offset',
+    label: 'Offset',
+    parameters: [
+      EffectParameterSpec.point(
+        id: 'shiftCenterTo',
+        label: 'Shift Center To',
+      ),
+      EffectParameterSpec(
+        id: 'offsetBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
   /// AE's Optics Compensation: the picture bent as by a lens, or made
   /// straight again (`MovedAbout.lens`). Left out: Optimal Pixels, another
   /// way to share out what is lost, and Resize — a picture here goes on past
@@ -1496,6 +1741,42 @@ enum EffectKind {
     changesNothingAtItsDefaults: true,
     filtersSound: false,
     category: EffectCategory.distort,
+  ),
+
+  /// AE's Polar Coordinates: the paper's picture bent round its middle, its
+  /// across once round and its down out from there, or one so bent rolled
+  /// out again (`PolarTurn`) — as far of the way as its Interpolation.
+  polarCoordinates(
+    'polarCoordinates',
+    label: 'Polar Coordinates',
+    parameters: [
+      EffectParameterSpec(
+        id: 'polarInterpolation',
+        label: 'Interpolation',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.choice(
+        id: 'polarConversion',
+        label: 'Type of Conversion',
+        choices: [
+          EffectChoice(id: 'rectToPolar', label: 'Rect to Polar'),
+          EffectChoice(id: 'polarToRect', label: 'Polar to Rect'),
+        ],
+        defaultValue: 1,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+    strength: 'polarInterpolation',
   ),
 
   /// AE's Ripple: rings that run out from a centre, less and less to its
@@ -1716,6 +1997,218 @@ enum EffectKind {
     category: EffectCategory.distort,
   ),
 
+  /// AE's 4-Color Gradient: whatever is drawn, in four colours of four
+  /// points, each less the farther it lies (`FourColors`).
+  fourColorGradient(
+    'fourColorGradient',
+    label: '4-Color Gradient',
+    parameters: [
+      EffectParameterSpec.point(
+        id: 'fourPoint1',
+        label: 'Point 1',
+        restsAt: (x: 0.1, y: 0.1),
+      ),
+      EffectParameterSpec.color(
+        id: 'fourColor1',
+        label: 'Color 1',
+        defaultValue: 0xFFFFFF00,
+      ),
+      EffectParameterSpec.point(
+        id: 'fourPoint2',
+        label: 'Point 2',
+        restsAt: (x: 0.9, y: 0.1),
+      ),
+      EffectParameterSpec.color(
+        id: 'fourColor2',
+        label: 'Color 2',
+        defaultValue: 0xFF00FF00,
+      ),
+      EffectParameterSpec.point(
+        id: 'fourPoint3',
+        label: 'Point 3',
+        restsAt: (x: 0.1, y: 0.9),
+      ),
+      EffectParameterSpec.color(
+        id: 'fourColor3',
+        label: 'Color 3',
+        defaultValue: 0xFFFF00FF,
+      ),
+      EffectParameterSpec.point(
+        id: 'fourPoint4',
+        label: 'Point 4',
+        restsAt: (x: 0.9, y: 0.9),
+      ),
+      EffectParameterSpec.color(
+        id: 'fourColor4',
+        label: 'Color 4',
+        defaultValue: 0xFF0000FF,
+      ),
+      EffectParameterSpec(
+        id: 'fourBlend',
+        label: 'Blend',
+        defaultValue: 100,
+        minimum: 5,
+        maximum: 10000,
+      ),
+      EffectParameterSpec(
+        id: 'fourJitter',
+        label: 'Jitter',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+      ),
+      _patternOpacitySpec,
+      _patternBlendSpec,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
+  /// AE's Checkerboard: squares of one colour by turns, the first right of
+  /// Anchor and down from it, and nothing between them (`LaidPattern`). As
+  /// it is added it takes the picture's place, its Blending Mode None, as
+  /// AE's; as Normal it is laid over the picture, on the paper alone, and by
+  /// any other it changes the colour of what is drawn and nothing past it.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and first values are AE's, and its fellows' below.
+  /// Left out of their Blending Mode: Stencil Alpha, which the app has no
+  /// blend for (`EffectOperation`).
+  checkerboard(
+    'checkerboard',
+    label: 'Checkerboard',
+    parameters: [
+      _patternAnchorSpec,
+      EffectParameterSpec.choice(
+        id: 'patternSizeFrom',
+        label: 'Size From',
+        choices: _patternSizes,
+        defaultValue: 1,
+      ),
+      EffectParameterSpec.point(
+        id: 'patternCorner',
+        label: 'Corner',
+        restsAt: (x: 0.58, y: 0.58),
+      ),
+      EffectParameterSpec(
+        id: 'patternWidth',
+        label: 'Width',
+        defaultValue: 16,
+        minimum: 1,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'patternHeight',
+        label: 'Height',
+        defaultValue: 8,
+        minimum: 1,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      _patternFeatherWidthSpec,
+      _patternFeatherHeightSpec,
+      _patternColorSpec,
+      _patternOpacitySpec,
+      _patternBlendSpec,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
+  /// AE's Circle: a disc of one colour, or a ring by its Edge — or,
+  /// inverted, all but that (`LaidPattern`), laid as [checkerboard]'s
+  /// squares are.
+  ///
+  /// ⚠️AE's one slider is Edge Radius or Thickness by its Edge: here each
+  /// stands under its own name, so picking the other moves none — as an
+  /// [unmult]'s two levels do.
+  circle(
+    'circle',
+    label: 'Circle',
+    parameters: [
+      EffectParameterSpec.point(id: 'circleCenter', label: 'Center'),
+      EffectParameterSpec(
+        id: 'circleRadius',
+        label: 'Radius',
+        defaultValue: 75,
+        minimum: 0,
+        maximum: 10000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.choice(
+        id: 'circleEdge',
+        label: 'Edge',
+        choices: [
+          EffectChoice(id: 'none', label: 'None'),
+          EffectChoice(id: 'edgeRadius', label: 'Edge Radius'),
+          EffectChoice(id: 'edgeThickness', label: 'Thickness'),
+          EffectChoice(id: 'edgeThicknessByRadius', label: 'Thickness * Radius'),
+          EffectChoice(
+            id: 'edgeFeatherByRadius',
+            label: 'Thickness & Feather * Radius',
+          ),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'circleEdgeRadius',
+        label: 'Edge Radius',
+        defaultValue: 10,
+        minimum: 0,
+        maximum: 10000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'circleThickness',
+        label: 'Thickness',
+        defaultValue: 10,
+        minimum: 0,
+        maximum: 10000,
+      ),
+      EffectParameterSpec(
+        id: 'circleFeatherOuter',
+        label: 'Feather Outer Edge',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 10000,
+      ),
+      EffectParameterSpec(
+        id: 'circleFeatherInner',
+        label: 'Feather Inner Edge',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 10000,
+      ),
+      EffectParameterSpec.flag(id: 'circleInverted', label: 'Invert Circle'),
+      _patternColorSpec,
+      _patternOpacitySpec,
+      _patternBlendSpec,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
   /// AE's Fill: whatever is drawn, all of it in one Color, as opaque as its
   /// Opacity leaves it — what it fills shows through at none. Red to begin
   /// with, as AE's.
@@ -1808,6 +2301,66 @@ enum EffectKind {
         minimum: 0,
         maximum: 100,
       ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
+  /// AE's Grid: lines of one colour through Anchor and as far apart as its
+  /// size says — or, inverted, all but the lines (`LaidPattern`), laid as
+  /// [checkerboard]'s squares are.
+  grid(
+    'grid',
+    label: 'Grid',
+    parameters: [
+      _patternAnchorSpec,
+      EffectParameterSpec.choice(
+        id: 'patternSizeFrom',
+        label: 'Size From',
+        choices: _patternSizes,
+      ),
+      EffectParameterSpec.point(
+        id: 'patternCorner',
+        label: 'Corner',
+        restsAt: (x: 0.6, y: 0.6),
+      ),
+      EffectParameterSpec(
+        id: 'patternWidth',
+        label: 'Width',
+        defaultValue: 32,
+        minimum: 1,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'patternHeight',
+        label: 'Height',
+        defaultValue: 24,
+        minimum: 1,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'gridBorder',
+        label: 'Border',
+        defaultValue: 5,
+        minimum: 0,
+        maximum: 2000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      _patternFeatherWidthSpec,
+      _patternFeatherHeightSpec,
+      EffectParameterSpec.flag(id: 'gridInverted', label: 'Invert Grid'),
+      _patternColorSpec,
+      _patternOpacitySpec,
+      _patternBlendSpec,
     ],
     spreadsPixels: false,
     runsOnSourcePixels: false,
@@ -2220,6 +2773,129 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
+  /// AE's Luma Key: the pixels brighter than its Threshold gone, or the
+  /// darker ones, or those as bright within its Tolerance, or all but those
+  /// (`LightBand`) — the edge of what stays thinned and feathered. It keys
+  /// as it is added, as AE's and the colour key do.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names, menu, ranges and first values are AE's.
+  lumaKey(
+    'lumaKey',
+    label: 'Luma Key',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'lumaKeyType',
+        label: 'Key Type',
+        choices: [
+          EffectChoice(id: 'keyOutBrighter', label: 'Key Out Brighter'),
+          EffectChoice(id: 'keyOutDarker', label: 'Key Out Darker'),
+          EffectChoice(id: 'keyOutSimilar', label: 'Key Out Similar'),
+          EffectChoice(id: 'keyOutDissimilar', label: 'Key Out Dissimilar'),
+        ],
+        defaultValue: 1,
+      ),
+      EffectParameterSpec(
+        id: 'lumaThreshold',
+        label: 'Threshold',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'lumaTolerance',
+        label: 'Tolerance',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'lumaThin',
+        label: 'Edge Thin',
+        defaultValue: 0,
+        minimum: -5,
+        maximum: 5,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'lumaFeather',
+        label: 'Edge Feather',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+        unit: EffectParameterUnit.pixels,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.keying,
+  ),
+
+  /// AE's Unmult: a picture lifted off the black or the white it is laid on
+  /// — line art scanned on white, a light rendered on black —, each pixel as
+  /// opaque as it is far from that (`Unmult`). It lifts as it is added, as
+  /// AE's does, off black.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and first values are AE's. ⚠️AE's one level is Black
+  /// Level or White Level by its Background Color, 0 or 255 as that is
+  /// picked: here each stands with its own, so picking the other moves none.
+  unmult(
+    'unmult',
+    label: 'Unmult',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'unmultGround',
+        label: 'Background Color',
+        choices: [
+          EffectChoice(id: 'offBlack', label: 'Black'),
+          EffectChoice(id: 'offWhite', label: 'White'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'unmultBlack',
+        label: 'Black Level',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'unmultWhite',
+        label: 'White Level',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'unmultSoftness',
+        label: 'Softness',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 1020,
+      ),
+      EffectParameterSpec.flag(
+        id: 'unmultLifts',
+        label: 'Remove Color Matting',
+        on: true,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.keying,
+  ),
+
   /// The MASK (fx-masks-and-mattes): what of the row's picture shows, by a
   /// shape drawn on the row — AE's masks, its Mask Mode, Inverted, Mask
   /// Feather, Mask Opacity and Mask Expansion under their own names, each
@@ -2522,7 +3198,7 @@ enum EffectKind {
   /// 늘린다」 — the first of its second bundle. Its names, ranges and first
   /// values are AE's, its threshold and midpoint in the percent AE shows
   /// them in. Left out: Arbitrary Map, a curve kept in a file, and the seven
-  /// Glow Operations the app has no blend for (`GlowOperation`).
+  /// Glow Operations the app has no blend for (`EffectOperation`).
   glow(
     'glow',
     label: 'Glow',
@@ -2568,30 +3244,10 @@ enum EffectKind {
         ],
         defaultValue: 1,
       ),
-      // The words of `GlowOperation`, in order.
       EffectParameterSpec.choice(
         id: 'glowOperation',
         label: 'Glow Operation',
-        choices: [
-          EffectChoice(id: 'none', label: 'None'),
-          EffectChoice(id: 'operationNormal', label: 'Normal'),
-          EffectChoice(id: 'operationAdd', label: 'Add'),
-          EffectChoice(id: 'operationMultiply', label: 'Multiply'),
-          EffectChoice(id: 'operationScreen', label: 'Screen'),
-          EffectChoice(id: 'operationOverlay', label: 'Overlay'),
-          EffectChoice(id: 'operationSoftLight', label: 'Soft Light'),
-          EffectChoice(id: 'operationHardLight', label: 'Hard Light'),
-          EffectChoice(id: 'operationDarken', label: 'Darken'),
-          EffectChoice(id: 'operationLighten', label: 'Lighten'),
-          EffectChoice(id: 'operationDifference', label: 'Difference'),
-          EffectChoice(id: 'operationHue', label: 'Hue'),
-          EffectChoice(id: 'operationSaturation', label: 'Saturation'),
-          EffectChoice(id: 'operationColor', label: 'Color'),
-          EffectChoice(id: 'operationLuminosity', label: 'Luminosity'),
-          EffectChoice(id: 'operationColorDodge', label: 'Color Dodge'),
-          EffectChoice(id: 'operationColorBurn', label: 'Color Burn'),
-          EffectChoice(id: 'operationExclusion', label: 'Exclusion'),
-        ],
+        choices: effectOperations,
         defaultValue: 2,
       ),
       EffectParameterSpec.choice(
@@ -2696,6 +3352,67 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
+  /// AE's Motion Tile: the paper's picture laid over and over, smaller
+  /// (`TiledWall`), over as much as its Output Width and Height — of the
+  /// paper's — say, and nothing past that.
+  motionTile(
+    'motionTile',
+    label: 'Motion Tile',
+    parameters: [
+      EffectParameterSpec.point(id: 'tileCenter', label: 'Tile Center'),
+      EffectParameterSpec(
+        id: 'tileWidth',
+        label: 'Tile Width',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'tileHeight',
+        label: 'Tile Height',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'tileOutputWidth',
+        label: 'Output Width',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 30000,
+      ),
+      EffectParameterSpec(
+        id: 'tileOutputHeight',
+        label: 'Output Height',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 30000,
+      ),
+      EffectParameterSpec.flag(id: 'tileMirrors', label: 'Mirror Edges'),
+      EffectParameterSpec(
+        id: 'tilePhase',
+        label: 'Phase',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.flag(
+        id: 'tilePhaseAcross',
+        label: 'Horizontal Phase Shift',
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
   /// AE's Posterize: each channel cut to so many levels, black and white
   /// among them (`ColorSteps.posterize`). Seven as it is added, as AE's.
   posterize(
@@ -2745,6 +3462,176 @@ enum EffectKind {
     changesNothingAtItsDefaults: false,
     filtersSound: false,
     category: EffectCategory.stylize,
+  ),
+
+  /// AE's Iris Wipe: a star of nothing opened in the picture
+  /// (`WipeShape.star`), its corners half as many as its points — half of
+  /// those lie between two corners, After Effects' own count.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — AE's Transition effects but for the two that take another
+  /// layer (Gradient Wipe, Card Wipe) and Block Dissolve; names, ranges and
+  /// first values are AE's, a feather's range as far as a box blur reaches.
+  irisWipe(
+    'irisWipe',
+    label: 'Iris Wipe',
+    parameters: [
+      EffectParameterSpec.point(id: 'irisCenter', label: 'Iris Center'),
+      EffectParameterSpec(
+        id: 'irisPoints',
+        label: 'Iris Points',
+        defaultValue: 6,
+        minimum: 6,
+        maximum: 32,
+      ),
+      EffectParameterSpec(
+        id: 'irisOuter',
+        label: 'Outer Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 2000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(id: 'irisUsesInner', label: 'Use Inner Radius'),
+      EffectParameterSpec(
+        id: 'irisInner',
+        label: 'Inner Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 2000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'irisTurn',
+        label: 'Rotation',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'irisFeather',
+        label: 'Feather',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 1000,
+        unit: EffectParameterUnit.pixels,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.transition,
+  ),
+
+  /// AE's Linear Wipe: the picture gone behind a line that crosses it
+  /// (`WipeShape.line`).
+  linearWipe(
+    'linearWipe',
+    label: 'Linear Wipe',
+    parameters: [
+      _wipeCompletionSpec,
+      EffectParameterSpec(
+        id: 'wipeAngle',
+        label: 'Wipe Angle',
+        defaultValue: 90,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      _wipeFeatherSpec,
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'wipeCompletion',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.transition,
+  ),
+
+  /// AE's Radial Wipe: the picture gone behind a hand that goes round it
+  /// (`WipeShape.sector`).
+  radialWipe(
+    'radialWipe',
+    label: 'Radial Wipe',
+    parameters: [
+      _wipeCompletionSpec,
+      EffectParameterSpec(
+        id: 'wipeStart',
+        label: 'Start Angle',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.point(id: 'wipeCenter', label: 'Wipe Center'),
+      EffectParameterSpec.choice(
+        id: 'wipeWay',
+        label: 'Wipe',
+        choices: [
+          EffectChoice(id: 'clockwise', label: 'Clockwise'),
+          EffectChoice(id: 'counterclockwise', label: 'Counterclockwise'),
+          EffectChoice(id: 'both', label: 'Both'),
+        ],
+      ),
+      _wipeFeatherSpec,
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'wipeCompletion',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.transition,
+  ),
+
+  /// AE's Venetian Blinds: the picture gone a stripe at a time, all at once
+  /// (`WipeShape.stripes`).
+  venetianBlinds(
+    'venetianBlinds',
+    label: 'Venetian Blinds',
+    parameters: [
+      _wipeCompletionSpec,
+      EffectParameterSpec(
+        id: 'blindsDirection',
+        label: 'Direction',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'blindsWidth',
+        label: 'Width',
+        defaultValue: 20,
+        minimum: 1,
+        maximum: 32000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      _wipeFeatherSpec,
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'wipeCompletion',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.transition,
   ),
 
   /// The CEL NUMBER (I-65): the row's name and its drawing's, in letters
@@ -3207,49 +4094,22 @@ enum EffectKind {
   /// picture of their own laid over the row (`celNumberedRow`). A sound's
   /// filter and an unread kind lay no picture.
   bool get takesEffectOpacity => switch (this) {
-    brightnessContrast ||
-    changeColor ||
-    changeToColor ||
-    channelMixer ||
-    colorBalance ||
-    colorBalanceHls ||
-    exposure ||
-    gammaPedestalGain ||
-    hueSaturation ||
-    blackAndWhite ||
-    photoFilter ||
-    vibrance ||
-    invert ||
-    posterize ||
-    shiftChannels ||
-    threshold ||
-    leaveColor ||
-    levels ||
-    tint ||
-    fill ||
-    gradientRamp ||
-    blur ||
-    directionalBlur ||
-    radialBlur ||
-    cameraLensBlur ||
-    fastBoxBlur ||
-    sharpen ||
-    colorEmboss ||
-    emboss ||
-    findEdges ||
-    minimax ||
-    mosaic ||
-    bulge ||
-    opticsCompensation ||
-    ripple ||
-    spherize ||
-    twirl ||
-    waveWarp ||
-    noise ||
-    simpleChoker ||
-    dropShadow ||
-    glow ||
-    colorKey => true,
+    brightnessContrast || hueSaturation || tint || fill => true,
+    changeColor || changeToColor || channelMixer || leaveColor => true,
+    levels || exposure || gammaPedestalGain || tritone => true,
+    colorBalance || colorBalanceHls || invert || gradientRamp => true,
+    checkerboard || grid || circle || fourColorGradient => true,
+    posterize || shiftChannels || threshold || unmult => true,
+    blackAndWhite || photoFilter || vibrance => true,
+    blur || directionalBlur || radialBlur || fastBoxBlur => true,
+    cameraLensBlur || sharpen || colorEmboss || emboss || findEdges => true,
+    minimax || mosaic || motionTile => true,
+    cornerPin || magnify || mirror || offset || polarCoordinates => true,
+    bulge || opticsCompensation || ripple => true,
+    spherize || twirl || waveWarp => true,
+    noise || simpleChoker || dropShadow || glow => true,
+    irisWipe || linearWipe || radialWipe || venetianBlinds => true,
+    lumaKey || colorKey => true,
     // A mask's own Opacity is how much of the row its shape shows, AE's
     // Mask Opacity, not a share of what it makes.
     mask => false,
@@ -3269,14 +4129,18 @@ enum EffectKind {
     changeColor || changeToColor || channelMixer || leaveColor => false,
     levels || exposure || gammaPedestalGain => false,
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
+    checkerboard || grid || circle || fourColorGradient => false,
     posterize || shiftChannels || threshold => false,
     blackAndWhite || photoFilter || vibrance => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
     sharpen || colorEmboss || emboss || findEdges => false,
-    minimax || mosaic => false,
+    minimax || mosaic || motionTile => false,
+    cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
     spherize || twirl || waveWarp => false,
     noise || simpleChoker || dropShadow || glow => false,
+    irisWipe || linearWipe || radialWipe || venetianBlinds => false,
+    tritone || lumaKey || unmult => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
@@ -3352,7 +4216,8 @@ enum EffectCategory {
   noiseAndGrain(label: 'Noise & Grain'),
   perspective(label: 'Perspective'),
   stylize(label: 'Stylize'),
-  text(label: 'Text');
+  text(label: 'Text'),
+  transition(label: 'Transition');
 
   const EffectCategory({required this.label});
 
@@ -3434,6 +4299,81 @@ const _blurDimensionsSpec = EffectParameterSpec.choice(
   id: 'blurDimensions',
   label: 'Blur Dimensions',
   choices: _blurWays,
+);
+
+/// What an effect that lays a pattern of one colour is told by, After
+/// Effects' of its Checkerboard, Grid and Circle — how much of it is laid
+/// and by what, its 4-Color Gradient's too.
+const _patternAnchorSpec = EffectParameterSpec.point(
+  id: 'patternAnchor',
+  label: 'Anchor',
+);
+
+/// What a square of a checkerboard or a grid is as wide and as high as: as
+/// Corner lies from Anchor, as wide as Width both ways, or as Width and
+/// Height.
+const _patternSizes = [
+  EffectChoice(id: 'cornerPoint', label: 'Corner Point'),
+  EffectChoice(id: 'widthSlider', label: 'Width Slider'),
+  EffectChoice(id: 'widthAndHeightSliders', label: 'Width & Height Sliders'),
+];
+
+const _patternFeatherWidthSpec = EffectParameterSpec(
+  id: 'patternFeatherWidth',
+  label: 'Feather Width',
+  defaultValue: 0,
+  minimum: 0,
+  maximum: 400,
+  unit: EffectParameterUnit.pixels,
+);
+
+const _patternFeatherHeightSpec = EffectParameterSpec(
+  id: 'patternFeatherHeight',
+  label: 'Feather Height',
+  defaultValue: 0,
+  minimum: 0,
+  maximum: 400,
+  unit: EffectParameterUnit.pixels,
+);
+
+const _patternColorSpec = EffectParameterSpec.color(
+  id: 'patternColor',
+  label: 'Color',
+  defaultValue: 0xFFFFFFFF,
+);
+
+const _patternOpacitySpec = EffectParameterSpec(
+  id: 'patternOpacity',
+  label: 'Opacity',
+  defaultValue: 100,
+  minimum: 0,
+  maximum: 100,
+);
+
+const _patternBlendSpec = EffectParameterSpec.choice(
+  id: 'patternBlend',
+  label: 'Blending Mode',
+  choices: effectOperations,
+);
+
+/// How far a wipe has come and how soft its edge is, AE's of its Linear and
+/// Radial Wipe and its Venetian Blinds — the feather as many pixels as
+/// `PaintedWipe.feather` is told.
+const _wipeCompletionSpec = EffectParameterSpec(
+  id: 'wipeCompletion',
+  label: 'Transition Completion',
+  defaultValue: 0,
+  minimum: 0,
+  maximum: 100,
+);
+
+const _wipeFeatherSpec = EffectParameterSpec(
+  id: 'wipeFeather',
+  label: 'Feather',
+  defaultValue: 0,
+  minimum: 0,
+  maximum: 1000,
+  unit: EffectParameterUnit.pixels,
 );
 
 /// What fx Shift Channels takes a channel from, in the order of
@@ -3902,7 +4842,6 @@ class LayerEffect {
   LayerEffect withLayer(String layerId, LayerId? row) {
     return copyWith(layers: {...layers, layerId: row});
   }
-
 
   /// The keys lane [lane] keeps as a transform's lane, and which lane of
   /// theirs it is, by the transform lane's id: where a kind that draws its
@@ -4413,7 +5352,9 @@ class ResolvedLayerEffect {
     if (kind.strength case final strength? when parameter(strength) <= 0) {
       return true;
     }
-    if (!kind.changesNothingAtItsDefaults) {
+    // A point put anywhere may move a pixel: its kind's part says whether.
+    if (!kind.changesNothingAtItsDefaults ||
+        points.values.any((at) => at != null)) {
       return false;
     }
     for (

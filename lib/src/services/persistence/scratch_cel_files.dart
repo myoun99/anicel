@@ -2,11 +2,15 @@ import 'dart:io' show FileSystemException;
 import 'dart:typed_data';
 
 import '../../core/on_a_worker.dart';
+import '../../native/app_file.dart';
 import 'brush_drawing_binary_codec.dart';
 import 'busy_file.dart';
 import 'scratch_file.dart';
 import 'session_scratch.dart';
 import 'worker_file_reads.dart' show ReadBlock;
+
+/// A stretch of a file, as a worker is told of it.
+typedef FileStretch = ({String path, int offset, int length});
 
 /// Where a cooled cel's bytes live while they wait for the save that
 /// absorbs them: one file per cel in the run's 이사대기 room.
@@ -91,40 +95,58 @@ class ScratchCelFiles {
   /// this run holds open any more (`BrushFrameStore._heldReadBehind`).
   /// The file's refusal is thrown, and a file that ends short is one.
   static Uint8List stretchOf(String path, int offset, int length) {
-    final read = ReadBlock.readHere(path, offset, length);
+    final read = _whole(ReadBlock.readHere(path, offset, length), path, length);
     try {
-      if (read.length < length) {
-        throw FileSystemException('ends before its cel does', path);
-      }
       return Uint8List.fromList(read.bytes);
     } finally {
       read.giveBack();
     }
   }
 
-  /// [stretchOf] the file at [from] written alone at [to], a [newPath], on
-  /// a worker — a file held this moment by another tried as one is
+  static ReadBlock _whole(ReadBlock read, String path, int length) {
+    if (read.length < length) {
+      read.giveBack();
+      throw FileSystemException('ends before its cel does', path);
+    }
+    return read;
+  }
+
+  /// The bytes [from] names written alone at [to], a [newPath], on a worker
+  /// — read through [held] where their file is held here
+  /// (`OpenProjectFile.again`), open till that is done; else opened there by
+  /// its name, one held this moment by another tried as one is
   /// ([BusyFile.retried]): [to], or null where the room refused. The file's
   /// refusal is thrown.
   static Future<String?> bringOnAWorker(
-    String from,
-    int offset,
-    int length, {
+    FileStretch from, {
     required String to,
-  }) => onAWorker(_bringing(from, offset, length, to));
+    AppFile? held,
+  }) => onAWorker(_bringing(from, to, held?.forAWorker));
 
   /// Made here, so the closure crosses with these alone
   /// (`onAWorkerReporting`'s 🚨).
   static String? Function() _bringing(
-    String from,
-    int offset,
-    int length,
+    FileStretch from,
     String to,
-  ) =>
-      () => ScratchFile.write(
-        to,
-        BusyFile.retried(from, () => stretchOf(from, offset, length)),
-      );
+    AppFileElsewhere? held,
+  ) => () {
+    final (:path, :offset, :length) = from;
+    final read = held == null
+        ? BusyFile.retried(
+            path,
+            () => _whole(
+              ReadBlock.readHere(path, offset, length),
+              path,
+              length,
+            ),
+          )
+        : _whole(ReadBlock.readThrough(held, offset, length), path, length);
+    try {
+      return ScratchFile.write(to, read.bytes);
+    } finally {
+      read.giveBack();
+    }
+  };
 
   /// Writes [bytes] to a [newPath] and answers it, or null when the room
   /// refused.

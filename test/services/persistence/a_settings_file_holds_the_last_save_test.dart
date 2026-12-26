@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/persistence/versioned_settings_file.dart';
 
+import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🚨A SETTINGS FILE HOLDS WHAT WAS SAVED LAST (board
@@ -121,6 +122,65 @@ void main() {
       );
     });
 
+    group('🚨 a read sees what was saved before it, landed or not', () {
+      Future<List<int?>> readBothWays() async => [
+        loadVersionedSettingsSync(
+          filePath: pathFor('a.json'),
+          version: 1,
+          fromJson: (json) => json['value'] as int?,
+        ),
+        await loadVersionedSettings(
+          filePath: pathFor('a.json'),
+          version: 1,
+          fromJson: (json) => json['value'] as int?,
+        ),
+      ];
+
+      setUp(() => File(
+        pathFor('a.json'),
+      ).writeAsStringSync('{"version":1,"value":0}'));
+
+      test('the write on its way, then the newest behind it, then the '
+          'file', () async {
+        expect(await readBothWays(), [0, 0], reason: 'premise');
+        unawaited(save('a.json', 1));
+        expect(await readBothWays(), [1, 1]);
+
+        unawaited(save('a.json', 2));
+        unawaited(save('a.json', 3));
+        expect(await readBothWays(), [3, 3]);
+
+        expect(await disk.finishOne(), isTrue);
+        expect(await readBothWays(), [3, 3], reason: 'on its way now');
+        expect(await disk.finishOne(), isTrue);
+        // This disk writes no file: what is read is the file's own again.
+        expect(await readBothWays(), [0, 0]);
+      });
+
+      test('a removal asked for reads as no file', () async {
+        unawaited(save('a.json', 1));
+        final removed = removeVersionedSettings(pathFor('a.json'));
+        expect(await readBothWays(), [null, null]);
+
+        expect(await disk.finishOne(), isTrue);
+        await removed;
+        expect(await readBothWays(), [null, null]);
+      });
+
+      test('a write that failed is owed no more', () async {
+        disk.failing = true;
+        unawaited(save('a.json', 1));
+        expect(await disk.finishOne(), isTrue);
+
+        expect(await readBothWays(), [0, 0]);
+      });
+
+      test('and another file\'s write is not this one\'s', () async {
+        unawaited(save('b.json', 5));
+        expect(await readBothWays(), [0, 0]);
+      });
+    });
+
     test('⛔a document JSON cannot hold is not written — and the caller '
         'does not hear of it', () async {
       final nan = saveVersionedSettings(
@@ -132,6 +192,70 @@ void main() {
       await expectLater(nan, completes);
       expect(disk.started, isEmpty);
     });
+  });
+
+  group('a file saved once its changes rest', () {
+    const rest = Duration(milliseconds: 400);
+    var saved = 0;
+    late SettingsSavedAtRest file;
+    setUp(() {
+      saved = 0;
+      file = SettingsSavedAtRest(rest, () async => saved += 1);
+      addTearDown(file.saveNow);
+    });
+
+    testWidgets('changes nearer each other than the rest are saved once, a '
+        'rest after the last', (tester) async {
+      for (var change = 0; change < 5; change += 1) {
+        file.changed();
+        await tester.pump(rest - const Duration(milliseconds: 1));
+      }
+      expect(saved, 0);
+
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(saved, 1);
+      await tester.pump(rest * 3);
+      file.saveNow();
+      expect(saved, 1, reason: 'nothing changed since');
+    });
+
+    testWidgets('🚨 asked whether every file landed, one with a change '
+        'waiting is saved at once — and once', (tester) async {
+      file.changed();
+      await settingsFilesLanded();
+      expect(saved, 1);
+
+      await tester.pump(rest * 2);
+      expect(saved, 1);
+      await settingsFilesLanded();
+      expect(saved, 1, reason: 'no change waits');
+    });
+  });
+
+  test('🚨 every file landed: the writes on their way and those behind them, '
+      'of every file', () async {
+    final disk = _HeldDisk();
+    debugSettingsFileWrite = disk.write;
+    addTearDown(() => debugSettingsFileWrite = null);
+    for (final (name, value) in [('a.json', 1), ('a.json', 2), ('b.json', 3)]) {
+      unawaited(
+        saveVersionedSettings(
+          filePath: pathFor(name),
+          version: 1,
+          json: {'value': value},
+        ),
+      );
+    }
+    var landed = false;
+    unawaited(settingsFilesLanded().then((_) => landed = true));
+
+    for (var write = 0; write < 3; write += 1) {
+      expect(landed, isFalse, reason: 'write $write is open');
+      expect(await disk.finishOne(), isTrue);
+    }
+    await pumpEventQueue();
+    expect(landed, isTrue);
+    expect(disk.landed, {'a.json': 2, 'b.json': 3});
   });
 
   group('the real disk', () {
@@ -154,11 +278,14 @@ void main() {
       expect(held['value'], 39);
     });
 
-    test('the synchronous save has written before it returns, making the '
-        'folder', () {
+    test('a save makes the folder', () async {
       final path = '${directory.path}/deep/and/deeper/now.json';
 
-      saveVersionedSettingsSync(filePath: path, version: 2, json: {'on': true});
+      await saveVersionedSettings(
+        filePath: path,
+        version: 2,
+        json: {'on': true},
+      );
 
       expect(jsonDecode(File(path).readAsStringSync()), {
         'version': 2,
@@ -166,17 +293,20 @@ void main() {
       });
     });
 
-    test('a synchronous save that cannot be written does not throw', () {
-      final blocker = File('${directory.path}/a-file')..writeAsStringSync('');
-
-      expect(
-        () => saveVersionedSettingsSync(
-          filePath: '${blocker.path}/inside.json',
-          version: 1,
-          json: const {},
-        ),
-        returnsNormally,
+    testWidgets('a save asked on a test\'s faked clock lands, and holds no '
+        'later one of its file — neither the one on its way nor the one that '
+        'waits behind it', (tester) async {
+      final path = '${directory.path}/faked.json';
+      Future<void> save(int value) => saveVersionedSettings(
+        filePath: path,
+        version: 1,
+        json: {'value': value},
       );
+      unawaited(save(1));
+      unawaited(save(2));
+      await tester.runAsync(() => patiently(save(3)));
+
+      expect((jsonDecode(File(path).readAsStringSync()) as Map)['value'], 3);
     });
   });
 }

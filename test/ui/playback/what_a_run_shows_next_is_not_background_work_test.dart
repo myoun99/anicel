@@ -39,7 +39,7 @@ final class _HeldPictures implements PlaybackPictures {
   );
 
   @override
-  void noteFailure(DemandedPicture picture) {}
+  void noteFailure(DemandedPicture picture, {Object? error}) {}
 
   @override
   Future<int> bytesToMake(DemandedPicture picture) async => 0;

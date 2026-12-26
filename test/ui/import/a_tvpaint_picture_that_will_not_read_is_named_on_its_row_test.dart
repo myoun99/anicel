@@ -5,6 +5,7 @@ import 'package:anicel/src/ui/session/tvpp_import_door.dart'
     show readTvppProject;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_memory_log_held.dart';
 import '../../helpers/temp_dir.dart';
 import '../../models/import/tvpp_test_builder.dart';
 
@@ -53,7 +54,12 @@ void main() {
     final read = await readTvppProject(tvppPath: path);
     final session = EditorSessionManager(initialProject: read!.project);
     addTearDown(session.dispose);
-    final warnings = await session.tvppDoor.bake(read);
+    final progress = <double>[];
+    // What the next launch says of a kill in it is one line, written first.
+    final warnings = await MemoryLogHeld().seenWaitedFor(
+      () => session.tvppDoor.bake(read, onProgress: progress.add),
+      begun: () => progress.isNotEmpty,
+    );
 
     final cut = session.repository.requireProject().tracks.single.cuts.single;
     final row = cut.layers.singleWhere((layer) => layer.name == 'B');

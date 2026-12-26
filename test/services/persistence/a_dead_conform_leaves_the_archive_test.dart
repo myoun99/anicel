@@ -21,6 +21,8 @@ import 'package:anicel/src/services/media/project_media_sources.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/project_lookup.dart'
+    show projectMediaCarries;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/whole_carry.dart';
@@ -373,14 +375,19 @@ void main() {
       final (:path, :audio) = await savedThenTorn();
 
       final found = projectConformSources(
-        project: createDefaultProject().copyWith(
-          mediaAssets: [
-            MediaAsset(
-              path: audio,
-              name: '대사',
-              carriedAs: (token: mediaCarryNamed(audio, 'c1'), modified: null),
-            ),
-          ],
+        carries: projectMediaCarries(
+          createDefaultProject().copyWith(
+            mediaAssets: [
+              MediaAsset(
+                path: audio,
+                name: '대사',
+                carriedAs: (
+                  token: mediaCarryNamed(audio, 'c1'),
+                  modified: null,
+                ),
+              ),
+            ],
+          ),
         ),
         conformBasePathFor: (_) => null,
         sounds: const {},
@@ -407,7 +414,7 @@ void main() {
       );
 
       expect(
-        session.projectFile.carriedConformFor(audio),
+        (await session.projectFile.soundBytesFor(audio)).conform,
         isNotNull,
         reason: 'the sound is not decoded again for want of reading',
       );

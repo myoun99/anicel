@@ -64,7 +64,7 @@ fn reads_past_every_edge_as_one_laid_out_by_hand<W: Spread>(kernel: &WayBlur<W>,
 
 #[test]
 fn a_far_blur_reads_past_every_edge_as_one_laid_out_by_hand() {
-    let way = |reach: u32| Way { sigma: f64::from(reach) / 3.0, reach };
+    let way = |reach: u32| Way { sigma: f64::from(reach) / 3.0, reach, less: 0.0 };
     reads_past_every_edge_as_one_laid_out_by_hand(&Gaussian::new(first_engine()), way(52), way(100));
 }
 
@@ -79,4 +79,24 @@ fn boxes_read_past_every_edge_as_ones_laid_out_by_hand() {
     // 12.2 pixels four times, and 49.5 twice.
     let (across, down) = (BoxWay { radius: 12 * PARTS + 13, times: 4 }, BoxWay { radius: 49 * PARTS + 32, times: 2 });
     reads_past_every_edge_as_one_laid_out_by_hand(&BoxBlur::new(first_engine()), across, down);
+}
+
+/// Whether a tap reads anything is selected by, not branched on: the tests
+/// above and the boxes' and the most's own go red only on an Adreno
+/// (way.wgsl's `way_reads`), which no CI runs, so the sources are read for
+/// the branch that lost pixels there.
+#[test]
+fn what_lies_past_the_edge_is_set_aside_with_no_branch() {
+    let body = |source: &'static str, name: &str| {
+        let from = &source[source.find(&format!("fn {name}(")).expect("the function")..];
+        &from[..from.find("\n}").expect("its end")]
+    };
+    let way = include_str!("way.wgsl");
+    for (source, name) in [(way, "way_reads"), (way, "way_tap"), (include_str!("extreme.wgsl"), "extreme_tap")] {
+        let body = body(source, name);
+        assert!(body.contains("way_reads(line"), "⛔premise: {name} asks what is read:\n{body}");
+        for branch in ["&&", "||", "if (!", "if (way_reads"] {
+            assert!(!body.contains(branch), "{name} branches by {branch}:\n{body}");
+        }
+    }
 }

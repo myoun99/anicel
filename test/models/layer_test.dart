@@ -10,6 +10,22 @@ import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 
 void main() {
+  test('a frame is found by its id — the first, were two to wear it — and '
+      'none by an id no frame wears', () {
+    final first = Frame(id: const FrameId('a'), duration: 1, name: 'first');
+    final layer = _layer().copyWith(
+      frames: [
+        first,
+        Frame(id: const FrameId('b'), duration: 1),
+        Frame(id: const FrameId('a'), duration: 1, name: 'second'),
+      ],
+      timeline: const {},
+    );
+    expect(layer.frameById(const FrameId('a')), same(layer.frames.first));
+    expect(layer.frameById(const FrameId('b')), same(layer.frames[1]));
+    expect(layer.frameById(const FrameId('c')), isNull);
+  });
+
   group('Layer.kind', () {
     test('defaults to animation kind', () {
       expect(_layer().kind, LayerKind.animation);

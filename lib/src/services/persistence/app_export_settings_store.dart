@@ -19,18 +19,18 @@ class AppExportSettingsStore {
 
   static const int version = 1;
 
-  // Sync dart:io on purpose (the settings JSON is tiny): async File futures
-  // stall under testWidgets' fake-async zone — the documented SAVE-1
-  // gotcha — and the export dialog reads/writes this store from widget
-  // code that widget tests drive directly.
+  // Read with sync dart:io on purpose (the settings JSON is tiny): async
+  // File futures stall under testWidgets' fake-async zone — the documented
+  // SAVE-1 gotcha — and the export dialog reads this store from widget code
+  // that widget tests drive directly.
   Future<AppExportSettings?> load() async => loadVersionedSettingsSync(
     filePath: filePath,
     version: version,
     fromJson: AppExportSettings.fromJson,
   );
 
-  Future<void> save(AppExportSettings settings) async =>
-      saveVersionedSettingsSync(
+  Future<void> save(AppExportSettings settings) =>
+      saveVersionedSettings(
         filePath: filePath,
         version: version,
         json: settings.toJson(),

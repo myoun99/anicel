@@ -82,6 +82,7 @@ Future<void> _pumpHost(
     session,
     surface: const Size(800, 600),
     pixelsPerFrame: 48,
+    sharedPill: true,
   );
 }
 
@@ -337,7 +338,6 @@ void main() {
                     session: session,
                     rail: TabRailWiring.of(session),
                     orientation: TimelineOrientation.horizontal,
-                    onOrientationChanged: (_) {},
                     pixelsPerFrame: 48,
                     onPixelsPerFrameChanged: (_) {},
                     rulerView: FrameRulerView.frames,
@@ -466,7 +466,6 @@ void main() {
                     session: session,
                     rail: TabRailWiring.of(session),
                     orientation: TimelineOrientation.horizontal,
-                    onOrientationChanged: (_) {},
                     pixelsPerFrame: 48,
                     onPixelsPerFrameChanged: (_) {},
                     rulerView: FrameRulerView.frames,
@@ -758,7 +757,6 @@ void main() {
                     session: session,
                     rail: TabRailWiring.of(session),
                     orientation: TimelineOrientation.horizontal,
-                    onOrientationChanged: (_) {},
                     pixelsPerFrame: 48,
                     onPixelsPerFrameChanged: (_) {},
                     rulerView: FrameRulerView.frames,

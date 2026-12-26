@@ -1,4 +1,5 @@
 import '../../models/cel_rekey.dart' show CelPictureMove;
+import '../../models/conte_group.dart' show contePanelsOf;
 import '../../models/cut_id.dart';
 import '../../models/exposure_memo.dart';
 import '../../models/layer.dart';
@@ -180,10 +181,7 @@ class ConteWords {
     if (cut == null || layer == null) {
       return null;
     }
-    final cells = storyboardCoverageCells(
-      timeline: layer.timeline,
-      cutDuration: cut.duration,
-    );
+    final cells = contePanelsOf(cut);
     if (cellIndex < 0 || cellIndex >= cells.length) {
       return null;
     }

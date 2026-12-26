@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import '../../helpers/conte_track_fixture.dart';
 import '../../helpers/home_page_probes.dart';
+import '../../helpers/shared_pill.dart';
 import '../flyout_test_helpers.dart' show readCommandEnabled;
 import '../storyboard_conte_row_probe.dart';
 
@@ -42,6 +43,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: conteTrackProject())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     await showStoryboardPanel(tester);
     return sessionOf(tester);
   }

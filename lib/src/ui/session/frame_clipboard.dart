@@ -83,7 +83,7 @@ class FrameClipboard implements BringsMedia {
     required ActiveCutControllers controllers,
     required RenderCaches renderCaches,
     required PixelEditing pixelEditing,
-    required MediaByteSource Function(String poolPath) mediaBytesOf,
+    required Future<MediaByteSource> Function(String poolPath) mediaBytesOf,
     required MediaStagingStore staging,
     required LaneVerbs laneVerbs,
     required Transitions transitions,
@@ -219,7 +219,7 @@ class FrameClipboard implements BringsMedia {
 
   /// Where this project keeps a medium's bytes — what a copy made HERE
   /// tells a paste into another project to read ([CopiedNames.bytesOf]).
-  final MediaByteSource Function(String poolPath) _mediaBytesOf;
+  final Future<MediaByteSource> Function(String poolPath) _mediaBytesOf;
 
   /// Where a paste from another project stages the media it carries in.
   final MediaStagingStore _staging;

@@ -91,9 +91,11 @@ pub(crate) const ISQRT_WGSL: &str = include_str!("isqrt.wgsl");
 pub(crate) const LUMA_WGSL: &str = include_str!("luma.wgsl");
 /// Signed 64- and 128-bit integers on u32 words.
 pub(crate) const WIDE_WGSL: &str = include_str!("wide.wgsl");
+/// Where R1 lands a pixel, alone — after [`WIDE_WGSL`].
+pub(crate) const RESAMPLE_PLACE_WGSL: &str = include_str!("resample_place.wgsl");
 /// R1, the integer resample — after [`WIDE_WGSL`]; its host defines
 /// `resample_texel`.
-pub(crate) const RESAMPLE_WGSL: &str = include_str!("resample.wgsl");
+pub(crate) const RESAMPLE_WGSL: &str = concat!(include_str!("resample_place.wgsl"), include_str!("resample.wgsl"));
 /// `tile_texel` and the tile's size — where a pixel sits in a tile: the
 /// export kernels' frame (`kernels/export/frame.wgsl`) and the composite's
 /// rows and output tiles.
@@ -440,6 +442,12 @@ pub(crate) fn storage_format(format: wgpu::TextureFormat) -> Option<&'static str
         wgpu::TextureFormat::Rgba8Unorm => Some("rgba8unorm"),
         _ => None,
     }
+}
+
+/// The token `named` is, as [`storage_format`] hands them out — none where
+/// it hands out no such one.
+pub(crate) fn stored_token(named: &str) -> Option<&'static str> {
+    ["bgra8unorm", "rgba8unorm"].into_iter().find(|&token| token == named)
 }
 
 /// The format `token` names ([`storage_format`]).

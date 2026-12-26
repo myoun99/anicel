@@ -15,13 +15,14 @@ import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/layer_rail_window.dart';
-import 'package:anicel/src/ui/playback/playback_transport_controls.dart';
 import 'package:anicel/src/ui/timeline/timeline_command_bar.dart';
 import 'package:anicel/src/ui/widgets/command_pill.dart' show CommandPill;
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart';
+
+import '../helpers/test_window.dart';
 
 /// The shrink-floor round (user, 2026-08-02).
 ///
@@ -85,7 +86,6 @@ void main() {
   }) => TimelineTabHost(
     session: session,
     orientation: orientation,
-    onOrientationChanged: (_) {},
     pixelsPerFrame: 24,
     onPixelsPerFrameChanged: (_) {},
     rulerView: FrameRulerView.frames,
@@ -164,20 +164,16 @@ void main() {
   group('the two bars are the same bar', () {
     testWidgets('⑫ the first pill starts the same distance in on both '
         'panels', (tester) async {
-      /// How far in the transport and the first pill stand.
-      Future<(double, double)> inset(
+      /// How far in the first pill stands.
+      Future<double> inset(
         Widget Function(EditorSessionManager session) build,
       ) async {
         await pumpAt(tester, build, height: 600);
         final bar = tester.getRect(find.byType(TimelineCommandBar));
-        // The cut pill is the first pill on either bar, after the transport
-        // (F-491). ↩️It was the first thing on the bar from F-463, and the
-        // first after the transport before that (F-111).
-        final transport = tester.getRect(
-          find.byType(PlaybackTransportControls),
-        );
-        final pill = tester.getRect(find.byType(CommandPill).first);
-        return (transport.left - bar.left, pill.left - transport.right);
+        // The cut pill is the first thing on either bar: the transport
+        // stands down the panel's left edge (I-228). ↩️It stood after the
+        // transport from F-491.
+        return tester.getRect(find.byType(CommandPill).first).left - bar.left;
       }
 
       final timelineInset = await inset(timeline);
@@ -189,14 +185,9 @@ void main() {
         reason: 'the storyboard paid the leading inset twice — its own row '
             'padded what the toolbar had already padded',
       );
-      // The bar's gap between its pieces, and its inset.
-      const gap = 8.0;
       expect(
         timelineInset,
-        (
-          TimelineCommandBar.padding.left,
-          gap + TimelineCommandBar.leadingInset,
-        ),
+        TimelineCommandBar.padding.left + TimelineCommandBar.leadingInset,
         reason: 'and the inset is the BAR\'s, so it is this number',
       );
     });
@@ -676,8 +667,7 @@ void main() {
       // not a claim on someone else's. Without this the splitter went
       // inert at a height the window could not show, and the user could
       // no longer drag their way back — worse than before the round.
-      await tester.binding.setSurfaceSize(const Size(1000, 320));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      openTestWindow(tester, const Size(1000, 320));
       await tester.pumpWidget(
         MaterialApp(theme: buildAppTheme(), home: const HomePage()),
       );

@@ -300,6 +300,70 @@ void main() {
       [for (final part in source.dialogue) (part.startFrame, part.printed)],
   ];
 
+  // A line is laid once and kept on its frame, for the book is laid at every
+  // write (card a-cut-hand-still-walks-every-cut-of-a-long-film).
+  test('a line laid before is laid anew where its block runs another length, '
+      'or the cuts divide it elsewhere', () {
+    final project = oneLine(
+      [cut('c1', [0]), cut('c2', [0])],
+      length: 24,
+      line: 'abcde',
+    );
+    // One laying is kept a line: the one a case could wrongly be given is
+    // the one laid just before it.
+    void lay() => expect(partsOf(project), [
+      [(0, 'A子「ab')],
+      [(0, 'cde」')],
+    ]);
+    lay();
+    final track = project.tracks.single;
+    Project edited(Track to) => project.copyWith(tracks: [to]);
+
+    final line = track.seLayers.single;
+    final shorter = edited(
+      track.copyWith(
+        seLayers: [
+          line.copyWith(
+            timeline: {
+              0: const TimelineExposure.drawing(FrameId('se-f'), length: 18),
+            },
+          ),
+        ],
+      ),
+    );
+    expect(
+      identical(
+        shorter.tracks.single.seLayers.single.frames.single,
+        line.frames.single,
+      ),
+      isTrue,
+      reason: 'fixture: the frame the line is kept on',
+    );
+    expect(partsOf(shorter), [
+      [(0, 'A子「abc')],
+      [(0, 'de」')],
+    ], reason: 'divided where it was, at 12, and shorter after it');
+
+    lay();
+    expect(
+      partsOf(
+        edited(
+          track.copyWith(
+            cuts: [
+              cut('c1', [0], duration: 18),
+              cut('c2', [0], duration: 6),
+            ],
+          ),
+        ),
+      ),
+      [
+        [(0, 'A子「abcd')],
+        [(0, 'e」')],
+      ],
+      reason: 'the last glyph has the second cut to itself, from its head',
+    );
+  });
+
   test('a gap between two cuts is no panel: the line closes before it and '
       'speaks again after it', () {
     // c → frame 12, in the six frames between the cuts: no panel writes it.

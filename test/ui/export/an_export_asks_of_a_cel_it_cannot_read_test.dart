@@ -20,10 +20,12 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/cel_looks.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/export/export_plan.dart';
+import 'package:anicel/src/ui/panel_pictures.dart';
 
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/cels_parked_cold.dart';
@@ -179,6 +181,154 @@ void main() {
       });
     });
   }
+
+  // Card the-export-preview-shows-a-frame-without-saying-a-picture-is-
+  // missing (검증/서피스 2026-12-26): the note was taken back as a file's
+  // frame began and the frame drawn a wait later, by when the canvas behind
+  // the window had noted the cel again — and the frame went without it,
+  // telling no one.
+  group('🚨while a screen notes the cel unreadable again whenever the note is '
+      'taken back,', () {
+    /// [cel] noted now, and again the moment its note goes.
+    void aScreenKeepsNoting(EditorSessionManager s, BrushFrameKey cel) {
+      final noted = s.renderCaches.layerFrameImageCache.unreadable;
+      void again() {
+        if (!noted.has(cel)) {
+          noted.note(cel);
+        }
+      }
+
+      noted.revision.addListener(again);
+      addTearDown(() => noted.revision.removeListener(again));
+      again();
+      expect(noted.has(cel), isTrue, reason: '⛔premise');
+    }
+
+    /// The red of the first pixel of [s]'s frame as a page prints it — or
+    /// as a panel shows it [onScreen].
+    Future<int> redPrinted(
+      EditorSessionManager s, {
+      bool onScreen = false,
+    }) async {
+      final image = await PanelPictures(
+        session: s,
+        leavingOut: onScreen ? null : const {},
+      ).render(s.requireActiveCut, 0, width: tileSide);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      return bytes!.getUint8(0);
+    }
+
+    for (final (name, red) in [
+      ('an export\'s frame', (EditorSessionManager s) => redOf(s, rendererOf(s))),
+      ('a page\'s panel', redPrinted),
+    ]) {
+      testWidgets('$name stops with why it does not read, and is made of it '
+          'once it does', (tester) async {
+        await tester.runAsync(() async {
+          final s = session();
+          addTearDown(s.dispose);
+          final file = keep(s, CelKeptIn.runsRoom);
+          final away = file.renameSync('${file.path}.away');
+          addTearDown(() {
+            if (away.existsSync()) {
+              away.renameSync(file.path);
+            }
+          });
+          aScreenKeepsNoting(s, celOf(s, over));
+
+          await expectLater(
+            red(s),
+            throwsA(
+              isA<CelUnreadableNow>().having(
+                (miss) => miss.cel,
+                'cel',
+                celOf(s, over),
+              ),
+            ),
+          );
+          away.renameSync(file.path);
+          expect(await red(s), 200);
+        });
+      });
+    }
+
+    testWidgets('a page\'s panel is not cut from the picture the canvas made '
+        'without it', (tester) async {
+      await tester.runAsync(() async {
+        final s = session();
+        addTearDown(s.dispose);
+        keep(s, CelKeptIn.runsRoom);
+        aScreenKeepsNoting(s, celOf(s, over));
+        final cut = s.requireActiveCut;
+        final pictures = s.playbackRig.framePictures;
+        final nodes = s.editingCanvas
+            .stackAt(cut: cut, frameIndex: 0, drawingLayerId: null)
+            .nodes;
+        final shown = panelFrame(cut, 0);
+        await pictures.makeShown(nodes, shown, shouldAbort: () => false);
+        expect(
+          pictures.store.holds(pictures.keyOfStack(nodes, shown)),
+          isTrue,
+          reason: '⛔premise: the canvas\'s, made without the cel',
+        );
+
+        expect(await redPrinted(s), 200);
+      });
+    });
+
+    testWidgets('a page\'s panel leaves the canvas no picture of its own, and '
+        'a panel on screen goes on without the cel', (tester) async {
+      await tester.runAsync(() async {
+        final s = session();
+        addTearDown(s.dispose);
+        keep(s, CelKeptIn.runsRoom);
+        aScreenKeepsNoting(s, celOf(s, over));
+        final cut = s.requireActiveCut;
+        final pictures = s.playbackRig.framePictures;
+        final nodes = s.editingCanvas
+            .stackAt(cut: cut, frameIndex: 0, drawingLayerId: null)
+            .nodes;
+
+        expect(await redPrinted(s), 200);
+        expect(
+          pictures.store.holds(pictures.keyOfStack(nodes, panelFrame(cut, 0))),
+          isFalse,
+          reason: 'one with the cel is not the canvas\'s, which is without',
+        );
+        expect(await redPrinted(s, onScreen: true), 40);
+      });
+    });
+
+    testWidgets('it is read off this thread for a file, ahead of the drawing '
+        'as every cel is, and not for a screen', (tester) async {
+      await tester.runAsync(() async {
+        final s = session();
+        addTearDown(s.dispose);
+        keep(s, CelKeptIn.runsRoom);
+        final cel = celOf(s, over);
+        aScreenKeepsNoting(s, cel);
+        final cut = s.requireActiveCut;
+        final shown = panelFrame(cut, 0);
+        final nodes = s.editingCanvas
+            .stackAt(cut: cut, frameIndex: 0, drawingLayerId: null)
+            .nodes;
+        for (final forAFile in [true, false]) {
+          final looks = CelLooks(
+            s.renderCaches.brushFrameStore,
+            forAFile: forAFile,
+          );
+          addTearDown(looks.letGo);
+          await s.playbackRig.framePictures.readInStack(
+            nodes,
+            shown,
+            looks: looks,
+          );
+          expect(looks.holds(cel, canvasSize: cut.canvasSize), forAFile);
+        }
+      });
+    });
+  });
 
   testWidgets('🚨a cel the run leaves out is drawn as one with nothing in it '
       '— and a picture made without it is not one made of it', (

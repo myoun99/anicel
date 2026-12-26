@@ -97,7 +97,7 @@ fn made_at(law: Moved, picture: impl Fn(i32, i32) -> u32, asked: &[(i32, i32)]) 
 
 /// A colour of its own for each pixel, and one alpha in seven: none is one
 /// of them.
-fn ink(x: i32, y: i32) -> u32 {
+pub(super) fn ink(x: i32, y: i32) -> u32 {
     let alpha = [255, 255, 128, 0, 200, 255, 17][((x / 5 + y / 3).rem_euclid(7)) as usize];
     if alpha == 0 { 0 } else { rgba((x * 7 & 255) as u32, (x * y & 255) as u32, (y * 5 & 255) as u32, alpha) }
 }

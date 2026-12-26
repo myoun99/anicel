@@ -124,14 +124,15 @@ fn of_two_records_of_one_stamp_the_newer_answers() {
 }
 
 #[test]
-fn the_ring_keeps_its_newest_512_and_forgets_the_rest() {
+fn the_ring_keeps_three_seconds_of_a_mouse_and_forgets_what_is_older_than_its_newest() {
+    const { assert!(RING >= 3 * 1000) };
     let mut ledger = empty();
     for micros in 0..=RING as i64 {
         ledger.record(force(micros, micros as f64 / 1000.0, MEASURED));
     }
-    assert_eq!(ledger.value(0), -1.0, "the 513th record took the first one's place");
+    assert_eq!(ledger.value(0), -1.0, "one past its room took the first one's place");
     assert_eq!(ledger.value(1), 0.001);
-    assert_eq!(ledger.value(512), 0.512);
+    assert_eq!(ledger.value(RING as i64), RING as f64 / 1000.0);
 }
 
 #[test]

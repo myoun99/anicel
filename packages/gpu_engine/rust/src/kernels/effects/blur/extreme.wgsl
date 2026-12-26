@@ -17,19 +17,17 @@
 // The straight pixel the pass reads at `p` along `line`: one that is clear
 // holds no colour, handed in.
 fn extreme_tap(line: i32, p: i32) -> vec4<u32> {
-  if (!way_reads(line, p)) {
-    return vec4<u32>(0u);
+  if ((way_.ends & 1u) == 0u) {
+    return way_tap(line, p);
   }
   let place = way_place(line, p);
-  if ((way_.ends & 1u) == 0u) {
-    return held_read(place.x, place.y);
-  }
   let pixel = held_straight(place.x, place.y);
-  return select(pixel, vec4<u32>(0u), pixel.w == 0u);
+  return select(vec4<u32>(0u), pixel, way_reads(line, p) & (pixel.w != 0u));
 }
 
 @compute @workgroup_size(8, 8, 1)
-fn extreme_run(@builtin(global_invocation_id) id: vec3<u32>) {
+fn extreme_run(@builtin(global_invocation_id) here: vec3<u32>) {
+  let id = held_id(here);
   let p = way_.first + i32(id.x);
   let line = way_.line_first + i32(id.y);
   if (p >= way_.end || line >= way_.line_end) {

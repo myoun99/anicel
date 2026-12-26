@@ -1,7 +1,6 @@
 import '../core/frozen_collections.dart';
 import 'camera_instruction.dart';
 import 'camera_moves.dart';
-import 'camera_work_marks.dart' show cameraKeyLabel;
 import 'cut.dart';
 import 'cut_edges.dart';
 import 'cut_id.dart';
@@ -9,7 +8,6 @@ import 'exposure_instruction.dart' show StrengthWords;
 import 'frame.dart'
     show DrawingHead, InbetweenMark, defaultUnnamedDrawingMark, drawingHeadOf;
 import 'frame_id.dart';
-import 'key_range_move.dart' show transformKeyAgreedNames;
 import 'layer.dart';
 import 'layer_id.dart';
 import 'layer_mark.dart';
@@ -1007,11 +1005,13 @@ class TimesheetDocument {
   /// camera moves along ([cameraMoves], I-73 ⑤) a line from its key to the
   /// next with its move's name — on the stretch's rows with their place in
   /// it, as an instruction column carries a span's name, to be written once
-  /// on its middle row (「타임시트 CAM 첫 칸에도 같은 이름」) — and once to a
-  /// move that runs on through a key ([cameraMovesWorded]), whose own row
-  /// stays the key's. The key that ends a stretch begins the next, so it
-  /// carries the next one. A key's row writes the key as every surface does
-  /// ([TimesheetCell.keyLabel]).
+  /// on its middle row (「타임시트 CAM 첫 칸에도 같은 이름」). The key that
+  /// ends a stretch begins the next, so it carries the next one. A key's row
+  /// writes the key as every surface does ([TimesheetCell.keyLabel]).
+  ///
+  /// 🗣️유저 2026-12-25 (card each-path-of-the-camera-says-its-own-word):
+  /// 「타임시트의 카메라란도 전처럼 궤도마다 T.U같은거 쓰는데」. ↩️Once to a
+  /// move that runs on through a key (2026-12-24, 「이어지면 한 줄로」).
   ///
   /// 🗣️유저 2026-12-01: 「카메라지시란에 6f랑 15f랑 선이 이어져있거든?
   /// 멈춘구간은 선 안긋도록」 · 「타임라인행도 끊도록 통일하자」 — a stretch
@@ -1025,12 +1025,12 @@ class TimesheetDocument {
     CameraInstructionDef? Function(String instructionId)? defById,
   }) {
     final cells = List<TimesheetCell>.filled(rowCount, TimesheetCell.blank);
-    final names = transformKeyAgreedNames(cut.camera.track);
-    for (final row in cut.camera.keyframes.keys) {
+    final keys = cameraKeyLabels(cut.camera.track);
+    for (final MapEntry(key: row, value: label) in keys.entries) {
       if (row < rowCount) {
         cells[row] = TimesheetCell(
           TimesheetCellKind.cameraKey,
-          keyLabel: cameraKeyLabel(names[row], row),
+          keyLabel: label,
         );
       }
     }
@@ -1039,11 +1039,8 @@ class TimesheetDocument {
         // Past the sheet's rows, its line is not on the sheet either.
         if (move.to < rowCount) move,
     ];
-    final worded = cameraMovesWorded(moves, cut.camera.track);
     for (final move in moves) {
-      final word = worded.contains(move)
-          ? cameraMoveWord(move, (id) => defById?.call(id))
-          : null;
+      final word = cameraMoveWord(move, (id) => defById?.call(id));
       for (var row = move.from; row < move.to; row += 1) {
         cells[row] = TimesheetCell(
           row == move.from ? cells[row].kind : TimesheetCellKind.cameraSpan,

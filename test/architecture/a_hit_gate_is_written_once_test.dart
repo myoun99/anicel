@@ -20,13 +20,14 @@ import '../helpers/source_ledger.dart';
 void main() {
   const home = 'lib/src/ui/input/hit_gate.dart';
   const ledger = {
-    // A bar's ground: a press between two of its controls is the nearer
-    // one's. It lets more through than its child's own boxes do, and shuts
-    // nothing out.
-    'lib/src/ui/input/press_strip.dart',
     // The playback view's actuation probe: it absorbs, and records where a
     // press landed — it lets nothing through to gate.
     'lib/src/ui/playback/playback_actuation_gate.dart',
+    // Holds a press for after the strokes a canvas under it holds: it asks
+    // what the press would reach, and takes it itself — the canvas's own go
+    // through, and what is no press is handed on. It admits nothing by
+    // where it lies.
+    'lib/src/ui/canvas/presses_elsewhere_go_after.dart',
     // The ink layer is hit where it paints: the clip it draws through
     // answers its hit test, as a clip's silhouette does.
     'lib/src/ui/sheet/sheet_ink_layer.dart',

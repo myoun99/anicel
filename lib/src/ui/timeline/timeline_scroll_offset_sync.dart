@@ -20,8 +20,22 @@ class TimelineScrollOffsetSync {
 
   double? _scheduled;
 
+  /// Whether the controller was moved since the layout asked for the pull.
+  bool _moved = false;
+
+  void _hearAMove() => _moved = true;
+
   /// Pulls [controller] to [effectiveOffset] after this frame, unless it is
-  /// already there or a pull to the same offset is already scheduled.
+  /// already there — the last offset asked for, where one frame's layouts
+  /// ask for several.
+  ///
+  /// ⛔A pull is of the place the layout saw: moved since, by who had it wait
+  /// for the frame's end as this does, the controller stands where that put
+  /// it. ↩️The zoom fit writes the axis' start there, and a pull asked for in
+  /// the same frame — the step had left the axis a hair past its shorter end
+  /// — took it back: 🔬the timeline of 1100 × 1000 scrolled to 900 stood at
+  /// 307.7 after a fit, the cut off its window (12-26). ⚠️What a layout puts
+  /// right itself tells no listener, and is no move.
   ///
   /// 🚨F-4 (유저 2026-08-31): 「왼쪽 최대치 넘어서 드래그하면 타임라인이
   /// 오른쪽으로 쭉 밀려서 왼쪽이랑 갭 발생하는 애니메이션이 존재해. 거기서 손
@@ -36,21 +50,26 @@ class TimelineScrollOffsetSync {
   /// What is left to pull is a position at rest that the content left out of
   /// range; a bounce comes home on its own.
   void synchronize(double effectiveOffset) {
-    if (!controller.hasClients ||
-        controller.offset == effectiveOffset ||
-        _scheduled == effectiveOffset) {
+    if (!controller.hasClients || controller.offset == effectiveOffset) {
       return;
     }
 
+    final asked = _scheduled != null;
     _scheduled = effectiveOffset;
+    if (asked) {
+      return;
+    }
+    _moved = false;
+    controller.addListener(_hearAMove);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!isMounted() || !controller.hasClients) {
-        _scheduled = null;
+      controller.removeListener(_hearAMove);
+      final pulledTo = _scheduled!;
+      _scheduled = null;
+      if (_moved || !isMounted() || !controller.hasClients) {
         return;
       }
 
       final position = controller.position;
-      _scheduled = null;
       // ⛔A pull never lands on a position a HAND or a BOUNCE has taken out
       // of range. `isScrollingNotifier` alone was not enough: between two
       // drag updates the position rests, reads "not scrolling", and this
@@ -65,7 +84,7 @@ class TimelineScrollOffsetSync {
           position.pixels > position.maxScrollExtent) {
         return;
       }
-      final targetOffset = effectiveOffset
+      final targetOffset = pulledTo
           .clamp(0.0, position.maxScrollExtent)
           .toDouble();
       if (controller.offset != targetOffset) {

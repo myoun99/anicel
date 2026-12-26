@@ -101,6 +101,8 @@ pub struct Stream {
     block: Vec<f32>,
     block_frames: usize,
     block_at: usize,
+    /// Frames of silence still to hand out before the sound.
+    late: i64,
     /// Frames still to pass before the sound: what the file says came first.
     lead: i64,
     /// Frames of the sound still to come, or -1: all the decoder hands back.
@@ -114,7 +116,9 @@ impl Stream {
     /// The sound of a container stored in `[offset, offset + length)` of
     /// `path` — as it is, or FRAMED (compressed in blocks) when `framed` —
     /// opened to be read on: interleaved float32 at its OWN rate, frame 0
-    /// its first (what the file says came before it is not counted).
+    /// its first (what the file says came before it is not counted) — or the
+    /// first of the silence before a sound its movie's pictures start ahead
+    /// of ([Start::late]).
     /// Resampling to the project rate is a separate step: it is a quality
     /// decision, and burying it here would make it invisible.
     ///
@@ -160,6 +164,7 @@ impl Stream {
             block,
             block_frames,
             block_at: 0,
+            late: start.late,
             lead: start.left_to_take(),
             left: start.keep,
             container: container.clone(),
@@ -196,7 +201,11 @@ impl Stream {
     /// the sound's end.
     pub fn pass(&mut self, mut out: Option<&mut [f32]>, frames: i64) -> i64 {
         let channels = self.channels as usize;
-        let mut passed = 0;
+        let mut passed = self.late.min(frames);
+        self.late -= passed;
+        if let Some(out) = out.as_deref_mut() {
+            out[..passed as usize * channels].fill(0.0);
+        }
         while passed < frames && self.left != 0 {
             if self.block_at == self.block_frames {
                 let got = self.decoder.next(&mut self.block);

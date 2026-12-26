@@ -23,6 +23,11 @@ typedef DigitalSheetCameraworkTrack = ({
 /// 전환도 쓴다」. ↩️The direction rows alone were written: a camera that
 /// moved, and an F.O, printed on paper and reached no file.
 ///
+/// 🗣️유저 2026-12-25 (「그렇게 하자」, to 「시트의 카메라란이 파일로 나간
+/// 것이라 구간마다」): the camera's moves are the timesheet's CAM column gone
+/// to a file, a move from each key to the next. ↩️Once to a move that runs on
+/// through a key (2026-12-24).
+///
 /// The camera has its track where it moves, the transitions where one is on
 /// the cut; a direction row has one whatever it says. [valuesOf] is what an
 /// event writes on its first frame — nothing of it, null — and [written] one
@@ -46,7 +51,7 @@ List<DigitalSheetCameraworkTrack> digitalSheetCameraworks(
   final camera = cut.layers.cameraLayer;
   final track = cut.camera.track;
   final moves = camera != null && camera.onTimesheet
-      ? cameraMovesRunTogether(cameraMoves(track), track)
+      ? cameraMoves(track)
       : const <CameraMove>[];
   return [
     if (moves.isNotEmpty)

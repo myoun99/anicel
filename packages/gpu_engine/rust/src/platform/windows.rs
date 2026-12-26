@@ -27,7 +27,8 @@ use windows::Win32::Graphics::Direct3D12::{
     D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_BUFFER, D3D12_RESOURCE_DIMENSION_TEXTURE2D,
     D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS,
     D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON,
-    D3D12_TEXTURE_LAYOUT_ROW_MAJOR, D3D12_TEXTURE_LAYOUT_UNKNOWN, ID3D12Device, ID3D12Resource,
+    D3D12_TEXTURE_LAYOUT_ROW_MAJOR, D3D12_TEXTURE_LAYOUT_UNKNOWN, ID3D12Device, ID3D12Fence,
+    ID3D12Resource,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_UNKNOWN,
@@ -167,6 +168,32 @@ pub fn create(
         )
     };
     Ok((texture, shared))
+}
+
+/// Where the GPU says it is through with a submission: wgpu's own fence, at
+/// the value that submission signals.
+#[derive(Clone)]
+pub(crate) struct Signal {
+    fence: ID3D12Fence,
+    value: u64,
+}
+
+impl Signal {
+    /// Stands till the GPU is through — or the device is gone, which ends
+    /// every wait for a fence of its.
+    pub(crate) fn waited_out(&self) {
+        // SAFETY: a fence held here; no event named, the call itself stands
+        // till the fence is there (MS docs, SetEventOnCompletion).
+        let _ = unsafe { self.fence.SetEventOnCompletion(self.value, HANDLE::default()) };
+    }
+}
+
+/// What the GPU signals once it is through with what `queue` submitted
+/// last.
+pub(crate) fn signalled(queue: &wgpu::Queue) -> Option<Signal> {
+    // SAFETY: the raw queue is only read.
+    let (fence, value) = unsafe { queue.as_hal::<Dx12>() }?.signalled()?;
+    Some(Signal { fence, value })
 }
 
 /// A buffer of `desc` that the GPU alone reads and writes — no map —, made
@@ -349,14 +376,12 @@ pub fn device_went_by(device: &wgpu::Device) -> u32 {
 /// hand but a thread's of the engine (`Engine::device`). A call into the
 /// runtime that waits on no GPU.
 pub fn asking_the_driver_of(device: &wgpu::Device) -> Option<super::DriverAsked> {
-    // SAFETY: only takes a hold of the device D3D12 made.
-    let device = unsafe { device.as_hal::<Dx12>() }?.raw_device().clone();
-    let asked = AskedAnywhere { device, _loaded: Loaded::d3d12()? };
+    let asked = AskedAnywhere::of(device)?;
     Some(Box::new(move || asked.removed()))
 }
 
-/// D3D12's device, as what any thread may ask whether it was removed —
-/// and D3D12 itself, held loaded for as long.
+/// D3D12's device, as what any thread may ask whether it was removed, or
+/// for a fence by its handle — and D3D12 itself, held loaded for as long.
 ///
 /// 🚨THE HOLD KEEPS D3D12 LOADED ([`Loaded`]). wgpu frees `d3d12.dll` as
 /// the last of its instance, adapter and device goes (wgpu-hal,
@@ -369,7 +394,7 @@ pub fn asking_the_driver_of(device: &wgpu::Device) -> Option<super::DriverAsked>
 /// order), and a wait handed over holds one past the engine
 /// (device.rs, `Told`). ⛔Not mended by the order an engine lets go in:
 /// every holder of a `Refusals` would have to keep that order.
-struct AskedAnywhere {
+pub(crate) struct AskedAnywhere {
     // ⚠️In this order: the device is let go of first, into a library
     // still loaded.
     device: ID3D12Device,
@@ -378,11 +403,26 @@ struct AskedAnywhere {
 
 // SAFETY: a D3D12 device is free-threaded — any of its methods may be
 // called from any thread at once (Microsoft Learn, "Multithreading and
-// Direct3D 12" — unlike D3D11's context), and this asks it one question;
+// Direct3D 12" — unlike D3D11's context), and this asks it two questions;
 // a library's count is the loader's, given back from whatever thread.
 unsafe impl Send for AskedAnywhere {}
 
 impl AskedAnywhere {
+    pub(crate) fn of(device: &wgpu::Device) -> Option<Self> {
+        // SAFETY: only takes a hold of the device D3D12 made.
+        let device = unsafe { device.as_hal::<Dx12>() }?.raw_device().clone();
+        Some(Self { device, _loaded: Loaded::d3d12()? })
+    }
+
+    /// The fence `handle` names, for whoever asks how far it is — to be let
+    /// go of before this ([`Self::_loaded`]). None where it names none.
+    pub(crate) fn fence_by(&self, handle: HANDLE) -> Option<ID3D12Fence> {
+        let mut fence = None;
+        // SAFETY: only opens a fence by a handle, refused where it is none.
+        let _refused = unsafe { self.device.OpenSharedHandle(handle, &mut fence) };
+        fence
+    }
+
     fn removed(&self) -> bool {
         // SAFETY: only asks the device why it was removed.
         unsafe { self.device.GetDeviceRemovedReason() }.is_err()
@@ -515,6 +555,11 @@ fn beside_engine() -> PathBuf {
 /// 🔬RTX 4080, `what_a_picture_made_at_the_canvas_costs`, two runs each —,
 /// and where that edge lies is each vendor's. Baked for each model, a
 /// device reads what it compiles today.
+///
+/// 🗣️유저 2026-12-25 (the-first-launch-of-a-build-waits-longer-and-longer):
+/// a build made by hand is laid here what its machine kept before it was
+/// made (tool/bake_dxil.sh, `here`; windows/CMakeLists.txt) — for that
+/// device's model alone, and with what its driver made of each pipeline.
 pub(crate) fn baked_beside_engine() -> Option<PathBuf> {
     media::beside::named("dxil")
 }
@@ -814,6 +859,25 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         assert_eq!(first_word(&next, &eight), 8);
     }
 
+    // A build made by hand is laid what its machine kept, what the driver
+    // made with it (`baked_beside_engine`): the first launch of one makes
+    // neither again.
+    #[test]
+    fn what_the_driver_made_is_handed_from_the_baked_folder_too() {
+        let turn = a_device_of_its_own();
+        let (made, empty) = (kept_in("bake_driver_made"), kept_in("bake_driver_empty"));
+        let _ = pipeline(&keeping(&turn, &made.path()), &[WRITES_SEVEN], "main");
+        let next = keeping(&turn, &empty.path());
+        // SAFETY: names only where the hal device reads what was baked.
+        unsafe { next.device().as_hal::<super::Dx12>() }
+            .expect("DX12")
+            .read_baked_shaders_from(Some(made.path().to_path_buf()));
+        let handed = pipeline(&next, &[WRITES_SEVEN], "main");
+        assert_eq!((found_baked(&next), pipelines_found(&next)), (1, 1), "DXC's and the driver's");
+        assert_eq!(first_word(&next, &handed), 7);
+        assert!(kept_files(&empty.path(), "pso").is_empty(), "and nothing was made to keep");
+    }
+
     /// The folder baked beside the test binary — the module here —, gone
     /// with the test, at its end or as it panics.
     struct BakedBeside(std::path::PathBuf);
@@ -886,10 +950,15 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let folder = kept.path();
         let named = folder.to_string_lossy().into_owned();
         // SAFETY: `named` holds its length.
-        unsafe { crate::platform::gpu_engine_keep_shaders_in(named.as_ptr(), named.len()) };
+        unsafe { crate::platform::gpu_engine_keep_shaders_in(named.as_ptr(), named.len(), 1) };
+        let remembered = crate::platform::passes_remembered_in();
+        // SAFETY: `named` holds its length.
+        unsafe { crate::platform::gpu_engine_keep_shaders_in(named.as_ptr(), named.len(), 0) };
+        assert_eq!(remembered.as_deref(), Some(&*folder), "and the passes asked for, where it says so");
+        assert_eq!(crate::platform::passes_remembered_in(), None, "and only there");
         let (first, next) = (turn.engine(), turn.engine());
         // SAFETY: a length of 0 reads nothing.
-        unsafe { crate::platform::gpu_engine_keep_shaders_in(std::ptr::null(), 0) };
+        unsafe { crate::platform::gpu_engine_keep_shaders_in(std::ptr::null(), 0, 0) };
         let _ = pipeline(&first, &[WRITES_SEVEN], "main");
         let handed = pipeline(&next, &[WRITES_SEVEN], "main");
         assert_eq!(found(&next), 1, "the next engine is handed it");

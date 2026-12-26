@@ -3,20 +3,14 @@ package com.myoun.anicel
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
-import android.content.ContentProvider
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.content.Context
-import android.database.Cursor
-import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelFileDescriptor
 import android.os.PersistableBundle
-import android.provider.OpenableColumns
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
@@ -138,72 +132,19 @@ class OsClipboardWire(private val context: Context, messenger: BinaryMessenger) 
     }
 }
 
-// The one picture this app has on the clipboard, for the app that pastes it:
-// Android hands a picture over as a document, and lets the pasting app read
-// the one it was handed (grantUriPermissions in the manifest).
-class CopiedPicture : ContentProvider() {
-    override fun onCreate() = true
-
-    override fun getType(uri: Uri) = "image/png"
-
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(fileOf(uri), ParcelFileDescriptor.MODE_READ_ONLY)
-
-    override fun query(
-        uri: Uri,
-        projection: Array<String>?,
-        selection: String?,
-        selectionArgs: Array<String>?,
-        sortOrder: String?,
-    ): Cursor {
-        val asked =
-            projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
-        val file = fileOf(uri)
-        return MatrixCursor(asked, 1).apply {
-            addRow(
-                asked.map {
-                    when (it) {
-                        OpenableColumns.DISPLAY_NAME -> "Anicel.png"
-                        OpenableColumns.SIZE -> file.length()
-                        else -> null
-                    }
-                },
-            )
-        }
-    }
-
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-
-    override fun update(
-        uri: Uri,
-        values: ContentValues?,
-        selection: String?,
-        selectionArgs: Array<String>?,
-    ) = 0
-
-    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?) = 0
-
-    // Its name alone: the folder is this class's to say.
-    private fun fileOf(uri: Uri) =
-        File(folderIn(requireNotNull(context)), File(uri.lastPathSegment ?: "").name)
-
-    companion object {
-        private fun folderIn(context: Context) = File(context.cacheDir, "copied_picture")
-
-        // Under a name of its own each time, so an app still reading the one
-        // before it never finds another picture there.
-        @Throws(IOException::class)
-        fun write(context: Context, png: ByteArray): Uri {
-            val folder = folderIn(context)
-            folder.mkdirs()
-            val file = File(folder, "${System.currentTimeMillis()}.png")
-            file.writeBytes(png)
-            folder.listFiles()?.filter { it != file }?.forEach { it.delete() }
-            return Uri.Builder()
-                .scheme(ContentResolver.SCHEME_CONTENT)
-                .authority("${context.packageName}.copied_picture")
-                .appendPath(file.name)
-                .build()
-        }
+// The one picture this app has on the clipboard, for the app that pastes it
+// (HandedFile).
+private object CopiedPicture {
+    // In a folder of its own each time, so an app still reading the one
+    // before it never finds another picture there.
+    @Throws(IOException::class)
+    fun write(context: Context, png: ByteArray): Uri {
+        val copies = File(context.cacheDir, "copied_picture")
+        val own = File(copies, "${System.currentTimeMillis()}")
+        own.mkdirs()
+        val file = File(own, "Anicel.png")
+        file.writeBytes(png)
+        copies.listFiles()?.filter { it != own }?.forEach { it.deleteRecursively() }
+        return HandedFile.uriOf(context, file)
     }
 }

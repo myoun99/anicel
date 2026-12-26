@@ -299,12 +299,12 @@ void main() {
         (
           'a cel that would not read',
           _a1Away,
-          () => AppText.strings.imIntoRowCell(_a.value, 1),
+          () => 'unread-cut-1 · ${_a.value} · a1 · 1',
         ),
         (
           'a block whose handwriting would not read',
           _a1sHandwritingAway,
-          () => 'unread-cut-1 ${AppText.strings.memoryItemSheetInk}',
+          () => '${AppText.strings.panelConte} · unread-cut-1 · a1 · 1',
         ),
       ]) {
         for (final lifted in [false, true]) {

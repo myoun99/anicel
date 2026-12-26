@@ -268,7 +268,7 @@ final Map<String, IconData> _icons = {
   // Panels (editor_top_strip.dart).
   EditorActionIds.toolRailOnRight: Icons.flip,
   EditorActionIds.regionOnTop: Icons.vertical_align_top,
-  EditorActionIds.brushValuesOnStrip: Icons.tune,
+  EditorActionIds.brushBar: Icons.tune,
   EditorActionIds.railToolsOnly: Icons.handyman_outlined,
   EditorActionIds.fullScreen: Icons.fullscreen,
   EditorActionIds.resetLayout: Icons.restart_alt,

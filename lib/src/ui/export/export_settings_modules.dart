@@ -1402,9 +1402,9 @@ class ExportFileNameModule extends StatelessWidget {
   }
 }
 
-/// Sequence numbering: `<base>_0001.<ext>` — the base empty until one is
-/// typed, and what the stills are called meanwhile behind it, as a lone
-/// file's name is ([ExportFileNameModule], F-404).
+/// Sequence numbering: `<base>_0001.<ext>` — the base the name typed for
+/// the sequence, as its film's is ([ExportFileNameModule], F-404), and what
+/// the stills are called meanwhile behind it.
 class ExportSequenceNamingModule extends StatelessWidget {
   const ExportSequenceNamingModule({
     super.key,
@@ -1412,6 +1412,7 @@ class ExportSequenceNamingModule extends StatelessWidget {
     required this.ghost,
     required this.enabled,
     required this.onChanged,
+    required this.onNamed,
     required this.baseNameController,
   });
 
@@ -1421,6 +1422,9 @@ class ExportSequenceNamingModule extends StatelessWidget {
   final String ghost;
   final bool enabled;
   final ValueChanged<ExportSequenceNaming> onChanged;
+
+  /// The name was typed on: what shows it elsewhere reads it again.
+  final VoidCallback onNamed;
   final TextEditingController baseNameController;
 
   @override
@@ -1435,8 +1439,7 @@ class ExportSequenceNamingModule extends StatelessWidget {
             controller: baseNameController,
             enabled: enabled,
             hint: ghost,
-            onChanged: (value) =>
-                onChanged(naming.copyWith(baseName: value.trim())),
+            onChanged: (_) => onNamed(),
           ),
         ),
         const SizedBox(width: 8),

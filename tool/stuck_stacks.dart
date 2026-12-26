@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'process_tree.dart';
+import 'test_results.dart';
 
 /// 🚨WHERE A STOPPED BATCH STOOD, SAID BEFORE IT IS CUT.
 ///
@@ -21,7 +22,9 @@ import 'process_tree.dart';
 /// writes from outside the process (test/helpers/native_call_watch_dump.dart
 /// — the same code, not a second dumper), in build/native_call_watch, which
 /// the Windows shards keep from a red run. A platform without its tool says
-/// so by name and the cut goes on.
+/// so by name and the cut goes on. ⚠️A tester that has ENDED and will not go
+/// has no threads left to take: the dumper opens it and writes nothing
+/// (main PC, 2026-12-26).
 ///
 /// ⚠️NOT THE DART STACK: these are the native threads. Dart code the JIT
 /// compiled shows as frames without names; what the UI thread waits in,
@@ -139,13 +142,34 @@ Future<void> sayWhereTestersStand(
         if (line.trim().isNotEmpty) say('  $line');
       }
       if (code == -1) say('  given up after ${kStackPatience.inMinutes} min');
-      if (os == 'windows' && code == 0) {
-        say('  (the minidump: ${command.arguments.last})');
-      }
+      if (os == 'windows') say('  (${dumpSaid(command.arguments.last)})');
     } on Object catch (error) {
       say('  not taken: $error');
     }
   }
+}
+
+/// What is said of the minidump asked for at [path]: where it is, or that
+/// none came — by the file, whatever the dumper answered.
+String dumpSaid(String path) => File(path).existsSync()
+    ? 'the minidump: $path'
+    : 'no minidump came of it';
+
+/// The `dart` of the Flutter SDK [environment] reaches ([flutterRootsIn]),
+/// or null when it reaches none.
+///
+/// 🚨NOT `Platform.resolvedExecutable`: that is the program running, and
+/// `tool/run.sh` runs these tools as exes of their own. ↩️Till 2026-12-26 it
+/// was asked, and a batch cut on Windows started `affected_tests` itself
+/// where the dumper should have run: 「nothing has changed against
+/// master」, exit 0, and a minidump told of that nobody had written.
+String? sdkDart(Map<String, String> environment) {
+  final name = Platform.isWindows ? 'dart.exe' : 'dart';
+  for (final root in flutterRootsIn(environment)) {
+    final dart = File('$root/bin/cache/dart-sdk/bin/$name');
+    if (dart.existsSync()) return dart.path;
+  }
+  return null;
 }
 
 /// The tools [stackCommand] asks for, found on this machine — and gdb put
@@ -177,7 +201,7 @@ Future<Map<String, String>> _toolsFor(String os) async {
       final lldb = await where('lldb');
       if (lldb != null) tools['lldb'] = lldb;
     case 'windows':
-      tools['dart'] = Platform.resolvedExecutable;
+      if (sdkDart(Platform.environment) case final dart?) tools['dart'] = dart;
   }
   return tools;
 }

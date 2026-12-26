@@ -15,6 +15,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/project_repository.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/playback/transport_column.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineRowPaperExtent;
@@ -88,7 +89,8 @@ Future<void> _open(
   WidgetTester tester,
   Project project, {
   void Function(ProjectRepository repository)? onRepositoryCreated,
-  Size surface = const Size(640, 320),
+  // The frames are as wide as they were before the transport's column.
+  Size surface = const Size(640 + TransportColumn.width, 320),
 }) async {
   final session = await pumpTimelineHost(tester, project, surface: surface);
   onRepositoryCreated?.call(session.repository);

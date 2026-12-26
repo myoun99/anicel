@@ -7,7 +7,8 @@ import 'package:gpu_engine/gpu_engine.dart'
 import '../../models/brush_frame_key.dart';
 import '../../models/camera_path_settings.dart';
 import '../../models/camera_pose.dart';
-import '../../models/camera_work_marks.dart' show CameraMarkSizes;
+import '../../models/camera_work_marks.dart'
+    show CameraMarksPrinted, cameraMarksAsTheyAre;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/cel_number_letters.dart' show celNumberWriting;
@@ -41,7 +42,6 @@ import '../../models/track_id.dart';
 import '../../models/track_matte_resolve.dart' show trackMatteOf;
 import '../../models/composite_tree.dart';
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
-import '../../services/cel_content_notes.dart' show UnreadableCels;
 import '../../services/cel_looks.dart';
 import '../../services/cel_numbered_row.dart';
 import '../../services/cut_frame_composite_plan.dart';
@@ -106,11 +106,9 @@ import '../text/app_strings.dart';
 const ui.Color exportFrameGround = ui.Color(0xFFFFFFFF);
 
 /// [nodes] as a file writes them: without the rows of the cels it leaves
-/// out ([leaveOut]), and each other cel to be read as it is now — one a
-/// read noted unreadable ([noted]) is read again, and stops the frame where
-/// it still would not read, as it stopped the one that noted it. ⛔Not left
-/// out by the note: a screen skips such a cel till its content changes
-/// (유저 2026-10-16), a file does not go without it unasked
+/// out ([leaveOut]). Every other cel is read as it is now, noted unreadable
+/// by a screen or not, by who looks for the file ([CelLooks.forAFile]): a
+/// file does not go without one unasked
 /// (an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1).
 ///
 /// ⛔ONE for every writer of a frame: a run's frames
@@ -120,18 +118,9 @@ const ui.Color exportFrameGround = ui.Color(0xFFFFFFFF);
 List<CompositeNode<CanvasStackRow>> celsAsWritten(
   List<CompositeNode<CanvasStackRow>> nodes, {
   required Set<BrushFrameKey> leaveOut,
-  required UnreadableCels noted,
-}) {
-  final written = leaveOut.isEmpty
-      ? nodes
-      : stackOfDrawnCels(nodes, drawn: (cel) => !leaveOut.contains(cel));
-  for (final cel in stackedCelsOf(written)) {
-    if (noted.has(cel)) {
-      noted.clear(cel);
-    }
-  }
-  return written;
-}
+}) => leaveOut.isEmpty
+    ? nodes
+    : stackOfDrawnCels(nodes, drawn: (cel) => !leaveOut.contains(cel));
 
 /// A frame on the engine, for its taker to free, and the canvas rect it is
 /// a picture of, a pixel a pixel ([ExportFrameRenderer.frameOver]).
@@ -286,7 +275,7 @@ class ExportFrameRenderer {
   /// adds to as the person answers; read here, never written. Every other
   /// cel of a frame is read, and one whose bytes would not read this
   /// moment stops the frame with why ([CelUnreadableNow]) — noted
-  /// unreadable by a screen or not ([celsAsWritten]).
+  /// unreadable by a screen or not ([CelLooks.forAFile]).
   ///
   /// 🗣️an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1
   /// (유저 2026-12-16): 「투명하게 공개하고 선택지 주는게 중요… 해당 상황
@@ -357,6 +346,7 @@ class ExportFrameRenderer {
   /// for the row, and the store is left as it stood.
   late final CelLooks _looks = CelLooks(
     session.renderCaches.brushFrameStore,
+    forAFile: true,
   );
 
   /// How many cels this renderer has read from the store (test hook) — a
@@ -373,7 +363,8 @@ class ExportFrameRenderer {
   ///
   /// ⚠️Once per frame a caller asked for — a transition's two cuts are one
   /// frame, and the cut picture inside a video frame starts none
-  /// ([_cutPicture]).
+  /// ([_cutPicture]), nor does what goes out in a refused one's place
+  /// ([bareFilmFrame]).
   void _startFrame() {
     _pictures.orNull?.nextFrame();
     _drawn.orNull?.nextFrame();
@@ -917,9 +908,7 @@ class ExportFrameRenderer {
     final (:from, :to) = settings.framesShownAt(task.frameIndex);
     return _cameraPathOver(
       task.cut,
-      CameraPathOverlay.sizesOnTheCanvas(
-        _poseAt(task),
-      ).withWordsOf(CameraPathOverlay.sizesOnTheCanvas(view.pose)),
+      (lines: _poseAt(task).scale, words: view.pose.scale),
       from: from,
       to: to,
     );
@@ -1327,11 +1316,7 @@ class ExportFrameRenderer {
   /// [nodes] as this run's files write them ([celsAsWritten]).
   List<CompositeNode<CanvasStackRow>> _asWritten(
     List<CompositeNode<CanvasStackRow>> nodes,
-  ) => celsAsWritten(
-    nodes,
-    leaveOut: leaveOut,
-    noted: session.renderCaches.layerFrameImageCache.unreadable,
-  );
+  ) => celsAsWritten(nodes, leaveOut: leaveOut);
 
   /// What a render of [cut] at [frameIndex] looks through in [mode]: its
   /// camera there, or the whole canvas — a camera standing square over all
@@ -1452,7 +1437,7 @@ class ExportFrameRenderer {
   /// row's [trackEffects], its SE rows' name tags over it [withItsNames]
   /// ([_shotTagsOf]), on [ground] with [paper] laid with its rows ([_shot])
   /// — held ([_pictures]) under the keys the engine keeps its pictures by
-  /// ([FramePictures.keyOfStack]) — the tags' with where their shot lies —,
+  /// ([FramePictures.keyOfLooks]) — the tags' with where their shot lies —,
   /// the ground, and [route]: whatever of the shot those keys do not say —
   /// which of the renders it is, the view it is drawn through and its size.
   /// The renderer's own: nobody it is handed to disposes it.
@@ -1475,15 +1460,20 @@ class ExportFrameRenderer {
     final on = ground ?? this.ground;
     final page = _pageOf(cut, on, paper);
     final pictures = session.playbackRig.framePictures;
-    final key = pictures.keyOfStack(
+    final key = pictures.keyOfLooks(
       nodes,
       _frameOn(cut, task.frameIndex, page),
+      _looks,
       page: page,
     );
     final named = switch (tags) {
       null => null,
       (of: _, :final nodes, :final shot) => (
-        pictures.keyOfStack(nodes, nameTagsPictureOf(cut, task.frameIndex)),
+        pictures.keyOfLooks(
+          nodes,
+          nameTagsPictureOf(cut, task.frameIndex),
+          _looks,
+        ),
         shot,
       ),
     };
@@ -1679,6 +1669,30 @@ class ExportFrameRenderer {
     };
   }
 
+  /// The frame [filmFrame] makes of [task], with nothing of its cuts on it:
+  /// the ground alone, as in a gap — what a film shows in the place of a
+  /// frame the graphics device refused (`RefusedFramesOfARun`). ⛔Never one
+  /// frame fewer: the film would run short, and its sound ahead of it.
+  Future<GpuShown> bareFilmFrame(
+    ExportFrameTask task,
+    ExportSizeMode mode, {
+    required bool preserveAlpha,
+  }) => _gapFrame(
+    switch (mode) {
+      ExportSizeMode.camera => session.camera.cameraFrameSize,
+      ExportSizeMode.canvas => task.cut.canvasSize,
+    },
+    _backdropGround(preserveAlpha: preserveAlpha),
+  );
+
+  Future<GpuShown> _gapFrame(CanvasSize size, ui.Color? ground) =>
+      _frameOf<_GapFrame>(
+        (size: size, ground: ground),
+        width: size.width,
+        height: size.height,
+        lay: _layGapFrame,
+      );
+
   /// The CANVAS-size video frame of [task] ([renderVideoFrame]): the
   /// backdrop in a gap, a transition's cuts mixed in their shared space, or
   /// the cut's own picture under its one-sided screens.
@@ -1693,13 +1707,7 @@ class ExportFrameRenderer {
       // A leading-gap frame: nothing plays — the BACKDROP (R3b), exactly
       // what playback shows in the gap. Opaque codecs bake the floor; an
       // alpha master keeps the gap transparent.
-      final size = outputSize ?? task.cut.canvasSize;
-      return _frameOf<_GapFrame>(
-        (size: size, ground: ground),
-        width: size.width,
-        height: size.height,
-        lay: _layGapFrame,
-      );
+      return _gapFrame(outputSize ?? task.cut.canvasSize, ground);
     }
     if (shared != null) {
       return _canvasSpaceTransitionFrame(
@@ -2475,7 +2483,7 @@ class ExportFrameRenderer {
       ? _cameraPathOver(
           task.listedCut,
           // The file is the view's frame at full size.
-          CameraPathOverlay.sizesOnTheCanvas(view.pose),
+          (lines: view.pose.scale, words: view.pose.scale),
         )
       : null;
 
@@ -2487,10 +2495,7 @@ class ExportFrameRenderer {
   /// is asked ([_heldShot]).
   Future<GpuShown>? cameraPathOf(Cut cut) {
     final view = cameraViewOver(cut.canvasSize.canvasRect);
-    final pass = _cameraPathOver(
-      cut,
-      CameraPathOverlay.sizesOnTheCanvas(view.pose),
-    );
+    final pass = _cameraPathOver(cut, cameraMarksAsTheyAre);
     if (pass == null) {
       return null;
     }
@@ -2508,16 +2513,17 @@ class ExportFrameRenderer {
     );
   }
 
-  /// [cut]'s camera path at [sizes], in canvas pixels — its frames [from]
-  /// to [to] where a surface keeps to some — null where the camera moves
-  /// nothing ([CameraPath.of]).
+  /// [cut]'s camera path at the canvas's sizes ([CameraPathOverlay.sizes]),
+  /// as many times over as they are [printed], in canvas pixels — its frames
+  /// [from] to [to] where a surface keeps to some — null where the camera
+  /// moves nothing ([CameraPath.of]).
   CameraOverlayPass? _cameraPathOver(
     Cut cut,
-    CameraMarkSizes sizes, {
+    CameraMarksPrinted printed, {
     int? from,
     int? to,
   }) {
-    final path = CameraPath.of(cut, session.camera.cameraFrameSize);
+    final path = _cameraPathOf(cut);
     if (path == null) {
       return null;
     }
@@ -2526,7 +2532,8 @@ class ExportFrameRenderer {
       cameraPathMarks(
         path,
         place: (point) => point,
-        sizes: sizes,
+        sizes: CameraPathOverlay.sizes,
+        printed: printed,
         layer: SheetPaintLayer.picture,
         defById: session.camera.cameraInstructionSet.defById,
         from: from,
@@ -2535,6 +2542,24 @@ class ExportFrameRenderer {
       ).toList(),
     );
   }
+
+  /// [cut]'s camera path — one for all the frames of a run, so that what it
+  /// has read of its camera and where it has its words are read once.
+  CameraPath? _cameraPathOf(Cut cut) {
+    final frameSize = session.camera.cameraFrameSize;
+    if (_path case (
+      cut: final keptCut,
+      frameSize: final keptSize,
+      :final path,
+    ) when identical(keptCut, cut) && keptSize == frameSize) {
+      return path;
+    }
+    final path = CameraPath.of(cut, frameSize);
+    _path = (cut: cut, frameSize: frameSize, path: path);
+    return path;
+  }
+
+  ({Cut cut, CanvasSize frameSize, CameraPath? path})? _path;
 
   /// [marks], placed on [cut]'s canvas, as the sheets print theirs.
   CameraOverlayPass _marksOver(Cut cut, List<SheetMark> marks) {

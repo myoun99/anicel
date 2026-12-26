@@ -369,6 +369,22 @@ class ContePlacedCell {
     metrics.bodyRight,
     metrics.rowTop(rowOnPage + rowSpan),
   );
+
+  /// The two ends of its [rowBandRect]: the CUT column and the TIME column
+  /// beside the rows the cell claims — its part of the boxes its cut merges
+  /// there ([ContePlacedCutBand]).
+  ({Rect cut, Rect time}) rowEnds(ConteSheetMetrics metrics) {
+    final band = rowBandRect(metrics);
+    return (
+      cut: Rect.fromLTRB(
+        band.left,
+        band.top,
+        metrics.cutColumnRight,
+        band.bottom,
+      ),
+      time: Rect.fromLTRB(metrics.timeLeft, band.top, band.right, band.bottom),
+    );
+  }
 }
 
 /// The most rows a cell's picture takes, however far its camera travels

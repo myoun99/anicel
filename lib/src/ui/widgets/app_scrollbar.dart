@@ -32,10 +32,15 @@ class AppScrollbarLaneScope extends InheritedWidget {
   const AppScrollbarLaneScope({
     super.key,
     required this.lane,
+    this.press = AppScrollbarLanePress.jumpToPointer,
     required super.child,
   });
 
   final double lane;
+
+  /// What a press beside the thumb does on the bar laid over an overflowing
+  /// scrollable — the one kind here with something under its lane.
+  final AppScrollbarLanePress press;
 
   static double of(BuildContext context) =>
       context
@@ -43,9 +48,15 @@ class AppScrollbarLaneScope extends InheritedWidget {
           ?.lane ??
       AppScrollbarLane.thin;
 
+  static AppScrollbarLanePress pressOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AppScrollbarLaneScope>()
+          ?.press ??
+      AppScrollbarLanePress.jumpToPointer;
+
   @override
   bool updateShouldNotify(AppScrollbarLaneScope oldWidget) =>
-      lane != oldWidget.lane;
+      lane != oldWidget.lane || press != oldWidget.press;
 }
 
 /// How a press on the lane (outside the thumb) behaves.
@@ -57,6 +68,10 @@ enum AppScrollbarLanePress {
   /// The whole lane is a relative drag surface: the thumb moves 1:1 with
   /// the pointer no matter where the press lands (canvas panbars).
   relativeDrag,
+
+  /// The thumb alone takes a press: the lane is laid over controls, and what
+  /// lands beside the thumb is theirs (a command bar's pills).
+  thumbAlone,
 }
 
 /// What a lane shows while its content fits — nothing to scroll.
@@ -295,8 +310,12 @@ class _AppScrollbarState extends State<AppScrollbar>
         // the slop, and a pull whose first step went across the bar's axis
         // (a horizontal panbar inside the vertical strip of panels) gave
         // the strip the drag instead: the strip scrolled, the thumb did not.
+        final takes = widget.lanePress == AppScrollbarLanePress.thumbAlone
+            ? HitTestBehavior.deferToChild
+            : HitTestBehavior.opaque;
         final lane = OwningAxisGrip(
           axis: widget.axis,
+          behavior: takes,
           configure: (recognizer) {
             recognizer.onStart = (details) =>
                 _dragStart(_axisPosition(details.localPosition), geometry);
@@ -306,6 +325,7 @@ class _AppScrollbarState extends State<AppScrollbar>
             recognizer.onCancel = _dragEnd;
           },
           child: MouseRegion(
+            hitTestBehavior: takes,
             onEnter: (_) => _setHovered(true),
             onExit: (_) => _setHovered(false),
             child: LiveSheet(
@@ -510,9 +530,18 @@ class _AppControllerScrollbarState extends State<AppControllerScrollbar> {
     return (
       viewport: position.viewportDimension,
       content: position.viewportDimension + position.maxScrollExtent,
-      offset: position.pixels,
+      offset: _fromTheLanesStart(position, position.pixels),
     );
   }
+
+  /// How far [offset] of [position]'s stands from the end its lane starts at
+  /// — and back: a reversed scroller counts from the far end, and its thumb
+  /// stands where what it shows does. ↩️The command bar's zoom, the app's one
+  /// reversed scroller, showed its end with the thumb at the lane's start.
+  static double _fromTheLanesStart(ScrollPosition position, double offset) =>
+      axisDirectionIsReversed(position.axisDirection)
+      ? position.maxScrollExtent - offset
+      : offset;
 
   /// Looks once more after the frame has laid out, and rebuilds only if what
   /// was drawn is no longer true. Costs one callback and three comparisons
@@ -607,7 +636,10 @@ class _AppControllerScrollbarState extends State<AppControllerScrollbar> {
       return;
     }
     widget.controller.jumpTo(
-      offset.clamp(0.0, position.maxScrollExtent).toDouble(),
+      _fromTheLanesStart(
+        position,
+        offset.clamp(0.0, position.maxScrollExtent).toDouble(),
+      ),
     );
   }
 }

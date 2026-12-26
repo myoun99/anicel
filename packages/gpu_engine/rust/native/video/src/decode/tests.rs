@@ -41,6 +41,25 @@ fn a_rate_is_an_exact_fraction() {
     assert_eq!(rate_to_fraction(f64::NAN), (24, 1));
 }
 
+// 🔬Each as Android's extractor stamped twenty-four pictures laid that way
+// (emulator, API 37, 2026-12-25) — here in frames, not µs.
+#[test]
+fn a_movie_runs_as_its_pictures_are_stamped() {
+    // B-frames: the last stored is not the last shown.
+    let tail = |latest: i64, stored_last| Tail { end: latest.saturating_add(1), stored_last };
+    assert_eq!(runs_for(0, tail(23, 22), None, Some(24)), 24, "a list that takes the first's lateness off");
+    assert_eq!(runs_for(0, tail(23, 22), None, None), 24, "nothing said but the stamps");
+    assert_eq!(runs_for(2, tail(25, 24), None, None), 24, "pictures two frames in, and no list");
+    assert_eq!(runs_for(0, tail(19, 18), None, Some(20)), 20, "a list that starts four pictures in");
+    assert_eq!(runs_for(0, tail(23, 22), None, Some(12)), 12, "a list that ends before the pictures do");
+    assert_eq!(runs_for(0, tail(23, 22), None, Some(48)), 24, "a list longer than pictures none of which is held");
+    assert_eq!(runs_for(0, tail(23, 23), Some(24), None), 47, "the last held, and no list");
+    assert_eq!(runs_for(0, tail(23, 20), Some(3), None), 24, "one before it held, and no further than it");
+    assert_eq!(runs_for(0, tail(23, 22), Some(18), Some(47)), 47, "the one shown last held, as the list says");
+    // ⚠️What a container may claim does not overflow into an abort.
+    assert_eq!(runs_for(i64::MIN, tail(i64::MAX, i64::MIN), Some(-1), None), i64::MAX, "absurd stamps saturate");
+}
+
 #[test]
 fn a_movie_counts_to_the_nearest_frame_and_at_least_one() {
     assert_eq!(frame_count_for((2_000_000, 1_000_000), (24, 1)), 48, "two seconds at 24");

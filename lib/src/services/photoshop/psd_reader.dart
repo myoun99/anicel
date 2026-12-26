@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../abr/photoshop_descriptor.dart';
 import 'photoshop_byte_reader.dart';
+import 'psd_layer_picture.dart';
 import 'psd_pixels.dart';
 import '../../core/byte_needle.dart';
 import '../../models/import/import_warning.dart';
@@ -109,7 +110,7 @@ class PsdLayer {
   final PsdLayerRole role;
 
   /// Its picture, [width]×[height], as the file holds it — planes, and the
-  /// mask that is on, baked into alpha as it is packed. Null when the
+  /// mask that is on, baked into alpha as it is unpacked. Null when the
   /// record has no picture (an empty layer, a group row, an adjustment).
   /// ↩️Straight RGBA8, packed whole as the layer was read, till 2026-11-16
   /// (card psd-planes-pack-on-the-engine): an import cuts it into tiles a
@@ -260,6 +261,16 @@ PsdDocument readPsdDocument(
     );
   }
 
+  if (channelCount > colorMode.colorPlaneCount + 1) {
+    // Said by the header, whichever reading the caller wants.
+    warnings.add(
+      const ImportWarning(
+        'psdExtraChannels',
+        'Extra document channels ignored.',
+      ),
+    );
+  }
+
   // Colour mode data — the palette lives here and nothing else we want.
   final colorDataLength = reader.readUint32();
   Uint8List? palette;
@@ -267,6 +278,9 @@ PsdDocument readPsdDocument(
     palette = Uint8List.fromList(reader.readBytes(colorDataLength));
   } else {
     reader.skip(colorDataLength);
+  }
+  if (psdModeWarning(colorMode, palette: palette) case final said?) {
+    warnings.add(said);
   }
 
   // Image resources — thumbnails, guides, print settings. None of it ours.
@@ -287,10 +301,7 @@ PsdDocument readPsdDocument(
         layers = _readLayers(
           reader,
           count: count,
-          psb: psb,
-          depth: depth,
-          colorMode: colorMode,
-          palette: palette,
+          samples: (mode: colorMode, depth: depth, psb: psb, palette: palette),
           warnings: warnings,
         );
       }
@@ -398,30 +409,17 @@ class _MaskRecord {
 List<PsdLayer> _readLayers(
   PhotoshopByteReader reader, {
   required int count,
-  required bool psb,
-  required int depth,
-  required PsdColorMode colorMode,
-  required Uint8List? palette,
+  required PsdSamples samples,
   required List<ImportWarning> warnings,
 }) {
   final records = <_LayerRecord>[
-    for (var i = 0; i < count; i += 1) _readLayerRecord(reader, psb: psb),
+    for (var i = 0; i < count; i += 1)
+      _readLayerRecord(reader, psb: samples.psb),
   ];
-  final layers = <PsdLayer>[];
-  for (final record in records) {
-    layers.add(
-      _readLayerPixels(
-        reader,
-        record: record,
-        psb: psb,
-        depth: depth,
-        colorMode: colorMode,
-        palette: palette,
-        warnings: warnings,
-      ),
-    );
-  }
-  return layers;
+  return [
+    for (final record in records)
+      _layerOf(reader, record, samples: samples, warnings: warnings),
+  ];
 }
 
 _LayerRecord _readLayerRecord(
@@ -573,21 +571,19 @@ bool _effectsSwitchedOn(PhotoshopByteReader reader) {
   }
 }
 
-PsdLayer _readLayerPixels(
-  PhotoshopByteReader reader, {
-  required _LayerRecord record,
-  required bool psb,
-  required int depth,
-  required PsdColorMode colorMode,
-  required Uint8List? palette,
+/// [record]'s layer, its channels next in [reader] — walked past, each
+/// where it lies, and unpacked as the layer's picture is cut
+/// ([PsdLayerPicture]).
+PsdLayer _layerOf(
+  PhotoshopByteReader reader,
+  _LayerRecord record, {
+  required PsdSamples samples,
   required List<ImportWarning> warnings,
 }) {
-  final colorPlanes = <int, Uint8List>{};
-  Uint8List? alpha;
-  Uint8List? maskPlane;
+  final stored = <int, PsdStoredPlane>{};
   for (final (id, byteLength) in record.channels) {
     final planeStart = reader.offset;
-    final isMask = id == -2;
+    final isMask = id == PsdLayerPicture.maskId;
     final planeWidth = isMask ? (record.mask?.width ?? 0) : record.width;
     final planeHeight = isMask ? (record.mask?.height ?? 0) : record.height;
     if (byteLength < 2 || planeWidth <= 0 || planeHeight <= 0) {
@@ -606,57 +602,21 @@ PsdLayer _readLayerPixels(
       );
       continue;
     }
-    final plane = readPsdChannelPlane(
-      reader,
-      width: planeWidth,
-      height: planeHeight,
-      depth: depth,
-      psb: psb,
-      payloadLength: byteLength,
-      warnings: warnings,
-    );
-    if (id >= 0) {
-      colorPlanes[id] = plane;
-    } else if (id == -1) {
-      alpha = plane;
-    } else if (isMask) {
-      maskPlane = plane;
+    final bytes = reader.bytesAt(planeStart, byteLength);
+    stored[id] = (bytes: bytes, width: planeWidth, height: planeHeight);
+    final said = psdPlaneWarning(bytes, depth: samples.depth);
+    if (said != null && !warnings.contains(said)) {
+      warnings.add(said);
     }
     reader.offset = planeStart + byteLength;
   }
 
   final mask = record.mask;
   final maskOn = mask != null && !mask.disabled;
-  PsdLayerPicture? picture;
-  if (record.width > 0 && record.height > 0 && colorPlanes.isNotEmpty) {
-    picture = PsdLayerPicture(
-      PsdPlanes(
-        mode: colorMode,
-        colorPlanes: [
-          for (var i = 0; i < colorMode.colorPlaneCount; i += 1)
-            colorPlanes[i] ?? Uint8List(record.width * record.height),
-        ],
-        alphaPlane: alpha,
-        width: record.width,
-        height: record.height,
-        palette: palette,
-        warnings: warnings,
-      ),
-      left: record.left,
-      top: record.top,
-      mask: maskOn && maskPlane != null
-          ? (
-              plane: maskPlane,
-              left: mask.left,
-              top: mask.top,
-              width: mask.width,
-              height: mask.height,
-              defaultColor: mask.defaultColor,
-            )
-          : null,
-    );
-  }
-  final maskBaked = picture?.mask != null;
+  final hasPicture =
+      record.width > 0 && record.height > 0 && stored.keys.any((id) => id >= 0);
+  final maskBaked =
+      hasPicture && maskOn && stored.containsKey(PsdLayerPicture.maskId);
 
   return PsdLayer(
     name: record.name,
@@ -669,7 +629,25 @@ PsdLayer _readLayerPixels(
     clipping: record.clipping,
     blendKey: record.blendKey,
     role: record.role,
-    picture: picture,
+    picture: hasPicture
+        ? PsdLayerPicture(
+            samples: samples,
+            stored: stored,
+            at: (
+              left: record.left,
+              top: record.top,
+              width: record.width,
+              height: record.height,
+            ),
+            mask: maskBaked
+                ? (
+                    left: mask.left,
+                    top: mask.top,
+                    defaultColor: mask.defaultColor,
+                  )
+                : null,
+          )
+        : null,
     adjustmentKey: record.adjustmentKey,
     collapsed: record.collapsed,
     hasLayerEffects: record.hasLayerEffects,
@@ -700,7 +678,7 @@ Uint8List? _readComposite(
     case 0:
       for (var c = 0; c < channelCount; c += 1) {
         planes.add(
-          _normalise(
+          psdPlaneToEightBit(
             Uint8List.fromList(reader.readBytes(bytesPerRow * height)),
             width: width,
             height: height,
@@ -719,7 +697,7 @@ Uint8List? _readComposite(
       for (var c = 0; c < channelCount; c += 1) {
         final rows = counts.sublist(c * height, (c + 1) * height);
         planes.add(
-          _normalise(
+          psdPlaneToEightBit(
             decodePackBitsRows(
               reader,
               rowLengths: rows,
@@ -748,14 +726,6 @@ Uint8List? _readComposite(
     return null;
   }
   final hasAlpha = planes.length > colorPlaneCount;
-  if (planes.length > colorPlaneCount + 1) {
-    warnings.add(
-      const ImportWarning(
-        'psdExtraChannels',
-        'Extra document channels ignored.',
-      ),
-    );
-  }
   // A fourth channel with no merged-transparency flag is a spot or saved
   // selection channel as often as it is transparency. Photoshop shows the
   // composite opaque in that case, so we do too — packed with no alpha
@@ -769,22 +739,5 @@ Uint8List? _readComposite(
     width: width,
     height: height,
     palette: palette,
-    warnings: warnings,
   );
 }
-
-Uint8List _normalise(
-  Uint8List raw, {
-  required int width,
-  required int height,
-  required int depth,
-  required int bytesPerRow,
-}) => depth == 8 && bytesPerRow == width
-    ? raw
-    : psdPlaneToEightBit(
-        raw,
-        width: width,
-        height: height,
-        depth: depth,
-        bytesPerRow: bytesPerRow,
-      );

@@ -29,7 +29,7 @@ use super::source_scan::{Verb, hands_out_bytes, verbs};
 /// The verbs handed the engine that stay on their caller's thread, each
 /// with why: none takes the device in hand, and none hands the engine's
 /// thread anything it waits for.
-const ON_THEIR_CALLERS: [(&str, &str); 25] = [
+const ON_THEIR_CALLERS: [(&str, &str); 27] = [
     ("gpu_engine_adapter_name", "the adapter's own word of itself: no device is asked"),
     (
         "gpu_engine_video_memory",
@@ -50,6 +50,13 @@ const ON_THEIR_CALLERS: [(&str, &str); 25] = [
     ),
     ("gpu_engine_noted", "takes the engine's own word of its device (`Refusals`)"),
     (
+        "gpu_engine_flutters_frame_through",
+        "reads how far the fence of Flutter's own frames is, under a lock of its own \
+         (`FramesFence`), opened once by a hold of D3D12's own device that waits on no GPU \
+         (`platform::AskedAnywhere`): wgpu's device is in no hand here, and a screen asks it \
+         on the UI's thread before it draws over a surface",
+    ),
+    (
         "gpu_engine_done_then",
         "hands its wait to the engine's thread and returns: waiting for that thread here, its \
          caller would stay for what it asked not to stay for",
@@ -59,6 +66,11 @@ const ON_THEIR_CALLERS: [(&str, &str); 25] = [
         "hands its wait to the engine's thread as `gpu_engine_done_then` does, and stays for \
          its answer no longer than its bound — outside the driver, whose poll is that thread's \
          (H121-Q3, 유저 2026-12-04: 「(가) 상한까지만 기다린다」)",
+    ),
+    (
+        "gpu_engine_together",
+        "hands its word to the engine's thread as a body in turn (`Engine::together`) and \
+         returns: the bodies it is said of are handed over behind it",
     ),
     ("gpu_engine_done_failure", "takes the engine's own word of a wait (`Ended`)"),
     (
@@ -146,7 +158,7 @@ const ON_THEIR_CALLERS: [(&str, &str); 25] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 22] = [
     (
         "throws the composite's own switch (`Composite::window`), an atomic of its own: the \
          screen throws it on the UI's thread at each show, where a frame is built",
@@ -169,6 +181,12 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
             "gpu_engine_screen_reads_forget",
             "gpu_engine_screen_unread",
         ],
+    ),
+    (
+        "a surface's own table of what the system's compositor has still to read of it, under \
+         a lock of its own that nothing holds past the table, and its fences looked at with no \
+         wait: a screen asks it on the UI's thread (`platform/under/reads.rs`)",
+        &["gpu_engine_surface_unread"],
     ),
     (
         "opens an engine, on a thread made for it (`opened`)",
@@ -196,6 +214,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
             "gpu_engine_plugin_reads_anicel",
             "gpu_engine_rub_ground",
             "gpu_engine_under_spot_side",
+            "gpu_engine_under_surfaces_more",
         ],
     ),
     (
@@ -285,7 +304,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
             "gpu_engine_plan_chain_matrix",
             "gpu_engine_plan_chain_colour",
             "gpu_engine_plan_chain_glow",
-            "gpu_engine_plan_chain_choke",
+            "gpu_engine_plan_chain_matte",
             "gpu_engine_plan_chain_mix",
             "gpu_engine_plan_chain_keys",
             "gpu_engine_plan_chain_gaussian",

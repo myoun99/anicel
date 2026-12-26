@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart' show MediaCarry;
 import 'package:anicel/src/services/media/media_byte_source.dart';
+import 'package:anicel/src/services/media/project_media_sources.dart'
+    show SoundBytes;
 import 'package:anicel/src/services/audio/audio_conform_pipeline.dart';
 import 'package:anicel/src/services/audio/audio_conform_runner.dart';
 import 'package:anicel/src/services/audio/audio_peaks_extractor.dart';
@@ -299,6 +301,66 @@ void main() {
     expect(store.resultFor('a.wav')?.sampleRate, 44100);
     expect(requested, [48000, 44100]);
     store.dispose();
+  });
+
+  test('🚨a sound is of the carry its bytes were found as, whatever the pool '
+      'names there by then — and is conformed from what was found', () async {
+    MediaCarry? named = wholeCarry('a.wav', 'c1');
+    final looked = <Completer<SoundBytes>>[];
+    final requests = <ConformRequest>[];
+    final store = AudioConformStore(
+      resolveConformPath: (_) => null,
+      resolveBytes: (_) => (looked..add(Completer())).last.future,
+      resolveCarry: (_) => named,
+      runner: (request) async {
+        requests.add(request);
+        return _usableResult();
+      },
+      log: (_) {},
+    );
+    addTearDown(store.dispose);
+
+    store.resultFor('a.wav');
+    named = wholeCarry('a.wav', 'c2');
+    looked.single.complete((
+      carry: wholeCarry('a.wav', 'c1'),
+      source: const MediaFileBytes('/first'),
+      conform: const MediaFileBytes('/first.conform'),
+    ));
+    await pumpEventQueue();
+
+    expect(requests.single.source, const MediaFileBytes('/first'));
+    expect(
+      requests.single.carriedConform,
+      const MediaFileBytes('/first.conform'),
+    );
+    expect(store.resultFor('a.wav'), isNull, reason: 'it is the first\'s');
+    await pumpEventQueue();
+    expect(looked, hasLength(2), reason: 'and the second is looked for');
+  });
+
+  test('a store let go while it looks for the bytes conforms nothing', () async {
+    final found = Completer<SoundBytes>();
+    var ran = 0;
+    AudioConformStore(
+        resolveConformPath: (_) => null,
+        resolveBytes: (_) => found.future,
+        runner: (request) async {
+          ran += 1;
+          return _usableResult();
+        },
+        log: (_) {},
+      )
+      ..resultFor('a.wav')
+      ..dispose();
+
+    found.complete((
+      carry: null,
+      source: const MediaFileBytes('/a.wav'),
+      conform: null,
+    ));
+    await pumpEventQueue();
+    expect(ran, 0);
   });
 
   test('🚨a path the pool names ANOTHER carry at is stale on its own — the '

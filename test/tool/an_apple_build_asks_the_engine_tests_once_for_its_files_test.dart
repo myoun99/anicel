@@ -40,20 +40,92 @@ void main() {
         reason: path,
       );
     }
-    for (final path in [
-      '.github/workflows/apple-engine-tests.yml',
-      '.github/workflows/linux-release.yml',
+    expect(
+      read('.github/workflows/apple-engine-tests.yml'),
+      isNot(contains('answered-by:')),
+    );
+  });
+
+  // 관제 12-25 (card a-mac-pens-lines-come-out-jagged): the user asked
+  // whether the Mac's side of the pen was sound, and the tests that ask
+  // AppKit so had stood in a workflow nobody had dispatched since.
+  test("the Apple engine tests run the pen's own on the Mac they have — a "
+      'step of that run alone, which stops nothing and says how it went', () {
+    final run = read('.github/workflows/apple-engine-tests.yml');
+    final from = run.indexOf("      - name: The pen's tests on AppKit\n");
+    final engine = run.indexOf('uses: ./.github/actions/engine-tests\n');
+    expect(from, isNonNegative);
+    expect(engine, greaterThan(from), reason: 'minutes, before the long one');
+    final pen = run.substring(from, engine);
+    expect(pen, contains('        continue-on-error: true\n'));
+    expect(pen, contains('        timeout-minutes: '), reason: 'nor by hanging');
+    expect(
+      pen,
+      contains('        run: cargo test --locked --no-fail-fast -p pen\n'),
+    );
+    expect(pen, contains(r'SAID: ${{ steps.pen.outcome }}'));
+    expect(
+      File('packages/gpu_engine/rust/native/pen/Cargo.toml').readAsStringSync(),
+      contains('name = "pen"'),
+    );
+    expect(
+      read('.github/actions/engine-tests/action.yml'),
+      isNot(contains('-p pen')),
+    );
+  });
+
+  // 관제 12-25 (card linux-builds-engine-tests-outgrew-their-limit): build
+  // 1116's was cut twice at 30 minutes, asking what CI's Linux shards had
+  // answered for the same files before the bundle merged.
+  test("the Linux build takes CI's answer, with the scope that reads it — "
+      'and that scope reads the pull request CI ran for', () {
+    final linux = read('.github/workflows/linux-release.yml');
+    expect(
+      linux,
+      contains(
+        'uses: ./.github/actions/engine-tests\n'
+        '        with:\n'
+        '          answered-by: ci.yml\n',
+      ),
+    );
+    expect(
+      linux,
+      contains(
+        '    permissions:\n      contents: read\n      actions: read\n'
+        '      pull-requests: read\n',
+      ),
+    );
+    // What makes CI's answer this one's: its shards run on the runner and
+    // with the Vulkan this job has.
+    final shards = read('.github/workflows/ci.yml');
+    final from = shards.indexOf('\n  analyze-and-test:');
+    final job = shards.substring(from, shards.indexOf('\n  engine-target:'));
+    final engine = linux.substring(
+      linux.indexOf('\n  engine:'),
+      linux.indexOf('\n  bundle:'),
+    );
+    for (final same in [
+      '    runs-on: ubuntu-latest\n',
+      '      - uses: ./.github/actions/lavapipe\n',
+      '      - uses: ./.github/actions/rust-engine\n',
     ]) {
-      expect(read(path), isNot(contains('answered-by:')), reason: path);
+      expect(engine, contains(same));
+      expect(job, contains(same));
     }
   });
 
-  test('the action compares trees, not commits, and asks nothing when no '
-      'workflow is named', () {
+  test('the action compares trees, not commits — a pull request\'s by the '
+      'merge that was tested —, and asks nothing when no workflow is named', () {
     final action = read('.github/actions/engine-tests/action.yml');
     expect(action, contains(r'if [ -n "$ANSWERED_BY" ]; then'));
     expect(action, contains("tree=\$(git rev-parse 'HEAD^{tree}')"));
     expect(action, contains('--jq .tree.sha'));
+    expect(
+      action,
+      contains(
+        r'[ -n "$merge" ] && has_these_files "$merge" || continue',
+      ),
+    );
     // 🔬검증/메인PC 12-15: with no --workflow, any workflow's green run on
     // the same files — an Android or Windows build — skipped the Apple
     // engine tests on files they never passed. Only the named workflow's

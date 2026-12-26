@@ -102,6 +102,7 @@ void main() {
     'trackMatteNotApplied',
     'lockNotImported',
     'celLeftOutUnread',
+    'frameLeftOutRefused',
     'tdtsHasNoSuchTerm',
     'tdtsHasTermByStrength',
     'tdtsHasNoWritingBeside',

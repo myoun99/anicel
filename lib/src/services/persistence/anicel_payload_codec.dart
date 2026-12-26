@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
@@ -5,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/native_scratch.dart' show withNativeBytes;
 import '../../native/qa_cel_compressor.dart';
 import 'zstd_payload.dart';
 
@@ -20,27 +22,125 @@ import 'zstd_payload.dart';
 const int anicelCodecDeflate = 0;
 const int anicelCodecZstd = 1;
 
-/// Compresses [bytes] with the best codec this build has, saying which —
+/// A payload pressed as it comes, by the best codec this build has for it —
 /// zstd at its one level (native/compress's `compress` keeps the record of
 /// why there is one, 🗣️유저 2026-08-30 「9로통일」), deflate where it
 /// refuses.
 ///
-/// 🚨ONE place picks the codec. It was about to be written twice — once
-/// for cel blobs and once for the project manifest — and two copies of
-/// "zstd unless it refuses, else deflate" is exactly the kind of
-/// pair that drifts when one of them learns something.
-({int codec, Uint8List bytes}) compressAnicelPayload(Uint8List bytes) {
-  final zstd = QaCelCompressor.compress(bytes);
-  if (zstd != null) {
-    return (codec: anicelCodecZstd, bytes: zstd);
+/// 🚨ONE place picks the codec ([PayloadPress.new]). It was about to be
+/// written twice — once for cel blobs and once for the project manifest —
+/// and two copies of "zstd unless it refuses, else deflate" is exactly the
+/// kind of pair that drifts when one of them learns something.
+///
+/// 🚨NEITHER HOLDS THE PAYLOAD. A cel poured past its paper is hundreds of
+/// megabytes, and pressing one asked for it whole three times over beside
+/// the picture itself (card
+/// `saving-one-big-picture-asks-for-three-to-four-times-its-size`,
+/// 검증/서피스 2026-12-26).
+sealed class PayloadPress {
+  /// The press of a payload of [length] bytes.
+  factory PayloadPress(int length) => switch (QaCelPress.open(length)) {
+    final press? => _ZstdPress(press),
+    null => _DeflatePress(),
+  };
+
+  PayloadPress._();
+
+  /// Which codec presses it: [anicelCodecZstd] or [anicelCodecDeflate].
+  int get codec;
+
+  /// The payload's next [length] bytes, at [bytes]: read before this
+  /// returns.
+  void addAt(Pointer<Uint8> bytes, int length);
+
+  /// The payload's next [bytes].
+  void add(Uint8List bytes) {
+    for (var at = 0; at < bytes.length; at += _piece) {
+      final piece = Uint8List.sublistView(
+        bytes,
+        at,
+        math.min(at + _piece, bytes.length),
+      );
+      withNativeBytes(piece, (data) => addAt(data, piece.length));
+    }
   }
-  // Level 9 for deflate: inflate is the same speed whatever level wrote
-  // the stream, and every encode site runs off the UI thread, so the level
-  // is paid once where nobody is waiting.
-  return (
-    codec: anicelCodecDeflate,
-    bytes: Uint8List.fromList(ZLibCodec(level: 9).encode(bytes)),
-  );
+
+  /// The most of a Dart list copied for the engine at once.
+  static const int _piece = 1 << 20;
+
+  /// The payload pressed, in pieces, in their order — the whole of it having
+  /// come.
+  List<Uint8List> close();
+
+  /// Gives back what is held, [close]d or not.
+  void letGo();
+}
+
+final class _ZstdPress extends PayloadPress {
+  _ZstdPress(this._press) : super._();
+
+  final QaCelPress _press;
+
+  @override
+  int get codec => anicelCodecZstd;
+
+  @override
+  void addAt(Pointer<Uint8> bytes, int length) => _press.add(bytes, length);
+
+  @override
+  List<Uint8List> close() => _press.close();
+
+  @override
+  void letGo() => _press.letGo();
+}
+
+/// Level 9 for deflate: inflate is the same speed whatever level wrote the
+/// stream, and every encode site runs off the UI thread, so the level is
+/// paid once where nobody is waiting.
+final class _DeflatePress extends PayloadPress {
+  _DeflatePress() : super._();
+
+  final List<Uint8List> _pressed = [];
+  late final ByteConversionSink _press = ZLibCodec(level: 9).encoder
+      .startChunkedConversion(
+        ChunkedConversionSink.withCallback(
+          (pieces) => _pressed.addAll(pieces.map(Uint8List.fromList)),
+        ),
+      );
+
+  @override
+  int get codec => anicelCodecDeflate;
+
+  @override
+  void addAt(Pointer<Uint8> bytes, int length) =>
+      _press.add(bytes.asTypedList(length));
+
+  @override
+  List<Uint8List> close() {
+    _press.close();
+    return _pressed;
+  }
+
+  @override
+  void letGo() {}
+}
+
+/// [bytes] pressed ([PayloadPress]), saying by which codec.
+({int codec, Uint8List bytes}) compressAnicelPayload(Uint8List bytes) {
+  final press = PayloadPress(bytes.length);
+  try {
+    press.add(bytes);
+    return (codec: press.codec, bytes: inOneList(press.close()));
+  } finally {
+    press.letGo();
+  }
+}
+
+/// [pieces] laid end to end.
+Uint8List inOneList(List<Uint8List> pieces) {
+  final whole = BytesBuilder(copy: false);
+  pieces.forEach(whole.add);
+  return whole.takeBytes();
 }
 
 /// The inverse, kept: a copy of the bytes for a caller that holds on to
@@ -70,7 +170,7 @@ R readAnicelPayload<R>(
   try {
     return read(bytes);
   } finally {
-    assert(_spoiled(bytes));
+    assert(spoilPayload(bytes));
   }
 });
 
@@ -108,7 +208,8 @@ R _decompressed<R>(
 /// in a debug build ([readAnicelPayload]).
 const int spoiledPayloadByte = 0xDD;
 
-bool _spoiled(Uint8List bytes) {
+/// Fills [bytes] with it: for an `assert`, which only a debug build asks.
+bool spoilPayload(Uint8List bytes) {
   bytes.fillRange(0, bytes.length, spoiledPayloadByte);
   return true;
 }

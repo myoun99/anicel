@@ -48,6 +48,13 @@ import UniformTypeIdentifiers
   /// channel's sake.
   private var osClipboard: OsClipboardWire?
 
+  /// What UIKit handed the app's view, for the input inspector.
+  private(set) var osInput: OsInputWire?
+
+  /// The share window finished files are handed on through — held for the
+  /// channel's sake.
+  private var shareSheet: ShareSheetWire?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -168,6 +175,14 @@ import UniformTypeIdentifiers
     let clipboardRegistrar = engineBridge.pluginRegistry.registrar(
       forPlugin: "AnicelOsClipboard")
     osClipboard = OsClipboardWire(messenger: clipboardRegistrar!.messenger())
+    let inputRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "AnicelOsInput")
+    osInput = OsInputWire(messenger: inputRegistrar!.messenger())
+    let shareRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "AnicelShareSheet")
+    shareSheet = ShareSheetWire(
+      messenger: shareRegistrar!.messenger(),
+      presenter: { [weak self] in self?.topViewController() })
     // I-103-Q1: the battery the top strip shows — the one question
     // DeviceBattery asks every platform.
     let batteryRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "AnicelBattery")
@@ -530,9 +545,9 @@ import UniformTypeIdentifiers
   /// writes the file in its own container FIRST, then offers it, and the
   /// picker reports where it landed.
   ///
-  /// `asCopy: false` MOVES it. A copy would leave the container file behind
-  /// as a duplicate the user never asked for, and the app would be holding
-  /// the wrong one of the two.
+  /// Save As's file is MOVED (`asCopy: false`). A copy would leave the
+  /// container file behind as a duplicate the user never asked for, and the
+  /// app would be holding the wrong one of the two.
   ///
   /// ★This mode reaches Google Drive, which folder mode does not (measured
   /// on iOS 26.5.2 — the system's own "Save to Files" lands there). That is
@@ -554,7 +569,10 @@ import UniformTypeIdentifiers
   /// every later save write there with no UI at all — so its answer takes
   /// the scope and mints one. Handed-over outputs are never written again,
   /// and a scope per output would leak a kernel sandbox extension for each
-  /// frame of a sequence; their answer only says where they landed.
+  /// frame of a sequence; their answer only says where they landed. With no
+  /// scope the app cannot read them there, so they are COPIED and the file
+  /// they were made as stays the app's, for the share window
+  /// (`ShareSheetWire`) — Dart lets go of it.
   private func exportFiles(
     sourcePaths: [String], grants: Bool, result: @escaping FlutterResult
   ) {
@@ -564,7 +582,8 @@ import UniformTypeIdentifiers
       return
     }
     // The deployment target is iOS 15, so there is no pre-14 spelling.
-    let picker = UIDocumentPickerViewController(forExporting: urls, asCopy: false)
+    let picker = UIDocumentPickerViewController(
+      forExporting: urls, asCopy: !grants)
     present(picker: picker, allowMultiple: false, grants: grants, result: result)
   }
 
@@ -1025,8 +1044,119 @@ final class OsClipboardWire: NSObject {
   }
 }
 
-/// The app's Flutter view controller, subclassed for one reason: to give
-/// up the home indicator.
+/// a-finished-film-is-handed-to-another-app-Q1 (유저 2026-12-24: 「폰과
+/// 태블릿에만 둔다」): finished files to another app, through the device's own
+/// share window (lib/src/native/share_sheet.dart).
+///
+/// UNVERIFIED-ON-DEVICE like the rest of this file.
+@MainActor
+final class ShareSheetWire: NSObject {
+  private let channel: FlutterMethodChannel
+  private let presenter: () -> UIViewController?
+
+  init(
+    messenger: FlutterBinaryMessenger,
+    presenter: @escaping () -> UIViewController?
+  ) {
+    channel = FlutterMethodChannel(
+      name: "anicel/share_sheet", binaryMessenger: messenger)
+    self.presenter = presenter
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "open":
+        let said = call.arguments as? [String: Any]
+        let opened = self?.open(
+          files: said?["files"] as? [String] ?? [],
+          from: said?["from"] as? [Double] ?? [])
+        result(opened == true ? "opened" : "refused")
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// Whether the window went up. [from] is the button it was pressed at —
+  /// left, top, width, height — which the iPad hangs it on: one hung on
+  /// nothing ends the app there.
+  private func open(files: [String], from: [Double]) -> Bool {
+    guard !files.isEmpty, from.count == 4,
+      let top = self.presenter(), top.presentedViewController == nil
+    else {
+      return false
+    }
+    let sheet = UIActivityViewController(
+      activityItems: files.map { URL(fileURLWithPath: $0) },
+      applicationActivities: nil)
+    sheet.popoverPresentationController?.sourceView = top.view
+    sheet.popoverPresentationController?.sourceRect = CGRect(
+      x: from[0], y: from[1], width: from[2], height: from[3])
+    top.present(sheet, animated: true)
+    return true
+  }
+}
+
+/// What UIKit handed the app's view, as UIKit stamped it, for the input
+/// inspector's OS lines, its presses and its strokes
+/// (lib/src/native/os_input_trace.dart says the message): each touch, each
+/// move and each lift, and when the view was handed it.
+///
+/// 🗣️F-748 (유저 2026-12-25): the canvas's zoom buttons answer the Pencil
+/// late on the iPad and a finger at once. A press acts at its lift, and
+/// UIKit may keep a lift from a view for as long as a gesture recognizer on
+/// it is undecided — so whether it was late before the app had it is the
+/// first thing to know, and nothing past this place can say.
+///
+/// Said only while the inspector watches ("watch", true or false): unwatched
+/// a touch costs one test.
+///
+/// UNVERIFIED-ON-DEVICE like the rest of this file.
+@MainActor
+final class OsInputWire {
+  private let channel: FlutterMethodChannel
+  private var watched = false
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(
+      name: "anicel/os_input", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "watch" {
+        self?.watched = call.arguments as? Bool == true
+        result(nil)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// `touches` came to [view] now, for `action`.
+  func say(_ touches: Set<UITouch>, _ action: String, in view: UIView?) {
+    guard watched else { return }
+    let handed = ProcessInfo.processInfo.systemUptime
+    for touch in touches {
+      let place = touch.location(in: view)
+      let event: [String: Any] = [
+        "stream": "pen",
+        "tool": touch.type == .pencil ? "pencil" : "finger",
+        "action": action,
+        "pressure": Double(touch.force),
+        "least": 0.0,
+        "most": Double(touch.maximumPossibleForce),
+        "t": Int64(touch.timestamp * 1000),
+        // As the engine stamps the app's own event of it.
+        "stamp": Int64(touch.timestamp * 1_000_000),
+        "handed": Int64(handed * 1_000_000),
+        "x": Double(place.x),
+        "y": Double(place.y),
+      ]
+      channel.invokeMethod("heard", arguments: event)
+    }
+  }
+}
+
+/// The app's Flutter view controller, subclassed for what UIKit asks a view
+/// controller alone: the home indicator, the screen's edges, the touches as
+/// they land — and what the Pencil may write in.
 ///
 /// `SystemChrome.setEnabledSystemUIMode(.immersiveSticky)` hides the status
 /// bar on iOS but cannot touch the home indicator — that answer belongs to
@@ -1054,6 +1184,46 @@ class AnicelViewController: FlutterViewController {
     setFlutterViewDidRenderCallback {
       (UIApplication.shared.delegate as? AppDelegate)?.handedFiles.firstFrame()
     }
+    thePencilWritesInTheFieldInHandAlone()
+  }
+
+  /// The Pencil is a pen on this screen, and handwriting only in the field
+  /// being typed in.
+  ///
+  /// iPadOS reads the Pencil as handwriting (Scribble) wherever a view says
+  /// it may, and quick marks of a Pencil it so reads do not all reach the
+  /// app: web canvases lose whole strokes till Scribble is turned off
+  /// (WebKit 217430, Excalidraw 3955), a UIKit canvas lost its Pencil's
+  /// touches till it said where writing may begin (egoist/mygo 3134, seen
+  /// on an iPad Pro). Flutter says it may anywhere: its text input plugin
+  /// puts a UIIndirectScribbleInteraction on this whole view, which asks
+  /// Dart at a Pencil's touch whether a text field lies near
+  /// (`setUpIndirectScribbleInteraction`) — on the canvas and on every
+  /// button.
+  ///
+  /// So that one is taken off, and a drawing app's own answer is given in
+  /// its place (Apple, WWDC 2020 10106: a canvas suppresses Scribble by
+  /// `scribbleInteraction(_:shouldBeginAt:)`). ⚠️What it costs: a field is
+  /// tapped before it is written in — the Pencil written straight into one
+  /// not open yet writes nothing.
+  ///
+  /// ⛔Not what makes the Pencil's quick presses late on the iPad (board
+  /// F-748), which this was written for: with Scribble off in Settings they
+  /// were as late (유저 2026-12-25, 「손글씨끄고 연타해도 똑같았어」). Kept by
+  /// the user's word the same day: 「우리가 한 고침은 의미있다고 생각해서
+  /// 냅둬도 괜찮을거같은데」.
+  ///
+  /// UNVERIFIED-ON-DEVICE like the rest of this file.
+  private func thePencilWritesInTheFieldInHandAlone() {
+    // By name: the class is generic over its delegate, and Flutter's is not
+    // ours to name.
+    if let huntsForFields = NSClassFromString("UIIndirectScribbleInteraction") {
+      for interaction in view.interactions
+      where interaction.isKind(of: huntsForFields) {
+        view.removeInteraction(interaction)
+      }
+    }
+    view.addInteraction(UIScribbleInteraction(delegate: self))
   }
 
   override var prefersHomeIndicatorAutoHidden: Bool {
@@ -1135,22 +1305,31 @@ class AnicelViewController: FlutterViewController {
     }
   }
 
+  private func sayToTheInspector(_ touches: Set<UITouch>, _ action: String) {
+    (UIApplication.shared.delegate as? AppDelegate)?.osInput?
+      .say(touches, action, in: viewIfLoaded)
+  }
+
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    sayToTheInspector(touches, "DOWN")
     noteToPenLedger(touches, event)
     super.touchesBegan(touches, with: event)
   }
 
   override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+    sayToTheInspector(touches, "MOVE")
     noteToPenLedger(touches, event)
     super.touchesMoved(touches, with: event)
   }
 
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    sayToTheInspector(touches, "UP")
     noteToPenLedger(touches, event)
     super.touchesEnded(touches, with: event)
   }
 
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+    sayToTheInspector(touches, "CANCEL")
     noteToPenLedger(touches, event)
     super.touchesCancelled(touches, with: event)
   }
@@ -1159,5 +1338,27 @@ class AnicelViewController: FlutterViewController {
     _ = Self.penLedger?.perform(
       NSSelectorFromString("updateTouches:"), with: touches)
     super.touchesEstimatedPropertiesUpdated(touches)
+  }
+}
+
+extension AnicelViewController: UIScribbleInteractionDelegate {
+  /// Whether the Pencil landing at [location] may be read as handwriting:
+  /// in the field being typed in, whose view Flutter lays over it
+  /// (`FlutterTextInputPlugin.setEditableSizeAndTransform`), and nowhere
+  /// else.
+  func scribbleInteraction(
+    _ interaction: UIScribbleInteraction, shouldBeginAt location: CGPoint
+  ) -> Bool {
+    guard let field = Self.fieldInHand(within: view) else { return false }
+    return field.convert(field.bounds, to: view).contains(location)
+  }
+
+  /// The text field that holds the keyboard, if one within [view] does.
+  private static func fieldInHand(within view: UIView) -> UIView? {
+    if view.isFirstResponder && view is UITextInput { return view }
+    for inner in view.subviews {
+      if let field = fieldInHand(within: inner) { return field }
+    }
+    return nil
   }
 }

@@ -5,10 +5,11 @@
 //! 2026-11-08).
 
 use super::{
-    Sounds, Span, TempFile, between_junk, decode, expect_the_same_sound, expect_window_of, framed, noise,
-    read_through_in_pieces,
+    Decoded, Sounds, Span, TempFile, between_junk, decode, expect_stream_of, expect_the_same_sound, expect_window_of,
+    fixture, framed, noise, read_through_in_pieces, stream_in_pieces,
 };
-use crate::FORMAT_MOVIE_PCM;
+use crate::stream::Stream;
+use crate::{FORMAT_AAC, FORMAT_MOVIE_PCM};
 
 /// How a writer stores a movie's sound: the description's type, its
 /// version and the bits it says, the bytes of a sample, and where an `enda`
@@ -39,7 +40,9 @@ const SOWT: Sound =
 /// kind (version 1), whether its data box says a 64-bit size, and the text
 /// of an iTunes note in it, in an ISO `meta` or a QuickTime one; how many
 /// runs the sample-to-chunk table says it has (None: the ones it has), and
-/// the handler of a track of something else before the sound's.
+/// the handler of a track of something else before the sound's, with the
+/// edits of its own; whether the lists of edits are the 64-bit kind; and
+/// how long the movie says it runs (0: not said).
 #[derive(Clone)]
 struct Layout {
     chunks: Vec<usize>,
@@ -57,6 +60,9 @@ struct Layout {
     itunes: Option<(&'static str, bool)>,
     runs_said: Option<u32>,
     track_before: Option<&'static [u8; 4]>,
+    edits_before: Vec<(i32, u32)>,
+    wide_edits: bool,
+    lasts: u32,
 }
 
 impl Default for Layout {
@@ -77,6 +83,9 @@ impl Default for Layout {
             itunes: None,
             runs_said: None,
             track_before: None,
+            edits_before: Vec::new(),
+            wide_edits: false,
+            lasts: 0,
         }
     }
 }
@@ -178,8 +187,8 @@ fn movie_naming(sound: &Sound, channels: u16, layout: &Layout, reference: u16) -
     let samples = noise(frames * frame_bytes, 5);
     let ftyp = atom(b"ftyp", b"qt  \0\0\0\0qt  ");
 
-    // A track of `handler`, its descriptions of `kind`.
-    let trak = |offsets: &[u64], handler: &[u8; 4], kind: &'static [u8; 4]| {
+    // A track of `handler`, its descriptions of `kind`, and its `edits`.
+    let trak = |offsets: &[u64], handler: &[u8; 4], kind: &'static [u8; 4], edits: &[(i32, u32)]| {
         let mdhd = header(b"mdhd", layout.long_headers, RATE, frames as u32, &[0u8; 4]);
         let mut hdlr = b"mhlr".to_vec();
         hdlr.extend_from_slice(handler);
@@ -225,23 +234,30 @@ fn movie_naming(sound: &Sound, channels: u16, layout: &Layout, reference: u16) -
         minf.extend(atom(b"stbl", &stbl));
         let mdia = [mdhd, full(b"hdlr", &hdlr), atom(b"minf", &minf)].concat();
         let mut trak = Vec::new();
-        if !layout.edits.is_empty() {
-            let mut elst = be32(&[layout.edits.len() as u32]);
-            for &(media_time, duration) in &layout.edits {
-                elst.extend(be32(&[duration, media_time as u32, 0x0001_0000]));
+        if !edits.is_empty() {
+            let mut elst = be32(&[edits.len() as u32]);
+            for &(media_time, duration) in edits {
+                if layout.wide_edits {
+                    elst.extend_from_slice(&u64::from(duration).to_be_bytes());
+                    elst.extend_from_slice(&i64::from(media_time).to_be_bytes());
+                    elst.extend(be32(&[0x0001_0000]));
+                } else {
+                    elst.extend(be32(&[duration, media_time as u32, 0x0001_0000]));
+                }
             }
-            trak.extend(atom(b"edts", &full(b"elst", &elst)));
+            trak.extend(atom(b"edts", &versioned(b"elst", u8::from(layout.wide_edits), &elst)));
         }
         trak.extend(atom(b"mdia", &mdia));
         atom(b"trak", &trak)
     };
     let moov = |offsets: &[u64]| {
-        let mvhd = header(b"mvhd", layout.long_headers, layout.movie_scale, 0, &[vec![0, 1, 0, 0], vec![0u8; 76]].concat());
+        let rest = [vec![0, 1, 0, 0], vec![0u8; 76]].concat();
+        let mvhd = header(b"mvhd", layout.long_headers, layout.movie_scale, layout.lasts, &rest);
         let mut moov = mvhd;
         if let Some(handler) = layout.track_before {
-            moov.extend(trak(offsets, handler, handler));
+            moov.extend(trak(offsets, handler, handler, &layout.edits_before));
         }
-        moov.extend(trak(offsets, b"soun", sound.kind));
+        moov.extend(trak(offsets, b"soun", sound.kind, &layout.edits));
         if let Some((text, iso)) = layout.itunes {
             moov.extend(itunes_note(text, iso));
         }
@@ -372,6 +388,106 @@ fn every_layout_of_a_movie_s_sound_reads_as_the_c_reads_it() {
     cut.truncate(cut.len() - 1801);
     expect_movie(&mut pins, "cut short", &cut);
     pins.pinned("audio/movie-layouts");
+}
+
+/// 🚨A SOUND THAT COMES IN LATER THAN ITS MOVIE'S PICTURES COMES IN LATER
+/// HERE (card a-movies-late-sound-lands-at-its-start): as much silence is
+/// before its first frame, in every read of it. ↩️The empty edit that says
+/// so was passed over, and the sound was heard that much too early.
+#[test]
+fn a_sound_later_than_its_pictures_comes_after_as_much_silence() {
+    // Edits in a clock of 600, the sound at 48,000: a tick is 80 frames.
+    let reel = Layout { chunks: vec![250, 250, 70], between: 100, track_before: Some(b"vide"), ..Layout::default() };
+    let read = |what: &str, layout: Layout| {
+        let file = TempFile::new("late.mov", &movie(&SOWT, 2, &layout));
+        let whole = decode(&Span::whole(file.path()), 0, -1);
+        assert_eq!(whole.format, FORMAT_MOVIE_PCM, "{what}");
+        (file, whole)
+    };
+    let (_, sound) = read("on time", reel.clone());
+    assert_eq!(sound.samples.len(), 570 * 2, "on time: the sound, and nothing before it");
+    let after = |late: usize, from: usize| Decoded {
+        samples: [vec![0.0; late * 2], sound.samples[from * 2..].to_vec()].concat(),
+        ..sound.clone()
+    };
+    type Edits = Vec<(i32, u32)>;
+    let cases: [(&str, Edits, Edits, usize, usize); 9] = [
+        ("held back", vec![(-1, 300), (0, 0)], vec![], 24_000, 0),
+        ("held back, and its first 100 cut", vec![(-1, 3), (100, 0)], vec![(0, 0)], 240, 100),
+        ("held back twice", vec![(-1, 3), (-1, 2), (0, 0)], vec![], 400, 0),
+        ("held back, and nothing said of it after", vec![(-1, 3)], vec![], 240, 0),
+        ("its pictures held back less", vec![(-1, 5), (0, 0)], vec![(-1, 2), (0, 0)], 240, 0),
+        ("both held back alike", vec![(-1, 300), (0, 0)], vec![(-1, 300), (0, 0)], 0, 0),
+        ("its pictures held back more", vec![(-1, 2), (0, 0)], vec![(-1, 5), (0, 0)], 0, 0),
+        ("its pictures alone held back", vec![], vec![(-1, 5), (0, 0)], 0, 0),
+        ("an empty edit once it has played", vec![(0, 0), (-1, 300)], vec![], 0, 0),
+    ];
+    for (what, edits, edits_before, late, from) in cases {
+        for wide_edits in [false, true] {
+            let what = format!("{what}, 64-bit: {wide_edits}");
+            let layout = Layout { edits: edits.clone(), edits_before: edits_before.clone(), wide_edits, ..reel.clone() };
+            let (file, whole) = read(&what, layout);
+            expect_the_same_sound(&what, &whole, &after(late, from));
+            let span = Span::whole(file.path());
+            // A piece in the silence, one over its end, one past it.
+            for first in [0, late as i64 - 7, late as i64 + 9].map(|first| first.max(0)) {
+                expect_window_of(&what, &decode(&span, first, 20), &whole, first, 20);
+            }
+            expect_stream_of(&what, &stream_in_pieces(&span, 33), &whole, 33);
+        }
+    }
+    // No later than the movie says it runs, in either kind of header.
+    for (lasts, late) in [(299, 0), (300, 24_000), (9000, 24_000)] {
+        for long_headers in [false, true] {
+            let what = format!("a movie of {lasts}, 64-bit: {long_headers}");
+            let layout = Layout { edits: vec![(-1, 300), (0, 0)], lasts, long_headers, ..reel.clone() };
+            expect_the_same_sound(&what, &read(&what, layout).1, &after(late, 0));
+        }
+    }
+    // Silence is written over what the caller's buffer held.
+    let (file, whole) = read("read over", Layout { edits: vec![(-1, 1), (0, 0)], ..reel.clone() });
+    let path = std::ffi::CString::new(file.path().to_str().expect("UTF-8")).expect("no NUL");
+    let length = std::fs::metadata(file.path()).expect("the movie").len() as i64;
+    let mut stream = Stream::open(&path, 0, length, false).expect("a sound");
+    let mut held = vec![0.5f32; 200 * 2];
+    assert_eq!(stream.pass(Some(&mut held), 200), 200);
+    assert!(held == whole.samples[..200 * 2], "80 frames of silence, then the sound");
+    // With no pictures beside it, it has nothing to be late to — and a movie
+    // whose clock is not said does not say how late.
+    let edits = vec![(-1, 300), (0, 0)];
+    let (_, alone) = read("no pictures", Layout { track_before: Some(b"tmcd"), edits: edits.clone(), ..reel.clone() });
+    expect_the_same_sound("no pictures", &alone, &sound);
+    let (_, unsaid) = read("a clock not said", Layout { edits, movie_scale: 0, ..reel });
+    expect_the_same_sound("a clock not said", &unsaid, &sound);
+}
+
+/// The same of a movie as a camera makes one, H.264 and AAC: the test movie,
+/// its box after its data, told that its sound comes in half a second late.
+#[test]
+fn an_aac_sound_later_than_its_pictures_comes_after_as_much_silence() {
+    let path = fixture("tone_with_video.mp4");
+    let whole = decode(&Span::whole(&path), 0, -1);
+    assert_eq!((whole.format, whole.rate), (FORMAT_AAC, 44_100));
+    let mut bytes = std::fs::read(&path).expect("the test movie");
+    let after = |bytes: &[u8], from: usize, kind: &[u8; 4]| {
+        from + bytes[from..].windows(4).position(|four| four == kind).expect("the box") - 4
+    };
+    let moov = after(&bytes, 0, b"moov");
+    let pictures = after(&bytes, moov, b"trak");
+    let sound = after(&bytes, pictures + 8, b"trak");
+    let soun = after(&bytes, sound, b"soun");
+    assert!(soun < after(&bytes, sound, b"stbl"), "the second track is the sound's");
+    // The movie's clock is 44,100 as its sound's is.
+    let list = [&be32(&[2, 22_050, u32::MAX, 0x0001_0000])[..], &be32(&[0, 0, 0x0001_0000])].concat();
+    let edts = atom(b"edts", &full(b"elst", &list));
+    for held in [moov, sound] {
+        let size = u32::from_be_bytes(bytes[held..held + 4].try_into().expect("4 bytes")) + edts.len() as u32;
+        bytes[held..held + 4].copy_from_slice(&size.to_be_bytes());
+    }
+    bytes.splice(sound + 8..sound + 8, edts);
+    let late = TempFile::new("late.mp4", &bytes);
+    let samples = [vec![0.0; 22_050 * whole.channels as usize], whole.samples.clone()].concat();
+    expect_the_same_sound("late", &decode(&Span::whole(late.path()), 0, -1), &Decoded { samples, ..whole });
 }
 
 #[test]

@@ -148,7 +148,13 @@ fn stored_texel(at: u32, x: i32, y: i32) -> u32 {
   if (composite_with_mask && (at & MASK_SOURCE) != 0u) {
     let mask = MaskPlane(pass_.mask_at, pass_.mask_width, pass_.mask_height, pass_.mask_stride);
     let byte = mask_byte_of(mask, u32(x - pass_.mask_left), u32(y - pass_.mask_top));
-    return select(byte, 255u, mark_past(at & ~MASK_SOURCE, x, y)) << 24u;
+    // 🚨THE BIT IS TURNED OFF BY ^, NEVER BY & ~ (board
+    // a-held-fill-shows-its-checker-on-the-canvas-alone-on-the-galaxy,
+    // 검증/메인PC 12-25): by `at & ~MASK_SOURCE` the Galaxy Tab's Adreno
+    // found no mark at the step, and a held fill's checker lay nowhere past
+    // the tiles that are drawn on. The `if` above holds the bit set, so
+    // the two are one number. `tests.rs` reads this function for the other.
+    return select(byte, 255u, mark_past(at ^ MASK_SOURCE, x, y)) << 24u;
   }
   let entry = tile_entry(at, x, y);
   if (entry == NO_TILE) {

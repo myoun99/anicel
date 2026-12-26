@@ -217,7 +217,8 @@ class _LookCursorSession extends MouseCursorSession {
 
 /// The name the system knows each look at each size by — made once,
 /// for the system keeps every one it is handed for the life of the window.
-/// A picture the system refused is not kept: the next wearing asks again.
+/// A picture the system refused is not kept, nor one that could not be made:
+/// the next wearing asks again.
 final Map<(TargetPlatform, Object, int), Future<String?>> _lookCursorNames =
     {};
 
@@ -228,17 +229,24 @@ Future<String?> _lookCursorNamed(
 ) {
   final side = (look.extent.longestSide * devicePixelRatio).ceil();
   final key = (defaultTargetPlatform, look.key, side);
-  return _lookCursorNames[key] ??= _makeLookCursor(
-    door,
-    look,
-    side: side,
-    scale: devicePixelRatio,
-  ).then((name) {
-    if (name == null) {
-      _lookCursorNames.removeWhere((made, _) => made == key);
+  Future<String?> named() async {
+    String? name;
+    try {
+      name = await _makeLookCursor(
+        door,
+        look,
+        side: side,
+        scale: devicePixelRatio,
+      );
+    } finally {
+      if (name == null) {
+        _lookCursorNames.removeWhere((made, _) => made == key);
+      }
     }
     return name;
-  });
+  }
+
+  return _lookCursorNames[key] ??= named();
 }
 
 Future<String?> _makeLookCursor(

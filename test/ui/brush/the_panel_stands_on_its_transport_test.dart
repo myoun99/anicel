@@ -40,6 +40,8 @@ void main() {
     String? documentName,
     EdgeInsets cover = EdgeInsets.zero,
     double bottomOverlay = 0,
+    double topOverlay = 0,
+    CanvasPanbars panbars = CanvasPanbars.both,
     ValueChanged<CanvasViewport>? onViewportChanged,
   }) {
     final panel = BrushCanvasPanel(
@@ -48,6 +50,7 @@ void main() {
       cacheInvalidationSink: BrushEditCacheInvalidationSink(),
       canvasSize: const CanvasSize(width: 300, height: 300),
       onViewportChanged: onViewportChanged,
+      panbars: panbars,
       transport: transport
           ? const CanvasTransportBand(
               height: bandHeight,
@@ -67,7 +70,10 @@ void main() {
             child: onFloor
                 ? CanvasFloorInsets(
                     insets: cover,
-                    bottomOverlaySpan: bottomOverlay,
+                    overlay: EdgeInsets.only(
+                      top: topOverlay,
+                      bottom: bottomOverlay,
+                    ),
                     child: panel,
                   )
                 : panel,
@@ -103,8 +109,8 @@ void main() {
   }
 
   group('docked', () {
-    testWidgets('the transport is a band along the bottom, ruled off, and '
-        'the lanes stand on it', (tester) async {
+    testWidgets('the transport is a band along the bottom, as tall as its '
+        'rows, and the lanes stand on it', (tester) async {
       await mount(tester, harness(onFloor: false));
       final panel = rectOf(tester, 'canvas-editor-panel-shell');
       final band = rectOf(tester, 'canvas-transport');
@@ -115,7 +121,7 @@ void main() {
       expect(band.bottom, panel.bottom);
       expect(probe.height, bandHeight, reason: 'the band\'s own height');
       expect(probe.bottom, panel.bottom);
-      expect(band.top, probe.top - 1, reason: 'one rule over the rows');
+      expect(band.top, probe.top, reason: 'no line over the rows (F-750)');
 
       expect(
         rectOf(tester, 'canvas-panbar-horizontal'),
@@ -168,7 +174,7 @@ void main() {
         (onChanged) => harness(onFloor: false, onViewportChanged: onChanged),
       );
       final pill = pillBandOf(tester);
-      const under = lane + bandHeight + 1;
+      const under = lane + bandHeight;
       expect(centre.dx, closeTo((panelSize.width - lane) / 2, 0.5));
       expect(
         centre.dy,
@@ -282,6 +288,37 @@ void main() {
         centre.dy,
         closeTo(pill + (panelSize.height - pill - under) / 2, 0.5),
         reason: 'nothing framed lies under the capsule',
+      );
+    });
+
+    // the-view-pill-lies-on-the-folded-row-with-the-panel-on-top
+    // (2026-12-25): the row a region folded at the top leaves lay under the
+    // pill.
+    testWidgets('🎯under a row lying over the top edge the pill stands clear '
+        'of it, and Fit and a tall bar clear of the pill', (tester) async {
+      const top = EdgeInsets.only(top: 80);
+      final centre = await fittedCentre(
+        tester,
+        (onChanged) => harness(
+          onFloor: true,
+          transport: false,
+          cover: top,
+          topOverlay: overlay,
+          panbars: CanvasPanbars.tall,
+          onViewportChanged: onChanged,
+        ),
+      );
+      final panel = rectOf(tester, 'canvas-editor-panel-shell');
+      final pill = rectOf(tester, 'canvas-view-pill');
+      expect(
+        pill.top,
+        panel.top + top.top + overlay + CanvasCapsule.margin,
+      );
+      final over = pill.bottom + CanvasCapsule.margin - panel.top;
+      expect(centre.dy, closeTo((over + panelSize.height) / 2, 0.5));
+      expect(
+        rectOf(tester, 'canvas-panbar-vertical').top,
+        closeTo(panel.top + over, 0.01),
       );
     });
   });

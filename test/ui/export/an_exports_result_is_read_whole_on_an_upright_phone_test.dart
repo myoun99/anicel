@@ -19,6 +19,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
 import 'package:anicel/src/ui/export/video_export_service.dart';
@@ -43,6 +44,9 @@ import 'fake_ffmpeg_process.dart';
 /// footer stands it above them. ↩️Between them still till the evening of
 /// 12-24: at 100% cut in four languages on a phone 360 wide, in three on
 /// one of 411 (검증/메인PC).
+///
+/// A phone's footer has 「공유」 beside Export: the window stands as a
+/// phone's here, its three buttons where they were as the sentence comes.
 void main() {
   opensTheEnginesScreens();
   setUpAll(loadTheAppFaces);
@@ -50,9 +54,11 @@ void main() {
   late Directory temp;
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('anicel-export-phone');
+    FolderPicker.debugOperatingSystem = 'android';
   });
   tearDown(() {
     AppText.settings.value = const AppLanguageSettings();
+    FolderPicker.debugOperatingSystem = null;
     deleteTempQuietly(temp);
   });
 
@@ -181,6 +187,7 @@ void main() {
       expect(keyed('export-order-line'), findsOneWidget);
       final button = tester.getRect(keyed('export-run-button'));
       final queue = tester.getRect(keyed('export-queue-add-button'));
+      final share = tester.getRect(keyed('export-share-button'));
 
       await tester.runAsync(state.export);
       await tester.pump();
@@ -200,10 +207,14 @@ void main() {
       expect(keyed('export-order-line'), findsNothing);
       expect(
         [
-          for (final key in ['export-queue-add-button', 'export-run-button'])
+          for (final key in [
+            'export-queue-add-button',
+            'export-share-button',
+            'export-run-button',
+          ])
             tester.getRect(keyed(key)),
         ],
-        [queue, button],
+        [queue, share, button],
         reason: 'nothing of the footer moved for it',
       );
       expect(tester.takeException(), isNull);

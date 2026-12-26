@@ -271,6 +271,7 @@ void main() {
       'fx-category-perspective',
       'fx-category-stylize',
       'fx-category-text',
+      'fx-category-transition',
     ]);
     expect(
       [for (final row in picture) (row as PanelFlyoutItem).label],
@@ -318,18 +319,36 @@ void main() {
           'add-effect-levels',
           'add-effect-photoFilter',
           'add-effect-tint',
+          'add-effect-tritone',
           'add-effect-vibrance',
         ],
         'fx-category-distort': [
           'add-effect-bulge',
+          'add-effect-cornerPin',
+          'add-effect-magnify',
+          'add-effect-mirror',
+          'add-effect-offset',
           'add-effect-opticsCompensation',
+          'add-effect-polarCoordinates',
           'add-effect-ripple',
           'add-effect-spherize',
           'add-effect-twirl',
           'add-effect-waveWarp',
         ],
-        'fx-category-generate': ['add-effect-fill', 'add-effect-gradientRamp'],
-        'fx-category-keying': ['add-effect-linearColorKey', 'add-effect-mask'],
+        'fx-category-generate': [
+          'add-effect-fourColorGradient',
+          'add-effect-checkerboard',
+          'add-effect-circle',
+          'add-effect-fill',
+          'add-effect-gradientRamp',
+          'add-effect-grid',
+        ],
+        'fx-category-keying': [
+          'add-effect-linearColorKey',
+          'add-effect-lumaKey',
+          'add-effect-unmult',
+          'add-effect-mask',
+        ],
         'fx-category-matte': ['add-effect-simpleChoker'],
         'fx-category-noiseAndGrain': ['add-effect-noise'],
         'fx-category-perspective': ['add-effect-dropShadow'],
@@ -339,10 +358,17 @@ void main() {
           'add-effect-findEdges',
           'add-effect-glow',
           'add-effect-mosaic',
+          'add-effect-motionTile',
           'add-effect-posterize',
           'add-effect-threshold',
         ],
         'fx-category-text': ['add-effect-celNumber'],
+        'fx-category-transition': [
+          'add-effect-irisWipe',
+          'add-effect-linearWipe',
+          'add-effect-radialWipe',
+          'add-effect-venetianBlinds',
+        ],
       },
     );
     // ⛔EVERY KIND IS LISTED: each added alone, once, somewhere down.
@@ -381,6 +407,7 @@ void main() {
         '遠近',
         'スタイライズ',
         'テキスト',
+        'トランジション',
       ],
     );
   });

@@ -9,8 +9,10 @@
 //! pictures at 24 by x264, picture N at studio level 16 + 9N, the first
 //! stored two frames into its media (B-frames) and one edit of its list
 //! taking those off.
-//! ⚠️Windows' alone: what is held here is what Media Foundation does with
-//! each, and how another OS reads them was not measured.
+//! ⚠️Windows' alone: no check runs Android's reader. The same movies were
+//! read by it on an emulator (2026-12-25, `decode/android.rs`: `shown`), the
+//! ones with a picture held among them, and each was its pictures too, a jump
+//! and all; Apple's was not asked.
 #![cfg(windows)]
 
 use std::ffi::{CStr, CString};
@@ -132,6 +134,52 @@ fn relaid(edits: &[(u32, i32)], laid: Laid) -> Vec<u8> {
     [ftyp, moov, moof, boxed(b"mdat", &[pictures]), if said { index } else { Vec::new() }].concat()
 }
 
+/// The ladder with picture `k` shown from frame `from[k]`, the last one to
+/// `from[24]`: a table of one length a picture, as a screen recorded or a
+/// GIF made a movie of has.
+fn timed(from: &[u32]) -> Vec<u8> {
+    assert_eq!(from.len(), PICTURES + 1, "each picture's, and the end");
+    let late = LATE as u32;
+    let mut movie = relaid(&[(from[PICTURES] * 1000 / 24, LATE)], Laid::Plain);
+    let table = [b"moov", b"trak", b"mdia", b"minf", b"stbl"];
+    let ctts = at(&movie, &[&table[..], &[b"ctts"]].concat());
+    // Which picture each one stored is.
+    let stored: Vec<usize> = (0..word(ctts, 12) as usize)
+        .flat_map(|run| vec![word(ctts, 20 + 8 * run); word(ctts, 16 + 8 * run) as usize])
+        .enumerate()
+        .map(|(k, offset)| k + (offset / 512) as usize - (late / 512) as usize)
+        .collect();
+    // Decoded two frames before the picture in its place is shown, as an
+    // encoder that keeps two back writes them.
+    let shown = |k: usize| late + 512 * from[k];
+    let decoded = |k: usize| if k < 2 { 512 * k as u32 } else { shown(k - 2) };
+    let lasts = |k: usize| if k + 1 < PICTURES { decoded(k + 1) - decoded(k) } else { shown(k + 1) - shown(k) };
+    let stts: Vec<u32> = (0..PICTURES).flat_map(|k| [1, lasts(k)]).collect();
+    let ctts: Vec<u32> = (0..PICTURES).flat_map(|k| [1, shown(stored[k]) - decoded(k)]).collect();
+    for (kind, runs) in [(b"stts", stts), (b"ctts", ctts)] {
+        let laid = boxed(kind, &[&words(&[0, PICTURES as u32]), &words(&runs)]);
+        let start = offset_of(&movie, kind);
+        let size = word(&movie, start) as usize;
+        for parent in table {
+            let start = offset_of(&movie, parent);
+            let grown = word(&movie, start) + laid.len() as u32 - size as u32;
+            movie[start..start + 4].copy_from_slice(&grown.to_be_bytes());
+        }
+        movie.splice(start..start + size, laid);
+    }
+    let ends = shown(PICTURES);
+    for (kind, at, long) in [(b"mvhd", 24, ends * 1000 / 12288), (b"tkhd", 28, ends * 1000 / 12288), (b"mdhd", 24, ends)] {
+        let at = offset_of(&movie, kind) + at;
+        movie[at..at + 4].copy_from_slice(&long.to_be_bytes());
+    }
+    movie
+}
+
+/// Where the box of `kind` starts in `movie`, one of each.
+fn offset_of(movie: &[u8], kind: &[u8; 4]) -> usize {
+    movie.windows(4).position(|found| found == kind).expect("a box of that kind") - 4
+}
+
 fn error() -> String {
     // SAFETY: the decoder's own NUL-terminated buffer.
     unsafe { CStr::from_ptr(qa_video_decode_last_error()) }.to_string_lossy().into_owned()
@@ -153,6 +201,7 @@ fn shows(name: &str, movie: &[u8], asked: &[i64]) -> (i64, Vec<Result<i64, Strin
     let (mut width, mut height, mut count, mut num, mut den) = (0, 0, 0, 0, 0);
     // SAFETY: each out-parameter is a local.
     unsafe { qa_video_decode_info(handle, &mut width, &mut height, &mut count, &mut num, &mut den) };
+    assert_eq!((num, den), (24, 1), "{name}: twenty-four a second, however it is laid");
     assert_eq!((num, den), (24, 1), "{name}: its rate");
     let mut rgba = vec![0u8; (width * height * 4) as usize];
     let read = asked
@@ -217,6 +266,45 @@ fn a_movie_is_its_pictures_whatever_its_list_says_before_them() {
 fn a_list_that_starts_later_still_cuts_the_pictures_before_it() {
     let (count, read) = shows("cut", &relaid(&[(833, LATE + 4 * 512)], Laid::Plain), &[0, 19, 7, 8]);
     assert_eq!((count, read), (20, [4, 23, 11, 12].map(Ok).to_vec()));
+}
+
+// ↩️It counted all twenty-four, the twelve past its end among them.
+#[test]
+fn a_list_that_ends_before_the_pictures_do_ends_the_movie() {
+    let on: Vec<i64> = (0..12).collect();
+    assert_eq!(shows("ended", &relaid(&[(500, LATE)], Laid::Plain), &on), (12, on.iter().map(|&k| Ok(k)).collect()));
+}
+
+// A screen recorded has no picture while nothing moves, and a movie made of
+// a GIF holds each as long as the GIF did. ↩️Held a second, picture 8 made
+// it 12.25 a second and every other picture was never shown; and while it
+// was held the ones after it came, one more a frame (card a-movie-whose-
+// last-picture-is-held-loses-pictures).
+#[test]
+fn a_picture_held_stays_and_every_other_is_shown_at_its_time() {
+    // How many frames past its own turn each picture from `after` on is.
+    let held = |after: usize, by: u32| (0..=PICTURES).map(|k| k as u32 + if k > after { by } else { 0 }).collect::<Vec<_>>();
+    for (name, from) in [
+        ("the-last-a-second", held(23, 23)),
+        ("the-ninth-a-second", held(8, 23)),
+        ("the-ninth-three-frames", held(8, 2)),
+        ("the-first-a-second", held(0, 23)),
+        ("two-in-a-row", (0..=24).map(|k| k + 6 * u32::from(k > 8) + 11 * u32::from(k > 9)).collect()),
+    ] {
+        let movie = timed(&from);
+        let (count, _) = shows(name, &movie, &[]);
+        assert_eq!(count, i64::from(from[PICTURES]), "{name}");
+        let on: Vec<i64> = (0..count).collect();
+        let each: Vec<Result<i64, String>> =
+            on.iter().map(|&at| Ok(from.iter().filter(|&&from| i64::from(from) <= at).count() as i64 - 1)).collect();
+        assert_eq!(shows(name, &movie, &on).1, each, "{name}: played on");
+        let back: Vec<i64> = on.iter().rev().copied().collect();
+        let mut each = each;
+        each.reverse();
+        assert_eq!(shows(name, &movie, &back).1, each, "{name}: after a jump each");
+        let past = [count - 1, count].map(|at| shows(name, &movie, &[at]).1.remove(0).err());
+        assert_eq!(past, [None, Some("past the end of the stream".to_string())], "{name}: and no further");
+    }
 }
 
 // 🗣️유저 2026-12-20 「mp4 임포트 … 되는지 안되는지」: H.264 of 4:2:2, 4:4:4 or

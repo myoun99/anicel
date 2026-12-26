@@ -1,10 +1,13 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuCompositeVariant;
 import 'package:anicel/main.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/pen_trials.dart';
 import 'package:anicel/src/ui/debug/input_inspector.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 
@@ -59,9 +62,32 @@ void main() {
     expect(MeasurementMode.tentWindow.value, isFalse);
   });
 
-  // 유저 2026-12-22, 「마스터엔 별도로 착지시키거나 가능한가. pc에서 그거로
-  // 사용하게」: off till thrown — and through the app's settings, which keep
-  // it between runs, beside whatever else they hold.
+  // 유저 2026-12-25 (F-749): the bend is chosen by drawing with it and
+  // without — off till thrown, and off again after a reset.
+  testWidgets('a quick stroke is bent only once the head throws it', (
+    tester,
+  ) async {
+    expect(MeasurementMode.bentStrokes.value, isFalse);
+    MeasurementMode.debugWindow.value = true;
+    await tester.pumpWidget(const AnicelApp());
+    await tester.pump();
+    final button = find.byKey(
+      const ValueKey<String>('debug-window-bent-strokes'),
+    );
+    await tester.tap(button);
+    await tester.pump();
+    expect(MeasurementMode.bentStrokes.value, isTrue);
+    await tester.tap(button);
+    await tester.pump();
+    expect(MeasurementMode.bentStrokes.value, isFalse);
+    MeasurementMode.bentStrokes.value = true;
+    MeasurementMode.reset();
+    expect(MeasurementMode.bentStrokes.value, isFalse);
+  });
+
+  // On from the start since 1.0.2, for who meets a trouble of it to turn off
+  // — through the app's settings, which keep it between runs, beside whatever
+  // else they hold.
   testWidgets('whether strokes are seen beneath the window is the debug '
       "window's head's to throw, and the app's settings' to keep", (
     tester,
@@ -72,6 +98,7 @@ void main() {
     await tester.pump();
     AppGpu.settings.value = const AppGpuSettings(
       pluginShare: FxPluginShare.tenMillion,
+      beneathTheWindow: true,
     );
     await tester.pump();
     final button = find.byKey(
@@ -83,13 +110,63 @@ void main() {
       AppGpu.settings.value,
       const AppGpuSettings(
         pluginShare: FxPluginShare.tenMillion,
-        beneathTheWindow: true,
+        beneathTheWindow: false,
       ),
     );
     await tester.tap(button);
     await tester.pump();
-    expect(AppGpu.settings.value.beneathTheWindow, isFalse);
+    expect(AppGpu.settings.value.beneathTheWindow, isTrue);
   });
+
+  // Cards a-real-pens-line-trails-more-than-a-mouses and
+  // the-brush-cursor-stands-at-a-strokes-first-point: in the builds made on
+  // this machine, and where drivers say a pen late and Windows holds its
+  // cursor.
+  testWidgets("whether a pen's line goes by its tablet's own reports, and "
+      "whether the cursor goes along with it, are the debug window's head's "
+      "to throw on Windows, kept with the input's settings", (tester) async {
+    addTearDown(
+      () => AppInput.settings.value = AppInputSettings.testCorpusBaseline,
+    );
+    MeasurementMode.debugWindow.value = true;
+    await tester.pumpWidget(const AnicelApp());
+    await tester.pump();
+    final reports = find.byKey(
+      const ValueKey<String>('debug-window-pen-by-its-reports'),
+    );
+    final cursor = find.byKey(
+      const ValueKey<String>('debug-window-cursor-along-pen'),
+    );
+    if (defaultTargetPlatform != TargetPlatform.windows) {
+      expect(reports, findsNothing);
+      expect(cursor, findsNothing);
+      return;
+    }
+    final settings = AppInput.settings;
+    final off = settings.value;
+    expect(off.penTrials, const PenTrials());
+    AppInputSettings under(PenTrials trials) => off.copyWith(penTrials: trials);
+    Future<void> press(Finder button) async {
+      await tester.tap(button);
+      await tester.pump();
+    }
+
+    // All four of what the two may be, each thrown by its own.
+    await press(reports);
+    expect(settings.value, under(const PenTrials(byItsReports: true)));
+    await press(cursor);
+    expect(
+      settings.value,
+      under(const PenTrials(byItsReports: true, cursorAlong: true)),
+    );
+    await press(reports);
+    expect(settings.value, under(const PenTrials(cursorAlong: true)));
+    await press(cursor);
+    expect(settings.value, off);
+  }, variant: const TargetPlatformVariant({
+    TargetPlatform.windows,
+    TargetPlatform.android,
+  }));
 
   // The composite's variant is none in every build till the debug window's
   // head throws it (유저 2026-11-26 Q1 「기본은 끔」): each press the next,

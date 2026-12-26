@@ -424,7 +424,7 @@ Future<GpuShown> _oneShot(
     if (picture != null) {
       unawaited(
         session.playbackRig.playbackCache.letGoUnwanted(
-          pictures.keyOfStack(nodes, frame, page: page),
+          pictures.keyOfLooks(nodes, frame, looks, page: page),
         ),
       );
       picture.release();

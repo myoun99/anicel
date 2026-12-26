@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
+import 'package:anicel/src/ui/widgets/strip_pill.dart';
 import 'package:anicel/src/ui/widgets/value_hands.dart' show ValuePencil;
 
 import '../../helpers/app_faces.dart';
@@ -37,7 +38,6 @@ const blendButton = ValueKey<String>('brush-tool-blend-menu-button');
 const tabList = ValueKey<String>('project-tab-overflow');
 const firstTab = ValueKey<String>('project-tab-0');
 const gauge = ValueKey<String>('top-strip-battery');
-const opacityCurve = ValueKey<String>('brush-tool-pressure-opacity');
 
 /// What one tab asks of the row, and so what its list button stands in —
 /// the tab row's own law (「넘치면 오버플로로 넘긴다」).
@@ -453,8 +453,8 @@ void main() {
       return width;
     }
 
-    testWidgets('opens the group under it — the blend, the two bars at '
-        'their full width and their pressure curves, inside the window', (
+    testWidgets('opens the group under it — the blend and the two bars at '
+        'their full width, inside the window', (
       tester,
     ) async {
       final width = await narrowToTheButton(tester);
@@ -463,8 +463,6 @@ void main() {
         sizeBar,
         opacityBar,
         blendButton,
-        ValueKey<String>('brush-tool-pressure-size'),
-        ValueKey<String>('brush-tool-pressure-opacity'),
       ]) {
         expect(find.byKey(key), findsOneWidget, reason: '$key');
         final rect = tester.getRect(find.byKey(key));
@@ -497,7 +495,8 @@ void main() {
 
       final before = tool.value.size;
       final bar = tester.getRect(find.byKey(sizeBar));
-      await tester.tapAt(Offset(bar.left + bar.width * 0.8, bar.center.dy));
+      // On its track, short of the two hands at its end.
+      await tester.tapAt(Offset(bar.left + bar.width * 0.3, bar.center.dy));
       await tester.pumpAndSettle();
       expect(tool.value.size, isNot(before));
       expect(find.byKey(sizeBar), findsOneWidget, reason: 'it stays open');
@@ -566,7 +565,7 @@ void main() {
               tester
                   .getRect(
                     inStrip(
-                      standing == Standing.button ? groupButton : opacityCurve,
+                      standing == Standing.button ? groupButton : opacityBar,
                     ),
                   )
                   .right,
@@ -604,7 +603,14 @@ void main() {
       final with_ = await buttonFrom(batteryAt(100));
       final room =
           tester.getRect(inStrip(gauge)).right -
-          tester.getRect(inStrip(groupButton)).right;
+          tester
+              .getRect(
+                find.ancestor(
+                  of: inStrip(groupButton),
+                  matching: find.byType(StripPill),
+                ),
+              )
+              .right;
       expect(room, greaterThan(0), reason: '⛔premise: the gauge takes room');
       expect(with_ - without, closeTo(room, 0.5));
     });
@@ -641,6 +647,38 @@ void main() {
       await tester.pump();
       expect(inGauge(find.byIcon(Icons.battery_charging_full)), findsOneWidget);
       expect(inGauge(find.text('42%')), findsOneWidget);
+    });
+
+    // Card the-apps-look-is-drawn-anew…, 2026-12-26: with no ground under the
+    // strips the charge lay on the canvas bare, and was hard to read there.
+    testWidgets('stands in a pill of its own, clear of the pill\'s round '
+        'ends, whatever the charge', (tester) async {
+      final battery = batteryAt(100);
+      await pumpAt(tester, 1200, battery: battery);
+      final pill = find.descendant(
+        of: inStrip(gauge),
+        matching: find.byType(StripPill),
+      );
+      expect(tester.getRect(pill), tester.getRect(inStrip(gauge)));
+      expect(tester.getSize(pill).height, StripPill.thickness);
+      for (final percent in [100, 87, 7]) {
+        battery.value = (percent: percent, charging: false);
+        await tester.pump();
+        final plate = tester.getRect(pill);
+        final icon = tester.getRect(
+          find.descendant(of: pill, matching: find.byType(Icon)),
+        );
+        final words = tester.getRect(
+          find.descendant(of: pill, matching: find.text('$percent%')),
+        );
+        expect(icon.left - plate.left, StripPill.pad + StripPill.rowEnd);
+        expect(
+          plate.right - words.right,
+          greaterThanOrEqualTo(StripPill.pad + StripPill.rowEnd),
+          reason: '$percent%',
+        );
+        expect(words.center.dy, closeTo(plate.center.dy, 1));
+      }
     });
 
     testWidgets('a device without one keeps no place for it', (tester) async {

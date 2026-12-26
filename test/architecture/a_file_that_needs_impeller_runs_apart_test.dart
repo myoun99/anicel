@@ -101,8 +101,10 @@ void main() {
         inTheLine: inTheLine,
         read: (path) => tree[path]!,
         take: (left) async => suites[turn++ % suites.length],
-        run: (batch, suites, {required kind}) async =>
-            ran.add((batch.join(' '), kind)),
+        run: (batch, suites, {required kind}) async {
+          ran.add((batch.join(' '), kind));
+          return true;
+        },
       );
       return ran;
     }

@@ -343,14 +343,33 @@ Future<FolderGrant?> exportFileForUser(
 
 /// What became of finished outputs handed to the user
 /// ([handOverFilesForUser]).
-enum HandOver {
-  /// They stand where the user put them — moved there, or poured into the
-  /// document a save window made. What was handed over is spent.
-  placed,
+sealed class HandOver {
+  const HandOver();
+}
 
-  /// The user let them go — backing out of the window is not that, it is
-  /// asked about ([placedOrLetGo]) — or the caller was torn down.
-  declined,
+/// They stand where the user put them — moved there, or poured into the
+/// document a save window made. What was handed over is spent.
+final class HandOverPlaced extends HandOver {
+  const HandOverPlaced({required this.files, this.loneFileName});
+
+  /// Where each FILE of them can be read from now — its path, or the URI of
+  /// a document that has none. What iOS's export picker took a copy of is
+  /// read where it was made: where the copy landed is not the app's to read
+  /// ([FolderPicker.exportFiles]).
+  final List<String> files;
+
+  /// The name ONE file landed under — the window's to choose, not the
+  /// app's: a name typed over in Android's save window, or the one iOS
+  /// gives a copy it keeps beside a file of the same name (H112, the Galaxy
+  /// Tab: the run's sentence named the file it had made, not the one that
+  /// stood there). Null for several, and for a folder's.
+  final String? loneFileName;
+}
+
+/// The user let them go — backing out of the window is not that, it is
+/// asked about ([placedOrLetGo]) — or the caller was torn down.
+final class HandOverDeclined extends HandOver {
+  const HandOverDeclined();
 }
 
 /// The windows that can take finished outputs.
@@ -540,15 +559,9 @@ OutputPlaceWindows _systemPlaceWindows(BuildContext context) => (
 /// Backing out of the window lets nothing go: it is opened again until the
 /// outputs are placed or the user says to let them go ([placedOrLetGo]).
 ///
-/// The caller owns [paths] afterwards: gone when [HandOver.placed] (moved,
-/// or poured and theirs to clear), and theirs to let go when
-/// [HandOver.declined].
-///
-/// [onLoneFileLanded] hears the name ONE file landed under — the window's
-/// to choose, not the app's: a name typed over in Android's save window,
-/// or the one iOS gives a copy it keeps beside a file of the same name
-/// (H112, the Galaxy Tab: the run's sentence named the file it had made,
-/// not the one that stood there).
+/// The caller owns [paths] afterwards: gone when [HandOverPlaced] (moved,
+/// or poured or copied and theirs to clear), and theirs to let go when
+/// [HandOverDeclined].
 ///
 /// [into] is a folder with no path the outputs were asked BEFORE they were
 /// made ([askWhereOutputsGo]): they go into it with no window — and only
@@ -557,7 +570,6 @@ Future<HandOver> handOverFilesForUser(
   BuildContext context, {
   required List<String> paths,
   ProviderDocument? into,
-  void Function(String name)? onLoneFileLanded,
 }) async {
   // What a hand-over that failed half way left where it was made — the
   // rest is where the user put it.
@@ -567,40 +579,46 @@ Future<HandOver> handOverFilesForUser(
         path,
   ];
   var asked = into;
+  final files = <String>[];
   final placed = await placedOrLetGo(
     context,
     () {
       final folder = asked;
       asked = null;
       return folder == null
-          ? _placedThroughItsRoad(context, left())
+          ? _placedThroughItsRoad(context, left(), files.add)
           : _placedInFolder(
               left(),
               FolderGrant.providerDocument(folder, kind: GrantKind.folder),
+              files.add,
             );
     },
     anythingLeft: () => left().isNotEmpty,
   );
+  if (placed == null) {
+    return const HandOverDeclined();
+  }
   // A grant is the answer of a window that places ONE file
   // ([HandOverRoad.exportPicker], [HandOverRoad.saveWindow]); a folder
   // window answers its folder, under which every name stands as made.
-  final landed = switch (placed) {
-    FolderGrant(document: ProviderDocument(:final name)) => name,
-    FolderGrant(:final path?) => fileNameOfPath(path),
-    _ => null,
-  };
-  if (landed != null) {
-    onLoneFileLanded?.call(landed);
-  }
-  return placed == null ? HandOver.declined : HandOver.placed;
+  return HandOverPlaced(
+    files: files,
+    loneFileName: switch (placed) {
+      FolderGrant(document: ProviderDocument(:final name)) => name,
+      FolderGrant(:final path?) => fileNameOfPath(path),
+      _ => null,
+    },
+  );
 }
 
 /// [paths] through the window their road opens, once: where they landed,
 /// or null when nothing was placed — the user backed out of the window, or
-/// was told why it could not take them.
+/// was told why it could not take them. [onFile] hears where each FILE of
+/// them can be read from, as it is placed ([HandOverPlaced.files]).
 Future<Object?> _placedThroughItsRoad(
   BuildContext context,
   List<String> paths,
+  void Function(String file) onFile,
 ) async {
   final oneFile =
       paths.length == 1 && FileSystemEntity.isFileSync(paths.single);
@@ -610,20 +628,28 @@ Future<Object?> _placedThroughItsRoad(
       if (!context.mounted) {
         return null;
       }
-      return _spokenFor(context, grant);
+      final placed = await _spokenFor(context, grant);
+      if (placed != null) {
+        onFile(paths.single);
+      }
+      return placed;
     case HandOverRoad.saveWindow:
-      return exportFileForUser(
+      final placed = await exportFileForUser(
         context,
         sourcePath: paths.single,
         // Handed over, and never written again.
         keepsSavingThere: false,
       );
+      if (placed?.path ?? placed?.document?.uri case final file?) {
+        onFile(file);
+      }
+      return placed;
     case HandOverRoad.folderWindow:
       final folder = await pickFolderGrantForUser(
         context,
         acceptsDocuments: true,
       );
-      return folder == null ? null : _placedInFolder(paths, folder);
+      return folder == null ? null : _placedInFolder(paths, folder, onFile);
   }
 }
 
@@ -635,13 +661,21 @@ Future<Object?> _placedThroughItsRoad(
 ///
 /// Answers the folder — its path, or its document — and never a grant: a
 /// grant answers where ONE file landed ([handOverFilesForUser]).
-Future<Object> _placedInFolder(List<String> paths, FolderGrant folder) async {
+Future<Object> _placedInFolder(
+  List<String> paths,
+  FolderGrant folder,
+  void Function(String file) onFile,
+) async {
   for (final source in paths) {
     switch (folder) {
       case FolderGrant(:final path?):
-        moveIntoFolder(source, path);
+        moveIntoFolder(source, path, onFile: onFile);
       case FolderGrant(:final document?):
-        await ProviderDocuments.pourIntoFolder(source, document);
+        await ProviderDocuments.pourIntoFolder(
+          source,
+          document,
+          onFile: (file) => onFile(file.uri),
+        );
       default:
         throw ArgumentError.value(folder.status, 'folder', 'is no folder');
     }

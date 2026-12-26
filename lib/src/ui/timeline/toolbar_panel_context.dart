@@ -71,11 +71,11 @@ import '../storyboard_layer_policy.dart' show projectedLayerInHand;
 abstract class ToolbarPanelContext {
   // --- LAYER pill -----------------------------------------------------------
 
-  /// The bare `＋`: ONE kind, always, no looking first (⑥'s law) — the
-  /// timeline makes an animation layer, the storyboard an S row.
-  void addLayer();
+  /// What the Add Layer KEY adds: ONE kind, always, no looking first (⑥'s
+  /// law) — the timeline an animation layer, the storyboard an S row.
+  LayerKind get keyAddedKind;
 
-  /// The `＋` band's per-kind gate and verb — the same pair, so a lit entry
+  /// The `＋` list's per-kind gate and verb — the same pair, so a lit entry
   /// and a working press cannot come apart.
   bool canAddLayerOfKind(LayerKind kind);
   void addLayerOfKind(LayerKind kind);
@@ -950,7 +950,14 @@ LayerId? _layerColorRowOf(
 ToolbarPanelContext workingPanelContextOf(
   EditorSessionManager session, {
   BuildContext? waitIn,
-}) => switch (session.workingPanel) {
+}) => panelContextOf(session, session.workingPanel, waitIn: waitIn);
+
+/// [panel] as its pills' context ([workingPanelContextOf]).
+ToolbarPanelContext panelContextOf(
+  EditorSessionManager session,
+  WorkingPanel panel, {
+  BuildContext? waitIn,
+}) => switch (panel) {
   WorkingPanel.timeline => TimelineToolbarPanelContext(session, waitIn: waitIn),
   WorkingPanel.storyboard => StoryboardToolbarPanelContext(
     session,
@@ -983,9 +990,10 @@ class TimelineToolbarPanelContext
   bool get standsOnACut => false;
 
   // ⑥ 유저 2026-08-12: 「레이어 +버튼, 선택된 레이어 기준이아니라 애니메이션
-  // 레이어 생성.」 — moved here verbatim from the button.
+  // 레이어 생성.」 — the button asks which since 2026-12-24; its key does not
+  // (관제: a hand on a key does not go and choose).
   @override
-  void addLayer() => session.layerStack.addLayerOfKind(LayerKind.animation);
+  LayerKind get keyAddedKind => LayerKind.animation;
 
   @override
   bool canAddLayerOfKind(LayerKind kind) => session.layerStack.canAddLayerOfKind(kind);
@@ -1245,7 +1253,7 @@ class StoryboardToolbarPanelContext
   /// honest state B8 names), and the cut-scoped kinds belong to the
   /// timeline panel's stack, which this panel does not show.
   @override
-  void addLayer() => session.layerStack.addLayerOfKind(LayerKind.se);
+  LayerKind get keyAddedKind => LayerKind.se;
 
   @override
   bool canAddLayerOfKind(LayerKind kind) =>

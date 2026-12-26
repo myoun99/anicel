@@ -101,6 +101,11 @@ const _notShown = <String, String>{
       'via:ScreenTexture.path — the newest screen opened keeps it',
   'SharedTexture.untold':
       'via:ScreenTexture.surfaceWaits — the waits keep the words',
+  'FluttersFrames.told':
+      'via:ScreenTexture.surfaceWaits — the words say it of the engine that '
+      'runs',
+  'FluttersFrames.drawn':
+      'a number the screens ask the fence by, not a reading',
 };
 
 typedef _Reading = ({String name, String asRead});

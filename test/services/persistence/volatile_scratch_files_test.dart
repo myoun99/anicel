@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:anicel/src/core/on_a_worker.dart';
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/persistence/scratch_cel_files.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
@@ -51,6 +52,29 @@ void main() {
         folder: 'A',
         above: above,
       ), reason: path);
+    }
+  });
+
+  test('a stretch its file ends within is refused, whoever reads it, and '
+      'nothing of it is kept', () async {
+    final path = ScratchCelFiles.write(bytes(16))!;
+    final held = AppFile.openSync(path);
+    addTearDown(held.closeSync);
+    final refused = throwsA(isA<FileSystemException>());
+
+    expect(ScratchCelFiles.stretchOf(path, 12, 4), bytes(4));
+    expect(() => ScratchCelFiles.stretchOf(path, 12, 5), refused);
+    for (final through in [null, held]) {
+      final to = ScratchCelFiles.newPath();
+      await expectLater(
+        ScratchCelFiles.bringOnAWorker(
+          (path: path, offset: 12, length: 5),
+          to: to,
+          held: through,
+        ),
+        refused,
+      );
+      expect(File(to).existsSync(), isFalse, reason: '$through');
     }
   });
 

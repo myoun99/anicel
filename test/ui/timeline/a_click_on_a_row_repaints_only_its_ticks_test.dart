@@ -319,8 +319,8 @@ void main() {
       RenderStillRaster named(String label) => StillRaster.census.singleWhere(
         (region) => region.attached && region.debugLabel == label,
       );
-      final strip = named('strip:${EditorWorkspace.toolLeftGroupId}');
-      final history = named('rail-history');
+      final strip = named('strip:tools');
+      final history = named('strip:history');
       final bar = tester.renderObject<RenderStillRaster>(
         find.descendant(
           of: find.byType(TimelineCommandBar),
@@ -348,6 +348,9 @@ void main() {
         for (final it in [region, strip, bar, history]) it.debugCaptureCount,
       ];
       await stand('l1');
+      // The verbs of a cel, which the S row has none of.
+      session.createDrawingAtCurrentFrame();
+      await rest(tester);
       for (final row in ['s0', 'l1']) {
         final before = taken();
         await stand(row);

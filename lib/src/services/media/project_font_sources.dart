@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -63,15 +64,10 @@ class ProjectFontsToStore {
 /// looked for and not let go of: such a font is in the project's list and
 /// nowhere else. (The list itself is not set right: `Project.fonts`.)
 Iterable<ProjectFontFile> projectFontsKept(Project project) =>
-    project.fonts.where((font) => isFontLibraryFileName(font.carriedAs));
+    _kept(project.fonts);
 
-/// The archive entry names [project] may hold of its fonts — what
-/// [ProjectFontsToStore.held] is, and what the session remembers a file
-/// was written with (`ProjectFile.fontsInFile`).
-Set<String> projectFontEntryNames(Project project) => {
-  for (final font in projectFontsKept(project))
-    anicelFontEntryName(font.carriedAs),
-};
+Iterable<ProjectFontFile> _kept(Iterable<ProjectFontFile> fonts) =>
+    fonts.where((font) => isFontLibraryFileName(font.carriedAs));
 
 /// Where the bytes of the font a project carries as [carriedAs] are right
 /// now, in the ONE ORDER every reader and the save look in — the order a
@@ -113,27 +109,27 @@ MediaByteSource? storedFontBytesFor(
   return onDevice == null ? null : MediaFileBytes(onDevice);
 }
 
-/// What a save of [project] onto — or away from — the file at
-/// [projectFilePath] should do about its fonts ([storedFontBytesFor] for
-/// each).
+/// What a save of a project carrying [fonts], onto — or away from — the
+/// file [projectFile] reads, should do about them ([storedFontBytesFor]
+/// for each).
 ///
 /// ⚠️Resolved fresh at every save, like the media sources: the archive
 /// half is a byte range, and offsets belong to one layout.
 ProjectFontsToStore projectFontSources({
-  required Project project,
+  required List<ProjectFontFile> fonts,
   required ProjectFileAsRead? Function() projectFile,
   required MediaStagingStore? staging,
   required String? Function(String file) deviceFontFile,
 }) {
-  final fonts = projectFontsKept(project).toList();
-  if (fonts.isEmpty) {
+  final kept = _kept(fonts).toList();
+  if (kept.isEmpty) {
     return const ProjectFontsToStore.none();
   }
   final archive = projectFile();
   return ProjectFontsToStore(
-    held: {for (final font in fonts) anicelFontEntryName(font.carriedAs)},
+    held: {for (final font in kept) anicelFontEntryName(font.carriedAs)},
     entries: {
-      for (final font in fonts)
+      for (final font in kept)
         anicelFontEntryName(font.carriedAs): ?storedFontBytesFor(
           font.carriedAs,
           projectFile: archive,
@@ -157,6 +153,15 @@ Iterable<String> fontNamesStored(ProjectFontsToStore fonts) => [
     if (name.startsWith(anicelFontEntryPrefix))
       name.substring(anicelFontEntryPrefix.length),
 ].where(isFontLibraryFileName);
+
+/// The font entries the file holds once a save handed [fonts] has written
+/// it — [before] being those it held till then: every one the save had bytes
+/// for, and one it found nowhere this moment that the file held already,
+/// which the save took nothing away of ([ProjectFontsToStore]).
+Set<String> fontEntriesHeldAfter(
+  ProjectFontsToStore fonts, {
+  required Set<String> before,
+}) => {...fonts.entries.keys, ...fonts.held.intersection(before)};
 
 /// The font entries of the project file at [projectFilePath] that a write
 /// holding [held] does not carry forward — those its record ([fontsInFile],
@@ -209,12 +214,12 @@ List<MediaLeftBehind> fontsLeftBehind({
 /// ⚠️Bytes that stay where they were said to be and still will not read
 /// are a font nobody has — [attempts] is where this gives up on them.
 Future<Uint8List?> readLookingAgain({
-  required MediaByteSource? Function() find,
+  required FutureOr<MediaByteSource?> Function() find,
   required Future<Uint8List?> Function(MediaByteSource source) read,
   int attempts = 3,
 }) async {
   for (var attempt = 0; attempt < attempts; attempt += 1) {
-    final source = find();
+    final source = await find();
     if (source == null) {
       return null;
     }

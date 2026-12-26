@@ -126,11 +126,13 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <!-- The picture this app has on the clipboard, for the app that
-             pastes it (OsClipboardWire.kt). -->
+        <!-- A file handed to another app: the picture on the clipboard, for
+             the app that pastes it, and what the share window is opened
+             with. Not exported: an app reads only what it was handed
+             (HandedFile.kt). -->
         <provider
-            android:name=".CopiedPicture"
-            android:authorities="${applicationId}.copied_picture"
+            android:name=".HandedFile"
+            android:authorities="${applicationId}.handed_file"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>

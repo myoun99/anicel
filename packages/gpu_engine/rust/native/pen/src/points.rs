@@ -15,9 +15,9 @@
 //!
 //! One book for every platform, and no platform in it: a platform's reader
 //! writes each message's points as one batch, the newest last, with the
-//! point the embedder hands Flutter for that message; the app pairs a
-//! pointer datum with the batch that ends where the datum is. Its cases run
-//! on every host.
+//! point the embedder hands Flutter for that message and when; the app
+//! pairs a pointer datum with its own message's batch ([`Book::take`]). Its
+//! cases run on every host.
 //!
 //! Why FFI and not a channel: as the pen ledger's (ledger.rs) — a channel
 //! message and a pointer event travel two queues with no order between
@@ -70,10 +70,14 @@ pub(crate) enum Placed {
     Finer,
     /// The OS: a finer one was further than a pixel from it.
     Refused,
+    /// The tablet's own report, before its driver smoothed it
+    /// (own_reports.rs).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    ByReports,
 }
 
 /// How many tellers a place has ([`Placed`]).
-pub(crate) const PLACERS: usize = 3;
+pub(crate) const PLACERS: usize = 4;
 
 /// Whether two places are one as two tellers round a pen's place: a pixel
 /// apart at most on each axis. The history and the message tell a move so
@@ -116,7 +120,7 @@ pub(crate) struct Driven {
 }
 
 /// The numbers a point is handed to the app as ([`Point::words`]).
-pub(crate) const POINT_WORDS: usize = 10;
+pub(crate) const POINT_WORDS: usize = 11;
 
 impl Point {
     /// A point the OS says nothing of but where and when.
@@ -176,7 +180,8 @@ impl Point {
     /// The point as the app reads it (`qa_pen_points_take`): x, y, its time
     /// in microseconds — whole, below 2⁵³ for 285 years of a clock — the
     /// pressure, the tilt, the orientation, and the driver's pressure,
-    /// bearing, altitude and twist ([`Driven`]); NaN for each that is none.
+    /// bearing, altitude and twist ([`Driven`]); NaN for each that is none —
+    /// and 1 where it is the pen's place in a report of its tablet's own.
     pub(crate) fn words(&self) -> [f64; POINT_WORDS] {
         let driven = self.driven;
         let lean = driven.and_then(|driven| driven.lean);
@@ -191,6 +196,7 @@ impl Point {
             lean.map_or(f64::NAN, |(bearing, _)| bearing),
             lean.map_or(f64::NAN, |(_, altitude)| altitude),
             driven.and_then(|driven| driven.twist).unwrap_or(f64::NAN),
+            f64::from(u8::from(self.placed == Placed::ByReports)),
         ]
     }
 }
@@ -274,15 +280,21 @@ impl Kind {
 /// A message's points, the newest last, and where the embedder hands
 /// Flutter its point — in the shape the embedder hands it (Windows: the
 /// message's whole screen pixels, put in the view; iOS: `locationInView`,
-/// not the finer place; Android: `getX`/`getY`): the key a datum is paired
-/// with its batch by, compared exactly, among its [`Kind`]'s. And the OS's
-/// own name of the contact (a pointer's id; the mouse's one): what a
-/// pairing passes by is the earlier messages of that contact alone.
+/// not the finer place; Android: `getX`/`getY`), and when: the key a datum
+/// is paired with its batch by, among its [`Kind`]'s ([`Book::take`]). And
+/// the OS's own name of the contact (a pointer's id; the mouse's one).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Batch {
     pub(crate) contact: u64,
     pub(crate) kind: Kind,
     pub(crate) handed: (f64, f64),
+    /// The time its datum is stamped, in microseconds: the message's own,
+    /// where the embedder stamps a datum by it (iOS, Android) — or when the
+    /// batch is written, where it stamps the moment it hands a message on
+    /// (Windows): after this, and before the next message's.
+    pub(crate) told: i64,
+    /// None where the message says nowhere the contact has been: a mouse's
+    /// button.
     pub(crate) points: Vec<Point>,
 }
 
@@ -303,13 +315,28 @@ pub(crate) enum Lost {
     /// handed back (`GetMouseMovePointsEx`, from the move asked) newer than
     /// the one written last (points_win.rs `mouse_lost`).
     Full,
-    /// The history could not be read — the message's own point alone. A
-    /// mouse move Windows made and keeps none of reads so too.
+    /// The history could not be read — the message's own point alone, or
+    /// nothing of a pointer's message the OS would say nothing of. A mouse
+    /// move Windows made and keeps none of reads so too.
     Unread,
 }
 
 /// How many ways a message's points are lost ([`Lost`]).
 pub(crate) const LOSSES: usize = 2;
+
+/// How late a pen's message was heard, in milliseconds, is counted within
+/// each of these — and past them all ([`Book::heard`]).
+pub(crate) const LATE_WITHIN: [i64; 7] = [1, 2, 4, 8, 16, 32, 64];
+pub(crate) const LATES: usize = LATE_WITHIN.len() + 1;
+
+/// Whether a reader writes the book here: on Windows points_win.rs, on iOS
+/// and Android the Runner. macOS and Linux hand Flutter every point as a
+/// datum of its own, and nobody there knows of one that never came.
+///
+/// 🚨What nobody counts is no nought (card a-lost-point-reads-as-none-on-mac-
+/// and-linux, 관제 2026-12-25): the counts are told where this holds, and
+/// told as uncounted elsewhere.
+pub(crate) const WRITTEN: bool = cfg!(any(windows, target_os = "ios", target_os = "android"));
 
 pub(crate) struct Book {
     batches: VecDeque<Batch>,
@@ -326,6 +353,9 @@ pub(crate) struct Book {
     lost: [u64; LOSSES],
     /// The points the app took, by who told their place ([`Placed`]).
     placed: [u64; PLACERS],
+    /// The messages of a pen on its tablet, by how late they were heard
+    /// ([`LATE_WITHIN`]).
+    late: [u64; LATES],
 }
 
 static BOOK: Mutex<Book> = Mutex::new(Book::EMPTY);
@@ -342,6 +372,7 @@ impl Book {
         passed: 0,
         lost: [0; LOSSES],
         placed: [0; PLACERS],
+        late: [0; LATES],
     };
 
     /// A point of the message a Runner is handing over a point at a time:
@@ -355,7 +386,9 @@ impl Book {
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub(crate) fn end(&mut self, contact: u64, kind: Kind, handed: (f64, f64)) {
         let points = std::mem::take(&mut self.gathered);
-        self.write(Batch { contact, kind, handed, points });
+        // The newest is the message's own (PenPoints.kt).
+        let told = points.last().map_or(i64::MIN, |newest| newest.micros);
+        self.write(Batch { contact, kind, handed, told, points });
     }
 
     /// Writes a message's batch, every point of it.
@@ -366,32 +399,64 @@ impl Book {
     /// pen-points-are-taken-off-the-ui-thread).
     pub(crate) fn write(&mut self, batch: Batch) {
         if self.batches.len() == MOST_BATCHES {
-            self.batches.pop_front();
-            self.passed += 1;
+            let pushed = self.batches.pop_front();
+            self.passed += u64::from(pushed.is_some_and(|batch| !batch.points.is_empty()));
         }
         self.batches.push_back(batch);
     }
 
-    /// The points of the datum of `kind` Flutter was handed at `handed`: the
-    /// first batch of that kind, from the oldest unread, that ends there —
-    /// every earlier batch of its contact passed by; another contact's wait
-    /// for their own datums, which a platform may hand in another order
-    /// (UIKit's set of touches, the cursor that follows a pen on Windows:
-    /// [`Kind`]). None where none ends there, and nothing is read: the
-    /// datum's own point is all there is of it (a message no reader wrote).
-    pub(crate) fn take(&mut self, kind: Kind, handed: (f64, f64)) -> Option<Vec<Point>> {
-        let at =
-            self.batches.iter().position(|batch| batch.kind == kind && batch.handed == handed)?;
-        let batch = self.batches.remove(at)?;
-        let before = self.batches.len();
-        let mut index = 0;
+    /// The points of the datum of `kind` Flutter was handed at `handed` and
+    /// stamped `at`: its own message's batch — of those of that kind that end
+    /// there, the one told last by then ([`Batch::told`]). None where there is
+    /// none, and nothing is read: the datum's own point is all there is of it
+    /// (a message no reader wrote).
+    ///
+    /// 🚨BY WHEN, NOT WHERE ALONE (cards an-old-pen-bunch-is-taken-at-the-
+    /// same-pixel and a-stroke-that-ends-where-it-landed-loses-its-way-in-a-
+    /// stall; 🔬검증/서피스 and 검증/메인PC 2026-12-25). ↩️The oldest unread
+    /// one that ended there was taken: a pen comes to a pixel again and
+    /// again, and Flutter keeps to itself a hover that moved nowhere, so its
+    /// batch stayed. A press took a hover's of minutes before — or, where a
+    /// stroke ended on the pixel it began on, its lift's, and all of its line
+    /// was passed by.
+    ///
+    /// 🚨AND WHAT WAS TOLD BEFORE IT GOES: datums come in as their messages
+    /// did, so no datum is to come of a batch written before it — of its own
+    /// contact, or of one of its kind told earlier: a pen that goes away and
+    /// comes back is another contact. Another finger's told at one time with
+    /// it waits: a message of several may be handed on in another order than
+    /// written (UIKit's set of touches). ⛔Nothing of another kind's: a
+    /// finger's beside a pen's, the cursor's that follows it, go with their
+    /// own.
+    pub(crate) fn take(&mut self, kind: Kind, handed: (f64, f64), at: i64) -> Option<Vec<Point>> {
+        let its = |batch: &&Batch| batch.kind == kind && batch.handed == handed && batch.told <= at;
+        let told = self.batches.iter().filter(its).map(|batch| batch.told).max()?;
+        // Of two told at one time — a clock of whole milliseconds — the
+        // earlier: the later is the next datum's.
+        let nth = self.batches.iter().position(|batch| its(&batch) && batch.told == told)?;
+        let batch = self.batches.remove(nth)?;
+        let mut before = nth;
         self.batches.retain(|other| {
-            let earlier = index < at;
-            index += 1;
-            !(earlier && other.contact == batch.contact)
+            let earlier = before > 0;
+            before = before.saturating_sub(1);
+            let went_before = other.kind == batch.kind && other.told < batch.told;
+            let gone = earlier && (other.contact == batch.contact || went_before);
+            self.passed += u64::from(gone && !other.points.is_empty());
+            !gone
         });
-        self.passed += (before - self.batches.len()) as u64;
         Some(batch.points)
+    }
+
+    /// The batch of `kind` written last, where it still waits.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn newest(&self, kind: Kind) -> Option<Batch> {
+        self.batches.iter().rev().find(|batch| batch.kind == kind).cloned()
+    }
+
+    /// How many batches wait for their datums.
+    #[cfg(test)]
+    pub(crate) fn batches(&self) -> usize {
+        self.batches.len()
     }
 
     /// How many batches were passed by ([`Book::passed`]).
@@ -408,6 +473,26 @@ impl Book {
     /// [`Lost`]'s order.
     pub(crate) fn lost(&self) -> [u64; LOSSES] {
         self.lost
+    }
+
+    /// Counts a pen's message heard `micros` after the driver stamped the
+    /// point it hands on.
+    ///
+    /// 🚨WHAT NO POSTED STROKE SHOWS (card the-line-stands-within-ten-ms-of-
+    /// the-pen, 2026-12-26): Windows hands a thread the messages posted to
+    /// it before a device's own, and the engine's tasks wake it by a posted
+    /// one — a pen waits behind them, a stroke a test posts goes in turn. So
+    /// the hand's own strokes are counted, where they are drawn.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn heard(&mut self, micros: i64) {
+        let within = LATE_WITHIN.iter().position(|end| micros <= end * 1000);
+        self.late[within.unwrap_or(LATE_WITHIN.len())] += 1;
+    }
+
+    /// How many messages of a pen were heard how late, in [`LATE_WITHIN`]'s
+    /// order, those past it last.
+    pub(crate) fn late(&self) -> [u64; LATES] {
+        self.late
     }
 
     /// Counts `points`, as the app takes them, by who told their place.

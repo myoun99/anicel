@@ -126,10 +126,28 @@ int? endWhatThisStartsWithIt() {
   }
 }
 
+/// Lowers this process to Idle, and with it everything it starts from here
+/// on: Windows gives an Idle parent's class to its children. Off Windows it
+/// lowers nothing. Whether it runs at Idle now.
+///
+/// 🗣️유저 2026-09-24 「PC 굳히지 말 것」: every suite a tool of ours starts
+/// runs at Idle, whoever started the tool. ↩️Each asked for itself, and
+/// test_queue did not: what a session gave the line by hand ran at the
+/// session's Normal, and beside a Normal suite an Idle one waits past 30 s
+/// for the graphics driver (card an-engine-test-waits-30-s-for-the-
+/// adapters-under-load). ↩️Asked of PowerShell till 2026-12-25, a program
+/// started for one call.
+bool runAtIdle() {
+  if (!Platform.isWindows) return false;
+  _setPriorityClass(_thisProcess, _idleClass);
+  return _priorityClass(_thisProcess) == _idleClass;
+}
+
 /// One process of the machine, as [readProcessTable] found it: what it has
 /// committed in [bytes] (the figure the machine runs out of), when it began
-/// in [born], which only ever orders two rows of one table, and the CPU it
-/// has spent in [cpu], in 100-nanosecond ticks — 0 where it cannot be read.
+/// in [born], which only ever orders two rows of one table, the CPU it has
+/// spent in [cpu], in 100-nanosecond ticks, and the [priority] its threads
+/// begin at, as Windows lists it — each 0 where it cannot be read.
 typedef ProcessRow = ({
   int pid,
   int parent,
@@ -137,7 +155,27 @@ typedef ProcessRow = ({
   String name,
   int bytes,
   int cpu,
+  int priority,
 });
+
+/// What a process at [priority] is called beside its name: nothing at Idle,
+/// where every run of the machine's line stands ([runAtIdle]), and nothing
+/// where it is not known.
+///
+/// 🔍WHO STOOD ABOVE US (card an-engine-test-waits-30-s-for-the-adapters-
+/// under-load): a suite at Idle waits past 30 s for the graphics driver
+/// beside a process at Normal, and not beside another at Idle. On 2026-12-25
+/// it came back on the Surface with 8:47 of `rustc` beside the batch, and
+/// which of the two that was nobody could say after.
+String standingOf(int priority) => switch (priority) {
+  <= _idleBase => '',
+  < _normalBase => ' below Normal',
+  _normalBase => ' at Normal',
+  _ => ' above Normal',
+};
+
+const _idleBase = 4;
+const _normalBase = 8;
 
 const _gib = 1 << 30;
 
@@ -255,9 +293,17 @@ List<ProcessRow> treeIn(Iterable<ProcessRow> table, int root) {
 /// and its light ones alike — a cost of the file, not of its tests — and
 /// one sum could not say whether the compiler, the tool or the testers
 /// spent it, which is what decides the next cut.
+///
+/// [busy] is what the whole machine spent, naught where that is not known.
+/// 🔍The names never come to it: a process the table may not open is none of
+/// them, nor one that began and ended between two looks. Whether the machine
+/// was full is what a suite that waited is read by, and a batch whose names
+/// came to 36:33 of the machine's 1:05:33 could not say it (12-25, card
+/// an-engine-test-waits-30-s-for-the-adapters-under-load).
 typedef CpuSpent = ({
   List<(String, Duration)> ours,
   List<(String, Duration)> others,
+  Duration busy,
 });
 
 /// All of [named] together.
@@ -281,18 +327,24 @@ class CpuWatch {
   CpuWatch(
     this._root, {
     List<ProcessRow> Function() read = readProcessTable,
+    int Function() busy = readMachineBusy,
     Duration every = kLookAtMemory,
-  }) : _read = read {
+  }) : _read = read,
+       _busy = busy,
+       _busyFrom = busy() {
     look();
     _clock = Timer.periodic(every, (_) => look());
   }
 
   final int _root;
   final List<ProcessRow> Function() _read;
+  final int Function() _busy;
+  final int _busyFrom;
   late final Timer _clock;
   var _looked = false;
   final _from = <(int, int), int>{};
-  final _seen = <(int, int), ({String name, int cpu, bool ours})>{};
+  final _seen =
+      <(int, int), ({String name, int priority, int cpu, bool ours})>{};
 
   /// Reads the machine once.
   void look() {
@@ -303,6 +355,7 @@ class CpuWatch {
       _from.putIfAbsent(key, () => _looked ? 0 : row.cpu);
       _seen[key] = (
         name: row.name,
+        priority: row.priority,
         cpu: row.cpu,
         ours: ours.contains(row.pid) || (_seen[key]?.ours ?? false),
       );
@@ -311,7 +364,8 @@ class CpuWatch {
   }
 
   /// Stops looking, and says what was spent: the batch's own and the
-  /// rest's, each by name, most first.
+  /// rest's, each by name — and by where it stood last ([standingOf]) — most
+  /// first.
   CpuSpent stop() {
     _clock.cancel();
     look();
@@ -321,13 +375,18 @@ class CpuWatch {
       final spent = seen.cpu - _from[key]!;
       if (spent <= 0) continue;
       final side = seen.ours ? ours : others;
-      side[seen.name] = (side[seen.name] ?? 0) + spent;
+      final name = '${seen.name}${standingOf(seen.priority)}';
+      side[name] = (side[name] ?? 0) + spent;
     }
     List<(String, Duration)> named(Map<String, int> side) => [
       for (final MapEntry(:key, :value) in side.entries)
         (key, Duration(microseconds: value ~/ 10)),
     ]..sort((a, b) => b.$2.compareTo(a.$2));
-    return (ours: named(ours), others: named(others));
+    return (
+      ours: named(ours),
+      others: named(others),
+      busy: Duration(microseconds: (_busy() - _busyFrom) ~/ 10),
+    );
   }
 }
 
@@ -350,6 +409,22 @@ List<ProcessRow> readProcessTable() {
     return asked.exitCode == 0 ? rowsFromPs(asked.stdout as String) : const [];
   } on Exception {
     return const [];
+  }
+}
+
+/// The CPU the machine has spent on anything since it started, all its
+/// processors together, in [ProcessRow.cpu]'s ticks — 0 where it cannot be
+/// read, and off Windows, where nothing has asked for it yet.
+int readMachineBusy() {
+  if (!Platform.isWindows) return 0;
+  final times = calloc<Uint64>(3);
+  try {
+    if (_systemTimes(times, times + 1, times + 2) == 0) return 0;
+    // The idle time, the kernel's — which counts the idle time in — and the
+    // user's.
+    return times[1] + times[2] - times[0];
+  } finally {
+    calloc.free(times);
   }
 }
 
@@ -376,6 +451,7 @@ List<ProcessRow> rowsFromPs(String text) => [
           name: found[6]!,
           bytes: int.parse(found[3]!) * 1024,
           cpu: cpuTicksOf(found[4]!),
+          priority: 0,
         ),
 ];
 
@@ -426,6 +502,7 @@ List<ProcessRow> _readWindowsTable() {
         name: _exeName(entry.ref),
         bytes: counters.ref.committed,
         cpu: times[2] + times[3],
+        priority: entry.ref.priority,
       ));
     }
   } finally {
@@ -450,6 +527,7 @@ const _snapProcesses = 2;
 const _invalidHandle = -1;
 const _queryLimited = 0x1000;
 const _thisProcess = -1;
+const _idleClass = 0x40;
 const _extendedLimitInformation = 9;
 const _killOnJobClose = 0x2000;
 
@@ -566,9 +644,22 @@ final _memoryInfo = _kernel32
       Int32 Function(IntPtr, Pointer<_MemoryCounters>, Uint32),
       int Function(int, Pointer<_MemoryCounters>, int)
     >('K32GetProcessMemoryInfo');
+final _systemTimes = _kernel32
+    .lookupFunction<
+      Int32 Function(Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>),
+      int Function(Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>)
+    >('GetSystemTimes');
 final _processTimes = _kernel32.lookupFunction<_TimesNative, _TimesDart>(
   'GetProcessTimes',
 );
+final _setPriorityClass = _kernel32
+    .lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>(
+      'SetPriorityClass',
+    );
+final _priorityClass = _kernel32
+    .lookupFunction<Uint32 Function(IntPtr), int Function(int)>(
+      'GetPriorityClass',
+    );
 final _createJob = _kernel32
     .lookupFunction<
       IntPtr Function(Pointer<Void>, Pointer<Utf16>),

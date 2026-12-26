@@ -77,14 +77,12 @@ class _WorkspaceDocks {
     bool compact = false,
     bool chromeless = false,
     bool stripAtBottom = false,
-    double stripEdgeOutline = 0,
     List<Widget>? trailing,
     bool collapsed = false,
   }) {
     return EditorDockHost(
       chromeless: chromeless,
       stripAtBottom: stripAtBottom,
-      stripEdgeOutline: stripEdgeOutline,
       trailing: trailing,
       collapsed: collapsed,
       layout: _state._layout,
@@ -127,23 +125,43 @@ class _WorkspaceDocks {
     );
   }
 
-  /// A workspace STRIP: 48px of buttons down one edge.
+  /// A workspace STRIP: a column of buttons down one edge, in pills
+  /// ([StripPill]).
   ///
   /// One of the two also holds the tool column (whichever [dockId] the
   /// `tools` tab currently lives in — the left-handed switch moves it); the
   /// other is the SUB-STRIP, which used to be an empty 0px dock. Both carry
   /// the same thing underneath: one button per rail GROUP, which opens and
   /// closes that group's column beside the strip.
-  Widget buildEdgeDock(String dockId, EditorPanelDockSide side) {
+  ///
+  /// Where the strip with the tools is too short for the panels' buttons,
+  /// they stand on the other after its own ([arrangeStrips]) — their panels
+  /// open where they did. A new group is made on neither then: no strip has
+  /// a place left for its button.
+  Widget buildEdgeDock(String dockId, EditorPanelDockSide side) =>
+      ListenableBuilder(
+        listenable: _state._pillsAsked,
+        builder: (context, _) =>
+            _edgeDock(dockId, side, StripRoom.of(context)),
+      );
+
+  Widget _edgeDock(String dockId, EditorPanelDockSide side, Size room) {
     final right = side == EditorPanelDockSide.right;
     final hasTools = _state._layout.tabsIn(dockId).isNotEmpty;
-    final groups = _state._rail._railGroups(right: right);
-    final emptySlot = _emptyRailSlot(right: right);
-    if (!hasTools && groups.isEmpty && emptySlot == null) {
-      return _emptyDockZone(dockId, Axis.vertical);
-    }
-    final strip = StaticRaster(
-      debugLabel: 'edge-dock:$dockId',
+    final across = _state._rail.arrangementIn(room).panelsAcross;
+    final groups = [
+      if (!across || !hasTools) ..._state._rail._railGroups(right: right),
+      if (across && !hasTools) ..._state._rail._railGroups(right: !right),
+    ];
+    final emptySlot = across ? null : _emptyRailSlot(right: right);
+    final ground = StripGround.worn;
+    final strip = Padding(
+      padding: EdgeInsets.fromLTRB(
+        right ? ground.inner : ground.margin,
+        ground.start,
+        right ? ground.margin : ground.inner,
+        ground.margin,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -155,18 +173,10 @@ class _WorkspaceDocks {
           // the only way they read as one family.
           if (hasTools)
             Flexible(child: _toolColumn(_state._layout.tabsIn(dockId).first)),
-          // 도구툴그룹밑에도 (유저, R3 #15). The tool column already ends its
-          // history cluster with one of these; the panel buttons under it
-          // are a third kind of thing and were the only seam on the strip
-          // with nothing marking it.
-          if (hasTools && (groups.isNotEmpty || emptySlot != null))
-            _stripDivider(_state.context),
           _state._strips.build(
             groups: groups,
             emptySlot: emptySlot,
-            nearby: right
-                ? _state._stripNearby.right
-                : _state._stripNearby.left,
+            after: hasTools,
           ),
         ],
       ),
@@ -174,9 +184,7 @@ class _WorkspaceDocks {
     return EditorPanelDock.filled(
       side: side,
       // The THIRD link in the window-origin chain: this strip decides the
-      // x the canvas starts at. 48 is on the grid at every Windows scaling
-      // step (48 = 16x3) and off it the moment a UI scale makes the ratio
-      // a product.
+      // x the canvas starts at, so its width is landed on the grid.
       width: DeviceGrid.of(_state.context).position(ToolsPanel.dockWidth),
       dockId: dockId,
       // 고정 도킹 (유저 확정): the strip renders with NO panel frame — no tab
@@ -184,26 +192,15 @@ class _WorkspaceDocks {
       // over a column of buttons is a title for something that needs no
       // title. Every other dock keeps its strip.
       //
-      // Drawn from one image while it stays the same, and this one is in
-      // the FLOOR: the two strips are the only chrome that survives every
-      // rung of the ladder, including "every panel closed" — which measured
-      // 2.5–3.6 ms/frame with nothing on screen but them, the top strip and
-      // an empty canvas. Dozens of icon buttons and swatches, re-executed
-      // on the GPU for a pointer that moved over the canvas. Selection
-      // dirties it, and that is exactly when it should be taken again.
-      // ↩️Hover dirtied it too, till 2026-11-22: its buttons lay their hover
-      // and their press on the sheet under them ([LiveSheet] — the strip's
-      // ground is this dock's, painted around the region), and a pointer
-      // passing down the strip takes no image.
-      // ↩️Baked alone: under Impeller a bake is a zone and no more
-      // ([StaticRaster.capturePays], 2026-09-24), and these strips, rendered
-      // as content, never came under a dock's region ([StillRaster]) — so
-      // every frame drew them. 🔬With the top strip beside them (F-533,
-      // 2026-11-01; [StillRaster]'s class doc has the run).
-      child: StillRaster(
-        debugLabel: 'strip:$dockId',
-        child: LiveSheet(child: strip),
-      ),
+      // Each of its pills is drawn from one image while it stays the same
+      // ([StripPill]), and this one is in the FLOOR: the two strips are the
+      // only chrome that survives every rung of the ladder, including "every
+      // panel closed" — which measured 2.5–3.6 ms/frame with nothing on
+      // screen but them, the top strip and an empty canvas. Dozens of icon
+      // buttons and swatches, re-executed on the GPU for a pointer that moved
+      // over the canvas. 🔬F-533, 2026-11-01; [StillRaster]'s class doc has
+      // the run.
+      child: strip,
     );
   }
 
@@ -217,13 +214,6 @@ class _WorkspaceDocks {
       build: () => Builder(builder: tab.builder),
     );
   }
-
-  /// The rule between the tool column and the panel buttons under it,
-  /// indented to the same left edge the buttons on both sides of it use.
-  Widget _stripDivider(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: 3),
-    child: ToolsPanel.groupDivider(context),
-  );
 
   /// The canvas keeps at least this much of the workspace's height, the
   /// way [minCenterWidth] keeps it width against the side docks. The bottom
@@ -414,18 +404,9 @@ class _WorkspaceDocks {
     // frame, which is the far side from the artwork — so it flips with the
     // region out of the same law that moved the resize handle.
     stripAtBottom: !onTop,
-    // …and that edge is the region's own outline, which its ring is drawn
-    // over ([buildBottomDock]): the tabs' grip bands stand clear of it
-    // (F-257).
-    stripEdgeOutline: _floatingRingWidth,
     trailing: [foldButton(EditorWorkspace.bottomGroupId, onTop: onTop)],
     collapsed: _state._bottomDockCollapsed,
   );
-
-  /// The width of the ring the floating region ends in — ONE number for the
-  /// ring ([buildBottomDock]) and for whatever on the region's edge has to
-  /// stand clear of it ([buildBottomDockContent]).
-  static const double _floatingRingWidth = 1;
 
   Widget buildBottomDock({
     required double availableExtent,
@@ -438,38 +419,21 @@ class _WorkspaceDocks {
         _state._layout.tabsIn(EditorWorkspace.bottomGroupId).isEmpty) {
       return _emptyDockZone(EditorWorkspace.bottomGroupId, Axis.horizontal);
     }
-    return DecoratedBox(
-      // The ring the palette reserves for exactly this: a floating panel
-      // has to end somewhere, and it is lying on a colour the user picked,
-      // so no fill of ours can be relied on to contrast with it. Drawn
-      // OUTSIDE the clip, or the clip would eat its outer half.
-      position: DecorationPosition.foreground,
-      decoration: ShapeDecoration(
-        shape: _floatingBottomShape(
-          inset: inset,
-          onTop: onTop,
-          side: BorderSide(
-            color: AppColors.backdrop,
-            width: _floatingRingWidth,
-          ),
-        ),
-      ),
-      child: SuperellipseClip(
-        key: const ValueKey<String>('floating-bottom-region'),
-        shape: _floatingBottomShape(inset: inset, onTop: onTop),
-        // The height is the layout's to hand out now (see
-        // [bottomDockHeight]); the region just fills what it is given.
-        //
-        // ★The grips are INSIDE this clip (R2 #11). They used to sit
-        // outside it, beside the region, which is why hovering one lit a
-        // straight bar against a rounded panel: the clip is what makes a
-        // grip read as the panel's own edge.
-        child: Stack(
-          children: [
-            Positioned.fill(child: content),
-            ...grips,
-          ],
-        ),
+    return SuperellipseClip(
+      key: const ValueKey<String>('floating-bottom-region'),
+      shape: _floatingBottomShape(inset: inset, onTop: onTop),
+      // The height is the layout's to hand out now (see
+      // [bottomDockHeight]); the region just fills what it is given.
+      //
+      // ★The grips are INSIDE this clip (R2 #11). They used to sit
+      // outside it, beside the region, which is why hovering one lit a
+      // straight bar against a rounded panel: the clip is what makes a
+      // grip read as the panel's own edge.
+      child: Stack(
+        children: [
+          Positioned.fill(child: content),
+          ...grips,
+        ],
       ),
     );
   }
@@ -482,9 +446,8 @@ class _WorkspaceDocks {
   /// the rule is about where the edges ARE, and it keeps holding when the
   /// region gains its symmetric side inset.
   RoundedSuperellipseBorder _floatingBottomShape({
-    bool inset = false,
-    bool onTop = false,
-    BorderSide side = BorderSide.none,
+    required bool inset,
+    required bool onTop,
   }) {
     const radius = Radius.circular(AppShapes.floatingPanelRadius);
     // The corner that lies ON the window's own edge is square; the one
@@ -497,7 +460,6 @@ class _WorkspaceDocks {
         top: onTop ? flush : radius,
         bottom: onTop ? radius : flush,
       ),
-      side: side,
     );
   }
 

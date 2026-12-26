@@ -94,7 +94,7 @@ mod window {
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SW_SHOWNOACTIVATE,
-        ShowWindow, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
+        ShowWindow, WNDCLASSW, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
         WS_POPUP,
     };
     use windows::core::{BOOL, PCWSTR, w};
@@ -181,7 +181,24 @@ mod window {
 
     impl AppWindow {
         pub(super) fn show() -> Self {
-            let class = w!("FLUTTER_RUNNER_WIN32_WINDOW");
+            Self::made(w!("FLUTTER_RUNNER_WIN32_WINDOW"), None)
+        }
+
+        /// One the app's is not looked for by.
+        pub(super) fn another() -> Self {
+            Self::made(w!("AnicelDisplayTestWindow"), None)
+        }
+
+        /// The view Flutter makes in it.
+        pub(super) fn view(&self) -> Self {
+            Self::made(w!("FLUTTERVIEW"), Some(self.window))
+        }
+
+        pub(super) fn handle(&self) -> HWND {
+            self.window
+        }
+
+        fn made(class: PCWSTR, within: Option<HWND>) -> Self {
             let (left, top, width, crossing) = strip();
             // SAFETY: this process's module, a class of it, and a window of
             // that class, shown without taking the focus.
@@ -199,17 +216,17 @@ mod window {
                     WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                     class,
                     w!(""),
-                    WS_POPUP,
+                    if within.is_some() { WS_CHILD } else { WS_POPUP },
                     left,
                     top,
                     width,
                     1,
-                    None,
+                    within,
                     None,
                     Some(instance),
                     None,
                 )
-                .expect("a window of the runner's class");
+                .expect("a window");
                 let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
                 Self { window, crossing }
             }
@@ -264,8 +281,62 @@ fn the_screens_and_the_composing_of_the_app_window() {
     let first = made();
     assert_eq!(composing(&[1, 0, 1, 0]), [1, 0, 1, 0], "composing again as asked");
     assert_eq!(made(), first, "none made again for the window it was made on");
+
+    // A screen beneath what Flutter draws: only where its view's pictures
+    // lie on top (win.rs `Beneath::is_beneath`).
+    assert!(super::Beneath::the_app().is_none(), "no view in it");
+    let view = window.view();
+    assert!(super::Beneath::the_app().is_none(), "it draws straight to its window");
+    let top = on_top_of(&view);
+    assert!(super::Beneath::the_app().is_some());
+    drop((top, view));
     drop(window);
     let _since = window::AppWindow::show();
     assert_eq!(composing(&[1, 0]), [1, 0], "composing on the window come since");
     assert_eq!(made(), first + 1, "one made for the window come since");
+}
+
+/// The place on top of `window` taken, as by another's device in the app.
+#[cfg(windows)]
+fn on_top_of(window: &window::AppWindow) -> windows::Win32::Graphics::DirectComposition::IDCompositionTarget {
+    use windows::Win32::Graphics::DirectComposition::{DCompositionCreateDevice2, IDCompositionDesktopDevice};
+    // SAFETY: a device of the test's own, and a window of this thread's.
+    unsafe {
+        let device: IDCompositionDesktopDevice = DCompositionCreateDevice2(None).expect("the compositor's");
+        device.CreateTargetForHwnd(window.handle(), true).expect("the top, empty yet")
+    }
+}
+
+/// The compositor says whether a window's own pictures lie on top, and is
+/// asked for nothing: an empty top is empty after it, and one taken stays
+/// taken. ⏱️What an ask takes is told, for a run to be read: every picture
+/// put up asks.
+#[cfg(windows)]
+#[test]
+fn a_window_is_lain_beneath_only_where_its_top_is_taken() {
+    let window = window::AppWindow::another();
+    let beneath = super::Beneath::of(window.handle()).expect("a place in it");
+    for _ in 0..3 {
+        assert!(!beneath.is_beneath(), "nothing is on top: it would lie over what the window draws");
+        let top = on_top_of(&window);
+        assert!(beneath.is_beneath());
+        assert!(beneath.is_beneath(), "taken yet");
+        drop(top);
+    }
+    let took = |top: bool| {
+        let _top = top.then(|| on_top_of(&window));
+        let mut asks: Vec<_> = (0..200)
+            .map(|_| {
+                let began = std::time::Instant::now();
+                assert_eq!(beneath.is_beneath(), top);
+                began.elapsed()
+            })
+            .collect();
+        asks.sort();
+        (asks[100], asks[199])
+    };
+    println!("an ask, the middle and the longest: taken {:?}, empty {:?}", took(true), took(false));
+    // What it refuses for another reason says nothing lies on top.
+    drop(window);
+    assert!(!beneath.is_beneath(), "a window that is gone");
 }

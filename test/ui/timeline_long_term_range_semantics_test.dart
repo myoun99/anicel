@@ -157,7 +157,6 @@ Widget _panel(_TimelineRangeFixture fixture, {int currentFrameIndex = 0}) {
           onToggleLayerTimesheet: (_) {},
           onLayerMarkSelected: (_, _) {},
           orientation: TimelineOrientation.horizontal,
-          onOrientationChanged: (_) {},
         ),
       ),
     ),

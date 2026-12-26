@@ -304,7 +304,15 @@ class ConteBookPage extends StatelessWidget {
     );
   }
 
-  /// Each cell's picture, a claimed press of its own.
+  /// Each cell's picture and the two ends of its rows — its part of the CUT
+  /// column and of the TIME column — claimed presses of its own.
+  ///
+  /// 🗣️F-753 (유저 2026-12-26): 「콘티용지패널, 컷 번호 써져있는 칸 눌러도
+  /// 해당컷으로 이동하게. 그림칸 눌러서 이동하는거랑 법/규칙 통일」, and
+  /// 「시간 칸도 간다」 (-Q1 = a: the words' column, blank or not, takes no
+  /// press of this) — one press for all. ⚠️Mine: a column is the cell's
+  /// beside its own rows, as the playhead washes it (F-711), so the number is
+  /// the cut's first cell.
   ///
   /// 🚨H24 (2026-09-15): the canvas surface under the sheet takes the arena
   /// on the first movement, and one tap recogniser over the whole page lost
@@ -326,22 +334,27 @@ class ConteBookPage extends StatelessWidget {
         child: Stack(
           key: const ValueKey<String>('conte-cell-tap-layer'),
           children: [
-            for (final cell in page.cells.reversed)
-              Positioned.fromRect(
-                rect: _onScreen(cell.pictureRect),
-                child: ControlPressClaim(
-                  onPressed: () => onSelectCell(cell),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: silentPress(() => onSelectCell(cell)),
-                  ),
-                ),
-              ),
+            for (final cell in page.cells.reversed) ...[
+              _cellTap(cell, cell.rowEnds(page.metrics).cut),
+              _cellTap(cell, cell.rowEnds(page.metrics).time),
+              _cellTap(cell, cell.pictureRect),
+            ],
           ],
         ),
       ),
     );
   }
+
+  Positioned _cellTap(ContePlacedCell cell, Rect place) => Positioned.fromRect(
+    rect: _onScreen(place),
+    child: ControlPressClaim(
+      onPressed: () => onSelectCell(cell),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: silentPress(() => onSelectCell(cell)),
+      ),
+    ),
+  );
 
   /// [documentRect] where the page stands on screen ([views]).
   Rect _onScreen(Rect documentRect) {

@@ -117,7 +117,7 @@ class _WorkspaceRail {
     }
   }
 
-  /// A strip button carried by its band to [toId] — an empty slot of any
+  /// A strip button carried to [toId] — an empty slot of any
   /// strip, or a rail's button — with every panel it holds (🗣️I-147:
   /// 「해당 버튼들 패널들 통째로 옮길수있도록」), as a panel dropped there
   /// goes ([_dropIntoRailGroup]: one verb for the slot and the button).
@@ -224,7 +224,7 @@ class _WorkspaceRail {
   /// Wording is borrowed from the action registry by id rather than tabled
   /// again — every one of them is a registry action, and their names are
   /// already translated for the shortcut dialog.
-  Widget _railHistoryControls() {
+  Widget _railHistoryControls({Axis axis = Axis.vertical}) {
     final session = _state.widget.session;
     final selection = _state.widget.canvasSelectionCommands;
     final confirm = _state.widget.confirm;
@@ -268,125 +268,117 @@ class _WorkspaceRail {
         );
       },
       builder: (context, answers) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 🚨THE KEYS' OWN VERBS — [HistoryVerbs]. These two called the
-            // document's undo straight past the polygon, the transform box
-            // and F-173 until H42's survey (유저 2026-09-24).
-            //
-            // ⚠️After the lift: a rail button opens on its press's release,
-            // and the contact census hears that release last — pressed
-            // inside the release, the verb counted the button's own contact
-            // as a tool in flight and refused. The finger taps wait for the
-            // same reason (`TouchShortcutLayer._handleUp`).
+        final buttons = <Widget>[
+          // 🚨THE KEYS' OWN VERBS — [HistoryVerbs]. These two called the
+          // document's undo straight past the polygon, the transform box
+          // and F-173 until H42's survey (유저 2026-09-24).
+          //
+          // ⚠️After the lift: a rail button opens on its press's release,
+          // and the contact census hears that release last — pressed
+          // inside the release, the verb counted the button's own contact
+          // as a tool in flight and refused. The finger taps wait for the
+          // same reason (`TouchShortcutLayer._handleUp`).
+          RailButton(
+            keyValue: 'undo-button',
+            tooltip: editorActionLabel(EditorActionIds.undo),
+            shortcuts: const [EditorActionIds.undo],
+            icon: editorActionGlyph(EditorActionIds.undo)!,
+            selected: false,
+            onPressed: history != null && answers.showsUndo
+                ? () => scheduleMicrotask(history.undo)
+                : null,
+          ),
+          RailButton(
+            keyValue: 'redo-button',
+            tooltip: editorActionLabel(EditorActionIds.redo),
+            shortcuts: const [EditorActionIds.redo],
+            icon: editorActionGlyph(EditorActionIds.redo)!,
+            selected: false,
+            onPressed: history != null && answers.showsRedo
+                ? () => scheduleMicrotask(history.redo)
+                : null,
+          ),
+          RailButton(
+            keyValue: 'rail-onion-skin-button',
+            tooltip: editorActionLabel(EditorActionIds.onionSkinToggle),
+            shortcuts: const [EditorActionIds.onionSkinToggle],
+            icon: editorActionGlyph(EditorActionIds.onionSkinToggle)!,
+            selected: answers.onionOn,
+            onPressed: answers.canToggleOnion
+                ? session.onionSkin.toggleOnionSkin
+                : null,
+          ),
+          // ㉜ (user, 2026-08-12): 「선택 해제 버튼이 없다」. The VERB was
+          // already here — `Ctrl+D` runs it — so this is the entrance and
+          // nothing else. It sits with undo/redo/onion because it is the
+          // same kind of thing: what a hand reaches for BETWEEN strokes.
+          //
+          // Its wording comes from the action registry by id, like its
+          // three neighbours, so the button and the shortcut dialog cannot
+          // end up calling it two different names.
+          if (selection != null)
             RailButton(
-              keyValue: 'undo-button',
-              tooltip: editorActionLabel(EditorActionIds.undo),
-              shortcuts: const [EditorActionIds.undo],
-              icon: editorActionGlyph(EditorActionIds.undo)!,
+              keyValue: 'rail-deselect-button',
+              tooltip: editorActionLabel(EditorActionIds.selectionDeselect),
+              shortcuts: const [EditorActionIds.selectionDeselect],
+              icon: editorActionGlyph(EditorActionIds.selectionDeselect)!,
               selected: false,
-              onPressed: history != null && answers.showsUndo
-                  ? () => scheduleMicrotask(history.undo)
-                  : null,
+              // Dimmed with nothing selected rather than hidden: a button
+              // that comes and goes is one you have to look for.
+              //
+              // 🚨`hasRegion`, NOT `hasSelection`. The region is a
+              // DOCUMENT-level fact and survives tool switches (R28-S);
+              // `hasSelection` asks the MOUNTED selection layer, which
+              // exists only while a selection tool is active, and answers
+              // `false` the moment that layer unbinds. So the button went
+              // dead the instant you picked the brush, with the selection
+              // still on screen and Ctrl+D still working — 유저: 「다른툴
+              // 이동하면 선택중인상태인데도 비활성화되있어」.
+              //
+              // `hasSelection` keeps its own job: arrow keys nudge instead
+              // of flipping frames, and that one really does need a live
+              // layer to nudge.
+              //
+              // 🗣️THE MARQUEE AND NOTHING ELSE (유저 2026-10-14, I-40):
+              // 「선택해제 버튼/기능은 대상은 오직 선택도구의 선택한것만이야.
+              // 프레임이나 레이어 선택범위 작동한건 대상이아니야」 — and the
+              // button was asked for because 「선택해제 버튼 — 태블릿엔
+              // 키보드가 없다」 (deselect-button). ↩️From 08-26 it let go of
+              // the timeline's four kinds too, a session's own reading of
+              // 유저 2026-08-27 「선택해제 타임라인에 중복으로 존재하는거」:
+              // the timeline's copy of this button went, and its half was
+              // poured in here, which nobody asked for.
+              onPressed: answers.hasMarquee ? selection.deselect : null,
             ),
-            const SizedBox(height: 4),
+          // 🗣️확정 (유저 2026-09-24, confirm-button-Q1): 「버튼 하나 · 아이콘
+          // 고정 · 할 게 없으면 회색」, and the glyph is Enter's ↵ — ⛔NOT a
+          // check mark. It is Enter's door, so it wears Enter's name and
+          // Enter's keys from the registry like its neighbours.
+          if (confirm != null)
             RailButton(
-              keyValue: 'redo-button',
-              tooltip: editorActionLabel(EditorActionIds.redo),
-              shortcuts: const [EditorActionIds.redo],
-              icon: editorActionGlyph(EditorActionIds.redo)!,
+              keyValue: 'rail-confirm-button',
+              tooltip: editorActionLabel(EditorActionIds.confirm),
+              shortcuts: const [EditorActionIds.confirm],
+              icon: editorActionGlyph(EditorActionIds.confirm)!,
               selected: false,
-              onPressed: history != null && answers.showsRedo
-                  ? () => scheduleMicrotask(history.redo)
-                  : null,
+              onPressed: answers.canConfirm ? confirm.confirm : null,
             ),
-            const SizedBox(height: 4),
-            RailButton(
-              keyValue: 'rail-onion-skin-button',
-              tooltip: editorActionLabel(EditorActionIds.onionSkinToggle),
-              shortcuts: const [EditorActionIds.onionSkinToggle],
-              icon: editorActionGlyph(EditorActionIds.onionSkinToggle)!,
-              selected: answers.onionOn,
-              onPressed: answers.canToggleOnion
-                  ? session.onionSkin.toggleOnionSkin
-                  : null,
-            ),
-            // ㉜ (user, 2026-08-12): 「선택 해제 버튼이 없다」. The VERB was
-            // already here — `Ctrl+D` runs it — so this is the entrance and
-            // nothing else. It sits with undo/redo/onion because it is the
-            // same kind of thing: what a hand reaches for BETWEEN strokes.
-            //
-            // Its wording comes from the action registry by id, like its
-            // three neighbours, so the button and the shortcut dialog cannot
-            // end up calling it two different names.
-            if (selection != null) ...[
-              const SizedBox(height: 4),
-              RailButton(
-                keyValue: 'rail-deselect-button',
-                tooltip: editorActionLabel(EditorActionIds.selectionDeselect),
-                shortcuts: const [EditorActionIds.selectionDeselect],
-                icon: editorActionGlyph(EditorActionIds.selectionDeselect)!,
-                selected: false,
-                // Dimmed with nothing selected rather than hidden: a button
-                // that comes and goes is one you have to look for.
-                //
-                // 🚨`hasRegion`, NOT `hasSelection`. The region is a
-                // DOCUMENT-level fact and survives tool switches (R28-S);
-                // `hasSelection` asks the MOUNTED selection layer, which
-                // exists only while a selection tool is active, and answers
-                // `false` the moment that layer unbinds. So the button went
-                // dead the instant you picked the brush, with the selection
-                // still on screen and Ctrl+D still working — 유저: 「다른툴
-                // 이동하면 선택중인상태인데도 비활성화되있어」.
-                //
-                // `hasSelection` keeps its own job: arrow keys nudge instead
-                // of flipping frames, and that one really does need a live
-                // layer to nudge.
-                //
-                // 🗣️THE MARQUEE AND NOTHING ELSE (유저 2026-10-14, I-40):
-                // 「선택해제 버튼/기능은 대상은 오직 선택도구의 선택한것만이야.
-                // 프레임이나 레이어 선택범위 작동한건 대상이아니야」 — and the
-                // button was asked for because 「선택해제 버튼 — 태블릿엔
-                // 키보드가 없다」 (deselect-button). ↩️From 08-26 it let go of
-                // the timeline's four kinds too, a session's own reading of
-                // 유저 2026-08-27 「선택해제 타임라인에 중복으로 존재하는거」:
-                // the timeline's copy of this button went, and its half was
-                // poured in here, which nobody asked for.
-                onPressed: answers.hasMarquee ? selection.deselect : null,
-              ),
-            ],
-            // 🗣️확정 (유저 2026-09-24, confirm-button-Q1): 「버튼 하나 · 아이콘
-            // 고정 · 할 게 없으면 회색」, and the glyph is Enter's ↵ — ⛔NOT a
-            // check mark. It is Enter's door, so it wears Enter's name and
-            // Enter's keys from the registry like its neighbours.
-            if (confirm != null) ...[
-              const SizedBox(height: 4),
-              RailButton(
-                keyValue: 'rail-confirm-button',
-                tooltip: editorActionLabel(EditorActionIds.confirm),
-                shortcuts: const [EditorActionIds.confirm],
-                icon: editorActionGlyph(EditorActionIds.confirm)!,
-                selected: false,
-                onPressed: answers.canConfirm ? confirm.confirm : null,
-              ),
-            ],
-            // 🗣️I-51 (유저 2026-09-26): 「비지블 솔로 버튼, 자주쓰니까 왼쪽띠의
-            // 확정버튼 밑에 두번째 입구 두기. 로직은 정확히 똑같으니
-            // 재사용/통일」 — the legend eye's 활성 레이어 솔로, a second door:
-            // its verb, its registry name and keys, its glyph, and its state
-            // in colour.
-            const SizedBox(height: 4),
-            RailButton(
-              keyValue: 'rail-visibility-solo-button',
-              tooltip: editorActionLabel(EditorActionIds.layerVisibilitySolo),
-              shortcuts: const [EditorActionIds.layerVisibilitySolo],
-              icon: editorActionGlyph(EditorActionIds.layerVisibilitySolo)!,
-              selected: answers.soloOn,
-              onPressed: session.visibilitySolo.toggleLayerVisibilitySolo,
-            ),
-          ],
-        );
+          // 🗣️I-51 (유저 2026-09-26): 「비지블 솔로 버튼, 자주쓰니까 왼쪽띠의
+          // 확정버튼 밑에 두번째 입구 두기. 로직은 정확히 똑같으니
+          // 재사용/통일」 — the legend eye's 활성 레이어 솔로, a second door:
+          // its verb, its registry name and keys, its glyph, and its state
+          // in colour.
+          RailButton(
+            keyValue: 'rail-visibility-solo-button',
+            tooltip: editorActionLabel(EditorActionIds.layerVisibilitySolo),
+            shortcuts: const [EditorActionIds.layerVisibilitySolo],
+            icon: editorActionGlyph(EditorActionIds.layerVisibilitySolo)!,
+            selected: answers.soloOn,
+            onPressed: session.visibilitySolo.toggleLayerVisibilitySolo,
+          ),
+        ];
+        assert(buttons.length == _historyButtons);
+        return StripPillButtons(axis: axis, children: buttons);
       },
     );
   }
@@ -536,6 +528,62 @@ class _WorkspaceRail {
     });
   }
 
+  /// How many buttons [_railHistoryControls] holds.
+  int get _historyButtons =>
+      4 +
+      (_state.widget.canvasSelectionCommands == null ? 0 : 1) +
+      (_state.widget.confirm == null ? 0 : 1);
+
+  /// Where the strips' pills stand in a window that gives them [room]
+  /// ([arrangeStrips]).
+  StripArrangement arrangementIn(Size room) {
+    final layout = _state._layout;
+    final onRight = layout.tabsIn(EditorWorkspace.toolRightGroupId).isNotEmpty;
+    final beside = _railGroups(right: onRight).length;
+    return arrangeStrips(
+      room: (
+        down: room.height - StripGround.worn.start - StripPill.margin,
+        top:
+            room.width -
+            StripPill.margin * 2 -
+            StripPill.runOf([
+              // The app's own two, the floor's, and what is laid on it.
+              2,
+              _state._tabs.floorTabIds().length,
+              _topGroups().length,
+            ]) -
+            (StripPill.gap + projectTabMinWidth + StripPill.pad * 2) -
+            // The brush's bars stand whole where they were put.
+            (_state._barOnStrip.value ? StripBrushGroup.fullWidth : 0),
+      ),
+      history: _state._railToolsOnly.value ? 0 : _historyButtons,
+      tools: ToolsPanel.toolCount,
+      panels: (
+        beside: beside,
+        across: _railGroups(right: !onRight).length + beside,
+      ),
+    );
+  }
+
+  /// Undo's cluster beside the tools: null where the strip is held to its
+  /// tools alone (I-128), and where it stands on the top strip.
+  Widget? historyBesideTools(Size room) =>
+      _state._railToolsOnly.value || arrangementIn(room).historyOnTop
+      ? null
+      : _railHistoryControls();
+
+  /// Undo's cluster on the top strip, where it stands there.
+  Widget historyPillOnTop(BuildContext context) =>
+      !arrangementIn(StripRoom.of(context)).historyOnTop
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: EdgeInsets.only(left: StripPill.gap),
+          child: StripPill(
+            debugLabel: 'strip:history',
+            child: _railHistoryControls(axis: Axis.horizontal),
+          ),
+        );
+
   /// The dual swatch, when [railId] is the group holding the colour picker.
   ///
   /// Null everywhere else: a rail button says what it holds with the glyph
@@ -543,13 +591,8 @@ class _WorkspaceRail {
   /// worth saying.
   Widget? _colorRailFace(String railId) {
     final background = _state.widget.colorBackground;
-    if (background == null) {
-      return null;
-    }
-    final holdsColor = _state._layout
-        .tabsIn(railId)
-        .contains(EditorWorkspace.colorTabId);
-    if (!holdsColor) {
+    if (background == null ||
+        !_state._layout.tabsIn(railId).contains(EditorWorkspace.colorTabId)) {
       return null;
     }
     return SlicedValueListenableBuilder<BrushToolState, int>(

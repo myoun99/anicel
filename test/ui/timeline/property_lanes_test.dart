@@ -47,9 +47,11 @@ import 'package:anicel/src/ui/timeline/timeline_frame_coordinate_policy.dart'
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart';
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/drawn_shapes.dart';
 import '../../helpers/scrollable_of.dart';
+import '../../helpers/shared_pill.dart';
 import 'timeline_cell_probe.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/timeline_host.dart';
@@ -109,7 +111,12 @@ CameraPose _pose(double x) => CameraPose(
 /// The timeline tab alone ([pumpTimelineHost]), as [_pumpApp]'s window lays
 /// it — the lanes are the panel's.
 Future<EditorSessionManager> _pump(WidgetTester tester, Project project) =>
-    pumpTimelineHost(tester, project, surface: const Size(843, 610));
+    pumpTimelineHost(
+      tester,
+      project,
+      surface: const Size(843, 610),
+      sharedPill: true,
+    );
 
 /// The app, its dock pulled up for room — where the app's own buttons and
 /// tools answer.
@@ -133,6 +140,7 @@ Future<void> _pumpApp(WidgetTester tester, Project project) async {
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(MaterialApp(home: HomePage(initialProject: project)));
   await tester.pumpAndSettle();
+  await openSharedPill(tester);
   await tester.drag(
     find.byKey(const ValueKey<String>('dock-resize-bottom')),
     const Offset(0, -520),
@@ -482,6 +490,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await openSharedPill(tester);
       await tester.drag(
         find.byKey(const ValueKey<String>('dock-resize-bottom')),
         const Offset(0, -300),
@@ -1348,7 +1357,7 @@ void main() {
       await tester.ensureVisible(_laneKey('rotation', 8));
       await tester.pumpAndSettle();
 
-      await tester.longPress(_laneKey('rotation', 8));
+      await longPress(tester, _laneKey('rotation', 8));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey<String>('lane-key-menu-delete')),
@@ -1795,7 +1804,7 @@ void main() {
       // edge — and the 문턱 is on that edge now. A marker under the
       // threshold is a fact about the sheet's height, not about what a
       // long-press does to a key, and this test is about the latter.
-      await tester.longPress(laneKey('rotation', 0));
+      await longPress(tester, laneKey('rotation', 0));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey<String>('lane-key-menu-delete')),

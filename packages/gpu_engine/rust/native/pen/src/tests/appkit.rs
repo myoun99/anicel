@@ -4,13 +4,15 @@
 //! 2026-12-19: 「描線がガタガタする」).
 //!
 //! An event made from a CGEvent, the way the window server's arrive: no
-//! window, so its place is the screen's, its origin at the bottom.
+//! window, so its place is the screen's, its origin at the bottom. ⛔Not
+//! what AppKit does with the events of an app: there is none here
+//! (tests/points_through_a_busy_app.rs asks it).
 
 use std::ffi::c_void;
 
 use objc2::encode::{Encoding, RefEncode};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, Bool};
+use objc2::runtime::{AnyClass, AnyObject};
 use objc2::msg_send;
 
 use crate::apple::events::{self, Point, SUBTYPE_TABLET_POINT};
@@ -71,18 +73,6 @@ fn pen_dragged(at: Point, nanoseconds: u64) -> Retained<AnyObject> {
         CFRelease(event.cast());
         made.expect("an NSEvent of it")
     }
-}
-
-#[test]
-fn appkit_merges_no_event_into_the_next_once_it_is_told() {
-    let merges = || -> bool {
-        // SAFETY: +[NSEvent isMouseCoalescingEnabled].
-        let merges: Bool = unsafe { msg_send![ns_event(), isMouseCoalescingEnabled] };
-        merges.as_bool()
-    };
-    assert!(merges(), "premise: AppKit merges them till it is told");
-    crate::apple::merge_no_event();
-    assert!(!merges());
 }
 
 #[test]

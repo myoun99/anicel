@@ -41,6 +41,11 @@ sealed class ExportCelsBoardRow {
   /// Its files on, off — or, where they disagree, mixed ([exportRowState]).
   final BooleanMix state;
 
+  /// Whether the files hold nothing of it as the rules and the hand have
+  /// it, and its own are what they would be with it switched on
+  /// ([ExportCelGroupPlan.leftOutOf]). None of a document's.
+  bool get leftOut => false;
+
   /// Names the row in the list: its widget keys, and where the list stands.
   String get idValue;
 
@@ -57,7 +62,11 @@ final class ExportCelsLayerRow extends ExportCelsBoardRow {
     required this.layer,
     required super.state,
     required this.sheets,
+    this.leftOut = false,
   });
+
+  @override
+  final bool leftOut;
 
   /// The stack's base: what the row IS — where the list stands, what the
   /// attach column opens, what it is called — whichever row of the stack
@@ -68,8 +77,8 @@ final class ExportCelsLayerRow extends ExportCelsBoardRow {
   /// only picture was a free attach row was that row, and wore its name.
   final Layer layer;
 
-  /// The drawings the plan files of the stack — none while it holds no
-  /// picture.
+  /// The drawings the plan files of the stack, or would ([leftOut]) — none
+  /// of one that has no drawing.
   @override
   final List<ExportCelSheet> sheets;
 

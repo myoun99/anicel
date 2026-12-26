@@ -116,6 +116,23 @@ fn wide_mul_i32(a: i32, b: i32) -> Wide {
   return select(product, wide_neg(product), (a < 0) != (b < 0));
 }
 
+// How much of its whole `far` is, 1024 to the pixel, `each` pixel so much of
+// it, 2^24 at all of it: none to 65536 — how far along its edge a pattern's
+// pixel lies, and how much of a move one keeps near the paper's.
+fn wide_part(far: i32, each: i32) -> u32 {
+  if (far <= 0) {
+    return 0u;
+  }
+  let part = wide_shr(wide_mul_i32(far, each), 18u);
+  return select(min(part.x, 65536u), 65536u, part.y != 0u);
+}
+
+// `part` of 65536 eased, as After Effects softens an edge: 3p² − 2p³.
+fn wide_eased(part: u32) -> u32 {
+  let half = part >> 1u;
+  return (((half * half) >> 15u) * (98304u - 2u * half)) >> 14u;
+}
+
 fn wide128_add(a: Wide128, b: Wide128) -> Wide128 {
   let low = wide_add(a.xy, b.xy);
   let carry = select(0u, 1u, wide_below(low, a.xy));

@@ -22,11 +22,15 @@ import 'text_on_ground.dart'
 /// #1A1C1E was "furthest back" AND a labelled cell in a data table.
 ///
 /// So there are exactly THREE FILLS. [backdrop] is below every chrome
-/// surface. [surface] is every opaque chrome surface, with no exceptions —
-/// the top strip, the tool rail, panel bodies, tab strips, dock backgrounds
-/// and section bands are all one colour, because they are all the same thing.
-/// [surfaceHigh] is never at rest: it is a control the pointer is on or that
-/// is switched on, and the surfaces the pointer summons (menus, tooltips).
+/// surface. [surface] is every opaque chrome surface — panel bodies, tab
+/// strips, dock backgrounds and section bands are all one colour, because
+/// they are all the same thing. [surfaceHigh] is never at rest: it is a
+/// control the pointer is on or that is switched on, and the surfaces the
+/// pointer summons (menus, tooltips).
+///
+/// And the window's STRIPS, which no other surface is: the ground they lie
+/// on ([strip]) and the pills on it ([pill]), told apart from each other
+/// (F-750). ↩️They were [surface] too.
 ///
 /// The third level is spent UPWARD on state rather than downward on a floor,
 /// because the floor is the artwork now.
@@ -151,7 +155,7 @@ abstract final class AppColors {
       changed ? const Color(0xFFFF4444) : const Color(0xFF2ECC71);
 
   /// FILL 1 — below every chrome surface: the scaffold, a well cut into a
-  /// panel, the ring that separates a floating panel from the artwork.
+  /// panel.
   static Color get backdrop => _palette.backdrop;
 
   /// FILL 2 — every opaque chrome surface, no exceptions. The app talking
@@ -161,6 +165,23 @@ abstract final class AppColors {
   /// FILL 3 — never at rest: a control the pointer is on or that is switched
   /// on, and the surfaces the pointer summons (menus, tooltips).
   static Color get surfaceHigh => _palette.surfaceHigh;
+
+  /// THE STRIPS — the ground of the two side strips and of the top one.
+  ///
+  /// 🗣️유저 2026-12-25: 「띠있는게 다크가 배경이랑 너무 똑같아서 섬이랑
+  /// 차이안보이니까 차이둬서 보여줘」 — the three tones a strip shows, its
+  /// ground, its pills and what is shown in a pill, stand apart in either
+  /// palette.
+  static Color get strip => _palette.strip;
+
+  /// THE STRIPS — a pill on one ([StripPill]).
+  static Color get pill => _palette.pill;
+
+  /// THE STRIPS — what is SHOWN, in a pill: the project on screen, and the
+  /// colour's button while its panel is open. An icon button that is on is
+  /// the accent instead ([AppShapes.iconButton]); a name and a colour are
+  /// not written on it.
+  static Color get pillShown => _palette.pillShown;
 
   /// The two SHADES of the chrome: a wash laid over a fill, or the resting
   /// plate of something that sits ON a fill (a storyboard cut block, a
@@ -260,11 +281,21 @@ abstract final class AppColors {
 /// (artifact 879imeRC7AgiNXzKqdQRzb) — the dark one's structure kept, the
 /// floor below the panels below the hovered and switched-on controls, and
 /// the ink a dark grey rather than black (10.7:1 on the panel).
+///
+/// 🗣️F-750-Q2 (유저 2026-12-25, 「띠는 가로 만들고」): the dark set and both
+/// palettes' strips are that drawing's.
+/// ⛔Not its light panels (#FBFBFC): the timeline's blocks and its camera's
+/// keys are white paper (`timelineDrawingHeldColor`, the user's own), and on
+/// a panel as white they were gone — 🔬in the drawing itself, whose camera
+/// row shows no key.
 final class AppPalette {
   const AppPalette({
     required this.backdrop,
     required this.surface,
     required this.surfaceHigh,
+    required this.strip,
+    required this.pill,
+    required this.pillShown,
     required this.washUp,
     required this.washDown,
     required this.hairline,
@@ -278,6 +309,9 @@ final class AppPalette {
   final Color backdrop;
   final Color surface;
   final Color surfaceHigh;
+  final Color strip;
+  final Color pill;
+  final Color pillShown;
   final Color washUp;
   final Color washDown;
   final Color hairline;
@@ -288,23 +322,29 @@ final class AppPalette {
   final Color danger;
 
   static const dark = AppPalette(
-    backdrop: Color(0xFF141517),
-    surface: Color(0xFF1E2022),
-    surfaceHigh: Color(0xFF303336),
-    washUp: Color(0xFF26282B),
-    washDown: Color(0xFF1A1C1E),
-    hairline: Color(0xFF37393C),
-    hairlineStrong: Color(0xFF45494E),
-    gripHover: Color(0xFF7C8184),
-    text: Color(0xFFB4B8BB),
-    textDim: Color(0xFF9DA2A6),
-    danger: Color(0xFFC95C5C),
+    backdrop: Color(0xFF0C0D0E),
+    surface: Color(0xFF202226),
+    surfaceHigh: Color(0xFF34373C),
+    strip: Color(0xFF202226),
+    pill: Color(0xFF32353A),
+    pillShown: Color(0xFF4A4E55),
+    washUp: Color(0xFF292C30),
+    washDown: Color(0xFF191B1E),
+    hairline: Color(0xFF2E3136),
+    hairlineStrong: Color(0xFF484D54),
+    gripHover: Color(0xFF858B92),
+    text: Color(0xFFD8DBDF),
+    textDim: Color(0xFF9CA2A9),
+    danger: Color(0xFFD0615F),
   );
 
   static const light = AppPalette(
     backdrop: Color(0xFFD2D5D9),
     surface: Color(0xFFE4E7EA),
     surfaceHigh: Color(0xFFFAFBFC),
+    strip: Color(0xFFDADDE1),
+    pill: Color(0xFFFBFBFC),
+    pillShown: Color(0xFFE6E9EC),
     washUp: Color(0xFFEEF0F2),
     washDown: Color(0xFFD9DCE0),
     hairline: Color(0xFFC6CBCF),
@@ -361,7 +401,7 @@ abstract final class AppShapes {
   /// comes to rest on the canvas rather than beside it. Deliberately larger
   /// than [windowRadius]: a floating panel has to read as a separate object
   /// lying on the drawing, not as a region of chrome that happens to end.
-  static const double floatingPanelRadius = 14;
+  static const double floatingPanelRadius = 18;
 
   /// The shape of a control whose short axis is [size].
   static RoundedSuperellipseBorder control(
@@ -370,6 +410,24 @@ abstract final class AppShapes {
   }) => RoundedSuperellipseBorder(
     borderRadius: BorderRadius.all(Radius.circular(controlRadius(size))),
     side: side,
+  );
+
+  /// AN ICON BUTTON IS A CIRCLE, as wide as its box is short.
+  ///
+  /// 🗣️유저 2026-12-25: 「지금 호버했을때는 모서리 슈퍼타원인 사각형에
+  /// 가까운느낌인데 호버했을때나 활성화때든 동일하게 원으로 하고싶은데. 버튼
+  /// 자체를 인식 자체를 원으로」 — the hover, the press and the ON state fill
+  /// this one circle and differ in the colour alone
+  /// (`a-lit-strip-button-is-told-at-a-glance`).
+  /// ⛔Not a button that draws its EDGE (`AppIconButton.outlined`), nor one
+  /// that wears a word: those are plates, [control]'s.
+  static const CircleBorder iconButton = CircleBorder();
+
+  /// A STRIP'S PILL (`StripPill`): its ends are half circles, round the
+  /// circles that stand in them ([iconButton]).
+  static const RoundedRectangleBorder pill = RoundedRectangleBorder(
+    // Longer than any pill is thick: held to half of that.
+    borderRadius: BorderRadius.all(Radius.circular(999)),
   );
 
   /// The shape of a container with an absolute [radius] — one of

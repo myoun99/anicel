@@ -89,7 +89,7 @@ void main() {
           'the banner and the relink hunt are for bytes that exist NOWHERE',
     );
     expect(
-      file.mediaByteSourceFor(audioPath),
+      await file.mediaByteSourceFor(audioPath),
       isA<MediaArchiveBytes>(),
       reason: 'and the read side answers with the archive range',
     );

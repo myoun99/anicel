@@ -128,6 +128,32 @@ void main() {
     throwsA(isA<CelUnreadableNow>()),
   );
 
+  // 🗣️a-torn-picture-in-the-project-file-stops-every-save-Q1 (유저
+  // 2026-12-25): 「보여 주고 알린다」.
+  test('🚨one whose bytes changed since it was saved is taken as it reads, '
+      'and told — as one that is as saved is not', () async {
+    final path = await savedWith({cel: inked(0x30)});
+    final coordinator = over(drawnOnAndGone());
+    final saved = (await coordinator.lastSaved(cel, projectFile: path))!;
+    expect(await coordinator.takeLastSaved(cel, saved), isTrue);
+    expect(coordinator.frameStore.isNotAsSaved(cel), isFalse);
+
+    final changed = AnicelCelFileRef(
+      filePath: saved.filePath,
+      dataOffset: saved.dataOffset,
+      length: saved.length,
+      canvasSize: saved.canvasSize,
+      tileSize: saved.tileSize,
+      photoPaths: saved.photoPaths,
+      showsSomething: saved.showsSomething,
+      // What was saved there counted to something else.
+      crc32: saved.crc32! ^ 1,
+    );
+    expect(await coordinator.takeLastSaved(cel, changed), isTrue);
+    expect(coordinator.frameStore.isNotAsSaved(cel), isTrue);
+    expect(redAt(coordinator.frameStore, x: 5, y: 5), 0x30);
+  });
+
   test('🚨the cel takes the picture the file last saved of it — an edit '
       'then lands on it, and the next save writes it', () async {
     final path = await savedWith({cel: inked(0x30), other: inked(0x70)});

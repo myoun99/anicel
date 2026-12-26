@@ -106,6 +106,15 @@ abstract final class MeasurementMode {
   static final ValueNotifier<GpuCompositeVariant> compositeVariant =
       ValueNotifier<GpuCompositeVariant>(GpuCompositeVariant.none);
 
+  /// 🔬Whether a pen's line is bent the way the hand turns where its points
+  /// stand far apart (the debug window's head; `StrokeBends`), read as a
+  /// stroke begins. Off in every build till thrown.
+  ///
+  /// 🗣️유저 2026-12-25 (F-749, 「그렇게 하자」): a curve in the pieces far
+  /// apart alone, behind a switch — the same brush, one stroke with it and
+  /// one without, is what it is to be chosen by.
+  static final ValueNotifier<bool> bentStrokes = ValueNotifier<bool>(false);
+
   /// The tint a surface drawn from an image wears under [showRepaints],
   /// picked by how many images it has had — the cycle above.
   static Color repaintTint(int imagesTaken) =>
@@ -145,6 +154,7 @@ abstract final class MeasurementMode {
     debugWindow.value = startWithDebugWindow;
     showRepaints.value = startWithShowRepaints;
     tentWindow.value = false;
+    bentStrokes.value = false;
     compositeVariant.value = GpuCompositeVariant.none;
   }
 }

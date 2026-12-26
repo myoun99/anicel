@@ -25,23 +25,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-/// The app's languages by what a Partner Center listing's code (`en-us`,
-/// `zh-hans-cn`, `zh-hant-tw` …) starts with, as tool/store_notes.dart
-/// names them — the longer start first, so a Chinese is asked its script
-/// before it is any Chinese.
-const kListingLanguages = {
-  'ja': 'ja',
-  'ko': 'ko',
-  'en': 'en',
-  'fr': 'fr',
-  'zh-hant': 'zhHant',
-  'zh': 'zhHans',
-};
-
-String? _languageOf(String code) => kListingLanguages.entries
-    .where((it) => '${code.toLowerCase()}-'.startsWith('${it.key}-'))
-    .firstOrNull
-    ?.value;
+import 'store_notes.dart';
 
 /// [cloned] made the round's submission: [packages] (file names) in place
 /// of its packages, each listing's notes from [notes] by its language —
@@ -68,7 +52,7 @@ Map<String, Object?> nextSubmission(
   final listings = (next['listings'] as Map? ?? const {})
       .cast<String, Object?>();
   for (final MapEntry(key: code, value: listing) in listings.entries) {
-    final said = notes[_languageOf(code)];
+    final said = notes[languageOfListing(code)];
     if (said == null) continue;
     final base = ((listing as Map?)?['baseListing'] as Map?)
         ?.cast<String, Object?>();
@@ -100,15 +84,10 @@ void writeNextSubmission(
   String folder,
   List<String> packages,
 ) {
-  final notes = {
-    for (final language in kListingLanguages.values)
-      if (File('$folder/$language.txt').existsSync())
-        language: File('$folder/$language.txt').readAsStringSync(),
-  };
   final next = nextSubmission(
     (jsonDecode(File(cloned).readAsStringSync()) as Map).cast(),
     packages: [for (final path in packages) path.split(RegExp(r'[\\/]')).last],
-    notes: notes,
+    notes: notesIn(folder),
   );
   File(out).writeAsStringSync(jsonEncode(next));
 }

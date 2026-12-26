@@ -146,7 +146,7 @@ String _cutTool() =>
 /// The SE kind's row of the add-layer menu — the face both pages' SE step
 /// wears: the storyboard's bar is the timeline's, with only that kind lit.
 const _seKind = 'add-layer-kind-se';
-const _addLayerMenu = 'timeline-toolbar-add-layer-menu';
+const _addLayerMenu = 'timeline-toolbar-add-layer-button';
 
 /// The sub viewer's words, and its button on the right strip — where a
 /// reference opens beside the drawing (its group ships under the media
@@ -399,9 +399,10 @@ final guideWorkflows = [
     ),
     GuideStep(
       'cel-layer',
-      icon: 'timeline-toolbar-add-layer-button',
+      icon: 'add-layer-kind-animation',
+      under: _addLayerMenu,
       paths: [
-        [_addLayer],
+        [_addLayer, _kind(LayerKind.animation)],
         [_layerMark, _stage(LayerProcess.layout)],
       ],
       see: 'animation-layers',

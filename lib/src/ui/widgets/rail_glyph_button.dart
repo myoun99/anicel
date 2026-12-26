@@ -104,7 +104,8 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
     this.resets = false,
     this.semanticLabel,
   }) : outlined = false,
-       focus = null;
+       focus = null,
+       _ofARail = true;
 
   /// The face an [AppIconButton] wears around a plain [Icon] (2026-10-25)
   /// — that button, not one of its own: its key is the handle above it,
@@ -122,7 +123,13 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
     required this.outlined,
     required IconButtonFocus this.focus,
   }) : name = null,
-       semanticLabel = null;
+       semanticLabel = null,
+       _ofARail = false;
+
+  /// Whether it stands on a rail, a cell of one of its columns: what every
+  /// button made as the rail's is, and none that is an [AppIconButton]'s
+  /// face ([AppIconButtonMetrics.isACell]).
+  final bool _ofARail;
 
   /// What a finder calls this button, the box the user sees and presses —
   /// the tests' handle, a name and never a key: a rail row shows one layer
@@ -200,6 +207,7 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
         context,
         isSelected: isSelected,
         danger: danger,
+        fillsWhenOn: size.fillsWhenOn,
         litReset: resetWearsAccent(resets: resets, live: enabled),
       ),
       focus: focus,
@@ -209,6 +217,7 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
         danger: danger,
         isSelected: isSelected,
       ),
+      isACell: _ofARail || size.isACell,
       ground: FaceGround.of(context),
       minWidth: box.minWidth,
       maxWidth: box.maxWidth,
@@ -237,6 +246,7 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
     required this.focus,
     required this.ink,
     required this.shape,
+    required this.isACell,
     required this.ground,
     required this.minWidth,
     required this.maxWidth,
@@ -257,6 +267,9 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
   final IconButtonFocus? focus;
   final IconButtonInk ink;
   final ShapeBorder shape;
+
+  /// [AppIconButtonMetrics.isACell].
+  final bool isACell;
 
   /// The ground it stands on ([FaceGround]).
   final Color? ground;
@@ -297,6 +310,7 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
   bool operator ==(Object other) =>
       other is RailGlyphSpec &&
       paintsAs(other) &&
+      other.isACell == isACell &&
       other.focus == focus &&
       other.tooltip == tooltip &&
       other.onPressed == onPressed &&
@@ -313,6 +327,7 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
     focus,
     ink,
     shape,
+    isACell,
     ground,
     minWidth,
     maxWidth,
@@ -378,7 +393,11 @@ class RenderRailGlyphFace extends RenderBox
     _spec.shape,
     _spec.ink.overlay(_states),
     ground: _spec.ground,
+    fill: _spec.ink.fill,
   );
+
+  @override
+  ShapeBorder? get pressedShape => _spec.isACell ? null : _spec.shape;
 
   /// What this face's ink is resolved against: the hover and the press,
   /// and the keyboard's focus where it is shown ([IconButtonFocus]).

@@ -10,7 +10,7 @@ import 'package:anicel/src/services/input/pen_path.dart';
 /// comes in ([PenPath.arrived]): what a platform's reader wrote into the
 /// book for that message. One logical pixel to a physical one.
 void pairWithThePointsTheOsSaw(PointerEvent event, List<OsPoint> points) {
-  QaPenPoints.debugTake = (_, _, _) => points;
+  QaPenPoints.debugTake = (_, _, _, _) => points;
   try {
     PenPath.arrived(
       event,
@@ -32,12 +32,14 @@ void pairWithThePointsTheOsSaw(PointerEvent event, List<OsPoint> points) {
 }
 
 /// A point the OS saw at [at], in the view's pixels, at [time] — with the
-/// pressure it read there, and the driver's packet a reader paired it with.
+/// pressure it read there, the driver's packet a reader paired it with, and
+/// whether its place is one of its tablet's own reports'.
 OsPoint seenAt(
   Offset at, {
   Duration time = Duration.zero,
   double? pressure,
   DriverReading? driven,
+  bool byReport = false,
 }) => (
   x: at.dx,
   y: at.dy,
@@ -46,6 +48,7 @@ OsPoint seenAt(
   tilt: null,
   orientation: null,
   driven: driven,
+  byReport: byReport,
 );
 
 /// A press of a [kind] contact at [from], moved through [moves] — each a

@@ -21,6 +21,7 @@ import '../helpers/a_room_that_refuses.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
 import '../helpers/files_written_under.dart';
+import '../helpers/os_file_modes.dart';
 import '../helpers/shells_with_no_bytes.dart';
 
 /// 🚨AN EDITED CEL HOLDS NO BYTE OF THE TILES ITS EDIT LEFT (card
@@ -368,9 +369,8 @@ void main() {
     });
 
     // 🗣️Card an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread
-    // (저장 2026-12-01): what the edit holds on is read here, as it lands,
-    // and written to the room on a worker
-    // (`BrushFrameStore._heldWrittenBehind`).
+    // (저장 2026-12-01): what the edit holds on is written to the room on a
+    // worker (`BrushFrameStore._heldReadBehind`).
     group('what its edit holds on, written on a worker', () {
       test('🚨nothing of it is written on this thread: the room has it once '
           'the write lands, and the tiles read it there', () async {
@@ -551,5 +551,203 @@ void main() {
       expect(shell.tiles[left]!.hasItsBytesHere, isTrue);
       expect(shell.tiles[left]!.pixels, pixelsOf(4));
     });
+
+    /// What it was is held by another program, as a virus scan holds a
+    /// file of the run's room. Answers how to let go.
+    void Function() held() {
+      final letGo = holdUnread(park);
+      var let = false;
+      void once() {
+        if (!let) {
+          let = true;
+          letGo();
+        }
+      }
+
+      addTearDown(once);
+      return once;
+    }
+
+    /// The engine holds no slot of any tile from here.
+    void slotsGone() => engine
+      ..whole = false
+      ..slots = false;
+
+    test('🚨drawn on, a tile the edit left that would not read tells the cel '
+        'unread — its reading anew takes it back', () async {
+      final drawn = drawOn(itsShell(), 9);
+      slotsGone();
+      final letGo = held();
+
+      expect(
+        () => drawn.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      // ⛔Mutation: thrown and told nowhere → the canvas blank with no word
+      // of it, and nothing that reads the cel again (검증/서피스 12-23).
+      expect(store.celsRefusedThisMoment, [f]);
+      expect(
+        store.unreadNow(f),
+        isA<CelUnreadableNow>()
+            .having((unread) => unread.why, 'why', CelReadMiss.busy)
+            .having((unread) => unread.keptIn, 'in', CelKeptIn.runsRoom),
+      );
+      expect(await store.readAgain(f), isFalse);
+      expect(store.celsRefusedThisMoment, [f], reason: 'held still');
+
+      letGo();
+      expect(await store.readAgain(f), isTrue);
+      expect(store.celsRefusedThisMoment, isEmpty);
+      expect(store.readsAgainOf(f), 1);
+    }, skip: nothingIsHeldHere);
+
+    test('🚨so does one whose bytes there are no cel\'s any more', () async {
+      final drawn = drawOn(itsShell(), 9);
+      slotsGone();
+      final whole = File(park).readAsBytesSync();
+      for (final torn in [
+        Uint8List.fromList(whole)..fillRange(0, 16, 0xEE),
+        Uint8List.fromList(whole)
+          ..fillRange(whole.length ~/ 2, whole.length, 0),
+      ]) {
+        File(park).writeAsBytesSync(torn);
+
+        // ⛔Mutation: the decoder's own error let out → no reader of a cel
+        // catches it.
+        expect(
+          () => drawn.tiles[left]!.pixels,
+          throwsA(isA<CelUnreadableNow>()),
+        );
+        expect(store.celsRefusedThisMoment, [f]);
+        expect(await store.readAgain(f), isFalse);
+      }
+
+      File(park).writeAsBytesSync(whole);
+      expect(await store.readAgain(f), isTrue);
+      expect(drawn.tiles[left]!.pixels, pixelsOf(4));
+    });
+
+    test('one that reads by itself is told unread no more', () {
+      final drawn = drawOn(itsShell(), 9);
+      slotsGone();
+      final letGo = held();
+      expect(
+        () => drawn.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      expect(store.isRefusedThisMoment(f), isTrue, reason: '⛔premise');
+
+      letGo();
+      expect(drawn.tiles[left]!.pixels, pixelsOf(4));
+      expect(store.isRefusedThisMoment(f), isFalse);
+    }, skip: nothingIsHeldHere);
+
+    test('a tile a step back holds that would not read tells nothing of a '
+        'cel the engine holds whole', () {
+      final shell = itsShell();
+      drawOn(shell, 9);
+      engine.slots = false;
+      held();
+
+      expect(
+        () => shell.tiles[right]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      expect(store.celsRefusedThisMoment, isEmpty);
+    }, skip: nothingIsHeldHere);
+
+    /// The cel pasted under a name of its own as it stands ([itsShell]):
+    /// the very picture, its tiles the cel's.
+    BitmapSurface pastedAs(BrushFrameKey under) {
+      store.storeCopiedSurface(under, itsShell(), source: f);
+      final pasted = store.hotBakedSurfaceOrNull(under)!;
+      expect(store.isCelParked(under), isFalse, reason: '⛔premise: its own');
+      return pasted;
+    }
+
+    test('🚨pasted, the bytes it was kept as would not read: the cel pasted '
+        'is told unread too, and its reading anew takes it back', () async {
+      final g = named('g');
+      final pasted = pastedAs(g);
+      slotsGone();
+      final letGo = held();
+
+      expect(
+        () => pasted.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      // ⛔Mutation: told of the cel the bytes are kept as alone → the frame
+      // the pasted one stands on blank for good (검증/서피스 12-23).
+      expect(store.celsRefusedThisMoment, unorderedEquals([f, g]));
+      expect(store.unreadNow(g).why, CelReadMiss.busy);
+      expect(await store.readAgain(g), isFalse);
+
+      letGo();
+      expect(await store.readAgain(g), isTrue);
+      expect(store.isRefusedThisMoment(g), isFalse);
+    }, skip: nothingIsHeldHere);
+
+    test('the cel pasted reads by itself: neither is told unread', () {
+      final pasted = pastedAs(named('g'));
+      slotsGone();
+      final letGo = held();
+      expect(
+        () => pasted.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      expect(store.celsRefusedThisMoment, hasLength(2), reason: '⛔premise');
+
+      letGo();
+      expect(pasted.tiles[left]!.pixels, pixelsOf(4));
+      expect(store.celsRefusedThisMoment, isEmpty);
+    }, skip: nothingIsHeldHere);
+
+    test('🚨the bytes it was pasted with kept nowhere any more, the cel '
+        'pasted is told unread, gone', () async {
+      final g = named('g');
+      final pasted = pastedAs(g);
+      slotsGone();
+      // Its file gone from the room, the cel it was pasted of moves on with
+      // nothing to hold on.
+      File(park).deleteSync();
+      store.storeBakedSurface(f, cel(1, 1));
+      expect(store.keptBytesHeldOn, 0, reason: '⛔premise');
+
+      expect(
+        () => pasted.tiles[left]!.pixels,
+        throwsA(
+          isA<CelUnreadableNow>().having(
+            (miss) => miss.why,
+            'why',
+            CelReadMiss.gone,
+          ),
+        ),
+      );
+      // ⛔Mutation: thrown and told nowhere → the canvas blank with no word
+      // of it.
+      expect(store.celsRefusedThisMoment, [g]);
+      expect(store.unreadNow(g).why, CelReadMiss.gone);
+      expect(store.unreadNow(g).keptIn, CelKeptIn.runsRoom);
+      expect(await store.readAgain(g), isFalse);
+
+      store.storeBakedSurface(g, cel(2, 2));
+      expect(store.celsRefusedThisMoment, isEmpty, reason: 'drawn anew');
+    });
+
+    test('the cel it was pasted of gone, the cel pasted is told unread '
+        'alone', () {
+      final g = named('g');
+      final pasted = pastedAs(g);
+      store.storeBakedSurface(f, BitmapSurface(canvasSize: canvasSize));
+      expect(store.hotBakedSurfaceOrNull(f), isNull, reason: '⛔premise');
+      slotsGone();
+      held();
+
+      expect(
+        () => pasted.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      expect(store.celsRefusedThisMoment, [g]);
+    }, skip: nothingIsHeldHere);
   });
 }

@@ -11,8 +11,15 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show Uint8List, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show
+        Listenable,
+        Uint8List,
+        ValueListenable,
+        ValueNotifier,
+        visibleForTesting;
 
+import '../../core/on_a_worker.dart';
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/project.dart';
 import '../../models/project_font_file.dart';
@@ -21,8 +28,6 @@ import '../../services/audio/audio_conform_pipeline.dart'
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/project_font_sources.dart'
     show
-        ProjectFontsToStore,
-        projectFontSources,
         projectFontsKept,
         readLookingAgain,
         readStoredFontBytes,
@@ -30,22 +35,20 @@ import '../../services/media/project_font_sources.dart'
 import '../../services/media/project_media_sources.dart'
     show
         MediaBytesAt,
-        ProjectConforms,
         ProjectFileAsRead,
-        carriedAnicelLayout,
+        SoundBytes,
         mediaEntryHeld,
         mediaEntryNameIn,
-        projectConformSources,
         projectFileAsRead,
-        projectMediaSources,
         storedMediaBytesFor;
+import '../../services/media/save_carries.dart';
 import '../../services/persistence/anicel_file_service.dart'
     show AnicelFileService;
-import '../../services/persistence/anicel_incremental_writer.dart'
-    show AnicelZipLayout;
 import '../../services/persistence/anicel_project_archive.dart'
     show
         anicelConformEntryNames,
+        anicelConformEntryPrefix,
+        anicelFontEntryName,
         anicelMediaEntryName,
         anicelMediaEntryPrefix,
         projectDisplayName;
@@ -53,6 +56,8 @@ import '../../services/persistence/media_blob_codec.dart';
 import '../../services/persistence/media_staging_store.dart';
 import '../../services/persistence/same_file.dart'
     show namesTheSameFile;
+import '../../services/project_lookup.dart' show projectMediaCarries;
+import '../../services/persistence/worker_file_reads.dart';
 import 'session_roles.dart';
 
 /// The project file this session is bound to, and everything derived from
@@ -110,14 +115,18 @@ class ProjectFile {
   /// its own name ([mediaEntryHeld]).
   Set<String> _mediaInFile = const {};
 
-  /// The font entries the bound file was last written or opened with, by
-  /// entry name (`projectFontEntryNames`).
+  /// The font entries the bound file holds, by entry name: what it said as
+  /// it was opened, or a save put or left there (`fontEntriesHeldAfter`).
   ///
   /// What a save asks to learn which fonts it is about to take OUT of the
   /// file (`fontsLeftBehind`): the ones here that the project's list no
   /// longer names. Remembered, as [_mediaInFile] is and for its reason — a
   /// save that takes nothing out must not open the archive's directory to
-  /// find that out, and almost every save takes nothing out.
+  /// find that out, and almost every save takes nothing out. And what the
+  /// faces are reckoned by ([fontsWithBytes]).
+  ///
+  /// ↩️Till 2026-12-25 a font the list named and no save had found bytes for
+  /// was here too, so whether the file HOLDS one was asked of the file.
   Set<String> _fontsInFile = const {};
 
   /// The carry the pool's [poolPath] asset is right now, or null when the
@@ -148,10 +157,9 @@ class ProjectFile {
   /// same file?」for relink, and a compressed length would make every
   /// carried asset fail to match itself.
   ///
-  /// ⚠️Cheap by construction — a stat on the staged file, or a length the
-  /// archive layout already handed over. The browser draws a row per asset
-  /// and must not parse a ZIP to do it, which is why the archive half is
-  /// remembered at save/open rather than asked for here.
+  /// ⚠️Cheap by construction — a stat on the staged file, or a length a
+  /// worker read of the project file ([_archivedLengths]). The browser draws
+  /// a row per asset and must not parse a ZIP to do it.
   ///
   /// ⚠️In the order every reader looks ([storedMediaBytesFor]) — the project
   /// file first — and through the same gate ([_storedFor]: the file's own
@@ -164,125 +172,132 @@ class ProjectFile {
       return null;
     }
     if (mediaEntryNameIn(_mediaInFile, carry) case final name?) {
-      if (_archivedMediaBytes()[name] case final length?) {
+      if (_archivedLengths()[name] case final length?) {
         return length;
       }
     }
     return _staging.find(carry)?.storedLength;
   }
 
-  /// Stored lengths of the media entries inside the project file, BY ENTRY
-  /// NAME, parsed ONCE per [_fileGeneration] and kept until the next one.
+  /// Stored lengths of what is carried inside the project file — the media
+  /// AND the conforms —, BY ENTRY NAME: read ONCE per [_fileGeneration], and
+  /// asked for by whoever draws them. Till the read comes ([storedBytesRead])
+  /// they are the last one's.
+  ///
+  /// 🚨★★★**READ ON A WORKER** (2026-12-24, card the-app-halts-for-two-
+  /// seconds-just-after-the-pen-is-down). It was read here, by the first
+  /// panel drawn after each save — on the isolate that draws, out of a file
+  /// that very save had written: on a cloud's drive, which takes hold of the
+  /// file then to send it up, under the stroke begun meanwhile.
   ///
   /// ⚠️Keyed on the generation rather than time: a compaction moves every
   /// byte, so a length from before one describes nothing. The generation
   /// is the thing that already changes exactly when that happens.
-  Map<String, int> _archivedMediaBytes() => _archivedBytes().media;
-
-  /// The archived lengths of the media AND of the conforms, from ONE walk
-  /// of the central directory.
   ///
   /// 🚨★★★**ONE PARSE, BECAUSE THE SECOND ONE WAS FREE-LOOKING AND WAS
   /// NOT.** The conform column asks the same question about the same file,
   /// and answering it separately meant a tail parse PER ASSET — and then
   /// again every time the conform store answered, which is once per sound
-  /// while a project is warming up. The media half was already careful
-  /// about this; the fix was to join them rather than to be careful twice.
-  ({Map<String, int> media, Map<String, int> conform}) _archivedBytes() {
+  /// while a project is warming up.
+  Map<String, int> _archivedLengths() {
+    final path = _projectFilePath;
+    if (path != null && _lengthsAskedOf != _fileGeneration) {
+      _lengthsAskedOf = _fileGeneration;
+      unawaited(_readLengths());
+    }
+    return _lengths;
+  }
+
+  Map<String, int> _lengths = const {};
+  int _lengthsAskedOf = -1;
+
+  Future<void> _readLengths() async {
+    final generation = _fileGeneration;
+    final read = await _fileAsRead();
+    if (generation != _fileGeneration) {
+      return; // Another file, or this one saved again: it is asked anew.
+    }
+    // None to read answers nothing rather than a wrong number; the row falls
+    // back to what it always showed.
+    _lengths = {
+      for (final entry in [...?read?.layout.entries])
+        if (entry.name.startsWith(anicelMediaEntryPrefix) ||
+            entry.name.startsWith(anicelConformEntryPrefix))
+          entry.name: entry.length,
+    };
+    invalidateConformStoredBytes();
+    _storedBytesRead.value += 1;
+  }
+
+  /// Told as [mediaStoredBytes] and [conformStoredBytes] have been read
+  /// anew.
+  Listenable get storedBytesRead => _storedBytesRead;
+  final ValueNotifier<int> _storedBytesRead = ValueNotifier<int>(0);
+
+  /// The project file as a reader sees it now ([projectFileAsRead] — a torn
+  /// tail's last committed directory included), read by a worker: what every
+  /// question of where carried bytes lie is answered from ([_ofTheFile]).
+  ///
+  /// 🚨★★★**NEVER ON THE THREAD THAT DRAWS** (card opening-a-carried-sound-
+  /// or-movie-reads-the-files-list-on-the-screens-thread, 2026-12-25): a
+  /// cloud's drive that is sending the file up holds every read of it, for
+  /// 3–5 s as the user's own did — and a carried sound first played then, a
+  /// carried movie opened, stood the whole app still for as long.
+  ///
+  /// Asked again while a read of the same file is on its way, it is that
+  /// read: a project's sounds are warmed together, and each asks.
+  /// 🔬card anicel-open-stands-still-while-it-settles (Surface, 2026-11-20,
+  /// a 393 MB project of 678 entries): a read is 5–13 ms, and an open's warm
+  /// took two a sound.
+  ///
+  /// ⛔Shared while it is read and no longer — offsets belong to one layout,
+  /// and a save under way or done has moved them ([endSave],
+  /// [_fileGeneration]).
+  Future<ProjectFileAsRead?> _fileAsRead() async {
     final path = _projectFilePath;
     if (path == null) {
-      return (media: const {}, conform: const {});
+      return null;
     }
-    if (_archivedBytesGeneration == _fileGeneration) {
-      return (media: _mediaStoredBytes, conform: _conformArchivedBytes);
+    if (_reading case (:final generation, :final file)?
+        when generation == _fileGeneration) {
+      return file;
     }
-    var media = const <String, int>{};
-    var conform = const <String, int>{};
-    // The layout a reader sees ([_layoutNow]) — a torn tail's last committed
-    // directory included, as the bytes that are read are. None to read
-    // answers nothing rather than a wrong number; the row falls back to
-    // what it always showed.
-    final layout = _layoutNow();
-    if (layout != null) {
-      media = {
-        for (final entry in layout.entries)
-          if (entry.name.startsWith(anicelMediaEntryPrefix))
-            entry.name: entry.length,
-      };
-      final project = _requireProject();
-      conform = {
-        for (final asset in project.mediaAssets)
-          for (final name in anicelConformEntryNames(
-            asset.path,
-            sampleRate: project.audioSampleRate,
-            speedNumerator: project.audioSpeedNumerator,
-            speedDenominator: project.audioSpeedDenominator,
-          ))
-            if (layout.entryNamed(name) case final found?)
-              asset.path: found.length,
-      };
-    }
-    _mediaStoredBytes = media;
-    _conformArchivedBytes = conform;
-    _archivedBytesGeneration = _fileGeneration;
-    return (media: media, conform: conform);
-  }
-
-  Map<String, int> _mediaStoredBytes = const {};
-  Map<String, int> _conformArchivedBytes = const {};
-  int _archivedBytesGeneration = -1;
-
-  /// [batch] with the project file's directory read ONCE for every question
-  /// it asks of where bytes are ([mediaByteSourceFor], [carriedConformFor],
-  /// the holders' walks): the first to ask reads it, the rest are answered
-  /// from that read.
-  ///
-  /// 🔬card anicel-open-stands-still-while-it-settles (Surface, 2026-11-20,
-  /// a 393 MB project of 678 entries, the app's own workers): a read of the
-  /// directory is 5–13 ms on the thread that draws, and an open's warm took
-  /// two a sound — where its bytes are, and whether the file carries its
-  /// conform: 22–30 ms of the open's 51–69 ms stall for two sounds, and
-  /// ten more a sound.
-  ///
-  /// ⛔Held for the batch and no longer — offsets belong to one layout
-  /// ([mediaByteSourceFor]). A batch runs in one turn of this thread, where
-  /// nothing of this session writes the file, and a file the session has
-  /// moved on to since ([_fileGeneration]) is read anew.
-  T withOneReadOfTheFile<T>(T Function() batch) {
-    if (_oneRead?.generation == _fileGeneration) {
-      // A batch inside a batch asks the read already shared.
-      return batch();
-    }
-    final around = _oneRead;
-    late final layout = carriedAnicelLayout(_projectFilePath);
-    _oneRead = (generation: _fileGeneration, layout: () => layout);
+    final file = WorkerFileReads.run(path, _asItReads(path));
+    _reading = (generation: _fileGeneration, file: file);
     try {
-      return batch();
+      return await file;
     } finally {
-      _oneRead = around;
+      if (_reading?.file == file) {
+        _reading = null;
+      }
     }
   }
 
-  /// The project file's directory as a reader sees it
-  /// ([carriedAnicelLayout] — a torn tail's last committed one included):
-  /// the batch's read inside [withOneReadOfTheFile] while the file is the
-  /// one it read, a read of its own otherwise.
-  AnicelZipLayout? _layoutNow() {
-    final batch = _oneRead;
-    return batch != null && batch.generation == _fileGeneration
-        ? batch.layout()
-        : carriedAnicelLayout(_projectFilePath);
+  /// The read [_fileAsRead] shares while it is on its way.
+  ({int generation, Future<ProjectFileAsRead?> file})? _reading;
+
+  static ProjectFileAsRead? Function() _asItReads(String path) =>
+      () => projectFileAsRead(path);
+
+  /// [answer], told the project file as it reads now ([_fileAsRead]) — or
+  /// null, with nothing read, where the file holds nothing that is asked for
+  /// ([inFile]).
+  ///
+  /// 🚨Answered in the very turn the read is in, and never of a file the
+  /// session has moved on from meanwhile: that is read anew. So [answer] asks
+  /// the pool itself, and what it answers may be held there and then.
+  Future<T> _ofTheFile<T>(
+    bool Function() inFile,
+    T Function(ProjectFileAsRead? file) answer,
+  ) async {
+    while (true) {
+      final generation = _fileGeneration;
+      final file = inFile() ? await _fileAsRead() : null;
+      if (generation == _fileGeneration) {
+        return answer(file);
+      }
+    }
   }
-
-  /// The bound file as it reads now ([_layoutNow]), or null where there is
-  /// none to read.
-  ProjectFileAsRead? _asItReadsNow() => switch (_layoutNow()) {
-    final layout? => (path: _projectFilePath!, layout: layout),
-    null => null,
-  };
-
-  /// The read [withOneReadOfTheFile] shares while its batch runs.
-  ({int generation, AnicelZipLayout? Function() layout})? _oneRead;
 
   /// What [poolPath]'s CONFORM occupies, or null when it has none.
   ///
@@ -310,10 +325,16 @@ class ProjectFile {
         }
       }
     }
-    // ⛔Through the shared per-generation walk, NOT [carriedConformFor]:
-    // that one parses the archive on the spot, which is right for a single
-    // playback request and wrong for a column drawn per asset.
-    return _archivedBytes().conform[poolPath];
+    // ⛔Through the lengths kept per generation, NOT a read of the file: a
+    // column is drawn per asset.
+    final project = _requireProject();
+    final lengths = _archivedLengths();
+    return anicelConformEntryNames(
+      poolPath,
+      sampleRate: project.audioSampleRate,
+      speedNumerator: project.audioSpeedNumerator,
+      speedDenominator: project.audioSpeedDenominator,
+    ).map((name) => lengths[name]).nonNulls.lastOrNull;
   }
 
   /// [conformStoredBytesFor] for every asset that has one — the map the
@@ -404,17 +425,41 @@ class ProjectFile {
   /// carrying exists to survive) silenced the clip and hung a "missing"
   /// banner on an asset the project owns.
   ///
-  /// Resolved fresh per call — or per batch ([withOneReadOfTheFile]) —
-  /// never held past it: offsets belong to one layout and a compaction
+  /// Resolved fresh per call ([_ofTheFile]), never held past it: offsets
+  /// belong to one layout and a compaction
   /// moves every byte. The archive range carries the
   /// entry's CRC, and the conform pipeline treats a mismatch as transient
   /// — a read that raced a compaction retries against fresh offsets
   /// rather than decoding whatever moved into the window. A reader that
   /// keeps reading takes [holdMediaBytes] instead.
-  MediaByteSource mediaByteSourceFor(String poolPath) =>
-      _whereTheBytesAre(poolPath).source;
+  Future<MediaByteSource> mediaByteSourceFor(String poolPath) => _ofTheFile(
+    () => _inTheFile(mediaCarryFor(poolPath)),
+    (file) => _whereabouts(mediaCarryFor(poolPath), poolPath, file).source,
+  );
 
-  /// Where [poolPath]'s bytes are ([storedMediaBytesFor] — the one order
+  /// What [poolPath]'s sound is conformed from ([SoundBytes]): the bytes
+  /// [mediaByteSourceFor] answers, whose carry they are, and the conform
+  /// this project carries of them ([_conformIn]).
+  Future<SoundBytes> soundBytesFor(String poolPath) => _ofTheFile(
+    () => true,
+    (file) {
+      final carry = mediaCarryFor(poolPath);
+      return (
+        carry: carry,
+        source: _whereabouts(carry, poolPath, file).source,
+        conform: file == null ? null : _conformIn(file, poolPath),
+      );
+    },
+  );
+
+  /// Whether the project file holds [carry], by its own record
+  /// ([mediaInFile]).
+  bool _inTheFile(MediaCarry? carry) =>
+      carry != null && mediaEntryHeld(_mediaInFile, carry);
+
+  /// Where the bytes of [poolPath] are, [carry] being what the pool names
+  /// there ([mediaCarryFor]) and [file] the project file as it reads
+  /// ([storedMediaBytesFor] — the one order
   /// the save looks in too: the archive, then the staged copy, then the
   /// file it came from) — and how to keep the answer where it is while a
   /// reader reads it ([holdMediaBytes]), which returns the letting go. Null
@@ -434,31 +479,22 @@ class ProjectFile {
   /// `recarry-after-remove-reads-the-old`). An asset the pool points at
   /// rather than carries reads its file, whatever an earlier carry of the
   /// same path left in the file or the store.
-  _Whereabouts _whereTheBytesAre(String poolPath) {
-    final carry = mediaCarryFor(poolPath);
+  _Whereabouts _whereabouts(
+    MediaCarry? carry,
+    String poolPath,
+    ProjectFileAsRead? file,
+  ) {
     if (carry == null) {
-      return _theFileAt(poolPath);
+      // The FILE as it lies, which nothing of the project's moves.
+      final original = MediaFileBytes(poolPath);
+      return (source: original, hold: null, carry: null, stored: original);
     }
-    return _whereTheCarryIs(carry);
-  }
-
-  /// [path]'s FILE as it lies, which nothing of the project's moves.
-  static _Whereabouts _theFileAt(String path) {
-    final file = MediaFileBytes(path);
-    return (source: file, hold: null, carry: null, stored: file);
-  }
-
-  /// [path]'s FILE held, whatever the pool carries at its path — what a
-  /// window shows of a file it is about to carry anew (F-550-Q3: 「미리보기는
-  /// 고른 파일을 보인다」). [holdMediaBytes] for a reference.
-  Future<HeldMediaBytes> holdFileBytes(String path) =>
-      _hold(() => _theFileAt(path));
-
-  /// Where [carry]'s bytes are — [_whereTheBytesAre] for a carry already
-  /// known: what a reader following its bytes asks ([HeldMediaBytes.again]),
-  /// THESE bytes whatever the pool names at their path by then.
-  _Whereabouts _whereTheCarryIs(MediaCarry carry) {
-    final (:stored, :at) = _storedFor(carry);
+    final (:stored, :at) = storedMediaBytesFor(
+      carry,
+      layout: _inTheFile(carry) ? file?.layout : null,
+      archivePath: file?.path,
+      staging: _staging,
+    );
     return (
       carry: carry,
       stored: stored,
@@ -477,52 +513,21 @@ class ProjectFile {
     );
   }
 
-  /// [carry]'s stored bytes and where they were found
-  /// ([storedMediaBytesFor]) — asked for a reader, and again after a save
-  /// for the readers already holding ([_tellTheHoldersWhatMoved]). The
-  /// project file's directory ([_layoutNow]) is read only when the file
-  /// holds this carry — the pool asks per row, and a carry not saved yet
-  /// has nothing in there to find.
-  ({MediaByteSource stored, MediaBytesAt at}) _storedFor(MediaCarry carry) =>
-      storedMediaBytesFor(
-        carry,
-        layout: mediaEntryHeld(_mediaInFile, carry) ? _layoutNow() : null,
-        archivePath: _projectFilePath,
-        staging: _staging,
-      );
+  /// [path]'s FILE held, whatever the pool carries at its path — what a
+  /// window shows of a file it is about to carry anew (F-550-Q3: 「미리보기는
+  /// 고른 파일을 보인다」). [holdMediaBytes] for a reference.
+  Future<HeldMediaBytes> holdFileBytes(String path) =>
+      _hold(path, () => null);
 
   /// Every hold handed out and not given back yet that has a carry — what a
-  /// save asks about: to store what they read ([heldCarries]), to tell each
+  /// save asks about: to store what they read ([CarriesAsked]), to tell each
   /// whose bytes it moved ([HeldMediaBytes.moved]), and to wait for the ones
   /// it asked to let go ([readersLetGoOf]).
   final List<_LiveHold> _liveHolds = [];
 
-  /// What the readers hold that is the project's own — an entry of the file
-  /// or a staged copy — by carry: what a save stores beside what the pool
-  /// names (`ProjectFileDoor._carryFor`).
-  ///
-  /// ⛔A HELD carry does not leave, even when the project no longer carries
-  /// it: something reads it by offset right now — a viewer on an asset just
-  /// taken out of the pool, a canvas row an undo may bring back — and
-  /// leaving would make its span a hole the push-down writes over. It leaves
-  /// with the first save after the reader lets go (audit 2026-09-24,
-  /// `carried-bytes-audit-0924`).
-  /// 🆕STORED, not merely kept (audit 09-25, `audit-0925-carry-follow`): it
-  /// used to be a name the in-place save declined to drop, so a whole write
-  /// — a save-as, a torn tail healed — left it behind, and the record of
-  /// what the file holds ([mediaInFile]) never listed it: a reader holding
-  /// it was told its bytes had moved to the ORIGINAL and followed there, and
-  /// an undo that brought the asset back read the original too.
-  Map<MediaCarry, MediaByteSource> get heldCarries => withOneReadOfTheFile(
-    () => {
-      for (final live in _liveHolds)
-        if (_storedFor(live.carry) case (
-          :final stored,
-          :final at,
-        ) when at != MediaBytesAt.original)
-          live.carry: stored,
-    },
-  );
+  Set<MediaCarry> get _heldCarries => {
+    for (final live in _liveHolds) live.carry,
+  };
 
   /// Tells every live hold whose carry the file just saved answers from
   /// somewhere else — the save absorbed the staged copy it reads, or wrote
@@ -540,22 +545,27 @@ class ProjectFile {
   /// source is equal to another only where it is the same stretch of the
   /// same file, so an entry of the file a save-as left behind has moved as
   /// surely as a staged copy has.
-  void _tellTheHoldersWhatMoved() {
-    // Read once for every holder — a central directory per movie row per
-    // save is the cost this would otherwise add to every save.
-    withOneReadOfTheFile(() {
-      for (final live in _liveHolds) {
-        final now = _storedFor(live.carry).stored;
-        // Told once per answer: a reader still on its way there — or one
-        // that could not follow — hears again only when the answer moves
-        // on.
-        if (now != live.stored && now != live.toldOf) {
-          live.toldOf = now;
-          live.moves.add(HeldBytesMove.elsewhere);
+  Future<void> _tellTheHoldersWhatMoved() =>
+      // Read once for every holder: a central directory per movie row per
+      // save is the cost this would otherwise add to every save.
+      _ofTheFile(() => _heldCarries.any(_inTheFile), (file) {
+        final found = heldCarriesFound(
+          _heldCarries,
+          mediaInFile: _mediaInFile,
+          projectFile: () => file,
+          staging: _staging,
+        );
+        for (final live in _liveHolds) {
+          final now = found[live.carry]!.stored;
+          // Told once per answer: a reader still on its way there — or one
+          // that could not follow — hears again only when the answer moves
+          // on.
+          if (now != live.stored && now != live.toldOf) {
+            live.toldOf = now;
+            live.moves.add(HeldBytesMove.elsewhere);
+          }
         }
-      }
-    });
-  }
+      });
 
   /// Asks every reader holding [filePath] open to let go of it, and waits
   /// until they have — what a whole write needs before it can replace that
@@ -627,7 +637,7 @@ class ProjectFile {
   ///  * the file itself from a WHOLE write that replaces it — the reader is
   ///    asked to let go first, and holds again once the save has ended
   ///    ([readersLetGoOf], [HeldBytesMove.replacing]).
-  /// And whatever a reader holds, the save stores ([heldCarries]). The
+  /// And whatever a reader holds, the save stores ([CarriesAsked]). The
   /// original is the user's file, and nothing here moves it.
   ///
   /// ⚠️Waits out a save already running: it may be moving these very bytes,
@@ -637,18 +647,36 @@ class ProjectFile {
   /// `release` is idempotent — call it once the reader has CLOSED, not
   /// when it decides to.
   Future<HeldMediaBytes> holdMediaBytes(String poolPath) =>
-      _hold(() => _whereTheBytesAre(poolPath));
+      _hold(poolPath, () => mediaCarryFor(poolPath));
 
-  /// [where]'s bytes, held — [holdMediaBytes] for any answer, and what
-  /// [HeldMediaBytes.again] asks again.
-  Future<HeldMediaBytes> _hold(_Whereabouts Function() where) async {
-    // The wait and the hold in ONE step ([_saveEnded]): a save that
-    // woke on the same completion must not begin between them, or it moves
-    // what this is about to hold without having counted it.
-    while (_saveInFlight) {
-      await _saveEnded.future;
+  /// The bytes of [poolPath], held — of the carry [named] there, or of the
+  /// file where it is none: [holdMediaBytes], and what [HeldMediaBytes.again]
+  /// asks again — THESE bytes, whatever the pool names at their path by then.
+  Future<HeldMediaBytes> _hold(
+    String poolPath,
+    MediaCarry? Function() named,
+  ) async {
+    while (true) {
+      while (_saveInFlight) {
+        await _saveEnded.future;
+      }
+      // The look and the hold in ONE step: a save that began while the file
+      // was read, or woke on the same completion ([_saveEnded]), must not
+      // move what this is about to hold without having counted it.
+      final held = await _ofTheFile(
+        () => _inTheFile(named()),
+        (file) => _saveInFlight
+            ? null
+            : _held(_whereabouts(named(), poolPath, file), poolPath),
+      );
+      if (held != null) {
+        return held;
+      }
     }
-    final whereabouts = where();
+  }
+
+  /// What is at [whereabouts], held from here on.
+  HeldMediaBytes _held(_Whereabouts whereabouts, String poolPath) {
     final (:source, :hold, :carry, :stored) = whereabouts;
     final letGo = hold?.call();
     // A file the pool points at is not the project's to move: nothing
@@ -671,9 +699,7 @@ class ProjectFile {
         unawaited(live?.moves.close());
       },
       moved: live?.moves.stream ?? const Stream<HeldBytesMove>.empty(),
-      again: carry == null
-          ? () => _hold(() => whereabouts)
-          : () => _hold(() => _whereTheCarryIs(carry)),
+      again: () => _hold(poolPath, () => carry),
     );
   }
 
@@ -700,90 +726,71 @@ class ProjectFile {
   /// was named after the project, so an unsaved one had no name to cache
   /// under and re-decoded its audio every launch. Keying by source removed
   /// the question.
-  String? conformPathFor(String sourcePath) {
-    final project = _requireProject();
-    return ConformCacheLayout.forAudio(
-      sampleRate: project.audioSampleRate,
-      speedNumerator: project.audioSpeedNumerator,
-      speedDenominator: project.audioSpeedDenominator,
-    ).conformPathFor(sourcePath);
-  }
+  String? conformPathFor(String sourcePath) =>
+      _conformsOf(_requireProject()).conformPathFor(sourcePath);
 
-  /// What a save of [project] carries beside its cels, and where each one's
-  /// bytes are right now — with the bound file's directory read ONCE for
-  /// the three ([withOneReadOfTheFile]): a save asks on the thread that
-  /// draws, as the press is made. ↩️Each read it for itself.
-  ///
-  /// What the readers hold is stored too, whatever the pool names now
-  /// ([heldCarries]) — the pool's answer for a carry it names wins, being
-  /// the same bytes resolved the save's own way.
-  ({
-    Map<MediaCarry, MediaByteSource> media,
-    ProjectConforms conforms,
-    ProjectFontsToStore fonts,
-  })
-  carriesToStore(Project project) => withOneReadOfTheFile(() {
-    final media = {
-      ...heldCarries,
-      ...projectMediaSources(
-        project: project,
-        projectFile: _asItReadsNow,
-        mediaInFile: _mediaInFile,
-        staging: _staging,
-      ),
-    };
+  static ConformCacheLayout _conformsOf(Project project) =>
+      ConformCacheLayout.forAudio(
+        sampleRate: project.audioSampleRate,
+        speedNumerator: project.audioSpeedNumerator,
+        speedDenominator: project.audioSpeedDenominator,
+      );
+
+  /// What a save of [project] asks about all it carries beside its cels —
+  /// its media, their conforms at its audio settings, the fonts registered
+  /// with it — and what the readers hold ([carriesToStore] finds them).
+  CarriesAsked asksToCarry(Project project) {
+    final media = projectMediaCarries(project);
+    final held = _heldCarries;
+    final fonts = projectFontsKept(project).toList();
+    final conforms = _conformsOf(project);
     return (
+      file: (
+        path: _projectFilePath,
+        media: _mediaInFile,
+        fonts: _fontsInFile,
+      ),
       media: media,
-      conforms: _conformsToStore(media),
-      fonts: _fontsToStore(project),
-    );
-  });
-
-  /// What a save should do about conforms — the bytes to write and the
-  /// entry names this project may hold — at the CURRENT audio settings.
-  ///
-  /// ⚠️Resolved fresh at every save, like the media sources beside it: the
-  /// archive half is a byte range, and offsets belong to one layout.
-  ///
-  /// [sounds] is what the same save stores of the media, where each one's
-  /// bytes are — a sound that is its own conform carries none
-  /// (`conformIsItsSound`).
-  ProjectConforms _conformsToStore(Map<MediaCarry, MediaByteSource> sounds) {
-    final project = _requireProject();
-    return projectConformSources(
-      project: project,
-      conformBasePathFor: conformPathFor,
-      sounds: sounds,
-      projectFile: _asItReadsNow,
-      sampleRate: project.audioSampleRate,
-      speedNumerator: project.audioSpeedNumerator,
-      speedDenominator: project.audioSpeedDenominator,
+      held: held,
+      fonts: fonts,
+      deviceFonts: {
+        for (final font in fonts)
+          font.carriedAs: ?_deviceFontFile(font.carriedAs),
+      },
+      staging: media.isEmpty && held.isEmpty && fonts.isEmpty
+          ? null
+          : _staging.asItStands(),
+      conforms: {
+        for (final carry in media)
+          carry.poolPath: conforms.conformPathFor(carry.poolPath),
+      },
+      audio: (
+        sampleRate: project.audioSampleRate,
+        speedNumerator: project.audioSpeedNumerator,
+        speedDenominator: project.audioSpeedDenominator,
+      ),
     );
   }
 
-  /// What a save of [project] should do about the fonts registered with it
-  /// — the entry names it may hold, and where the bytes of each one that
-  /// can be read are right now: the bound file, this run's room, this
-  /// device's library (`storedFontBytesFor`).
+  /// Where the bytes of all [asked] names are right now, found by a worker
+  /// ([carriesFound]).
   ///
-  /// [project] is the one the save is writing (`ProjectFileDoor._carryFor`
-  /// reads it once, for every road). ⚠️Resolved fresh at every save, like
-  /// the media sources and the conforms beside it.
-  ProjectFontsToStore _fontsToStore(Project project) => projectFontSources(
-    project: project,
-    projectFile: _asItReadsNow,
-    staging: _staging,
-    deviceFontFile: _deviceFontFile,
-  );
+  /// ⚠️Found fresh at every save: what is in the archive is a byte range,
+  /// and offsets belong to one layout.
+  static Future<CarriesFound> carriesToStore(CarriesAsked asked) {
+    CarriesFound found() => carriesFound(asked);
+    return switch (asked.file.path) {
+      final path? => WorkerFileReads.run(path, found),
+      null => onAWorker(found),
+    };
+  }
 
   /// Where [font]'s bytes are right now, in the one order the save looks
   /// in too (`storedFontBytesFor`) — null when they are nowhere this
   /// machine can reach. [projectFile] is the bound file as it reads now.
   ///
-  /// ⛔The FILE is asked, not the record of what it was written with
-  /// ([fontsInFile]): that record exists so a save need not read the
-  /// directory to learn it takes nothing out, and a font is looked for a
-  /// few times a run — when the faces are reckoned, when one is read.
+  /// ⛔The FILE is asked, not the record of what it holds ([fontsInFile]):
+  /// a name says a font is in it, and where is the directory's to say.
   MediaByteSource? _whereTheFontIs(
     ProjectFontFile font,
     ProjectFileAsRead? projectFile,
@@ -798,20 +805,20 @@ class ProjectFile {
   /// read right now — what its families are set with while it is on screen
   /// (`ProjectFonts.letterFaceFiles`).
   ///
-  /// ⚠️Cheap by construction — a stat a font, and the file's directory
-  /// read once when it holds any of them — because it is asked whenever
-  /// the faces are reckoned, not when one is read.
-  List<ProjectFontFile> fontsWithBytes(Project project) {
-    final fonts = projectFontsKept(project).toList();
-    if (fonts.isEmpty) {
-      return const [];
-    }
-    final projectFile = projectFileAsRead(_projectFilePath);
-    return [
-      for (final font in fonts)
-        if (_whereTheFontIs(font, projectFile) != null) font,
-    ];
-  }
+  /// ⚠️Cheap by construction, because it is asked whenever the faces are
+  /// reckoned, not when one is read: what the file holds is remembered
+  /// ([fontsInFile]), and only a font it does not is looked for, a stat
+  /// apiece, in the run's room and this device's library. ↩️The file's
+  /// directory was read here, on the thread that draws, as a tab came on
+  /// screen — seconds, where a drive was still sending up the last save
+  /// (card opening-a-carried-sound-or-movie-reads-the-files-list-on-the-
+  /// screens-thread).
+  List<ProjectFontFile> fontsWithBytes(Project project) => [
+    for (final font in projectFontsKept(project))
+      if (_fontsInFile.contains(anicelFontEntryName(font.carriedAs)) ||
+          _whereTheFontIs(font, null) != null)
+        font,
+  ];
 
   /// The bytes of [font], a font this project carries, read from wherever
   /// they are now — null when they are nowhere this machine can reach, or
@@ -827,7 +834,7 @@ class ProjectFile {
   /// resolved afresh and read from there. Bytes that were never moved and
   /// still read wrong are a broken file, and this gives up on them.
   Future<Uint8List?> fontBytes(ProjectFontFile font) => readLookingAgain(
-    find: () => _whereTheFontIs(font, projectFileAsRead(_projectFilePath)),
+    find: () => _ofTheFile(() => true, (file) => _whereTheFontIs(font, file)),
     read: readStoredFontBytes,
   );
 
@@ -845,10 +852,14 @@ class ProjectFile {
   /// name is one set of bytes, and a second copy of them is a copy for
   /// nothing.
   Future<void> holdFontBytes(Iterable<ProjectFontFile> fonts) async {
-    // Read when the first of them is looked for, and not for none.
-    late final projectFile = projectFileAsRead(_projectFilePath);
-    for (final font in fonts) {
-      final onDevice = _whereTheFontIs(font, projectFile);
+    // The file is read for the first of them, and not for none.
+    final found = await _ofTheFile(
+      () => fonts.isNotEmpty,
+      (file) => [
+        for (final font in fonts) (font, _whereTheFontIs(font, file)),
+      ],
+    );
+    for (final (font, onDevice) in found) {
       if (onDevice is! MediaFileBytes) {
         continue;
       }
@@ -868,26 +879,15 @@ class ProjectFile {
   /// playing now and playing after a full pass over 55MB of compressed
   /// audio.
   ///
-  /// ⚠️Resolved per call — or per batch ([withOneReadOfTheFile]) — and
-  /// never held past it, the same rule [mediaByteSourceFor] follows: a
-  /// compaction moves every byte, and a range kept from before would read
-  /// whatever landed on those offsets.
-  ///
   /// ⛔The entry name is DERIVED, not recorded: the path and the settings
   /// say it, and both spellings are asked. Media keeps a record of its names
   /// ([mediaInFile]) because a carry's name is its own
   /// ([MediaAsset.carriedAs]), not its path's; a conform has no such thing,
   /// and a second record would be a second thing to keep in step.
   ///
-  /// A torn tail is read the way every reader reads it ([_layoutNow]);
-  /// nothing readable, and the decode still works — which is the entire
+  /// Nothing readable, and the decode still works — which is the entire
   /// fallback this optimisation stands on.
-  MediaByteSource? carriedConformFor(String sourcePath) {
-    final archivePath = _projectFilePath;
-    final layout = _layoutNow();
-    if (archivePath == null || layout == null) {
-      return null;
-    }
+  MediaByteSource? _conformIn(ProjectFileAsRead file, String sourcePath) {
     final project = _requireProject();
     // Only the names the CURRENT settings produce. A conform carried at
     // another rate is not a conform for this project any more, and the
@@ -898,9 +898,9 @@ class ProjectFile {
       speedNumerator: project.audioSpeedNumerator,
       speedDenominator: project.audioSpeedDenominator,
     )) {
-      if (layout.entryNamed(name) case final entry?) {
+      if (file.layout.entryNamed(name) case final entry?) {
         return MediaArchiveBytes.ofEntry(
-          archivePath: archivePath,
+          archivePath: file.path,
           entry: entry,
         );
       }
@@ -930,6 +930,25 @@ class ProjectFile {
   /// after.
   bool _placeless = false;
 
+  /// How the autosave's question of a project with no place stands
+  /// ([placeToSave]): where is it to go. On the canvas while it stands
+  /// (`NeverSavedPill`), and over with any binding to a file.
+  ValueListenable<PlaceAsk> get placeAsk => _placeAsk;
+  final ValueNotifier<PlaceAsk> _placeAsk = ValueNotifier(PlaceAsk.none);
+
+  /// The autosave came due on work it has nowhere to write: asked, unless
+  /// the project was placed meanwhile, or a person said 「나중에」
+  /// ([declineAPlace]).
+  void askForAPlace() {
+    if (placeToSave == null && _placeAsk.value == PlaceAsk.none) {
+      _placeAsk.value = PlaceAsk.standing;
+    }
+  }
+
+  /// A person answered the question 「나중에」: it is put no more while the
+  /// project is open.
+  void declineAPlace() => _placeAsk.value = PlaceAsk.declined;
+
   /// Whether this project HAS a file on disk and that file is gone.
   ///
   /// 🚨A clean cel lives as a ref into the project file — the store drops
@@ -944,6 +963,15 @@ class ProjectFile {
   bool hasVanished() {
     final path = _projectFilePath;
     return path != null && !File(path).existsSync();
+  }
+
+  /// [hasVanished], with the screen's isolate waiting for no disk — for the
+  /// notice, which is asked as the window comes to the front: a pen set down
+  /// on the canvas brings it there, and a project's drive may be one that
+  /// answers when it can (a cloud's folder, a share).
+  Future<bool> hasVanishedByNow() async {
+    final path = _projectFilePath;
+    return path != null && !await File(path).exists();
   }
 
   /// Every edit this session has made — [markDirty] counts one per history
@@ -1043,6 +1071,8 @@ class ProjectFile {
 
   void endSave() {
     _saveInFlight = false;
+    // Read while the save wrote, it may be of the file halfway there.
+    _reading = null;
     if (!_saveEnded.isCompleted) {
       _saveEnded.complete();
     }
@@ -1050,7 +1080,7 @@ class ProjectFile {
 
   /// Bumped each time the bound file becomes a different set of bytes — a
   /// save COMPLETES, or another file is OPENED — the cache key for anything
-  /// read out of the archive on disk ([_archivedBytes]).
+  /// read out of the archive on disk ([_archivedLengths]).
   ///
   /// ⚠️Not a stand-in for [_saveInFlight], which is a point-in-time flag.
   /// This one only ever goes up, so a reader that captured it can tell
@@ -1122,6 +1152,7 @@ class ProjectFile {
     _fontsInFile = fontsInFile;
     _projectFilePath = filePath;
     _placeless = false;
+    _placeAsk.value = PlaceAsk.none;
     _nameAfter(filePath);
     _editsInFile = cleanAsOf;
     _forgetFailedCopy();
@@ -1138,7 +1169,7 @@ class ProjectFile {
     //
     // The readers are another matter: the file answers for what the save
     // absorbed now, and a reader still on a staged copy follows it.
-    _tellTheHoldersWhatMoved();
+    unawaited(_tellTheHoldersWhatMoved());
   }
 
   /// The session is bound to [filePath], which was just OPENED: it holds
@@ -1159,6 +1190,7 @@ class ProjectFile {
     _fontsInFile = fontsInFile;
     _projectFilePath = filePath;
     _placeless = false;
+    _placeAsk.value = PlaceAsk.none;
     _nameAfter(filePath);
     _fileGeneration += 1;
     invalidateConformStoredBytes();
@@ -1223,6 +1255,19 @@ class ProjectFile {
     _failedCopy = null;
     _failedCopyEdits = null;
   }
+}
+
+/// How the autosave's question of a project with no place stands
+/// ([ProjectFile.placeAsk]).
+enum PlaceAsk {
+  /// Not put — nothing came due, or the project has a place.
+  none,
+
+  /// Put, and not answered.
+  standing,
+
+  /// Answered 「나중에」, and not put again.
+  declined,
 }
 
 /// Where a medium's bytes are, how to keep them there while they are read,

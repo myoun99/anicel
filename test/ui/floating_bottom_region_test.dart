@@ -11,9 +11,10 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
+import 'package:anicel/src/ui/widgets/drag_chip.dart';
 
 import '../helpers/brush_canvas_fixture.dart';
-import '../helpers/grip_band_drawn.dart';
+import '../helpers/lifting_buttons.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/settings_flyout.dart';
 
@@ -135,8 +136,8 @@ void main() {
       expect(splitter.top, closeTo(timeline.top, 0.5));
     });
 
-    testWidgets('the side grips stop at it — the leading tab keeps its lift '
-        'zone, on either edge', (tester) async {
+    testWidgets('the side grips stop at it — the leading tab is all its own, '
+        'on either edge', (tester) async {
       await pumpApp(tester);
 
       Rect grip(String id) => tester.getRect(find.byKey(ValueKey<String>(id)));
@@ -148,42 +149,24 @@ void main() {
       );
 
       // Two edge gestures, five pixels. The side grip runs the region's
-      // whole side and the strip's LEADING tab carries its 8px lift zone in
-      // the same corner; the splitter hit-tests opaque, so while it reached
-      // the frame-facing edge the first panel of the region could not be
-      // lifted at all — and the same bite took the collapse button's
-      // trailing edge on the other side.
+      // whole side and the strip's LEADING tab stands in the same corner;
+      // the splitter hit-tests opaque, so while it reached the frame-facing
+      // edge it took that much of the tab — and the same bite took the
+      // collapse button's trailing edge on the other side.
       expect(grip('bottom-inset-left').overlaps(leadingTab()), isFalse);
       expect(grip('bottom-inset-right').overlaps(collapseButton()), isFalse);
 
-      // Numbers are not the promise: the zone is the ONLY surface that
-      // lifts a tab, so it has to actually lift this one. With the drag
-      // live, every eligible dock puts its drop bands up.
+      // Numbers are not the promise: pressed at its very corner — as far
+      // into it as the region's own round one leaves — the tab has to
+      // actually lift.
       final gesture = await tester.startGesture(
-        tester.getCenter(
-          find.byKey(const ValueKey<String>('panel-grip-timeline')),
-        ),
+        tester.getRect(panelTabToLift('timeline')).bottomLeft +
+            const Offset(6, -6),
       );
       await tester.pump(const Duration(milliseconds: 20));
       await gesture.moveBy(const Offset(30, 0));
       await tester.pump();
-      // The oracle used to be `dock-drop-join-`, a band painted over a
-      // panel's body — the free-form docking that is gone, and the rails'
-      // own drop zones only mount when a rail is EMPTY, so neither can say
-      // whether a lift happened. The grip itself can: it goes accent the
-      // moment it is actually dragging something, which is the contract
-      // this test is really about.
-      expect(
-        [
-          for (final shape in gripBandDrawn(
-            tester,
-            const ValueKey<String>('panel-grip-timeline'),
-          ))
-            shape.paint.color,
-        ],
-        [isSameColorAs(AppColors.accent)],
-        reason: 'the tab lifted',
-      );
+      expect(find.byType(DragChip), findsOneWidget, reason: 'the tab lifted');
       await gesture.up();
       await tester.pumpAndSettle();
 

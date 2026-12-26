@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../../core/build_stamp.dart';
+import '../../native/app_file.dart';
 import '../../services/persistence/app_support_path.dart';
 import 'measurement_mode.dart';
 
@@ -333,10 +334,17 @@ abstract final class PlayheadTrace {
       final file = File(path());
       if (!_begun) {
         file.parent.createSync(recursive: true);
-        file.writeAsStringSync('$_head# build $buildStamp\n');
+        AppFile.writeAsStringSync(
+          file.path,
+          '$_head# build $buildStamp\n',
+        );
         _begun = true;
       }
-      file.writeAsStringSync(_lines.toString(), mode: FileMode.append);
+      AppFile.writeAsStringSync(
+        file.path,
+        _lines.toString(),
+        mode: FileMode.append,
+      );
     } on FileSystemException {
       // Dropped with the lines below.
     }

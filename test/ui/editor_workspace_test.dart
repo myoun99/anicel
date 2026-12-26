@@ -1,3 +1,4 @@
+import '../helpers/lifting_buttons.dart';
 import '../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -68,9 +69,8 @@ Future<void> _pumpHome(WidgetTester tester, {Project? project}) async {
   // every glyph 12px wide — the three palette tabs need ~480px, far past
   // the default 260px dock. Widen the dock so every tab (and its drop
   // target) is hittable.
-  // The R10-⑩ drag grips widen every tab a little further still (but
-  // stay below the dock's max-width clamp — the splitter test measures
-  // relative shrink from here).
+  // (Below the dock's max-width clamp: the splitter test measures relative
+  // shrink from here.)
   await tester.drag(
     find.byKey(const ValueKey<String>('dock-resize-rail-L1')),
     const Offset(370, 0),
@@ -113,20 +113,8 @@ Future<void> _togglePanel(WidgetTester tester, String tabId) =>
 Future<void> _closeTimesheet(WidgetTester tester) =>
     _togglePanel(tester, 'timesheet');
 
-/// Drags a tab to a target by its GRIP handle (R10-⑩: only the grip
-/// lifts a tab; the rest of the button is a plain tap target). The target
-/// is a CLOSURE evaluated after the lift, because lifting reveals the
-/// section split zones and shifts the strips down.
-/// The lift zone — an 8px strip of the tab's leading edge, found by KEY
-/// now that it is not a glyph.
-Finder _tabGrip(Finder tab) => find.descendant(
-  of: tab,
-  matching: find.byWidgetPredicate((widget) {
-    final key = widget.key;
-    return key is ValueKey<String> && key.value.startsWith('panel-grip-');
-  }),
-);
-
+/// Drags a tab to a target. The target is a CLOSURE evaluated after the
+/// lift, because lifting reveals the strips' empty slots.
 Future<void> _dragTab(
   WidgetTester tester,
   Finder tab,
@@ -135,12 +123,11 @@ Future<void> _dragTab(
   // Tail tabs (media, onion) can sit past the strip's scroll edge.
   await tester.ensureVisible(tab);
   await tester.pumpAndSettle();
-  final gesture = await tester.startGesture(tester.getCenter(_tabGrip(tab)));
+  final gesture = await tester.startGesture(tester.getCenter(tab));
   await tester.pump(const Duration(milliseconds: 20));
-  // Clear the touch slop so the immediate drag wins the gesture arena.
-  // SIDEWAYS, not down: the 문턱 sits on the region's bottom inner edge, so
-  // a downward nudge from a tab there leaves the window entirely and the
-  // lift never happens. A strip is horizontal wherever it is docked.
+  // Out of the tab: that is what lifts it. SIDEWAYS, not down: the 문턱
+  // sits on the region's bottom inner edge, so a downward nudge from a tab
+  // there leaves the window entirely.
   await gesture.moveBy(const Offset(30, 0));
   await tester.pump();
   final destination = target();
@@ -177,20 +164,14 @@ void main() {
         find.byKey(const ValueKey<String>('panel-close-tools')),
         findsNothing,
       );
-      expect(
-        find.byKey(const ValueKey<String>('panel-grip-tools')),
-        findsNothing,
-      );
+      expect(panelTabToLift('tools'), findsNothing);
 
       // …while an ordinary dock keeps its tabs: this is a strip-by-strip
       // decision, not a workspace-wide teardown. What a tab carries is one
-      // glyph and its lift zone now — 패널 프레임 최소화 took the name, the
+      // glyph now, and it is dragged by itself — 패널 프레임 최소화 took the name, the
       // lock and the X, and the settings list is the way to close.
       expect(find.byKey(_brushesTabKey), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey<String>('panel-grip-brushes')),
-        findsOneWidget,
-      );
+      expect(panelTabToLift('brushes'), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('panel-close-brushes')),
         findsNothing,
@@ -256,7 +237,7 @@ void main() {
       await tester.ensureVisible(find.byKey(_brushesTabKey));
       await tester.pumpAndSettle();
       final gesture = await tester.startGesture(
-        tester.getCenter(_tabGrip(find.byKey(_brushesTabKey))),
+        tester.getCenter(find.byKey(_brushesTabKey)),
       );
       await tester.pump(const Duration(milliseconds: 20));
       await gesture.moveBy(const Offset(0, 30));
@@ -981,7 +962,7 @@ void main() {
       await tester.ensureVisible(find.byKey(_brushesTabKey));
       await tester.pumpAndSettle();
       final gesture = await tester.startGesture(
-        tester.getCenter(_tabGrip(find.byKey(_brushesTabKey))),
+        tester.getCenter(find.byKey(_brushesTabKey)),
       );
       await tester.pump(const Duration(milliseconds: 20));
       await gesture.moveBy(const Offset(30, 0));
@@ -1045,7 +1026,7 @@ void main() {
   });
 
   group('EditorWorkspace panel close + Panels menu', () {
-    testWidgets('the tab carries ONE glyph and its lift zone — closing is '
+    testWidgets('the tab carries ONE glyph and is dragged by it — closing is '
         'the settings list, in both directions', (tester) async {
       await _pumpHome(tester);
 
@@ -1054,11 +1035,7 @@ void main() {
       for (final id in ['brushes', 'timesheet', 'conte']) {
         expect(find.byKey(ValueKey<String>('panel-close-$id')), findsNothing);
         expect(find.byKey(ValueKey<String>('panel-lock-$id')), findsNothing);
-        expect(
-          find.byKey(ValueKey<String>('panel-grip-$id')),
-          findsOneWidget,
-          reason: 'the lift zone survives — S4 drags panels by it',
-        );
+        expect(panelTabToLift(id), findsOneWidget);
       }
       expect(
         find.descendant(

@@ -70,7 +70,6 @@ void main() {
               child: onFloor
                   ? CanvasFloorInsets(
                       insets: EdgeInsets.zero,
-                      bottomOverlaySpan: 0,
                       child: panel,
                     )
                   : panel,

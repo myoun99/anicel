@@ -19,6 +19,7 @@ import 'package:anicel/src/services/persistence/busy_file.dart';
 import 'package:anicel/src/ui/dialogs/unread_cel_window.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/a_picture_kept_nowhere.dart';
 import '../helpers/cels_parked_cold.dart';
 import '../helpers/os_file_modes.dart';
 import '../helpers/shells_with_no_bytes.dart';
@@ -158,6 +159,24 @@ void main() {
     letGo();
     expect(coordinator.whyAnEditOfItIsRefused(cel), isNull);
   }, skip: nothingIsHeldHere);
+
+  test('🚨so is an edit of one pasted of a project closed since: its bytes '
+      'are kept nowhere any more, and it is told gone — of this '
+      'cel', () async {
+    await shown();
+    store.storeBakedSurface(cel, aPictureKeptNowhere(ink()));
+    // The one engine, which holds no slot of it.
+    engine
+      ..slots = false
+      ..whole = false;
+
+    // ⛔Mutation: thrown as an error with no cel in it → the edit's asking
+    // comes apart, and the pen-down draws nothing with no window.
+    expect(
+      coordinator.whyAnEditOfItIsRefused(cel),
+      unreadAs(CelReadMiss.gone, CelKeptIn.runsRoom),
+    );
+  });
 
   test('🚨다시 읽기 of it does not read while the room is held — and '
       'reads once it is let go', () async {

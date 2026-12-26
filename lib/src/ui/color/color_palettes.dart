@@ -38,6 +38,7 @@ import '../theme/disabled_ink.dart';
 import '../widgets/anchored_popup.dart' show AnchoredPopupText;
 import '../widgets/app_icon_button.dart';
 import '../widgets/color_swatch_button.dart' show showColorPickerPopup;
+import '../widgets/swatch_dot.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/inline_edit_field.dart';
 import '../widgets/owning_draggable.dart';
@@ -587,15 +588,6 @@ class _Place extends StatefulWidget {
 }
 
 class _PlaceState extends State<_Place> {
-  /// Whether this place's colour is being carried.
-  ///
-  /// A press that became a carry is not a press, however it ends — the
-  /// claim fires on any release inside the place, and a colour carried
-  /// out and brought back is let go inside it. The claim hears that lift
-  /// before the carry ends ([ControlPressClaim] reads the raw pointer
-  /// first), so this still says so then.
-  bool _carried = false;
-
   /// A press while the previous one's [kDoubleTapTimeout] still runs IS
   /// the second click of a double click — the dock splitter's reading
   /// ([SecondClickWindow]). ⛔Not a double tap on the ink: under the
@@ -605,9 +597,6 @@ class _PlaceState extends State<_Place> {
   final _secondClick = SecondClickWindow();
 
   void _press() {
-    if (_carried) {
-      return;
-    }
     final onEdit = widget.onEdit;
     if (onEdit == null) {
       widget.onPressed?.call();
@@ -629,24 +618,16 @@ class _PlaceState extends State<_Place> {
     super.dispose();
   }
 
-  /// [color]'s circle — dimmed, as the place its colour was carried out
-  /// of: the colours themselves, never a layer over them
-  /// (`disabled_ink.dart`).
-  BoxDecoration _circle(int? color, {bool left = false}) => BoxDecoration(
-    color: color == null
-        ? null
-        : dimmedIfDisabled(Color(color), enabled: !left),
-    // F-23 (유저 2026-08-24): 「색 보여주는건 싹 다 일반 동그라미로」 —
-    // the palette's places were the last rounded squares (I-131).
-    shape: BoxShape.circle,
-    // An empty palette place wears the stronger ring: it is a place a
-    // press fills. An empty recent one only holds the row's room.
-    border: Border.all(
-      color: dimmedIfDisabled(
-        color == null && widget.at != null
-            ? AppColors.hairlineStrong
-            : AppColors.hairline,
-        enabled: !left,
+  /// A place with no colour in it. A palette's wears the stronger ring: it
+  /// is a place a press fills. An empty recent one only holds the row's
+  /// room.
+  Widget _empty() => DecoratedBox(
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(
+        color: widget.at == null
+            ? AppColors.hairline
+            : AppColors.hairlineStrong,
       ),
     ),
   );
@@ -654,12 +635,14 @@ class _PlaceState extends State<_Place> {
   @override
   Widget build(BuildContext context) {
     final onPressed = widget.onPressed;
-    final circle = DecoratedBox(decoration: _circle(widget.color));
+    final at = widget.at;
+    final color = widget.color;
+    final circle = color == null
+        ? _empty()
+        : SwatchDot(Color(color), extent: widget.extent);
     if (onPressed == null) {
       return circle;
     }
-    final at = widget.at;
-    final color = widget.color;
     // ⚠️The carry sits INSIDE the claim — the plate's — and the order is
     // the point: the deeper recogniser is offered the first move first,
     // and both take the pointer on it — a claim outside wins it and the
@@ -728,11 +711,12 @@ class _PlaceState extends State<_Place> {
           elevation: 6,
         ),
       ),
-      childWhenDragging: DecoratedBox(
-        decoration: _circle(color, left: true),
+      // Dimmed, as the place its colour was carried out of: the colour
+      // itself, never a layer over it (`disabled_ink.dart`).
+      childWhenDragging: SwatchDot(
+        dimmedIfDisabled(Color(color), enabled: false),
+        extent: widget.extent,
       ),
-      onDragStarted: () => setState(() => _carried = true),
-      onDragEnd: (_) => setState(() => _carried = false),
       child: circle,
     ),
   );

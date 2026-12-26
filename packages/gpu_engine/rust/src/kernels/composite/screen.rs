@@ -173,10 +173,7 @@ pub(crate) fn show_screens_on(
 
 /// What `show` answers of the plan `steps` of `screens` are shown by.
 fn shown_by(screens: &[&Screen], steps: &[ShowStep], show: impl FnOnce(&Plan) -> Option<usize>) -> Option<usize> {
-    let Some(canvases) = screens.iter().map(|screen| screen.canvas.as_ref()).collect::<Option<Vec<&Kept>>>()
-    else {
-        return fail("a screen is shown before anything is composed on it");
-    };
+    let canvases = screens.iter().map(|screen| screen.shows()).collect::<Option<Vec<&Kept>>>()?;
     let steps = steps.iter().map(|step| step.step(screens)).collect::<Option<Vec<Step>>>()?;
     let laid = kept::laid(&canvases)?;
     show(&laid.plan(&steps))
@@ -188,7 +185,8 @@ pub(crate) struct Screen {
     extent: [i32; 4],
     /// Blend's radius floor the camera samples on.
     floor: f64,
-    canvas: Option<Kept>,
+    /// What it shows, or why it shows nothing ([`Screen::shows`]).
+    canvas: Result<Kept, String>,
 }
 
 impl Screen {
@@ -201,7 +199,7 @@ impl Screen {
         if left >= right || top >= bottom {
             return fail(format!("a screen over {extent:?} holds no pixel"));
         }
-        Some(Self { extent, floor, canvas: None })
+        Some(Self { extent, floor, canvas: Err("a screen is shown before anything is composed on it".to_owned()) })
     }
 
     /// `plan` composited onto the kept canvas over its tiles that meet the
@@ -219,6 +217,12 @@ impl Screen {
     /// (the-ui-thread-never-enters-the-driver B1-a: a compose is handed
     /// over unwaited now, and the show after it is handed over before its
     /// failure is told).
+    ///
+    /// 🚨AND THE SHOW FAILS BY WHY THAT COMPOSE DID: it is one refusal, told
+    /// by two (card a-tall-wave-warp-is-refused-by-the-engine-and-blanks-
+    /// the-canvas, 2026-12-24). ↩️By 「a screen is shown before anything is
+    /// composed on it」 — so the app heard a cause besides the one there was,
+    /// and could not tell the frame's own reason from it.
     pub(crate) fn compose(
         &mut self,
         engine: &Engine,
@@ -227,14 +231,26 @@ impl Screen {
         changed: [i32; 4],
         budget: Budget,
     ) -> Option<()> {
-        match &mut self.canvas {
-            None => self.canvas = Some(Kept::made(engine, composite, plan, self.extent, budget)?),
-            Some(canvas) => {
+        let made = match &mut self.canvas {
+            Err(_) => Kept::made(engine, composite, plan, self.extent, budget).map(Some),
+            Ok(canvas) => {
                 let meets = |tile| meets(tile, changed);
-                if canvas.made_again(engine, composite, plan, meets, budget).is_none() {
-                    self.canvas = None;
-                    return None;
-                }
+                canvas.made_again(engine, composite, plan, meets, budget).map(|()| None)
+            }
+        };
+        self.holds(made)
+    }
+
+    /// `made` — what a compose made anew, none of it where it made again
+    /// what is here — kept, or nothing at all where the compose failed: why
+    /// it did is why a show does till the next.
+    fn holds(&mut self, made: Option<Option<Kept>>) -> Option<()> {
+        match made {
+            Some(None) => {}
+            Some(Some(anew)) => self.canvas = Ok(anew),
+            None => {
+                self.canvas = Err(crate::last_error());
+                return None;
             }
         }
         Some(())
@@ -255,20 +271,29 @@ impl Screen {
         fresh: [i32; 4],
         budget: Budget,
     ) -> Option<()> {
-        if self.canvas.is_some() {
+        if self.canvas.is_ok() {
             return fail("a screen is composed over a film only before anything is composed on it");
         }
-        let Some(under) = &film.canvas else {
+        let Ok(under) = &film.canvas else {
             return self.compose(engine, composite, plan, self.extent, budget);
         };
         let fresh = |tile| meets(tile, fresh);
-        self.canvas = Some(Kept::made_over(engine, composite, plan, self.extent, under, fresh, budget)?);
-        Some(())
+        let made = Kept::made_over(engine, composite, plan, self.extent, under, fresh, budget);
+        self.holds(made.map(Some))
+    }
+
+    /// The canvas a show of it reads. Fails where there is none, by why:
+    /// nothing is composed on it yet, or what the last compose failed by.
+    pub(crate) fn shows(&self) -> Option<&Kept> {
+        match &self.canvas {
+            Ok(canvas) => Some(canvas),
+            Err(why) => fail(why.as_str()),
+        }
     }
 
     /// Its canvas, once one is laid.
     pub(crate) fn canvas(&self) -> Option<&Kept> {
-        self.canvas.as_ref()
+        self.canvas.as_ref().ok()
     }
 
     /// The pixels its canvas covers, [left, top, right, bottom).
@@ -283,20 +308,20 @@ impl Screen {
 
     /// The bytes it keeps: its canvas's tiles.
     pub(crate) fn bytes(&self) -> u64 {
-        self.canvas.as_ref().map_or(0, Kept::bytes)
+        self.canvas().map_or(0, Kept::bytes)
     }
 
     /// The box round the pixels its canvas shows otherwise than `other`'s
     /// ([`Kept::apart`]) — empty where nowhere; none where one of the two
     /// has nothing composed on it, or they are not told apart so.
     pub(crate) fn apart(&self, other: &Screen) -> Option<[i32; 4]> {
-        self.canvas.as_ref()?.apart(other.canvas.as_ref()?)
+        self.canvas()?.apart(other.canvas()?)
     }
 
     /// Its canvas's tiles weighed again, as the pool keeps them now
     /// ([`Kept::weighed_again`]).
     pub(crate) fn weighed_again(&mut self) {
-        if let Some(canvas) = &mut self.canvas {
+        if let Ok(canvas) = &mut self.canvas {
             canvas.weighed_again();
         }
     }

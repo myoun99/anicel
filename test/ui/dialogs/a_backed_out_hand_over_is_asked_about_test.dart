@@ -199,7 +199,7 @@ void main() {
       await press(tester, pickAgain);
 
       expect(find.byKey(question), findsNothing);
-      expect(handed, HandOver.placed);
+      expect(handed, isA<HandOverPlaced>());
       expect(asked, [
         [file],
         [file],
@@ -215,7 +215,7 @@ void main() {
       await press(tester, discard);
 
       expect(find.byKey(question), findsNothing);
-      expect(handed, HandOver.declined);
+      expect(handed, isA<HandOverDeclined>());
       expect(asked, hasLength(1));
       expect(File(file).existsSync(), isTrue, reason: 'the caller clears it');
       expect(picked.listSync(), isEmpty);
@@ -235,8 +235,12 @@ void main() {
       expect(File(file).existsSync(), isTrue);
       await press(tester, pickAgain);
 
-      expect(handed, HandOver.placed);
       expect(asked, hasLength(3));
+      expect(
+        (handed! as HandOverPlaced).files,
+        [file],
+        reason: 'said once, by the window that placed it',
+      );
     });
 
     testWidgets('the question STANDS until one of its two is pressed: a tap '
@@ -264,7 +268,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(asked, hasLength(2));
-      expect(handed, HandOver.placed);
+      expect(handed, isA<HandOverPlaced>());
       expect(File('${picked.path}/frame_0001.png').readAsStringSync(), 'a');
     });
 
@@ -280,7 +284,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(question), findsNothing);
-      expect(handed, HandOver.declined);
+      expect(handed, isA<HandOverDeclined>());
     });
 
     testWidgets('a caller that went away while it was ASKED opens no window '
@@ -292,7 +296,7 @@ void main() {
       await press(tester, pickAgain);
 
       expect(asked, hasLength(1));
-      expect(handed, HandOver.declined);
+      expect(handed, isA<HandOverDeclined>());
     });
 
     testWidgets('Android, ONE file: the save window backed out of is asked '
@@ -314,7 +318,7 @@ void main() {
       await press(tester, pickAgain);
 
       expect(saved, [file, file]);
-      expect(handed, HandOver.placed);
+      expect(handed, isA<HandOverPlaced>());
     });
 
     testWidgets('🎯Android, SEVERAL: a grant refused is asked about like any '
@@ -341,7 +345,7 @@ void main() {
       await press(tester, pickAgain);
 
       expect(askedFolder, 1);
-      expect(handed, HandOver.placed);
+      expect(handed, isA<HandOverPlaced>());
       expect(File('${picked.path}/frame_0001.png').readAsStringSync(), 'a');
       expect(File('${picked.path}/CUT001/0001.png').readAsStringSync(), 'b');
     });
@@ -394,7 +398,7 @@ void main() {
         await press(tester, pickAgain);
 
         expect(opened(), 2);
-        expect(handed, HandOver.placed);
+        expect(handed, isA<HandOverPlaced>());
         expect(File('${picked.path}/frame_0001.png').readAsStringSync(), 'a');
         expect(File('${picked.path}/CUT001/0001.png').readAsStringSync(), 'b');
       });
@@ -407,10 +411,10 @@ void main() {
         await handOver(tester, [file, folder]);
         await press(tester, discard);
 
-        expect(handed, HandOver.declined);
+        expect(handed, isA<HandOverDeclined>());
         expect(File('${picked.path}/frame_0001.png').existsSync(), isTrue);
         expect(Directory(folder).existsSync(), isTrue, reason: 'the caller '
-            'lets go of what is left (HandOver.declined)');
+            'lets go of what is left (HandOverDeclined)');
       });
 
       testWidgets('a backing out is asked about without a failure said', (
@@ -429,7 +433,7 @@ void main() {
           reason: 'the question alone — nothing failed',
         );
         await press(tester, pickAgain);
-        expect(handed, HandOver.placed);
+        expect(handed, isA<HandOverPlaced>());
       });
 
       testWidgets('a failure that left NOTHING to place is the caller\'s to '

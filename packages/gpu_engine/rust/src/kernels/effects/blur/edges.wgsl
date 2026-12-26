@@ -42,10 +42,6 @@ fn edges_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
     edges_steep(across.z, down.z),
   ));
   let shown = select(whole - steep, steep, law_word(4u) == 1u);
-  let made = vec3<u32>(
-    blend_over_alpha(shown.x * 65535u, pixel.w),
-    blend_over_alpha(shown.y * 65535u, pixel.w),
-    blend_over_alpha(shown.z * 65535u, pixel.w),
-  );
+  let made = held_apart(vec4<u32>(shown, pixel.w)).xyz;
   return vec4<u32>(round_laid(pixel.xyz, made, law_word(5u)), pixel.w);
 }

@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/home_page.dart';
 
 import '../helpers/a_move_lands.dart';
 import '../helpers/settle_async.dart';
+import '../helpers/shared_pill.dart';
 
 /// 🗣️I-55 (유저 2026-10-01): 픽셀 복사 · 픽셀 위 붙여넣기 · 픽셀 아래
 /// 붙여넣기 in the 색 편집 list — 「픽셀복사는 화면 전체(현재 셀의 그림
@@ -91,6 +92,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: fixture())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;

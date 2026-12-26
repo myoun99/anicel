@@ -48,17 +48,36 @@ void main() {
           keptIn: keptIn,
         );
     final strings = AppText.strings;
-    final (gone, busy) = (CelReadMiss.gone, CelReadMiss.busy);
+    const gone = CelReadMiss.gone;
+    const busy = CelReadMiss.busy;
+    const torn = CelReadMiss.torn;
     final (file, room) = (CelKeptIn.projectFile, CelKeptIn.runsRoom);
 
     expect(unreadCelWhyWords([miss('1', gone, file)]), strings.unreadCelFileGone);
     expect(unreadCelWhyWords([miss('1', busy, file)]), strings.unreadCelFileBusy);
+    expect(unreadCelWhyWords([miss('1', torn, file)]), strings.unreadCelFileTorn);
     expect(unreadCelWhyWords([miss('1', gone, room)]), strings.unreadCelRoomGone);
     expect(unreadCelWhyWords([miss('1', busy, room)]), strings.unreadCelRoomBusy);
+    expect(unreadCelWhyWords([miss('1', torn, room)]), strings.unreadCelRoomBusy);
     expect(
       unreadCelWhyWords([miss('1', busy, file), miss('2', gone, room)]),
       strings.unreadCelRoomGone,
       reason: 'a gone one is said over a busy one before it',
+    );
+    expect(
+      unreadCelWhyWords([
+        miss('1', busy, room),
+        miss('2', torn, file),
+      ]),
+      strings.unreadCelFileTorn,
+      reason: 'and a torn one: no wait brings it back',
+    );
+    expect(
+      unreadCelWhyWords([
+        miss('1', torn, file),
+        miss('2', gone, file),
+      ]),
+      strings.unreadCelFileGone,
     );
     expect(
       unreadCelWhyWords([miss('1', busy, room), miss('2', busy, file)]),

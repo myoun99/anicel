@@ -19,7 +19,7 @@ import '../widgets/settings_rows.dart';
 import 'accent_settings_dialog.dart';
 
 /// Preferences ▸ Display: the interface scale (R11), the palette (I-143),
-/// the accent colour, the cursor the drawing tools wear (I-54), whether the
+/// whether the strips have a ground (F-750-Q2), the accent colour, the cursor the drawing tools wear (I-54), whether the
 /// frame lines cross a block's paper (유저 2026-09-24), which mark a block
 /// with no name wears (F-489), how a picture shot through the camera lands
 /// (F-652-Q2), and whether the canvas wears its scroll bars (유저
@@ -50,6 +50,7 @@ class DisplaySettingsSection extends StatelessWidget {
       children: [
         UiScaleRow(session: session),
         ColorModeRow(session: session),
+        StripGroundRow(session: session),
         AccentSettingsRow(session: session),
         DrawingCursorRow(session: session),
         CursorHandRow(session: session),
@@ -204,6 +205,29 @@ class ColorModeRow extends StatelessWidget {
     AppColorMode.dark => AppText.strings.colorModeDark,
     AppColorMode.light => AppText.strings.colorModeLight,
   };
+}
+
+/// Whether the strips have a ground of their own under their pills (F-750-Q2)
+/// — beside the palette it is part of the look of, and as live: the user is
+/// trying the two.
+class StripGroundRow extends StatelessWidget {
+  const StripGroundRow({super.key, required this.session});
+
+  final EditorSessionManager session;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<AppAccentSettings>(
+        valueListenable: AppColors.accentSettings,
+        builder: (context, settings, _) => SettingsSwitchRow(
+          tileKey: const ValueKey<String>('settings-strip-ground'),
+          label: AppText.strings.stripGroundLabel,
+          value: settings.stripGround,
+          onChanged: (ground) => session.setAccentSettings(
+            settings.copyWith(stripGround: ground),
+          ),
+        ),
+      );
 }
 
 /// The cursor the drawing tools wear (I-54). Here and in the first

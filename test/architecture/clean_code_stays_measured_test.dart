@@ -1585,7 +1585,16 @@ void main() {
   /// rows its chain reads with the picture it runs over (`_Handed`).
   /// 🔬`clean_code_diff` over master (`0f10bb5c1`) names that one gone and none
   /// added.
-  const wideSignatures = 496;
+  ///
+  /// 496 → 498 on 2026-12-24, two named (a-cel-pasted-into-another-project-
+  /// loses-its-picture-once-its-source-closes-Q1 a, 유저 12-23):
+  /// `ProjectFileDoor.saveProjectToFile` and `writeArchiveCopy` (five each)
+  /// took `onLeftOut`, who hears of a picture that would not read — null,
+  /// and the save stops at it. It stands beside who hears how far the save
+  /// is, as the caller says each; inside the door the three go down as one
+  /// (`_SaveTold`). 🔬`clean_code_diff` over master (`257bbb621`) names
+  /// those two added and nothing gone.
+  const wideSignatures = 498;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2117,7 +2126,13 @@ void main() {
   ///
   /// 401 → 400 on 2026-12-23: `_BlockEdgeGripState.build` is gone with the
   /// widget a grip was (I-237), and nothing came.
-  const longBodies = 400;
+  ///
+  /// 400 → 397 on 2026-12-24 (the-response-curve-moves-into-the-brush-
+  /// settings): `BrushValueBars._onTheTool` lays its two bars with no curve
+  /// between them, `BrushBlendModeControl.build` lays the button the tool
+  /// settings lay too, and `_CurveGraphPainter.paint` draws no line for a
+  /// curve that is off.
+  const longBodies = 397;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
@@ -2772,7 +2787,14 @@ void main() {
   ///
   /// 104 → 103 on 2026-12-23: `_StoryboardSeRow` came under, its grips the
   /// row's edit chrome's (I-237).
-  const longClasses = 103;
+  ///
+  /// ⚠️103 → 104 on 2026-12-24, ONE name: `BitmapSurface` crossed (599 →
+  /// 604) when a picture came to keep the box of its tiles (card
+  /// a-stroke-trails-three-times-tvpaints): one field and why it may be
+  /// kept. 🔬`clean_code_diff` against the lane's base (`b36f43ce4`) names
+  /// this one and no other. ⛔Not split to fit: the box is the tiles' own,
+  /// which this class alone holds.
+  const longClasses = 104;
 
   late CleanCodeScan scan;
   setUpAll(() {

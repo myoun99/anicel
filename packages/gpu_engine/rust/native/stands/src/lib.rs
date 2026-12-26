@@ -44,6 +44,8 @@ mod windows;
 
 #[cfg(windows)]
 pub use watch::{Job, also, beat, holds, job};
+#[cfg(windows)]
+use windows::cursor;
 
 /// The app's thread has a turn: heard by nobody here.
 #[cfg(not(windows))]
@@ -54,6 +56,12 @@ pub fn beat(_more: bool) -> Option<String> {
 /// What else a look is to say: asked by nobody here.
 #[cfg(not(windows))]
 pub fn also(_says: impl Fn() -> Option<String> + Send + 'static) {}
+
+/// The system's cursor: asked by nobody here.
+#[cfg(not(windows))]
+fn cursor() -> Option<[i32; 3]> {
+    None
+}
 
 /// What a look says first: nothing here.
 #[cfg(not(windows))]
@@ -90,4 +98,21 @@ pub unsafe extern "C" fn qa_stands_beat(more: i32, out: *mut u8, room: i32) -> i
     // at most what was told.
     unsafe { std::ptr::copy_nonoverlapping(told.as_ptr(), out, length) };
     length as i32
+}
+
+/// Where the system's cursor is, for the app: its place in the screen's
+/// pixels, then what the system says of its picture (0 hidden, 1 shown, 2
+/// kept off the screen for a finger or a pen). 1, or 0 where the system does
+/// not say.
+///
+/// # Safety
+/// `out` is null or room for three.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_stands_cursor(out: *mut i32) -> i32 {
+    let (false, Some(says)) = (out.is_null(), cursor()) else {
+        return 0;
+    };
+    // SAFETY: see the function's contract.
+    unsafe { out.cast::<[i32; 3]>().write_unaligned(says) };
+    1
 }

@@ -393,7 +393,7 @@ void main() {
         CanvasTool.eraser: {...ToolParameter.values},
         // The fills and the stamp composite and take an opacity; their AREA
         // comes from the flood, the drawn outline or the held piece, never
-        // from the tip width, and one tap is not a stroke.
+        // from the tip width.
         CanvasTool.fill: {ToolParameter.blend, ToolParameter.opacity},
         CanvasTool.fillShape: {ToolParameter.blend, ToolParameter.opacity},
         CanvasTool.cutStamp: {ToolParameter.blend, ToolParameter.opacity},
@@ -407,12 +407,8 @@ void main() {
         // The text's size and colour are its own, in the tool settings.
         CanvasTool.text: {},
         // The shape tool draws with the brush in hand: its size and its
-        // opacity, under a blend of its own. No pen is read.
-        CanvasTool.shape: {
-          ToolParameter.blend,
-          ToolParameter.size,
-          ToolParameter.opacity,
-        },
+        // opacity, under a blend of its own.
+        CanvasTool.shape: {...ToolParameter.values},
       };
       expect(
         table.keys.toSet(),

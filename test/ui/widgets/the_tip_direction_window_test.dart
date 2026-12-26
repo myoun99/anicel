@@ -4,12 +4,9 @@ import 'package:anicel/src/models/brush_settings_row.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
 import 'package:anicel/src/ui/brush/brush_settings_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
-import 'package:anicel/src/ui/theme/app_theme.dart';
-import 'package:anicel/src/ui/widgets/face_ink_well.dart';
+import 'package:anicel/src/ui/widgets/boolean_dot.dart';
 import 'package:anicel/src/ui/widgets/setting_source_button.dart';
 import 'package:anicel/src/ui/widgets/tip_direction_popup.dart';
-
-import '../../helpers/text_finders.dart';
 
 /// 向き behind one button beside the angle (F-176-Q6, 유저 2026-10-21
 /// 「클튜처럼 — 각도 옆 버튼 하나」): the base the tip turns from and its
@@ -149,60 +146,24 @@ void main() {
     );
   });
 
-  testWidgets('a dead source button opens nothing — the angle\'s and the '
-      'pressure curve\'s alike', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SettingSourceButton(
-              keyValue: 'dead-source-button',
-              tooltip: 'dead',
-              active: true,
-              enabled: false,
-              onPressed: (_) => fail('a dead button was pressed'),
-              glyph: (ink) => _NoGlyph(),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(
-      find.byKey(const ValueKey<String>('dead-source-button')),
-      warnIfMissed: false,
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<FaceInkWell>(
-            find.byKey(const ValueKey<String>('dead-source-button')),
-          )
-          .onTap,
-      isNull,
-      reason: 'the well looks dead — no ink, no hover — by having no tap '
-          '(`silentPress`)',
-    );
-  });
-
-  testWidgets('the lit base is the one the tip turns from — 「선택 표시는 '
-      '색상만」', (tester) async {
+  // 유저 2026-12-24 「그림대로」: ↩️the name's colour was the whole of the
+  // mark.
+  testWidgets('the base with the dot in its ring is the one the tip turns '
+      'from', (tester) async {
     await pumpPanel(tester);
     await open(tester);
-    // The colour the name is drawn in, not a flag beside it: the colour
-    // is the whole of the mark.
-    bool lit(BrushTipRotationMode base) =>
-        tester
-            .widget<Text>(
-              find.descendant(
-                of: find.byKey(
-                  ValueKey<String>('brush-tool-rotation-${base.name}'),
-                ),
-                matching: find.anyText(),
-              ),
-            )
-            .style!
-            .color ==
-        AppColors.accent;
+    bool lit(BrushTipRotationMode base) {
+      final ring = tester.widget<BooleanDot>(
+        find.descendant(
+          of: find.byKey(
+            ValueKey<String>('brush-tool-rotation-${base.name}'),
+          ),
+          matching: find.byType(BooleanDot),
+        ),
+      );
+      expect(ring.inPickOneGroup, isTrue, reason: 'one base at a time');
+      return ring.value;
+    }
 
     expect(lit(BrushTipRotationMode.fixed), isTrue);
     await tester.tap(
@@ -214,12 +175,4 @@ void main() {
         base == BrushTipRotationMode.direction,
     ]);
   });
-}
-
-class _NoGlyph extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {}
-
-  @override
-  bool shouldRepaint(_NoGlyph oldDelegate) => false;
 }

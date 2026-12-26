@@ -368,6 +368,10 @@ class _BrushEditPress {
       final penPosition = _state._canvasPositionFromLocal(
         point.localPosition,
       );
+      StrokeTimes.sampled(
+        point.timeStamp,
+        byReport: PenPath.isByReport(point),
+      );
       _state._stroke.takeSample(
         penPosition,
         at: point.timeStamp,
@@ -457,7 +461,7 @@ class _BrushEditPress {
     final lock = _state._strokeLock;
     if (lock != null) {
       for (final locked in lock.finish()) {
-        _state._stroke.advanceStrokeTo(locked);
+        _state._stroke.drawTo(locked);
       }
     }
     // The whole line is down now, and it is laid again where its 後補正

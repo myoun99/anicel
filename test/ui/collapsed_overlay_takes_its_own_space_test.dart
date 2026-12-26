@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/app_accents.dart';
+import 'package:anicel/src/ui/brush/brush_bar_place.dart';
+import 'package:anicel/src/ui/brush/canvas_floor_insets.dart';
+import 'package:anicel/src/ui/canvas/canvas_capsule.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 
@@ -23,8 +28,8 @@ import '../helpers/panel_finders.dart';
 /// ⚠️Occupying space against PANELS is not the same as occupying it against
 /// the ARTWORK. The row deliberately lies ON the drawing (유저 확정
 /// 2026-08-10, "no panel fill, no ground") — that is why the floor's insets
-/// leave it out and only the bars step aside. This test is about the other
-/// half.
+/// leave it out and only the bars step aside. The first two tests are about
+/// the other half; the last, about what stands on the canvas's edge.
 void main() {
   Future<void> pumpApp(
     WidgetTester tester, {
@@ -105,4 +110,65 @@ void main() {
           'neighbours may stand on',
     );
   });
+
+  Future<void> expectPastTheRow(WidgetTester tester) async {
+    await collapseBottomDock(tester);
+    final menu = tester
+        .widget<EditorTopStrip>(find.byType(EditorTopStrip))
+        .panelsMenu;
+    Rect at(String key) =>
+        tester.getRect(find.byKey(ValueKey<String>(key)).first);
+
+    menu.brushBar.stand(place: const BrushBarPlace.on(CanvasEdge.bottom));
+    await tester.pumpAndSettle();
+    final under = tester.getRect(overlay());
+    expect(at('canvas-edge-brush').bottom, lessThan(under.top));
+    expect(at('canvas-panbar-horizontal').bottom, lessThan(under.top));
+
+    menu
+      ..setRegionOnTop(true)
+      ..brushBar.stand(place: const BrushBarPlace.on(CanvasEdge.top, 0));
+    await tester.pumpAndSettle();
+    final row = tester.getRect(overlay());
+    expect(at('canvas-edge-brush').top, greaterThan(row.bottom));
+    expect(at('canvas-view-pill').top, greaterThan(row.bottom));
+
+    menu.brushBar.stand(place: const BrushBarPlace.on(CanvasEdge.top));
+    await tester.pumpAndSettle();
+    expect(
+      at('canvas-view-pill').top,
+      closeTo(at('canvas-edge-brush').bottom + CanvasCapsule.margin, 0.01),
+      reason: 'the bar in its way, the pill right under the bar',
+    );
+
+    menu.brushBar.stand(place: BrushBarPlace.home);
+    await tester.pumpAndSettle();
+    expect(
+      at('canvas-view-pill').top,
+      greaterThan(row.bottom),
+      reason: 'with nothing on that edge but the row',
+    );
+  }
+
+  // The strips on a ground of their own, or their pills on the canvas
+  // (F-750-Q2).
+  for (final laid in const [true, false]) {
+    testWidgets('🎯what the canvas stands on the region\'s edge stands past '
+        'the row, at the bottom and at the top, the canvas '
+        '${laid ? 'beside the strips' : 'under their pills'}', (tester) async {
+      AppColors.accentSettings.value = AppAccentSettings(stripGround: laid);
+      addTearDown(
+        () => AppColors.accentSettings.value = const AppAccentSettings(),
+      );
+      await pumpApp(tester);
+      expect(
+        tester
+            .widget<CanvasFloorInsets>(find.byType(CanvasFloorInsets))
+            .strips,
+        laid ? EdgeInsets.zero : isNot(EdgeInsets.zero),
+        reason: '⛔premise: the ground',
+      );
+      await expectPastTheRow(tester);
+    });
+  }
 }

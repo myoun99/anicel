@@ -4,10 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/session_hooks/install.dart';
 
-/// 🚨WHAT RUNS IN FRONT OF EVERY COMMAND STARTS NO PROGRAM TO SAY YES
-/// (관제 2026-12-24, card fewer-programs-start-while-a-game-is-up): the main
-/// PC froze in a game at 21:25 that day, on a lock its anti-cheat driver
-/// takes as each program of the machine starts, inside four new bash.exe (card
+/// 🚨WHAT RUNS IN FRONT OF EVERY COMMAND, AND WHAT GOES ROUND WHILE IT
+/// WAITS, START NO PROGRAM TO DO IT (관제 2026-12-24, card
+/// fewer-programs-start-while-a-game-is-up): the main PC froze in a game at
+/// 21:25 that day, on a lock its anti-cheat driver takes as each program of
+/// the machine starts, inside four new bash.exe (card
 /// the-main-pc-froze-in-a-game-at-21-25-while-our-tests-ran). Measured that
 /// night, 450 programs started in thirty seconds, 227 of them for the five
 /// guards in front of a session's command.
@@ -159,5 +160,177 @@ void main() {
       hasLength(2),
       reason: 'the open ones, and what this account merged',
     );
+  });
+
+  // 🔬2026-12-25: a call of a tool started 17 programs beside the tool, and
+  // the look at the board at every turn's end 28 — nearly all of them to ask
+  // 「is this exe of this source」, twice for the board's two.
+  test('🚨a tool that is built is run, and a board that is up is left, with '
+      'none', () {
+    /// [script]'s code down to the line that holds [yes].
+    List<String> upTo(String script, String yes) {
+      final code = codeOf(script);
+      final at = code.indexWhere((l) => l.contains(yes));
+      expect(at, isNot(-1), reason: '$script: $yes');
+      return code.sublist(0, at + 1);
+    }
+
+    expect(
+      upTo(
+        'tool/run.sh',
+        r'exec "${RECORD%.srcs}" "$@"',
+      ).where(startsSomething),
+      [r'DART="$(command -v dart)"'],
+      reason: 'only where no SDK stands beside `flutter`',
+    );
+    expect(
+      upTo(
+        'tool/session_hooks/board_up.sh',
+        'quiet && exit 0',
+      ).where(startsSomething),
+      isEmpty,
+    );
+    // What both of them ask.
+    expect(
+      codeOf('tool/exe_stamp.sh').where(startsSomething),
+      [r'msys*) FOLDER="$(pwd -W)" ;;'],
+      reason: 'only for a folder that is on no drive, such as /tmp',
+    );
+    expect(codeOf('tool/machine_folder.sh').where(startsSomething), isEmpty);
+  });
+
+  group('⏳ a wait', () {
+    /// The lines of the first loop in [script] past the line [past] that
+    /// starts with [head], down to the `done` of its own depth.
+    List<String> loopOf(String script, String head, {String? past}) {
+      final code = codeOf(script);
+      final from = code.indexOf(head, past == null ? 0 : code.indexOf(past));
+      expect(from, isNot(-1), reason: '$script: $head');
+      var depth = 0;
+      for (var at = from; at < code.length; at++) {
+        if (RegExp(r'(^|;\s*)do$').hasMatch(code[at])) depth++;
+        if (code[at] == 'done' && --depth == 0) {
+          return code.sublist(from, at + 1);
+        }
+      }
+      fail('$script: the loop $head has no end');
+    }
+
+    /// The body of [name] in [script].
+    List<String> functionOf(String script, String name) {
+      final code = codeOf(script);
+      final from = code.indexOf('$name() {');
+      expect(from, isNot(-1), reason: '$script: $name');
+      return code.sublist(from + 1, code.indexOf('}', from));
+    }
+
+    /// Whether what [line] starts, it starts once a minute.
+    bool onceAMinute(String line) {
+      final minute = line.indexOf(r'[ -n "$minute" ] && ');
+      return minute != -1 && minute < line.indexOf(r'$(') ||
+          line.contains(r'[ -z "$minute" ] || touch -c');
+    }
+
+    test('🚨goes round with no program: what only one can tell is asked once '
+        'a minute, or as it starts to wait', () {
+      final loops = {
+        'the cargo turn': loopOf(
+          'tool/cargo_turn.sh',
+          'until takes_the_turn; do',
+        ),
+        'beside a cargo': loopOf(
+          'tool/cargo_turn.sh',
+          r'while kill -0 "$run" 2>/dev/null; do',
+        ),
+        "a land's turn": loopOf(
+          'tool/lane.sh',
+          'while :; do',
+          past: 'land_turn() {',
+        ),
+      };
+      for (final MapEntry(key: name, value: loop) in loops.entries) {
+        expect(loop.where((l) => l.startsWith('nap ')), hasLength(1));
+        expect(
+          [
+            for (final line in loop)
+              if (startsSomething(line) &&
+                  !onceAMinute(line) &&
+                  !line.contains(r'[ -n "$waited" ] ||') &&
+                  !line.startsWith('echo '))
+                line,
+          ],
+          isEmpty,
+          reason: name,
+        );
+      }
+      // And what a round calls.
+      for (final (script, name) in [
+        ('tool/cargo_turn.sh', 'takes_the_turn'),
+        ('tool/cargo_turn.sh', 'first_in_line'),
+        ('tool/lane.sh', 'first_in_line'),
+      ]) {
+        expect(
+          functionOf(script, name).where(
+            (l) => startsSomething(l) && !l.contains('mkdir "\$TURN"'),
+          ),
+          isEmpty,
+          reason: '$script: $name',
+        );
+      }
+      final taken = functionOf('tool/lane.sh', 'told_what_was_taken');
+      final waits = taken.indexWhere((l) => l.contains('return 1'));
+      expect(waits, isNot(-1));
+      expect(taken.take(waits + 1).where(startsSomething), isEmpty);
+      final room = functionOf('tool/lane.sh', 'room_first');
+      expect(
+        room[room.indexOf('still_landing') - 1],
+        'if a_minute_round 20; then',
+        reason: 'a sign of life is a `touch`',
+      );
+      expect(
+        room.indexOf('if window_is_open; then'),
+        lessThan(room.indexWhere((l) => l.contains('flutter_room'))),
+        reason: 'the room is not measured while the window is open',
+      );
+      for (final script in ['tool/cargo_turn.sh', 'tool/lane.sh']) {
+        expect(
+          codeOf(script).where((l) => RegExp(r'\bsleep \d').hasMatch(l)),
+          isEmpty,
+          reason: '$script waits with nap (tool/nap.sh)',
+        );
+      }
+    });
+
+    test('🚨a signal only leaves its word: a trap that ends the run inside '
+        'the wait takes the shell down, and cargo runs on', () {
+      final code = codeOf('tool/cargo_turn.sh');
+      expect(
+        code.where((l) => RegExp(r'^trap .*\b(INT|TERM)$').hasMatch(l)),
+        ["trap 'stopped=130' INT", "trap 'stopped=143' TERM"],
+      );
+      final loop = loopOf(
+        'tool/cargo_turn.sh',
+        r'while kill -0 "$run" 2>/dev/null; do',
+      );
+      expect(loop[1], r'if [ -n "$stopped" ]; then');
+      expect(loop[2], r'end_tree "$run"');
+      expect(loop[3], r'exit "$stopped"');
+      expect(
+        codeOf('tool/lane.sh').where(
+          (l) => RegExp(r'^trap .*\b(INT|TERM)$').hasMatch(l),
+        ),
+        isEmpty,
+        reason: 'and a land has none that ends a process',
+      );
+    });
+
+    test('and asks whether the measurement window is open with none', () {
+      final code = codeOf('tool/measure_window.sh');
+      final asks = code.indexOf('window_is_open() {');
+      final words = code.indexOf('window_words() {');
+      expect(asks, isNot(-1));
+      expect(words, greaterThan(asks));
+      expect(code.sublist(asks, words).where(startsSomething), isEmpty);
+    });
   });
 }

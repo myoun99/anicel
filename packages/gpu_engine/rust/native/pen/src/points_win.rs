@@ -8,7 +8,7 @@
 //! never asks (flutter_window.cc: `GetPointerInfo` alone). A mouse's
 //! `WM_MOUSEMOVE` the same: the moves before it are `GetMouseMovePointsEx`'s,
 //! at most 64, each with its own time in milliseconds — and every one while
-//! a button is down, kept off the UI's thread (mouse_kept.rs).
+//! the mouse is over the view, kept off the UI's thread (mouse_kept.rs).
 //!
 //! Each batch is handed where the embedder hands Flutter the message's
 //! point: the message's screen pixels put in the view (`ScreenToClient`)
@@ -32,19 +32,22 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Input::Pointer::{
     GetPointerDeviceRects, GetPointerInfo, GetPointerInfoHistory, GetPointerPenInfoHistory,
-    POINTER_INFO, POINTER_PEN_INFO,
+    GetPointerType, POINTER_FLAG_INCONTACT, POINTER_INFO, POINTER_PEN_INFO,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetMessageExtraInfo, GetMessageTime, PT_PEN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERDOWN, WM_POINTERUP,
-    WM_POINTERUPDATE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN,
+    FindWindowExW, GetMessageExtraInfo, GetMessageTime, POINTER_INPUT_TYPE, PT_MOUSE, PT_PEN, PT_TOUCHPAD,
+    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
+    WM_POINTERUPDATE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_TIMER, WM_XBUTTONDBLCLK,
+    WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 use windows::core::w;
 
-use crate::mouse_kept::{self, Told};
+use crate::cursor_along;
+use crate::mouse_kept::{self, Told, Turn};
 use crate::points::{Batch, Kind, Lost, Point, a_pixel_apart, book};
-use crate::wintab;
+use crate::{mouse_seen, own_reports, own_win, panning, wintab};
 
 /// The mouse's name among the contacts: past every pointer id, which is
 /// a word.
@@ -81,6 +84,23 @@ const PRESSES: [u32; 9] = [
     WM_XBUTTONDBLCLK,
 ];
 
+/// The mouse's messages a datum is made of: its moves, and its buttons.
+const MOUSE_MESSAGES: [u32; 13] = [
+    WM_MOUSEMOVE,
+    WM_LBUTTONDOWN,
+    WM_LBUTTONDBLCLK,
+    WM_LBUTTONUP,
+    WM_RBUTTONDOWN,
+    WM_RBUTTONDBLCLK,
+    WM_RBUTTONUP,
+    WM_MBUTTONDOWN,
+    WM_MBUTTONDBLCLK,
+    WM_MBUTTONUP,
+    WM_XBUTTONDOWN,
+    WM_XBUTTONDBLCLK,
+    WM_XBUTTONUP,
+];
+
 /// How many moves `GetMouseMovePointsEx` keeps, the most it hands.
 const MOUSE_HISTORY: i32 = 64;
 
@@ -96,6 +116,7 @@ static MOUSE_WRITTEN: Mutex<Option<Move>> = Mutex::new(None);
 #[cfg(test)]
 pub(crate) fn forget_written() {
     *MOUSE_WRITTEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    *TOLD_AS_A_POINTER.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
 /// Subclasses the Flutter view of the app's window: true from then on.
@@ -116,6 +137,10 @@ pub(crate) fn start() -> bool {
     };
     // SAFETY: the view lives till WM_NCDESTROY, where the subclass goes.
     let installed = unsafe { SetWindowSubclass(view, Some(heard), SUBCLASS, 0) }.as_bool();
+    if installed {
+        mouse_seen::watch(view);
+        panning::watch(view);
+    }
     STARTED.store(installed, Ordering::Release);
     installed
 }
@@ -128,34 +153,140 @@ unsafe extern "system" fn heard(
     _: usize,
     _: usize,
 ) -> LRESULT {
-    hear(view, message, w, l);
+    if !hear(view, message, w, l) {
+        return LRESULT(0);
+    }
     // SAFETY: the message as it came, on to the embedder's handler.
     unsafe { DefSubclassProc(view, message, w, l) }
 }
 
 /// What the view's `message` writes in the book — the tablet driver's
-/// queue drained first where it presses ([`wintab::drain`]).
-pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
+/// queue drained first where it presses ([`wintab::drain`]) —, what it
+/// says to the touchpad's panning (panning.rs), and the cursor put where a
+/// pen is (cursor_along.rs). Whether it is anybody else's: not where it is
+/// what putting the cursor says.
+pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) -> bool {
+    hear_of(view, message, w, l, pointer_type(message, w))
+}
+
+/// Whether the mouse's `message` is the cursor's, put along with a pen: its
+/// move, at that place, with no mark of a pen's — as the mouse's own, or as a
+/// pointer's where a tablet driver made the mouse one ([`hear_of`]).
+fn a_cursor_put(view: HWND, message: u32, l: LPARAM, kind: Option<POINTER_INPUT_TYPE>) -> bool {
+    let at = match message {
+        // SAFETY: asked while the message is handled, as the doc requires.
+        WM_MOUSEMOVE if unsafe { GetMessageExtraInfo() }.0 & SIGNATURE != PEN_OR_TOUCH => {
+            let (x, y, _) = message_move(view, l);
+            (x, y)
+        }
+        WM_POINTERUPDATE if kind == Some(PT_MOUSE) => (of(l).x, of(l).y),
+        _ => return false,
+    };
+    cursor_along::put_here(at)
+}
+
+/// [`hear`], a pointer's `message` being of `kind` ([`pointer_type`]).
+///
+/// 🚨THE MOUSE HAS ONE TELLING, WHICHEVER MESSAGE IT COMES BY (card
+/// a-stroke-tangles-in-a-stall-once-the-tablet-driver-made-the-mouse-a-
+/// pointer, 2026-12-25). A Wintab driver's DLL may turn the process's mouse
+/// into a pointer (EnableMouseInPointer), and it stays so. Each move comes
+/// twice from then on: as the pointer's message, and as the mouse's own,
+/// which DefWindowProc makes of it — and the embedder hands Flutter both as
+/// one mouse's. ↩️Each wrote the moves since the last of its own kind, the
+/// pointer's off its history and the mouse's off what was kept: a stroke
+/// went the way, back to where it began, and the way again (🔬검증/서피스
+/// 12-25, SuperDisplay's: 207–921 px of a stood stroke off its way, 117–3310
+/// of a figure of eight at 1 kHz with no stand). The pointer's is read as
+/// the mouse's own now, and the message after it at its place says the same
+/// point over.
+pub(crate) fn hear_of(view: HWND, message: u32, w: WPARAM, l: LPARAM, kind: Option<POINTER_INPUT_TYPE>) -> bool {
+    if a_cursor_put(view, message, l, kind) {
+        return false;
+    }
+    let by_hand = kind.is_some_and(|kind| kind != PT_MOUSE && kind != PT_TOUCHPAD);
+    if by_hand {
+        panning::heard(view, message, w);
+    }
+    let own = if kind == Some(PT_MOUSE) { the_mouse_s_own(view, message, l) } else { None };
+    let as_a_pointer = own.is_some();
+    let (message, w, l) = own.unwrap_or((message, w, l));
     if PRESSES.contains(&message) {
         wintab::drain();
     }
     // SAFETY: asked while the message is handled, as the doc requires.
     let pen = unsafe { GetMessageExtraInfo() }.0 & SIGNATURE == PEN_OR_TOUCH;
-    match mouse_kept::keeping_after(message, w, pen) {
-        Some(true) => mouse_kept::press(message_move(view, l)),
-        Some(false) => mouse_kept::release(),
+    if !as_a_pointer && !pen && MOUSE_MESSAGES.contains(&message) && again(l) {
+        return true;
+    }
+    match mouse_kept::told_by(message, w, pen || by_hand) {
+        Some(Turn::Pressed) => mouse_kept::press(message_move(view, l)),
+        Some(Turn::Followed) => mouse_kept::let_go(),
+        // SAFETY: asked while the message is handled.
+        Some(Turn::Left) => mouse_kept::leave(view, unsafe { GetMessageTime() } as u32),
+        Some(Turn::Gone) => {
+            mouse_seen::unwatch();
+            mouse_kept::release();
+        }
         None => {}
     }
     match message {
-        WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP => pointer(view, w, l),
+        WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP => pointer(view, message, w, l),
         WM_MOUSEMOVE if !pen => mouse(view, l),
+        _ if MOUSE_MESSAGES.contains(&message) && !pen => button(l),
+        WM_TIMER => panning::timer(view, w),
         WM_NCDESTROY => {
+            panning::forget();
+            cursor_along::watch_with(None);
             // SAFETY: this subclass, on the window it was set on.
             let _ = unsafe { RemoveWindowSubclass(view, Some(heard), SUBCLASS) };
             STARTED.store(false, Ordering::Release);
         }
+        _ if message == panning::told() => panning::once_quiet(view),
         _ => {}
     }
+    if as_a_pointer {
+        *TOLD_AS_A_POINTER.lock().unwrap_or_else(PoisonError::into_inner) = book().newest(Kind::Mouse);
+    }
+    if kind == Some(PT_PEN) {
+        let at = of(l);
+        cursor_along::heard(message, w, (at.x, at.y));
+    }
+    true
+}
+
+/// What the mouse's message as a pointer wrote last — till the next of
+/// them: what its own message after it tells again ([`again`]).
+static TOLD_AS_A_POINTER: Mutex<Option<Batch>> = Mutex::new(None);
+
+/// The message the mouse's own would be, of its `message` as a pointer,
+/// which carries its place on the screen: a move, or its first button going
+/// down or its last up. Which button is none's to ask here.
+fn the_mouse_s_own(view: HWND, message: u32, l: LPARAM) -> Option<(u32, WPARAM, LPARAM)> {
+    let (own, held) = match message {
+        WM_POINTERDOWN => (WM_LBUTTONDOWN, 1),
+        WM_POINTERUP => (WM_LBUTTONUP, 0),
+        WM_POINTERUPDATE => (WM_MOUSEMOVE, 0),
+        _ => return None,
+    };
+    let at = in_view(view, of(l));
+    let at = LPARAM(((at.y as u16 as isize) << 16) | at.x as u16 as isize);
+    Some((own, WPARAM(held), at))
+}
+
+/// Whether the mouse's message at `l` is one told as a pointer's already,
+/// at the same place: then it writes the same point over, its own datum's —
+/// at the time it had, for the moves after it may be made before now — and
+/// says nothing of the mouse.
+fn again(l: LPARAM) -> bool {
+    let told = TOLD_AS_A_POINTER.lock().unwrap_or_else(PoisonError::into_inner);
+    let at = of(l);
+    let Some(told) = told.as_ref().filter(|told| told.handed == (f64::from(at.x), f64::from(at.y))) else {
+        return false;
+    };
+    let points = told.points.last().copied().into_iter().collect();
+    book().write(Batch { told: now_micros(), points, ..told.clone() });
+    true
 }
 
 /// The message's own point, as `l` carries it: signed words.
@@ -225,14 +356,33 @@ fn micros_of(count: u64) -> i64 {
     (count as i128 * 1_000_000 / i128::from(frequency.max(1))) as i64
 }
 
+/// What a pointer's `message` is of — none where it is no pointer's. One
+/// the OS says nothing of is taken for a pen's, whose own points are read
+/// of it.
+fn pointer_type(message: u32, w: WPARAM) -> Option<POINTER_INPUT_TYPE> {
+    if !matches!(
+        message,
+        WM_POINTERENTER | WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERLEAVE
+    ) {
+        return None;
+    }
+    let mut kind = POINTER_INPUT_TYPE::default();
+    // SAFETY: a local to write; asked while the message is handled.
+    let told = unsafe { GetPointerType((w.0 & 0xFFFF) as u32, &mut kind) }.is_ok();
+    Some(if told { kind } else { PT_PEN })
+}
+
 /// A pointer message's points: its history, the oldest first
-/// ([`points_of`]).
-fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
-    let id = (w.0 & 0xFFFF) as u32;
+/// ([`points_of`]) — a pen's by its tablet's own reports, where those are
+/// turned to (own_win.rs).
+fn pointer(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
+    let (id, heard) = ((w.0 & 0xFFFF) as u32, now_micros());
     let mut info = POINTER_INFO::default();
     // SAFETY: the message's pointer, asked while the message is handled.
     if unsafe { GetPointerInfo(id, &mut info) }.is_err() {
-        return;
+        // ↩️Gone without a word till 12-25: a line the OS saw, and nothing
+        // that told of it.
+        return book().lose(Lost::Unread);
     }
     // All the OS keeps: the book cuts a batch, and counts it (`Book::write`).
     let mut count = info.historyCount.max(1);
@@ -253,15 +403,39 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
         && pen_count as usize == history.len();
     // A message's points are one device's.
     let digitizer = Digitizer::of(info.sourceDevice);
-    let points = points_of(view, &history, pen.then_some(pens.as_slice()), digitizer);
+    let mut points = points_of(view, &history, pen.then_some(pens.as_slice()), digitizer);
+    if pen {
+        let nought = in_view(view, POINT::default());
+        let told = match message {
+            WM_POINTERDOWN => own_reports::Told::Landed,
+            WM_POINTERUP => own_reports::Told::Lifted,
+            _ => own_reports::Told::Went,
+        };
+        let on_glass: Vec<bool> =
+            history.iter().rev().map(|entry| entry.pointerFlags.contains(POINTER_FLAG_INCONTACT)).collect();
+        let nought = (f64::from(nought.x), f64::from(nought.y));
+        points = own_win::laid(points, &on_glass, nought, told, info.sourceDevice.0 as isize);
+    }
     let handed = in_view(view, of(l));
     let handed = (f64::from(handed.x), f64::from(handed.y));
     let mut book = book();
     if unread {
         book.lose(Lost::Unread);
     }
+    if let Some(late) = late_by(&info, heard) {
+        book.heard(late);
+    }
     let kind = Kind::of_windows_pointer(info.pointerType.0);
-    book.write(Batch { contact: u64::from(id), kind, handed, points });
+    book.write(Batch { contact: u64::from(id), kind, handed, told: now_micros(), points });
+}
+
+/// How long after its driver's stamp the message of `info` was `heard` —
+/// where it is a pen's, on its tablet, and stamped ([`Book::heard`]).
+///
+/// [`Book::heard`]: crate::points::Book::heard
+pub(crate) fn late_by(info: &POINTER_INFO, heard: i64) -> Option<i64> {
+    let drawn = info.pointerType == PT_PEN && info.pointerFlags.contains(POINTER_FLAG_INCONTACT);
+    (drawn && info.PerformanceCount != 0).then(|| heard - micros_of(info.PerformanceCount))
 }
 
 /// A pointer message's `history`, the newest first, as its points, the
@@ -367,11 +541,12 @@ fn since_message(time: u32) -> i64 {
 }
 
 /// A mouse move's points: the moves since the newest written — taken from
-/// what was kept off the UI's thread while a button is down, else from the
-/// OS's 64 (mouse_kept.rs `history_of`) —, the oldest first, each at the
-/// time it was heard where it was kept, else timed back from now by its
-/// milliseconds — and each with the tablet driver's reading of the packet
-/// at its place where a Wintab context is open ([`wintab::readings_at`]).
+/// what was kept off the UI's thread while the mouse is over the view, else
+/// from the OS's 64 (mouse_kept.rs `history_of`) —, the oldest first, each
+/// at the time it was heard where it was kept, else timed back from now by
+/// its milliseconds — and each with the tablet driver's reading of the
+/// packet at its place where a Wintab context is open
+/// ([`wintab::readings_at`]).
 ///
 /// 🚨PAIRED HERE, AT THE MOVE'S OWN POINT: a pen the OS hands over as a
 /// mouse (Windows Ink off) carries no pressure, and the driver's packet the
@@ -420,7 +595,17 @@ pub(crate) fn mouse(view: HWND, l: LPARAM) {
     if let Some(why) = lost {
         book.lose(why);
     }
-    book.write(Batch { contact: MOUSE, kind: Kind::Mouse, handed, points });
+    book.write(Batch { contact: MOUSE, kind: Kind::Mouse, handed, told: now_micros(), points });
+}
+
+/// Writes a mouse button's message, which says nowhere the mouse has been:
+/// its datum has a batch of its own as every other has, and takes none that
+/// ends where it is ([`crate::points::Book::take`]).
+fn button(l: LPARAM) {
+    let at = of(l);
+    let handed = (f64::from(at.x), f64::from(at.y));
+    let batch = Batch { contact: MOUSE, kind: Kind::Mouse, handed, told: now_micros(), points: Vec::new() };
+    book().write(batch);
 }
 
 /// What a mouse message at `own`, told `history` (`found` as

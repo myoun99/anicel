@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/app_icon_button_probe.dart';
 
 /// R26 #42: the canvas bottom bar's icon style is the app's DEFAULT icon
@@ -458,7 +459,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       expect(SummonedTooltip.debugShownMessage, isNull);
 
-      await tester.longPress(button);
+      await longPress(tester, button);
       await tester.pump(const Duration(milliseconds: 300));
       expect(SummonedTooltip.debugShownMessage, 'Say my name');
       // The show duration, then the fade out.

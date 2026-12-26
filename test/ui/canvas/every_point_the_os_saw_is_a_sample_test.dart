@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -167,6 +169,54 @@ void main() {
 
       expect(handled, isNotEmpty);
       expect(_look(seen), _look(handled));
+    },
+  );
+
+  // 🚨card a-press-inside-a-stall-loses-its-first-moves (🗣️유저 2026-12-25:
+  // 「점은 최대한 모든걸 다 받도록 하고있는거 맞나?」): a press made while the
+  // app stood is told at the time it was handled, a second after the moves
+  // that followed it — which come in with it, each at its own time.
+  testWidgets(
+    'a press handled a second late lays every move made after it, before '
+    'and after a steadied line',
+    (tester) async {
+      final way = [
+        for (var n = 1; n <= 24; n += 1)
+          _p(4 + n * 6, 16 + (n.isEven ? 6 : -6), n * 4, 0.5),
+      ];
+      Future<List<BrushDab>> line(
+        BrushEditCanvasInputSettings settings, {
+        required int handledAt,
+      }) => _line(tester, settings, [
+        _press(_p(4, 16, handledAt, 0.5)),
+        _merged(way),
+        _lift(_p(148, 22, handledAt + 100, 0)),
+      ]);
+      final plain = BrushEditCanvasInputSettings(
+        correction: BrushCorrection.none,
+        size: 4,
+      );
+      final steadied = plain.copyWith(
+        correction: const BrushCorrection(stabilization: 40),
+      );
+
+      // Where each dab is: the first move's speed is not read from a press
+      // told later than it.
+      List<Object?> laid(List<BrushDab> dabs) => [
+        for (final dab in dabs) (dab.center.x, dab.center.y, dab.size),
+      ];
+      final whole = laid(await line(plain, handledAt: 0));
+      expect(whole, hasLength(greaterThan(way.length)));
+      expect(laid(await line(plain, handledAt: 1000)), whole);
+      // Nor is its time known to have gone on: the steadied line starts a
+      // move's closing behind, and is on its way after it.
+      final late = await line(steadied, handledAt: 1000);
+      for (final dab in await line(steadied, handledAt: 0)) {
+        final off = [
+          for (final other in late) other.center.distanceTo(dab.center),
+        ].reduce(math.min);
+        expect(off, lessThan(2), reason: 'at ${dab.center}');
+      }
     },
   );
 

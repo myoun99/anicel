@@ -79,6 +79,8 @@ import 'camera/camera_path_overlay.dart';
 import 'canvas/active_stroke_overlay.dart';
 import 'canvas/camera_adjust_layer.dart';
 import 'canvas/canvas_adjust_layer.dart';
+import 'canvas/never_saved_pill.dart';
+import 'canvas/refused_frame_pill.dart';
 import 'canvas/unread_cels_pill.dart';
 import 'cut_command_group.dart' show landCanvasAdjust;
 import 'selection_nudge_press.dart';
@@ -112,7 +114,6 @@ import 'playback/transition_veil_paint.dart';
 import 'debug/device_grid_probe.dart';
 import 'debug/input_inspector.dart';
 import 'text/app_face.dart';
-import 'export/unread_cels_of_a_run.dart' show unreadCelNamed;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'text/app_strings.dart';
 import 'dialogs/app_confirm_dialog.dart'

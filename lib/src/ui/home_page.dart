@@ -16,12 +16,14 @@ import 'widgets/app_window.dart' show AppWindowActionEmphasis;
 import 'dialogs/app_progress_dialog.dart' show runWithAppProgress;
 import 'dialogs/behind_the_wait_window.dart' show stepBehindTheWaitWindow;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
+import 'text/place_lines.dart' show refusedPlaceLine;
 import 'dialogs/first_run_settings_window.dart' show showFirstRunSettings;
 import 'dialogs/pen_trial_canvas.dart';
 import 'dialogs/launch_notice_window.dart' show showLaunchNoticeIfDue;
 import 'dialogs/usage_stats_question.dart' show askUsageStatsIfUnanswered;
 import '../services/flutter_test_run.dart';
 import '../controllers/default_project_helpers.dart';
+import '../models/brush_frame_key.dart';
 import '../models/frame.dart' show InbetweenMark;
 import '../models/project.dart';
 import '../native/app_kernels_ahead.dart';
@@ -70,6 +72,8 @@ import '../services/persistence/recent_projects.dart';
 import '../services/persistence/recent_projects_store.dart';
 import '../services/persistence/audio_sync_settings_store.dart';
 import '../services/persistence/usage_stats_store.dart';
+import '../services/persistence/versioned_settings_file.dart'
+    show settingsFilesLanded;
 import '../services/usage_stats/aptabase_client.dart';
 import '../services/persistence/autosave_clock.dart';
 import '../services/persistence/session_scratch.dart';
@@ -92,12 +96,13 @@ import 'color/palette_file_import.dart' show paletteShelf;
 import 'debug/debug_window.dart';
 import 'debug/input_inspector.dart';
 import 'input/contact_census.dart';
+import 'input/hand_at_rest.dart';
 import 'input/one_pointer_shows_the_cursor.dart';
 import 'input/warmer_hand.dart';
 import '../services/input/pencil_interaction_service.dart';
 import 'shortcuts/touch_shortcuts.dart';
 import 'brush/canvas_selection_commands.dart';
-import 'canvas/canvas_selection_layer.dart' show SelectionNudgeWay;
+import 'canvas/canvas_selection_pill.dart' show SelectionNudgeWay;
 import 'selection_nudge_press.dart';
 import 'brush/canvas_traces.dart';
 import 'brush/cel_text_commands.dart';
@@ -138,14 +143,17 @@ import 'timeline/merge_layer_rows.dart';
 import 'timeline/frame_pill_windows.dart' show showTimelineCommaCountDialog;
 import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';
+import 'layout/strip_room.dart';
+import 'layout/strips_over_canvas.dart';
 import 'text/app_strings.dart';
+import 'theme/app_theme.dart' show AppColors;
+import 'theme/strip_ground.dart';
 import 'text/label_words_scope.dart';
 import 'dialogs/label_words_window.dart';
 import 'text/word_bake.dart' show BakedWords;
 import 'canvas/flip_hud_controller.dart' show FlipHudController;
-import 'layout/device_grid.dart';
+import 'canvas/presses_elsewhere_go_after.dart';
 import 'layout/device_grid_safe_area.dart';
-import 'layout/top_strip_bottom.dart';
 import 'session/app_clipboard.dart';
 import 'session/editor_app_settings.dart';
 import 'lost_screen_evidence.dart';
@@ -160,9 +168,7 @@ import 'workspace/workspace_door_commands.dart';
 import 'timeline/memo_token.dart' show ByList;
 import 'sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import 'widgets/cursor_notice.dart';
-import 'widgets/live_sheet.dart';
 import 'widgets/panel_flyout.dart' show pressFlyoutRow;
-import 'widgets/still_raster.dart';
 
 /// The editor shell: a slim top menu strip (menu bar + quick actions —
 /// the AppBar retired so the editor keeps the vertical space) plus the
@@ -669,13 +675,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         return;
       }
       for (final session in _projects.sessions) {
-        unawaited(_hooks[session]?.autosave.saveNow());
+        // A stroke held for its frame is no edit yet: asked first, this
+        // finds nothing to save.
+        session.standsWithItsPicture.afterWhatCameFirst(
+          () => unawaited(_hooks[session]?.autosave.saveNow()),
+        );
       }
     },
   );
 
   /// Whether a contact is down, and every way it learns that one is over.
   final ContactCensus _contacts = ContactCensus();
+
+  /// When the app may say what nobody asked it.
+  late final HandAtRest _handAtRest = HandAtRest(
+    anyDown: () => _contacts.anyDown,
+  );
 
   /// What the hand does, told to the warmer of the project on screen.
   late final WarmerHand _warmerHand = WarmerHand(
@@ -788,16 +803,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     SessionScratch.deleteFoldersOfRunsThatEnded();
     GestureBinding.instance.pointerRouter.addGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.addHandler(_warmerHand.heardKey);
-    EngineRefusals.told.addListener(_sayWhatTheEngineRefused);
-    EngineRefusals.openedAnother.addListener(_sayTheDeviceStartedAgain);
-    LostScreen.went.addListener(_keepTheWorkOfALostScreen);
+    HardwareKeyboard.instance.addHandler(_handAtRest.heardKey);
+    for (final (said, hear) in _saidOfTheDevice) {
+      said.addListener(hear);
+    }
     // Gone before this shell listened — a reset during the launch.
     scheduleMicrotask(_keepTheWorkOfALostScreen);
-    RasterWatch.stood.addListener(_noteTheRasterStood);
-    ScreenCanary.notSaid.addListener(_noteThePixelNotSaid);
-    LostScreen.stoodAgain.addListener(_noteTheScreenStoodAgain);
-    BakedWords.instance.bakedAgain.addListener(_noteTheWordsBakedAgain);
-    appEngineGetsReady.addListener(_waitForTheEngineBehindTheWindow);
     // A launch is held from before its first frame. `runApp` builds the
     // tree, then draws it: asked between the two — a microtask of that
     // build — the window is in the first frame. ⛔A post-frame callback
@@ -992,11 +1003,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // not abolished, it is the OFF position of a switch the user owns:
         // autosave on and the file follows the work every n minutes;
         // autosave off and the file changes on an explicit save alone.
-        saveProject: (path) => session.projectDoor.saveProjectToFile(
-          path,
-          // The clock, not a person — so the pen is left alone.
-          asked: SaveAsked.byTheClock,
-        ),
+        saveProject: (path) => _saveOnTheClock(session, path),
         // Only called once needsProjectFile says a real file exists.
         projectPath: () => session.projectFile.placeToSave!,
         // PEN-12 #8: a NEVER-SAVED project snapshots nowhere — instead of
@@ -1004,7 +1011,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // identity yet, the first dirty pass asks the user to pick a real
         // file (OpenToonz-style).
         needsProjectFile: () => session.projectFile.placeToSave == null,
-        onUnsavedProject: () => _promptUnsavedAutosave(session),
+        onUnsavedProject: () => _askForAPlace(session),
         onFailed: (error) => _tellWhatTheClockCouldNotSave(session, error),
       ),
     )..hang(this);
@@ -1095,6 +1102,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return true;
   }
 
+  /// PEN-12 #8: [session], never saved, asked where it is to go — on its
+  /// own canvas (`NeverSavedPill`), on screen or behind another, and once
+  /// the hand rests ([HandAtRest]): a tick held for a stroke comes due at
+  /// its lift, and the next stroke may begin where the pill comes up.
+  void _askForAPlace(EditorSessionManager session) =>
+      _handAtRest.say(session.projectFile.askForAPlace);
+
+  /// A notice or a question about [session] that no press asked for — the
+  /// clock's: once the hand rests ([HandAtRest]), and [session] is on
+  /// screen ([_sayOnScreen]).
+  void _sayAbout(EditorSessionManager session, Future<void> Function() say) =>
+      _handAtRest.say(() => _sayOnScreen(session, say));
+
   /// A notice or a question about [session], with [session] on screen.
   ///
   /// 🚨★★★A PROJECT SPEAKS WHEN IT IS ON SCREEN (I-7). A tab behind the one
@@ -1102,7 +1122,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// and a window about it over another project's canvas would leave the
   /// person guessing which one it means. So it waits for its tab, and is
   /// said the moment that tab is shown ([_followProjectOnScreen]).
-  void _sayAbout(EditorSessionManager session, Future<void> Function() say) {
+  void _sayOnScreen(EditorSessionManager session, Future<void> Function() say) {
     if (!mounted) {
       return;
     }
@@ -1118,7 +1138,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (message == null) {
       return;
     }
-    _sayAbout(
+    _sayOnScreen(
       session,
       () => showAppNotice(
         context,
@@ -1176,6 +1196,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _contacts.note(event);
     _autosaveClock.noteActivity(strokeInFlight: _contacts.anyDown);
     _warmerHand.heard(event, down: _contacts.anyDown);
+    _handAtRest.heard();
     // What the undo door will be told is down, where a screenshot can read
     // it (F-232). ⛔Built only while the inspector is shown: this runs on
     // every pointer event, a stroke's moves included.
@@ -1285,11 +1306,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// read it and chosen to carry on must not be asked again every time
   /// they alt-tab.
   Future<void> _warnIfProjectFileVanished(EditorSessionManager session) async {
+    final vanished = await session.projectFile.hasVanishedByNow();
+    // Asked for after the disk has answered: its tab may have closed.
     final hooks = _hooks[session];
     if (hooks == null) {
       return;
     }
-    if (!session.projectFile.hasVanished()) {
+    if (!vanished) {
       // Back again — restored from a trash, or re-synced. The next
       // disappearance is worth saying out loud too.
       hooks.toldProjectFileVanished = false;
@@ -1307,6 +1330,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  /// What is said of the screen, the graphics device and the engine, and
+  /// what this shell does of each — heard while it stands.
+  late final List<(Listenable, VoidCallback)> _saidOfTheDevice = [
+    (EngineRefusals.told, _sayWhatTheEngineRefused),
+    (EngineRefusals.openedAnother, _sayTheDeviceStartedAgain),
+    (LostScreen.went, _keepTheWorkOfALostScreen),
+    (RasterWatch.stood, _noteTheRasterStood),
+    (ScreenCanary.notSaid, _noteThePixelNotSaid),
+    (LostScreen.stoodAgain, _noteTheScreenStoodAgain),
+    (BakedWords.instance.bakedAgain, _noteTheWordsBakedAgain),
+    (appEngineGetsReady, _waitForTheEngineBehindTheWindow),
+  ];
+
   /// A job the graphics device refused, said in the common window — once a
   /// cause ([EngineRefusals]), over whichever project is on screen: the
   /// device is every project's.
@@ -1317,12 +1353,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (LostScreen.hasGone) {
       return;
     }
+    final at = EngineRefusals.toldAt;
     unawaited(
       showAppNotice(
         context,
         windowKey: const ValueKey<String>('gpu-refused-notice'),
         title: AppText.strings.commonNotice,
-        message: AppText.strings.gpuRefusedNotice,
+        message: switch (EngineRefusals.toldOf) {
+          RefusalTold.aJob => AppText.strings.gpuRefusedNotice,
+          RefusalTold.tooLarge => AppText.strings.gpuTooLargeNotice,
+        },
+        details: [
+          if (at != null)
+            NoticeDetails(
+              [
+                refusedPlaceLine(
+                  at.of,
+                  from: at.frame,
+                  to: at.frame,
+                  framePlace: _session.framePlaceLabel,
+                ),
+              ],
+              heading: AppText.strings.refusedFrameHeading,
+              open: true,
+            ),
+        ],
       ),
     );
   }
@@ -1452,16 +1507,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     AppSave.settings.removeListener(_syncAutosaveClock);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.removeHandler(_warmerHand.heardKey);
-    EngineRefusals.told.removeListener(_sayWhatTheEngineRefused);
-    EngineRefusals.openedAnother.removeListener(_sayTheDeviceStartedAgain);
-    LostScreen.went.removeListener(_keepTheWorkOfALostScreen);
-    RasterWatch.stood.removeListener(_noteTheRasterStood);
-    ScreenCanary.notSaid.removeListener(_noteThePixelNotSaid);
-    LostScreen.stoodAgain.removeListener(_noteTheScreenStoodAgain);
-    BakedWords.instance.bakedAgain.removeListener(_noteTheWordsBakedAgain);
-    appEngineGetsReady.removeListener(_waitForTheEngineBehindTheWindow);
+    HardwareKeyboard.instance.removeHandler(_handAtRest.heardKey);
+    for (final (said, hear) in _saidOfTheDevice) {
+      said.removeListener(hear);
+    }
     _cursorOwner.dispose();
     _autosaveClock.dispose();
+    _handAtRest.dispose();
     _lifecycle?.dispose();
     // Every open project goes with the window — AFTER the frame, as a
     // closed tab's does ([_letGo]): the canvas lands a box left open as it
@@ -1563,20 +1615,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!zoomPasses && _consumedByPlayback()) {
       return;
     }
-    // 🗣️Q6 = turn (the-standing-canvas-composes-a-frame-twice-before-its-
-    // picture, 유저 2026-11-18 「차례를 기다린다」): what a key does, it does
-    // in its turn — pressed while a move waits for its frame, once the move
-    // lands, on the frame it lands on, after the steps pressed before it;
-    // a key held is not lined up (Q4 = 1). The two above answer the press
-    // itself: the window the app waits behind, and a run it stops.
-    _session.standsWithItsPicture.inTurn(
-      () {
-        if (mounted) {
-          _act(actionId, definition);
-        }
-      },
-      repeated: EditorShortcutManager.actsForARepeat,
-    );
+    _actInTurn(actionId, definition);
+  }
+
+  /// 🗣️Q6 = turn (the-standing-canvas-composes-a-frame-twice-before-its-
+  /// picture, 유저 2026-11-18 「차례를 기다린다」): what a key does, it does
+  /// in its turn — pressed while a move waits for its frame, once the move
+  /// lands, on the frame it lands on, after the steps pressed before it; a
+  /// key held is not lined up (Q4 = 1). What [_invokeAction] asks before
+  /// this answers the press itself: the window the app waits behind, and a
+  /// run it stops.
+  ///
+  /// ⚠️A SAVE's turn waits for no picture, and no press or move after it
+  /// takes it out of the line: what it writes stands nowhere, and one that
+  /// was dropped says so to nobody (card a-save-leaves-out-strokes-still-
+  /// held-and-says-nothing, 2026-12-26).
+  void _actInTurn(String actionId, EditorActionDefinition? definition) {
+    final moves = _session.standsWithItsPicture;
+    void act() {
+      if (mounted) {
+        _act(actionId, definition);
+      }
+    }
+
+    switch (actionId) {
+      case EditorActionIds.fileSave || EditorActionIds.fileSaveAs:
+        moves.afterWhatCameFirst(act);
+      default:
+        moves.inTurn(act, repeated: EditorShortcutManager.actsForARepeat);
+    }
   }
 
   /// What [actionId] does, in its turn ([_invokeAction]).
@@ -1721,11 +1788,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (panel.canBlankExposure) {
           panel.blankExposure();
         }
-      // I-63 ③: the layer pill's ＋, pressed by key — the one kind the panel
-      // being worked in adds (the timeline an animation layer, the
-      // storyboard an S row), which is what that button's press is.
-      case EditorActionIds.layerAdd:
-        _workingPanel.addLayer();
       // F-455: the cut pill's ＋ by key — its button's own press, which
       // opens no window where it has no place for a cut (I-100).
       case EditorActionIds.cutNew:
@@ -2008,12 +2070,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       changes: Listenable.merge([_session, _session.historyManager]),
       read: () => _session.projectSettings.labelWords,
       openSettings: _openLabelWords,
-      child: _editor(context),
+      child: PressesElsewhereGoAfter(
+        moves: _session.standsWithItsPicture,
+        child: StripRoom.ofWindow(child: _editor(context)),
+      ),
     ),
   );
 
   Widget _editor(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final ground = StripGround.worn;
     // PEN-11: the Android back button must never silently kill the
     // editor — back asks first and only an explicit Close exits (the
     // task-manager "close all" can't be intercepted; the autosave
@@ -2027,6 +2092,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
       },
       child: Scaffold(
+        // Under a tablet's status bar and a phone's cutouts lies the strips'
+        // own ground, so the strips reach the screen's edges (F-750) — or
+        // the canvas, which covers the whole page.
+        backgroundColor: ground.colour ?? AppColors.backdrop,
         // PEN-8 #1: keep the editor out of the notch and the side cutouts —
         // desktop insets are zero, so this is a tablet-only effect.
         //
@@ -2043,7 +2112,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           bindings: _shortcuts,
           child: PanelKeysScope(
             keys: _panelKeys,
+            // Kept out here while the strips have a ground, and by the pills
+            // alone where the canvas runs under them ([StripsOverCanvas]).
             child: DeviceGridSafeArea(
+              left: ground == StripGround.laid,
+              top: ground == StripGround.laid,
+              right: ground == StripGround.laid,
               bottom: false,
               child: EditorKeyFunnel(
                 road: _keyRoad,
@@ -2090,133 +2164,98 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       // next to the pointer.
                       child: CursorNoticeOverlay(
                         child: InputInspectorHost(
-                          child: Column(
-                            children: [
-                              // The top strip: two popover buttons and the
-                              // work's name. The seven-menu bar it replaced
-                              // is gone — every command it carried now lives
-                              // on the surface that shows its result, and
-                              // undo/redo/export went with them. 48px so the
-                              // buttons sit on the same grid as the rail's.
+                          child: StripsOverCanvas(
+                            // The top strip: two popover buttons and the
+                            // work's name. The seven-menu bar it replaced
+                            // is gone — every command it carried now lives
+                            // on the surface that shows its result, and
+                            // undo/redo/export went with them. As tall as
+                            // the side strips are wide, so the buttons sit
+                            // on the same grid as the rail's.
+                            //
+                            // The SAME ground as the tool rail, because they
+                            // are the same thing: inert chrome.
+                            strip: Material(
+                              type: ground.colour == null
+                                  ? MaterialType.transparency
+                                  : MaterialType.canvas,
+                              color: ground.colour,
+                              // ↩️A hairline ended it, as one ended each side
+                              // strip (유저, R4 #1): the strips' ground is told
+                              // from the canvas by its tone now, and none of
+                              // the three has a line (F-750-Q2's drawing).
                               //
-                              // The SAME fill as the tool rail, because they are
-                              // the same thing: inert chrome. It used to sit two
-                              // steps up the container ladder, which is why the
-                              // strip and the rail never looked like one app.
-                              Material(
-                                color: colorScheme.surface,
-                                child: Container(
-                                  // The strip is the SECOND link in the
-                                  // window-origin chain: everything below it,
-                                  // including the canvas, starts at this
-                                  // height. 48 is on the grid at every Windows
-                                  // scaling step (48 = 16x3) and OFF it the
-                                  // moment a UI scale makes the ratio a
-                                  // product — 48 x 1.35 is 64.8.
-                                  height: DeviceGrid.of(
-                                    context,
-                                  ).position(topStripHeight),
-                                  // The seam the tool rail already had and this
-                                  // strip did not (유저, R4 #1: 상단띠랑 캔버스
-                                  // 사이엔 없거든? 상단띠에도 아래에 추가).
-                                  // Same `outlineVariant` and the same idiom as
-                                  // `EditorPanelDock` — the border is drawn
-                                  // INSIDE the strip's own height, so the
-                                  // canvas below does not move to make room
-                                  // for it. ⚠️Its own HEIGHT, not 48: the
-                                  // line above quantizes it, so at an
-                                  // effective 1.35 the strip is 47.41. The
-                                  // seam the user sees — this border's bottom
-                                  // edge against the canvas — is what lands
-                                  // on the grid; the border's own 1.0-logical
-                                  // width is 1.35 device px and can never be
-                                  // crisp, which is a hairline problem and
-                                  // not this link's.
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        color: colorScheme.outlineVariant,
-                                      ),
-                                    ),
-                                  ),
-                                  // What the strip shows of the open
-                                  // projects is their TABS. A tab opened,
-                                  // closed or brought on screen rebuilds
-                                  // this page ([_followProjectOnScreen]);
-                                  // what a PROJECT changes of its own tab
-                                  // is its name, by its own save — every
-                                  // one of them, a tab behind this one
-                                  // too. 🚨F-244: the strip rebuilt on
-                                  // every notify, and so on every commit —
-                                  // the release frame's whole build phase
-                                  // on the user's own cut. The flyouts (the
-                                  // panels' checks, the export gate) build
-                                  // their entries when they open; the floor
-                                  // switch and the brush bars hear their
-                                  // own.
-                                  child: SlicedListenableBuilder<Object>(
-                                    listenable: Listenable.merge(
-                                      _projects.sessions,
-                                    ),
-                                    slice: () => ByList([
-                                      for (final session
-                                          in _projects.sessions)
-                                        projectTabLabel(_projects, session),
-                                    ]),
-                                    builder: (context, _) => StillRaster(
-                                      debugLabel: 'top-strip',
-                                      // The app's menus and, on a Mac, the
-                                      // screen's: one place for both.
-                                      child: MacMenuBar(
-                                        invoke: _invokeAction,
-                                        child: LiveSheet(child: _topStrip()),
-                                      ),
-                                    ),
-                                  ),
+                              // What the strip shows of the open
+                              // projects is their TABS. A tab opened,
+                              // closed or brought on screen rebuilds
+                              // this page ([_followProjectOnScreen]);
+                              // what a PROJECT changes of its own tab
+                              // is its name, by its own save — every
+                              // one of them, a tab behind this one
+                              // too. 🚨F-244: the strip rebuilt on
+                              // every notify, and so on every commit —
+                              // the release frame's whole build phase
+                              // on the user's own cut. The flyouts (the
+                              // panels' checks, the export gate) build
+                              // their entries when they open; the floor
+                              // switch and the brush bars hear their
+                              // own.
+                              child: SlicedListenableBuilder<Object>(
+                                listenable: Listenable.merge(
+                                  _projects.sessions,
+                                ),
+                                slice: () => ByList([
+                                  for (final session
+                                      in _projects.sessions)
+                                    projectTabLabel(_projects, session),
+                                ]),
+                                // The app's menus and, on a Mac, the
+                                // screen's: one place for both.
+                                builder: (context, _) => MacMenuBar(
+                                  invoke: _invokeAction,
+                                  child: _topStrip(),
                                 ),
                               ),
-                              Expanded(
-                                child: PresetShelvesScope(
-                                  shelves: _presetShelves,
-                                  child: EditorWorkspace(
-                                    key: _workspaceKey,
-                                    session: _session,
-                                    onOpenProjects: _openProjectPicks,
-                                    projects: _projects,
-                                    layoutStore: widget.layoutStore,
-                                    presetFileService: widget.presetFileService,
-                                    tipLibraryService: widget.tipLibraryService,
-                                    fontLibraryService:
-                                        widget.fontLibraryService,
-                                    keepFontFiles: _keepFontFiles,
-                                    panelsMenu: _panelsMenu,
-                                    brushTool: _brushTool,
-                                    transformOptions: _transformOptions,
-                                    colorBackground: _colorWheelBackground,
-                                    colorPalette: _colorPalette,
-                                    onColorPaletteChanged: _setColorPalette,
-                                    canvasViewCommands: _canvasViewCommands,
-                                    canvasNavigationRegionKey:
-                                        _canvasNavigationRegionKey,
-                                    canvasSelectionCommands:
-                                        _canvasSelectionCommands,
-                                    viewerSelections: _viewerSelections,
-                                    canvasTraces: _traces,
-                                    canvasTextCommands: _canvasTextCommands,
-                                    lastStroke: _lastStroke,
-                                    toolHold: _toolHold,
-                                    confirm: _confirm,
-                                    history: _history,
-                                    layerNav: _timelineLayerNav,
-                                    barCommands: _workspaceBar,
-                                    doorCommands: _workspaceDoor,
-                                    flipHud: _flipHud,
-                                    brushKeys: _brushKeys,
-                                    onInvokeAction: _invokeAction,
-                                  ),
-                                ),
+                            ),
+                            canvas: PresetShelvesScope(
+                              shelves: _presetShelves,
+                              child: EditorWorkspace(
+                                key: _workspaceKey,
+                                session: _session,
+                                onOpenProjects: _openProjectPicks,
+                                projects: _projects,
+                                layoutStore: widget.layoutStore,
+                                presetFileService: widget.presetFileService,
+                                tipLibraryService: widget.tipLibraryService,
+                                fontLibraryService:
+                                    widget.fontLibraryService,
+                                keepFontFiles: _keepFontFiles,
+                                panelsMenu: _panelsMenu,
+                                brushTool: _brushTool,
+                                transformOptions: _transformOptions,
+                                colorBackground: _colorWheelBackground,
+                                colorPalette: _colorPalette,
+                                onColorPaletteChanged: _setColorPalette,
+                                canvasViewCommands: _canvasViewCommands,
+                                canvasNavigationRegionKey:
+                                    _canvasNavigationRegionKey,
+                                canvasSelectionCommands:
+                                    _canvasSelectionCommands,
+                                viewerSelections: _viewerSelections,
+                                canvasTraces: _traces,
+                                canvasTextCommands: _canvasTextCommands,
+                                lastStroke: _lastStroke,
+                                toolHold: _toolHold,
+                                confirm: _confirm,
+                                history: _history,
+                                layerNav: _timelineLayerNav,
+                                barCommands: _workspaceBar,
+                                doorCommands: _workspaceDoor,
+                                flipHud: _flipHud,
+                                brushKeys: _brushKeys,
+                                onInvokeAction: _invokeAction,
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -2290,12 +2329,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// Whether the app may close ([_mayLeaveForGood]) — and when it may, its
   /// usage statistics' `app_away` written down first (I-70-Q11, 유저
   /// 2026-10-29: 「닫을때도 보내게」): a closing window may not live to
-  /// report the lifecycle's hidden.
+  /// report the lifecycle's hidden. And every setting changed is in its file
+  /// ([settingsFilesLanded]): one still on its way ends with the process.
   Future<bool> _closing() async {
     if (!await _mayLeaveForGood()) {
       return false;
     }
     await _appSettings.usageStats.reportAway();
+    await settingsFilesLanded();
     return true;
   }
 
@@ -2390,10 +2431,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// question came first, and the tab's close landed the range on the UI
   /// thread as the shell followed the next tab (`confirmPendingMove`), into
   /// a project already saved and on its way out (F-615-Q1's round).
+  ///
+  /// The strokes held for their frame come before that: drawn, they are
+  /// work the question asks about
+  /// ([StandsWithItsPicture.afterWhatCameFirst]).
   Future<bool> _settleWithItOnScreen(EditorSessionManager session) async {
     if (identical(session, _session)) {
       final landed = Completer<void>();
-      _canvasSelectionCommands.landPendingMoveThen(landed.complete);
+      session.standsWithItsPicture.afterWhatCameFirst(
+        () => _canvasSelectionCommands.landPendingMoveThen(landed.complete),
+      );
       await landed.future;
       if (!mounted) {
         return false;
@@ -2417,7 +2464,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// on the window, picked through the media panel's ＋: through the Open
   /// door the Recent rows use too, one after another, each in a tab of its
   /// own.
+  ///
+  /// The OS hands one whenever it likes: strokes held for their frame are
+  /// drawn on the project they were drawn for first, as a tab's press has
+  /// it (`PressesElsewhereGoAfter`).
   Future<void> _openProjectPicks(List<ProjectPick> picks) async {
+    final drawn = Completer<void>();
+    _session.standsWithItsPicture.afterWhatCameFirst(drawn.complete);
+    await drawn.future;
     final door = ProjectOpenDoor(_projects);
     for (final pick in picks) {
       if (!mounted) {
@@ -2445,6 +2499,46 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  /// [session] saved on the clock into [path] — without the pictures that
+  /// would not read, nobody there to be asked of them, and the person told
+  /// which. Once of each while it stays unread, as a save that failed is
+  /// ([ProjectAutosaveService.onFailed]): the project stays unsaved for
+  /// them, so every tick tries them again, and would say it as often.
+  ///
+  /// 🗣️a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
+  /// closes-Q1 a (유저 2026-12-23): 「자동 저장은 물을 수 없으니 빼고 저장한 뒤
+  /// 빠진 그림의 이름을 알립니다」.
+  Future<void> _saveOnTheClock(
+    EditorSessionManager session,
+    String path,
+  ) async {
+    final leftOut = <BrushFrameKey>{};
+    await session.projectDoor.saveProjectToFile(
+      path,
+      // The clock, not a person — so the pen is left alone, and what would
+      // not read is left out with nobody asked: it can put up no window.
+      asked: SaveAsked.byTheClock,
+      onLeftOut: (miss) => leftOut.add(miss.cel),
+    );
+    final hooks = _hooks[session];
+    if (hooks == null) {
+      return;
+    }
+    final told = hooks.toldLeftOutOnTheClock;
+    hooks.toldLeftOutOnTheClock = leftOut;
+    if (leftOut.every(told.contains)) {
+      return;
+    }
+    _sayAbout(
+      session,
+      () async => tellWhatTheSaveCouldNotCarry(
+        context,
+        session,
+        leftOut: leftOut,
+      ),
+    );
+  }
+
   /// The clock's save failed: said the way a person's is, at that moment —
   /// why, and the failed copy the work went to (유저 2026-09-23,
   /// whole-write-temp-beside-the-file). The service tells once per run of
@@ -2462,46 +2556,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     });
   }
-
-  /// PEN-12 #8: a dirty NEVER-SAVED project asked for its first real
-  /// file — offer the Save As picker right here; declining stops the
-  /// asking for the rest of the session (the user chose to live risky).
-  ///
-  /// Asked only with that project ON SCREEN (I-7): the picker saves the
-  /// project it is asked about, and a tab behind the one in front is asked
-  /// at a tick after it is shown — its question is not spent meanwhile.
-  Future<void> _promptUnsavedAutosave(EditorSessionManager session) async {
-    // Every platform prompts. PICK-2: the Save As flow behind this is the
-    // OS file dialog on Windows and Linux, and a folder grant plus a name
-    // prompt on iPadOS, macOS and Android — the in-app browser it used to
-    // reach on mobile is gone.
-    final hooks = _hooks[session];
-    if (hooks == null ||
-        hooks.unsavedAutosavePromptShown ||
-        !mounted ||
-        !identical(session, _session)) {
-      return;
-    }
-    hooks.unsavedAutosavePromptShown = true;
-    final save = await askConfirm(
-      context,
-      ConfirmQuestion(
-        keys: (
-          window: const ValueKey<String>('unsaved-autosave-dialog'),
-          decline: const ValueKey<String>('unsaved-autosave-later'),
-          accept: const ValueKey<String>('unsaved-autosave-save'),
-        ),
-        title: AppText.strings.unsavedAutosaveTitle,
-        titleIcon: Icons.save_outlined,
-        message: AppText.strings.unsavedAutosaveBody,
-      ),
-      decline: ConfirmChoice(AppText.strings.commonNotNow),
-      accept: ConfirmChoice(AppText.strings.commonSaveAs),
-    );
-    if ((save ?? false) && mounted) {
-      await promptSaveProjectAs(context, session);
-    }
-  }
 }
 
 /// What the shell hangs on ONE open project, held so it can be taken off
@@ -2517,13 +2571,13 @@ final class _ProjectHooks {
   /// service decides WHETHER; the shell's one clock decides WHEN.
   final ProjectAutosaveService autosave;
 
-  /// PEN-12 #8: the never-saved autosave prompt fires once per project — a
-  /// declined prompt must not nag every tick.
-  bool unsavedAutosavePromptShown = false;
-
   /// Whether the vanished-file notice was said for the current
   /// disappearance — see `_warnIfProjectFileVanished`.
   bool toldProjectFileVanished = false;
+
+  /// The pictures the last save on the clock went without, told already —
+  /// see `_saveOnTheClock`.
+  Set<BrushFrameKey> toldLeftOutOnTheClock = const {};
 
   /// What came up while the project was behind another — said when it is
   /// on screen, in the order it came.
@@ -2593,5 +2647,5 @@ final class _ProjectHooks {
   }
 }
 
-/// R26 #43's four answers live in [UnsavedWorkChoice] now, shared with the
+/// R26 #43's answers live in [UnsavedWorkChoice] now, shared with the
 // window's gate and a tab's close button.

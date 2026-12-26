@@ -5,6 +5,8 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 
+import '../helpers/dart_sources.dart';
+
 /// 🚨WHAT THE ENGINE REFUSES IS THROWN BY NAME ([GpuRefused]), wherever it
 /// is met: the app says a job its graphics device refused by that name
 /// alone (`EngineRefusals`, 🗣️gpu-canonical-store-Q14, 유저 2026-11-11:
@@ -57,6 +59,40 @@ void main() {
     }
     expect(TileRoomRefused('none'), isA<GpuRefused>());
     expect(TileRoomRefused('none'), isNot(isA<GpuReadFailed>()));
+  });
+
+  // ⚠️The engine's own words, by its source; as they come from it, `the_
+  // canvas_says_a_frame_the_engine_refused_test.dart` has them read.
+  test('a job past what a page holds is read as one, and a refusal of the job '
+      'itself apart from one of a device that is gone or a thing freed', () {
+    final refusals = [
+      for (final file in filesUnder(
+        'packages/gpu_engine/rust/src/kernels/composite',
+      ))
+        ...RegExp(
+          r'fail\(format!\("([^"]*a page holds[^"]*)"',
+        ).allMatches(file.readAsStringSync()).map((said) => said[1]!),
+    ];
+    expect(refusals, hasLength(2), reason: '⛔premise: the engine is read');
+    for (final said in refusals) {
+      expect(GpuRefused(said).ofMoreThanAPage, isTrue, reason: said);
+    }
+    for (final (words, more, itself) in [
+      (
+        'a body handed over unwaited failed: step 0 runs on 51983 tiles; '
+            'a page holds 32767',
+        true,
+        true,
+      ),
+      ('a row reads 9000 tiles at once; a page holds 2048', true, true),
+      ('no room', false, true),
+      ('the graphics device is gone', false, false),
+      ('a plan was asked after it was freed', false, false),
+    ]) {
+      final other = GpuRefused(words);
+      expect(other.ofMoreThanAPage, more, reason: words);
+      expect(other.ofTheJobItself, itself, reason: words);
+    }
   });
 
   test('a refusal met on the isolate a device opens on comes back as one', () {

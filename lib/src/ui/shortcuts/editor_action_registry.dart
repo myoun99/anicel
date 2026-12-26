@@ -418,9 +418,9 @@ const _addLayerLabel = 'New Layer';
 /// own list, so a kind added to the menu arrives in the shortcut list with
 /// it, and named by composition — 「레이어 추가: 애니메이션」 — out of two
 /// names the tables already hold.
-/// ⚠️Not [EditorActionIds.layerAdd]: that is the pill's `＋`, which adds the
-/// one kind the panel being worked in adds; a row here adds ITS kind, where
-/// the panel can.
+/// ⚠️Not [EditorActionIds.layerAdd]: that adds the one kind the panel being
+/// worked in adds by key (`ToolbarPanelContext.keyAddedKind`); a row here
+/// adds ITS kind, where the panel can.
 List<EditorActionDefinition> _addLayerKindActions() => [
   for (final kind in addLayerKinds)
     EditorActionDefinition.composed(
@@ -844,9 +844,9 @@ abstract final class EditorActionIds {
   static const timelinePushBlocks = 'timeline-push-blocks';
   static const timelinePullBlocks = 'timeline-pull-blocks';
 
-  /// The timeline bar's view actions (I-40): the zoom in and out of the panel
+  /// The frame panels' view actions (I-40): the zoom in and out of the panel
   /// being worked in — keys with no button since F-463 took the − and + off
-  /// — and the timeline's ⇄ X-sheet.
+  /// — and the timeline's ⇄ X-sheet, on its sill since I-228.
   static const timelineZoomIn = 'timeline-zoom-in';
   static const timelineZoomOut = 'timeline-zoom-out';
 
@@ -948,7 +948,7 @@ abstract final class EditorActionIds {
 
   /// Where the brush's values stand — the top strip, or the canvas's pill
   /// (I-34).
-  static const brushValuesOnStrip = 'window-brush-values-on-strip';
+  static const brushBar = 'window-brush-bar';
 
   /// Whether the tool strip holds its tools alone — no shortcut buttons
   /// (undo, redo, onion, solo …) above them (I-128).
@@ -2057,13 +2057,15 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [SingleActivator(LogicalKeyboardKey.keyI, shift: true)],
   ),
   // 🗣️I-63 ③ (유저 2026-10-03): 「프레임 추가랑 레이어 추가버튼도 단축키
-  // 기본값 등록하고싶음 … j말고 왼손쪽에 다른걸로 할당하고싶음」 — the
-  // layer pill's ＋ is a row now, beside Add Frame. 🗣️Its key is TVPaint's
-  // new animation layer, Ctrl+N (I-63-Q4, the answer above).
+  // 기본값 등록하고싶음 … j말고 왼손쪽에 다른걸로 할당하고싶음」 — adding a
+  // layer is a row now, beside Add Frame. 🗣️Its key is TVPaint's
+  // new animation layer, Ctrl+N (I-63-Q4, the answer above). It presses
+  // the row of the one kind it adds, in the list the layer pill's ＋ opens.
   const EditorActionDefinition(
     id: EditorActionIds.layerAdd,
     label: _addLayerLabel,
     shelf: ShortcutShelf.layerPill,
+    menuRow: true,
     defaultActivators: [
       SingleActivator(LogicalKeyboardKey.keyN, control: true),
     ],
@@ -2429,12 +2431,13 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [],
     menuRow: true,
   ),
-  // 🗣️I-34 (유저 2026-10-18): named for the place that is NOT the default
-  // — 「이름도 브러시 값을 상단띠로로 바꾸자. 기본이 알약이다라는걸
-  // 암묵적으로 표시하려고」.
+  // 🗣️the-brush-values-pill-stands-anywhere-Q1 (유저 2026-12-24): 「스크롤도
+  // 없앨수있게하듯이, 브러시바도 패널설정에서 없애게 가능하도록」. ↩️The row
+  // said where the bar stands, the strip or the canvas (I-34): a hand
+  // carries it there now.
   const EditorActionDefinition(
-    id: EditorActionIds.brushValuesOnStrip,
-    label: 'Brush values on the top strip',
+    id: EditorActionIds.brushBar,
+    label: 'Brush bar',
     shelf: ShortcutShelf.panels,
     defaultActivators: [],
     menuRow: true,

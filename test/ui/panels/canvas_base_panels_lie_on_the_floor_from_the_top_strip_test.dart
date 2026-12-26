@@ -1,3 +1,4 @@
+import '../../helpers/lifting_buttons.dart';
 import '../../helpers/screens_left_of_the_engine.dart';
 import 'dart:io';
 
@@ -19,7 +20,7 @@ import 'package:anicel/src/ui/panels/stopwatch_panel.dart';
 import 'package:anicel/src/ui/panels/workspace_layout_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
-import 'package:anicel/src/ui/widgets/strip_group_rule.dart';
+import 'package:anicel/src/ui/widgets/strip_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,6 +29,7 @@ import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/rail_group_button.dart';
 import '../../helpers/settings_flyout.dart' show tapPanelsDrawerRow;
 import '../../helpers/settle_async.dart';
+import '../../helpers/test_window.dart';
 
 /// 🗣️I-147 (유저 2026-10-30): 「캔버스베이스 패널들 … 상단띠 통해 배경에
 /// 깔수있게 하도록. 다만 캔버스패널이랑 메인뷰어패널은 지금처럼 배경고정.
@@ -48,20 +50,17 @@ void main() {
       EditorWorkspace.railGroupId(right: false, slot: slot);
 
   Future<void> pumpApp(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1100));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );
     await tester.pumpAndSettle();
   }
 
-  Finder band(String groupId) =>
-      find.byKey(ValueKey<String>('rail-group-band-$groupId'));
   Finder floorButton(String tabId) =>
       find.byKey(ValueKey<String>('top-strip-floor-$tabId'));
 
-  /// Lifts [groupId]'s button by its band and lets it go over [target],
+  /// Drags [groupId]'s button out and lets it go over [target],
   /// found once the lift has raised the strips' empty slots.
   Future<void> carry(
     WidgetTester tester,
@@ -69,7 +68,9 @@ void main() {
     Finder Function() target, {
     Offset nudge = const Offset(-30, 0),
   }) async {
-    final gesture = await tester.startGesture(tester.getCenter(band(groupId)));
+    final gesture = await tester.startGesture(
+      tester.getCenter(railGroupButton(groupId)),
+    );
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(nudge);
     await tester.pump();
@@ -82,66 +83,64 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the top strip draws a second rule after the canvas and the '
-      'main viewer, and nothing after it until a button is carried there '
-      '(Q3 c)', (tester) async {
+  /// The pill [button] stands in.
+  Finder pillOf(Finder button) =>
+      find.ancestor(of: button, matching: find.byType(StripPill));
+
+  testWidgets('the canvas and the main viewer stand in a pill of their own on '
+      'the top strip, the projects next after them until a button is carried '
+      'there (Q3 c)', (tester) async {
     await pumpApp(tester);
-    final viewer = tester.getRect(
-      floorButton(EditorWorkspace.mediaViewerTabId),
-    );
-    final ruleFinder = find.byType(StripGroupRule);
-    final rules = [
-      for (var i = 0; i < ruleFinder.evaluate().length; i += 1)
-        tester.getRect(ruleFinder.at(i)),
-    ].where((rect) => (rect.center.dy - viewer.center.dy).abs() < 20);
+    final floor = pillOf(floorButton(EditorWorkspace.canvasTabId));
     expect(
-      rules.where((rect) => rect.left >= viewer.right),
-      isNotEmpty,
-      reason: 'the rule after the floor\'s own two',
+      tester.element(floor),
+      same(
+        tester.element(pillOf(floorButton(EditorWorkspace.mediaViewerTabId))),
+      ),
+    );
+    final settings = pillOf(
+      find.byKey(const ValueKey<String>('top-strip-settings-button')),
+    );
+    final projects = pillOf(
+      find.byKey(const ValueKey<String>('project-tab-0')),
     );
     expect(
-      rules.where((rect) => rect.right <= tester.getRect(
-        floorButton(EditorWorkspace.canvasTabId),
-      ).left),
-      isNotEmpty,
-      reason: 'the rule after the settings stands as it stood',
+      tester.getRect(floor).left - tester.getRect(settings).right,
+      StripPill.gap,
+    );
+    expect(
+      tester.getRect(projects).left - tester.getRect(floor).right,
+      StripPill.gap,
+      reason: 'a window tall enough to keep undo beside the tools',
     );
     expect(railGroupButton(top(1)), findsNothing);
     expect(railGroupButton(sheets), findsOneWidget);
   });
 
-  testWidgets('every strip button that holds panels wears the tab\'s band '
-      'inside its own square — the button does not grow (Q1 a); the floor '
-      'switch and the tools wear none', (tester) async {
+  testWidgets('every strip button that holds panels is dragged by the whole '
+      'of itself; the floor switch and the tools move nothing', (
+    tester,
+  ) async {
     await pumpApp(tester);
     for (final groupId in [
       EditorWorkspace.leftGroupId,
-      // The colour group's button is the swatch, and wears the band too.
+      // The colour group's button is the swatch, and is dragged too.
       EditorWorkspace.rightGroupId,
       sheets,
       media,
       onion,
     ]) {
       final button = tester.getRect(railGroupButton(groupId));
-      final grip = tester.getRect(band(groupId));
       expect(button.height, ToolsPanel.buttonExtent, reason: groupId);
-      expect(grip.top, button.top, reason: groupId);
-      expect(grip.left, button.left, reason: groupId);
-      expect(grip.right, button.right, reason: groupId);
-      expect(grip.bottom, lessThan(button.bottom), reason: groupId);
+      expect(
+        tester.getRect(liftIn(railGroupButton(groupId))),
+        button,
+        reason: groupId,
+      );
     }
-    expect(band(EditorWorkspace.centerGroupId), findsNothing);
+    expect(liftIn(floorButton(EditorWorkspace.canvasTabId)), findsNothing);
     expect(
-      find.descendant(
-        of: floorButton(EditorWorkspace.canvasTabId),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget.key is ValueKey<String> &&
-              (widget.key! as ValueKey<String>).value.startsWith(
-                'rail-group-band-',
-              ),
-        ),
-      ),
+      liftIn(find.byKey(const ValueKey<String>('tool-brush-button'))),
       findsNothing,
     );
   });
@@ -162,16 +161,21 @@ void main() {
     // 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」 — the stopwatch, no
     // canvas-base panel, stays on the sheets' side button, alone.
     expect(railGroupButton(sheets), findsOneWidget);
-    // The rule's margin stands before them, as on its other side.
-    final first = tester.getRect(railGroupButton(top(1)));
-    final ruleFinder = find.byType(StripGroupRule);
-    final rule = [
-      for (var i = 0; i < ruleFinder.evaluate().length; i += 1)
-        tester.getRect(ruleFinder.at(i)),
-    ].where((rect) => rect.right <= first.left).reduce(
-      (a, b) => a.right > b.right ? a : b,
+    // In one pill, the next after the floor's own two — what tells what may
+    // be moved from what may not (🗣️I-147: 「고정패널이랑 변동이랑
+    // 구분하기위해」).
+    final carried = pillOf(railGroupButton(top(1)));
+    expect(
+      tester.element(carried),
+      same(tester.element(pillOf(railGroupButton(top(3))))),
     );
-    expect(first.left - rule.right, StripGroupRule.margin);
+    expect(
+      tester.getRect(carried).left -
+          tester
+              .getRect(pillOf(floorButton(EditorWorkspace.canvasTabId)))
+              .right,
+      StripPill.gap,
+    );
     expect(find.byType(TimesheetTabHost), findsOneWidget);
     expect(mainCanvasPanel(), findsNothing);
     // The timesheet lies on the floor: the whole room the floor has.
@@ -353,8 +357,8 @@ void main() {
       standsOn(host);
     }
 
-    await tapPanelsDrawerRow(tester, 'menu-window-brush-values-on-strip');
-    expect(pill, findsNothing, reason: 'the strip holds them');
+    await tapPanelsDrawerRow(tester, 'menu-window-brush-bar');
+    expect(pill, findsNothing, reason: 'put away');
   });
 
   testWidgets('a button holding a panel that is no canvas-base panel finds no '
@@ -362,7 +366,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    final gesture = await tester.startGesture(tester.getCenter(band(media)));
+    final gesture = await tester.startGesture(tester.getCenter(railGroupButton(media)));
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(-30, 0));
     await tester.pump();
@@ -399,7 +403,7 @@ void main() {
     expect(railGroupButton(top(3)), findsNothing);
     expect(find.byType(CutEnvelopeTabHost), findsOneWidget);
     expect(
-      find.byKey(const ValueKey<String>('panel-grip-envelope')),
+      panelTabToLift('envelope'),
       findsOneWidget,
       reason: 'a tab of the onion\'s group now',
     );
@@ -439,7 +443,7 @@ void main() {
       await tester.tap(railGroupButton(sheets));
       await tester.pumpAndSettle();
     }
-    final sheet = find.byKey(const ValueKey<String>('panel-grip-timesheet'));
+    final sheet = panelTabToLift('timesheet');
     final gesture = await tester.startGesture(tester.getCenter(sheet));
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(-30, 0));
@@ -481,7 +485,7 @@ void main() {
       'onto no top strip button — a top button is one panel (Q2 a)', (
     tester,
   ) async {
-    final conteTab = find.byKey(const ValueKey<String>('panel-grip-conte'));
+    final conteTab = panelTabToLift('conte');
     await pumpApp(tester);
     await carry(tester, sheets, () => railGroupButton(top(1)));
     // Back to the sheets' own button beside the drawing, but the timesheet.
@@ -586,8 +590,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1100));
     await open();
     await carry(tester, sheets, () => railGroupButton(top(1)));
     await tester.tap(railGroupButton(top(2)));
@@ -610,15 +613,5 @@ void main() {
     expect(railGroupButton(top(3)), findsOneWidget);
     expect(find.byType(ConteTabHost), findsOneWidget);
     expect(mainCanvasPanel(), findsNothing);
-  });
-
-  testWidgets('a press on the band that does not move is the button\'s own', (
-    tester,
-  ) async {
-    await pumpApp(tester);
-    expect(find.byType(MediaPoolPanel), findsNothing);
-    await tester.tapAt(tester.getCenter(band(media)));
-    await tester.pumpAndSettle();
-    expect(find.byType(MediaPoolPanel), findsOneWidget);
   });
 }

@@ -12,10 +12,45 @@ import '../../models/mask_outline.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../../models/project_frame_rate.dart';
 import '../../models/timeline_exposure.dart';
-import '../glow.dart' show Glow, GlowOperation;
+import '../composite_effect_paint.dart' show GaussianBlur;
+import '../effect_operation.dart';
+import '../glow.dart' show Glow;
 import '../guide_geometry.dart' show GuideTransform;
 import '../mask_cut.dart';
 import 'ae_script.dart';
+
+/// After Effects' own name of each kind whose parameters are its, in its
+/// order and as they are ([_AeKin.inOrder]).
+const _inAeOrder = <EffectKind, String>{
+  EffectKind.colorBalance: 'ADBE Color Balance 2',
+  EffectKind.colorBalanceHls: 'ADBE Color Balance (HLS)',
+  EffectKind.gammaPedestalGain: 'ADBE Gamma/Pedestal/Gain2',
+  EffectKind.changeColor: 'ADBE Change Color',
+  EffectKind.channelMixer: 'ADBE CHANNEL MIXER',
+  EffectKind.sharpen: 'ADBE Sharpen',
+  EffectKind.colorEmboss: 'ADBE Color Emboss',
+  EffectKind.emboss: 'ADBE Emboss',
+  EffectKind.minimax: 'ADBE Minimax',
+  EffectKind.mosaic: 'ADBE Mosaic',
+  EffectKind.opticsCompensation: 'ADBE Optics Compensation',
+  EffectKind.spherize: 'ADBE Spherize',
+  EffectKind.twirl: 'ADBE Twirl',
+  EffectKind.blackAndWhite: 'ADBE Black&White',
+  EffectKind.vibrance: 'ADBE Vibrance',
+  EffectKind.shiftChannels: 'ADBE Shift Channels',
+  EffectKind.posterize: 'ADBE Posterize',
+  EffectKind.leaveColor: 'ADBE Leave Color',
+  EffectKind.tint: 'ADBE Tint',
+  // Its throws are After Effects' own: as far and as even, each pixel
+  // another number.
+  EffectKind.noise: 'ADBE Noise2',
+  EffectKind.linearWipe: 'ADBE Linear Wipe',
+  EffectKind.radialWipe: 'ADBE Radial Wipe',
+  EffectKind.venetianBlinds: 'ADBE Venetian Blinds',
+  EffectKind.irisWipe: 'ADBE IRIS_WIPE',
+  EffectKind.tritone: 'ADBE Tritone',
+  EffectKind.lumaKey: 'ADBE Luma Key',
+};
 
 /// [effect] as the After Effects effect nearest it, over [comp] on [paper] —
 /// null for a kind After Effects has none of: a cel number, a plugin's.
@@ -29,8 +64,12 @@ import 'ae_script.dart';
 ///   half: AE adds Brightness to 0…255 where the app adds 2.55 of it, and
 ///   AE's positive Contrast steepens by 100 / (100 − c) where the app's does
 ///   by (100 + c) / 100 (its negative is the app's). AE stops at ±150.
-/// - A Gaussian's sigma is [aeBlurrinessPerBlurriness] of AE's Blurriness
-///   to the app's (`blurSigmaPerRadius`).
+/// - A Gaussian is AE's Fast Box Blur, [aeBoxesPerGaussian] boxes as wide as
+///   it is ([aeBoxRadiusOf]). ↩️AE's own Gaussian (ADBE Gaussian Blur 2, at
+///   1.17 of the app's Blurriness) mixes colours as light — where two meet
+///   it comes out up to 68 of 255 off the app's, whatever the project's
+///   colour settings, and it has no setting for it (After Effects 2027,
+///   2026-12-26, card a-gaussian-leaves-for-after-effects-mixed-as-light).
 /// - Directional Blur is a tent in AE, a box in the app: lengths matched by
 ///   how wide an edge goes from a quarter to three quarters
 ///   ([aeBlurLengthPerBlurLength]).
@@ -63,44 +102,36 @@ AeEffect? aeEffectOf(
 }) {
   final (:frames, :rate) = comp;
   final kin = _AeKin(effect, frames: frames, paper: paper, blocks: blocks);
+  if (_inAeOrder[effect.kind] case final name?) {
+    return kin.inOrder(name);
+  }
   return switch (effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
     EffectKind.levels => kin.levels(),
-    EffectKind.colorBalance => kin.inOrder('ADBE Color Balance 2'),
-    EffectKind.colorBalanceHls => kin.inOrder('ADBE Color Balance (HLS)'),
     EffectKind.exposure => kin.exposure(),
-    EffectKind.gammaPedestalGain => kin.inOrder('ADBE Gamma/Pedestal/Gain2'),
     EffectKind.invert => kin.invert(),
-    EffectKind.changeColor => kin.inOrder('ADBE Change Color'),
-    EffectKind.channelMixer => kin.inOrder('ADBE CHANNEL MIXER'),
-    EffectKind.sharpen => kin.inOrder('ADBE Sharpen'),
-    EffectKind.colorEmboss => kin.inOrder('ADBE Color Emboss'),
-    EffectKind.emboss => kin.inOrder('ADBE Emboss'),
     EffectKind.findEdges => kin.findEdges(),
-    EffectKind.minimax => kin.inOrder('ADBE Minimax'),
-    EffectKind.mosaic => kin.inOrder('ADBE Mosaic'),
     EffectKind.bulge => kin.bulge(),
-    EffectKind.opticsCompensation => kin.inOrder('ADBE Optics Compensation'),
     EffectKind.ripple => kin.ripple(rate),
     EffectKind.waveWarp => kin.waveWarp(rate),
-    EffectKind.spherize => kin.inOrder('ADBE Spherize'),
-    EffectKind.twirl => kin.inOrder('ADBE Twirl'),
-    EffectKind.blackAndWhite => kin.inOrder('ADBE Black&White'),
     EffectKind.photoFilter => kin.photoFilter(),
-    EffectKind.vibrance => kin.inOrder('ADBE Vibrance'),
-    EffectKind.shiftChannels => kin.inOrder('ADBE Shift Channels'),
-    EffectKind.posterize => kin.inOrder('ADBE Posterize'),
     EffectKind.threshold => kin.threshold(),
     EffectKind.changeToColor => kin.changeToColor(),
-    EffectKind.leaveColor => kin.inOrder('ADBE Leave Color'),
-    EffectKind.tint => kin.inOrder('ADBE Tint'),
     EffectKind.fill => kin.fill(),
     EffectKind.gradientRamp => kin.gradientRamp(),
-    // Its throws are After Effects' own: as far and as even, each pixel
-    // another number.
-    EffectKind.noise => kin.inOrder('ADBE Noise2'),
+    EffectKind.checkerboard => kin.checkerboard(),
+    EffectKind.grid => kin.grid(),
+    EffectKind.circle => kin.circle(),
+    EffectKind.fourColorGradient => kin.fourColorGradient(),
+    EffectKind.cornerPin => kin.cornerPin(),
+    EffectKind.magnify => kin.magnify(),
+    EffectKind.mirror => kin.mirror(),
+    EffectKind.offset => kin.offset(),
+    EffectKind.polarCoordinates => kin.polarCoordinates(),
+    EffectKind.motionTile => kin.motionTile(),
     EffectKind.simpleChoker => kin.simpleChoker(),
+    EffectKind.unmult => kin.unmult(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.fastBoxBlur => kin.fastBoxBlur(),
     EffectKind.directionalBlur => kin.directionalBlur(),
@@ -109,15 +140,9 @@ AeEffect? aeEffectOf(
     EffectKind.dropShadow => kin.dropShadow(),
     EffectKind.glow => kin.glow(),
     EffectKind.colorKey => kin.linearColorKey(),
-    // After Effects' masks are its layer's own, no effect of it: [aeMaskOf].
-    EffectKind.mask ||
-    EffectKind.celNumber ||
-    EffectKind.layerColor ||
-    EffectKind.plugin ||
-    EffectKind.equalizer ||
-    EffectKind.compressor ||
-    EffectKind.noiseRemoval ||
-    EffectKind.unread => null,
+    // None that After Effects has — a mask is its layer's own there
+    // ([aeMaskOf]).
+    _ => null,
   };
 }
 
@@ -186,9 +211,46 @@ List<double> _aeColor(int argb) => [
   1,
 ];
 
-/// After Effects' Gaussian Blurriness for the app's: AE's sigma is 0.284
-/// of its Blurriness (10, 30, 60 and 100 alike), the app's a third.
-const double aeBlurrinessPerBlurriness = 1.17;
+/// How many boxes a Gaussian is in After Effects ([aeBoxRadiusOf]): an edge
+/// through four is at most 1.6 of 255 off the app's own from a Blurriness of
+/// 8 up, and through AE's usual three 2.1; more than four have a radius too
+/// short to drag.
+const int aeBoxesPerGaussian = 4;
+
+/// The Blur Radius of After Effects' Fast Box Blur whose
+/// [aeBoxesPerGaussian] boxes spread a pixel as far as the app's Gaussian of
+/// [blurriness] does.
+///
+/// A box goes 2·radius + 1 pixels, what the radius runs on past a pixel
+/// taken of the next one out (`BoxBlur`), so how far it spreads (its
+/// variance) is n(n + 1) / 3 at a whole radius n and in between what the
+/// share of the next pixel makes it.
+double aeBoxRadiusOf(double blurriness) {
+  if (blurriness <= 0) {
+    return 0;
+  }
+  final blur = GaussianBlur(
+    across: blurriness,
+    down: blurriness,
+    edge: BlurEdge.black,
+  );
+  var weight = blur.weighs(0);
+  var spread = 0.0;
+  for (var far = 1; far <= blur.wholeReach.$1; far += 1) {
+    weight += 2 * blur.weighs(far);
+    spread += 2 * blur.weighs(far) * far * far;
+  }
+  final each = spread / weight / aeBoxesPerGaussian;
+  var whole = 0;
+  while ((whole + 1) * (whole + 2) / 3 <= each) {
+    whole += 1;
+  }
+  final next = whole + 1;
+  return whole +
+      (2 * whole + 1) *
+          (each - whole * next / 3) /
+          (2 * (next * next - each));
+}
 
 /// After Effects' Directional Blur length for the app's: an edge a quarter
 /// to three quarters across 0.54 of AE's length, half of the app's.
@@ -251,8 +313,6 @@ class _AeKin {
         '${4 + channel.index * 7 + at}'.padLeft(4, '0'): value,
   });
 
-
-
   /// AE's Channel counts the lines between its menu's groups: one after its
   /// fourth word and one after every four from there.
   AeEffect invert() => _ae('ADBE Invert', {
@@ -262,7 +322,6 @@ class _AeKin {
     }),
     '0002': _same('invertBlend'),
   });
-
 
   /// AE's Filter counts the line before its last word, Custom.
   AeEffect photoFilter() => _ae('ADBE PhotoFilterPS', {
@@ -294,7 +353,6 @@ class _AeKin {
     '0022': _flag('bypassLinearLight'),
   });
 
-
   /// Its tolerances are 0…2 to a script, whole at 2, and its softness 0…1.
   AeEffect changeToColor() => _ae('ADBE Change To Color', {
     '0001': _color('changeFrom'),
@@ -307,7 +365,6 @@ class _AeKin {
     '0008': _number((at) => at.parameter('changeSoftness') / 100),
     '0009': _flag('viewCorrectionMatte'),
   });
-
 
   AeEffect fill() => _ae('ADBE Fill', {
     '0002': _color('fillColor'),
@@ -324,16 +381,95 @@ class _AeKin {
     '0007': _number((at) => at.parameter('rampBlend') / 100),
   });
 
+  /// Its properties at 6 and 9 are the two marks of its Feather's group.
+  AeEffect checkerboard() => _ae('ADBE Checkerboard', {
+    ..._squares(),
+    '0007': _same('patternFeatherWidth'),
+    '0008': _same('patternFeatherHeight'),
+    ..._laid(10),
+  });
+
+  /// Its properties at 7 and 10 are the two marks of its Feather's group.
+  AeEffect grid() => _ae('ADBE Grid', {
+    ..._squares(),
+    '0006': _same('gridBorder'),
+    '0008': _same('patternFeatherWidth'),
+    '0009': _same('patternFeatherHeight'),
+    '0011': _flag('gridInverted'),
+    ..._laid(12),
+  });
+
+  /// Its properties at 5 and 8 are the two marks of its Feather's group, and
+  /// its one slider is what its Edge says.
+  AeEffect circle() => _ae('ADBE Circle', {
+    '0001': _point('circleCenter'),
+    '0002': _same('circleRadius'),
+    '0003': _menu('circleEdge'),
+    '0004': _number(
+      (at) => at.parameter(
+        at.parameter('circleEdge') == 1 ? 'circleEdgeRadius' : 'circleThickness',
+      ),
+    ),
+    '0006': _same('circleFeatherOuter'),
+    '0007': _same('circleFeatherInner'),
+    '0009': _flag('circleInverted'),
+    ..._laid(10),
+  });
+
+  AeEffect fourColorGradient() => _ae('ADBE 4ColorGradient', {
+    for (var one = 1; one <= 4; one += 1) ...{
+      '${2 * one - 1}'.padLeft(4, '0'): _point('fourPoint$one'),
+      '${2 * one}'.padLeft(4, '0'): _color('fourColor$one'),
+    },
+    '0009': _same('fourBlend'),
+    '0010': _same('fourJitter'),
+    '0013': _same('patternOpacity'),
+    '0014': _number(
+      (at) => EffectOperation.of(at, 'patternBlend').inFourColors.toDouble(),
+    ),
+  });
+
+  /// Where the squares of a pattern stand and how wide they are.
+  Map<String, AeChannel> _squares() => {
+    '0001': _point('patternAnchor'),
+    '0002': _menu('patternSizeFrom'),
+    '0003': _point('patternCorner'),
+    '0004': _same('patternWidth'),
+    '0005': _same('patternHeight'),
+  };
+
+  /// A pattern's colour, its opacity and its blend, its properties from
+  /// [first].
+  Map<String, AeChannel> _laid(int first) => {
+    '$first'.padLeft(4, '0'): _color('patternColor'),
+    '${first + 1}'.padLeft(4, '0'): _same('patternOpacity'),
+    '${first + 2}'.padLeft(4, '0'): _number(
+      (at) => EffectOperation.of(at, 'patternBlend').inPattern.toDouble(),
+    ),
+  };
 
   AeEffect simpleChoker() =>
       _ae('ADBE Simple Choker', {'0002': _same('chokeMatte')});
 
-  AeEffect gaussianBlur() => _ae('ADBE Gaussian Blur 2', {
-    '0001': _number(
-      (at) => at.parameter('blurriness') * aeBlurrinessPerBlurriness,
+  /// Its one level is that of the background it lifts off.
+  AeEffect unmult() => _ae('ADBE Unmult', {
+    '0030': _menu('unmultGround'),
+    '0031': _number(
+      (at) =>
+          at.parameter(
+            at.parameter('unmultGround') == 1 ? 'unmultWhite' : 'unmultBlack',
+          ) /
+          255,
     ),
-    '0002': _menu('blurDimensions'),
-    '0003': _repeatEdgePixels(),
+    '0032': _byte('unmultSoftness'),
+    '0033': _flag('unmultLifts'),
+  });
+
+  AeEffect gaussianBlur() => _ae('ADBE Box Blur2', {
+    '0001': _number((at) => aeBoxRadiusOf(at.parameter('blurriness'))),
+    '0002': _number((_) => aeBoxesPerGaussian.toDouble()),
+    '0003': _menu('blurDimensions'),
+    '0004': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
 
   AeEffect bulge() => _ae('ADBE Bulge', {
@@ -343,6 +479,52 @@ class _AeKin {
     '0004': _same('bulgeHeight'),
     '0005': _same('taperRadius'),
     '0007': _flag('pinAllEdges'),
+  });
+
+  AeEffect cornerPin() => _ae('ADBE Corner Pin', {
+    '0001': _point('pinUpperLeft'),
+    '0002': _point('pinUpperRight'),
+    '0003': _point('pinLowerLeft'),
+    '0004': _point('pinLowerRight'),
+  });
+
+  AeEffect magnify() => _ae('ADBE Magnify', {
+    '0010': _menu('magnifyShape'),
+    '0001': _point('magnifyCenter'),
+    '0003': _same('magnification'),
+    '0011': _menu('magnifyLink'),
+    '0002': _same('magnifySize'),
+    '0004': _same('magnifyFeather'),
+    '0005': _same('magnifyOpacity'),
+    '0012': _number(
+      (at) => EffectOperation.of(at, 'magnifyBlend').inFourColors.toDouble(),
+    ),
+  });
+
+  AeEffect mirror() => _ae('ADBE Mirror', {
+    '0001': _point('mirrorCenter'),
+    '0002': _same('mirrorAngle'),
+  });
+
+  AeEffect offset() => _ae('ADBE Offset', {
+    '0001': _point('shiftCenterTo'),
+    '0002': _number((at) => at.parameter('offsetBlend') / 100),
+  });
+
+  AeEffect polarCoordinates() => _ae('ADBE Polar Coordinates', {
+    '0001': _number((at) => at.parameter('polarInterpolation') / 100),
+    '0002': _menu('polarConversion'),
+  });
+
+  AeEffect motionTile() => _ae('ADBE Tile', {
+    '0001': _point('tileCenter'),
+    '0002': _same('tileWidth'),
+    '0003': _same('tileHeight'),
+    '0004': _same('tileOutputWidth'),
+    '0005': _same('tileOutputHeight'),
+    '0006': _flag('tileMirrors'),
+    '0007': _same('tilePhase'),
+    '0008': _flag('tilePhaseAcross'),
   });
 
   /// ⛔Its speed told as none: left to After Effects' own first value it runs
@@ -430,7 +612,9 @@ class _AeKin {
     '0003': _same('glowRadius'),
     '0004': _same('glowIntensity'),
     '0005': _menu('compositeOriginal'),
-    '0006': _number((at) => GlowOperation.of(at).inAfterEffects.toDouble()),
+    '0006': _number(
+      (at) => EffectOperation.of(at, 'glowOperation').inGlow.toDouble(),
+    ),
     '0007': _number((at) => Glow.isInTwoColours(at) ? 2 : 1),
     '0008': _menu('colorLooping'),
     '0009': _same('colorLoops'),

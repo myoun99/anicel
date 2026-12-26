@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -11,8 +10,11 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
+import 'package:anicel/src/native/app_gpu_engine.dart' show appGpuEngine;
 import 'package:anicel/src/native/beneath_the_window.dart';
 import 'package:anicel/src/native/screen_texture.dart';
+import 'package:anicel/src/services/persistence/versioned_settings_file.dart'
+    show removeVersionedSettings;
 import 'package:anicel/src/ui/brush/brush_hand_settings_store.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
@@ -49,6 +51,12 @@ class AppOnTheGlass {
   /// How many of them were put up beneath the window.
   int putBeneath = 0;
 
+  /// How often the engine sent work to the GPU for each of those, since the
+  /// one before was read: its own read, which takes along what is not sent
+  /// yet, is the last.
+  final List<int> submitsOfEach = [];
+  int _submitted = 0;
+
   /// The picture beneath the window as it is, where it is and how wide —
   /// null till one is seen there.
   ({Uint8List pixels, PlaceBeneath place, int width})? beneathNow;
@@ -73,19 +81,28 @@ class AppOnTheGlass {
     bool forAPhoto = false,
   }) async {
     // What a hand took up before, each brush remembers.
-    final hand = File(
-      BrushHandSettingsStore.defaultBrushHandSettingsFilePath(),
+    await tester.runAsync(
+      () => removeVersionedSettings(
+        BrushHandSettingsStore.defaultBrushHandSettingsFilePath(),
+      ),
     );
-    if (hand.existsSync()) {
-      hand.deleteSync();
-    }
+    // The screen beneath is kept past an app: one opened before is not this
+    // one's.
+    BeneathTheWindow.debugForget();
     late final AppOnTheGlass app;
     BeneathTheWindow.debugOpen = (_) => (
       // Marked, it is looked at by the engine alone, and no ink is on it yet.
-      show: (picture, place, {required marked}) => marked
-          ? null
-          : app._shownBeneath(picture.read(), place, picture.width),
-      reads: (_, _, _) => Future.value(true),
+      show: (picture, place, {required marked}) {
+        if (marked) {
+          return;
+        }
+        final pixels = picture.read();
+        final sent = _submits();
+        app.submitsOfEach.add(sent - app._submitted);
+        app._submitted = sent;
+        app._shownBeneath(pixels, place, picture.width);
+      },
+      reads: (_, _) => Future.value(true),
       look: () => Future.value(true),
       free: () {},
     );
@@ -137,13 +154,18 @@ class AppOnTheGlass {
     return app;
   }
 
+  /// How often the app's engine has sent work to the GPU, all of it read back.
+  static int _submits() {
+    final told = appGpuEngine.unfinishedSubmits.trim().split('\n').last;
+    return int.parse(RegExp(r'submit #(\d+) ').firstMatch(told)!.group(1)!);
+  }
+
   static final _window = GlobalKey();
 
   /// The window as the compositor puts it together: what the app draws, and
-  /// through what of it is seen through, the picture beneath it on its
-  /// floor — as the engine lays one there (rust/src/platform/under.rs,
-  /// `what_a_picture_shows_through_is_the_floor_it_lies_on`) — and which of
-  /// its pixels Flutter drew half clear over that picture.
+  /// through what of it is seen through, the picture beneath it, through
+  /// which nothing is — and which of its pixels Flutter drew half clear over
+  /// that picture.
   Future<({Shot shot, Set<int> halfClear})> photo() async {
     final app = await shotOfBox(
       tester,
@@ -171,28 +193,14 @@ class AppOnTheGlass {
       if (through < 255) {
         halfClear.add(at ~/ 4);
       }
-      final floor = _colourOf(place.floor, x, y);
+      expect(pixels[under + 3], 255, reason: 'black is seen there else');
       for (var channel = 0; channel < 4; channel += 1) {
-        final laid =
-            pixels[under + channel] +
-            (floor >> channel * 8 & 0xFF) * (255 - pixels[under + 3]) / 255;
         photo[at + channel] =
-            (photo[at + channel] + laid * through / 255).round();
+            (photo[at + channel] + pixels[under + channel] * through / 255)
+                .round();
       }
     }
     return (shot: (rgba: photo, width: app.width), halfClear: halfClear);
-  }
-
-  /// What [paint] lays on the texel ([x], [y]), `A<<24 | B<<16 | G<<8 | R`.
-  static int _colourOf(GpuQuadPaint paint, int x, int y) {
-    final cell = paint.cell;
-    if (cell == null) {
-      return paint.light;
-    }
-    final (left, top) = paint.origin;
-    final column = ((x + 0.5 - left) / cell).floor();
-    final row = ((y + 0.5 - top) / cell).floor();
-    return (column + row).isEven ? paint.light : paint.dark;
   }
 
   BrushToolState get tool => _workspace.brushTool!.value;

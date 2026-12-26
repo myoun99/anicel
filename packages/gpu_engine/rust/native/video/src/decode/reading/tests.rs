@@ -139,9 +139,9 @@ fn standing(paint: u8) -> (Step, mpsc::Sender<()>) {
     (Step::Stand(wait, paint), go)
 }
 
-/// Frame 3, already positioned, inside the movie.
+/// Frame 3, already positioned.
 fn frame_3() -> Wanted {
-    Wanted { index: 3, reposition: false, inside: true }
+    Wanted { index: 3, reposition: false }
 }
 
 /// The reopen of a test that must not reopen.
@@ -170,7 +170,7 @@ fn an_answer_is_copied_out_and_the_thread_is_kept() {
     let (reading, probe) = reading_of(vec![Step::Paint(7), Step::Paint(9)]);
     let mut reading = Some(reading);
     let mut out = [0u8; 8];
-    let moved = Wanted { index: 3, reposition: true, inside: true };
+    let moved = Wanted { index: 3, reposition: true };
     read(&mut reading, &moved, &mut out, PATIENT, no_reopen).expect("answered");
     assert_eq!(out, [7; 8]);
     read(&mut reading, &frame_3(), &mut out, PATIENT, no_reopen).expect("answered");
@@ -224,16 +224,6 @@ fn the_end_said_inside_the_movie_is_asked_again_and_the_first_reader_closed() {
         assert_eq!(out, [4; 8]);
         assert!(first_probe.dropped(), "the reader that answered wrongly is closed, not left on its thread");
     });
-}
-
-#[test]
-fn the_end_said_past_the_movie_is_the_answer() {
-    let (reading, _) = reading_of(vec![Step::End]);
-    let mut reading = Some(reading);
-    let past = Wanted { index: 10, reposition: false, inside: false };
-    let ended = read(&mut reading, &past, &mut [0u8; 8], PATIENT, no_reopen);
-    assert_eq!(ended.map_err(String::from), Err(PAST_THE_END.to_string()));
-    assert!(reading.is_some(), "the reader stays: it told the truth");
 }
 
 #[test]
@@ -340,14 +330,14 @@ fn with_no_room_a_spare_is_resized_rather_than_one_more_kept() {
     assert_eq!(spares.len(), SPARES, "never more than {SPARES} kept");
 }
 
-/// Every backend's walk says it is alive after each picture it pulls: the
+/// Every backend's step says it is alive after each picture it pulls: the
 /// watch is on progress, and a backend that never said so would have each
 /// long walk — a far seek on a long GOP — called a stall and its movie
 /// stopped.
 ///
-/// ⚠️A scan of the source, not a run: each walk runs only on its own OS, and
-/// a build runs one of them. Its body is the text from `pub fn read(` to the
-/// method's closing brace.
+/// ⚠️A scan of the source, not a run: each steps only on its own OS, and a
+/// build runs one of them. Its body is the text from `fn step(` to the
+/// function's closing brace.
 #[test]
 fn every_backend_says_it_is_alive_inside_its_walk() {
     let backends = [
@@ -356,9 +346,9 @@ fn every_backend_says_it_is_alive_inside_its_walk() {
         ("android.rs", include_str!("../android.rs")),
     ];
     for (name, source) in backends {
-        let read = source.split("pub fn read(").nth(1).unwrap_or_else(|| panic!("{name} has a read"));
-        let body = &read[..read.find("\n    }").unwrap_or_else(|| panic!("{name}'s read ends"))];
-        let walk = body.find("for _ in 0..WALK").unwrap_or_else(|| panic!("{name}'s read walks"));
-        assert!(body[walk..].contains("alive();"), "{name}'s walk never says it is alive");
+        let step = source.split("\nfn step(").nth(1).unwrap_or_else(|| panic!("{name} has a step"));
+        let body = &step[..step.find("\n}").unwrap_or_else(|| panic!("{name}'s step ends"))];
+        assert!(body.contains("alive();"), "{name}'s step never says it is alive");
+        assert!(source.contains(".to(target, frame, WALK, || step("), "{name}'s read walks by the law");
     }
 }

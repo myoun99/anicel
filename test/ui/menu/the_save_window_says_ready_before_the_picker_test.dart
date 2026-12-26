@@ -96,7 +96,7 @@ void main() {
                 // ⛔The real writer cannot run here — see
                 // [ProjectArchiveWriter]. Marker bytes so the assertion
                 // below can tell the staged archive from an empty husk.
-                writeArchive: (path, report, _) async {
+                writeArchive: (path, report, _, _) async {
                   File(path).writeAsBytesSync(const [7, 7, 7, 7]);
                   report(1);
                   return (
@@ -213,7 +213,7 @@ void main() {
               onPressed: () => promptSaveProjectAs(
                 context,
                 session,
-                writeArchive: (path, report, say) async {
+                writeArchive: (path, report, say, _) async {
                   say(SaveStretch.media);
                   named.complete();
                   await letWriteEnd.future;
@@ -313,7 +313,7 @@ void main() {
               onPressed: () => promptSaveProjectAs(
                 context,
                 session,
-                writeArchive: (path, report, _) async {
+                writeArchive: (path, report, _, _) async {
                   File(path).writeAsBytesSync(const [7, 7, 7, 7]);
                   // What the real writer reports when a cel's only copy
                   // was in a file that has gone.

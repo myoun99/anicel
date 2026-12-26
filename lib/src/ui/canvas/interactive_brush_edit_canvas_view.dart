@@ -1,4 +1,4 @@
-import 'dart:async' show scheduleMicrotask, unawaited;
+import 'dart:async' show Timer, scheduleMicrotask, unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
@@ -9,8 +9,10 @@ import 'package:flutter/scheduler.dart';
 
 import '../../core/laid_whole.dart';
 import '../../core/neighbour_pairs.dart';
+import '../../core/stroke_times.dart';
 import '../../models/bitmap_surface.dart';
-import '../../native/app_gpu_engine.dart' show StandsOnTheAppsEngine;
+import '../../native/app_gpu_engine.dart'
+    show StandsOnTheAppsEngine, appGpuEngineOpen;
 import '../../native/qa_pen_ledger.dart';
 import '../../services/input/modifier_keys.dart';
 import '../../services/input/pen_path.dart';
@@ -19,6 +21,7 @@ import '../../services/input/pen_pose.dart';
 import '../../services/input/pen_readings.dart';
 import '../../services/input/pen_sidecars.dart';
 import '../debug/input_inspector.dart';
+import '../debug/measurement_mode.dart';
 import '../debug/pen_into_the_line.dart';
 import '../debug/stroke_steps.dart';
 import '../brush/brush_tool_state.dart' show CanvasTool;
@@ -54,6 +57,7 @@ import '../../models/drawing_guide.dart';
 import '../../services/guide_geometry.dart';
 import '../../services/guide_stroke_input.dart';
 import '../../services/bezier_laying.dart';
+import '../../services/stroke_bends.dart';
 import '../../services/stroke_opening_arc.dart';
 import '../../services/stroke_post_correction.dart';
 import '../../services/stroke_stabilizer.dart';
@@ -637,9 +641,6 @@ class _InteractiveBrushEditCanvasViewState
   /// laid again rolls its scatter and jitter as it first did.
   int _strokeDice = 0;
 
-  /// A frame is asked for the stabilizer to keep closing on a resting pen.
-  bool _steadyingFrameAsked = false;
-
   /// The active stroke's lock — a snapping perspective's ray, or the eight
   /// ways while Shift is held (I-61): created at pointer-down, and fed
   /// AFTER the stabilizer — smoothing a snapped line would bend the
@@ -712,7 +713,7 @@ class _InteractiveBrushEditCanvasViewState
   /// law and its measure are) and a dragged shape's ([_BrushEditShapeShow])
   /// alike.
   bool _heldForTheFramesDrawn(void Function() again) {
-    final drawn = _picturesUp?.beingDrawn;
+    final drawn = _picturesUp?.aStepWaitsFor;
     if (drawn == null) {
       return false;
     }

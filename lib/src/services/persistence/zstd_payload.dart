@@ -31,7 +31,8 @@ R readZstdPayload<R>(
 /// is available"; the engine's compressor ships with the app now, so a
 /// frame it cannot read is a frame that does not decode.
 TakenBytes takeZstdPayload(Uint8List bytes, String what) =>
-    QaCelCompressor.takeFrame(bytes) ??
-    (throw FormatException(
-      'This $what is a zstd frame that does not decode.',
-    ));
+    QaCelCompressor.takeFrame(bytes) ?? (throw zstdThatDoesNotDecode(what));
+
+/// What a reader of [what] says of one that is no frame the engine reads.
+FormatException zstdThatDoesNotDecode(String what) =>
+    FormatException('This $what is a zstd frame that does not decode.');

@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../input/press_strip.dart';
 import '../theme/app_theme.dart';
+import '../timeline/axis_turn.dart' show alongBox;
 import '../widgets/live_sheet.dart';
 import '../widgets/still_raster.dart';
 import '../widgets/superellipse_clip.dart';
@@ -27,10 +27,12 @@ import '../widgets/superellipse_clip.dart';
 /// under it moves (Impeller keeps no raster cache) — and with the framing
 /// out from under the pill (`pillBandIn`) nothing framed lies under it.
 ///
-/// The ring is not decoration. What lies beside a capsule is the
-/// PASTEBOARD, a colour the user chooses, so no fill of ours can be
-/// relied on to contrast with it — the same reason the panbar lane has
-/// carried a hairline since the palette collapsed to three fills.
+/// 🚨IT WEARS NO LINE ROUND IT, NOR A SHADOW — it, a strip's pill, the
+/// region, a panel and a docked lane alike. 🗣️F-750 (유저 2026-12-26):
+/// 「테두리는 없음으로 가자. 평면적이고 깔끔/심플해서 좋네」, and of one that
+/// lies on its own colour: 「배경이랑 색 겹쳐서 시인성 떨어져도되」. ↩️A ring
+/// in the backdrop went round each, for the pasteboard beside it is a colour
+/// the user chooses and no fill of ours is sure to contrast with it.
 ///
 /// Each is a region of its own ([StillRaster]): the canvas under it may
 /// never come from an image, so its dock holds none, but a capsule is
@@ -72,6 +74,18 @@ class CanvasCapsule extends StatelessWidget {
   static const double barPillHeight = 28;
   static const double barPillEnd = 4;
 
+  /// How far a capsule floating on the canvas sits in from the window's
+  /// edge, and from the capsule beside it.
+  ///
+  /// ONE number for the pill, both panbars and the brush's bar (유저, R4 #5:
+  /// 그 패딩거리 다 통일되있는거 맞나? 통일하고, 지금보다 좀 더 가깝게). It
+  /// already was one number — the three land within half a pixel of each
+  /// other at every panel width, which is what `brush_canvas_panel_test`
+  /// pins — so the horizontal bar reading as further out was the capsule
+  /// around it being 14px tall against the pill's 52, not the gap. The gap
+  /// itself moved 8 → 6.
+  static const double margin = 6;
+
   final String keyValue;
   final Widget child;
   final double? width;
@@ -90,16 +104,22 @@ class CanvasCapsule extends StatelessWidget {
     // The corner follows the SHORT axis, the way every control's does. A
     // capsule with neither axis stated would ask for an infinite radius, so
     // the fallback is the app's smallest corner rather than a crash.
+    //
+    // 🗣️F-750 (유저 2026-12-25): a pill of bar buttons ends in half circles,
+    // as a strip's does (`StripPill`) — its buttons are circles. What holds
+    // bars and thumbs keeps the control's corner.
     final short = math.min(width ?? double.infinity, height ?? double.infinity);
-    final shape = short.isFinite
+    final shape = height == barPillHeight
+        ? AppShapes.container(barPillHeight / 2)
+        : short.isFinite
         ? AppShapes.control(short)
         : AppShapes.container(AppShapes.wellRadius);
     final held = SizedBox(width: width, height: height, child: child);
     return DecoratedBox(
       key: ValueKey<String>(keyValue),
-      decoration: SuperellipseFace(
+      decoration: ShapeDecoration(
         color: Theme.of(context).colorScheme.surface,
-        edge: shape.copyWith(side: BorderSide(color: AppColors.backdrop)),
+        shape: shape,
       ),
       child: StillRaster(
         debugLabel: 'capsule:$keyValue',
@@ -113,17 +133,20 @@ class CanvasCapsule extends StatelessWidget {
   }
 }
 
-/// A pill of bar controls lying on the canvas: [children] side by side in a
-/// [CanvasCapsule], as wide as they are — what a canvas verb wears
-/// (`CanvasTargetPill`), and the canvas's warning (`UnreadCelsPill`).
+/// A pill of bar controls lying on the canvas: [children] side by side along
+/// [axis] in a [CanvasCapsule], as long as they are — what a canvas verb
+/// wears (`CanvasTargetPill`), the canvas's warning (`UnreadCelsPill`), and
+/// the frame panels' shared verbs, stood up on a side edge (I-228).
 class CanvasBarPill extends StatelessWidget {
   const CanvasBarPill({
     super.key,
     required this.keyValue,
     required this.children,
+    this.axis = Axis.horizontal,
   });
 
   final String keyValue;
+  final Axis axis;
 
   /// Bar buttons (`AppIconButtonSize.bar`), the view pill's.
   final List<Widget> children;
@@ -131,16 +154,16 @@ class CanvasBarPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CanvasCapsule(
     keyValue: keyValue,
-    height: CanvasCapsule.barPillHeight,
-    child: PressStrip(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(width: CanvasCapsule.barPillEnd),
-          ...children,
-          const SizedBox(width: CanvasCapsule.barPillEnd),
-        ],
-      ),
+    width: axis == Axis.vertical ? CanvasCapsule.barPillHeight : null,
+    height: axis == Axis.horizontal ? CanvasCapsule.barPillHeight : null,
+    child: Flex(
+      direction: axis,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        alongBox(axis, CanvasCapsule.barPillEnd),
+        ...children,
+        alongBox(axis, CanvasCapsule.barPillEnd),
+      ],
     ),
   );
 }

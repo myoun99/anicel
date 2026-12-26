@@ -205,17 +205,25 @@ class CameraFrameBox extends StatelessWidget {
 }
 
 /// The camera view's dim: all of [size] outside [framePath], black at
-/// [dimOpacity].
+/// [dimOpacity], and nothing past [size].
+///
+/// 🚨THE FRAME TAKEN OUT OF [size], not the two laid even-odd: where the
+/// camera sees past the canvas, even-odd paints that too. The canvas cuts
+/// what it paints at its view, so only a file showed it — black over all a
+/// camera wider than the paper saw round it (card
+/// a-saved-picture-is-greyed-where-the-camera-sees-past-the-canvas,
+/// 검증/서피스 2026-12-26).
 void paintCameraDim(
   Canvas canvas,
   Size size,
   Path framePath,
   double dimOpacity,
 ) {
-  final dimPath = Path()
-    ..fillType = PathFillType.evenOdd
-    ..addRect(Offset.zero & size)
-    ..addPath(framePath, Offset.zero);
+  final dimPath = Path.combine(
+    PathOperation.difference,
+    Path()..addRect(Offset.zero & size),
+    framePath,
+  );
   canvas.drawPath(
     dimPath,
     Paint()..color = Colors.black.withValues(alpha: dimOpacity),

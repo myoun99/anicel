@@ -17,17 +17,21 @@ import '../core/stroke_by_the_span.dart';
 ///   the app's begins only once the tree two before it has been taken off
 ///   the pipeline: submitted (animator.cc:95-110, pipeline.h:183-207).
 /// - NOTHING SUBMITTED OF IT IS STILL TO BE READ: Flutter's word, the count
-///   of its paints submitted against the count its GPU has read ([unread]).
-///   Where Flutter tells nothing — an engine without 0007, and Windows',
-///   whose GL opens a texture's handle on the CPU
-///   (external_texture_d3d.cc:112-115) — none is: the frames alone answer.
+///   of its paints submitted against the count its GPU has read ([unread])
+///   — on Windows by the last frame that may read it ([submittedBy]), which
+///   a fence passes (patch 0015). Where Flutter tells nothing — a stock
+///   engine's — none is: the frames alone answer.
+///   And the system's compositor's, where it is handed the surface itself to
+///   show beneath the window (`GpuSurface.unreadBeneath`): one more who
+///   reads them, asked by the same count.
 ///
 /// THREE SURFACES, as Flutter's own way of showing a producer's images
 /// keeps three — the one shown and two more, with no fence of whether the
 /// GPU has read them (`ImageReaderSurfaceProducer`, FlutterRenderer.java:461,
 /// `MAX_DEQUEUED_IMAGES = 2`): the one shown, the one let go of last — two
 /// frames from free —, and one to draw on. ↩️Two, alternated, till
-/// 2026-11-24: the one let go of was drawn on at the next paint.
+/// 2026-11-24: the one let go of was drawn on at the next paint. More, once
+/// the compositor is handed them ([grow]).
 ///
 /// ⚠️A WAIT FOR THE GPU'S WORD HAS AN END ([readBoundMicros]): a device that
 /// never tells would hold the canvas still. Past it the surface is drawn on
@@ -47,17 +51,27 @@ import '../core/stroke_by_the_span.dart';
 /// would leave the screens unguarded till the app is opened again.
 final class ScreenTurns {
   ScreenTurns(
-    this.surfaces, {
+    int surfaces, {
     required int Function(int surface) unread,
     required int Function() micros,
     required this.counted,
   }) : assert(surfaces >= 2, 'one is shown while the next is drawn'),
        _unread = unread,
        _micros = micros,
-       _letGoAt = List.filled(surfaces, null),
-       _unreadSeen = List.filled(surfaces, 0);
+       _letGoAt = List.filled(surfaces, null, growable: true),
+       _unreadSeen = List.filled(surfaces, 0, growable: true);
 
-  final int surfaces;
+  /// How many there are to draw on by turns.
+  int get surfaces => _letGoAt.length;
+
+  /// [more] of them from here on, none in a tree yet.
+  void grow(int more) {
+    for (var n = 0; n < more; n += 1) {
+      _letGoAt.add(null);
+      _unreadSeen.add(0);
+    }
+  }
+
   final int Function(int surface) _unread;
   final int Function() _micros;
 
@@ -107,6 +121,12 @@ final class ScreenTurns {
   /// Whether a frame is waiting for a surface now.
   bool get waiting => _waitingSince != null;
 
+  /// Whether the frame turned back last ([take]) lacked a read alone: the
+  /// app's frames had freed a surface, and whoever reads it had not. One
+  /// surface more, and it would have been drawn.
+  bool get lacksARead => _lacksARead;
+  bool _lacksARead = false;
+
   /// The surface the next frame is drawn on, [frame] being the frames of
   /// the app's begun so far — or null: it waits, and is counted — each
   /// time it is turned back so, in the span of the newest stroke it fell
@@ -114,6 +134,7 @@ final class ScreenTurns {
   int? take(int frame) {
     _hear();
     final (:free, :unread) = _pick(frame);
+    _lacksARead = free == null && unread != null;
     final now = _micros();
     if (free != null) {
       return _took(free, now);
@@ -184,6 +205,13 @@ final class ScreenTurns {
     }
   }
 
+  /// The frame of the app's by whose beginning every tree that showed
+  /// [surface], let go of, had been submitted — null where it was in none.
+  int? submittedBy(int surface) => switch (_letGoAt[surface]) {
+    final at? => at + framesTillSubmitted,
+    null => null,
+  };
+
   /// Looks at what each surface has still to be read: where that fell, a
   /// read was heard — the word is not cut off.
   void _hear() {
@@ -244,6 +272,37 @@ final class ScreenTurns {
       }
     }
     return (free: free, unread: unread);
+  }
+}
+
+/// Which frame Flutter had drawn last as each of the app's newest frames
+/// began — by [ScreenTurns.submittedBy], the last that can read a surface
+/// let go of (`FluttersFrames.drawn`).
+///
+/// ⛔Not the one drawn last as the surface is asked for: it would be held
+/// for unread by a frame that shows another.
+final class DrawnAsFramesBegan {
+  /// How many of the app's frames are looked back on. My choice
+  /// (2026-12-23): a surface is drawn on again some two frames after it is
+  /// let go of, and one that rested longer is asked by the oldest kept,
+  /// drawn after its own and long read.
+  static const int kept = 8;
+
+  final List<int> _drawn = List.filled(kept, 0);
+  int _newest = 0;
+
+  /// The app's frame [frame] begins, [drawn] the last Flutter drew. Each is
+  /// told, in turn.
+  void began(int frame, int drawn) {
+    _newest = frame;
+    _drawn[frame % kept] = drawn;
+  }
+
+  /// The last Flutter had drawn as [frame] began — or as the oldest kept
+  /// did, where it began before that.
+  int by(int frame) {
+    final oldest = _newest - kept + 1;
+    return _drawn[(frame < oldest ? oldest : frame) % kept];
   }
 }
 

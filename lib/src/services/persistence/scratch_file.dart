@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/on_a_worker.dart';
-import 'worker_file_reads.dart' show ReadBlock;
+import '../../native/app_file.dart';
 
 /// Writing and reading one file in the app container's per-run room —
 /// the mechanism, with no opinion about WHICH room or what the bytes mean.
@@ -48,8 +48,8 @@ class ScratchFile {
     final partPath = '$path.part';
     try {
       File(path).parent.createSync(recursive: true);
-      final part = File(partPath)..writeAsBytesSync(bytes, flush: true);
-      part.renameSync(path);
+      AppFile.writeAsBytesSync(partPath, bytes, flush: true);
+      File(partPath).renameSync(path);
       debugWritten?.call(path);
       return path;
     } on Object {
@@ -60,13 +60,13 @@ class ScratchFile {
 
   /// [write] on a worker ([onAWorker]): [path], or null where the room
   /// refused. 🚨THE ROAD A WRITE TO THE ROOM TAKES FROM THE UI THREAD — a
-  /// park (`BrushFrameStore._storeCold`; `holdOnAhead` by
-  /// [writeReadOnAWorker]), what an edit holds
-  /// on (`BrushFrameStore._heldWrittenBehind`), an undo payload
-  /// (`VolatileScratchFiles.write`). [path] is named on this isolate, where
-  /// the room's names are counted. ⚠️Not where a kept cel's whole remake
-  /// runs here (`remakeKeptCel`'s two places, a decision of 11-14 each),
-  /// nor the tests' seed (`BrushFrameStore.restoreBaked`).
+  /// park (`BrushFrameStore._storeCold`), an undo payload
+  /// (`VolatileScratchFiles.write`); what an edit holds on is read and
+  /// written there in one (`ScratchCelFiles.bringOnAWorker`). [path] is
+  /// named on this isolate, where the room's names are counted. ⚠️Not where
+  /// a kept cel's whole remake runs here (`remakeKeptCel`'s two places, a
+  /// decision of 11-14 each), nor the tests' seed
+  /// (`BrushFrameStore.restoreBaked`).
   ///
   /// 🔬Card an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread
   /// (저장 2026-12-01, Surface, no window): a write here is a neighbour,
@@ -75,14 +75,6 @@ class ScratchFile {
   /// wherever an edit landed or the undo stack spilled.
   static Future<String?> writeOnAWorker(String path, Uint8List bytes) =>
       onAWorker(_writing(path, bytes));
-
-  /// [writeOnAWorker] of the bytes [read] holds, handed on as where they
-  /// lie ([ReadBlock]) — a list would cross as a copy the collector frees:
-  /// a kept cel's bytes held ahead of an edit
-  /// (`BrushFrameStore.holdOnAhead`). [read] is the caller's to give back
-  /// once this answers.
-  static Future<String?> writeReadOnAWorker(String path, ReadBlock read) =>
-      onAWorker(_writingRead(path, read));
 
   /// Told of each write THIS isolate makes ([write]) once its bytes stand
   /// under their name — what a pin reads to tell a park written on a worker
@@ -153,7 +145,7 @@ class ScratchFile {
   /// The bytes at [path], the file's refusal thrown where it will not read
   /// ([FileSystemException]): for a reader that tells a file held this
   /// moment from one gone (`BrushFrameStore.bakedSurfaceOrNone`).
-  static Uint8List readOrRefused(String path) => File(path).readAsBytesSync();
+  static Uint8List readOrRefused(String path) => AppFile.readAsBytesSync(path);
 
   /// Removes [path]. Silent: the room goes with the run anyway, so a
   /// leftover costs nothing but space until then.
@@ -226,8 +218,3 @@ class ScratchFile {
 /// (`onAWorkerReporting`'s 🚨).
 String? Function() _writing(String path, Uint8List bytes) =>
     () => ScratchFile.write(path, bytes);
-
-/// Writes the bytes [read] holds at [path] ([ScratchFile.write]) — made here
-/// for the reason [_writing] is.
-String? Function() _writingRead(String path, ReadBlock read) =>
-    () => ScratchFile.write(path, read.bytes);

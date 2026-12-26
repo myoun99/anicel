@@ -188,6 +188,11 @@ const ledger = <String, Why>{
   // · Q4), as the bar's own head does.
   "timeline/timeline_pill_buttons.dart | 'shared-colour-edit-button'":
       Why.aSecondLevel,
+  // 유저 2026-12-24 (I-228-Q1): the layer ＋ opens the kinds and adds none
+  // itself — each kind under it is the action.
+  'timeline/timeline_pill_buttons.dart | '
+          "'timeline-toolbar-add-layer-button'":
+      Why.aSecondLevel,
   // I-186: the colour the marker button puts down, under its caret — one of
   // the ruler markers' six; the button itself is the action.
   "timeline/timeline_pill_buttons.dart | 'block-marker-color-\${color.name}'":

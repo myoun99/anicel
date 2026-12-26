@@ -1,7 +1,7 @@
 // What a law that makes a pixel of others reads them by: of the ones round
 // it fx Sharpen (sharpen.wgsl), Find Edges (edges.wgsl), Emboss and Color
-// Emboss (emboss.wgsl), and of the ones it is moved from fx Twirl, Spherize
-// and Bulge (moved.wgsl).
+// Emboss (emboss.wgsl), and of the ones it is moved from what the fx list has
+// under Distort (moved.wgsl, placed.wgsl, rows.wgsl, tiled.wgsl, polar.wgsl).
 //
 // Needs held.wgsl before it, and colour.wgsl's words of the law.
 
@@ -41,15 +41,36 @@ fn round_mixed(a: vec4<u32>, b: vec4<u32>, c: vec4<u32>, d: vec4<u32>, part: vec
   return (both + 32768u) >> vec4<u32>(16u);
 }
 
+// What a law that reads its pixels from far away finds past the paper, the
+// law's first four words: the picture as it lies, what lies as far in from
+// the paper's other side, or nothing.
+const ROUND_ALL: u32 = 0u;
+const ROUND_WRAPS: u32 = 1u;
+const ROUND_PAPER: u32 = 2u;
+
+fn round_far(there: vec2<i32>, past: u32) -> vec4<u32> {
+  if (past == ROUND_WRAPS) {
+    let paper = vec4<i32>(colour_words[0]);
+    let size = paper.zw - paper.xy;
+    let own = (there - paper.xy) % size;
+    return round_read(paper.xy + own + select(vec2<i32>(0), size, own < vec2<i32>(0)));
+  }
+  // Set aside, not left by a branch: a law's loops ask it tap after tap, and
+  // way.wgsl's `way_reads` has what an Adreno made of one.
+  let gone = (past == ROUND_PAPER) & !on_the_paper(0u, there);
+  return select(round_read(there), vec4<u32>(0u), gone);
+}
+
 // The picture at `place`, ROUND_PARTS to the pixel, a pixel lying at its top
-// left corner: between the four pixels it falls between, premultiplied.
-fn round_between(place: vec2<i32>) -> vec4<u32> {
+// left corner: between the four pixels it falls between, premultiplied, one
+// of them `past` the paper as that says.
+fn round_between(place: vec2<i32>, past: u32) -> vec4<u32> {
   let first = place >> vec2<u32>(ROUND_PART_BITS);
   return round_mixed(
-    round_read(first),
-    round_read(first + vec2<i32>(1, 0)),
-    round_read(first + vec2<i32>(0, 1)),
-    round_read(first + vec2<i32>(1, 1)),
+    round_far(first, past),
+    round_far(first + vec2<i32>(1, 0), past),
+    round_far(first + vec2<i32>(0, 1), past),
+    round_far(first + vec2<i32>(1, 1), past),
     vec2<u32>(place & vec2<i32>(ROUND_PARTS - 1)),
   );
 }

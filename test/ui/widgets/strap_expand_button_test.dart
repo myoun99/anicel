@@ -16,8 +16,11 @@ import 'package:anicel/src/ui/home_page.dart';
 ///
 /// What these pin is the SHAPE, because the shape is the whole fix. That the
 /// menu opens is already covered elsewhere — it opened from the band too.
+///
+/// ↩️The `＋` has no caret since 2026-12-24 (유저: 「레이어에만
+/// 추가펼치기버튼있는게 별로여서」); the block marker's stands so (I-186).
 const _addPairs = <({String button, String menu})>[
-  (button: 'timeline-toolbar-add-layer-button', menu: 'timeline-toolbar-add-layer-menu'),
+  (button: 'block-marker-button', menu: 'block-marker-button-menu'),
 ];
 
 Future<void> _pump(WidgetTester tester) async {
@@ -30,7 +33,8 @@ Future<void> _pump(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('every ＋ shows its variants opener BESIDE it, on the right', (
+  testWidgets('a button with variants shows its opener BESIDE it, on the '
+      'right', (
     tester,
   ) async {
     await _pump(tester);
@@ -51,7 +55,7 @@ void main() {
       expect(
         openerRect.left,
         greaterThanOrEqualTo(buttonRect.right - 1),
-        reason: '${pair.menu} sits to the RIGHT of the ＋, not on top of it',
+        reason: '${pair.menu} sits to the RIGHT of it, not on top of it',
       );
       // The retired band was 8px tall and pinned to the button's top edge.
       // A caret that is a sibling shares the row's full height, which is
@@ -64,16 +68,30 @@ void main() {
       expect(
         openerRect.width,
         lessThan(buttonRect.width),
-        reason: 'and it stays narrower than the ＋ — a second door onto that '
+        reason: 'and it stays narrower than it — a second door onto that '
             'button, not a second button',
       );
     }
   });
 
-  // ⛔That the opener OPENS is deliberately not re-asserted here.
-  // `layer_add_menu_test` already drives that list by the same key — the
-  // band's key moved onto the caret unchanged, which is why every test that
-  // reached the variants kept working across this change. Repeating it would
-  // be a second copy of a covered contract, and the copy is the one that
-  // goes stale.
+  testWidgets('⛔the layer ＋ has none: nothing stands after it on its pill', (
+    tester,
+  ) async {
+    await _pump(tester);
+    final button = find.byKey(
+      const ValueKey<String>('timeline-toolbar-add-layer-button'),
+    );
+    final pill = find.byKey(
+      const ValueKey<String>('timeline-toolbar-layer-group'),
+    );
+    expect(
+      tester.getRect(pill).right - tester.getRect(button).right,
+      lessThan(tester.getSize(button).width / 2),
+    );
+  });
+
+  // ⛔That the opener OPENS is deliberately not re-asserted here:
+  // `a_pen_opens_the_add_carets_test` drives it. Repeating it would be a
+  // second copy of a covered contract, and the copy is the one that goes
+  // stale.
 }

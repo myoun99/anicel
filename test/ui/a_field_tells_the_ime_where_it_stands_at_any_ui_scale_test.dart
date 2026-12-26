@@ -39,6 +39,49 @@ void main() {
     MethodCall(place, {'width': 200.0, 'height': 20.0, 'transform': transform}),
   );
 
+  testWidgets('🚨what is told the platform by hand stands where it is shown '
+      'too: the button the iPad hangs its share window on', (tester) async {
+    tester.view.physicalSize = const Size(2000, 1200);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+    drawChromeAt(0.8);
+    const button = ValueKey<String>('button');
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Stack(
+          children: [
+            Positioned(
+              left: 500,
+              top: 300,
+              width: 100,
+              height: 20,
+              child: SizedBox(key: button),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final shown = tester.binding.renderViews.single.configuration
+        .toMatrix()
+        .getMaxScaleOnAxis();
+    final place = placeOnThePlatform(tester.element(find.byKey(button)));
+    expect(
+      Rect.fromLTRB(
+        place.left * 2,
+        place.top * 2,
+        place.right * 2,
+        place.bottom * 2,
+      ),
+      rectMoreOrLessEquals(
+        Rect.fromLTWH(500 * shown, 300 * shown, 100 * shown, 20 * shown),
+        epsilon: 0.01,
+      ),
+      reason: 'the embedder lays its own pixels of 2 to one',
+    );
+    expect(shown, isNot(2.0), reason: 'premise: the chrome is scaled');
+  });
+
   testWidgets('🚨drawn at 80% the IME is told the field stands where it is '
       'shown', (
     tester,

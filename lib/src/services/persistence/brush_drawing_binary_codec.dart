@@ -15,6 +15,7 @@ import 'package:ffi/ffi.dart' show malloc;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'anicel_payload_codec.dart';
+import 'payload_stretches.dart';
 import '../cel_shells.dart';
 import '../../core/collection_equality.dart' show listEquals;
 import '../../core/on_a_worker.dart';
@@ -365,7 +366,11 @@ List<AnicelPhotoRecord> _photoRecordsOf(List<CelPhoto> photos) => [
 ///
 /// A worker has no engine ([EngineTileLedger.instance]), so it asks this
 /// isolate for the tiles ([onAWorkerAsking]) — read as [cel]'s, the name
-/// its painters give the cel ([BrushFrameKey.cel]).
+/// its painters give the cel ([BrushFrameKey.cel]). But one of one colour
+/// ([BitmapTile.oneColour]) is told by it, and no byte of it is read: a
+/// cel poured to its pasteboard's ends is two thousand of them, and was
+/// 131 MB copied on this isolate to say a colour or two (card
+/// a-cels-one-colour-tiles-are-written-out-whole, 2026-12-26).
 ///
 /// 🚨A BATCH AT A TIME, THROUGH ONE BLOCK [blocks] GIVES, NEVER THE CEL
 /// WHOLE: a block of every tile was 132 MiB on this isolate for a cel of
@@ -386,14 +391,54 @@ Future<T> onAWorkerWithCelCopy<T>(
   BitmapSurface surface,
   FutureOr<T> Function(BitmapSurface copy) job, {
   Allocator blocks = malloc,
-}) async {
+}) => _onAWorkerAskingTiles(
+  cel,
+  surface,
+  (across) => _onACopyOf(across, surface.pasteboardReach, job),
+  blocks,
+);
+
+/// A hot cel as it crosses to a worker: its [parts], each tile named by its
+/// place among those of one colour, told by it ([colours]), and after them
+/// the [tileCount] a worker can ask for.
+typedef _CelAcross = ({CelParts<int> parts, List<int> colours, int tileCount});
+
+/// The tiles of one colour of [cel], made on the worker it crossed to.
+List<BitmapTile> _tilesToldBy(_CelAcross cel) => [
+  for (final word in cel.colours)
+    BitmapTile.ofOneColour(size: cel.parts.tileSize, word: word),
+];
+
+/// The job [jobOf] makes of the hot cel [surface] as it crosses, on a
+/// worker, which is answered as [onAWorkerWithCelCopy] says.
+Future<T> _onAWorkerAskingTiles<T>(
+  Object cel,
+  BitmapSurface surface,
+  FutureOr<T> Function(Future<int> Function(int first) ask) Function(
+    _CelAcross across,
+  )
+  jobOf,
+  Allocator blocks,
+) async {
   // By the tile itself: a tile's == compares, and hashes, every byte.
   final indices = Map<BitmapTile, int>.identity();
-  final parts = _partsOf(
-    surface,
-    (tile) => indices.putIfAbsent(tile, () => indices.length),
-  );
-  final tiles = [...indices.keys];
+  int placeOf(BitmapTile tile) =>
+      indices.putIfAbsent(tile, () => indices.length);
+  // Those of one colour have the first places.
+  final colours = <int>[];
+  for (final tiles in [
+    surface.tiles.values,
+    for (final text in surface.texts) text.plate.values,
+  ]) {
+    for (final tile in tiles) {
+      if (tile.oneColour case final word? when !indices.containsKey(tile)) {
+        placeOf(tile);
+        colours.add(word);
+      }
+    }
+  }
+  final parts = _partsOf(surface, placeOf);
+  final tiles = [...indices.keys.skip(colours.length)];
   final bytes = BitmapTile.bytesFor(surface.tileSize);
   // One tile's at the least: C may answer a malloc of 0 with null, which
   // package:ffi throws for.
@@ -409,7 +454,7 @@ Future<T> onAWorkerWithCelCopy<T>(
         );
         return block.address;
       },
-      _onACopyOf(parts, tiles.length, surface.pasteboardReach, job),
+      jobOf((parts: parts, colours: colours, tileCount: tiles.length)),
     );
   } finally {
     blocks.free(block);
@@ -421,8 +466,7 @@ Future<T> onAWorkerWithCelCopy<T>(
 int _batchEnd(int first, int tileCount) =>
     math.min(first + EngineTileLedger.readBatch, tileCount);
 
-/// [job] on a copy of [parts] — each tile named by its place among the
-/// [tileCount] it asks for, a tile at two places one tile there too. Each
+/// [job] on a copy of [cel] — a tile at two places one tile there too. Each
 /// answer is the address of the block holding the batch asked for, which
 /// is copied out of before the next ask.
 ///
@@ -430,18 +474,19 @@ int _batchEnd(int first, int tileCount) =>
 /// carry the surface's tiles, which no isolate message carries
 /// (`_reportingInto`).
 FutureOr<T> Function(Future<int> Function(int first) ask) _onACopyOf<T>(
-  CelParts<int> parts,
-  int tileCount,
+  _CelAcross cel,
   PasteboardReach standsBehind,
   FutureOr<T> Function(BitmapSurface copy) job,
 ) => (ask) async {
+  final (:parts, colours: _, :tileCount) = cel;
   final bytes = BitmapTile.bytesFor(parts.tileSize);
-  final tiles = <BitmapTile>[];
-  while (tiles.length < tileCount) {
-    final count = _batchEnd(tiles.length, tileCount) - tiles.length;
+  final tiles = _tilesToldBy(cel);
+  for (var first = 0; first < tileCount;) {
+    final end = _batchEnd(first, tileCount);
     final read = Pointer<Uint8>.fromAddress(
-      await ask(tiles.length),
-    ).asTypedList(count * bytes);
+      await ask(first),
+    ).asTypedList((end - first) * bytes);
+    first = end;
     // 🚨A batch's tiles weighed as one, as a cel's are ([TileWeight]): this
     // worker shares the app's heap, and its scavenges are the app's —
     // the bare VM (`--verbose_gc`, 저장 2026-11-16) logged a worker's
@@ -516,7 +561,7 @@ BitmapSurface _surfaceOf<P>(
 
 /// [record] as the photo it is — the one parse of a photo's JSON, for a
 /// picture made of a cel ([_surfaceOf]) and a blob's index of what its
-/// photos name ([AnicelCelBlob.ofPayload]).
+/// photos name ([_CelBlobPress.close]).
 CelPhoto _photoOf(AnicelPhotoRecord record) => CelPhoto(
   id: record.id,
   reference: MediaReference.fromJson(
@@ -549,10 +594,19 @@ AnicelLaidCel layCelEntry(
 }) {
   BitmapTile.checkSize(entry.tileSize);
   final got = <LaidPixels>[];
+  // A list that is several tiles' — one colour's ([PayloadStretches.tile]) —
+  // is asked its word once.
+  final words = Map<Uint8List, LaidWord>.identity();
   LaidPixels laid(Uint8List pixels, int? address) {
+    if (words[pixels] case final word?) {
+      return word;
+    }
     final one = address == null
         ? LaidPixels.copyOf(pixels, tileSize: entry.tileSize)
         : LaidPixels.inPlace(pixels, address);
+    if (one is LaidWord) {
+      words[pixels] = one;
+    }
     got.add(one);
     return one;
   }
@@ -624,8 +678,7 @@ BitmapSurface laidCelSurface(
 final class LaidInPlace {
   LaidInPlace(AnicelLaidInPlace laid)
     : cel = laid.laid,
-      _inflated = Pointer.fromAddress(laid.inflated),
-      _length = laid.length,
+      _inflated = laid.inflated,
       _spans = {
         for (final (:pixels, x: _, y: _) in laid.laid.tiles)
           if (pixels case LaidSpan(:final address)) address,
@@ -638,8 +691,7 @@ final class LaidInPlace {
   static int debugHolding = 0;
 
   final AnicelLaidCel cel;
-  final Pointer<Uint8> _inflated;
-  final int _length;
+  final List<BlockAt> _inflated;
   final Set<int> _spans;
 
   /// The spans waited on, and the adoption.
@@ -693,14 +745,12 @@ final class LaidInPlace {
     if (_waiting > 0) {
       return;
     }
-    assert(_spoiled());
-    malloc.free(_inflated);
+    for (final (:address, :length) in _inflated) {
+      final block = Pointer<Uint8>.fromAddress(address);
+      assert(spoilPayload(block.asTypedList(length)));
+      malloc.free(block);
+    }
     debugHolding -= 1;
-  }
-
-  bool _spoiled() {
-    _inflated.asTypedList(_length).fillRange(0, _length, spoiledPayloadByte);
-    return true;
   }
 }
 
@@ -715,9 +765,8 @@ final class LaidInPlace {
 /// PHOTOS the picture carries — a count, then for each its id and its
 /// reference (JSON: the pool file, where it stands, its own size) — and the
 /// tiles' count follows, where v3's header ended. A cel with none writes a
-/// zero. ⚠️In the header, not after the texts: a blob indexes what its
-/// photos name off the stream's head ([AnicelCelBlob.ofPayload]), and a
-/// head must not have to walk a cel's pixels to reach them.
+/// zero. ⚠️In the header, not after the texts: a reader of the stream's head
+/// must not have to walk a cel's pixels to reach them.
 ///
 /// v3 (2026-10-06, the text tool — R9-rest): after the tiles comes the
 /// TEXTS the cel's picture carries — a count, then for each its id, what
@@ -734,63 +783,131 @@ final class LaidInPlace {
 const int anicelCelBinaryVersion = 5;
 
 
-/// A cel's stream, taken straight off its SURFACE — without the defensive
-/// pixel copy per tile that building an [AnicelCelEntry] first would make.
+/// A cel's stream, a piece at a time in the order it is written: the bytes
+/// of what the cel is ([_StreamBytes]), and a tile's pixels ([_StreamPixels])
+/// as its parts name them.
 ///
-/// 🚨★★★**PARKING IS WHAT MEMORY PRESSURE DOES, SO IT MUST NOT ASK
-/// FOR MEMORY.** The park path used to go surface → AnicelCelEntry
-/// (a `tile.pixels` copy each) → isolate message (another copy of
-/// all of it) → writer buffer (a third). 🧪Measured on a 4MB cel:
-/// the message round trip alone is 4.64ms and, worse, every one of
-/// those copies is live at the same moment — four times the cel,
-/// asked for at the instant the budget says there is no room.
-///
-/// ⛔Never the `pixels` getter: that getter IS the defensive copy this
-/// exists to avoid. The bytes come back from the engine a batch at a time
-/// through one block ([EngineTileLedger.readEach]), never the cel whole —
-/// or from where [bytesOf] says they are.
-Uint8List encodeCelEntryFromSurface(
-  BrushFrameKey key,
-  BitmapSurface surface, {
-  TileBytesOf? bytesOf,
-}) {
-  final read =
-      bytesOf ??
-      (tiles, use) => EngineTileLedger.instance.readEach(key.cel, tiles, use);
-  // Each tile its coordinate and its bytes, and a page for the rest.
-  final writer = _ByteWriter(
-    expected:
-        surface.keptTileCount * (BitmapTile.bytesFor(surface.tileSize) + 8) +
-        4096,
-  );
-  writer.celStreamHeader(
-    key,
-    surface.canvasSize,
-    surface.tileSize,
-    _photoRecordsOf(surface.photos),
-  );
-  writer.u32(surface.tiles.length);
-  writer.tilesOf(surface.tiles, read);
-  writer.u32(surface.texts.length);
-  for (final text in surface.texts) {
-    writer.celTextHeader(
-      text.id,
-      jsonEncode(text.content.toJson()),
-      text.plate.length,
-    );
-    writer.tilesOf(text.plate, read);
-  }
-  writer.celLaid(surface.laidBounds);
-  return writer.takeBytes();
+/// 🚨THE ONE PLACE THE ORDER IS SAID. Who writes a cel has its tiles' pixels
+/// at hand ([AnicelCelBlob.ofSurface]) or asks another isolate for them
+/// ([onAWorkerWithCelBlob]), and lays them where this says they go.
+sealed class _StreamPiece<P> {
+  const _StreamPiece();
 }
 
-/// [then] of [key]'s stream ([encodeCelEntryFromSurface]), made on a worker
-/// of a copy of the hot cel [surface] — handed to it a batch of tiles at a
-/// time, the screen's turns between ([onAWorkerWithCelCopy]) — and read off
-/// the copy's own tiles, since a worker has no engine.
+final class _StreamBytes<P> extends _StreamPiece<P> {
+  const _StreamBytes(this.bytes);
+  final Uint8List bytes;
+}
+
+final class _StreamPixels<P> extends _StreamPiece<P> {
+  const _StreamPixels(this.pixels);
+  final P pixels;
+}
+
+Iterable<_StreamPiece<P>> _celStreamOf<P>(
+  BrushFrameKey key,
+  CelParts<P> parts,
+) sync* {
+  final writer = _ByteWriter()
+    ..celStreamHeader(key, parts.canvasSize, parts.tileSize, parts.photos);
+  Iterable<_StreamPiece<P>> tilesOf(
+    List<({int x, int y, P pixels})> tiles,
+  ) sync* {
+    writer.u32(tiles.length);
+    for (final tile in tiles) {
+      writer
+        ..i32(tile.x)
+        ..i32(tile.y);
+      yield _StreamBytes(writer.takeBytes());
+      yield _StreamPixels(tile.pixels);
+    }
+  }
+
+  yield* tilesOf(parts.tiles);
+  writer.u32(parts.texts.length);
+  for (final text in parts.texts) {
+    writer.celTextHeader(text.id, text.content);
+    yield* tilesOf(text.plate);
+  }
+  writer.celLaid(parts.laidBounds);
+  yield _StreamBytes(writer.takeBytes());
+}
+
+/// [key]'s blob of the cel [parts] say, being made: its stream pressed as it
+/// is written ([PayloadPress]), never held.
+///
+/// 🚨★★★**PARKING IS WHAT MEMORY PRESSURE DOES, SO IT MUST NOT ASK FOR
+/// MEMORY.** The park road used to go surface → [AnicelCelEntry] (a
+/// `tile.pixels` copy each) → isolate message (another copy of all of it) →
+/// writer buffer (a third) — four times the cel, asked for at the instant
+/// the budget says there is no room. ↩️Till 2026-12-26 it still was: a
+/// worker's copy of the tiles, the stream they were joined into, the
+/// compressor's own copy of that, and room for as much again to press it
+/// into — 1.84 GB for a cel of 564 MB (Surface Pro 11, release, 검증/서피스,
+/// card `saving-one-big-picture-asks-for-three-to-four-times-its-size`).
+/// What it asks for now is a batch of tiles, the compressor's window, and
+/// the blob.
+///
+/// ⛔Never the `pixels` getter: that getter IS a defensive copy a tile.
+final class _CelBlobPress<P> {
+  _CelBlobPress(
+    BrushFrameKey key,
+    CelParts<P> parts, {
+    required this.showsSomething,
+  }) : _key = key,
+       _parts = parts;
+
+  final BrushFrameKey _key;
+  final CelParts<P> _parts;
+
+  /// The stream, for the maker to go through in order: what it is to
+  /// [press].
+  ///
+  /// ⚠️Written once asked for, as [press] is opened: this is made by the
+  /// isolate that has the cel, and crosses to the one that presses it.
+  late final List<_StreamPiece<P>> pieces = [..._celStreamOf(_key, _parts)];
+
+  /// Handed in, for the stream holds no copy of it: a stream never needed
+  /// one — its reader decodes the picture — and the head's is the only one
+  /// there is.
+  final bool showsSomething;
+
+  late final PayloadPress press = PayloadPress(
+    pieces.fold(
+      0,
+      (length, piece) =>
+          length +
+          switch (piece) {
+            _StreamBytes(:final bytes) => bytes.length,
+            _StreamPixels() => BitmapTile.bytesFor(_parts.tileSize),
+          },
+    ),
+  );
+
+  /// The blob in the parts it is made of, in their order, every one of
+  /// [pieces] having been pressed: its head — written of what the stream was
+  /// written of, so the two cannot say two cels — and its stream.
+  List<Uint8List> close() => [
+    AnicelCelBlob._headOfABlob(_key, press.codec, (
+      canvasSize: _parts.canvasSize,
+      tileSize: _parts.tileSize,
+      showsSomething: showsSomething,
+      photoPaths: celPhotoPaths([
+        for (final photo in _parts.photos) _photoOf(photo),
+      ]),
+    )),
+    ...press.close(),
+  ];
+}
+
+/// [then] of [key]'s blob of the hot cel [surface], in the parts it is made
+/// of ([_CelBlobPress.close]), made on a worker: the tiles asked of this
+/// isolate a batch at a time, the screen's turns between
+/// ([onAWorkerWithCelCopy]), and each pressed off the block it was read
+/// into, copied nowhere.
 ///
 /// 🎯ONE road for every hot cel that leaves for bytes: a save's
-/// (`AnicelFileService._workForDirtyKey`), a cooling's
+/// (`_CelSources.workFor`), a cooling's
 /// (`BrushFrameStore._coolLoop`) and an undo snapshot's park
 /// (`UndoSurfaceSnapshot._park`) — the cooling and the park were matched on
 /// purpose and move together, and the save took the park's shape (F-304).
@@ -798,19 +915,59 @@ Uint8List encodeCelEntryFromSurface(
 /// one stretch and compressed it on a worker (card
 /// `the-cooling-serialises-each-hot-cel-on-the-ui-isolate`, the CPU census —
 /// 관제 2026-11-13).
-Future<T> onAWorkerWithCelStream<T>(
+Future<T> onAWorkerWithCelBlob<T>(
   BrushFrameKey key,
   BitmapSurface surface,
-  T Function(Uint8List stream) then,
-) => onAWorkerWithCelCopy(key.cel, surface, _streamOfTheCopy(key, then));
+  T Function(List<Uint8List> blob) then, {
+  Allocator blocks = malloc,
+}) {
+  final showsSomething = surface.showsSomething;
+  return _onAWorkerAskingTiles(
+    key.cel,
+    surface,
+    (across) => _pressedAsItComes(
+      _CelBlobPress(key, across.parts, showsSomething: showsSomething),
+      across,
+      then,
+    ),
+    blocks,
+  );
+}
 
-/// ⚠️Made HERE, so the closure crosses with [key] and [then] alone
+/// ⚠️Made HERE, so the closure crosses with what it names alone
 /// (`onAWorkerReporting`'s 🚨).
-T Function(BitmapSurface copy) _streamOfTheCopy<T>(
-  BrushFrameKey key,
-  T Function(Uint8List stream) then,
-) => (copy) =>
-    then(encodeCelEntryFromSurface(key, copy, bytesOf: readTilesInPlace));
+FutureOr<T> Function(Future<int> Function(int first) ask) _pressedAsItComes<T>(
+  _CelBlobPress<int> blob,
+  _CelAcross cel,
+  T Function(List<Uint8List> blob) then,
+) => (ask) async {
+  final bytes = BitmapTile.bytesFor(cel.parts.tileSize);
+  final told = _tilesToldBy(cel);
+  // The batch in the block now: from which tile to which, and where it is.
+  var (first, end, batch) = (0, 0, nullptr.cast<Uint8>());
+  try {
+    for (final piece in blob.pieces) {
+      switch (piece) {
+        case _StreamBytes(bytes: final written):
+          blob.press.add(written);
+        case _StreamPixels(pixels: final place) when place < told.length:
+          told[place].readPixels((at, _) => blob.press.addAt(at, bytes));
+        case _StreamPixels(pixels: final place):
+          final index = place - told.length;
+          // The next batch, or an earlier one for a tile at two places.
+          if (index < first || index >= end) {
+            first = index - index % EngineTileLedger.readBatch;
+            end = _batchEnd(first, cel.tileCount);
+            batch = Pointer.fromAddress(await ask(first));
+          }
+          blob.press.addAt(batch + (index - first) * bytes, bytes);
+      }
+    }
+    return then(blob.close());
+  } finally {
+    blob.press.letGo();
+  }
+};
 
 /// What a cel stream says it is, up to its tiles: its version, its key,
 /// its canvas and its tile size, and the photos its picture carries — read
@@ -855,15 +1012,31 @@ typedef AnicelCelSummary = ({
   List<String> photoPaths,
 });
 
+/// Throws a [FormatException] where [bytes] are no cel's stream, or end in
+/// the middle of one.
 AnicelCelEntry decodeCelEntry(Uint8List bytes) {
-  final reader = _ByteReader(bytes);
+  try {
+    return _celEntryOf(_ByteReader(bytes));
+  } on RangeError catch (past) {
+    throw FormatException('A cel cut short in its stream: $past');
+  }
+}
+
+/// [decodeCelEntry] of the stream [stretches] is, read to its end.
+AnicelCelEntry _celEntryOfStretches(PayloadStretches stretches) {
+  final entry = _celEntryOf(_ByteReader.ofStretches(stretches));
+  stretches.end();
+  return entry;
+}
+
+AnicelCelEntry _celEntryOf(_ByteReader reader) {
   final (:key, :canvasSize, :tileSize, follows: photos, version: _) =
       _celStreamHeaderOf(reader);
   final tileCount = reader.u32();
   final tileByteLength = tileSize * tileSize * BitmapTile.bytesPerPixel;
   List<AnicelTileRecord> tiles(int count) => [
     for (var i = 0; i < count; i += 1)
-      (x: reader.i32(), y: reader.i32(), pixels: reader.bytes(tileByteLength)),
+      (x: reader.i32(), y: reader.i32(), pixels: reader.tile(tileByteLength)),
   ];
   final drawing = tiles(tileCount);
   return AnicelCelEntry(
@@ -924,7 +1097,7 @@ AnicelCelEntry decodeCelEntry(Uint8List bytes) {
 /// path's refs (`AnicelCelFileRef.photoPaths`), what the media pool asks of
 /// a cel it will not decode (I-97 E: 사용 중 · 제거 · 다시 연결). It is
 /// written from the same picture as the stream it wraps, in the same call
-/// ([AnicelCelBlob._assembled]), and nothing writes one without the other:
+/// ([_CelBlobPress.close]), and nothing writes one without the other:
 /// a cel whose photos change is a cel written again — a pool file moved is
 /// a rewrite of every cel that names it, never a new head over an old
 /// stream (저장 세션과 합의, 2026-10-15).
@@ -949,24 +1122,30 @@ AnicelCelEntry decodeCelEntry(Uint8List bytes) {
 const int _anicelCelBlobVersion = 4;
 
 /// A cel in its COLD form (R20-A1): a tiny plain header (key + canvas
-/// geometry, readable WITHOUT inflating) followed by the compressed
-/// [encodeCelEntryFromSurface] stream.
+/// geometry, readable WITHOUT inflating) followed by the cel's stream
+/// ([_celStreamOf]), compressed.
 ///
 /// This one byte layout is BOTH the in-RAM cold-cel form (the store's
 /// tier-1 compression) and the .anicel v3 archive entry (STORE'd, since the
 /// payload is already deflated) — so an untouched cel saves with zero
 /// re-encode and a project opens without decoding a single pixel.
 class AnicelCelBlob {
+  /// The cel [bytes] hold. Throws a [FormatException] where they are no
+  /// cel's: torn, or cut short in the head.
   AnicelCelBlob(this.bytes) {
     final reader = _ByteReader(bytes);
-    final head = _headOf(reader);
-    key = head.key;
-    canvasSize = head.canvasSize;
-    tileSize = head.tileSize;
-    codec = head.follows.codec;
-    showsSomething = head.follows.showsSomething;
-    photoPaths = reader.celPhotoIndex();
-    _deflatedOffset = reader.offset;
+    try {
+      final head = _headOf(reader);
+      key = head.key;
+      canvasSize = head.canvasSize;
+      tileSize = head.tileSize;
+      codec = head.follows.codec;
+      showsSomething = head.follows.showsSomething;
+      photoPaths = reader.celPhotoIndex();
+      _deflatedOffset = reader.offset;
+    } on RangeError catch (past) {
+      throw FormatException('A cel cut short in its head: $past');
+    }
   }
 
   /// How many bytes the header of the blob that starts with [head] takes,
@@ -985,12 +1164,24 @@ class AnicelCelBlob {
   /// whether it shows anything, its photo index. Told in the entry's
   /// directory record, so the open reads no cel (card
   /// a-cold-open-of-the-1500-cut-file-reads-every-cel-twice).
-  Uint8List get summary =>
+  Uint8List get summary => summaryOf(head);
+
+  /// [head] as a directory record tells it ([summary]).
+  static Uint8List summaryOf(AnicelCelSummary head) =>
       (_ByteWriter()
-            ..celGeometry(canvasSize, tileSize)
-            ..u8(showsSomething ? 1 : 0)
-            ..celPhotoIndex(photoPaths))
+            ..celGeometry(head.canvasSize, head.tileSize)
+            ..u8(head.showsSomething ? 1 : 0)
+            ..celPhotoIndex(head.photoPaths))
           .takeBytes();
+
+  /// This blob's head besides its key: what a ref keeps of a cel
+  /// (`AnicelCelFileRef.head`).
+  AnicelCelSummary get head => (
+    canvasSize: canvasSize,
+    tileSize: tileSize,
+    showsSomething: showsSomething,
+    photoPaths: photoPaths,
+  );
 
   /// A [summary], read.
   static AnicelCelSummary summaryRead(Uint8List summary) {
@@ -1019,112 +1210,87 @@ class AnicelCelBlob {
   /// through untouched — a rekeyed cel (cross-layer block move) has
   /// identical pixels, so re-encoding them would be pure waste (R22-C).
   factory AnicelCelBlob.reKeyed(AnicelCelBlob source, BrushFrameKey key) =>
-      AnicelCelBlob._assembled(
-        // 🚨The SOURCE's codec, never the build's: this SPLICES that
-        // payload through, so the header has to describe the payload it is
-        // wrapping. And the source's photo index and whether it shows
-        // anything, which the stream spliced through still answers to.
-        key: key,
-        canvasSize: source.canvasSize,
-        tileSize: source.tileSize,
-        codec: source.codec,
-        showsSomething: source.showsSomething,
-        photoPaths: source.photoPaths,
-        body: Uint8List.sublistView(source.bytes, source._deflatedOffset),
+      AnicelCelBlob(
+        inOneList([
+          // 🚨The SOURCE's codec, never the build's: this SPLICES that
+          // payload through, so the header has to describe the payload it is
+          // wrapping. And the source's photo index and whether it shows
+          // anything, which the stream spliced through still answers to.
+          _headOfABlob(key, source.codec, source.head),
+          Uint8List.sublistView(source.bytes, source._deflatedOffset),
+        ]),
       );
 
-  /// The blob of [surface], [key]'s picture: its stream straight off the
-  /// surface ([encodeCelEntryFromSurface]) and whether it shows anything
-  /// ([BitmapSurface.showsSomething]), asked of the same picture.
+  /// The blob of [surface], [key]'s picture, its tiles read by [bytesOf] —
+  /// off the engine a batch at a time through one block
+  /// ([EngineTileLedger.readEach]) where none is given — and pressed as they
+  /// are read ([_CelBlobPress]).
   factory AnicelCelBlob.ofSurface(
     BrushFrameKey key,
     BitmapSurface surface, {
     TileBytesOf? bytesOf,
-  }) => AnicelCelBlob.ofPayload(
-    encodeCelEntryFromSurface(key, surface, bytesOf: bytesOf),
-    showsSomething: surface.showsSomething,
-  );
-
-  /// The blob of a cel's uncompressed [payload] — the bytes
-  /// [encodeCelEntryFromSurface] writes off a surface — compressed here.
-  /// The worker's shape (`pressedBlobOnAWorker`): a hot cel's stream is
-  /// made there of a copy, because a surface cannot cross, and pressed
-  /// where it was made; [showsSomething] rides in, asked of the surface it
-  /// was serialised from.
-  ///
-  /// ⛔The blob's own header is READ OFF the payload's, never handed in
-  /// beside it: two copies of a cel's key and size would be two answers to
-  /// what the cel is, and nothing would see them disagree. The photo index
-  /// is read off the same head. [showsSomething] is handed in because the
-  /// stream holds no copy of it: a stream never needed one — its reader
-  /// decodes the picture — and the head's is the only one there is.
-  factory AnicelCelBlob.ofPayload(
-    Uint8List payload, {
-    required bool showsSomething,
   }) {
-    final (:key, :canvasSize, :tileSize, follows: photos, version: _) =
-        _celStreamHeaderOf(_ByteReader(payload));
-    final compressed = compressAnicelPayload(payload);
-    return AnicelCelBlob.fromCompressedBody(
-      key: key,
-      canvasSize: canvasSize,
-      tileSize: tileSize,
-      photoPaths: celPhotoPaths([for (final photo in photos) _photoOf(photo)]),
-      showsSomething: showsSomething,
-      codec: compressed.codec,
-      body: compressed.bytes,
+    final read =
+        bytesOf ??
+        (tiles, use) =>
+            EngineTileLedger.instance.readEach(key.cel, tiles, use);
+    final blob = _CelBlobPress(
+      key,
+      _partsOf(surface, (tile) => tile),
+      showsSomething: surface.showsSomething,
     );
+    try {
+      final left = blob.pieces.iterator;
+      void upToATile() {
+        while (left.moveNext()) {
+          switch (left.current) {
+            case _StreamBytes(:final bytes):
+              blob.press.add(bytes);
+            case _StreamPixels():
+              return;
+          }
+        }
+      }
+
+      upToATile();
+      final tiles = [
+        for (final piece in blob.pieces)
+          if (piece case _StreamPixels(:final pixels)) pixels,
+      ];
+      // Not asked for none, so a picture of no tiles opens no engine.
+      if (tiles.isNotEmpty) {
+        read(tiles, (bytes) {
+          blob.press.add(bytes);
+          upToATile();
+        });
+      }
+      return AnicelCelBlob(inOneList(blob.close()));
+    } finally {
+      blob.press.letGo();
+    }
   }
 
-  /// A blob assembled around a payload compressed apart — [ofPayload]'s,
-  /// once it has pressed the stream. ↩️The park and cool paths assembled
-  /// one around a worker's body, the head handed in from the surface, till
-  /// the worker made the whole blob (2026-11-21, `pressedBlobOnAWorker`).
-  /// [photoPaths] is what the
-  /// picture the payload was written from names ([celPhotoPaths]), and
-  /// [showsSomething] what it shows ([BitmapSurface.showsSomething]).
-  factory AnicelCelBlob.fromCompressedBody({
-    required BrushFrameKey key,
-    required CanvasSize canvasSize,
-    required int tileSize,
-    required List<String> photoPaths,
-    required bool showsSomething,
-    required int codec,
-    required Uint8List body,
-  }) => AnicelCelBlob._assembled(
-    key: key,
-    canvasSize: canvasSize,
-    tileSize: tileSize,
-    codec: codec,
-    showsSomething: showsSomething,
-    photoPaths: photoPaths,
-    body: body,
-  );
-
-  /// ⛔The header is written HERE and only here — a new blob's and a
-  /// re-keyed one's ([reKeyed]); [ofPayload] is [fromCompressedBody] with
-  /// the compression done inline. Two spellings of this header is a file
-  /// format that can drift from itself, and the re-key was the second until
-  /// the photo index came (I-97).
-  factory AnicelCelBlob._assembled({
-    required BrushFrameKey key,
-    required CanvasSize canvasSize,
-    required int tileSize,
-    required int codec,
-    required bool showsSomething,
-    required List<String> photoPaths,
-    required Uint8List body,
-  }) {
-    // The body and a page for the head before it.
-    final writer = _ByteWriter(expected: body.length + 4096)
-      ..u8(_anicelCelBlobVersion)
-      ..celIdentity(key, canvasSize, tileSize)
-      ..u8(codec)
-      ..u8(showsSomething ? 1 : 0)
-      ..celPhotoIndex(photoPaths)
-      ..bytes(body);
-    return AnicelCelBlob(writer.takeBytes());
-  }
+  /// A blob's head, up to its stream, [codec] what that is pressed by. Of
+  /// [cel], `photoPaths` is what the picture the stream was written from
+  /// names ([celPhotoPaths]), and `showsSomething` what it shows
+  /// ([BitmapSurface.showsSomething]).
+  ///
+  /// ⛔The header is written HERE and only here — a new blob's
+  /// ([_CelBlobPress.close]) and a re-keyed one's ([reKeyed]). Two spellings
+  /// of this header is a file format that can drift from itself, and the
+  /// re-key was the second until the photo index came (I-97).
+  static Uint8List _headOfABlob(
+    BrushFrameKey key,
+    int codec,
+    AnicelCelSummary cel,
+  ) =>
+      (_ByteWriter()
+            ..u8(_anicelCelBlobVersion)
+            ..celIdentity(key, cel.canvasSize, cel.tileSize)
+            ..u8(codec)
+            ..u8(cel.showsSomething ? 1 : 0)
+            ..celPhotoIndex(cel.photoPaths))
+          .takeBytes();
 
   /// The whole blob — header + deflate stream. Archive entries carry
   /// exactly these bytes (STORE'd).
@@ -1161,11 +1327,22 @@ class AnicelCelBlob {
   /// ([readAnicelPayload]), so [read] lays them somewhere of its own — a
   /// surface ([toSurface]), the tile blocks ([layCelEntry]) — and never
   /// answers the entry, or anything holding a view of it.
-  R decoded<R>(R Function(AnicelCelEntry entry) read) => readAnicelPayload(
-    codec,
-    Uint8List.sublistView(bytes, _deflatedOffset),
-    (inflated) => read(decodeCelEntry(inflated)),
-  );
+  R decoded<R>(R Function(AnicelCelEntry entry) read) {
+    final payload = Uint8List.sublistView(bytes, _deflatedOffset);
+    final stretches = PayloadStretches.of(codec, payload);
+    if (stretches == null) {
+      return readAnicelPayload(
+        codec,
+        payload,
+        (inflated) => read(decodeCelEntry(inflated)),
+      );
+    }
+    try {
+      return read(_celEntryOfStretches(stretches));
+    } finally {
+      stretches.letGo();
+    }
+  }
 
   /// Whether [other] holds the very picture this one does, whatever cel each
   /// is kept as: the same tiles, pixel for pixel, on the same canvas.
@@ -1215,10 +1392,20 @@ class AnicelCelBlob {
   AnicelLaidInPlace laidInPlace(
     AnicelCelEntry Function(AnicelCelEntry entry) cut,
   ) {
-    final (:block, :length) = takeAnicelPayload(
-      codec,
-      Uint8List.sublistView(bytes, _deflatedOffset),
-    );
+    final payload = Uint8List.sublistView(bytes, _deflatedOffset);
+    final stretches = PayloadStretches.of(codec, payload);
+    if (stretches != null) {
+      try {
+        final laid = layCelEntry(
+          cut(_celEntryOfStretches(stretches)),
+          inPlace: stretches.addressOf,
+        );
+        return (laid: laid, inflated: stretches.takeBlocks());
+      } finally {
+        stretches.letGo();
+      }
+    }
+    final (:block, :length) = takeAnicelPayload(codec, payload);
     try {
       final entry = decodeCelEntry(block.asTypedList(length));
       final views = Set<Uint8List>.identity()
@@ -1230,8 +1417,7 @@ class AnicelCelBlob {
               ? block.address + pixels.offsetInBytes
               : null,
         ),
-        inflated: block.address,
-        length: length,
+        inflated: [(address: block.address, length: length)],
       );
     } on Object {
       malloc.free(block);
@@ -1241,28 +1427,16 @@ class AnicelCelBlob {
 }
 
 /// A cel laid in place on a worker ([AnicelCelBlob.laidInPlace]): [laid],
-/// and the bytes it was inflated into — [length] of them at the address
-/// [inflated] —, which its spans lie in ([LaidSpan]).
-typedef AnicelLaidInPlace = ({AnicelLaidCel laid, int inflated, int length});
+/// and the bytes it was inflated into, which its spans lie in ([LaidSpan]).
+typedef AnicelLaidInPlace = ({AnicelLaidCel laid, List<BlockAt> inflated});
 
-/// The bytes of a stream or a head, written into ONE buffer made room for
-/// at once — [expected] bytes, which a writer of tiles knows before its
-/// first (a cel's tiles are most of its stream).
-///
-/// ↩️A `BytesBuilder(copy: true)`, which starts at a kilobyte and doubles:
-/// a cel's 20.6 MB stream was laid into fifteen buffers, each new one
-/// zeroed and the last copied into it, before the stream was whole —
-/// 🧪12–20 ms a whole-canvas cel on a worker (Surface Pro 11, profile,
-/// 2026-11-13, card `a-save-serialises-each-hot-cel-on-the-ui-isolate`),
-/// on the save's road, the cooling's and the parked undo's alike. A
-/// writer that guessed short still doubles, as that one did.
+/// The bytes of a head, or of what a cel's stream says between its tiles —
+/// ⛔never the tiles themselves, which go to the press off where they lie
+/// ([_CelBlobPress]): joined to the rest here they were the cel over again.
 class _ByteWriter {
-  _ByteWriter({int expected = 0})
-    : _buffer = Uint8List(math.max(expected, _least));
-
   static const int _least = 256;
 
-  Uint8List _buffer;
+  Uint8List _buffer = Uint8List(_least);
   int _length = 0;
   final ByteData _scratch = ByteData(8);
 
@@ -1340,7 +1514,7 @@ class _ByteWriter {
 
   /// What a cel is — its key, its canvas and its tile size — as both its
   /// heads write it after their version: the stream's ([celStreamHeader])
-  /// and the blob's (`AnicelCelBlob._assembled`). ONE spelling, so the two
+  /// and the blob's (`AnicelCelBlob._headOfABlob`). ONE spelling, so the two
   /// heads cannot drift apart over what the cel is.
   void celIdentity(BrushFrameKey key, CanvasSize canvasSize, int tileSize) {
     string(key.projectId.value);
@@ -1359,12 +1533,11 @@ class _ByteWriter {
     u16(tileSize);
   }
 
-  /// One text of the cel stream (v3), up to its plate's tiles: its id, what
-  /// the person set as JSON, and how many tiles follow.
-  void celTextHeader(int id, String contentJson, int plateTileCount) {
+  /// One text of the cel stream (v3), up to its plate: its id, and what the
+  /// person set as JSON.
+  void celTextHeader(int id, String contentJson) {
     i32(id);
     longString(contentJson);
-    u32(plateTileCount);
   }
 
   /// Where a file's picture lies on the cel (v5), the end of its stream: a
@@ -1412,22 +1585,6 @@ class _ByteWriter {
     _add(encoded);
   }
 
-  /// Tiles off a surface or a plate — each one's coordinate, then its bytes
-  /// as [read] hands them over (see [encodeCelEntryFromSurface]); [read]
-  /// is not asked for none, so a picture of no tiles opens no engine.
-  void tilesOf(Map<TileCoord, BitmapTile> tiles, TileBytesOf read) {
-    if (tiles.isEmpty) {
-      return;
-    }
-    final at = tiles.keys.iterator;
-    read([...tiles.values], (pixels) {
-      at.moveNext();
-      i32(at.current.x);
-      i32(at.current.y);
-      bytes(pixels);
-    });
-  }
-
   void bytes(List<int> value) => _add(value);
 
   /// What is written, as a view of the one buffer — not copied out, as
@@ -1443,64 +1600,80 @@ class _ByteWriter {
 class _ByteReader {
   _ByteReader(Uint8List bytes)
     : _data = ByteData.sublistView(bytes),
-      _bytes = bytes;
+      _bytes = bytes,
+      _stretches = null;
 
-  final ByteData _data;
-  final Uint8List _bytes;
+  /// A reader of [stretches] from its start: what it reads comes as it is
+  /// read.
+  _ByteReader.ofStretches(PayloadStretches stretches)
+    : _data = ByteData(0),
+      _bytes = stretches.bytes,
+      _stretches = stretches;
+
+  ByteData _data;
+  Uint8List _bytes;
+  final PayloadStretches? _stretches;
   int _offset = 0;
 
   int get offset => _offset;
 
-  int u8() => _data.getUint8(_offset++);
+  /// Where the next [count] bytes lie, gone past.
+  ///
+  /// 🚨ASKED BEFORE [_data] AND [_bytes] ARE NAMED, in a statement of its
+  /// own: what comes may come into another buffer, the one before it given
+  /// back — and `_data.getUint8(_next(1))` names [_data] first.
+  int _next(int count) {
+    final stretches = _stretches;
+    if (stretches != null && stretches.have - _offset < count) {
+      _offset = stretches.more(_offset, count);
+      _bytes = stretches.bytes;
+      _data = ByteData.sublistView(_bytes);
+    }
+    final at = _offset;
+    _offset += count;
+    return at;
+  }
+
+  int u8() {
+    final at = _next(1);
+    return _data.getUint8(at);
+  }
 
   int u16() {
-    final value = _data.getUint16(_offset, Endian.little);
-    _offset += 2;
-    return value;
+    final at = _next(2);
+    return _data.getUint16(at, Endian.little);
   }
 
   int u32() {
-    final value = _data.getUint32(_offset, Endian.little);
-    _offset += 4;
-    return value;
+    final at = _next(4);
+    return _data.getUint32(at, Endian.little);
   }
 
   int i32() {
-    final value = _data.getInt32(_offset, Endian.little);
-    _offset += 4;
-    return value;
+    final at = _next(4);
+    return _data.getInt32(at, Endian.little);
   }
 
   double f32() {
-    final value = _data.getFloat32(_offset, Endian.little);
-    _offset += 4;
-    return value;
+    final at = _next(4);
+    return _data.getFloat32(at, Endian.little);
   }
 
-  String string() {
-    final length = u16();
-    final value = utf8.decode(
-      Uint8List.sublistView(_bytes, _offset, _offset + length),
-    );
-    _offset += length;
-    return value;
-  }
+  String string() => _text(u16());
 
   /// A string written by `_ByteWriter.longString`.
-  String longString() {
-    final length = u32();
-    final value = utf8.decode(
-      Uint8List.sublistView(_bytes, _offset, _offset + length),
-    );
-    _offset += length;
-    return value;
+  String longString() => _text(u32());
+
+  String _text(int length) => utf8.decode(_view(_next(length), length));
+
+  /// A tile's [length] bytes, there as long as what is read is.
+  Uint8List tile(int length) {
+    final at = _next(length);
+    return _stretches?.tile(at, length) ?? _view(at, length);
   }
 
-  Uint8List bytes(int length) {
-    final value = Uint8List.sublistView(_bytes, _offset, _offset + length);
-    _offset += length;
-    return value;
-  }
+  Uint8List _view(int at, int length) =>
+      Uint8List.sublistView(_bytes, at, at + length);
 
   /// A cel head — the stream's and the blob's alike: its version, refused
   /// with [refusal] when a later build wrote it (past [newest]); what the

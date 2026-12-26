@@ -4,12 +4,20 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/app_file.dart';
+import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
+import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
+import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/opened_session.dart';
 import '../../helpers/project_scratch_folder.dart';
 
@@ -83,5 +91,81 @@ void main() {
     final clean = await openedSession(path);
     addTearDown(clean.dispose);
     expect(clean.projectFile.hasUnsavedChanges, isFalse);
+  });
+
+  /// A project saved with one drawing kept at a size its cut no longer has:
+  /// where it is, and the drawing.
+  Future<({String path, BrushFrameKey cel})> savedStale() async {
+    final dir = Directory.systemTemp.createTempSync('anicel-load-heal');
+    deleteAfterSessionEnds(dir);
+    final path = '${dir.path}/heal.anicel';
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    s.createDrawingAtCurrentFrame();
+    final cut = s.requireActiveCut;
+    final selection = s.editingCanvas.activeBrushEditorSelection!;
+    final cel = s.brushFrameKeyForCut(
+      cut,
+      selection.layerId,
+      selection.frameId,
+    );
+    s.renderCaches.brushFrameStore.storeBakedSurface(
+      cel,
+      aCelOfManyColours(cut.canvasSize, 5),
+    );
+    s.repository.updateCutCanvasSize(
+      cutId: cut.id,
+      canvasSize: const CanvasSize(width: 640, height: 360),
+    );
+    await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);
+    return (path: path, cel: cel);
+  }
+
+  test('🚨one torn past its head stops no open: it is told unread', () async {
+    final (:path, :cel) = await savedStale();
+    final entry = parseAnicelZipLayoutFile(
+      path,
+    ).entryNamed(anicelCelEntryName(cel))!;
+    final bytes = File(path).readAsBytesSync();
+    final head = AnicelCelBlob.headerLengthOf(
+      Uint8List.sublistView(bytes, entry.dataOffset),
+    );
+    File(path).writeAsBytesSync(
+      bytes..fillRange(
+        entry.dataOffset + head,
+        entry.dataOffset + entry.length,
+        0,
+      ),
+    );
+
+    // ⛔Mutation: the refusal let out of the pass → the whole project does
+    // not open for one drawing.
+    final loaded = await openedSession(path);
+    addTearDown(loaded.dispose);
+
+    final store = loaded.renderCaches.brushFrameStore;
+    expect(store.celsRefusedThisMoment, [cel]);
+    expect(store.unreadNow(cel).why, CelReadMiss.torn);
+  });
+
+  // ⛔Mutation: passed over as a torn one is → read a moment later at the
+  // size its cut no longer has, blank, and lost to the first stroke (D5).
+  test('⛔one its file refuses this moment stops the open, as a file that '
+      'would not read does', () async {
+    final (:path, cel: _) = await savedStale();
+    // The open's own reads are a worker's: what is refused is the heal's.
+    debugWorkersRunHere = false;
+    addTearDown(() => debugWorkersRunHere = true);
+    AppFile.debugWaitsHere = (asked) {
+      if (asked == path) {
+        throw FileSystemException('held by another program', asked);
+      }
+    };
+    addTearDown(() => AppFile.debugWaitsHere = null);
+
+    await expectLater(
+      openedSession(path),
+      throwsA(isA<CelUnreadableNow>()),
+    );
   });
 }

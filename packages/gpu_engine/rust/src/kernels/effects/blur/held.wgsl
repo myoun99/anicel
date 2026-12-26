@@ -11,7 +11,8 @@
 
 // Where a pass's source and target hold the pixel at (x, y): the grid's
 // tiles (1) or a plane whose top-left pixel is (x0, y0), `width` pixels a
-// row. The grid's top-left is a pixel, its size in tiles.
+// row. The grid's top-left is a pixel, its size in tiles. And the
+// workgroups of the pass before this submit's (held_group).
 struct Held {
   source_tiles: u32,
   source_x0: i32,
@@ -25,11 +26,29 @@ struct Held {
   grid_y0: i32,
   grid_columns: u32,
   grid_rows: u32,
+  before_across: u32,
+  before_down: u32,
+  held_pad0: u32,
+  held_pad1: u32,
 }
 
 @group(0) @binding(0) var<uniform> held: Held;
 @group(0) @binding(1) var<storage, read> pixels_in: array<u32>;
 @group(0) @binding(2) var<storage, read_write> pixels_out: array<u32>;
+
+// The workgroups of a pass before those this submit runs of it, across and
+// down: a pass that would keep the device long goes in several
+// (blur/mod.rs's `submits`), and each workgroup is told by its place in
+// the whole of it.
+fn held_group(group: vec3<u32>) -> vec3<u32> {
+  return group + vec3<u32>(held.before_across, held.before_down, 0u);
+}
+
+// An invocation's place in the whole of a pass whose workgroups are 8 by 8,
+// as [`held_group`] has its group's.
+fn held_id(id: vec3<u32>) -> vec3<u32> {
+  return id + 8u * vec3<u32>(held.before_across, held.before_down, 0u);
+}
 
 // Where pixel (x, y) is among the grid's tiles — tile after tile, rows of
 // them — or none past the grid.
@@ -75,7 +94,11 @@ fn held_straight(x: i32, y: i32) -> vec4<u32> {
   if (held.source_tiles == 1u) {
     return blend_unpack8(pixels_in[held_tile_word(x, y)]);
   }
-  let pixel = held_read(x, y);
+  return held_apart(held_read(x, y));
+}
+
+// A premultiplied pixel straight, as a blend reads it.
+fn held_apart(pixel: vec4<u32>) -> vec4<u32> {
   // A clear pixel holds no colour in a plane, so what this gives it is
   // what it is (mutant m13, 12-16: no value tells the two apart) — and no
   // division by no alpha below.

@@ -15,6 +15,7 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/cel_looks.dart';
 import 'package:anicel/src/services/cel_shells.dart';
 
+import '../helpers/a_picture_kept_nowhere.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
 
@@ -148,7 +149,7 @@ void main() {
 
       store.copyCel(key('b'), key('a'));
 
-      expect(shells.readsAgain.single, throwsStateError);
+      expect(shells.readsAgain.single, throwsKeptNowhere);
     });
 
     test('🚨nor a shell of a cel kept at another size since', () async {
@@ -168,7 +169,7 @@ void main() {
         reason: '⛔premise: a resize moves no revision',
       );
 
-      expect(shells.readsAgain.single, throwsStateError);
+      expect(shells.readsAgain.single, throwsKeptNowhere);
     });
 
     test('🚨hot wins — a cel made hot lets its shell go, and is read hot',

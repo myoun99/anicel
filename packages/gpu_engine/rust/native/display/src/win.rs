@@ -18,7 +18,7 @@ use windows::Win32::Devices::Display::{
     QueryDisplayConfig,
 };
 use windows::Win32::Foundation::{
-    ERROR_SUCCESS, FALSE, HANDLE, HWND, LPARAM, LUID, POINT, RECT, TRUE,
+    DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED, ERROR_SUCCESS, FALSE, HANDLE, HWND, LPARAM, LUID, POINT, RECT, TRUE,
 };
 use windows::Win32::Graphics::DirectComposition::{
     COMPOSITION_FRAME_ID_COMPLETED, COMPOSITION_FRAME_ID_TYPE, COMPOSITION_FRAME_STATS,
@@ -277,9 +277,9 @@ fn printed(window: HWND) -> Option<Shown> {
     }
 }
 
-/// A place in a window beneath all the window draws itself, for a picture
-/// another draws: seen where the window draws nothing, and put up in no
-/// frame of the window's.
+/// A place in a window beneath what the window puts up on top
+/// ([`Self::is_beneath`]), for a picture another draws: seen where the
+/// window draws nothing, and put up in no frame of the window's.
 ///
 /// Its picture is what is set as [`Self::visual`]'s content — a swap
 /// chain, by whoever draws it —, seen once [`Self::stands`].
@@ -297,27 +297,54 @@ unsafe impl Send for Beneath {}
 
 impl Beneath {
     /// Beneath what Flutter draws of the app — None where this process
-    /// shows no app, or the system has no compositor to ask.
+    /// shows no app, what it draws would not lie over ([`Self::is_beneath`]),
+    /// or the system has no compositor to ask.
     pub fn the_app() -> Option<Self> {
-        Self::of(flutter_window()?)
+        Self::of(flutter_window()?).filter(Self::is_beneath)
     }
 
-    /// Beneath what `window`, one of this process's, draws.
+    /// Beneath what `window`, one of this process's, draws — where that lies
+    /// over ([`Self::is_beneath`]).
     pub fn of(window: HWND) -> Option<Self> {
         let device = composition_device()?;
-        // SAFETY: a window of this process's — beneath its children and
-        // what it draws, where the swaying visual ([`Composing`]) lies
-        // over: a window takes one of each.
+        // SAFETY: a window of this process's — beneath its children, where
+        // the swaying visual ([`Composing`]) lies over: a window takes one
+        // of each.
         let target = unsafe { device.CreateTargetForHwnd(window, false) }.ok()?;
         // SAFETY: an object of this device.
         let visual = unsafe { device.CreateVisual() }.ok()?;
         Some(Self { window, device, target, visual, at: None })
     }
 
+    /// Whether what the window draws lies over it now.
+    ///
+    /// 🚨ASKED OF THE COMPOSITOR, NOT OF THE ENGINE BY ITS NAME (card
+    /// the-whole-app-is-hidden-while-the-stroke-shows-beneath-the-window,
+    /// 2026-12-25). It lays a window up from the bottom: what is drawn
+    /// straight to it, this place, its children, and its one place on top.
+    /// The engine we ship puts Flutter's pictures up on top (its change
+    /// 0010) and this lies beneath them; Flutter's own draws them straight to
+    /// the window, as ours does where that fails — and this lay over the
+    /// whole of the app: 🔬검증/서피스 12-25, an app built with it, no panel,
+    /// no menu and no timeline to be seen, the paper alone. So the place on
+    /// top is asked for: taken, somebody's pictures are there; handed over,
+    /// it was empty, and it is given back at once, nothing shown on it.
+    /// ⏱️Main PC, debug: 0.8 µs taken, 40 µs empty (the middle of 200).
+    pub fn is_beneath(&self) -> bool {
+        // SAFETY: the window this was made on.
+        let top = unsafe { self.device.CreateTargetForHwnd(self.window, true) };
+        top.is_err_and(|error| error.code() == DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED)
+    }
+
     /// The window it is beneath, as a number another thread can hold
     /// ([`shown_of`]).
     pub fn window(&self) -> isize {
         self.window.0 as isize
+    }
+
+    /// Whether a picture is seen there.
+    pub fn is_seen(&self) -> bool {
+        self.at.is_some()
     }
 
     /// The visual the picture is set on, live as long as this is.

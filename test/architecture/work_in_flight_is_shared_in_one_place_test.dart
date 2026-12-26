@@ -75,9 +75,8 @@ const _notAnotherInFlight = <String, String>{
       'an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread)',
   'lib/src/ui/brush/drawing_cursor.dart: _lookCursorNames':
       'no run in flight: a look\'s cursor at a size is KEPT, as Windows keeps '
-      'every cursor it is handed for the life of the window, and a refused '
-      'one with it, so a look it would not take is not handed again at every '
-      'hover (I-54, F-441)',
+      'every cursor it is handed for the life of the window (I-54, F-441) — '
+      'a refused one alone is let go, for the next wearing to ask again',
 };
 
 /// Each map of futures [source] declares, by `path: field`, comments apart.

@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:ffi';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../../core/on_a_worker.dart';
+import '../../native/app_file.dart';
 import '../../native/tile_blocks.dart';
 import 'same_file.dart';
 
@@ -35,25 +35,32 @@ final class ReadBlock {
   /// where the read throws, and the asker's once it is answered. Fewer where
   /// the file ends first. For an isolate that may wait for a disk: the UI's
   /// asks a worker ([WorkerFileReads.read]).
-  factory ReadBlock.readHere(String path, int offset, int length) {
+  factory ReadBlock.readHere(String path, int offset, int length) =>
+      ReadBlock._of(length, (block) {
+        final file = AppFile.openSync(path);
+        try {
+          file.setPositionSync(offset);
+          return file.readIntoBlockSync(block, length);
+        } finally {
+          file.closeSync();
+        }
+      });
+
+  /// [ReadBlock.readHere] of the file another isolate holds open, through
+  /// that.
+  factory ReadBlock.readThrough(
+    AppFileElsewhere held,
+    int offset,
+    int length,
+  ) => ReadBlock._of(
+    length,
+    (block) => AppFile.readAtThrough(held, offset, block, length),
+  );
+
+  factory ReadBlock._of(int length, int Function(Pointer<Uint8> block) reads) {
     final block = TileBlocks.alloc(math.max(length, 1));
     try {
-      final file = File(path).openSync();
-      try {
-        file.setPositionSync(offset);
-        final into = block.asTypedList(length);
-        var read = 0;
-        while (read < length) {
-          final more = file.readIntoSync(into, read);
-          if (more == 0) {
-            break;
-          }
-          read += more;
-        }
-        return ReadBlock(block.address, read);
-      } finally {
-        file.closeSync();
-      }
+      return ReadBlock(block.address, reads(block));
     } on Object {
       TileBlocks.free(block);
       rethrow;
@@ -114,7 +121,14 @@ abstract final class WorkerFileReads {
   /// ([onAWorker]) into a block the caller gives back ([ReadBlock]) — or
   /// what the read threw: no file there, no leave to open it. Fewer where
   /// the file ends first.
-  static Future<ReadBlock> read(String path, int offset, int length) async {
+  static Future<ReadBlock> read(String path, int offset, int length) =>
+      run(path, _reading(path, offset, length));
+
+  /// [job] — whatever reads [path] and closes it again — on a worker, a read
+  /// of [path] like any other to who puts another file in its place
+  /// ([replacing]): what the file's directory says, asked while the app goes
+  /// on (`ProjectFile`).
+  static Future<T> run<T>(String path, T Function() job) async {
     // Asked again after each wait: another replace may have begun.
     var replaced = _replacingOf(path);
     while (replaced != null) {
@@ -127,7 +141,7 @@ abstract final class WorkerFileReads {
     final flight = (path: path, ended: ended.future);
     _inFlight.add(flight);
     try {
-      return await onAWorker(_reading(path, offset, length));
+      return await onAWorker(job);
     } finally {
       _inFlight.remove(flight);
       ended.complete();

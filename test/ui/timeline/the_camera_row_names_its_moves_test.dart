@@ -57,15 +57,19 @@ void main() {
       expect((word.from, word.to, word.word), (0, 6, 'TRACK UP'));
     });
 
-    // 🗣️유저 2026-12-24: 「이어지면 한 줄로」.
-    test('🎯a move that goes on through a key is named once, on its longer '
-        'stretch — every key marked, and the line over both', () {
+    // 🗣️유저 2026-12-25: 「타임시트의 카메라란도 전처럼 궤도마다 T.U같은거
+    // 쓰는데」. ↩️「이어지면 한 줄로」 (12-24).
+    test('🎯a move that goes on through a key is named on either side of it '
+        '— every key marked, and one line over both', () {
       final lane = cameraUnionHeader(
         keyed({0: at(0), 6: at(30), 16: at(90)}).track,
         defById: CameraInstructionSet.standard.defById,
       );
 
-      expect(lane.stretchWords, [(from: 6, to: 16, word: 'PAN')]);
+      expect(lane.stretchWords, [
+        (from: 0, to: 6, word: 'PAN'),
+        (from: 6, to: 16, word: 'PAN'),
+      ]);
       expect(lane.keyedFrames, {0, 6, 16});
       expect(timelineKeysLineStretches(lane), [(first: 0, last: 16)]);
     });

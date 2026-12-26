@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuEngine, GpuWaited;
 
+import '../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../native/lost_screen.dart';
 import 'present_pacing.dart' show aClockRuns;
 import 'raster_watch.dart';
@@ -68,6 +69,18 @@ typedef PixelNotSaid = ({String asked, String instead, DateTime askedAt});
 /// 확인되면 저장 · 다시 시작 창에 잇는다」: 2026-11-23 20:40 (검증, main PC),
 /// two nvlddmkm 153s, the watch and the app's engine silent, and this
 /// pixel failing to bind the screen's context — the screen stood still.
+///
+/// 🚨A PIXEL THAT IS LATE IS NOT ONE: SILENCE ALONE SAYS NO LOSS
+/// (card a-busy-pc-is-told-as-a-lost-graphics-device). On 2026-12-24 23:17
+/// the user's PC had some hundred threads waiting for a core, a pixel took
+/// longer than ten seconds, and the app said its graphics device had gone:
+/// 🗣️유저 12-25 「창 떠서 저장하고 다시시작눌렀어」 — of a device that stood,
+/// the driver's log empty. A pixel is waited for as long as it takes, and
+/// its silence is a loss only where another says the same of the GPU: the
+/// app's own engine, which stood as the pixel was asked, gone by then
+/// (2026-12-01, the Surface: ten seconds of silence and the engine gone).
+/// ⛔Not a longer wait: how late a pixel comes on a machine that has no turn
+/// to give it has no bound.
 abstract final class ScreenCanary {
   /// How long no frame was handed over before the screen is said to rest —
   /// the answer's 「새 프레임이 1초 넘게 없을 때」.
@@ -165,17 +178,11 @@ abstract final class ScreenCanary {
     final asked = bytesOf(argb);
     String? instead;
     try {
-      final draw = debugDrawOverride ?? readBack;
-      final read = await draw(argb).timeout(RasterWatch.patience);
-      if (!listEquals(read, asked)) {
+      final read = await _saidBack((debugDrawOverride ?? readBack)(argb));
+      if (read == null) {
+        instead = "nothing, and the app's engine went";
+      } else if (!listEquals(read, asked)) {
         instead = 'read ${_hex(read)}';
-      }
-    } on TimeoutException {
-      // ⛔Not the machine standing still ([RasterWatch] says the same of
-      // its own wait): a timer far later than it was set for waited on no
-      // context.
-      if (_now().difference(askedAt) <= RasterWatch.patience * 2) {
-        instead = 'nothing in ${RasterWatch.patience.inSeconds} s';
       }
     } on Object catch (error) {
       instead = 'failed: $error';
@@ -187,6 +194,23 @@ abstract final class ScreenCanary {
         askedAt: askedAt,
       );
       await LostScreen.sayThePixelNotSaid(askedAt);
+    }
+  }
+
+  /// What [drawn] says back, however late — or null once it has said
+  /// nothing for [RasterWatch.patience] and the engine the app had as it was
+  /// asked is gone.
+  static Future<Uint8List?> _saidBack(Future<Uint8List> drawn) async {
+    final engine = appGpuEngineOpen.value;
+    final said = drawn.then<Uint8List?>((read) => read);
+    while (true) {
+      final read = await said.timeout(
+        RasterWatch.patience,
+        onTimeout: () => null,
+      );
+      if (read != null || (engine?.isGone ?? false)) {
+        return read;
+      }
     }
   }
 

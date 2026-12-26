@@ -75,6 +75,7 @@ Future<List<LayerId>> _swipeDownTheEyeColumn(
   WidgetTester tester, {
   required bool withBlendColumn,
   List<double> stepsInRows = const [1, 1],
+  bool fromTheMiddle = false,
   TimelineGridMetrics metrics = TimelineGridMetrics.defaults,
 }) async {
   // 🚨THE FIXTURE HAS TO ACTUALLY FLIP. A harness that only RECORDS the
@@ -123,11 +124,13 @@ Future<List<LayerId>> _swipeDownTheEyeColumn(
   // went down, so a first step of a whole row would hand the swipe row TWO
   // and quietly skip row one.
   final gesture = await tester.startGesture(
-    firstEye - Offset(0, rowPitch / 2 - 2),
+    fromTheMiddle ? firstEye : firstEye - Offset(0, rowPitch / 2 - 2),
   );
   await tester.pump();
-  await gesture.moveBy(const Offset(0, 20));
-  await tester.pump();
+  if (!fromTheMiddle) {
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump();
+  }
   // ⚠️Each step is ONE pointer event however far it goes — which is the
   // whole of F-66: a step of two rows is what a dropped frame looks like,
   // and the row it flew over is never named by any event.
@@ -152,6 +155,20 @@ void main() {
     final toggled = await _swipeDownTheEyeColumn(
       tester,
       withBlendColumn: false,
+    );
+    expect(toggled, [
+      const LayerId('layer-a'),
+      const LayerId('layer-b'),
+      const LayerId('layer-c'),
+    ]);
+  });
+
+  // A hand comes down on the eye itself as often as between two of them.
+  testWidgets('and does from the middle of the first eye', (tester) async {
+    final toggled = await _swipeDownTheEyeColumn(
+      tester,
+      withBlendColumn: false,
+      fromTheMiddle: true,
     );
     expect(toggled, [
       const LayerId('layer-a'),

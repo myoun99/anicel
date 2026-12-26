@@ -5,6 +5,8 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/color_matrix.dart';
 import '../core/pixel_law.dart' show PixelLawKind;
+import '../core/place_law.dart' show PlaceLawKind;
+import '../core/placed_picture.dart' show PlacedPicture;
 import '../core/round_law.dart' show RoundLawKind;
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
@@ -33,20 +35,27 @@ import '../services/composite_effect_paint.dart'
         KeyRun,
         MosaicEffect,
         MovedEffect,
+        PaintedBand,
         PaintedBright,
+        PaintedByPixel,
         PaintedCast,
         PaintedChoke,
         PaintedColour,
+        PaintedCut,
         PaintedEffect,
+        PaintedFourColors,
         PaintedGlow,
         PaintedGradient,
         PaintedLaw,
+        PaintedMatteAlone,
         PaintedMix,
-
         PaintedNoise,
+        PaintedPattern,
         PaintedRound,
         PaintedShift,
         PaintedTables,
+        PaintedUnmult,
+        PaintedWipe,
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
@@ -214,7 +223,10 @@ final class EngineSolid extends EngineRow {
 ///
 /// Under [holding], a node's chain is held by the number it gives the node
 /// ([ChainHolding]).
-void planCompositeTree(
+///
+/// What each tile set of the plan was asked of [hold] by, in the plan's
+/// order: what a plan laid again asks again ([GpuPlan.again]).
+List<SetLaid> planCompositeTree(
   GpuPlan plan,
   List<CompositeNode<EngineRow>> nodes, {
   required TileHold hold,
@@ -223,13 +235,34 @@ void planCompositeTree(
   required EngineLetters letters,
   ChainHolding? holding,
   PlanPlugins? plugins,
-}) => _TreePlan(
-  _TileLaying(plan, hold, paper),
-  letters,
-  holding,
-  plugins,
-  shows,
-)._lay(nodes);
+}) {
+  final tiles = _TileLaying(plan, hold, paper);
+  _TreePlan(tiles, letters, holding, plugins, shows)._lay(nodes);
+  return tiles.laid;
+}
+
+/// What a tile set of a plan was asked by ([planCompositeTree]): [tiles],
+/// held as [lineage]'s — and the [row] whose own they are, if they are one's.
+typedef SetLaid = ({
+  Object lineage,
+  Map<TileCoord, BitmapTile> tiles,
+  EngineTiles? row,
+});
+
+/// What a plan reads of a row's pixels but the tiles it names: whether it
+/// has any, and how far they reach — a chain over them runs as far. A tree
+/// is planned with one row for another as it was with that, its tiles
+/// aside, where the two are the same row but for their pixels and these are
+/// equal ([GpuPlan.again]).
+typedef PixelsPlanned = ({bool none, Covered reach});
+
+/// [PixelsPlanned] of [row] — null where a hand holds something over it
+/// ([EngineTiles.held]) or a range is marked on it ([EngineTiles.mark]):
+/// those are laid by steps of their own.
+PixelsPlanned? pixelsPlannedOf(EngineTiles row) =>
+    row.held.isEmpty && row.mark == null
+    ? (none: row.surface.tiles.isEmpty, reach: _heldBy(row))
+    : null;
 
 /// Where the chains a plan runs are held past it ([GpuHeldChains]): the
 /// hold, what [shownBy] says a node shows — compared whole, null for one
@@ -982,7 +1015,7 @@ class _TreePlan {
     final opacity = strengthOf(row.opacity);
     if (alone) {
       plan.row(
-        set: _tiles.setOf(row.lineage, row.surface.tiles),
+        set: _tiles.setOf(row.lineage, row.surface.tiles, row: row),
         keys: keys,
         chain: chain,
         inverse: pose.posed,
@@ -1022,7 +1055,11 @@ class _TreePlan {
     plan.open();
     final tiles = row.surface.tiles;
     if (tiles.isNotEmpty) {
-      _tiles.lay(_tiles.setOf(row.lineage, tiles), null, GpuBlend.normal);
+      _tiles.lay(
+        _tiles.setOf(row.lineage, tiles, row: row),
+        null,
+        GpuBlend.normal,
+      );
     }
     for (final held in row.held) {
       _tiles.layHeld(held, row.surface.pasteboard);
@@ -1247,31 +1284,16 @@ class _TreePlan {
     required (int, int, int, int) puts,
   }) => switch (painted) {
     PaintedColour(:final matrix) => (chain) => plan.chainMatrix(chain, matrix),
-    PaintedLaw(:final law) => (chain) =>
-        plan.chainColour(chain, _engineLaw(law.kind), law.words),
+    PaintedByPixel() => (chain) {
+      final (law, words) = _lawOf(painted);
+      plan.chainColour(chain, law, words);
+    },
     WayBlur() => (chain) => _blurred(
       chain,
       painted,
       reads: reads,
       puts: puts,
     ),
-    PaintedTables(:final tables) => (chain) => plan.chainColour(
-      chain,
-      GpuColourLaw.tables,
-      [...tables.words, ..._paperWords],
-    ),
-    PaintedShift(:final shift) => (chain) => plan.chainColour(
-      chain,
-      GpuColourLaw.shift,
-      [...shift.words, ..._paperWords],
-    ),
-    PaintedGradient() => (chain) => plan.chainColour(
-      chain,
-      GpuColourLaw.gradient,
-      painted.on(paper).words,
-    ),
-    PaintedNoise(:final noise) => (chain) =>
-        plan.chainColour(chain, GpuColourLaw.noise, noise.words),
     PaintedBright(:final words) => (chain) =>
         plan.chainColour(chain, GpuColourLaw.bright, words),
     PaintedCast(:final shadow) => (chain) => plan.chainColour(
@@ -1285,26 +1307,79 @@ class _TreePlan {
       [if (law.holdsThePaper) ..._paperWords, ...law.words],
     ),
 
-    PaintedChoke(:final choke) => (chain) => plan.chainChoke(
+    PaintedChoke(:final choke) => (chain) => plan.chainMatte(
       chain,
       low: choke.low,
       high: choke.high,
       back: 1,
     ),
+    PaintedMatteAlone(:final matte) => (chain) {
+      final (law, words) = _lawOf(matte, alone: true);
+      plan.chainColour(chain, law, words);
+    },
+    PaintedCut(:final back) => (chain) =>
+        plan.chainMatte(chain, cuts: true, back: back),
     PaintedGlow(:final operation, :final light, :final back) => (chain) =>
         plan.chainGlow(
           chain,
           [
-            switch (operation) {
-              null => GpuBlend.alone,
-              final mode => _blendOf(mode),
-            },
+            _operationOf(operation),
             ...light,
           ],
           back: back,
         ),
     PaintedMix(:final share, :final back) => _mixed(share, back: back),
   };
+
+  /// The engine's law [painted] is, and what it reads of it — of a matte,
+  /// put on its picture or [alone].
+  (GpuColourLaw, List<int>) _lawOf(
+    PaintedByPixel painted, {
+    bool alone = false,
+  }) =>
+      switch (painted) {
+        PaintedLaw(:final law) => (_engineLaw(law.kind), law.words),
+        PaintedTables(:final tables) => (
+          GpuColourLaw.tables,
+          [...tables.words, ..._paperWords],
+        ),
+        PaintedShift(:final shift) => (
+          GpuColourLaw.shift,
+          [...shift.words, ..._paperWords],
+        ),
+        PaintedGradient() => (GpuColourLaw.gradient, painted.on(paper).words),
+        PaintedPattern(:final laying, :final colour) => (
+          GpuColourLaw.pattern,
+          painted.on(paper).words(
+            blend: _operationOf(laying.over),
+            colour: colour,
+            share: laying.share,
+            paper: _paperWords,
+          ),
+        ),
+        PaintedFourColors(:final laying) => (
+          GpuColourLaw.four,
+          painted.on(paper).words(
+            blend: _operationOf(laying.over),
+            share: laying.share,
+          ),
+        ),
+        PaintedNoise(:final noise) => (GpuColourLaw.noise, noise.words),
+        PaintedUnmult(:final unmult) => (GpuColourLaw.unmult, unmult.words),
+        PaintedWipe() => (
+          GpuColourLaw.wipe,
+          painted.on(paper).words(alone: alone),
+        ),
+        PaintedBand(:final band) => (
+          GpuColourLaw.band,
+          [..._paperWords, if (alone) 1 else 0, ...band.words],
+        ),
+      };
+
+  /// The engine's blend an effect lays its own picture by: [over] the
+  /// picture, or by itself where it is none.
+  int _operationOf(LayerBlendMode? over) =>
+      over == null ? GpuBlend.alone : _blendOf(over);
 
   static GpuColourLaw _engineLaw(PixelLawKind kind) => switch (kind) {
     PixelLawKind.change => GpuColourLaw.change,
@@ -1341,11 +1416,12 @@ class _TreePlan {
     final (x, y) = blur.wholeReach;
     final edge = _edgeOf(blur.edge);
     switch (blur) {
-      case GaussianBlur(:final sigmaX, :final sigmaY):
+      case GaussianBlur(:final sigmaX, :final sigmaY, :final less):
         plan.chainGaussian(
           chain,
           across: (sigma: sigmaX, reach: x),
           down: (sigma: sigmaY, reach: y),
+          less: less,
           picture: reads,
           edge: edge,
           puts: puts,
@@ -1388,8 +1464,8 @@ class _TreePlan {
     final share = switch (lead) {
       ShadedEffect(:final effect) ||
       PaperEdgeEffect(:final effect) ||
-      MosaicEffect(:final effect) ||
-      MovedEffect(:final effect) => effect.effectOpacity,
+      MosaicEffect(:final effect) => effect.effectOpacity,
+      MovedEffect(:final share) => share,
       _ => 1.0,
     };
     return ops.isEmpty || share >= 1
@@ -1435,8 +1511,23 @@ class _TreePlan {
         sharp: sharp,
       ),
     ],
-    MovedEffect(:final law) => [
-      (chain) => plan.chainColour(chain, GpuColourLaw.moved, law.words),
+    MovedEffect(:final law, :final over) => [
+      (chain) => plan.chainColour(
+        chain,
+        switch (law.kind) {
+          PlaceLawKind.moved => GpuColourLaw.moved,
+          PlaceLawKind.placed => GpuColourLaw.placed,
+          PlaceLawKind.tiled => GpuColourLaw.tiled,
+          PlaceLawKind.polar => GpuColourLaw.polar,
+          PlaceLawKind.rows => GpuColourLaw.rows,
+        },
+        switch (law) {
+          PlacedPicture() when over != null => law.laidBy(
+            _operationOf(over.mode),
+          ),
+          _ => law.words,
+        },
+      ),
     ],
     PluginEffect() => throw StateError('a plug-in runs apart'),
   };
@@ -1956,11 +2047,20 @@ final class _TileLaying {
   /// Opaque white, as a solid takes it.
   static final int _opaque = gpuColourOf(0xFFFFFFFF);
 
-  /// The tile set of [tiles], held as [lineage]'s: the box their
-  /// coordinates span, row by row, an empty place where none is.
-  int setOf(Object lineage, Map<TileCoord, BitmapTile> tiles) {
-    final grid = hold.gridOf(lineage, tiles);
-    return plan.set(grid.x0, grid.y0, grid.columns, grid.rows, grid.tiles);
+  /// What each set of the plan was asked by, in its order
+  /// ([planCompositeTree]).
+  final List<SetLaid> laid = [];
+
+  /// The tile set of [tiles], held as [lineage]'s — [row]'s own, where they
+  /// are a row's: the box their coordinates span, row by row, an empty place
+  /// where none is.
+  int setOf(
+    Object lineage,
+    Map<TileCoord, BitmapTile> tiles, {
+    EngineTiles? row,
+  }) {
+    laid.add((lineage: lineage, tiles: tiles, row: row));
+    return plan.lays(hold.setOf(lineage, tiles));
   }
 
   /// [setOf], or a set with no tile where [tiles] has none: what a plug-in's

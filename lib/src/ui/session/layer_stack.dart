@@ -631,21 +631,37 @@ class LayerStack {
   /// on, row by row — what the canvas's warning counts and names
   /// (`UnreadCelsPill`).
   List<BrushFrameKey> celsThatCannotBeReadAt(int frameIndex) {
-    final cut = _project.activeCutOrNull;
     final unreadable = _renderCaches.layerFrameImageCache.unreadable;
     final store = _renderCaches.brushFrameStore;
-    if (cut == null ||
-        (unreadable.isEmpty && store.celsRefusedThisMoment.isEmpty)) {
-      return const [];
-    }
-    return [
-      for (final layer in cut.layers)
-        if (_celShownAt(layer, frameIndex) case final cel?)
-          if (_keyOfPixels(cel.cut, layer.id, cel.frameId) case final key
-              when unreadable.has(key) || store.isRefusedThisMoment(key))
-            key,
-    ];
+    return unreadable.isEmpty && store.celsRefusedThisMoment.isEmpty
+        ? const []
+        : _celsShownAt(
+            frameIndex,
+            (cel) => unreadable.has(cel) || store.isRefusedThisMoment(cel),
+          );
   }
+
+  /// The cels the open cut's rows show at [frameIndex] whose picture read
+  /// and is not what was saved ([BrushFrameStore.isNotAsSaved]).
+  List<BrushFrameKey> celsNotAsSavedAt(int frameIndex) {
+    final store = _renderCaches.brushFrameStore;
+    return store.anyCelIsNotAsSaved
+        ? _celsShownAt(frameIndex, store.isNotAsSaved)
+        : const [];
+  }
+
+  /// The cels the open cut's rows show at [frameIndex], row by row, that
+  /// are [which] — each by the key it has its pixels under.
+  List<BrushFrameKey> _celsShownAt(
+    int frameIndex,
+    bool Function(BrushFrameKey cel) which,
+  ) => [
+    for (final layer in _project.activeCutOrNull?.layers ?? const <Layer>[])
+      if (_celShownAt(layer, frameIndex) case final cel?)
+        if (_keyOfPixels(cel.cut, layer.id, cel.frameId) case final key
+            when which(key))
+          key,
+  ];
 
   /// The key [row]'s cel [cel] in [cut] has its pixels under
   /// ([_pixelsOf]).

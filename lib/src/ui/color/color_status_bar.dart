@@ -5,6 +5,7 @@ import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
 import '../widgets/inline_edit_field.dart';
 import '../widgets/number_pad.dart' show NumberPadCell;
+import '../widgets/swatch_dot.dart';
 import 'color_hex.dart';
 import '../input/control_press_claim.dart';
 
@@ -173,17 +174,10 @@ class _ColorStatusBarState extends State<ColorStatusBar> {
       ),
       child: Row(
         children: [
-          Container(
+          SwatchDot(
+            Color(widget.color),
             key: const ValueKey<String>('color-status-swatch'),
-            width: ColorStatusBar._swatch,
-            height: ColorStatusBar._swatch,
-            // F-23: a chip that shows a colour is a circle, here as
-            // everywhere ([ColorSlotPair] carries the whole reason).
-            decoration: BoxDecoration(
-              color: Color(widget.color),
-              shape: BoxShape.circle,
-              border: Border.all(color: colorScheme.outlineVariant),
-            ),
+            extent: ColorStatusBar._swatch,
           ),
           const SizedBox(width: ColorStatusBar._swatchGap),
           SizedBox(

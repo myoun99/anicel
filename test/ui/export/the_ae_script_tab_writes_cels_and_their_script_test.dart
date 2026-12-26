@@ -37,6 +37,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/audio/audio_conform_pipeline.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/audio/audio_conform_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
@@ -44,6 +45,7 @@ import 'package:anicel/src/ui/export/export_format_availability.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/export_cels_alone.dart';
+import '../../helpers/files_shared_from_an_export.dart';
 import '../../helpers/files_written_under.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/written_wav.dart';
@@ -61,7 +63,10 @@ import '../../helpers/the_tree_goes_first.dart';
 void main() {
   itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot, ScreensLeft.ofALay});
   setUp(() => AppExport.settings.value = AppExportSettings());
-  tearDown(() => AppExport.settings.value = AppExportSettings());
+  tearDown(() {
+    AppExport.settings.value = AppExportSettings();
+    FolderPicker.debugOperatingSystem = null;
+  });
 
   const size = CanvasSize(width: 8, height: 8);
   const cutId = CutId('cut');
@@ -572,12 +577,18 @@ void main() {
     );
     addTearDown(session.dispose);
     draw(session);
+    FolderPicker.debugOperatingSystem = 'android';
 
     final state = await pumpAeScript(tester, session, temp);
     await tester.runAsync(state.export);
     await tester.pump();
 
     expect(filesWrittenUnder(temp), contains('CUT1.wav'));
+    expect(
+      namesUnder(temp, await filesShared(tester)),
+      filesWrittenUnder(temp),
+      reason: 'the cels, the sound and the script are all shared',
+    );
     final wav = readWrittenWav(
       File('${temp.path}/CUT1.wav').readAsBytesSync(),
     );

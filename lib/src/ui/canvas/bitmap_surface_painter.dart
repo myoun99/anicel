@@ -200,7 +200,7 @@ class BitmapSurfacePainter extends CustomPainter with RepaintOnProps {
     if (showTransparentBackground) {
       add(surface.canvasSize.canvasRect);
     }
-    add(tileCoordsWorldRect(surface.tiles.keys, surface.tileSize));
+    add(surfaceTilesWorldRect(surface));
     final overlay = overlayModel;
     if (overlay != null) {
       add(tileCoordsWorldRect(overlay.tileImages.keys, overlay.tileSize));

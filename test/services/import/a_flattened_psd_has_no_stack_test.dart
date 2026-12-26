@@ -9,6 +9,8 @@ import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/services/import/media_import_planner.dart';
 import 'package:anicel/src/services/import/psd_expand_import.dart';
 
+import '../../helpers/psd_fixture.dart';
+
 /// The pixel half of EXPAND — nothing named it (2026-09-05).
 ///
 /// The plan half has its own test (`psd_layer_plan_test`); what is pinned
@@ -64,5 +66,36 @@ void main() {
       expand(Uint8List.fromList([1, 2, 3, 4, 5, 6])),
       throwsA(isA<FormatException>()),
     );
+  });
+
+  // The other way about: a stack is not asked for the merged picture, which
+  // MERGE lays — it was unpacked for nothing (card
+  // a-layered-psd-is-unpacked-whole-before-it-is-cut). A merged picture
+  // packed by no way there is would be told of, had it been read.
+  test('a stack comes without its merged picture being read, saying once '
+      'what its layers lost', () async {
+    final layered = buildPsd(
+      width: 4,
+      height: 4,
+      channels: 6,
+      mode: 4,
+      layers: [
+        for (final name in ['ink', 'paint'])
+          PsdTestLayer(
+            name: name,
+            left: 0,
+            top: 0,
+            right: 4,
+            bottom: 4,
+            planes: psdSolidPlanes(4, 4, [0, 255, 255, 255]),
+          ),
+      ],
+    );
+    final expansion = await expand(
+      Uint8List.fromList([...layered, 0, 9, 0, 0]),
+    );
+    expect(expansion!.cels, hasLength(2));
+    final said = [for (final warning in expansion.warnings) warning.key];
+    expect(said, unorderedEquals(['psdExtraChannels', 'psdCmyk']));
   });
 }

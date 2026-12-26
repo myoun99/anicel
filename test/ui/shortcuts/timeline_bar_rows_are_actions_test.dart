@@ -41,6 +41,7 @@ import 'package:anicel/src/ui/widgets/command_pill.dart' show StrapIconButton;
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/app_shortcuts.dart';
+import '../../helpers/shared_pill.dart';
 
 const k = LogicalKeyboardKey.keyK;
 
@@ -71,6 +72,11 @@ final barRows = [
   EditorActionIds.effectPresetsManage,
   for (final kind in effectKindsAddedAlone) addEffectActionId(kind),
 ];
+
+/// The Add Layer key's action (유저 2026-12-24): it presses the row of the one
+/// kind it adds, whose own action presses that row too — a second name for a
+/// row of [barRows], and the one of them that ships with a key.
+const keyedRow = EditorActionIds.layerAdd;
 
 /// The shared pill's colour edit list — actions since 2026-09-13 and I-55,
 /// rows of the bar like the rest.
@@ -149,7 +155,7 @@ void main() {
       expect(
         [
           for (final definition in timeline)
-            if (definition.menuRow) definition.id,
+            if (definition.menuRow && definition.id != keyedRow) definition.id,
         ],
         barRows,
       );
@@ -294,8 +300,9 @@ void main() {
       final rows = timelineRows(tester);
       final named = {for (final row in rows) ...row.shortcuts};
 
-      expect({...barRows, ...colourEditRows}.difference(named), isEmpty);
-      expect(named.difference({...barRows, ...colourEditRows}), isEmpty);
+      final actions = {...barRows, keyedRow, ...colourEditRows};
+      expect(actions.difference(named), isEmpty);
+      expect(named.difference(actions), isEmpty);
 
       final silent = [
         for (final row in rows)
@@ -398,6 +405,7 @@ void main() {
             row.keyValue,
       ];
       expect(duplicates, isEmpty);
+      await openSharedPill(tester);
       expect(
         find.byKey(const ValueKey<String>('shared-duplicate-button')),
         findsWidgets,

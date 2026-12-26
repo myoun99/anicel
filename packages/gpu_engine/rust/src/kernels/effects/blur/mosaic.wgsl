@@ -54,7 +54,8 @@ fn mosaic_read(line: i32, p: i32) -> vec4<u32> {
 }
 
 @compute @workgroup_size(8, 8, 1)
-fn mosaic_run(@builtin(global_invocation_id) id: vec3<u32>) {
+fn mosaic_run(@builtin(global_invocation_id) here: vec3<u32>) {
+  let id = held_id(here);
   let p = mosaic.first + i32(id.x);
   let line = mosaic.line_first + i32(id.y);
   if (p >= mosaic.end || line >= mosaic.line_end) {

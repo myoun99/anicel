@@ -452,12 +452,12 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
         })
         .onError<Object>((error, stack) {
           reportPictureFailure(
-            error,
-            stack,
+            (error, stack),
             library: 'storyboard thumbnails',
             doing:
                 'rendering the picture of cel ${key.cel.frameId.value} of '
                 'row ${key.cel.layerId.value} in cut ${cut.id.value}',
+            of: (cut: cut, frameIndex: frameIndex),
           );
           Error.throwWithStackTrace(error, stack);
         });
@@ -473,12 +473,12 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
         () => _render(cut, key.frameIndex, key.width, key.region),
       ).onError<Object>((error, stack) {
         reportPictureFailure(
-          error,
-          stack,
+          (error, stack),
           library: 'storyboard thumbnails',
           doing:
               'rendering the storyboard thumbnail for cut '
               '${cut.id.value} at frame ${key.frameIndex}',
+          of: (cut: cut, frameIndex: key.frameIndex),
         );
         Error.throwWithStackTrace(error, stack);
       });

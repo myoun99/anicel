@@ -141,8 +141,8 @@ void main() {
     Future<void> saveTo(EditorSessionManager session) => session.projectDoor
         .saveProjectToFile(projectPath, asked: SaveAsked.byAPerson);
 
-    List<int> read(EditorSessionManager session, String path) =>
-        session.projectFile.mediaByteSourceFor(path).readSync();
+    Future<List<int>> read(EditorSessionManager session, String path) async =>
+        (await session.projectFile.mediaByteSourceFor(path)).readSync();
 
     setUp(() async {
       picture = normalizedMediaPath('${root.path}/_FU15_LO.png');
@@ -183,8 +183,8 @@ void main() {
       };
       expect(names, hasLength(2));
       expect(names.every((name) => isOneStoredName(name!)), isTrue);
-      expect(read(opened, picture), pictureBytes);
-      expect(read(opened, sound), soundBytes);
+      expect(await read(opened, picture), pictureBytes);
+      expect(await read(opened, sound), soundBytes);
       expect(
         opened.projectFile.hasUnsavedChanges,
         isTrue,
@@ -209,8 +209,8 @@ void main() {
       );
       addTearDown(again.dispose);
 
-      expect(read(again, picture), pictureBytes);
-      expect(read(again, sound), soundBytes);
+      expect(await read(again, picture), pictureBytes);
+      expect(await read(again, sound), soundBytes);
       expect(again.projectFile.hasUnsavedChanges, isFalse);
     });
 
@@ -226,7 +226,7 @@ void main() {
 
       expect(opened.projectFile.projectHoldsMediaBytes(picture), isFalse);
       expect(opened.mediaPool.missingMediaPaths, contains(picture));
-      expect(read(opened, sound), soundBytes);
+      expect(await read(opened, sound), soundBytes);
     });
   });
 }

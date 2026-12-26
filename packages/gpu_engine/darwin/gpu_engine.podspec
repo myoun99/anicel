@@ -14,6 +14,7 @@ Pod::Spec.new do |s|
   s.source_files     = 'Classes/**/*'
   s.public_header_files = 'Classes/**/*.h'
   s.frameworks       = 'CoreVideo'
+  s.ios.frameworks   = 'IOSurface', 'QuartzCore', 'UIKit'
   s.ios.dependency 'Flutter'
   s.osx.dependency 'FlutterMacOS'
   # ↩️As the C engine's pods had them, till that package went (2026-11-13).

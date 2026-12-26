@@ -12,9 +12,12 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/audio/sound_cannot_play.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
 import 'package:anicel/src/ui/playback/playback_transport_controls.dart';
+import 'package:anicel/src/ui/playback/transport_column.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
+
+import '../../helpers/text_finders.dart';
 
 /// 유저 2026-10-17 (playback-waits-for-its-sound-Q1: 「a + 재생 중 재생 버튼
 /// 줄 맨 앞에 빨간 경고 문구」): while this scope plays, the transport says
@@ -64,6 +67,7 @@ void main() {
     PlaysWithout without = PlaysWithout.nothing,
     ValueNotifier<PlaysWithout>? notifier,
     bool ticking = false,
+    Axis along = Axis.horizontal,
   }) async {
     final controller = CanvasPlaybackController(
       resolveProject: project,
@@ -80,11 +84,16 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: Center(
-            child: PlaybackTransportControls(
-              controller: controller,
-              scope: PlaybackScope.activeCut,
-              resolveMeterPeaks: () => (left: 0, right: 0),
-              playsWithout: notifier ?? ValueNotifier(without),
+            child: SizedBox(
+              // A column's place is its panel's to give; a row takes its own.
+              width: along == Axis.vertical ? TransportColumn.width : null,
+              child: PlaybackTransportControls(
+                controller: controller,
+                scope: PlaybackScope.activeCut,
+                resolveMeterPeaks: () => (left: 0, right: 0),
+                playsWithout: notifier ?? ValueNotifier(without),
+                along: along,
+              ),
             ),
           ),
         ),
@@ -201,6 +210,91 @@ void main() {
     expect(playButton(tester), quiet);
 
     await tester.tapAt(Offset(quiet.center.dx, quiet.top + 1));
+    await tester.pump();
+    expect(controller.isPlaying, isFalse, reason: 'the press stopped it');
+    controller.detachTicker();
+    await tester.pump();
+  });
+
+  // I-228: a panel's column is narrower than any of the words, and the rail's
+  // eyes and locks stand beside it.
+  testWidgets('🚨down a column it is figures, inside the column — the frames '
+      'over the play glyph, the sounds and a silenced speaker under it — no '
+      'button moves, a press there is the button\'s, and a screen reader '
+      'hears the words', (tester) async {
+    final without = ValueNotifier(PlaysWithout.nothing);
+    addTearDown(without.dispose);
+    final controller = await pump(
+      tester,
+      notifier: without,
+      ticking: true,
+      along: Axis.vertical,
+    );
+    final quiet = playButton(tester);
+    final column = tester.getRect(transport);
+    expect(column.width, TransportColumn.width, reason: 'premise');
+
+    without.value = silent;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(playButton(tester), quiet);
+    expect(
+      tester.widget<Text>(dropLine).data,
+      '${controller.droppedFrames}',
+      reason: '⛔premise: some were gone over',
+    );
+    expect(tester.widget<Text>(silentLine).data, '2');
+    final speaker = find.descendant(
+      of: transport,
+      matching: find.byIcon(Icons.volume_off),
+    );
+    final frames = tester.getRect(dropLine);
+    final sounds = tester.getRect(silentLine);
+    expect(frames.bottom, lessThanOrEqualTo(quiet.center.dy - 9 + 0.01));
+    expect(
+      frames.top,
+      greaterThanOrEqualTo(quiet.top - quiet.height / 2 + 9 - 0.01),
+      reason: 'clear of the glyph before it',
+    );
+    expect(sounds.top, greaterThanOrEqualTo(quiet.center.dy + 9 - 0.01));
+    expect(
+      sounds.bottom,
+      lessThanOrEqualTo(quiet.bottom + quiet.height / 2 - 9 + 0.01),
+      reason: 'clear of the glyph after it',
+    );
+    for (final written in [frames, sounds, tester.getRect(speaker)]) {
+      expect(written.left, greaterThanOrEqualTo(column.left));
+      expect(written.right, lessThanOrEqualTo(column.right));
+    }
+    expect(tester.getRect(speaker).right, lessThanOrEqualTo(sounds.left));
+    for (final written in [dropLine, silentLine, speaker]) {
+      expect(
+        tester
+            .widget<RichText>(
+              find.descendant(of: written, matching: find.anyRichText()),
+            )
+            .text
+            .style
+            ?.color,
+        Theme.of(tester.element(transport)).colorScheme.error,
+        reason: 'the warning\'s ink: $written',
+      );
+    }
+    for (final says in [
+      AppText.strings.playbackDroppedCount(controller.droppedFrames),
+      AppText.strings.playbackSilentCount(2),
+    ]) {
+      expect(find.bySemanticsLabel(says), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+
+    // On the figures, where they lie on the button's circle.
+    final press = Offset(quiet.center.dx, frames.bottom - 1);
+    expect(
+      (press - quiet.center).distance,
+      lessThan(quiet.shortestSide / 2),
+      reason: '⛔premise',
+    );
+    await tester.tapAt(press);
     await tester.pump();
     expect(controller.isPlaying, isFalse, reason: 'the press stopped it');
     controller.detachTicker();

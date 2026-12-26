@@ -210,10 +210,9 @@ void main() {
                   message: 'Not saved.',
                   actions: [
                     for (final (key, emphasis) in const [
-                      ('cancel', AppWindowActionEmphasis.quiet),
-                      ('save-as', AppWindowActionEmphasis.quiet),
                       ('save', AppWindowActionEmphasis.quiet),
-                      ('close', AppWindowActionEmphasis.primary),
+                      ('dont-save', AppWindowActionEmphasis.primary),
+                      ('cancel', AppWindowActionEmphasis.quiet),
                     ])
                       AppWindowAction(
                         label: key,

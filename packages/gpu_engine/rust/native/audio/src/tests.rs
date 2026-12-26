@@ -576,6 +576,6 @@ fn a_broken_piece_is_silence_no_longer_than_a_decode_of_it_hands_back() {
 fn what_a_decoder_took_off_itself_is_not_taken_again() {
     use crate::start::Start;
     for (lead, taken, left) in [(2112, 0, 2112), (2112, 1024, 1088), (1024, 2112, 0), (0, 2112, 0)] {
-        assert_eq!(Start { lead, taken, keep: -1 }.left_to_take(), left, "{lead} less {taken}");
+        assert_eq!(Start { lead, taken, ..Start::default() }.left_to_take(), left, "{lead} less {taken}");
     }
 }

@@ -287,6 +287,43 @@ void main() {
         expect(host.groupOrder, ['paint', 'chalk', 'ink']);
       });
 
+      // 🐛(card a-sweep-begun-in-a-stall-opens-the-rows-menu, 2026-12-25):
+      // the app stood still as the drag went over the tab, and the tab's
+      // clock rang before the hand was heard going on.
+      testWidgets('🎯a drag that had gone on over a tab opens it not, though '
+          'the app stood still meanwhile', (tester) async {
+        final host = await pumpHost(
+          tester,
+          groups: const [
+            BrushGroup(id: ink, name: 'Ink'),
+            BrushGroup(id: paint, name: 'Paint'),
+          ],
+          presets: [brush(0, group: ink), brush(1, group: paint)],
+          selected: const BrushPresetId('b0'),
+        );
+        final gesture = await tester.startGesture(
+          tester.getCenter(cell('b0')),
+          kind: kind,
+        );
+        await tester.pump();
+        await walk(tester, gesture, const Offset(0, 40));
+        await gesture.moveTo(tester.getCenter(tab('paint')));
+        await tester.binding.delayed(const Duration(milliseconds: 400));
+        // The frame that was on its way.
+        await tester.pump();
+        await gesture.moveTo(
+          tester.getCenter(
+            find.byKey(const ValueKey<String>('brush-preset-list')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(cell('b1'), findsNothing);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(cell('b0'), findsOneWidget, reason: 'its own group is open');
+        expect(order(host, group: ink), ['b0']);
+      });
+
       testWidgets('I-49: a group\'s ONLY brush moves into another group, and '
           'the group it leaves stays', (tester) async {
         final host = await pumpHost(

@@ -30,7 +30,7 @@ String _highlightIn(AppLanguage language) => switch (language) {
 /// The layer colour's scenes in [language] — after [guideShots] in a
 /// `<lang>_test.dart`, whose faces they are drawn in.
 void guideLayerColorShots(AppLanguage language) {
-  testWidgets(
+  pictureScene(
     'the layer colours, ${language.name}',
     (tester) async {
       outDir = '$outRoot/${language.name}/img';
@@ -89,10 +89,7 @@ void guideLayerColorShots(AppLanguage language) {
       await shot(
         tester,
         'layer-color-menu',
-        rect: tester
-            .getRect(pill)
-            .expandToInclude(keyed(tester, ['layer-color-']))
-            .inflate(16),
+        rect: openMenus(tester).expandToInclude(tester.getRect(pill)),
         ratio: 2,
       );
 
@@ -117,6 +114,5 @@ void guideLayerColorShots(AppLanguage language) {
       );
       await closeWindow(tester);
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 }

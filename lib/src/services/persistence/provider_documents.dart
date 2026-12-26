@@ -9,7 +9,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/on_a_worker.dart';
 import '../../core/path_names.dart';
+import '../../native/app_file.dart';
 import 'anicel_incremental_writer.dart' show AnicelWrittenSpans;
 import 'app_documents.dart';
 import 'move_into_folder.dart';
@@ -300,7 +302,7 @@ abstract final class ProviderDocuments {
   /// the document is not known to hold what the copy holds, so a save that
   /// fails half-way, or goes to a failed copy and hands nothing back, leaves
   /// the next one to hand back the whole file.
-  static DocumentHandBack? handBackOf(String workingCopy) {
+  static Future<DocumentHandBack?> handBackOf(String workingCopy) async {
     final document = documentBehind(workingCopy);
     if (document == null) {
       return null;
@@ -309,15 +311,17 @@ abstract final class ProviderDocuments {
     return DocumentHandBack._(
       workingCopy,
       document,
-      _inStep.remove(spelled) ? _standing(spelled) : null,
+      _inStep.remove(spelled) ? await onAWorker(_standing(spelled)) : null,
     );
   }
 
   /// [copy]'s length and its last bytes as it stands — what the document
   /// holds too, while the two are in step; null when it cannot be read.
-  static ({int length, Uint8List tail})? _standing(String copy) {
+  static ({int length, Uint8List tail})? Function() _standing(
+    String copy,
+  ) => () {
     try {
-      final file = File(copy).openSync();
+      final file = AppFile.openSync(copy);
       try {
         final length = file.lengthSync();
         final tail = length < _tailBytes ? length : _tailBytes;
@@ -329,7 +333,7 @@ abstract final class ProviderDocuments {
     } on FileSystemException {
       return null;
     }
-  }
+  };
 
   /// How much of the end of a copy is held up against its document before
   /// spans are written in: the directory a save writes last, and the end
@@ -430,10 +434,14 @@ abstract final class ProviderDocuments {
   /// What went in is gone from where it was, as a move leaves it. Throws
   /// [ProviderDocumentRefused] when the provider does not take something —
   /// what went in before it stays there, and the rest stays here.
+  ///
+  /// [onFile] hears the document each FILE of it stands in now, as it gets
+  /// there, as [moveIntoFolder]'s hears its path.
   static Future<void> pourIntoFolder(
     String source,
-    ProviderDocument folder,
-  ) async {
+    ProviderDocument folder, {
+    void Function(ProviderDocument file)? onFile,
+  }) async {
     final isFolder = FileSystemEntity.isDirectorySync(source);
     final name = fileNameOfPath(source);
     final answer = await _call('documentIn', {
@@ -451,12 +459,13 @@ abstract final class ProviderDocuments {
     if (!isFolder) {
       await _pour(source, placed);
       File(source).deleteSync();
+      onFile?.call(placed);
       return;
     }
     final children = Directory(source).listSync()
       ..sort((a, b) => a.path.compareTo(b.path));
     for (final child in children) {
-      await pourIntoFolder(child.path, placed);
+      await pourIntoFolder(child.path, placed, onFile: onFile);
     }
     Directory(source).deleteSync();
   }

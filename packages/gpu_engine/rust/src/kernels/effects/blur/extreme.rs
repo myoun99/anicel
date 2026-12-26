@@ -7,7 +7,7 @@
 mod tests;
 
 use super::ways::{Pass, Reads, Spread, WAY_WGSL, WayBlur};
-use super::{GROUP, compile};
+use super::{GROUP, Spends, compile};
 use crate::device::Engine;
 use crate::fail;
 
@@ -69,6 +69,13 @@ impl Spread for ExtremeWay {
     fn groups(pass: &Pass) -> (u32, u32) {
         let [along, lines] = [pass.along, pass.lines].map(|[first, end]| ((end - first) as u32).div_ceil(GROUP));
         (along, lines)
+    }
+
+    /// 🔬A pixel of a pass (`what_a_pixel_of_a_pass_charges`, 2026-12-25):
+    /// the Surface 490 of 3 and 1,481 of 17, 2,460 where they lie far apart;
+    /// the Galaxy Tab 1,208 of 17.
+    fn spends(reads: &Reads) -> Spends {
+        Spends { threads: GROUP * GROUP, charges: 500 + 140 * u64::from(2 * reads.each_side + 1) }
     }
 
     fn again(&self) -> Option<Self> {

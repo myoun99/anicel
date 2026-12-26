@@ -5,6 +5,7 @@
 pub(crate) const PAGE_DIGITIZER: u16 = 0x0D;
 pub(crate) const USAGE_DIGITIZER: u16 = 0x01;
 pub(crate) const USAGE_PEN: u16 = 0x02;
+pub(crate) const USAGE_TOUCH_PAD: u16 = 0x05;
 pub(crate) const USAGE_X_TILT: u16 = 0x3D;
 pub(crate) const USAGE_Y_TILT: u16 = 0x3E;
 pub(crate) const USAGE_TWIST: u16 = 0x41;

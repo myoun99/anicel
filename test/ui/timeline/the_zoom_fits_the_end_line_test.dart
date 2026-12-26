@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 
 import '../../helpers/scrollable_of.dart';
+import '../../helpers/test_window.dart';
 import '../../helpers/timeline_zoom.dart';
 
 /// 🗣️I-111 (유저 2026-10-19): 「타임라인/콘티패널등 줌 fit 버튼 추가. 해당
@@ -75,8 +76,7 @@ void main() {
   final fit = find.byKey(const ValueKey<String>('timeline-zoom-fit-button'));
 
   Future<EditorSessionManager> open(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1500, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1500, 1000));
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
@@ -141,6 +141,32 @@ void main() {
     expectFits(zoom, frames + 1, frameAxisOf(tester).viewportDimension);
     expect(frameAxisOf(tester).pixels, 0, reason: 'at its start');
     expect(session.timelineZoom.of(session.activeCutId).value, zoom);
+  });
+
+  // 🚨WHEREVER IT WAS SCROLLED TO. The step leaves the axis where it stood,
+  // and from some places — one of thirty, as the cells round — that is a hair
+  // past the end the step made shorter; the layout then asks for a pull there
+  // after this frame, as the fit asks for the start (`TimelineScrollOffsetSync`).
+  testWidgets('🚨from wherever the axis stood it goes to its start', (
+    tester,
+  ) async {
+    await open(tester);
+    final astray = <String>[];
+    for (var from = 60.0; from <= 1500; from += 37) {
+      await dragTimelineZoom(tester, 25);
+      frameAxisOf(tester).jumpTo(from);
+      await tester.pumpAndSettle();
+      expect(frameAxisOf(tester).pixels, greaterThan(0), reason: '⛔전제');
+
+      await tester.tap(fit);
+      await tester.pumpAndSettle();
+      if (frameAxisOf(tester).pixels != 0) {
+        astray.add('from $from at ${frameAxisOf(tester).pixels}');
+        frameAxisOf(tester).jumpTo(0);
+        await tester.pumpAndSettle();
+      }
+    }
+    expect(astray, isEmpty);
   });
 
   testWidgets('on the conte, the movie\'s end line', (tester) async {

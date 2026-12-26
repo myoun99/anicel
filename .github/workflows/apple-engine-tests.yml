@@ -54,5 +54,28 @@ jobs:
       - name: The Mac app compiles
         run: flutter build macos --debug
 
+      # The pen's own tests, which ask AppKit what a Mac pen's lines rest on
+      # (native/pen/src/tests/appkit.rs). gpu-engine.yml's Mac job has them
+      # too, and was last dispatched five days before they were written, so
+      # no Mac had run them (관제 2026-12-25, card
+      # a-mac-pens-lines-come-out-jagged). Here they take a Mac that runs
+      # for every round anyway.
+      # ⏳They stop nothing till a run has shown them green: then
+      # `continue-on-error` and the step after them go. ⛔Not a part of
+      # ./.github/actions/engine-tests: the three Apple builds take this
+      # run's green for that step's answer, and this is none of it.
+      - name: The pen's tests on AppKit
+        id: pen
+        continue-on-error: true
+        timeout-minutes: 15
+        working-directory: packages/gpu_engine/rust
+        run: cargo test --locked --no-fail-fast -p pen
+      - name: What the pen's tests said
+        env:
+          SAID: ${{ steps.pen.outcome }}
+        run: |
+          if [ "$SAID" = success ]; then as=notice; else as=warning; fi
+          echo "::$as::the pen's tests on AppKit: $SAID"
+
       - name: Tests on the Apple-built engine
         uses: ./.github/actions/engine-tests

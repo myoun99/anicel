@@ -2,10 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../panels/panel_collapsed_scope.dart';
-import '../playback/shown_pace_readout.dart' show PaceRun;
-import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
-import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
-import '../text/app_strings.dart';
 import '../../models/camera_instruction.dart';
 import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
@@ -49,7 +45,7 @@ import 'layer_label_controls.dart' show LayerMarkEdit;
 import 'layer_matte_link.dart' show LayerMatteHands;
 import 'layer_color_dots.dart' show LayerColorOpener;
 import 'layer_rail_columns.dart' show LayerKindMenu;
-import '../widgets/app_icon_button.dart';
+import 'frame_panel_frame.dart';
 import 'timeline_command_bar.dart';
 import 'timeline_double_tap.dart' show TimelineLabelDoubleClick;
 import 'timeline_run_end_handles.dart';
@@ -145,9 +141,7 @@ class TimelinePanel extends StatefulWidget {
     this.runEdit,
     this.readyRunsIn,
     required this.orientation,
-    required this.onOrientationChanged,
     this.transport,
-    this.paceRun,
     this.legendHeading,
     this.timelineActionToolbar,
     this.pixelsPerFrame = TimelinePanel.defaultPixelsPerFrame,
@@ -485,14 +479,10 @@ class TimelinePanel extends StatefulWidget {
   final ReadyRunsIn? readyRunsIn;
 
   final TimelineOrientation orientation;
-  final ValueChanged<TimelineOrientation> onOrientationChanged;
 
-  /// The panel's transport, at the start of its bar's left group
-  /// ([TimelineCommandBar.transport]).
+  /// The panel's transport, down its left edge
+  /// ([FramePanelFrame.transport]).
   final Widget? transport;
-
-  /// The run whose pace its bar writes ([TimelineViewCluster.run]).
-  final PaceRun? paceRun;
 
   /// The button the legend's heading is — the cut list, which names the
   /// cut the panel's playhead stands in (I-154: 「현재컷 이름을 여기로
@@ -934,91 +924,70 @@ class _TimelinePanelState extends State<TimelinePanel> {
     return Material(
       color: colorScheme.surfaceContainerHighest,
       // Height comes from the hosting panel region (the tab group).
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ONE command-bar row (R-toolbar round), and now literally the
-          // same widget the storyboard mounts: the host's transport and its
-          // action toolbar from its start (F-491), and the shared view
-          // cluster at its end (F-463).
-          TimelineCommandBar(
-            transport: widget.transport,
-            leading: showToolbar ? widget.timelineActionToolbar : null,
-            // The facts typed at the call: inferred, a field missing from
-            // them compiles and throws at the first build instead.
-            cluster: atTheZoom(
-              widget.pixelsPerFrameListenable,
-              fallback: widget.pixelsPerFrame,
-              build: (pixelsPerFrame) =>
-                  keptWhileSame<Type, TimelineViewClusterFacts>(
-                    _kept,
-                    TimelineViewCluster,
-                    (
-                      projectFrameRate: widget.projectFrameRate,
-                      pixelsPerFrame: pixelsPerFrame,
-                      onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-                      onZoomFit: widget.onZoomFit,
-                      // Its cut's name is the legend's heading (I-154).
-                      cutName: null,
-                      run: widget.paceRun,
-                      // The orientation toggle below: what it shows, and
-                      // where its press goes.
-                      trailing: widget.orientation,
-                    ),
-                    () => TimelineViewCluster(
-                      projectFrameRate: widget.projectFrameRate,
-                      pixelsPerFrame: pixelsPerFrame,
-                      onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-                      onZoomFit: widget.onZoomFit,
-                      run: widget.paceRun,
-                      trailing: [
-                        TimelineOrientationToggle(
-                          orientation: widget.orientation,
-                          onChanged: widget.onOrientationChanged,
-                        ),
-                      ],
-                    ),
-                  ),
-            ),
-          ),
-          // ★COLLAPSED = the command bar and nothing else (유저 확정,
-          // 2026-08-10: 「접으면 버튼행만 남는다」) — and the grid is not
-          // built while it is folded (유저 2026-10-14: 「열려있을때만
-          // 지어지는게 맞는구조」 · 「이건 모든 패널 공통적인 사항이야」). Its
-          // scroll positions are the workspace's ([timelineFrameAxisOffset]
-          // and the rest), which the folded row turns, so the grid
-          // opens where the axis stands on its first frame. ↩️It went
-          // OFFSTAGE to keep its positions, caches and subtree through a
-          // fold — laid out, never painted, and following the axis while
-          // hidden.
-          //
-          // The `Expanded` stays, and it is what makes the arithmetic work
-          // out: at the collapsed height the bar takes the whole column and
-          // this gets zero.
-          Expanded(
-            child: collapsed
-                ? const SizedBox.shrink()
-                : _whereTheSilhouetteStands(
-                    () => widget.orientation == TimelineOrientation.horizontal
-                        ? LayerTimelineGrid(
-                            hooks: hooks,
-                            layers: horizontalLayers,
-                            railExtent: widget.timelineRailExtent,
-                            frameAxisOffset: widget.timelineFrameAxisOffset,
-                            layerAxisOffset: widget.timelineLayerAxisOffset,
-                            metrics: horizontalMetrics,
-                          )
-                        : XSheetTimelineGrid(
-                            hooks: hooks,
-                            layers: xsheetLayerDisplayOrder(widget.layers),
-                            railExtent: widget.xsheetRailExtent,
-                            frameAxisOffset: widget.xsheetFrameAxisOffset,
-                            layerAxisOffset: widget.xsheetLayerAxisOffset,
-                            metrics: xsheetMetrics,
-                          ),
-                  ),
-          ),
-        ],
+      //
+      // The frame, literally the same widget the storyboard mounts: the
+      // host's transport down its left edge (I-228), its action toolbar from
+      // the bar's start, and the shared view cluster at the bar's end
+      // (F-463).
+      child: FramePanelFrame(
+        transport: widget.transport,
+        leading: showToolbar ? widget.timelineActionToolbar : null,
+        // The facts typed at the call: inferred, a field missing from
+        // them compiles and throws at the first build instead.
+        cluster: atTheZoom(
+          widget.pixelsPerFrameListenable,
+          fallback: widget.pixelsPerFrame,
+          build: (pixelsPerFrame) =>
+              keptWhileSame<Type, TimelineViewClusterFacts>(
+                _kept,
+                TimelineViewCluster,
+                (
+                  projectFrameRate: widget.projectFrameRate,
+                  pixelsPerFrame: pixelsPerFrame,
+                  onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                  onZoomFit: widget.onZoomFit,
+                  // Its cut's name is the legend's heading (I-154).
+                  cutName: null,
+                ),
+                () => TimelineViewCluster(
+                  projectFrameRate: widget.projectFrameRate,
+                  pixelsPerFrame: pixelsPerFrame,
+                  onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                  onZoomFit: widget.onZoomFit,
+                ),
+              ),
+        ),
+        // ★COLLAPSED = the command bar and nothing else (유저 확정,
+        // 2026-08-10: 「접으면 버튼행만 남는다」) — and the grid is not
+        // built while it is folded (유저 2026-10-14: 「열려있을때만
+        // 지어지는게 맞는구조」 · 「이건 모든 패널 공통적인 사항이야」). Its
+        // scroll positions are the workspace's ([timelineFrameAxisOffset]
+        // and the rest), which the folded row turns, so the grid
+        // opens where the axis stands on its first frame. ↩️It went
+        // OFFSTAGE to keep its positions, caches and subtree through a
+        // fold — laid out, never painted, and following the axis while
+        // hidden.
+        body: collapsed
+            ? const SizedBox.shrink()
+            : _whereTheSilhouetteStands(
+                () => widget.orientation == TimelineOrientation.horizontal
+                    ? LayerTimelineGrid(
+                        hooks: hooks,
+                        layers: horizontalLayers,
+                        railExtent: widget.timelineRailExtent,
+                        frameAxisOffset: widget.timelineFrameAxisOffset,
+                        layerAxisOffset: widget.timelineLayerAxisOffset,
+                        metrics: horizontalMetrics,
+                      )
+                    : XSheetTimelineGrid(
+                        hooks: hooks,
+                        layers: xsheetLayerDisplayOrder(widget.layers),
+                        railExtent: widget.xsheetRailExtent,
+                        frameAxisOffset: widget.xsheetFrameAxisOffset,
+                        layerAxisOffset: widget.xsheetLayerAxisOffset,
+                        metrics: xsheetMetrics,
+                      ),
+              ),
       ),
     );
   }
@@ -1045,35 +1014,4 @@ class _TimelinePanelState extends State<TimelinePanel> {
       builder: (context, _) => grid(),
     );
   }
-}
-
-/// The timeline's ⇄ X-sheet: the view cluster's last button, on the
-/// panel's bar and on the bar a gap shows with no panel (`TimelineTabHost`).
-///
-/// R26 #42's standard button, like every other control on this bar. It was
-/// the last plain Material `IconButton` here — a 24px glyph in 8px of
-/// padding, which made the timeline's bar 18px taller than the storyboard's
-/// and then got written down as the bar's measured height.
-class TimelineOrientationToggle extends StatelessWidget {
-  const TimelineOrientationToggle({
-    super.key,
-    required this.orientation,
-    required this.onChanged,
-  });
-
-  final TimelineOrientation orientation;
-  final ValueChanged<TimelineOrientation> onChanged;
-
-  @override
-  Widget build(BuildContext context) => AppIconButton(
-    keyValue: 'timeline-orientation-toggle-button',
-    // ↩️「Show X-sheet」 and 「Show timeline」 stood here in English in every
-    // language until I-40 (10-09).
-    tooltip: orientation == TimelineOrientation.horizontal
-        ? AppText.strings.tlShowXSheet
-        : AppText.strings.tlShowTimeline,
-    shortcuts: const [EditorActionIds.timelineOrientationToggle],
-    onPressed: () => onChanged(orientation.toggled),
-    icon: editorActionGlyph(EditorActionIds.timelineOrientationToggle)!,
-  );
 }

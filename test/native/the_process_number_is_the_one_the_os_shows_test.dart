@@ -164,7 +164,7 @@ void main() {
   }, skip: Platform.isWindows ? null : 'Windows-only separation');
 
   test('the CENSUS reads the RAM and what more the process may take from '
-      'the engine', () {
+      'the engine', () async {
     final session = EditorSessionManager(
       initialProject: createDefaultProject(),
     );
@@ -173,7 +173,7 @@ void main() {
       collectMemoryCensus([session]).deviceBytes,
       QaMemory.physicalMemoryBytes,
     );
-    expectReadingHeldBetween(
+    await expectReadingHeldBetween(
       () => QaMemory.availableMemoryBytes,
       () => collectMemoryCensus([session]).availableBytes,
     );

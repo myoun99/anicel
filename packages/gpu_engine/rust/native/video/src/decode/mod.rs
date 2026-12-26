@@ -40,10 +40,13 @@ use std::sync::{Mutex, PoisonError};
 use reading::{Reading, Wanted};
 
 use crate::colour::{self, Colours};
+#[cfg(any(windows, target_os = "android", target_vendor = "apple"))]
+use crate::movie_box::Timing;
 
 #[cfg(any(windows, target_os = "android"))]
 mod prores;
 mod reading;
+mod walk;
 
 #[cfg(target_os = "android")]
 #[path = "android.rs"]
@@ -67,8 +70,7 @@ type Why = Cow<'static, str>;
 
 /// A movie's rate as its container says it.
 enum Rate {
-    /// An exact ratio — Media Foundation's.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    /// An exact ratio — a movie box's, and Media Foundation's.
     Fraction(i32, i32),
     /// Frames a second, as a number — made exact by [`rate_to_fraction`]:
     /// MediaCodec's and AVFoundation's.
@@ -94,6 +96,26 @@ impl Pixels {
         match self {
             Pixels::Rgba => width * height * 4,
             Pixels::Nv12 => colour::nv12_bytes(width, height),
+        }
+    }
+}
+
+impl Rate {
+    /// The movie's own, where it is a movie box and says how long each of
+    /// its pictures lasts ([`movie_box::rate_of`]) — one number for a movie
+    /// on every OS, held pictures or none. Else `os`, what the OS makes of
+    /// it.
+    #[cfg(any(windows, target_os = "android", target_vendor = "apple"))]
+    fn of(timing: Option<&Timing>, os: Rate) -> Rate {
+        timing.and_then(Timing::rate).map_or(os, |(num, den)| Rate::Fraction(num, den))
+    }
+
+    /// The rate as the law takes it: 24 where the movie names none.
+    fn fraction(&self) -> (i32, i32) {
+        match *self {
+            Rate::Fraction(num, den) if num > 0 && den > 0 => (num, den),
+            Rate::Fraction(..) => (24, 1),
+            Rate::Nominal(rate) => rate_to_fraction(rate),
         }
     }
 }
@@ -253,7 +275,7 @@ fn set_error(message: &str) {
 
 /// A rate as an exact fraction. 🚨**30000/1001 IS NOT 29.97** — rounding it
 /// is how a frame index drifts a second out over a long take.
-fn rate_to_fraction(rate: f64) -> (i32, i32) {
+pub(crate) fn rate_to_fraction(rate: f64) -> (i32, i32) {
     // `!(rate > 0.0)` is NaN's answer too.
     if !(rate > 0.0) || rate > 1000.0 {
         // No usable rate: 24 is the honest guess for what this app takes in.
@@ -287,6 +309,46 @@ fn frame_count_for((ticks, per_second): (i64, i64), (num, den): (i32, i32)) -> i
     i64::try_from(count).unwrap_or(i64::MAX).max(1)
 }
 
+/// How many samples a movie's end is looked for through at most, before a
+/// backend gives up on them and takes its container's word.
+#[cfg(any(windows, target_os = "android"))]
+const TAIL_READS: usize = 100_000;
+
+/// A movie's last pictures, as its reader stamps them.
+#[cfg(any(windows, target_os = "android", test))]
+struct Tail {
+    /// Where the one shown last ends, if it lasts as the others do.
+    end: i64,
+    /// The stamp of the one stored last — another where the movie has
+    /// B-frames.
+    stored_last: i64,
+}
+
+/// How long a movie runs, in its reader's ticks: from `start`, where its
+/// pictures start, to its `tail`'s end — and no longer than the `said` of
+/// its edit list, which can end it before they do.
+///
+/// Its last picture can be held, and no reader says so of its samples: the
+/// file does (🔬Windows, 2026-12-25: a frame long, of one it said lasts a
+/// second). `held` is how long the one stored last lasts, where that is
+/// longer than the others do — and then the list is taken at its word: with
+/// B-frames it is not that one that is held.
+///
+/// 🚨**THE PICTURES SAY HOW LONG A MOVIE IS, NOT ITS HEADERS.** A track's
+/// header can count what its edit list takes off: 120 pictures were 121
+/// frames on Android, the last one empty for good (검증 on the Galaxy Tab
+/// 2026-12-25, card a-movie-counts-one-frame-more-than-it-has-on-android).
+#[cfg(any(windows, target_os = "android", test))]
+fn runs_for(start: i64, tail: Tail, held: Option<i64>, said: Option<i64>) -> i64 {
+    let run = tail.end.saturating_sub(start);
+    match (held, said) {
+        (None, None) => run,
+        (None, Some(said)) => said.min(run),
+        (Some(held), None) => run.max(tail.stored_last.saturating_add(held).saturating_sub(start)),
+        (Some(_), Some(said)) => said,
+    }
+}
+
 /// Frame `index`'s time in a backend's ticks.
 ///
 /// 🚨**ONE FORMULA FOR EVERY BACKEND.** The C spelled it three times and two
@@ -309,6 +371,11 @@ fn frame_ticks(per_second: i64, (num, den): (i32, i32)) -> i64 {
 /// source whose rate is not an integer. Ticks of the backend's own.
 fn sample_reaches(stamp: i64, target: i64, frame: i64) -> bool {
     stamp.saturating_add(frame / 2) >= target
+}
+
+/// Whether a sample at `stamp` is due by `target`, with the same slack.
+fn sample_due(stamp: i64, target: i64, frame: i64) -> bool {
+    stamp <= target.saturating_add(frame / 2)
 }
 
 /// A turn in degrees, folded into the four a container can mean. Negatives
@@ -363,11 +430,7 @@ fn settle(opened: Opened, pixels: Pixels) -> Result<Shape, Why> {
     let stored = (opened.stored_width, opened.stored_height);
     let rotation = rotation_quarter(opened.rotation);
     let shown = if rotation == 90 || rotation == 270 { (stored.1, stored.0) } else { stored };
-    let rate = match opened.rate {
-        Rate::Fraction(num, den) if num > 0 && den > 0 => (num, den),
-        Rate::Fraction(..) => (24, 1),
-        Rate::Nominal(rate) => rate_to_fraction(rate),
-    };
+    let rate = opened.rate.fraction();
     // ⚠️Counted at the rate the law settled on, 24 included. The C's Windows
     // backend counted before the law's 24 and so said one frame for a movie
     // that declared no rate — while it then sought at 24; Android and Apple
@@ -607,7 +670,11 @@ fn frame(doc: &mut Doc, index: i64, out: &mut [u8]) -> Result<(), Why> {
     // the reader somewhere this cannot name, and a stale 「next」 would skip
     // the reposition that recovers it.
     doc.next = None;
-    let wanted = Wanted { index, reposition: !positioned, inside: index < doc.shape.frame_count };
+    // The law's own word, where a reader would hold its last picture.
+    if index >= doc.shape.frame_count {
+        return Err(PAST_THE_END.into());
+    }
+    let wanted = Wanted { index, reposition: !positioned };
     let (source, shape) = (&doc.source, doc.shape);
     reading::read(&mut doc.reading, &wanted, out, reading::STALL, || {
         let (reader, _) = Reader::open(&source.path, source.span, source.pixels)?;

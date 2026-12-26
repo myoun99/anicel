@@ -13,6 +13,8 @@ import '../../core/press_aftermath.dart';
 import '../../core/stroke_by_the_span.dart';
 import '../../core/the_longest.dart';
 import '../../models/app_gpu_settings.dart';
+import '../../models/app_input_settings.dart';
+import '../../models/pen_trials.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/beneath_the_window.dart';
 import '../../native/engine_tile_ledger.dart';
@@ -386,6 +388,19 @@ class _Head extends StatelessWidget {
                 icon: const Icon(Icons.science_outlined),
               ),
             ),
+            // And whether a quick stroke is bent between its points (유저
+            // 2026-12-25, F-749).
+            ValueListenableBuilder<bool>(
+              valueListenable: MeasurementMode.bentStrokes,
+              builder: (context, bent, _) => AppIconButton(
+                keyValue: 'debug-window-bent-strokes',
+                tooltip: 'Bend Quick Strokes',
+                size: AppIconButtonSize.micro,
+                isSelected: bent,
+                onPressed: () => MeasurementMode.bentStrokes.value = !bent,
+                icon: const Icon(Icons.gesture),
+              ),
+            ),
             // And whether a stroke's steps are seen beneath the window (유저
             // 2026-12-22, 「마스터엔 별도로 착지시키거나 가능한가. pc에서 그거로
             // 사용하게」): the one of them kept between runs.
@@ -404,6 +419,47 @@ class _Head extends StatelessWidget {
                 icon: const Icon(Icons.flip_to_back),
               ),
             ),
+            // And whether a pen's line goes by its tablet's own reports (유저
+            // 2026-12-26, 「뭐든 극한으로해서」): kept between runs as well, and
+            // here in the builds made on this machine alone.
+            if (PenTrials.here())
+              ValueListenableBuilder<AppInputSettings>(
+                valueListenable: AppInput.settings,
+                builder: (context, settings, _) => AppIconButton(
+                  keyValue: 'debug-window-pen-by-its-reports',
+                  tooltip: "Pen by the Tablet's Own Reports",
+                  size: AppIconButtonSize.micro,
+                  isSelected: settings.penTrials.byItsReports,
+                  onPressed: () => DebugWindow.appSettings?.setInputSettings(
+                    settings.copyWith(
+                      penTrials: settings.penTrials.copyWith(
+                        byItsReports: !settings.penTrials.byItsReports,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.sensors),
+                ),
+              ),
+            // And whether the cursor goes along with a pen from its first
+            // point on, had where that one is.
+            if (PenTrials.here())
+              ValueListenableBuilder<AppInputSettings>(
+                valueListenable: AppInput.settings,
+                builder: (context, settings, _) => AppIconButton(
+                  keyValue: 'debug-window-cursor-along-pen',
+                  tooltip: 'Cursor Along with the Pen',
+                  size: AppIconButtonSize.micro,
+                  isSelected: settings.penTrials.cursorAlong,
+                  onPressed: () => DebugWindow.appSettings?.setInputSettings(
+                    settings.copyWith(
+                      penTrials: settings.penTrials.copyWith(
+                        cursorAlong: !settings.penTrials.cursorAlong,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.near_me),
+                ),
+              ),
             AppIconButton(
               keyValue: 'debug-window-close',
               tooltip: 'Close',
@@ -942,7 +998,10 @@ class _Column extends StatelessWidget {
             child: IgnorePointer(child: ColoredBox(color: _DebugText.panel)),
           ),
           Padding(
-            padding: const EdgeInsets.all(6),
+            // Less above and below than beside: the three columns fill the
+            // Galaxy Tab's screen, and the strips' pills took 2 px more of it
+            // (F-750, 2026-12-25).
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: children,

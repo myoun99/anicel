@@ -75,16 +75,11 @@ class CameraPathOverlay extends StatefulWidget {
     // Read at a glance over a whole frame: three quarters of a key's
     // letters. ⚠️Mine.
     arrowHead: 18,
-    // A little over a key's label (I-232-Q1: 「비슷한거에서 살짝 더
-    // 큰정도」).
-    moveSize: 28,
+    // Three quarters of a key's label, as the user drew them (2026-12-25:
+    // 「글자 크기도 너무크면 겹칠때 힘드니까 내가 스샷에 그린정도로?」).
+    // ↩️A little over it, at 28 (I-232-Q1: 「비슷한거에서 살짝 더 큰정도」).
+    moveSize: 18,
   );
-
-  /// [sizes] in canvas pixels, where the camera stands at [pose]: the
-  /// export's file is the camera's frame, so a pixel of it is [pose]'s scale
-  /// of the canvas's.
-  static CameraMarkSizes sizesOnTheCanvas(CameraPose pose) =>
-      sizes.scaledBy(pose.scale);
 
   /// A cross in time: smaller than a key's — it marks a frame, not a key.
   static const double tickArm = 3;
@@ -117,10 +112,10 @@ class CameraPathOverlay extends StatefulWidget {
 
   /// The camera's pose where its path is printed — the frame the playhead
   /// stands on: the lines the export writes ([cameraPathMarks]) are drawn
-  /// as large on the picture as it writes them there
-  /// ([sizesOnTheCanvas]), and its labels as large as a camera at 1 writes
-  /// them. Null for a path no export writes — a layer's — all of it at the
-  /// screen's size.
+  /// as large on the picture as it writes them there, where a pixel of the
+  /// file is this pose's scale of the canvas's, and its labels as large as a
+  /// camera at 1 writes them. Null for a path no export writes — a layer's —
+  /// all of it at the screen's size.
   final CameraPose? printedAt;
 
   /// Where a point of [path] stands on the canvas — a layer's position
@@ -165,20 +160,16 @@ class CameraPathOverlay extends StatefulWidget {
     ];
   }
 
-  /// [sizes] on the screen: on the picture's pixels where the path is
-  /// printed ([printedAt]) — its lines at the camera there, its labels at
-  /// a camera at 1 — else as they are.
-  CameraMarkSizes get _shownSizes {
-    final printed = printedAt;
-    final sizes = look.ringed
-        ? CameraPathOverlay.sizes.ringed
-        : CameraPathOverlay.sizes;
-    return printed == null
-        ? sizes
-        : sizesOnTheCanvas(
-            printed,
-          ).withWordsOf(sizes).scaledBy(viewport.zoom);
-  }
+  /// How many times over [sizes] the screen has them: on the picture's pixels
+  /// where the path is printed ([printedAt]), its lines at the camera there
+  /// and its words at a camera at 1 — else as they are.
+  CameraMarksPrinted get _printed => switch (printedAt) {
+    null => cameraMarksAsTheyAre,
+    CameraPose(:final scale) => (
+      lines: scale * viewport.zoom,
+      words: viewport.zoom,
+    ),
+  };
 
   /// What the export writes of it: its trail with the moves told along it,
   /// and at every key its cross and its label, clear of the words already
@@ -188,7 +179,10 @@ class CameraPathOverlay extends StatefulWidget {
     return cameraPathMarks(
       path,
       place: _place,
-      sizes: _shownSizes,
+      sizes: look.ringed
+          ? CameraPathOverlay.sizes.ringed
+          : CameraPathOverlay.sizes,
+      printed: _printed,
       layer: SheetPaintLayer.picture,
       defById: glossary.defById,
       from: from,
@@ -256,8 +250,8 @@ class CameraPathOverlay extends StatefulWidget {
   /// What the path is drawn from: the playhead only where the drawing reads
   /// it — the frames shown around it ([CameraPathSettings.framesShownAt]),
   /// the ticks inked either side of it ([cameraPathTicks]) — and of the pose
-  /// it is printed at only its scale ([sizesOnTheCanvas]), so a camera that
-  /// pans draws its path no more.
+  /// it is printed at only its scale ([_printed]), so a camera that pans
+  /// draws its path no more.
   Object _drawnFrom(BuildContext context) => (
     path: ByIdentity(path),
     settings: settings,

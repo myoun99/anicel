@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../input/press_strip.dart';
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import 'app_icon_button.dart';
@@ -108,7 +107,7 @@ class _PageTurnBarState extends State<PageTurnBar> {
           key: ValueKey<String>('${widget.keyPrefix}-page-still'),
           height: PageTurnBar.heightIn(context),
         )
-      : PressStrip(child: _turner(context));
+      : _turner(context);
 
   /// ◀ · the page · ▶ and the pencil, in the middle of the band.
   Widget _turner(BuildContext context) {

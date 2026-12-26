@@ -1,10 +1,14 @@
-import 'dart:ui' as ui show PointerChange, PointerData, PointerDataPacket;
+import 'dart:ui'
+    as ui
+    show PointerChange, PointerData, PointerDataPacket, PointerSignalKind;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/pen_trials.dart';
 import 'package:anicel/src/native/qa_pen_points.dart';
 import 'package:anicel/src/services/input/pen_path.dart';
 import 'package:anicel/src/ui/ui_scale.dart';
@@ -35,10 +39,11 @@ void main() {
     List<({Offset at, Duration time, double? force})> points,
     List<Offset> asked, {
     List<double?> driven = const [],
+    Set<int> byReports = const {},
     PointerDeviceKind? kind,
     List<PointerDeviceKind>? kinds,
   }) {
-    QaPenPoints.debugTake = (asking, x, y) {
+    QaPenPoints.debugTake = (asking, x, y, _) {
       asked.add(Offset(x, y));
       kinds?.add(asking);
       if (Offset(x, y) != handed || (kind != null && asking != kind)) {
@@ -54,6 +59,7 @@ void main() {
             tilt: null,
             orientation: null,
             driven: _driven(index < driven.length ? driven[index] : null),
+            byReport: byReports.contains(index),
           ),
       ];
     };
@@ -66,6 +72,9 @@ void main() {
     PointerDeviceKind kind = PointerDeviceKind.stylus,
     Offset? from,
     int buttons = 0,
+    Duration stamped = const Duration(milliseconds: 40),
+    bool synthesized = false,
+    ui.PointerSignalKind? signal,
   }) => ui.PointerData(
     viewId: tester.view.viewId,
     change: change,
@@ -79,8 +88,46 @@ void main() {
     physicalDeltaY: from == null ? 0 : physical.dy - from.dy,
     pressure: 500,
     pressureMax: 1024,
-    timeStamp: const Duration(milliseconds: 40),
+    timeStamp: stamped,
+    synthesized: synthesized,
+    signalKind: signal,
   );
+
+  // Cards a-real-pens-line-trails-more-than-a-mouses and
+  // the-brush-cursor-stands-at-a-strokes-first-point. The switches may lie in
+  // a settings file another build wrote, or another platform's.
+  testWidgets("a pen's points are asked of its tablet's own reports, and the "
+      'cursor put along with it, where the switch of each says so and it is '
+      'to be had, and no longer', (tester) async {
+    addTearDown(() {
+      QaPenPoints.byReports = false;
+      QaPenPoints.cursorAlong = false;
+    });
+    await tester.pumpWidget(const SizedBox.expand());
+    book(Offset.zero, [], []);
+    void hover() => binding.pumpPointerPacket(
+      ui.PointerDataPacket(
+        data: [datum(tester, ui.PointerChange.hover, const Offset(9, 9))],
+      ),
+    );
+    (bool, bool) under({required bool reports, required bool cursor}) {
+      AppInput.settings.value = AppInput.settings.value.copyWith(
+        penTrials: PenTrials(byItsReports: reports, cursorAlong: cursor),
+      );
+      hover();
+      return (QaPenPoints.byReports, QaPenPoints.cursorAlong);
+    }
+
+    final here = defaultTargetPlatform == TargetPlatform.windows;
+    hover();
+    expect((QaPenPoints.byReports, QaPenPoints.cursorAlong), (false, false));
+    expect(under(reports: false, cursor: true), (false, here));
+    expect(under(reports: true, cursor: false), (here, false));
+    expect(under(reports: false, cursor: false), (false, false));
+  }, variant: const TargetPlatformVariant({
+    TargetPlatform.windows,
+    TargetPlatform.android,
+  }));
 
   testWidgets('a move hears the points of its message, the newest its own', (
     tester,
@@ -189,7 +236,7 @@ void main() {
         (at: const Offset(500, 380), time: const Duration(milliseconds: 31), force: 0.25),
         (at: const Offset(560, 390), time: const Duration(milliseconds: 35), force: null),
         (at: handed, time: const Duration(milliseconds: 39), force: 0.75),
-      ], [], driven: [0.2, null, 0.7]);
+      ], [], driven: [0.2, null, 0.7], byReports: {1});
       List<double?> driven(PointerDeviceKind kind) {
         heard.clear();
         final buttons = kind == PointerDeviceKind.mouse ? kPrimaryButton : 0;
@@ -217,6 +264,12 @@ void main() {
 
       expect(driven(PointerDeviceKind.mouse), [0.2, null, 0.7]);
       expect(heard.first.original, isNotNull, reason: 'heard in its frame');
+      expect([for (final event in heard) PenPath.isByReport(event)], [
+        false,
+        true,
+        false,
+      ]);
+      expect(PenPath.isByReport(const PointerMoveEvent()), isFalse);
       expect(driven(PointerDeviceKind.stylus), [0.2, null, 0.7]);
     },
   );
@@ -321,6 +374,79 @@ void main() {
     expect(heard, isEmpty, reason: 'the finger is kept out');
     expect(asked, [const Offset(300, 200)]);
   });
+
+  // 🚨Card a-stroke-that-ends-where-it-landed-loses-its-way-in-a-stall
+  // (2026-12-25): the hover the engine makes up ahead of a press took the
+  // press's points, and the press took what ended on its pixel next — the
+  // lift's.
+  testWidgets(
+    'the press asks for its own message\'s points, when it was stamped — and '
+    'the hover the engine makes up ahead of it for none; the move it makes '
+    'up ahead of a lift asks for the lift\'s',
+    (tester) async {
+      await tester.pumpWidget(const SizedBox.expand());
+      final asked = <(Offset, int)>[];
+      QaPenPoints.debugTake = (kind, x, y, stamped) {
+        asked.add((Offset(x, y), stamped.inMilliseconds));
+        return null;
+      };
+      // 🔬What a Galaxy Tab's app was handed once it had stood, of the end of
+      // one stroke and the whole of the next (검증/메인PC 2026-12-25) — and a
+      // wheel's notch, which no pen makes, ahead of them.
+      const lifted = Offset(797.5, 734);
+      const landed = Offset(660, 490);
+      const drawn = Offset(661.25, 496);
+      ui.PointerData told(
+        ui.PointerChange change,
+        Offset at,
+        int ms, {
+        bool madeUp = false,
+        ui.PointerSignalKind? signal,
+      }) => datum(
+        tester,
+        change,
+        at,
+        stamped: Duration(milliseconds: ms),
+        synthesized: madeUp,
+        signal: signal,
+      );
+      binding.pumpPointerPacket(
+        ui.PointerDataPacket(
+          data: [
+            told(ui.PointerChange.hover, lifted, 3000),
+            told(
+              ui.PointerChange.hover,
+              lifted,
+              3001,
+              signal: ui.PointerSignalKind.scroll,
+            ),
+            told(ui.PointerChange.down, lifted, 3150),
+            told(ui.PointerChange.move, const Offset(796.25, 746), 3185),
+            told(ui.PointerChange.move, lifted, 3190, madeUp: true),
+            told(ui.PointerChange.up, lifted, 3190),
+            told(ui.PointerChange.hover, landed, 3251, madeUp: true),
+            told(ui.PointerChange.down, landed, 3251),
+            told(ui.PointerChange.move, drawn, 3687),
+            told(ui.PointerChange.move, landed, 3692, madeUp: true),
+            told(ui.PointerChange.up, landed, 3692),
+          ],
+        ),
+      );
+      await tester.pump();
+
+      expect(asked, [
+        (lifted, 3000),
+        (lifted, 3150),
+        (const Offset(796.25, 746), 3185),
+        (lifted, 3190),
+        (lifted, 3190),
+        (landed, 3251),
+        (drawn, 3687),
+        (landed, 3692),
+        (landed, 3692),
+      ]);
+    },
+  );
 
   testWidgets('a datum no message of a contact made asks nothing', (
     tester,

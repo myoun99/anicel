@@ -125,10 +125,10 @@ class StageFloor extends StatelessWidget {
   /// The floor what [context] draws lies on — null where none is told, or
   /// one that is seen through itself.
   ///
-  /// 🚨ASKED OF WHO LAYS IT: a picture seen beneath the window is seen
-  /// without what Flutter lays under it, and lies on the same floor laid
-  /// again there (`PlaceBeneath`). Read from the project a second time, the
-  /// two could part.
+  /// 🚨ASKED OF WHO LAYS IT: the canvas's own picture lays it again, in
+  /// itself (`StackedFloor`) — beneath the window it is seen without what
+  /// Flutter lays under it. Read from the project a second time, the two
+  /// could part.
   static StagePlane? under(BuildContext context) =>
       switch (context.dependOnInheritedWidgetOfExactType<_FloorLaid>()) {
         _FloorLaid(:final plane) when plane.none || plane.color.a == 1 => plane,

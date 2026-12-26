@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/services/import/clip_cmt.dart';
 import 'package:anicel/src/services/import/clip_container.dart';
 import 'package:anicel/src/services/import/clip_offscreen.dart';
@@ -20,10 +21,10 @@ void main() {
 
     ClipContainer indexed(
       List<int> bytes, [
-      void Function(RandomAccessFile)? then,
+      void Function(AppFile)? then,
     ]) {
       final file = File('${folder.path}/cut.clip')..writeAsBytesSync(bytes);
-      final open = file.openSync();
+      final open = AppFile.openSync(file.path);
       try {
         final container = ClipContainer.indexOf(open);
         then?.call(open);

@@ -1,4 +1,5 @@
 import '../../helpers/screens_left_of_the_engine.dart';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/xdts_sheet_half.dart';
+import 'package:anicel/src/native/share_sheet.dart';
 import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
@@ -38,6 +40,7 @@ import 'fake_ffmpeg_process.dart';
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/export_preview_probe.dart';
 import '../../helpers/fake_drive_tree.dart';
+import '../../helpers/files_shared_from_an_export.dart';
 import '../../helpers/files_written_under.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
@@ -184,7 +187,7 @@ void main() {
           .onPressed !=
       null;
 
-  /// The iOS export picker — ONE file's window (H112-Q1): moves what it is
+  /// The iOS export picker — ONE file's window (H112-Q1): copies what it is
   /// handed into [placed], writing down what it was handed — once it has
   /// been backed out of [backedOut] times — and answers where it landed:
   /// under [keptAs] where it keeps it beside a file of the same name, as
@@ -198,7 +201,7 @@ void main() {
       }
       final source = sourcePaths.single;
       final landed = '${placed.path}/${keptAs ?? fileNameOfPath(source)}';
-      moveFileOnto(source, landed);
+      File(source).copySync(landed);
       return FolderGrant.granted(path: landed, kind: GrantKind.file);
     };
     return handed;
@@ -728,7 +731,9 @@ void main() {
 
     testWidgets('🎯iOS: ONE file is made first and handed to its export '
         'picker — the mode that reaches Google Drive — and the room keeps '
-        'none of it', (tester) async {
+        'it for the share window alone: it goes as the window closes', (
+      tester,
+    ) async {
       final handed = iosPickerPlaces();
       final state = await open(tester, 'ios');
       await imageTab(tester);
@@ -740,8 +745,11 @@ void main() {
         ['Cut.png'],
       ]);
       expect(filesWrittenUnder(placed), ['Cut.png']);
-      expect(leftIn(outbox()), isEmpty);
       expect(status(tester), AppText.strings.exDoneFile('Cut.png'));
+      expect(namesOf(filesWrittenUnder(outbox())), ['Cut.png']);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(leftIn(outbox()), isEmpty);
     });
 
     testWidgets('🎯the line names the file as it LANDED — iOS keeps it beside '
@@ -783,7 +791,6 @@ void main() {
         ['Cut.png'],
       ]);
       expect(filesWrittenUnder(placed), ['Cut.png']);
-      expect(leftIn(outbox()), isEmpty);
       expect(status(tester), isNot(AppText.strings.exHandOverDeclined));
     });
 
@@ -1115,6 +1122,11 @@ void main() {
         expect(find.byKey(noPath), findsNothing);
         expect(find.byKey(question), findsNothing);
         expect(status(tester), isNot(AppText.strings.exHandOverDeclined));
+        expect(
+          drive.standing(await filesShared(tester)),
+          drive.holds,
+          reason: '「공유」 hands on the documents',
+        );
       });
 
       testWidgets('a queue of single files is poured into the Drive folder '
@@ -1170,6 +1182,262 @@ void main() {
         expect(drive.holds, ['Out/Cut_0001.png', 'Out/Cut_0002.png']);
         expect(leftIn(outbox()), isEmpty);
       });
+    });
+  });
+
+  /// 🗣️a-finished-film-is-handed-to-another-app-Q1 (유저 2026-12-24): 「폰과
+  /// 태블릿에만 둔다」 — of 「내보내기가 끝난 자리에 「공유」 버튼을 둘까요?」.
+  group('「공유」 stands where an export ends, on a phone and a tablet', () {
+    /// Shows the tab that writes ONE picture.
+    Future<void> imageTab(WidgetTester tester) =>
+        tapKey(tester, 'export-tab-image');
+
+    Future<void> export(WidgetTester tester, ExportDialogState state) async {
+      await tester.runAsync(state.export);
+      await tester.pump();
+    }
+
+    for (final os in const ['windows', 'macos', 'linux']) {
+      testWidgets('🚨$os has none', (tester) async {
+        await open(tester, os);
+        expect(shareButton, findsNothing);
+      });
+    }
+
+    for (final os in const ['android', 'ios']) {
+      testWidgets('$os: it stands from the first, off until a run has left '
+          'something, and gives its place to Cancel for the length of one', (
+        tester,
+      ) async {
+        folderWindowPlaces();
+        final state = await open(tester, os);
+        await pickExportStill(tester, ExportStillFormat.png);
+        expect(shareLive(tester), isFalse);
+        final place = tester.getRect(shareButton);
+
+        // Made in the run's own zone: one made here is completed on the
+        // test's clock, which stands still while a run goes.
+        Completer<void>? held;
+        state.debugHoldEachRun = () => (held = Completer<void>()).future;
+        final (whole: exporting) = await begun(
+          tester,
+          state.export,
+          () => held != null,
+        );
+        expect(shareButton, findsNothing);
+        expect(
+          tester
+              .getRect(
+                find.byKey(const ValueKey<String>('export-cancel-button')),
+              )
+              .right,
+          place.right,
+        );
+        held!.complete();
+        await ended(tester, exporting);
+
+        expect(shareLive(tester), isTrue);
+        expect(tester.getRect(shareButton), place);
+      });
+
+      testWidgets('🎯$os: every file of a run of several is shared, where the '
+          'run wrote it', (tester) async {
+        folderWindowPlaces();
+        final state = await open(tester, os);
+        await pickExportStill(tester, ExportStillFormat.png);
+        await export(tester, state);
+
+        expect(namesUnder(placed, await filesShared(tester)), [
+          'Cut_0001.png',
+          'Cut_0002.png',
+        ]);
+      });
+
+      testWidgets('🎯$os: a queue\'s outputs are shared together, where its '
+          'one window placed them', (tester) async {
+        folderWindowPlaces();
+        final state = await open(tester, os);
+        await imageTab(tester);
+        await tapKey(tester, 'export-queue-add-button');
+        await tapKey(tester, 'export-queue-add-button');
+        await tester.runAsync(state.runQueue);
+        await tester.pump();
+
+        expect(namesUnder(placed, await filesShared(tester)), [
+          'Cut.png',
+          'Cut_2.png',
+        ]);
+      });
+
+      testWidgets('$os: a queue lets go of what the export before it left', (
+        tester,
+      ) async {
+        folderWindowPlaces();
+        final state = await open(tester, os);
+        await pickExportStill(tester, ExportStillFormat.png);
+        await export(tester, state);
+        expect(shareLive(tester), isTrue);
+
+        await imageTab(tester);
+        await tapKey(tester, 'export-queue-add-button');
+        await tapKey(tester, 'export-queue-add-button');
+        await tester.runAsync(state.runQueue);
+        await tester.pump();
+
+        expect(namesUnder(placed, await filesShared(tester)), [
+          'Cut.png',
+          'Cut_2.png',
+        ]);
+      });
+    }
+
+    testWidgets('🚨iOS shares ONE file off the room it was made in — where '
+        'its export picker put the copy is not the app\'s to read — and the '
+        'next run lets go of it', (tester) async {
+      iosPickerPlaces();
+      final state = await open(tester, 'ios');
+      await imageTab(tester);
+      await export(tester, state);
+
+      final first = (await filesShared(tester)).single;
+      expect(fileNameOfPath(first), 'Cut.png');
+      expect(filesWrittenUnder(outbox()), hasLength(1));
+      expect(File(first).existsSync(), isTrue);
+
+      await export(tester, state);
+      expect(File(first).existsSync(), isFalse);
+      expect(await filesShared(tester), hasLength(1));
+    });
+
+    /// Android's save window answering [grant] for a file it took.
+    void saveWindowPlaces(FolderGrant grant) =>
+        FolderPicker.debugFileExporter = ({
+          required String sourcePath,
+          String? suggestedName,
+        }) async {
+          if (grant.path case final path?) {
+            moveFileOnto(sourcePath, path);
+          }
+          return grant;
+        };
+
+    testWidgets('Android shares ONE file where its save window put it', (
+      tester,
+    ) async {
+      saveWindowPlaces(
+        FolderGrant.granted(
+          path: '${placed.path}/Cut (1).png',
+          kind: GrantKind.file,
+        ),
+      );
+      final state = await open(tester, 'android');
+      await imageTab(tester);
+      await export(tester, state);
+
+      expect(namesUnder(placed, await filesShared(tester)), ['Cut (1).png']);
+    });
+
+    testWidgets('🎯Android: one put where there is no path — Google Drive — '
+        'is shared as its document, and the room keeps none of it', (
+      tester,
+    ) async {
+      const document = ProviderDocument(
+        uri: 'content://drive/document/7',
+        name: 'Cut.png',
+      );
+      saveWindowPlaces(
+        const FolderGrant.providerDocument(document, kind: GrantKind.file),
+      );
+      final state = await open(tester, 'android');
+      await imageTab(tester);
+      await export(tester, state);
+
+      expect(await filesShared(tester), [document.uri]);
+      expect(leftIn(outbox()), isEmpty);
+    });
+
+    testWidgets('🚨a run let go at its window leaves nothing to share — nor '
+        'what the run before it left', (tester) async {
+      final handed = iosPickerPlaces();
+      final state = await open(tester, 'ios');
+      await imageTab(tester);
+      await export(tester, state);
+      expect(shareLive(tester), isTrue);
+
+      final again = iosPickerPlaces(backedOut: everyTime);
+      final (whole: exporting) = await begun(
+        tester,
+        state.export,
+        () => again.length == 1,
+      );
+      await tapKey(tester, 'hand-over-pending-discard');
+      await ended(tester, exporting);
+
+      expect(handed, hasLength(1));
+      expect(shareLive(tester), isFalse);
+      expect(leftIn(outbox()), isEmpty);
+    });
+
+    testWidgets('a window backed out of before a run runs nothing, and the '
+        'last run\'s files are still there to share', (tester) async {
+      folderWindowPlaces();
+      final state = await open(tester, 'android');
+      await pickExportStill(tester, ExportStillFormat.png);
+      await export(tester, state);
+
+      folderWindowPlaces(backedOut: everyTime);
+      await export(tester, state);
+
+      expect(await filesShared(tester), hasLength(2));
+    });
+
+    testWidgets('the window that does not open is said — and one is not '
+        'opened with a file that is gone', (tester) async {
+      folderWindowPlaces();
+      final state = await open(tester, 'android');
+      await pickExportStill(tester, ExportStillFormat.png);
+      await export(tester, state);
+      final notOpened = find.text(AppText.strings.noticeShareDidNotOpen);
+      final tooMany = find.text(AppText.strings.noticeShareTooMany);
+
+      expect(await filesShared(tester), hasLength(2));
+      expect(notOpened, findsNothing);
+      expect(tooMany, findsNothing);
+      await filesShared(tester, answer: ShareAnswer.refused);
+      expect(notOpened, findsOneWidget);
+      await filesShared(tester, answer: ShareAnswer.tooMany);
+      expect(tooMany, findsOneWidget);
+      expect(notOpened, findsNothing);
+
+      File('${placed.path}/Cut_0002.png').deleteSync();
+      expect(await filesShared(tester), isEmpty);
+      expect(notOpened, findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('a digital sheet is shared with the ink folder beside it', (
+      tester,
+    ) async {
+      AppExport.settings.value = AppExportSettings(
+        lastSpecs: const ExportTabSpecs(
+          cels: CelsExportSpec(
+            kinds: {ExportCelKind.timesheet},
+            sheetFormat: ExportTimesheetFormat.xdts,
+            sheetInk: true,
+            xdtsHalves: {XdtsSheetHalf.douga},
+          ),
+        ),
+      );
+      folderWindowPlaces();
+      final state = await open(tester, 'android');
+      await tapKey(tester, 'export-tab-cels');
+      await export(tester, state);
+
+      expect(namesUnder(placed, await filesShared(tester)), [
+        '_TSCut_douga_ts.xdts',
+        '_TSCut_xdts/1.png',
+        '_TSCut_xdts/config.ini',
+      ]);
     });
   });
 

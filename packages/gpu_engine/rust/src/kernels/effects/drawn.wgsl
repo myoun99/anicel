@@ -15,3 +15,11 @@ fn drawn_numbers(from_place: vec3<u32>) -> vec3<u32> {
   v.z = v.z + v.x * v.y;
   return v;
 }
+
+// A channel thrown up or down by what is `drawn` for it, the highest throw
+// `wide` of 65535 over the lowest, and no farther than black or white.
+// Needs blend/blend.wgsl.
+fn drawn_thrown(value: u32, drawn: u32, wide: u32) -> u32 {
+  let to = i32(value + blend_mul(drawn >> 16u, wide)) - i32(wide / 2u);
+  return u32(clamp(to, 0, i32(W_ONE)));
+}

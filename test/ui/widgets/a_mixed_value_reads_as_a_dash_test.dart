@@ -2,6 +2,7 @@ import 'package:anicel/src/ui/color/color_status_bar.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
 import 'package:anicel/src/ui/widgets/color_swatch_button.dart';
+import 'package:anicel/src/ui/widgets/swatch_dot.dart';
 import 'package:anicel/src/ui/widgets/settings_rows.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,6 +99,7 @@ void main() {
     Future<void> pumpSwatch(
       WidgetTester tester, {
       required bool mixed,
+      bool none = false,
       VoidCallback? onSettled,
       ValueChanged<int>? onChanged,
     }) => pump(
@@ -106,6 +108,7 @@ void main() {
         keyValue: 'probe-swatch',
         color: 0xFF336699,
         mixed: mixed,
+        none: none,
         onChanged: onChanged ?? (_) {},
         onSettled: onSettled,
       ),
@@ -147,16 +150,23 @@ void main() {
     ) async {
       await pumpSwatch(tester, mixed: false);
 
-      expect(face(tester), paintsExactlyCountTimes(#drawCircle, 2));
-      expect(face(tester), paintsExactlyCountTimes(#drawLine, 0));
+      final dot = find.descendant(
+        of: find.byKey(key),
+        matching: find.byType(SwatchDot),
+      );
+      expect(tester.widget<SwatchDot>(dot).color, const Color(0xFF336699));
+      expect(tester.getSize(dot), const Size.square(ColorSwatchButton.diameter));
       expect(
-        face(tester),
-        paints..circle(color: const Color(0xFF336699), style: PaintingStyle.fill),
+        find.descendant(
+          of: find.byKey(key),
+          matching: find.byType(CustomPaint),
+        ),
+        findsNothing,
       );
     });
 
-    testWidgets('🚨the face is drawn AGAIN when only whether it is mixed '
-        'changes — and not when nothing does', (tester) async {
+    testWidgets('🚨a face of no one colour is drawn AGAIN when only whether '
+        'it is mixed changes — and not when nothing does', (tester) async {
       CustomPainter painterNow() => tester
           .widget<CustomPaint>(
             find.descendant(
@@ -166,12 +176,12 @@ void main() {
           )
           .painter!;
 
-      await pumpSwatch(tester, mixed: false);
-      final plain = painterNow();
+      await pumpSwatch(tester, mixed: false, none: true);
+      final none = painterNow();
       await pumpSwatch(tester, mixed: true);
       final mixed = painterNow();
 
-      expect(mixed.shouldRepaint(plain), isTrue);
+      expect(mixed.shouldRepaint(none), isTrue);
 
       await pumpSwatch(tester, mixed: true);
 

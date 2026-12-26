@@ -46,7 +46,7 @@ void main() {
 
   /// The row as the 「프레임」 button's list would open it now.
   PanelFlyoutItem row(WidgetTester tester) => flyoutRowsOf(
-    tester.widget<PillNameCell>(frameList).entriesBuilder(),
+    tester.widget<PillNameCell>(frameList).entriesBuilder!(),
   ).singleWhere((row) => row.keyValue == rowKey);
 
   final notice = find.byKey(

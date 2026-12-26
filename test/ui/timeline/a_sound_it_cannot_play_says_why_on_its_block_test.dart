@@ -111,7 +111,6 @@ void main() {
               onToggleLayerTimesheet: (_) {},
               onLayerMarkSelected: (_, _) {},
               orientation: TimelineOrientation.horizontal,
-              onOrientationChanged: (_) {},
               projectFrameRate: ProjectFrameRate.fps24,
               pixelsPerFrame: 24,
               seClipMarkerTooltip: 'clipped take',

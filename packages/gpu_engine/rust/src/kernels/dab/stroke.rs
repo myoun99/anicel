@@ -397,7 +397,7 @@ impl Stroke {
                 TileAt { page: first + page, slot }
             });
         }
-        Some(TileSet { x0, y0, columns, rows, tiles })
+        Some(TileSet { x0, y0, columns, rows, tiles: tiles.into() })
     }
 
     /// Lays the stroke on the tiles `asked`, each result in a fresh slot of

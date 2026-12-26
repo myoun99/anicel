@@ -88,12 +88,10 @@ List<ConteCameraStretch> conteCameraStretches(
       : const [];
 }
 
-/// [stretch] as its line reads: the two keys its move runs between, by
-/// what [keyNames] calls them or the frame they stand on
-/// ([cameraKeyLabel]), and its word ([cameraMoveWord]) — or the glossary's
-/// FIX ([cameraFixTerm]) alone — each in the glossary [defById] reads, so
-/// a term renamed there is written renamed, and how long it lasts in
-/// seconds and frames ([secondsPlusFramesLabel]): `1f-5f T.U (0+5)`,
+/// [stretch] as its line reads: the move it is ([cameraMoveLine]) — or the
+/// glossary's FIX ([cameraFixTerm]) alone — each in the glossary [defById]
+/// reads, so a term renamed there is written renamed, and how long it lasts
+/// in seconds and frames ([secondsPlusFramesLabel]): `1f-5f T.U (0+5)`,
 /// `A-B T.U (0+5)`, `FIX (0+5)`.
 ///
 /// 🗣️I-93 (유저 2026-10-30): 「지금 T.U같은거 있으면 T.U만 적는데,
@@ -106,7 +104,7 @@ List<ConteCameraStretch> conteCameraStretches(
 String conteCameraLine(
   ConteCameraStretch stretch, {
   required CameraInstructionDef? Function(String id) defById,
-  required Map<int, String> keyNames,
+  required Map<int, String> keys,
   required int framesPerSecond,
 }) {
   final length = secondsPlusFramesLabel(stretch.frames, framesPerSecond);
@@ -115,22 +113,31 @@ String conteCameraLine(
     final fix = instructionTermName(cameraFixTerm, defById(cameraFixTerm));
     return '$fix ($length)';
   }
-  return '${cameraMoveLine(move, defById: defById, keyNames: keyNames)} '
-      '($length)';
+  return '${cameraMoveLine(move, defById: defById, keys: keys)} ($length)';
 }
 
-/// [move] by the two keys it runs between and its word, in the glossary
-/// [defById] reads: `A-B T.U`, `1f-5f T.U` — [toward] between the keys, an
-/// arrow over the picture (I-232-Q1: 「A->B PAN 이런식으로」).
+/// [move] by the two frames it runs between, each by what [keys] calls the
+/// key on it ([cameraKeyLabels]) or as the frame it is, and its word in the
+/// glossary [defById] reads: `A-B T.U`, `1f-5f T.U` — and `A~C T.U` where
+/// another key stands between the two.
+///
+/// 🗣️유저 2026-12-25 (card each-path-of-the-camera-says-its-own-word):
+/// 「고정텍스트 메모란만 지금처럼 같으면 생략. 대신 1f~21f T.U 이런식으로
+/// 물결로 생략. 아닐땐 - 이 표시. 콘티용지패널 고정텍스트도 지금처럼
+/// 같은키모임이면 하나로 함축해서」. A conte cell that holds a part of a move
+/// asks it of the two frames it writes (F-622). ↩️A `-` whatever stood
+/// between.
 String cameraMoveLine(
   CameraMove move, {
   required CameraInstructionDef? Function(String id) defById,
-  required Map<int, String> keyNames,
-  String toward = '-',
+  required Map<int, String> keys,
 }) {
-  final from = cameraKeyLabel(keyNames[move.from], move.from);
-  final to = cameraKeyLabel(keyNames[move.to], move.to);
-  return '$from$toward$to ${cameraMoveWord(move, defById)}';
+  String called(int frame) => cameraKeyLabel(keys[frame], frame);
+  final passesAKey = keys.keys.any(
+    (key) => key > move.from && key < move.to,
+  );
+  return '${called(move.from)}${passesAKey ? '~' : '-'}${called(move.to)} '
+      '${cameraMoveWord(move, defById)}';
 }
 
 /// [move] as a timesheet page writes it: [cameraMoveLine] and no length, the
@@ -145,10 +152,10 @@ String cameraMoveLine(
 String sheetCameraLine(
   CameraMove move, {
   required CameraInstructionDef? Function(String id) defById,
-  required Map<int, String> keyNames,
+  required Map<int, String> keys,
   String? wholeCut,
 }) {
-  final line = cameraMoveLine(move, defById: defById, keyNames: keyNames);
+  final line = cameraMoveLine(move, defById: defById, keys: keys);
   return wholeCut == null ? line : '$line ($wholeCut)';
 }
 

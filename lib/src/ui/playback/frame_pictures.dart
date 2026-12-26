@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart'
     show Listenable, ValueNotifier, visibleForTesting;
 
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
+
 import '../../core/lru.dart';
 import '../../core/once_a_microtask.dart';
 import '../../core/tree_nodes.dart';
@@ -12,8 +14,10 @@ import '../../models/brush_frame_key.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/cut_position.dart';
 import '../../models/fx_plugin_run.dart';
 import '../../models/pasteboard_bounds.dart';
+import '../../models/project.dart';
 import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
 import '../../native/engine_chain_holds.dart';
 import '../../native/engine_frame_tools.dart' show appEngineFrameToolsOpen;
@@ -33,12 +37,13 @@ import 'stacked_frame_picture.dart';
 
 /// A frame as its cels stand now ([StackedFrame]), and the first throw a
 /// cel's reading gave — the cel drawn without, and noted unless it was the
-/// first [missed]: one whose kept bytes would not read this moment
-/// ([CelUnreadableNow]), noted nowhere.
+/// first [missed]: one the picture's key names still — whose kept bytes
+/// would not read this moment ([CelUnreadableNow]), noted nowhere, or any a
+/// file is made of ([CelLooks.forAFile]).
 typedef FrameDrawingNow = ({
   StackedFrame frame,
   (Object, StackTrace)? thrown,
-  (CelUnreadableNow, StackTrace)? missed,
+  (Object, StackTrace)? missed,
 });
 
 /// A cel as a frame's key reads it at one moment
@@ -452,9 +457,11 @@ class FramePictures implements PlaybackPictures {
   /// 12-19 06:48, a release — the file let go, the cel read two seconds on,
   /// and the frame stood on white paper still at 33 s, till another was
   /// stepped to (2/2).
-  final Lru<FramePictureKey, List<BrushFrameKey>> _gaveNothing = Lru(
-    entryCap: () => 256,
-  );
+  ///
+  /// And with the graphics device's refusal, where that is what threw
+  /// ([refusalAt]).
+  final Lru<FramePictureKey, ({List<BrushFrameKey> cels, GpuRefused? refused})>
+  _gaveNothing = Lru(entryCap: () => 256);
 
   /// 🚨★WHAT THE CHAINS OF A FRAME A CANVAS STANDS ON PUT
   /// ([EngineChainHolds]; card paint-walk-redoes-the-same-work-each-step,
@@ -515,7 +522,8 @@ class FramePictures implements PlaybackPictures {
 
   /// [canvas] stands on no frame any more — a view that drew live, gone
   /// ([EngineChainHolds.standDown]).
-  void standDown(Object canvas) => heldNodes.standDown(canvas);
+  void standDown(Object canvas) =>
+      heldNodes.standDown((stander) => identical(stander, canvas));
 
   /// 🗣️gpu-canonical-store-Q11 (유저 2026-11-10): 「장치를 잃으면 앱은 꺼지지
   /// 않고 새 장치를 열어 사본으로 되살린다」 — what the frames stand on went
@@ -565,6 +573,33 @@ class FramePictures implements PlaybackPictures {
     );
   }
 
+  /// Lets go of what a cut [project] holds in none of its timelines —
+  /// deleted, or a copy undone — was shown by: its pictures, but the ones a
+  /// screen holds, which go at the next change of the project, and what the
+  /// chains of its frames made ahead put ([aheadNodes]). Told at every
+  /// announcement; a project it was told of already asks nothing.
+  ///
+  /// ⚠️A cut an undo may still bring back too: its pictures are made again,
+  /// as an undone stroke's are.
+  ///
+  /// 🔬Three cuts (312 frames) duplicated, deleted and undone left some 150
+  /// MB of their pictures a round, till the playback line was full (Surface,
+  /// 2026-12-24, card the-pictures-of-an-undone-cut-stay-in-memory) — and,
+  /// every fourth frame of theirs made, 160 MB of pictures a round and 290
+  /// of their folders' chains (the same file in a test, 12-25).
+  void letGoOfGoneCuts(Project project) {
+    if (identical(project, _projectStoodIn)) {
+      return;
+    }
+    _projectStoodIn = project;
+    bool isGone(CutId cut) => cutPositionOf(project, cut) == null;
+    store.letGoUnpinnedWhere((key) => isGone(key.cutId));
+    aheadNodes.standDown((stander) => stander is CutId && isGone(stander));
+  }
+
+  /// The project [letGoOfGoneCuts] was last told of.
+  Project? _projectStoodIn;
+
   void dispose() {
     layerImages.frameStore.refusedThisMomentMoved.removeListener(
       _refusalsMoved,
@@ -577,11 +612,12 @@ class FramePictures implements PlaybackPictures {
   /// draw — a cel with nothing in it draws nothing, and N frames of blank
   /// cels on one paper are one picture — that it can be made of. Not one
   /// that could not be read at the content it holds now
-  /// ([LayerFrameImageCache.unreadable]), nor one holding pixels recorded
-  /// at another canvas size ([_drawnNothing]).
-  bool _drawn(BrushFrameKey cel) =>
+  /// ([LayerFrameImageCache.unreadable]) — unless a file is made of
+  /// [looks] ([CelLooks.forAFile]) — nor one holding pixels recorded at
+  /// another canvas size ([_drawnNothing]).
+  bool _drawn(BrushFrameKey cel, [CelLooks? looks]) =>
       layerImages.frameStore.celHasRenderableContent(cel) &&
-      !layerImages.unreadable.has(cel) &&
+      ((looks?.forAFile ?? false) || !layerImages.unreadable.has(cel)) &&
       !_drawnNothing.has(cel);
 
   /// [nodes] as the picture draws them: the rows of cels it is [_drawn] of
@@ -622,6 +658,25 @@ class FramePictures implements PlaybackPictures {
     picture,
     page: page,
     readAs: asOf == null ? null : (cel) => cel == asOf.cel ? asOf : null,
+  );
+
+  /// [keyOfStack] of the picture made of [looks] ([drawingNow]) — a
+  /// file's names every cel it is made of, noted unreadable or not
+  /// ([CelLooks.forAFile]).
+  FramePictureKey keyOfLooks(
+    List<CompositeNode<CanvasStackRow>> nodes,
+    DemandedPicture picture,
+    CelLooks? looks, {
+    FramePage? page,
+  }) => _keyOfStackRead(
+    nodes,
+    picture,
+    page: page,
+    readAs: (cel) => (
+      cel: cel,
+      drawn: _drawn(cel, looks),
+      revision: _revisionOf(cel),
+    ),
   );
 
   /// The key the tree a frame's making holds ([_treeInTheMaking]) is laid
@@ -948,6 +1003,23 @@ class FramePictures implements PlaybackPictures {
   /// to come.
   bool gaveUpAt(FramePictureKey key) => _stateAt(key) == PictureState.gaveUp;
 
+  /// Why the graphics device, standing, would not make [key]'s frame, which
+  /// was given up on for it ([gaveUpAt]) — null where it was given up on
+  /// for anything else, or not at all.
+  ///
+  /// What a canvas standing on such a frame says (`RefusedFramePill`): the
+  /// app has nothing of it to draw, and asks for no more of it by itself.
+  GpuRefused? refusalAt(FramePictureKey key) =>
+      gaveUpAt(key) ? _gaveNothing.peek(key)?.refused : null;
+
+  /// Forgets that the making of [key]'s frame threw, so that what stands on
+  /// it asks for it again ([givenUpMoved]).
+  void letBe(FramePictureKey key) {
+    if (_gaveNothing.take(key) != null) {
+      _gaveUpTold.ask();
+    }
+  }
+
   /// Whether [key]'s frame's picture is still to come — not there, nor
   /// given up on: what a move waits for (`StandsWithItsPicture`), and a
   /// canvas stands bare for in another cut (`FramePictureView`).
@@ -975,10 +1047,9 @@ class FramePictures implements PlaybackPictures {
   /// Whether a making of [key]'s frame threw ([_gaveNothing]), and no cel it
   /// threw without came to read since.
   bool _isGivenUpOn(FramePictureKey key) {
-    final refused = _gaveNothing.peek(key);
-    return refused != null &&
-        (refused.isEmpty ||
-            refused.any(layerImages.frameStore.isRefusedThisMoment));
+    final cels = _gaveNothing.peek(key)?.cels;
+    return cels != null &&
+        (cels.isEmpty || cels.any(layerImages.frameStore.isRefusedThisMoment));
   }
 
   /// A cel came to be refused, or reads again: a frame given up on may be
@@ -1022,9 +1093,9 @@ class FramePictures implements PlaybackPictures {
   /// ⚠️Not where the frame is there: a cel's throw is handed on once the
   /// frame is laid without it ([make]), and the picture laid is no failure.
   @override
-  void noteFailure(DemandedPicture picture) {
+  void noteFailure(DemandedPicture picture, {Object? error}) {
     final stood = _standing(picture);
-    noteFailureAt(stood.key, cels: stood.cels.drawn);
+    noteFailureAt(stood.key, cels: stood.cels.drawn, error: error);
   }
 
   /// [noteFailure] of the frame under [key], which draws [cels]: as a screen
@@ -1032,11 +1103,13 @@ class FramePictures implements PlaybackPictures {
   void noteFailureAt(
     FramePictureKey key, {
     required Iterable<BrushFrameKey> cels,
+    Object? error,
   }) {
     if (!_isThere(key)) {
-      _gaveNothing.keep(key, [
-        ...cels.where(layerImages.frameStore.isRefusedThisMoment),
-      ]);
+      _gaveNothing.keep(key, (
+        cels: [...cels.where(layerImages.frameStore.isRefusedThisMoment)],
+        refused: error is GpuRefused && error.ofTheJobItself ? error : null,
+      ));
       _gaveUpTold.ask();
     }
   }
@@ -1061,8 +1134,9 @@ class FramePictures implements PlaybackPictures {
 
   /// Bumped once a making given up on is noted, or is let be again: all of
   /// them with their engine ([letGoWithTheirEngine]), or one as a cel of it
-  /// reads ([_isGivenUpOn]) — what a screen standing on such a frame asks
-  /// for it again at (`FramePictureView`).
+  /// reads ([_isGivenUpOn]) or the person asks for it ([letBe]) — what a
+  /// screen standing on such a frame asks for it again at
+  /// (`FramePictureView`).
   Listenable get givenUpMoved => _gaveUp;
   final ValueNotifier<int> _gaveUp = ValueNotifier<int>(0);
   late final _gaveUpTold = OnceAMicrotask(() => _gaveUp.value += 1);
@@ -1196,7 +1270,9 @@ class FramePictures implements PlaybackPictures {
     LooksAhead? into,
   }) async {
     final canvasSize = (page ?? pageOf(picture)).canvasSize;
-    final cels = stackedCelsOf(_drawnOf(nodes));
+    final cels = stackedCelsOf(
+      stackOfDrawnCels(nodes, drawn: (cel) => _drawn(cel, looks)),
+    );
     if (looks != null) {
       return looks.ahead(cels, canvasSize: canvasSize, into: into);
     }
@@ -1306,7 +1382,7 @@ class FramePictures implements PlaybackPictures {
     CelLooks? looks,
     bool shownNow = false,
   }) async {
-    var key = keyOfStack(nodes, picture, page: page);
+    var key = keyOfLooks(nodes, picture, looks, page: page);
     if (!store.holds(key)) {
       if (_isThere(key) ||
           !await _make(
@@ -1321,7 +1397,7 @@ class FramePictures implements PlaybackPictures {
         return null;
       }
       // Asked once it is made: a cel it was made without is noted then.
-      key = keyOfStack(nodes, picture, page: page);
+      key = keyOfLooks(nodes, picture, looks, page: page);
     }
     return store.peek(key)?.hold()?..tellAs(pluginStepsOf(nodes));
   }
@@ -1429,7 +1505,7 @@ class FramePictures implements PlaybackPictures {
     }
     final nodes = nodesOf();
     final film = picture.ghosts == FrameGhosts.inPlace
-        ? keyOfStack(stackWithoutGhosts(nodes), picture, page: page)
+        ? keyOfLooks(stackWithoutGhosts(nodes), picture, looks, page: page)
         : null;
     final made = drawingNow(
       nodes,
@@ -1446,7 +1522,9 @@ class FramePictures implements PlaybackPictures {
       Error.throwWithStackTrace(missed, stack);
     }
     // Asked once the drawing is: a cel it was made without is noted now.
-    final key = keyedBy?.call(nodes) ?? keyOfStack(nodes, picture, page: page);
+    final key =
+        keyedBy?.call(nodes) ??
+        keyOfLooks(nodes, picture, looks, page: page);
     final ghosts = film != null && store.holds(film)
         ? made.frame.whereTheGhostsShow
         : null;
@@ -1458,7 +1536,7 @@ class FramePictures implements PlaybackPictures {
           due,
           over: ghosts == null ? null : (film: film!, fresh: ghosts),
           holds: canvas == null ? aheadNodes : heldNodes,
-          standing: canvas,
+          standing: canvas ?? key.cutId,
           shownNow: shownNow,
         )) {
       return false;
@@ -1472,9 +1550,10 @@ class FramePictures implements PlaybackPictures {
   }
 
   /// Lays [key]'s picture of [frame] in its turn ([make]), over the film
-  /// [over] says, its chains held in [holds] for the canvas [standing]
-  /// stands for, if any; false where the turn did not come, or
-  /// [shouldAbort] left the store's line before its lay was made.
+  /// [over] says, its chains held in [holds] for [standing]: the canvas
+  /// that stands on the frame, or the cut a frame made ahead is of; false
+  /// where the turn did not come, or [shouldAbort] left the store's line
+  /// before its lay was made.
   Future<bool> _lay(
     FramePictureKey key,
     StackedFrame frame,
@@ -1482,7 +1561,7 @@ class FramePictures implements PlaybackPictures {
     bool Function() due, {
     required ({FramePictureKey film, ui.Rect fresh})? over,
     required EngineChainHolds holds,
-    required Object? standing,
+    required Object standing,
     required bool shownNow,
   }) async {
     final turn = await quietTurns.inAQuiet(
@@ -1549,13 +1628,13 @@ class FramePictures implements PlaybackPictures {
   }) {
     final on = page ?? pageOf(picture);
     (Object, StackTrace)? thrown;
-    (CelUnreadableNow, StackTrace)? missed;
-    void threw(Object error, StackTrace stack) {
+    (Object, StackTrace)? missed;
+    void threw(BrushFrameKey cel, Object error, StackTrace stack) {
       thrown ??= (error, stack);
       // Missed where the key names it still: one its read noted is no
-      // part of the key, and the frame is laid without it — one cel's
-      // failure is one cel's ([make]).
-      if (error is CelUnreadableNow && _drawn(error.cel)) {
+      // part of a screen's key, and the frame is laid without it — one
+      // cel's failure is one cel's ([make]).
+      if (_drawn(cel, looks)) {
         missed ??= (error, stack);
       }
     }
@@ -1563,8 +1642,14 @@ class FramePictures implements PlaybackPictures {
     final frame = stackedFrameOf(
       nodes,
       page: on,
-      surfaceOf: (cel) => _drawn(cel)
-          ? _readNow(cel, on, threw, looks: looks, ahead: ahead)
+      surfaceOf: (cel) => _drawn(cel, looks)
+          ? _readNow(
+              cel,
+              on,
+              (error, stack) => threw(cel, error, stack),
+              looks: looks,
+              ahead: ahead,
+            )
           : null,
       revisionOf: _revisionOf,
     );

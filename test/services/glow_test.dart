@@ -1,4 +1,5 @@
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/services/effect_operation.dart';
 import 'package:anicel/src/services/glow.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,7 +16,7 @@ void main() {
     // 153 of 255 and sixteen either way.
     expect(glow.bright, [0, 137 * 257, 32 * 257]);
     expect(glow.reach, closeTo(11.76, 1e-9));
-    expect(glow.operation, GlowOperation.add);
+    expect(glow.operation, EffectOperation.add);
     expect(glow.light, [1, 1, 0, 0, 0xFFFFFF, 0, 256, 0, 0x8000]);
   });
 
@@ -101,12 +102,13 @@ void main() {
       'Luminescent Premul', 'Alpha Add',
     ];
     final words = EffectKind.glow.parameterSpec('glowOperation')!.choices;
-    expect(words, hasLength(GlowOperation.values.length));
+    expect(words, hasLength(EffectOperation.values.length));
     for (final (at, word) in words.indexed) {
-      final operation = GlowOperation.of(
+      final operation = EffectOperation.of(
         fx(EffectKind.glow, {'glowOperation': at.toDouble()}),
+        'glowOperation',
       );
-      expect(inAfterEffects[operation.inAfterEffects - 1], word.label);
+      expect(inAfterEffects[operation.inGlow - 1], word.label);
       expect(
         operation.name.toLowerCase(),
         word.label.replaceAll(' ', '').toLowerCase(),
@@ -114,9 +116,9 @@ void main() {
       expect(
         operation.mode?.name,
         switch (operation) {
-          GlowOperation.none => null,
+          EffectOperation.none => null,
           // The app's name for it.
-          GlowOperation.color => 'chroma',
+          EffectOperation.color => 'chroma',
           _ => operation.name,
         },
       );

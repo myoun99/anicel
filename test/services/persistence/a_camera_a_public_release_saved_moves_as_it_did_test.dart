@@ -11,8 +11,6 @@ import 'package:anicel/src/models/conte/conte_camera_lines.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/inbetween_mark.dart';
-import 'package:anicel/src/models/key_range_move.dart'
-    show transformKeyAgreedNames;
 import 'package:anicel/src/models/key_value_spaces.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/transform_pose.dart';
@@ -166,7 +164,7 @@ void main() {
       sheetCameraLine(
         moves.single,
         defById: CameraInstructionSet.standard.defById,
-        keyNames: transformKeyAgreedNames(cut.camera.track),
+        keys: cameraKeyLabels(cut.camera.track),
         wholeCut: cameraMoveRunsTheCut(moves.single, drawnFrames: 48)
             ? '全尺'
             : null,

@@ -551,6 +551,83 @@ void main() {
     expect(again.tiles, grid.tiles);
   });
 
+  test('a slot of its page let go leaves the grid answered as it was, and '
+      'one of its own let go after it does not', () {
+    final ledger = EngineTileLedger(appGpuEngine);
+    final (one, other) = (tileOf(56), tileOf(57));
+    final tiles = {TileCoord(x: 0, y: 0): one};
+    ledger.held((hold) => hold.slotsOf(a, [other]));
+    final grid = ledger.held((hold) => hold.gridOf(a, tiles));
+    expect(
+      ledger.slotOf(other)!.page,
+      ledger.slotOf(one)!.page,
+      reason: 'the premise: on one page',
+    );
+    final asked = ledger.debugSlotsAsked;
+
+    ledger.retire(other);
+    final again = ledger.held((hold) => hold.gridOf(a, tiles));
+
+    expect(ledger.debugSlotsAsked, asked);
+    expect(again.tiles, grid.tiles);
+
+    ledger.retire(one);
+    final anew = ledger.held((hold) => hold.gridOf(a, tiles));
+
+    expect(ledger.debugSlotsAsked, greaterThan(asked));
+    expect(anew.tiles, [ledger.slotOf(one)]);
+    expect(anew.tiles.single, isNotNull);
+  });
+
+  test('a grid on several pages is asked anew once a slot of any of them is '
+      'let go', () {
+    final ledger = EngineTileLedger(appGpuEngine, debugTilesAPage: 2);
+    addTearDown(ledger.free);
+    final tiles = {
+      for (var x = 0; x < 5; x += 1) TileCoord(x: x, y: 0): tileOf(60 + x),
+    };
+    List<GpuTile?> asked() =>
+        ledger.held((hold) => hold.gridOf(a, tiles)).tiles;
+    final laid = asked();
+    expect(
+      {for (final at in laid) at!.page},
+      hasLength(3),
+      reason: 'the premise: on three pages',
+    );
+
+    for (final tile in tiles.values) {
+      ledger.retire(tile);
+      // Its slot is another's by now.
+      ledger.held((hold) => hold.slotsOf(b, [tileOf(70)]));
+
+      expect(asked(), [for (final tile in tiles.values) ledger.slotOf(tile)]);
+      expect(ledger.slotOf(tile), isNotNull);
+    }
+  });
+
+  // 🗣️관제 2026-12-24 (card a-stroke-trails-three-times-tvpaints): 「바뀌지
+  // 않은 행의 타일 목록은 엔진이 들고, 걸음은 바뀐 행만 넘긴다」.
+  test('a map of tiles is handed to the engine once, and again once a slot '
+      'of its is let go', () {
+    final ledger = EngineTileLedger(appGpuEngine);
+    final tiles = {
+      TileCoord(x: 0, y: 0): tileOf(58),
+      TileCoord(x: 1, y: 0): tileOf(59),
+    };
+    final made = GpuTileSet.debugMade;
+    GpuTileSet asked() => ledger.held((hold) => hold.setOf(a, tiles));
+
+    final first = asked();
+
+    expect(asked(), same(first));
+    expect(GpuTileSet.debugMade, made + 1);
+
+    ledger.retire(tiles.values.last);
+
+    expect(asked(), isNot(same(first)));
+    expect(GpuTileSet.debugMade, made + 2);
+  });
+
   test('🚨a grid answered as it was kept holds its tiles — a full pool '
       'lets none of them go', () {
     final ledger = EngineTileLedger(appGpuEngine, byteBudget: 0);

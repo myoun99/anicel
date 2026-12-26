@@ -33,6 +33,12 @@ import 'app_kernels_ahead.dart' show openTheAppsEngineAgain;
 /// that catches one says so itself: a catch that told would be a second
 /// place to forget.
 ///
+/// 🚨AND A JOB PAST WHAT A PAGE HOLDS IS ONE CAUSE, OF ITS OWN WORDS
+/// ([RefusalTold.tooLarge]; card a-tall-wave-warp-is-refused-by-the-
+/// engine-and-blanks-the-canvas, 1.0.2). ↩️It was told as any refusal is —
+/// 「저장한 뒤 앱을 다시 시작해 주세요」 — and a restart draws nothing more of
+/// an effect whose value asks for more than the device takes at once.
+///
 /// A cause is the refusal's own type, named by what threw it — the engine's
 /// answer, room for tiles (`TileRoomRefused`), a read back
 /// (`GpuReadFailed`). A refusal comes again at every stroke and frame once
@@ -89,6 +95,22 @@ abstract final class EngineRefusals {
   static Listenable get told => _told;
   static final Telling _told = Telling();
   static final Set<Object> _causes = {};
+
+  /// What [told] was told of last, for the shell to say.
+  static RefusalTold get toldOf => _toldLast.of;
+
+  /// What was being made as that was refused, where what reported it said
+  /// ([FailureOfAPlace]) — null where it did not: a stroke's landing.
+  ///
+  /// 🚨THE WINDOW NAMES IT (card a-tall-wave-warp-is-refused-by-the-engine-
+  /// and-blanks-the-canvas, 검증/메인PC 2026-12-25): the walk ahead makes
+  /// every cut's frames, and a file whose third cut is refused put the
+  /// window up as it opened, over a first cut that was drawn as it should
+  /// be — which read as if that one were not.
+  static RefusedPlace? get toldAt => _toldLast.at;
+
+  static _Told _toldLast = _aJobOfNoPlace;
+  static const _Told _aJobOfNoPlace = (of: RefusalTold.aJob, at: null);
 
   /// The cause of every refusal once the app's device is gone.
   static const Object _deviceGone = #deviceGone;
@@ -147,7 +169,10 @@ abstract final class EngineRefusals {
     _openAnother = openAnother;
     final reported = FlutterError.onError;
     FlutterError.onError = (details) {
-      _hear(details.exception);
+      _hear(
+        details.exception,
+        at: details is FailureOfAPlace ? details.place : null,
+      );
       reported?.call(details);
     };
     final uncaught = PlatformDispatcher.instance.onError;
@@ -200,7 +225,7 @@ abstract final class EngineRefusals {
     return !isTheAppsEngine(engine);
   }
 
-  static void _hear(Object error) {
+  static void _hear(Object error, {RefusedPlace? at}) {
     if (error is! GpuRefused || _opening != null) {
       return;
     }
@@ -220,10 +245,15 @@ abstract final class EngineRefusals {
         if (error.ofAFreedHandle && _causes.add(_freedAsked)) {
           _write('the app asked of what it had freed', [error.message]);
         }
+        final tooLarge = error.ofMoreThanAPage;
         _tellOnce(
-          error.runtimeType,
+          tooLarge ? RefusalTold.tooLarge : error.runtimeType,
           'the GPU refused a job, its device standing',
-          ['${error.runtimeType}: ${error.message}'],
+          first: ['${error.runtimeType}: ${error.message}'],
+          says: (
+            of: tooLarge ? RefusalTold.tooLarge : RefusalTold.aJob,
+            at: at,
+          ),
         );
       }
     } else if (!_openAnotherIfMay()) {
@@ -286,8 +316,9 @@ abstract final class EngineRefusals {
     return true;
   }
 
-  /// Tells [cause] the first time it is heard this run, and writes it
-  /// ([_write]) under [title] — [first] ahead of what the engine had sent.
+  /// Tells [cause] — what it [says] — the first time it is heard this run,
+  /// and writes it ([_write]) under [title] — [first] ahead of what the
+  /// engine had sent.
   ///
   /// 🚨A WINDOW TOLD IS A LOSS WRITTEN (board a-lost-gpu-device-keeps-the-
   /// unsaved-tiles, 캔버스 베이스 2026-12-08, of F-658): the user saw the
@@ -298,12 +329,16 @@ abstract final class EngineRefusals {
   /// told its window and left nothing to say which job it was.
   static void _tellOnce(
     Object cause,
-    String title, [
+    String title, {
     List<String> first = const [],
-  ]) {
+    _Told says = _aJobOfNoPlace,
+  }) {
     if (_causes.add(cause)) {
       _write(title, first);
-      scheduleMicrotask(_told.tell);
+      scheduleMicrotask(() {
+        _toldLast = says;
+        _told.tell();
+      });
     }
   }
 
@@ -356,6 +391,41 @@ abstract final class EngineRefusals {
     _opening = null;
     _openedAnotherAt = null;
     _wentBy = GpuDeviceWent.unsaid;
+    _toldLast = _aJobOfNoPlace;
     _openAnother = openTheAppsEngineAgain;
   }
+}
+
+/// What the window of a refusal says of it.
+typedef _Told = ({RefusalTold of, RefusedPlace? at});
+
+/// What was being made as the graphics device refused it: a frame [of] a
+/// cut, as its name is written — or, where it is no [frame], the file called
+/// so.
+typedef RefusedPlace = ({String of, int? frame});
+
+/// A failure reported with what was being made as it came: a refusal's place
+/// in the window that tells it ([EngineRefusals.toldAt]).
+class FailureOfAPlace extends FlutterErrorDetails {
+  const FailureOfAPlace({
+    required super.exception,
+    required this.place,
+    super.stack,
+    super.library,
+    super.context,
+  });
+
+  final RefusedPlace place;
+}
+
+/// What a refusal told to the person is of ([EngineRefusals.toldOf]).
+enum RefusalTold {
+  /// A job the device did not do, or a device that is gone: what the hand
+  /// did last may be lost, and a restart is the way on.
+  aJob,
+
+  /// A job past what the device takes at once
+  /// ([GpuRefused.ofMoreThanAPage]): nothing is lost, and what asks for it
+  /// is the way on.
+  tooLarge,
 }

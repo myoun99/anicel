@@ -69,10 +69,19 @@ void main() {
     'test/services/persistence/'
             'a_compacting_save_keeps_every_cel_readable_test.dart':
         (1, 'opens what a compacting save wrote'),
+    'test/services/persistence/a_cel_moved_while_a_whole_save_runs_test.dart':
+        (2, 'opens what a real save wrote, before the move and after it'),
     'test/services/persistence/a_parked_cel_is_saved_as_its_park_test.dart': (
       1,
       'opens what a real save of a parked cel wrote',
     ),
+    'test/services/persistence/a_picture_left_out_keeps_its_bytes_test.dart': (
+      1,
+      'opens what a save that left a picture out wrote',
+    ),
+    'test/services/persistence/'
+            'a_save_goes_without_a_picture_that_would_not_read_test.dart':
+        (2, 'opens what a save made without a picture wrote'),
     'test/services/persistence/a_photo_index_survives_every_save_test.dart': (
       2,
       'opens what each save wrote',
@@ -88,6 +97,10 @@ void main() {
       1,
       'opens what a recovery wrote',
     ),
+    'test/services/persistence/a_torn_picture_stops_no_save_test.dart': (
+      5,
+      'opens what a real save wrote, one cel of it torn since or changed',
+    ),
     'test/services/persistence/the_project_file_disappeared_test.dart': (
       1,
       'an empty open that clears every tier',
@@ -95,10 +108,20 @@ void main() {
     'test/ui/brush/'
             'an_edit_stands_on_the_picture_of_a_cel_just_read_again_test.dart':
         (1, 'opens what a real save of the edited cels wrote'),
+    'test/services/persistence/what_comes_out_of_a_file_is_out_before_it_is_'
+        'written_over_test.dart': (
+      2,
+      'opens what a real save wrote over a hole, and names a cel in a stray '
+          'left beside the project',
+    ),
     'test/ui/session/a_left_save_goes_once_its_work_is_settled_test.dart': (
       1,
       'opens what the session\'s own save wrote, in a second store closed '
           'at once',
+    ),
+    'test/ui/session/the_opened_project_is_held_test.dart': (
+      1,
+      'opens what the session\'s own save wrote, in a second store',
     ),
   };
 

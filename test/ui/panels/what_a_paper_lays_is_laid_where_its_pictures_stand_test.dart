@@ -148,8 +148,11 @@ void main() {
     for (var index = 0; index < pages.evaluate().length; index += 1) {
       final page = tester.widget<ConteBookPage>(pages.at(index));
       final standing = [
-        for (final cell in page.page.cells)
+        for (final cell in page.page.cells) ...[
           through(page.views.shown, cell.pictureRect),
+          through(page.views.shown, cell.rowEnds(page.page.metrics).cut),
+          through(page.views.shown, cell.rowEnds(page.page.metrics).time),
+        ],
       ];
       for (final tap in tester.widgetList<Positioned>(
         find.descendant(

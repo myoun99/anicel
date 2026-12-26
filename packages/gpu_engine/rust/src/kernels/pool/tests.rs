@@ -394,7 +394,7 @@ fn the_pages_are_what_the_write_path_copies_to_and_a_pass_reads() {
         y0: 0,
         columns: 3,
         rows: 1,
-        tiles: vec![Some(places[0]), Some(places[1]), Some(places[3])],
+        tiles: vec![Some(places[0]), Some(places[1]), Some(places[3])].into(),
     };
     let tiles = [(0, 0), (1, 0), (2, 0)];
     let read = composite
@@ -1287,6 +1287,16 @@ fn a_pool_full_by_its_bytes_says_so_while_the_engines_thread_stands_still() {
         gpu_engine_pool_free(pool);
         gpu_engine_close(engine);
     }
+}
+
+// 🚨A store's bytes are held once on their way: what they are written into
+// is the very buffer the copy reads. ⛔Nothing a tile's bytes say can tell
+// it from one wgpu fills through another as large (`staging` has it).
+#[test]
+fn a_store_writes_its_bytes_where_the_copy_reads_them() {
+    let room = super::staging(crate::testing::first_engine(), 3);
+    assert!(room.usage().contains(wgpu::BufferUsages::MAP_WRITE), "wgpu makes a second one");
+    assert_eq!(room.size(), 3 * TILE_BYTES);
 }
 
 // A store's copy the device refuses says so: its slot was told, as the

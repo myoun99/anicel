@@ -12,6 +12,7 @@ import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
 import 'package:anicel/src/services/undo_surface_snapshot.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/a_cels_stream.dart';
 import '../helpers/cel_photo_fixture.dart';
 import '../helpers/cel_text_fixture.dart';
 
@@ -79,7 +80,7 @@ void main() {
 
     test('a cel with no photo writes a zero where its photos would be — '
         'after its head, ahead of its tiles', () {
-      final withNone = encodeCelEntryFromSurface(key, drawingOf({a: ink}));
+      final withNone = celStreamOf(key, drawingOf({a: ink}));
 
       expect(withNone.first, anicelCelBinaryVersion);
       expect(withNone.sublist(headEnd, headEnd + 4), [0, 0, 0, 0]);

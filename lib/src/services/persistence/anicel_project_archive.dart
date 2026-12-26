@@ -1318,8 +1318,6 @@ Uint8List? anicelEntrySummaryOf(String name, Uint8List bytes) {
     blob = AnicelCelBlob(bytes);
   } on FormatException {
     return null;
-  } on RangeError {
-    return null;
   }
   return anicelCelEntryName(blob.key) == name ? blob.summary : null;
 }

@@ -285,7 +285,7 @@ void main() {
     final kept = pool.mediaAssets.single;
     expect(manager.projectFile.projectHoldsMediaBytes(kept.path), isTrue);
     final heard = readWrittenWav(
-      manager.projectFile.mediaByteSourceFor(kept.path).readSync(),
+      (await manager.projectFile.mediaByteSourceFor(kept.path)).readSync(),
     );
     expect(heard.length, 24000, reason: 'all half a second of it');
     expect(

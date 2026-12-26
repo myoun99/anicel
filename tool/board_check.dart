@@ -151,12 +151,31 @@ String? boardCheckRefusal(List<String> args, {bool Function(String)? exists}) {
 /// what a clean board looks like.
 ///
 /// [openPrs] reaches a records file only: a server asks GitHub itself.
+///
+/// ⚡A records file is asked of [up] first — the server of this machine,
+/// where it is up and the board it serves is THAT file: it holds the board
+/// read already. 🔬2026-12-25: 7.7 s to read the 72 MB of it anew, at the
+/// end of every turn of every session, and 0.15 s to ask. A server that is
+/// not there, or serves another file, or takes longer than
+/// [answersWithin], says nothing of this one, and the file is read as before.
 Future<({String complaints, String? refusal})> boardCheckOf(
   BoardPlace place, {
   Set<int>? openPrs,
+  BoardServer? up,
+  Duration answersWithin = const Duration(seconds: 5),
 }) async {
   switch (place) {
     case BoardFile(:final path):
+      if (up != null) {
+        final answer = await askBoard(
+          up,
+          'GET',
+          checkOfFile(File(path).absolute.path, openPrs: openPrs),
+        ).timeout(answersWithin, onTimeout: () => (status: 0, body: ''));
+        if (answer.status == HttpStatus.ok) {
+          return (complaints: answer.body, refusal: null);
+        }
+      }
       return (
         complaints: boardCheckComplaints(File(path), openPrs: openPrs),
         refusal: null,
@@ -221,8 +240,11 @@ Future<void> main(List<String> args) async {
     stderr.writeln(why);
     exit(2);
   }
-  final judged =
-      await boardCheckOf(boardPlaceOf(args.first), openPrs: open.prs);
+  final judged = await boardCheckOf(
+    boardPlaceOf(args.first),
+    openPrs: open.prs,
+    up: BoardServer(Uri.parse('http://localhost:$kBoardPort')),
+  );
   if (judged.refusal case final why?) {
     stderr.writeln(why);
     exit(2);

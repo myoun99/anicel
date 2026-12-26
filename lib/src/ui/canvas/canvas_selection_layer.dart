@@ -40,7 +40,6 @@ import '../brush/canvas_selection_commands.dart';
 import '../brush/transform_tool_options.dart';
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
-import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../shortcuts/tool_modifier.dart';
@@ -50,7 +49,6 @@ import '../timeline/memo_token.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/flip_glyph.dart';
 import '../widgets/handle_mark.dart';
-import '../widgets/panel_flyout.dart';
 import 'box_chrome.dart' show SelectionTransformChrome;
 import 'box_on_screen.dart';
 import 'box_press.dart' show boxHandleAt;
@@ -66,7 +64,6 @@ import 'selection_float_overlay.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../input/value_control_pointers.dart';
 import '../told_outside_the_build.dart';
-import '../sliced_value_listenable_builder.dart';
 import 'canvas_press.dart';
 import 'canvas_target_pill.dart';
 import 'canvas_viewport_offset.dart';
@@ -165,42 +162,6 @@ ShapeToolOptions _noShapeOptions() => const ShapeToolOptions();
 /// [CanvasSelectionLayer.polygonCorners] as nobody has set it.
 int _freshPolygonCorners() => RegularPolygonCorners.fresh;
 
-/// A menu's rows that the pill under a finished selection lays out as
-/// buttons of its own ([CanvasSelectionLayer.pillRows]): [rows] as the menu
-/// builds them, [closed] told when a row's own window goes with nothing
-/// chosen, and [news] with [gates] what the buttons are built again for —
-/// the gates' answer, asked when the news arrives.
-typedef SelectionPillRows = ({
-  List<PanelFlyoutEntry> Function(BuildContext context) rows,
-  VoidCallback closed,
-  Listenable news,
-  Object Function() gates,
-});
-
-/// The pill's four slides of the picture inside the marquee (I-200), in
-/// its order — 「상 · 하 · 좌 · 우 (TVP 와 같게)」: a canvas pixel each way,
-/// each an action of its own (I-40).
-enum SelectionNudgeWay {
-  up(0, -1, EditorActionIds.selectionNudgeUp),
-  down(0, 1, EditorActionIds.selectionNudgeDown),
-  left(-1, 0, EditorActionIds.selectionNudgeLeft),
-  right(1, 0, EditorActionIds.selectionNudgeRight);
-
-  const SelectionNudgeWay(this.dx, this.dy, this.actionId);
-
-  final int dx;
-  final int dy;
-
-  final String actionId;
-
-  /// The button's name, and the wait window's while its slide lands.
-  String get label => editorActionLabel(actionId);
-}
-
-/// The picture inside the marquee slid [way], the marquee staying where it
-/// is ([CanvasSelectionLayer.nudge]).
-typedef SelectionNudge = void Function(SelectionNudgeWay way);
-
 /// The P9 selection interaction layer, mounted over the canvas while a
 /// selection tool is active (Photoshop/CSP language):
 ///
@@ -248,11 +209,8 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.contentBoundsProvider,
     this.transformOptions = TransformToolOptions.defaults,
     this.onTransformOptionsChanged,
-    this.maskOptions,
-    this.onMaskOptionsChanged,
     this.combineMode,
-    this.pillRows,
-    this.nudge,
+    this.selectionPill,
     this.oneFingerAction,
     required this.antsTold,
   });
@@ -282,27 +240,14 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// refused.
   final ValueChanged<TransformToolOptions>? onTransformOptionsChanged;
 
-  /// The Select tool's mask knobs (R26 #16) — the select tile's own
-  /// (I-190-Q8) — whose 안티앨리어스 the pill under a finished selection
-  /// shows and turns through [onMaskOptionsChanged] (I-165). Null: that
-  /// button is refused.
-  final ValueListenable<SelectionMaskOptions>? maskOptions;
-
-  /// Where the pill's 안티앨리어스 writes [maskOptions]. Null: refused.
-  final ValueChanged<SelectionMaskOptions>? onMaskOptionsChanged;
-
   /// How the next drag folds into what is selected (R26 #16) — the select
   /// tile's own (I-190-Q8), asked at the fold. Null: 추가, the default.
   final SelectionCombineMode Function()? combineMode;
 
-  /// The rows the pill under a finished selection lays out right of its
-  /// own four — the 색 편집 list's, where the host has one (I-191). Null:
-  /// the pill wears its four alone.
-  final SelectionPillRows? pillRows;
-
-  /// What the pill's ▲▼◀▶ press (I-200) — the host's slide of the picture
-  /// inside the marquee. Null: refused.
-  final SelectionNudge? nudge;
+  /// The pill under a finished selection ([CanvasSelectionPill]), which the
+  /// host makes — it stands on the host's canvas under every other tool too.
+  /// Null: none.
+  final Widget Function(CanvasSelectionRegion selection)? selectionPill;
 
   ResampleMode get _resampleMode => transformOptions.resampleMode;
 
@@ -4486,151 +4431,35 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             // ⚠️Its own [Positioned.fill]: the pill is laid out against
             // the layer's SIZE, and this is the only child that needs it.
             Positioned.fill(child: _confirmPill(chrome, ink: () => ink)),
-          if (_selectionFinished && displayShape != null)
-            Positioned.fill(child: _selectionPill(displayShape)),
+          if (_selectionPillUp(boxed: chrome != null) case final pill?)
+            Positioned.fill(child: pill),
         ],
       ),
     );
   }
 
-  /// Whether the Select tool's selection stands finished — no box open
-  /// over it, and no outline being traced into it.
-  bool get _selectionFinished =>
-      widget.tool == CanvasSelectionTool.select &&
-      _transform == null &&
-      _drag == null &&
-      _hasSelection &&
-      (widget.selectionCommands?.polygonPoints.isEmpty ?? true);
-
-  /// 선택 해제 · 캔버스 안 선택 반전 · 캔버스 밖도 선택 반전 · 안티앨리어스,
-  /// side by side in the pill under a finished selection.
+  /// The pill under the selection ([CanvasSelectionLayer.selectionPill])
+  /// where it stands — under every tool, but where a box is drawn over the
+  /// selection ([boxed]: the Move tool's at rest, or one open under any):
+  /// that wears its own ([_confirmPill]).
   ///
-  /// 🗣️I-165 (유저 2026-11-05): 「선택된 상태. 도구에서 선택도구사용해서
-  /// 선택이 완료된 상태에서 변형도구처럼 아래에 알약으로 버튼배치. 내용은
-  /// 선택해제버튼, 캔버스 안/밖 선택반전, 안티앨리어스 적용/미적용 버튼.」
+  /// 🗣️the-selections-pill-stays-with-any-tool (유저 2026-12-25): 「그대로
+  /// 반영. 변형도구등에서만 필요한 상황에서 알약 바뀌는식으로」. ↩️The Select
+  /// tool's alone (I-165).
   ///
-  /// Each is a door the app already had, pressed as it is there: the rail's
-  /// 선택 해제 and its key ([CanvasSelectionCommands.deselect]), the Select
-  /// tool's settings' two walls (I-108) and their keys
-  /// ([CanvasSelectionCommands.invertSelection]), and the settings'
-  /// 안티앨리어스 switch ([CanvasSelectionLayer.maskOptions]). Right of them,
-  /// the rows the host hands in ([_pillRowButtons]).
-  ///
-  /// 🗣️I-200 (유저 2026-12-08, through 관제): the four that slide the
-  /// picture inside the marquee a pixel, LEFTMOST ([_nudgeButtons]).
-  /// The pill's ▲▼◀▶ — 「상 · 하 · 좌 · 우 (TVP 와 같게)」 (I-200) — each
-  /// press one undo ([CanvasSelectionLayer.nudge]), each an action (I-40).
-  List<Widget> _nudgeButtons() => [
-    for (final way in SelectionNudgeWay.values)
-      AppIconButton(
-        keyValue: 'selection-pill-nudge-${way.name}',
-        shortcuts: [way.actionId],
-        tooltip: way.label,
-        icon: editorActionGlyph(way.actionId)!,
-        onPressed: switch (widget.nudge) {
-          final nudge? => () => nudge(way),
-          null => null,
-        },
-      ),
-  ];
-
-  Widget _selectionPill(CanvasSelectionRegion displayShape) {
-    final commands = widget.selectionCommands;
-    VoidCallback? invert(InvertReach reach) => commands == null
+  /// A selection being made is not finished (I-165: 「선택이 완료된 상태에서」):
+  /// the Select tool's outline under way has none till it is let go. An
+  /// outline another tool draws changes no selection.
+  Widget? _selectionPillUp({required bool boxed}) {
+    final region = _region;
+    final selecting =
+        widget.tool == CanvasSelectionTool.select &&
+        (_drag != null ||
+            (widget.selectionCommands?.polygonPoints.isNotEmpty ?? false));
+    return region == null || !_hasSelection || boxed || selecting
         ? null
-        : () => commands.invertSelection(
-            pasteboard: widget.pasteboard,
-            reach: reach,
-          );
-    final mask = widget.maskOptions;
-    return CanvasTargetPill(
-      keyValue: 'selection-pill',
-      target: _pillTarget(displayShape),
-      children: [
-        ..._nudgeButtons(),
-        AppIconButton(
-          keyValue: 'selection-pill-deselect',
-          shortcuts: const [EditorActionIds.selectionDeselect],
-          tooltip: editorActionLabel(EditorActionIds.selectionDeselect),
-          icon: editorActionGlyph(EditorActionIds.selectionDeselect)!,
-          onPressed: commands?.deselect,
-        ),
-        AppIconButton(
-          keyValue: 'selection-pill-invert-in-canvas',
-          shortcuts: const [EditorActionIds.selectionInvertInCanvas],
-          tooltip: editorActionLabel(EditorActionIds.selectionInvertInCanvas),
-          icon: editorActionGlyph(EditorActionIds.selectionInvertInCanvas)!,
-          onPressed: invert(InvertReach.canvas),
-        ),
-        AppIconButton(
-          keyValue: 'selection-pill-invert',
-          shortcuts: const [EditorActionIds.selectionInvert],
-          tooltip: editorActionLabel(EditorActionIds.selectionInvert),
-          icon: editorActionGlyph(EditorActionIds.selectionInvert)!,
-          onPressed: invert(InvertReach.pasteboard),
-        ),
-        if (mask == null)
-          _antiAliasButton('selection-pill-anti-alias', on: false)
-        else
-          ValueListenableBuilder(
-            valueListenable: mask,
-            builder: (context, options, _) => _antiAliasButton(
-              'selection-pill-anti-alias',
-              on: options.antiAlias,
-              onChanged: switch (widget.onMaskOptionsChanged) {
-                final turn? => (on) => turn(options.copyWith(antiAlias: on)),
-                null => null,
-              },
-            ),
-          ),
-        if (widget.pillRows case final rows?) _pillRowButtons(rows),
-      ],
-    );
+        : widget.selectionPill?.call(region);
   }
-
-  /// [rows]' items as the pill's buttons ([flyoutRowButton]): a row that runs
-  /// as it is pressed runs so, and a row with a knob opens a window of that
-  /// one row — its bar and preview at its end — whose going unchosen is
-  /// [SelectionPillRows.closed]'s.
-  ///
-  /// 🗣️I-191 (유저 2026-12-03, through 관제): 「색 편집항목은 색편집버튼을
-  /// 누른거마냥 팝오버를 뜨게하는게아니고, 버튼 쭉 나열하되, 추가 조작이
-  /// 필요한항목만 눌러서 추가 팝오버 띄우도록」 — ⛔no button that opens the
-  /// whole list. The rows and what they run are the menu's own; the canvas
-  /// selection is already what their verbs work on, so nothing here aims
-  /// them.
-  Widget _pillRowButtons(SelectionPillRows rows) =>
-      SlicedListenableBuilder<Object>(
-        listenable: rows.news,
-        slice: rows.gates,
-        builder: (context, _) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // The colour convert wears its row's barred bucket (F-645).
-            for (final row in rows.rows(context).whereType<PanelFlyoutItem>())
-              flyoutRowButton(
-                row,
-                keyValue: 'selection-pill-${row.keyValue}',
-                onWindowClosed: rows.closed,
-              ),
-          ],
-        ),
-      );
-
-  /// 안티앨리어스 as a pill's button, lit while [on] — the one both pills
-  /// wear, each turning its own tool's switch (I-165: 「안티앨리어스
-  /// 적용/미적용 버튼」, and on the box 「추가로 안티앨리어스」).
-  Widget _antiAliasButton(
-    String keyValue, {
-    required bool on,
-    ValueChanged<bool>? onChanged,
-  }) => AppIconButton(
-    keyValue: keyValue,
-    tooltip: AppText.strings.brAntiAlias,
-    icon: const Icon(Icons.blur_linear),
-    isSelected: on,
-    onPressed: onChanged == null ? null : () => onChanged(!on),
-  );
 
   /// 좌우반전 / 상하반전 on the box's pill — the transform settings' two
   /// (F-527), pressed the same: [_flipTransform], under their keys; lit
@@ -4698,7 +4527,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       children: [
         // 🗣️I-165 (유저 2026-11-05): 「그리고 변형도구도 이제부터 알약에
         // 추가로 안티앨리어스,좌우반전,상하반전 버튼 배치.」
-        _antiAliasButton(
+        pillAntiAliasButton(
           'selection-move-anti-alias',
           on: options.antiAlias,
           onChanged: turn == null
@@ -4717,27 +4546,6 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         ),
       ],
     );
-  }
-
-  /// What a finished selection's pill stands under: [displayShape] on the
-  /// screen — where the box's pill stands over the same selection
-  /// ([_confirmPill]).
-  ///
-  /// ⚠️No drag offset: with the move living in the affine, the chrome and
-  /// the shape the caller hands are both already TRANSFORMED, so the pill
-  /// already rides the box it is supposed to ride.
-  /// ↩️It answered for the box's pill too, handed a chrome or none.
-  Rect _pillTarget(CanvasSelectionRegion displayShape) {
-    final bounds = displayShape.selectedBounds;
-    return pointsBounds([
-      for (final (x, y) in [
-        (bounds.left, bounds.top),
-        (bounds.right, bounds.top),
-        (bounds.right, bounds.bottom),
-        (bounds.left, bounds.bottom),
-      ])
-        _mapCanvasToViewportOffset(CanvasPoint(x: x, y: y)),
-    ]);
   }
 
   Positioned _antsLayer(AntsShape? shape, SelectionTransformChrome? chrome) {
@@ -4975,9 +4783,6 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       build: () => _regionThroughOpenBox(region),
     );
   }
-
-  Offset _mapCanvasToViewportOffset(CanvasPoint point) =>
-      widget.viewport.canvasToViewportOffset(point);
 }
 
 // (The fallback float painter moved to selection_float_overlay.dart, beside

@@ -52,12 +52,15 @@ import 'brush/brush_library_look.dart';
 import 'brush/brush_preset_library.dart';
 import 'brush/temporary_tool.dart' show ToolHoldMemory;
 import 'brush/canvas_floor_insets.dart';
+import 'brush/brush_bar.dart';
+import 'brush/brush_bar_place.dart';
 import 'brush/brush_value_group.dart' show BrushValuesPill;
 import 'color/color_palettes.dart' show paletteSettingsEntries;
 import 'color/color_panels.dart'
     show ColorPickerKind, ColorPickerPanel, ColorPickerView, colorViewEntries;
 import 'color/color_slot_pair.dart';
 import 'theme/app_theme.dart';
+import 'theme/strip_ground.dart';
 import 'brush/brush_hand_settings_store.dart';
 import 'brush/brush_preset_panel.dart';
 import 'brush/brush_preset_view_options.dart';
@@ -98,6 +101,7 @@ import 'import/settings_rows.dart';
 import 'import/swap_reference_rows.dart';
 import 'menu/opened_files_door.dart';
 import 'menu/project_open_door.dart' show ProjectPick;
+import 'menu/strip_brush_group.dart';
 import '../services/import/import_layer_spot.dart';
 import 'media/media_asset_drag_data.dart';
 import 'media/media_asset_drop_target.dart';
@@ -106,6 +110,7 @@ import 'media/media_pool_chooser.dart';
 import 'paste_outside_picture.dart'
     show bringInTheOutsidePicture, bringTheOutsidePicture;
 import 'playback/playback_clock_mount.dart';
+import 'playback/transport_column.dart' show TransportColumn;
 import 'media/media_pool_folder_doors.dart';
 import 'media/media_pool_panel.dart';
 import 'media/media_pool_picks.dart' show MediaPoolPicks, mediaPoolItemsApart;
@@ -121,6 +126,8 @@ import 'layout/device_grid.dart';
 import 'layout/device_grid_scroll_controller.dart';
 import 'layout/scroll_stood_in_layout.dart';
 import 'layout/scroll_window_part.dart';
+import 'layout/strip_room.dart';
+import 'layout/top_strip_bottom.dart' show projectTabMinWidth;
 import '../services/audio/conform_wav_export.dart';
 import '../services/persistence/file_type_groups.dart';
 import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
@@ -148,13 +155,11 @@ import 'panels/workspace_layout_store.dart';
 import 'panels/workspace_panels_menu.dart';
 import 'widgets/app_scrollbar.dart';
 import 'widgets/face_ink_well.dart';
+import 'widgets/lifting_button.dart';
 import 'widgets/live_sheet.dart';
-import 'widgets/static_raster.dart';
-import 'widgets/still_raster.dart';
 import 'widgets/superellipse_clip.dart';
 import 'widgets/tick_layer.dart';
-import 'widgets/grip_band.dart' show LiftingGripBand;
-import 'widgets/strip_group_rule.dart' show StripGroupRule;
+import 'widgets/strip_pill.dart';
 import 'keyed_keep_alive_stack.dart';
 import 'sliced_value_listenable_builder.dart';
 import 'timeline/axis_turn.dart' show alongBox;
@@ -202,6 +207,8 @@ import 'timeline/timeline_frame_geometry.dart' show TimelineFrameGeometryHandle;
 import 'timeline/timeline_lane_rows.dart' show TimelineLaneFrameRow;
 import 'timeline/timeline_layer_controls_row.dart'
     show TimelineLayerControlsRow;
+import 'timeline/shared_pill_scope.dart';
+import 'timeline/timeline_action_toolbar.dart' show SharedCommandPill;
 import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
 import 'timeline/layer_matte_link.dart'
     show idleLayerMatteHands, layerMatteFaceOf;
@@ -231,14 +238,17 @@ import 'shiage/shiage_cels.dart';
 import 'panels/stopwatch_panel.dart';
 import 'panels/tool_size_preset_panel.dart';
 import 'timeline/toolbar_panel_context.dart'
-    show toolbarGateNews, workingPanelContextOf;
+    show panelContextOf, toolbarGateNews, workingPanelContextOf;
 import 'storyboard_tab_host.dart';
 import 'storyboard/storyboard_rows_channel.dart';
 import '../models/canvas_viewport.dart';
 import 'timeline/timeline_edge_auto_pan.dart'
     show ScrollWindow, keptAxisWindows, revealKeptAxis, revealScrollOffset;
+import 'timeline/frame_panel_sill.dart';
 import 'timeline/timeline_orientation.dart';
+import 'timeline/timeline_orientation_toggle.dart';
 import 'timeline/timeline_zoom_limits.dart' show TimelineZoomLimits;
+import 'workspace/strip_arrangement.dart';
 import 'workspace/workspace_bar_commands.dart';
 import 'workspace/workspace_door_commands.dart';
 import '../services/persistence/folder_grant.dart'
@@ -246,6 +256,8 @@ import '../services/persistence/folder_grant.dart'
 import '../services/persistence/photo_picker.dart';
 import '../services/persistence/session_scratch.dart' show SessionScratch;
 import '../services/persistence/settings_file.dart' show SettingsFile;
+import '../services/persistence/versioned_settings_file.dart'
+    show SettingsSavedAtRest;
 import '../services/persistence/app_export_settings.dart'
     show AppExport, AppExportSettings;
 import '../services/persistence/app_export_settings_store.dart';
@@ -982,23 +994,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     null,
   );
 
-  /// The strip BUTTON in flight, carried by its band (null = none) — the
+  /// The strip BUTTON in flight (null = none) — the
   /// strips raise their empty slot for it only while this is set.
   final ValueNotifier<_StripGroupDragData?> _draggingGroup = ValueNotifier(
     null,
-  );
-
-  /// Whether the pointer is on each strip — the first rung its buttons'
-  /// bands climb, as a tab's climbs when its panel is under the pointer.
-  final ({
-    ValueNotifier<bool> left,
-    ValueNotifier<bool> right,
-    ValueNotifier<bool> top,
-  })
-  _stripNearby = (
-    left: ValueNotifier(false),
-    right: ValueNotifier(false),
-    top: ValueNotifier(false),
   );
 
   /// The panel laid on the floor out of a top strip group — null while the
@@ -1185,7 +1184,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _flipHud.syncFlipAxis();
   }
 
-  /// One press of [panel]'s ⇄ (I-40's key). Only the timeline's bar has
+  /// One press of [panel]'s ⇄ (I-40's key). Only the timeline's sill has
   /// one: the conte's answers nothing, as its missing button would.
   void _toggleOrientation(WorkingPanel panel) {
     if (panel != WorkingPanel.timeline) {
@@ -1446,15 +1445,20 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _brushDetailAt.addListener(_layoutPersistence.scheduleLayoutSave);
     // And what lies on the floor (I-147).
     _laidFloorTab.addListener(_layoutPersistence.scheduleLayoutSave);
+    // And where the brush's bar stands.
+    _brushBar
+      ..addListener(_layoutPersistence.scheduleLayoutSave)
+      ..addListener(_followBar)
+      ..overFloor = _brushPlaceAt;
+    // And whether the shared pill stands open.
+    _sharedPillOpen.addListener(_layoutPersistence.scheduleLayoutSave);
+    _followBar();
     widget.panelsMenu?.attach(
       entriesProvider: _panelMenuEntries,
       toggler: _togglePanelVisibility,
-      // The brush's place too: the strip shows the brush's values or not
-      // by it, where the region's place is read only when its row opens.
       relay: Listenable.merge([
         _layout,
-        _brushValuesOnStrip,
-        _railToolsOnly,
+        _pillsAsked,
         _laidFloorTab,
       ]),
       layoutReset: _layoutPersistence.resetWorkspaceLayout,
@@ -1473,20 +1477,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       ],
       floorTabSelector: _tabs.selectFloorTab,
       floorGroups: (context) => _strips.buildFloorGroupButtons(),
+      historyPill: _rail.historyPillOnTop,
       regionOnTop: () => _regionOnTop,
       regionMover: (onTop) {
         if (_regionOnTop == onTop) {
           return;
         }
         setState(() => _regionOnTop = onTop);
-        _layoutPersistence.scheduleLayoutSave();
-      },
-      brushValuesOnStrip: () => _brushValuesOnStrip.value,
-      brushValuesMover: (onStrip) {
-        if (_brushValuesOnStrip.value == onStrip) {
-          return;
-        }
-        _brushValuesOnStrip.value = onStrip;
         _layoutPersistence.scheduleLayoutSave();
       },
       railToolsOnly: () => _railToolsOnly.value,
@@ -1916,16 +1913,20 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     session.walkToRow(target);
   }
 
+  /// Every known panel's tab, in default-dock order.
+  static Iterable<String> _knownTabIds() => [
+    for (final group in _defaultDocks().values) ...?group?.tabs,
+  ];
+
   /// Every known panel in default-dock order, with its live visibility.
   List<WorkspacePanelEntry> _panelMenuEntries() => [
-    for (final group in _defaultDocks().values)
-      for (final tabId in group?.tabs ?? const <String>[])
-        (
-          tabId: tabId,
-          label: _tabs.tabFor(tabId).label,
-          icon: _tabs.tabFor(tabId).icon,
-          visible: _layout.locateTab(tabId) != null,
-        ),
+    for (final tabId in _knownTabIds())
+      (
+        tabId: tabId,
+        label: _tabs.tabFor(tabId).label,
+        icon: _tabs.tabFor(tabId).icon,
+        visible: _layout.locateTab(tabId) != null,
+      ),
   ];
 
   String _defaultDockOf(String tabId) {
@@ -2099,12 +2100,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _mediaPoolView.dispose();
     _stopwatch.dispose();
     _brushTool.removeListener(_brushPresets.followBrushTool);
-    // A pending debounce would write after the tree is gone; the values are
-    // in memory, so writing them NOW is both safe and the last chance.
-    if (_brushPresets._brushHandSettingsSave?.isActive ?? false) {
-      _brushPresets._brushHandSettingsSave!.cancel();
-      _brushPresets.saveHandSettings();
-    }
+    // A save still waiting would come after the tree is gone; the values are
+    // in memory, so saving them NOW is both safe and the last chance.
+    _brushPresets._handSettingsSave.saveNow();
+    _layoutPersistence._layoutSave.saveNow();
     _brushKeys.detach();
     _brushGroups.dispose();
     _presetLibrary.dispose();
@@ -2140,21 +2139,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _subViewer.dispose();
     _draggingTab.dispose();
     _draggingGroup.dispose();
-    _stripNearby
-      ..left.dispose()
-      ..right.dispose()
-      ..top.dispose();
     _laidFloorTab.dispose();
     widget.layerNav?.unbind(this);
     widget.barCommands?.unbind(this);
     widget.doorCommands?.unbind(this);
     widget.flipHud?.unbind(this);
     widget.panelsMenu?.detach();
+    _brushBar
+      ..overFloor = null
+      ..removeListener(_followBar)
+      ..removeListener(_layoutPersistence.scheduleLayoutSave);
+    _ownBrushBar?.dispose();
+    _sharedPillOpen.dispose();
+    _viewPillBelow.dispose();
     // After the bridge lets go: its relay listens to it.
-    _brushValuesOnStrip.dispose();
-    _floorPillBeside.dispose();
     _railToolsOnly.dispose();
-    _layoutPersistence._layoutSaveTimer?.cancel();
+    _barOnStrip.dispose();
     _layout.removeListener(_layoutPersistence.scheduleLayoutSave);
     _layout.extentRevision.removeListener(_layoutPersistence.scheduleLayoutSave);
     for (final extent in _railExtents.values) {
@@ -2538,24 +2538,56 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _layoutPersistence.scheduleLayoutSave();
   }
 
-  /// Whether the brush's values stand in the top strip — false, the
-  /// default, stands them in the floor's pill ([_floor])
-  /// ([WorkspacePanelsMenuController.brushValuesOnStrip]).
-  ///
-  /// ↩️09-16 had the strip as the default; 유저 2026-10-18 (I-34): 「그리고
-  /// 기본값은 알약으로 두는걸 기본값으로」. A notifier, as the strip above the
-  /// workspace and the floor inside it both follow it.
-  final ValueNotifier<bool> _brushValuesOnStrip = ValueNotifier<bool>(false);
+  /// The brush's bar ([_floor]), the strip's above the workspace with it
+  /// ([WorkspacePanelsMenuController.brushBar]) — a workspace with no strip
+  /// over it keeps its own.
+  late final BrushBar _brushBar =
+      widget.panelsMenu?.brushBar ?? (_ownBrushBar = BrushBar());
+  BrushBar? _ownBrushBar;
 
-  /// Whether the floor's pill stood past the left rail when it was last
-  /// seated ([CanvasFloorInsets.leftPillBeside]) — kept here, with the
-  /// floor, so a panel laid on it frames its first frame with it (F-607 ②).
-  final ValueNotifier<bool> _floorPillBeside = ValueNotifier<bool>(false);
+  /// Whether the frame panels' shared pill stands open over the canvas
+  /// ([SharedPillScope]).
+  final ValueNotifier<bool> _sharedPillOpen = ValueNotifier<bool>(false);
+
+  /// Whether the view pill stood below the brush's bar when it was last laid
+  /// out on the floor ([CanvasFloorInsets.viewPillBelow]) — kept here, with
+  /// the floor, so a panel laid on it frames its first frame with it
+  /// (F-607 ②).
+  final ValueNotifier<bool> _viewPillBelow = ValueNotifier<bool>(false);
+
+  /// The floor as it was last built, and its box beside the strips — what a
+  /// hand carrying the brush's bar is over.
+  BrushBarGround? _brushGround;
+  final GlobalKey _floorKey = GlobalKey();
+
+  /// Where on the canvas's edges a hand at [global] means the bar to stand.
+  BrushBarPlace? _brushPlaceAt(Offset global) =>
+      switch (_floorKey.currentContext?.findRenderObject()) {
+        final RenderBox floor when floor.hasSize => _brushGround?.placeAt(
+          floor.globalToLocal(global),
+          sizes: BrushValuesPill.sizesIn(context),
+          held: BrushValuesPill.heldAt,
+        ),
+        _ => null,
+      };
 
   /// Whether the tool strip holds its tools alone — false, the default,
   /// stands the shortcut buttons above them
   /// ([WorkspacePanelsMenuController.railToolsOnly], I-128).
   final ValueNotifier<bool> _railToolsOnly = ValueNotifier<bool>(false);
+
+  /// Whether the brush's bar stands on the top strip — told as that turns,
+  /// not at every step of a hand carrying it ([BrushBar.carried]).
+  final ValueNotifier<bool> _barOnStrip = ValueNotifier<bool>(false);
+
+  void _followBar() => _barOnStrip.value = _brushBar.onStrip;
+
+  /// What moves a pill from strip to strip beside the layout and the window
+  /// ([_WorkspaceRail.arrangementIn]).
+  late final Listenable _pillsAsked = Listenable.merge([
+    _railToolsOnly,
+    _barOnStrip,
+  ]);
 
   /// How close to the rail's width counts as "the same", so the edge lands on
   /// the pass-through boundary instead of just beside it.
@@ -2578,12 +2610,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   ///
   /// ★They also stop SHORT of the 문턱. The grip runs the region's whole
   /// side, but the last [EditorPanelTabs.stripHeight] of that side is the
-  /// strip on the frame-facing edge — and the strip's LEADING tab carries
-  /// its 8px lift zone in exactly that corner. Two edge gestures cannot
-  /// share five pixels: the splitter hit-tests opaque and won every one of
-  /// them, so the first panel of the floating region could not be lifted at
-  /// all, and its zone was painted over besides (the same bite took the
-  /// collapse button's trailing edge on the other side). Which 30px to
+  /// strip on the frame-facing edge — and the strip's LEADING tab stands in
+  /// exactly that corner. Two gestures cannot share five pixels: the
+  /// splitter hit-tests opaque and won every one of them, off the tab's side
+  /// and off the collapse button's trailing edge on the other. (↩️They were
+  /// most of the 8px that alone lifted a tab till 2026-12-24, and the first
+  /// panel of the region could not be lifted at all.) Which 30px to
   /// leave alone needs no rule of its own — 정체성은 창틀 향한 변에 already
   /// says whose they are, and it flips with the region out of [onTop].
   Widget _bottomInsetGrip({
@@ -2635,9 +2667,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // Pulling the LEFT edge right and the RIGHT edge left both grow
     // the inset, which is what "symmetric" means from the hand's side.
     final before = _bottomInsetDragRaw ?? inset;
-    final raw = (before + (right ? -delta : delta))
-        .clamp(0.0, maxInset)
-        .toDouble();
+    final raw = _regionInset(
+      before + (right ? -delta : delta),
+      maxInset: maxInset,
+    );
     _bottomInsetDragRaw = raw;
     _bottomInsetOverride.value = _detented(raw, railSpan);
     _layoutPersistence.scheduleLayoutSave();
@@ -2648,6 +2681,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     final movedInset = raw - before;
     return right ? -movedInset : movedInset;
   };
+
+  /// The region's inset for one [wanted]: no wider than [maxInset], and
+  /// clear of the strips ([StripGround.clear]) where there is the room.
+  static double _regionInset(double wanted, {required double maxInset}) =>
+      wanted
+          .clamp(math.min(StripGround.worn.clear, maxInset), maxInset)
+          .toDouble();
 
   /// Snaps to the rail's width when the drag lands near it, so the
   /// pass-through boundary is reachable on purpose.
@@ -2994,7 +3034,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         // What lies on the floor is what the floor is built from.
         _laidFloorTab,
       ]),
-      builder: (context, _) => _workspace(context),
+      builder: (context, _) => SharedPillScope(
+        open: _sharedPillOpen,
+        child: _workspace(context),
+      ),
     );
   }
 
@@ -3027,15 +3070,23 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       rightRailHosts: rightRailHosts,
       bottomContent: bottomContent,
     );
-    return Row(
+    // The two tool strips are the only things that take space from the
+    // canvas, and that while they stand on a ground of their own
+    // ([StripGround]). Everything else LIES ON IT.
+    //
+    // ⛔One tree for either: the canvas and every panel are where they were
+    // in it, so the user's switch between the two moves them and builds none
+    // of them again.
+    final edges = StripRoom.edgesOf(context);
+    final floorFrom = StripGround.worn.besideCanvas(edges);
+    final strip = DeviceGrid.of(context).position(ToolsPanel.dockWidth);
+    return Stack(
       children: [
-        // The two tool strips are the only things that take space from
-        // the canvas. Everything else LIES ON IT.
-        _docks.buildEdgeDock(
-          EditorWorkspace.toolLeftGroupId,
-          EditorPanelDockSide.left,
-        ),
-        Expanded(
+        Positioned(
+          left: floorFrom.left,
+          top: floorFrom.top,
+          right: floorFrom.right,
+          bottom: floorFrom.bottom,
           // 🚨THE FLOOR IS A RELAYOUT BOUNDARY, which is the one job of this
           // box (F-166, 2026-09-26). The `LayoutBuilder` below owns the build
           // scope of everything on the floor, so a `setState` there that
@@ -3083,9 +3134,23 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
             ),
           ),
         ),
-        _docks.buildEdgeDock(
-          EditorWorkspace.toolRightGroupId,
-          EditorPanelDockSide.right,
+        Positioned(
+          left: edges.left - strip,
+          top: edges.top,
+          bottom: edges.bottom,
+          child: _docks.buildEdgeDock(
+            EditorWorkspace.toolLeftGroupId,
+            EditorPanelDockSide.left,
+          ),
+        ),
+        Positioned(
+          right: edges.right - strip,
+          top: edges.top,
+          bottom: edges.bottom,
+          child: _docks.buildEdgeDock(
+            EditorWorkspace.toolRightGroupId,
+            EditorPanelDockSide.right,
+          ),
         ),
       ],
     );
@@ -3098,8 +3163,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     BuildContext context,
     Widget? floor,
     _WorkspaceRoom room,
-    BoxConstraints constraints,
+    BoxConstraints whole,
   ) {
+    // The panels lie beside the strips, whichever way the floor under them
+    // runs ([CanvasFloorInsets.strips]).
+    final strips = StripGround.worn.onCanvas(StripRoom.edgesOf(context));
+    final constraints = whole.deflate(strips);
     // The side docks keep their saved extents but may never
     // squeeze the canvas out: scale both down proportionally
     // when the window can't fit them.
@@ -3162,18 +3231,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // Symmetric, and clamped against the WINDOW: the region
     // may narrow until it is a panel rather than a bar, and
     // no further.
-    final bottomInset =
-        _bottomInsetFor(constraints.maxWidth)
-            .clamp(
-              0.0,
-              math.max(
-                0.0,
-                (constraints.maxWidth -
-                        _minBottomRegionWidth) /
-                    2,
-              ),
-            )
-            .toDouble();
+    final bottomInset = _regionInset(
+      _bottomInsetFor(constraints.maxWidth),
+      maxInset: math.max(
+        0.0,
+        (constraints.maxWidth - _minBottomRegionWidth) / 2,
+      ),
+    );
     // 🚨★★★ONE VALUE PER BOUNDARY. `_detented` must aim
     // at the same number `_railPassesBottom` compares
     // against, or the pass-through state is not
@@ -3226,8 +3290,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // Which edge the region is on. Everything below reads
     // this and nothing anywhere else has to.
     final onTop = _regionOnTop;
+    final regionFrom = onTop ? grid.position(StripGround.worn.clear) : 0.0;
     final regionSpan = room.hasBottomDock
-        ? bottomHeight + DockEdgeSplitter.thickness
+        ? regionFrom + bottomHeight + DockEdgeSplitter.thickness
         : 0.0;
     // What the panels hide from the artwork. The floor reads
     // this and nothing else has to know it exists.
@@ -3257,7 +3322,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // taller fold later need no second edit (유저: 「그래야
     // 수정했을때 아무것도 안고치고 반영되니까」).
     final regionPanelSpan = room.hasBottomDock
-        ? bottomHeight +
+        ? regionFrom +
+              bottomHeight +
               math.max(
                 DockEdgeSplitter.thickness,
                 _bottomDockCollapsed
@@ -3299,6 +3365,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     final frame = _WorkspaceFrame(
       grid: grid,
       constraints: constraints,
+      strips: strips,
+      regionFrom: regionFrom,
       onTop: onTop,
       hasLeftDock: room.hasLeftDock,
       hasRightDock: room.hasRightDock,
@@ -3328,19 +3396,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         // is, rather than a slab bolted to the strip.
         // Their width grips ride their own inner edges
         // inside the column.
-        _leftRailColumn(frame, room.leftRailHosts),
-        _rightRailColumn(frame, room.rightRailHosts),
-        // ★The collapsed row, over the artwork and OUTSIDE
-        // the region's clip. It has to be a sibling: the
-        // region is inside a `SuperellipseClip`, so an
-        // overlay mounted in there could never reach up
-        // onto the canvas. It also has to come BEFORE the
-        // region in this stack — the region paints over
-        // it, which is what keeps the row from spilling
-        // onto the sill when the two meet.
-        if (room.hasBottomDock && _bottomDockCollapsed)
-          _collapsedRowOverlay(frame),
-        _bottomDock(frame, room.bottomContent),
+        _besideTheStrips(
+          strips,
+          children: [
+            _leftRailColumn(frame, room.leftRailHosts),
+            _rightRailColumn(frame, room.rightRailHosts),
+            // ★The collapsed row, over the artwork and OUTSIDE
+            // the region's clip. It has to be a sibling: the
+            // region is inside a `SuperellipseClip`, so an
+            // overlay mounted in there could never reach up
+            // onto the canvas. It also has to come BEFORE the
+            // region in this stack — the region paints over
+            // it, which is what keeps the row from spilling
+            // onto the sill when the two meet.
+            if (room.hasBottomDock && _bottomDockCollapsed)
+              _collapsedRowOverlay(frame),
+            _bottomDock(frame, room.bottomContent),
+          ],
+        ),
       ],
     );
   }
@@ -3354,7 +3427,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       key: const ValueKey<String>('workspace-bottom-region'),
       left: frame.bottomInset,
       right: frame.bottomInset,
-      top: frame.onTop ? 0 : null,
+      top: frame.onTop ? frame.regionFrom : null,
       bottom: frame.onTop ? null : 0,
       height: frame.hasBottomDock ? frame.bottomHeight : null,
       child: _docks.buildBottomDock(
@@ -3446,7 +3519,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     return Positioned(
       left: frame.bottomInset,
       right: frame.bottomInset,
-      top: frame.onTop ? frame.bottomHeight : null,
+      top: frame.onTop ? frame.regionFrom + frame.bottomHeight : null,
       bottom: frame.onTop ? null : frame.bottomHeight,
       height: _collapsedRows.collapsedRowHeight(),
       child: _collapsedRows.collapsedRowOverlay(),
@@ -3511,59 +3584,226 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   }
 
   Positioned _floor(_WorkspaceFrame frame, Widget? floor) {
+    // ⑩: the collapsed row lies ON the artwork just past the region's edge.
+    // It frames nothing, so it is not in `insets` — but a bar on that edge
+    // would be under it, at the top as at the bottom.
+    final row = frame.hasBottomDock && _bottomDockCollapsed
+        ? _collapsedRows.collapsedRowHeight()
+        : 0.0;
+    final overlay = frame.onTop
+        ? EdgeInsets.only(top: row)
+        : EdgeInsets.only(bottom: row);
+    // WHERE each column actually is, not just how wide it is. A rail panel is
+    // as tall as it was left at, so a short one covers a band and not an edge
+    // — and the scrollbar that stepped aside for the whole edge read as
+    // floating for no reason (유저, R3 #5).
+    CanvasFloorBand? bandOf({required bool right}) => _rail.railBand(
+      right: right,
+      stop: right ? frame.rightStop : frame.leftStop,
+      onTop: frame.onTop,
+      height: frame.constraints.maxHeight,
+      grid: frame.grid,
+    );
+    final ground = _brushGround = BrushBarGround(
+      size: frame.constraints.biggest,
+      cover: frame.floorCover,
+      overlay: overlay,
+      leftRailBand: bandOf(right: false),
+      rightRailBand: bandOf(right: true),
+    );
     return Positioned.fill(
-      // I-34: the brush's values stand on the floor unless the workspace
-      // stands them on the top strip.
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _brushValuesOnStrip,
-        builder: (context, onStrip, floor) => CanvasFloorInsets(
-          insets: frame.floorCover,
-          // ⑩: the collapsed row lies ON the artwork
-          // just past the region's edge. It frames
-          // nothing, so it is not in `insets` — but a
-          // bar on the bottom edge would be under it.
-          bottomOverlaySpan:
-              frame.hasBottomDock && _bottomDockCollapsed && !frame.onTop
-              ? _collapsedRows.collapsedRowHeight()
-              : 0,
-          // WHERE each column actually is, not just how
-          // wide it is. A rail panel is as tall as it was
-          // left at, so a short one covers a band and not
-          // an edge — and the scrollbar that stepped
-          // aside for the whole edge read as floating for
-          // no reason (유저, R3 #5). The left one is for
-          // the brush pill on that edge (I-34).
-          leftRailBand: _rail.railBand(
-            right: false,
-            stop: frame.leftStop,
-            onTop: frame.onTop,
-            height: frame.constraints.maxHeight,
-            grid: frame.grid,
-          ),
-          rightRailBand: _rail.railBand(
-            right: true,
-            stop: frame.rightStop,
-            onTop: frame.onTop,
-            height: frame.constraints.maxHeight,
-            grid: frame.grid,
-          ),
-          leftPill: onStrip
-              ? null
-              // ⛔Built here each time, never kept: a pill kept across builds
-              // is the same widget after a language switch, and is not built
-              // again — it went on speaking the old language. The panel lying
-              // on the floor is the one reader it wakes.
-              : CanvasEdgePill(
-                  width: BrushValuesPill.widthIn(context),
-                  child: BrushValuesPill(brushTool: _brushTool),
+      child: Stack(
+        children: [
+          // I-34: the brush's values stand on the floor unless they stand on
+          // the top strip, or nowhere.
+          Positioned.fill(
+            child: SlicedListenableBuilder<(BrushBarPlace, bool, bool)>(
+              listenable: Listenable.merge([_brushBar, _sharedPillOpen]),
+              slice: () => (
+                _brushBar.place,
+                _brushBar.shown,
+                _sharedPillOpen.value,
+              ),
+              builder: (context, _) => CanvasFloorInsets(
+                insets: frame.floorCover,
+                strips: frame.strips,
+                groundGone: StripGround.worn.onCanvas(
+                  StripRoom.groundEdgesOf(context),
                 ),
-          // F-607 ②: where the pill stood, kept for whoever lies here next.
-          leftPillBeside: _floorPillBeside,
-          // F-623: the view keys drive whatever lies here.
-          viewCommands: widget.canvasViewCommands,
-          child: floor!,
+                overlay: overlay,
+                rightRailBand: ground.rightRailBand,
+                edgePills: _edgePillsOn(context, ground, frame),
+                viewPillBelow: _viewPillBelow,
+                // F-623: the view keys drive whatever lies here.
+                viewCommands: widget.canvasViewCommands,
+                child: floor!,
+              ),
+            ),
+          ),
+          _besideTheStrips(
+            frame.strips,
+            key: _floorKey,
+            children: [_brushBarLanding(ground, frame)],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// [children] laid in what [strips] leave of the floor
+  /// ([CanvasFloorInsets.strips]).
+  Positioned _besideTheStrips(
+    EdgeInsets strips, {
+    Key? key,
+    required List<Widget> children,
+  }) => Positioned(
+    left: strips.left,
+    top: strips.top,
+    right: strips.right,
+    bottom: strips.bottom,
+    child: Stack(key: key, children: children),
+  );
+
+  /// What stands on the canvas's edges, from the edges in: the frame panels'
+  /// shared pill, then the brush's bar.
+  CanvasEdgePills _edgePillsOn(
+    BuildContext context,
+    BrushBarGround ground,
+    _WorkspaceFrame frame,
+  ) {
+    final shared = _sharedPillsOn(context, ground, frame);
+    return shared.and(
+      _brushBar.shown
+          ? _brushPillAt(context, ground.past(shared), _brushBar.place)
+          : null,
+    );
+  }
+
+  /// The shared pill of each frame panel in front, opened ([SharedPillScope]):
+  /// on the canvas's edge that panel lies on, where the panel's buttons
+  /// begin. None while it is shut.
+  CanvasEdgePills _sharedPillsOn(
+    BuildContext context,
+    BrushBarGround ground,
+    _WorkspaceFrame frame,
+  ) {
+    var pills = CanvasEdgePills.none;
+    if (!_sharedPillOpen.value) {
+      return pills;
+    }
+    for (final tabId in _framePanelsInFront()) {
+      final (:edge, :from) = _edgeOfPanel(tabId, ground, frame);
+      final axis = edge.upright ? Axis.vertical : Axis.horizontal;
+      pills = pills.and(
+        CanvasEdgePill(
+          name: 'shared-$tabId',
+          edge: edge,
+          rect: ground
+              .past(pills)
+              .rectFrom(edge, from, SharedCommandPill.sizeAlongEdge(axis)),
+          floor: ground.size,
+          child: _sharedPillOf(context, tabId, axis),
         ),
-        child: floor,
+      );
+    }
+    return pills;
+  }
+
+  /// The edge of the canvas the frame panel [tabId] lies on, and how far
+  /// along it its buttons begin.
+  ({CanvasEdge edge, double from}) _edgeOfPanel(
+    String tabId,
+    BrushBarGround ground,
+    _WorkspaceFrame frame,
+  ) {
+    final dockId = _layout.locateTab(tabId)!.dockId;
+    if (_rail.openRailGroups(right: false).contains(dockId)) {
+      return (edge: CanvasEdge.left, from: ground.leftRailBand!.top);
+    }
+    if (_rail.openRailGroups(right: true).contains(dockId)) {
+      return (edge: CanvasEdge.right, from: ground.rightRailBand!.top);
+    }
+    return (
+      edge: frame.onTop ? CanvasEdge.top : CanvasEdge.bottom,
+      from:
+          frame.bottomInset +
+          TransportColumn.width +
+          TimelineCommandBar.padding.left +
+          TimelineCommandBar.leadingInset,
+    );
+  }
+
+  /// The pill of the frame panel [tabId]. A press on it is a press on that
+  /// panel ([_claimPanelOf]), whose bar it was on.
+  Widget _sharedPillOf(BuildContext context, String tabId, Axis axis) =>
+      Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _claimPanelOf(tabId),
+        child: SharedCommandPill(
+          session: widget.session,
+          panelContext: panelContextOf(
+            widget.session,
+            tabId == EditorWorkspace.storyboardTabId
+                ? WorkingPanel.storyboard
+                : WorkingPanel.timeline,
+            waitIn: context,
+          ),
+          axis: axis,
+          previewAxis: tabId == EditorWorkspace.storyboardTabId
+              ? Axis.horizontal
+              : _timelineOrientation.value.axis,
+        ),
+      );
+
+  /// The brush's bar in hand where it lands on [ground] ([BrushBar.carried]).
+  Widget _brushBarLanding(BrushBarGround ground, _WorkspaceFrame frame) =>
+      SlicedListenableBuilder<BrushBarPlace?>(
+        listenable: _brushBar,
+        slice: () => _brushBar.carried,
+        builder: (context, carried) =>
+            switch (_brushPillAt(
+              context,
+              ground.past(_sharedPillsOn(context, ground, frame)),
+              carried,
+            )) {
+              null => const SizedBox.shrink(),
+              final landing => Positioned.fromRect(
+                rect: landing.rect,
+                child: BrushBarLanding(child: landing.fitted),
+              ),
+            },
+      );
+
+  /// The brush's bar at [place] on [ground] — null for a place that is not on
+  /// the canvas.
+  ///
+  /// ⛔Built each time, never kept: a pill kept across builds is the same
+  /// widget after a language switch, and is not built again — it went on
+  /// speaking the old language. The panel lying on the floor is the one
+  /// reader it wakes.
+  CanvasEdgePill? _brushPillAt(
+    BuildContext context,
+    BrushBarGround ground,
+    BrushBarPlace? place,
+  ) {
+    final edge = place?.edge;
+    if (place == null || edge == null) {
+      return null;
+    }
+    final sizes = BrushValuesPill.sizesIn(context);
+    return CanvasEdgePill(
+      name: 'brush',
+      edge: edge,
+      rect: ground.rectOf(
+        edge,
+        place.along,
+        edge.upright ? sizes.stood : sizes.lying,
+      ),
+      floor: ground.size,
+      child: BrushValuesPill(
+        brushTool: _brushTool,
+        bar: _brushBar,
+        stood: edge.upright,
       ),
     );
   }
@@ -3682,18 +3922,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
 /// group. That is the only way to build a group, which is why the strip must
 /// not scroll — a scrolling strip would take the drag first.
 ///
-/// 🗣️I-147 (유저 2026-10-30): and it wears the panel tab's band along its top
-/// edge, inside its own square ([LiftingGripBand]) — 「버튼을 길게하는게
-/// 아니라 … 버튼내에서 공간나누던가해서 오버레이로 위에 띠」 — which lifts
-/// the button with every panel it holds to another strip's empty slot. The
-/// empty slot wears none: it holds nothing to lift, and it takes a lifted
-/// button as it takes a panel.
+/// 🗣️I-147 (유저 2026-10-30): and it is lifted, with every panel it holds, to
+/// another strip's empty slot — by being dragged out of its own square
+/// ([LiftingButton], F-750 ①), as a panel's tab is. The empty slot is not: it
+/// holds nothing to lift, and it takes a lifted button as it takes a panel.
 class _RailGroupButton extends StatelessWidget {
   const _RailGroupButton({
     required this.railId,
     required this.open,
     required this.tabs,
-    required this.nearby,
     required this.dragging,
     required this.onPressed,
     required this.onTabDropped,
@@ -3706,9 +3943,6 @@ class _RailGroupButton extends StatelessWidget {
   final String railId;
   final bool open;
   final List<EditorPanelTab> tabs;
-
-  /// Whether the pointer is on the strip — the band's first rung.
-  final ValueListenable<bool> nearby;
 
   /// The panel in flight that this button would take — null when none is,
   /// or when the one that is may not stand here.
@@ -3728,7 +3962,7 @@ class _RailGroupButton extends StatelessWidget {
   /// Where a carried button lands — the empty slot's alone.
   final ValueChanged<_StripGroupDragData>? onGroupDropped;
 
-  /// Told what this button's band carries as it is lifted, null as it lands.
+  /// Told what this button carries as it is lifted, null as it lands.
   final ValueChanged<_StripGroupDragData?>? onLifted;
 
   @override
@@ -3737,26 +3971,21 @@ class _RailGroupButton extends StatelessWidget {
     final tooltip = tabs.isEmpty
         ? AppText.strings.panelNewGroup
         : [for (final tab in tabs) tab.label].join(' · ');
-    final band = tabs.isEmpty
-        ? null
-        : LiftingGripBand<_StripGroupDragData>(
-            gripKey: ValueKey<String>('rail-group-band-$railId'),
-            data: _StripGroupDragData(railId),
-            chip: [
-              for (final tab in tabs) (icon: tab.icon, label: tab.label),
-            ],
-            nearby: nearby,
-            shape: AppShapes.control(ToolsPanel.buttonExtent),
-            onLifted: onLifted,
-          );
-    final button = face == null
+    Widget lifted(Widget face) => LiftingButton<_StripGroupDragData>(
+      data: _StripGroupDragData(railId),
+      chip: [for (final tab in tabs) (icon: tab.icon, label: tab.label)],
+      onLifted: onLifted,
+      child: face,
+    );
+    final shown = face;
+    final button = shown == null
         ? RailButton(
             keyValue: 'rail-group-$railId',
             tooltip: tooltip,
             icon: Icon(tabs.isEmpty ? Icons.add : tabs.first.icon),
             selected: open,
             onPressed: onPressed,
-            band: band,
+            lift: tabs.isEmpty ? null : lifted,
           )
         // 🚨ON A TICK LAYER (card the-left-tool-strip-rebakes-on-every-hover,
         // 2026-11-22): what this button shows is a value a hand moves
@@ -3774,19 +4003,16 @@ class _RailGroupButton extends StatelessWidget {
                 child: ControlPressClaim(
                   onPressed: onPressed,
                   child: FaceInkWell(
-                    edge: AppShapes.control(ToolsPanel.buttonExtent),
-                    fill: open ? colorScheme.surfaceContainerHigh : null,
+                    edge: AppShapes.container(ToolsPanel.buttonExtent / 2),
+                    fill: open ? StripGround.worn.pillShown : null,
                     onTap: silentPress(onPressed),
-                    // The pair sizes itself to one button cell, so a group
-                    // that wears a face is the same square as every other.
+                    // The same circle as every other button of the strip,
+                    // the pair in the middle of it.
                     child: SizedBox.square(
                       dimension: ToolsPanel.buttonExtent,
-                      child: Stack(
-                        children: [
-                          Positioned.fill(child: face!),
-                          if (band != null) Positioned.fill(child: band),
-                        ],
-                      ),
+                      child: tabs.isEmpty
+                          ? Center(child: shown)
+                          : lifted(Center(child: shown)),
                     ),
                   ),
                 ),
@@ -3825,8 +4051,7 @@ class _RailGroupButton extends StatelessWidget {
   }) => DecoratedBox(
     position: DecorationPosition.foreground,
     decoration: ShapeDecoration(
-      shape: AppShapes.control(
-        ToolsPanel.buttonExtent,
+      shape: AppShapes.iconButton.copyWith(
         side: BorderSide(
           color: hovered
               ? colorScheme.primary
@@ -3835,15 +4060,14 @@ class _RailGroupButton extends StatelessWidget {
         ),
       ),
     ),
-    // The outline lies over the button and its band: under it they are
-    // painted in place, not on the strip's sheet, whose band would lie
-    // over the outline ([LiveSheet.inPlace]).
+    // The outline lies over the button: under it the button's look is
+    // painted in place, not on the strip's sheet, which would lie over
+    // the outline ([LiveSheet.inPlace]).
     child: LiveSheet.inPlace(child: child),
   );
 }
 
-/// A strip BUTTON in flight — carried by its band ([LiftingGripBand]) with
-/// every panel it holds (I-147).
+/// A strip BUTTON in flight, with every panel it holds (I-147).
 class _StripGroupDragData {
   const _StripGroupDragData(this.groupId);
 
@@ -3861,6 +4085,8 @@ class _WorkspaceFrame {
   const _WorkspaceFrame({
     required this.grid,
     required this.constraints,
+    required this.strips,
+    required this.regionFrom,
     required this.onTop,
     required this.hasLeftDock,
     required this.hasRightDock,
@@ -3880,7 +4106,15 @@ class _WorkspaceFrame {
   });
 
   final DeviceGrid grid;
+
+  /// What the panels are laid in: the floor, less [strips].
   final BoxConstraints constraints;
+
+  /// See [CanvasFloorInsets.strips].
+  final EdgeInsets strips;
+
+  /// Where the region on the top edge starts.
+  final double regionFrom;
   final bool onTop;
   final bool hasLeftDock;
   final bool hasRightDock;

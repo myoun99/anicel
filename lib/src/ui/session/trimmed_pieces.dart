@@ -5,6 +5,7 @@ import '../../models/kept_span.dart';
 import '../../models/media_asset.dart';
 import '../../models/movie_clock.dart' show ProjectClock;
 import '../../models/project_frame_rate.dart';
+import '../../native/app_file.dart';
 import '../../services/audio/audio_peaks_extractor.dart' show AudioPeaks;
 import '../../services/audio/sound_span.dart';
 import '../../services/import/raster_cel_import.dart';
@@ -235,7 +236,7 @@ class TrimmedPieces {
     if (wav == null) {
       return null;
     }
-    File(work).writeAsBytesSync(wav, flush: true);
+    AppFile.writeAsBytesSync(work, wav, flush: true);
     return kept;
   }
 
@@ -259,7 +260,7 @@ class TrimmedPieces {
     if (piece == null) {
       return null;
     }
-    File(work).writeAsBytesSync(piece.bytes, flush: true);
+    AppFile.writeAsBytesSync(work, piece.bytes, flush: true);
     return piece.kept;
   }
 
@@ -298,7 +299,7 @@ class TrimmedPieces {
         height: height,
         frames: frames,
       );
-      File(work).writeAsBytesSync(png, flush: true);
+      AppFile.writeAsBytesSync(work, png, flush: true);
       return kept;
     } finally {
       for (final frame in decoded) {

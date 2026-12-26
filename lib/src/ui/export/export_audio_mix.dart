@@ -21,6 +21,7 @@ import 'dart:typed_data';
 import '../../core/on_a_worker.dart';
 import '../../models/audio_pcm_scale.dart';
 import '../../models/project_frame_rate.dart';
+import '../../native/app_file.dart';
 import '../../native/qa_audio_device.dart'
     show QaAudioDevice, audioDeviceUnlessTesting;
 import '../../services/audio/audio_mixer_reference.dart';
@@ -398,7 +399,7 @@ void _writeMix(
   List<_StreamedClip> streamed,
 ) {
   final (:path, :totalSamples, :channels, :sampleRate) = into;
-  final sink = File(path).openSync(mode: FileMode.write);
+  final sink = AppFile.openSync(path, mode: FileMode.write);
   try {
     sink.writeFromSync(
       wav16HeaderBytes(

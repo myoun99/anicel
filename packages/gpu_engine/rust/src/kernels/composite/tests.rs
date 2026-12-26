@@ -53,14 +53,21 @@ impl Rig {
 /// picture's (kernels/flood), as the app opens one device (blend's tests
 /// have why).
 pub(crate) fn rig() -> &'static Rig {
-    static RIG: OnceLock<Rig> = OnceLock::new();
     RIG.get_or_init(Rig::new)
+}
+
+static RIG: OnceLock<Rig> = OnceLock::new();
+
+/// Whether `composite` is the shared rig's ([`rig`]), whose passes no test
+/// waits for ([`Composite::settle`]).
+pub(super) fn is_shared(composite: &Composite) -> bool {
+    RIG.get().is_some_and(|rig| std::ptr::eq(&rig.composite, composite))
 }
 
 /// A composite of its own, on the one device, for the tests that wait for
 /// the passes it compiles apart: its thread then has only theirs to get
 /// through, where the shared rig's has every other test's plans.
-fn apart() -> &'static Rig {
+pub(super) fn apart() -> &'static Rig {
     static APART: OnceLock<Rig> = OnceLock::new();
     APART.get_or_init(Rig::new)
 }
@@ -154,7 +161,7 @@ impl Pool {
             y0,
             columns,
             rows,
-            tiles,
+            tiles: tiles.into(),
         }
     }
 
@@ -280,7 +287,7 @@ fn within(pages: usize, tiles: usize) -> Budget {
         pages,
         tiles,
         levels: DEPTH,
-        by: None,
+        ..rig().composite.widest()
     }
 }
 
@@ -790,8 +797,8 @@ fn chained_rows() -> Scene {
     };
     let blur = |sigmas: (f64, f64), reaches: (u32, u32)| {
         Op::Gaussian(Blur {
-            across: Way { sigma: sigmas.0, reach: reaches.0 },
-            down: Way { sigma: sigmas.1, reach: reaches.1 },
+            across: Way { sigma: sigmas.0, reach: reaches.0, less: 0.0 },
+            down: Way { sigma: sigmas.1, reach: reaches.1, less: 0.0 },
             picture: rect.pixels(),
             edge: Edge::Nothing,
             puts: rect.pixels(),
@@ -2231,7 +2238,7 @@ fn the_screen_holds_the_canvas_premultiplied() {
         y0: 0,
         columns: 1,
         rows: 1,
-        tiles: vec![Some(TileAt { page: 0, slot: 0 })],
+        tiles: vec![Some(TileAt { page: 0, slot: 0 })].into(),
     }];
     let steps = [row(0, (10, 10), WHOLE, NORMAL)];
     let screen = Plan {
@@ -3364,7 +3371,7 @@ fn a_row_lays_nothing_where_it_is_not_live() {
             &tiles,
             NO_EDGE,
             None,
-            &super::Target::Tiles(&out),
+            &super::Target::Tiles { onto: &out, first: 0 },
             composite.widest(),
         )
         .expect("walk");
@@ -4096,7 +4103,7 @@ fn a_tile_set_read_from_words_holds_each_tile_its_word_names() {
     let named = super::Named::from_words(-3, 4, 3, 1, &[far.word(), super::NO_TILE, near.word()]);
     let set = named.lying(&crate::kernels::pool::Lying::default());
     assert_eq!((set.x0, set.y0, set.columns, set.rows), (-3, 4, 3, 1));
-    assert_eq!(set.tiles, vec![Some(far), None, Some(near)]);
+    assert_eq!(*set.tiles, [Some(far), None, Some(near)]);
 }
 
 /// `source`'s code, its comments left out: each line's, trimmed, the empty
@@ -4146,6 +4153,17 @@ fn the_window_is_behind_a_barrier_both_ways() {
         code.contains("}\nworkgroupBarrier();\nstage_box = box;\nstage_at = at;"),
         "a row's words are all in before its window is read",
     );
+}
+
+/// The mask's bit is turned off a step by `^` (composite.wgsl's 🚨 in
+/// `stored_texel`): `a_mark_lies_whole_past_its_mask_s_box` goes red by the
+/// other way only on an Adreno, which no CI runs, so the source is read for
+/// it.
+#[test]
+fn the_masks_bit_is_turned_off_by_xor() {
+    let code = code_of(include_str!("composite.wgsl"));
+    assert!(!code.contains("~MASK_SOURCE"), "an Adreno finds no mark at the step");
+    assert!(code.contains("mark_past(at ^ MASK_SOURCE, x, y)"), "the step a mark is asked of");
 }
 
 // The composite's switch (🗣️유저 2026-11-25, card

@@ -225,6 +225,12 @@ pub(crate) struct Pace {
 }
 
 impl Pace {
+    /// What a device is taken to spend till its own is measured
+    /// ([`Pace::known`]): the slowest met. 🔬The Galaxy Tab S9 Ultra lays
+    /// 512 steps over a tile at their dearest, 4,000 charges a pixel of
+    /// each, in some 150 ms (composite/mod.rs's `UNTOLD_STEPS`, 2026-12-19).
+    pub(crate) const UNTOLD: Self = Self { lane: 0.0, pixel: 4.5e-12 };
+
     /// The engine's, measured at the first ask — the app's where it makes
     /// the effect chains ready (`gpu_engine_composite_chains` has why).
     pub(crate) fn of(engine: &Engine) -> Option<Self> {
@@ -267,12 +273,18 @@ impl Pace {
     }
 
     /// The most workgroups of `group` pixels one chunk takes when each
-    /// invocation may run `most` charges: as many as finish within
-    /// [`CHUNK_BUDGET`] — or within the time one lane takes to run them,
-    /// where that is longer — and one at least.
+    /// invocation may run `most` charges ([`Self::within`] a
+    /// [`CHUNK_BUDGET`]).
     pub(crate) fn chunk(&self, most: u32, group: u32) -> u64 {
+        self.within(CHUNK_BUDGET, most, group)
+    }
+
+    /// The most workgroups of `group` pixels, each invocation running `most`
+    /// charges, that finish within `budget` — or within the time one lane
+    /// takes to run them, where that is longer — and one at least.
+    pub(crate) fn within(&self, budget: Duration, most: u32, group: u32) -> u64 {
         let most = f64::from(most.max(1));
-        let within = CHUNK_BUDGET.as_secs_f64().max(most * self.lane);
+        let within = budget.as_secs_f64().max(most * self.lane);
         let groups = within / (most * self.pixel * f64::from(group.max(1)));
         (groups as u64).max(1)
     }

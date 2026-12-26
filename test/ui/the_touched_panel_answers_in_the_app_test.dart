@@ -1,3 +1,4 @@
+import '../helpers/lifting_buttons.dart';
 import '../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,6 +37,7 @@ import '../helpers/conte_track_fixture.dart';
 import '../helpers/home_page_probes.dart';
 import '../helpers/named_finders.dart';
 import '../helpers/rail_group_button.dart';
+import '../helpers/test_window.dart';
 
 /// 🗣️유저 2026-09-24 — THE PANEL LAST TOUCHED ANSWERS, through the app:
 ///
@@ -55,8 +57,7 @@ void main() {
       workspaceOf(tester).session;
 
   Future<void> pumpHome(WidgetTester tester, {Project? project}) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: project)),
     );
@@ -72,12 +73,12 @@ void main() {
   Finder rightRailButton(int slot) =>
       railGroupButton(EditorWorkspace.railGroupId(right: true, slot: slot));
 
-  /// Lifts [tabId]'s tab by its grip and lets go on [target] — found only
+  /// Lifts [tabId]'s tab and lets go on [target] — found only
   /// once the tab is in the air, since the free rail slot is offered only
   /// then.
   Future<void> dropTab(WidgetTester tester, String tabId, Finder target) async {
     final gesture = await tester.startGesture(
-      tester.getCenter(find.byKey(ValueKey<String>('panel-grip-$tabId'))),
+      tester.getCenter(panelTabToLift(tabId)),
     );
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(30, 0));

@@ -5,11 +5,11 @@
 
 use windows::Win32::Foundation::WPARAM;
 use windows::Win32::UI::WindowsAndMessaging::{
-    WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDBLCLK, WM_RBUTTONUP,
-    WM_XBUTTONDOWN,
+    WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERDOWN,
+    WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
 };
 
-use crate::mouse_kept::{Kept, Told, history_for, keeping_after};
+use crate::mouse_kept::{Kept, Told, Turn, WM_MOUSELEAVE, held, history_for, told_by, turned};
 use crate::points::Lost;
 use crate::points_win::{Move, hand_on};
 
@@ -152,9 +152,29 @@ fn a_message_told_at_another_millisecond_takes_through_the_move_kept_at_its_plac
     let taken = |taken: Option<Vec<(Move, i64)>>| {
         taken.map(|moves| moves.into_iter().map(|(at, _)| at).collect::<Vec<_>>())
     };
-    assert_eq!(taken(kept.take_through((3, 0, 900))), Some(vec![moved(3), moved(2), moved(1)]));
+    assert_eq!(taken(kept.take_through((3, 0, 988))), Some(vec![moved(3), moved(2), moved(1)]));
     assert_eq!(kept_moves(&kept), moves(4, 5), "the next messages'");
-    assert_eq!(taken(kept.take_through((5, 1, 900))), Some(vec![moved(5), moved(4)]), "a pixel off");
+    assert_eq!(taken(kept.take_through((5, 1, 988))), Some(vec![moved(5), moved(4)]), "a pixel off");
+}
+
+// A line that went over the message's place before: the move of it is the one
+// made nearest to it — a pixel off and in its own two ticks before the place
+// itself half a second earlier, and the later of two passes over the place.
+#[test]
+fn a_message_takes_through_the_pass_over_its_place_nearest_to_it_in_time() {
+    let gone_over = |passes: &[Move]| {
+        let mut kept = Kept::from((0, 0, 900), 0);
+        kept.moves.extend(passes.iter().map(|&at| (at, 0)));
+        kept
+    };
+    let left = |mut kept: Kept, own: Move| {
+        kept.take_through(own).expect("kept");
+        kept_moves(&kept)
+    };
+    let a_pixel_off = [(10, 0, 1000), (90, 0, 1200), (11, 0, 1500), (30, 0, 1520)];
+    assert_eq!(left(gone_over(&a_pixel_off), (10, 0, 1510)), [(30, 0, 1520)]);
+    let twice = [(10, 0, 1000), (90, 0, 1050), (10, 0, 1100), (90, 0, 1150)];
+    assert_eq!(left(gone_over(&twice), (10, 0, 1200)), [(90, 0, 1150)]);
 }
 
 #[test]
@@ -163,7 +183,7 @@ fn a_message_told_late_and_the_next_hand_on_every_move_kept_once() {
     kept.hear(&history_at(5), 6, 50);
     let mut written = Some(moved(0));
     let mut drawn = Vec::new();
-    for own in [(3, 0, 900), moved(5)] {
+    for own in [(3, 0, 988), moved(5)] {
         let Told::Kept(taken) = history_for(own, Some(&mut kept), |_| (Vec::new(), -1)) else {
             panic!("{own:?} took nothing kept");
         };
@@ -179,18 +199,173 @@ fn a_message_whose_move_was_not_kept_reads_the_os_s_own() {
     let os = |own: Move| (history_at(own.0), 6);
     let mut kept = Kept::from(moved(0), 0);
     assert_eq!(history_for(moved(5), Some(&mut kept), os), Told::Read(history_at(5), 6));
-    assert_eq!(history_for(moved(5), None, os), Told::Read(history_at(5), 6), "no button down");
+    assert_eq!(history_for(moved(5), None, os), Told::Read(history_at(5), 6), "nothing kept");
 }
 
 #[test]
-fn a_mouse_press_keeps_and_the_last_button_let_go_or_the_capture_lost_ends_it() {
-    let none = WPARAM(0);
-    assert_eq!(keeping_after(WM_LBUTTONDOWN, none, false), Some(true));
-    assert_eq!(keeping_after(WM_RBUTTONDBLCLK, none, false), Some(true));
-    assert_eq!(keeping_after(WM_XBUTTONDOWN, none, false), Some(true));
-    assert_eq!(keeping_after(WM_LBUTTONDOWN, none, true), None, "a pen's or a finger's");
-    assert_eq!(keeping_after(WM_RBUTTONUP, WPARAM(0x0001), false), None, "the left still down");
-    assert_eq!(keeping_after(WM_LBUTTONUP, none, false), Some(false));
-    assert_eq!(keeping_after(WM_CAPTURECHANGED, none, false), Some(false));
-    assert_eq!(keeping_after(WM_MOUSEMOVE, none, false), None);
+fn a_press_starts_a_line_and_the_mouse_gone_from_the_view_ends_the_keeping() {
+    let (left, both) = (WPARAM(0x0001), WPARAM(0x0003));
+    assert_eq!(told_by(WM_LBUTTONDOWN, left, false), Some(Turn::Pressed));
+    assert_eq!(told_by(WM_RBUTTONDBLCLK, WPARAM(0x0002), false), Some(Turn::Pressed));
+    assert_eq!(told_by(WM_XBUTTONDOWN, WPARAM(0x0001_0020), false), Some(Turn::Pressed), "which button is no button");
+    assert_eq!(told_by(WM_RBUTTONDOWN, both, false), None, "the left's line is under way");
+    assert_eq!(told_by(WM_MOUSELEAVE, WPARAM(0), false), Some(Turn::Left));
+    assert_eq!(told_by(WM_NCDESTROY, WPARAM(0), false), Some(Turn::Gone));
+    for message in [WM_LBUTTONUP, WM_CAPTURECHANGED, WM_MOUSEMOVE] {
+        assert_eq!(told_by(message, WPARAM(0), false), None, "{message:#x}: the mouse is over the view yet");
+    }
+    for message in [WM_LBUTTONDOWN, WM_MOUSEMOVE] {
+        assert_eq!(told_by(message, left, true), Some(Turn::Followed), "{message:#x} of a pen's or a finger's");
+    }
+    for message in [WM_POINTERDOWN, WM_POINTERUPDATE, WM_POINTERUP] {
+        assert_eq!(told_by(message, WPARAM(0), true), Some(Turn::Followed), "{message:#x}");
+        assert_eq!(told_by(message, WPARAM(0), false), None, "{message:#x} of the mouse's own");
+    }
+}
+
+/// What `kept` hands the message at `own`, the oldest first.
+fn taken_by(kept: &mut Kept, own: Move) -> Vec<Move> {
+    let Told::Kept(taken) = history_for(own, Some(kept), |_| panic!("the OS asked")) else {
+        panic!("{own:?} took nothing kept");
+    };
+    taken.into_iter().rev().map(|(at, _)| at).collect()
+}
+
+/// `kept` once the receiver read every 40 moves of `way`, a millisecond a
+/// move from `time` on, as far as it goes — what a UI that stands leaves.
+/// Before them the history has the move `kept` was kept from.
+fn stood_for(kept: &mut Kept, way: &[(i32, i32)], time: u32) {
+    let went = way.iter().zip(time..).map(|(&(x, y), time)| (x, y, time));
+    let made: Vec<Move> = std::iter::once(kept.newest).chain(went).collect();
+    for read in (40..made.len()).step_by(40).chain([made.len()]) {
+        let history: Vec<Move> = made[..read].iter().rev().take(64).copied().collect();
+        assert_eq!(kept.hear(&history, history.len() as i32, read as i64 * 1_000), None, "read at {read}");
+    }
+}
+
+// 🚨card a-press-inside-a-stall-loses-its-first-moves (🗣️유저 2026-12-25:
+// 「점은 최대한 모든걸 다 받도록 하고있는거 맞나?」): the press was made 10
+// moves into a stand of 300. The reads made before it was handled were let
+// go of, and the OS's last 64 were all its line had till then.
+#[test]
+fn a_press_made_while_the_ui_stood_keeps_every_move_after_it() {
+    let mut kept = Kept::from(moved(0), 0);
+    let way: Vec<(i32, i32)> = (1..=300).map(|x| (x, 0)).collect();
+    stood_for(&mut kept, &way, 1001);
+    kept.press(moved(10));
+    assert_eq!(kept_moves(&kept), moves(11, 300));
+    assert_eq!(taken_by(&mut kept, moved(300)), moves(11, 300), "its line's");
+}
+
+#[test]
+fn a_press_where_the_mouse_stood_keeps_every_move_after_it() {
+    // At 0 since before anything was kept, pressed at 1200 ms, and gone on
+    // from there: no move kept is the press's own.
+    let mut kept = Kept::from((0, 0, 1000), 0);
+    let away: Vec<(i32, i32)> = (1..=100).map(|n| (n * 5, 0)).collect();
+    stood_for(&mut kept, &away, 1201);
+    kept.press((0, 0, 1200));
+    assert_eq!(kept.moves.len(), 100);
+    // The way to it is none of its line's, though it was never at the
+    // press's place as the history tells it.
+    let mut kept = Kept::from((0, 0, 1000), 0);
+    stood_for(&mut kept, &away, 1101);
+    kept.press((250, 40, 1150));
+    assert_eq!(kept_moves(&kept).first(), Some(&(250, 0, 1150)));
+}
+
+// A line that comes back over the place it was pressed at is not cut there.
+#[test]
+fn a_press_is_not_the_move_that_came_back_to_its_place() {
+    let mut kept = Kept::from((0, 0, 1000), 0);
+    // Out and back over 200 ms, and 100 ms on.
+    let way: Vec<(i32, i32)> = (1..=300).map(|n: i32| ((100 - (n - 100).abs()) * 3, n / 250)).collect();
+    stood_for(&mut kept, &way, 1201);
+    kept.press((0, 0, 1200));
+    assert_eq!(kept.moves.len(), 300);
+}
+
+#[test]
+fn a_press_told_a_tick_off_the_move_that_took_it_there_is_that_move_s() {
+    let way: Vec<(i32, i32)> = (1..=100).map(|x| (x * 5, 0)).collect();
+    for off in [0, 15, u32::MAX - 14] {
+        let mut kept = Kept::from((0, 0, 1000), 0);
+        stood_for(&mut kept, &way, 1001);
+        kept.press((251, 0, 1050_u32.wrapping_add(off)));
+        assert_eq!(kept_moves(&kept).first(), Some(&(255, 0, 1051)), "told {} ms off", off as i32);
+    }
+}
+
+// A quick hatching: two lines made in one stand, the second over the first.
+// Each message takes its own line's moves, and no move is another's.
+#[test]
+fn two_lines_made_in_one_stand_are_each_handed_their_own() {
+    // Here to 60, up and back over the row below, and here again to 60.
+    let line = |y: i32| (0..=60).map(move |x: i32| (x * 4, y));
+    let back = (1..60).rev().map(|x: i32| (x * 4, 30));
+    let way: Vec<(i32, i32)> = line(0).chain(back).chain(line(0)).collect();
+    let time = |nth: usize| 1000 + nth as u32;
+    let (first_up, second) = (60, 120);
+    let mut kept = Kept::from((0, 0, 999), 0);
+    stood_for(&mut kept, &way, 1000);
+    // The messages of a stand: the mouse where each button went, the last
+    // told a tick off.
+    kept.press((0, 0, time(0)));
+    let first = taken_by(&mut kept, (240, 0, time(first_up) + 7));
+    assert_eq!(first.len(), 60, "60 moves past its press: {first:?}");
+    let between = taken_by(&mut kept, (0, 0, time(second)));
+    assert_eq!(between.len(), 60, "over it, no button down");
+    kept.press((0, 0, time(second)));
+    let last = taken_by(&mut kept, (240, 0, time(second + 60)));
+    assert_eq!((last.len(), last[0], kept.moves.len()), (60, (4, 0, time(second + 1)), 0));
+}
+
+// What a mouse does first after a rest was made since it was last seen
+// there, not spread over the rest.
+#[test]
+fn the_moves_after_a_rest_are_timed_since_the_mouse_was_last_seen_at_rest() {
+    let mut kept = Kept::from(moved(0), 1_000);
+    kept.stood_till(900_000);
+    kept.hear(&history_at(4), 5, 904_000);
+    let times: Vec<i64> = kept.moves.iter().map(|&(_, at)| at).collect();
+    assert_eq!(times, [901_000, 902_000, 903_000, 904_000]);
+    kept.stood_till(500);
+    assert_eq!(kept.read_at, 904_000, "never back");
+}
+
+// It came back over the view while the UI stood: what it did elsewhere was
+// not read, and is no loss of the line's.
+#[test]
+fn a_mouse_that_came_again_lost_nothing_of_what_it_did_elsewhere() {
+    let mut kept = Kept::from(moved(0), 0);
+    kept.hear(&history_at(5), 6, 5_000);
+    kept.came_again(moved(200), 200_000);
+    assert_eq!(kept.hear(&history_at(203), 64, 203_000), None);
+    assert_eq!(kept_moves(&kept), [moves(1, 5), moves(201, 203)].concat());
+    let times: Vec<i64> = kept.moves.iter().skip(5).map(|&(_, at)| at).collect();
+    assert_eq!(times, [201_000, 202_000, 203_000]);
+    // Told of a place it was at before the newest kept: nothing of it.
+    kept.came_again(moved(100), 900_000);
+    assert_eq!((kept.newest, kept.read_at), (moved(203), 203_000));
+}
+
+#[test]
+fn a_leave_told_late_lets_go_of_what_was_made_by_then_alone() {
+    let mut kept = Kept::from(moved(0), 0);
+    kept.hear(&history_at(9), 10, 9_000);
+    kept.left_at(moved(4).2);
+    assert_eq!(kept_moves(&kept), moves(5, 9));
+}
+
+// Each keeping, and each time nothing is kept, is a number of its own: the
+// receiver sees that what it sent before went, however soon the next came.
+#[test]
+fn a_keeping_is_never_the_one_before_it() {
+    for keeping in [0, 1, 6, 7, u32::MAX - 1, u32::MAX] {
+        for kept in [true, false] {
+            let next = turned(keeping, kept);
+            assert_eq!(held(next), kept, "after {keeping}");
+            assert_ne!(next, keeping);
+        }
+    }
 }

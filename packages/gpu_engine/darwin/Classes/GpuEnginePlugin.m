@@ -1,6 +1,11 @@
 #import "GpuEnginePlugin.h"
 
 #import <CoreVideo/CoreVideo.h>
+#if TARGET_OS_IOS
+#import <IOSurface/IOSurfaceRef.h>
+#import <QuartzCore/QuartzCore.h>
+#import <UIKit/UIKit.h>
+#endif
 
 #include <dlfcn.h>
 #include <stdbool.h>
@@ -59,12 +64,19 @@
 // (FlutterDartProject.mm, FlutterEngine.mm — FLTEnableMergedPlatformUIThread).
 static id<FlutterTextureRegistry> gTextures;
 static NSMutableDictionary<NSNumber*, GpuEngineSharedTexture*>* gRegistered;
+#if TARGET_OS_IOS
+// Who says which view Flutter draws on, once there is one.
+static NSObject<FlutterPluginRegistrar>* gRegistrar;
+#endif
 
 @implementation GpuEnginePlugin
 
 + (void)registerWithRegistrar:(NSObject<FlutterPluginRegistrar>*)registrar {
   gTextures = [registrar textures];
   gRegistered = [NSMutableDictionary dictionary];
+#if TARGET_OS_IOS
+  gRegistrar = registrar;
+#endif
   // Published, so that the engine lets go of it by name
   // (detachFromEngineForRegistrar:).
   [registrar publish:[[GpuEnginePlugin alloc] init]];
@@ -138,3 +150,101 @@ GPU_ENGINE_EXPORT void gpu_engine_texture_unregister(int64_t texture_id) {
   [gTextures unregisterTexture:texture_id];
   [gRegistered removeObjectForKey:@(texture_id)];
 }
+
+#if TARGET_OS_IOS
+
+// A place beneath all Flutter draws of the app: a view beneath Flutter's,
+// and on it the layer an engine's picture is shown on while a stroke is
+// drawn — seen where Flutter draws nothing, and in no frame of Flutter's
+// (rust/native/display/src/ios.rs, which looks these up by name).
+@interface GpuEngineBeneath : NSObject
+@property(nonatomic, readonly) UIView* view;
+// A layer of its own, not the view's: a view's layer is UIKit's to change,
+// on its thread, and this one is shown on from the engine's.
+@property(nonatomic, readonly) CALayer* picture;
+@property(nonatomic, readonly) CGFloat scale;
+@end
+
+@implementation GpuEngineBeneath
+
+- (instancetype)initBeneath:(UIView*)flutter in:(UIView*)around {
+  if ((self = [super init])) {
+    _scale = flutter.traitCollection.displayScale;
+    _view = [[UIView alloc] initWithFrame:flutter.frame];
+    _view.autoresizingMask =
+        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _view.userInteractionEnabled = NO;
+    _picture = [CALayer layer];
+    _picture.opaque = YES;
+    [_view.layer addSublayer:_picture];
+    [around insertSubview:_view belowSubview:flutter];
+  }
+  return self;
+}
+
+@end
+
+// One, or NULL where the app shows no view of Flutter's — or off UIKit's
+// thread. Let go of with gpu_engine_beneath_free.
+GPU_ENGINE_EXPORT void* gpu_engine_beneath_new(void) {
+  if (!NSThread.isMainThread) {
+    return NULL;
+  }
+  UIViewController* shows = gRegistrar.viewController;
+  if (![shows isKindOfClass:[FlutterViewController class]]) {
+    return NULL;
+  }
+  UIView* flutter = shows.viewIfLoaded;
+  if (flutter.superview == nil) {
+    return NULL;
+  }
+  // What it draws covers it but where a hole is laid.
+  ((FlutterViewController*)shows).viewOpaque = NO;
+  return (void*)CFBridgingRetain([[GpuEngineBeneath alloc]
+      initBeneath:flutter
+               in:flutter.superview]);
+}
+
+// The CVPixelBuffer |pixels| shown on |beneath| from the display's next
+// frame on, its corner at (|x|, |y|) of the window's pixels. On any thread.
+GPU_ENGINE_EXPORT void gpu_engine_beneath_show(void* beneath,
+                                               void* pixels,
+                                               int32_t x,
+                                               int32_t y) {
+  GpuEngineBeneath* on = (__bridge GpuEngineBeneath*)beneath;
+  IOSurfaceRef surface = CVPixelBufferGetIOSurface((CVPixelBufferRef)pixels);
+  if (surface == NULL) {
+    return;
+  }
+  // The numbers Flutter's own layer is shown by (FlutterView.mm): said on
+  // the surface, for untold they are the display's own.
+  CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CFPropertyListRef named = CGColorSpaceCopyPropertyList(srgb);
+  IOSurfaceSetValue(surface, kIOSurfaceColorSpace, named);
+  CFRelease(named);
+  CGColorSpaceRelease(srgb);
+  const CGFloat scale = on.scale;
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  on.picture.contents = (__bridge id)surface;
+  on.picture.frame =
+      CGRectMake(x / scale, y / scale, IOSurfaceGetWidth(surface) / scale,
+                 IOSurfaceGetHeight(surface) / scale);
+  // Outermost on this thread, so it is sent now: no run loop would.
+  [CATransaction commit];
+}
+
+// Whether the display reads |pixels| still.
+GPU_ENGINE_EXPORT bool gpu_engine_beneath_is_read(void* pixels) {
+  IOSurfaceRef surface = CVPixelBufferGetIOSurface((CVPixelBufferRef)pixels);
+  return surface != NULL && IOSurfaceIsInUse(surface);
+}
+
+GPU_ENGINE_EXPORT void gpu_engine_beneath_free(void* beneath) {
+  GpuEngineBeneath* gone = CFBridgingRelease(beneath);
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [gone.view removeFromSuperview];
+  });
+}
+
+#endif  // TARGET_OS_IOS

@@ -15,9 +15,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/one_pass_at_a_time.dart';
+import '../../native/app_file.dart';
 
-/// The document in [filePath], or null when it is missing, unreadable, or
-/// stamped with a version this build does not know.
+/// The document in [filePath] — the one saved last, landed or not — or null
+/// when it is missing, unreadable, or stamped with a version this build does
+/// not know.
 ///
 /// ⚠️Null means "use the defaults", for every reason at once, ON PURPOSE:
 /// a corrupt settings file and a missing one are the same situation to
@@ -35,12 +37,13 @@ Future<T?> loadVersionedSettings<T>({
   required T? Function(Map<String, dynamic> json) fromJson,
 }) async {
   try {
+    final owed = _SettingsFileWrites.owedTo(filePath);
     final file = File(filePath);
-    if (!await file.exists()) {
+    if (owed == null ? !await file.exists() : owed.text == null) {
       return null;
     }
     return _liftVersionedSettings(
-      await file.readAsString(),
+      owed?.text ?? await file.readAsString(),
       version: version,
       fromJson: fromJson,
     );
@@ -107,12 +110,18 @@ Map<String, dynamic> versionedSettingsDocument(
 /// `settings-writes-land-out-of-order`). The law lives here now, for every
 /// settings file.
 ///
-/// ⚠️Asynchronous ON PURPOSE — the caller does not wait on the disk (see
-/// [saveVersionedSettingsSync] for the few that must). Measured 2026-09-30
-/// on this Windows machine under load: a synchronous write of 1.2 KB held
-/// the calling isolate 1.5 ms at the median and 7 ms at the 99th
-/// percentile, and the 30 KB brush preset library 14 ms at the median — a
-/// frame, on the UI isolate, per save.
+/// ⚠️Asynchronous ON PURPOSE — the caller does not wait on the disk.
+/// Measured 2026-09-30 on this Windows machine under load: a synchronous
+/// write of 1.2 KB held the calling isolate 1.5 ms at the median and 7 ms at
+/// the 99th percentile, and the 30 KB brush preset library 14 ms at the
+/// median — a frame, on the UI isolate, per save.
+///
+/// ↩️Three stores wrote synchronously till 2026-12-24, by a twin of this
+/// that is gone: the brush hand bank, the recent list and the export
+/// window's settings. Beside another program's reading, a small file of the
+/// app's container took up to 378 ms to open and 186 ms to write (main PC)
+/// — and the brush bank's write came 0.4 s after its size was set, which is
+/// under the next stroke.
 ///
 /// A write that fails leaves the file as it was and never reaches the
 /// caller, whose live state stays valid — settings are best-effort. So does
@@ -129,28 +138,6 @@ Future<void> saveVersionedSettings({
     return Future<void>.value();
   }
   return _SettingsFileWrites.of(filePath).save(text);
-}
-
-/// [saveVersionedSettings], written before this returns.
-///
-/// ⛔A SEPARATE FUNCTION, NOT A FLAG, as the readers are. A synchronous
-/// write needs no queue — nothing can overtake it — but it holds the
-/// calling isolate on the disk, so it is for the stores that have a reason
-/// written beside them. ⚠️A file is written in ONE colour: a synchronous
-/// write does not wait for an asynchronous one still on its way to the same
-/// file.
-void saveVersionedSettingsSync({
-  required String filePath,
-  required int version,
-  required Map<String, dynamic> json,
-}) {
-  try {
-    final file = File(filePath);
-    file.parent.createSync(recursive: true);
-    file.writeAsStringSync(_versionedText(version, json));
-  } on Object {
-    // Best-effort, as the asynchronous writes are.
-  }
 }
 
 String _versionedText(int version, Map<String, dynamic> json) =>
@@ -191,6 +178,54 @@ Future<void> _removeSettingsFile(String filePath) async {
   }
 }
 
+/// A settings file saved once its changes have rested for [rest] — those a
+/// slider or a splitter makes come a frame apart, and the last is the one
+/// kept.
+///
+/// ↩️The brush hand bank and the workspace layout each held a timer of
+/// their own till 2026-12-24, which a closing app did not know of: what was
+/// set less than its rest before the window closed was not kept
+/// ([settingsFilesLanded]). And the workspace, as it went, wrote the one and
+/// dropped the other.
+final class SettingsSavedAtRest {
+  SettingsSavedAtRest(this.rest, this._save);
+
+  final Duration rest;
+  final Future<void> Function() _save;
+  Timer? _due;
+
+  /// Those with a change not saved yet.
+  static final Set<SettingsSavedAtRest> _waiting = {};
+
+  /// A change: saved [rest] from now, unless another comes first.
+  void changed() {
+    _due?.cancel();
+    _due = Timer(rest, saveNow);
+    _waiting.add(this);
+  }
+
+  /// Saved at once, where a change waits.
+  void saveNow() {
+    if (_waiting.remove(this)) {
+      _due?.cancel();
+      _due = null;
+      unawaited(_save());
+    }
+  }
+}
+
+/// Every setting changed so far, in its file: what a closing app waits for,
+/// since nothing after it writes one.
+Future<void> settingsFilesLanded() async {
+  for (final changed in [...SettingsSavedAtRest._waiting]) {
+    changed.saveNow();
+  }
+  await Future.wait([
+    for (final file in _SettingsFileWrites._byFile.values)
+      file._writes.settled(),
+  ]);
+}
+
 /// One settings file's writes: the one on its way, and the newest document
 /// waiting behind it ([saveVersionedSettings]) — or the file's removal
 /// ([removeVersionedSettings]), a `null` text. One per file, for the run —
@@ -203,7 +238,19 @@ final class _SettingsFileWrites {
   static _SettingsFileWrites of(String filePath) =>
       _byFile.putIfAbsent(filePath, () => _SettingsFileWrites._(filePath));
 
+  /// What [filePath] will hold once the writes asked of it have landed;
+  /// null where none is on its way, and the file says it itself.
+  ///
+  /// ⚠️A READ SEES WHAT WAS SAVED BEFORE IT, landed or not: every reader
+  /// asks this first. A window opened again on the heels of its last change
+  /// would find the file as it was before it — or cut short, half written.
+  static ({String? text})? owedTo(String filePath) {
+    final writes = _byFile[filePath];
+    return writes?._waiting ?? writes?._onItsWay;
+  }
+
   final String _filePath;
+  ({String? text})? _onItsWay;
   ({String? text})? _waiting;
   Completer<void>? _waitingLanded;
   late final _writes = OnePassAtATime(
@@ -217,14 +264,20 @@ final class _SettingsFileWrites {
 
   Future<void> _wait(({String? text}) next) {
     _waiting = next;
-    final landed = _waitingLanded ??= Completer<void>();
-    unawaited(_writes.ask());
+    // The run's, not the asker's: made in no one's zone, so a save asked on
+    // a test's faked clock does not hold every later one of its file — nor
+    // who asks of the file while that save waits, and hears with it.
+    final landed = _waitingLanded ??= Zone.root.run<Completer<void>>(
+      Completer.new,
+    );
+    unawaited(Zone.root.run(_writes.ask));
     return landed.future;
   }
 
   Future<bool> _writeTheWaiting() async {
     final next = _waiting!;
     final landed = _waitingLanded!;
+    _onItsWay = next;
     _waiting = null;
     _waitingLanded = null;
     try {
@@ -236,6 +289,7 @@ final class _SettingsFileWrites {
     } on Object {
       // Best-effort: the file keeps what it had, and the next save runs.
     }
+    _onItsWay = null;
     landed.complete();
     return true;
   }
@@ -254,12 +308,13 @@ T? loadVersionedSettingsSync<T>({
   required T? Function(Map<String, dynamic> json) fromJson,
 }) {
   try {
+    final owed = _SettingsFileWrites.owedTo(filePath);
     final file = File(filePath);
-    if (!file.existsSync()) {
+    if (owed == null ? !file.existsSync() : owed.text == null) {
       return null;
     }
     return _liftVersionedSettings(
-      file.readAsStringSync(),
+      owed?.text ?? AppFile.readAsStringSync(file.path),
       version: version,
       fromJson: fromJson,
     );

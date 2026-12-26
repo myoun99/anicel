@@ -9,7 +9,6 @@ import '../models/camera_moves.dart';
 import '../models/camera_work_marks.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
-import '../models/conte/conte_camera_lines.dart' show cameraMoveLine;
 import '../models/cut.dart';
 import '../models/key_range_move.dart' show transformKeyAgreedNames;
 import '../models/property_track.dart';
@@ -34,6 +33,24 @@ typedef CameraPathKey = ({
   String? name,
 });
 
+/// What the words of a path's moves are placed by: what is [said] over the
+/// frames [from] to [to], what is [worn] over the picture there, and the
+/// [sizes] of the marks.
+typedef _WordsAsked = ({
+  List<CameraMoveWords> said,
+  int from,
+  int to,
+  List<Offset> worn,
+  CameraMarkSizes sizes,
+});
+
+bool _isAskedAlike(_WordsAsked one, _WordsAsked other) =>
+    listEquals(one.said, other.said) &&
+    one.from == other.from &&
+    one.to == other.to &&
+    listEquals(one.worn, other.worn) &&
+    identical(one.sizes, other.sizes);
+
 /// A camera's path over its cut's canvas (I-89 ④): its frame at every key,
 /// and at any frame from the first key to the last as playback shows it.
 /// A layer's position and its anchor point walk one by the same code, a
@@ -43,9 +60,10 @@ class CameraPath {
     this._shownAt,
     this.keys, {
     this.moves = const [],
-    this.called = const [],
     this.counted = 0,
-  }) : _frames = List<List<Offset>?>.filled(
+    double wideAtOne = 1,
+  }) : _wideAtOne = wideAtOne,
+       _frames = List<List<Offset>?>.filled(
          keys.last.frameIndex - keys.first.frameIndex + 1,
          null,
        ),
@@ -74,7 +92,6 @@ class CameraPath {
       return null;
     }
     final names = transformKeyAgreedNames(cut.camera.track);
-    final moves = cameraMoves(cut.camera.track);
     return CameraPath._(
       (time) => cameraFrameShownAtTime(cut, frameSize, time),
       [
@@ -86,8 +103,8 @@ class CameraPath {
             name: names[frame.frameIndex],
           ),
       ],
-      moves: moves,
-      called: cameraMovesRunTogether(moves, cut.camera.track),
+      moves: cameraMoves(cut.camera.track),
+      wideAtOne: frameSize.width.toDouble(),
     );
   }
 
@@ -182,9 +199,6 @@ class CameraPath {
   /// camera's.
   final List<CameraMove> moves;
 
-  /// [moves] as they are written ([cameraMovesRunTogether]).
-  final List<CameraMove> called;
-
   /// How far ahead of the cut's own the ruler counts that the path's frames
   /// are called by: none on the cut's, and by where the cut starts on the
   /// film's.
@@ -194,6 +208,9 @@ class CameraPath {
   /// stood in (card `a-burn-ins-path-counts-its-keys-from-the-cut`, 검증
   /// 2026-12-24).
   final int counted;
+
+  /// How wide the camera's frame is at 1.
+  final double _wideAtOne;
 
   /// The frames between the keys, read as they are asked for.
   final List<List<Offset>?> _frames;
@@ -233,6 +250,90 @@ class CameraPath {
         [for (final frame in frames) frame[corner]],
     ];
   }
+
+  /// The film the camera takes over the frames [from] to [to] the path
+  /// covers, each picture with something over the points [worn] of its frame,
+  /// in shares of it.
+  Iterable<CameraPicture> filmBetween(
+    int from,
+    int to, {
+    List<Offset> worn = const [],
+  }) sync* {
+    for (
+      var at = math.max(from, firstFrame);
+      at <= math.min(to, lastFrame);
+      at += 1
+    ) {
+      final frame = frameAt(at);
+      final [topLeft, topRight, _, bottomLeft] = frame;
+      final across = topRight - topLeft;
+      final down = bottomLeft - topLeft;
+      yield (
+        frame: frame,
+        scale: across.distance / _wideAtOne,
+        worn: [
+          for (final share in worn)
+            topLeft + across * share.dx + down * share.dy,
+        ],
+      );
+    }
+  }
+
+  /// Where the words of its moves stand ([cameraWordsPlaces]), kept till they
+  /// are asked of anything else: every frame of a film and every step of the
+  /// canvas's view ask again, and it is one place for all of them.
+  List<CameraWordsPlace> _placesOf(_WordsAsked asked) {
+    if (_places case (asked: final kept, :final places)
+        when _isAskedAlike(kept, asked)) {
+      return places;
+    }
+    final places = _placed(asked);
+    _places = (asked: asked, places: places);
+    return places;
+  }
+
+  ({_WordsAsked asked, List<CameraWordsPlace> places})? _places;
+
+  /// [_placesOf] asked anew: clear of its keys' labels, and of what is worn
+  /// over the film of those frames.
+  List<CameraWordsPlace> _placed(_WordsAsked asked) {
+    final (:said, :from, :to, :worn, :sizes) = asked;
+    if (said.isEmpty) {
+      return const [];
+    }
+    return cameraWordsPlaces(
+      said,
+      trails: cornerTrailsBetween(from, to),
+      sizes: sizes,
+      among: (
+        written: [
+          for (final key in _markedBetween(from, to, (at) => at))
+            (
+              at: key.corners.first,
+              words: cameraCornerLabel(key, sizes, SheetPaintLayer.picture),
+            ),
+        ],
+        film: filmBetween(from, to, worn: worn),
+      ),
+    );
+  }
+
+  /// Its keys on the frames [from] to [to] as a surface marks them, which
+  /// [place] lays a point of it on.
+  List<CameraMarkedKey> _markedBetween(
+    int from,
+    int to,
+    Offset Function(Offset point) place,
+  ) => [
+    for (final key in keys)
+      if (key.frameIndex >= from && key.frameIndex <= to)
+        CameraMarkedKey(
+          corners: [for (final corner in key.corners) place(corner)],
+          role: key.role,
+          label: cameraKeyLabel(key.name, key.frameIndex + counted),
+          beside: _eitherSide(this, key.frameIndex, 1, place),
+        ),
+  ];
 
   /// Where [move] runs along the corners' trails over the frames [from] to
   /// [to] ([cornerTrailsBetween]) — as far as those hold it; null where
@@ -296,21 +397,32 @@ class CameraPath {
 /// either side of it (I-89-Q9).
 ///
 /// Each of a camera's moves ends in an arrowhead on every trail, and is
-/// called over one of them by its keys and its term in the glossary
-/// [defById] reads — moves of one term that follow on from each other once
-/// ([cameraMoveMarks], I-232). A point's path is no camera's, and has none.
+/// called over the one the keys' names stand by, by its term alone in the
+/// glossary [defById] reads ([cameraMoveMarks], I-232). A point's path is no
+/// camera's, and has none.
 ///
-/// [place] lays a point of the path on the surface. Only the frames [from]
-/// to [to] are written, where a surface keeps to some. [written] are the
-/// words its points' labels keep clear of ([cameraCrossLabel]), and [worn]
-/// what the camera's picture has written over it at every frame — a cut's
-/// burn-in, as its corners in shares of the camera's frame — which its
-/// moves' words keep clear of wherever the camera carries it: at the one
-/// place it has under the playhead alone, they would jump as the film plays.
+/// 🗣️유저 2026-12-25 (card each-path-of-the-camera-says-its-own-word): 「그냥
+/// 키의 궤도마다 적어주도록. 같은 T.U라면 생략하는거 이제 안하고. 하나하나
+/// 궤도마다. 그러고 1f->10f 이런 이름적어주는건 … 중복되니까 생략」. ↩️The
+/// two keys stood before the term, and moves of one term that follow on from
+/// each other were called once (I-232-Q1: 「A->B PAN 이런식으로 … 이어지면
+/// 생략할때 A->C PAN 이런식으로」).
+///
+/// [place] lays a point of the path on the surface. [sizes] are the marks' in
+/// the path's own pixels, and [printed] how many times over them the surface
+/// has them at the frame it shows: ⛔where the words stand is not asked of it
+/// ([cameraWordsPlaces]). Only the frames [from] to [to] are written, where a
+/// surface keeps to some. [written] are the words its points' labels keep
+/// clear of ([cameraCrossLabel]), and [worn] what the camera's picture has
+/// written over it at every frame — a cut's burn-in, as its corners in shares
+/// of the camera's frame — which its moves' words keep clear of wherever the
+/// camera carries it, as far as their trail has room: at the one place it has
+/// under the playhead alone, they would jump as the film plays.
 Iterable<SheetMark> cameraPathMarks(
   CameraPath path, {
   required Offset Function(Offset point) place,
   required CameraMarkSizes sizes,
+  CameraMarksPrinted printed = cameraMarksAsTheyAre,
   required SheetPaintLayer layer,
   required CameraInstructionDef? Function(String id) defById,
   int? from,
@@ -324,72 +436,44 @@ Iterable<SheetMark> cameraPathMarks(
     for (final trail in path.cornerTrailsBetween(first, last))
       [for (final point in trail) place(point)],
   ];
-  final work = cameraWorkMarks(
-    trails: trails,
-    keys: [
-      for (final key in path.keys)
-        if (key.frameIndex >= first && key.frameIndex <= last)
-          CameraMarkedKey(
-            corners: [for (final corner in key.corners) place(corner)],
-            role: key.role,
-            label: cameraKeyLabel(key.name, key.frameIndex + path.counted),
-            beside: _eitherSide(path, key.frameIndex, 1, place),
-          ),
-    ],
+  final said = [
+    for (final move in path.moves)
+      if (path.stretchOf(move, first, last) case final over?)
+        (over: over, text: cameraMoveWord(move, defById)),
+  ];
+  final places = path._placesOf((
+    said: said,
+    from: first,
+    to: last,
+    worn: worn,
     sizes: sizes,
-    layer: layer,
-    crossed: true,
-    written: written,
-  ).toList();
-  final keyNames = {for (final key in path.keys) key.frameIndex: ?key.name};
+  ));
+  final drawn = sizes.asPrinted(printed);
   return [
-    ...work,
+    ...cameraWorkMarks(
+      trails: trails,
+      keys: path._markedBetween(first, last, place),
+      sizes: drawn,
+      layer: layer,
+      crossed: true,
+      written: written,
+    ),
     ...cameraMoveMarks(
       (
         trails: trails,
-        moves: [
-          for (final move in path.moves) ?path.stretchOf(move, first, last),
-        ],
+        moves: [for (final words in said) words.over],
         said: [
-          for (final move in path.called)
-            if (path.stretchOf(move, first, last) case final over?)
-              (
-                over: over,
-                text: cameraMoveLine(
-                  move,
-                  defById: defById,
-                  keyNames: keyNames,
-                  toward: '→',
-                ),
-              ),
+          for (final (index, (:corner, :along, :toward)) in places.indexed)
+            (
+              words: said[index],
+              place: (corner: corner, along: along, toward: place(toward)),
+            ),
         ],
       ),
-      among: (
-        drawn: work,
-        worn: worn.isEmpty ? const [] : _carriedAlong(trails, worn),
-      ),
-      sizes: sizes,
+      sizes: drawn,
       layer: layer,
     ),
   ];
-}
-
-/// Where a frame whose corners draw [trails] takes the points [shares] of
-/// it, at each point of them.
-Iterable<List<Offset>> _carriedAlong(
-  List<List<Offset>> trails,
-  List<Offset> shares,
-) sync* {
-  if (trails case [final topLefts, final topRights, _, final bottomLefts]) {
-    for (final (index, topLeft) in topLefts.indexed) {
-      final across = topRights[index] - topLeft;
-      final down = bottomLefts[index] - topLeft;
-      yield [
-        for (final share in shares)
-          topLeft + across * share.dx + down * share.dy,
-      ];
-    }
-  }
 }
 
 /// Where [path] runs either side of [frame] on the surface [place] lays it

@@ -1,8 +1,9 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 
-import '../session/stands_with_its_picture.dart';
+import '../input/presses_on_hold.dart';
+import '../playback/moves_wait_for_their_pictures.dart';
+import '../session/stands_with_its_picture.dart' show StandsWithItsPicture;
 
 /// 🗣️11-15 ① (나) (유저, TVPaint 에서 확인: 「옮기자마자는 해당상황
 /// tvp에서 확인했는데 나 였어. 그대로가자」): a press on a canvas that
@@ -14,11 +15,10 @@ import '../session/stands_with_its_picture.dart';
 /// Every press, held or not, tells [moves] it came: the steps in line go
 /// with it ([StandsWithItsPicture.aPressCame]).
 ///
-/// 🚨HANDED ON AS ITSELF: the press is let go where it was first taken
-/// (a cancel), and each of its points is handed to the binding again —
-/// the same events, so what was paired with them stays theirs (the
-/// driver's pressure at a point, `PenPath`) — after the frame that shows
-/// the move is laid out. The points after come the usual way.
+/// They are handed on ([PressesOnHold]) after the frame that shows the move
+/// is laid out. A press anywhere else meanwhile goes after them
+/// (`PressesElsewhereGoAfter`), which knows this canvas by the [moves] it
+/// carries on its hit path.
 ///
 /// [moves] is null where the canvas does not stand — a run plays: nothing
 /// waits, nothing is held.
@@ -29,7 +29,7 @@ class PressesWaitForTheFrame extends StatefulWidget {
     required this.child,
   });
 
-  final StandsWithItsPicture? moves;
+  final MovesWaitForTheirPictures? moves;
   final Widget child;
 
   @override
@@ -37,15 +37,21 @@ class PressesWaitForTheFrame extends StatefulWidget {
 }
 
 class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
-  /// Each press held, its points as they came — by pointer.
-  final Map<int, List<PointerEvent>> _held = {};
+  final PressesOnHold _held = PressesOnHold();
 
   /// Whether the canvas takes no press: a move waits.
   bool _waits = false;
 
+  /// Whether a press that comes is held: while a move waits, and on till the
+  /// frame it lands in is laid out — the canvas takes none before that.
+  bool _holds = false;
+
+  /// Whether the presses held go by here again, on their way to the canvas.
+  bool _handsOn = false;
+
   /// The moves the presses are held for — told when they are handed on,
   /// whichever the canvas stands by then.
-  StandsWithItsPicture? _heldFor;
+  MovesWaitForTheirPictures? _heldFor;
 
   @override
   void initState() {
@@ -68,13 +74,14 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
     super.dispose();
   }
 
-  void _hear(StandsWithItsPicture? moves) {
+  void _hear(MovesWaitForTheirPictures? moves) {
     moves?.shownBy(this);
     moves?.waitsFor.addListener(_waitsMoved);
     _waits = moves?.waitsFor.value != null;
+    _holds = _holds || _waits;
   }
 
-  void _hearNoMore(StandsWithItsPicture? moves) {
+  void _hearNoMore(MovesWaitForTheirPictures? moves) {
     moves?.waitsFor.removeListener(_waitsMoved);
     moves?.noLongerShownBy(this);
     if (_waits) {
@@ -89,7 +96,9 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
       return;
     }
     setState(() => _waits = waits);
-    if (!waits) {
+    if (waits) {
+      _holds = true;
+    } else {
       _handOnAfterTheFrame();
     }
   }
@@ -97,67 +106,61 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
   /// Hands the held presses on once the frame the move lands on is built:
   /// they go to the canvas that stands on it.
   void _handOnAfterTheFrame() {
-    if (_held.isEmpty) {
-      return;
-    }
     SchedulerBinding.instance
       ..addPostFrameCallback((_) => _handOn())
       ..ensureVisualUpdate();
   }
 
   void _handOn() {
+    if (_waits) {
+      // Another move waits by now: its landing hands them on.
+      return;
+    }
+    // Past this widget again as they go: held no more, and taking the
+    // canvas, so none of them is held a second time.
+    _holds = false;
     if (_held.isEmpty) {
       return;
     }
-    final held = Map.of(_held);
-    _held.clear();
-    final binding = GestureBinding.instance;
-    // Past this widget again as they go: held no more, and taking the
-    // canvas, so none of them is held a second time.
-    for (final points in held.values) {
-      final last = points.last;
-      if (last is! PointerUpEvent && last is! PointerCancelEvent) {
-        // Let go where it was first taken: its points to come are the
-        // canvas's.
-        binding.handlePointerEvent(
-          PointerCancelEvent(
-            timeStamp: last.timeStamp,
-            pointer: last.pointer,
-            kind: last.kind,
-            device: last.device,
-            position: last.position,
-            viewId: last.viewId,
-          ),
-        );
-      }
-      points.forEach(binding.handlePointerEvent);
+    if (_held.anyDown) {
+      // The pen draws on from here: no step asked under it walks on.
+      _heldFor?.aPressCame();
     }
-    _heldFor?.holdsAPress(held: false);
-    _heldFor = null;
+    _handsOn = true;
+    try {
+      _held.handOn();
+    } finally {
+      // Held for no longer, however they went: no move goes under a press
+      // that is held, and none would again.
+      _handsOn = false;
+      _heldFor?.holdsAPress(held: false);
+      _heldFor = null;
+    }
   }
 
   void _pointer(PointerEvent event) {
-    if (event is PointerDownEvent) {
+    if (event is PointerDownEvent && !_handsOn) {
       widget.moves?.aPressCame();
     }
-    final held = _held[event.pointer];
-    if (held != null) {
-      held.add(event);
+    if (_held.takes(event)) {
       return;
     }
-    if (event is PointerDownEvent && _waits) {
-      _held[event.pointer] = [event];
+    if (event is PointerDownEvent && _holds) {
+      _held.hold(event);
       _heldFor = widget.moves?..holdsAPress(held: true);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    behavior: _waits ? HitTestBehavior.opaque : HitTestBehavior.deferToChild,
-    onPointerDown: _pointer,
-    onPointerMove: _pointer,
-    onPointerUp: _pointer,
-    onPointerCancel: _pointer,
-    child: IgnorePointer(ignoring: _waits, child: widget.child),
+  Widget build(BuildContext context) => MetaData(
+    metaData: widget.moves,
+    child: Listener(
+      behavior: _waits ? HitTestBehavior.opaque : HitTestBehavior.deferToChild,
+      onPointerDown: _pointer,
+      onPointerMove: _pointer,
+      onPointerUp: _pointer,
+      onPointerCancel: _pointer,
+      child: IgnorePointer(ignoring: _waits, child: widget.child),
+    ),
   );
 }

@@ -165,7 +165,7 @@ const ledger = <String, Why>{
   "brush/tool_settings_panel.dart | 'cut-flip-vertical-button'": Why.aSetting,
   // The canvas pills' 안티앨리어스 (I-165): a switch of the Select tool's
   // mask, or of the transform settings' smoothing, lit while it is on.
-  'canvas/canvas_selection_layer.dart | keyValue': Why.aSetting,
+  'canvas/canvas_target_pill.dart | keyValue': Why.aSetting,
 
   // ── THE DOOR TO A SECOND LEVEL ──────────────────────────────────────
   // A value's pencil: it opens the value's number pad and runs nothing.
@@ -174,7 +174,7 @@ const ledger = <String, Why>{
   // and writes nothing — the row picked there writes the field.
   "widgets/used_name_field.dart | '\${fieldKey.value}-used'":
       Why.aSecondLevel,
-  "menu/editor_top_strip.dart | 'top-strip-brush-group-button'":
+  "menu/strip_brush_group.dart | 'top-strip-brush-group-button'":
       Why.aSecondLevel,
   // The strip's popover buttons, made by one widget.
   'menu/editor_top_strip.dart | keyValue': Why.aSecondLevel,
@@ -188,9 +188,10 @@ const ledger = <String, Why>{
       Why.aSecondLevel,
   "timeline/timeline_action_toolbar.dart | 'timeline-frame-menu-button'":
       Why.aSecondLevel,
-  // The shared pill (I-188): no name cell — its buttons are rows, as the
-  // two above.
-  'timeline/timeline_action_toolbar.dart | keyless button 1': Why.notAButton,
+  // 「편집」 (I-228): the door to the shared verbs, which it shows over the
+  // canvas and puts away.
+  "timeline/timeline_action_toolbar.dart | 'timeline-shared-pill-button'":
+      Why.aSecondLevel,
   // A palette's ⋯ (I-131): it opens that palette's menu.
   "color/color_palettes.dart | 'palette-\${palette.id}-more'":
       Why.aSecondLevel,
@@ -207,9 +208,10 @@ const ledger = <String, Why>{
   // A panel's ⋮ on its sill (I-212): it opens the panel's settings and
   // runs nothing.
   'panels/panel_sill.dart | keyValue': Why.aSecondLevel,
-  // The canvas's warning of pictures that would not read: it opens the
-  // window that lists them and runs nothing.
-  "canvas/unread_cels_pill.dart | 'unread-cels-pill-list'": Why.aSecondLevel,
+  // The canvas's warnings — of pictures that would not read, of a frame
+  // that was refused: each opens the window that says the rest and runs
+  // nothing.
+  "canvas/canvas_warning_pill.dart | '\$name-list'": Why.aSecondLevel,
 
   // ── IN A WINDOW ─────────────────────────────────────────────────────
   "brush/brush_tip_picker.dart | 'brush-tip-delete'": Why.inAWindow,
@@ -226,7 +228,10 @@ const ledger = <String, Why>{
   "debug/debug_window.dart | 'debug-window-repaints'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-tent-window'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-composite-variant'": Why.inAWindow,
+  "debug/debug_window.dart | 'debug-window-bent-strokes'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-beneath-the-window'": Why.inAWindow,
+  "debug/debug_window.dart | 'debug-window-cursor-along-pen'": Why.inAWindow,
+  "debug/debug_window.dart | 'debug-window-pen-by-its-reports'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-close'": Why.inAWindow,
   "debug/input_inspector.dart | 'input-inspector-clear'": Why.inAWindow,
   "debug/input_inspector.dart | 'input-inspector-close'": Why.inAWindow,

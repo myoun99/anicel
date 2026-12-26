@@ -186,7 +186,7 @@ void main() {
 
     expect(carryIn(session, path), isNot(before));
     expect(
-      session.projectFile.mediaByteSourceFor(path).readSync(),
+      (await session.projectFile.mediaByteSourceFor(path)).readSync(),
       File(path).readAsBytesSync(),
     );
     expect(middleOf(session, row), bluePixel);
@@ -249,6 +249,41 @@ void main() {
     await tester.runAsync(() => session.importDoors.readAgainFrom({path}));
 
     expect(await widthOfItsPicture(), 16);
+  });
+
+  testWidgets('a file that was gone and is back, read again, is missing no '
+      'more and shows its date — one gone still is missing yet', (
+    tester,
+  ) async {
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject(),
+    );
+    addTearDown(session.dispose);
+    final paths = <String>[
+      for (final name in ['back.png', 'gone.png'])
+        normalizedMediaPath(
+          (await tester.runAsync(() => writeSolidPng(tempDir, name)))!,
+        ),
+    ];
+    final [back, gone] = paths;
+    await tester.runAsync(
+      () => session.mediaPool.importMediaFiles(paths, copyIntoProject: false),
+    );
+    await tester.runAsync(() async {
+      for (final path in paths) {
+        await File(path).delete();
+      }
+    });
+    session.mediaPool.refreshMediaExistence();
+    expect(session.mediaPool.missingMediaPaths, {back, gone}, reason: 'premise');
+
+    await tester.runAsync(() => writeSolidPng(tempDir, 'back.png'));
+    await tester.runAsync(
+      () => session.importDoors.readAgainFrom({back, gone}),
+    );
+
+    expect(session.mediaPool.missingMediaPaths, {gone});
+    expect(session.mediaPool.mediaModifiedTimes.keys, [back]);
   });
 
   testWidgets('a file that is not there is left as it is — no step is spent, '

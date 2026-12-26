@@ -529,7 +529,7 @@ Future<LayerId> _syncedAbove(
   final s = sessionOf(tester);
   s.selectLayer(row);
   await settleReal(tester, 4);
-  await _press(tester, 'timeline-toolbar-add-layer-menu');
+  await _press(tester, 'timeline-toolbar-add-layer-button');
   await tester.tap(byKey('add-layer-attach-above'));
   await settleReal(tester, 4);
   final made = s.activeLayer!;
@@ -604,9 +604,11 @@ Future<void> keyShots(WidgetTester tester) async {
     tester,
     s.requireActiveCut.layers.singleWhere((layer) => layer.id == came),
   );
-  await _press(tester, 'shared-delete-button');
-  await tester.tap(byKey('delete-layer-confirm-button'));
-  await settleReal(tester, 4);
+  await withSharedPill(tester, () async {
+    await _press(tester, 'shared-delete-button');
+    await tester.tap(byKey('delete-layer-confirm-button'));
+    await settleReal(tester, 4);
+  });
   _must(
     s.requireActiveCut.layers.every((layer) => layer.id != came),
     'the row they came in is deleted',
@@ -836,7 +838,7 @@ void guideMaterialShots(AppLanguage language) {
     ('the keys at work', keyShots),
     ('the sheet at work', (tester) => sheetShots(tester, language)),
   ]) {
-    testWidgets(
+    pictureScene(
       '$name, ${language.name}',
       (tester) async {
         outDir = '$outRoot/${language.name}/img';
@@ -844,7 +846,6 @@ void guideMaterialShots(AppLanguage language) {
         await pumpApp(tester, createDefaultProject(), language);
         await scene(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
   }
 }

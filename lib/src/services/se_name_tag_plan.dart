@@ -2,7 +2,7 @@ import 'dart:ui' show Offset;
 
 import '../core/collection_equality.dart';
 import '../models/canvas_size.dart';
-import '../models/conte_group.dart' show storyboardLayerForCut;
+import '../models/conte_group.dart' show contePanelsOf;
 import '../models/cut.dart';
 import '../models/cut_id.dart';
 import '../models/layer.dart';
@@ -10,7 +10,6 @@ import '../models/layer_effect.dart'
     show ResolvedLayerEffect, effectsOnTheClock, resolveLayerEffectsAt;
 import '../models/project_frame_rate.dart';
 import '../models/se_name_tag.dart';
-import '../models/storyboard_coverage.dart' show storyboardCoverageCells;
 import '../models/text_cel_style.dart';
 import '../models/timeline_coverage.dart';
 import '../models/track.dart';
@@ -365,12 +364,11 @@ const double _burnInMargin = 0.03;
 /// time in the cut, and the time in the film.
 ///
 /// The panel is the conte's, counted within the cut from 1 — a cut with no
-/// conte is one panel, as its page is ([storyboardCoverageCells]).
+/// conte is one panel, as its page is ([contePanelsOf]).
 String burnInText(BurnInMoment at) {
   final (:cut, :intoCut, :intoFilm, :framesPerSecond) = at;
-  final panel = storyboardCoverageCells(
-    timeline: storyboardLayerForCut(cut)?.timeline,
-    cutDuration: cut.duration,
+  final panel = contePanelsOf(
+    cut,
   ).indexWhere((cell) => cell.covers(intoCut));
   return [
     burnInPlaceLine(cut.name, panel + 1),

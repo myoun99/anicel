@@ -3,7 +3,7 @@
 //! of a chain put against what it, or an op before it, was handed
 //! ([`laid_against`]).
 
-use super::{Again, Dispatch, GROUP, Hands, TileRect, compile, run};
+use super::{Again, Dispatch, GROUP, Hands, LAW_READS, Spends, TileRect, compile, run};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
@@ -47,7 +47,7 @@ impl MixPass {
 
 /// A pass that lays what an op put with what was handed by words of its own
 /// alone: fx Glow's light (glow.wgsl), which a shadow is laid by too, and
-/// fx Simple Choker's matte (choke.wgsl).
+/// a picture under a matte (matte.wgsl).
 pub(crate) struct WordsPass {
     pipeline: wgpu::ComputePipeline,
 }
@@ -57,8 +57,8 @@ impl WordsPass {
         Self { pipeline: compile(engine, &[PUT_WGSL], include_str!("glow.wgsl"), "glow_run") }
     }
 
-    pub(crate) fn choke(engine: &Engine) -> Self {
-        Self { pipeline: compile(engine, &[PUT_WGSL], include_str!("choke.wgsl"), "choke_run") }
+    pub(crate) fn matte(engine: &Engine) -> Self {
+        Self { pipeline: compile(engine, &[PUT_WGSL], include_str!("matte.wgsl"), "matte_run") }
     }
 
     /// What `laying` has put, laid with what it has handed as `words` say —
@@ -116,6 +116,7 @@ fn laid_against(
         to: to.held(rect),
         words,
         groups: (tiles.columns * per_tile, tiles.rows * per_tile),
+        spends: Spends::square(LAW_READS),
     };
     let more: Vec<&wgpu::Buffer> = [put].into_iter().chain(by).collect();
     let room = room(engine);

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/services/persistence/recent_projects.dart';
 import 'package:anicel/src/services/persistence/recent_projects_store.dart';
@@ -38,7 +39,7 @@ import '../../helpers/wait_window.dart';
 /// 🚨And the question is no longer 「are there unsaved edits」: a saved
 /// cel is a ref into the `.anicel`, so a session with nothing unsaved
 /// still has drawings that only exist while it holds that file open.
-/// The two vanished-file tests are that half.
+/// The vanished-file tests are that half.
 void main() {
   opensTheEnginesScreens();
   late Directory folder;
@@ -111,29 +112,35 @@ void main() {
     expect(await settled, isTrue);
   });
 
-  testWidgets('a dirty session asks, and Cancel calls the whole thing off', (
-    tester,
-  ) async {
-    final fixture = await mounted(tester);
-    fixture.session.cutVerbs.createCut();
-    expect(fixture.session.projectFile.hasUnsavedChanges, isTrue);
+  final cancels = <String, Future<void> Function(WidgetTester tester)>{
+    'tapped': (tester) =>
+        tester.tap(find.byKey(const ValueKey<String>('system-exit-cancel'))),
+    'by Esc': (tester) => tester.sendKeyEvent(LogicalKeyboardKey.escape),
+  };
+  for (final MapEntry(key: how, value: cancel) in cancels.entries) {
+    testWidgets('a dirty session asks, and Cancel, $how, calls the whole '
+        'thing off', (tester) async {
+      final fixture = await mounted(tester);
+      fixture.session.cutVerbs.createCut();
+      expect(fixture.session.projectFile.hasUnsavedChanges, isTrue);
 
-    final settled = fixture.ask();
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey<String>('system-exit-dialog')),
-      findsOneWidget,
-    );
+      final settled = fixture.ask();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('system-exit-dialog')),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.byKey(const ValueKey<String>('system-exit-cancel')));
-    await tester.pumpAndSettle();
-    expect(await settled, isFalse);
-    expect(
-      fixture.session.projectFile.hasUnsavedChanges,
-      isTrue,
-      reason: 'cancelling protects, it does not discard',
-    );
-  });
+      await cancel(tester);
+      await tester.pumpAndSettle();
+      expect(await settled, isFalse);
+      expect(
+        fixture.session.projectFile.hasUnsavedChanges,
+        isTrue,
+        reason: 'cancelling protects, it does not discard',
+      );
+    });
+  }
 
   testWidgets('discarding proceeds, and the session stands the autosave '
       'tick down on the way out', (tester) async {
@@ -156,7 +163,9 @@ void main() {
 
     final settled = fixture.ask();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('system-exit-close')));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('system-exit-dont-save')),
+    );
     await tester.pumpAndSettle();
 
     expect(await settled, isTrue);
@@ -270,6 +279,34 @@ void main() {
     await tester.pump();
   });
 
+  // 🗣️F-752 (유저 2026-12-26) took 「다른 이름으로 저장」 out of the window:
+  // 저장 is what asks a project with no place where it is to go.
+  testWidgets('Save of a project with no place asks where, and a picker '
+      'cancelled calls the close off', (tester) async {
+    FolderPicker.debugOperatingSystem = 'windows';
+    var asked = 0;
+    FolderPicker.debugSaveDestinationPicker =
+        ({required String suggestedName, String? initialDirectory}) async {
+          asked += 1;
+          return const FolderGrant.cancelled();
+        };
+    addTearDown(() {
+      FolderPicker.debugOperatingSystem = null;
+      FolderPicker.debugSaveDestinationPicker = null;
+    });
+    final fixture = await mounted(tester);
+    fixture.session.cutVerbs.createCut();
+
+    final settled = fixture.ask();
+    await tester.pumpAndSettle();
+    await tapSave(tester);
+    await tester.pumpAndSettle();
+
+    expect(asked, 1);
+    expect(await settled, isFalse);
+    expect(fixture.session.projectFile.hasUnsavedChanges, isTrue);
+  });
+
   testWidgets('🚨 a CLEAN session whose FILE has vanished is caught too — '
       'closing is when those pixels really go', (tester) async {
     // The gate used to ask only「are there unsaved edits」, and a saved
@@ -317,6 +354,62 @@ void main() {
     expect(await settled, isFalse);
   });
 
+  testWidgets('Save of a vanished file writes it back where it was, and the '
+      'tear-down goes on', (tester) async {
+    final fixture = await mounted(tester);
+    final path = '${folder.path.replaceAll(r'\', '/')}/written-back.anicel';
+    await tester.runAsync(
+      () => fixture.session.projectDoor.saveProjectToFile(
+        path,
+        asked: SaveAsked.byAPerson,
+      ),
+    );
+    OpenProjectFile.instance.releaseAll();
+    File(path).renameSync('$path.moved');
+    OpenProjectFile.instance.debugHoldAs('$path.moved', path);
+    expect(fixture.session.projectFile.hasUnsavedChanges, isFalse);
+
+    final settled = await settleThroughRealSave(
+      tester,
+      fixture.ask,
+      () => tapSave(tester),
+    );
+
+    expect(settled, isTrue);
+    expect(File(path).existsSync(), isTrue);
+    fixture.session.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('🚨 a save of a vanished file that FAILS calls the close off, '
+      'though no edit is unsaved', (tester) async {
+    // 「Nothing unsaved」 was the gate's whole answer after a save, and a
+    // clean session's says so whether the save landed or not.
+    final fixture = await mounted(tester);
+    final path = '${folder.path.replaceAll(r'\', '/')}/gone-fail.anicel';
+    await tester.runAsync(() async {
+      await fixture.session.projectDoor.saveProjectToFile(
+        path,
+        asked: SaveAsked.byAPerson,
+      );
+      OpenProjectFile.instance.releaseAll();
+      File(path).deleteSync();
+      Directory(path).createSync();
+    });
+    expect(fixture.session.projectFile.hasUnsavedChanges, isFalse);
+    expect(fixture.session.projectFile.hasVanished(), isTrue);
+
+    final settled = await settleThroughRealSave(
+      tester,
+      fixture.ask,
+      () => tapSave(tester),
+    );
+
+    expect(settled, isFalse);
+    fixture.session.dispose();
+    await tester.pump();
+  });
+
   testWidgets('an ordinary dirty session still gets the unsaved-changes '
       'wording, not the vanished one', (tester) async {
     // The other half of the pick: a message chooser that always answered
@@ -351,10 +444,10 @@ void main() {
     );
     final seeded = const RecentProjects().withOpened(RecentProject(path: path));
     AppRecent.projects.value = seeded;
-    RecentProjectsStore().save(seeded);
+    unawaited(RecentProjectsStore().save(seeded));
     addTearDown(() {
       AppRecent.projects.value = const RecentProjects();
-      RecentProjectsStore().save(const RecentProjects());
+      unawaited(RecentProjectsStore().save(const RecentProjects()));
     });
     return path;
   }

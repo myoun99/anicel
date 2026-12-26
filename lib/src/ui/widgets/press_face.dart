@@ -257,12 +257,40 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
     }
   }
 
+  /// The shape it is pressed on, where that is not its whole box: an icon
+  /// button's — the one [stateLayer] fills, so what one sees and what one
+  /// presses cannot come apart.
+  ///
+  /// 🗣️유저 2026-12-25: 「버튼 자체를 인식 자체를 원으로」 · 「눌리는자리도
+  /// 원으로 하라고」 — every icon button's, large and small. The corners of
+  /// its box are what it stands on: a drag there scrolls that, a tap does
+  /// nothing. ↩️From 12-24 a bar gave the ground round its small buttons to
+  /// them (F-748, zoom presses swallowed on an iPad); 「씹힌다는건 렉걸려서
+  /// 동작이 매끄럽게 바로되지 않는단거지 눌리는범위 얘기가아니야. 그런건
+  /// 건들지마」.
+  ///
+  /// ⛔Not a CELL's of a column whose cells meet — a rail's button and its
+  /// plates, a swept list's switch ([AppIconButtonMetrics.isACell]): the
+  /// user was asked of the canvas's and the bars' small buttons, never of
+  /// those. ↩️They were pressed on their shape too from 069f048fab till
+  /// 12-26, and a sweep down the eyes that began between two of the circles
+  /// began nothing (관제, the broad check).
+  @protected
+  ShapeBorder? get pressedShape => null;
+
+  @override
+  bool holdsPress(Offset position) =>
+      size.contains(position) &&
+      (pressedShape?.getOuterPath(Offset.zero & size).contains(position) ??
+          true);
+
   @override
   bool hitTestSelf(Offset position) => true;
 
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    final hit = super.hitTest(result, position: position);
+    final hit =
+        holdsPress(position) && super.hitTest(result, position: position);
     // An empty tooltip shows nothing, as an [AppTooltip] holding an empty
     // message is no tooltip — and stands aside for none.
     if (hit && tooltipMessage.isNotEmpty) {

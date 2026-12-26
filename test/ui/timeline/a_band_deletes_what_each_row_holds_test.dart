@@ -493,6 +493,7 @@ void main() {
         tester,
         createDefaultProject(),
         surface: const Size(870, 610),
+        sharedPill: true,
       );
 
   // The cell a cut opens at (F-403).

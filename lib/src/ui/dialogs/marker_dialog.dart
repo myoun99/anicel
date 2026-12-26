@@ -10,6 +10,7 @@ import '../theme/ruler_marker_palette.dart';
 import '../widgets/app_window.dart';
 import '../widgets/frame_count_field.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/swatch_dot.dart';
 import 'instance_edit_dialog.dart';
 
 /// What a marker says, a ruler's and a block's alike: its words on one line
@@ -161,13 +162,7 @@ class _MarkerDialogState extends State<MarkerDialog> {
             label: markerColorName(strings, each),
             selected: _color == each,
             onTap: () => setState(() => _color = each),
-            leading: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: rulerMarkerRibbon(each),
-              ),
-              child: const SizedBox.square(dimension: _swatchSize),
-            ),
+            leading: SwatchDot(rulerMarkerRibbon(each)),
           ),
       ],
     ),
@@ -186,9 +181,6 @@ class _MarkerDialogState extends State<MarkerDialog> {
     onChanged: (count) => setState(() => _length = math.max(1, count)),
   );
 }
-
-/// The dot a colour's pill wears — the label flyout's (14).
-const double _swatchSize = 14;
 
 /// What [color] is called wherever a marker's colour is picked — the
 /// window's pills and the marker button's caret.

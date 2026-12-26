@@ -22,9 +22,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import com.myoun.gpu_engine.GpuEnginePlugin
 import com.myoun.gpu_engine.PenPoints
 import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterSurfaceView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.IOException
@@ -69,6 +71,13 @@ class MainActivity : FlutterActivity() {
     }
 
     private var osClipboard: OsClipboardWire? = null
+
+    // A stroke is seen beneath what Flutter draws, in no frame of its
+    // (card a-stroke-trails-three-times-tvpaints).
+    override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
+        super.onFlutterSurfaceViewCreated(flutterSurfaceView)
+        GpuEnginePlugin.seenThrough(flutterSurfaceView)
+    }
 
     // I-104 (user 2026-10-15: 「아이패드같은거 조작안하면 화면 꺼지는데 …
     // 안꺼지도록」; I-104-Q1, 2026-10-16: on the iPad and Android, always
@@ -334,6 +343,7 @@ class MainActivity : FlutterActivity() {
                 applicationContext,
                 flutterEngine.dartExecutor.binaryMessenger,
             )
+        ShareSheetWire(this, flutterEngine.dartExecutor.binaryMessenger)
         wearPictureCursors(flutterEngine)
         OsInput.wire(flutterEngine)
     }
@@ -549,29 +559,23 @@ class MainActivity : FlutterActivity() {
         }
         pendingPickResult = result
         pendingExportSource = sourcePath
+        // The window makes the document as its name's own type
+        // (typeOfFileNamed). H112 (the Galaxy Tab): told "any bytes" for
+        // every file, a provider takes the WHOLE name for the name - "1.png"
+        // beside a 1.png became "1.png (1)" - and greys out the real 1.png
+        // in the list, a file of another type.
+        //
+        // The project's own type is not one the system knows, and an unknown
+        // type makes some providers refuse to create at all - so a name
+        // whose extension the table lacks is made as any bytes, as every
+        // name was.
         val title = suggestedName ?: java.io.File(sourcePath).name
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = documentTypeOf(title)
+            type = typeOfFileNamed(title)
             putExtra(Intent.EXTRA_TITLE, title)
         }
         launch(intent, exportRequestCode, result)
-    }
-
-    // The type the window makes [name]'s document as: its extension's, by
-    // the system's own table. H112 (the Galaxy Tab): told "any bytes" for
-    // every file, a provider takes the WHOLE name for the name - "1.png"
-    // beside a 1.png became "1.png (1)" - and greys out the real 1.png in
-    // the list, a file of another type.
-    //
-    // The project's own type is not one the system knows, and an unknown
-    // type makes some providers refuse to create at all - so a name whose
-    // extension the table lacks is made as any bytes, as every name was.
-    private fun documentTypeOf(name: String): String {
-        val extension = name.substringAfterLast('.', "").lowercase()
-        return android.webkit.MimeTypeMap.getSingleton()
-            .getMimeTypeFromExtension(extension)
-            ?: "application/octet-stream"
     }
 
     // Moves the staged bytes onto the document the user just created, and
@@ -1130,7 +1134,7 @@ class MainActivity : FlutterActivity() {
                     if (isFolder) {
                         DocumentsContract.Document.MIME_TYPE_DIR
                     } else {
-                        documentTypeOf(name)
+                        typeOfFileNamed(name)
                     },
                     name,
                 )

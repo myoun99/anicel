@@ -248,8 +248,9 @@ void main() {
     expect(written(s, cut302).xdts.keys, isNot(contains('Camera')));
   });
 
-  // 🗣️유저 2026-12-24: 「이어지면 한 줄로」.
-  testWidgets('🎯a move that goes on through a key is called once', (
+  // 🗣️유저 2026-12-25 (「그렇게 하자」): 「시트의 카메라란이 파일로 나간
+  // 것이라 구간마다」. ↩️「이어지면 한 줄로」 (12-24).
+  testWidgets('🎯a move that goes on through a key is called again on it', (
     tester,
   ) async {
     final s = session(
@@ -260,8 +261,12 @@ void main() {
       for (final MapEntry(key: frame, value: values) in camera.entries)
         if (values.first != 'SYMBOL_HYPHEN') frame: values.first,
     };
-    expect(wordsOf(xdts['Camera']!), {2: 'PAN', 6: 'Rotate TB'});
-    expect(wordsOf(tdts['Camera']!), {2: '12', 6: '25'});
+    expect(wordsOf(xdts['Camera']!), {
+      2: 'PAN',
+      6: 'Rotate TB',
+      10: 'Rotate TB',
+    });
+    expect(wordsOf(tdts['Camera']!), {2: '12', 6: '25', 10: '25'});
     expect(
       xdts['Camera']!.keys,
       [for (var frame = 2; frame <= 14; frame += 1) frame],

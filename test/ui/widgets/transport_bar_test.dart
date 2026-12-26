@@ -583,17 +583,20 @@ void main() {
 
   group('the sound', () {
     /// What the level meter's bars stand at, left and right.
-    Object bars(WidgetTester tester) =>
-        (tester
-                    .widget<CustomPaint>(
-                      find.descendant(
-                        of: find.byType(AudioLevelMeter),
-                        matching: find.byType(CustomPaint),
-                      ),
-                    )
-                    .painter!
-                as RepaintOnProps)
-            .props;
+    (double, double) bars(WidgetTester tester) {
+      final painter =
+          tester
+                  .widget<CustomPaint>(
+                    find.descendant(
+                      of: find.byType(AudioLevelMeter),
+                      matching: find.byType(CustomPaint),
+                    ),
+                  )
+                  .painter!
+              as RepaintOnProps;
+      final (left, right, _) = painter.props as (double, double, Axis);
+      return (left, right);
+    }
 
     // 🗣️F-71-Q3 (유저 2026-11-05) 「재생 줄 소리 칸에」.
     testWidgets('the level meter stands after the bar, reads the device at '

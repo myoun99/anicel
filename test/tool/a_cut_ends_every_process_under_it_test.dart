@@ -14,6 +14,7 @@ ProcessRow row(int pid, {required int parent, int born = 1, String? name}) => (
   name: name ?? 'flutter_tester',
   bytes: 0,
   cpu: 0,
+  priority: 0,
 );
 
 /// 🚨A CUT ENDS EVERY PROCESS UNDER WHAT IT CUTS, ON EVERY OS, BY ONE WALK

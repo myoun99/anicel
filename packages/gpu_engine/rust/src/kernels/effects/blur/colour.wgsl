@@ -31,7 +31,7 @@ fn table_word(at: u32) -> u32 {
 // Whether `at` is on the paper the words from the `fours`th four on tell of.
 fn on_the_paper(fours: u32, at: vec2<i32>) -> bool {
   let paper = vec4<i32>(colour_words[fours]);
-  return all(at >= paper.xy) && all(at < paper.zw);
+  return all(at >= paper.xy) & all(at < paper.zw);
 }
 
 // What the picture casts at `at`: one colour, fallen some whole pixels from
@@ -58,7 +58,8 @@ fn law_laid(shown: vec4<u32>) -> vec4<u32> {
 }
 
 @compute @workgroup_size(8, 8)
-fn colour_run(@builtin(global_invocation_id) id: vec3<u32>) {
+fn colour_run(@builtin(global_invocation_id) here: vec3<u32>) {
+  let id = held_id(here);
   if (id.x >= held.grid_columns * TILE_SIDE || id.y >= held.grid_rows * TILE_SIDE) {
     return;
   }

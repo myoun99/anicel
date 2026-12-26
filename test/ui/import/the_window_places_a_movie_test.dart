@@ -848,7 +848,8 @@ void main() {
         expect(mediaFileName(entry.path), endsWith('.mp4'));
         expectCutFrom(entry, movie);
         final held = await tester.runAsync(
-          () => s.projectFile.mediaByteSourceFor(entry.path).read(),
+          () async =>
+              (await s.projectFile.mediaByteSourceFor(entry.path)).read(),
         );
         expect(
           decodeAudioFile(movie),

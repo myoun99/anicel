@@ -10,9 +10,9 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 /// BB-2 (R26 #9/#11): the CSP-grouped brush settings — the retired
 /// color/tip rows, and where the blend lives now that R26 #10 is gone.
 ///
-/// The blend DROPDOWN itself is no longer here. It moved to the top strip
-/// with size and opacity, so its widget tests live in
-/// `test/ui/menu/editor_top_strip_test.dart`.
+/// The strip's blend DROPDOWN has its widget tests in
+/// `test/ui/menu/editor_top_strip_test.dart`; the tool settings' row, in
+/// `what_the_bars_set_stands_in_the_tool_settings_test.dart`.
 void main() {
   // Every row shown, so a row this panel lost is gone, not merely hidden.
   final everyRow = BrushToolState.defaults.copyWith(
@@ -47,37 +47,6 @@ void main() {
     );
     expect(find.text('Round'), findsNothing);
     expect(find.text('Black'), findsNothing, reason: 'no swatch chips');
-  });
-
-  testWidgets('size, opacity and blend LEFT this panel for the strip — one '
-      'number, one place to read it (유저 확정)', (tester) async {
-    await pumpPanel(tester, state: everyRow, onChanged: (_) {});
-
-    for (final gone in [
-      'brush-tool-size-slider',
-      'brush-tool-opacity-slider',
-      'brush-tool-blend-menu-button',
-      // The pressure curves went WITH their values: a curve belongs
-      // beside the number it shapes.
-      'brush-tool-pressure-size',
-      'brush-tool-pressure-opacity',
-    ]) {
-      expect(
-        find.byKey(ValueKey<String>(gone)),
-        findsNothing,
-        reason: '$gone belongs to the top strip now',
-      );
-    }
-
-    // What stays: the settings a hand does NOT change mid-stroke.
-    expect(
-      find.byKey(const ValueKey<String>('brush-tool-flow-slider')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey<String>('brush-tool-hardness-slider')),
-      findsOneWidget,
-    );
   });
 
   test('⛔R26 #10 IS RETIRED: the blend is the BRUSH\'s, so a preset both '

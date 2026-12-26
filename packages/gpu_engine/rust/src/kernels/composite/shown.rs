@@ -192,9 +192,7 @@ fn runs_of(screens: &[&Screen], steps: &[ShowStep]) -> Option<(Vec<Of>, Vec<Draw
         let Some(shown) = screens.get(screen) else {
             return crate::fail(format!("a show lays screen {screen} of {}", screens.len()));
         };
-        if shown.canvas().is_none() {
-            return crate::fail("a screen is shown before anything is composed on it");
-        }
+        shown.shows()?;
         let (world, floor) = (shown.extent(), shown.floor());
         let row = SheetRow { screen, opacity };
         match runs.last_mut() {

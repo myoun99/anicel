@@ -59,14 +59,14 @@ void main() {
 
   /// Top of the timeline first: folder F holding C (one cel) and B (three),
   /// then A (four) with a FREE attach row A_r of its own two — and a LO
-  /// row L the 원화 label leaves off.
-  Cut film() => Cut(
+  /// row L of [lo] the 원화 label leaves off.
+  Cut film({List<String> lo = const ['1', '2']}) => Cut(
     id: cutId,
     name: '301',
     duration: 8,
     canvasSize: const CanvasSize(width: 8, height: 8),
     layers: [
-      row('l', 'L', ['1', '2'], mark: layout),
+      row('l', 'L', lo, mark: layout),
       row('a', 'A', ['1', '2', '3', '4']),
       row('ar', 'A_r', ['1', '2'], attachedTo: 'a'),
       row('b', 'B', ['1', '2', '3'], folder: 'f'),
@@ -140,12 +140,129 @@ void main() {
       expect(names(of(rows, 'a').sheets), ['1', '2', '3', '4']);
     });
 
-    test('🚨a stack that holds no picture is a row all the same — off, with '
-        'no file, and stood on like any', () {
-      final rows = board(film()).rows;
+    // 🗣️F-751 (유저 2026-12-25): 「행이 off인상태로 셀출력탭 켜면, 블록들이
+    // 비어있어서 그 행 한번 on해야 등장하는데, 등장해있게」.
+    test('🚨a stack the files hold no picture of is a row all the same — off, '
+        'its blocks the ones it has switched on, and none of them a file', () {
+      final (:rows, :plan) = board(film());
       final lo = of(rows, 'l');
-      expect(lo.sheets, isEmpty, reason: 'LO, under the 원화 label');
-      expect(lo.state, BooleanMix.off);
+      expect(lo.state, BooleanMix.off, reason: 'LO, under the 원화 label');
+      expect(names(lo.sheets), ['1', '2']);
+      expect([for (final sheet in lo.sheets) sheet.written], [false, false]);
+      expect(plan.cels, hasLength(8), reason: 'A 4 · B 3 · C 1');
+      expect(plan.sheets.where((sheet) => sheet.row.id.value == 'l'), isEmpty);
+
+      final put = exportRowSwitched(
+        ExportProjectOverrides().withCelsDelta(
+          cutId,
+          exportRowPutIn(
+            ExportCelsCutDelta(),
+            lo,
+            rules: resolveExportCelsSelection(cut: film(), spec: celsAlone),
+            off: false,
+          ),
+        ),
+        lo.sheets,
+        on: true,
+      );
+      expect(put.deltaFor(cutId)?.layerOverrides, {const LayerId('l'): true});
+      expect(put.deltaFor(cutId)?.offRows, isEmpty);
+      final on = of(board(film(), delta: put.deltaFor(cutId)).rows, 'l');
+      expect(on.state, BooleanMix.on);
+      expect(names(on.sheets), names(lo.sheets), reason: 'the same blocks');
+      expect(
+        [for (final sheet in on.sheets) sheet.fileName],
+        [for (final sheet in lo.sheets) sheet.fileName],
+      );
+    });
+
+    test('🚨a file is named as if a row left out had none: its name is no '
+        'one\'s till the row is on', () {
+      Cut two({required LayerMark under}) => Cut(
+        id: cutId,
+        name: '301',
+        duration: 8,
+        canvasSize: const CanvasSize(width: 8, height: 8),
+        layers: [
+          row('l', 'A', ['1'], mark: under),
+          row('a', 'A', ['1']),
+          createCameraLayer(cutId: cutId),
+        ],
+      );
+      expect(
+        board(two(under: key)).plan.writtenFileNames,
+        ['A1.png', 'A1_2.png'],
+        reason: '⛔premise: two of one name are told apart',
+      );
+      final (:rows, :plan) = board(two(under: layout));
+      expect(plan.writtenFileNames, ['A1.png']);
+      expect(of(rows, 'l').sheets.single.fileName, 'A1.png');
+      // Another cut shown and this one again: read once more.
+      expect(plan.leftOutOf(cutId).single.fileName, 'A1.png');
+      expect(plan.leftOutOf(const CutId('other')), isEmpty);
+    });
+
+    test('🚨a block turned on in a row left out comes on alone, the row with '
+        'it — as in any row that is off', () {
+      final cut = film();
+      final lo = of(board(cut).rows, 'l');
+      final alone = exportFileSwitched(
+        ExportProjectOverrides().withCelsDelta(
+          cutId,
+          exportRowPutIn(
+            ExportCelsCutDelta(),
+            lo,
+            rules: resolveExportCelsSelection(cut: cut, spec: celsAlone),
+            off: true,
+          ),
+        ),
+        lo.sheets,
+        lo.sheets.last,
+        off: false,
+      );
+      final delta = alone.deltaFor(cutId)!;
+      expect(delta.offRows, isEmpty);
+      expect(delta.skippedCels, {ref('l', '1')});
+      final now = of(board(cut, delta: delta).rows, 'l');
+      expect([for (final sheet in now.sheets) sheet.written], [false, true]);
+    });
+
+    test('a row put in is the rules\' own where they have its base — taken '
+        'out by hand, it is given back to them — and one the files hold is '
+        'put in nowhere', () {
+      final cut = film();
+      final rules = resolveExportCelsSelection(cut: cut, spec: celsAlone);
+      final out = ExportCelsCutDelta().withLayerOverride(
+        const LayerId('b'),
+        false,
+      );
+      final rows = board(cut, delta: out).rows;
+      expect(of(rows, 'b').leftOut, isTrue, reason: '⛔premise');
+      ExportCelsCutDelta put(ExportCelsBoardRow row) =>
+          exportRowPutIn(out, row, rules: rules, off: false);
+      expect(put(of(rows, 'b')).layerOverrides, isEmpty);
+      expect(put(of(rows, 'a')), out);
+
+      // One that holds a rider's drawings alone, none of them a file: there
+      // is nothing to switch on but its base.
+      final ExportCelSheet(cut: listed, :row, :frame, :look) =
+          of(rows, 'a').sheets.first as ExportCelSheet;
+      final refused = ExportCelsLayerRow(
+        layer: (of(rows, 'b') as ExportCelsLayerRow).layer,
+        state: BooleanMix.off,
+        sheets: [
+          ExportCelSheet(
+            cut: listed,
+            row: row,
+            frame: frame,
+            celName: '1',
+            word: '1',
+            refused: ExportCelRefusal.noPicture,
+            look: look,
+          ),
+        ],
+      );
+      expect(put(refused).layerOverrides, isEmpty);
     });
 
     // 🗣️F-614 (유저 2026-11-19): 「색라벨 lo했을때 라벨없음행이 마지막
@@ -173,7 +290,11 @@ void main() {
       const lo = CelsExportSpec(kinds: {ExportCelKind.cel}, label: layout);
       final underLo = board(cut, spec: lo).rows;
       expect(ids(underLo), unorderedEquals(['l', 'a', 'm']));
-      expect(of(underLo, 'a').sheets, isEmpty, reason: 'another label: off');
+      expect(
+        of(underLo, 'a').state,
+        BooleanMix.off,
+        reason: 'another label: off',
+      );
       expect(names(of(underLo, 'm').sheets), ['1'], reason: 'M_r is LO');
 
       final handed = board(
@@ -452,7 +573,7 @@ void main() {
       const lo = CelsExportSpec(kinds: {ExportCelKind.cel}, label: layout);
       final rows = board(film(), spec: lo).rows;
       expect(ids(rows).first, 'c', reason: '⛔전제: C is first');
-      expect(of(rows, 'c').sheets, isEmpty, reason: '⛔전제: none under LO');
+      expect(of(rows, 'c').leftOut, isTrue, reason: '⛔전제: none under LO');
       expect(const ExportCelsStanding().rowIn(rows)?.idValue, 'l');
 
       const nothing = CelsExportSpec(
@@ -461,7 +582,7 @@ void main() {
         attach: false,
       );
       final bare = board(film(), spec: nothing).rows;
-      expect(bare.every((row) => row.sheets.isEmpty), isTrue, reason: '⛔전제');
+      expect(bare.every((row) => row.leftOut), isTrue, reason: '⛔전제');
       expect(const ExportCelsStanding().rowIn(bare)?.idValue, 'c');
     });
 
@@ -469,7 +590,7 @@ void main() {
     // 불가능한데, 서있을수는 있게하고」.
     test('a row with no file is stood on — nothing is shown, and the place '
         'is kept for the next row', () {
-      final rows = board(film()).rows;
+      final rows = board(film(lo: const [])).rows;
       final third = const ExportCelsStanding()
           .standingOn('a', rows)
           .stepped(2, rows);
@@ -489,7 +610,7 @@ void main() {
     // keys, and a flip across the rows, stand on the rail's next row.
     test('a row step stands on the row above or below at the place '
         'remembered, and stops at the list\'s ends', () {
-      final rows = board(film()).rows;
+      final rows = board(film(lo: const [])).rows;
       expect(ids(rows), ['c', 'b', 'a', 'l'], reason: '⛔전제');
       final third = const ExportCelsStanding()
           .standingOn('a', rows)
@@ -509,7 +630,7 @@ void main() {
 
     test('the flip reads a row a row and a drawing a run: a step onto '
         'another picture is another landing, one onto none is none', () {
-      final rows = board(film()).rows;
+      final rows = board(film(lo: const [])).rows;
       final onA = const ExportCelsStanding().standingOn('a', rows);
       String? landing(ExportCelsStanding standing) =>
           exportCelsFlipSnapshot(rows, standing).contentKey;

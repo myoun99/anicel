@@ -61,7 +61,12 @@ class _WorkspaceLayoutPersistence {
   /// every field the reset puts back is one the save writes.
   bool layoutResetChanges() => jsonEncode(_layoutPayload()) != _factoryPayload;
 
-  Timer? _layoutSaveTimer;
+  /// The layout saved once a burst of changes — a drag's, a splitter's — is
+  /// over: persistence must never block or crash the editor.
+  late final _layoutSave = SettingsSavedAtRest(
+    const Duration(milliseconds: 800),
+    () async => _layoutStore?.save(_layoutPayload()),
+  );
 
   /// 워크스페이스 초기화: EVERYTHING the workspace remembers, back to the
   /// factory arrangement (the debounced save persists the reset like any
@@ -94,7 +99,8 @@ class _WorkspaceLayoutPersistence {
         _state._foldedDocks = {};
         _state._regionOnTop = false;
         _state._colorView.value = ColorPickerView.wheel;
-        _state._brushValuesOnStrip.value = false;
+        _state._brushBar.stand(place: BrushBarPlace.home, shown: true);
+        _state._sharedPillOpen.value = false;
         _state._railToolsOnly.value = false;
       });
       _state._layout.restore(docks: _EditorWorkspaceState._defaultDocks());
@@ -144,8 +150,8 @@ class _WorkspaceLayoutPersistence {
       _state._colorView.value =
           ColorPickerView.values.asNameMap()[payload['colorView']] ??
           ColorPickerView.wheel;
-      _state._brushValuesOnStrip.value =
-          payload['brushValuesOnStrip'] == true;
+      _restoreBrushBar(payload);
+      _state._sharedPillOpen.value = payload[_sharedPillOpenKey] == true;
       _state._railToolsOnly.value = payload['railToolsOnly'] == true;
       final savedInset = payload['bottomInset'];
       if (savedInset is num && savedInset.isFinite && savedInset >= 0) {
@@ -171,6 +177,22 @@ class _WorkspaceLayoutPersistence {
     _state._brushDetailAt.value = _restoredPoint(payload[_brushDetailAtKey]);
     return true;
   }
+
+  /// The layout file's key for the shared pill standing open over the canvas
+  /// ([SharedPillScope]).
+  static const _sharedPillOpenKey = 'sharedPillOpen';
+
+  void _restoreBrushBar(Map<String, Object?> payload) =>
+      _state._brushBar.stand(
+        place:
+            BrushBarPlace.fromJson(payload['brushBar']) ??
+            // What 1.0.0 wrote, and what followed it until the bar moved
+            // (2026-12-24): the strip's end, or the left edge.
+            (payload['brushValuesOnStrip'] == true
+                ? const BrushBarPlace.strip()
+                : BrushBarPlace.home),
+        shown: payload['brushBarHidden'] != true,
+      );
 
   /// The layout file's key for the rails' folded groups — the region's fold
   /// has had its own since before a rail's group folded
@@ -261,21 +283,15 @@ class _WorkspaceLayoutPersistence {
     }
   }
 
-  /// Debounced fire-and-forget save: layout changes come in bursts (drags,
-  /// splitter moves) and persistence must never block or crash the editor.
+  /// A change of what the layout file keeps, where there is one.
+  ///
+  /// 🪦Chained its writes here once — two in flight interleaved into a file
+  /// no restore could read (V rows' splitter test, 2026-09-26). Every
+  /// settings file's writes keep their order now ([saveVersionedSettings]).
   void scheduleLayoutSave() {
-    final store = _layoutStore;
-    if (store == null) {
-      return;
+    if (_layoutStore != null) {
+      _layoutSave.changed();
     }
-    _layoutSaveTimer?.cancel();
-    // 🪦Chained its writes here once — two in flight interleaved into a
-    // file no restore could read (V rows' splitter test, 2026-09-26). Every
-    // settings file's writes keep their order now ([saveVersionedSettings]).
-    _layoutSaveTimer = Timer(
-      const Duration(milliseconds: 800),
-      () => unawaited(store.save(_layoutPayload())),
-    );
   }
 
   /// Everything the layout file keeps, as it stands now.
@@ -287,9 +303,12 @@ class _WorkspaceLayoutPersistence {
     // Closed panels stay closed across restarts (restore only
     // returns tabs missing WITHOUT this marker to their docks —
     // i.e. panels added by an update).
+    // ⛔By their ids alone: a tab made to be asked whether it shows looks
+    // its measures up the tree, and the layout is saved as the workspace
+    // goes, when there is no tree to look up.
     'hiddenTabs': [
-      for (final entry in _state._panelMenuEntries())
-        if (!entry.visible) entry.tabId,
+      for (final tabId in _EditorWorkspaceState._knownTabIds())
+        if (_state._layout.locateTab(tabId) == null) tabId,
     ],
     // A rail the user never dragged stays ABSENT rather than
     // saving its current natural size — otherwise a later
@@ -325,7 +344,9 @@ class _WorkspaceLayoutPersistence {
     ]..sort(),
     'regionOnTop': _state._regionOnTop,
     'colorView': _state._colorView.value.name,
-    'brushValuesOnStrip': _state._brushValuesOnStrip.value,
+    'brushBar': _state._brushBar.place.toJson(),
+    'brushBarHidden': !_state._brushBar.shown,
+    _sharedPillOpenKey: _state._sharedPillOpen.value,
     'railToolsOnly': _state._railToolsOnly.value,
     'brushPresetView': _state._brushPresetView.value.toJson(),
     // Absent until the window has been moved, by the rail extents' rule.

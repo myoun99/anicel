@@ -52,7 +52,8 @@ final List<String> travellingSettingsEntries = List.unmodifiable([
 String settingsRoomPath(String entry) =>
     testRedirectedAppSettingsPath(entry, sandbox: 'settings_room');
 
-/// The settings file of [entries] as they stand in the room, [at] each
+/// The settings file of [entries] as they stand in the room — every setting
+/// changed so far in it ([settingsFilesLanded]) —, [at] each
 /// entry's place ([settingsRoomPath]): an entry that is a `.json` file its
 /// document, and one that is a folder each of its files — a `.json` its
 /// document, any other its bytes — under `<entry>/<name>`.
@@ -69,6 +70,7 @@ Future<String> settingsFileOfTheRoom(
   Iterable<String> entries, {
   String Function(String entry) at = settingsRoomPath,
 }) async {
+  await settingsFilesLanded();
   final documents = <String, Map<String, dynamic>>{};
   final files = <String, Uint8List>{};
   final atDefaults = <String>{};

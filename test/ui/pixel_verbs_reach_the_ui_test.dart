@@ -28,6 +28,7 @@ import '../helpers/a_move_lands.dart';
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/app_shortcuts.dart';
 import '../helpers/number_pad_keyboard.dart';
+import '../helpers/shared_pill.dart';
 import '../helpers/wait_window.dart'
     show expectOneBar, watchTheBar, windowBehind, windowBehindTheTap;
 
@@ -87,6 +88,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: projectWithEarlyCels())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;

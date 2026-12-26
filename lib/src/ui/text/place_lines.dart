@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart' show IterableExtension;
 
+import '../../models/brush_frame_key.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
@@ -85,8 +86,12 @@ String celPlaceLine(CelPlace place, {required FramePlaceLabel framePlace}) {
         if (celName.isNotEmpty) celName,
         if (blockStarts.isNotEmpty) blockStarts.map(framePlace).join(', '),
       ].join(' · '),
-    ConteRowInkPlace(:final owner, :final celName) =>
-      '${strings.panelConte} · ${ownerLine(owner)} · $celName',
+    ConteRowInkPlace(:final owner, :final celName, :final blockStart) => [
+      strings.panelConte,
+      ownerLine(owner),
+      if (celName.isNotEmpty) celName,
+      framePlace(blockStart),
+    ].join(' · '),
     EnvelopeInkPlace(:final owner) =>
       '${strings.panelEnvelope} · ${ownerLine(owner)}',
     TimesheetInkPlace(:final owner) =>
@@ -97,10 +102,38 @@ String celPlaceLine(CelPlace place, {required FramePlaceLabel framePlace}) {
   };
 }
 
+/// Each of [cels] as [celPlaceLine] names it, in the order a person meets
+/// them in [project] ([celPlacesByKey]) — ONE name for a picture wherever it
+/// is told of: by the window that asks of one that would not read, and by
+/// the notices of what a save or an export went without.
+Map<BrushFrameKey, String> celPlaceLines(
+  Project project,
+  Iterable<BrushFrameKey> cels, {
+  required FramePlaceLabel framePlace,
+}) => {
+  for (final (cel, place) in celPlacesByKey(project, cels))
+    cel: celPlaceLine(place, framePlace: framePlace),
+};
+
 /// How a list writes a frame's place on its row — the app's one notation,
 /// which follows the seconds display: the session's
 /// (`ProjectAccess.framePlaceLabel`).
 typedef FramePlaceLabel = String Function(int frameIndex);
+
+/// [of] — a cut's written name, a file's — and the frames of it from [from]
+/// to [to] where it has any: what the graphics device refused
+/// (`RefusedPlace`).
+String refusedPlaceLine(
+  String of, {
+  required int? from,
+  required int? to,
+  required FramePlaceLabel framePlace,
+}) => switch ((from, to)) {
+  (final from?, final to?) when from != to =>
+    '$of · ${framePlace(from)}–${framePlace(to)}',
+  (final from?, _) => '$of · ${framePlace(from)}',
+  _ => of,
+};
 
 /// [layerId]'s drawings [frameIds], each as [celPlaceLine] names it, in the
 /// order given — none for a row [project] does not hold, or for a drawing

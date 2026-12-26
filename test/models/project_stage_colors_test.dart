@@ -1,3 +1,4 @@
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/project.dart';
@@ -52,13 +53,12 @@ void main() {
     expect(back.pasteboardNone, isTrue, reason: 'each plane answers alone');
   });
 
-  test('the default stage floor is ONE colour written in three places, and '
+  test('the default stage floor is ONE colour written in two places, and '
       'drift between them is a silent bug', () {
-    // Three constants say the same number and none of them can import the
-    // others' home: the models layer may not reach the theme, and the app's
-    // workspace colours are app state rather than project data. Their
-    // comments each say "must stay in step" — this is the only thing that
-    // can actually hold them there.
+    // Two constants say the same number and neither can import the other's
+    // home: the app's workspace colours are app state rather than project
+    // data. Their comments each say "must stay in step" — this is the only
+    // thing that can actually hold them there.
     //
     // What drift costs: a project OMITS `pasteboardArgb` from its JSON when
     // it equals the default, so an app default that disagreed with the
@@ -74,10 +74,18 @@ void main() {
       defaultProjectPasteboardArgb,
       reason: '유저, R3 #4: the two planes are one field out of the box',
     );
+  });
+
+  // 유저, R4 #2: 「완전블랙이면 페이스트보드에 그려도 안보여서」 — and darker
+  // than the app round it. ↩️It was the app's own floor too, by the number:
+  // a stage keeps the colour its setting says, whatever the app wears
+  // (F-598, 「모드 바꾼다고 안바뀌도록」), and the dark theme's floor has gone
+  // darker since (F-750).
+  test('the default stage floor is not black, and is darker than the dark '
+      'panels', () {
     expect(
-      defaultProjectBackdropArgb,
-      AppColors.backdrop.toARGB32(),
-      reason: '유저, R4 #2: the stage floor IS the app floor, not black',
+      const Color(defaultProjectBackdropArgb).computeLuminance(),
+      inExclusiveRange(0, AppPalette.dark.surface.computeLuminance()),
     );
   });
 

@@ -389,8 +389,10 @@ void main() {
     /// picker. Marker bytes, so a test can tell "the writer's archive was
     /// offered" apart from any placeholder.
     const stagedMarker = [7, 7, 7, 7, 7, 7, 7, 7];
-    Future<void> fakeStage(String path) async =>
-        File(path).writeAsBytesSync(stagedMarker, flush: true);
+    Future<bool> fakeStage(String path) async {
+      File(path).writeAsBytesSync(stagedMarker, flush: true);
+      return true;
+    }
 
     Future<ProjectPick?> runSave(
       WidgetTester tester,

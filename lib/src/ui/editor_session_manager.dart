@@ -1802,6 +1802,8 @@ class EditorSessionManager extends ChangeNotifier
   /// one names them and reads them again (card an-edit-can-start-from-an-
   /// empty-cel-when-its-room-file-misses-a-read-Q3).
   late final UnreadPictures unreadPictures = UnreadPicturesOf(
+    project: repository.requireProject,
+    framePlaceLabel: framePlaceLabel,
     cutById: cutById,
     caches: renderCaches,
     pixelEditing: pixelEditing,
@@ -2425,8 +2427,7 @@ class EditorSessionManager extends ChangeNotifier
       (_injectedAudioConformStore ??
             AudioConformStore(
               resolveConformPath: projectFile.conformPathFor,
-              resolveByteSource: projectFile.mediaByteSourceFor,
-              resolveCarriedConform: projectFile.carriedConformFor,
+              resolveBytes: projectFile.soundBytesFor,
               resolveCarry: projectFile.mediaCarryFor,
               resolveProjectSampleRate: () =>
                   repository.requireProject().audioSampleRate,
@@ -4097,7 +4098,9 @@ class EditorSessionManager extends ChangeNotifier
   /// rows' seats there too ([Standing.followConteSeats], F-322), and whatever
   /// holds a position follows it told apart ([Standing.followPositions]);
   /// then the cut stood in and the rail's row are told
-  /// ([Standing.followStoodCut], [Standing.followRailRow]).
+  /// ([Standing.followStoodCut], [Standing.followRailRow]). And the pictures
+  /// of a cut the project holds no more go ([FramePictures
+  /// .letGoOfGoneCuts]).
   void _followTheAnnouncement() {
     rowSelectionVerbs.followConteSeats();
     standing.followConteSeats();
@@ -4105,6 +4108,7 @@ class EditorSessionManager extends ChangeNotifier
     standing.followPositions();
     standing.followStoodCut();
     standing.followRailRow();
+    playbackRig.framePictures.letGoOfGoneCuts(repository.requireProject());
   }
 
   // --- Run-edge NEW FRAMES drag (UI-R8 [+] handle) --------------------------

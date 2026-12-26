@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../core/on_a_worker.dart';
+import '../../native/app_file.dart';
 import 'same_file.dart';
 
 /// The project file, held OPEN for as long as the session reads from it.
@@ -55,7 +57,7 @@ class OpenProjectFile {
   static final OpenProjectFile instance = OpenProjectFile._();
 
   /// The held descriptors, by the path each was first held under.
-  final Map<String, RandomAccessFile> _handles = {};
+  final Map<String, AppFile> _handles = {};
 
   /// How many times a read had to open the file.
   ///
@@ -65,6 +67,9 @@ class OpenProjectFile {
   /// tell. A test that only checked the bytes would pass with the whole
   /// thing deleted.
   static int debugOpens = 0;
+
+  /// How many times a held file was held once more ([again]).
+  static int debugHeldAgain = 0;
 
   /// [length] bytes of [path] from [offset], through a handle kept for next
   /// time.
@@ -97,12 +102,28 @@ class OpenProjectFile {
   }
 
   static Uint8List _readThrough(
-    RandomAccessFile handle,
+    AppFile handle,
     int offset,
     int length,
-  ) {
-    handle.setPositionSync(offset);
-    return handle.readSync(length);
+  ) => handle.readAtSync(offset, length);
+
+  /// [path]'s file as it is held, held once more for a worker to read
+  /// through while this one goes on reading ([AppFile.readAtSync]) — the
+  /// asker's to close. Null where none is held.
+  ///
+  /// 🚨BY THE FILE, NOT BY ITS NAME (저장 2026-12-25, card
+  /// the-app-halts-for-two-seconds-just-after-the-pen-is-down): outside
+  /// Windows a sync client may have put another file under the name, and
+  /// what a worker opened by it would be read as this one's, wrong and with
+  /// no refusal.
+  AppFile? again(String path) {
+    try {
+      debugHeldAgain += 1;
+      return _handles[_heldAs(path)]?.again();
+    } on FileSystemException {
+      // A held file that answers nothing any more: [readAt]'s to mend.
+      return null;
+    }
   }
 
   /// The key [path] is held under, whatever spelling it arrives in.
@@ -115,13 +136,13 @@ class OpenProjectFile {
     return null;
   }
 
-  RandomAccessFile _handleFor(String path) {
+  AppFile _handleFor(String path) {
     final held = _heldAs(path);
     if (held != null) {
       return _handles[held]!;
     }
     debugOpens += 1;
-    final opened = File(path).openSync();
+    final opened = AppFile.openSync(path);
     _handles[path] = opened;
     return opened;
   }
@@ -133,6 +154,7 @@ class OpenProjectFile {
   /// and the protection would be off during exactly the window a save
   /// takes — and, with a project per tab, off for every OTHER tab's file.
   void releaseFor(String path) {
+    _beingOpened.removeWhere((opening) => namesTheSameFile(opening, path));
     final held = _heldAs(path);
     if (held != null) {
       _close(_handles.remove(held)!);
@@ -159,6 +181,48 @@ class OpenProjectFile {
     }
   }
 
+  /// [hold], with this thread waiting for no disk: a worker opens it — how a
+  /// save takes the file it has just written.
+  ///
+  /// 🚨card a-save-asks-the-drive-on-the-screens-thread-as-it-begins (유저
+  /// 2026-12-24's halts, two of the seven): a cloud drive's app holds every
+  /// read of a file it is taking up, 3–5 s at a time, and a save opened and
+  /// read its file on the thread that draws.
+  ///
+  /// ⚠️Let go of before the worker answers ([releaseFor]), it is not held:
+  /// what let go was about to have it replaced, and a handle that came
+  /// after would stand in its way. Opened by a read meanwhile, that one
+  /// stays.
+  Future<void> holdApart(String path) async {
+    if (_heldAs(path) != null) {
+      return;
+    }
+    _beingOpened.add(path);
+    final given = await onAWorker(_openedApart(path));
+    final wanted = _beingOpened.remove(path);
+    if (given == null) {
+      return; // Nothing at [path] to hold.
+    }
+    final opened = AppFile.handedOver(given);
+    if (!wanted || _heldAs(path) != null) {
+      _close(opened);
+      return;
+    }
+    debugOpens += 1;
+    _handles[path] = opened;
+  }
+
+  /// What a worker is opening for [holdApart] and nobody has let go of.
+  final Set<String> _beingOpened = {};
+
+  static AppFileElsewhere? Function() _openedApart(String path) => () {
+    try {
+      return AppFile.openSync(path).handOver();
+    } on FileSystemException {
+      return null;
+    }
+  };
+
   /// Whether [path] is held and has lost its NAME — deleted or moved by
   /// someone else while our descriptor still reads it. POSIX only: Windows
   /// refuses both while we hold the file (the table above).
@@ -179,7 +243,7 @@ class OpenProjectFile {
   ///
   /// ⚠️Synchronous and chunked, on purpose. [readAt] shares this descriptor
   /// and is synchronous, and an async read left pending on it would make
-  /// every cel read meanwhile throw. A one-megabyte buffer keeps the copy's
+  /// every cel read meanwhile throw. A megabyte at a time keeps the copy's
   /// memory flat whatever the project weighs.
   String? copyOut(String path, String destination) {
     final held = _heldAs(path);
@@ -188,18 +252,18 @@ class OpenProjectFile {
     }
     final open = _handles[held]!;
     final part = '$destination.part';
-    RandomAccessFile? out;
+    AppFile? out;
     try {
       File(destination).parent.createSync(recursive: true);
-      out = File(part).openSync(mode: FileMode.write);
-      final buffer = Uint8List(1 << 20);
-      open.setPositionSync(0);
+      out = AppFile.openSync(part, mode: FileMode.write);
+      var at = 0;
       while (true) {
-        final read = open.readIntoSync(buffer);
-        if (read == 0) {
+        final read = open.readAtSync(at, 1 << 20);
+        if (read.isEmpty) {
           break;
         }
-        out.writeFromSync(buffer, 0, read);
+        out.writeFromSync(read);
+        at += read.length;
       }
       out.closeSync();
       out = null;
@@ -232,10 +296,10 @@ class OpenProjectFile {
   void debugHoldAs(String actual, String reported) {
     releaseFor(reported);
     debugOpens += 1;
-    _handles[reported] = File(actual).openSync();
+    _handles[reported] = AppFile.openSync(actual);
   }
 
-  static void _close(RandomAccessFile open) {
+  static void _close(AppFile open) {
     try {
       open.closeSync();
     } on Object {
@@ -264,6 +328,7 @@ class OpenProjectFile {
   static void debugResetForTests() {
     instance.releaseAll();
     debugOpens = 0;
+    debugHeldAgain = 0;
   }
 
   /// Closes [path]'s held descriptor while KEEPING it as the held one — the

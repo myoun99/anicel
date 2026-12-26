@@ -54,6 +54,16 @@ class ImportWarning {
     {'place': place},
   );
 
+  /// The frames of an export at [place] that went out without what they
+  /// show, or a file at [place] that was not written — the person chose so
+  /// where the graphics card refused to draw it (card a-tall-wave-warp-is-
+  /// refused-by-the-engine-and-blanks-the-canvas), as [celLeftOutUnread]'s.
+  factory ImportWarning.frameLeftOutRefused(String place) => ImportWarning(
+    'frameLeftOutRefused',
+    '{place}: left out — the graphics card could not draw it',
+    {'place': place},
+  );
+
   /// What a table answers, without its `importWarning.` prefix.
   final String key;
 

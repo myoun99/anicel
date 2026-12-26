@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, visibleForTesting;
 import 'package:flutter/material.dart';
 
+import '../../native/app_file.dart';
 import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
@@ -1894,7 +1895,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// What the file at [path] holds as text — none where it does not read.
   static String _textOf(String path) {
     try {
-      return File(path).readAsStringSync();
+      return AppFile.readAsStringSync(path);
     } on Object {
       return '';
     }

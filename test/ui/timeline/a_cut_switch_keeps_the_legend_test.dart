@@ -344,7 +344,6 @@ Widget _panel(
       onToggleLayerTimesheet: (_) {},
       onLayerMarkSelected: (_, _) {},
       orientation: orientation,
-      onOrientationChanged: (_) {},
       legendHand: legendHand,
       legend: LayerLegendCallbacks(
         onShowAllLayers: () {},

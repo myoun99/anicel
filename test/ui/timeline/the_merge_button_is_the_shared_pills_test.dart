@@ -16,6 +16,7 @@ import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import '../../helpers/an_empty_drawing_row.dart';
 import '../../helpers/app_shortcuts.dart';
 import '../../helpers/home_page_probes.dart';
+import '../../helpers/shared_pill.dart';
 import '../../helpers/wait_window.dart';
 
 /// 🗣️I-78 (유저 2026-10-06): 「병합버튼 … 공용알약에 두는걸 생각중」 — 병합 is
@@ -67,6 +68,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     await useAnicelKeys(tester);
     appShortcuts(tester).setActivators(EditorActionIds.editMerge, const [
       SingleActivator(key),

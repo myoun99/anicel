@@ -671,7 +671,7 @@ void main() {
     final session = await pumpEditor(tester);
     // The row as the button's list would open it now.
     bool lit() => flyoutRowsOf(
-      tester.widget<PillNameCell>(frameList).entriesBuilder(),
+      tester.widget<PillNameCell>(frameList).entriesBuilder!(),
     ).singleWhere((row) => row.keyValue == 'mark-every-button').enabled;
 
     // Each a block's head, where the ● is dark either way.

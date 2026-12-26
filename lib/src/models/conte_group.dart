@@ -4,6 +4,7 @@ import 'layer.dart';
 import 'layer_folder.dart' show attachGroupBaseOf;
 import 'layer_id.dart';
 import 'layer_kind.dart';
+import 'storyboard_coverage.dart';
 
 /// A CUT'S CONTE GROUP, AND THE SEATS IN IT (I-73).
 ///
@@ -77,6 +78,24 @@ Layer? storyboardLayerForCut(Cut cut) {
   }
   return null;
 }
+
+/// [cut]'s PANELS under the coverage rule ([storyboardCoverageCells]), in its
+/// conte's frames — one over the whole cut where it holds no conte.
+///
+/// ONE READING PER CUT, as its group is ([conteGroupOf]): the conte sheet,
+/// the conte row's edges, the words row and the cut blocks each ask it of
+/// every cut of a film, at every write.
+List<StoryboardCoverageCell> contePanelsOf(Cut cut) =>
+    _contePanels[cut] ??= frozenList(
+      storyboardCoverageCells(
+        timeline: storyboardLayerForCut(cut)?.timeline,
+        cutDuration: cut.duration,
+      ),
+    );
+
+final Expando<List<StoryboardCoverageCell>> _contePanels = Expando(
+  'conte panels',
+);
 
 /// Whether [cut] holds a conte: a base ([storyboardLayerForCut]) with a
 /// panel on it ([rowHoldsABlock]).

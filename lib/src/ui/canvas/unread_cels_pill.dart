@@ -7,14 +7,14 @@ import '../../models/canvas_size.dart';
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../dialogs/unread_cel_window.dart';
 import '../editor_session_manager.dart';
-import '../input/control_press_claim.dart';
 import '../told_outside_the_build.dart';
 import '../text/app_strings.dart';
-import '../widgets/app_icon_button.dart';
-import 'canvas_capsule.dart';
+import 'canvas_warning_pill.dart';
 
-/// The warning the canvas wears while a cel of the frame it stands on
-/// could not be read ([LayerStack.celsThatCannotBeReadAt] — the cels whose
+/// The warnings the canvas wears of the pictures of the frame it stands on:
+/// one of those that read and are not what was saved
+/// ([LayerStack.celsNotAsSavedAt], [_CelsNotAsSavedPill]), and one while a
+/// cel could not be read ([LayerStack.celsThatCannotBeReadAt] — the cels whose
 /// blocks go red), on the pill of such pictures ([UnreadPicturesPill]). It
 /// goes by itself once they read — the app reads them again meanwhile
 /// (`UnreadCelsReadAgain`).
@@ -63,6 +63,7 @@ class _UnreadCelsPillState extends State<UnreadCelsPill> {
     pill.turned,
     pill.session.layerStack.celTintRevision,
     pill.session.renderCaches.brushFrameStore.refusedThisMomentMoved,
+    pill.session.renderCaches.brushFrameStore.notAsSavedMoved,
   ]);
 
   @override
@@ -97,25 +98,82 @@ class _UnreadCelsPillState extends State<UnreadCelsPill> {
 
   @override
   Widget build(BuildContext context) {
-    final cels = session.layerStack.celsThatCannotBeReadAt(
-      session.currentFrameIndex,
-    );
+    final at = session.currentFrameIndex;
+    final cels = session.layerStack.celsThatCannotBeReadAt(at);
     final store = session.renderCaches.brushFrameStore;
-    return UnreadPicturesPill(
-      session: session,
-      cels: cels,
-      misses: () => [
-        for (final cel in cels)
-          if (store.holdsAt(cel, widget.canvasSize)) store.unreadNow(cel),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        UnreadPicturesPill(
+          session: session,
+          cels: cels,
+          misses: () => [
+            for (final cel in cels)
+              if (store.holdsAt(cel, widget.canvasSize)) store.unreadNow(cel),
+          ],
+        ),
+        _CelsNotAsSavedPill(
+          session: session,
+          cels: session.layerStack.celsNotAsSavedAt(at),
+        ),
       ],
     );
   }
 }
 
-/// 「읽지 못한 그림 n」 of [cels] on a pill of the canvas's ([CanvasBarPill],
-/// the transform box's look) — nothing while there are none; pressed, the
+/// 「데이터가 바뀐 그림 n」 of [cels] on the canvas's warning pill — nothing
+/// while there are none; pressed, the window that says what they are and
+/// asks what is to be made of them ([askOfCelsNotAsSaved]).
+///
+/// 🗣️a-torn-picture-in-the-project-file-stops-every-save-Q1 (유저
+/// 2026-12-25): 「보여 주고 알린다」 — the picture is on the canvas as it
+/// reads, and stays told till a person says.
+class _CelsNotAsSavedPill extends StatelessWidget {
+  const _CelsNotAsSavedPill({required this.session, required this.cels});
+
+  final EditorSessionManager session;
+  final List<BrushFrameKey> cels;
+
+  @override
+  Widget build(BuildContext context) {
+    if (cels.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return CanvasWarningPill(
+      name: 'changed-cels-pill',
+      words: AppText.strings.changedCelsOnTheCanvasTemplate.replaceAll(
+        '{count}',
+        '${cels.length}',
+      ),
+      onOpen: () => _ask(context),
+    );
+  }
+
+  void _ask(BuildContext context) {
+    // The canvas this stands on made it as it was built.
+    final coordinator = session.pixelEditing.coordinator;
+    if (coordinator == null) {
+      return;
+    }
+    unawaited(
+      askOfCelsNotAsSaved(
+        context,
+        cels: CelsNotAsSaved(
+          coordinator,
+          cels,
+          cacheInvalidationSink: session.renderCaches.cacheInvalidationHub,
+          history: session.historyManager,
+        ),
+        what: [...session.unreadPictures.namesOf(cels).values],
+      ),
+    );
+  }
+}
+
+/// 「읽지 못한 그림 n」 of [cels] on the canvas's warning pill
+/// ([CanvasWarningPill]) — nothing while there are none; pressed, the
 /// window of such pictures lists them, named as it names them
-/// ([UnreadPictures.nameOf]), and says why.
+/// ([UnreadPictures.namesOf]), and says why.
 ///
 /// ONE for the canvas ([UnreadCelsPill]) and the export window's preview
 /// (`ExportPreviewPanel`): the preview of a frame whose picture would not
@@ -141,37 +199,14 @@ class UnreadPicturesPill extends StatelessWidget {
     if (cels.isEmpty) {
       return const SizedBox.shrink();
     }
-    void open() => _listThem(context);
     final words = AppText.strings.unreadCelsOnTheCanvasTemplate.replaceAll(
       '{count}',
       '${cels.length}',
     );
-    // A press on its rim is the pill's too, as the verbs' pills have it
-    // (`CanvasTargetPill`).
-    return ControlPressClaim(
-      onPressed: null,
-      child: CanvasBarPill(
-        keyValue: 'unread-cels-pill',
-        children: [
-          AppIconButton(
-            keyValue: 'unread-cels-pill-list',
-            tooltip: words,
-            icon: const Icon(Icons.error_outline),
-            onPressed: open,
-          ),
-          ControlPressClaim(
-            onPressed: open,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Text(
-                words,
-                key: const ValueKey<String>('unread-cels-pill-words'),
-                style: const TextStyle(fontSize: 12),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return CanvasWarningPill(
+      name: 'unread-cels-pill',
+      words: words,
+      onOpen: () => _listThem(context),
     );
   }
 
@@ -182,7 +217,7 @@ class UnreadPicturesPill extends StatelessWidget {
     unawaited(
       askOfAnUnreadCel(
         context,
-        what: [for (final cel in cels) session.unreadPictures.nameOf(cel)],
+        what: [...session.unreadPictures.namesOf(cels).values],
         why: misses.isEmpty ? '' : unreadCelWhyWords(misses),
         ways: [
           UnreadCelWay(

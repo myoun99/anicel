@@ -96,14 +96,14 @@ void main() {
 
     await tester.pumpWidget(host(60, table));
     expect(
-      tester.getSize(find.byType(ListView)).width,
+      tester.getSize(find.bySubtype<ListView>()).width,
       greaterThan(60),
       reason: '⛔premise: the table is laid out at its floor, past the room',
     );
 
     final after = tester.state<ScrollableState>(
       find.descendant(
-        of: find.byType(ListView),
+        of: find.bySubtype<ListView>(),
         matching: find.byType(Scrollable),
       ),
     );

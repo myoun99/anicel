@@ -26,6 +26,7 @@ import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds;
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
 
+import '../helpers/shared_pill.dart';
 import '../helpers/wait_window.dart' show windowBehind;
 import '../helpers/surface_rgba_in_place.dart';
 
@@ -175,6 +176,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: fixture())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;

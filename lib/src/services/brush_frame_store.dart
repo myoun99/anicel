@@ -22,6 +22,7 @@ import '../models/cut_id.dart';
 import '../models/movie_cel.dart';
 import '../models/pasteboard_bounds.dart';
 import '../models/tile_coord.dart';
+import '../native/app_file.dart';
 import '../native/drawing_engines.dart';
 import '../native/engine_tile_ledger.dart' show EngineTileLedger;
 import 'bitmap_surface_geometry.dart';
@@ -33,7 +34,8 @@ import 'persistence/compress_in_worker.dart';
 import 'persistence/busy_file.dart';
 import 'persistence/open_project_file.dart';
 import 'persistence/same_file.dart';
-import 'persistence/anicel_incremental_writer.dart' show AnicelRelocation;
+import 'persistence/anicel_incremental_writer.dart'
+    show AnicelRelocation, anicelCrc32;
 import 'persistence/scratch_cel_files.dart';
 import 'persistence/scratch_file.dart';
 import 'persistence/thaw_in_worker.dart';
@@ -137,13 +139,21 @@ enum CelReadMiss {
 
   /// The file, or the place it was, is not there any more: no read brings
   /// the picture back from it.
-  gone;
+  gone,
+
+  /// The file read, and what lies where the picture was kept is no cel's
+  /// ([AnicelCelBlob]): only a file read wrong this once brings it back.
+  torn;
 
   /// Why a read of the file at [path] was refused: held this moment where
   /// the file stands, gone where it does not — the one judgment a save's
   /// read and the hand's read again ask ([BusyFile.stands]).
   static CelReadMiss of(String path) => BusyFile.stands(path) ? busy : gone;
 }
+
+/// Where a cel's bytes would not read from, and whether they read as no
+/// cel's ([CelReadMiss.torn]) rather than not at all.
+typedef _Refused = ({AnicelCelFileRef ref, CelKeptIn keptIn, bool torn});
 
 /// A cel that keeps a picture whose bytes would not read this moment — its
 /// park in the run's room or its stretch of the project file, a volume
@@ -1437,18 +1447,18 @@ class BrushFrameStore {
   BitmapSurface? bakedSurfaceOrNull(
     BrushFrameKey key, {
     CelRead read = CelRead.use,
-  }) => _baked(key, read, _keptBlobOrNull);
+  }) => _baked(key, read, _keptPictureOrNull);
 
   /// [bakedSurfaceOrNull] for a reader whose read is written back as the
   /// cel — an edit seeded of it, an undo's picture of it before — or goes
   /// out with it: null only where the cel holds no picture. One kept whose
-  /// bytes would not read this moment ([_keptBlob]) throws
+  /// bytes would not read this moment ([_takeKept]) throws
   /// [CelUnreadableNow], why told — never an answer of none, which such a
   /// reader writes over the picture.
   BitmapSurface? bakedSurfaceOrNone(
     BrushFrameKey key, {
     CelRead read = CelRead.use,
-  }) => _baked(key, read, _keptBlob);
+  }) => _baked(key, read, _keptPicture);
 
   /// [key]'s picture for a copy, by value ([bakedSurfaceOrNone]) — 🚨THE ONE
   /// DOOR A PICTURE GOES OUT OF ITS PROJECT BY: the clipboard is the app's,
@@ -1468,7 +1478,7 @@ class BrushFrameStore {
   BitmapSurface? _baked(
     BrushFrameKey key,
     CelRead read,
-    AnicelCelBlob? Function(BrushFrameKey) kept,
+    BitmapSurface? Function(BrushFrameKey) kept,
   ) {
     key = _canonicalize(key);
     final hot = _bakedSurfaces[key];
@@ -1495,11 +1505,10 @@ class BrushFrameStore {
     if (inHand != null) {
       return inHand;
     }
-    final blob = kept(key);
-    if (blob == null) {
+    final surface = kept(key);
+    if (surface == null) {
       return null;
     }
-    final surface = _behind(blob.toSurface());
     switch (read) {
       case CelRead.use:
         _keepThawed(key, surface);
@@ -1790,11 +1799,9 @@ class BrushFrameStore {
   /// 🗣️저장's draft on the card (2026-11-19, ②(3)): 「깨끗한 셀이
   /// 편집되면 파일 참조가 죽고 … 손 안 댄 셸 타일과 undo 가 쥔 옛 타일이
   /// 다시 읽을 곳을 잃는다」. The next save writes over the stretch a
-  /// ref no cel keeps named ([_withKeptRead] has that law), so
-  /// nothing reads it once this returns — 저장 on the card, 2026-11-21
-  /// 11:16: the read at this very moment, on this thread, is the one
-  /// window with no hole (「읽기는 손대는 순간 동기로 — 방 파일에 적는
-  /// 것만 … 뒤에서」).
+  /// ref no cel keeps named ([_withKeptRead] has that law) — once what is
+  /// read of it for the room is out ([_heldReadBehind]), which it waits for
+  /// ([comingOutOf]).
   ///
   /// ↩️Till 2026-11-21 the bytes came INTO THE TILES THEMSELVES here
   /// (저장's draft: 「셀을 처음 더럽히기 직전에 그 셀의 바이트를 다시
@@ -1813,18 +1820,15 @@ class BrushFrameStore {
   /// for the tiles written down as its shells' that wait — its
   /// [_KeptBytes] theirs alone from here ([_heldOn]), and the next kept
   /// bytes of this cel another's. Where the room holds none, each is
-  /// handed its bytes ([_hand]). A stretch of the saved file comes to the
-  /// room as [stretchHeld] brings it: read here as an edit lands
-  /// ([_heldReadHere]), behind where the store lets go of every cel
-  /// ([_heldReadBehind]).
-  void _holdOn(BrushFrameKey key, {_StretchHeld? stretchHeld}) {
+  /// handed its bytes ([_hand]).
+  void _holdOn(BrushFrameKey key) {
     final from = _keptBytes.remove(key);
     final ahead = _heldAhead.remove(key);
     final held = from != null && from.tiles.any(_waits)
         ? _heldInTheRoom(
             key,
             ahead,
-            (stretch) => (stretchHeld ?? _heldReadHere)(from, stretch),
+            (stretch) => _heldReadBehind(from, stretch).held,
           )
         : null;
     if (ahead != null && !identical(ahead, held)) {
@@ -1844,17 +1848,17 @@ class BrushFrameStore {
   /// [key]'s kept bytes as a file of the run's room, to be held on
   /// there: its park as it lies — 유저 2026-11-21 on Q6, a cel made hot
   /// keeps its park —, else its stretch of the saved file written to
-  /// one, pressed as it is: what was written [ahead] ([holdOnAhead]),
-  /// else as [stretchHeld] brings it. Null where it is kept nowhere, its
-  /// park's file is gone from the room or the file will not read.
+  /// one, pressed as it is: what is held [ahead] ([holdOnAhead]), else as
+  /// [stretchHeld] brings it. Null where it is kept nowhere, or its park's
+  /// file is gone from the room.
   ///
-  /// What was written ahead is the cel's kept bytes still, whatever ref
+  /// What is held ahead is the cel's kept bytes still, whatever ref
   /// names them by now — moved in their file, saved again under another
   /// name: they change by this door alone, which takes it ([_holdOn]).
   AnicelCelFileRef? _heldInTheRoom(
     BrushFrameKey key,
     AnicelCelFileRef? ahead,
-    AnicelCelFileRef? Function(AnicelCelFileRef stretch) stretchHeld,
+    AnicelCelFileRef Function(AnicelCelFileRef stretch) stretchHeld,
   ) {
     final kept = _kept(key);
     if (kept == null) {
@@ -1866,101 +1870,94 @@ class BrushFrameStore {
     return ahead ?? stretchHeld(kept.ref);
   }
 
-  /// [stretch] of the saved file read here and written to the room behind
-  /// ([_heldWrittenBehind]): an edit's. Null where the file will not read.
-  AnicelCelFileRef? _heldReadHere(_KeptBytes _, AnicelCelFileRef stretch) {
-    final Uint8List bytes;
-    try {
-      bytes = _readFileRefBytes(stretch);
-    } on Object {
-      return null;
-    }
-    return _heldWrittenBehind(stretch, bytes);
-  }
-
-  /// [bytes] — [ref]'s, read — held on in a new file of the run's room,
-  /// written there on a worker: the ref that names them, at once. Till
-  /// the write lands a read of them reads [bytes] ([_heldOnTheWay]); a
-  /// room that refuses them hands the tiles that wait in them their bytes
-  /// then ([_heldLands]).
-  ///
-  /// 🔬**WRITTEN ON A WORKER** (card
-  /// an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread, 저장
-  /// 2026-12-01): ↩️it was read and written here, as the edit landed — 🔬an
-  /// edit of each of S5_BA's cut 352's 403 cels kept in the file it opened
-  /// (Surface, no window): p50 2.5–4.9 · p90 5.9–11.2 · the longest 12.5–
-  /// 23.9 ms a cel on this thread, run to run, all but its read (p50 0.1 ms)
-  /// the write; a band of 39 cels over every row confirmed at once, 121–234
-  /// ms — and the app's band confirmed once wrote 51 this way. The read
-  /// stays here: 🗣️저장 on the card, 2026-11-21 11:16, 「읽기는
-  /// 손대는 순간 동기로 — 방 파일에 적는 것만 … 뒤에서」 — the next save
-  /// writes over the stretch a ref no cel keeps named.
-  AnicelCelFileRef _heldWrittenBehind(AnicelCelFileRef ref, Uint8List bytes) =>
-      _heldBehind(
-        ref,
-        bytes: () => bytes,
-        write: (path) => ScratchFile.writeOnAWorker(path, bytes),
-      ).held;
-
   /// [stretch] of the saved file held on in a new file of the run's room,
-  /// read AND written there on a worker, for the tiles of [from]: what a
-  /// store that lets go of every cel leaves behind it ([_letGoOfEveryCel]).
-  /// Till it lands a read of it reads the file, where it lies.
+  /// read AND written there on a worker, for the tiles of [from]: as an
+  /// edit lands, ahead of one ([holdOnAhead]), and where a store lets go of
+  /// every cel ([_letGoOfEveryCel]). Till it lands a read of it reads the
+  /// file, where it lies ([_FileLeft.read]).
   ///
-  /// 🔬Not read here, as an edit's is ([_heldReadHere]): a whole cut's cels
-  /// may have been copied, and a read alone is 4.3 ms a cel the median
-  /// where the user keeps a project ([WorkerFileReads]). ⛔Nor brought where
-  /// its tiles are gone by its turn: what a copy took and nothing has now —
-  /// a paste stepped back, a copy another took the place of — goes as the
-  /// collector finds it.
+  /// 🚨★★★NOTHING OF IT IS READ HERE, AN EDIT'S NO MORE THAN ANY OTHER'S
+  /// (card the-app-halts-for-two-seconds-just-after-the-pen-is-down). 🗣️유저
+  /// 2026-12-24: 「펜다운하고 0.1초쯤 시점에서? 앱이 자주 멈칫해서 2초뒤쯤
+  /// 돌아오는데」 · 「멈칫은 최대한 근본적으로 해결되면 좋겠어」. ↩️Till
+  /// 2026-12-25 an edit no press came before, and a stroke shorter than the
+  /// read its press had asked for, read its stretch on this thread: 🔬the
+  /// app on a drive that answered nothing for three seconds (main PC, that
+  /// day) stood 2.3–2.7 s inside such a read. It was read so for the
+  /// next save, which writes over a stretch no ref names (🗣️저장 on the
+  /// card cel-originals-are-held-twice-in-ram-and-on-the-gpu, 2026-11-21
+  /// 11:16, 「읽기는 손대는 순간 동기로」): it is the save that waits now.
+  ///
+  /// ⛔Nor brought where its tiles are gone by its turn: what a copy took
+  /// and nothing has now — a paste stepped back, a copy another took the
+  /// place of — goes as the collector finds it.
   ///
   /// 🚨THE FILE IS NOT TO BE WRITTEN OVER, NOR TO GO, TILL IT LANDS: no
   /// ref names the stretch from here on, so who writes that file or
   /// deletes it asks first ([comingOutOf]).
-  AnicelCelFileRef _heldReadBehind(
+  ({AnicelCelFileRef held, Future<void> landed}) _heldReadBehind(
     _KeptBytes from,
     AnicelCelFileRef stretch,
   ) {
-    final (:held, :landed) = _heldBehind(
-      stretch,
-      bytes: () => ScratchCelFiles.stretchOf(
-        stretch.filePath,
-        stretch.dataOffset,
-        stretch.length,
-      ),
-      write: (path) => _comingOutTurns.run(
-        () async => from.tiles.any(_waits)
-            ? await ScratchCelFiles.bringOnAWorker(
-                stretch.filePath,
-                stretch.dataOffset,
-                stretch.length,
-                to: path,
-              )
-            : null,
-      ),
+    final file = _left.firstWhere(
+      (file) => namesTheSameFile(file.path, stretch.filePath),
+      orElse: () => _FileLeft(stretch.filePath),
     );
-    final comingOut = (path: stretch.filePath, landed: landed);
-    _comingOut.add(comingOut);
-    unawaited(landed.whenComplete(() => _comingOut.remove(comingOut)));
-    return held;
+    _left.add(file);
+    final behind = _heldBehind(
+      stretch,
+      bytes: () => file.read(stretch),
+      write: (path) => _comingOutTurns.run(() async {
+        if (debugComesOutAfter case final late?) {
+          await late;
+        }
+        return from.tiles.any(_waits)
+            ? ScratchCelFiles.bringOnAWorker(
+                (
+                  path: stretch.filePath,
+                  offset: stretch.dataOffset,
+                  length: stretch.length,
+                ),
+                to: path,
+                held: file.held,
+              )
+            : null;
+      }),
+    );
+    file.landings.add(behind.landed);
+    unawaited(
+      behind.landed.whenComplete(() {
+        file.landings.remove(behind.landed);
+        if (file.landings.isEmpty) {
+          _left.remove(file);
+          file.held?.closeSync();
+        }
+      }),
+    );
+    return behind;
   }
 
   /// One at a time: a close may leave hundreds behind, and each is a
   /// worker's.
   final Turns _comingOutTurns = Turns(1);
 
-  /// The stretches on their way out of a saved file whose store let go of
-  /// every cel ([_heldReadBehind]). ⚠️Every store's: who writes the file
-  /// next is another project's.
-  static final Set<({String path, Future<void> landed})> _comingOut = {};
+  /// Test seam: a file that answers late — nothing is read of one for what
+  /// is held on till this is done ([_heldReadBehind]).
+  @visibleForTesting
+  static Future<void>? debugComesOutAfter;
 
-  /// Done once nothing is on its way out of the file at [path] any more
-  /// ([_heldReadBehind]); null where nothing is. What a writer of that
-  /// file, or whoever deletes it, waits for.
+  /// The saved files something is on its way out of ([_heldReadBehind]).
+  /// ⚠️Every store's: who writes the file next may be another project's.
+  static final Set<_FileLeft> _left = {};
+
+  /// Done once what is on its way out of the file at [path] now
+  /// ([_heldReadBehind]) is out; null where nothing is. What a writer of
+  /// that file, or whoever deletes it, waits for — and asks again then: an
+  /// edit may have landed meanwhile.
   static Future<void>? comingOutOf(String path) {
     final landings = [
-      for (final each in _comingOut)
-        if (namesTheSameFile(each.path, path)) each.landed,
+      for (final file in _left)
+        if (namesTheSameFile(file.path, path)) ...file.landings,
     ];
     return landings.isEmpty ? null : Future.wait(landings);
   }
@@ -2004,6 +2001,13 @@ class BrushFrameStore {
       wrote = false;
     }
     if (!wrote) {
+      _heldAhead.removeWhere((_, ahead) {
+        final gone = identical(ahead, held);
+        if (gone) {
+          _coldBytes -= held.length;
+        }
+        return gone;
+      });
       for (final from in [..._heldOn]) {
         if (identical(from.held, held)) {
           _hand(from.tiles, () => _readHeld(held));
@@ -2210,67 +2214,48 @@ class BrushFrameStore {
   }
 
   /// 🚨WHAT KEEPS A CEL TAKEN AS ITS SHELL ([_usedAsItsShell]), HELD IN
-  /// THE RUN'S ROOM AHEAD OF THE EDIT AND OFF THE UI THREAD: its
-  /// stretch of the saved file read and written to the room on workers,
-  /// pressed as it is. Asked for as a hand goes down on the cel
-  /// (`BrushFrameEditingCoordinator.aStrokeGoesUp`), so the stroke's
-  /// landing reads no file, where [_letTheKeptGo] reads its stretch on
-  /// this thread ([_heldInTheRoom]) — 🔬4.3 ms a cel the median and 112
-  /// the longest where the user keeps a project ([WorkerFileReads]). An
-  /// edit no press comes before — a fill, a cut, a move — and a stroke
-  /// shorter than the read still read there. A parked cel asks for
-  /// nothing: its park is held on as it lies.
+  /// THE RUN'S ROOM AHEAD OF THE EDIT: its stretch of the saved file on its
+  /// way there as an edit's own would be ([_heldReadBehind]), begun as a
+  /// hand goes down on the cel (`BrushFrameEditingCoordinator.
+  /// aStrokeGoesUp`). An edit that lands takes it, there by then or on its
+  /// way still ([_heldInTheRoom]). A parked cel asks for nothing: its park
+  /// is held on as it lies.
   ///
   /// ↩️Till 2026-11-21 the cel was read and THAWED here ahead, and its
   /// bytes handed to the tiles that waited (`bringBytesAhead`; 🔬9 to
   /// 75 ms a cel of 6 to 240 tiles on a worker, main PC, that day) — the
   /// thaw the card `cel-thaw-holds-the-ui-thread` had taken off this
   /// thread (13–32 ms a cel, 저장 2026-11-14). No tile is handed bytes
-  /// now ([_heldOn]), so nothing is thawed.
+  /// now ([_heldOn]), so nothing is thawed. ↩️Till 2026-12-25 it was a road
+  /// of its own, taken by an edit only once it had landed.
   ///
-  /// As [thawAhead]: asked again while it runs it answers the same
-  /// future; it never throws, and where the file would not read the
-  /// door reads it. 🚨WHAT IS WRITTEN IS KEPT ONLY WHERE THE CEL IS KEPT
-  /// BY THE REF IT WAS READ BY STILL, AS THE WRITE ENDS
-  /// ([_withKeptRead]'s law): a cel edited, kept anew or moved
-  /// in its file meanwhile is read at the door. From there it is the
-  /// cel's kept bytes till that door, the one way they change
-  /// ([_heldInTheRoom]): a ref that changes with no door names the
-  /// same bytes ([relocateFileRefs], [repointFileRefs], a save's of a
-  /// cel not drawn on). One no edit came for goes as the engine's
-  /// tiles rest ([letGoOfBytesTheEngineHolds]).
+  /// Answers once it is there — the same future, asked again while it is on
+  /// its way — and never throws: one that would not read is held ahead no
+  /// more ([_heldLands]). It is the cel's kept bytes till the door they
+  /// change by ([_heldInTheRoom]): a ref that changes with no door names
+  /// the same bytes ([relocateFileRefs], [repointFileRefs], a save's of a
+  /// cel not drawn on). One no edit came for goes as the engine's tiles
+  /// rest ([letGoOfBytesTheEngineHolds]).
   Future<void> holdOnAhead(BrushFrameKey key) {
     key = _canonicalize(key);
+    if (_heldAhead[key] case final ahead?) {
+      return _heldOnTheWay[ahead.filePath]?.landed ?? Future<void>.value();
+    }
     final kept = _kept(key);
+    final from = _keptBytes[key];
     if (kept == null ||
         kept.keptIn == CelKeptIn.runsRoom ||
-        _heldAhead.containsKey(key) ||
-        !(_keptBytes[key]?.tiles.any(_waits) ?? false)) {
+        from == null ||
+        !from.tiles.any(_waits)) {
       return Future<void>.value();
     }
-    final ref = kept.ref;
-    return _holdingAhead.join(key, () async {
-      try {
-        final path = await _withKeptRead(key, ref, _readInTheRoom);
-        if (path == null) {
-          return;
-        }
-        if (!identical(_kept(key)?.ref, ref)) {
-          ScratchFile.letGo(path);
-          return;
-        }
-        _letTheAheadGo(key);
-        _heldAhead[key] = _nowInTheRoom(_heldAt(path, ref));
-      } on Object {
-        // The door reads it.
-      }
-    });
+    final (:held, :landed) = _heldReadBehind(from, kept.ref);
+    _heldAhead[key] = held;
+    return landed;
   }
 
-  final InFlight<BrushFrameKey, void> _holdingAhead = InFlight();
-
-  /// What [holdOnAhead] wrote to the room, by the cel it wrote it for:
-  /// its kept bytes, alone in a file there.
+  /// What [holdOnAhead] holds in the room, by the cel it holds it for: its
+  /// kept bytes, alone in a file there or on their way to it.
   final Map<BrushFrameKey, AnicelCelFileRef> _heldAhead = {};
 
   /// What was held ahead for [key] goes, its file with it.
@@ -2320,21 +2305,17 @@ class BrushFrameStore {
   /// here). ⛔Never a hot cel still kept: that may be the very shell
   /// whose tile asks ([_readAgain]).
   BitmapSurface? _asKept(BrushFrameKey key) =>
-      _asKeptReadBy(key, _keptBlobOrNull);
+      _asKeptReadBy(key, _keptPictureOrNull);
 
-  /// [_asKept], its kept bytes read by [readKept]: [_keptBlobOrNull] for a
+  /// [_asKept], its kept bytes read by [readKept]: [_takeKeptOrNull] for a
   /// reader that takes a park that would not read for none this moment,
-  /// [_keptBlob] for a shell's tile, which is told ([_readAgain]).
+  /// [_takeKept] for a shell's tile, which is told ([_readAgain]).
   BitmapSurface? _asKeptReadBy(
     BrushFrameKey key,
-    AnicelCelBlob? Function(BrushFrameKey key) readKept,
+    BitmapSurface? Function(BrushFrameKey key) readKept,
   ) {
     final hot = _bakedSurfaces[key];
-    if (hot != null && _kept(key) == null) {
-      return hot;
-    }
-    final blob = readKept(key);
-    return blob == null ? null : _behind(blob.toSurface());
+    return hot != null && _kept(key) == null ? hot : readKept(key);
   }
 
   /// [_asKept], and null where the kept bytes would not read.
@@ -2359,33 +2340,59 @@ class BrushFrameStore {
     return kept?.canvasSize == canvasSize ? kept : null;
   }
 
-  /// The bytes a cel that is not hot is kept as ([_kept]), or null when it
-  /// has none — thrown as [CelUnreadableNow] where they would not read, its
-  /// file asked why ([CelReadMiss.of]): its park in the run's room or its
-  /// stretch of the project file alike.
+  /// The picture a cel that is not hot is kept as ([_takeKept]), or null
+  /// when it is kept nowhere.
+  BitmapSurface? _keptPicture(BrushFrameKey key) => _takeKept(key, _pictureOf);
+
+  BitmapSurface _pictureOf(AnicelCelBlob blob) => _behind(blob.toSurface());
+
+  /// What [take] makes of the bytes a cel that is not hot is kept as
+  /// ([_kept]), or null when it has none — thrown as [CelUnreadableNow]
+  /// where they would not read, its file asked why ([CelReadMiss.of]), or
+  /// read as no cel's, in their head or as [take] reads on: its park in the
+  /// run's room or its stretch of the project file alike.
   ///
   /// ↩️Till 2026-12-16 a park that would not read answered null here and
   /// a stretch of the file threw the file's own refusal, which no reader
   /// that may not take a picture for none caught (card an-edit-can-start-
   /// from-an-empty-cel-when-its-room-file-misses-a-read).
-  AnicelCelBlob? _keptBlob(BrushFrameKey key) {
+  T? _takeKept<T extends Object>(
+    BrushFrameKey key,
+    T Function(AnicelCelBlob blob) take,
+  ) {
     final kept = _kept(key);
     if (kept == null) {
       return null;
     }
     try {
       final read = _read(kept);
+      final taken = take(read);
       _readThisMoment(key);
-      return read;
+      _tellWhetherAsSaved(key, kept.ref, read.bytes);
+      return taken;
     } on FileSystemException {
-      _refusedThisMoment(key);
-      throw _unread(key, kept);
+      throw _refusedOfItsOwn(key, kept, torn: false);
+    } on FormatException {
+      throw _refusedOfItsOwn(key, kept, torn: true);
     }
   }
 
+  /// [key]'s own bytes, [kept], told refused ([celsRefusedThisMoment]).
+  CelUnreadableNow _refusedOfItsOwn(
+    BrushFrameKey key,
+    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept, {
+    required bool torn,
+  }) {
+    final refused = (ref: kept.ref, keptIn: kept.keptIn, torn: torn);
+    _refusedThisMoment(key, refused);
+    return _unread(key, refused);
+  }
+
   /// The cels whose kept bytes would not read the last time they were
-  /// read ([_keptBlob]) — a park in the run's room or a stretch of the
-  /// project file a moment away —, each till a read of them reads or they
+  /// read ([_takeKept]) — a park in the run's room or a stretch of the
+  /// project file a moment away —, or those an edit left held on for them
+  /// or of the cel it was pasted of ([_refusedWhereItWaits]), each till a
+  /// read of them reads or they
   /// go ([_letTheKeptGo]): what the canvas says it could not read
   /// (`UnreadCelsPill`) and the app reads again (`UnreadCelsReadAgain`).
   ///
@@ -2396,13 +2403,17 @@ class BrushFrameStore {
   /// — it only tells. ↩️Such a cel was noted nowhere, so nothing could say
   /// it (검증/서피스 12-18: the frame was white paper till the next
   /// stroke).
-  Iterable<BrushFrameKey> get celsRefusedThisMoment => _refusedNow;
-  final Set<BrushFrameKey> _refusedNow = {};
+  Iterable<BrushFrameKey> get celsRefusedThisMoment => _refusedNow.keys;
+
+  /// Each with the bytes that would not read: a cel drawn on is kept
+  /// nowhere, so what it was refused for is not to be asked of it
+  /// ([unreadNow]). Null where they are kept nowhere any more ([_lost]).
+  final Map<BrushFrameKey, _Refused?> _refusedNow = {};
 
   /// Whether [key]'s kept bytes would not read the last time they were
   /// read ([celsRefusedThisMoment]).
   bool isRefusedThisMoment(BrushFrameKey key) =>
-      _refusedNow.contains(_canonicalize(key));
+      _refusedNow.containsKey(_canonicalize(key));
 
   /// Whether [key]'s picture cannot be had as things stand: its kept bytes
   /// would not read ([isRefusedThisMoment]), or its movie's cannot be had
@@ -2415,39 +2426,106 @@ class BrushFrameStore {
   ValueListenable<int> get refusedThisMomentMoved => _refusedNowMoved;
   final ValueNotifier<int> _refusedNowMoved = ValueNotifier<int>(0);
 
-  void _refusedThisMoment(BrushFrameKey key) {
-    if (_refusedNow.add(key)) {
+  void _refusedThisMoment(BrushFrameKey key, _Refused? kept) {
+    final told = _refusedNow.containsKey(key);
+    _refusedNow[key] = kept;
+    if (!told) {
       _refusedNowMoved.value += 1;
     }
   }
 
   void _readThisMoment(BrushFrameKey key) {
-    if (_refusedNow.remove(key)) {
+    if (_refusedNow.containsKey(key)) {
+      _refusedNow.remove(key);
       _refusedNowMoved.value += 1;
     }
   }
 
-  /// [key], kept as [kept], said unread: why, as its file is asked
-  /// ([CelReadMiss.of]) — the one refusal of kept bytes, thrown where they
-  /// are read ([_keptBlob]) and answered where a read took them for none
-  /// ([unreadNow]).
-  CelUnreadableNow _unread(
+  /// The cels whose picture read, and is not what was saved: the bytes in
+  /// the project file no longer count to what its directory says
+  /// ([AnicelCelFileRef.crc32]) — a disk that rotted, a copy that went
+  /// wrong. Shown as they read, and told (`UnreadCelsPill`).
+  ///
+  /// 🗣️a-torn-picture-in-the-project-file-stops-every-save-Q1 (유저
+  /// 2026-12-25): 「보여 주고 알린다」. ↩️Such a picture was shown and nothing
+  /// said: 🔬a byte changed anywhere past its head, 229 of 315 read all the
+  /// same.
+  ///
+  /// ⚠️Till a person says what is to be made of it ([settleAsItIs]) — drawn
+  /// on, it is still that picture under the stroke.
+  final Set<BrushFrameKey> _notAsSaved = {};
+
+  bool get anyCelIsNotAsSaved => _notAsSaved.isNotEmpty;
+
+  /// Whether [key]'s picture is not what was saved ([_notAsSaved]).
+  bool isNotAsSaved(BrushFrameKey key) =>
+      _notAsSaved.contains(_canonicalize(key));
+
+  /// Bumps whenever [isNotAsSaved] moves.
+  ValueListenable<int> get notAsSavedMoved => _notAsSavedMoved;
+  final ValueNotifier<int> _notAsSavedMoved = ValueNotifier<int>(0);
+
+  /// [bytes], read for [key] by [ref], told where they are not what was
+  /// saved there.
+  void _tellWhetherAsSaved(
     BrushFrameKey key,
-    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept,
-  ) => CelUnreadableNow(
+    AnicelCelFileRef ref,
+    Uint8List bytes,
+  ) {
+    if (!ref.holdsWhatWasSaved(bytes)) {
+      tellNotAsSaved(key);
+    }
+  }
+
+  /// [key]'s picture told not to be what was saved ([isNotAsSaved]).
+  void tellNotAsSaved(BrushFrameKey key) => _sayNotAsSaved(key, true);
+
+  /// [key]'s picture is what a person made of it: told no more.
+  void settleAsItIs(BrushFrameKey key) => _sayNotAsSaved(key, false);
+
+  void _sayNotAsSaved(BrushFrameKey key, bool now) {
+    key = _canonicalize(key);
+    if (now ? _notAsSaved.add(key) : _notAsSaved.remove(key)) {
+      _notAsSavedMoved.value += 1;
+    }
+  }
+
+  /// [key], kept as [kept], said unread: torn, or why as its file is asked
+  /// ([CelReadMiss.of]) — the one refusal of kept bytes, thrown where they
+  /// are read ([_takeKept]) and answered where a read took them for none
+  /// ([unreadNow]).
+  CelUnreadableNow _unread(BrushFrameKey key, _Refused kept) =>
+      CelUnreadableNow(
+        key,
+        why: kept.torn
+            ? CelReadMiss.torn
+            : CelReadMiss.of(kept.ref.filePath),
+        keptIn: kept.keptIn,
+      );
+
+  /// The refusal of [key]'s picture where no file keeps its bytes any more:
+  /// gone, from the run's room — where the app held them
+  /// ([ScratchCelFiles]).
+  static CelUnreadableNow _lost(BrushFrameKey key) => CelUnreadableNow(
     key,
-    why: CelReadMiss.of(kept.ref.filePath),
-    keptIn: kept.keptIn,
+    why: CelReadMiss.gone,
+    keptIn: CelKeptIn.runsRoom,
   );
 
-  /// [_keptBlob] for a reader that takes a park that would not read for
+  BitmapSurface? _keptPictureOrNull(BrushFrameKey key) =>
+      _takeKeptOrNull(key, _pictureOf);
+
+  /// [_takeKept] for a reader that takes a park that would not read for
   /// none this moment ([bakedSurfaceOrNull]), heard as an error caught
   /// ([CaughtErrors]) so the debug window says why a picture was missing;
   /// a stretch of the project file that would not read is thrown still,
   /// as it was.
-  AnicelCelBlob? _keptBlobOrNull(BrushFrameKey key) {
+  T? _takeKeptOrNull<T extends Object>(
+    BrushFrameKey key,
+    T Function(AnicelCelBlob blob) take,
+  ) {
     try {
-      return _keptBlob(key);
+      return _takeKept(key, take);
     } on CelUnreadableNow catch (unread, stack) {
       if (unread.keptIn == CelKeptIn.projectFile) {
         rethrow;
@@ -2503,13 +2581,19 @@ class BrushFrameStore {
       // Keeping nothing to read: it reads.
       return _readAnew(key);
     }
-    final AnicelCelBlob blob;
+    final BitmapSurface picture;
+    final Uint8List bytes;
     try {
-      blob = await BusyFile.retriedAwaited(
+      (picture, bytes) = await BusyFile.retriedAwaited(
         kept.ref.filePath,
-        () => _read(kept),
+        () {
+          final read = _read(kept);
+          return (_pictureOf(read), read.bytes);
+        },
       );
     } on FileSystemException {
+      return false;
+    } on FormatException {
       return false;
     }
     if (!identical(_kept(key)?.ref, kept.ref)) {
@@ -2517,7 +2601,8 @@ class BrushFrameStore {
       // read by its next asking.
       return _bakedSurfaces.containsKey(key) && _readAnew(key);
     }
-    _keepThawed(key, _behind(blob.toSurface()));
+    _keepThawed(key, picture);
+    _tellWhetherAsSaved(key, kept.ref, bytes);
     return _readAnew(key);
   }
 
@@ -2799,17 +2884,24 @@ class BrushFrameStore {
   /// a shell's tile whose slot the engine let go ([CelShells]) — decoded
   /// for that read alone ([CelRead.look]): the bytes held on in the
   /// run's room where an edit ended what kept them ([_heldOn]), else the
-  /// cel's own, by its name. Refused where the cel has moved on with
-  /// nothing held: a picture made of that shell is of a content nothing
-  /// asks for.
+  /// cel's own, by its name.
   ///
   /// 🚨BYTES THAT WOULD NOT READ THIS MOMENT ARE SAID SO
   /// ([CelUnreadableNow] — why, and which file), as every read of kept
-  /// bytes says it ([_keptBlob]): the cel has not moved on. ↩️Till 12-18
+  /// bytes says it ([_takeKept]): the cel has not moved on. ↩️Till 12-18
   /// they read as none, and a shell's tile read while the run's room was
   /// held threw 「a shell of a cel that has moved on was read」 out of a
   /// frame's weighing, unheard, and out of a stroke, the stroke gone with
   /// no word (검증/서피스 12-18 16:24).
+  ///
+  /// 🚨AND SO ARE THOSE KEPT NOWHERE ANY MORE ([_lost]): mostly a content
+  /// nothing asks for, its cel moved on — but where a cel shows such a tile
+  /// its picture is gone, and it is told of that cel as any other that will
+  /// not read. ↩️Till 12-24 it was an error with no cel in it, and one
+  /// pasted cel whose source was closed kept the whole project from being
+  /// saved, naming nothing (검증/서피스 12-23, card
+  /// a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
+  /// closes).
   static BitmapSurface _readAgain(_KeptBytes from, CanvasSize canvasSize) {
     final read = from.read;
     return read.store._readKept(read, canvasSize);
@@ -2818,13 +2910,33 @@ class BrushFrameStore {
   /// [_readAgain] of [from], this store's own.
   BitmapSurface _readKept(_KeptBytes from, CanvasSize canvasSize) {
     final held = from.held;
-    final surface = held != null
-        ? _readHeldOrRefused(from.key, held)
-        : identical(_keptBytes[from.key], from)
-        ? _asKeptReadBy(from.key, _keptBlob)
-        : null;
+    final kept = held != null
+        ? (ref: held, keptIn: CelKeptIn.runsRoom)
+        : _kept(from.key);
+    final BitmapSurface? surface;
+    try {
+      surface = held != null
+          ? _readHeldOrRefused(from.key, held)
+          : identical(_keptBytes[from.key], from)
+          ? _asKeptReadBy(from.key, _keptPicture)
+          : null;
+    } on CelUnreadableNow catch (unread) {
+      _refusedWhereItWaits(from, switch (kept) {
+        (:final ref, :final keptIn) => (
+          ref: ref,
+          keptIn: keptIn,
+          torn: unread.why == CelReadMiss.torn,
+        ),
+        null => null,
+      });
+      rethrow;
+    }
     if (surface == null || surface.canvasSize != canvasSize) {
-      throw StateError('a shell of a cel that has moved on was read');
+      _refusedWhereItWaits(from, null);
+      throw _lost(from.key);
+    }
+    if (kept != null) {
+      _readWhereItWaited(kept.ref);
     }
     return surface;
   }
@@ -2833,11 +2945,44 @@ class BrushFrameStore {
   /// file would not read: bytes held on in the run's room.
   BitmapSurface _readHeldOrRefused(BrushFrameKey key, AnicelCelFileRef held) =>
       _readHeld(held) ??
-      (throw CelUnreadableNow(
+      (throw _unread(
         key,
-        why: CelReadMiss.of(held.filePath),
-        keptIn: CelKeptIn.runsRoom,
+        (ref: held, keptIn: CelKeptIn.runsRoom, torn: false),
       ));
+
+  /// 🚨THE CELS WHOSE PICTURE NOW WAITS IN THE BYTES OF [from] ARE TOLD
+  /// REFUSED FOR [kept] ([celsRefusedThisMoment]) — or, null, for bytes kept
+  /// nowhere any more ([_lost]) —, whichever cel's they
+  /// are: one drawn on, for what its edit left ([_heldOn]), and one pasted
+  /// of a kept cel, which is kept nowhere itself till a park or a save and
+  /// holds that cel's very tiles ([storeCopiedSurface]).
+  ///
+  /// ↩️Till 1.0.2 the refusal was told of a cel read by its own kept bytes
+  /// alone ([_takeKept]): a frame standing on one of these was given up on
+  /// with no cel to come back for (`FramePictures.noteFailureAt`), so the
+  /// canvas stood blank with no word and stayed so once the room read
+  /// (검증/서피스 2026-12-23: a cel pasted, then the room held).
+  /// ⛔Not one the engine holds whole: only a step back waits, and the cel
+  /// shows.
+  void _refusedWhereItWaits(_KeptBytes from, _Refused? kept) {
+    final waiting = [
+      for (final MapEntry(key: cel, value: now) in _bakedSurfaces.entries)
+        if (from.waitsIn(now) && !_celShells.isWhole(now)) cel,
+    ];
+    for (final cel in waiting) {
+      _refusedThisMoment(cel, kept);
+    }
+  }
+
+  /// The bytes [ref] names read: whichever cel was refused for them
+  /// ([_refusedWhereItWaits]) is no more.
+  void _readWhereItWaited(AnicelCelFileRef ref) {
+    final read = [
+      for (final MapEntry(key: cel, value: kept) in _refusedNow.entries)
+        if (identical(kept?.ref, ref)) cel,
+    ];
+    read.forEach(_readThisMoment);
+  }
 
   /// Why [key]'s cel standing on [picture] — its hot picture, or one a way
   /// out of its window would put on it — would not read this moment: the
@@ -2860,10 +3005,16 @@ class BrushFrameStore {
   }
 
   /// The picture [held] names in the run's room, behind this store's
-  /// wall; null where its file will not read.
+  /// wall; null where its file will not read, or reads as no cel's.
   BitmapSurface? _readHeld(AnicelCelFileRef held) {
-    final blob = _heldBlob(held);
-    return blob == null ? null : _behind(blob.toSurface());
+    try {
+      return switch (_heldBlob(held)) {
+        final blob? => _pictureOf(blob),
+        null => null,
+      };
+    } on FormatException {
+      return null;
+    }
   }
 
   /// The bytes [held] names: those on their way to its file while they
@@ -2988,9 +3139,16 @@ class BrushFrameStore {
       return null;
     }
     try {
-      final keepsIt =
+      bool keepsIt() =>
           identical(_coldCels[key], ref) || identical(_fileCels[key], ref);
-      return keepsIt ? await use(read) : null;
+      if (!keepsIt()) {
+        return null;
+      }
+      final used = await use(read);
+      if (keepsIt()) {
+        _tellWhetherAsSaved(key, ref, read.bytes);
+      }
+      return used;
     } finally {
       read.giveBack();
     }
@@ -2998,15 +3156,15 @@ class BrushFrameStore {
 
   /// [saved] — [key]'s cel as the project file last saved it
   /// (`AnicelFileService.lastSavedOf`) — read and thawed on a worker as a
-  /// kept cel is ([_layThawed]), for 마지막 저장 판 불러오기 (-Q2). Null
-  /// where it would not read, or what it read is not [key]'s cel; the
-  /// error heard.
+  /// kept cel is ([_layThawed]), for 마지막 저장 판 불러오기 (-Q2), and
+  /// whether it is what was saved ([isNotAsSaved]). Null where it would not
+  /// read, or what it read is not [key]'s cel; the error heard.
   ///
   /// ⚠️Read once, at once, and its head's key asked: a ref this store keeps
   /// none of, so a save moving the file's stretches meanwhile moves no ref
   /// of it ([_withKeptRead] hands on only bytes read under a ref kept) —
   /// what lies at its stretch by then is another cel's, or no cel.
-  Future<BitmapSurface?> lastSavedPicture(
+  Future<({BitmapSurface picture, bool asSaved})?> lastSavedPicture(
     BrushFrameKey key,
     AnicelCelFileRef saved,
   ) async {
@@ -3020,7 +3178,10 @@ class BrushFrameStore {
         if (AnicelCelBlob(read.bytes).key != _canonicalize(key)) {
           return null;
         }
-        return await _layThawed(read);
+        return (
+          picture: await _layThawed(read),
+          asSaved: saved.holdsWhatWasSaved(read.bytes),
+        );
       } finally {
         read.giveBack();
       }
@@ -3187,12 +3348,13 @@ class BrushFrameStore {
   /// Whether a cel keeps [ref]'s file — by the very ref, the one way a
   /// parked file comes to be kept twice ([_keepCold]) —, or a save in
   /// flight is to read it still ([holdParksForSave]), or it is held on
-  /// for the tiles that read it still ([_heldOn]): a park an edit ended
-  /// stays in the room for those.
+  /// for the tiles that read it still ([_heldOn]) — a park an edit ended
+  /// stays in the room for those — or for an edit to come ([_heldAhead]).
   bool _parkedFileKept(AnicelCelFileRef ref) =>
       _coldCels.values.any((kept) => identical(kept, ref)) ||
       _parksSavesRead.any((read) => read.contains(ref)) ||
-      _heldOn.any((from) => identical(from.held, ref));
+      _heldOn.any((from) => identical(from.held, ref)) ||
+      _heldAhead.values.any((ahead) => identical(ahead, ref));
 
   /// The parks each save in flight reads: the very refs its snapshot
   /// named, a set for each save ([holdParksForSave]).
@@ -3549,12 +3711,16 @@ class BrushFrameStore {
       );
     }
     for (final key in _keptBytes.keys.toList()) {
-      _holdOn(key, stretchHeld: _heldReadBehind);
+      _holdOn(key);
     }
     _heldAhead.keys.toList().forEach(_letTheAheadGo);
     if (_refusedNow.isNotEmpty) {
       _refusedNow.clear();
       _refusedNowMoved.value += 1;
+    }
+    if (_notAsSaved.isNotEmpty) {
+      _notAsSaved.clear();
+      _notAsSavedMoved.value += 1;
     }
     _frames.clear();
     _revisionsMoved += 1;
@@ -3669,6 +3835,47 @@ class BrushFrameStore {
     for (final entry in dirtyTicksAtSnapshot.entries) {
       if (!editedSinceSnapshot(entry.key)) {
         _dirtySinceSave.remove(entry.key);
+      }
+    }
+  }
+
+  /// Every cel the file does not hold under its name — moved to another
+  /// frame, or copied — that is kept by a ref a save found and wrote anew:
+  /// it is kept by that save's from here on. [was] the refs the save
+  /// found, [now] the refs of what it wrote.
+  ///
+  /// 🚨Of one moved or copied WHILE the save ran the save knows nothing, so
+  /// it has no ref for it to adopt — and it reads by the very ref the cel
+  /// it came of was read by, which names the file from before. 🐛Where a
+  /// whole write had put another file in that one's place it read the new
+  /// file at an offset of the old: its picture was gone, and each save
+  /// after threw on it (저장 2026-12-25, card
+  /// a-picture-moved-while-its-whole-file-is-written-is-lost).
+  ///
+  /// ⚠️Refs only: it is as unsaved as it was.
+  void unsavedRefsFollow(
+    Map<BrushFrameKey, AnicelCelFileRef> was,
+    Map<BrushFrameKey, AnicelCelFileRef> now,
+  ) {
+    // Asked of the unsaved cels, the few: [was] is walked — 277,125 refs at
+    // 1500 cuts — only where one of them is kept in a file.
+    final homes = Map<AnicelCelFileRef, AnicelCelFileRef?>.identity();
+    for (final key in _dirtySinceSave.keys) {
+      if (_fileCels[key] case final ref?) {
+        homes[ref] = null;
+      }
+    }
+    if (homes.isEmpty) {
+      return;
+    }
+    for (final MapEntry(:key, value: ref) in was.entries) {
+      if (homes.containsKey(ref)) {
+        homes[ref] = now[key] ?? homes[ref];
+      }
+    }
+    for (final key in _dirtySinceSave.keys) {
+      if (homes[_fileCels[key]] case final home?) {
+        _fileCels[key] = home;
       }
     }
   }
@@ -3823,7 +4030,7 @@ class BrushFrameStore {
   /// Whether [key]'s pixels are held at [canvasSize] in some tier — what
   /// [currentSurfaceWithoutReplay] reads there. One it read as nothing
   /// that is held so was not read THIS time: kept bytes that would not
-  /// read a moment ([_keptBlobOrNull]), which the next read tries again —
+  /// read a moment ([_takeKeptOrNull]), which the next read tries again —
   /// or a movie's picture that cannot be had ([refuseMovieCel]).
   bool holdsAt(BrushFrameKey key, CanvasSize canvasSize) =>
       _tierAt(_canonicalize(key), canvasSize) != null;
@@ -3831,15 +4038,25 @@ class BrushFrameStore {
   /// Why [key] — held at a size a read of it answered none at ([holdsAt])
   /// — was not read: only its kept bytes answer none so, a park or a
   /// stretch that would not read this moment, and it is said of them as a
-  /// read of them throws it ([_keptBlob]). Its file is asked, its bytes
-  /// are not read again. A movie's that cannot be had ([refuseMovieCel])
-  /// is said of its movie.
+  /// read of them throws it ([_takeKept]) — or of those it was refused for
+  /// ([celsRefusedThisMoment]), which a cel drawn on is kept in no more.
+  /// Its file is asked, its bytes are not read again. A movie's that cannot
+  /// be had ([refuseMovieCel]) is said of its movie.
   CelUnreadableNow unreadNow(BrushFrameKey key) {
     final cel = _canonicalize(key);
-    final refused = _movieCelsRefused[cel];
-    return refused == null
-        ? _unread(key, _kept(cel)!)
-        : CelUnreadableNow(key, why: refused, keptIn: CelKeptIn.movie);
+    if (_movieCelsRefused[cel] case final refused?) {
+      return CelUnreadableNow(key, why: refused, keptIn: CelKeptIn.movie);
+    }
+    if (_refusedNow[cel] case final refused?) {
+      return _unread(key, refused);
+    }
+    return switch (_kept(cel)) {
+      (:final ref, :final keptIn) => _unread(
+        key,
+        (ref: ref, keptIn: keptIn, torn: false),
+      ),
+      null => _lost(key),
+    };
   }
 
   /// Whether [key]'s pixels at [canvasSize] are only its kept bytes — none
@@ -4296,7 +4513,7 @@ class BrushFrameStore {
 
   /// Completes when no background tiering pass is running (tests): the
   /// cooling, the parking behind ([parkBehind]), and the writes of what
-  /// an edit holds on ([_heldWrittenBehind]).
+  /// an edit holds on ([_heldReadBehind]).
   ///
   /// 🪦This used to add 「the scratch-disk spill is gone — the saved
   /// .anicel itself is the disk tier」, which was true while an unsaved
@@ -4330,6 +4547,7 @@ class BrushFrameStore {
     required BrushFrameKey source,
   }) {
     storeBakedSurface(key, surface);
+    _sayNotAsSaved(key, isNotAsSaved(source));
     final from = _canonicalize(source);
     if (!identical(_bakedSurfaces[from], surface)) {
       return;
@@ -4411,11 +4629,8 @@ class BrushFrameStore {
     final key = _canonicalize(to);
     if (kept.ref.canvasSize == size) {
       _keepCopy(key, kept);
+      _sayNotAsSaved(key, isNotAsSaved(source));
       return size;
-    }
-    final blob = _keptBlobOrNull(source);
-    if (blob == null) {
-      return null;
     }
     // ⚠️Laid HERE, on the UI thread, and no step works it out ahead: 🔬card
     // `a-kept-cel-copied-to-another-canvas-size-is-rewritten-on-the-ui-thread`
@@ -4425,12 +4640,18 @@ class BrushFrameStore {
     // (`linkedCutSiblings`). This is the guard for a cut that is not, where
     // a copy kept at its source's size would show EMPTY and be lost to the
     // first stroke (the D5 loss); 🔬~23 ms a cel of 2436×1524.
-    switch (remakeKeptCel(
-      key,
-      blob,
-      laidOn(size, reach: _pasteboardReach),
-      parkAt: ScratchCelFiles.newPath(),
-    )) {
+    final laid = _takeKeptOrNull(
+      source,
+      (blob) => (
+        cel: remakeKeptCel(
+          key,
+          blob,
+          laidOn(size, reach: _pasteboardReach),
+          parkAt: ScratchCelFiles.newPath(),
+        ),
+      ),
+    );
+    switch (laid?.cel) {
       case (blob: final copy, path: final path?, was: _):
         _keepCopy(
           key,
@@ -4441,6 +4662,7 @@ class BrushFrameStore {
       case null:
         return null;
     }
+    _sayNotAsSaved(key, isNotAsSaved(source));
     return size;
   }
 
@@ -4519,6 +4741,7 @@ class BrushFrameStore {
         _hotWeights.move(from, to);
       }
       final kept = _keptMoves(from, to);
+      _sayNotAsSaved(to, _notAsSaved.remove(from));
       if (baked != null || kept) {
         // The saved file still labels these bytes with the OLD key, so
         // both cels are save-relevant: [from]'s entry must vanish and
@@ -4962,16 +5185,20 @@ class BrushFrameStore {
   ///
   /// 🚨★★★**ONE LOOP, BECAUSE THE TWO WERE THE SAME ALGORITHM.** The
   /// parked half and the project-file half differ in exactly one thing —
-  /// how the bytes are read — and everything else (skip, decode, rewrite,
+  /// how the bytes are read, which is the one door's to know ([_takeKept])
+  /// — and everything else (skip, decode, rewrite,
   /// re-encode, park, mark dirty) was written out twice — and then a
   /// third time, when a pasteboard's wall moved (I-109) as a resize does.
   /// ⛔The destination is the same either way: the `.anicel` is read-only
   /// from here, so a rewritten cel is unsaved work and belongs in the room
   /// with the rest of it.
   ///
-  /// ⛔A read that answers null leaves the cel EXACTLY as it was — ref,
-  /// file and all. A cel that will not read right now is not a cel to
-  /// rewrite into nothing; the next pass finds it again.
+  /// ⛔A cel that will not read right now is left EXACTLY as it was — ref,
+  /// file and all — and told unread ([celsRefusedThisMoment]): it is not a
+  /// cel to rewrite into nothing, and the next pass finds it again. ↩️Till
+  /// 2026-12-25 only a parked one was; a stretch of the project file that
+  /// was refused, or torn, threw out of the middle of the pass, with the
+  /// cels before it rewritten and no step holding what they were.
   ///
   /// [ahead] holds what was worked out already, by the ref it was worked
   /// out from ([cutCelsAhead]) — null for a cel left as it is — and a
@@ -5002,7 +5229,7 @@ class BrushFrameStore {
     void Function(AnicelCelFileRef ref)? stands,
   }) {
     final rewritten = <BrushFrameKey, BitmapSurface>{};
-    for (final (from, read) in _keptSources) {
+    for (final from in [_coldCels, _fileCels]) {
       for (final key in from.keys.toList()) {
         final ref = from[key]!;
         if (skips(key, ref)) {
@@ -5010,7 +5237,7 @@ class BrushFrameStore {
         }
         final worked = ahead != null && ahead.containsKey(ref)
             ? (rewrite: ahead.remove(ref))
-            : _rewriteHere(key, read(ref), remake, wasBehind: wasBehind);
+            : _rewriteHere(key, remake, wasBehind: wasBehind);
         if (worked == null) {
           continue;
         }
@@ -5042,26 +5269,37 @@ class BrushFrameStore {
     return rewritten;
   }
 
-  /// [key]'s kept [blob] remade HERE ([remakeKeptCel]): its rewrite — null
-  /// for a picture left as it is — or null when there is nothing to read or
-  /// the room would not take the remade bytes, and the cel waits for the
-  /// next pass exactly as it was.
+  /// [key]'s kept bytes remade HERE ([remakeKeptCel]): its rewrite — null
+  /// for a picture left as it is — or null when they would not read or the
+  /// room would not take the remade ones, and the cel waits for the next
+  /// pass exactly as it was.
   ({_KeptCelRewrite? rewrite})? _rewriteHere(
     BrushFrameKey key,
-    AnicelCelBlob? blob,
     KeptCelRemake remake, {
     PasteboardReach? wasBehind,
   }) {
-    if (blob == null) {
+    final ({RemadeKeptCel? cel})? taken;
+    try {
+      taken = _takeKept(
+        key,
+        (blob) => (
+          cel: remakeKeptCel(
+            key,
+            blob,
+            remake,
+            parkAt: ScratchCelFiles.newPath(),
+            wasBehind: wasBehind,
+          ),
+        ),
+      );
+    } on CelUnreadableNow catch (unread, stack) {
+      CaughtErrors.hear(unread, stack);
       return null;
     }
-    final remade = remakeKeptCel(
-      key,
-      blob,
-      remake,
-      parkAt: ScratchCelFiles.newPath(),
-      wasBehind: wasBehind,
-    );
+    if (taken == null) {
+      return null;
+    }
+    final remade = taken.cel;
     if (remade == null) {
       return (rewrite: null);
     }
@@ -5088,21 +5326,6 @@ class BrushFrameStore {
       _ => null,
     },
   );
-
-  /// Where a cel that is not hot keeps its bytes, each with how they are
-  /// read: parked in the run's room, or in the saved project — what a pass
-  /// over the kept cels walks ([_rewriteKeptCels]), and what one worked
-  /// out ahead of it walks too ([cutCelsAhead]).
-  List<
-    (
-      Map<BrushFrameKey, AnicelCelFileRef>,
-      AnicelCelBlob? Function(AnicelCelFileRef),
-    )
-  >
-  get _keptSources => [
-    (_coldCels, _readScratchBlob),
-    (_fileCels, (ref) => AnicelCelBlob(_readFileRefBytes(ref))),
-  ];
 
   /// The HOT surface for [key], or null — NO materialization: cold and
   /// file cels answer null. The resize command's retained-bytes account
@@ -5267,6 +5490,7 @@ class AnicelCelFileRef {
     required this.tileSize,
     required this.photoPaths,
     required this.showsSomething,
+    this.crc32,
   });
 
   /// The ref to the SAME bytes where they are now — moved to another file
@@ -5287,6 +5511,7 @@ class AnicelCelFileRef {
         tileSize: tileSize,
         photoPaths: photoPaths,
         showsSomething: showsSomething,
+        crc32: crc32,
       );
 
   final String filePath;
@@ -5304,6 +5529,26 @@ class AnicelCelFileRef {
   /// says (`AnicelCelBlob.showsSomething`) — what a cel's block asks of a
   /// cel that is not hot ([BrushFrameStore.celHasRenderableContent]).
   final bool showsSomething;
+
+  /// What the bytes counted to when they were saved, as their file's
+  /// directory says (`AnicelZipEntry.crc32`) — null for a park in the run's
+  /// room, which nothing counted.
+  final int? crc32;
+
+  /// Whether [bytes], read where this says, are what was saved there.
+  ///
+  /// 🔬7 µs for a cel of 200 KB (저장 2026-12-25, the Surface), and of the
+  /// 517,928 entries of 209 projects at hand none did not match.
+  bool holdsWhatWasSaved(Uint8List bytes) =>
+      crc32 == null || anicelCrc32(bytes) == crc32;
+
+  /// What this ref keeps of the cel's head ([AnicelCelBlob.head]).
+  AnicelCelSummary get head => (
+    canvasSize: canvasSize,
+    tileSize: tileSize,
+    showsSomething: showsSomething,
+    photoPaths: photoPaths,
+  );
 }
 
 /// A picture a move of the pasteboard's wall cut from a cel, as it was, and
@@ -5340,12 +5585,6 @@ typedef _TakenTile = ({WeakReference<BitmapTile> tile, TileCoord at});
 /// and not the nothing of an empty cel ([BrushFrameStore.refuseMovieCel]).
 enum _HeldAt { preview, movie, refusedMovie, hot, kept }
 
-/// How a stretch of the saved file is held on in the run's room for the
-/// tiles of [from] ([BrushFrameStore._holdOn]): the ref that names it
-/// there, or null where it will not read.
-typedef _StretchHeld =
-    AnicelCelFileRef? Function(_KeptBytes from, AnicelCelFileRef stretch);
-
 /// A cel's kept bytes as the tiles of its shells read them again
 /// ([BrushFrameStore._readAgain]): the cel's own, by its [key], while it
 /// is the one its cel has ([BrushFrameStore._keptBytesOf]) — and, an
@@ -5375,6 +5614,12 @@ final class _KeptBytes {
   /// The tiles written down as reading these — weak, each where it lies.
   final List<_TakenTile> tiles = [];
 
+  /// Whether a tile of [surface] is one of [tiles], where it lies.
+  bool waitsIn(BitmapSurface surface) => tiles.any((taken) {
+    final tile = taken.tile.target;
+    return tile != null && identical(surface.tiles[taken.at], tile);
+  });
+
   /// What a tile made to read this reads now: itself, or the last of
   /// what it [follows].
   _KeptBytes get read {
@@ -5386,16 +5631,49 @@ final class _KeptBytes {
   }
 }
 
+/// A saved file stretches are on their way out of
+/// (`BrushFrameStore._heldReadBehind`), held for them alone from the moment
+/// the first was left there till the last has landed.
+///
+/// 🚨THE VERY FILE, NOT THE ONE OF ITS NAME, and whoever lets go of it
+/// meanwhile — its project closed, or saved as another file (저장
+/// 2026-12-25, card the-app-halts-for-two-seconds-just-after-the-pen-is-down):
+/// outside Windows a sync client may put another under the name, and what
+/// is read of that one is wrong and refuses nothing.
+final class _FileLeft {
+  _FileLeft(this.path) : held = OpenProjectFile.instance.again(path);
+
+  final String path;
+
+  /// Null where the session held none: read by its name then.
+  final AppFile? held;
+
+  final Set<Future<void>> landings = {};
+
+  /// [stretch] of it, read here.
+  Uint8List read(AnicelCelFileRef stretch) {
+    try {
+      if (held?.readAtSync(stretch.dataOffset, stretch.length)
+          case final bytes? when bytes.length == stretch.length) {
+        return bytes;
+      }
+    } on FileSystemException {
+      // A drive that went and came back: by its name, as
+      // [OpenProjectFile.readAt] opens it again.
+    }
+    return ScratchCelFiles.stretchOf(
+      stretch.filePath,
+      stretch.dataOffset,
+      stretch.length,
+    );
+  }
+}
+
 /// [bytes] in a new file of the run's room ([ScratchCelFiles.newPath]),
 /// written on a worker ([ScratchFile.writeOnAWorker]): its path, or null
 /// where the room refused — a park's (`BrushFrameStore._storeCold`).
 Future<String?> _inTheRoom(Uint8List bytes) =>
     ScratchFile.writeOnAWorker(ScratchCelFiles.newPath(), bytes);
-
-/// [_inTheRoom] for the bytes a kept cel's read holds, handed on as where
-/// they lie ([ScratchFile.writeReadOnAWorker]) — [BrushFrameStore.holdOnAhead].
-Future<String?> _readInTheRoom(ReadBlock read) =>
-    ScratchFile.writeReadOnAWorker(ScratchCelFiles.newPath(), read);
 
 /// A cel as a [CelMove] leaves it, with the picture it was worked out [from].
 typedef _MovedCel = ({BitmapSurface from, BitmapSurface moved});

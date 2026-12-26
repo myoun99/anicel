@@ -74,7 +74,8 @@ void main() {
       );
 
   /// What every reader of [path] gets — the one door they all go through.
-  List<int> read() => file.mediaByteSourceFor(path).readSync();
+  Future<List<int>> read() async =>
+      (await file.mediaByteSourceFor(path)).readSync();
 
   /// Whether the project file at [archive] still holds [carry]'s entry,
   /// under either spelling.
@@ -121,7 +122,7 @@ void main() {
     session.undo();
 
     expect(
-      read(),
+      await read(),
       carried,
       reason:
           '🪦the file had let it go and nothing else held it: the undo read '
@@ -136,7 +137,7 @@ void main() {
 
     session.undo();
 
-    expect(read(), carried);
+    expect(await read(), carried);
   });
 
   test('the save after the undo carries those bytes back into the file, and '
@@ -158,7 +159,7 @@ void main() {
       make: (project) => aSession('Reopened', project),
     );
     addTearDown(reopened.dispose);
-    expect(reopened.projectFile.mediaByteSourceFor(path).readSync(), carried);
+    expect((await reopened.projectFile.mediaByteSourceFor(path)).readSync(), carried);
   });
 
   test('⛔what the write stores is not left behind — only what the file '
@@ -199,7 +200,7 @@ void main() {
     session.undo();
 
     expect(
-      read(),
+      await read(),
       carried,
       reason: 'bound to the placed copy, which never held it',
     );

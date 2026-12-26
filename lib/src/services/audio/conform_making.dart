@@ -16,6 +16,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../models/audio_pcm_scale.dart' show int16PcmOf;
+import '../../native/app_file.dart';
 import '../media/media_byte_source.dart';
 import '../persistence/media_blob_codec.dart';
 import '../persistence/scratch_file.dart' show ScratchFile;
@@ -229,7 +230,7 @@ final class ConformScratch {
     try {
       final file = File(path);
       file.parent.createSync(recursive: true);
-      final open = file.openSync(mode: FileMode.write)
+      final open = AppFile.openSync(path, mode: FileMode.write)
         ..writeFromSync(Uint8List(ConformHeader.length));
       return ConformScratch._(conformPath, path, open, null);
     } on FileSystemException catch (error) {
@@ -240,7 +241,7 @@ final class ConformScratch {
   /// Where the conform is kept once it is made.
   final String conformPath;
   final String _path;
-  RandomAccessFile? _file;
+  AppFile? _file;
 
   /// Why it could not be written, once it could not.
   FileSystemException? failure;

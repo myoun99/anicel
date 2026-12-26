@@ -24,8 +24,8 @@ import 'package:anicel/src/ui/canvas/canvas_viewport_gesture_layer.dart';
 import 'package:anicel/src/ui/canvas/canvas_zoom_scale.dart';
 import 'package:anicel/src/ui/canvas/brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
+import 'package:anicel/src/ui/brush/brush_bar_place.dart';
 import 'package:anicel/src/ui/brush/canvas_floor_insets.dart';
-import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
@@ -58,12 +58,18 @@ const floorPillKeys = <String>[
   'canvas-backdrop-color-button',
 ];
 
-/// A left pill as the floor hands one in ([CanvasFloorInsets.leftPill]) — a
-/// column of a known size.
-const testLeftPill = CanvasEdgePill(
-  width: 28,
-  child: SizedBox(width: 28, height: 40),
-);
+/// A bar on an edge of the floor, of a known size: where it stands along it
+/// is the floor's to say ([BrushBarGround]).
+typedef TestBar = ({CanvasEdge edge, double along, Size size});
+
+TestBar barOn(CanvasEdge edge, Size size, {double along = 0.5}) =>
+    (edge: edge, along: along, size: size);
+
+final testLeftPill = barOn(CanvasEdge.left, const Size(28, 40));
+final tallLeftPill = barOn(CanvasEdge.left, const Size(28, 600));
+
+/// How tall the harness stands the panel.
+const double harnessHeight = 420;
 
 /// The panel as the app mounts it, with [onFloor] deciding WHERE.
 ///
@@ -80,9 +86,10 @@ Widget floorPillHarness({
   bool hasContentToView = true,
   bool oneToOneOnPill = false,
   ValueChanged<CanvasViewport>? onViewportChanged,
-  CanvasEdgePill? leftPill,
+  TestBar? leftPill,
   EdgeInsets floorCover = EdgeInsets.zero,
   CanvasFloorBand? floorLeftRailBand,
+  CanvasFloorBand? floorRightRailBand,
   String? documentName,
   CanvasTransportBand? transport,
   ValueListenable<double>? sweptWidth,
@@ -130,11 +137,26 @@ Widget floorPillHarness({
     ],
     bottomBarHostToken: leadingCount,
   );
+  final ground = BrushBarGround(
+    size: Size(width, harnessHeight),
+    cover: floorCover,
+    leftRailBand: floorLeftRailBand,
+    rightRailBand: floorRightRailBand,
+  );
   final placed = onFloor
       ? CanvasFloorInsets(
           insets: floorCover,
-          leftRailBand: floorLeftRailBand,
-          leftPill: leftPill,
+          rightRailBand: floorRightRailBand,
+          edgePills: CanvasEdgePills.none.and(switch (leftPill) {
+            null => null,
+            final bar => CanvasEdgePill(
+              name: 'brush',
+              edge: bar.edge,
+              rect: ground.rectOf(bar.edge, bar.along, bar.size),
+              floor: ground.size,
+              child: SizedBox.fromSize(size: bar.size),
+            ),
+          }),
           child: panel,
         )
       : panel;
@@ -142,11 +164,15 @@ Widget floorPillHarness({
     home: Scaffold(
       body: Center(
         child: sweptWidth == null
-            ? SizedBox(width: width, height: 420, child: placed)
+            ? SizedBox(width: width, height: harnessHeight, child: placed)
             : ValueListenableBuilder<double>(
                 valueListenable: sweptWidth,
                 builder: (_, swept, child) =>
-                    SizedBox(width: swept, height: 420, child: child),
+                    SizedBox(
+                      width: swept,
+                      height: harnessHeight,
+                      child: child,
+                    ),
                 child: placed,
               ),
       ),
@@ -510,12 +536,10 @@ void main() {
     }
   });
 
-  testWidgets('a left pill the floor hands wider, round the same column, '
-      'frames the artwork past its width — the floor tells the panel lying '
-      'there', (tester) async {
+  testWidgets('a left pill the floor hands wider frames the artwork past '
+      'its width — the floor tells the panel lying there', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1000, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    const column = SizedBox(width: 28, height: 40);
     Future<double> fitCentreWith(double width) async {
       CanvasViewport? fitted;
       await tester.pumpWidget(
@@ -523,7 +547,7 @@ void main() {
           width: 900,
           onFloor: true,
           onViewportChanged: (view) => fitted = view,
-          leftPill: CanvasEdgePill(width: width, child: column),
+          leftPill: barOn(CanvasEdge.left, Size(width, 40)),
         ),
       );
       await tester.pumpAndSettle();
@@ -574,7 +598,7 @@ void main() {
         expect(band, greaterThan(30), reason: 'premise: the pill\'s band');
         // ⛔I-157: the left pill is the floor's — a docked panel stands none.
         expect(
-          find.byKey(const ValueKey<String>('canvas-left-pill')),
+          find.byKey(const ValueKey<String>('canvas-edge-brush')),
           onFloor ? findsOneWidget : findsNothing,
         );
         final leftBand = onFloor ? leftPillBandOf(tester) : 0.0;
@@ -618,35 +642,22 @@ void main() {
         if (!onFloor) {
           continue;
         }
-        // The left pill holds the middle of its room: under the pill's
-        // band, over the row the horizontal bar stands in.
+        // The left pill holds the middle of its edge, as the vertical bar
+        // holds the middle of its own.
         final left = tester.getRect(
-          find.byKey(const ValueKey<String>('canvas-left-pill')),
+          find.byKey(const ValueKey<String>('canvas-edge-brush')),
         );
         final bar = tester.getRect(
-          find.byKey(const ValueKey<String>('canvas-panbar-horizontal')),
+          find.byKey(const ValueKey<String>('canvas-panbar-vertical')),
         );
+        expect(left.center.dy - panel.top, closeTo(harnessHeight / 2, 0.5));
         expect(
-          left.center.dy - panel.top,
-          closeTo((band + bar.top - 6 - panel.top) / 2, 0.5),
+          left.center.dy,
+          closeTo(bar.center.dy, 0.5),
           reason: 'and the left pill the middle of its edge ($where)',
         );
       }
     }
-    // What lies beside a lane is the pasteboard, a colour the user picks:
-    // each lane is ringed on its artwork side, as a capsule is.
-    await tester.pumpWidget(floorPillHarness(width: 900, onFloor: false));
-    await tester.pumpAndSettle();
-    Border ringOf(String key) {
-      final lane = tester.widget<DecoratedBox>(
-        find.byKey(ValueKey<String>(key)),
-      );
-      return (lane.decoration as BoxDecoration).border! as Border;
-    }
-
-    final ring = BorderSide(color: AppColors.backdrop);
-    expect(ringOf('canvas-panbar-vertical').left, ring);
-    expect(ringOf('canvas-panbar-horizontal').top, ring);
   });
 
   // ↩️The page strip's own until it went under the bars (F-383); the brush
@@ -655,7 +666,7 @@ void main() {
     final shell = find.byKey(
       const ValueKey<String>('canvas-editor-panel-shell'),
     );
-    final leftCapsule = find.byKey(const ValueKey<String>('canvas-left-pill'));
+    final leftCapsule = find.byKey(const ValueKey<String>('canvas-edge-brush'));
     double pillLeft(WidgetTester tester) =>
         tester.getRect(leftCapsule).left - tester.getRect(shell).left;
 
@@ -698,31 +709,6 @@ void main() {
     // stands in the middle of its room.
     const above = (top: 0.0, bottom: 120.0);
 
-    testWidgets('a left pill stands above a file name on the same edge, '
-        'never over it', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1000, 600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(
-        floorPillHarness(
-          width: 900,
-          onFloor: true,
-          documentName: 'cut_012.tvpp',
-          leftPill: const CanvasEdgePill(
-            width: 28,
-            child: SizedBox(width: 28, height: 600),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final name = tester.getRect(
-        find.byKey(const ValueKey<String>('canvas-document-name')),
-      );
-      expect(
-        tester.getRect(leftCapsule).bottom,
-        lessThanOrEqualTo(name.top - 6 + 0.01),
-      );
-    });
-
     // 🗣️F-607 (유저 2026-11-16): 「바닥 도킹으로 타임시트패널깔고
     // 확인해봣는데, 캔버스랑 타임시트패널이랑 서로 브러시 알약 위치가 다름.
     // 타임시트가 좀 더 위쪽인느낌. 사본만든거같은데 캔버스쪽에 맞춰서 법
@@ -737,7 +723,7 @@ void main() {
       WidgetTester tester, {
       String? name,
       CanvasTransportBand? transport,
-      CanvasEdgePill pill = testLeftPill,
+      TestBar? pill,
     }) async {
       await tester.binding.setSurfaceSize(const Size(1000, 600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -747,7 +733,7 @@ void main() {
           onFloor: true,
           documentName: name,
           transport: transport,
-          leftPill: pill,
+          leftPill: pill ?? testLeftPill,
         ),
       );
       await tester.pumpAndSettle();
@@ -773,17 +759,13 @@ void main() {
       );
     });
 
-    testWidgets('a left pill too tall for the canvas\'s room stands on '
-        'neither the name nor the transport under it', (tester) async {
-      const tall = CanvasEdgePill(
-        width: 28,
-        child: SizedBox(width: 28, height: 600),
-      );
+    testWidgets('a left pill as tall as its edge keeps it: the name and the '
+        'transport under it step in past it', (tester) async {
       final pill = await pillOver(
         tester,
         name: 'cut_012.tvpp',
         transport: turner,
-        pill: tall,
+        pill: tallLeftPill,
       );
       final name = tester.getRect(
         find.byKey(const ValueKey<String>('canvas-document-name')),
@@ -792,7 +774,9 @@ void main() {
         find.byKey(const ValueKey<String>('canvas-transport')),
       );
       expect(name.bottom, lessThanOrEqualTo(transport.top));
-      expect(pill.bottom, lessThanOrEqualTo(name.top - 6 + 0.01));
+      expect(pill.bottom, greaterThan(transport.top), reason: '⛔premise');
+      expect(name.left, closeTo(pill.right + 6, 0.01));
+      expect(transport.left, closeTo(pill.right + 6, 0.01));
     });
 
     testWidgets('🗣️F-530: a file name cut on its plate says itself whole, and '
@@ -913,7 +897,7 @@ void main() {
     });
 
     testWidgets('a panel shorter than the left pill gets the whole pill, '
-        'smaller, from the pill\'s band down to the bar\'s row', (
+        'smaller, from one end of the edge to the other', (
       tester,
     ) async {
       await tester.binding.setSurfaceSize(const Size(1000, 600));
@@ -922,26 +906,19 @@ void main() {
         floorPillHarness(
           width: 900,
           onFloor: true,
-          leftPill: const CanvasEdgePill(
-            width: 28,
-            child: SizedBox(width: 28, height: 600),
-          ),
+          leftPill: tallLeftPill,
         ),
       );
       await tester.pumpAndSettle();
       final box = tester.getRect(shell);
       final capsule = tester.getRect(leftCapsule);
-      final bar = tester.getRect(
-        find.byKey(const ValueKey<String>('canvas-panbar-horizontal')),
-      );
-      expect(capsule.top - box.top, closeTo(pillBandOf(tester), 0.01));
-      expect(capsule.bottom, closeTo(bar.top - 6, 0.01));
+      expect(capsule.top, closeTo(box.top + 6, 0.01));
+      expect(capsule.bottom, closeTo(box.bottom - 6, 0.01));
       expect(capsule.width, lessThan(28), reason: 'the whole of it, smaller');
     });
 
     testWidgets('a left pill that grows into a rail\'s band steps past it, '
-        'and the fit the panel paints follows the next frame: framing learns '
-        'what the pill\'s seat decided', (tester) async {
+        'and the fit the panel paints is of that frame', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1000, 600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       // The band ends between the short pill's top and the tall one's.
@@ -951,10 +928,7 @@ void main() {
         floorCover: const EdgeInsets.only(left: 200),
         floorLeftRailBand: (top: 0, bottom: 150),
         unframedFit: const Rect.fromLTWH(0, 0, 300, 300),
-        leftPill: CanvasEdgePill(
-          width: 28,
-          child: SizedBox(width: 28, height: height),
-        ),
+        leftPill: barOn(CanvasEdge.left, Size(28, height)),
       );
       // What the panel paints: the fit resolves at the read, never stored.
       double paintedCentre() => tester
@@ -976,13 +950,208 @@ void main() {
       expect(paintedCentre(), closeTo(200 + (900 - 200) / 2, 0.5));
 
       await tester.pumpWidget(withPill(240));
-      await tester.pumpAndSettle();
       expect(pillLeft(tester), closeTo(206, 0.01));
       expect(
         paintedCentre(),
         closeTo(200 + pill + (900 - 200 - pill) / 2, 0.5),
       );
     });
+  });
+
+  group('🗣️the brush\'s bar on any edge (유저 2026-12-24: 「스크롤바나 다른 '
+      '알약이랑 겹치면 그거보다 패널쪽으로 파고들어서 … 세로스크롤바/브러시바 '
+      '가 되도록」)', () {
+    Rect at(WidgetTester tester, String key) => tester
+        .getRect(find.byKey(ValueKey<String>(key)))
+        .shift(
+          -tester
+              .getRect(
+                find.byKey(const ValueKey<String>('canvas-editor-panel-shell')),
+              )
+              .topLeft,
+        );
+
+    const stood = Size(28, 200);
+    const lying = Size(300, 44);
+
+    /// The floor at 900 × 420 with [bar] on it, Fit pressed: where Fit put
+    /// the artwork's middle.
+    Future<Offset> fitWith(
+      WidgetTester tester,
+      TestBar? bar, {
+      EdgeInsets cover = EdgeInsets.zero,
+      CanvasFloorBand? rightRail,
+      CanvasTransportBand? transport,
+      String? name,
+      CanvasPanbars panbars = CanvasPanbars.both,
+      double width = 900,
+    }) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      CanvasViewport? fitted;
+      await tester.pumpWidget(
+        floorPillHarness(
+          width: width,
+          onFloor: true,
+          leftPill: bar,
+          floorCover: cover,
+          floorRightRailBand: rightRail,
+          transport: transport,
+          documentName: name,
+          panbars: panbars,
+          onViewportChanged: (view) => fitted = view,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('canvas-viewport-fit')),
+      );
+      await tester.pumpAndSettle();
+      final centre = renderOf(
+        tester,
+        fitted!,
+      ).canvasToViewport(CanvasPoint(x: 150, y: 150));
+      return Offset(centre.x, centre.y);
+    }
+
+    testWidgets('right: at its middle it keeps the edge and the vertical bar '
+        'steps in past it; at its end the two do not meet, and the bar stays',
+        (tester) async {
+      await fitWith(tester, null);
+      final own = at(tester, 'canvas-panbar-vertical');
+      final centre = await fitWith(tester, barOn(CanvasEdge.right, stood));
+      final bar = at(tester, 'canvas-edge-brush');
+      expect(bar.right, 900 - 6);
+      expect(at(tester, 'canvas-panbar-vertical').right, bar.left - 6);
+      expect(at(tester, 'canvas-panbar-vertical').center.dy, own.center.dy);
+      expect(
+        centre.dx,
+        closeTo((bar.left - 6) / 2, 0.5),
+        reason: 'Fit keeps the artwork clear of the bar',
+      );
+
+      await fitWith(
+        tester,
+        barOn(CanvasEdge.right, const Size(28, 100), along: 1),
+      );
+      expect(at(tester, 'canvas-edge-brush').bottom, harnessHeight - 6);
+      expect(at(tester, 'canvas-panbar-vertical'), own);
+    });
+
+    testWidgets('right, beside a rail: the rail, the bar, the scroll bar', (
+      tester,
+    ) async {
+      final centre = await fitWith(
+        tester,
+        barOn(CanvasEdge.right, stood),
+        cover: const EdgeInsets.only(right: 200),
+        rightRail: (top: 0, bottom: harnessHeight),
+      );
+      final bar = at(tester, 'canvas-edge-brush');
+      expect(bar.right, 900 - 200 - 6);
+      expect(at(tester, 'canvas-panbar-vertical').right, bar.left - 6);
+      expect(centre.dx, closeTo((bar.left - 6) / 2, 0.5));
+    });
+
+    testWidgets('right, over a view whose scroll bar runs the whole edge', (
+      tester,
+    ) async {
+      await fitWith(
+        tester,
+        barOn(CanvasEdge.right, const Size(28, 100), along: 1),
+        panbars: CanvasPanbars.tall,
+      );
+      final bar = at(tester, 'canvas-edge-brush');
+      expect(at(tester, 'canvas-panbar-vertical').right, bar.left - 6);
+    });
+
+    testWidgets('top: in the middle the view pill stands under it, at a '
+        'corner beside it — and Fit keeps below whichever is lower', (
+      tester,
+    ) async {
+      final centre = await fitWith(tester, barOn(CanvasEdge.top, lying));
+      final bar = at(tester, 'canvas-edge-brush');
+      final pill = at(tester, 'canvas-view-pill');
+      expect(bar.top, 6);
+      expect(bar.center.dx, 450);
+      expect(pill.top, bar.bottom + 6);
+      expect(pill.center.dx, closeTo(450, 0.5));
+      final under = pill.bottom + 6;
+      expect(centre.dy, closeTo(under + (harnessHeight - under) / 2, 0.5));
+
+      final corner = await fitWith(
+        tester,
+        barOn(CanvasEdge.top, const Size(100, 44), along: 0),
+      );
+      expect(at(tester, 'canvas-edge-brush').left, 6);
+      expect(at(tester, 'canvas-view-pill').top, 6);
+      final foot = at(tester, 'canvas-edge-brush').bottom + 6;
+      expect(foot, greaterThan(at(tester, 'canvas-view-pill').bottom + 6));
+      expect(corner.dy, closeTo(foot + (harnessHeight - foot) / 2, 0.5));
+    });
+
+    testWidgets('top, over a view whose scroll bar runs the whole edge: the '
+        'bar starts under the view pill where that stands now', (tester) async {
+      await fitWith(
+        tester,
+        barOn(CanvasEdge.top, lying),
+        panbars: CanvasPanbars.tall,
+      );
+      expect(
+        at(tester, 'canvas-panbar-vertical').top,
+        at(tester, 'canvas-view-pill').bottom + 6,
+      );
+    });
+
+    testWidgets('bottom: the scroll bar, the transport and the name stand '
+        'over it', (tester) async {
+      final centre = await fitWith(tester, barOn(CanvasEdge.bottom, lying));
+      final bar = at(tester, 'canvas-edge-brush');
+      expect(bar.bottom, harnessHeight - 6);
+      expect(at(tester, 'canvas-panbar-horizontal').bottom, bar.top - 6);
+      final band = pillBandOf(tester);
+      expect(centre.dy, closeTo(band + (bar.top - 6 - band) / 2, 0.5));
+
+      final over = await fitWith(
+        tester,
+        barOn(CanvasEdge.bottom, lying),
+        transport: const CanvasTransportBand(
+          height: 30,
+          child: SizedBox(height: 30),
+        ),
+        name: 'cut_012.tvpp',
+      );
+      final transport = at(tester, 'canvas-transport');
+      final scroll = at(tester, 'canvas-panbar-horizontal');
+      expect(at(tester, 'canvas-edge-brush'), bar);
+      expect(transport.bottom, bar.top - 6);
+      expect(scroll.bottom, transport.top - 6);
+      expect(at(tester, 'canvas-document-name').bottom, scroll.top - 6);
+      expect(over.dy, closeTo(band + (transport.top - 6 - band) / 2, 0.5));
+    });
+
+    for (final edge in const [CanvasEdge.left, CanvasEdge.right]) {
+      testWidgets('${edge.name}, in a narrow window: what the bar reaches on '
+          'the top and the bottom edge stands aside from it', (tester) async {
+        await fitWith(
+          tester,
+          barOn(edge, const Size(52, 600)),
+          width: 160,
+        );
+        final bar = at(tester, 'canvas-edge-brush');
+        final pill = at(tester, 'canvas-view-pill');
+        final scroll = at(tester, 'canvas-panbar-horizontal');
+        for (final (what, name) in [(pill, 'pill'), (scroll, 'scroll bar')]) {
+          expect(
+            what.inflate(6 - 0.01).overlaps(bar),
+            isFalse,
+            reason: 'the $name at $what, the bar at $bar',
+          );
+          expect(what.left, greaterThanOrEqualTo(6 - 0.01), reason: name);
+          expect(what.right, lessThanOrEqualTo(160 - 6 + 0.01), reason: name);
+        }
+      });
+    }
   });
 
   testWidgets('🗣️playback\'s fit — the frame an owner hands a view nobody '

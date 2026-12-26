@@ -9,9 +9,8 @@ use std::time::Duration;
 
 use super::*;
 use crate::kernels::blend::mode::NORMAL;
-use crate::kernels::composite::abi::{
-    gpu_engine_plan_free, gpu_engine_plan_new, gpu_engine_plan_row, gpu_engine_plan_set,
-};
+use crate::kernels::composite::abi::tests::set_on;
+use crate::kernels::composite::abi::{gpu_engine_plan_free, gpu_engine_plan_new, gpu_engine_plan_row};
 use crate::kernels::composite::tests::rig as composite_rig;
 use crate::kernels::composite::{TILE, WHOLE};
 use crate::kernels::pool::folded_tests::{numbered, told, told_within};
@@ -58,7 +57,7 @@ fn drawn(pixel: impl Fn(i32, i32) -> u32) -> (Pool, *mut Planned) {
     // SAFETY: `plan` is live; each array holds what its call reads.
     unsafe {
         let tiles = [at[0].word(), at[1].word()];
-        assert_eq!(gpu_engine_plan_set(plan, 0, 0, 2, 1, tiles.as_ptr()), set);
+        assert_eq!(set_on(plan, (0, 0, 2, 1), &tiles), set as u32);
         let (pose, across) = (IDENTITY.as_ptr(), 2 * TILE);
         let laid = gpu_engine_plan_row(
             plan, set, none, none, none, pose, 1.0, BLEND, across, TILE, WHOLE, NORMAL,

@@ -13,7 +13,7 @@ void main() {
       final first = queue.enqueue(
         spec: const SequenceExportSpec(),
         destination: const ExportIntoFolder('D:/out'),
-        typedName: 'a.mp4',
+        ofFilm: (typedName: 'a.mp4', trim: untrimmedExport),
       );
       final second = queue.enqueue(
         spec: const CelsExportSpec(),
@@ -22,7 +22,8 @@ void main() {
 
       expect(first.id, 1);
       expect(second.id, 2);
-      expect(second.typedName, isNull);
+      expect(first.ofFilm.typedName, 'a.mp4');
+      expect(second.ofFilm, (typedName: null, trim: untrimmedExport));
       expect(queue.jobs.map((job) => job.tab), [
         ExportTab.sequence,
         ExportTab.cels,

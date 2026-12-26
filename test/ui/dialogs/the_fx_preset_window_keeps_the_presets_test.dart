@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/until_the_settings_land.dart';
 
 /// 🗣️I-224-Q1 (유저 2026-12-16): 「메뉴엔 적용만, 관리는 창 하나」 — THE
 /// ONE WINDOW the fx presets are kept in: the selected effects added under
@@ -142,10 +143,7 @@ void main() {
     await tester.tap(keyed('add'));
     await tester.pumpAndSettle();
     await answer(tester, 'fx-preset-name', '線画抜き');
-    expect(
-      await settleAsync(tester, () => presets.presets.isNotEmpty),
-      isTrue,
-    );
+    await untilTheSettingsLand(tester);
     await tester.pumpAndSettle();
 
     final saved = presets.presets.single;
@@ -164,11 +162,8 @@ void main() {
     await tester.tap(keyed('b-rename'));
     await tester.pumpAndSettle();
     await answer(tester, 'fx-preset-rename', 'renamed');
-    expect(
-      await settleAsync(tester, () => presets.presets.last.name == 'renamed'),
-      isTrue,
-    );
-    expect(presets.presets.first.name, 'a');
+    await untilTheSettingsLand(tester);
+    expect([for (final kept in presets.presets) kept.name], ['a', 'renamed']);
   });
 
   testWidgets('a delete asks first, and only a yes takes it off', (
@@ -193,7 +188,8 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey<String>('fx-preset-delete-confirm-button')),
     );
-    expect(await settleAsync(tester, () => ids().length == 1), isTrue);
+    await tester.pumpAndSettle();
+    await untilTheSettingsLand(tester);
     expect(ids(), ['b']);
     await tester.pumpAndSettle();
     expect(rowOf('a'), findsNothing);
@@ -281,7 +277,7 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(await settleAsync(tester, () => ids().first == 'c'), isTrue);
+    await untilTheSettingsLand(tester);
     expect(ids(), ['c', 'a', 'b']);
   });
 }

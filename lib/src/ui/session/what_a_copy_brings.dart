@@ -26,7 +26,7 @@ class CopiedNames {
   const CopiedNames({
     this.assets = const {},
     this.terms = const {},
-    this.bytesOf = MediaFileBytes.new,
+    this.bytesOf = _theFileItself,
   });
 
   /// The pool entries of the media the copy names, by pool path.
@@ -37,7 +37,10 @@ class CopiedNames {
 
   /// Where the source keeps a medium's bytes NOW
   /// (`ProjectFile.mediaByteSourceFor`), asked when a paste carries it.
-  final MediaByteSource Function(String poolPath) bytesOf;
+  final Future<MediaByteSource> Function(String poolPath) bytesOf;
+
+  static Future<MediaByteSource> _theFileItself(String path) async =>
+      MediaFileBytes(path);
 }
 
 /// The names a copy of [media] (pool paths) and [terms] (term ids) makes in
@@ -46,7 +49,7 @@ CopiedNames namesOfACopy({
   required Project project,
   required Iterable<String> media,
   required Iterable<String> terms,
-  required MediaByteSource Function(String poolPath) bytesOf,
+  required Future<MediaByteSource> Function(String poolPath) bytesOf,
 }) {
   final pool = {for (final asset in project.mediaAssets) asset.path: asset};
   final vocabulary = project.cameraInstructions;
@@ -176,7 +179,7 @@ Future<List<MediaAsset>> holdCarriedMediaOf(
     return const [];
   }
   final staged = await staging.stageCarriedBytesFrom({
-    for (final asset in arriving) asset.carry!: names.bytesOf(asset.path),
+    for (final asset in arriving) asset.carry!: await names.bytesOf(asset.path),
   });
   final came = {for (final one in staged) one.carry};
   return [

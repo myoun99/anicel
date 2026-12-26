@@ -27,6 +27,7 @@ mod screen_reads;
 mod submits;
 mod took;
 mod told;
+mod uploads;
 #[cfg(test)]
 mod testing;
 
@@ -58,6 +59,11 @@ pub use audio_device;
 pub use audio_mix;
 pub use compress;
 pub use display;
+// A file opened, read and written while Dart's collector is free to run
+// (card the-app-halts-for-two-seconds-just-after-the-pen-is-down,
+// 2026-12-25): `qa_file_*` are answered here, each called from Dart as
+// native code that holds nothing of its heap's (app_file.dart).
+pub use files;
 // The still decoder (a-raster-import-goes-gpu-cpu-gpu-cpu-Q2, 2026-11-15):
 // `qa_image_decode_jpg_*` are answered here — a JPEG read on the worker
 // that lays it (qa_image_decoder.dart).

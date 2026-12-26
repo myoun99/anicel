@@ -108,7 +108,7 @@ void main() {
       final toldBefore = VmLowMemory.debugTold;
       await tapKey('project-tab-close-1');
       await tester.tap(
-        find.byKey(const ValueKey<String>('system-exit-close')),
+        find.byKey(const ValueKey<String>('system-exit-dont-save')),
       );
       // It goes after the frame that stops showing it (`_letGo`) — and the
       // wait leaves on that frame, before real time could land the tab on

@@ -38,6 +38,7 @@ class KeptTailRow extends StatelessWidget {
     required this.tail,
     this.gap = 0,
     this.headKeeps = 0,
+    this.tailAlong = 1,
   });
 
   /// What takes the room the kept end leaves — exactly that room. Null
@@ -52,9 +53,19 @@ class KeptTailRow extends StatelessWidget {
   /// The least the [head] is left, where there is a head.
   final double headKeeps;
 
+  /// How far along what the head leaves over the tail stands: at the row's
+  /// end (1), against the head (0), or between.
+  final double tailAlong;
+
   @override
   Widget build(BuildContext context) =>
-      _KeptEnds(head: head, tail: tail, gap: gap, headKeeps: headKeeps);
+      _KeptEnds(
+        head: head,
+        tail: tail,
+        gap: gap,
+        headKeeps: headKeeps,
+        tailAlong: tailAlong,
+      );
 }
 
 /// A ROW OF TWO GROUPS THAT GIVE WAY IN TURN, EACH DOWN TO A FLOOR — and
@@ -250,12 +261,14 @@ class _KeptEnds extends SlottedMultiChildRenderObjectWidget<_Part, RenderBox> {
     required this.tail,
     required this.gap,
     required this.headKeeps,
+    required this.tailAlong,
   });
 
   final Widget? head;
   final Widget tail;
   final double gap;
   final double headKeeps;
+  final double tailAlong;
 
   @override
   Iterable<_Part> get slots => _Part.values;
@@ -268,12 +281,13 @@ class _KeptEnds extends SlottedMultiChildRenderObjectWidget<_Part, RenderBox> {
 
   @override
   _RenderKeptEnds createRenderObject(BuildContext context) =>
-      _RenderKeptEnds(gap: gap, headKeeps: headKeeps);
+      _RenderKeptEnds(gap: gap, headKeeps: headKeeps, tailAlong: tailAlong);
 
   @override
   void updateRenderObject(BuildContext context, _RenderKeptEnds row) => row
     ..gap = gap
-    ..headKeeps = headKeeps;
+    ..headKeeps = headKeeps
+    ..tailAlong = tailAlong;
 }
 
 class _FloorEnds extends SlottedMultiChildRenderObjectWidget<_Part, RenderBox> {
@@ -422,14 +436,27 @@ abstract class _RenderScaledParts extends RenderBox
 }
 
 class _RenderKeptEnds extends _RenderScaledParts {
-  _RenderKeptEnds({required super.gap, required double headKeeps})
-    : _headKeeps = headKeeps;
+  _RenderKeptEnds({
+    required super.gap,
+    required double headKeeps,
+    required double tailAlong,
+  }) : _headKeeps = headKeeps,
+       _tailAlong = tailAlong;
 
   double _headKeeps;
   double get headKeeps => _headKeeps;
   set headKeeps(double value) {
     if (value != _headKeeps) {
       _headKeeps = value;
+      markNeedsLayout();
+    }
+  }
+
+  double _tailAlong;
+  double get tailAlong => _tailAlong;
+  set tailAlong(double value) {
+    if (value != _tailAlong) {
+      _tailAlong = value;
       markNeedsLayout();
     }
   }
@@ -451,16 +478,25 @@ class _RenderKeptEnds extends _RenderScaledParts {
     final byHeight = own.height > size.height ? size.height / own.height : 1.0;
     final scale = math.min(byWidth, byHeight);
     final shownTail = own.width * scale;
-    _put(_Part.tail, tail, size.width - shownTail, scale);
+    final end = size.width - shownTail;
     if (head == null) {
+      _put(_Part.tail, tail, end * _tailAlong, scale);
       return;
     }
     final width = math.max(0.0, size.width - shownTail - _gap);
+    // A tail off the end stands in what the head leaves over: as wide as the
+    // head is, not as it may be.
     head.layout(
-      BoxConstraints(minWidth: width, maxWidth: width, maxHeight: size.height),
+      BoxConstraints(
+        minWidth: _tailAlong < 1 ? 0 : width,
+        maxWidth: width,
+        maxHeight: size.height,
+      ),
       parentUsesSize: true,
     );
     _put(_Part.head, head, 0, 1);
+    final from = head.size.width + _gap;
+    _put(_Part.tail, tail, from + (end - from) * _tailAlong, scale);
   }
 }
 

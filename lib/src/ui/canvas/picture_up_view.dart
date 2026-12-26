@@ -173,14 +173,45 @@ final class PicturesUpTogether {
 
   /// The frames of the canvas's pictures being drawn now, as one: ends
   /// once every one of them has gone up, or failed — null where none is
-  /// being drawn. What a stroke's next step waits for
-  /// (`_BrushEditOverlay.stepPendingOverlayDabs`).
+  /// being drawn.
   Future<void>? get beingDrawn {
     if (_drawing == 0) {
       return null;
     }
     return (_allUp ??= Completer<void>()).future;
   }
+
+  /// The steps up as they went to the GPU that it has still to be through
+  /// with, oldest first, each by when it is ([goesAhead]).
+  final List<Future<void>> _ahead = [];
+
+  /// How many steps are on their way beside the next at the most
+  /// ([aStepWaitsFor]).
+  ///
+  /// 🚨ONE, SO THAT NONE PILE UP (card the-galaxy-tab-canvas-went-slow-on-
+  /// build-1095, `_BrushEditOverlay.stepPendingOverlayDabs`): two are enough
+  /// for one to be made while the other is drawn.
+  static const int _besideTheNext = 1;
+
+  /// A step of a stroke is up, though the GPU is not [through] with it: seen
+  /// beneath the window once it is, whatever the app does
+  /// (`ScreenTexture.present`). A step that failed is through as well — who
+  /// drew it says so.
+  void goesAhead(Future<void> through) {
+    final over = through.then<void>((_) {}, onError: (Object _) {});
+    _ahead.add(over);
+    unawaited(over.then((_) => _ahead.remove(over)));
+  }
+
+  /// What a stroke's next step waits for (`_BrushEditOverlay._stepNow`):
+  /// every frame being drawn to be up, or the oldest of the steps gone ahead
+  /// to be through where as many are on their way as may be — null where it
+  /// goes now.
+  Future<void>? get aStepWaitsFor =>
+      beingDrawn ?? (_ahead.length > _besideTheNext ? _ahead.first : null);
+
+  /// When all drawn so far is up and through with — null where it is now.
+  Future<void>? get allSeen => beingDrawn ?? _ahead.lastOrNull;
 
   /// [done] — a frame of one of the canvas's pictures, finishing on the
   /// GPU — as the frame goes up ([ScreenTexture.present]).

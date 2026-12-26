@@ -210,6 +210,49 @@ else
   chk "any other exe is other" "$(listener)" "other"
   ps "Stop-Process -Id $listenerPid -Force -EA 0"
 
+  # Whose board answers on the port, asked by the shell itself.
+  eval "$(sed -n -e '/^serves() {$/,/^}$/p' -e '/^quiet() {$/,/^}$/p' "$HERE/board_up.sh")"
+  . "$HERE/../exe_stamp.sh"
+  mine="$(cygpath -m "$TMP")/a/board.jsonl" others="$(cygpath -m "$TMP")/b/board.jsonl"
+  chk "nobody there: it serves nothing" "$(serves "$mine" && echo yes)" ""
+  # answers <body>: something that says <body> to whoever asks, for a minute,
+  # and writes each question down in asked_of.
+  answers() {
+    rm -f "$TMP/answers"
+    (powershell -NoProfile -Command "\$l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $SPARE); \$l.Start(); \$PID | Out-File -Encoding ascii '$(cygpath -m "$TMP")/answers'; \$end = (Get-Date).AddSeconds(60); while ((Get-Date) -lt \$end) { if (-not \$l.Pending()) { Start-Sleep -Milliseconds 20; continue }; \$c = \$l.AcceptTcpClient(); \$s = \$c.GetStream(); \$r = [IO.StreamReader]::new(\$s); \$first = \$r.ReadLine(); while (\$r.ReadLine()) {}; Add-Content -Encoding ascii '$(cygpath -m "$TMP")/asked_of' \$first; \$b = [Text.Encoding]::UTF8.GetBytes((\"HTTP/1.0 200 OK\" + [char]13 + [char]10 + [char]13 + [char]10 + '$1')); \$s.Write(\$b, 0, \$b.Length); \$c.Close() }" >/dev/null 2>&1 &)
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+      [ -s "$TMP/answers" ] && break; sleep 0.5
+    done
+    read -r answererPid < <(tr -d '\r' < "$TMP/answers" 2>/dev/null)
+  }
+  answers "{\"moved\":false,\"records\":\"$mine\"}"
+  chk "the board that is up is of these records" "$(serves "$mine" && echo yes)" "yes"
+  chk "and of no others" "$(serves "$others"; echo $?):$(serves "${mine%l}"; echo $?)" "1:1"
+  chk "it was asked what the page asks" "$(tr -d '\r' < "$TMP/asked_of" | sort -u)" "GET /fresh HTTP/1.0"
+  # All three have to hold for a turn's end to do nothing.
+  fresh q; built
+  EXE="$FOLDER/board_server.exe" CHECK_EXE="$FOLDER/board_check.exe"
+  SRC="$STAGE/tool/board_server.dart" CHECK_SRC="$STAGE/tool/board_check.dart"
+  RECORDS="$mine"
+  is_quiet() { quiet && echo yes; }
+  chk "up and built: quiet" "$(is_quiet)" "yes"
+  RECORDS="$others"
+  chk "another folder's board up: not" "$(is_quiet)" ""
+  RECORDS="$mine"
+  printf '// changed\n' > "$EXE.srcs"
+  chk "the server's source changed: not" "$(is_quiet)" ""
+  built; printf '// changed\n' > "$CHECK_EXE.srcs"
+  chk "the gate's source changed: not" "$(is_quiet)" ""
+  built; rm -f "$CHECK_EXE"
+  chk "the gate's exe gone: not" "$(is_quiet)" ""
+  built
+  ps "Stop-Process -Id $answererPid -Force -EA 0"
+  answers '{"moved":false}'
+  chk "a server from before it said whose it is: not" "$(is_quiet)" ""
+  ps "Stop-Process -Id $answererPid -Force -EA 0"
+  sleep 0.5
+  chk "nobody up: not" "$(is_quiet)" ""
+
   # Two stand-ins of one name in two folders: `stop` ends the one it names.
   mkdir -p "$TMP/sa" "$TMP/sb"
   cp "$(command -v ping)" "$TMP/sa/$STANDIN.exe"

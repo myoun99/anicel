@@ -2,11 +2,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../input/control_press_claim.dart';
-import '../input/press_strip.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
+import '../timeline/axis_turn.dart' show sizeAlong;
 import 'app_icon_button.dart';
-import 'grip_band.dart';
+import 'grip_ink.dart';
 import 'keyboard_press.dart';
 import 'live_sheet.dart';
 import 'panel_flyout.dart';
@@ -35,17 +35,21 @@ import 'static_raster.dart';
 /// on a band along the button's top edge, bought with the argument that 「a
 /// caret costs 16px of the scarce axis, and the top edge costs none」. It
 /// cost something the width never would: nobody could find it. The `＋`
-/// makes only an animation layer, so the band was the sole route to every
+/// made only an animation layer, so the band was the sole route to every
 /// other KIND, and a first-time user simply could not reach them (유저
 /// 2026-08-14: 「옛날처럼 +버튼 오른쪽에 펼치기아이콘으로 버튼 했었잖아.
 /// 그거 그대로하자.」). Discoverability was feature availability, and the bar
-/// scrolls anyway.
+/// scrolls anyway. ↩️The layer `＋` has no caret since 2026-12-24 (유저:
+/// 「레이어에만 추가펼치기버튼있는게 별로여서」): its press opens the kinds
+/// (`TimelinePillButtons.addLayerButton`). The block marker's is the caret
+/// left.
 class CommandPill extends StatelessWidget {
   const CommandPill({
     super.key,
     this.head,
     this.children = const <Widget>[],
     this.enabled = true,
+    this.on = false,
   }) : _bakedWhole = false;
 
   /// A pill whose name and verbs bake as ONE zone ([CommandGroupZone]) —
@@ -64,6 +68,7 @@ class CommandPill extends StatelessWidget {
     this.head,
     this.children = const <Widget>[],
     this.enabled = true,
+    this.on = false,
   }) : _bakedWhole = true;
 
   /// The noun's name cell — see [PillNameCell]. First, and the menu.
@@ -84,12 +89,15 @@ class CommandPill extends StatelessWidget {
   /// 「자리는 못 박고 색만 죽인다」 (유저 확정).
   final bool enabled;
 
+  /// Whether what the pill switches is on ([PillNameCell.toggle]): it stands
+  /// on the fill of a control that is.
+  final bool on;
+
   /// Whether the pill lays its one zone on its sheet ([CommandPill.bakedWhole]).
   final bool _bakedWhole;
 
   /// The pill's outer height. [AppIconButtonSize.bar] plus 2px of breath on
-  /// each side, which is what makes a pill sit inside a 36px command bar
-  /// with the [GripBand.hitExtent] of its `＋` reaching into the margin.
+  /// each side, which is what makes a pill sit inside a 36px command bar.
   ///
   /// At 1× — see [heightIn] for the pill where it is shown.
   static const double height = 28;
@@ -166,8 +174,8 @@ class CommandPill extends StatelessWidget {
   /// stand round three pills (9bf08eb75) — but where a capture pays
   /// ([StaticRaster.capturePays]) they never baked again, and the census
   /// caught it (the-command-group-never-bakes-on-master, 2026-11-25).
-  static SuperellipseFace _faceIn(BuildContext context) => SuperellipseFace(
-    color: AppColors.surface,
+  SuperellipseFace _faceIn(BuildContext context) => SuperellipseFace(
+    color: on ? AppColors.surfaceHigh : AppColors.surface,
     // The app's control shape at this height — never a hand-typed radius:
     // `app_shapes_coverage_test` polices exactly that, and the corner ratio
     // is a token so a future control-shape change lands here too.
@@ -181,34 +189,32 @@ class CommandPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final row = SizedBox(
       height: heightIn(context),
-      child: PressStrip(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // A headless pill still owes its first verb the same breath the
-            // name cell would have carried.
-            if (head case final head?)
-              head
-            else
-              const SizedBox(width: _headlessBreath),
-            ...children,
-            // ② 유저 2026-08-12: 「N 옆에 공간이 잘린거마냥 공간부족해서
-            // 이상해보임」.
-            //
-            // The head carries its own leading breath and the tail carried
-            // none, so the last verb sat flat against the border — which on
-            // the frame pill is `N`, a glyph with no bearing of its own
-            // (`_commaButton` is 24px wide with zero padding). The pill owes
-            // its contents the same margin on both ends, so it pays it here
-            // rather than in each bar: a trailing `SizedBox` in the frame
-            // pill alone would have fixed the complaint and left cut, layer
-            // and fx still lopsided.
-            // ⛔None when there are no verbs. A head-only pill (fx) already
-            // pays its own trailing padding, and adding the tail on top of
-            // it is the 「fx버튼의 오른쪽이 미묘하게 공간 있다」 gap.
-            if (children.isNotEmpty) SizedBox(width: _tailBreathFor(head)),
-          ],
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // A headless pill still owes its first verb the same breath the
+          // name cell would have carried.
+          if (head case final head?)
+            head
+          else
+            const SizedBox(width: _headlessBreath),
+          ...children,
+          // ② 유저 2026-08-12: 「N 옆에 공간이 잘린거마냥 공간부족해서
+          // 이상해보임」.
+          //
+          // The head carries its own leading breath and the tail carried
+          // none, so the last verb sat flat against the border — which on
+          // the frame pill is `N`, a glyph with no bearing of its own
+          // (`_commaButton` is 24px wide with zero padding). The pill owes
+          // its contents the same margin on both ends, so it pays it here
+          // rather than in each bar: a trailing `SizedBox` in the frame
+          // pill alone would have fixed the complaint and left cut, layer
+          // and fx still lopsided.
+          // ⛔None when there are no verbs. A head-only pill (fx) already
+          // pays its own trailing padding, and adding the tail on top of
+          // it is the 「fx버튼의 오른쪽이 미묘하게 공간 있다」 gap.
+          if (children.isNotEmpty) SizedBox(width: _tailBreathFor(head)),
+        ],
       ),
     );
     final face = DecoratedBox(
@@ -257,16 +263,27 @@ class CommandGroupZone extends StatelessWidget {
       StaticRaster(debugLabel: 'command-group', child: child);
 }
 
-/// The thin rule between two groups of verbs INSIDE one pill.
+/// The thin rule between two groups of verbs INSIDE one pill, whose verbs
+/// run along [run].
 class PillDivider extends StatelessWidget {
-  const PillDivider({super.key});
+  const PillDivider({super.key, this.run = Axis.horizontal});
+
+  final Axis run;
+
+  /// What it takes of the pill's length.
+  static const double extent = 7;
+
+  static const double _thickness = 1;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 1,
-    height: 15,
-    margin: const EdgeInsets.symmetric(horizontal: 3),
-    color: AppColors.hairline,
+  Widget build(BuildContext context) => SizedBox.fromSize(
+    size: sizeAlong(run, along: extent, across: 15),
+    child: Center(
+      child: SizedBox.fromSize(
+        size: sizeAlong(run, along: _thickness, across: 15),
+        child: ColoredBox(color: AppColors.hairline),
+      ),
+    ),
   );
 }
 
@@ -294,17 +311,34 @@ class PillNameCell extends StatefulWidget {
   const PillNameCell({
     super.key,
     required this.keyValue,
-    required this.entriesBuilder,
+    required List<PanelFlyoutEntry> Function() this.entriesBuilder,
     this.label,
     this.icon,
     this.tooltip,
-  }) : assert(
+  }) : onPressed = null,
+       on = false,
+       assert(
          (label == null) != (icon == null),
          'a name cell is a word or a glyph, not both',
        );
 
+  /// A name that switches something [on] and off where the others open their
+  /// noun's menu — the shared verbs', whose buttons stand over the canvas
+  /// (`SharedPillScope`, I-228).
+  const PillNameCell.toggle({
+    super.key,
+    required this.keyValue,
+    required String this.label,
+    required this.on,
+    required this.onPressed,
+    this.tooltip,
+  }) : entriesBuilder = null,
+       icon = null;
+
   final String keyValue;
-  final List<PanelFlyoutEntry> Function() entriesBuilder;
+  final List<PanelFlyoutEntry> Function()? entriesBuilder;
+  final VoidCallback? onPressed;
+  final bool on;
   final String? label;
   final IconData? icon;
   final String? tooltip;
@@ -329,7 +363,8 @@ class PillNameCell extends StatefulWidget {
 
 class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
   @override
-  VoidCallback get keyboardPress => _open;
+  VoidCallback? get keyboardPress =>
+      widget.entriesBuilder == null ? widget.onPressed : _open;
 
   // 🚨A NAME CELL WITH NOTHING TO SHOW OPENS NOTHING. `showMenu` asserts on
   // an empty list, so a pill whose last menu item is retired used to crash
@@ -340,7 +375,7 @@ class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
   // The entries are built to ask rather than assumed empty: several of them
   // are gated per state, so "empty right now" is a live answer.
   void _open() {
-    final entries = widget.entriesBuilder();
+    final entries = widget.entriesBuilder!();
     if (entries.isEmpty) {
       return;
     }
@@ -357,7 +392,10 @@ class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
             label,
             maxLines: 1,
             softWrap: false,
-            style: TextStyle(fontSize: 11.5, color: AppColors.text),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: widget.on ? AppColors.accent : AppColors.text,
+            ),
           );
     // 🚨A name cell is a control: a press that lands here is its own,
     // scroll included — the plate IS its claim ([PressClaim]).
@@ -370,7 +408,7 @@ class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
           key: ValueKey<String>(widget.keyValue),
           name: widget.keyValue,
           tooltip: widget.tooltip ?? '',
-          onPressed: _open,
+          onPressed: keyboardPress,
           focus: keyboardFocus,
           // The app's control shape, as the [InkWell]'s `customBorder` wore
           // it — never a hand-typed radius (`app_shapes_coverage_test`).
@@ -399,13 +437,13 @@ class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
   }
 }
 
-/// A verb whose top edge opens its VARIANTS.
+/// A verb with a caret that opens its VARIANTS.
 ///
-/// The body is the primary action; a [GripBand] runs along the button's top
-/// edge and opens [entriesBuilder]. Null [entriesBuilder] draws no band at
-/// all — and that absence is itself the signal: **a band means there is
-/// something to choose.** The frame pill's `＋` makes one thing in the place
-/// you are standing, so it wears none.
+/// The body is the primary action; the caret beside it ([_ExpandButton])
+/// opens [entriesBuilder]. Null [entriesBuilder] draws none at all — and that
+/// absence is itself the signal: **a caret means there is something to choose
+/// beside the press.** The frame pill's `＋` makes one thing in the place you
+/// are standing, so it wears none.
 ///
 /// Both halves keep their own key strings, so a test that pressed the retired
 /// `SplitIconButton`'s body or its `▾` zone still finds them.
@@ -423,7 +461,7 @@ class StrapIconButton extends StatefulWidget {
     this.shortcuts = const [],
   }) : assert(
          (menuKey == null) == (entriesBuilder == null),
-         'a band needs both a key and a list',
+         'a caret needs both a key and a list',
        );
 
   final String buttonKey;
@@ -439,7 +477,7 @@ class StrapIconButton extends StatefulWidget {
 
   /// The ADD affordance, and the ONLY place the accent is allowed on this
   /// bar (유저 확정): the GLYPH goes accent — never the border, never the
-  /// band.
+  /// caret.
   final bool accent;
 
   /// The glyph's own colour, where the caller has one — the caller's
@@ -475,15 +513,17 @@ class _StrapIconButtonState extends State<StrapIconButton> {
     if (!_hasBand) {
       return button;
     }
-    // 🚨★ 유저 확정 2026-08-14, ⛔재론 금지: 「**옛날처럼 +버튼 오른쪽에
-    // 펼치기아이콘으로 버튼** 했었잖아. 그거 그대로하자.」
+    // 🚨★ 유저 확정 2026-08-14: 「**옛날처럼 +버튼 오른쪽에
+    // 펼치기아이콘으로 버튼** 했었잖아. 그거 그대로하자.」 — where a button
+    // has variants, its caret stands so. ↩️The layer ＋ itself has none left
+    // to stand beside it (유저 2026-12-24).
     //
     // The variants used to live on an 8px band laid over the button's top
     // edge, and the note defending that weighed one cost only: 「a caret
     // costs 16px of the scarce axis, and the top edge costs none」. It bought
     // the width by making the affordance invisible.
     //
-    // ⚠️Here that is not a cosmetic loss. The `＋` makes an ANIMATION layer
+    // ⚠️There that was not a cosmetic loss. The `＋` made an ANIMATION layer
     // and nothing else; the band was the ONLY route to a storyboard or image
     // layer. Someone new to the app could not find it (유저: 「그 띠가
     // 너무 알기어렵다고해」), so discoverability WAS feature availability —
@@ -521,9 +561,7 @@ class _StrapIconButtonState extends State<StrapIconButton> {
 ///
 /// ⛔The accent never lands here. [StrapIconButton.accent] puts it on the
 /// `＋` GLYPH and only there (유저 확정) — an accented caret would claim the
-/// menu is the thing that adds. The ink climbs [GripBand]'s ladder instead,
-/// which is the same one the retired band used, so the hover and press
-/// shades are unchanged.
+/// menu is the thing that adds. The ink climbs [GripInk]'s ladder instead.
 class _ExpandButton extends StatelessWidget {
   const _ExpandButton({
     required this.menuKey,
@@ -585,7 +623,7 @@ class _ExpandButton extends StatelessWidget {
                 child: Icon(
                   Icons.arrow_drop_down,
                   size: 16,
-                  color: GripBand.ink(
+                  color: GripInk.of(
                     nearby: enabled,
                     hovered: hovered,
                     active: pressed,

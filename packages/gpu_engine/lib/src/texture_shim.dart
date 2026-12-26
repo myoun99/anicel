@@ -26,14 +26,17 @@ final int Function() flutterAdapterLuid = _shim
 /// not opened by name, which throws where the DLL is not there
 /// (`flutter test`'s).
 final void Function()? letTheLaunchesDeviceGo =
-    Platform.isWindows &&
-        DynamicLibrary.process().providesSymbol(_letTheLaunchesDeviceGo)
+    _isLoadedWith(_letTheLaunchesDeviceGo)
     ? _shim.lookupFunction<Void Function(), void Function()>(
         _letTheLaunchesDeviceGo,
       )
     : null;
 
 const _letTheLaunchesDeviceGo = 'gpu_engine_let_the_launches_device_go';
+
+/// Whether a runner has loaded Windows' shim, with [symbol] in it.
+bool _isLoadedWith(String symbol) =>
+    Platform.isWindows && DynamicLibrary.process().providesSymbol(symbol);
 
 final int Function(Pointer<Void>, Pointer<Void>, int, int, bool)
 textureRegister = _shim
@@ -47,27 +50,25 @@ final bool Function(int, int) textureShow = _shim
       'gpu_engine_texture_show',
     );
 
-/// Windows' alone: whether the Flutter that loaded the shim tells a
-/// surface's reads (Anicel's patch 0008) — false on a stock engine.
-final bool Function() flutterTellsReads = _shim
-    .lookupFunction<Bool Function(), bool Function()>(
-      'gpu_engine_flutter_tells_reads',
-    );
-
-/// Windows' alone: who every texture registered from then on tells its
-/// paints to (rust/src/screen_reads.rs).
-final void Function(
-  Pointer<NativeFunction<Void Function(Int64, Int32, Uint64)>>,
-)
-textureReadsToldTo = _shim
-    .lookupFunction<
-      Void Function(
-        Pointer<NativeFunction<Void Function(Int64, Int32, Uint64)>>,
-      ),
-      void Function(
-        Pointer<NativeFunction<Void Function(Int64, Int32, Uint64)>>,
+/// Windows' alone: the fence that passes each of Flutter's frames once its
+/// GPU has drawn it (Anicel's patch 0015) — a null pointer on a stock
+/// engine, no function in a process no runner started
+/// ([letTheLaunchesDeviceGo]).
+final Pointer<Void> Function()? fluttersFramesFence =
+    _isLoadedWith(_fluttersFramesFence)
+    ? _shim.lookupFunction<Pointer<Void> Function(), Pointer<Void> Function()>(
+        _fluttersFramesFence,
       )
-    >('gpu_engine_texture_reads_told_to');
+    : null;
+
+const _fluttersFramesFence = 'gpu_engine_flutters_frames_fence';
+
+/// Windows' alone: the number of the frame Flutter drew last.
+final int Function() fluttersFramesDrawn = _shim
+    .lookupFunction<Uint64 Function(), int Function()>(
+      'gpu_engine_flutters_frames_drawn',
+      isLeaf: true,
+    );
 
 /// Linux', iOS' and macOS': Windows' is told when Flutter has let the
 /// texture go ([textureUnregisterTold]).

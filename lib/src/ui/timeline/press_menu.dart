@@ -42,11 +42,10 @@ class PanelPressMenus implements PressMenus {
   final EditorSessionManager session;
   final ToolbarPanelContext panel;
 
-  /// The bar's Edit door (`TimelineActionToolbar.onEditInstance`).
+  /// The panel's Edit door, as its shared pill opens it (`SharedCommandPill`).
   final VoidCallback? onEditInstance;
 
-  /// The bar's confirmation for the delete's row rung
-  /// (`TimelineActionToolbar.onDeleteRowSelection`).
+  /// The confirmation for the delete's row rung, that pill's too.
   final VoidCallback? onDeleteRowSelection;
 
   /// [pick] is the press's own: stand there, letting a selection go when

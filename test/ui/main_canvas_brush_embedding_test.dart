@@ -166,6 +166,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(addLayerButton);
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('add-layer-kind-animation')),
+    );
+    await tester.pumpAndSettle();
 
     final project = repository!.requireProject();
     final layerIds = project.tracks

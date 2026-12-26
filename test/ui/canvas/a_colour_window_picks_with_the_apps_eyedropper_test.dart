@@ -29,6 +29,7 @@ import 'package:anicel/src/ui/widgets/over_the_page.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart' show sweep;
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/shared_pill.dart';
 import '../brush_canvas_test_helpers.dart' show eyedropperSwatchColor;
 
 /// 🗣️I-235-Q1 (유저 2026-12-22): 「색고르기창에 스포이트버튼도 추가. 그거누르면
@@ -118,6 +119,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     final session = workspace(tester).session;
     session.selectLayer(a);
     session.selectFrameIndex(0);

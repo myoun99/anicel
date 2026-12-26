@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import '../../core/piece_read.dart';
+import '../../native/app_file.dart';
 
 /// Thrown when a file cannot be read as a CLIP STUDIO PAINT document.
 class ClipFormatException implements Exception {
@@ -46,8 +46,18 @@ final class ClipContainer {
 
   static const _magic = 'CSFCHUNK';
 
+  /// The chunks of the file at [path], opened for this alone.
+  static ClipContainer at(String path) {
+    final file = AppFile.openSync(path);
+    try {
+      return indexOf(file);
+    } finally {
+      file.closeSync();
+    }
+  }
+
   /// [file]'s chunks, walked from the head to the end.
-  static ClipContainer indexOf(RandomAccessFile file) {
+  static ClipContainer indexOf(AppFile file) {
     final length = file.lengthSync();
     final head = _read(file, 0, 24, length);
     if (ascii.decode(head.sublist(0, 8), allowInvalid: true) != _magic) {
@@ -96,7 +106,7 @@ final class ClipContainer {
     return ClipContainer._(database: database, externals: externals);
   }
 
-  static Uint8List _read(RandomAccessFile file, int at, int count, int end) {
+  static Uint8List _read(AppFile file, int at, int count, int end) {
     if (at + count > end) {
       throw ClipFormatException('the file ends inside a chunk at $at');
     }
@@ -114,7 +124,7 @@ final class ClipContainer {
 /// database alone is tens of megabytes — so the window's bar is told as
 /// it does.
 Uint8List readClipPlace(
-  RandomAccessFile file,
+  AppFile file,
   ClipPlace place, {
   Uint8List? into,
   void Function(double fraction)? onRead,

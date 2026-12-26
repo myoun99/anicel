@@ -299,7 +299,8 @@ fn tiles_first_met_on_the_way_are_laid_with_the_rest() {
         }
         // What moves differs on the stale columns alone: elsewhere the
         // picture stays what it was, as a drag's does.
-        let set = TileSet { x0: from, y0: 0, columns: 6, rows: SIDE as u32, tiles: vec![Some(drag.stack.at[k % STORED]); 48] };
+        let tiles = vec![Some(drag.stack.at[k % STORED]); 48].into();
+        let set = TileSet { x0: from, y0: 0, columns: 6, rows: SIDE as u32, tiles };
         let mut sets = drag.stack.sets(&plain());
         sets[ROWS - 1] = set;
         steps[ROWS] = row(ROWS - 1, (0, 0), 50000, NORMAL);
@@ -437,6 +438,7 @@ fn while_the_full_pass_stands_in_a_picture_is_walked_whole() {
     }
     let still = kept.still();
     assert_eq!((still.laid, still.kept.as_ref().map_or(0, |kept| kept.held())), (0, 0), "nothing laid or kept by it");
+    assert_eq!(still.waits, Some(rig.composite.passes.count()), "nor asked for till another is made");
     engine.apart.let_go();
     // One step asks for each pass it finds not made.
     for k in 4..8 {
@@ -501,7 +503,7 @@ fn what_is_kept_lies_on_one_page_and_makes_room_as_it_wanders() {
         let [left, from] = [k - 1, k].map(|column| column.rem_euclid(SIDE));
         let own = vec![Some(drag.stack.at[k as usize % STORED]); SIDE as usize];
         let mut sets = drag.stack.sets(&plain());
-        sets[4] = TileSet { x0: from, y0: 0, columns: 1, rows: SIDE as u32, tiles: own };
+        sets[4] = TileSet { x0: from, y0: 0, columns: 1, rows: SIDE as u32, tiles: own.into() };
         let plan = drag.stack.plan(&sets, &steps);
         let whole = {
             let plan = Plan { stamps: None, ..plan };
@@ -550,6 +552,67 @@ fn past_the_most_tiles_kept_a_picture_is_walked_whole() {
         drag.still().room.most = 3;
     }
     assert!(MOST >= 2 * EVERY, "premise: the app's holds this page");
+}
+
+// Where there is room for what stands still of some, the first of them that
+// have it are laid by it and the rest walked whole, each where it goes —
+// ⛔those too that would take a tile more, past some that took more.
+#[test]
+fn the_first_there_is_room_for_are_laid_by_what_stands_still() {
+    const A_PAGE: usize = 4;
+    let rig = Rig::new();
+    let mut drag = Drag::on(&rig);
+    let budget = rig.composite.widest();
+    let pictures = Pictures::sized(A_PAGE).expect("a pool");
+    for k in 0..6 {
+        // Under the row in hand, eight tiles of rows along the top of the
+        // page and nothing but the paper from there: two pages of the pool
+        // take four tiles kept each, and those after them one between them.
+        let mut sets = drag.stack.sets(&plain());
+        for set in &mut sets[..ROWS - 1] {
+            set.rows = 1;
+            set.tiles = set.tiles[..SIDE as usize].into();
+        }
+        let mut steps = rows();
+        steps[ROWS] = dragged(ROWS - 1, k, NORMAL);
+        let plan = drag.stack.plan(&sets, &steps);
+        rig.composite.settle();
+        let before = drag.kept.as_mut().map_or(0, |kept| kept.still().laid);
+        let made = |plan: &Plan| {
+            Kept::made_in(rig.engine, &rig.composite, plan, PAGE, None, &pictures, budget).expect("made")
+        };
+        match &mut drag.kept {
+            Some(kept) => kept.made_again(rig.engine, &rig.composite, &plan, all, budget).expect("made again"),
+            None => drag.kept.insert(made(&plan)).still().room.most = A_PAGE + 1,
+        }
+        let whole = made(&Plan { stamps: None, ..plan });
+        let kept = drag.kept.as_mut().expect("made above");
+        assert!(kept_bytes_on(rig.engine, kept) == kept_bytes_on(rig.engine, &whole), "step {k}");
+        assert_eq!(kept.still().laid - before, if k < 3 { 0 } else { A_PAGE }, "step {k}");
+    }
+}
+
+// Told that no pass takes it, a picture is walked whole till one more is
+// made, without asking.
+#[test]
+fn what_stands_still_is_not_asked_for_till_another_pass_is_made() {
+    let rig = Rig::new();
+    let mut drag = Drag::on(&rig);
+    let mut step = |k, waits: Option<usize>| {
+        let mut steps = rows();
+        steps[ROWS] = dragged(ROWS - 1, k, NORMAL);
+        if waits.is_some() {
+            drag.still().waits = waits;
+        }
+        let (apart, laid) = drag.step(&plain(), &steps, all);
+        assert_eq!(apart, (0, 0), "step {k}");
+        laid
+    };
+    let first = [0, 1, 2, 3].map(|k| step(k, None));
+    assert_eq!(first, [0, 0, 0, EVERY]);
+    let made = rig.composite.passes.count();
+    assert_eq!(step(4, Some(made)), 0);
+    assert_eq!(step(5, Some(made - 1)), EVERY);
 }
 
 // Kept seven tiles a page, what stands still is the same picture: a page is
@@ -613,7 +676,8 @@ fn a_step_over_few_tiles_is_walked_whole() {
     assert!(16 * (ROWS + 1) < WORTH, "premise: fewer steps than it is worth");
     for k in 0..5 {
         let mut steps = rows();
-        let set = TileSet { x0: 0, y0: 0, columns: 4, rows: 4, tiles: vec![Some(drag.stack.at[k % STORED]); 16] };
+        let tiles = vec![Some(drag.stack.at[k % STORED]); 16].into();
+        let set = TileSet { x0: 0, y0: 0, columns: 4, rows: 4, tiles };
         let mut sets = drag.stack.sets(&plain());
         sets[ROWS - 1] = set;
         steps[ROWS] = row(ROWS - 1, (0, 0), WHOLE, NORMAL);

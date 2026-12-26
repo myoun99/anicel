@@ -140,9 +140,9 @@ List<File>? _liveSources;
 /// Derived rather than listed, because a listed name is a word somebody has
 /// to remember.
 ///
-/// ⛔THE SAME RULE LIVES IN `tool/exe_stamp.sh` (`sources_of`), because that
+/// ⛔THE SAME RULE LIVES IN `tool/exe_stamp.sh` (`stamp_of`), because that
 /// is what WRITES the stamp. Two spellings of one rule: change both or
-/// neither — the order included (theirs is `LC_ALL=C sort`, by byte).
+/// neither — the order included (theirs is under `LC_ALL=C`, by byte).
 List<File> sourcesOfEntry(File entry) {
   final dir = entry.parent.path.replaceAll('\\', '/');
   final imports = RegExp(r"^import '([A-Za-z0-9_]+\.dart)'", multiLine: true);
@@ -302,7 +302,7 @@ setInterval(function(){
 
 Future<void> main(List<String> args) async {
   final records = _flag(args, '--records') ?? '';
-  final port = int.tryParse(_flag(args, '--port') ?? '4321') ?? 4321;
+  final port = int.tryParse(_flag(args, '--port') ?? '') ?? kBoardPort;
 
   if (records.isEmpty || !File(records).existsSync()) {
     stderr.writeln('records file not found. '
@@ -916,12 +916,13 @@ Future<void> _handle(HttpRequest req) async {
   }
 
   // A liveness probe with a name: it answers as soon as the board is up, which
-  // is what the rebuilding page waits for.
+  // is what the rebuilding page waits for — and whose board it is, which is
+  // what `board_up.sh` asks before it does anything (`serves`).
   if (path == '/fresh') {
     req.response
       ..headers.contentType = ContentType.json
       ..headers.set('Cache-Control', 'no-store')
-      ..write(jsonEncode({'moved': _sourceMoved()}));
+      ..write(jsonEncode({'moved': _sourceMoved(), 'records': _recordsPath}));
     await req.response.close();
     return;
   }
@@ -949,6 +950,32 @@ Future<void> _handle(HttpRequest req) async {
       ..headers.contentType = ContentType.text
       ..headers.set('Cache-Control', 'no-store')
       ..write(_checked());
+    await req.response.close();
+    return;
+  }
+  // The same judgement for a tool that was handed a records FILE — only when
+  // it is the one served here ([checkOfFile]).
+  if (path == '/api/check-of') {
+    final asked = req.uri.queryParameters['records'] ?? '';
+    final open = req.uri.queryParameters['open'];
+    final served = FileSystemEntity.isFileSync(asked) &&
+        FileSystemEntity.identicalSync(asked, _recordsPath);
+    req.response
+      ..statusCode = served ? HttpStatus.ok : HttpStatus.conflict
+      ..headers.contentType = ContentType.text
+      ..headers.set('Cache-Control', 'no-store')
+      ..write(
+        served
+            ? _checked(
+                open: open == null
+                    ? null
+                    : {
+                        for (final word in open.split(' '))
+                          ?int.tryParse(word),
+                      },
+              )
+            : '',
+      );
     await req.response.close();
     return;
   }
@@ -1198,12 +1225,13 @@ String? recordsAsked(
 /// ⚠️The open PRs are the last `gh` answer, not a fresh one: this is asked at
 /// the end of every turn and must not wait on the network. Before the first
 /// answer, or after a failed one, it is null — and [boardCheckComplaints]
-/// then calls no ack dead (see `_deadAcks` there).
-String _checked() {
+/// then calls no ack dead (see `_deadAcks` there). An asker that has just
+/// asked GitHub hands its own over ([checkOfFile]), and those are [open].
+String _checked({Set<int>? open}) {
   final records = File(_recordsPath);
   final acks = gateAckFile(records).statSync();
   final gh = _ghStale.last;
-  final open = gh == null || !gh.ok
+  open ??= gh == null || !gh.ok
       ? null
       : {
           for (final pr in gh.prs)

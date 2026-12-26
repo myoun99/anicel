@@ -23,12 +23,26 @@ enum ExportJobStatus {
   };
 }
 
+/// The frames IN/OUT keep of what the Sequence tab covers, inclusive and
+/// from 0 on the scope's own axis: cut-local, or the whole track's. Null at
+/// an end is that end of the axis.
+typedef ExportTrim = ({int? inFrame, int? outFrame});
+
+const ExportTrim untrimmedExport = (inFrame: null, outFrame: null);
+
+/// What a job says of its FILM, beside how its files are written (the
+/// spec): the name typed in the field they are named in — empty when
+/// nothing was, and they are called what the export covers as it is in the
+/// form (F-404); null when a rule names them (cels, sheets) — and what a
+/// sequence's IN/OUT kept.
+typedef ExportOfFilm = ({String? typedName, ExportTrim trim});
+
 class ExportJob {
   const ExportJob({
     required this.id,
     required this.spec,
     required this.destination,
-    required this.typedName,
+    required this.ofFilm,
     this.tdtsInto,
     this.status = ExportJobStatus.queued,
     this.completed = 0,
@@ -46,11 +60,8 @@ class ExportJob {
   /// outgrown is asked again when the queue is run (F-221).
   final ExportDestination destination;
 
-  /// What was typed for the lone file of a video, an image or a PDF job —
-  /// empty when nothing was, and the file is called what the export covers
-  /// as it is in the form (F-404); null when the job writes a file set
-  /// (stills, cels, sheets).
-  final String? typedName;
+  /// What the window said of the film when the job was queued.
+  final ExportOfFilm ofFilm;
 
   /// The TDTS files its timesheets go into as a tab each, asked when the job
   /// was queued as its place was — null where they are files of their own.
@@ -70,7 +81,6 @@ class ExportJob {
   ExportJob copyWith({
     ExportTabSpec? spec,
     ExportDestination? destination,
-    Object? typedName = _unset,
     ExportJobStatus? status,
     int? completed,
     int? total,
@@ -79,9 +89,7 @@ class ExportJob {
     id: id,
     spec: spec ?? this.spec,
     destination: destination ?? this.destination,
-    typedName: identical(typedName, _unset)
-        ? this.typedName
-        : typedName as String?,
+    ofFilm: ofFilm,
     tdtsInto: tdtsInto,
     status: status ?? this.status,
     completed: completed ?? this.completed,
@@ -116,14 +124,14 @@ class ExportQueueModel extends ChangeNotifier {
   ExportJob enqueue({
     required ExportTabSpec spec,
     required ExportDestination destination,
-    String? typedName,
+    ExportOfFilm ofFilm = (typedName: null, trim: untrimmedExport),
     TdtsHandedOver? tdtsInto,
   }) {
     final job = ExportJob(
       id: _nextId,
       spec: spec,
       destination: destination,
-      typedName: typedName,
+      ofFilm: ofFilm,
       tdtsInto: tdtsInto,
     );
     _nextId += 1;

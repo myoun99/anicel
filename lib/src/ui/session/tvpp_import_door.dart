@@ -352,8 +352,7 @@ class TvppImportDoor {
     );
     // The other candidate for last-thing-the-app-ever-did: decoding a
     // whole TVPaint project holds every cel it builds.
-    MemoryBlackBox.begin('tvpp-import');
-    try {
+    return MemoryBlackBox.during('tvpp-import', () async {
       final warnings = [...read._warnings];
       await _bakeEveryCel(
         read,
@@ -369,10 +368,7 @@ class TvppImportDoor {
       _changes.warmActiveCut();
       _changes.notifyChanged();
       return warnings;
-    } finally {
-      // A stop or a throw is not a kill, and an entry left open says one.
-      MemoryBlackBox.end('tvpp-import');
-    }
+    });
   }
 
   /// Every cel [read] planned, decoded out of its file and baked into the

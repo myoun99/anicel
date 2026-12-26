@@ -12,47 +12,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show immutable;
 
 import '../core/argb_channels.dart';
-import '../models/layer_blend_mode.dart';
 import '../models/layer_effect.dart';
-
-/// What a glow lays its picture onto its light by — the words of Glow
-/// Operation, in their order.
-///
-/// After Effects' menu holds seven more, which the app has no blend for:
-/// Dissolve, the two stencils and the two silhouettes, Luminescent Premul
-/// and Alpha Add — so each says its number there ([inAfterEffects]).
-enum GlowOperation {
-  /// The light alone, its picture not laid onto it.
-  none(null, inAfterEffects: 1),
-  normal(LayerBlendMode.normal, inAfterEffects: 2),
-  add(LayerBlendMode.add, inAfterEffects: 3),
-  multiply(LayerBlendMode.multiply, inAfterEffects: 4),
-  screen(LayerBlendMode.screen, inAfterEffects: 6),
-  overlay(LayerBlendMode.overlay, inAfterEffects: 7),
-  softLight(LayerBlendMode.softLight, inAfterEffects: 8),
-  hardLight(LayerBlendMode.hardLight, inAfterEffects: 9),
-  darken(LayerBlendMode.darken, inAfterEffects: 10),
-  lighten(LayerBlendMode.lighten, inAfterEffects: 11),
-  difference(LayerBlendMode.difference, inAfterEffects: 12),
-  hue(LayerBlendMode.hue, inAfterEffects: 13),
-  saturation(LayerBlendMode.saturation, inAfterEffects: 14),
-  color(LayerBlendMode.chroma, inAfterEffects: 15),
-  luminosity(LayerBlendMode.luminosity, inAfterEffects: 16),
-  colorDodge(LayerBlendMode.colorDodge, inAfterEffects: 17),
-  colorBurn(LayerBlendMode.colorBurn, inAfterEffects: 18),
-  exclusion(LayerBlendMode.exclusion, inAfterEffects: 19);
-
-  const GlowOperation(this.mode, {required this.inAfterEffects});
-
-  /// The app's blend it is; null where there is none.
-  final LayerBlendMode? mode;
-
-  /// Its number in After Effects' own menu, counted from 1.
-  final int inAfterEffects;
-
-  static GlowOperation of(ResolvedLayerEffect glow) =>
-      values[glow.parameter('glowOperation').round()];
-}
+import 'effect_operation.dart';
 
 /// How far a glow's Gaussian reaches for its Glow Radius: After Effects'
 /// sigma is 0.392 of the radius (4, 10, 25 and 60 alike), and a Gaussian
@@ -92,7 +53,7 @@ final class Glow {
         all - none,
       ],
       reach: glow.parameter('glowRadius') * glowReachPerRadius,
-      operation: GlowOperation.of(glow),
+      operation: EffectOperation.of(glow, 'glowOperation'),
       light: [
         // The words of Composite Original are the engine's, in its order.
         glow.parameter('compositeOriginal').round(),
@@ -130,7 +91,7 @@ final class Glow {
   final double reach;
 
   /// What it lays its picture onto the light by.
-  final GlowOperation operation;
+  final EffectOperation operation;
 
   /// The words of `glow.wgsl` after its operation.
   final List<int> light;

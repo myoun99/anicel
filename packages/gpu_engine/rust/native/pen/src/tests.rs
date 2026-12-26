@@ -11,10 +11,19 @@
 mod apple;
 #[cfg(target_os = "macos")]
 mod appkit;
+#[cfg(windows)]
+mod cursor_along;
 mod hid_axis;
 mod ledger;
 #[cfg(windows)]
 mod mouse_kept;
+#[cfg(windows)]
+mod mouse_seen;
+mod own_reports;
+#[cfg(windows)]
+mod own_win;
+#[cfg(windows)]
+mod panning;
 mod points;
 #[cfg(windows)]
 mod points_win;

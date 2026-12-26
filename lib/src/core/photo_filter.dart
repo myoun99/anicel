@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'light_table.dart';
 import 'pixel_law.dart';
 import 'wide_blend.dart';
+import 'matrix3.dart';
 import 'xyz_light.dart';
 
 /// What AE's Photo Filter is of, in its menu's order — its last, one of the

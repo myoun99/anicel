@@ -71,7 +71,12 @@
 //! shown as a stack are the second with a row for each, mixed with the
 //! buffers, quadrilaterals and cuts between them in the same walk.
 
+#[cfg(test)]
+mod a_step_tests;
 pub(crate) mod abi;
+mod asked_before;
+#[cfg(test)]
+mod asked_before_tests;
 pub(crate) mod drawn;
 #[cfg(test)]
 mod drawn_cost;
@@ -107,6 +112,7 @@ mod spares_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use std::borrow::Cow;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::panic::{AssertUnwindSafe, Location, catch_unwind};
@@ -129,10 +135,11 @@ use crate::kernels::shared::{
     ResampleModes, WIDE_WGSL, encode_on, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
     passes_on_the_plan, range, room, runs, storage_format, tiles_a_page, tiles_a_pass, whole,
 };
-use crate::platform::stores;
+use crate::platform::{self, stores};
 
+use asked_before::AskedBefore;
 use held::HeldChains;
-use parts::{Asked, parts_of};
+use parts::Asked;
 pub(crate) use spares::{Lent, Spares};
 use passes::{Next, OnePerOutput, Passes};
 use step_cost::CutShort;
@@ -249,14 +256,16 @@ impl TileAt {
 
 /// A row's picture on the canvas's tile grid: the tiles of the rectangle
 /// whose top-left tile is column `x0`, row `y0`, row by row. `None` is a
-/// tile with nothing on it.
+/// tile with nothing on it. Its copies share those tiles: what is laid is
+/// written to no more, and a walk that adds sets of its own to a plan's
+/// copies every one of them.
 #[derive(Clone)]
 pub(crate) struct TileSet {
     pub(crate) x0: i32,
     pub(crate) y0: i32,
     pub(crate) columns: u32,
     pub(crate) rows: u32,
-    pub(crate) tiles: Vec<Option<TileAt>>,
+    pub(crate) tiles: Arc<[Option<TileAt>]>,
 }
 
 /// A tile set as the app names it over the C ABI — a plan's tile sets, the
@@ -267,7 +276,24 @@ pub(crate) struct TileSet {
 /// to a set a pass binds is through where each tile lies
 /// ([`Named::lying`]). ↩️Till then the app's words were read to a
 /// [`TileSet`] at once, a tile's name and its place being one.
-pub(crate) struct Named(TileSet);
+pub(crate) struct Named {
+    names: TileSet,
+    /// It as last laid, by the pool's books of the number kept with it
+    /// ([`Lying::as_of`]), till the books say another: a set is laid at
+    /// each run, show and compose of each plan that names it, and a tile
+    /// moves once it is at rest.
+    laid: Mutex<Option<(u64, TileSet)>>,
+}
+
+/// A set the app keeps ([`Named`]) — its row's, while the row's tiles are
+/// the ones they were — and names to plan after plan: each holds it.
+///
+/// 🚨A STEP HANDS OVER WHAT IT CHANGED (card a-stroke-trails-three-times-
+/// tvpaints, 관제 2026-12-24: 「바뀌지 않은 행의 타일 목록은 엔진이 들고,
+/// 걸음은 바뀐 행만 넘긴다」). ↩️Every plan was handed every row's tiles
+/// as words, read them to names and laid each where it lies — a cut of
+/// sixty rows, at every step of a stroke.
+pub(crate) type KeptSet = Arc<Named>;
 
 impl Named {
     /// The set of `columns` × `rows` tiles whose top-left is column `x0`,
@@ -275,12 +301,21 @@ impl Named {
     /// [`TileAt::word`], or [`NO_TILE`].
     pub(crate) fn from_words(x0: i32, y0: i32, columns: u32, rows: u32, words: &[u32]) -> Self {
         let tiles = words.iter().copied().map(TileAt::of_word).collect();
-        Self(TileSet { x0, y0, columns, rows, tiles })
+        Self { names: TileSet { x0, y0, columns, rows, tiles }, laid: Mutex::default() }
     }
 
-    /// The set a pass is laid on: each tile where it lies by `lying`.
+    /// The set a pass is laid on: each tile where it lies by `lying` — it
+    /// as last laid, where the books say the number that was laid by.
     pub(crate) fn lying(&self, lying: &Lying) -> TileSet {
-        Self::laid(&self.0, lying)
+        let mut last = self.laid.lock().unwrap_or_else(PoisonError::into_inner);
+        match &*last {
+            Some((as_of, laid)) if *as_of == lying.as_of() => laid.clone(),
+            _ => {
+                let laid = Self::laid(&self.names, lying);
+                *last = Some((lying.as_of(), laid.clone()));
+                laid
+            }
+        }
     }
 
     /// [`Self::lying`] of `names` — a set whose tiles are each named by
@@ -297,7 +332,7 @@ impl TileSet {
     /// (dab/stamp.rs).
     pub(crate) fn paged(at: (i32, i32), size: (u32, u32), first_page: u16, per_page: usize) -> Option<Self> {
         let mut set = Self::unplaced(at, size)?;
-        let tiles: Option<Vec<Option<TileAt>>> = (0..set.tiles.len())
+        let tiles: Option<Arc<[Option<TileAt>]>> = (0..set.tiles.len())
             .map(|tile| {
                 let page = u16::try_from(tile / per_page).ok()?.checked_add(first_page)?;
                 let slot = u16::try_from(tile % per_page).ok()?;
@@ -331,7 +366,7 @@ impl TileSet {
             return fail("a box lies past the canvas's grid");
         };
         let count = columns as usize * rows as usize;
-        Some(Self { x0, y0, columns, rows, tiles: vec![None; count] })
+        Some(Self { x0, y0, columns, rows, tiles: vec![None; count].into() })
     }
 
     /// Every tile of the grid, placed or not, row after row, each row's
@@ -347,7 +382,7 @@ impl TileSet {
     /// tile past the grid.
     fn place(&mut self, tile: (i32, i32), at: TileAt) {
         if let Some(index) = self.index_of(tile) {
-            self.tiles[index] = Some(at);
+            Arc::make_mut(&mut self.tiles)[index] = Some(at);
         }
     }
 
@@ -355,7 +390,7 @@ impl TileSet {
     /// a tile past the grid.
     fn unplace(&mut self, tile: (i32, i32)) {
         if let Some(index) = self.index_of(tile) {
-            self.tiles[index] = None;
+            Arc::make_mut(&mut self.tiles)[index] = None;
         }
     }
 
@@ -444,7 +479,7 @@ fn placed_on(page: u16, tiles: &[(i32, i32)]) -> TileSet {
         y0,
         columns,
         rows,
-        tiles: placed,
+        tiles: placed.into(),
     }
 }
 
@@ -642,15 +677,6 @@ impl Paint {
                 [light, dark, cell as u32, x as u32, y as u32]
             }
         }
-    }
-}
-
-/// What `light`, `dark`, `cell` and `origin` say over the C ABI: a checker,
-/// or a colour — `light` — where `cell` is none.
-pub(crate) fn paint_of(light: u32, dark: u32, cell: i32, origin: [i32; 2]) -> Paint {
-    match cell {
-        ..=0 => Paint::Colour(light),
-        _ => Paint::Checker { light, dark, cell, origin },
     }
 }
 
@@ -941,15 +967,31 @@ pub(crate) enum Over {
 
 /// What one pass may take: pages to bind, output tiles — as many as the
 /// work buffer, stack and all, fits in one binding — and stack levels to
-/// hold, 2 (a buffer and the one it closes onto) to [`DEPTH`].
+/// hold, 2 (a buffer and the one it closes onto) to [`DEPTH`]. And the
+/// tiles a step run first is run over at once, no more than a page holds,
+/// those all such steps may hold together, and those they are to hold where
+/// it costs next to nothing ([`parts::within`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Budget {
     pub(crate) pages: usize,
     pub(crate) tiles: usize,
     pub(crate) levels: usize,
+    pub(crate) chained: usize,
+    pub(crate) together: u64,
+    pub(crate) light: u64,
+    /// What is used of the device's memory and what may be, in place of
+    /// what the OS says of it — none, and it is the OS's: a test's.
+    pub(crate) memory_instead: Option<fn(&Engine) -> platform::VideoMemory>,
     /// The pass that lays it, made already or the full one, a plan's own
     /// neither asked for nor waited for: how a pass is timed (step_cost.rs).
     pub(crate) by: Option<Compiled>,
+}
+
+impl Budget {
+    /// It for what is run while `tiles` are kept beside it.
+    fn beside(self, tiles: u64) -> Self {
+        Self { together: self.together.saturating_sub(tiles), ..self }
+    }
 }
 
 /// The steps one submit lays, counted once for each output tile it lays
@@ -1293,6 +1335,12 @@ const READ_WORDS: usize = 4;
 const TOLD_A_ROW: usize = 6 + ResampleMap::WORDS + 4 * READ_WORDS;
 
 impl Plan<'_> {
+    /// Whether the walk runs any of its steps before it lays it
+    /// ([`runs_first`]).
+    fn runs_any_first(&self) -> bool {
+        self.steps.iter().any(runs_first)
+    }
+
     /// Whether the plan may lay anything on the output tile at `tile`: a
     /// row where its pose reads a stored tile for it — the walk lays it
     /// nowhere else ([`lay`]) —, a solid where its rectangle meets it, a
@@ -1391,7 +1439,8 @@ pub(crate) fn meets((column, row): (i32, i32), rect: [i32; 4]) -> bool {
 
 /// Where a run's last pass puts its pixels.
 enum Target<'a> {
-    Tiles(&'a wgpu::Buffer),
+    /// Tile after tile from `first` on.
+    Tiles { onto: &'a wgpu::Buffer, first: usize },
     Placed(Placed<'a>),
     Surface(wgpu::TextureView),
     /// The 16-bit scale's pixels as the stack holds them between passes, no
@@ -1399,6 +1448,20 @@ enum Target<'a> {
     /// laying them ([`Step::Still`]) — two words a pixel, tile after tile
     /// from `first` on (still.wgsl).
     Still { onto: &'a wgpu::Buffer, first: usize },
+}
+
+impl<'a> Target<'a> {
+    /// It for the `run` of a walk's output tiles alone, walked as if they
+    /// were all.
+    fn of(&self, run: &Range<usize>) -> Target<'a> {
+        match self {
+            Target::Tiles { onto, first } => Target::Tiles { onto, first: first + run.start },
+            Target::Placed(Placed { pages, at }) => Target::Placed(Placed { pages, at: &at[run.clone()] }),
+            // Its pixels lie where its tiles do.
+            Target::Surface(view) => Target::Surface(view.clone()),
+            Target::Still { onto, first } => Target::Still { onto, first: first + run.start },
+        }
+    }
 }
 
 /// Where a run puts each of its output tiles, in the order asked: a place
@@ -1437,20 +1500,44 @@ pub(crate) struct Work(Arc<Mutex<Option<wgpu::Buffer>>>);
 impl Work {
     /// A work buffer of `size` bytes at least.
     pub(crate) fn of(&self, engine: &Engine, size: u64) -> wgpu::Buffer {
+        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
+        self.holding(engine, ("work", size, usage))
+    }
+
+    /// The buffer kept, where it holds `size` bytes, or one made and kept
+    /// in its place.
+    fn holding(
+        &self,
+        engine: &Engine,
+        (label, size, usage): (&str, u64, wgpu::BufferUsages),
+    ) -> wgpu::Buffer {
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(work) = kept.as_ref().filter(|work| work.size() >= size) {
             return work.clone();
         }
         let work = engine.device().create_buffer(&wgpu::BufferDescriptor {
-            label: Some("work"),
+            label: Some(label),
             size,
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_SRC
-                | wgpu::BufferUsages::COPY_DST,
+            usage,
             mapped_at_creation: false,
         });
         *kept = Some(work.clone());
         work
+    }
+
+    /// The buffer that holds `words` for what `encoding` encodes next, past
+    /// them whatever an earlier use left: put there in its turn
+    /// ([`Encoding::puts`]), so what it encoded before reads what it put
+    /// before.
+    ///
+    /// ↩️A buffer made filled at each walk and each show till 2026-12-24
+    /// (`uploads.rs` has what one costs).
+    pub(crate) fn of_words(&self, encoding: &mut Encoding, words: &[u8]) -> wgpu::Buffer {
+        let size = (words.len() as u64).next_power_of_two();
+        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST;
+        let plan = self.holding(encoding.engine(), ("plan", size, usage));
+        encoding.puts(&plan, 0, words);
+        plan
     }
 
     /// The buffer kept, let go: the next run makes its own.
@@ -1609,7 +1696,20 @@ impl Composite {
             [format, drawn::BUFFER].map(|onto| Box::new(move || drawn.ready(engine, onto)) as Compiling<'_>)
         });
         engine.side_by_side(fulls.chain(moves).chain(draws));
+        if let Some(folder) = crate::platform::passes_remembered_in() {
+            composite.remembers_in(&folder, engine, shown);
+        }
         Some(composite)
+    }
+
+    /// Keeps in `folder` which passes plans ask for, and makes at the hand's
+    /// rest those the runs before asked for that are made of other shaders
+    /// now (asked_before.rs). `shown`: what the app's screens are stored as.
+    fn remembers_in(&self, folder: &std::path::Path, engine: &Engine, shown: Option<&'static str>) {
+        let info = engine.adapter.get_info();
+        let made_of = made_of(&self.pages, &self.onto, &[&info.name, &info.driver, &info.driver_info]);
+        let file = folder.join("composite-passes.txt");
+        self.passes.remember(AskedBefore::kept_in(file, made_of, shown));
     }
 
     /// The composite of the passes `apart` makes, nothing else of it made:
@@ -1651,6 +1751,10 @@ impl Composite {
             pages: self.pages.per_pass(),
             tiles: usize::MAX,
             levels: DEPTH,
+            chained: usize::MAX,
+            together: parts::TOGETHER,
+            light: parts::LIGHT,
+            memory_instead: None,
             by: None,
         }
     }
@@ -1669,7 +1773,7 @@ impl Composite {
         budget: Budget,
     ) -> Option<Composited> {
         let out = spares::out_of(engine, tiles.len());
-        let target = Target::Tiles(&out);
+        let target = Target::Tiles { onto: &out, first: 0 };
         let passes = self.walk(engine, plan, tiles, extent, None, &target, budget)?;
         Some(Composited { out, passes })
     }
@@ -1687,7 +1791,7 @@ impl Composite {
         budget: Budget,
     ) -> Option<Composited> {
         let out = spares::out_of(engine, tiles.len());
-        let target = Target::Tiles(&out);
+        let target = Target::Tiles { onto: &out, first: 0 };
         let passes = self.walk_here(encoding, engine, plan, tiles, extent, None, &target, budget)?;
         Some(Composited { out, passes })
     }
@@ -1704,7 +1808,8 @@ impl Composite {
         budget: Budget,
     ) -> Option<Lent> {
         let out = engine.spares.out(engine, tiles.len());
-        self.walk(engine, plan, tiles, NO_EDGE, None, &Target::Tiles(out.buffer()), budget)?;
+        let target = Target::Tiles { onto: out.buffer(), first: 0 };
+        self.walk(engine, plan, tiles, NO_EDGE, None, &target, budget)?;
         Some(out)
     }
 
@@ -1785,8 +1890,13 @@ impl Composite {
         engine.on_thread(|| {
             let _composing = engine.spares.composing();
             self.checked(plan, budget)?;
-            if plan.steps.iter().any(runs_first) {
-                drop(self.chained(engine, plan, &tiles, budget)?);
+            if plan.runs_any_first() {
+                for run in runs_of(engine, plan, &tiles, budget)? {
+                    if run.waits {
+                        engine.wait()?;
+                    }
+                    drop(self.chained(engine, plan, &run.parts, budget)?);
+                }
             }
             Some(())
         })
@@ -2078,8 +2188,16 @@ impl Composite {
     /// Waits for the thread compiling passes apart to end — and fails
     /// saying what it said, where it ended under a panic
     /// ([`Passes::broke`]).
+    ///
+    /// 🚨NEVER THE SHARED RIG'S: its thread ends once no test's plan has a
+    /// pass to come, the latest asked made first, and a test that waited
+    /// for it in the crate's whole run went red after its 600 s (관제
+    /// 2026-12-25, in release alone: card a-tall-wave-warp-is-refused-by-
+    /// the-engine-and-blanks-the-canvas). 🔬Surface Pro 11: compiling for
+    /// 131 s of the 147 the composite's tests took. Told here at once.
     #[cfg(test)]
     pub(crate) fn settle(&self) {
+        assert!(!tests::is_shared(self), "every test asks the shared rig for passes: wait on `apart()`");
         // Only a thread that never ends should fail here, never a slow one.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
         while self.passes.compiling() {
@@ -2165,6 +2283,17 @@ impl Composite {
     /// after what it holds. A walk whose rows run first, or are gathered
     /// first, has them run by walks of their own: what `encoding` holds
     /// is submitted ahead of them, so they read what it encoded.
+    ///
+    /// 🚨WHERE ALL ITS TILES WOULD RUN ONE OVER MORE THAN A PAGE HOLDS, IT IS
+    /// WALKED A RUN OF THEM AT A TIME ([`parts::within`]), each with the
+    /// chains it asks (캔버스 베이스 2026-12-24, card
+    /// a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas).
+    /// ↩️It was refused till then: a page holds 2048 tiles where a binding
+    /// holds 128 MiB, and ink all over a pasteboard of three papers each way
+    /// lies on more of them than that — any chain on it, a blur's too.
+    ///
+    /// 🚨A RUN THAT WOULD HAVE THE QUEUE HOLD TOO MUCH WAITS FOR THOSE BEFORE
+    /// IT ([`parts::Run::waits`]).
     fn walk_here(
         &self,
         encoding: &mut Encoding,
@@ -2181,25 +2310,33 @@ impl Composite {
         let _composing = engine.spares.composing();
         self.checked(plan, budget)?;
         let pages_per_pass = budget.pages;
-        if plan.steps.iter().any(runs_first) {
-            encoding.submit();
-            let (pages, sets, steps, lent) = self.chained(engine, plan, tiles, budget)?;
-            let plan = Plan {
-                pages: &pages,
-                sets: &sets,
-                chains: &[],
-                steps: &steps,
-                ..*plan
-            };
-            // The same door's still: its chains ran, and this is its walk.
-            let walked = self.walk_here(encoding, engine, &plan, tiles, extent, surface, target, budget);
-            // Held till the walk that reads them is through: a buffer is
-            // no spare while a walk has yet to read it ([`spares`]).
-            // ⚠️No test tells this from letting go before that walk —
-            // nothing takes one between the two; what the tests see is
-            // `chained` holding each while the steps after it run.
-            drop(lent);
-            return walked;
+        if plan.runs_any_first() {
+            let mut passes = 0;
+            for run in runs_of(engine, plan, tiles, budget)? {
+                encoding.submit();
+                let parts::Run { tiles: run, parts, waits, .. } = run;
+                if waits {
+                    engine.wait()?;
+                }
+                let (pages, sets, steps, lent) = self.chained(engine, plan, &parts, budget)?;
+                let plan = Plan {
+                    pages: &pages,
+                    sets: &sets,
+                    chains: &[],
+                    steps: &steps,
+                    ..*plan
+                };
+                // The same door's still: its chains ran, and this is its walk.
+                let (target, tiles) = (target.of(&run), &tiles[run]);
+                passes += self.walk_here(encoding, engine, &plan, tiles, extent, surface, &target, budget)?;
+                // Held till the walk that reads them is through: a buffer is
+                // no spare while a walk has yet to read it ([`spares`]).
+                // ⚠️No test tells this from letting go before that walk —
+                // nothing takes one between the two; what the tests see is
+                // `chained` holding each while the steps after it run.
+                drop(lent);
+            }
+            return Some(passes);
         }
         let laid = lay(plan.steps, plan.sets, tiles, plan.pages.len(), pages_per_pass)?;
         if laid.iter().all(|each| each.pages.len() <= pages_per_pass) {
@@ -2272,8 +2409,8 @@ impl Composite {
     }
 
     /// `plan`'s steps with every effect chain run, the innermost first, each
-    /// as far as the output `tiles` ask of it ([`parts_of`]) — a step they
-    /// ask nothing of left out —, and the pages and tile sets the steps then
+    /// the part of it in `parts` ([`parts::parts_of`]) — a step nothing is
+    /// asked of left out —, and the pages and tile sets the steps then
     /// lay. A chained row's tiles over its
     /// chain's rectangle, as they are stored ([`Composite::copied`]), go
     /// through the chain and are laid as a set of their own. A chained
@@ -2304,7 +2441,7 @@ impl Composite {
         &self,
         engine: &Engine,
         plan: &Plan,
-        tiles: &[(i32, i32)],
+        parts: &[Option<Asked>],
         budget: Budget,
     ) -> Option<(Vec<wgpu::Buffer>, Vec<TileSet>, Vec<Step>, Vec<Lent>)> {
         let (mut pages, mut sets) = (plan.pages.to_vec(), plan.sets.to_vec());
@@ -2318,7 +2455,6 @@ impl Composite {
         // on nothing.
         let mut opens: Vec<(usize, bool)> = Vec::new();
         let closes = closes_of(plan.steps);
-        let parts = parts_of(plan, tiles);
         // A buffer whose chain's hold keeps what it put: its close, and that.
         let mut kept: Option<(usize, Lent)> = None;
         for (index, step) in plan.steps.iter().enumerate() {
@@ -2421,13 +2557,6 @@ impl Composite {
         budget: Budget,
     ) -> Option<Lent> {
         let read = tiles_of(part.rect());
-        let page = tiles_a_page(engine)?;
-        // ⚠️No test reaches this refusal, as none reaches `gathered`'s:
-        // a page holds 2048 tiles at WebGPU's least binding.
-        if read.len() > page {
-            let count = read.len();
-            return fail(format!("step {index} runs on {count} tiles; a page holds {page}"));
-        }
         let chained = part.chain();
         // What it runs on is made where its chain reads it — one that puts
         // first reads none ([`live`]), but where it mixes against it.
@@ -2435,7 +2564,11 @@ impl Composite {
             let live = live(&chained.ops);
             !matches!(live, [Op::Put(_), ..]) || lays_against(live, Against::Head)
         });
+        // Kept by its hold, and more than is run at once: run as its own
+        // output, a run of its tiles at a time.
+        let in_runs = chained.is_some_and(|(chained, _)| parts::put_in_runs(plan, step, chained, budget));
         let under = match *step {
+            Step::Row { .. } if in_runs => return self.in_runs(engine, plan, (step, &[]), &read, budget),
             Step::Row { set, .. } if reads_under => {
                 let (set, stored) = (&plan.sets[set], Through::default());
                 Some(self.copied_spare(engine, plan.pages, set, &read, stored, budget)?)
@@ -2449,6 +2582,9 @@ impl Composite {
                 };
                 let alone = steps.split_off(open + 1);
                 steps.truncate(open);
+                if in_runs {
+                    return self.in_runs(engine, plan, (step, &alone), &read, budget);
+                }
                 let plan = Plan {
                     chains: &[],
                     steps: &alone,
@@ -2461,6 +2597,23 @@ impl Composite {
             Some(chained) => self.through(engine, plan, chained, under, &read, budget),
             None => under,
         }
+    }
+
+    /// What the chain `step` names puts over all its rectangle, `read` — a
+    /// buffer's of the steps `drawn` —, a run of those tiles at a time, each
+    /// holding what is left of `budget.together` beside them all
+    /// ([`Composite::walk_here`]).
+    fn in_runs(
+        &self,
+        engine: &Engine,
+        plan: &Plan,
+        (step, drawn): (&Step, &[Step]),
+        read: &[(i32, i32)],
+        budget: Budget,
+    ) -> Option<Lent> {
+        let (chains, steps) = parts::alone(plan.chains, step, drawn);
+        let plan = Plan { chains: &chains, steps: &steps, ..*plan };
+        self.run_spare(engine, &plan, read, budget.beside(read.len() as u64))
     }
 
     /// `under` — tiles over `chained`'s rectangle, `read` — through its ops:
@@ -2594,7 +2747,7 @@ impl Composite {
             tiles_a_pass(engine, held + band, 0)?.min(budget.tiles).min(tiles.len().max(1));
         // A run's own out is bound a run's part at a time: no more of its
         // tiles than a binding holds.
-        if let Target::Tiles(_) = target {
+        if let Target::Tiles { .. } = target {
             chunk = chunk.min(tiles_a_page(engine)?);
         }
         // A run no more than one submit holds.
@@ -2609,7 +2762,7 @@ impl Composite {
         // place; a run's own out is none of the pool's.
         let onto_page = |tile: usize| match target {
             Target::Placed(onto) => Some(onto.at[tile].page),
-            Target::Tiles(_) | Target::Surface(_) | Target::Still { .. } => None,
+            Target::Tiles { .. } | Target::Surface(_) | Target::Still { .. } => None,
         };
         let per_pass = self.onto.per_pass();
         let runs = runs((0..tiles.len()).map(onto_page), rows.as_deref(), per_pass, chunk);
@@ -2688,8 +2841,7 @@ impl Composite {
         let mut on_the_plan = Vec::new();
         let starts = passes_on_the_plan(engine, written.words.len() / 4, &mut on_the_plan, &pass_words);
         written.words.extend(le_bytes(&on_the_plan));
-        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::UNIFORM;
-        let steps = engine.filled("composite plan", &written.words, usage);
+        let steps = engine.plans.of_words(encoding, &written.words);
         let mut passes_words = starts.into_iter().zip(&pass_words);
         // A binding holds something, even where nothing waits.
         let work = engine.work.of(engine, size.max(16));
@@ -2726,9 +2878,9 @@ impl Composite {
                             let on = bound_onto.iter().map(|&page| &onto.pages[usize::from(page)]);
                             bound.extend(self.onto.entries(on));
                         }
-                        Target::Tiles(out) => {
-                            let part = first_tile as u64 * TILE_BYTES..run.end as u64 * TILE_BYTES;
-                            bound.extend(self.onto.resources([range(out, part)]));
+                        Target::Tiles { onto, first } => {
+                            let part = [first + first_tile, first + run.end].map(|tile| tile as u64 * TILE_BYTES);
+                            bound.extend(self.onto.resources([range(onto, part[0]..part[1])]));
                         }
                         // Puts on no page: its pixels stay in `work`.
                         Target::Still { .. } => bound.extend(self.onto.resources([])),
@@ -2765,7 +2917,7 @@ fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
             let k = bound.iter().position(|&page| page == at.page).unwrap_or_default();
             (k as u32) << 16 | u32::from(at.slot)
         }
-        Target::Tiles(_) | Target::Surface(_) | Target::Still { .. } => (tile - run.start) as u32,
+        Target::Tiles { .. } | Target::Surface(_) | Target::Still { .. } => (tile - run.start) as u32,
     };
     runs.iter().flat_map(|(run, bound)| run.clone().map(move |tile| place(run, bound, tile))).collect()
 }
@@ -2925,6 +3077,8 @@ fn compiles_apart(
         };
         let done = catch_unwind(AssertUnwindSafe(|| match next {
             Next::Make(wanted) => passes.put(wanted, make(&engine, wanted)),
+            Next::Recall(file) => passes.recalled(&asked_before::read(&file)),
+            Next::Remember(file, said) => asked_before::write(&file, &said),
             Next::Time(made) => {
                 if let Ok(charges) = timed(&engine, made, &|| engine.apart.resting()) {
                     passes.cost(made, charges);
@@ -2937,41 +3091,47 @@ fn compiles_apart(
     });
 }
 
+/// What the composite's own passes are made of, as one number: their WGSL,
+/// what the crate is built with (Cargo.lock: naga and wgpu-hal write what
+/// DXC and the driver are handed), and `by`, whose they are — so that a run
+/// whose number is another finds none of its passes in the folder that keeps
+/// them (`platform::keep_shaders`), or not all.
+///
+/// ⚠️Not DXC's own version, which only a run on Windows could ask: one that
+/// comes alone, with nothing else changed, is made under the hand as before.
+fn made_of(reads: &Pages, onto: &Pages, by: &[&str]) -> u64 {
+    let mut hash = FNV_START;
+    for surface in [None, Some("bgra8unorm")] {
+        for source in sources(reads, onto, Compiled::full(surface, reads.per_pass())) {
+            hash = fnv1a(hash, source.as_bytes());
+        }
+    }
+    by.iter().fold(fnv1a(hash, &BUILT_WITH.to_le_bytes()), |hash, whose| fnv1a(hash, whose.as_bytes()))
+}
+
+const BUILT_WITH: u64 = fnv1a(FNV_START, include_bytes!("../../../Cargo.lock"));
+
+const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// FNV-1a, 64 bits: the same on every machine and every Rust, so a number
+/// one build keeps is another's to compare.
+const fn fnv1a(mut hash: u64, bytes: &[u8]) -> u64 {
+    let mut at = 0;
+    while at < bytes.len() {
+        hash = (hash ^ bytes[at] as u64).wrapping_mul(0x0100_0000_01b3);
+        at += 1;
+    }
+    hash
+}
+
 /// The composite pass binding `compiled`'s count of the pages it reads
 /// ([`Pages::fewer`]) and the pages it puts on, reading maps of
 /// `compiled`'s modes alone, holding its levels and putting each pixel by
 /// its output's `put`: to_tiles.wgsl's, or to_surface.wgsl's for its
 /// surface's format, the surface bound past the pages it puts on.
 fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled) -> wgpu::ComputePipeline {
-    let output = match compiled.surface {
-        None => include_str!("to_tiles.wgsl").to_string(),
-        Some(token) => include_str!("to_surface.wgsl")
-            .replace("__BINDING__", &onto.end().to_string())
-            .replace("__FORMAT__", token),
-    };
-    let pages = reads.fewer(compiled.pages).stored() + "\n" + &onto.source();
-    let body = include_str!("composite.wgsl")
-        .replace("//__OUTPUT__", &output)
-        // Time, not bytes: a walk never reaches past the levels its batches
-        // do, so no test sees this; GPU timestamps do (a 1080p composite of
-        // one copied row, 11-06: 132 µs of GPU holding 8 levels, 79 one).
-        .replace("__DEPTH__", &compiled.levels.to_string());
-    let sources = [
-        ISQRT_WGSL,
-        BLEND_WGSL,
-        WIDE_WGSL,
-        RESAMPLE_WGSL,
-        TILE_WGSL,
-        KEY_WGSL,
-        MATRIX_WGSL,
-        PREMULTIPLY_WGSL,
-        LUMA_WGSL,
-        BYTE_WGSL,
-        OUTLINE_WGSL,
-        STILL_WGSL,
-        &pages,
-        &body,
-    ];
+    let sources = sources(reads, onto, compiled);
+    let sources: Vec<&str> = sources.iter().map(|source| &**source).collect();
     let [blend, pick, nearest, bilinear] = compiled.modes.constants();
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
@@ -2988,6 +3148,39 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
     let constants =
         [blend, pick, nearest, bilinear, masked, windowed, normal, outlined, matted, still, variant, by_float];
     pipeline_unzeroed(engine, &sources, "composite", &constants)
+}
+
+/// The WGSL [`compile`] compiles `compiled`'s pass of.
+fn sources(reads: &Pages, onto: &Pages, compiled: Compiled) -> [Cow<'static, str>; 14] {
+    let output = match compiled.surface {
+        None => include_str!("to_tiles.wgsl").to_string(),
+        Some(token) => include_str!("to_surface.wgsl")
+            .replace("__BINDING__", &onto.end().to_string())
+            .replace("__FORMAT__", token),
+    };
+    let pages = reads.fewer(compiled.pages).stored() + "\n" + &onto.source();
+    let body = include_str!("composite.wgsl")
+        .replace("//__OUTPUT__", &output)
+        // Time, not bytes: a walk never reaches past the levels its batches
+        // do, so no test sees this; GPU timestamps do (a 1080p composite of
+        // one copied row, 11-06: 132 µs of GPU holding 8 levels, 79 one).
+        .replace("__DEPTH__", &compiled.levels.to_string());
+    [
+        ISQRT_WGSL.into(),
+        BLEND_WGSL.into(),
+        WIDE_WGSL.into(),
+        RESAMPLE_WGSL.into(),
+        TILE_WGSL.into(),
+        KEY_WGSL.into(),
+        MATRIX_WGSL.into(),
+        PREMULTIPLY_WGSL.into(),
+        LUMA_WGSL.into(),
+        BYTE_WGSL.into(),
+        OUTLINE_WGSL.into(),
+        STILL_WGSL.into(),
+        pages.into(),
+        body.into(),
+    ]
 }
 
 /// Whether `step` reads an outline's cover (composite.wgsl's
@@ -3033,6 +3226,39 @@ fn chain_of(step: &Step) -> Option<usize> {
         Step::CloseRow { over: Over::Chain(chain), .. } => Some(chain),
         _ => None,
     }
+}
+
+/// The runs the output `tiles` of `plan` are laid in ([`parts::within`]).
+///
+/// 🚨WHERE ONE HOLDS MORE THAN RUNS ARE CUT TO, THE OS IS ASKED FOR ITS
+/// BYTES FIRST, and the plan refused where it does not give them: a device
+/// that makes buffers past its budget goes, and every picture on it with it
+/// (card a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas,
+/// 관제 2026-12-25). The spares kept count among what is used, so before it
+/// is refused they are let go of and asked once more. The first run holds
+/// the most, and those after it are laid on what it let go of.
+fn runs_of<'a>(
+    engine: &Engine,
+    plan: &Plan<'a>,
+    tiles: &[(i32, i32)],
+    budget: Budget,
+) -> Option<Vec<parts::Run<'a>>> {
+    let a_page = tiles_a_page(engine)?;
+    let runs = parts::within(plan, tiles, Budget { chained: budget.chained.min(a_page), ..budget })?;
+    let holds = runs.first().map_or(0, |run| run.holds);
+    let takes = || {
+        let told = match budget.memory_instead {
+            Some(instead) => Some(instead(engine)),
+            None => platform::video_memory(&engine.adapter),
+        };
+        told.is_none_or(|memory| platform::within_budget(memory.used, memory.budget, holds * TILE_BYTES))
+    };
+    if holds <= budget.together || takes() {
+        return Some(runs);
+    }
+    engine.spares.let_go();
+    engine.wait()?;
+    if takes() { Some(runs) } else { fail(format!("{holds} tiles at once are past what the device has left")) }
 }
 
 /// Whether the walk runs `step` before it lays the plan

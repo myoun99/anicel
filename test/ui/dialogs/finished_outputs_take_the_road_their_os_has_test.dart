@@ -47,24 +47,22 @@ void main() {
   /// own still waits for the user.
   HandOver? handed;
 
-  /// The name the hand-over heard ONE file landed under — null when it
-  /// heard none.
-  String? landed;
+  /// The name the hand-over says ONE file landed under — null when it says
+  /// none.
+  String? landed() => (handed! as HandOverPlaced).loneFileName;
+
+  /// Where the hand-over says each file can be read from.
+  List<String> read() => (handed! as HandOverPlaced).files;
 
   /// Hands [paths] over from a mounted context and answers what came of it.
   Future<HandOver?> handOver(WidgetTester tester, List<String> paths) async {
     handed = null;
-    landed = null;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () async {
-              handed = await handOverFilesForUser(
-                context,
-                paths: paths,
-                onLoneFileLanded: (name) => landed = name,
-              );
+              handed = await handOverFilesForUser(context, paths: paths);
             },
             child: const Text('hand over'),
           ),
@@ -115,9 +113,10 @@ void main() {
   ) async {
     final windows = androidWindows();
 
-    expect(await handOver(tester, [file]), HandOver.placed);
+    expect(await handOver(tester, [file]), isA<HandOverPlaced>());
     expect(windows.saved, [file]);
     expect(windows.askedFolder, isEmpty, reason: 'one file asks no folder');
+    expect(read(), [file], reason: 'where the window placed it');
   });
 
   testWidgets('🎯Android: ONE file is handed over with NO All-Files grant — '
@@ -126,7 +125,7 @@ void main() {
     final windows = androidWindows();
     AppStorage.debugAllFilesAccessOverride = false;
 
-    expect(await handOver(tester, [file]), HandOver.placed);
+    expect(await handOver(tester, [file]), isA<HandOverPlaced>());
 
     expect(windows.saved, [file]);
     expect(
@@ -152,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
     await letGo(tester);
 
-    expect(handed, HandOver.declined);
+    expect(handed, isA<HandOverDeclined>());
     expect(windows.askedFolder, isEmpty, reason: 'the window never opened');
     expect(File(file).existsSync(), isTrue);
   });
@@ -163,7 +162,7 @@ void main() {
   ) async {
     final windows = androidWindows();
 
-    expect(await handOver(tester, [file, folder]), HandOver.placed);
+    expect(await handOver(tester, [file, folder]), isA<HandOverPlaced>());
 
     expect(windows.askedFolder, hasLength(1));
     expect(windows.saved, isEmpty, reason: 'the save window takes one file');
@@ -181,7 +180,7 @@ void main() {
     await handOver(tester, [file, folder]);
     await letGo(tester);
 
-    expect(handed, HandOver.declined);
+    expect(handed, isA<HandOverDeclined>());
     expect(File(file).existsSync(), isTrue);
     expect(File('$folder/0001.png').existsSync(), isTrue);
     expect(picked.listSync(), isEmpty);
@@ -191,17 +190,22 @@ void main() {
       'window, not put through the save window', (tester) async {
     final windows = androidWindows();
 
-    expect(await handOver(tester, [folder]), HandOver.placed);
+    expect(await handOver(tester, [folder]), isA<HandOverPlaced>());
 
     expect(windows.saved, isEmpty);
     expect(windows.askedFolder, hasLength(1));
     expect(File('${picked.path}/CUT001/0001.png').readAsStringSync(), 'b');
-    expect(landed, isNull, reason: 'a folder window names no lone file');
+    expect(landed(), isNull, reason: 'a folder window names no lone file');
+    expect(
+      [for (final path in read()) File(path).readAsStringSync()],
+      ['b'],
+      reason: 'the file in it, where it stands in the folder',
+    );
   });
 
-  /// iOS's windows, counted: the export picker — which keeps a copy beside
-  /// a file of the same name under a name of its own, as iOS does — and
-  /// the folder window answering [picked].
+  /// iOS's windows, counted: the export picker — which takes a copy, and
+  /// keeps it beside a file of the same name under a name of its own, as
+  /// iOS does — and the folder window answering [picked].
   ({List<List<String>> exported, List<String?> askedFolder}) iosWindows() {
     debugOperatingSystemOverride = 'ios';
     final exported = <List<String>>[];
@@ -209,7 +213,7 @@ void main() {
     FolderPicker.debugFilesExporter = (sourcePaths) async {
       exported.add(sourcePaths);
       final kept = '${picked.path}/frame_0001 2.png';
-      File(sourcePaths.single).renameSync(kept);
+      File(sourcePaths.single).copySync(kept);
       return FolderGrant.granted(path: kept, kind: GrantKind.file);
     };
     FolderPicker.debugFolderPicker = ({String? initialDirectory}) async {
@@ -224,13 +228,17 @@ void main() {
       'under (H112)', (tester) async {
     final windows = iosWindows();
 
-    expect(await handOver(tester, [file]), HandOver.placed);
+    expect(await handOver(tester, [file]), isA<HandOverPlaced>());
 
     expect(windows.exported, [
       [file],
     ]);
     expect(windows.askedFolder, isEmpty);
-    expect(landed, 'frame_0001 2.png');
+    expect(landed(), 'frame_0001 2.png');
+    expect(read(), [
+      file,
+    ], reason: 'where it landed is not the app\'s to read — the file it was '
+        'made as is');
   });
 
   testWidgets('🎯iOS: SEVERAL outputs are asked ONE folder window and moved '
@@ -241,7 +249,7 @@ void main() {
     File('${picked.path}/frame_0001.png').writeAsStringSync('old');
     final windows = iosWindows();
 
-    expect(await handOver(tester, [file, folder]), HandOver.placed);
+    expect(await handOver(tester, [file, folder]), isA<HandOverPlaced>());
 
     expect(windows.askedFolder, hasLength(1));
     expect(windows.exported, isEmpty);
@@ -251,6 +259,6 @@ void main() {
       reason: 'the file of the same name is replaced',
     );
     expect(File('${picked.path}/CUT001/0001.png').readAsStringSync(), 'b');
-    expect(landed, isNull);
+    expect(landed(), isNull);
   });
 }

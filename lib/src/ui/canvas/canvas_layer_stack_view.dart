@@ -5,6 +5,7 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuCorners,
         GpuEngine,
         GpuFloodPicture,
+        GpuHeldChains,
         GpuMask,
         GpuPlan,
         GpuPool,
@@ -25,12 +26,14 @@ import 'package:gpu_engine/gpu_engine.dart'
 
 import '../../core/collection_equality.dart';
 import '../../core/floor_math.dart';
+import '../../core/hashed_once.dart';
 import '../../core/the_newest_kept.dart';
 import '../../core/tree_nodes.dart';
 import '../../services/canvas_flood_fill.dart' show FloodFillRegion;
 import '../../services/cut_frame_composite_plan.dart'
     show CutFrameCompositeLayer;
 import '../../models/bitmap_surface.dart';
+import '../../models/bitmap_tile.dart' show BitmapTile;
 import '../../models/brush_frame_key.dart';
 import '../../models/composite_tree.dart';
 import '../../models/fx_plugin_run.dart';
@@ -68,6 +71,7 @@ import '../../services/playback/cut_frame_composite_signature.dart'
         SeNameTagRowSignature;
 import '../../services/tile_origin.dart';
 import '../text/se_name_tag_paint.dart' show seNameTagExtent;
+import '../text/text_measure.dart' show TextMeasure;
 import '../../core/display_filter.dart'
     show PictureLanding, filterQualityLanded;
 import '../../models/dirty_region.dart';
@@ -85,6 +89,7 @@ import '../debug/screen_asked.dart';
 import 'fx_plugin_stages.dart';
 
 part 'layer_stack/layer_stack_engine_screen.dart';
+part 'layer_stack/layer_stack_frame_plan.dart';
 part 'layer_stack/layer_stack_frame_reading.dart';
 
 /// One ROW that paints in the editing canvas's composite tree: a cached
@@ -375,9 +380,9 @@ typedef LiveRows = ({
 /// (`GpuScreen.show`); composed over the box alone, 10–13 ms
 /// (a-float-in-hand-draws-the-frame-as-it-stands).
 typedef LiveSurfaceTokens = ({
-  Map<Object, Object> overlay,
+  Map<TileCoord, Object> overlay,
   OverlayMoveMark? overlayMoves,
-  Map<Object, Object> tiles,
+  Map<TileCoord, Object> tiles,
   List<({Object value, Rect rect})> previews,
   Map<BrushFrameKey, LiftedRowTokens> lifted,
 });
@@ -389,8 +394,8 @@ typedef LiveSurfaceTokens = ({
 /// where they are not in hand: such a change cannot be told).
 typedef LiftedRowTokens = ({
   int tileSize,
-  Map<Object, Object> tiles,
-  Map<Object, Object>? stored,
+  Map<TileCoord, Object> tiles,
+  Map<TileCoord, Object>? stored,
   ({Object value, Rect rect})? float,
 });
 
@@ -500,6 +505,11 @@ final class StackedFrame {
   /// The world the frame covers, asked afresh each time: a stroke grows
   /// what the live row covers.
   Rect get extent => _FrameReading(_painter).frameExtent();
+
+  /// The plan kept for a step to lay again ([_FramePlan]), told apart from
+  /// any other: the same for as long as the frame was not planned anew.
+  @visibleForTesting
+  Object? get debugPlan => _painter.plan;
 
   /// What moves the live rows' pixels with no new frame — a stroke's step,
   /// a float's or a lift's drag — as it repaints the canvas's own stack.
@@ -710,6 +720,10 @@ sealed class _SurfaceRow extends _PaintRow {
   /// The tint an onion ghost wears over its cel ([CanvasLayerImageRequest.
   /// tint]) — none on a row a pen or a lift holds.
   int? get tint => null;
+
+  /// Whether its pixels move with no new frame: the pen's row, or one a
+  /// lift holds.
+  bool get isDrawnLive => this is! _PaintCelSurface;
 }
 
 final class _PaintActiveSurface extends _SurfaceRow {
@@ -871,6 +885,17 @@ final class _FrameRows {
   /// The page the rows stand on, one value as it keys their picture.
   final FramePage page;
 
+  /// The plan it was laid by last, where something of it is drawn live
+  /// ([_FramePlan]) — in place of any before ([keeps]), and let go of with
+  /// this.
+  _FramePlan? get plan => _plan;
+  _FramePlan? _plan;
+
+  void keeps(_FramePlan? plan) {
+    _plan?.plan.free();
+    _plan = plan?..plan.goesWithThis();
+  }
+
   /// The coordinates whose token moved from [last] to [now]: one [now]
   /// holds under a different token (or newly), and one [now] no longer
   /// holds at all.
@@ -884,18 +909,24 @@ final class _FrameRows {
   /// a coordinate only when a dab touched it, so an unchanged object IS
   /// "this tile did not move". A coordinate the overlay LEFT has to lose
   /// its ink (pen-up, reset).
+  ///
+  /// One map told twice moved nowhere: the cel's own, while a stroke goes
+  /// ([_tilesOf]).
   static Iterable<TileCoord> _movedCoords(
-    Map<Object, Object> last,
-    Map<Object, Object> now,
+    Map<TileCoord, Object> last,
+    Map<TileCoord, Object> now,
   ) sync* {
-    for (final entry in now.entries) {
-      if (!identical(last[entry.key], entry.value)) {
-        yield entry.key as TileCoord;
+    if (identical(last, now)) {
+      return;
+    }
+    for (final MapEntry(key: coord, value: token) in now.entries) {
+      if (!identical(last[coord], token)) {
+        yield coord;
       }
     }
     for (final coord in last.keys) {
       if (!now.containsKey(coord)) {
-        yield coord as TileCoord;
+        yield coord;
       }
     }
   }
@@ -977,11 +1008,11 @@ final class _FrameRows {
     ];
   }
 
-  /// [surface]'s tiles, by coordinate — none for no surface.
-  static Map<Object, Object> _tilesOf(BitmapSurface? surface) => {
-    if (surface != null)
-      for (final entry in surface.tiles.entries) entry.key: entry.value,
-  };
+  /// [surface]'s tiles, by coordinate — none for no surface. Its own map,
+  /// which no one writes to: a copy of it was made at each step of a stroke,
+  /// of every tile the cel holds (till 2026-12-24).
+  static Map<TileCoord, Object> _tilesOf(BitmapSurface? surface) =>
+      surface?.tiles ?? const {};
 
   /// The rows a lift holds beside the live one, wherever the folders put
   /// them.
@@ -1058,13 +1089,13 @@ final class _FrameRows {
     // 🚨ONE TOKEN A COORDINATE, the overlay's else the cel's: pen-up hands
     // the cel the tile the overlay showed, which did not move (관제
     // 2026-11-24 ③-2). ↩️Told apart, every lift drew its stroke's box again.
-    final moved = _movedCoords(
-      {...kept.tiles, ...kept.overlay},
-      {...now.tiles, ...now.overlay},
-    ).toSet();
+    bool moved(TileCoord coord) => !identical(
+      kept.overlay[coord] ?? kept.tiles[coord],
+      now.overlay[coord] ?? now.tiles[coord],
+    );
     var dirty = _whereTheOverlayMoved(kept, now, moved);
     final tiles = tileCoordsWorldRect(
-      _movedCoords(kept.tiles, now.tiles).where(moved.contains),
+      _movedCoords(kept.tiles, now.tiles).where(moved),
       painter.surface.tileSize,
     );
     if (tiles != null) {
@@ -1161,11 +1192,11 @@ final class _FrameRows {
   Rect? _whereTheOverlayMoved(
     LiveSurfaceTokens kept,
     LiveSurfaceTokens now,
-    Set<TileCoord> shownMoved,
+    bool Function(TileCoord coord) shownMoved,
   ) {
     final painter = activeSurfacePainter!;
     final tiles = tileCoordsWorldRect(
-      _movedCoords(kept.overlay, now.overlay).where(shownMoved.contains),
+      _movedCoords(kept.overlay, now.overlay).where(shownMoved),
       painter.surface.tileSize,
     );
     final mark = kept.overlayMoves;

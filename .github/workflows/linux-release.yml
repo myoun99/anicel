@@ -52,10 +52,21 @@ jobs:
   # tests run where ci.yml's run the same tests, readied the same way; the
   # bundle still compiles on 22.04 for the reason beside it, and waits for
   # this job, so a red engine hands nothing out, as when this was its step.
+  # 🔁CI'S SHARDS HAVE ANSWERED THIS ALREADY for a round's head (관제
+  # 12-25, card linux-builds-engine-tests-outgrew-their-limit): they ran
+  # these files, on this runner readied this way, before the bundle merged.
+  # So their green run on these files is taken, and the tests run here only
+  # where there is none — a head no pull request held, a master that moved.
+  # ⏱️75 minutes, for those: 22 of the 30 it had were spent on 12-23, and on
+  # 12-25 (build 1116) it was cut twice while still going, all green.
   engine:
     name: Tests on the engine (lavapipe)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
@@ -68,6 +79,8 @@ jobs:
       - uses: ./.github/actions/rust-engine
       - name: Tests on the engine as this runner builds it
         uses: ./.github/actions/engine-tests
+        with:
+          answered-by: ci.yml
 
   bundle:
     name: Linux bundle

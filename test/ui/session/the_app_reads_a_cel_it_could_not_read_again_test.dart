@@ -282,7 +282,9 @@ final class _Pictures implements UnreadPictures {
   final List<BrushFrameKey> asked = [];
 
   @override
-  String nameOf(BrushFrameKey cel) => '${cel.frameId}';
+  Map<BrushFrameKey, String> namesOf(Iterable<BrushFrameKey> cels) => {
+    for (final cel in cels) cel: '${cel.frameId}',
+  };
 
   @override
   Future<bool> readAgain(BrushFrameKey cel) async {

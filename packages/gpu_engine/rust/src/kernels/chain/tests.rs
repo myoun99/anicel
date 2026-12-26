@@ -174,8 +174,8 @@ const PICTURE: [i32; 4] = [-128, 0, 256, 256];
 /// the picture inside [`RECT`]'s by `edge` and putting past it.
 pub(crate) fn blur(across: f64, down: f64, edge: Edge) -> Blur {
     Blur {
-        across: Way { sigma: across, reach: 3 },
-        down: Way { sigma: down, reach: 2 },
+        across: Way { sigma: across, reach: 3, less: 0.0 },
+        down: Way { sigma: down, reach: 2, less: 0.0 },
         picture: [-90, 20, 180, 230],
         edge,
         puts: [-100, 10, 200, 240],
@@ -190,7 +190,7 @@ fn a_chain_s_tiles_lie_row_by_row() {
     let set = laid_as(RECT, 3);
     assert_eq!((set.x0, set.y0, set.columns, set.rows), (-1, 0, 3, 2));
     let slots: Vec<_> = (0..6).map(|slot| Some(TileAt { page: 3, slot })).collect();
-    assert_eq!(set.tiles, slots);
+    assert_eq!(*set.tiles, slots);
 }
 
 /// A colour matrix lays what the executor's row lays through it: every
@@ -304,11 +304,11 @@ fn a_blur_cut_into_its_passes_is_the_blur() {
 
     let whole = blur(1.0, 0.7, Edge::Nothing);
     let rows = Blur {
-        down: Way { sigma: 0.0, reach: 0 },
+        down: Way { sigma: 0.0, reach: 0, less: 0.0 },
         ..whole
     };
     let columns = Blur {
-        across: Way { sigma: 0.0, reach: 0 },
+        across: Way { sigma: 0.0, reach: 0, less: 0.0 },
         picture: whole.puts,
         ..whole
     };

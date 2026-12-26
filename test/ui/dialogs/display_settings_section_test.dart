@@ -209,6 +209,41 @@ void main() {
     }
   });
 
+  // 🗣️F-750-Q2 (유저 2026-12-25): 「나는 옵션으로 둘수있나? 내가 직접
+  // 써보고 판단하게」.
+  testWidgets('whether the strips have a ground is a switch right under the '
+      'palette, ON by default', (tester) async {
+    final row = find.byKey(const ValueKey<String>('settings-strip-ground'));
+    addTearDown(
+      () => AppColors.accentSettings.value = const AppAccentSettings(),
+    );
+    await pump(tester);
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.text(AppText.strings.stripGroundLabel),
+      ),
+      findsOneWidget,
+    );
+    final ring = find.descendant(of: row, matching: find.byType(BooleanDot));
+    for (final expected in [true, false, true]) {
+      expect(AppColors.accentSettings.value.stripGround, expected);
+      expect(tester.widget<BooleanDot>(ring).value, expected);
+      await tester.pressRingIn(row);
+      await tester.pump();
+    }
+    expect(
+      tester.getTopLeft(row).dy,
+      greaterThan(
+        tester
+            .getTopLeft(
+              find.byKey(const ValueKey<String>('settings-color-mode')),
+            )
+            .dy,
+      ),
+    );
+  });
+
   // 🗣️I-54 (유저 2026-09-30): 「브러시커서, 펜 커서 …, 십자커서 이렇게 세개」 —
   // in Preferences › Display, one for every drawing tool (I-54-Q1).
   group('the drawing tools\' cursor', () {

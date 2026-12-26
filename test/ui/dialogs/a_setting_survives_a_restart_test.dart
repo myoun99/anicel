@@ -80,7 +80,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The timeline's toolbar on [session], on a window wide enough for it.
+  /// The timeline's toolbar on [session], on a window wide enough for it,
+  /// under its shared pill.
   Future<void> pumpTheToolbar(
     WidgetTester tester,
     EditorSessionManager session,
@@ -90,14 +91,22 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Material(
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TimelineActionToolbar(
+              SharedCommandPill(
                 session: session,
                 panelContext: TimelineToolbarPanelContext(session),
-                onAddLayer: () {},
-                onDeleteLayer: () {},
-                onEditInstance: () {},
+              ),
+              Row(
+                children: [
+                  TimelineActionToolbar(
+                    session: session,
+                    panelContext: TimelineToolbarPanelContext(session),
+                    onAddLayer: () {},
+                    onDeleteLayer: () {},
+                  ),
+                ],
               ),
             ],
           ),

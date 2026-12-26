@@ -44,6 +44,8 @@ import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/services/persistence/app_export_settings_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
+import 'package:anicel/src/ui/export/export_job.dart'
+    show untrimmedExport;
 import 'package:anicel/src/ui/export/export_format_availability.dart';
 import 'package:anicel/src/ui/export/held_pictures.dart';
 import 'package:anicel/src/ui/export/png_sequence_export_service.dart';
@@ -61,6 +63,7 @@ import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/export_cels_board_probe.dart';
 import '../../helpers/export_preview_probe.dart';
 import '../../helpers/project_scratch_folder.dart' show deleteAfterSessionEnds;
+import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import 'fake_ffmpeg_process.dart';
 import '../../helpers/temp_dir.dart';
@@ -520,10 +523,9 @@ void main() {
       );
       await pickExportStill(tester, ExportStillFormat.png);
       await tester.typeExportRange(inFrame: '2');
-      expect(state.debugSpecs.sequence.inFrame, 1);
       expect(
-        state.debugSpecs.sequence.outFrame,
-        isNull,
+        state.debugTrim,
+        (inFrame: 1, outFrame: null),
         reason: 'an end left at its end of the axis is no trim',
       );
       await tester.runAsync(state.export);
@@ -539,7 +541,7 @@ void main() {
       await tester.typeExportRange(outFrame: '1');
       final range = tester.exportTransport.range!;
       expect((range.inFrame, range.outFrame), (1, 1));
-      expect(state.debugSpecs.sequence.inFrame, 1);
+      expect(state.debugTrim.inFrame, 1);
     });
 
     testWidgets(
@@ -1654,8 +1656,8 @@ void main() {
       final range = tester.exportTransport.range!;
       expect((range.inFrame, range.outFrame), (0, 1));
       expect(
-        (state.debugSpecs.sequence.inFrame, state.debugSpecs.sequence.outFrame),
-        (null, null),
+        state.debugTrim,
+        untrimmedExport,
         reason: 'both ends at their ends of the axis: no trim at all',
       );
       expect(tester.exportTransport.frameCount, 2);
@@ -2098,8 +2100,12 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(File(store.filePath).existsSync(), isTrue);
-      expect(File(store.filePath).readAsStringSync(), contains('p1'));
+      final file = File(store.filePath);
+      await settleAsync(
+        tester,
+        () => file.existsSync() && file.readAsStringSync().contains('p1'),
+      );
+      expect(file.readAsStringSync(), contains('p1'));
       final reloaded = await store.load();
       expect(reloaded?.presets.map((preset) => preset.name), ['p1']);
 

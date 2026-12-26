@@ -23,6 +23,7 @@ void main() {
             ghost: 'C001',
             enabled: true,
             onChanged: names.add,
+            onNamed: () {},
             baseNameController: baseName,
           ),
         ),

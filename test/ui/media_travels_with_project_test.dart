@@ -11,6 +11,8 @@ import 'package:anicel/src/services/media/project_media_sources.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
     show parseAnicelZipLayoutFile;
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/project_lookup.dart'
+    show projectMediaCarries;
 import 'package:anicel/src/ui/audio/audio_conform_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,7 +70,7 @@ void main() {
     final reopened = await openedSession(projectPath, make: session);
     final asset = reopened.mediaPool.mediaAssets.single;
     final sources = projectMediaSources(
-      project: reopened.repository.requireProject(),
+      carries: projectMediaCarries(reopened.repository.requireProject()),
       projectFile: () => projectFileAsRead(projectPath),
       mediaInFile: reopened.projectFile.mediaInFile,
     );
@@ -77,7 +79,7 @@ void main() {
     // FRAMED when it compresses, and the archive then holds its blob —
     // what the save streams is not what the file says.
     expect(
-      reopened.projectFile.mediaByteSourceFor(asset.path).readSync(),
+      (await reopened.projectFile.mediaByteSourceFor(asset.path)).readSync(),
       expected,
     );
     reopened.dispose();
@@ -162,14 +164,14 @@ void main() {
     final reopened = await openedSession(second, make: session);
     final asset = reopened.mediaPool.mediaAssets.single;
     final sources = projectMediaSources(
-      project: reopened.repository.requireProject(),
+      carries: projectMediaCarries(reopened.repository.requireProject()),
       projectFile: () => projectFileAsRead(second),
       mediaInFile: reopened.projectFile.mediaInFile,
     );
     expect(sources[asset.carry], isA<MediaArchiveBytes>());
     // Through the consumers' door — see the test above.
     expect(
-      reopened.projectFile.mediaByteSourceFor(asset.path).readSync(),
+      (await reopened.projectFile.mediaByteSourceFor(asset.path)).readSync(),
       expected,
     );
     reopened.dispose();
@@ -255,6 +257,6 @@ void main() {
           'asked (audit 09-25)',
     );
     final path = reopened.mediaPool.mediaAssets.single.path;
-    expect(reopened.projectFile.mediaByteSourceFor(path).readSync(), expected);
+    expect((await reopened.projectFile.mediaByteSourceFor(path)).readSync(), expected);
   });
 }

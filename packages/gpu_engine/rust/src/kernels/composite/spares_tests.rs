@@ -6,6 +6,7 @@
 
 use super::abi::{
     gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, gpu_engine_pictures_rest,
+    work_bytes,
 };
 use crate::told::Listener;
 use crate::kernels::pool::folded_tests::{numbered, told};
@@ -538,29 +539,28 @@ fn a_screens_next_compose_takes_the_buffers_its_last_made() {
     assert_eq!(engine.spares.bytes(), kept);
     // SAFETY: the engine is live through every call.
     let idle = || unsafe { gpu_engine_pictures_idle_bytes(&engine) };
-    let (pages, work) = (engine.pictures.idle_bytes(), engine.work.bytes());
+    let (pages, work) = (engine.pictures.idle_bytes(), work_bytes(&engine));
     assert!(work > 0, "the premise");
     assert_eq!(idle(), pages + work + kept);
     // SAFETY: as above.
     unsafe { gpu_engine_pictures_give_back(&engine, idle() - 1) };
     assert_eq!(engine.spares.bytes(), 0, "given back");
-    assert_eq!(engine.work.bytes(), work, "before the work buffer");
+    assert_eq!(work_bytes(&engine), work, "before the work buffer");
     composed(&mut screen, &over);
     assert_eq!(engine.spares.bytes(), kept, "and made again by the next that runs one first");
 }
 
-// A picture kept in a pool of two tiles a page is made in a walk for each
-// page, and the walks are one compose: the buffers of each are kept past
-// it — the second walk's end lets go of none the first took —, and the
-// picture made again, of other pixels, makes none.
+// A picture is made in one walk, however many of its pool's pages it goes
+// to — two tiles a page here —, on one buffer of what that asks: kept past
+// it, and the picture made again, of other pixels, makes none.
+// ↩️A walk a page till 2026-12-25, a buffer each.
 #[test]
-fn a_picture_made_in_several_walks_keeps_the_buffers_of_each() {
+fn a_picture_on_several_pages_is_made_on_the_buffers_of_one_walk() {
     let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (1, 2))]);
     let base = row(0, (0, 0), WHOLE, NORMAL);
-    // A column of two tiles laid half a tile down: one row of the output
-    // reads one of them, the other both.
+    // A column of two tiles laid half a tile down.
     let closing = closed_as_a_row(Over::Tiles(OWN), ResampleMap::moved(0, TILE as i32 / 2));
     let over = |opacity| [base, Step::Open, row(1, (0, 0), opacity, NORMAL), closing];
     let page = [0, 0, 2 * TILE as i32, 2 * TILE as i32];
@@ -570,11 +570,11 @@ fn a_picture_made_in_several_walks_keeps_the_buffers_of_each() {
         Kept::made_in(&engine, &composite, &plan, page, None, &pictures, composite.widest()).expect("kept")
     };
     let _first = made(&over(WHOLE));
-    assert_eq!(engine.spares.made(), 2, "the premise: a walk a page, a buffer each");
-    assert_eq!(engine.spares.bytes(), 3 * TILE_BYTES, "of one tile and of two, both kept");
+    assert_eq!(engine.spares.made(), 1, "one walk of the four tiles");
+    assert_eq!(engine.spares.bytes(), 2 * TILE_BYTES, "of the two it reads, and kept");
     let _again = made(&over(40000));
-    assert_eq!(engine.spares.made(), 2, "made again, none new");
-    assert_eq!(engine.spares.bytes(), 3 * TILE_BYTES);
+    assert_eq!(engine.spares.made(), 1, "made again, none new");
+    assert_eq!(engine.spares.bytes(), 2 * TILE_BYTES);
 }
 
 // A hold of a chained buffer keeps what its chain put alone — its

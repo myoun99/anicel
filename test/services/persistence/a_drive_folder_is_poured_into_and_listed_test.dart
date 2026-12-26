@@ -57,8 +57,18 @@ void main() {
       made('C-045/A/0002.png', 'a2');
       made('C-045/sheet.xdts', 'sheet');
 
-      await ProviderDocuments.pourIntoFolder('${here.path}/C-045', drive.top);
+      final landed = <ProviderDocument>[];
+      await ProviderDocuments.pourIntoFolder(
+        '${here.path}/C-045',
+        drive.top,
+        onFile: landed.add,
+      );
 
+      expect([for (final file in landed) file.name], [
+        '0001.png',
+        '0002.png',
+        'sheet.xdts',
+      ], reason: 'the document each file stands in now, and no folder\'s');
       expect(drive.holds, [
         'C-045/A/0001.png',
         'C-045/A/0002.png',

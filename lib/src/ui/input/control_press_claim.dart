@@ -4,8 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../debug/press_trace.dart';
 import '../widgets/axis_bar_gesture.dart';
-import 'press_strip.dart';
 import 'value_control_pointers.dart';
 
 /// 「Is [globalPosition] still inside the box [context] draws?」 — the ONE
@@ -28,15 +28,16 @@ bool pointerIsStillOn(BuildContext context, Offset globalPosition) =>
 /// [pointerIsStillOn], asked of the box itself — for a claim that IS its
 /// box ([PressClaim]) and has no context to find one by.
 ///
-/// What a bar gives its control round the box is the control's too
-/// ([PressStrip], F-748): a press that lands there and comes up there is a
-/// click on it.
+/// Its own box says where it is pressed ([PressClaim.holdsPress]): an icon
+/// button on the circle one sees, and what is off that is off it.
 bool pointerIsStillOnBox(RenderBox? box, Offset globalPosition) {
   if (box == null || !box.hasSize) {
     return false;
   }
-  return box.size.contains(box.globalToLocal(globalPosition)) ||
-      RenderPressStrip.gives(box, globalPosition);
+  final position = box.globalToLocal(globalPosition);
+  return box is PressClaim
+      ? box.holdsPress(position)
+      : box.size.contains(position);
 }
 
 /// When a claimed control acts. The buttons are two families, and 유저
@@ -349,10 +350,13 @@ class RenderControlPressClaim extends RenderProxyBoxWithHitTestBehavior
 /// ⛔ONE CODE. [RenderControlPressClaim] is this around a child; a face is
 /// this as itself. What a press does, when it fires and what it holds is
 /// written here once.
-mixin PressClaim on RenderBox implements PressedBox {
+mixin PressClaim on RenderBox {
   /// What this control does — null is a dead control, and then nothing
   /// fires, but the claim still stands ([ControlPressClaim.onPressed]).
   VoidCallback? get onPress;
+
+  /// Whether a press at [position] — in its own box — is on this control.
+  bool holdsPress(Offset position) => size.contains(position);
 
   final _AbsorbingPair _pair = _AbsorbingPair(_VerbKnown.byTheFirstMove);
   PressFire _fireOn = PressFire.upInside;
@@ -425,9 +429,17 @@ mixin PressClaim on RenderBox implements PressedBox {
       return;
     }
     _mine[event.pointer] = event.position;
+    PressTrace.said(PressWord.took, event);
     if (_fireOn == PressFire.down) {
       _beforeFire?.call();
-      onPress?.call();
+      _act(event);
+    }
+  }
+
+  void _act(PointerEvent event) {
+    if (onPress case final act?) {
+      act();
+      PressTrace.said(PressWord.acted, event);
     }
   }
 
@@ -451,6 +463,7 @@ mixin PressClaim on RenderBox implements PressedBox {
     if (_mine.remove(event.pointer) == null) {
       return;
     }
+    PressTrace.said(PressWord.lifted, event);
     // 🚨A PRESS SOMETHING TURNED INTO A DRAG VERB IS NOT A CLICK (H24,
     // 2026-09-15). The canvas takes the strong claim on the pointers it
     // makes into its own gestures — a pan, a pinch, a flip — and a claimed
@@ -464,7 +477,7 @@ mixin PressClaim on RenderBox implements PressedBox {
     if (_fireOn != PressFire.down &&
         _releasedInside(event.position) &&
         !valueControlOwnsPointer(event.pointer)) {
-      onPress?.call();
+      _act(event);
     }
   }
 
@@ -685,7 +698,7 @@ class RenderDragVerbClaim extends RenderProxyBoxWithHitTestBehavior
 /// It runs after whatever the box itself does with the event: a recogniser
 /// offered the down in the same box is offered it first, as one a level
 /// deeper was.
-mixin HoldsDragVerb on RenderBox implements PressedBox {
+mixin HoldsDragVerb on RenderBox {
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
     super.handleEvent(event, entry);

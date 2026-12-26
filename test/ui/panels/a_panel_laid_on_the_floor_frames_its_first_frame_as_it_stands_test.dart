@@ -18,14 +18,12 @@ import '../../helpers/rail_group_button.dart';
 /// framed its first frame without the left pill's band past the rail,
 /// which only a layout learns, and stood again a frame later: the
 /// timesheet's paper 32 px to the left of where it stood next. The floor
-/// keeps where its pill stood ([CanvasFloorInsets.leftPillBeside]), so
-/// every panel laid there frames its first frame as it stands.
+/// says where its pill stands ([CanvasFloorInsets.edgePills]), so every panel
+/// laid there frames its first frame as it stands.
 void main() {
   itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   final sheets = EditorWorkspace.railGroupId(right: true, slot: 2);
   String top(int slot) => EditorWorkspace.topGroupId(slot: slot);
-  Finder band(String groupId) =>
-      find.byKey(ValueKey<String>('rail-group-band-$groupId'));
   Finder floorButton(String tabId) =>
       find.byKey(ValueKey<String>('top-strip-floor-$tabId'));
 
@@ -38,9 +36,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Lifts the sheets' button by its band and lets it go on the top strip.
+  /// Drags the sheets' button out and lets it go on the top strip.
   Future<void> carrySheetsToTheTopStrip(WidgetTester tester) async {
-    final gesture = await tester.startGesture(tester.getCenter(band(sheets)));
+    final gesture = await tester.startGesture(
+      tester.getCenter(railGroupButton(sheets)),
+    );
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(-30, 0));
     await tester.pump();
@@ -99,12 +99,15 @@ void main() {
       expect(first, standing, reason: sheet);
     }
 
-    // And not for nothing: the pill stands past the rail here, which the
-    // floor learned — else a frame framed without it would stand where it
-    // stands anyway.
+    // And not for nothing: the pill stands past the rail here — else a frame
+    // framed without it would stand where it stands anyway.
     final floor = tester.widget<CanvasFloorInsets>(
       find.byType(CanvasFloorInsets),
     );
-    expect(floor.leftPillBeside?.value, isTrue);
+    expect(
+      floor.edgePills.standing.single.rect.left,
+      greaterThan(floor.insets.left),
+    );
+    expect(floor.insets.left, greaterThan(0), reason: '⛔premise: a rail');
   });
 }

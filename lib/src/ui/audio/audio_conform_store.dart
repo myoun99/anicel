@@ -13,6 +13,7 @@ import '../../services/audio/audio_peaks_extractor.dart';
 import '../../services/audio/conform_pcm_stream.dart';
 import '../../services/audio/filtered_stream.dart';
 import '../../services/media/media_byte_source.dart';
+import '../../services/media/project_media_sources.dart' show SoundBytes;
 import 'sound_cannot_play.dart';
 
 class _ConformFailure {
@@ -51,8 +52,7 @@ class _ConformFailure {
 class AudioConformStore extends ChangeNotifier {
   AudioConformStore({
     required this.resolveConformPath,
-    this.resolveByteSource,
-    this.resolveCarriedConform,
+    this.resolveBytes,
     this.resolveCarry,
     ConformRunner? runner,
     ResampleRunner? resampleRunner,
@@ -82,20 +82,16 @@ class AudioConformStore extends ChangeNotifier {
 
   /// Where [sourcePath]'s BYTES are right now — an archive range for
   /// media the project carries, so a deleted import original no longer
-  /// silences the clip. Injected for the same reason as
-  /// [resolveConformPath]: only the session knows the entry names and the
-  /// archive path. Null (tests, passive hosts) reads the file at the
+  /// silences the clip —, whose carry they are, and the conform the PROJECT
+  /// carries of them (`ProjectFile.soundBytesFor`). Injected for the same
+  /// reason as [resolveConformPath]: only the session knows the entry names
+  /// and the archive path. Null (tests, passive hosts) reads the file at the
   /// path, exactly as before. Resolved per REQUEST, never held — offsets
   /// belong to one layout and a compaction moves them.
-  final MediaByteSource Function(String sourcePath)? resolveByteSource;
-
-  /// The conform the PROJECT carries for [sourcePath], when it has one —
-  /// a range inside the `.anicel`. Injected for the same reason as the two
-  /// above: only the session knows the archive path and its layout.
   ///
-  /// Resolved per REQUEST, never held: a compaction moves every byte, and
-  /// a range kept from before would read whatever landed on those offsets.
-  final MediaByteSource? Function(String sourcePath)? resolveCarriedConform;
+  /// ONE answer: the bytes and the conform come of one look at the file, and
+  /// the carry says which bytes those are ([_conformedAs]).
+  final Future<SoundBytes> Function(String sourcePath)? resolveBytes;
 
   /// Which carry the pool names at [sourcePath] now — what a conform is OF
   /// (`ProjectFile.mediaCarryFor`). Injected like the resolvers above; null
@@ -524,17 +520,21 @@ class AudioConformStore extends ChangeNotifier {
   }
 
   Future<void> _ensure(String sourcePath) async {
-    // The carry the bytes below are resolved as — read in the same breath.
-    final carry = resolveCarry?.call(sourcePath);
+    MediaCarry? carry;
     ConformResult result;
     try {
+      final bytes = await resolveBytes?.call(sourcePath);
+      if (_disposed) {
+        return;
+      }
+      carry = bytes == null ? resolveCarry?.call(sourcePath) : bytes.carry;
       final speed = _resolveAudioSpeed();
       result = await _runner(
         ConformRequest(
           sourcePath: sourcePath,
           conformPath: resolveConformPath(sourcePath),
-          source: resolveByteSource?.call(sourcePath),
-          carriedConform: resolveCarriedConform?.call(sourcePath),
+          source: bytes?.source,
+          carriedConform: bytes?.conform,
           projectSampleRate: projectSampleRate,
           bucketsPerSecond: bucketsPerSecond,
           speedNumerator: speed.numerator,

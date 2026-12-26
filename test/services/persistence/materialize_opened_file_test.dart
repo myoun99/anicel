@@ -31,7 +31,6 @@ void main() {
   tearDown(() {
     FolderPicker.debugCoordinatedReader = null;
     FolderPicker.debugDownloadRequester = null;
-    FolderPicker.debugCoordinatedInPlaceReader = null;
     FolderPicker.debugOperatingSystem = null;
     deleteTempQuietly(temp);
   });

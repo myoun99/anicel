@@ -162,16 +162,24 @@ void main() {
         dataOffset: archive.offset,
         length: archive.length,
       ).openWindowReader();
-      addTearDown(reader.close);
       final buffer = Uint8List(16);
 
-      expect(await reader.readInto(buffer, 110, 16), 10);
+      final read = reader.readInto(buffer, 110, 16);
+      expect(buffer, everyElement(0), reason: 'read, this isolate waiting');
+      expect(await read, 10);
       expect(buffer.sublist(0, 10), [
         for (var byte = 110; byte < 120; byte += 1) byte,
       ]);
       expect(buffer[10], 0, reason: '0xBB from the next entry never appears');
       expect(await reader.readInto(buffer, 120, 4), 0);
       expect(await reader.readInto(buffer, -1, 4), 0);
+      // Read at once by the same reader, from the same bytes.
+      expect(reader.readIntoSync(buffer, 0, 2), 2);
+      expect(buffer.sublist(0, 2), [0, 1]);
+
+      reader.close();
+      // Windows takes no file away that anything holds open.
+      File(archive.path).renameSync('${archive.path}.away');
     });
 
     test('an ENTRY names its own framing — the factory reads the name, the '

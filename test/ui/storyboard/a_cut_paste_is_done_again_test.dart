@@ -25,6 +25,7 @@ import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/home_page_probes.dart';
+import '../../helpers/shared_pill.dart';
 
 /// 🗣️F-559 (유저 2026-11-04): 「컷블록 링크붙여넣기로 타임라인 같은
 /// 겸용컷만들때, 언두하고 리두하면 다시 생겨야하는데 안생김.
@@ -117,6 +118,7 @@ void main() {
         MaterialApp(home: HomePage(initialProject: twoCuts())),
       );
       await tester.pumpAndSettle();
+      await openSharedPill(tester);
       await showStoryboardPanel(tester);
       final session = tester
           .widget<EditorWorkspace>(find.byType(EditorWorkspace))
@@ -197,6 +199,7 @@ void main() {
         MaterialApp(home: HomePage(initialProject: twoCuts())),
       );
       await tester.pumpAndSettle();
+      await openSharedPill(tester);
       await showStoryboardPanel(tester);
       final session = tester
           .widget<EditorWorkspace>(find.byType(EditorWorkspace))
@@ -263,6 +266,7 @@ void main() {
           MaterialApp(home: HomePage(initialProject: twoCuts(conte: conte))),
         );
         await tester.pumpAndSettle();
+        await openSharedPill(tester);
         await showStoryboardPanel(tester);
         final session = tester
             .widget<EditorWorkspace>(find.byType(EditorWorkspace))
@@ -321,6 +325,7 @@ void main() {
         MaterialApp(home: HomePage(initialProject: newUntitledProject())),
       );
       await tester.pumpAndSettle();
+      await openSharedPill(tester);
       await showStoryboardPanel(tester);
       final session = tester
           .widget<EditorWorkspace>(find.byType(EditorWorkspace))
@@ -390,6 +395,7 @@ void main() {
         MaterialApp(home: HomePage(initialProject: newUntitledProject())),
       );
       await tester.pumpAndSettle();
+      await openSharedPill(tester);
       await showStoryboardPanel(tester);
       final session = tester
           .widget<EditorWorkspace>(find.byType(EditorWorkspace))

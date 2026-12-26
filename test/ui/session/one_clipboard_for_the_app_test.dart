@@ -396,7 +396,7 @@ void main() {
       );
       expect(stagedCopyIn(b, path), isNotNull, reason: 'its bytes are held');
       expect(
-        b.projectFile.mediaByteSourceFor(path).readSync(),
+        (await b.projectFile.mediaByteSourceFor(path)).readSync(),
         List<int>.generate(64, (i) => i),
       );
       final pasted = b.requireActiveCut.layers.firstWhere(

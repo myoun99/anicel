@@ -188,6 +188,12 @@ class _PanelBuild {
     ),
   );
 
+  /// The shell in the box the strips' pills leave of the panel
+  /// ([CanvasFloorInsets.strips]) — the canvas runs on under them.
+  Widget _furniture() => Positioned.fill(
+    child: Padding(padding: _state._floorStrips, child: _shell()),
+  );
+
   /// The shell's furniture over the canvas — the panbars, the left edge,
   /// the pill ([_CanvasEditorPanelShell]) — handed back while what it is
   /// laid from is the same ([keptWhileSame]).
@@ -204,7 +210,7 @@ class _PanelBuild {
   /// what the floor says, what the panel is told. The view the picture
   /// stands at builds the panbars again by itself (H108); the pill hears it
   /// by its own signal.
-  Widget _furniture() {
+  Widget _shell() {
     final state = _state;
     final bars = state._shellBars;
     final shown = bars.memoizedBars();
@@ -216,7 +222,8 @@ class _PanelBuild {
         ByIdentity(shown.bottom),
       ),
       transport: state.widget.transport,
-      leftPill: floor?.leftPill,
+      edgePills: floor?.edgePills ?? CanvasEdgePills.none,
+      viewPillBelow: state._viewPillBelow.value,
       documentName: state.widget.documentName,
       documentAbsent: state.widget.documentAbsent,
       warning: ByIdentity(state.widget.warning),
@@ -226,37 +233,34 @@ class _PanelBuild {
       lane: state._panbarLane,
       panbars: state._panbars,
       pill: state.widget.pill,
-      leftRailBand: floor?.leftRailBand,
       rightRailBand: floor?.rightRailBand,
-      bottomOverlaySpan: floor?.bottomOverlaySpan ?? 0,
+      overlay: floor?.overlay ?? EdgeInsets.zero,
     );
     return keptWhileSame(
       bars._kept,
       #furniture,
       facts,
-      () => Positioned.fill(
-        child: _CanvasEditorPanelShell(
-          rightStripBar: state._onThePicture(
-            (_, _) => bars.memoizedRightStripBar(),
-          ),
-          horizontalStripBar: state._onThePicture(
-            (_, _) => bars.memoizedHorizontalStripBar(),
-          ),
-          bottomBar: facts.pill ? shown.bottom : null,
-          transport: facts.transport,
-          leftPill: facts.leftPill,
-          onLeftPillLaidOut: state._rememberLeftPillBeside,
-          documentName: facts.documentName,
-          documentAbsent: facts.documentAbsent,
-          warning: state.widget.warning,
-          cover: facts.cover,
-          onFloor: facts.onFloor,
-          lane: facts.lane,
-          panbars: facts.panbars,
-          leftRailBand: facts.leftRailBand,
-          rightRailBand: facts.rightRailBand,
-          bottomOverlaySpan: facts.bottomOverlaySpan,
+      () => _CanvasEditorPanelShell(
+        rightStripBar: state._onThePicture(
+          (_, _) => bars.memoizedRightStripBar(),
         ),
+        horizontalStripBar: state._onThePicture(
+          (_, _) => bars.memoizedHorizontalStripBar(),
+        ),
+        bottomBar: facts.pill ? shown.bottom : null,
+        transport: facts.transport,
+        edgePills: facts.edgePills,
+        viewPillBelow: facts.viewPillBelow,
+        onViewPillLaidOut: state._rememberViewPillBelow,
+        documentName: facts.documentName,
+        documentAbsent: facts.documentAbsent,
+        warning: state.widget.warning,
+        cover: facts.cover,
+        onFloor: facts.onFloor,
+        lane: facts.lane,
+        panbars: facts.panbars,
+        rightRailBand: facts.rightRailBand,
+        overlay: facts.overlay,
       ),
     );
   }
@@ -330,8 +334,8 @@ class _PanelBuild {
 
   /// The deck: two ENTRANCES, one over the other — the CONTROLS on top
   /// ([BrushCanvasPanel.viewportControlsBuilder]: the standing row's box,
-  /// what is adjusted on the canvas, a run's layer) and the TOOL's under
-  /// them ([_toolEntrance]).
+  /// what is adjusted on the canvas, a run's layer; and the selection's pill)
+  /// and the TOOL's under them ([_toolEntrance]).
   ///
   /// 🗣️F-377 (유저 2026-10-17): 「그런 누름 관련, 입구 확실하게 나눠서
   /// 근본/구조적으로 해결해줬으면」. A Stack hands a pointer to the first child
@@ -371,26 +375,45 @@ class _PanelBuild {
             child: _toolEntrance(_standsDownForTheLine(_toolsHeard(context))),
           ),
         ),
+        // The selection's pill, under every tool whose layer does not lay
+        // it (유저 2026-12-25, the-selections-pill-stays-with-any-tool).
+        // Not while the canvas takes no tool: the Select tool's goes then
+        // too, with its layer.
+        if (_idleSelection case final selection?
+            when _state.widget.toolInputEnabled)
+          _controlOver(
+            const ValueKey<String>('canvas-selection-pill-place'),
+            (_, viewport) => _state._selectionPill(selection, viewport),
+          ),
         // F-222: the standing row's box sits over every tool, and claims the
-        // presses that are its own. ↩️It was keyed while it stood among the
-        // tool layers, which come and go with the tool — a grab in flight
-        // must not lose its State when one does. Here it is the second of
-        // two children, and its place never moves.
+        // presses that are its own. Keyed: a grab in flight must not lose
+        // its State as the pill under it comes and goes.
         if (controlsBuilder != null)
-          Positioned.fill(
-            // Hit only where a control is, so what it records are the
-            // presses the controls took.
-            child: _standsDownForTheLine(
-              Listener(
-                behavior: HitTestBehavior.deferToChild,
-                onPointerDown: _state._controlHolds.hold,
-                child: _state._onThePicture(controlsBuilder),
-              ),
-            ),
+          _controlOver(
+            const ValueKey<String>('canvas-controls-place'),
+            controlsBuilder,
           ),
       ],
     );
   }
+
+  /// A control over the tools ([_toolDeck]), laid on the picture as it is
+  /// shown.
+  Widget _controlOver(
+    Key key,
+    Widget Function(BuildContext context, CanvasViewport viewport) control,
+  ) => Positioned.fill(
+    key: key,
+    // Hit only where a control is, so what it records are the presses the
+    // controls took.
+    child: _standsDownForTheLine(
+      Listener(
+        behavior: HitTestBehavior.deferToChild,
+        onPointerDown: _state._controlHolds.hold,
+        child: _state._onThePicture(control),
+      ),
+    ),
+  );
 
   /// The TOOL's entrance ([_toolDeck]) — what hears a pointer only where no
   /// control over the tools took it:

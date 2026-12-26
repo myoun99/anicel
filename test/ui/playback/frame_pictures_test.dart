@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
@@ -16,6 +17,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
@@ -32,7 +34,9 @@ import 'package:anicel/src/ui/quiet_turns.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/draw_on_current_frame.dart';
+import '../../helpers/os_file_modes.dart';
 import '../../helpers/poll_until.dart';
+import '../../helpers/shells_with_no_bytes.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import 'dart:ui' as ui;
 
@@ -699,6 +703,111 @@ void main() {
       reason: 'a frame no refused cel kept from being made is not let be',
     );
   });
+
+  // 🚨Card a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas
+  // (1.0.2): 「알림이 한 번 뜬 뒤로는 앱이 말없이 앞 그림에 멈춘다」.
+  testWidgets('🚨a frame the graphics device refused is given up on by why, '
+      'till it is let be — then to come again, who stands on it told', (
+    tester,
+  ) async {
+    final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+    addTearDown(images.dispose);
+    final pictures = picturesOf(images);
+    final refused = GpuRefused('a job too large');
+    final (one, other) = (pictures.keyOf(at(0)), pictures.keyOf(at(2)));
+    expect(pictures.refusalAt(one), isNull);
+
+    pictures
+      ..noteFailure(at(0), error: refused)
+      ..noteFailure(at(2), error: StateError('the app\'s own'));
+    await tester.pump();
+    expect(pictures.gaveUpAt(one), isTrue);
+    expect(pictures.refusalAt(one), same(refused));
+    expect(pictures.gaveUpAt(other), isTrue);
+    expect(pictures.refusalAt(other), isNull, reason: 'refused by no device');
+    // Nor where the device is gone: another is opened for that.
+    pictures.noteFailure(
+      at(2),
+      error: GpuRefused('the graphics device is gone'),
+    );
+    await tester.pump();
+    expect(pictures.refusalAt(other), isNull);
+
+    var told = 0;
+    pictures.givenUpMoved.addListener(() => told += 1);
+    pictures.letBe(pictures.keyOf(at(0, paintPaper: false)));
+    await tester.pump();
+    expect(told, 0, reason: 'none was given up on there');
+    pictures.letBe(one);
+    await tester.pump();
+    expect(told, 1);
+    expect(pictures.standingOf(at(0)).state, PictureState.toCome);
+    expect(pictures.refusalAt(one), isNull);
+    expect(pictures.gaveUpAt(other), isTrue, reason: 'it alone');
+  });
+
+  // 🔬검증/서피스 12-23 13:32 (the same card, on the build with the pin
+  // above): the canvas blank with no pill, and blank still once the files
+  // were let go. A cel drawn on is hot and kept nowhere — what the edit left
+  // of it is held on in the run's room, and that read told no one.
+  testWidgets('🚨a frame of a cel drawn on, whose tiles the edit left would '
+      'not read, is given up on for that cel — and made once it reads', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final engine = ShellsWithNoBytes();
+      final store = BrushFrameStore(shells: engine);
+      final cel = keyOf('a');
+      final inked = storeOf(['a']).bakedSurfaceOrNull(cel)!;
+      parkCold(store, {cel: inked});
+      final park = store.bakedSnapshotForSave().cold[cel]!.filePath;
+      expect(store.bakedSurfaceOrNull(cel), isNotNull, reason: '⛔premise');
+      store.letGoOfBytesTheEngineHolds();
+      final shell = store.hotBakedSurfaceOrNull(cel)!;
+      expect(shell.keptTileBytes, 0, reason: '⛔premise: no byte of it here');
+      // Drawn on at its top right, where it had nothing.
+      store.storeBakedSurface(
+        cel,
+        shell.copyWith(
+          tiles: {
+            ...shell.tiles,
+            TileCoord(x: 1, y: 0): inked.tiles[TileCoord(x: 0, y: 0)]!,
+          },
+        ),
+      );
+      engine
+        ..whole = false
+        ..slots = false;
+      final letGo = holdUnread(park);
+      var held = true;
+      void back() {
+        if (held) {
+          held = false;
+          letGo();
+        }
+      }
+
+      addTearDown(back);
+      final images = LayerFrameImageCache(frameStore: store);
+      addTearDown(images.dispose);
+      final pictures = picturesOf(images);
+
+      await expectLater(
+        pictures.make(at(0), shouldAbort: () => false),
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      pictures.noteFailure(at(0));
+      expect(pictures.standingOf(at(0)).state, PictureState.gaveUp);
+      expect(store.celsRefusedThisMoment, [cel]);
+
+      back();
+      expect(await store.readAgain(cel), isTrue);
+      // ⛔Mutation: the cel not told refused → given up on for good.
+      expect(pictures.standingOf(at(0)).state, PictureState.toCome);
+      expect(await pictures.make(at(0), shouldAbort: () => false), isTrue);
+      expect(pictures.has(at(0)), isTrue);
+    });
+  }, skip: nothingIsHeldHere != null);
 
   // 🪶Card frame-panels-build-in-one-frame (2026-10-28): the storyboard's
   // bar asks this of every span of the film each time the panel is shown

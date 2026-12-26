@@ -1,0 +1,156 @@
+//! A pen message's points by its tablet's own reports (own_win.rs), heard on
+//! one thread and laid on another, of the tablet made up in own_reports.rs.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use super::own_reports::{CINTIQ, EVERY, Hand, ROUNDED, draws, report};
+use crate::own_reports::{Counts, Missing, Told};
+use crate::own_win::{counts, hear, laid, turn};
+use crate::points::{Driven, Placed, Point};
+use crate::qa_pen_points_reports;
+
+/// What is sent is the process's: one test of it at a time, each from off.
+fn alone() -> MutexGuard<'static, ()> {
+    static ALONE: Mutex<()> = Mutex::new(());
+    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    turn(false);
+    alone
+}
+
+/// Has more heard than waits for a message of the pen's, and nobody take any:
+/// one report, over and over.
+fn hears_more_than_waits() {
+    let bytes = report(0, draws(1, 90)[0]);
+    (0..100_000).for_each(|micros| hear(TABLET, &bytes, bytes.len(), micros));
+}
+
+/// Where the screen's nought is in the view.
+const VIEW: (f64, f64) = (-100.0, 40.0);
+const TABLET: isize = 7;
+
+/// A driver's packet beside each point, leaning as the pen does.
+const PACKET: Driven = Driven { pressure: 0.9, lean: Some((120.0, 0.5)), twist: Some(30.0), place: Some((1.0, 2.0)) };
+
+/// The view's messages of `hands`, those from `from` on, as they come: each
+/// message's points as the driver says them, and as they are laid.
+fn plays(hands: &[Hand], from: usize) -> Vec<(Vec<Point>, Vec<Point>)> {
+    let mut down = false;
+    (from..hands.len()).filter_map(|nth| {
+        let bytes = report(nth, hands[nth]);
+        // Off this thread, as the receiver hears them.
+        let long = bytes.len();
+        let heard = || hear(TABLET, &bytes, long, nth as i64 * EVERY);
+        std::thread::scope(|scope| scope.spawn(heard).join()).expect("heard");
+        let said = CINTIQ.word(hands, nth)?;
+        let told = match (down, said.down) {
+            (false, true) => Told::Landed,
+            (true, false) => Told::Lifted,
+            _ => Told::Went,
+        };
+        down = said.down;
+        let at = Point::at(said.at.0 + VIEW.0, said.at.1 + VIEW.1, said.micros);
+        let packet = Point { driven: Some(PACKET), asked: Some((1, 2, 3)), ..at };
+        let point = Point { pressure: said.pressure, tilt: 0.3, placed: Placed::Finer, ..packet };
+        Some((vec![point], laid(vec![point], &[said.down], VIEW, told, 3)))
+    }).collect()
+}
+
+/// Whether a message's points are laid as they came: a number none gave is
+/// no other's equal.
+fn as_the_driver_said((driver, points): &(Vec<Point>, Vec<Point>)) -> bool {
+    format!("{driver:?}") == format!("{points:?}")
+}
+
+#[test]
+fn nothing_is_heard_nor_laid_till_it_is_turned_on() {
+    let _alone = alone();
+    assert!(plays(&draws(1, 90), 0).iter().all(as_the_driver_said));
+    assert_eq!(counts(), (0, Counts::default()));
+}
+
+#[test]
+fn a_pen_s_points_are_where_its_tablet_said_once_its_form_is_found() {
+    let _alone = alone();
+    // What was heard before it was turned off is no part of it. ↩️It was: with
+    // the test beneath run ahead of this one, on a busy machine, a pen was
+    // heard to rest as long as reports wait, and its pressure was found wrong.
+    turn(true);
+    hears_more_than_waits();
+    turn(false);
+    turn(true);
+    // Three strokes by the first look, which is all it takes.
+    let mut hands = draws(3, 100);
+    plays(&hands, 0);
+    // Looked for on a thread of its own that gives way to every other, the pen
+    // going on over the glass: as long as a busy machine takes.
+    let since = Instant::now();
+    while counts().1.found == 0 {
+        assert!(since.elapsed() < Duration::from_secs(600), "the form is found");
+        std::thread::sleep(Duration::from_millis(20));
+        let from = hands.len();
+        hands.extend(&draws(1, 90)[..10]);
+        plays(&hands, from);
+    }
+    let from = hands.len();
+    hands.extend(draws(1, 90));
+    let messages = plays(&hands, from);
+    let mut points: Vec<Point> = messages.iter().flat_map(|message| &message.1).copied().collect();
+    points.retain(|point| point.placed == Placed::ByReports);
+    points.dedup_by_key(|point| point.micros);
+    assert_eq!(points.len(), 90, "each report with the pen on the glass, once");
+    for (point, nth) in points.iter().zip(from + 40..) {
+        let at = CINTIQ.at_once(hands[nth]);
+        assert!((point.x - VIEW.0 - at.0).hypot(point.y - VIEW.1 - at.1) < ROUNDED, "{point:?} of {at:?}");
+        assert_eq!(point.micros, nth as i64 * EVERY);
+        // The rest of the pen is the driver's to say; its pressure is not.
+        assert_eq!((point.tilt, point.asked), (0.3, None));
+        assert_eq!(point.driven, Some(Driven { pressure: point.pressure, place: None, ..PACKET }));
+        assert!((point.pressure - (hands[nth].hard / 8191.0).powf(0.8)).abs() < 0.02);
+    }
+    // Off the glass the driver's words are the pen's place.
+    assert!(messages[..30].iter().all(as_the_driver_said));
+    let strokes = counts().0;
+    assert!(strokes > 3 && counts().1.by_reports == 1, "{:?}", counts());
+    // As the app reads them (qa_pen_points.dart `reports`).
+    let mut told = [7; 12];
+    // SAFETY: as many as there is room for.
+    assert_eq!(unsafe { qa_pen_points_reports(told.as_mut_ptr(), told.len()) }, 11);
+    let of = counts().1;
+    let heard = [strokes, hands.len() as u64, hands.len() as u64 - 3, of.looks, 0, of.beside];
+    assert_eq!(told[..6], heard);
+    assert_eq!(told[6..], [1, 0, 1, of.went_over, of.came_back, 7]);
+    assert!(of.looks > 0 && of.beside > 0, "{of:?}");
+    // Turned off, all of it is let go of.
+    turn(false);
+    assert_eq!(counts(), (0, Counts::default()));
+}
+
+#[test]
+fn the_app_reads_what_became_of_the_reports_as_it_is_written() {
+    let dart = include_str!("../../../../../../../lib/src/native/qa_pen_points.dart");
+    let between = |from: &str, to: &str| -> Vec<String> {
+        let rest = dart.split_once(from).expect(from).1;
+        let lines = rest.split_once(to).expect(to).0.lines().map(str::trim);
+        lines.filter(|line| line.ends_with(',')).map(|line| line.trim_matches([',', '\'']).to_owned()).collect()
+    };
+    let read = between("_counts(_reports, 11) : const <int>[]) {", "] =>");
+    let read: Vec<&str> = read.iter().map(|line| line.trim_start_matches("final ")).collect();
+    // qa_pen_points_reports, in its order.
+    let heard = ["strokes", "heard", "words", "looks", "missing", "beside"];
+    assert_eq!(read, [heard.as_slice(), &["found", "lost", "byThem", "wentOver", "cameBack"]].concat());
+    let parts = [Missing::Across, Missing::Down, Missing::Pressure, Missing::Tip];
+    let said = between("static const List<String> missing = [", "];");
+    assert_eq!(said.len(), 1 + parts.len());
+    assert!(parts.iter().all(|part| said[*part as usize] == format!("{part:?}").to_lowercase()), "{said:?}");
+}
+
+#[test]
+fn reports_nobody_takes_are_kept_to_a_number() {
+    let _alone = alone();
+    turn(true);
+    let since = Instant::now();
+    hears_more_than_waits();
+    assert!(since.elapsed() < Duration::from_secs(20), "and none waited on");
+    turn(false);
+}

@@ -3,40 +3,53 @@ import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart' show LayerStackQueries;
 import '../../models/movie_cel.dart' show movieCelOf;
+import '../../models/project.dart';
 import '../../services/brush_frame_editing_coordinator.dart'
     show CelThatWouldNotReadDoors;
 import '../dialogs/unread_cel_window.dart' show UnreadPictures;
-import '../export/unread_cels_of_a_run.dart' show unreadPictureNamed;
+import '../text/place_lines.dart' show FramePlaceLabel, celPlaceLines;
 import 'pixel_editing.dart';
 import 'render_caches.dart';
 
-/// [UnreadPictures] as a session knows them: a picture named as every
-/// window of one names it ([unreadPictureNamed] — a sheet's handwriting by
-/// its cut, a cel by its row and frame), and read again where it is kept.
+/// [UnreadPictures] as a session knows them: a picture named by where its
+/// project shows it ([celPlaceLines]), and read again where it is kept.
+///
+/// ↩️Named by a law of its own till 2026-12-26 — its row and the frame it
+/// first shows on, no cut said — so a save asked of a picture by one name
+/// and told of it by another, and two cuts' first pictures of a row B were
+/// one line twice (검증, card the-window-that-asks-of-an-unread-picture-
+/// names-no-cut).
+///
 /// The export window's, a take's and a rasterize's alike — handed out as
 /// the session's `unreadPictures`.
 final class UnreadPicturesOf implements UnreadPictures {
   const UnreadPicturesOf({
+    required Project Function() project,
+    required FramePlaceLabel framePlaceLabel,
     required Cut? Function(CutId id) cutById,
     required RenderCaches caches,
     required PixelEditing pixelEditing,
     required Future<bool> Function(String path) movieOpensReadAgain,
-  }) : _cutById = cutById,
+  }) : _project = project,
+       _framePlaceLabel = framePlaceLabel,
+       _cutById = cutById,
        _caches = caches,
        _pixelEditing = pixelEditing,
        _movieOpensReadAgain = movieOpensReadAgain;
 
+  final Project Function() _project;
+
+  /// The session's own (`framePlaceLabel`): a frame is said as the ruler
+  /// says it.
+  final FramePlaceLabel _framePlaceLabel;
   final Cut? Function(CutId id) _cutById;
   final RenderCaches _caches;
   final PixelEditing _pixelEditing;
   final Future<bool> Function(String path) _movieOpensReadAgain;
 
   @override
-  String nameOf(BrushFrameKey cel) => unreadPictureNamed(
-    cel,
-    cut: _cutById(cel.cutId),
-    ofASheet: _caches.sheetInkStoreFor(cel) != null,
-  );
+  Map<BrushFrameKey, String> namesOf(Iterable<BrushFrameKey> cels) =>
+      celPlaceLines(_project(), cels, framePlace: _framePlaceLabel);
 
   /// A sheet's handwriting by the sheet ink store that keeps it
   /// (`RenderCaches.storeOf`); a cel by the canvas's coordinator where one

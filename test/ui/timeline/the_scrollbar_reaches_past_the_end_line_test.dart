@@ -178,7 +178,6 @@ void main() {
             onToggleLayerTimesheet: (_) {},
             onLayerMarkSelected: (_, _) {},
             orientation: TimelineOrientation.vertical,
-            onOrientationChanged: (_) {},
           ),
         ),
       ),

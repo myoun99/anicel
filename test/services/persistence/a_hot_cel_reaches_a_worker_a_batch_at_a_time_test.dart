@@ -15,13 +15,17 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
+import 'package:anicel/src/native/qa_cel_compressor.dart' show QaCelPress;
 import 'package:anicel/src/native/tile_blocks.dart';
+import 'package:anicel/src/services/persistence/anicel_payload_codec.dart'
+    show inOneList;
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 import 'package:anicel/src/services/persistence/thaw_in_worker.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed;
 
+import '../../helpers/cel_text_fixture.dart' show textOf;
 import '../../helpers/tiles_on_the_engine.dart';
 
 /// A worker has no engine, so it asks the main isolate for a hot cel's
@@ -45,6 +49,9 @@ void main() {
       pixels: Uint8List(bytes)..fillRange(0, bytes, seed),
     ),
   );
+
+  BitmapTile poured(int word) =>
+      BitmapTile.ofOneColour(size: defaultCelTileSize, word: word);
 
   BitmapSurface surfaceOf(
     List<BitmapTile> tiles, {
@@ -158,6 +165,34 @@ void main() {
     expect(counted.asked, [bytes]);
   });
 
+  test('🚨a tile known to be one colour crosses as it: none of its bytes is '
+      'read, and it is that colour there, at each of its places', () async {
+    final (red, blue) = (poured(0xFF0000FF), poured(0xFFFF0000));
+    final inked = tile(3);
+    final counted = _Counted();
+
+    final read = await onAWorkerWithCelCopy(
+      key.cel,
+      surfaceOf([red, inked, blue, red, inked, poured(0xFF0000FF)]),
+      (copy) => [
+        for (var x = 0; x < copy.tiles.length; x++)
+          copy.tiles[TileCoord(x: x, y: 0)]!,
+      ],
+      blocks: counted,
+    );
+
+    expect(reads, [1], reason: 'the inked one, once');
+    expect(counted.asked, [bytes]);
+    expect(
+      [for (final tile in read) tile.oneColour],
+      // The inked one's bytes are one word too, found there.
+      [0xFF0000FF, 0x03030303, 0xFFFF0000, 0xFF0000FF, 0x03030303, 0xFF0000FF],
+    );
+    expect(identical(read[0], read[3]), isTrue);
+    expect(identical(read[1], read[4]), isTrue);
+    expect(identical(read[0], read[5]), isFalse);
+  });
+
   test('two tiles of the same bytes are still two tiles', () async {
     final twoPlaces = await onAWorkerWithCelCopy(
       key.cel,
@@ -240,6 +275,124 @@ void main() {
     ).readAsStringSync();
 
     expect(source, isNot(contains('TransferableTypedData.fromList(')));
+  });
+
+  group('🚨pressed as it comes, a cel is the blob it is held whole — and '
+      'asks for a batch of it at a time', () {
+    for (final here in [true, false]) {
+      final where = here ? 'here' : 'on a real worker';
+
+      Future<AnicelCelBlob> pressed(BitmapSurface surface, _Counted blocks) =>
+          onAWorkerWithCelBlob(
+            key,
+            surface,
+            inOneList,
+            blocks: blocks,
+          ).then(AnicelCelBlob.new);
+
+      test('three batches, $where', () async {
+        debugWorkersRunHere = here;
+        final counted = _Counted(onFree: () => reads.length);
+        final surface = surfaceOf(seeded(130));
+
+        final blob = await pressed(surface, counted);
+
+        expect(reads, [64, 64, 2]);
+        expect(counted.asked, [64 * bytes]);
+        expect(counted.freedAfter, [3]);
+        expect(blob.bytes, AnicelCelBlob.ofSurface(key, surface).bytes);
+        expect(blob.toSurface(), surface);
+      });
+
+      test('one tile at two places, a batch apart, $where', () async {
+        debugWorkersRunHere = here;
+        final counted = _Counted();
+        final tiles = seeded(100);
+        final surface = surfaceOf([...tiles, tiles[3], tiles[70]]);
+
+        final blob = await pressed(surface, counted);
+
+        // Its own batch again, and then the other's.
+        expect(reads, [64, 36, 64, 36]);
+        expect(counted.asked, [64 * bytes]);
+        expect(blob.bytes, AnicelCelBlob.ofSurface(key, surface).bytes);
+        expect(blob.toSurface(), surface);
+      });
+
+      test('tiles of one colour among the rest, a text\'s too, none of them '
+          'read, $where', () async {
+        debugWorkersRunHere = here;
+        final counted = _Counted();
+        final (red, blue) = (poured(0xFF0000FF), poured(0xFFFF0000));
+        final surface = surfaceOf([red, tile(3), blue, tile(5), red])
+            .withTexts([
+              textOf(
+                1,
+                plate: {
+                  TileCoord(x: 0, y: 0): poured(0x80402010),
+                  TileCoord(x: 1, y: 0): tile(7),
+                },
+              ),
+            ]);
+
+        final blob = await pressed(surface, counted);
+
+        expect(reads, [3]);
+        expect(counted.asked, [3 * bytes]);
+        expect(blob.bytes, AnicelCelBlob.ofSurface(key, surface).bytes);
+        expect(blob.toSurface(), surface);
+      });
+
+      test('a picture of no tiles, $where', () async {
+        debugWorkersRunHere = here;
+        final counted = _Counted();
+        final surface = surfaceOf(const []);
+
+        final blob = await pressed(surface, counted);
+
+        expect(reads, isEmpty);
+        expect(counted.givenBack, 1);
+        expect(blob.showsSomething, isFalse);
+        expect(blob.toSurface(), surface);
+      });
+    }
+
+    test('a read the engine refuses stops it by its own name, and gives '
+        'everything back', () async {
+      final counted = _Counted();
+      var left = 2;
+      EngineTileLedger.debugBeforeRead = (_) {
+        left -= 1;
+        if (left == 0) {
+          throw GpuReadFailed('lost');
+        }
+      };
+      var made = false;
+
+      await expectLater(
+        onAWorkerWithCelBlob(
+          key,
+          surfaceOf(seeded(130)),
+          (_) => made = true,
+          blocks: counted,
+        ),
+        throwsA(isA<GpuReadFailed>()),
+      );
+
+      expect(made, isFalse);
+      expect(counted.givenBack, 1);
+      expect(QaCelPress.debugHeld, 0);
+    });
+
+    test('and so does one refused to a blob made here', () {
+      EngineTileLedger.debugBeforeRead = (_) => throw GpuReadFailed('lost');
+
+      expect(
+        () => AnicelCelBlob.ofSurface(key, surfaceOf(seeded(2))),
+        throwsA(isA<GpuReadFailed>()),
+      );
+      expect(QaCelPress.debugHeld, 0);
+    });
   });
 
   group('on a real worker', () {

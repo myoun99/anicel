@@ -60,6 +60,22 @@ void main() {
       expect(across('cut-a', 'a2', 'cut-d'), isNull);
     });
 
+    test('a cut links a row while any of its rows is in a group — a sync '
+        'alone links none', () {
+      final links = registry().copyWith(
+        syncs: [
+          CutSync(
+            id: 's1',
+            cuts: const [CutId('cut-c'), CutId('cut-d')],
+          ),
+        ],
+      );
+      expect(links.linksARowOf(const CutId('cut-a')), isTrue);
+      expect(links.linksARowOf(const CutId('cut-b')), isTrue);
+      expect(links.linksARowOf(const CutId('cut-c')), isFalse);
+      expect(links.linksARowOf(const CutId('cut-e')), isFalse);
+    });
+
     test('groupOf finds the group of any member; null when unlinked', () {
       final links = registry();
       expect(

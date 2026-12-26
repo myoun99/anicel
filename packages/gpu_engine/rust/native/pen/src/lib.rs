@@ -20,6 +20,8 @@ const _CHECKOUT: Option<&str> = option_env!("QA_CHECKOUT");
 
 #[cfg(target_vendor = "apple")]
 mod apple;
+#[cfg(windows)]
+mod cursor_along;
 // The laws, the report's word and the ledger have no platform in them, and
 // run their cases on every host; the readers that use them are Windows' and
 // Apple's.
@@ -29,6 +31,14 @@ mod hid_axis;
 mod ledger;
 #[cfg(windows)]
 mod mouse_kept;
+#[cfg(windows)]
+mod mouse_seen;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod own_reports;
+#[cfg(windows)]
+mod own_win;
+#[cfg(windows)]
+mod panning;
 // And so has the book of the points the OS saw (H56): every platform's
 // reader writes it but Linux's, where each motion is its own event
 // (`linux/runner/my_application.cc` turns GTK's compression off).
@@ -40,7 +50,7 @@ mod report;
 #[cfg(windows)]
 mod raw;
 // 🚨The one thread that receives the pen and the mouse off the UI's
-// (pen-receive-threads-are-one): raw.rs, wintab.rs and mouse_kept.rs hand
+// (pen-receive-threads-are-one): raw.rs, wintab.rs and mouse_seen.rs hand
 // their work to it.
 #[cfg(windows)]
 mod receiver;
@@ -301,9 +311,10 @@ fn taken() -> std::sync::MutexGuard<'static, Vec<points::Point>> {
 
 /// Takes the points of the datum of `kind` (`points::Kind`'s number)
 /// Flutter was handed at (`x`, `y`), in the shape the embedder hands it
-/// (`points::Batch::handed`) — every point the reader wrote of its
-/// message —, and holds them for [`qa_pen_points_taken`]: their count; -1
-/// where no batch of that kind ends there, or no kind has that number. A
+/// (`points::Batch::handed`), and stamped `micros` — every point the reader
+/// wrote of its message (`points::Book::take`) —, and holds them for
+/// [`qa_pen_points_taken`]: their count; -1 where no batch of that kind is
+/// its, or no kind has that number. A
 /// point the tablet driver's packet was not heard for at its message is
 /// given it here where it is heard now (wintab.rs `pair`).
 ///
@@ -312,11 +323,11 @@ fn taken() -> std::sync::MutexGuard<'static, Vec<points::Point>> {
 /// every batch to as many: no one asked for the cut (H59 법 A, card
 /// pen-points-are-taken-off-the-ui-thread, 11-17).
 #[unsafe(no_mangle)]
-pub extern "C" fn qa_pen_points_take(kind: i32, x: f64, y: f64) -> i32 {
+pub extern "C" fn qa_pen_points_take(kind: i32, x: f64, y: f64, micros: i64) -> i32 {
     let Some(kind) = points::Kind::named(kind) else {
         return -1;
     };
-    let Some(mut points) = points::book().take(kind, (x, y)) else {
+    let Some(mut points) = points::book().take(kind, (x, y), micros) else {
         return -1;
     };
     #[cfg(windows)]
@@ -349,15 +360,16 @@ pub unsafe extern "C" fn qa_pen_points_taken(out: *mut f64, room: usize) -> usiz
 }
 
 /// How many messages' batches no datum was paired with
-/// (`points::Book::passed`): each a message whose points no stroke got.
+/// (`points::Book::passed`): each a message whose points no stroke got — -1
+/// where no reader writes the book (`points::WRITTEN`).
 #[unsafe(no_mangle)]
-pub extern "C" fn qa_pen_points_passed() -> u64 {
-    points::book().passed()
+pub extern "C" fn qa_pen_points_passed() -> i64 {
+    if points::WRITTEN { points::book().passed() as i64 } else { -1 }
 }
 
 /// How many messages' points did not all reach the book, by why
 /// (`points::Lost`, in its order), into `out`: the count written, at
-/// most `room`.
+/// most `room` — none where nobody counts them (`points::WRITTEN`).
 ///
 /// # Safety
 /// `out` is null or `room` writable `u64`s.
@@ -370,7 +382,7 @@ pub unsafe extern "C" fn qa_pen_points_lost(out: *mut u64, room: usize) -> usize
 
 /// How many points the app took, by who told their place
 /// (`points::Placed`, in its order), into `out`: the count written, at
-/// most `room`.
+/// most `room` — none where nobody counts them (`points::WRITTEN`).
 ///
 /// # Safety
 /// `out` is null or `room` writable `u64`s.
@@ -381,12 +393,76 @@ pub unsafe extern "C" fn qa_pen_points_placed(out: *mut u64, room: usize) -> usi
     unsafe { hand_counts(&placed, out, room) }
 }
 
+/// How many messages of a pen on its tablet were heard how late — within each
+/// of `points::LATE_WITHIN` milliseconds of the driver's stamp, then past
+/// them —, into `out`: the count written, at most `room`. Windows' alone:
+/// none is counted elsewhere.
+///
+/// # Safety
+/// `out` is null or `room` writable `u64`s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_pen_points_late(out: *mut u64, room: usize) -> usize {
+    let late = points::book().late();
+    // SAFETY: the function's contract.
+    unsafe { hand_counts(&late, out, room) }
+}
+
+/// Has a pen's points laid by its tablet's own reports from here on, or no
+/// more (`own_reports`): Windows' alone.
+#[unsafe(no_mangle)]
+pub extern "C" fn qa_pen_points_by_reports(on: i32) {
+    #[cfg(windows)]
+    own_win::turn(on != 0);
+    #[cfg(not(windows))]
+    let _ = on;
+}
+
+/// Has the cursor go along with a pen from the point it came down at, from
+/// here on, or no more (`cursor_along`): Windows' alone, and on the view's
+/// thread, as [`qa_pen_points_start`] is called.
+#[unsafe(no_mangle)]
+pub extern "C" fn qa_pen_cursor_along(on: i32) {
+    #[cfg(windows)]
+    cursor_along::turn(on != 0);
+    #[cfg(not(windows))]
+    let _ = on;
+}
+
+/// What became of the tablet's own reports since they were turned to, into
+/// `out` (own_reports.rs `Counts`): the strokes heard of; the reports heard,
+/// and the driver's words; the times the form of the reports was looked for,
+/// and which of its parts the last look did not find, 0 for none; the words
+/// told which report they are of; the times a form was found, and let go of;
+/// and the strokes that began by the reports, and the times one went over to
+/// the driver's words and came back. The count written, at most `room`; none
+/// but on Windows.
+///
+/// # Safety
+/// `out` is null or `room` writable `u64`s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_pen_points_reports(out: *mut u64, room: usize) -> usize {
+    #[cfg(windows)]
+    let counts = {
+        let (strokes, of) = own_win::counts();
+        let missing = of.missing.map_or(0, |missing| missing as u64);
+        [
+            [strokes, of.reports, of.words, of.looks, missing, of.beside].as_slice(),
+            &[of.found, of.lost, of.by_reports, of.went_over, of.came_back],
+        ]
+        .concat()
+    };
+    #[cfg(not(windows))]
+    let counts: [u64; 0] = [];
+    // SAFETY: the function's contract.
+    unsafe { hand_counts(&counts, out, room) }
+}
+
 /// `counts` into `out`: how many written, at most `room`.
 ///
 /// # Safety
 /// `out` is null or `room` writable `u64`s.
 unsafe fn hand_counts(counts: &[u64], out: *mut u64, room: usize) -> usize {
-    if out.is_null() {
+    if out.is_null() || !points::WRITTEN {
         return 0;
     }
     let count = counts.len().min(room);

@@ -1,9 +1,10 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show scheduleMicrotask, unawaited;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../../core/stroke_by_the_span.dart';
+import '../../core/stroke_times.dart';
 import '../../core/the_newest_kept.dart';
 import '../canvas/picture_up_view.dart' show PicturesUpTogether;
 import 'engine_behind.dart';
@@ -54,7 +55,8 @@ typedef Landing = ({
 /// The frame statistics read these (`FrameStats`, Settings ▸ Debug), and
 /// nothing is counted while they are off — but what the newest stroke
 /// did by the span, told through the same doors ([StrokeByTheSpan]):
-/// that is counted always.
+/// that is counted always — and how late a hand's strokes are seen, in the
+/// builds that write it down ([StrokeTimes]).
 ///
 /// 🗣️유저 2026-11-23, build 1101 on a Galaxy Tab out of this machine's reach
 /// (card the-galaxy-tab-canvas-went-slow-on-build-1095): 「그을수록
@@ -194,6 +196,7 @@ abstract final class StrokeSteps {
   /// A dab was queued for the stroke's next step.
   static void queued() {
     StrokeByTheSpan.did(StrokeDid.queued);
+    StrokeTimes.queued();
     if (!MeasurementMode.debugWindow.value) {
       return;
     }
@@ -204,6 +207,7 @@ abstract final class StrokeSteps {
   /// [together] — or of none where null, by the frame this one paints.
   static void stepped(int dabs, {required PicturesUpTogether? together}) {
     StrokeByTheSpan.did(StrokeDid.steps);
+    StrokeTimes.stepped();
     final first = _firstQueuedAt;
     _firstQueuedAt = null;
     if (!MeasurementMode.debugWindow.value) {
@@ -302,14 +306,17 @@ abstract final class StrokeSteps {
   /// null, the frame itself. Told what that frame did ([FrameDid]) and when
   /// it was built ([_micros]) — its paint through, the pictures it asked
   /// for drawn after.
+  ///
+  /// ⚠️Seen beneath the window what went out is drawn by the end of this
+  /// turn, and no frame of the app's is asked for by it: one waited for
+  /// came whenever something else asked.
   static void _afterItsFrame(
     PicturesUpTogether? together,
     void Function(FrameDid did, int built) up,
   ) {
     final wrote = PictureWrites.counted;
     final shows = ScreenAsked.shows;
-    // After the paint that draws it: the frame begun there shows it.
-    SchedulerBinding.instance.addPostFrameCallback((_) {
+    void begun() {
       final built = _micros();
       final now = PictureWrites.counted;
       final did = (
@@ -320,13 +327,24 @@ abstract final class StrokeSteps {
         ),
         asked: ScreenAsked.shows == shows ? null : ScreenAsked.last,
       );
-      final drawn = together?.beingDrawn;
+      final drawn = together?.allSeen;
       if (drawn == null) {
         up(did, built);
       } else {
         unawaited(drawn.then((_) => up(did, built)));
       }
-    });
+    }
+
+    // After the paint that draws it: the frame begun there shows it.
+    void afterThePaint() =>
+        SchedulerBinding.instance.addPostFrameCallback((_) => begun());
+    if (together == null || !together.seenBeneath) {
+      afterThePaint();
+      return;
+    }
+    scheduleMicrotask(
+      () => together.allSeen == null ? afterThePaint() : begun(),
+    );
   }
 
   /// A step of [stroke]'s up [up] after its first dab: in [upMicros], and

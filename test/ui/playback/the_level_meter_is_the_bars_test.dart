@@ -69,7 +69,9 @@ void main() {
     required double left,
     required double right,
     bool playing = true,
+    Axis along = Axis.vertical,
   }) async {
+    final (width, height) = along == Axis.vertical ? (6, 24) : (24, 6);
     final controller = controllerFor(tester);
     await tester.pumpWidget(
       MaterialApp(
@@ -78,6 +80,7 @@ void main() {
             child: AudioLevelMeter(
               frames: controller.globalFrameIndexListenable,
               resolvePeaks: () => (left: left, right: right),
+              along: along,
             ),
           ),
         ),
@@ -107,10 +110,13 @@ void main() {
     // clock never delivers it, and the await hangs for ever.
     return (await tester.runAsync(() async {
       final recorder = ui.PictureRecorder();
-      paint.painter!.paint(Canvas(recorder), const Size(6, 24));
+      paint.painter!.paint(
+        Canvas(recorder),
+        Size(width.toDouble(), height.toDouble()),
+      );
       final picture = recorder.endRecording();
       try {
-        final image = await picture.toImage(6, 24);
+        final image = await picture.toImage(width, height);
         try {
           final data = await image.toByteData();
           return data!.buffer.asUint32List();
@@ -207,6 +213,29 @@ void main() {
     final loud = inkCount(await pixelsFor(tester, left: 0.9, right: 0.9));
 
     expect(loud, greaterThan(quiet));
+  });
+
+  // I-228: under a column of buttons the meter lies.
+  testWidgets('lying, its bars run along it from its start, the left channel '
+      'over the right', (tester) async {
+    final pixels = await pixelsFor(
+      tester,
+      left: 0.5,
+      right: 1,
+      along: Axis.horizontal,
+    );
+    /// How far the row [y] of the 24 × 6 is painted from its start.
+    int reach(int y) {
+      var x = 0;
+      while (x < 24 && pixels[y * 24 + x] >>> 24 == 0xFF) {
+        x += 1;
+      }
+      return x;
+    }
+
+    expect(reach(0), 12, reason: 'half of it: the left channel');
+    expect(reach(5), 24, reason: 'all of it: the right');
+    expect(pixels[0 * 24 + 20], 0, reason: 'nothing past a bar\'s end');
   });
 
   // ⚠️The clamp itself is not observable in the raster: an unclamped bar

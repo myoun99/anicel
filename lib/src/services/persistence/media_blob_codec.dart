@@ -104,6 +104,7 @@ import 'dart:io';
 import 'dart:math' show Random;
 import 'dart:typed_data';
 
+import '../../native/app_file.dart';
 import '../../native/qa_cel_compressor.dart';
 import '../audio/wav16_header.dart';
 
@@ -343,7 +344,7 @@ class MediaFraming {
   // have to be somewhere nameless while it is still being decided.
   final part = File(mediaPartPathFor(basePath));
   part.parent.createSync(recursive: true);
-  final out = part.openSync(mode: FileMode.write);
+  final out = AppFile.openSync(part.path, mode: FileMode.write);
   bool framed;
   try {
     framed = _writeFramedBlocks(out, length, readInto, framing);
@@ -437,7 +438,7 @@ int _fill(
 /// verbatim over the top. Every exit takes it: nothing to frame, a short
 /// source, a block the engine refused, or an allowance already spent.
 bool _writeFramedBlocks(
-  RandomAccessFile out,
+  AppFile out,
   int length,
   int Function(Uint8List, int, int) readInto,
   MediaFraming framing,
@@ -530,7 +531,7 @@ int _wavPcm16Channels(Uint8List head) {
 /// what a save leaves behind, which streams through
 /// `ScratchFile.writeStreamed` (09-25).
 void _writeVerbatim(
-  RandomAccessFile out,
+  AppFile out,
   int length,
   int Function(Uint8List, int, int) readInto,
   int chunkBytes,

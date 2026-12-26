@@ -12,6 +12,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
+import 'package:anicel/src/models/movie_cel.dart' show movieCelFrameId;
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/project_timeline.dart';
@@ -113,12 +114,16 @@ void main() {
         frameId: FrameId(frameId),
       );
 
+  /// Where each of [keys] sits in [project], in the order it answers in.
+  List<CelPlace> celPlacesOf(Project project, Iterable<BrushFrameKey> keys) =>
+      [for (final (_, place) in celPlacesByKey(project, keys)) place];
+
   /// What each place says, in this test's own words.
   String said(CelPlace place) => switch (place) {
     DrawingCelPlace(:final owner, :final layerName, :final celName) =>
       'drawing ${owner.name}/$layerName/$celName',
-    ConteRowInkPlace(:final owner, :final celName) =>
-      'conte row ${owner.name}/$celName',
+    ConteRowInkPlace(:final owner, :final celName, :final blockStart) =>
+      'conte row ${owner.name}/$celName@$blockStart',
     EnvelopeInkPlace(:final owner) => 'envelope ${owner.name}',
     TimesheetInkPlace(:final owner) => 'timesheet ${owner.name}',
     ViewerInkPlace(:final fileName) => 'viewer $fileName',
@@ -148,6 +153,23 @@ void main() {
     // 유저 2026-09-25: 「이미지레이어는 프레임 이름 없으면 중간나누기
     // 마크가아니라 이름을 안보이게」.
     expect(placesOf([drawn('c2', 'bg', 'bg1')]), ['drawing 2/BG/']);
+  });
+
+  test('a movie\'s picture is named by the drawing its block holds, '
+      'whichever frame of the movie it is', () {
+    expect(
+      placesOf([
+        for (final elapsed in [0, 7])
+          BrushFrameKey(
+            projectId: const ProjectId('p'),
+            trackId: const TrackId('t'),
+            cutId: const CutId('c2'),
+            layerId: const LayerId('b'),
+            frameId: movieCelFrameId(const FrameId('b1'), elapsed),
+          ),
+      ]),
+      ['drawing 2/B/x', 'drawing 2/B/x'],
+    );
   });
 
   test('a row the TRACK owns is named by its track', () {
@@ -289,7 +311,7 @@ void main() {
         conteInkRowKey(const CutId('c1'), 'ink-b'),
         conteInkRowKey(const CutId('c1'), 'ink-a'),
       ]),
-      ['conte row 1/2', 'conte row 1/2'],
+      ['conte row 1/2@0', 'conte row 1/2@16'],
       reason: 'two blocks of one drawing are two handwritings, each a '
           'place of its own',
     );

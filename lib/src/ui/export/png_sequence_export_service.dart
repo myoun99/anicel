@@ -38,6 +38,8 @@ class PngSequenceExportService {
   /// is asked (`ExportFrameRenderer`, `FramesOfPictures`): the run reads
   /// what it writes of each before it asks the next, and frees none.
   ///
+  /// [onFile] hears the path of each file as it is written.
+  ///
   /// 🚨A FILE WHOSE FRAME IS THE ONE BEFORE IT, HANDED AGAIN, IS THE BYTES
   /// BEFORE IT: the frame before itself (a run's frame made of what the
   /// frame before it was made of, `ExportFrameRenderer.stillRun`), under
@@ -50,6 +52,7 @@ class PngSequenceExportService {
     required String directoryPath,
     ExportImageEncoder? Function(int index)? encoderFor,
     void Function(int completed, int total)? onProgress,
+    void Function(String path)? onFile,
     bool Function()? isCancelled,
   }) async {
     var written = 0;
@@ -63,7 +66,8 @@ class PngSequenceExportService {
       if (frame != null) {
         final bytes = await before.of(frame, encoderFor?.call(index));
         if (bytes != null) {
-          await _write(bytes, directoryPath, fileNameFor(index));
+          final path = await _write(bytes, directoryPath, fileNameFor(index));
+          onFile?.call(path);
           written += 1;
         }
       }
@@ -73,17 +77,23 @@ class PngSequenceExportService {
     return (written: written, processed: processed);
   }
 
-  /// Writes [bytes] as [name] in [directory]. The folders [name] carries
+  /// Writes [bytes] as [name] in [directory], and answers the path it was
+  /// written at. The folders [name] carries
   /// are made — a cel filed under its cut and its layer — and [directory]
   /// is the caller's, standing: a lone file's is the folder its save window
   /// answered in, around which nothing is made or looked for (H112-Q5: on
   /// macOS that answer is all the sandbox lets the app touch).
-  Future<void> _write(List<int> bytes, String directory, String name) async {
+  Future<String> _write(
+    List<int> bytes,
+    String directory,
+    String name,
+  ) async {
     final file = File('$directory${Platform.pathSeparator}$name');
     if (fileNameOfPath(name) != name) {
       await file.parent.create(recursive: true);
     }
     await file.writeAsBytes(bytes, flush: true);
+    return file.path;
   }
 }
 

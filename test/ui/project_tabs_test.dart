@@ -38,6 +38,7 @@ import '../helpers/draw_on_current_frame.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/project_scratch_folder.dart';
 import '../helpers/settle_async.dart';
+import '../helpers/shared_pill.dart';
 import '../helpers/wait_window.dart';
 import '../models/import/tvpp_test_builder.dart';
 
@@ -57,6 +58,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     return tester.widget<EditorTopStrip>(find.byType(EditorTopStrip)).projects;
   }
 
@@ -168,7 +170,7 @@ void main() {
     expect(projects.sessions, [first, second]);
 
     await tapKey(tester, 'project-tab-close-0');
-    await tapKey(tester, 'system-exit-close');
+    await tapKey(tester, 'system-exit-dont-save');
     expect(projects.sessions, [second]);
     expect(identical(workspaceOf(tester).session, second), isTrue);
   });
@@ -364,10 +366,10 @@ void main() {
     File(path).writeAsStringSync('not an archive');
     final seeded = const RecentProjects().withOpened(RecentProject(path: path));
     AppRecent.projects.value = seeded;
-    RecentProjectsStore().save(seeded);
+    unawaited(RecentProjectsStore().save(seeded));
     addTearDown(() {
       AppRecent.projects.value = const RecentProjects();
-      RecentProjectsStore().save(const RecentProjects());
+      unawaited(RecentProjectsStore().save(const RecentProjects()));
     });
     final projects = await pumpApp(tester);
     final only = projects.active;
@@ -786,7 +788,7 @@ void main() {
       findsOneWidget,
     );
     expect(identical(projects.active, first), isTrue, reason: 'its own tab');
-    await tapKey(tester, 'system-exit-close');
+    await tapKey(tester, 'system-exit-dont-save');
     expect(
       find.byKey(const ValueKey<String>('system-exit-dialog')),
       findsOneWidget,
@@ -840,6 +842,7 @@ void main() {
     expect(find.byKey(notice), findsNothing);
 
     await tapKey(tester, 'project-tab-0');
+    await settleAsync(tester, () => find.byKey(notice).evaluate().isNotEmpty);
     expect(find.byKey(notice), findsOneWidget);
   });
 }

@@ -8,7 +8,6 @@ import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_preset_panel.dart';
 import 'package:anicel/src/ui/brush/brush_settings_panel.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
-import 'package:anicel/src/ui/color/color_slot_pair.dart';
 import 'package:anicel/src/ui/color/color_status_bar.dart';
 import 'package:anicel/src/ui/color/color_wheel_panel.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -19,13 +18,16 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
 import 'package:anicel/src/ui/widgets/dock_edge_splitter.dart';
 import 'package:anicel/src/ui/widgets/face_ink_well.dart';
+import 'package:anicel/src/ui/widgets/swatch_dot.dart';
 
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/drawn_shapes.dart';
+import '../helpers/lifting_buttons.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/settings_flyout.dart';
 import '../helpers/rail_group_button.dart';
 import '../helpers/the_bottom_panel_up.dart';
+import '../helpers/test_window.dart';
 
 /// A rail button is a GROUP of panels, and the rail is a column of them.
 ///
@@ -40,8 +42,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1600, 1000),
   }) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, size);
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );
@@ -154,25 +155,20 @@ void main() {
       expect(leftButton.bottom, lessThan(leftStrip.bottom - 100));
     });
 
-    testWidgets('a group button\'s band MOVES the group — and a tool button '
-        'wears none', (tester) async {
-      // ↩️R2 #5 (유저 정정): R1 gave every strip button an 8px lift zone and
-      // nothing was wired to it — it painted, it took the grab cursor, and
-      // dragging it moved nothing. 🗣️I-147 (유저 2026-10-30) gave the GROUP
-      // buttons the tab's band again, and this time it carries the button
-      // with its panels (canvas_base_panels_lie_on_the_floor_from_the_top_
-      // strip_test). A band that moves nothing is still the R2 #5 bug.
+    testWidgets('a group\'s button dragged out MOVES the group — and a tool '
+        'button moves nothing', (tester) async {
+      // ↩️R2 #5 (유저 정정): R1 gave every strip button a lift zone and
+      // nothing was wired to it — dragging it moved nothing. 🗣️I-147 (유저
+      // 2026-10-30) has the GROUP buttons carry their panels
+      // (canvas_base_panels_lie_on_the_floor_from_the_top_strip_test).
       await pumpApp(tester);
-      final band = find.byKey(
-        const ValueKey<String>(
-          'rail-group-band-${EditorWorkspace.leftGroupId}',
-        ),
-      );
       final firstEmptyRight = EditorWorkspace.railGroupId(
         right: true,
         slot: 6,
       );
-      final gesture = await tester.startGesture(tester.getCenter(band));
+      final gesture = await tester.startGesture(
+        tester.getCenter(railGroupButton(EditorWorkspace.leftGroupId)),
+      );
       await tester.pump(const Duration(milliseconds: 20));
       await gesture.moveBy(const Offset(30, 0));
       await tester.pump();
@@ -186,28 +182,15 @@ void main() {
 
       // The tools are switches, not places.
       expect(
-        find.descendant(
-          of: find.byKey(const ValueKey<String>('tool-brush-button')),
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget.key is ValueKey<String> &&
-                (widget.key! as ValueKey<String>).value.startsWith(
-                  'rail-group-band-',
-                ),
-          ),
-        ),
+        liftIn(find.byKey(const ValueKey<String>('tool-brush-button'))),
         findsNothing,
       );
     });
   });
 
   group('the colour group', () {
-    Color swatchColor(WidgetTester tester, String key) {
-      final container = tester.widget<Container>(
-        find.byKey(ValueKey<String>(key)),
-      );
-      return (container.decoration! as BoxDecoration).color!;
-    }
+    Color swatchColor(WidgetTester tester, String key) =>
+        tester.widget<SwatchDot>(find.byKey(ValueKey<String>(key))).color;
 
     testWidgets('its BUTTON is the dual swatch — the two colours you paint '
         'with are readable without opening anything', (tester) async {
@@ -218,8 +201,21 @@ void main() {
         findsOneWidget,
       );
       expect(swatchColor(tester, 'tool-color-foreground-swatch'), isNotNull);
-      // …and it is exactly the rail's button cell.
-      expect(ColorSlotPair.extent, ToolsPanel.buttonExtent);
+      // …and it lies whole inside the circle every rail button is.
+      final button = tester.getRect(
+        railGroupButton(EditorWorkspace.rightGroupId),
+      );
+      expect(button.size, const Size.square(ToolsPanel.buttonExtent));
+      for (final slot in ['foreground', 'background']) {
+        final swatch = tester.getRect(
+          find.byKey(ValueKey<String>('tool-color-$slot-swatch')),
+        );
+        expect(
+          (swatch.center - button.center).distance + swatch.width / 2,
+          lessThan(ToolsPanel.buttonExtent / 2),
+          reason: slot,
+        );
+      }
     });
 
     testWidgets('there is NO swap glyph — the back slot already is one', (
@@ -661,10 +657,9 @@ void main() {
       final face = find
           .ancestor(of: swatch, matching: find.byType(FaceInkWell))
           .first;
-      final open = Theme.of(tester.element(swatch)).colorScheme;
       expect(
         face,
-        isNot(paintsShape(color: open.surfaceContainerHigh)),
+        isNot(paintsShape(color: AppColors.pillShown)),
         reason: 'shut',
       );
 
@@ -673,7 +668,7 @@ void main() {
 
       expect(
         face,
-        paintsShape(color: open.surfaceContainerHigh),
+        paintsShape(color: AppColors.pillShown),
         reason: 'open',
       );
       final panel = find.byType(ColorWheelPanel);

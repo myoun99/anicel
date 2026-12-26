@@ -9,6 +9,8 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/panel_collapsed_scope.dart';
 import 'package:anicel/src/ui/timeline/comma_button.dart';
 
+import '../../helpers/shared_pill.dart';
+
 /// 🚨T16ⓒ — 유저 mandate: 「t16잔여 맞음. **비활성화인채 얼어있음. 이런거 좀
 /// 없게하자.**」
 ///
@@ -78,6 +80,7 @@ Future<void> _pump(WidgetTester tester) async {
     MaterialApp(home: HomePage(initialProject: createDefaultProject())),
   );
   await tester.pumpAndSettle();
+  await openSharedPill(tester);
   await tester.drag(
     find.byKey(const ValueKey<String>('dock-resize-bottom')),
     const Offset(0, -420),

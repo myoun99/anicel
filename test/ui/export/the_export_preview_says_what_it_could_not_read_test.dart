@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -128,14 +129,15 @@ void main() {
     WidgetTester tester,
     ExportPreviewDocument shown, {
     int page = 0,
+    Size size = const Size(600, 420),
   }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
             child: SizedBox(
-              width: 600,
-              height: 420,
+              width: size.width,
+              height: size.height,
               child: ExportPreviewPanel(
                 session: s,
                 shape: ExportPreviewShape.runs,
@@ -195,7 +197,7 @@ void main() {
       await tester.tap(pillWords);
       await tester.pumpAndSettle();
       expect(
-        find.textContaining(s.unreadPictures.nameOf(cel)),
+        find.textContaining('Cut · A · ${unnamedDrawingMark.glyph} · 1'),
         findsOneWidget,
       );
       expect(find.textContaining(why(AppText.strings)), findsOneWidget);
@@ -317,6 +319,85 @@ void main() {
       );
       expect(pill, findsNothing);
       await tester.untilTheExportPreviewLands();
+    });
+
+    testWidgets('🚨a page the graphics device refused is said on the canvas\'s '
+        'own warning, and asked for again there — one it has gone from is '
+        'not', (tester) async {
+      final refused = find.byKey(const ValueKey<String>('refused-frame-pill'));
+      GpuRefused? stopped = GpuRefused(
+        'step 0 runs on 9 tiles; a page holds 8',
+      );
+      final shown = book(
+        (page) async => switch (stopped) {
+          final why? when page == 0 => throw why,
+          _ => null,
+        },
+      );
+      await pump(tester, shown);
+      expect(
+        await settleAsync(tester, () => refused.evaluate().isNotEmpty),
+        isTrue,
+      );
+      expect(loading, findsNothing, reason: 'it is on no way');
+      expect(pill, findsNothing);
+
+      stopped = null;
+      await tester.tap(
+        find.byKey(const ValueKey<String>('refused-frame-pill-words')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(AppText.strings.gpuTooLargeNotice), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('refused-frame-draw-again')),
+      );
+      expect(
+        await settleAsync(tester, () => tester.exportPreviewImage != null),
+        isTrue,
+        reason: 'asked for again',
+      );
+      expect(refused, findsNothing);
+      await tester.untilTheExportPreviewLands();
+
+      final gone = book(
+        (page) async => throw GpuRefused('the graphics device is gone'),
+        look: 'asked of one that is gone',
+      );
+      await pump(tester, gone);
+      await tester.settleExportPreview();
+      expect(tester.exportPreviewImage, isNull, reason: '⛔premise: it asked');
+      expect(refused, findsNothing, reason: 'another is opened for that');
+    });
+
+    testWidgets('a page that is up says nothing of a finer one the graphics '
+        'device refused', (tester) async {
+      final small = await tester.runAsync(
+        () => createTestImage(width: 8, height: 8, cache: false),
+      );
+      var asks = 0;
+      final shown = book((page) async {
+        if (page != 0) {
+          return null;
+        }
+        asks += 1;
+        return asks == 1
+            ? small
+            : throw GpuRefused('step 0 runs on 9 tiles; a page holds 8');
+      });
+      await pump(tester, shown, size: const Size(320, 160));
+      expect(
+        await settleAsync(tester, () => tester.exportPreviewImage != null),
+        isTrue,
+      );
+      await pump(tester, shown);
+      expect(await settleAsync(tester, () => asks > 1), isTrue);
+      await tester.untilTheExportPreviewLands();
+      await tester.pump();
+      expect(tester.exportPreviewImage, isNotNull);
+      expect(
+        find.byKey(const ValueKey<String>('refused-frame-pill')),
+        findsNothing,
+      );
     });
 
     testWidgets('🚨a page read ahead that would not read says nothing of the '

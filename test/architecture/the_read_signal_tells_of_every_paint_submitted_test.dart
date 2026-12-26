@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/engine_patch.dart';
+
 /// 🚨EVERY PAINT OF A SCREEN'S TEXTURE THAT FLUTTER SUBMITS IS TOLD READ IN
 /// THE END — the frames after it that do not paint it among them
 /// (관제 2026-11-24, card the-galaxy-tab-canvas-went-slow-on-build-1095 ②:
@@ -20,19 +22,7 @@ void main() {
       '0007-android-a-hardware-buffer-texture-tells-its-producer-when-the-gpu-has-read-it.patch';
   const stack = 'tool/flutter_engine/android_patch';
 
-  String added(String file) {
-    final text = File(patch).readAsStringSync().replaceAll('\r\n', '\n');
-    final at = text.indexOf('diff --git a/$file b/$file');
-    expect(at, isNot(-1), reason: 'the patch changes $file');
-    final end = text.indexOf('\ndiff --git ', at + 1);
-    return text
-        .substring(at, end == -1 ? text.length : end)
-        .split('\n')
-        .where((line) => line.startsWith('+') && !line.startsWith('+++'))
-        .map((line) => line.substring(1).trim())
-        .where((line) => !line.startsWith('//'))
-        .join('\n');
-  }
+  String added(String file) => patchedLines(patch, file);
 
   test('the raster asks every texture after each frame\'s submit', () {
     final raster = added('engine/src/flutter/shell/common/rasterizer.cc');

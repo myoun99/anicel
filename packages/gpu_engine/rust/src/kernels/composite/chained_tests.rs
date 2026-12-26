@@ -10,6 +10,7 @@ use super::tests::{
     Pool, Rig, chained, contrast, keyed, masked_row, matrixed, pose, rig, row, texel, with_map,
 };
 use super::held::HeldChains;
+use super::parts::parts_of;
 use super::spares::Lent;
 use super::{Budget, NO_EDGE, Over, Plan, Step, TILE_BYTES, TileSet, WHOLE, check_depth};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
@@ -64,11 +65,11 @@ fn matrix() -> &'static [u32; MATRIX_WORDS] {
 
 /// A Gaussian of `sigmas` reaching `reaches` over the whole of `rect`'s
 /// tiles, nothing past them.
-fn gaussian(rect: TileRect, sigmas: (f64, f64), reaches: (u32, u32)) -> Op<'static> {
+pub(super) fn gaussian(rect: TileRect, sigmas: (f64, f64), reaches: (u32, u32)) -> Op<'static> {
     let whole = rect.pixels();
     Op::Gaussian(Blur {
-        across: Way { sigma: sigmas.0, reach: reaches.0 },
-        down: Way { sigma: sigmas.1, reach: reaches.1 },
+        across: Way { sigma: sigmas.0, reach: reaches.0, less: 0.0 },
+        down: Way { sigma: sigmas.1, reach: reaches.1, less: 0.0 },
         picture: whole,
         edge: Edge::Nothing,
         puts: whole,
@@ -77,12 +78,22 @@ fn gaussian(rect: TileRect, sigmas: (f64, f64), reaches: (u32, u32)) -> Op<'stat
 
 /// A blur, then a colour matrix between it and the final paint.
 pub(super) fn blurred() -> Vec<Op<'static>> {
-    vec![gaussian(RECT, (1.0, 0.7), (3, 2)), Op::Colour(Colour::Matrix(*matrix()))]
+    blurred_over(RECT)
+}
+
+/// [`blurred`] over `rect`.
+pub(super) fn blurred_over(rect: TileRect) -> Vec<Op<'static>> {
+    vec![gaussian(rect, (1.0, 0.7), (3, 2)), Op::Colour(Colour::Matrix(*matrix()))]
 }
 
 /// A blur along the rows alone.
 pub(super) fn across() -> Vec<Op<'static>> {
-    vec![gaussian(RECT, (1.7, 0.0), (5, 0))]
+    across_over(RECT)
+}
+
+/// [`across`] over `rect`.
+pub(super) fn across_over(rect: TileRect) -> Vec<Op<'static>> {
+    vec![gaussian(rect, (1.7, 0.0), (5, 0))]
 }
 
 /// A blur down the columns alone, over [`TALL`].
@@ -539,12 +550,7 @@ fn chains_run_innermost_first() {
         },
     ];
     let got = laying.widest(&chains, &steps, None);
-    let narrowest = Budget {
-        pages: 1,
-        tiles: 1,
-        levels: 2,
-        by: None,
-    };
+    let narrowest = Budget { pages: 1, tiles: 1, levels: 2, ..rig().composite.widest() };
     let cut = laying.composited(&chains, &steps, None, narrowest);
     assert!(cut.as_ref() == Some(&got), "cut into passes");
     let row_put = laying.row_by_hand(1, RECT, &blurred());
@@ -720,12 +726,7 @@ fn unmoved(over: TileRect, matrix: Option<usize>, put: usize) -> (Step, Step) {
 fn a_buffer_closed_as_a_row_that_moves_nothing_lays_its_picture_as_the_row() {
     let mut laying = held_over_a_row();
     let base = row(0, (0, 0), WHOLE, NORMAL);
-    let narrow = Budget {
-        pages: 1,
-        tiles: 1,
-        levels: 2,
-        by: None,
-    };
+    let narrow = Budget { pages: 1, tiles: 1, levels: 2, ..rig().composite.widest() };
     let chains = held_chain(None, false);
     // Its own column of two; then the output's first tile alone, and its
     // last: the output's other tiles lie past it down and right, up and
@@ -775,7 +776,8 @@ fn a_buffer_closed_as_a_row_that_moves_nothing_takes_no_buffer_of_its_own() {
     let buffer = |open, closing| [&[base, open][..], &held(), &[closing]].concat();
     let walked = |steps: &[Step]| {
         let plan = laying.plan(&[], steps, None);
-        let (pages, _, steps, lent) = rig.composite.chained(rig.engine, &plan, &TILES, widest)?;
+        let parts = parts_of(&plan, &TILES, Budget { together: u64::MAX, ..rig.composite.widest() });
+        let (pages, _, steps, lent) = rig.composite.chained(rig.engine, &plan, &parts, widest)?;
         Some((pages.len() - laying.pages.len(), steps, lent.len()))
     };
     let (closing, _) = unmoved(OWN, Some(0), 0);

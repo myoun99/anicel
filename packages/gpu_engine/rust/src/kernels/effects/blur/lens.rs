@@ -159,7 +159,7 @@ impl LensSums {
             width,
         };
         let uniform = wgpu::BufferUsages::UNIFORM;
-        let held = held_words(hands[0].held(rect), to, rect);
+        let held = held_words(hands[0].held(rect), to, rect, [0; 2]);
         let held = words_buffer(engine, "lens held", &held, uniform);
         let mut own = light_words.to_vec();
         own.extend([plane_rows, runs, edge.word()]);
@@ -498,7 +498,7 @@ impl LensBlur {
         own.extend(picture.iter().chain(&paper).map(|&edge| edge as u32));
         own.extend([edge.word(), fringe as u32, laid.reach, laid.rows]);
         own.extend([laid.levels, map.map_or(0, |map| map.channel as u32)]);
-        let held = held_words(hands[0].held(rect), hands[1].held(rect), rect);
+        let held = held_words(hands[0].held(rect), hands[1].held(rect), rect, [0; 2]);
         let held = words_buffer(engine, "lens held", &held, wgpu::BufferUsages::UNIFORM);
         let out = engine.spares.of(engine, put_bytes);
         let map_tiles = map.map_or(tiles, |map| map.tiles).clone();

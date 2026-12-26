@@ -210,6 +210,15 @@ class LayerLinkRegistry {
     return index;
   }();
 
+  /// The cuts any group holds a row of, read once like [_groupOfMember].
+  late final Set<CutId> _linkedCuts = {
+    for (final (cut, _) in _groupOfMember.keys) cut,
+  };
+
+  /// Whether any row of [cutId] is in a group — what a reader of every cut
+  /// of a film asks before it walks a cut's rows: most are in none.
+  bool linksARowOf(CutId cutId) => _linkedCuts.contains(cutId);
+
   /// The group containing (cut, layer), or null when the layer is
   /// unlinked.
   LayerLinkGroup? groupOf({required CutId cutId, required LayerId layerId}) =>

@@ -51,6 +51,12 @@ void main() {
           'panel is on `_knownToPaintThrough` anyway — it owns its own '
           'boundaries and must never be asked for a full-surface copy.',
     ),
+    'lib/src/ui/brush/brush_bar.dart': (
+      count: 1,
+      why: 'the brush\'s bar in hand where it would LAND, for the length of '
+          'the drag. It lies on the floor and in the top strip, inside no '
+          'panel\'s bake.',
+    ),
     'lib/src/ui/brush/brush_preset_reorder_grid.dart': (
       count: 1,
       why: 'the DRAG PROXY under the finger while a preset is being moved. '

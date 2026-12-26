@@ -3,11 +3,13 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../../models/project_frame_rate.dart';
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/media/viewer_document.dart';
 import '../brush/brush_canvas_panel.dart';
+import '../canvas/refused_frame_pill.dart';
 import '../canvas/unread_cels_pill.dart';
 import '../canvas/viewport_pages_painter.dart';
 import '../editor_session_manager.dart';
@@ -126,15 +128,16 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
 
   late int _page = widget.page;
 
-  /// The pages whose render a picture that would not read stopped, each
-  /// with it and why — what the panel warns of over the page stood on
-  /// ([_warning]), in the canvas's words.
+  /// The pages whose render was stopped, each with what stopped it — a
+  /// picture that would not read ([CelUnreadableNow]), or the graphics
+  /// device, standing ([GpuRefused]) — what the panel warns of over the page
+  /// stood on ([_warning]), in the canvas's words.
   ///
   /// 🐛Nothing was said of one, and nothing was on its way: the preview of a
   /// film whose linked movie's file was gone said it was loading on every
   /// frame, while the canvas said why (검증/서피스 2026-12-22, card
   /// the-export-preview-spins-on-a-lost-movie).
-  final Map<int, CelUnreadableNow> _unread = {};
+  final Map<int, Object> _stoppedBy = {};
 
   /// What tells that a picture kept unread may read now: its kept bytes
   /// read again — a drawing's, or a sheet's handwriting — or its movie asked
@@ -158,17 +161,18 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
   }
 
   /// A page's render, asked for when [clears] of these had gone, came — or
-  /// stopped at [miss].
-  void _heardAnswer(int page, CelUnreadableNow? miss, {required int clears}) {
+  /// was stopped by [error].
+  void _heardAnswer(int page, Object? error, {required int clears}) {
     if (!mounted || clears != _rasters.clears) {
       return;
     }
-    if (miss == null) {
+    if (error is CelUnreadableNow ||
+        error is GpuRefused && error.ofTheJobItself) {
+      setState(() => _stoppedBy[page] = error!);
+    } else {
       // Its landing draws the panel again.
-      _unread.remove(page);
-      return;
+      _stoppedBy.remove(page);
     }
-    setState(() => _unread[page] = miss);
   }
 
   /// A page a picture stopped is asked for again once that picture can be
@@ -178,7 +182,7 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
   void _heardPicturesMoved() => tellOutsideTheBuild(() {
     final caches = widget.session.renderCaches;
     if (mounted &&
-        _unread.values.any(
+        _stoppedBy.values.whereType<CelUnreadableNow>().any(
           (miss) => !caches.storeOf(miss.cel).cannotBeHadNow(miss.cel),
         )) {
       setState(_askAgain);
@@ -188,7 +192,7 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
   /// 🚨TURNING A PAGE IS ASKING AGAIN, as in the viewer
   /// (`MediaViewerTabHost`'s `_forgetRefusals`).
   void _askAgain() {
-    _unread.clear();
+    _stoppedBy.clear();
     _rasters.forgetRefusals();
   }
 
@@ -220,7 +224,7 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
   /// … 로딩창같은거 해당패널중앙에 위젯 띄우도록」.
   void _heardAnother() {
     _run.stop();
-    _unread.clear();
+    _stoppedBy.clear();
     _rasters.clear();
   }
 
@@ -262,7 +266,7 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
     return _AskedDocument(
       shown,
       _asks,
-      onAnswer: (page, miss) => _heardAnswer(page, miss, clears: clears),
+      onAnswer: (page, error) => _heardAnswer(page, error, clears: clears),
     );
   }
 
@@ -341,14 +345,19 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
   /// press on 「다음」 showed the drawing before).
   ui.Image? _pictureUp() => _rasters.imageOf(_page);
 
-  /// The warning of the picture the page stood on was stopped by, on the
-  /// canvas's own pill ([UnreadPicturesPill]) — null where the page is up.
-  Widget? _warning() => switch (_unread[_page]) {
-    final miss? when _pictureUp() == null => UnreadPicturesPill(
+  /// The warning of what stopped the page stood on, on the canvas's own
+  /// pills ([UnreadPicturesPill], [RefusedFrameWarning]) — null where the
+  /// page is up.
+  Widget? _warning() => switch (_stoppedBy[_page]) {
+    _ when _pictureUp() != null => null,
+    final CelUnreadableNow miss => UnreadPicturesPill(
       session: widget.session,
       cels: [miss.cel],
       misses: () => [miss],
     ),
+    final GpuRefused why => RefusedFrameWarning([
+      (why: why, again: () => setState(_askAgain)),
+    ]),
     _ => null,
   };
 
@@ -436,13 +445,13 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
 /// A document as it is ASKED: every render asked of it is remembered until
 /// it answers, so a test can wait for the pictures
 /// ([ExportPreviewPanelState.debugSettle]), and [onAnswer] told as it does,
-/// with the picture that would not read where one stopped it.
+/// with the error where one stopped it.
 class _AskedDocument implements ViewerDocument {
   const _AskedDocument(this._document, this._asks, {required this.onAnswer});
 
   final ExportPreviewDocument _document;
   final List<Future<void>> _asks;
-  final void Function(int page, CelUnreadableNow? miss) onAnswer;
+  final void Function(int page, Object? error) onAnswer;
 
   @override
   int get pageCount => _document.pageCount;
@@ -469,8 +478,7 @@ class _AskedDocument implements ViewerDocument {
     );
     final asked = render.then<void>(
       (_) => onAnswer(pageIndex, null),
-      onError: (Object error) =>
-          onAnswer(pageIndex, error is CelUnreadableNow ? error : null),
+      onError: (Object error) => onAnswer(pageIndex, error),
     );
     _asks.add(asked);
     unawaited(asked.whenComplete(() => _asks.remove(asked)));

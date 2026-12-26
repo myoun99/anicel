@@ -52,7 +52,7 @@ void main() {
     expect(made, contains('childrenOf(folder).firstOrNull { it.name == name }'));
     expect(made, contains('DocumentsContract.createDocument('));
     expect(made, contains('DocumentsContract.Document.MIME_TYPE_DIR'));
-    expect(made, contains('documentTypeOf(name)'));
+    expect(made, contains('typeOfFileNamed(name)'));
     expect(made, contains('standing.isFolder == isFolder -> standing.uri'));
     expect(made, contains('"status" to "refused"'));
   });

@@ -1,5 +1,7 @@
+import 'dart:ffi';
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/native/app_stands.dart';
@@ -30,4 +32,29 @@ void main() {
     expect(told, isNot(contains(r'\')));
     expect(told, isNot(contains('/')));
   }, skip: !Platform.isWindows);
+
+  test('where the system\'s cursor is comes from the engine too', () {
+    // A desktop that is not the test's own says nothing, to anyone.
+    final said = AppStands.cursor();
+    expect(said, _theSystemSays() ? isNotNull : isNull);
+    expect(said?.flags, anyOf(isNull, isIn(const [0, 1, 2])));
+  });
+}
+
+/// Whether the system says where its cursor is, asked past the engine.
+bool _theSystemSays() {
+  if (!Platform.isWindows) {
+    return false;
+  }
+  final asked = DynamicLibrary.open('user32.dll')
+      .lookupFunction<
+        Int32 Function(Pointer<Int32>),
+        int Function(Pointer<Int32>)
+      >('GetCursorPos');
+  final place = calloc<Int32>(2);
+  try {
+    return asked(place) != 0;
+  } finally {
+    calloc.free(place);
+  }
 }

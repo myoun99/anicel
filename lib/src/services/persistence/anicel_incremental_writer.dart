@@ -32,6 +32,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show crc32Update;
 
 import '../../core/byte_needle.dart';
+import '../../native/app_file.dart';
 import 'anicel_project_archive.dart';
 
 /// One parsed central-directory record we care about.
@@ -498,7 +499,7 @@ AnicelZipLayout _parseFile(String path, {required _KeepNamed? keep}) =>
 /// [read] over the file at [path]: its length, and reads by seek — what the
 /// parse and the recovery both need from a file and nothing more.
 T _readingFile<T>(String path, T Function(int length, _ReadAt readAt) read) {
-  final raf = File(path).openSync();
+  final raf = AppFile.openSync(path);
   try {
     return read(raf.lengthSync(), (offset, count) {
       raf.setPositionSync(offset);
@@ -1129,6 +1130,47 @@ typedef AnicelReaders = ({
   Set<String> holding,
 });
 
+/// What the directory is to tell of a cel whose bytes are not what was
+/// saved, carried as they lie — by its entry's name.
+///
+/// Its [summary] where its own bytes tell nothing ([anicelEntrySummaryOf]):
+/// one torn (`AnicelCelBlob.summaryOf`). ⛔Written without, its head is read
+/// by the next open, which then refuses the whole project.
+///
+/// And the [crc32] of what WAS saved, which these bytes are not. ⛔Never
+/// counted anew of them: a file that says they are as saved says it for
+/// good, and the picture that changed is never told of again
+/// (`BrushFrameStore.isNotAsSaved`).
+///
+/// Asked once an entry is pulled, so a writer pulling lazily may be handed
+/// a map its entries fill.
+typedef AnicelEntryTells = Map<String, ({Uint8List? summary, int? crc32})>;
+
+/// The local header of the entry [name] holding [bytes], written [at], and
+/// what the directory says of it — what [tells] has of it first
+/// ([AnicelEntryTells]).
+(Uint8List header, AnicelZipEntry entry) _entryHolding(
+  Uint8List bytes, {
+  required String name,
+  required int at,
+  required AnicelEntryTells tells,
+}) {
+  final told = tells[name];
+  final crc = told?.crc32 ?? anicelCrc32(bytes);
+  final header = _localHeaderBytes(name, bytes.length, crc);
+  return (
+    header,
+    AnicelZipEntry(
+      name: name,
+      localHeaderOffset: at,
+      dataOffset: at + header.length,
+      length: bytes.length,
+      crc32: crc,
+      summary: anicelEntrySummaryOf(name, bytes) ?? told?.summary,
+    ),
+  );
+}
+
 /// Appends [newEntries] ({name: raw bytes, STORE'd}) and [streamedEntries]
 /// to the .anicel at [path], IN PLACE: the new locals and a fresh central
 /// directory (old actives minus shadowed names minus [removeNames], plus
@@ -1146,6 +1188,7 @@ typedef AnicelReaders = ({
 AnicelZipLayout appendAnicelEntries({
   required String path,
   required Map<String, Uint8List> newEntries,
+  AnicelEntryTells tells = const {},
   Set<String> removeNames = const {},
   List<AnicelStreamedEntry> streamedEntries = const [],
 
@@ -1181,21 +1224,16 @@ AnicelZipLayout appendAnicelEntries({
   final appended = <AnicelZipEntry>[];
   var writeOffset = committedEnd;
 
-  for (final entry in newEntries.entries) {
-    final crc = anicelCrc32(entry.value);
-    final header = _localHeaderBytes(entry.key, entry.value.length, crc);
-    appended.add(
-      AnicelZipEntry(
-        name: entry.key,
-        localHeaderOffset: writeOffset,
-        dataOffset: writeOffset + header.length,
-        length: entry.value.length,
-        crc32: crc,
-        summary: anicelEntrySummaryOf(entry.key, entry.value),
-      ),
+  for (final MapEntry(key: name, value: bytes) in newEntries.entries) {
+    final (header, entry) = _entryHolding(
+      bytes,
+      name: name,
+      at: writeOffset,
+      tells: tells,
     );
-    locals.add((header, entry.value));
-    writeOffset += header.length + entry.value.length;
+    appended.add(entry);
+    locals.add((header, bytes));
+    writeOffset += header.length + bytes.length;
   }
 
   // Streamed entries are checksummed BEFORE the file is touched. Their
@@ -1228,7 +1266,7 @@ AnicelZipLayout appendAnicelEntries({
 
   // One sequential write after the committed end: locals + streamed
   // locals + central + EOCD.
-  final raf = file.openSync(mode: FileMode.append);
+  final raf = AppFile.openSync(file.path, mode: FileMode.append);
   try {
     raf.setPositionSync(committedEnd);
     for (final (header, data) in locals) {
@@ -1463,7 +1501,7 @@ Future<AnicelZipLayout> compactAnicelInPlace({
   // again lower down ([_cutDownTo]).
   _DirectoryRecords? committedRecords;
   final rounds = anicelCompactionRounds(plan.moves);
-  final raf = File(path).openSync(mode: FileMode.append);
+  final raf = AppFile.openSync(path, mode: FileMode.append);
   try {
     final buffer = Uint8List(_streamChunkBytes);
     for (final (index, round) in rounds.indexed) {
@@ -1570,7 +1608,7 @@ AnicelZipEntry _landedAt(
 /// whose home would overlap it where it is), so the copy never reads a
 /// byte it has written.
 void _copyDown(
-  RandomAccessFile raf,
+  AppFile raf,
   AnicelCompactionMove move,
   Uint8List buffer,
 ) {
@@ -1598,7 +1636,7 @@ void _copyDown(
 /// A round's commit: a directory of [records] written at the end of the
 /// file and made durable. Answers where it starts.
 int _commitDirectoryAtTheEnd(
-  RandomAccessFile raf,
+  AppFile raf,
   _DirectoryRecords records,
 ) {
   final at = raf.lengthSync();
@@ -1616,7 +1654,7 @@ int _commitDirectoryAtTheEnd(
 /// into it would write over the one directory a crash could open, so one
 /// more is committed at the end first.
 int _cutDownTo(
-  RandomAccessFile raf,
+  AppFile raf,
   int end,
   _DirectoryRecords records,
   int committed,
@@ -1657,7 +1695,7 @@ Uint8List? _cutClearOf(
 /// [directory] written at [end] and made durable — laid, not yet the
 /// file's: until the file is cut behind it ([_cutBehind]) the file still
 /// ends in the directory a crash opens.
-void _laidAt(RandomAccessFile raf, int end, Uint8List directory) {
+void _laidAt(AppFile raf, int end, Uint8List directory) {
   raf.setPositionSync(end);
   _write(raf, directory);
   _durable(raf);
@@ -1665,7 +1703,7 @@ void _laidAt(RandomAccessFile raf, int end, Uint8List directory) {
 
 /// The file cut to [length] — just behind a directory [_laidAt] laid, which
 /// this makes the file's.
-void _cutBehind(RandomAccessFile raf, int length) {
+void _cutBehind(AppFile raf, int length) {
   _truncate(raf, length);
   _durable(raf);
 }
@@ -1674,7 +1712,7 @@ void _cutBehind(RandomAccessFile raf, int length) {
 /// anything written after it can. The phases of a save lean on that order —
 /// a directory must not land ahead of the copies it names, nor a copy ahead
 /// of the directory that let go of its bytes.
-void _durable(RandomAccessFile raf) => raf.flushSync();
+void _durable(AppFile raf) => raf.flushSync();
 
 /// A central directory over [entries] and the records that close it, as it
 /// reads starting at [centralOffset].
@@ -1734,7 +1772,7 @@ AnicelWriteWatcher? anicelDebugWriteWatcher;
 /// the crash tests hear every one of them — and a save that records what
 /// it wrote ([recordingAnicelWrites]) has every span of it.
 void _write(
-  RandomAccessFile raf,
+  AppFile raf,
   List<int> bytes, [
   int start = 0,
   int? end,
@@ -1749,8 +1787,8 @@ void _write(
   raf.writeFromSync(bytes, start, stop);
 }
 
-/// [RandomAccessFile.truncateSync], heard like [_write].
-void _truncate(RandomAccessFile raf, int length) {
+/// [AppFile.truncateSync], heard like [_write].
+void _truncate(AppFile raf, int length) {
   anicelDebugWriteWatcher?.cut(length);
   _writesBeingRecorded?._cut(length);
   raf.truncateSync(length);
@@ -1838,28 +1876,24 @@ AnicelWrittenSpans? get _writesBeingRecorded =>
 AnicelZipLayout writeAnicelArchiveFile({
   required String path,
   required Iterable<({String name, Uint8List bytes})> entries,
+  AnicelEntryTells tells = const {},
   Iterable<AnicelStreamedEntry> streamedEntries = const [],
 }) {
   final written = <AnicelZipEntry>[];
   var offset = 0;
-  final raf = File(path).openSync(mode: FileMode.write);
+  final raf = AppFile.openSync(path, mode: FileMode.write);
   try {
-    for (final entry in entries) {
-      final crc = anicelCrc32(entry.bytes);
-      final header = _localHeaderBytes(entry.name, entry.bytes.length, crc);
-      raf.writeFromSync(header);
-      raf.writeFromSync(entry.bytes);
-      written.add(
-        AnicelZipEntry(
-          name: entry.name,
-          localHeaderOffset: offset,
-          dataOffset: offset + header.length,
-          length: entry.bytes.length,
-          crc32: crc,
-          summary: anicelEntrySummaryOf(entry.name, entry.bytes),
-        ),
+    for (final (:name, :bytes) in entries) {
+      final (header, entry) = _entryHolding(
+        bytes,
+        name: name,
+        at: offset,
+        tells: tells,
       );
-      offset += header.length + entry.bytes.length;
+      raf.writeFromSync(header);
+      raf.writeFromSync(bytes);
+      written.add(entry);
+      offset += header.length + bytes.length;
     }
     // Media last, and streamed. A cel resolves to a small blob that is
     // already compressed, so holding one at a time costs nothing; an

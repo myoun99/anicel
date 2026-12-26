@@ -11,9 +11,9 @@
 #[path = "boxed_tests.rs"]
 mod tests;
 
-use super::boxes::{BOX_WGSL, PASS_WGSL, RUN};
+use super::boxes::{BOX_WGSL, PASS_WGSL, RUN, slid};
 use super::ways::{Pass, Reads, Spread, WAY_WGSL, WayBlur};
-use super::{GROUP, compile};
+use super::{GROUP, Spends, compile};
 use crate::device::Engine;
 use crate::fail;
 
@@ -66,6 +66,10 @@ impl Spread for BoxWay {
         let runs = ((pass.along[1] - pass.along[0]) as u32).div_ceil(RUN);
         let lines = (pass.lines[1] - pass.lines[0]) as u32;
         (runs.div_ceil(GROUP), lines.div_ceil(GROUP))
+    }
+
+    fn spends(reads: &Reads) -> Spends {
+        slid(reads.each_side)
     }
 
     fn compile(engine: &Engine) -> wgpu::ComputePipeline {

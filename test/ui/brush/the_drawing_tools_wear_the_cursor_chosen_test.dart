@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -910,6 +912,41 @@ void main() {
       expect(named('setCustomCursor/windows'), hasLength(1));
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+    // A picture read back as the GPU goes is not made: its failure, kept,
+    // was every later wearing's too.
+    testWidgets('🚨nor is one that could not be made', (tester) async {
+      listen(tester);
+      final look = LookMouseCursor(
+        ToolCursorLook(
+          key: 'fails-once',
+          painter: _FailsOnce(),
+          extent: const Size(2, 2),
+          hotspot: Offset.zero,
+        ),
+        devicePixelRatio: 1,
+      );
+      final failed = <Object>[];
+      void wear() => runZonedGuarded(
+        () => MouseCursorManager(SystemMouseCursors.basic)
+            .handleDeviceCursorUpdate(0, null, [look]),
+        (error, _) => failed.add(error),
+      );
+
+      wear();
+      await tester.pump();
+      expect(failed, [isA<StateError>()], reason: '⛔CONTROL: not made');
+
+      wear();
+      expect(
+        await settleAsync(
+          tester,
+          () => named('setCustomCursor/windows').isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(failed, hasLength(1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
     // 🗣️F-441 (유저 2026-10-23): 「크기를 크게 키울 필요가 없는 고정크기
     // 커서 도구는 기본적으로 os커서로서 변환해서 사용」.
     testWidgets('🚨the fill\'s bucket and the eyedropper are the system\'s '
@@ -984,6 +1021,22 @@ void main() {
     );
     expect(redAndBlueSwapped(rgba), [3, 2, 1, 4, 7, 6, 5, 8]);
   });
+}
+
+/// Paints nothing, and the first time not even that.
+class _FailsOnce extends CustomPainter {
+  bool _failed = false;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (!_failed) {
+      _failed = true;
+      throw StateError('no picture');
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FailsOnce oldDelegate) => false;
 }
 
 /// One colour over the whole box.

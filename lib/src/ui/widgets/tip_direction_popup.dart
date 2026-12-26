@@ -175,7 +175,8 @@ class _TipDirectionEditorState extends State<_TipDirectionEditor> {
           ),
         ),
         const SizedBox(height: AnchoredPopupText.titleGap),
-        // ONE base at a time: the lit name is the one the tip turns from.
+        // ONE base at a time: the ring with its dot is the one the tip
+        // turns from.
         for (final (i, base) in tipDirectionBases.indexed) ...[
           if (i > 0) const SizedBox(height: _rowGap),
           SizedBox(
@@ -184,6 +185,7 @@ class _TipDirectionEditorState extends State<_TipDirectionEditor> {
               keyValue: 'brush-tool-rotation-${base.name}',
               label: tipDirectionBaseName(base),
               lit: _draft.base == base,
+              inPickOneGroup: true,
               onPressed: () => _set((base: base, random: _draft.random)),
             ),
           ),

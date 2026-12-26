@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/persistence/app_support_path.dart';
 import 'package:anicel/src/services/persistence/recent_projects.dart';
 import 'package:anicel/src/services/persistence/recent_projects_store.dart';
+import 'package:anicel/src/services/persistence/versioned_settings_file.dart'
+    show debugSettingsFileWrite;
 import '../../helpers/temp_dir.dart';
 
 /// PICK-4. The list itself is ordinary MRU arithmetic; what is worth testing
@@ -120,13 +122,13 @@ void main() {
     });
     tearDown(() => deleteTempQuietly(dir));
 
-    test('round-trips, bookmark and flag included', () {
+    test('round-trips, bookmark and flag included', () async {
       final store = RecentProjectsStore(filePath: path);
       final list = const RecentProjects()
           .withOpened(project('a', bookmark: 'Ym0='))
           .withOpened(project('b'))
           .withReconnectNeeded('/drive/work/a.anicel');
-      store.save(list);
+      await store.save(list);
       expect(RecentProjectsStore(filePath: path).load(), list);
     });
 
@@ -207,18 +209,20 @@ void main() {
       expect(AppRecent.projects.value.entries.single.name, 'a.anicel');
     });
 
-    test('recording the same project again does not touch the file', () {
+    test('recording the same project again does not touch the file', () async {
+      final written = <String>[];
+      debugSettingsFileWrite = (path, _) async => written.add(path);
+      addTearDown(() => debugSettingsFileWrite = null);
       recordRecentProject(project('a'), store: store);
-      final file = File('${dir.path}/r.json');
-      final firstWrite = file.lastModifiedSync();
-      file.setLastModifiedSync(firstWrite.subtract(const Duration(hours: 1)));
-      final stamped = file.lastModifiedSync();
+      await pumpEventQueue();
+      expect(written, [store.filePath], reason: 'premise');
 
       recordRecentProject(project('a'), store: store);
+      await pumpEventQueue();
 
       expect(
-        file.lastModifiedSync(),
-        stamped,
+        written,
+        hasLength(1),
         reason: 'an unchanged list must not be rewritten',
       );
     });

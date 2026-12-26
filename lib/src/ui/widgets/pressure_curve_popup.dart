@@ -7,6 +7,7 @@ import '../../core/neighbour_pairs.dart';
 import '../../models/brush_input_source.dart';
 import '../../models/brush_pressure_curve.dart';
 import '../theme/app_theme.dart';
+import '../theme/disabled_ink.dart';
 import 'anchored_popup.dart';
 import 'ellipsis_text.dart';
 import 'field_slider.dart';
@@ -35,12 +36,7 @@ class PressureCurveButton extends StatelessWidget {
     required this.target,
     required this.curves,
     required this.onChanged,
-    this.enabled = true,
   });
-
-  /// False dims the button and refuses the popup — see
-  /// [SettingSourceButton.enabled].
-  final bool enabled;
 
   /// Widget key string for the trigger button ('brush-tool-pressure-size').
   final String keyValue;
@@ -57,7 +53,6 @@ class PressureCurveButton extends StatelessWidget {
   Widget build(BuildContext context) => SettingSourceButton(
     keyValue: keyValue,
     tooltip: AppText.strings.penPressureTitle,
-    enabled: enabled,
     // ANY source counts: the button says "this setting is driven", and after
     // the source axis that is no longer a question about pressure alone.
     active: curves.values.any((curve) => curve != null),
@@ -138,7 +133,8 @@ const double _popupWidth = SettingSourceButton.windowWidth;
 /// 「첨부한 클튜 팝업창 최대한 참고해서 구현」): a row per input — its tick and
 /// its 最小値, 傾き's 最大値 under it — and the graphs side by side beneath.
 const double _headerHeight = 24;
-const double _nameWidth = 56;
+const double _nameWidth =
+    SettingSourceName.ring + SettingSourceName.ringGap + 50;
 const double _nameGap = 6;
 const double _rowGap = 4;
 const double _sectionGap = 8;
@@ -406,7 +402,9 @@ class _PressureCurveEditorState extends State<_PressureCurveEditor> {
             key: ValueKey<String>('curve-minimum-${source.name}'),
             label: AppText.strings.curveMinimum,
             value: draft.minimum,
-            onChanged: (value) => _setRange(source, minimum: value),
+            onChanged: draft.enabled
+                ? (value) => _setRange(source, minimum: value)
+                : null,
           ),
         ),
       ],
@@ -436,7 +434,9 @@ class _PressureCurveEditorState extends State<_PressureCurveEditor> {
             divisions: 900,
             unit: '%',
             displayScale: 100,
-            onChanged: (value) => _setRange(source, maximum: value),
+            onChanged: draft.enabled
+                ? (value) => _setRange(source, maximum: value)
+                : null,
           ),
         ),
       ],
@@ -453,6 +453,9 @@ class _PressureCurveEditorState extends State<_PressureCurveEditor> {
   /// its pointer together, and nothing it writes changes.
   Widget _buildGraph(BrushInputSource source) {
     final draft = _drafts[source]!;
+    final caption = AnchoredPopupText.caption.copyWith(
+      color: dimmedIfDisabled(AppColors.textDim, enabled: draft.enabled),
+    );
     final strip = PressureCurveGraph(
       key: ValueKey<String>('pressure-curve-graph-${source.name}'),
       points: draft.points,
@@ -478,7 +481,7 @@ class _PressureCurveEditorState extends State<_PressureCurveEditor> {
                 child: EllipsisText(
                   _nameOf(source),
                   maxLines: 1,
-                  style: AnchoredPopupText.caption,
+                  style: caption,
                 ),
               ),
               _CurveReset(
@@ -512,12 +515,12 @@ class _PressureCurveEditorState extends State<_PressureCurveEditor> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       AppText.strings.curveTiltFlat,
-                      style: AnchoredPopupText.caption,
+                      style: caption,
                     ),
                   ),
                   tail: Text(
                     AppText.strings.curveTiltUpright,
-                    style: AnchoredPopupText.caption,
+                    style: caption,
                   ),
                 )
               : null,
@@ -843,7 +846,7 @@ class _CurveGraphPainter extends CustomPainter {
     final grid = Paint()
       ..color = AppColors.hairline
       ..strokeWidth = 1;
-    for (var i = 1; i < 4; i += 1) {
+    for (var i = 1; enabled && i < 4; i += 1) {
       final x = size.width * i / 4;
       final y = size.height * i / 4;
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
@@ -875,18 +878,12 @@ class _CurveGraphPainter extends CustomPainter {
       ..color = lineColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
-    // The disabled graph is a flat line at value 1.0 — "pressure has no
-    // effect" — drawn along the top edge; the curve itself is not consulted.
-    final path = enabled
-        ? pressureCurvePath(
-            BrushPressureCurve(List.of(points)),
-            size,
-            steps: 48,
-          )
-        : (Path()
-            ..moveTo(0, 0)
-            ..lineTo(size.width, 0));
-    canvas.drawPath(path, curvePaint);
+    if (enabled) {
+      canvas.drawPath(
+        pressureCurvePath(BrushPressureCurve(List.of(points)), size, steps: 48),
+        curvePaint,
+      );
+    }
 
     if (enabled) {
       for (final (index, point) in points.indexed) {

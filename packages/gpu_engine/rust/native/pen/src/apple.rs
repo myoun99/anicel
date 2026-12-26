@@ -166,11 +166,13 @@ pub(crate) mod touches {
                 }
                 let handed: Place = msg_send![touch, locationInView: view];
                 let touch_type: isize = msg_send![touch, type];
+                let timestamp: f64 = msg_send![touch, timestamp];
                 points::book().write(Batch {
                     // UIKit keeps one UITouch for a contact's life.
                     contact: touch as *const AnyObject as u64,
                     kind: Kind::of_uikit_touch(touch_type),
                     handed: (handed.x * scale, handed.y * scale),
+                    told: ledger::micros(timestamp),
                     points: batch,
                 });
             }
@@ -359,7 +361,7 @@ pub(crate) fn hand_every_point() {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn merge_no_event() {
+fn merge_no_event() {
     let Some(events) = objc2::runtime::AnyClass::get(c"NSEvent") else {
         return;
     };

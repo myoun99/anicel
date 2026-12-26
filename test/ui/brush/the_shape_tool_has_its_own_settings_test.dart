@@ -349,7 +349,7 @@ void main() {
       ]) {
         expect(tool.supports(ToolParameter.blend), isTrue);
         expect(tool.supports(ToolParameter.opacity), isTrue);
-        expect(tool.supports(ToolParameter.pressure), isFalse);
+
       }
       expect(shapeTool().supports(ToolParameter.size), isTrue);
       expect(shapeTool(options: plain).supports(ToolParameter.size), isTrue);

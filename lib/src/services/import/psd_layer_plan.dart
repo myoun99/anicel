@@ -15,6 +15,7 @@ import '../../models/media_asset.dart' show MediaFitMode;
 import '../../models/timeline_exposure.dart';
 import '../layer_pose_matrix.dart' show LayerPlacement, picturePlacement;
 import '../photoshop/psd_blend_modes.dart';
+import '../photoshop/psd_layer_picture.dart' show PsdBox;
 import '../photoshop/psd_reader.dart';
 import 'media_import_planner.dart' show ImportIdMint;
 import 'raster_cel_import.dart' show fitPose;
@@ -46,9 +47,6 @@ import '../../models/import/import_warning.dart';
 /// The pixels are the service's half, which is what makes every rule here
 /// testable without an engine.
 
-/// The part of a layer's picture that is drawn, in the layer's own pixels.
-typedef PsdLayerCrop = ({int left, int top, int width, int height});
-
 /// Where one expanded layer's picture goes.
 class PsdLayerPlacement {
   const PsdLayerPlacement({
@@ -70,7 +68,7 @@ class PsdLayerPlacement {
 
   /// The part of the layer inside the document — the only part Photoshop
   /// shows (F-307).
-  final PsdLayerCrop crop;
+  final PsdBox crop;
 }
 
 class PsdExpandPlan {
@@ -105,7 +103,7 @@ PsdExpandPlan planPsdExpansion({
 }) {
   final warnings = <ImportWarning>[...document.warnings];
   final held = duration < 1 ? 1 : duration;
-  final laid = psdLayersLaid(document: document, canvas: canvas, fit: fit);
+  final laid = _layersLaid(document: document, canvas: canvas, fit: fit);
 
   final rootId = newCut ? null : mint.nextLayerId();
   final layers = <Layer>[];
@@ -225,12 +223,10 @@ PsdExpandPlan planPsdExpansion({
 
 /// Where an expanded layer's pixels go: the part of it Photoshop shows
 /// ([crop]) and the canvas rect that part is laid over ([rect]).
-typedef PsdLayerAt = ({ui.Rect rect, PsdLayerCrop crop});
+typedef _LayerAt = ({ui.Rect rect, PsdBox crop});
 
 /// The layers of [document] whose pixels an expansion onto [canvas] by
-/// [fit] lays, by their index in [PsdDocument.layers] — what the plan
-/// places ([planPsdExpansion]) and what the isolate that read the document
-/// cuts (`readPsdExpansion`), from this one reading.
+/// [fit] lays, by their index in [PsdDocument.layers].
 ///
 /// The document's own fit carries every layer: each sits inside it at its
 /// stored offset, on the same scales. Fitting each layer to the canvas on
@@ -238,7 +234,7 @@ typedef PsdLayerAt = ({ui.Rect rect, PsdLayerCrop crop});
 /// document's WIDTH ratio along both axes, which a stretch to another
 /// aspect is not: they stood off the composite by the difference, down the
 /// page. Each axis has its own scale now (I-68 — the fit is a pose).
-Map<int, PsdLayerAt> psdLayersLaid({
+Map<int, _LayerAt> _layersLaid({
   required PsdDocument document,
   required CanvasSize canvas,
   required MediaFitMode fit,
@@ -289,7 +285,7 @@ void _sayNotApplied(PsdLayer source, List<ImportWarning> warnings) {
 /// them. Measured on the user's file: a frame layer 199px above the
 /// document and 536px below it, and ten more layers past an edge. So only
 /// what Photoshop shows is drawn.
-PsdLayerCrop? _insideTheDocument(PsdLayer source, PsdDocument document) {
+PsdBox? _insideTheDocument(PsdLayer source, PsdDocument document) {
   final left = math.max(0, -source.left);
   final top = math.max(0, -source.top);
   final right = math.min(source.width, document.width - source.left);
@@ -306,7 +302,7 @@ PsdLayerCrop? _insideTheDocument(PsdLayer source, PsdDocument document) {
 ui.Rect _onTheCanvas(
   LayerPlacement onCanvas,
   PsdLayer source,
-  PsdLayerCrop crop,
+  PsdBox crop,
 ) {
   final left = (source.left + crop.left).toDouble();
   final top = (source.top + crop.top).toDouble();

@@ -43,6 +43,7 @@ import '../../helpers/panel_finders.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/rail_group_button.dart';
 import '../../helpers/settle_async.dart';
+import '../../helpers/shared_pill.dart';
 
 /// 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read
 /// (관제: 「빈 셀로 시작하지 않고, 편집을 거절하고 알립니다」 · -Q2 유저 12-16
@@ -147,6 +148,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: fixture())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     final session = workspaceOf(tester).session;
     session.selectLayer(row(session).id);
     session.selectFrameIndex(0);
@@ -216,8 +218,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The window up, naming c1's row — and c1 still the picture it kept:
-  /// nothing of the edit was written.
+  /// The window up, naming c1 by its cut and its row — and c1 still the
+  /// picture it kept: nothing of the edit was written.
   void asked(
     WidgetTester tester,
     EditorSessionManager session,
@@ -227,7 +229,9 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(window),
-        matching: find.textContaining(row(session).name),
+        matching: find.textContaining(
+          '${session.requireActiveCut.name} · ${row(session).name} · ',
+        ),
       ),
       findsWidgets,
       reason: 'it names the cel',

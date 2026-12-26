@@ -239,6 +239,9 @@ class _CanvasPanelViewport {
 
   Size? _editorViewportSize;
 
+  /// The middle of the box the strips left of it as it was remembered.
+  Offset _boxCentre = Offset.zero;
+
   /// What this panel's bar offers of the view verbs, as the view keys press
   /// them ([CanvasViewCommands]) and the bar's buttons are made of
   /// (`_bottomBar`): the turns where this host turns the view at all
@@ -295,14 +298,18 @@ class _CanvasPanelViewport {
     if (_editorViewportSize == size) {
       return;
     }
-    final previous = _editorViewportSize;
+    final previous = _editorViewportSize == null ? null : _boxCentre;
     _editorViewportSize = size;
+    final groundGone = _state._floor?.groundGone ?? EdgeInsets.zero;
+    final centre = _boxCentre = groundGone
+        .deflateRect(Offset.zero & size)
+        .center;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_state.mounted) {
         return;
       }
       if (previous != null) {
-        _reanchorAfterBoxChange(previous, size);
+        _reanchorAfterBoxChange(previous, centre);
       }
       // Another window holds the view elsewhere (F-201).
       _holdTheStoredView();
@@ -353,16 +360,20 @@ class _CanvasPanelViewport {
   /// upright, the top and bottom ones (482.7) are taller than the turned
   /// box (363.4) — so the two turns did not cancel and the view came back
   /// 279 device pixels left and 158 up.
-  void _reanchorAfterBoxChange(Size before, Size after) {
-    if (!_state._onFloor) {
+  ///
+  /// Centre to centre of the box a ground of the strips' own leaves
+  /// ([CanvasFloorInsets.groundGone]): where that goes from under them, or
+  /// comes back, the floor grows at its top and not at its foot, and the
+  /// picture stands where it stood on the screen. ↩️Of the box the strips
+  /// leave: the pills stand 4 further in with no ground, on the top edge and
+  /// on no foot, and the picture went down by the half of it (보드/인프라
+  /// 12-26).
+  void _reanchorAfterBoxChange(Offset before, Offset after) {
+    if (!_state._onFloor || before == after) {
       return;
     }
-    final dx = (after.width - before.width) / 2;
-    final dy = (after.height - before.height) / 2;
-    if (dx == 0 && dy == 0) {
-      return;
-    }
-    setViewport(_viewport.translated(dx: dx, dy: dy));
+    final moved = after - before;
+    setViewport(_viewport.translated(dx: moved.dx, dy: moved.dy));
   }
 
   void setViewport(CanvasViewport viewport) {

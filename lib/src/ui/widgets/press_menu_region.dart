@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../input/control_press_claim.dart' show pointerIsStillOnBox;
+import '../input/heard_hand.dart';
 import '../input/held_press.dart';
 import '../input/value_control_pointers.dart';
 import 'instant_tap_region.dart';
@@ -177,20 +178,23 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
     _hold = Timer(kLongPressTimeout, _held);
   }
 
-  /// The press held for the long-press time: still on its button, it opens
-  /// the menu.
+  /// The press held for the long-press time: still on its button once the
+  /// hand is heard ([onceTheHandIsHeard]), it opens the menu.
   void _held() {
-    final press = _press;
+    final due = _press;
     _hold = null;
-    if (press == null) {
-      return;
-    }
-    final stillOnIt =
-        !_leftItsButton && !pointerDragTookAStep(press.pointer);
-    _forget();
-    if (stillOnIt) {
-      _open(press);
-    }
+    onceTheHandIsHeard(() {
+      final press = _press;
+      if (press == null || !identical(press, due)) {
+        return;
+      }
+      final stillOnIt =
+          !_leftItsButton && !pointerDragTookAStep(press.pointer);
+      _forget();
+      if (stillOnIt) {
+        _open(press);
+      }
+    });
   }
 
   void _open(PointerDownEvent press) {
