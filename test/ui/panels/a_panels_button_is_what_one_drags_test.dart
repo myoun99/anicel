@@ -173,25 +173,39 @@ void main() {
     });
   }
 
-  testWidgets('a folded group\'s tab is dragged as any other, and let go of '
-      'over nothing the group stays folded', (tester) async {
+  testWidgets('a folded group\'s tab is dragged as any other: let go of over '
+      'nothing, or brought back, the group stays folded', (tester) async {
     await pump(tester);
     await tester.tap(find.byKey(const ValueKey<String>('$colours-collapse')));
     await tester.pumpAndSettle();
     final folded = tester.getSize(body(colours)).height;
     expect(folded, lessThan(40), reason: '⛔premise');
 
-    final hand = await tremble(
-      tester,
-      panelTabToLift(palette),
-      PointerDeviceKind.stylus,
-    );
-    await hand.moveTo(nowhere);
-    await tester.pump();
-    expect(find.byType(DragChip), findsOneWidget);
-    await hand.up();
-    await tester.pumpAndSettle();
-    expect(tester.getSize(body(colours)).height, folded);
+    final before = standing(tester);
+
+    // The tab in front as well: put down, that is the one a group opens for.
+    for (final id in [palette, tabs(tester).activeTabId]) {
+      final tab = panelTabToLift(id);
+      for (final MapEntry(key: where, value: end) in {
+        'over nothing': nowhere,
+        'brought back': tester.getCenter(tab),
+      }.entries) {
+        final hand = await tremble(tester, tab, PointerDeviceKind.stylus);
+        await hand.moveTo(nowhere);
+        await tester.pump();
+        expect(find.byType(DragChip), findsOneWidget, reason: '$id, $where');
+        await hand.moveTo(end);
+        await tester.pump();
+        await hand.up();
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSize(body(colours)).height,
+          folded,
+          reason: '$id, $where',
+        );
+        expect(standing(tester), before, reason: '$id, $where');
+      }
+    }
   });
 
   testWidgets('a button held still is told by its tooltip, and dragged off '

@@ -2287,15 +2287,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
 
   /// A tab PLACED by hand — dropped on a strip, on an empty dock or on a
   /// rail button: the one move all three drops make, and the one claim.
+  ///
+  /// Brought back to where it stands it is placed nowhere: the hand let go
+  /// of it, and a group that was folded stays so (검증/메인PC 12-26, on the
+  /// tablet: a drag brought back opened it).
   void _placeTab(EditorPanelTabDragData data, String dockId, int insertIndex) {
+    var moved = false;
     _mutatingLayout(() {
-      _layout.moveTab(
+      moved = _layout.moveTab(
         tabId: data.tabId,
         toDockId: dockId,
         insertIndex: insertIndex,
       );
     });
-    _landed(data.tabId, dockId);
+    if (moved) {
+      _landed(data.tabId, dockId);
+    }
   }
 
   /// One rail's COLUMN: every group the user has open on that side,

@@ -204,14 +204,16 @@ class EditorPanelLayoutModel extends ChangeNotifier {
   /// Moves a tab into [toDockId] at [insertIndex] (counted in the target's
   /// tabs BEFORE the tab is removed from its current position). The moved
   /// tab becomes the target's active tab. An empty target grows its group.
-  void moveTab({
+  ///
+  /// Whether anything moved: a tab put where it stands is not.
+  bool moveTab({
     required String tabId,
     required String toDockId,
     required int insertIndex,
   }) {
     final from = locateTab(tabId);
     if (from == null || !_docks.containsKey(toDockId)) {
-      return;
+      return false;
     }
     final source = _docks[from.dockId]!;
     final target = _docks[toDockId];
@@ -222,13 +224,13 @@ class EditorPanelLayoutModel extends ChangeNotifier {
         index -= 1;
       }
       if (index == from.tabIndex) {
-        return;
+        return false;
       }
       source._tabs
         ..removeAt(from.tabIndex)
         ..insert(index, tabId);
       notifyListeners();
-      return;
+      return true;
     }
 
     _removeTab(from);
@@ -240,6 +242,7 @@ class EditorPanelLayoutModel extends ChangeNotifier {
       group._activeTabId = tabId;
     }
     notifyListeners();
+    return true;
   }
 
   /// Moves [fromDockId]'s whole group into [toDockId], which holds nothing:
