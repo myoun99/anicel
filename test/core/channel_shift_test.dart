@@ -52,7 +52,15 @@ void main() {
         green: ChannelSource.lightness,
         blue: ChannelSource.saturation,
       ),
-      (red: 18970, green: 25000, blue: 22889, alpha: 300),
+      (red: 16378, green: 25000, blue: 39321, alpha: 300),
+    );
+    int strong(int red, int rest) => through(
+      (red: red, green: rest, blue: rest, alpha: 300),
+      red: ChannelSource.saturation,
+    ).red;
+    expect(
+      [strong(0, 0), strong(65535, 65535), strong(65535, 0)],
+      [0, 0, 65535],
     );
     expect(
       through(

@@ -4,14 +4,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show immutable;
 
-import '../core/alike_maths.dart';
+import '../core/soft_edge.dart';
 import '../core/turn_trig.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_effect.dart';
 import '../models/mask_outline.dart';
 import 'canvas_selection_shape.dart';
-import 'composite_effect_paint.dart' show blurSigmaPerRadius;
+import 'composite_effect_paint.dart' show GaussianBlur;
 import 'guide_geometry.dart' show GuideTransform;
 import 'layer_pose_matrix.dart' show LayerPlacement;
 
@@ -35,7 +35,10 @@ final class MaskCut {
   final bool inverted;
 
   /// How wide its edge fades, in canvas pixels, inside its outline and out
-  /// alike — After Effects' Mask Feather ([featherReach]).
+  /// alike: the app's one softness ([GaussianBlur.soft]).
+  ///
+  /// ↩️Fitted to After Effects' Mask Feather (2026-12-20) till every
+  /// softness was one.
   final double feather;
 
   /// How much of the picture its shape shows, 0…1.
@@ -43,23 +46,6 @@ final class MaskCut {
 
   /// How far its outline is moved out, in canvas pixels; in, below 0.
   final double expansion;
-
-  /// How far past its outline its feather reaches, and as far inside it:
-  /// the radius of the app's Gaussian that fades it.
-  ///
-  /// 📏Fitted to After Effects 2027's own (fx-masks-and-mattes, 관제
-  /// 2026-12-20: a white side on black, 16 bits): three boxes, each about
-  /// 0.74 of the feather and a pixel wide. The app's own Gaussian, its
-  /// weights taken at whole pixels, is with a sigma of 0.38 of it and up to
-  /// 0.45 of a pixel no more than 3.8 levels of 255 off them for feathers of
-  /// 2 to 160 — and 5.3 for one of 1, which After Effects draws as a box —
-  /// and goes on into the hard edge of none. ↩️It was half the feather, by
-  /// the name alone: a fade not half as wide as the one After Effects draws
-  /// of the number the AE export hands it.
-  double get featherReach => feather <= 0
-      ? 0
-      : (0.38 * feather + 0.45 * feather / (feather + 0.1)) /
-            blurSigmaPerRadius;
 }
 
 /// Where a mask's outline lies: what it is drawn as, and its box — its
@@ -245,14 +231,7 @@ double _coveredAt(MaskCut mask, CanvasPoint point) {
     return 0;
   }
   final deep = _deepIn(ring, point) + mask.expansion;
-  if (mask.feather <= 0) {
-    return (deep + 0.5).clamp(0.0, 1.0);
-  }
-  // A straight side under a Gaussian of the feather's sigma: its integral,
-  // by Pólya's form (out by no more than 0.003).
-  final z = deep / (mask.featherReach * blurSigmaPerRadius);
-  final half = math.sqrt(1 - alikeExp(-2 * z * z / math.pi)) / 2;
-  return z < 0 ? 0.5 - half : 0.5 + half;
+  return SoftEdge(mask.feather).past(deep);
 }
 
 /// How far in [ring] [point] lies — out of it, below 0.

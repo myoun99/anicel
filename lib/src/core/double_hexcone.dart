@@ -1,9 +1,10 @@
 /// HLS, THE DOUBLE HEXCONE — a colour as its hue, its lightness and how far
-/// apart its channels lie, as After Effects' colour effects work in it: a
-/// grey's hue is red's.
+/// apart its channels lie (Joblove and Greenberg, "Color spaces for computer
+/// graphics", 1978): a grey's hue is red's. And how a share of a number is
+/// taken, wherever a colour is worked out.
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `hexcone.wgsl`: the
-/// engine runs the laws that work in it over a picture, and these over the
+/// engine runs the laws that work by it over a picture, and these over the
 /// eyedropper's one pixel (`color_change.dart`, `hls_change.dart`). Every
 /// product and quotient there fits 32 bits, so it is written here as there.
 library;
@@ -24,16 +25,6 @@ typedef Hls = ({int hue, int light, int chroma});
 
 /// The most a colour's channels lie apart at [light].
 int mostChroma(int light) => _smaller(light, hlsWhite - light);
-
-/// The turn of [degrees], the shorter way round to the same hue.
-int hueTurnOf(double degrees) =>
-    shorterTurn((degrees / 360 * hueTurn).round());
-
-/// [turn] as the shorter way round to the same hue.
-int shorterTurn(int turn) {
-  final on = turn % hueTurn;
-  return on < hueTurn >> 1 ? on : on - hueTurn;
-}
 
 /// [x] of [whole], [x] at most it, in 2^16ths.
 int shareOf(int x, int whole) {

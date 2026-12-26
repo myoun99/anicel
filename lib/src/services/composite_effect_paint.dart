@@ -19,16 +19,21 @@ import '../core/four_colors.dart';
 import '../core/hls_change.dart';
 import '../core/laid_pattern.dart';
 import '../core/light_band.dart';
+import '../core/lit_rim.dart';
 import '../core/moved_about.dart';
 import '../core/photo_filter.dart';
 import '../core/picture_by_rows.dart';
+import '../core/picture_cast.dart';
 import '../core/pixel_law.dart';
 import '../core/place_law.dart';
 import '../core/placed_picture.dart';
 import '../core/point_bounds.dart';
 import '../core/polar_turn.dart';
 import '../core/round_law.dart';
+import '../core/soft_edge.dart';
 import '../core/tiled_wall.dart';
+import '../core/told_by_a_row.dart';
+import '../core/turn_trig.dart';
 import '../core/unmult.dart';
 import '../core/vibrance.dart';
 import '../core/wave_shape.dart';
@@ -49,14 +54,6 @@ import 'effect_operation.dart';
 import 'fx_plugin_values.dart' show fxPluginRowsOf, fxPluginValuesOf;
 import 'glow.dart';
 import 'shaded_passes.dart';
-import 'simple_choke.dart';
-
-/// How much a blur RADIUS parameter spreads, as a Gaussian sigma. A radius
-/// is the visible reach of the blur; three sigma covers it, so a radius of
-/// 3 canvas px reads as sigma 1 — the convention Photoshop's radius slider
-/// follows closely enough that a number typed from muscle memory lands
-/// where the artist expects.
-const double blurSigmaPerRadius = 1 / 3;
 
 /// How far past its own coverage a blur of [radius] paints. Used to outset
 /// `saveLayer` bounds so a group's blur is not clipped at the buffer edge.
@@ -267,15 +264,22 @@ final class _StepPart extends _PaintPart {
 /// it is drawn with, so it is drawn over the paper cut out alone, a step of
 /// its own.
 final class _PaperEdgePart extends _PaintPart {
-  const _PaperEdgePart(this.blurs);
+  const _PaperEdgePart(this.made);
 
-  final List<WayBlur> blurs;
+  /// The blur, or blurs, and what is laid of each.
+  final List<PaintedEffect> made;
 }
 
 /// A mosaic: a step of its own, its blocks counted from the paper
 /// ([MosaicEffect]).
 final class _MosaicPart extends _PaintPart {
   const _MosaicPart();
+}
+
+/// A median: a step of its own, its squares cut at the paper's edge
+/// ([MedianEffect]).
+final class _MedianPart extends _PaintPart {
+  const _MedianPart();
 }
 
 /// What reads each pixel from another place, by where on the paper it lies: a
@@ -291,6 +295,15 @@ final class _MovedPart extends _PaintPart {
 
   /// What a lens is laid over the picture by ([MovedEffect.over]).
   final EffectOperation? over;
+}
+
+/// What another row's picture tells each pixel of: a step of its own
+/// ([ToldEffect]) — no [law] where it is asked with no paper, as
+/// [_MovedPart]'s.
+final class _ToldPart extends _PaintPart {
+  const _ToldPart(this.law);
+
+  final ToldByARow? law;
 }
 
 /// A plugin's effect: a step of its own over the picture before it, read
@@ -372,8 +385,8 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.channelMixer => _mixerPart(effect),
     EffectKind.levels => _levelsPart(effect),
     EffectKind.colorBalance => _curvesPart(_balanceCurves(effect)),
-    EffectKind.colorBalanceHls => _PixelPart.of(
-      HlsChange.moved(
+    EffectKind.colorBalanceHls => _changePart(
+      ColorChange.ofAll(
         hueDegrees: effect.parameter('hlsHue'),
         lightness: effect.parameter('hlsLightness') / 100,
         saturation: effect.parameter('hlsSaturation') / 100,
@@ -422,7 +435,6 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
         layerColorMatrix(
           main: effect.color('mapBlackTo'),
           sub: effect.color('mapWhiteTo'),
-          luminance: rec601Luminance,
         ),
         effect.parameter('amountToTint') / 100,
       ),
@@ -467,14 +479,26 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.radialBlur => _radialBlurPart(effect, paper),
     EffectKind.cameraLensBlur => _cameraLensBlurPart(effect, paper),
     EffectKind.fastBoxBlur => _boxBlurPart(effect),
+    EffectKind.channelBlur => _channelBlurPart(effect),
+    EffectKind.unsharpMask => _SpatialPart([
+      GaussianBlur.soft(effect.parameter('unsharpRadius')),
+      PaintedApart(
+        amount: effect.parameter('unsharpAmount') / 100,
+        threshold: effect.parameter('unsharpThreshold') / 255,
+      ),
+    ]),
     EffectKind.sharpen => _roundPart(
-      RoundLaw.sharpen(effect.parameter('sharpenAmount')),
+      RoundLaw.sharpen(effect.parameter('sharpenAmount') / 100),
     ),
     EffectKind.colorEmboss => _embossPart(effect, ofItsOwnColour: true),
     EffectKind.emboss => _embossPart(effect, ofItsOwnColour: false),
     EffectKind.findEdges => _edgesPart(effect),
     EffectKind.minimax => _minimaxPart(effect),
     EffectKind.mosaic => const _MosaicPart(),
+    EffectKind.median =>
+      effect.parameter('medianRadius').round() == 0
+          ? const _NoPart()
+          : const _MedianPart(),
     EffectKind.bulge ||
     EffectKind.ripple ||
     EffectKind.spherize ||
@@ -487,7 +511,16 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.offset ||
     EffectKind.motionTile ||
     EffectKind.polarCoordinates => _laidElsewherePart(effect, paper),
+    EffectKind.displacementMap ||
+    EffectKind.gradientWipe ||
+    EffectKind.setMatte ||
+    EffectKind.texturize ||
+    EffectKind.compoundBlur => _toldPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
+    EffectKind.radialShadow => _radialShadowPart(effect, paper),
+    EffectKind.bevelAlpha => _bevelPart(effect),
+    EffectKind.bevelEdges => _PixelPart(PaintedRim(effect)),
+    EffectKind.matteChoker => _matteChokePart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.linearWipe ||
     EffectKind.radialWipe ||
@@ -600,15 +633,15 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
 _PaintPart _changePart(ColorChange change) =>
     change.changesNothing ? const _NoPart() : _PixelPart.of(change);
 
-/// fx Photo Filter: one of AE's glasses, or — its menu's last word — one of
-/// the effect's own colour.
+/// fx Photo Filter: one of the glasses of its menu, or — its last word — one
+/// of the effect's own colour.
 PhotoFilter _photoFilterOf(ResolvedLayerEffect effect) {
   final glass = effect.parameter('photoFilterGlass').round();
   final density = effect.parameter('photoFilterDensity') / 100;
   final keepsBrightness = effect.flag('preserveLuminosity');
   return glass < PhotoGlass.values.length
       ? PhotoFilter(
-          PhotoGlass.values[glass].through,
+          PhotoGlass.values[glass].holds,
           density: density,
           keepsBrightness: keepsBrightness,
         )
@@ -767,34 +800,31 @@ List<ChannelCurve> _exposureCurves(ResolvedLayerEffect effect) {
 
 /// fx Color Balance's curves, each value a percent.
 List<ChannelCurve> _balanceCurves(ResolvedLayerEffect effect) {
-  List<double> of(String range) => [
-    for (final channel in const ['Red', 'Green', 'Blue'])
-      effect.parameter('$range${channel}Balance') / 100,
-  ];
+  final keepsLight = effect.flag('preserveLuminosity');
+  List<double> of(String range) {
+    final three = [
+      for (final channel in const ['Red', 'Green', 'Blue'])
+        effect.parameter('$range${channel}Balance') / 100,
+    ];
+    return keepsLight ? balanceOfNoLight(three) : three;
+  }
+
   final (shadows, midtones, highlights) = (
     of('shadow'),
     of('midtone'),
     of('highlight'),
   );
-  final curves = effect.flag('preserveLuminosity')
-      ? BalanceCurve.keepingLight(
-          shadows: shadows,
-          midtones: midtones,
-          highlights: highlights,
-        )
-      : [
-          for (var channel = 0; channel < 3; channel += 1)
-            BalanceCurve(
-              shadow: shadows[channel],
-              midtone: midtones[channel],
-              highlight: highlights[channel],
-            ),
-        ];
-  return [for (final curve in curves) curve.of];
+  return [
+    for (var channel = 0; channel < 3; channel += 1)
+      BalanceCurve(
+        shadow: shadows[channel],
+        midtone: midtones[channel],
+        highlight: highlights[channel],
+      ).of,
+  ];
 }
 
-/// fx Change to Color's change. Its tolerances are a percent of 2, as After
-/// Effects keeps them.
+/// fx Change to Color's change.
 ColorChange _changeToColor(ResolvedLayerEffect effect) {
   // The words of Change, in order: Hue; Hue & Lightness; Hue & Saturation;
   // Hue, Lightness & Saturation.
@@ -802,9 +832,9 @@ ColorChange _changeToColor(ResolvedLayerEffect effect) {
   return ColorChange.to(
     from: effect.color('changeFrom'),
     to: effect.color('changeTo'),
-    hueTolerance: effect.parameter('hueTolerance') / 50,
-    lightnessTolerance: effect.parameter('lightnessTolerance') / 50,
-    saturationTolerance: effect.parameter('saturationTolerance') / 50,
+    hueTolerance: effect.parameter('hueTolerance') / 100,
+    lightnessTolerance: effect.parameter('lightnessTolerance') / 100,
+    saturationTolerance: effect.parameter('saturationTolerance') / 100,
     softness: effect.parameter('changeSoftness') / 100,
     light: what == 1 || what == 3,
     saturated: what == 2 || what == 3,
@@ -884,12 +914,50 @@ _PaintPart _minimaxPart(ResolvedLayerEffect effect) {
   ]);
 }
 
-/// [blurs], one after another, all of one edge: what the composite draw
+/// fx Channel Blur ([_wayPart]): the picture as opaque as it is once
+/// blurred by the alpha's own radius, and then the colours of each radius
+/// blurred by that and taken of it — each radius as far as any other blur's
+/// ([GaussianBlur]).
+_PaintPart _channelBlurPart(ResolvedLayerEffect effect) {
+  double radiusOf(String channel) =>
+      effect.parameter('${channel}Blurriness');
+  final edge = BlurEdge.of(effect);
+  GaussianBlur blur(double by) => GaussianBlur.along(
+    effect.parameter('blurDimensions'),
+    radius: by,
+    edge: edge,
+  );
+  final colours = <double, int>{};
+  for (final (at, channel) in _colourChannels.indexed) {
+    colours.update(
+      radiusOf(channel),
+      (those) => those | 1 << at,
+      ifAbsent: () => 1 << at,
+    );
+  }
+  final alpha = radiusOf('alpha');
+  return _wayPart([
+    if (alpha > 0) ...[blur(alpha), const PaintedAsOpaque(back: 1)],
+    for (final MapEntry(key: by, value: those) in colours.entries)
+      if (by > 0) ...[
+        blur(by),
+        PaintedTaken(those, onThePaper: edge.keepsToThePaper),
+      ],
+  ]);
+}
+
+/// [made], its blurs all of one edge ([_edgeOf]): what the composite draw
 /// carries, or a step where they read past the paper's edge
-/// ([PaperEdgeEffect]).
-_PaintPart _wayPart(List<WayBlur> blurs) => blurs.first.edge.keepsToThePaper
-    ? _PaperEdgePart(blurs)
-    : _SpatialPart(blurs);
+/// ([PaperEdgeEffect]) — nothing for nothing.
+_PaintPart _wayPart(List<PaintedEffect> made) => made.isEmpty
+    ? const _NoPart()
+    : _edgeOf(made).keepsToThePaper
+    ? _PaperEdgePart(made)
+    : _SpatialPart(made);
+
+/// What the blurs of [made] read past the edge of what they are handed.
+BlurEdge _edgeOf(List<PaintedEffect> made) =>
+    made.whereType<WayBlur>().first.edge;
 
 /// A glow: its bright part, that blurred — not where its radius is none —
 /// and the light laid with the picture the bright part came of.
@@ -917,7 +985,7 @@ _PaintPart _glowPart(ResolvedLayerEffect effect) {
 _PaintPart _shadowPart(ResolvedLayerEffect effect) {
   final shadow = DropShadow.of(effect);
   return _SpatialPart([
-    PaintedCast(shadow),
+    PaintedCast(shadow.cast),
     if (shadow.reach > 0)
       GaussianBlur(
         across: shadow.reach,
@@ -925,23 +993,126 @@ _PaintPart _shadowPart(ResolvedLayerEffect effect) {
         edge: BlurEdge.black,
       ),
     if (!shadow.isAlone)
-      PaintedGlow.pictureOver(back: shadow.reach > 0 ? 2 : 1),
+      PaintedOver(back: shadow.reach > 0 ? 2 : 1),
   ]);
 }
 
-/// A choker: the picture blurred, and the matte that makes of the picture
-/// itself — nothing where the choke is too small to blur by anything, whose
-/// levels are the whole of an alpha's.
-_PaintPart _chokePart(ResolvedLayerEffect effect) {
-  final choke = SimpleChoke.of(effect.parameter('chokeMatte'));
-  if (choke.reach <= 0) {
-    return const _NoPart();
+/// A radial shadow: what the picture casts thrown from where its light
+/// stands, that blurred — not where it is as hard as it falls —, and the
+/// picture over it, but where the shadow is all that is asked for.
+///
+/// 📐Blurred where it lies: a light of some width softens the shadow of what
+/// stands even with it as much everywhere.
+_PaintPart _radialShadowPart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  if (paper == null) {
+    return const _SplitPart('What a light throws goes by where its paper is.');
   }
+  final far = effect.parameter('projectionDistance') / 100;
+  final blur = GaussianBlur.soft(effect.parameter('shadowSoftness'));
+  // The words of Render, in order: Regular, Glass Edge.
+  final stained = effect.parameter('shadowRender').round() == 1;
+  final made = <PaintedEffect>[
+    PaintedCast(
+      PictureCast(
+        effect.color('shadowColor'),
+        opacity: effect.parameter('shadowOpacity') / 100,
+        stained: stained ? effect.parameter('colorInfluence') / 100 : 0,
+      ),
+    ),
+    if (far > 0)
+      PaintedThrown(
+        PlacedPicture.thrown(
+          paperOnWholePixels(paper),
+          _placeOn(paper, effect, 'lightSource'),
+          far: far,
+        ),
+      ),
+    if (blur.wholeReach != (0, 0)) blur,
+  ];
   return _SpatialPart([
-    GaussianBlur(across: choke.reach, down: choke.reach, edge: BlurEdge.black),
-    PaintedChoke(choke),
+    ...made,
+    if (!effect.flag('shadowOnly')) PaintedOver(back: made.length),
   ]);
 }
+
+/// fx Bevel Alpha, where its edges have a thickness: how opaque the picture
+/// is, softened that far, as a height, and the picture lit by how that
+/// rises. No edge is thinner than a pixel, but as much fainter.
+_PaintPart _bevelPart(ResolvedLayerEffect effect) {
+  final thickness = effect.parameter('edgeThickness');
+  if (thickness <= 0) {
+    return const _NoPart();
+  }
+  final height = GaussianBlur.soft(math.max(thickness, 1));
+  return _SpatialPart([
+    height,
+    PaintedBevel(
+      height,
+      degrees: effect.parameter('lightAngle'),
+      argb: effect.color('lightColor'),
+      intensity:
+          effect.parameter('lightIntensity') * math.min(thickness, 1),
+    ),
+  ]);
+}
+
+/// A choker: the picture grown or shrunk by as many pixels, and the picture
+/// itself as opaque as that.
+_PaintPart _chokePart(ResolvedLayerEffect effect) {
+  final spread = RoundLaw.spread(-effect.parameter('chokeMatte'));
+  return spread.isEmpty
+      ? const _NoPart()
+      : _SpatialPart([
+          for (final law in spread) PaintedRound(law),
+          PaintedAsOpaque(back: spread.length),
+        ]);
+}
+
+/// fx Matte Choker: what a choke does, softened and cut back about its
+/// middle, stage after stage — the picture itself as opaque as the last
+/// leaves it.
+///
+/// 📐A shape blurred and cut where the blur is half stands where it stood but
+/// at its corners, which it rounds, and closes what is narrower than the
+/// blur: the threshold dynamics of Merriman, Bence and Osher ("Diffusion
+/// generated motion by mean curvature", 1992). A hundred of
+/// its Gray Level Softness cuts nothing, and the blur is what is left.
+_PaintPart _matteChokePart(ResolvedLayerEffect effect) {
+  final stages = [
+    for (final stage in const ['1', '2']) ...[
+      for (final law in RoundLaw.spread(-effect.parameter('choke$stage')))
+        PaintedRound(law),
+      ..._cutBack(
+        GaussianBlur.soft(effect.parameter('geometricSoftness$stage')),
+        kept: effect.parameter('greyLevelSoftness$stage') / 100,
+      ),
+    ],
+  ];
+  final made = [
+    for (var at = effect.parameter('iterations').round(); at > 0; at -= 1)
+      ...stages,
+  ];
+  return made.isEmpty
+      ? const _NoPart()
+      : _SpatialPart([...made, PaintedAsOpaque(back: made.length)]);
+}
+
+/// [blur], and what it made cut back about its middle to as much of its
+/// softness as is [kept], 0…1 — nothing where it blurs nothing.
+List<PaintedEffect> _cutBack(GaussianBlur blur, {required double kept}) => [
+  if (blur.wholeReach != (0, 0)) ...[
+    blur,
+    if (kept < 1)
+      PaintedTables(
+        ChannelTables.ofAlpha(
+          ChannelLevels(
+            inputBlack: (1 - kept) / 2,
+            inputWhite: (1 + kept) / 2,
+          ).of,
+        ),
+      ),
+  ],
+];
 
 /// A wipe: how much it leaves by where on the paper a pixel lies — blurred
 /// where its edge is feathered, and the picture cut by that. None where it
@@ -954,37 +1125,24 @@ _PaintPart _wipePart(ResolvedLayerEffect effect) {
 }
 
 /// A luma key: the pixels its band of light leaves, the edge of what stays
-/// thinned — or, under 0, thickened — and then feathered.
-///
-/// 🔬As After Effects does the two (검증 2026-12-24, on
-/// what-moves-the-pixels-joins-the-fx-list): a dark pixel thinned by 2 left
-/// a hole 5 a side, and a feather of 1 to 100 was [GaussianBlur.bell]'s, to
-/// 0.2 of 255 at the rms. The eyedropper reads the key as it is, neither
-/// thinned nor feathered.
-_PaintPart _lumaKeyPart(ResolvedLayerEffect effect) {
-  final thin = effect.parameter('lumaThin').round();
-  return _mattePart(
-    PaintedBand(
-      LightBand.key(
-        // The words of Key Type, in order.
-        LumaKeyType.values[effect.parameter('lumaKeyType').round()],
-        threshold: effect.parameter('lumaThreshold'),
-        tolerance: effect.parameter('lumaTolerance'),
-      ),
+/// thinned — or, under 0, thickened — as fx Simple Choker's is, and then
+/// feathered. The eyedropper reads the key as it is, neither thinned nor
+/// feathered.
+_PaintPart _lumaKeyPart(ResolvedLayerEffect effect) => _mattePart(
+  PaintedBand(
+    LightBand.key(
+      // The words of Key Type, in order.
+      LumaKeyType.values[effect.parameter('lumaKeyType').round()],
+      threshold: effect.parameter('lumaThreshold'),
+      tolerance: effect.parameter('lumaTolerance'),
     ),
-    [
-      ExtremeSquare.along(
-        0,
-        radius: thin.abs(),
-        most: thin < 0,
-        andBack: false,
-        channels: ExtremeChannels.alpha,
-        edge: BlurEdge.black,
-      ),
-      GaussianBlur.bell(effect.parameter('lumaFeather')),
-    ],
-  );
-}
+  ),
+  [
+    for (final law in RoundLaw.spread(-effect.parameter('lumaThin')))
+      PaintedRound(law),
+    GaussianBlur.soft(effect.parameter('lumaFeather')),
+  ],
+);
 
 /// The background fx Unmult lifts a picture off, by its menu, and the level
 /// that is it.
@@ -1001,10 +1159,10 @@ Unmult _unmultOf(ResolvedLayerEffect effect) {
 /// How much of a picture stays by [matte], each pixel by itself — or, where
 /// one of [round] reads past a pixel, that much alone, gone through those,
 /// and the picture cut by what comes of it.
-_PaintPart _mattePart(PaintedMatte matte, List<WayBlur> round) {
+_PaintPart _mattePart(PaintedMatte matte, List<PaintedEffect> round) {
   final reading = [
-    for (final blur in round)
-      if (blur.wholeReach != (0, 0)) blur,
+    for (final each in round)
+      if (each is! WayBlur || each.wholeReach != (0, 0)) each,
   ];
   return reading.isEmpty
       ? _PixelPart(matte)
@@ -1015,15 +1173,11 @@ _PaintPart _mattePart(PaintedMatte matte, List<WayBlur> round) {
         ], byPixel: matte.through);
 }
 
-/// fx Tritone: how bright each pixel is, as Rec. 601 has it, and a colour
-/// for that — each channel by a curve of its own —, as much of the
-/// picture's own kept as its Blend With Original says.
+/// fx Tritone: how bright each pixel is, and a colour for that — each
+/// channel by a curve of its own —, as much of the picture's own kept as its
+/// Blend With Original says.
 _PaintPart _tritonePart(ResolvedLayerEffect effect) {
-  final grey = layerColorMatrix(
-    main: 0xFF000000,
-    sub: 0xFFFFFFFF,
-    luminance: rec601Luminance,
-  );
+  final grey = layerColorMatrix(main: 0xFF000000, sub: 0xFFFFFFFF);
   final tables = ChannelTables.of([
     for (final channel in const [argbRed, argbGreen, argbBlue])
       ToneCurve(
@@ -1038,13 +1192,11 @@ _PaintPart _tritonePart(ResolvedLayerEffect effect) {
     PaintedTables(tables),
     if (laid < 1) PaintedMix(laid, back: 2),
   ], byPixel: (pixel, on) {
-    final light = rec601Luminance.r * pixel.red +
-        rec601Luminance.g * pixel.green +
-        rec601Luminance.b * pixel.blue;
+    final light = luminanceOf(pixel.red, pixel.green, pixel.blue).round();
     final toned = tables.through((
-      red: light.round(),
-      green: light.round(),
-      blue: light.round(),
+      red: light,
+      green: light,
+      blue: light,
       alpha: pixel.alpha,
     ));
     int mixed(int made, int was) => (was + (made - was) * laid).round();
@@ -1084,32 +1236,22 @@ _PaintPart _movedPart(
     ? const _NoPart()
     : _MovedPart(paper == null ? null : law(paper));
 
-/// How far out of its centre [effect] moves pixels: [times] a percent of
-/// [paper]'s diagonal, its lane [id] — as far as can be on a paper still to
-/// come.
-double _reachOfTheDiagonal(
+/// How far out of its centre [effect] moves pixels: a percent of [paper]'s
+/// longer side, its lane [id] — as far as can be on a paper still to come.
+double _reachOfTheLongerSide(
   ui.Rect? paper,
   ResolvedLayerEffect effect,
-  String id, {
-  required double times,
-}) {
-  final share = times * effect.parameter(id) / 100;
+  String id,
+) {
+  final share = effect.parameter(id) / 100;
   if (share == 0) {
     return 0;
   }
-  return paper == null ? double.infinity : share * _diagonalOf(paper);
+  return paper == null ? double.infinity : share * paper.longestSide;
 }
 
 double _diagonalOf(ui.Rect paper) =>
     math.sqrt(paper.width * paper.width + paper.height * paper.height);
-
-/// How far out a twirl of all of a paper's diagonal turns pixels, of that —
-/// ⚠️not of the longer side, as After Effects' help has it: read off a paper
-/// of 256 by 256 and one of 512 by 256 (검증 2026-12-23).
-const double _twirlReach = 0.879;
-
-/// And how far out a ripple of all of it pushes them.
-const double _rippleReach = 1.0165;
 
 /// An fx that reads the pixels round a centre from another place
 /// ([MovedEffect]) — none where it turns or lifts by nothing.
@@ -1124,24 +1266,23 @@ _PaintPart _movingRoundPart(ResolvedLayerEffect effect, ui.Rect? paper) {
     reach: reach,
     law: (paper) => law(_placeOn(paper, effect, center), paper),
   );
-  double share(String id, double times) =>
-      _reachOfTheDiagonal(paper, effect, id, times: times);
+  double share(String id) => _reachOfTheLongerSide(paper, effect, id);
   return switch (effect.kind) {
     EffectKind.twirl when lane('twirlAngle') != 0 => moves(
-      share('twirlRadius', _twirlReach),
+      share('twirlRadius'),
       'twirlCenter',
       (center, _) => MovedAbout.twirl(
         center,
         degrees: lane('twirlAngle'),
-        radius: share('twirlRadius', _twirlReach),
+        radius: share('twirlRadius'),
       ),
     ),
     EffectKind.ripple when lane('rippleHeight') != 0 => moves(
-      share('rippleRadius', _rippleReach),
+      share('rippleRadius'),
       'rippleCenter',
       (center, _) => MovedAbout.ripple(
         center,
-        radius: share('rippleRadius', _rippleReach),
+        radius: share('rippleRadius'),
         width: lane('rippleWidth'),
         height: lane('rippleHeight'),
         phase: lane('ripplePhase'),
@@ -1206,6 +1347,81 @@ _PaintPart _movingAllPart(ResolvedLayerEffect effect, ui.Rect? paper) {
     _ => const _NoPart(),
   };
 }
+
+/// An fx another row's picture tells ([ToldEffect]) — none where it moves
+/// nothing.
+_PaintPart _toldPart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  if (paper == null) {
+    return const _ToldPart(null);
+  }
+  final law = _toldLaw(effect, paperOnWholePixels(paper));
+  return law.changesNothing ? const _NoPart() : _ToldPart(law);
+}
+
+ToldByARow _toldLaw(ResolvedLayerEffect effect, ui.Rect paper) {
+  final lane = effect.parameter;
+  switch (effect.kind) {
+    case EffectKind.displacementMap:
+      Displaced way(String by, String most) {
+        // The words of its menus, in order: the row's eight, all there is,
+        // and then two that move nothing — a half, and off.
+        const those = [..._toldNumbers, ChannelSource.fullOn];
+        final at = lane(by).round();
+        return at < those.length
+            ? (by: those[at], most: lane(most))
+            : (by: ChannelSource.fullOff, most: 0);
+      }
+      return DisplacedByARow(
+        paper,
+        across: way('displacedAcrossBy', 'mostAcross'),
+        down: way('displacedDownBy', 'mostDown'),
+        wraps: effect.flag('wrapPixelsAround'),
+      );
+    case EffectKind.gradientWipe:
+      return MattedByARow.wipe(
+        paper,
+        completion: lane('wipeCompletion') / 100,
+        softness: lane('wipeSoftness') / 100,
+        inverted: effect.flag('invertGradient'),
+      );
+    case EffectKind.texturize:
+      return TexturedByARow(
+        paper,
+        light: lane('lightDirection'),
+        contrast: lane('textureContrast'),
+      );
+    case EffectKind.compoundBlur:
+      final widest = GaussianBlur.soft(lane('maximumBlur'));
+      return BlurredByARow(
+        paper,
+        sigma: widest.sigmaX,
+        reach: widest.reachX,
+        inverted: effect.flag('invertBlur'),
+      );
+    case _:
+      const all = [ChannelSource.fullOn, ChannelSource.fullOff];
+      return MattedByARow.matte(
+        paper,
+        by: [..._toldNumbers, ...all][lane('mattedBy').round()],
+        premultiplied: effect.flag('premultiplyMatte'),
+        inverted: effect.flag('invertMatte'),
+        cuts: effect.flag('matteCutsTheOriginal'),
+      );
+  }
+}
+
+/// The numbers of a row's pixel, in the order of the menus of them: a
+/// Displacement Map's and a Set Matte's.
+const _toldNumbers = [
+  ChannelSource.red,
+  ChannelSource.green,
+  ChannelSource.blue,
+  ChannelSource.alpha,
+  ChannelSource.luminance,
+  ChannelSource.hue,
+  ChannelSource.lightness,
+  ChannelSource.saturation,
+];
 
 /// An fx that lays its paper's picture whole somewhere else ([MovedEffect])
 /// — none where that is where it was, or where none of it shows.
@@ -1312,8 +1528,8 @@ _PaintPart _pinnedPart(ui.Rect paper, List<(double, double)> corners) {
 /// fx Magnify — none where none of it is laid over the picture, which stays
 /// but for its Blending Mode None.
 ///
-/// 🔬Its Link takes its Size, or that and its Feather, as many times as
-/// large as what it shows (After Effects 2027, 검증 2026-12-24).
+/// Its Link takes its Size, or that and its Feather, as many times as large
+/// as what it shows, as the words of its menu say.
 _PaintPart _magnifiedPart(
   ResolvedLayerEffect effect,
   ui.Rect paper,
@@ -1570,33 +1786,11 @@ final class ExtremeSquare extends WayBlur {
   final ExtremeChannels channels;
 }
 
-/// A blur a matte's edge is feathered by, which the eyedropper lays round
-/// its one pixel itself ([PaintedWipe.through]).
-sealed class FeatherBlur extends WayBlur {
-  const FeatherBlur({required super.edge});
-
-  /// After Effects' own blur of no name, told [by] pixels: its Channel
-  /// Blur's, and what its Radial and its Iris Wipe are feathered by.
-  ///
-  /// 🔬2026-12-24, on the-fx-list-grows-on-its-laid-floor: its Channel Blur
-  /// at fourteen radii from 0.3 to 7 — [GaussianBlur.bell] to 2.5, three
-  /// boxes ([BoxBlur.feather]) from 2.8 on, each to 0.0001 of the whole; a
-  /// box is three pixels wide at 2.71.
-  factory FeatherBlur.ofItsOwn(double by) =>
-      by * BoxBlur.widthPerFeather < 2
-      ? GaussianBlur.bell(by)
-      : BoxBlur.feather(by);
-
-  /// How much a pixel [far] pixels off, across or down, counts beside the
-  /// middle one.
-  double weighs(int far);
-}
-
 /// fx Gaussian Blur ([_blurPart]) as the engine takes it: its sigma each
 /// way, and how far each way it reaches past a pixel
 /// ([blurSpreadForRadius]) — the engine lays the Gaussian itself from these
 /// numbers (🗣️유저 gpu-canonical-store-Q2, composite_tree_plan.dart).
-final class GaussianBlur extends FeatherBlur {
+final class GaussianBlur extends WayBlur {
   /// One of the radius [across] and [down].
   GaussianBlur({
     required double across,
@@ -1605,8 +1799,12 @@ final class GaussianBlur extends FeatherBlur {
   }) : sigmaX = across * blurSigmaPerRadius,
        sigmaY = down * blurSigmaPerRadius,
        reachX = blurSpreadForRadius(across),
-       reachY = blurSpreadForRadius(down),
-       less = 0;
+       reachY = blurSpreadForRadius(down);
+
+  /// What a number of a softness or of a feather is ([blurSigmaPerRadius]):
+  /// as far as [by] pixels every way, nothing past what it is handed.
+  GaussianBlur.soft(double by)
+    : this(across: by, down: by, edge: BlurEdge.black);
 
   /// A blur of [radius] along [dimensions] ([WayBlur._along]).
   factory GaussianBlur.along(
@@ -1618,49 +1816,29 @@ final class GaussianBlur extends FeatherBlur {
     return GaussianBlur(across: across, down: down, edge: edge);
   }
 
-  /// What After Effects feathers a matte's edge by where it goes by a curve
-  /// of its own, told [by] pixels: a Gaussian let down by what it is a pixel
-  /// past them, so it comes to nothing there.
-  ///
-  /// 🔬Its Luma Key (2026-12-24, on the-fx-list-grows-on-its-laid-floor):
-  /// at 1, 2, 3, 5, 10, 20, 50 and 100 pixels the curve is
-  /// e^(−2.385 (i / (by + 1))²), less e^(−2.385).
-  GaussianBlur.bell(double by)
-    : sigmaX = (by + 1) / math.sqrt(2 * _bellFall),
-      sigmaY = (by + 1) / math.sqrt(2 * _bellFall),
-      reachX = by,
-      reachY = by,
-      less = alikeExp(-_bellFall),
-      super(edge: BlurEdge.black);
-
-  static const double _bellFall = 2.385;
-
   final double sigmaX;
   final double sigmaY;
   final double reachX;
   final double reachY;
 
-  /// How far its curve is let down, of its middle's height.
-  final double less;
-
   @override
   (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
 
-  @override
-  double weighs(int far) => far.abs() > wholeReach.$1
-      ? 0
-      : alikeExp(-far * far / (2 * sigmaX * sigmaX)) - less;
+  /// How much a pixel [far] pixels off across counts beside the middle one:
+  /// what the eyedropper lays round its one pixel itself
+  /// ([PaintedWipe.through]) — asked no farther than it reaches.
+  double weighs(int far) =>
+      far == 0 ? 1 : alikeExp(-far * far / (2 * sigmaX * sigmaX));
 }
 
 /// fx Fast Box Blur ([_boxBlurPart]) as the engine takes it: how far its box
 /// goes each way, in [parts] of a pixel, and how many [times] it is laid
 /// (boxed.rs).
 ///
-/// 🔬As After Effects' lays it (검증 2026-12-23, on
-/// what-reads-round-a-pixel-joins-the-fx-list): a box 2·radius + 1 pixels
-/// long, what a radius runs on past a pixel taken of the next one out — to
-/// 0.02 of 255 once and three times over.
-final class BoxBlur extends FeatherBlur {
+/// A box 2·radius + 1 pixels long, what a radius runs on past a pixel taken
+/// of the next one out (Gwosdek, Grewenig, Bruhn and Weickert, "Theoretical
+/// foundations of Gaussian convolution by extended box filtering", 2011).
+final class BoxBlur extends WayBlur {
   BoxBlur.along(
     double dimensions, {
     required double radius,
@@ -1669,21 +1847,6 @@ final class BoxBlur extends FeatherBlur {
   }) : radii = switch (WayBlur._along(dimensions, radius * parts)) {
          (final across, final down) => (across.round(), down.round()),
        };
-
-  /// What After Effects feathers a matte's edge by where it is told [by]
-  /// pixels: three boxes, each [widthPerFeather] of that and a pixel wide.
-  ///
-  /// 🔬2026-12-24, on what-moves-the-pixels-joins-the-fx-list — its wipes,
-  /// square and slanted, 0.2 of 255 at the rms.
-  BoxBlur.feather(double by)
-    : this.along(
-        0,
-        radius: widthPerFeather / 2 * by,
-        times: 3,
-        edge: BlurEdge.black,
-      );
-
-  static const double widthPerFeather = 0.738;
 
   /// A pixel's, the engine's `boxed::PARTS`.
   static const int parts = 64;
@@ -1697,34 +1860,6 @@ final class BoxBlur extends FeatherBlur {
     int reach(int radius) => (radius / parts).ceil() * times;
     return (reach(radii.$1), reach(radii.$2));
   }
-
-  @override
-  double weighs(int far) => far.abs() < _weighs.length ? _weighs[far.abs()] : 0;
-
-  /// [weighs] of each pixel from the middle one on: a box over the last
-  /// one's, [times] over.
-  late final List<double> _weighs = () {
-    final whole = radii.$1 ~/ parts;
-    final part = radii.$1 % parts / parts;
-    var weighs = [1.0];
-    for (var box = 0; box < times; box += 1) {
-      final far = weighs.length - 1;
-      double at(int off) => off.abs() <= far ? weighs[off.abs()] : 0;
-      // What the pixels up to one add up to, from the farthest before.
-      final upTo = [0.0];
-      for (var off = -far; off <= far; off += 1) {
-        upTo.add(upTo.last + at(off));
-      }
-      double before(int off) => upTo[(off + far).clamp(0, 2 * far + 1)];
-      weighs = [
-        for (var off = 0; off <= far + whole + 1; off += 1)
-          before(off + whole + 1) -
-              before(off - whole) +
-              part * (at(off - whole - 1) + at(off + whole + 1)),
-      ];
-    }
-    return weighs;
-  }();
 }
 
 /// A gradient ramp ([ColorGradient]): the straight colours of what lies
@@ -1765,7 +1900,8 @@ final class PaintedPattern extends PaintedByPixel {
   final ResolvedLayerEffect effect;
 
   /// By itself and as Normal it lies on the whole paper; by any other blend
-  /// it changes the picture's colour alone, After Effects' own.
+  /// it changes the picture's colour alone: where there is none there is
+  /// nothing to blend with.
   @override
   bool get drawsAnywhere =>
       laying.over == null || laying.over == LayerBlendMode.normal;
@@ -1841,13 +1977,7 @@ final class PaintedPattern extends PaintedByPixel {
     if (laying.over == null) {
       return shown;
     }
-    final over = _overIt(pixel, shown);
-    return (
-      red: over.red,
-      green: over.green,
-      blue: over.blue,
-      alpha: drawsAnywhere ? over.alpha : pixel.alpha,
-    );
+    return drawsAnywhere ? _overIt(pixel, shown) : _withinIt(pixel, shown);
   }
 }
 
@@ -1879,9 +2009,11 @@ final class PaintedFourColors extends PaintedByPixel {
     final (:red, :green, :blue) = this
         .on(on.paper.canvasRect)
         .shownAt((x: on.x, y: on.y));
-    final alpha = (pixel.alpha * share / 65535).round();
-    final shown = (red: red, green: green, blue: blue, alpha: alpha);
-    return over == null ? shown : _overIt(pixel, shown);
+    if (over == null) {
+      final alpha = (pixel.alpha * share / 65535).round();
+      return (red: red, green: green, blue: blue, alpha: alpha);
+    }
+    return _withinIt(pixel, (red: red, green: green, blue: blue, alpha: share));
   }
 }
 
@@ -1901,6 +2033,26 @@ WidePixel _overIt(WidePixel pixel, WidePixel laid) {
     green: channel(pixel.green, laid.green),
     blue: channel(pixel.blue, laid.blue),
     alpha: (all * 65535).round(),
+  );
+}
+
+/// [laid] over what there is of [pixel], as clear as that was (the engine's
+/// `blend_within`), its blend read as [_overIt]'s is.
+WidePixel _withinIt(WidePixel pixel, WidePixel laid) {
+  if (pixel.alpha == 0) {
+    return pixel;
+  }
+  final over = _overIt((
+    red: pixel.red,
+    green: pixel.green,
+    blue: pixel.blue,
+    alpha: 65535,
+  ), laid);
+  return (
+    red: over.red,
+    green: over.green,
+    blue: over.blue,
+    alpha: pixel.alpha,
   );
 }
 
@@ -1946,14 +2098,15 @@ final class PaintedBright extends PaintedEffect {
 }
 
 /// A [law] that makes each pixel of the ones a little way round it — fx
-/// Sharpen, Find Edges and the two embosses (`Colour::Sharpen` and its kin).
+/// Sharpen, Find Edges and the two embosses, and what a choke grows and
+/// shrinks by (`Colour::Sharpen` and its kin).
 final class PaintedRound extends PaintedEffect {
   const PaintedRound(this.law);
 
   final RoundLaw law;
 
-  /// It draws nowhere that nothing is drawn, but a pixel changed changes the
-  /// ones round it.
+  /// It draws nowhere that nothing is drawn, save where that grows, but a
+  /// pixel changed changes the ones round it.
   @override
   ui.Rect past(ui.Rect drawn) => EdgeInsets.symmetric(
     horizontal: law.right.toDouble(),
@@ -1981,6 +2134,30 @@ final class PaintedBand extends PaintedMatte {
       : (red: pixel.red, green: pixel.green, blue: pixel.blue, alpha: 0);
 }
 
+/// The paper's rim lit ([LitRim], `Colour::Rim`): fx Bevel Edges'.
+final class PaintedRim extends PaintedByPixel {
+  const PaintedRim(this.bevel);
+
+  final ResolvedLayerEffect bevel;
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) => _coloured(
+    pixel,
+    this
+        .on(on.paper.canvasRect)
+        .through(pixel.red, pixel.green, pixel.blue, (x: on.x, y: on.y)),
+  );
+
+  /// It on [paper], in the pixels that lies in.
+  LitRim on(ui.Rect paper) => LitRim.of(
+    paperOnWholePixels(paper),
+    share: bevel.parameter('edgeThickness'),
+    degrees: bevel.parameter('lightAngle'),
+    argb: bevel.color('lightColor'),
+    intensity: bevel.parameter('lightIntensity'),
+  );
+}
+
 /// What an fx wipe leaves of a picture by where on the paper it lies
 /// ([WipeShape], `Colour::Wipe`): [effect]'s Linear Wipe, Radial Wipe,
 /// Venetian Blinds or Iris Wipe.
@@ -1989,19 +2166,11 @@ final class PaintedWipe extends PaintedMatte {
 
   final ResolvedLayerEffect effect;
 
-  /// 🔬As After Effects feathers each (2026-12-24, on
-  /// the-fx-list-grows-on-its-laid-floor): its Linear Wipe by three boxes at
-  /// every one of ten feathers from 0.5 to 10, its Radial Wipe at 1, 2 and 4
-  /// and its Iris Wipe at half of 2, 4 and 8 by [FeatherBlur.ofItsOwn].
-  late final FeatherBlur feather = switch (effect.kind) {
-    EffectKind.radialWipe => FeatherBlur.ofItsOwn(
-      effect.parameter('wipeFeather'),
+  late final GaussianBlur feather = GaussianBlur.soft(
+    effect.parameter(
+      effect.kind == EffectKind.irisWipe ? 'irisFeather' : 'wipeFeather',
     ),
-    EffectKind.irisWipe => FeatherBlur.ofItsOwn(
-      effect.parameter('irisFeather') / 2,
-    ),
-    _ => BoxBlur.feather(effect.parameter('wipeFeather')),
-  };
+  );
 
   /// Whether it has begun — an iris', by its two radii: another's
   /// completion is its [EffectKind.strength], and it is no part without
@@ -2075,11 +2244,11 @@ final class PaintedMatteAlone extends PaintedEffect {
   const PaintedMatteAlone(this.matte, {required this.forWhat});
 
   final PaintedMatte matte;
-  final List<WayBlur> forWhat;
+  final List<PaintedEffect> forWhat;
 
   @override
   ui.Rect past(ui.Rect drawn) =>
-      forWhat.fold(drawn, (drawn, blur) => blur.past(drawn));
+      forWhat.fold(drawn, (drawn, each) => each.past(drawn));
 }
 
 /// The picture its effect was handed, [back] before this, cut by what that
@@ -2090,39 +2259,137 @@ final class PaintedCut extends PaintedEffect {
   final int back;
 }
 
-/// The picture under the matte that the effect before it — that picture
-/// blurred — makes between the two levels of [choke] (`Op::Matte`). Past
-/// what the blur draws there is none.
-final class PaintedChoke extends PaintedEffect {
-  const PaintedChoke(this.choke);
+/// The picture its effect was handed, [back] before this, as opaque as what
+/// that effect made since: a choke's, and one whose alpha is blurred apart
+/// (`Op::Matte`).
+final class PaintedAsOpaque extends PaintedEffect {
+  const PaintedAsOpaque({required this.back});
 
-  final SimpleChoke choke;
+  final int back;
 }
 
-/// What a picture casts ([DropShadow]): what a drop shadow's Gaussian blurs
-/// (`Colour::Cast`).
-final class PaintedCast extends PaintedEffect {
-  const PaintedCast(this.shadow);
+/// The picture lit by how the effect before it — that picture, blurred —
+/// rises towards a light (`Op::Laid`, blur/bevel.wgsl). It draws no pixel
+/// more nor less.
+final class PaintedBevel extends PaintedEffect {
+  /// What [height] blurs lit from [degrees], up at 0 and clockwise, by
+  /// [intensity] of the colour [argb], 0…1: all of it on the first pixel of
+  /// an edge that faces the light squarely, and as much less past that as
+  /// the blur falls off there.
+  PaintedBevel(
+    GaussianBlur height, {
+    required double degrees,
+    required int argb,
+    required double intensity,
+  }) : words = [
+         (256 / _steepest(height)).round(),
+         (-turnSin(degrees) * 4096).round(),
+         (turnCos(degrees) * 4096).round(),
+         for (final channel in const [argbRed, argbGreen, argbBlue])
+           (channel(argb) / 255 * intensity * 65536).round(),
+       ];
 
-  final DropShadow shadow;
+  /// How much an edge [height] blurs rises between the two pixels beside its
+  /// first.
+  static double _steepest(GaussianBlur height) {
+    var all = height.weighs(0);
+    for (var far = 1; far <= height.wholeReach.$1; far += 1) {
+      all += 2 * height.weighs(far);
+    }
+    return (height.weighs(0) + height.weighs(1)) / all;
+  }
+
+  /// bevel.wgsl's: how many times, of 256, the way from the light, of 4096,
+  /// and its light, of 65536.
+  final List<int> words;
+
+  /// Those beside each too, whose height it rises from.
+  @override
+  ui.Rect takes(ui.Rect shows) => shows.inflate(1);
+}
+
+/// Each colour of the picture carried on, away from what the effect before
+/// it — that picture blurred — made of it: by [amount] of what the two are
+/// apart, 1 for as much again, less [threshold] of the whole, 0…1
+/// (`Op::Laid`, blur/apart.wgsl). It draws no pixel more nor less.
+final class PaintedApart extends PaintedEffect {
+  const PaintedApart({required this.amount, required this.threshold});
+
+  final double amount;
+  final double threshold;
+
+  /// apart.wgsl's: the whole of [amount], its 65535ths, the threshold.
+  List<int> get words {
+    final times = amount.floor();
+    return [
+      times,
+      ((amount - times) * 65535).round(),
+      (threshold * 65535).round(),
+    ];
+  }
+}
+
+/// The picture with [colours] of it those of what the effect before it —
+/// that picture blurred — made of it (`Op::Laid`, blur/taken.wgsl).
+final class PaintedTaken extends PaintedEffect {
+  const PaintedTaken(this.colours, {required this.onThePaper});
+
+  /// A bit each: red's 1, green's 2, blue's 4.
+  final int colours;
+
+  /// Whether nothing past the paper is left.
+  final bool onThePaper;
+}
+
+/// What a picture casts (`Colour::Cast`): what a shadow's Gaussian blurs.
+final class PaintedCast extends PaintedEffect {
+  const PaintedCast(this.cast);
+
+  final PictureCast cast;
 
   /// To the sides it falls to, alone: the picture is still to be laid over
   /// it, so what is drawn is where either lies.
   @override
-  ui.Rect past(ui.Rect drawn) => drawn.expandToInclude(
-    drawn.translate(shadow.right.toDouble(), shadow.down.toDouble()),
-  );
+  ui.Rect past(ui.Rect drawn) => drawn.expandToInclude(_fallen(drawn, 1));
 
   /// From the sides it falls from.
   @override
-  ui.Rect takes(ui.Rect shows) => shows.expandToInclude(
-    shows.translate(-shadow.right.toDouble(), -shadow.down.toDouble()),
+  ui.Rect takes(ui.Rect shows) => shows.expandToInclude(_fallen(shows, -1));
+
+  /// [of] fallen as far as the shadow has, or as far back at -1: every pixel
+  /// any of it lies on, falling between two.
+  ui.Rect _fallen(ui.Rect of, int way) => wholePixelsOver(
+    of.translate(
+      way * cast.right / PictureCast.perPixel,
+      way * cast.down / PictureCast.perPixel,
+    ),
   );
 }
 
+/// What the effect before it made, laid elsewhere by one map
+/// (`Colour::Placed`): a radial shadow, thrown from its light.
+final class PaintedThrown extends PaintedEffect {
+  const PaintedThrown(this.law);
+
+  final PlacedPicture law;
+
+  @override
+  ui.Rect past(ui.Rect drawn) => law.past(drawn);
+
+  @override
+  ui.Rect takes(ui.Rect shows) => law.takes(shows);
+}
+
+/// The picture that the effect [back] before this was handed, over what the
+/// one before it made of that (`Op::Laid`, blur/over.wgsl).
+final class PaintedOver extends PaintedEffect {
+  const PaintedOver({required this.back});
+
+  final int back;
+}
+
 /// A glow's light — what the effect before it made — laid with the picture
-/// that the one [back] before it was handed (`Op::Glow`), or a shadow under
-/// it.
+/// that the one [back] before it was handed (`Op::Laid`, blur/glow.wgsl).
 final class PaintedGlow extends PaintedEffect {
   const PaintedGlow({
     required this.operation,
@@ -2130,11 +2397,6 @@ final class PaintedGlow extends PaintedEffect {
     required this.back,
   });
 
-  /// The picture over what the effect before it made: one over a light at
-  /// its own strength, which is laid on nothing by itself.
-  const PaintedGlow.pictureOver({required this.back})
-    : operation = null,
-      light = const [0, 1, 0, 0, 0, 0, 0, 0, 0x8000];
 
   /// What the picture is laid onto the light by; null for the light alone
   /// ([GlowOperation.mode]).
@@ -2164,10 +2426,13 @@ final class PaintedMix extends PaintedEffect {
 /// one matrix — but a colour of what shows ([_ColourPart.ofWhatShows]),
 /// which stands after it; nothing for an effect that changes no pixel. The
 /// engine lays each (composite_tree_plan.dart).
-List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
+List<PaintedEffect> paintedEffectsOf(
+  List<ResolvedLayerEffect> effects, {
+  ui.Rect? paper,
+}) {
   final painted = <PaintedEffect>[];
   for (final effect in effects) {
-    switch (_paintPartOf(effect)) {
+    switch (_paintPartOf(effect, paper: paper)) {
       // Reaching here means a route resolved a chain without splitting it —
       // an assert rather than a silent skip, because the silent version
       // looks exactly like "the artist set Amount to 0".
@@ -2176,12 +2441,15 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
       case _StepPart() ||
           _PaperEdgePart() ||
           _MosaicPart() ||
+          _MedianPart() ||
           _MovedPart() ||
+          _ToldPart() ||
           _PluginPart():
         assert(
           false,
-          'A shaded effect, a blur on the paper, a mosaic, a move and a '
-          'plugin are steps of their own — see resolveCompositeEffectPlan.',
+          'A shaded effect, a blur on the paper, a mosaic, a median, a move, '
+          'what another row tells and a plugin are steps of their own — see '
+          'resolveCompositeEffectPlan.',
         );
       case _NoPart():
         break;
@@ -2258,7 +2526,8 @@ _PaintPart _radialBlurPart(ResolvedLayerEffect effect, ui.Rect? paper) {
 }
 
 /// The row of its cut whose picture a step of [effect] reads — a camera
-/// lens blur's blur map (🗣️I-132-Q16 a) — null where it reads none.
+/// lens blur's blur map (🗣️I-132-Q16 a), or the one that tells it
+/// ([ToldEffect]) — null where it reads none.
 LayerId? effectReadsRow(ResolvedLayerEffect effect) =>
     effect.layers.values.nonNulls.firstOrNull;
 
@@ -2435,8 +2704,8 @@ final class ShadedEffect extends EffectStepLead {
 
 /// Blurs repeating the paper's edge pixels past it and cut to it — a
 /// Gaussian's Repeat Edge Pixels (🗣️I-132-Q14 a, 유저 2026-10-28: the
-/// paper's edge, on a layer and a folder alike), [blurs] one after another
-/// drawn over the [paper] cut out of the step's input.
+/// paper's edge, on a layer and a folder alike), what is [made] one after
+/// another, a blur over the [paper] cut out of what it is handed.
 ///
 /// 🔬WHY A STEP. Measured on Impeller (10-28, `flutter_tester
 /// --enable-impeller`): a blur's clamp repeats the edge of the image it is
@@ -2444,18 +2713,18 @@ final class ShadedEffect extends EffectStepLead {
 /// it repeats nothing — the decal's pixels. The paper has to be an image of
 /// its own, and only a step holds one.
 final class PaperEdgeEffect extends EffectStepLead {
-  const PaperEdgeEffect(this.effect, this.blurs, {required this.paper});
+  const PaperEdgeEffect(this.effect, this.made, {required this.paper});
 
   final ResolvedLayerEffect effect;
-  final List<WayBlur> blurs;
+  final List<PaintedEffect> made;
   final ui.Rect paper;
 
   @override
   ui.Rect past(ui.Rect drawn) => _keptToThePaper(
-    blurs.fold(drawn, (at, blur) => blur.past(at)),
+    made.fold(drawn, (at, each) => each.past(at)),
     drawn: drawn,
     paper: paper,
-    edge: blurs.first.edge,
+    edge: _edgeOf(made),
   );
 
   @override
@@ -2465,11 +2734,8 @@ final class PaperEdgeEffect extends EffectStepLead {
 /// fx Mosaic: the [paper] cut into blocks alike, on past it as they go
 /// (mosaic.rs).
 ///
-/// 🔬As After Effects' cuts its layer (검증 2026-12-23, on
-/// what-reads-round-a-pixel-joins-the-fx-list) — a whole number of blocks a
-/// way, a pixel two of them share mixed of both by how much of it lies in
-/// each —, but at the paper's outermost pixels, which AE leaves a hundredth
-/// clear.
+/// A whole number of blocks a way, a pixel two of them share mixed of both by
+/// how much of it lies in each.
 final class MosaicEffect extends EffectStepLead {
   const MosaicEffect(this.effect, {required this.paper});
 
@@ -2479,7 +2745,7 @@ final class MosaicEffect extends EffectStepLead {
   int get across => effect.parameter('horizontalBlocks').round();
   int get down => effect.parameter('verticalBlocks').round();
 
-  /// Whether a block is one pixel's colour, the last it touches.
+  /// Whether a block is one pixel's colour, the one its middle lies in.
   bool get sharp => effect.flag('sharpColors');
 
   /// All a block touches changes with it.
@@ -2518,6 +2784,32 @@ final class MosaicEffect extends EffectStepLead {
   bool get drawsAnywhere => false;
 }
 
+/// fx Median: each colour, and the alpha where it runs on it, the middle one
+/// of the square [reach] pixels about its pixel — one on the [paper]
+/// counting none past it (median.rs).
+///
+/// Tukey's running median, of every pixel's straight colour — of an even
+/// many the upper middle, so no colour is made that the picture has not.
+/// What is clear has no colour, and counts for none: the ink's edge keeps
+/// the ink's.
+final class MedianEffect extends EffectStepLead {
+  const MedianEffect(this.effect, {required this.paper});
+
+  final ResolvedLayerEffect effect;
+  final ui.Rect paper;
+
+  int get reach => effect.parameter('medianRadius').round();
+
+  /// Whether the alpha is made as the colours are, or kept.
+  bool get onAlpha => effect.flag('operateOnAlpha');
+
+  @override
+  ui.Rect past(ui.Rect drawn) => drawn.inflate(reach.toDouble());
+
+  @override
+  bool get drawsAnywhere => false;
+}
+
 /// What the fx list has under Distort: each pixel read from another place, as
 /// [law] says (`Colour::Moved`).
 final class MovedEffect extends EffectStepLead {
@@ -2545,6 +2837,23 @@ final class MovedEffect extends EffectStepLead {
 
   @override
   bool get drawsAnywhere => false;
+}
+
+/// An fx that another row's picture tells, as [law] says: the row it names
+/// ([effectReadsRow]), read as it shows — nothing changed where that is none
+/// of the cut's.
+final class ToldEffect extends EffectStepLead {
+  const ToldEffect(this.effect, this.law);
+
+  final ResolvedLayerEffect effect;
+  final ToldByARow law;
+
+  @override
+  ui.Rect past(ui.Rect drawn) => law.past(drawn);
+
+  /// It shows what is clear, all over the paper.
+  @override
+  bool get drawsAnywhere => law.showsTheClear;
 }
 
 /// A plugin's effect past a cel's own pixels (🗣️I-132-Q34 a), run over the
@@ -2767,18 +3076,20 @@ CompositeEffectPlan resolveCompositeEffectPlan(
       }
       final lead = switch (part) {
         _StepPart(:final passes) => ShadedEffect(effect, passes, paper: paper),
-        _PaperEdgePart(:final blurs) => PaperEdgeEffect(
+        _PaperEdgePart(:final made) => PaperEdgeEffect(
           effect,
-          blurs,
+          made,
           paper: paper,
         ),
         _MosaicPart() => MosaicEffect(effect, paper: paper),
+        _MedianPart() => MedianEffect(effect, paper: paper),
         _MovedPart(:final law?, :final laid, :final over) => MovedEffect(
           effect,
           law,
           laid: laid,
           over: over,
         ),
+        _ToldPart(:final law?) => ToldEffect(effect, law),
         _PluginPart(:final reach) => PluginEffect(effect, reach: reach),
         _ => null,
       };
@@ -2806,7 +3117,9 @@ CompositeEffectPlan resolveCompositeEffectPlan(
     runs.add(<ResolvedLayerEffect>[]);
   }
   final last = runs.length - 1;
-  final painted = [for (final run in runs) paintedEffectsOf(run)];
+  final painted = [
+    for (final run in runs) paintedEffectsOf(run, paper: paper),
+  ];
   if (last == 0 && !_paints(painted[last])) {
     return CompositeEffectPlan.none;
   }
@@ -2832,7 +3145,9 @@ CompositeEffectPlan resolveCompositeEffectPlan(
     draws: [
       for (final (i, then) in painted.indexed) ...[?leads[i], ...then],
     ],
-    clearShown: painted.any((run) => run.any((each) => each.drawsAnywhere))
+    clearShown:
+        painted.any((run) => run.any((each) => each.drawsAnywhere)) ||
+            leads.whereType<ToldEffect>().any((lead) => lead.drawsAnywhere)
         ? paper
         : null,
   );
@@ -2847,9 +3162,14 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     WayBlur() ||
     PaintedByPixel() ||
     PaintedCast() ||
+    PaintedThrown() ||
     PaintedRound() ||
-    PaintedChoke() ||
+    PaintedAsOpaque() ||
+    PaintedApart() ||
+    PaintedBevel() ||
+    PaintedTaken() ||
     PaintedCut() ||
+    PaintedOver() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
     PaintedBright() || PaintedMix() || PaintedMatteAlone() => false,

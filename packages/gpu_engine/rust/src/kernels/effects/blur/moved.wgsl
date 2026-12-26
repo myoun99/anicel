@@ -2,15 +2,13 @@
 // Spherize, Bulge, Ripple, Wave Warp and Optics Compensation —: a table says
 // from where by how far out from a centre a pixel lies, or how far along a
 // line, and it is what lies between the four pixels it falls between,
-// premultiplied, and nothing where nothing lies. After Effects' own places to
-// a tenth of a pixel and less at the rms (검증 2026-12-23, on
-// what-moves-the-pixels-joins-the-fx-list).
+// premultiplied, and nothing where nothing lies.
 //
 // ⛔NO EFFECT IS DEFINED HERE — the app makes the words and the table from it
 // (`MovedAbout`), and `effects::moved_words` holds them to what the sums here
 // do. The words, i32s all but the tenth:
-//   0, 1  the centre, or where the line begins, across and down, 1024 to the
-//         pixel: a pixel lies at its top left corner
+//   0, 1  the centre, or where the line begins, across and down from the
+//         first pixel's middle, 1024 to the pixel
 //   2, 3  how many of the table's steps a pixel goes, across and down, 65536
 //         to the step — along the line, its two together
 //   4…7   the pixels that move: their left, top, right and bottom. Every
@@ -20,22 +18,19 @@
 //   10    how it goes (the bits below)
 //   11    how far along its table a line begins, 65536 to the step
 //   12…15 what it lets go of the pixels at: the paper's left, top, right and
-//         bottom — or, by the middle, that, across and down —, 1024 to the
-//         pixel
+//         bottom — or, by the middle, that, across and down —, as the first
+//         two are
 //   16, 17 and how much of its whole each pixel from there is, across and
 //         down, 2^24 to the whole
 // The table: at each of its 2048 steps, and where the last one ends, two
 // numbers — how many times its own way from the centre a pixel is read from,
 // 2^24 at once, along that way and along it a quarter turned clockwise; or
 // how many pixels from itself, 16384 to the pixel, across and down, or the
-// first of them outward from the centre. After it, at each of 128 steps of
-// what is let go of and where the last one ends, how much of a move is left,
-// 65536 at once.
+// first of them outward from the centre.
 //
 // Needs shared/wide.wgsl and round.wgsl before it.
 
 const MOVED_STEPS: u32 = 2048u;
-const MOVED_EASE: u32 = 2u * (MOVED_STEPS + 1u);
 
 // Along a line, over and over, not out from a centre.
 const MOVED_LINE: u32 = 1u;
@@ -45,15 +40,13 @@ const MOVED_PIXELS: u32 = 2u;
 const MOVED_OUTWARD: u32 = 4u;
 // Past the table's end nothing is, where every pixel else is as it was.
 const MOVED_NOTHING: u32 = 8u;
-// Let go of towards the paper's left, top, right and bottom — across and down
-// each its own share, one of the other, or the lesser of them eased — or
-// towards the middle.
+// Let go of towards the paper's left, top, right and bottom, by the nearest,
+// or towards the middle.
 const MOVED_LEFT: u32 = 16u;
 const MOVED_TOP: u32 = 32u;
 const MOVED_RIGHT: u32 = 64u;
 const MOVED_BOTTOM: u32 = 128u;
-const MOVED_LESSER: u32 = 256u;
-const MOVED_MIDDLE: u32 = 512u;
+const MOVED_MIDDLE: u32 = 256u;
 const MOVED_LETS_GO: u32 =
   MOVED_LEFT | MOVED_TOP | MOVED_RIGHT | MOVED_BOTTOM | MOVED_MIDDLE;
 
@@ -104,7 +97,8 @@ fn moved_outward(pixels: i32, along: vec2<i32>, out: u32) -> vec2<i32> {
   );
 }
 
-// How much of its move the pixel at `at` keeps, of 65536.
+// How much of its move the pixel at `at` keeps, of 65536: by how far it lies
+// from the nearest of the sides, or from the middle, eased.
 fn moved_kept(at: vec2<i32>, how: u32) -> u32 {
   let place = at * ROUND_PARTS;
   let first = place - vec2<i32>(moved_word(12u), moved_word(13u));
@@ -113,32 +107,22 @@ fn moved_kept(at: vec2<i32>, how: u32) -> u32 {
   if ((how & MOVED_MIDDLE) != 0u) {
     let across = wide_part(abs(first.x), each.x) >> 1u;
     let down = wide_part(abs(first.y), each.y) >> 1u;
-    return min((across * across + down * down) >> 14u, 65536u);
+    return wide_eased(min(2u * isqrt_round(across * across + down * down), 65536u));
   }
-  var across = 65536u;
-  var down = 65536u;
+  var kept = 65536u;
   if ((how & MOVED_LEFT) != 0u) {
-    across = wide_part(first.x, each.x);
+    kept = wide_part(first.x, each.x);
   }
   if ((how & MOVED_RIGHT) != 0u) {
-    across = min(across, wide_part(last.x, each.x));
+    kept = min(kept, wide_part(last.x, each.x));
   }
   if ((how & MOVED_TOP) != 0u) {
-    down = wide_part(first.y, each.y);
+    kept = min(kept, wide_part(first.y, each.y));
   }
   if ((how & MOVED_BOTTOM) != 0u) {
-    down = min(down, wide_part(last.y, each.y));
+    kept = min(kept, wide_part(last.y, each.y));
   }
-  if ((how & MOVED_LESSER) == 0u) {
-    return ((across >> 1u) * (down >> 1u)) >> 14u;
-  }
-  let lesser = min(across, down);
-  if (lesser == 65536u) {
-    return table_word(MOVED_EASE + 128u);
-  }
-  let here = table_word(MOVED_EASE + (lesser >> 9u));
-  let next = table_word(MOVED_EASE + (lesser >> 9u) + 1u);
-  return (here * (512u - (lesser & 511u)) + next * (lesser & 511u) + 256u) >> 9u;
+  return wide_eased(kept);
 }
 
 // The pixel at `at`, premultiplied on the 16-bit scale.
@@ -146,7 +130,7 @@ fn moved_at(at: vec2<i32>) -> vec4<u32> {
   let first = vec2<i32>(moved_word(4u), moved_word(5u));
   let end = vec2<i32>(moved_word(6u), moved_word(7u));
   if (any(at < first) || any(at >= end)) {
-    return round_read(at);
+    return held_seen(at);
   }
   let how = law_word(10u);
   let way = at * ROUND_PARTS - vec2<i32>(moved_word(0u), moved_word(1u));
@@ -163,7 +147,7 @@ fn moved_at(at: vec2<i32>) -> vec4<u32> {
     if ((how & MOVED_NOTHING) != 0u) {
       return vec4<u32>(0u);
     }
-    return round_read(at);
+    return held_seen(at);
   }
   let told = moved_told(out >> 16u, out & 65535u);
   var by: vec2<i32>;

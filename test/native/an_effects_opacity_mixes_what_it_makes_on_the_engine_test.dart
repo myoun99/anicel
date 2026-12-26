@@ -5,6 +5,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
@@ -35,11 +36,19 @@ void main() {
     composite.free();
   });
 
+  // The cel itself is what tells the effects another row does.
+  const itself = LayerId('itself');
   ResolvedLayerEffect effectOf(EffectKind kind, Map<String, double> set) {
     final specs = ResolvedLayerEffect(kind: kind, values: const []).specs;
     return ResolvedLayerEffect(
       kind: kind,
       values: [for (final spec in specs) set[spec.id] ?? spec.defaultValue],
+      layers: {
+        if (kind.isToldByARow)
+          for (final parameter in kind.parameters)
+            if (parameter.unit == EffectParameterUnit.layer)
+              parameter.id: itself,
+      },
     );
   }
 
@@ -66,7 +75,13 @@ void main() {
   }
 
   Future<Uint8List> laid(List<ResolvedLayerEffect> effects) =>
-      aRowLaidOnTheEngine(composite, letters, picture(), effects);
+      aRowLaidOnTheEngine(
+        composite,
+        letters,
+        picture(),
+        effects,
+        reads: {itself: picture()},
+      );
 
   /// Channel [c] of the pixel at byte [at], premultiplied, 0…255.
   double premultiplied(Uint8List bytes, int at, int c) =>
@@ -97,6 +112,23 @@ void main() {
     'a directional blur': (EffectKind.directionalBlur, {'blurLength': 9}),
     'a radial blur': (EffectKind.radialBlur, {'amount': 12}),
     'a camera lens blur': (EffectKind.cameraLensBlur, {'blurRadius': 5}),
+    'a median': (EffectKind.median, {'medianRadius': 3}),
+    'a displacement by itself': (
+      EffectKind.displacementMap,
+      {'mostAcross': 9, 'mostDown': -4},
+    ),
+    'a matte of itself': (EffectKind.setMatte, {'mattedBy': 1}),
+    'a wipe by itself': (
+      EffectKind.gradientWipe,
+      {'wipeCompletion': 50, 'wipeSoftness': 60},
+    ),
+    'a picture lit by itself': (EffectKind.texturize, {}),
+    'a picture blurred by itself': (EffectKind.compoundBlur, {}),
+    'a matte choked twice': (EffectKind.matteChoker, {'choke2': 3}),
+    'a radial shadow': (EffectKind.radialShadow, {'shadowSoftness': 9}),
+    'a bevel': (EffectKind.bevelAlpha, {'edgeThickness': 6}),
+    'the paper\'s rim': (EffectKind.bevelEdges, {'edgeThickness': 0.4}),
+
     'a colour': (
       EffectKind.brightnessContrast,
       {'brightness': 10, 'contrast': 10},

@@ -1,9 +1,9 @@
 // fx Emboss and Color Emboss (colour.rs): a middle grey, or the pixel's own
 // colour, lit by as many times what the picture is apart so far towards a
-// light and as far away from it — both between pixels, premultiplied — as
-// After Effects' are (검증 2026-12-23, on
-// what-reads-round-a-pixel-joins-the-fx-list), to 0.02 of 255. The alpha is
-// kept.
+// light and as far away from it: how much it rises along that way, by a
+// central difference (Gonzalez and Woods, "Digital Image Processing" §3.6),
+// for a picture read as a height is lit as its slope faces the light. Both
+// ends lie between pixels, premultiplied. The alpha is kept.
 //
 // Its words: the paper's left, top, right and bottom; how far towards the
 // light, across and down, 1024 to the pixel, an i32's bits each; how many

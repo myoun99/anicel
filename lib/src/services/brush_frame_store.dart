@@ -19,6 +19,8 @@ import '../models/brush_frame_display_cache.dart';
 import '../models/brush_frame_drawing_state.dart';
 import '../models/brush_frame_key.dart';
 import '../models/cut_id.dart';
+import '../models/frame_id.dart';
+import '../models/layer_id.dart';
 import '../models/movie_cel.dart';
 import '../models/pasteboard_bounds.dart';
 import '../models/tile_coord.dart';
@@ -213,6 +215,13 @@ class BrushFrameStore {
   /// as long as it is held (`CelLooks`).
   void looksStandOn(Object looks, Iterable<BitmapTile> Function() tiles) =>
       _celShells.standsOn(looks, tiles);
+
+  /// Lays [surface] on the engine as [cel]'s ([BrushFrameKey.cel]) ahead
+  /// of the frame that shows it ([CelShells.layAhead]) — a cel an import
+  /// has made and not landed yet, one of many that come up in one frame:
+  /// what that frame finds there it does not put there.
+  void layAhead(BitmapSurface surface, {required (LayerId, FrameId) cel}) =>
+      _celShells.layAhead(surface, cel: cel);
 
   /// What a look was handed of a cel's kept bytes, thawed for it
   /// ([lookAhead], or read under [CelRead.look]) — under the very ref

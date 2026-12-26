@@ -33,6 +33,8 @@ audio_device = { path = "native/audio_device" }
 audio_mix = { path = "native/audio_mix" }
 compress = { path = "native/compress" }
 display = { path = "native/display" }
+# Windows' file window, built and shown on a thread of its own.
+file_window = { path = "native/file_window" }
 # A file opened, read and written with nothing of Dart's heap held: what a
 # worker of the app's waits for the disk by, nobody else waits for.
 files = { path = "native/files" }

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/soft_edge.dart' show blurSigmaPerRadius;
 import 'package:anicel/src/services/editing/editing_session_state.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -27,7 +28,6 @@ import 'package:anicel/src/services/composite_effect_paint.dart'
         KeyRun,
         PaintedColour,
         PaintedEffect,
-        blurSigmaPerRadius,
         paintedEffectsOf,
         resolveCompositeEffectPlan;
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart' show effectGroupLaneId;

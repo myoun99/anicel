@@ -32,6 +32,7 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.emboss: 'ADBE Emboss',
   EffectKind.minimax: 'ADBE Minimax',
   EffectKind.mosaic: 'ADBE Mosaic',
+  EffectKind.median: 'ADBE Median',
   EffectKind.opticsCompensation: 'ADBE Optics Compensation',
   EffectKind.spherize: 'ADBE Spherize',
   EffectKind.twirl: 'ADBE Twirl',
@@ -41,8 +42,7 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.posterize: 'ADBE Posterize',
   EffectKind.leaveColor: 'ADBE Leave Color',
   EffectKind.tint: 'ADBE Tint',
-  // Its throws are After Effects' own: as far and as even, each pixel
-  // another number.
+  // Each pixel another number.
   EffectKind.noise: 'ADBE Noise2',
   EffectKind.linearWipe: 'ADBE Linear Wipe',
   EffectKind.radialWipe: 'ADBE Radial Wipe',
@@ -50,6 +50,21 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.irisWipe: 'ADBE IRIS_WIPE',
   EffectKind.tritone: 'ADBE Tritone',
   EffectKind.lumaKey: 'ADBE Luma Key',
+  EffectKind.bevelAlpha: 'ADBE Bevel Alpha',
+  EffectKind.bevelEdges: 'ADBE Bevel Edges',
+  EffectKind.cornerPin: 'ADBE Corner Pin',
+  EffectKind.mirror: 'ADBE Mirror',
+  EffectKind.motionTile: 'ADBE Tile',
+  EffectKind.texturize: 'ADBE Texturize',
+};
+
+/// Those whose parameters are its under numbers of their own: After Effects
+/// has some between them that the app does not.
+const _byAeNumbers = <EffectKind, (String, List<int>)>{
+  EffectKind.bulge: ('ADBE Bulge', [1, 2, 3, 4, 5, 7]),
+  EffectKind.displacementMap: ('ADBE Displacement Map', [1, 2, 3, 4, 5, 7]),
+  EffectKind.setMatte: ('ADBE Set Matte3', [1, 2, 3, 5, 6]),
+  EffectKind.compoundBlur: ('ADBE Compound Blur', [1, 2, 4]),
 };
 
 /// [effect] as the After Effects effect nearest it, over [comp] on [paper] —
@@ -76,24 +91,19 @@ const _inAeOrder = <EffectKind, String>{
 /// - Linear Color Key cuts at Matching Tolerance × 2.55 off the key, one
 ///   channel off or all three — the app's tolerance; two channels off, AE
 ///   lets about 15 % more through.
-/// - Change Color, Change to Color, Levels, Tint and Fill are AE's own to a
-///   value a byte cannot tell (measured in After Effects 2027, 2026-12-22 —
-///   `color_change.dart`, `channel_tables.dart`, `rec601Luminance`,
-///   `fillMatrix`), and so are Color Balance and Exposure (2026-12-23,
-///   `channel_curves.dart`), Color Balance (HLS) and Invert (2026-12-23,
-///   `hls_change.dart`, `YiqPart`), Threshold, Posterize and Shift Channels
-///   (2026-12-23, `color_steps.dart`, `channel_shift.dart`), Black & White,
-///   Photo Filter and Vibrance (2026-12-23, `black_and_white.dart`,
-///   `photo_filter.dart`, `vibrance.dart`), Glow
-///   (2026-12-23, `glow.dart`) but for its two
-///   colours, which AE reads off a table, up to three of 255 off, and
-///   Leave Color and Gamma/Pedestal/Gain but for AE's own rounding to bytes
-///   (`ColorChange.leave`, `PedestalCurve`).
-/// - Hue/Saturation, Radial Blur and Camera Lens Blur take the app's
-///   values as they are: their names and ranges are AE's (I-132-Q4, their
-///   forms the app's). Their menus are AE's words in AE's order, counted
-///   from 1; a 0…255 the app holds where AE holds 0…1 is divided down. A
-///   Camera Lens Blur's map layer is not named.
+/// - Levels and Fill are AE's own to a value a byte cannot tell (measured in
+///   After Effects 2027, 2026-12-22 — `channel_tables.dart`,
+///   `fillMatrix`).
+/// - Every other of a colour's takes the app's values as they are, its names
+///   and ranges AE's and its formula the app's (I-132-Q4; card
+///   effects-made-our-own-way): what goes by how bright a colour is goes by
+///   Rec. 709 here (`luminanceOf`), what works in light by sRGB's curve
+///   (`srgbLight`), and what chooses or moves a colour, Black & White's
+///   greys, Vibrance and Color Balance (HLS) among them, in OKLab
+///   (`oklab.dart`) — a tolerance of a whole 2 where AE counts to 2. So do
+///   Radial Blur and Camera Lens Blur. Their menus are AE's words in AE's
+///   order, counted from 1; a 0…255 the app holds where AE holds 0…1 is
+///   divided down.
 AeEffect? aeEffectOf(
   LayerEffect effect, {
   required ({int frames, ProjectFrameRate rate}) comp,
@@ -105,6 +115,9 @@ AeEffect? aeEffectOf(
   if (_inAeOrder[effect.kind] case final name?) {
     return kin.inOrder(name);
   }
+  if (_byAeNumbers[effect.kind] case (final name, final numbers)) {
+    return kin.inOrder(name, numbers: numbers);
+  }
   return switch (effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
@@ -112,7 +125,7 @@ AeEffect? aeEffectOf(
     EffectKind.exposure => kin.exposure(),
     EffectKind.invert => kin.invert(),
     EffectKind.findEdges => kin.findEdges(),
-    EffectKind.bulge => kin.bulge(),
+
     EffectKind.ripple => kin.ripple(rate),
     EffectKind.waveWarp => kin.waveWarp(rate),
     EffectKind.photoFilter => kin.photoFilter(),
@@ -124,20 +137,26 @@ AeEffect? aeEffectOf(
     EffectKind.grid => kin.grid(),
     EffectKind.circle => kin.circle(),
     EffectKind.fourColorGradient => kin.fourColorGradient(),
-    EffectKind.cornerPin => kin.cornerPin(),
+
     EffectKind.magnify => kin.magnify(),
-    EffectKind.mirror => kin.mirror(),
+
     EffectKind.offset => kin.offset(),
     EffectKind.polarCoordinates => kin.polarCoordinates(),
-    EffectKind.motionTile => kin.motionTile(),
+
+    EffectKind.gradientWipe => kin.gradientWipe(),
+
+    EffectKind.matteChoker => kin.matteChoker(),
     EffectKind.simpleChoker => kin.simpleChoker(),
     EffectKind.unmult => kin.unmult(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.fastBoxBlur => kin.fastBoxBlur(),
+    EffectKind.channelBlur => kin.channelBlur(),
+    EffectKind.unsharpMask => kin.unsharpMask(),
     EffectKind.directionalBlur => kin.directionalBlur(),
     EffectKind.radialBlur => kin.radialBlur(),
     EffectKind.cameraLensBlur => kin.cameraLensBlur(),
     EffectKind.dropShadow => kin.dropShadow(),
+    EffectKind.radialShadow => kin.radialShadow(),
     EffectKind.glow => kin.glow(),
     EffectKind.colorKey => kin.linearColorKey(),
     // None that After Effects has — a mask is its layer's own there
@@ -362,13 +381,13 @@ class _AeKin {
     '0005': _number((at) => at.parameter('hueTolerance') / 50),
     '0006': _number((at) => at.parameter('lightnessTolerance') / 50),
     '0007': _number((at) => at.parameter('saturationTolerance') / 50),
-    '0008': _number((at) => at.parameter('changeSoftness') / 100),
+    '0008': _share('changeSoftness'),
     '0009': _flag('viewCorrectionMatte'),
   });
 
   AeEffect fill() => _ae('ADBE Fill', {
     '0002': _color('fillColor'),
-    '0005': _number((at) => at.parameter('fillOpacity') / 100),
+    '0005': _share('fillOpacity'),
   });
 
   AeEffect gradientRamp() => _ae('ADBE Ramp', {
@@ -378,7 +397,7 @@ class _AeKin {
     '0004': _color('rampEndColor'),
     '0005': _menu('rampShape'),
     '0006': _same('rampScatter'),
-    '0007': _number((at) => at.parameter('rampBlend') / 100),
+    '0007': _share('rampBlend'),
   });
 
   /// Its properties at 6 and 9 are the two marks of its Feather's group.
@@ -448,6 +467,16 @@ class _AeKin {
     ),
   };
 
+  /// Its two grey level softnesses are 0…1 to a script.
+  AeEffect matteChoker() => _ae('ADBE Matte Choker', {
+    for (final (at, stage) in const ['1', '2'].indexed) ...{
+      '000${3 * at + 1}': _same('geometricSoftness$stage'),
+      '000${3 * at + 2}': _same('choke$stage'),
+      '000${3 * at + 3}': _share('greyLevelSoftness$stage'),
+    },
+    '0007': _same('iterations'),
+  });
+
   AeEffect simpleChoker() =>
       _ae('ADBE Simple Choker', {'0002': _same('chokeMatte')});
 
@@ -472,21 +501,6 @@ class _AeKin {
     '0004': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
 
-  AeEffect bulge() => _ae('ADBE Bulge', {
-    '0001': _same('bulgeWidth'),
-    '0002': _same('bulgeDown'),
-    '0003': _point('bulgeCenter'),
-    '0004': _same('bulgeHeight'),
-    '0005': _same('taperRadius'),
-    '0007': _flag('pinAllEdges'),
-  });
-
-  AeEffect cornerPin() => _ae('ADBE Corner Pin', {
-    '0001': _point('pinUpperLeft'),
-    '0002': _point('pinUpperRight'),
-    '0003': _point('pinLowerLeft'),
-    '0004': _point('pinLowerRight'),
-  });
 
   AeEffect magnify() => _ae('ADBE Magnify', {
     '0010': _menu('magnifyShape'),
@@ -501,31 +515,17 @@ class _AeKin {
     ),
   });
 
-  AeEffect mirror() => _ae('ADBE Mirror', {
-    '0001': _point('mirrorCenter'),
-    '0002': _same('mirrorAngle'),
-  });
 
   AeEffect offset() => _ae('ADBE Offset', {
     '0001': _point('shiftCenterTo'),
-    '0002': _number((at) => at.parameter('offsetBlend') / 100),
+    '0002': _share('offsetBlend'),
   });
 
   AeEffect polarCoordinates() => _ae('ADBE Polar Coordinates', {
-    '0001': _number((at) => at.parameter('polarInterpolation') / 100),
+    '0001': _share('polarInterpolation'),
     '0002': _menu('polarConversion'),
   });
 
-  AeEffect motionTile() => _ae('ADBE Tile', {
-    '0001': _point('tileCenter'),
-    '0002': _same('tileWidth'),
-    '0003': _same('tileHeight'),
-    '0004': _same('tileOutputWidth'),
-    '0005': _same('tileOutputHeight'),
-    '0006': _flag('tileMirrors'),
-    '0007': _same('tilePhase'),
-    '0008': _flag('tilePhaseAcross'),
-  });
 
   /// ⛔Its speed told as none: left to After Effects' own first value it runs
   /// a turn a second, and here it stands where its phase does.
@@ -560,9 +560,32 @@ class _AeKin {
     '0004': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
 
+  AeEffect channelBlur() => _ae('ADBE Channel Blur', {
+    '0001': _same('redBlurriness'),
+    '0002': _same('greenBlurriness'),
+    '0003': _same('blueBlurriness'),
+    '0004': _same('alphaBlurriness'),
+    '0005': _repeatEdgePixels(),
+    '0006': _menu('blurDimensions'),
+  }, nearer: _edgeNearer());
+
+  AeEffect unsharpMask() => _ae('ADBE Unsharp Mask2', {
+    '0001': _same('unsharpAmount'),
+    '0002': _same('unsharpRadius'),
+    '0003': _byte('unsharpThreshold'),
+  });
+
+
+  AeEffect gradientWipe() => _ae('ADBE Gradient Wipe', {
+    '0001': _share('wipeCompletion'),
+    '0002': _share('wipeSoftness'),
+    '0005': _flag('invertGradient'),
+  });
+
+
   AeEffect findEdges() => _ae('ADBE Find Edges', {
     '0001': _flag('invertEdges'),
-    '0002': _number((at) => at.parameter('edgesBlend') / 100),
+    '0002': _share('edgesBlend'),
   });
 
   AeEffect directionalBlur() => _ae('ADBE Motion Blur', {
@@ -604,6 +627,20 @@ class _AeKin {
     '0004': _same('shadowDistance'),
     '0005': _same('shadowSoftness'),
     '0006': _flag('shadowOnly'),
+  });
+
+  /// Its opacity and its Color Influence are 0…1 to a script. The layer is
+  /// resized, so that no shadow ends with it, as none does here.
+  AeEffect radialShadow() => _ae('ADBE Radial Shadow', {
+    '0001': _color('shadowColor'),
+    '0002': _share('shadowOpacity'),
+    '0003': _point('lightSource'),
+    '0004': _same('projectionDistance'),
+    '0005': _same('shadowSoftness'),
+    '0006': _menu('shadowRender'),
+    '0007': _share('colorInfluence'),
+    '0008': _flag('shadowOnly'),
+    '0009': const AeChannel.still([1]),
   });
 
   AeEffect glow() => _ae('ADBE Glo2', {
@@ -695,17 +732,20 @@ class _AeKin {
   }
 
   /// [matchName]'s effect whose properties are the app's own, value for
-  /// value and in its order, from its first on.
-  AeEffect inOrder(String matchName) => _ae(matchName, {
-    for (final (at, spec) in effect.kind.parameters.indexed)
-      '${at + 1}'.padLeft(4, '0'): switch (spec.unit) {
-        EffectParameterUnit.choice => _menu(spec.id),
-        EffectParameterUnit.color => _color(spec.id),
-        EffectParameterUnit.flag => _flag(spec.id),
-        EffectParameterUnit.point => _point(spec.id),
-        _ => _same(spec.id),
-      },
-  });
+  /// value and in its order, from its first on or as [numbers] has them —
+  /// but the row it reads ([AeEffect.reads]).
+  AeEffect inOrder(String matchName, {List<int>? numbers}) =>
+      _ae(matchName, {
+        for (final (at, spec) in effect.kind.parameters.indexed)
+          if (spec.unit != EffectParameterUnit.layer)
+            '${numbers?[at] ?? at + 1}'.padLeft(4, '0'): switch (spec.unit) {
+              EffectParameterUnit.choice => _menu(spec.id),
+              EffectParameterUnit.color => _color(spec.id),
+              EffectParameterUnit.flag => _flag(spec.id),
+              EffectParameterUnit.point => _point(spec.id),
+              _ => _same(spec.id),
+            },
+      });
 
   /// [matchName]'s effect of [values], at its effect opacity where its kind
   /// takes one ([EffectKind.takesEffectOpacity]) — AE's Compositing Options
@@ -718,6 +758,8 @@ class _AeKin {
   }) => AeEffect(
     matchName: matchName,
     enabled: effect.enabled,
+    reads: effect.layers.values.nonNulls.firstOrNull,
+    isToldByIt: effect.kind.isToldByARow,
     opacity: effect.kind.takesEffectOpacity
         ? _same(effectOpacitySpec.id)
         : null,
@@ -735,6 +777,9 @@ class _AeKin {
       _channel((at) => [value(at)]);
 
   AeChannel _same(String id) => _number((at) => at.parameter(id));
+
+  /// Lane [id], a percent here and 0…1 to a script.
+  AeChannel _share(String id) => _number((at) => at.parameter(id) / 100);
 
   /// The speed or the phase of what runs on by itself ([EffectKind.running]):
   /// as its lane has it, for After Effects' clock runs as the app's — but

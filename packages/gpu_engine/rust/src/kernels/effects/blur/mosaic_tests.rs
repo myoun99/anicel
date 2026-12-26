@@ -45,22 +45,23 @@ fn a_pixel_two_blocks_share_is_mixed_of_both() {
     assert_eq!(put.column(41, 37..52), white(&[0, 0, 0, 0, 0, 102, 204, 204, 255, 255, 255, 255, 255, 255, 255]));
 }
 
-/// A block of its last pixel alone is that pixel's colour, whichever of its
-/// own it covers most; one of as many pixels as the paper is every pixel as
-/// it was.
+/// A sharp block is the colour of the pixel its middle lies in — of an even
+/// many the one past it —; one of as many pixels as the paper is every pixel
+/// as it was.
 #[test]
-fn a_sharp_block_is_the_last_pixel_it_touches() {
+fn a_sharp_block_is_the_pixel_its_middle_lies_in() {
     let paper = [0, 0, 100, 60];
     let shade = |x: i32, y: i32| rgba(x as u32, y as u32, 7, 255);
     let alone = Mosaic { alone: true, ..mosaic(paper, [4, 5]) };
     let put = blocked(ONE_TILE, &alone, shade).expect("laid");
-    for (at, from) in [((0, 0), (24, 11)), ((24, 11), (24, 11)), ((25, 12), (49, 23)), ((99, 59), (99, 59))] {
+    for (at, from) in [((0, 0), (12, 6)), ((24, 11), (12, 6)), ((25, 12), (37, 18)), ((99, 59), (87, 54))] {
         assert_eq!(put.at(at.0, at.1), shade(from.0, from.1), "{at:?}");
     }
-    // 33.3 a block: the first touches 33, and shares it with the second.
+    // 33.3 a block, their middles at 16.7, 50 and 83.3: the first shares 33
+    // with the second.
     let put = blocked(ONE_TILE, &Mosaic { alone: true, ..mosaic(paper, [3, 60]) }, shade).expect("laid");
-    assert_eq!([0, 32, 34, 65, 67].map(|x| put.at(x, 9)), [33, 33, 66, 66, 99].map(|x| shade(x, 9)));
-    assert_eq!(put.at(33, 9), shade(55, 9), "a third of the first, two of the second");
+    assert_eq!([0, 32, 34, 65, 67].map(|x| put.at(x, 9)), [16, 16, 50, 50, 83].map(|x| shade(x, 9)));
+    assert_eq!(put.at(33, 9), shade(39, 9), "a third of the first, two of the second");
     let every = blocked(ONE_TILE, &mosaic(paper, [100, 60]), pattern).expect("laid");
     for (x, y) in [(0, 0), (31, 17), (99, 59), (127, 127)] {
         let was = pattern(x, y);

@@ -19,6 +19,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::device::Submission;
+use crate::submits::now_micros;
 
 /// The bytes of a chunk: the words of a stroke's step over a cut of sixty
 /// rows are a small part of it.
@@ -85,6 +86,8 @@ pub(crate) struct Recording {
     /// Who is to be told once the GPU is through with what is encoded here
     /// ([`Queue::asked_of_the_open`](crate::device::Queue)).
     asks: Vec<AsksOfIt>,
+    /// When it was begun, on the submits' clock ([`now_micros`]).
+    begun: i64,
 }
 
 /// What a [`Recording`] submitted leaves to do: its chunks to ask back
@@ -97,7 +100,7 @@ pub(crate) struct Went {
 
 impl From<wgpu::CommandEncoder> for Recording {
     fn from(encoder: wgpu::CommandEncoder) -> Self {
-        Self { encoder, chunks: Vec::new(), used: 0, asks: Vec::new() }
+        Self { encoder, chunks: Vec::new(), used: 0, asks: Vec::new(), begun: now_micros() }
     }
 }
 
@@ -138,6 +141,12 @@ impl Recording {
     /// Has `ask` told of the submission this goes in.
     pub(crate) fn asked(&mut self, ask: AsksOfIt) {
         self.asks.push(ask);
+    }
+
+    /// How long ago it was begun, in microseconds, and how many are to be
+    /// told of it.
+    pub(crate) fn stands(&self) -> (i64, usize) {
+        ((now_micros() - self.begun).max(0), self.asks.len())
     }
 
     /// Its commands, to submit, and what is left to do once they are: the

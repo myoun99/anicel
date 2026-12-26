@@ -36,6 +36,10 @@
 #[cfg(test)]
 mod band_tests;
 #[cfg(test)]
+mod bevel_tests;
+#[cfg(test)]
+mod disc_tests;
+#[cfg(test)]
 mod matte_tests;
 #[cfg(test)]
 mod cut_tests;
@@ -43,6 +47,8 @@ mod cut_tests;
 mod glow_tests;
 #[cfg(test)]
 mod gradient_tests;
+#[cfg(test)]
+mod lays_tests;
 #[cfg(test)]
 mod noise_tests;
 pub(crate) mod part;
@@ -55,11 +61,15 @@ mod placed_tests;
 #[cfg(test)]
 mod polar_tests;
 #[cfg(test)]
+mod rim_tests;
+#[cfg(test)]
 mod rows_tests;
 #[cfg(test)]
 mod tiled_tests;
 #[cfg(test)]
 mod moved_tests;
+#[cfg(test)]
+mod told_tests;
 #[cfg(test)]
 mod round_tests;
 #[cfg(test)]
@@ -80,16 +90,18 @@ use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
 use crate::kernels::effects::blur::colour::{Colour, ColourPass};
-use crate::kernels::effects::{GLOW_WORDS, MATTE_WORDS};
-use crate::kernels::effects::blur::mix::{Laying, MixPass, WordsPass};
+use crate::kernels::effects::blur::lays::{Lays, LaysPass};
+use crate::kernels::effects::blur::mix::{Laying, MixPass};
 use crate::kernels::effects::blur::boxed::{BoxBlur, Boxes};
 use crate::kernels::effects::blur::extreme::{ExtremeBlur, Extremes};
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
+use crate::kernels::effects::blur::median::{Median, Medians};
 use crate::kernels::effects::blur::mosaic::{Mosaic, Mosaics};
 use crate::kernels::effects::blur::{Again, Edge, Hands, TileRect};
 use crate::kernels::shared::room;
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, LensBlur};
 use crate::kernels::effects::blur::line::{LineBlur, LinePass};
+use crate::kernels::effects::blur::told::{Told, ToldPass};
 
 /// One op of a chain, its kernel's own parameters.
 #[derive(Clone)]
@@ -100,16 +112,13 @@ pub(crate) enum Op<'a> {
     /// that said the same thing — till 2026-12-23: a law more was nine places
     /// to write.
     Colour(Colour),
-    /// fx Glow's light — what the op before it put, the bright part
-    /// blurred — laid as its words say (`effects::glow_words`) with what
-    /// the op `against` names was handed: its own effect's picture. Or fx
-    /// Drop Shadow's shadow, its picture over it.
-    Glow { glow: [u32; GLOW_WORDS], against: Against },
-    /// A picture under a matte: what the op `against` names was handed, as
-    /// opaque as what the op before put lies between two levels
-    /// (`effects::matte_words`) — fx Simple Choker's, by itself blurred, and
-    /// a feathered wipe's.
-    Matte { between: [u32; MATTE_WORDS], against: Against },
+    /// What the op before it put, laid by a law of the two with what the op
+    /// `against` names was handed: its own effect's picture ([`Lays`]).
+    Laid { lays: Lays, against: Against },
+    /// Each pixel by what the picture of `row`, another row of the cut's,
+    /// tells of it ([`Told`]) — its tiles laid, or drawn from the rows it
+    /// reads ([`MapTiles`]); none till the plan names it.
+    Told { told: Told, row: Option<MapTiles<'a>> },
     /// A run of colour keys, keyed as a row's are (`KeyChain`): every key
     /// against the alpha of what the op reads, a run longer than
     /// `KEYS_PER_RUN` in the executor's runs of it — a key right after a key
@@ -124,6 +133,8 @@ pub(crate) enum Op<'a> {
     Extremes(Extremes),
     /// fx Mosaic, its blocks counted from its paper.
     Mosaic(Mosaic),
+    /// fx Median, its square cut at its paper's edge.
+    Median(Median),
     /// fx Directional or Radial Blur's passes over `plate`, reading past it
     /// as `edge` has it.
     Line { plate: [i32; 4], edge: Edge, passes: Vec<LinePass> },
@@ -327,7 +338,8 @@ pub(crate) fn each_pixel([left, top, right, bottom]: [i32; 4], rect: TileRect, m
     }
 }
 
-/// What a lens blur's map, or the picture a mix goes by, is read from:
+/// What a lens blur's map, the row that tells of a pixel ([`Op::Told`]), or
+/// the picture a mix goes by, is read from:
 /// tiles laid over the chain's rectangle, or the steps that draw the rows
 /// the effect names — a mix's, the masks it goes by —, which the
 /// executor draws alone over that rectangle, where they show by
@@ -343,10 +355,19 @@ pub(crate) enum MapTiles<'a> {
     Drawn(&'a [Step]),
 }
 
-impl MapTiles<'_> {
+impl<'a> MapTiles<'a> {
     /// Whether it is tiles laid over the chain's rectangle already.
     fn is_laid(self) -> bool {
         matches!(self, MapTiles::Laid(_))
+    }
+
+    /// Its tiles, where they are laid; a failure where they are still to be
+    /// drawn: the executor's to draw first ([`with_drawn`]).
+    fn laid(self) -> Option<&'a Lent> {
+        match self {
+            MapTiles::Laid(tiles) => Some(tiles),
+            MapTiles::Drawn(_) => fail("a map drawn from rows is the executor's to draw first"),
+        }
     }
 }
 
@@ -354,11 +375,11 @@ impl<'a> Op<'a> {
     /// Whether it takes its pixels unrounded from the op before it and
     /// hands them on so to the op after it, where that one does too
     /// ([`Hands::Plane`]): fx Gaussian Blur, Fast Box Blur, Minimax, Mosaic,
-    /// Directional or Radial Blur and Camera Lens Blur, whose passes read
+    /// Median, Directional or Radial Blur and Camera Lens Blur, whose passes read
     /// and put through held.wgsl, a
     /// colour, whose pass does ([`ColourPass`]) — a matrix's where it meets
-    /// such an op —, a mix, a glow and a matte, which read what was put as
-    /// it lies ([`Laying`]),
+    /// such an op —, and one another row tells, a mix and every other that
+    /// lays, which read what was put as it lies ([`Laying`]),
     /// a read for a lens run apart, which keeps what it is handed for the
     /// lens and hands it on as it is, and what that lens made, where it is
     /// held so ([`Put::Made`]) — it is handed nothing.
@@ -376,11 +397,12 @@ impl<'a> Op<'a> {
                 | Op::Boxes(_)
                 | Op::Extremes(_)
                 | Op::Mosaic(_)
+                | Op::Median(_)
                 | Op::Line { .. }
                 | Op::Lens { .. }
                 | Op::Colour(_)
-                | Op::Glow { .. }
-                | Op::Matte { .. }
+                | Op::Told { .. }
+                | Op::Laid { .. }
                 | Op::Mix { .. }
                 | Op::Read { unrounded: true, .. }
                 | Op::Put(Put::Made { hands: Hands::Plane, .. })
@@ -390,18 +412,19 @@ impl<'a> Op<'a> {
     /// What it lays what the op before it put against, where it lays.
     fn against(&self) -> Option<Against> {
         match *self {
-            Op::Glow { against, .. } | Op::Matte { against, .. } | Op::Mix { against, .. } => Some(against),
+            Op::Laid { against, .. } | Op::Mix { against, .. } => Some(against),
             _ => None,
         }
     }
 
     /// The steps this op's map is drawn from, where it names a map drawn
-    /// so: a lens's, or a read's for a lens run apart — and those of the
-    /// picture a mix goes by.
+    /// so: a lens's, or a read's for a lens run apart — those of the row
+    /// that tells it, and those of the picture a mix goes by.
     pub(crate) fn map_rows(&self) -> Option<&'a [Step]> {
         match self {
             Op::Lens { map: Some(BlurMap { tiles, .. }), .. }
             | Op::Read { map: Some(BlurMap { tiles, .. }), .. }
+            | Op::Told { row: Some(tiles), .. }
             | Op::Mix { by: Some(tiles), .. } => match tiles {
                 MapTiles::Drawn(rows) => Some(rows),
                 MapTiles::Laid(_) => None,
@@ -410,8 +433,8 @@ impl<'a> Op<'a> {
         }
     }
 
-    /// Whether it reads a blur map drawn from rows of the cut — what a
-    /// blur map's own rows never do (`composite`'s `reads_drawn_maps`). The
+    /// Whether it reads a map drawn from rows of the cut — what a map's own
+    /// rows never do (`composite`'s `reads_drawn_maps`). The
     /// masks a mix goes by are no row's, and read none.
     pub(crate) fn reads_rows(&self) -> bool {
         !matches!(self, Op::Mix { .. }) && self.map_rows().is_some()
@@ -427,7 +450,9 @@ pub(crate) fn with_drawn<'b>(ops: &[Op<'b>], drawn: &'b [Option<Lent>]) -> Vec<O
             (Op::Lens { map: Some(map), .. } | Op::Read { map: Some(map), .. }, Some(tiles)) => {
                 map.tiles = MapTiles::Laid(tiles);
             }
-            (Op::Mix { by: Some(by), .. }, Some(tiles)) => *by = MapTiles::Laid(tiles),
+            (Op::Told { row: Some(by), .. } | Op::Mix { by: Some(by), .. }, Some(tiles)) => {
+                *by = MapTiles::Laid(tiles);
+            }
             _ => {}
         }
         op
@@ -455,11 +480,12 @@ pub(crate) struct Chain {
     boxes: BoxBlur,
     extremes: ExtremeBlur,
     mosaics: Mosaics,
+    medians: Medians,
     line: LineBlur,
     lens: LensBlur,
     colour: ColourPass,
-    glow: WordsPass,
-    matte: WordsPass,
+    told: ToldPass,
+    lays: LaysPass,
     mix: MixPass,
 }
 
@@ -479,22 +505,24 @@ impl Chain {
             let boxes = at_once.begins(|| BoxBlur::new(engine));
             let extremes = at_once.begins(|| ExtremeBlur::new(engine));
             let mosaics = at_once.begins(|| Mosaics::new(engine));
+            let medians = at_once.begins(|| Medians::new(engine));
             let line = at_once.begins(|| LineBlur::new(engine));
             let lens = at_once.begins(|| LensBlur::new(engine));
             let colour = at_once.begins(|| ColourPass::new(engine));
-            let glow = at_once.begins(|| WordsPass::glow(engine));
-            let matte = at_once.begins(|| WordsPass::matte(engine));
+            let told = at_once.begins(|| ToldPass::new(engine));
+            let lays = at_once.begins(|| LaysPass::new(engine));
             let mix = at_once.begins(|| MixPass::new(engine));
             Self {
                 gaussian: gaussian.made(),
                 boxes: boxes.made(),
                 extremes: extremes.made(),
                 mosaics: mosaics.made(),
+                medians: medians.made(),
                 line: line.made(),
                 lens: lens.made(),
                 colour: colour.made(),
-                glow: glow.made(),
-                matte: matte.made(),
+                told: told.made(),
+                lays: lays.made(),
                 mix: mix.made(),
             }
         })
@@ -640,15 +668,10 @@ impl Chain {
     /// What `op`, which lays, makes of the two pictures of `laying`.
     fn laid(&self, engine: &Engine, laying: Laying<'_>, op: &Op) -> Option<Lent> {
         match *op {
-            Op::Glow { ref glow, .. } => self.glow.run(engine, laying, glow),
-            Op::Matte { ref between, .. } => self.matte.run(engine, laying, between),
+            Op::Laid { ref lays, .. } => self.lays.run(engine, laying, lays),
             Op::Mix { mix, by, .. } => {
-                let by = match by {
-                    Some(MapTiles::Drawn(_)) => return fail("a map drawn from rows is the executor's to draw first"),
-                    Some(MapTiles::Laid(by)) => Some(by.buffer()),
-                    None => None,
-                };
-                self.mix.run(engine, laying, (mix, by), None)
+                let by = by.map_or(Some(None), |by| by.laid().map(Some))?;
+                self.mix.run(engine, laying, (mix, by.map(Lent::buffer)), None)
             }
             _ => fail("an op that lays nothing is not laid"),
         }
@@ -680,11 +703,18 @@ impl Chain {
                 coloured(Through { keys: None, matrix: Some(matrix) })
             }
             Op::Colour(colour) => self.colour.run(engine, (tiles, rect, hands), colour),
+            Op::Told { told, row } => {
+                let Some(row) = row else {
+                    return fail("an op another row tells is told by none");
+                };
+                self.told.run(engine, (tiles, rect, hands), told, row.laid()?.buffer())
+            }
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
             Op::Boxes(blur) => self.boxes.run(engine, (tiles, rect, hands), blur),
             Op::Extremes(blur) => self.extremes.run(engine, (tiles, rect, hands), blur),
             Op::Mosaic(mosaic) => self.mosaics.run(engine, (tiles, rect, hands), mosaic),
+            Op::Median(median) => self.medians.run(engine, (tiles, rect, hands), median),
             Op::Line { plate, edge, passes } => {
                 self.line.run(engine, (tiles, rect, hands), (*plate, *edge), passes)
             }
@@ -715,33 +745,20 @@ impl Chain {
                 as_taken => self.colour.run(engine, (made.buffer(), rect, as_taken), &UNCHANGED),
             },
             Op::Held => fail("a step under a hold is run, and the hold keeps none of its chain"),
-            Op::Glow { .. } | Op::Matte { .. } | Op::Mix { .. } => {
+            Op::Laid { .. } | Op::Mix { .. } => {
                 fail("an op that lays is the chain's to run, after what it lays")
             }
         }
     }
 }
 
-/// `map`'s tiles as `tiles` takes them, where they are laid; none where it
-/// names no map, and a failure where they are still to be drawn: the
-/// executor's to draw first ([`with_drawn`]).
+/// `map`'s tiles as `tiles` takes them, where they are laid
+/// ([`MapTiles::laid`]); none where it names no map.
 fn laid<'m, T>(map: &Option<BlurMap<MapTiles<'m>>>, tiles: impl FnOnce(&'m Lent) -> T) -> Option<Option<BlurMap<T>>> {
-    match *map {
-        None => Some(None),
-        Some(BlurMap {
-            tiles: MapTiles::Laid(laid),
-            channel,
-            focus,
-        }) => Some(Some(BlurMap {
-            tiles: tiles(laid),
-            channel,
-            focus,
-        })),
-        Some(BlurMap {
-            tiles: MapTiles::Drawn(_),
-            ..
-        }) => fail("a map drawn from rows is the executor's to draw first"),
-    }
+    let Some(BlurMap { tiles: of, channel, focus }) = *map else {
+        return Some(None);
+    };
+    Some(Some(BlurMap { tiles: tiles(of.laid()?), channel, focus }))
 }
 
 /// The colour matrix that changes no pixel (`effects::matrix_words` of the

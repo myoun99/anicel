@@ -21,14 +21,17 @@ final class LightTable {
           (of(at / _places) * wholeLight).round(),
       ]);
 
-  /// The 2.4th power, as AE's Exposure has a channel's light too
-  /// (`ExposureCurve`).
-  static final LightTable power = LightTable._(
-    (value) => value == 0 ? 0 : alikePower(value, 2.4),
-  );
-
   /// sRGB's own.
+  ///
+  /// 🚨A CHANNEL'S LIGHT IS THIS CURVE'S, whoever works in light. ↩️A photo
+  /// filter and an exposure took its 2.4th power, as After Effects was seen
+  /// to (2026-12-23): one law since 2026-12-26 (card
+  /// effects-made-our-own-way).
   static final LightTable srgb = LightTable._(srgbLight);
+
+  /// A value's cube, whose way back is its cube root: what OKLab's cones
+  /// answer a light with (`oklab.dart`).
+  static final LightTable cube = LightTable._((value) => value * value * value);
 
   static const int _places = 256;
 
@@ -45,15 +48,21 @@ final class LightTable {
         : words[at] + (((words[at + 1] - words[at]) * past + 128) >> 8);
   }
 
+  /// The last place but white's whose light is no more than [light].
+  int placeOf(int light) {
+    var at = 0;
+    for (var step = _places >> 1; step > 0; step >>= 1) {
+      at += words[at + step] <= light ? step : 0;
+    }
+    return at;
+  }
+
   /// The value [light] is shown by — white where it is all there is or more.
   int valueOf(int light) {
     if (light >= words[_places]) {
       return 65535;
     }
-    var at = 0;
-    for (var step = _places >> 1; step > 0; step >>= 1) {
-      at += words[at + step] <= light ? step : 0;
-    }
+    final at = placeOf(light);
     final gap = words[at + 1] - words[at];
     final on = (at << 8) + (((light - words[at]) << 8) + (gap >> 1)) ~/ gap;
     return on > 32768 ? on - 1 : on;
@@ -61,10 +70,15 @@ final class LightTable {
 }
 
 /// The light a channel of [value], 0…1, stands for by sRGB's own curve,
-/// straight near black.
+/// straight near black (IEC 61966-2-1).
 double srgbLight(double value) => value <= 0.04045
     ? value / 12.92
     : alikePower((value + 0.055) / 1.055, 2.4);
+
+/// What a channel shows [light], none or more, by: [srgbLight] back.
+double srgbValue(double light) => light <= 0.0031308
+    ? light * 12.92
+    : 1.055 * alikePower(light, 1 / 2.4) - 0.055;
 
 /// As much of [light] as [share] of 2^16 is — [light] below 2^26, its high
 /// bits and its low twelve apart, as they fit a word in the engine.

@@ -30,7 +30,9 @@ import '../helpers/engine_verbs.dart';
 /// over and counting nothing (2026-11-20; the same) —, nor a readout's,
 /// freed the moment its bytes are read and counting off first (2026-12-18;
 /// the same) —, nor what a step or a pass leaves behind its landing
-/// (2026-12-19; the same).
+/// (2026-12-19; the same) —, nor a surface Flutter was shown, freed at the
+/// end of the frame its screen went in and counting nothing (2026-12-26;
+/// the same).
 ///
 /// What holds nothing of a device is no engine's (`hands_bytes` — 🗣️관제
 /// 2026-11-14 05:16, the same card): its free lets go of its bytes where it
@@ -187,6 +189,20 @@ void main() {
       containsAll(leftBehindALanding),
       reason: 'LIVENESS — a free the UI calls once its step is landed',
     );
+    // 🚨AND ONE THE UI CALLS AT THE END OF A FRAME, BEHIND ALL THAT FRAME
+    // HANDED OVER, OF A THING THAT COUNTS NOTHING (card a-layered-psds-
+    // layers-are-cut-one-after-another, 2026-12-26): a surface Flutter was
+    // shown (`outOfFluttersHands`), once it reads it no more. 🔬검증/서피스,
+    // the Surface, release: a project opened of 24 layers of 4000×2500
+    // stood the UI 213 to 789 ms there, six times of seven. What of it is
+    // still to go the app counts itself (`surfacesGoing`). ⏳저장; the
+    // user's to overturn.
+    const freedAsItsFrameEnds = {'gpu_engine_surface_free'};
+    expect(
+      unwaited,
+      containsAll(freedAsItsFrameEnds),
+      reason: 'LIVENESS — a free the UI calls as a frame ends',
+    );
     expect(
       unwaited
           .difference(collected)
@@ -195,7 +211,8 @@ void main() {
           .difference(standingBehindItsBodies)
           .difference(freedBehindItsOwnPut)
           .difference(freedOnceItsBytesAreRead)
-          .difference(leftBehindALanding),
+          .difference(leftBehindALanding)
+          .difference(freedAsItsFrameEnds),
       isEmpty,
       reason: 'nothing collects these, and their thing is not gone as they '
           'return: let go of it with `let_go` (device.rs)',

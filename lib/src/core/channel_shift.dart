@@ -1,18 +1,20 @@
-/// CHANNELS TAKEN FROM OTHERS — After Effects' Shift Channels: each of a
-/// pixel's four another of its own, or how bright it is, its hue, its
-/// lightness or its saturation, or all, or none.
+/// CHANNELS TAKEN FROM OTHERS — fx Shift Channels: each of a pixel's four
+/// another of its own, or how bright it is, its hue, its lightness or its
+/// saturation, or all, or none.
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-23, 32,768 colours a case, on
-/// eleven-colour-effects-join-the-fx-list): a saturation there is how far
-/// the channels lie apart, by as much as they could at that lightness.
+/// Its hue, lightness and saturation are HSL's (CSS Color 4 §7). ↩️A
+/// saturation was how far the channels lie apart times what they could, as
+/// After Effects was seen to have it, till 2026-12-26 (card
+/// effects-made-our-own-way).
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `shift.wgsl`.
 library;
 
+import 'color_matrix.dart' show lumaOf;
 import 'double_hexcone.dart';
 import 'pixel_law.dart';
 
-/// Where a channel is taken from, in the order of After Effects' menu.
+/// Where a channel is taken from, in the order of the menu.
 enum ChannelSource {
   alpha,
   red,
@@ -59,16 +61,22 @@ final class ChannelShift {
       ChannelSource.red => from.red,
       ChannelSource.green => from.green,
       ChannelSource.blue => from.blue,
-      ChannelSource.luminance =>
-        (299 * from.red + 587 * from.green + 114 * from.blue + 500) ~/ 1000,
+      ChannelSource.luminance => lumaOf(from.red, from.green, from.blue),
       ChannelSource.hue => _roundOf(at.hue),
       ChannelSource.lightness => (at.light + 1) >> 1,
-      ChannelSource.saturation =>
-        (at.chroma * mostChroma(at.light) + 32767) ~/ 65535,
+      ChannelSource.saturation => _saturationOf(at),
       ChannelSource.fullOn => 65535,
       ChannelSource.fullOff => 0,
     };
     return (red: of(red), green: of(green), blue: of(blue), alpha: of(alpha));
+  }
+
+  /// How far the channels of what lies [at] are apart of what they could be
+  /// at that lightness — none of black and of white.
+  static int _saturationOf(Hls at) {
+    final most = mostChroma(at.light);
+    final share = most == 0 ? 0 : shareOf(at.chroma, most);
+    return share > 32768 ? share - 1 : share;
   }
 
   /// [hue] of all the way round, on the 16-bit scale: 65535 of its sixths,

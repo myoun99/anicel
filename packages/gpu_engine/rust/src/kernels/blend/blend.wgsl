@@ -470,59 +470,6 @@ fn blend_composite(mode: u32, src: vec4<u32>, dst: vec4<u32>) -> vec4<u32> {
   );
 }
 
-// A channel of the four modes that After Effects' effects blend by what there
-// is of a colour — premultiplied, out of `a_o` — where every other mode is
-// blended straight and mixed by the alphas after: an add's sum, held to all
-// there is, a difference's, a dodge's quotient, and a burn's, which is a
-// dodge's of what each lacks.
-fn blend_of_what_there_is(mode: u32, s: u32, d: u32, a_s: u32, a_d: u32, a_o: u32) -> u32 {
-  switch (mode) {
-    case BLEND_ADD: {
-      return min(s + d, a_o);
-    }
-    case BLEND_DIFFERENCE: {
-      return max(s, d) - min(s, d);
-    }
-    case BLEND_COLOR_DODGE: {
-      return min(blend_dodge(s, d), a_o);
-    }
-    default: {
-      // BLEND_COLOR_BURN. A product rounded is no more than its alpha.
-      return a_o - min(blend_dodge(a_s - s, a_d - d), a_o);
-    }
-  }
-}
-
-// src over dst as an After Effects effect lays what it makes by a Blending
-// Mode and an Opacity of its own (🔬AE 2027, 2026-12-26, every mode over
-// eight colours at every alpha, card
-// a-pattern-laid-by-a-blend-stays-within-the-drawing: to 2 of 255). Over what
-// is all there it is a row's own composite but for four that blend what there
-// is of a colour (blend_of_what_there_is): 204 at 60 % added to 201 is 255,
-// where mixed after it is 233. Over what is half clear the four that mix the
-// channels find dst laid over src's own colour, so that a grey takes the
-// source's hue.
-fn blend_by_an_effect(mode: u32, src: vec4<u32>, dst: vec4<u32>) -> vec4<u32> {
-  if (blend_is_triple(mode)) {
-    let there = blend_composite(BLEND_BEHIND, src, dst);
-    // None of either is black, and none of that is black still.
-    return vec4<u32>(blend_composite(mode, src, vec4<u32>(there.xyz, W_ONE)).xyz, there.w);
-  }
-  let a_o = blend_alpha_over(src.w, dst.w);
-  let own = (mode == BLEND_ADD) | (mode == BLEND_DIFFERENCE) | (mode == BLEND_COLOR_DODGE) | (mode == BLEND_COLOR_BURN);
-  if (!own | (a_o == 0u)) {
-    return blend_composite(mode, src, dst);
-  }
-  var made = vec3<u32>(0u);
-  for (var channel = 0; channel < 3; channel = channel + 1) {
-    let s = blend_mul(src[channel], src.w);
-    let d = blend_mul(dst[channel], dst.w);
-    let held = blend_of_what_there_is(mode, s, d, src.w, dst.w, a_o);
-    made[channel] = blend_over_alpha(held * W_ONE, a_o);
-  }
-  return vec4<u32>(made, a_o);
-}
-
 // An eraser of alpha a_s on dst: the alpha falls by it, the colour stays —
 // and a pixel left with no alpha holds no colour (blend_settled).
 fn blend_erase(a_s: u32, dst: vec4<u32>) -> vec4<u32> {
@@ -579,6 +526,23 @@ fn blend_atop(src: vec4<u32>, dst: vec4<u32>) -> vec4<u32> {
   );
 }
 
+// src laid on what there is of dst by a mode: over its colour as if that were
+// whole, and as clear as it was — blend_atop's Porter and Duff (1984) by any
+// blend, as the W3C's Compositing and Blending lays one over a whole
+// backdrop. What an effect lays by a mode of its own goes so: a line's edge
+// takes the colour and grows no thicker.
+//
+// ↩️One fitted to what After Effects lays (e2db04a62a, 2026-12-26) blended
+// four of the modes by what there is of a colour, and laid a half-clear
+// picture over the effect's own for the four that mix the channels: an
+// effect goes by the blends a row does now (effects-made-our-own-way).
+fn blend_within(mode: u32, src: vec4<u32>, dst: vec4<u32>) -> vec4<u32> {
+  if (dst.w == 0u) {
+    return vec4<u32>(0u);
+  }
+  return vec4<u32>(blend_composite(mode, src, vec4<u32>(dst.xyz, W_ONE)).xyz, dst.w);
+}
+
 // A stored pixel — straight RGBA8, red in the low byte (1a ①) — on the
 // 16-bit scale.
 fn blend_unpack8(texel: u32) -> vec4<u32> {
@@ -625,7 +589,11 @@ fn blend_pack8(pixel: vec4<u32>) -> u32 {
 // blend_mul(c·257, a·257) exactly. So a transparent pixel carries no colour
 // into its neighbours.
 fn blend_unpack8_premultiplied(texel: u32) -> vec4<u32> {
-  let pixel = blend_unpack8(texel);
+  return blend_premultiplied(blend_unpack8(texel));
+}
+
+// A straight pixel premultiplied.
+fn blend_premultiplied(pixel: vec4<u32>) -> vec4<u32> {
   return vec4<u32>(
     blend_mul(pixel.x, pixel.w),
     blend_mul(pixel.y, pixel.w),

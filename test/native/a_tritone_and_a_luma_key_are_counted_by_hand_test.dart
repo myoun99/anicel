@@ -13,9 +13,9 @@ import '../helpers/a_picture_of_four_tiles.dart';
 import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
 
-/// fx Tritone and Luma Key, laid by the engine beside After Effects 2027's
-/// own (검증 2026-12-23 and 24, on
-/// what-moves-the-pixels-joins-the-fx-list), 16 bits a channel.
+/// fx Tritone and Luma Key, laid by the engine beside what is counted by
+/// hand: how bright a colour is by Rec. 709, the straight way between two
+/// tones, and what lies in a band.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -48,34 +48,34 @@ void main() {
     return read;
   }
 
-  /// Highlights 1, 0.9, 0.3, midtones 0.5, 0.3, 0.2 and shadows 0.1, 0, 0.2
-  /// in After Effects; the nearest bytes here.
+  /// From (26, 0, 51) through (128, 77, 51) to (255, 230, 77).
   ResolvedLayerEffect tones({double blend = 0}) => fx(EffectKind.tritone, {
     'toneHighlights': 0xFFFFE64D + 0.0,
     'toneMidtones': 0xFF804D33 + 0.0,
     'toneShadows': 0xFF1A0033 + 0.0,
     'toneBlend': blend,
   });
-  // A colour, and what became of it: all of it, and 40 kept.
+  // A colour, and what became of it: all of it, and 40 kept. The first is as
+  // bright as 96.21 of 255, and so 0.7546 of the way to the midtone.
   const toned = <((int, int, int), List<double>, List<double>)>[
-    ((0, 132, 25), [89.76, 48.20, 51], [53.86, 81.72, 40.60]),
-    ((82, 25, 33), [59.86, 25.77, 51], [68.72, 25.46, 43.80]),
-    ((156, 115, 66), [122.84, 73, 51], [136.10, 89.80, 57]),
-    ((255, 197, 255), [220.95, 188.64, 69.68], [234.57, 191.99, 143.81]),
-    ((181, 189, 214), [189.46, 150.85, 63.39], [186.07, 166.11, 123.63]),
-    ((123, 0, 140), [67.68, 31.64, 51], [89.81, 18.98, 86.60]),
-    ((0, 0, 0), [25.5, 0, 51], [15.3, 0, 30.6]),
-    ((127, 127, 127), [127.1, 76.2, 51], [127.06, 96.52, 81.4]),
-    ((128, 128, 128), [128, 77.09, 51.09], [128, 97.45, 81.85]),
-    ((255, 255, 255), [255, 229.5, 76.49], [255, 239.7, 147.9]),
+    ((0, 132, 25), [102.97, 58.10, 51], [61.78, 87.66, 40.60]),
+    ((82, 25, 33), [56.16, 22.77, 51], [66.49, 23.66, 43.80]),
+    ((156, 115, 66), [122.14, 72.58, 51], [135.69, 89.55, 57]),
+    ((255, 197, 255), [213.68, 180.22, 68.54], [230.21, 186.93, 143.12]),
+    ((181, 189, 214), [189.36, 150.93, 63.56], [186.02, 166.16, 123.74]),
+    ((123, 0, 140), [55.01, 21.90, 51], [82.20, 13.14, 86.60]),
+    ((0, 0, 0), [26, 0, 51], [15.6, 0, 30.6]),
+    ((127, 127, 127), [127.60, 76.70, 51], [127.36, 96.82, 81.4]),
+    ((128, 128, 128), [128.50, 77.60, 51.10], [128.30, 97.76, 81.86]),
+    ((255, 255, 255), [255, 230, 77], [255, 240, 148.2]),
   ];
   final colours = aPictureOfFourTiles((x, y) {
     final ((r, g, b), _, _) = toned[y ~/ 16 % toned.length];
     return [r, g, b, 255 - x];
   });
 
-  test('a tritone colours by how bright a pixel is, as After Effects does, '
-      'and keeps how opaque it is', () async {
+  test('a tritone colours by how bright a pixel is, and keeps how opaque it '
+      'is', () async {
     final whole = await laid(tones(), colours);
     final kept = await laid(tones(blend: 40), colours);
     for (final (at, (_, all, some)) in toned.indexed) {
@@ -83,7 +83,7 @@ void main() {
         for (var channel = 0; channel < 3; channel += 1) {
           expect(
             out(0, at * 16)[channel],
-            closeTo(told[channel], 1.1),
+            closeTo(told[channel], 0.7),
             reason: '${toned[at].$1}: ${out(0, at * 16)}',
           );
         }
@@ -95,7 +95,7 @@ void main() {
   final ramp = aPictureOfFourTiles(
     (x, y) => [x, x, x, if (y < 128) 255 else 90],
   );
-  test('each key type leaves the greys After Effects leaves', () async {
+  test('each key type leaves the greys of its band', () async {
     const stays = <int, List<(int, int)>>{
       0: [(0, 100)],
       1: [(101, 255)],
@@ -119,7 +119,7 @@ void main() {
     }
   });
 
-  // A flat colour of a light of 122, a dark pixel and a dark line of three
+  // A flat colour of a light of 123.5, a dark pixel and a dark line of three
   // on it; under those light lines of one, two and three on nothing.
   final marks = aPictureOfFourTiles(
     (x, y) => switch ((x, y)) {
@@ -136,17 +136,22 @@ void main() {
         'lumaFeather': feather,
       });
 
-  test('its edge is thinned as After Effects thins it', () async {
+  test('its edge is thinned by as many pixels as it says', () async {
     final hard = await laid(key(), marks);
     final thin = await laid(key(thin: 2), marks);
     final thick = await laid(key(thin: -2), marks);
     for (var y = 14; y < 27; y += 1) {
       for (var x = 182; x < 195; x += 1) {
-        final far = [(x - 188).abs(), (y - 20).abs()].reduce(
-          (a, b) => a > b ? a : b,
-        );
+        final far = (x - 188) * (x - 188) + (y - 20) * (y - 20);
         expect(hard(x, y)[3], far == 0 ? 0 : 255);
-        expect(thin(x, y)[3], far <= 2 ? 0 : 255, reason: '($x, $y)');
+        // A pixel √5 away is within .764 of the radii from 2 to 3, and one
+        // √8 away within .172.
+        expect(thin(x, y)[3], switch (far) {
+          <= 4 => 0,
+          5 => 60,
+          8 => 211,
+          _ => 255,
+        }, reason: '($x, $y)');
         expect(thick(x, y)[3], 255);
       }
     }
@@ -156,41 +161,22 @@ void main() {
     expect(thick(188, 20).take(3), [0, 0, 0], reason: 'the pixel comes back');
   });
 
-  // Light from the middle on.
-  final step = aPictureOfFourTiles(
-    (x, y) => x < 128 ? [40, 40, 40, 255] : [200, 200, 200, 255],
-  );
-  // 🔬After Effects' own numbers, off the pictures it made (2026-12-24, on
-  // the-fx-list-grows-on-its-laid-floor), from the edge into what stays.
-  test('its edge is feathered as After Effects feathers it', () async {
-    for (final MapEntry(key: feather, value: left) in const {
-      1: [190.9, 255.0, 255.0],
-      2: [169.3, 230.7, 254.8, 255.0],
-      3: [158.8, 210.8, 242.8, 254.8, 255.0],
-      10: [138.8, 160.2, 181.3, 200.3, 216.2, 229.1, 239.0, 246.3, 251.1],
-      20: [133.4, 144.4, 156.5, 167.9, 178.7, 188.8, 198.4, 207.3, 215.2],
-    }.entries) {
-      final out = await laid(key(feather: feather.toDouble()), step);
-      for (final (at, much) in left.indexed) {
-        expect(
-          out(128 + at, 90)[3],
-          closeTo(much, 1.4),
-          reason: 'feathered by $feather, $at in',
-        );
-        expect(out(127 - at, 90)[3], closeTo(255 - much, 1.4));
-      }
-    }
-    final soft = await laid(key(feather: 5), marks);
-    // Up to the line's middle: past it After Effects' layer ends.
+  // Counted by hand off a sigma of 2, the weights 13086 · 11548 · 7937 ·
+  // 4249 · 1771 · 575 · 145 of 65536 (every_softness_is_one_test): the
+  // middle of the dark line of three is without 13086 + 2 · 11548 of them,
+  // the dark pixel without 13086 of 13086, and a light line of one keeps
+  // 13086.
+  test('feathered, a thin line fades by what it is of the feather', () async {
+    final soft = await laid(key(feather: 6), marks);
     const across = [
-      255, 255, 255, 255, 250.4, 238.8, 217.8, 191.4, 164.4, 144, 136.3, //
+      255, 255, 255, 254.4, 252.2, 245.3, 229.3, 200.7, 162.7, 128.3, 114.2, //
     ];
     for (final (at, left) in across.indexed) {
       expect(soft(240 + at, 60)[3], closeTo(left, 1), reason: '${240 + at}');
     }
     for (final (x, y, left) in [
-      (188, 20, 248), (186, 20, 250), (188, 16, 253), (20, 220, 41), //
-      (40, 220, 80), (41, 220, 80), (60, 220, 111), (61, 220, 119), //
+      (188, 20, 244.8), (186, 20, 248.8), (188, 16, 253.6), (20, 220, 50.9), //
+      (40, 220, 95.9), (41, 220, 95.9), (60, 220, 126.7), (61, 220, 140.8), //
     ]) {
       expect(soft(x, y)[3], closeTo(left, 1), reason: '($x, $y)');
     }

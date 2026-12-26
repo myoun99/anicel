@@ -1,7 +1,6 @@
 // The picture laid over and over, smaller — fx Motion Tile —: a wall of
 // tiles, the paper's own picture in each, and a pixel the mean of what it
-// covers of them, premultiplied (🔬AE 2027, 2026-12-24, card
-// what-moves-the-pixels-joins-the-fx-list: exact on ten walls but at noise).
+// covers of them, premultiplied.
 //
 // The wall is told as it lies in the picture's own pixels, unfolded: tile
 // after tile of the paper's, the first — where the tile's middle was put —
@@ -115,7 +114,7 @@ fn tiled_at(at: vec2<i32>) -> vec4<u32> {
       }
       let along = tiled_in(next.x, select(size.y, size.x, rows)).x;
       let there = select(vec2<i32>(own.x, along), vec2<i32>(along, own.x), rows);
-      line += round_read(paper.xy + there) * u32(next.y);
+      line += held_seen(paper.xy + there) * u32(next.y);
       all += u32(next.y);
     }
     sum += ((line + all / 2u) / all) * u32(tap.y);

@@ -920,6 +920,26 @@ impl Queue {
         }
     }
 
+    /// How long what the bodies handed over unwaited left encoded has been
+    /// open, in microseconds since the first of it — none where nothing is.
+    pub(crate) fn left_open(&self) -> Option<i64> {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        open.as_ref().map(|open| open.recording.stands().0)
+    }
+
+    /// [`Self::left_open`] in a line, where anything is, with what keeps it
+    /// or would send it: who said that more of it comes ([`Engine::together`]),
+    /// the bodies behind, and how many wait to be told of it.
+    fn left_open_told(&self) -> String {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(Open { recording, by }) = &*open else {
+            return String::new();
+        };
+        let ((micros, asks), said) = (recording.stands(), self.thread.said_as_one.load(Ordering::Acquire));
+        let (behind, file, line) = (self.thread.bodies_behind.load(Ordering::Acquire), by.file(), by.line());
+        format!("left open +{micros} {file}:{line} as-one={said} behind={behind} asked={asks}\n")
+    }
+
     /// ⚠️A write of the queue's runs at the head of the next submit, ahead
     /// of all it holds: what the bodies before it left encoded goes first
     /// ([`Self::flush_open`]) — and no body holds an encoder of theirs as
@@ -1159,10 +1179,6 @@ thread_local! {
     /// ([`Encoding`]): a write of the queue's made now would run ahead of
     /// what the bodies before encoded on it ([`Queue::write_buffer`]).
     static SHARED_HELD: Cell<u32> = const { Cell::new(0) };
-    /// How many callers are handing over, body after body, what goes to the
-    /// GPU in one submit ([`Engine::together`]) — said in turn, on the
-    /// engine's thread.
-    static TOGETHER: Cell<u32> = const { Cell::new(0) };
 }
 
 /// That no encoding on this thread holds parts a submit made now would run
@@ -1637,6 +1653,7 @@ impl Engine {
         let (caller, refused) = (std::thread::current().id(), self.posted_refused.clone());
         let counted = POSTED_HERE.with(Arc::clone);
         let (queue, behind, handed) = (self.queue.clone(), self.thread.bodies_behind.clone(), !self.thread.is_here());
+        let said = self.thread.said_as_one.clone();
         if handed {
             behind.fetch_add(1, Ordering::AcqRel);
         }
@@ -1659,7 +1676,7 @@ impl Engine {
             // ([`Self::together`]), and none holding an encoder here — a
             // body this one is a part of: what they left encoded goes now
             // ([`Encoding`]).
-            if behind.load(Ordering::Acquire) == 0 && TOGETHER.get() == 0 && HOLDING.with(Cell::get) == 0 {
+            if behind.load(Ordering::Acquire) == 0 && said.load(Ordering::Acquire) == 0 && HOLDING.with(Cell::get) == 0 {
                 queue.flush_open();
             }
         });
@@ -1682,13 +1699,11 @@ impl Engine {
     /// rows, 4,854 steps: each submit's finish and submit took 0.6 to
     /// 0.7 ms of the 5.0 a step has the engine's thread.
     pub(crate) fn together(&self, begins: bool) {
-        let queue = self.queue.clone();
+        let (queue, said) = (self.queue.clone(), self.thread.said_as_one.clone());
         self.posted(move || {
-            let left = match begins {
-                true => TOGETHER.get() + 1,
-                false => TOGETHER.get().saturating_sub(1),
-            };
-            TOGETHER.set(left);
+            let before = said.load(Ordering::Acquire);
+            let left = if begins { before + 1 } else { before.saturating_sub(1) };
+            said.store(left, Ordering::Release);
             if left == 0 {
                 queue.flush_open();
             }
@@ -2137,7 +2152,7 @@ impl Engine {
         };
         let (asker, refused) = (std::thread::current().id(), self.posted_refused.clone());
         let (polls, device, tells) = (self.polls.clone(), self.device.clone(), self.tells.clone());
-        let queue = self.queue.clone();
+        let (queue, said) = (self.queue.clone(), self.thread.said_as_one.clone());
         self.thread.posts(move || {
             // 🚨WHAT A BODY REFUSED IS TOLD BEHIND THE POLL, AS A WAIT TELLS
             // A REFUSAL (board flaky-tests, 브러시/렌더링 2026-12-09): on a
@@ -2153,7 +2168,7 @@ impl Engine {
                 let _ = polled.set((asked.elapsed(), Instant::now()));
                 told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit, refused);
             });
-            let ask = match together && TOGETHER.get() > 0 {
+            let ask = match together && said.load(Ordering::Acquire) > 0 {
                 true => queue.asked_of_the_open(ask),
                 false => Some(ask),
             };
@@ -2831,7 +2846,8 @@ fn used(rest: wgpu::Limits) -> wgpu::Limits {
     wgpu::Limits {
         max_bind_groups: 1,
         max_uniform_buffers_per_shader_stage: 2,
-        max_uniform_buffer_binding_size: 88,
+        // compound.wgsl's levels: every API gives 16384 and more.
+        max_uniform_buffer_binding_size: 192,
         max_storage_textures_per_shader_stage: 1,
         max_sampled_textures_per_shader_stage: 1,
         max_samplers_per_shader_stage: 1,
@@ -3207,6 +3223,18 @@ pub(crate) struct EngineThread {
     /// where none is, the one ending submits what they left encoded
     /// ([`Queue::flush_open`]).
     bodies_behind: Arc<AtomicUsize>,
+    /// How many callers are handing over, body after body, what goes to the
+    /// GPU in one submit ([`Engine::together`]) — said in turn, by bodies.
+    ///
+    /// 🚨THE ENGINE'S, WHICHEVER OF ITS THREADS HAS THE TURN: what outlives
+    /// a body is kept by none of them. ↩️Till 2026-12-26 each thread kept
+    /// its own (card the-playhead-stands-still-in-a-fast-scrub-and-takes-
+    /// the-ruler-no-more, 브러시/렌더링): a body between the two words that
+    /// left its turn ([`Self::stands_aside`]), or had it back there, and the
+    /// end was counted on another thread than the beginning. That one's
+    /// count stood above none for good — nothing left encoded went from it
+    /// again, and who asked to be told was asked of what never went.
+    said_as_one: Arc<AtomicUsize>,
 }
 
 /// The turns at an [`EngineThread`]'s jobs — as many as the threads it was
@@ -3465,6 +3493,7 @@ impl EngineThread {
             refusals: Refusals::default(),
             beside: Vec::new(),
             bodies_behind: Arc::default(),
+            said_as_one: Arc::default(),
         };
         for _ in 0..count {
             if let Err(error) = started.works(Turn::Held) {
@@ -4407,10 +4436,12 @@ pub unsafe extern "C" fn gpu_engine_noted(
     engine.refusals.taken().map_or(0, |error| copy_out(&error, buffer, capacity))
 }
 
-/// Copies what `engine` submitted that the GPU has not said it finished,
-/// and the newest it has ([`Submits::told`]), into `buffer` (UTF-8) and
-/// returns its full length. Asks nothing of the engine's thread or the
-/// device: what the app writes down as a device goes (H63).
+/// Copies what `engine` has encoded and not submitted
+/// ([`Queue::left_open_told`]), then what it submitted that the GPU has not
+/// said it finished, and the newest it has ([`Submits::told`]), into
+/// `buffer` (UTF-8) and returns its full length. Asks nothing of the
+/// engine's thread or the device: what the app writes down as a device goes
+/// (H63).
 ///
 /// # Safety
 /// `engine` is live and `buffer` holds `capacity` bytes.
@@ -4422,7 +4453,23 @@ pub unsafe extern "C" fn gpu_engine_unfinished(
 ) -> usize {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    copy_out(&engine.queue.submits.told(), buffer, capacity)
+    copy_out(&(engine.queue.left_open_told() + &engine.queue.submits.told()), buffer, capacity)
+}
+
+/// How long what `engine` has encoded has stood unsubmitted, in
+/// microseconds ([`Queue::left_open`]) — 0 where nothing is. Asks nothing of
+/// the engine's thread or the device: a step's bodies are through within
+/// milliseconds, and what stands longer is seen by none
+/// (`lib/src/ui/stand_watch.dart` writes it down; card the-playhead-stands-
+/// still-in-a-fast-scrub-and-takes-the-ruler-no-more, 🗣️관제 2026-12-26).
+///
+/// # Safety
+/// `engine` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_left_open(engine: *const Engine) -> i64 {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    engine.queue.left_open().unwrap_or(0)
 }
 
 /// How many submits `engine` made that the GPU has not said it finished
@@ -7275,7 +7322,7 @@ mod tests {
         assert_eq!(
             last_error(),
             "the adapter gives the kernels too little: \
-             max_uniform_buffer_binding_size 80 of 88, \
+             max_uniform_buffer_binding_size 80 of 192, \
              max_compute_invocations_per_workgroup 128 of 256, \
              max_compute_workgroup_size_x 128 of 256",
         );
@@ -7291,7 +7338,7 @@ mod tests {
             ("max_uniform_buffers_per_shader_stage", 2, |most, n| {
                 most.max_uniform_buffers_per_shader_stage = n;
             }),
-            ("max_uniform_buffer_binding_size", 88, |most, n| {
+            ("max_uniform_buffer_binding_size", 192, |most, n| {
                 most.max_uniform_buffer_binding_size = n.into();
             }),
             ("max_storage_textures_per_shader_stage", 1, |most, n| {

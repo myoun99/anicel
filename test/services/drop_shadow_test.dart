@@ -11,20 +11,20 @@ void main() {
   DropShadow of(Map<String, double> lanes) =>
       DropShadow.of(fx(EffectKind.dropShadow, lanes));
 
+  /// In 1024ths of a pixel, to the right and down.
   (int, int) falls(double direction, double distance) {
     final shadow = of({
       'shadowDirection': direction,
       'shadowDistance': distance,
     });
-    return (shadow.right, shadow.down);
+    return (shadow.cast.right, shadow.cast.down);
   }
 
   test('as it is added: black at half, 5 pixels down to the right, as hard '
       'as it falls', () {
     final shadow = of(const {});
-    expect(shadow.colour, 0);
-    expect(shadow.share, 32768);
-    expect((shadow.right, shadow.down), (3, 3));
+    // 3.5355 pixels each way.
+    expect(shadow.cast.words, [0, 32768, 3620, 3620, 0]);
     expect(shadow.reach, 0);
     expect(shadow.isAlone, isFalse);
   });
@@ -35,44 +35,30 @@ void main() {
       'shadowOpacity': 100,
       'shadowOnly': 1,
     });
-    expect(shadow.colour, 0x996633);
-    expect(shadow.share, 65535);
+    expect(shadow.cast.colour, 0x996633);
+    expect(shadow.cast.share, 65535);
     expect(shadow.isAlone, isTrue);
   });
 
   test('it falls up at 0 and clockwise, any turns round', () {
     expect(
       [for (final way in [0.0, 90.0, 180.0, 270.0]) falls(way, 10)],
-      [(0, -10), (10, 0), (0, 10), (-10, 0)],
+      [(0, -10240), (10240, 0), (0, 10240), (-10240, 0)],
     );
-    expect([falls(-90, 10), falls(450, 10)], [(-10, 0), (10, 0)]);
+    expect([falls(-90, 10), falls(450, 10)], [(-10240, 0), (10240, 0)]);
   });
 
-  // 🔬After Effects 2027, 2026-12-23.
-  test('it falls whole pixels, what is past the last left out, as After '
-      'Effects\' does', () {
-    expect([falls(90, 10.25), falls(90, 10.5)], [(10, 0), (10, 0)]);
+  test('it falls as far as it is told, between two pixels too', () {
+    expect([falls(90, 10.25), falls(90, 0.5)], [(10496, 0), (512, 0)]);
+    // 14.1421 each way; half of 20, and 17.3205.
+    expect(falls(135, 20), (14482, 14482));
+    expect(falls(30, 20), (10240, -17736));
+  });
+
+  test('it reaches as far as it is soft', () {
     expect(
-      [falls(135, 5), falls(135, 10), falls(135, 20)],
-      [(3, 3), (7, 7), (14, 14)],
+      [for (final by in [0.0, 2.5, 35.0]) of({'shadowSoftness': by}).reach],
+      [0, 2.5, 35],
     );
-    expect(falls(30, 20), (9, -17));
-  });
-
-  // Boxes reaching 0.369, 1.845 and 6.4575 either side of a pixel. The
-  // second's variance is (2·1 + 2·0.845·4) / 4.69, and three of it 5.6034.
-  test('its Gaussian is as wide as After Effects\' three boxes', () {
-    for (final (softness, sigma) in [
-      (0.0, 0.0),
-      (2.0, 1.12868),
-      (10.0, 2.36715),
-      (35.0, 6.99312),
-    ]) {
-      expect(
-        of({'shadowSoftness': softness}).reach / 3,
-        closeTo(sigma, 1e-4),
-        reason: 'at $softness',
-      );
-    }
   });
 }

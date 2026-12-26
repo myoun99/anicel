@@ -9,25 +9,16 @@
 const ROUND_PARTS: i32 = 1024;
 const ROUND_PART_BITS: u32 = 10u;
 
-// The picture's pixel at `at`, premultiplied on the 16-bit scale — nothing
-// past the tiles handed in, which hold all there is of it.
-fn round_read(at: vec2<i32>) -> vec4<u32> {
-  if (held_tile_word(at.x, at.y) < 0) {
-    return vec4<u32>(0u);
-  }
-  return held_read(at.x, at.y);
-}
-
-// And the one `there` as it is seen from `at`, whose pixel the law makes: on
-// the paper the paper's edge stands in for what lies past it — After Effects'
-// layer ends there, and holds —; past it the picture is as it lies. The paper
-// is the law's first four words.
+// The pixel `there` as it is seen from `at`, whose pixel the law makes: on
+// the paper the paper's edge stands in for what lies past it, so that a
+// colour that fills it ends in no edge; past it the picture is as it lies.
+// The paper is the law's first four words.
 fn round_seen(there: vec2<i32>, at: vec2<i32>) -> vec4<u32> {
   if (on_the_paper(0u, at)) {
     let paper = vec4<i32>(colour_words[0]);
-    return round_read(clamp(there, paper.xy, paper.zw - 1));
+    return held_seen(clamp(there, paper.xy, paper.zw - 1));
   }
-  return round_read(there);
+  return held_seen(there);
 }
 
 // What lies between four pixels, `a` and `b` over `c` and `d`: `part` of the
@@ -53,12 +44,12 @@ fn round_far(there: vec2<i32>, past: u32) -> vec4<u32> {
     let paper = vec4<i32>(colour_words[0]);
     let size = paper.zw - paper.xy;
     let own = (there - paper.xy) % size;
-    return round_read(paper.xy + own + select(vec2<i32>(0), size, own < vec2<i32>(0)));
+    return held_seen(paper.xy + own + select(vec2<i32>(0), size, own < vec2<i32>(0)));
   }
   // Set aside, not left by a branch: a law's loops ask it tap after tap, and
   // way.wgsl's `way_reads` has what an Adreno made of one.
   let gone = (past == ROUND_PAPER) & !on_the_paper(0u, there);
-  return select(round_read(there), vec4<u32>(0u), gone);
+  return select(held_seen(there), vec4<u32>(0u), gone);
 }
 
 // The picture at `place`, ROUND_PARTS to the pixel, a pixel lying at its top

@@ -25,10 +25,10 @@ mod tests;
 
 use std::ops::RangeInclusive;
 
-use super::{Encoded, GROUP, encode, fits, flat, pipeline, plane, whole, words_buffer};
+use super::{Encoded, GROUP, fits, flat, pipeline, plane, whole, words_buffer};
 use crate::device::Engine;
 use crate::fail;
-use crate::kernels::shared::{WIDE_WGSL, q};
+use crate::kernels::shared::{WIDE_WGSL, encode, q};
 
 /// The most radius an iris takes — the app's `irisRowsAtMost`, 2 · 8192 +
 /// 1 rows: so a row's line stays within 2^14 pixels of a corner, and its

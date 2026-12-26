@@ -22,11 +22,11 @@ void main() {
     expect(ColorSteps.threshold(0.5).words, [0, 32768]);
     expect(ColorSteps.threshold(0).words, [0, 1]);
     expect(ColorSteps.threshold(1).words, [0, 65535]);
-    // Red is as bright as 19595 of 65535, green as 38469, blue as 7471.
+    // Red is as bright as 13933 of 65535, green as 46871, blue as 4732.
     for (final (colour, bright) in [
-      ([65535, 0, 0], 19595),
-      ([0, 65535, 0], 38469),
-      ([0, 0, 65535], 7471),
+      ([65535, 0, 0], 13933),
+      ([0, 65535, 0], 46871),
+      ([0, 0, 65535], 4732),
     ]) {
       ColorSteps at(int level) => ColorSteps.threshold(level / 65535);
       expect(through(at(bright - 1), colour), white, reason: '$colour');
@@ -35,16 +35,16 @@ void main() {
   });
 
   test('a posterize puts each channel on the step its share falls in, one '
-      'where two meet as After Effects does', () {
+      'where two meet on the upper', () {
     expect(ColorSteps.posterize(7).words, [1, 7]);
     expect([
       for (final levels in [1, 300]) ColorSteps.posterize(levels).words[1],
     ], [2, 255]);
     final three = ColorSteps.posterize(3);
-    expect(through(three, [21844, 21845, 43690]), [0, 32768, 32768]);
-    expect(through(three, [43700, 65535, 0]), [65535, 65535, 0]);
+    expect(through(three, [21844, 21845, 43689]), [0, 32768, 32768]);
+    expect(through(three, [43690, 65535, 0]), [65535, 65535, 0]);
     expect(
-      through(ColorSteps.posterize(2), [32766, 32767, 20000]),
+      through(ColorSteps.posterize(2), [32767, 32768, 20000]),
       [0, 65535, 0],
     );
   });

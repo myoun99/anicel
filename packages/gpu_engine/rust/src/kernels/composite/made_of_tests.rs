@@ -308,7 +308,7 @@ fn a_tile_made_again_of_what_it_was_made_of_keeps_its_slot() {
 // anew, not of what lies there now.
 #[test]
 fn a_tile_whose_maker_is_let_go_is_weighed_beside_the_pictures_that_hold_it() {
-    let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
+    let (pool, at) = stored(&[1, 2, 3, 4, 5, 6, 7].map(tile));
     let (one, other) = (Frame::of([at[0], at[1]], at[2]), Frame::of([at[0], at[1]], at[3]));
     let pictures = Pictures::sized(SLOTS).expect("a pool");
     let (first, second) = (one.kept(&pool, &pictures, true), other.kept(&pool, &pictures, true));
@@ -324,7 +324,7 @@ fn a_tile_whose_maker_is_let_go_is_weighed_beside_the_pictures_that_hold_it() {
     assert_eq!((held(&pictures), pictures.unowned_bytes()), (0, 0), "nobody holds a tile: none is anybody's");
     // The slots let go last are handed out first: a frame of other tiles
     // takes them.
-    let stranger = Frame::of([at[3], at[2]], at[0]).kept(&pool, &pictures, true);
+    let stranger = Frame::of([at[4], at[5]], at[6]).kept(&pool, &pictures, true);
     let back = one.kept(&pool, &pictures, true);
     assert!(kept_bytes(&back) == one.whole(&pool), "made of what it names, not of what took its slots");
     assert_eq!(stranger.bytes(), 4 * TILE_BYTES, "the paper anew, and its three");
@@ -340,7 +340,7 @@ fn told(frame: &Frame, pool: &Pool, tile: (i32, i32), extent: [i32; 4]) -> Optio
 // A telling names all a tile's pixels come of: every word of a step laid on
 // the tile, the stored tile a row reads there, the part of a solid and of
 // the picture's extent on it, the pool its tiles are stored in — and its
-// place where a row is laid on it.
+// place where a row laid on it reads by it.
 #[test]
 fn a_telling_differs_by_every_word_a_tile_s_pixels_come_of() {
     let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
@@ -469,8 +469,8 @@ fn a_telling_differs_by_every_word_a_tile_s_pixels_come_of() {
 }
 
 // And by nothing else: a row or a solid that lies elsewhere, the paper's
-// rectangle and the picture's extent past the tile, and — under the paper
-// alone — where the tile lies.
+// rectangle and the picture's extent past the tile, and where the tile lies
+// — under the paper alone, or under rows moved by whole pixels.
 #[test]
 fn a_telling_is_the_same_whatever_lies_off_the_tile() {
     let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
@@ -494,6 +494,19 @@ fn a_telling_is_the_same_whatever_lies_off_the_tile() {
     let paper = told(&frame(), &pool, (3, 0), PAGE).expect("told");
     assert_eq!(told(&frame(), &pool, (1, 1), PAGE), Some(paper.clone()), "the paper alone, wherever it lies");
     assert_ne!(told(&frame(), &pool, (3, 1), [0, 0, 500, 250]), Some(paper), "but for the extent's part on it");
+    let poured = |by: (i32, i32)| {
+        poured(at[0]).with(|frame| {
+            if let Step::Row { map, .. } = &mut frame.steps[1] {
+                *map = ResampleMap::moved(by.0, by.1);
+            }
+        })
+    };
+    for by in [(0, 0), (5, 9), (-130, 40)] {
+        let frame = poured(by);
+        let here = told(&frame, &pool, (1, 1), PAGE).expect("told");
+        assert_eq!(told(&frame, &pool, (2, 1), PAGE), Some(here.clone()), "a fill moved by {by:?}, wherever it lies");
+        assert_eq!(told(&frame, &pool, (1, 0), PAGE) == Some(here), by.1 <= 0, "but where it ends ({by:?})");
+    }
 }
 
 // A tile is told by nothing where its plan cannot name all it is made of:
@@ -573,6 +586,49 @@ fn a_picture_holds_the_paper_once_for_every_tile_it_is() {
     assert_eq!(pictures.unowned_bytes(), 0, "let go of once, held seven times: its maker's");
     drop(kept);
     assert_eq!((held(&pictures), pictures.unowned_bytes()), (0, 0));
+}
+
+/// The paper, and stored tile `at` on every tile of the page and one round
+/// it but above it: a cel poured with one colour, whose tiles are one slot.
+fn poured(at: TileAt) -> Frame {
+    let pour = TileSet { x0: -1, y0: 0, columns: 6, rows: 3, tiles: vec![Some(at); 18].into() };
+    Frame::of([at, at], at).with(|frame| {
+        frame.sets[0] = pour;
+        frame.steps.truncate(2);
+    })
+}
+
+// A cel poured with one colour is one slot, and so is the frame's picture of
+// it: made once for the eight it lies on, a tile a pen wrote on alone made
+// beside it. One posed by part of a pixel reads by where each tile lies, and
+// each is made. What is shown is what every tile made shows, either way.
+#[test]
+fn a_picture_holds_a_poured_cel_once_for_every_tile_it_is() {
+    let (pool, at) = stored(&[tile(1), tile(2)]);
+    let written = |frame: Frame| {
+        frame.with(|frame| {
+            let mut tiles = frame.sets[0].tiles.to_vec();
+            tiles[6 + 2] = Some(at[1]);
+            frame.sets[0].tiles = tiles.into();
+        })
+    };
+    for (frame, made) in [(poured(at[0]), 1), (written(poured(at[0])), 2)] {
+        let pictures = Pictures::sized(SLOTS).expect("a pool");
+        let kept = frame.kept(&pool, &pictures, true);
+        assert_eq!((held(&pictures), kept.bytes()), (made, made * TILE_BYTES));
+        assert!(kept_bytes(&kept) == frame.whole(&pool), "what every tile made shows");
+    }
+    let aside = ResampleMap::new([1.0, 0.0, 0.25, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], 1.0, ResampleMode::Blend, 4 * TILE, 2 * TILE);
+    let aside = aside.expect("a pose that lands");
+    let posed = poured(at[0]).with(|frame| {
+        if let Step::Row { map, .. } = &mut frame.steps[1] {
+            *map = aside;
+        }
+    });
+    let pictures = Pictures::sized(SLOTS).expect("a pool");
+    let kept = posed.kept(&pool, &pictures, true);
+    assert_eq!(held(&pictures), 8, "each read by where it lies");
+    assert!(kept_bytes(&kept) == posed.whole(&pool), "what every tile made shows");
 }
 
 /// The page's tiles: where a test's chain runs, unless it says otherwise.

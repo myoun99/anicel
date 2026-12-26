@@ -330,6 +330,9 @@ external int engineUnfinished(
   int capacity,
 );
 
+@Native<Int64 Function(Pointer<Engine>)>(symbol: 'gpu_engine_left_open')
+external int engineLeftOpen(Pointer<Engine> engine);
+
 @Native<Uint64 Function(Pointer<Engine>)>(symbol: 'gpu_engine_submits_behind')
 external int engineSubmitsBehind(Pointer<Engine> engine);
 
@@ -1240,26 +1243,42 @@ external int planChainColour(
   int count,
 );
 
-@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>, Uint32)>(
-  symbol: 'gpu_engine_plan_chain_glow',
-)
-external int planChainGlow(
+@Native<
+  Int32 Function(
+    Pointer<Planned>,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Uint32,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_plan_chain_lays')
+external int planChainLays(
   Pointer<Planned> plan,
   int chain,
-  Pointer<Uint32> glow,
+  int law,
+  Pointer<Uint32> words,
+  int count,
   int back,
 );
 
 @Native<
-  Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Uint32, Uint32)
->(symbol: 'gpu_engine_plan_chain_matte')
-external int planChainMatte(
+  Int32 Function(
+    Pointer<Planned>,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Uint32,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_plan_chain_told')
+external int planChainTold(
   Pointer<Planned> plan,
   int chain,
-  int low,
-  int high,
-  int cuts,
-  int back,
+  int law,
+  Pointer<Uint32> words,
+  int count,
+  int row,
 );
 
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Int32)>(
@@ -1382,7 +1401,6 @@ external int heldBytes();
     Uint32,
     Pointer<Double>,
     Pointer<Uint32>,
-    Double,
     Pointer<Int32>,
     Uint32,
     Pointer<Int32>,
@@ -1393,7 +1411,6 @@ external int planChainGaussian(
   int chain,
   Pointer<Double> sigmas,
   Pointer<Uint32> reaches,
-  double less,
   Pointer<Int32> picture,
   int edge,
   Pointer<Int32> puts,
@@ -1456,6 +1473,17 @@ external int planChainMosaic(
   Pointer<Int32> paper,
   Pointer<Uint32> blocks,
   int alone,
+);
+
+@Native<
+  Int32 Function(Pointer<Planned>, Uint32, Pointer<Int32>, Uint32, Uint32)
+>(symbol: 'gpu_engine_plan_chain_median')
+external int planChainMedian(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Int32> paper,
+  int reach,
+  int withAlpha,
 );
 
 @Native<

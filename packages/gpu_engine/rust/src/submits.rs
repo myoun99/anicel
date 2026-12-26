@@ -145,7 +145,7 @@ impl Submits {
 }
 
 /// Now, in microseconds since 1970 on the system's clock.
-fn now_micros() -> i64 {
+pub(crate) fn now_micros() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| i64::try_from(since.as_micros()).unwrap_or(i64::MAX))

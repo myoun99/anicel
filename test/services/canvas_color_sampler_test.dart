@@ -545,8 +545,8 @@ void main() {
       );
     });
 
-    test('a matte read by how bright it is weighs its colours as After '
-        'Effects does, as the screen\'s does', () {
+    test('a matte read by how bright it is weighs its colours by Rec. 709, '
+        'as the screen\'s does', () {
       final shape = surfaceWithPixels({
         (1, 1): [0xFF, 0x00, 0x00, 0xFF],
         (2, 2): [0x00, 0xFF, 0x00, 0xFF],
@@ -558,7 +558,7 @@ void main() {
       final black = surfaceWithPixels({
         for (var at = 1; at < 4; at += 1) (at, at): [0x00, 0x00, 0x00, 0xFF],
       });
-      for (final (at, light) in const [(1, 76), (2, 150), (3, 29)]) {
+      for (final (at, light) in const [(1, 54), (2, 182), (3, 18)]) {
         final picked = sampleCompositeColor(
           cut: cut([
             layer('under'),
@@ -683,10 +683,11 @@ void main() {
       overTheCut: overTheCut,
     );
 
+    // Two and a half of eight down it, and three and a half.
     test('of its row\'s own paper, before its pose, and as far down as the '
-        'pixel begins', () {
+        'pixel\'s middle', () {
       final row = layer('a').copyWith(effects: [worn]);
-      expect(pick(cut([row]), CanvasPoint(x: 2.9, y: 2.9)), 0xFF404040);
+      expect(pick(cut([row]), CanvasPoint(x: 2.9, y: 2.9)), 0xFF505050);
       final twice = row.copyWith(
         transformTrack: TransformTrack.empty().copyWith(
           scale: PropertyTrack<CanvasPoint>.empty().withKey(
@@ -697,7 +698,7 @@ void main() {
       );
       expect(
         pick(cut([twice]), CanvasPoint(x: 2, y: 2)),
-        0xFF606060,
+        0xFF707070,
         reason: 'the row\'s own (3, 3) shows there',
       );
     });
@@ -711,10 +712,10 @@ void main() {
         effects: [worn],
       );
       final under = cut([layer('a'), adjustment]);
-      expect(pick(under, CanvasPoint(x: 2, y: 2)), 0xFF404040);
-      expect(pick(under, CanvasPoint(x: 6, y: 6)), 0xFFBFBFBF);
+      expect(pick(under, CanvasPoint(x: 2, y: 2)), 0xFF505050);
+      expect(pick(under, CanvasPoint(x: 6, y: 6)), 0xFFCFCFCF);
       final bare = cut([layer('a')]);
-      expect(pick(bare, CanvasPoint(x: 6, y: 6), [ramp]), 0xFFBFBFBF);
+      expect(pick(bare, CanvasPoint(x: 6, y: 6), [ramp]), 0xFFCFCFCF);
     });
   });
 

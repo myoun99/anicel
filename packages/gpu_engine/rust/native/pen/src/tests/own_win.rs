@@ -4,9 +4,11 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use super::own_kept::{CINTIQ_S, KeptIn};
 use super::own_reports::{CINTIQ, EVERY, Hand, ROUNDED, draws, report};
+use crate::own_kept::Make;
 use crate::own_reports::{Counts, Missing, Told};
-use crate::own_win::{counts, hear, laid, turn};
+use crate::own_win::{counts, hear, hears, laid, turn};
 use crate::points::{Driven, Placed, Point};
 use crate::qa_pen_points_reports;
 
@@ -72,6 +74,10 @@ fn nothing_is_heard_nor_laid_till_it_is_turned_on() {
 #[test]
 fn a_pen_s_points_are_where_its_tablet_said_once_its_form_is_found() {
     let _alone = alone();
+    let here = KeptIn::new("win");
+    // Another had its number before it, as one pulled out has.
+    hears(vec![(TABLET, Make { product: 1, ..CINTIQ_S })]);
+    hears(vec![(TABLET, CINTIQ_S), (TABLET + 1, Make { product: 0, ..CINTIQ_S })]);
     // What was heard before it was turned off is no part of it. ↩️It was: with
     // the test beneath run ahead of this one, on a busy machine, a pen was
     // heard to rest as long as reports wait, and its pressure was found wrong.
@@ -124,6 +130,43 @@ fn a_pen_s_points_are_where_its_tablet_said_once_its_form_is_found() {
     // Turned off, all of it is let go of.
     turn(false);
     assert_eq!(counts(), (0, Counts::default()));
+    // But what was found is there for the next run, whose first stroke goes by
+    // it: of this tablet's reports alone.
+    let since = Instant::now();
+    while !here.file.exists() {
+        assert!(since.elapsed() < Duration::from_secs(60), "it is kept");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for (tablet, by_reports) in [(CINTIQ_S, 1), (Make { version: 1, ..CINTIQ_S }, 0)] {
+        turn(true);
+        hears(vec![(TABLET, tablet)]);
+        plays(&draws(1, 90), 0);
+        assert_eq!((counts().1.by_reports, counts().1.looks), (by_reports, 0), "{tablet:?}");
+        turn(false);
+    }
+}
+
+// Whoever reads the pen's workings has no other word of a look in vain.
+#[test]
+fn a_look_that_found_nothing_is_told_with_what_it_did_not_find() {
+    let _alone = alone();
+    turn(true);
+    // A pen that stands over the glass says of no number which it is.
+    let mut hands = vec![draws(1, 90)[0]; 450];
+    plays(&hands, 0);
+    let since = Instant::now();
+    while counts().1.missing.is_none() {
+        assert!(since.elapsed() < Duration::from_secs(600), "the look is told");
+        std::thread::sleep(Duration::from_millis(5));
+        let from = hands.len();
+        hands.push(hands[0]);
+        plays(&hands, from);
+    }
+    let mut told = [0; 11];
+    // SAFETY: as many as there is room for.
+    unsafe { qa_pen_points_reports(told.as_mut_ptr(), told.len()) };
+    assert_eq!((told[3], told[4], told[6]), (1, Missing::Across as u64, 0));
+    turn(false);
 }
 
 #[test]

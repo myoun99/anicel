@@ -1,8 +1,8 @@
-/// The chart After Effects drew its effects over, 256 square: noise and ramps
-/// in its first quarter, single pixels and two lines on a flat colour beside
-/// it, and under them shapes on nothing — a disc, a half-clear box, lines —
-/// and two colours as opaque as they lie far across.
-List<int> theAeChart(int x, int y) {
+/// A chart 256 square: noise and ramps in its first quarter, single pixels
+/// and two lines on a flat colour beside it, and under them shapes on nothing
+/// — a disc, a half-clear box, lines — and two colours as opaque as they lie
+/// far across.
+List<int> everyKindOfPixel(int x, int y) {
   int noise(int of) {
     var h = (y * 256 + x) * 3 + of + 1;
     h = (h ^ (h >> 15)) * 0x2c1b3c6d & 0xffffffff;

@@ -2,10 +2,12 @@
 //! Blinds and Iris Wipe — on a real GPU, by what wipe.wgsl's head says is
 //! hidden.
 
+use super::matte_tests::a_level_whole;
 use super::tests::{chained, held, pixels, tiles};
 use super::{Against, Colour, Op};
+use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{MATTE_WORDS, WIPE_NAMED, WIPE_WORDS, matte_words, wipe_words};
+use crate::kernels::effects::{WIPE_NAMED, WIPE_WORDS, matte_words, wipe_words};
 
 const LINE: u32 = 0;
 const SECTOR: u32 = 1;
@@ -153,13 +155,14 @@ fn a_sector_hides_what_lies_past_both_its_edges_or_either() {
     assert_eq!(shares, [191, 64]);
 }
 
-/// Stripes begin a 16th of a pixel past the middle of the pixel at their
-/// place, and go on both ways alike — finer than a pixel too.
+/// Stripes begin at their place, and go on both ways alike — finer than a
+/// pixel too.
 #[test]
 fn stripes_hide_so_much_of_every_so_much() {
-    let left = Named::stripes([64.0, 9.0], [1.0, 0.0], 5.0, 2.0).left();
-    // Hidden from 64.0625 to 66.0625, a pixel's own middle at its number.
-    let row = [143, 0, 112, 255, 255];
+    let left = Named::stripes([64.25, 9.0], [1.0, 0.0], 5.0, 2.0).left();
+    // Hidden from 64.25 to 66.25: a quarter of pixel 64 is left, and three of
+    // 66.
+    let row = [64, 0, 191, 255, 255];
     for x in -128..256 {
         assert_eq!(left(x, 11), row[(x - 64_i32).rem_euclid(5) as usize], "{x}");
     }
@@ -208,12 +211,12 @@ fn past_the_paper_a_pixel_goes_as_its_edge_does() {
 /// wipe leaves of the picture: what a blur between the two softens.
 #[test]
 fn what_is_left_alone_cuts_the_picture_as_the_wipe_does() {
-    let cuts: [u32; MATTE_WORDS] = matte_words([0, 255, 1]).expect("a matte");
+    let cuts = matte_words([1]).expect("a matte");
     let line = || Named::line([30.25, 60.0], [0.6, 0.8]);
     let alone = Named { alone: true, ..line() };
     let matte = held(&chained(tiles(ink), &[alone.op()]).expect("chain"));
     let shown = line().left();
-    let ops = [alone.op(), Op::Matte { between: cuts, against: Against::Back(1) }];
+    let ops = [alone.op(), Op::Laid { lays: Lays::Matte(cuts), against: Against::Back(1) }];
     let cut = held(&chained(tiles(ink), &ops).expect("chain"));
     let whole = held(&chained(tiles(ink), &[line().op()]).expect("chain"));
     for (at, (x, y)) in pixels().enumerate().filter(|(_, (_, y))| y % 16 == 3) {
@@ -223,13 +226,13 @@ fn what_is_left_alone_cuts_the_picture_as_the_wipe_does() {
 }
 
 /// A share of a pixel is rounded to the nearest of its 65535, not down: seen
-/// between two levels next to each other.
+/// 255 times as large.
 #[test]
 fn a_share_is_rounded_to_the_nearest() {
     let between = |wipe: Named, low: u32| {
-        let levels = matte_words([low, low + 1, 0]).expect("a matte");
         let alone = Named { alone: true, ..wipe };
-        let ops = [alone.op(), Op::Matte { between: levels, against: Against::Back(1) }];
+        let [fifteen, whole] = a_level_whole(low);
+        let ops = [alone.op(), fifteen, whole];
         held(&chained(tiles(|_, _| rgba(255, 255, 255, 255)), &ops).expect("chain"))[60 * 384 + 50 + 128] >> 24
     };
     // A quarter past one edge and nine sixteenths past the other: 9215.9.

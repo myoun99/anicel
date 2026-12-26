@@ -3,13 +3,14 @@
 //! against a CPU copy of it (`kernels/mod.rs` has why). What it is made of
 //! is, here, what a cast puts: an alpha known at every pixel.
 
-use super::tests::{chained, held, pixels, tiles};
+use super::tests::{AS_IT_IS, chained, held, pixels, tiles};
 use super::{Against, Colour, Op};
+use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{CHANGE_WORDS, MATTE_WORDS, cast_words, matte_words};
+use crate::kernels::effects::{cast_words, matrix_words, matte_words};
 
 const WHOLE: u32 = 65535;
-const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
+
 const ALPHAS: [u32; 4] = [255, 0, 128, 40];
 
 /// Ink of every colour in four alphas, one of them none: its colour lies
@@ -18,71 +19,77 @@ fn ink(x: i32, y: i32) -> u32 {
     rgba((x & 255) as u32, (y & 255) as u32, 77, ALPHAS[(x * 3 + y).rem_euclid(4) as usize])
 }
 
+/// What a cast here is of: red, green and blue all told apart.
+const CASTS: u32 = 200 | 90 << 8 | 30 << 16;
+
 /// Casts `right` of what it reads, `share` of its alpha.
 fn cast(share: u32, right: i32) -> Op<'static> {
-    Op::Colour(Colour::Cast(cast_words([0xffffff, share, right as u32, 0]).expect("a cast")))
+    Op::Colour(Colour::Cast(cast_words([CASTS, share, (right * 1024) as u32, 0, 0]).expect("a cast")))
 }
 
-fn matte(low: u32, high: u32, cuts: u32) -> Op<'static> {
-    Op::Matte { between: matte_words([low, high, cuts]).expect("two levels"), against: Against::Back(1) }
+fn matte(cuts: u32) -> Op<'static> {
+    Op::Laid { lays: Lays::Matte(matte_words([cuts]).expect("a matte")), against: Against::Back(1) }
 }
 
-fn choke(low: u32, high: u32) -> Op<'static> {
-    matte(low, high, 0)
+const STANDS: u32 = 0;
+const CUTS: u32 = 1;
+
+/// Every pixel as opaque as it lies between the levels `low` and the next,
+/// of 255: what an op put past a byte, to be seen. 15 times over and 17.
+pub(super) fn a_level_whole(low: u32) -> [Op<'static>; 2] {
+    let more = |times: f64, less: f64| {
+        let mut values = [0.0; 20];
+        (values[0], values[6], values[12]) = (1.0, 1.0, 1.0);
+        (values[18], values[19]) = (times, -less);
+        Op::Colour(Colour::Matrix(matrix_words(&values).expect("held")))
+    };
+    [more(15.0, f64::from(15 * low)), more(17.0, 0.0)]
 }
 
-/// Clear at the lower level and under it, opaque at the higher and over it,
-/// as far along between; the colour the pixel's own.
+/// As opaque as what was put; the colour the pixel's own.
 #[test]
-fn a_matte_is_as_opaque_as_its_blur_lies_between_two_levels() {
-    // 40 of 128 is 79.7 of 255; 108 of 210, 131.1; 20 of 210, 24.3.
-    for (low, high, wants) in [
-        (0, 255, [255, 0, 128, 40]),
-        (0, 128, [255, 0, 255, 80]),
-        (20, 230, [255, 0, 131, 24]),
-        (40, 128, [255, 0, 255, 0]),
-        (127, 128, [255, 0, 255, 0]),
-        // Half the way is 32767.5 of 65535: to the nearest, half up.
-        (127, 129, [255, 0, 128, 0]),
-    ] {
-        let of_tiles = held(&chained(tiles(ink), &[cast(WHOLE, 0), choke(low, high)]).expect("chain"));
-        let ops = [AS_IT_IS, cast(WHOLE, 0), choke(low, high)];
+fn a_matte_is_as_opaque_as_what_was_put() {
+    // Half of 128 is 64, and of 40 20.
+    for (share, wants) in [(WHOLE, [255, 0, 128, 40]), (32768, [128, 0, 64, 20])] {
+        let of_tiles = held(&chained(tiles(ink), &[cast(share, 0), matte(STANDS)]).expect("chain"));
+        let ops = [AS_IT_IS, cast(share, 0), matte(STANDS)];
         let of_a_plane = held(&chained(tiles(ink), &ops).expect("chain"));
         for (at, (x, y)) in pixels().enumerate() {
             let alpha = wants[(x * 3 + y).rem_euclid(4) as usize];
             let want = if alpha == 0 { 0 } else { ink(x, y) & 0xffffff | alpha << 24 };
-            assert_eq!((of_tiles[at], of_a_plane[at]), (want, want), "({x}, {y}) between {low} and {high}");
+            assert_eq!((of_tiles[at], of_a_plane[at]), (want, want), "({x}, {y}) of {share}");
         }
     }
 }
 
-/// Past what is drawn the matte is black, whatever colour lies under a
-/// clear pixel; and it is the blurred picture's alone: what the pixel shows
-/// of itself says nothing.
+/// Past what is drawn the matte has the colour that falls there, whatever
+/// lies under a clear pixel; and how much shows is what was put alone: what
+/// the pixel shows of itself says nothing.
 #[test]
-fn a_matte_past_what_is_drawn_is_black() {
-    let ops = [cast(WHOLE, 1), choke(0, 255)];
+fn a_matte_past_what_is_drawn_has_the_colour_that_falls_there() {
+    let ops = [cast(WHOLE, 1), matte(STANDS)];
     let out = held(&chained(tiles(ink), &ops).expect("chain"));
-    let mut black = 0;
+    let mut fallen = 0;
     for (at, (x, y)) in pixels().enumerate() {
         // What falls here is the pixel's to the left; none does past the grid.
         let alpha = if x == -128 { 0 } else { ALPHAS[((x - 1) * 3 + y).rem_euclid(4) as usize] };
         let shows = ink(x, y) >> 24 > 0;
-        let colour = if shows { ink(x, y) & 0xffffff } else { 0 };
+        let colour = if shows { ink(x, y) & 0xffffff } else { CASTS };
         let want = if alpha == 0 { 0 } else { colour | alpha << 24 };
         assert_eq!(out[at], want, "({x}, {y})");
-        black += usize::from(!shows && alpha > 0);
+        fallen += usize::from(!shows && alpha > 0);
     }
-    assert!(black > 384 * 256 / 5, "⛔premise: {black} clear pixels it falls on");
+    assert!(fallen > 384 * 256 / 5, "⛔premise: {fallen} clear pixels it falls on");
 }
 
-/// It reads the blur unrounded (I-226-Q1 「fx 사이 16bit 이상」): 64 of the
-/// 257 steps between one level and the next is a quarter of the way.
+/// It reads what was put unrounded (I-226-Q1 「fx 사이 16bit 이상」): 64 of
+/// the 257 steps between one level and the next is a quarter of the way.
 #[test]
-fn a_matte_reads_its_blur_unrounded() {
+fn a_matte_reads_what_was_put_unrounded() {
     let white = |_: i32, _: i32| rgba(255, 255, 255, 255);
     for (step, alpha) in [(0, 0), (64, 64), (193, 191), (257, 255)] {
-        let ops = [cast(127 * 257 + step, 0), choke(127, 128)];
+        let [fifteen, whole] = a_level_whole(127);
+        let ops = [cast(127 * 257 + step, 0), matte(STANDS), fifteen, whole];
         let out = held(&chained(tiles(white), &ops).expect("chain"));
         let want = if alpha == 0 { 0 } else { rgba(255, 255, 255, alpha) };
         assert!(out.iter().all(|&pixel| pixel == want), "{step} steps: {:08x}, not {want:08x}", out[0]);
@@ -93,7 +100,7 @@ fn a_matte_reads_its_blur_unrounded() {
 /// falls beside the pixel there, and nothing where the pixel shows nothing.
 #[test]
 fn a_matte_that_cuts_leaves_that_much_of_the_pixel() {
-    let ops = [cast(WHOLE, 1), matte(0, 255, 1)];
+    let ops = [cast(WHOLE, 1), matte(CUTS)];
     let out = held(&chained(tiles(ink), &ops).expect("chain"));
     for (at, (x, y)) in pixels().enumerate() {
         let cut = if x == -128 { 0 } else { ALPHAS[((x - 1) * 3 + y).rem_euclid(4) as usize] };
@@ -106,10 +113,6 @@ fn a_matte_that_cuts_leaves_that_much_of_the_pixel() {
 }
 
 #[test]
-fn a_matte_of_no_level_over_another_is_refused() {
-    let held: [u32; MATTE_WORDS] = [254, 255, 1];
-    assert_eq!(matte_words(held), Some(held));
-    for words in [[0, 0, 0], [9, 8, 0], [3, 256, 0], [3, 4, 2]] {
-        assert!(matte_words(words).is_none(), "{words:?}");
-    }
+fn a_matte_that_neither_stands_nor_cuts_is_refused() {
+    assert_eq!([STANDS, CUTS, 2].map(|cuts| matte_words([cuts])), [Some([STANDS]), Some([CUTS]), None]);
 }

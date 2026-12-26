@@ -171,8 +171,9 @@ base class GpuRefused extends StateError {
   bool get ofTheJobItself => !ofAGoneDevice && !ofAFreedHandle;
 
   /// Whether it was refused as more than a page of this device's tiles
-  /// takes at once — a chain run over too many, a row that reads too many
-  /// (rust/src/kernels/composite/mod.rs) —, read as [ofAGoneDevice] is:
+  /// takes at once — a chain run over too many, or over many times as many
+  /// where it is run in parts, a row that reads too many
+  /// (rust/src/kernels/composite/) —, read as [ofAGoneDevice] is:
   /// asked again, the same job is refused again, whatever memory is free.
   bool get ofMoreThanAPage => message.contains(_aPageHolds);
 }
@@ -725,7 +726,11 @@ class GpuEngine {
 
   GpuDeviceWent? _wentAsClosed;
 
-  /// What this engine submitted that the GPU has not said it finished, the
+  /// What this engine has encoded and not submitted, where anything is
+  /// ([leftOpen]) — `left open +MICROS FILE:LINE as-one=N behind=N asked=N`:
+  /// since when, how many say more of it comes ([inOneSubmit]), the bodies
+  /// behind it, and how many wait to be told of it — then what it submitted
+  /// that the GPU has not said it finished, the
   /// oldest first, after the newest eight it has — a line each:
   /// `submit #N at MICROS FILE:LINE dispatches=N groups=N STATE`, STATE
   /// `unfinished`, or `heard=+MICROS done` — how long after it was made
@@ -737,6 +742,12 @@ class GpuEngine {
     16384,
     (buffer, capacity) => rust.engineUnfinished(_engine, buffer, capacity),
   );
+
+  /// How long what this engine encoded has stood unsubmitted — none where
+  /// nothing does: a step's is sent within milliseconds, and nothing is
+  /// seen of what stands. Asks nothing of the engine's thread or the device.
+  Duration get leftOpen =>
+      Duration(microseconds: _closed ? 0 : rust.engineLeftOpen(_engine));
 
   /// How many submits of this engine the GPU has not said it finished — as
   /// of the device's last poll (rust/src/submits.rs, `Submits::behind`).
@@ -940,14 +951,15 @@ class GpuEngine {
   /// in-a-fast-scrub-and-takes-the-ruler-no-more): 🔬검증/서피스, three of some
   /// forty fresh openings scrubbed on the Surface, the whole canvas stood till
   /// a press on something else, a frame's done 100 s in the engine's hands
-  /// with nothing of it at the GPU. ⚠️That this does it is read off the code
-  /// and not seen: the engine keeps the count of who says so on the one of
-  /// its threads that hears it (device.rs `TOGETHER`), and another has its
-  /// turn once a body between the beginning and the end waits. The end is
-  /// counted there, the beginning stands where it was, and nothing encoded
-  /// on that thread is sent from then on, nor told that is waited for.
-  /// ↪️On again once the engine keeps the count with its turn, and more than
-  /// forty openings scrubbed so on the Surface have not stood once.
+  /// with nothing of it at the GPU. The engine kept the count of who says so
+  /// on the one of its threads that heard it, and another has its turn once a
+  /// body between the beginning and the end waits: the beginning stood where
+  /// it was, and nothing encoded on that thread was sent from then on.
+  /// 🔬Seen: with that count set to 0 in an app that stood the canvas
+  /// followed the ruler twelve times of twelve, and with 1 none of twelve.
+  /// ↪️The engine keeps it with its turn now (device.rs, `said_as_one`): on
+  /// again once more than forty openings scrubbed so on the Surface have not
+  /// stood once.
   static bool saysAsOne = false;
 
   void _allHanded() {
@@ -1317,7 +1329,9 @@ class GpuSurface implements _OfAnEngine {
     );
   });
 
-  /// Frees the surface; Flutter must no longer show it.
+  /// Frees the surface; Flutter must no longer show it. It goes as the
+  /// engine's thread comes to it, behind what was asked of the engine
+  /// before, this isolate waiting for none of it.
   void free() => rust.surfaceFree(_given.letGo());
 }
 
@@ -3440,23 +3454,24 @@ enum GpuColourLaw {
   /// clear pixel shows as they make it.
   tables,
 
-  /// How bright it is past a threshold (`bright.wgsl`), what fx Glow
-  /// blurs: 3 words.
+  /// How brightly it shines past a threshold (`bright.wgsl`), what fx Glow
+  /// blurs: 3 words, then the 257 of its light (`linear.wgsl`).
   bright,
 
   /// A colour that goes from one to another across the picture
-  /// (`gradient.wgsl`): the 9 words `effects::gradient_words` names it by.
+  /// (`gradient.wgsl`): the 10 words `effects::gradient_words` names it by.
   gradient,
 
   /// Grain (`noise.wgsl`): 3 words.
   noise,
 
-  /// What the picture casts, what fx Drop Shadow blurs: its colour,
-  /// R|G<<8|B<<16, how opaque it is there, of 65535 of the picture, and how
-  /// many whole pixels to the right and down it falls.
+  /// What the picture casts, what a shadow blurs: its colour, R|G<<8|B<<16,
+  /// how opaque it is there, of 65535 of the picture, how far to the right
+  /// and down it falls, 1024 to the pixel, and how much of its own colour a
+  /// pixel gives the light that goes through it, of 4096.
   cast,
 
-  /// Every colour moved or turned over in HLS (`hls.wgsl`): 5 words.
+  /// Every colour turned over in HLS (`hls.wgsl`): 2 words.
   hls,
 
   /// A colour cut to black and white or to steps (`steps.wgsl`): 2 words.
@@ -3466,15 +3481,16 @@ enum GpuColourLaw {
   /// left, top, right and bottom, as [tables]'.
   shift,
 
-  /// A colour made a grey by what colour it is (`greys.wgsl`): 7 words.
+  /// A colour made a grey by what colour it is (`greys.wgsl`): 14 words,
+  /// then OKLab's 514 (`oklab.wgsl`).
   greys,
 
-  /// A colour seen through a coloured glass (`glass.wgsl`): 10 words, then
+  /// A colour seen through a coloured glass (`glass.wgsl`): 4 words, then
   /// the 257 of its light (`linear.wgsl`).
   glass,
 
   /// A colour made stronger where it is weak (`vibrance.wgsl`): 2 words,
-  /// then the 257 of its light.
+  /// then OKLab's 514.
   vibrance,
 
   /// A pixel taken from the four beside it (`blur/sharpen.wgsl`): 1 word.
@@ -3490,7 +3506,7 @@ enum GpuColourLaw {
   emboss,
 
   /// Each pixel read from another place round a centre, by how far it lies
-  /// from it, or along a line (`blur/moved.wgsl`): 18 words, then the 4227
+  /// from it, or along a line (`blur/moved.wgsl`): 18 words, then the 4098
   /// of its table.
   moved,
 
@@ -3506,15 +3522,17 @@ enum GpuColourLaw {
   unmult,
 
   /// A pattern of one colour laid over a pixel by where on its paper it lies
-  /// (`pattern.wgsl`): 17 words.
+  /// (`pattern.wgsl`): 17 words, then the 65 of each of its two tables.
   pattern,
 
   /// Four colours of four places across the picture
-  /// (`four_colours.wgsl`): 16 words.
+  /// (`four_colours.wgsl`): 12 words, then the 514 of OKLab's table and
+  /// where each of the four lies there, three apiece.
   four,
 
   /// The whole picture laid elsewhere by one map (`blur/placed.wgsl`): 18
-  /// words, then the map's nine doubles, each its low word first.
+  /// words, then the map's nine doubles, each its low word first, and the 65
+  /// of a lens's table (`soft.wgsl`).
   placed,
 
   /// It laid over and over, smaller (`blur/tiled.wgsl`): 19 words.
@@ -3527,6 +3545,70 @@ enum GpuColourLaw {
   /// It laid a row at a time (`blur/rows.wgsl`): 9 words, then six for each
   /// of the two runs of each row.
   rows,
+
+  /// The most or the least of it within so far of each pixel
+  /// (`blur/disc.wgsl`): whether the most is wanted, then two words for each
+  /// pixel within that, 128 of them the most.
+  disc,
+
+  /// The paper's rim lit as four slopes (`rim.wgsl`): 11 words.
+  rim,
+}
+
+/// A law by which an effect chain lays what an op put with what an op before
+/// it was handed ([GpuPlan.chainLays]), each by the words its kernel's file
+/// tells of.
+///
+/// ⚠️In the engine's order (rust/src/kernels/effects/blur/lays.rs,
+/// `Lays::named`): the number it is named by is the place here.
+enum GpuLaysLaw {
+  /// fx Glow's light and the picture it comes of (`blur/glow.wgsl`): 14
+  /// words, then OKLab's 514 (`oklab.wgsl`).
+  glow,
+
+  /// The picture as opaque as what was put, or, where its word is 1, that
+  /// much of as opaque as it is (`blur/matte.wgsl`): 1 word.
+  matte,
+
+  /// The picture carried on away from what was put, it blurred, so many
+  /// times what the two are apart — the whole of that and its 65535ths —,
+  /// less a threshold on the 16-bit scale (`blur/apart.wgsl`): 3 words.
+  apart,
+
+  /// Of the picture's colours those of what was put that the first names, a
+  /// bit each from red's, and nothing past a rectangle's left, top, right
+  /// and bottom (`blur/taken.wgsl`): 5 words.
+  taken,
+
+  /// The picture over what was put, as fx Drop Shadow's lies over its shadow
+  /// (`blur/over.wgsl`): no word.
+  over,
+
+  /// The picture lit by how what was put, it blurred, rises towards a light
+  /// (`blur/bevel.wgsl`): 6 words.
+  bevel,
+}
+
+/// A law by which another row's picture tells an effect chain what each pixel
+/// is ([GpuPlan.chainTold]), each by the words its kernel's file tells of.
+///
+/// ⚠️In the engine's order (rust/src/kernels/effects/blur/told.rs,
+/// `Told::named`): the number it is named by is the place here.
+enum GpuToldLaw {
+  /// It read from as far off as the row says (`blur/displaced.wgsl`): 9
+  /// words.
+  displaced,
+
+  /// It as opaque as the row's number lies between two levels
+  /// (`blur/matted.wgsl`): 10 words.
+  matted,
+
+  /// It lit as a surface as high as the row is bright
+  /// (`blur/textured.wgsl`): 7 words, then its light's 257.
+  textured,
+
+  /// It blurred as far as the row is bright (`blur/compound.rs`): 6 words.
+  blurred,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C
@@ -3546,7 +3628,7 @@ abstract final class GpuBlend {
   static const int plus = 30;
 
   /// No blend at all, what lands by itself: a glow's light without its
-  /// picture laid onto it ([GpuPlan.chainGlow]).
+  /// picture laid onto it ([GpuLaysLaw.glow]).
   static const int alone = 32;
 }
 
@@ -3877,34 +3959,45 @@ class GpuPlan implements _OfAnEngine, Finalizable {
     ),
   );
 
-  /// Adds to effect chain [chain] fx Glow's light, which the op before it
-  /// put, laid with what the op [back] before this one was handed, as
-  /// [glow] says — its ten words (`glow.wgsl`) —, or fx Drop Shadow's
-  /// shadow so.
-  void chainGlow(int chain, List<int> glow, {required int back}) {
-    if (glow.length != 10) {
-      throw ArgumentError('a glow of ${glow.length} words, not 10');
-    }
-    _checked(
-      using(
-        (arena) =>
-            rust.planChainGlow(_plan, chain, _words(arena, glow), back),
-      ),
-    );
-  }
-
-  /// Adds to effect chain [chain] a picture under a matte: what the op
-  /// [back] before this one was handed, as opaque as what the op before put
-  /// lies between [low], where it is clear, and [high], where it is opaque,
-  /// of 255 — or, where it [cuts], that much of as opaque as it is.
-  void chainMatte(
-    int chain, {
+  /// Adds to effect chain [chain] what the op before it put, laid by a [law]
+  /// of its [words] with what the op [back] before this one was handed. The
+  /// engine says so where they are not the law's ([GpuLaysLaw]).
+  void chainLays(
+    int chain,
+    GpuLaysLaw law,
+    List<int> words, {
     required int back,
-    int low = 0,
-    int high = 255,
-    bool cuts = false,
   }) => _checked(
-    rust.planChainMatte(_plan, chain, low, high, cuts ? 1 : 0, back),
+    using(
+      (arena) => rust.planChainLays(
+        _plan,
+        chain,
+        law.index,
+        _words(arena, words),
+        words.length,
+        back,
+      ),
+    ),
+  );
+
+  /// Adds to effect chain [chain] what [row], a map drawn from a row of the
+  /// cut ([mapDrawn]), tells of each pixel by [law], which reads [words].
+  void chainTold(
+    int chain,
+    GpuToldLaw law,
+    List<int> words, {
+    required int row,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainTold(
+        _plan,
+        chain,
+        law.index,
+        _words(arena, words),
+        words.length,
+        row,
+      ),
+    ),
   );
 
   /// Adds to effect chain [chain] its mix: what the op before put laid
@@ -4002,15 +4095,13 @@ class GpuPlan implements _OfAnEngine, Finalizable {
       _checked(rust.planChainStepHeld(_plan, chain));
 
   /// Adds to effect chain [chain] fx Gaussian Blur, the Gaussian itself a
-  /// way a pass, [across] and [down] — each let down by [less] of its
-  /// middle's height, nothing under it —: reading [picture] — past it as
-  /// its [edge] has it — and putting [puts], nothing outside it; both
-  /// inside the chain's tiles.
+  /// way a pass, [across] and [down]: reading [picture] — past it as its
+  /// [edge] has it — and putting [puts], nothing outside it; both inside
+  /// the chain's tiles.
   void chainGaussian(
     int chain, {
     required GpuGaussianWay across,
     required GpuGaussianWay down,
-    double less = 0,
     required (int, int, int, int) picture,
     GpuEdge edge = GpuEdge.black,
     required (int, int, int, int) puts,
@@ -4024,7 +4115,6 @@ class GpuPlan implements _OfAnEngine, Finalizable {
         chain,
         _doubles(arena, [across.sigma, down.sigma]),
         reaches,
-        less,
         _rect(arena, picture),
         edge.id,
         _rect(arena, puts),
@@ -4089,7 +4179,7 @@ class GpuPlan implements _OfAnEngine, Finalizable {
 
   /// Adds to effect chain [chain] fx Mosaic: [blocks] across [paper] and
   /// down it, on past it as they go, each the mean of its pixels or, where
-  /// it is [sharp], the last pixel it touches.
+  /// it is [sharp], the pixel its middle lies in.
   void chainMosaic(
     int chain,
     (int, int, int, int) paper, {
@@ -4105,6 +4195,26 @@ class GpuPlan implements _OfAnEngine, Finalizable {
           ..[0] = blocks.$1
           ..[1] = blocks.$2,
         sharp ? 1 : 0,
+      ),
+    ),
+  );
+
+  /// Adds to effect chain [chain] fx Median: each colour the middle one of
+  /// the square [reach] pixels either way, 1 to 255 — one on [paper]
+  /// counting none past it —, and the alpha too where it runs [onAlpha].
+  void chainMedian(
+    int chain,
+    (int, int, int, int) paper, {
+    required int reach,
+    required bool onAlpha,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainMedian(
+        _plan,
+        chain,
+        _rect(arena, paper),
+        reach,
+        onAlpha ? 1 : 0,
       ),
     ),
   );

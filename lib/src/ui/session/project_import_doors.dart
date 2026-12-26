@@ -852,6 +852,7 @@ class ProjectImportDoors {
     );
     final cutId = gate.cutId;
     final duration = gate.stillDuration(lengthFrames: lengthFrames);
+    final store = _renderCaches.brushFrameStore;
     final expansion = await readPsdExpansion(
       bytes: bytes,
       displayName: gate.displayName,
@@ -861,6 +862,7 @@ class ProjectImportDoors {
       newCut: gate.targetCut == null,
       fit: fit,
       mint: gate.mint,
+      onShown: (shown) => store.layAhead(shown.surface, cel: shown.cel),
     );
     if (expansion == null || expansion.layers.isEmpty) {
       return null;
@@ -882,7 +884,7 @@ class ProjectImportDoors {
     if (bakedCut != null) {
       for (final cel in expansion.cels) {
         landImportedCel(
-          _renderCaches.brushFrameStore,
+          store,
           _project.brushFrameKeyForCut(bakedCut, cel.layerId, cel.frameId),
           cel.surface,
         );
