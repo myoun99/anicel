@@ -752,9 +752,9 @@ bool runHasEnded(File ticket) {
 /// So the child is started with this folder as its temp ([environment]) —
 /// everything it and its children make lands inside — and the tool empties
 /// it when the child ends ([end]). A tool that was killed first cannot; the
-/// next run to [take] the folder empties it first, under its lock, and a
-/// folder whose checkout is gone is removed once its lock can be taken
-/// ([sweepEndedRunTemps]), the law [runHasEnded] keeps for a ticket.
+/// next run to [take] any folder does it then, for every folder whose lock
+/// can be taken ([sweepEndedRunTemps]), the law [runHasEnded] keeps for a
+/// ticket.
 ///
 /// ⛔ONE NAME PER CHECKOUT, NOT PER RUN (관제 2026-11-07 23:56,
 /// connection-round-checklist): the hooks runner keeps a build hook's last
@@ -770,8 +770,7 @@ class RunTemp {
   /// Takes the first free folder in [parent] — the system temp unless a test
   /// names one — of the checkout at [where] (the folder the child runs in),
   /// empties it of what a killed run left, and holds its lock until [end];
-  /// first it removes every folder there whose run has ended and whose
-  /// checkout is gone.
+  /// first what every other ended run left there goes ([sweepEndedRunTemps]).
   factory RunTemp.take({Directory? parent, DateTime? now, String? where}) {
     final at = parent ?? Directory.systemTemp;
     final checkout = where ?? Directory.current.path;
@@ -807,34 +806,50 @@ class RunTemp {
 
   /// The child has ended: what it made goes, under the lock — the folder
   /// stays for the checkout's next run, and what will not go yet (a handle
-  /// not let go of) goes when that run takes it.
+  /// not let go of) goes at the next sweep.
   void end() {
     _empty();
-    try {
-      _lock.unlockSync();
-      _lock.closeSync();
-    } on Object {
-      // Closed already.
-    }
+    _letGo(_lock);
     _heldHere.remove(folder.path);
   }
 
-  void _empty() {
-    final List<FileSystemEntity> entries;
+  void _empty() => _emptyRunTemp(folder);
+}
+
+/// What a run made in its [folder]: everything there but the lock and the
+/// checkout's name.
+List<FileSystemEntity> _madeIn(Directory folder) {
+  try {
+    return [
+      for (final entity in folder.listSync(followLinks: false))
+        if (!const {
+          kRunTempLock,
+          kRunTempWhere,
+        }.contains(entity.uri.pathSegments.lastWhere((s) => s.isNotEmpty)))
+          entity,
+    ];
+  } on FileSystemException {
+    return const [];
+  }
+}
+
+/// ⚠️Only under the lock of [folder].
+void _emptyRunTemp(Directory folder) {
+  for (final entity in _madeIn(folder)) {
     try {
-      entries = folder.listSync(followLinks: false);
+      entity.deleteSync(recursive: true);
     } on FileSystemException {
-      return;
+      // A handle not let go of yet: the next sweep asks again.
     }
-    for (final entity in entries) {
-      final name = entity.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
-      if (name == kRunTempLock || name == kRunTempWhere) continue;
-      try {
-        entity.deleteSync(recursive: true);
-      } on FileSystemException {
-        // A handle not let go of yet: the next run of this folder asks again.
-      }
-    }
+  }
+}
+
+void _letGo(RandomAccessFile lock) {
+  try {
+    lock.unlockSync();
+    lock.closeSync();
+  } on Object {
+    // Closed already.
   }
 }
 
@@ -877,13 +892,19 @@ const kRunTempLock = 'run.lock';
 /// The checkout a [RunTemp] folder was last taken for.
 const kRunTempWhere = 'where.txt';
 
-/// Removes every [RunTemp] folder in [parent] whose run has [ended] — its
-/// lock can be taken, or it never got one — and whose checkout is gone, or
-/// was never written (a folder of a run named before [runTempName]). A
-/// folder of a checkout that lives stays: its next run empties it. ⛔Never
-/// one younger than [kTicketSettles] (it may be between being made and
-/// being locked) or one this process holds: on POSIX a lock is the
-/// process's, so this process could take its own.
+/// What every run in [parent] that has [ended] — its lock can be taken, or
+/// it never got one — left in its [RunTemp] folder goes, and the folder with
+/// it when its checkout is gone or was never written (a folder of a run
+/// named before [runTempName]). ⛔Never one younger than [kTicketSettles] (it
+/// may be between being made and being locked) or one this process holds: on
+/// POSIX a lock is the process's, so this process could take its own.
+///
+/// ↩️Until 2026-12-27 a folder whose checkout lives was left to that
+/// checkout's own next run (card the-main-pc-c-drive-keeps-filling-up). A
+/// lane whose last run was killed may never run again and stand for a week:
+/// that night thirteen such held 4.7 GB, with 7 left free on C:.
+/// ⚠️It is emptied under its lock, so a run of that checkout that asks in
+/// that instant takes the next number.
 void sweepEndedRunTemps(
   Directory parent, {
   DateTime? now,
@@ -910,9 +931,16 @@ void sweepEndedRunTemps(
       continue;
     }
     if (at.difference(made) < kTicketSettles) continue;
-    if (_checkoutLives(File('${entity.path}/$kRunTempWhere'))) continue;
-    if (!ended(File('${entity.path}/$kRunTempLock'))) continue;
-    _deleteFolderQuietly(entity);
+    final lives = _checkoutLives(File('${entity.path}/$kRunTempWhere'));
+    if (lives && _madeIn(entity).isEmpty) continue;
+    final lock = File('${entity.path}/$kRunTempLock');
+    if (!ended(lock)) continue;
+    if (!lives) {
+      _deleteFolderQuietly(entity);
+    } else if (_lockOrNull(lock) case final held?) {
+      _emptyRunTemp(entity);
+      _letGo(held);
+    }
   }
 }
 
