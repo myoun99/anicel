@@ -89,9 +89,11 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **The playback buttons stand down the left of the panel** — They used to share the top row of the timeline and the Conte panel, and on a narrow screen only a few of the other buttons were in view. They are now at the left edge, and the top row shows more of the others. The playback speed and "Show X-sheet" are on the tab row at the bottom, to the left of "Collapse".
   ![The left end of the timeline](playback-buttons.png)
 - **Scribble writes only in the box you are typing in (iPad)** — It used to look for handwriting each time Apple Pencil touched the canvas or a button too. Now tap a box to open it, then write in it by hand.
+- **Fast lines can be joined with curves** — When the pen moves very fast, the places it is read at lie far apart, and a line can look angular. Turn on "Curve fast strokes" in "Preferences" › "Input", and only the places far apart are joined with a curve. Lines drawn slowly stay as they are. It is off to begin with.
 - **Saving very large drawings takes far less memory** — With a very large drawing, such as one filled beyond the edges of the paper, saving the project used to take several times the drawing's own size in extra memory. On a tablet with little memory, the app could close at that moment. Opening such a project takes a little less memory too.
 - **Closing asks with three buttons: "Save", "Don't save" and "Cancel"** — "Save as" used to stand among them, and it was not clear at a glance which button closed without saving.
 - **PSDs with many layers come in faster, on half the memory or less** — When a PSD was opened out into layers, every layer used to be unpacked at once and then cut one by one. Now layers are unpacked only as they are needed, and several are cut side by side. Exporting a PSD takes less memory too.
+- **PSDs numbered in a row come in as the frames of one layer** — PSDs grouped by number, such as A1, A2 and A3, used to come in only with each one opened out into its layers. Now choose "Merge layers" under "Options" in the import window, and they come in as frames 1, 2 and 3 of one layer.
 
 ## Fixed
 
