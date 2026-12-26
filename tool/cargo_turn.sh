@@ -164,8 +164,9 @@ case "$FOLDER" in
     ;;
   */*)
     OWN=1
-    SHARED_TARGET="$(mkdir -p "$FOLDER" && cd "$FOLDER" && pwd)" || exit 2
-    TURN="$SHARED_TARGET/.turn"
+    mkdir -p "$FOLDER" || exit 2
+    SHARED_TARGET="$FOLDER"
+    TURN="$FOLDER/.turn"
     ;;
   *)
     echo "cargo_turn: no shared target is named '$FOLDER' (crate, hook)," \
