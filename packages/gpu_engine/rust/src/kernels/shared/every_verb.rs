@@ -29,7 +29,7 @@ use super::source_scan::{Verb, hands_out_bytes, verbs};
 /// The verbs handed the engine that stay on their caller's thread, each
 /// with why: none takes the device in hand, and none hands the engine's
 /// thread anything it waits for.
-const ON_THEIR_CALLERS: [(&str, &str); 26] = [
+const ON_THEIR_CALLERS: [(&str, &str); 27] = [
     ("gpu_engine_adapter_name", "the adapter's own word of itself: no device is asked"),
     (
         "gpu_engine_video_memory",
@@ -49,6 +49,13 @@ const ON_THEIR_CALLERS: [(&str, &str); 26] = [
          the engine's thread would stand that wait out",
     ),
     ("gpu_engine_noted", "takes the engine's own word of its device (`Refusals`)"),
+    (
+        "gpu_engine_flutters_frame_through",
+        "reads how far the fence of Flutter's own frames is, under a lock of its own \
+         (`FramesFence`), opened once by a hold of D3D12's own device that waits on no GPU \
+         (`platform::AskedAnywhere`): wgpu's device is in no hand here, and a screen asks it \
+         on the UI's thread before it draws over a surface",
+    ),
     (
         "gpu_engine_done_then",
         "hands its wait to the engine's thread and returns: waiting for that thread here, its \

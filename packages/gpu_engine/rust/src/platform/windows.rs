@@ -376,14 +376,12 @@ pub fn device_went_by(device: &wgpu::Device) -> u32 {
 /// hand but a thread's of the engine (`Engine::device`). A call into the
 /// runtime that waits on no GPU.
 pub fn asking_the_driver_of(device: &wgpu::Device) -> Option<super::DriverAsked> {
-    // SAFETY: only takes a hold of the device D3D12 made.
-    let device = unsafe { device.as_hal::<Dx12>() }?.raw_device().clone();
-    let asked = AskedAnywhere { device, _loaded: Loaded::d3d12()? };
+    let asked = AskedAnywhere::of(device)?;
     Some(Box::new(move || asked.removed()))
 }
 
-/// D3D12's device, as what any thread may ask whether it was removed —
-/// and D3D12 itself, held loaded for as long.
+/// D3D12's device, as what any thread may ask whether it was removed, or
+/// for a fence by its handle — and D3D12 itself, held loaded for as long.
 ///
 /// 🚨THE HOLD KEEPS D3D12 LOADED ([`Loaded`]). wgpu frees `d3d12.dll` as
 /// the last of its instance, adapter and device goes (wgpu-hal,
@@ -396,7 +394,7 @@ pub fn asking_the_driver_of(device: &wgpu::Device) -> Option<super::DriverAsked>
 /// order), and a wait handed over holds one past the engine
 /// (device.rs, `Told`). ⛔Not mended by the order an engine lets go in:
 /// every holder of a `Refusals` would have to keep that order.
-struct AskedAnywhere {
+pub(crate) struct AskedAnywhere {
     // ⚠️In this order: the device is let go of first, into a library
     // still loaded.
     device: ID3D12Device,
@@ -405,11 +403,26 @@ struct AskedAnywhere {
 
 // SAFETY: a D3D12 device is free-threaded — any of its methods may be
 // called from any thread at once (Microsoft Learn, "Multithreading and
-// Direct3D 12" — unlike D3D11's context), and this asks it one question;
+// Direct3D 12" — unlike D3D11's context), and this asks it two questions;
 // a library's count is the loader's, given back from whatever thread.
 unsafe impl Send for AskedAnywhere {}
 
 impl AskedAnywhere {
+    pub(crate) fn of(device: &wgpu::Device) -> Option<Self> {
+        // SAFETY: only takes a hold of the device D3D12 made.
+        let device = unsafe { device.as_hal::<Dx12>() }?.raw_device().clone();
+        Some(Self { device, _loaded: Loaded::d3d12()? })
+    }
+
+    /// The fence `handle` names, for whoever asks how far it is — to be let
+    /// go of before this ([`Self::_loaded`]). None where it names none.
+    pub(crate) fn fence_by(&self, handle: HANDLE) -> Option<ID3D12Fence> {
+        let mut fence = None;
+        // SAFETY: only opens a fence by a handle, refused where it is none.
+        let _refused = unsafe { self.device.OpenSharedHandle(handle, &mut fence) };
+        fence
+    }
+
     fn removed(&self) -> bool {
         // SAFETY: only asks the device why it was removed.
         unsafe { self.device.GetDeviceRemovedReason() }.is_err()

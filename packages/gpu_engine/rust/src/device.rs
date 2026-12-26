@@ -1390,7 +1390,7 @@ impl Engine {
             pages,
             no_page,
             #[cfg(windows)]
-            flutters_frames: Arc::default(),
+            flutters_frames: Arc::new(platform::flutters_frames::FramesFence::of(&device)),
             kernels: Kernels::default(),
             compiles: Compiles::told_of(&device),
             apart: Apart::default(),

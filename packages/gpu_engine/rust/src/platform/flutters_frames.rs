@@ -19,36 +19,39 @@ use crate::device::Engine;
 
 /// The fence as this engine's device has it open, and the handle it was
 /// opened by: one handle to an engine's life, opened once.
+///
+/// ⚠️By a hold of D3D12's own device, not through wgpu's, as whether that is
+/// gone is asked ([`super::asking_the_driver_of`]): a screen asks on the
+/// thread the app's frames are built on, and wgpu's device is in no hand but
+/// a thread's of the engine (`Engine::device`).
 #[cfg(windows)]
-#[derive(Default)]
-pub(crate) struct FramesFence(
-    std::sync::Mutex<Option<(isize, Option<windows::Win32::Graphics::Direct3D12::ID3D12Fence>)>>,
-);
+pub(crate) struct FramesFence(std::sync::Mutex<Kept>);
+
+#[cfg(windows)]
+struct Kept {
+    // ⚠️In this order: the fence is let go of first, into a library still
+    // loaded.
+    opened: Option<(isize, Option<windows::Win32::Graphics::Direct3D12::ID3D12Fence>)>,
+    driver: Option<super::AskedAnywhere>,
+}
 
 #[cfg(windows)]
 impl FramesFence {
-    /// None where it cannot be opened, tried once.
-    fn opened(
-        &self,
-        device: &wgpu::Device,
-        handle: windows::Win32::Foundation::HANDLE,
-    ) -> Option<windows::Win32::Graphics::Direct3D12::ID3D12Fence> {
+    pub(crate) fn of(device: &wgpu::Device) -> Self {
+        Self(std::sync::Mutex::new(Kept { opened: None, driver: super::AskedAnywhere::of(device) }))
+    }
+
+    /// How many of Flutter's frames the fence `handle` names has passed —
+    /// none where it cannot be opened, tried once.
+    fn passed(&self, handle: windows::Win32::Foundation::HANDLE) -> Option<u64> {
         let mut kept = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((by, fence)) = &*kept
-            && *by == handle.0 as isize
-        {
-            return fence.clone();
+        if kept.opened.as_ref().is_none_or(|(by, _)| *by != handle.0 as isize) {
+            let fence = kept.driver.as_ref().and_then(|driver| driver.fence_by(handle));
+            kept.opened = Some((handle.0 as isize, fence));
         }
-        let mut fence = None;
-        // SAFETY: the raw device only opens a fence by its handle, live by the
-        // verb's contract: nothing of wgpu's own state is changed.
-        unsafe {
-            if let Some(raw) = device.as_hal::<wgpu::hal::api::Dx12>() {
-                let _refused = raw.raw_device().OpenSharedHandle(handle, &mut fence);
-            }
-        }
-        *kept = Some((handle.0 as isize, fence.clone()));
-        fence
+        let (_, fence) = kept.opened.as_ref()?;
+        // SAFETY: a live fence's count is read.
+        fence.as_ref().map(|fence| unsafe { fence.GetCompletedValue() })
     }
 }
 
@@ -68,10 +71,8 @@ pub unsafe extern "C" fn gpu_engine_flutters_frame_through(engine: *const Engine
     let engine = unsafe { &*engine };
     #[cfg(windows)]
     {
-        let handle = windows::Win32::Foundation::HANDLE(fence);
-        let Some(fence) = engine.flutters_frames.opened(&engine.device(), handle) else { return i64::MAX };
-        // SAFETY: a live fence's count is read.
-        i64::try_from(unsafe { fence.GetCompletedValue() }).unwrap_or(i64::MAX)
+        let passed = engine.flutters_frames.passed(windows::Win32::Foundation::HANDLE(fence));
+        passed.and_then(|frame| i64::try_from(frame).ok()).unwrap_or(i64::MAX)
     }
     #[cfg(not(windows))]
     {
@@ -87,6 +88,7 @@ mod tests {
     use windows::core::PCWSTR;
 
     use super::*;
+    use crate::device::gpu_engine_device_entered_here;
     use crate::testing::a_device_of_its_own;
 
     /// A fence as Flutter's stands to the engine: shared by its handle, and
@@ -132,6 +134,7 @@ mod tests {
         let turn = a_device_of_its_own();
         let engine = turn.engine();
         let (first, anew) = (Flutters::on(&engine), Flutters::on(&engine));
+        let entered = gpu_engine_device_entered_here();
         assert_eq!(first.through(&engine), 0);
         first.drew(6);
         assert_eq!(first.through(&engine), 6);
@@ -139,6 +142,7 @@ mod tests {
         assert_eq!(first.through(&engine), 7);
         anew.drew(1);
         assert_eq!(anew.through(&engine), 1, "the fence asked by now, not the one opened first");
+        assert_eq!(gpu_engine_device_entered_here(), entered, "the engine's device in no hand of who asks");
     }
 
     #[test]

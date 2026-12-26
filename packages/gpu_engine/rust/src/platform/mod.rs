@@ -81,7 +81,7 @@ use self::windows as native;
 #[cfg(not(windows))]
 pub(crate) use self::unsignalled::{Signal, signalled};
 #[cfg(windows)]
-pub(crate) use self::windows::{Signal, signalled};
+pub(crate) use self::windows::{AskedAnywhere, Signal, signalled};
 pub(crate) use native::{
     adapter_luid, asking_the_driver_of, buffer_apart, device_went_by, video_memory, views_held,
 };
