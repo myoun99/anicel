@@ -41,6 +41,8 @@ pub(super) struct AskedBefore {
     /// The outputs passes are kept for: the tiles', and what the app's
     /// screens are stored as.
     shown: Option<&'static str>,
+    /// The most pages a pass binds here.
+    widest: usize,
     /// Whether the file was read.
     recalled: bool,
     /// The passes asked for, the latest last — this run's after those of
@@ -61,9 +63,10 @@ pub(super) enum Step {
 
 impl AskedBefore {
     /// The list `file` keeps, for passes made of `made_of`, shown on
-    /// surfaces stored as `shown`. Nothing is read here.
-    pub(super) fn kept_in(file: PathBuf, made_of: u64, shown: Option<&'static str>) -> Self {
-        Self { file, made_of, shown, ..Self::default() }
+    /// surfaces stored as `shown` and binding `widest` pages at most.
+    /// Nothing is read here.
+    pub(super) fn kept_in(file: PathBuf, made_of: u64, shown: Option<&'static str>, widest: usize) -> Self {
+        Self { file, made_of, shown, widest, ..Self::default() }
     }
 
     /// A plan asked for `wanted`, the first of this run.
@@ -106,8 +109,14 @@ impl AskedBefore {
         let whole = lines.next() == Some(HEAD);
         let made_of = lines.next().and_then(|line| u64::from_str_radix(line, 16).ok());
         let (true, Some(made_of)) = (whole, made_of) else { return vec![] };
-        let mut before: Vec<Compiled> = lines.filter_map(named).filter(|pass| self.keeps(pass)).collect();
-        before.retain(|pass| !self.asked.contains(pass));
+        // Each as one is asked for here: a run that bound others, by another
+        // adapter or before they went by steps, named what comes to one now.
+        let named = lines.filter_map(named).filter(|pass| self.keeps(pass)).map(|pass| pass.by_steps(self.widest));
+        let mut before: Vec<Compiled> = Vec::new();
+        for pass in named.filter(|pass| !self.asked.contains(pass)) {
+            before.retain(|earlier| *earlier != pass);
+            before.push(pass);
+        }
         let others = made_of != self.made_of;
         self.unwritten |= others;
         let again = if others { before.iter().rev().copied().collect() } else { vec![] };

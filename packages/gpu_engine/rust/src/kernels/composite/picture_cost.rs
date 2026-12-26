@@ -261,7 +261,7 @@ fn middle(mut times: Vec<f64>) -> f64 {
 
 /// The GPU's milliseconds over `told`'s lines of the composite's walks,
 /// and how many submits they were.
-fn gpu_of(told: &str) -> (f64, u64) {
+pub(super) fn gpu_of(told: &str) -> (f64, u64) {
     let (mut micros, mut times) = (0u64, 0u64);
     for line in told.lines().filter(|line| line.starts_with("gpu ")) {
         micros += field(line, "micros=");
@@ -278,7 +278,7 @@ fn field(line: &str, name: &str) -> u64 {
         .unwrap_or(0)
 }
 
-fn took(engine: &Engine) -> String {
+pub(super) fn took(engine: &Engine) -> String {
     let mut buffer = vec![0u8; 1 << 16];
     // SAFETY: the engine is live and the buffer holds its capacity.
     let length = unsafe { gpu_engine_took(engine, buffer.as_mut_ptr(), buffer.len()) };
