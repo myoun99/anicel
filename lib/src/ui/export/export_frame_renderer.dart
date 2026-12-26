@@ -41,7 +41,6 @@ import '../../models/track_id.dart';
 import '../../models/track_matte_resolve.dart' show trackMatteOf;
 import '../../models/composite_tree.dart';
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
-import '../../services/cel_content_notes.dart' show UnreadableCels;
 import '../../services/cel_looks.dart';
 import '../../services/cel_numbered_row.dart';
 import '../../services/cut_frame_composite_plan.dart';
@@ -106,11 +105,9 @@ import '../text/app_strings.dart';
 const ui.Color exportFrameGround = ui.Color(0xFFFFFFFF);
 
 /// [nodes] as a file writes them: without the rows of the cels it leaves
-/// out ([leaveOut]), and each other cel to be read as it is now — one a
-/// read noted unreadable ([noted]) is read again, and stops the frame where
-/// it still would not read, as it stopped the one that noted it. ⛔Not left
-/// out by the note: a screen skips such a cel till its content changes
-/// (유저 2026-10-16), a file does not go without it unasked
+/// out ([leaveOut]). Every other cel is read as it is now, noted unreadable
+/// by a screen or not, by who looks for the file ([CelLooks.forAFile]): a
+/// file does not go without one unasked
 /// (an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1).
 ///
 /// ⛔ONE for every writer of a frame: a run's frames
@@ -120,18 +117,9 @@ const ui.Color exportFrameGround = ui.Color(0xFFFFFFFF);
 List<CompositeNode<CanvasStackRow>> celsAsWritten(
   List<CompositeNode<CanvasStackRow>> nodes, {
   required Set<BrushFrameKey> leaveOut,
-  required UnreadableCels noted,
-}) {
-  final written = leaveOut.isEmpty
-      ? nodes
-      : stackOfDrawnCels(nodes, drawn: (cel) => !leaveOut.contains(cel));
-  for (final cel in stackedCelsOf(written)) {
-    if (noted.has(cel)) {
-      noted.clear(cel);
-    }
-  }
-  return written;
-}
+}) => leaveOut.isEmpty
+    ? nodes
+    : stackOfDrawnCels(nodes, drawn: (cel) => !leaveOut.contains(cel));
 
 /// A frame on the engine, for its taker to free, and the canvas rect it is
 /// a picture of, a pixel a pixel ([ExportFrameRenderer.frameOver]).
@@ -286,7 +274,7 @@ class ExportFrameRenderer {
   /// adds to as the person answers; read here, never written. Every other
   /// cel of a frame is read, and one whose bytes would not read this
   /// moment stops the frame with why ([CelUnreadableNow]) — noted
-  /// unreadable by a screen or not ([celsAsWritten]).
+  /// unreadable by a screen or not ([CelLooks.forAFile]).
   ///
   /// 🗣️an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1
   /// (유저 2026-12-16): 「투명하게 공개하고 선택지 주는게 중요… 해당 상황
@@ -357,6 +345,7 @@ class ExportFrameRenderer {
   /// for the row, and the store is left as it stood.
   late final CelLooks _looks = CelLooks(
     session.renderCaches.brushFrameStore,
+    forAFile: true,
   );
 
   /// How many cels this renderer has read from the store (test hook) — a
@@ -1328,11 +1317,7 @@ class ExportFrameRenderer {
   /// [nodes] as this run's files write them ([celsAsWritten]).
   List<CompositeNode<CanvasStackRow>> _asWritten(
     List<CompositeNode<CanvasStackRow>> nodes,
-  ) => celsAsWritten(
-    nodes,
-    leaveOut: leaveOut,
-    noted: session.renderCaches.layerFrameImageCache.unreadable,
-  );
+  ) => celsAsWritten(nodes, leaveOut: leaveOut);
 
   /// What a render of [cut] at [frameIndex] looks through in [mode]: its
   /// camera there, or the whole canvas — a camera standing square over all
@@ -1453,7 +1438,7 @@ class ExportFrameRenderer {
   /// row's [trackEffects], its SE rows' name tags over it [withItsNames]
   /// ([_shotTagsOf]), on [ground] with [paper] laid with its rows ([_shot])
   /// — held ([_pictures]) under the keys the engine keeps its pictures by
-  /// ([FramePictures.keyOfStack]) — the tags' with where their shot lies —,
+  /// ([FramePictures.keyOfLooks]) — the tags' with where their shot lies —,
   /// the ground, and [route]: whatever of the shot those keys do not say —
   /// which of the renders it is, the view it is drawn through and its size.
   /// The renderer's own: nobody it is handed to disposes it.
@@ -1476,15 +1461,20 @@ class ExportFrameRenderer {
     final on = ground ?? this.ground;
     final page = _pageOf(cut, on, paper);
     final pictures = session.playbackRig.framePictures;
-    final key = pictures.keyOfStack(
+    final key = pictures.keyOfLooks(
       nodes,
       _frameOn(cut, task.frameIndex, page),
+      _looks,
       page: page,
     );
     final named = switch (tags) {
       null => null,
       (of: _, :final nodes, :final shot) => (
-        pictures.keyOfStack(nodes, nameTagsPictureOf(cut, task.frameIndex)),
+        pictures.keyOfLooks(
+          nodes,
+          nameTagsPictureOf(cut, task.frameIndex),
+          _looks,
+        ),
         shot,
       ),
     };

@@ -63,9 +63,23 @@ import 'brush_frame_store.dart';
 class CelLooks {
   /// Looks at [store]'s cels, standing on what they hold
   /// ([BrushFrameStore.looksStandOn]).
-  CelLooks(this.store) {
+  CelLooks(this.store, {this.forAFile = false}) {
     store.looksStandOn(this, _tilesHeld);
   }
+
+  /// Whether a file is made of these, which goes without no cel unasked: a
+  /// cel noted unreadable (`UnreadableCels`) is looked at like any other,
+  /// and stops the picture where it would not read. A screen's looks go by
+  /// the note: such a cel is skipped till its content changes (유저
+  /// 2026-10-16) or the app reads it again (유저 2026-12-18).
+  ///
+  /// 🚨WHO LOOKS SAYS IT, AND THE NOTE IS NOT TOUCHED. ↩️A file took the
+  /// notes of its cels back as its frame began (`celsAsWritten`), and drew
+  /// the frame a wait later: a canvas behind the window that read the cel
+  /// meanwhile noted it again, and the frame went out without it, telling
+  /// no one (card the-export-preview-shows-a-frame-without-saying-a-
+  /// picture-is-missing, 검증/서피스 2026-12-26).
+  final bool forAFile;
 
   /// The store looked at.
   final BrushFrameStore store;

@@ -10,6 +10,7 @@ import '../models/cut.dart';
 import '../models/pasteboard_bounds.dart';
 import '../services/camera_frame_corners.dart'
     show CameraView, cameraViewOver, pictureView;
+import '../services/cel_looks.dart';
 import '../services/cut_frame_composite_plan.dart' show layerColorOfRow;
 import '../services/playback/frame_demand.dart';
 import 'canvas/canvas_layer_stack_view.dart'
@@ -95,9 +96,9 @@ class PanelPictures {
   /// Where a page written to a file asks for the pictures: the cels its
   /// file goes without — a panel's rows written as a file writes them
   /// ([celsAsWritten]), every other cel read as it is now and stopping the
-  /// picture where it would not read. None for a panel on screen, which
-  /// skips a cel noted unreadable till its content changes (유저
-  /// 2026-10-16).
+  /// picture where it would not read ([_looks]). None for a panel on
+  /// screen, which skips a cel noted unreadable till its content changes
+  /// (유저 2026-10-16).
   final Set<BrushFrameKey>? leavingOut;
 
   /// [cut] at [frameIndex], [width] pixels wide — over the canvas [region]
@@ -156,6 +157,7 @@ class PanelPictures {
         view: view,
         output: view.frameSize.scaledToWidth(width),
         ground: exportFrameGround,
+        looks: _looks(),
       ),
     );
   }
@@ -165,13 +167,16 @@ class PanelPictures {
   List<CompositeNode<CanvasStackRow>> _written(
     List<CompositeNode<CanvasStackRow>> nodes,
   ) => switch (leavingOut) {
-    final leaveOut? => celsAsWritten(
-      nodes,
-      leaveOut: leaveOut,
-      noted: session.renderCaches.layerFrameImageCache.unreadable,
-    ),
+    final leaveOut? => celsAsWritten(nodes, leaveOut: leaveOut),
     null => nodes,
   };
+
+  /// Who looks at a panel's cels: a file's looks where a page asks
+  /// ([leavingOut]), a screen's where none does.
+  CelLooks _looks() => CelLooks(
+    session.renderCaches.brushFrameStore,
+    forAFile: leavingOut != null,
+  );
 
   /// A frame's making with the hand off ([giveWay]): asked before what it
   /// is made of is [read] — a movie's frames decoded — and again before

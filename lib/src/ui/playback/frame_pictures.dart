@@ -37,12 +37,13 @@ import 'stacked_frame_picture.dart';
 
 /// A frame as its cels stand now ([StackedFrame]), and the first throw a
 /// cel's reading gave — the cel drawn without, and noted unless it was the
-/// first [missed]: one whose kept bytes would not read this moment
-/// ([CelUnreadableNow]), noted nowhere.
+/// first [missed]: one the picture's key names still — whose kept bytes
+/// would not read this moment ([CelUnreadableNow]), noted nowhere, or any a
+/// file is made of ([CelLooks.forAFile]).
 typedef FrameDrawingNow = ({
   StackedFrame frame,
   (Object, StackTrace)? thrown,
-  (CelUnreadableNow, StackTrace)? missed,
+  (Object, StackTrace)? missed,
 });
 
 /// A cel as a frame's key reads it at one moment
@@ -611,11 +612,12 @@ class FramePictures implements PlaybackPictures {
   /// draw — a cel with nothing in it draws nothing, and N frames of blank
   /// cels on one paper are one picture — that it can be made of. Not one
   /// that could not be read at the content it holds now
-  /// ([LayerFrameImageCache.unreadable]), nor one holding pixels recorded
-  /// at another canvas size ([_drawnNothing]).
-  bool _drawn(BrushFrameKey cel) =>
+  /// ([LayerFrameImageCache.unreadable]) — unless a file is made of
+  /// [looks] ([CelLooks.forAFile]) — nor one holding pixels recorded at
+  /// another canvas size ([_drawnNothing]).
+  bool _drawn(BrushFrameKey cel, [CelLooks? looks]) =>
       layerImages.frameStore.celHasRenderableContent(cel) &&
-      !layerImages.unreadable.has(cel) &&
+      ((looks?.forAFile ?? false) || !layerImages.unreadable.has(cel)) &&
       !_drawnNothing.has(cel);
 
   /// [nodes] as the picture draws them: the rows of cels it is [_drawn] of
@@ -656,6 +658,25 @@ class FramePictures implements PlaybackPictures {
     picture,
     page: page,
     readAs: asOf == null ? null : (cel) => cel == asOf.cel ? asOf : null,
+  );
+
+  /// [keyOfStack] of the picture made of [looks] ([drawingNow]) — a
+  /// file's names every cel it is made of, noted unreadable or not
+  /// ([CelLooks.forAFile]).
+  FramePictureKey keyOfLooks(
+    List<CompositeNode<CanvasStackRow>> nodes,
+    DemandedPicture picture,
+    CelLooks? looks, {
+    FramePage? page,
+  }) => _keyOfStackRead(
+    nodes,
+    picture,
+    page: page,
+    readAs: (cel) => (
+      cel: cel,
+      drawn: _drawn(cel, looks),
+      revision: _revisionOf(cel),
+    ),
   );
 
   /// The key the tree a frame's making holds ([_treeInTheMaking]) is laid
@@ -1249,7 +1270,9 @@ class FramePictures implements PlaybackPictures {
     LooksAhead? into,
   }) async {
     final canvasSize = (page ?? pageOf(picture)).canvasSize;
-    final cels = stackedCelsOf(_drawnOf(nodes));
+    final cels = stackedCelsOf(
+      stackOfDrawnCels(nodes, drawn: (cel) => _drawn(cel, looks)),
+    );
     if (looks != null) {
       return looks.ahead(cels, canvasSize: canvasSize, into: into);
     }
@@ -1359,7 +1382,7 @@ class FramePictures implements PlaybackPictures {
     CelLooks? looks,
     bool shownNow = false,
   }) async {
-    var key = keyOfStack(nodes, picture, page: page);
+    var key = keyOfLooks(nodes, picture, looks, page: page);
     if (!store.holds(key)) {
       if (_isThere(key) ||
           !await _make(
@@ -1374,7 +1397,7 @@ class FramePictures implements PlaybackPictures {
         return null;
       }
       // Asked once it is made: a cel it was made without is noted then.
-      key = keyOfStack(nodes, picture, page: page);
+      key = keyOfLooks(nodes, picture, looks, page: page);
     }
     return store.peek(key)?.hold()?..tellAs(pluginStepsOf(nodes));
   }
@@ -1482,7 +1505,7 @@ class FramePictures implements PlaybackPictures {
     }
     final nodes = nodesOf();
     final film = picture.ghosts == FrameGhosts.inPlace
-        ? keyOfStack(stackWithoutGhosts(nodes), picture, page: page)
+        ? keyOfLooks(stackWithoutGhosts(nodes), picture, looks, page: page)
         : null;
     final made = drawingNow(
       nodes,
@@ -1499,7 +1522,9 @@ class FramePictures implements PlaybackPictures {
       Error.throwWithStackTrace(missed, stack);
     }
     // Asked once the drawing is: a cel it was made without is noted now.
-    final key = keyedBy?.call(nodes) ?? keyOfStack(nodes, picture, page: page);
+    final key =
+        keyedBy?.call(nodes) ??
+        keyOfLooks(nodes, picture, looks, page: page);
     final ghosts = film != null && store.holds(film)
         ? made.frame.whereTheGhostsShow
         : null;
@@ -1603,13 +1628,13 @@ class FramePictures implements PlaybackPictures {
   }) {
     final on = page ?? pageOf(picture);
     (Object, StackTrace)? thrown;
-    (CelUnreadableNow, StackTrace)? missed;
-    void threw(Object error, StackTrace stack) {
+    (Object, StackTrace)? missed;
+    void threw(BrushFrameKey cel, Object error, StackTrace stack) {
       thrown ??= (error, stack);
       // Missed where the key names it still: one its read noted is no
-      // part of the key, and the frame is laid without it — one cel's
-      // failure is one cel's ([make]).
-      if (error is CelUnreadableNow && _drawn(error.cel)) {
+      // part of a screen's key, and the frame is laid without it — one
+      // cel's failure is one cel's ([make]).
+      if (_drawn(cel, looks)) {
         missed ??= (error, stack);
       }
     }
@@ -1617,8 +1642,14 @@ class FramePictures implements PlaybackPictures {
     final frame = stackedFrameOf(
       nodes,
       page: on,
-      surfaceOf: (cel) => _drawn(cel)
-          ? _readNow(cel, on, threw, looks: looks, ahead: ahead)
+      surfaceOf: (cel) => _drawn(cel, looks)
+          ? _readNow(
+              cel,
+              on,
+              (error, stack) => threw(cel, error, stack),
+              looks: looks,
+              ahead: ahead,
+            )
           : null,
       revisionOf: _revisionOf,
     );
