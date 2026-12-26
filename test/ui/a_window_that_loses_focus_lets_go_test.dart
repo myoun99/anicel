@@ -93,6 +93,35 @@ void main() {
     await tester.pumpAndSettle();
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+  // 🗣️유저 2026-12-26, of another program's first stroke after a trip away
+  // (card the-app-halts-for-two-seconds-just-after-the-pen-is-down): 「선이
+  // 멈칫했어서 최종적으로 선이 직선으로 크게 이어졌었어」. Here the press that
+  // brings the window to the front is a stroke's like any other's: coming
+  // back lets go of nothing.
+  testWidgets('a pen down as the window comes to the front draws one stroke, '
+      'from its press to its lift', (tester) async {
+    await boot(tester);
+    final edits = session.historyManager.undoCount;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+
+    final pen = await tester.startGesture(
+      tester.getCenter(mainCanvasView()),
+      kind: PointerDeviceKind.stylus,
+    );
+    await pen.moveBy(const Offset(20, 10));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await pen.moveBy(const Offset(20, 10));
+    await tester.pump();
+    expect(session.historyManager.undoCount, edits, reason: 'still drawn');
+
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(session.historyManager.undoCount, edits + 1);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('a Space held when the window loses focus lets go of the pan', (
     tester,
   ) async {
