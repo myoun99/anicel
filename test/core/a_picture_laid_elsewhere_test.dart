@@ -320,7 +320,7 @@ void main() {
           share: 1,
         );
     expect(lens(1e9, (30, 60)).words, lens(1e5, (30, 60)).words);
-    expect(lens(1e9, (30, 60)).words[14], greaterThan(1e8));
+    expect(lens(1e9, (30, 60)).words[13], (1 << 26) - 1);
     for (final (far, held) in const [
       ((1e9, 40.0), (1e5, 40.0)),
       ((30.0, -1e9), (30.0, -1e5)),

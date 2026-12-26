@@ -41,10 +41,24 @@ final class ColorNoise {
     ]),
   );
 
-  /// Each channel by a number of its own, the highest throw [wide] of 65535
-  /// over the lowest, as [frame] throws it.
-  ColorNoise.thrownWide(int wide, {required int frame})
-    : words = List.unmodifiable([frame.toUnsigned(32), wide, 1]);
+  /// Each channel by a number of its own — or all by one, that a grey stays
+  /// one —, the highest throw [wide] of 65535 over the lowest, as [frame]
+  /// throws it.
+  ColorNoise.thrownWide(
+    int wide, {
+    required int frame,
+    bool eachChannel = true,
+  }) : words = List.unmodifiable([
+         frame.toUnsigned(32),
+         wide,
+         if (eachChannel) 1 else 0,
+       ]);
+
+  /// How wide a colour finer than a byte tells is thrown so that it lies in
+  /// no bands (dithering — Roberts, "Picture coding using pseudo-random
+  /// noise", 1962): a byte's step, half of it up and half down. A 257th
+  /// under a whole one, so that what is a byte's own colour stays it.
+  static const int aBytesStep = 256;
 
   /// The three words the engine's `noise.wgsl` reads.
   final List<int> words;

@@ -117,8 +117,8 @@ fn wide_mul_i32(a: i32, b: i32) -> Wide {
 }
 
 // How much of its whole `far` is, 1024 to the pixel, `each` pixel so much of
-// it, 2^24 at all of it: none to 65536 — how far along its edge a pattern's
-// pixel lies, and how much of a move one keeps near the paper's.
+// it, 2^24 at all of it: none to 65536 — how much of a move a pixel keeps
+// near the paper's edge.
 fn wide_part(far: i32, each: i32) -> u32 {
   if (far <= 0) {
     return 0u;

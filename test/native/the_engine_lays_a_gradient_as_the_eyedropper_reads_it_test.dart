@@ -165,8 +165,16 @@ void main() {
       paper: const Rect.fromLTWH(20, 14, 60, 100),
     );
     int greyAt(int x, int y) => laid[(y * side + x) * 4];
-    for (final (y, grey) in [(0, 0), (14, 0), (34, 51), (64, 128), (114, 255)]) {
-      expect((greyAt(3, y), greyAt(100, y)), (grey, grey), reason: 'at $y');
+    // A pixel's middle is half a hundredth on, 1.275 of 255.
+    for (final (y, grey) in const [
+      (0, 0.0),
+      (14, 1.275),
+      (34, 52.275),
+      (64, 128.775),
+      (114, 255.0),
+    ]) {
+      expect(greyAt(3, y), closeTo(grey, 1), reason: 'at $y');
+      expect(greyAt(100, y), closeTo(grey, 1), reason: 'at $y');
     }
   });
 }

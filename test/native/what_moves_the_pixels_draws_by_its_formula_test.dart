@@ -8,6 +8,7 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
+import 'package:anicel/src/services/effect_operation.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../helpers/a_picture_of_four_tiles.dart';
@@ -28,7 +29,7 @@ typedef _Drawn = (
 /// doubles apart from the app's code (card effects-made-our-own-way,
 /// 2026-12-26): the swirl of glfx.js, Snell's refraction through a drop, a
 /// damped wave, an orthographic fisheye, polar coordinates, a mirror, a
-/// projective map and a scan-converted polygon. The lanes not named are as
+/// projective map, a scan-converted polygon and a wall of tiles. The lanes not named are as
 /// they are added.
 ///
 /// ↩️Where After Effects 2027 was read to take them from, till that day.
@@ -465,6 +466,72 @@ const _run = <(int, _Drawn)>[
   ])),
 ];
 
+/// Walls of tiles, a share of the paper's size each: a pixel is the mean of
+/// what of the picture it covers, whose middle is where it is read from.
+const _walls = <_Drawn>[
+  (EffectKind.motionTile, _wall, {'tileCenter': (100, 90)}, [
+    ((179, 56), (70.25, 15.83)),
+    ((117, 138), (171.25, 33.17)),
+    ((176, 164), (62.75, 119.83)),
+    ((84, 227), (88.75, 73.83)),
+  ]),
+  (
+    EffectKind.motionTile,
+    {..._wall, 'tileMirrors': 1},
+    {'tileCenter': (100, 90)},
+    [
+      ((7, 9), (102.75, 139.83)),
+      ((53, 46), (11.25, 16.50)),
+      ((69, 125), (51.25, 245.83)),
+      ((242, 171), (27.25, 111.83)),
+      ((12, 225), (90.25, 67.17)),
+    ],
+  ),
+  // Every other column 50 of 360 of a tile down.
+  (
+    EffectKind.motionTile,
+    {..._small, 'tilePhase': 50},
+    {'tileCenter': (100.3, 90.7)},
+    [
+      ((7, 9), (74.17, 77.28)),
+      ((174, 38), (118.83, 173.94)),
+      ((208, 111), (232.17, 161.28)),
+      ((135, 145), (244.83, 54.17)),
+      ((169, 218), (102.17, 5.94)),
+    ],
+  ),
+  // Every other row as much to the left.
+  (
+    EffectKind.motionTile,
+    {..._small, 'tileMirrors': 1, 'tilePhase': -50, 'tilePhaseAcross': 1},
+    {'tileCenter': (100.3, 90.7)},
+    [
+      ((7, 9), (145.28, 142.17)),
+      ((89, 47), (127.06, 15.50)),
+      ((51, 118), (34.17, 220.17)),
+      ((207, 147), (8.39, 194.17)),
+      ((116, 174), (217.06, 104.17)),
+    ],
+  ),
+  (EffectKind.motionTile, _part, {'tileCenter': (100, 90)}, [
+    ((107, 54), (142.50, 56.50)),
+    ((155, 67), (238.50, 82.50)),
+    ((87, 119), (102.50, 186.50)),
+    ((152, 175), (232.50, 42.50)),
+  ]),
+];
+
+const _wall = {'tileWidth': 40.0, 'tileHeight': 30.0};
+const _small = {'tileWidth': 30.0, 'tileHeight': 30.0};
+
+/// 47 and 61 hundredths of the paper about its middle, all there is of it.
+const _part = {
+  'tileWidth': 50.0,
+  'tileHeight': 50.0,
+  'tileOutputWidth': 47.0,
+  'tileOutputHeight': 61.0,
+};
+
 const _wide80 = {'bulgeWidth': 80.0, 'bulgeDown': 80.0};
 const _wide100 = {'bulgeWidth': 100.0, 'bulgeDown': 100.0};
 
@@ -560,6 +627,7 @@ void main() {
   }
 
   _square.forEach(movesAs);
+  _walls.forEach(movesAs);
   for (final each in _wide) {
     movesAs(each, paper: const Rect.fromLTWH(0, 0, 512, 256));
   }
@@ -748,6 +816,93 @@ void main() {
         },
       );
       readsFrom(pinned, (100, 100), (from, from));
+    }
+  });
+
+  test('a wall of tiles is laid as far as it is told, a pixel its side runs '
+      'through as much of it', () async {
+    final out = await laid(
+      EffectKind.motionTile,
+      _part,
+      points: {'tileCenter': (100, 90)},
+    );
+    // From 67.84 to 188.16 across, and 49.92 to 206.08 down.
+    for (final (x, y, there) in const [
+      (66, 128, 0.0),
+      (67, 128, 40.8),
+      (68, 128, 255.0),
+      (188, 128, 40.8),
+      (128, 49, 20.4),
+      (128, 206, 20.4),
+      (128, 210, 0.0),
+    ]) {
+      expect(pixel(out, x, y)[3], closeTo(there, 1), reason: '($x, $y)');
+    }
+  });
+
+  test('a magnifier shows what lies round its middle as many times as large, '
+      'within its size of it', () async {
+    final out = await laid(
+      EffectKind.magnify,
+      {'magnification': 200, 'magnifySize': 40},
+      points: {'magnifyCenter': centre},
+    );
+    readsFrom(out, (128, 128), (128, 128));
+    readsFrom(out, (148, 128), (138, 128));
+    readsFrom(out, (128, 90), (128, 109));
+    // Half in it, half out.
+    readsFrom(out, (168, 128), (158, 128));
+    readsFrom(out, (169, 128), (169, 128));
+    readsFrom(out, (157, 157), (157, 157));
+    // A square is as far across and down, corners and all.
+    final square = await laid(
+      EffectKind.magnify,
+      {'magnification': 200, 'magnifySize': 40, 'magnifyShape': 1},
+      points: {'magnifyCenter': centre},
+    );
+    readsFrom(square, (166, 166), (147, 147));
+    readsFrom(square, (168, 128), (158, 128));
+    readsFrom(square, (169, 169), (169, 169));
+    // Linked, its size is as many times as large as it is told: 80.
+    final linked = await laid(
+      EffectKind.magnify,
+      {'magnification': 200, 'magnifySize': 40, 'magnifyLink': 1},
+      points: {'magnifyCenter': centre},
+    );
+    readsFrom(linked, (206, 128), (167, 128));
+    readsFrom(linked, (209, 128), (209, 128));
+  });
+
+  test('a lens is laid by its Blending Mode, as much as its opacity — by '
+      'None, all past it goes', () async {
+    final flat = aPictureOfFourTiles((_, _) => const [200, 100, 50, 255]);
+    const own = [200.0, 100.0, 50.0, 255.0];
+    const multiplied = [156.9, 39.2, 9.8, 255.0];
+    const nothing = [0.0, 0.0, 0.0, 0.0];
+    for (final (blend, opacity, inside, past) in const [
+      (EffectOperation.normal, 100.0, own, own),
+      (EffectOperation.multiply, 100.0, multiplied, own),
+      (EffectOperation.multiply, 40.0, [182.7, 75.7, 33.9, 255.0], own),
+      // Six tenths of the way to 255, 200 and 100, as a row at 60 is laid.
+      (EffectOperation.add, 60.0, [233.0, 160.0, 80.0, 255.0], own),
+      (EffectOperation.none, 100.0, own, nothing),
+      (EffectOperation.none, 0.0, nothing, nothing),
+    ]) {
+      final out = await laid(
+        EffectKind.magnify,
+        {
+          'magnifySize': 40,
+          'magnifyOpacity': opacity,
+          'magnifyBlend': blend.index.toDouble(),
+        },
+        points: {'magnifyCenter': (100, 100)},
+        over: flat,
+      );
+      for (final ((x, y), told) in [((110, 95), inside), ((180, 100), past)]) {
+        for (final (channel, value) in pixel(out, x, y).indexed) {
+          expect(value, closeTo(told[channel], 1), reason: '$blend $opacity');
+        }
+      }
     }
   });
 }

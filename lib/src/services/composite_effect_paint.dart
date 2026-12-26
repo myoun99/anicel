@@ -28,6 +28,7 @@ import '../core/placed_picture.dart';
 import '../core/point_bounds.dart';
 import '../core/polar_turn.dart';
 import '../core/round_law.dart';
+import '../core/soft_edge.dart';
 import '../core/tiled_wall.dart';
 import '../core/told_by_a_row.dart';
 import '../core/unmult.dart';
@@ -51,21 +52,6 @@ import 'fx_plugin_values.dart' show fxPluginRowsOf, fxPluginValuesOf;
 import 'glow.dart';
 import 'shaded_passes.dart';
 import 'simple_choke.dart';
-
-/// How much a blur RADIUS parameter spreads, as a Gaussian sigma. A radius
-/// is the visible reach of the blur; three sigma covers it, so a radius of
-/// 3 canvas px reads as sigma 1 — the convention Photoshop's radius slider
-/// follows closely enough that a number typed from muscle memory lands
-/// where the artist expects.
-///
-/// 🚨EVERY SOFTNESS IS THIS ONE — a glow's radius, a shadow's softness, a
-/// wipe's, a key's and a mask's feather: what a number of any of them
-/// spreads, the same number of any other does ([GaussianBlur.soft]).
-/// 🗣️effects-made-our-own-way (유저 2026-12-26): 「공개된식을 기반으로」.
-/// ↩️Each had a width of its own, read off what After Effects draws of the
-/// number: 0.392 of a glow's radius, three boxes of 0.369 of a shadow's
-/// softness or a wipe's feather, a bell of 2.385 for a luma key's.
-const double blurSigmaPerRadius = 1 / 3;
 
 /// How far past its own coverage a blur of [radius] paints. Used to outset
 /// `saveLayer` bounds so a group's blur is not clipped at the buffer edge.
@@ -1439,8 +1425,8 @@ _PaintPart _pinnedPart(ui.Rect paper, List<(double, double)> corners) {
 /// fx Magnify — none where none of it is laid over the picture, which stays
 /// but for its Blending Mode None.
 ///
-/// 🔬Its Link takes its Size, or that and its Feather, as many times as
-/// large as what it shows (After Effects 2027, 검증 2026-12-24).
+/// Its Link takes its Size, or that and its Feather, as many times as large
+/// as what it shows, as the words of its menu say.
 _PaintPart _magnifiedPart(
   ResolvedLayerEffect effect,
   ui.Rect paper,
@@ -1812,7 +1798,8 @@ final class PaintedPattern extends PaintedByPixel {
   final ResolvedLayerEffect effect;
 
   /// By itself and as Normal it lies on the whole paper; by any other blend
-  /// it changes the picture's colour alone, After Effects' own.
+  /// it changes the picture's colour alone: where there is none there is
+  /// nothing to blend with.
   @override
   bool get drawsAnywhere =>
       laying.over == null || laying.over == LayerBlendMode.normal;
@@ -1888,13 +1875,7 @@ final class PaintedPattern extends PaintedByPixel {
     if (laying.over == null) {
       return shown;
     }
-    final over = _overIt(pixel, shown);
-    return (
-      red: over.red,
-      green: over.green,
-      blue: over.blue,
-      alpha: drawsAnywhere ? over.alpha : pixel.alpha,
-    );
+    return drawsAnywhere ? _overIt(pixel, shown) : _withinIt(pixel, shown);
   }
 }
 
@@ -1926,9 +1907,11 @@ final class PaintedFourColors extends PaintedByPixel {
     final (:red, :green, :blue) = this
         .on(on.paper.canvasRect)
         .shownAt((x: on.x, y: on.y));
-    final alpha = (pixel.alpha * share / 65535).round();
-    final shown = (red: red, green: green, blue: blue, alpha: alpha);
-    return over == null ? shown : _overIt(pixel, shown);
+    if (over == null) {
+      final alpha = (pixel.alpha * share / 65535).round();
+      return (red: red, green: green, blue: blue, alpha: alpha);
+    }
+    return _withinIt(pixel, (red: red, green: green, blue: blue, alpha: share));
   }
 }
 
@@ -1948,6 +1931,26 @@ WidePixel _overIt(WidePixel pixel, WidePixel laid) {
     green: channel(pixel.green, laid.green),
     blue: channel(pixel.blue, laid.blue),
     alpha: (all * 65535).round(),
+  );
+}
+
+/// [laid] over what there is of [pixel], as clear as that was (the engine's
+/// `blend_within`), its blend read as [_overIt]'s is.
+WidePixel _withinIt(WidePixel pixel, WidePixel laid) {
+  if (pixel.alpha == 0) {
+    return pixel;
+  }
+  final over = _overIt((
+    red: pixel.red,
+    green: pixel.green,
+    blue: pixel.blue,
+    alpha: 65535,
+  ), laid);
+  return (
+    red: over.red,
+    green: over.green,
+    blue: over.blue,
+    alpha: pixel.alpha,
   );
 }
 

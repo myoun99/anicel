@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/soft_edge.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
@@ -126,6 +128,79 @@ void main() {
       184,
       1,
     ),
+    // Its first square, from 128 on, four times as wide as the paper.
+    'a square of a checkerboard': (
+      (by) => fx(
+        EffectKind.checkerboard,
+        {
+          'patternSizeFrom': 1,
+          'patternWidth': 1024,
+          'patternFeatherWidth': by,
+        },
+        points: {'patternAnchor': CanvasPoint(x: 128, y: -100)},
+      ),
+      white,
+      128,
+      1,
+    ),
+    'a line of a grid': (
+      (by) => fx(
+        EffectKind.grid,
+        {
+          'patternSizeFrom': 1,
+          'patternWidth': 2000,
+          'gridBorder': 512,
+          'patternFeatherWidth': by,
+        },
+        points: {'patternAnchor': CanvasPoint(x: 384, y: 1000)},
+      ),
+      white,
+      128,
+      1,
+    ),
+    // So wide that the middle of their edge is straight.
+    'a circle': (
+      (by) => fx(
+        EffectKind.circle,
+        {'circleRadius': 4000, 'circleFeatherOuter': by},
+        points: {'circleCenter': CanvasPoint(x: -3872, y: 128)},
+      ),
+      white,
+      127,
+      -1,
+    ),
+    'the hole of one': (
+      (by) => fx(
+        EffectKind.circle,
+        {
+          'circleRadius': 8000,
+          'circleEdge': 1,
+          'circleEdgeRadius': 4000,
+          'circleFeatherInner': by,
+        },
+        points: {'circleCenter': CanvasPoint(x: -3872, y: 128)},
+      ),
+      white,
+      128,
+      1,
+    ),
+    for (final (at, shape) in const ['round', 'square'].indexed)
+      'a $shape magnifier': (
+        (by) => fx(
+          EffectKind.magnify,
+          {
+            'magnification': 100,
+            'magnifyShape': at.toDouble(),
+            'magnifySize': 4000,
+            'magnifyBlend': 0,
+            'magnifyFeather': by,
+          },
+          points: {'magnifyCenter': CanvasPoint(x: -3872, y: 128)},
+        ),
+        white,
+        127,
+        -1,
+      ),
     'a mask': (
       (by) => fx(
         EffectKind.mask,
@@ -164,6 +239,25 @@ void main() {
       }
     });
   }
+
+  // What the eyedropper reads of a mask's.
+  test('an edge read by itself', () {
+    for (final MapEntry(key: by, value: left) in _softened.entries) {
+      final edge = SoftEdge(by);
+      for (final MapEntry(key: far, value: much) in left.entries) {
+        expect(edge.past(far + 0.5) * 255, closeTo(much, 1.1));
+        expect(edge.past(-far - 0.5) * 255, closeTo(255 - much, 1.1));
+      }
+      expect(edge.past(0), closeTo(0.5, 1e-9));
+    }
+    expect([for (final far in [-0.6, -0.25, 0.0, 0.4, 0.5]) SoftEdge(0).past(far)], [
+      0,
+      0.25,
+      0.5,
+      closeTo(0.9, 1e-9),
+      1,
+    ]);
+  });
 
   // Its light lies over the picture it came of, which no pixel is without:
   // told by what it is laid by.

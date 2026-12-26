@@ -1,0 +1,492 @@
+import 'dart:math' as math;
+
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/native/app_gpu_engine.dart';
+import 'package:anicel/src/native/engine_letters.dart';
+import 'package:anicel/src/services/composite_effect_paint.dart'
+    show pixelThroughChain;
+import 'package:anicel/src/services/effect_operation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart';
+
+import '../helpers/a_picture_of_four_tiles.dart';
+import '../helpers/a_row_laid_on_the_engine.dart';
+import '../helpers/an_effect_sampled.dart';
+
+/// (A pattern, its lanes, how opaque some pixels of it are, of 255.)
+typedef _Drawn = (EffectKind, Map<String, double>, Map<(int, int), double>);
+
+const _bySliders = {'patternSizeFrom': 2.0, 'patternWidth': 40.0};
+const _middle = {'circleCenter.x': 128.5, 'circleCenter.y': 128.5};
+
+/// How much of a pixel each covers, counted by hand off where its edges lie
+/// (card effects-made-our-own-way, 2026-12-26): a pixel from x to x + 1 and
+/// y to y + 1. The lanes not named are as they are added.
+///
+/// ↩️What After Effects 2027 made of them was held here till that day: a
+/// square and a line stood by a pixel's corner, a circle's edge was a pixel
+/// and a half wide.
+const _drawn = <_Drawn>[
+  // From 100 on across and 90.5 down, 40 by 24: a row of half a pixel
+  // between two of them is half of either.
+  (
+    EffectKind.checkerboard,
+    {
+      ..._bySliders,
+      'patternAnchor.x': 100,
+      'patternAnchor.y': 90.5,
+      'patternHeight': 24,
+    },
+    {
+      (100, 91): 255,
+      (139, 113): 255,
+      (99, 91): 0,
+      (140, 91): 0,
+      (140, 115): 255,
+      (99, 89): 255,
+      (100, 90): 127.5,
+      (99, 90): 127.5,
+      (120, 114): 127.5,
+      (20, 100): 255,
+      (60, 100): 0,
+      (255, 100): 0,
+    },
+  ),
+  // 5 wide through 100.25 and 60: from 97.75 to 102.75 and 57.5 to 62.5, and
+  // so 40 and 30 on. Where a quarter clear crosses a half, an eighth is.
+  (
+    EffectKind.grid,
+    {
+      ..._bySliders,
+      'patternAnchor.x': 100.25,
+      'patternAnchor.y': 60,
+      'patternHeight': 30,
+      'gridBorder': 5,
+    },
+    {
+      (98, 70): 255,
+      (101, 70): 255,
+      (97, 70): 63.75,
+      (102, 70): 191.25,
+      (96, 70): 0,
+      (103, 70): 0,
+      (120, 57): 127.5,
+      (120, 58): 255,
+      (120, 62): 127.5,
+      (120, 63): 0,
+      (102, 57): 223.1,
+      (97, 57): 159.4,
+      (57, 40): 63.75,
+      (142, 100): 191.25,
+      (10, 27): 127.5,
+      (10, 90): 255,
+    },
+  ),
+  (
+    EffectKind.grid,
+    {
+      ..._bySliders,
+      'patternAnchor.x': 100.25,
+      'patternAnchor.y': 60,
+      'patternHeight': 30,
+      'gridBorder': 5,
+      'gridInverted': 1,
+    },
+    {(98, 70): 0, (97, 70): 191.25, (102, 57): 31.9, (120, 70): 255},
+  ),
+  // About the middle of the pixel (128, 128), which lies 75 to the right and
+  // 45 across and 60 down of another's on its edge: half of either; 76 off
+  // is out of it, 74 in.
+  (
+    EffectKind.circle,
+    {..._middle, 'circleRadius': 75},
+    {
+      (128, 128): 255,
+      (202, 128): 255,
+      (203, 128): 127.5,
+      (204, 128): 0,
+      (173, 188): 127.5,
+      (83, 68): 127.5,
+      (128, 53): 127.5,
+      (10, 21): 0,
+    },
+  ),
+  (
+    EffectKind.circle,
+    {
+      ..._middle,
+      'circleRadius': 75,
+      'circleEdge': 1,
+      'circleEdgeRadius': 40.25,
+    },
+    {
+      (128, 128): 0,
+      (167, 128): 0,
+      (168, 128): 63.75,
+      (169, 128): 255,
+      (203, 128): 127.5,
+      (204, 128): 0,
+    },
+  ),
+  // 20 wide with its radius in the middle: 65 to 85 off.
+  (
+    EffectKind.circle,
+    {
+      ..._middle,
+      'circleRadius': 75,
+      'circleEdge': 2,
+      'circleThickness': 20,
+      'circleInverted': 1,
+    },
+    {
+      (128, 128): 255,
+      (193, 128): 127.5,
+      (194, 128): 0,
+      (212, 128): 0,
+      (213, 128): 127.5,
+      (214, 128): 255,
+    },
+  ),
+];
+
+/// What a mode of blend.wgsl's makes of 204, 77 and 51 at 60 per cent over
+/// 201, 60 and 40, by hand: six tenths of the way from what lay there to the
+/// two blended — 201 + 204 past all there is, 201 · 204 / 255, and so on, as
+/// the W3C's Compositing and Blending has each.
+const _blended = <EffectOperation, List<double>>{
+  EffectOperation.normal: [202.8, 70.2, 46.6],
+  EffectOperation.add: [233.4, 106.2, 70.6],
+  EffectOperation.multiply: [176.9, 34.9, 20.8],
+  EffectOperation.screen: [226.9, 95.3, 65.8],
+  EffectOperation.overlay: [220.4, 45.7, 25.6],
+  EffectOperation.hardLight: [220.4, 45.7, 25.6],
+  EffectOperation.darken: [201, 60, 40],
+  EffectOperation.lighten: [202.8, 70.2, 46.6],
+  EffectOperation.difference: [82.2, 34.2, 22.6],
+  EffectOperation.colorDodge: [233.4, 75.6, 46],
+};
+
+/// fx Checkerboard, Grid, Circle and 4-Color Gradient, laid by the engine.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const side = fourTilesSide;
+  late GpuComposite composite;
+  late EngineLetters letters;
+
+  setUpAll(() async {
+    composite = GpuComposite(appGpuEngine);
+    letters = await EngineLetters.open(composite);
+  });
+  tearDownAll(() {
+    composite.free();
+  });
+
+  ResolvedLayerEffect made(EffectKind kind, Map<String, double> lanes) => fx(
+    kind,
+    lanes,
+    points: {
+      for (final spec in kind.parameters)
+        if (spec.unit == EffectParameterUnit.point)
+          spec.id: switch ((lanes['${spec.id}.x'], lanes['${spec.id}.y'])) {
+            (final x?, final y?) => CanvasPoint(x: x, y: y),
+            _ => null,
+          },
+    },
+  );
+
+  Future<List<int> Function(int x, int y)> laid(
+    BitmapSurface over,
+    List<ResolvedLayerEffect> effects,
+  ) async {
+    final out = await aRowLaidOnTheEngine(composite, letters, over, effects);
+    return (int x, int y) =>
+        out.sublist((y * side + x) * 4, (y * side + x) * 4 + 4);
+  }
+
+  List<int> where(int x, int y) => [x, y, 128, 255];
+
+  /// Eight colours, each as opaque as it lies far across.
+  List<int> fading(int x, int y) => [
+    ...const <List<int>>[
+      [201, 60, 40],
+      [40, 160, 220],
+      [128, 128, 128],
+      [230, 230, 60],
+      [20, 20, 20],
+      [250, 250, 250],
+      [90, 200, 90],
+      [150, 40, 190],
+    ][y ~/ 32],
+    x,
+  ];
+
+  for (final (kind, lanes, drawn) in _drawn) {
+    test('${kind.label} $lanes takes as much of a pixel as it covers', () async {
+      final at = await laid(aPictureOfFourTiles(where), [made(kind, lanes)]);
+      for (final MapEntry(key: (x, y), value: told) in drawn.entries) {
+        final [r, g, b, a] = at(x, y);
+        expect(a, closeTo(told, 0.6), reason: '($x, $y)');
+        expect([r, g, b], a == 0 ? [0, 0, 0] : [255, 255, 255]);
+      }
+    });
+  }
+
+  // 🚨EVERY SOFTNESS IS ONE: a pattern under a feather is that pattern hard
+  // and blurred by as much, where no edge of the paper is near. A circle's
+  // is while the feather is no wider than its radius, and within a thirtieth
+  // of all at twice that.
+  for (final (name, feather, near, hard, soft) in [
+    (
+      'a checkerboard, as far each way',
+      24,
+      1.6,
+      (EffectKind.checkerboard, _bySliders, {'patternHeight': 40.0}),
+      {'patternFeatherWidth': 24.0, 'patternFeatherHeight': 24.0},
+    ),
+    (
+      'one whose edges run into each other',
+      50,
+      1.6,
+      (EffectKind.checkerboard, _bySliders, {'patternHeight': 26.0}),
+      {'patternFeatherWidth': 50.0, 'patternFeatherHeight': 50.0},
+    ),
+    (
+      'a grid',
+      9,
+      1.6,
+      (
+        EffectKind.grid,
+        _bySliders,
+        {'patternHeight': 30.0, 'gridBorder': 7.0},
+      ),
+      {'patternFeatherWidth': 9.0, 'patternFeatherHeight': 9.0},
+    ),
+    (
+      'a circle',
+      20,
+      1.6,
+      (EffectKind.circle, _middle, {'circleRadius': 40.0}),
+      {'circleFeatherOuter': 20.0},
+    ),
+    (
+      'one as soft as it is wide',
+      50,
+      2.1,
+      (EffectKind.circle, _middle, {'circleRadius': 50.0}),
+      {'circleFeatherOuter': 50.0},
+    ),
+    (
+      'one twice as soft',
+      60,
+      255 / 30,
+      (EffectKind.circle, _middle, {'circleRadius': 30.0}),
+      {'circleFeatherOuter': 60.0},
+    ),
+    (
+      'a thin ring',
+      20,
+      1.6,
+      (
+        EffectKind.circle,
+        _middle,
+        {'circleRadius': 50.0, 'circleEdge': 2.0, 'circleThickness': 6.0},
+      ),
+      {'circleFeatherOuter': 20.0, 'circleFeatherInner': 20.0},
+    ),
+  ]) {
+    test('the feather of $name is a blur of as much', () async {
+      final (kind, some, others) = hard;
+      final lanes = {...some, ...others};
+      final over = aPictureOfFourTiles(where);
+      final feathered = await laid(over, [
+        made(kind, {...lanes, ...soft}),
+      ]);
+      final blurred = await laid(over, [
+        made(kind, lanes),
+        fx(EffectKind.blur, {'blurriness': feather.toDouble()}),
+      ]);
+      var parts = 0;
+      for (var y = feather; y < side - feather; y += 3) {
+        for (var x = feather; x < side - feather; x += 3) {
+          final (told, a) = (blurred(x, y)[3], feathered(x, y)[3]);
+          expect(a, closeTo(told, near), reason: '($x, $y)');
+          parts += told > 5 && told < 250 ? 1 : 0;
+        }
+      }
+      expect(parts, greaterThan(100), reason: '⛔premise');
+    });
+  }
+
+  // Two blacks and two whites across from each other: their middle is as
+  // light as half of white, 0.5 in OKLab, an eighth of its light, 99 of 255 —
+  // and 188 of a colour's own light, or 128 as they are stored, would be a
+  // mean of another kind.
+  test('four colours mix as light to look at as they lie near', () async {
+    const places = {
+      'fourPoint1.x': 28.5, 'fourPoint1.y': 28.5, //
+      'fourPoint2.x': 228.5, 'fourPoint2.y': 28.5,
+      'fourPoint3.x': 28.5, 'fourPoint3.y': 228.5,
+      'fourPoint4.x': 228.5, 'fourPoint4.y': 228.5,
+    };
+    ResolvedLayerEffect four(List<double> colors, double blend) =>
+        made(EffectKind.fourColorGradient, {
+          ...places,
+          for (final (at, color) in colors.indexed) 'fourColor${at + 1}': color,
+          'fourBlend': blend,
+        });
+    const black = 4278190080.0; // 0xFF000000
+    const white = 4294967295.0; // 0xFFFFFFFF
+    const red = 4294901760.0; // 0xFFFF0000
+    final over = aPictureOfFourTiles(where);
+    final grey = await laid(over, [four([black, white, white, black], 100)]);
+    final [r, g, b, a] = grey(128, 128);
+    for (final channel in [r, g, b]) {
+      expect(channel, closeTo(99.1, 1.1));
+    }
+    expect(a, 255);
+    // At a place all but a four hundredth of it is that one's.
+    final near = await laid(over, [four([red, white, black, white], 5)]);
+    final [red_, green, blue, _] = near(28, 28);
+    expect(red_, closeTo(255, 1));
+    expect([green, blue], everyElement(lessThan(14)));
+    // All four one colour is that one everywhere.
+    final one = await laid(over, [four(List.filled(4, white), 100)]);
+    expect(one(3, 200), [255, 255, 255, 255]);
+    expect(one(128, 128), [255, 255, 255, 255]);
+  });
+
+  test('a jitter throws a pixel so many hundredths of a byte more', () async {
+    final over = aPictureOfFourTiles(where);
+    Future<int> widest(double jitter) async {
+      const grey = 4286611584.0; // 0xFF808080
+      final at = await laid(over, [
+        made(EffectKind.fourColorGradient, {
+          for (final one in [1, 2, 3, 4]) 'fourColor$one': grey,
+          'fourJitter': jitter,
+        }),
+      ]);
+      var most = 0;
+      for (var y = 0; y < side; y += 5) {
+        for (var x = 0; x < side; x += 5) {
+          for (final channel in at(x, y).take(3)) {
+            most = math.max(most, (channel - 128).abs());
+          }
+        }
+      }
+      return most;
+    }
+
+    // Three steps of a byte, half either way, and as many as it says more.
+    expect(await widest(500), 3);
+    expect(await widest(200), inInclusiveRange(1, 2));
+  });
+
+  for (final MapEntry(key: operation, value: told) in _blended.entries) {
+    test('by ${operation.name} an effect is laid as a row is, a half-clear '
+        'pixel as a whole one, and as clear as it was', () async {
+      const colour = 4291579187.0; // 0xFFCC4D33
+      final over = aPictureOfFourTiles(fading);
+      for (final effect in [
+        made(EffectKind.circle, {
+          'circleRadius': 400,
+          'patternColor': colour,
+          'patternOpacity': 60,
+          'patternBlend': operation.index.toDouble(),
+        }),
+        made(EffectKind.fourColorGradient, {
+          for (final one in [1, 2, 3, 4]) 'fourColor$one': colour,
+          'patternOpacity': 60,
+          'patternBlend': operation.index.toDouble(),
+        }),
+      ]) {
+        final at = await laid(over, [effect]);
+        for (final x in [255, 200, 128]) {
+          final [r, g, b, a] = at(x, 16);
+          final reason = '${effect.kind.label} at $x: $r $g $b $a for $told';
+          // By Normal a pattern covers what is clear beneath it too.
+          final covers =
+              effect.kind == EffectKind.circle &&
+              operation == EffectOperation.normal;
+          if (covers && x < 255) {
+            expect(a, closeTo(153 + 0.4 * x, 0.6), reason: reason);
+            continue;
+          }
+          expect(a, x, reason: reason);
+          for (final (channel, value) in [r, g, b].indexed) {
+            // A byte of a half-clear one is two of its colour.
+            expect(value, closeTo(told[channel], 2.1), reason: reason);
+          }
+        }
+        if (operation != EffectOperation.normal) {
+          expect(at(0, 16), [0, 0, 0, 0], reason: effect.kind.label);
+        }
+      }
+    });
+  }
+
+  test('the eyedropper reads what is laid', () async {
+    final all = [
+      for (final (kind, lanes, _) in _drawn) made(kind, lanes),
+      made(EffectKind.checkerboard, {
+        ..._bySliders,
+        'patternFeatherWidth': 30,
+        'patternFeatherHeight': 0.5,
+      }),
+      made(EffectKind.grid, {
+        ..._bySliders,
+        'patternHeight': 30,
+        'gridBorder': 12,
+        'patternFeatherWidth': 6,
+        'patternFeatherHeight': 90,
+      }),
+      made(EffectKind.circle, {
+        'circleEdge': 2,
+        'circleThickness': 30,
+        'circleFeatherInner': 20,
+        'circleFeatherOuter': 70,
+      }),
+      for (final kind in const [
+        EffectKind.circle,
+        EffectKind.fourColorGradient,
+      ])
+        for (final operation in const [
+          EffectOperation.none,
+          EffectOperation.normal,
+        ])
+          made(kind, {
+            'patternOpacity': 60,
+            'patternBlend': operation.index.toDouble(),
+          }),
+      made(EffectKind.fourColorGradient, {'fourBlend': 20, 'fourJitter': 300}),
+    ];
+    final over = aPictureOfFourTiles(fading);
+    for (final effect in all) {
+      final at = await laid(over, [effect]);
+      for (var one = 0; one < side * side; one += 379) {
+        final (x, y) = (one % side, one ~/ side);
+        final [red, green, blue, alpha] = fading(x, y);
+        final read = pixelThroughChain(
+          [effect],
+          red: red,
+          green: green,
+          blue: blue,
+          alpha: alpha,
+          on: (paper: over.canvasSize, x: x, y: y),
+        );
+        final [r, g, b, a] = at(x, y);
+        final reason = '${effect.kind.label} at ($x, $y): $read, $r $g $b $a';
+        expect(read.alpha, closeTo(a, 1), reason: reason);
+        if (a > 0) {
+          // A byte's rounding of a colour little of is there of.
+          final near = 0.6 + (a < 255 ? 1 : 0);
+          expect(read.red, closeTo(r, near), reason: reason);
+          expect(read.green, closeTo(g, near), reason: reason);
+          expect(read.blue, closeTo(b, near), reason: reason);
+        }
+      }
+    }
+  });
+}

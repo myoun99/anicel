@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 
 use super::BLEND_WGSL;
-use super::mode::{ADD, COLOR_BURN, COLOR_DODGE, DIFFERENCE, HUE, LUMINOSITY, NORMAL, SATURATION};
+use super::mode::{ADD, DIFFERENCE, MULTIPLY, NORMAL};
 use crate::device::Engine;
 use crate::kernels::shared::{Encoded, ISQRT_WGSL, encode, flat, pipeline, pipeline_with, whole};
 use crate::testing::{assert_pinned, first_engine, read_buffer};
@@ -22,8 +22,8 @@ const PACK: u32 = 106;
 const UNPACK: u32 = 107;
 const PLUS: u32 = 108;
 const OVER_ALPHA: u32 = 109;
-/// A mode laid as an effect lays what it makes.
-const BY_AN_EFFECT: u32 = 200;
+/// A mode laid within what there is of a picture.
+const WITHIN: u32 = 200;
 
 /// Every mode of blend.wgsl's table, with the name its ledger row carries.
 const MODES: [(u32, &str); 29] = [
@@ -201,111 +201,55 @@ fn every_device_composites_the_pinned_grid_in_every_mode() {
     assert_pinned("blend/grid-atop", &bytes(&run(&cases)));
 }
 
-// ---- As an effect lays what it makes ----
+// ---- Within what there is of a picture ----
 
-/// The four that blend what there is of a colour.
-const OF_WHAT_THERE_IS: [u32; 4] = [ADD, COLOR_BURN, COLOR_DODGE, DIFFERENCE];
-
-// 204, 77 and 51 at 60 % over 201, 60 and 40, as After Effects 2027 lays
-// them (검증/메인PC 2026-12-26). Mixed by the opacity after, the first add
-// would be 233 and the difference 82, 34 and 23.
+// 204, 77 and 51 at 60 % over 201, 60 and 40, by hand: six tenths of the way
+// from what lay there to what the mode makes of the two — 201 + 204 past all
+// there is, 201 · 204 / 255, 201 off 204 —, half clear as whole.
 #[test]
-fn an_effect_takes_its_opacity_off_the_colour_first() {
-    let laid = |mode: u32| {
+fn an_effect_is_laid_by_a_mode_within_the_picture() {
+    let laid = |mode: u32, alpha: u32| {
         let [r, g, b, a] =
-            composite(BY_AN_EFFECT + mode, [wide(204), wide(77), wide(51), 39321], [wide(201), wide(60), wide(40), 65535]);
-        assert_eq!(a, 65535);
+            composite(WITHIN + mode, [wide(204), wide(77), wide(51), 39321], [wide(201), wide(60), wide(40), alpha]);
+        assert_eq!(a, alpha);
         [r, g, b].map(|channel| (f64::from(channel) / 257.0).round() as i32)
     };
-    assert_eq!(laid(ADD), [255, 106, 71]);
-    assert_eq!(laid(DIFFERENCE), [79, 14, 9]);
-    // 201 over what 122.4 leaves of 255, and so on.
-    assert_eq!(laid(COLOR_DODGE), [255, 73, 45]);
-    // 255 but what 201 lacks over what is left of it, 224.4, and so on.
-    assert_eq!(laid(COLOR_BURN), [194, 0, 0]);
+    for alpha in [65535, wide(128), wide(3)] {
+        assert_eq!(laid(ADD, alpha), [233, 106, 71]);
+        assert_eq!(laid(MULTIPLY, alpha), [177, 35, 21]);
+        assert_eq!(laid(DIFFERENCE, alpha), [82, 34, 23]);
+        assert_eq!(laid(NORMAL, alpha), [203, 70, 47]);
+    }
 }
 
-// Over what is all there an effect lays as a row is laid, but for those
-// four, and they too where all of them is laid.
+// Over what is all there it is a row's own composite, by every mode; and
+// over anything else what it would be over that colour whole, as clear as it
+// was.
 #[test]
-fn over_what_is_all_there_an_effect_lays_as_a_row_is_laid() {
+fn within_a_whole_picture_a_mode_lays_as_a_row_is_laid() {
     for (mode, name) in MODES {
-        let own = OF_WHAT_THERE_IS.contains(&mode);
-        let of = |whole: bool| {
-            let grid = grid().into_iter().filter(move |(src, dst)| dst[3] == 65535 && (!whole || src[3] == 65535));
-            grid.collect::<Vec<_>>()
+        let by = |run_by: u32, dst_alpha: Option<u32>| {
+            let of = |(src, [r, g, b, a]): (Rgba, Rgba)| (run_by, src, [r, g, b, dst_alpha.unwrap_or(a)]);
+            run(&grid().into_iter().map(of).collect::<Vec<_>>())
         };
-        let by = |run_by: u32, of: Vec<(Rgba, Rgba)>| {
-            run(&of.into_iter().map(|(src, dst)| (run_by, src, dst)).collect::<Vec<_>>())
-        };
-        assert_eq!(by(BY_AN_EFFECT + mode, of(own)), by(mode, of(own)), "{name}");
-        if own {
-            assert_ne!(by(BY_AN_EFFECT + mode, of(false)), by(mode, of(false)), "{name}");
+        for ((&(_, dst), within), row) in grid().iter().zip(by(WITHIN + mode, None)).zip(by(mode, Some(65535))) {
+            let told = if dst[3] == 0 { [0; 4] } else { [row[0], row[1], row[2], dst[3]] };
+            assert_eq!(within, told, "{name} over {dst:?}");
         }
     }
 }
 
-/// What an effect lays of `src` over `dst` by one of the four, in f64: each
-/// channel premultiplied, 0…1, and the alpha out.
-fn by_an_effect(mode: u32, src: Rgba, dst: Rgba) -> [f64; 4] {
-    let part = |word: u32| f64::from(word) / 65535.0;
-    let (a_s, a_d) = (part(src[3]), part(dst[3]));
-    let out = a_s + a_d * (1.0 - a_s);
-    let channel = |at: usize| {
-        let (s, d) = (part(src[at]) * a_s, part(dst[at]) * a_d);
-        match mode {
-            ADD => (s + d).min(out),
-            DIFFERENCE => (s - d).abs(),
-            COLOR_DODGE if d == 0.0 => 0.0,
-            COLOR_DODGE => (d / (1.0 - s)).min(out),
-            _ if d == a_d => out,
-            _ => (out - (a_d - d) / (1.0 - (a_s - s))).max(0.0),
-        }
-    };
-    [channel(0), channel(1), channel(2), out]
-}
-
-// The four blend what there is of a colour, half clear or not.
+// By Normal it is a clip's own (blend_atop), to what each rounds.
 #[test]
-fn four_modes_blend_what_there_is_of_a_colour() {
+fn within_a_picture_normal_is_atop_it() {
     let grid = grid();
-    for mode in OF_WHAT_THERE_IS {
-        let cases: Vec<_> = grid.iter().map(|&(src, dst)| (BY_AN_EFFECT + mode, src, dst)).collect();
-        for (&(src, dst), out) in grid.iter().zip(run(&cases)) {
-            let told = by_an_effect(mode, src, dst);
-            for at in 0..3 {
-                let there = f64::from(out[at]) * f64::from(out[3]) / 65535.0;
-                // What a rounded colour and what it is over are off by, where
-                // hardly any of that is left.
-                let left = match mode {
-                    COLOR_DODGE | COLOR_BURN => told[3] * 65535.0 * 3e-5 / (1.0 - f64::from(src[3]) / 65535.0).max(3e-5),
-                    _ => 0.0,
-                };
-                assert!((there - told[at] * 65535.0).abs() < 2.0 + left, "{mode} of {src:?} over {dst:?}: {out:?} for {told:?}");
-            }
-            assert!((f64::from(out[3]) - told[3] * 65535.0).abs() < 0.51, "{mode} of {src:?} over {dst:?}: {out:?}");
-        }
+    let by = |run_by: u32| run(&grid.iter().map(|&(src, dst)| (run_by, src, dst)).collect::<Vec<_>>());
+    for ((&(src, dst), within), atop) in grid.iter().zip(by(WITHIN + NORMAL)).zip(by(ATOP)) {
+        assert_eq!(within[3], atop[3]);
+        // A part of what is hardly there is rounded as much the more.
+        let near = 1 + 65535 / dst[3].max(1);
+        assert!((0..3).all(|at| within[at].abs_diff(atop[at]) <= near), "{src:?} over {dst:?}: {within:?}, {atop:?}");
     }
-}
-
-// A half-clear grey is found laid over the source's own colour: its
-// saturation is raised toward the source's hue, where a whole one has none.
-// 204, 77 and 51 at 60 % over a grey of 128 as opaque as 128 — After Effects
-// 2027's own: 191, 96 and 78.
-#[test]
-fn a_half_clear_grey_takes_the_hue_of_what_an_effect_lays() {
-    let src = [wide(204), wide(77), wide(51), 39321];
-    let grey = |alpha: u32| [wide(128), wide(128), wide(128), wide(alpha)];
-    let laid = |mode: u32, alpha: u32| {
-        let [r, g, b, _] = composite(BY_AN_EFFECT + mode, src, grey(alpha));
-        [r, g, b].map(|channel| f64::from(channel) / 257.0)
-    };
-    for (mode, told) in [(SATURATION, [191.3, 95.6, 77.7]), (HUE, [157.4, 109.6, 99.6]), (LUMINOSITY, [151.4, 103.6, 93.6])] {
-        let near = laid(mode, 128).into_iter().zip(told).all(|(made, told)| (made - told).abs() < 2.0);
-        assert!(near, "{mode}: {:?} for {told:?}", laid(mode, 128));
-    }
-    assert!(laid(SATURATION, 255).iter().all(|channel| (channel - 128.0).abs() < 0.51));
-    assert_eq!(composite(BY_AN_EFFECT + SATURATION, [1, 2, 3, 0], [4, 5, 6, 0]), [0; 4]);
 }
 
 // ---- By hand, from the formulas ----

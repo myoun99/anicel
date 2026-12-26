@@ -4,14 +4,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show immutable;
 
-import '../core/alike_maths.dart';
+import '../core/soft_edge.dart';
 import '../core/turn_trig.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_effect.dart';
 import '../models/mask_outline.dart';
 import 'canvas_selection_shape.dart';
-import 'composite_effect_paint.dart' show GaussianBlur, blurSigmaPerRadius;
+import 'composite_effect_paint.dart' show GaussianBlur;
 import 'guide_geometry.dart' show GuideTransform;
 import 'layer_pose_matrix.dart' show LayerPlacement;
 
@@ -231,14 +231,7 @@ double _coveredAt(MaskCut mask, CanvasPoint point) {
     return 0;
   }
   final deep = _deepIn(ring, point) + mask.expansion;
-  if (mask.feather <= 0) {
-    return (deep + 0.5).clamp(0.0, 1.0);
-  }
-  // A straight side under a Gaussian of the feather's sigma: its integral,
-  // by Pólya's form (out by no more than 0.003).
-  final z = deep / (mask.feather * blurSigmaPerRadius);
-  final half = math.sqrt(1 - alikeExp(-2 * z * z / math.pi)) / 2;
-  return z < 0 ? 0.5 - half : 0.5 + half;
+  return SoftEdge(mask.feather).past(deep);
 }
 
 /// How far in [ring] [point] lies — out of it, below 0.

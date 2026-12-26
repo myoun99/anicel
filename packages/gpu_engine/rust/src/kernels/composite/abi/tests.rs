@@ -423,7 +423,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     let picture = [0, 0, 2 * TILE as i32, TILE as i32];
     let (bright, glow) = ([1, 9000, 40000], [6, 1, 2, 777, 2, 0x334dcc, 0xe66633, 700, 0x2345, 0x3000]);
     let (cast, over) = ([0x204060, 50000, 7, -5i32 as u32], [32, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000]);
-    let gradient = [2560, -300i32 as u32, 9000, 70000, 0x3c1ef0, 0x10ff80, 1, 30000, 700];
+    let gradient = [2560, -300i32 as u32, 9000, 70000, 0x3c1ef0, 0x10ff80, 1, 30000, 700, 256];
     let displaced = [0, 0, 250, 128, 1, 7 * 65537, 2, (-5 * 65537i32) as u32, 1];
     let matted = [0, 0, 250, 128, 4, 1, 1, 6000, 40000, 0];
     // A tenth lighter all over; the red's table turned over, on a paper.
@@ -686,7 +686,7 @@ fn what_a_chain_s_call_refuses_says_why() {
             (CHANGE, &[0; 11], "a colour change of 11 words"),
             (TABLES, &[0; 512], "tables of 512 words"),
             (BRIGHT, &[4, 0, 1], "a threshold of 3 words"),
-            (GRADIENT, &[0, 0, 0, 0, 0, 0, 2, 0, 0], "a gradient of 9 words"),
+            (GRADIENT, &[0, 0, 0, 0, 0, 0, 2, 0, 0, 0], "a gradient of 10 words"),
             (NOISE, &[0, 65536, 0], "a grain of 3 words"),
             (CAST, &[1 << 24, 0, 0, 0], "a cast of 4 words"),
             (HLS, &[8, 0], "a turn in HLS of 2 words"),
@@ -703,7 +703,7 @@ fn what_a_chain_s_call_refuses_says_why() {
             (BAND, &[0; 9], "a band of light of 9 words"),
             (UNMULT, &[2, 0, 1, 0], "a lift off a background of 4 words"),
             (PATTERN, &[0; 17], "a pattern of 17 words"),
-            (FOUR, &[0; 16], "four colours of 16 words"),
+            (FOUR, &[0; 12], "four colours of 12 words"),
             (PLACED, &[0; 36], "a picture laid elsewhere of 36 words"),
             (TILED, &[0; 9], "a wall of tiles of 9 words"),
             (POLAR, &[0; 9], "a turn round a middle of 9 words"),
