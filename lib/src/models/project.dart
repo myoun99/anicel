@@ -24,8 +24,8 @@ import 'track.dart';
 
 const defaultProjectCameraSize = CanvasSize(width: 1920, height: 1080);
 
-/// The default BACKDROP: the app's own floor colour — one step darker than
-/// chrome, and NOT pure black (유저, R4 #2).
+/// The default BACKDROP: darker than the chrome, and NOT pure black (유저,
+/// R4 #2).
 ///
 /// It was the filmic ground a fade-out landed on (R3b), which is why it was
 /// black. Black turned out to cost more than it bought: with the pasteboard
