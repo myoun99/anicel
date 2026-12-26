@@ -211,10 +211,11 @@ void main() {
       Offset(0.95, 0.3),
       Offset(0.7, 0.3),
     ];
-    CameraPath zoom() => pathOf({
-      0: at(100),
-      12: CameraPose(center: CanvasPoint(x: 60, y: 157.5), scale: 0.5),
-    }, names: const {});
+    final closeIn = CameraPose(
+      center: CanvasPoint(x: 60, y: 157.5),
+      scale: 0.5,
+    );
+    CameraPath zoom() => pathOf({0: at(100), 12: closeIn}, names: const {});
 
     SheetWords words(
       CameraPath path, {
@@ -341,6 +342,28 @@ void main() {
         expect(asked(path), fresh, reason: what);
         expect(by(path), first, reason: 'and back from $what');
       }
+
+      // Out to where the camera stays, the words clear of what it carries
+      // there: the same move, and the film goes on.
+      CameraPath out() => pathOf(
+        {0: closeIn, 12: at(100), 36: at(100)},
+        names: const {},
+      );
+      const narrow = [
+        Offset(0.85, 0),
+        Offset(0.95, 0),
+        Offset(0.95, 0.3),
+        Offset(0.85, 0.3),
+      ];
+      final path = out();
+      final cutShort = by(path, to: 12, worn: narrow);
+      final whole = by(out(), worn: narrow);
+      expect(
+        (middleOf(whole).dx - middleOf(cutShort).dx).abs(),
+        greaterThan(1),
+        reason: '⛔premise: another place',
+      );
+      expect(by(path, worn: narrow), whole);
     });
   });
 

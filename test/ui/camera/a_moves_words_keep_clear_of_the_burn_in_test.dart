@@ -6,6 +6,7 @@ import 'package:anicel/src/core/convex_clip.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/camera_work_marks.dart' show cameraBetweenArgb;
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/sheet_marks.dart';
 import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/services/camera_path.dart';
@@ -195,6 +196,44 @@ void main() {
     press(s);
     await tester.pump();
     expect(words(), alone);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the words stand where they are however near the canvas is '
+      'looked at', (tester) async {
+    final s = keyed({
+      last: (by: const Offset(-960, -540) * 0.5, scale: 0.5),
+    });
+    press(s);
+    await show(tester, s);
+    final shown = tester.widget<CameraPathOverlay>(
+      find.byType(CameraPathOverlay),
+    );
+
+    /// The middle of the words at [zoom], on the canvas.
+    Offset at(double zoom) {
+      final viewport = CanvasViewport(zoom: zoom);
+      final words = [
+        for (final mark in CameraPathOverlay(
+          path: shown.path,
+          playhead: shown.playhead,
+          settings: shown.settings,
+          viewport: viewport,
+          standing: shown.standing,
+          glossary: shown.glossary,
+          printedAt: shown.printedAt,
+          worn: shown.worn,
+        ).marks)
+          if (mark is SheetWords && mark.text == 'T.U') mark,
+      ].single;
+      final box = moveWordsWritten(words);
+      return (box[0] + box[2]) / 2 / zoom;
+    }
+
+    for (final zoom in [0.05, 0.2, 0.5, 2.0, 8.0]) {
+      expect((at(zoom) - at(1)).distance, lessThan(1e-6), reason: '$zoom');
+    }
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
   });
