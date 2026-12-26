@@ -39,7 +39,7 @@ class _BrushEditStroke {
     final strokeSettings = _settingsOfAPress(mappedErase: mappedErase);
     _state._activeStrokeInputSettings = strokeSettings;
     StrokeTimes.pressed(
-      by: event.kind.name,
+      by: PenPath.toldBy(event.kind),
       size: strokeSettings.size,
       at: press.timeStamp,
     );

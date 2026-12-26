@@ -10,9 +10,9 @@ use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use windows::Win32::Foundation::HANDLE;
-use windows::Win32::UI::Input::{RAWHID, RAWINPUT};
+use windows::Win32::UI::Input::{RAWHID, RAWINPUT, RID_DEVICE_INFO_HID};
 
-use crate::raw::{Device, FLAGS, HEARD_AT, Hid, POSE, ValueCaps, hid_reports};
+use crate::raw::{Device, FLAGS, HEARD_AT, Hid, Own, POSE, ValueCaps, hid_reports};
 use crate::report::{pose, snapshot};
 
 /// The `qpr_*` exports of one observer.
@@ -437,4 +437,33 @@ fn only_a_hid_input_with_reports_is_read() {
     assert!(hid_reports(&words, size).is_none(), "no report");
     let (words, size) = input(2, 0, 3, &[0; 12]);
     assert!(hid_reports(&words, size).is_none(), "reports of no length");
+}
+
+#[test]
+fn a_tablet_s_own_reports_are_its_maker_s_pages_of_the_device_that_has_the_pen() {
+    let hid = |make: (u32, u32), page: u16, usage: u16| RID_DEVICE_INFO_HID {
+        dwVendorId: make.0,
+        dwProductId: make.1,
+        usUsagePage: page,
+        usUsage: usage,
+        ..RID_DEVICE_INFO_HID::default()
+    };
+    let (tablet, mouse) = ((0x056A, 0x03FD), (0x046D, 0xC547));
+    // 🔬A Cintiq's collections as Windows names them, 2026-12-26: its glass
+    // and its keys beside its pen's — and a mouse of the same page.
+    let devices = [
+        (1, hid(tablet, 0xFF00, 0x04)),
+        (2, hid(tablet, 0x0D, 0x04)),
+        (3, hid(tablet, 0x0D, 0x01)),
+        (4, hid(tablet, 0xFF00, 0x0A)),
+        (5, hid(mouse, 0xFF00, 0x0A)),
+        (6, hid(mouse, 0x01, 0x02)),
+        (7, hid(tablet, 0xFF00, 0x0A)),
+        (8, hid(tablet, 0x01, 0x80)),
+    ];
+    let own = Own { devices: vec![1, 4, 7], collections: vec![(0xFF00, 0x04), (0xFF00, 0x0A)] };
+    assert_eq!(Own::of(&devices), own, "each collection once, however many devices have it");
+    // A pen page's other name; and a touch screen's is no pen's.
+    assert_eq!(Own::of(&[(1, hid(tablet, 0xFF00, 0x04)), (2, hid(tablet, 0x0D, 0x02))]).devices, [1]);
+    assert_eq!(Own::of(&devices[..2]), Own::default());
 }

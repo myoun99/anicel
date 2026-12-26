@@ -22,7 +22,7 @@ void main() {
   test('and who told the places of the points it handed — none yet', () {
     expect(
       QaPenPoints.placed,
-      counted ? (byTheOs: 0, finer: 0, refused: 0) : null,
+      counted ? (byTheOs: 0, finer: 0, refused: 0, byReports: 0) : null,
     );
   });
 
@@ -31,8 +31,34 @@ void main() {
     expect(placedSaid(null), 'uncounted');
     expect(lostSaid((full: 1, unread: 2)), 'full 1 unread 2');
     expect(
-      placedSaid((byTheOs: 1, finer: 2, refused: 3)),
-      'os 1 finer 2 refused 3',
+      placedSaid((byTheOs: 1, finer: 2, refused: 3, byReports: 4)),
+      'os 1 finer 2 refused 3 reports 4',
+    );
+  });
+
+  // Card a-real-pens-line-trails-more-than-a-mouses.
+  test("what became of a tablet's own reports is told while a pen's line goes "
+      'by them, and not before', () {
+    addTearDown(() => QaPenPoints.byReports = false);
+    expect(QaPenPoints.reports, isNull);
+    expect(QaPenPoints.reportsSaid(), isNull);
+    QaPenPoints.byReports = true;
+    expect(
+      QaPenPoints.reports,
+      counted
+          ? (
+              strokes: 0,
+              byThem: 0,
+              wentOver: 0,
+              cameBack: 0,
+              found: 0,
+              lost: 0,
+            )
+          : null,
+    );
+    expect(
+      QaPenPoints.reportsSaid(),
+      counted ? '0 of 0 strokes, over 0 back 0, found 0 lost 0' : null,
     );
   });
 

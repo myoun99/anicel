@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 
+import '../core/build_stamp.dart';
 import 'brush_pressure_curve.dart';
 
 /// Pointer-input policy (UI-R22 #6, default flipped in UI-R22F #1).
@@ -58,6 +59,7 @@ class AppInputSettings {
     this.drawingCursor = DrawingCursor.crosshair,
     this.cursorHand = CursorHand.right,
     this.touchIgnored = false,
+    this.penByItsReports = false,
   });
 
   /// The finger-count drag slots (PEN-7b), all user-assignable. PEN-12
@@ -348,6 +350,21 @@ class AppInputSettings {
   /// pointer's kind has to ask this again. OFF by default.
   final bool touchIgnored;
 
+  /// Whether a pen's line goes by its tablet's own reports, where its driver
+  /// says the pen some reports late (native/pen own_reports.rs) — thrown by
+  /// the debug window's head, and off till it is.
+  ///
+  /// 🗣️유저 2026-12-26 (card a-real-pens-line-trails-more-than-a-mouses):
+  /// 「우리는 그런거조차 극복해서 펜을 1자리ms대로 가고싶긴해. 뭐든 극한으로해서」.
+  /// ⏳Measured by 유저's own hand first, and what it is to be then is
+  /// 유저's to say (관제 2026-12-26).
+  final bool penByItsReports;
+
+  /// Whether that is to be had: in the builds made on this machine alone,
+  /// and on Windows, whose drivers do so.
+  static bool get penByItsReportsHere =>
+      buildNumber.isEmpty && defaultTargetPlatform == TargetPlatform.windows;
+
   static const Object _unset = Object();
 
   AppInputSettings copyWith({
@@ -372,6 +389,7 @@ class AppInputSettings {
     DrawingCursor? drawingCursor,
     CursorHand? cursorHand,
     bool? touchIgnored,
+    bool? penByItsReports,
   }) => AppInputSettings(
     tabletService: tabletService ?? this.tabletService,
     pressureCurve: pressureCurve ?? this.pressureCurve,
@@ -401,6 +419,7 @@ class AppInputSettings {
     drawingCursor: drawingCursor ?? this.drawingCursor,
     cursorHand: cursorHand ?? this.cursorHand,
     touchIgnored: touchIgnored ?? this.touchIgnored,
+    penByItsReports: penByItsReports ?? this.penByItsReports,
   );
 
   Map<String, dynamic> toJson() => {
@@ -425,6 +444,7 @@ class AppInputSettings {
     'drawingCursor': drawingCursor.name,
     'cursorHand': cursorHand.name,
     'touchIgnored': touchIgnored,
+    'penByItsReports': penByItsReports,
   };
 
   static List<double> _doubleList(Object? json, List<double> fallback) {
@@ -527,6 +547,7 @@ class AppInputSettings {
     cursorHand:
         CursorHand.values.asNameMap()[json['cursorHand']] ?? CursorHand.right,
     touchIgnored: json['touchIgnored'] as bool? ?? false,
+    penByItsReports: json['penByItsReports'] as bool? ?? false,
   );
 
   @override
@@ -552,7 +573,8 @@ class AppInputSettings {
       listEquals(other.toolSizes, toolSizes) &&
       other.drawingCursor == drawingCursor &&
       other.cursorHand == cursorHand &&
-      other.touchIgnored == touchIgnored;
+      other.touchIgnored == touchIgnored &&
+      other.penByItsReports == penByItsReports;
 
   @override
   int get hashCode => Object.hashAll([
@@ -577,6 +599,7 @@ class AppInputSettings {
     drawingCursor,
     cursorHand,
     touchIgnored,
+    penByItsReports,
   ]);
 }
 

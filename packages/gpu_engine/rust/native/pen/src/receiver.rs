@@ -127,6 +127,9 @@ pub(crate) const WM_LISTEN: u32 = WM_APP + 2;
 /// Sees every touchpad that comes and goes from now on
 /// ([`crate::raw::see_pads`]): 1 where it does.
 pub(crate) const WM_SEE_PADS: u32 = WM_APP + 3;
+/// Hears every tablet's own reports from now on ([`crate::raw::hear_own`]),
+/// those there now looked for — or no more, of a WPARAM of 0.
+pub(crate) const WM_HEAR_OWN: u32 = WM_APP + 4;
 
 thread_local! {
     /// The works' turns, on the receiver's thread alone.
@@ -153,10 +156,15 @@ fn window() -> Option<HWND> {
 /// Has the receiver do `work` now, and every `every` from then while it
 /// lasts — waiting on nothing.
 pub(crate) fn now(work: Work, every: Duration) {
+    let micros = LPARAM(isize::try_from(every.as_micros()).unwrap_or(isize::MAX));
+    tell(WM_NOW, WPARAM(work as usize), micros);
+}
+
+/// Tells the receiver `message`, waiting on nothing.
+pub(crate) fn tell(message: u32, w: WPARAM, l: LPARAM) {
     if let Some(window) = window() {
-        let micros = LPARAM(isize::try_from(every.as_micros()).unwrap_or(isize::MAX));
-        // SAFETY: the receiver's window; a post lost is the next turn's.
-        let _ = unsafe { PostMessageW(Some(window), WM_NOW, WPARAM(work as usize), micros) };
+        // SAFETY: the receiver's window; a post lost leaves things as they are.
+        let _ = unsafe { PostMessageW(Some(window), message, w, l) };
     }
 }
 
@@ -271,6 +279,10 @@ unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARA
         }
         WM_LISTEN => LRESULT(isize::from(crate::raw::listen(window, l))),
         WM_SEE_PADS => LRESULT(isize::from(crate::raw::see_pads(window))),
+        WM_HEAR_OWN => {
+            crate::raw::hear_own(window, w.0 != 0);
+            LRESULT(0)
+        }
         WM_INPUT_DEVICE_CHANGE => {
             crate::raw::look_for_pads();
             LRESULT(0)

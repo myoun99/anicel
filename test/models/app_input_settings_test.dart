@@ -104,6 +104,20 @@ void main() {
     expect(AppInputSettings.fromJson(before).touchIgnored, isFalse);
   });
 
+  // 관제 2026-12-26: off as it comes, and thrown in the builds made on this
+  // machine alone, till 유저 has drawn with it.
+  test("a pen's line goes by its driver's word until the switch says "
+      'otherwise, and the switch is kept', () {
+    const as = AppInputSettings();
+    expect(as.penByItsReports, isFalse);
+    final before = as.toJson()..remove('penByItsReports');
+    expect(AppInputSettings.fromJson(before).penByItsReports, isFalse);
+    final thrown = as.copyWith(penByItsReports: true);
+    expect(thrown, isNot(as));
+    expect(AppInputSettings.fromJson(thrown.toJson()), thrown);
+    expect(thrown.copyWith(touchIgnored: true).penByItsReports, isTrue);
+  });
+
   test('json + store round-trips', () async {
     const settings = AppInputSettings(
       touchDragOneFinger: CanvasTouchDragAction.flip,

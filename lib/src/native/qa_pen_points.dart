@@ -64,6 +64,12 @@ external int _placed(Pointer<Uint64> out, int room);
 @Native<Size Function(Pointer<Uint64>, Size)>(symbol: 'qa_pen_points_late')
 external int _late(Pointer<Uint64> out, int room);
 
+@Native<Void Function(Int32)>(symbol: 'qa_pen_points_by_reports')
+external void _goByReports(int on);
+
+@Native<Size Function(Pointer<Uint64>, Size)>(symbol: 'qa_pen_points_reports')
+external int _reports(Pointer<Uint64> out, int room);
+
 /// THE POINTS THE OS SAW (H56) — the book a platform's reader writes each
 /// message's points into before Flutter hears of the message, read here by
 /// where the message's datum is handed and when.
@@ -97,6 +103,59 @@ abstract final class QaPenPoints {
     }
     _started = _start() != 0;
   }
+
+  /// Whether a pen's points are laid by its tablet's own reports from here
+  /// on, where its driver says the pen some reports late (own_reports.rs):
+  /// Windows' alone. Set again for nothing.
+  static bool get byReports => _byReports;
+  static bool _byReports = false;
+  static set byReports(bool on) {
+    if (on != _byReports) {
+      _byReports = on;
+      _goByReports(on ? 1 : 0);
+    }
+  }
+
+  /// What became of those reports since they were turned to: the strokes
+  /// heard of, how many began by them, the times one went over to the
+  /// driver's words and came back, and the times the form of the reports was
+  /// found and let go of (own_reports.rs `Counts`). Null while they are not.
+  static ({
+    int strokes,
+    int byThem,
+    int wentOver,
+    int cameBack,
+    int found,
+    int lost,
+  })?
+  get reports => switch (_byReports ? _counts(_reports, 6) : const <int>[]) {
+    [
+      final strokes,
+      final found,
+      final lost,
+      final byThem,
+      final wentOver,
+      final cameBack,
+    ] =>
+      (
+        strokes: strokes,
+        byThem: byThem,
+        wentOver: wentOver,
+        cameBack: cameBack,
+        found: found,
+        lost: lost,
+      ),
+    _ => null,
+  };
+
+  /// [reports] as the strip and the log say them.
+  static String? reportsSaid() => switch (reports) {
+    final reports? =>
+      '${reports.byThem} of ${reports.strokes} strokes, '
+          'over ${reports.wentOver} back ${reports.cameBack}, '
+          'found ${reports.found} lost ${reports.lost}',
+    null => null,
+  };
 
   /// The points of the datum of [kind] Flutter was handed at ([x], [y]) —
   /// in the shape the embedder hands it — and [stamped], the oldest first;
@@ -207,14 +266,16 @@ abstract final class QaPenPoints {
   /// `Placed`): the OS itself, a [finer] teller within a pixel of the OS's
   /// — or one [refused], further from it than that, and the point left at
   /// the OS's (F-749: a line through whole pixels is a staircase, and a
-  /// device whose every finer place is refused draws one yet). Null where
-  /// nobody counts them, as [passed] is.
-  static ({int byTheOs, int finer, int refused})? get placed =>
+  /// device whose every finer place is refused draws one yet) — or the
+  /// tablet's own report ([byReports]). Null where nobody counts them, as
+  /// [passed] is.
+  static ({int byTheOs, int finer, int refused, int byReports})? get placed =>
       switch (_counts(_placed, _placers)) {
-        [final byTheOs, final finer, final refused] => (
+        [final byTheOs, final finer, final refused, final byReports] => (
           byTheOs: byTheOs,
           finer: finer,
           refused: refused,
+          byReports: byReports,
         ),
         _ => null,
       };
@@ -230,7 +291,7 @@ abstract final class QaPenPoints {
   /// The ways a message's points are lost (points.rs `LOSSES`), and the
   /// tellers of a point's place (`PLACERS`).
   static const int _losses = 2;
-  static const int _placers = 3;
+  static const int _placers = 4;
 
   /// The counts [read] writes, [many] at most — each a nought while a test
   /// plays the book.

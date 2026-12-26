@@ -13,6 +13,7 @@ import '../../core/press_aftermath.dart';
 import '../../core/stroke_by_the_span.dart';
 import '../../core/the_longest.dart';
 import '../../models/app_gpu_settings.dart';
+import '../../models/app_input_settings.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/beneath_the_window.dart';
 import '../../native/engine_tile_ledger.dart';
@@ -417,6 +418,25 @@ class _Head extends StatelessWidget {
                 icon: const Icon(Icons.flip_to_back),
               ),
             ),
+            // And whether a pen's line goes by its tablet's own reports (유저
+            // 2026-12-26, 「뭐든 극한으로해서」): kept between runs as well, and
+            // here in the builds made on this machine alone.
+            if (AppInputSettings.penByItsReportsHere)
+              ValueListenableBuilder<AppInputSettings>(
+                valueListenable: AppInput.settings,
+                builder: (context, settings, _) => AppIconButton(
+                  keyValue: 'debug-window-pen-by-its-reports',
+                  tooltip: "Pen by the Tablet's Own Reports",
+                  size: AppIconButtonSize.micro,
+                  isSelected: settings.penByItsReports,
+                  onPressed: () => DebugWindow.appSettings?.setInputSettings(
+                    settings.copyWith(
+                      penByItsReports: !settings.penByItsReports,
+                    ),
+                  ),
+                  icon: const Icon(Icons.sensors),
+                ),
+              ),
             AppIconButton(
               keyValue: 'debug-window-close',
               tooltip: 'Close',

@@ -268,7 +268,11 @@ abstract final class StandWatch {
   static void _tellHowLateTheStrokesWere() {
     final lines = StrokeTimes.told();
     if (lines.isNotEmpty) {
-      strokeTimesLog.writeBehind('how late the strokes were seen', lines);
+      strokeTimesLog.writeBehind('how late the strokes were seen', [
+        ...lines,
+        if (QaPenPoints.reportsSaid() case final said?)
+          "by the tablet's own reports: $said",
+      ]);
     }
   }
 

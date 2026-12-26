@@ -31,6 +31,10 @@ mod ledger;
 mod mouse_kept;
 #[cfg(windows)]
 mod mouse_seen;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod own_reports;
+#[cfg(windows)]
+mod own_win;
 #[cfg(windows)]
 mod panning;
 // And so has the book of the points the OS saw (H56): every platform's
@@ -399,6 +403,37 @@ pub unsafe extern "C" fn qa_pen_points_late(out: *mut u64, room: usize) -> usize
     let late = points::book().late();
     // SAFETY: the function's contract.
     unsafe { hand_counts(&late, out, room) }
+}
+
+/// Has a pen's points laid by its tablet's own reports from here on, or no
+/// more (`own_reports`): Windows' alone.
+#[unsafe(no_mangle)]
+pub extern "C" fn qa_pen_points_by_reports(on: i32) {
+    #[cfg(windows)]
+    own_win::turn(on != 0);
+    #[cfg(not(windows))]
+    let _ = on;
+}
+
+/// What became of the tablet's own reports since they were turned to, into
+/// `out`: the strokes heard of, the times the form of its reports was found
+/// and let go of, the strokes that began by the reports, and the times one
+/// went over to the driver's words and came back. The count written, at most
+/// `room`; none but on Windows.
+///
+/// # Safety
+/// `out` is null or `room` writable `u64`s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_pen_points_reports(out: *mut u64, room: usize) -> usize {
+    #[cfg(windows)]
+    let counts = {
+        let (strokes, of) = own_win::counts();
+        [strokes, of.found, of.lost, of.by_reports, of.went_over, of.came_back]
+    };
+    #[cfg(not(windows))]
+    let counts = [];
+    // SAFETY: the function's contract.
+    unsafe { hand_counts(&counts, out, room) }
 }
 
 /// `counts` into `out`: how many written, at most `room`.

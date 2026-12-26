@@ -54,12 +54,14 @@ use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::Input::{
     GetRawInputData, GetRawInputDeviceInfoW, GetRawInputDeviceList, HRAWINPUT, RAWHID, RAWINPUT,
     RAWINPUTDEVICE, RAWINPUTDEVICE_FLAGS, RAWINPUTDEVICELIST, RAWINPUTHEADER, RID_DEVICE_INFO,
-    RID_INPUT, RIDEV_DEVNOTIFY, RIDEV_INPUTSINK, RIDEV_REMOVE, RIDI_DEVICEINFO, RIDI_PREPARSEDDATA, RIM_TYPEHID, RegisterRawInputDevices,
+    RID_DEVICE_INFO_HID, RID_INPUT, RIDEV_DEVNOTIFY, RIDEV_INPUTSINK, RIDEV_REMOVE, RIDI_DEVICEINFO,
+    RIDI_PREPARSEDDATA, RIM_TYPEHID, RegisterRawInputDevices,
 };
 use windows::core::{PCSTR, s, w};
 
 use crate::hid_axis::Axis;
-use crate::receiver;
+use crate::points_win::now_micros;
+use crate::{own_win, receiver};
 use crate::report::{self, PAGE_DIGITIZER, USAGE_TWIST, USAGE_X_TILT, USAGE_Y_TILT};
 
 const STATUS_SUCCESS: i32 = 0x0011_0000;
@@ -289,6 +291,67 @@ thread_local! {
     /// What the receiver's thread reads reports with, and the device it
     /// last read — on that thread alone, so nothing else ever sees it.
     static READING: RefCell<Option<(Hid, Option<Device>)>> = const { RefCell::new(None) };
+    /// The tablets' own reports it hears ([`hear_own`]).
+    static OWN: RefCell<Own> = RefCell::default();
+}
+
+/// The devices whose reports are a tablet's own, and the collections — page
+/// and usage — they are heard by.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Own {
+    pub(crate) devices: Vec<isize>,
+    pub(crate) collections: Vec<(u16, u16)>,
+}
+
+/// Where a maker's own pages of HID's begin.
+const MAKERS_OWN: u16 = 0xFF00;
+
+impl Own {
+    /// Those of `devices`: every collection on a page of its maker's own, of a
+    /// device that has a pen's too — the same maker's and make.
+    pub(crate) fn of(devices: &[(isize, RID_DEVICE_INFO_HID)]) -> Self {
+        let make = |hid: &RID_DEVICE_INFO_HID| (hid.dwVendorId, hid.dwProductId);
+        let a_pen = |hid: &RID_DEVICE_INFO_HID| {
+            hid.usUsagePage == PAGE_DIGITIZER && [report::USAGE_PEN, report::USAGE_DIGITIZER].contains(&hid.usUsage)
+        };
+        let tablets: Vec<_> = devices.iter().filter(|(_, hid)| a_pen(hid)).map(|(_, hid)| make(hid)).collect();
+        let mut own = Self::default();
+        for (device, hid) in devices {
+            if hid.usUsagePage < MAKERS_OWN || !tablets.contains(&make(hid)) {
+                continue;
+            }
+            own.devices.push(*device);
+            let collection = (hid.usUsagePage, hid.usUsage);
+            if !own.collections.contains(&collection) {
+                own.collections.push(collection);
+            }
+        }
+        own
+    }
+
+    /// Its collections delivered to `window`, as `flags` say: whether they
+    /// are — of none, not.
+    fn registered(&self, window: HWND, flags: RAWINPUTDEVICE_FLAGS) -> bool {
+        let every = self.collections.iter().map(|&(page, usage)| of_page(page, usage, window, flags));
+        let every: Vec<_> = every.collect();
+        !every.is_empty() && register(&every)
+    }
+}
+
+/// On the receiver's thread: every tablet's own reports delivered to its
+/// `window` from now on — of the tablets there now —, or no more.
+///
+/// ⛔Not INPUTSINK: what a pen says over another program is nobody's here.
+pub(crate) fn hear_own(window: HWND, on: bool) {
+    OWN.take().registered(HWND::default(), RIDEV_REMOVE);
+    if !on {
+        return;
+    }
+    let told = |device| Some((device, told_of(device)?));
+    let own = Own::of(&devices().into_iter().flatten().filter_map(told).collect::<Vec<_>>());
+    if own.registered(window, RAWINPUTDEVICE_FLAGS(0)) {
+        OWN.set(own);
+    }
 }
 
 /// Listens to the pen's HID reports — on the receiver's thread, whose
@@ -405,22 +468,30 @@ fn collections(window: HWND, flags: RAWINPUTDEVICE_FLAGS) -> [RAWINPUTDEVICE; 2]
 }
 
 fn collection(usage: u16, window: HWND, flags: RAWINPUTDEVICE_FLAGS) -> RAWINPUTDEVICE {
-    RAWINPUTDEVICE { usUsagePage: PAGE_DIGITIZER, usUsage: usage, dwFlags: flags, hwndTarget: window }
+    of_page(PAGE_DIGITIZER, usage, window, flags)
 }
 
-/// Whether the device `handle` is a touchpad.
-fn a_touchpad(handle: isize) -> bool {
+fn of_page(page: u16, usage: u16, window: HWND, flags: RAWINPUTDEVICE_FLAGS) -> RAWINPUTDEVICE {
+    RAWINPUTDEVICE { usUsagePage: page, usUsage: usage, dwFlags: flags, hwndTarget: window }
+}
+
+/// What the device `handle` says it is; None where it is no HID device.
+fn told_of(handle: isize) -> Option<RID_DEVICE_INFO_HID> {
     let mut info = RID_DEVICE_INFO { cbSize: size_of::<RID_DEVICE_INFO>() as u32, ..Default::default() };
     let mut size = info.cbSize;
     let device = Some(HANDLE(handle as *mut c_void));
     // SAFETY: room for one, its size said.
     let got = unsafe { GetRawInputDeviceInfoW(device, RIDI_DEVICEINFO, Some((&raw mut info).cast()), &mut size) };
     if got == u32::MAX || got == 0 || info.dwType != RIM_TYPEHID {
-        return false;
+        return None;
     }
     // SAFETY: a HID device's is its `hid`.
-    let hid = unsafe { info.Anonymous.hid };
-    is_a_touchpad(hid.usUsagePage, hid.usUsage)
+    Some(unsafe { info.Anonymous.hid })
+}
+
+/// Whether the device `handle` is a touchpad.
+fn a_touchpad(handle: isize) -> bool {
+    told_of(handle).is_some_and(|hid| is_a_touchpad(hid.usUsagePage, hid.usUsage))
 }
 
 /// Whether a device whose top collection is `page` and `usage` is one.
@@ -451,6 +522,10 @@ pub(crate) fn take(input: HRAWINPUT) {
     let Some((handle, reports, stride)) = hid_reports(&words, size as usize) else {
         return;
     };
+    if OWN.with_borrow(|own| own.devices.contains(&handle)) {
+        own_win::hear(handle, reports, stride, now_micros());
+        return;
+    }
     READING.with(|reading| {
         let mut reading = reading.borrow_mut();
         let Some((hid, kept)) = reading.as_mut() else {

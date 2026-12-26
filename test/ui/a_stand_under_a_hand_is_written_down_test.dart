@@ -110,6 +110,7 @@ void main() {
     expect(lines.first, endsWith('how late the strokes were seen'));
     expect(lines[3], startsWith('the run by stylus: 1 pictures, '));
     expect(lines[4], contains(' stylus, 5.0 px, 1 steps '));
+    expect(lines, hasLength(5));
 
     hears.route(const PointerHoverEvent());
     await tester.pump(StandWatch.rest);

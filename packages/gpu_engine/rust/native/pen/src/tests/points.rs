@@ -513,8 +513,8 @@ fn the_points_the_app_takes_are_counted_by_who_told_their_place() {
     let mut book = Book::EMPTY;
     assert_eq!(book.placed(), [0; PLACERS]);
     book.count_placed(&[by(Placed::Finer), by(Placed::Refused), by(Placed::Finer), point]);
-    book.count_placed(&[by(Placed::Finer)]);
-    assert_eq!(book.placed(), [1, 3, 1], "the OS's own, the finer, the refused");
+    book.count_placed(&[by(Placed::Finer), by(Placed::ByReports), by(Placed::ByReports)]);
+    assert_eq!(book.placed(), [1, 3, 1, 2], "the OS's own, the finer, the refused, the tablet's reports'");
 }
 
 #[test]

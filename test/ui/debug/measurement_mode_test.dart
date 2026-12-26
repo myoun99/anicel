@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuCompositeVariant;
 import 'package:anicel/main.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/ui/debug/input_inspector.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 
@@ -114,6 +116,39 @@ void main() {
     await tester.pump();
     expect(AppGpu.settings.value.beneathTheWindow, isTrue);
   });
+
+  // Card a-real-pens-line-trails-more-than-a-mouses: in the builds made on
+  // this machine, and where drivers say a pen late.
+  testWidgets("whether a pen's line goes by its tablet's own reports is the "
+      "debug window's head's to throw on Windows, kept with the input's "
+      'settings', (tester) async {
+    addTearDown(
+      () => AppInput.settings.value = AppInputSettings.testCorpusBaseline,
+    );
+    MeasurementMode.debugWindow.value = true;
+    await tester.pumpWidget(const AnicelApp());
+    await tester.pump();
+    final button = find.byKey(
+      const ValueKey<String>('debug-window-pen-by-its-reports'),
+    );
+    if (defaultTargetPlatform != TargetPlatform.windows) {
+      expect(button, findsNothing);
+      return;
+    }
+    for (final thrown in [true, false]) {
+      final before = AppInput.settings.value;
+      await tester.tap(button);
+      await tester.pump();
+      expect(
+        AppInput.settings.value,
+        before.copyWith(penByItsReports: thrown),
+      );
+      expect(before.penByItsReports, !thrown);
+    }
+  }, variant: const TargetPlatformVariant({
+    TargetPlatform.windows,
+    TargetPlatform.android,
+  }));
 
   // The composite's variant is none in every build till the debug window's
   // head throws it (유저 2026-11-26 Q1 「기본은 끔」): each press the next,

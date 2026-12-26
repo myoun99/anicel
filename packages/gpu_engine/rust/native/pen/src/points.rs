@@ -70,10 +70,14 @@ pub(crate) enum Placed {
     Finer,
     /// The OS: a finer one was further than a pixel from it.
     Refused,
+    /// The tablet's own report, before its driver smoothed it
+    /// (own_reports.rs).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    ByReports,
 }
 
 /// How many tellers a place has ([`Placed`]).
-pub(crate) const PLACERS: usize = 3;
+pub(crate) const PLACERS: usize = 4;
 
 /// Whether two places are one as two tellers round a pen's place: a pixel
 /// apart at most on each axis. The history and the message tell a move so

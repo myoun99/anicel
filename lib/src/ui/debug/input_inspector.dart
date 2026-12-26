@@ -781,6 +781,13 @@ class InputInspectorPanel extends StatelessWidget {
     style: _line.copyWith(color: _inspectorSecondInk),
   );
 
+  /// And while a pen's line goes by its tablet's own reports, what became of
+  /// them.
+  static String _reportsHeard() => switch (QaPenPoints.reportsSaid()) {
+    final said? => ' reports=$said',
+    null => '',
+  };
+
   static String _stripSaid() =>
       'touch downs=${InputInspector.touchDownCount}'
       // 🚨H21: `seen` is counted at the observer, ahead of every gate. If it
@@ -799,6 +806,7 @@ class InputInspectorPanel extends StatelessWidget {
       // F-749: and the points told finer than the OS's pixel — or refused
       // it, a device whose lines go through whole pixels yet.
       ' place=${placedSaid(QaPenPoints.placed)}'
+      '${_reportsHeard()}'
       // And how the newest stroke's places lie, whoever told them: on a
       // platform with no finer place to ask for, what its OS hands over.
       ' ${InputInspector.liesSaid()}'
@@ -930,7 +938,9 @@ String lostSaid(({int full, int unread})? lost) =>
 /// Who told the places of the points the app took ([QaPenPoints.placed]),
 /// as the strip says it.
 @visibleForTesting
-String placedSaid(({int byTheOs, int finer, int refused})? placed) =>
-    placed == null
+String placedSaid(
+  ({int byTheOs, int finer, int refused, int byReports})? placed,
+) => placed == null
     ? _uncounted
-    : 'os ${placed.byTheOs} finer ${placed.finer} refused ${placed.refused}';
+    : 'os ${placed.byTheOs} finer ${placed.finer} '
+          'refused ${placed.refused} reports ${placed.byReports}';

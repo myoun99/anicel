@@ -2,6 +2,7 @@ import 'dart:ui'
     as ui
     show PointerChange, PointerData, PointerDataPacket, PointerSignalKind;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +89,42 @@ void main() {
     synthesized: synthesized,
     signalKind: signal,
   );
+
+  // Card a-real-pens-line-trails-more-than-a-mouses. The switch may lie in a
+  // settings file another build wrote, or another platform's.
+  testWidgets("a pen's points are asked of its tablet's own reports where the "
+      'switch says so and it is to be had, and no longer', (tester) async {
+    addTearDown(() => QaPenPoints.byReports = false);
+    await tester.pumpWidget(const SizedBox.expand());
+    book(Offset.zero, [], []);
+    void hover() => binding.pumpPointerPacket(
+      ui.PointerDataPacket(
+        data: [datum(tester, ui.PointerChange.hover, const Offset(9, 9))],
+      ),
+    );
+    hover();
+    expect(QaPenPoints.byReports, isFalse);
+    expect(PenPath.toldBy(PointerDeviceKind.stylus), 'stylus');
+    AppInput.settings.value = AppInput.settings.value.copyWith(
+      penByItsReports: true,
+    );
+    hover();
+    final here = defaultTargetPlatform == TargetPlatform.windows;
+    expect(QaPenPoints.byReports, here);
+    expect(
+      PenPath.toldBy(PointerDeviceKind.stylus),
+      here ? 'stylus by its reports' : 'stylus',
+    );
+    expect(PenPath.toldBy(PointerDeviceKind.mouse), 'mouse');
+    AppInput.settings.value = AppInput.settings.value.copyWith(
+      penByItsReports: false,
+    );
+    hover();
+    expect(QaPenPoints.byReports, isFalse);
+  }, variant: const TargetPlatformVariant({
+    TargetPlatform.windows,
+    TargetPlatform.android,
+  }));
 
   testWidgets('a move hears the points of its message, the newest its own', (
     tester,

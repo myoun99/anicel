@@ -45,10 +45,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::mouse_kept::{self, Told, Turn};
-use crate::mouse_seen;
-use crate::panning;
 use crate::points::{Batch, Kind, Lost, Point, a_pixel_apart, book};
-use crate::wintab;
+use crate::{mouse_seen, own_reports, own_win, panning, wintab};
 
 /// The mouse's name among the contacts: past every pointer id, which is
 /// a word.
@@ -209,7 +207,7 @@ pub(crate) fn hear_of(view: HWND, message: u32, w: WPARAM, l: LPARAM, kind: Opti
         None => {}
     }
     match message {
-        WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP => pointer(view, w, l),
+        WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP => pointer(view, message, w, l),
         WM_MOUSEMOVE if !pen => mouse(view, l),
         _ if MOUSE_MESSAGES.contains(&message) && !pen => button(l),
         WM_TIMER => panning::timer(view, w),
@@ -345,8 +343,9 @@ fn pointer_type(message: u32, w: WPARAM) -> Option<POINTER_INPUT_TYPE> {
 }
 
 /// A pointer message's points: its history, the oldest first
-/// ([`points_of`]).
-fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
+/// ([`points_of`]) — a pen's by its tablet's own reports, where those are
+/// turned to (own_win.rs).
+fn pointer(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
     let (id, heard) = ((w.0 & 0xFFFF) as u32, now_micros());
     let mut info = POINTER_INFO::default();
     // SAFETY: the message's pointer, asked while the message is handled.
@@ -374,7 +373,19 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
         && pen_count as usize == history.len();
     // A message's points are one device's.
     let digitizer = Digitizer::of(info.sourceDevice);
-    let points = points_of(view, &history, pen.then_some(pens.as_slice()), digitizer);
+    let mut points = points_of(view, &history, pen.then_some(pens.as_slice()), digitizer);
+    if pen {
+        let nought = in_view(view, POINT::default());
+        let told = match message {
+            WM_POINTERDOWN => own_reports::Told::Landed,
+            WM_POINTERUP => own_reports::Told::Lifted,
+            _ => own_reports::Told::Went,
+        };
+        let on_glass: Vec<bool> =
+            history.iter().rev().map(|entry| entry.pointerFlags.contains(POINTER_FLAG_INCONTACT)).collect();
+        let nought = (f64::from(nought.x), f64::from(nought.y));
+        points = own_win::laid(points, &on_glass, nought, told, info.sourceDevice.0 as isize);
+    }
     let handed = in_view(view, of(l));
     let handed = (f64::from(handed.x), f64::from(handed.y));
     let mut book = book();

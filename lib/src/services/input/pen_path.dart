@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 
+import '../../models/app_input_settings.dart';
 import '../../native/qa_pen_points.dart';
 
 /// 🚨★★★**EVERY POINT THE OS SAW GOES INTO THE LINE, EACH AT ITS OWN TIME**
@@ -54,6 +55,9 @@ abstract final class PenPath {
       return;
     }
     QaPenPoints.start();
+    QaPenPoints.byReports =
+        AppInputSettings.penByItsReportsHere &&
+        AppInput.settings.value.penByItsReports;
     final points = QaPenPoints.take(
       datum.kind,
       datum.physicalX,
@@ -76,6 +80,14 @@ abstract final class PenPath {
         ),
     ];
   }
+
+  /// What says where the points of a pointer of [kind] are: itself, and a
+  /// pen's tablet where its line goes by the tablet's own reports — whose
+  /// times are not its driver's.
+  static String toldBy(PointerDeviceKind kind) =>
+      kind == PointerDeviceKind.stylus && QaPenPoints.byReports
+      ? '${kind.name} by its reports'
+      : kind.name;
 
   /// Whether [datum] is what a message of a contact makes, whose points are
   /// written for it.
