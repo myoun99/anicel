@@ -361,7 +361,7 @@ pub(crate) fn hand_every_point() {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn merge_no_event() {
+fn merge_no_event() {
     let Some(events) = objc2::runtime::AnyClass::get(c"NSEvent") else {
         return;
     };

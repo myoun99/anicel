@@ -286,6 +286,10 @@ mod mac {
         let (may, screen) = unsafe { (CGPreflightPostEventAccess(), CGDisplayBounds(CGMainDisplayID()).size.height) };
         println!("a pen's points through a busy app: may post events {may}, the screen {screen} points high");
         take(&app, Duration::from_millis(500), |_| false);
+        // ⚠️Of a process with an app alone: with none, AppKit says it merges
+        // nothing (🔬the CI's Mac, 2026-12-26: the unit tests' process was
+        // answered false by a class nobody had told, this one true).
+        assert!(merges(), "premise: AppKit merges an app's events till it is told");
 
         // A press that never comes is no word on the points: said, and red,
         // so it is not read as all of them having come.
