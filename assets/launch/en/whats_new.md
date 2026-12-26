@@ -81,6 +81,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **The playback buttons stand down the left of the panel** — They used to share the top row of the timeline and the Conte panel, and on a narrow screen only a few of the other buttons were in view. They are now at the left edge, and the top row shows more of the others. The playback speed and "Show X-sheet" are on the tab row at the bottom, to the left of "Collapse".
   ![The left end of the timeline](playback-buttons.png)
 - **Scribble writes only in the box you are typing in (iPad)** — It used to look for handwriting each time Apple Pencil touched the canvas or a button too. Now tap a box to open it, then write in it by hand.
+- **Saving and opening very large drawings takes far less memory** — With a very large drawing, such as one filled beyond the edges of the paper, saving or opening the project used to take several times the drawing's own size in extra memory. On a tablet with little memory, the app could close at that moment.
 
 ## Fixed
 
@@ -118,3 +119,4 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - When you delete a cut, or duplicate one and undo it, its pictures leave the memory too. Pictures of cuts that were gone used to stay, and memory use grew.
 - A "Gaussian Blur" exported with the AE script now blurs in After Effects in nearly the same colors as in the app. Where two colors met, they used to mix differently. It arrives in After Effects as "Fast Box Blur".
 - In the import window, press a row's on/off button and drag quickly up or down, and every row you pass now switches, even when the list is long. The list used to scroll, and only the row you pressed first was switched.
+- When the camera is wider than the canvas, an "Image" exported with "Camera view" on now keeps the background you chose around the canvas. That margin used to be covered in half-transparent black.

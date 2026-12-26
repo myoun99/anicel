@@ -81,6 +81,7 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - **Les boutons de lecture se placent en colonne, à gauche du panneau** — Ils partageaient la ligne de boutons en haut de la timeline et du panneau Conte, et sur un écran étroit on ne voyait que quelques-uns des autres boutons. Ils sont maintenant au bord gauche, et la ligne du haut laisse voir davantage de boutons. La vitesse de lecture et « Afficher en feuille d'exposition » se trouvent sur la ligne d'onglets du bas, à gauche de « Réduire ».
   ![Le bord gauche de la timeline](playback-buttons.png)
 - **Griffonner n'écrit que dans le champ en cours de saisie (iPad)** — Une écriture manuscrite était recherchée à chaque contact de l'Apple Pencil, même sur le canevas et les boutons. Maintenant, touchez un champ pour l'ouvrir, puis écrivez-y à la main.
+- **Enregistrer et ouvrir de très grands dessins demande bien moins de mémoire** — Avec un très grand dessin, par exemple rempli au-delà des bords du papier, l'enregistrement et l'ouverture prenaient en plus plusieurs fois la taille du dessin en mémoire. Sur une tablette qui en a peu, l'application pouvait se fermer à ce moment-là.
 
 ## Corrections
 
@@ -118,3 +119,4 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - Quand vous supprimez un plan, ou que vous annulez sa duplication, ses images quittent aussi la mémoire. Les images des plans disparus y restaient, et la mémoire utilisée augmentait.
 - Un « Flou gaussien » exporté avec le script AE s'étale maintenant dans After Effects avec presque les mêmes couleurs que dans l'application. Là où deux couleurs se touchent, elles se mélangeaient autrement. Il arrive dans After Effects sous le nom « Flou encadré accéléré ».
 - Dans la fenêtre d'importation, appuyez sur le bouton d'activation d'une ligne et faites glisser vite vers le haut ou le bas : toutes les lignes traversées basculent maintenant, même si la liste est longue. La liste défilait, et seule la première ligne basculait.
+- Quand la caméra est plus large que le canevas, une « Image » exportée avec « Vue caméra » activée garde maintenant, autour du canevas, le fond que vous avez choisi. Cette marge était recouverte d'un noir semi-transparent.
