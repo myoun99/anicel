@@ -71,6 +71,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/playback/transport_column.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
+import 'package:anicel/src/ui/theme/app_colors_rederive.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/shared_pill_scope.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
@@ -314,15 +315,21 @@ Future<void> pumpApp(
   await tester.pumpWidget(
     RepaintBoundary(
       key: shotKey,
-      child: MaterialApp(
-        theme: buildAppTheme(),
-        debugShowCheckedModeBanner: false,
-        scrollBehavior: const AppScrollBehavior(),
-        builder: (context, child) => EffectiveDevicePixelRatioScope(
-          uiScale: AppUiScale.drawn,
-          child: child ?? const SizedBox.shrink(),
+      // Drawn anew when the look's settings change, as the app's root is.
+      child: AppColorsRederive(
+        child: ListenableBuilder(
+          listenable: AppColors.accentSettings,
+          builder: (context, _) => MaterialApp(
+            theme: buildAppTheme(),
+            debugShowCheckedModeBanner: false,
+            scrollBehavior: const AppScrollBehavior(),
+            builder: (context, child) => EffectiveDevicePixelRatioScope(
+              uiScale: AppUiScale.drawn,
+              child: child ?? const SizedBox.shrink(),
+            ),
+            home: HomePage(initialProject: project),
+          ),
         ),
-        home: HomePage(initialProject: project),
       ),
     ),
   );

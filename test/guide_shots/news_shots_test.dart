@@ -6,6 +6,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kMiddleMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_canvas_scrollbar_settings.dart';
@@ -20,11 +22,15 @@ import 'package:anicel/src/services/import/media_import_planner.dart'
     show ImportDestination;
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
-import 'package:anicel/src/ui/theme/app_theme.dart' show AppTypography;
+import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/menu/editor_top_strip.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart'
+    show AppColors, AppTypography;
 import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
 
 import '../helpers/app_faces.dart';
 import '../helpers/panel_finders.dart';
+import '../helpers/rail_group_button.dart';
 import '../helpers/scaled_test_binding.dart';
 import 'guide_material_shots.dart' show openFolder, writeCutFolders;
 import 'guide_shots.dart';
@@ -69,6 +75,16 @@ void main() {
         await _open(tester, language, sampleProject(language));
         await drawSample(tester);
         await _barPictures(tester);
+        await _selectionPicture(tester);
+      },
+    );
+
+    pictureScene(
+      'the strips in pills, ${language.name}',
+      (tester) async {
+        await _open(tester, language, sampleProject(language));
+        await drawSample(tester);
+        await _stripPictures(tester);
       },
     );
 
@@ -425,6 +441,81 @@ Future<void> _barPictures(WidgetTester tester) async {
       ratio: 640 / around.width,
     );
   }
+}
+
+/// The window's upper left, its strips' corner, with no panel open beside
+/// the canvas.
+Future<Rect> _stripsCorner(WidgetTester tester) async {
+  for (final id in const ['rail-L1', 'rail-L2']) {
+    if (byKey('rail-group-body-$id').evaluate().isNotEmpty) {
+      await tester.tap(byKey(railGroupButtonKey(id)));
+      await tester.pump();
+    }
+  }
+  await settleReal(tester, 6);
+  await fitCanvas(tester);
+  return const Rect.fromLTWH(0, 0, 720, 450);
+}
+
+/// The strips' buttons in their pills (`strips.png`), then the paper drawn
+/// past the canvas's edges: with the strips' ground (`strips-ground.png`),
+/// and with the pills alone on it (`strips-alone.png`).
+/// ⚠️The pair's `strips-before.png` is the version before's own: drawn in
+/// its checkout by the same corner.
+Future<void> _stripPictures(WidgetTester tester) async {
+  final corner = await _stripsCorner(tester);
+  final ratio = 960 / corner.width;
+  await shot(tester, 'strips', rect: corner, ratio: ratio);
+  await tester.tap(inMainCanvas(byKey('canvas-viewport-reset')));
+  await settleReal(tester, 4);
+  // …and carried under both strips.
+  final hand = await tester.startGesture(
+    const Offset(400, 300),
+    kind: PointerDeviceKind.mouse,
+    buttons: kMiddleMouseButton,
+  );
+  for (var i = 1; i <= 4; i++) {
+    await hand.moveBy(const Offset(-28, -20));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await hand.up();
+  await settleReal(tester, 6);
+  await shot(tester, 'strips-ground', rect: corner, ratio: ratio);
+  final settings = AppColors.accentSettings;
+  final came = settings.value;
+  addTearDown(() => settings.value = came);
+  settings.value = came.copyWith(stripGround: false);
+  await settleReal(tester, 6);
+  await shot(tester, 'strips-alone', rect: corner, ratio: ratio);
+}
+
+/// The ball selected, and the brush in hand again: the selection's buttons
+/// still under it (`selection-pill.png`).
+Future<void> _selectionPicture(WidgetTester tester) async {
+  final tool = tester
+      .widget<EditorTopStrip>(find.byType(EditorTopStrip))
+      .brushTool!;
+  final brush = tool.value;
+  await fitCanvas(tester);
+  tool.value = brush.copyWith(tool: CanvasTool.select);
+  await settleReal(tester, 2);
+  final marquee = _onPaper(const Rect.fromLTRB(0.12, 0.08, 0.42, 0.42));
+  final hand = await tester.startGesture(
+    marquee.topLeft,
+    kind: PointerDeviceKind.mouse,
+  );
+  for (var i = 1; i <= 8; i++) {
+    await hand.moveTo(Offset.lerp(marquee.topLeft, marquee.bottomRight, i / 8)!);
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await hand.up();
+  await settleReal(tester, 4);
+  tool.value = brush;
+  await settleReal(tester, 6);
+  final around = marquee
+      .expandToInclude(handleRect(tester, 'selection-pill'))
+      .inflate(36);
+  await shot(tester, 'selection-pill', rect: around, ratio: 640 / around.width);
 }
 
 /// The way the camera's corner goes over the wide cut, its move written along
