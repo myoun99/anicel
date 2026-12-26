@@ -17,6 +17,13 @@ fn alone() -> MutexGuard<'static, ()> {
     alone
 }
 
+/// Has more heard than waits for a message of the pen's, and nobody take any:
+/// one report, over and over.
+fn hears_more_than_waits() {
+    let bytes = report(0, draws(1, 90)[0]);
+    (0..100_000).for_each(|micros| hear(TABLET, &bytes, bytes.len(), micros));
+}
+
 /// Where the screen's nought is in the view.
 const VIEW: (f64, f64) = (-100.0, 40.0);
 const TABLET: isize = 7;
@@ -42,7 +49,8 @@ fn plays(hands: &[Hand], from: usize) -> Vec<(Vec<Point>, Vec<Point>)> {
         };
         down = said.down;
         let at = Point::at(said.at.0 + VIEW.0, said.at.1 + VIEW.1, said.micros);
-        let point = Point { pressure: said.pressure, tilt: 0.3, driven: Some(PACKET), placed: Placed::Finer, ..at };
+        let packet = Point { driven: Some(PACKET), asked: Some((1, 2, 3)), ..at };
+        let point = Point { pressure: said.pressure, tilt: 0.3, placed: Placed::Finer, ..packet };
         Some((vec![point], laid(vec![point], &[said.down], VIEW, told, 3)))
     }).collect()
 }
@@ -63,6 +71,12 @@ fn nothing_is_heard_nor_laid_till_it_is_turned_on() {
 #[test]
 fn a_pen_s_points_are_where_its_tablet_said_once_its_form_is_found() {
     let _alone = alone();
+    // What was heard before it was turned off is no part of it. ↩️It was: with
+    // the test beneath run ahead of this one, on a busy machine, a pen was
+    // heard to rest as long as reports wait, and its pressure was found wrong.
+    turn(true);
+    hears_more_than_waits();
+    turn(false);
     turn(true);
     // Three strokes by the first look, which is all it takes.
     let mut hands = draws(3, 100);
@@ -106,9 +120,8 @@ fn a_pen_s_points_are_where_its_tablet_said_once_its_form_is_found() {
 fn reports_nobody_takes_are_kept_to_a_number() {
     let _alone = alone();
     turn(true);
-    let bytes = report(0, draws(1, 90)[0]);
     let since = Instant::now();
-    (0..100_000).for_each(|micros| hear(TABLET, &bytes, bytes.len(), micros));
+    hears_more_than_waits();
     assert!(since.elapsed() < Duration::from_secs(20), "and none waited on");
     turn(false);
 }

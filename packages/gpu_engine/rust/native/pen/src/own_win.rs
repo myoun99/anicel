@@ -49,10 +49,14 @@ thread_local! {
 
 /// Has a pen's points laid by its tablet's own reports from here on, or no
 /// more. Asked on the UI's thread, and again for nothing.
+///
+/// Either way nothing heard till then is of any use: what still waited as it
+/// was turned off would be the first heard as it is turned on again.
 pub(crate) fn turn(on: bool) {
     if ON.swap(on, Ordering::AcqRel) != on {
         LAST.set(0);
         WAYS.take();
+        SENT.1.lock().unwrap_or_else(PoisonError::into_inner).try_iter().for_each(drop);
         receiver::tell(receiver::WM_HEAR_OWN, WPARAM(usize::from(on)), LPARAM(0));
     }
 }

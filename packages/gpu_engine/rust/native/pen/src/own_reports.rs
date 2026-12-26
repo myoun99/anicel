@@ -106,7 +106,7 @@ impl Mean {
 
     /// As of the report at `nth`, of what `says` one says; None where those
     /// it is of are not all there, one right after another.
-    fn at(self, heard: &VecDeque<Heard>, nth: usize, says: impl Fn(usize) -> Option<f64>) -> Option<f64> {
+    pub(crate) fn at(self, heard: &VecDeque<Heard>, nth: usize, says: impl Fn(usize) -> Option<f64>) -> Option<f64> {
         let end = (nth + 1).checked_sub(self.past)?;
         let first = end.checked_sub(self.of)?;
         if heard.get(first)?.run != heard.get(nth)?.run {
@@ -156,7 +156,7 @@ const PARTS: usize = 32;
 impl Curve {
     /// Through the middle of `seen` in each part of its reach; None where it
     /// is of no two.
-    fn through(seen: &[(f64, f64)]) -> Option<Self> {
+    pub(crate) fn through(seen: &[(f64, f64)]) -> Option<Self> {
         let least = seen.iter().map(|at| at.0).fold(f64::MAX, f64::min);
         let part = (seen.iter().map(|at| at.0).fold(f64::MIN, f64::max) - least) / PARTS as f64;
         let mut parts: [Vec<(f64, f64)>; PARTS] = Default::default();
@@ -172,7 +172,7 @@ impl Curve {
         (line.len() > 1).then_some(Self(line))
     }
 
-    fn at(&self, x: f64) -> f64 {
+    pub(crate) fn at(&self, x: f64) -> f64 {
         let line = &self.0;
         let after = line.partition_point(|knot| knot.0 < x).clamp(1, line.len() - 1);
         let ((x0, y0), (x1, y1)) = (line[after - 1], line[after]);
