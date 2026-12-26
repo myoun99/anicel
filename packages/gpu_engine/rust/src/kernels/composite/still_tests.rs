@@ -18,9 +18,11 @@ use crate::testing::an_engine_of_its_own;
 const SIDE: i32 = 8;
 const PAGE: [i32; 4] = [0, 0, SIDE * TILE as i32, SIDE * TILE as i32];
 const PAPER: Step = Step::Solid { colour: 0xffff_ffff, rect: PAGE };
-/// The rows stacked over the paper, and the stored tiles they are made of.
+/// The rows stacked over the paper, and the stored tiles they are made of:
+/// more than the page has places, and a prime, so that a row lays no two
+/// places alike — those a picture keeps as one tile of it, wherever they lie.
 const ROWS: usize = 10;
-const STORED: usize = 6;
+const STORED: usize = 67;
 
 /// The rows of a page, every one over all of it: row k's tile at each place
 /// one of the pool's, its own way round, so rows differ and one changes by
