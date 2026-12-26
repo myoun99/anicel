@@ -13,6 +13,7 @@ import '../core/channel_shift.dart';
 import '../core/channel_tables.dart';
 import '../core/cloud_noise.dart';
 import '../core/gradient_noise.dart' show GradientNoise;
+import '../core/let_go.dart' show Pinning;
 import '../core/color_change.dart';
 import '../core/color_gradient.dart';
 import '../core/color_matrix.dart';
@@ -36,6 +37,7 @@ import '../core/polar_turn.dart';
 import '../core/round_law.dart';
 import '../core/selective_color.dart';
 import '../core/soft_edge.dart';
+import '../core/stirred_about.dart';
 import '../core/tiled_wall.dart';
 import '../core/told_by_a_row.dart';
 import '../core/turn_trig.dart';
@@ -533,6 +535,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.radialShadow => _radialShadowPart(effect, paper),
     EffectKind.transform => _transformedPart(effect, paper),
+    EffectKind.turbulentDisplace => _stirredPart(effect, paper),
     EffectKind.bevelAlpha => _bevelPart(effect),
     EffectKind.bevelEdges => _PixelPart(PaintedRim(effect)),
     EffectKind.matteChoker => _matteChokePart(effect),
@@ -1416,7 +1419,7 @@ _PaintPart _movingAllPart(ResolvedLayerEffect effect, ui.Rect? paper) {
         width: lane('waveWidth'),
         degrees: lane('waveDirection'),
         phase: lane('wavePhase'),
-        pins: WavePins.values[lane('wavePinning').round()],
+        pins: Pinning.values[lane('wavePinning').round()],
       ),
     ),
     // What it sees its field of view wide is the paper's width, its height
@@ -1498,6 +1501,30 @@ ToldByARow _toldLaw(ResolvedLayerEffect effect, ui.Rect paper) {
         cuts: effect.flag('matteCutsTheOriginal'),
       );
   }
+}
+
+/// fx Turbulent Displace — none where it pushes nothing.
+_PaintPart _stirredPart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  final lane = effect.parameter;
+  final amount = lane('displaceAmount') / 100;
+  if (amount == 0) {
+    return const _NoPart();
+  }
+  return _MovedPart(
+    paper == null
+        ? null
+        : StirredAbout(
+            StirKind.values[lane('displacement').round()],
+            _evolvedNoise(effect),
+            paper: paperOnWholePixels(paper),
+            amount: amount,
+            size: lane('displaceSize'),
+            offset: _placeOn(paper, effect, 'turbulenceOffset'),
+            deep: lane('complexity'),
+            seed: lane('randomSeed').round(),
+            pins: Pinning.values[lane('displacePinning').round()],
+          ),
+  );
 }
 
 /// The numbers of a row's pixel, in the order of the menus of them: a

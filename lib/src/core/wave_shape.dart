@@ -77,28 +77,3 @@ enum WaveShape {
     for (var at = 0; at < 64 * _slopes; at += 1) _between(at / 64).abs(),
   ].reduce(math.max);
 }
-
-/// What holds a wave still, in the order fx Wave Warp's menu has them.
-enum WavePins {
-  none,
-  allEdges(left: true, top: true, right: true, bottom: true),
-  center,
-  leftEdge(left: true),
-  topEdge(top: true),
-  rightEdge(right: true),
-  bottomEdge(bottom: true),
-  horizontalEdges(top: true, bottom: true),
-  verticalEdges(left: true, right: true);
-
-  const WavePins({
-    this.left = false,
-    this.top = false,
-    this.right = false,
-    this.bottom = false,
-  });
-
-  final bool left;
-  final bool top;
-  final bool right;
-  final bool bottom;
-}

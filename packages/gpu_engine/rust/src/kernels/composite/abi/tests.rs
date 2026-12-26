@@ -379,6 +379,7 @@ const BEAM: u32 = 28;
 const SOLID: u32 = 29;
 const SELECTIVE: u32 = 30;
 const CLOUDS: u32 = 31;
+const STIRRED: u32 = 32;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -745,7 +746,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (SOLID, &[0; 8], "a solid of 8 words"),
             (SELECTIVE, &[0; 28], "a move of inks of 28 words"),
             (CLOUDS, &[0; 289], "a sky of 289 words"),
-            (CLOUDS + 1, &[0; 4], "no colour law 32"),
+            (STIRRED, &[0; 155], "a stir of 155 words"),
+            (STIRRED + 1, &[0; 4], "no colour law 33"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

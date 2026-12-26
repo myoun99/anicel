@@ -165,6 +165,7 @@ void main() {
       EffectKind.offset: 'オフセット',
       EffectKind.spherize: '球面',
       EffectKind.transform: 'トランスフォーム',
+      EffectKind.turbulentDisplace: 'タービュレントディスプレイス',
       EffectKind.twirl: '回転',
       EffectKind.opticsCompensation: 'レンズ補正',
       EffectKind.polarCoordinates: '極座標',

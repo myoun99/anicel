@@ -4,6 +4,7 @@ import '../../models/canvas_point.dart';
 import '../../core/argb_channels.dart';
 import '../../core/cloud_noise.dart' show CloudKind;
 import '../../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
+import '../../core/let_go.dart' show Pinning;
 import '../../core/photo_filter.dart' show PhotoGlass;
 import '../../core/selective_color.dart' show ColourGroup;
 import '../../models/canvas_size.dart';
@@ -133,6 +134,7 @@ AeEffect? aeEffectOf(
 
     EffectKind.ripple => kin.ripple(rate),
     EffectKind.waveWarp => kin.waveWarp(rate),
+    EffectKind.turbulentDisplace => kin.turbulentDisplace(),
     EffectKind.photoFilter => kin.photoFilter(),
     EffectKind.threshold => kin.threshold(),
     EffectKind.changeToColor => kin.changeToColor(),
@@ -610,6 +612,37 @@ class _AeKin {
   });
 
   /// After Effects' menu of its pins holds two lines that are none.
+  /// Its values are the app's as they are, its noise After Effects' own. A pin
+  /// holds the whole of a move, as its locked ones do; it has none of the
+  /// middle.
+  AeEffect turbulentDisplace() => _ae('ADBE Turbulent Displace', {
+    // Its smoother three stand between these, and a rule on either side.
+    '0001': _number((at) {
+      final kind = at.parameter('displacement').round();
+      return kind < 3 ? kind + 1 : kind + 6;
+    }),
+    '0002': _same('displaceAmount'),
+    '0003': _same('displaceSize'),
+    '0004': _point('turbulenceOffset'),
+    '0005': _same('complexity'),
+    '0006': _same('evolution'),
+    '0008': _flag('cycleEvolution'),
+    '0009': _same('cycle'),
+    '0010': _same('randomSeed'),
+    '0012': _number(
+      (at) => switch (Pinning.values[at.parameter('displacePinning').round()]) {
+        Pinning.none || Pinning.center => 1,
+        Pinning.allEdges => 11,
+        Pinning.horizontalEdges => 12,
+        Pinning.verticalEdges => 13,
+        Pinning.leftEdge => 14,
+        Pinning.rightEdge => 15,
+        Pinning.topEdge => 16,
+        Pinning.bottomEdge => 17,
+      },
+    ),
+  });
+
   AeEffect waveWarp(ProjectFrameRate rate) => _ae('ADBE Wave Warp', {
     '0001': _menu('waveType'),
     '0002': _same('waveHeight'),

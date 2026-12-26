@@ -29,16 +29,22 @@ const int _word = 0xFFFFFFFF;
 final class NoiseLattice {
   const NoiseLattice._(this.words);
 
-  /// The lattice [cells] lays the plane on, one of its cells one there, that
-  /// far into all there is of it as [seed] says: another seed, another cloud.
-  /// A pixel lies at its middle; [ahead] of a cell on in time.
-  factory NoiseLattice.of(
-    PlaneMap cells, {
-    required (int, int) seed,
-    double ahead = 0,
-  }) {
-    final [a, b, c, d, e, f, ...] = cells.after(PlaneMap.move(.5, .5)).entries;
-    final (right, below, _) = drawnNumbers(seed.$1, seed.$2, 0);
+  /// The lattice [cells] lays the plane on, one of its cells one there, of the
+  /// [at]th of the noises that go together, that far into all there is of it
+  /// as it and [seed] say: another seed, another cloud. A pixel lies at its
+  /// middle.
+  ///
+  /// It lies by itself, and in a moment of its own: the corners of none on
+  /// another's, where each is nothing, however many there are — by the
+  /// plane's own golden ratio and one's (Roberts, "The Unreasonable
+  /// Effectiveness of Quasirandom Sequences", 2018).
+  factory NoiseLattice.of(PlaneMap cells, {required int seed, int at = 0}) {
+    final [a, b, c, d, e, f, ...] = PlaneMap.move(
+      at * .7548776662466927 % 1,
+      at * .5698402909980532 % 1,
+    ).after(cells).after(PlaneMap.move(.5, .5)).entries;
+    final ahead = at * .6180339887498949 % 1;
+    final (right, below, _) = drawnNumbers(seed, at, 0);
     return NoiseLattice._(
       List.unmodifiable([
         ..._parted(a),

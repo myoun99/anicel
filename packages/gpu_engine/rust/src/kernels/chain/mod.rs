@@ -85,6 +85,8 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod solid_tests;
 #[cfg(test)]
+mod stirred_tests;
+#[cfg(test)]
 mod unmult_tests;
 #[cfg(test)]
 mod wipe_tests;

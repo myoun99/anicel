@@ -548,6 +548,32 @@ void main() {
         [4, 12, 40, 45, 7, item, 60],
       );
     }
+    // Its values as they are; the smoother three of its menu, and the rules
+    // in it, are none.
+    for (final (kind, item) in [(0, 1), (1, 2), (2, 3), (3, 9), (4, 10)]) {
+      for (final (pins, held) in [
+        (0, 1), (1, 11), (2, 1), (3, 14), (4, 16), (5, 15), (6, 17), (7, 12),
+        (8, 13), //
+      ]) {
+        expect(
+          all(EffectKind.turbulentDisplace, {
+            'displacement': kind.toDouble(),
+            'displaceAmount': -35,
+            'displaceSize': 80,
+            'complexity': 2.5,
+            'evolution': 400,
+            'cycleEvolution': 1,
+            'cycle': 4,
+            'randomSeed': 12,
+            'displacePinning': pins.toDouble(),
+          }, 'ADBE Turbulent Displace'),
+          [
+            item, -35, 80, paper.width / 2, paper.height / 2, 2.5, 400, 1, 4, //
+            12, held,
+          ],
+        );
+      }
+    }
     expect(
       all(EffectKind.spherize, {'sphereRadius': 30}, 'ADBE Spherize'),
       [30, paper.width / 2, paper.height / 2],

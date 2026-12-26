@@ -3,7 +3,6 @@ import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:anicel/src/core/drawn_numbers.dart';
 import 'package:anicel/src/core/gradient_noise.dart';
 import 'package:anicel/src/core/plane_map.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -11,6 +10,7 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart'
     show PaintedClouds;
 
+import '../helpers/a_noise_by_its_papers.dart';
 import '../helpers/an_effect_sampled.dart';
 
 /// fx Fractal Noise's clouds as its parameters say them, worked out here in
@@ -19,33 +19,6 @@ import '../helpers/an_effect_sampled.dart';
 void main() {
   const paper = Rect.fromLTWH(0, 0, 300, 200);
 
-  /// The noise at a place and a time of its lattice, by its papers.
-  double noise(double x, double y, double time, int? comesRound) {
-    double faded(double t) => t * t * t * (t * (t * 6 - 15) + 10);
-    double between(double way, double a, double b) => a + (b - a) * way;
-    final node = [for (final side in [x, y, time]) side.floor()];
-    final part = [x - node[0], y - node[1], time - node[2]];
-    double corner(int i, int j, int k) {
-      final at = node[2] + k;
-      final (number, _, _) = drawnNumbers(
-        node[0] + i,
-        node[1] + j,
-        comesRound == null ? at % 65536 : at % comesRound,
-      );
-      final p = (number >> 19) / 8192;
-      double way(int by) => number >> by & 1 == 0 ? 1.25 : -1.25;
-      return way(16) * (1 - p * p) * (part[0] - i) +
-          way(17) * (2 * p - p * p) * (part[1] - j) +
-          way(18) * 9 / 16 * (part[2] - k);
-    }
-
-    double row(int j, int k) =>
-        between(faded(part[0]), corner(0, j, k), corner(1, j, k));
-    double plane(int k) => between(faded(part[1]), row(0, k), row(1, k));
-    return between(faded(part[2]), plane(0), plane(1));
-  }
-
-  double fraction(double of) => of - of.floorToDouble();
 
   /// The grey, 0…1, of the clouds that [lanes] say at the pixel ([x], [y]).
   double cloud(
@@ -96,12 +69,15 @@ void main() {
           down / finer - further.$2,
         );
       }
-      final (right, below, _) = drawnNumbers(lane('randomSeed').round(), at, 0);
-      final far = noise(
-        across / 100 + fraction(at * .7548776662466927) + right,
-        down / 100 + fraction(at * .5698402909980532) + below,
-        lane('evolution') / 90 + fraction(at * .6180339887498949),
-        comesRound,
+      final (right, below, on) = apartByItsPapers(
+        lane('randomSeed').round(),
+        at,
+      );
+      final (far, _) = noiseByItsPapers(
+        across / 100 + right,
+        down / 100 + below,
+        lane('evolution') / 90 + on,
+        comesRound: comesRound,
       );
       final off = math.min(1.0, 2 * far.abs());
       final ridge = (1 - off) * (1 - off) * bright;
@@ -223,7 +199,7 @@ void main() {
     final lattice = NoiseLattice.of(
       // Eleven pixels to three cells, a corner at none of their middles.
       const PlaneMap([3 / 11, 0, 0, 0, 3 / 11, 0, 0, 0, 1]),
-      seed: (0, 0),
+      seed: 0,
     );
     for (final turns in [0.0, 1 / 32, 1 / 16, 3 / 32, 1 / 8, 5.0]) {
       final still = GradientNoise(turns: turns);

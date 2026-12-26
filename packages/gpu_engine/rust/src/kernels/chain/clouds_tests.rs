@@ -28,7 +28,7 @@ const TURNED: u32 = 4;
 
 /// One lattice in cells: a pixel across, a pixel down and the first one, both
 /// ways; how far on in time it is; and how much of it goes in.
-type Lattice = ([f64; 6], f64, f64);
+pub(super) type Lattice = ([f64; 6], f64, f64);
 
 /// Clouds as the app names them, told in plain numbers.
 #[derive(Clone)]
@@ -84,13 +84,7 @@ impl Clouds {
             self.blend,
             parts(self.laid, 65535.0),
         ];
-        for (cells, ahead, share) in &self.noises {
-            for entry in cells {
-                let entry = (entry * 2f64.powi(32)).round() as i64;
-                words.extend([entry as u32, (entry >> 32) as u32]);
-            }
-            words.extend([parts(*ahead, 65536.0), parts(*share, 65536.0)]);
-        }
+        words.extend(self.noises.iter().flat_map(table_of));
         words.resize(CLOUDS_NAMED, 0);
         words.try_into().expect("the clouds' words")
     }
@@ -99,29 +93,10 @@ impl Clouds {
         Op::Colour(Colour::Clouds(clouds_words(self.words()).expect("clouds")))
     }
 
-    /// One of its noises at (`x`, `y`), as Perlin's reference works it out.
-    fn noise(&self, x: i32, y: i32, (cells, ahead, _): &Lattice) -> f64 {
-        let side = |at: usize| cells[at] * f64::from(x) + cells[at + 1] * f64::from(y) + cells[at + 2];
-        let place = [side(0), side(3), self.moment + ahead];
-        let [x, y, z] = place.map(|side| side - side.floor());
-        let [u, v, w] = [x, y, z].map(|t| t * t * t * (t * (t * 6.0 - 15.0) + 10.0));
-        let node = place.map(|side| side.floor() as i64);
-        let corner = |i: i64, j: i64, k: i64| {
-            let time = (node[2] + k).rem_euclid(i64::from(self.round)) as u32;
-            let [number, ..] = drawn([(node[0] + i) as u32, (node[1] + j) as u32, time]);
-            let slope = slope(number);
-            slope[0] * (x - i as f64) + slope[1] * (y - j as f64) + slope[2] * (z - k as f64)
-        };
-        let lerp = |t: f64, a: f64, b: f64| a + t * (b - a);
-        let face = |k: i64| {
-            lerp(v, lerp(u, corner(0, 0, k), corner(1, 0, k)), lerp(u, corner(0, 1, k), corner(1, 1, k)))
-        };
-        lerp(w, face(0), face(1))
-    }
-
     /// The grey they make at (`x`, `y`), 0 … 1.
     fn grey(&self, x: i32, y: i32) -> f64 {
-        let noises = self.noises.iter().map(|noise| (self.noise(x, y, noise), noise.2));
+        let at = |noise: &Lattice| noise_at(place_on(noise, x, y, self.moment), self.round)[0];
+        let noises = self.noises.iter().map(|noise| (at(noise), noise.2));
         let far = match self.kind {
             SUMMED => noises.map(|(far, share)| far * share).sum::<f64>(),
             TURBULENT => noises.map(|(far, share)| (2.0 * far.abs()).min(1.0) * share).sum::<f64>() - 0.5,
@@ -146,6 +121,43 @@ impl Clouds {
         };
         if self.past & TURNED == 0 { held } else { 1.0 - held }
     }
+}
+
+/// The words of one `Lattice`, and of how much of it goes in.
+pub(super) fn table_of((cells, ahead, share): &Lattice) -> [u32; LATTICE_WORDS + 1] {
+    let mut words = [0; LATTICE_WORDS + 1];
+    for (at, entry) in cells.iter().enumerate() {
+        let entry = (entry * 2f64.powi(32)).round() as i64;
+        [words[2 * at], words[2 * at + 1]] = [entry as u32, (entry >> 32) as u32];
+    }
+    [words[LATTICE_WORDS - 1], words[LATTICE_WORDS]] = [ahead, share].map(|part| (part * 65536.0).round() as u32);
+    words
+}
+
+/// Where the pixel (`x`, `y`) lies on a lattice at a `moment`, in cells.
+pub(super) fn place_on((cells, ahead, _): &Lattice, x: i32, y: i32, moment: f64) -> [f64; 3] {
+    let side = |at: usize| cells[at] * f64::from(x) + cells[at + 1] * f64::from(y) + cells[at + 2];
+    [side(0), side(3), moment + ahead]
+}
+
+/// The two noises at a `place` of a lattice whose time comes `round`, as
+/// Perlin's reference works one out.
+pub(super) fn noise_at(place: [f64; 3], round: u32) -> [f64; 2] {
+    let [x, y, z] = place.map(|side| side - side.floor());
+    let [u, v, w] = [x, y, z].map(|t| t * t * t * (t * (t * 6.0 - 15.0) + 10.0));
+    let node = place.map(|side| side.floor() as i64);
+    [0, 1].map(|which| {
+        let corner = |i: i64, j: i64, k: i64| {
+            let time = (node[2] + k).rem_euclid(i64::from(round)) as u32;
+            let slope = slope(drawn([(node[0] + i) as u32, (node[1] + j) as u32, time])[which]);
+            slope[0] * (x - i as f64) + slope[1] * (y - j as f64) + slope[2] * (z - k as f64)
+        };
+        let lerp = |t: f64, a: f64, b: f64| a + t * (b - a);
+        let face = |k: i64| {
+            lerp(v, lerp(u, corner(0, 0, k), corner(1, 0, k)), lerp(u, corner(0, 1, k), corner(1, 1, k)))
+        };
+        lerp(w, face(0), face(1))
+    })
 }
 
 /// The slope a `number` says: five quarters of one across the plane, any way

@@ -140,6 +140,10 @@ void main() {
     'a matte choked twice': (EffectKind.matteChoker, {'choke2': 3}),
     'a radial shadow': (EffectKind.radialShadow, {'shadowSoftness': 9}),
     'clouds': (EffectKind.fractalNoise, {'noiseScale': 20}),
+    'a stir': (
+      EffectKind.turbulentDisplace,
+      {'displaceSize': 30, 'displacePinning': 0},
+    ),
     'a transform': (
       EffectKind.transform,
       {'scaleHeight': 60, 'transformRotation': 30, 'transformOpacity': 50},

@@ -2359,6 +2359,7 @@ void main() {
         (EffectKind.ripple, const <String, double>{}),
         (EffectKind.ripple, const {'rippleRadius': 50.0, 'rippleHeight': 0.0}),
         (EffectKind.waveWarp, const {'waveHeight': 0.0}),
+        (EffectKind.turbulentDisplace, const {'displaceAmount': 0.0}),
         (EffectKind.opticsCompensation, const <String, double>{}),
         (EffectKind.opticsCompensation, const {'reverseLensDistortion': 1.0}),
         (EffectKind.offset, const <String, double>{}),
@@ -2521,6 +2522,7 @@ void main() {
         (EffectKind.twirl, const {'twirlAngle': 90.0}),
         (EffectKind.ripple, const {'rippleRadius': 50.0}),
         (EffectKind.waveWarp, const <String, double>{}),
+        (EffectKind.turbulentDisplace, const <String, double>{}),
       ]) {
         expect(
           () => paintedEffectsOf([fx(kind, lanes)]),

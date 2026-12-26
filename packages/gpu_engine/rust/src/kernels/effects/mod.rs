@@ -44,7 +44,8 @@
 //!   by how far from it a pixel lies, and the solid (`solid.wgsl`): fx Solid
 //!   Composite, a colour under the picture;
 //! - the clouds (`clouds.wgsl`): fx Fractal Noise, one noise over another
-//!   (`perlin.wgsl`);
+//!   (`perlin.wgsl`), and the stir (`blur/stirred.wgsl`): fx Turbulent
+//!   Displace, a pixel read from where such a noise pushes it;
 //! - the inks (`selective.wgsl`): fx Selective Color, moved by which groups
 //!   of colours one belongs to;
 //! - the band (`blur/band.wgsl`): fx Luma Key, what stays of a picture by how
@@ -605,8 +606,30 @@ pub(crate) fn rim_words(words: [u32; RIM_WORDS]) -> Option<[u32; RIM_WORDS]> {
 /// Each pixel read from another place, by how far out from a centre or along
 /// a line it lies; its host defines `law_word` and `table_word` (the file's
 /// head has the words and the table). Needs shared/wide.wgsl and
-/// blur/round.wgsl.
+/// blur/round.wgsl and [`KEPT_WGSL`].
 pub(crate) const MOVED_WGSL: &str = include_str!("blur/moved.wgsl");
+
+/// How much of its move a pixel keeps where the paper holds it; its host
+/// defines `law_word` (the file's head has the words). Needs
+/// shared/wide.wgsl and blur/round.wgsl.
+pub(crate) const KEPT_WGSL: &str = include_str!("blur/kept.wgsl");
+
+/// kept.wgsl's bits, its four sides one.
+const KEPT_SIDES: u32 = 240;
+const KEPT_MIDDLE: u32 = 256;
+
+/// Whether kept.wgsl may let go of a pixel by `sides` and its six `words`: by
+/// the paper's sides, its middle or neither, each less than 2^20 pixels away
+/// and whole again some way from there.
+pub(crate) fn lets_go_holds(sides: u32, words: &[u32]) -> bool {
+    let [at @ .., across, down] = words else { return false };
+    let both = sides & KEPT_SIDES != 0 && sides & KEPT_MIDDLE != 0;
+    sides & !(KEPT_SIDES | KEPT_MIDDLE) == 0
+        && !both
+        && (sides == 0
+            || at.iter().all(|&at| (at as i32).unsigned_abs() < 1 << 30)
+                && [across, down].iter().all(|&&each| each as i32 > 0))
+}
 
 /// The words of one move and those of its table, and those the app names one
 /// by: its own, then its table's.
@@ -623,21 +646,17 @@ pub(crate) type Moved = Tabled<MOVED_WORDS, MOVED_TABLE>;
 /// from itself, or — as its words say — 2^20 from there or past those that
 /// move.
 pub(crate) fn moved_words(named: [u32; MOVED_NAMED]) -> Option<Moved> {
-    // moved.wgsl's bits, its four sides one.
+    // moved.wgsl's bits, and kept.wgsl's over them.
     const LINE: u32 = 1;
     const PIXELS: u32 = 2;
     const OUTWARD: u32 = 4;
     const NOTHING: u32 = 8;
-    const SIDES: u32 = 240;
-    const MIDDLE: u32 = 256;
+    const GOES: u32 = 15;
     let moved = Moved::split(&named)?;
     let words = moved.words.map(|word| word as i32);
     let how = moved.words[10];
     let says = how & (PIXELS | OUTWARD);
-    let a_way = how < 512
-        && says != PIXELS | OUTWARD
-        && (how & LINE == 0 || says == PIXELS && how & NOTHING == 0)
-        && (how & MIDDLE == 0 || how & SIDES == 0);
+    let a_way = says != PIXELS | OUTWARD && (how & LINE == 0 || says == PIXELS && how & NOTHING == 0);
     let begins = |at: i32| at.unsigned_abs() < 1 << 30;
     let near = |way: usize| {
         let (centre, steps, first, end) = (words[way], words[2 + way], words[4 + way], words[6 + way]);
@@ -645,14 +664,12 @@ pub(crate) fn moved_words(named: [u32; MOVED_NAMED]) -> Option<Moved> {
         let held = steps > 0 && far[0].max(far[1]) < 1 << 26;
         first > -(1 << 20) && end < 1 << 20 && end > first && begins(centre) && (held || how & LINE != 0)
     };
-    let lets_go = how & (SIDES | MIDDLE) == 0
-        || words[12..16].iter().all(|&at| begins(at)) && words[16..].iter().all(|&each| each > 0);
     let most: u32 = if says == 0 { 8 << 24 } else { 1 << 29 };
     let whole = a_way
         && near(0)
         && near(1)
         && words[8..10].iter().all(|far| (0..1 << 20).contains(far))
-        && lets_go
+        && lets_go_holds(how & !GOES, &moved.words[12..])
         && moved.table.iter().all(|&said| (said as i32).unsigned_abs() < most);
     whole.then_some(moved)
 }

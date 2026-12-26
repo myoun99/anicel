@@ -49,6 +49,7 @@ pub(crate) mod mosaic;
 #[cfg(test)]
 mod pictures;
 pub(crate) mod placed;
+pub(crate) mod stirred;
 #[cfg(test)]
 mod submits_tests;
 pub(crate) mod told;

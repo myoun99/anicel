@@ -3598,6 +3598,10 @@ enum GpuColourLaw {
   /// Clouds over a pixel by where it lies (`clouds.wgsl`): 9 words, then
   /// fourteen for each of twenty noises.
   clouds,
+
+  /// Each pixel read from where a noise pushes it (`blur/stirred.wgsl`): 15
+  /// words, then fourteen for each of ten noises.
+  stirred,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before

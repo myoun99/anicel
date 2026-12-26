@@ -60,7 +60,7 @@ fn clouds_far(at: vec2<i32>) -> i32 {
     bright = min(2u * ridge, 65536u);
     let folded = bitcast<i32>(select(off, ridge, kind == CLOUDS_RIDGED));
     let part = select(folded, far, kind == CLOUDS_SUMMED);
-    sum = sum + perlin_shared(vec2<i32>(part), table_word(first + 13u)).x;
+    sum = sum + perlin_shared(part, table_word(first + 13u));
   }
   return select(sum - 32768, sum, kind == CLOUDS_SUMMED);
 }

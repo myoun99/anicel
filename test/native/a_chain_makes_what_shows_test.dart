@@ -333,6 +333,26 @@ void main() {
         points: {'twirlCenter': centre},
       ),
     ],
+    'a stir of a wave, held at its paper\'s sides': [
+      wave,
+      fx(
+        EffectKind.turbulentDisplace,
+        const {'displaceSize': 60, 'complexity': 2.5, 'evolution': 70},
+        points: {'turbulenceOffset': centre},
+      ),
+    ],
+    'a stir round and round, past its paper': [
+      fx(
+        EffectKind.turbulentDisplace,
+        const {
+          'displacement': 2,
+          'displaceAmount': 80,
+          'displacePinning': 0,
+        },
+        points: {'turbulenceOffset': centre},
+      ),
+      wave,
+    ],
     'a transform of a wave, fainter': [
       wave,
       fx(

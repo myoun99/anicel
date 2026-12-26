@@ -2250,6 +2250,81 @@ enum EffectKind {
     category: EffectCategory.distort,
   ),
 
+  /// Turbulent Displace: each pixel read from where a noise pushes it, Amount
+  /// hundredths of its Size at the most for all of one — of Complexity noises,
+  /// each half as large and half as strong as the one before —, another little
+  /// by little as Evolution turns, and held still where it is pinned
+  /// (`StirredAbout`, which has what each Displacement is).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names are AE's, and what it makes the app's own
+  /// (effects-made-our-own-way, 유저 2026-12-26: 「공개된식을 기반으로」).
+  /// ⚠️So there are no smoother kinds: this noise has no crease to smooth.
+  turbulentDisplace(
+    'turbulentDisplace',
+    label: 'Turbulent Displace',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'displacement',
+        label: 'Displacement',
+        choices: [
+          EffectChoice(id: 'turbulent', label: 'Turbulent'),
+          EffectChoice(id: 'bulge', label: 'Bulge'),
+          EffectChoice(id: 'twist', label: 'Twist'),
+          EffectChoice(
+            id: 'verticalDisplacement',
+            label: 'Vertical Displacement',
+          ),
+          EffectChoice(
+            id: 'horizontalDisplacement',
+            label: 'Horizontal Displacement',
+          ),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'displaceAmount',
+        label: 'Amount',
+        defaultValue: 50,
+        minimum: -10000,
+        maximum: 10000,
+      ),
+      EffectParameterSpec(
+        id: 'displaceSize',
+        label: 'Size',
+        defaultValue: 100,
+        minimum: 2,
+        maximum: 1000,
+      ),
+      EffectParameterSpec.point(
+        id: 'turbulenceOffset',
+        label: 'Offset (Turbulence)',
+      ),
+      EffectParameterSpec(
+        id: 'complexity',
+        label: 'Complexity',
+        defaultValue: 1,
+        minimum: 1,
+        maximum: 10,
+      ),
+      ..._evolutionSpecs,
+      EffectParameterSpec.choice(
+        id: 'displacePinning',
+        label: 'Pinning',
+        choices: _pinnings,
+        defaultValue: 1,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
   /// AE's Twirl: what lies round its centre turned about it, most at the
   /// centre and none at its radius (`MovedAbout.twirl`).
   twirl(
@@ -2341,17 +2416,7 @@ enum EffectKind {
       EffectParameterSpec.choice(
         id: 'wavePinning',
         label: 'Pinning',
-        choices: [
-          EffectChoice(id: 'none', label: 'None'),
-          EffectChoice(id: 'allEdges', label: 'All Edges'),
-          EffectChoice(id: 'center', label: 'Center'),
-          EffectChoice(id: 'leftEdge', label: 'Left Edge'),
-          EffectChoice(id: 'topEdge', label: 'Top Edge'),
-          EffectChoice(id: 'rightEdge', label: 'Right Edge'),
-          EffectChoice(id: 'bottomEdge', label: 'Bottom Edge'),
-          EffectChoice(id: 'horizontalEdges', label: 'Horizontal Edges'),
-          EffectChoice(id: 'verticalEdges', label: 'Vertical Edges'),
-        ],
+        choices: _pinnings,
       ),
       EffectParameterSpec(
         id: 'wavePhase',
@@ -5198,7 +5263,7 @@ enum EffectKind {
     minimax || mosaic || motionTile => true,
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
-    spherize || transform || twirl || waveWarp => true,
+    spherize || transform || turbulentDisplace || twirl || waveWarp => true,
     median || noise || fractalNoise || dropShadow || radialShadow || glow => true,
     matteChoker || simpleChoker || bevelAlpha || bevelEdges => true,
     irisWipe || linearWipe || radialWipe || venetianBlinds => true,
@@ -5234,7 +5299,7 @@ enum EffectKind {
     minimax || mosaic || motionTile => false,
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
-    spherize || transform || twirl || waveWarp => false,
+    spherize || transform || turbulentDisplace || twirl || waveWarp => false,
     median || noise || fractalNoise || dropShadow || radialShadow || glow => false,
     matteChoker || simpleChoker || bevelAlpha || bevelEdges => false,
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,
@@ -5525,6 +5590,19 @@ const _patternBlendSpec = EffectParameterSpec.choice(
   label: 'Blending Mode',
   choices: effectOperations,
 );
+
+/// What holds a picture still while its pixels are moved (`Pinning`).
+const _pinnings = [
+  EffectChoice(id: 'none', label: 'None'),
+  EffectChoice(id: 'allEdges', label: 'All Edges'),
+  EffectChoice(id: 'center', label: 'Center'),
+  EffectChoice(id: 'leftEdge', label: 'Left Edge'),
+  EffectChoice(id: 'topEdge', label: 'Top Edge'),
+  EffectChoice(id: 'rightEdge', label: 'Right Edge'),
+  EffectChoice(id: 'bottomEdge', label: 'Bottom Edge'),
+  EffectChoice(id: 'horizontalEdges', label: 'Horizontal Edges'),
+  EffectChoice(id: 'verticalEdges', label: 'Vertical Edges'),
+];
 
 /// How far on in its evolution a noise is, whether it comes round, after how
 /// many turns, and which of all there are it is.

@@ -95,19 +95,8 @@ final class CloudLattices {
           .after(_turned(-each.degrees))
           .after(laid);
     }
-    final (across, down) = _apart(at);
-    return PlaneMap.move(
-      across,
-      down,
-    ).after(_sized(1 / cell, 1 / cell)).after(laid);
+    return _sized(1 / cell, 1 / cell).after(laid);
   }
-
-  /// Where a noise lies by itself: the corners of none on another's, where
-  /// each is nothing, however many there are (the plane's own golden ratio —
-  /// Roberts, "The Unreasonable Effectiveness of Quasirandom Sequences",
-  /// 2018).
-  static (double, double) _apart(int at) =>
-      (at * .7548776662466927 % 1, at * .5698402909980532 % 1);
 
   static PlaneMap _sized(double across, double down) =>
       PlaneMap([across, 0, 0, 0, down, 0, 0, 0, 1]);
@@ -146,12 +135,7 @@ final class CloudNoise {
       [
         for (final (at, share) in shares.indexed)
           (
-            NoiseLattice.of(
-              lattices.cellsOf(at),
-              seed: (seed, at),
-              // One's own golden ratio, for the same reason as the corners'.
-              ahead: at * .6180339887498949 % 1,
-            ),
+            NoiseLattice.of(lattices.cellsOf(at), seed: seed, at: at),
             (share / all * 65536).round(),
           ),
       ],

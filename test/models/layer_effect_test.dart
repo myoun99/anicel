@@ -124,6 +124,7 @@ void main() {
             EffectKind.bulge,
             EffectKind.magnify,
             EffectKind.mirror,
+            EffectKind.turbulentDisplace,
             EffectKind.waveWarp,
             EffectKind.fourColorGradient,
             EffectKind.beam,
@@ -155,6 +156,19 @@ void main() {
         );
       },
     );
+
+    // One that goes below it would be dropped there, and its other way with
+    // it.
+    test('no strength goes below nothing', () {
+      for (final kind in EffectKind.values) {
+        if (kind.strength case final strength?) {
+          final spec = kind.parameters.singleWhere(
+            (parameter) => parameter.id == strength,
+          );
+          expect(spec.minimum, greaterThanOrEqualTo(0), reason: kind.label);
+        }
+      }
+    });
 
     test('only a plug-in and a camera lens blur run apart from their chain — '
         'each such step is a round of the plan of its own', () {
