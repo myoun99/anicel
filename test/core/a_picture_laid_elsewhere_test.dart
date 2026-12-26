@@ -199,6 +199,15 @@ void main() {
         feather: 0,
         share: 0.5,
       ),
+      'a transform': PlacedPicture.transformed(
+        paper,
+        anchor: (20, 50),
+        position: (60.5, 35),
+        scale: (0.6, 1.3),
+        skew: 25,
+        skewAxis: 40,
+        degrees: 30,
+      ),
     }.entries)
       key: (value, placedBy(value)),
     'corners that cross': (crossed, laidByRows(crossed)),
@@ -209,7 +218,7 @@ void main() {
   // Those that read the paper and no more.
   final alone = laws.keys.where(
     (said) => !said.startsWith('a mirror') && !said.contains('lens') &&
-        !said.startsWith('a square one'),
+        !said.startsWith('a square one') && said != 'a transform',
   );
 
   for (final MapEntry(key: said, value: (law, from)) in laws.entries) {
@@ -255,8 +264,12 @@ void main() {
         final most = own.expandToInclude(box);
         expect(most.expandToInclude(drawn), most, reason: 'and where it lays');
 
-        // Past the paper there is nothing to read, or what comes back in.
-        final all = alone.contains(said) ? paper : board;
+        // Past the paper there is nothing to read, or what comes back in;
+        // a transform that makes smaller reads past the widest pasteboard.
+        final all = switch (said) {
+          'a transform' => board.inflate(board.width),
+          _ => alone.contains(said) ? paper : board,
+        };
         final taken = law.takes(box);
         expect(taken.expandToInclude(box), taken, reason: 'and there');
         final there = all.expandToInclude(box);
@@ -379,6 +392,50 @@ void main() {
     );
   });
 
+  test('a transform sets its anchor down at its position, and all about it '
+      'farther off, then turned, then skewed', () {
+    PlacedPicture set({
+      (double, double) scale = (1, 1),
+      double skew = 0,
+      double skewAxis = 0,
+      double degrees = 0,
+    }) => PlacedPicture.transformed(
+      paper,
+      anchor: (20, 50),
+      position: (35.5, 40.5),
+      scale: scale,
+      skew: skew,
+      skewAxis: skewAxis,
+      degrees: degrees,
+    );
+    void reads(PlacedPicture law, (int, int) at, (double, double) place) {
+      final read = placedBy(law)(at.$1, at.$2);
+      // The place a pixel's middle is read from, by its corner.
+      expect(read?.$1, closeTo(place.$1 - 0.5, 1e-9));
+      expect(read?.$2, closeTo(place.$2 - 0.5, 1e-9));
+    }
+
+    reads(set(), (35, 40), (20, 50));
+    reads(set(), (45, 47), (30, 57));
+    // What lay to the right lies under it, half as far off.
+    final turned = set(scale: (0.5, 2), degrees: 90);
+    reads(turned, (35, 45), (30, 50));
+    reads(turned, (25, 40), (20, 55));
+    // As far down as across.
+    reads(set(skew: 45), (45, 50), (30, 50));
+    // And along the line that the axis turns to.
+    reads(set(skew: 45, skewAxis: 90), (25, 50), (20, 60));
+    // One of no width lands, as thin as the kernel tells, and reads no more
+    // than there may be of a picture.
+    final thin = set(scale: (0, 1));
+    expect(thin.past(paper), paper.expandToInclude(
+      const Rect.fromLTRB(35, -10, 36, 71),
+    ));
+    final taken = thin.takes(paper);
+    expect((taken.left, taken.right), (-100000, 100000));
+    expect(taken.expandToInclude(paper), taken);
+  });
+
   test('what is thrown is as much farther from its light, and all the way '
       'what lies at the light alone, wherever it falls', () {
     PlacedPicture thrown(double far) =>
@@ -438,10 +495,10 @@ void main() {
     final mirror = PlacedPicture.mirror(paper, (130, 40), degrees: 0);
     expect(mirror.past(off).right, greaterThan(140));
     // And where none of it is laid, nothing is read — a mirror lays past its
-    // line as far as there is to see.
+    // line as far as there is to see, a transform all of that.
     const away = Rect.fromLTRB(-100, -60, -90, -50);
     for (final MapEntry(key: said, value: (law, _)) in laws.entries) {
-      if (!said.startsWith('a mirror')) {
+      if (!said.startsWith('a mirror') && said != 'a transform') {
         expect(law.takes(away), away, reason: said);
       }
     }

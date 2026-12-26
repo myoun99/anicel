@@ -60,6 +60,7 @@ import '../services/composite_effect_paint.dart'
         PaintedNoise,
         PaintedOver,
         PaintedPattern,
+        PaintedPlaced,
         PaintedRelief,
         PaintedRim,
         PaintedRound,
@@ -67,7 +68,6 @@ import '../services/composite_effect_paint.dart'
         PaintedSolid,
         PaintedTables,
         PaintedTaken,
-        PaintedThrown,
         PaintedUnmult,
         PaintedWipe,
         PaperEdgeEffect,
@@ -1320,7 +1320,7 @@ class _TreePlan {
         plan.chainColour(chain, GpuColourLaw.bright, words),
     PaintedCast(:final cast) => (chain) =>
         plan.chainColour(chain, GpuColourLaw.cast, cast.words),
-    PaintedThrown(:final law) => (chain) =>
+    PaintedPlaced(:final law) => (chain) =>
         plan.chainColour(chain, GpuColourLaw.placed, law.words),
     PaintedInLab() => (chain) =>
         plan.chainColour(chain, GpuColourLaw.inLab, oklabWords),

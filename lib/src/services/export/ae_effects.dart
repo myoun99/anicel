@@ -67,6 +67,7 @@ const _byAeNumbers = <EffectKind, (String, List<int>)>{
   EffectKind.bulge: ('ADBE Bulge', [1, 2, 3, 4, 5, 7]),
   EffectKind.displacementMap: ('ADBE Displacement Map', [1, 2, 3, 4, 5, 7]),
   EffectKind.setMatte: ('ADBE Set Matte3', [1, 2, 3, 5, 6]),
+  EffectKind.transform: ('ADBE Geometry2', [1, 2, 11, 3, 4, 5, 6, 7, 8]),
   EffectKind.compoundBlur: ('ADBE Compound Blur', [1, 2, 4]),
 };
 

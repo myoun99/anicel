@@ -529,6 +529,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.compoundBlur => _toldPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.radialShadow => _radialShadowPart(effect, paper),
+    EffectKind.transform => _transformedPart(effect, paper),
     EffectKind.bevelAlpha => _bevelPart(effect),
     EffectKind.bevelEdges => _PixelPart(PaintedRim(effect)),
     EffectKind.matteChoker => _matteChokePart(effect),
@@ -1067,7 +1068,7 @@ _PaintPart _radialShadowPart(ResolvedLayerEffect effect, ui.Rect? paper) {
       ),
     ),
     if (far > 0)
-      PaintedThrown(
+      PaintedPlaced(
         PlacedPicture.thrown(
           paperOnWholePixels(paper),
           _placeOn(paper, effect, 'lightSource'),
@@ -1080,6 +1081,43 @@ _PaintPart _radialShadowPart(ResolvedLayerEffect effect, ui.Rect? paper) {
     ...made,
     if (!effect.flag('shadowOnly')) PaintedOver(back: made.length),
   ]);
+}
+
+/// fx Transform: what its map lays elsewhere, and as clear as its Opacity
+/// says — one alone where the other changes nothing.
+_PaintPart _transformedPart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  if (paper == null) {
+    return const _SplitPart('Where a picture is set down goes by its paper.');
+  }
+  final lane = effect.parameter;
+  final (anchor, position) = (
+    _placeOn(paper, effect, 'transformAnchor'),
+    _placeOn(paper, effect, 'transformPosition'),
+  );
+  final down = lane('scaleHeight') / 100;
+  final across = effect.flag('uniformScale') ? down : lane('scaleWidth') / 100;
+  final opacity = lane('transformOpacity') / 100;
+  final stays =
+      anchor == position &&
+      (across, down) == (1.0, 1.0) &&
+      lane('skew') == 0 &&
+      lane('transformRotation') % 360 == 0;
+  final made = <PaintedEffect>[
+    if (!stays)
+      PaintedPlaced(
+        PlacedPicture.transformed(
+          paperOnWholePixels(paper),
+          anchor: anchor,
+          position: position,
+          scale: (across, down),
+          skew: lane('skew'),
+          skewAxis: lane('skewAxis'),
+          degrees: lane('transformRotation'),
+        ),
+      ),
+    if (opacity < 1) PaintedColour(fadingMatrix(opacity)),
+  ];
+  return made.isEmpty ? const _NoPart() : _SpatialPart(made);
 }
 
 /// fx Bevel Alpha, where its edges have a thickness: how opaque the picture
@@ -2608,9 +2646,10 @@ final class PaintedCast extends PaintedEffect {
 }
 
 /// What the effect before it made, laid elsewhere by one map
-/// (`Colour::Placed`): a radial shadow, thrown from its light.
-final class PaintedThrown extends PaintedEffect {
-  const PaintedThrown(this.law);
+/// (`Colour::Placed`): a radial shadow, thrown from its light, and what a
+/// Transform sets down.
+final class PaintedPlaced extends PaintedEffect {
+  const PaintedPlaced(this.law);
 
   final PlacedPicture law;
 
@@ -3406,7 +3445,7 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     WayBlur() ||
     PaintedByPixel() ||
     PaintedCast() ||
-    PaintedThrown() ||
+    PaintedPlaced() ||
     PaintedRound() ||
     PaintedAsOpaque() ||
     PaintedApart() ||

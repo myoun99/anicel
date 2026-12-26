@@ -2176,6 +2176,80 @@ enum EffectKind {
     category: EffectCategory.distort,
   ),
 
+  /// Transform: the picture set down elsewhere, as large, turned and skewed
+  /// as it says, and as clear (`PlacedPicture.transformed`) — a layer's own
+  /// transform, where its chain comes to it.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names, ranges and first values are AE's. Left out: its
+  /// Shutter Angle, which blurs what its keys move, and its Sampling.
+  transform(
+    'transform',
+    label: 'Transform',
+    parameters: [
+      EffectParameterSpec.point(id: 'transformAnchor', label: 'Anchor Point'),
+      EffectParameterSpec.point(id: 'transformPosition', label: 'Position'),
+      EffectParameterSpec.flag(
+        id: 'uniformScale',
+        label: 'Uniform Scale',
+        on: true,
+      ),
+      EffectParameterSpec(
+        id: 'scaleHeight',
+        label: 'Scale Height',
+        defaultValue: 100,
+        minimum: -30000,
+        maximum: 30000,
+      ),
+      EffectParameterSpec(
+        id: 'scaleWidth',
+        label: 'Scale Width',
+        defaultValue: 100,
+        minimum: -30000,
+        maximum: 30000,
+      ),
+      EffectParameterSpec(
+        id: 'skew',
+        label: 'Skew',
+        defaultValue: 0,
+        minimum: -70,
+        maximum: 70,
+      ),
+      EffectParameterSpec(
+        id: 'skewAxis',
+        label: 'Skew Axis',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'transformRotation',
+        label: 'Rotation',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'transformOpacity',
+        label: 'Opacity',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
   /// AE's Twirl: what lies round its centre turned about it, most at the
   /// centre and none at its radius (`MovedAbout.twirl`).
   twirl(
@@ -4980,7 +5054,7 @@ enum EffectKind {
     minimax || mosaic || motionTile => true,
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
-    spherize || twirl || waveWarp => true,
+    spherize || transform || twirl || waveWarp => true,
     median || noise || dropShadow || radialShadow || glow => true,
     matteChoker || simpleChoker || bevelAlpha || bevelEdges => true,
     irisWipe || linearWipe || radialWipe || venetianBlinds => true,
@@ -5016,7 +5090,7 @@ enum EffectKind {
     minimax || mosaic || motionTile => false,
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
-    spherize || twirl || waveWarp => false,
+    spherize || transform || twirl || waveWarp => false,
     median || noise || dropShadow || radialShadow || glow => false,
     matteChoker || simpleChoker || bevelAlpha || bevelEdges => false,
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,

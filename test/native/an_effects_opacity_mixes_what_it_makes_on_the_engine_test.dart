@@ -139,6 +139,10 @@ void main() {
     'a picture blurred by itself': (EffectKind.compoundBlur, {}),
     'a matte choked twice': (EffectKind.matteChoker, {'choke2': 3}),
     'a radial shadow': (EffectKind.radialShadow, {'shadowSoftness': 9}),
+    'a transform': (
+      EffectKind.transform,
+      {'scaleHeight': 60, 'transformRotation': 30, 'transformOpacity': 50},
+    ),
     'a bevel': (EffectKind.bevelAlpha, {'edgeThickness': 6}),
     'the paper\'s rim': (EffectKind.bevelEdges, {'edgeThickness': 0.4}),
 

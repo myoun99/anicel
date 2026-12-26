@@ -1265,7 +1265,7 @@ void main() {
           [0, 32768, 0, 0, 0],
         ),
         // A quarter in from the paper's upper left, and a tenth of it on.
-        isA<PaintedThrown>().having(
+        isA<PaintedPlaced>().having(
           (each) => each.law.words,
           'words',
           PlacedPicture.thrown(paper, (16, 12), far: 0.1).words,
@@ -1289,8 +1289,8 @@ void main() {
             [for (final painted in laid(lanes)) painted.runtimeType],
         ],
         [
-          [PaintedCast, PaintedThrown, PaintedOver],
-          [PaintedCast, PaintedThrown],
+          [PaintedCast, PaintedPlaced, PaintedOver],
+          [PaintedCast, PaintedPlaced],
           [PaintedCast, PaintedOver],
         ],
       );
@@ -2415,6 +2415,47 @@ void main() {
       expect(
         steps(EffectKind.magnify, {'magnifyOpacity': 0, 'magnifyBlend': 0}, {}),
         hasLength(1),
+      );
+    });
+
+    test('a transform lays by its map, and is as clear as its opacity '
+        'says — each alone where the other changes nothing', () {
+      List<Type> kinds(Map<String, double> lanes, {CanvasPoint? position}) => [
+        for (final painted in paintedEffectsOf([
+          fx(
+            EffectKind.transform,
+            lanes,
+            points: {
+              'transformAnchor': CanvasPoint(x: 30, y: 10),
+              'transformPosition': position ?? CanvasPoint(x: 30, y: 10),
+            },
+          ),
+        ], paper: paper))
+          painted.runtimeType,
+      ];
+      for (final lanes in const [
+        <String, double>{},
+        {'skewAxis': 40.0},
+        {'transformRotation': -720.0},
+        // One scale for both while it is on, whatever the other says.
+        {'scaleWidth': 30.0},
+      ]) {
+        expect(kinds(lanes), isEmpty, reason: '$lanes');
+      }
+      expect(
+        kinds(const {}, position: CanvasPoint(x: 30.5, y: 10)),
+        [PaintedPlaced],
+      );
+      expect(kinds(const {'skew': 5}), [PaintedPlaced]);
+      expect(
+        kinds(const {'scaleWidth': 30, 'uniformScale': 0}),
+        [PaintedPlaced],
+      );
+      expect(kinds(const {'scaleHeight': 50}), [PaintedPlaced]);
+      expect(kinds(const {'transformOpacity': 50}), [PaintedColour]);
+      expect(
+        kinds(const {'transformRotation': 10, 'transformOpacity': 50}),
+        [PaintedPlaced, PaintedColour],
       );
     });
 

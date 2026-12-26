@@ -29,8 +29,8 @@ typedef _Drawn = (
 /// doubles apart from the app's code (card effects-made-our-own-way,
 /// 2026-12-26): the swirl of glfx.js, Snell's refraction through a drop, a
 /// damped wave, an equidistant fisheye, polar coordinates, a mirror, a
-/// projective map, mean value coordinates and a wall of tiles. The lanes not
-/// named are as they are added.
+/// projective map, a scale turned and skewed, mean value coordinates and a
+/// wall of tiles. The lanes not named are as they are added.
 ///
 /// ↩️Where After Effects 2027 was read to take them from, till that day.
 const _square = <_Drawn>[
@@ -63,6 +63,47 @@ const _square = <_Drawn>[
       ((110, 98), (102.95, 73.71)),
     ],
   ),
+  (
+    EffectKind.transform,
+    {'scaleHeight': 60, 'transformRotation': 30},
+    {'transformPosition': (140, 110)},
+    [
+      ((140, 121), (137.81, 143.68)),
+      ((150, 140), (168.07, 162.77)),
+      ((110, 98), (75.34, 135.48)),
+      ((180, 90), (169.71, 65.60)),
+      ((100, 160), (112.57, 233.31)),
+      ((64, 107), (16.44, 186.81)),
+    ],
+  ),
+  (
+    EffectKind.transform,
+    {
+      'uniformScale': 0,
+      'scaleHeight': 150,
+      'scaleWidth': 80,
+      'skew': 30,
+      'skewAxis': 20,
+      'transformRotation': 40,
+    },
+    {},
+    [
+      ((140, 121), (125.52, 116.14)),
+      ((150, 140), (148.55, 121.00)),
+      ((110, 98), (91.01, 121.16)),
+      ((180, 90), (108.79, 73.89)),
+      ((100, 160), (150.38, 162.99)),
+      ((64, 107), (83.14, 154.38)),
+    ],
+  ),
+  (EffectKind.transform, {'skew': -45}, {'transformAnchor': (100, 150)}, [
+    ((140, 121), (112.00, 155.50)),
+    ((150, 140), (122.00, 184.50)),
+    ((110, 98), (82.00, 102.50)),
+    ((180, 90), (152.00, 164.50)),
+    ((100, 160), (72.00, 154.50)),
+    ((64, 107), (36.00, 65.50)),
+  ]),
   (EffectKind.spherize, {'sphereRadius': 80}, {}, [
     ((140, 121), (134.42, 123.90)),
     ((150, 140), (142.30, 135.72)),

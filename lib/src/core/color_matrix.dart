@@ -347,6 +347,14 @@ List<double> fillMatrix(int color, {required double opacity}) => <double>[
   0, 0, 0, opacity, 0,
 ];
 
+/// FADED: every colour as it is, and [opacity] of its alpha.
+List<double> fadingMatrix(double opacity) => <double>[
+  1, 0, 0, 0, 0, //
+  0, 1, 0, 0, 0,
+  0, 0, 1, 0, 0,
+  0, 0, 0, opacity, 0,
+];
+
 /// HUE / SATURATION / LIGHTNESS as ONE matrix, applied in that order — the
 /// single effect the UI shows as three lanes.
 List<double> hueSaturationMatrix({

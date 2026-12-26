@@ -322,6 +322,22 @@ void main() {
         points: {'bulgeCenter': centre},
       ),
     ],
+    'a transform of a wave, fainter': [
+      wave,
+      fx(
+        EffectKind.transform,
+        const {
+          'scaleHeight': 45,
+          'transformRotation': 35,
+          'skew': 20,
+          'transformOpacity': 70,
+        },
+        points: {
+          'transformAnchor': centre,
+          'transformPosition': CanvasPoint(x: 60, y: 95),
+        },
+      ),
+    ],
     'a twirl of a wave': [
       wave,
       fx(

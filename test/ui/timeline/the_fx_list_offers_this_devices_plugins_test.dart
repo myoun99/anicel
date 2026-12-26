@@ -340,6 +340,7 @@ void main() {
           'add-effect-polarCoordinates',
           'add-effect-ripple',
           'add-effect-spherize',
+          'add-effect-transform',
           'add-effect-twirl',
           'add-effect-waveWarp',
         ],

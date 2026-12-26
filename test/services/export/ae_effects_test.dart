@@ -504,6 +504,34 @@ void main() {
       all(EffectKind.twirl, {'twirlAngle': 45}, 'ADBE Twirl'),
       [45, 30, paper.width / 2, paper.height / 2],
     );
+    final set = aeOf(effectOf(EffectKind.transform, {
+      'uniformScale': 0,
+      'scaleHeight': 150,
+      'scaleWidth': 80,
+      'skew': 30,
+      'skewAxis': 20,
+      'transformRotation': 40,
+      'transformOpacity': 60,
+    }));
+    expect(set.matchName, 'ADBE Geometry2');
+    expect(
+      {
+        for (final id in set.values.keys)
+          id.split('-').last: set.values[id]!.value,
+      },
+      {
+        '0001': [paper.width / 2, paper.height / 2],
+        '0002': [paper.width / 2, paper.height / 2],
+        '0011': [0],
+        '0003': [150],
+        '0004': [80],
+        '0005': [30],
+        '0006': [20],
+        '0007': [40],
+        '0008': [60],
+      },
+      reason: 'its Uniform Scale is numbered after its shutter',
+    );
   });
 
   test('What lays its picture elsewhere is AE\'s own', () {

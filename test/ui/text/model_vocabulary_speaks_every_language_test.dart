@@ -164,6 +164,7 @@ void main() {
       EffectKind.mirror: 'ミラー',
       EffectKind.offset: 'オフセット',
       EffectKind.spherize: '球面',
+      EffectKind.transform: 'トランスフォーム',
       EffectKind.twirl: '回転',
       EffectKind.opticsCompensation: 'レンズ補正',
       EffectKind.polarCoordinates: '極座標',
