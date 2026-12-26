@@ -73,6 +73,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **You are told when a drawing's data has changed since it was saved** — A failing disk or a copy that went wrong can alter a drawing inside the project file. It used to be shown altered, with nothing said. Now the canvas says "Altered drawing"; press it to keep the drawing as it is, restore it from history or reset it.
 - **The Conte panel is lighter in works with many cuts** — With a great many cuts, the screen used to stall for a moment when you deleted cuts, undid that or zoomed. Now only the panels in sight are prepared, so it stalls less. The picture also stops less while the conte of a very long work plays.
 - **Select a range on the conte panel's "ACTION" row** — Delete, copy or cut the words of several cells at once, and paste them on others. Drag the words you selected to swap them with those of other cells. The cells' pictures and lengths stay as they are.
+- **Tap a cut number or a time on the conte sheet to go to that cut** — You used to have to tap its picture.
 - **Drawings of rows that are off are listed too** — In the export window's "Cels · Timesheet" tab, a row that was off showed its drawings only once you had turned it on. They are now there from the start, turned off, so you can see what a row holds before turning it on, or turn on a single drawing.
 - **Drag a panel by its button** — You used to have to catch the thin band above the button. Now drag a button on a side strip, or a panel's tab, just as it is. Let go inside the button and it is pressed, as before.
 - **Groups of buttons stand apart** — Only thin lines used to part the buttons on the left, right and top strips. Now each group sits on a pill-shaped ground of its own.
@@ -86,7 +87,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **Scribble writes only in the box you are typing in (iPad)** — It used to look for handwriting each time Apple Pencil touched the canvas or a button too. Now tap a box to open it, then write in it by hand.
 - **Saving very large drawings takes far less memory** — With a very large drawing, such as one filled beyond the edges of the paper, saving the project used to take several times the drawing's own size in extra memory. On a tablet with little memory, the app could close at that moment. Opening such a project takes a little less memory too.
 - **Closing asks with three buttons: "Save", "Don't save" and "Cancel"** — "Save as" used to stand among them, and it was not clear at a glance which button closed without saving.
-- **Bringing in a PSD with many layers takes half the memory or less** — When a PSD was opened out into layers, every layer used to be unpacked at once. Now they are unpacked one at a time. Exporting a PSD takes less memory too.
+- **PSDs with many layers come in faster, on half the memory or less** — When a PSD was opened out into layers, every layer used to be unpacked at once and then cut one by one. Now layers are unpacked only as they are needed, and several are cut side by side. Exporting a PSD takes less memory too.
 
 ## Fixed
 
