@@ -79,6 +79,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **Groups of buttons stand apart** — Only thin lines used to part the buttons on the left, right and top strips. Now each group sits on a pill-shaped ground of its own.
 - **The buttons can float over the canvas, with no strips** — Turn off "Toolbar background" in "Preferences" › "Display". The strips go, and only the groups of buttons stay over the canvas. The canvas runs to the window's edges, and you can draw in the gaps between the groups.
 - **Buttons that are on stand out** — Only the icon's color used to change. On the left, right and top strips, a button that is on is now a circle filled with the accent color.
+- **A flatter, cleaner look without outlines** — The lines around the groups of buttons on the canvas, around the bottom panel and around the color circles are gone.
 - **Bars with only a few values are simpler** — Bars with few values to choose from, such as "Expand" and "Gap Close" of "Fill", no longer have the ＋ － buttons and the pencil. Drag the bar or turn the mouse wheel.
 - **The New Layer button asks which kind** — Pressing it used to make an animation layer at once, and the other kinds were behind the arrow beside it. It now opens a list of the layers you can add, and the arrow is gone. The shortcut still makes one at once.
   ![The list it opens](add-layer.png)
