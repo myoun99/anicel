@@ -10,7 +10,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use crate::told::Listener;
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use super::folded::{Arena, Takes};
@@ -19,7 +19,7 @@ use crate::kernels::composite::tests::{Rig, rig};
 use crate::device::{Engine, NO_PAGE_BYTES};
 use crate::kernels::fold::Fold;
 use crate::kernels::composite::{FOLDED, GRANULE_BYTES, NO_TILE, TILE, TILE_BYTES, TileAt, TileSet};
-use crate::testing::read_buffer;
+use crate::testing::{a_device_of_its_own, held_for_another_test, read_buffer};
 
 fn at(page: u16, slot: u16) -> TileAt {
     TileAt { page, slot }
@@ -68,16 +68,46 @@ pub(crate) fn numbered() -> u64 {
 
 /// What the fold handed over under `number` told, waited for no longer
 /// than `within`: none where it has not told by then.
+///
+/// 🚨BUT FOR AS LONG AS ANOTHER TEST HAS THE GPU ([`held_for_another_test`]):
+/// the submits it waits for wait for that test, and for each in line behind
+/// it. ↩️That was counted: on a busy machine a lens run apart
+/// (`chain::tests`) had told nothing in 120 s, and no other panic was in the
+/// run (관제 · 브러시/렌더링 2026-12-26). ⚠️That it stood in that line is read
+/// off the code, not seen: whatever else ends a run tells so.
 pub(crate) fn told_within(number: u64, within: Duration) -> Option<bool> {
-    let deadline = Instant::now() + within;
+    let mut deadline = Instant::now() + within;
     let mut said = TOLD.lock().unwrap();
     loop {
         if let Some(mine) = said.iter().position(|&(told, _)| told == number) {
             return Some(said.remove(mine).1);
         }
-        let left = deadline.checked_duration_since(Instant::now())?;
+        let now = Instant::now();
+        let left = deadline.checked_duration_since(now)?;
         said = TELLING.wait_timeout(said, left.min(Duration::from_secs(1))).unwrap().0;
+        if held_for_another_test() {
+            deadline += now.elapsed();
+        }
     }
+}
+
+#[test]
+fn a_wait_for_a_telling_counts_no_time_another_test_has_the_gpu() {
+    let number = numbered();
+    let (says, said) = mpsc::channel();
+    let other = std::thread::spawn(move || {
+        let turn = a_device_of_its_own();
+        says.send(None).expect("the test");
+        says.send(told_within(numbered(), Duration::from_millis(20))).expect("the test");
+        std::thread::sleep(Duration::from_millis(300));
+        told(number, true);
+        drop(turn);
+    });
+    said.recv().expect("the turn");
+    let its_own = said.recv_timeout(Duration::from_secs(60));
+    assert_eq!(its_own, Ok(None), "the test that has the GPU waits no longer than it says");
+    assert_eq!(told_within(number, Duration::from_millis(20)), Some(true));
+    other.join().expect("the other test");
 }
 
 /// Whether the fold handed over under `number` has told yet, its telling
