@@ -23,8 +23,17 @@ void main() {
   late Completer<void> picture;
   late MovesWaitForTheirPictures moves;
 
+  /// The boxes that are laid out for where they stand, by name.
+  late Map<String, bool> laidOut;
+
+  /// What a press on a box does there, by the box's name — of itself, as a
+  /// canvas that goes to the row pressed.
+  late Map<String, void Function()> does;
+
   setUp(() {
     done = [];
+    laidOut = {'canvas': true, 'sheet': true};
+    does = {};
     at = 0;
     there = {0};
     picture = Completer<void>();
@@ -48,8 +57,10 @@ void main() {
   /// stood on as it took them.
   Widget box(String name) => Listener(
     behavior: HitTestBehavior.opaque,
-    onPointerDown: (event) =>
-        done.add('$name down ${event.localPosition.dx} on $at'),
+    onPointerDown: (event) {
+      done.add('$name down ${event.localPosition.dx} on $at');
+      does[name]?.call();
+    },
     onPointerMove: (_) => done.add('$name move'),
     onPointerUp: (_) => done.add('$name up'),
     // A press taken back before it was ever handed on is no box's to hear.
@@ -61,37 +72,61 @@ void main() {
     child: const SizedBox(width: 100, height: 100),
   );
 
-  /// The canvas at the left, a panel at x 100, both under the one gate —
-  /// itself off the window's corner.
-  Future<void> aPage(WidgetTester tester) => tester.pumpWidget(
-    Directionality(
-      textDirection: TextDirection.ltr,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 10),
-        child: PressesElsewhereGoAfter(
-          moves: moves,
-          child: Row(
-            children: [
-              PressesWaitForTheFrame(
-                standing: (moves: moves, stands: true, isLaidOut: () => true),
-                isLaidOut: () => true,
-                child: box('canvas'),
-              ),
-              box('panel'),
-            ],
-          ),
+  /// The canvas at the left, a panel at x 100 and a sheet's canvas at x 200,
+  /// all under the one gate — itself off the window's corner. The sheet's
+  /// alone, where it is [inTheEditor] no more. [canvas] is the box the
+  /// canvas is: another is another canvas in its place. It [stands] but
+  /// under a run.
+  Future<void> aPage(
+    WidgetTester tester, {
+    bool inTheEditor = true,
+    String canvas = 'canvas',
+    bool stands = true,
+  }) {
+    // On the test's own clock, which its landing is heard on.
+    picture = Completer<void>();
+    final sheet = PressesWaitForTheFrame(
+      standing: null,
+      isLaidOut: () => laidOut['sheet']!,
+      child: box('sheet'),
+    );
+    return tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 10),
+          child: !inTheEditor
+              ? Row(children: [sheet])
+              : PressesElsewhereGoAfter(
+                  moves: moves,
+                  child: Row(
+                    children: [
+                      PressesWaitForTheFrame(
+                        key: ValueKey(canvas),
+                        standing: (
+                          moves: moves,
+                          stands: stands,
+                          isLaidOut: () => laidOut[canvas]!,
+                        ),
+                        isLaidOut: () => true,
+                        child: box(canvas),
+                      ),
+                      box('panel'),
+                      sheet,
+                    ],
+                  ),
+                ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   const onTheCanvas = Offset(30, 300);
   const onThePanel = Offset(150, 300);
+  const onTheSheet = Offset(250, 300);
 
   /// [aPage] with a move to place 1 waiting and a press held for it.
   Future<void> aPressHeld(WidgetTester tester) async {
-    // On the test's own clock, which its landing is heard on.
-    picture = Completer<void>();
     await aPage(tester);
     goTo(1);
     await tester.pump();
@@ -221,6 +256,238 @@ void main() {
     expect(done, isNot(contains('at 2')));
   });
 
+  testWidgets('🚨the strokes go as soon as the move has landed and its frame '
+      'is built, all in one, where nothing else is in line', (tester) async {
+    await aPressHeld(tester);
+    await tester.tapAt(onTheCanvas + const Offset(7, 0));
+    there.add(1);
+    picture.complete();
+    await tester.idle();
+    expect(done, ['at 1'], reason: 'premise: landed, its frame not built');
+
+    await tester.pump();
+
+    expect(done, [...theStroke, 'canvas down 27.0 on 1', 'canvas up']);
+  });
+
+  // Card an-undo-pressed-between-two-quick-strokes-is-lost-while-a-frame-
+  // comes (2026-12-27).
+  testWidgets('🚨what is asked between two strokes is done between them', (
+    tester,
+  ) async {
+    await aPressHeld(tester);
+    moves.afterWhatCameFirst(() => done.add('saved'));
+    await tester.tapAt(onTheCanvas);
+    await tester.tapAt(onThePanel);
+    await tester.tapAt(onTheCanvas);
+    for (var i = 0; i < 6; i += 1) {
+      await tester.pump();
+    }
+
+    const stroke = ['canvas down 20.0 on 1', 'canvas up'];
+    expect(done, [
+      ...theStroke,
+      'saved',
+      ...stroke,
+      'panel down 40.0 on 1',
+      'panel up',
+      ...stroke,
+    ]);
+  });
+
+  testWidgets('a stroke held is drawn though the move it waited for is let go '
+      'of', (tester) async {
+    await aPressHeld(tester);
+
+    moves.letGo();
+    await tester.pump();
+
+    expect(done, ['canvas down 20.0 on 0', 'canvas up']);
+  });
+
+  testWidgets('…or the canvas stands no more, a run begun', (tester) async {
+    await aPressHeld(tester);
+
+    await aPage(tester, stands: false);
+    await tester.pump();
+
+    expect(done, theStroke);
+  });
+
+  testWidgets('a canvas that stands again after a run is waited for as before '
+      'it', (tester) async {
+    await aPage(tester, stands: false);
+    await aPage(tester);
+    goTo(1);
+    await tester.tapAt(onTheCanvas);
+    await tester.pump();
+
+    expect(done, isEmpty);
+    expect(moves.holdsPresses, isTrue);
+  });
+
+  testWidgets('a press the canvas takes as it comes lets the steps in line go '
+      'too', (tester) async {
+    await aPage(tester);
+    goTo(1);
+    step(2);
+    there.addAll([1, 2]);
+    picture.complete();
+    await tester.idle();
+    expect(done, ['at 1'], reason: 'premise: landed, the step still in line');
+
+    await tester.tapAt(onTheCanvas);
+    await tester.pump();
+    await tester.pump();
+
+    expect(done, theStroke);
+  });
+
+  testWidgets('what fails in its turn stops nothing behind it', (tester) async {
+    await aPressHeld(tester);
+    moves.afterWhatCameFirst(() => throw StateError('no room to save'));
+    await tester.tapAt(onThePanel);
+    for (var i = 0; i < 4; i += 1) {
+      await tester.pump();
+    }
+
+    expect(tester.takeException(), isStateError);
+    expect(done, [...theStroke, 'panel down 40.0 on 1', 'panel up']);
+  });
+
+  testWidgets('🚨a stroke behind one that moves the canvas goes where that '
+      'one leaves it, laid out', (tester) async {
+    await aPressHeld(tester);
+    await tester.tapAt(onTheCanvas);
+    await tester.tapAt(onTheCanvas);
+    // The first goes to a place whose picture is not there, the second
+    // leaves the canvas to be laid out again.
+    does['canvas'] = () {
+      does['canvas'] = () {
+        does.clear();
+        laidOut['canvas'] = false;
+      };
+      picture = Completer<void>();
+      goTo(2);
+    };
+    there.add(1);
+    picture.complete();
+    await tester.idle();
+    await tester.pump();
+    await tester.pump();
+    expect(done, theStroke, reason: 'the second waits for place 2');
+
+    picture.complete();
+    await tester.idle();
+    await tester.pump();
+    const second = ['at 2', 'canvas down 20.0 on 2', 'canvas up'];
+    expect(done, [...theStroke, ...second], reason: 'the third, for a frame');
+    laidOut['canvas'] = true;
+    await tester.pump();
+    expect(done.skip(theStroke.length + second.length), [
+      'canvas down 20.0 on 2',
+      'canvas up',
+    ]);
+  });
+
+  testWidgets('what a press asks as it goes is done in its turn, before what '
+      'came after it', (tester) async {
+    await aPressHeld(tester);
+    does['panel'] = () {
+      moves.afterWhatCameFirst(() => done.add('saved by the panel'));
+      // As a button does what must hear its own lift first.
+      scheduleMicrotask(() => step(2));
+    };
+    await tester.tapAt(onThePanel);
+    there.addAll([1, 2]);
+    await tester.tapAt(onTheCanvas);
+    for (var i = 0; i < 4; i += 1) {
+      await tester.pump();
+    }
+
+    expect(done, [
+      ...theStroke,
+      'panel down 40.0 on 1',
+      'saved by the panel',
+      'panel up',
+      'at 2',
+      'canvas down 20.0 on 2',
+      'canvas up',
+    ]);
+  });
+
+  testWidgets('a stroke is drawn though the place it waited for is left', (
+    tester,
+  ) async {
+    var scope = 'cut';
+    final other = MovesWaitForTheirPictures(
+      stood: () => (scope: scope, at: at),
+      isThere: (place) => there.contains(place.at),
+      make: (place, {required givenUp}) => picture.future,
+    );
+    addTearDown(other.dispose);
+    moves = other;
+    await aPressHeld(tester);
+    scope = 'another cut';
+    picture.complete();
+    await tester.idle();
+    await tester.pump();
+
+    expect(done, ['canvas down 20.0 on 0', 'canvas up']);
+  });
+
+  testWidgets('the strokes held go to the canvas that is there by their '
+      'turn, and nothing is asked of the one gone', (tester) async {
+    await aPressHeld(tester);
+    await tester.tapAt(onTheCanvas);
+    laidOut['another'] = true;
+    await aPage(tester, canvas: 'another');
+    laidOut.remove('canvas');
+    moves.letGo();
+    await tester.pump();
+    await tester.pump();
+
+    const stroke = ['another down 20.0 on 0', 'another up'];
+    expect(done, [...stroke, ...stroke]);
+  });
+
+  testWidgets('a sheet\'s stroke waits for its tool, and for no picture of '
+      'the playhead\'s', (tester) async {
+    await aPage(tester);
+    goTo(1);
+    laidOut['sheet'] = false;
+    await tester.tapAt(onTheSheet);
+    laidOut['sheet'] = true;
+    await tester.pump();
+
+    expect(done, ['at 1', 'sheet down 40.0 on 1', 'sheet up']);
+  });
+
+  testWidgets('a sheet\'s stroke has its turn in the same line', (
+    tester,
+  ) async {
+    await aPage(tester);
+    laidOut['sheet'] = false;
+    await tester.tapAt(onTheSheet);
+    moves.afterWhatCameFirst(() => done.add('saved'));
+    expect(done, isEmpty, reason: 'the sheet is not laid out for its tool');
+    laidOut['sheet'] = true;
+    await tester.pump();
+    await tester.pump();
+
+    expect(done, ['sheet down 40.0 on 0', 'sheet up', 'saved']);
+  });
+
+  testWidgets('…and a line of its own outside the editor', (tester) async {
+    await aPage(tester, inTheEditor: false);
+    laidOut['sheet'] = false;
+    await tester.tapAt(onTheCanvas);
+    expect(done, isEmpty);
+    await tester.pump();
+
+    expect(done, ['sheet down 20.0 on 0', 'sheet up']);
+  });
+
   testWidgets('with nothing before it, it is done now — and a move that '
       'waits goes on waiting', (tester) async {
     await aPage(tester);
@@ -251,5 +518,28 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(done, [...theStroke, 'closed']);
+  });
+
+  testWidgets('…the frame a stroke before it asked for in vain, too', (
+    tester,
+  ) async {
+    await aPage(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+    laidOut['canvas'] = false;
+    await tester.tapAt(onTheCanvas);
+    expect(SchedulerBinding.instance.hasScheduledFrame, isFalse);
+    expect(done, isEmpty, reason: 'premise: held, with no frame to come');
+
+    moves.afterWhatCameFirst(() => done.add('closed'));
+
+    expect(SchedulerBinding.instance.hasScheduledFrame, isTrue);
+    await tester.pump();
+    await tester.pump();
+    expect(done, ['canvas down 20.0 on 0', 'canvas up', 'closed']);
   });
 }

@@ -367,7 +367,7 @@ void main() {
     await make(tester, s.pictures, 0);
     s.moves.shownBy(tester);
     s.moves.moveTo(1, () => s.frame.value = 1);
-    s.moves.holdsAPress(held: true);
+    s.moves.aPressIsHeld(() {}, onThePlace: true);
 
     var other = false;
     s.moves.moveTo(2, () => other = true);

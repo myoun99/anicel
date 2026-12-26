@@ -4,7 +4,7 @@ import '../input/holds_presses.dart';
 import '../input/presses_on_hold.dart';
 import '../playback/moves_wait_for_their_pictures.dart';
 import '../session/stands_with_its_picture.dart' show StandsWithItsPicture;
-import 'after_frame_once.dart';
+import 'presses_elsewhere_go_after.dart';
 
 /// Where a canvas whose playhead moves stands, as its presses ask.
 typedef CanvasStanding = ({
@@ -44,9 +44,10 @@ typedef CanvasStanding = ({
 /// was the tool put down that drew. And as a move began to wait, a press in
 /// that time was both held and begun on the cel left.
 ///
-/// They are handed on ([PressesOnHold]) after the frame that shows the move
-/// is laid out. A press anywhere else meanwhile goes after them
-/// (`PressesElsewhereGoAfter`), which knows this canvas by the moves it
+/// Each is handed on ([PressesOnHold]) in its turn among all that was asked
+/// meanwhile ([MovesWaitForTheirPictures.aPressIsHeld]), after the frame
+/// that shows the move is laid out. A press anywhere else goes after them
+/// ([PressesElsewhereGoAfter]), which knows this canvas by the moves it
 /// carries on its hit path.
 class PressesWaitForTheFrame extends StatefulWidget {
   const PressesWaitForTheFrame({
@@ -75,16 +76,20 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
   /// till it is gone.
   MovesWaitForTheirPictures? _moves;
 
-  /// Whether the presses held go by here again, on their way to the canvas.
+  /// Whether a press held goes by here again, on its way to the canvas.
   bool _handsOn = false;
 
-  /// The frame they are handed on after: one for all of them, or each would
-  /// ask for one of its own and let one more go behind the same.
-  final AfterFrameOnce _frame = AfterFrameOnce();
+  /// The line of a canvas no playhead moves, outside the editor's window
+  /// ([_line]).
+  late final MovesWaitForTheirPictures _ownLine =
+      MovesWaitForTheirPictures.ofNoPlayhead();
 
-  /// The moves the presses are held for — told when they are handed on,
-  /// whichever the canvas stands by then.
-  MovesWaitForTheirPictures? _heldFor;
+  /// The line a press that comes has its turn in: the playhead's — a sheet's
+  /// canvas, which none moves, takes the one of the editor it lies in.
+  MovesWaitForTheirPictures get _line =>
+      widget.standing?.moves ??
+      context.findAncestorWidgetOfExactType<PressesElsewhereGoAfter>()?.moves ??
+      _ownLine;
 
   bool get _waits => _moves?.waitsFor.value != null;
 
@@ -112,65 +117,45 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
 
   void _hear() {
     if (widget.standing case (:final moves, stands: true, isLaidOut: _)) {
-      _moves = moves
-        ..shownBy(this)
-        ..waitsFor.addListener(_handOnAfterTheFrame);
+      _moves = moves..shownBy(this);
     }
   }
 
   void _hearNoMore() {
-    _moves
-      ?..waitsFor.removeListener(_handOnAfterTheFrame)
-      ..noLongerShownBy(this);
+    _moves?.noLongerShownBy(this);
     _moves = null;
-    _handOnAfterTheFrame();
   }
 
   /// Whether a press that comes is held: while a move waits, while the
-  /// canvas is not laid out for where it stands, and after one that is held
+  /// canvas is not laid out for where it stands, and after what is in line
   /// already.
-  bool get _holds => !_handsOn && (!_held.isEmpty || !_goesThrough);
-
-  /// Whether a press would go to the canvas it is meant for.
-  bool get _goesThrough => !_waits && _isLaidOut;
+  bool get _holds =>
+      !_handsOn && (_waits || !_isLaidOut || _line.holdsWhatComes);
 
   bool get _isLaidOut =>
       widget.isLaidOut() && (widget.standing?.isLaidOut() ?? true);
 
-  /// Hands the held presses on once the frame the move lands on is built:
-  /// they go to the canvas that stands on it.
-  void _handOnAfterTheFrame() {
-    if (!_held.isEmpty) {
-      _frame.ask(_handOn);
-    }
-  }
-
-  void _handOn() {
-    if (_held.isEmpty || _waits) {
-      // Another move waits by now: its landing hands them on.
-      return;
-    }
-    if (_held.anyDown) {
-      // The pen draws on from here: no step asked under it walks on.
-      _heldFor?.aPressCame();
-    }
-    // Past this widget again as they go: held no more, and taking the
-    // canvas, so none of them is held a second time.
-    _handsOn = true;
-    try {
-      // One of them may stand the canvas elsewhere: those behind it wait
-      // till it is laid out there.
-      _held.handOn(goesOn: () => _goesThrough);
-    } finally {
-      _handsOn = false;
-      if (_held.isEmpty) {
-        // Held for no longer, however they went: no move goes under a press
-        // that is held, and none would again.
-        _heldFor?.holdsAPress(held: false);
-        _heldFor = null;
-      }
-      _handOnAfterTheFrame();
-    }
+  /// Holds the press [pointer] is, till its turn: it goes to the canvas that
+  /// stands by then.
+  void _hold(int pointer) {
+    final line = _line;
+    line.aPressIsHeld(
+      () {
+        if (_held.isDown(pointer)) {
+          line.aPressDrawsOn();
+        }
+        // Past this widget again as it goes: held no more, and taking the
+        // canvas, so it is not held a second time.
+        _handsOn = true;
+        try {
+          _held.handOn(pointer);
+        } finally {
+          _handsOn = false;
+        }
+      },
+      screenIsLaidOut: () => mounted && _isLaidOut,
+      onThePlace: widget.standing != null,
+    );
   }
 
   @override
@@ -185,10 +170,7 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
       child: HoldsPresses(
         held: _held,
         holds: (_) => _holds,
-        onHeld: () {
-          _heldFor = widget.standing?.moves?..holdsAPress(held: true);
-          _handOnAfterTheFrame();
-        },
+        onHeld: _hold,
         child: widget.child,
       ),
     ),

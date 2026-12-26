@@ -29,8 +29,8 @@ class HoldsPresses extends SingleChildRenderObjectWidget {
   /// Whether a press that would reach [under] is held.
   final bool Function(HitTestResult Function() under) holds;
 
-  /// Told as a press is held.
-  final VoidCallback onHeld;
+  /// Told as a press is held, by its pointer.
+  final void Function(int pointer) onHeld;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -85,7 +85,7 @@ class _RenderHoldsPresses extends RenderProxyBox {
     switch (event) {
       case PointerDownEvent():
         asked.held.hold(event);
-        asked.onHeld();
+        asked.onHeld(event.pointer);
       case PointerMoveEvent() || PointerUpEvent() || PointerCancelEvent():
         // One handed on is let go of here, and taken no more.
         asked.held.takes(event);

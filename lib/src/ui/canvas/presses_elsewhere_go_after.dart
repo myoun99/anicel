@@ -4,14 +4,13 @@ import 'package:flutter/widgets.dart';
 import '../input/holds_presses.dart';
 import '../input/presses_on_hold.dart';
 import '../playback/moves_wait_for_their_pictures.dart';
-import 'presses_wait_for_the_frame.dart';
 
 /// 🚨WHAT CAME FIRST GOES FIRST, a press's half (card a-save-leaves-out-
-/// strokes-still-held-and-says-nothing, 2026-12-26): while the canvas under
-/// this holds a press for the frame a move waits for
-/// ([PressesWaitForTheFrame]), a press anywhere else is held too — and goes
-/// where it was going once the canvas's are drawn
-/// ([MovesWaitForTheirPictures.afterWhatCameFirst]), which waits for no
+/// strokes-still-held-and-says-nothing, 2026-12-26): while a press on the
+/// canvas under this is held for the frame a move waits for
+/// (`PressesWaitForTheFrame`), or anything else that stays is in line
+/// ([MovesWaitForTheirPictures.holdsWhatComes]), a press anywhere else is
+/// held too — and goes where it was going in its turn, which waits for no
 /// picture: a frame later, not whenever one comes. What is no press goes
 /// through as it comes ([HoldsPresses]).
 ///
@@ -50,8 +49,9 @@ class _PressesElsewhereGoAfterState extends State<PressesElsewhereGoAfter> {
   Widget build(BuildContext context) => HoldsPresses(
     held: _held,
     holds: (under) =>
-        widget.moves.holdsPresses && !under().path.any(_isTheCanvas),
-    onHeld: () => widget.moves.afterWhatCameFirst(_held.handOn),
+        widget.moves.holdsWhatComes && !under().path.any(_isTheCanvas),
+    onHeld: (pointer) =>
+        widget.moves.aPressIsHeld(() => _held.handOn(pointer)),
     child: widget.child,
   );
 }

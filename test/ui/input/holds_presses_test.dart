@@ -15,6 +15,9 @@ void main() {
   late PressesOnHold held;
   late bool holds;
 
+  /// The press held last, by its pointer.
+  late int last;
+
   setUp(() {
     heard = [];
     held = PressesOnHold();
@@ -32,7 +35,10 @@ void main() {
           child: HoldsPresses(
             held: held,
             holds: (_) => holds,
-            onHeld: () => heard.add('held'),
+            onHeld: (pointer) {
+              heard.add('held');
+              last = pointer;
+            },
             child: SizedBox(
               width: 200,
               height: 200,
@@ -109,10 +115,10 @@ void main() {
     await pen.moveTo(const Offset(50, 40));
     await pen.up();
     expect(heard, ['held']);
-    expect(held.anyDown, isFalse);
+    expect(held.isDown(last), isFalse);
 
     holds = false;
-    held.handOn();
+    held.handOn(last);
     expect(heard.skip(1), [
       'down ${const Offset(10, 20)}',
       'move ${const Offset(20, 20)}',
@@ -126,7 +132,8 @@ void main() {
     holds = true;
     final pen = await tester.startGesture(const Offset(30, 40));
     holds = false;
-    held.handOn();
+    expect(held.isDown(last), isTrue);
+    held.handOn(last);
     await pen.moveTo(const Offset(50, 40));
     await pen.up();
     expect(heard, [
@@ -157,6 +164,5 @@ void main() {
 
     holds = true;
     expect(await told(), unheld);
-    expect(held.isEmpty, isTrue);
   });
 }
