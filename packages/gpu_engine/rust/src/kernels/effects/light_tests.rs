@@ -65,6 +65,27 @@ fn a_light_between_two_places_is_the_nearest_on_their_line() {
     assert_eq!((low | high << 16, back), (1_000_000 + 22_726, at(100) + 192));
 }
 
+/// Three parts in one sum are as much by shares written into the shader as
+/// by the same ones told it: a compiler that knows a share works it out
+/// another way.
+#[test]
+fn a_part_is_as_much_by_a_share_the_shader_knows() {
+    let sums = "
+        fn known(light: vec3<u32>) -> u32 {
+          return light_part(light.x, 27015u) + light_part(light.y, 35149u) + light_part(light.z, 3372u);
+        }
+        fn told(light: vec3<u32>) -> u32 {
+          return light_part(light.x, law_word(0u)) + light_part(light.y, law_word(1u)) + light_part(light.z, law_word(2u));
+        }
+        fn halves(sum: u32) -> vec2<u32> { return vec2<u32>(sum & 0xffffu, sum >> 16u); }
+        fn both(light: vec3<u32>) -> vec4<u32> { return vec4<u32>(halves(known(light)), halves(told(light))); }";
+    let law = law("both(pixel.xyz * 257u)", 3, &[LINEAR_WGSL, sums]);
+    let cases: Vec<_> = hashed(1 << 14).map(|pixel| ([27015, 35149, 3372], pixel)).collect();
+    for ((_, light), [low, high, told, told_high]) in cases.iter().zip(through_table(&law, &squares(), &cases)) {
+        assert_eq!((low, high), (told, told_high), "{light:?}");
+    }
+}
+
 const CLEAR: [i32; 9] = [ONE, 0, 0, 0, ONE, 0, 0, 0, ONE];
 
 #[test]

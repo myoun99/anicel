@@ -52,6 +52,14 @@ fn light_value(light: u32) -> u32 {
 // As much of `light`, 2^24 at one, as `share` of 2^16 is — its high bits and
 // its low twelve apart, each product below 2^32: a light under 2^26 by a
 // share under four whole ones, one under 2^28 by a whole one.
+//
+// ⛔THE LOW ONE'S SHARE HAS NOUGHT ADDED — a light's top two bits, which it
+// never has. Where a shader knows a share, one written into it, and adds two
+// parts or three, an Adreno 740's compiler gets that product wrong: 2,048
+// colours of 2,057 went out of OKLab wrong by up to 135 of 2^18 (검증/메인PC
+// 2026-12-26, card effects-made-our-own-way). Added to the high one's alone,
+// or the three put in a vector, it goes wrong as before.
 fn light_part(light: u32, share: u32) -> u32 {
-  return ((light >> 12u) * share + (((light & 0xfffu) * share) >> 12u) + 8u) >> 4u;
+  let low = (light & 0xfffu) * (share + (light >> 30u));
+  return ((light >> 12u) * share + (low >> 12u) + 8u) >> 4u;
 }
