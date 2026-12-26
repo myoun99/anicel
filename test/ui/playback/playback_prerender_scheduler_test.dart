@@ -912,22 +912,29 @@ void main() {
         )),
     ];
 
-    /// A cel inked across [four]'s canvas, and [past] tiles past every edge.
-    BitmapSurface inkedOut(int past) => BitmapSurface(
-      canvasSize: canvasSize,
-      tileSize: tileSide,
-      tiles: {
+    /// A cel inked across [four]'s canvas, and [past] tiles past every edge
+    /// — each but for a texel of its own: a picture weighs tiles that are
+    /// alike as one.
+    BitmapSurface inkedOut(int past) {
+      final coords = [
         for (var y = -past; y <= 1 + past; y += 1)
-          for (var x = -past; x <= 1 + past; x += 1)
-            TileCoord(x: x, y: y): BitmapTile(
+          for (var x = -past; x <= 1 + past; x += 1) TileCoord(x: x, y: y),
+      ];
+      return BitmapSurface(
+        canvasSize: canvasSize,
+        tileSize: tileSide,
+        tiles: {
+          for (final (nth, coord) in coords.indexed)
+            coord: BitmapTile(
               size: tileSide,
               pixels: Uint8List.fromList([
                 for (var i = 0; i < tileSide * tileSide; i += 1)
-                  ...[0, 0, 0, 255],
+                  ...[0, 0, 0, if (i == nth) 0 else 255],
               ]),
             ),
-      },
-    );
+        },
+      );
+    }
 
     /// Every one of [four]'s cels drawn on — across all four of its tiles
     /// and inside its canvas, so each frame has a picture of the canvas's
