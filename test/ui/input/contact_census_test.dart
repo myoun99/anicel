@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/input/contact_census.dart';
+import 'package:anicel/src/ui/input/presses_on_hold.dart';
 
 /// 🗣️F-232 — every way the census learns a press is over; see
 /// [ContactCensus].
@@ -83,6 +84,29 @@ void main() {
     census.note(const PointerCancelEvent(pointer: 2));
     expect(census.anyDown, isFalse);
     expect(cancelled, isEmpty);
+  });
+
+  testWidgets('🚨a press held on its way is down, and at work once it is '
+      'handed on', (tester) async {
+    final held = PressesOnHold();
+    const press = PointerDownEvent(
+      pointer: 1,
+      kind: PointerDeviceKind.stylus,
+    );
+    // As the box that holds it is given it: moved.
+    held.hold(press.transformed(Matrix4.translationValues(5, 0, 0)));
+    census.note(press);
+    expect(census.anyDown, isTrue);
+    expect(census.anyAtWork, isFalse);
+
+    down(2, PointerDeviceKind.touch);
+    expect(census.anyAtWork, isTrue, reason: 'another, that nothing holds');
+    up(2, PointerDeviceKind.touch);
+    expect(census.anyAtWork, isFalse);
+
+    held.handOn(1);
+    expect(census.anyAtWork, isTrue);
+    tester.binding.handlePointerEvent(const PointerUpEvent(pointer: 1));
   });
 
   test('🚨a pen HOVERING back — under a new pointer — cancels the press '

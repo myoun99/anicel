@@ -1089,7 +1089,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       traces: _traces,
       text: _canvasTextCommands,
       session: session,
-      contactIsDown: () => _contacts.anyDown,
+      contactIsDown: () => _contacts.anyAtWork,
       behindTheWaitWindow: (behind, step) =>
           stepBehindTheWaitWindow(context, behind, step),
       pastAnUnreadPicture: (take) => takePastAnUnreadPicture(

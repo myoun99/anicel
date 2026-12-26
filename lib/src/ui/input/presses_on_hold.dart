@@ -16,6 +16,15 @@ import 'package:flutter/gestures.dart';
 /// of two for an undo drew two dots (2026-12-27, card an-undo-pressed-
 /// between-two-quick-strokes-is-lost-while-a-frame-comes).
 class PressesOnHold {
+  /// Whether the press [down] began is held on its way — by whoever holds
+  /// it: asked of a contact, which knows of no holder (`ContactCensus`).
+  static bool holds(PointerDownEvent down) => _held[_asItCame(down)] ?? false;
+
+  static final Expando<bool> _held = Expando();
+
+  /// The event itself, which each it is handed to is given moved.
+  static PointerEvent _asItCame(PointerEvent event) => event.original ?? event;
+
   /// The hand each press held is of, by its pointer.
   final Map<int, _Hand> _hands = {};
 
@@ -32,6 +41,7 @@ class PressesOnHold {
         .firstOrNull;
     final hand = _hands[down.pointer] = under ?? _Hand();
     hand.takes(down);
+    _held[_asItCame(down)] = true;
     return under == null;
   }
 
@@ -45,6 +55,9 @@ class PressesOnHold {
       return;
     }
     _hands.removeWhere((_, of) => identical(of, hand));
+    for (final point in hand.points) {
+      _held[_asItCame(point)] = null;
+    }
     final binding = GestureBinding.instance;
     for (final last in hand.down.values) {
       // Let go where it was first taken: its points to come are those of

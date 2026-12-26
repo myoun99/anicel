@@ -1,9 +1,11 @@
 import 'package:flutter/gestures.dart';
 
+import 'presses_on_hold.dart';
+
 /// 🚨★★★**IS A CONTACT DOWN — the one answer, and every way it learns that
-/// a press is over.** The undo and redo doors refuse while it says yes
+/// a press is over.** The undo and redo doors refuse while one is at work
 /// (`HistoryVerbs.contactIsDown`, 유저 F-173 「도구를 사용중이면
-/// 언두/리두 작동불가」), and the autosave clock holds a fire for it.
+/// 언두/리두 작동불가」), and the autosave clock holds a fire for any.
 ///
 /// Fed by the global pointer route, which hears every event and joins no
 /// hit test. A pointer comes off it by its lift or its cancel, and nothing
@@ -35,15 +37,25 @@ class ContactCensus {
 
   final void Function(int pointer) _cancel;
 
-  /// Every pointer down, with its kind — the kind because a pen or a mouse
-  /// that hovers says its own hand is not down — and the time it went down.
-  final Map<int, ({PointerDeviceKind kind, Duration since})> _down = {};
+  /// Every pointer down, by the event it went down with: its kind — a pen
+  /// or a mouse that hovers says its own hand is not down — and its time.
+  final Map<int, PointerDownEvent> _down = {};
 
   /// The time of the last event heard, on the events' own clock.
   Duration _lastHeard = Duration.zero;
 
   /// Whether any contact is down — a finger, a pen, a mouse button.
   bool get anyDown => _down.isNotEmpty;
+
+  /// Whether any contact down has reached what it presses. One held on its
+  /// way there (`PressesOnHold`) has begun nothing yet, and what was asked
+  /// before it is done before it.
+  ///
+  /// ↩️The undo's door asked [anyDown]: an undo in line, its turn come while
+  /// the pen was down on the stroke held after it, was refused and lost
+  /// (2026-12-27, card an-undo-pressed-between-two-quick-strokes-is-lost-
+  /// while-a-frame-comes).
+  bool get anyAtWork => _down.values.any((down) => !PressesOnHold.holds(down));
 
   /// WHAT is down, for the input inspector: each contact's kind and
   /// pointer, and how long before the last event heard it went down.
@@ -60,7 +72,7 @@ class ContactCensus {
       : [
           for (final down in _down.entries)
             '${down.value.kind.name}#${down.key} '
-                '+${_secondsSince(down.value.since)}s',
+                '+${_secondsSince(down.value.timeStamp)}s',
         ].join(' · ');
 
   String _secondsSince(Duration since) =>
@@ -73,7 +85,7 @@ class ContactCensus {
       _letGoOfLostLifts(event);
     }
     if (event is PointerDownEvent) {
-      _down[event.pointer] = (kind: event.kind, since: event.timeStamp);
+      _down[event.pointer] = event;
     } else if (event is PointerUpEvent || event is PointerCancelEvent) {
       _down.remove(event.pointer);
     }
@@ -112,14 +124,14 @@ class ContactCensus {
     final hovering = event is PointerHoverEvent;
     // A hover is no contact at all, its own pointer included; a press is
     // the contact now, and every OTHER press of its hand is lost.
-    bool lost(int pointer, PointerDeviceKind kind, Duration since) =>
-        _oneContactHand(kind) == hand &&
-        since <= event.timeStamp &&
-        (hovering || pointer != event.pointer);
+    bool isLost(PointerDownEvent down) =>
+        _oneContactHand(down.kind) == hand &&
+        down.timeStamp <= event.timeStamp &&
+        (hovering || down.pointer != event.pointer);
 
-    _down.entries
-        .where((down) => lost(down.key, down.value.kind, down.value.since))
-        .map((down) => down.key)
+    _down.values
+        .where(isLost)
+        .map((down) => down.pointer)
         .toList()
         .forEach(_cancel);
   }
