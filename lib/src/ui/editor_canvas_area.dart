@@ -665,9 +665,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     }
     _panelRows = rows;
     final isCameraLayerActive = session.camera.isCameraLayerActive;
-    final inGap =
-        !session.playbackRig.playback.isActive &&
-        session.editingSession.playheadInGap;
+    final inGap = _InteractiveCanvasBuild.standsInAGap(session);
     final stack = inGap ? null : session.editingCanvas.stack;
     return _panelShown = (
       stack?.activeLayerOpacity,

@@ -6,6 +6,7 @@ import '../canvas/interactive_brush_edit_canvas_view.dart'
     show StrokeLander;
 import '../canvas/view_hand.dart';
 import '../canvas/frame_on_canvas.dart' show StandShown;
+import '../canvas/presses_wait_for_the_frame.dart' show CanvasStanding;
 import '../canvas/stroke_in_flight.dart';
 
 import '../../models/app_input_settings.dart';
@@ -82,6 +83,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.onViewportChanged,
     this.brushToolState,
     this.standShown,
+    this.standing,
     this.viewportOverlayBuilder,
     this.viewportControlsBuilder,
     this.warning,
@@ -219,6 +221,9 @@ class MainCanvasBrushHost extends StatefulWidget {
 
   /// Forwarded to [BrushCanvasPanel.standShown].
   final ValueListenable<StandShown>? standShown;
+
+  /// Forwarded to [BrushCanvasPanel.standing].
+  final CanvasStanding? standing;
 
   /// Forwarded to [BrushCanvasPanel]: stacked over the canvas inside the
   /// editor viewport (e.g. the camera frame overlay).
@@ -714,6 +719,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       onViewportChanged: widget.onViewportChanged,
       brushToolState: widget.brushToolState,
       standShown: widget.standShown,
+      standing: widget.standing,
       viewportOverlayBuilder: widget.viewportOverlayBuilder,
       viewportControlsBuilder: widget.viewportControlsBuilder,
       warning: widget.warning,

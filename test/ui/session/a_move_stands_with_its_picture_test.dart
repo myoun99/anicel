@@ -206,7 +206,8 @@ void main() {
             width: 100,
             height: 100,
             child: PressesWaitForTheFrame(
-              moves: moves,
+              standing: (moves: moves, stands: true, isLaidOut: () => true),
+              isLaidOut: () => true,
               child: Listener(
                 behavior: HitTestBehavior.opaque,
                 onPointerDown: took,

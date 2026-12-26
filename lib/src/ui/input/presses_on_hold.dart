@@ -31,12 +31,13 @@ class PressesOnHold {
     return points != null;
   }
 
-  /// Hands every press held on, in the order they went down.
-  void handOn() {
-    final held = List.of(_points.values);
-    _points.clear();
+  /// Hands every press held on, in the order they went down — the first,
+  /// and each after it while [goesOn], asked as the one before has gone:
+  /// the rest stay held.
+  void handOn({bool Function()? goesOn}) {
     final binding = GestureBinding.instance;
-    for (final points in held) {
+    for (final pointer in List.of(_points.keys)) {
+      final points = _points.remove(pointer)!;
       final last = points.last;
       if (!_isOver(last)) {
         // Let go where it was first taken: its points to come are those of
@@ -53,6 +54,9 @@ class PressesOnHold {
         );
       }
       points.forEach(binding.handlePointerEvent);
+      if (goesOn != null && !goesOn()) {
+        return;
+      }
     }
   }
 }

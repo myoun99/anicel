@@ -72,7 +72,11 @@ void main() {
           moves: moves,
           child: Row(
             children: [
-              PressesWaitForTheFrame(moves: moves, child: box('canvas')),
+              PressesWaitForTheFrame(
+                standing: (moves: moves, stands: true, isLaidOut: () => true),
+                isLaidOut: () => true,
+                child: box('canvas'),
+              ),
               box('panel'),
             ],
           ),

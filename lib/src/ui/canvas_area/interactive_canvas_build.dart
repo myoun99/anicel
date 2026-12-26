@@ -39,6 +39,9 @@ class _InteractiveCanvasBuild {
   _layerStack;
   late final BrushEditorSelection? _selection;
   late final LayerPlacement? _interactivePose;
+
+  /// What a press on the canvas this builds draws on ([drawnOnNow]).
+  late final Object _drawnOn;
   late final CanvasSize _canvasSize;
   late final Layer? _activeLayer;
   late final bool _canPoseActiveLayer;
@@ -69,6 +72,48 @@ class _InteractiveCanvasBuild {
     );
   }
 
+  /// Whether [session] stands in a gap between cuts, no run going.
+  static bool standsInAGap(EditorSessionManager session) =>
+      !session.playbackRig.playback.isActive &&
+      session.editingSession.playheadInGap;
+
+  /// What a press on the canvas draws on where [session] stands NOW: the
+  /// cel and the pose it is drawn in ([standingOf]). A canvas built on
+  /// another, or for a row that says other of a stroke ([rowSaysNow]),
+  /// takes none ([CanvasStanding.isLaidOut]).
+  static Object drawnOnNow(EditorSessionManager session) => _drawnOnAt(
+    session,
+    standingOf(
+      session,
+      inGap: standsInAGap(session),
+      isCameraLayerActive: session.camera.isCameraLayerActive,
+    ),
+  );
+
+  /// What the row stood on says of a stroke NOW: whether it takes one, and
+  /// whether it is drawn on at all.
+  ///
+  /// ⚠️Asked by the host as it is built, not with [_drawnOn]: a row is stood
+  /// on without a session notify, and the host alone is built for it.
+  static Object rowSaysNow(EditorSessionManager session) => (
+    _EditorCanvasAreaState._standingRowTakesStrokes(session),
+    _EditorCanvasAreaState._standingRowIsDrawn(session),
+  );
+
+  static Object _drawnOnAt(
+    EditorSessionManager session,
+    ({BrushEditorSelection? selection, LayerPlacement? pose}) standing,
+  ) {
+    final (:selection, :pose) = standing;
+    return (
+      cut: session.activeCutOrNull?.id,
+      cel: selection?.toBrushFrameKey(),
+      pose: pose == null
+          ? null
+          : (pose.a, pose.b, pose.c, pose.d, pose.tx, pose.ty),
+    );
+  }
+
   Widget buildInteractiveCanvas(
     EditorSessionManager session, {
     required bool isCameraLayerActive,
@@ -89,7 +134,7 @@ class _InteractiveCanvasBuild {
     // follows (`_FrameRetargetScope`).
     // R16-⑥ (user semantics): a gap has NO cut — the canvas shows a
     // paperless VOID: no editable cel, no layer content, no paper.
-    _inGap = !_isPlaybackActive && session.editingSession.playheadInGap;
+    _inGap = standsInAGap(session);
     // The camera overlay authors the ACTIVE cut's pose — with no cut (a
     // gap parking) there is nothing to author (↩️ nor would reading the pose
     // throw: `displayedCameraPose` is null there).
@@ -136,6 +181,7 @@ class _InteractiveCanvasBuild {
     );
     _selection = standing.selection;
     _interactivePose = standing.pose;
+    _drawnOn = _drawnOnAt(session, standing);
     // There is no CUT-level pose to compose in: the V row's transform is gone,
     // so the only pose the editing canvas wraps is the active LAYER's.
     //
@@ -169,7 +215,7 @@ class _InteractiveCanvasBuild {
                 cameraFrameSize: session.camera.cameraFrameSize,
               )
             : null);
-    final canvas = keptWhileSame(
+    return keptWhileSame(
       _state._canvasKept,
       #canvas,
       _standsOn(
@@ -179,11 +225,6 @@ class _InteractiveCanvasBuild {
         showCameraOverlay: showCameraOverlay,
       ),
       () => _canvasOf(session, isCameraLayerActive: isCameraLayerActive),
-    );
-    // A press while a move waits for its frame is the frame moved to's.
-    return PressesWaitForTheFrame(
-      moves: _isPlaybackActive ? null : session.standsWithItsPicture,
-      child: canvas,
     );
   }
 
@@ -225,25 +266,18 @@ class _InteractiveCanvasBuild {
     required bool isCameraLayerActive,
     required bool showCameraOverlay,
   }) {
-    final pose = _interactivePose;
     return (
+      drawnOn: _drawnOn,
+      row: rowSaysNow(session),
       handedDown: handedDown,
       camera: (isCameraLayerActive, showCameraOverlay, _cameraOverlayVisible),
       runs: (_isPlaybackActive, _canvasPlays, _inGap),
       cut: ByIdentity(session.activeCutOrNull),
-      cel: _selection?.toBrushFrameKey(),
-      pose: pose == null
-          ? null
-          : (pose.a, pose.b, pose.c, pose.d, pose.tx, pose.ty),
       activeLayer: ByIdentity(_activeLayer),
       canPose: _canPoseActiveLayer,
       fit: _fitFocusRect,
       opacity: _layerStack.activeLayerOpacity,
       effects: ByList(_layerStack.activeSourceEffects),
-      standingRow: (
-        _EditorCanvasAreaState._standingRowTakesStrokes(session),
-        _EditorCanvasAreaState._standingRowIsDrawn(session),
-      ),
     );
   }
 
@@ -329,6 +363,7 @@ class _InteractiveCanvasBuild {
         ? CanvasTool.select
         : _state.widget.brushToolState.value.tool;
     final planes = session.projectSettings;
+    final rowSays = rowSaysNow(session);
     // D12 × R6q2 (유저 확정 08-18): playback fit is the CAMERA
     // VIEW's — toggle ON frames the camera's output frame at the
     // origin (the painter's frameRect) for as long as it plays;
@@ -794,6 +829,17 @@ class _InteractiveCanvasBuild {
       // and went with the SE tags or the fade would be the area's to rebuild
       // for every drag that moved them.
       standShown: session.playheadCursors.shown,
+      // A press while a move waits for its frame is the frame moved to's.
+      standing: (
+        moves: session.standsWithItsPicture,
+        stands: !_isPlaybackActive,
+        // Nothing is drawn on a run, wherever it has come.
+        isLaidOut: () =>
+            session.playbackRig.playback.isActive ||
+            !_isPlaybackActive &&
+                drawnOnNow(session) == _drawnOn &&
+                rowSaysNow(session) == rowSays,
+      ),
       viewportOverlayBuilder: _isPlaybackActive && !_canvasPlays
           ? null
           : (context, viewport) => _overlay(context, viewport, frame),

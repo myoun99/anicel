@@ -101,6 +101,7 @@ import '../canvas/canvas_press.dart';
 import '../canvas/canvas_tool_holds.dart';
 import '../canvas/canvas_viewport_gesture_layer.dart';
 import '../canvas/picture_up_view.dart';
+import '../canvas/presses_wait_for_the_frame.dart';
 import '../canvas/flip_hud_controller.dart';
 import '../canvas/flip_hud_overlay.dart';
 import 'canvas_floor_insets.dart';
@@ -380,6 +381,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.viewportController,
     this.onViewportChanged,
     this.standShown,
+    this.standing,
     this.viewportOverlayBuilder,
     this.viewportControlsBuilder,
     this.viewportUnderlayBuilder,
@@ -809,6 +811,10 @@ class BrushCanvasPanel extends StatefulWidget {
   /// [viewportControlsBuilder]'s: whoever builds those lays them so itself,
   /// and a run's layer is shown as it is.
   final ValueListenable<StandShown>? standShown;
+
+  /// Where the canvas stands, for the presses on it
+  /// ([PressesWaitForTheFrame]) — null for one no playhead moves.
+  final CanvasStanding? standing;
 
   /// Optional layer stacked over the canvas inside the editor viewport,
   /// receiving the live viewport so it can transform canvas coordinates
@@ -1779,6 +1785,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// the first CHANGE, and a lazy one would take the new brush as the old.
   late (CanvasTool, CanvasShapeKind?) _builtFor;
 
+  /// The structure of the build on screen: [_builtFor] is another between a
+  /// tool's change and the build it asks for, and a press then is that
+  /// build's ([PressesWaitForTheFrame.isLaidOut]).
+  (CanvasTool, CanvasShapeKind?)? _laidOutFor;
+
   /// The tool and shape last PUT DOWN in hand — what the open trace, a
   /// range held for a gradient, the transform box and the text in hand
   /// belong to, and so whose layer the deck mounts
@@ -2585,7 +2596,12 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // written (the pixel signal's rebuild), the marquee (the ants'), the
     // cel stood on and the rows' placements (the host's).
     _askTheGhostAgain();
-    return _PanelBuild(this).build(context);
+    _laidOutFor = _builtFor;
+    return PressesWaitForTheFrame(
+      standing: widget.standing,
+      isLaidOut: () => BrushCanvasPanel.structureOf(_brush) == _laidOutFor,
+      child: _PanelBuild(this).build(context),
+    );
   }
 
   /// [over], shown with the picture of the frame it is laid for, where a
