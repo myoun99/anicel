@@ -23,7 +23,7 @@
 
 // The light of the pixel at `at`, at most 10000 · 65535.
 fn band_light(at: vec2<i32>) -> u32 {
-  if (round_read(at).w == 0u) {
+  if (held_seen(at).w == 0u) {
     return 0u;
   }
   return luma_sum(held_straight(at.x, at.y).xyz);
@@ -36,7 +36,7 @@ fn band_stays(at: vec2<i32>) -> bool {
 
 // What it puts at `at`, premultiplied.
 fn band_at(at: vec2<i32>) -> vec4<u32> {
-  let own = round_read(at);
+  let own = held_seen(at);
   if (law_word(4u) == 0u) {
     return select(vec4<u32>(0u), own, band_stays(at));
   }

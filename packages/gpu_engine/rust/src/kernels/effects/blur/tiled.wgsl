@@ -114,7 +114,7 @@ fn tiled_at(at: vec2<i32>) -> vec4<u32> {
       }
       let along = tiled_in(next.x, select(size.y, size.x, rows)).x;
       let there = select(vec2<i32>(own.x, along), vec2<i32>(along, own.x), rows);
-      line += round_read(paper.xy + there) * u32(next.y);
+      line += held_seen(paper.xy + there) * u32(next.y);
       all += u32(next.y);
     }
     sum += ((line + all / 2u) / all) * u32(tap.y);

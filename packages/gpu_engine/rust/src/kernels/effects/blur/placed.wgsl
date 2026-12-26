@@ -125,9 +125,9 @@ fn placed_at(at: vec2<i32>) -> vec4<u32> {
   let lays = all(at >= first) & all(at < end) & ((how & PLACED_NOWHERE) == 0u);
   if ((how & PLACED_LENS) != 0u) {
     let taken = select(0u, blend_mul(placed_in_lens(at), law_word(16u)), lays);
-    let was = held_apart(round_read(at));
+    let was = held_apart(held_seen(at));
     if (taken == 0u) {
-      return select(round_read(at), vec4<u32>(0u), law_word(17u) == PLACED_ALONE);
+      return select(held_seen(at), vec4<u32>(0u), law_word(17u) == PLACED_ALONE);
     }
     let there = held_apart(placed_landed(at));
     let shown = vec4<u32>(there.xyz, blend_mul(there.w, taken));
@@ -137,7 +137,7 @@ fn placed_at(at: vec2<i32>) -> vec4<u32> {
     return blend_premultiplied(blend_composite(law_word(17u), shown, was));
   }
   if (((how & PLACED_PAST) != 0u) & !(lays & placed_past(at))) {
-    return round_read(at);
+    return held_seen(at);
   }
   if (!lays) {
     return vec4<u32>(0u);

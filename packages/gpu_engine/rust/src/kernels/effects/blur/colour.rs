@@ -274,7 +274,7 @@ const KERNELS: [(&[&str], Makes); 28] = [
     (&[WIDE_WGSL, ROUND_WGSL, TILED_WGSL], Laid("tiled_at(at)")),
     (&[WIDE_WGSL, ROUND_WGSL, POLAR_WGSL], Laid("polar_at(at)")),
     (&[WIDE_WGSL, ROUND_WGSL, ROWS_WGSL], Laid("rows_at(at)")),
-    (&[ROUND_WGSL, DISC_WGSL], Laid("disc_at(at)")),
+    (&[DISC_WGSL], Laid("disc_at(at)")),
     (&[RIM_WGSL], Straight("rim_16(pixel, at)")),
 ];
 

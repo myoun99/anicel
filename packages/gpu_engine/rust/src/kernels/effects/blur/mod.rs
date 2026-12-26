@@ -60,7 +60,7 @@ use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::composite::{Lent, TILE, TILE_TEXELS};
 use crate::kernels::plugin::Pace;
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Laid, TILE_WGSL, chunks, encode, encode_laid, fits, flat, pipeline,
+    Encoded, ISQRT_WGSL, Laid, TILE_WGSL, chunks, encode_laid, fits, flat, pipeline,
     pipeline_unzeroed, plane, whole, words_buffer,
 };
 
@@ -304,6 +304,43 @@ fn submits(dispatches: &[((u32, u32), Spends)], pace: Pace) -> Vec<Vec<Piece>> {
         }
     }
     submits
+}
+
+/// One pass over a rectangle's tiles: its kernel, where it reads and puts,
+/// its own words (binding 3), what it binds beside them, its workgroups and
+/// what one spends at most.
+struct Pass<'a> {
+    pipeline: &'a wgpu::ComputePipeline,
+    from: Held,
+    to: Held,
+    words: wgpu::Buffer,
+    bound: Vec<(u32, &'a wgpu::Buffer)>,
+    groups: (u32, u32),
+    spends: Spends,
+}
+
+/// Runs `passes` over `rect` in turn, `laid` before the first of them, in as
+/// many submits as the device's pace has them ([`submits`]).
+fn submit(engine: &Engine, rect: TileRect, passes: &[Pass<'_>], laid: &[Laid<'_>]) {
+    let costs: Vec<_> = passes.iter().map(|pass| (pass.groups, pass.spends)).collect();
+    for (nth, pieces) in submits(&costs, Pace::known(engine).unwrap_or(Pace::UNTOLD)).iter().enumerate() {
+        let held: Vec<wgpu::Buffer> = pieces
+            .iter()
+            .map(|&(at, first, _)| uniform(engine, &held_words(passes[at].from, passes[at].to, rect, first)))
+            .collect();
+        let encoded = pieces.iter().zip(&held).map(|(&(at, _, size), held)| {
+            let Pass { pipeline, words, bound, .. } = &passes[at];
+            let mut all = vec![(0, held), (3, words)];
+            all.extend(bound);
+            Encoded { pipeline, bound: whole(&all), groups: flat(size.into()) }
+        });
+        encode_laid(engine, if nth == 0 { laid } else { &[] }, &encoded.collect::<Vec<_>>());
+    }
+}
+
+/// A pass's `words`, bound as its uniform.
+fn uniform(engine: &Engine, words: &[u32]) -> wgpu::Buffer {
+    words_buffer(engine, "blur pass", words, wgpu::BufferUsages::UNIFORM)
 }
 
 /// A blur's pipeline: held.wgsl and what it needs, then `own`, whose entry
@@ -575,25 +612,15 @@ fn run(
     // laid with the passes.
     let put_bytes = hands[1].bytes(rect);
     let out = engine.spares.of(engine, put_bytes);
-    let uniform = |words: &[u32]| words_buffer(engine, "blur pass", words, wgpu::BufferUsages::UNIFORM);
-    let own: Vec<wgpu::Buffer> = dispatches.iter().map(|dispatch| uniform(&dispatch.words)).collect();
-    let costs: Vec<_> = dispatches.iter().map(|dispatch| (dispatch.groups, dispatch.spends)).collect();
-    let laid = [Laid { buffer: out.buffer(), bytes: put_bytes, under }];
-    for (nth, pieces) in submits(&costs, Pace::known(engine).unwrap_or(Pace::UNTOLD)).iter().enumerate() {
-        let held: Vec<wgpu::Buffer> = pieces
-            .iter()
-            .map(|&(at, first, _)| uniform(&held_words(dispatches[at].from, dispatches[at].to, rect, first)))
-            .collect();
-        let encoded = pieces.iter().zip(&held).map(|(&(at, _, size), held)| {
-            let [read, put] = turns[at];
-            let from = read.map_or(tiles, |plane| planes[plane].buffer());
-            let to = put.map_or(out.buffer(), |plane| planes[plane].buffer());
-            let mut bound = vec![(0, held), (1, from), (2, to), (3, &own[at])];
-            bound.extend((4..).zip(more.iter().copied()));
-            Encoded { pipeline, bound: whole(&bound), groups: flat(size.into()) }
-        });
-        // What is laid before the passes, before the first of them.
-        encode_laid(engine, if nth == 0 { &laid } else { &[] }, &encoded.collect::<Vec<_>>());
-    }
+    let passes = dispatches.iter().zip(&turns).map(|(dispatch, [read, put])| {
+        let source = read.map_or(tiles, |plane| planes[plane].buffer());
+        let target = put.map_or(out.buffer(), |plane| planes[plane].buffer());
+        let mut bound = vec![(1, source), (2, target)];
+        bound.extend((4..).zip(more.iter().copied()));
+        let Dispatch { from, to, groups, spends, .. } = *dispatch;
+        Pass { pipeline, from, to, words: uniform(engine, &dispatch.words), bound, groups, spends }
+    });
+    let passes: Vec<_> = passes.collect();
+    submit(engine, rect, &passes, &[Laid { buffer: out.buffer(), bytes: put_bytes, under }]);
     Some(out)
 }

@@ -130,7 +130,7 @@ fn moved_at(at: vec2<i32>) -> vec4<u32> {
   let first = vec2<i32>(moved_word(4u), moved_word(5u));
   let end = vec2<i32>(moved_word(6u), moved_word(7u));
   if (any(at < first) || any(at >= end)) {
-    return round_read(at);
+    return held_seen(at);
   }
   let how = law_word(10u);
   let way = at * ROUND_PARTS - vec2<i32>(moved_word(0u), moved_word(1u));
@@ -147,7 +147,7 @@ fn moved_at(at: vec2<i32>) -> vec4<u32> {
     if ((how & MOVED_NOTHING) != 0u) {
       return vec4<u32>(0u);
     }
-    return round_read(at);
+    return held_seen(at);
   }
   let told = moved_told(out >> 16u, out & 65535u);
   var by: vec2<i32>;
