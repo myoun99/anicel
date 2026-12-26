@@ -3,10 +3,10 @@
 //! never against a CPU copy of it (`kernels/mod.rs` has why).
 
 use super::{Colour, Op};
-use super::tests::{blur, chained, held, pixels, tiles};
+use super::tests::{AS_IT_IS, blur, chained, held, pixels, tiles};
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{CHANGE_WORDS, NOISE_WORDS, noise_words};
+use crate::kernels::effects::{NOISE_WORDS, noise_words};
 
 const WHOLE: u32 = 65535;
 /// Each channel by a number of its own.
@@ -125,8 +125,7 @@ fn a_grain_hands_its_pixels_on_unrounded() {
     let rounded = chained(tiles(ink), &[grain.clone()]).expect("chain");
     let apart = held(&chained(rounded.buffer().clone(), &[blurred]).expect("chain"));
     assert_ne!(whole, apart);
-    let as_it_is = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
-    let of_a_plane = held(&chained(tiles(ink), &[as_it_is, grain]).expect("chain"));
+    let of_a_plane = held(&chained(tiles(ink), &[AS_IT_IS, grain]).expect("chain"));
     assert_eq!(of_a_plane, held(&rounded));
     assert_eq!(pixels().count(), COUNT, "⛔premise: the grid");
 }

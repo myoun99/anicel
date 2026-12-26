@@ -3,15 +3,15 @@
 //! out by hand from their shaders' heads, never against a CPU copy of them
 //! (`kernels/mod.rs` has why).
 
-use super::tests::{chained, held, pixels, tiles};
+use super::tests::{AS_IT_IS, chained, held, pixels, tiles};
 use super::{Colour, Op};
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{CHANGE_WORDS, edges_words, emboss_words, sharpen_words};
+use crate::kernels::effects::{edges_words, emboss_words, sharpen_words};
 use crate::testing::assert_pinned;
 
 /// A colour change that chooses no colour: the picture as it is, handed on
 /// as a plane.
-const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
+
 
 /// A paper well inside the tiles, on none of their edges.
 const PAPER: [i32; 4] = [10, 20, 60, 50];

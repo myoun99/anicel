@@ -3,17 +3,17 @@
 //! (`kernels/mod.rs` has why).
 
 use super::{Colour, Op};
-use super::tests::{blur, chained, held, pixels, tiles};
+use super::tests::{AS_IT_IS, blur, chained, held, pixels, tiles};
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{CHANGE_WORDS, GRADIENT_NAMED, gradient_words};
+use crate::kernels::effects::{GRADIENT_NAMED, gradient_words};
 
 const WHOLE: u32 = 65535;
 const WHITE: u32 = 0xffffff;
 
 /// A colour change that chooses no colour: the picture as it is, handed on
 /// as a plane where the op after it takes one.
-const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
+
 
 /// How far along the way each pixel lies, of 255: from black to white
 /// between two places in 256ths of a pixel, over ink of another colour.

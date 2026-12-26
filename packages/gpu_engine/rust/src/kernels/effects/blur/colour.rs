@@ -19,8 +19,9 @@ use crate::kernels::effects::{
     BAND_WORDS, BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, DRAWN_WGSL, EDGES_WORDS,
     EMBOSS_WORDS, FOUR_WGSL, FOUR_WORDS, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL,
     GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL, Moved,
-    NOISE_WGSL, NOISE_WORDS, PATTERN_WGSL, PATTERN_WORDS, SHARPEN_WORDS, SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL,
-    STEPS_WORDS, TABLES_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL, VIBRANCE_WORDS, WIPE_WGSL, Wipe,
+    NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, OKLAB_WORDS, PATTERN_WGSL, PATTERN_WORDS, SHARPEN_WORDS, SHIFT_WGSL,
+    SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tabled, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL,
+    VIBRANCE_WORDS, WIPE_WGSL, Wipe,
     band_words, bright_words, cast_words, change_words, edges_words, emboss_words, four_words, glass_words,
     gradient_words, greys_words, hls_words, moved_words, noise_words, pattern_words, sharpen_words, shift_words,
     steps_words, unmult_words, vibrance_words, wipe_words,
@@ -41,7 +42,7 @@ pub(crate) enum Colour {
     Matrix([u32; MATRIX_WORDS]),
     /// A colour change's (`effects::change_words`): fx Change Color, Change
     /// to Color and Leave Color.
-    Change([u32; CHANGE_WORDS]),
+    Change(Tabled<CHANGE_WORDS, OKLAB_WORDS>),
     /// Each channel through a table of its own, the paper beside them: fx
     /// Levels, Color Balance, Exposure and Gamma/Pedestal/Gain.
     Tables(Tables),
@@ -234,7 +235,7 @@ impl Makes {
 /// place here is [`ColourPass::run`]'s to name.
 const KERNELS: [(&[&str], Makes); 26] = [
     (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
-    (&[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
+    (&[HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
     (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at))")),
     (&[LUMA_WGSL, BRIGHT_WGSL], Straight("bright_16(pixel)")),
     (&[WIDE_WGSL, DRAWN_WGSL, GRADIENT_WGSL], Straight("gradient_16(pixel, at)")),
@@ -294,7 +295,7 @@ impl ColourPass {
         };
         let (kernel, words, table): (_, &[u32], Option<&[u32]>) = match colour {
             Colour::Matrix(words) => (0, words, None),
-            Colour::Change(words) => (1, words, None),
+            Colour::Change(of) => (1, &of.words, Some(&of.table[..])),
             Colour::Tables(of) => (2, &paper, Some(&of.words[..])),
             Colour::Bright(words) => (3, words, None),
             Colour::Gradient(words) => (4, words, None),

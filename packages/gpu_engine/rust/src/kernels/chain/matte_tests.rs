@@ -3,13 +3,13 @@
 //! against a CPU copy of it (`kernels/mod.rs` has why). What it is made of
 //! is, here, what a cast puts: an alpha known at every pixel.
 
-use super::tests::{chained, held, pixels, tiles};
+use super::tests::{AS_IT_IS, chained, held, pixels, tiles};
 use super::{Against, Colour, Op};
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{CHANGE_WORDS, MATTE_WORDS, cast_words, matte_words};
+use crate::kernels::effects::{MATTE_WORDS, cast_words, matte_words};
 
 const WHOLE: u32 = 65535;
-const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
+
 const ALPHAS: [u32; 4] = [255, 0, 128, 40];
 
 /// Ink of every colour in four alphas, one of them none: its colour lies

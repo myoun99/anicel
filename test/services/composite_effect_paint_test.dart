@@ -270,8 +270,8 @@ void main() {
     });
   });
 
-  // What each makes of a colour is pinned on After Effects' own answers
-  // (color_change_test), and the engine's on this one
+  // What each makes of a colour is counted by hand (color_change_test), and
+  // the engine's held against this one
   // (the_engine_changes_a_colour_as_the_eyedropper_reads_it_test).
   group('Change Color and Change to Color', () {
     ResolvedLayerEffect turned({double degrees = 120, double? share}) =>
@@ -323,18 +323,17 @@ void main() {
       final painted = paintedEffectsOf([turned(share: 40)]);
       expect(painted.first, lawOf(PixelLawKind.change));
       expect((painted.last as PaintedMix).share, 0.4);
-      expect(through([turned()], 255, 0, 0), (
-        red: 0.0,
-        green: 255.0,
-        blue: 0.0,
-        alpha: 90,
-      ));
-      expect(through([turned(share: 40)], 255, 0, 0), (
-        red: 153.0,
-        green: 102.0,
-        blue: 0.0,
-        alpha: 90,
-      ));
+      // Red turned a third of the way round OKLab, in doubles.
+      void reads(double share, List<double> bytes) {
+        final read = through([turned(share: share)], 255, 0, 0);
+        for (final (at, is_) in [read.red, read.green, read.blue].indexed) {
+          expect(is_, closeTo(bytes[at], 0.3), reason: 'at $share: $read');
+        }
+        expect(read.alpha, 90);
+      }
+
+      reads(100, [0, 164.11, 71.32]);
+      reads(40, [153, 65.64, 28.53]);
       expect(through([turned()], 0, 0, 255).blue, 255.0, reason: 'not red');
     });
 
@@ -370,10 +369,10 @@ void main() {
       }) => ColorChange.to(
         from: 0xFFCC4D33,
         to: 0xFF3366E6,
-        // 5, 50 and 50 percent, as After Effects opens it.
-        hueTolerance: 0.1,
-        lightnessTolerance: 1,
-        saturationTolerance: 1,
+        // 5, 50 and 50 percent, as it opens.
+        hueTolerance: 0.05,
+        lightnessTolerance: 0.5,
+        saturationTolerance: 0.5,
         softness: 0.5,
         light: light,
         saturated: saturated,

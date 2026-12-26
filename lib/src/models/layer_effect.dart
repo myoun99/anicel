@@ -194,9 +194,9 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
-  /// AE's Change Color: the colours like its Color to Change, as far off as
-  /// its Matching Tolerance has it by Red, Green and Blue, by Hue or by
-  /// Chroma, turned and moved in HLS (`ColorChange.by`).
+  /// Change Color: the colours like its Color to Change, as far off as its
+  /// Matching Tolerance has it by Red, Green and Blue, by Hue or by Chroma,
+  /// turned and moved in OKLab (`ColorChange.by`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
   /// 바꾸기 fx 들부터」. Its names, ranges and first values are AE's.
@@ -281,9 +281,9 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
-  /// AE's Change to Color: the colours like its From made To's hue — and
-  /// lightness and saturation, as Change says — or moved as far as From is
-  /// from To (`ColorChange.to`).
+  /// Change to Color: the colours like its From made To's hue — and
+  /// lightness and strength, as Change says — or moved as far as From is
+  /// from To, in OKLab (`ColorChange.to`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
   /// 바꾸기 fx 들부터」. Its names, ranges and first values are AE's: From
@@ -1025,8 +1025,8 @@ enum EffectKind {
     category: EffectCategory.channel,
   ),
 
-  /// AE's Leave Color: every colour but those like its Color to Leave taken
-  /// to a grey, Amount to Decolor of the way (`ColorChange.leave`).
+  /// Leave Color: every colour but those like its Color to Leave taken to
+  /// the grey as light, Amount to Decolor of the way (`ColorChange.leave`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor-Q2 a (유저 2026-12-22): 「첫
   /// 묶음에서 빼고 나중 목록에 둔다」 — this, the later one. Its names, ranges

@@ -10,7 +10,8 @@ use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::composite::tests::{assert_same_at, mix, pixel_at, rig, surface, surface_on};
 use crate::kernels::composite::kept::tests::A_REST_S_FOLDS;
 use crate::kernels::composite::{Compiled, NO_TILE, TILE, TILE_TEXELS, TileAt};
-use crate::kernels::effects::{Tables, gradient_words};
+use crate::kernels::effects::change_tests::{change as change_of, named};
+use crate::kernels::effects::{Tables, change_words, gradient_words};
 use crate::kernels::fold::Fold;
 use crate::kernels::mask::tests::masked;
 use crate::kernels::pool::folded_tests::{self, scrubbed, settled};
@@ -408,7 +409,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     let (cast, over) = ([0x204060, 50000, 7, -5i32 as u32], [32, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000]);
     let gradient = [2560, -300i32 as u32, 9000, 70000, 0x3c1ef0, 0x10ff80, 1, 30000, 700];
     // A tenth lighter all over; the red's table turned over, on a paper.
-    let change = [0, 0, 0, 0, 0, 1 << 26, 0, 0, 0, 0, 13107, 0];
+    let change = named(change_of(0, [0; 4], [65535, 0, 0, 0, 0], [58982, 0, 0, 0, 0, 0, 58982, 26214]));
     let turned = |at: u32| if at < 256 { 65535 - at * 257 } else { at % 256 * 257 };
     let tables: Vec<u32> = (0..512u32)
         .map(|word| turned(word * 2) | turned(word * 2 + 1) << 16)
@@ -544,7 +545,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
             Op::Colour(Colour::Bright(bright)), Op::Glow { glow, against: Against::Back(2) },
             Op::Colour(Colour::Gradient(gradient_words(gradient).expect("a gradient"))),
             Op::Colour(Colour::Noise([90, 20000, 1])),
-            Op::Colour(Colour::Cast(cast)), Op::Colour(Colour::Change(change)),
+            Op::Colour(Colour::Cast(cast)), Op::Colour(Colour::Change(change_words(change).expect("a change"))),
             Op::Colour(Colour::Tables(Tables {
                 words: tables[..512].to_vec().try_into().expect("four tables"),
                 paper: [3, -2, 200, 90],
@@ -641,13 +642,14 @@ fn what_a_chain_s_call_refuses_says_why() {
         assert!(last_error().contains("33 keys"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_matrix(plan, 0, matrix.as_ptr()), -1);
         assert!(last_error().contains("no effect chain 0"), "{}", last_error());
-        assert_eq!(coloured(plan, 0, CHANGE, &[0; 12]), -1);
+        assert_eq!(coloured(plan, 0, CHANGE, &named(change_of(0, [0; 4], [0; 5], [0; 8]))), -1);
         assert!(last_error().contains("no effect chain 0"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_keys(plan, 0, 1), -1);
         assert!(last_error().contains("no key chain 1"), "{}", last_error());
         gpu_engine_plan_chain(plan, 0, 0, 1, 1);
+        let no_change = named(change_of(1 << 9, [0; 4], [0; 5], [0; 8]));
         for (law, words, said) in [
-            (CHANGE, &[1 << 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0][..], "a colour change of 12 words"),
+            (CHANGE, &no_change[..], "a colour change of 532 words"),
             (CHANGE, &[0; 11], "a colour change of 11 words"),
             (TABLES, &[0; 512], "tables of 512 words"),
             (BRIGHT, &[4, 0, 1], "a threshold of 3 words"),
@@ -678,7 +680,7 @@ fn what_a_chain_s_call_refuses_says_why() {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());
         }
-        assert_eq!(coloured(plan, 0, CHANGE, &[0; 12]), 0);
+        assert_eq!(coloured(plan, 0, CHANGE, &named(change_of(0, [0; 4], [0; 5], [0; 8]))), 0);
         for (low, high, back) in [(9, 9, 1), (9, 256, 1), (9, 10, 0)] {
             assert_eq!(gpu_engine_plan_chain_matte(plan, 0, low, high, 0, back), -1);
             assert!(last_error().contains("a matte"), "{}", last_error());

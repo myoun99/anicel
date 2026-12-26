@@ -76,10 +76,10 @@ const _inAeOrder = <EffectKind, String>{
 /// - Linear Color Key cuts at Matching Tolerance × 2.55 off the key, one
 ///   channel off or all three — the app's tolerance; two channels off, AE
 ///   lets about 15 % more through.
-/// - Change Color, Change to Color, Levels, Tint and Fill are AE's own to a
-///   value a byte cannot tell (measured in After Effects 2027, 2026-12-22 —
-///   `color_change.dart`, `channel_tables.dart`, `rec601Luminance`,
-///   `fillMatrix`), and so are Color Balance and Exposure (2026-12-23,
+/// - Levels, Tint and Fill are AE's own to a value a byte cannot tell
+///   (measured in After Effects 2027, 2026-12-22 — `channel_tables.dart`,
+///   `rec601Luminance`, `fillMatrix`), and so are Color Balance and Exposure
+///   (2026-12-23,
 ///   `channel_curves.dart`), Color Balance (HLS) and Invert (2026-12-23,
 ///   `hls_change.dart`, `YiqPart`), Threshold, Posterize and Shift Channels
 ///   (2026-12-23, `color_steps.dart`, `channel_shift.dart`), Black & White,
@@ -87,11 +87,14 @@ const _inAeOrder = <EffectKind, String>{
 ///   `photo_filter.dart`, `vibrance.dart`), Glow
 ///   (2026-12-23, `glow.dart`) but for its two
 ///   colours, which AE reads off a table, up to three of 255 off, and
-///   Leave Color and Gamma/Pedestal/Gain but for AE's own rounding to bytes
-///   (`ColorChange.leave`, `PedestalCurve`).
+///   Gamma/Pedestal/Gain but for AE's own rounding to bytes
+///   (`PedestalCurve`).
 /// - Hue/Saturation, Radial Blur and Camera Lens Blur take the app's
 ///   values as they are: their names and ranges are AE's (I-132-Q4, their
-///   forms the app's). Their menus are AE's words in AE's order, counted
+///   forms the app's). So do Change Color, Change to Color and Leave Color,
+///   which choose and move a colour in OKLab here (`color_change.dart`; card
+///   effects-made-our-own-way) — a tolerance of a whole 2 where AE counts to
+///   2. Their menus are AE's words in AE's order, counted
 ///   from 1; a 0…255 the app holds where AE holds 0…1 is divided down. A
 ///   Camera Lens Blur's map layer is not named.
 AeEffect? aeEffectOf(
