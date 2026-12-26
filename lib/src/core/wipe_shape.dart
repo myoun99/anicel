@@ -222,11 +222,10 @@ final class WipeShape {
   /// those where only every so many are asked.
   int leftAt(int x, int y, {int wide = 1}) {
     final [_, _, left, top, right, bottom, atX, atY, ...] = _words;
-    final corner = (
-      x.clamp(left, right - 1) * 1024 - atX,
-      y.clamp(top, bottom - 1) * 1024 - atY,
+    final middle = (
+      x.clamp(left, right - 1) * 1024 - atX + 512,
+      y.clamp(top, bottom - 1) * 1024 - atY + 512,
     );
-    final middle = (corner.$1 + 512, corner.$2 + 512);
     final half = 512 * wide;
     switch (_hides) {
       case _line:
@@ -240,7 +239,7 @@ final class WipeShape {
             ? _both(_all - first, _all - last)
             : _all - _both(first, last);
       case _stripes:
-        final along = _along(corner, 8) - 64;
+        final along = _along(middle, 8);
         final hidden = _hiddenTo(along + half) - _hiddenTo(along - half);
         return _all - (hidden * _all + half) ~/ (2 * half);
       default:

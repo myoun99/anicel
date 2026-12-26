@@ -59,20 +59,10 @@ void main() {
     expect(falls(30, 20), (9, -17));
   });
 
-  // Boxes reaching 0.369, 1.845 and 6.4575 either side of a pixel. The
-  // second's variance is (2·1 + 2·0.845·4) / 4.69, and three of it 5.6034.
-  test('its Gaussian is as wide as After Effects\' three boxes', () {
-    for (final (softness, sigma) in [
-      (0.0, 0.0),
-      (2.0, 1.12868),
-      (10.0, 2.36715),
-      (35.0, 6.99312),
-    ]) {
-      expect(
-        of({'shadowSoftness': softness}).reach / 3,
-        closeTo(sigma, 1e-4),
-        reason: 'at $softness',
-      );
-    }
+  test('it reaches as far as it is soft', () {
+    expect(
+      [for (final by in [0.0, 2.5, 35.0]) of({'shadowSoftness': by}).reach],
+      [0, 2.5, 35],
+    );
   });
 }

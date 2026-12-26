@@ -15,7 +15,7 @@ void main() {
     final glow = of(const {});
     // 153 of 255 and sixteen either way.
     expect(glow.bright, [0, 137 * 257, 32 * 257]);
-    expect(glow.reach, closeTo(11.76, 1e-9));
+    expect(glow.reach, 10);
     expect(glow.operation, EffectOperation.add);
     expect(glow.light, [1, 1, 0, 0, 0xFFFFFF, 0, 256, 0, 0x8000]);
   });

@@ -112,7 +112,7 @@ fn a_blur_of_a_canvas_goes_to_the_tablet_in_one_submit() {
     let clear = vec![0; (rect.tiles() * TILE_BYTES) as usize];
     let source = Lent::alone(rig.engine.filled("a canvas", &clear, wgpu::BufferUsages::STORAGE));
     let [near, middling, far] = [30, 100, 500].map(|reach: i32| {
-        let way = Way { sigma: f64::from(reach) / 3.0, reach: reach as u32, less: 0.0 };
+        let way = Way { sigma: f64::from(reach) / 3.0, reach: reach as u32 };
         let puts = [-reach, -reach, 2340 + reach, 1654 + reach];
         Op::Gaussian(Blur { across: way, down: way, picture, edge: Edge::Nothing, puts })
     });
@@ -168,7 +168,7 @@ fn what_a_pixel_of_a_pass_charges() {
     let (picture, edge) = (rect.pixels(), Edge::Nothing);
     let source = Lent::alone(tiles_on(&rig.engine, rect, |x, y| texel(93, x, y)));
     let gaussian = |reach: u32| {
-        let way = Way { sigma: f64::from(reach) / 3.0 + 0.1, reach, less: 0.0 };
+        let way = Way { sigma: f64::from(reach) / 3.0 + 0.1, reach };
         Op::Gaussian(Blur { across: way, down: way, picture, edge, puts: picture })
     };
     let boxed = |radius| {

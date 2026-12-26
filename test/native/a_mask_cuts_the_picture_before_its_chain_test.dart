@@ -272,7 +272,7 @@ void main() {
 
   test('a mask fades into a tile its shape does not reach', () {
     // Its left side at 133.5, five and a half pixels right of a tile's: the
-    // fade goes on to 97.9.
+    // fade goes on to 103.5.
     final faded = [
       mask(
         MaskShape.rect,
@@ -294,12 +294,11 @@ void main() {
     expect(picture[at(126, 100) + 3], greaterThan(10), reason: '⛔premise');
   });
 
-  group('🎯a mask\'s edge fades as After Effects\' does', () {
-    /// The alpha across the left side, at 53, of a mask faded by [feather] —
-    /// as the eyedropper reads a straight side, within [read] levels: it
-    /// reads the Gaussian's integral, which weights taken at whole pixels
-    /// are the further from the less they reach.
-    int Function(int x) fadedBy(double feather, {double read = 3}) {
+  // How soft one is is every_softness_is_one_test's; this is that the
+  // eyedropper reads it so. It reads the Gaussian's integral, which weights
+  // taken at whole pixels are the further from the less they reach.
+  for (final (feather, off) in const [(2.0, 8), (6.0, 3), (40.0, 3)]) {
+    test('the eyedropper reads the side of a mask faded by $feather', () {
       final faded = [
         mask(
           MaskShape.rect,
@@ -311,72 +310,15 @@ void main() {
         ),
       ];
       final picture = laid([row(red, effects: faded)]);
-      int alphaAt(int x) => picture[at(x, 100) + 3];
       for (var x = 0; x < 106; x++) {
         final left = maskedShareAt(
           masksOf(faded, paper: canvas.canvasRect),
           CanvasPoint(x: x + 0.5, y: 100.5),
         );
-        expect(alphaAt(x), closeTo(left * 255, read), reason: '$x');
+        expect(picture[at(x, 100) + 3], closeTo(left * 255, off), reason: '$x');
       }
-      return alphaAt;
-    }
-
-    // 📏What After Effects 2027 drew, pixel by pixel from out of the side
-    // into it (fx-masks-and-mattes, 관제 2026-12-20) — and how far off it
-    // one Gaussian may be.
-    for (final (feather, drew, off) in const [
-      (1.0, [0, 0, 0, 64.3, 191.7, 255, 255, 255], 6),
-      (2.0, [0, 0, 23.7, 86.1, 169.9, 232.3, 255, 255], 4.5),
-      (
-        5.0,
-        [
-          0, 0, 1.5, 6.8, 18.4, 38.8, 69.6, 107.7, //
-          148.3, 186.4, 217.2, 237.6, 249.2, 254.5, 255, 255,
-        ],
-        4.5,
-      ),
-    ]) {
-      test('by a feather of $feather', () {
-        final alphaAt = fadedBy(feather, read: feather == 1 ? 6 : 3);
-        final from = 53 - drew.length ~/ 2;
-        for (final (index, level) in drew.indexed) {
-          expect(
-            alphaAt(from + index),
-            closeTo(level, off),
-            reason: '$index of $drew',
-          );
-        }
-      });
-    }
-
-    // 📏And the width of the three boxes, one after another, that make of
-    // the side what it drew, within a level.
-    for (final (feather, box) in const [(20.0, 15.6), (40.0, 30.4)]) {
-      test('by a feather of $feather', () {
-        /// How much of the side at 0 shows at [x] under three boxes 1 wide.
-        double underThreeBoxes(double x) {
-          double cubed(double at) => at <= 0 ? 0 : at * at * at;
-          final from = x + 1.5;
-          return (cubed(from) -
-                  3 * cubed(from - 1) +
-                  3 * cubed(from - 2) -
-                  cubed(from - 3)) /
-              6;
-        }
-
-        final alphaAt = fadedBy(feather);
-        for (var x = 0; x < 106; x++) {
-          expect(
-            alphaAt(x),
-            closeTo(underThreeBoxes((x + 0.5 - 53) / box) * 255, 4),
-            reason: '$x',
-          );
-        }
-        expect(alphaAt(53 - (box * 1.5).ceil() - 2), 0, reason: 'past it');
-      });
-    }
-  });
+    });
+  }
 
   test('a chain runs over what the masks leave', () {
     // A blur past the masks blurs the edge they cut; the colour after it is

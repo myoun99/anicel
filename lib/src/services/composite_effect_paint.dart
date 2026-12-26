@@ -56,6 +56,14 @@ import 'simple_choke.dart';
 /// 3 canvas px reads as sigma 1 — the convention Photoshop's radius slider
 /// follows closely enough that a number typed from muscle memory lands
 /// where the artist expects.
+///
+/// 🚨EVERY SOFTNESS IS THIS ONE — a glow's radius, a shadow's softness, a
+/// wipe's, a key's and a mask's feather: what a number of any of them
+/// spreads, the same number of any other does ([GaussianBlur.soft]).
+/// 🗣️effects-made-our-own-way (유저 2026-12-26): 「공개된식을 기반으로」.
+/// ↩️Each had a width of its own, read off what After Effects draws of the
+/// number: 0.392 of a glow's radius, three boxes of 0.369 of a shadow's
+/// softness or a wipe's feather, a bell of 2.385 for a luma key's.
 const double blurSigmaPerRadius = 1 / 3;
 
 /// How far past its own coverage a blur of [radius] paints. Used to outset
@@ -956,11 +964,10 @@ _PaintPart _wipePart(ResolvedLayerEffect effect) {
 /// A luma key: the pixels its band of light leaves, the edge of what stays
 /// thinned — or, under 0, thickened — and then feathered.
 ///
-/// 🔬As After Effects does the two (검증 2026-12-24, on
-/// what-moves-the-pixels-joins-the-fx-list): a dark pixel thinned by 2 left
-/// a hole 5 a side, and a feather of 1 to 100 was [GaussianBlur.bell]'s, to
-/// 0.2 of 255 at the rms. The eyedropper reads the key as it is, neither
-/// thinned nor feathered.
+/// Thinned by the least of the square about each pixel, the erosion of
+/// mathematical morphology (Serra 1982): a dark pixel thinned by 2 leaves a
+/// hole 5 a side. The eyedropper reads the key as it is, neither thinned nor
+/// feathered.
 _PaintPart _lumaKeyPart(ResolvedLayerEffect effect) {
   final thin = effect.parameter('lumaThin').round();
   return _mattePart(
@@ -981,7 +988,7 @@ _PaintPart _lumaKeyPart(ResolvedLayerEffect effect) {
         channels: ExtremeChannels.alpha,
         edge: BlurEdge.black,
       ),
-      GaussianBlur.bell(effect.parameter('lumaFeather')),
+      GaussianBlur.soft(effect.parameter('lumaFeather')),
     ],
   );
 }
@@ -1570,33 +1577,11 @@ final class ExtremeSquare extends WayBlur {
   final ExtremeChannels channels;
 }
 
-/// A blur a matte's edge is feathered by, which the eyedropper lays round
-/// its one pixel itself ([PaintedWipe.through]).
-sealed class FeatherBlur extends WayBlur {
-  const FeatherBlur({required super.edge});
-
-  /// After Effects' own blur of no name, told [by] pixels: its Channel
-  /// Blur's, and what its Radial and its Iris Wipe are feathered by.
-  ///
-  /// 🔬2026-12-24, on the-fx-list-grows-on-its-laid-floor: its Channel Blur
-  /// at fourteen radii from 0.3 to 7 — [GaussianBlur.bell] to 2.5, three
-  /// boxes ([BoxBlur.feather]) from 2.8 on, each to 0.0001 of the whole; a
-  /// box is three pixels wide at 2.71.
-  factory FeatherBlur.ofItsOwn(double by) =>
-      by * BoxBlur.widthPerFeather < 2
-      ? GaussianBlur.bell(by)
-      : BoxBlur.feather(by);
-
-  /// How much a pixel [far] pixels off, across or down, counts beside the
-  /// middle one.
-  double weighs(int far);
-}
-
 /// fx Gaussian Blur ([_blurPart]) as the engine takes it: its sigma each
 /// way, and how far each way it reaches past a pixel
 /// ([blurSpreadForRadius]) — the engine lays the Gaussian itself from these
 /// numbers (🗣️유저 gpu-canonical-store-Q2, composite_tree_plan.dart).
-final class GaussianBlur extends FeatherBlur {
+final class GaussianBlur extends WayBlur {
   /// One of the radius [across] and [down].
   GaussianBlur({
     required double across,
@@ -1605,8 +1590,12 @@ final class GaussianBlur extends FeatherBlur {
   }) : sigmaX = across * blurSigmaPerRadius,
        sigmaY = down * blurSigmaPerRadius,
        reachX = blurSpreadForRadius(across),
-       reachY = blurSpreadForRadius(down),
-       less = 0;
+       reachY = blurSpreadForRadius(down);
+
+  /// What a number of a softness or of a feather is ([blurSigmaPerRadius]):
+  /// as far as [by] pixels every way, nothing past what it is handed.
+  GaussianBlur.soft(double by)
+    : this(across: by, down: by, edge: BlurEdge.black);
 
   /// A blur of [radius] along [dimensions] ([WayBlur._along]).
   factory GaussianBlur.along(
@@ -1618,38 +1607,19 @@ final class GaussianBlur extends FeatherBlur {
     return GaussianBlur(across: across, down: down, edge: edge);
   }
 
-  /// What After Effects feathers a matte's edge by where it goes by a curve
-  /// of its own, told [by] pixels: a Gaussian let down by what it is a pixel
-  /// past them, so it comes to nothing there.
-  ///
-  /// 🔬Its Luma Key (2026-12-24, on the-fx-list-grows-on-its-laid-floor):
-  /// at 1, 2, 3, 5, 10, 20, 50 and 100 pixels the curve is
-  /// e^(−2.385 (i / (by + 1))²), less e^(−2.385).
-  GaussianBlur.bell(double by)
-    : sigmaX = (by + 1) / math.sqrt(2 * _bellFall),
-      sigmaY = (by + 1) / math.sqrt(2 * _bellFall),
-      reachX = by,
-      reachY = by,
-      less = alikeExp(-_bellFall),
-      super(edge: BlurEdge.black);
-
-  static const double _bellFall = 2.385;
-
   final double sigmaX;
   final double sigmaY;
   final double reachX;
   final double reachY;
 
-  /// How far its curve is let down, of its middle's height.
-  final double less;
-
   @override
   (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
 
-  @override
-  double weighs(int far) => far.abs() > wholeReach.$1
-      ? 0
-      : alikeExp(-far * far / (2 * sigmaX * sigmaX)) - less;
+  /// How much a pixel [far] pixels off across counts beside the middle one:
+  /// what the eyedropper lays round its one pixel itself
+  /// ([PaintedWipe.through]) — asked no farther than it reaches.
+  double weighs(int far) =>
+      far == 0 ? 1 : alikeExp(-far * far / (2 * sigmaX * sigmaX));
 }
 
 /// fx Fast Box Blur ([_boxBlurPart]) as the engine takes it: how far its box
@@ -1660,7 +1630,7 @@ final class GaussianBlur extends FeatherBlur {
 /// what-reads-round-a-pixel-joins-the-fx-list): a box 2·radius + 1 pixels
 /// long, what a radius runs on past a pixel taken of the next one out — to
 /// 0.02 of 255 once and three times over.
-final class BoxBlur extends FeatherBlur {
+final class BoxBlur extends WayBlur {
   BoxBlur.along(
     double dimensions, {
     required double radius,
@@ -1669,21 +1639,6 @@ final class BoxBlur extends FeatherBlur {
   }) : radii = switch (WayBlur._along(dimensions, radius * parts)) {
          (final across, final down) => (across.round(), down.round()),
        };
-
-  /// What After Effects feathers a matte's edge by where it is told [by]
-  /// pixels: three boxes, each [widthPerFeather] of that and a pixel wide.
-  ///
-  /// 🔬2026-12-24, on what-moves-the-pixels-joins-the-fx-list — its wipes,
-  /// square and slanted, 0.2 of 255 at the rms.
-  BoxBlur.feather(double by)
-    : this.along(
-        0,
-        radius: widthPerFeather / 2 * by,
-        times: 3,
-        edge: BlurEdge.black,
-      );
-
-  static const double widthPerFeather = 0.738;
 
   /// A pixel's, the engine's `boxed::PARTS`.
   static const int parts = 64;
@@ -1697,34 +1652,6 @@ final class BoxBlur extends FeatherBlur {
     int reach(int radius) => (radius / parts).ceil() * times;
     return (reach(radii.$1), reach(radii.$2));
   }
-
-  @override
-  double weighs(int far) => far.abs() < _weighs.length ? _weighs[far.abs()] : 0;
-
-  /// [weighs] of each pixel from the middle one on: a box over the last
-  /// one's, [times] over.
-  late final List<double> _weighs = () {
-    final whole = radii.$1 ~/ parts;
-    final part = radii.$1 % parts / parts;
-    var weighs = [1.0];
-    for (var box = 0; box < times; box += 1) {
-      final far = weighs.length - 1;
-      double at(int off) => off.abs() <= far ? weighs[off.abs()] : 0;
-      // What the pixels up to one add up to, from the farthest before.
-      final upTo = [0.0];
-      for (var off = -far; off <= far; off += 1) {
-        upTo.add(upTo.last + at(off));
-      }
-      double before(int off) => upTo[(off + far).clamp(0, 2 * far + 1)];
-      weighs = [
-        for (var off = 0; off <= far + whole + 1; off += 1)
-          before(off + whole + 1) -
-              before(off - whole) +
-              part * (at(off - whole - 1) + at(off + whole + 1)),
-      ];
-    }
-    return weighs;
-  }();
 }
 
 /// A gradient ramp ([ColorGradient]): the straight colours of what lies
@@ -1989,19 +1916,11 @@ final class PaintedWipe extends PaintedMatte {
 
   final ResolvedLayerEffect effect;
 
-  /// 🔬As After Effects feathers each (2026-12-24, on
-  /// the-fx-list-grows-on-its-laid-floor): its Linear Wipe by three boxes at
-  /// every one of ten feathers from 0.5 to 10, its Radial Wipe at 1, 2 and 4
-  /// and its Iris Wipe at half of 2, 4 and 8 by [FeatherBlur.ofItsOwn].
-  late final FeatherBlur feather = switch (effect.kind) {
-    EffectKind.radialWipe => FeatherBlur.ofItsOwn(
-      effect.parameter('wipeFeather'),
+  late final GaussianBlur feather = GaussianBlur.soft(
+    effect.parameter(
+      effect.kind == EffectKind.irisWipe ? 'irisFeather' : 'wipeFeather',
     ),
-    EffectKind.irisWipe => FeatherBlur.ofItsOwn(
-      effect.parameter('irisFeather') / 2,
-    ),
-    _ => BoxBlur.feather(effect.parameter('wipeFeather')),
-  };
+  );
 
   /// Whether it has begun — an iris', by its two radii: another's
   /// completion is its [EffectKind.strength], and it is no part without

@@ -47,27 +47,7 @@ const _drawn = <_Drawn>[
     (27, 198): 0,
     (28, 150): 255,
   }),
-  (EffectKind.linearWipe, {'wipeCompletion': 50, 'wipeFeather': 40}, 1, {
-    (119, 51): 76.1,
-    (126, 63): 118.1,
-    (112, 87): 41.5,
-    (106, 15): 21.4,
-    (22, 39): 0,
-    (207, 173): 255,
-  }),
-  (
-    EffectKind.linearWipe,
-    {'wipeCompletion': 40, 'wipeAngle': -120, 'wipeFeather': 20},
-    2,
-    {
-      (207, 173): 21,
-      (119, 51): 176.5,
-      (196, 175): 120.2,
-      (230, 222): 53.7,
-      (178, 54): 0,
-      (22, 39): 255,
-    },
-  ),
+
   (EffectKind.radialWipe, {'wipeCompletion': 30}, _aslant, {
     (162, 139): 195.2,
     (243, 165): 114.5,
@@ -105,103 +85,36 @@ const _drawn = <_Drawn>[
     (22, 39): 0,
     (28, 150): 255,
   }),
-  (EffectKind.radialWipe, {'wipeCompletion': 30, 'wipeFeather': 20}, 1.5, {
-    (119, 51): 217.1,
-    (126, 63): 145.6,
-    (239, 174): 226.3,
-    (197, 151): 137.9,
-    (132, 12): 75,
-    (178, 54): 0,
+
+  // Counted by hand: a blind begins at the middle, 128, and of every 20
+  // pixels from there the first six are hidden.
+  (EffectKind.venetianBlinds, {'wipeCompletion': 30}, 0, {
+    (127, 150): 255,
+    (128, 150): 0,
+    (133, 150): 0,
+    (134, 150): 255,
+    (147, 98): 255,
+    (148, 98): 0,
+    (28, 105): 0,
     (22, 39): 255,
   }),
-  (EffectKind.radialWipe, {'wipeCompletion': 30, 'wipeFeather': 40}, 2, {
-    (207, 173): 225.4,
-    (119, 51): 178.9,
-    (126, 63): 136.9,
-    (112, 87): 213.5,
-    (239, 174): 190.6,
-    (22, 39): 255,
-  }),
-  // By a little: its lines go by boxes even so, its sector and its star by
-  // the bell while a box would be less than three pixels wide (2026-12-24,
-  // on the-fx-list-grows-on-its-laid-floor).
-  (EffectKind.linearWipe, {'wipeCompletion': 50, 'wipeFeather': 0.5}, 1, {
-    (126, 9): 10.8,
-    (127, 9): 67.7,
-    (128, 9): 187.3,
-    (129, 9): 244.2,
-  }),
-  (EffectKind.linearWipe, {'wipeCompletion': 50, 'wipeFeather': 2.5}, 1, {
-    (126, 9): 37,
-    (127, 9): 93.7,
-    (128, 9): 161.3,
-    (129, 9): 218,
-  }),
-  (EffectKind.radialWipe, {'wipeCompletion': 30, 'wipeFeather': 1}, 5, {
-    (129, 127): 31.5,
-    (127, 60): 190.9,
-    (128, 60): 64.1,
-    (200, 151): 117.7,
-    (22, 39): 255,
-  }),
-  (EffectKind.radialWipe, {'wipeCompletion': 30, 'wipeFeather': 2}, 5, {
-    (129, 126): 32.7,
-    (127, 60): 169.5,
-    (128, 60): 85.5,
-    (180, 145): 160.4,
-    (178, 54): 0,
-  }),
-  (EffectKind.radialWipe, {'wipeCompletion': 30, 'wipeFeather': 4}, 5, {
-    (129, 126): 91.5,
-    (127, 60): 150.7,
-    (126, 60): 192.9,
-    (200, 151): 124.1,
-  }),
-  (EffectKind.irisWipe, {'irisOuter': 80, 'irisFeather': 2}, 8, {
-    (60, 166): 38,
-    (127, 50): 38,
-    (113, 72): 159,
-    (128, 128): 0,
-  }),
-  (EffectKind.irisWipe, {'irisOuter': 80, 'irisFeather': 4}, 8, {
-    (60, 166): 84,
-    (127, 50): 77,
-    (113, 72): 149,
-    (97, 99): 177,
-  }),
-  (EffectKind.irisWipe, {'irisOuter': 80, 'irisFeather': 8}, 8, {
-    (60, 166): 145,
-    (127, 50): 139,
-    (63, 165): 54,
-    (22, 39): 255,
-  }),
-  (EffectKind.venetianBlinds, {'wipeCompletion': 30}, 3, {
-    (28, 150): 145.4,
-    (28, 98): 145.4,
-    (88, 105): 144.4,
-    (74, 234): 110.6,
-    (232, 39): 0,
-    (22, 39): 255,
-  }),
+  // And of every 25.5 along 30 degrees the first 12.75: (100, 200) reaches
+  // from 11.93 to 12.93 past one's beginning, 0.18 of it over the edge.
   (
     EffectKind.venetianBlinds,
     {'wipeCompletion': 50, 'blindsDirection': 30, 'blindsWidth': 25.5},
-    _aslant,
+    1,
     {
-      (28, 98): 33.9,
-      (17, 14): 183.3,
-      (165, 90): 199.2,
-      (167, 111): 205.2,
+      (100, 200): 47,
+      (101, 200): 255,
+      (167, 111): 10.7,
+      (28, 98): 0,
+      (165, 90): 255,
       (28, 150): 0,
       (22, 39): 255,
     },
   ),
-  (
-    EffectKind.venetianBlinds,
-    {'wipeCompletion': 50, 'blindsWidth': 40, 'wipeFeather': 10},
-    3,
-    {(22, 39): 20.9, (28, 150): 126.7, (207, 173): 151.7, (105, 153): 62.6},
-  ),
+
   (EffectKind.irisWipe, {'irisOuter': 80}, _aslant, {
     (94, 105): 191,
     (188, 152): 157,
@@ -245,20 +158,60 @@ const _drawn = <_Drawn>[
       (28, 150): 255,
     },
   ),
-  (EffectKind.irisWipe, {'irisOuter': 80, 'irisFeather': 20}, 3, {
-    (119, 51): 234,
-    (152, 162): 27,
-    (126, 63): 22,
-    (88, 105): 231,
-    (113, 75): 102,
-    (105, 153): 0,
+];
+
+/// What a feather leaves beside a side of each that runs aslant, away from
+/// its corners: Φ(3d / feather) of 255 at d pixels off it, counted by hand
+/// from where the side lies. A line at -120 that has gone 40 of the way
+/// stands 34.97 short of the middle; (119, 51) is 4.08 past it, and with a
+/// sigma of 20/3 that is Φ(0.61), 0.73 of 255.
+/// (How soft a feather is is every_softness_is_one_test's.)
+const _feathered = <_Drawn>[
+  (
+    EffectKind.linearWipe,
+    {'wipeCompletion': 40, 'wipeAngle': -120, 'wipeFeather': 20},
+    1.5,
+    {
+      (207, 173): 11.8,
+      (119, 51): 186.3,
+      (196, 175): 118.3,
+      (230, 222): 41.3,
+      (178, 54): 0,
+      (22, 39): 255,
+    },
+  ),
+  (EffectKind.radialWipe, {'wipeCompletion': 30, 'wipeFeather': 20}, 1.5, {
+    (119, 51): 229.5,
+    (239, 174): 237.1,
+    (197, 151): 140.8,
+    (178, 54): 0,
+    (22, 39): 255,
+  }),
+  (EffectKind.radialWipe, {'wipeCompletion': 30, 'wipeFeather': 4}, 5, {
+    (126, 60): 222,
+    (127, 60): 164.9,
+    (128, 60): 90.1,
+    (180, 145): 159.1,
+    (200, 151): 123.4,
+  }),
+  (EffectKind.irisWipe, {'irisOuter': 80, 'irisFeather': 4}, 5, {
+    (97, 99): 176.3,
+    (113, 72): 150.8,
+    (113, 75): 47.1,
+    (128, 128): 0,
+  }),
+  (EffectKind.irisWipe, {'irisOuter': 80, 'irisFeather': 20}, 2, {
+    (88, 105): 202.6,
+    (113, 75): 109.3,
+    (152, 162): 52,
+    (105, 153): 3.4,
     (22, 39): 255,
   }),
   (
     EffectKind.irisWipe,
     {'irisPoints': 12, 'irisOuter': 80, 'irisFeather': 20},
-    3,
-    {(119, 51): 157, (98, 192): 159, (83, 179): 75, (197, 151): 133},
+    2,
+    {(98, 192): 147.7, (83, 179): 91.1},
   ),
 ];
 
@@ -276,8 +229,8 @@ const _drawnWide = <_Drawn>[
   (
     EffectKind.venetianBlinds,
     {'wipeCompletion': 50, 'blindsDirection': 30, 'blindsWidth': 40},
-    _aslant,
-    {(178, 23): 169.3, (230, 93): 160.4, (22, 39): 255},
+    1,
+    {(178, 23): 0, (230, 93): 0, (60, 70): 0, (100, 50): 255, (22, 39): 255},
   ),
 ];
 
@@ -327,8 +280,7 @@ void main() {
 
   void leaves(_Drawn case_, {Rect? paper}) {
     final (kind, lanes, off, drawn) = case_;
-    test('${kind.label} $lanes on ${paper ?? 'its canvas'} leaves what After '
-        'Effects does', () async {
+    test('${kind.label} $lanes on ${paper ?? 'its canvas'}', () async {
       final out = await laid(_wipe(kind, lanes), paper: paper);
       for (final MapEntry(key: (x, y), value: left) in drawn.entries) {
         final [r, g, b, a] = out.sublist((y * side + x) * 4).take(4).toList();
@@ -341,6 +293,7 @@ void main() {
   }
 
   _drawn.forEach(leaves);
+  _feathered.forEach(leaves);
   for (final each in _drawnWide) {
     leaves(each, paper: const Rect.fromLTWH(0, 0, 512, 256));
   }
@@ -348,7 +301,7 @@ void main() {
   test('🚨the eyedropper reads a pixel as opaque as the wipe leaves it, its '
       'edge feathered or not', () async {
     final inked = aPictureOfFourTiles((x, y) => [40, 90, 200, 255 - y ~/ 4]);
-    for (final (kind, lanes, _, _) in _drawn) {
+    for (final (kind, lanes, _, _) in _drawn.followedBy(_feathered)) {
       final effect = _wipe(kind, lanes);
       final out = await laid(effect, of: inked);
       var some = 0;

@@ -291,7 +291,6 @@ typedef ChainHolding = ({
   bool Function(Object shown) keeps,
 });
 
-
 class _TreePlan {
   _TreePlan(
     this._tiles,
@@ -797,20 +796,16 @@ class _TreePlan {
   }
 
   /// [mask]'s picture ([EngineMaskPlates]) laid at [opacity], its edge
-  /// faded by the app's one Gaussian ([GaussianBlur]), as far as its
-  /// feather reaches ([MaskCut.featherReach]) and may be seen.
+  /// faded by the app's one softness ([GaussianBlur.soft]), as far as its
+  /// feather goes and may be seen.
   void _plate(MaskCut mask, {int opacity = 65535}) {
-    final reach = mask.featherReach;
+    final reach = mask.feather;
     final within = _boardOf(reach.ceil());
     final tiles = EngineMaskPlates.of(mask, within: within);
     if (tiles.isEmpty) {
       return;
     }
-    final feather = GaussianBlur(
-      across: reach,
-      down: reach,
-      edge: BlurEdge.black,
-    );
+    final feather = GaussianBlur.soft(reach);
     final laid = tileCoordsWorldRect(tiles.keys, gpuTileSide)!;
     int? chain;
     if (reach > 0) {
@@ -1416,12 +1411,12 @@ class _TreePlan {
     final (x, y) = blur.wholeReach;
     final edge = _edgeOf(blur.edge);
     switch (blur) {
-      case GaussianBlur(:final sigmaX, :final sigmaY, :final less):
+      case GaussianBlur(:final sigmaX, :final sigmaY):
         plan.chainGaussian(
           chain,
           across: (sigma: sigmaX, reach: x),
           down: (sigma: sigmaY, reach: y),
-          less: less,
+
           picture: reads,
           edge: edge,
           puts: puts,

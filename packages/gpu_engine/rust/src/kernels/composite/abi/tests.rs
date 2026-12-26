@@ -430,7 +430,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 2, 1), 0);
         assert_eq!(gpu_engine_plan_chain_matrix(plan, 0, contrast.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_keys(plan, 0, 0), 0);
-        let blurred = gpu_engine_plan_chain_gaussian(plan, 0, sigmas.as_ptr(), reaches.as_ptr(), 0.25, repeat.as_ptr(), 1, repeat.as_ptr());
+        let blurred = gpu_engine_plan_chain_gaussian(plan, 0, sigmas.as_ptr(), reaches.as_ptr(), repeat.as_ptr(), 1, repeat.as_ptr());
         assert_eq!(blurred, 0);
         let refused = gpu_engine_plan_chain_line(plan, 0, plate.as_ptr(), 4, taps.as_ptr(), passes.as_ptr(), 2);
         assert_eq!(refused, -1, "an edge of 4");
@@ -443,9 +443,9 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(lensed, 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 1, -1), 0);
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 1);
-        let past = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), 0.0, wide.as_ptr(), 4, wide.as_ptr());
+        let past = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 4, wide.as_ptr());
         assert_eq!(past, -1, "an edge past the menu's four");
-        let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), 0.0, wide.as_ptr(), 3, wide.as_ptr());
+        let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 3, wide.as_ptr());
         assert_eq!(across, 0);
         let past = gpu_engine_plan_chain_boxes(plan, 1, [100, 230].as_ptr(), 2, repeat.as_ptr(), 4, wide.as_ptr());
         assert_eq!(past, -1, "an edge past the menu's four");
@@ -500,8 +500,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 Op::Colour(Colour::Matrix(matrix_words(&contrast).expect("held"))),
                 Op::Keys(keys[0].clone()),
                 Op::Gaussian(Blur {
-                    across: Way { sigma: sigmas[0], reach: reaches[0], less: 0.25 },
-                    down: Way { sigma: sigmas[1], reach: reaches[1], less: 0.25 },
+                    across: Way { sigma: sigmas[0], reach: reaches[0] },
+                    down: Way { sigma: sigmas[1], reach: reaches[1] },
                     picture: repeat,
                     edge: Edge::Repeat,
                     puts: repeat,
@@ -519,8 +519,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         },
         Chained {
             ops: vec![Op::Gaussian(Blur {
-                across: Way { sigma: 0.7, reach: 2, less: 0.0 },
-                down: Way { sigma: 0.0, reach: 0, less: 0.0 },
+                across: Way { sigma: 0.7, reach: 2 },
+                down: Way { sigma: 0.0, reach: 0 },
                 picture: wide,
                 edge: Edge::Wrap,
                 puts: wide,

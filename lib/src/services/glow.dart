@@ -15,11 +15,6 @@ import '../core/argb_channels.dart';
 import '../models/layer_effect.dart';
 import 'effect_operation.dart';
 
-/// How far a glow's Gaussian reaches for its Glow Radius: After Effects'
-/// sigma is 0.392 of the radius (4, 10, 25 and 60 alike), and a Gaussian
-/// here reaches three of its own.
-const double glowReachPerRadius = 0.392 * 3;
-
 /// One glow as the engine takes it.
 @immutable
 final class Glow {
@@ -52,7 +47,7 @@ final class Glow {
         none,
         all - none,
       ],
-      reach: glow.parameter('glowRadius') * glowReachPerRadius,
+      reach: glow.parameter('glowRadius'),
       operation: EffectOperation.of(glow, 'glowOperation'),
       light: [
         // The words of Composite Original are the engine's, in its order.
@@ -87,7 +82,8 @@ final class Glow {
   /// `bright.wgsl`.
   final List<int> bright;
 
-  /// How far its Gaussian reaches, along the ways of its Glow Dimensions.
+  /// How far its Gaussian reaches, along the ways of its Glow Dimensions
+  /// ([blurSigmaPerRadius]).
   final double reach;
 
   /// What it lays its picture onto the light by.

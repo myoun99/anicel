@@ -29,8 +29,9 @@
 // edge repeated; here ink lies past it, and a wipe that is done hides that
 // too.
 //
-// A pixel lies at its middle — one of a stripe at its corner, a 16th of a
-// pixel on, as After Effects has it.
+// A pixel lies at its middle. ↩️One of a stripe lay at its corner, a 16th of
+// a pixel on, as After Effects has it: a blind stood half a pixel off the
+// line and the sector that share its edge.
 //
 // Needs shared/wide.wgsl.
 
@@ -98,8 +99,7 @@ fn wipe_star(place: vec2<i32>) -> u32 {
 // How much of the pixel at `at` is left, of 65535.
 fn wipe_left(at: vec2<i32>) -> u32 {
   let on = clamp(at, wipe_pair(2u), wipe_pair(4u) - 1);
-  let corner = on * 1024 - wipe_pair(6u);
-  let middle = corner + 512;
+  let middle = on * 1024 - wipe_pair(6u) + 512;
   let way = wipe_pair(8u);
   let other = wipe_pair(10u);
   switch law_word(0u) {
@@ -115,7 +115,7 @@ fn wipe_left(at: vec2<i32>) -> u32 {
       return wipe_both(65535u - first, 65535u - last);
     }
     case WIPE_STRIPES: {
-      let along = wipe_along(corner, way) - 64;
+      let along = wipe_along(middle, way);
       let hidden = wipe_hidden(along + 512, other.x, other.y) - wipe_hidden(along - 512, other.x, other.y);
       return 65535u - (u32(hidden) * 65535u + 512u) / 1024u;
     }
