@@ -1004,13 +1004,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // PEN-12 #8: a NEVER-SAVED project snapshots nowhere — instead of
         // piling files into hidden app-data dirs for a document with no
         // identity yet, the first dirty pass asks the user to pick a real
-        // file (OpenToonz-style): on its canvas (`NeverSavedPill`), and
-        // once the hand rests ([HandAtRest]) — a tick held for a stroke
-        // comes due at its lift, and the next stroke may begin where the
-        // pill comes up.
+        // file (OpenToonz-style).
         needsProjectFile: () => session.projectFile.placeToSave == null,
-        onUnsavedProject: () =>
-            _handAtRest.say(session.projectFile.askForAPlace),
+        onUnsavedProject: () => _askForAPlace(session),
         onFailed: (error) => _tellWhatTheClockCouldNotSave(session, error),
       ),
     )..hang(this);
@@ -1100,6 +1096,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _keyHolds.strokeLive = session.brushInputActive;
     return true;
   }
+
+  /// PEN-12 #8: [session], never saved, asked where it is to go — on its
+  /// own canvas (`NeverSavedPill`), on screen or behind another, and once
+  /// the hand rests ([HandAtRest]): a tick held for a stroke comes due at
+  /// its lift, and the next stroke may begin where the pill comes up.
+  void _askForAPlace(EditorSessionManager session) =>
+      _handAtRest.say(session.projectFile.askForAPlace);
 
   /// A notice or a question about [session] that no press asked for — the
   /// clock's: once the hand rests ([HandAtRest]), and [session] is on
