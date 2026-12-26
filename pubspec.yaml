@@ -50,6 +50,11 @@ dependencies:
     sdk: flutter
 
   file_selector: ^1.1.0
+  # What its pickers are asked through: Windows' is the app's own
+  # (windows_file_window.dart), and tests swap FileSelectorPlatform.instance
+  # to reach the REAL desktop picker call sites — the debug seams sit above
+  # them, so seam tests cannot see a call site dropping the F-14 hint retry.
+  file_selector_platform_interface: ^2.7.0
   sqlite3: ^3.3.4
   sqlite3_flutter_libs: ^0.6.0+eol
   archive: ^4.0.9
@@ -93,12 +98,6 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
-  # Already in the graph via file_selector; declared so tests can swap
-  # FileSelectorPlatform.instance and reach the REAL desktop picker call
-  # sites — the debug seams sit above them, so seam tests cannot see a
-  # call site dropping the F-14 hint retry.
-  file_selector_platform_interface: ^2.7.0
 
   # Already in the graph via pdf and sqlite3; declared so a test can hold
   # a bundled licence text to the digest the build that fetches its binary

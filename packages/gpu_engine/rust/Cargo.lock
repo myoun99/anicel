@@ -520,6 +520,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
 
 [[package]]
+name = "file_window"
+version = "0.0.1"
+dependencies = [
+ "display",
+ "windows",
+]
+
+[[package]]
 name = "files"
 version = "0.0.1"
 
@@ -691,6 +699,7 @@ dependencies = [
  "compress",
  "crc32fast",
  "display",
+ "file_window",
  "files",
  "fx_wgsl",
  "harfrust",
