@@ -268,14 +268,14 @@ pub(super) fn kernel(engine: &Engine, sources: &[&str], makes: &Makes) -> wgpu::
 }
 
 /// What the law compiled as `pipeline` ([`kernel`]) makes of what is handed
-/// in over `rect` (`hands[0]`), by its `words` and its table, handed on as
-/// `hands[1]` says; it reads `reads` pixels to put one, at most. Submits the
-/// work; the caller waits.
+/// in over `rect` (`hands[0]`), by its `words` and what `more` it reads — its
+/// table, the row that tells it —, handed on as `hands[1]` says; it reads
+/// `reads` pixels to put one, at most. Submits the work; the caller waits.
 pub(super) fn put_by(
     engine: &Engine,
     pipeline: &wgpu::ComputePipeline,
     (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
-    (words, table): (&[u32], Option<&wgpu::Buffer>),
+    (words, more): (&[u32], &[&wgpu::Buffer]),
     reads: u32,
 ) -> Option<Lent> {
     let per_tile = TILE / GROUP;
@@ -288,8 +288,7 @@ pub(super) fn put_by(
         groups: (rect.columns * per_tile, rect.rows * per_tile),
         spends: Spends::square(reads),
     };
-    let (room, more): (_, Vec<_>) = (room(engine), table.into_iter().collect());
-    run(engine, pipeline, (tiles, rect, hands), (0, room), &[dispatch], (&more, None))
+    run(engine, pipeline, (tiles, rect, hands), (0, room(engine)), &[dispatch], (more, None))
 }
 
 /// What the laws that read round a pixel read it by, and they.
@@ -347,6 +346,7 @@ impl ColourPass {
             Colour::Rows(of) => (25, &of.words, Some(&of.table[..])),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
-        put_by(engine, &self.0[kernel], (tiles, rect, hands), (words, table.as_ref()), colour.reads_a_pixel())
+        let more = table.as_ref();
+        put_by(engine, &self.0[kernel], (tiles, rect, hands), (words, more.as_slice()), colour.reads_a_pixel())
     }
 }

@@ -1914,6 +1914,7 @@ class _TreePlan {
     switch (law) {
       DisplacedByARow() => GpuToldLaw.displaced,
       MattedByARow() => GpuToldLaw.matted,
+      TexturedByARow() => GpuToldLaw.textured,
     },
     law.words,
     row: by,

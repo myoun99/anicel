@@ -3700,6 +3700,42 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
+  /// Texturize: the picture lit as though it lay on another row's
+  /// (`TexturedByARow`), its names, ranges and first values AE's. Left out:
+  /// Texture Placement, as every row here is of one paper.
+  texturize(
+    'texturize',
+    label: 'Texturize',
+    parameters: [
+      EffectParameterSpec.layer(id: 'textureLayer', label: 'Texture Layer'),
+      EffectParameterSpec(
+        id: 'lightDirection',
+        label: 'Light Direction',
+        defaultValue: 135,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'textureContrast',
+        label: 'Texture Contrast',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 2,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'textureContrast',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
   /// Gradient Wipe: the picture gone where another row's is dark first, and
   /// last where it is bright (`MattedByARow.wipe`). Its names and first
   /// values are AE's. Left out: how AE lays a gradient of another size, as
@@ -4367,7 +4403,7 @@ enum EffectKind {
     colorBalance || colorBalanceHls || invert || gradientRamp => true,
     checkerboard || grid || circle || fourColorGradient => true,
     posterize || shiftChannels || threshold || unmult => true,
-    displacementMap || gradientWipe || setMatte => true,
+    displacementMap || gradientWipe || setMatte || texturize => true,
     blackAndWhite || photoFilter || vibrance => true,
     blur || directionalBlur || radialBlur || fastBoxBlur => true,
     channelBlur || unsharpMask => true,
@@ -4400,7 +4436,7 @@ enum EffectKind {
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     checkerboard || grid || circle || fourColorGradient => false,
     posterize || shiftChannels || threshold => false,
-    displacementMap || gradientWipe || setMatte => false,
+    displacementMap || gradientWipe || setMatte || texturize => false,
     blackAndWhite || photoFilter || vibrance => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
     channelBlur || unsharpMask => false,
@@ -4420,7 +4456,7 @@ enum EffectKind {
   /// each pixel (`ToldByARow`): one that names no row changes none, whatever
   /// its values — and a camera lens blur does, by its radius alone.
   bool get isToldByARow => switch (this) {
-    displacementMap || gradientWipe || setMatte => true,
+    displacementMap || gradientWipe || setMatte || texturize => true,
     _ => false,
   };
 

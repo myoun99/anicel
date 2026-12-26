@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/channel_shift.dart' show ChannelSource;
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
+import 'package:anicel/src/core/light_table.dart';
 import 'package:anicel/src/core/moved_about.dart';
 import 'package:anicel/src/core/picture_by_rows.dart';
 import 'package:anicel/src/core/pixel_law.dart' show PixelLawKind, WidePixel;
@@ -2359,6 +2360,38 @@ void main() {
       );
       expect(by(EffectKind.gradientWipe, const {}).preSteps, isEmpty);
     });
+
+    test('lights by which way the light goes: as it is added, from the upper '
+        'left', () {
+      List<int> words(double light, double contrast) => leadOf(
+        by(EffectKind.texturize, {
+          'lightDirection': light,
+          'textureContrast': contrast,
+        }),
+      ).law.words.sublist(4, 7);
+      final law = leadOf(by(EffectKind.texturize, const {})).law.words;
+      // Three pixels high: three eighths of 2^41, over 65535.
+      expect(law.take(7), [...sides, -11585, -11585, 12583104]);
+      expect(law.skip(7), LightTable.srgb.words);
+      expect(words(0, 2), [0, 16384, 25166208]);
+      expect(words(90, 0.3), [-16384, 0, 3774931]);
+      expect(words(200, 1), [5604, -15396, 12583104]);
+      expect(
+        by(EffectKind.texturize, {'textureContrast': 0}).preSteps,
+        isEmpty,
+      );
+    });
+
+    test('lights by the eight pixels round it', () {
+      expect(
+        by(
+          EffectKind.texturize,
+          const {},
+        ).past(const ui.Rect.fromLTRB(30, 30, 31, 31)),
+        const ui.Rect.fromLTRB(29, 29, 32, 32),
+      );
+    });
+
   });
 
   group('A pattern', () {

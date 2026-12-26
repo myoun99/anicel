@@ -122,6 +122,8 @@ void main() {
       EffectKind.gradientWipe,
       {'wipeCompletion': 50, 'wipeSoftness': 60},
     ),
+    'a picture lit by itself': (EffectKind.texturize, {}),
+
     'a colour': (
       EffectKind.brightnessContrast,
       {'brightness': 10, 'contrast': 10},

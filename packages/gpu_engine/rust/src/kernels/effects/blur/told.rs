@@ -1,23 +1,27 @@
 //! A chain's laws that the picture of another row of the cut tells: what a
-//! pixel is by a number of the row's pixel that lies there — where it is
-//! read from, or how much of it is left. No blur, but kept with them as a
+//! pixel is by the row's pixel that lies there — where it is read from, how
+//! much of it is left, or how it is lit. No blur, but kept with them as a
 //! colour is (colour.rs), whose pass runs these too.
 //!
 //! A law more is its kernel's file, a variant of [`Told`], how the app names
 //! it ([`Told::named`]) and what of its file it runs ([`KERNELS`]).
 
 use super::colour::{Makes, ROUND_WGSL, kernel, put_by};
+
 use super::{Hands, TileRect};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
-use crate::kernels::effects::{CHANNEL_WGSL, HEXCONE_WGSL};
-use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL};
+use crate::kernels::effects::{CHANNEL_WGSL, HEXCONE_WGSL, LIGHT_WORDS, LINEAR_WGSL, Lit};
+use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, words_buffer};
 
 /// The words of each law: the paper's left, top, right and bottom, and its
 /// own.
 const DISPLACED_WORDS: usize = 9;
 const MATTED_WORDS: usize = 10;
+const TEXTURED_WORDS: usize = 7;
+/// Those the app names a texture by: its own, then its light's.
+const TEXTURED_NAMED: usize = TEXTURED_WORDS + LIGHT_WORDS;
 /// How many numbers a pixel has a name for (channel.wgsl).
 const CHANNELS: u32 = 10;
 /// What one pixel of the most it moves a pixel is in a displacement's words:
@@ -25,7 +29,7 @@ const CHANNELS: u32 = 10;
 const A_PIXEL: u32 = 65537;
 
 /// What a row's picture tells a pass to make of each pixel.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub(crate) enum Told {
     /// Each pixel read from as far off as two numbers of the row's say
     /// (displaced.wgsl): fx Displacement Map.
@@ -33,6 +37,10 @@ pub(crate) enum Told {
     /// As opaque as a number of the row's lies between two levels
     /// (matted.wgsl): fx Set Matte and Gradient Wipe.
     Matted([u32; MATTED_WORDS]),
+    /// Lit as a surface as high as the row is bright (textured.wgsl): fx
+    /// Texturize.
+    Textured(Lit<TEXTURED_WORDS>),
+
 }
 
 impl Told {
@@ -44,6 +52,8 @@ impl Told {
         let (name, told) = match law {
             0 => ("a displacement", read(words, displaced)),
             1 => ("a row's matte", read(words, matted)),
+            2 => ("a texture", read(words, textured)),
+
             _ => return fail(format!("no law {law} a row tells")),
         };
         told.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -62,14 +72,17 @@ impl Told {
                 [put[0] - x, put[1] - y, put[2] + x, put[3] + y]
             }
             Self::Matted(_) => put,
+            // The row's, all round a pixel.
+            Self::Textured(_) => [put[0] - 1, put[1] - 1, put[2] + 1, put[3] + 1],
         }
     }
 
-    /// Its place among the [`KERNELS`], and its words.
-    fn runs(&self) -> (usize, &[u32]) {
+    /// Its place among the [`KERNELS`], its words and its table.
+    fn runs(&self) -> (usize, &[u32], Option<&[u32]>) {
         match self {
-            Self::Displaced(words) => (0, words),
-            Self::Matted(words) => (1, words),
+            Self::Displaced(words) => (0, words, None),
+            Self::Matted(words) => (1, words, None),
+            Self::Textured(of) => (2, &of.words, Some(&of.table[..])),
         }
     }
 }
@@ -98,26 +111,40 @@ fn matted(words: [u32; MATTED_WORDS]) -> Option<Told> {
     (source < CHANNELS && levels && either).then_some(Told::Matted(words))
 }
 
-/// Every law's kernel, as [`Told::runs`] numbers them.
-const KERNELS: [(&[&str], Makes); 2] = [
-    (
-        &[LUMA_WGSL, HEXCONE_WGSL, CHANNEL_WGSL, WIDE_WGSL, ROUND_WGSL, TOLD_WGSL, include_str!("displaced.wgsl")],
-        Makes::Laid("displaced_at(at)"),
-    ),
-    (
-        &[LUMA_WGSL, HEXCONE_WGSL, CHANNEL_WGSL, TOLD_WGSL, include_str!("matted.wgsl")],
-        Makes::Laid("matted_at(at)"),
-    ),
+/// `named` as textured.wgsl may run it: none where the light comes from
+/// further off than one, black to white is more than six pixels high, or its
+/// light is no curve.
+fn textured(named: [u32; TEXTURED_NAMED]) -> Option<Told> {
+    const HIGHEST: u32 = ((6u64 << 38) / 65535) as u32 + 1;
+    let lit: Lit<TEXTURED_WORDS> = Lit::of(&named)?;
+    let [.., x, y, steep] = lit.words;
+    let near = [x, y].iter().all(|&way| (way as i32).unsigned_abs() <= 1 << 14);
+    (near && steep <= HIGHEST).then_some(Told::Textured(lit))
+}
+
+/// Every law's kernel, as [`Told::runs`] numbers them, all that read the row
+/// ([`READS_WGSL`]) past what they name.
+const KERNELS: [(&[&str], Makes); 3] = [
+    (&[ROW_ALONE, WIDE_WGSL, ROUND_WGSL, include_str!("displaced.wgsl")], Makes::Laid("displaced_at(at)")),
+    (&[ROW_ALONE, include_str!("matted.wgsl")], Makes::Laid("matted_at(at)")),
+    (&[ROW_PAST_A_TABLE, WIDE_WGSL, LINEAR_WGSL, include_str!("textured.wgsl")], Makes::Laid("textured_at(at)")),
 ];
 
 /// What they read the row by.
-const TOLD_WGSL: &str = include_str!("told.wgsl");
+const READS_WGSL: [&str; 4] = [LUMA_WGSL, HEXCONE_WGSL, CHANNEL_WGSL, include_str!("told.wgsl")];
+/// Where the row lies: as a table does, where a law has none, and past it.
+const ROW_ALONE: &str = "fn told_word(at: u32) -> u32 { return table_word(at); }";
+const ROW_PAST_A_TABLE: &str = "
+@group(0) @binding(5) var<storage, read> told_row: array<u32>;
+fn told_word(at: u32) -> u32 { return told_row[at]; }";
 
 pub(crate) struct ToldPass(Vec<wgpu::ComputePipeline>);
 
 impl ToldPass {
     pub(crate) fn new(engine: &Engine) -> Self {
-        Self(engine.side_by_side(KERNELS.map(|(sources, makes)| move || kernel(engine, sources, &makes))))
+        Self(engine.side_by_side(KERNELS.map(|(sources, makes)| {
+            move || kernel(engine, &[&READS_WGSL, sources].concat(), &makes)
+        })))
     }
 
     /// `told` over what is handed in over `rect` (`hands[0]`), by the tiles
@@ -133,7 +160,9 @@ impl ToldPass {
         if row.size() < Hands::Tiles.bytes(rect) {
             return fail(format!("the row that tells it holds less than {rect:?}"));
         }
-        let (kernel, words) = told.runs();
-        put_by(engine, &self.0[kernel], (tiles, rect, hands), (words, Some(row)), super::LAW_READS)
+        let (kernel, words, table) = told.runs();
+        let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
+        let more: Vec<_> = table.iter().chain([row]).collect();
+        put_by(engine, &self.0[kernel], (tiles, rect, hands), (words, &more), super::LAW_READS)
     }
 }

@@ -1,6 +1,6 @@
-//! The laws another row's picture tells — fx Displacement Map, Set Matte and
-//! Gradient Wipe — on a real GPU, by what their shaders' heads say of them,
-//! worked out by hand.
+//! The laws another row's picture tells — fx Displacement Map, Set Matte,
+//! Gradient Wipe and Texturize — on a real GPU, by what their shaders' heads
+//! say of them, worked out by hand.
 
 use super::moved_tests::ink;
 use super::tests::{chained, held, pixels, tiles};
@@ -8,6 +8,7 @@ use super::{MapTiles, Op};
 use crate::kernels::composite::Lent;
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::blur::told::Told;
+use crate::kernels::effects::change_tests::srgb_light;
 use crate::kernels::effects::tests::rgba;
 use crate::testing::{first_engine, last_error};
 
@@ -270,6 +271,61 @@ fn a_matte_s_levels_lie_past_what_there_is() {
     }
 }
 
+/// Lit from `towards`, across and down, by a row that is `high` pixels higher
+/// where it is white than where it is black.
+fn textured(towards: [f64; 2], high: f64) -> Told {
+    let [x, y] = towards.map(|way| (way * f64::from(1 << 14)).round() as i32 as u32);
+    let steep = (high / 8.0 / 65535.0 * 2f64.powi(41)).round() as u32;
+    Told::named(2, &textured_by([x, y, steep])).expect("a texture")
+}
+
+fn textured_by(own: [u32; 3]) -> Vec<u32> {
+    [PAPER.map(|side| side as u32).as_slice(), &own, &srgb_light()].concat()
+}
+
+/// A pixel's light is Lambert's of a surface as high as the row is bright and
+/// opaque, over a flat one's, under a light at 45 degrees; the paper's edge
+/// stands in for what lies past it: its alpha kept, and what is off the paper
+/// or clear as it was.
+#[test]
+fn a_picture_is_lit_as_a_surface_as_high_as_the_row_is_bright() {
+    let row = |x: i32, y: i32| rgba((x * 5 & 63) as u32, (y * 3 & 127) as u32, 200, if (x ^ y) & 4 == 0 { 255 } else { 51 });
+    let own = |x: i32, y: i32| rgba(100, 250, 5, [255, 128, 0][(x + 2 * y).rem_euclid(3) as usize]);
+    let [left, top, right, bottom] = PAPER;
+    let height = |x: i32, y: i32| {
+        let word = row(x.clamp(left, right - 1), y.clamp(top, bottom - 1));
+        let [r, g, b, a] = [0, 8, 16, 24].map(|at| f64::from(word >> at & 255) / 255.0);
+        (0.2126 * r + 0.7152 * g + 0.0722 * b) * a
+    };
+    let light = |value: f64| if value <= 0.04045 { value / 12.92 } else { libm::pow((value + 0.055) / 1.055, 2.4) };
+    let shows = |light: f64| if light <= 0.0031308 { light * 12.92 } else { 1.055 * libm::pow(light, 1.0 / 2.4) - 0.055 };
+    let half = 0.5f64.sqrt();
+    for (towards, high) in [([1.0, 0.0], 3.0), ([0.0, -1.0], 6.0), ([-1.0, 0.0], 0.9), ([half, -half], 3.0)] {
+        let out = made(textured(towards, high), own, row);
+        for (i, (x, y)) in pixels().enumerate() {
+            let own = own(x, y);
+            if own >> 24 == 0 || !on_the_paper(x, y) {
+                assert_eq!(out[i], shown(own, own >> 24), "({x}, {y}) as it was");
+                continue;
+            }
+            let of = |right: i32, down: i32| height(x + right, y + down);
+            let across = of(1, -1) + 2.0 * of(1, 0) + of(1, 1) - of(-1, -1) - 2.0 * of(-1, 0) - of(-1, 1);
+            let down = of(-1, 1) + 2.0 * of(0, 1) + of(1, 1) - of(-1, -1) - 2.0 * of(0, -1) - of(1, -1);
+            let slope = [across, down].map(|rise| rise * high / 8.0);
+            let faces = 1.0 - slope[0] * towards[0] - slope[1] * towards[1];
+            let share = faces.max(0.0) / (1.0 + slope[0] * slope[0] + slope[1] * slope[1]).sqrt();
+            assert_eq!(out[i] >> 24, own >> 24, "({x}, {y})");
+            for at in 0..3 {
+                let value = f64::from(own >> (8 * at) & 255) / 255.0;
+                let want = 255.0 * shows((light(value) * share).min(1.0));
+                let got = f64::from(out[i] >> (8 * at) & 255);
+                let within = if own >> 24 == 255 { 0.55 } else { 1.06 };
+                assert!((got - want).abs() < within, "({x}, {y}) by {towards:?}, {high}: {got}, {want}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_law_told_by_words_it_cannot_run_is_refused() {
     let paper = PAPER.map(|side| side as u32);
@@ -289,7 +345,17 @@ fn a_law_told_by_words_it_cannot_run_is_refused() {
     for of in [levels(0, 0), levels(0, 65536), levels(1 + (1 << 17), 1)].into_iter().chain(past) {
         assert!(Told::named(1, &matted(of)).is_none(), "{of:?}");
     }
-    assert!(Told::named(2, &[]).is_none() && last_error().contains("no law 2"));
+    // Six pixels up from black to white, in 2^-38ths of a 65535th.
+    let highest = 25_166_209;
+    let textured = |of: [i32; 3]| textured_by(of.map(|word| word as u32));
+    assert!(Told::named(2, &textured([-(1 << 14), 1 << 14, highest])).is_some());
+    for of in [[(1 << 14) + 1, 0, 1], [0, -(1 << 14) - 1, 1], [0, 0, highest + 1]] {
+        assert!(Told::named(2, &textured(of)).is_none(), "{of:?}");
+    }
+    let mut falls = textured([0, 0, 1]);
+    falls[7 + 9] = 0;
+    assert!(Told::named(2, &falls).is_none(), "a light that falls");
+    assert!(Told::named(3, &[]).is_none() && last_error().contains("no law 3"));
 }
 
 /// An op whose row no plan named, or laid over fewer tiles than it runs over,
@@ -297,14 +363,14 @@ fn a_law_told_by_words_it_cannot_run_is_refused() {
 #[test]
 fn an_op_told_by_no_row_is_refused() {
     let told = matted(ALPHA, false, [0, 65535], true);
-    assert!(chained(tiles(ink), &[Op::Told { told, row: None }]).is_none());
+    assert!(chained(tiles(ink), &[Op::Told { told: told.clone(), row: None }]).is_none());
     assert!(last_error().contains("told by none"), "{}", last_error());
     let drawn = Some(MapTiles::Drawn(&[]));
-    assert!(chained(tiles(ink), &[Op::Told { told, row: drawn }]).is_none());
+    assert!(chained(tiles(ink), &[Op::Told { told: told.clone(), row: drawn }]).is_none());
     assert!(last_error().contains("the executor's to draw first"), "{}", last_error());
     let short = super::part_tests::tiles_on(first_engine(), TileRect { x0: 0, y0: 0, columns: 1, rows: 1 }, ink);
     let short = Lent::alone(short);
     let laid = Some(MapTiles::Laid(&short));
-    assert!(chained(tiles(ink), &[Op::Told { told, row: laid }]).is_none());
+    assert!(chained(tiles(ink), &[Op::Told { told: told.clone(), row: laid }]).is_none());
     assert!(last_error().contains("the row that tells it holds less"), "{}", last_error());
 }

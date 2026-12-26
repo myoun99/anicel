@@ -284,7 +284,7 @@ pub(crate) type Lit<const WORDS: usize> = Tabled<WORDS, LIGHT_WORDS>;
 impl<const WORDS: usize> Lit<WORDS> {
     /// The words `named` says, then the light's; `None` where the light is
     /// not more at each place than at the one before, or past one.
-    fn of(named: &[u32]) -> Option<Self> {
+    pub(crate) fn of(named: &[u32]) -> Option<Self> {
         Self::split(named).filter(|lit| is_a_light(&lit.table[..]))
     }
 }

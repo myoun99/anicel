@@ -298,6 +298,7 @@ void main() {
           'add-effect-cameraLensBlur',
           'add-effect-fastBoxBlur',
           'add-effect-channelBlur',
+
           'add-effect-unsharpMask',
           'add-effect-sharpen',
         ],
@@ -365,6 +366,7 @@ void main() {
           'add-effect-motionTile',
           'add-effect-posterize',
           'add-effect-threshold',
+          'add-effect-texturize',
         ],
         'fx-category-text': ['add-effect-celNumber'],
         'fx-category-transition': [

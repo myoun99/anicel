@@ -1,6 +1,6 @@
 /// LAWS THAT ANOTHER ROW'S PICTURE TELLS: where each pixel of a picture is
-/// read from (Displacement Map), or how much of it is left (Set Matte,
-/// Gradient Wipe), by a number of the row's pixel that lies there, as the
+/// read from (Displacement Map), how much of it is left (Set Matte, Gradient
+/// Wipe) or how it is lit (Texturize), by the row's picture there, as the
 /// numbers their kernels in the engine take
 /// (rust/src/kernels/effects/blur/told.rs).
 ///
@@ -8,9 +8,12 @@
 /// which another row's cannot reach.
 library;
 
+import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
+import 'alike_maths.dart' show alikeCos, alikeSin;
 import 'channel_shift.dart' show ChannelSource;
+import 'light_table.dart' show LightTable;
 import 'place_law.dart' show sidesOf;
 
 /// One of them, as an effect sets it on a [paper] of whole pixels.
@@ -156,4 +159,43 @@ final class MattedByARow extends ToldByARow {
 
   @override
   bool get showsTheClear => !cuts;
+}
+
+/// The picture lit as though it lay on the row's, a surface the higher the
+/// brighter it is: brighter where that rises away from the light, and darker
+/// where it falls (`textured.wgsl`).
+final class TexturedByARow extends ToldByARow {
+  const TexturedByARow(
+    super.paper, {
+    required this.light,
+    required this.contrast,
+  });
+
+  /// Which way the light goes, degrees clockwise from straight up: 135 comes
+  /// from the upper left, as maps and buttons are lit.
+  final double light;
+
+  /// How high the row's white stands over its black, of [_height].
+  final double contrast;
+
+  /// In pixels: a white line on black rises as steeply as a light at 45
+  /// degrees falls, and paper's grain of a tenth is seen.
+  static const double _height = 3;
+
+  @override
+  List<int> get words {
+    final way = light * math.pi / 180;
+    return [
+      ...sidesOf(paper),
+      (-alikeSin(way) * 0x4000).round(),
+      (alikeCos(way) * 0x4000).round(),
+      // An eighth of it is what a side's four pixels' worth rise a pixel.
+      (contrast * _height / 8 * 0x20000000000 / 65535).round(),
+      ...LightTable.srgb.words,
+    ];
+  }
+
+  /// Every pixel is lit by the eight round it.
+  @override
+  Rect past(Rect drawn) => drawn.inflate(1);
 }
