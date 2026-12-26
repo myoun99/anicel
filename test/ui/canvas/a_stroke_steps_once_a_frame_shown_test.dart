@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/stroke_by_the_span.dart';
+import 'package:anicel/src/core/stroke_times.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_correction.dart';
@@ -136,6 +137,42 @@ void main() {
       },
     );
   }
+
+  // 🗣️유저 2026-12-26 (card a-real-pens-line-trails-more-than-a-mouses).
+  testWidgets('a hand\'s stroke tells its times by the stamps of its own '
+      'points, the newest in each step', (tester) async {
+    StrokeTimes.debugMicros = () => 20000;
+    addTearDown(() {
+      StrokeTimes.debugMicros = null;
+      StrokeTimes.debugForget();
+    });
+    StrokeTimes.watch(
+      () => (screen: 0, screenEvery: 10000, composed: 0, composedEvery: 1000),
+    );
+    final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+    addTearDown(overlay.dispose);
+    final together = PicturesUpTogether();
+    final pen = await aPenOn(tester, overlay: overlay, together: together);
+    // The press's own step, stamped 0.
+    StrokeTimes.goesUp()!(20000);
+    together.seenBeneath = true;
+    pen.move(const Offset(80, 20));
+    pen.move(const Offset(120, 20));
+    await tester.idle();
+    // Up a beat of the screen later.
+    StrokeTimes.goesUp()!(30000);
+
+    // Seen at 30000, by the press's stamp of 0 ms — and at 40000, by the
+    // second move's of 16.
+    final told = StrokeTimes.told().last;
+    expect(told, contains(' stylus, 4.0 px, 2 steps (0 unseen, 0 not '));
+    expect(told, contains(' 2 pictures, '));
+    expect(told, contains(': 12.0/21 → 0.0/1 → '), reason: '20 and 4 ms');
+    expect(told, endsWith(' = 27.0/31'), reason: '30 and 24 ms');
+    pen.lift(const Offset(120, 20));
+    await tester.pump();
+    await tester.pump();
+  });
 
   for (final (line, correction) in [
     ('a line as the pen went', BrushCorrection.none),

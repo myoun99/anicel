@@ -14,6 +14,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/laid_whole.dart';
 import '../core/stroke_by_the_span.dart';
+import '../core/stroke_times.dart';
 import '../core/the_longest.dart';
 import '../core/the_newest_kept.dart';
 import '../core/ui_work_clock.dart';
@@ -726,12 +727,13 @@ sealed class ScreenTexture with _DrawsAhead {
     if (!began) {
       return;
     }
-    final done = _done;
-    if (done == null) {
+    final itsDone = _done;
+    if (itsDone == null) {
       // Up in the paint that drew it, which shows it: nobody to tell.
       _putUp(inItsPaint: true);
       return;
     }
+    final done = beneath == null ? itsDone : () => _timed(itsDone());
     if (upWithin != null && (_doneWithin?.call(upWithin) ?? false)) {
       _itsDone = (waited: null, heard: _sinceItsDraw.elapsedMicroseconds);
       _putUp(inItsPaint: true);
@@ -800,6 +802,20 @@ sealed class ScreenTexture with _DrawsAhead {
         },
       ),
     );
+  }
+
+  /// [through], a frame's seen beneath the window: when the GPU was through
+  /// with it is told to the stroke whose step it shows ([StrokeTimes]).
+  static Future<GpuWaited?> _timed(Future<GpuWaited?> through) {
+    if (StrokeTimes.goesUp() case final up?) {
+      final asked = StrokeTimes.now;
+      through.then((waited) {
+        if (waited case (:final queuedMicros, :final polledMicros)) {
+          up(asked + queuedMicros + polledMicros);
+        }
+      }).ignore();
+    }
+    return through;
   }
 
   /// Weighs the frame heard done last, [draw] microseconds in this isolate's

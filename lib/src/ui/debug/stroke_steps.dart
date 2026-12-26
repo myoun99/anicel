@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../../core/stroke_by_the_span.dart';
+import '../../core/stroke_times.dart';
 import '../../core/the_newest_kept.dart';
 import '../canvas/picture_up_view.dart' show PicturesUpTogether;
 import 'engine_behind.dart';
@@ -54,7 +55,8 @@ typedef Landing = ({
 /// The frame statistics read these (`FrameStats`, Settings ▸ Debug), and
 /// nothing is counted while they are off — but what the newest stroke
 /// did by the span, told through the same doors ([StrokeByTheSpan]):
-/// that is counted always.
+/// that is counted always — and how late a hand's strokes are seen, in the
+/// builds that write it down ([StrokeTimes]).
 ///
 /// 🗣️유저 2026-11-23, build 1101 on a Galaxy Tab out of this machine's reach
 /// (card the-galaxy-tab-canvas-went-slow-on-build-1095): 「그을수록
@@ -194,6 +196,7 @@ abstract final class StrokeSteps {
   /// A dab was queued for the stroke's next step.
   static void queued() {
     StrokeByTheSpan.did(StrokeDid.queued);
+    StrokeTimes.queued();
     if (!MeasurementMode.debugWindow.value) {
       return;
     }
@@ -204,6 +207,7 @@ abstract final class StrokeSteps {
   /// [together] — or of none where null, by the frame this one paints.
   static void stepped(int dabs, {required PicturesUpTogether? together}) {
     StrokeByTheSpan.did(StrokeDid.steps);
+    StrokeTimes.stepped();
     final first = _firstQueuedAt;
     _firstQueuedAt = null;
     if (!MeasurementMode.debugWindow.value) {

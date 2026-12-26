@@ -35,16 +35,14 @@ class _BrushEditStroke {
     PenIntoTheLine.pressed(press.timeStamp);
     final canvasPosition = _onTheShiftLine(pressed);
     final startsInsidePasteboard = _state._isInsidePasteboard(canvasPosition);
-    // PEN-12 #4: a TOUCH stroke starts UNCOMMITTED — until it crosses the
-    // touch slop a simultaneous second finger may still turn the pair
-    // into navigation (cancelling only an invisible dot); once committed
-    // the stroke owns the screen and extra fingers are ignored.
-    _state._touchStrokeDownPosition = event.kind == PointerDeviceKind.touch
-        ? event.localPosition
-        : null;
-    _state._touchStrokeCommitted = false;
+    _beginUncommitted(event);
     final strokeSettings = _settingsOfAPress(mappedErase: mappedErase);
     _state._activeStrokeInputSettings = strokeSettings;
+    StrokeTimes.pressed(
+      by: event.kind.name,
+      size: strokeSettings.size,
+      at: press.timeStamp,
+    );
     _state._opening.startContact(
       _state._pressure.noteSample(press, opening: true),
     );
@@ -81,6 +79,17 @@ class _BrushEditStroke {
       lands: _BrushEditOpening.landsOf(event.kind),
     );
     StrokeSteps.armed();
+  }
+
+  /// PEN-12 #4: a TOUCH stroke starts UNCOMMITTED — until it crosses the
+  /// touch slop a simultaneous second finger may still turn the pair
+  /// into navigation (cancelling only an invisible dot); once committed
+  /// the stroke owns the screen and extra fingers are ignored.
+  void _beginUncommitted(PointerDownEvent event) {
+    _state._touchStrokeDownPosition = event.kind == PointerDeviceKind.touch
+        ? event.localPosition
+        : null;
+    _state._touchStrokeCommitted = false;
   }
 
   /// The stroke's settings snapshot — every downstream dab reads it, so
@@ -318,6 +327,7 @@ class _BrushEditStroke {
     required ({bool pressure, bool speed}) read,
   }) {
     StrokeSteps.sampled();
+    StrokeTimes.sampled(at);
     void paint() => paintSampleAt(penPosition, at: at);
     if (_state._opening.holds(
       paint,

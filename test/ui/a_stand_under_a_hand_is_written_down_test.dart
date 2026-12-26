@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/core/stroke_times.dart';
 import 'package:anicel/src/native/app_stands.dart';
 import 'package:anicel/src/native/qa_display_timing.dart';
 import 'package:anicel/src/services/diagnostics/kept_log.dart';
@@ -26,8 +27,9 @@ void main() {
   File log() => File(standLog.path);
   File jobs() => File(longJobLog.path);
   File heardLog() => File(penHeardLog.path);
+  File timesLog() => File(strokeTimesLog.path);
   void clear() {
-    for (final file in [log(), jobs(), heardLog()]) {
+    for (final file in [log(), jobs(), heardLog(), timesLog()]) {
       if (file.existsSync()) {
         file.deleteSync();
       }
@@ -52,6 +54,7 @@ void main() {
     AppStands.debugCursor = null;
     HeldPointer.debugNow = null;
     StandWatch.debugForget();
+    StrokeTimes.debugForget();
     clear();
   });
 
@@ -82,14 +85,39 @@ void main() {
       SchedulerBinding.instance.removeTimingsCallback(StandWatch.drawn);
       hears.removeGlobalRoute(StandWatch.heard);
     });
+    void stroke() => StrokeTimes.pressed(
+      by: 'stylus',
+      size: 5,
+      at: Duration(microseconds: StrokeTimes.now),
+    );
     StandWatch.install(build: '1227');
     hears.route(const PointerHoverEvent());
     expect(beats, isEmpty);
+    stroke();
+    expect(StrokeTimes.told(), isEmpty);
 
     StandWatch.install();
     hears.route(const PointerHoverEvent());
     expect(beats, [true]);
+    // And how late its strokes are seen is written, the hand gone.
+    stroke();
+    StrokeTimes.queued();
+    StrokeTimes.stepped();
+    StrokeTimes.goesUp()!(StrokeTimes.now);
+    expect(await written(tester, timesLog()), isEmpty);
     await tester.pump(StandWatch.rest);
+    final lines = await written(tester, timesLog());
+    expect(lines.first, endsWith('how late the strokes were seen'));
+    expect(lines[3], startsWith('the run by stylus: 1 pictures, '));
+    expect(lines[4], contains(' stylus, 5.0 px, 1 steps '));
+
+    hears.route(const PointerHoverEvent());
+    await tester.pump(StandWatch.rest);
+    expect(
+      await written(tester, timesLog()),
+      lines,
+      reason: 'a hand that drew nothing',
+    );
   }, skip: !Platform.isWindows);
 
   /// The hand gone, and the watch with it.

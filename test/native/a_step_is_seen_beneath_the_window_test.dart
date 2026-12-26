@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart' show PictureLayer, TextureLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/stroke_times.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -381,6 +382,70 @@ void main() {
           await screen.free();
         });
       }
+
+      // 🗣️유저 2026-12-26 (card a-real-pens-line-trails-more-than-a-mouses).
+      test('tells a stroke\'s step when the GPU was through with it, up as '
+          'it goes or once it is through', () async {
+        var now = 0;
+        StrokeTimes.debugMicros = () => now;
+        addTearDown(() {
+          StrokeTimes.debugMicros = null;
+          StrokeTimes.debugForget();
+        });
+        StrokeTimes.watch(
+          () => (
+            screen: 0,
+            screenEvery: 16949,
+            composed: 0,
+            composedEvery: 6944,
+          ),
+        );
+        StrokeTimes.pressed(by: 'stylus', size: 5, at: Duration.zero);
+        void goesOut() {
+          StrokeTimes.sampled(Duration(microseconds: now));
+          StrokeTimes.queued();
+          StrokeTimes.stepped();
+        }
+
+        await stands();
+        goesOut();
+        screen.present((_) {}, goesAhead: ahead.add);
+        gates.last.complete(keptUp);
+        await pumpEventQueue();
+        screen.present(
+          (_) {},
+          beneath: _placeAt(0, 0),
+          goesAhead: ahead.add,
+        );
+        gates.last.complete(keptUp);
+        await pumpEventQueue();
+        expect(ahead, isEmpty, reason: '⛔premise: once the GPU was through');
+        now = 100000;
+        goesOut();
+        now = 101000;
+        step(goesAhead: ahead.add);
+        expect(ahead, hasLength(1), reason: '⛔premise: up as it goes');
+        now = 900000;
+        gates.last.complete((queuedMicros: 2000, polledMicros: 3000));
+        await pumpEventQueue();
+        // The first up as it was asked for; the second 6 ms from its step —
+        // whenever this isolate came to hear of it.
+        expect(
+          StrokeTimes.told().last,
+          contains(', 2 steps (0 unseen, 0 not beneath): 2 pictures, '),
+        );
+
+        now = 200000;
+        StrokeTimes.pressed(by: 'stylus', size: 5, at: Duration.zero);
+        goesOut();
+        now = 201000;
+        step(goesAhead: ahead.add);
+        now = 900000;
+        gates.last.complete((queuedMicros: 2000, polledMicros: 3000));
+        await pumpEventQueue();
+        expect(StrokeTimes.told().last, contains('0.0/1 → 0.0/1 → 6.0/7 → '));
+        await screen.free();
+      });
 
       test('🚨goes back to one at a time as the GPU falls behind, and to two '
           'as it keeps up again: weighed at every step, by its own '

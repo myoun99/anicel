@@ -136,3 +136,7 @@ const KeptLog longJobLog = KeptLog('long-job-log.txt');
 /// How late the app heard the pen under a hand (`StandWatch`), in the same
 /// builds.
 const KeptLog penHeardLog = KeptLog('pen-heard-log.txt');
+
+/// How late a hand's strokes were seen, and where the time went
+/// (`StrokeTimes`), in the same builds.
+const KeptLog strokeTimesLog = KeptLog('stroke-times-log.txt');

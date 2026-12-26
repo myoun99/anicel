@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../core/build_stamp.dart';
+import '../core/stroke_times.dart';
 import '../native/app_stands.dart';
 import '../native/qa_display_timing.dart';
 import '../native/qa_pen_points.dart';
@@ -42,6 +43,8 @@ import 'held_pointer.dart';
 /// ([penHeardLog], card the-line-stands-within-ten-ms-of-the-pen): a line is
 /// as far behind the hand before anything of the app's is begun, and no
 /// stroke a test posts waits as a hand's does (points.rs `Book::heard`).
+/// And how late its strokes were seen, from that stamp to the screen
+/// ([strokeTimesLog], [StrokeTimes]).
 ///
 /// ONLY IN A BUILD NOBODY STAMPED, ON WINDOWS ([install]): one made on this
 /// machine, for the hands that found it. A release build carries it asleep
@@ -109,7 +112,22 @@ abstract final class StandWatch {
     if (build.isEmpty && Platform.isWindows) {
       GestureBinding.instance.pointerRouter.addGlobalRoute(heard);
       SchedulerBinding.instance.addTimingsCallback(drawn);
+      StrokeTimes.watch(_beatsOfTheScreen);
     }
+  }
+
+  /// The screen's beats, for a stroke's pictures to be told when they were
+  /// seen — the fastest screen's where the window lies on two.
+  static ScreenBeats? _beatsOfTheScreen() {
+    final grid = display()?.vblankGrid();
+    return grid == null
+        ? null
+        : (
+            screen: grid.vblankMicros,
+            screenEvery: grid.periodMicros,
+            composed: grid.composedVblankMicros,
+            composedEvery: grid.composedEveryMicros,
+          );
   }
 
   /// The engine's word of frames it drew, a second after at most.
@@ -188,6 +206,7 @@ abstract final class StandWatch {
       beats.cancel();
       _beats = null;
       _tellHowThePenWasHeard();
+      _tellHowLateTheStrokesWere();
     }
     _beat(more: more);
   }
@@ -242,6 +261,15 @@ abstract final class StandWatch {
       '$all messages',
       for (final (index, count) in counts.indexed) _heardAt(index, count),
     ]);
+  }
+
+  /// Writes how late the strokes drawn since the last time were seen, the
+  /// hand gone.
+  static void _tellHowLateTheStrokesWere() {
+    final lines = StrokeTimes.told();
+    if (lines.isNotEmpty) {
+      strokeTimesLog.writeBehind('how late the strokes were seen', lines);
+    }
   }
 
   /// How late the pen was heard since [before], its press: whether the app
