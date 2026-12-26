@@ -127,7 +127,7 @@ fn wide_part(far: i32, each: i32) -> u32 {
   return select(min(part.x, 65536u), 65536u, part.y != 0u);
 }
 
-// `part` of 65536 eased, as After Effects softens an edge: 3p² − 2p³.
+// `part` of 65536 eased, with no crease at either end: 3p² − 2p³.
 fn wide_eased(part: u32) -> u32 {
   let half = part >> 1u;
   return (((half * half) >> 15u) * (98304u - 2u * half)) >> 14u;

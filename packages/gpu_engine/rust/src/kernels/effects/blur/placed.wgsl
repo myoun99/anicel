@@ -2,10 +2,7 @@
 // Mirror, Corner Pin and Magnify —: a pixel is read where one map lands it
 // (shared/resample_place.wgsl), between the four pixels it falls between,
 // premultiplied, and nothing where nothing lies — or, where a pixel takes in
-// more than one of them, the mean of as many such places spread over it, as
-// After Effects makes a corner pin smaller (🔬AE 2027, 2026-12-24, card
-// what-moves-the-pixels-joins-the-fx-list: 2 by 2 at a half's size, under 1
-// of 255 at the rms).
+// more than one of them, the mean of as many such places spread over it.
 //
 // ⛔NO EFFECT IS DEFINED HERE — the app makes the words and the map from it
 // (`PlacedPicture`), and `effects::placed_words` holds them to what the sums
@@ -14,8 +11,8 @@
 //   4      how it goes (the bits below)
 //   5…8    the pixels it lays, their left, top, right and bottom: the map is
 //          from those, their first pixel its first
-//   9, 10  a point of the line it lays past, or the lens' middle, across and
-//          down, 1024 to the pixel
+//   9, 10  a point of the line it lays past, from the first pixel's middle,
+//          or the lens' middle, across and down, 1024 to the pixel
 //   11, 12 the way out of the line, 65536 long
 //   13     how far from the lens' middle, across and down, it is all there:
 //          a square's; less than none, it is not there either

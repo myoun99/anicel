@@ -1592,14 +1592,15 @@ void main() {
     test('lies round where its centre stands on the paper, as far out as its '
         'radius', () {
       final sphere = moved(EffectKind.spherize, {'sphereRadius': 12.5});
-      expect(sphere.about.start, (60, 45), reason: 'the paper\'s middle');
-      expect(sphere.about.moves, (48, 33, 73, 58));
+      // The paper's middle, from that of the first pixel.
+      expect(sphere.about.start, (59.5, 44.5));
+      expect(sphere.about.moves, (47, 32, 73, 58));
       final put = moved(
         EffectKind.spherize,
         {'sphereRadius': 12.5},
         points: {'sphereCenter': CanvasPoint(x: 5.25, y: 7)},
       );
-      expect(put.about.start, (15.25, 27));
+      expect(put.about.start, (14.75, 26.5));
 
       // Keyed past what the engine counts, it is held where it does.
       final off = moved(
@@ -1607,20 +1608,20 @@ void main() {
         {'sphereRadius': 12.5},
         points: {'sphereCenter': CanvasPoint(x: 4e6, y: -4e6)},
       );
-      expect(off.about.start, (524288, -524288));
+      expect(off.about.start, (524287.5, -524288.5));
 
-      // A percent of the diagonal, and 0.879 of that: 29.48.
+      // A percent of the longer side: 30.
       final twirl = moved(EffectKind.twirl, {'twirlAngle': 5});
-      expect(twirl.about.moves, (31, 16, 90, 75));
+      expect(twirl.about.moves, (30, 15, 90, 75));
 
       final bulge = moved(EffectKind.bulge, {'bulgeDown': 20});
-      expect(bulge.about.moves, (10, 25, 111, 66));
+      expect(bulge.about.moves, (10, 25, 110, 65));
     });
 
     test('takes a change to those it moves as near as one is read from, and '
         'to no other', () {
-      // A ball draws no pixel farther than 0.156 of its 12.5, and one is
-      // read from between two: 3 in all, of 48 to 73 and 33 to 58.
+      // A drop draws no pixel farther than 0.113 of its 12.5, and one is
+      // read from between two: 3 in all, of 47 to 73 and 32 to 58.
       final sphere = moved(EffectKind.spherize, {'sphereRadius': 12.5});
       expect(sphere.about.away, 3);
       for (final (drawn, past) in const [
@@ -1633,8 +1634,8 @@ void main() {
           ui.Rect.fromLTRB(20, 37, 50, 44),
         ),
         (
-          ui.Rect.fromLTRB(20, 40, 45, 41),
-          ui.Rect.fromLTRB(20, 40, 45, 41),
+          ui.Rect.fromLTRB(20, 40, 44, 41),
+          ui.Rect.fromLTRB(20, 40, 44, 41),
         ),
         (
           ui.Rect.fromLTRB(50, 61, 51, 70),
@@ -1644,11 +1645,10 @@ void main() {
         expect(sphere.past(drawn), past, reason: '$drawn');
       }
       expect(sphere.about.beyond, 1);
-      // Drawn in by twice its ball and more, past its rim: at 0.7 of the way
-      // out, no farther than 1.41 of it.
+      // Drawn in past five of its drop, some are read from past its rim.
       final drawnIn = moved(EffectKind.bulge, {'bulgeHeight': -4}).about;
-      expect((drawnIn.beyond, drawnIn.away), (22, 33));
-      expect(moved(EffectKind.bulge, {'bulgeHeight': -1}).about.beyond, 1);
+      expect((drawnIn.beyond, drawnIn.away), (1, 24));
+      expect(moved(EffectKind.bulge, {'bulgeHeight': -8}).about.beyond, 46);
     });
 
     /// What [law]'s table says at [step]: its two, [once] to the one.
@@ -1672,41 +1672,52 @@ void main() {
         return most;
       }
 
-      final diagonal = math.sqrt(100 * 100 + 50 * 50);
       for (final degrees in [5.0, -45.0, 90.0, 200.0, 3600.0]) {
         final twirl = moved(EffectKind.twirl, {'twirlAngle': degrees});
-        final most = farthest(twirl, 0.3 * 0.879 * diagonal);
+        final most = farthest(twirl, 30);
         expect(twirl.about.away, greaterThanOrEqualTo(most.ceil()));
-        expect(twirl.about.away, lessThan(1.2 * most + 3), reason: '$degrees');
+        expect(twirl.about.away, lessThan(1.3 * most + 3), reason: '$degrees');
       }
       final sphere = moved(EffectKind.spherize, {'sphereRadius': 1000});
-      expect(farthest(sphere, 1000), inInclusiveRange(155, 156));
-      expect(sphere.about.away, 157);
+      expect(farthest(sphere, 1000), inInclusiveRange(111, 112));
+      expect(sphere.about.away, 114);
+      // Drawn in, a pixel is read from past the rim no farther than told.
+      for (final height in [-3.0, -4.9, -5.2, -8.0]) {
+        final MovedEffect(:about) = moved(
+          EffectKind.bulge,
+          {'bulgeHeight': height},
+        );
+        final most = [
+          for (var step = 0; step <= 2048; step += 1)
+            said(about, step).$1 * 50 * step / 2048,
+        ].reduce(math.max);
+        expect(about.beyond + 50, greaterThanOrEqualTo(most), reason: '$height');
+      }
       final bulge = moved(EffectKind.bulge, {'bulgeHeight': -3});
       expect(bulge.about.away - farthest(bulge, 50), inInclusiveRange(1, 2));
     });
 
     test('is told what its kernel counts by', () {
       final law = moved(EffectKind.bulge, {'bulgeDown': 20}).about;
-      expect(law.words, hasLength(18 + 2 * 2049 + 129));
+      expect(law.words, hasLength(18 + 2 * 2049));
       expect(law.words.take(18), [
-        60 * 1024,
-        45 * 1024,
+        // From the middle of the first pixel.
+        59 * 1024 + 512,
+        44 * 1024 + 512,
         (2048 * 65536 / 50).round(),
         (2048 * 65536 / 20).round(),
         10,
         25,
-        111,
-        66,
+        110,
+        65,
         1,
-        9,
+        7,
         ...List.filled(8, 0),
       ]);
-      expect(law.words.skip(18 + 2 * 2049), everyElement(0));
       (double, double) times(MovedAbout law, int step) => said(law, step);
 
-      // A ball's middle shows two over pi of what lies round it.
-      expect(times(law, 0).$1, closeTo(2 / math.pi, 1e-6));
+      // A drop's middle shows half of what lies round it.
+      expect(times(law, 0).$1, 0.5);
       expect(times(law, 2048), (1, 0));
 
       // A quarter turn clockwise is read from a quarter the other way.
@@ -1720,30 +1731,34 @@ void main() {
       expect(times(let, 1000), times(whole, 1000));
       expect(times(let, 1030).$1, greaterThan(times(whole, 1030).$1));
       final (halfway, all) = (times(let, 1536).$1, times(whole, 1536).$1);
-      expect((1 - halfway) / (1 - all), closeTo(0.4937, 0.0001));
+      expect((1 - halfway) / (1 - all), closeTo(0.5, 1e-6));
+      // A quarter of the way let go, 27 of 32 are left.
+      final (quarter, there) = (times(let, 1280).$1, times(whole, 1280).$1);
+      expect((1 - quarter) / (1 - there), closeTo(27 / 32, 1e-6));
     });
 
-    test('a bulge pinned to its edges is let go of over a quarter of the '
-        'paper', () {
-      final law = moved(EffectKind.bulge, {'pinAllEdges': 1}).about;
-      // Four sides, the lesser of them: from the paper's own, whole 25 across
-      // and 12.5 down from them.
-      expect(law.words.skip(10).take(8), [
-        16 | 32 | 64 | 128 | 256,
+    test('a bulge pinned to its edges is let go of over as far as it is wide, '
+        'and half the paper at the most', () {
+      List<int> pinned(double down) => moved(EffectKind.bulge, {
+        'pinAllEdges': 1,
+        'bulgeWidth': 30,
+        'bulgeDown': down,
+      }).about.words.sublist(10, 18);
+      List<int> over(double across, double down) => [
+        16 | 32 | 64 | 128,
         0,
-        10 * 1024,
-        20 * 1024,
-        110 * 1024,
-        70 * 1024,
-        (16777216 / 25).round(),
-        (16777216 / 12.5).round(),
-      ]);
-      final ease = law.words.sublist(18 + 2 * 2049);
-      expect((ease.first, ease.last), (0, 65536));
-      expect(ease[64] / 65536, closeTo(1 - 0.4937, 0.0001));
+        9 * 1024 + 512,
+        19 * 1024 + 512,
+        109 * 1024 + 512,
+        69 * 1024 + 512,
+        (16777216 / across).round(),
+        (16777216 / down).round(),
+      ];
+      expect(pinned(20), over(30, 20));
+      expect(pinned(40), over(30, 25));
     });
 
-    test('a ripple pushes as far across as down, or outward', () {
+    test('a ripple pushes down to the right, or outward', () {
       const lanes = {'rippleRadius': 40.0, 'rippleWidth': 10.0};
       final both = moved(EffectKind.ripple, lanes).about;
       final outward = moved(EffectKind.ripple, {
@@ -1752,21 +1767,24 @@ void main() {
         'ripplePhase': 180,
       }).about;
       expect((both.words[10], outward.words[10]), (2, 4));
-      // 1.0165 of 40 percent of the diagonal, 45.46.
-      expect(both.moves, (15, 0, 106, 91));
-      expect(both.away, 6);
-      expect(both.strays, (6, 6));
-      expect(both.beyond, 6);
+      // 40 percent of the longer side.
+      expect(both.moves, (20, 5, 100, 85));
+      expect(both.away, 11);
+      expect(both.strays, (11, 11));
+      expect(both.beyond, 11);
       (double, double) pushed(MovedAbout law, int step) =>
           said(law, step, once: 1 << 14);
-      // A crest at the centre a quarter as high as told, a trough half a turn
-      // on, and nothing at the rim.
-      expect(pushed(both, 0), (5, 5));
-      expect(pushed(outward, 0).$1, -5);
+      // A crest at the centre half as high as told, a trough half a turn on,
+      // and nothing at the rim.
+      const aslant = 10 * math.sqrt1_2;
+      expect(pushed(both, 0).$1, closeTo(aslant, 1e-4));
+      expect(pushed(both, 0).$2, pushed(both, 0).$1);
+      expect(pushed(outward, 0), (-10, 0));
       expect(pushed(both, 2048), (0, 0));
-      // Ten pixels out, the other way round, and less.
-      final out = (10 / 45.46 * 2048).round();
-      expect(pushed(both, out).$1, inInclusiveRange(-4.6, -4.2));
+      // Half its width out a trough, and all of it a crest: an eighth and a
+      // quarter of the way, of which 0.6709 and 0.4447 are left.
+      expect(pushed(both, 256).$1, closeTo(-0.6709 * aslant, 1e-3));
+      expect(pushed(both, 512).$1, closeTo(0.4447 * aslant, 1e-3));
     });
 
     test('a wave goes along its line from the paper\'s corner, and pushes to '
@@ -1777,40 +1795,41 @@ void main() {
         // Half a pixel before the corner: a pixel is where its middle is.
         9 * 1024 + 512,
         19 * 1024 + 512,
-        (2048 * 65536 / 120).round(),
+        (2048 * 65536 / 60).round(),
         0,
         ...[-524288, -524288, 524288, 524288].map((at) => at.toUnsigned(32)),
         0,
-        21,
+        11,
         1 | 2,
         ...List.filled(7, 0),
       ]);
       (double, double) pushed(MovedAbout law, int step) =>
           said(law, step, once: 1 << 14);
-      // Clockwise of up a quarter, it goes to the right: up at its crest.
-      expect(pushed(law, 512), (0, -20));
-      expect(pushed(law, 1536), (0, 20));
+      // Clockwise of up a quarter, it goes to the right: up at its crest, as
+      // far as down in its trough.
+      expect(pushed(law, 512), (0, -10));
+      expect(pushed(law, 1536), (0, 10));
       // Up, to the left; a half turn on already; a dab's own ways past.
       final up = moved(EffectKind.waveWarp, {
         ...lanes,
         'waveDirection': 0,
-        'wavePhase': -1024,
+        'wavePhase': -180,
       }).about;
-      expect(pushed(up, 512), (-20, 0));
+      expect(pushed(up, 512), (-10, 0));
       expect(up.words[2], 0);
-      expect(up.words[3].toSigned(32), -(2048 * 65536 / 120).round());
+      expect(up.words[3].toSigned(32), -(2048 * 65536 / 60).round());
       expect(up.words[11], 1024 * 65536);
       // To the sides of its way alone, and a pixel past them.
       for (final (direction, across, down) in [
-        (90.0, 1, 21),
-        (0.0, 21, 1),
-        (30.0, 19, 11),
+        (90.0, 1, 11),
+        (0.0, 11, 1),
+        (30.0, 10, 6),
       ]) {
         final wave = moved(EffectKind.waveWarp, {
           ...lanes,
           'waveDirection': direction,
         });
-        expect((wave.about.away, wave.about.strays), (21, (across, down)));
+        expect((wave.about.away, wave.about.strays), (11, (across, down)));
         const dab = ui.Rect.fromLTRB(5, 5, 6, 6);
         final spread = ui.Rect.fromLTRB(
           5.0 - across,
@@ -1850,12 +1869,12 @@ void main() {
         'wavePinning': to.toDouble(),
       }).about.words.sublist(10, 18);
       const line = 1 | 2;
-      final (across, down) = ((16777216 / 25).round(), (16777216 / 12.5).round());
-      final paperIn = [10240, 20480, 112640, 71680, across, down];
+      // Whole a wave from there, 40 pixels, and half the paper's height.
+      final (across, down) = ((16777216 / 40).round(), (16777216 / 25).round());
+      final paperIn = [9728, 19968, 112128, 71168, across, down];
       expect(pinned(0), [line, 0, 0, 0, 0, 0, 0, 0]);
       expect(pinned(1), [line | 16 | 32 | 64 | 128, 0, ...paperIn]);
-      // Its middle, whole a quarter of the width from it either way.
-      expect(pinned(2), [line | 512, 0, 61440, 46080, 0, 0, across, across]);
+      expect(pinned(2), [line | 256, 0, 60928, 45568, 0, 0, down, down]);
       for (final (to, sides) in [
         (3, 16),
         (4, 32),
@@ -1910,7 +1929,7 @@ void main() {
         {'fieldOfView': 60, 'reverseLensDistortion': 1},
         points: {'viewCenter': CanvasPoint(x: 1e7, y: -1e7)},
       ).about;
-      expect(far.start, (-90 + 60000, 120 - 60000));
+      expect(far.start, (-90 + 60000 - 0.5, 120 - 60000 - 0.5));
     });
 
     test('a turn of each wave goes from its beginning to itself', () {
@@ -1918,11 +1937,11 @@ void main() {
       const ways = {
         WaveShape.sine: (0.0, 1.0, 0.0, -0.5878),
         WaveShape.square: (1.0, 1.0, 1.0, -1.0),
-        WaveShape.triangle: (-1.0, 0.0, 1.0, -0.6),
-        WaveShape.sawtooth: (-1.0, -0.5, 0.0, 0.8),
+        WaveShape.triangle: (0.0, 1.0, 0.0, -0.4),
+        WaveShape.sawtooth: (0.0, 0.5, 1.0, -0.2),
         WaveShape.circle: (0.0, 1.0, 0.0, -0.8),
-        WaveShape.semicircle: (1.0, -0.732, -1.0, -0.2),
-        WaveShape.uncircle: (1.0, 0.0, 1.0, -0.2),
+        WaveShape.semicircle: (-0.7321, 1.0, -0.7321, -0.9079),
+        WaveShape.uncircle: (0.0, 1.0, 0.0, -0.0835),
       };
       for (final MapEntry(key: shape, value: (begun, first, half, last))
           in ways.entries) {
@@ -1940,37 +1959,35 @@ void main() {
         }
       }
       expect(ways.length + 2, WaveShape.values.length);
-      // As rough as After Effects' own two, and as smooth.
-      for (final (shape, rough, next) in [
-        (WaveShape.noise, 0.46, 0.0),
-        (WaveShape.smoothNoise, 0.16, 0.95),
-      ]) {
-        final all = [for (var at = 0; at < 120; at += 1) shape.at(at / 120)];
-        double alike(int by) {
-          var sum = 0.0;
-          for (var at = 0; at < 120; at += 1) {
-            sum += all[at] * all[(at + by) % 120];
-          }
-          return sum / 120;
-        }
+    });
 
-        expect(math.sqrt(alike(0)), closeTo(rough, 0.05), reason: '$shape');
-        expect(alike(1) / alike(0), closeTo(next, 0.15), reason: '$shape');
+    test('a turn of noise is as high as any wave, begins where it ends, and '
+        'is thrown a step at a time or smooth', () {
+      const noise = WaveShape.noise;
+      const smooth = WaveShape.smoothNoise;
+      for (final shape in [noise, smooth]) {
+        final all = [for (var at = 0; at < 1024; at += 1) shape.at(at / 1024)];
+        final highest = all.map((at) => at.abs()).reduce(math.max);
+        expect(highest, inInclusiveRange(0.97, 1), reason: '$shape');
+        // As much of it up as down, more or less.
+        expect(all.reduce((sum, at) => sum + at) / 1024, closeTo(0, 0.15));
         expect(shape.at(1), shape.at(0));
         expect(shape.at(-0.25), shape.at(0.75));
       }
-      // Between two of its steps the smooth one is a line, and its last goes
-      // on to its first.
-      const smooth = WaveShape.smoothNoise;
-      for (final step in [40, 119]) {
-        expect(
-          smooth.at((step + 0.25) / 120),
-          closeTo(
-            smooth.at(step / 120) * 0.75 + smooth.at((step + 1) / 120) * 0.25,
-            1e-9,
-          ),
-          reason: '$step',
+      // Eight of these to a step, and none of a step the next one's.
+      for (var step = 0; step < 128; step += 1) {
+        expect(noise.at((step * 8 + 7) / 1024), noise.at(step / 128));
+        expect(noise.at((step + 1) / 128), isNot(noise.at(step / 128)));
+      }
+      // Nought at each of sixteen, and as steep before one as after it.
+      for (var step = 0; step < 16; step += 1) {
+        expect(smooth.at(step / 16), 0);
+        const by = 1 / 65536;
+        final (before, after) = (
+          -smooth.at((step - by * 16) / 16) / by,
+          smooth.at((step + by * 16) / 16) / by,
         );
+        expect(before, closeTo(after, 0.1), reason: '$step');
       }
     });
 

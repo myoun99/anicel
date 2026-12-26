@@ -1510,8 +1510,8 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
-  /// AE's Bulge: what lies round its centre pushed out as by a ball under it
-  /// — or, its height under 0, drawn in (`MovedAbout.bulge`).
+  /// AE's Bulge: what lies round its centre pushed out as a drop of glass on
+  /// it shows it — or, its height under 0, drawn in (`MovedAbout.bulge`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」 — the first of its fifth bundle, with Spherize and Twirl; their
@@ -1949,8 +1949,8 @@ enum EffectKind {
     category: EffectCategory.distort,
   ),
 
-  /// AE's Spherize: what lies round its centre laid round a ball
-  /// (`MovedAbout.spherize`).
+  /// AE's Spherize: what lies round its centre as a drop of glass on it shows
+  /// it (`MovedAbout.spherize`).
   spherize(
     'spherize',
     label: 'Spherize',
@@ -4472,15 +4472,15 @@ enum EffectKind {
   /// What an effect of this kind runs on by while its lanes stand still —
   /// null for one that stands still with them.
   ///
-  /// 🔬After Effects 2027 (검증/메인PC 12-24, on
-  /// what-moves-the-pixels-joins-the-fx-list): the speed at a moment times
-  /// all the time up to it, from the layer's start — not what the speeds
-  /// before it came to, so past a key the waves leap — and out from a
-  /// ripple's middle, against the way its phase goes. Its keys hold there
-  /// too ([EffectParameterSpec.holds]).
+  /// The speed at a moment times all the time up to it, from the row's start
+  /// — so any frame tells where it is by its own values alone, and where a
+  /// speed is keyed the waves leap; its keys hold
+  /// ([EffectParameterSpec.holds]) — and against the way its phase goes, so
+  /// a ripple runs out from its middle. A script to After Effects hands both
+  /// lanes over as they are.
   EffectRunning? get running => switch (this) {
     ripple => (speed: 'rippleSpeed', phase: 'ripplePhase', turn: 360),
-    waveWarp => (speed: 'waveSpeed', phase: 'wavePhase', turn: 2048),
+    waveWarp => (speed: 'waveSpeed', phase: 'wavePhase', turn: 360),
     _ => null,
   };
 

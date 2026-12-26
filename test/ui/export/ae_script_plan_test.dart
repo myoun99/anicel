@@ -465,8 +465,8 @@ void main() {
       compNamed(comps, 'C1 canvas'),
       'A',
     ).effects.single;
-    // A quarter of a second in, a quarter of a turn of 2048.
-    expect(effect.values['ADBE Wave Warp-0007']!.frames!.last, [-512]);
+    // A quarter of a second in, a quarter of a turn.
+    expect(effect.values['ADBE Wave Warp-0007']!.frames!.last, [-90]);
   });
 
   // a-row-shows-in-one-colour: After Effects' Tint is the app's layer

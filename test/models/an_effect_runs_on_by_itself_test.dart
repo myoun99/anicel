@@ -16,9 +16,8 @@ import 'package:anicel/src/services/fx_plugins/device_fx_binding.dart';
 import '../helpers/a_plugin_that_shifts.dart';
 
 /// A RIPPLE AND WAVES RUN ON WHILE THEIR LANES STAND STILL
-/// ([EffectKind.running]) — by the project's seconds, as After Effects' run
-/// (검증/메인PC 2026-12-24, on what-moves-the-pixels-joins-the-fx-list): the
-/// speed at a frame times all the time up to it, back from its phase.
+/// ([EffectKind.running]) — by the project's seconds: the speed at a frame
+/// times all the time up to it, back from its phase.
 void main() {
   const second = ProjectFrameRate.fps24;
 
@@ -49,9 +48,9 @@ void main() {
       'and rings run out from their middle', () {
     final wave = waves({'wavePhase': EffectParameter(value: 100)});
     expect(at(wave, 0).parameter('wavePhase'), 100);
-    expect(at(wave, 6).parameter('wavePhase'), 100 - 512);
-    expect(at(wave, 48).parameter('wavePhase'), 100 - 4096);
-    expect(at(wave, -6).parameter('wavePhase'), 100 + 512);
+    expect(at(wave, 6).parameter('wavePhase'), 100 - 90);
+    expect(at(wave, 48).parameter('wavePhase'), 100 - 720);
+    expect(at(wave, -6).parameter('wavePhase'), 100 + 90);
     final rings = waves({
       'rippleRadius': EffectParameter(value: 40),
       'ripplePhase': EffectParameter(value: 30),
@@ -66,12 +65,12 @@ void main() {
     expect(
       at(wave, 24, rate: const ProjectFrameRate.ntsc(24))
           .parameter('wavePhase'),
-      closeTo(-2048 * 1.001, 1e-9),
+      closeTo(-360 * 1.001, 1e-9),
     );
     expect(
       at(wave, 24, rate: const ProjectFrameRate.integer(12))
           .parameter('wavePhase'),
-      -4096,
+      -720,
     );
   });
 
@@ -87,8 +86,8 @@ void main() {
         ),
       ),
     });
-    expect(at(wave, 12).parameter('wavePhase'), -1024);
-    expect(at(wave, 24).parameter('wavePhase'), -3 * 2048);
+    expect(at(wave, 12).parameter('wavePhase'), -180);
+    expect(at(wave, 24).parameter('wavePhase'), -3 * 360);
     for (final kind in EffectKind.values) {
       if (kind.running case final running?) {
         final speed = kind.parameterSpec(running.speed)!;
@@ -123,7 +122,7 @@ void main() {
     double phase(int frame) =>
         at(wave, frame, blocks: blocks).parameter('wavePhase');
     expect(phase(3), 0);
-    expect(phase(4), -2048 * 4 / 24);
+    expect(phase(4), -360 * 4 / 24);
     expect(phase(7), phase(4));
   });
 
@@ -157,7 +156,7 @@ void main() {
     expect(bind(still, cut: cut, frameIndex: 6), same(still));
     final run = bind(chain([blur, waves({})]), cut: cut, frameIndex: 6);
     expect(run.first, still.first);
-    expect(run.last.parameter('wavePhase'), -512);
+    expect(run.last.parameter('wavePhase'), -90);
 
     final device = deviceFxBinding(
       runnerFor: (_) => ShiftingFxPlugin(by: 1),
@@ -179,7 +178,7 @@ void main() {
     expect(beside.first.run, isNotNull);
     expect(
       beside.last.parameter('wavePhase'),
-      -512,
+      -90,
       reason: 'beside a plug-in the device runs too',
     );
   });

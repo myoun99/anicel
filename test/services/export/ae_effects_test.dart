@@ -515,7 +515,7 @@ void main() {
     // Half a turn gone by frame four.
     expect(of(stood, '0007').frames, [
       for (var frame = 0; frame < 8; frame += 1)
-        if (frame < 4) [100] else [100 - 1024],
+        if (frame < 4) [100] else [100 - 180],
     ]);
   });
 

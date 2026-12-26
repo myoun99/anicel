@@ -11,8 +11,8 @@ import 'package:anicel/src/models/tile_coord.dart';
 /// more tiles than a page of any device holds — 35,000 and more, of 32,767.
 /// No memory is asked for: the job is refused as it is planned.
 ///
-/// ⚠️Any one pixel of it reads across the whole pasteboard, so no laying of
-/// a part at a time gets under that.
+/// ⚠️Any one pixel of it reads across half the pasteboard, so that laying it
+/// a part at a time asks for it more than four times over.
 const CanvasSize refusedCanvas = CanvasSize(width: 8000, height: 8000);
 
 /// Two opaque tiles, at the far corners of a pasteboard three papers wide.
@@ -36,7 +36,7 @@ BitmapSurface inkTooFarApart(int tileSize) {
 }
 
 /// A wave as high as the slider goes, off to the side: what it draws at any
-/// pixel comes from as far as 22,000 away, across and down.
+/// pixel comes from as far as 11,000 away, across and down.
 LayerEffect get readsAllOfIt => LayerEffect(
   id: const EffectId('wave'),
   kind: EffectKind.waveWarp,

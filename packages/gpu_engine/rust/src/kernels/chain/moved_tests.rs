@@ -8,9 +8,8 @@ use crate::kernels::effects::tests::rgba;
 use crate::kernels::effects::{MOVED_NAMED, MOVED_WORDS, Moved, moved_words};
 use crate::testing::assert_pinned;
 
-/// The table's steps, and those of what a move is let go of by.
+/// The table's steps.
 const STEPS: usize = 2048;
-const EASE: usize = MOVED_WORDS + 2 * (STEPS + 1);
 
 /// A move as the app names it: the pixels nearer `centre` than `reach`,
 /// across and down, each read from what `read` says of how far out it lies,
@@ -31,7 +30,6 @@ fn said(centre: [f64; 2], reach: [f64; 2], past: i32, read: impl Fn(f64) -> [f64
     for step in 0..=STEPS {
         words.extend(read(step as f64 / STEPS as f64).map(|said| said.round() as i32));
     }
-    words.resize(MOVED_NAMED, 65536);
     let words: Vec<u32> = words.into_iter().map(|word| word as u32).collect();
     words.try_into().expect("a move's words")
 }
@@ -57,8 +55,7 @@ const LEFT: i32 = 16;
 const TOP: i32 = 32;
 const RIGHT: i32 = 64;
 const BOTTOM: i32 = 128;
-const LESSER: i32 = 256;
-const MIDDLE: i32 = 512;
+const MIDDLE: i32 = 256;
 
 /// A push of what `read` says of each step out from (30, 30), 40 pixels and
 /// a bit to the last, in pixels.
@@ -263,57 +260,41 @@ fn a_pixel_far_past_the_table_is_past_it() {
 }
 
 /// A move is let go of towards the sides its words name, over as much of the
-/// paper as they say: across and down each of what the other leaves.
+/// paper as they say: by the nearest of them, eased — of a quarter of the way
+/// 5 of 32 are left, and of three 27.
 #[test]
 fn a_move_is_let_go_of_towards_the_papers_sides() {
     let slope = |x: i32, y: i32| grey(100 + (x - 30) + 2 * (y - 30));
     // From 10 to 60 across and 14 to 54 down, whole 16 and 8 pixels in; a
-    // push of sixteen across.
+    // push of 32 across.
     let paper = [(12, 10 << 10), (13, 14 << 10), (14, 60 << 10), (15, 54 << 10), (16, 1 << 20), (17, 1 << 21)];
     let kept = |sides: i32| {
-        let law = law(but(pushed(PIXELS | sides, |_| [16.0, 0.0]), &paper));
-        let asked = [(14, 34), (52, 34), (34, 16), (34, 53), (26, 34), (18, 18), (10, 34), (8, 34)];
+        let law = law(but(pushed(PIXELS | sides, |_| [32.0, 0.0]), &paper));
+        let asked = [(14, 34), (52, 34), (34, 16), (34, 53), (26, 34), (18, 18), (10, 34), (8, 34), (22, 16)];
         let got = made_at(law, slope, &asked);
         let by = |at: usize| (got[at] & 255) as i32 - (slope(asked[at].0, asked[at].1) & 255) as i32;
-        std::array::from_fn::<i32, 8, _>(by)
+        std::array::from_fn::<i32, 9, _>(by)
     };
-    assert_eq!(kept(0), [16; 8]);
-    assert_eq!(kept(LEFT), [4, 16, 16, 16, 16, 8, 0, 0]);
-    assert_eq!(kept(RIGHT), [16, 8, 16, 16, 16, 16, 16, 16]);
-    assert_eq!(kept(TOP), [16, 16, 4, 16, 16, 8, 16, 16]);
-    assert_eq!(kept(BOTTOM), [16, 16, 16, 2, 16, 16, 16, 16]);
-    assert_eq!(kept(LEFT | TOP | RIGHT | BOTTOM), [4, 8, 4, 2, 16, 4, 0, 0]);
+    assert_eq!(kept(0), [32; 9]);
+    assert_eq!(kept(LEFT), [5, 32, 32, 32, 32, 16, 0, 0, 27]);
+    assert_eq!(kept(RIGHT), [32, 16, 32, 32, 32, 32, 32, 32, 32]);
+    assert_eq!(kept(TOP), [32, 32, 5, 32, 32, 16, 32, 32, 5]);
+    assert_eq!(kept(BOTTOM), [32, 32, 32, 1, 32, 32, 32, 32, 32]);
+    assert_eq!(kept(LEFT | TOP | RIGHT | BOTTOM), [5, 16, 5, 1, 32, 16, 0, 0, 5]);
 }
 
-/// Or the lesser of the two alone, as its ease says it: here the whole of it
-/// till halfway, and less and less to a quarter.
-#[test]
-fn the_lesser_of_two_sides_is_eased() {
-    let slope = |x: i32, y: i32| grey(100 + (x - 30) + 2 * (y - 30));
-    let paper = [(12, 10 << 10), (13, 14 << 10), (14, 60 << 10), (15, 54 << 10), (16, 1 << 20), (17, 1 << 21)];
-    let mut words = but(pushed(PIXELS | LEFT | TOP | LESSER, |_| [16.0, 0.0]), &paper);
-    for (at, word) in words[EASE..].iter_mut().enumerate() {
-        *word = if at < 64 { at as u32 * 1024 } else { 65536 - (at as u32 - 64) * 768 };
-    }
-    let asked = [(14, 34), (18, 18), (18, 34), (22, 34), (40, 34), (10, 34)];
-    let got = made_at(law(words), slope, &asked);
-    let by: Vec<i32> =
-        asked.iter().zip(got).map(|(&(x, y), put)| (put & 255) as i32 - (slope(x, y) & 255) as i32).collect();
-    // A quarter, a half, a half, three, the whole and none.
-    assert_eq!(by, [8, 16, 16, 10, 4, 0]);
-}
-
-/// Towards the middle by how far from it a pixel lies, twice over.
+/// Towards the middle by how far from it a pixel lies, whichever way.
 #[test]
 fn a_move_is_let_go_of_towards_the_middle() {
     let slope = |x: i32, y: i32| grey(100 + (x - 30) + 2 * (y - 30));
     let middle = [(12, 30 << 10), (13, 30 << 10), (16, 1 << 20), (17, 1 << 20)];
-    let law = law(but(pushed(PIXELS | MIDDLE, |_| [16.0, 0.0]), &middle));
-    let asked = [(30, 30), (38, 30), (30, 18), (22, 22), (46, 30), (42, 42)];
+    let law = law(but(pushed(PIXELS | MIDDLE, |_| [32.0, 0.0]), &middle));
+    let asked = [(30, 30), (38, 30), (30, 18), (22, 22), (46, 30), (42, 42), (30, 34)];
     let got = made_at(law, slope, &asked);
     let by: Vec<i32> =
         asked.iter().zip(got).map(|(&(x, y), put)| (put & 255) as i32 - (slope(x, y) & 255) as i32).collect();
-    assert_eq!(by, [0, 4, 9, 8, 16, 16]);
+    // Eight and eight are 11.3 of 16, of which 25.4 of 32 are left.
+    assert_eq!(by, [0, 16, 27, 25, 32, 32, 5]);
 }
 
 /// None that moves is read from farther than its words say it is from
@@ -357,10 +338,9 @@ fn what_its_sums_do_not_hold_is_refused() {
     for (at, word) in [(4, 131), (5, 131), (6, -70), (7, -70), (8, -1), (8, 1 << 20), (9, -1), (9, 1 << 20)] {
         assert!(refused(at, word), "word {at} at {word}");
     }
-    for at in [MOVED_WORDS, MOVED_WORDS + 1, EASE - 1] {
+    for at in [MOVED_WORDS, MOVED_WORDS + 1, MOVED_NAMED - 1] {
         assert!(refused(at, 8 << 24) && refused(at, -(8 << 24)), "word {at}");
     }
-    assert!(!refused(EASE, 65536) && refused(EASE, 65537) && refused(MOVED_NAMED - 1, -1));
     // Far off the tiles, and all about them alike.
     let off = |by: i32| moved_words(named([f64::from(by), 30.0], [100.0, 100.0], 1, |_| [1.0, 0.0]));
     assert!(off((1 << 20) - 102).is_some() && off((1 << 20) - 100).is_none());
@@ -373,18 +353,9 @@ fn a_way_it_does_not_go_is_refused() {
         let paper = [(12, 0), (13, 0), (14, 1 << 20), (15, 1 << 20), (16, 1), (17, 1)];
         moved_words(but(pushed(how, |_| [1.0, 0.0]), &paper)).is_some()
     };
-    let every = [0, PIXELS, OUTWARD, LINE | PIXELS, NOTHING, OUTWARD | NOTHING, MIDDLE, LEFT, BOTTOM | LESSER];
+    let every = [0, PIXELS, OUTWARD, LINE | PIXELS, NOTHING, OUTWARD | NOTHING, MIDDLE, LEFT, BOTTOM | TOP];
     assert!(every.into_iter().all(goes));
-    let none = [
-        1024,
-        PIXELS | OUTWARD,
-        LINE,
-        LINE | OUTWARD,
-        LINE | PIXELS | NOTHING,
-        LESSER,
-        MIDDLE | LESSER,
-        MIDDLE | TOP,
-    ];
+    let none = [512, PIXELS | OUTWARD, LINE, LINE | OUTWARD, LINE | PIXELS | NOTHING, MIDDLE | TOP];
     for how in none {
         assert!(!goes(how), "{how}");
     }
@@ -399,8 +370,8 @@ fn what_a_push_holds_is_its_own() {
         moved_words(but(but(pushed(how, |_| [1.0, 0.0]), &paper), other)).is_some()
     };
     let most = (1 << 29) - 1;
-    assert!(holds(PIXELS, &[(MOVED_WORDS, most), (EASE - 1, -most)]));
-    assert!(!holds(PIXELS, &[(MOVED_WORDS, most + 1)]) && !holds(OUTWARD, &[(EASE - 1, -most - 1)]));
+    assert!(holds(PIXELS, &[(MOVED_WORDS, most), (MOVED_NAMED - 1, -most)]));
+    assert!(!holds(PIXELS, &[(MOVED_WORDS, most + 1)]) && !holds(OUTWARD, &[(MOVED_NAMED - 1, -most - 1)]));
     // Far from where it begins, a line still goes; back along it too.
     let far = [(0, -(1 << 30) + 1), (3, -(1 << 30))];
     assert!(holds(LINE | PIXELS, &far) && !holds(PIXELS, &far[..1]) && !holds(PIXELS, &far[1..]));
@@ -431,15 +402,12 @@ fn every_device_runs_the_pinned_move() {
 }
 
 /// And pushed: rings that run outward from between pixels, let go of towards
-/// two sides, eased, and a slanted wave let go of towards the middle.
+/// two sides, and a slanted wave let go of towards the middle.
 #[test]
 fn every_device_runs_the_pinned_push() {
     let rings = |out: f64| [6.5 * (1.0 - out) * (out * 40.0).cos(), 0.0];
     let paper = [(12, -40 << 10), (13, 3 << 10), (14, 100 << 10), (15, 120 << 10), (16, 400_000), (17, 600_000)];
-    let mut ringed = but(pushed(OUTWARD | RIGHT | TOP | LESSER, rings), &paper);
-    for (at, word) in ringed[EASE..].iter_mut().enumerate() {
-        *word = (at * at * 4) as u32;
-    }
+    let ringed = but(pushed(OUTWARD | RIGHT | TOP, rings), &paper);
     let centre = [(0, 31_233), (1, 29_441), (2, 2_097_152), (3, 1_398_101), (4, -30), (6, 90), (7, 120)];
     let wave = along([37, -21], |on| [2.5, 9.25].map(|high| high * (on * std::f64::consts::TAU).sin()));
     let middle = [(HOW, LINE | PIXELS | MIDDLE), (11, 12_345_678), (12, 20 << 10), (13, 70 << 10), (16, 300_000), (17, 300_000)];

@@ -1152,32 +1152,22 @@ _PaintPart _movedPart(
     ? const _NoPart()
     : _MovedPart(paper == null ? null : law(paper));
 
-/// How far out of its centre [effect] moves pixels: [times] a percent of
-/// [paper]'s diagonal, its lane [id] — as far as can be on a paper still to
-/// come.
-double _reachOfTheDiagonal(
+/// How far out of its centre [effect] moves pixels: a percent of [paper]'s
+/// longer side, its lane [id] — as far as can be on a paper still to come.
+double _reachOfTheLongerSide(
   ui.Rect? paper,
   ResolvedLayerEffect effect,
-  String id, {
-  required double times,
-}) {
-  final share = times * effect.parameter(id) / 100;
+  String id,
+) {
+  final share = effect.parameter(id) / 100;
   if (share == 0) {
     return 0;
   }
-  return paper == null ? double.infinity : share * _diagonalOf(paper);
+  return paper == null ? double.infinity : share * paper.longestSide;
 }
 
 double _diagonalOf(ui.Rect paper) =>
     math.sqrt(paper.width * paper.width + paper.height * paper.height);
-
-/// How far out a twirl of all of a paper's diagonal turns pixels, of that —
-/// ⚠️not of the longer side, as After Effects' help has it: read off a paper
-/// of 256 by 256 and one of 512 by 256 (검증 2026-12-23).
-const double _twirlReach = 0.879;
-
-/// And how far out a ripple of all of it pushes them.
-const double _rippleReach = 1.0165;
 
 /// An fx that reads the pixels round a centre from another place
 /// ([MovedEffect]) — none where it turns or lifts by nothing.
@@ -1192,24 +1182,23 @@ _PaintPart _movingRoundPart(ResolvedLayerEffect effect, ui.Rect? paper) {
     reach: reach,
     law: (paper) => law(_placeOn(paper, effect, center), paper),
   );
-  double share(String id, double times) =>
-      _reachOfTheDiagonal(paper, effect, id, times: times);
+  double share(String id) => _reachOfTheLongerSide(paper, effect, id);
   return switch (effect.kind) {
     EffectKind.twirl when lane('twirlAngle') != 0 => moves(
-      share('twirlRadius', _twirlReach),
+      share('twirlRadius'),
       'twirlCenter',
       (center, _) => MovedAbout.twirl(
         center,
         degrees: lane('twirlAngle'),
-        radius: share('twirlRadius', _twirlReach),
+        radius: share('twirlRadius'),
       ),
     ),
     EffectKind.ripple when lane('rippleHeight') != 0 => moves(
-      share('rippleRadius', _rippleReach),
+      share('rippleRadius'),
       'rippleCenter',
       (center, _) => MovedAbout.ripple(
         center,
-        radius: share('rippleRadius', _rippleReach),
+        radius: share('rippleRadius'),
         width: lane('rippleWidth'),
         height: lane('rippleHeight'),
         phase: lane('ripplePhase'),

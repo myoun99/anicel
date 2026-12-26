@@ -23,7 +23,7 @@ use crate::kernels::effects::blur::told::Told;
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
 use crate::kernels::effects::change_tests::srgb_light;
 use crate::kernels::effects::{
-    GLOW_WORDS, MOVED_NAMED, MOVED_WORDS, WIPE_NAMED, band_words, matrix_words, moved_words, wipe_words,
+    GLOW_WORDS, MOVED_WORDS, WIPE_NAMED, band_words, matrix_words, moved_words, wipe_words,
 };
 use crate::testing::read_buffer;
 
@@ -139,7 +139,6 @@ pub(super) fn moved() -> Colour {
         let turn = 2.0 * (1.0 - out);
         words.extend([turn.cos(), turn.sin()].map(|times| ((0.4 + 0.6 * out) * times * 16_777_216.0) as i32));
     }
-    words.resize(MOVED_NAMED, 0);
     let words: Vec<u32> = words.into_iter().map(|word| word as u32).collect();
     Colour::Moved(moved_words(words.try_into().expect("a move's words")).expect("a move"))
 }

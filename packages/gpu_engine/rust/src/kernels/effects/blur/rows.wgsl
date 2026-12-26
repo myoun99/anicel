@@ -3,12 +3,8 @@
 // lays them —: each row of what it lays has the runs it is drawn in, and a
 // pixel of one is read as far along the picture's own line from the run's one
 // end to its other as it lies between them, between the four pixels it falls
-// between, premultiplied, the paper's edge held (🔬AE 2027, 2026-12-25, card
-// what-moves-the-pixels-joins-the-fx-list: under half of 255 where a run is
-// wide). A pixel a run covers a part of is that much there.
-//
-// ↩️After Effects does so at a run's left end and leaves its last pixel out
-// at the right: here both ends are alike.
+// between, premultiplied, the paper's edge held. A pixel a run covers a part
+// of is that much there.
 //
 // ⛔NO EFFECT IS DEFINED HERE — the app makes the words and the table from it
 // (`PictureByRows`), and `effects::rows_words` holds them to what the sums
