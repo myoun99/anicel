@@ -68,22 +68,14 @@ jobs:
       # no Mac had run them (관제 2026-12-25, card
       # a-mac-pens-lines-come-out-jagged). Here they take a Mac that runs
       # for every round anyway.
-      # ⏳They stop nothing till a run has shown them green: then
-      # `continue-on-error` and the step after them go. ⛔Not a part of
+      # ↩️They stopped nothing till a Mac had shown them green (run
+      # 51997970941, 2026-12-27). ⛔Not a part of
       # ./.github/actions/engine-tests: the three Apple builds take this
       # run's green for that step's answer, and this is none of it.
       - name: The pen's tests on AppKit
-        id: pen
-        continue-on-error: true
         timeout-minutes: 15
         working-directory: packages/gpu_engine/rust
         run: cargo test --locked --no-fail-fast -p pen
-      - name: What the pen's tests said
-        env:
-          SAID: ${{ steps.pen.outcome }}
-        run: |
-          if [ "$SAID" = success ]; then as=notice; else as=warning; fi
-          echo "::$as::the pen's tests on AppKit: $SAID"
 
       - name: Tests on the Apple-built engine
         uses: ./.github/actions/engine-tests
