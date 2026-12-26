@@ -103,7 +103,8 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
     this.danger = false,
     this.resets = false,
     this.semanticLabel,
-  }) : outlined = false,
+  }) : looksOff = false,
+       outlined = false,
        focus = null,
        _ofARail = true;
 
@@ -120,6 +121,7 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
     required this.isSelected,
     required this.danger,
     required this.resets,
+    required this.looksOff,
     required this.outlined,
     required IconButtonFocus this.focus,
   }) : name = null,
@@ -167,6 +169,9 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
   /// resets]) — lit in the accent while it can be pressed.
   final bool resets;
 
+  /// A dead button's ink on one that answers ([AppIconButton.looksOff]).
+  final bool looksOff;
+
   /// The box's edge is drawn ([AppIconButton.outlined]).
   final bool outlined;
 
@@ -209,6 +214,7 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
         danger: danger,
         fillsWhenOn: size.fillsWhenOn,
         litReset: resetWearsAccent(resets: resets, live: enabled),
+        looksOff: looksOff,
       ),
       focus: focus,
       shape: appIconButtonShape(

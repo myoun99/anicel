@@ -24,7 +24,8 @@ import 'cel_text_commands.dart';
 /// 작동」 — undo, not a key); and with a pen mid-stroke ↶ still undid.
 ///
 /// ⛔[canUndo] and [undo] read ONE function, as [ConfirmVerb]'s two do: a
-/// door that is lit always does something and a grey one never does.
+/// door that is lit always does something and a grey one never does — but
+/// for the few frames an edit waits to be known as one ([showsUndo]).
 class HistoryVerbs {
   HistoryVerbs({
     required this.selection,

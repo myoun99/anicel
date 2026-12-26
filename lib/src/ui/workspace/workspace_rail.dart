@@ -25,6 +25,7 @@ typedef _RailRoom = ({
 /// whether the active row wears its onion, and whether the active layer is
 /// soloed.
 typedef _RailAnswers = ({
+  bool canUndo,
   bool showsUndo,
   bool showsRedo,
   bool onionOn,
@@ -253,6 +254,7 @@ class _WorkspaceRail {
       slice: () {
         final layer = session.activeLayer;
         return (
+          canUndo: history?.canUndo ?? false,
           showsUndo: history?.showsUndo ?? false,
           showsRedo: history?.showsRedo ?? false,
           // Onion is PER LAYER (the per-layer model retired the master
@@ -278,15 +280,23 @@ class _WorkspaceRail {
           // inside the release, the verb counted the button's own contact
           // as a tool in flight and refused. The finger taps wait for the
           // same reason (`TouchShortcutLayer._handleUp`).
+          //
+          // 🚨A PRESS IS ANSWERED BY WHAT CAN BE UNDONE, THE LOOK BY WHAT IS
+          // KNOWN TO BE AN EDIT ([HistoryManager.showsUndo]). ↩️The look
+          // answered the press too: a file's first stroke, undone before the
+          // GPU had told what it changed, stayed — the press unsaid (card
+          // an-undo-pressed-between-two-quick-strokes-is-lost-while-a-frame-
+          // comes, 2026-12-27).
           RailButton(
             keyValue: 'undo-button',
             tooltip: editorActionLabel(EditorActionIds.undo),
             shortcuts: const [EditorActionIds.undo],
             icon: editorActionGlyph(EditorActionIds.undo)!,
             selected: false,
-            onPressed: history != null && answers.showsUndo
+            onPressed: history != null && answers.canUndo
                 ? () => scheduleMicrotask(history.undo)
                 : null,
+            looksOff: !answers.showsUndo,
           ),
           RailButton(
             keyValue: 'redo-button',

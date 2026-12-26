@@ -170,6 +170,55 @@ void main() {
       );
     });
 
+    for (final (glyph, icon) in [
+      ('an icon', const Icon(Icons.draw)),
+      ('a widget', const Icon(Icons.draw, semanticLabel: 'draw')),
+    ]) {
+      testWidgets('🚨one that LOOKS OFF wears a dead button\'s ink, under the '
+          'mouse too, and answers a press ($glyph)', (tester) async {
+        var pressed = 0;
+        Widget button({required bool looksOff}) => AppIconButton(
+          keyValue: 'off',
+          tooltip: 'Off',
+          icon: icon,
+          looksOff: looksOff,
+          onPressed: () => pressed += 1,
+        );
+        final face = find.byKey(const ValueKey('off'));
+        await pump(tester, button(looksOff: false));
+        final dim = schemeOf(tester, 'off').onSurface.withValues(alpha: 0.38);
+        expect(glyphColor(tester, 'off'), isNot(dim), reason: 'LIVENESS');
+
+        await pump(tester, button(looksOff: true));
+        expect(glyphColor(tester, 'off'), dim);
+        IconButtonInk ink({required bool looksOff}) => IconButtonInk.of(
+          tester.element(face),
+          isSelected: false,
+          danger: false,
+          fillsWhenOn: false,
+          looksOff: looksOff,
+        );
+        expect(ink(looksOff: true), ink(looksOff: true), reason: 'premise');
+        expect(
+          ink(looksOff: true),
+          isNot(ink(looksOff: false)),
+          reason: 'what a face is painted again for',
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: tester.getCenter(face));
+        addTearDown(mouse.removePointer);
+        await tester.pump();
+        expect(layerOf(tester, 'off'), isNull);
+
+        await tester.tap(face);
+        expect(pressed, 1);
+        await tester.pump(const Duration(seconds: 1));
+
+        await pump(tester, button(looksOff: false));
+        expect(glyphColor(tester, 'off'), isNot(dim), reason: 'and lit again');
+      });
+    }
+
     testWidgets('a TEXT glyph takes the same colour as an icon would', (
       tester,
     ) async {
