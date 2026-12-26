@@ -223,6 +223,10 @@ case " $* " in
   *" --no-pub "*) ;;
   " analyze "*|" test "*) echo "could download: flutter $*" >> "$LANE_TEST_LOG.downloads" ;;
 esac
+# LANE_TEST_MADE makes a test leave behind what flutter leaves of a run that
+# was cut, and says where.
+[ -n "${LANE_TEST_MADE:-}" ] && [ "$1" = test ] && {
+  mkdir -p "$TMP/flutter_tools.x"; echo "$TMP|$TEMP|$TMPDIR" >> "$LANE_TEST_LOG.made"; }
 # LANE_TEST_SLOW makes analyze take that many seconds, whatever else it does.
 [ -n "${LANE_TEST_SLOW:-}" ] && [ "$1" = analyze ] && sleep "$LANE_TEST_SLOW"
 case "${LANE_TEST_FLUTTER:-ok}" in
@@ -757,6 +761,21 @@ quiet "$E/home" open tq; commit "$HW/lane-tq" tq.txt "tq"
 O=$(LANE_TEST_FLUTTER=red_quiet out "$E/home" land tq)
 has "an architecture run red with every test passed refuses the land" "$O" "the architecture gate is red"
 has "and says the code it ended with — the one witness of such a run" "$O" "lane: the gates ended analyze=0 · architecture=79"
+
+say "S2 WHAT THE GATES MAKE GOES WITH THEM: their tests make it in the gates' own folder, and what a land that was cut left goes at the next"
+mkdir -p "$E/temp"; sleep 0 & GONE=$!; wait "$GONE"
+mkdir -p "$E/temp/lane-gates-$GONE/made/flutter_tools.x" "$E/temp/lane-gates-$$/made" "$E/temp/flutter_tools.y"
+quiet "$E/home" open tm; commit "$HW/lane-tm" tm.txt "tm"
+rm -f "$LANE_TEST_LOG.made"
+O=$(TMPDIR="$E/temp" LANE_TEST_MADE=1 out "$E/home" land tm)
+has "it lands" "$O" "merged work/tm"
+MADE="$(cat "$LANE_TEST_LOG.made" 2>/dev/null)"
+check "every name of the temp folder is one of the gates' own" \
+  "$(echo "$MADE" | sed "s#$E/temp/lane-gates-[0-9]*/made#own#g")" "own|own|own"
+check "and it is gone with them" "$([ -n "$MADE" ] && [ ! -e "$(dirname "${MADE%%|*}")" ] && echo gone)" gone
+check "what a land that is gone left is gone" "$([ -e "$E/temp/lane-gates-$GONE" ] && echo there || echo gone)" gone
+check "one whose land lives stays" "$([ -d "$E/temp/lane-gates-$$/made" ] && echo there || echo gone)" there
+check "and so does what is no gates' folder" "$([ -d "$E/temp/flutter_tools.y" ] && echo there || echo gone)" there
 
 say "T REFUSAL 8: a lane pays for the crate IT changed — and a stamp made elsewhere does not answer for this machine's GPU"
 cargo_runs() { grep -c "$1 cargo test" "$LANE_TEST_LOG"; }
