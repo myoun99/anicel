@@ -34,6 +34,7 @@ We heard that the line trails the pen a little, and made a new way for it to rea
 We heard that it was a bother that the buttons under a selection showed only with the "Select" tool, and made them stay for as long as something is selected.
 
 - **The buttons under a selection stay with every tool** — They used to show only with the "Select" tool. Now they stay when you change to the brush or the eraser, so you can deselect or invert the selection without changing tools again. With the "Transform" tool, its own buttons take their place.
+  ![After changing to the brush](selection-pill.png)
 
 ## New
 
@@ -74,6 +75,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **Select a range on the conte panel's "ACTION" row** — Delete, copy or cut the words of several cells at once, and paste them on others. Drag the words you selected to swap them with those of other cells. The cells' pictures and lengths stay as they are.
 - **Drawings of rows that are off are listed too** — In the export window's "Cels · Timesheet" tab, a row that was off showed its drawings only once you had turned it on. They are now there from the start, turned off, so you can see what a row holds before turning it on, or turn on a single drawing.
 - **Drag a panel by its button** — You used to have to catch the thin band above the button. Now drag a button on a side strip, or a panel's tab, just as it is. Let go inside the button and it is pressed, as before.
+- **Groups of buttons stand apart** — Only thin lines used to part the buttons on the left, right and top strips. Now each group sits on a pill-shaped ground of its own.
 - **Buttons that are on stand out** — Only the icon's color used to change. On the left, right and top strips, a button that is on is now a circle filled with the accent color.
 - **Bars with only a few values are simpler** — Bars with few values to choose from, such as "Expand" and "Gap Close" of "Fill", no longer have the ＋ － buttons and the pencil. Drag the bar or turn the mouse wheel.
 - **The New Layer button asks which kind** — Pressing it used to make an animation layer at once, and the other kinds were behind the arrow beside it. It now opens a list of the layers you can add, and the arrow is gone. The shortcut still makes one at once.
@@ -82,10 +84,13 @@ We heard that it was a bother that the buttons under a selection showed only wit
   ![The left end of the timeline](playback-buttons.png)
 - **Scribble writes only in the box you are typing in (iPad)** — It used to look for handwriting each time Apple Pencil touched the canvas or a button too. Now tap a box to open it, then write in it by hand.
 - **Saving very large drawings takes far less memory** — With a very large drawing, such as one filled beyond the edges of the paper, saving the project used to take several times the drawing's own size in extra memory. On a tablet with little memory, the app could close at that moment. Opening such a project takes a little less memory too.
+- **Closing asks with three buttons: "Save", "Don't save" and "Cancel"** — "Save as" used to stand among them, and it was not clear at a glance which button closed without saving.
+- **Bringing in a PSD with many layers takes half the memory or less** — When a PSD was opened out into layers, every layer used to be unpacked at once. Now they are unpacked one at a time. Exporting a PSD takes less memory too.
 
 ## Fixed
 
 - A drawing you move or copy while a save is running is no longer lost. If that save was writing the whole file anew, the drawing could be lost, and no save after it went through.
+- When a project's file has gone missing and saving on the way out fails, the window stays open. It used to close even though nothing had been saved.
 - In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could as a save began, and a little after one, while the sync app was reading the project file.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
 - When autosave is due in a project you have never saved, "Never saved" now appears at the bottom of the canvas instead of a window. Tap it to choose where to save. The window used to come up while you were drawing, and the next stroke was not drawn.

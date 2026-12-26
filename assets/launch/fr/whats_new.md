@@ -34,6 +34,7 @@ On nous a dit que le trait suivait le stylet avec un léger retard : nous lui av
 On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu'avec l'outil « Sélection » : ils restent maintenant tant que quelque chose est sélectionné.
 
 - **Les boutons sous une sélection restent avec tous les outils** — Ils n'apparaissaient qu'avec l'outil « Sélection ». Ils restent maintenant quand vous passez au pinceau ou à la gomme : vous pouvez désélectionner ou inverser la sélection sans rechanger d'outil. Avec l'outil « Transformation », ses propres boutons prennent leur place.
+  ![Après être passé au pinceau](selection-pill.png)
 
 ## Nouveau
 
@@ -74,6 +75,7 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - **Sélectionnez une plage sur la ligne « ACTION » du panneau Conte** — Supprimez, copiez ou coupez d'un coup les textes de plusieurs cases, et collez-les sur d'autres. Faites glisser les textes sélectionnés pour les échanger avec ceux d'autres cases. Les dessins et la durée des cases ne changent pas.
 - **Les dessins des lignes désactivées figurent aussi dans la liste** — Dans l'onglet « Cellulos · Feuille de temps » de la fenêtre d'export, il fallait activer une ligne pour voir ses dessins. Ils sont maintenant là dès le départ, désactivés : vous voyez ce que contient une ligne avant de l'activer, et vous pouvez n'activer qu'un seul dessin.
 - **Déplacez un panneau par son bouton** — Il fallait saisir la fine bande au-dessus du bouton. Faites maintenant glisser directement un bouton d'une bande latérale ou l'onglet d'un panneau. Si vous relâchez à l'intérieur du bouton, il est pressé, comme avant.
+- **Les groupes de boutons se détachent nettement** — Seuls de fins traits séparaient les boutons dans les bandes de gauche et de droite et le bandeau du haut. Chaque groupe repose maintenant sur son propre fond en forme de pilule.
 - **Les boutons activés se voient d'un coup d'œil** — Seule la couleur de l'icône changeait. Dans les bandes de gauche et de droite et le bandeau du haut, un bouton activé est maintenant un cercle rempli de la couleur d'accentuation.
 - **Les barres à quelques valeurs sont plus simples** — Les barres qui n'offrent que peu de valeurs, comme « Déplier » et « Colmatage » du « Remplissage », n'ont plus les boutons ＋ － ni le crayon. Faites glisser la barre ou tournez la molette de la souris.
 - **Le bouton Nouveau calque demande le type** — Il créait aussitôt un calque d'animation, et les autres types se trouvaient derrière la flèche à côté. Il ouvre maintenant la liste des calques à ajouter, et la flèche a disparu. Le raccourci en crée toujours un aussitôt.
@@ -82,10 +84,13 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
   ![Le bord gauche de la timeline](playback-buttons.png)
 - **Griffonner n'écrit que dans le champ en cours de saisie (iPad)** — Une écriture manuscrite était recherchée à chaque contact de l'Apple Pencil, même sur le canevas et les boutons. Maintenant, touchez un champ pour l'ouvrir, puis écrivez-y à la main.
 - **Enregistrer de très grands dessins demande bien moins de mémoire** — Avec un très grand dessin, par exemple rempli au-delà des bords du papier, l'enregistrement prenait en plus plusieurs fois la taille du dessin en mémoire. Sur une tablette qui en a peu, l'application pouvait se fermer à ce moment-là. L'ouverture d'un tel projet demande aussi un peu moins de mémoire.
+- **À la fermeture, trois boutons : « Enregistrer », « Ne pas enregistrer » et « Annuler »** — « Enregistrer sous » s'y trouvait aussi, et on ne voyait pas d'emblée quel bouton fermait sans enregistrer.
+- **Importer un PSD aux nombreux calques demande moitié moins de mémoire, voire moins** — Quand un PSD était importé calque par calque, tous les calques étaient décompressés d'un coup. Ils le sont maintenant un par un. L'export en PSD consomme aussi moins de mémoire.
 
 ## Corrections
 
 - Un dessin déplacé ou copié pendant un enregistrement n'est plus perdu. Si le fichier entier était en train d'être réécrit, le dessin pouvait être perdu et plus aucun enregistrement n'aboutissait.
+- Quand le fichier d'un projet a disparu et que l'enregistrement échoue à la fermeture, la fenêtre reste ouverte. Elle se fermait alors que rien n'avait été enregistré.
 - L'écran ne se fige plus avec un projet placé dans un dossier synchronisé. Il pouvait se figer deux à cinq secondes quand vous dessiniez ou feuilletiez les images, au début d'un enregistrement ou un peu après, pendant que l'application de synchronisation lisait le fichier du projet.
 - Changer un réglage, un pinceau ou un panneau n'attend plus le disque. Avec un disque lent, l'écran pouvait se figer un instant.
 - Quand vient le moment de la sauvegarde auto dans un projet jamais enregistré, « Jamais enregistré » s'affiche au bas du canevas au lieu d'une fenêtre. Touchez-le pour choisir où enregistrer. La fenêtre s'ouvrait pendant que vous dessiniez, et le trait suivant ne se traçait pas.
