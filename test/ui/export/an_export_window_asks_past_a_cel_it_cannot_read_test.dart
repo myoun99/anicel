@@ -444,7 +444,7 @@ void main() {
 
   // The conte's panels are cut from the frame's one picture
   // (`PanelPictures`), each written as a file writes its cels
-  // (`celsAsWritten`).
+  // (`celsAsWritten`, `CelLooks.forAFile`).
   for (final format in ['png', 'psd', 'pdf']) {
     testWidgets('🚨the conte tab\'s $format, a cel that would not read: the '
         'window asks, 「뺀 채로 내보내기」 writes the book without it, and '

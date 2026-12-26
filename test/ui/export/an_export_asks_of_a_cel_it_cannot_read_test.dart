@@ -20,6 +20,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/cel_looks.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
@@ -203,11 +204,15 @@ void main() {
       expect(noted.has(cel), isTrue, reason: '⛔premise');
     }
 
-    /// The red of the first pixel of [s]'s frame as a page prints it.
-    Future<int> redPrinted(EditorSessionManager s) async {
+    /// The red of the first pixel of [s]'s frame as a page prints it — or
+    /// as a panel shows it [onScreen].
+    Future<int> redPrinted(
+      EditorSessionManager s, {
+      bool onScreen = false,
+    }) async {
       final image = await PanelPictures(
         session: s,
-        leavingOut: const {},
+        leavingOut: onScreen ? null : const {},
       ).render(s.requireActiveCut, 0, width: tileSide);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
       image.dispose();
@@ -269,6 +274,58 @@ void main() {
         );
 
         expect(await redPrinted(s), 200);
+      });
+    });
+
+    testWidgets('a page\'s panel leaves the canvas no picture of its own, and '
+        'a panel on screen goes on without the cel', (tester) async {
+      await tester.runAsync(() async {
+        final s = session();
+        addTearDown(s.dispose);
+        keep(s, CelKeptIn.runsRoom);
+        aScreenKeepsNoting(s, celOf(s, over));
+        final cut = s.requireActiveCut;
+        final pictures = s.playbackRig.framePictures;
+        final nodes = s.editingCanvas
+            .stackAt(cut: cut, frameIndex: 0, drawingLayerId: null)
+            .nodes;
+
+        expect(await redPrinted(s), 200);
+        expect(
+          pictures.store.holds(pictures.keyOfStack(nodes, panelFrame(cut, 0))),
+          isFalse,
+          reason: 'one with the cel is not the canvas\'s, which is without',
+        );
+        expect(await redPrinted(s, onScreen: true), 40);
+      });
+    });
+
+    testWidgets('it is read off this thread for a file, ahead of the drawing '
+        'as every cel is, and not for a screen', (tester) async {
+      await tester.runAsync(() async {
+        final s = session();
+        addTearDown(s.dispose);
+        keep(s, CelKeptIn.runsRoom);
+        final cel = celOf(s, over);
+        aScreenKeepsNoting(s, cel);
+        final cut = s.requireActiveCut;
+        final shown = panelFrame(cut, 0);
+        final nodes = s.editingCanvas
+            .stackAt(cut: cut, frameIndex: 0, drawingLayerId: null)
+            .nodes;
+        for (final forAFile in [true, false]) {
+          final looks = CelLooks(
+            s.renderCaches.brushFrameStore,
+            forAFile: forAFile,
+          );
+          addTearDown(looks.letGo);
+          await s.playbackRig.framePictures.readInStack(
+            nodes,
+            shown,
+            looks: looks,
+          );
+          expect(looks.holds(cel, canvasSize: cut.canvasSize), forAFile);
+        }
       });
     });
   });

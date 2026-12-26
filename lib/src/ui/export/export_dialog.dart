@@ -1527,7 +1527,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// None is read for a render whose [layers] draw no ink — a Photoshop
   /// document's other rows (I-117).
   ///
-  /// 🚨READ AS A FILE READS ITS CELS (`celsAsWritten`'s law): ink whose
+  /// 🚨READ AS A FILE READS ITS CELS (`CelLooks.forAFile`): ink whose
   /// bytes would not read this moment stops the render with why
   /// (`CelUnreadableNow`) — the run asks of it
   /// (an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1) — and

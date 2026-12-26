@@ -392,7 +392,7 @@ void main() {
   // a-read ③ (공통 12-18) · -Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 ·
   // 버튼 둘(취소 · 다시 읽기)」). ↩️It threw past the window, to no one.
   // A cel a screen noted it could not read is read again by a bake, as by
-  // a file (`celsAsWritten`): the frame's world skipped it, and the bake
+  // a file (`CelLooks.forAFile`): the frame's world skipped it, and the bake
   // laid an empty cel.
   for (final noted in [false, true]) {
     final by = noted ? ', noted by a screen,' : '';
