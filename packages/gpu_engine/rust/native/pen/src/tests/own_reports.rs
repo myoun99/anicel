@@ -714,11 +714,13 @@ struct Pc {
     /// to hear a report.
     slower: i64,
     late: i64,
-    /// Which report, and which word, is not heard: each one of so many.
+    /// Which report, and which word, is not heard: each one of so many — and
+    /// from which report to which the driver says nothing.
     unheard: (usize, usize),
+    unsaid: (usize, usize),
 }
 
-const QUIETLY: Pc = Pc { times: &QUIET, slower: 1, late: 0, unheard: (usize::MAX, usize::MAX) };
+const QUIETLY: Pc = Pc { times: &QUIET, slower: 1, late: 0, unheard: (usize::MAX, usize::MAX), unsaid: (0, 0) };
 const BUSILY: Pc = Pc { times: &BUSY, ..QUIETLY };
 
 impl Played {
@@ -750,7 +752,8 @@ impl Played {
                 }
                 continue;
             }
-            if let Some(word) = self.driver.word(&self.hands, nth).filter(|_| nth % pc.unheard.1 != 1) {
+            let is_said = nth % pc.unheard.1 != 1 && !(pc.unsaid.0..pc.unsaid.1).contains(&nth);
+            if let Some(word) = self.driver.word(&self.hands, nth).filter(|_| is_said) {
                 messages.push(self.says(&[Said { micros: at - STAMPED, ..word }]));
             }
             if let Some(heard) = self.way.to_learn() {
@@ -791,6 +794,25 @@ fn a_form_is_found_on_a_pc_busier_than_that() {
         let mut played = Played::new(CINTIQ);
         played.heard_by(Pc { slower, late, ..BUSILY }, &draws(6, 200));
         assert_eq!(played.way.counts.found, 1, "{:?}", played.way.counts);
+    }
+}
+
+// 🔬In 유저's own record a driver says nothing of a pen that comes back for
+// its first few reports, and now and then one goes unheard: the words fall
+// further and further behind their reports' numbers. ⛔Set beside them over a
+// rest as if none had, no form was found in three of twenty-four ways the
+// evening's PC may have heard it.
+#[test]
+fn a_form_is_found_by_strokes_whose_first_reports_have_no_words() {
+    for (unsaid, pc) in [(7, QUIETLY), (11, BUSILY), (5, Pc { slower: 2, late: 1_000, ..BUSILY })] {
+        let mut played = Played::new(CINTIQ);
+        for nth in 0..9 {
+            played.clock = played.clock.max(played.nth as i64 * EVERY) + 100_000;
+            let hands = &draws(1, 60 + 13 * nth)[..100 + 13 * nth];
+            let from = played.nth;
+            played.heard_by(Pc { unheard: (97, usize::MAX), unsaid: (from, from + unsaid), ..pc }, hands);
+        }
+        assert_eq!(played.way.counts.found, 1, "{unsaid} unsaid: {:?}", played.way.counts);
     }
 }
 
@@ -955,6 +977,23 @@ fn a_word_a_little_off_moves_no_line() {
     assert!(off < ROUNDED, "{off}");
 }
 
+// ⛔Nor do words far from where they were foretold undo a form, a driver's now
+// and then: so many one after another do.
+#[test]
+fn words_far_out_now_and_then_undo_nothing_however_many() {
+    let mut played = Played::taught();
+    let from = played.nth;
+    played.hands.extend(draws(1, 400));
+    for nth in from..played.hands.len() {
+        played.report();
+        let mut said = played.driver.word(&played.hands, nth).expect("a word");
+        said.at.0 += if nth % 15 == 0 { 5.0 } else { 0.0 };
+        played.says(&[said]);
+    }
+    let counts = played.way.counts;
+    assert_eq!((counts.by_reports, counts.went_over, counts.lost), (1, 0, 0), "{counts:?}");
+}
+
 /// `hands` as a slow hand goes, a tenth as far.
 fn slowly(mut hands: Vec<Hand>) -> Vec<Hand> {
     for hand in &mut hands {
@@ -982,22 +1021,23 @@ impl Played {
 }
 
 // Now and then a word or a report is not heard: the next is another's from
-// there, and a slow hand shows it by a pixel each — ⛔which is not to add up.
+// there, and a slow hand shows it by a pixel each — ⛔which is not to add up,
+// nor to lay the tablet by the pixel meanwhile. ↩️Which it was held on to till
+// another was much the nearer: 🔬here 7.6 px at the furthest, and beside 유저's
+// own evening three times in eight 0.8 px of twenty points one, 0.2 now.
 #[test]
-fn words_and_reports_that_go_unheard_add_up_to_nothing() {
-    for unheard in [(usize::MAX, 41), (97, usize::MAX), (149, 151)] {
-        let mut played = Played::new(CINTIQ);
-        played.heard_by(QUIETLY, &draws(5, 200));
-        let hands = slowly(draws(2, 700));
-        let places: Vec<_> = hands.iter().map(|&hand| CINTIQ.at_once(hand)).collect();
-        let went = |two: &[(f64, f64)]| (two[1].0 - two[0].0).hypot(two[1].1 - two[0].1);
-        let furthest = places.windows(2).map(went).fold(0.0, f64::max);
-        let strokes = Played::strokes(&played.heard_by(Pc { unheard, ..BUSILY }, &hands));
-        assert_eq!(strokes.len(), 2);
-        for stroke in &strokes {
-            let (reports, off) = played.off(stroke);
-            assert!(reports > 500, "{reports} of 700, {:?}", played.way.counts);
-            assert!(off < 1.5 * furthest, "{off} of {furthest} a report, seven or more unheard");
+fn words_and_reports_that_go_unheard_put_no_point_out() {
+    for pc in [QUIETLY, BUSILY] {
+        for unheard in [(usize::MAX, 41), (97, usize::MAX), (149, 151)] {
+            let mut played = Played::taught();
+            played.clock = played.nth as i64 * EVERY;
+            let messages = played.heard_by(Pc { unheard, ..pc }, &slowly(draws(3, 700)));
+            for stroke in Played::strokes(&messages) {
+                let (reports, off) = played.off(&stroke);
+                assert!(reports > 600, "{reports} of 700, {:?}", played.way.counts);
+                assert!(off < 0.5, "{off} px off, {unheard:?} unheard");
+            }
+            assert_eq!((played.way.counts.by_reports, played.way.counts.lost), (3, 0));
         }
     }
 }

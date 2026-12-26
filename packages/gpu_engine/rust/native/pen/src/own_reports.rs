@@ -617,20 +617,17 @@ impl Order {
         }
     }
 
-    /// Lays the tablet by the word set last, beside the report it is of: the
-    /// one the others' order has it of, until `least` is by much the nearer —
-    /// a word or a report went unheard.
+    /// Lays the tablet by the word set last, beside the report `least` has it
+    /// of: another than the last's where a word or a report went unheard.
     fn lay(&mut self, least: &Beside) {
         let Some((ahead, laid)) = &mut self.told else { return };
-        let had = self.besides.iter().find(|beside| beside.ahead == *ahead);
-        let is = had.filter(|had| had.whole() < least.whole() + FURTHER).unwrap_or(least);
-        *ahead = is.ahead;
+        *ahead = least.ahead;
         // Nor is it laid by a word that may be the next report's as well.
         let nearest = self.besides.iter().map(|beside| beside.now).fold(f64::MAX, f64::min);
-        if is.now > nearest + NEARER {
+        if least.now > nearest + NEARER {
             return;
         }
-        let (Some(&nought), Some(stands)) = (is.laid.0.back(), laid.at()) else { return };
+        let (Some(&nought), Some(stands)) = (least.laid.0.back(), laid.at()) else { return };
         let strays = apart(nought, stands) >= ASTRAY * ASTRAY;
         if !strays {
             laid.by(nought);
@@ -808,7 +805,6 @@ impl Way {
         self.counts.missing = found.as_ref().err().copied();
         if let Ok(form) = found {
             self.form = Some(form);
-            self.order = Order::default();
             self.in_vain = 0;
             self.counts.found += 1;
         }
@@ -852,10 +848,11 @@ impl Way {
         self.sets();
     }
 
-    /// Sets the words beside their reports, as many as have come.
+    /// Sets the words beside their reports, as many as have come — from the
+    /// first there is, once a form is found: it is of them that it was, and
+    /// they tell which is whose before the next stroke.
     fn sets(&mut self) {
         if self.form.is_none() {
-            self.unset = self.next_word();
             return;
         }
         self.unset = self.unset.max(self.first_word);
