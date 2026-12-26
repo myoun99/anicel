@@ -355,7 +355,9 @@ fn a_law_told_by_words_it_cannot_run_is_refused() {
     let mut falls = textured([0, 0, 1]);
     falls[7 + 9] = 0;
     assert!(Told::named(2, &falls).is_none(), "a light that falls");
-    assert!(Told::named(3, &[]).is_none() && last_error().contains("no law 3"));
+    assert!(Told::named(3, &[&paper[..], &[1, 0]].concat()).is_some());
+    assert!(Told::named(3, &[&paper[..], &[0, 0]].concat()).is_none() && last_error().contains("a compound blur"));
+    assert!(Told::named(4, &[]).is_none() && last_error().contains("no law 4"));
 }
 
 /// An op whose row no plan named, or laid over fewer tiles than it runs over,

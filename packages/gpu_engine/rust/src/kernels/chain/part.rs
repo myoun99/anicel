@@ -91,7 +91,11 @@ impl<'a> Chained<'a> {
     pub(crate) fn holds(&self) -> u64 {
         let ops = live(&self.ops);
         // ⚠️Not among what its tiles take: it does not grow with them.
-        let blocks = ops.iter().map(|op| if let Op::Median(median) = op { median.holds(self.rect) } else { 0 });
+        let blocks = ops.iter().map(|op| match op {
+            Op::Median(median) => median.holds(self.rect),
+            Op::Told { told, .. } => told.holds(self.rect),
+            _ => 0,
+        });
         self.rect.tiles() * at_once(ops) + blocks.max().unwrap_or(0)
     }
 }

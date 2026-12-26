@@ -1,13 +1,14 @@
 //! A chain's laws that the picture of another row of the cut tells: what a
 //! pixel is by the row's pixel that lies there — where it is read from, how
-//! much of it is left, or how it is lit. No blur, but kept with them as a
-//! colour is (colour.rs), whose pass runs these too.
+//! much of it is left, how it is lit, or how far it is blurred. All but the
+//! last are no blur, but kept with them as a colour is (colour.rs), whose
+//! pass runs these too; the last is passes of its own (compound.rs).
 //!
 //! A law more is its kernel's file, a variant of [`Told`], how the app names
 //! it ([`Told::named`]) and what of its file it runs ([`KERNELS`]).
 
 use super::colour::{Makes, ROUND_WGSL, kernel, put_by};
-
+use super::compound::{self, COMPOUND_WORDS, CompoundPass};
 use super::{Hands, TileRect};
 use crate::device::Engine;
 use crate::fail;
@@ -40,7 +41,8 @@ pub(crate) enum Told {
     /// Lit as a surface as high as the row is bright (textured.wgsl): fx
     /// Texturize.
     Textured(Lit<TEXTURED_WORDS>),
-
+    /// Blurred as far as the row is bright (compound.wgsl): fx Compound Blur.
+    Blurred([u32; COMPOUND_WORDS]),
 }
 
 impl Told {
@@ -53,7 +55,7 @@ impl Told {
             0 => ("a displacement", read(words, displaced)),
             1 => ("a row's matte", read(words, matted)),
             2 => ("a texture", read(words, textured)),
-
+            3 => ("a compound blur", read(words, |words| compound::may_run(&words).then_some(Self::Blurred(words)))),
             _ => return fail(format!("no law {law} a row tells")),
         };
         told.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -74,15 +76,15 @@ impl Told {
             Self::Matted(_) => put,
             // The row's, all round a pixel.
             Self::Textured(_) => [put[0] - 1, put[1] - 1, put[2] + 1, put[3] + 1],
+            Self::Blurred(words) => compound::reads(words, put),
         }
     }
 
-    /// Its place among the [`KERNELS`], its words and its table.
-    fn runs(&self) -> (usize, &[u32], Option<&[u32]>) {
+    /// The tiles whose bytes its passes hold between them over `rect`.
+    pub(crate) fn holds(&self, rect: TileRect) -> u64 {
         match self {
-            Self::Displaced(words) => (0, words, None),
-            Self::Matted(words) => (1, words, None),
-            Self::Textured(of) => (2, &of.words, Some(&of.table[..])),
+            Self::Blurred(words) => compound::holds(words, rect),
+            Self::Displaced(_) | Self::Matted(_) | Self::Textured(_) => 0,
         }
     }
 }
@@ -122,8 +124,8 @@ fn textured(named: [u32; TEXTURED_NAMED]) -> Option<Told> {
     (near && steep <= HIGHEST).then_some(Told::Textured(lit))
 }
 
-/// Every law's kernel, as [`Told::runs`] numbers them, all that read the row
-/// ([`READS_WGSL`]) past what they name.
+/// The kernel of every law that is one pass, as [`ToldPass::run`] numbers
+/// them, all that read the row ([`ROW_TOLD_BY`]) past what they name.
 const KERNELS: [(&[&str], Makes); 3] = [
     (&[ROW_ALONE, WIDE_WGSL, ROUND_WGSL, include_str!("displaced.wgsl")], Makes::Laid("displaced_at(at)")),
     (&[ROW_ALONE, include_str!("matted.wgsl")], Makes::Laid("matted_at(at)")),
@@ -131,20 +133,22 @@ const KERNELS: [(&[&str], Makes); 3] = [
 ];
 
 /// What they read the row by.
-const READS_WGSL: [&str; 4] = [LUMA_WGSL, HEXCONE_WGSL, CHANNEL_WGSL, include_str!("told.wgsl")];
+pub(super) const ROW_TOLD_BY: [&str; 4] = [LUMA_WGSL, HEXCONE_WGSL, CHANNEL_WGSL, include_str!("told.wgsl")];
 /// Where the row lies: as a table does, where a law has none, and past it.
 const ROW_ALONE: &str = "fn told_word(at: u32) -> u32 { return table_word(at); }";
 const ROW_PAST_A_TABLE: &str = "
 @group(0) @binding(5) var<storage, read> told_row: array<u32>;
 fn told_word(at: u32) -> u32 { return told_row[at]; }";
 
-pub(crate) struct ToldPass(Vec<wgpu::ComputePipeline>);
+pub(crate) struct ToldPass {
+    laws: Vec<wgpu::ComputePipeline>,
+    compound: CompoundPass,
+}
 
 impl ToldPass {
     pub(crate) fn new(engine: &Engine) -> Self {
-        Self(engine.side_by_side(KERNELS.map(|(sources, makes)| {
-            move || kernel(engine, &[&READS_WGSL, sources].concat(), &makes)
-        })))
+        let laws = KERNELS.map(|(sources, makes)| move || kernel(engine, &[&ROW_TOLD_BY, sources].concat(), &makes));
+        Self { laws: engine.side_by_side(laws), compound: CompoundPass::new(engine) }
     }
 
     /// `told` over what is handed in over `rect` (`hands[0]`), by the tiles
@@ -160,9 +164,14 @@ impl ToldPass {
         if row.size() < Hands::Tiles.bytes(rect) {
             return fail(format!("the row that tells it holds less than {rect:?}"));
         }
-        let (kernel, words, table) = told.runs();
+        let (kernel, words, table): (_, &[u32], _) = match told {
+            Told::Displaced(words) => (0, words, None),
+            Told::Matted(words) => (1, words, None),
+            Told::Textured(of) => (2, &of.words, Some(&of.table[..])),
+            Told::Blurred(words) => return self.compound.run(engine, (tiles, rect, hands), words, row),
+        };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
         let more: Vec<_> = table.iter().chain([row]).collect();
-        put_by(engine, &self.0[kernel], (tiles, rect, hands), (words, &more), super::LAW_READS)
+        put_by(engine, &self.laws[kernel], (tiles, rect, hands), (words, &more), super::LAW_READS)
     }
 }

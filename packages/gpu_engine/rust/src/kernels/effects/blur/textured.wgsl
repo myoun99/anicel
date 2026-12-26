@@ -32,8 +32,7 @@ fn textured_high(there: vec2<i32>) -> i32 {
   let paper = vec4<i32>(colour_words[0]);
   let first = vec2<i32>(held.grid_x0, held.grid_y0);
   let past = first + vec2<i32>(vec2<u32>(held.grid_columns, held.grid_rows) * TILE_SIDE);
-  let pixel = told_pixel(clamp(there, max(paper.xy, first), min(paper.zw, past) - 1));
-  return i32(blend_mul(luma(pixel.xyz), pixel.w));
+  return i32(told_bright(clamp(there, max(paper.xy, first), min(paper.zw, past) - 1)));
 }
 
 fn textured_slope(higher: i32) -> i32 {

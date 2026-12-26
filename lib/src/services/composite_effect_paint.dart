@@ -514,7 +514,8 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.displacementMap ||
     EffectKind.gradientWipe ||
     EffectKind.setMatte ||
-    EffectKind.texturize => _toldPart(effect, paper),
+    EffectKind.texturize ||
+    EffectKind.compoundBlur => _toldPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.radialShadow => _radialShadowPart(effect, paper),
     EffectKind.bevelAlpha => _bevelPart(effect),
@@ -1353,8 +1354,12 @@ _PaintPart _toldPart(ResolvedLayerEffect effect, ui.Rect? paper) {
   if (paper == null) {
     return const _ToldPart(null);
   }
+  final law = _toldLaw(effect, paperOnWholePixels(paper));
+  return law.changesNothing ? const _NoPart() : _ToldPart(law);
+}
+
+ToldByARow _toldLaw(ResolvedLayerEffect effect, ui.Rect paper) {
   final lane = effect.parameter;
-  final whole = paperOnWholePixels(paper);
   switch (effect.kind) {
     case EffectKind.displacementMap:
       Displaced way(String by, String most) {
@@ -1366,40 +1371,41 @@ _PaintPart _toldPart(ResolvedLayerEffect effect, ui.Rect? paper) {
             ? (by: those[at], most: lane(most))
             : (by: ChannelSource.fullOff, most: 0);
       }
-      final law = DisplacedByARow(
-        whole,
+      return DisplacedByARow(
+        paper,
         across: way('displacedAcrossBy', 'mostAcross'),
         down: way('displacedDownBy', 'mostDown'),
         wraps: effect.flag('wrapPixelsAround'),
       );
-      return law.staysPut ? const _NoPart() : _ToldPart(law);
     case EffectKind.gradientWipe:
-      return _ToldPart(
-        MattedByARow.wipe(
-          whole,
-          completion: lane('wipeCompletion') / 100,
-          softness: lane('wipeSoftness') / 100,
-          inverted: effect.flag('invertGradient'),
-        ),
+      return MattedByARow.wipe(
+        paper,
+        completion: lane('wipeCompletion') / 100,
+        softness: lane('wipeSoftness') / 100,
+        inverted: effect.flag('invertGradient'),
       );
     case EffectKind.texturize:
-      return _ToldPart(
-        TexturedByARow(
-          whole,
-          light: lane('lightDirection'),
-          contrast: lane('textureContrast'),
-        ),
+      return TexturedByARow(
+        paper,
+        light: lane('lightDirection'),
+        contrast: lane('textureContrast'),
+      );
+    case EffectKind.compoundBlur:
+      final widest = GaussianBlur.soft(lane('maximumBlur'));
+      return BlurredByARow(
+        paper,
+        sigma: widest.sigmaX,
+        reach: widest.reachX,
+        inverted: effect.flag('invertBlur'),
       );
     case _:
       const all = [ChannelSource.fullOn, ChannelSource.fullOff];
-      return _ToldPart(
-        MattedByARow.matte(
-          whole,
-          by: [..._toldNumbers, ...all][lane('mattedBy').round()],
-          premultiplied: effect.flag('premultiplyMatte'),
-          inverted: effect.flag('invertMatte'),
-          cuts: effect.flag('matteCutsTheOriginal'),
-        ),
+      return MattedByARow.matte(
+        paper,
+        by: [..._toldNumbers, ...all][lane('mattedBy').round()],
+        premultiplied: effect.flag('premultiplyMatte'),
+        inverted: effect.flag('invertMatte'),
+        cuts: effect.flag('matteCutsTheOriginal'),
       );
   }
 }

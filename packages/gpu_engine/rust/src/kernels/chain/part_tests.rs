@@ -299,14 +299,16 @@ fn a_part_puts_what_the_whole_does_where_it_is_asked() {
 
 /// Each pixel read from as far off as a red and a green say, 40.5 pixels
 /// across and 9 down at the most, and past the paper by `past`; as opaque as
-/// a brightness is, or cut to that; and lit from the lower left.
-fn told(past: u32) -> [Told; 3] {
+/// a brightness is, or cut to that; lit from the lower left; and blurred by a
+/// Gaussian of two pixels at the most.
+fn told(past: u32) -> [Told; 4] {
     let [left, top, right, bottom] = PAPER.map(|side| side as u32);
     let displaced = [left, top, right, bottom, 1, 40 * 65537 + 32640, 2, (-9 * 65537i32) as u32, past];
     let matted = [left, top, right, bottom, 4, 1, 0, 9000, 30000, past];
     let light = [left, top, right, bottom, -11585i32 as u32, 11585, 5_000_000];
     let textured = [&light[..], &srgb_light()].concat();
-    [(0, &displaced[..]), (1, &matted[..]), (2, &textured[..])]
+    let blurred = [left, top, right, bottom, 2 << 16, past];
+    [(0, &displaced[..]), (1, &matted[..]), (2, &textured[..]), (3, &blurred[..])]
         .map(|(law, words)| Told::named(law, words).expect("a law"))
 }
 
@@ -375,9 +377,11 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     assert_eq!(read, [Some([199, 99, 211, 105]), Some([199, 99, 211, 105]), Some([197, 98, 213, 106])]);
     // From 40.5 pixels to either side and 9 above and below, and the next.
     let by_a_row = |told: Told| read_for(vec![Op::Told { told, row: Some(MapTiles::Drawn(&[])) }], ask).0;
-    let lit = Some([199, 99, 211, 105]);
-    assert_eq!(told(0).map(by_a_row), [Some([158, 89, 252, 115]), Some(ask), lit]);
-    assert_eq!(told(1).map(by_a_row), [Some(PAPER), Some(ask), lit]);
+    // Of a picture halved once, five of its pixels off and half of one, and
+    // the two that each is halved of besides.
+    let (lit, blurred) = (Some([199, 99, 211, 105]), Some([187, 87, 223, 117]));
+    assert_eq!(told(0).map(by_a_row), [Some([158, 89, 252, 115]), Some(ask), lit, blurred]);
+    assert_eq!(told(1).map(by_a_row), [Some(PAPER), Some(ask), lit, blurred]);
     let cast = |right: i32, down: i32| Op::Colour(Colour::Cast([0, WHOLE - 1, right as u32, down as u32, 0]));
     let whole = cast(137 * 1024, -21 * 1024);
     assert_eq!(read_for(vec![whole.clone()], ask), (Some([63, 121, 73, 125]), (0, 0, 2, 1)));
