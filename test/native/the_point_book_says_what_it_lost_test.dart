@@ -71,6 +71,9 @@ void main() {
   });
 
   test('and how late a pen was heard, by each of its counts', () {
-    expect(QaPenPoints.late, List.filled(QaPenPoints.lateWithin.length + 1, 0));
+    expect(
+      QaPenPoints.late,
+      counted ? List.filled(QaPenPoints.lateWithin.length + 1, 0) : isEmpty,
+    );
   });
 }
