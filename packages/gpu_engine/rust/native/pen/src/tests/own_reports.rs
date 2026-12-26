@@ -1517,6 +1517,46 @@ fn a_touch_too_light_for_the_driver_lets_go_of_no_form() {
 }
 
 // …nor by a stroke harder than any it was found of, or a word now and then.
+// A driver set to have the pen at its hardest before its tablet does says no
+// more than that however hard it is pressed: a form of lighter hands is no
+// other for it.
+#[test]
+fn a_form_is_kept_where_its_driver_says_the_hardest_there_is() {
+    let mut played = Played::new(CINTIQ);
+    let presses = |played: &mut Played, hands: &[Hand]| {
+        let from = played.nth;
+        played.hands.extend(hands);
+        for nth in from..played.hands.len() {
+            played.report();
+            let Some(said) = played.driver.word(&played.hands, nth) else { continue };
+            // By half as hard again as its tablet has it, and no harder.
+            let hard = said.pressure.powf(1.0 / CINTIQ.bend);
+            played.says(&[Said { pressure: (hard * 1.5).min(1.0), ..said }]);
+            if let Some(heard) = played.way.to_learn() {
+                played.way.looked(learn(&heard));
+            }
+        }
+    };
+    let light = |hand: Hand| Hand { hard: hand.hard * 0.8, ..hand };
+    presses(&mut played, &draws(3, 200).into_iter().map(light).collect::<Vec<_>>());
+    assert_eq!(played.way.counts.found, 1, "⛔premise: of hands that came to no end of it");
+    let hard = |hand: Hand| Hand { hard: if hand.on { 8_000.0 } else { 0.0 }, ..hand };
+    presses(&mut played, &draws(2, 200).into_iter().map(hard).collect::<Vec<_>>());
+    assert_eq!((played.way.counts.found, played.way.counts.lost), (1, 0), "{:?}", played.way.counts);
+}
+
+// The words heard before its form was found tell which is whose as well: the
+// stroke that lands right after goes by its reports.
+#[test]
+fn a_stroke_goes_by_a_form_found_just_before_it() {
+    let mut played = Played::new(CINTIQ);
+    let hands = draws(1, 90);
+    played.play(&hands[..40]);
+    played.way.looked(Ok(FORM.clone()));
+    played.play(&hands[40..]);
+    assert_eq!((played.way.counts.by_reports, played.way.counts.went_over), (1, 0));
+}
+
 #[test]
 fn a_form_is_kept_through_pressures_it_never_saw() {
     let light = |hand: Hand| Hand { hard: hand.hard / 2.0, ..hand };
