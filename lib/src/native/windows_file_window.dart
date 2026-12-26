@@ -33,7 +33,7 @@ final class _Answer extends Struct {
   external int filter;
   external Pointer<Utf16> paths;
   @Int32()
-  external int pathCount;
+  external int length;
 }
 
 @Native<Pointer<Void> Function(Pointer<_Ask>)>(symbol: 'qa_file_window_open')
@@ -187,14 +187,11 @@ final class WindowsFileWindow extends FileSelectorPlatform {
           '0x${told.status.toUnsigned(32).toRadixString(16)}',
         );
       }
-      final paths = <String>[];
-      var at = told.paths;
-      for (var read = 0; read < told.pathCount; read += 1) {
-        final path = at.toDartString();
-        paths.add(path);
-        at = Pointer.fromAddress(at.address + (path.length + 1) * 2);
-      }
-      return (paths: paths, filter: told.filter);
+      final paths = told.paths.toDartString(length: told.length);
+      return (
+        paths: paths.isEmpty ? const [] : paths.split('\x00'),
+        filter: told.filter,
+      );
     } finally {
       _forget(answer);
     }

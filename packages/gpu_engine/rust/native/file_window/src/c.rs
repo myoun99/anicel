@@ -30,17 +30,18 @@ pub struct FileWindowAnswer {
     pub status: i32,
     /// Which filter stood, counted from one; 0 none.
     pub filter: i32,
-    /// `path_count` paths, one after the other, each ended by its NUL.
+    /// The paths, a NUL between one and the next: `length` units in all, none
+    /// where nothing was picked.
     pub paths: *const u16,
-    pub path_count: i32,
+    pub length: i32,
 }
 
-/// An answer handed out, and the words it points into.
+/// An answer handed out, and the paths it points into.
 #[repr(C)]
 struct Told {
     // First: what is handed out is a pointer to this.
     answer: FileWindowAnswer,
-    words: Vec<u16>,
+    _paths: Vec<u16>,
 }
 
 /// # Safety
@@ -90,9 +91,9 @@ pub(crate) fn told(answer: Answer) -> *mut FileWindowAnswer {
         Answer::Cancelled => (0, 0, Vec::new()),
         Answer::Failed(why) => (why.0, 0, Vec::new()),
     };
-    let words: Vec<u16> = paths.iter().flat_map(|path| path.iter().copied().chain([0])).collect();
-    let answer = FileWindowAnswer { status, filter, paths: words.as_ptr(), path_count: paths.len() as i32 };
-    Box::into_raw(Box::new(Told { answer, words })).cast()
+    let paths = paths.iter().map(|path| &path[..]).collect::<Vec<_>>().join(&0);
+    let answer = FileWindowAnswer { status, filter, paths: paths.as_ptr(), length: paths.len() as i32 };
+    Box::into_raw(Box::new(Told { answer, _paths: paths })).cast()
 }
 
 /// A window put up over the app's for `ask`, on its way as this returns: to
