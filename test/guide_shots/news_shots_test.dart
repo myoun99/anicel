@@ -328,8 +328,8 @@ Future<void> _effectPictures(WidgetTester tester) async {
     'shadowSoftness': 40,
   });
   await each('wave-warp', EffectKind.waveWarp, {
-    'waveHeight': 26,
-    'waveWidth': 260,
+    'waveHeight': 52,
+    'waveWidth': 520,
   });
   s.layerSwitches.toggleLayerVisibility(s.activeLayer!.id);
   await _lay(tester, 'SKY', _bands);
