@@ -26,7 +26,6 @@ import 'package:anicel/src/ui/canvas/brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/brush/brush_bar_place.dart';
 import 'package:anicel/src/ui/brush/canvas_floor_insets.dart';
-import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
@@ -659,20 +658,6 @@ void main() {
         );
       }
     }
-    // What lies beside a lane is the pasteboard, a colour the user picks:
-    // each lane is ringed on its artwork side, as a capsule is.
-    await tester.pumpWidget(floorPillHarness(width: 900, onFloor: false));
-    await tester.pumpAndSettle();
-    Border ringOf(String key) {
-      final lane = tester.widget<DecoratedBox>(
-        find.byKey(ValueKey<String>(key)),
-      );
-      return (lane.decoration as BoxDecoration).border! as Border;
-    }
-
-    final ring = BorderSide(color: AppColors.backdrop);
-    expect(ringOf('canvas-panbar-vertical').left, ring);
-    expect(ringOf('canvas-panbar-horizontal').top, ring);
   });
 
   // ↩️The page strip's own until it went under the bars (F-383); the brush

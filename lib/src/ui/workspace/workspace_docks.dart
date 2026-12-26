@@ -408,11 +408,6 @@ class _WorkspaceDocks {
     collapsed: _state._bottomDockCollapsed,
   );
 
-  /// The width of the ring the floating region ends in — ONE number for the
-  /// ring ([buildBottomDock]) and for whatever on the region's edge has to
-  /// stand clear of it ([buildBottomDockContent]).
-  static const double _floatingRingWidth = 1;
-
   Widget buildBottomDock({
     required double availableExtent,
     required Widget? content,
@@ -424,37 +419,21 @@ class _WorkspaceDocks {
         _state._layout.tabsIn(EditorWorkspace.bottomGroupId).isEmpty) {
       return _emptyDockZone(EditorWorkspace.bottomGroupId, Axis.horizontal);
     }
-    return DecoratedBox(
-      // The ring the palette reserves for exactly this: a floating panel
-      // has to end somewhere, and it is lying on a colour the user picked,
-      // so no fill of ours can be relied on to contrast with it. Drawn
-      // OUTSIDE the clip, or the clip would eat its outer half.
-      position: DecorationPosition.foreground,
-      decoration: ShapeDecoration(
-        shape: _floatingBottomShape(
-          inset: inset,
-          onTop: onTop,
-          side: StripGround.worn.floatEdge.copyWith(
-            width: _floatingRingWidth,
-          ),
-        ),
-      ),
-      child: SuperellipseClip(
-        key: const ValueKey<String>('floating-bottom-region'),
-        shape: _floatingBottomShape(inset: inset, onTop: onTop),
-        // The height is the layout's to hand out now (see
-        // [bottomDockHeight]); the region just fills what it is given.
-        //
-        // ★The grips are INSIDE this clip (R2 #11). They used to sit
-        // outside it, beside the region, which is why hovering one lit a
-        // straight bar against a rounded panel: the clip is what makes a
-        // grip read as the panel's own edge.
-        child: Stack(
-          children: [
-            Positioned.fill(child: content),
-            ...grips,
-          ],
-        ),
+    return SuperellipseClip(
+      key: const ValueKey<String>('floating-bottom-region'),
+      shape: _floatingBottomShape(inset: inset, onTop: onTop),
+      // The height is the layout's to hand out now (see
+      // [bottomDockHeight]); the region just fills what it is given.
+      //
+      // ★The grips are INSIDE this clip (R2 #11). They used to sit
+      // outside it, beside the region, which is why hovering one lit a
+      // straight bar against a rounded panel: the clip is what makes a
+      // grip read as the panel's own edge.
+      child: Stack(
+        children: [
+          Positioned.fill(child: content),
+          ...grips,
+        ],
       ),
     );
   }
@@ -467,9 +446,8 @@ class _WorkspaceDocks {
   /// the rule is about where the edges ARE, and it keeps holding when the
   /// region gains its symmetric side inset.
   RoundedSuperellipseBorder _floatingBottomShape({
-    bool inset = false,
-    bool onTop = false,
-    BorderSide side = BorderSide.none,
+    required bool inset,
+    required bool onTop,
   }) {
     const radius = Radius.circular(AppShapes.floatingPanelRadius);
     // The corner that lies ON the window's own edge is square; the one
@@ -482,7 +460,6 @@ class _WorkspaceDocks {
         top: onTop ? flush : radius,
         bottom: onTop ? radius : flush,
       ),
-      side: side,
     );
   }
 

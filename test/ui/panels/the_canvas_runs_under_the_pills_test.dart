@@ -392,10 +392,9 @@ void main() {
   });
 
   for (final mode in AppColorMode.values) {
-    // 🗣️F-750 (유저 2026-12-26): 「지금 띠 없애면 테두리에 하얀선 넣는데,
-    // 진짜 평면적으로 보여주고싶은거도 있어서 이 흰 테두리 안넣도록」.
-    testWidgets('${mode.name}: with no ground a pill is the panels\' colour, '
-        'and neither it nor all that floats wears a line', (tester) async {
+    testWidgets('${mode.name}: with no ground a pill is the panels\' colour', (
+      tester,
+    ) async {
       await pumpApp(tester);
       AppColors.accentSettings.value = AppAccentSettings(
         mode: mode,
@@ -415,34 +414,54 @@ void main() {
                   .decoration
               as ShapeDecoration;
       expect(face.color, AppColors.surface);
-      expect((face.shape as OutlinedBorder).side, BorderSide.none);
-      for (final edged in [
-        find.ancestor(
-          of: key('floating-bottom-region'),
-          matching: find.byType(DecoratedBox),
-        ),
-        find.descendant(
-          of: key('rail-group-body-${EditorWorkspace.leftGroupId}'),
-          matching: find.byType(DecoratedBox),
-        ),
-      ]) {
-        final box = tester.widget<DecoratedBox>(edged.first);
-        expect(
-          ((box.decoration as ShapeDecoration).shape as OutlinedBorder).side
-              .style,
-          BorderStyle.none,
-        );
-        expect((box.decoration as ShapeDecoration).shadows, isNull);
-      }
+    });
+  }
+
+  // 🗣️F-750 (유저 2026-12-26): 「테두리는 없음으로 가자. 평면적이고
+  // 깔끔/심플해서 좋네」 — beside a ground and with none alike.
+  for (final laid in [true, false]) {
+    testWidgets('a ground: $laid — nothing that floats wears a line round it, '
+        'nor a shadow', (tester) async {
+      await pumpApp(tester, laid: laid);
+      final floats = {...pillsOf(tester), ...floatsOf(tester)};
       expect(
-        (tester
-                    .widget<DecoratedBox>(key('canvas-view-pill').first)
-                    .decoration
-                as SuperellipseFace)
-            .edge
-            .side,
-        BorderSide.none,
+        floats.keys,
+        containsAll(<String>[
+          'strip:tools',
+          'floating-bottom-region',
+          'canvas-view-pill',
+          'canvas-panbar-vertical',
+          'rail-group-body-${EditorWorkspace.leftGroupId}',
+        ]),
+        reason: '⛔premise',
       );
+      bool isAFloat(Rect at) => floats.values.any(
+        (float) =>
+            (float.topLeft - at.topLeft).distance < 2 &&
+            (float.bottomRight - at.bottomRight).distance < 2,
+      );
+      final faces = [
+        for (final element in find.byType(DecoratedBox).evaluate())
+          if (element.renderObject case final RenderBox box
+              when isAFloat(box.localToGlobal(Offset.zero) & box.size))
+            (element.widget as DecoratedBox).decoration,
+      ];
+      expect(faces.length, greaterThan(8), reason: '⛔premise: the pills\'');
+      for (final face in faces) {
+        final (side, shadows) = switch (face) {
+          ShapeDecoration(:final OutlinedBorder shape, :final shadows) => (
+            shape.side,
+            shadows,
+          ),
+          BoxDecoration(:final border, :final boxShadow) => (
+            border?.top ?? BorderSide.none,
+            boxShadow,
+          ),
+          _ => (BorderSide.none, null),
+        };
+        expect(side.style, BorderStyle.none, reason: '$face');
+        expect(shadows ?? const [], isEmpty, reason: '$face');
+      }
     });
   }
 }

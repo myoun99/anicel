@@ -705,7 +705,7 @@ class BrushValuesPill extends StatefulWidget {
           _gripGap +
           BrushValuesRow.fixedWidth +
           BrushValueBars.fullBar * 2,
-      BrushValueBars.barHeight + _ringRoom * 2,
+      BrushValueBars.barHeight + _readoutRoom * 2,
     ),
   );
 
@@ -726,23 +726,22 @@ class BrushValuesPill extends StatefulWidget {
   /// How wide the pill stands: its widest part, and the room inside it on
   /// each side — its parts' thickness and the view pill's room
   /// ([CanvasCapsule.barPillEnd]), or its readouts, which run wider, and
-  /// the ring's pixel (I-135-Q1: 37 where it stood 28).
+  /// [_readoutRoom] (I-135-Q1: 37 where it stood 28).
   static double widthIn(BuildContext context) => math.max(
     BrushValueBars.stoodThicknessIn(context) + CanvasCapsule.barPillEnd * 2,
-    BrushValueBars.readoutSizesIn(context).width + _ringRoom * 2,
+    BrushValueBars.readoutSizesIn(context).width + _readoutRoom * 2,
   );
 
-  /// How far its bars' ± run: all of it, inside the ring's pixel.
+  /// How far its bars' ± run: all of it, but what a readout keeps too.
   ///
   /// 🗣️F-528 (유저 2026-11-01): 「브러시 사이즈쪽 알약의 한걸음
   /// 올리기,내리기 버튼들. 너무 작으니 좌우 길이 알약 다 차지하도록 크기
   /// 키우기」. ↩️They ran the bar's 20, each cell 10 across.
   static double stepsRunIn(BuildContext context) =>
-      widthIn(context) - _ringRoom * 2;
+      widthIn(context) - _readoutRoom * 2;
 
-  /// The ring's pixel inside the capsule's edge ([CanvasCapsule]), which a
-  /// readout as wide as the pill keeps clear of.
-  static const double _ringRoom = 1;
+  /// What stands from one side of the pill to the other keeps to its edge.
+  static const double _readoutRoom = 1;
 
   /// Between the grip and the blend.
   static const double _gripGap = 2;

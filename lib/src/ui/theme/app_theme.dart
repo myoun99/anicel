@@ -155,7 +155,7 @@ abstract final class AppColors {
       changed ? const Color(0xFFFF4444) : const Color(0xFF2ECC71);
 
   /// FILL 1 — below every chrome surface: the scaffold, a well cut into a
-  /// panel, the ring that separates a floating panel from the artwork.
+  /// panel.
   static Color get backdrop => _palette.backdrop;
 
   /// FILL 2 — every opaque chrome surface, no exceptions. The app talking

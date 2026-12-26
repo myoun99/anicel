@@ -238,9 +238,9 @@ void main() {
     expect(tab, tray.deflate(StripPill.pad));
 
     final pill = tester.widget<DecoratedBox>(key('canvas-view-pill').first);
-    final edge = (pill.decoration as SuperellipseFace).edge;
+    final shape = (pill.decoration as ShapeDecoration).shape;
     expect(
-      edge.borderRadius,
+      (shape as RoundedSuperellipseBorder).borderRadius,
       const BorderRadius.all(Radius.circular(CanvasCapsule.barPillHeight / 2)),
     );
   });

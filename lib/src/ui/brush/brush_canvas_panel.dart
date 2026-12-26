@@ -4474,11 +4474,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     }
     return onFloor
         ? underIt + _capsuleBand(transport.height)
-        : transport.height + _transportRule;
+        : transport.height;
   }
-
-  /// The hairline between a docked panel's lanes and the band under them.
-  static const double _transportRule = 1;
 
   const _CanvasEditorPanelShell({
     required this.bottomBar,
@@ -4880,11 +4877,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
           child: _dockedStrip(
             colorScheme,
             'canvas-transport',
-            Border(top: _laneRing),
-            Padding(
-              padding: const EdgeInsets.only(top: _transportRule),
-              child: transport.child,
-            ),
+            transport.child,
           ),
         );
 
@@ -4911,20 +4904,15 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     ),
   );
 
-  /// The ring a docked lane wears on its artwork side, in the backdrop, for
-  /// the capsule's reason ([CanvasCapsule]).
-  static BorderSide get _laneRing => BorderSide(color: AppColors.backdrop);
-
   /// A docked panel's strip — a lane, its corner, the transport's band —
-  /// ringed where [ringed] says, holding [bar].
+  /// holding [bar].
   Widget _dockedStrip(
     ColorScheme colorScheme,
-    String keyValue,
-    Border ringed, [
+    String keyValue, [
     Widget? bar,
-  ]) => DecoratedBox(
+  ]) => ColoredBox(
     key: ValueKey<String>(keyValue),
-    decoration: BoxDecoration(color: colorScheme.surface, border: ringed),
+    color: colorScheme.surface,
     child: bar,
   );
 
@@ -4933,9 +4921,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// The vertical bar alone ([CanvasPanbars.tall], I-218) runs the right
   /// edge down to the transport ([_transportSeat]), nothing across it.
   List<Widget> _dockedLanes(ColorScheme colorScheme) {
-    Widget strip(String keyValue, Border ringed, [Widget? bar]) =>
-        _dockedStrip(colorScheme, keyValue, ringed, bar);
-    final ring = _laneRing;
+    Widget strip(String keyValue, [Widget? bar]) =>
+        _dockedStrip(colorScheme, keyValue, bar);
     return [
       // No lane, no panbars ([CanvasPanbars.none]).
       if (lane > 0) ...[
@@ -4944,11 +4931,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
           right: 0,
           bottom: _acrossLane + _transportCover,
           width: lane,
-          child: strip(
-            'canvas-panbar-vertical',
-            Border(left: ring),
-            rightStripBar,
-          ),
+          child: strip('canvas-panbar-vertical', rightStripBar),
         ),
         if (_acrossLane > 0) ...[
           Positioned(
@@ -4956,18 +4939,14 @@ class _CanvasEditorPanelShell extends StatelessWidget {
             right: lane,
             bottom: _transportCover,
             height: lane,
-            child: strip(
-              'canvas-panbar-horizontal',
-              Border(top: ring),
-              horizontalStripBar,
-            ),
+            child: strip('canvas-panbar-horizontal', horizontalStripBar),
           ),
           Positioned(
             right: 0,
             bottom: _transportCover,
             width: lane,
             height: lane,
-            child: strip('canvas-panbar-corner', const Border()),
+            child: strip('canvas-panbar-corner'),
           ),
         ],
       ],

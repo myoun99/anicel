@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import '../theme/strip_ground.dart';
 import '../timeline/axis_turn.dart' show alongBox;
 import '../widgets/live_sheet.dart';
 import '../widgets/still_raster.dart';
@@ -28,10 +27,12 @@ import '../widgets/superellipse_clip.dart';
 /// under it moves (Impeller keeps no raster cache) — and with the framing
 /// out from under the pill (`pillBandIn`) nothing framed lies under it.
 ///
-/// The ring is not decoration. What lies beside a capsule is the
-/// PASTEBOARD, a colour the user chooses, so no fill of ours can be
-/// relied on to contrast with it — the same reason the panbar lane has
-/// carried a hairline since the palette collapsed to three fills.
+/// 🚨IT WEARS NO LINE ROUND IT, NOR A SHADOW — it, a strip's pill, the
+/// region, a panel and a docked lane alike. 🗣️F-750 (유저 2026-12-26):
+/// 「테두리는 없음으로 가자. 평면적이고 깔끔/심플해서 좋네」, and of one that
+/// lies on its own colour: 「배경이랑 색 겹쳐서 시인성 떨어져도되」. ↩️A ring
+/// in the backdrop went round each, for the pasteboard beside it is a colour
+/// the user chooses and no fill of ours is sure to contrast with it.
 ///
 /// Each is a region of its own ([StillRaster]): the canvas under it may
 /// never come from an image, so its dock holds none, but a capsule is
@@ -116,9 +117,9 @@ class CanvasCapsule extends StatelessWidget {
     final held = SizedBox(width: width, height: height, child: child);
     return DecoratedBox(
       key: ValueKey<String>(keyValue),
-      decoration: SuperellipseFace(
+      decoration: ShapeDecoration(
         color: Theme.of(context).colorScheme.surface,
-        edge: shape.copyWith(side: StripGround.worn.floatEdge),
+        shape: shape,
       ),
       child: StillRaster(
         debugLabel: 'capsule:$keyValue',
