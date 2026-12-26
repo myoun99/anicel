@@ -1,0 +1,426 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' show AppExitResponse;
+
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrimaryButton;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/services/persistence/app_save_settings.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/ui/editor_canvas_area.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
+import 'package:anicel/src/ui/theme/app_theme.dart';
+
+import '../../helpers/a_move_lands.dart';
+import '../../helpers/home_page_probes.dart' show addLayer;
+import '../../helpers/named_finders.dart';
+import '../../helpers/opened_session.dart';
+import '../../helpers/panel_finders.dart' show visibleCanvasPoint;
+import '../../helpers/settle_async.dart';
+import '../../helpers/temp_dir.dart';
+import '../timeline/timeline_cell_probe.dart' show timelineCellCenter;
+
+/// Card a-save-leaves-out-strokes-still-held-and-says-nothing (검증/서피스
+/// 2026-12-26): a stroke pressed while a move of the playhead waits for its
+/// frame's picture is held (11-15 ① (나)) — and what was asked after it went
+/// first, or not at all: Ctrl+S was dropped as the strokes were handed on,
+/// the window closed with nothing asked, an eye hid the row they were for.
+///
+/// 🚨The picture never comes here till a test lets it ([_ThePicture]): the
+/// canvas stands for as long as the strokes are held.
+void main() {
+  late Directory folder;
+  late _ThePicture picture;
+
+  setUp(() {
+    folder = Directory.systemTemp.createTempSync('came-first');
+    picture = _ThePicture();
+  });
+
+  tearDown(() {
+    AppSave.settings.value = const AppSaveSettings();
+    deleteTempQuietly(folder);
+  });
+
+  /// The cel the canvas of [session] draws on.
+  BrushFrameKey celStoodOn(EditorSessionManager session) {
+    final on = session.editingCanvas.activeBrushEditorSelection!;
+    return session.brushFrameKeyForCut(
+      session.requireActiveCut,
+      on.layerId,
+      on.frameId,
+    );
+  }
+
+  BitmapSurface? inkOf(EditorSessionManager session, BrushFrameKey cel) =>
+      session.renderCaches.brushFrameStore.bakedSurfaceOrNull(cel);
+
+  Future<void> strokeAt(WidgetTester tester, double dx) async {
+    final at = visibleCanvasPoint(tester) + Offset(dx, 0);
+    final pen = await tester.startGesture(
+      at,
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryButton,
+    );
+    await tester.pump();
+    await pen.moveTo(at + const Offset(24, 6));
+    await tester.pump();
+    await pen.up();
+    await tester.pump();
+  }
+
+  /// The app standing on frame 0 of two rows — the upper stood on, drawn on
+  /// frames 0 and 1 — saved in a file, with no picture of frame 1 kept: its
+  /// cel there, and the ink on it.
+  Future<
+    ({
+      EditorSessionManager session,
+      String path,
+      BrushFrameKey cel,
+      BitmapSurface? ink,
+    })
+  >
+  aSavedProject(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(theme: buildAppTheme(), home: const HomePage()),
+    );
+    await tester.pumpAndSettle();
+    await addLayer(tester);
+    final session = tester
+        .widget<EditorCanvasArea>(find.byType(EditorCanvasArea))
+        .session;
+    for (final frame in [0, 1]) {
+      session.selectFrameIndex(frame);
+      await theMoveLands(tester, session);
+      session.createDrawingAtCurrentFrame();
+      await tester.pumpAndSettle();
+      await strokeAt(tester, frame * 30.0);
+      await tester.pumpAndSettle();
+    }
+    final cel = celStoodOn(session);
+    session.selectFrameIndex(0);
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+    final path = '${folder.path.replaceAll('\\', '/')}/work.anicel';
+    await tester.runAsync(
+      () => session.projectDoor.saveProjectToFile(
+        path,
+        asked: SaveAsked.byAPerson,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(session.projectFile.hasUnsavedChanges, isFalse, reason: 'premise');
+    session.playbackRig.framePictures.store.letGoUnpinnedWhere((_) => true);
+    return (session: session, path: path, cel: cel, ink: inkOf(session, cel));
+  }
+
+  /// [aSavedProject], a move to frame 1 waiting, and two strokes held.
+  Future<
+    ({
+      EditorSessionManager session,
+      String path,
+      BrushFrameKey cel,
+      BitmapSurface? ink,
+      int undos,
+    })
+  >
+  twoStrokesHeld(WidgetTester tester) async {
+    final (:session, :path, :cel, :ink) = await aSavedProject(tester);
+    picture.awaited(() => session.selectFrameIndex(1));
+    await tester.pump();
+    expect(session.standsWithItsPicture.waitsFor.value, 1, reason: 'premise');
+    final undos = session.historyManager.undoCount;
+    await strokeAt(tester, 60);
+    await strokeAt(tester, 90);
+    expect(
+      session.standsWithItsPicture.holdsPresses,
+      isTrue,
+      reason: 'premise: the strokes came down on the canvas',
+    );
+    expect(
+      session.historyManager.undoCount,
+      undos,
+      reason: 'premise: held, neither drawn yet',
+    );
+    expect(session.projectFile.hasUnsavedChanges, isFalse, reason: 'premise');
+    return (session: session, path: path, cel: cel, ink: ink, undos: undos);
+  }
+
+  /// A few frames, the picture still away.
+  Future<void> frames(WidgetTester tester) async {
+    for (var i = 0; i < 6; i += 1) {
+      await tester.pump();
+    }
+  }
+
+  /// The strokes held are drawn: both, on frame 1.
+  void expectDrawn(EditorSessionManager session, int undos) {
+    expect(session.currentFrameIndex, 1);
+    expect(session.historyManager.undoCount, undos + 2);
+  }
+
+  testWidgets('🚨Ctrl+S writes the strokes held before it, and waits for no '
+      'picture', (tester) async {
+    final (:session, :path, :cel, :ink, :undos) = await twoStrokesHeld(tester);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await frames(tester);
+
+    expectDrawn(session, undos);
+    expect(
+      await settleAsync(tester, () => !session.projectFile.hasUnsavedChanges),
+      isTrue,
+      reason: 'saved, with nothing left to save',
+    );
+    expect(
+      await settleAsync(
+        tester,
+        () => find
+            .byKey(const ValueKey<String>('save-progress-dialog'))
+            .evaluate()
+            .isEmpty,
+        step: const Duration(milliseconds: 50),
+      ),
+      isTrue,
+    );
+    final back = (await tester.runAsync(() => openedSession(path)))!;
+    addTearDown(back.dispose);
+    final saved = inkOf(back, cel)!.tiles;
+    expect(saved.keys.toSet(), inkOf(session, cel)!.tiles.keys.toSet());
+    expect(saved.length, greaterThan(ink!.tiles.length));
+  });
+
+  testWidgets('🚨Ctrl+Shift+S asks for a place once the strokes held are '
+      'drawn', (tester) async {
+    final (:session, path: _, cel: _, ink: _, :undos) = await twoStrokesHeld(
+      tester,
+    );
+    FolderPicker.debugOperatingSystem = 'windows';
+    addTearDown(() => FolderPicker.debugOperatingSystem = null);
+    final drawnAsAsked = <int>[];
+    FolderPicker.debugSaveDestinationPicker = ({
+      required String suggestedName,
+      String? initialDirectory,
+    }) async {
+      drawnAsAsked.add(session.historyManager.undoCount);
+      return const FolderGrant.cancelled();
+    };
+    addTearDown(() => FolderPicker.debugSaveDestinationPicker = null);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await frames(tester);
+
+    expect(drawnAsAsked, [undos + 2]);
+  });
+
+  testWidgets('🚨closing the app asks about the strokes held', (tester) async {
+    final (:session, path: _, cel: _, ink: _, :undos) = await twoStrokesHeld(
+      tester,
+    );
+
+    AppExitResponse? answered;
+    final asked = tester.binding.handleRequestAppExit().then(
+      (said) => answered = said,
+    );
+    await frames(tester);
+
+    expectDrawn(session, undos);
+    expect(answered, isNull, reason: 'asked first');
+    await tester.tap(find.byKey(const ValueKey<String>('system-exit-cancel')));
+    await tester.pumpAndSettle();
+    await asked;
+    expect(answered, AppExitResponse.cancel);
+  });
+
+  testWidgets('🚨the clock saves the strokes held', (tester) async {
+    AppSave.settings.value = const AppSaveSettings(periodicSnapshotMinutes: 3);
+    final (:session, path: _, cel: _, ink: _, :undos) = await twoStrokesHeld(
+      tester,
+    );
+
+    await tester.pump(const Duration(minutes: 3));
+    await frames(tester);
+
+    expectDrawn(session, undos);
+    expect(
+      await settleAsync(tester, () => !session.projectFile.hasUnsavedChanges),
+      isTrue,
+      reason: 'and its save took them',
+    );
+  });
+
+  testWidgets('🚨an eye pressed after the strokes held hides the row they are '
+      'drawn on', (tester) async {
+    final (:session, path: _, :cel, :ink, :undos) = await twoStrokesHeld(
+      tester,
+    );
+    final row = session.activeLayerId!;
+
+    await tester.tap(
+      find.named('timeline-layer-visibility-${row.value}'),
+      warnIfMissed: false,
+    );
+    await frames(tester);
+
+    expect(session.historyManager.undoCount, greaterThanOrEqualTo(undos + 2));
+    expect(inkOf(session, cel), isNot(same(ink)));
+    expect(
+      session.requireActiveCut.layers
+          .firstWhere((layer) => layer.id == row)
+          .isVisible,
+      isFalse,
+      reason: 'and the press went where it was going',
+    );
+  });
+
+  testWidgets('🚨a row pressed after the strokes held takes none of them', (
+    tester,
+  ) async {
+    final (:session, path: _, :cel, :ink, :undos) = await twoStrokesHeld(
+      tester,
+    );
+    final other = session.requireActiveCut.layers.firstWhere(
+      (layer) =>
+          layer.id != session.activeLayerId &&
+          layer.kind == LayerKind.animation,
+    );
+
+    await tester.tapAt(timelineCellCenter(tester, other.id.value, 6));
+    await frames(tester);
+
+    expect(session.historyManager.undoCount, undos + 2);
+    expect(inkOf(session, cel), isNot(same(ink)));
+    await theMoveLands(tester, session);
+    expect(session.activeLayerId, other.id, reason: 'and the row is stood on');
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('🚨a project the OS opens takes none of the strokes held', (
+    tester,
+  ) async {
+    final (:session, :path, :cel, :ink, :undos) = await twoStrokesHeld(tester);
+    final other = '${folder.path.replaceAll('\\', '/')}/other.anicel';
+    File(path).copySync(other);
+
+    unawaited(
+      tester
+          .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+          .onOpenProjects([
+            (path: other, folderBookmark: null, placed: true),
+          ]),
+    );
+    await frames(tester);
+
+    expectDrawn(session, undos);
+    expect(inkOf(session, cel), isNot(same(ink)));
+    expect(
+      await settleAsync(
+        tester,
+        () =>
+            tester
+                .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+                .session !=
+            session,
+      ),
+      isTrue,
+      reason: 'and the project opens',
+    );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🚨Ctrl+S with the pen still down writes the line it is on', (
+    tester,
+  ) async {
+    final (:session, path: _, :cel, :ink) = await aSavedProject(tester);
+    final undos = session.historyManager.undoCount;
+    picture.awaited(() => session.selectFrameIndex(1));
+    await tester.pump();
+    final at = visibleCanvasPoint(tester) + const Offset(60, 0);
+    final pen = await tester.startGesture(
+      at,
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryButton,
+    );
+    await pen.moveTo(at + const Offset(24, 6));
+    expect(session.standsWithItsPicture.holdsPresses, isTrue, reason: 'premise');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+    expect(
+      await settleAsync(
+        tester,
+        () =>
+            session.historyManager.undoCount == undos + 1 &&
+            !session.projectFile.hasUnsavedChanges,
+      ),
+      isTrue,
+      reason: 'landed, and saved with it',
+    );
+    expect(inkOf(session, cel), isNot(same(ink)));
+    await pen.up();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a step back pressed after the strokes held takes the last of '
+      'them back', (tester) async {
+    final (:session, path: _, cel: _, ink: _, :undos) = await twoStrokesHeld(
+      tester,
+    );
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await frames(tester);
+    expect(session.currentFrameIndex, 0, reason: 'a step waits its turn');
+
+    picture.comes();
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+
+    expect(session.currentFrameIndex, 1);
+    expect(session.historyManager.undoCount, undos + 1);
+    expect(session.historyManager.redoCount, 1);
+  });
+}
+
+/// What is asked for a picture, going no further than its first wait — a
+/// canvas that stands — till the picture [comes].
+class _ThePicture {
+  final List<void Function()> _held = [];
+  bool _comes = false;
+
+  /// Runs [ask], and holds whatever it awaits.
+  void awaited(void Function() ask) => runZoned(
+    ask,
+    zoneSpecification: ZoneSpecification(
+      scheduleMicrotask: (self, parent, zone, go) => _comes
+          ? parent.scheduleMicrotask(zone, go)
+          : _held.add(go),
+    ),
+  );
+
+  void comes() {
+    _comes = true;
+    final held = List.of(_held);
+    _held.clear();
+    held.forEach(scheduleMicrotask);
+  }
+}

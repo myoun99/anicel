@@ -152,6 +152,7 @@ import 'text/label_words_scope.dart';
 import 'dialogs/label_words_window.dart';
 import 'text/word_bake.dart' show BakedWords;
 import 'canvas/flip_hud_controller.dart' show FlipHudController;
+import 'canvas/presses_elsewhere_go_after.dart';
 import 'layout/device_grid_safe_area.dart';
 import 'session/app_clipboard.dart';
 import 'session/editor_app_settings.dart';
@@ -674,7 +675,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         return;
       }
       for (final session in _projects.sessions) {
-        unawaited(_hooks[session]?.autosave.saveNow());
+        // A stroke held for its frame is no edit yet: asked first, this
+        // finds nothing to save.
+        session.standsWithItsPicture.afterWhatCameFirst(
+          () => unawaited(_hooks[session]?.autosave.saveNow()),
+        );
       }
     },
   );
@@ -1610,20 +1615,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!zoomPasses && _consumedByPlayback()) {
       return;
     }
-    // 🗣️Q6 = turn (the-standing-canvas-composes-a-frame-twice-before-its-
-    // picture, 유저 2026-11-18 「차례를 기다린다」): what a key does, it does
-    // in its turn — pressed while a move waits for its frame, once the move
-    // lands, on the frame it lands on, after the steps pressed before it;
-    // a key held is not lined up (Q4 = 1). The two above answer the press
-    // itself: the window the app waits behind, and a run it stops.
-    _session.standsWithItsPicture.inTurn(
-      () {
-        if (mounted) {
-          _act(actionId, definition);
-        }
-      },
-      repeated: EditorShortcutManager.actsForARepeat,
-    );
+    _actInTurn(actionId, definition);
+  }
+
+  /// 🗣️Q6 = turn (the-standing-canvas-composes-a-frame-twice-before-its-
+  /// picture, 유저 2026-11-18 「차례를 기다린다」): what a key does, it does
+  /// in its turn — pressed while a move waits for its frame, once the move
+  /// lands, on the frame it lands on, after the steps pressed before it; a
+  /// key held is not lined up (Q4 = 1). What [_invokeAction] asks before
+  /// this answers the press itself: the window the app waits behind, and a
+  /// run it stops.
+  ///
+  /// ⚠️A SAVE's turn waits for no picture, and no press or move after it
+  /// takes it out of the line: what it writes stands nowhere, and one that
+  /// was dropped says so to nobody (card a-save-leaves-out-strokes-still-
+  /// held-and-says-nothing, 2026-12-26).
+  void _actInTurn(String actionId, EditorActionDefinition? definition) {
+    final moves = _session.standsWithItsPicture;
+    void act() {
+      if (mounted) {
+        _act(actionId, definition);
+      }
+    }
+
+    switch (actionId) {
+      case EditorActionIds.fileSave || EditorActionIds.fileSaveAs:
+        moves.afterWhatCameFirst(act);
+      default:
+        moves.inTurn(act, repeated: EditorShortcutManager.actsForARepeat);
+    }
   }
 
   /// What [actionId] does, in its turn ([_invokeAction]).
@@ -2050,7 +2070,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       changes: Listenable.merge([_session, _session.historyManager]),
       read: () => _session.projectSettings.labelWords,
       openSettings: _openLabelWords,
-      child: StripRoom.ofWindow(child: _editor(context)),
+      child: PressesElsewhereGoAfter(
+        moves: _session.standsWithItsPicture,
+        child: StripRoom.ofWindow(child: _editor(context)),
+      ),
     ),
   );
 
@@ -2408,10 +2431,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// question came first, and the tab's close landed the range on the UI
   /// thread as the shell followed the next tab (`confirmPendingMove`), into
   /// a project already saved and on its way out (F-615-Q1's round).
+  ///
+  /// The strokes held for their frame come before that: drawn, they are
+  /// work the question asks about
+  /// ([StandsWithItsPicture.afterWhatCameFirst]).
   Future<bool> _settleWithItOnScreen(EditorSessionManager session) async {
     if (identical(session, _session)) {
       final landed = Completer<void>();
-      _canvasSelectionCommands.landPendingMoveThen(landed.complete);
+      session.standsWithItsPicture.afterWhatCameFirst(
+        () => _canvasSelectionCommands.landPendingMoveThen(landed.complete),
+      );
       await landed.future;
       if (!mounted) {
         return false;
@@ -2435,7 +2464,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// on the window, picked through the media panel's ＋: through the Open
   /// door the Recent rows use too, one after another, each in a tab of its
   /// own.
+  ///
+  /// The OS hands one whenever it likes: strokes held for their frame are
+  /// drawn on the project they were drawn for first, as a tab's press has
+  /// it (`PressesElsewhereGoAfter`).
   Future<void> _openProjectPicks(List<ProjectPick> picks) async {
+    final drawn = Completer<void>();
+    _session.standsWithItsPicture.afterWhatCameFirst(drawn.complete);
+    await drawn.future;
     final door = ProjectOpenDoor(_projects);
     for (final pick in picks) {
       if (!mounted) {
