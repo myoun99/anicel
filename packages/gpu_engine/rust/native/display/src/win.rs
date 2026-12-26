@@ -10,7 +10,7 @@
 use std::ffi::c_void;
 use std::mem::transmute;
 use std::ptr::null_mut;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use windows::Win32::Devices::Display::{
     DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
@@ -287,8 +287,14 @@ pub struct Beneath {
     window: HWND,
     device: IDCompositionDesktopDevice,
     target: IDCompositionTarget,
+    /// What stands in the place: the picture's visual, and what lies over
+    /// that ([`Self::over`]).
+    all: IDCompositionVisual2,
     visual: IDCompositionVisual2,
     at: Option<(i32, i32)>,
+    /// Held while the device is told of a change and commits it
+    /// ([`Over`]).
+    turn: Arc<Mutex<()>>,
 }
 
 // SAFETY: DirectComposition's objects are called on from any thread, and
@@ -311,9 +317,29 @@ impl Beneath {
         // the swaying visual ([`Composing`]) lies over: a window takes one
         // of each.
         let target = unsafe { device.CreateTargetForHwnd(window, false) }.ok()?;
-        // SAFETY: an object of this device.
-        let visual = unsafe { device.CreateVisual() }.ok()?;
-        Some(Self { window, device, target, visual, at: None })
+        // SAFETY: objects of this device.
+        let (all, visual) = unsafe {
+            let (all, visual) = (device.CreateVisual().ok()?, device.CreateVisual().ok()?);
+            all.AddVisual(&visual, false, None).ok()?;
+            (all, visual)
+        };
+        Some(Self { window, device, target, all, visual, at: None, turn: Arc::default() })
+    }
+
+    /// A place over the picture's, for a small picture another draws that
+    /// moves by itself — None where the compositor would not lay it.
+    pub fn over(&self) -> Option<Over> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        // SAFETY: objects of this device.
+        let visual = unsafe { self.device.CreateVisual() }.ok()?;
+        Some(Over {
+            device: self.device.clone(),
+            all: self.all.clone(),
+            under: self.visual.clone(),
+            visual,
+            at: Mutex::new(None),
+            turn: self.turn.clone(),
+        })
     }
 
     /// Whether what the window draws lies over it now.
@@ -360,6 +386,7 @@ impl Beneath {
         if at == self.at {
             return true;
         }
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         // SAFETY: objects of this device, each live while it is called.
         let took = unsafe {
             let laid = match at {
@@ -367,7 +394,7 @@ impl Beneath {
                     .visual
                     .SetOffsetX2(x as f32)
                     .and_then(|()| self.visual.SetOffsetY2(y as f32))
-                    .and_then(|()| self.target.SetRoot(&self.visual)),
+                    .and_then(|()| self.target.SetRoot(&self.all)),
                 None => self.target.SetRoot(None),
             };
             laid.and_then(|()| self.device.Commit())
@@ -376,6 +403,83 @@ impl Beneath {
             self.at = at;
         }
         took.is_ok()
+    }
+}
+
+/// A place for a small picture over the one beneath a window
+/// ([`Beneath::over`]): seen where that is, and moved by itself — by the
+/// compositor alone, nothing drawn for it and no frame of the window's or of
+/// the picture's waited for.
+///
+/// 🚨MOVED FROM ANY THREAD, WHILE THE PICTURE'S IS AT ITS OWN: the
+/// compositor takes what a device was told at the commit, whoever told it,
+/// and one amid another's words takes half of them — a place across and not
+/// yet down. So each takes the device's turn for its words and their commit.
+pub struct Over {
+    device: IDCompositionDesktopDevice,
+    all: IDCompositionVisual2,
+    under: IDCompositionVisual2,
+    visual: IDCompositionVisual2,
+    at: Mutex<Option<(i32, i32)>>,
+    turn: Arc<Mutex<()>>,
+}
+
+// SAFETY: DirectComposition's objects are called on from any thread, one at
+// a time (`turn`).
+unsafe impl Send for Over {}
+// SAFETY: as above.
+unsafe impl Sync for Over {}
+
+impl Over {
+    /// The visual the picture is set on, live as long as this is — shown
+    /// what was set on it from the next [`Self::takes`] or [`Self::stands`]
+    /// on.
+    pub fn visual(&self) -> *mut c_void {
+        self.visual.as_raw()
+    }
+
+    /// Has the compositor take what was set on the visual since.
+    pub fn takes(&self) -> bool {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        // SAFETY: a live device.
+        unsafe { self.device.Commit() }.is_ok()
+    }
+
+    /// The picture's corner at `at`, in the window's pixels, from the
+    /// compositor's next frame on — or, with none, no picture. Whether the
+    /// compositor took it; nothing is asked of it where the picture stands
+    /// so already.
+    pub fn stands(&self, at: Option<(i32, i32)>) -> bool {
+        let mut stood = self.at.lock().unwrap_or_else(PoisonError::into_inner);
+        if *stood == at {
+            return true;
+        }
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        // SAFETY: objects of this device, each live while it is called.
+        let took = unsafe {
+            let laid = match (*stood, at) {
+                (_, None) => self.all.RemoveVisual(&self.visual),
+                (before, Some((x, y))) => self
+                    .visual
+                    .SetOffsetX2(x as f32)
+                    .and_then(|()| self.visual.SetOffsetY2(y as f32))
+                    .and_then(|()| match before {
+                        Some(_) => Ok(()),
+                        None => self.all.AddVisual(&self.visual, true, &self.under),
+                    }),
+            };
+            laid.and_then(|()| self.device.Commit())
+        };
+        if took.is_ok() {
+            *stood = at;
+        }
+        took.is_ok()
+    }
+}
+
+impl Drop for Over {
+    fn drop(&mut self) {
+        self.stands(None);
     }
 }
 

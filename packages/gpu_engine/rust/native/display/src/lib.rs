@@ -42,7 +42,7 @@ pub use android::{Beneath, Buffer, Fence, windows};
 #[cfg(target_os = "ios")]
 pub use ios::{Beneath, Buffer, Fence, windows};
 #[cfg(windows)]
-pub use win::{Beneath, Shown, app_window, shown_of};
+pub use win::{Beneath, Over, Shown, app_window, shown_of};
 
 /// A real vblank and the refresh period: `out2[0]` the vblank, in
 /// microseconds; `out2[1]` the period, in NANOseconds (a period is a

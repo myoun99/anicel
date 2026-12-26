@@ -125,7 +125,7 @@ fn composited() -> Composited {
 }
 
 /// Each free, by its name, and a box of its own made and let go of.
-fn frees() -> [(&'static str, fn(&'static str)); 47] {
+fn frees() -> [(&'static str, fn(&'static str)); 48] {
     [
         ("gpu_engine_close", |name| {
             gives_back(name, first_engine().clone().boxed(), gpu_engine_close)
@@ -158,6 +158,23 @@ fn frees() -> [(&'static str, fn(&'static str)); 47] {
             {
                 let (made, _window) = crate::platform::under::tests::beneath_a_window(first_engine());
                 gives_back_unwaited(name, first_engine().hands(made), crate::platform::under::gpu_engine_under_free)
+            }
+            // Elsewhere none is ever made.
+            #[cfg(not(windows))]
+            let _ = name;
+        }),
+        ("gpu_engine_over_free", |name| {
+            #[cfg(windows)]
+            {
+                let engine = first_engine();
+                let (under, _window) = crate::platform::under::tests::beneath_a_window(engine);
+                let under = engine.hands(under);
+                // SAFETY: both live, the screen made on the engine.
+                let made = unsafe { crate::platform::under::gpu_engine_under_over(engine, under) };
+                assert!(!made.is_null(), "{}", last_error());
+                gives_back_unwaited(name, made, crate::platform::under::gpu_engine_over_free);
+                // SAFETY: made here, and let go of once.
+                unsafe { crate::platform::under::gpu_engine_under_free(under) };
             }
             // Elsewhere none is ever made.
             #[cfg(not(windows))]

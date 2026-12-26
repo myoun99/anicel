@@ -249,6 +249,72 @@ impl Under {
             false => fail("the compositor did not take the screen beneath the window".to_owned()),
         }
     }
+
+    pub(super) fn over(&self, engine: &Engine) -> Option<Over> {
+        let Some(place) = self.beneath.over() else {
+            return fail("the compositor has no place over the screen beneath the window".to_owned());
+        };
+        let target = wgpu::SurfaceTargetUnsafe::CompositionVisual(place.visual());
+        // SAFETY: a live visual, which the surface takes a hold of its own on.
+        match unsafe { engine.instance.create_surface_unsafe(target) } {
+            Ok(screen) => Some(Over { screen: Mutex::new((screen, None)), place }),
+            Err(error) => fail(format!("no screen over the one beneath the window: {error}")),
+        }
+    }
+}
+
+/// A small picture over the one beneath the window
+/// ([`super::gpu_engine_under_over`]).
+pub struct Over {
+    /// Its screen, and the size that was last made for: the engine's
+    /// thread's alone.
+    screen: Mutex<(wgpu::Surface<'static>, Option<(u32, u32)>)>,
+    /// Where it stands: any thread's.
+    place: display::Over,
+}
+
+impl Over {
+    pub(super) fn lays(&self, engine: &Engine, texels: &[u8], size: (u32, u32)) -> Option<()> {
+        let mut screen = self.screen.lock().unwrap_or_else(PoisonError::into_inner);
+        let (screen, made_for) = &mut *screen;
+        if *made_for != Some(size) {
+            screen.configure(&engine.device(), &wgpu::SurfaceConfiguration {
+                usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                color_space: wgpu::SurfaceColorSpace::Srgb,
+                width: size.0,
+                height: size.1,
+                present_mode: wgpu::PresentMode::Mailbox,
+                // The one seen, and the one laid in its place.
+                desired_maximum_frame_latency: 1,
+                // The picture beneath is seen past it, and through it.
+                alpha_mode: wgpu::CompositeAlphaMode::PreMultiplied,
+                view_formats: Vec::new(),
+            });
+            *made_for = Some(size);
+        }
+        use wgpu::CurrentSurfaceTexture::{Success, Suboptimal};
+        let next = match screen.get_current_texture() {
+            Success(next) | Suboptimal(next) => next,
+            none => return fail(format!("the screen over the one beneath the window has no picture to draw on: {none:?}")),
+        };
+        engine.queue.write_texture(
+            next.texture.as_image_copy(),
+            texels,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.0 * 4), rows_per_image: None },
+            next.texture.size(),
+        );
+        engine.queue.submit([]);
+        engine.queue.puts_up(next);
+        match self.place.takes() {
+            true => Some(()),
+            false => fail("the compositor did not take the picture over the one beneath the window".to_owned()),
+        }
+    }
+
+    pub(super) fn stands(&self, at: Option<(i32, i32)>) -> bool {
+        self.place.stands(at)
+    }
 }
 
 #[cfg(all(test, windows))]
@@ -607,6 +673,86 @@ pub(crate) mod tests {
         }
         assert_eq!(under.show_marked(&engine, &drawn, AT), None);
         assert_eq!(crate::testing::last_error(), "no spot was read to mark");
+    }
+
+    /// The window of `under`, its three channels a pixel, red first.
+    fn window_of(under: &Under) -> (u32, Vec<[u8; 3]>) {
+        let shown = display::shown_of(under.beneath.window()).expect("shown");
+        (shown.width, shown.pixels.chunks_exact(4).map(|pixel| [pixel[2], pixel[1], pixel[0]]).collect())
+    }
+
+    /// What lies over the picture is a picture of its own: seen through as
+    /// its alpha says, at a place of the window's and not of the picture's,
+    /// and moved, taken away and laid again with nothing drawn beneath it.
+    #[test]
+    fn a_small_picture_stands_over_the_one_beneath_at_a_place_of_its_own() {
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let app = Hidden::new();
+        app.composed_unseen();
+        let flutters = app.within();
+        let beneath = display::Beneath::of(flutters.0).expect("a place beneath the window");
+        let mut under = Under::new(&engine, beneath).expect("a screen beneath the window");
+        const PICTURE: (u32, u32) = (64, 56);
+        let paper = painted(&engine, PICTURE, wgpu::TextureFormat::Rgba8Unorm, |_, _| PAPER);
+        // Whole, half seen through, and not there: a third of its rows each.
+        let of_row = |row: u32, rows: u32, colour: [u8; 3]| match row * 3 / rows {
+            0 => [colour[0], colour[1], colour[2], 255],
+            1 => [colour[0] / 2, colour[1] / 2, colour[2] / 2, 128],
+            _ => [0; 4],
+        };
+        let texels = |(width, height): (u32, u32), colour: [u8; 3]| -> Vec<u8> {
+            (0..height).flat_map(|y| (0..width).flat_map(move |_| of_row(y, height, colour))).collect()
+        };
+        // Every pixel of the picture's as the window should show it.
+        let shows = |at: (i32, i32), over: Option<((i32, i32), (u32, u32), [u8; 3])>, seen: &(u32, Vec<[u8; 3]>)| {
+            (0..PICTURE.1 as i32).flat_map(|y| (0..PICTURE.0 as i32).map(move |x| (x + at.0, y + at.1))).all(|(x, y)| {
+                let laid = over.and_then(|(corner, size, colour)| {
+                    let (across, down) = (x - corner.0, y - corner.1);
+                    let on = (0..size.0 as i32).contains(&across) && (0..size.1 as i32).contains(&down);
+                    on.then(|| of_row(down as u32, size.1, colour))
+                });
+                let [red, green, blue, alpha] = laid.unwrap_or([0; 4]);
+                let meant = [red, green, blue].into_iter().zip(PAPER).map(|(of_it, paper)| {
+                    u32::from(of_it) + (u32::from(paper) * (255 - u32::from(alpha)) + 127) / 255
+                });
+                let pixel = seen.1[(y as u32 * seen.0 + x as u32) as usize];
+                meant.zip(pixel).all(|(meant, is)| meant.abs_diff(u32::from(is)) <= 1)
+            })
+        };
+        let comes = |under: &Under, at: (i32, i32), over: Option<((i32, i32), (u32, u32), [u8; 3])>, what: &str| {
+            let end = Instant::now() + Duration::from_secs(5);
+            while !shows(at, over, &window_of(under)) {
+                assert!(Instant::now() < end, "{what}");
+                answers_its_window();
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        const AT: (i32, i32) = (9, 5);
+        under.show(&engine, &paper, AT).expect("shown");
+        comes(&under, AT, None, "the picture alone");
+
+        const RED: [u8; 3] = [240, 30, 10];
+        const BLUE: [u8; 3] = [6, 20, 250];
+        let over = under.over(&engine).expect("a place over it");
+        over.lays(&engine, &texels((12, 9), RED), (12, 9)).expect("laid");
+        assert!(over.stands(Some((20, 12))));
+        comes(&under, AT, Some(((20, 12), (12, 9), RED)), "over it where it was put");
+        assert!(over.stands(Some((33, 40))));
+        comes(&under, AT, Some(((33, 40), (12, 9), RED)), "moved, and gone from where it was");
+        // The picture beneath goes elsewhere; what lies over it stays.
+        const ELSEWHERE: (i32, i32) = (12, 9);
+        under.show(&engine, &paper, ELSEWHERE).expect("shown");
+        comes(&under, ELSEWHERE, Some(((33, 40), (12, 9), RED)), "it stands at the window's place");
+        // Another picture, larger, in its place — while it stands.
+        over.lays(&engine, &texels((21, 15), BLUE), (21, 15)).expect("laid");
+        comes(&under, ELSEWHERE, Some(((33, 40), (21, 15), BLUE)), "another picture there");
+        assert!(over.stands(None));
+        comes(&under, ELSEWHERE, None, "none there");
+        assert!(over.stands(Some((15, 30))));
+        comes(&under, ELSEWHERE, Some(((15, 30), (21, 15), BLUE)), "it stands again, the picture as it was");
+        drop(over);
+        comes(&under, ELSEWHERE, None, "let go of, it is gone");
     }
 
     /// A window 60 pixels wide and 50 high with `texel` at each place, blue
