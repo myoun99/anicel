@@ -44,8 +44,9 @@ class StripPill extends StatelessWidget {
   static double get margin => StripGround.worn.margin;
 
   /// How wide a strip is — the side strips across, the top one down.
-  static double get stripExtent =>
-      margin + thickness + StripGround.worn.inner;
+  static double get stripExtent => stripExtentOn(StripGround.worn);
+  static double stripExtentOn(StripGround ground) =>
+      ground.margin + thickness + ground.inner;
 
   /// How long a pill of [buttons] is.
   static double extentOf(int buttons) =>

@@ -17,11 +17,13 @@ class StripRoom extends InheritedWidget {
   const StripRoom._({
     required this.room,
     required this.edges,
+    required this.groundEdges,
     required super.child,
   });
 
   final Size room;
   final EdgeInsets edges;
+  final EdgeInsets groundEdges;
 
   /// [child] told of the window it stands in. ⚠️Above the editor's safe
   /// area, which hands on no inset of what it kept.
@@ -41,12 +43,22 @@ class StripRoom extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<StripRoom>()?.edges ??
       EdgeInsets.symmetric(horizontal: _sideOf(context));
 
-  static double _sideOf(BuildContext context) =>
-      DeviceGrid.of(context).position(StripPill.stripExtent);
+  /// [edgesOf], as far in as a ground of the strips' own would reach: with
+  /// none the pills stand further in than that, for the room round them.
+  static EdgeInsets groundEdgesOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<StripRoom>()?.groundEdges ??
+      EdgeInsets.symmetric(horizontal: _sideOf(context, StripGround.laid));
+
+  static double _sideOf(BuildContext context, [StripGround? ground]) =>
+      DeviceGrid.of(
+        context,
+      ).position(StripPill.stripExtentOn(ground ?? StripGround.worn));
 
   @override
   bool updateShouldNotify(StripRoom oldWidget) =>
-      room != oldWidget.room || edges != oldWidget.edges;
+      room != oldWidget.room ||
+      edges != oldWidget.edges ||
+      groundEdges != oldWidget.groundEdges;
 }
 
 class _WindowStrips extends StatelessWidget {
@@ -58,14 +70,21 @@ class _WindowStrips extends StatelessWidget {
   Widget build(BuildContext context) {
     final window = MediaQuery.sizeOf(context);
     final safe = deviceGridInsetsOf(context, bottom: false);
-    final top = topStripBottomOf(context);
-    return StripRoom._(
-      room: Size(window.width - safe.horizontal, window.height - top),
-      edges:
-          EdgeInsets.symmetric(horizontal: StripRoom._sideOf(context)) +
+    EdgeInsets edges(StripGround ground) {
+      final strip = StripRoom._sideOf(context, ground);
+      return EdgeInsets.symmetric(horizontal: strip) +
           StripGround.worn.onCanvas(
-            EdgeInsets.fromLTRB(safe.left, top, safe.right, 0),
-          ),
+            EdgeInsets.fromLTRB(safe.left, safe.top + strip, safe.right, 0),
+          );
+    }
+
+    return StripRoom._(
+      room: Size(
+        window.width - safe.horizontal,
+        window.height - topStripBottomOf(context),
+      ),
+      edges: edges(StripGround.worn),
+      groundEdges: edges(StripGround.laid),
       child: child,
     );
   }

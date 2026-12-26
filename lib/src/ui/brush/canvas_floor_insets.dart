@@ -217,6 +217,7 @@ class CanvasFloorInsets extends InheritedWidget {
     super.key,
     required this.insets,
     this.strips = EdgeInsets.zero,
+    this.groundGone = EdgeInsets.zero,
     this.rightRailBand,
     this.overlay = EdgeInsets.zero,
     this.edgePills = CanvasEdgePills.none,
@@ -250,6 +251,16 @@ class CanvasFloorInsets extends InheritedWidget {
   /// that box, and only the canvas itself, and what frames it, know of the
   /// floor past it.
   final EdgeInsets strips;
+
+  /// What the floor gained at its edges as the ground went from under the
+  /// strips — nothing while they have one. ⚠️Not [strips]: the pills stand
+  /// further in with none (`StripGround.margin`), so the box they leave has
+  /// its middle elsewhere on the screen.
+  ///
+  /// What one looks at is held to the middle of the box this leaves, which
+  /// is where it was through the user's switch
+  /// (`_CanvasPanelViewport._reanchorAfterBoxChange`).
+  final EdgeInsets groundGone;
 
   /// WHERE the right side column actually is, vertically.
   ///
@@ -332,6 +343,7 @@ class CanvasFloorInsets extends InheritedWidget {
   bool updateShouldNotify(CanvasFloorInsets oldWidget) =>
       oldWidget.insets != insets ||
       oldWidget.strips != strips ||
+      oldWidget.groundGone != groundGone ||
       oldWidget.rightRailBand != rightRailBand ||
       oldWidget.overlay != overlay ||
       oldWidget.edgePills != edgePills ||

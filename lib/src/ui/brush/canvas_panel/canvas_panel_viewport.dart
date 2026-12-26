@@ -300,7 +300,8 @@ class _CanvasPanelViewport {
     }
     final previous = _editorViewportSize == null ? null : _boxCentre;
     _editorViewportSize = size;
-    final centre = _boxCentre = _state._floorStrips
+    final groundGone = _state._floor?.groundGone ?? EdgeInsets.zero;
+    final centre = _boxCentre = groundGone
         .deflateRect(Offset.zero & size)
         .center;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -360,10 +361,13 @@ class _CanvasPanelViewport {
   /// box (363.4) — so the two turns did not cancel and the view came back
   /// 279 device pixels left and 158 up.
   ///
-  /// Centre to centre of the box the window's strips leave
-  /// ([CanvasFloorInsets.strips]): where they take their ground from under
-  /// them, or give it back, the floor grows at its top and not at its foot,
-  /// and what one looks at stands as still as through any other change.
+  /// Centre to centre of the box a ground of the strips' own leaves
+  /// ([CanvasFloorInsets.groundGone]): where that goes from under them, or
+  /// comes back, the floor grows at its top and not at its foot, and the
+  /// picture stands where it stood on the screen. ↩️Of the box the strips
+  /// leave: the pills stand 4 further in with no ground, on the top edge and
+  /// on no foot, and the picture went down by the half of it (보드/인프라
+  /// 12-26).
   void _reanchorAfterBoxChange(Offset before, Offset after) {
     if (!_state._onFloor || before == after) {
       return;

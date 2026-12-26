@@ -3627,6 +3627,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
               builder: (context, _) => CanvasFloorInsets(
                 insets: frame.floorCover,
                 strips: frame.strips,
+                groundGone: StripGround.worn.onCanvas(
+                  StripRoom.groundEdgesOf(context),
+                ),
                 overlay: overlay,
                 rightRailBand: ground.rightRailBand,
                 edgePills: _edgePillsOn(context, ground, frame),

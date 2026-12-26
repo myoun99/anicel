@@ -270,49 +270,51 @@ void main() {
     }
   });
 
-  testWidgets('a view the user stood somewhere stands there through the '
-      'switch', (tester) async {
-    await pumpApp(tester, laid: true);
-    for (var i = 0; i < 3; i += 1) {
-      await tester.tap(key('canvas-viewport-zoom-in').first);
-      await tester.pumpAndSettle();
-    }
-    /// Where the middle of what one looks at lies, from the middle of the
-    /// box beside the strips.
-    Offset looking() {
-      final view = tester
-          .widget<InteractiveBrushEditCanvasView>(
-            find
-                .descendant(
-                  of: canvas(),
-                  matching: find.byType(InteractiveBrushEditCanvasView),
-                )
-                .first,
-          )
-          .viewport
-          .canvasToViewport(CanvasPoint(x: 0, y: 0));
-      final strip = StripPill.stripExtent;
-      return tester.getTopLeft(canvas()) +
-          Offset(view.x, view.y) -
-          Rect.fromLTRB(
-            strip,
-            strip,
-            window.width - strip,
-            window.height,
-          ).center;
-    }
+  // 🗣️F-750 (보드/인프라 12-26): 「「툴 바 배경」 을 끄면 1:1 로 보던 그림이
+  // 아래로 2픽셀쯤 움직인다(가로는 그대로)」 — so it is asked of the screen,
+  // and with a cutout on one side of it. ↩️Of the middle of the box the
+  // strips leave, which is where the 2 pixels were.
+  for (final (where, notch) in const [
+    ('', FakeViewPadding.zero),
+    (' beside a cutout', FakeViewPadding(left: 120, top: 72)),
+  ]) {
+    testWidgets('a view the user stood somewhere stands there on the screen '
+        'through the switch$where', (tester) async {
+      tester.view.padding = notch;
+      addTearDown(tester.view.resetPadding);
+      await pumpApp(tester, laid: true);
+      for (var i = 0; i < 3; i += 1) {
+        await tester.tap(key('canvas-viewport-zoom-in').first);
+        await tester.pumpAndSettle();
+      }
+      /// Where on the screen the picture's corner lies.
+      Offset picture() {
+        final view = tester
+            .widget<InteractiveBrushEditCanvasView>(
+              find
+                  .descendant(
+                    of: canvas(),
+                    matching: find.byType(InteractiveBrushEditCanvasView),
+                  )
+                  .first,
+            )
+            .viewport
+            .canvasToViewport(CanvasPoint(x: 0, y: 0));
+        return tester.getTopLeft(canvas()) + Offset(view.x, view.y);
+      }
 
-    final stood = looking();
-    for (final laid in [false, true]) {
-      ground(laid);
-      await tester.pumpAndSettle();
-      expect(
-        (looking() - stood).distance,
-        lessThan(1),
-        reason: 'a ground: $laid',
-      );
-    }
-  });
+      final stood = picture();
+      for (final laid in [false, true]) {
+        ground(laid);
+        await tester.pumpAndSettle();
+        expect(
+          (picture() - stood).distance,
+          lessThan(0.01),
+          reason: 'a ground: $laid',
+        );
+      }
+    });
+  }
 
   testWidgets('🎯a cutout and a status bar are the pills\' to keep clear of, '
       'and the canvas runs on under them', (tester) async {
