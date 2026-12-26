@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuEngine;
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/an_app_on_the_glass.dart';
@@ -14,8 +15,17 @@ import '../helpers/an_app_on_the_glass.dart';
 /// each 0.6 to 0.7 ms of the engine's thread on a busy main PC, of the 5.0
 /// a step has it: one where the engine was through with the dabs before the
 /// app had handed over what comes next, and one for the done a compose asks.
+///
+/// ⛔Where it is said to be one, and it is not as the app comes
+/// ([GpuEngine.saysAsOne] has why, 2026-12-26).
 void main() {
   opensTheEnginesScreens();
+
+  setUp(() {
+    expect(GpuEngine.saysAsOne, isFalse, reason: 'off as the app comes');
+    GpuEngine.saysAsOne = true;
+  });
+  tearDown(() => GpuEngine.saysAsOne = false);
 
   testWidgets('🎯each step of a stroke, whatever it reaches', (tester) async {
     final app = await AppOnTheGlass.open(tester, beneath: true);

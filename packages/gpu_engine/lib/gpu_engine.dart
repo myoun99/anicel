@@ -919,7 +919,13 @@ class GpuEngine {
   /// ⛔For what comes one behind another while the GPU has nothing else to
   /// begin on — a step of a stroke, a frame drawn: a submit costs the
   /// engine's thread whatever it holds.
+  ///
+  /// Where [saysAsOne] is off it is handed over as anything else is, each
+  /// body sent as the engine is through with it.
   T inOneSubmit<T>(T Function() hands, {bool tillTheTurnsEnd = false}) {
+    if (!saysAsOne) {
+      return hands();
+    }
     rust.engineTogether(_engine, true);
     try {
       return hands();
@@ -927,6 +933,22 @@ class GpuEngine {
       tillTheTurnsEnd ? scheduleMicrotask(_allHanded) : _allHanded();
     }
   }
+
+  /// Whether [inOneSubmit] says so to the engine.
+  ///
+  /// 🚨⛔OFF SINCE 2026-12-26 (관제, for 1117; card the-playhead-stands-still-
+  /// in-a-fast-scrub-and-takes-the-ruler-no-more): 🔬검증/서피스, three of some
+  /// forty fresh openings scrubbed on the Surface, the whole canvas stood till
+  /// a press on something else, a frame's done 100 s in the engine's hands
+  /// with nothing of it at the GPU. ⚠️That this does it is read off the code
+  /// and not seen: the engine keeps the count of who says so on the one of
+  /// its threads that hears it (device.rs `TOGETHER`), and another has its
+  /// turn once a body between the beginning and the end waits. The end is
+  /// counted there, the beginning stands where it was, and nothing encoded
+  /// on that thread is sent from then on, nor told that is waited for.
+  /// ↪️On again once the engine keeps the count with its turn, and more than
+  /// forty openings scrubbed so on the Surface have not stood once.
+  static bool saysAsOne = false;
 
   void _allHanded() {
     if (!_closed) {
