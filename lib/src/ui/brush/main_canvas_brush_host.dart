@@ -9,6 +9,7 @@ import '../canvas/frame_on_canvas.dart' show StandShown;
 import '../canvas/presses_wait_for_the_frame.dart' show CanvasStanding;
 import '../canvas/stroke_in_flight.dart';
 
+import '../../models/app_canvas_scrollbar_settings.dart';
 import '../../models/app_input_settings.dart';
 import '../../models/layer_effect.dart';
 import '../../models/cut_id.dart';
@@ -679,19 +680,34 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
     // This host IS the drawing canvas, so it is the one place that says
     // the lock to the view under it; the sheets and the viewers build the
     // same panel and say nothing.
+    //
+    // 🗣️F-754 (유저 2026-12-26): 「캔버스 스크롤바 off는 캔버스만 스크롤바
+    // 없애야하는데 … 캔버스 패널만 사라지도록. 바닥에 깔린 뷰어같은
+    // 다른패널은 존재」 — so the switch of the scroll bars is said here too,
+    // and the panel wears what it is told to.
     return ValueListenableBuilder<AppInputSettings>(
       valueListenable: AppInput.settings,
       builder: (context, settings, panel) => CanvasZoomCeiling(
         percent: settings.zoomCeiling,
         child: panel!,
       ),
-      child: _buildPanel(hasCelUnderPlayhead),
+      child: ValueListenableBuilder<AppCanvasScrollbarSettings>(
+        valueListenable: AppCanvasScrollbarSettings.settings,
+        builder: (context, bars, _) => _buildPanel(
+          hasCelUnderPlayhead,
+          panbars: bars.shown ? CanvasPanbars.both : CanvasPanbars.none,
+        ),
+      ),
     );
   }
 
-  Widget _buildPanel(bool hasCelUnderPlayhead) {
+  Widget _buildPanel(
+    bool hasCelUnderPlayhead, {
+    required CanvasPanbars panbars,
+  }) {
     return BrushCanvasPanel(
       key: const ValueKey<String>('main-canvas-brush-host'),
+      panbars: panbars,
       coordinator: _coordinator,
       celEditable: hasCelUnderPlayhead,
       // H19: the row question, carried separately — the pixel verbs still

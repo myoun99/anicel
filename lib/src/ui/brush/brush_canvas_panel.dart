@@ -107,7 +107,6 @@ import '../canvas/flip_hud_overlay.dart';
 import 'canvas_floor_insets.dart';
 import 'canvas_stage.dart';
 import 'pasteboard_reach_row.dart';
-import '../../models/app_canvas_scrollbar_settings.dart';
 import '../../models/app_input_settings.dart';
 import '../debug/input_inspector.dart' show InputInspector;
 import '../../services/cut_piece_lift.dart';
@@ -349,8 +348,8 @@ enum CanvasPanbars {
 
   /// None, and no lane: what is shown pans with nothing — a sound's face,
   /// whose lower row follows the playhead (🗣️F-71-Q7, 유저 2026-11-05:
-  /// 「아래 줄 배율은 알약으로, 스크롤바 없음」) — and every view while the
-  /// user has the bars off ([AppCanvasScrollbarSettings]).
+  /// 「아래 줄 배율은 알약으로, 스크롤바 없음」) — and the drawing canvas
+  /// while the user has its bars off (`MainCanvasBrushHost`).
   none,
 }
 
@@ -1545,21 +1544,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// twice, and a floor stood up without one would draw the thin bar.
   late double _lane;
 
-  /// The panbars the view wears: its own ([BrushCanvasPanel.panbars]), or
-  /// none while the user has them off ([AppCanvasScrollbarSettings]).
-  ///
-  /// ⛔Asked HERE, for every panel at once: the canvas, the viewer and the
-  /// papers are all this one.
-  CanvasPanbars get _panbars =>
-      AppCanvasScrollbarSettings.settings.value.shown
-      ? widget.panbars
-      : CanvasPanbars.none;
-
-  void _onPanbarsSwitched() => setState(() {});
-
   /// How thick the panbars' own lanes stand: [_lane], or none where the
-  /// view wears no panbars ([_panbars]).
-  double get _panbarLane => _panbars == CanvasPanbars.none ? 0 : _lane;
+  /// view wears no panbars ([BrushCanvasPanel.panbars]).
+  double get _panbarLane =>
+      widget.panbars == CanvasPanbars.none ? 0 : _lane;
 
   /// The MERGED-mode surface painter, kept ALIVE across rebuilds.
   ///
@@ -2008,7 +1996,6 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // hear for itself ([_askTheGhostAgain]).
     _hearTheMask();
     CanvasViewHold.held.addListener(_onViewHoldChanged);
-    AppCanvasScrollbarSettings.settings.addListener(_onPanbarsSwitched);
     _line.bind();
     _viewportState._listenedViewport = _viewportState.viewportNotifier
       ..addListener(_viewportState.handleViewportMovedByOwner);
@@ -2227,7 +2214,6 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // ends with it: nothing waits for it any more ([_StampTrail]).
     _tap._trail.leave();
     CanvasViewHold.held.removeListener(_onViewHoldChanged);
-    AppCanvasScrollbarSettings.settings.removeListener(_onPanbarsSwitched);
     widget.selectionCommands?.removeListener(_selectionSeat.handleSelectionChannelChanged);
     _stopAskingTheGhost();
     // What the text tool held lands on the way out, and its channel goes
@@ -3012,7 +2998,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     final bar = pills.band;
     final lanes = _onFloor
         ? EdgeInsets.zero
-        : _CanvasEditorPanelShell.dockedLanesOf(_panbarLane, _panbars);
+        : _CanvasEditorPanelShell.dockedLanesOf(_panbarLane, widget.panbars);
     final transport = _CanvasEditorPanelShell.transportCover(
       widget.transport,
       onFloor: _onFloor,

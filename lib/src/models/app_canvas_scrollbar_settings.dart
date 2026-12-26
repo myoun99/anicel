@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
 
-/// Whether the canvas wears its scroll bars — and with it every panel that
-/// is a view of the same kind: the viewer, the timesheet, the conte's paper
-/// and the cut envelope. A user preference of this machine, not project data
-/// (Preferences ▸ Display).
+/// Whether the drawing canvas wears its scroll bars. A user preference of
+/// this machine, not project data (Preferences ▸ Display).
+///
+/// 🗣️F-754 (유저 2026-12-26): 「캔버스 패널만 사라지도록. 바닥에 깔린
+/// 뷰어같은 다른패널은 존재」 — the canvas's alone, wherever it stands. The
+/// viewer, the timesheet, the conte's paper and the cut envelope keep theirs,
+/// on the floor as docked. ↩️It was every one of them at once (12-24).
 ///
 /// 🗣️the-canvas-scrollbars-can-be-hidden (유저 2026-12-24): a switch the user
 /// throws, ON by default. Off, no bar is laid and its room is the picture's
@@ -37,8 +40,8 @@ class AppCanvasScrollbarSettings {
   @override
   int get hashCode => shown.hashCode;
 
-  /// The LIVE app-wide value (the workspace colours' idiom): every such
-  /// panel reads it, and the session restores and persists it.
+  /// The LIVE app-wide value (the workspace colours' idiom): the drawing
+  /// canvas's host reads it, and the session restores and persists it.
   static final ValueNotifier<AppCanvasScrollbarSettings> settings =
       ValueNotifier<AppCanvasScrollbarSettings>(
         const AppCanvasScrollbarSettings(),
