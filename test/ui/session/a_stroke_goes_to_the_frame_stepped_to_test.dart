@@ -8,7 +8,10 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/layer.dart' show layerAcceptsBrushInput;
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/timeline_coverage.dart'
+    show TimelineBlockEdge;
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/services/tile_origin.dart' show surfaceInkWorldRect;
 import 'package:anicel/src/ui/canvas/presses_wait_for_the_frame.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -95,6 +98,11 @@ void main() {
     }
     return (session: session, cels: cels);
   }
+
+  /// The canvas that stands where the session does, as last built.
+  PressesWaitForTheFrame canvasOf(WidgetTester tester) => tester
+      .widgetList<PressesWaitForTheFrame>(find.byType(PressesWaitForTheFrame))
+      .singleWhere((canvas) => canvas.standing != null);
 
   /// [step] taken, and [stroke] drawn before a frame is built for it: where
   /// it went, and what is to be undone of it.
@@ -216,6 +224,101 @@ void main() {
     expect(inkOf(session, cels[0]), isNot(same(went)));
   });
 
+  // The cel is the one stood on; where it lies is not.
+  testWidgets('🚨right behind a step along a drawing that moves it lies where '
+      'the drawing has come', (tester) async {
+    final (:session, :cels) = await twoDrawn(tester);
+    final row = session.activeLayerId!;
+    session.selectFrameIndex(1);
+    await theMoveLands(tester, session);
+    expect(
+      session.edgeDrag.beginExposureEdgeDrag(
+        layerId: row,
+        blockStartIndex: 1,
+        edge: TimelineBlockEdge.end,
+      ),
+      isTrue,
+      reason: 'premise: held on',
+    );
+    session.edgeDrag
+      ..updateExposureEdgeDrag(3)
+      ..endExposureEdgeDrag();
+    for (final (frame, place) in [(1, '320, 180'), (3, '120, 60')]) {
+      session.laneVerbs.setLaneValueAt(
+        row,
+        'position',
+        frame,
+        place,
+        frameIsGlobal: false,
+        description: 'Move',
+        scaleLinked: false,
+      );
+    }
+    await tester.pumpAndSettle();
+    final was = inkOf(session, cels[1]);
+
+    Future<Rect> strokeOnFrameThree({required bool settled}) async {
+      session.selectFrameIndex(1);
+      await theMoveLands(tester, session);
+      await tester.pumpAndSettle();
+      expect(
+        await settleAsync(tester, () => pictureIsThere(session, 3)),
+        isTrue,
+        reason: 'premise',
+      );
+      await strokeRightBehind(tester, session, () async {
+        session.selectFrameIndex(3);
+        if (settled) {
+          await theMoveLands(tester, session);
+          await tester.pumpAndSettle();
+        }
+      });
+      expect(celStoodOn(session), cels[1], reason: 'premise: one cel');
+      final drawn = inkOf(session, cels[1])!;
+      expect(drawn, isNot(same(was)));
+      final box = surfaceInkWorldRect(drawn);
+      session.historyManager.undo();
+      await tester.pumpAndSettle();
+      return box;
+    }
+
+    final there = await strokeOnFrameThree(settled: true);
+    expect(await strokeOnFrameThree(settled: false), there);
+  });
+
+  testWidgets('🚨right behind a step onto a row that takes no stroke it draws '
+      'none, and back on its row it does', (tester) async {
+    final (:session, :cels) = await twoDrawn(tester);
+    final row = session.activeLayerId!;
+    final undos = session.historyManager.undoCount;
+    final was = inkOf(session, cels[0]);
+
+    await strokeRightBehind(
+      tester,
+      session,
+      () async => session.standOnRow(LaneRowAddress(row, 'opacity')),
+    );
+    expect(inkOf(session, cels[0]), same(was));
+    expect(session.historyManager.undoCount, undos);
+
+    await strokeRightBehind(
+      tester,
+      session,
+      () async => session.selectLayer(row),
+    );
+    expect(inkOf(session, cels[0]), isNot(same(was)));
+    expect(session.historyManager.undoCount, undos + 1);
+
+    // Its eye put out, it is the tool's still and takes none.
+    final drawn = inkOf(session, cels[0]);
+    await strokeRightBehind(
+      tester,
+      session,
+      () async => session.layerSwitches.toggleLayerVisibility(row),
+    );
+    expect(inkOf(session, cels[0]), same(drawn));
+  });
+
   testWidgets('🚨right behind the key that stops a run it draws on the frame '
       'the run stopped on', (tester) async {
     final (:session, :cels) = await twoDrawn(tester);
@@ -291,6 +394,12 @@ void main() {
         ),
       ),
       ('its row', () => session.selectLayer(row)),
+      // It takes hold of nothing on the canvas, so nothing else tells.
+      (
+        'a lane with no handle',
+        () => session.standOnRow(LaneRowAddress(row, 'opacity')),
+      ),
+      ('its row again', () => session.selectLayer(row)),
       ('another row', () => session.selectLayer(other)),
       (
         'a row put out',
@@ -307,14 +416,27 @@ void main() {
       stand();
       await theMoveLands(tester, session);
       await tester.pumpAndSettle();
-      final canvas = tester
-          .widgetList<PressesWaitForTheFrame>(
-            find.byType(PressesWaitForTheFrame),
-          )
-          .singleWhere((canvas) => canvas.standing != null);
+      final canvas = canvasOf(tester);
       expect(canvas.isLaidOut(), isTrue, reason: '$where: the tool');
       expect(canvas.standing!.isLaidOut(), isTrue, reason: where);
     }
+  });
+
+  // A press on a run moves the view, or stops it: neither draws, so neither
+  // waits for where the run has come.
+  testWidgets('a canvas on a run takes a press at once, wherever the run has '
+      'come', (tester) async {
+    final (:session, cels: _) = await twoDrawn(tester);
+    final playback = session.playbackRig.playback;
+    playback.play(scope: PlaybackScope.activeCut);
+    for (var frame = 0; frame < 3; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 42));
+      expect(playback.isActive, isTrue, reason: 'premise');
+      expect(canvasOf(tester).standing!.isLaidOut(), isTrue, reason: '$frame');
+    }
+    playback.stop();
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('🚨right behind an undo that walks to the frame it takes back on, '
