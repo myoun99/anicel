@@ -63,6 +63,11 @@ void main() {
         '${'x' * 40}',
       );
     }
+    // A wrap that leaves its space at the panel's edge, whatever the panel's
+    // width is: one of the two, a column apart, always does.
+    for (final first in ['b', 'bb']) {
+      InputInspector.note('$first ${'a ' * 80}end');
+    }
     for (var i = 0; i < 3; i += 1) {
       InputInspector.pin('grid$i', 'grid$i frac=(0.250, 0.000) ${'y' * 60}');
     }
@@ -107,15 +112,18 @@ void main() {
       final box = line.localToGlobal(Offset.zero) & line.size;
       expect(box.left, greaterThanOrEqualTo(panel.left - 0.5), reason: text);
       expect(box.right, lessThanOrEqualTo(panel.right + 0.5), reason: text);
-      // Its words laid in its box: no word is wider than the panel.
-      for (final word in line.getBoxesForSelection(
-        TextSelection(baseOffset: 0, extentOffset: text.length),
-      )) {
-        expect(
-          word.right,
-          lessThanOrEqualTo(line.size.width + 0.5),
-          reason: text,
-        );
+      // Its words laid in its box: no word is wider than the panel. The space
+      // a line wraps at is no word — it hangs past the edge, and is not seen.
+      for (final word in RegExp(r'\S+').allMatches(text)) {
+        for (final laid in line.getBoxesForSelection(
+          TextSelection(baseOffset: word.start, extentOffset: word.end),
+        )) {
+          expect(
+            laid.right,
+            lessThanOrEqualTo(line.size.width + 0.5),
+            reason: '${word[0]} of $text',
+          );
+        }
       }
     }
   });
