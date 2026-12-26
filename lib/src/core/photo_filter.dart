@@ -1,105 +1,129 @@
 /// A COLOUR SEEN THROUGH A COLOURED GLASS — fx Photo Filter: of the light a
 /// colour is, what the glass lets through.
 ///
-/// A glass takes from light's X, Y and Z by what it lets through of white's.
-/// Where one leaves a channel past white, it is cut there before the
-/// brightness is kept.
+/// A glass takes from each light so many times over what it takes the first
+/// time, the thicker it is (the law of Bouguer, Lambert and Beer): what it
+/// holds back is told as its absorbance, the tenth powers it is weaker by,
+/// and a glass of half the density holds half of that. So one laid twice is
+/// one twice as dense, and a colour never turns past it.
+///
+/// ↩️It was twenty glasses' colours as After Effects keeps them, laid
+/// straight between clear and whole in light's X, Y and Z, till 2026-12-26
+/// (card effects-made-our-own-way, 유저 「공개된식을 기반으로 하면서」).
 library;
 
 import 'dart:math' as math;
 
+import 'alike_maths.dart';
 import 'light_table.dart';
 import 'pixel_law.dart';
 import 'wide_blend.dart';
-import 'matrix3.dart';
-import 'xyz_light.dart';
 
-/// What AE's Photo Filter is of, in its menu's order — its last, one of the
-/// effect's own colour, is no glass here (`PhotoFilter.of`).
+/// The glasses of its menu, in its order — its last, one of the effect's own
+/// colour, is none here (`PhotoFilter.of`).
+///
+/// Six turn one lamp's light to another's; of the rest a plain one holds
+/// back nine tenths of the light its colour has none of and lets four
+/// through of what it has some of, and a deep one is two of it.
 enum PhotoGlass {
-  warming85.lab(67.06, 32, 120),
-  warmingLba.lab(71.36, 32, 120),
-  warming81.shown(0xebb113),
-  cooling80.lab(45, 18, -123),
-  coolingLbb.lab(48.22, 48, -122),
-  cooling82.lab(61, -59, -119),
-  red.shown(0xea1a1a),
-  orange.shown(0xf38417),
-  yellow.lab(90, -5, 85),
-  green.shown(0x19c919),
-  cyan.shown(0x1dcbea),
-  blue.shown(0x1d35ea),
-  violet.shown(0x9b1dea),
-  magenta.shown(0xe317e3),
-  sepia.shown(0xac7a33),
-  deepRed.lab(51.36, 115, 120),
-  deepBlue.lab(14.07, 32, -110),
-  deepEmerald.lab(46.25, -107, 120),
-  deepYellow.lab(87, 3, 120),
-  underwater.lab(70, -47, -4);
+  warming85.turns(112),
+  warmingLba.turns(80),
+  warming81.turns(18),
+  cooling80.turns(-131),
+  coolingLbb.turns(-80),
+  cooling82.turns(-21),
+  red(0, 1, 1),
+  orange(0, .4, 1),
+  yellow(0, 0, 1),
+  green(1, 0, 1),
+  cyan(1, 0, 0),
+  blue(1, 1, 0),
+  violet(.4, 1, 0),
+  magenta(0, 1, 0),
+  sepia(.1, .3, .7),
+  deepRed(0, 2, 2),
+  deepBlue(2, 2, 0),
+  deepEmerald(2, 0, .8),
+  deepYellow(0, 0, 2),
 
-  /// One AE keeps as L*a*b*.
-  const PhotoGlass.lab(this._first, this._second, this._third) : _shown = null;
+  /// Five metres of water, by what a metre of it holds back at the three
+  /// lights: 0.264, 0.0565 and 0.0101 of e (Pope and Fry, "Absorption
+  /// spectrum (380–700 nm) of pure water", 1997).
+  underwater(.264 * _fiveMetres, .0565 * _fiveMetres, .0101 * _fiveMetres);
 
-  /// One AE keeps as a colour a screen shows, red first.
-  const PhotoGlass.shown(int this._shown)
-    : _first = 0,
-      _second = 0,
-      _third = 0;
+  /// One that holds back so much of the red, the green and the blue light.
+  const PhotoGlass(this._red, this._green, this._blue) : _mired = 0;
 
-  final double _first;
-  final double _second;
-  final double _third;
-  final int? _shown;
+  /// One that turns a lamp's light by [_mired], a millionth of a kelvin's
+  /// inverse each: as much colder is as much more of a short wave's than of
+  /// a long one's, by Wien's law, whatever the lamp. Kodak's Wratten 85 is
+  /// one of 112, 81A 18, 80A −131 and 82A −21; a light balancing glass is
+  /// sold of 80 either way.
+  const PhotoGlass.turns(this._mired)
+    : _red = 0,
+      _green = 0,
+      _blue = 0;
 
-  /// How much it lets through of white's X, Y and Z.
-  List<double> get through {
-    if (_shown case final shown?) {
-      return _ofWhite([
-        for (final at in [16, 8, 0]) srgbLight(((shown >> at) & 0xff) / 255),
-      ]);
+  final double _red;
+  final double _green;
+  final double _blue;
+  final double _mired;
+
+  /// Five of a metre's, told in tenth powers.
+  static const double _fiveMetres = 5 / math.ln10;
+
+  /// The waves sRGB's red, green and blue lights look like, in nanometres.
+  static const List<double> _waves = [611.4, 549.1, 464.2];
+
+  /// Planck's second constant, in millionths of a kelvin's inverse and
+  /// nanometres (14387.77 µm·K), told in tenth powers.
+  static const double _planck = 14.38777 / math.ln10;
+
+  /// How much it holds back of the red, the green and the blue light: its
+  /// absorbance at each.
+  List<double> get holds {
+    if (_mired == 0) {
+      return [_red, _green, _blue];
     }
-    final y = (_first + 16) / 116;
-    return [
-      for (final on in [y + _second / 500, y, y - _third / 200])
-        math.max(
-          0,
-          on > 6 / 29 ? on * on * on : (on - 16 / 116) * 27 * 116 / 24389,
-        ),
-    ];
+    final by = [for (final wave in _waves) _planck * _mired / wave];
+    // It lets all of one light through.
+    final least = by.reduce(math.min);
+    return [for (final one in by) one - least];
   }
 }
 
 final class PhotoFilter implements PixelLaw {
-  /// [density], 0…1, of what lets [through] so much of white's X, Y and Z —
-  /// and the colour as bright as it was, where that is kept.
+  /// [density], 0…1, of what [holds] back so much of each light — and the
+  /// colour as bright as it was, where that is kept.
   factory PhotoFilter(
-    List<double> through, {
+    List<double> holds, {
     required double density,
     required bool keepsBrightness,
-  }) {
-    final left = [for (final part in through) 1 - density + density * part];
-    final of = multiplied3(
-      xyzD50ToSrgb,
-      multiplied3(diagonal3(left), srgbToXyzD50),
-    );
-    return PhotoFilter._([
-      for (final share in of) (share * 65536).round(),
-      if (keepsBrightness) 1 else 0,
-      ..._light.words,
-    ]);
-  }
+  }) => PhotoFilter._([
+    for (final by in holds)
+      (alikeExp(-by * density * math.ln10) * 65536).round(),
+    if (keepsBrightness) 1 else 0,
+    ..._light.words,
+  ]);
 
-  /// One of the glass a screen shows as [argb].
+  /// One of the glass that white shows as [argb] through — but that lets a
+  /// hundredth of every light through: one that held back all of a light
+  /// would hold it at any density.
   factory PhotoFilter.of(
     int argb, {
     required double density,
     required bool keepsBrightness,
   }) => PhotoFilter(
-    _ofWhite([
+    [
       for (final at in [16, 8, 0])
-        _light.lightOf(((argb >> at) & 0xff) * 257) / wholeLight,
-    ]),
+        -alikeLog(
+              math.max(
+                _light.lightOf(((argb >> at) & 0xff) * 257) / wholeLight,
+                0.01,
+              ),
+            ) /
+            math.ln10,
+    ],
     density: density,
     keepsBrightness: keepsBrightness,
   );
@@ -117,31 +141,13 @@ final class PhotoFilter implements PixelLaw {
   @override
   WideColour through(int red, int green, int blue) {
     final was = [red, green, blue];
-    final light = [for (final channel in was) _light.lightOf(channel)];
-    int left(int to) {
-      var made = 0;
-      for (var from = 0; from < 3; from += 1) {
-        final share = words[to * 3 + from];
-        final part = lightPart(light[from], share.abs());
-        made += share < 0 ? -part : part;
-      }
-      return _light.valueOf(made < 0 ? 0 : made);
-    }
-
-    final made = [left(0), left(1), left(2)];
-    final [r, g, b] = words[9] == 1
+    final made = [
+      for (final (at, channel) in was.indexed)
+        _light.valueOf(lightPart(_light.lightOf(channel), words[at])),
+    ];
+    final [r, g, b] = words[3] == 1
         ? withBlendLuminosity(made, blendLuminosity(was))
         : made;
     return (red: r, green: g, blue: b);
   }
-}
-
-/// How much of white's X, Y and Z is in the [light] of a red, green and
-/// blue.
-List<double> _ofWhite(List<double> light) {
-  final white = applied3(srgbToXyzD50, const [1, 1, 1]);
-  return [
-    for (final (at, part) in applied3(srgbToXyzD50, light).indexed)
-      part / white[at],
-  ];
 }

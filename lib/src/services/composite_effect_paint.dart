@@ -486,7 +486,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ),
     ]),
     EffectKind.sharpen => _roundPart(
-      RoundLaw.sharpen(effect.parameter('sharpenAmount')),
+      RoundLaw.sharpen(effect.parameter('sharpenAmount') / 100),
     ),
     EffectKind.colorEmboss => _embossPart(effect, ofItsOwnColour: true),
     EffectKind.emboss => _embossPart(effect, ofItsOwnColour: false),
@@ -626,15 +626,15 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
 _PaintPart _changePart(ColorChange change) =>
     change.changesNothing ? const _NoPart() : _PixelPart.of(change);
 
-/// fx Photo Filter: one of AE's glasses, or — its menu's last word — one of
-/// the effect's own colour.
+/// fx Photo Filter: one of the glasses of its menu, or — its last word — one
+/// of the effect's own colour.
 PhotoFilter _photoFilterOf(ResolvedLayerEffect effect) {
   final glass = effect.parameter('photoFilterGlass').round();
   final density = effect.parameter('photoFilterDensity') / 100;
   final keepsBrightness = effect.flag('preserveLuminosity');
   return glass < PhotoGlass.values.length
       ? PhotoFilter(
-          PhotoGlass.values[glass].through,
+          PhotoGlass.values[glass].holds,
           density: density,
           keepsBrightness: keepsBrightness,
         )
@@ -986,7 +986,7 @@ _PaintPart _shadowPart(ResolvedLayerEffect effect) {
         edge: BlurEdge.black,
       ),
     if (!shadow.isAlone)
-      PaintedGlow.pictureOver(back: shadow.reach > 0 ? 2 : 1),
+      PaintedOver(back: shadow.reach > 0 ? 2 : 1),
   ]);
 }
 
@@ -1732,10 +1732,9 @@ final class GaussianBlur extends WayBlur {
 /// goes each way, in [parts] of a pixel, and how many [times] it is laid
 /// (boxed.rs).
 ///
-/// 🔬As After Effects' lays it (검증 2026-12-23, on
-/// what-reads-round-a-pixel-joins-the-fx-list): a box 2·radius + 1 pixels
-/// long, what a radius runs on past a pixel taken of the next one out — to
-/// 0.02 of 255 once and three times over.
+/// A box 2·radius + 1 pixels long, what a radius runs on past a pixel taken
+/// of the next one out (Gwosdek, Grewenig, Bruhn and Weickert, "Theoretical
+/// foundations of Gaussian convolution by extended box filtering", 2011).
 final class BoxBlur extends WayBlur {
   BoxBlur.along(
     double dimensions, {
@@ -2184,20 +2183,32 @@ final class PaintedCast extends PaintedEffect {
   /// To the sides it falls to, alone: the picture is still to be laid over
   /// it, so what is drawn is where either lies.
   @override
-  ui.Rect past(ui.Rect drawn) => drawn.expandToInclude(
-    drawn.translate(shadow.right.toDouble(), shadow.down.toDouble()),
-  );
+  ui.Rect past(ui.Rect drawn) => drawn.expandToInclude(_fallen(drawn, 1));
 
   /// From the sides it falls from.
   @override
-  ui.Rect takes(ui.Rect shows) => shows.expandToInclude(
-    shows.translate(-shadow.right.toDouble(), -shadow.down.toDouble()),
+  ui.Rect takes(ui.Rect shows) => shows.expandToInclude(_fallen(shows, -1));
+
+  /// [of] fallen as far as the shadow has, or as far back at -1: every pixel
+  /// any of it lies on, falling between two.
+  ui.Rect _fallen(ui.Rect of, int way) => wholePixelsOver(
+    of.translate(
+      way * shadow.right / DropShadow.perPixel,
+      way * shadow.down / DropShadow.perPixel,
+    ),
   );
 }
 
+/// The picture that the effect [back] before this was handed, over what the
+/// one before it made of that (`Op::Laid`, blur/over.wgsl).
+final class PaintedOver extends PaintedEffect {
+  const PaintedOver({required this.back});
+
+  final int back;
+}
+
 /// A glow's light — what the effect before it made — laid with the picture
-/// that the one [back] before it was handed (`Op::Glow`), or a shadow under
-/// it.
+/// that the one [back] before it was handed (`Op::Laid`, blur/glow.wgsl).
 final class PaintedGlow extends PaintedEffect {
   const PaintedGlow({
     required this.operation,
@@ -2205,11 +2216,6 @@ final class PaintedGlow extends PaintedEffect {
     required this.back,
   });
 
-  /// The picture over what the effect before it made: one over a light at
-  /// its own strength, which is laid on nothing by itself.
-  const PaintedGlow.pictureOver({required this.back})
-    : operation = null,
-      light = const [0, 1, 0, 0, 0, 0, 0, 0, 0x8000];
 
   /// What the picture is laid onto the light by; null for the light alone
   /// ([GlowOperation.mode]).
@@ -2544,11 +2550,8 @@ final class PaperEdgeEffect extends EffectStepLead {
 /// fx Mosaic: the [paper] cut into blocks alike, on past it as they go
 /// (mosaic.rs).
 ///
-/// 🔬As After Effects' cuts its layer (검증 2026-12-23, on
-/// what-reads-round-a-pixel-joins-the-fx-list) — a whole number of blocks a
-/// way, a pixel two of them share mixed of both by how much of it lies in
-/// each —, but at the paper's outermost pixels, which AE leaves a hundredth
-/// clear.
+/// A whole number of blocks a way, a pixel two of them share mixed of both by
+/// how much of it lies in each.
 final class MosaicEffect extends EffectStepLead {
   const MosaicEffect(this.effect, {required this.paper});
 
@@ -2558,7 +2561,7 @@ final class MosaicEffect extends EffectStepLead {
   int get across => effect.parameter('horizontalBlocks').round();
   int get down => effect.parameter('verticalBlocks').round();
 
-  /// Whether a block is one pixel's colour, the last it touches.
+  /// Whether a block is one pixel's colour, the one its middle lies in.
   bool get sharp => effect.flag('sharpColors');
 
   /// All a block touches changes with it.
@@ -2978,6 +2981,7 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     PaintedApart() ||
     PaintedTaken() ||
     PaintedCut() ||
+    PaintedOver() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
     PaintedBright() || PaintedMix() || PaintedMatteAlone() => false,

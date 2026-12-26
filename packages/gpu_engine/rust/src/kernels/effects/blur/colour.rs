@@ -46,15 +46,15 @@ pub(crate) enum Colour {
     /// Each channel through a table of its own, the paper beside them: fx
     /// Levels, Color Balance, Exposure and Gamma/Pedestal/Gain.
     Tables(Tables),
-    /// How bright it is past a threshold (`effects::bright_words`): the
-    /// bright part, for fx Glow to blur.
-    Bright([u32; BRIGHT_WORDS]),
+    /// The light it shines with past a threshold (`effects::bright_words`):
+    /// the bright part, for fx Glow to blur.
+    Bright(Lit<BRIGHT_WORDS>),
     /// A gradient across it (`effects::gradient_words`): fx Gradient Ramp.
     Gradient([u32; GRADIENT_WORDS]),
     /// Grain over it (`effects::noise_words`): fx Noise.
     Noise([u32; NOISE_WORDS]),
     /// What the picture casts (`effects::cast_words`): one colour, fallen
-    /// so many pixels away, for fx Drop Shadow to blur.
+    /// so far away, for fx Drop Shadow to blur.
     Cast([u32; CAST_WORDS]),
     /// A turn in HLS's (`effects::hls_words`): what fx Invert turns over
     /// there.
@@ -176,9 +176,12 @@ impl Colour {
             Self::Emboss([_, _, _, _, across, down, ..]) => {
                 round([*across, *down].map(|by| ((by as i32).abs() >> PART_BITS) + 1))
             }
+            // Between two pixels where it falls so.
             Self::Cast([_, _, right, down]) => {
                 let [right, down] = [*right as i32, *down as i32];
-                [put[0] - right, put[1] - down, put[2] - right, put[3] - down]
+                let whole = [right, down].map(|by| by >> PART_BITS);
+                let past = [right, down].map(|by| -(-by >> PART_BITS));
+                [put[0] - past[0], put[1] - past[1], put[2] - whole[0], put[3] - whole[1]]
             }
             Self::Moved(moved) => moved.reads(put),
             Self::Placed(placed) => placed.reads(put),
@@ -224,7 +227,7 @@ impl Makes {
     /// colour.wgsl's `law_at`.
     fn law(&self) -> String {
         let makes = match self {
-            Straight(makes) => format!("let pixel = held_straight(at.x, at.y); return law_laid({makes});"),
+            Straight(makes) => format!("let pixel = held_straight(at.x, at.y); return blend_premultiplied({makes});"),
             Laid(makes) => format!("return {makes};"),
         };
         format!("fn law_at(at: vec2<i32>) -> vec4<u32> {{ {makes} }}")
@@ -237,10 +240,10 @@ const KERNELS: [(&[&str], Makes); 26] = [
     (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
     (&[HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
     (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at))")),
-    (&[LUMA_WGSL, BRIGHT_WGSL], Straight("bright_16(pixel)")),
+    (&[LINEAR_WGSL, BRIGHT_WGSL], Straight("bright_16(pixel)")),
     (&[WIDE_WGSL, DRAWN_WGSL, GRADIENT_WGSL], Straight("gradient_16(pixel, at)")),
     (&[DRAWN_WGSL, NOISE_WGSL], Straight("noise_16(pixel, at)")),
-    (&[], Straight("cast_at(at)")),
+    (&[ROUND_WGSL, CAST_WGSL], Straight("cast_at(at)")),
     (&[HEXCONE_WGSL, HLS_WGSL], Straight("hls_16(pixel)")),
     (&[LUMA_WGSL, STEPS_WGSL], Straight("steps_16(pixel)")),
     (&[LUMA_WGSL, HEXCONE_WGSL, CHANNEL_WGSL, SHIFT_WGSL], Straight("shift_16(pixel, on_the_paper(1u, at))")),
@@ -297,6 +300,7 @@ const SHARPEN_WGSL: &str = include_str!("sharpen.wgsl");
 const EDGES_WGSL: &str = include_str!("edges.wgsl");
 const EMBOSS_WGSL: &str = include_str!("emboss.wgsl");
 const BAND_WGSL: &str = include_str!("band.wgsl");
+const CAST_WGSL: &str = include_str!("cast.wgsl");
 
 pub(crate) struct ColourPass(Vec<wgpu::ComputePipeline>);
 
@@ -321,7 +325,7 @@ impl ColourPass {
             Colour::Matrix(words) => (0, words, None),
             Colour::Change(of) => (1, &of.words, Some(&of.table[..])),
             Colour::Tables(of) => (2, &paper, Some(&of.words[..])),
-            Colour::Bright(words) => (3, words, None),
+            Colour::Bright(of) => (3, &of.words, Some(&of.table[..])),
             Colour::Gradient(words) => (4, words, None),
             Colour::Noise(words) => (5, words, None),
             Colour::Cast(words) => (6, words, None),

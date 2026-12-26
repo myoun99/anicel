@@ -3452,8 +3452,8 @@ enum GpuColourLaw {
   /// clear pixel shows as they make it.
   tables,
 
-  /// How bright it is past a threshold (`bright.wgsl`), what fx Glow
-  /// blurs: 3 words.
+  /// How brightly it shines past a threshold (`bright.wgsl`), what fx Glow
+  /// blurs: 3 words, then the 257 of its light (`linear.wgsl`).
   bright,
 
   /// A colour that goes from one to another across the picture
@@ -3465,7 +3465,7 @@ enum GpuColourLaw {
 
   /// What the picture casts, what fx Drop Shadow blurs: its colour,
   /// R|G<<8|B<<16, how opaque it is there, of 65535 of the picture, and how
-  /// many whole pixels to the right and down it falls.
+  /// far to the right and down it falls, 1024 to the pixel.
   cast,
 
   /// Every colour turned over in HLS (`hls.wgsl`): 2 words.
@@ -3482,7 +3482,7 @@ enum GpuColourLaw {
   /// then OKLab's 514 (`oklab.wgsl`).
   greys,
 
-  /// A colour seen through a coloured glass (`glass.wgsl`): 10 words, then
+  /// A colour seen through a coloured glass (`glass.wgsl`): 4 words, then
   /// the 257 of its light (`linear.wgsl`).
   glass,
 
@@ -3551,8 +3551,8 @@ enum GpuColourLaw {
 /// ⚠️In the engine's order (rust/src/kernels/effects/blur/lays.rs,
 /// `Lays::named`): the number it is named by is the place here.
 enum GpuLaysLaw {
-  /// fx Glow's light and the picture it comes of, or fx Drop Shadow's shadow
-  /// and the picture over it (`blur/glow.wgsl`): 10 words.
+  /// fx Glow's light and the picture it comes of (`blur/glow.wgsl`): 14
+  /// words, then OKLab's 514 (`oklab.wgsl`).
   glow,
 
   /// The picture as opaque as what was put lies between two levels, of 255 —
@@ -3569,6 +3569,10 @@ enum GpuLaysLaw {
   /// bit each from red's, and nothing past a rectangle's left, top, right
   /// and bottom (`blur/taken.wgsl`): 5 words.
   taken,
+
+  /// The picture over what was put, as fx Drop Shadow's lies over its shadow
+  /// (`blur/over.wgsl`): no word.
+  over,
 }
 
 /// A law by which another row's picture tells an effect chain what each pixel
@@ -4158,7 +4162,7 @@ class GpuPlan implements _OfAnEngine, Finalizable {
 
   /// Adds to effect chain [chain] fx Mosaic: [blocks] across [paper] and
   /// down it, on past it as they go, each the mean of its pixels or, where
-  /// it is [sharp], the last pixel it touches.
+  /// it is [sharp], the pixel its middle lies in.
   void chainMosaic(
     int chain,
     (int, int, int, int) paper, {

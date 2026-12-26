@@ -42,8 +42,7 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.posterize: 'ADBE Posterize',
   EffectKind.leaveColor: 'ADBE Leave Color',
   EffectKind.tint: 'ADBE Tint',
-  // Its throws are After Effects' own: as far and as even, each pixel
-  // another number.
+  // Each pixel another number.
   EffectKind.noise: 'ADBE Noise2',
   EffectKind.linearWipe: 'ADBE Linear Wipe',
   EffectKind.radialWipe: 'ADBE Radial Wipe',

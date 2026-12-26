@@ -68,5 +68,5 @@ fn textured_at(at: vec2<i32>) -> vec4<u32> {
     light_value(light_part(light_of(own.y), share)),
     light_value(light_part(light_of(own.z), share)),
   );
-  return law_laid(vec4<u32>(select(own.xyz, lit, on_the_paper(0u, at)), own.w));
+  return blend_premultiplied(vec4<u32>(select(own.xyz, lit, on_the_paper(0u, at)), own.w));
 }

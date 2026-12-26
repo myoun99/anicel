@@ -34,28 +34,6 @@ fn on_the_paper(fours: u32, at: vec2<i32>) -> bool {
   return all(at >= paper.xy) & all(at < paper.zw);
 }
 
-// What the picture casts at `at`: one colour, fallen some whole pixels from
-// it, where it is opaque and as opaque as a share of that (`effects::
-// cast_words`) — fx Drop Shadow's, for its Gaussian to blur.
-fn cast_at(at: vec2<i32>) -> vec4<u32> {
-  let words = colour_words[0];
-  let caster = at - vec2<i32>(words.zw);
-  var alpha = 0u;
-  if (held_tile_word(caster.x, caster.y) >= 0) {
-    alpha = held_read(caster.x, caster.y).w;
-  }
-  return vec4<u32>(blend_unpack8(words.x).xyz, blend_mul(alpha, words.y));
-}
-
-// A pixel that is `shown` straight, as it is put.
-fn law_laid(shown: vec4<u32>) -> vec4<u32> {
-  return vec4<u32>(
-    blend_mul(shown.x, shown.w),
-    blend_mul(shown.y, shown.w),
-    blend_mul(shown.z, shown.w),
-    shown.w,
-  );
-}
 
 @compute @workgroup_size(8, 8)
 fn colour_run(@builtin(global_invocation_id) here: vec3<u32>) {

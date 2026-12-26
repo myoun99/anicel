@@ -1,10 +1,10 @@
-/// A PICTURE LIFTED OFF THE BLACK OR THE WHITE IT IS LAID ON — After
-/// Effects' Unmult: a pixel as opaque as it is far from that background, its
-/// colour what lay over it.
-///
-/// 🔬Read off After Effects 2027 (검증 2026-12-24, six settings over 32,768
-/// colours and eight alphas, on the-fx-list-grows-on-its-laid-floor): to
-/// 0.02 of 255, on the straight colour, the pixel's own alpha beside it.
+/// A PICTURE LIFTED OFF THE BLACK OR THE WHITE IT IS LAID ON — fx Unmult: a
+/// pixel as opaque as it is far from that background, its colour what lay
+/// over it. Of all that could have, the least: over black a pixel of c is
+/// one of c/a at an alpha of a for any a from its strongest channel up
+/// (Smith and Blinn, "Blue screen matting", 1996), and at that one its
+/// strongest channel is whole. So laid back over the background it is the
+/// pixel again, where the two levels leave it be.
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `unmult.wgsl`.
 library;

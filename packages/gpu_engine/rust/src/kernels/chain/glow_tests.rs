@@ -1,26 +1,29 @@
 //! fx Glow's two ops on a real GPU — the bright part of a picture, and the
-//! light laid with it — checked against After Effects' own pixels and what
-//! is worked out by hand from the two shaders' heads, never against a CPU
-//! copy of them (`kernels/mod.rs` has why).
+//! light laid with it — checked against what is worked out by hand and in
+//! doubles from the two shaders' heads, never against a CPU copy of them
+//! (`kernels/mod.rs` has why).
 
-use super::{Against, Colour, Op};
+use super::pattern_tests::{bytes_of, lab_of};
+use super::placed_tests::laid;
 use super::tests::{blur, chained, held, pixels, tiles};
-use crate::kernels::blend::mode::{
-    ADD, HARD_LIGHT, LUMINOSITY, MULTIPLY, NORMAL, OVERLAY, SATURATION, SCREEN, SOFT_LIGHT,
-};
+use super::{Against, Colour, Op};
+use crate::kernels::blend::mode::{ADD, HARD_LIGHT, LUMINOSITY, MULTIPLY, NORMAL, SATURATION, SCREEN, SOFT_LIGHT};
 use crate::kernels::composite::tests::texel;
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::blur::lays::Lays;
+use crate::kernels::effects::change_tests::{oklab_table, srgb_light};
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{BRIGHT_WORDS, GLOW_WORDS, bright_words, glow_words, matrix_words};
+use crate::kernels::effects::{
+    BRIGHT_NAMED, BRIGHT_WORDS, GLOW_NAMED, GLOW_WORDS, bright_words, cast_words, glow_words, matrix_words,
+};
 use crate::testing::assert_pinned;
 
 type Bright = [u32; BRIGHT_WORDS];
+type Glow = [u32; GLOW_WORDS];
 
 /// What of a pixel its brightness is asked of.
-const EACH_CHANNEL: u32 = 0;
-const LIGHT: u32 = 1;
-const ALPHA: u32 = 2;
+const COLOUR: u32 = 0;
+const ALPHA: u32 = 1;
 
 /// The light laid by itself, no blend.
 const ALONE: u32 = 32;
@@ -34,33 +37,59 @@ const NOT: u32 = 2;
 const ROUND: u32 = 1;
 const BACK: u32 = 2;
 
-/// Bright as it is: nothing at 0, whole at white.
-const AS_IT_IS: [u32; 2] = [0, 65535];
+/// Shining from black on, all of it at white.
+const FROM_BLACK: Bright = [COLOUR, 0, 65535];
 
 /// A glow in the picture's own colours at an intensity of `times` and
 /// `part` 65535ths.
-fn own(operation: u32, picture: u32, times: u32, part: u32) -> [u32; GLOW_WORDS] {
-    [operation, picture, times, part, 0, 0, 0, 0, 0, 0x8000]
+fn own(operation: u32, picture: u32, times: u32, part: u32) -> Glow {
+    let mut words = [0; GLOW_WORDS];
+    words[..4].copy_from_slice(&[operation, picture, times, part]);
+    words[7] = 0x8000;
+    words
 }
 
-const RED: u32 = 0x0000ff;
-const BLUE: u32 = 0xff0000;
-
-/// The light alone, whole, from `first` to `second` the way `cycle` goes.
-fn from_to(first: u32, second: u32, cycle: u32, loops: u32, phase: u32, middle: u32) -> [u32; GLOW_WORDS] {
-    [ALONE, NOT, 1, 0, cycle, first, second, loops, phase, middle]
+/// The light alone, whole, from the colour `first` to `second` the way
+/// `cycle` goes, `loops` 256ths of a time from `phase` on.
+fn from_to([first, second]: [[u32; 3]; 2], cycle: u32, loops: u32, phase: u32, middle: u32) -> Glow {
+    let mut words = own(ALONE, NOT, 1, 0);
+    words[4..8].copy_from_slice(&[cycle, loops, phase, middle]);
+    let places = [first, second].into_iter().flat_map(lab_of);
+    for (word, at) in words[8..].iter_mut().zip(places) {
+        *word = (at * 262144.0).round() as i32 as u32;
+    }
+    words
 }
 
-fn ops(bright: Bright, glow: [u32; GLOW_WORDS]) -> [Op<'static>; 2] {
-    let (bright, glow) = (bright_words(bright).expect("a threshold"), glow_words(glow).expect("a glow"));
-    [Op::Colour(Colour::Bright(bright)), Op::Laid { lays: Lays::Glow(glow), against: Against::Back(1) }]
+const RED: [u32; 3] = [255, 0, 0];
+
+/// The two colours After Effects' Glow begins with, and the app's.
+const TWO: [[u32; 3]; 2] = [[204, 77, 51], [51, 102, 230]];
+
+pub(super) fn bright(words: Bright) -> Op<'static> {
+    let named: [u32; BRIGHT_NAMED] = [&words[..], &srgb_light()[..]].concat().try_into().expect("its words");
+    Op::Colour(Colour::Bright(bright_words(named).expect("a threshold")))
 }
 
-/// Each of `picture`'s pixels as `bright` and `glow` make it with nothing
-/// blurred between them: an even field, which a blur leaves as it is.
-fn glowing<const N: usize>(picture: [u32; N], bright: Bright, glow: [u32; GLOW_WORDS]) -> [u32; N] {
+pub(super) fn glow(words: Glow, back: usize) -> Op<'static> {
+    let lays = Lays::Glow(glow_words(named(words)).expect("a glow"));
+    Op::Laid { lays, against: Against::Back(back) }
+}
+
+/// A light whole over the picture it is of, in screen.
+pub(super) fn screened(back: usize) -> Op<'static> {
+    glow(own(SCREEN, OVER, 1, 0), back)
+}
+
+fn named(words: Glow) -> [u32; GLOW_NAMED] {
+    [&words[..], &oklab_table()[..]].concat().try_into().expect("its words")
+}
+
+/// Each of `picture`'s pixels as `ops` make it, an even field a pixel wide:
+/// nothing here blurs.
+fn made<const N: usize>(picture: [u32; N], ops: &[Op]) -> [u32; N] {
     let at = |x: i32, y: i32| if y == 0 { picture.get(x as usize).copied().unwrap_or(0) } else { 0 };
-    let out = held(&chained(tiles(at), &ops(bright, glow)).expect("chain"));
+    let out = held(&chained(tiles(at), ops).expect("chain"));
     let mut put = [0; N];
     for ((x, y), pixel) in pixels().zip(out) {
         if y == 0 && (0..N as i32).contains(&x) {
@@ -70,176 +99,207 @@ fn glowing<const N: usize>(picture: [u32; N], bright: Bright, glow: [u32; GLOW_W
     put
 }
 
-const fn grey(value: u32) -> u32 {
-    rgba(value, value, value, 255)
+/// sRGB's light of a value, both 1 at white, and the way back.
+fn light(value: f64) -> f64 {
+    if value <= 0.04045 { value / 12.92 } else { libm::pow((value + 0.055) / 1.055, 2.4) }
 }
 
-/// 🔬After Effects 2027's own glows (2026-12-23, card
-/// a-glow-joins-the-fx-list), read in the middle of even fields 32 pixels
-/// wide at a radius of 4: by the threshold, the intensity, the operation,
-/// and in two colours each way along the cycle, a middle, two loops and a
-/// phase of a quarter. Its sheet is in 16 bits, its values here in bytes,
-/// rounded.
+fn shown(light: f64) -> f64 {
+    let light = light.min(1.0);
+    if light <= 0.0031308 { light * 12.92 } else { 1.055 * libm::pow(light, 1.0 / 2.4) - 0.055 }
+}
+
+/// A pixel shines from the threshold on, eased, by its strongest channel:
+/// what it shines with is its light, as opaque as it shines.
 #[test]
-fn an_even_field_glows_as_after_effects_has_it() {
-    let picture = [grey(66), grey(99), grey(148), grey(206), rgba(0, 85, 255, 255), rgba(85, 170, 255, 255), rgba(255, 0, 255, 255)];
-    let near = |by: u32, bright: Bright, glow: [u32; GLOW_WORDS], ae: [[u32; 3]; 7]| {
-        for (at, (got, want)) in glowing(picture, bright, glow).into_iter().zip(ae).enumerate() {
-            let got = [got & 255, got >> 8 & 255, got >> 16 & 255, got >> 24];
-            let far = got.iter().zip([want[0], want[1], want[2], 255]).any(|(got, want)| got.abs_diff(want) > by);
-            assert!(!far, "field {at} of {bright:?} {glow:?} is {got:?}, not {want:?}");
+fn a_pixel_shines_by_its_brightest_channel_past_the_threshold() {
+    // From 51 of 255 on, all of it 204 more.
+    let past = |asked| [asked, 51 * 257, 204 * 257];
+    let picture = [
+        rgba(51, 102, 204, 255), rgba(204, 51, 102, 128), rgba(51, 51, 51, 255), rgba(9, 255, 0, 255), 0,
+        rgba(10, 20, 30, 102),
+    ];
+    // Three quarters of the way past is 27/32: 215 of 255, and 108 of 128.
+    // The light of 51, 102 and 204 is 0.0331, 0.1329 and 0.6038 of white's;
+    // of 9, 0.0027.
+    let shines = [rgba(8, 34, 154, 215), rgba(154, 8, 34, 108), 0, rgba(1, 255, 0, 255), 0, 0];
+    assert_eq!(made(picture, &[bright(past(COLOUR))]), shines);
+    // A quarter of the way past is 5/32: 40 of 255. 128 is 0.3775 of it,
+    // which is 0.3199 of all.
+    let by_alpha = made(picture, &[bright(past(ALPHA))]).map(|pixel| pixel >> 24);
+    assert_eq!(by_alpha, [255, 82, 255, 255, 0, 40]);
+    // Past where the scale ends all of it does, and no more: 102 is half the
+    // way, 204 three times as far.
+    let ends_at_153 = bright([COLOUR, 51 * 257, 102 * 257]);
+    assert_eq!(made(picture, &[ends_at_153]).map(|pixel| pixel >> 24), [255, 128, 0, 255, 0, 0]);
+}
+
+/// Half a picture's own light more, or all of it, each channel by itself:
+/// past white is white, and black has none.
+#[test]
+fn a_light_is_added_to_a_picture_as_light_is() {
+    // All of it shines: 255 of 255 past a threshold it is far above.
+    let whole = [ALPHA, 0, 65535];
+    let picture = [rgba(100, 100, 100, 255), rgba(230, 100, 0, 255)];
+    // 100 is 0.1274 of white's light: 0.2549 shows as 138, 0.1912 as 121.
+    assert_eq!(made(picture, &[bright(whole), glow(own(ADD, NOT, 1, 0), 1)]), [
+        rgba(138, 138, 138, 255), rgba(255, 138, 0, 255),
+    ]);
+    assert_eq!(made(picture, &[bright(whole), glow(own(ADD, UNDER, 0, 32768), 1)]), [
+        rgba(121, 121, 121, 255), rgba(255, 121, 0, 255),
+    ]);
+}
+
+/// Every kind of pixel under a glow from black on, by the head's formulas in
+/// doubles: the light by itself, added, and laid by a blend; the picture
+/// over that, under it or not.
+#[test]
+fn a_glow_is_its_formula() {
+    let picture: Vec<u32> = (0..256).map(|at| texel(33, at, 7)).collect();
+    let picture: [u32; 256] = picture.try_into().expect("a row");
+    let blended = |operation: u32, p: f64, l: f64| match operation {
+        MULTIPLY => p * l,
+        SCREEN => p + l - p * l,
+        _ => p,
+    };
+    for (times, part) in [(1, 0), (0, 32768), (3, 13107)] {
+        let intensity = f64::from(times) + f64::from(part) / 65535.0;
+        for operation in [ALONE, ADD, MULTIPLY, SCREEN, NORMAL] {
+            for lies in [OVER, UNDER, NOT] {
+                let out = made(picture, &[bright(FROM_BLACK), glow(own(operation, lies, times, part), 1)]);
+                for (&was, got) in picture.iter().zip(out) {
+                    let [r, g, b, a] = [0, 8, 16, 24].map(|at| f64::from(was >> at & 255) / 255.0);
+                    let most = r.max(g).max(b);
+                    let strength = (a * most * most * (3.0 - 2.0 * most) * intensity).min(1.0);
+                    let covers = |one: f64, other: f64| one + other - one * other;
+                    let (alpha, both) = if operation == ALONE { (strength, 0.0) } else { (covers(a, strength), a * strength) };
+                    let mut told = [r, g, b].map(|c| match operation {
+                        ALONE => c * strength,
+                        ADD if alpha > 0.0 => shown(light(c) * (a + strength) / alpha) * alpha,
+                        ADD => 0.0,
+                        _ => c * (a - both) + c * (strength - both) + both * blended(operation, c, c),
+                    });
+                    let mut all = alpha;
+                    if lies == OVER {
+                        told = std::array::from_fn(|at| [r, g, b][at] * a + told[at] * (1.0 - a));
+                        all = covers(a, alpha);
+                    } else if lies == UNDER {
+                        told = std::array::from_fn(|at| told[at] + [r, g, b][at] * a * (1.0 - alpha));
+                        all = covers(alpha, a);
+                    }
+                    let want = [told[0], told[1], told[2], all].map(|of| of * 255.0);
+                    let got = laid(got);
+                    assert!(
+                        got.iter().zip(want).all(|(got, want)| (got - want).abs() < 1.2),
+                        "{was:#010x} by {operation}, {lies}, {intensity}: {got:?} for {want:?}"
+                    );
+                }
+            }
         }
-    };
-    let is = |bright, glow, ae| near(1, bright, glow, ae);
-    let even = |value: u32| [value; 3];
-    // Sixteen of 255 either side of the threshold: 60, 90 and 100 per cent.
-    let past = |from: u32, way: u32| [EACH_CHANNEL, from, way];
-    let thirty = past(15549, 8224);
-    let added = |times, part| own(ADD, NOT, times, part);
-    is(past(0, 4112), added(1, 0), [even(255), even(255), even(255), even(255), [0, 255, 255], [255; 3], [255, 0, 255]]);
-    is(thirty, added(1, 0), [even(110), even(255), even(255), even(255), [0, 255, 255], [255; 3], [255, 0, 255]]);
-    is(past(35209, 8224), added(1, 0), [even(66), even(99), even(236), even(255), [0, 85, 255], [85, 255, 255], [255, 0, 255]]);
-    is(past(54870, 8224), added(1, 0), [even(66), even(99), even(148), even(206), [0, 85, 255], [85, 170, 255], [255, 0, 255]]);
-    // An intensity of a quarter, a half and four.
-    is(thirty, added(0, 16384), [even(77), even(163), even(212), even(255), [0, 134, 255], [134, 234, 255], [255, 0, 255]]);
-    is(thirty, added(0, 32768), [even(88), even(227), even(255), even(255), [0, 183, 255], [183, 255, 255], [255, 0, 255]]);
-    is(thirty, added(4, 0), [even(241), even(255), even(255), even(255), [0, 255, 255], [255; 3], [255, 0, 255]]);
-    // The operations, the picture behind what they make: whole, it is
-    // under none of it.
-    let laid = |operation| own(operation, UNDER, 1, 0);
-    is(thirty, laid(ALONE), [even(44), even(255), even(255), even(255), [0, 195, 255], [195, 255, 255], [255, 0, 255]]);
-    is(thirty, laid(NORMAL), [even(66), even(99), even(148), even(206), [0, 85, 255], [85, 170, 255], [255, 0, 255]]);
-    is(thirty, laid(MULTIPLY), [even(11), even(99), even(148), even(206), [0, 65, 255], [65, 170, 255], [255, 0, 255]]);
-    is(thirty, laid(SCREEN), [even(99), even(255), even(255), even(255), [0, 215, 255], [215, 255, 255], [255, 0, 255]]);
-    is(thirty, laid(OVERLAY), [even(23), even(255), even(255), even(255), [0, 175, 255], [175, 255, 255], [255, 0, 255]]);
-    is(thirty, laid(SOFT_LIGHT), [even(26), even(255), even(255), even(255), [0, 180, 255], [180, 255, 255], [255, 0, 255]]);
-    // (204, 77, 51) and (51, 102, 230), over all of the light there is: on
-    // these fields the first colour's end, or the second's.
-    const A: u32 = 0x334dcc;
-    const B: u32 = 0xe66633;
-    let two = |first, second, cycle, loops, phase, middle| {
-        [ADD, NOT, 1, 0, cycle, first, second, loops, phase, middle]
-    };
-    let [bright, quarter] = [[LIGHT, 0, 4112], [LIGHT, 35209, 8224]];
-    let first = [[255, 143, 117], [255, 176, 150], [255, 225, 199], even(255), [203, 162, 255], [255, 247, 255], [255, 77, 255]];
-    is(bright, two(A, B, ROUND, 256, 0, 0x8000), first);
-    is(bright, two(B, A, BACK, 256, 0, 0x8000), first);
-    is(bright, two(A, B, ROUND, 256, 0, 0x4000), first);
-    let second = [[117, 167, 255], [150, 200, 255], [199, 249, 255], even(255), [51, 186, 255], [136, 255, 255], [255, 101, 255]];
-    is(bright, two(B, A, ROUND, 256, 0, 0x8000), second);
-    is(bright, two(A, B, BACK, 256, 0, 0x8000), second);
-    // Twice round and a quarter of a turn on: half way between the two.
-    let half_on = [[191, 155, 207], [224, 188, 240], [255, 237, 255], even(255), [125, 174, 255], [210, 255, 255], [255, 89, 255]];
-    near(2, bright, two(A, B, ROUND, 512, 0x4000, 0x8000), half_on);
-    // The sixth is as bright as 158.06 by Rec. 709 — 0.658 of the way past
-    // that threshold, a colour that much the first's laid that strong.
-    let faint = [even(66), even(99), [183, 180, 206], even(255), [0, 85, 255], [185, 226, 255], [255, 0, 255]];
-    is(quarter, two(A, B, ROUND, 256, 0, 0x8000), faint);
+    }
 }
 
-/// (102, 26, 0) at an alpha of 100, all of it the light: 0.4 and 0.10196
-/// of 0.392157 — premultiplied 0.156863 and 0.039985. The two together are
-/// twice that at an alpha of 0.630527, the picture over them once more
-/// 0.156863 + 0.607843 · 0.313725 = 0.347559 at 0.775419, and under them
-/// 0.313725 + 0.369473 · 0.156863 = 0.371682 at the same.
+/// What shines past the ink's edge has the ink's own colour however faint it
+/// is, and no dark rim.
 #[test]
-fn a_picture_half_clear_is_laid_with_its_light_as_the_two_cover() {
-    let picture = [rgba(102, 26, 0, 100)];
-    let bright = [EACH_CHANNEL, AS_IT_IS[0], AS_IT_IS[1]];
-    let laid = |glow| glowing(picture, bright, glow)[0];
-    assert_eq!(laid(own(ADD, NOT, 1, 0)), rgba(127, 32, 0, 161));
-    assert_eq!(laid(own(ADD, OVER, 1, 0)), rgba(114, 29, 0, 198));
-    assert_eq!(laid(own(ADD, UNDER, 1, 0)), rgba(122, 31, 0, 198));
-    // The light alone is no further than its alpha, however strong, and its
-    // alpha no more for it.
-    assert_eq!(laid(own(ALONE, NOT, 4, 0)), rgba(255, 104, 0, 100));
-    // So it is before it is laid: four times this one is all of its alpha
-    // in red and 0.15994 in green. With the picture that is 0.549019 of red
-    // and 0.199925 of green, at 0.630527.
-    assert_eq!(laid(own(ADD, NOT, 4, 0)), rgba(222, 81, 0, 161));
-    // The sum is held to its alpha once, with the picture under it: a red
-    // of 0.392157 + 0.275279 is past the 0.630527 the two cover, and
-    // 0.369473 of the picture's 0.275279 more is 0.769144 of 0.775419.
-    let bright_red = glowing([rgba(179, 26, 0, 100)], bright, own(ADD, UNDER, 4, 0))[0];
-    assert_eq!(bright_red, rgba(253, 71, 0, 198));
-    // A blend mixes by the two alphas: multiplied where both are, and each
-    // itself where the other is not. 0.392157 · 0.607843 · 2 · 0.4 +
-    // 0.153787 · 0.16 = 0.215303 of 0.630527.
-    assert_eq!(laid(own(MULTIPLY, NOT, 1, 0)), rgba(87, 20, 0, 161));
+fn a_light_keeps_its_colour_as_it_fades() {
+    let lit = |x: i32, y: i32| (100..120).contains(&x) && (100..120).contains(&y);
+    let picture = |x: i32, y: i32| if lit(x, y) { rgba(250, 100, 50, 255) } else { 0 };
+    let blurred = Op::Gaussian(blur(3.0, 3.0, Edge::Nothing));
+    let ops = [bright([COLOUR, 0, 60000]), blurred, glow(own(ADD, UNDER, 1, 0), 2)];
+    let out = held(&chained(tiles(picture), &ops).expect("chain"));
+    let mut faint = 0;
+    for ((x, y), pixel) in pixels().zip(out) {
+        let [r, g, b, a] = [0, 8, 16, 24].map(|at| pixel >> at & 255);
+        if !lit(x, y) && a > 4 {
+            let near = r.abs_diff(250) <= 1 && g.abs_diff(100) <= 1 && b.abs_diff(50) <= 1;
+            assert!(near, "({x}, {y}): {r} {g} {b} {a}");
+            faint += u32::from(a < 60);
+        }
+    }
+    assert!(faint > 100, "⛔premise: {faint} faint pixels");
 }
 
-/// After Effects' Hue, Saturation, Color and Luminosity find the light
-/// whole wherever the picture lies (🔬2026-12-23, 32,768 colours each).
-/// Red of the luminosity of a grey of a fifth is two thirds of red, however
-/// little of the light there is — even none — and as much of it as the
-/// picture covers; past the picture the light is as faint as it is: at two
-/// fifths of either, (0.4 · 2/3 + 0.6 · 0.4) / 0.64.
-#[test]
-fn an_operation_of_three_channels_finds_the_light_whole_where_the_picture_lies() {
-    let laid = |picture, way| {
-        let glow = [LUMINOSITY, NOT, 1, 0, ROUND, RED, RED, 256, 0, 0x8000];
-        glowing([picture], [LIGHT, way, 13107], glow)[0]
-    };
-    let [grey, none_of_it] = [51, 30000];
-    assert_eq!(laid(rgba(grey, grey, grey, 255), none_of_it), rgba(170, 0, 0, 255));
-    assert_eq!(laid(rgba(grey, grey, grey, 102), none_of_it), rgba(170, 0, 0, 102));
-    assert_eq!(laid(rgba(grey, grey, grey, 102), 0), rgba(202, 0, 0, 163));
+/// The light of a cast as opaque as a pixel is, `opaque` of 255, in the two
+/// colours a glow names: straight, of 255.
+fn in_two_colours(opaque: u32, words: Glow) -> [f64; 4] {
+    let cast = Op::Colour(Colour::Cast(cast_words([0, 65535, 0, 0]).expect("a cast")));
+    let [out] = made([rgba(0, 0, 0, opaque)], &[cast, glow(words, 1)]);
+    [0, 8, 16, 24].map(|at| f64::from(out >> at & 255))
 }
 
-/// How bright a pixel is, each way it is asked.
-#[test]
-fn a_bright_part_is_of_each_channel_or_of_one_brightness() {
-    // 51 of 255 is the first bright, 102 more of it all there is.
-    let past = |asked| {
-        let ops = [Op::Colour(Colour::Bright(bright_words([asked, 51 * 257, 102 * 257]).expect("a threshold")))];
-        let picture = |x: i32, y: i32| match (x, y) {
-            (0, 0) => rgba(51, 102, 204, 102),
-            (1, 0) => rgba(255, 0, 0, 255),
-            (2, 0) => rgba(255, 255, 255, 102),
-            _ => 0,
-        };
-        let out = held(&chained(tiles(picture), &ops).expect("chain"));
-        let at = |at| pixels().position(|pixel| pixel == at).map(|at| out[at]).expect("a pixel");
-        [at((0, 0)), at((1, 0)), at((2, 0)), at((3, 0))]
-    };
-    let white = |alpha| rgba(255, 255, 255, alpha);
-    assert_eq!(past(EACH_CHANNEL), [rgba(0, 128, 255, 102), rgba(255, 0, 0, 255), white(102), 0]);
-    // 0.2126 of 51, 0.7152 of 102 and 0.0722 of 204 is 98.5, and two fifths
-    // of that, as opaque as it lies, no light; red's own is 54.213, 0.0315
-    // past, and white's two fifths are 102, half way.
-    assert_eq!(past(LIGHT), [0, white(8), white(128), 0]);
-    assert_eq!(past(ALPHA), [white(128), white(255), white(128), 0]);
+/// The colour `part` of the way from the one of [`TWO`] to the other, as
+/// OKLab has them mixed.
+fn between(part: f64) -> [f64; 3] {
+    let [first, second] = TWO.map(lab_of);
+    bytes_of(std::array::from_fn(|at| first[at] * (1.0 - part) + second[at] * part))
 }
 
-/// A light of 64 of 255 — the 64th of 256 colours, a quarter of the cycle
-/// from its end: three quarters of the way from the one to the other, and
-/// the light's strength is its alpha.
+/// As the light fades it goes from the first colour to the second: once, or
+/// there and back, or more often, from any way along, the two even where the
+/// middle says.
 #[test]
 fn a_light_in_two_colours_goes_along_the_cycle_as_it_fades() {
-    let light = |glow| glowing([grey(64)], [LIGHT, AS_IT_IS[0], AS_IT_IS[1]], glow)[0];
-    let red_to_blue = |cycle, loops, phase, middle| light(from_to(RED, BLUE, cycle, loops, phase, middle));
-    let blue_to_red = |cycle, loops, phase, middle| light(from_to(BLUE, RED, cycle, loops, phase, middle));
-    assert_eq!(red_to_blue(ROUND, 256, 0, 0x8000), rgba(64, 0, 191, 64));
-    assert_eq!(blue_to_red(ROUND, 256, 0, 0x8000), rgba(191, 0, 64, 64));
-    // Taken for an eighth less than it is, back from the end there: a
-    // quarter of the way to the second. For an eighth more, as far from it
-    // the other way.
-    assert_eq!(red_to_blue(BACK, 256, 0xe000, 0x8000), rgba(64, 0, 191, 64));
-    assert_eq!(red_to_blue(BACK, 256, 0x2000, 0x8000), rgba(191, 0, 64, 64));
-    assert_eq!(blue_to_red(BACK, 256, 0x2000, 0x8000), rgba(64, 0, 191, 64));
-    // Taken for three quarters more, it is whole: round to no light at all,
-    // the second colour's end.
-    assert_eq!(red_to_blue(ROUND, 256, 0xc000, 0x8000), rgba(0, 0, 255, 64));
-    // Twice round, at an eighth more: the phase goes round with the light.
-    assert_eq!(red_to_blue(ROUND, 512, 0x2000, 0x8000), rgba(191, 0, 64, 64));
-    // The two are even at a quarter: three quarters stand two thirds from
-    // there to the end. Even at three quarters, five eighths stand short
-    // of there by a sixth.
-    assert_eq!(red_to_blue(ROUND, 256, 0, 0x4000), rgba(42, 0, 213, 64));
-    assert_eq!(red_to_blue(ROUND, 256, 0x2000, 0xc000), rgba(149, 0, 106, 64));
+    // As opaque, the way it goes, the times in 256ths, where along it
+    // begins, the middle; and how far along from the first that is.
+    #[rustfmt::skip]
+    let told: [(u32, u32, u32, u32, u32, f64); 17] = [
+        (255, ROUND, 256, 0, 0x8000, 0.0),
+        (204, ROUND, 256, 0, 0x8000, 0.2),
+        (51, ROUND, 256, 0, 0x8000, 0.8),
+        (1, ROUND, 256, 0, 0x8000, 254.0 / 255.0),
+        // There by half of it and back.
+        (255, BACK, 256, 0, 0x8000, 0.0),
+        (204, BACK, 256, 0, 0x8000, 0.4),
+        (51, BACK, 256, 0, 0x8000, 0.4),
+        // Two and a half times: the strongest begins the first, and 0.4
+        // faded of that ends it.
+        (255, ROUND, 640, 0, 0x8000, 0.0),
+        (204, ROUND, 640, 0, 0x8000, 0.5),
+        (153, ROUND, 640, 0, 0x8000, 1.0),
+        (51, ROUND, 640, 0, 0x8000, 1.0),
+        (102, ROUND, 640, 0, 0x8000, 0.5),
+        // Begun a quarter of a turn before it.
+        (204, ROUND, 256, 0x4000, 0x8000, 0.95),
+        (102, ROUND, 256, 0x4000, 0x8000, 0.35),
+        // Even a quarter of the way along, and three quarters.
+        (204, ROUND, 256, 0, 0x4000, 0.4),
+        (102, ROUND, 256, 0, 0x4000, 0.733_333),
+        (102, ROUND, 256, 0, 0xc000, 0.4),
+    ];
+    for (opaque, cycle, loops, phase, middle, along) in told {
+        let is = in_two_colours(opaque, from_to(TWO, cycle, loops, phase, middle));
+        let want = between(along);
+        // A straight colour off tiles is as fine as its alpha.
+        let off = 1.5 + 255.0 / (2.0 * f64::from(opaque));
+        let near = opaque == 1 || (0..3).all(|c| (is[c] - want[c]).abs() < off);
+        assert!(near && is[3] == f64::from(opaque), "{opaque} {cycle} {loops} {phase} {middle}: {is:?} for {want:?}");
+    }
     // At half its intensity it is the same colour, and covers half as much.
-    let half = [ALONE, NOT, 0, 32768, ROUND, RED, BLUE, 256, 0, 0x8000];
-    assert_eq!(light(half), rgba(64, 0, 191, 32));
+    let mut half = from_to(TWO, ROUND, 256, 0, 0x8000);
+    half[2..4].copy_from_slice(&[0, 32768]);
+    let (whole, less) = (in_two_colours(204, from_to(TWO, ROUND, 256, 0, 0x8000)), in_two_colours(204, half));
+    assert!((0..3).all(|c| (whole[c] - less[c]).abs() <= 1.0) && less[3] == 102.0, "{whole:?} {less:?}");
+    // And it is added as the light its colour is: a quarter of red's to the
+    // 0.1274 of a grey's.
+    let mut added = from_to([RED, RED], ROUND, 256, 0, 0x8000);
+    added[0] = ADD;
+    added[2..4].copy_from_slice(&[0, 16384]);
+    let [out] = made([rgba(100, 100, 100, 255)], &[bright([ALPHA, 0, 65535]), glow(added, 1)]);
+    assert_eq!(out, rgba(165, 100, 100, 255));
+}
+
+/// An operation of three channels finds the light as it is, as a row over
+/// another is laid: a grey of a fifth over red a quarter there, by its
+/// luminosity, is a quarter of what the two make.
+#[test]
+fn an_operation_lays_the_picture_as_a_row_is_laid() {
+    let mut words = from_to([RED, RED], ROUND, 256, 0, 0x8000);
+    words[0] = LUMINOSITY;
+    words[2..4].copy_from_slice(&[0, 16384]);
+    let [out] = made([rgba(51, 51, 51, 255)], &[bright([ALPHA, 0, 65535]), glow(words, 1)]);
+    // Red of the luminosity of a fifth is two thirds of red.
+    assert_eq!(out, rgba(81, 38, 38, 255));
 }
 
 /// A glow of three ops lays its light with what its FIRST was handed, two
@@ -260,10 +320,9 @@ fn a_glow_lays_its_light_with_what_its_first_op_was_handed() {
         0.0, 0.0, 0.0, 1.0, 0.0,
     ]).expect("held")));
     let run = |back| {
-        let [bright, _] = ops([EACH_CHANNEL, 35209, 8224], own(ADD, UNDER, 1, 0));
-        let glow = Op::Laid { lays: Lays::Glow(own(ADD, UNDER, 1, 0)), against: Against::Back(back) };
         let blurred = Op::Gaussian(blur(1.0, 1.0, Edge::Nothing));
-        let out = held(&chained(tiles(picture), &[turned.clone(), bright, blurred, glow]).expect("chain"));
+        let ops = [turned.clone(), bright([COLOUR, 35209, 30326]), blurred, glow(own(ADD, UNDER, 1, 0), back)];
+        let out = held(&chained(tiles(picture), &ops).expect("chain"));
         let at = |at| pixels().position(|pixel| pixel == at).map(|at| out[at]).expect("a pixel");
         [at((80, 80)), at((39, 41))]
     };
@@ -272,8 +331,8 @@ fn a_glow_lays_its_light_with_what_its_first_op_was_handed() {
     let brighter = |pixel: u32| pixel & 255 > 20 && pixel >> 8 & 255 > 40 && pixel >> 16 & 255 > 100;
     assert!(brighter(beside), "{beside:#010x}: the light past what is bright");
     assert_eq!(run(3)[0], rgba(100, 40, 20, 255), "⛔premise: three back is the chain's own");
-    assert_eq!(run(1)[0], rgba(0, 0, 0, 255), "⛔premise: one back is the bright part");
-    assert!(chained(tiles(picture), &[Op::Laid { lays: Lays::Glow(own(ADD, UNDER, 1, 0)), against: Against::Back(1) }]).is_none());
+    assert_eq!(run(1)[0], 0, "⛔premise: one back is the bright part");
+    assert!(chained(tiles(picture), &[glow(own(ADD, UNDER, 1, 0), 1)]).is_none());
 }
 
 /// The bright part goes to the blur after it unrounded, and the glow takes
@@ -290,51 +349,67 @@ fn a_glow_s_ops_hand_their_pixels_on_unrounded() {
         held(&chained(tiles(move |x, y| at.get(&(x, y)).copied().unwrap_or(0)), rest).expect("chain"))
     };
     let whole = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
-    let [bright, glow] = ops([EACH_CHANNEL, 9000, 30000], own(SCREEN, UNDER, 1, 20000));
+    let (shines, glows) = (bright([COLOUR, 9000, 56535]), glow(own(SCREEN, UNDER, 1, 20000), 1));
     let one = std::slice::from_ref;
-    assert_ne!(whole(&[bright.clone(), blurred.clone()]), apart(one(&bright), one(&blurred)));
-    let glowed = [bright.clone(), glow.clone()];
-    assert_ne!(whole(&[bright, glow, blurred.clone()]), apart(&glowed, one(&blurred)));
+    assert_ne!(whole(&[shines.clone(), blurred.clone()]), apart(one(&shines), one(&blurred)));
+    let glowed = [shines.clone(), glows.clone()];
+    assert_ne!(whole(&[shines, glows, blurred.clone()]), apart(&glowed, one(&blurred)));
 }
 
 #[test]
 fn a_word_past_what_its_sums_hold_is_refused() {
-    for words in [[3, 0, 1], [0, 65536, 1], [0, 0, 0], [0, 0, 65536]] {
-        assert!(bright_words(words).is_none(), "{words:?}");
+    let refused = |words: Bright| {
+        let named = [&words[..], &srgb_light()[..]].concat().try_into().expect("its words");
+        bright_words(named).is_none()
+    };
+    assert!(!refused([ALPHA, 65535, 1]), "⛔premise");
+    for words in [[2, 0, 1], [0, 65536, 1], [0, 0, 0], [0, 0, 65536]] {
+        assert!(refused(words), "{words:?}");
     }
-    let held = own(SCREEN, NOT, 255, 65535);
-    assert!(glow_words(held).is_some());
-    let past = [(0, 0), (0, 29), (0, 33), (1, 3), (2, 256), (3, 65536), (4, 3), (5, 1 << 24), (6, 1 << 24), (7, 32513), (8, 1 << 16), (9, 0), (9, 1 << 16)];
+    let mut held = own(SCREEN, NOT, 255, 65535);
+    held[8] = 1 << 18;
+    held[9] = -(1 << 18) as u32;
+    assert!(glow_words(named(held)).is_some(), "⛔premise");
+    let past = [
+        (0, 0), (0, 29), (0, 33), (1, 3), (2, 256), (3, 65536), (4, 3), (5, 32513), (6, 1 << 16), (7, 0), (7, 1 << 16),
+        (8, (1 << 18) + 1), (13, -(1 << 18) as u32 - 1),
+    ];
     for (at, word) in past {
         let mut words = held;
         words[at] = word;
-        assert!(glow_words(words).is_none(), "word {at} of {word}");
+        assert!(glow_words(named(words)).is_none(), "word {at} of {word}");
     }
+    let mut unlit = named(held);
+    unlit[GLOW_WORDS + 9] = 0;
+    assert!(glow_words(unlit).is_none(), "a light that does not rise");
 }
 
 /// Eight glows over a hashed picture, a blur between their ops, to the byte
 /// on every device.
 #[test]
 fn every_device_runs_the_pinned_glows() {
+    let laid_as = |words: Glow, operation, picture, times, part| {
+        let mut words = words;
+        words[..4].copy_from_slice(&[operation, picture, times, part]);
+        words
+    };
     let glows = [
-        ([EACH_CHANNEL, 15549, 8224], own(ADD, UNDER, 1, 0)),
-        ([EACH_CHANNEL, 0, 4112], own(SOFT_LIGHT, OVER, 3, 12345)),
-        ([LIGHT, 9000, 40000], [HARD_LIGHT, NOT, 2, 777, BACK, 0x334dcc, 0xe66633, 700, 0x2345, 0x3000]),
-        ([ALPHA, 1234, 51234], [NORMAL, UNDER, 1, 0, ROUND, 0x112233, 0xffeedd, 256, 0, 0x8000]),
-        ([EACH_CHANNEL, 100, 60000], own(ALONE, NOT, 0, 54321)),
-        ([LIGHT, 15000, 8224], [SATURATION, NOT, 0, 60000, ROUND, 0x334dcc, 0xe66633, 640, 0xaaab, 0xa000]),
-        ([EACH_CHANNEL, 15000, 8224], own(LUMINOSITY, UNDER, 1, 0)),
-        ([LIGHT, 35209, 8224], [ADD, OVER, 1, 0, BACK, 0x00ff80, 0x2000a0, 32512, 0xffff, 0xffff]),
+        ([COLOUR, 15549, 49986], own(ADD, UNDER, 1, 0)),
+        (FROM_BLACK, own(SOFT_LIGHT, OVER, 3, 12345)),
+        ([COLOUR, 9000, 56535], laid_as(from_to(TWO, BACK, 700, 0x2345, 0x3000), HARD_LIGHT, NOT, 2, 777)),
+        ([ALPHA, 1234, 64301], laid_as(from_to([[51, 34, 17], [221, 238, 255]], ROUND, 256, 0, 0x8000), NORMAL, UNDER, 1, 0)),
+        ([COLOUR, 100, 65435], own(ALONE, NOT, 0, 54321)),
+        ([COLOUR, 15000, 50535], laid_as(from_to(TWO, ROUND, 640, 0xaaab, 0xa000), SATURATION, NOT, 0, 60000)),
+        ([COLOUR, 15000, 50535], own(LUMINOSITY, UNDER, 1, 0)),
+        ([ALPHA, 35209, 30326], laid_as(from_to([[128, 255, 0], [160, 0, 32]], BACK, 32512, 0xffff, 0xffff), ADD, OVER, 1, 0)),
     ];
     let mut bytes = Vec::new();
-    for (bright, glow) in glows {
-        let [bright, glow] = ops(bright, glow);
-        let Op::Laid { lays, .. } = glow else { unreachable!("the glow it made") };
+    for (at, (shines, glows)) in glows.into_iter().enumerate() {
         let picture = |x, y| texel(77, x, y);
         let blurred = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
-        let out = held(&chained(tiles(picture), &[bright, blurred, Op::Laid { lays, against: Against::Back(2) }]).expect("chain"));
+        let out = held(&chained(tiles(picture), &[bright(shines), blurred, glow(glows, 2)]).expect("chain"));
         let touched = pixels().zip(&out).filter(|&((x, y), &pixel)| pixel != picture(x, y)).count();
-        assert!(touched > 2000, "LIVENESS — {lays:?} touches {touched} pixels");
+        assert!(touched > 2000, "LIVENESS — glow {at} touches {touched} pixels");
         bytes.extend(out.into_iter().flat_map(u32::to_le_bytes));
     }
     assert_pinned("effects/glow", &bytes);

@@ -2,8 +2,14 @@
 /// Sharpen, Find Edges, Emboss and Color Emboss —, as the numbers the
 /// engine's kernels take (rust/src/kernels/effects/blur/round.wgsl).
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-23, on
-/// what-reads-round-a-pixel-joins-the-fx-list).
+/// 📐Sharpen is the Laplacian taken off a picture (Gonzalez and Woods,
+/// "Digital Image Processing" §3.6), Find Edges how steep one is by Sobel's
+/// two threes by three (Sobel and Feldman, 1968), and an emboss how much one
+/// rises towards a light, on a middle grey — each kernel's head says how
+/// what is clear is taken. ↩️All were read off After Effects 2027
+/// (2026-12-23) till 2026-12-26 (card effects-made-our-own-way): the last
+/// three came to the same, and Sharpen took what is clear for black, a
+/// bright line round all that was drawn, and its Amount in 64ths.
 ///
 /// ⛔Nothing here runs one: the eyedropper reads one pixel, which cannot
 /// reach the ones beside it.
@@ -33,12 +39,12 @@ final class RoundLaw {
     this.holdsThePaper = true,
   });
 
-  /// A pixel taken from the four beside it: by as many 64ths of what it is
-  /// apart from them as [amount] says.
+  /// A pixel carried on away from the four beside it, by [amount] of the
+  /// Laplacian there: once at 1.
   RoundLaw.sharpen(double amount)
     : this._(
         RoundLawKind.sharpen,
-        [(amount * _once / 64).round()],
+        [(amount * _once).round()],
         holdsThePaper: false,
       );
 

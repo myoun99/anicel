@@ -132,9 +132,9 @@ fn placed_at(at: vec2<i32>) -> vec4<u32> {
     let there = held_apart(placed_landed(at));
     let shown = vec4<u32>(there.xyz, blend_mul(there.w, taken));
     if (law_word(17u) == PLACED_ALONE) {
-      return law_laid(shown);
+      return blend_premultiplied(shown);
     }
-    return law_laid(blend_composite(law_word(17u), shown, was));
+    return blend_premultiplied(blend_composite(law_word(17u), shown, was));
   }
   if (((how & PLACED_PAST) != 0u) & !(lays & placed_past(at))) {
     return round_read(at);

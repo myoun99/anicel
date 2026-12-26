@@ -1,6 +1,8 @@
-// A pixel lifted off the black or the white it is laid on, After Effects'
-// Unmult (card the-fx-list-grows-on-its-laid-floor): as opaque as it is far
-// from that background, its colour what lay over it. Needs blend.wgsl.
+// A pixel lifted off the black or the white it is laid on, fx Unmult: as
+// opaque as it is far from that background, its colour what lay over it —
+// the least there could be of it, for laid back over the background (Porter
+// and Duff's "over") it is the pixel again (Smith and Blinn, "Blue screen
+// matting", 1996, solved for a background of one grey). Needs blend.wgsl.
 //
 // ⛔NO BACKGROUND IS DEFINED HERE — the app makes the words from the effect
 // (`core/unmult.dart`, which runs the same steps over the one pixel the
@@ -30,9 +32,9 @@ fn unmult_16(pixel: vec4<u32>) -> vec4<u32> {
   }
   let alpha = blend_mul(kept, pixel.w);
   if (law_word(3u) == 0u) {
-    return law_laid(vec4<u32>(pixel.xyz, alpha));
+    return blend_premultiplied(vec4<u32>(pixel.xyz, alpha));
   }
   let laid = vec3<u32>(blend_mul(level, 65535u - kept));
   let over = min(max(pixel.xyz, laid) - laid, vec3<u32>(kept));
-  return vec4<u32>(law_laid(vec4<u32>(over, pixel.w)).xyz, alpha);
+  return vec4<u32>(blend_premultiplied(vec4<u32>(over, pixel.w)).xyz, alpha);
 }

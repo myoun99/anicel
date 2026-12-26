@@ -1,3 +1,5 @@
+import 'package:anicel/src/core/light_table.dart';
+import 'package:anicel/src/core/oklab.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/effect_operation.dart';
 import 'package:anicel/src/services/glow.dart';
@@ -11,22 +13,34 @@ import '../helpers/an_effect_sampled.dart';
 void main() {
   Glow of(Map<String, double> lanes) => Glow.of(fx(EffectKind.glow, lanes));
 
+  /// Where a colour lies in OKLab, as the light's words have one.
+  List<int> placed(int argb) {
+    final (:light, :red, :yellow) = oklabOf([
+      for (final by in const [16, 8, 0]) (argb >> by & 0xFF) * 257,
+    ]);
+    return [light, red, yellow];
+  }
+
   test('as it is added: past 60 percent, in its own colours, once over', () {
     final glow = of(const {});
-    // 153 of 255 and sixteen either way.
-    expect(glow.bright, [0, 137 * 257, 32 * 257]);
+    // 60 percent of 65535, and all that is left to white.
+    expect(glow.bright.take(3), [0, 39321, 26214]);
+    expect(glow.bright.skip(3), LightTable.srgb.words);
     expect(glow.reach, 10);
     expect(glow.operation, EffectOperation.add);
-    expect(glow.light, [1, 1, 0, 0, 0xFFFFFF, 0, 256, 0, 0x8000]);
+    expect(glow.light.take(7), [1, 1, 0, 0, 256, 0, 0x8000]);
+    expect(glow.light.skip(7).take(6), [
+      ...placed(0xFFFFFFFF), ...placed(0xFF000000), //
+    ]);
+    expect(glow.light.skip(13), oklabWords);
   });
 
-  test('what is asked of a pixel is Glow Based On\'s and Glow Colors\'', () {
+  test('what is asked of a pixel is Glow Based On\'s, whatever Glow Colors '
+      'says', () {
     int asked(double basedOn, double colors) =>
         of({'glowBasedOn': basedOn, 'glowColors': colors}).bright.first;
-    expect(asked(1, 0), 0, reason: 'each channel');
-    expect(asked(1, 1), 1, reason: 'how light the pixel is');
-    expect(asked(0, 1), 2, reason: 'how opaque it is');
-    expect(asked(0, 0), 2, reason: 'the alpha has no colour of its own');
+    expect([asked(1, 0), asked(1, 1)], [0, 0], reason: 'how bright it is');
+    expect([asked(0, 0), asked(0, 1)], [1, 1], reason: 'how opaque it is');
   });
 
   test('a glow based on the alpha is in two colours, whatever Glow Colors '
@@ -39,11 +53,13 @@ void main() {
     expect([cycle(1, 1), cycle(0, 0), cycle(0, 1)], [2, 2, 2]);
   });
 
-  test('a threshold within sixteen of an end fades in up to that end', () {
-    expect(of({'glowThreshold': 0}).bright.skip(1), [0, 16 * 257]);
-    expect(of({'glowThreshold': 100}).bright.skip(1), [239 * 257, 16 * 257]);
-    // 5.1 of 255.
-    expect(of({'glowThreshold': 2}).bright.skip(1), [0, 5423]);
+  test('a pixel shines from the threshold on, and all of it at white', () {
+    List<int> way(double threshold) =>
+        of({'glowThreshold': threshold}).bright.sublist(1, 3);
+    expect(way(0), [0, 65535]);
+    expect(way(25), [16384, 49151]);
+    // Nothing is past white; no way is none long.
+    expect(way(100), [65535, 1]);
   });
 
   test('its lanes are the light\'s words', () {
@@ -58,31 +74,39 @@ void main() {
         'colorLoops': 1.5,
         'colorPhase': 30,
         'glowMidpoint': 25,
-      }).light,
+      }).light.take(13),
       // Half a time more is 32767.5 of 65535, and 30 degrees a twelfth of
       // a turn, however often it goes round.
-      [2, 2, 32768, 2, 0xC0B0A0, 0x332211, 384, 5461, 0x4000],
+      [
+        ...[2, 2, 32768, 2, 384, 5461, 0x4000],
+        ...placed(0xFFA0B0C0),
+        ...placed(0xFF112233),
+      ],
     );
   });
 
   test('Color Looping says how the colours go round and which is first', () {
-    const a = 0x332211;
-    const b = 0xC0B0A0;
-    List<int> way(double looping) => of({
-      'glowColors': 1,
-      'colorLooping': looping,
-      'glowColorA': 0xFF112233 + 0.0,
-      'glowColorB': 0xFFA0B0C0 + 0.0,
-    }).light.sublist(3, 6);
-    expect(way(0), [1, a, b], reason: 'Sawtooth A>B');
-    expect(way(1), [1, b, a], reason: 'Sawtooth B>A');
-    expect(way(2), [2, a, b], reason: 'Triangle A>B>A');
-    expect(way(3), [2, b, a], reason: 'Triangle B>A>B');
+    final a = placed(0xFF112233);
+    final b = placed(0xFFA0B0C0);
+    List<int> way(double looping) {
+      final light = of({
+        'glowColors': 1,
+        'colorLooping': looping,
+        'glowColorA': 0xFF112233 + 0.0,
+        'glowColorB': 0xFFA0B0C0 + 0.0,
+      }).light;
+      return [light[3], ...light.sublist(7, 13)];
+    }
+
+    expect(way(0), [1, ...a, ...b], reason: 'Sawtooth A>B');
+    expect(way(1), [1, ...b, ...a], reason: 'Sawtooth B>A');
+    expect(way(2), [2, ...a, ...b], reason: 'Triangle A>B>A');
+    expect(way(3), [2, ...b, ...a], reason: 'Triangle B>A>B');
   });
 
   test('a phase is where it stands round the turn, whichever way it came',
       () {
-    int phase(double degrees) => of({'colorPhase': degrees}).light[7];
+    int phase(double degrees) => of({'colorPhase': degrees}).light[5];
     expect(phase(90), 0x4000);
     expect(phase(450), 0x4000);
     expect(phase(-90), 0xC000);

@@ -43,10 +43,10 @@ fn apart_run(@builtin(global_invocation_id) here: vec3<u32>) {
   let y = held.grid_y0 + i32(place.y);
   let own = held_straight(x, y);
   let blurred = put_straight(x, y, apart.put_tiles, own);
-  held_write(x, y, vec4<u32>(
-    blend_mul(apart_from(own.x, blurred.x), own.w),
-    blend_mul(apart_from(own.y, blurred.y), own.w),
-    blend_mul(apart_from(own.z, blurred.z), own.w),
+  held_write(x, y, blend_premultiplied(vec4<u32>(
+    apart_from(own.x, blurred.x),
+    apart_from(own.y, blurred.y),
+    apart_from(own.z, blurred.z),
     own.w,
-  ));
+  )));
 }

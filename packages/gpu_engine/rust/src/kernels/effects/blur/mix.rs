@@ -65,9 +65,9 @@ pub(crate) struct Laying<'a> {
 
 /// The two laid by `pipeline`, whose own words are `first` and `rest` —
 /// put.wgsl has where they lie —, `by` bound beside what was put where a
-/// picture is named: over the whole rectangle, or over the tiles `again`
-/// says alone, the rest as it holds them. Submits the work; the caller
-/// waits.
+/// picture, or a table, is named: over the whole rectangle, or over the
+/// tiles `again` says alone, the rest as it holds them. Submits the work;
+/// the caller waits.
 pub(super) fn laid_against(
     engine: &Engine,
     pipeline: &wgpu::ComputePipeline,

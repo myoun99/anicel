@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,11 +16,13 @@ import 'package:anicel/src/services/guide_geometry.dart' show GuideTransform;
 import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
 
-/// 🚨fx Drop Shadow as its lanes say it: from the values After Effects was
-/// given, the pixels After Effects made (2026-12-23, card
-/// levels-shadow-and-choker-join-the-fx-list). What the engine makes of a
-/// cast's words is pinned there (kernels/chain/shadow_tests.rs); this is
-/// that the lanes come to those words, and the ops to one effect.
+/// 🚨fx Drop Shadow as its lanes say it, each edge of it counted by hand:
+/// one colour as far off as it is told, what falls between two pixels on
+/// both, and the picture over it (Porter and Duff's). What the engine makes
+/// of a cast's words is pinned there (kernels/chain/shadow_tests.rs); this
+/// is that the lanes come to those words, and the ops to one effect.
+/// ↩️After Effects' own pixels till 2026-12-26 (card
+/// effects-made-our-own-way).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -35,8 +38,7 @@ void main() {
     composite.free();
   });
 
-  // As After Effects' sheet has it: a square, and beside it a bar half
-  // clear.
+  // A square, and beside it a bar half clear.
   List<int> square(int x, int y) => switch ((x, y)) {
     (_, < 32) || (_, >= 96) => const [0, 0, 0, 0],
     (< 64, _) => const [204, 77, 51, 255],
@@ -74,10 +76,14 @@ void main() {
     );
   }
 
-  void isWithin(int by, List<int> got, List<int> want, String said) {
+  // As much as shows of a colour.
+  void isWithin(int by, List<int> got, List<num> want, String said) {
     for (final (c, channel) in got.indexed) {
+      final (shows, was) = c == 3
+          ? (channel, want[3])
+          : (channel * got[3] / 255, want[c] * want[3] / 255);
       expect(
-        (channel - want[c]).abs(),
+        (shows - was).abs(),
         lessThanOrEqualTo(by),
         reason: '$said: $got, not $want',
       );
@@ -86,27 +92,31 @@ void main() {
 
   const reddish = 0xFFCC4D33 + 0.0;
 
-  // What After Effects 2027 made of the square, at each edge of what it
-  // cast.
-  final asAfterEffectsHasIt =
-      <String, (Map<String, double>, Map<(int, int), List<int>>)>{
+  final counted =
+      <String, (Map<String, double>, Map<(int, int), List<num>>)>{
+        // Five along a diagonal is 3.5355 each way: the last column it lies
+        // on holds 0.5355 of it, the first 0.4645, and so its rows.
         'as it is added': (
           {},
           {
-            (63, 36): [204, 77, 51, 255],
-            (64, 36): [0, 0, 0, 128],
-            (66, 36): [0, 0, 0, 128],
-            (67, 36): [0, 0, 0, 0],
+            (63, 40): [204, 77, 51, 255],
+            (64, 40): [0, 0, 0, 128],
+            (67, 40): [0, 0, 0, 68.5],
+            (68, 40): [0, 0, 0, 0],
             (64, 34): [0, 0, 0, 0],
+            (64, 35): [0, 0, 0, 59.5],
             (2, 97): [0, 0, 0, 0],
-            (3, 98): [0, 0, 0, 128],
-            (3, 99): [0, 0, 0, 0],
-            (98, 36): [51, 102, 230, 128],
-            (99, 36): [41, 82, 184, 160],
-            (114, 36): [0, 0, 0, 64],
-            (115, 36): [0, 0, 0, 0],
+            (3, 97): [0, 0, 0, 59.5],
+            (4, 99): [0, 0, 0, 68.5],
+            (4, 100): [0, 0, 0, 0],
+            (98, 40): [51, 102, 230, 128],
+            (100, 40): [40.8, 81.7, 184.1, 159.9],
+            (112, 40): [0, 0, 0, 64],
+            (115, 40): [0, 0, 0, 34.3],
+            (116, 40): [0, 0, 0, 0],
           },
         ),
+        // 14.1421 each way.
         'whole, and its own colour': (
           {
             'shadowColor': reddish,
@@ -115,13 +125,16 @@ void main() {
           },
           {
             (77, 62): [204, 77, 51, 255],
-            (78, 62): [0, 0, 0, 0],
+            (78, 62): [204, 77, 51, 36.2],
+            (79, 62): [0, 0, 0, 0],
             (109, 62): [51, 102, 230, 128],
-            (110, 62): [102, 94, 171, 192],
+            (111, 62): [101.9, 93.7, 170.5, 191.7],
             (125, 62): [204, 77, 51, 128],
-            (126, 62): [0, 0, 0, 0],
+            (126, 62): [204, 77, 51, 18.2],
+            (127, 62): [0, 0, 0, 0],
           },
         ),
+        // Ten to the right and 17.3205 up.
         'alone, up and to the right': (
           {
             'shadowColor': reddish,
@@ -130,19 +143,22 @@ void main() {
             'shadowOnly': 1,
           },
           {
-            (8, 40): [0, 0, 0, 0],
-            (9, 15): [204, 77, 51, 128],
-            (9, 14): [0, 0, 0, 0],
-            (72, 78): [204, 77, 51, 128],
+            (9, 40): [0, 0, 0, 0],
+            (10, 20): [204, 77, 51, 128],
+            (10, 14): [204, 77, 51, 41],
+            (10, 13): [0, 0, 0, 0],
+            (72, 78): [204, 77, 51, 87],
             (72, 79): [0, 0, 0, 0],
-            (73, 40): [0, 0, 0, 0],
-            (105, 40): [204, 77, 51, 64],
+            (73, 40): [204, 77, 51, 128],
+            (74, 40): [0, 0, 0, 0],
+            (105, 40): [0, 0, 0, 0],
+            (106, 40): [204, 77, 51, 64],
           },
         ),
       };
   for (final MapEntry(key: name, value: (set, wanted))
-      in asAfterEffectsHasIt.entries) {
-    test('$name: each edge where After Effects has it', () async {
+      in counted.entries) {
+    test('$name: each edge where its lanes put it', () async {
       final at = await shadowed(set);
       for (final MapEntry(key: (x, y), value: want) in wanted.entries) {
         isWithin(1, at(x, y), want, 'at ($x, $y)');
@@ -160,7 +176,7 @@ void main() {
     final at = await shadowed({
       'shadowColor': reddish,
       'shadowOpacity': 75,
-      'shadowDistance': 12.5,
+      'shadowDistance': 8 * math.sqrt2,
       'shadowSoftness': 10,
     });
     for (final (x, y, want) in [

@@ -27,7 +27,7 @@ const CASTS: u32 = 200 | 90 << 8 | 30 << 16;
 
 /// `colour` one pixel to the right of what is drawn.
 fn cast(colour: u32) -> Op<'static> {
-    Op::Colour(Colour::Cast(cast_words([colour, 65535, 1, 0]).expect("a cast")))
+    Op::Colour(Colour::Cast(cast_words([colour, 65535, 1024, 0]).expect("a cast")))
 }
 
 /// What `lays` makes of the ink and what it casts of `colour` — the ink

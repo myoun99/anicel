@@ -10,8 +10,8 @@ use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::composite::tests::{assert_same_at, mix, pixel_at, rig, surface, surface_on};
 use crate::kernels::composite::kept::tests::A_REST_S_FOLDS;
 use crate::kernels::composite::{Compiled, NO_TILE, TILE, TILE_TEXELS, TileAt};
-use crate::kernels::effects::change_tests::{change as change_of, named};
-use crate::kernels::effects::{Tables, change_words, gradient_words};
+use crate::kernels::effects::change_tests::{change as change_of, named, oklab_table, srgb_light};
+use crate::kernels::effects::{BRIGHT_NAMED, GLOW_NAMED, Tables, bright_words, change_words, glow_words, gradient_words};
 use crate::kernels::fold::Fold;
 use crate::kernels::mask::tests::masked;
 use crate::kernels::pool::folded_tests::{self, scrubbed, settled};
@@ -395,6 +395,7 @@ const GLOW: u32 = 0;
 const MATTE: u32 = 1;
 const APART: u32 = 2;
 const TAKEN: u32 = 3;
+const PICTURE_OVER: u32 = 4;
 
 // Every call names a field of its op: a row keyed and a row chained, a
 // chain of every op — a lens blur among them reading a map drawn from
@@ -421,8 +422,10 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         0.0, 2.0, 120.0, 40.0, 1.0, 0.05, 0.0, 1.0, 1.0, 0.0, 0.0, 1.02,
     ];
     let picture = [0, 0, 2 * TILE as i32, TILE as i32];
-    let (bright, glow) = ([1, 9000, 40000], [6, 1, 2, 777, 2, 0x334dcc, 0xe66633, 700, 0x2345, 0x3000]);
-    let (cast, over) = ([0x204060, 50000, 7, -5i32 as u32], [32, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000]);
+    let bright: [u32; BRIGHT_NAMED] = [&[0, 9000, 40000], &srgb_light()[..]].concat().try_into().expect("its words");
+    let glow = [6, 1, 2, 777, 2, 700, 0x2345, 0x3000, 150_000, 30_000, 20_000, 140_000, 0, -9000i32 as u32];
+    let glow: [u32; GLOW_NAMED] = [&glow, &oklab_table()[..]].concat().try_into().expect("its words");
+    let cast = [0x204060, 50000, 7200, -5000i32 as u32];
     let gradient = [2560, -300i32 as u32, 9000, 70000, 0x3c1ef0, 0x10ff80, 1, 30000, 700, 256];
     let displaced = [0, 0, 250, 128, 1, 7 * 65537, 2, (-5 * 65537i32) as u32, 1];
     let matted = [0, 0, 250, 128, 4, 1, 1, 6000, 40000, 0];
@@ -483,7 +486,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(coloured(plan, 1, CAST, &cast), 0);
         assert_eq!(coloured(plan, 1, CHANGE, &change), 0);
         assert_eq!(coloured(plan, 1, TABLES, &tables), 0);
-        assert_eq!(laid(plan, 1, GLOW, &over, 1), 0);
+        assert_eq!(laid(plan, 1, PICTURE_OVER, &[], 1), 0);
         assert_eq!(laid(plan, 1, MATTE, &[12, 230, 1], 4), 0);
         assert_eq!(laid(plan, 1, APART, &[2, 32768, 1500], 3), 0);
         assert_eq!(laid(plan, 1, TAKEN, &[5, 3, -2i32 as u32, 200, 90], 1), 0);
@@ -571,7 +574,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
             Op::Mosaic(Mosaic { paper: wide, blocks: [90, 60], alone: true }),
             Op::Median(Median { paper: repeat, reach: 4, with_alpha: false }),
             Op::Median(Median { paper: wide, reach: 7, with_alpha: true }),
-            Op::Colour(Colour::Bright(bright)), Op::Laid { lays: Lays::Glow(glow), against: Against::Back(2) },
+            Op::Colour(Colour::Bright(bright_words(bright).expect("a threshold"))),
+            Op::Laid { lays: Lays::Glow(glow_words(glow).expect("a glow")), against: Against::Back(2) },
             Op::Colour(Colour::Gradient(gradient_words(gradient).expect("a gradient"))),
             Op::Colour(Colour::Noise([90, 20000, 1])),
             Op::Colour(Colour::Cast(cast)), Op::Colour(Colour::Change(change_words(change).expect("a change"))),
@@ -579,7 +583,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 words: tables[..512].to_vec().try_into().expect("four tables"),
                 paper: [3, -2, 200, 90],
             })),
-            Op::Laid { lays: Lays::Glow(over), against: Against::Back(1) },
+            Op::Laid { lays: Lays::Over([]), against: Against::Back(1) },
             Op::Laid { lays: Lays::Matte([12, 230, 1]), against: Against::Back(4) },
             Op::Laid { lays: Lays::Apart([2, 32768, 1500]), against: Against::Back(3) },
             Op::Laid { lays: Lays::Taken([5, 3, -2i32 as u32, 200, 90]), against: Against::Back(1) },
@@ -693,7 +697,7 @@ fn what_a_chain_s_call_refuses_says_why() {
             (STEPS, &[1, 1], "a cut to steps of 2 words"),
             (SHIFT, &[0, 1, 2, 10, 0, 0, 1, 1], "a shift of channels of 8 words"),
             (GREYS, &[0; 528], "a grey of 528 words"),
-            (GLASS, &[0; 267], "a glass of 267 words"),
+            (GLASS, &[0; 261], "a glass of 261 words"),
             (VIBRANCE, &[0; 516], "a vibrance of 516 words"),
             (SHARPEN, &[64 * 4096 + 1], "a sharpening of 1 words"),
             (EDGES, &[0, 0, 1, 1, 2, 0], "an edge finder of 6 words"),
@@ -714,17 +718,17 @@ fn what_a_chain_s_call_refuses_says_why() {
             assert!(last_error().contains(said), "{}", last_error());
         }
         assert_eq!(coloured(plan, 0, CHANGE, &named(change_of(0, [0; 4], [0; 5], [0; 8]))), 0);
-        let glow = [1, 1, 1, 0, 0, 0, 0, 0, 0, 1];
         for (chain, law, words, back, said) in [
-            (0, GLOW, &glow[..], 0, "no op's picture"),
-            (1, GLOW, &glow, 1, "no effect chain 1"),
-            (0, GLOW, &[0; 10], 1, "a glow of 10 words"),
-            (0, GLOW, &glow[1..], 1, "a glow of 9 words"),
+            (0, PICTURE_OVER, &[][..], 0, "no op's picture"),
+            (1, PICTURE_OVER, &[], 1, "no effect chain 1"),
+            (0, GLOW, &[0; GLOW_NAMED], 1, "a glow of 528 words"),
+            (0, GLOW, &[1; 10], 1, "a glow of 10 words"),
+            (0, PICTURE_OVER, &[0], 1, "a picture over it of 1 words"),
             (0, MATTE, &[9, 9, 0], 1, "a matte of 3 words"),
             (0, MATTE, &[9, 256, 0], 1, "a matte of 3 words"),
             (0, APART, &[256, 0, 0], 1, "a carrying on of 3 words"),
             (0, TAKEN, &[0; 5], 1, "a taking of colours of 5 words"),
-            (0, TAKEN + 1, &glow, 1, "no law 4 that lays"),
+            (0, PICTURE_OVER + 1, &[], 1, "no law 5 that lays"),
         ] {
             assert_eq!(laid(plan, chain, law, words, back), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

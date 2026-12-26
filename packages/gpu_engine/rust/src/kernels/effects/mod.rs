@@ -28,8 +28,10 @@
 //!   pixel lies;
 //! - the grain (`noise.wgsl`): fx Noise, a colour thrown by a number of the
 //!   pixel's own;
-//! - the bright part (`bright.wgsl`): what of a picture fx Glow blurs, and
-//!   the glow (`blur/glow.wgsl`): the light that comes of it laid with it;
+//! - the bright part (`bright.wgsl`): the light of a picture that fx Glow
+//!   blurs, and the glow (`blur/glow.wgsl`): that laid with it;
+//! - the cast (`blur/cast.wgsl`): the shadow fx Drop Shadow blurs, and what
+//!   lays the picture over it (`blur/over.wgsl`);
 //! - what lies apart from a picture blurred (`blur/apart.wgsl`): fx Unsharp
 //!   Mask; and colours of it taken (`blur/taken.wgsl`): fx Channel Blur;
 //! - the matte (`blur/matte.wgsl`): fx Simple Choker, a picture under the
@@ -308,16 +310,15 @@ pub(crate) const GLASS_WGSL: &str = include_str!("glass.wgsl");
 
 /// The words of one glass, and those the app names one by: its own, then
 /// its light's.
-pub(crate) const GLASS_WORDS: usize = 10;
+pub(crate) const GLASS_WORDS: usize = 4;
 pub(crate) const GLASS_NAMED: usize = GLASS_WORDS + LIGHT_WORDS;
 
-/// `named` as `glass.wgsl` may run it; `None` where eight times a light or
-/// more goes into another, or whether it keeps a colour's brightness is no
-/// yes or no.
+/// `named` as `glass.wgsl` may run it; `None` where more than all of a light
+/// goes through, or whether it keeps a colour's brightness is no yes or no.
 pub(crate) fn glass_words(named: [u32; GLASS_NAMED]) -> Option<Lit<GLASS_WORDS>> {
     let glass: Lit<GLASS_WORDS> = Lit::of(&named)?;
     let [shares @ .., keeps] = glass.words;
-    (shares.iter().all(|&share| (share as i32).unsigned_abs() < 8 << 16) && keeps < 2).then_some(glass)
+    (shares.iter().all(|&share| share <= 1 << 16) && keeps < 2).then_some(glass)
 }
 
 /// One straight pixel made stronger where it is weak; its host defines
@@ -431,27 +432,27 @@ pub(crate) fn noise_words(words: [u32; NOISE_WORDS]) -> Option<[u32; NOISE_WORDS
 /// `law_word` (the file's head has its words).
 pub(crate) const BRIGHT_WGSL: &str = include_str!("bright.wgsl");
 
-/// The words of one threshold.
+/// The words of one threshold, and those the app names one by: its own, then
+/// its light's.
 pub(crate) const BRIGHT_WORDS: usize = 3;
+pub(crate) const BRIGHT_NAMED: usize = BRIGHT_WORDS + LIGHT_WORDS;
 
-/// `words` as `bright.wgsl` may run them; `None` where what is asked is
-/// none of its three, or a word is past the 16-bit scale.
-pub(crate) fn bright_words(words: [u32; BRIGHT_WORDS]) -> Option<[u32; BRIGHT_WORDS]> {
-    let [asked, none, way] = words;
-    (asked < 3 && none <= 65535 && (1..=65535).contains(&way)).then_some(words)
+/// `named` as `bright.wgsl` may run it; `None` where whether it is asked of
+/// the alpha is no yes or no, or a word is past the 16-bit scale.
+pub(crate) fn bright_words(named: [u32; BRIGHT_NAMED]) -> Option<Lit<BRIGHT_WORDS>> {
+    let bright: Lit<BRIGHT_WORDS> = Lit::of(&named)?;
+    let [by_alpha, none, way] = bright.words;
+    (by_alpha < 2 && none <= 65535 && (1..=65535).contains(&way)).then_some(bright)
 }
 
-/// The words of one cast (blur/colour.wgsl's `cast_at`): the colour a
-/// picture casts, R|G<<8|B<<16, how much of it the whole of an alpha
-/// casts, of 65535, and how many pixels to the right and down it falls, an
-/// i32's bits each.
+/// The words of one cast (blur/cast.wgsl's head has them).
 pub(crate) const CAST_WORDS: usize = 4;
 
-/// `words` as `cast_at` may run them; `None` where the colour or the share
+/// `words` as cast.wgsl may run them; `None` where the colour or the share
 /// is none, or it falls 65536 pixels away or farther.
 pub(crate) fn cast_words(words: [u32; CAST_WORDS]) -> Option<[u32; CAST_WORDS]> {
     let [colour, share, right, down] = words;
-    let near = |way: u32| (way as i32).unsigned_abs() < 1 << 16;
+    let near = |way: u32| (way as i32).unsigned_abs() < 1 << 26;
     (colour < 1 << 24 && share <= 65535 && near(right) && near(down)).then_some(words)
 }
 
@@ -770,23 +771,25 @@ pub(crate) fn wipe_words(named: [u32; WIPE_NAMED]) -> Option<Wipe> {
 }
 
 /// The words of one glow as it is laid (blur/glow.wgsl's `Glow`, put.wgsl's
-/// three left out).
-pub(crate) const GLOW_WORDS: usize = 10;
+/// three left out), and those the app names one by: its own, then OKLab's.
+pub(crate) const GLOW_WORDS: usize = 14;
+pub(crate) const GLOW_NAMED: usize = GLOW_WORDS + OKLAB_WORDS;
 
-/// `words` as glow.wgsl may run them; `None` where a word is past what its
-/// sums hold: an operation it has none of, an intensity of 256, a colour, a
-/// place or a cycle that is none.
-pub(crate) fn glow_words(words: [u32; GLOW_WORDS]) -> Option<[u32; GLOW_WORDS]> {
-    let [operation, picture, times, part, cycle, first, second, loops, phase, middle] = words;
+/// `named` as glow.wgsl may run it; `None` where a word is past what its
+/// sums hold: an operation it has none of, an intensity of 256, a place or a
+/// cycle that is none, a colour past any there is; or its table is not
+/// OKLab's kind ([`InLab`]).
+pub(crate) fn glow_words(named: [u32; GLOW_NAMED]) -> Option<InLab<GLOW_WORDS>> {
+    let glow: InLab<GLOW_WORDS> = InLab::of(&named)?;
+    let [operation, picture, times, part, cycle, loops, phase, middle, colours @ ..] = glow.words;
     let whole = lays_by(operation)
         && picture < 3
         && times < 256
         && part <= 65535
         && cycle < 3
-        && first < 1 << 24
-        && second < 1 << 24
         && loops <= 127 << 8
         && phase < 1 << 16
-        && (1..1 << 16).contains(&middle);
-    whole.then_some(words)
+        && (1..1 << 16).contains(&middle)
+        && colours.iter().all(|&at| (at as i32).unsigned_abs() <= OKLAB_ONE);
+    whole.then_some(glow)
 }

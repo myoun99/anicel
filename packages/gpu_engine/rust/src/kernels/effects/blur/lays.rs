@@ -12,17 +12,18 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
 use crate::kernels::effects::{
-    APART_WORDS, GLOW_WORDS, MATTE_WORDS, TAKEN_WORDS, apart_words, glow_words, matte_words, taken_words,
+    APART_WORDS, GLOW_WORDS, InLab, LINEAR_WGSL, MATTE_WORDS, OKLAB_WGSL, TAKEN_WORDS, apart_words, glow_words,
+    matte_words, taken_words,
 };
+use crate::kernels::shared::words_buffer;
 
 /// A law by which what an op put is laid with what an op before it was
 /// handed.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub(crate) enum Lays {
     /// fx Glow's light — the bright part, blurred — and its picture
-    /// (`effects::glow_words`). Or fx Drop Shadow's shadow, its picture over
-    /// it.
-    Glow([u32; GLOW_WORDS]),
+    /// (`effects::glow_words`).
+    Glow(InLab<GLOW_WORDS>),
     /// The picture as opaque as what was put lies between two levels
     /// (`effects::matte_words`): fx Simple Choker's, by itself blurred, and
     /// a feathered wipe's.
@@ -33,6 +34,8 @@ pub(crate) enum Lays {
     /// Some of its colours those of what was put
     /// (`effects::taken_words`): fx Channel Blur.
     Taken([u32; TAKEN_WORDS]),
+    /// The picture over what was put, by no words: fx Drop Shadow's shadow.
+    Over([u32; 0]),
 }
 
 impl Lays {
@@ -46,52 +49,61 @@ impl Lays {
             1 => ("a matte", read(words, matte_words, Self::Matte)),
             2 => ("a carrying on", read(words, apart_words, Self::Apart)),
             3 => ("a taking of colours", read(words, taken_words, Self::Taken)),
+            4 => ("a picture over it", read(words, Some, Self::Over)),
             _ => return fail(format!("no law {law} that lays")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
     }
 
-    /// Its place among the [`KERNELS`], and its words as its file has them,
-    /// put.wgsl's three left out.
-    fn runs(&self) -> (usize, &[u32]) {
+    /// Its place among the [`KERNELS`], its words as its file has them,
+    /// put.wgsl's three left out, and its table.
+    fn runs(&self) -> (usize, &[u32], Option<&[u32]>) {
         match self {
-            Self::Glow(words) => (0, words),
-            Self::Matte(words) => (1, words),
-            Self::Apart(words) => (2, words),
-            Self::Taken(words) => (3, words),
+            Self::Glow(of) => (0, &of.words, Some(&of.table[..])),
+            Self::Matte(words) => (1, words, None),
+            Self::Apart(words) => (2, words, None),
+            Self::Taken(words) => (3, words, None),
+            Self::Over(words) => (4, words, None),
         }
     }
 }
 
 /// `words` as `law` has them, once `held` finds each no more than it holds —
 /// none where they are not as many as it takes.
-fn read<const GIVEN: usize>(
+fn read<const GIVEN: usize, Held>(
     words: &[u32],
-    held: fn([u32; GIVEN]) -> Option<[u32; GIVEN]>,
-    law: fn([u32; GIVEN]) -> Lays,
+    held: fn([u32; GIVEN]) -> Option<Held>,
+    law: fn(Held) -> Lays,
 ) -> Option<Lays> {
     <[u32; GIVEN]>::try_from(words).ok().and_then(held).map(law)
 }
 
-/// Every law's file and where it is entered.
-const KERNELS: [(&str, &str); 4] = [
-    (include_str!("glow.wgsl"), "glow_run"),
-    (include_str!("matte.wgsl"), "matte_run"),
-    (include_str!("apart.wgsl"), "apart_run"),
-    (include_str!("taken.wgsl"), "taken_run"),
+/// Every law's file, where it is entered and what it takes beside put.wgsl.
+const KERNELS: [(&str, &str, &[&str]); 5] = [
+    (include_str!("glow.wgsl"), "glow_run", &[LINEAR_WGSL, OKLAB_WGSL]),
+    (include_str!("matte.wgsl"), "matte_run", &[]),
+    (include_str!("apart.wgsl"), "apart_run", &[]),
+    (include_str!("taken.wgsl"), "taken_run", &[]),
+    (include_str!("over.wgsl"), "over_run", &[]),
 ];
 
 pub(crate) struct LaysPass(Vec<wgpu::ComputePipeline>);
 
 impl LaysPass {
     pub(crate) fn new(engine: &Engine) -> Self {
-        Self(engine.side_by_side(KERNELS.map(|(file, entry)| move || compile(engine, &[PUT_WGSL], file, entry))))
+        let kernel = |(file, entry, sources): (_, _, &'static [&'static str])| {
+            let sources = [&[PUT_WGSL], sources].concat();
+            move || compile(engine, &sources, file, entry)
+        };
+        Self(engine.side_by_side(KERNELS.map(kernel)))
     }
 
     /// What `laying` has put, laid with what it has handed by the law
     /// `lays`. Submits the work; the caller waits.
     pub(crate) fn run(&self, engine: &Engine, laying: Laying<'_>, lays: &Lays) -> Option<Lent> {
-        let (kernel, words) = lays.runs();
-        laid_against(engine, &self.0[kernel], laying, (words[0], &words[1..]), None, None)
+        let (kernel, words, table) = lays.runs();
+        let (first, rest) = words.split_first().unwrap_or((&0, &[]));
+        let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
+        laid_against(engine, &self.0[kernel], laying, (*first, rest), table.as_ref(), None)
     }
 }
