@@ -270,6 +270,10 @@ void main() {
       );
       await strokeRightBehind(tester, session, () async {
         session.selectFrameIndex(3);
+        // The pen's points are put on the row by the frame, whatever takes
+        // the press; a tool that puts its own there as it is pressed goes by
+        // the pose the canvas was built with.
+        expect(canvasOf(tester).standing!.isLaidOut(), isFalse);
         if (settled) {
           await theMoveLands(tester, session);
           await tester.pumpAndSettle();
@@ -467,10 +471,28 @@ void main() {
       expect(playback.isActive, isTrue, reason: 'premise');
       expect(canvasOf(tester).standing!.isLaidOut(), isTrue, reason: '$frame');
     }
-    // And no move waits for it: it shows no frame the playhead stands on.
-    session.playbackRig.framePictures.store.letGoUnpinnedWhere((_) => true);
     playback.stop();
-    expect(session.standsWithItsPicture.waitsFor.value, isNull);
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+  });
+
+  // A canvas on a run shows no frame the playhead stands on: the move that
+  // waited for one lands as the run is built, and not under it.
+  testWidgets('a move that waits lands as a run begins', (tester) async {
+    final (:session, cels: _) = await twoDrawn(tester);
+    session.playbackRig.framePictures.store.letGoUnpinnedWhere((_) => true);
+    expect(pictureIsThere(session, 0), isTrue, reason: 'premise: held');
+    session.selectFrameIndex(1);
+    final moves = session.standsWithItsPicture;
+    expect(moves.waitsFor.value, 1, reason: 'premise');
+    final playback = session.playbackRig.playback;
+
+    playback.play(scope: PlaybackScope.activeCut);
+    await tester.pump();
+
+    expect(playback.isActive, isTrue, reason: 'premise');
+    expect(moves.waitsFor.value, isNull);
+    playback.stop();
     await theMoveLands(tester, session);
     await tester.pumpAndSettle();
   });
