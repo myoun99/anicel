@@ -309,8 +309,15 @@ fn a_number_is_found_to_its_end_wherever_the_pen_went_and_however_light() {
         let there = |hand: Hand| Hand { x: from + hand.x * part, y: from + hand.y * part, hard: hand.hard * 0.4, ..hand };
         let hands: Vec<Hand> = draws(3, 200).into_iter().map(there).collect();
         let mut heard = heard(CINTIQ, &hands);
-        // What a tablet has past it may say nothing yet.
-        heard.iter_mut().for_each(|heard| heard.report.bytes[12..].fill(0));
+        for heard in &mut heard {
+            // What a tablet has past it may say nothing yet; and Windows tells
+            // how hard in parts of 1024, coarser than the tablet: a run from
+            // some way above the number's first bit is as near then.
+            heard.report.bytes[12..].fill(0);
+            if let Some(said) = &mut heard.said {
+                said.pressure = (said.pressure * 1024.0).round() / 1024.0;
+            }
+        }
         let form = learn(&heard).unwrap_or_else(|missing| panic!("{part} from {from}: {missing:?}"));
         let ends = [form.across.field, form.down.field, form.pressure.field].map(|field| field.from + field.bits);
         // Each to the end of its bytes: across begins at 32, down at 56 and
@@ -550,6 +557,26 @@ fn a_landing_is_none_of_the_reports_the_stroke_before_took() {
     assert_eq!(strokes[1][0].micros, (from + 64) as i64 * EVERY);
 }
 
+// Its user may have the driver let the pen up where the tablet has it on the
+// glass yet, and for no longer than one report: the line of before took that
+// one and those since, up to the word that says so.
+#[test]
+fn a_lift_the_driver_alone_tells_puts_no_report_in_two_strokes() {
+    let mut played = Played::taught();
+    played.driver.lands_at = 500.0;
+    let from = played.nth;
+    let mut hands = draws(1, 90)[..90].to_vec();
+    for (nth, hand) in hands.iter_mut().enumerate().skip(40) {
+        hand.hard = if nth == 60 { 300.0 } else { 900.0 };
+    }
+    let messages = played.play(&hands);
+    let strokes = Played::strokes(&messages);
+    let ends: Vec<_> = strokes.iter().map(|stroke| [stroke[0], stroke[stroke.len() - 1]].map(|at| at.micros / EVERY)).collect();
+    let from = from as i64;
+    assert_eq!(ends, [[from + 40, from + 62], [from + 63, from + 89]], "{:?}", played.way.counts);
+    assert_eq!(played.way.counts.by_reports, 2);
+}
+
 // Of a word or two alone: the tablet may lie anywhere yet.
 #[test]
 fn a_pen_that_lands_as_it_comes_back_is_drawn_by_the_driver_s_words() {
@@ -561,6 +588,51 @@ fn a_pen_that_lands_as_it_comes_back_is_drawn_by_the_driver_s_words() {
     let press = messages.iter().find(|message| message.0 == Told::Landed).expect("a press");
     assert_eq!((press.2.as_ref(), played.way.counts.by_reports), (None, 0));
     assert_eq!(played.way.counts.came_back, 1, "and by the reports from where they are certain");
+}
+
+// …not by where the last stroke had it, though its driver says nothing of it
+// till it is on the glass.
+#[test]
+fn a_pen_the_driver_first_tells_of_on_the_glass_is_drawn_by_its_words_till_told() {
+    let mut played = Played::taught();
+    played.heard_by(QUIETLY, &draws(1, 60)[30..]);
+    let before = played.way.counts;
+    played.clock += 200_000;
+    let from = played.nth;
+    let hear = Pc { unsaid: (from, from + 14), ..QUIETLY };
+    let messages = played.heard_by(hear, &draws(1, 90)[30..]);
+    let counts = played.way.counts;
+    assert_eq!((messages[0].0, &messages[0].2), (Told::Landed, &None), "premise: its first word");
+    assert_eq!((counts.by_reports - before.by_reports, counts.went_over, counts.came_back), (0, 0, 1), "{counts:?}");
+}
+
+// 🔬In 유저's own record a tablet reports on for a little once its driver says
+// no more of a pen that goes, and as that comes back its first words are heard
+// before any report since: ⛔beside those of before it went, the tablet was
+// laid elsewhere till they were astray — a twentieth of all the points 0.4 px
+// out, 0.24 so.
+#[test]
+fn a_word_heard_before_any_report_since_a_rest_is_of_none_before_it() {
+    let mut played = Played::taught();
+    let hands = draws(1, 90)[30..].to_vec();
+    played.hands.extend(vec![hands[0]; 50]);
+    let from = played.nth + 50;
+    played.hands.extend(&hands);
+    (0..12).for_each(|_| played.report());
+    let mut messages: Vec<_> = (from + 2..from + 4).filter_map(|nth| played.word(nth)).collect();
+    for nth in from..from + 4 {
+        let bytes = report(nth, played.hands[nth]);
+        played.way.report(Report { micros: (from + 4) as i64 * EVERY, bytes });
+    }
+    played.nth = from + 4;
+    while played.nth < played.hands.len() {
+        played.report();
+        messages.extend(played.word(played.nth - 1));
+    }
+    let off = furthest(&Played::strokes(&messages)[0], &played.laid(from + 10..from + 100)).expect("each once");
+    assert!(off < 2.0 * ROUNDED, "{off}");
+    let counts = played.way.counts;
+    assert_eq!((counts.by_reports, counts.went_over), (1, 0), "{counts:?}");
 }
 
 #[test]
@@ -833,6 +905,30 @@ fn a_form_is_found_by_strokes_whose_first_reports_have_no_words() {
             played.heard_by(Pc { unheard: (97, usize::MAX), unsaid: (from, from + unsaid), ..pc }, hands);
         }
         assert_eq!(played.way.counts.found, 1, "{unsaid} unsaid: {:?}", played.way.counts);
+    }
+}
+
+// …and by strokes that have a report in a hundred go unheard besides: no
+// more words are set together than came by one, and none over a rest.
+#[test]
+fn a_form_is_found_though_reports_go_unheard_all_along() {
+    for (pc, unheard, unsaid, long, over) in [
+        (BUSILY, 97, 11, 90, 20),
+        (BUSILY, 41, 11, 90, 20),
+        (BUSILY, 97, 7, 90, 20),
+        (BUSILY, 41, 0, 90, 20),
+        (QUIETLY, usize::MAX, 11, 40, 15),
+        (QUIETLY, 97, 11, 25, 15),
+    ] {
+        let mut played = Played::new(CINTIQ);
+        for nth in 0..480 / (long + over) + 2 {
+            played.clock = played.clock.max(played.nth as i64 * EVERY) + 100_000;
+            let hands = draws(1, long + 3 * (nth % 7));
+            let from = played.nth;
+            let hear = Pc { unheard: (unheard, usize::MAX), unsaid: (from, from + unsaid), ..pc };
+            played.heard_by(hear, &hands[40 - over..hands.len() - 20]);
+        }
+        assert_eq!(played.way.counts.found, 1, "1 in {unheard}, {unsaid} unsaid of {long}: {:?}", played.way.counts);
     }
 }
 
@@ -1120,6 +1216,24 @@ fn a_pen_that_stands_before_it_lands_goes_by_its_reports() {
     assert_eq!(played.way.counts.by_reports, 1);
 }
 
+// Its words are told of once they are.
+#[test]
+fn a_word_counts_as_beside_its_report_from_when_that_is_told() {
+    let mut played = Played::new(CINTIQ);
+    played.way.looked(Ok(FORM.clone()));
+    let mut told = Vec::new();
+    for hand in &draws(1, 90)[..30] {
+        let before = played.way.counts.beside;
+        played.play(&[*hand]);
+        told.push(played.way.counts.beside - before);
+    }
+    let first = told.iter().position(|&words| words > 0).expect("told");
+    assert_eq!(told[first..], vec![1; 30 - first], "each from there: {told:?}");
+    // The first there is goes beside a report with the eighth, once the last it
+    // may be of has come: which it is, the fifth of them tells.
+    assert_eq!(first, 11, "none before it: {told:?}");
+}
+
 // How far a pen that is drawn by its driver's words got with its own reports.
 #[test]
 fn what_a_look_did_not_find_is_told() {
@@ -1323,7 +1437,10 @@ fn a_word_out_of_its_place_as_the_pen_lifts_lets_go_of_no_form() {
 fn a_pen_set_to_be_harder_is_found_again_after_the_stroke_that_showed_it() {
     let mut played = Played::taught();
     played.driver.bend = 1.6;
-    played.play(&draws(1, 90));
+    // It ends as light as strokes do, where either has it about the same.
+    let mut hands = draws(1, 90);
+    hands[100..].iter_mut().for_each(|hand| hand.hard *= 0.05);
+    played.play(&hands);
     assert_eq!((played.way.counts.lost, played.way.counts.found), (1, 1));
     played.play(&draws(3, 200));
     assert_eq!((played.way.counts.lost, played.way.counts.found), (1, 2));
@@ -1337,8 +1454,19 @@ fn a_pen_set_to_be_harder_is_found_again_after_the_stroke_that_showed_it() {
     }
 }
 
-// ⛔But not by a stroke harder than any it was found of, nor by a word now and
-// then.
+// ⛔But not by a pen that rests on the glass too light for its driver, whose
+// word then is that it is as hard as nothing.
+#[test]
+fn a_touch_too_light_for_the_driver_lets_go_of_no_form() {
+    let mut played = Played::taught();
+    played.driver.lands_at = 1_500.0;
+    let mut hands = draws(1, 90);
+    hands[..40].iter_mut().for_each(|hand| (hand.on, hand.hard) = (true, 1_400.0));
+    played.play(&hands);
+    assert_eq!(played.way.counts.lost, 0);
+}
+
+// …nor by a stroke harder than any it was found of, or a word now and then.
 #[test]
 fn a_form_is_kept_through_pressures_it_never_saw() {
     let light = |hand: Hand| Hand { hard: hand.hard / 2.0, ..hand };

@@ -258,7 +258,10 @@ fn settled(heard: &VecDeque<Heard>, roughly: &[Made; 2]) -> VecDeque<Heard> {
     for (number, &(nth, said)) in (0..).zip(&words) {
         let before = usize::try_from(number - 1).ok().map(|before| words[before].1);
         let about = nth - number;
-        order.turns_to(before, said, about);
+        if rested(before, said) {
+            order.anew();
+        }
+        order.turns_to(about);
         let of = |ahead: i64| usize::try_from(number + ahead).ok().filter(|&nth| nth < heard.len());
         order.set(about, |ahead| Some((said.at.0 - along(0, of(ahead)?)?, said.at.1 - along(1, of(ahead)?)?)));
         if let Some(nth) = order.ahead().and_then(of) {
@@ -603,13 +606,18 @@ struct Order {
 }
 
 impl Order {
-    /// The word after `before` is `said`, which came `about` so far from its
-    /// report: lost, or its pen back, it may be anything about that from here
-    /// on.
-    fn turns_to(&mut self, before: Option<Said>, said: Said, about: i64) {
-        if self.besides.is_empty() || rested(before, said) {
+    /// Lost, or its pen away since: which word is of which report is to be
+    /// told by the words from here on.
+    fn anew(&mut self) {
+        self.told = None;
+        self.besides.clear();
+    }
+
+    /// The next word came `about` so far from its report: where nothing says
+    /// which is whose, it may be anything about that.
+    fn turns_to(&mut self, about: i64) {
+        if self.besides.is_empty() {
             self.besides = (about - REACH..=about + REACH).map(|ahead| Beside::at(ahead, 0.0)).collect();
-            self.told = None;
         }
     }
 
@@ -691,8 +699,7 @@ impl Order {
     fn strays(&mut self, does: bool) {
         self.astray = if does { self.astray + 1 } else { 0 };
         if does && self.astray.is_multiple_of(FURTHEST + 1) {
-            self.told = None;
-            self.besides.clear();
+            self.anew();
         }
     }
 
@@ -899,12 +906,18 @@ impl Way {
         while let Some(&said) = self.word(self.unset) {
             let number = self.unset as i64;
             let before = self.unset.checked_sub(1).and_then(|before| self.word(before)).copied();
-            // Which came nearest to it is told by one that came after it.
+            // 🚨Before anything is waited for: a stroke may begin with it, and
+            // is not to be laid by what was so before the pen went.
+            if rested(before, said) {
+                self.order.anew();
+            }
+            // Which came nearest to it is told by one that came after it: the
+            // last there is may be of before the pen went.
             if self.heard.back().is_none_or(|last| last.report.micros <= said.micros) {
                 return;
             }
             let about = self.nearest_ahead(&[(0, said)]) + self.first as i64 - number;
-            self.order.turns_to(before, said, about);
+            self.order.turns_to(about);
             if number + self.order.furthest() >= self.next() as i64 {
                 return;
             }
@@ -1000,7 +1013,6 @@ impl Way {
     }
 
     fn landing(&self, said: &Said) -> Option<(u64, Place)> {
-        self.order.ahead()?;
         let past = self.form.as_ref()?.pressure.mean.past as u64;
         if said.micros - self.heard.back()?.report.micros > A_REST {
             return None;
