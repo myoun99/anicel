@@ -312,7 +312,7 @@ void main() {
       final band = tester.getRect(
         find.byKey(const ValueKey<String>('canvas-transport')),
       );
-      expect(band.height, greaterThan(40), reason: '⛔전제: the band stands');
+      expect(band.height, 40, reason: '⛔전제: the band stands');
 
       await drag(tester, const Offset(-2000, -2000));
       expect(
