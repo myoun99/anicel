@@ -458,6 +458,14 @@ class _PenTrialButton extends StatelessWidget {
         tooltip: 'Pen over the Glass at Once',
         icon: Icons.bolt,
       ),
+      PenTrial.pencilWithinTheFrame => (
+        tooltip: 'Pencil within the Frame',
+        icon: Icons.hourglass_bottom,
+      ),
+      PenTrial.pictureSooner => (
+        tooltip: 'Picture a Beat Sooner',
+        icon: Icons.fast_forward,
+      ),
     };
     return ValueListenableBuilder<AppInputSettings>(
       valueListenable: AppInput.settings,

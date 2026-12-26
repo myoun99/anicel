@@ -339,16 +339,17 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-        // A pen over the glass handed on as soon as Android has it, where the
-        // app says so (lib/src/native/hover_at_once.dart).
+        // What is tried of the pen that is Android's to give, as the app says
+        // (lib/src/native/runners_pen_trials.dart): one over the glass handed
+        // on as soon as Android has it.
         //
         // UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "anicel/hover_at_once",
+            "anicel/pen_trials",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
-                "turn" -> {
+                "hoverAtOnce" -> {
                     handHoverOnAtOnce(call.arguments == true)
                     result.success(null)
                 }

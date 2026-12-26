@@ -118,10 +118,13 @@ void main() {
       debugDefaultTargetPlatformOverride = platform;
       final windows = platform == TargetPlatform.windows;
       final android = platform == TargetPlatform.android;
+      final iPad = platform == TargetPlatform.iOS;
       for (final (trial, unstamped, stamped) in [
         (PenTrial.byItsReports, windows, false),
         (PenTrial.cursorAlong, windows, false),
         (PenTrial.hoverAtOnce, android, android),
+        (PenTrial.pencilWithinTheFrame, iPad, iPad),
+        (PenTrial.pictureSooner, iPad, iPad),
       ]) {
         final reason = '$trial on $platform';
         expect(trial.here(build: ''), unstamped, reason: reason);

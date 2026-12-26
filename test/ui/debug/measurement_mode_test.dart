@@ -124,7 +124,8 @@ void main() {
   // the-brush-cursor-stands-at-a-strokes-first-point: in the builds made on
   // this machine, and where drivers say a pen late and Windows holds its
   // cursor. Card every-platforms-pen-is-read-as-near-to-the-tablet-as-it-
-  // lets-us: where Android holds a pen over the glass.
+  // lets-us: where Android holds a pen over the glass, and where iPadOS may
+  // hand a Pencil's points over and show a picture sooner.
   testWidgets('what is tried of the pen, each where it is to be had, is the '
       "debug window's head's to throw, kept with the input's settings", (
     tester,
@@ -145,6 +146,10 @@ void main() {
     expect(had, switch (defaultTargetPlatform) {
       TargetPlatform.windows => [PenTrial.byItsReports, PenTrial.cursorAlong],
       TargetPlatform.android => [PenTrial.hoverAtOnce],
+      TargetPlatform.iOS => [
+        PenTrial.pencilWithinTheFrame,
+        PenTrial.pictureSooner,
+      ],
       _ => <PenTrial>[],
     });
     final settings = AppInput.settings;
@@ -174,6 +179,7 @@ void main() {
     TargetPlatform.windows,
     TargetPlatform.android,
     TargetPlatform.iOS,
+    TargetPlatform.macOS,
   }));
 
   // The composite's variant is none in every build till the debug window's

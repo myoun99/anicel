@@ -23,14 +23,41 @@ enum PenTrial {
   /// screens of several scales.
   cursorAlong,
 
-  /// Whether Android hands the app a pen over the glass as soon as it has
-  /// it, and not once a frame ([HoverAtOnce], native/hover_at_once.dart).
+  /// Whether Android hands the app a pen over the glass, or a mouse, as soon
+  /// as it has it, and not once a frame.
+  ///
+  /// Android keeps what a pointer does back until the app's next frame
+  /// begins, and hands it over as one
+  /// (`ViewRootImpl.onBatchedInputEventPending`). Of a touch Flutter's view
+  /// asks it not to, at each press
+  /// (`View.requestUnbufferedDispatch(MotionEvent)`); that ends with the
+  /// lift, and of a pointer that hovers it asks nothing. The other form of
+  /// the call is of a whole class of devices and lasts till it is taken back:
+  /// that is what the runner makes, on Android 11 and later — before it there
+  /// is none. ⚠️Android's own word of it: more events to handle, and none of
+  /// its resampling.
   ///
   /// 🔬검증/메인PC 2026-12-26 on a Galaxy Tab (card every-platforms-pen-is-
   /// read-as-near-to-the-tablet-as-it-lets-us): 250 points a second came as
   /// 120, the newest of each 4.5 ms old, and the brush's cursor went along
   /// at 75 — where on the glass they came as 250, and 1.1 ms old.
-  hoverAtOnce;
+  hoverAtOnce,
+
+  /// Whether iPadOS hands the app what a Pencil said since a frame began
+  /// within that frame, and not with the next
+  /// (`UIUpdateLink.wantsLowLatencyEventDispatch`, iPadOS 18 and later).
+  ///
+  /// ⚠️MAY MAKE THE LINE LATER: what comes within a frame comes after
+  /// Flutter's own of it has begun, so a line drawn in Flutter's frames has it
+  /// in the next. 관제 2026-12-26 (card every-platforms-pen-is-read-as-near-
+  /// to-the-tablet-as-it-lets-us): off, apart from [pictureSooner], and
+  /// thrown by 유저 on the iPad.
+  pencilWithinTheFrame,
+
+  /// Whether iPadOS shows what the app drew in a frame a beat of the screen
+  /// sooner (`UIUpdateLink.wantsImmediatePresentation`, iPadOS 18 and
+  /// later). ⚠️Apple's own word of it: a frame that takes long is late then.
+  pictureSooner;
 
   /// Whether it is to be had in [build], this one's number, on the platform
   /// it is of. Those of 유저's own tablet and screens: in the builds made on
@@ -40,6 +67,8 @@ enum PenTrial {
     byItsReports || cursorAlong =>
       build.isEmpty && defaultTargetPlatform == TargetPlatform.windows,
     hoverAtOnce => defaultTargetPlatform == TargetPlatform.android,
+    pencilWithinTheFrame ||
+    pictureSooner => defaultTargetPlatform == TargetPlatform.iOS,
   };
 }
 

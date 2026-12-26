@@ -51,6 +51,9 @@ import UniformTypeIdentifiers
   /// What UIKit handed the app's view, for the input inspector.
   private(set) var osInput: OsInputWire?
 
+  /// What is tried of the Pencil, as the app says.
+  private var penTrials: PenTrialsWire?
+
   /// The share window finished files are handed on through — held for the
   /// channel's sake.
   private var shareSheet: ShareSheetWire?
@@ -178,6 +181,11 @@ import UniformTypeIdentifiers
     let inputRegistrar = engineBridge.pluginRegistry.registrar(
       forPlugin: "AnicelOsInput")
     osInput = OsInputWire(messenger: inputRegistrar!.messenger())
+    let trialsRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "AnicelPenTrials")
+    penTrials = PenTrialsWire(
+      messenger: trialsRegistrar!.messenger(),
+      view: { [weak self] in self?.topViewController()?.view })
     let shareRegistrar = engineBridge.pluginRegistry.registrar(
       forPlugin: "AnicelShareSheet")
     shareSheet = ShareSheetWire(
@@ -1133,9 +1141,10 @@ final class OsInputWire {
   func say(_ touches: Set<UITouch>, _ action: String, in view: UIView?) {
     guard watched else { return }
     let handed = ProcessInfo.processInfo.systemUptime
+    let frame = Self.frame(of: view)
     for touch in touches {
       let place = touch.location(in: view)
-      let event: [String: Any] = [
+      var event: [String: Any] = [
         "stream": "pen",
         "tool": touch.type == .pencil ? "pencil" : "finger",
         "action": action,
@@ -1149,8 +1158,83 @@ final class OsInputWire {
         "x": Double(place.x),
         "y": Double(place.y),
       ]
+      event.merge(frame) { _, new in new }
       channel.invokeMethod("heard", arguments: event)
     }
+  }
+
+  /// What came of the two wishes [PenTrialsWire] tells, in the frame [view]
+  /// is being told of a touch in: whether it began ahead of this, and whether
+  /// it is to be seen a beat sooner. Nothing before iPadOS 18, which has no
+  /// word of it.
+  private static func frame(of view: UIView?) -> [String: Any] {
+    guard #available(iOS 18.0, *), let view = view,
+      let info = UIUpdateInfo.current(for: view)
+    else { return [:] }
+    return [
+      "within": info.isPerformingLowLatencyPhases,
+      "sooner": info.isImmediatePresentationExpected,
+    ]
+  }
+}
+
+/// What is tried of the Pencil that is iPadOS's to give, as the app says
+/// (lib/src/native/runners_pen_trials.dart): UIKit is asked, each by itself,
+/// to hand over what a Pencil said since a frame began within it
+/// (`wantsLowLatencyEventDispatch`), and to have a frame seen a beat of the
+/// screen sooner (`wantsImmediatePresentation`). Before iPadOS 18 there is no
+/// asking, and nothing changes.
+///
+/// ⚠️Both are wishes. What comes of them the touches say
+/// (`OsInputWire.frame(of:)`), to the input inspector.
+///
+/// UNVERIFIED-ON-DEVICE like the rest of this file.
+@MainActor
+final class PenTrialsWire {
+  private static let within = "pencilWithinTheFrame"
+  private static let sooner = "pictureSooner"
+
+  private let channel: FlutterMethodChannel
+  private let view: () -> UIView?
+  private var on: Set<String> = []
+
+  /// What the wishes are told by for as long as there is one: a
+  /// `UIUpdateLink`, by a name every iPadOS has.
+  private var link: AnyObject?
+
+  init(messenger: FlutterBinaryMessenger, view: @escaping () -> UIView?) {
+    self.view = view
+    channel = FlutterMethodChannel(
+      name: "anicel/pen_trials", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard [Self.within, Self.sooner].contains(call.method) else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self?.turn(call.method, call.arguments as? Bool == true)
+      result(nil)
+    }
+  }
+
+  private func turn(_ trial: String, _ goes: Bool) {
+    if goes { on.insert(trial) } else { on.remove(trial) }
+    guard #available(iOS 18.0, *) else { return }
+    guard let link = (self.link as? UIUpdateLink) ?? stand() else { return }
+    link.wantsLowLatencyEventDispatch = on.contains(Self.within)
+    link.wantsImmediatePresentation = on.contains(Self.sooner)
+    link.isEnabled = !on.isEmpty
+    self.link = on.isEmpty ? nil : link
+  }
+
+  /// A link of the app's view. ⚠️It has something to do in a frame, if
+  /// nothing at all: Apple's own has, and says nowhere that one without is
+  /// heeded.
+  @available(iOS 18.0, *)
+  private func stand() -> UIUpdateLink? {
+    guard let view = self.view() else { return nil }
+    let link = UIUpdateLink(view: view)
+    link.addAction { _, _ in }
+    return link
   }
 }
 

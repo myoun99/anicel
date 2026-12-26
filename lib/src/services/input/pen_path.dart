@@ -4,8 +4,8 @@ import 'package:flutter/gestures.dart';
 
 import '../../models/app_input_settings.dart' show AppInput;
 import '../../models/pen_trials.dart';
-import '../../native/hover_at_once.dart';
 import '../../native/qa_pen_points.dart';
+import '../../native/runners_pen_trials.dart';
 
 /// 🚨★★★**EVERY POINT THE OS SAW GOES INTO THE LINE, EACH AT ITS OWN TIME**
 /// (H56) — whatever the frames are doing.
@@ -59,7 +59,7 @@ abstract final class PenPath {
     final trials = AppInput.settings.value.penTrials;
     QaPenPoints.byReports = trials.goes(PenTrial.byItsReports);
     QaPenPoints.cursorAlong = trials.goes(PenTrial.cursorAlong);
-    HoverAtOnce.on = trials.goes(PenTrial.hoverAtOnce);
+    RunnersPenTrials.turn(trials);
     final points = QaPenPoints.take(
       datum.kind,
       datum.physicalX,
