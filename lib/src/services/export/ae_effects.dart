@@ -52,6 +52,19 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.lumaKey: 'ADBE Luma Key',
   EffectKind.bevelAlpha: 'ADBE Bevel Alpha',
   EffectKind.bevelEdges: 'ADBE Bevel Edges',
+  EffectKind.cornerPin: 'ADBE Corner Pin',
+  EffectKind.mirror: 'ADBE Mirror',
+  EffectKind.motionTile: 'ADBE Tile',
+  EffectKind.texturize: 'ADBE Texturize',
+};
+
+/// Those whose parameters are its under numbers of their own: After Effects
+/// has some between them that the app does not.
+const _byAeNumbers = <EffectKind, (String, List<int>)>{
+  EffectKind.bulge: ('ADBE Bulge', [1, 2, 3, 4, 5, 7]),
+  EffectKind.displacementMap: ('ADBE Displacement Map', [1, 2, 3, 4, 5, 7]),
+  EffectKind.setMatte: ('ADBE Set Matte3', [1, 2, 3, 5, 6]),
+  EffectKind.compoundBlur: ('ADBE Compound Blur', [1, 2, 4]),
 };
 
 /// [effect] as the After Effects effect nearest it, over [comp] on [paper] —
@@ -102,6 +115,9 @@ AeEffect? aeEffectOf(
   if (_inAeOrder[effect.kind] case final name?) {
     return kin.inOrder(name);
   }
+  if (_byAeNumbers[effect.kind] case (final name, final numbers)) {
+    return kin.inOrder(name, numbers: numbers);
+  }
   return switch (effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
@@ -109,7 +125,7 @@ AeEffect? aeEffectOf(
     EffectKind.exposure => kin.exposure(),
     EffectKind.invert => kin.invert(),
     EffectKind.findEdges => kin.findEdges(),
-    EffectKind.bulge => kin.bulge(),
+
     EffectKind.ripple => kin.ripple(rate),
     EffectKind.waveWarp => kin.waveWarp(rate),
     EffectKind.photoFilter => kin.photoFilter(),
@@ -121,17 +137,14 @@ AeEffect? aeEffectOf(
     EffectKind.grid => kin.grid(),
     EffectKind.circle => kin.circle(),
     EffectKind.fourColorGradient => kin.fourColorGradient(),
-    EffectKind.cornerPin => kin.cornerPin(),
+
     EffectKind.magnify => kin.magnify(),
-    EffectKind.mirror => kin.mirror(),
+
     EffectKind.offset => kin.offset(),
     EffectKind.polarCoordinates => kin.polarCoordinates(),
-    EffectKind.displacementMap => kin.displacementMap(),
-    EffectKind.setMatte => kin.setMatte(),
+
     EffectKind.gradientWipe => kin.gradientWipe(),
-    EffectKind.texturize => kin.texturize(),
-    EffectKind.compoundBlur => kin.compoundBlur(),
-    EffectKind.motionTile => kin.motionTile(),
+
     EffectKind.matteChoker => kin.matteChoker(),
     EffectKind.simpleChoker => kin.simpleChoker(),
     EffectKind.unmult => kin.unmult(),
@@ -488,21 +501,6 @@ class _AeKin {
     '0004': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
 
-  AeEffect bulge() => _ae('ADBE Bulge', {
-    '0001': _same('bulgeWidth'),
-    '0002': _same('bulgeDown'),
-    '0003': _point('bulgeCenter'),
-    '0004': _same('bulgeHeight'),
-    '0005': _same('taperRadius'),
-    '0007': _flag('pinAllEdges'),
-  });
-
-  AeEffect cornerPin() => _ae('ADBE Corner Pin', {
-    '0001': _point('pinUpperLeft'),
-    '0002': _point('pinUpperRight'),
-    '0003': _point('pinLowerLeft'),
-    '0004': _point('pinLowerRight'),
-  });
 
   AeEffect magnify() => _ae('ADBE Magnify', {
     '0010': _menu('magnifyShape'),
@@ -517,10 +515,6 @@ class _AeKin {
     ),
   });
 
-  AeEffect mirror() => _ae('ADBE Mirror', {
-    '0001': _point('mirrorCenter'),
-    '0002': _same('mirrorAngle'),
-  });
 
   AeEffect offset() => _ae('ADBE Offset', {
     '0001': _point('shiftCenterTo'),
@@ -532,16 +526,6 @@ class _AeKin {
     '0002': _menu('polarConversion'),
   });
 
-  AeEffect motionTile() => _ae('ADBE Tile', {
-    '0001': _point('tileCenter'),
-    '0002': _same('tileWidth'),
-    '0003': _same('tileHeight'),
-    '0004': _same('tileOutputWidth'),
-    '0005': _same('tileOutputHeight'),
-    '0006': _flag('tileMirrors'),
-    '0007': _same('tilePhase'),
-    '0008': _flag('tilePhaseAcross'),
-  });
 
   /// ⛔Its speed told as none: left to After Effects' own first value it runs
   /// a turn a second, and here it stands where its phase does.
@@ -591,20 +575,6 @@ class _AeKin {
     '0003': _byte('unsharpThreshold'),
   });
 
-  AeEffect displacementMap() => _ae('ADBE Displacement Map', {
-    '0002': _menu('displacedAcrossBy'),
-    '0003': _same('mostAcross'),
-    '0004': _menu('displacedDownBy'),
-    '0005': _same('mostDown'),
-    '0007': _flag('wrapPixelsAround'),
-  });
-
-  AeEffect setMatte() => _ae('ADBE Set Matte3', {
-    '0002': _menu('mattedBy'),
-    '0003': _flag('invertMatte'),
-    '0005': _flag('matteCutsTheOriginal'),
-    '0006': _flag('premultiplyMatte'),
-  });
 
   AeEffect gradientWipe() => _ae('ADBE Gradient Wipe', {
     '0001': _share('wipeCompletion'),
@@ -612,15 +582,6 @@ class _AeKin {
     '0005': _flag('invertGradient'),
   });
 
-  AeEffect texturize() => _ae('ADBE Texturize', {
-    '0002': _same('lightDirection'),
-    '0003': _same('textureContrast'),
-  });
-
-  AeEffect compoundBlur() => _ae('ADBE Compound Blur', {
-    '0002': _same('maximumBlur'),
-    '0004': _flag('invertBlur'),
-  });
 
   AeEffect findEdges() => _ae('ADBE Find Edges', {
     '0001': _flag('invertEdges'),
@@ -771,17 +732,20 @@ class _AeKin {
   }
 
   /// [matchName]'s effect whose properties are the app's own, value for
-  /// value and in its order, from its first on.
-  AeEffect inOrder(String matchName) => _ae(matchName, {
-    for (final (at, spec) in effect.kind.parameters.indexed)
-      '${at + 1}'.padLeft(4, '0'): switch (spec.unit) {
-        EffectParameterUnit.choice => _menu(spec.id),
-        EffectParameterUnit.color => _color(spec.id),
-        EffectParameterUnit.flag => _flag(spec.id),
-        EffectParameterUnit.point => _point(spec.id),
-        _ => _same(spec.id),
-      },
-  });
+  /// value and in its order, from its first on or as [numbers] has them —
+  /// but the row it reads ([AeEffect.reads]).
+  AeEffect inOrder(String matchName, {List<int>? numbers}) =>
+      _ae(matchName, {
+        for (final (at, spec) in effect.kind.parameters.indexed)
+          if (spec.unit != EffectParameterUnit.layer)
+            '${numbers?[at] ?? at + 1}'.padLeft(4, '0'): switch (spec.unit) {
+              EffectParameterUnit.choice => _menu(spec.id),
+              EffectParameterUnit.color => _color(spec.id),
+              EffectParameterUnit.flag => _flag(spec.id),
+              EffectParameterUnit.point => _point(spec.id),
+              _ => _same(spec.id),
+            },
+      });
 
   /// [matchName]'s effect of [values], at its effect opacity where its kind
   /// takes one ([EffectKind.takesEffectOpacity]) — AE's Compositing Options
