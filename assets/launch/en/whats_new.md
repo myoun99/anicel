@@ -128,6 +128,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - When you drag a panel's tab to the empty part of a tab row, the mark now shows where it will land: at the end. It used to be shown at the front, though the tab landed at the end.
 - With a phone held upright and "Interface scale" at 100%, all the tabs of Preferences are in sight. The last one was past the window's right edge, where a finger could not open it. The result of an export, which showed one letter there, can now be read in full.
 - With a phone held upright, the preview now stands above in the import window and in "Fit the paper", and the list and settings below take the full width. They used to sit beside the preview and were too narrow.
+- In a narrow window, the zoom and rotation buttons above the canvas can all be pressed. Their ends used to slip under the panels open on either side.
 - When you copy the camera row together with other rows and paste while on the conte panel's transition row, the camera keys now go to their place in that cut. From the second cut on, they used to land past the cut's end.
 - With a phone or tablet held upright, the export window now has its preview above and its settings below, in sight together. On a phone, only the left of the preview used to show, and you had to scroll sideways to the settings.
 - When the computer is very busy, the app no longer says that the graphics device has stopped and asks you to restart. It took a slow answer for a stopped device.
