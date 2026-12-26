@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/pen_trials.dart';
 import 'package:anicel/src/native/qa_pen_points.dart';
 import 'package:anicel/src/services/input/pen_path.dart';
 import 'package:anicel/src/ui/ui_scale.dart';
@@ -90,11 +91,16 @@ void main() {
     signalKind: signal,
   );
 
-  // Card a-real-pens-line-trails-more-than-a-mouses. The switch may lie in a
-  // settings file another build wrote, or another platform's.
-  testWidgets("a pen's points are asked of its tablet's own reports where the "
-      'switch says so and it is to be had, and no longer', (tester) async {
-    addTearDown(() => QaPenPoints.byReports = false);
+  // Cards a-real-pens-line-trails-more-than-a-mouses and
+  // the-brush-cursor-stands-at-a-strokes-first-point. The switches may lie in
+  // a settings file another build wrote, or another platform's.
+  testWidgets("a pen's points are asked of its tablet's own reports, and the "
+      'cursor put along with it, where the switch of each says so and it is '
+      'to be had, and no longer', (tester) async {
+    addTearDown(() {
+      QaPenPoints.byReports = false;
+      QaPenPoints.cursorAlong = false;
+    });
     await tester.pumpWidget(const SizedBox.expand());
     book(Offset.zero, [], []);
     void hover() => binding.pumpPointerPacket(
@@ -102,25 +108,26 @@ void main() {
         data: [datum(tester, ui.PointerChange.hover, const Offset(9, 9))],
       ),
     );
-    hover();
-    expect(QaPenPoints.byReports, isFalse);
-    expect(PenPath.toldBy(PointerDeviceKind.stylus), 'stylus');
-    AppInput.settings.value = AppInput.settings.value.copyWith(
-      penByItsReports: true,
-    );
-    hover();
+    (bool, bool) under({required bool reports, required bool cursor}) {
+      AppInput.settings.value = AppInput.settings.value.copyWith(
+        penTrials: PenTrials(byItsReports: reports, cursorAlong: cursor),
+      );
+      hover();
+      return (QaPenPoints.byReports, QaPenPoints.cursorAlong);
+    }
+
     final here = defaultTargetPlatform == TargetPlatform.windows;
-    expect(QaPenPoints.byReports, here);
+    hover();
+    expect((QaPenPoints.byReports, QaPenPoints.cursorAlong), (false, false));
+    expect(PenPath.toldBy(PointerDeviceKind.stylus), 'stylus');
+    expect(under(reports: false, cursor: true), (false, here));
+    expect(under(reports: true, cursor: false), (here, false));
     expect(
       PenPath.toldBy(PointerDeviceKind.stylus),
       here ? 'stylus by its reports' : 'stylus',
     );
     expect(PenPath.toldBy(PointerDeviceKind.mouse), 'mouse');
-    AppInput.settings.value = AppInput.settings.value.copyWith(
-      penByItsReports: false,
-    );
-    hover();
-    expect(QaPenPoints.byReports, isFalse);
+    expect(under(reports: false, cursor: false), (false, false));
   }, variant: const TargetPlatformVariant({
     TargetPlatform.windows,
     TargetPlatform.android,

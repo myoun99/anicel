@@ -55,7 +55,7 @@ const QUIET_FOR: Duration = Duration::from_millis(100);
 pub(crate) const QUIET_TIMER: usize = 0x5155_5041; // "QUPA"
 
 /// `POINTER_MESSAGE_FLAG_INCONTACT`, in a pointer message's high word.
-const IN_CONTACT: usize = 0x0004;
+pub(crate) const IN_CONTACT: usize = 0x0004;
 
 /// Whether the machine has a touchpad, as the receiver last found.
 static PADS: AtomicBool = AtomicBool::new(true);

@@ -14,6 +14,7 @@ import '../../core/stroke_by_the_span.dart';
 import '../../core/the_longest.dart';
 import '../../models/app_gpu_settings.dart';
 import '../../models/app_input_settings.dart';
+import '../../models/pen_trials.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/beneath_the_window.dart';
 import '../../native/engine_tile_ledger.dart';
@@ -421,20 +422,42 @@ class _Head extends StatelessWidget {
             // And whether a pen's line goes by its tablet's own reports (유저
             // 2026-12-26, 「뭐든 극한으로해서」): kept between runs as well, and
             // here in the builds made on this machine alone.
-            if (AppInputSettings.penByItsReportsHere)
+            if (PenTrials.here())
               ValueListenableBuilder<AppInputSettings>(
                 valueListenable: AppInput.settings,
                 builder: (context, settings, _) => AppIconButton(
                   keyValue: 'debug-window-pen-by-its-reports',
                   tooltip: "Pen by the Tablet's Own Reports",
                   size: AppIconButtonSize.micro,
-                  isSelected: settings.penByItsReports,
+                  isSelected: settings.penTrials.byItsReports,
                   onPressed: () => DebugWindow.appSettings?.setInputSettings(
                     settings.copyWith(
-                      penByItsReports: !settings.penByItsReports,
+                      penTrials: settings.penTrials.copyWith(
+                        byItsReports: !settings.penTrials.byItsReports,
+                      ),
                     ),
                   ),
                   icon: const Icon(Icons.sensors),
+                ),
+              ),
+            // And whether the cursor goes along with a pen from its first
+            // point on, had where that one is.
+            if (PenTrials.here())
+              ValueListenableBuilder<AppInputSettings>(
+                valueListenable: AppInput.settings,
+                builder: (context, settings, _) => AppIconButton(
+                  keyValue: 'debug-window-cursor-along-pen',
+                  tooltip: 'Cursor Along with the Pen',
+                  size: AppIconButtonSize.micro,
+                  isSelected: settings.penTrials.cursorAlong,
+                  onPressed: () => DebugWindow.appSettings?.setInputSettings(
+                    settings.copyWith(
+                      penTrials: settings.penTrials.copyWith(
+                        cursorAlong: !settings.penTrials.cursorAlong,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.near_me),
                 ),
               ),
             AppIconButton(

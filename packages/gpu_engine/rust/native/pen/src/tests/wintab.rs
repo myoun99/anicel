@@ -25,6 +25,7 @@ use wintab32::{
     Packet, Script, Seen,
 };
 
+use super::cursor_along::{ON_THE_GLASS, Stood};
 use crate::mouse_kept::{Read, Sent, WM_MOUSELEAVE};
 use crate::points::{Driven, Point};
 use crate::points_win::{Digitizer, Move};
@@ -1291,6 +1292,69 @@ fn a_button_s_datum_takes_its_own_message_s_batch_not_a_move_s_that_ended_there(
     assert_eq!(take(now()), None, "a pen's own message carries its points");
 }
 
+// Card the-brush-cursor-stands-at-a-strokes-first-point: the view puts the
+// cursor where its pen is, and what Windows tells of that is no mouse's.
+#[test]
+fn the_cursor_put_along_with_a_pen_is_no_mouse_over_the_view() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let far: i16 = -18_000;
+    let still = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+    // SAFETY: this thread's window.
+    unsafe { SetWindowPos(window.0, None, 40, 30, 0, 0, still) }.expect("moved");
+    // In the view's own pixels, and the same place on the screen.
+    let client = |right: i16| {
+        LPARAM((((far as u16) as isize) << 16) | ((far + right) as u16) as isize)
+    };
+    let on_screen = |right: i16| {
+        let mut at = POINT { x: i32::from(far + right), y: i32::from(far) };
+        // SAFETY: this thread's window, and a local.
+        assert!(unsafe { ClientToScreen(window.0, &mut at) }.as_bool());
+        at
+    };
+    let pen = |right: i16| {
+        let at = on_screen(right);
+        LPARAM(((at.y as u16 as isize) << 16) | at.x as u16 as isize)
+    };
+    let place = |right: i16| (on_screen(right).x, on_screen(right).y);
+    let cursor = Stood::at(place(0));
+    let hear = |message, w, l| crate::points_win::hear(window.0, message, w, l);
+    let take = |right: i16| {
+        let at = (f64::from(far + right), f64::from(far));
+        crate::points::book().take(crate::points::Kind::Mouse, at, crate::points_win::now_micros())
+    };
+    assert!(hear(WM_POINTERDOWN, ON_THE_GLASS, pen(0)));
+    assert!(hear(WM_POINTERUPDATE, ON_THE_GLASS, pen(30)));
+    assert_eq!(cursor.taken(), [place(30)]);
+
+    // Windows' own move of a pen's cursor there is marked, and goes on.
+    // SAFETY: this thread's own word, put back.
+    let word = unsafe { SetMessageExtraInfo(LPARAM(0xFF51_5700)) };
+    assert!(hear(WM_MOUSEMOVE, WPARAM(0), client(30)));
+    unsafe { SetMessageExtraInfo(word) };
+    assert!(!hear(WM_MOUSEMOVE, WPARAM(0), client(30)), "what putting it says goes no further");
+    assert_eq!(take(30), None, "and is written nowhere");
+    // The next there is a mouse's, as one anywhere else is.
+    for right in [30, 31] {
+        assert!(hear(WM_MOUSEMOVE, WPARAM(0), client(right)));
+        assert!(take(right).is_some_and(|points| !points.is_empty()));
+    }
+
+    // A driver may have made the mouse a pointer: then that says it.
+    let told = |kind, message, l| crate::points_win::hear_of(window.0, message, ON_THE_GLASS, l, Some(kind));
+    assert!(told(PT_PEN, WM_POINTERUPDATE, pen(60)));
+    assert_eq!(cursor.taken(), [place(60)]);
+    assert!(told(PT_MOUSE, WM_POINTERUPDATE, pen(61)), "the mouse's own");
+    assert!(!told(PT_MOUSE, WM_POINTERUPDATE, pen(60)));
+    // A finger's stroke has no cursor.
+    for (message, right) in [(WM_POINTERDOWN, 60), (WM_POINTERUPDATE, 90)] {
+        assert!(told(PT_TOUCH, message, pen(right)));
+    }
+    assert_eq!(cursor.taken(), []);
+    crate::cursor_along::watch_with(None);
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
+}
+
 // A pointer's message the OS will say nothing of writes no batch, and is no
 // silent loss.
 #[test]
@@ -1838,11 +1902,16 @@ fn the_reader_the_app_starts_watches_its_view() {
     // after a while alone.
     let started = came_within(std::time::Duration::from_secs(5), || crate::qa_pen_points_start() == 1);
     let looked = came_within(std::time::Duration::from_secs(2), || looks() - before >= 3);
+    let as_it_comes = crate::cursor_along::watches();
+    crate::qa_pen_cursor_along(1);
+    let along = crate::cursor_along::watches();
     drop(view);
     std::thread::sleep(std::time::Duration::from_millis(30));
     let gone = looks();
     std::thread::sleep(std::time::Duration::from_millis(100));
     assert_eq!(with_no_view, 0);
+    assert!(along && !as_it_comes, "the cursor goes along with a pen over it once told to");
+    assert!(!crate::cursor_along::watches(), "and with none once the view is gone");
     assert!(started && looked, "started {started}, looked at {looked}");
     assert_eq!(looks(), gone, "looked at with the view gone");
 }

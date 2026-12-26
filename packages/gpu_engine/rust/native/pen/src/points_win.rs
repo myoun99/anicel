@@ -44,6 +44,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
+use crate::cursor_along;
 use crate::mouse_kept::{self, Told, Turn};
 use crate::points::{Batch, Kind, Lost, Point, a_pixel_apart, book};
 use crate::{mouse_seen, own_reports, own_win, panning, wintab};
@@ -152,16 +153,36 @@ unsafe extern "system" fn heard(
     _: usize,
     _: usize,
 ) -> LRESULT {
-    hear(view, message, w, l);
+    if !hear(view, message, w, l) {
+        return LRESULT(0);
+    }
     // SAFETY: the message as it came, on to the embedder's handler.
     unsafe { DefSubclassProc(view, message, w, l) }
 }
 
 /// What the view's `message` writes in the book — the tablet driver's
-/// queue drained first where it presses ([`wintab::drain`]) —, and what it
-/// says to the touchpad's panning (panning.rs).
-pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
-    hear_of(view, message, w, l, pointer_type(message, w));
+/// queue drained first where it presses ([`wintab::drain`]) —, what it
+/// says to the touchpad's panning (panning.rs), and the cursor put where a
+/// pen is (cursor_along.rs). Whether it is anybody else's: not where it is
+/// what putting the cursor says.
+pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) -> bool {
+    hear_of(view, message, w, l, pointer_type(message, w))
+}
+
+/// Whether the mouse's `message` is the cursor's, put along with a pen: its
+/// move, at that place, with no mark of a pen's — as the mouse's own, or as a
+/// pointer's where a tablet driver made the mouse one ([`hear_of`]).
+fn a_cursor_put(view: HWND, message: u32, l: LPARAM, kind: Option<POINTER_INPUT_TYPE>) -> bool {
+    let at = match message {
+        // SAFETY: asked while the message is handled, as the doc requires.
+        WM_MOUSEMOVE if unsafe { GetMessageExtraInfo() }.0 & SIGNATURE != PEN_OR_TOUCH => {
+            let (x, y, _) = message_move(view, l);
+            (x, y)
+        }
+        WM_POINTERUPDATE if kind == Some(PT_MOUSE) => (of(l).x, of(l).y),
+        _ => return false,
+    };
+    cursor_along::put_here(at)
 }
 
 /// [`hear`], a pointer's `message` being of `kind` ([`pointer_type`]).
@@ -179,7 +200,10 @@ pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
 /// of a figure of eight at 1 kHz with no stand). The pointer's is read as
 /// the mouse's own now, and the message after it at its place says the same
 /// point over.
-pub(crate) fn hear_of(view: HWND, message: u32, w: WPARAM, l: LPARAM, kind: Option<POINTER_INPUT_TYPE>) {
+pub(crate) fn hear_of(view: HWND, message: u32, w: WPARAM, l: LPARAM, kind: Option<POINTER_INPUT_TYPE>) -> bool {
+    if a_cursor_put(view, message, l, kind) {
+        return false;
+    }
     let by_hand = kind.is_some_and(|kind| kind != PT_MOUSE && kind != PT_TOUCHPAD);
     if by_hand {
         panning::heard(view, message, w);
@@ -193,7 +217,7 @@ pub(crate) fn hear_of(view: HWND, message: u32, w: WPARAM, l: LPARAM, kind: Opti
     // SAFETY: asked while the message is handled, as the doc requires.
     let pen = unsafe { GetMessageExtraInfo() }.0 & SIGNATURE == PEN_OR_TOUCH;
     if !as_a_pointer && !pen && MOUSE_MESSAGES.contains(&message) && again(l) {
-        return;
+        return true;
     }
     match mouse_kept::told_by(message, w, pen || by_hand) {
         Some(Turn::Pressed) => mouse_kept::press(message_move(view, l)),
@@ -213,6 +237,7 @@ pub(crate) fn hear_of(view: HWND, message: u32, w: WPARAM, l: LPARAM, kind: Opti
         WM_TIMER => panning::timer(view, w),
         WM_NCDESTROY => {
             panning::forget();
+            cursor_along::watch_with(None);
             // SAFETY: this subclass, on the window it was set on.
             let _ = unsafe { RemoveWindowSubclass(view, Some(heard), SUBCLASS) };
             STARTED.store(false, Ordering::Release);
@@ -223,6 +248,11 @@ pub(crate) fn hear_of(view: HWND, message: u32, w: WPARAM, l: LPARAM, kind: Opti
     if as_a_pointer {
         *TOLD_AS_A_POINTER.lock().unwrap_or_else(PoisonError::into_inner) = book().newest(Kind::Mouse);
     }
+    if kind == Some(PT_PEN) {
+        let at = of(l);
+        cursor_along::heard(message, w, (at.x, at.y));
+    }
+    true
 }
 
 /// What the mouse's message as a pointer wrote last — till the next of

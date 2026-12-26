@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 
-import '../core/build_stamp.dart';
 import 'brush_pressure_curve.dart';
+import 'pen_trials.dart';
 
 /// Pointer-input policy (UI-R22 #6, default flipped in UI-R22F #1).
 ///
@@ -59,7 +59,7 @@ class AppInputSettings {
     this.drawingCursor = DrawingCursor.crosshair,
     this.cursorHand = CursorHand.right,
     this.touchIgnored = false,
-    this.penByItsReports = false,
+    this.penTrials = const PenTrials(),
   });
 
   /// The finger-count drag slots (PEN-7b), all user-assignable. PEN-12
@@ -350,20 +350,8 @@ class AppInputSettings {
   /// pointer's kind has to ask this again. OFF by default.
   final bool touchIgnored;
 
-  /// Whether a pen's line goes by its tablet's own reports, where its driver
-  /// says the pen some reports late (native/pen own_reports.rs) — thrown by
-  /// the debug window's head, and off till it is.
-  ///
-  /// 🗣️유저 2026-12-26 (card a-real-pens-line-trails-more-than-a-mouses):
-  /// 「우리는 그런거조차 극복해서 펜을 1자리ms대로 가고싶긴해. 뭐든 극한으로해서」.
-  /// ⏳Measured by 유저's own hand first, and what it is to be then is
-  /// 유저's to say (관제 2026-12-26).
-  final bool penByItsReports;
-
-  /// Whether that is to be had: in the builds made on this machine alone,
-  /// and on Windows, whose drivers do so.
-  static bool get penByItsReportsHere =>
-      buildNumber.isEmpty && defaultTargetPlatform == TargetPlatform.windows;
+  /// What is tried of the pen on 유저's own machine alone ([PenTrials.here]).
+  final PenTrials penTrials;
 
   static const Object _unset = Object();
 
@@ -389,7 +377,7 @@ class AppInputSettings {
     DrawingCursor? drawingCursor,
     CursorHand? cursorHand,
     bool? touchIgnored,
-    bool? penByItsReports,
+    PenTrials? penTrials,
   }) => AppInputSettings(
     tabletService: tabletService ?? this.tabletService,
     pressureCurve: pressureCurve ?? this.pressureCurve,
@@ -419,7 +407,7 @@ class AppInputSettings {
     drawingCursor: drawingCursor ?? this.drawingCursor,
     cursorHand: cursorHand ?? this.cursorHand,
     touchIgnored: touchIgnored ?? this.touchIgnored,
-    penByItsReports: penByItsReports ?? this.penByItsReports,
+    penTrials: penTrials ?? this.penTrials,
   );
 
   Map<String, dynamic> toJson() => {
@@ -444,7 +432,7 @@ class AppInputSettings {
     'drawingCursor': drawingCursor.name,
     'cursorHand': cursorHand.name,
     'touchIgnored': touchIgnored,
-    'penByItsReports': penByItsReports,
+    'penTrials': penTrials.toJson(),
   };
 
   static List<double> _doubleList(Object? json, List<double> fallback) {
@@ -484,6 +472,14 @@ class AppInputSettings {
         if (size is num && size > 0 && size.isFinite) size.toDouble(),
     ],
     _ => defaultToolSizes,
+  };
+
+  /// The zoom's lock a settings file holds: one at nothing, or below it, is
+  /// a file somebody edited by hand, and no lock.
+  static double? _zoomCeilingFrom(Object? stored) => switch (stored) {
+    final num percent when percent > 0 && percent.isFinite =>
+      percent.toDouble(),
+    _ => null,
   };
 
   static AppInputSettings fromJson(
@@ -534,12 +530,7 @@ class AppInputSettings {
       legacyDefaults: legacyZoomSnapDefaults,
       current: defaultZoomSnapPercents,
     ),
-    // A lock at nothing, or below it, is a file somebody edited by hand.
-    zoomCeiling: switch (json['zoomCeiling']) {
-      final num percent when percent > 0 && percent.isFinite =>
-        percent.toDouble(),
-      _ => null,
-    },
+    zoomCeiling: _zoomCeilingFrom(json['zoomCeiling']),
     toolSizes: _toolSizesFrom(json['toolSizes']),
     drawingCursor:
         DrawingCursor.values.asNameMap()[json['drawingCursor']] ??
@@ -547,7 +538,7 @@ class AppInputSettings {
     cursorHand:
         CursorHand.values.asNameMap()[json['cursorHand']] ?? CursorHand.right,
     touchIgnored: json['touchIgnored'] as bool? ?? false,
-    penByItsReports: json['penByItsReports'] as bool? ?? false,
+    penTrials: PenTrials.fromJson(json['penTrials']),
   );
 
   @override
@@ -574,7 +565,7 @@ class AppInputSettings {
       other.drawingCursor == drawingCursor &&
       other.cursorHand == cursorHand &&
       other.touchIgnored == touchIgnored &&
-      other.penByItsReports == penByItsReports;
+      other.penTrials == penTrials;
 
   @override
   int get hashCode => Object.hashAll([
@@ -599,7 +590,7 @@ class AppInputSettings {
     drawingCursor,
     cursorHand,
     touchIgnored,
-    penByItsReports,
+    penTrials,
   ]);
 }
 

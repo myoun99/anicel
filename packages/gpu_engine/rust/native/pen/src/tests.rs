@@ -11,6 +11,8 @@
 mod apple;
 #[cfg(target_os = "macos")]
 mod appkit;
+#[cfg(windows)]
+mod cursor_along;
 mod hid_axis;
 mod ledger;
 #[cfg(windows)]

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/stroke_times.dart';
 import 'package:anicel/src/native/app_stands.dart';
 import 'package:anicel/src/native/qa_display_timing.dart';
+import 'package:anicel/src/native/qa_pen_points.dart';
 import 'package:anicel/src/services/diagnostics/kept_log.dart';
 import 'package:anicel/src/ui/held_pointer.dart';
 import 'package:anicel/src/ui/stand_watch.dart';
@@ -100,10 +101,14 @@ void main() {
     hears.route(const PointerHoverEvent());
     expect(beats, [true]);
     // And how late its strokes are seen is written, the hand gone.
-    stroke();
-    StrokeTimes.queued();
-    StrokeTimes.stepped();
-    StrokeTimes.goesUp()!(StrokeTimes.now);
+    void drawn() {
+      stroke();
+      StrokeTimes.queued();
+      StrokeTimes.stepped();
+      StrokeTimes.goesUp()!(StrokeTimes.now);
+    }
+
+    drawn();
     expect(await written(tester, timesLog()), isEmpty);
     await tester.pump(StandWatch.rest);
     final lines = await written(tester, timesLog());
@@ -119,6 +124,21 @@ void main() {
       lines,
       reason: 'a hand that drew nothing',
     );
+
+    // Under the switches tried here, and which of them they were under.
+    addTearDown(() {
+      QaPenPoints.byReports = false;
+      QaPenPoints.cursorAlong = false;
+    });
+    QaPenPoints.byReports = true;
+    QaPenPoints.cursorAlong = true;
+    hears.route(const PointerHoverEvent());
+    drawn();
+    await tester.pump(StandWatch.rest);
+    final under = await written(tester, timesLog());
+    expect(under, hasLength(lines.length + 7));
+    expect(under[10], startsWith("by the tablet's own reports: "));
+    expect(under[11], 'the cursor goes along with the pen');
   }, skip: !Platform.isWindows);
 
   /// The hand gone, and the watch with it.

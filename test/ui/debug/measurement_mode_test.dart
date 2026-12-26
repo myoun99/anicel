@@ -7,6 +7,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuCompositeVariant;
 import 'package:anicel/main.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/pen_trials.dart';
 import 'package:anicel/src/ui/debug/input_inspector.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 
@@ -117,34 +118,51 @@ void main() {
     expect(AppGpu.settings.value.beneathTheWindow, isTrue);
   });
 
-  // Card a-real-pens-line-trails-more-than-a-mouses: in the builds made on
-  // this machine, and where drivers say a pen late.
-  testWidgets("whether a pen's line goes by its tablet's own reports is the "
-      "debug window's head's to throw on Windows, kept with the input's "
-      'settings', (tester) async {
+  // Cards a-real-pens-line-trails-more-than-a-mouses and
+  // the-brush-cursor-stands-at-a-strokes-first-point: in the builds made on
+  // this machine, and where drivers say a pen late and Windows holds its
+  // cursor.
+  testWidgets("whether a pen's line goes by its tablet's own reports, and "
+      "whether the cursor goes along with it, are the debug window's head's "
+      "to throw on Windows, kept with the input's settings", (tester) async {
     addTearDown(
       () => AppInput.settings.value = AppInputSettings.testCorpusBaseline,
     );
     MeasurementMode.debugWindow.value = true;
     await tester.pumpWidget(const AnicelApp());
     await tester.pump();
-    final button = find.byKey(
+    final reports = find.byKey(
       const ValueKey<String>('debug-window-pen-by-its-reports'),
     );
+    final cursor = find.byKey(
+      const ValueKey<String>('debug-window-cursor-along-pen'),
+    );
     if (defaultTargetPlatform != TargetPlatform.windows) {
-      expect(button, findsNothing);
+      expect(reports, findsNothing);
+      expect(cursor, findsNothing);
       return;
     }
-    for (final thrown in [true, false]) {
-      final before = AppInput.settings.value;
+    final settings = AppInput.settings;
+    final off = settings.value;
+    expect(off.penTrials, const PenTrials());
+    AppInputSettings under(PenTrials trials) => off.copyWith(penTrials: trials);
+    Future<void> press(Finder button) async {
       await tester.tap(button);
       await tester.pump();
-      expect(
-        AppInput.settings.value,
-        before.copyWith(penByItsReports: thrown),
-      );
-      expect(before.penByItsReports, !thrown);
     }
+
+    // All four of what the two may be, each thrown by its own.
+    await press(reports);
+    expect(settings.value, under(const PenTrials(byItsReports: true)));
+    await press(cursor);
+    expect(
+      settings.value,
+      under(const PenTrials(byItsReports: true, cursorAlong: true)),
+    );
+    await press(reports);
+    expect(settings.value, under(const PenTrials(cursorAlong: true)));
+    await press(cursor);
+    expect(settings.value, off);
   }, variant: const TargetPlatformVariant({
     TargetPlatform.windows,
     TargetPlatform.android,

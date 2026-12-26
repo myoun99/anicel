@@ -20,6 +20,8 @@ const _CHECKOUT: Option<&str> = option_env!("QA_CHECKOUT");
 
 #[cfg(target_vendor = "apple")]
 mod apple;
+#[cfg(windows)]
+mod cursor_along;
 // The laws, the report's word and the ledger have no platform in them, and
 // run their cases on every host; the readers that use them are Windows' and
 // Apple's.
@@ -411,6 +413,17 @@ pub unsafe extern "C" fn qa_pen_points_late(out: *mut u64, room: usize) -> usize
 pub extern "C" fn qa_pen_points_by_reports(on: i32) {
     #[cfg(windows)]
     own_win::turn(on != 0);
+    #[cfg(not(windows))]
+    let _ = on;
+}
+
+/// Has the cursor go along with a pen from the point it came down at, from
+/// here on, or no more (`cursor_along`): Windows' alone, and on the view's
+/// thread, as [`qa_pen_points_start`] is called.
+#[unsafe(no_mangle)]
+pub extern "C" fn qa_pen_cursor_along(on: i32) {
+    #[cfg(windows)]
+    cursor_along::turn(on != 0);
     #[cfg(not(windows))]
     let _ = on;
 }

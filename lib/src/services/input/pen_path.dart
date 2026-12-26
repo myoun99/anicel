@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 
-import '../../models/app_input_settings.dart';
+import '../../models/app_input_settings.dart' show AppInput;
 import '../../native/qa_pen_points.dart';
 
 /// 🚨★★★**EVERY POINT THE OS SAW GOES INTO THE LINE, EACH AT ITS OWN TIME**
@@ -55,9 +55,9 @@ abstract final class PenPath {
       return;
     }
     QaPenPoints.start();
-    QaPenPoints.byReports =
-        AppInputSettings.penByItsReportsHere &&
-        AppInput.settings.value.penByItsReports;
+    final trials = AppInput.settings.value.penTrials.going;
+    QaPenPoints.byReports = trials.byItsReports;
+    QaPenPoints.cursorAlong = trials.cursorAlong;
     final points = QaPenPoints.take(
       datum.kind,
       datum.physicalX,
