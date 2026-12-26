@@ -7103,7 +7103,6 @@ enum AppStrings {
     'importWarning.frameLeftOutRefused': '{place}: グラフィックカードが描けなかったため除きました',
     'importWarning.psdBitDepth': '{depth}ビットのドキュメントを8ビットに落としました。',
     'importWarning.psdVectorMask': '{name}: ベクターマスクを無視しました。',
-    'importWarning.psdComposite': '合成画像の圧縮形式 {compression} には対応していません — 飛ばしました。',
     'importWarning.psdExtraChannels': 'ドキュメントの余分なチャンネルを無視しました。',
     'importWarning.psd32Bit': '32ビットの予測チャンネルデータには対応していません。',
     'importWarning.psdDuotone': 'ダブルトーンをグレースケールとして読みました。',
@@ -10071,7 +10070,6 @@ enum AppStrings {
     'importWarning.frameLeftOutRefused': '{place}: 그래픽 장치가 그리지 못해 뺐습니다',
     'importWarning.psdBitDepth': '{depth}비트 문서를 8비트로 낮췄습니다.',
     'importWarning.psdVectorMask': '{name}: 벡터 마스크를 무시했습니다.',
-    'importWarning.psdComposite': '합성 이미지의 압축 방식 {compression} 은(는) 지원하지 않습니다 — 건너뛰었습니다.',
     'importWarning.psdExtraChannels': '문서의 여분 채널을 무시했습니다.',
     'importWarning.psd32Bit': '32비트 예측 채널 데이터는 지원하지 않습니다.',
     'importWarning.psdDuotone': '듀오톤을 그레이스케일로 읽었습니다.',
@@ -13188,8 +13186,6 @@ enum AppStrings {
         '{place} : laissé de côté — la carte graphique n\'a pas pu le dessiner',
     'importWarning.psdBitDepth': 'Document {depth} bits ramené à 8 bits.',
     'importWarning.psdVectorMask': '{name} : masque vectoriel ignoré.',
-    'importWarning.psdComposite':
-        'L\'image composite utilise la compression {compression} — ignorée.',
     'importWarning.psdExtraChannels':
         'Canaux supplémentaires du document ignorés.',
     'importWarning.psd32Bit':
@@ -16177,7 +16173,6 @@ enum AppStrings {
     'importWarning.frameLeftOutRefused': '{place}：显卡未能绘制，已略去',
     'importWarning.psdBitDepth': '{depth} 位文档已降为 8 位。',
     'importWarning.psdVectorMask': '{name}：已忽略矢量蒙版。',
-    'importWarning.psdComposite': '合成图像使用压缩方式 {compression}——已跳过。',
     'importWarning.psdExtraChannels': '已忽略文档的额外通道。',
     'importWarning.psd32Bit': '不支持 32 位预测通道数据。',
     'importWarning.psdDuotone': '双色调按灰度读取。',
@@ -18987,7 +18982,6 @@ enum AppStrings {
     'importWarning.frameLeftOutRefused': '{place}：顯示卡未能繪製，已略過',
     'importWarning.psdBitDepth': '{depth} 位元文件已降為 8 位元。',
     'importWarning.psdVectorMask': '{name}：已忽略向量遮罩。',
-    'importWarning.psdComposite': '合成影像使用壓縮方式 {compression}——已略過。',
     'importWarning.psdExtraChannels': '已忽略文件的額外通道。',
     'importWarning.psd32Bit': '不支援 32 位元預測通道資料。',
     'importWarning.psdDuotone': '雙色調以灰階讀取。',

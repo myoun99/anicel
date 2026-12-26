@@ -30,14 +30,18 @@ void main() {
     int width = width,
     int height = height,
     List<Uint8List>? colour,
-  }) => psdPlanesToRgba(
-    mode: mode,
-    colorPlanes: colour ?? planes.sublist(0, mode.colorPlaneCount),
-    alphaPlane: alphaPlane,
-    width: width,
-    height: height,
-    palette: palette,
-  );
+  }) {
+    final rgba = Uint8List(width * height * 4);
+    PsdPlanes(
+      mode: mode,
+      colorPlanes: colour ?? planes.sublist(0, mode.colorPlaneCount),
+      alphaPlane: alphaPlane,
+      width: width,
+      height: height,
+      palette: palette,
+    ).packInto(rgba, from: 0, count: width * height);
+    return rgba;
+  }
 
   int clamp(int value) => value < 0 ? 0 : (value > 255 ? 255 : value);
   List<int> grey(int i) => List.filled(3, planes[0][i]);

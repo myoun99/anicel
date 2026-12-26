@@ -68,12 +68,7 @@ void main() {
     );
   });
 
-  // The other way about: a stack is not asked for the merged picture, which
-  // MERGE lays — it was unpacked for nothing (card
-  // a-layered-psd-is-unpacked-whole-before-it-is-cut). A merged picture
-  // packed by no way there is would be told of, had it been read.
-  test('a stack comes without its merged picture being read, saying once '
-      'what its layers lost', () async {
+  test('a stack says once what its layers lost', () async {
     final layered = buildPsd(
       width: 4,
       height: 4,
@@ -91,9 +86,7 @@ void main() {
           ),
       ],
     );
-    final expansion = await expand(
-      Uint8List.fromList([...layered, 0, 9, 0, 0]),
-    );
+    final expansion = await expand(layered);
     expect(expansion!.cels, hasLength(2));
     final said = [for (final warning in expansion.warnings) warning.key];
     expect(said, unorderedEquals(['psdExtraChannels', 'psdCmyk']));

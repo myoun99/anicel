@@ -2,7 +2,7 @@ import 'dart:io' show ZLibEncoder;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/services/photoshop/psd_layer_picture.dart';
+import 'package:anicel/src/services/photoshop/psd_picture.dart';
 import 'package:anicel/src/services/photoshop/psd_pixels.dart';
 import 'package:anicel/src/services/photoshop/psd_writer.dart'
     show packBitsRow;
@@ -18,20 +18,24 @@ void main() {
   const count = 37 * 11;
   var seed = 0x2545f491;
 
-  /// Samples with runs in them, so PackBits writes both its packets.
-  Uint8List samples(int length) {
+  /// Samples with runs in them, so PackBits writes both its packets — and
+  /// every fifth sample none, where one of nothing asks more.
+  Uint8List samples(int length, {bool holed = false}) {
     final out = Uint8List(length);
     for (var i = 0; i < length; i += 1) {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
       out[i] = i > 0 && seed >> 16 & 3 != 0 ? out[i - 1] : seed >> 20 & 255;
     }
+    for (var i = 0; holed && i < length; i += 5) {
+      out[i] = 0;
+    }
     return out;
   }
 
   final colours = [for (var i = 0; i < 3; i += 1) samples(count)];
-  final alpha = samples(count);
+  final alpha = samples(count, holed: true);
   const maskBox = (left: 110, top: 53, width: 20, height: 6);
-  final maskPlane = samples(20 * 6);
+  final maskPlane = samples(20 * 6, holed: true);
 
   /// [plane]'s samples at [depth]: 16 bits a sample hold its 8 on top.
   Uint8List deep(Uint8List plane, int depth) => depth == 8
@@ -87,16 +91,18 @@ void main() {
       2 => ZLibEncoder().convert(raw),
       _ => ZLibEncoder().convert(stepped(raw, width, depth)),
     };
-    return (
-      bytes: Uint8List.fromList([0, compression, ...bytes]),
+    return psdLayerPlane(
+      Uint8List.fromList([0, compression, ...bytes]),
       width: width,
       height: plane.length ~/ width,
+      psb: psb,
     );
   }
 
   /// What pixel ([x], [y]) of the layer is, its mask baked in — hidden past
-  /// the mask's rectangle, as its default says.
-  List<int> pixel(int x, int y, {required bool masked}) {
+  /// the mask's rectangle, as its default says — and nothing where none of
+  /// it shows.
+  List<int> pixel(int x, int y, {required bool masked, required bool solid}) {
     final i = y * box.width + x;
     final maskX = box.left + x - maskBox.left;
     final maskY = box.top + y - maskBox.top;
@@ -108,17 +114,18 @@ void main() {
     final coverage = !masked
         ? 255
         : (over ? maskPlane[maskY * maskBox.width + maskX] : 0);
-    return [
-      for (final colour in colours) colour[i],
-      alpha[i] * coverage ~/ 255,
-    ];
+    final shown = (solid ? 255 : alpha[i]) * coverage ~/ 255;
+    return shown == 0
+        ? const [0, 0, 0, 0]
+        : [for (final colour in colours) colour[i], shown];
   }
 
-  PsdLayerPicture layer({
+  PsdPicture layer({
     required int compression,
     int depth = 8,
     bool psb = false,
     bool masked = true,
+    bool solid = false,
   }) {
     PsdStoredPlane plane(Uint8List of, int width) => stored(
       of,
@@ -127,7 +134,7 @@ void main() {
       depth: depth,
       psb: psb,
     );
-    return PsdLayerPicture(
+    return PsdPicture(
       samples: (
         mode: PsdColorMode.rgb,
         depth: depth,
@@ -137,8 +144,8 @@ void main() {
       stored: {
         for (final (id, colour) in colours.indexed)
           id: plane(colour, box.width),
-        PsdLayerPicture.alphaId: plane(alpha, box.width),
-        PsdLayerPicture.maskId: plane(maskPlane, maskBox.width),
+        if (!solid) PsdPicture.alphaId: plane(alpha, box.width),
+        PsdPicture.maskId: plane(maskPlane, maskBox.width),
       },
       at: box,
       mask: masked
@@ -147,7 +154,12 @@ void main() {
     );
   }
 
-  void expectRows(PsdLayerPicture picture, {bool masked = true}) {
+  void expectRows(
+    PsdPicture picture, {
+    bool masked = true,
+    bool solid = false,
+  }) {
+    List<int> at(int x, int y) => pixel(x, y, masked: masked, solid: solid);
     const crop = (left: 5, top: 2, width: 25, height: 8);
     final seen = <int>[];
     Uint8List? buffer;
@@ -159,14 +171,14 @@ void main() {
         buffer = rgba;
         expect(rgba, [
           for (var x = 0; x < crop.width; x += 1)
-            ...pixel(crop.left + x, crop.top + y, masked: masked),
+            ...at(crop.left + x, crop.top + y),
         ], reason: 'row $y');
       },
     );
     expect(seen, [for (var y = 0; y < crop.height; y += 1) y]);
     expect(picture.rgba(), [
       for (var y = 0; y < box.height; y += 1)
-        for (var x = 0; x < box.width; x += 1) ...pixel(x, y, masked: masked),
+        for (var x = 0; x < box.width; x += 1) ...at(x, y),
     ]);
   }
 
@@ -191,26 +203,37 @@ void main() {
     expectRows(layer(compression: 1, masked: false), masked: false);
   });
 
+  test('a layer of no alpha is as its mask shows it', () {
+    expectRows(layer(compression: 1, solid: true), solid: true);
+  });
+
   test('apart from its file it is the same picture, its bytes its own', () {
     final whole = layer(compression: 1);
     final apart = whole.apart();
     expectRows(apart);
     for (final plane in whole.stored.values) {
-      plane.bytes.fillRange(0, plane.bytes.length, 9);
+      plane.lengths.fillRange(0, plane.lengths.length, 9);
+      plane.data.fillRange(0, plane.data.length, 9);
     }
     expectRows(apart);
   });
 
   test('its bytes apart are no view of a file', () {
     final file = Uint8List(4096);
-    final view = PsdLayerPicture(
+    final view = PsdPicture(
       samples: (mode: PsdColorMode.rgb, depth: 8, psb: false, palette: null),
       stored: {
-        0: (bytes: Uint8List.sublistView(file, 8, 74), width: 8, height: 8),
+        0: psdLayerPlane(
+          Uint8List.sublistView(file, 8, 74),
+          width: 8,
+          height: 8,
+          psb: false,
+        ),
       },
       at: (left: 0, top: 0, width: 8, height: 8),
     );
-    expect(view.stored[0]!.bytes.buffer.lengthInBytes, 4096);
-    expect(view.apart().stored[0]!.bytes.buffer.lengthInBytes, 66);
+    expect(view.stored[0]!.data.buffer.lengthInBytes, 4096);
+    expect(view.apart().stored[0]!.data.buffer.lengthInBytes, 64);
+    expect(view.apart().stored[0]!.lengths.buffer.lengthInBytes, 0);
   });
 }

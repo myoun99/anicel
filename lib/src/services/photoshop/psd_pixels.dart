@@ -49,12 +49,61 @@ enum PsdColorMode {
 int psdBytesPerRow({required int width, required int depth}) =>
     depth == 1 ? (width + 7) >> 3 : width * (depth >> 3);
 
+/// How a document stores the samples of its planes.
+typedef PsdSamples = ({
+  PsdColorMode mode,
+  int depth,
+  bool psb,
+  Uint8List? palette,
+});
+
+/// A channel of a picture as its file holds it: a plane of [width] ×
+/// [height], its rows under [data] by [compression] — and, by PackBits, how
+/// long each is, in [lengths].
+typedef PsdStoredPlane = ({
+  int compression,
+  Uint8List lengths,
+  Uint8List data,
+  int width,
+  int height,
+});
+
+/// A channel as a LAYER keeps one: [stored] its own compression, then the
+/// lengths of its rows where it has them, then the rows.
+PsdStoredPlane psdLayerPlane(
+  Uint8List stored, {
+  required int width,
+  required int height,
+  required bool psb,
+}) {
+  final reader = PhotoshopByteReader(stored);
+  // One too short to say has no row either: whoever reads it finds that.
+  final compression = stored.length < 2 ? psdRaw : reader.readUint16();
+  final table = compression == psdPackBits
+      ? height * psdRowLengthBytes(psb: psb)
+      : 0;
+  return (
+    compression: compression,
+    lengths: reader.bytesAt(reader.offset, table),
+    data: reader.bytesAt(reader.offset + table, stored.length),
+    width: width,
+    height: height,
+  );
+}
+
+/// How many bytes a PackBits row's length is written in.
+int psdRowLengthBytes({required bool psb}) => psb ? 4 : 2;
+
+const int psdRaw = 0;
+const int psdPackBits = 1;
+const int _zip = 2;
+const int _zipPredicted = 3;
+
 /// A plane a row at a time, 8 bits a sample: [read] unpacks row `y` of it
 /// into [row], ONE buffer for them all.
 typedef PsdPlaneRows = ({Uint8List row, void Function(int y) read});
 
-/// The rows of a channel's plane as its file holds it — [stored], its
-/// compression first — each unpacked as it is read, and normalised to 8
+/// The rows of [plane], each unpacked as it is read, and normalised to 8
 /// bits per sample.
 ///
 /// 🚨A PLANE IS NOT HELD UNPACKED: PackBits packs each row apart. ⚠️A
@@ -64,32 +113,30 @@ typedef PsdPlaneRows = ({Uint8List row, void Function(int y) read});
 /// Everything above 8 bits comes down to 8: the cel store is 8-bit RGBA, so
 /// a 16-bit document is not refused, it is stepped down (and the reader
 /// says so out loud).
-PsdPlaneRows psdPlaneRows(
-  Uint8List stored, {
-  required int width,
-  required int height,
-  required int depth,
-  required bool psb,
-}) {
-  final reader = PhotoshopByteReader(stored);
-  final compression = reader.readUint16();
+PsdPlaneRows psdPlaneRows(PsdStoredPlane plane, PsdSamples samples) {
+  final (:compression, :lengths, :data, :width, :height) = plane;
+  final depth = samples.depth;
   final bytesPerRow = psdBytesPerRow(width: width, depth: depth);
+  final reader = PhotoshopByteReader(data);
   final raw = Uint8List(bytesPerRow);
   final void Function(int y) read;
   switch (compression) {
-    case 0:
+    case psdRaw:
       read = _rowsInto(raw, reader.readBytes(bytesPerRow * height));
-    case 1:
-      read = packBitsScanlinesInto(
+    case psdPackBits:
+      read = packBitsRowsInto(
         raw,
         reader,
-        height: height,
-        scanlineCountBytes: psb ? 4 : 2,
+        lengths: readScanlineLengths(
+          PhotoshopByteReader(lengths),
+          height,
+          psdRowLengthBytes(psb: samples.psb),
+        ),
       );
-    case 2:
+    case _zip:
     case _zipPredicted:
       final whole = Uint8List(bytesPerRow * height);
-      inflateInto(reader.readBytes(reader.remaining), whole);
+      inflateInto(data, whole);
       if (compression == _zipPredicted) {
         _undoPrediction(
           whole,
@@ -111,16 +158,7 @@ PsdPlaneRows psdPlaneRows(
     row: row,
     read: (y) {
       read(y);
-      row.setAll(
-        0,
-        psdPlaneToEightBit(
-          raw,
-          width: width,
-          height: 1,
-          depth: depth,
-          bytesPerRow: bytesPerRow,
-        ),
-      );
+      psdSamplesToEightBit(raw, row, depth: depth);
     },
   );
 }
@@ -128,17 +166,13 @@ PsdPlaneRows psdPlaneRows(
 void Function(int y) _rowsInto(Uint8List row, Uint8List plane) =>
     (y) => row.setRange(0, row.length, plane, y * row.length);
 
-const int _zipPredicted = 3;
-
-/// What reading a channel [stored] so at [depth] loses, or null.
+/// What reading [plane] at [depth] loses, or null.
 ///
 /// 32-bit prediction transposes the float bytes before delta-coding them,
 /// and no animation PSD has ever arrived that way. Saying so beats
 /// guessing: the plane reads as noise otherwise, which looks like our bug.
-ImportWarning? psdPlaneWarning(Uint8List stored, {required int depth}) =>
-    depth == 32 &&
-        stored.length >= 2 &&
-        PhotoshopByteReader(stored).readUint16() == _zipPredicted
+ImportWarning? psdPlaneWarning(PsdStoredPlane plane, {required int depth}) =>
+    depth == 32 && plane.compression == _zipPredicted
     ? const ImportWarning(
         'psd32Bit',
         '32-bit predicted channel data is not supported.',
@@ -177,50 +211,34 @@ void _undoPrediction(
   }
 }
 
-Uint8List psdPlaneToEightBit(
-  Uint8List raw, {
-  required int width,
-  required int height,
+/// The samples [raw] holds at [depth] bits each, as 8 bits into [samples] —
+/// as many as that is long.
+void psdSamplesToEightBit(
+  Uint8List raw,
+  Uint8List samples, {
   required int depth,
-  required int bytesPerRow,
 }) {
-  if (depth == 8) {
-    // A byte a sample already, a row's bytes its width.
-    return raw;
-  }
-  final samples = Uint8List(width * height);
+  final count = samples.length;
   switch (depth) {
     case 1:
-      for (var y = 0; y < height; y += 1) {
-        final rowStart = y * bytesPerRow;
-        for (var x = 0; x < width; x += 1) {
-          final bit = (raw[rowStart + (x >> 3)] >> (7 - (x & 7))) & 1;
-          // Bitmap mode is ink coverage: a set bit is black.
-          samples[y * width + x] = bit == 1 ? 0 : 255;
-        }
+      for (var x = 0; x < count; x += 1) {
+        final bit = (raw[x >> 3] >> (7 - (x & 7))) & 1;
+        // Bitmap mode is ink coverage: a set bit is black.
+        samples[x] = bit == 1 ? 0 : 255;
       }
     case 16:
-      final view = ByteData.sublistView(raw);
-      for (var y = 0; y < height; y += 1) {
-        final rowStart = y * bytesPerRow;
-        for (var x = 0; x < width; x += 1) {
-          samples[y * width + x] = view.getUint16(rowStart + x * 2) >> 8;
-        }
+      // The high byte of each, most significant first.
+      for (var x = 0; x < count; x += 1) {
+        samples[x] = raw[x * 2];
       }
     case 32:
       final view = ByteData.sublistView(raw);
-      for (var y = 0; y < height; y += 1) {
-        final rowStart = y * bytesPerRow;
-        for (var x = 0; x < width; x += 1) {
-          samples[y * width + x] = _eightBitOf(
-            view.getFloat32(rowStart + x * 4),
-          );
-        }
+      for (var x = 0; x < count; x += 1) {
+        samples[x] = _eightBitOf(view.getFloat32(x * 4));
       }
     default:
       throw FormatException('Unsupported Photoshop bit depth $depth.');
   }
-  return samples;
 }
 
 /// A 32-bit sample [value] (1.0 = full) as 8 bits, cut to 0…255.
@@ -279,31 +297,9 @@ ImportWarning? psdModeWarning(PsdColorMode mode, {Uint8List? palette}) =>
 Uint8List? _wholePalette(Uint8List? palette) =>
     palette != null && palette.length >= 768 ? palette : null;
 
-/// Turns colour planes into straight (un-premultiplied) RGBA8: the whole
-/// picture, packed by [PsdPlanes] — what the composite is read as.
-Uint8List psdPlanesToRgba({
-  required PsdColorMode mode,
-  required List<Uint8List> colorPlanes,
-  required Uint8List? alphaPlane,
-  required int width,
-  required int height,
-  required Uint8List? palette,
-}) {
-  final rgba = Uint8List(width * height * 4);
-  PsdPlanes(
-    mode: mode,
-    colorPlanes: colorPlanes,
-    alphaPlane: alphaPlane,
-    width: width,
-    height: height,
-    palette: palette,
-  ).packInto(rgba, from: 0, count: width * height);
-  return rgba;
-}
-
-/// A picture as its file holds it — a plane a channel, [width] × [height] —
-/// packed into straight RGBA8 a run of pixels at a time ([packInto]): the
-/// whole of it, or a row of a layer as it is cut into tiles.
+/// Planes unpacked — one a channel, [width] × [height] — packed into
+/// straight (un-premultiplied) RGBA8 a run of pixels at a time
+/// ([packInto]): a row of a picture as it is cut into tiles.
 ///
 /// 🚨★★**A LAYER IS NEVER PACKED WHOLE TO BE CUT** (card
 /// psd-planes-pack-on-the-engine, 2026-11-16): its rows go into the tile

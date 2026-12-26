@@ -6,8 +6,11 @@ import 'package:anicel/src/models/media_asset.dart' show MediaFitMode;
 import 'package:anicel/src/services/import/cel_picture.dart';
 import 'package:anicel/src/services/import/raster_cel_import.dart';
 import 'package:anicel/src/services/media/package_picture.dart';
+import 'package:anicel/src/services/photoshop/psd_writer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+
+import '../../helpers/psd_fixture.dart';
 
 /// What a numbered run reads of each of its pictures (F-679): the cel it
 /// makes and what says it is another one again, off one read of its file —
@@ -74,6 +77,43 @@ void main() {
     });
   }
 
+  /// [of] as Photoshop keeps it merged.
+  Uint8List merged(img.Image of) => PsdBuilder(
+    width: of.width,
+    height: of.height,
+  ).build(
+    composite: (
+      pixels: of.toUint8List(),
+      width: of.width,
+      height: of.height,
+      channels: of.numChannels,
+    ),
+  );
+
+  testWidgets('a Photoshop document is laid with the pixels it was written '
+      'of', (tester) async {
+    await tester.runAsync(() async {
+      final drawn = picture(channels: 3);
+      final still = (await decodeStillPicture(merged(drawn)))!;
+      expect(still, isA<FilePicture>());
+      expect(await still.straightRgba(), [
+        for (final pixel in drawn) ...[
+          for (final sample in [pixel.r, pixel.g, pixel.b]) sample.toInt(),
+          255,
+        ],
+      ]);
+    });
+  });
+
+  testWidgets('one kept with no merged picture is refused as it is read, '
+      'before anything is laid', (tester) async {
+    final layersAlone = buildPsd(width: 4, height: 4);
+    await tester.runAsync(() async {
+      await expectLater(decodeStillPicture(layersAlone), throwsFormatException);
+      await expectLater(decodeImageFrames(layersAlone), throwsFormatException);
+    });
+  });
+
   testWidgets('🎯a file the engine refuses crosses as its file, to be read '
       'where it is laid', (tester) async {
     await tester.runAsync(() async {
@@ -93,6 +133,7 @@ void main() {
     for (final (kind, file) in [
       ('PNG', () => img.encodePng(picture())),
       ('TGA', () => img.encodeTga(picture())),
+      ('PSD', () => merged(picture(channels: 3))),
       ('GIF', () => img.encodeGif(picture(channels: 3))),
     ]) {
       testWidgets('a $kind laid ${fit.name} is laid and printed as each by '

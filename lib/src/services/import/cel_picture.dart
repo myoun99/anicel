@@ -37,6 +37,8 @@ import '../media/package_picture.dart';
 import '../media/png_reading.dart';
 import '../media/video_decode_worker.dart';
 import '../persistence/brush_drawing_binary_codec.dart' show AnicelLaidCel;
+import '../photoshop/psd_image.dart' show psdMergedPicture;
+import '../photoshop/psd_reader.dart' show looksLikePsdBytes;
 import '../straight_rgba_image.dart';
 import 'picture_print.dart';
 import 'tile_cutter.dart';
@@ -138,7 +140,8 @@ final class EnginePicture extends CelPicture {
 }
 
 /// A still picture as its file — a PNG or a JPEG whose colours the app
-/// reads, at any size, or any other past the engine's side: read by the
+/// reads or a Photoshop document, at any size, or any other past the
+/// engine's side: read by the
 /// app's own decoder when it is laid ([readFileRows]), so the picture is
 /// never held — laid 1:1 its rows go straight into the cel's tiles
 /// ([cutFileInWorker]).
@@ -162,9 +165,9 @@ final class FilePicture extends CelPicture {
   void dispose() {}
 }
 
-/// A picture whose pixels are in hand — a Photoshop document's or a layer
-/// of it, an animation's frame past the engine's side, a file read whole
-/// to be resampled: straight RGBA, row after row.
+/// A picture whose pixels are in hand — an animation's frame past the
+/// engine's side, a file read whole to be resampled: straight RGBA, row
+/// after row.
 final class PixelsPicture extends CelPicture {
   const PixelsPicture(this.rgba, {required this.width, required this.height});
 
@@ -366,7 +369,9 @@ AnicelLaidCel cutPixels(PixelsPicture picture, PictureCut cut) => laidCelOf(
 /// header said — as straight RGBA8, top to bottom: a PNG's as they are
 /// inflated ([readPngRows]); a JPEG's by the engine's own decoder
 /// ([QaImageDecoder.readJpegRows]), turned by its EXIF as the engine turns
-/// it; any other picture's through the image package — each row turned to
+/// it; a Photoshop document's merged picture as it is unpacked
+/// ([psdMergedPicture]), in the colours it has; any other picture's through
+/// the image package — each row turned to
 /// sRGB's colours by what the file says of its own ([toSrgbOf]), as the
 /// engine's decoder turns them.
 ///
@@ -382,6 +387,12 @@ void readFileRows(
   required int height,
   required void Function(int y, Uint8List rgba) row,
 }) {
+  if (looksLikePsdBytes(bytes)) {
+    final merged = psdMergedPicture(bytes);
+    _expectSize(merged.at.width, merged.at.height, width, height);
+    merged.rows(merged.all, row: row);
+    return;
+  }
   final toSrgb = toSrgbOf(bytes);
   final turned = toSrgb == null
       ? row

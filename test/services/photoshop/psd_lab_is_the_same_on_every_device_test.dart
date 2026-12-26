@@ -35,15 +35,18 @@ void main() {
     return (l: l, a: a, b: b);
   }
 
-  Uint8List rgbaOf(({Uint8List l, Uint8List a, Uint8List b}) lab) =>
-      psdPlanesToRgba(
-        mode: PsdColorMode.lab,
-        colorPlanes: [lab.l, lab.a, lab.b],
-        alphaPlane: null,
-        width: width,
-        height: height,
-        palette: null,
-      );
+  Uint8List rgbaOf(({Uint8List l, Uint8List a, Uint8List b}) lab) {
+    final rgba = Uint8List(width * height * 4);
+    PsdPlanes(
+      mode: PsdColorMode.lab,
+      colorPlanes: [lab.l, lab.a, lab.b],
+      alphaPlane: null,
+      width: width,
+      height: height,
+      palette: null,
+    ).packInto(rgba, from: 0, count: width * height);
+    return rgba;
+  }
 
   test('🎯a Lab picture comes out as the same bytes on every device', () {
     var hash = 0x811c9dc5;

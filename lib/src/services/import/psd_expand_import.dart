@@ -14,7 +14,7 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/media_asset.dart' show MediaFitMode;
 import '../persistence/brush_drawing_binary_codec.dart' show AnicelLaidCel;
-import '../photoshop/psd_layer_picture.dart';
+import '../photoshop/psd_picture.dart';
 import '../photoshop/psd_reader.dart';
 import 'media_import_planner.dart' show ImportIdMint;
 import 'psd_layer_plan.dart';
@@ -69,7 +69,7 @@ class PsdExpansion {
 /// document's own size.
 ///
 /// The document is read here, which walks past its layers and unpacks none
-/// ([PsdLayerPicture]); each is cut on a worker of its own, side by side,
+/// ([PsdPicture]); each is cut on a worker of its own, side by side,
 /// sent its own bytes alone — and the engine lays only the tiles of one a
 /// fit resamples ([layCut]). ↩️Till 2026-12-26 one worker read the document
 /// and cut its layers one after another (card
@@ -86,8 +86,7 @@ Future<PsdExpansion?> readPsdExpansion({
   required ImportIdMint mint,
   required bool newCut,
 }) async {
-  // The merged picture is MERGE's to lay: nothing of a stack reads it.
-  final document = readPsdDocument(bytes, withComposite: false);
+  final document = readPsdDocument(bytes);
   if (document.layers.isEmpty) {
     return null;
   }
@@ -163,7 +162,7 @@ CelLay? _layOf(PsdLayerPlacement placement, CanvasSize canvas) {
 /// `Isolate.run` copies the closure's whole context chain (the .tvpp door's
 /// measured lesson).
 Future<AnicelLaidCel> _cutOnWorker(
-  PsdLayerPicture picture,
+  PsdPicture picture,
   PsdBox crop,
   CelLay lay,
 ) {

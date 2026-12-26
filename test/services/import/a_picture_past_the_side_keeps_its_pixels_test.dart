@@ -310,8 +310,8 @@ void main() {
     });
 
     // Every road holds a file to the size its header said — a PNG's, a
-    // JPEG's (the engine's decoder) and what the package reads: none
-    // hands a row of another size.
+    // JPEG's (the engine's decoder), a Photoshop document's and what the
+    // package reads: none hands a row of another size.
     test('a file that reads to another size than it said is refused, '
         'reading no row', () {
       final picture = opaque();
@@ -319,6 +319,18 @@ void main() {
         ('PNG', img.encodePng(picture)),
         ('JPEG', img.encodeJpg(picture)),
         ('BMP', img.encodeBmp(picture)),
+        (
+          'PSD',
+          buildPsd(
+            width: picture.width,
+            height: picture.height,
+            compositePlanes: psdSolidPlanes(
+              picture.width,
+              picture.height,
+              [1, 2, 3],
+            ),
+          ),
+        ),
       ]) {
         var rows = 0;
         expect(
@@ -628,7 +640,8 @@ void main() {
   });
 
   group('a Photoshop document past the side', () {
-    testWidgets('its composite is held at its own size', (tester) async {
+    testWidgets('🎯its merged picture stays its file, at its own size, to be '
+        'read where it is laid', (tester) async {
       await tester.runAsync(() async {
         final frames = await decodeImageFrames(
           buildPsd(
@@ -638,7 +651,7 @@ void main() {
           ),
         );
         final picture = frames.single.picture;
-        expect(picture, isA<PixelsPicture>());
+        expect(picture, isA<FilePicture>());
         expect(picture.size, const CanvasSize(width: 100, height: 60));
         final rgba = await picture.straightRgba();
         expect(rgba.sublist(0, 4), [200, 30, 0, 255]);

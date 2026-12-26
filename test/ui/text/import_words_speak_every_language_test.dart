@@ -40,7 +40,6 @@ void main() {
   const keys = [
     'psdBitDepth',
     'psdVectorMask',
-    'psdComposite',
     'psdExtraChannels',
     'psd32Bit',
     'psdDuotone',
