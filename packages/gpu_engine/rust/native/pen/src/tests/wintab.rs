@@ -1651,6 +1651,28 @@ fn a_press_the_ui_took_late_keeps_what_was_read_since_it_was_made() {
     assert_eq!(told, [(-20.0, 4_000), (0.0, 5_000)]);
 }
 
+// 🚨A UI's thread that stands with what was sent heard and its own read not
+// made — a busy machine gives its turn away there as anywhere — reads the
+// newest 64 alone once it goes on: what the receiver read meanwhile is heard
+// before that read, and not taken for older than it.
+#[test]
+fn what_was_sent_while_the_ui_s_own_read_waited_is_heard_before_it() {
+    let (_driver, _turn) = driver();
+    nothing_kept();
+    let moved = |n: i32| (n, 0, 1_000 + n as u32);
+    let history = |newest: i32| (0..=newest).rev().take(64).map(moved).collect::<Vec<Move>>();
+    let read = |newest: i32, at: i64| Read { history: history(newest), found: 64, since: None, at };
+    let mut kept = Some(crate::mouse_kept::Kept::from(moved(0), 0));
+    crate::mouse_kept::hear_all(&mut kept, || {
+        for newest in [50, 100, 150] {
+            crate::mouse_kept::sent(history(newest), 64, i64::from(newest) * 1_000);
+        }
+        Some(read(200, 200_000))
+    });
+    let heard: Vec<Move> = kept.expect("kept").moves.iter().map(|&(at, _)| at).collect();
+    assert_eq!(heard, (1..=200).map(moved).collect::<Vec<Move>>());
+}
+
 // What the mouse did first after a rest is timed since the receiver last saw
 // it at rest: a look that found it still sent nothing.
 #[test]

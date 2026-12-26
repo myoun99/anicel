@@ -374,6 +374,26 @@ fn hear_sent(kept: &mut Option<Kept>) {
     }
 }
 
+/// Everything sent, and what `read` answers — this thread's own read, made
+/// now —, heard into `kept` each in its turn.
+///
+/// 🚨WHAT WAS SENT IS HEARD AGAIN ONCE THE READ IS MADE: this thread may stand
+/// between the two, for as long as a busy machine gives its turn to others,
+/// and the receiver reads on. The read made after that stand holds the
+/// newest 64 alone; heard first, it had every read sent in the stand
+/// before it taken for an older one's ([`Kept::hear`]), and the moves that
+/// those alone held were gone.
+pub(crate) fn hear_all(kept: &mut Option<Kept>, read: impl FnOnce() -> Option<Read>) {
+    hear_sent(kept);
+    let Some(read) = kept.is_some().then(read).flatten() else {
+        return;
+    };
+    hear_sent(kept);
+    if let Some(kept) = kept.as_mut() {
+        hear(kept, &read);
+    }
+}
+
 /// Hears `read` into `kept`, what is lost of it counted in the book.
 fn hear(kept: &mut Kept, read: &Read) {
     if let Some(looked) = read.since {
@@ -517,12 +537,7 @@ pub(crate) fn release() {
 /// With nothing kept, the OS's own read of it, and keeping starts from it.
 pub(crate) fn history_of(own: Move) -> Told {
     let mut kept = kept();
-    hear_sent(&mut kept);
-    if let Some(kept) = kept.as_mut()
-        && let Some(read) = mouse_seen::read(keeping())
-    {
-        hear(kept, &read);
-    }
+    hear_all(&mut kept, || mouse_seen::read(keeping()));
     let told = history_for(own, kept.as_mut(), mouse_history);
     if kept.is_none() {
         start(&mut kept, own);
