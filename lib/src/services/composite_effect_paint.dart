@@ -513,6 +513,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.setMatte ||
     EffectKind.texturize => _toldPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
+    EffectKind.matteChoker => _matteChokePart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.linearWipe ||
     EffectKind.radialWipe ||
@@ -1000,6 +1001,52 @@ _PaintPart _chokePart(ResolvedLayerEffect effect) {
           PaintedAsOpaque(back: spread.length),
         ]);
 }
+
+/// fx Matte Choker: what a choke does, softened and cut back about its
+/// middle, stage after stage — the picture itself as opaque as the last
+/// leaves it.
+///
+/// 📐A shape blurred and cut where the blur is half stands where it stood but
+/// at its corners, which it rounds, and closes what is narrower than the
+/// blur: the threshold dynamics of Merriman, Bence and Osher ("Diffusion
+/// generated motion by mean curvature", 1992). A hundred of
+/// its Gray Level Softness cuts nothing, and the blur is what is left.
+_PaintPart _matteChokePart(ResolvedLayerEffect effect) {
+  final stages = [
+    for (final stage in const ['1', '2']) ...[
+      for (final law in RoundLaw.spread(-effect.parameter('choke$stage')))
+        PaintedRound(law),
+      ..._cutBack(
+        GaussianBlur.soft(effect.parameter('geometricSoftness$stage')),
+        kept: effect.parameter('greyLevelSoftness$stage') / 100,
+      ),
+    ],
+  ];
+  final made = [
+    for (var at = effect.parameter('iterations').round(); at > 0; at -= 1)
+      ...stages,
+  ];
+  return made.isEmpty
+      ? const _NoPart()
+      : _SpatialPart([...made, PaintedAsOpaque(back: made.length)]);
+}
+
+/// [blur], and what it made cut back about its middle to as much of its
+/// softness as is [kept], 0…1 — nothing where it blurs nothing.
+List<PaintedEffect> _cutBack(GaussianBlur blur, {required double kept}) => [
+  if (blur.wholeReach != (0, 0)) ...[
+    blur,
+    if (kept < 1)
+      PaintedTables(
+        ChannelTables.ofAlpha(
+          ChannelLevels(
+            inputBlack: (1 - kept) / 2,
+            inputWhite: (1 + kept) / 2,
+          ).of,
+        ),
+      ),
+  ],
+];
 
 /// A wipe: how much it leaves by where on the paper a pixel lies — blurred
 /// where its edge is feathered, and the picture cut by that. None where it

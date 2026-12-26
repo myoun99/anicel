@@ -134,6 +134,7 @@ void main() {
             EffectKind.lumaKey,
             EffectKind.unmult,
             EffectKind.mask,
+            EffectKind.matteChoker,
             EffectKind.dropShadow,
             EffectKind.colorEmboss,
             EffectKind.emboss,

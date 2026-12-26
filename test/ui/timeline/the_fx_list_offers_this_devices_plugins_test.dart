@@ -354,7 +354,10 @@ void main() {
           'add-effect-unmult',
           'add-effect-mask',
         ],
-        'fx-category-matte': ['add-effect-simpleChoker'],
+        'fx-category-matte': [
+          'add-effect-matteChoker',
+          'add-effect-simpleChoker',
+        ],
         'fx-category-noiseAndGrain': ['add-effect-median', 'add-effect-noise'],
         'fx-category-perspective': ['add-effect-dropShadow'],
         'fx-category-stylize': [

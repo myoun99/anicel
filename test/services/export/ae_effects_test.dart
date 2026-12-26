@@ -1179,6 +1179,33 @@ void main() {
     expect(still(choker, '0002'), [-7]);
   });
 
+  test('Matte Choker is AE\'s own, its grey softnesses 0…1', () {
+    final choker = aeOf(
+      effectOf(EffectKind.matteChoker, {
+        'geometricSoftness1': 9,
+        'choke1': 3,
+        'greyLevelSoftness1': 25,
+        'geometricSoftness2': 6,
+        'choke2': -2,
+        'greyLevelSoftness2': 80,
+        'iterations': 4,
+      }),
+    );
+    expect(choker.matchName, 'ADBE Matte Choker');
+    expect(
+      [for (var at = 1; at <= 7; at += 1) still(choker, '000$at')],
+      [
+        [9],
+        [3],
+        [0.25],
+        [6],
+        [-2],
+        [0.8],
+        [4],
+      ],
+    );
+  });
+
   test('Drop Shadow is AE\'s own, its opacity of 255 for our hundred', () {
     final shadow = aeOf(
       LayerEffect(
