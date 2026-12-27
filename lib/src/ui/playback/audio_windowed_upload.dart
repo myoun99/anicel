@@ -435,7 +435,7 @@ Future<List<AudioMixSource>?> readStreamWindowsOnAWorker(
 Future<List<LandedStreamWindow>?> _readOnAWorker(
   List<StreamWindowRead> reads,
 ) => onAWorkerReading([
-  for (final read in reads) read.reader,
+  for (final read in reads) read.reader.source,
 ], () => readStreamWindowsInto(reads, audioBuffersHere()));
 
 /// Where a window read on a worker landed: [floats] samples from

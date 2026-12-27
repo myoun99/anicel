@@ -709,6 +709,7 @@ void main() {
     'gpuWentByDriver': (s) => s.gpuWentByDriver,
     'mediaExportWav': (s) => s.mediaExportWav,
     'mediaExportWavNoAudio': (s) => s.mediaExportWavNoAudio,
+    'mediaExportWavUnread': (s) => s.mediaExportWavUnread,
     'projectLegacyAssetsFolder': (s) => s.projectLegacyAssetsFolder,
     'mediaRemoveInUse': (s) => s.mediaRemoveInUse,
     'mediaUsesHeading': (s) => s.mediaUsesHeading,

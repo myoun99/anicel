@@ -601,6 +601,14 @@ class MediaFramedBytes extends MediaByteSource {
   MediaSourceStamp? statSync() => null;
 
   @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MediaFramedBytes && other.stored == stored;
+
+  @override
+  int get hashCode => Object.hash(MediaFramedBytes, stored);
+
+  @override
   String toString() => 'MediaFramedBytes($stored)';
 }
 

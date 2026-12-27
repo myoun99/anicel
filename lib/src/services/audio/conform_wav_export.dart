@@ -1,17 +1,17 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import '../../core/on_a_worker.dart';
 import '../../native/app_file.dart';
 import '../media/media_byte_source.dart';
 import 'conform_pcm_codec.dart';
+import 'conform_pcm_stream.dart' show onAWorkerReading;
 import 'wav16_header.dart';
 
 /// Uncompressed bytes moved per copy. Big enough that the syscalls are not
 /// the cost, small enough that an hour of dialogue never lands in memory.
 const int _copyBytes = 512 * 1024;
 
-/// Writes the conform in [conform] to [destinationPath] as a plain
+/// Writes the conform [conformNow] answers to [destinationPath] as a plain
 /// 16-bit WAV — the file any audio tool opens.
 ///
 /// 🚨★★★**THIS IS WHAT COMPRESSION TOOK AWAY, HANDED BACK ON DEMAND.** A
@@ -35,8 +35,14 @@ const int _copyBytes = 512 * 1024;
 /// place, and an exporter that could disagree with it is how two spellings
 /// of a format begin.
 ///
-/// Answers false when [conform] does not hold a conform this build can
-/// read — the caller says so on screen rather than leaving a broken file.
+/// Answers false when there is no conform this build can read whole — the
+/// caller says so on screen rather than leaving a broken file.
+///
+/// 🚨[conformNow] IS ASKED HERE, AND AGAIN ONCE THE COPY IS MADE: a save
+/// moves a conform the project carries, while a person looks for a place as
+/// while the copy runs, and one read where it lay is of whatever lies there
+/// now. Moved meanwhile, it is copied anew. (Card a-carried-sounds-conform-
+/// is-read-where-it-lay-before-a-save-packed-the-file, 2026-12-27.)
 ///
 /// ⚠️It takes the SOURCE, not a path: a conform's bytes live in the run's
 /// scratch until a save absorbs them and inside the `.anicel` afterwards,
@@ -49,9 +55,25 @@ const int _copyBytes = 512 * 1024;
 /// on-the-screens-thread, 2026-12-27). ↩️It was a future that never waited:
 /// the sound was read and written whole on the thread the app is drawn on.
 Future<bool> writeConformAsWav({
-  required MediaByteSource conform,
+  required Future<MediaByteSource?> Function() conformNow,
   required String destinationPath,
-}) => onAWorker(() => _write(conform, destinationPath));
+}) async {
+  var conform = await conformNow();
+  while (conform != null) {
+    final written = await _writeOnAWorker(conform, destinationPath);
+    final now = await conformNow();
+    if (now == conform) {
+      return written;
+    }
+    conform = now;
+  }
+  return false;
+}
+
+/// The worker's job, in a function of its own: the closure's whole context
+/// crosses with it, and the asker's holds the session.
+Future<bool> _writeOnAWorker(MediaByteSource conform, String destinationPath) =>
+    onAWorkerReading([conform], () => _write(conform, destinationPath));
 
 bool _write(MediaByteSource source, String destinationPath) {
   final head = Uint8List(ConformHeader.length);

@@ -130,12 +130,12 @@ import 'layout/scroll_window_part.dart';
 import 'layout/strip_room.dart';
 import 'layout/top_strip_bottom.dart'
     show projectTabMaxWidth, projectTabMinWidth;
-import '../services/audio/conform_wav_export.dart';
 import '../services/persistence/file_type_groups.dart';
 import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
+import 'dialogs/sound_file_export.dart' show handSoundToUser;
 import 'dialogs/fx_plugin_install_flow.dart';
 import 'dialogs/preset_file_doors.dart';
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
@@ -1978,27 +1978,20 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
   }
 
-  /// The pool's「WAV로 내보내기」: the session says which conform, the flow
-  /// says where the file goes, and the writer streams it. False when the
-  /// asset has no audio — the panel turns that into words.
+  /// The pool's「WAV로 내보내기」: the session says which conform, and
+  /// [handSoundToUser] does the rest. False when the asset has no audio —
+  /// the panel turns that into words.
   ///
   /// ⛔The conform is BUILT if this machine has not made it yet, rather
   /// than the item refusing on a file that simply has not been played. That
   /// is the same `ensureFor` playback would have called.
-  Future<bool> _exportAssetWav(BuildContext context, MediaAsset asset) async {
-    final conform = await widget.session.mediaPool.conformBytesForExport(asset.path);
-    if (conform == null || !context.mounted) {
-      return conform != null;
-    }
-    await handWrittenFileToUser(
-      context,
-      suggestedName: '${asset.name}.wav',
-      acceptedTypeGroups: const [FileTypeGroups.wav],
-      write: (path) =>
-          writeConformAsWav(conform: conform, destinationPath: path),
-    );
-    return true;
-  }
+  Future<bool> _exportAssetWav(BuildContext context, MediaAsset asset) =>
+      handSoundToUser(
+        context,
+        name: asset.name,
+        conformNow: () =>
+            widget.session.mediaPool.conformBytesForExport(asset.path),
+      );
 
   /// A browser "open" — point ONE viewer at the asset and reveal that
   /// viewer's panel, through the common reveal verb so an already-open

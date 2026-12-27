@@ -45,11 +45,11 @@ bool conformStaysOnDisk({
 /// (`AudioConformStore.streamReaderFor`), as a cel's bytes are kept only
 /// while its ref is.
 Future<T> onAWorkerReading<T>(
-  Iterable<ConformPcmStreamReader> readers,
+  Iterable<MediaByteSource> conforms,
   T Function() job,
 ) {
-  for (final reader in readers) {
-    if (MediaArchiveBytes.within(reader._source) case final entry?) {
+  for (final conform in conforms) {
+    if (MediaArchiveBytes.within(conform) case final entry?) {
       // The project's own file, whichever of them it is: a conform lies in
       // no other archive.
       return WorkerFileReads.run(entry.archivePath, job);
@@ -111,7 +111,7 @@ Future<T> onAWorkerReading<T>(
 /// the margin this stands on.
 class ConformPcmStreamReader {
   ConformPcmStreamReader._(
-    this._source, {
+    this.source, {
     required ({int channels, int sampleRate, int frames}) layout,
     required int dataOffset,
     this.header,
@@ -120,10 +120,11 @@ class ConformPcmStreamReader {
        length = layout.frames,
        _dataOffset = dataOffset;
 
-  final MediaByteSource _source;
+  /// The conform's bytes, where they lie.
+  final MediaByteSource source;
 
   /// Whether it reads the very bytes [other] does, where they lie.
-  bool readsWhere(ConformPcmStreamReader other) => _source == other._source;
+  bool readsWhere(ConformPcmStreamReader other) => source == other.source;
 
   /// Where the samples start — after whichever header the file wears.
   final int _dataOffset;
@@ -232,7 +233,7 @@ class ConformPcmStreamReader {
       return null;
     }
     final bytes = Uint8List(header.peaksBytes);
-    if (_source.readIntoSync(bytes, header.peaksOffset, bytes.length) <
+    if (source.readIntoSync(bytes, header.peaksOffset, bytes.length) <
         bytes.length) {
       throw const ConformFormatException('the peaks do not read whole');
     }
@@ -346,7 +347,7 @@ class ConformPcmStreamReader {
     }
     try {
       final out = place(count * channels);
-      final read = _source.readIntoSync(
+      final read = source.readIntoSync(
         Uint8List.view(out.buffer, out.offsetInBytes, out.lengthInBytes),
         _dataOffset + start * 2 * channels,
         out.lengthInBytes,

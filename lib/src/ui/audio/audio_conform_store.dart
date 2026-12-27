@@ -1100,7 +1100,7 @@ Future<FilterCheckpoints> _checkpointsOnAWorker(
   ConformPcmStreamReader reader,
   FilteredSpan span,
 ) => onAWorkerReading(
-  [reader],
+  [reader.source],
   () =>
       filterCheckpointsOf(reader, span) ??
       (throw StateError('the conform did not read whole')),

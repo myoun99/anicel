@@ -416,7 +416,7 @@ Future<Set<String>> _mixOnAWorker(
   List<_SourceCrossing> sources,
   List<_StreamedClip> streamed,
 ) => onAWorkerReading(
-  [for (final each in streamed) each.stream.reader],
+  [for (final each in streamed) each.stream.reader.source],
   () => _writeMix(into, clips, [
     for (final source in sources) _sourceHere(source),
   ], streamed),

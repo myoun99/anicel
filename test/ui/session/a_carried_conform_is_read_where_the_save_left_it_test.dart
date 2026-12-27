@@ -13,6 +13,7 @@ import 'package:anicel/src/services/audio/audio_conform_runner.dart'
 import 'package:anicel/src/services/audio/conform_pcm_codec.dart'
     show encodeConform;
 import 'package:anicel/src/services/audio/conform_pcm_stream.dart';
+import 'package:anicel/src/services/audio/conform_wav_export.dart';
 import 'package:anicel/src/services/media/media_byte_source.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
     show AnicelRelocation;
@@ -250,8 +251,8 @@ void main() {
     final outside = ConformPcmStreamReader.open(apart)!;
 
     int reads() => WorkerFileReads.inFlight;
-    expect(await onAWorkerReading([outside, inside], reads), 1);
-    expect(await onAWorkerReading([outside], reads), 0);
+    expect(await onAWorkerReading([outside.source, inside.source], reads), 1);
+    expect(await onAWorkerReading([outside.source], reads), 0);
   });
 
   test('a sound a save took out of the file is let go of, and made again '
@@ -313,6 +314,45 @@ void main() {
     expect(under.length, still.length);
     expect(under, still);
   });
+
+  for (final whole in [false, true]) {
+    test('🎯a sound handed over as a WAV is the sound, though a save '
+        '${whole ? 'wrote the file whole' : 'packed the file'} as it was '
+        'copied', () async {
+      final (:session, :first, :kept, played: _) = await opened();
+      Future<Uint8List> handed(
+        String name, {
+        Future<void> Function()? onceAsked,
+      }) async {
+        final path = '${directory.path}/$name.wav';
+        expect(
+          await writeConformAsWav(
+            conformNow: () async {
+              final now = await session.mediaPool.conformBytesForExport(kept);
+              final then = onceAsked;
+              onceAsked = null;
+              await then?.call();
+              return now;
+            },
+            destinationPath: path,
+          ),
+          isTrue,
+        );
+        return File(path).readAsBytesSync();
+      }
+
+      final still = await handed('still');
+      session.mediaPool.removeMediaAsset(first);
+      if (whole) {
+        tearTheTail(file);
+      }
+
+      final under = await handed('under', onceAsked: () => save(session));
+
+      expect(under.length, still.length);
+      expect(under, still);
+    });
+  }
 
   group('the store', () {
     const at = MediaArchiveBytes(
