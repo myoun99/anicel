@@ -63,10 +63,12 @@ RowPictures sessionRowPictures(
   },
   // The session tells an edit of the cut — another cel exposed there —
   // and a move to another cut.
-  noticesFor: (layer) => Listenable.merge([
+  noticesFor: (rows) => Listenable.merge([
     session,
-    if (_inHand(session, layer) case (:final cut, row: _))
-      store.noticesFor([cut.id]),
+    store.noticesFor([
+      for (final row in rows)
+        if (_inHand(session, row) case (:final cut, row: _)) cut.id,
+    ]),
   ]),
   // A step of the cursor within its cut.
   cursor: session.playheadCursors.cutFrame,

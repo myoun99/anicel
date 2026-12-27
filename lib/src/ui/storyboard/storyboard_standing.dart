@@ -401,10 +401,7 @@ class _StoryboardStanding {
     return _state._railRows._previewedEntriesFor(
       trackIndex,
       _state.widget.dragPreview?.value,
-      [
-        for (final entry in _state._laidCuts)
-          if (entry.trackIndex == trackIndex) entry,
-      ],
+      layoutOfTrack(_state._laidCuts, track.id),
     );
   }
 

@@ -932,22 +932,26 @@ Project _projectWithCutTrimPreview(Project project, CutTrimDragPreview trim) {
 /// same function, so an O.L follows the boundary it crosses under the hand
 /// rather than jumping there on release.
 Track _trackWithCutTrimPreview(Track track, CutTrimDragPreview trim) {
+  final changed = {
+    ...trim.previewDurations.keys,
+    ...trim.previewGaps.keys,
+    ...trim.previewCameras.keys,
+  };
   final moved = track.copyWith(
-    cuts: _previewOrdered(track.cuts, trim.previewOrder[track.id])
-        .map(
-          (cut) =>
-              trim.previewDurations.containsKey(cut.id) ||
-                  trim.previewGaps.containsKey(cut.id) ||
-                  trim.previewCameras.containsKey(cut.id)
-              ? cut.copyWith(
-                  duration: trim.previewDurations[cut.id] ?? cut.duration,
-                  leadingGapFrames:
-                      trim.previewGaps[cut.id] ?? cut.leadingGapFrames,
-                  camera: trim.previewCameras[cut.id] ?? cut.camera,
-                )
-              : cut,
-        )
-        .toList(growable: false),
+    cuts: [
+      for (final cut in _previewOrdered(
+        track.cuts,
+        trim.previewOrder[track.id],
+      ))
+        if (changed.contains(cut.id))
+          cut.copyWith(
+            duration: trim.previewDurations[cut.id] ?? cut.duration,
+            leadingGapFrames: trim.previewGaps[cut.id] ?? cut.leadingGapFrames,
+            camera: trim.previewCameras[cut.id] ?? cut.camera,
+          )
+        else
+          cut,
+    ],
   );
   return moved.copyWith(
     transitionLayer: transitionRowFollowingItsCuts(before: track, after: moved),

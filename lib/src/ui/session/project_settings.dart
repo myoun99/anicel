@@ -267,10 +267,10 @@ class ProjectSettings {
     final layout = _layoutForAxes();
     return _axes.putIfAbsent(
       trackId,
-      () => TrackFrameAxis([
-        for (final entry in layout)
-          if (entry.trackId == trackId) entry,
-      ], leads: _leadsForAxes()),
+      () => TrackFrameAxis(
+        layoutOfTrack(layout, trackId),
+        leads: _leadsForAxes(),
+      ),
     );
   }
 

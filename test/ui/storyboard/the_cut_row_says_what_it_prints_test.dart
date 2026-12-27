@@ -12,7 +12,6 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
-import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 
 import '../../helpers/fixed_thumbnails.dart';
 import '../timeline/timeline_frame_geometry_probe.dart';
@@ -56,7 +55,6 @@ void main() {
     return (
       painter: StoryboardCutBlocksPainter(
         entries: entries,
-        storyboardCellsByCut: storyboardCellsByCut(entries),
         geometry: testFrameGeometry(
           frameCellExtent: 8,
           frameEndIndexExclusive: 60,

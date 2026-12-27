@@ -8,7 +8,6 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
-import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_coordinate_policy.dart'
     show timelineFrameAt, timelineFrameEdge;
 import 'package:flutter/foundation.dart';
@@ -66,7 +65,6 @@ void main() {
     required ValueListenable<int>? bucket,
   }) => StoryboardCutBlocksPainter(
     entries: of ?? entries,
-    storyboardCellsByCut: storyboardCellsByCut(of ?? entries),
     geometry: testFrameGeometry(
       frameCellExtent: cell,
       frameEndIndexExclusive: (of ?? entries).last.endFrame,

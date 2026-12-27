@@ -392,7 +392,7 @@ void main() {
       var heard = 0;
       var stood = 0;
       pictures
-          .noticesFor(const LayerId('a'))
+          .noticesFor([const LayerId('a')])
           .addListener(() => heard += 1);
       pictures.cursor.addListener(() => stood += 1);
       session.selectFrameIndex(2);

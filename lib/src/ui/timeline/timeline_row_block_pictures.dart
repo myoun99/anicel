@@ -61,7 +61,7 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
          repaint: Listenable.merge([
            timelineFrameDrawing(geometry),
            ?windowBucket,
-           pictures.noticesFor(layer.id),
+           pictures.noticesFor([layer.id]),
          ]),
        );
 

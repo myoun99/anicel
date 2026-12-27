@@ -69,10 +69,7 @@ class _StoryboardSheet {
       final group = (
         track: track,
         vRowName: storyboardVideoRowName(trackIndex),
-        cuts: [
-          for (final entry in layout)
-            if (entry.trackId == track.id) entry,
-        ],
+        cuts: layoutOfTrack(layout, track.id),
       );
       for (final slot in _state._railRows._trackGroupRowGeometry(track)) {
         final address = _standingAddressOf(slot);
@@ -193,8 +190,7 @@ class _StoryboardSheet {
   /// union ([cameraUnionHeader]) where the cut's own frames reach.
   List<FlipHudRun> _cameraKeys(Track track) => [
     for (final reach in _state._railRows._reachesNow(track))
-      if (reach.entry.cut.layers.cameraLayer != null)
-        ..._cutCameraKeys(reach),
+      if (cameraOfCut(reach.entry.cut) != null) ..._cutCameraKeys(reach),
   ];
 
   List<FlipHudRun> _cutCameraKeys(CameraRowReach reach) {
@@ -211,7 +207,7 @@ class _StoryboardSheet {
   /// frames reach, held to their end.
   List<KeyLineStretch> _cameraLineStretches(Track track) => [
     for (final reach in _state._railRows._reachesNow(track))
-      if (reach.entry.cut.layers.cameraLayer != null)
+      if (cameraOfCut(reach.entry.cut) != null)
         for (final span in timelineKeysLineStretches(_cutCameraUnion(reach)))
           if ((
                 first: reach.trackFrameOf(span.first),

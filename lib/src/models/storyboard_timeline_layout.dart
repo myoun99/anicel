@@ -100,6 +100,26 @@ final Expando<List<StoryboardTimelineLayoutEntry>> _layouts = Expando(
   'storyboard timeline layouts',
 );
 
+/// The cuts of [layout] that lie on the track [trackId], in order: the one
+/// narrowing of a laying, made once a laying and a track — a laying is never
+/// changed, only made anew ([buildStoryboardTimelineLayout]).
+///
+/// 🔬a-storyboard-drag-asks-every-cut-at-every-step (2026-12-28): ↩️ten
+/// places narrowed it, each into a list of its own at every ask, so a row
+/// kept by the cuts it is laid from ([trackConteRowShown]) had every cut of
+/// the film to compare each time one asked for it.
+List<StoryboardTimelineLayoutEntry> layoutOfTrack(
+  List<StoryboardTimelineLayoutEntry> layout,
+  TrackId trackId,
+) => (_ofTracks[layout] ??= {})[trackId] ??= frozenList([
+  for (final entry in layout)
+    if (entry.trackId == trackId) entry,
+]);
+
+/// [layoutOfTrack]'s lists of each laying, held weakly on it.
+final Expando<Map<TrackId, List<StoryboardTimelineLayoutEntry>>> _ofTracks =
+    Expando('the cuts of each track of a laying');
+
 List<StoryboardTimelineLayoutEntry> _layoutOf(Project project) {
   final entries = <StoryboardTimelineLayoutEntry>[];
 

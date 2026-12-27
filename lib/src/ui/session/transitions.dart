@@ -160,15 +160,15 @@ class Transitions {
 
   /// The active track's cuts where a drag in flight lays them: read off the
   /// project every view of that step shows ([projectWithTimelineDragPreview]).
-  Iterable<StoryboardTimelineLayoutEntry> get _activeCutsLaid {
-    final trackId = _selection.activeTrack.id;
-    return buildStoryboardTimelineLayout(
+  Iterable<StoryboardTimelineLayoutEntry> get _activeCutsLaid => layoutOfTrack(
+    buildStoryboardTimelineLayout(
       projectWithTimelineDragPreview(
         _project.repository.requireProject(),
         _dragPreview.value,
       ),
-    ).where((placed) => placed.trackId == trackId);
-  }
+    ),
+    _selection.activeTrack.id,
+  );
 
   /// The track that owns [layerId] as its TRANSITION row, on any track.
   Track? trackTransitionOwner(LayerId layerId) {
