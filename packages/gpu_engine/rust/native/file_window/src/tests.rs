@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, GA_ROOT, GW_OWNER, GetAncestor, GetForegroundWindow,
     GUITHREADINFO, GW_CHILD, GetGUIThreadInfo, GetMessageW, GetWindow, GetWindowThreadProcessId, IDCANCEL,
     IDOK, IsWindow, IsWindowVisible, MESSAGEBOX_RESULT, MSG, PostMessageW, RegisterClassW, SetForegroundWindow,
-    SetTimer, TranslateMessage, WINDOW_EX_STYLE, WM_ACTIVATE, WM_COMMAND, WM_TIMER, WNDCLASSW, WS_CHILD,
+    SetTimer, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATE, WM_COMMAND, WM_TIMER, WNDCLASSW, WS_CHILD,
     WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows::core::{BOOL, HSTRING, w};
@@ -73,18 +73,39 @@ fn an_answer_is_told_with_every_path_it_has() {
     }
 }
 
+/// A window that is never shown, and takes the foreground from nobody.
+fn unseen(style: WINDOW_STYLE, within: Option<HWND>) -> HWND {
+    let made = unsafe {
+        CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!(""), style, 0, 0, 9, 9, within, None, None, None)
+    };
+    made.unwrap()
+}
+
+/// Given back as its window goes, the app is pressed before it hears what was
+/// picked, and may ask for another window: 🚨the first, let go of then, would
+/// give it back under that one.
+#[test]
+fn an_app_given_back_is_not_given_back_again() {
+    let app = unseen(WS_OVERLAPPEDWINDOW, None);
+    let enabled = || unsafe { IsWindowEnabled(app) }.as_bool();
+    let first = Held::hold(app).unwrap();
+    assert!(first.disabled.give_back());
+    assert!(enabled());
+    let next = Held::hold(app).expect("the app's again, to be held");
+    drop(first);
+    assert!(!enabled(), "the next one's to let go");
+    drop(next);
+    assert!(enabled());
+    let _ = unsafe { DestroyWindow(app) };
+}
+
 /// The app draws in a window within its own (the runner's), and that one is
 /// typed into: 🚨its frame alone held, the keys pressed while the window is on
 /// its way — the same shortcut again — would be the app's still.
-///
-/// The windows here are never shown, and take the foreground from nobody.
 #[test]
 fn an_app_held_is_not_typed_into_and_let_go_is_again() {
-    let made = |style, within| unsafe {
-        CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!(""), style, 0, 0, 9, 9, within, None, None, None)
-    };
-    let app = made(WS_OVERLAPPEDWINDOW, None).unwrap();
-    let drawn = made(WS_CHILD | WS_VISIBLE, Some(app)).unwrap();
+    let app = unseen(WS_OVERLAPPEDWINDOW, None);
+    let drawn = unseen(WS_CHILD | WS_VISIBLE, Some(app));
     let _ = unsafe { SetFocus(Some(drawn)) };
     assert_eq!(unsafe { GetFocus() }, drawn, "⛔premise: it is typed into");
     let held = Held::hold(app);
@@ -193,6 +214,8 @@ struct Seen {
     held_meanwhile: bool,
     held_under_it: bool,
     typed_into: bool,
+    /// How long after the window was gone the app was typed into again.
+    back_after: Option<Duration>,
     in_front: Vec<&'static str>,
 }
 
@@ -203,6 +226,7 @@ fn watched(app: HWND, button: MESSAGEBOX_RESULT, over: Arc<AtomicBool>) -> threa
     thread::spawn(move || {
         let app = HWND(app as *mut _);
         let mut seen = Seen { held_meanwhile: true, ..Default::default() };
+        let mut gone = None;
         let mut pressed = false;
         // Some turns past the end, for what comes to the front then.
         let mut after = 0;
@@ -234,6 +258,12 @@ fn watched(app: HWND, button: MESSAGEBOX_RESULT, over: Arc<AtomicBool>) -> threa
                     }
                 }
                 None => {}
+            }
+            if seen.up_after.is_some() && window.is_none() {
+                let gone = gone.get_or_insert_with(Instant::now);
+                if seen.back_after.is_none() && !held && typed_into(app) {
+                    seen.back_after = Some(gone.elapsed());
+                }
             }
             // Till it is gone: the app in front again takes its keys back.
             if seen.up_after.is_none() || window.is_some() {
@@ -305,6 +335,8 @@ fn asked(on: On, ask: Ask, button: MESSAGEBOX_RESULT) -> (Answer, Duration, Seen
             let answer = answer.clone();
             thread::spawn(move || {
                 let taken = answering.answer();
+                // The answer on its way to the app, late.
+                thread::sleep(Duration::from_millis(300));
                 *answer.lock().unwrap_or_else(PoisonError::into_inner) = Some(taken);
             })
         };
@@ -333,6 +365,11 @@ fn it_goes_on(folder: Option<&str>) {
     assert!(seen.held_meanwhile && seen.held_under_it, "nothing of the app is pressed meanwhile");
     assert!(!seen.typed_into, "nor typed into");
     assert!(longest < Duration::from_millis(100), "{longest:?}");
+    assert!(
+        seen.back_after.is_some_and(|after| after < Duration::from_millis(50)),
+        "typed into as the window goes, not once it is answered: {:?}",
+        seen.back_after
+    );
     assert_eq!(seen.in_front, ["app", "file window", "app"], "and it is in front again after");
 }
 

@@ -1,13 +1,17 @@
 //! The window put up: built, shown and answered on a thread made for it.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 
-use windows::Win32::Foundation::{E_FAIL, ERROR_CANCELLED, HWND};
+use windows::Win32::Foundation::{E_FAIL, ERROR_CANCELLED, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
     CoUninitialize,
 };
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetActiveWindow, GetFocus, IsWindowEnabled, SetFocus,
 };
@@ -15,6 +19,10 @@ use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
     FOS_ALLOWMULTISELECT, FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog,
     IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CWPSTRUCT, CallNextHookEx, GW_OWNER, GetWindow, HHOOK, SWP_HIDEWINDOW, SetWindowsHookExW,
+    UnhookWindowsHookEx, WH_CALLWNDPROC, WINDOWPOS, WM_WINDOWPOSCHANGING,
 };
 use windows::core::{HRESULT, HSTRING, Interface, PCWSTR, Result};
 
@@ -49,8 +57,33 @@ pub enum Answer {
     Failed(HRESULT),
 }
 
+/// An owner nothing is pressed or typed in, till it is given back: once, by
+/// whichever comes first of the window going ([`GoesWith`]) and the app
+/// letting go of it ([`Held`]).
+pub(crate) struct Disabled {
+    owner: isize,
+    still: AtomicBool,
+}
+
+impl Disabled {
+    fn owner(&self) -> HWND {
+        HWND(self.owner as *mut c_void)
+    }
+
+    /// Whether it was this that gave it back. ⚠️Not again: a window asked for
+    /// meanwhile holds the owner for itself.
+    pub(crate) fn give_back(&self) -> bool {
+        let gives = self.still.swap(false, Ordering::AcqRel);
+        if gives {
+            // SAFETY: a window's own state; one that is gone is refused.
+            let _ = unsafe { EnableWindow(self.owner(), true) };
+        }
+        gives
+    }
+}
+
 /// The window's owner, held: nothing of it is pressed or typed in till this
-/// goes. One held already is left as it is.
+/// goes, or the window does. One held already is left as it is.
 ///
 /// 🚨MADE AND LET GO ON THE OWNER'S OWN THREAD, which alone says which of its
 /// windows is typed into: an owner disabled leaves the keys with the window
@@ -59,7 +92,7 @@ pub enum Answer {
 /// forward as the window goes takes them itself, and one whose window never
 /// came up is not brought forward.
 pub(crate) struct Held {
-    owner: HWND,
+    pub(crate) disabled: Arc<Disabled>,
     typed_into: HWND,
 }
 
@@ -71,7 +104,8 @@ impl Held {
                 let typed_into = GetFocus();
                 let _ = EnableWindow(owner, false);
                 let _ = SetFocus(None);
-                Self { owner, typed_into }
+                let disabled = Disabled { owner: owner.0 as isize, still: AtomicBool::new(true) };
+                Self { disabled: Arc::new(disabled), typed_into }
             })
         }
     }
@@ -79,19 +113,80 @@ impl Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
+        // Given back as the window went, it was brought forward able to take
+        // the keys, and took them.
+        if !self.disabled.give_back() {
+            return;
+        }
         // SAFETY: as in `hold`.
         unsafe {
-            let _ = EnableWindow(self.owner, true);
             // Not where a person is at another program meanwhile.
-            if GetActiveWindow() == self.owner && !self.typed_into.is_invalid() {
+            if GetActiveWindow() == self.disabled.owner() && !self.typed_into.is_invalid() {
                 let _ = SetFocus(Some(self.typed_into));
             }
         }
     }
 }
 
-/// A window on its way, up, or answered: its owner is held till this goes,
-/// on the thread that opened it ([`Held`]).
+thread_local! {
+    /// The owner given back as this thread's window goes.
+    static GIVEN_BACK: RefCell<Option<Arc<Disabled>>> = const { RefCell::new(None) };
+}
+
+/// The owner given back by the window's own thread, as the window goes out of
+/// sight and before the owner is brought forward for it — while this lives.
+///
+/// 🚨AS A WINDOW OF THE SYSTEM'S GIVES BACK THE OWNER IT DISABLED ITSELF: this
+/// one finds its owner disabled, and leaves it so. ↩️Given back once the
+/// answer had been carried to the app's thread, the owner came forward
+/// disabled, and what was typed and pressed in it for the first 0.06 s was
+/// nobody's (검증/서피스 2026-12-27).
+struct GoesWith(Option<HHOOK>);
+
+impl GoesWith {
+    fn window_of(disabled: Option<Arc<Disabled>>) -> Self {
+        let Some(disabled) = disabled else { return Self(None) };
+        GIVEN_BACK.set(Some(disabled));
+        // SAFETY: of this thread's own messages alone, and gone with `self`.
+        Self(unsafe { SetWindowsHookExW(WH_CALLWNDPROC, Some(goes), None, GetCurrentThreadId()) }.ok())
+    }
+}
+
+impl Drop for GoesWith {
+    fn drop(&mut self) {
+        if let Some(hook) = self.0 {
+            // SAFETY: made in `window_of`, on this thread.
+            let _ = unsafe { UnhookWindowsHookEx(hook) };
+        }
+        GIVEN_BACK.set(None);
+    }
+}
+
+/// Each message of the window's thread as it is sent ([`GoesWith`]).
+unsafe extern "system" fn goes(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if code >= 0 {
+        // SAFETY: what a `WH_CALLWNDPROC` hook is handed.
+        let sent = unsafe { &*(l.0 as *const CWPSTRUCT) };
+        // SAFETY: what the message is sent with.
+        let hides = sent.message == WM_WINDOWPOSCHANGING
+            && unsafe { &*(sent.lParam.0 as *const WINDOWPOS) }.flags.contains(SWP_HIDEWINDOW);
+        if hides {
+            GIVEN_BACK.with_borrow(|disabled| {
+                if let Some(disabled) = disabled
+                    // SAFETY: a window's own state.
+                    && unsafe { GetWindow(sent.hwnd, GW_OWNER) } == Ok(disabled.owner())
+                {
+                    disabled.give_back();
+                }
+            });
+        }
+    }
+    // SAFETY: as it was handed on.
+    unsafe { CallNextHookEx(None, code, w, l) }
+}
+
+/// A window on its way, up, or answered: its owner is held till the window
+/// goes, or this does, on the thread that opened it ([`Held`]).
 pub struct FileWindow {
     answering: Option<JoinHandle<Answer>>,
     _held: Option<Held>,
@@ -103,9 +198,11 @@ impl FileWindow {
     pub fn open(owner: Option<HWND>, ask: Ask) -> std::io::Result<Self> {
         let held = owner.and_then(Held::hold);
         let owner = owner.map(|owner| owner.0 as isize);
+        let disabled = held.as_ref().map(|held| held.disabled.clone());
         let answering = thread::Builder::new()
             .name("file window".into())
             .spawn(move || {
+                let _goes_with = GoesWith::window_of(disabled);
                 answered(owner.map(|owner| HWND(owner as *mut c_void)), &ask)
             })?;
         Ok(Self { answering: Some(answering), _held: held })
