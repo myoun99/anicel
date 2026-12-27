@@ -3421,13 +3421,8 @@ class BrushFrameStore {
     }
     _parksSavesRead.add(read);
     return () {
-      // Gone already where the store let go of every cel since.
-      if (!_parksSavesRead.remove(read)) {
-        return;
-      }
-      for (final park in read) {
-        _letGoUnlessKept(park);
-      }
+      _parksSavesRead.remove(read);
+      read.forEach(_letGoUnlessKept);
     };
   }
 
@@ -3745,6 +3740,14 @@ class BrushFrameStore {
   /// tile a close wrote to the disk each kept cel anyone had looked at and
   /// the collector had not come to — of a project nothing was ever copied
   /// of, and never the same twice.
+  ///
+  /// 🚨AND EVERY OTHER PARK'S FILE GOES WITH ITS CEL, as an edit's does
+  /// ([_letGoUnlessKept]): held on still for such a tile, or for a save
+  /// that reads it yet ([holdParksForSave]), it goes with the last of
+  /// those. ↩️Till 2026-12-27 the refs alone were cleared, and each park
+  /// lay in the run's room till the app was closed (card
+  /// a-closed-projects-parked-cels-stay-on-the-disk-till-the-app-ends) —
+  /// every cel of an import closed unsaved, parked as it landed.
   void _letGoOfEveryCel() {
     for (final from in [..._keptBytes.values, ..._heldOn]) {
       from.tiles.removeWhere(
@@ -3768,14 +3771,12 @@ class BrushFrameStore {
     clearDisplayCaches();
     _bakedSurfaces.clear();
     _shells.clear();
+    // Each park once, a file kept twice too — and asked with no cel left.
+    final parks = Set<AnicelCelFileRef>.identity()..addAll(_coldCels.values);
     _coldCels.clear();
-    _parksSavesRead.clear();
+    parks.forEach(_letGoUnlessKept);
     _fileCels.clear();
     _hotWeights.clear();
-    // What is held on still lies in the room, a file kept twice once.
-    _coldBytes = (Set<AnicelCelFileRef>.identity()
-          ..addAll(_heldOn.map((from) => from.held).nonNulls))
-        .fold(0, (sum, held) => sum + held.length);
     _dirtySinceSave.clear();
     _dropCutAhead(_cutAhead);
     _cutAhead = null;

@@ -280,12 +280,13 @@ void main() {
       final own = source.hotBakedSurfaceOrNull(f)!;
       expect(own.keptTileBytes, 0, reason: '⛔premise: a shell, held here');
       final room = await filesInTheRoom();
+      final parks = source.bakedSnapshotForSave().cold.length;
 
       source.dispose();
       expect(source.keptBytesHeldOn, 0);
       await source.drainTiering();
 
-      expect(await filesInTheRoom(), room);
+      expect(await filesInTheRoom(), room - parks, reason: 'its park gone with it');
       expect(own.tiles, hasLength(2), reason: 'alive till here');
     });
 
@@ -524,13 +525,41 @@ void main() {
   group('a cel parked in the run\'s room', () {
     whicheverKeepsIt(() => parkCold(source, {f: cel(4, 5)}));
 
-    test('is held on as it lies: no file written', () async {
-      copied();
+    test('is held on as it lies: no file written, and none gone', () async {
+      final pasted = copied();
+      final park = source.bakedSnapshotForSave().cold[f]!;
       final room = await filesInTheRoom();
 
       source.dispose();
+      await ScratchFile.lettingGo;
 
       expect(await filesInTheRoom(), room);
+      expect(File(park.filePath).existsSync(), isTrue);
+      expect(source.coldBakedBytes, park.length);
+      readsWhole(pasted);
+    });
+
+    // 🚨Card a-closed-projects-parked-cels-stay-on-the-disk-till-the-app-ends
+    // (2026-12-27): only an edit let a park's file go, never a close.
+    test('🚨its file goes as its project closes, one two cels keep too — and '
+        'the one a copy waits in alone stays', () async {
+      final g = named('g');
+      final h = named('h');
+      parkCold(source, {f: cel(4, 5), g: cel(6, 7)});
+      source.copyCel(g, h);
+      final parks = source.bakedSnapshotForSave().cold;
+      expect(parks[h], same(parks[g]), reason: '⛔premise: one file of two');
+      final pasted = copied();
+
+      source.dispose();
+      await source.drainTiering();
+      await ScratchFile.lettingGo;
+
+      expect(File(parks[g]!.filePath).existsSync(), isFalse);
+      expect(File(parks[f]!.filePath).existsSync(), isTrue);
+      expect(source.coldBakedBytes, parks[f]!.length);
+      slotsGone();
+      readsWhole(pasted);
     });
   });
 
