@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import 'app_gpu_engine.dart';
@@ -35,13 +35,13 @@ abstract final class EngineStrokes {
   /// The blur brush's, ahead of its first stroke — what a stroke cannot
   /// go without ([warmBlurStrips] has the rest): 🔬the ten were 10.2 s on
   /// the main PC with eighteen test files running (11-10), the app frozen
-  /// at the first blur of every launch. The paper of a blur brush in hand
-  /// goes on them as they come ([placeAhead]).
+  /// at the first blur of every launch. What a blur brush in hand reads goes
+  /// on them as they come ([placeAhead]).
   static Future<void> warmBlurs() async {
     final blurs = await _blurs.warm();
-    final ahead = _paperAhead;
+    final ahead = _ahead;
     if (ahead != null && ahead.blurs) {
-      blurs.placeAhead(ahead.paper);
+      blurs.placeAhead(ahead.textures);
     }
   }
 
@@ -96,36 +96,36 @@ abstract final class EngineStrokes {
 
   /// Keeps [stroke], of no tiles, for the next pen-down — freed where the
   /// app has let the engine it was made on go: a pen was down, or a stroke
-  /// was compiling, while its device went. The paper of the brush in hand
-  /// goes on it as it comes ([placeAhead]).
+  /// was compiling, while its device went. What the brush in hand reads goes
+  /// on it as it comes ([placeAhead]).
   static void _rest(GpuStroke stroke) {
     if (isTheAppsEngine(stroke.engine)) {
       _atRest.add(stroke);
-      final ahead = _paperAhead;
+      final ahead = _ahead;
       if (ahead != null && !ahead.blurs) {
-        stroke.placeAhead(ahead.paper);
+        stroke.placeAhead(ahead.textures);
       }
     } else {
       stroke.free();
     }
   }
 
-  /// The paper of the brush in hand, and whether its strokes rub
+  /// What the brush in hand reads, and whether its strokes rub
   /// ([placeAhead]).
-  static ({GpuDabTexture paper, bool blurs})? _paperAhead;
+  static ({List<GpuDabTexture> textures, bool blurs})? _ahead;
 
-  /// Test seam: the paper of the brush in hand, as [placeAhead] was told.
+  /// Test seam: what the brush in hand reads, as [placeAhead] was told.
   @visibleForTesting
-  static ({GpuDabTexture paper, bool blurs})? get debugPaperAhead =>
-      _paperAhead;
+  static ({List<GpuDabTexture> textures, bool blurs})? get debugAhead =>
+      _ahead;
 
-  /// Test seam: no paper told, as at launch.
+  /// Test seam: nothing told, as at launch.
   @visibleForTesting
-  static void debugForgetPaper() => _paperAhead = null;
+  static void debugForgetAhead() => _ahead = null;
 
-  /// [paper] — the brush in hand's, rubbed where it [blurs]; null for a
-  /// brush of none — on the engine ahead of its first dab, which then
-  /// writes none of it: on the strokes at rest and each that comes to rest
+  /// [textures] — the brush in hand's paper and tips, rubbed where it
+  /// [blurs] — on the engine ahead of its first dab, which then writes none
+  /// of them: on the strokes at rest and each that comes to rest
   /// after, or on the blurs, compiled now or once they are ([warmBlurs]).
   ///
   /// 🔬A brush's first dab wrote its paper to the engine as it laid it, the
@@ -134,24 +134,24 @@ abstract final class EngineStrokes {
   /// of 28–40 for one of 1024 (12-16, card the-first-stroke-after-launch-
   /// holds-one-screen-61-ms-on-the-surface) — at the app's first stroke and
   /// at the first after each brush picked.
-  static void placeAhead(GpuDabTexture? paper, {required bool blurs}) {
-    final asked = _paperAhead;
-    if (paper == null) {
-      _paperAhead = null;
+  static void placeAhead(List<GpuDabTexture> textures, {required bool blurs}) {
+    final asked = _ahead;
+    if (textures.isEmpty) {
+      _ahead = null;
       return;
     }
     if (asked != null &&
-        identical(asked.paper, paper) &&
+        listEquals(asked.textures, textures) &&
         asked.blurs == blurs) {
       return;
     }
-    _paperAhead = (paper: paper, blurs: blurs);
+    _ahead = (textures: textures, blurs: blurs);
     if (blurs) {
-      _blurs.compiled?.placeAhead(paper);
+      _blurs.compiled?.placeAhead(textures);
       return;
     }
     for (final stroke in _idle.orNull ?? const <GpuStroke>[]) {
-      stroke.placeAhead(paper);
+      stroke.placeAhead(textures);
     }
   }
 

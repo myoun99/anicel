@@ -112,10 +112,11 @@ void main() {
 
       expect(decoded.size, maxBrushTipMaskSide);
       // Inside the opaque half and away from every border: still solid.
+      const row = maxBrushTipMaskSide * 15 ~/ 16;
       expect(
         decoded.alpha.sublist(
-          240 * maxBrushTipMaskSide + 4,
-          240 * maxBrushTipMaskSide + maxBrushTipMaskSide - 4,
+          row * maxBrushTipMaskSide + 4,
+          (row + 1) * maxBrushTipMaskSide - 4,
         ),
         everyElement(255),
       );

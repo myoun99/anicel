@@ -38,7 +38,7 @@ void main() {
       'EngineTileLedger.copiesAtRest = true;',
       'EngineTileLedger.foldsAtRest = true;',
       'GpuEngine.restsAfter = EngineTileLedger.rest;',
-      'BrushLiveStrokeRasterizer.papersAtRest = true;',
+      'BrushLiveStrokeRasterizer.readsAtRest = true;',
     ]) {
       final at = source.indexOf(said);
       expect(at, greaterThan(0), reason: said);

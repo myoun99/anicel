@@ -593,11 +593,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     brushActionsOf(_brushKeys.groups, _brushKeys.presets),
   );
 
-  /// The paper of the brush in hand on the engine before its first dab,
+  /// What the brush in hand reads on the engine before its first dab,
   /// once the hand rests from picking it
-  /// ([BrushLiveStrokeRasterizer.readyThePaperOf]) — every surface draws
+  /// ([BrushLiveStrokeRasterizer.readyTheReadsOf]) — every surface draws
   /// with the one brush in hand ([_brushTool]).
-  void _readyThePaper() => BrushLiveStrokeRasterizer.readyThePaperOf(
+  void _readyTheReads() => BrushLiveStrokeRasterizer.readyTheReadsOf(
     () => _brushTool.value.toInputSettings(),
   );
 
@@ -750,8 +750,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_shortcuts.restore());
     _panelsMenu.addListener(_showPanelsToShortcuts);
     AppText.settings.addListener(_showPanelsToShortcuts);
-    _brushTool.addListener(_readyThePaper);
-    _readyThePaper();
+    _brushTool.addListener(_readyTheReads);
+    _readyTheReads();
     AppText.settings.addListener(_relabel);
     _paletteService =
         widget.paletteService ?? _unlessTesting(ColorPaletteFileService.new);

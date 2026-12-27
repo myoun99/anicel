@@ -49,12 +49,13 @@ typedef BrushTipNumbers = ({
 /// An analytic round tip is its [RoundTipProfile] — two ramps and a pixel's
 /// square, read along its radius, the law and its reasons written there.
 ///
-/// A picture tip is its picture read under the step's box ([_pictureBox]).
+/// A picture tip is its picture, the one of its sizes a dab this large reads
+/// ([BrushTipMask.readAt]), under the step's box ([_pictureBox]).
 BrushDabTipGeometry brushTipGeometry(BrushTipNumbers tip) {
   final radius = tip.size / 2.0;
   final isRound = tip.tipShape == BrushTipShape.round;
-  final tipMask = tip.tipMask;
-  final box = _pictureBox(tip, radius);
+  final tipMask = tip.tipMask?.readAt(tip.size);
+  final box = _pictureBox(tip, tipMask, radius);
   final isEllipse = tipMask == null && isRound && tip.roundness < 1.0;
   final profile = switch (roundTipAskOf(tip)) {
     final ask? => RoundTipProfile.of(
@@ -129,9 +130,9 @@ RoundTipAsk? roundTipAskOf(BrushTipNumbers tip) {
 /// second at the end of every stroke.
 ({double across, double down}) _pictureBox(
   BrushTipNumbers tip,
+  BrushTipMask? mask,
   double radius,
 ) {
-  final mask = tip.tipMask;
   if (!tipIsAPicture(mask, tip.tipShape)) {
     return (across: 0.0, down: 0.0);
   }

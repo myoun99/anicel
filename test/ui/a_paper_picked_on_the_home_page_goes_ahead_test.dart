@@ -17,15 +17,15 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   testWidgets('a paper picked on the home page goes ahead once the hand '
       'rests', (tester) async {
-    BrushLiveStrokeRasterizer.papersAtRest = true;
+    BrushLiveStrokeRasterizer.readsAtRest = true;
     addTearDown(() {
-      BrushLiveStrokeRasterizer.papersAtRest = false;
-      EngineStrokes.debugForgetPaper();
+      BrushLiveStrokeRasterizer.readsAtRest = false;
+      EngineStrokes.debugForgetAhead();
     });
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
     await tester.pump(EngineTileLedger.rest);
-    EngineStrokes.debugForgetPaper();
+    EngineStrokes.debugForgetAhead();
 
     final brush = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
@@ -38,8 +38,8 @@ void main() {
       ),
     );
     await tester.pump(EngineTileLedger.rest - const Duration(milliseconds: 1));
-    expect(EngineStrokes.debugPaperAhead, isNull, reason: 'still picking');
+    expect(EngineStrokes.debugAhead, isNull, reason: 'still picking');
     await tester.pump(const Duration(milliseconds: 1));
-    expect(EngineStrokes.debugPaperAhead, isNotNull);
+    expect(EngineStrokes.debugAhead, isNotNull);
   });
 }

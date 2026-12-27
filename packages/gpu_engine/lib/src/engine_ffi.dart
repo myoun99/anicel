@@ -3312,13 +3312,19 @@ external int strokeBytes(Pointer<Stroke> stroke);
 )
 external void strokeClear(Pointer<Stroke> stroke, Pointer<Engine> engine);
 
-@Native<Void Function(Pointer<Stroke>, Pointer<Engine>, Pointer<DabTexture>)>(
-  symbol: 'gpu_engine_stroke_place',
-)
+@Native<
+  Void Function(
+    Pointer<Stroke>,
+    Pointer<Engine>,
+    Pointer<Pointer<DabTexture>>,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_stroke_place')
 external void strokePlace(
   Pointer<Stroke> stroke,
   Pointer<Engine> engine,
-  Pointer<DabTexture> paper,
+  Pointer<Pointer<DabTexture>> textures,
+  int count,
 );
 
 @Native<Bool Function(Pointer<Stroke>, Pointer<Engine>, Pointer<DabTexture>)>(
@@ -3557,13 +3563,19 @@ external void blursFree(Pointer<Blurs> blurs);
 @Native<Uint64 Function(Pointer<Blurs>)>(symbol: 'gpu_engine_blurs_bytes')
 external int blursBytes(Pointer<Blurs> blurs);
 
-@Native<Void Function(Pointer<Blurs>, Pointer<Engine>, Pointer<DabTexture>)>(
-  symbol: 'gpu_engine_blurs_place',
-)
+@Native<
+  Void Function(
+    Pointer<Blurs>,
+    Pointer<Engine>,
+    Pointer<Pointer<DabTexture>>,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_blurs_place')
 external void blursPlace(
   Pointer<Blurs> blurs,
   Pointer<Engine> engine,
-  Pointer<DabTexture> paper,
+  Pointer<Pointer<DabTexture>> textures,
+  int count,
 );
 
 @Native<Bool Function(Pointer<Blurs>, Pointer<Engine>, Pointer<DabTexture>)>(

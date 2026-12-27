@@ -42,14 +42,14 @@ import 'selection_resample.dart';
 /// the two languages would quietly diverge; and selecting between two
 /// accumulators per tap is a branch in the innermost loop the whole file
 /// is built to keep flat. This conversion runs ONCE, on a deliberate
-/// "register this tip" action, on an image the library caps at 256px
-/// on the way out — not in any hot loop. The kernel
+/// "register this tip" action, on an image the library caps at
+/// `maxBrushTipMaskSide` on the way out — not in any hot loop. The kernel
 /// is untouched, so the native/Dart byte parity still holds unchanged.
 /// ↩️The C mirror is gone (`qa_resample_rgba`, ABI 76, 2026-11-11), so the
 /// first count no longer holds; the second still does — of the engine's R1
 /// now (`resample.wgsl`), whose innermost loop a second accumulator would
 /// branch. And a tip's picture comes this way too, once a mask a launch
-/// (`BrushTipThumbnails`), its ≤256² read down to 16².
+/// (`BrushTipThumbnails`), read down to 16².
 ///
 /// ★COVERAGE RIDES IN ALPHA, OVER BLACK. That is already the app's RGBA
 /// spelling of a tip mask — `encodeBrushTipImage` writes a tip that way

@@ -8,7 +8,23 @@ import '../core/bounded_memo.dart';
 /// sources are downscaled so the tip library stays a reasonable size on
 /// disk. It lives with the mask rather than with any one decoder, so the
 /// pure-Dart importers can honour it without dragging in `dart:ui`.
-const int maxBrushTipMaskSide = 256;
+///
+/// ↩️256 till 2026-12-27 (since 07-26, #734): a tip drawn to be laid at
+/// 1000 px came in at a quarter of its own size and was laid blurred (card
+/// a-big-tip-picture-is-kept-at-256-and-lays-blurred-at-its-own-size). Of
+/// the 147 brushes of one Photoshop set 20 have a tip past 256, up to 1278
+/// a side.
+const int maxBrushTipMaskSide = 1024;
+
+/// The sides a larger tip is kept read down to as well, beside its own
+/// ([BrushTipMask.lesser]).
+///
+/// 🚨A DAB NO LARGER THAN 256 px READS WHAT IT READ WHEN 256 WAS ALL THAT
+/// WAS KEPT, and so does every paper. A tip with no step reads four of its
+/// texels a pixel whatever its size ([brushTipGeometry]): laid at 30 px from
+/// 1024 a side it would be four of thirty-four each way, a speckle where the
+/// picture's grey was.
+const List<int> brushTipReadDownSides = [512, 256];
 
 /// A coverage byte on 0..=1, at its own index: `byte / 255.0`, the value
 /// every reader of a mask's texel takes — the engine's too, from the bytes
@@ -64,7 +80,20 @@ BrushTipMask brushTipMaskWithLevels(
         : 1.0 - (1.0 - coverage) * (1.0 + shift);
     adjusted[index] = (coverage * 255.0).round().clamp(0, 255);
   }
-  return BrushTipMask(id: mask.id, size: mask.size, alpha: adjusted);
+  final lesser = mask.lesser;
+  return BrushTipMask(
+    id: mask.id,
+    size: mask.size,
+    alpha: adjusted,
+    lesser: lesser == null
+        ? null
+        : brushTipMaskWithLevels(
+            lesser,
+            invert: invert,
+            brightness: brightness,
+            contrast: contrast,
+          ),
+  );
 }
 
 /// [brushTipMaskWithLevels], baked at most once per (mask, levels).
@@ -138,7 +167,9 @@ class BrushTipMask {
     required this.id,
     required this.size,
     required Uint8List alpha,
-  }) : alpha = Uint8List.fromList(alpha) {
+    this.lesser,
+  }) : assert(lesser == null || lesser.size < size, 'read down'),
+       alpha = Uint8List.fromList(alpha) {
     if (id.isEmpty) {
       throw ArgumentError.value(id, 'id', 'BrushTipMask.id must not be empty.');
     }
@@ -167,10 +198,31 @@ class BrushTipMask {
   /// Row-major alpha bytes (0 = transparent, 255 = full coverage).
   final Uint8List alpha;
 
+  /// This picture read down to the next of [brushTipReadDownSides], where it
+  /// is larger than that — and that one to the next.
+  final BrushTipMask? lesser;
+
+  /// The one of this picture and those read down from it that a dab [size]
+  /// canvas pixels across reads: the smallest that has a texel for each of
+  /// them, or the largest there is.
+  BrushTipMask readAt(double size) {
+    var read = this;
+    for (var next = lesser; next != null && next.size >= size;) {
+      read = next;
+      next = next.lesser;
+    }
+    return read;
+  }
+
+  /// The smallest there is of it: what a paper is tiled from, so a paper's
+  /// grain is as large as it was when no larger was kept.
+  BrushTipMask get least => lesser?.least ?? this;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'size': size,
     'alpha': base64Encode(alpha),
+    if (lesser != null) 'lesser': lesser!.toJson(),
   };
 
   /// A mask of [width] × [height] coverage bytes padded to the centred
@@ -204,6 +256,10 @@ class BrushTipMask {
       id: json['id'] as String,
       size: json['size'] as int,
       alpha: base64Decode(json['alpha'] as String),
+      lesser: switch (json['lesser']) {
+        final Map<String, dynamic> lesser => BrushTipMask.fromJson(lesser),
+        _ => null,
+      },
     );
   }
 

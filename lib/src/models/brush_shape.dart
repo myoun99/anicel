@@ -317,7 +317,7 @@ class BrushShape {
       return null;
     }
     return brushTipMaskWithCachedLevels(
-      source,
+      source.least,
       invert: textureInvert,
       brightness: textureBrightness,
       contrast: textureContrast,

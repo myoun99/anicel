@@ -327,6 +327,17 @@ int _checked(int answer) {
 }
 
 /// [rect] — [left, top, right, bottom) — as four words of [arena]'s.
+Pointer<Pointer<rust.DabTexture>> _dabTextures(
+  Arena arena,
+  List<GpuDabTexture> textures,
+) {
+  final held = arena<Pointer<rust.DabTexture>>(textures.length);
+  for (final (at, texture) in textures.indexed) {
+    held[at] = texture._texture;
+  }
+  return held;
+}
+
 Pointer<Int32> _rect(Arena arena, (int, int, int, int) rect) {
   final (left, top, right, bottom) = rect;
   return arena<Int32>(4)..asTypedList(4).setAll(0, [left, top, right, bottom]);
@@ -2330,10 +2341,16 @@ final class GpuBlurs implements _OfAnEngine {
   /// The bytes it keeps between its strokes.
   int get bytes => rust.blursBytes(_blurs);
 
-  /// [paper] on the engine ahead of the rubs that read it, as
-  /// [GpuStroke.placeAhead] places it on a stroke's.
-  void placeAhead(GpuDabTexture paper) =>
-      rust.blursPlace(_blurs, _engine._engine, paper._texture);
+  /// [textures] on the engine ahead of the rubs that read them, as
+  /// [GpuStroke.placeAhead] places them on a stroke's.
+  void placeAhead(List<GpuDabTexture> textures) => using(
+    (arena) => rust.blursPlace(
+      _blurs,
+      _engine._engine,
+      _dabTextures(arena, textures),
+      textures.length,
+    ),
+  );
 
   /// Test seam: whether [paper] is on the engine for the rubs, asked
   /// behind what was handed to the engine before ([placeAhead]).
@@ -2866,12 +2883,18 @@ class GpuStroke {
   /// Clears what the stroke wrote and lets its tiles go; the pages stay.
   void clear() => rust.strokeClear(_stroke, _engine._engine);
 
-  /// [paper] on the engine ahead of the piles that read it, so the first
-  /// writes none of it: handed to the engine's thread, waiting for none of
-  /// it (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_place`, has why).
+  /// [textures] — all a brush reads, in the one call — on the engine ahead of
+  /// the piles that read them, so the first writes none of them: handed to
+  /// the engine's thread, waiting for none of it (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_place`, has why).
   /// Of a stroke at rest alone — no pile of it on its way.
-  void placeAhead(GpuDabTexture paper) =>
-      rust.strokePlace(_stroke, _engine._engine, paper._texture);
+  void placeAhead(List<GpuDabTexture> textures) => using(
+    (arena) => rust.strokePlace(
+      _stroke,
+      _engine._engine,
+      _dabTextures(arena, textures),
+      textures.length,
+    ),
+  );
 
   /// Test seam: whether [paper] is on the engine for the piles, asked
   /// behind what was handed to the engine before ([placeAhead]).

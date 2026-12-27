@@ -576,8 +576,10 @@ impl Plans {
     }
 
     /// Places `textures` on it ahead of the piles that read them, which
-    /// then write none of them ([`Plans::room`]): a brush's paper, before
-    /// its first dab (`gpu_engine_stroke_place`).
+    /// then write none of them ([`Plans::room`]): a brush's paper and tips,
+    /// before its first dab (`gpu_engine_stroke_place`). 🚨All a brush reads
+    /// in the one call: where one does not fit beside what is on it, the
+    /// plan starts over with the call's own alone.
     fn place(&mut self, engine: &Engine, textures: &[&Texture]) -> Option<()> {
         let kept: Vec<&Kept> = textures.iter().map(|texture| &texture.kept).collect();
         let mut encoding = Encoding::new(engine);
@@ -682,10 +684,10 @@ impl KeptPlans {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `texture` on the plan ahead of the piles that read it
+    /// `textures` on the plan ahead of the piles that read them
     /// ([`Plans::place`]).
-    pub(crate) fn place(&self, engine: &Engine, texture: &Texture) -> Option<()> {
-        self.held().place(engine, &[texture])
+    pub(crate) fn place(&self, engine: &Engine, textures: &[&Texture]) -> Option<()> {
+        self.held().place(engine, textures)
     }
 
     /// Whether `texture` is on the plan.

@@ -22,7 +22,7 @@ void main() {
 
   setUpAll(() => AppKernels.debugCompileHere = false);
   tearDown(() {
-    EngineStrokes.debugForgetPaper();
+    EngineStrokes.debugForgetAhead();
     EngineStrokes.debugForgetBlurs();
   });
 
@@ -33,8 +33,21 @@ void main() {
     final paper = _paper();
     expect(stroke.debugHolds(paper), isFalse, reason: '⛔premise');
 
-    EngineStrokes.placeAhead(paper, blurs: false);
+    EngineStrokes.placeAhead([paper], blurs: false);
 
+    expect(stroke.debugHolds(paper), isTrue);
+  });
+
+  test('all it reads is held together, however little it held before', () async {
+    await EngineStrokes.warm();
+    final stroke = EngineStrokes.take();
+    EngineStrokes.giveBack(stroke);
+    final paper = _paper();
+    final tip = GpuDabTexture(Uint8List(1024 * 1024), 1024);
+
+    EngineStrokes.placeAhead([paper, tip], blurs: false);
+
+    expect(stroke.debugHolds(tip), isTrue);
     expect(stroke.debugHolds(paper), isTrue);
   });
 
@@ -42,7 +55,7 @@ void main() {
     await EngineStrokes.warm();
     final stroke = EngineStrokes.take();
     final paper = _paper();
-    EngineStrokes.placeAhead(paper, blurs: false);
+    EngineStrokes.placeAhead([paper], blurs: false);
     expect(stroke.debugHolds(paper), isFalse, reason: 'none is handed one');
 
     EngineStrokes.giveBack(stroke);
@@ -53,12 +66,12 @@ void main() {
   test("a blur brush's goes on the blurs, compiled after it or before",
       () async {
     final before = _paper();
-    EngineStrokes.placeAhead(before, blurs: true);
+    EngineStrokes.placeAhead([before], blurs: true);
     await EngineStrokes.warmBlurs();
     expect(EngineStrokes.blurs.debugHolds(before), isTrue);
 
     final after = _paper();
-    EngineStrokes.placeAhead(after, blurs: true);
+    EngineStrokes.placeAhead([after], blurs: true);
     expect(EngineStrokes.blurs.debugHolds(after), isTrue);
   });
 }

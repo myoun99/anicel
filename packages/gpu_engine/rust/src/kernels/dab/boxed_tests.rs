@@ -211,14 +211,14 @@ fn summed_on_a_plan(alphas: &[u8], side: usize) -> Vec<u32> {
     let engine = first_engine();
     let plans = KeptPlans::new(engine);
     let before = Texture::summed(&vec![9; side * side], side as u32).expect("a tip before");
-    plans.place(engine, &before).expect("placed");
+    plans.place(engine, &[&before]).expect("placed");
     let table = Texture::summed(alphas, side as u32).expect("table");
     {
         let held = plans.held();
         let buffer = held.buffer.as_ref().expect("a plan");
         engine.queue.write_buffer(buffer, 0, &vec![0xEF; held.capacity * 4]);
     }
-    plans.place(engine, &table).expect("placed");
+    plans.place(engine, &[&table]).expect("placed");
     let held = plans.held();
     assert!(held.placed.len() == 2, "the premise: on the plan it was over");
     let at = held.placed[&table.kept.id] as usize;

@@ -59,7 +59,7 @@ void main() {
 
   test('🚨an oversized pattern comes down through the shared filter, and '
       'the grain a sampler would drop comes with it', () async {
-    // Ink on every fourth row of a 1024px paper, reduced 4x. A filter that
+    // Ink on every fourth row of a paper four times the most kept. A filter that
     // reads a fixed four taps lands between the lines on three rows out of
     // four and answers "blank paper"; one whose support tracks the
     // reduction reads all four and every row keeps its share.

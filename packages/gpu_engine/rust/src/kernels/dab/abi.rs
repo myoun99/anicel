@@ -295,46 +295,68 @@ pub unsafe extern "C" fn gpu_engine_dab_table_free(table: *mut Table) {
     unsafe { let_go_bytes(table) };
 }
 
-/// `paper` on `stroke`'s plan ahead of the piles that read it
-/// ([`KeptPlans::place`]): a brush's paper as the hand rests from picking
-/// it, so its first dab writes none of it (card the-first-stroke-after-
+/// The `count` `textures` on `stroke`'s plan ahead of the piles that read
+/// them ([`KeptPlans::place`]): a brush's paper and tips as the hand rests
+/// from picking it, so its first dab writes none of them (card the-first-stroke-after-
 /// launch-holds-one-screen-61-ms-on-the-surface). Handed to the engine's
 /// thread, waiting for none of it, ahead of the piles handed after it,
 /// which find it placed — the stroke read there too, behind what was handed
 /// before: the clear that put it to rest may be on its way still
 /// ([`gpu_engine_stroke_clear`]).
 ///
-/// A placing that fails tells no one: the first pile that reads the paper
+/// A placing that fails tells no one: the first pile that reads one of them
 /// places it, as it did before any was placed ahead, and is told by
 /// what reads the stroke next if it fails.
 ///
 /// # Safety
-/// `stroke`, `engine` and `paper` are live, the stroke made on `engine` and
-/// let go of after this (`gpu_engine_stroke_free`).
+/// `stroke` and `engine` are live, the stroke made on `engine` and let go of
+/// after this (`gpu_engine_stroke_free`); `textures` holds `count` live
+/// textures.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_stroke_place(stroke: *const Stroke, engine: *const Engine, paper: *const Texture) {
+pub unsafe extern "C" fn gpu_engine_stroke_place(
+    stroke: *const Stroke,
+    engine: *const Engine,
+    textures: *const *const Texture,
+    count: u32,
+) {
     // SAFETY: see the function's contract.
-    let (engine, paper) = unsafe { (&*engine, (*paper).clone()) };
-    let handed = Sent((engine.clone(), stroke, paper));
+    let (engine, textures) = unsafe { (&*engine, held(textures, count)) };
+    let handed = Sent((engine.clone(), stroke, textures));
     engine.posted(move || {
-        let (engine, stroke, paper) = handed.taken();
+        let (engine, stroke, textures) = handed.taken();
         // SAFETY: let go of on this thread, after this (the contract), and
         // changed on it alone.
         let plans = unsafe { &*stroke }.plans();
-        placed_ahead(plans, &engine, paper)()
+        placed_ahead(plans, &engine, textures)()
     });
 }
 
 /// [`gpu_engine_stroke_place`] on the blur brush's plan.
 ///
 /// # Safety
-/// `blurs`, `engine` and `paper` are live, the blurs made on `engine`, and
-/// no rub of them is on its way.
+/// `blurs` and `engine` are live, the blurs made on `engine`, and no rub of
+/// them is on its way; `textures` holds `count` live textures.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_blurs_place(blurs: *const Blurs, engine: *const Engine, paper: *const Texture) {
+pub unsafe extern "C" fn gpu_engine_blurs_place(
+    blurs: *const Blurs,
+    engine: *const Engine,
+    textures: *const *const Texture,
+    count: u32,
+) {
     // SAFETY: see the function's contract.
-    let (plans, engine, paper) = unsafe { ((*blurs).plans(), &*engine, (*paper).clone()) };
-    engine.posted(placed_ahead(plans, engine, paper));
+    let (plans, engine, textures) = unsafe { ((*blurs).plans(), &*engine, held(textures, count)) };
+    engine.posted(placed_ahead(plans, engine, textures));
+}
+
+/// The `count` `textures`, each held on its own past a free of the app's.
+///
+/// # Safety
+/// `textures` holds `count` live textures.
+unsafe fn held(textures: *const *const Texture, count: u32) -> Vec<Texture> {
+    // SAFETY: see the function's contract.
+    let textures = unsafe { std::slice::from_raw_parts(textures, count as usize) };
+    // SAFETY: see the function's contract.
+    textures.iter().map(|&texture| unsafe { &*texture }.clone()).collect()
 }
 
 /// Test seam: whether `paper` is on `stroke`'s plan, asked on the engine's
@@ -361,15 +383,19 @@ pub unsafe extern "C" fn gpu_engine_blurs_holds(blurs: *const Blurs, engine: *co
     engine.on_thread(|| plans.holds(paper))
 }
 
-/// The body that places `paper` on `plans`, for the engine's thread — each
+/// The body that places `textures` on `plans`, for the engine's thread — each
 /// verb hands it there itself (`Engine::posted`), where the device law reads
 /// it (`shared::every_verb`): the plan held by the body till it runs, past
 /// a free of its kernel ([`KeptPlans`]).
-fn placed_ahead(plans: KeptPlans, engine: &Engine, paper: Texture) -> impl FnOnce() -> Option<()> + Send + 'static {
-    let handed = Sent((engine.clone(), plans, paper));
+fn placed_ahead(
+    plans: KeptPlans,
+    engine: &Engine,
+    textures: Vec<Texture>,
+) -> impl FnOnce() -> Option<()> + Send + 'static {
+    let handed = Sent((engine.clone(), plans, textures));
     move || {
-        let (engine, plans, paper) = handed.taken();
-        let _ = plans.place(&engine, &paper);
+        let (engine, plans, textures) = handed.taken();
+        let _ = plans.place(&engine, &textures.iter().collect::<Vec<_>>());
         Some(())
     }
 }

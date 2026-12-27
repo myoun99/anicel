@@ -440,7 +440,7 @@ fn a_stroke_is_put_away_with_no_wait_for_the_engines_turn() {
         let (landed, before) = land(&own, NO_TILE, WHOLE, std::ptr::null(), Some(751));
         assert_eq!(landed, 1, "{}", last_error());
         gpu_engine_stroke_clear(own.stroke, own.engine);
-        gpu_engine_stroke_place(own.stroke, own.engine, paper);
+        gpu_engine_stroke_place(own.stroke, own.engine, &paper.cast_const(), 1);
         assert_eq!(gpu_engine_stroke_bytes(own.stroke), pages, "its pages stay");
         pile(&own, &[square([64, 64, 96, 96], INK)]);
         let (landed, after) = land(&own, NO_TILE, WHOLE, std::ptr::null(), Some(752));

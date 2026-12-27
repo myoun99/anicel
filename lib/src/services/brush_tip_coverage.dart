@@ -52,7 +52,12 @@ Uint8List brushTipCoverageOfRgba(Uint8List rgba) {
 
 /// [coverage] of [size] as a tip mask: fitted to [maxBrushTipMaskSide],
 /// read down through the app's one resampler when the fit shrank it, then
-/// squared and centred.
+/// squared and centred — with those of [brushTipReadDownSides] it is larger
+/// than.
+///
+/// 🚨THOSE ARE READ DOWN FROM THE MASK KEPT, not from [coverage]: the
+/// library keeps the one picture (`BrushTipLibraryService.writeImage`) and a
+/// launch makes the rest of it again, which has to be what the import made.
 ///
 /// The tail every coverage source ends with — the image decoder's inverted
 /// luminance, the cut piece's alpha plane and the Photoshop pattern's
@@ -86,10 +91,35 @@ Future<BrushTipMask> brushTipMaskFromCoverage(
       newHeight: fit.height,
     );
   }
-  return BrushTipMask.square(
+  final mask = BrushTipMask.square(
     id: id,
     pixels: coverage,
     width: fit.width,
     height: fit.height,
   );
+  BrushTipMask? lesser;
+  for (final side in brushTipReadDownSides.reversed) {
+    if (side < mask.size) {
+      lesser = BrushTipMask(
+        id: id,
+        size: side,
+        alpha: await resampleCoverage(
+          mask.alpha,
+          width: mask.size,
+          height: mask.size,
+          newWidth: side,
+          newHeight: side,
+        ),
+        lesser: lesser,
+      );
+    }
+  }
+  return lesser == null
+      ? mask
+      : BrushTipMask(
+          id: id,
+          size: mask.size,
+          alpha: mask.alpha,
+          lesser: lesser,
+        );
 }
