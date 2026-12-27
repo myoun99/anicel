@@ -70,6 +70,32 @@ void main() {
   bool isHoverWash(CustomPainter painter) =>
       '${painter.runtimeType}' == '_TimelineHoverWashPainter';
 
+  testWidgets('🚨built again with its host, the wash is found once', (
+    tester,
+  ) async {
+    final hover = ValueNotifier<TimelineFrameHover?>(
+      const (row: null, frame: 3),
+    );
+    addTearDown(hover.dispose);
+    var found = 0;
+    Future<void> pump() => tester.pumpWidget(
+      TimelineHoverWash(
+        hover: hover,
+        washOf: (_) {
+          found += 1;
+          return null;
+        },
+      ),
+    );
+    await pump();
+    expect(found, greaterThan(0), reason: '⛔전제: asked as it is painted');
+
+    found = 0;
+    await pump();
+
+    expect(found, 1);
+  });
+
   group('over the timeline\'s frames', () {
     late EditorSessionManager session;
     late Layer row;

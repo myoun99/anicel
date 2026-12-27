@@ -1,0 +1,216 @@
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/storyboard_timeline_layout.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
+import 'package:anicel/src/ui/storyboard_layer_policy.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_coordinate_policy.dart'
+    show timelineFrameAt, timelineFrameEdge;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../timeline/timeline_frame_geometry_probe.dart';
+
+/// 🔬a-storyboard-drag-asks-every-cut-at-every-step (2026-12-28): the V row
+/// placed every cut of the film to find the few its window keeps, at every
+/// paint and at every comparison of two painters. It finds them by halving
+/// now, and draws the blocks it drew.
+void main() {
+  const trackId = TrackId('t');
+  final asked = _Asked();
+
+  // Cuts of a frame or two among long ones, with gaps: at a cell under a
+  // pixel a short one is drawn wider than its frames.
+  final entries = [
+    for (final entry in buildStoryboardTimelineLayout(
+      Project(
+        id: const ProjectId('p'),
+        name: 'P',
+        createdAt: DateTime.utc(2026, 12, 28),
+        tracks: [
+          Track(
+            id: trackId,
+            name: 'T',
+            cuts: [
+              for (var i = 0; i < 900; i += 1)
+                Cut(
+                  id: CutId('c$i'),
+                  name: 'c$i',
+                  duration: const [1, 2, 90, 1, 1, 7, 31][i % 7],
+                  leadingGapFrames: const [0, 0, 3, 0, 1][i % 5],
+                  canvasSize: const CanvasSize(width: 8, height: 8),
+                  layers: const [],
+                ),
+            ],
+          ),
+        ],
+      ),
+    ))
+      _CountedEntry(entry, asked),
+  ];
+
+  StoryboardCutBlocksPainter row({
+    required double cell,
+    required double devicePixelRatio,
+    required ValueListenable<int>? bucket,
+  }) => StoryboardCutBlocksPainter(
+    entries: entries,
+    storyboardCellsByCut: storyboardCellsByCut(entries),
+    geometry: testFrameGeometry(
+      frameCellExtent: cell,
+      frameEndIndexExclusive: entries.last.endFrame,
+      viewExtentPx: 300,
+    ),
+    crossAxisExtent: 70,
+    minBlockWidth: 1,
+    selectedRange: null,
+    rowAddress: const TrackRowAddress(trackId),
+    colorScheme: const ColorScheme.dark(),
+    baseTextStyle: const TextStyle(fontSize: 11),
+    showSeconds: false,
+    countingBase: 1,
+    devicePixelRatio: devicePixelRatio,
+    windowBucket: bucket,
+  );
+
+  for (final cell in [1 / 8, 0.4, 1.0, 8.0]) {
+    for (final devicePixelRatio in [1.0, 1.5]) {
+      test('🚨at a cell of $cell and $devicePixelRatio device pixels, every '
+          'window keeps the blocks that reach into it — of the whole row, '
+          'those', () {
+        final whole = row(
+          cell: cell,
+          devicePixelRatio: devicePixelRatio,
+          bucket: null,
+        ).blocks();
+        expect(whole, hasLength(entries.length), reason: '⛔전제');
+        final bucket = ValueNotifier(0);
+        final painter = row(
+          cell: cell,
+          devicePixelRatio: devicePixelRatio,
+          bucket: bucket,
+        );
+
+        var windows = 0;
+        for (
+          var window = painter.visibleFrameWindow();
+          window.startIndex < entries.last.endFrame;
+          window = painter.visibleFrameWindow()
+        ) {
+          expect(
+            [for (final block in painter.blocks()) block.cutId.value],
+            [
+              for (final block in whole)
+                if (block.startFrame < window.endIndexExclusive &&
+                    _reachedBy(block, cell) > window.startIndex)
+                  block.cutId.value,
+            ],
+            reason: '$window',
+          );
+          windows += 1;
+          bucket.value += 1;
+        }
+        expect(windows, greaterThan(cell < 1 ? 1 : 10), reason: '⛔전제');
+      });
+    }
+  }
+
+  test('🚨and only the cuts by the window are placed', () {
+    final bucket = ValueNotifier(20);
+    final painter = row(cell: 8, devicePixelRatio: 1.5, bucket: bucket);
+    final kept = painter.blocks();
+    expect(kept, isNotEmpty, reason: '⛔전제');
+
+    asked.placed.clear();
+    painter.blocks();
+
+    expect(
+      asked.placed.length,
+      greaterThanOrEqualTo(kept.length),
+      reason: '⛔CONTROL: counted at all',
+    );
+    expect(
+      asked.placed.length,
+      lessThanOrEqualTo(kept.length + 4),
+      reason: 'of ${entries.length} cuts',
+    );
+  });
+
+  test('🚨what the blocks are drawn from is read once a painter, however '
+      'often it is compared', () {
+    final a = row(cell: 8, devicePixelRatio: 1, bucket: null);
+    final b = row(cell: 8, devicePixelRatio: 1, bucket: null);
+    a.shouldRepaint(b);
+    asked.names = 0;
+
+    expect(b.shouldRepaint(a), isFalse);
+    expect(a.shouldRepaint(b), isFalse);
+
+    expect(asked.names, 0);
+    row(cell: 8, devicePixelRatio: 1, bucket: null).shouldRepaint(b);
+    expect(asked.names, entries.length, reason: '⛔CONTROL: the new one\'s');
+  });
+}
+
+/// The frame after the one [block], drawn [cell] wide a frame, reaches into.
+int _reachedBy(StoryboardCutBlockVisual block, double cell) =>
+    timelineFrameAt(
+      timelineFrameEdge(block.startFrame, cell) + block.rect.width - 1e-6,
+      cell,
+    ) +
+    1;
+
+final class _Asked {
+  int names = 0;
+  final Set<CutId> placed = {};
+}
+
+/// A cut in its place that says when its end is asked — a block placed —
+/// and hands its cut out as one drawn from.
+class _CountedEntry extends StoryboardTimelineLayoutEntry {
+  _CountedEntry(StoryboardTimelineLayoutEntry of, this._asked)
+    : super(
+        trackId: of.trackId,
+        cutId: of.cutId,
+        trackIndex: of.trackIndex,
+        cutIndex: of.cutIndex,
+        startFrame: of.startFrame,
+        endFrame: of.endFrame,
+        duration: of.duration,
+        cut: _CountedCut(of.cut, _asked),
+      );
+
+  final _Asked _asked;
+
+  @override
+  int get endFrame {
+    _asked.placed.add(cutId);
+    return super.endFrame;
+  }
+}
+
+class _CountedCut extends Cut {
+  _CountedCut(Cut of, this._asked)
+    : super(
+        id: of.id,
+        name: of.name,
+        duration: of.duration,
+        leadingGapFrames: of.leadingGapFrames,
+        canvasSize: of.canvasSize,
+        layers: of.layers,
+      );
+
+  final _Asked _asked;
+
+  @override
+  String get name {
+    _asked.names += 1;
+    return super.name;
+  }
+}

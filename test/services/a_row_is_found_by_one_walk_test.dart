@@ -163,6 +163,69 @@ void main() {
     });
   });
 
+  group('the cuts holding rows', () {
+    test('🚨the rows of one ask are found by one walk, and asked again the '
+        'project is walked no more', () {
+      final reads = _Reads();
+      final project = _project([
+        for (var i = 0; i < 600; i += 1)
+          _CountedCut('c$i', ['c$i-a', 'c$i-b'], reads),
+      ]);
+      reads.count = 0;
+      Set<CutId> holding(List<String> rows) =>
+          cutsHoldingAnyOf(project, [for (final row in rows) LayerId(row)]);
+
+      expect(holding(['c599-a', 'c3-b']), {
+        const CutId('c599'),
+        const CutId('c3'),
+      });
+      final walked = reads.count;
+      expect(walked, 600, reason: 'one walk for the two');
+
+      expect(holding(['c3-b']), {const CutId('c3')});
+      expect(holding(['c599-a', 'c3-b']), hasLength(2));
+      expect(reads.count, walked, reason: 'what was looked for is kept');
+
+      expect(holding(['c3-b', 'c4-a']), {const CutId('c3'), const CutId('c4')});
+      expect(reads.count, 2 * walked, reason: 'a row not looked for yet');
+    });
+
+    test('every cut that holds one, none for a row no cut holds — and that '
+        'is kept as well', () {
+      final reads = _Reads();
+      final project = _project([
+        _CountedCut('a', ['shared', 'a-own'], reads),
+        _CountedCut('b', ['shared'], reads),
+        _CountedCut('c', ['c-own'], reads),
+      ]);
+
+      expect(cutsHoldingAnyOf(project, const [LayerId('shared')]), {
+        const CutId('a'),
+        const CutId('b'),
+      });
+      reads.count = 0;
+      expect(cutsHoldingAnyOf(project, const [LayerId('gone')]), isEmpty);
+      expect(cutsHoldingAnyOf(project, const [LayerId('gone')]), isEmpty);
+      expect(reads.count, 3);
+      expect(cutsHoldingAnyOf(project, const []), isEmpty);
+    });
+
+    test('a project made anew is walked anew', () {
+      const row = [LayerId('row')];
+      final first = _project([
+        _cut('a', ['row']),
+      ]);
+      expect(cutsHoldingAnyOf(first, row), {const CutId('a')});
+
+      final again = _project([
+        _cut('b', ['row']),
+      ]);
+
+      expect(cutsHoldingAnyOf(again, row), {const CutId('b')});
+      expect(cutsHoldingAnyOf(first, row), {const CutId('a')});
+    });
+  });
+
   test('🚨asked again — whichever cut is stood in — a project is walked no '
       'more', () {
     final reads = _Reads();

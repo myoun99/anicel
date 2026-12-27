@@ -1,3 +1,5 @@
+import 'dart:collection' show SplayTreeMap;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -158,6 +160,24 @@ void main() {
     });
   });
 
+  test('🚨whether a cut holds a conte is read off its rows once, and anew '
+      'for the cut an edit makes', () {
+    final conte = _CountedRow({
+      0: const TimelineExposure.drawing(FrameId('1'), length: 12),
+    });
+    final cut = cutOf('counted', [conte]);
+
+    expect(cutHoldsConte(cut), isTrue);
+    final read = conte.reads;
+    expect(read, greaterThan(0), reason: '⛔CONTROL: the row was asked');
+    expect(cutHoldsConte(cut), isTrue);
+    expect(conte.reads, read);
+
+    expect(cutHoldsConte(cut.copyWith(layers: [_CountedRow({})])), isFalse);
+    expect(cutHoldsConte(cutOf('bare', const [])), isFalse);
+    expect(cutHoldsConte(cut), isTrue, reason: 'the cut it was');
+  });
+
   group('the seats of a group', () {
     test('top row first: the rows above from the farthest, the base, the '
         'rows below from the nearest', () {
@@ -304,4 +324,24 @@ void main() {
       expect(conteHeadRowAt(cuts, 2), isNull);
     });
   });
+}
+
+/// A conte row that counts each read of its blocks.
+class _CountedRow extends Layer {
+  _CountedRow(Map<int, TimelineExposure> timeline)
+    : super(
+        id: const LayerId('conte'),
+        name: 'conte',
+        kind: LayerKind.storyboard,
+        frames: const [],
+        timeline: timeline,
+      );
+
+  int reads = 0;
+
+  @override
+  SplayTreeMap<int, TimelineExposure> get timeline {
+    reads += 1;
+    return super.timeline;
+  }
 }

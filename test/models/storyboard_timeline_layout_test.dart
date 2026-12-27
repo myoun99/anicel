@@ -145,6 +145,33 @@ void main() {
     expect(layout.map((entry) => entry.duration), [0, 12]);
   });
 
+  test('🚨a project is laid once, and no asker can change what the others '
+      'are handed; one made anew is laid anew', () {
+    final project = _project([
+      Track(
+        id: const TrackId('track-a'),
+        name: 'Track A',
+        cuts: [_cut('cut-a', duration: 24), _cut('cut-b', duration: 12)],
+      ),
+    ]);
+
+    final layout = buildStoryboardTimelineLayout(project);
+
+    expect(buildStoryboardTimelineLayout(project), same(layout));
+    expect(layout.removeLast, throwsUnsupportedError);
+
+    final [track] = project.tracks;
+    final after = project.copyWith(
+      tracks: [
+        track.copyWith(
+          cuts: [track.cuts.first.copyWith(duration: 30), track.cuts.last],
+        ),
+      ],
+    );
+    expect(buildStoryboardTimelineLayout(after).last.startFrame, 30);
+    expect(buildStoryboardTimelineLayout(project).last.startFrame, 24);
+  });
+
   test('building layout does not mutate project', () {
     final project = _project([
       Track(
