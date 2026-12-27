@@ -49,10 +49,12 @@ void main() {
     addTearDown(() => debugWorkersRunHere = corpus);
     final here = DialogueReader.debugDraftedHere;
     final letGoes = DialogueReader.debugLetGoes;
+    final released = DialogueReader.debugReleasedHere;
 
     await DialogueReader.draftAhead(['赤い車', '', '青い空', '赤い車']);
 
     expect(DialogueReader.debugLetGoes, letGoes + 1, reason: 'none holds it');
+    expect(DialogueReader.debugReleasedHere, released);
     expect(DialogueReader.kanaDraftOf('赤い車'), 'あかいくるま');
     expect(DialogueReader.kanaDraftOf('青い空'), 'あおいそら');
     expect(DialogueReader.debugDraftedHere, here);
@@ -72,6 +74,7 @@ void main() {
     addTearDown(() => debugWorkersRunHere = corpus);
     final here = DialogueReader.debugDraftedHere;
     final letGoes = DialogueReader.debugLetGoes;
+    final released = DialogueReader.debugReleasedHere;
 
     DialogueReader.hold();
     await DialogueReader.makeReady();
@@ -79,6 +82,8 @@ void main() {
     expect(DialogueReader.debugLetGoes, letGoes, reason: 'held');
     DialogueReader.letGo();
     expect(DialogueReader.debugLetGoes, letGoes + 1);
+    // 0.49 s of the user's app, given back where its screen is built.
+    expect(DialogueReader.debugReleasedHere, released);
   });
 
   testWidgets('a surface holds it while it shows', (tester) async {

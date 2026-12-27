@@ -65,6 +65,11 @@ abstract final class DialogueReader {
   @visibleForTesting
   static int debugDraftedHere = 0;
 
+  /// How often this isolate gave the dictionary back itself — never where a
+  /// worker did.
+  @visibleForTesting
+  static int debugReleasedHere = 0;
+
   /// [line]'s draft in kana: each word with kanji in its reading, every
   /// other word as written.
   static String kanaDraftOf(String line) {
@@ -142,7 +147,7 @@ abstract final class DialogueReader {
     }
     _unpacked = false;
     debugLetGoes += 1;
-    unawaited(onAWorker(releaseDialogueReader));
+    unawaited(onAWorker(_release));
   }
 }
 
@@ -155,6 +160,11 @@ String _drafted(String line) {
 /// crosses is [lines] alone ([onAWorkerReporting] has why).
 List<String> Function() _draftsJob(List<String> lines) =>
     () => lines.map(_drafted).toList();
+
+void _release() {
+  DialogueReader.debugReleasedHere += 1;
+  releaseDialogueReader();
+}
 
 /// Reads a word, which is what unpacks the dictionary.
 void _unpack() => _drafted('読');
