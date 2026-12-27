@@ -2184,19 +2184,23 @@ class _RenderFrameScreen extends RenderBox
       markNeedsPaint();
       _tellTheOverlays();
     },
-    putUp: ({required behind}) {
-      if (_theHoleShowsIt()) {
-        if (behind) {
-          _drawAgain();
-        }
-      } else {
-        behind ? markNeedsPaint() : _showWhatIsUp();
-      }
-      _tellTheOverlays();
-    },
+    putUp: _isUp,
     sideStep: _windowed || _floorsOwn ? _windowSideStep : null,
     replaced: (outgrown) => _seen.standOn(outgrown),
   );
+
+  /// A frame of this box's is up, another asked for meanwhile where [behind]
+  /// ([ScreenTexture.putUp]).
+  void _isUp({required bool behind}) {
+    if (_theHoleShowsIt()) {
+      if (behind) {
+        _drawAgain();
+      }
+    } else {
+      behind ? markNeedsPaint() : _showWhatIsUp();
+    }
+    _tellTheOverlays();
+  }
 
   /// Which texture this box's picture is seen through: its own, or the
   /// picture it stands on till its own is up.
@@ -2737,9 +2741,9 @@ class _RenderFrameScreen extends RenderBox
         _restsFor = _drawnFor(corner);
         if (!_drawnBeneath()) {
           markNeedsPaint();
-        } else if (!texture.comesUp && !_theHoleShowsIt()) {
-          // Up as it was drawn, which tells nobody ([ScreenTexture.putUp]).
-          _showWhatIsUp();
+        } else if (!texture.comesUp) {
+          // As it was drawn, which tells nobody.
+          _isUp(behind: false);
         }
       }
     }

@@ -1283,7 +1283,7 @@ void main() {
         tester,
       ) async {
         var shown = false;
-        aGpu(readByFlutter: () => shown);
+        final (gates: _, :hold) = aGpu(readByFlutter: () => shown);
         final (clock: _, :together, stroke: _, float: _, :seenThrough) =
             await aCanvas(tester, home: CanvasViewport());
         Future<void> goesBy(int ms) =>
@@ -1319,6 +1319,19 @@ void main() {
         shown = true;
         await goesBy(21);
         expect(seen, hasLength(2));
+
+        // The frame that lays the hole, once it is up and not before.
+        await tester.pump();
+        await stands(4);
+        hold();
+        await goesBy(21);
+        expect(seen, hasLength(3));
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        hold(on: false);
+        await tester.idle();
+        expect(tester.binding.hasScheduledFrame, isTrue);
+        await tester.pump();
+        expect(together.seenBeneath, isTrue);
 
         // ⛔But none of those a key held down steps through (33 ms each).
         seen.clear();
