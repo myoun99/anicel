@@ -1123,6 +1123,73 @@ void main() {
     );
   });
 
+  testWidgets('🚨a row draws itself where the frame up lacks it, and nowhere '
+      'else: a step past the screen\'s room brings in a strip, and the rest '
+      'is up (card eight-px-scroll-sits-on-the-line) — in a scroll of '
+      '${slivers ? 'slivers' : 'one child'}', (tester) async {
+    // 🔬12-27: a wheel over 24 rows at 8 px a frame, the GPU past its bound
+    // — every row drew every span in the view again for the strip a step
+    // brought in, over half of the frame's build.
+    aSmallView(tester);
+    var holding = false;
+    final gates = <Completer<GpuWaited?>>[];
+    debugOpenEngineScreen = (_, width, height) async {
+      surface = shownSurfaceOf(width, height);
+      surfaces.add(surface);
+      return ScreenTexture.debugOnSurface(
+        surface,
+        done: () {
+          if (!holding) {
+            return Future.value();
+          }
+          gates.add(Completer<GpuWaited?>());
+          return gates.last.future;
+        },
+      );
+    };
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    // Five spans of 60.2 from 10 on, under a viewport 100 across: the
+    // third starts at 130.4, eight tenths into a pixel of the view's.
+    final row = _Row(() => tile, parts: 5);
+    await tester.pumpWidget(
+      aGrid(row, scroll: scroll, long: 301, slivers: slivers),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(upIn(tester, row), isTrue, reason: '⛔premise: all of it up');
+    final laid = tester.layers.whereType<TextureLayer>().single.rect;
+    expect(laid.right, 178, reason: '⛔premise: ends in the third span');
+    holding = true;
+    row.answers.clear();
+
+    scroll.jumpTo(120);
+    await tester.pump();
+    expect(gates, hasLength(1), reason: '⛔premise: laid again, on the GPU');
+    expect(
+      row.answers,
+      [true, true, false, false, true],
+      reason: '120 to 220 shows: the second span is on the frame up, the '
+          'third in part, the fourth not, and the others are not seen',
+    );
+    final only = TimelineGridScreenHost.debugShownOnly(
+      tester.layers.whereType<TextureLayer>().single,
+    );
+    expect(only, isNotNull, reason: 'cut out under the span it draws');
+    expect(only!.contains(const Offset(125, 25)), isTrue, reason: 'up');
+    expect(only.contains(const Offset(150, 25)), isFalse, reason: 'drawn');
+    expect(
+      [for (final x in [130.45, 130.55]) only.contains(Offset(x, 25))],
+      [true, false],
+      reason: 'cut on the pixel the row cuts itself on',
+    );
+
+    gates.last.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(upIn(tester, row), isTrue, reason: 'the frame up holds it now');
+  });
+
   testWidgets('🚨a row a scroll back brings in, held by the frame up as the '
       'scroll came, draws itself in that frame once a frame laid further on '
       'goes up before it (card a-fast-vertical-timeline-scroll-paints-row-'
@@ -2910,6 +2977,7 @@ class _Row extends CustomPainter {
   _Row(
     this._tile, {
     this.times = 1,
+    this.parts = 1,
     this.drawsItself = false,
     ValueNotifier<int>? changed,
   }) : _changes = changed ?? _changed,
@@ -2917,6 +2985,10 @@ class _Row extends CustomPainter {
 
   final TimelineGridTilePicture Function() _tile;
   final int times;
+
+  /// Over how many stretches of it, side by side, it lays its tile — as a
+  /// row of the timeline lays its spans.
+  final int parts;
   static final ValueNotifier<int> _changed = ValueNotifier(0);
 
   /// What paints it again: every row's, or one of its own.
@@ -2958,11 +3030,17 @@ class _Row extends CustomPainter {
     final laying = TimelineGridScreenSlot.laying;
     laidLast = laying != null;
     if (_from case final from?) {
-      for (var laid = 0; laid < times; laid += 1) {
+      final wide = (size.width - inset) / parts;
+      for (var laid = 0; laid < times * parts; laid += 1) {
         if (laying?.lay((
               picture: _tile(),
               from: from,
-              onto: Rect.fromLTRB(inset, 0, size.width, size.height),
+              onto: Rect.fromLTWH(
+                inset + wide * (laid % parts),
+                0,
+                wide,
+                size.height,
+              ),
             ))
             case final up?) {
           answers.add(up);
