@@ -286,7 +286,7 @@ void main() {
       expect(source.keptBytesHeldOn, 0);
       await source.drainTiering();
 
-      expect(await filesInTheRoom(), room - parks, reason: 'its park gone with it');
+      expect(await filesInTheRoom(), room - parks, reason: 'its park too');
       expect(own.tiles, hasLength(2), reason: 'alive till here');
     });
 
@@ -537,6 +537,19 @@ void main() {
       expect(File(park.filePath).existsSync(), isTrue);
       expect(source.coldBakedBytes, park.length);
       readsWhole(pasted);
+    });
+
+    test('🚨opened again at once, a project of the very same cel keeps its '
+        'own file while the closed one\'s goes', () async {
+      final closed = source.bakedSnapshotForSave().cold[f]!;
+
+      source.dispose();
+      parkCold(other, {f: cel(4, 5)});
+      await ScratchFile.lettingGo;
+
+      expect(File(closed.filePath).existsSync(), isFalse);
+      expect(other.isCelCold(f), isTrue, reason: '⛔premise: read below');
+      readsWhole(other.bakedSurfaceOrNone(f)!);
     });
 
     // 🚨Card a-closed-projects-parked-cels-stay-on-the-disk-till-the-app-ends

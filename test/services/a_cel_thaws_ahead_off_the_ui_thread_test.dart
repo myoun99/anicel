@@ -127,6 +127,29 @@ void main() {
     expect(store.isCelFileBacked(k), isTrue);
   });
 
+  // A close lets each park's file go (2026-12-27): a worker may be reading
+  // one, or about to.
+  for (final alreadyReading in [false, true]) {
+    final when = alreadyReading ? 'while a worker is at it' : 'before one is';
+    test('🚨its project closed $when, '
+        'the thaw ends with nothing kept and nothing told', () async {
+      final store = BrushFrameStore();
+      final k = key('a');
+      parkCold(store, {k: inkSurface()});
+
+      final thaw = store.thawAhead(k, canvasSize: canvasSize);
+      if (alreadyReading) {
+        await pumpEventQueue();
+      }
+      store.dispose();
+      await thaw;
+
+      expect(store.hotBakedSurfaceOrNull(k), isNull);
+      expect(store.isCelParked(k), isFalse);
+      expect(store.celsRefusedThisMoment, isEmpty);
+    });
+  }
+
   test('asked again while it runs, the same thaw — the cel is thawed '
       'once', () async {
     final store = BrushFrameStore();
