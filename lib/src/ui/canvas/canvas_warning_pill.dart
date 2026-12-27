@@ -9,6 +9,12 @@ import 'canvas_capsule.dart';
 /// that says the rest: the pictures that would not read
 /// (`UnreadPicturesPill`), a frame the graphics device refused
 /// (`RefusedFrameWarning`).
+///
+/// Where the panels on either side leave less than it is long, its words say
+/// as much as fits and its button stands whole — the rest is in the button's
+/// tooltip, and in the window. ↩️The words stood at their own length: held
+/// between the panels (`CanvasSideRails`, 2026-12-26), they ran past the
+/// pill's end.
 class CanvasWarningPill extends StatelessWidget {
   const CanvasWarningPill({
     super.key,
@@ -36,14 +42,18 @@ class CanvasWarningPill extends StatelessWidget {
           icon: const Icon(Icons.error_outline),
           onPressed: onOpen,
         ),
-        ControlPressClaim(
-          onPressed: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: Text(
-              words,
-              key: ValueKey<String>('$name-words'),
-              style: const TextStyle(fontSize: 12),
+        Flexible(
+          child: ControlPressClaim(
+            onPressed: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Text(
+                words,
+                key: ValueKey<String>('$name-words'),
+                style: const TextStyle(fontSize: 12),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
         ),

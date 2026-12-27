@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/canvas_floor_insets.dart';
+import 'package:anicel/src/ui/canvas/canvas_warning_pill.dart';
 
 /// What holds the middle of an edge of the floor — the view pill at the top,
 /// the scrollbar across and the warning at the bottom — beside the columns
@@ -28,12 +30,14 @@ void main() {
   const low = (top: 300.0, bottom: 420.0);
   const between = (top: 100.0, bottom: 300.0);
 
-  BrushCanvasPanel panelOf() => BrushCanvasPanel(
+  BrushCanvasPanel panelOf({
+    Widget warns = const SizedBox(key: warning, width: 120, height: 28),
+  }) => BrushCanvasPanel(
     coordinator: null,
     availableFrameKeys: const [],
     cacheInvalidationSink: BrushEditCacheInvalidationSink(),
     canvasSize: const CanvasSize(width: 300, height: 300),
-    warning: const SizedBox(key: warning, width: 120, height: 28),
+    warning: warns,
     contentOverride: (context, viewport) => const SizedBox.expand(),
   );
 
@@ -206,6 +210,61 @@ void main() {
     expect(at(pill).right, 460 - margin);
     for (final key in const [fit, gear]) {
       expect(at(pill).contains(at(key).center), isTrue, reason: '$key');
+    }
+  });
+
+  // 🐛2026-12-27: a box of no words stood for the warning above, and the pill
+  // that says it ran 56px past what the panels left at 800 across
+  // (「아직 저장한 적 없음」, `a_lost_screen_stops_the_autosave_clock_test`).
+  testWidgets('a warning says its words whole where there is room, and as '
+      'much of them as fits where there is not — its button always there', (
+    tester,
+  ) async {
+    const words = ValueKey<String>('probe-warning-words');
+    const button = ValueKey<String>('probe-warning-list');
+    var opened = 0;
+    final panel = panelOf(
+      warns: CanvasWarningPill(
+        name: 'probe-warning',
+        words: 'まだ一度も保存していません',
+        onOpen: () => opened += 1,
+      ),
+    );
+    // One line, and an end that says it goes on.
+    bool cut() => tester
+        .renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.byKey(words),
+            matching: find.byType(RichText),
+          ),
+        )
+        .didExceedMaxLines;
+
+    for (final (room, fits) in const [
+      (500.0, true),
+      (120.0, false),
+      (48.0, false),
+    ]) {
+      final at = await mount(
+        tester,
+        cover: EdgeInsets.only(left: 400, right: floor.width - 400 - room),
+        left: whole,
+        right: whole,
+        panel: panel,
+      );
+      expect(tester.takeException(), isNull, reason: 'at $room');
+      expect(at(warning).left, greaterThanOrEqualTo(400 + margin));
+      expect(at(warning).right, lessThanOrEqualTo(400 + room - margin));
+      expect(cut(), !fits, reason: 'at $room');
+      expect(
+        at(warning).contains(at(button).topLeft) &&
+            at(warning).contains(at(button).bottomRight),
+        isTrue,
+        reason: 'at $room: ${at(button)} in ${at(warning)}',
+      );
+      opened = 0;
+      await tester.tap(find.byKey(button));
+      expect(opened, 1, reason: 'at $room');
     }
   });
 
