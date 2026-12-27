@@ -27,7 +27,7 @@ void main() {
 
   // Cuts of a frame or two among long ones, with gaps: at a cell under a
   // pixel a short one is drawn wider than its frames.
-  final entries = [
+  List<StoryboardTimelineLayoutEntry> film({int from = 0}) => [
     for (final entry in buildStoryboardTimelineLayout(
       Project(
         id: const ProjectId('p'),
@@ -43,7 +43,9 @@ void main() {
                   id: CutId('c$i'),
                   name: 'c$i',
                   duration: const [1, 2, 90, 1, 1, 7, 31][i % 7],
-                  leadingGapFrames: const [0, 0, 3, 0, 1][i % 5],
+                  leadingGapFrames: i == 0
+                      ? from
+                      : const [0, 0, 3, 0, 1][i % 5],
                   canvasSize: const CanvasSize(width: 8, height: 8),
                   layers: const [],
                 ),
@@ -55,16 +57,19 @@ void main() {
       _CountedEntry(entry, asked),
   ];
 
+  final entries = film();
+
   StoryboardCutBlocksPainter row({
+    List<StoryboardTimelineLayoutEntry>? of,
     required double cell,
     required double devicePixelRatio,
     required ValueListenable<int>? bucket,
   }) => StoryboardCutBlocksPainter(
-    entries: entries,
-    storyboardCellsByCut: storyboardCellsByCut(entries),
+    entries: of ?? entries,
+    storyboardCellsByCut: storyboardCellsByCut(of ?? entries),
     geometry: testFrameGeometry(
       frameCellExtent: cell,
-      frameEndIndexExclusive: entries.last.endFrame,
+      frameEndIndexExclusive: (of ?? entries).last.endFrame,
       viewExtentPx: 300,
     ),
     crossAxisExtent: 70,
@@ -84,39 +89,46 @@ void main() {
       test('🚨at a cell of $cell and $devicePixelRatio device pixels, every '
           'window keeps the blocks that reach into it — of the whole row, '
           'those', () {
-        final whole = row(
-          cell: cell,
-          devicePixelRatio: devicePixelRatio,
-          bucket: null,
-        ).blocks();
-        expect(whole, hasLength(entries.length), reason: '⛔전제');
-        final bucket = ValueNotifier(0);
-        final painter = row(
-          cell: cell,
-          devicePixelRatio: devicePixelRatio,
-          bucket: bucket,
-        );
-
+        // Begun a frame later each time, so a window's first frame falls on
+        // every place about a cut's edge — where the grid's rounding shows.
         var windows = 0;
-        for (
-          var window = painter.visibleFrameWindow();
-          window.startIndex < entries.last.endFrame;
-          window = painter.visibleFrameWindow()
-        ) {
-          expect(
-            [for (final block in painter.blocks()) block.cutId.value],
-            [
-              for (final block in whole)
-                if (block.startFrame < window.endIndexExclusive &&
-                    _reachedBy(block, cell) > window.startIndex)
-                  block.cutId.value,
-            ],
-            reason: '$window',
+        for (var from = 0; from < 24; from += 1) {
+          final cuts = film(from: from);
+          final whole = row(
+            of: cuts,
+            cell: cell,
+            devicePixelRatio: devicePixelRatio,
+            bucket: null,
+          ).blocks();
+          expect(whole, hasLength(cuts.length), reason: '⛔전제');
+          final bucket = ValueNotifier(0);
+          final painter = row(
+            of: cuts,
+            cell: cell,
+            devicePixelRatio: devicePixelRatio,
+            bucket: bucket,
           );
-          windows += 1;
-          bucket.value += 1;
+
+          for (
+            var window = painter.visibleFrameWindow();
+            window.startIndex < cuts.last.endFrame;
+            window = painter.visibleFrameWindow()
+          ) {
+            expect(
+              [for (final block in painter.blocks()) block.cutId.value],
+              [
+                for (final block in whole)
+                  if (block.startFrame < window.endIndexExclusive &&
+                      _reachedBy(block, cell) > window.startIndex)
+                    block.cutId.value,
+              ],
+              reason: 'from $from, $window',
+            );
+            windows += 1;
+            bucket.value += 1;
+          }
         }
-        expect(windows, greaterThan(cell < 1 ? 1 : 10), reason: '⛔전제');
+        expect(windows, greaterThan(100), reason: '⛔전제');
       });
     }
   }
