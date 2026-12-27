@@ -613,7 +613,7 @@ class AudioDeviceTransport {
     final clock = device.readClock();
     // Streaming windows advance from here (AUDIO-PRO R6): this poll runs
     // every displayed frame, and the window's own rule decides.
-    _window.followPlayback(
+    final moved = _window.followPlayback(
       positionSamples: clock.stairSamples,
       deviceRate: _deviceRate,
       conformStore: conformStore,
@@ -624,6 +624,9 @@ class AudioDeviceTransport {
             : null;
       },
     );
+    if (moved case OutputArmed(:final cannotPlay)) {
+      _without.value = PlaysWithout(sounds: cannotPlay);
+    }
     _measureTheTake(device, clock);
     // 🚨THE PICTURE READS THE LINE, NOT THE STAIR (유저 2026-10-08:
     // 「늦게바뀌는건 좀 많이 신경쓰이는데. 근본/구조적으로 어떻게 안되나」).

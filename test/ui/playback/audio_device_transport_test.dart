@@ -5,6 +5,7 @@
 library;
 
 import 'dart:developer' show Timeline;
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -28,6 +29,9 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/native/qa_audio_device.dart';
 import 'package:anicel/src/services/audio/audio_conform_pipeline.dart';
+import 'package:anicel/src/services/audio/conform_pcm_codec.dart';
+import 'package:anicel/src/services/audio/conform_pcm_stream.dart';
+import 'package:anicel/src/services/media/media_byte_source.dart';
 import 'package:anicel/src/ui/audio/audio_conform_store.dart';
 import 'package:anicel/src/ui/audio/sound_cannot_play.dart';
 import 'package:anicel/src/ui/playback/audio_device_transport.dart';
@@ -35,6 +39,7 @@ import 'package:anicel/src/ui/playback/audio_recorder.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
 
 import '../../helpers/device_paced.dart';
+import '../../helpers/project_scratch_folder.dart';
 
 // The transport driven for real: the engine's null backend runs the actual
 // callback on an actual thread, so arming, the clock, the wait for the
@@ -223,6 +228,60 @@ void main() {
     expect(transport.soundIsComing, isFalse);
     expect(controller.isWaiting, isFalse);
     expect(transport.cannotPlay, {'tone.wav': SoundCannotPlay.format});
+    controller.stop();
+    transport.dispose();
+    store.dispose();
+  });
+
+  // 관제 2026-12-27 (card a-carried-sounds-conform-is-read-where-it-lay-
+  // before-a-save-packed-the-file): silence nobody is told of.
+  test('🚨a run whose long sound did not read plays without it and says so — '
+      'and no more once a look of the run has put it', () async {
+    openNullDevice();
+    final directory = Directory.systemTemp.createTempSync('transport-unread');
+    addTearDown(() => deleteAfterSessionEnds(directory));
+    const frames = 48000 * (conformStreamingThresholdSeconds + 1);
+    final whole = encodeConform(
+      samples: Float32List(frames)..fillRange(0, frames, 0.05),
+      channels: 1,
+      sampleRate: 48000,
+    );
+    final conform = File('${directory.path}/tone.conform')
+      ..writeAsBytesSync(whole);
+    final store = AudioConformStore(
+      resolveConformPath: (_) => conform.path,
+      runner: (request) async => ConformResult(
+        outcome: ConformOutcome.built,
+        conformBytes: mediaAppFileSource(conform.path),
+        channels: 1,
+        sampleRate: 48000,
+        frames: frames,
+      ),
+      log: (_) {},
+    );
+    store.resultFor('tone.wav');
+    await pumpEventQueue();
+    expect(store.streamReaderFor('tone.wav'), isNotNull, reason: '⛔premise');
+    conform.writeAsBytesSync(whole.sublist(0, 9000));
+    final transport = buildTransport(store);
+    waitForTheSound(transport);
+    Future<void> settle(bool Function() settled) async {
+      for (var look = 0; look < 500 && !settled(); look += 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        transport.clockStatus();
+      }
+    }
+
+    controller.loopMode = PlaybackLoopMode.loop;
+    controller.play(scope: PlaybackScope.activeCut);
+    await settle(() => transport.carryingPlayback);
+    expect(transport.carryingPlayback, isTrue, reason: '⛔premise');
+    expect(transport.cannotPlay, {'tone.wav': SoundCannotPlay.notReadYet});
+
+    conform.writeAsBytesSync(whole);
+    transport.refreshSchedule();
+    await settle(() => transport.cannotPlay.isEmpty);
+    expect(transport.cannotPlay, isEmpty);
     controller.stop();
     transport.dispose();
     store.dispose();

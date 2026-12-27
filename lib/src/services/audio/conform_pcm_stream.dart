@@ -330,6 +330,11 @@ class ConformPcmStreamReader {
   /// (a file replaced mid-run, a drive gone: silence for this window, and
   /// the next refresh tries again). [place] is not asked for an empty
   /// window.
+  ///
+  /// ⚠️It throws nothing, so its askers tell by the length ([windowAt]) —
+  /// and say it: a run by the sounds it plays without
+  /// (`AudioStreamingWindow.upload`), an export by what it left out
+  /// (`writeExportAudioMixWav`).
   ({int start, Int16List samples}) _int16Into(
     int startSample,
     int sampleCount,

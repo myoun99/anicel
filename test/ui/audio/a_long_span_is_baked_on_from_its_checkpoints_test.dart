@@ -302,6 +302,7 @@ void main() {
         sampleRate: sampleRate,
         resolveSource: exportSourcesOf(store),
         resolveStreamReader: exportStreamsOf(store),
+        onLeftOut: (path) => fail('$path was read whole'),
         outputPath: streamedPath,
         device: () => null,
       ),

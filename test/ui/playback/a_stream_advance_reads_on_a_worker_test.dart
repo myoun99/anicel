@@ -18,6 +18,7 @@ import 'package:anicel/src/services/audio/filtered_stream.dart'
     show StreamWindowRead;
 import 'package:anicel/src/services/media/media_byte_source.dart';
 import 'package:anicel/src/ui/audio/audio_conform_store.dart';
+import 'package:anicel/src/ui/audio/sound_cannot_play.dart';
 import 'package:anicel/src/ui/playback/audio_playback_schedule.dart';
 import 'package:anicel/src/ui/playback/audio_windowed_upload.dart';
 
@@ -344,9 +345,9 @@ void main() {
     /// The device at [at], and the tick that follows it there — counted
     /// where it goes on to upload: a tick asks who carries the window only
     /// then.
-    void tickAt(int at) {
+    OutputArm? tickAt(int at) {
       device.seek(at);
-      window.followPlayback(
+      return window.followPlayback(
         positionSamples: at,
         deviceRate: sampleRate,
         conformStore: store,
@@ -419,6 +420,50 @@ void main() {
       expect(window.centerSample, 0, reason: 'put by a tick, not the landing');
       tickAt(5010);
       expect(window.centerSample, 5000);
+    });
+
+    test('🚨an arm whose window did not land whole says the sound it plays '
+        'without — till an advance reads it', () async {
+      expect(uploadAt(0), isA<OutputComing>());
+      readings.single.complete(null);
+      await pumpEventQueue();
+      expect(
+        (uploadAt(0) as OutputArmed).cannotPlay,
+        {'a': SoundCannotPlay.notReadYet},
+        reason: '↩️silence, and not a word of it',
+      );
+
+      expect(tickAt(10), isNull, reason: 'nothing to move');
+      expect(tickAt(5000), isA<OutputComing>());
+      await land(1);
+      expect((tickAt(5010)! as OutputArmed).cannotPlay, isEmpty);
+    });
+
+    test('🚨armed again where its window did not land whole, it is read '
+        'again — and an edit is heard meanwhile, however often it does not '
+        'read', () async {
+      expect(uploadAt(0), isA<OutputComing>());
+      readings.single.complete(null);
+      await pumpEventQueue();
+      expect(uploadAt(0), isA<OutputArmed>());
+      expect(asked, hasLength(1));
+
+      for (final again in [1, 2]) {
+        expect(
+          (uploadAt(0) as OutputArmed).cannotPlay,
+          {'a': SoundCannotPlay.notReadYet},
+        );
+        expect(asked, hasLength(1 + again), reason: '↩️never read again');
+        readings[again].complete(null);
+        await pumpEventQueue();
+        expect(tickAt(10), isNull, reason: 'the same silence, put already');
+      }
+
+      expect(uploadAt(0), isA<OutputArmed>());
+      await land(3);
+      expect((tickAt(20)! as OutputArmed).cannotPlay, isEmpty);
+      expect(uploadAt(0), isA<OutputArmed>());
+      expect(asked, hasLength(4), reason: 'whole, it is read no more');
     });
 
     test('🚨the player stopped meanwhile: it moves nothing', () async {

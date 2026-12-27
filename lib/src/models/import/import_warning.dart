@@ -64,6 +64,14 @@ class ImportWarning {
     {'place': place},
   );
 
+  /// The sound shown as [name], which an export went out without — wholly,
+  /// or where its file did not read: silence, which nothing else says.
+  factory ImportWarning.soundLeftOutUnread(String name) => ImportWarning(
+    'soundLeftOutUnread',
+    '{name}: left out — the sound did not read',
+    {'name': name},
+  );
+
   /// What a table answers, without its `importWarning.` prefix.
   final String key;
 

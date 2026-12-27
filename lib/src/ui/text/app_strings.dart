@@ -7180,6 +7180,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}: 絵を読めませんでした — {detail}',
     'importWarning.fileUnreadable': '{file}: ファイルを読めませんでした — {detail}',
     'importWarning.celLeftOutUnread': '{place}: 読めなかったため除きました',
+    'importWarning.soundLeftOutUnread': '{name}: 音声を読めなかったため除きました',
     'importWarning.frameLeftOutRefused': '{place}: グラフィックカードが描けなかったため除きました',
     'importWarning.psdBitDepth': '{depth}ビットのドキュメントを8ビットに落としました。',
     'importWarning.psdVectorMask': '{name}: ベクターマスクを無視しました。',
@@ -10215,6 +10216,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}: 그림을 읽지 못했습니다 — {detail}',
     'importWarning.fileUnreadable': '{file}: 파일을 읽지 못했습니다 — {detail}',
     'importWarning.celLeftOutUnread': '{place}: 읽지 못해 뺐습니다',
+    'importWarning.soundLeftOutUnread': '{name}: 소리를 읽지 못해 뺐습니다',
     'importWarning.frameLeftOutRefused': '{place}: 그래픽 장치가 그리지 못해 뺐습니다',
     'importWarning.psdBitDepth': '{depth}비트 문서를 8비트로 낮췄습니다.',
     'importWarning.psdVectorMask': '{name}: 벡터 마스크를 무시했습니다.',
@@ -13399,6 +13401,8 @@ enum AppStrings {
         '{file} : impossible de lire le fichier — {detail}',
     'importWarning.celLeftOutUnread':
         '{place} : laissé de côté — le dessin ne se lisait pas',
+    'importWarning.soundLeftOutUnread':
+        '{name} : laissé de côté — le son ne se lisait pas',
     'importWarning.frameLeftOutRefused':
         '{place} : laissé de côté — la carte graphique n\'a pas pu le dessiner',
     'importWarning.psdBitDepth': 'Document {depth} bits ramené à 8 bits.',
@@ -16454,6 +16458,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}：无法读取该画面——{detail}',
     'importWarning.fileUnreadable': '{file}：无法读取文件——{detail}',
     'importWarning.celLeftOutUnread': '{place}：未能读取，已略去',
+    'importWarning.soundLeftOutUnread': '{name}：音频未能读取，已略去',
     'importWarning.frameLeftOutRefused': '{place}：显卡未能绘制，已略去',
     'importWarning.psdBitDepth': '{depth} 位文档已降为 8 位。',
     'importWarning.psdVectorMask': '{name}：已忽略矢量蒙版。',
@@ -19330,6 +19335,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}：無法讀取該畫面——{detail}',
     'importWarning.fileUnreadable': '{file}：無法讀取檔案——{detail}',
     'importWarning.celLeftOutUnread': '{place}：未能讀取，已略過',
+    'importWarning.soundLeftOutUnread': '{name}：音訊未能讀取，已略過',
     'importWarning.frameLeftOutRefused': '{place}：顯示卡未能繪製，已略過',
     'importWarning.psdBitDepth': '{depth} 位元文件已降為 8 位元。',
     'importWarning.psdVectorMask': '{name}：已忽略向量遮罩。',

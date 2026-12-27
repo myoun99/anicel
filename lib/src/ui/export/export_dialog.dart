@@ -4353,6 +4353,9 @@ class ExportDialogState extends State<ExportDialog> {
       resolveStreamReader: exportStreamsOf(store),
       outputPath: path,
       log: debugPrint,
+      onLeftOut: (path) => _leftOut.add(
+        ImportWarning.soundLeftOutUnread(_project.shownNameOfMedia(path)),
+      ),
     );
   }
 

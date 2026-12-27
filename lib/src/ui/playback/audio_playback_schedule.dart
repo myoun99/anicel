@@ -668,12 +668,16 @@ final class WindowedUploadPlan {
     required this.clips,
     required this.resident,
     required this.reads,
+    required this.streamed,
     required this.cannotPlay,
   });
 
   final List<AudioMixClip> clips;
   final List<AudioMixSource> resident;
   final List<StreamWindowRead> reads;
+
+  /// The sounds [reads] are windows of.
+  final Set<String> streamed;
 
   /// The mix's sources whose clips this upload leaves out, and why
   /// ([AudioConformStore.cannotPlayAt]): nothing is making them ready to
@@ -737,6 +741,7 @@ WindowedUploadPlan? planWindowedMixUpload({
   }
 
   final cannotPlay = resident.cannotPlay;
+  final streamed = <String>{};
   final clips = <AudioMixClip>[];
   final reads = <StreamWindowRead>[];
   final at = (
@@ -757,6 +762,7 @@ WindowedUploadPlan? planWindowedMixUpload({
     if (cannotPlay.containsKey(path)) {
       continue;
     }
+    streamed.add(path);
     final reader = conformStore.streamReaderFor(path)!;
     clips.add(clip.pointedAt(resident.sources.length + reads.length));
     final filtered = source.filtered;
@@ -781,6 +787,7 @@ WindowedUploadPlan? planWindowedMixUpload({
     clips: clips,
     resident: resident.sources,
     reads: reads,
+    streamed: streamed,
     cannotPlay: cannotPlay,
   );
 }
