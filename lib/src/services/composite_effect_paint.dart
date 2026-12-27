@@ -2648,7 +2648,8 @@ final class PaintedRough extends PaintedEffect {
     final kind = RoughKind.values[lane('edgeType').round()];
     final influence = lane('fractalInfluence');
     final size = lane('edgeScale') / 100 / 4;
-    double stretched(double by) => size * math.pow(10, math.max(0, by) / 100);
+    double stretched(double by) =>
+        size * alikeExp(math.max(0, by) / 100 * math.ln10);
     final argb = effect.color('edgeColor');
     return RoughEdge(
       kind,

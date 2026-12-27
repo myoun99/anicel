@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/channel_shift.dart' show ChannelSource;
+import 'package:anicel/src/core/cloud_noise.dart' show CloudNoise;
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
 import 'package:anicel/src/core/light_table.dart';
@@ -1416,6 +1417,30 @@ void main() {
       0,
       (65535 / 2).round(),
     ]);
+    // As large as a quarter of fx Fractal Noise's at the same scale, and
+    // longer the way it is stretched, ten times at a hundred.
+    List<int> noises({required double width, required double height}) =>
+        PaintedClouds(
+          fx(EffectKind.fractalNoise, {
+            'complexity': 2,
+            'noiseUniformScaling': 0,
+            'noiseScaleWidth': width,
+            'noiseScaleHeight': height,
+            'subInfluence': 50,
+            'subScaling': 50,
+          }),
+        ).on(paper).words(blend: 0, share: 0).sublist(CloudNoise.howWords);
+    for (final (stretch, width, height) in const [
+      (0.0, 20.0, 20.0),
+      (100.0, 200.0, 20.0),
+      (-100.0, 20.0, 200.0),
+    ]) {
+      expect(
+        rough({'edgeScale': 80, 'edgeStretch': stretch}).words.sublist(16),
+        noises(width: width, height: height),
+        reason: '$stretch',
+      );
+    }
     // How each Edge Type has it: what goes and what stays, of which clouds.
     expect(
       [

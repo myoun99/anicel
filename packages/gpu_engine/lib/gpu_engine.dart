@@ -3583,6 +3583,7 @@ enum GpuColourLaw {
   /// The picture's colours as OKLab has them (`in_lab.wgsl`), what [edges]
   /// goes by: OKLab's 514.
   inLab,
+
   /// A soft line of two colours over it, or an ellipse's outline
   /// (`beam.wgsl`): 18 words, then 65 that tell its edge and five for each
   /// of 64 lines.

@@ -10,6 +10,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'alike_maths.dart' show alikeExp;
 import 'cloud_noise.dart';
 import 'depth_within.dart';
 
@@ -60,7 +61,9 @@ final class RoughEdge {
     required CloudNoise clouds,
     required (int, int, int) colour,
   }) {
-    final soft = kind.isSoft ? border : border * math.pow(10, -sharpness);
+    final soft = kind.isSoft
+        ? border
+        : border * alikeExp(-sharpness * math.ln10);
     final over = math.max(1.0, soft);
     return RoughEdge._(
       kind,

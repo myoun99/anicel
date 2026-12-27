@@ -80,7 +80,10 @@ final class CloudLattices {
 
   /// The [at]th noise's: a pixel to where it lies on it, in cells.
   PlaneMap cellsOf(int at) {
-    final less = perspective ? math.pow(each.size, at).toDouble() : 1.0;
+    var less = 1.0;
+    for (var finer = 0; perspective && finer < at; finer += 1) {
+      less *= each.size;
+    }
     final (x, y) = (
       centre.$1 + (offset.$1 - centre.$1) * less,
       centre.$2 + (offset.$2 - centre.$2) * less,

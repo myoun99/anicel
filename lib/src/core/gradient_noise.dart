@@ -34,10 +34,15 @@ List<double> noiseShares(
   double deep, {
   required double each,
   required int most,
-}) => [
-  for (var at = 0; at < deep.ceil().clamp(1, most); at += 1)
-    math.pow(each, at) * math.min(1.0, deep - at),
-];
+}) {
+  final shares = <double>[];
+  var whole = 1.0;
+  for (var at = 0; at < deep.ceil().clamp(1, most); at += 1) {
+    shares.add(whole * math.min(1.0, deep - at));
+    whole *= each;
+  }
+  return shares;
+}
 
 /// Where the pixels lie on one lattice.
 final class NoiseLattice {

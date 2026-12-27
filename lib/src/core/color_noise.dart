@@ -58,4 +58,3 @@ final class ColorNoise {
   int _thrown(int value, int drawn) =>
       (value + blendMul(drawn >> 16, wide) - wide ~/ 2).clamp(0, _one);
 }
-

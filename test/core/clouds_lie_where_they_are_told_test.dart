@@ -17,10 +17,10 @@ import '../helpers/an_effect_sampled.dart';
 /// reals from what they are — one noise over another, each at a place of its
 /// own —, against what the app hands the engine and reads itself.
 void main() {
-  const paper = Rect.fromLTWH(0, 0, 300, 200);
+  const paper = Rect.fromLTWH(-30, 20, 300, 200);
 
-
-  /// The grey, 0…1, of the clouds that [lanes] say at the pixel ([x], [y]).
+  /// The grey, 0…1, of the clouds that [lanes] say at the pixel ([x], [y]),
+  /// laid by the place [offset] of the paper's corner.
   double cloud(
     Map<String, double> lanes,
     double x,
@@ -50,6 +50,7 @@ void main() {
       );
     }
 
+    final from = paper.topLeft.translate(offset.$1, offset.$2);
     var (sum, squares, shares, bright) = (0.0, 0.0, 0.0, 1.0);
     for (var at = 0; at < deep.ceil(); at += 1) {
       final share = math.pow(gain, at) * math.min(1.0, deep - at);
@@ -57,8 +58,8 @@ void main() {
       // From the point they are laid by, across and down the noise, in its
       // own size; then each finer one by the one before.
       var (across, down) = turned(
-        x + .5 - (paper.center.dx + (offset.$1 - paper.center.dx) * less),
-        y + .5 - (paper.center.dy + (offset.$2 - paper.center.dy) * less),
+        x + .5 - (paper.center.dx + (from.dx - paper.center.dx) * less),
+        y + .5 - (paper.center.dy + (from.dy - paper.center.dy) * less),
         lane('noiseRotation'),
       );
       (across, down) = (across / size.$1 * 100, down / size.$2 * 100);

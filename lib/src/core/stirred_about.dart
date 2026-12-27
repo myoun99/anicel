@@ -86,7 +86,7 @@ final class StirredAbout implements PlaceLaw {
       for (final way in [across, down]) (most * way).ceil() + 2,
       for (final (at, share) in shares.indexed) ...[
         ...NoiseLattice.of(
-          _cellsOf(size * math.pow(.5, at), offset),
+          _cellsOf(size / (1 << at), offset),
           seed: seed,
           at: at,
         ).words,

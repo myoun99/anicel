@@ -425,12 +425,14 @@ void main() {
     reads(set(skew: 45), (45, 50), (30, 50));
     // And along the line that the axis turns to.
     reads(set(skew: 45, skewAxis: 90), (25, 50), (20, 60));
-    // One of no width lands, as thin as the kernel tells, and reads no more
-    // than there may be of a picture.
+    // One of no width lands, as thin as the kernel tells — nine and a half
+    // up, two more read round it —, and reads no more than there may be of a
+    // picture.
     final thin = set(scale: (0, 1));
-    expect(thin.past(paper), paper.expandToInclude(
-      const Rect.fromLTRB(35, -10, 36, 71),
-    ));
+    expect(
+      thin.past(paper),
+      paper.expandToInclude(const Rect.fromLTRB(35, -2, 36, 83)),
+    );
     final taken = thin.takes(paper);
     expect((taken.left, taken.right), (-100000, 100000));
     expect(taken.expandToInclude(paper), taken);
