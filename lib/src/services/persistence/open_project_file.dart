@@ -171,6 +171,9 @@ class OpenProjectFile {
   /// session holds the file its refs point into from the moment they do: a
   /// project open, and every save that adopts refs.
   ///
+  /// ⚠️This thread waits for the disk to open it, where it is not held
+  /// already: an open and a save take theirs by [holdApart].
+  ///
   /// ⚠️Silent when there is nothing to hold — the reads that need the file
   /// will say so themselves.
   void hold(String path) {
@@ -182,7 +185,8 @@ class OpenProjectFile {
   }
 
   /// [hold], with this thread waiting for no disk: a worker opens it — how a
-  /// save takes the file it has just written.
+  /// save takes the file it has just written, and an open the one it is
+  /// about to read.
   ///
   /// 🚨card a-save-asks-the-drive-on-the-screens-thread-as-it-begins (유저
   /// 2026-12-24's halts, two of the seven): a cloud drive's app holds every
@@ -193,23 +197,27 @@ class OpenProjectFile {
   /// what let go was about to have it replaced, and a handle that came
   /// after would stand in its way. Opened by a read meanwhile, that one
   /// stays.
-  Future<void> holdApart(String path) async {
+  ///
+  /// Answers whether it took hold — not where it was held already, nor
+  /// where nothing is to be held.
+  Future<bool> holdApart(String path) async {
     if (_heldAs(path) != null) {
-      return;
+      return false;
     }
     _beingOpened.add(path);
     final given = await onAWorker(_openedApart(path));
     final wanted = _beingOpened.remove(path);
     if (given == null) {
-      return; // Nothing at [path] to hold.
+      return false; // Nothing at [path] to hold.
     }
     final opened = AppFile.handedOver(given);
     if (!wanted || _heldAs(path) != null) {
       _close(opened);
-      return;
+      return false;
     }
     debugOpens += 1;
     _handles[path] = opened;
+    return true;
   }
 
   /// What a worker is opening for [holdApart] and nobody has let go of.

@@ -2500,14 +2500,15 @@ class AnicelFileService {
         head: AnicelCelBlob.summaryRead(summary),
       );
     }
-    raf.setPositionSync(entry.dataOffset);
-    var headerBytes = raf.readSync(math.min(entry.length, _celHeadRead));
+    var headerBytes = raf.readAtSync(
+      entry.dataOffset,
+      math.min(entry.length, _celHeadRead),
+    );
     // A cel's photo index can outgrow the first read (I-97) — many photos,
     // or long paths — and its head says how long it is.
     final headerLength = AnicelCelBlob.headerLengthOf(headerBytes);
     if (headerLength > headerBytes.length) {
-      raf.setPositionSync(entry.dataOffset);
-      headerBytes = raf.readSync(headerLength);
+      headerBytes = raf.readAtSync(entry.dataOffset, headerLength);
     }
     // Header-only parse.
     final header = AnicelCelBlob(headerBytes);
@@ -2540,10 +2541,8 @@ class AnicelFileService {
   );
 
   /// The cel [ref] names, read whole out of its file, open as [raf].
-  static AnicelCelBlob _celIn(AppFile raf, AnicelCelFileRef ref) {
-    raf.setPositionSync(ref.dataOffset);
-    return AnicelCelBlob(raf.readSync(ref.length));
-  }
+  static AnicelCelBlob _celIn(AppFile raf, AnicelCelFileRef ref) =>
+      AnicelCelBlob(raf.readAtSync(ref.dataOffset, ref.length));
 
   /// The cel [key] as the project file at [filePath] last saved it, for
   /// 마지막 저장 판 불러오기 (-Q2): its entry ([anicelCelEntryName]) and
@@ -2564,15 +2563,14 @@ class AnicelFileService {
     required BrushFrameKey key,
   }) => onAWorker(() {
     try {
-      final entry = readAnicelZipLayoutFile(
-        filePath,
-      ).entryNamed(anicelCelEntryName(key));
-      if (entry == null) {
-        return null;
-      }
       final raf = AppFile.openSync(filePath);
       try {
-        return _refOf(filePath, entry, _celHeadOf(entry, raf).head);
+        final entry = readAnicelZipLayoutOf(
+          raf,
+        ).entryNamed(anicelCelEntryName(key));
+        return entry == null
+            ? null
+            : _refOf(filePath, entry, _celHeadOf(entry, raf).head);
       } finally {
         raf.closeSync();
       }
@@ -2593,9 +2591,15 @@ class AnicelFileService {
   ///
   /// [onRead] is told how much of what it reads is in — the project's
   /// entry, then each cel's head — as its 0–1, on this isolate.
+  ///
+  /// [held] is the file as whoever goes on holding it has it open
+  /// ([OpenProjectFile.again]), given up for this to read through and close:
+  /// by its places alone ([AppFile.readAtSync]), which the two share. None,
+  /// and it is opened by its name.
   Future<AnicelOpenResult> open({
     required String filePath,
     void Function(double fraction)? onRead,
+    AppFileElsewhere? held,
   }) async {
     // Everything off the UI isolate; only the project + small refs come
     // back. No pixel bytes load here — each cel is a ~200-byte header
@@ -2608,31 +2612,32 @@ class AnicelFileService {
       :fontEntryNames,
       :counted,
     ) = await onAWorkerReporting(onRead, (report) {
-      // A save that died partway opens as the last one that finished (plus,
-      // if it died committing, what it had fully written). The file stays
-      // torn on disk until the next save — which the service forces down
-      // the FULL path (the incremental precondition re-parses this same
-      // tail and fails) — so opening is enough to heal on save.
-      final layout = readAnicelZipLayoutFile(filePath);
-      final projectEntry = layout.projectEntry();
-      if (projectEntry == null) {
-        throw const FormatException('Not an Anicel project (.anicel).');
-      }
-      final celEntries = [
-        for (final entry in layout.entries)
-          if (isAnicelCelEntryName(entry.name)) entry,
-      ];
-      // What this read reads of the file — the project's entry and each
-      // cel's head it reads — counted for the window's bar (F-608-Q2).
-      final budget = celEntries.fold(
-        projectEntry.length,
-        (sum, entry) => sum + _headReadOf(entry),
-      );
-      var done = 0;
-      report(doneShare(done, budget));
-      final raf = AppFile.openSync(filePath);
+      final raf = held == null
+          ? AppFile.openSync(filePath)
+          : AppFile.handedOver(held);
       try {
-        raf.setPositionSync(projectEntry.dataOffset);
+        // A save that died partway opens as the last one that finished
+        // (plus, if it died committing, what it had fully written). The
+        // file stays torn on disk until the next save — which the service
+        // forces down the FULL path (the incremental precondition re-parses
+        // this same tail and fails) — so opening is enough to heal on save.
+        final layout = readAnicelZipLayoutOf(raf);
+        final projectEntry = layout.projectEntry();
+        if (projectEntry == null) {
+          throw const FormatException('Not an Anicel project (.anicel).');
+        }
+        final celEntries = [
+          for (final entry in layout.entries)
+            if (isAnicelCelEntryName(entry.name)) entry,
+        ];
+        // What this read reads of the file — the project's entry and each
+        // cel's head it reads — counted for the window's bar (F-608-Q2).
+        final budget = celEntries.fold(
+          projectEntry.length,
+          (sum, entry) => sum + _headReadOf(entry),
+        );
+        var done = 0;
+        report(doneShare(done, budget));
         // 🚨The format before any cel: a cel's head is read as THIS build
         // writes it, so a file older than the floor
         // ([anicelOldestReadFormatVersion]) would stop at its first cel in
@@ -2650,7 +2655,7 @@ class AnicelFileService {
           () => decodeAnicelProjectDocument(
             decodeAnicelProjectEntryBytes(
               projectEntry.name,
-              raf.readSync(projectEntry.length),
+              raf.readAtSync(projectEntry.dataOffset, projectEntry.length),
             ),
           ),
         );

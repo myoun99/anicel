@@ -487,28 +487,31 @@ AnicelZipLayout parseAnicelZipLayoutFile(String path) =>
     _parseFile(path, keep: null);
 
 AnicelZipLayout _parseFile(String path, {required _KeepNamed? keep}) =>
-    _readingFile(
-      path,
-      (length, readAt) => _parseAnicelZipLayoutFrom(
-        length: length,
-        readAt: readAt,
-        keep: keep,
-      ),
+    _readingFile(path, _parsing(keep));
+
+_ReadOver<AnicelZipLayout> _parsing(_KeepNamed? keep) =>
+    (length, readAt) => _parseAnicelZipLayoutFrom(
+      length: length,
+      readAt: readAt,
+      keep: keep,
     );
 
-/// [read] over the file at [path]: its length, and reads by seek — what the
-/// parse and the recovery both need from a file and nothing more.
-T _readingFile<T>(String path, T Function(int length, _ReadAt readAt) read) {
-  final raf = AppFile.openSync(path);
+/// [read] over the file at [path], opened for it ([_readingOpen]).
+T _readingFile<T>(String path, _ReadOver<T> read) {
+  final file = AppFile.openSync(path);
   try {
-    return read(raf.lengthSync(), (offset, count) {
-      raf.setPositionSync(offset);
-      return raf.readSync(count);
-    });
+    return _readingOpen(file, read);
   } finally {
-    raf.closeSync();
+    file.closeSync();
   }
 }
+
+/// [read] over [file]: its length, and reads by place — what the parse and
+/// the recovery both need from a file and nothing more.
+T _readingOpen<T>(AppFile file, _ReadOver<T> read) =>
+    read(file.lengthSync(), file.readAtSync);
+
+typedef _ReadOver<T> = T Function(int length, _ReadAt readAt);
 
 /// THE parse, over any byte source.
 ///
@@ -631,10 +634,11 @@ AnicelZipLayout _parseAnicelZipLayoutFrom({
 /// ([_walkFromTheFront]) — a file this build did not leave that way, or one
 /// an older build did. The next save cannot append onto any of these (the
 /// tail still does not parse), so it writes the file whole and heals it.
-AnicelZipLayout recoverAnicelZipLayoutFile(String path) => _readingFile(
-  path,
-  (length, readAt) => _recoverFrom(length: length, readAt: readAt),
-);
+AnicelZipLayout recoverAnicelZipLayoutFile(String path) =>
+    _readingFile(path, _recovering);
+
+AnicelZipLayout _recovering(int length, _ReadAt readAt) =>
+    _recoverFrom(length: length, readAt: readAt);
 
 /// The directory a READER of the file at [path] goes by: its tail's, or —
 /// when a save died and tore the tail — the one [recoverAnicelZipLayoutFile]
@@ -645,10 +649,21 @@ AnicelZipLayout recoverAnicelZipLayoutFile(String path) => _readingFile(
 /// it may APPEND: a torn tail must send that one down the whole write,
 /// which is why it parses alone.
 AnicelZipLayout readAnicelZipLayoutFile(String path) {
+  final file = AppFile.openSync(path);
   try {
-    return parseAnicelZipLayoutFile(path);
+    return readAnicelZipLayoutOf(file);
+  } finally {
+    file.closeSync();
+  }
+}
+
+/// [readAnicelZipLayoutFile], of a [file] its reader has open for what the
+/// directory names — opened the once.
+AnicelZipLayout readAnicelZipLayoutOf(AppFile file) {
+  try {
+    return _readingOpen(file, _parsing(null));
   } on FormatException {
-    return recoverAnicelZipLayoutFile(path);
+    return _readingOpen(file, _recovering);
   }
 }
 
