@@ -33,10 +33,10 @@ import '../../helpers/until_the_panel_pictures_land.dart';
 /// that walks the film at every step says so here, whichever it is.
 void main() {
   const cuts = 60;
-  // What a step may read of a cut it leaves alone, its rows and its length.
-  // Under the nine or so that one view more making the project for itself
-  // comes to.
-  const readsACut = 8;
+  // What a step may read of a cut it leaves alone, its rows and its length:
+  // 5.9 at this count of cuts. Walking the film once more reads each once
+  // more.
+  const readsACut = 6.5;
 
   Future<(EditorSessionManager, _Reads)> open(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1920, 1200));

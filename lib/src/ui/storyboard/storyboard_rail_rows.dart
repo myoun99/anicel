@@ -1759,7 +1759,7 @@ class _StoryboardRailRows {
   /// walk over a list of cuts, which is the cheap half of what the root
   /// subscription used to do; the expensive half was rebuilding the panel
   /// around it. Once a step, for every track and every asker
-  /// ([_stripsLaid]).
+  /// ([buildStoryboardTimelineLayout]).
   List<StoryboardTimelineLayoutEntry> _previewedEntriesFor(
     int trackIndex,
     TimelineDragPreview? preview,
@@ -1787,7 +1787,10 @@ class _StoryboardRailRows {
     if (identical(project, _in.project)) {
       return _TrackStrip(committed, committedRow);
     }
-    return _stripsLaid(project)[trackIndex];
+    return _TrackStrip([
+      for (final entry in buildStoryboardTimelineLayout(project))
+        if (entry.trackIndex == trackIndex) entry,
+    ], project.tracks[trackIndex].transitionLayer);
   }
 
   /// The selection band both rail sweeps draw: the vertical extent that
@@ -4441,26 +4444,6 @@ final class _TrackStrip {
   @override
   int get hashCode => Object.hashAll(entries);
 }
-
-/// Every track's strip of [project], in its tracks' order — the film laid
-/// once a project ([_strips]). A drag's step shows one project
-/// ([projectWithTimelineDragPreview]), and each track's group, its washes
-/// and its lines ask it for theirs.
-List<_TrackStrip> _stripsLaid(Project project) =>
-    _strips[project] ??= () {
-      final layout = buildStoryboardTimelineLayout(project);
-      return [
-        for (final (index, track) in project.tracks.indexed)
-          _TrackStrip([
-            for (final entry in layout)
-              if (entry.trackIndex == index) entry,
-          ], track.transitionLayer),
-      ];
-    }();
-
-/// [_stripsLaid]'s strips of each project instance, held weakly — they go
-/// when the project does, a drag's with its step.
-final Expando<List<_TrackStrip>> _strips = Expando('track strips');
 
 /// Where a sweep pressed on [anchor] has reached, the pointer [crossOffset]
 /// from the top of its row, in a table of rows [heights] tall: how many of
