@@ -179,11 +179,12 @@ void main() {
   }
 
   /// Up on c1 — the frame whose picture would not read — and asked of it
-  /// by the canvas (two frames: one to read, one to tell).
+  /// by the canvas: its picture is made without the cel, and the move lands
+  /// with it (one frame more to tell).
   Future<EditorSessionManager> onC1(WidgetTester tester) async {
     final session = sessionOf(tester);
     session.selectFrameIndex(1);
-    await tester.pump();
+    await theMoveLands(tester, session);
     await tester.pump();
     return session;
   }
@@ -223,7 +224,7 @@ void main() {
       );
 
       session.selectFrameIndex(0);
-      await tester.pump();
+      await theMoveLands(tester, session);
       expect(find.byKey(pill), findsNothing, reason: 'c0 reads');
     });
   });
@@ -331,7 +332,7 @@ void main() {
       playback.stop();
       await tester.pump();
       session.selectFrameIndex(1);
-      await tester.pump();
+      await theMoveLands(tester, session);
       await tester.pump();
       expect(find.byKey(pill), findsOneWidget);
     });
