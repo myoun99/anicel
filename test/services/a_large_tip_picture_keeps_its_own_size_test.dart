@@ -133,7 +133,7 @@ void main() {
     expect(turned.readAt(100).alpha[128 * 256 + 128], 0);
   });
 
-  test("a paper is tiled from the smallest, its grain as large as it was",
+  test('a paper is tiled from the smallest, its grain as large as it was',
       () async {
     final paper = await imported(1000, grain);
     expect(BrushShape(textureMaskSource: paper).textureMask, paper.least);

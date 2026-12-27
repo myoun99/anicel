@@ -326,18 +326,19 @@ int _checked(int answer) {
   return answer;
 }
 
-/// [rect] — [left, top, right, bottom) — as four words of [arena]'s.
+/// [textures], as many pointers of [arena]'s.
 Pointer<Pointer<rust.DabTexture>> _dabTextures(
   Arena arena,
   List<GpuDabTexture> textures,
 ) {
   final held = arena<Pointer<rust.DabTexture>>(textures.length);
-  for (final (at, texture) in textures.indexed) {
-    held[at] = texture._texture;
+  for (final (at, GpuDabTexture bitmap) in textures.indexed) {
+    held[at] = bitmap._texture;
   }
   return held;
 }
 
+/// [rect] — [left, top, right, bottom) — as four words of [arena]'s.
 Pointer<Int32> _rect(Arena arena, (int, int, int, int) rect) {
   final (left, top, right, bottom) = rect;
   return arena<Int32>(4)..asTypedList(4).setAll(0, [left, top, right, bottom]);

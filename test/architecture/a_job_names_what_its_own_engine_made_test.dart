@@ -193,11 +193,17 @@ const _ofNoEngine = <String, (int, String)>{
     'a stroke\'s paper is the same bitmap in memory a tip is '
         '(`GpuDabTexture`): made with no engine',
   ),
+  'bitmap._texture': (
+    1,
+    'what a brush reads — its paper, its tips — placed on the engine ahead '
+        'of a stroke\'s piles or rubs (`GpuStroke.placeAhead`, '
+        '`GpuBlurs.placeAhead`) is those same bitmaps: made with no engine',
+  ),
   'paper._texture': (
-    4,
-    'the paper placed on the engine ahead of a stroke\'s piles or rubs, '
-        'and asked whether it is there (`GpuStroke.placeAhead`, '
-        '`GpuBlurs.placeAhead`), is that same bitmap: made with no engine',
+    2,
+    'asked whether it is there (`GpuStroke.debugHolds`, '
+        '`GpuBlurs.debugHolds`), it is that same bitmap: made with no '
+        'engine',
   ),
   'set._set': (
     2,

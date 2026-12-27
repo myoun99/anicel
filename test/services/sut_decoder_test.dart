@@ -15,6 +15,7 @@ import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_texture_mode.dart';
+import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_order.dart';
 import 'package:anicel/src/models/separable_blend_mode.dart';
 import 'package:anicel/src/services/brush_import_result.dart';
@@ -2119,18 +2120,22 @@ void main() {
   });
 
   test('oversized tips are downscaled to the mask cap', () async {
-    final path = await buildFixture(tipPng: await blackPng(320, 100));
+    const side = maxBrushTipMaskSide;
+    final path = await buildFixture(
+      tipPng: await blackPng(side * 5 ~/ 4, side * 25 ~/ 64),
+    );
     final result = await decodeSutBrushFile(
       File(path).readAsBytesSync(),
       sourceName: 'fixture',
     );
 
     final mask = result.presets.first.settings.tipMask!;
-    expect(mask.size, 256); // 320 -> capped at 256, padded square
-    // The 100px side scales to 80 and centers vertically: rows well above
-    // and below the band stay empty, the middle is full coverage.
-    expect(mask.alpha[(128 * 256) + 128], 255);
-    expect(mask.alpha[(20 * 256) + 128], 0);
-    expect(mask.alpha[(235 * 256) + 128], 0);
+    expect(mask.size, side); // capped, padded square
+    // The short side scales to 5/16 of it and centers vertically: rows well
+    // above and below the band stay empty, the middle is full coverage.
+    int at(int row) => mask.alpha[row * side + side ~/ 2];
+    expect(at(side ~/ 2), 255);
+    expect(at(side ~/ 12), 0);
+    expect(at(side * 11 ~/ 12), 0);
   });
 }
