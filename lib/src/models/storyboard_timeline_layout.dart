@@ -135,7 +135,7 @@ List<StoryboardTimelineLayoutEntry> _layoutOf(Project project) {
           cutIndex: cutIndex,
           startFrame: span.startFrame,
           endFrame: span.endFrame,
-          duration: span.cut.duration,
+          duration: span.endFrame - span.startFrame,
           cut: span.cut,
         ),
       );

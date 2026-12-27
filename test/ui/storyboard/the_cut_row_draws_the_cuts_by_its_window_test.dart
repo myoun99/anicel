@@ -154,19 +154,45 @@ void main() {
     );
   });
 
-  test('🚨what the blocks are drawn from is read once a painter, however '
-      'often it is compared', () {
-    final a = row(cell: 8, devicePixelRatio: 1, bucket: null);
-    final b = row(cell: 8, devicePixelRatio: 1, bucket: null);
-    a.shouldRepaint(b);
+  test('🚨two of the row are compared by the cuts the window keeps: one of '
+      'those changed paints it again, one past them reads as it did — until '
+      'the window reaches it', () {
+    final bucket = ValueNotifier(20);
+    final painter = row(cell: 8, devicePixelRatio: 1, bucket: bucket);
+    final kept = {for (final block in painter.blocks()) block.cutId};
+    StoryboardCutBlocksPainter with_(CutId changed) => row(
+      of: [
+        for (final entry in entries)
+          entry.cutId == changed ? _CountedEntry(entry, asked, name: '!') : entry,
+      ],
+      cell: 8,
+      devicePixelRatio: 1,
+      bucket: bucket,
+    );
+    final past = entries
+        .firstWhere(
+          (entry) =>
+              entry.startFrame > painter.visibleFrameWindow().endIndexExclusive,
+        )
+        .cutId;
+
     asked.names = 0;
+    expect(with_(kept.last).shouldRepaint(painter), isTrue);
+    expect(
+      asked.names,
+      inInclusiveRange(1, kept.length * 4),
+      reason: 'of ${entries.length} cuts, two painters\'',
+    );
 
-    expect(b.shouldRepaint(a), isFalse);
-    expect(a.shouldRepaint(b), isFalse);
-
-    expect(asked.names, 0);
-    row(cell: 8, devicePixelRatio: 1, bucket: null).shouldRepaint(b);
-    expect(asked.names, entries.length, reason: '⛔CONTROL: the new one\'s');
+    final changed = with_(past);
+    expect(changed.shouldRepaint(painter), isFalse);
+    var told = 0;
+    changed.addListener(() => told += 1);
+    while (!changed.blocks().any((block) => block.cutId == past)) {
+      bucket.value += 1;
+    }
+    expect(told, greaterThan(0), reason: 'the window moving paints the row');
+    expect(changed.shouldRepaint(painter), isTrue);
   });
 }
 
@@ -186,7 +212,7 @@ final class _Asked {
 /// A cut in its place that says when its end is asked — a block placed —
 /// and hands its cut out as one drawn from.
 class _CountedEntry extends StoryboardTimelineLayoutEntry {
-  _CountedEntry(StoryboardTimelineLayoutEntry of, this._asked)
+  _CountedEntry(StoryboardTimelineLayoutEntry of, this._asked, {String? name})
     : super(
         trackId: of.trackId,
         cutId: of.cutId,
@@ -195,7 +221,7 @@ class _CountedEntry extends StoryboardTimelineLayoutEntry {
         startFrame: of.startFrame,
         endFrame: of.endFrame,
         duration: of.duration,
-        cut: _CountedCut(of.cut, _asked),
+        cut: _CountedCut(of.cut, _asked, name: name),
       );
 
   final _Asked _asked;
@@ -208,10 +234,10 @@ class _CountedEntry extends StoryboardTimelineLayoutEntry {
 }
 
 class _CountedCut extends Cut {
-  _CountedCut(Cut of, this._asked)
+  _CountedCut(Cut of, this._asked, {String? name})
     : super(
         id: of.id,
-        name: of.name,
+        name: name ?? of.name,
         duration: of.duration,
         leadingGapFrames: of.leadingGapFrames,
         canvasSize: of.canvasSize,

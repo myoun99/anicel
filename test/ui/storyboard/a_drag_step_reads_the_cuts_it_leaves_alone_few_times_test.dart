@@ -27,16 +27,18 @@ import '../../helpers/until_the_panel_pictures_land.dart';
 /// the Surface, where 6 cuts took 1–5. A step read each cut the drag leaves
 /// alone 59 times over: the project it shows was made for every view that
 /// shows it, the film laid ten times, its conte found in the cut's rows at
-/// every ask. 6 now.
+/// every ask. 6 since, and 2 of a cut far from the window: the cuts as they
+/// will lie are walked twice, for what the release will write and for the
+/// project the step shows.
 ///
 /// ⚠️A count, not a clock, and of the whole workspace: a view added later
 /// that walks the film at every step says so here, whichever it is.
 void main() {
   const cuts = 60;
   // What a step may read of a cut it leaves alone, its rows and its length:
-  // 5.9 at this count of cuts. Walking the film once more reads each once
-  // more.
-  const readsACut = 6.5;
+  // 4.0 at this count of cuts, the ones by the window among them. Walking
+  // the film once more reads each once more.
+  const readsACut = 4.5;
 
   Future<(EditorSessionManager, _Reads)> open(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1920, 1200));

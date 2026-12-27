@@ -206,6 +206,31 @@ void main() {
     );
   });
 
+  test('🚨the cuts of a track are narrowed out of a laying once: every asker '
+      'is handed the one list, and no asker can change it', () {
+    final layout = buildStoryboardTimelineLayout(
+      _project([
+        Track(
+          id: const TrackId('one'),
+          name: 'One',
+          cuts: [_cut('a', duration: 4), _cut('b', duration: 5)],
+        ),
+        Track(
+          id: const TrackId('two'),
+          name: 'Two',
+          cuts: [_cut('c', duration: 6)],
+        ),
+      ]),
+    );
+    final one = layoutOfTrack(layout, const TrackId('one'));
+
+    expect([for (final entry in one) entry.cutId.value], ['a', 'b']);
+    expect(layoutOfTrack(layout, const TrackId('two')).single, layout.last);
+    expect(layoutOfTrack(layout, const TrackId('three')), isEmpty);
+    expect(layoutOfTrack(layout, const TrackId('one')), same(one));
+    expect(one.clear, throwsUnsupportedError);
+  });
+
   /// 🚨THE AXIS IS WALKED IN ONE PLACE.
   ///
   /// Four call sites had re-typed the `start += leadingGap; … start +=
