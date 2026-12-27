@@ -145,7 +145,7 @@ void main() {
   ///
   /// [steps]: each the dabs' middles across the canvas; [anew], which of
   /// them the frame is planned anew for. [holding] keeps the chains' puts,
-  /// as the pen's screen does; [meanwhile] is run before the step of its
+  /// as the pen's screen does, beside what [ahead] keeps; [meanwhile] is run before the step of its
   /// number.
   Future<void> expectEachStepAsPlannedAnew(
     List<CompositeNode<CanvasStackRow>> tree, {
@@ -154,6 +154,7 @@ void main() {
     required List<bool> anew,
     bool erase = false,
     bool holding = false,
+    EngineChainHolds? ahead,
     FutureOr<void> Function(int step, InHand hand)? meanwhile,
   }) async {
     final overlay = ActiveStrokeOverlayModel(tileSize: side)
@@ -196,11 +197,15 @@ void main() {
         painters: LiftedRowPainters(),
       ),
     );
-    EngineChainHolds? holdsOf() {
+    EngineChainHolds? holdsOf([EngineChainHolds? besides]) {
       if (!holding) {
         return null;
       }
-      final holds = EngineChainHolds(room: () => 1 << 30, ofThePensFrame: true);
+      final holds = EngineChainHolds(
+        room: () => 1 << 30,
+        ofThePensFrame: true,
+        besides: besides,
+      );
       addTearDown(holds.free);
       return holds;
     }
@@ -237,7 +242,7 @@ void main() {
 
     final standing = frameOf();
     final screen = screenOf();
-    final holds = holdsOf();
+    final holds = holdsOf(ahead);
     final seen = <int>{await shown(screen, standing, holds)};
     var plan = standing.debugPlan;
     expect(plan, isNotNull, reason: 'the pen may come');
@@ -506,6 +511,39 @@ void main() {
       meanwhile: (step, hand) {
         if (step == 2 || step == 3) {
           hand.holds!.clear();
+        }
+      },
+    );
+  });
+
+  // Each hold numbers its own from nothing (card the-first-stroke-on-a-
+  // stepped-frame-runs-its-folders-again).
+  test('🚨what was laid from the canvas\'s own hold, kept by the frames\' '
+      'made ahead alone since, is laid from theirs — under the same number '
+      'of another hold', () async {
+    final ahead = EngineChainHolds(room: () => 1 << 30, ofThePensFrame: false);
+    addTearDown(ahead.free);
+    await expectEachStepAsPlannedAnew(
+      [
+        rowOf(below, effects: [blur]),
+        pen,
+      ],
+      base: cel(1),
+      steps: steps,
+      // Held by the frame laid before the first step; theirs from the third.
+      anew: const [true, false, true, false, false],
+      holding: true,
+      ahead: ahead,
+      meanwhile: (step, hand) async {
+        if (step == 2) {
+          final screen = EngineStackScreen(engine.composite, engine.letters);
+          addTearDown(screen.free);
+          await screen.compose(hand.anew(), holds: ahead);
+          expect(ahead.heldBytes, greaterThan(0), reason: '⛔premise: kept');
+          hand.holds!.clear();
+        }
+        if (step > 2) {
+          expect(hand.holds!.heldBytes, 0, reason: 'none of its own run');
         }
       },
     );
