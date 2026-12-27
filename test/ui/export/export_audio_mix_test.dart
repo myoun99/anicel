@@ -235,6 +235,47 @@ void main() {
     );
   });
 
+  test('🚨a stream that lies elsewhere once the mix is made is mixed again '
+      'from there, though what lay in its old place read whole', () async {
+    ConformPcmStreamReader readerOf(String name, double sample) {
+      final file = File('${directory.path}/$name')
+        ..writeAsBytesSync(
+          encodeConform(
+            samples: Float32List(48000)..fillRange(0, 48000, sample),
+            channels: 1,
+            sampleRate: 48000,
+          ),
+        );
+      return ConformPcmStreamReader.open(file.path)!;
+    }
+
+    final before = readerOf('before.conform', 0.25);
+    final now = readerOf('now.conform', 0.5);
+    var asked = 0;
+    final path = '${directory.path}/mix.wav';
+    final written = await writeExportAudioMixWav(
+      schedule: const [
+        ScheduledAudioClip(
+          filePath: 'long',
+          startFrame: 0,
+          endFrameExclusive: 5,
+        ),
+      ],
+      rate: rate,
+      totalFrames: 5,
+      sampleRate: 48000,
+      resolveSource: (_) async => null,
+      resolveStreamReader: (_) async =>
+          (reader: (asked += 1) == 1 ? before : now, filtered: null),
+      onLeftOut: (path) => fail('$path was read whole'),
+      outputPath: path,
+    );
+
+    expect(written, isTrue);
+    final wav = readWav16(File(path).readAsBytesSync());
+    expect(wav.samples[2 * 4800 * 2], closeTo(0.5 * audioMonoOnStereo, step));
+  });
+
   /// 관제 2026-12-27 (card a-carried-sounds-conform-is-read-where-it-lay-
   /// before-a-save-packed-the-file): a stream that does not read is silence
   /// in the film, which nobody hears of till it is watched.
