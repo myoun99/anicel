@@ -4,11 +4,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 
-import '../../core/on_a_worker.dart';
 import '../../models/project_frame_rate.dart';
 import '../../native/qa_audio_device.dart';
 import '../../services/audio/audio_mixer_reference.dart'
     show AudioMixSource;
+import '../../services/audio/conform_pcm_stream.dart' show onAWorkerReading;
 import '../../services/audio/filtered_stream.dart'
     show StreamWindowRead, readStreamedWindow;
 import '../audio/audio_conform_store.dart';
@@ -402,7 +402,9 @@ Future<List<AudioMixSource>?> readStreamWindowsOnAWorker(
 /// closure's whole context, and this one holds [reads].
 Future<List<LandedStreamWindow>?> _readOnAWorker(
   List<StreamWindowRead> reads,
-) => onAWorker(() => readStreamWindowsInto(reads, audioBuffersHere()));
+) => onAWorkerReading([
+  for (final read in reads) read.reader,
+], () => readStreamWindowsInto(reads, audioBuffersHere()));
 
 /// Where a window read on a worker landed: [floats] samples from
 /// [startSample] in the buffer at [address] — none, at 0, for a window

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../../core/on_a_worker.dart';
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/project_frame_rate.dart' show noPull;
 import '../../services/audio/audio_conform_pipeline.dart';
@@ -14,6 +13,12 @@ import '../../services/audio/conform_pcm_stream.dart';
 import '../../services/audio/filtered_stream.dart';
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/project_media_sources.dart' show SoundBytes;
+import '../../services/persistence/anicel_incremental_writer.dart'
+    show AnicelRelocation;
+import '../../services/persistence/anicel_project_archive.dart'
+    show anicelConformEntryNames;
+import '../../services/persistence/conforms_in_the_file.dart';
+import '../../services/persistence/worker_file_reads.dart';
 import 'sound_cannot_play.dart';
 
 class _ConformFailure {
@@ -49,7 +54,7 @@ class _ConformFailure {
 /// platform players (playback-waits-for-its-sound, 유저 2026-10-16: 「대체
 /// 재생을 안 쓰고」). There is no ffmpeg anywhere behind this — the
 /// EXPORT-AUDIO round removed it from every audio path.
-class AudioConformStore extends ChangeNotifier {
+class AudioConformStore extends ChangeNotifier implements ConformsInTheFile {
   AudioConformStore({
     required this.resolveConformPath,
     this.resolveBytes,
@@ -165,6 +170,83 @@ class AudioConformStore extends ChangeNotifier {
   }
 
   final Map<String, ConformPcmStreamReader> _streamReaders = {};
+
+  /// How many moves of the project file's bytes this was told of
+  /// ([ConformsInTheFile]) — what a conform on its way is asked again by
+  /// ([_ensure]).
+  int _movesOfTheFile = 0;
+
+  @override
+  void relocate(
+    bool Function(String path) inFile,
+    Map<int, AnicelRelocation> moved,
+  ) {
+    if (moved.isEmpty) {
+      return;
+    }
+    _follow((_, _, at) {
+      final to = inFile(at.archivePath) ? moved[at.dataOffset] : null;
+      return to == null ? at : at.movedTo(dataOffset: to.dataOffset);
+    });
+  }
+
+  /// ⚠️By the name its entry has, and only onto the very bytes it was: the
+  /// name says whose sound it is and how it was rendered, not of which carry
+  /// ([resolveCarry]).
+  @override
+  void adoptSavedFile(Map<String, MediaArchiveBytes> conforms) =>
+      _follow((sourcePath, entry, at) {
+        for (final name in anicelConformEntryNames(
+          sourcePath,
+          sampleRate: entry.sampleRate,
+          speedNumerator: entry.speedNumerator,
+          speedDenominator: entry.speedDenominator,
+        )) {
+          final now = conforms[name];
+          if (now != null &&
+              now.length == at.length &&
+              now.entryCrc32 == at.entryCrc32) {
+            return now;
+          }
+        }
+        return null;
+      });
+
+  @override
+  void repoint(String from, String to) => _follow(
+    (_, _, at) => at.archivePath == from ? at.movedTo(archivePath: to) : at,
+  );
+
+  /// Each conform read out of the project file, read from where [now] says
+  /// it is — or let go of where it says nowhere ([invalidate]).
+  ///
+  /// A new entry, and a new reader with it: what was being read or made of
+  /// the old one lands nowhere, and is asked for again
+  /// ([streamReaderFor], [_DerivedSound._land]).
+  void _follow(
+    MediaArchiveBytes? Function(
+      String sourcePath,
+      ConformResult entry,
+      MediaArchiveBytes at,
+    )
+    now,
+  ) {
+    _movesOfTheFile += 1;
+    for (final MapEntry(key: sourcePath, value: entry)
+        in _entries.entries.toList()) {
+      final at = MediaArchiveBytes.within(entry.conformBytes);
+      if (at == null) {
+        continue;
+      }
+      final to = now(sourcePath, entry, at);
+      if (to == null) {
+        invalidate(sourcePath);
+      } else if (to != at) {
+        _entries[sourcePath] = entry.readFrom(mediaSourceDecodingFrames(to));
+        _closeStreamReader(sourcePath);
+      }
+    }
+  }
 
   /// Whether [sourcePath]'s conform is DISK-BACKED: usable (length, peaks
   /// and the waveform all answer) but with no resident PCM — the
@@ -522,6 +604,7 @@ class AudioConformStore extends ChangeNotifier {
   Future<void> _ensure(String sourcePath) async {
     MediaCarry? carry;
     ConformResult result;
+    final movesBefore = _movesOfTheFile;
     try {
       final bytes = await resolveBytes?.call(sourcePath);
       if (_disposed) {
@@ -529,19 +612,31 @@ class AudioConformStore extends ChangeNotifier {
       }
       carry = bytes == null ? resolveCarry?.call(sourcePath) : bytes.carry;
       final speed = _resolveAudioSpeed();
-      result = await _runner(
-        ConformRequest(
-          sourcePath: sourcePath,
-          conformPath: resolveConformPath(sourcePath),
-          source: bytes?.source,
-          carriedConform: bytes?.conform,
-          projectSampleRate: projectSampleRate,
-          bucketsPerSecond: bucketsPerSecond,
-          speedNumerator: speed.numerator,
-          speedDenominator: speed.denominator,
-          onReading: (fraction) => _reads.heard(sourcePath, fraction),
-        ),
+      final request = ConformRequest(
+        sourcePath: sourcePath,
+        conformPath: resolveConformPath(sourcePath),
+        source: bytes?.source,
+        carriedConform: bytes?.conform,
+        projectSampleRate: projectSampleRate,
+        bucketsPerSecond: bucketsPerSecond,
+        speedNumerator: speed.numerator,
+        speedDenominator: speed.denominator,
+        onReading: (fraction) => _reads.heard(sourcePath, fraction),
       );
+      final inTheFile =
+          MediaArchiveBytes.within(bytes?.source) ??
+          MediaArchiveBytes.within(bytes?.conform);
+      result = await (inTheFile == null
+          ? _runner(request)
+          : WorkerFileReads.whileReading(
+              inTheFile.archivePath,
+              () => _runner(request),
+            ));
+      // A save moved the file's bytes under it: what it read may be
+      // another's, and where it says its conform lies is where it lay.
+      if (inTheFile != null && movesBefore != _movesOfTheFile && !_disposed) {
+        return await _ensure(sourcePath);
+      }
     } on Object catch (error) {
       result = ConformResult(
         outcome: ConformOutcome.writeFailed,
@@ -998,12 +1093,14 @@ final class _SlotHold {
   /// The one being made — one at a time.
   (int, FilteredSpan)? underWay;
 }
-/// The checkpoints' pass, in a function of its own: [onAWorker] copies the
+
+/// The checkpoints' pass, in a function of its own: the worker copies the
 /// closure's whole context, and this one holds a reader and a span.
 Future<FilterCheckpoints> _checkpointsOnAWorker(
   ConformPcmStreamReader reader,
   FilteredSpan span,
-) => onAWorker(
+) => onAWorkerReading(
+  [reader],
   () =>
       filterCheckpointsOf(reader, span) ??
       (throw StateError('the conform did not read whole')),

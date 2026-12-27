@@ -128,7 +128,15 @@ abstract final class WorkerFileReads {
   /// of [path] like any other to who puts another file in its place
   /// ([replacing]): what the file's directory says, asked while the app goes
   /// on (`ProjectFile`).
-  static Future<T> run<T>(String path, T Function() job) async {
+  static Future<T> run<T>(String path, T Function() job) =>
+      whileReading(path, () => onAWorker(job));
+
+  /// [read] — whatever reads [path] and has closed it again once it is done,
+  /// on a worker of its own — a read like any other to [replacing].
+  static Future<T> whileReading<T>(
+    String path,
+    Future<T> Function() read,
+  ) async {
     // Asked again after each wait: another replace may have begun.
     var replaced = _replacingOf(path);
     while (replaced != null) {
@@ -141,7 +149,7 @@ abstract final class WorkerFileReads {
     final flight = (path: path, ended: ended.future);
     _inFlight.add(flight);
     try {
-      return await onAWorker(job);
+      return await read();
     } finally {
       _inFlight.remove(flight);
       ended.complete();

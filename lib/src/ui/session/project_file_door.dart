@@ -1056,6 +1056,7 @@ class ProjectFileDoor {
           null => null,
         },
         heldEntries: _file.heldArchiveEntries,
+        conformsInUse: _audioConformStore,
         onLeftOut: carry.without.onLeftOut,
         lastSavedIn: _file.path,
         adoptRefs: adoptRefs,
@@ -1165,7 +1166,12 @@ class ProjectFileDoor {
   /// leaves the reader on the file that is gone.
   Future<void> _swapIn({required String from, required String to}) async {
     await _file.readersLetGoOf(to);
-    await replaceProjectFileCoordinated(from: from, to: to, stores: _stores);
+    await replaceProjectFileCoordinated(
+      from: from,
+      to: to,
+      stores: _stores,
+      conformsInUse: _audioConformStore,
+    );
   }
 
   Future<void> _writeProjectToFile(

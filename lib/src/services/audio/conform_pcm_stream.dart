@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
+import '../../core/on_a_worker.dart';
 import '../media/media_byte_source.dart';
+import '../persistence/worker_file_reads.dart';
 import 'audio_peaks_extractor.dart' show AudioPeaks;
 import 'conform_pcm_codec.dart';
 import 'wav16_header.dart';
@@ -30,6 +32,31 @@ bool conformStaysOnDisk({
     onDisk &&
     sampleRate > 0 &&
     frames > sampleRate * conformStreamingThresholdSeconds;
+
+/// [job] — whatever reads the conforms of [readers] — on a worker: a read of
+/// the project file like any other where one of them lies in it, which a
+/// save that puts another file in its place waits for
+/// ([WorkerFileReads.replacing]).
+///
+/// ⚠️[job] is a closure of a function of its own ([onAWorker]). And what it
+/// read of a reader the store has let go of meanwhile may be another's
+/// bytes: a save moved them (`ConformsInTheFile`). The asker keeps it only
+/// while the store still answers that very reader
+/// (`AudioConformStore.streamReaderFor`), as a cel's bytes are kept only
+/// while its ref is.
+Future<T> onAWorkerReading<T>(
+  Iterable<ConformPcmStreamReader> readers,
+  T Function() job,
+) {
+  for (final reader in readers) {
+    if (MediaArchiveBytes.within(reader._source) case final entry?) {
+      // The project's own file, whichever of them it is: a conform lies in
+      // no other archive.
+      return WorkerFileReads.run(entry.archivePath, job);
+    }
+  }
+  return onAWorker(job);
+}
 
 /// Windowed access to a conform (AUDIO-PRO R6).
 ///
@@ -94,6 +121,9 @@ class ConformPcmStreamReader {
        _dataOffset = dataOffset;
 
   final MediaByteSource _source;
+
+  /// Whether it reads the very bytes [other] does, where they lie.
+  bool readsWhere(ConformPcmStreamReader other) => _source == other._source;
 
   /// Where the samples start — after whichever header the file wears.
   final int _dataOffset;

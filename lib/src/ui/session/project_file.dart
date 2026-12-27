@@ -1163,9 +1163,10 @@ class ProjectFile {
     _discardedUnsavedWork = false;
     // No conform refresh here any more. It existed because a take MOVED
     // into the project on first save, which changed the path a conform is
-    // keyed by; takes stay put now, and the cache is keyed by source
-    // rather than by anything the project owns, so a save moves nothing a
-    // conform depends on.
+    // keyed by; takes stay put now. ↩️「So a save moves nothing a conform
+    // depends on」 stood here, and was true till a conform was read where it
+    // lies in the file (2026-09-07): the save tells those itself, as it
+    // lands (`ConformsInTheFile`).
     //
     // The readers are another matter: the file answers for what the save
     // absorbed now, and a reader still on a staged copy follows it.

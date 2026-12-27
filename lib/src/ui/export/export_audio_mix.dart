@@ -18,7 +18,6 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import '../../core/on_a_worker.dart';
 import '../../models/audio_pcm_scale.dart';
 import '../../models/project_frame_rate.dart';
 import '../../native/app_file.dart';
@@ -145,27 +144,31 @@ Future<bool> writeExportAudioMixWav({
   if (schedule.isEmpty || totalFrames <= 0) {
     return false;
   }
-  final writer = _ExportMixWriter(
-    mix: audioMixScheduleFrom(
-      schedule: schedule,
-      rate: rate,
+  while (true) {
+    final writer = _ExportMixWriter(
+      mix: audioMixScheduleFrom(
+        schedule: schedule,
+        rate: rate,
+        sampleRate: sampleRate,
+      ),
       sampleRate: sampleRate,
-    ),
-    sampleRate: sampleRate,
-    channels: channels,
-    resolveSource: resolveSource,
-    resolveStreamReader: resolveStreamReader,
-    log: log,
-  );
-  if (!await writer.bindSources()) {
-    return false;
+      channels: channels,
+      resolveSource: resolveSource,
+      resolveStreamReader: resolveStreamReader,
+      log: log,
+    );
+    if (!await writer.bindSources()) {
+      return false;
+    }
+    await writer.writeOnAWorker(
+      outputPath,
+      totalSamples: rate.frameToSample(totalFrames, sampleRate),
+      device: device(),
+    );
+    if (await writer.readThemWhereTheyLie()) {
+      return true;
+    }
   }
-  await writer.writeOnAWorker(
-    outputPath,
-    totalSamples: rate.frameToSample(totalFrames, sampleRate),
-    device: device(),
-  );
-  return true;
 }
 
 /// The last [samples] frames of the mix at [path], interleaved as it was
@@ -224,6 +227,23 @@ class _ExportMixWriter {
   /// Streaming clips own a PRIVATE source slot each, refreshed per block.
   final List<_StreamedClip> _streamed = [];
 
+  /// Each source the mix streams, and the reader it was bound to.
+  final Map<AudioMixSourceOf, ConformPcmStreamReader> _readers = {};
+
+  /// Whether every stream was read from where its conform lies: a save that
+  /// ran meanwhile may have moved it (`ConformsInTheFile`), and what the
+  /// mix read of its old place is another's bytes, or none — so the mix is
+  /// made again.
+  Future<bool> readThemWhereTheyLie() async {
+    for (final MapEntry(key: source, value: reader) in _readers.entries) {
+      final now = await resolveStreamReader!(source);
+      if (now == null || !now.reader.readsWhere(reader)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// Resolves every source and binds every clip to the slot it reads.
   /// False = nothing audible came back, and the caller writes no file.
   Future<bool> bindSources() async {
@@ -240,6 +260,7 @@ class _ExportMixWriter {
       final stream = await resolveStreamReader?.call(source);
       if (stream != null && stream.reader.sampleRate == sampleRate) {
         streamByOriginal[index] = stream;
+        _readers[source] = stream.reader;
         continue;
       }
       final resolved = await resolveSource(source);
@@ -360,7 +381,7 @@ Future<T> _lendingEach<T>(
   );
 }
 
-/// The mix [onAWorker] writes, in a function of its own: the closure
+/// The mix a worker writes, in a function of its own: the closure
 /// carries what it is handed — the clips, the sources, the streaming
 /// readers, which hold no OS handle — and nothing of the writer's, whose
 /// resolvers hold the session.
@@ -369,7 +390,8 @@ Future<void> _mixOnAWorker(
   List<AudioMixClip> clips,
   List<_SourceCrossing> sources,
   List<_StreamedClip> streamed,
-) => onAWorker(
+) => onAWorkerReading(
+  [for (final each in streamed) each.stream.reader],
   () => _writeMix(into, clips, [
     for (final source in sources) _sourceHere(source),
   ], streamed),

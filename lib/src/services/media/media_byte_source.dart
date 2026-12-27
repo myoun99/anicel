@@ -397,6 +397,26 @@ class MediaArchiveBytes extends MediaByteSource {
     framed: mediaEntryIsFramed(entry.name),
   );
 
+  /// The entry [source] reads out of an archive, decoded or as it lies —
+  /// null for bytes that lie anywhere else.
+  static MediaArchiveBytes? within(MediaByteSource? source) =>
+      switch (source) {
+        final MediaArchiveBytes entry => entry,
+        MediaFramedBytes(:final stored) => within(stored),
+        _ => null,
+      };
+
+  /// The same bytes where a save put them: at [dataOffset], in
+  /// [archivePath].
+  MediaArchiveBytes movedTo({String? archivePath, int? dataOffset}) =>
+      MediaArchiveBytes(
+        archivePath: archivePath ?? this.archivePath,
+        dataOffset: dataOffset ?? this.dataOffset,
+        length: length,
+        entryCrc32: entryCrc32,
+        framed: framed,
+      );
+
   final String archivePath;
 
   /// Offset of the entry's raw bytes in [archivePath].

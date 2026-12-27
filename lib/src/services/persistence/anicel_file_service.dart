@@ -28,6 +28,7 @@ import '../media/project_media_sources.dart'
 import 'brush_drawing_binary_codec.dart';
 import 'busy_file.dart';
 import 'compress_in_worker.dart';
+import 'conforms_in_the_file.dart';
 import 'direction_rows_linked_on_open.dart';
 import 'anicel_incremental_writer.dart';
 import 'open_project_file.dart';
@@ -531,10 +532,12 @@ typedef _CarriedKind = ({
 typedef _Streamed = ({AnicelStreamedEntry entry, SaveStretch stretch});
 
 /// The cels a writer wrote — the refs to adopt — and the ones it went
-/// without, each with why it would not read (`save`'s `onLeftOut`).
+/// without, each with why it would not read (`save`'s `onLeftOut`); and
+/// where the file it wrote holds each conform ([ConformsInTheFile]).
 typedef _Written = ({
   Map<BrushFrameKey, AnicelCelFileRef> refs,
   List<CelUnreadableNow> leftOut,
+  Map<String, MediaArchiveBytes> conforms,
 });
 
 /// What an append that landed hands back: its cels, and the spans of the
@@ -985,6 +988,10 @@ class AnicelFileService {
     /// — the caller stores what its readers hold.
     Set<String> heldEntries = const {},
 
+    /// The conforms the session reads out of the project file — each follows
+    /// its bytes as the cels' refs do.
+    ConformsInTheFile? conformsInUse,
+
     /// False writes a COPY: the stores do not adopt refs into [filePath]
     /// and nothing about the session's idea of "where the project lives"
     /// may change. The Save As staging writer is the consumer — its file
@@ -1267,6 +1274,10 @@ class AnicelFileService {
           moved,
         );
       }
+      conformsInUse?.relocate(
+        (path) => namesTheSameFile(path, filePath),
+        moved,
+      );
       await BrushFrameStore.comingOutOf(filePath);
     }
 
@@ -1326,11 +1337,14 @@ class AnicelFileService {
       required Set<BrushFrameKey> left,
       Iterable<BrushFrameKey>? wrote,
     }) async {
-      final (:refs, :leftOut) = written;
+      final (:refs, :leftOut, :conforms) = written;
       // One written as it lies is adopted with the rest ([_CelWork.taken]).
       final without = {...left, for (final miss in leftOut) miss.cel}
         ..removeAll(refs.keys);
       adoptEach(refs, left: without);
+      if (adoptRefs) {
+        conformsInUse?.adoptSavedFile(conforms);
+      }
       for (final miss in leftOut) {
         onLeftOut?.call(miss);
       }
@@ -1886,6 +1900,7 @@ class AnicelFileService {
         return (
           refs: _refsForBlobs(blobs, appended: written, filePath: filePath),
           leftOut: leftOut,
+          conforms: _conformsIn(written, filePath),
         );
       })),
     );
@@ -2468,10 +2483,25 @@ class AnicelFileService {
               key: _refOf(filePath, written[name]!, head),
           },
           leftOut: took.leftOut,
+          conforms: _conformsIn(layout, filePath),
         );
       }),
     );
   }
+
+  /// Every conform [layout] holds, by its entry's name, as it is read out of
+  /// [filePath] ([ConformsInTheFile.adoptSavedFile]).
+  static Map<String, MediaArchiveBytes> _conformsIn(
+    AnicelZipLayout layout,
+    String filePath,
+  ) => {
+    for (final entry in layout.entries)
+      if (entry.name.startsWith(anicelConformEntryPrefix))
+        entry.name: MediaArchiveBytes.ofEntry(
+          archivePath: filePath,
+          entry: entry,
+        ),
+  };
 
   /// How much of a cel's entry an open reads first for its head — more
   /// only where the head says it is longer.
