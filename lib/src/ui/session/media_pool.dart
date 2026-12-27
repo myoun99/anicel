@@ -1168,6 +1168,20 @@ class MediaPool {
   Set<String> get missingMediaPaths => _missingMediaPaths;
   Set<String> _missingMediaPaths = const <String>{};
 
+  /// Whether [path]'s file was there to be read again when the pool's files
+  /// were last looked for — the original a carry was taken from, for a file
+  /// the pool carries. What opens to offer it has them looked for anew
+  /// ([refreshMediaExistence]): a file put back while the app stood lights
+  /// it then.
+  ///
+  /// ↩️Each asked the disk itself as it was built, on the thread that
+  /// draws: 21 s, each time, on a file of a machine that is off — 🔬Windows
+  /// has forgotten within 30 s that it does not answer (2026-12-27).
+  bool readsAgain(String path) => _onDisk.contains(path);
+
+  /// The pool's paths the last sweep found a file at.
+  Set<String> _onDisk = const <String>{};
+
   /// Test seam for the existence probe. Widget tests must not depend on
   /// what happens to exist on the machine running them.
   @visibleForTesting
@@ -1361,7 +1375,9 @@ class MediaPool {
         _forgetMediaFacts(path);
       }
     }
+    final onDisk = there.keys.toSet();
     if (setEquals(missing, _missingMediaPaths) &&
+        setEquals(onDisk, _onDisk) &&
         mapEquals(modified, _mediaModifiedTimes)) {
       return;
     }
@@ -1375,6 +1391,7 @@ class MediaPool {
       }
     }
     _missingMediaPaths = missing;
+    _onDisk = onDisk;
     _mediaModifiedTimes = modified;
     _changes.notifyChanged();
   }

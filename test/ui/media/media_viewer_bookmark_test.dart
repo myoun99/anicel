@@ -329,8 +329,11 @@ void main() {
     );
   });
 
-  testWidgets('🚨a loose file is looked for on a worker, its machine may be '
-      'off — and does not come over what was opened meanwhile', (tester) async {
+  /// The sub viewer of a project whose loose file no worker has said is
+  /// there yet.
+  Future<MediaViewerTabHost Function()> pumpBeforeTheDiskAnswers(
+    WidgetTester tester,
+  ) async {
     final dir = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('anicel-bookmark'),
     ))!;
@@ -339,23 +342,46 @@ void main() {
     await tester.runAsync(() async => loose.writeAsBytes(const [1, 2, 3]));
     debugWorkersRunHere = false;
     addTearDown(() => debugWorkersRunHere = true);
-    MediaViewerTabHost host(String viewer) => tester.widget<MediaViewerTabHost>(
+    MediaViewerTabHost host() => tester.widget<MediaViewerTabHost>(
       find.byWidgetPredicate(
-        (widget) => widget is MediaViewerTabHost && widget.viewerId == viewer,
+        (widget) =>
+            widget is MediaViewerTabHost &&
+            widget.viewerId == EditorWorkspace.mediaViewerSubTabId,
         skipOffstage: false,
       ),
-    );
-    final bookmark = MediaViewerBookmark(
-      path: loose.path,
-      kind: MediaAssetKind.pdf,
     );
 
     await _pumpEditor(
       tester,
-      _project(bookmarks: {'media-viewer-sub': bookmark}),
+      _project(
+        bookmarks: {
+          'media-viewer-sub': MediaViewerBookmark(
+            path: loose.path,
+            kind: MediaAssetKind.pdf,
+          ),
+        },
+      ),
     );
-    final viewer = host(EditorWorkspace.mediaViewerSubTabId);
-    expect(viewer.request.value, isNull, reason: 'no worker has answered');
+    expect(host().request.value, isNull, reason: 'no worker has answered');
+    return host;
+  }
+
+  testWidgets('🚨a loose file found once another project came on screen is '
+      'not shown in that one\'s viewer', (tester) async {
+    final host = await pumpBeforeTheDiskAnswers(tester);
+    await _tapKey(tester, 'top-strip-project-button');
+    await _tapKey(tester, 'menu-file-new');
+
+    await lendBothClocks(tester, rounds: 20);
+    expect(host().request.value, isNull);
+    await _tapKey(tester, 'project-tab-0');
+    await lendBothClocks(tester, rounds: 20);
+    expect(host().request.value?.path, endsWith('pose.pdf'));
+  });
+
+  testWidgets('🚨a loose file is looked for on a worker, its machine may be '
+      'off — and does not come over what was opened meanwhile', (tester) async {
+    final viewer = (await pumpBeforeTheDiskAnswers(tester))();
 
     viewer.onRequestPicked!(
       MediaViewerRequest(path: _conte.path, kind: _conte.kind),

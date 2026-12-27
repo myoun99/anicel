@@ -4,10 +4,15 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
+import 'package:anicel/src/ui/widgets/panel_flyout.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/opened_session.dart';
+import '../../helpers/rail_group_button.dart';
 import '../../helpers/temp_dir.dart';
 
 /// Card a-file-on-a-machine-that-does-not-answer-stands-the-app: a project's
@@ -106,6 +111,72 @@ void main() {
       isEmpty,
     );
     expect(anew, isEmpty);
+  });
+
+  testWidgets('🚨a line\'s menu that opens says of its file what the last '
+      'look found, and has a worker look again', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final path = planted('here.png');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          initialProject: createDefaultProject().copyWith(
+            mediaAssets: [linked(path)],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      railGroupButton(EditorWorkspace.railGroupId(right: true, slot: 3)),
+    );
+    await tester.pumpAndSettle();
+    final line = find.byKey(ValueKey<String>('media-asset-menu-$path'));
+    await tester.ensureVisible(line);
+    await tester.pumpAndSettle();
+    Future<bool> lit() async {
+      await tester.tap(line);
+      await tester.pumpAndSettle();
+      final row = tester
+          .widgetList<PopupMenuItem<PanelFlyoutItem>>(
+            find.byType(PopupMenuItem<PanelFlyoutItem>),
+          )
+          .singleWhere(
+            (it) => it.value?.keyValue == 'media-asset-menu-read-again',
+          );
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      return row.enabled;
+    }
+
+    // The project was handed in, not opened: this is the first look.
+    await lit();
+    File(path).deleteSync();
+    expect(await lit(), isTrue, reason: 'there when it was last looked for');
+    expect(await lit(), isFalse, reason: 'looked for as the menu opened');
+    File(path).writeAsBytesSync(const [1]);
+    expect(await lit(), isFalse);
+    expect(await lit(), isTrue, reason: 'put back');
+  });
+
+  test('an original that went is told of though the file is not missing: the '
+      'project carries it, and it is not to be read again', () async {
+    final here = planted('here.png');
+    final session = holding(const []);
+    addTearDown(session.dispose);
+    await session.mediaPool.importMediaFiles([here], copyIntoProject: true);
+    await session.mediaPool.refreshMediaExistence();
+    expect(session.mediaPool.readsAgain(here), isTrue, reason: 'premise');
+    var told = 0;
+    session.addListener(() => told += 1);
+
+    File(here).deleteSync();
+    await session.mediaPool.refreshMediaExistence();
+
+    expect(session.mediaPool.missingMediaPaths, isEmpty);
+    expect(session.mediaPool.readsAgain(here), isFalse);
+    expect(told, 1);
   });
 
   test('🎯the pool changed while a sweep waits: what it finds is not said, '

@@ -1621,6 +1621,7 @@ class _WorkspaceTabs {
         onSync: (asset) => unawaited(syncMediaPlaces(context, session, asset)),
         onReadAssetAgain: (asset) =>
             unawaited(readMediaAgain(context, session, {asset.path})),
+        readsAgain: _poolReadsAgain,
         view: view.value,
         onView: (next) => view.value = next,
         factsOf: pool.mediaFactsOf,
@@ -1688,6 +1689,15 @@ class _WorkspaceTabs {
         asset,
         tabId: EditorWorkspace.mediaViewerSubTabId,
       );
+
+  /// Whether [path]'s file is there to be read again, asked as a line's
+  /// menu opens — the user asking, so the pool's files are looked for anew
+  /// for the next that does ([MediaPool.readsAgain]).
+  bool _poolReadsAgain(String path) {
+    final pool = _state.widget.session.mediaPool;
+    unawaited(pool.refreshMediaExistence());
+    return pool.readsAgain(path);
+  }
 
   /// The import window in its PLACE mode, on [asset].
   void _placePoolAsset(MediaAsset asset) => unawaited(

@@ -67,7 +67,6 @@ import '../input/value_control_pointers.dart' show controlOwnsTap;
 import '../widgets/held_row.dart';
 import '../widgets/instant_tap_region.dart';
 import 'media_pool_picks.dart';
-import '../session/project_import_doors.dart' show ProjectImportDoors;
 
 /// The dockable MEDIA POOL: every file the project knows, importable
 /// ahead of use, draggable onto SE blocks to link (footsteps reuse),
@@ -166,6 +165,7 @@ class MediaPoolPanel extends StatelessWidget {
     this.onEditPreset,
     this.onSync,
     this.onReadAssetAgain,
+    this.readsAgain = _always,
     this.mediaFilePicker,
     this.missingPaths = const <String>{},
     this.modifiedTimes = const <String, DateTime>{},
@@ -245,6 +245,11 @@ class MediaPoolPanel extends StatelessWidget {
   /// Reads the file again as it is now (`readMediaAgain`). Null leaves it
   /// off the menu.
   final void Function(MediaAsset asset)? onReadAssetAgain;
+
+  /// Whether the file at a path is there to be read again — asked as a
+  /// line's menu opens (`MediaPool.readsAgain`).
+  final bool Function(String path) readsAgain;
+  static bool _always(String path) => true;
 
   /// Injectable file dialog for a relink; defaults to the platform picker
   /// over every kind the pool registers.
@@ -1469,7 +1474,7 @@ class MediaPoolPanel extends StatelessWidget {
       PanelFlyoutItem(
         keyValue: 'media-asset-menu-read-again',
         label: AppText.strings.mediaReadAgain,
-        enabled: ProjectImportDoors.readsAgain(asset.path),
+        enabled: readsAgain(asset.path),
         onSelected: () => onReadAssetAgain?.call(asset),
       ),
     // The other half of importing by reference: the moment the user

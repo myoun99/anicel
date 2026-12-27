@@ -8,7 +8,7 @@
 // [ImportLanding] rather than a copy each.
 
 import 'dart:collection';
-import 'dart:io' show File, Platform;
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
@@ -1707,7 +1707,7 @@ class ProjectImportDoors {
   /// carries carried anew first ([MediaPool.carryAnew]), then every reader
   /// that kept what it read of them told to let it go
   /// ([MediaPool.readAgain]). A path whose file is not there is left as it
-  /// is ([readsAgain]). Answers, by path, why a row of it was not drawn.
+  /// is. Answers, by path, why a row of it was not drawn.
   ///
   /// 🗣️I-205 (유저 2026-12-09 「레이어의 참조버튼에 … 추가로 갱신버튼」, the
   /// pool's file menu the same code) and its Q1 (「품기에선 「원본에서 다시
@@ -1719,10 +1719,6 @@ class ProjectImportDoors {
     _pool.readAgain(there);
     return drawAgainFrom(there);
   }
-
-  /// Whether [path]'s file is there to be read again ([readAgainFrom]) —
-  /// the original a carry was taken from, for a file the pool carries.
-  static bool readsAgain(String path) => File(path).existsSync();
 
   /// [layer] — a reference row of [cut] — its pictures made from [next]'s
   /// file again ([referenceRedrawFor]), for [_landAll] to land. The
