@@ -72,7 +72,13 @@ void main() {
       'bool ComesUpBesideFlutters(IDXGIAdapter1* adapter)',
     );
     expect(beside, contains('kNvidia = 0x10DE;'));
-    expect(beside, contains('desc.VendorId != kNvidia'));
+    expect(
+      beside,
+      contains(
+        'return SUCCEEDED(adapter->GetDesc1(&desc)) && '
+        'desc.VendorId != kNvidia;',
+      ),
+    );
 
     final stands = sourceBodyOf(
       plugin,

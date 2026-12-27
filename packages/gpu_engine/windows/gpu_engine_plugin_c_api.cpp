@@ -218,6 +218,9 @@ ComPtr<IDXGIAdapter1> AdapterFlutterTakes(
 // 4-21 us in each process, and is shut once a device is made; with the
 // thread of one held in it, a device made beside that one died at the
 // address the dump gives.
+// Made once Flutter's stands, an RTX 4080 starts as soon: the engine open
+// at 1725 ms, not 1716, on empty app data, and 1819, not 1832, after it
+// (medians of 20 each, 2026-12-27).
 // Every other vendor's does: Intel's is what this device is for, and none
 // but NVIDIA's was seen to do this.
 bool ComesUpBesideFlutters(IDXGIAdapter1* adapter) {
