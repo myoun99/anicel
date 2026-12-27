@@ -214,19 +214,22 @@ void main() {
 
   testWidgets('🚨every store it was given is heard, and none once it is let '
       'go of', (tester) async {
-    final second = BrushFrameStore();
-    addTearDown(second.dispose);
+    final first = BrushFrameStore();
+    final last = BrushFrameStore();
+    addTearDown(first.dispose);
+    addTearDown(last.dispose);
     final again = UnreadCelsReadAgain(
       noted: noted,
-      stores: [second, store],
+      stores: [first, store, last],
       unread: pictures..byTheStore = true,
     );
     expect(again.isSet, isFalse, reason: '⛔premise: none to read');
     refused(cel('a'));
-    expect(again.isSet, isTrue, reason: 'the second of the two');
+    expect(again.isSet, isTrue, reason: 'of the one between');
 
     again.dispose();
-    for (final each in [second, store]) {
+    // ⚠️Not of [store]: its own notes ([noted]) hear it besides.
+    for (final each in [first, last]) {
       expect(
         // ignore: invalid_use_of_protected_member
         (each.refusedThisMomentMoved as ValueNotifier<int>).hasListeners,
