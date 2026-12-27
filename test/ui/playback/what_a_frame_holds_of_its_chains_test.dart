@@ -349,6 +349,40 @@ void main() {
     });
   });
 
+  // 🔬Main PC, 2026-12-27 (card the-first-stroke-on-a-stepped-frame-runs-its-
+  // folders-again): the first stroke on each frame made ahead ran its
+  // folder's blur again, 7–36 ms of the GPU before the stroke's next step.
+  testWidgets('🚨a canvas on a frame made ahead lays its folders from what '
+      'that made — read for a fill, or laid whole —, and runs them for itself '
+      'once that is let go of', (tester) async {
+    await tester.runAsync(() async {
+      final s = session();
+      addTearDown(s.dispose);
+      final pictures = s.playbackRig.framePictures;
+      final picture = drawn(s);
+      await pictures.make(picture, shouldAbort: () => false);
+      final ahead = pictures.aheadNodes.heldBytes;
+      expect(ahead, greaterThan(0), reason: '⛔premise: held');
+
+      expect(
+        await patiently(fillPressedOn(s, CanvasPoint(x: 30, y: 2))),
+        isNotNull,
+        reason: '⛔premise: it read a picture',
+      );
+      expect(pictures.heldNodes.heldBytes, 0, reason: 'read');
+      s.renderCaches.framePictureStore.clear();
+      await shown(s, picture);
+      expect(pictures.heldNodes.heldBytes, 0, reason: 'laid whole');
+      expect(pictures.aheadNodes.heldBytes, ahead, reason: 'theirs still');
+
+      pictures.aheadNodes.clear();
+      s.renderCaches.framePictureStore.clear();
+      await shown(s, picture);
+      expect(pictures.heldNodes.heldBytes, ahead, reason: 'run for itself');
+      expect(pictures.aheadNodes.heldBytes, 0);
+    });
+  });
+
   testWidgets('a folder the next frame shows the same is held once', (
     tester,
   ) async {

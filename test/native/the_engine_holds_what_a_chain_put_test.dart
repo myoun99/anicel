@@ -739,6 +739,45 @@ void main() {
     expect(GpuHeldChains.liveBytes - before, 0);
   });
 
+  // What the frames made ahead keep, for the frame a canvas stands on
+  // (card the-first-stroke-on-a-stepped-frame-runs-its-folders-again).
+  test('🚨what other holds keep is laid from them, as it shows with nothing '
+      'held, and held by these only once they run it', () async {
+    final ahead = holdsIn(1 << 30);
+    final canvas = EngineChainHolds(
+      room: () => 1 << 30,
+      ofThePensFrame: true,
+      besides: ahead,
+    );
+    addTearDown(canvas.free);
+    await laidWith(ahead, frameOf(5));
+    final once = ahead.heldBytes;
+    expect(once, greaterThan(0), reason: '⛔premise: held');
+
+    expect(await laidWith(canvas, frameOf(5)), await laid(frameOf(5)));
+    expect(canvas.heldBytes, 0, reason: 'laid from theirs');
+    expect(ahead.heldBytes, once);
+
+    expect(await laidWith(canvas, frameOf(9)), await laid(frameOf(9)));
+    final others = canvas.heldBytes;
+    expect(others, greaterThan(0), reason: 'none of theirs');
+    expect(ahead.heldBytes, once);
+
+    ahead.clear();
+    expect(await laidWith(canvas, frameOf(5)), await laid(frameOf(5)));
+    expect(ahead.heldBytes, 0, reason: 'let go of: these run it');
+    final own = canvas.heldBytes;
+    expect(own, greaterThan(others));
+
+    // Kept by both, a hold is these' own: a stroke's steps go on naming the
+    // one they began with, whatever is made ahead meanwhile.
+    await laidWith(ahead, frameOf(5));
+    expect(ahead.heldBytes, greaterThan(0), reason: '⛔premise: by both');
+    await laidWith(canvas, frameOf(5), standing: 'the canvas');
+    expect(canvas.heldBytes, lessThan(own), reason: '⛔premise: laid whole');
+    expect(canvas.heldBytes, greaterThan(0));
+  });
+
   test('what does not fit the room is not held', () async {
     final before = GpuHeldChains.liveBytes;
     final holds = holdsIn(0);

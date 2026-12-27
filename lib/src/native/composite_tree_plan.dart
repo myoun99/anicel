@@ -273,9 +273,9 @@ PixelsPlanned? pixelsPlannedOf(EngineTiles row) =>
     ? (none: row.surface.tiles.isEmpty, reach: _heldBy(row))
     : null;
 
-/// Where the chains a plan runs are held past it ([GpuHeldChains]): the
-/// hold, what [shownBy] says a node shows — compared whole, null for one
-/// that runs each time — and the number [idOf] gives that.
+/// Where the chains a plan runs are held past it ([GpuHeldChains]): what
+/// [shownBy] says a node shows — compared whole, null for one that runs
+/// each time — and the hold and number that is [under].
 ///
 /// ⛔NO SPACE IN THE NUMBER: a chain puts its node's own pixels wherever
 /// the node is laid, and the one op that reads the space it runs in — a
@@ -294,9 +294,8 @@ PixelsPlanned? pixelsPlannedOf(EngineTiles row) =>
 /// [keeps] says whether the hold keeps what the chain that shows it put —
 /// the engine lays that and runs none of it ([_TreePlan._underAHold]).
 typedef ChainHolding = ({
-  GpuHeldChains held,
   Object? Function(CompositeNode<EngineRow> node) shownBy,
-  int Function(Object shown) idOf,
+  ChainHold Function(Object shown) under,
   bool Function(Object shown) keeps,
 });
 
@@ -1284,8 +1283,9 @@ class _TreePlan {
   /// [chain] held as what puts [shown] ([ChainHolding]), where anything is
   /// held.
   void _heldUnder(int chain, Object shown) {
-    if (holding case (:final held, :final idOf, shownBy: _, keeps: _)) {
-      plan.chainHeld(chain, held, idOf(shown));
+    if (holding case (:final under, shownBy: _, keeps: _)) {
+      final (:held, :id) = under(shown);
+      plan.chainHeld(chain, held, id);
     }
   }
 

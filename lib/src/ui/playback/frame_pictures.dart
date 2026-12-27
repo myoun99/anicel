@@ -480,13 +480,15 @@ class FramePictures implements PlaybackPictures {
   late final EngineChainHolds heldNodes = EngineChainHolds(
     room: () => line?.bytesForNodes ?? playbackCacheBudgetBytes,
     ofThePensFrame: true,
+    besides: aheadNodes,
   );
 
   /// 🚨★WHAT THE CHAINS OF THE FRAMES MADE AHEAD PUT (🗣️유저 2026-11-01,
   /// F-529-Q1: 「거기서 굽는시간 최대한 단축하고싶음」): what the next frame
   /// made ahead finds, so a folder that draws the same on both does not run
   /// its chain again — [heldNodes] are what a canvas stands on, these what a
-  /// walk goes through.
+  /// walk goes through. And what the canvas finds that comes to stand on one
+  /// of them ([EngineChainHolds.besides]).
   ///
   /// ⚖️In what the [line] has free ([HeldNodesLine.bytesLeftFree]) — the
   /// frames' pictures feed the screen and these only make them cheaper, so

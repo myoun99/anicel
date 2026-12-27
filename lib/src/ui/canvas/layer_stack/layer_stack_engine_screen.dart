@@ -1534,7 +1534,7 @@ T _planned<T>(
 ///
 /// Five, the engine among them, and not bundled to fit: [holds] are the
 /// app's and outlive an engine, keeping a hold for the engine they are
-/// asked of ([EngineChainHolds.heldOf]), and [engine] is the composite's
+/// asked of ([EngineChainHolds.under]), and [engine] is the composite's
 /// this frame is planned on — a hold is its engine's for its life, so
 /// the two are named apart where a frame is planned and nowhere held
 /// together (🗣️관제 2026-11-14 08:14: the reason stands here, the wide
@@ -1550,7 +1550,6 @@ ChainHolding? _holding(
     return null;
   }
   return (
-    held: holds.heldOf(engine),
     // What it shows, on the paper.
     shownBy: (node) => switch (origins[node]) {
       final origin? => switch (pass._pictureOf(origin)) {
@@ -1559,7 +1558,7 @@ ChainHolding? _holding(
       },
       null => null,
     },
-    idOf: holds.idOf,
+    under: (shown) => holds.under(engine, shown),
     keeps: holds.keeps,
   );
 }
