@@ -179,8 +179,8 @@ void main() {
     expect(kept(60, 60), [20, 40, 120, 255], reason: 'the speck is gone');
     expect(kept(30, 65), [60, 40, 120, 255]);
     expect(kept(31, 65), [60, 40, 100, 255]);
-    // Two columns of three: of six the fourth, of 120 and 100 the upper.
-    expect(kept(127, 65), [60, 40, 120, 255]);
+    // Two columns of three: of six the third, of 120 and 100 the lower.
+    expect(kept(127, 65), [60, 40, 100, 255]);
     expect(kept(128, 65), [0, 0, 0, 0]);
     expect(kept(40, 40), [0, 0, 0, 0], reason: 'its alpha is kept');
     final made = await laid(

@@ -315,7 +315,7 @@ fn a_part_puts_what_the_whole_does_where_it_is_asked() {
 fn told(past: u32) -> [Told; 4] {
     let [left, top, right, bottom] = PAPER.map(|side| side as u32);
     let displaced = [left, top, right, bottom, 1, 40 * 65537 + 32640, 2, (-9 * 65537i32) as u32, past];
-    let matted = [left, top, right, bottom, 4, 1, 0, 9000, 30000, past];
+    let matted = [left, top, right, bottom, 4, 1, 0, 9000, 30000, past, 1 - past];
     let light = [left, top, right, bottom, -11585i32 as u32, 11585, 5_000_000];
     let textured = [&light[..], &srgb_light()].concat();
     let blurred = [left, top, right, bottom, 2 << 16, past];

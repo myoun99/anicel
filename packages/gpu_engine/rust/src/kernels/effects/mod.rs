@@ -779,10 +779,13 @@ pub(crate) fn four_words(named: [u32; FOUR_NAMED]) -> Option<Four> {
 pub(crate) const WIPE_WGSL: &str = include_str!("wipe.wgsl");
 
 /// The words of one wipe and those of its table — a star's halves of a
-/// corner, five words each —, and those the app names one by.
-pub(crate) const WIPE_WORDS: usize = 13;
-pub(crate) const WIPE_TABLE: usize = 5 * 2 * WIPE_CORNERS as usize;
-pub(crate) const WIPE_NAMED: usize = WIPE_WORDS + WIPE_TABLE;
+/// corner, seven words each —, and those the app names one by: its own but
+/// for its ways' shares ([`wipe_shares`]), and five a half's.
+pub(crate) const WIPE_WORDS: usize = 13 + 2 * 2;
+pub(crate) const WIPE_TABLE: usize = (WIPE_NAMED_HALF + 2) * WIPE_HALVES;
+pub(crate) const WIPE_NAMED: usize = 13 + WIPE_NAMED_HALF * WIPE_HALVES;
+const WIPE_NAMED_HALF: usize = 5;
+const WIPE_HALVES: usize = 2 * WIPE_CORNERS as usize;
 /// The most corners a star has: After Effects' thirty-two points, half of
 /// them inner ones.
 const WIPE_CORNERS: u32 = 16;
@@ -797,20 +800,19 @@ pub(crate) type Wipe = Tabled<WIPE_WORDS, WIPE_TABLE>;
 pub(crate) fn wipe_words(named: [u32; WIPE_NAMED]) -> Option<Wipe> {
     const STRIPES: u32 = 2;
     const STAR: u32 = 3;
-    let wipe = Wipe::split(&named)?;
-    let [hides, alone, left, top, right, bottom, x, y, ..] = wipe.words.map(|word| word as i32);
+    let (own, halves) = named.split_at(WIPE_NAMED - WIPE_NAMED_HALF * WIPE_HALVES);
+    let [hides, alone, left, top, right, bottom, x, y, ..] = std::array::from_fn::<_, 13, _>(|at| own[at] as i32);
     let near = |at: i32| at.unsigned_abs() < 1 << 26;
     let on_paper = |[from, end]: [i32; 2]| from > -(1 << 16) && end < 1 << 16 && from < end;
     let a_way = |way: &[u32]| way.iter().all(|&by| (by as i32).unsigned_abs() <= 1 << 16);
-    let (first, other) = (&wipe.words[8..10], [wipe.words[10], wipe.words[11]]);
+    let (first, other) = (&own[8..10], &own[10..12]);
     let goes = match hides as u32 {
         STRIPES => a_way(first) && (1024..1 << 26).contains(&other[0]) && other[1] <= other[0],
         STAR => {
-            let halves = wipe.table.chunks_exact(5);
             (3..=WIPE_CORNERS).contains(&other[0])
-                && halves.clone().all(|half| a_way(&half[..4]) && near(half[4] as i32))
+                && halves.chunks_exact(WIPE_NAMED_HALF).all(|half| a_way(&half[..4]) && near(half[4] as i32))
         }
-        _ => a_way(first) && a_way(&other),
+        _ => a_way(first) && a_way(other),
     };
     let whole = hides < 4
         && alone < 2
@@ -819,8 +821,27 @@ pub(crate) fn wipe_words(named: [u32; WIPE_NAMED]) -> Option<Wipe> {
         && near(x)
         && near(y)
         && goes
-        && wipe.words[12] < 2;
-    (hides >= 0 && alone >= 0 && whole).then_some(wipe)
+        && own[12] < 2;
+    if hides < 0 || alone < 0 || !whole {
+        return None;
+    }
+    let shares = |way: &[u32]| wipe_shares([way[0], way[1]]);
+    let words = [own, &shares(first), &shares(other)].concat();
+    let table: Vec<u32> =
+        halves.chunks_exact(WIPE_NAMED_HALF).flat_map(|half| [half, &shares(&half[2..4])].concat()).collect();
+    Wipe::split(&[words, table].concat())
+}
+
+/// What `wipe_past` takes of an edge past which `way` lies: its triangle's
+/// share and its trapezoid's, to the nearest — none of one the edge has not:
+/// a way along the pixels has no triangle, and none at all neither.
+fn wipe_shares(way: [u32; 2]) -> [u32; 2] {
+    let [across, down] = way.map(|by| u64::from((by as i32).unsigned_abs()));
+    let share = |of: u64, bits: u32| match of {
+        0 => 0,
+        of => (((65535u64 << bits) + of / 2) / of).min(u64::from(u32::MAX)) as u32,
+    };
+    [share(8 * across * down, 34), share(2 * across.max(down), 31)]
 }
 
 /// The words of one glow as it is laid (blur/glow.wgsl's `Glow`, put.wgsl's

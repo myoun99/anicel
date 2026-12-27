@@ -2561,6 +2561,7 @@ void main() {
         0,
         65535,
         1,
+        0,
       ]);
       expect(cut.clearShown, isNull);
       final stands = by(EffectKind.setMatte, {
@@ -2575,6 +2576,7 @@ void main() {
         1,
         0,
         65535,
+        0,
         0,
       ]);
       expect(stands.clearShown, paper);
@@ -2593,10 +2595,10 @@ void main() {
         }),
       ).law.words.sublist(4);
       expect(ChannelSource.luminance.index, 4);
-      expect(words(100, 0), [4, 1, 0, 65535, 257, 1]);
-      expect(words(50, 0), [4, 1, 0, 32639, 257, 1]);
-      expect(words(50, 100), [4, 1, 0, 0, 65535, 1]);
-      expect(words(25, 40), [4, 1, 0, 16384 + 6554 - 26214 - 1, 26214, 1]);
+      expect(words(100, 0), [4, 1, 0, 65535, 257, 1, 1]);
+      expect(words(50, 0), [4, 1, 0, 32639, 257, 1, 1]);
+      expect(words(50, 100), [4, 1, 0, 0, 65535, 1, 1]);
+      expect(words(25, 40), [4, 1, 0, 16384 + 6554 - 26214 - 1, 26214, 1, 1]);
       expect(
         leadOf(
           by(EffectKind.gradientWipe, {

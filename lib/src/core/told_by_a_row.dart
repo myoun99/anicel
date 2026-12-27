@@ -96,8 +96,10 @@ final class MattedByARow extends ToldByARow {
     required int low,
     required int way,
     required this.cuts,
+    required bool eased,
   }) : _low = low,
-       _way = way;
+       _way = way,
+       _eased = eased;
 
   /// As opaque as [by] is — Set Matte: that much of the picture's own alpha
   /// left where it [cuts], and else in its place.
@@ -115,12 +117,18 @@ final class MattedByARow extends ToldByARow {
          low: 0,
          way: 65535,
          cuts: cuts,
+         eased: false,
        );
 
   /// The picture gone where the row is dark, [completion] of the way to
   /// where it is bright, 0…1 — Gradient Wipe: [softness] of all there is of
   /// brightness goes at once, and a byte's level of it at the least: a byte
   /// stands for all that rounds to it, and is gone by as much of that as is.
+  /// It goes as a glow's threshold does, by Hermite's 3x² − 2x³, so that what
+  /// is going begins and ends with no crease in it.
+  ///
+  /// ↩️Evenly till 2026-12-28, which no source was told for (🗣️유저 12-28,
+  /// card effects-made-our-own-way-Q1: each such spot anew).
   factory MattedByARow.wipe(
     Rect paper, {
     required double completion,
@@ -136,6 +144,7 @@ final class MattedByARow extends ToldByARow {
       low: (completion * (65535 + way)).round() - way,
       way: way,
       cuts: true,
+      eased: true,
     );
   }
 
@@ -148,6 +157,7 @@ final class MattedByARow extends ToldByARow {
   final int _low;
   final int _way;
   final bool cuts;
+  final bool _eased;
 
   @override
   List<int> get words => [
@@ -158,6 +168,7 @@ final class MattedByARow extends ToldByARow {
     _low,
     _way,
     if (cuts) 1 else 0,
+    if (_eased) 1 else 0,
   ];
 
   @override

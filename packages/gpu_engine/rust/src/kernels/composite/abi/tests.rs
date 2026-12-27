@@ -438,7 +438,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     let rim = [3, -2, 200, 90, 9000, 9000, -3000, 0, 5000, 100, -20000].map(|word: i32| word as u32);
     let gradient = [2560, -300i32 as u32, 9000, 70000, 0x3c1ef0, 0x10ff80, 1, 30000, 700, 256];
     let displaced = [0, 0, 250, 128, 1, 7 * 65537, 2, (-5 * 65537i32) as u32, 1];
-    let matted = [0, 0, 250, 128, 4, 1, 1, 6000, 40000, 0];
+    let matted = [0, 0, 250, 128, 4, 1, 1, 6000, 40000, 0, 1];
     // A tenth lighter all over; the red's table turned over, on a paper.
     let change = named(change_of(0, [0; 4], [65535, 0, 0, 0, 0], [58982, 0, 0, 0, 0, 0, 58982, 26214]));
     let turned = |at: u32| if at < 256 { 65535 - at * 257 } else { at % 256 * 257 };

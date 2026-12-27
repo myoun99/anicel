@@ -71,7 +71,7 @@ fn near_run(
       }
     }
     let lines = u32((across.y - across.x) * (down.y - down.x));
-    let rank = vec4<u32>(shown, shown, shown, lines) / 2u;
+    let rank = (max(vec4<u32>(shown, shown, shown, lines), vec4<u32>(1u)) - 1u) / 2u;
     var middle = vec4<u32>(0u);
     for (var bit = 128u; bit > 0u; bit = bit >> 1u) {
       let tried = middle + vec4<u32>(bit);

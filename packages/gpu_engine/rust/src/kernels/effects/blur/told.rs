@@ -19,7 +19,7 @@ use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, words_buffer};
 /// The words of each law: the paper's left, top, right and bottom, and its
 /// own.
 const DISPLACED_WORDS: usize = 9;
-const MATTED_WORDS: usize = 10;
+const MATTED_WORDS: usize = 11;
 const TEXTURED_WORDS: usize = 7;
 /// Those the app names a texture by: its own, then its light's.
 const TEXTURED_NAMED: usize = TEXTURED_WORDS + LIGHT_WORDS;
@@ -107,9 +107,9 @@ fn displaced(words: [u32; DISPLACED_WORDS]) -> Option<Told> {
 /// `words` as matted.wgsl may run them: none where it goes by no number there
 /// is, or its levels are one, or lie further apart than all there is.
 fn matted(words: [u32; MATTED_WORDS]) -> Option<Told> {
-    let [.., source, premultiplied, inverts, low, way, cuts] = words;
+    let [.., source, premultiplied, inverts, low, way, cuts, eased] = words;
     let levels = (low as i32).unsigned_abs() <= 1 << 17 && (1..=65535).contains(&way);
-    let either = [premultiplied, inverts, cuts].iter().all(|&word| word <= 1);
+    let either = [premultiplied, inverts, cuts, eased].iter().all(|&word| word <= 1);
     (source < CHANNELS && levels && either).then_some(Told::Matted(words))
 }
 

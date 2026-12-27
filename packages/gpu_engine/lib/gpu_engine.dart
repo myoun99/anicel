@@ -3634,7 +3634,7 @@ enum GpuToldLaw {
   displaced,
 
   /// It as opaque as the row's number lies between two levels
-  /// (`blur/matted.wgsl`): 10 words.
+  /// (`blur/matted.wgsl`): 11 words.
   matted,
 
   /// It lit as a surface as high as the row is bright

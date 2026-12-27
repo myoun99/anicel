@@ -61,7 +61,7 @@ fn in_order(rect: TileRect, median: &Median, pixel: &impl Fn(i32, i32) -> u32, (
         let counted = square.iter().filter(|&&pixel| of == 3 || channel(pixel, 3) > 0);
         let mut all: Vec<u32> = counted.map(|&pixel| channel(pixel, of)).collect();
         all.sort_unstable();
-        all[all.len() / 2]
+        all[all.len().max(1).div_ceil(2) - 1]
     };
     let alpha = if median.with_alpha { middle(3) } else { channel(pixel(x, y), 3) };
     if alpha == 0 {
@@ -121,13 +121,13 @@ fn a_clear_tile_is_laid_by_those_about_it() {
     }
 }
 
-/// Where a square's pixels are as many of one as of another, the upper: two
+/// Where a square's pixels are as many of one as of another, the lower: two
 /// columns of the paper alone, half each.
 #[test]
-fn of_an_even_square_the_upper_middle() {
+fn of_an_even_square_the_lower_middle() {
     let median = Median { paper: [10, 10, 12, 11], reach: 1, with_alpha: false };
     let put = middled(ONE_TILE, &median, |x, _| rgba(if x == 10 { 40 } else { 41 }, 9, 200, 255));
-    assert_eq!([put.at(10, 10), put.at(11, 10)], [rgba(41, 9, 200, 255); 2]);
+    assert_eq!([put.at(10, 10), put.at(11, 10)], [rgba(40, 9, 200, 255); 2]);
 }
 
 /// A clear pixel counts for no colour, whatever it is told to hold: beside

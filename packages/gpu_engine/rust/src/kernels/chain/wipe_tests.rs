@@ -126,15 +126,40 @@ fn a_line_hides_what_lies_past_it() {
     assert_eq!([31, 30, 29].map(|y| up(7, y)), [255, 191, 0]);
 }
 
-/// How far its middle lies past the line is all that says how much of a
-/// pixel it crosses is hidden.
+/// A pixel a slanted line crosses is hidden by as much of its square as lies
+/// past it.
 #[test]
-fn a_slanted_line_hides_a_pixel_by_its_middle() {
+fn a_slanted_line_hides_as_much_of_a_pixel_as_lies_past_it() {
     let left = Named::line([40.5, 60.5], [0.6, 0.8]).left();
-    // 0.2, 0, -0.2 and -0.4 past it; 0.6, and -0.4 again.
+    // Its middle 0.2, 0, -0.2 and -0.4 past it; 0.6, and -0.4 again. A
+    // triangle is left of the first: 0.5 of its corner lies before the line,
+    // squared over twice 0.6 of 0.8.
     let asked = [(39, 61), (40, 60), (41, 59), (42, 58), (41, 60), (38, 61)];
-    assert_eq!(asked.map(|(x, y)| left(x, y)), [76, 127, 179, 230, 0, 230]);
+    assert_eq!(asked.map(|(x, y)| left(x, y)), [66, 128, 189, 231, 3, 231]);
     assert_eq!([left(40, 61), left(40, 59)], [0, 255]);
+}
+
+/// Of any line, by cutting the square a thousand times a side.
+#[test]
+fn a_pixel_is_hidden_by_the_area_past_a_line_whichever_way_that_runs() {
+    for degrees in [0.0f64, 3.0, 20.0, 45.0, 71.3, 90.0, 200.0, 311.0] {
+        let turn = degrees.to_radians();
+        let way = [turn.cos(), turn.sin()];
+        let place = [40.31, 60.77];
+        let left = Named::line(place, way).left();
+        for (x, y) in (38..43).flat_map(|x| (58..63).map(move |y| (x, y))) {
+            let cuts = 1000;
+            let before = (0..cuts)
+                .flat_map(|i| (0..cuts).map(move |j| [i, j]))
+                .filter(|cut| {
+                    let [across, down] = cut.map(|at| (f64::from(at) + 0.5) / f64::from(cuts));
+                    (f64::from(x) + across - place[0]) * way[0] + (f64::from(y) + down - place[1]) * way[1] < 0.0
+                })
+                .count();
+            let told = before as f64 / f64::from(cuts * cuts) * 255.0;
+            assert!((f64::from(left(x, y)) - told).abs() < 0.8, "({x}, {y}) at {degrees}: {} for {told}", left(x, y));
+        }
+    }
 }
 
 /// A sector under half a turn is what lies past both its edges, one over it
@@ -153,10 +178,21 @@ fn a_sector_hides_what_lies_past_both_its_edges_or_either() {
     let middle = [50.5, 60.5];
     let shares = [false, true].map(|either| Named::sector(middle, edges, either).left()(50, 60));
     assert_eq!(shares, [191, 64]);
+    // Two that all but run together, a fifth of a pixel apart 20 out: a fifth
+    // hidden there, though each leaves half; and half where they face alike.
+    let thin = Named::sector(middle, [[-0.005, 0.99999], [-0.005, -0.99999]], false).left();
+    assert_eq!([thin(30, 60), thin(70, 60)], [204, 255]);
+    let half = Named::sector(middle, [[0.0, 1.0], [0.0, 1.0]], false).left();
+    assert_eq!([half(30, 60), half(70, 60), half(30, 61)], [127, 127, 0]);
+    // Each edge by its own slant: well past the first, as the line that is
+    // the second (`a_slanted_line_hides_as_much_of_a_pixel_as_lies_past_it`).
+    let slants = Named::sector(middle, [[1.0, 0.0], [0.6, 0.8]], false).left();
+    assert_eq!([(65, 49), (66, 48), (67, 47), (68, 46)].map(|(x, y)| slants(x, y)), [66, 128, 189, 231]);
 }
 
-/// Stripes begin at their place, and go on both ways alike — finer than a
-/// pixel too.
+/// Stripes begin at their place, and go on both ways alike — as fine as a
+/// pixel too, and slanted, where a pixel reaches farther along them than
+/// one is wide.
 #[test]
 fn stripes_hide_so_much_of_every_so_much() {
     let left = Named::stripes([64.25, 9.0], [1.0, 0.0], 5.0, 2.0).left();
@@ -170,6 +206,19 @@ fn stripes_hide_so_much_of_every_so_much() {
     assert_eq!([fine(3, 0), fine(-50, 200)], [191, 191]);
     let all = Named::stripes([64.0, 9.0], [0.6, 0.8], 7.0, 7.0).left();
     assert_eq!([all(3, 0), all(-50, 200)], [0, 0]);
+    let slanted = Named::stripes([64.0, 9.0], [0.6, 0.8], 1.5, 0.5).left();
+    for (x, y) in [(3, 0), (64, 9), (65, 9), (66, 9), (-50, 200)] {
+        let cuts = 1000;
+        let kept = (0..cuts * cuts)
+            .filter(|cut| {
+                let [across, down] = [cut % cuts, cut / cuts].map(|at| (f64::from(at) + 0.5) / f64::from(cuts));
+                let along = (f64::from(x) + across - 64.0) * 0.6 + (f64::from(y) + down - 9.0) * 0.8;
+                along.rem_euclid(1.5) >= 0.5
+            })
+            .count();
+        let told = kept as f64 / f64::from(cuts * cuts) * 255.0;
+        assert!((f64::from(slanted(x, y)) - told).abs() < 1.0, "({x}, {y}): {} for {told}", slanted(x, y));
+    }
 }
 
 /// A star hides all nearer than its edges, whichever corner lies that way:
@@ -188,9 +237,36 @@ fn a_star_hides_what_lies_within_its_edges() {
     let disc = Named::star([60.0, 70.0], 16, 40.0, 40.0 * round).left();
     for (x, y) in pixels() {
         let out = (f64::from(x) - 59.5).hypot(f64::from(y) - 69.5);
-        if out < 38.7 || out > 40.6 {
+        if out < 38.5 || out > 40.75 {
             assert_eq!(disc(x, y), if out < 39.0 { 0 } else { 255 }, "({x}, {y}), {out} out");
         }
+    }
+}
+
+/// Each of its edges by its own slant: a pixel half way along one is hidden
+/// by as much of its square as lies within, by cutting that.
+#[test]
+fn a_star_s_edge_hides_as_much_of_a_pixel_as_lies_within_it() {
+    let star = Named::star([60.0, 70.0], 5, 60.0, 25.0);
+    let left = star.left();
+    for half in 0..10 {
+        let corner = |half: i32| {
+            let (turn, out) = (std::f64::consts::PI * f64::from(half) / 5.0, if half % 2 == 0 { 60.0 } else { 25.0 });
+            [60.0 + turn.sin() * out, 70.0 - turn.cos() * out]
+        };
+        let (from, to) = (corner(half), corner(half + 1));
+        let way = [to[1] - from[1], from[0] - to[0]];
+        let [x, y] = [0, 1].map(|c| f64::midpoint(from[c], to[c]).floor());
+        let cuts = 500;
+        let past = (0..cuts * cuts)
+            .filter(|cut| {
+                let [across, down] = [cut % cuts, cut / cuts].map(|at| (f64::from(at) + 0.5) / f64::from(cuts));
+                (x + across - from[0]) * way[0] + (y + down - from[1]) * way[1] > 0.0
+            })
+            .count();
+        let told = past as f64 / f64::from(cuts * cuts) * 255.0;
+        let made = left(x as i32, y as i32);
+        assert!((f64::from(made) - told).abs() < 1.0, "half {half}, ({x}, {y}): {made} for {told}");
     }
 }
 
@@ -273,5 +349,6 @@ fn a_wipe_past_what_its_sums_hold_is_refused() {
         wipe.table[5 * 31 + word] = past;
         assert!(!held(wipe), "a half's word {word} as {past}");
     }
-    assert_eq!(WIPE_WORDS, 13);
+    // Its own thirteen, and two shares of each way.
+    assert_eq!(WIPE_WORDS, 17);
 }

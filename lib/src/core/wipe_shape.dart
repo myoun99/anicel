@@ -3,17 +3,22 @@
 /// (rust/src/kernels/effects/wipe.wgsl): what lies past a line, in a sector,
 /// in stripes or in a star.
 ///
-/// 📐A pixel an edge crosses is hidden by how far past it its middle lies
-/// alone, over a pixel (Gupta and Sproull, "Filtering edges for gray-scale
-/// displays", 1981). ↩️What each hides was held to what After Effects 2027
-/// left of a picture till 2026-12-26 (card effects-made-our-own-way), and
-/// came to the same but at a slanted edge.
-/// It said here: 「🔬Read off After Effects 2027 (검증 2026-12-23, on
-/// what-moves-the-pixels-joins-the-fx-list): how opaque it left a picture,
-/// pixel by pixel — within 1 of 255 at the rms but at a slanted edge, where
-/// After Effects counts a pixel's corners.」 ⚠️What is a line, a sector, a
-/// stripe and a star is by the lanes' names; that an edge is softened by how
-/// far a pixel's middle lies past it is the source's.
+/// 📐A pixel an edge crosses is hidden by as much of its square as lies past
+/// it (Catmull, "A hidden-surface algorithm with anti-aliasing", 1978): an
+/// edge is as sharp whichever way it runs, and what one side of it hides the
+/// other leaves. What is a line, a sector, a stripe and a star is by the
+/// lanes' names: a line is where it is told, whoever draws it.
+///
+/// ↩️By how far past it its middle lies alone, over a pixel, till 2026-12-28
+/// (Gupta and Sproull, "Filtering edges for gray-scale displays", 1981), and
+/// a sector by the one share of the other: a thin one showed as a quarter of
+/// a pixel however thin it was. What each hides was held to what After
+/// Effects 2027 left of a picture till the 26th, and it said here: 「🔬Read
+/// off After Effects 2027 (검증 2026-12-23, on what-moves-the-pixels-joins-
+/// the-fx-list): how opaque it left a picture, pixel by pixel — within 1 of
+/// 255 at the rms but at a slanted edge, where After Effects counts a pixel's
+/// corners.」 (🗣️유저 12-28, card effects-made-our-own-way-Q1: each such spot
+/// anew.)
 ///
 /// 🚨[WipeShape.leftAt] RUNS THE SAME STEPS over the one pixel the
 /// eyedropper reads, from the same words.
@@ -233,24 +238,20 @@ final class WipeShape {
       x.clamp(left, right - 1) * 1024 - atX + 512,
       y.clamp(top, bottom - 1) * 1024 - atY + 512,
     );
-    final half = 512 * wide;
+    int past(int at) => _pastBy(at, wide)(_along(middle, at));
     switch (_hides) {
       case _line:
-        return _all - _past(_along(middle, 8), half);
+        return _all - past(8);
       case _sector:
-        final (first, last) = (
-          _past(_along(middle, 8), half),
-          _past(_along(middle, 10), half),
-        );
+        final (first, last) = (past(8), past(10));
+        final facing = _along((_words[8], _words[9]), 10);
         return _either
-            ? _both(_all - first, _all - last)
-            : _all - _both(first, last);
+            ? _meet(_all - first, _all - last, facing)
+            : _all - _meet(first, last, facing);
       case _stripes:
-        final along = _along(middle, 8);
-        final hidden = _hiddenTo(along + half) - _hiddenTo(along - half);
-        return _all - (hidden * _all + half) ~/ (2 * half);
+        return _all - _hiddenBy(_along(middle, 8), wide);
       default:
-        return _all - _past(_pastTheStar(middle), half);
+        return _all - _pastTheStar(middle, wide);
     }
   }
 
@@ -260,22 +261,61 @@ final class WipeShape {
   int _along((int, int) place, int at) =>
       (place.$1 * _words[at] + place.$2 * _words[at + 1] + 32768) >> 16;
 
-  /// How much of what reaches [half] either way lies past an edge its
-  /// middle is [far] past.
-  static int _past(int far, int half) =>
-      ((far + half).clamp(0, 2 * half) * _all + half) ~/ (2 * half);
+  /// How much of a square [wide] pixels a side lies past an edge its middle
+  /// is so far past, the way the words from the [at]th tell — the kernel's
+  /// `wipe_past`, a square a pixel for it, by its `wipe_shares`.
+  int Function(int far) _pastBy(int at, int wide) {
+    final (across, down) = (_words[at].abs(), _words[at + 1].abs());
+    final (most, least) = (math.max(across, down), math.min(across, down));
+    int share(int of, int bits) =>
+        of == 0 ? 0 : ((_all << bits) + of ~/ 2) ~/ of;
+    final (triangle, trapezoid) = (
+      share(8 * most * least, 34),
+      share(2 * most, 31),
+    );
+    return (far) {
+      final off = math.min(far.abs() * 128 ~/ wide, 131072);
+      final corner = math.max(most + least - off, 0);
+      final lesser = math.min(
+        off <= most - least
+            ? ((most - off) * trapezoid + 0x40000000) >> 31
+            : (corner * corner * triangle + 0x200000000) >> 34,
+        32768,
+      );
+      return far > 0 ? _all - lesser : lesser;
+    };
+  }
 
   static int _both(int a, int b) => (a * b + 32767) ~/ _all;
 
-  /// How much the stripes hide from where one begins up to [along].
-  int _hiddenTo(int along) {
-    final (each, hidden) = (_words[10], _words[11]);
-    final whole = (along / each).floor();
-    return whole * hidden + math.min(along - whole * each, hidden);
+  /// How much lies past both of two edges [facing] each other so, by how much
+  /// does past each — the kernel's `wipe_meet`.
+  static int _meet(int a, int b, int facing) {
+    final square = _both(a, b);
+    final end = facing > 0 ? math.min(a, b) : math.max(a + b, _all) - _all;
+    final share = math.min(facing.abs(), 65536);
+    return square + (((end - square) * share + 32768) >> 16);
   }
 
-  /// How far inside the star's edge [place] lies.
-  int _pastTheStar((int, int) place) {
+  /// How much of a square [wide] pixels a side, [along] from where a stripe
+  /// begins, the stripes hide: the kernel's `wipe_stripes`, which asks the
+  /// one it lies in and the next either side of a pixel.
+  int _hiddenBy(int along, int wide) {
+    final (each, hidden) = (_words[10], _words[11]);
+    final past = _pastBy(8, wide);
+    final on = along - (along / each).floor() * each;
+    final reach = (1024 * wide / each).ceil();
+    var sum = 0;
+    for (var one = -reach; one <= reach; one += 1) {
+      final far = on - one * each;
+      sum += past(far) - past(far - hidden);
+    }
+    return sum.clamp(0, _all);
+  }
+
+  /// How much of a square [wide] pixels a side about [place] lies inside the
+  /// star's edge.
+  int _pastTheStar((int, int) place, int wide) {
     bool clockwise(int half) {
       final at = _tableAt + 5 * half;
       return _words[at] * place.$2 - _words[at + 1] * place.$1 >= 0;
@@ -288,6 +328,8 @@ final class WipeShape {
       on += 1;
     }
     final half = _tableAt + 5 * (first + on);
-    return _words[half + 4] - _along(place, half + 2);
+    return _pastBy(half + 2, wide)(
+      _words[half + 4] - _along(place, half + 2),
+    );
   }
 }
