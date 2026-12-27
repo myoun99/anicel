@@ -22,9 +22,9 @@ int debugTilesRead = 0;
 /// the ones it kept —, so what is made of one is made for all its life,
 /// and a stroke costs the next read the tiles it laid and no others.
 ///
-/// Read back [tileReadSlice] at a time ([EngineTileLedger.readEach]), and
-/// [giveWay] asked before each slice: what reads them is a panel's, and
-/// the hand goes on as it reads.
+/// Read back [tileReadSlice] at a time, this isolate waiting for no GPU
+/// ([EngineTileLedger.readEachOnceTold]), and [giveWay] asked before each
+/// slice: what reads them is a panel's, and the hand goes on as it reads.
 Future<void> readEachOnce<T extends Object>(
   Iterable<BitmapTile> tiles,
   Expando<T> made, {
@@ -41,10 +41,14 @@ Future<void> readEachOnce<T extends Object>(
     await giveWay();
     debugTilesRead += slice.length;
     var at = 0;
-    EngineTileLedger.instance.readEach(BrushFrameKey.noCel, slice, (rgba) {
-      final tile = slice[at];
-      made[tile] = of(tile, rgba);
-      at += 1;
-    });
+    await EngineTileLedger.instance.readEachOnceTold(
+      BrushFrameKey.noCel,
+      slice,
+      (rgba) {
+        final tile = slice[at];
+        made[tile] = of(tile, rgba);
+        at += 1;
+      },
+    );
   }
 }

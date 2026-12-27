@@ -1,3 +1,4 @@
+import '../../core/on_a_worker.dart';
 import '../../models/canvas_size.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart' show layerKindHolding;
@@ -158,20 +159,33 @@ typedef MediaPoolFacts = ({MediaFacts? picture, SoundFacts? sound});
 /// for it and let go at once — the door a conform is made through
 /// ([openAudioSource]), so a sound says here what its conform will read.
 /// Null for a file with no sound this build can open.
+///
+/// 🚨Opened on a worker: a decoder reads of the file as it opens it, and as
+/// long as the disk takes. ↩️Opened here till 2026-12-27 — the user's app
+/// stood 0.56 s in one, 12-26 (card a-sounds-facts-are-read-on-the-screens-
+/// thread).
 Future<SoundFacts?> readSoundFacts(String path, HoldMediaBytes hold) async {
   try {
-    return await readOnHeldBytes(hold, path, (source) async {
-      final sound = openAudioSource(source);
-      if (sound == null) {
-        return null;
-      }
-      try {
-        return (sampleRate: sound.sampleRate, channels: sound.channels);
-      } finally {
-        sound.close();
-      }
-    });
+    return await readOnHeldBytes(
+      hold,
+      path,
+      (source) => onAWorker(_soundFactsJob(source)),
+    );
   } on Object {
     return null;
   }
 }
+
+/// [readSoundFacts]' job, in a function of its own so that what crosses is
+/// [source] alone ([onAWorkerReporting] has why).
+SoundFacts? Function() _soundFactsJob(MediaByteSource source) => () {
+  final sound = openAudioSource(source);
+  if (sound == null) {
+    return null;
+  }
+  try {
+    return (sampleRate: sound.sampleRate, channels: sound.channels);
+  } finally {
+    sound.close();
+  }
+};
