@@ -7,6 +7,8 @@ import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/canvas_floor_insets.dart';
 import 'package:anicel/src/ui/canvas/canvas_warning_pill.dart';
 
+import '../../helpers/text_finders.dart';
+
 /// What holds the middle of an edge of the floor — the view pill at the top,
 /// the scrollbar across and the warning at the bottom — beside the columns
 /// lying on the floor's sides ([CanvasSideRails]).
@@ -235,7 +237,7 @@ void main() {
         .renderObject<RenderParagraph>(
           find.descendant(
             of: find.byKey(words),
-            matching: find.byType(RichText),
+            matching: find.anyRichText(),
           ),
         )
         .didExceedMaxLines;
