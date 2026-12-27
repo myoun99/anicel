@@ -122,11 +122,7 @@ final class CloudNoise {
     required CloudOverflow overflow,
     required bool inverted,
   }) {
-    final count = deep.ceil().clamp(1, mostNoises);
-    final shares = [
-      for (var at = 0; at < count; at += 1)
-        math.pow(influence, at) * math.min(1.0, deep - at),
-    ];
+    final shares = noiseShares(deep, each: influence, most: mostNoises);
     final all = kind == CloudKind.basic
         ? math.sqrt(shares.fold(0.0, (sum, share) => sum + share * share))
         : shares.fold(0.0, (sum, share) => sum + share);
@@ -141,7 +137,7 @@ final class CloudNoise {
       ],
       [
         kind.index,
-        count,
+        shares.length,
         (contrast * 65536).round(),
         (brightness * _one).round(),
         overflow.index | (inverted ? _turned : 0),

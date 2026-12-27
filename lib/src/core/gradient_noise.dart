@@ -19,11 +19,25 @@
 /// pixel, from the same words, and the two give the same number.
 library;
 
+import 'dart:math' as math;
+
 import 'double_hexcone.dart' show partOf;
 import 'drawn_numbers.dart';
 import 'plane_map.dart';
 
 const int _word = 0xFFFFFFFF;
+
+/// How strong each of [deep] noises that go together is, no more of them
+/// than [most]: [each] as strong as the one before, and of a last part of one
+/// as much.
+List<double> noiseShares(
+  double deep, {
+  required double each,
+  required int most,
+}) => [
+  for (var at = 0; at < deep.ceil().clamp(1, most); at += 1)
+    math.pow(each, at) * math.min(1.0, deep - at),
+];
 
 /// Where the pixels lie on one lattice.
 final class NoiseLattice {

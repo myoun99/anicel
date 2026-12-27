@@ -2267,17 +2267,11 @@ final class PaintedFourColors extends PaintedByPixel {
   );
 
   @override
-  WidePixel through(WidePixel pixel, PixelOfPaper on) {
-    final (:over, :share) = laying;
-    final (:red, :green, :blue) = this
-        .on(on.paper.canvasRect)
-        .shownAt((x: on.x, y: on.y));
-    if (over == null) {
-      final alpha = (pixel.alpha * share / 65535).round();
-      return (red: red, green: green, blue: blue, alpha: alpha);
-    }
-    return _withinIt(pixel, (red: red, green: green, blue: blue, alpha: share));
-  }
+  WidePixel through(WidePixel pixel, PixelOfPaper on) => _shownWithinIt(
+    pixel,
+    this.on(on.paper.canvasRect).shownAt((x: on.x, y: on.y)),
+    laying,
+  );
 }
 
 /// Clouds over a picture ([CloudNoise]), as clear as that is
@@ -2322,13 +2316,9 @@ final class PaintedClouds extends PaintedByPixel {
 
   @override
   WidePixel through(WidePixel pixel, PixelOfPaper on) {
-    final (:over, :share) = laying;
     final grey = this.on(on.paper.canvasRect).greyAt(on.x, on.y);
-    if (over == null) {
-      final alpha = (pixel.alpha * share / 65535).round();
-      return (red: grey, green: grey, blue: grey, alpha: alpha);
-    }
-    return _withinIt(pixel, (red: grey, green: grey, blue: grey, alpha: share));
+    final own = (red: grey, green: grey, blue: grey);
+    return _shownWithinIt(pixel, own, laying);
   }
 }
 
@@ -2364,6 +2354,25 @@ WidePixel _overIt(WidePixel pixel, WidePixel laid) {
     blue: channel(pixel.blue, laid.blue),
     alpha: (all * 65535).round(),
   );
+}
+
+/// What shows at [pixel] of a picture of an effect's own, [own] there: it
+/// over what the pixel shows, or by itself, as clear as the pixel was.
+WidePixel _shownWithinIt(
+  WidePixel pixel,
+  WideColour own,
+  ({LayerBlendMode? over, int share}) laying,
+) {
+  final (:red, :green, :blue) = own;
+  final (:over, :share) = laying;
+  return over == null
+      ? (
+          red: red,
+          green: green,
+          blue: blue,
+          alpha: (pixel.alpha * share / 65535).round(),
+        )
+      : _withinIt(pixel, (red: red, green: green, blue: blue, alpha: share));
 }
 
 /// [laid] over what there is of [pixel], as clear as that was (the engine's

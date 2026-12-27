@@ -57,11 +57,7 @@ final class StirredAbout implements PlaceLaw {
     required int seed,
     required Pinning pins,
   }) {
-    final count = deep.ceil().clamp(1, mostNoises);
-    final shares = [
-      for (var at = 0; at < count; at += 1)
-        math.pow(.5, at) * math.min(1.0, deep - at),
-    ];
+    final shares = noiseShares(deep, each: .5, most: mostNoises);
     final (across, down) = switch (kind) {
       StirKind.vertical => (0.0, 1.0),
       StirKind.horizontal => (1.0, 0.0),
@@ -83,7 +79,7 @@ final class StirredAbout implements PlaceLaw {
     return StirredAbout._([
       ...noise.words,
       if (kind._isASlope) kind.index else 0,
-      count,
+      shares.length,
       for (final way in [across, down]) (far * way * 1024).round(),
       let.sides,
       ...let.words,
@@ -96,7 +92,7 @@ final class StirredAbout implements PlaceLaw {
         ).words,
         (share * (kind._isASlope ? _slope : 1) * 65536).round(),
       ],
-      for (var at = count; at < mostNoises; at += 1)
+      for (var at = shares.length; at < mostNoises; at += 1)
         for (var word = 0; word <= NoiseLattice.count; word += 1) 0,
     ]);
   }

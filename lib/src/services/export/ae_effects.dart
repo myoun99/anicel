@@ -371,14 +371,12 @@ class _AeKin {
   /// past the last one's, for a group's two marks stand between them.
   AeEffect exposure() => _ae('ADBE Exposure2', {
     '0001': _menu('exposureChannels'),
-    for (final (channel, name)
-        in const ['master', 'red', 'green', 'blue'].indexed)
-      for (final (at, value) in const [
-        'Exposure',
-        'Offset',
-        'GammaCorrection',
-      ].indexed)
-        '${3 + channel * 5 + at}'.padLeft(4, '0'): _same('$name$value'),
+    ..._sameOfEach(
+      const ['master', 'red', 'green', 'blue'],
+      const ['Exposure', 'Offset', 'GammaCorrection'],
+      first: 3,
+      apart: 5,
+    ),
     '0022': _flag('bypassLinearLight'),
   });
 
@@ -512,16 +510,12 @@ class _AeKin {
   /// the four over them are only what its menu shows of these.
   AeEffect selectiveColor() => _ae('ADBE SelectiveColor', {
     '0001': _menu('inkMethod'),
-    for (final group in ColourGroup.values)
-      for (final (at, ink) in const [
-        'Cyan',
-        'Magenta',
-        'Yellow',
-        'Black',
-      ].indexed)
-        '${9 + 6 * group.index + at}'.padLeft(4, '0'): _same(
-          '${group.name}$ink',
-        ),
+    ..._sameOfEach(
+      [for (final group in ColourGroup.values) group.name],
+      const ['Cyan', 'Magenta', 'Yellow', 'Black'],
+      first: 9,
+      apart: 6,
+    ),
   });
 
   /// Where the squares of a pattern stand and how wide they are.
@@ -898,6 +892,19 @@ class _AeKin {
       _channel((at) => [value(at)]);
 
   AeChannel _same(String id) => _number((at) => at.parameter(id));
+
+  /// The [lanes] of each of [groups], a lane named by both: numbered on from
+  /// [first], and each group's [apart] from the one before's.
+  Map<String, AeChannel> _sameOfEach(
+    List<String> groups,
+    List<String> lanes, {
+    required int first,
+    required int apart,
+  }) => {
+    for (final (group, name) in groups.indexed)
+      for (final (at, lane) in lanes.indexed)
+        '${first + apart * group + at}'.padLeft(4, '0'): _same('$name$lane'),
+  };
 
   /// Lane [id], a percent here and 0…1 to a script.
   AeChannel _share(String id) => _number((at) => at.parameter(id) / 100);
