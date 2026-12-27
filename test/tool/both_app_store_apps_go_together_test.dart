@@ -116,6 +116,22 @@ void main() {
     );
   });
 
+  test("the Fastfile's grammar is read on Linux, before a Mac is asked "
+      'for', () {
+    final ci = read('.github/workflows/ci.yml');
+    final job = ci.substring(
+      ci.indexOf('\n  analyze-and-test:'),
+      ci.indexOf('\n  engine-target:'),
+    );
+    expect(
+      job,
+      contains(
+        '      - if: matrix.shard == 0\n'
+        '        run: ruby -c ios/fastlane/Fastfile\n',
+      ),
+    );
+  });
+
   test('one app alone goes by the same steps, with the scope and the secrets '
       'they need', () {
     for (final (path, app) in [
