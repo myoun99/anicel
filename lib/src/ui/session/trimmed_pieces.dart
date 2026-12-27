@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../../core/on_a_worker.dart';
 import '../../models/kept_span.dart';
@@ -223,21 +224,20 @@ class TrimmedPieces {
       inFrame: trim.inFrame,
       outFrame: trim.outFrame,
     );
-    final wav = await onAWorkerReporting(
-      onProgress,
-      (report) => soundSpanAsWav(
+    final written = await onAWorkerReporting(onProgress, (report) {
+      final wav = soundSpanAsWav(
         MediaFileBytes(source),
         kept,
         clock,
         pull: pull,
         onProgress: report,
-      ),
-    );
-    if (wav == null) {
-      return null;
-    }
-    AppFile.writeAsBytesSync(work, wav, flush: true);
-    return kept;
+      );
+      if (wav != null) {
+        AppFile.writeAsBytesSync(work, wav, flush: true);
+      }
+      return wav != null;
+    });
+    return written ? kept : null;
   }
 
   Future<KeptSpan?> _pages(
@@ -260,9 +260,17 @@ class TrimmedPieces {
     if (piece == null) {
       return null;
     }
-    AppFile.writeAsBytesSync(work, piece.bytes, flush: true);
+    await _writtenApart(work, piece.bytes);
     return piece.kept;
   }
+
+  /// [bytes] written to [work] by a worker, down to the disk itself.
+  ///
+  /// ↩️Written here, with the thread the app is drawn on waiting for the
+  /// disk to have them (card sound-export-trim-and-sheets-use-the-disk-on-
+  /// the-screens-thread, 2026-12-27).
+  static Future<void> _writtenApart(String work, Uint8List bytes) =>
+      onAWorker(() => AppFile.writeAsBytesSync(work, bytes, flush: true));
 
   /// ⚠️[onProgress] hears the file read in, the whole of what this cut reads
   /// of it (F-608-Q2) — the frames it then writes out are the piece's own.
@@ -299,7 +307,7 @@ class TrimmedPieces {
         height: height,
         frames: frames,
       );
-      AppFile.writeAsBytesSync(work, png, flush: true);
+      await _writtenApart(work, png);
       return kept;
     } finally {
       for (final frame in decoded) {

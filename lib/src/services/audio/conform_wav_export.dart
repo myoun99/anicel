@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../../core/on_a_worker.dart';
 import '../../native/app_file.dart';
 import '../media/media_byte_source.dart';
 import 'conform_pcm_codec.dart';
@@ -43,11 +44,16 @@ const int _copyBytes = 512 * 1024;
 /// the two spellings a scratch file wears is the finder's job (the store
 /// already did it) — doing it again here is how two readers of one format
 /// come to disagree.
+///
+/// On a worker, all of it (card sound-export-trim-and-sheets-use-the-disk-
+/// on-the-screens-thread, 2026-12-27). ↩️It was a future that never waited:
+/// the sound was read and written whole on the thread the app is drawn on.
 Future<bool> writeConformAsWav({
   required MediaByteSource conform,
   required String destinationPath,
-}) async {
-  final source = conform;
+}) => onAWorker(() => _write(conform, destinationPath));
+
+bool _write(MediaByteSource source, String destinationPath) {
   final head = Uint8List(ConformHeader.length);
   final ConformHeader header;
   try {

@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/on_a_worker.dart' show debugWorkersRunHere;
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/native/qa_media_span.dart';
 import 'package:anicel/src/services/audio/conform_pcm_codec.dart';
 import 'package:anicel/src/services/audio/conform_wav_export.dart';
@@ -155,6 +157,29 @@ void main() {
           'chunk straddles once for each side of it',
     );
     expect(costs, hasLength(2), reason: 'the header, then the one copy');
+  });
+
+  test('🚨it is read and written by a worker: the isolate that asks waits '
+      'for no disk', () async {
+    final source = at('take.wav.abc12345.wav');
+    File(source).writeAsBytesSync(conformBytes());
+    final out = at('exported.wav');
+    final waits = <String>[];
+    debugWorkersRunHere = false;
+    AppFile.debugWaitsHere = waits.add;
+    addTearDown(() {
+      debugWorkersRunHere = true;
+      AppFile.debugWaitsHere = null;
+    });
+
+    final wrote = await writeConformAsWav(
+      conform: mediaAppFileSource(source),
+      destinationPath: out,
+    );
+
+    expect(wrote, isTrue);
+    expect(waits, isEmpty);
+    expect(File(out).existsSync(), isTrue);
   });
 
   test('⛔a file that is not a conform writes nothing and says so', () async {
