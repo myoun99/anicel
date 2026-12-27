@@ -153,13 +153,16 @@ RoundTipAsk? roundTipAskOf(BrushTipNumbers tip) {
     return (across: 0.0, down: 0.0);
   }
   final width = brushTipEdgeWidth(tip.edge, radius);
-  final texels = mask!.size / (2.0 * radius);
+  final (side, size, roundness) = (mask!.size, 2.0 * radius, tip.roundness);
   // What the three squares leave, in canvas pixels squared.
-  final left = mask.lesser == null || texels <= 1.0
+  final left = mask.lesser == null || size >= side
       ? 0.0
-      : 3.0 * (1.0 - 1.0 / (texels * texels));
-  double box(double step) => texels * math.sqrt(step * step + left);
-  return (across: box(width), down: box(width / tip.roundness));
+      : 3.0 * (1.0 - (size * size) / (side * side));
+  double box(double left) => math.sqrt(width * width + left) * side / size;
+  return (
+    across: box(left),
+    down: box(left * roundness * roundness) / roundness,
+  );
 }
 
 /// Whether a tip of [mask] and [shape] is a picture — not a square baked
