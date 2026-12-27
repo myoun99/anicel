@@ -758,7 +758,8 @@ void main() {
     expect(canvas.heldBytes, 0, reason: 'laid from theirs');
     expect(ahead.heldBytes, once);
 
-    expect(await laidWith(canvas, frameOf(9)), await laid(frameOf(9)));
+    final other = frameOf(9, revision: 2);
+    expect(await laidWith(canvas, other), await laid(other));
     final others = canvas.heldBytes;
     expect(others, greaterThan(0), reason: 'none of theirs');
     expect(ahead.heldBytes, once);
