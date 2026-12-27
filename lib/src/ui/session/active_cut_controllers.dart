@@ -67,8 +67,38 @@ class ActiveCutControllers {
 
   static const FrameId _frameId = FrameId('default-frame');
 
-  late LayerController layerController;
+  LayerController get layerController => _rows!;
+  LayerController? _rows;
   late TimelineController timelineController;
+
+  /// The row each cut was last stood on, replayed on the way back in (user
+  /// request 2026-07-26). SESSION view state on purpose: hanging it on the
+  /// Cut would make picking a layer a document edit — an undo entry and a
+  /// dirty file per click.
+  ///
+  /// Kept as the rows of a cut are [rebuild]t, the one place there is where
+  /// they give way to another's. Stale ids need no cleanup: a row its cut no
+  /// longer has falls back to the top one (`ActiveCutSpan
+  /// .rowACutSwitchLandsOn`).
+  ///
+  /// ↩️The doors out of a cut kept it, and two of them did: one left by making
+  /// another, or by deleting it, came back on its top row (card a-cut-left-
+  /// by-making-another-forgets-its-row, 2026-12-27).
+  ///
+  /// SE rows are recorded like any other: what the timeline shows for them
+  /// is a cut-local PROJECTION of the track layer, so "the row this cut was
+  /// left on" can name one, and the id is the same in every cut — a cut
+  /// left on S1 comes back on S1 for free.
+  final Map<CutId, LayerId> _rowsLeft = {};
+
+  /// The row [cut] was left on, or null for one never stood in.
+  LayerId? rowLeftIn(CutId cut) => _rowsLeft[cut];
+
+  /// Whether these are still the rows of the cut stood in before the one
+  /// stood in now: a command or a step moved into another, and no [rebuild]
+  /// has followed it yet.
+  bool get areOfTheCutLeft =>
+      layerController.lastSeat.cut != _timeline.editingSession.activeCutId;
 
   /// A frame index that exists in the active cut — or in [cut], where it is
   /// about to open: one of its own frames ([ownFrameCountOf]). The
@@ -84,8 +114,11 @@ class ActiveCutControllers {
     final initialActiveLayerId = _rowTheActiveCutLandsOn(
       preferredActiveLayerId,
     );
+    if (_rows?.lastSeat case (cut: final cut?, row: final row?)) {
+      _rowsLeft[cut] = row;
+    }
 
-    layerController = LayerController(
+    _rows = LayerController(
       repository: _project.repository,
       historyManager: _project.historyManager,
       cutId: activeCutId,

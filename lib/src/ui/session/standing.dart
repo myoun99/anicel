@@ -1172,7 +1172,9 @@ class Standing {
 
   /// 🚨The layer a CUT SWITCH lands the timeline on — every door that
   /// switches the cut asks this: [selectCut] (a flip, a ruler seek, a
-  /// scrub's landing) and playback's follow.
+  /// scrub's landing), playback's follow, and a command or a step of the
+  /// history that stands in another cut
+  /// (`EditorSessionManager.refreshAfterCutCommand`).
   ///
   /// 🗣️유저 (storyboard-flip-crosses-cut, 2026-09-27 답): 「따라간다 — 컷을
   /// 넘는 이동도 누를 때와 같은 답」. Working in the storyboard, a cut
@@ -1191,7 +1193,7 @@ class Standing {
         cut != null && _working.value == WorkingPanel.storyboard
         ? _layerTheStoryboardStandSeats(cut, before: before)
         : null;
-    return storyboard ?? _lastLayerByCut[cutId];
+    return storyboard ?? _controllers.rowLeftIn(cutId);
   }
 
   /// The layer standing on a CONTE CELL of the active cut seats (F-187):
@@ -1307,29 +1309,6 @@ class Standing {
     _seatLayer(lane.layerId, row: lane);
   }
 
-  /// The row each cut was last worked on, replayed on the way back in
-  /// (user request 2026-07-26). SESSION view state on purpose: hanging it
-  /// on the Cut would make picking a layer a document edit — an undo entry
-  /// and a dirty file per click.
-  final Map<CutId, LayerId> _lastLayerByCut = <CutId, LayerId>{};
-
-  /// Records the layer a cut is being LEFT on — one funnel instead of a
-  /// hook on every path that can move the active layer. Stale ids need no
-  /// cleanup: `ActiveCutSpan.activeCutHasLayer` already drops a layer the cut
-  /// no longer has, and the rebuild falls back to the top row.
-  ///
-  /// SE rows are recorded like any other: what the timeline shows for them
-  /// is a cut-local PROJECTION of the track layer, so "the row this cut was
-  /// left on" can name one, and the id is the same in every cut — a cut
-  /// left on S1 comes back on S1 for free.
-  void rememberActiveLayerForCut() {
-    final cutId = _timeline.editingSession.activeCutId;
-    final layerId = _selection.activeLayerId;
-    if (cutId != null && layerId != null) {
-      _lastLayerByCut[cutId] = layerId;
-    }
-  }
-
   void selectCut(CutId cutId) {
     if (cutId == _timeline.editingSession.activeCutId) {
       return;
@@ -1339,8 +1318,6 @@ class Standing {
       return;
     }
     final before = _selection.activeLayerId;
-    rememberActiveLayerForCut();
-
     final fromGap =
         _timeline.editingSession.gapGlobalFrame != null ||
         _timeline.editingSession.activeCutId == null;
