@@ -461,8 +461,8 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   );
 
   /// A turn's work learned, after a step aside — the frame that asked goes
-  /// out first — and the bars told of a chunk it made whole
-  /// ([readinessMoved]). An ask learned whole goes.
+  /// out first — and the bars told of what it made whole ([_tellOfChunks]).
+  /// An ask learned whole goes.
   Future<bool> _learnOne() async {
     await stepAside();
     final MapEntry(key: id, value: (:cut, :start, :end)) = _toLearn.entries
@@ -479,17 +479,47 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
       case StructureLearning.underWay:
         break;
       case StructureLearning.aChunk:
-        _structureLearned.value += 1;
+        _chunksUntold += 1;
     }
+    _tellOfChunks();
     return true;
   }
+
+  /// The bars told of the chunks learned since they were last told
+  /// ([readinessMoved]): of the first at once, then each time as many more
+  /// are learned as all before them, and of the rest once nothing is left to
+  /// learn.
+  ///
+  /// 🚨NOT OF EACH: a bar told counts its whole window again, and the film's
+  /// window holds every cut — so a film just opened counted all its cuts
+  /// once per cut. 🔬50 · 100 · 200 · 400 cuts: 1.3 · 2.6 · 10.0 · 43.9 s of
+  /// counting, 98% of the last one's learning (test VM, 2026-12-27; the
+  /// user's stands of 12-26 had this count on the thread, card a-frames-
+  /// build-takes-a-fifth-of-a-second-under-the-hand).
+  void _tellOfChunks() {
+    final done = _toLearn.isEmpty;
+    if (_chunksUntold > 0 && (done || _chunksUntold >= _chunksTold)) {
+      _chunksTold += _chunksUntold;
+      _chunksUntold = 0;
+      _structureLearned.value += 1;
+    }
+    // Told first: a bar told may ask for more, and that goes on from here.
+    if (done && _toLearn.isEmpty) {
+      _chunksTold = 0;
+    }
+  }
+
+  /// The chunks learned since [_toLearn] was last empty: those the bars were
+  /// told of, and those they were not yet.
+  int _chunksTold = 0;
+  int _chunksUntold = 0;
 
   final ValueNotifier<int> _structureLearned = ValueNotifier<int>(0);
 
   /// What a bar that counts the frames ready hears: whatever moves where a
   /// frame stands ([FramePictures.standingMoved]), a hand letting go of a
-  /// count put off under it ([playbackReadyRunsForCut]), and a chunk of a
-  /// cut's structure learned ([_learning]).
+  /// count put off under it ([playbackReadyRunsForCut]), and chunks of the
+  /// cuts' structure learned ([_tellOfChunks]).
   Listenable get readinessMoved {
     _hearTheHand();
     return _readinessMoved;
