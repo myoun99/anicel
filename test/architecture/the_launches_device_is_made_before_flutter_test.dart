@@ -65,6 +65,65 @@ void main() {
     );
   });
 
+  test('🚨on NVIDIA it is made once Flutter\'s own device stands: the two '
+      'made beside each other end the app', () {
+    final beside = sourceBodyOf(
+      plugin,
+      'bool ComesUpBesideFlutters(IDXGIAdapter1* adapter)',
+    );
+    expect(beside, contains('kNvidia = 0x10DE;'));
+    expect(beside, contains('desc.VendorId != kNvidia'));
+
+    final stands = sourceBodyOf(
+      plugin,
+      'bool FluttersStands(IDXGIAdapter1* adapter)',
+    );
+    expect(
+      stands,
+      contains(
+        'return g_launches_device.flutters_luid != 0 || '
+        'g_launches_device.let_go;',
+      ),
+    );
+    expect(stands, contains('return StillOfUse(LuidOf(adapter));'));
+
+    final made = sourceBodyOf(
+      plugin,
+      'void MakeTheLaunchesDevice(FlutterDesktopGpuPreference preference)',
+    );
+    final waits = made.replaceAll(RegExp(r'\s+'), ' ');
+    expect(
+      waits,
+      contains(
+        'if (!adapter || (!ComesUpBesideFlutters(adapter.Get()) && '
+        '!FluttersStands(adapter.Get()))) { return; }',
+      ),
+    );
+    expect(
+      made.indexOf('D3D12CreateDevice('),
+      greaterThan(made.indexOf('!FluttersStands(')),
+    );
+
+    // Both that end the wait say so.
+    for (final (said, by) in const [
+      (
+        'g_launches_device.flutters_luid = LuidOf(',
+        'void GpuEnginePluginCApiRegisterWithRegistrar(',
+      ),
+      (
+        'g_launches_device.let_go = true;',
+        'void gpu_engine_let_the_launches_device_go(void)',
+      ),
+    ]) {
+      final body = sourceBodyOf(plugin, by);
+      expect(
+        body.indexOf('g_launches_device.said.notify_all();'),
+        greaterThan(body.indexOf(said)),
+        reason: by,
+      );
+    }
+  });
+
   test('Dart\'s let-go holds nothing from then, made or still being made', () {
     final letGo = sourceBodyOf(
       plugin,
