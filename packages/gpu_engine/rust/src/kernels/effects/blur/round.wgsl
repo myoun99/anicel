@@ -1,7 +1,7 @@
 // What a law that makes a pixel of others reads them by: of the ones round
-// it fx Sharpen (sharpen.wgsl), Find Edges (edges.wgsl), Emboss and Color
-// Emboss (emboss.wgsl), and of the ones it is moved from what the fx list has
-// under Distort (moved.wgsl, placed.wgsl, rows.wgsl, tiled.wgsl, polar.wgsl).
+// it fx Sharpen (sharpen.wgsl) and Find Edges (edges.wgsl), and of the ones
+// it is moved from what the fx list has under Distort (moved.wgsl,
+// placed.wgsl, rows.wgsl, tiled.wgsl, polar.wgsl).
 //
 // Needs held.wgsl before it, and colour.wgsl's words of the law.
 
@@ -76,9 +76,4 @@ fn round_times(apart: vec4<i32>, share: u32) -> vec4<i32> {
   let far = vec4<u32>(abs(apart));
   let times = (far >> vec4<u32>(8u)) * share + (((far & vec4<u32>(255u)) * share) >> vec4<u32>(8u));
   return sign(apart) * vec4<i32>((times + 8u) >> vec4<u32>(4u));
-}
-
-// `laid` of 65536 of `made` over what `was`.
-fn round_laid(was: vec3<u32>, made: vec3<u32>, laid: u32) -> vec3<u32> {
-  return (was * (65536u - laid) + made * laid + 32768u) >> vec3<u32>(16u);
 }

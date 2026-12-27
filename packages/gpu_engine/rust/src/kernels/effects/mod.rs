@@ -26,8 +26,8 @@
 //!   own;
 //! - the gradient (`gradient.wgsl`): fx Gradient Ramp, a colour by where a
 //!   pixel lies;
-//! - the grain (`noise.wgsl`): fx Noise, a colour thrown by a number of the
-//!   pixel's own;
+//! - the grain (`noise.wgsl`): fx Noise, each channel thrown by a number of
+//!   the pixel's own;
 //! - the bright part (`bright.wgsl`): the light of a picture that fx Glow
 //!   blurs, and the glow (`blur/glow.wgsl`): that laid with it;
 //! - the cast (`blur/cast.wgsl`): the shadow fx Drop Shadow blurs, and what
@@ -42,12 +42,14 @@
 //!   Iris Wipe, how much of a pixel is left by where it lies;
 //! - the band (`blur/band.wgsl`): fx Luma Key, what stays of a picture by how
 //!   bright it is;
-//! - the sharpening, the edges and the emboss (`blur/sharpen.wgsl`,
-//!   `blur/edges.wgsl`, `blur/emboss.wgsl`): fx Sharpen, Find Edges, Emboss
-//!   and Color Emboss, a pixel by the ones a little way round it;
+//! - the sharpening and the edges (`blur/sharpen.wgsl`, `blur/edges.wgsl`):
+//!   fx Sharpen, and Find Edges over the picture as OKLab has it
+//!   (`in_lab.wgsl`), a pixel by the ones round it;
 //! - the bevel (`blur/bevel.wgsl`): fx Bevel Alpha, a picture lit by how it
 //!   rises, blurred, and the rim (`rim.wgsl`): fx Bevel Edges, the paper's
-//!   own;
+//!   own; and the relief (`blur/relief.wgsl`): fx Emboss and Color Emboss, a
+//!   picture lit as a surface as high as it is opaque and bright
+//!   (`blur/height.wgsl`);
 //! - the move (`blur/moved.wgsl`): fx Twirl, Spherize and Bulge, a pixel
 //!   read from another place round a centre;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
@@ -418,7 +420,7 @@ pub(crate) fn gradient_words(named: [u32; GRADIENT_NAMED]) -> Option<[u32; GRADI
 pub(crate) const DRAWN_WGSL: &str = include_str!("drawn.wgsl");
 
 /// Grain over one straight pixel by where it lies; its host defines
-/// `law_word` (the file's head has a grain's words).
+/// `law_word` (the file's head has a grain's words). Needs [`DRAWN_WGSL`].
 pub(crate) const NOISE_WGSL: &str = include_str!("noise.wgsl");
 
 /// The words of one grain.
@@ -428,8 +430,17 @@ pub(crate) const NOISE_WORDS: usize = 3;
 /// than there is way to go, or does what it has no word for. Any frame is
 /// one.
 pub(crate) fn noise_words(words: [u32; NOISE_WORDS]) -> Option<[u32; NOISE_WORDS]> {
-    let [_, wide, does] = words;
-    (wide <= 65535 && does < 2).then_some(words)
+    let [_, far, does] = words;
+    (far <= 65535 && does < 2).then_some(words)
+}
+
+/// A straight pixel's colour as OKLab has it (the file's head has how it is
+/// put). Needs [`OKLAB_WGSL`].
+pub(crate) const IN_LAB_WGSL: &str = include_str!("in_lab.wgsl");
+
+/// `named`, OKLab's words alone, as `in_lab.wgsl` runs them.
+pub(crate) fn in_lab_words(named: [u32; OKLAB_WORDS]) -> Option<InLab<0>> {
+    InLab::of(&named)
 }
 
 /// How bright one straight pixel is past a threshold; its host defines
@@ -475,23 +486,33 @@ pub(crate) fn sharpen_words(words: [u32; SHARPEN_WORDS]) -> Option<[u32; SHARPEN
 pub(crate) const EDGES_WORDS: usize = 6;
 
 /// `words` as edges.wgsl may run them; `None` where its lines are neither
-/// light nor dark, or more than all of it is laid. Any paper is one.
+/// light nor dark, or past 64 times as dark as a side is unlike the other.
+/// Any paper is one.
 pub(crate) fn edges_words(words: [u32; EDGES_WORDS]) -> Option<[u32; EDGES_WORDS]> {
-    let [_, _, _, _, light, laid] = words;
-    (light < 2 && laid <= 1 << 16).then_some(words)
+    let [_, _, _, _, light, times] = words;
+    (light < 2 && times <= 64).then_some(words)
 }
 
-/// The words of one emboss (blur/emboss.wgsl's head has them).
-pub(crate) const EMBOSS_WORDS: usize = 9;
+/// The words of one height (blur/height.wgsl's head has them): any paper.
+pub(crate) const HEIGHT_WORDS: usize = 4;
 
-/// `words` as emboss.wgsl may run them; `None` where the light is 1024
-/// pixels away or farther, it lights past 512 times, whose colour it lights
-/// is neither, or more than all of it is laid. Any paper is one.
-pub(crate) fn emboss_words(words: [u32; EMBOSS_WORDS]) -> Option<[u32; EMBOSS_WORDS]> {
-    let [_, _, _, _, across, down, times, own, laid] = words;
-    let near = |by: u32| (by as i32).unsigned_abs() < 1 << 20;
-    (near(across) && near(down) && times <= 512 << 12 && own < 2 && laid <= 1 << 16).then_some(words)
+/// The words of one relief (blur/relief.wgsl's `Relief`, put.wgsl's three
+/// left out).
+pub(crate) const RELIEF_WORDS: usize = 8;
+
+/// `words` as relief.wgsl may run them; `None` where a surface is steep by no
+/// rise at all, or by one no word of its sums holds, the light comes from
+/// farther than its way is long, or whose colour it lights is neither. Any
+/// paper is one.
+pub(crate) fn relief_words(words: [u32; RELIEF_WORDS]) -> Option<[u32; RELIEF_WORDS]> {
+    let [steep, across, down, own, ..] = words;
+    let near = |by: u32| u64::from((by as i32).unsigned_abs()).pow(2);
+    let long = near(across) + near(down) + (1 << 22);
+    ((1..1 << 31).contains(&steep) && long <= RELIEF_LONG && own < 2).then_some(words)
 }
+
+/// The light's way is 4096 long, and what rounding its parts adds.
+const RELIEF_LONG: u64 = (1 << 24) + (1 << 14);
 
 /// The words of one bevel (blur/bevel.wgsl's `Bevel`, put.wgsl's three left
 /// out).
@@ -651,12 +672,11 @@ pub(crate) const UNMULT_WGSL: &str = include_str!("unmult.wgsl");
 pub(crate) const UNMULT_WORDS: usize = 4;
 
 /// `words` as `unmult.wgsl` may run them; `None` where the background is
-/// neither, a level is past the scale, its softness is none or four times
-/// that — what the sum there holds —, or whether the colour is lifted is no
-/// yes or no.
+/// neither, a level is past the scale, its softness is past four — what the
+/// sum there holds —, or whether the colour is lifted is no yes or no.
 pub(crate) fn unmult_words(words: [u32; UNMULT_WORDS]) -> Option<[u32; UNMULT_WORDS]> {
     let [white, level, softness, lifted] = words;
-    (white < 2 && level <= 65535 && (1..=4 * 65535).contains(&softness) && lifted < 2).then_some(words)
+    (white < 2 && level <= 65535 && softness <= 4 << 12 && lifted < 2).then_some(words)
 }
 
 /// How much of a pixel a shape takes by how far from its middle it lies, its

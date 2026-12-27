@@ -11,7 +11,9 @@ use crate::kernels::composite::tests::{assert_same_at, mix, pixel_at, rig, surfa
 use crate::kernels::composite::kept::tests::A_REST_S_FOLDS;
 use crate::kernels::composite::{Compiled, NO_TILE, TILE, TILE_TEXELS, TileAt};
 use crate::kernels::effects::change_tests::{change as change_of, named, oklab_table, srgb_light};
-use crate::kernels::effects::{BRIGHT_NAMED, GLOW_NAMED, Tables, bright_words, change_words, glow_words, gradient_words};
+use crate::kernels::effects::{
+    BRIGHT_NAMED, GLOW_NAMED, Tables, bright_words, change_words, glow_words, gradient_words, in_lab_words,
+};
 use crate::kernels::fold::Fold;
 use crate::kernels::mask::tests::masked;
 use crate::kernels::pool::folded_tests::{self, scrubbed, settled};
@@ -359,7 +361,7 @@ const GLASS: u32 = 10;
 const VIBRANCE: u32 = 11;
 const SHARPEN: u32 = 12;
 const EDGES: u32 = 13;
-const EMBOSS: u32 = 14;
+const HEIGHT: u32 = 14;
 const MOVED: u32 = 15;
 const WIPE: u32 = 16;
 const BAND: u32 = 17;
@@ -372,6 +374,7 @@ const POLAR: u32 = 23;
 const ROWS: u32 = 24;
 const DISC: u32 = 25;
 const RIM: u32 = 26;
+const LAB: u32 = 27;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -399,6 +402,7 @@ const APART: u32 = 2;
 const TAKEN: u32 = 3;
 const PICTURE_OVER: u32 = 4;
 const BEVEL: u32 = 5;
+const RELIEF: u32 = 6;
 
 // Every call names a field of its op: a row keyed and a row chained, a
 // chain of every op — a lens blur among them reading a map drawn from
@@ -430,6 +434,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     let glow: [u32; GLOW_NAMED] = [&glow, &oklab_table()[..]].concat().try_into().expect("its words");
     let cast = [0x204060, 50000, 7200, -5000i32 as u32, 2000];
     let bevel = [500, 2000, -3000i32 as u32, 50000, 20000, 9000];
+    let relief = [500, 2000, -2900i32 as u32, 1, 3, 4, 200, 90];
     let rim = [3, -2, 200, 90, 9000, 9000, -3000, 0, 5000, 100, -20000].map(|word: i32| word as u32);
     let gradient = [2560, -300i32 as u32, 9000, 70000, 0x3c1ef0, 0x10ff80, 1, 30000, 700, 256];
     let displaced = [0, 0, 250, 128, 1, 7 * 65537, 2, (-5 * 65537i32) as u32, 1];
@@ -488,6 +493,9 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(laid(plan, 1, GLOW, &glow, 2), 0);
         assert_eq!(coloured(plan, 1, GRADIENT, &gradient), 0);
         assert_eq!(coloured(plan, 1, NOISE, &[90, 20000, 1]), 0);
+        assert_eq!(coloured(plan, 1, LAB, &oklab_table()), 0);
+        assert_eq!(coloured(plan, 1, HEIGHT, &[3, 4, 200, 90]), 0);
+        assert_eq!(laid(plan, 1, RELIEF, &relief, 3), 0);
         assert_eq!(coloured(plan, 1, CAST, &cast), 0);
         assert_eq!(coloured(plan, 1, CHANGE, &change), 0);
         assert_eq!(coloured(plan, 1, TABLES, &tables), 0);
@@ -585,6 +593,9 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
             Op::Laid { lays: Lays::Glow(glow_words(glow).expect("a glow")), against: Against::Back(2) },
             Op::Colour(Colour::Gradient(gradient_words(gradient).expect("a gradient"))),
             Op::Colour(Colour::Noise([90, 20000, 1])),
+            Op::Colour(Colour::Lab(in_lab_words(oklab_table()).expect("OKLab's table"))),
+            Op::Colour(Colour::Height([3, 4, 200, 90])),
+            Op::Laid { lays: Lays::Relief(relief), against: Against::Back(3) },
             Op::Colour(Colour::Cast(cast)), Op::Colour(Colour::Change(change_words(change).expect("a change"))),
             Op::Colour(Colour::Tables(Tables {
                 words: tables[..512].to_vec().try_into().expect("four tables"),
@@ -710,7 +721,7 @@ fn what_a_chain_s_call_refuses_says_why() {
             (VIBRANCE, &[0; 516], "a vibrance of 516 words"),
             (SHARPEN, &[64 * 4096 + 1], "a sharpening of 1 words"),
             (EDGES, &[0, 0, 1, 1, 2, 0], "an edge finder of 6 words"),
-            (EMBOSS, &[0, 0, 1, 1, 0, 0, 0, 2, 0], "an emboss of 9 words"),
+            (HEIGHT, &[0; 5], "a height of 5 words"),
             (MOVED, &[0; 18], "a move of 18 words"),
             (WIPE, &[0; 173], "a wipe of 173 words"),
             (BAND, &[0; 9], "a band of light of 9 words"),
@@ -723,7 +734,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (ROWS, &[0; 9], "a picture laid by its rows of 9 words"),
             (DISC, &[1, 0, 65535], "a disc of 3 words"),
             (RIM, &[0; 12], "a rim of 12 words"),
-            (RIM + 1, &[0; 4], "no colour law 27"),
+            (LAB, &[0; 514], "a picture in OKLab of 514 words"),
+            (LAB + 1, &[0; 4], "no colour law 28"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());
@@ -740,7 +752,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (0, APART, &[256, 0, 0], 1, "a carrying on of 3 words"),
             (0, TAKEN, &[0; 5], 1, "a taking of colours of 5 words"),
             (0, BEVEL, &[0, 4097, 0, 0, 0, 0], 1, "a bevel of 6 words"),
-            (0, BEVEL + 1, &[], 1, "no law 6 that lays"),
+            (0, RELIEF, &[0; 8], 1, "a relief of 8 words"),
+            (0, RELIEF + 1, &[], 1, "no law 7 that lays"),
         ] {
             assert_eq!(laid(plan, chain, law, words, back), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

@@ -61,6 +61,8 @@ mod placed_tests;
 #[cfg(test)]
 mod polar_tests;
 #[cfg(test)]
+mod relief_tests;
+#[cfg(test)]
 mod rim_tests;
 #[cfg(test)]
 mod rows_tests;

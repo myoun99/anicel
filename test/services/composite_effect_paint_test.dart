@@ -981,8 +981,8 @@ void main() {
       expect(resolveColorOnlyMatrix([noise(const {})]), isNull);
     });
 
-    test('throws as far as its amount, for its frame, each channel its own',
-        () {
+    test('throws as far as its amount, for its frame, each channel by its own '
+        'number or all by one', () {
       expect(wordsOf(noise(const {}, frame: 12)), [12, 26214, 1]);
       expect(wordsOf(noise(const {})).first, 0);
       expect(wordsOf(noise({'useColorNoise': 0}))[2], 0);
@@ -1600,12 +1600,12 @@ void main() {
           const <String, double>{},
           const ui.Rect.fromLTRB(19, 9, 31, 41),
         ),
-        // 2.6 across and 1.5 up: between the second and the third, and the
-        // first and the second.
+        // Its height softened over three pixels, of what that reads past the
+        // paper's edge from one past the last lit.
         (
           EffectKind.emboss,
           const {'relief': 3.0, 'embossDirection': 60.0},
-          const ui.Rect.fromLTRB(17, 8, 33, 42),
+          const ui.Rect.fromLTRB(13, 3, 37, 47),
         ),
       ]) {
         final plan = planOf([fx(kind, lanes)]);
@@ -1621,29 +1621,76 @@ void main() {
       expect(sharp.words, [2048], reason: 'half of 4096');
       expect(sharp.holdsThePaper, isFalse);
 
-      final edges = lawOfOne(EffectKind.findEdges, {
-        'invertEdges': 1,
-        'edgesBlend': 25,
-      });
+      final [lab, lines, kept] = paintedEffectsOf([
+        fx(EffectKind.findEdges, {'invertEdges': 1, 'edgesBlend': 25}),
+      ]);
+      expect(lab, isA<PaintedInLab>());
+      final edges = (lines as PaintedRound).law;
       expect(edges.kind, RoundLawKind.edges);
-      expect(edges.words, [1, 49152]);
+      expect(edges.words, [1, 4]);
       expect(edges.holdsThePaper, isTrue);
+      expect(
+        kept,
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.75)
+            .having((mix) => mix.back, 'back', 2),
+      );
+    });
 
-      // Up at 0 and clockwise: to the right, a pixel and a half away.
-      final emboss = lawOfOne(EffectKind.emboss, {
-        'embossDirection': 90,
-        'relief': 1.5,
-        'embossContrast': 150,
-      });
-      expect(emboss.kind, RoundLawKind.emboss);
-      expect(emboss.words, [1536, 0, 6144, 0, 65536]);
-      expect((emboss.right, emboss.down), (2, 1));
-      expect(emboss.holdsThePaper, isTrue);
-      final up = lawOfOne(EffectKind.colorEmboss, {
-        'embossDirection': 0,
-        'embossBlend': 50,
-      });
-      expect(up.words, [0, -1024, 4096, 1, 32768]);
+    test('an emboss softens how high the picture stands as far as its Relief, '
+        'and lights that', () {
+      List<PaintedEffect> embossed(
+        Map<String, double> lanes, {
+        EffectKind kind = EffectKind.emboss,
+      }) => paintedEffectsOf([fx(kind, lanes)]);
+      List<int> words(List<PaintedEffect> of) => (of[2] as PaintedRelief).words;
+
+      final far = embossed({'relief': 6, 'embossDirection': 90});
+      expect(far, hasLength(3));
+      expect((far[0] as PaintedHeight).reach, 6);
+      final height = far[1] as GaussianBlur;
+      expect((height.sigmaX, height.sigmaY, height.edge), (
+        2,
+        2,
+        BlurEdge.black,
+      ));
+      // An edge of black and white rises between the two pixels beside its
+      // first by those two's own weights, 1 and e^(-1/8), of all within six:
+      // so much of half of all a height may be is forty-five degrees.
+      var all = 1.0;
+      for (var by = 1; by <= 6; by += 1) {
+        all += 2 * math.exp(-by * by / 8);
+      }
+      final rises = 32767.5 * (1 + math.exp(-1 / 8)) / all;
+      // From the right, thirty degrees up: 4096 times the cosine of that.
+      expect(words(far), [rises.round(), 3547, 0, 0]);
+      // A pixel more than shows is read, and none more is drawn.
+      const box = ui.Rect.fromLTRB(3, 4, 5, 6);
+      expect((far[2].takes(box), far[2].past(box)), (box.inflate(1), box));
+
+      final half = words(embossed({'relief': 6, 'embossContrast': 50}));
+      expect(half.first, (2 * rises).round());
+      final up = embossed(
+        {'embossDirection': 0, 'embossBlend': 50, 'relief': 6},
+        kind: EffectKind.colorEmboss,
+      );
+      expect(words(up), [rises.round(), 0, -3547, 1]);
+      expect(
+        up.last,
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.5)
+            .having((mix) => mix.back, 'back', 3),
+      );
+
+      // No slope is shorter than a pixel, but as much less steep; and one of
+      // no steepness is flat.
+      final near = embossed({'relief': 0.5});
+      expect((near[1] as GaussianBlur).sigmaX, closeTo(1 / 3, 1e-12));
+      expect(
+        words(near).first,
+        closeTo(2 * words(embossed({'relief': 1})).first, 1),
+      );
+      expect(words(embossed({'embossContrast': 0})).first, 0x7fffffff);
     });
 
     test('is none where nothing of it shows', () {
@@ -1661,7 +1708,7 @@ void main() {
         paintedEffectsOf([
           fx(EffectKind.emboss, const {'relief': 0}),
         ]),
-        hasLength(1),
+        hasLength(3),
       );
     });
 
@@ -1672,8 +1719,11 @@ void main() {
         values: const [0, 0, 50],
       );
       expect(paintedEffectsOf([half]), [
+        isA<PaintedInLab>(),
         isA<PaintedRound>(),
-        isA<PaintedMix>().having((mix) => mix.share, 'share', 0.5),
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.5)
+            .having((mix) => mix.back, 'back', 2),
       ]);
       expect(
         pixelThroughChain(

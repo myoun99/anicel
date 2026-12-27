@@ -15,8 +15,8 @@ const ROWS: u32 = 2;
 const ALL: [f64; 4] = [-128.0, 0.0, 256.0, 256.0];
 
 /// A wall as the app names it: how many pixels one covers, across and down,
-/// where on the wall the canvas' pixel 0 begins, how far every other column
-/// is pushed, and what of it is laid, in pixels.
+/// where on the wall the canvas' pixel 0 begins, how far each column is
+/// pushed past the one before, and what of it is laid, in pixels.
 #[derive(Clone, Copy)]
 struct Wall {
     paper: [i32; 4],
@@ -53,11 +53,12 @@ impl Wall {
         (first..first + 8).map(|at| (at, share(at) / wide)).filter(|&(_, share)| share > 0.0).collect()
     }
 
-    /// Which of `size` pixels the wall's at `at` is, and whether it lies in
-    /// every other tile.
-    fn own(&self, at: i32, size: i32) -> (i32, bool) {
-        let (own, other) = (at.rem_euclid(size), at.div_euclid(size).rem_euclid(2) == 1);
-        (if other && self.how & MIRRORS != 0 { size - 1 - own } else { own }, other)
+    /// Which of `size` pixels the wall's at `at` is, and which tile it lies
+    /// in.
+    fn own(&self, at: i32, size: i32) -> (i32, i32) {
+        let (own, tile) = (at.rem_euclid(size), at.div_euclid(size));
+        let turned = tile.rem_euclid(2) == 1 && self.how & MIRRORS != 0;
+        (if turned { size - 1 - own } else { own }, tile)
     }
 
     /// The pixel (x, y) of the wall over `ink`, premultiplied.
@@ -68,8 +69,8 @@ impl Wall {
         let place = [0, 1].map(|way| self.begins[way] + f64::from([x, y][way]) * self.covers[way]);
         let mut sum = [0.0; 4];
         for (at, share) in Self::taps(place[rows], self.covers[rows]) {
-            let (own, other) = self.own(at, size[rows]);
-            let begins = place[1 - rows] - if other { self.pushed } else { 0.0 };
+            let (own, tile) = self.own(at, size[rows]);
+            let begins = place[1 - rows] - f64::from(tile) * self.pushed;
             for (next, part) in Self::taps(begins, self.covers[1 - rows]) {
                 let along = self.own(next, size[1 - rows]).0;
                 let there = if rows == 1 { (along, own) } else { (own, along) };
@@ -123,6 +124,25 @@ fn a_wall_is_the_mean_of_what_a_pixel_covers_of_it() {
     }
 }
 
+/// Pushed by half a tile a wall is one of bricks, the third column as the
+/// first; by a third of one, it takes three to come round.
+#[test]
+fn a_wall_pushed_runs_in_even_steps() {
+    let paper = [0, 0, 30, 30];
+    let of = |pushed: f64| {
+        let out = made(&Wall { paper, begins: [0.0; 2], pushed, ..STILL }, ink);
+        let at = |x: i32, y: i32| pixels().position(|pixel| pixel == (x, y)).map(|at| out[at]).expect("a pixel");
+        let first: Vec<u32> = (0..90).map(|y| at(7, y)).collect();
+        (0..7).map(move |tile| {
+            let column: Vec<u32> = (0..90).map(|y| at(7 + 30 * tile, y)).collect();
+            (0..30).find(|&down| (0..60).all(|y| column[y + down] == first[y])).expect("the first, pushed")
+        }).collect::<Vec<_>>()
+    };
+    assert_eq!(of(15.0), [0, 15, 0, 15, 0, 15, 0]);
+    assert_eq!(of(10.0), [0, 10, 20, 0, 10, 20, 0]);
+    assert_eq!(of(-10.0), [0, 20, 10, 0, 20, 10, 0]);
+}
+
 /// One tile where the paper lies, laid whole, is the very pixels; and past
 /// the paper there is nothing to lay.
 #[test]
@@ -149,12 +169,14 @@ fn what_its_sums_do_not_hold_is_refused() {
     assert!(but(4, 3), "⛔premise");
     let refused: &[(usize, i64)] = &[
         (0, -(1 << 19)), (2, -128), (4, 4), (5, (1 << 24) - 1), (6, 1 << 22), (7, (1 << 24) - 1), (8, 1 << 22),
-        (10, 1 << 21), (10, -(1 << 21) - 1), (12, 1 << 21), (14, 1 << 20), (15, -(1 << 28)), (18, 1 << 28),
+        (10, 1 << 21), (10, -(1 << 21) - 1), (12, 1 << 21), (15, -(1 << 28)), (18, 1 << 28),
+        // Three tiles are read at the most, the last pushed so three times.
+        (14, 699_051), (14, -699_051),
     ];
     for &(at, word) in refused {
         assert!(!but(at, word), "{at}: {word}");
     }
-    for &(at, word) in &[(6, 1 << 12), (8, 1 << 12), (10, (1 << 21) - 1), (12, -(1 << 21) + 1), (14, (1 << 20) - 1)] {
+    for &(at, word) in &[(6, 1 << 12), (8, 1 << 12), (10, (1 << 21) - 1), (12, -(1 << 21) + 1), (14, 699_050)] {
         assert!(but(at, word), "{at}: {word}");
     }
 }

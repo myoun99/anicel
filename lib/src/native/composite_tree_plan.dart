@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/color_matrix.dart';
+import '../core/oklab.dart' show oklabWords;
 import '../core/pixel_law.dart' show PixelLawKind;
 import '../core/place_law.dart' show PlaceLawKind;
 import '../core/placed_picture.dart' show PlacedPicture;
@@ -50,12 +51,15 @@ import '../services/composite_effect_paint.dart'
         PaintedFourColors,
         PaintedGlow,
         PaintedGradient,
+        PaintedHeight,
+        PaintedInLab,
         PaintedLaw,
         PaintedMatteAlone,
         PaintedMix,
         PaintedNoise,
         PaintedOver,
         PaintedPattern,
+        PaintedRelief,
         PaintedRim,
         PaintedRound,
         PaintedShift,
@@ -1316,6 +1320,10 @@ class _TreePlan {
         plan.chainColour(chain, GpuColourLaw.cast, cast.words),
     PaintedThrown(:final law) => (chain) =>
         plan.chainColour(chain, GpuColourLaw.placed, law.words),
+    PaintedInLab() => (chain) =>
+        plan.chainColour(chain, GpuColourLaw.inLab, oklabWords),
+    PaintedHeight() => (chain) =>
+        plan.chainColour(chain, GpuColourLaw.height, _paperWords),
     PaintedRound(:final law) => (chain) => plan.chainColour(
       chain,
       _roundLaw(law.kind),
@@ -1325,6 +1333,13 @@ class _TreePlan {
         plan.chainLays(chain, GpuLaysLaw.matte, const [0], back: back),
     PaintedBevel(:final words) => (chain) =>
         plan.chainLays(chain, GpuLaysLaw.bevel, words, back: 1),
+    // The picture is what its height was made of, before that was softened.
+    PaintedRelief(:final words) => (chain) => plan.chainLays(
+      chain,
+      GpuLaysLaw.relief,
+      [...words, ..._paperWords],
+      back: 2,
+    ),
     PaintedApart(:final words) => (chain) =>
         plan.chainLays(chain, GpuLaysLaw.apart, words, back: 1),
     PaintedTaken(:final colours, :final onThePaper) => (chain) =>
@@ -1416,7 +1431,6 @@ class _TreePlan {
   static GpuColourLaw _roundLaw(RoundLawKind kind) => switch (kind) {
     RoundLawKind.sharpen => GpuColourLaw.sharpen,
     RoundLawKind.edges => GpuColourLaw.edges,
-    RoundLawKind.emboss => GpuColourLaw.emboss,
     RoundLawKind.disc => GpuColourLaw.disc,
   };
 

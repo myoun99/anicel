@@ -3142,10 +3142,10 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
-  /// AE's Unmult: a picture lifted off the black or the white it is laid on
-  /// — line art scanned on white, a light rendered on black —, each pixel as
-  /// opaque as it is far from that (`Unmult`). It lifts as it is added, as
-  /// AE's does, off black.
+  /// AE's Unmult by name: a picture lifted off the black or the white it is
+  /// laid on — line art scanned on white, a light rendered on black —, each
+  /// pixel as opaque as it must be to have come of that (`Unmult`). It lifts
+  /// as it is added, off black.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」. Its names and first values are AE's. ⚠️AE's one level is Black
@@ -3448,11 +3448,11 @@ enum EffectKind {
     category: EffectCategory.noiseAndGrain,
   ),
 
-  /// AE's Noise: each pixel's colour thrown up or down by a number of its
-  /// own, half of Amount of Noise at the most each way and no farther than
-  /// black or white — each channel by one of its own with Use Color Noise
-  /// (`ColorNoise`, which has why there is no Clipping). Another grain at
-  /// every frame its [LayerEffect.basis] reads, as AE's is at every frame.
+  /// AE's Noise by name: each pixel thrown a little lighter or darker by a
+  /// number of its own, by its Amount of Noise at the farthest and a little
+  /// far oftener than far — each channel by its own with Use Color Noise
+  /// (`Grain`, which has why there is no Clipping). Another grain at every
+  /// frame its [LayerEffect.basis] reads, as film's is.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」. Its names and first values are AE's.
@@ -3682,9 +3682,9 @@ enum EffectKind {
     category: EffectCategory.perspective,
   ),
 
-  /// AE's Color Emboss: the picture's own colours, lit where it changes
-  /// towards a light and darkened where it changes away from one
-  /// (`RoundLaw.emboss`).
+  /// AE's Color Emboss by name: the picture's own colours, lit as a surface
+  /// that stands as high as the picture is opaque and bright, softened by
+  /// Relief (`PaintedRelief`).
   colorEmboss(
     'colorEmboss',
     label: 'Color Emboss',
@@ -3700,7 +3700,7 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
-  /// AE's Emboss: [colorEmboss]' light and dark on a middle grey.
+  /// AE's Emboss by name: [colorEmboss]' surface, of a middle grey.
   emboss(
     'emboss',
     label: 'Emboss',
@@ -3716,8 +3716,9 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
-  /// AE's Find Edges: how steep the picture is at each pixel, dark on white
-  /// — or, inverted, light on black (`RoundLaw.edges`).
+  /// AE's Find Edges by name: a line where the picture changes, as dark as
+  /// what lies on either side is unlike to look at, on white — or, inverted,
+  /// as light on black (`RoundLaw.edges`).
   findEdges(
     'findEdges',
     label: 'Find Edges',
@@ -3908,7 +3909,8 @@ enum EffectKind {
 
   /// AE's Motion Tile: the paper's picture laid over and over, smaller
   /// (`TiledWall`), over as much as its Output Width and Height — of the
-  /// paper's — say, and nothing past that.
+  /// paper's — say, and nothing past that. By its Phase each column lies that
+  /// much further down than the one before it, or each row to the right.
   motionTile(
     'motionTile',
     label: 'Motion Tile',
@@ -4921,10 +4923,10 @@ const _bevelLightSpecs = [
   ),
 ];
 
-/// An emboss's lanes, AE's Emboss's and Color Emboss's alike: where the
-/// light is, up at 0 and clockwise; how far to either side of a pixel the
-/// picture is told apart; how many percent of that; and how much of the
-/// picture stays.
+/// An emboss's lanes, AE's Emboss's and Color Emboss's alike by name: where
+/// the light is, up at 0 and clockwise; how wide a slope an edge is, in
+/// pixels; how steep it is, a hundred of a hard one at forty-five degrees;
+/// and how much of the picture stays.
 const _embossSpecs = [
   EffectParameterSpec(
     id: 'embossDirection',

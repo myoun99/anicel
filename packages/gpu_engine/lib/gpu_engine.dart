@@ -3496,14 +3496,15 @@ enum GpuColourLaw {
   /// A pixel taken from the four beside it (`blur/sharpen.wgsl`): 1 word.
   sharpen,
 
-  /// How steep the picture is by the eight round a pixel (`blur/edges.wgsl`):
-  /// the paper's left, top, right and bottom — whose edge stands in for what
-  /// lies past it —, then 2 words.
+  /// How unlike the picture is on either side by the eight round a pixel, of
+  /// what [inLab] puts (`blur/edges.wgsl`): the paper's left, top, right and
+  /// bottom — whose edge stands in for what lies past it —, then 2 words.
   edges,
 
-  /// What the picture is apart towards a light and away from it
-  /// (`blur/emboss.wgsl`): the paper as [edges]', then 5 words.
-  emboss,
+  /// How high the picture stands, as opaque and as bright as it is
+  /// (`blur/height.wgsl`), what a relief is lit by ([GpuLaysLaw.relief]): the
+  /// paper as [edges]', no other word.
+  height,
 
   /// Each pixel read from another place round a centre, by how far it lies
   /// from it, or along a line (`blur/moved.wgsl`): 18 words, then the 4098
@@ -3553,6 +3554,10 @@ enum GpuColourLaw {
 
   /// The paper's rim lit as four slopes (`rim.wgsl`): 11 words.
   rim,
+
+  /// The picture's colours as OKLab has them (`in_lab.wgsl`), what [edges]
+  /// goes by: OKLab's 514.
+  inLab,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before
@@ -3587,6 +3592,11 @@ enum GpuLaysLaw {
   /// The picture lit by how what was put, it blurred, rises towards a light
   /// (`blur/bevel.wgsl`): 6 words.
   bevel,
+
+  /// The picture, or a middle grey, lit as a surface as high as what was put
+  /// — a [GpuColourLaw.height], softened — says (`blur/relief.wgsl`): 4
+  /// words, then the paper's left, top, right and bottom.
+  relief,
 }
 
 /// A law by which another row's picture tells an effect chain what each pixel

@@ -2,6 +2,7 @@
 //! `submits`) on a real GPU: what they put in one, to the byte — and what a
 //! pixel of each costs a device.
 
+use super::noise_tests::noise;
 use super::part_tests::{PAPER, RECT, chains, gaussian, moved, tiles_on};
 use super::placed_tests::smaller;
 use super::rows_tests::crossed;
@@ -118,7 +119,7 @@ fn a_law_that_reads_more_goes_in_more_submits() {
         drop(slow.run(&[Op::Colour(law)], handed, RECT));
         slow.submitted() - before
     };
-    let grain = Colour::Noise([0, 20000, 1]);
+    let grain = noise(0, 20000, 1);
     let many = [crossed(0), grain, covering(20.0), smaller(7.0), crossed(3)].map(submits);
     assert!(many.is_sorted_by(|less, more| less < more), "{many:?}");
 }

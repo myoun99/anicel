@@ -1,55 +1,65 @@
-// fx Find Edges (colour.rs): how steep a picture is at each pixel, across
-// and down, by the eight round it (Sobel and Feldman, "A 3×3 isotropic
-// gradient operator for image processing", 1968) — dark lines on white, or
-// light ones on black. Premultiplied, so where a drawing ends there is an
-// edge, a colour that does not show has none, and none is more than a pixel
-// holds. The alpha is kept.
+// fx Find Edges: a line where a picture changes, as dark as what lies on the
+// one side of it is unlike what lies on the other — or, light on black, as
+// bright.
 //
-// ↩️Till 2026-12-26 it said 「Premultiplied, so what is clear beside a colour
-// is an edge of it, and never more than a pixel holds: as After Effects' is
-// (검증 2026-12-23, on what-reads-round-a-pixel-joins-the-fx-list), to 0.03
-// of 255」, and the sums are the same still; what they stand on is told anew
-// since (유저: our own, on published formulas — card effects-made-our-own-
-// way). ⚠️The source has the eight and their weights; that they are read
-// premultiplied and held to the alpha is by the reasons above alone.
+// How unlike is told of all of a colour at once, by the way along which it
+// changes most (Di Zenzo, "A note on the gradient of a multi-image", 1986):
+// of how much each of its parts changes across and down, the greater root of
+//   [ Σ across²       Σ across · down ]
+//   [ Σ across · down         Σ down² ]
+// The parts are OKLab's three (in_lab.wgsl), by which two colours lie as far
+// apart as they look unlike, and how opaque it is: where a drawing ends there
+// is a line too, whatever its colour. Each change is taken of the eight round
+// a pixel by Scharr's weights, three, ten and three ("Optimale Operatoren in
+// der digitalen Bildverarbeitung", 2000), which find a slope as steep
+// whichever way it runs. The alpha is kept.
+//
+// ↩️Till 2026-12-28 each of red, green and blue had a line of its own, by
+// Sobel's eight over what is premultiplied, no darker than the pixel is
+// opaque: what After Effects 2027's had been seen to do, but for the eight
+// themselves said by no source (🗣️유저 12-28: every such effect set up anew —
+// card effects-made-our-own-way-Q1).
 //
 // Its words: the paper's left, top, right and bottom; whether the lines are
-// light; how much of it lies over the picture, of 65536.
+// light; how many times as dark as the two sides are unlike a line is.
 //
-// Needs round.wgsl before it.
+// Needs round.wgsl before it, and what in_lab.wgsl puts before the op.
 
-// √(across² + down²), or white where it is steeper.
-fn edges_steep(across: i32, down: i32) -> u32 {
-  let x = min(u32(abs(across)), 65535u);
-  let y = min(u32(abs(down)), 65535u);
-  if (y * y >= 65535u * 65535u - x * x) {
-    return 65535u;
-  }
-  return isqrt_round(x * x + y * y);
+// All of a part, as its changes are summed: their squares, four parts' and
+// two ways', together under 2^32.
+const EDGES_WHOLE_BITS: u32 = 14u;
+
+// How much the picture's four parts change, of its eight weighed: sixteen
+// times as much on the 16-bit scale, the two colours' a half of the alpha up.
+fn edges_change(by: vec4<i32>) -> vec4<i32> {
+  let up = by.w / 2;
+  return (by - vec4<i32>(0, up, up, 0) + 32) >> vec4<u32>(20u - EDGES_WHOLE_BITS);
+}
+
+// √(x² + y²), each under 2^31, right to a part in 2^14.
+fn edges_long(x: i32, y: i32) -> u32 {
+  let far = vec2<u32>(abs(vec2<i32>(x, y)));
+  let down = max(firstLeadingBit(max(far.x, far.y) | 1u), 14u) - 14u;
+  let near = far >> vec2<u32>(down);
+  return isqrt_round(near.x * near.x + near.y * near.y) << down;
 }
 
 fn edges_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
-  // A clear pixel shows no line: what follows gives it the same (a mutant,
-  // 12-23), and is spared — with a division by no alpha.
-  if (pixel.w == 0u) {
-    return vec4<u32>(0u);
-  }
-  var across = vec3<i32>(0);
-  var down = vec3<i32>(0);
+  var across = vec4<i32>(0);
+  var down = vec4<i32>(0);
   for (var y = -1; y <= 1; y++) {
     for (var x = -1; x <= 1; x++) {
-      let beside = vec3<i32>(round_seen(at + vec2<i32>(x, y), at).xyz);
-      across += beside * x * (2 - abs(y));
-      down += beside * y * (2 - abs(x));
+      let beside = vec4<i32>(round_seen(at + vec2<i32>(x, y), at));
+      across += beside * (x * (10 - 7 * abs(y)));
+      down += beside * (y * (10 - 7 * abs(x)));
     }
   }
-  let whole = vec3<u32>(pixel.w);
-  let steep = min(whole, vec3<u32>(
-    edges_steep(across.x, down.x),
-    edges_steep(across.y, down.y),
-    edges_steep(across.z, down.z),
-  ));
-  let shown = select(whole - steep, steep, law_word(4u) == 1u);
-  let made = held_apart(vec4<u32>(shown, pixel.w)).xyz;
-  return vec4<u32>(round_laid(pixel.xyz, made, law_word(5u)), pixel.w);
+  let a = edges_change(across);
+  let d = edges_change(down);
+  let of_across = dot(a, a);
+  let of_down = dot(d, d);
+  let most = (u32(of_across + of_down) + edges_long(of_across - of_down, 2 * dot(a, d))) >> 1u;
+  let steep = min((isqrt_round(most) * law_word(5u)) << (16u - EDGES_WHOLE_BITS), 65535u);
+  let shown = select(65535u - steep, steep, law_word(4u) == 1u);
+  return vec4<u32>(vec3<u32>(shown), pixel.w);
 }
