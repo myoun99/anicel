@@ -67,6 +67,24 @@ void main() {
     expect(walked, greaterThan(0), reason: '⛔CONTROL: counted');
   });
 
+  test('a listening that leaves is its own: the same listener on other keys '
+      'stays, and so does another listener on the same', () {
+    final notices = KeyedNotices<String>();
+    final heard = <String>[];
+    void one() => heard.add('one');
+    void other() => heard.add('other');
+    final ab = notices.ofAll(['a', 'b'])
+      ..addListener(one)
+      ..addListener(other);
+    notices.ofAll(['c']).addListener(one);
+
+    ab.removeListener(one);
+    notices.notice(['a']);
+    expect(heard, ['other']);
+    notices.notice(['c']);
+    expect(heard, ['other', 'one']);
+  });
+
   test('its keys are held while it listens, and let go as it leaves — but for '
       'one another still shows', () {
     final unheard = <String>[];

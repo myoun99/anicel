@@ -51,10 +51,14 @@ void main() {
     s.layerStack.giveTheCutAConte();
     final conte = storyboardLayerForCut(s.requireActiveCut)!.id;
     s.railView.bigRowIds.value = {conte};
+    final heardFor = <LayerId>[];
     RowPictures picturesHeardBy(ValueNotifier<int> cursor) => (
       standsAt: (_) => 0,
       at: (_, _, {required shownHeight}) => null,
-      noticesFor: (_) => cursor,
+      noticesFor: (rows) {
+        heardFor.addAll(rows);
+        return cursor;
+      },
       cursor: cursor,
     );
     final first = ValueNotifier(0);
@@ -74,6 +78,11 @@ void main() {
 
     await pumpStoryboardHostOn(tester, s, pictures: picturesHeardBy(first));
     expect(heard(), same(first), reason: '⛔전제: the row asks the first');
+    expect(
+      heardFor,
+      contains(conte),
+      reason: 'heard for the rows it lays, not for the one it is',
+    );
     await pumpStoryboardHostOn(tester, s, pictures: picturesHeardBy(second));
     expect(heard(), same(second));
   });

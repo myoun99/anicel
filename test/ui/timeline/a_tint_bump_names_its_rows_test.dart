@@ -319,6 +319,42 @@ void main() {
       expect(repaints, 0);
     });
 
+    // 🔬a-storyboard-drag-asks-every-cut-at-every-step (2026-12-28): the
+    // conte row's painter is built anew at every step of a drag, over a row
+    // of every cut.
+    test('🚨a row over many rows\' cels hears a move that names any of them '
+        'and none that names another — and its painter comes and goes '
+        'without them walked', () {
+      final revision = RowNamingRevision();
+      addTearDown(revision.dispose);
+      var walked = 0;
+      final conte = painterOver(
+        _row('conte', const {0: 2}),
+        CelContentRevision.acrossRows(
+          revision,
+          Iterable.generate(3, (at) {
+            walked += 1;
+            return LayerId('sb$at');
+          }),
+        ),
+      );
+      var repaints = 0;
+      void onConte() => repaints += 1;
+      conte
+        ..addListener(onConte)
+        ..removeListener(onConte)
+        ..addListener(onConte);
+      addTearDown(() => conte.removeListener(onConte));
+      expect(walked, 0);
+
+      revision.bump(rows: {const LayerId('sb2')});
+      expect(repaints, 1);
+      revision.bump(rows: {const LayerId('conte')});
+      expect(repaints, 1, reason: 'the row laid over them has no cel');
+      revision.bump();
+      expect(repaints, 2);
+    });
+
     test('a row over every row\'s cels hears every move — the conte row', () {
       final number = ValueNotifier<int>(0);
       addTearDown(number.dispose);
