@@ -433,10 +433,6 @@ class _PenTrialButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (:tooltip, :icon) = switch (_trial) {
-      PenTrial.byItsReports => (
-        tooltip: "Pen by the Tablet's Own Reports",
-        icon: Icons.sensors,
-      ),
       PenTrial.cursorAlong => (
         tooltip: 'Cursor Along with the Pen',
         icon: Icons.near_me,

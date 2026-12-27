@@ -9,13 +9,6 @@ import '../core/build_stamp.dart';
 /// 있습니다」. ⏳Measured first; what each is to be then is 유저's to say, and
 /// it leaves here.
 enum PenTrial {
-  /// Whether a pen's line goes by its tablet's own reports, where its driver
-  /// says the pen some reports late (native/pen own_reports.rs).
-  ///
-  /// 🗣️유저 2026-12-26 (card a-real-pens-line-trails-more-than-a-mouses):
-  /// 「우리는 그런거조차 극복해서 펜을 1자리ms대로 가고싶긴해. 뭐든 극한으로해서」.
-  byItsReports,
-
   /// Whether the cursor goes along with a pen from the point it came down
   /// at, where Windows holds it for as long as a tap may yet come of it
   /// (native/pen cursor_along.rs; card
@@ -60,11 +53,11 @@ enum PenTrial {
   pictureSooner;
 
   /// Whether it is to be had in [build], this one's number, on the platform
-  /// it is of. Those of 유저's own tablet and screens: in the builds made on
-  /// this machine alone, which no release stamped. A tablet's is had only of
-  /// a release, so its trial is to be had there.
+  /// it is of. That of 유저's own screens: in the builds made on this machine
+  /// alone, which no release stamped. A tablet's is had only of a release, so
+  /// its trial is to be had there.
   bool here({String build = buildNumber}) => switch (this) {
-    byItsReports || cursorAlong =>
+    cursorAlong =>
       build.isEmpty && defaultTargetPlatform == TargetPlatform.windows,
     hoverAtOnce => defaultTargetPlatform == TargetPlatform.android,
     pencilWithinTheFrame ||

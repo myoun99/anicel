@@ -36,6 +36,7 @@ class AppInputSettings {
     this.tabletService = TabletService.standard,
     this.pressureCurve = BrushPressureCurve.linear,
     this.curvesFastStrokes = false,
+    this.penByItsReports = false,
     this.canvasRightClick = const CanvasPointerMapping(
       action: CanvasPointerAction.eyedropper,
     ),
@@ -319,6 +320,26 @@ class AppInputSettings {
   /// own (`BrushCorrection`); this moves no point the pen gave.
   final bool curvesFastStrokes;
 
+  /// Whether a pen's line goes by its tablet's own reports, where its driver
+  /// says the pen some reports late (native/pen own_reports.rs) — where there
+  /// are such reports to go by ([penReportsAreRead]).
+  ///
+  /// 🗣️유저 2026-12-26 (card a-real-pens-line-trails-more-than-a-mouses):
+  /// 「우리는 그런거조차 극복해서 펜을 1자리ms대로 가고싶긴해. 뭐든 극한으로해서」.
+  /// 🗣️유저 2026-12-28: 「일단은 설정에 두기로하자. 실험적 기능이라는 툴팁
+  /// 다는식으로. 뭘 하는건지 투명하게 툴팁 표시하고. 기본off로하고」. ↩️Till
+  /// then a [PenTrial] of the debug window's, in the builds made on 유저's
+  /// own machine alone.
+  final bool penByItsReports;
+
+  /// Whether a tablet's own reports are read here at all: Windows alone.
+  static bool get penReportsAreRead =>
+      defaultTargetPlatform == TargetPlatform.windows;
+
+  /// Whether a pen's line does go by them: never where none are read — a
+  /// settings file may be another machine's.
+  bool get penGoesByItsReports => penReportsAreRead && penByItsReports;
+
   /// The pen SPEED that reads as 100% input, in canvas pixels per second.
   ///
   /// A brush with a 速度 curve asks "how fast is the pen moving, as 0..1",
@@ -371,6 +392,7 @@ class AppInputSettings {
     TabletService? tabletService,
     BrushPressureCurve? pressureCurve,
     bool? curvesFastStrokes,
+    bool? penByItsReports,
     CanvasPointerMapping? canvasRightClick,
     CanvasPointerMapping? canvasWheelClick,
     CanvasPointerMapping? canvasPenTail,
@@ -395,6 +417,7 @@ class AppInputSettings {
     tabletService: tabletService ?? this.tabletService,
     pressureCurve: pressureCurve ?? this.pressureCurve,
     curvesFastStrokes: curvesFastStrokes ?? this.curvesFastStrokes,
+    penByItsReports: penByItsReports ?? this.penByItsReports,
     canvasRightClick: canvasRightClick ?? this.canvasRightClick,
     canvasWheelClick: canvasWheelClick ?? this.canvasWheelClick,
     canvasPenTail: canvasPenTail ?? this.canvasPenTail,
@@ -428,6 +451,7 @@ class AppInputSettings {
     'tabletService': tabletService.name,
     'pressureCurve': pressureCurve.toJson(),
     'curvesFastStrokes': curvesFastStrokes,
+    'penByItsReports': penByItsReports,
     'canvasRightClick': canvasRightClick.toJson(),
     'canvasWheelClick': canvasWheelClick.toJson(),
     'canvasPenTail': canvasPenTail.toJson(),
@@ -472,6 +496,7 @@ class AppInputSettings {
         ? BrushPressureCurve.linear
         : BrushPressureCurve.fromJson(json['pressureCurve']),
     curvesFastStrokes: json['curvesFastStrokes'] as bool? ?? false,
+    penByItsReports: json['penByItsReports'] as bool? ?? false,
     canvasRightClick: CanvasPointerMapping.fromJson(
       json['canvasRightClick'],
       fallback: const CanvasPointerMapping(
@@ -528,6 +553,7 @@ class AppInputSettings {
       other.tabletService == tabletService &&
       other.pressureCurve == pressureCurve &&
       other.curvesFastStrokes == curvesFastStrokes &&
+      other.penByItsReports == penByItsReports &&
       other.canvasRightClick == canvasRightClick &&
       other.canvasWheelClick == canvasWheelClick &&
       other.canvasPenTail == canvasPenTail &&
@@ -554,6 +580,7 @@ class AppInputSettings {
     tabletService,
     pressureCurve,
     curvesFastStrokes,
+    penByItsReports,
     canvasRightClick,
     canvasWheelClick,
     canvasPenTail,

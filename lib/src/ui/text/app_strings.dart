@@ -797,6 +797,8 @@ enum AppStrings {
   // --- Input settings ---
   String get inputPressureCurve => _s('inputPressureCurve');
   String get inputCurveFastStrokes => _s('inputCurveFastStrokes');
+  String get inputPenByItsReports => _s('inputPenByItsReports');
+  String get inputPenByItsReportsHelp => _s('inputPenByItsReportsHelp');
   String get inputCanvasHeading => _s('inputCanvasHeading');
   String get inputRightClick => _s('inputRightClick');
   String get inputWheelClick => _s('inputWheelClick');
@@ -3432,6 +3434,14 @@ enum AppStrings {
     'commonResize': 'Resize',
     'inputPressureCurve': 'Pen pressure response',
     'inputCurveFastStrokes': 'Curve fast strokes',
+    'inputPenByItsReports': "Read the tablet's signals directly",
+    'inputPenByItsReportsHelp':
+        "Experimental. Reads the tablet's own signals before its driver "
+        'evens them out, so the line follows the pen sooner. When first '
+        'turned on, some fifteen strokes go as before while it works out how '
+        'to read the tablet. Nothing changes where it cannot, or where the '
+        'pen arrives as a mouse. Turn it off if the line strays or the '
+        'pressure feels wrong.',
     'inputCanvasHeading': 'Canvas',
     'inputRightClick': 'Right click / pen side button',
     'inputWheelClick': 'Wheel click / pen upper button',
@@ -5523,6 +5533,13 @@ enum AppStrings {
     'commonResize': 'サイズ変更',
     'inputPressureCurve': '筆圧カーブ',
     'inputCurveFastStrokes': '速い線を曲線でつなぐ',
+    'inputPenByItsReports': 'タブレットの信号を直接読む',
+    'inputPenByItsReportsHelp':
+        '実験的な機能です。ドライバがならす前のタブレットの信号を直接読み、'
+        '線がペンにより早くついてきます。初めてオンにしたときは、信号の読み方が'
+        'わかるまで15ストロークほどは今までどおりです。読み方がわからない'
+        'タブレットや、ペンがマウスとして届くときは、オンにしても変わりません。'
+        '線がずれたり筆圧がおかしいときはオフにしてください。',
     'inputCanvasHeading': 'カンバス',
     'inputRightClick': '右クリック / ペンのサイドボタン',
     'inputWheelClick': 'ホイールクリック / ペンの上ボタン',
@@ -8538,6 +8555,13 @@ enum AppStrings {
     'commonResize': '크기 변경',
     'inputPressureCurve': '필압 곡선',
     'inputCurveFastStrokes': '빠른 획을 곡선으로 잇기',
+    'inputPenByItsReports': '태블릿 신호 직접 읽기',
+    'inputPenByItsReportsHelp':
+        '실험적 기능입니다. 드라이버가 고르게 다듬기 전의 태블릿 신호를 직접 '
+        '읽어, 선이 펜을 더 빨리 따라옵니다. 처음 켜면 신호를 읽는 법을 '
+        '알아낼 때까지 열다섯 획쯤은 전과 같습니다. 읽는 법을 알아내지 못하는 '
+        '태블릿이거나 펜이 마우스로 들어올 때는 켜도 달라지지 않습니다. 선이 '
+        '어긋나거나 필압이 이상하면 꺼 주세요.',
     'inputCanvasHeading': '캔버스',
     'inputRightClick': '우클릭 / 펜 사이드 버튼',
     'inputWheelClick': '휠 클릭 / 펜 위쪽 버튼',
@@ -11591,6 +11615,14 @@ enum AppStrings {
     'commonResize': 'Redimensionner',
     'inputPressureCurve': 'Réponse à la pression',
     'inputCurveFastStrokes': 'Courber les traits rapides',
+    'inputPenByItsReports': 'Lire directement les signaux de la tablette',
+    'inputPenByItsReportsHelp':
+        'Expérimental. Lit les signaux de la tablette avant que son pilote '
+        'ne les lisse : le trait suit le stylet plus vite. À la première '
+        'activation, une quinzaine de traits restent comme avant, le temps '
+        'de trouver comment lire la tablette. Rien ne change si la tablette '
+        'ne peut pas être lue, ou si le stylet arrive comme une souris. '
+        'À désactiver si le trait dévie ou si la pression semble fausse.',
     'inputCanvasHeading': 'Canevas',
     'inputRightClick': 'Clic droit / bouton latéral du stylet',
     'inputWheelClick': 'Clic molette / bouton supérieur du stylet',
@@ -14850,6 +14882,12 @@ enum AppStrings {
     'commonResize': '调整尺寸',
     'inputPressureCurve': '压感曲线',
     'inputCurveFastStrokes': '快速笔画用曲线连接',
+    'inputPenByItsReports': '直接读取数位板信号',
+    'inputPenByItsReportsHelp':
+        '实验性功能。直接读取驱动平滑之前的数位板信号，线条能更快跟上笔。'
+        '首次开启时，在找出信号的读法之前，大约十五笔仍与以前相同。'
+        '无法找出读法的数位板，或笔被识别为鼠标时，开启后也不会有变化。'
+        '如果线条偏移或压感异常，请将其关闭。',
     'inputCanvasHeading': '画布',
     'inputRightClick': '右键 / 笔侧键',
     'inputWheelClick': '滚轮点击 / 笔上键',
@@ -17756,6 +17794,12 @@ enum AppStrings {
     'commonResize': '調整尺寸',
     'inputPressureCurve': '筆壓曲線',
     'inputCurveFastStrokes': '快速筆畫用曲線連接',
+    'inputPenByItsReports': '直接讀取數位板訊號',
+    'inputPenByItsReportsHelp':
+        '實驗性功能。直接讀取驅動程式平滑之前的數位板訊號，線條能更快跟上筆。'
+        '首次開啟時，在找出訊號的讀法之前，大約十五筆仍與以前相同。'
+        '無法找出讀法的數位板，或筆被辨識為滑鼠時，開啟後也不會有變化。'
+        '如果線條偏移或筆壓異常，請將其關閉。',
     'inputCanvasHeading': '畫布',
     'inputRightClick': '右鍵 / 筆側鍵',
     'inputWheelClick': '滾輪點按 / 筆上鍵',

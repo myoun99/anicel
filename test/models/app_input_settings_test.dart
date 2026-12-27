@@ -129,7 +129,6 @@ void main() {
       final android = platform == TargetPlatform.android;
       final iPad = platform == TargetPlatform.iOS;
       for (final (trial, unstamped, stamped) in [
-        (PenTrial.byItsReports, windows, false),
         (PenTrial.cursorAlong, windows, false),
         (PenTrial.hoverAtOnce, android, android),
         (PenTrial.pencilWithinTheFrame, iPad, iPad),
@@ -142,6 +141,29 @@ void main() {
         expect(PenTrials({trial}).goes(trial), unstamped, reason: reason);
         expect(const PenTrials().goes(trial), isFalse, reason: reason);
       }
+    }
+  });
+
+  // 🗣️유저 2026-12-28: 「일단은 설정에 두기로하자 … 기본off로하고」 — of every
+  // build, a release's too.
+  test("a pen goes by its driver's words until the switch says otherwise, "
+      'and its tablet is read on Windows alone', () {
+    expect(const AppInputSettings().penByItsReports, isFalse);
+    final before = const AppInputSettings().toJson()..remove('penByItsReports');
+    expect(AppInputSettings.fromJson(before).penByItsReports, isFalse);
+    final on = const AppInputSettings().copyWith(penByItsReports: true);
+    expect(AppInputSettings.fromJson(on.toJson()), on);
+    expect(on.copyWith(touchIgnored: true).penByItsReports, isTrue);
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final platform in TargetPlatform.values) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(
+        AppInputSettings.penReportsAreRead,
+        platform == TargetPlatform.windows,
+        reason: '$platform',
+      );
+      expect(on.penGoesByItsReports, AppInputSettings.penReportsAreRead);
+      expect(const AppInputSettings().penGoesByItsReports, isFalse);
     }
   });
 
@@ -170,13 +192,13 @@ void main() {
     // As 1117 kept them, edited by hand, and of a build that kept them
     // otherwise.
     expect(
-      PenTrials.fromJson(const {'byItsReports': true, 'cursorAlong': false}),
-      const PenTrials({PenTrial.byItsReports}),
+      PenTrials.fromJson(const {'cursorAlong': true, 'hoverAtOnce': false}),
+      const PenTrials({PenTrial.cursorAlong}),
     );
     expect(PenTrials.fromJson(true), const PenTrials());
     expect(
-      PenTrials.fromJson(const {'byItsReports': 'yes', 'cursorAlong': true}),
-      const PenTrials({PenTrial.cursorAlong}),
+      PenTrials.fromJson(const {'cursorAlong': 'yes', 'hoverAtOnce': true}),
+      const PenTrials({PenTrial.hoverAtOnce}),
     );
   });
 
@@ -517,6 +539,9 @@ void main() {
     final flipped = <String, AppInputSettings>{
       'curvesFastStrokes': base.copyWith(
         curvesFastStrokes: !base.curvesFastStrokes,
+      ),
+      'penByItsReports': base.copyWith(
+        penByItsReports: !base.penByItsReports,
       ),
       'extraFingerModifier': base.copyWith(
         extraFingerModifier: !base.extraFingerModifier,

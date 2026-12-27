@@ -4,9 +4,9 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::own_kept::{CINTIQ_S, KeptIn};
-use super::own_reports::{CINTIQ, EVERY, Hand, ROUNDED, draws, report};
-use crate::own_kept::Make;
+use super::own_kept::{CINTIQ_S, KeptIn, found};
+use super::own_reports::{CINTIQ, EVERY, FORM, Hand, ROUNDED, draws, report};
+use crate::own_kept::{Make, keep};
 use crate::own_reports::{Counts, Missing, Told};
 use crate::own_win::{counts, hear, hears, laid, turn};
 use crate::points::{Driven, Placed, Point};
@@ -37,7 +37,25 @@ const PACKET: Driven = Driven { pressure: 0.9, lean: Some((120.0, 0.5)), twist: 
 /// The view's messages of `hands`, those from `from` on, as they come: each
 /// message's points as the driver says them, and as they are laid.
 fn plays(hands: &[Hand], from: usize) -> Vec<(Vec<Point>, Vec<Point>)> {
-    let mut down = false;
+    goes_on(hands, from, false)
+}
+
+/// Turned to, with the form of the tablet's known from its first message on:
+/// kept in a file by the name of `test`.
+fn known(test: &str) -> KeptIn {
+    let here = KeptIn::new(test);
+    keep(found(0x10, FORM.clone()));
+    turned_to();
+    here
+}
+
+fn turned_to() {
+    turn(true);
+    hears(vec![(TABLET, CINTIQ_S)]);
+}
+
+/// [`plays`], with the pen `down` as it goes on.
+fn goes_on(hands: &[Hand], from: usize, mut down: bool) -> Vec<(Vec<Point>, Vec<Point>)> {
     (from..hands.len()).filter_map(|nth| {
         let bytes = report(nth, hands[nth]);
         // Off this thread, as the receiver hears them.
@@ -144,6 +162,59 @@ fn a_pen_s_points_are_where_its_tablet_said_once_its_form_is_found() {
         assert_eq!((counts().1.by_reports, counts().1.looks), (by_reports, 0), "{tablet:?}");
         turn(false);
     }
+}
+
+// The driver's words are where the pen was two reports and more ago: a line
+// that went over to them in its middle would step back there.
+#[test]
+fn a_stroke_in_hand_as_it_is_turned_off_goes_on_by_its_reports_to_its_end() {
+    let _alone = alone();
+    let _here = known("mid");
+    let by_reports = |messages: &[(Vec<Point>, Vec<Point>)]| {
+        messages.iter().filter(|message| message.1.iter().any(|point| point.placed == Placed::ByReports)).count()
+    };
+    let hands = draws(1, 90);
+    let on_glass = hands.iter().filter(|hand| hand.on).count();
+    let whole = by_reports(&plays(&hands, 0));
+    assert!(whole > on_glass / 2, "⛔premise: it goes by them, {whole} of {on_glass}");
+    turn(false);
+    turned_to();
+    let half = 40 + on_glass / 2;
+    let mut messages = plays(&hands[..half], 0);
+    turn(false);
+    assert_eq!(counts().0, 1, "the stroke in hand is still theirs");
+    messages.extend(goes_on(&hands, half, true));
+    assert_eq!(by_reports(&messages), whole);
+    assert_eq!(counts(), (0, Counts::default()), "and nothing is once it is over");
+    assert!(plays(&draws(1, 90), 0).iter().all(as_the_driver_said));
+}
+
+// …and one whose end the driver never told is over as the next lands.
+#[test]
+fn a_stroke_that_lands_after_it_is_turned_off_is_the_driver_s_whatever_was_in_hand() {
+    let _alone = alone();
+    let _here = known("lost");
+    let hands = draws(1, 90);
+    plays(&hands[..80], 0);
+    turn(false);
+    let lands = |&nth: &usize| CINTIQ.word(&hands, nth).is_some_and(|said| said.down);
+    let landing = (0..hands.len()).find(lands).expect("it lands");
+    assert!(plays(&hands, landing).iter().all(as_the_driver_said));
+}
+
+// …and one turned off and on again in the same stroke has lost nothing.
+#[test]
+fn a_stroke_in_hand_as_it_is_turned_off_and_on_again_is_as_if_it_never_was() {
+    let _alone = alone();
+    let _here = known("again");
+    let hands = draws(1, 90);
+    plays(&hands[..80], 0);
+    turn(false);
+    turn(true);
+    goes_on(&hands, 80, true);
+    assert_eq!((counts().0, counts().1.by_reports), (1, 1));
+    turn(false);
+    assert_eq!(counts(), (0, Counts::default()));
 }
 
 // Whoever reads the pen's workings has no other word of a look in vain.

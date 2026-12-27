@@ -121,7 +121,7 @@ void main() {
         if (button(trial).evaluate().isNotEmpty) trial,
     ];
     expect(had, switch (defaultTargetPlatform) {
-      TargetPlatform.windows => [PenTrial.byItsReports, PenTrial.cursorAlong],
+      TargetPlatform.windows => [PenTrial.cursorAlong],
       TargetPlatform.android => [PenTrial.hoverAtOnce],
       TargetPlatform.iOS => [
         PenTrial.pencilWithinTheFrame,

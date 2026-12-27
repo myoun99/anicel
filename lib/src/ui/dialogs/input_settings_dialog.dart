@@ -56,6 +56,18 @@ class InputSettingsSection extends StatelessWidget {
                 settings.copyWith(curvesFastStrokes: curves),
               ),
             ),
+            // 🗣️유저 2026-12-28: 「실험적 기능이라는 툴팁 다는식으로. 뭘
+            // 하는건지 투명하게 툴팁 표시하고. 기본off로하고」.
+            if (AppInputSettings.penReportsAreRead)
+              SettingsSwitchRow(
+                tileKey: const ValueKey<String>('settings-pen-by-its-reports'),
+                label: strings.inputPenByItsReports,
+                help: strings.inputPenByItsReportsHelp,
+                value: settings.penByItsReports,
+                onChanged: (on) => session.setInputSettings(
+                  settings.copyWith(penByItsReports: on),
+                ),
+              ),
             // ↩️No 速度 row: the speed a 速度 curve reads as full is the
             // app's, `AppInputSettings.speedReferencePixelsPerSecond`
             // (🗣️F-480-Q1, 유저 2026-10-27: 「없앤다 — 기준은 앱이 고정(2000
