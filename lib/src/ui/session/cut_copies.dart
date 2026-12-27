@@ -10,14 +10,15 @@ import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
 import '../../models/timesheet_ink_keys.dart' show timesheetInkKeyOfCut;
-import '../../services/brush_frame_store.dart' show BrushFrameStore;
+import '../../services/brush_frame_store.dart'
+    show BrushFrameStore, CopiedPicture;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/wait_window.dart' show drawingsOf;
 import '../envelope/cut_envelope_builder.dart' show cutEnvelopeInkOwner;
 import 'independent_clip_mint.dart'
     show
         carryBakedPictures,
-        carrySurfaces,
+        carryPictures,
         copyBakedPictures,
         picturesShownAhead,
         picturesShownBy;
@@ -59,9 +60,18 @@ class CutCopies {
   /// another project, whose stores have nothing under its keys.
   CutPictures shownBy(Cut source) {
     final project = _project.repository.requireProject();
-    Map<BrushFrameKey, BitmapSurface> written(_Sheet sheet) => sheet
-        .storeIn(_renderCaches)
-        .bakedSurfacesForCut(sheet.paperOf(project, source.id));
+    // ↩️Read by `bakedSurfacesForCut` till 2026-12-27, past the one door a
+    // picture leaves its project by: its tiles were told of no copy, so a
+    // sheet's writing pasted into another project had its bytes let go of
+    // with its source.
+    Map<BrushFrameKey, CopiedPicture> written(_Sheet sheet) {
+      final store = sheet.storeIn(_renderCaches);
+      return {
+        for (final key in store.celKeysOfCut(sheet.paperOf(project, source.id)))
+          key: ?store.pictureForACopy(key),
+      };
+    }
+
     return CutPictures(
       cels: {
         for (final row in source.layers)
@@ -143,12 +153,11 @@ class CutCopies {
       );
     }
     for (final sheet in _Sheet.values) {
-      final store = sheet.storeIn(_renderCaches);
-      carrySurfaces(
+      carryPictures(
+        store: sheet.storeIn(_renderCaches),
         sources: shown._writtenOn(sheet).entries,
-        surfaceOf: (written) => written.value,
+        pictureOf: (written) => written.value,
         keyOfCopy: (written) => sheet.onCopy(written.key, copy),
-        keep: (key, surface, _) => store.storeBakedSurface(key, surface),
       );
     }
   }
@@ -202,12 +211,12 @@ class CutPictures {
     required this.timesheet,
   });
 
-  final Map<LayerId, Map<FrameId, BitmapSurface>> cels;
-  final Map<BrushFrameKey, BitmapSurface> conte;
-  final Map<BrushFrameKey, BitmapSurface> envelope;
-  final Map<BrushFrameKey, BitmapSurface> timesheet;
+  final Map<LayerId, Map<FrameId, CopiedPicture>> cels;
+  final Map<BrushFrameKey, CopiedPicture> conte;
+  final Map<BrushFrameKey, CopiedPicture> envelope;
+  final Map<BrushFrameKey, CopiedPicture> timesheet;
 
-  Map<BrushFrameKey, BitmapSurface> _writtenOn(_Sheet sheet) =>
+  Map<BrushFrameKey, CopiedPicture> _writtenOn(_Sheet sheet) =>
       switch (sheet) {
         _Sheet.conte => conte,
         _Sheet.envelope => envelope,
@@ -233,9 +242,7 @@ class CutPictures {
   /// Every one of them — the memory census's to weigh, while a board holds
   /// them.
   Iterable<BitmapSurface> get all => [
-    for (final pictures in cels.values) ...pictures.values,
-    ...conte.values,
-    ...envelope.values,
-    ...timesheet.values,
+    for (final pictures in [...cels.values, conte, envelope, timesheet])
+      for (final picture in pictures.values) picture.surface,
   ];
 }

@@ -547,6 +547,78 @@ void main() {
       expect(again.isNotAsSaved(torn), isFalse);
     });
 
+    /// What a save of [store] made as it stands says of [cel], opened.
+    Future<bool> toldOnceSaved(BrushFrameKey cel) async {
+      await save(elsewhere);
+      final again = await opened(elsewhere);
+      expect(again.bakedSurfaceOrNull(cel), isNotNull);
+      return again.isNotAsSaved(cel);
+    }
+
+    for (final (what, make) in <(String, Future<void> Function())>[
+      ('a copy of it, in hand', () async => store.copyCel(torn, moved)),
+      (
+        'a copy of it laid on another canvas',
+        () async => store.copyCel(
+          torn,
+          moved,
+          canvasSize: const CanvasSize(width: 64, height: 64),
+        ),
+      ),
+      (
+        'a copy of it parked in the run\'s room',
+        () async {
+          store
+            ..copyCel(torn, moved)
+            // The cel used last is not parked.
+            ..storeBakedSurface(before, ink(4))
+            ..hotCelByteBudget = 0
+            ..coolToBudget();
+          await store.drainCooling();
+          expect(store.isCelCold(moved), isTrue, reason: '⛔premise');
+        },
+      ),
+      (
+        'a copy of it from another project',
+        () async {
+          final there = store;
+          store = await opened(path);
+          store.storeCopiedPicture(
+            moved,
+            there.pictureForACopy(torn)!,
+            source: null,
+          );
+        },
+      ),
+    ]) {
+      test('🚨$what is told of in the file a save writes', () async {
+        await openedWithOneChanged();
+        store.bakedSurfaceOrNull(torn);
+        await make();
+        expect(store.isNotAsSaved(moved), isTrue);
+        // ⛔Mutation: its bytes counted as they are written → the copy says
+        // it is what was saved, and is told of nowhere once it is opened.
+        expect(await toldOnceSaved(moved), isTrue);
+      });
+    }
+
+    test('🚨drawn on and saved, the file goes on telling of it', () async {
+      await openedWithOneChanged();
+      store
+        ..bakedSurfaceOrNull(torn)
+        ..storeBakedSurface(torn, ink(6));
+      expect(await toldOnceSaved(torn), isTrue);
+    });
+
+    test('a copy of one that is as saved is told of nowhere', () async {
+      await openedWithOneChanged();
+      store
+        ..bakedSurfaceOrNull(torn)
+        ..storeCopiedPicture(moved, store.pictureForACopy(after)!, source: torn);
+      expect(store.isNotAsSaved(moved), isFalse);
+      expect(await toldOnceSaved(moved), isFalse);
+    });
+
     test('nobody having read it, a copy laid on a canvas of another size '
         'is told as it is made', () async {
       await openedWithOneChanged();

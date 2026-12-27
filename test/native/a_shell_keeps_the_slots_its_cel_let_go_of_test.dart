@@ -918,7 +918,7 @@ void main() {
       final [tile, beside] = landedOn(ledger, [null, null], 5);
       source.storeBakedSurface(key, aCelOf({left: tile, right: beside}));
       // Before the save: its tiles are made a shell's in place after.
-      other.storeBakedSurface(key, source.surfaceForACopy(key)!);
+      other.storeBakedSurface(key, source.pictureForACopy(key)!.surface);
       keepAsASaveDoes(source, {
         key: aCelOf({left: aTileOf(5), right: aTileOf(5)}),
       });

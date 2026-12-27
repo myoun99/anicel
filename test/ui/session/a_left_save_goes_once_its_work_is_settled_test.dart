@@ -176,7 +176,9 @@ void main() {
     final closed = BrushFrameStore(shells: engine)..restoreFromFile(kept);
     kept.keys.forEach(closed.bakedSurfaceOrNone);
     closed.letGoOfBytesTheEngineHolds();
-    final pasted = kept.keys.map(closed.surfaceForACopy).nonNulls.toList();
+    final pasted = [
+      for (final key in kept.keys) ?closed.pictureForACopy(key)?.surface,
+    ];
     closed.dispose();
     engine
       ..whole = false

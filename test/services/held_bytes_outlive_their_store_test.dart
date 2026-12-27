@@ -39,7 +39,7 @@ import '../helpers/shells_with_no_bytes.dart';
 /// ⛔Asked of the TILE, never of who holds it: the project it was pasted
 /// in, that one's undo, a clipboard are one case here — a surface somebody
 /// has. ⚠️And of the tiles a copy took alone
-/// (`BrushFrameStore.surfaceForACopy`): of a project nothing was copied of,
+/// (`BrushFrameStore.pictureForACopy`): of a project nothing was copied of,
 /// a close holds nothing on.
 void main() {
   const canvasSize = CanvasSize(
@@ -90,7 +90,7 @@ void main() {
   BitmapSurface copied() {
     expect(source.bakedSurfaceOrNone(f), isNotNull, reason: '⛔premise');
     source.letGoOfBytesTheEngineHolds();
-    final shell = source.surfaceForACopy(f)!;
+    final shell = source.pictureForACopy(f)!.surface;
     expect(shell.keptTileBytes, 0, reason: '⛔premise: a shell');
     return shell;
   }
@@ -607,7 +607,7 @@ void main() {
       final first = copied();
       source.bakedSurfaceOrNone(named('g'));
       source.letGoOfBytesTheEngineHolds();
-      final second = source.surfaceForACopy(named('g'))!;
+      final second = source.pictureForACopy(named('g'))!.surface;
       expect(second.keptTileBytes, 0, reason: '⛔premise: a shell');
 
       source.dispose();

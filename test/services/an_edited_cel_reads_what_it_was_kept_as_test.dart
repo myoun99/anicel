@@ -659,7 +659,10 @@ void main() {
     /// The cel pasted under a name of its own as it stands ([itsShell]):
     /// the very picture, its tiles the cel's.
     BitmapSurface pastedAs(BrushFrameKey under) {
-      store.storeCopiedSurface(under, itsShell(), source: f);
+      store.storeCopiedPicture(under, (
+        surface: itsShell(),
+        notAsSaved: false,
+      ), source: f);
       final pasted = store.hotBakedSurfaceOrNull(under)!;
       expect(store.isCelParked(under), isFalse, reason: '⛔premise: its own');
       return pasted;

@@ -8,6 +8,7 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/new_row_placement.dart' show seatUnderBlock;
 import '../../models/track_transitions.dart' show cutDrawnFrameCount;
+import '../../services/brush_frame_store.dart' show CopiedPicture;
 import '../../services/clipboard/layer_copy_payload.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cut_command_coordinator.dart' show PastedLayer;
@@ -622,7 +623,7 @@ class LayerBoard {
   /// The pictures the copy holds — the memory census's to weigh.
   Iterable<BitmapSurface> get heldPictures => [
     for (final row in _copy?.rows ?? const <_CopiedLayer>[])
-      ...row.pictures.values,
+      for (final picture in row.pictures.values) picture.surface,
   ];
 }
 
@@ -688,9 +689,9 @@ class _CopiedLayer {
   /// land in another cut or another project, whose store has nothing under
   /// the source's keys, and a source drawn over after the copy is not what
   /// was copied.
-  final Map<FrameId, BitmapSurface> pictures;
+  final Map<FrameId, CopiedPicture> pictures;
 
   /// The handwriting its blocks showed on the conte when it was copied, by
   /// each block's id — BY VALUE for [pictures]' reason.
-  final Map<String, BitmapSurface> handwriting;
+  final Map<String, CopiedPicture> handwriting;
 }

@@ -18,7 +18,7 @@ import 'shells_with_no_bytes.dart';
 /// a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
 /// closes). No read of it reads: each says so (`CelUnreadableNow`).
 ///
-/// ⛔Not through the copying door (`BrushFrameStore.surfaceForACopy`): what
+/// ⛔Not through the copying door (`BrushFrameStore.pictureForACopy`): what
 /// that takes keeps its bytes past its project's close.
 BitmapSurface aPictureKeptNowhere(BitmapSurface ink) {
   const cel = BrushFrameKey(

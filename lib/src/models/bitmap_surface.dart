@@ -51,7 +51,7 @@ typedef KeptTilePlace = ({int? text, TileCoord coord});
 /// DESIGN OF THE TEXT TOOL** (유저 2026-10-06, R9-rest: 「주인은 셀임 … 셀의
 /// 그림이랑 정확히 동일. 복사/링크도 같이감」). This is the value the app hands
 /// about as 「a cel's picture」 — what a copy, a paste and an unlink carry
-/// (`carrySurfaces`), what undo puts back (`restoreSurfaceSnapshot`), what a
+/// (`carryPictures`), what undo puts back (`restoreSurfaceSnapshot`), what a
 /// canvas resize moves (`translateBitmapSurface`), what the store keeps in
 /// its three tiers and counts a revision of. A text that lives here goes
 /// everywhere the picture goes, by every road that already exists. Kept
