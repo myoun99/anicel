@@ -39,6 +39,7 @@ import 'package:anicel/src/ui/playback/audio_recorder.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
 
 import '../../helpers/device_paced.dart';
+import '../../helpers/poll_until.dart';
 import '../../helpers/project_scratch_folder.dart';
 
 // The transport driven for real: the engine's null backend runs the actual
@@ -265,12 +266,11 @@ void main() {
     conform.writeAsBytesSync(whole.sublist(0, 9000));
     final transport = buildTransport(store);
     waitForTheSound(transport);
-    Future<void> settle(bool Function() settled) async {
-      for (var look = 0; look < 500 && !settled(); look += 1) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-        transport.clockStatus();
-      }
-    }
+    // What came is put by a look of the clock.
+    Future<void> settle(bool Function() settled) => pollUntil(() {
+      transport.clockStatus();
+      return settled();
+    });
 
     controller.loopMode = PlaybackLoopMode.loop;
     controller.play(scope: PlaybackScope.activeCut);

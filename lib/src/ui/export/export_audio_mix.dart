@@ -265,34 +265,7 @@ class _ExportMixWriter {
   /// Resolves every source and binds every clip to the slot it reads.
   /// False = nothing audible came back, and the caller writes no file.
   Future<bool> bindSources() async {
-    final residentByOriginal = <int, int>{};
-    final streamByOriginal = <int, ExportAudioStream>{};
-    for (final (index, source) in mix.sources.indexed) {
-      final path = source.path;
-      // Disk-backed first (AUDIO-PRO R6): a streaming conform is read block
-      // by block below — asking the resolver for the whole file would hold
-      // exactly the memory streaming exists to avoid. Its conform is
-      // project-rate PCM, so a mix at any other rate falls through to the
-      // resolver (which resamples, at full residency — the honest cost of
-      // that rare setup).
-      final stream = await resolveStreamReader?.call(source);
-      if (stream != null && stream.reader.sampleRate == sampleRate) {
-        streamByOriginal[index] = stream;
-        _readers[source] = stream.reader;
-        continue;
-      }
-      final resolved = await resolveSource(source);
-      if (resolved == null) {
-        log?.call(
-          '[export audio] no decodable source for $path — that clip renders '
-          'silent',
-        );
-        leftOut.add(path);
-        continue;
-      }
-      residentByOriginal[index] = _sources.length;
-      _sources.add(resolved);
-    }
+    final (:residentByOriginal, :streamByOriginal) = await _resolveSources();
     // ⚠️THE ONLY EMPTY OUTCOME. Every source in `mix.sources` was put
     // there BY a clip (`audioMixScheduleFrom` walks the schedule), so once
     // one path resolves, the loop below binds at least one clip. The
@@ -328,6 +301,50 @@ class _ExportMixWriter {
       ));
     }
     return true;
+  }
+
+  /// Each source of [mix] by its index in it: the slot a resident one took,
+  /// or the stream one is read from block by block — in neither where there
+  /// is nothing to play of it ([leftOut]).
+  Future<
+    ({
+      Map<int, int> residentByOriginal,
+      Map<int, ExportAudioStream> streamByOriginal,
+    })
+  >
+  _resolveSources() async {
+    final residentByOriginal = <int, int>{};
+    final streamByOriginal = <int, ExportAudioStream>{};
+    for (final (index, source) in mix.sources.indexed) {
+      final path = source.path;
+      // Disk-backed first (AUDIO-PRO R6): a streaming conform is read block
+      // by block below — asking the resolver for the whole file would hold
+      // exactly the memory streaming exists to avoid. Its conform is
+      // project-rate PCM, so a mix at any other rate falls through to the
+      // resolver (which resamples, at full residency — the honest cost of
+      // that rare setup).
+      final stream = await resolveStreamReader?.call(source);
+      if (stream != null && stream.reader.sampleRate == sampleRate) {
+        streamByOriginal[index] = stream;
+        _readers[source] = stream.reader;
+        continue;
+      }
+      final resolved = await resolveSource(source);
+      if (resolved == null) {
+        log?.call(
+          '[export audio] no decodable source for $path — that clip renders '
+          'silent',
+        );
+        leftOut.add(path);
+        continue;
+      }
+      residentByOriginal[index] = _sources.length;
+      _sources.add(resolved);
+    }
+    return (
+      residentByOriginal: residentByOriginal,
+      streamByOriginal: streamByOriginal,
+    );
   }
 
   /// Writes the header and then [totalSamples] of mixed audio, on a worker

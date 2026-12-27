@@ -618,6 +618,20 @@ _residentSources({
   return (sources: sources, byMixIndex: byMixIndex, cannotPlay: cannotPlay);
 }
 
+/// What a streamed [source] is read through its filters by, its checkpoints
+/// made ([AudioConformStore.cannotPlayAt] has asked) — null for one that
+/// plays as it lies.
+FilteredStream? _filteredStreamOf(
+  AudioMixSourceOf source,
+  AudioConformStore conformStore,
+) => switch (source.filtered) {
+  null => null,
+  final span => (
+    span: span,
+    checkpoints: conformStore.filterCheckpointsFor(source.path, span)!,
+  ),
+};
+
 /// The window a streamed source [clip] needs right now: trailing behind
 /// the playhead and leading in front of it, clamped into the clip's own
 /// span (and, by the reader, into the file).
@@ -765,21 +779,12 @@ WindowedUploadPlan? planWindowedMixUpload({
     streamed.add(path);
     final reader = conformStore.streamReaderFor(path)!;
     clips.add(clip.pointedAt(resident.sources.length + reads.length));
-    final filtered = source.filtered;
     reads.add(
       _streamWindowRead(
         clip,
         reader: reader,
         at: at,
-        filtered: filtered == null
-            ? null
-            : (
-                span: filtered,
-                checkpoints: conformStore.filterCheckpointsFor(
-                  path,
-                  filtered,
-                )!,
-              ),
+        filtered: _filteredStreamOf(source, conformStore),
       ),
     );
   }

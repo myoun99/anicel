@@ -611,22 +611,7 @@ class AudioDeviceTransport {
       return ClockReading(globalFrame: _lapEnd - 1, ended: true);
     }
     final clock = device.readClock();
-    // Streaming windows advance from here (AUDIO-PRO R6): this poll runs
-    // every displayed frame, and the window's own rule decides.
-    final moved = _window.followPlayback(
-      positionSamples: clock.stairSamples,
-      deviceRate: _deviceRate,
-      conformStore: conformStore,
-      current: () {
-        final carrying = _device;
-        return _carrying && carrying != null
-            ? (device: carrying, deviceRate: _deviceRate)
-            : null;
-      },
-    );
-    if (moved case OutputArmed(:final cannotPlay)) {
-      _without.value = PlaysWithout(sounds: cannotPlay);
-    }
+    _followTheWindows(clock.stairSamples);
     _measureTheTake(device, clock);
     // 🚨THE PICTURE READS THE LINE, NOT THE STAIR (유저 2026-10-08:
     // 「늦게바뀌는건 좀 많이 신경쓰이는데. 근본/구조적으로 어떻게 안되나」).
@@ -647,6 +632,26 @@ class AudioDeviceTransport {
       frame = _armFrame;
     }
     return ClockReading(globalFrame: frame);
+  }
+
+  /// Streaming windows advance from here (AUDIO-PRO R6): [clockStatus] runs
+  /// every displayed frame, and the window's own rule decides. What one put
+  /// says of the sounds it goes without is what the run says.
+  void _followTheWindows(int positionSamples) {
+    final moved = _window.followPlayback(
+      positionSamples: positionSamples,
+      deviceRate: _deviceRate,
+      conformStore: conformStore,
+      current: () {
+        final carrying = _device;
+        return _carrying && carrying != null
+            ? (device: carrying, deviceRate: _deviceRate)
+            : null;
+      },
+    );
+    if (moved case OutputArmed(:final cannotPlay)) {
+      _without.value = PlaysWithout(sounds: cannotPlay);
+    }
   }
 
   /// Measures [recorder]'s head ([samplesBeforeTheAnchor]) at the first look
