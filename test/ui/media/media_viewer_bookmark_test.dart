@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/media_viewer_bookmark.dart';
@@ -19,6 +20,7 @@ import '../../helpers/device_viewport.dart';
 import '../../helpers/fake_pdf_document.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/rail_group_button.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/text_finders.dart';
 
 /// The viewers remember what they were looking at, WITH THE FILM (유저
@@ -325,6 +327,41 @@ void main() {
       '1 / 5',
       reason: 'a file opened straight from the picker is remembered by path',
     );
+  });
+
+  testWidgets('🚨a loose file is looked for on a worker, its machine may be '
+      'off — and does not come over what was opened meanwhile', (tester) async {
+    final dir = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('anicel-bookmark'),
+    ))!;
+    deleteAfterSessionEnds(dir);
+    final loose = File('${dir.path}${Platform.pathSeparator}pose.pdf');
+    await tester.runAsync(() async => loose.writeAsBytes(const [1, 2, 3]));
+    debugWorkersRunHere = false;
+    addTearDown(() => debugWorkersRunHere = true);
+    MediaViewerTabHost host(String viewer) => tester.widget<MediaViewerTabHost>(
+      find.byWidgetPredicate(
+        (widget) => widget is MediaViewerTabHost && widget.viewerId == viewer,
+        skipOffstage: false,
+      ),
+    );
+    final bookmark = MediaViewerBookmark(
+      path: loose.path,
+      kind: MediaAssetKind.pdf,
+    );
+
+    await _pumpEditor(
+      tester,
+      _project(bookmarks: {'media-viewer-sub': bookmark}),
+    );
+    final viewer = host(EditorWorkspace.mediaViewerSubTabId);
+    expect(viewer.request.value, isNull, reason: 'no worker has answered');
+
+    viewer.onRequestPicked!(
+      MediaViewerRequest(path: _conte.path, kind: _conte.kind),
+    );
+    await lendBothClocks(tester, rounds: 20);
+    expect(viewer.request.value?.path, _conte.path);
   });
 
   test('writing a bookmark is not a document edit: no undo entry, no dirty '

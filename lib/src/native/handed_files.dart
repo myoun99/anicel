@@ -30,9 +30,9 @@ abstract final class HandedFiles {
   static const channel = MethodChannel('anicel/handed_files');
   static const openMethod = 'open';
 
-  /// Hands [open] each batch of files the platform says — and with null,
-  /// hears nothing any more.
-  static void listen(ValueSetter<List<FolderGrant>>? open) {
+  /// Hands [open] each batch of files the platform says, as it comes to be
+  /// known what they are — and with null, hears nothing any more.
+  static void listen(ValueSetter<Future<List<FolderGrant>>>? open) {
     if (open == null) {
       channel.setMethodCallHandler(null);
       return;
@@ -48,18 +48,19 @@ abstract final class HandedFiles {
 
   /// What the platform said, as the door takes it — one entry per file,
   /// said two ways: the Windows runner says a PATH, as a drop or a launch
-  /// argument is one ([handedPath]); Android and the Apple runners say an
+  /// argument is one ([handedPaths]); Android and the Apple runners say an
   /// ITEM, as their pickers answer one ([FolderPicker.itemGrant]) — a path
   /// (on Apple with the bookmark that reopens it), or a document with no
   /// path behind it (PICK-7) — and a file, since nothing that opens Anicel
   /// with something or shares with it hands a folder. A document is
   /// remembered by its own name, as a pick's is: every step after has only
   /// its URI. What names neither is dropped.
-  static List<FolderGrant> _grantsOf(List<Object?> handed) {
-    final grants = <FolderGrant>[];
+  static Future<List<FolderGrant>> _grantsOf(List<Object?> handed) async {
+    final paths = [...handed.whereType<String>()];
+    final grants = [if (paths.isNotEmpty) ...await handedPaths(paths)];
     for (final file in handed) {
       final grant = file is String
-          ? handedPath(file)
+          ? null
           : FolderPicker.itemGrant(file, GrantKind.file);
       if (grant == null) {
         continue;

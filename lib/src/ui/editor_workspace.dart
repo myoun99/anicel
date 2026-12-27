@@ -2,7 +2,6 @@ import 'widgets/app_tooltip.dart';
 import 'widgets/app_icon_button.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show File;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -254,8 +253,9 @@ import 'timeline/timeline_zoom_limits.dart' show TimelineZoomLimits;
 import 'workspace/strip_arrangement.dart';
 import 'workspace/workspace_bar_commands.dart';
 import 'workspace/workspace_door_commands.dart';
+import '../services/persistence/asked_of_the_disk.dart' show fileIsThere;
 import '../services/persistence/folder_grant.dart'
-    show FolderGrant, OpenedFolder, handedPath;
+    show FolderGrant, OpenedFolder, handedFile, handedPaths;
 import '../services/persistence/photo_picker.dart';
 import '../services/persistence/session_scratch.dart' show SessionScratch;
 import '../services/persistence/settings_file.dart' show SettingsFile;
@@ -1319,13 +1319,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // project's document until it is opened too.
     _viewersSeededFrom = null;
     for (final MapEntry(key: viewer, value: slot) in _viewerSlots.entries) {
+      final bookmark = project.mediaViewerBookmarks[viewer];
+      final pooled = _pooledRequestFor(bookmark, project);
       // What a viewer keeps of the files it shows is the project's (I-7) —
       // handed as it is seeded, so the file opens at it.
       slot
         ..keepIn(widget.session.mediaFileViews, viewer: viewer)
-        ..open(
-          _requestForBookmark(project.mediaViewerBookmarks[viewer], project),
-        );
+        ..open(pooled);
+      if (bookmark != null && pooled == null) {
+        unawaited(_openLooseOnceThere(slot, bookmark, project.id));
+      }
     }
     _viewersSeededFrom = project.id;
   }
@@ -1338,23 +1341,38 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// that is neither is simply gone: the viewer comes back empty and says
   /// nothing, because a reference is not the work and losing one must not
   /// greet anybody with a dialog.
-  MediaViewerRequest? _requestForBookmark(
+  ///
+  /// This is the pooled one; a loose file is the disk's to answer for
+  /// ([_openLooseOnceThere]).
+  MediaViewerRequest? _pooledRequestFor(
     MediaViewerBookmark? bookmark,
     Project project,
   ) {
-    if (bookmark == null) {
-      return null;
+    final asset = bookmark == null
+        ? null
+        : project.mediaAssetByPath(bookmark.path);
+    return asset == null
+        ? null
+        : MediaViewerRequest(path: asset.path, kind: asset.kind);
+  }
+
+  /// Opens the loose file [bookmark] names in [slot] once a worker has found
+  /// it ([fileIsThere]) — unless another project came under this widget
+  /// meanwhile, or the viewer shows something else by then.
+  ///
+  /// ↩️It was looked for in the notify that brought the project on screen,
+  /// and one left on a machine that does not answer held the app there.
+  Future<void> _openLooseOnceThere(
+    MediaViewerSlot slot,
+    MediaViewerBookmark bookmark,
+    ProjectId project,
+  ) async {
+    if (await fileIsThere(bookmark.path) &&
+        mounted &&
+        _viewersSeededFrom == project &&
+        slot.request.value == null) {
+      slot.open(MediaViewerRequest(path: bookmark.path, kind: bookmark.kind));
     }
-    final asset = project.mediaAssetByPath(bookmark.path);
-    if (asset != null) {
-      return MediaViewerRequest(path: asset.path, kind: asset.kind);
-    }
-    // Sync on purpose: this runs inside a notify, and a widget test's
-    // fake-async zone never completes an awaited dart:io future.
-    if (!File(bookmark.path).existsSync()) {
-      return null;
-    }
-    return MediaViewerRequest(path: bookmark.path, kind: bookmark.kind);
   }
 
   /// Writes both viewers back into the project — no command, so no undo
@@ -2742,9 +2760,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       place.take(paths);
       return;
     }
-    unawaited(
-      _door.open(context, [for (final path in paths) handedPath(path)]),
-    );
+    unawaited(_door.open(context, handedPaths(paths)));
   }
 
   /// The place a drag from the OS is over now, lit while it is
@@ -2871,7 +2887,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       SessionScratch.letOpenedCopyGo(copy);
       return;
     }
-    await _door.open(context, [handedPath(copy)]);
+    await _door.open(context, [handedFile(copy)]);
   }
 
   /// The top strip's 「폴더 열기」: a folder, or as many as the system's

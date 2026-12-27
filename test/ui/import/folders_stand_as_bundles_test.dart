@@ -145,7 +145,7 @@ void main() {
     ImportWindowInbox? inbox,
     void Function(EditorSessionManager session)? before,
   }) async {
-    final sorted = await sortOpened([for (final at in handed) handedPath(at)]);
+    final sorted = await sortOpened(await handedPaths(handed));
     final projects = OpenProjects(
       first: Project(
         id: const ProjectId('p'),
@@ -1768,7 +1768,7 @@ void main() {
     await open(tester, [first], cuts: [cut('1')], inbox: inbox);
     expect(lines(tester), hasLength(2));
     for (final at in [second, first]) {
-      final sorted = await sortOpened([handedPath(at)]);
+      final sorted = await sortOpened(await handedPaths([at]));
       final taken = inbox.takeIn(
         intoTheImportWindow(sorted),
         foldersIntoTheImportWindow(sorted),

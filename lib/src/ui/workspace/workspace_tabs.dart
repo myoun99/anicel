@@ -265,7 +265,7 @@ class _WorkspaceTabs {
           // ↩️It registered on the spot until then, carried — the default
           // the window opens on, which it still is.
           onRegisterAsset: (path) => _state._door.open(_state.context, [
-            handedPath(path),
+            handedFile(path),
           ], toPool: true),
           isPathRegistered: (path) =>
               _state.widget.session.repository.currentProject?.mediaAssetByPath(

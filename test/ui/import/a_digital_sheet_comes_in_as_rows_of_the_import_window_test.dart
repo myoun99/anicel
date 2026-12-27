@@ -3062,12 +3062,20 @@ void main() {
       for (final grant in picked) fileNameOfPath(grant.path!),
     ];
     expect(
-      named(intoTheImportWindow(await sortOpened([handedPath(folder.path)]))),
+      named(
+        intoTheImportWindow(
+          await sortOpened(await handedPaths([folder.path])),
+        ),
+      ),
       ['A1.png', 'c012.xdts', 'c012'],
     );
     File('${folder.path}/A1.png').deleteSync();
     expect(
-      named(intoTheImportWindow(await sortOpened([handedPath(folder.path)]))),
+      named(
+        intoTheImportWindow(
+          await sortOpened(await handedPaths([folder.path])),
+        ),
+      ),
       ['c012.xdts', 'c012'],
     );
   });

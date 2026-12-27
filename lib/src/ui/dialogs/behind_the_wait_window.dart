@@ -1,11 +1,17 @@
+import 'dart:io' show FileSystemException;
+
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
 
 import '../../services/command.dart' show PressedStep, WorkAhead;
+import '../../services/persistence/folder_grant.dart'
+    show FolderPicker, MaterializeCancelled;
 import '../../services/wait_window.dart'
     show StepBehind, StepUnderWay, reachesManyBlocks;
 import '../text/app_strings.dart';
+import 'app_confirm_dialog.dart' show showFileError;
 import 'app_progress_dialog.dart';
+import 'cloud_wait.dart';
 
 /// A step taken behind the app's one wait window ([window]) — the way every
 /// door that takes a heavy step runs it — when it lands on more than one of
@@ -101,6 +107,71 @@ Future<T> bringBehindTheWaitWindow<T>(
   BuildContext context,
   Future<T> Function() bring,
 ) => AppWaitWindow.importing().standBehind<T>(context, (_) => bring());
+
+/// The ONE window every open stands behind, up from the first frame, for
+/// a .anicel, a .tvpp and a .clip alike — and for what a disk is asked
+/// before that ([askedBehindTheWaitWindow]).
+///
+/// 🚨IT USED TO COVER ONLY THE WAIT FOR A PROVIDER'S BYTES and stay silent
+/// for a local pick, on the premise that an open is instant. A 74MB
+/// project on a cloud drive is not, and the person could not tell an open
+/// from nothing (유저 2026-09-13: 「로딩창 안 떠서 여는 중인지 아닌지
+/// 모르겠어」). F-53 had already said what a wait window does — it goes
+/// up at once — and this is that law with its one exception removed. The
+/// status line still says whose work a cloud wait is ([CloudWait]); once
+/// the bytes are here the rest is the app's own.
+///
+/// The two answers every open can end in are given HERE: the user stopped
+/// waiting (nothing was applied, the door closes without a word), or the
+/// file could not be read (access, not format — the same file opens once
+/// it is readable: a cloud placeholder mid-download, a provider signed
+/// out). Null is either of those; anything else wraps [task]'s own answer,
+/// so a task whose answer is itself null is not mistaken for a cancel.
+Future<({T value})?> openBehindTheWaitWindow<T>(
+  BuildContext context,
+  Future<T> Function(CloudWait wait, void Function(double) report) task,
+) async {
+  final wait = CloudWait();
+  try {
+    final value = await runWithAppProgress<T>(
+      context: context,
+      title: AppText.strings.fileOpenTitle,
+      titleIcon: Icons.folder_open_outlined,
+      runningLabel: AppText.strings.openProgressRunning,
+      windowKey: const ValueKey<String>('open-progress-dialog'),
+      runningStatus: wait.status,
+      onCancel: wait.cancel,
+      task: (report) => task(wait, report),
+    );
+    return (value: value);
+  } on MaterializeCancelled {
+    return null;
+  } on FileSystemException {
+    if (context.mounted) {
+      showFileError(context, AppText.strings.imFileUnreadable);
+    }
+    return null;
+  } finally {
+    wait.dispose();
+  }
+}
+
+/// What a disk says before anything opens — whether what was handed over is
+/// a folder, what a folder holds, whether a remembered project is still
+/// there — waited for behind [openBehindTheWaitWindow]'s window: on another
+/// machine it may be long in coming (`asked_of_the_disk.dart`). Null where
+/// the person stopped waiting.
+Future<({T value})?> askedBehindTheWaitWindow<T>(
+  BuildContext context,
+  Future<T> answer,
+) => openBehindTheWaitWindow(
+  context,
+  (wait, _) => FolderPicker.outlast(
+    answer,
+    onWaiting: wait.report,
+    isCancelled: wait.isCancelled,
+  ),
+);
 
 /// A move of the canvas's walls — its size, or how far its pasteboard
 /// reaches past it ([workAheadBehindTheWaitWindow]). Each cuts every

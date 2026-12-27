@@ -49,7 +49,7 @@ import '../services/memory_pressure_budget.dart';
 import '../services/persistence/app_language_settings_store.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/folder_grant.dart'
-    show FolderGrant, handedPath;
+    show FolderGrant, handedPaths;
 import '../services/persistence/save_failure.dart' show SaveFailure;
 import '../services/persistence/photo_picker.dart' show PhotoPicker;
 import '../services/persistence/app_accent_settings_store.dart';
@@ -836,7 +836,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final handed = widget.handedAtLaunch;
     if (handed.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _openHanded([for (final path in handed) handedPath(path)]),
+        (_) => _openHanded(handedPaths(handed)),
       );
     }
     // And what the platform hands the running app, while this window is
@@ -893,7 +893,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// [handed] through the one door, once its windows may open
   /// ([_windowsMayOpen]): the door says what it did in notices, and opens
   /// a project behind a window of its own.
-  void _openHanded(List<FolderGrant> handed) => unawaited(
+  void _openHanded(FutureOr<List<FolderGrant>> handed) => unawaited(
     _windowsMayOpen().then((_) => _workspaceDoor.openHanded(handed)),
   );
 

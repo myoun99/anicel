@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -30,13 +31,13 @@ void main() {
   setUp(() => folder = Directory.systemTemp.createTempSync('qa_one_door_'));
   tearDown(() => deleteTempQuietly(folder));
 
-  /// [path] as a pick spells it — and so a drop ([handedPath]).
+  /// [path] as a pick spells it — and so a drop ([handedFile]).
   String spelled(String path) => path.replaceAll(r'\', '/');
 
   /// A file named [name] holding [bytes], handed over as a drop hands it.
   FolderGrant fileNamed(String name, [List<int> bytes = const [1, 2, 3]]) {
     final file = File('${folder.path}/$name')..writeAsBytesSync(bytes);
-    return handedPath(file.path);
+    return handedFile(file.path);
   }
 
   /// What the door did, in the order it did it.
@@ -129,19 +130,19 @@ void main() {
     );
   }
 
+  /// Whether the door the last press opened has done with it.
+  var finished = false;
+
   /// [handed] through the door from inside a real Navigator, which its
-  /// notices need — closing each notice as it comes. A frame at a time: the
-  /// wait window the libraries are brought behind turns for as long as it
-  /// stands, and never settles.
-  Future<void> knock(
+  /// notices need.
+  Future<void> press(
     WidgetTester tester,
-    List<FolderGrant> handed, {
+    FutureOr<List<FolderGrant>> handed, {
     bool toPool = false,
-    void Function()? onNotice,
   }) async {
     done.clear();
     final theDoor = door();
-    var finished = false;
+    finished = false;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -158,6 +159,18 @@ void main() {
       ),
     );
     await tester.tap(find.text('go'));
+  }
+
+  /// [press], and frames until the door is done — closing each notice as it
+  /// comes. A frame at a time: the wait window the libraries are brought
+  /// behind turns for as long as it stands, and never settles.
+  Future<void> knock(
+    WidgetTester tester,
+    List<FolderGrant> handed, {
+    bool toPool = false,
+    void Function()? onNotice,
+  }) async {
+    await press(tester, handed, toPool: toPool);
     await settleAsync(
       tester,
       () => finished,
@@ -409,7 +422,7 @@ void main() {
     File('${cut.path}/A1.png').writeAsBytesSync(const [1, 2, 3]);
     File('${cut.path}/Pack.abr').writeAsBytesSync(const [7, 7]);
 
-    await knock(tester, [handedPath(cut.path)]);
+    await knock(tester, await handedPaths([cut.path]));
 
     expect([for (final grant in windowGot) grant.path], [
       spelled('${cut.path}/A1.png'),
@@ -452,7 +465,7 @@ void main() {
     var said = '';
     await knock(
       tester,
-      [handedPath(empty.path)],
+      await handedPaths([empty.path]),
       onNotice: () => said = tester
           .widget<AppConfirmDialog>(find.byType(AppConfirmDialog))
           .message,
@@ -484,6 +497,58 @@ void main() {
 
     expect(projectsGot.single.folderBookmark, 'BOOK==');
     expect(projectsGot.single.placed, isFalse);
+  });
+
+  /// Card a-file-on-a-machine-that-does-not-answer-stands-the-app: what a
+  /// drop or a launch holds is a file or a folder as its disk says, and
+  /// another machine's may be long in saying it.
+  final asking = find.byKey(const ValueKey<String>('open-progress-dialog'));
+
+  testWidgets('🚨what is handed over stands behind the open\'s window till '
+      'its disk has said what it is', (tester) async {
+    final disk = Completer<List<FolderGrant>>();
+    await press(tester, disk.future);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(asking, findsOneWidget);
+    expect(done, isEmpty);
+
+    disk.complete([fileNamed('A1.png')]);
+    await settleAsync(tester, () => finished);
+    await tester.pump();
+    expect(asking, findsNothing);
+    expect(done, ['window']);
+    expect(windowGot.single.path, spelled('${folder.path}/A1.png'));
+  });
+
+  testWidgets('🚨a person who stops waiting for a disk is let go, and what '
+      'it says later opens nothing', (tester) async {
+    final disk = Completer<List<FolderGrant>>();
+    await press(tester, disk.future);
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('app-progress-cancel')),
+    );
+    await settleAsync(
+      tester,
+      () => finished,
+      step: const Duration(milliseconds: 500),
+    );
+    await tester.pump();
+    expect(finished, isTrue);
+    expect(asking, findsNothing);
+
+    disk.complete([fileNamed('A1.png')]);
+    await tester.pump();
+    expect(done, isEmpty);
+  });
+
+  testWidgets('files a window of the system\'s picked are known for files, '
+      'and stand behind nothing', (tester) async {
+    await press(tester, [fileNamed('A1.png')]);
+    await tester.pump();
+    expect(asking, findsNothing);
+    expect(done, ['window']);
   });
 
   testWidgets('nothing that can come in, nothing opened — and no window', (

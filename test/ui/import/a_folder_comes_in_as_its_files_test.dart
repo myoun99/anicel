@@ -52,7 +52,7 @@ void main() {
   /// one size — `B1` alone, a brush file, a file nothing opens, and a
   /// folder `sub` with a picture of its own; answers the folder and the
   /// three pictures directly inside it, spelled as a pick hands them
-  /// ([handedPath]).
+  /// ([handedFile]).
   Future<({String folder, List<String> pictures, String inner})> writeFolder(
     WidgetTester tester,
   ) async => (await tester.runAsync(() async {
@@ -74,8 +74,8 @@ void main() {
     await File('${tempDir.path}${sep}cut${sep}notes.xyz').writeAsString('-');
     return (
       folder: '${tempDir.path}${sep}cut',
-      pictures: [for (final file in [a1, a2, b1]) handedPath(file).path!],
-      inner: handedPath(inner).path!,
+      pictures: [for (final file in [a1, a2, b1]) handedFile(file).path!],
+      inner: handedFile(inner).path!,
     );
   }))!;
 
@@ -146,11 +146,11 @@ void main() {
       'numbered run among them one row, named by its span', (tester) async {
     final cut = await writeFolder(tester);
     final picked = await open(tester, [
-      for (final file in cut.pictures) handedPath(file),
+      for (final file in cut.pictures) handedFile(file),
     ]);
     await tester.pumpWidget(const SizedBox());
 
-    final folder = await open(tester, [handedPath(cut.folder)]);
+    final folder = await open(tester, await handedPaths([cut.folder]));
 
     expect(folder.rows, picked.rows);
     expect(
@@ -164,7 +164,7 @@ void main() {
     tester,
   ) async {
     final cut = await writeFolder(tester);
-    final folder = await open(tester, [handedPath(cut.folder)]);
+    final folder = await open(tester, await handedPaths([cut.folder]));
 
     final listed = [for (final (path, _) in folder.rows) path];
     expect(listed, isNot(contains(cut.inner)));
@@ -178,12 +178,12 @@ void main() {
       'cut of its own', (tester) async {
     final cut = await writeFolder(tester);
     final picked = await open(tester, [
-      for (final file in cut.pictures) handedPath(file),
+      for (final file in cut.pictures) handedFile(file),
     ]);
     final fromFiles = await place(tester, picked.session);
     await tester.pumpWidget(const SizedBox());
 
-    final folder = await open(tester, [handedPath(cut.folder)]);
+    final folder = await open(tester, await handedPaths([cut.folder]));
     final stoodIn = folder.session.requireActiveCut.id;
     final fromFolder = await place(tester, folder.session);
 
@@ -281,13 +281,13 @@ void main() {
     final cut = await writeFolder(tester);
     final files = [
       for (final name in ['A1.png', 'A2.png', 'B1.png', 'notes.xyz'])
-        handedPath('${cut.folder}$sep$name'),
-      handedPath('${cut.folder}${sep}Pack.abr'),
+        handedFile('${cut.folder}$sep$name'),
+      handedFile('${cut.folder}${sep}Pack.abr'),
     ];
 
     final fromFiles = await knock(tester, files);
     await tester.pumpWidget(const SizedBox());
-    final fromFolder = await knock(tester, [handedPath(cut.folder)]);
+    final fromFolder = await knock(tester, await handedPaths([cut.folder]));
 
     expect(fromFiles, [
       // The refusal names its file by its real path whole, the user's home

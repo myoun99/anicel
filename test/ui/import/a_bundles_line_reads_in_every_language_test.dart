@@ -53,10 +53,12 @@ void main() {
             }
           }
         });
-        final sorted = await sortOpened([
-          for (final name in ['c001', 'c002', 'background'])
-            handedPath('${temp.path}/$name'),
-        ]);
+        final sorted = await sortOpened(
+          await handedPaths([
+            for (final name in ['c001', 'c002', 'background'])
+              '${temp.path}/$name',
+          ]),
+        );
         final projects = OpenProjects(
           first: createDefaultProject(),
           openSession: (project) => EditorSessionManager(

@@ -1,3 +1,5 @@
+import 'dart:async' show FutureOr;
+
 import 'package:flutter/foundation.dart';
 
 import '../../services/persistence/folder_grant.dart' show FolderGrant;
@@ -19,7 +21,7 @@ class WorkspaceDoorCommands {
   VoidCallback? _openCamera;
   VoidCallback? _openClipboard;
   VoidCallback? _openFolder;
-  ValueSetter<List<FolderGrant>>? _openHanded;
+  ValueSetter<FutureOr<List<FolderGrant>>>? _openHanded;
   ValueGetter<PaperEditing?>? _paperEditing;
   ValueGetter<ImportedFonts?>? _fonts;
   Object? _owner;
@@ -33,7 +35,7 @@ class WorkspaceDoorCommands {
     required VoidCallback openCamera,
     required VoidCallback openClipboard,
     required VoidCallback openFolder,
-    required ValueSetter<List<FolderGrant>> openHanded,
+    required ValueSetter<FutureOr<List<FolderGrant>>> openHanded,
     ValueGetter<PaperEditing?>? paperEditing,
     ValueGetter<ImportedFonts?>? fonts,
   }) {
@@ -95,5 +97,6 @@ class WorkspaceDoorCommands {
   /// window takes them (`open-door-windows-open-with`: a file opened with
   /// Anicel from the Explorer arrives as a launch argument;
   /// `open-door-android-share`: one another app shares arrives as a pick).
-  void openHanded(List<FolderGrant> handed) => _openHanded?.call(handed);
+  void openHanded(FutureOr<List<FolderGrant>> handed) =>
+      _openHanded?.call(handed);
 }

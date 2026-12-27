@@ -15,6 +15,7 @@ import '../../services/brush_frame_store.dart'
 import '../../services/persistence/anicel_file_service.dart' show CelLeftOut;
 import '../../services/persistence/anicel_project_archive.dart';
 import '../../services/persistence/app_documents.dart';
+import '../../services/persistence/asked_of_the_disk.dart' show fileIsThere;
 import '../../services/persistence/failed_save_copies.dart';
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/persistence/folder_grant.dart';
@@ -25,6 +26,7 @@ import '../../services/persistence/recent_projects.dart';
 import '../../services/persistence/recent_projects_store.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_progress_dialog.dart';
+import '../dialogs/behind_the_wait_window.dart' show askedBehindTheWaitWindow;
 import '../../native/device_battery.dart';
 import '../../native/window_full_screen.dart';
 import '../brush/brush_bar.dart';
@@ -282,27 +284,35 @@ class EditorTopStrip extends StatelessWidget {
       // from the pick is what reads it — and the name comes from the row,
       // the one place a new run has it.
       ProviderDocuments.remember(ProviderDocument(uri: path, name: entry.name));
-    } else if (!File(path).existsSync()) {
-      // No bookmark, or a bookmark that resolved to a folder the project has
-      // since left. Offer the picker here too: without this the row wears a
-      // "Reconnect" label that nothing honours, and on Android — where there
-      // are no bookmarks at all — every row after a revoked storage grant
-      // became permanently dead with a "not found" that blamed the wrong
-      // thing.
+    } else {
       if (!context.mounted) {
         return;
       }
-      final relinked = await _reconnect(context, entry);
-      if (relinked == null) {
+      final there = await _isThere(context, path);
+      if (there == null || !context.mounted) {
         return;
       }
-      path = relinked.path;
-      bookmark = relinked.folderBookmark;
-      if (!File(path).existsSync()) {
-        if (context.mounted) {
-          showFileError(context, AppText.strings.imNotFound(path));
+      if (!there) {
+        // No bookmark, or a bookmark that resolved to a folder the project
+        // has since left. Offer the picker here too: without this the row
+        // wears a "Reconnect" label that nothing honours, and on Android —
+        // where there are no bookmarks at all — every row after a revoked
+        // storage grant became permanently dead with a "not found" that
+        // blamed the wrong thing.
+        final relinked = await _reconnect(context, entry);
+        if (relinked == null || !context.mounted) {
+          return;
         }
-        return;
+        path = relinked.path;
+        bookmark = relinked.folderBookmark;
+        final found = await _isThere(context, path);
+        if (found == null || !context.mounted) {
+          return;
+        }
+        if (!found) {
+          showFileError(context, AppText.strings.imNotFound(path));
+          return;
+        }
       }
     }
     // The old row goes when the project moved, or the list keeps a dead
@@ -319,6 +329,11 @@ class EditorTopStrip extends StatelessWidget {
       placed: false,
     ));
   }
+
+  /// Whether [path]'s file is there, asked behind the open's wait window —
+  /// null where the person stopped waiting.
+  static Future<bool?> _isThere(BuildContext context, String path) async =>
+      (await askedBehindTheWaitWindow(context, fileIsThere(path)))?.value;
 
   /// Flags [entry] as needing a reconnect and asks for the project it has
   /// lost track of — with the FILE picker, the same door Open uses.

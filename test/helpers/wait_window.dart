@@ -30,9 +30,14 @@ import 'settle_async.dart';
 /// — has told all of itself before a test body after `pump()` can listen.
 ///
 /// [onShare] hears each share as it is told, inside the work that tells it.
+///
+/// [past] windows are let go by first: a drop asks its disk what it holds
+/// behind one of its own, before anything opens
+/// (`askedBehindTheWaitWindow`).
 List<double> watchTheBar(
   WidgetTester tester, {
   void Function(double share)? onShare,
+  int past = 0,
 }) {
   final told = <double>[];
   _listenFromItsFirstFrame(tester, (window) {
@@ -46,7 +51,7 @@ List<double> watchTheBar(
 
     record();
     progress.addListener(record);
-  });
+  }, past: past);
   return told;
 }
 
@@ -66,20 +71,27 @@ List<String> watchTheLine(WidgetTester tester) {
 }
 
 /// [listen] handed the wait window from inside the frame that puts it up,
-/// or at once when it is up already.
+/// or at once when it is up already — the one after [past] others.
 void _listenFromItsFirstFrame(
   WidgetTester tester,
-  void Function(AppProgressDialog window) listen,
-) {
-  final window = find.byType(AppProgressDialog);
-  void atTheFrame(Duration _) => window.evaluate().isEmpty
-      ? tester.binding.addPostFrameCallback(atTheFrame)
-      : listen(tester.widget<AppProgressDialog>(window));
-  if (window.evaluate().isEmpty) {
-    tester.binding.addPostFrameCallback(atTheFrame);
-  } else {
-    listen(tester.widget<AppProgressDialog>(window));
+  void Function(AppProgressDialog window) listen, {
+  int past = 0,
+}) {
+  final up = find.byType(AppProgressDialog);
+  final others = <Object>{};
+  void look([Duration? _]) {
+    final window = up.evaluate().firstOrNull?.widget as AppProgressDialog?;
+    if (window != null && others.length < past) {
+      others.add(window.progress);
+    }
+    if (window == null || others.contains(window.progress)) {
+      tester.binding.addPostFrameCallback(look);
+    } else {
+      listen(window);
+    }
   }
+
+  look();
 }
 
 /// [told] as one bar for a whole run: it never runs back, and it passes

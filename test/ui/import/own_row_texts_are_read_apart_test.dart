@@ -123,7 +123,7 @@ void main() {
   testWidgets('and in the next, of one brought into the window that stands', (
     tester,
   ) async {
-    final grant = handedPath(aSettingsFile());
+    final grant = handedFile(aSettingsFile());
     final texts = {grant.path!: File(grant.path!).readAsStringSync()};
     final inbox = ImportWindowInbox();
     await open(tester, const [], const {}, inbox: inbox);

@@ -1,5 +1,3 @@
-import 'dart:io' show FileSystemException;
-
 import 'package:flutter/material.dart';
 
 import '../../core/path_names.dart' show fileNameOfPath;
@@ -16,7 +14,7 @@ import '../../services/persistence/recent_projects.dart';
 import '../../services/persistence/recent_projects_store.dart';
 import '../../services/unread_parts.dart';
 import '../dialogs/app_confirm_dialog.dart';
-import '../dialogs/app_progress_dialog.dart';
+import '../dialogs/behind_the_wait_window.dart' show openBehindTheWaitWindow;
 import '../dialogs/cloud_wait.dart';
 import '../editor_session_manager.dart';
 import '../import/import_warnings_notice.dart';
@@ -238,7 +236,7 @@ final class ProjectOpenDoor {
   }) async {
     final ({_ProjectRead value})? opened;
     try {
-      opened = await _openBehindWindow<_ProjectRead>(
+      opened = await openBehindTheWaitWindow<_ProjectRead>(
         context,
         (wait, report) =>
             _readProject(path, wait, report, placeless: placeless),
@@ -431,7 +429,7 @@ final class ProjectOpenDoor {
     // screen before the cuts appear reads as a hang (hands-on, 288's 96
     // frames × 19 layers).
     final opened =
-        await _openBehindWindow<
+        await openBehindTheWaitWindow<
           ({EditorSessionManager session, List<ImportWarning> warnings})?
         >(context, (wait, report) => _convert(path, conversion, wait, report));
     if (opened == null) {
@@ -494,53 +492,6 @@ final class ProjectOpenDoor {
     } on Object {
       projects.discard(session);
       rethrow;
-    }
-  }
-
-  /// The ONE window every open stands behind, up from the first frame, for
-  /// a .anicel, a .tvpp and a .clip alike.
-  ///
-  /// 🚨IT USED TO COVER ONLY THE WAIT FOR A PROVIDER'S BYTES and stay silent
-  /// for a local pick, on the premise that an open is instant. A 74MB
-  /// project on a cloud drive is not, and the person could not tell an open
-  /// from nothing (유저 2026-09-13: 「로딩창 안 떠서 여는 중인지 아닌지
-  /// 모르겠어」). F-53 had already said what a wait window does — it goes
-  /// up at once — and this is that law with its one exception removed. The
-  /// status line still says whose work a cloud wait is ([CloudWait]); once
-  /// the bytes are here the rest is the app's own.
-  ///
-  /// The two answers every open can end in are given HERE: the user stopped
-  /// waiting (nothing was applied, the door closes without a word), or the
-  /// file could not be read (access, not format — the same file opens once
-  /// it is readable: a cloud placeholder mid-download, a provider signed
-  /// out). Null is either of those; anything else wraps [task]'s own answer,
-  /// so a task whose answer is itself null is not mistaken for a cancel.
-  Future<({T value})?> _openBehindWindow<T>(
-    BuildContext context,
-    Future<T> Function(CloudWait wait, void Function(double) report) task,
-  ) async {
-    final wait = CloudWait();
-    try {
-      final value = await runWithAppProgress<T>(
-        context: context,
-        title: AppText.strings.fileOpenTitle,
-        titleIcon: Icons.folder_open_outlined,
-        runningLabel: AppText.strings.openProgressRunning,
-        windowKey: const ValueKey<String>('open-progress-dialog'),
-        runningStatus: wait.status,
-        onCancel: wait.cancel,
-        task: (report) => task(wait, report),
-      );
-      return (value: value);
-    } on MaterializeCancelled {
-      return null;
-    } on FileSystemException {
-      if (context.mounted) {
-        showFileError(context, AppText.strings.imFileUnreadable);
-      }
-      return null;
-    } finally {
-      wait.dispose();
     }
   }
 }
