@@ -30,6 +30,7 @@ void main() {
   });
   tearDown(() {
     GpuReadout.debugBeforeMapping = null;
+    EngineTileLedger.debugBeforeRead = null;
     expect(GpuReadout.liveBytes, readouts, reason: 'a readout left alive');
     ledger.free();
     engine.close();
@@ -96,11 +97,15 @@ void main() {
     ]);
   });
 
-  test('a read refused by a device that is not gone is refused', () async {
+  test('a read refused by a device that is not gone is refused — and not '
+      'asked again here', () async {
     final tile = landed(tileOf(7), 9);
     // Let go behind the ledger: the pool refuses a read of a slot not held.
     expect(ledger.pool.release(ledger.slotOf(tile)!), isTrue);
+    var readHere = 0;
+    EngineTileLedger.debugBeforeRead = (_) => readHere += 1;
 
     await expectLater(readOf([tile]), throwsA(isA<GpuReadFailed>()));
+    expect(readHere, 0, reason: 'a read here waits for the GPU');
   });
 }
