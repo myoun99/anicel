@@ -1752,9 +1752,10 @@ final GpuEngine _engine;
     }
   }
 
-  /// [readEach] with this isolate waiting for no GPU, nor for the turn of
-  /// the engine's thread: each batch is handed to [use] once the engine has
-  /// told it is read ([_readOnceTold]).
+  /// [readEach] of one batch at most, this isolate waiting for no GPU, nor
+  /// for the turn of the engine's thread: handed to [use] once the engine
+  /// has told it is read ([_readOnceTold]). Who has more asks again, and
+  /// gives way in between (`readEachOnce`).
   ///
   /// 🚨What reads for a panel, while the hand goes on, reads by this. ↩️The
   /// finishing panel's colours and gaps read by [readEach] till 2026-12-27,
@@ -1764,22 +1765,15 @@ final GpuEngine _engine;
   Future<void> readEachOnceTold(
     Object cel,
     List<BitmapTile> tiles,
-    void Function(Uint8List bytes) use, {
-    Allocator blocks = malloc,
-  }) async {
-    if (tiles.isEmpty) {
-      return;
-    }
-    final into = blocks<Uint8>(
-      math.min(tiles.length, readBatch) * gpuTileBytes,
-    );
+    void Function(Uint8List bytes) use,
+  ) async {
+    assert(tiles.isNotEmpty && tiles.length <= readBatch);
+    final into = malloc<Uint8>(tiles.length * gpuTileBytes);
     try {
-      for (final batch in tiles.slices(readBatch)) {
-        await _readOnceTold(cel, batch, into);
-        _eachIn(into, batch.length).forEach(use);
-      }
+      await _readOnceTold(cel, tiles, into);
+      _eachIn(into, tiles.length).forEach(use);
     } finally {
-      blocks.free(into);
+      malloc.free(into);
     }
   }
 

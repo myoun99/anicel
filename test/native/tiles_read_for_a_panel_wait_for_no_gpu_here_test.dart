@@ -74,15 +74,17 @@ void main() {
     expect(tiles[2].isOnlyOnEngine, isTrue);
   });
 
-  test('more tiles than a read takes are all read', () async {
-    const count = EngineTileLedger.readBatch + 1;
-    final tiles = [
-      for (var at = 0; at < count; at += 1) landed(null, at + 1),
-    ];
+  test('no more than a batch is read at once', () async {
+    final tile = tileOf(1);
 
-    expect(await readOf(tiles), [
-      for (var at = 0; at < count; at += 1) {at + 1},
-    ]);
+    await expectLater(
+      readOf(List.filled(EngineTileLedger.readBatch + 1, tile)),
+      throwsA(isA<AssertionError>()),
+    );
+    expect(
+      await readOf(List.filled(EngineTileLedger.readBatch, tile)),
+      everyElement({1}),
+    );
   });
 
   test('a device that goes under the wait takes its tiles: each reads as '
