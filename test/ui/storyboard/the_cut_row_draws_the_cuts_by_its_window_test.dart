@@ -163,7 +163,10 @@ void main() {
     StoryboardCutBlocksPainter with_(CutId changed) => row(
       of: [
         for (final entry in entries)
-          entry.cutId == changed ? _CountedEntry(entry, asked, name: '!') : entry,
+          if (entry.cutId == changed)
+            _CountedEntry(entry, asked, name: '!')
+          else
+            entry,
       ],
       cell: 8,
       devicePixelRatio: 1,

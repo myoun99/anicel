@@ -120,8 +120,8 @@ void main() {
 
   // A film has had one track so far, and with one no test could tell whose
   // cuts were read (관제, 2026-12-28).
-  test("🚨with two tracks the red line is read over the cuts of the track "
-      "the span is on — another's longer cut under it says nothing", () {
+  test('🚨with two tracks the red line is read over the cuts of the track '
+      'the span is on — a longer cut of the other says nothing', () {
     final base = createDefaultProject();
     final own = base.tracks.single;
     final long = own.cuts.single;
