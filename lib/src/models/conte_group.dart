@@ -107,10 +107,18 @@ final Expando<List<StoryboardCoverageCell>> _contePanels = Expando(
 /// emptied does (F-98) — and is no conte to the eye, so the ONE answer the
 /// ＋ is drawn, pressed and filled by is this, never whether the row is
 /// there. ↩️The ＋ asked for the row, so an emptied one showed bare ground.
-bool cutHoldsConte(Cut cut) {
-  final base = storyboardLayerForCut(cut);
-  return base != null && rowHoldsABlock(base);
-}
+///
+/// ONE READING PER CUT, as its panels are ([contePanelsOf]): the conte row's
+/// cells, its ＋ and the words row's plates each ask it of every cut of a
+/// film, at every step of a drag that lays the cuts.
+bool cutHoldsConte(Cut cut) => _holdsConte[cut] ??= switch (
+  storyboardLayerForCut(cut)
+) {
+  final base? => rowHoldsABlock(base),
+  null => false,
+};
+
+final Expando<bool> _holdsConte = Expando('cut holds a conte');
 
 /// Every conte base on [cut] — one in every reachable state, more only
 /// where something already went wrong.

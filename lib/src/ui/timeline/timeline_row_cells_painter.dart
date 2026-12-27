@@ -137,9 +137,17 @@ List<int> timelineRowCellEdges(Layer layer) {
   for (final row in folderBandRowsOf(layer) ?? const <Layer>[]) {
     changes.addAll(timelineBlockEdgesOf(row));
   }
-  return {
-    for (final change in changes) ...[change - 1, change, change + 1],
-  }.toList()..sort();
+  // Each change with the frame on either side of it, in order as they are
+  // laid: only the changes are sorted, a third of the edges.
+  final edges = <int>[];
+  for (final change in changes.toList()..sort()) {
+    for (var edge = change - 1; edge <= change + 1; edge += 1) {
+      if (edges.isEmpty || edge > edges.last) {
+        edges.add(edge);
+      }
+    }
+  }
+  return edges;
 }
 
 /// Where a row [crossAxisExtent] across writes on its blocks, across it —

@@ -29,4 +29,15 @@ mixin RepaintOnProps on CustomPainter {
   @override
   bool shouldRepaint(covariant RepaintOnProps oldDelegate) =>
       oldDelegate.props != props;
+
+  /// The same question, asked only where something hears the answer: with no
+  /// semantics made, the framework drops it — and it had [props] made twice
+  /// again to be told, right after [shouldRepaint] had them made.
+  ///
+  /// 🔬a-storyboard-drag-asks-every-cut-at-every-step (2026-12-28): the
+  /// storyboard's cut blocks name every cut of the film in [props], and half
+  /// of what they cost a step of a drag was this second asking.
+  @override
+  bool shouldRebuildSemantics(covariant RepaintOnProps oldDelegate) =>
+      SemanticsBinding.instance.semanticsEnabled && shouldRepaint(oldDelegate);
 }

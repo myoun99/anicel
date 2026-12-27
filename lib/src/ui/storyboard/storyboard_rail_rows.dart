@@ -1758,7 +1758,8 @@ class _StoryboardRailRows {
   /// geometry is global in a way the timeline's per-row one is not. It is a
   /// walk over a list of cuts, which is the cheap half of what the root
   /// subscription used to do; the expensive half was rebuilding the panel
-  /// around it.
+  /// around it. Once a step, for every track and every asker
+  /// ([_stripsLaid]).
   List<StoryboardTimelineLayoutEntry> _previewedEntriesFor(
     int trackIndex,
     TimelineDragPreview? preview,
@@ -1786,10 +1787,7 @@ class _StoryboardRailRows {
     if (identical(project, _in.project)) {
       return _TrackStrip(committed, committedRow);
     }
-    return _TrackStrip([
-      for (final entry in buildStoryboardTimelineLayout(project))
-        if (entry.trackIndex == trackIndex) entry,
-    ], project.tracks[trackIndex].transitionLayer);
+    return _stripsLaid(project)[trackIndex];
   }
 
   /// The selection band both rail sweeps draw: the vertical extent that
@@ -2268,16 +2266,12 @@ class _StoryboardRailRows {
         if (shown == null || band == null) {
           return const SizedBox.shrink();
         }
-        final landed = projectWithTimelineDragPreview(_in.project, shown);
         final slots = _trackGroupRowGeometry(track);
         final now = (project: _in.project, preview: null, entries: entries);
         final then = (
-          project: landed,
+          project: projectWithTimelineDragPreview(_in.project, shown),
           preview: shown,
-          entries: [
-            for (final entry in buildStoryboardTimelineLayout(landed))
-              if (entry.trackIndex == index) entry,
-          ],
+          entries: _previewedEntriesFor(index, shown, entries),
         );
         final ends = blockMoveEnds(
           before: [for (final slot in slots) _blocksOn(slot, track, now)],
@@ -4447,6 +4441,26 @@ final class _TrackStrip {
   @override
   int get hashCode => Object.hashAll(entries);
 }
+
+/// Every track's strip of [project], in its tracks' order — the film laid
+/// once a project ([_strips]). A drag's step shows one project
+/// ([projectWithTimelineDragPreview]), and each track's group, its washes
+/// and its lines ask it for theirs.
+List<_TrackStrip> _stripsLaid(Project project) =>
+    _strips[project] ??= () {
+      final layout = buildStoryboardTimelineLayout(project);
+      return [
+        for (final (index, track) in project.tracks.indexed)
+          _TrackStrip([
+            for (final entry in layout)
+              if (entry.trackIndex == index) entry,
+          ], track.transitionLayer),
+      ];
+    }();
+
+/// [_stripsLaid]'s strips of each project instance, held weakly — they go
+/// when the project does, a drag's with its step.
+final Expando<List<_TrackStrip>> _strips = Expando('track strips');
 
 /// Where a sweep pressed on [anchor] has reached, the pointer [crossOffset]
 /// from the top of its row, in a table of rows [heights] tall: how many of
