@@ -98,13 +98,25 @@ class MovesWaitForTheirPictures {
 
   /// [screen] no longer shows them: a move that waits lands where no other
   /// screen does, and no step in line is shown one at a time any more.
+  ///
+  /// ⚠️Told as a screen is built anew or goes, and what stands on the
+  /// playhead's place is built again as it moves: the move lands once the
+  /// frame is built. ↩️It landed there and then, and asked the frame it was
+  /// in for builds of what that had been past already (2026-12-27: a run
+  /// begun while a move waited).
   void noLongerShownBy(Object screen) {
     _screens.remove(screen);
     if (_screens.isEmpty) {
       _letGoOfWhatGoesByThePlace();
-      _landTheOneWaiting();
+      _unshown.ask(() {
+        if (_waiting != null && _screens.isEmpty) {
+          _landTheOneWaiting();
+        }
+      });
     }
   }
+
+  final AfterFrameOnce _unshown = AfterFrameOnce();
 
   /// Whether a press on the screen is held for the place a move waits for:
   /// it draws there once the move lands, from its first point (🗣️11-15 ①
@@ -193,6 +205,18 @@ class MovesWaitForTheirPictures {
       return;
     }
     _hurry(act);
+  }
+
+  /// [run], which takes the screen from the place the playhead stands on:
+  /// after what came first ([afterWhatCameFirst]), and after the move that
+  /// waits too — it is run from where that goes, and shows pictures of its
+  /// own.
+  ///
+  /// ↩️A run begun by its button while a move waited went from the place the
+  /// move left, and the move landed under it.
+  void beforeARun(VoidCallback run) {
+    _landTheOneWaiting();
+    afterWhatCameFirst(run);
   }
 
   void _hurry(VoidCallback act, {bool Function()? screenIsLaidOut}) {

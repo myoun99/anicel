@@ -503,6 +503,8 @@ void main() {
     stepOn(s.moves, s.frame, walked);
 
     s.moves.noLongerShownBy(tester);
+    expect(s.frame.value, 0, reason: 'a canvas goes as a frame is built');
+    await tester.pump();
 
     expect(s.frame.value, 1);
     expect(s.moves.waitsFor.value, isNull);
@@ -513,6 +515,57 @@ void main() {
       reason: 'a step in line is shown one at a time on a canvas, and none '
           'is left to show it',
     );
+  });
+
+  testWidgets('a canvas that goes as another comes in its place lands no '
+      'move', (tester) async {
+    final s = aSession();
+    await make(tester, s.pictures, 0);
+    s.moves.shownBy(tester);
+    s.moves.moveTo(1, () => s.frame.value = 1);
+
+    s.moves
+      ..noLongerShownBy(tester)
+      ..shownBy(s);
+    await tester.pump();
+
+    expect(s.frame.value, 0);
+    expect(s.moves.waitsFor.value, 1);
+    expect(await settleAsync(tester, () => s.frame.value == 1), isTrue);
+  });
+
+  testWidgets('a run lands the move that waits and the steps in line, and '
+      'goes in its own turn where it has one', (tester) async {
+    final s = aSession();
+    await make(tester, s.pictures, 0);
+    s.moves.shownBy(tester);
+    final walked = <int>[];
+    const run = -1;
+    void begin() => s.moves.beforeARun(() => walked.add(run));
+
+    begin();
+    expect(walked, [run], reason: 'at once, where none waits');
+
+    // By a button: the move, then its step a frame after.
+    stepOn(s.moves, s.frame, walked..clear());
+    stepOn(s.moves, s.frame, walked);
+    begin();
+    expect(walked, [1], reason: 'its picture there or not');
+    await tester.pump();
+    await tester.pump();
+    expect(walked, [1, 2, run]);
+
+    // By a key, a step after it: each in its turn.
+    s.frame.value = 0;
+    s.pictures.store.letGoUnpinnedWhere(
+      (key) => key != s.pictures.keyOf(frameAt(0)),
+    );
+    stepOn(s.moves, s.frame, walked..clear());
+    s.moves.inTurn(begin, repeated: false);
+    stepOn(s.moves, s.frame, walked);
+    expect(walked, isEmpty, reason: 'premise: one waits');
+    expect(await settleAsync(tester, () => walked.length == 3), isTrue);
+    expect(walked, [1, run, 2]);
   });
 
   testWidgets('a press while a move waits goes to the canvas from its first '

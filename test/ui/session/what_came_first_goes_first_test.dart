@@ -369,6 +369,30 @@ void main() {
     });
   }
 
+  testWidgets('🚨a run begun by its button while a move waits plays from where '
+      'the move goes', (tester) async {
+    final (:session, path: _, cel: _, ink: _) = await aSavedProject(tester);
+    final playback = session.playbackRig.playback;
+    picture.awaited(() => session.selectFrameIndex(1));
+    await tester.pump();
+    expect(session.standsWithItsPicture.waitsFor.value, 1, reason: 'premise');
+    final from = <int?>[];
+    void hears() => from.add(playback.position?.localFrameIndex);
+    playback.isActiveListenable.addListener(hears);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('playback-play-button')).first,
+    );
+
+    expect(from, [1]);
+    expect(session.standsWithItsPicture.waitsFor.value, isNull);
+    playback.isActiveListenable.removeListener(hears);
+    await tester.pump();
+    playback.stop();
+    await theMoveLands(tester, session);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('🚨a colour pressed after the strokes held is in hand the first '
       'time', (tester) async {
     Future<void> press(String key) async {

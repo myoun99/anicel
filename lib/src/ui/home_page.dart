@@ -2621,9 +2621,12 @@ final class _ProjectHooks {
         shell._canvasSelectionCommands.transformActive ||
         shell._canvasTextCommands.holdsAnything;
     history.addListener(shell._recordRecentColor);
-    // F-615-Q2: a run takes the canvas once what its box holds has landed.
-    session.playbackRig.playback.landsBeforeARun =
-        shell._canvasSelectionCommands.landPendingMoveThen;
+    // F-615-Q2: a run takes the canvas once what its box holds has landed —
+    // and the move of the playhead that waits.
+    session.playbackRig.playback.landsBeforeARun = (start) =>
+        session.standsWithItsPicture.beforeARun(
+          () => shell._canvasSelectionCommands.landPendingMoveThen(start),
+        );
     // REC1-B: takes the TRANSPORT finishes (stop pressed mid-take) report
     // through this channel — the toggle button was not the caller, so its
     // snackbar path never runs.
