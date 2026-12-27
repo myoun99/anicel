@@ -84,7 +84,9 @@ void main() {
     windowBucket: bucket,
   );
 
-  for (final cell in [1 / 8, 0.4, 1.0, 8.0]) {
+  // 0.7 of a pixel is a device pixel and a hair at 1.5: there the grid
+  // rounds a block's end past where the next cut starts.
+  for (final cell in [1 / 8, 0.4, 0.7, 1.0, 8.0]) {
     for (final devicePixelRatio in [1.0, 1.5]) {
       test('🚨at a cell of $cell and $devicePixelRatio device pixels, every '
           'window keeps the blocks that reach into it — of the whole row, '
