@@ -55,6 +55,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'bash_executable.dart';
 import 'held_assets.dart';
@@ -1033,6 +1034,16 @@ const kBatchWall = 300;
 /// so it starts on heavy files and ends on light ones — and never past
 /// [fits].
 ///
+/// 🧮A BATCH LASTS AS LONG AS ITS LONGEST FILE, SO IT IS FILLED TO THAT
+/// (2026-12-27, card a-batchs-last-long-file-holds-its-places-idle): a file
+/// of fourteen minutes went out with five minutes' work beside it, and its
+/// run held every suite but one idle for the other nine — on 12-20 five
+/// suites for twenty-one minutes on one file. The line waits for that file
+/// either way. 🧪Reckoned from the main PC's own times: the canvas's 345
+/// files at ten suites, 31 minutes at 54% of them → 17 at 99%; the whole
+/// suite, 193 at 80% → 159 at 96%. What is left at a run's end is the
+/// line's to give to another ([Standing.longest]).
+///
 /// 🚨THE WHOLE SUITE IS CUT LIKE ANY SELECTION. An empty command is the
 /// whole suite, so the whole suite once went out as one command with the
 /// collector's pins in it ([partitionByTag]) — and the parked-transform
@@ -1053,7 +1064,9 @@ List<String> nextBatch(
 }) => timedBatches(
   left,
   known,
-  work: inTheLine ? suites * kBatchWall : workOf(left, known) + 1,
+  work: inTheLine
+      ? suites * math.max(kBatchWall, longestOf(left, known))
+      : workOf(left, known) + 1,
   fits: fits,
 ).first;
 
@@ -1444,6 +1457,7 @@ Future<int> _runTests(
           return turn.take(
             files: filesNamed(left),
             work: workOf(left, known),
+            longest: longestOf(left, known),
           );
         },
         run: (batch, suites, {required kind}) => launch(batch, suites, kind),
