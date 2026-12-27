@@ -29,7 +29,7 @@ We heard that strokes look shaky even with the stabilizer off, and changed how t
 
 We heard that the line trails the pen a little, and made a new way for it to reach the screen.
 
-- **The line stays closer to the pen (Windows)** — The line you are drawing now goes straight to the screen instead of by way of the app's window.
+- **The line stays closer to the pen (Windows)** — The line you are drawing now goes straight to the screen instead of by way of the app's window. The first stroke you draw after stepping to another frame also shows on the screen sooner.
 
 We heard that it was a bother that the buttons under a selection showed only with the "Select" tool, and made them stay for as long as something is selected.
 

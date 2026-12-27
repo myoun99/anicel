@@ -29,7 +29,7 @@ On nous a signalé des traits tremblants même sans stabilisateur : nous avons r
 
 On nous a dit que le trait suivait le stylet avec un léger retard : nous lui avons fait un nouveau chemin jusqu'à l'écran.
 
-- **Le trait suit le stylet de plus près (Windows)** — Le trait que vous dessinez va maintenant tout droit à l'écran, sans passer par la fenêtre de l'application.
+- **Le trait suit le stylet de plus près (Windows)** — Le trait que vous dessinez va maintenant tout droit à l'écran, sans passer par la fenêtre de l'application. Le premier trait que vous dessinez après un changement d'image apparaît aussi plus vite à l'écran.
 
 On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu'avec l'outil « Sélection » : ils restent maintenant tant que quelque chose est sélectionné.
 
