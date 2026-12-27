@@ -31,11 +31,10 @@ void main() {
     expect(own, isEmpty, reason: 'bash tool/release_build.sh <platform> <N>');
   });
 
-  test('the five release workflows build through it', () {
+  test('the four release workflows build through it', () {
     for (final name in const [
-      '.github/workflows/testflight.yml',
+      '.github/workflows/app-stores.yml',
       '.github/workflows/macos-developer-id.yml',
-      '.github/workflows/mac-app-store.yml',
       '.github/workflows/linux-release.yml',
       '.github/workflows/windows-arm64-release.yml',
     ]) {

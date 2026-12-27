@@ -13,13 +13,12 @@ void main() {
   String read(String path) =>
       File(path).readAsStringSync().replaceAll('\r\n', '\n');
 
-  test("the three Apple builds take the Apple engine tests' answer, with "
+  test("both workflows that build for Apple take the Apple engine tests' answer, with "
       'the scope that reads it — and the Apple engine tests take none, '
       'being the answer', () {
     const builds = [
-      '.github/workflows/testflight.yml',
+      '.github/workflows/app-stores.yml',
       '.github/workflows/macos-developer-id.yml',
-      '.github/workflows/mac-app-store.yml',
     ];
     for (final path in builds) {
       final text = read(path);

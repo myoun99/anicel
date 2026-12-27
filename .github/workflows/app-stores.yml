@@ -1,0 +1,222 @@
+# 🚨THE APPS FOR APP STORE CONNECT — the iPhone's and iPad's for TestFlight,
+# and the Mac's for the Mac App Store —, cut on one Mac and SENT ONLY WHEN
+# BOTH STAND.
+#
+# 🗣️유저 2026-11-30 (see release_round.sh's `is_later`): a round goes out when
+# every platform can. TestFlight's run and the Mac App Store's stood side by
+# side till 2026-12-28, each building and sending its own, so one that failed
+# twice left the other with its testers already (관제 12-27, card
+# the-two-app-store-uploads-wait-for-both-builds). Here nothing is sent until
+# the last build is signed: any step before `Send` that fails sends neither.
+# It also asks for one Mac where there were two (the cap on a day's macOS
+# runs: 유저 12-15 「정지때를 걱정해서 물어보는거야」).
+#
+# ⚠️What this cannot promise: Apple may still refuse the second once it has
+# taken the first. The run is then red, and run again it builds both and
+# sends only the one App Store Connect does not hold (the Fastfile's
+# `app_store_connect_holds?`).
+#
+# ONE APP ALONE — a fix for it, or one left to follow — is testflight.yml or
+# mac-app-store.yml: they call this file with `apps`, so an app is built,
+# signed and sent in one way whoever asks.
+#
+# How to sign lives in the Fastfile; this file only calls its lanes.
+#
+# ⛔NO SCHEDULE AND NO PUSH TRIGGER (testflight.yml says why): a release round
+# asks for it, with the round's number.
+name: App Store Connect (iOS and Mac)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: The build number to stamp — the release round's.
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      build_number:
+        required: true
+        type: string
+      apps:
+        description: ios · mac — the one app to build and send. Empty is both.
+        required: false
+        default: ''
+        type: string
+
+env:
+  FLUTTER_VERSION: '3.47.4'
+  # Read through env, never pasted into a script.
+  BUILD_NUMBER: ${{ inputs.build_number }}
+  APPS: ${{ inputs.apps }}
+  # Non-interactive: a prompt on a runner is a 6-hour hang.
+  FASTLANE_SKIP_UPDATE_CHECK: '1'
+  FASTLANE_HIDE_CHANGELOG: '1'
+
+jobs:
+  app-stores:
+    name: Signed builds -> App Store Connect
+    runs-on: macos-latest
+    # One at a time, and never cancelled: App Store Connect may already hold
+    # what an upload in flight was sending. On the job, not the file, so that
+    # the two callers wait here as well.
+    concurrency:
+      group: app-store-connect
+      cancel-in-progress: false
+    # Both builds and their uploads are 25 to 33 minutes, read off build
+    # 1116's and 1117's runs. The rest is for the engine tests, which run here
+    # only when the Apple engine tests have not passed on these files: 43
+    # minutes on 2026-11-13 (run 43724290076), an hour with a slow Mac. ↩️90
+    # for one app.
+    timeout-minutes: 120
+    # `actions: read`: the engine tests below read the Apple engine tests'
+    # runs. Named, every other scope is none, so `contents` is named too.
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Which apps
+        run: |
+          case "$APPS" in
+            ''|ios|mac) echo "apps: ${APPS:-ios and mac}, build $BUILD_NUMBER" ;;
+            *) echo "::error::apps is ios, mac or empty, got '$APPS'"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - uses: ./.github/actions/rust-engine
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: ios
+
+      # The Apple-side correctness check lives HERE, before anything
+      # expensive, rather than in a separate workflow somebody has to
+      # remember to run.
+      #
+      # `apple.yml` answers the same question, but shipping meant either
+      # waiting 32 minutes for a dispatched run or reasoning about whether the
+      # last one had seen this commit. That reasoning went wrong on 2026-08-14
+      # — the newest apple.yml success was a BRANCH run, not master, and it
+      # took a second look to notice. A check the release path cannot skip is
+      # worth more than a check that is thorough somewhere else.
+      #
+      # Only the tests that call into the engine's library run here, chosen
+      # by tool/native_parity_tests.sh from what they import rather than from
+      # a list that would rot; the step prints how many. The rest have
+      # already run on Linux and Windows for this commit, and running them a
+      # third time is what makes apple.yml take 26 minutes.
+      #
+      # The engine they open is the Rust library this run's build hook
+      # builds on this Mac — Apple silicon, where its NEON steps are run and
+      # no desk of ours runs them.
+      # ↩️Till 2026-11-13 a step before this one built the C core with Apple
+      # clang and the tests ran against that dylib (QA_ENGINE_PATH), with
+      # QA_REQUIRE_NATIVE so a missing engine FAILED rather than skipped — a
+      # skipped parity suite and a passing one look identical in a summary,
+      # which is exactly how #614 hid for five rounds. The C went; nothing
+      # here can skip for want of an engine.
+      # ↩️Not asked again when the Apple engine tests went green on these
+      # very files (관제 12-14, a-build-round-spends-hours-waiting-not-
+      # building ②): the action compares trees itself, so no one reasons
+      # about which run saw what, and it says which run answered.
+      - name: Tests on the Apple-built engine
+        uses: ./.github/actions/engine-tests
+        with:
+          answered-by: apple-engine-tests.yml
+
+      # Flutter's own artifacts first (the Dart AOT snapshot, the engine,
+      # the pods). fastlane's build_app then archives and signs
+      # what this produced — signing here would be thrown away.
+      #
+      # The build number is how the version reaches the bundle at all:
+      # CFBundleVersion is $(FLUTTER_BUILD_NUMBER), which lands in
+      # Generated.xcconfig from right here. It has to climb, because App
+      # Store Connect rejects a build number it has already seen.
+      # 🔢One number per round on every platform (유저 2026-10-02, see
+      # macos-developer-id.yml), so it is asked for. ↩️Empty was the
+      # workflow's own run number + 1000 — past the 1006 Codemagic left on
+      # TestFlight while the account was suspended (2026-09-22). The rounds
+      # are past what either workflow counted, so that would be refused now.
+      #
+      # Built through tool/release_build.sh, as every release is: it stamps
+      # the number and the commit the app's feedback forms read (I-139-Q5).
+      - name: iOS - Flutter's build
+        if: inputs.apps != 'mac'
+        run: bash tool/release_build.sh ios "$BUILD_NUMBER" --no-codesign
+
+      - name: iOS - archive and sign
+        if: inputs.apps != 'mac'
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          FASTLANE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # The private repository holding the encrypted signing identity,
+          # the passphrase that opens it, and the token that reads it.
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_TOKEN: ${{ secrets.MATCH_GIT_TOKEN }}
+          # Whichever username the certificates host wants on the other
+          # half of the basic-auth pair. GitHub wanted `x-access-token`;
+          # GitLab, where the identity lives now, takes `oauth2` with the
+          # token as the password. Unset, the Fastfile uses `oauth2`, so a
+          # host move stays a field edit — MATCH_GIT_URL already is one.
+          MATCH_GIT_USER: ${{ secrets.MATCH_GIT_USER }}
+        run: bundle exec fastlane ios app_store_build
+
+      # After the first app's archive and not beside its Flutter build: each
+      # archive runs Flutter's build once more, and finds what its own left.
+      - name: Mac - Flutter's build
+        if: inputs.apps != 'ios'
+        run: bash tool/release_build.sh macos "$BUILD_NUMBER"
+
+      - name: Mac - archive, sign, package
+        if: inputs.apps != 'ios'
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          FASTLANE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_TOKEN: ${{ secrets.MATCH_GIT_TOKEN }}
+          MATCH_GIT_USER: ${{ secrets.MATCH_GIT_USER }}
+        run: bundle exec fastlane mac app_store_build
+
+      # ⛔NOTHING BEFORE THIS STEP SENDS, and no `if:` lets it run past a step
+      # that failed: what was to be sent stands here, all of it.
+      - name: Send
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: |
+          [ "$APPS" = mac ] || bundle exec fastlane ios app_store_send
+          [ "$APPS" = ios ] || bundle exec fastlane mac app_store_send
+
+      # The logs are where a signing, export or upload failure explains
+      # itself, and they outlive the runner only if we say so — with the
+      # packages, for a look at what was sent.
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: app-stores-logs
+          path: |
+            ios/build/*.ipa
+            ios/build/mac-app-store/*.pkg
+            /Users/runner/Library/Logs/gym/*.log
+          if-no-files-found: ignore
+          retention-days: 7
