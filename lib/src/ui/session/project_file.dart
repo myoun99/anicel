@@ -899,9 +899,11 @@ class ProjectFile {
       speedDenominator: project.audioSpeedDenominator,
     )) {
       if (file.layout.entryNamed(name) case final entry?) {
-        return MediaArchiveBytes.ofEntry(
-          archivePath: file.path,
-          entry: entry,
+        // Decoded here as the media are ([_whereabouts]). ↩️Handed on as it
+        // is stored, a pressed conform read as no conform at all, and every
+        // open made the sound's anew.
+        return mediaSourceDecodingFrames(
+          MediaArchiveBytes.ofEntry(archivePath: file.path, entry: entry),
         );
       }
     }

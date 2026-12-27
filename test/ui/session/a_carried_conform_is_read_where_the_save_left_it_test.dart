@@ -52,12 +52,12 @@ void main() {
   tearDown(() => deleteTempQuietly(directory));
 
   /// [seconds] of noise in a 24-bit WAV — never its own conform, and its
-  /// conform does not compress.
-  String sound(String name, {required int seconds}) {
+  /// conform does not compress, but where the noise is [faint].
+  String sound(String name, {required int seconds, bool faint = false}) {
     final random = math.Random(name.length);
     final data = Uint8List(seconds * rate * 3);
     for (var i = 0; i < seconds * rate; i += 1) {
-      final sample = random.nextInt(1 << 16);
+      final sample = random.nextInt(faint ? 1 << 6 : 1 << 16);
       data[i * 3 + 1] = sample & 0xFF;
       data[i * 3 + 2] = sample >> 8;
     }
@@ -92,11 +92,11 @@ void main() {
 
   /// A project carrying a very long sound and a long one behind it, opened
   /// on a run that has made nothing of them yet — and what the second one
-  /// [played] when it was saved.
+  /// [played] when it was saved, [faint] where it is to be stored pressed.
   Future<
     ({EditorSessionManager session, String first, String kept, Int16List played})
   >
-  opened() async {
+  opened({bool faint = false}) async {
     EditorSessionManager sessionIn(String room, project) =>
         EditorSessionManager(
           initialProject: project,
@@ -105,7 +105,7 @@ void main() {
           ),
         );
     final first = sound('dropped.wav', seconds: 400);
-    final kept = sound('kept.wav', seconds: long);
+    final kept = sound('kept.wav', seconds: long, faint: faint);
     final before = sessionIn(
       'before',
       createDefaultProject().copyWith(audioSampleRate: rate),
@@ -139,16 +139,27 @@ void main() {
     expect(
       inTheFile(session, kept)?.archivePath,
       file,
-      reason: '⛔premise: it is read out of the project file',
+      reason: 'it is read out of the project file, not made again',
+    );
+    expect(
+      inTheFile(session, kept)?.storedIsFramed,
+      faint,
+      reason: '⛔premise',
     );
     expect(windowOf(session, kept), played, reason: '⛔premise');
     return (session: session, first: first, kept: kept, played: played);
   }
 
-  for (final whole in [false, true]) {
-    test('🎯a long carried sound reads as it did after a save that '
+  for (final (whole, faint) in [
+    (false, false),
+    (true, false),
+    (false, true),
+    (true, true),
+  ]) {
+    test('🎯a long carried sound${faint ? ', its conform pressed,' : ''} '
+        'reads as it did after a save that '
         '${whole ? 'wrote the file whole' : 'packed the file'}', () async {
-      final (:session, :first, :kept, :played) = await opened();
+      final (:session, :first, :kept, :played) = await opened(faint: faint);
       final lay = inTheFile(session, kept)!.dataOffset;
       session.mediaPool.removeMediaAsset(first);
       if (whole) {
