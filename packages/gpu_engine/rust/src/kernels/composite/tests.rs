@@ -2895,6 +2895,10 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
         composite.settle();
         let grown = Compiled { pages: 2, ..own };
         assert!(composite.passes.made(grown).is_none(), "{surface:?}: a hand at work, none till it rests");
+        // What lays what stands still binds its page beside the plan's.
+        let still = |pages| Compiled { still: true, pages, ..own };
+        let asked = composite.passes.asked_for();
+        assert_eq!((asked.contains(&still(2)), asked.contains(&still(1))), (surface.is_none(), false), "{surface:?}");
         engine.apart.rests(&engine);
         composite.settle();
         let made = composite.passes.made(grown).expect("made behind it at the rest");
@@ -2919,6 +2923,11 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
         composite.settle();
         let past = Compiled { pages: widest + 1, ..own };
         assert!(!composite.passes.asked_for().contains(&past), "{surface:?}: none past the widest");
+        // The one that takes any plan is made already, and by no ask of these.
+        let full = Compiled::full(surface, widest);
+        let _ = composite.pass(&engine, Compiled { pages: below.pages, ..full }, ResampleModes::default());
+        composite.settle();
+        assert!(!composite.passes.asked_for().contains(&full), "{surface:?}: the full one, made with the executor");
     }
 }
 
