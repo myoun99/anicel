@@ -7,6 +7,7 @@ import 'package:flutter/painting.dart' show EdgeInsets;
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
 import '../core/black_and_white.dart';
+import '../core/channel_arithmetic.dart';
 import '../core/channel_curves.dart';
 import '../core/channel_shift.dart';
 import '../core/channel_tables.dart';
@@ -383,6 +384,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ),
     ),
     EffectKind.channelMixer => _mixerPart(effect),
+    EffectKind.arithmetic => _arithmeticPart(effect),
     EffectKind.levels => _levelsPart(effect),
     EffectKind.colorBalance => _curvesPart(_balanceCurves(effect)),
     EffectKind.colorBalanceHls => _changePart(
@@ -782,6 +784,22 @@ const _colourChannels = ['red', 'green', 'blue'];
 /// Each of the three bent by its curve of [colours], the alpha as it is.
 _PaintPart _curvesPart(List<ChannelCurve> colours) =>
     _PixelPart(PaintedTables(ChannelTables.of(colours)));
+
+/// fx Arithmetic: red, green and blue each worked with its number — nothing
+/// where that leaves all three as they are.
+_PaintPart _arithmeticPart(ResolvedLayerEffect effect) {
+  final sums = [
+    for (final channel in _colourChannels)
+      ChannelArithmetic(
+        ChannelSum.values[effect.parameter('arithmeticOperator').round()],
+        effect.parameter('${channel}Value'),
+        clips: effect.flag('clipResultValues'),
+      ),
+  ];
+  return sums.every((sum) => sum.changesNone)
+      ? const _NoPart()
+      : _curvesPart([for (final sum in sums) sum.of]);
+}
 
 /// fx Exposure's curves: the Master's for the three, or each channel's own
 /// — the words of its Channels, in order.

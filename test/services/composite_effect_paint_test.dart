@@ -2753,6 +2753,20 @@ void main() {
     });
   });
 
+  test('an Arithmetic is three tables, and none where its numbers leave every '
+      'value itself', () {
+    List<PaintedEffect> laid(Map<String, double> lanes) =>
+        paintedEffectsOf([fx(EffectKind.arithmetic, lanes)]);
+    expect(laid(const {}), isEmpty, reason: 'as it is added');
+    expect(laid(const {'arithmeticOperator': 3}), isEmpty, reason: '+ 0');
+    expect(laid(const {'blueValue': 1}), [isA<PaintedTables>()]);
+    // Multiplied by nothing, nothing is left.
+    expect(
+      laid(const {'arithmeticOperator': 11}),
+      [isA<PaintedTables>()],
+    );
+  });
+
   test('a Channel Mixer is a colour laid on what shows, none as it is '
       'added', () {
     expect(paintedEffectsOf([fx(EffectKind.channelMixer, const {})]), isEmpty);

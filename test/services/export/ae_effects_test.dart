@@ -519,6 +519,18 @@ void main() {
     ]);
   });
 
+  test('Arithmetic is AE\'s own', () {
+    expect(
+      all(EffectKind.arithmetic, {
+        'arithmeticOperator': 8,
+        'redValue': 60,
+        'blueValue': 200,
+        'clipResultValues': 0,
+      }, 'ADBE Arithmetic'),
+      [9, 60, 0, 200, 0],
+    );
+  });
+
   test('Minimax, Mosaic and Median are AE\'s own', () {
     expect(
       all(EffectKind.minimax, {

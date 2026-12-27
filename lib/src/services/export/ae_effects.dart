@@ -26,6 +26,7 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.colorBalanceHls: 'ADBE Color Balance (HLS)',
   EffectKind.gammaPedestalGain: 'ADBE Gamma/Pedestal/Gain2',
   EffectKind.changeColor: 'ADBE Change Color',
+  EffectKind.arithmetic: 'ADBE Arithmetic',
   EffectKind.channelMixer: 'ADBE CHANNEL MIXER',
   EffectKind.sharpen: 'ADBE Sharpen',
   EffectKind.colorEmboss: 'ADBE Color Emboss',

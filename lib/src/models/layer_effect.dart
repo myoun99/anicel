@@ -372,6 +372,74 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Arithmetic: red, green and blue each worked with a number of its
+  /// own, by one of thirteen sums (`ChannelArithmetic`). Xor with nothing as
+  /// it is added, as AE's is, which changes none.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — its name, ranges and first values are AE's.
+  arithmetic(
+    'arithmetic',
+    label: 'Arithmetic',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'arithmeticOperator',
+        label: 'Operator',
+        choices: [
+          EffectChoice(id: 'bitsAnd', label: 'And'),
+          EffectChoice(id: 'bitsOr', label: 'Or'),
+          EffectChoice(id: 'bitsXor', label: 'Xor'),
+          EffectChoice(id: 'add', label: 'Add'),
+          EffectChoice(id: 'subtract', label: 'Subtract'),
+          EffectChoice(id: 'operationDifference', label: 'Difference'),
+          EffectChoice(id: 'minimum', label: 'Minimum'),
+          EffectChoice(id: 'maximum', label: 'Maximum'),
+          EffectChoice(id: 'blockAbove', label: 'Block Above'),
+          EffectChoice(id: 'blockBelow', label: 'Block Below'),
+          EffectChoice(id: 'slice', label: 'Slice'),
+          EffectChoice(id: 'operationMultiply', label: 'Multiply'),
+          EffectChoice(id: 'operationScreen', label: 'Screen'),
+        ],
+        defaultValue: 2,
+      ),
+      EffectParameterSpec(
+        id: 'redValue',
+        label: 'Red Value',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'greenValue',
+        label: 'Green Value',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'blueValue',
+        label: 'Blue Value',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec.flag(
+        id: 'clipResultValues',
+        label: 'Clip Result Values',
+        on: true,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.channel,
+  ),
+
   /// AE's Channel Mixer: each of red, green and blue so many percent of the
   /// three and of a constant — or, by its Monochrome, the three all what red
   /// comes to (`mixedChannelsMatrix`).
@@ -4650,6 +4718,7 @@ enum EffectKind {
   bool get takesEffectOpacity => switch (this) {
     brightnessContrast || hueSaturation || tint || fill => true,
     changeColor || changeToColor || channelMixer || leaveColor => true,
+    arithmetic => true,
     levels || exposure || gammaPedestalGain || tritone => true,
     colorBalance || colorBalanceHls || invert || gradientRamp => true,
     checkerboard || grid || circle || fourColorGradient => true,
@@ -4684,6 +4753,7 @@ enum EffectKind {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
     changeColor || changeToColor || channelMixer || leaveColor => false,
+    arithmetic => false,
     levels || exposure || gammaPedestalGain => false,
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     checkerboard || grid || circle || fourColorGradient => false,

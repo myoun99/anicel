@@ -103,6 +103,18 @@ void main() {
       'alphaOutputWhite': 0,
       'redOutputBlack': 120,
     }),
+    'bits of a number': (EffectKind.arithmetic, {
+      'redValue': 60,
+      'greenValue': 129,
+      'blueValue': 255,
+    }),
+    'a number more, come round': (EffectKind.arithmetic, {
+      'arithmeticOperator': 3,
+      'redValue': 60,
+      'greenValue': 128,
+      'blueValue': 200,
+      'clipResultValues': 0,
+    }),
     'the alpha all there is': (EffectKind.shiftChannels, {
       'takeAlphaFrom': 8,
       'takeRedFrom': 3,

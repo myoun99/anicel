@@ -391,6 +391,130 @@ const _drawn = <ColourDrawn>[
     ((197, 74, 41), (117.05, 117.05, 117.05)),
     ((58, 99, 247), (129.05, 129.05, 129.05)),
   ]),
+  // Each channel and a number of its own, by each Operator in order; at the
+  // end the fourth and the fifth come round where they are not clipped.
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 0,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (4, 0, 8)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 1,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (253, 202, 233)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 2,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (249, 202, 225)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 3,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (255, 202, 241)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 4,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (137, 0, 0)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 5,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (137, 54, 159)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 6,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (60, 74, 41)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 7,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (197, 128, 200)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 8,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (0, 74, 41)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 9,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (197, 0, 0)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 10,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (255, 0, 0)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 11,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (46.35, 37.15, 32.16)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 12,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+  }, [
+    ((197, 74, 41), (210.65, 164.85, 208.84)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 3,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+    'clipResultValues': 0,
+  }, [
+    ((197, 74, 41), (1, 202, 241)),
+  ]),
+  (EffectKind.arithmetic, {
+    'arithmeticOperator': 4,
+    'redValue': 60,
+    'greenValue': 128,
+    'blueValue': 200,
+    'clipResultValues': 0,
+  }, [
+    ((197, 74, 41), (137, 202, 97)),
+  ]),
   // The step of so many a value falls in, of as many as far apart.
   (EffectKind.posterize, {}, [
     ((36, 37, 219), (0, 42.5, 255)),
