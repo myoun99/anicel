@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
@@ -31,12 +32,16 @@ void main() {
       x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
 
   int signed(int word) => word.toSigned(32);
-  Rect laidBy(List<int> words) => Rect.fromLTRB(
-    signed(words[5]).toDouble(),
-    signed(words[6]).toDouble(),
-    signed(words[7]).toDouble(),
-    signed(words[8]).toDouble(),
+  Rect laidBy(List<int> words, [int first = 5]) => Rect.fromLTRB(
+    signed(words[first]).toDouble(),
+    signed(words[first + 1]).toDouble(),
+    signed(words[first + 2]).toDouble(),
+    signed(words[first + 3]).toDouble(),
   );
+
+  /// How many words a run of [law] is: where it begins and ends, how much of
+  /// a span a pixel is, and where each end of those is read from.
+  int runWordsOf(PictureByRows law) => 3 + 2 * ((1 << law.words[5]) + 1);
 
   /// Where [law] reads the pixel (x, y) from by its words, or null where it
   /// lays nothing there (placed.wgsl's head) — or a part of that pixel, as
@@ -83,25 +88,32 @@ void main() {
   /// And [law]'s own (rows.wgsl's head).
   (double, double)? Function(int x, int y, [double across, double down])
   laidByRows(PictureByRows law) {
-    final words = law.words;
-    final lays = laidBy(words);
+    final (words, of) = (law.words, law.paper);
+    final lays = laidBy(words, 6);
     final taps = 1 << words[4];
+    final spans = 1 << words[5];
+    final each = runWordsOf(law);
     return (x, y, [_ = 0, _ = 0]) {
       if (!holds(lays, x, y)) {
         return null;
       }
-      final row = 9 + (y - lays.top.round()) * taps * 12;
-      for (final run in [row, row + 6]) {
-        final [begins, ends, u, v, across, down] = [
-          for (var at = run; at < run + 6; at += 1) signed(words[at]),
-        ];
+      final row = 10 + (y - lays.top.round()) * taps * 2 * each;
+      for (final run in [row, row + each]) {
+        final [begins, ends] = [signed(words[run]), signed(words[run + 1])];
         if ((x + 1) * 1024 > begins && x * 1024 < ends) {
-          final along = x - begins / 1024;
+          final on =
+              ((x + 0.5) * 1024).clamp(begins, ends) - begins;
+          final place = on * words[run + 2] / 0x800000000;
+          final span = math.min(place.floor(), spans - 1);
+          double way(int which) {
+            final at = run + 3 + 2 * span + which;
+            final (from, to) = (signed(words[at]), signed(words[at + 2]));
+            return (from + (to - from) * (place - span)) / 1024;
+          }
+
           return (
-            (paper.left + u / 1024 + along * across / 65536)
-                .clamp(paper.left, paper.right - 1),
-            (paper.top + v / 1024 + along * down / 65536)
-                .clamp(paper.top, paper.bottom - 1),
+            of.left + way(0).clamp(0, of.width - 1),
+            of.top + way(1).clamp(0, of.height - 1),
           );
         }
       }
@@ -220,7 +232,7 @@ void main() {
           ],
       }..removeWhere((_, read) => read.isEmpty);
       expect(places.length, greaterThan(300), reason: '⛔premise');
-      final own = laidBy(law.words);
+      final own = laidBy(law.words, law is PictureByRows ? 6 : 5);
       // The pixels a place is read between.
       bool reads((double, double) place, Rect box) =>
           place.$1 > box.left - 1 &&
@@ -553,7 +565,13 @@ void main() {
       [0, 1, 1, 2, 2, 3, 3],
     );
     final laid = PictureByRows(paper, crossing(0.5));
-    expect(laid.words.length, 9 + 40 * 2 * 12, reason: 'two a pixel down');
+    // Sixty pixels wide: sixteen spans, and one end more, to a run.
+    expect(laid.words[5], 4);
+    expect(
+      laid.words.length,
+      10 + 40 * 2 * 2 * (3 + 2 * 17),
+      reason: 'two a pixel down',
+    );
     // It lies on the middle of one row of pixels, though the corners of two
     // are in it.
     final flat = PictureByRows(const Rect.fromLTWH(0, 0, 40, 10), const [
@@ -566,14 +584,57 @@ void main() {
   });
 
   /// The runs of [law] as its kernel reads them, two a row of it, by their
-  /// six words.
+  /// words.
   List<List<int>> runsOf(PictureByRows law) {
     final words = law.words;
+    final each = runWordsOf(law);
     return [
-      for (var at = 9; at < words.length; at += 6)
-        [for (final word in words.sublist(at, at + 6)) signed(word)],
+      for (var at = 10; at < words.length; at += each)
+        [for (final word in words.sublist(at, at + each)) signed(word)],
     ];
   }
+
+  test('🚨a shape turned a quarter round draws its picture turned, and what '
+      'lies on a side is as far along it as in the picture', () {
+    // Laid no smaller than it is: a pixel is read at its middle alone.
+    const square = Rect.fromLTWH(0, 0, 60, 60);
+    const corners = [(10.0, 12.0), (90.0, 20.0), (40.0, 45.0), (15.0, 88.0)];
+    final law = PictureByRows(square, corners);
+    expect(law.words[4], 0, reason: '⛔premise');
+    final upright = laidByRows(law);
+    // (x, y) at (100 − y, x), a quarter clockwise.
+    final turned = laidByRows(
+      PictureByRows(square, [
+        for (final (x, y) in corners) (100 - y, x),
+      ]),
+    );
+    var most = 0.0;
+    for (final (x, y) in const [(20, 20), (45, 25), (60, 22), (20, 60), (30, 40)]) {
+      final (u, v) = upright(x, y)!;
+      final (across, down) = turned(99 - y, x)!;
+      most = math.max(most, math.max((u - across).abs(), (v - down).abs()));
+    }
+    expect(most, lessThan(0.1));
+    // Half of the way from the first corner to the last.
+    final (u, v) = upright(12, 49)!;
+    expect(u, closeTo(0, 0.1));
+    expect(v, closeTo(29.1, 0.1));
+  });
+
+  test('a row that lies on a side but for a hair is read as the side is', () {
+    const hair = 12.5 - 1e-9;
+    final law = PictureByRows(const Rect.fromLTWH(0, 0, 60, 60), const [
+      (10, hair),
+      (90, hair),
+      (90, 90),
+      (10, 90),
+    ]);
+    expect(law.words[4], 0, reason: '⛔premise: a row by its middle, 12.5');
+    final (u, v) = laidByRows(law)(49, 12)!;
+    // 39.5 of 80 along it, of sixty: a pixel by its corner.
+    expect(u, closeTo(39.5 / 80 * 60 - 0.5, 0.1));
+    expect(v, 0, reason: 'its first row, held at the edge');
+  });
 
   test('a row in parts is drawn by where the middle of each lies', () {
     expect(small.words[4], 2, reason: '⛔premise: four a pixel');
@@ -610,8 +671,8 @@ void main() {
     );
   });
 
-  test('a run is held to what is laid, and steps no farther than its kernel '
-      'counts', () {
+  test('a run is held to what is laid, and a sliver of one is told over a '
+      'pixel', () {
     for (final corners in const [
       [(-1e7, 0.0), (1e7, 40.0), (-1e7, 95.0), (1e7, 80.0)],
       // Its last rows lie past the pasteboard's right.
@@ -628,10 +689,9 @@ void main() {
         }
       }
     }
-    // A sliver so narrow that the picture is stepped farther than that over
-    // it: read on from where its beginning is counted to be, and not from
-    // where it is.
-    final [begins, ends, u, _, across, _] = runsOf(
+    // All of the picture's width over a 170th of a pixel: its first end the
+    // one side's, and every other past it the other's.
+    final [begins, ends, each, first, _, last, _] = runsOf(
       PictureByRows(paper, const [
         (0.3004, 20),
         (0.3064, 20),
@@ -639,10 +699,13 @@ void main() {
         (0.3064, 60),
       ]),
     ).firstWhere((run) => run[1] > run[0]);
-    expect(across.abs(), greaterThan(4096 * 65536), reason: '⛔premise');
-    expect(across.abs(), lessThanOrEqualTo(1 << 30));
-    expect(ends - begins, lessThan(12));
-    expect(u.abs(), greaterThan(1024), reason: '$u');
+    expect(ends - begins, inInclusiveRange(1, 12));
+    // One span, 2^35 to it, over the 1024 parts of a pixel.
+    expect(each, 1 << 25);
+    for (final read in [first, last]) {
+      expect(read, inInclusiveRange(-512, 120 * 1024 - 512));
+    }
+    expect(last, 120 * 1024 - 512);
   });
 
   test('corners with no picture between them lay nothing', () {
@@ -652,7 +715,7 @@ void main() {
       [(5.0, 1020.0), (50.0, 1020.0), (5.0, 1090.0), (50.0, 1090.0)],
     ]) {
       final law = PictureByRows(paper, corners);
-      final runs = law.words.sublist(9);
+      final runs = law.words.sublist(10);
       expect(runs, isNotEmpty);
       expect(runs.every((word) => word == 0), isTrue, reason: '$corners');
     }

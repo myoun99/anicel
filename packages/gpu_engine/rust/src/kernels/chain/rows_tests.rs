@@ -6,25 +6,28 @@ use super::moved_tests::ink;
 use super::placed_tests::laid;
 use super::tests::{chained, held, pixels, tiles};
 use super::{Colour, Op};
-use crate::kernels::effects::blur::placed::{ROWS_WORDS, RUN_WORDS, rows_words};
+use crate::kernels::effects::blur::placed::{ROW_RUNS, ROWS_WORDS, RUN_HEAD, rows_words, run_words};
 use crate::testing::assert_pinned;
 
-/// A run of a row: where it begins and ends, where its beginning is read
-/// from, from the paper's corner, and how much farther each pixel on is.
+/// A run of a row: where it begins and ends, and where those are read from,
+/// from the paper's corner.
 #[derive(Clone, Copy, Default)]
 struct Run {
     ends: [f64; 2],
     from: [f64; 2],
-    on: [f64; 2],
+    to: [f64; 2],
 }
 
-/// A picture between four corners, round from its upper left, as the app
-/// names it: a row's runs from side to side of the shape.
+/// A picture between four corners, round from its upper left: a row's runs
+/// from side to side of the shape, each in 2 to the `spans` told ends — and
+/// what is read between a run's two bent out of the way there, as the app's
+/// own formula has it (`PictureByRows`), by any curve but an even one.
 #[derive(Clone, Copy)]
 struct Pinned {
     paper: [i32; 4],
     lays: [i32; 4],
     halved: u32,
+    spans: u32,
     corners: [[f64; 2]; 4],
 }
 
@@ -51,10 +54,17 @@ impl Pinned {
         let mut runs = [Run::default(); 2];
         for (run, ends) in runs.iter_mut().zip(meets.chunks_exact(2)) {
             let (from, to) = (ends[0], ends[1]);
-            let on = |at: usize| (to[at] - from[at]) / (to[0] - from[0]);
-            *run = Run { ends: [from[0], to[0]], from: [from[1], from[2]], on: [on(1), on(2)] };
+            *run = Run { ends: [from[0], to[0]], from: [from[1], from[2]], to: [to[1], to[2]] };
         }
         runs
+    }
+
+    /// Where the end `at` of a run's spans is read from: a pixel by its top
+    /// left corner.
+    fn end(&self, run: &Run, at: u32) -> [f64; 2] {
+        let part = f64::from(at) / f64::from(1 << self.spans);
+        let bent = part + 0.6 * part * (1.0 - part);
+        [0, 1].map(|way| run.from[way] + (run.to[way] - run.from[way]) * bent - 0.5)
     }
 
     /// The runs of each part of its rows, top to bottom.
@@ -64,17 +74,29 @@ impl Pinned {
             .map(move |row| self.runs(f64::from(self.lays[1]) + (f64::from(row) + 0.5) / f64::from(taps) - 0.5))
     }
 
+    /// The most of the picture's pixels a run of the row of pixels at `y`
+    /// goes by in one of its own, as if evenly.
+    fn steepest(&self, y: i32) -> f64 {
+        let taps = 1usize << self.halved;
+        let from = (y - self.lays[1]).max(0) as usize * taps;
+        let of = |run: Run| {
+            let wide = run.ends[1] - run.ends[0];
+            let goes = [0, 1].map(|way| (run.to[way] - run.from[way]).abs());
+            if wide > 0.0 { goes[0].max(goes[1]) / wide } else { 0.0 }
+        };
+        self.rows().skip(from).take(taps).flatten().map(of).fold(0.0, f64::max)
+    }
+
     fn named(&self) -> Vec<u32> {
         let sides = |sides: [i32; 4]| sides.map(|side| side as u32);
-        let mut words = [&sides(self.paper)[..], &[self.halved], &sides(self.lays)].concat();
-        let told = |number: f64, one: f64| (number * one).round() as i32 as u32;
+        let mut words = [&sides(self.paper)[..], &[self.halved, self.spans], &sides(self.lays)].concat();
+        let told = |number: f64| (number * 1024.0).round() as i32 as u32;
         for run in self.rows().flatten() {
-            // Its beginning is told by the 1024th it lies nearest to, and
-            // read from there.
-            let begins = (run.ends[0] * 1024.0).round() / 1024.0;
-            let read = [0, 1].map(|way| run.from[way] + run.on[way] * (begins - run.ends[0]));
-            words.extend(run.ends.iter().chain(&read).map(|&at| told(at, 1024.0)));
-            words.extend(run.on.map(|on| told(on, 65536.0)));
+            let wide = (run.ends[1] - run.ends[0]) * 1024.0;
+            let each = if wide > 0.0 { (f64::from(1 << self.spans) * 2f64.powi(35) / wide).round() } else { 0.0 };
+            words.extend(run.ends.map(told));
+            words.push(each as u32);
+            words.extend((0..=1 << self.spans).flat_map(|at| self.end(&run, at)).map(told));
         }
         words
     }
@@ -97,9 +119,14 @@ impl Pinned {
                     if covers <= 0.0 {
                         continue;
                     }
-                    let along = from + (wide - 1.0) / 2.0 - run.ends[0];
+                    let along = (from + wide / 2.0).clamp(run.ends[0], run.ends[1]) - run.ends[0];
+                    let spans = f64::from(1 << self.spans);
+                    let place = along / (run.ends[1] - run.ends[0]) * spans;
+                    let span = place.floor().min(spans - 1.0);
+                    let [first, last] = [0, 1].map(|at| self.end(&run, span as u32 + at));
                     let [u, v] = std::array::from_fn(|way| {
-                        (run.from[way] + run.on[way] * along).clamp(0.0, f64::from(size[way] - 1))
+                        let there = first[way] + (last[way] - first[way]) * (place - span);
+                        there.clamp(0.0, f64::from(size[way] - 1))
                     });
                     let [part, under] = [u.fract(), v.fract()];
                     for (i, j, share) in [
@@ -147,12 +174,12 @@ fn pins() -> [Pinned; 6] {
     let odd = [-61, 13, 200, 240];
     let apart = [[-100.5, 20.0], [-60.0, 230.3], [230.0, 15.0], [200.7, 235.0]];
     [
-        Pinned { paper: whole, lays: [-120, 10, 240, 240], halved: 0, corners: crossed },
-        Pinned { paper: whole, lays: [-100, 10, 236, 246], halved: 0, corners: within },
-        Pinned { paper: whole, lays: [0, 63, 120, 140], halved: 1, corners: small },
-        Pinned { paper: odd, lays: [0, 63, 120, 140], halved: 2, corners: small },
-        Pinned { paper: odd, lays: [0, 70, 120, 100], halved: 3, corners: small },
-        Pinned { paper: whole, lays: [-70, 40, 190, 200], halved: 0, corners: apart },
+        Pinned { paper: whole, lays: [-120, 10, 240, 240], halved: 0, spans: 5, corners: crossed },
+        Pinned { paper: whole, lays: [-100, 10, 236, 246], halved: 0, spans: 6, corners: within },
+        Pinned { paper: whole, lays: [0, 63, 120, 140], halved: 1, spans: 3, corners: small },
+        Pinned { paper: odd, lays: [0, 63, 120, 140], halved: 2, spans: 0, corners: small },
+        Pinned { paper: odd, lays: [0, 70, 120, 100], halved: 3, spans: 1, corners: small },
+        Pinned { paper: whole, lays: [-70, 40, 190, 200], halved: 0, spans: 2, corners: apart },
     ]
 }
 
@@ -164,17 +191,26 @@ fn slow(x: i32, y: i32) -> u32 {
 }
 
 #[test]
-fn a_row_is_read_evenly_from_side_to_side_of_the_shape() {
+fn a_row_is_read_from_side_to_side_of_the_shape_by_the_ends_of_its_spans() {
     for (which, pinned) in pins().into_iter().enumerate() {
-        for (off, picture) in [(1.1, slow as fn(i32, i32) -> u32), (4.0, ink)] {
-            let mut most = 0.0f64;
+        // Where a run is told to a 1024th of a pixel, that is a hundredth of
+        // the picture's and more in one that goes by ten and more of them in
+        // each: over a level of one that leaps from pixel to pixel, which is
+        // read where none does.
+        for (off, all, picture) in [(1.1, true, slow as fn(i32, i32) -> u32), (4.0, false, ink)] {
+            let (mut most, mut read) = (0.0f64, 0);
             for ((x, y), out) in pixels().zip(made(&pinned, picture)) {
+                if !all && pinned.steepest(y) > 8.0 {
+                    continue;
+                }
                 let (out, told) = (laid(out), pinned.told(picture, x, y));
+                read += u32::from(told[3] > 0.0);
                 for c in 0..4 {
                     most = most.max((out[c] - told[c]).abs());
                     assert!((out[c] - told[c]).abs() < off, "{which} at ({x}, {y}): {out:?} for {told:?}");
                 }
             }
+            assert!(read > 500, "⛔premise: {which} read at {read} pixels");
             println!("{which}: {most}");
         }
     }
@@ -197,17 +233,17 @@ fn what_its_sums_do_not_hold_is_refused() {
         rows_words(&named).is_some()
     };
     let but = |at: usize, word: i64| holds(&|named| named[at] = word as u32);
-    // The first run of a row, wide enough that a step it holds is one an i32
-    // tells.
-    let run = ROWS_WORDS + 2 * RUN_WORDS * 30;
+    // The first run of a row.
+    let each = run_words(pins()[0].spans);
+    let run = ROWS_WORDS + ROW_RUNS * each * 30;
     let [begins, ends] = [0, 1].map(|at| i64::from(named[run + at] as i32));
     assert!(ends - begins > 1 << 15, "⛔premise");
     assert!(holds(&|_| {}), "⛔premise");
 
     assert!(!holds(&|named| named.truncate(ROWS_WORDS - 1)));
     assert!(!holds(&|named| drop(named.pop())));
-    assert!(!holds(&|named| named.truncate(named.len() - RUN_WORDS)));
-    assert!(!holds(&|named| named.extend([0; RUN_WORDS])));
+    assert!(!holds(&|named| named.truncate(named.len() - each)));
+    assert!(!holds(&|named| named.extend(vec![0; each])));
     // As many runs as its rows halved so often are.
     assert_eq!(named[4], 0, "⛔premise");
     let halved = |by: u32| {
@@ -219,17 +255,26 @@ fn what_its_sums_do_not_hold_is_refused() {
         })
     };
     assert!((0..4).all(halved) && !halved(4));
-    let steepest = (1i64 << 45) / (ends - begins + 1024);
+    // And of as many spans.
+    let runs = (named.len() - ROWS_WORDS) / each;
+    let spanned = |by: u32| {
+        holds(&|named| {
+            named[5] = by;
+            named.truncate(ROWS_WORDS);
+            named.resize(ROWS_WORDS + runs * run_words(by), 0);
+        })
+    };
+    assert!((0..9).all(spanned) && !spanned(9));
+    let (most, last) = (((1i64 << (36 + pins()[0].spans)) - 1) / (ends - begins), run + each - 1);
     for (at, word) in [
-        (0, -(1 << 19)), (2, -128), (3, 1 << 19), (4, 1), (4, 4), (5, 240), (7, 1 << 19),
+        (0, -(1 << 19)), (2, -128), (3, 1 << 19), (4, 1), (4, 4), (5, 4), (6, 240), (8, 1 << 19),
         (run, ends + 1), (run, -(1 << 28)), (run + 1, begins - 1), (run + 1, 1 << 28),
-        (run + 2, 1 << 29), (run + 3, -(1 << 29)), (run + 4, steepest + 1), (run + 5, -steepest - 1),
+        (run + 2, most + 1), (run + RUN_HEAD, 1 << 29), (last, -(1 << 29)),
     ] {
         assert!(!but(at, word), "{at}: {word}");
     }
     for (at, word) in [
-        (run, ends), (run + 1, begins), (run + 2, (1 << 29) - 1), (run + 3, 1 - (1 << 29)),
-        (run + 4, steepest - 1), (run + 5, 1 - steepest),
+        (run, ends), (run + 1, begins), (run + 2, most), (run + RUN_HEAD, (1 << 29) - 1), (last, 1 - (1 << 29)),
     ] {
         assert!(but(at, word), "{at}: {word}");
     }

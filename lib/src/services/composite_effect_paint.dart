@@ -1549,11 +1549,15 @@ _PaintPart _pinnedPart(ui.Rect paper, List<(double, double)> corners) {
 /// but for its Blending Mode None.
 ///
 /// Its Link takes its Size, or that and its Feather, as many times as large
-/// as what it shows, as the words of its menu say.
+/// as what it shows: linked, they are told on the picture and not on the
+/// paper — a stop's field and the image of it, which is that times the
+/// magnification (Hecht, "Optics", §5.3) —, so what the glass takes in stays
+/// what it was however much larger it shows it.
 ///
 /// ↩️Till 2026-12-26 it said here: 「🔬Its Link takes its Size, or that and its
 /// Feather, as many times as large as what it shows (After Effects 2027, 검증
-/// 2026-12-24).」 It does the same still (card effects-made-our-own-way).
+/// 2026-12-24).」 That is what the law above has it do too, so no picture
+/// changed with it (🗣️유저 12-28, card effects-made-our-own-way-Q1).
 _PaintPart _magnifiedPart(
   ResolvedLayerEffect effect,
   ui.Rect paper,

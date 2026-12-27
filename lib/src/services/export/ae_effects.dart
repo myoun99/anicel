@@ -14,7 +14,6 @@ import '../../models/project_frame_rate.dart';
 import '../../models/timeline_exposure.dart';
 import '../composite_effect_paint.dart' show GaussianBlur;
 import '../effect_operation.dart';
-import '../glow.dart' show Glow;
 import '../guide_geometry.dart' show GuideTransform;
 import '../mask_cut.dart';
 import 'ae_script.dart';
@@ -527,9 +526,6 @@ class _AeKin {
     '0002': _menu('polarConversion'),
   });
 
-
-  /// ⛔Its speed told as none: left to After Effects' own first value it runs
-  /// a turn a second, and here it stands where its phase does.
   AeEffect ripple(ProjectFrameRate rate) => _ae('ADBE Ripple', {
     '0001': _same('rippleRadius'),
     '0002': _point('rippleCenter'),
@@ -653,7 +649,7 @@ class _AeKin {
     '0006': _number(
       (at) => EffectOperation.of(at, 'glowOperation').inGlow.toDouble(),
     ),
-    '0007': _number((at) => Glow.isInTwoColours(at) ? 2 : 1),
+    '0007': _menu('glowColors'),
     '0008': _menu('colorLooping'),
     '0009': _same('colorLoops'),
     '0010': _same('colorPhase'),
@@ -783,17 +779,18 @@ class _AeKin {
   AeChannel _share(String id) => _number((at) => at.parameter(id) / 100);
 
   /// The speed or the phase of what runs on by itself ([EffectKind.running]):
-  /// as its lane has it, for After Effects' clock runs as the app's — but
-  /// over a row read by its blocks, which stands still through each and After
-  /// Effects' does not: there it is at no speed, its phase where each frame
-  /// has it ([ResolvedLayerEffect.onTheClock]).
+  /// as its lane has it where it runs at one speed throughout, which any
+  /// clock runs alike — and where it does not, its speed keyed or its row
+  /// read by its blocks and still through each, at no speed, its phase where
+  /// each frame has it ([ResolvedLayerEffect.onTheClock]).
   AeChannel _run(String id, ProjectFrameRate rate) => _number(
-    (at) => (_standsThroughBlocks ? at.onTheClock(rate) : at).parameter(id),
+    (at) => (_runsEvenly ? at : at.onTheClock(rate)).parameter(id),
   );
 
-  late final bool _standsThroughBlocks = samples.indexed.any(
-    (each) => (each.$2.frame ?? each.$1) != each.$1,
-  );
+  late final bool _runsEvenly = samples.indexed.every((each) {
+    final (frame, at) = each;
+    return (at.ran ?? 0) == at.parameter(effect.kind.running!.speed) * frame;
+  });
 
   AeChannel _color(String id) => _channel((at) => _aeColor(at.color(id)));
 

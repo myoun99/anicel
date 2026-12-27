@@ -3543,8 +3543,8 @@ enum GpuColourLaw {
   /// words, then the 2050 of its table.
   polar,
 
-  /// It laid a row at a time (`blur/rows.wgsl`): 9 words, then six for each
-  /// of the two runs of each row.
+  /// It laid a row at a time (`blur/rows.wgsl`): 10 words, then for each of
+  /// the two runs of each row three, and two for each end of its spans.
   rows,
 
   /// The most or the least of it within so far of each pixel

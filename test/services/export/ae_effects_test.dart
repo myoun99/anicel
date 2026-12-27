@@ -1099,14 +1099,18 @@ void main() {
     );
     expect(still(glow, '0012'), [0.2, 0.4, 0.6, 1]);
     expect(still(glow, '0013'), [0, 0, 0.2, 1]);
-    // Based on the alpha, After Effects has it in A & B Colors alone.
-    List<double> colors(double basedOn) => still(
-      aeOf(effectOf(EffectKind.glow, {'glowBasedOn': basedOn})),
+    List<double> colors(double glowColors) => still(
+      aeOf(
+        effectOf(EffectKind.glow, {
+          'glowBasedOn': 0,
+          'glowColors': glowColors,
+        }),
+      ),
       '0007',
     );
     expect([colors(0), colors(1)], [
-      [2],
       [1],
+      [2],
     ]);
   });
 

@@ -5,7 +5,10 @@
 /// ↩️Till 2026-12-26 it said here: 「🔬Read off After Effects 2027 (관제
 /// 2026-12-22, 32,768 colours through six cases, on the-fx-list-grows-on-its-
 /// laid-floor): 2.2 of 65535 apart at most, an input turned over and a
-/// half-clear colour too.」 The sums are the same still.
+/// half-clear colour too.」 A channel's own sums are the same still — a range
+/// spread and bent by a power is what levels are (Gonzalez and Woods,
+/// "Digital Image Processing" §3.2) —, and the order of a channel's and the
+/// whole's is not ([ChannelTables.levels]).
 ///
 /// 🚨INTEGERS ALONE FROM THE TABLES ON, STEP FOR STEP WITH THE ENGINE'S
 /// `tables.wgsl`: the engine reads them over a picture and this over the
@@ -79,17 +82,18 @@ final class ChannelTables {
   ChannelTables.ofAlpha(this._alpha)
     : _colours = const [_asItIs, _asItIs, _asItIs];
 
-  /// fx Levels, each channel's own, and [all]'s over what red's, green's and
-  /// blue's put: the whole picture's levels are laid on the picture the
-  /// channels' make, so a cast taken out by them stays out however the whole
-  /// is stretched after.
+  /// fx Levels: [all]'s first, and red's, green's and blue's own over what
+  /// that puts. The whole sets where the picture's black and white lie, and a
+  /// channel is trimmed from there: what one is told to come out between is
+  /// what it comes out between, wherever the whole stands, and moving the
+  /// whole's never undoes it.
   ///
-  /// ↩️Till 2026-12-26 it said here: 「🔬Its order, read off After Effects 2027
-  /// (관제 2026-12-23, on levels-shadow-and-choker-join-the-fx-list): greys
-  /// through red's own and the three's together lie 0.01 of 255 from this at
-  /// most, and 27 the other way about.」 The order is the same still, and the
-  /// reason above is what it is kept for since (유저: our own, on published
-  /// formulas — card effects-made-our-own-way). ⚠️No source is told for it.
+  /// ↩️Till 2026-12-28 it was the other way about. Till the 26th it said here:
+  /// 「🔬Its order, read off After Effects 2027 (관제 2026-12-23, on levels-
+  /// shadow-and-choker-join-the-fx-list): greys through red's own and the
+  /// three's together lie 0.01 of 255 from this at most, and 27 the other way
+  /// about.」 No source had it so, nor has one this: it is the app's own, for
+  /// the reason above (🗣️유저 12-28, card effects-made-our-own-way-Q1).
   ChannelTables.levels({
     required ChannelLevels all,
     required ChannelLevels red,
@@ -97,7 +101,7 @@ final class ChannelTables {
     required ChannelLevels blue,
     required ChannelLevels alpha,
   }) : _colours = [
-         for (final own in [red, green, blue]) (value) => all.of(own.of(value)),
+         for (final own in [red, green, blue]) (value) => own.of(all.of(value)),
        ],
        _alpha = alpha.of;
 

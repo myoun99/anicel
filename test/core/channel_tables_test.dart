@@ -60,8 +60,7 @@ void main() {
     expect(over.of(0.25), 0.75);
   });
 
-  test('each channel has its own, and the three together theirs after it',
-      () {
+  test('each channel has its own, after the three together theirs', () {
     const half = ChannelLevels(outputWhite: 0.5);
     const cut = ChannelLevels(inputBlack: 0.5);
     WidePixel white(ChannelTables tables) => tables.through((
@@ -80,19 +79,21 @@ void main() {
       white(tablesOf(alpha: half)),
       (red: 65535, green: 65535, blue: 65535, alpha: 32768),
     );
-    // Red's white made half, then cut under a half: nothing. The other way
-    // about it would be the half.
+    // White cut under a half is white, and red's is made half of it. The
+    // other way about, a half cut there would be nothing.
     expect(
       white(tablesOf(all: cut, red: half)),
-      (red: 0, green: 65535, blue: 65535, alpha: 65535),
+      (red: 32768, green: 65535, blue: 65535, alpha: 65535),
     );
   });
 
-  // Counted by hand, red's own first: what is in as far as it lies from
-  // black to white, to the power of one over gamma, and as far again between
-  // what goes out. 60 of 255 is 0.2255 of the way from 0.1 to 0.7, 0.3704
-  // bent by 1.5, and 0.4593 between 0.2 and 0.9: 30101.
-  test('red\'s levels go before the three\'s together', () {
+  // Counted by hand, the three's together first: what is in as far as it
+  // lies from black to white, to the power of one over gamma, and as far
+  // again between what goes out. 60 of 255 is 0.2255 of the way from 0.1 to
+  // 0.7, 0.3704 bent by 1.5, and 0.4593 between 0.2 and 0.9: 30101; and that
+  // 0.3705 from 0.2 to 0.9, 0.1372 bent by a half, and 0.1961 between red's
+  // own 0.1 and 0.8.
+  test('the three\'s levels go before red\'s own', () {
     final tables = tablesOf(
       all: const ChannelLevels(
         inputBlack: 0.1,
@@ -110,11 +111,11 @@ void main() {
       ),
     );
     for (final (grey, red, green) in const [
-      (0, 13107, 13107),
-      (60, 14053, 30101),
-      (100, 22177, 41499),
-      (178, 45397, 58881),
-      (240, 58981, 58981),
+      (0, 6553, 13107),
+      (60, 12849, 30101),
+      (100, 24126, 41499),
+      (178, 52227, 58881),
+      (240, 52428, 58981),
     ]) {
       final at = grey * 257;
       final made = tables.through((

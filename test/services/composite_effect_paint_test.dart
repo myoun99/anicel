@@ -2114,16 +2114,19 @@ void main() {
 
     test('a lens bends as wide as it sees, of the side it is told', () {
       final law = moved(EffectKind.opticsCompensation, {'fieldOfView': 60}).about;
-      // Half the width over the tangent of half the field: 86.6 pixels off.
-      const off = 86.60254;
+      // A width of 100 for a third of a half turn: 95.5 pixels for a radian,
+      // and a quarter turn off its middle 150.
+      const off = 300 / math.pi;
+      const most = 150;
       expect(law.words[10], 8);
-      expect(law.words[2], closeTo(2048 * 65536 / off, 2));
+      expect(law.words[2], closeTo(2048 * 65536 / most, 2));
       // All of the widest pasteboard, a pixel at its sight's end read from
       // 7.9 times as far.
       expect(law.moves, (-90, -30, 210, 120));
-      expect(law.away, (6.9 * off).ceil() + 1);
+      expect(law.away, closeTo(6.9 * most + 1, 1.01));
       expect(said(law, 0), (1, 0));
-      expect(said(law, 1024).$1, closeTo(1 / math.sqrt(0.75), 1e-6));
+      // Half of a quarter turn, whose tangent is one.
+      expect(said(law, 1024).$1, closeTo(4 / math.pi, 1e-6));
       expect(said(law, 2048).$1, closeTo(7.9, 1e-6));
       for (final (way, wide) in [(1, 50), (2, 111.80340)]) {
         final other = moved(EffectKind.opticsCompensation, {
@@ -2132,7 +2135,7 @@ void main() {
         }).about;
         expect(
           other.words[2],
-          closeTo(2048 * 65536 / (wide / 2 * math.sqrt(3)), 4),
+          closeTo(2048 * 65536 / (wide * 1.5), 4),
           reason: '$way',
         );
       }
@@ -2146,7 +2149,7 @@ void main() {
       expect(again.words[2], closeTo(2048 * 65536 / corner, 2));
       expect(
         said(again, 2048).$1,
-        closeTo(1 / math.sqrt(1 + corner * corner / off / off), 1e-6),
+        closeTo(math.atan(corner / off) / (corner / off), 1e-6),
       );
       // Its centre keyed far away, it bends what the engine still counts.
       final far = moved(

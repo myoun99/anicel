@@ -302,8 +302,8 @@ void main() {
     }
   });
 
-  test('based on the alpha it glows where the picture is, however dark — in '
-      'two colours, whatever Glow Colors says', () async {
+  test('based on the alpha it glows where the picture is, however dark, in '
+      'the colours Glow Colors says', () async {
     const alone = {
       'glowRadius': 0.0,
       'glowOperation': 0.0,
@@ -312,7 +312,10 @@ void main() {
     List<int> dark(int x, int y) => x < 64 ? [20, 10, 30, 255] : [0, 0, 0, 0];
     final byColour = await glowing(dark, alone);
     expect(byColour(20, 20), [0, 0, 0, 0], reason: 'no channel is bright');
-    for (final colors in [0.0, 1.0]) {
+    for (final (colors, shines) in const [
+      (0.0, [20, 10, 30, 255]),
+      (1.0, [204, 77, 51, 255]),
+    ]) {
       final byAlpha = await glowing(dark, {
         ...alone,
         'glowBasedOn': 0,
@@ -320,7 +323,7 @@ void main() {
         'colorLooping': 1,
         'glowColorB': 0xFFCC4D33 + 0.0,
       });
-      isWithin(1, byAlpha(20, 20), [204, 77, 51, 255], 'colors $colors');
+      isWithin(1, byAlpha(20, 20), shines, 'colors $colors');
       expect(byAlpha(100, 20), [0, 0, 0, 0]);
     }
   });

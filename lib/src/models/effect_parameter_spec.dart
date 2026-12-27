@@ -282,7 +282,7 @@ class EffectParameterSpec {
 
   /// Whether the value stands from a key to the next: nothing lies between
   /// two of a menu's words, nor between on and off — nor between two speeds
-  /// After Effects runs by ([EffectKind.running]).
+  /// an effect runs on by ([EffectKind.running]).
   final bool holds;
 
   /// Whether it holds a number, its keys a number's

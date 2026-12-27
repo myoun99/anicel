@@ -26,15 +26,17 @@ import 'dart:typed_data';
 // is preserved.
 // ====================================================
 //
-// (FreeBSD msun's notices: the first is s_sin.c's, s_cos.c's, e_log.c's and
-// e_rem_pio2.c's, the second k_sin.c's and k_cos.c's, the third e_exp.c's
+// (FreeBSD msun's notices: the first is s_sin.c's, s_cos.c's, s_atan.c's,
+// e_log.c's and e_rem_pio2.c's, the second k_sin.c's and k_cos.c's, the third
+// e_exp.c's
 // — the files these are ported from by way of the `libm` crate 0.2.16 the
 // GPU engine calls. assets/licenses/LICENSE-fdlibm.txt carries them to the
 // about screen.)
 
 /// 🗣️gpu-same-formula (유저 2026-11-05 「기기가 달라도 같아야 한다」) ·
-/// native-to-rust-Q14 (2026-11-07): a sine, a cosine, an exponential and a
-/// logarithm the same to the last bit on every device. `dart:math`'s call
+/// native-to-rust-Q14 (2026-11-07): a sine, a cosine, an exponential, a
+/// logarithm and the angle of a tangent the same to the last bit on every
+/// device. `dart:math`'s call
 /// the device's maths library, which IEEE does not require to round right:
 /// glibc's and the Windows CRT's part in a last bit (board
 /// `linux-libm-hands-the-engine-other-last-bits` — the values the app
@@ -172,6 +174,74 @@ double alikeLog(double x) {
   final dk = k.toDouble();
   return s * (hfsq + r) + dk * _ln2Lo - hfsq + f + dk * _ln2Hi;
 }
+
+/// The angle, in radians, whose tangent is [x], the same on every device
+/// ([alikeSin]): msun's s_atan.c — [x] brought under 7/16 by the difference
+/// from the nearest of four angles it has to the last bit, and its odd
+/// polynomial there.
+double alikeAtan(double x) {
+  final far = x.abs();
+  // Two to the sixty-sixth.
+  if (far >= 7.3786976294838206464e19) {
+    return x < 0 ? -_atanHigh[3] : _atanHigh[3];
+  }
+  if (far < 0.4375) {
+    return far < 7.450580596923828e-9 ? x : x - x * _atanSeries(x);
+  }
+  if (x.isNaN) {
+    return x;
+  }
+  final (nearest, off) = switch (far) {
+    < 0.6875 => (0, (2 * far - 1) / (2 + far)),
+    < 1.1875 => (1, (far - 1) / (far + 1)),
+    < 2.4375 => (2, (far - 1.5) / (1 + 1.5 * far)),
+    _ => (3, -1 / far),
+  };
+  final angle =
+      _atanHigh[nearest] - ((off * _atanSeries(off) - _atanLow[nearest]) - off);
+  return x < 0 ? -angle : angle;
+}
+
+/// How much less than [x] its angle is, of [x], under 7/16.
+double _atanSeries(double x) {
+  final z = x * x;
+  final w = z * z;
+  const at = _atanTerms;
+  final odd =
+      z *
+      (at[0] +
+          w * (at[2] + w * (at[4] + w * (at[6] + w * (at[8] + w * at[10])))));
+  final even =
+      w * (at[1] + w * (at[3] + w * (at[5] + w * (at[7] + w * at[9]))));
+  return odd + even;
+}
+
+/// The angles whose tangents are a half, one, one and a half, and past all.
+const List<double> _atanHigh = [
+  4.63647609000806093515e-01,
+  7.85398163397448278999e-01,
+  9.82793723247329054082e-01,
+  1.57079632679489655800e+00,
+];
+const List<double> _atanLow = [
+  2.26987774529616870924e-17,
+  3.06161699786838301793e-17,
+  1.39033110312309984516e-17,
+  6.12323399573676603587e-17,
+];
+const List<double> _atanTerms = [
+  3.33333333333329318027e-01,
+  -1.99999999998764832476e-01,
+  1.42857142725034663711e-01,
+  -1.11111104054623557880e-01,
+  9.09088713343650656196e-02,
+  -7.69187620504482999495e-02,
+  6.66107313738753120669e-02,
+  -5.83357013379057348645e-02,
+  4.97687799461593236017e-02,
+  -3.65315727442169155270e-02,
+  1.62858201153657823623e-02,
+];
 
 /// msun's __kernel_sin: sin of [x] + [y] for |x + y| ≤ π/4, [y] the tail
 /// of a reduced angle — read where [iy] is 1.

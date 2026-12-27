@@ -28,9 +28,9 @@ typedef _Drawn = (
 /// Where the published formulas have each pixel read from, worked out in
 /// doubles apart from the app's code (card effects-made-our-own-way,
 /// 2026-12-26): the swirl of glfx.js, Snell's refraction through a drop, a
-/// damped wave, an orthographic fisheye, polar coordinates, a mirror, a
-/// projective map, a scan-converted polygon and a wall of tiles. The lanes not named are as
-/// they are added.
+/// damped wave, an equidistant fisheye, polar coordinates, a mirror, a
+/// projective map, mean value coordinates and a wall of tiles. The lanes not
+/// named are as they are added.
 ///
 /// ↩️Where After Effects 2027 was read to take them from, till that day.
 const _square = <_Drawn>[
@@ -190,24 +190,24 @@ const _square = <_Drawn>[
     ((20, 30), (20.00, 25.70)),
   ]),
   (EffectKind.opticsCompensation, {'fieldOfView': 60}, {}, [
-    ((90, 60), (87.50, 55.49)),
-    ((30, 128), (18.94, 128.06)),
-    ((200, 220), (213.00, 236.59)),
-    ((60, 100), (56.03, 98.38)),
-    ((180, 90), (182.37, 88.30)),
-    ((222, 128), (231.97, 128.05)),
+    ((90, 60), (88.70, 57.66)),
+    ((30, 128), (24.48, 128.03)),
+    ((200, 220), (206.16, 227.85)),
+    ((60, 100), (57.93, 99.16)),
+    ((180, 90), (181.25, 89.10)),
+    ((222, 128), (227.01, 128.03)),
   ]),
   (
     EffectKind.opticsCompensation,
     {'fieldOfView': 90, 'reverseLensDistortion': 1},
     {'viewCenter': (150, 100)},
     [
-      ((150, 140), (149.98, 138.11)),
-      ((90, 60), (97.54, 65.01)),
-      ((30, 128), (63.28, 120.06)),
-      ((200, 220), (184.84, 183.83)),
-      ((110, 98), (111.76, 98.07)),
-      ((240, 10), (213.67, 36.04)),
+      ((150, 140), (149.99, 139.20)),
+      ((90, 60), (93.42, 62.27)),
+      ((30, 128), (47.10, 123.92)),
+      ((200, 220), (192.07, 201.07)),
+      ((110, 98), (110.75, 98.03)),
+      ((240, 10), (226.33, 23.52)),
     ],
   ),
   (
@@ -319,12 +319,12 @@ const _square = <_Drawn>[
       'pinLowerLeft': (250, 200),
     },
     [
-      ((140, 121), (40.74, 135.08)),
-      ((150, 140), (75.11, 159.65)),
-      ((90, 60), (61.65, 47.92)),
-      ((100, 160), (222.01, 170.81)),
-      ((128, 200), (153.07, 229.35)),
-      ((170, 182), (88.08, 216.12)),
+      ((140, 121), (34.23, 135.34)),
+      ((150, 140), (64.69, 160.07)),
+      ((90, 60), (56.76, 48.12)),
+      ((100, 160), (213.42, 171.15)),
+      ((128, 200), (133.05, 230.15)),
+      ((170, 182), (75.03, 216.64)),
     ],
   ),
   (
@@ -337,12 +337,12 @@ const _square = <_Drawn>[
       'pinLowerLeft': (20, 246),
     },
     [
-      ((90, 60), (155.54, 126.22)),
-      ((30, 128), (50.94, 164.22)),
-      ((60, 100), (154.58, 206.75)),
-      ((20, 30), (11.36, 22.78)),
-      ((64, 107), (166.89, 223.00)),
-      ((45, 136), (99.66, 207.17)),
+      ((90, 60), (176.76, 148.84)),
+      ((30, 128), (43.54, 156.34)),
+      ((60, 100), (136.88, 187.88)),
+      ((20, 30), (16.04, 27.77)),
+      ((64, 107), (155.25, 210.60)),
+      ((45, 136), (91.97, 198.98)),
     ],
   ),
 ];
@@ -393,12 +393,12 @@ const _wide = <_Drawn>[
     {'fieldOfView': 60, 'fovOrientation': 1},
     {},
     [
-      ((140, 121), (120.11, 119.88)),
-      ((150, 140), (135.30, 141.74)),
-      ((200, 220), (191.97, 233.38)),
-      ((110, 98), (59.59, 87.78)),
-      ((180, 90), (173.87, 86.95)),
-      ((100, 160), (32.57, 174.09)),
+      ((140, 121), (130.53, 120.47)),
+      ((150, 140), (142.82, 140.85)),
+      ((200, 220), (196.09, 226.51)),
+      ((110, 98), (89.01, 93.74)),
+      ((180, 90), (176.86, 88.44)),
+      ((100, 160), (73.65, 165.51)),
     ],
   ),
   (
@@ -406,12 +406,12 @@ const _wide = <_Drawn>[
     {'fieldOfView': 60, 'fovOrientation': 2},
     {},
     [
-      ((140, 121), (136.72, 120.82)),
-      ((150, 140), (147.49, 140.30)),
-      ((90, 60), (78.07, 55.13)),
-      ((30, 128), (2.29, 128.06)),
-      ((200, 220), (198.64, 222.27)),
-      ((110, 98), (103.00, 96.58)),
+      ((140, 121), (138.24, 120.90)),
+      ((150, 140), (148.65, 140.16)),
+      ((90, 60), (83.84, 57.49)),
+      ((30, 128), (16.27, 128.03)),
+      ((200, 220), (199.27, 221.22)),
+      ((110, 98), (106.31, 97.25)),
     ],
   ),
   (
@@ -442,24 +442,25 @@ const _wide = <_Drawn>[
   ),
 ];
 
-/// (A frame at 24 a second, what runs on by itself to it.)
-const _run = <(int, _Drawn)>[
-  (6, (EffectKind.ripple, {..._rings, 'rippleSpeed': 1}, {}, [
+/// (Turns a second times frames at 24 of those, what runs on by itself that
+/// far.)
+const _run = <(double, _Drawn)>[
+  (6, (EffectKind.ripple, _rings, {}, [
     ((140, 121), (145.00, 118.40)),
     ((150, 140), (146.41, 138.01)),
     ((110, 98), (111.67, 100.81)),
   ])),
-  (3, (EffectKind.ripple, {..._rings, 'rippleSpeed': 5}, {}, [
+  (15, (EffectKind.ripple, _rings, {}, [
     ((150, 140), (154.54, 142.52)),
     ((180, 90), (181.46, 88.96)),
     ((100, 160), (102.01, 157.62)),
   ])),
-  (3, (EffectKind.waveWarp, {..._waves, 'waveSpeed': 3}, {}, [
+  (9, (EffectKind.waveWarp, _waves, {}, [
     ((140, 121), (140.00, 123.08)),
     ((150, 140), (150.00, 132.57)),
     ((90, 60), (90.00, 52.57)),
   ])),
-  (3, (EffectKind.waveWarp, {..._waves, 'waveSpeed': -2}, {}, [
+  (-6, (EffectKind.waveWarp, _waves, {}, [
     ((140, 121), (140.00, 126.45)),
     ((150, 140), (150.00, 149.99)),
     ((90, 60), (90.00, 69.99)),
@@ -600,7 +601,7 @@ void main() {
     Map<String, (double, double)> points = const {},
     BitmapSurface? over,
     Rect? paper,
-    int? frame,
+    double? ran,
   }) => aRowLaidOnTheEngine(
     composite,
     letters,
@@ -609,7 +610,7 @@ void main() {
       fx(
         kind,
         lanes,
-        frame: frame,
+        ran: ran,
         points: {
           for (final MapEntry(:key, value: (x, y)) in points.entries)
             key: CanvasPoint(x: x, y: y),
@@ -637,17 +638,17 @@ void main() {
     expect(out.sublist(2), [128, 255], reason: 'at $at: $out');
   }
 
-  void movesAs(_Drawn each, {Rect? paper, int? frame}) {
+  void movesAs(_Drawn each, {Rect? paper, double? ran}) {
     final (kind, lanes, points, drawn) = each;
     test('${kind.label} $lanes at $points${paper == null ? '' : ', wide,'}'
-        '${frame == null ? '' : ' at frame $frame'} reads each pixel from '
+        '${ran == null ? '' : ' run $ran on'} reads each pixel from '
         'where its formula has it', () async {
       final out = await laid(
         kind,
         lanes,
         points: points,
         paper: paper,
-        frame: frame,
+        ran: ran,
       );
       for (final (at, from) in drawn) {
         readsFrom(out, at, from);
@@ -660,8 +661,8 @@ void main() {
   for (final each in _wide) {
     movesAs(each, paper: const Rect.fromLTWH(0, 0, 512, 256));
   }
-  for (final (frame, each) in _run) {
-    movesAs(each, frame: frame);
+  for (final (ran, each) in _run) {
+    movesAs(each, ran: ran);
   }
 
   // A centre in the middle of the pixel (128, 128), so what lies 64 pixels
@@ -747,23 +748,33 @@ void main() {
     readsFrom(rings, (128, 128), (135.07, 135.07));
   });
 
-  test('a lens that sees a quarter turn has 30 degrees halfway to its edge, '
-      'and nothing past it', () async {
+  test('a lens that sees a quarter turn across the paper has 22.5 degrees '
+      'halfway to its edge, and one that sees half a turn nothing past it',
+      () async {
     final out = await laid(
       EffectKind.opticsCompensation,
       {'fieldOfView': 90},
       points: {'viewCenter': centre},
     );
-    // 128 pixels off the paper: the tangent of 30 degrees of them.
-    readsFrom(out, (192, 128), (201.9, 128));
-    expect(pixel(out, 20, 20), [0, 0, 0, 0]);
+    // 162.97 pixels a radian: the tangent of an eighth of a half turn of
+    // them.
+    readsFrom(out, (192, 128), (195.51, 128));
+    // And 97 out is read 111 out, on the paper still.
+    expect(pixel(out, 30, 128), isNot([0, 0, 0, 0]));
     final back = await laid(
       EffectKind.opticsCompensation,
       {'fieldOfView': 90, 'reverseLensDistortion': 1},
       points: {'viewCenter': centre},
     );
-    // The sine of what has a tangent of a half: 0.4472 of them.
-    readsFrom(back, (192, 128), (185.24, 128));
+    // The angle whose tangent 64 of them is: 0.3743.
+    readsFrom(back, (192, 128), (188.98, 128));
+    final all = await laid(
+      EffectKind.opticsCompensation,
+      {'fieldOfView': 179.99},
+      points: {'viewCenter': centre},
+    );
+    expect(pixel(all, 20, 20), [0, 0, 0, 0], reason: '153 pixels out');
+    expect(pixel(all, 180, 128), isNot([0, 0, 0, 0]), reason: 'and 52');
   });
 
   test('a picture bent round its middle closes with no seam, and rolled out '

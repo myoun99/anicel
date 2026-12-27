@@ -342,11 +342,13 @@ const _drawn = <ColourDrawn>[
     'bluePedestal': -0.1,
     'blueGain': 1.4,
   }, [
-    ((0, 0, 0), (25.5, 51, 0)),
-    ((2, 2, 2), (36.6, 51.1, 8.4)),
-    ((40, 40, 40), (107.1, 58.2, 126)),
-    ((128, 128, 128), (202.7, 89.1, 245.5)),
-    ((200, 200, 200), (255, 123.1, 255)),
+    // Red's black put at a tenth and its white at one and a fifth, and that
+    // bent: 0.1 to the power of one over 1.5 is 0.2154.
+    ((0, 0, 0), (54.9, 25.6, 0)),
+    ((2, 2, 2), (58.1, 26.2, 0)),
+    ((40, 40, 40), (107.2, 37.8, 93.8)),
+    ((128, 128, 128), (191.8, 69.1, 206.1)),
+    ((200, 200, 200), (248.6, 98.5, 255)),
   ]),
   // So many times at black, by the square of what is left of the way less
   // and less, and none at white: a half by a quarter of three times more.
