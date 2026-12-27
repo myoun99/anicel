@@ -34,7 +34,7 @@ enum ChannelSum {
 
 /// One channel's [sum] with [number], 0…255.
 final class ChannelArithmetic {
-  const ChannelArithmetic(this.sum, this.number, {this.clips = true});
+  const ChannelArithmetic(this.sum, this.number, {required this.clips});
 
   final ChannelSum sum;
   final double number;

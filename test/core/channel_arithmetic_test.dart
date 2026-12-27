@@ -56,6 +56,13 @@ void main() {
     expect(round(ChannelSum.screen, 60, 197), closeTo(210.6471, 1e-4));
   });
 
+  test('a value between two bytes is the byte it is nearest', () {
+    const ten = ChannelArithmetic(ChannelSum.add, 10, clips: true);
+    double of(double value) => ten.of(value / 255) * 255;
+    expect(of(100.4), closeTo(110, 1e-9));
+    expect(of(100.6), closeTo(111, 1e-9));
+  });
+
   test('a number between two bytes is one to every sum but the bits\'', () {
     expect(byte(ChannelSum.add, 10.5, 100), closeTo(110.5, 1e-9));
     expect(byte(ChannelSum.or, 10.4, 0), closeTo(10, 1e-9));
@@ -64,6 +71,8 @@ void main() {
 
   test('what changes none: each sum with the number that leaves a value '
       'itself, and no sum with another', () {
+    bool none(ChannelSum sum, double number) =>
+        ChannelArithmetic(sum, number, clips: true).changesNone;
     const leaves = {
       ChannelSum.and: 255.0,
       ChannelSum.or: 0.0,
@@ -82,11 +91,14 @@ void main() {
       for (final number in [0.0, 120.0, 255.0]) {
         // Nothing is below 0 or above 255, and what is 0 is blocked to it.
         expect(
-          ChannelArithmetic(sum, number).changesNone,
+          none(sum, number),
           number == leaves[sum],
           reason: '$sum with $number',
         );
       }
     }
+    // The first byte alone changes, and the last alone.
+    expect(none(ChannelSum.maximum, 1), isFalse);
+    expect(none(ChannelSum.minimum, 254), isFalse);
   });
 }
