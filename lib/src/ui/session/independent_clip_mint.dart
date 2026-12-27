@@ -11,8 +11,6 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_splice.dart';
-import '../../services/bitmap_surface_geometry.dart'
-    show resizeBitmapSurfaceCanvas;
 import '../../services/brush_frame_store.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../../services/editing/cut_duplicate_helpers.dart'
@@ -408,19 +406,13 @@ void carryBakedPictures({
 }) => carryPictures(
   store: store,
   sources: minted.entries,
-  pictureOf: (minted) => switch (pictureOf(minted.key)) {
-    // 🚨A picture is kept at ITS CUT's canvas size, or its cel opens BLANK
-    // and the first stroke saves the blank over it — the D5 loss the load
-    // heal exists for (`_healStaleCelSizes`). A copy can come from a cut,
-    // or a project (I-7), of another size. It keeps its canvas numbers,
-    // as a pasted layer's transform does (`LayerCopyPayload.transformTrack`
-    // — 「the numbers travel」).
-    final picture? => (
-      surface: resizeBitmapSurfaceCanvas(picture.surface, cut.canvasSize),
-      notAsSaved: picture.notAsSaved,
-    ),
-    null => null,
-  },
+  // 🚨A picture is kept at ITS CUT's canvas size, or its cel opens BLANK
+  // and the first stroke saves the blank over it — the D5 loss the load
+  // heal exists for (`_healStaleCelSizes`). A copy can come from a cut,
+  // or a project (I-7), of another size. It keeps its canvas numbers,
+  // as a pasted layer's transform does (`LayerCopyPayload.transformTrack`
+  // — 「the numbers travel」).
+  pictureOf: (minted) => pictureOf(minted.key)?.laidOn(cut.canvasSize),
   keyOfCopy: (minted) => project.brushFrameKeyForCut(cut, to, minted.value),
   // A cel pasted on its own row, its source not drawn over since, is its
   // source's picture as it stands; one pasted from anywhere else is only

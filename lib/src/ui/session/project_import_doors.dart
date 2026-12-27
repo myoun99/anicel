@@ -633,7 +633,7 @@ class ProjectImportDoors {
         CelPictureReplaceCommand(
           coordinator: coordinator,
           frameKey: cel,
-          picture: picture,
+          picture: (surface: picture, notAsSaved: false),
           cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
           description: 'Import',
         ),

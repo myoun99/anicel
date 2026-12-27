@@ -4662,15 +4662,10 @@ class BrushFrameStore {
     final source = _canonicalize(from);
     final hot = _bakedSurfaces[source];
     if (hot != null) {
-      final copy = resizeBitmapSurfaceCanvas(
-        hot,
-        canvasSize ?? hot.canvasSize,
-      );
-      storeCopiedPicture(to, (
-        surface: copy,
-        notAsSaved: isNotAsSaved(from),
-      ), source: from);
-      return copy.canvasSize;
+      final copy = (surface: hot, notAsSaved: isNotAsSaved(from))
+          .laidOn(canvasSize ?? hot.canvasSize);
+      storeCopiedPicture(to, copy, source: from);
+      return copy.surface.canvasSize;
     }
     final kept = _kept(source);
     if (kept == null) {
@@ -5607,6 +5602,15 @@ class AnicelCelFileRef {
 /// ([BrushFrameStore.isNotAsSaved]): what is told of a picture goes where
 /// the picture goes.
 typedef CopiedPicture = ({BitmapSurface surface, bool notAsSaved});
+
+extension LaidOnItsCanvas on CopiedPicture {
+  /// The picture at [canvas] — a cel's is its cut's canvas large — and told
+  /// of as it was.
+  CopiedPicture laidOn(CanvasSize canvas) => (
+    surface: resizeBitmapSurfaceCanvas(surface, canvas),
+    notAsSaved: notAsSaved,
+  );
+}
 
 /// A picture a move of the pasteboard's wall cut from a cel, as it was, and
 /// the revision that named it ([BrushFrameStore.adoptPasteboardReach]).

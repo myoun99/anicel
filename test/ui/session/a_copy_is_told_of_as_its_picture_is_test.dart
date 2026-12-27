@@ -2,6 +2,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/conte/conte_ink_keys.dart'
     show conteInkRowKey;
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timesheet_ink_keys.dart'
     show timesheetInkPageKey;
 import 'package:anicel/src/services/brush_frame_store.dart';
@@ -11,6 +12,7 @@ import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_session_of_painted_rows.dart' show standUpTheCanvasOn;
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/pill_row_clipboard.dart';
 
@@ -120,6 +122,45 @@ void main() {
 
     expect(celsOf(into).isNotAsSaved(drawnIn(into).single), isTrue);
   });
+
+  // F-593 · F-545: a paste on a row that holds its picture makes no cel, it
+  // replaces the picture of the one that is there.
+  for (final (:drawing, :held) in [
+    (drawing: true, held: false),
+    (drawing: false, held: true),
+  ]) {
+    test('🚨laid as the picture of a cel that is there (the copy told of: '
+        '$drawing, the one it replaces: $held), it is told of as the copy '
+        'was — undone, as the one there was', () {
+      final session = withADrawing(notAsSaved: drawing);
+      final store = celsOf(session);
+      session.copyFrameAtCurrentFrame();
+      session.layerStack.addLayerOfKind(LayerKind.image);
+      final row = session.activeLayer!;
+      final cel = session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        row.id,
+        row.frames.single.id,
+      );
+      store.storeBakedSurface(
+        cel,
+        aCelOfManyColours(session.requireActiveCut.canvasSize, 7),
+      );
+      if (held) {
+        store.tellNotAsSaved(cel);
+      }
+      standUpTheCanvasOn(session, cel);
+
+      session.pasteIndependentFrameAtCurrentFrame();
+
+      expect(session.clipboard.debugPicturesHung, 1, reason: '⛔premise');
+      expect(store.isNotAsSaved(cel), drawing);
+      session.undo();
+      expect(store.isNotAsSaved(cel), held);
+      session.redo();
+      expect(store.isNotAsSaved(cel), drawing);
+    });
+  }
 
   test('🚨a cut\'s handwriting goes by the door every picture does: told of '
       'the same, and its tiles told that a copy has them', () {

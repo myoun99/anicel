@@ -90,6 +90,8 @@ void main() {
   }) => service.save(
     project: project,
     brushFrameStore: store,
+    // A sheet's, as a session's save has: nothing on it.
+    auxCelStores: [BrushFrameStore()],
     filePath: filePath,
     rewriteWhole: rewriteWhole,
     onLeftOut: goingWithout ? leftOut.add : null,
@@ -576,6 +578,15 @@ void main() {
             ..coolToBudget();
           await store.drainCooling();
           expect(store.isCelCold(moved), isTrue, reason: '⛔premise');
+        },
+      ),
+      (
+        'a copy of it being parked as the save takes it',
+        () async {
+          store
+            ..copyCel(torn, moved)
+            ..parkBehind();
+          expect(store.isBeingParked(moved), isTrue, reason: '⛔premise');
         },
       ),
       (

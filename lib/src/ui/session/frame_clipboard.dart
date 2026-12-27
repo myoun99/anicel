@@ -34,8 +34,9 @@ import '../../services/canvas_selection_region.dart';
 import '../../services/canvas_selection_shape.dart';
 import '../../services/cut_piece_lift.dart' show readCutPieceAhead;
 import '../../services/bitmap_surface_geometry.dart'
-    show bitmapSurfaceContentBounds, resizeBitmapSurfaceCanvas;
-import '../../services/brush_frame_store.dart' show CopiedPicture;
+    show bitmapSurfaceContentBounds;
+import '../../services/brush_frame_store.dart'
+    show CopiedPicture, LaidOnItsCanvas;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cel_picture_replace_command.dart';
 import '../../services/editing/cut_duplicate_helpers.dart'
@@ -1088,8 +1089,8 @@ class FrameClipboard implements BringsMedia {
   /// A picture with nothing on it, at [canvas]: what a copy of a blank block
   /// hangs in a synced row's cel (F-545 ④) and what a cut or a delete
   /// leaves in one (H101).
-  BitmapSurface _blankPictureAt(CanvasSize canvas) =>
-      BitmapSurface(canvasSize: canvas);
+  CopiedPicture _blankPictureAt(CanvasSize canvas) =>
+      (surface: BitmapSurface(canvasSize: canvas), notAsSaved: false);
 
   void cutRunAtCurrentFrame() => cutAt(timelinePlace);
 
@@ -2351,12 +2352,11 @@ class FrameClipboard implements BringsMedia {
     for (final MapEntry(key: cel, value: drawing) in taken.entries) {
       final key = _project.brushFrameKeyForCut(cut, landing.target.id, cel);
       final now = coordinator.currentSurfaceOf(key);
-      final picture = resizeBitmapSurfaceCanvas(
-        landing.pictures[drawing]?.surface ?? _blankPictureAt(cut.canvasSize),
-        cut.canvasSize,
-      );
-      if (identical(picture, now) ||
-          !picture.showsSomething && !now.showsSomething) {
+      final picture =
+          (landing.pictures[drawing] ?? _blankPictureAt(cut.canvasSize))
+              .laidOn(cut.canvasSize);
+      if (identical(picture.surface, now) ||
+          !picture.surface.showsSomething && !now.showsSomething) {
         continue;
       }
       _project.historyManager.execute(
