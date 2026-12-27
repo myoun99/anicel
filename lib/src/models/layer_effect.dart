@@ -4731,6 +4731,13 @@ enum EffectKind {
   /// ([EffectParameterSpec.holds]) — and against the way its phase goes, so
   /// a ripple runs out from its middle. A script to After Effects hands both
   /// lanes over as they are.
+  ///
+  /// ↩️Till 2026-12-26 it said here: 「🔬After Effects 2027 (검증/메인PC 12-24,
+  /// on what-moves-the-pixels-joins-the-fx-list): the speed at a moment times
+  /// all the time up to it, from the layer's start — not what the speeds
+  /// before it came to, so past a key the waves leap — and out from a ripple's
+  /// middle, against the way its phase goes. Its keys hold there too」. It goes
+  /// so still, by the reason above alone (card effects-made-our-own-way).
   EffectRunning? get running => switch (this) {
     ripple => (speed: 'rippleSpeed', phase: 'ripplePhase', turn: 360),
     waveWarp => (speed: 'waveSpeed', phase: 'wavePhase', turn: 360),

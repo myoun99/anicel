@@ -13,6 +13,10 @@ const ROUND_PART_BITS: u32 = 10u;
 // the paper the paper's edge stands in for what lies past it, so that a
 // colour that fills it ends in no edge; past it the picture is as it lies.
 // The paper is the law's first four words.
+//
+// ↩️Till 2026-12-26 the edge was held for that 「After Effects' layer ends
+// there, and holds」. It is held still, for the reason above (card
+// effects-made-our-own-way).
 fn round_seen(there: vec2<i32>, at: vec2<i32>) -> vec4<u32> {
   if (on_the_paper(0u, at)) {
     let paper = vec4<i32>(colour_words[0]);

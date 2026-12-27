@@ -3,6 +3,11 @@
 // told (Roberts, "Picture coding using pseudo-random noise", 1962) — fx
 // Noise.
 //
+// ↩️Till 2026-12-26 it was 「After Effects' own (🔬AE 2027, 20 of it over
+// greys and 32,768 colours, 2026-12-23, card levels-shadow-and-choker-join-
+// the-fx-list)」, and the sums are the same still: `ColorNoise` has what
+// changed, and what its source leaves unsaid.
+//
 // ⛔NO GRAIN IS DEFINED HERE — the app makes its words from the effect
 // (`ColorNoise`); this runs them. They are three, which its host reads
 // through

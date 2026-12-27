@@ -3,6 +3,13 @@
 // Duff's "in" (1984), by any number of the row's for its alpha —, and fx
 // Gradient Wipe, whose move up as it goes, as far apart as it is soft.
 //
+// ↩️A draft of the two, never landed, said 「After Effects' own (🔬AE 2027,
+// twenty-one of them, 2026-12-25, card what-another-row-tells-joins-the-fx-
+// list)」. How bright a colour is and the thinnest edge are the app's own since
+// 2026-12-26 (유저: our own, on published formulas — card effects-made-our-
+// own-way); the rest came to the same. ⚠️Of how a wipe's levels move no source
+// is told: all shows at none of the way and nothing at all of it.
+//
 // Its words:
 //   0…3  the paper's left, top, right and bottom, i32s
 //   4    which number (channel.wgsl)

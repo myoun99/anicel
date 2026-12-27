@@ -6,6 +6,11 @@
 // between, premultiplied, the paper's edge held. A pixel a run covers a part
 // of is that much there.
 //
+// ↩️Till 2026-12-26 it said 「🔬AE 2027, 2026-12-25, card what-moves-the-
+// pixels-joins-the-fx-list: under half of 255 where a run is wide」, and
+// 「↩️After Effects does so at a run's left end and leaves its last pixel out
+// at the right: here both ends are alike」. `PictureByRows` has what changed.
+//
 // ⛔NO EFFECT IS DEFINED HERE — the app makes the words and the table from it
 // (`PictureByRows`), and `effects::rows_words` holds them to what the sums
 // here do. The words, i32s all but the fifth:

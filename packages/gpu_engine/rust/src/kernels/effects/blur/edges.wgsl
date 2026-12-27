@@ -5,6 +5,14 @@
 // edge, a colour that does not show has none, and none is more than a pixel
 // holds. The alpha is kept.
 //
+// ↩️Till 2026-12-26 it said 「Premultiplied, so what is clear beside a colour
+// is an edge of it, and never more than a pixel holds: as After Effects' is
+// (검증 2026-12-23, on what-reads-round-a-pixel-joins-the-fx-list), to 0.03
+// of 255」, and the sums are the same still; what they stand on is told anew
+// since (유저: our own, on published formulas — card effects-made-our-own-
+// way). ⚠️The source has the eight and their weights; that they are read
+// premultiplied and held to the alpha is by the reasons above alone.
+//
 // Its words: the paper's left, top, right and bottom; whether the lines are
 // light; how much of it lies over the picture, of 65536.
 //

@@ -2,6 +2,11 @@
 /// channel is answered by that channel alone: fx Levels, and those
 /// `channel_curves.dart` bends a channel by.
 ///
+/// ↩️Till 2026-12-26 it said here: 「🔬Read off After Effects 2027 (관제
+/// 2026-12-22, 32,768 colours through six cases, on the-fx-list-grows-on-its-
+/// laid-floor): 2.2 of 65535 apart at most, an input turned over and a
+/// half-clear colour too.」 The sums are the same still.
+///
 /// 🚨INTEGERS ALONE FROM THE TABLES ON, STEP FOR STEP WITH THE ENGINE'S
 /// `tables.wgsl`: the engine reads them over a picture and this over the
 /// eyedropper's one pixel, from the same [ChannelTables.words], and the two
@@ -78,6 +83,13 @@ final class ChannelTables {
   /// blue's put: the whole picture's levels are laid on the picture the
   /// channels' make, so a cast taken out by them stays out however the whole
   /// is stretched after.
+  ///
+  /// ↩️Till 2026-12-26 it said here: 「🔬Its order, read off After Effects 2027
+  /// (관제 2026-12-23, on levels-shadow-and-choker-join-the-fx-list): greys
+  /// through red's own and the three's together lie 0.01 of 255 from this at
+  /// most, and 27 the other way about.」 The order is the same still, and the
+  /// reason above is what it is kept for since (유저: our own, on published
+  /// formulas — card effects-made-our-own-way). ⚠️No source is told for it.
   ChannelTables.levels({
     required ChannelLevels all,
     required ChannelLevels red,

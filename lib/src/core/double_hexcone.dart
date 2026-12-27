@@ -3,6 +3,9 @@
 /// graphics", 1978): a grey's hue is red's. And how a share of a number is
 /// taken, wherever a colour is worked out.
 ///
+/// ↩️Till 2026-12-26 it said 「as After Effects' colour effects work in it: a
+/// grey's hue is red's」 (card effects-made-our-own-way).
+///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `hexcone.wgsl`: the
 /// engine runs the laws that work by it over a picture, and these over the
 /// eyedropper's one pixel (`color_change.dart`, `hls_change.dart`). Every

@@ -4,6 +4,11 @@
 // a choice by red, green and blue, which is by those. Needs hexcone.wgsl,
 // linear.wgsl and oklab.wgsl.
 //
+// ↩️Till 2026-12-26 the three were 「After Effects' own (card the-fx-list-
+// grows-on-its-laid-floor)」, in HLS, and a choice by chroma by 「AE's I and Q
+// of a colour in sixteenths of a byte, each a whole number of 255ths of its
+// own span」 (card effects-made-our-own-way).
+//
 // ⛔NO CHANGE IS DEFINED HERE — the app makes its words from the effect
 // (`core/color_change.dart`, which runs the same steps over the one pixel
 // the eyedropper reads); this runs them. A change is eighteen words its host

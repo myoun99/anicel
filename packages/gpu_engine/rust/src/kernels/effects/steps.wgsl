@@ -2,6 +2,11 @@
 // it is bright enough and black elsewhere, and fx Posterize, each channel to
 // the step its share of the way falls in. Needs shared/luma.wgsl.
 //
+// ↩️Till 2026-12-26 it was 「After Effects' own (card eleven-colour-effects-
+// join-the-fx-list)」, and 「a channel is told apart in 32768 parts first, as
+// After Effects' own 16 bits do: one that lies where two steps meet falls to
+// the one it falls to there」 (card effects-made-our-own-way).
+//
 // ⛔NO STEP IS DEFINED HERE — the app makes its words from the effect
 // (`core/color_steps.dart`, which runs the same steps over the one pixel the
 // eyedropper reads); this runs them. Two words its host reads through

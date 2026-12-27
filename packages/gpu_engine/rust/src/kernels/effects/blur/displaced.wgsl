@@ -6,6 +6,13 @@
 // pixel moves. ⚠️That reads a clear pixel as black, and moves all where
 // nothing is drawn; here a colour moves a pixel by as much as it is opaque.
 //
+// ↩️A draft of it, never landed, said 「The row is read as it lies over the
+// middle grey. After Effects' own (🔬AE 2027, eighteen of them, 2026-12-25,
+// card what-another-row-tells-joins-the-fx-list), to 0.01 of a pixel」. The
+// numbers are SVG's since 2026-12-26 (유저: our own, on published formulas —
+// card effects-made-our-own-way); ⚠️that a colour moves by as much as it is
+// opaque was first known so, and is where this leaves what SVG says.
+//
 // Its words, i32s all:
 //   0…3  the paper's left, top, right and bottom
 //   4, 5 which number says how far across (channel.wgsl), and how far one

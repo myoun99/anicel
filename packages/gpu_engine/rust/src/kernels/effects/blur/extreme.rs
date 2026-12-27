@@ -1,6 +1,7 @@
 //! fx Minimax — AE's: each pixel the most, or the least, of the square about
 //! it, a channel at a time: the rows' passes first, then the columns'.
 //! Where each pass reads and puts is `ways`'.
+//! What it was held to till 2026-12-26 is told in extreme.wgsl.
 
 #[cfg(test)]
 #[path = "extreme_tests.rs"]

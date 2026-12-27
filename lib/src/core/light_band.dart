@@ -1,7 +1,13 @@
 /// WHAT STAYS OF A PICTURE BY HOW BRIGHT IT IS — fx Luma Key's: a pixel all
 /// there or gone, by whether its light lies from one level up to another.
 ///
-
+/// ↩️Till 2026-12-26 it said here: 「🔬Read off After Effects 2027 (검증
+/// 2026-12-24, on what-moves-the-pixels-joins-the-fx-list): of 32,768 colours
+/// at a level of 100 the darkest kept lay at 100.01 of 255 and the brightest
+/// gone at 100.00, and of 256 greys each of the four key types left what this
+/// does.」 How bright a colour is is Rec. 709's since, and no more 0.3, 0.59
+/// and 0.11 (card effects-made-our-own-way).
+///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH ITS KERNEL (rust/src/kernels/
 /// effects/blur/band.wgsl), from the same words: the eyedropper reads the
 /// pixels the picture shows.

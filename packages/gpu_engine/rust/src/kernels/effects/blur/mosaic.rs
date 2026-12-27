@@ -2,6 +2,9 @@
 //! back. A block is as many pixels as the paper holds of it, whole or
 //! not, so mosaic.wgsl tells both by one length: four passes, the pixels
 //! into blocks across and then down, and back the same ways.
+//!
+//! ↩️Till 2026-12-26 it was 「AE's」: what of it was measured there is told in
+//! mosaic.wgsl.
 
 #[cfg(test)]
 #[path = "mosaic_tests.rs"]

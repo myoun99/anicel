@@ -342,6 +342,11 @@ typedef KeyHandle = ({double influence, double speed});
 /// script", Adobe Community), so a key told nothing leaves for it and comes
 /// of it as it is; what a side meets across its segment bends by it. ↩️A
 /// third, as an Easy Ease's is, till 2026-12-23.
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬16.667% is the influence After Effects
+/// gives a key it was told none for, straight or smooth (27.0, by script,
+/// 2026-12-23)」. The number is the same still. ⚠️What it stands on since is a
+/// post of a user's, and no document.
 const KeyHandle linearKeyHandle = (influence: 1 / 6, speed: 1);
 
 /// The handle [side] puts in its segment. [autoSpeed] is read only for an

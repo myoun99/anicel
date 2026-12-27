@@ -263,6 +263,11 @@ List<double> layerColorMatrix({required int main, required int sub}) {
 
 /// MIXED: red, green and blue each so much of the three and of white, by its
 /// row of [shares].
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬As After Effects' Channel Mixer mixes
+/// them (검증 2026-12-23, 32,768 colours, on what-reads-round-a-pixel-joins-
+/// the-fx-list): within 0.01 of 255.」 The sums are the same still: they are
+/// what the lanes say (card effects-made-our-own-way).
 List<double> mixedChannelsMatrix(List<List<double>> shares) => [
   for (final [red, green, blue, constant] in shares) ...[
     red, green, blue, 0, constant * 255, //
@@ -288,6 +293,11 @@ List<double> invertedChannelsMatrix(Set<int> channels) {
 /// channel holds: Rec. 601's luminance Y, and I and Q, 0.8773 of R − Y and
 /// 0.4921 of B − Y turned 33 degrees (SMPTE 170M; 47 CFR §73.682 has them to
 /// two places).
+///
+/// ↩️Till 2026-12-26 the two chrominances' figures were a hair otherwise,
+/// 「🔬As After Effects' Invert holds them (검증 2026-12-23, 32,768 colours a
+/// part, on eleven-colour-effects-join-the-fx-list): within 0.012 of 255」.
+/// They are the standard's own since (card effects-made-our-own-way).
 enum YiqPart {
   luminance([0.299, 0.587, 0.114], [1, 1, 1], middle: 0.5),
   inPhase(
@@ -325,6 +335,11 @@ List<double> invertedYiqMatrix(YiqPart part) => <double>[
 /// FILL — every channel the one of [color], an ARGB read as opaque, and the
 /// alpha [opacity] of what it was: so much of one colour in the picture's
 /// place (Porter and Duff's `in`, 1984), and none of what was there.
+///
+/// ↩️Till 2026-12-26 it said here: 「After Effects' Fill at an opacity shows
+/// none of what it fills (measured there, 관제 2026-12-22).」 The sums are the
+/// same still; what they stand on is told anew since (card
+/// effects-made-our-own-way).
 List<double> fillMatrix(int color, {required double opacity}) => <double>[
   0, 0, 0, 0, argbRed(color).toDouble(), //
   0, 0, 0, 0, argbGreen(color).toDouble(),

@@ -5,6 +5,13 @@
 // is taken as less, not only what is under it: Donoho's soft threshold
 // (1995), so a slope comes out a slope and no step.
 //
+// ↩️Till 2026-12-26 it was 「After Effects' own (🔬AE 2027, eleven of them,
+// 2026-12-25, card what-reads-round-a-pixel-joins-the-fx-list): to 0.02 of 255
+// where all of the picture is opaque」, blurred twice as wide as its radius by
+// a blur measured there. The blur is the app's own since (유저: our own, on
+// published formulas — card effects-made-our-own-way). The threshold was
+// first known so and is the same still: it is Donoho's form, whole.
+//
 // What the op before put (put.wgsl) is the picture blurred, premultiplied:
 // over its own alpha, so what is clear counts for nothing in it (Knutsson
 // and Westin's normalized convolution, 1993).

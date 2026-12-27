@@ -5,6 +5,20 @@
 /// width, of all there is from black to white, half of it up and half down,
 /// held at the two.
 ///
+/// ↩️Till 2026-12-26 it said here:
+///   「🔬Read off After Effects 2027 (관제 2026-12-23, on
+///   levels-shadow-and-choker-join-the-fx-list): an Amount of 20 throws a
+///   tenth of all there is each way, evenly, and one of 100 a half, held at
+///   black and white.
+///
+///   ↩️Its Clipping is not here: at 16 bits a channel the Noise of its menu
+///   (`ADBE Noise2`) gave the same picture with it on as off, value for value
+///   (2026-12-23). Coming round from the other end with it off is the older
+///   `ADBE Noise`'s, which its menu does not have.」
+/// The sums are the same still; what they stand on is told anew since (유저:
+/// our own, on published formulas — card effects-made-our-own-way). ⚠️Roberts
+/// has noise evenly spread, and says nothing of which width an Amount is.
+///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `noise.wgsl`: the
 /// engine runs it over a picture and this over the eyedropper's one pixel,
 /// from the same [ColorNoise.words], and the two give the same number

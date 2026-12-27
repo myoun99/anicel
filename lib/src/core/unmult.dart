@@ -6,6 +6,14 @@
 /// strongest channel is whole. So laid back over the background it is the
 /// pixel again, where the two levels leave it be.
 ///
+/// ↩️Till 2026-12-26 it said here: 「🔬Read off After Effects 2027 (검증
+/// 2026-12-24, six settings over 32,768 colours and eight alphas, on
+/// the-fx-list-grows-on-its-laid-floor): to 0.02 of 255, on the straight
+/// colour, the pixel's own alpha beside it.」 The sums are the same still;
+/// what they stand on is told anew since (유저: our own, on published
+/// formulas — card effects-made-our-own-way). ⚠️The source has the alpha and
+/// the colour; of the level and the straight way its softness goes, nothing.
+///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `unmult.wgsl`.
 library;
 

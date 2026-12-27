@@ -6,6 +6,14 @@
 /// pixel is the mean of what it covers of the wall — a box filter, as
 /// Heckbert's "Fundamentals of Texture Mapping" (1989) has a picture made
 /// smaller.
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬Read off After Effects 2027 (검증
+/// 2026-12-24, on what-moves-the-pixels-joins-the-fx-list): each of ten walls
+/// where that lays it, a tile as wide as its share of the paper, to no whole
+/// pixel, and a pixel the mean of what it covers of the wall.」 The sums are
+/// the same still; what they stand on is told anew since (유저: our own, on
+/// published formulas — card effects-made-our-own-way). ⚠️The source has the
+/// mean alone; how a phase pushes a row or a column is by the lanes' names.
 library;
 
 import 'dart:math' as math;

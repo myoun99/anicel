@@ -9,6 +9,16 @@
 /// from its one corner of the picture to its other, and the row evenly from
 /// side to side. So two pictures pinned to one side meet along all of it,
 /// however either's other corners lie.
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬Read off After Effects 2027 (검증
+/// 2026-12-24, on what-moves-the-pixels-joins-the-fx-list): a row of canvas
+/// pixels is drawn from one side of the shape to the next, and from the third
+/// to the fourth; each side runs evenly from its one corner of the picture to
+/// its other, and the row evenly from side to side.」 It draws so still — a
+/// pixel told by its middle now, by its corner then —; what it stands on is
+/// told anew since (유저: our own, on published formulas — card
+/// effects-made-our-own-way). ⚠️The source has polygons drawn so, and does not
+/// say that a shape whose sides cross is best drawn so.
 library;
 
 import 'dart:math' as math;

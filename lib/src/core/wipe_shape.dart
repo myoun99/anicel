@@ -8,6 +8,12 @@
 /// displays", 1981). ↩️What each hides was held to what After Effects 2027
 /// left of a picture till 2026-12-26 (card effects-made-our-own-way), and
 /// came to the same but at a slanted edge.
+/// It said here: 「🔬Read off After Effects 2027 (검증 2026-12-23, on
+/// what-moves-the-pixels-joins-the-fx-list): how opaque it left a picture,
+/// pixel by pixel — within 1 of 255 at the rms but at a slanted edge, where
+/// After Effects counts a pixel's corners.」 ⚠️What is a line, a sector, a
+/// stripe and a star is by the lanes' names; that an edge is softened by how
+/// far a pixel's middle lies past it is the source's.
 ///
 /// 🚨[WipeShape.leftAt] RUNS THE SAME STEPS over the one pixel the
 /// eyedropper reads, from the same words.

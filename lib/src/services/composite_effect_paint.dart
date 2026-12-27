@@ -1077,6 +1077,11 @@ _PaintPart _chokePart(ResolvedLayerEffect effect) {
 /// blur: the threshold dynamics of Merriman, Bence and Osher ("Diffusion
 /// generated motion by mean curvature", 1992). A hundred of
 /// its Gray Level Softness cuts nothing, and the blur is what is left.
+///
+/// ↩️A draft of it, never landed, was held to fifteen of After Effects 2027's
+/// (2026-12-26, card warps-edges-and-light-join-the-fx-list), a blur cut
+/// between two levels by its Choke. This is another formula (card
+/// effects-made-our-own-way).
 _PaintPart _matteChokePart(ResolvedLayerEffect effect) {
   final stages = [
     for (final stage in const ['1', '2']) ...[
@@ -1530,6 +1535,10 @@ _PaintPart _pinnedPart(ui.Rect paper, List<(double, double)> corners) {
 ///
 /// Its Link takes its Size, or that and its Feather, as many times as large
 /// as what it shows, as the words of its menu say.
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬Its Link takes its Size, or that and its
+/// Feather, as many times as large as what it shows (After Effects 2027, 검증
+/// 2026-12-24).」 It does the same still (card effects-made-our-own-way).
 _PaintPart _magnifiedPart(
   ResolvedLayerEffect effect,
   ui.Rect paper,
@@ -1838,6 +1847,13 @@ final class GaussianBlur extends WayBlur {
 /// A box 2·radius + 1 pixels long, what a radius runs on past a pixel taken
 /// of the next one out (Gwosdek, Grewenig, Bruhn and Weickert, "Theoretical
 /// foundations of Gaussian convolution by extended box filtering", 2011).
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬As After Effects' lays it (검증
+/// 2026-12-23, on what-reads-round-a-pixel-joins-the-fx-list): a box
+/// 2·radius + 1 pixels long, what a radius runs on past a pixel taken of the
+/// next one out — to 0.02 of 255 once and three times over.」 The sums are the
+/// same still; what they stand on is told anew since (유저: our own, on
+/// published formulas — card effects-made-our-own-way).
 final class BoxBlur extends WayBlur {
   BoxBlur.along(
     double dimensions, {
@@ -2736,6 +2752,12 @@ final class PaperEdgeEffect extends EffectStepLead {
 ///
 /// A whole number of blocks a way, a pixel two of them share mixed of both by
 /// how much of it lies in each.
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬As After Effects' cuts its layer (검증
+/// 2026-12-23, on what-reads-round-a-pixel-joins-the-fx-list) … but at the
+/// paper's outermost pixels, which AE leaves a hundredth clear.」 It cuts and
+/// mixes the same still; a sharp block's one pixel is its middle's since
+/// (mosaic.wgsl).
 final class MosaicEffect extends EffectStepLead {
   const MosaicEffect(this.effect, {required this.paper});
 

@@ -3,6 +3,12 @@
 // not the colour that shows it (bright.wgsl) — and the picture the source
 // (held_read): what the effect was handed.
 //
+// ↩️Till 2026-12-26 it was 「After Effects' own (🔬AE 2027, 2026-12-23, card
+// a-glow-joins-the-fx-list: a hundred and ten glows, half-clear pictures
+// among them)」, its cycle 「After Effects' Triangle A>B>A」, its two colours
+// read there off 「a table of 256 colours, the strongest light its last」 (card
+// effects-made-our-own-way; `glow.dart` has what changed).
+//
 // First the light at its intensity: as much more of it covers, its colour
 // the same — or, in two colours, the colour that stands for how strong it is
 // there, along the cycle from one to the other. Then the picture blended

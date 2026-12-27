@@ -3,6 +3,11 @@
 // what lies past a line, in a sector, in stripes or in a star, a pixel an
 // edge crosses by how far past it its middle lies (`WipeShape` has whose).
 //
+// ↩️Till 2026-12-26 the four were 「After Effects' own (🔬AE 2027, 2026-12-23,
+// card what-moves-the-pixels-joins-the-fx-list): what it hides is what lies
+// past a line, in a sector, in stripes or in a star, a pixel an edge crosses
+// as much as lies past it」 (card effects-made-our-own-way).
+//
 // ⛔NO WIPE IS DEFINED HERE — the app makes the words and the table from the
 // effect (`WipeShape`), and `effects::wipe_words` holds them to what the
 // sums here do. The words, i32s all but the first two:

@@ -22,6 +22,11 @@
 // The levels are counted from the paper's corner, so a part of a picture
 // halves as the whole of it does. Nothing lies past them.
 //
+// ↩️A draft of it, never landed, was held to seventeen of After Effects
+// 2027's (2026-12-25, card what-another-row-tells-joins-the-fx-list), its
+// levels weighed and picked as those were. This is another formula (card
+// effects-made-our-own-way).
+//
 // Needs what told.wgsl does, that, and held.wgsl.
 
 const COMPOUND_LEVELS: u32 = 10u;

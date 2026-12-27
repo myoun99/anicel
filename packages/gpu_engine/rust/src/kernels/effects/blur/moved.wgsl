@@ -4,6 +4,11 @@
 // line, and it is what lies between the four pixels it falls between,
 // premultiplied, and nothing where nothing lies.
 //
+// ↩️Till 2026-12-26 it said 「After Effects' own places to a tenth of a pixel
+// and less at the rms (검증 2026-12-23, on what-moves-the-pixels-joins-the-
+// fx-list)」 (유저: our own since, on published formulas — card effects-made-
+// our-own-way; `MovedAbout` has each one's source).
+//
 // ⛔NO EFFECT IS DEFINED HERE — the app makes the words and the table from it
 // (`MovedAbout`), and `effects::moved_words` holds them to what the sums here
 // do. The words, i32s all but the tenth:

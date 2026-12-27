@@ -27,6 +27,12 @@
 // clear. Past either end it is that end's colour; where the two are one
 // place it is its start's, as a fill's gradient is (I-160-Q5).
 //
+// ↩️Till 2026-12-26 it was 「After Effects' own (🔬AE 2027, straight and round,
+// 2026-12-23, card levels-shadow-and-choker-join-the-fx-list)」, a pixel by its
+// top left corner; 「After Effects' own is its end's there, all of it where
+// round and right of the place where straight (2026-12-23)」 was never
+// followed (card effects-made-our-own-way).
+//
 // ⚠️A fill's gradient (dab/stamp.wgsl's stamp_stop) goes the same two ways
 // — to one of 1024 stops, by the exact root — two, so not yet one function
 // (rule of 3, CLAUDE.md 절대명령 1: the third merges them).

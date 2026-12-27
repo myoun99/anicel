@@ -12,6 +12,10 @@
 /// ↩️Read off After Effects 2027 (2026-12-23) till 2026-12-26 (card
 /// effects-made-our-own-way): mixed as they are stored, whose middle is a
 /// grey darker than any of the four, a pixel by its corner.
+/// 「at blends of 20, 100 and 300: to a value a byte cannot tell. Its Jitter
+/// throws each channel by a number of its own, as many hundredths of a byte's
+/// step up or down.」 ⚠️The blend's square and the Jitter's hundredths are the
+/// same still, and Shepard says nothing of either.
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `four_colours.wgsl`,
 /// from the same words.

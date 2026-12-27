@@ -34,6 +34,12 @@
 //
 // A pixel lies at its middle.
 //
+// ↩️Till 2026-12-26 the three were 「After Effects' own (🔬AE 2027, 2026-12-23,
+// card what-moves-the-pixels-joins-the-fx-list)」, 「a square's and a line's
+// pixel lies at its top left corner, a disc's in its middle」. That a blend
+// changes the picture's colour alone was first known so (🔬2026-12-26, card
+// a-pattern-laid-by-a-blend-stays-within-the-drawing), and is the same still.
+//
 // Needs shared/wide.wgsl, soft.wgsl and blend/blend.wgsl.
 
 const PATTERN_SQUARES: u32 = 0u;

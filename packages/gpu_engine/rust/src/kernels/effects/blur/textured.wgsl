@@ -11,6 +11,11 @@
 // where that is more than none, and white where it is more than white:
 // `towards` is the way the light comes from.
 //
+// ↩️A draft of it, never landed, was held to eleven of After Effects 2027's
+// (2026-12-25, card what-another-row-tells-joins-the-fx-list): each channel
+// by how much more of it the row has a pixel towards the light than a pixel
+// away. This is another formula (card effects-made-our-own-way).
+//
 // Its words:
 //   0…3  the paper's left, top, right and bottom, i32s: its edge stands in for
 //        what lies past it, and nothing off it is lit

@@ -5,6 +5,13 @@
 // for a picture read as a height is lit as its slope faces the light. Both
 // ends lie between pixels, premultiplied. The alpha is kept.
 //
+// ↩️Till 2026-12-26 it said 「both between pixels, premultiplied — as After
+// Effects' are (검증 2026-12-23, on what-reads-round-a-pixel-joins-the-fx-
+// list), to 0.02 of 255」, and the sums are the same still; what they stand
+// on is told anew since (유저: our own, on published formulas — card
+// effects-made-our-own-way). ⚠️The source has a difference tell a slope; that
+// it is taken so many times over, and not halved, it does not say.
+//
 // Its words: the paper's left, top, right and bottom; how far towards the
 // light, across and down, 1024 to the pixel, an i32's bits each; how many
 // times, of 4096; whether it is the pixel's own colour that is lit; how much

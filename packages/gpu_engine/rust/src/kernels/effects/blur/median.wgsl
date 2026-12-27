@@ -4,6 +4,14 @@
 // has not. What is clear has no colour, and counts for none: only for the
 // alpha, where that is made so too.
 //
+// ↩️Till 2026-12-26 it said 「of an even count the upper of the two, as After
+// Effects takes it (🔬2026-12-25, card what-reads-round-a-pixel-joins-the-fx-
+// list) —, what is clear counted as the black it holds」. What is clear counts
+// for none since (유저: our own, on published formulas — card effects-made-
+// our-own-way); the upper of the two was first known so, and is kept because
+// a mean of two flat colours is one the picture has not (관제 2026-12-27).
+// ⚠️Tukey has the middle one, and does not say which of two.
+//
 // The middle is found sixteen values at a time, by counts alone: how many
 // pixels of the square have each of a value's first four bits says which of
 // the sixteen the middle is of, and how far into it; how many have each of

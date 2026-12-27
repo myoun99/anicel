@@ -2,6 +2,10 @@
 // tiles, the paper's own picture in each, and a pixel the mean of what it
 // covers of them, premultiplied.
 //
+// ↩️Till 2026-12-26 it said 「🔬AE 2027, 2026-12-24, card what-moves-the-
+// pixels-joins-the-fx-list: exact on ten walls but at noise」, and the sums
+// are the same still (`TiledWall` has what changed).
+//
 // The wall is told as it lies in the picture's own pixels, unfolded: tile
 // after tile of the paper's, the first — where the tile's middle was put —
 // from 0 on, and a pixel covers so many of them.

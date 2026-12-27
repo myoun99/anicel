@@ -33,6 +33,11 @@ final class ToneCurve {
 /// as much — a photograph's stops —, [offset] more, and bent by [gamma].
 ///
 /// Its light is sRGB's ([srgbLight]), and what is below nothing is nothing.
+///
+/// ↩️Till 2026-12-26 its light was the 2.4th power, 「🔬Read off After Effects
+/// 2027 (검증 2026-12-23, 256 greys or 32,768 colours a case, on eleven-colour-
+/// effects-join-the-fx-list): within 0.03 of 255」. ⚠️That the offset goes on
+/// before the gamma bends is as it was read then, and no source is told for it.
 final class ExposureCurve {
   const ExposureCurve({
     required this.exposure,
@@ -68,6 +73,8 @@ final class ExposureCurve {
 /// ↩️Only the half next to black was lifted, as After Effects 2027 was read
 /// to do (2026-12-23), till 2026-12-26 (유저: our own, on published formulas
 /// — card effects-made-our-own-way).
+/// ⚠️That the gamma bends before the two ends are laid is as it was read
+/// then, and no source is told for it.
 final class PedestalCurve {
   const PedestalCurve({
     required this.gamma,

@@ -76,6 +76,10 @@ final class Glow {
 
   /// The second of the words of Glow Colors — and every glow based on the
   /// alpha, which has no colour of its own to shine in.
+  ///
+  /// ↩️Till 2026-12-26 it said here: 「After Effects, handed one in Original
+  /// Colors, turns the menu to A & B Colors itself.」 It does the same still,
+  /// for the reason above (card effects-made-our-own-way).
   static bool isInTwoColours(ResolvedLayerEffect glow) =>
       isBasedOnAlpha(glow) || glow.parameter('glowColors').round() == 1;
 

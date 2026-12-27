@@ -11,6 +11,11 @@
 // picture the source (held_read): its alpha is kept, and what is clear
 // stays so. Past what was put there is nothing.
 //
+// ↩️A draft of it, never landed, was held to twelve of After Effects 2027's
+// (2026-12-26, card warps-edges-and-light-join-the-fx-list): the mean of
+// seven ways, fifteen degrees between them. This is another formula (card
+// effects-made-our-own-way).
+//
 // ⛔NO SLOPE IS DEFINED HERE — the app makes the words (`PaintedBevel`).
 //
 // Needs shared/tile.wgsl, blend/blend.wgsl, held.wgsl and put.wgsl.

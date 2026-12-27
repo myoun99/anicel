@@ -233,6 +233,12 @@ final class MovedAbout implements PlaceLaw {
   /// where a pinhole shows it by its tangent (Miyamoto, "Fish eye lens",
   /// 1964) — or, [reversed], as that is made straight again. Nothing lies
   /// past what a lens sees.
+  ///
+  /// ↩️Till 2026-12-26 it said here: 「🔬To 0.12 of a pixel at the rms」 of what
+  /// After Effects 2027 bends (2026-12-23), and the sums are the same still but
+  /// for where a pixel lies in itself. ⚠️The source has this fisheye beside
+  /// others — one that goes by the angle itself, for one —, and not why this:
+  /// it was the one that came to what was read.
   factory MovedAbout.lens(
     (double, double) centre, {
     required Rect paper,

@@ -2,6 +2,9 @@
 // graphics", 1978) — a grey's hue red's —, and how a share of a number is
 // taken: what the laws of a colour need before them.
 //
+// ↩️Till 2026-12-26 it said 「as After Effects' colour effects work in it — a
+// grey's hue red's」 (card effects-made-our-own-way).
+//
 // In integers, so every device gives the same number: a channel is 65535 at
 // one, a hue 2^16 a sextant, a lightness the highest channel and the lowest
 // together (131070 at white), a chroma the one less the other, a share 2^16

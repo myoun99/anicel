@@ -4,6 +4,11 @@
 // the paper — but where its across goes round, its last column is beside its
 // first, and its first row all there is at the middle.
 //
+// ↩️Till 2026-12-26 it said 「🔬AE 2027, 2026-12-24, card what-moves-the-
+// pixels-joins-the-fx-list: exact, but where straight up a rounding of its
+// own turns a pixel either way」 (card effects-made-our-own-way; `PolarTurn`
+// has what changed).
+//
 // ⛔NO EFFECT IS DEFINED HERE — the app makes the words and the table from it
 // (`PolarTurn`), and `effects::polar_words` holds them to what the sums here
 // do. The words:

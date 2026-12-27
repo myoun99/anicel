@@ -25,6 +25,12 @@
 // (blend_within) as by themselves: what is clear stays clear, and a line's
 // soft edge grows no thicker.
 //
+// ↩️Till 2026-12-26 it was 「After Effects' own (🔬AE 2027, 2026-12-23, card
+// what-moves-the-pixels-joins-the-fx-list — to a value a byte cannot tell)」:
+// a pixel by its top left corner, and 「a half-clear pixel they are laid over
+// is less so after (🔬2026-12-26, card a-pattern-laid-by-a-blend-stays-within-
+// the-drawing)」. `core/four_colors.dart` has what is the same still.
+//
 // Needs shared/wide.wgsl, effects/drawn.wgsl, linear.wgsl, oklab.wgsl and
 // blend/blend.wgsl.
 

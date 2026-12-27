@@ -4,6 +4,10 @@
 // and Duff's "over") it is the pixel again (Smith and Blinn, "Blue screen
 // matting", 1996, solved for a background of one grey). Needs blend.wgsl.
 //
+// ↩️Till 2026-12-26 it was 「After Effects' Unmult (card the-fx-list-grows-on-
+// its-laid-floor)」, and the sums are the same still: `core/unmult.dart` has
+// what changed, and what its source leaves unsaid.
+//
 // ⛔NO BACKGROUND IS DEFINED HERE — the app makes the words from the effect
 // (`core/unmult.dart`, which runs the same steps over the one pixel the
 // eyedropper reads). They are four, its host reading them through

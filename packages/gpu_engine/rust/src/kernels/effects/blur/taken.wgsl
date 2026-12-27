@@ -5,6 +5,10 @@
 // clear counts for nothing in it: along an edge of the ink it is the ink's,
 // not darker (Knutsson and Westin's normalized convolution, 1993).
 //
+// ↩️Channel Blur was held to what After Effects 2027 blurs (2026-12-24), each
+// radius by a blur measured there, till 2026-12-26 (card effects-made-our-
+// own-way): it goes by the app's own Gaussian since.
+//
 // Past a rectangle nothing is left: the paper, where the blur keeps to it.
 //
 // Needs shared/tile.wgsl, blend/blend.wgsl, held.wgsl and put.wgsl.
