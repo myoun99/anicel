@@ -144,6 +144,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - An export goes on to the end even past a frame that could not be drawn. It used to stop there when the graphics card failed on a single frame. You now choose to draw it again or to go on without it, and the cuts and frames left out are listed at the end.
 - "Queue" and "Presets" in the export window now open when pressed on smaller laptop and tablet screens too. Folded for want of room, they used to stay shut when pressed.
 - When you delete a cut, or duplicate one and undo it, its pictures leave the memory too. Pictures of cuts that were gone used to stay, and memory use grew.
+- When you come back to a cut after making, duplicating or deleting one, you are still on the layer you were working on, also when you come back by undoing. You used to be moved to the top layer.
 - A "Gaussian Blur" exported with the AE script now blurs in After Effects in nearly the same colors as in the app. Where two colors met, they used to mix differently. It arrives in After Effects as "Fast Box Blur".
 - In the import window, press a row's on/off button and drag quickly up or down, and every row you pass now switches, even when the list is long. The list used to scroll, and only the row you pressed first was switched.
 - When the camera is wider than the canvas, an "Image" exported with "Camera view" on now keeps the background you chose around the canvas. That margin used to be covered in half-transparent black.
