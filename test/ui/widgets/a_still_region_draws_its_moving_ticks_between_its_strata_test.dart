@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/ui/present_pacing.dart'
+    show clockStarted, clockStopped;
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
@@ -1325,9 +1327,15 @@ void main() {
       return tester.pump();
     }
 
-    /// The frame to come is one a clock looks in — every frame is, while a
-    /// cut plays.
-    void aClockLooks() =>
+    /// A clock runs from here to the test's end, as while a cut plays.
+    void aClockRuns() {
+      final clock = Object();
+      clockStarted(clock);
+      addTearDown(() => clockStopped(clock));
+    }
+
+    /// The frame to come is asked for to look in, by no clock.
+    void somethingLooks() =>
         binding.askingOnlyToLook(() => binding.scheduleFrameCallback((_) {}));
 
     /// Images thrown away the frame after they are first drawn, until the
@@ -1486,7 +1494,7 @@ void main() {
       );
     });
 
-    testWidgets('🚨while a clock looks, a region is taken in the frame it '
+    testWidgets('🚨while a clock runs, a region is taken in the frame it '
         'changed in — the film frame right after a page turn is drawn from '
         'its image, at any refresh rate', (tester) async {
       final at = ValueNotifier<double>(0);
@@ -1501,7 +1509,16 @@ void main() {
       );
       await letItPay(tester);
 
-      aClockLooks();
+      somethingLooks();
+      await change(tester, ground);
+      expect(
+        await framesUntilDrawn(tester, StillRaster.maxStillFrames),
+        StillRaster.stillFrames + 1,
+        reason: 'a steadied line looks too, and is no clock',
+      );
+      await letItPay(tester);
+
+      aClockRuns();
       await change(tester, ground);
       expect(
         await framesUntilDrawn(tester, StillRaster.maxStillFrames),
@@ -1510,7 +1527,7 @@ void main() {
       );
     });
 
-    testWidgets('🚨while a clock looks, a region changed on every frame is '
+    testWidgets('🚨while a clock runs, a region changed on every frame is '
         'taken once, then waits what its thrown-away image taught it', (
       tester,
     ) async {
@@ -1528,8 +1545,8 @@ void main() {
       final region = _region(tester);
       final taken = region.debugCaptureCount;
 
+      aClockRuns();
       for (var frame = 0; frame < 20; frame += 1) {
-        aClockLooks();
         await change(tester, ground);
       }
       expect(region.debugCaptureCount, taken + 1);

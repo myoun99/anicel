@@ -41,23 +41,24 @@ class _BrushEditOverlay {
   bool get isSeenBeneath => _state._picturesUp?.seenBeneath ?? false;
 
   /// The stroke's next step asked for at the next frame's start
-  /// ([stepPendingOverlayDabs]).
+  /// ([stepPendingOverlayDabs]) — a frame drawn for the step it lays
+  /// ([askOnlyToLook]), and not where the step is held or its dabs went
+  /// with a steadied line's.
   void _stepAtTheNextFrame() {
     if (_state._overlayFlushScheduled) {
       return;
     }
     _state._overlayFlushScheduled = true;
-    SchedulerBinding.instance.scheduleFrameCallback((_) {
-      _state._overlayFlushScheduled = false;
-      if (_state.mounted) {
-        stepPendingOverlayDabs();
-      } else {
-        _state._pendingOverlayDabs.clear();
-      }
-    });
-    // Pointer samples can arrive while no frame is scheduled (nothing else
-    // animating); make sure the flush frame actually happens.
-    SchedulerBinding.instance.ensureVisualUpdate();
+    askOnlyToLook(
+      () => SchedulerBinding.instance.scheduleFrameCallback((_) {
+        _state._overlayFlushScheduled = false;
+        if (_state.mounted) {
+          stepPendingOverlayDabs();
+        } else {
+          _state._pendingOverlayDabs.clear();
+        }
+      }),
+    );
   }
 
   /// The dabs queued since the stroke's last step, laid as its next — or,

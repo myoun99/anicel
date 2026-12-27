@@ -9,7 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../debug/measurement_mode.dart';
 import '../debug/repaint_cause.dart';
 import '../effective_device_pixel_ratio.dart';
-import '../look_only_frames.dart' show aClockLooksInThisFrame;
+import '../present_pacing.dart' show aClockRuns;
 import 'drawn_again_when_the_screen_stands.dart';
 import 'raster_grid_fit.dart';
 import 'static_raster.dart';
@@ -847,7 +847,7 @@ class _StillLayer extends TickSceneLayer {
 
   /// The frames the region stands still before its image is taken.
   ///
-  /// 🚨WHILE A CLOCK LOOKS, THE SHORTEST WAIT IS NONE (유저 2026-10-11:
+  /// 🚨WHILE A CLOCK RUNS, THE SHORTEST WAIT IS NONE (유저 2026-10-11:
   /// 「144hz든 몇이든 확실하게 근본/구조적으로 해결하도록」). A page turn is
   /// drawn the frame after the film frame that carried the playhead out,
   /// and the next film frame can come the refresh after it — at 60Hz a
@@ -860,9 +860,11 @@ class _StillLayer extends TickSceneLayer {
   /// What a wait guards — a region changed again a frame or two later — the
   /// back-off still does: only the shortest wait is taken off, and a region
   /// a run keeps changing waits what its thrown-away image taught it.
+  /// ↩️Read off the frame being one asked for to look in till 2026-12-28:
+  /// a baked word and a steadied line look too, and are no film.
   int get _waitNow =>
       _stillFramesNeeded -
-      (aClockLooksInThisFrame() ? StillRaster.stillFrames : 0);
+      (aClockRuns() ? StillRaster.stillFrames : 0);
 
   /// Whether an image taken now may be first drawn in the frame [_frame]
   /// reads: the region has stood still past its wait by then, and no other

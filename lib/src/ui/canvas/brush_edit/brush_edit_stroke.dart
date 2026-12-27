@@ -427,6 +427,14 @@ class _BrushEditStroke {
   /// at Clip Studio's 0 under the system's own cursor (2026-12-26, 144 Hz,
   /// a cut of 63 rows on a busy machine), and the line 2.0 ± 0.5 ms further
   /// behind the pen for the thread they took.
+  ///
+  /// 🚨★★NOR IS ONE DRAWN WHERE THE LINE STOOD ([askOnlyToLook]): what the
+  /// look moves is drawn in its own frame. 🔬검증/서피스 2026-12-28, filmed
+  /// (card a-pen-down-before-the-canvas-rests-waits-for-the-apps-frame): a
+  /// pen down before its canvas lay beneath the window had a frame drawn at
+  /// every beat till it did, nothing of it changed, and nine strokes of
+  /// sixteen were seen 104-146 ms late, each held at the fourth frame in a
+  /// row; none of 880 was held at a first, a second or a third.
   void _keepSteadying([Duration at = Duration.zero]) {
     if (_steadyingFrameAsked ||
         _steadyingBeats != null ||
@@ -443,14 +451,16 @@ class _BrushEditStroke {
       return;
     }
     _steadyingFrameAsked = true;
-    SchedulerBinding.instance.scheduleFrameCallback((frameAt) {
-      _steadyingFrameAsked = false;
-      if (_takeTheLineOn(frameAt)) {
-        // On screen THIS frame, in the one step the frame lays.
-        _state._overlay.stepPendingOverlayDabs();
-      }
-      _keepSteadying(frameAt);
-    });
+    askOnlyToLook(
+      () => SchedulerBinding.instance.scheduleFrameCallback((frameAt) {
+        _steadyingFrameAsked = false;
+        if (_takeTheLineOn(frameAt)) {
+          // On screen THIS frame, in the one step the frame lays.
+          _state._overlay.stepPendingOverlayDabs();
+        }
+        _keepSteadying(frameAt);
+      }),
+    );
   }
 
   /// How long the screen shows one picture, in the whole milliseconds a

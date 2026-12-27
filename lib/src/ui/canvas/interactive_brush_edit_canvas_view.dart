@@ -24,6 +24,7 @@ import '../debug/input_inspector.dart';
 import '../debug/pen_into_the_line.dart';
 import '../debug/stroke_steps.dart';
 import '../brush/brush_tool_state.dart' show CanvasTool;
+import '../look_only_frames.dart' show askOnlyToLook;
 import '../shortcuts/tool_modifier.dart';
 import '../shortcuts/tool_modifier_held.dart';
 import '../../models/app_input_settings.dart';
