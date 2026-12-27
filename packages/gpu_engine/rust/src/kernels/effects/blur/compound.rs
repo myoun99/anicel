@@ -10,7 +10,7 @@
 mod tests;
 
 use super::told::ROW_TOLD_BY;
-use super::{GROUP, Hands, Pass, Spends, TileRect, checked, compile, submit, uniform};
+use super::{GROUP, Hands, Pass, Spends, TileRect, checked, compile_unzeroed, submit, uniform};
 use crate::device::Engine;
 use crate::kernels::composite::{Lent, TILE, TILE_BYTES};
 use crate::kernels::shared::room;
@@ -114,8 +114,9 @@ pub(super) struct CompoundPass {
 
 impl CompoundPass {
     pub(super) fn new(engine: &Engine) -> Self {
+        // Both write what they read of their workgroup's memory.
         let made = engine.side_by_side(["compound_half", "compound_lay"].map(|entry| {
-            move || compile(engine, &ROW_TOLD_BY, include_str!("compound.wgsl"), entry)
+            move || compile_unzeroed(engine, &ROW_TOLD_BY, include_str!("compound.wgsl"), entry)
         }));
         let [half, lay] = <[_; 2]>::try_from(made).expect("a pipeline an entry");
         Self { half, lay }

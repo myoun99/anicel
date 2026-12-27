@@ -2,11 +2,13 @@
 //! worked out here in f64 over the picture itself.
 
 use std::sync::OnceLock;
+use std::time::Instant;
 
 use super::super::pictures::{Blurred, pattern, tiles};
 use super::super::{Hands, TileRect};
 use super::{COMPOUND_WORDS, CompoundPass, EACH_SIDE, LEVELS, Level, WIDEST, holds, level_of, levels, may_run, reach_of, reads};
 use crate::kernels::effects::tests::rgba;
+use crate::kernels::plugin::Pace;
 use crate::testing::{assert_pinned, first_engine};
 
 const RECT: TileRect = TileRect { x0: -1, y0: 0, columns: 3, rows: 2 };
@@ -203,6 +205,40 @@ fn every_device_lays_the_pinned_compound_blur() {
     let pixels = (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y)));
     let bytes: Vec<u8> = pixels.flat_map(|(x, y)| out.at(x, y).to_le_bytes()).collect();
     assert_pinned("effects/a-compound-blur", &bytes);
+}
+
+/// 🔬What a compound blur costs this device over a canvas of 2340 × 1654, the
+/// quickest of twelve, under a row of noise and one painted, by the widest a
+/// pixel's is — run by hand: `cargo test --release -p gpu_engine --lib --
+/// --ignored --nocapture what_a_compound_blur_costs`.
+#[test]
+#[ignore = "measures the device: run by hand"]
+fn what_a_compound_blur_costs() {
+    let engine = first_engine();
+    Pace::of(engine).expect("the pace");
+    let rect = TileRect { x0: 0, y0: 0, columns: 19, rows: 13 };
+    let noise = |x: i32, y: i32| {
+        let mut h = (y * 4096 + x) as u32;
+        h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d);
+        h = (h ^ (h >> 12)).wrapping_mul(0x297a_2d39);
+        h ^ (h >> 15) | 0xff00_0000
+    };
+    let painted = |x: i32, _: i32| rgba((x / 9 % 256) as u32, (x / 9 % 256) as u32, (x / 9 % 256) as u32, 255);
+    let picture = tiles(engine, rect, drawn);
+    for (name, row) in [("noise", tiles(engine, rect, noise)), ("painted", tiles(engine, rect, painted))] {
+        for blurriness in [6.0, 30.0, 300.0] {
+            let sigma = (blurriness / 3.0 * 65536.0) as u32;
+            let words = [0, 0, 2340, 1654, sigma, 0];
+            let timed = || {
+                let begun = Instant::now();
+                drop(kernel().run(engine, (&picture, rect, [Hands::Tiles; 2]), &words, &row).expect("laid"));
+                engine.wait().expect("done");
+                begun.elapsed().as_secs_f64() * 1e3
+            };
+            let took = (0..12).map(|_| timed()).fold(f64::MAX, f64::min);
+            println!("{name}, {blurriness}: {took:.1} ms");
+        }
+    }
 }
 
 #[test]
