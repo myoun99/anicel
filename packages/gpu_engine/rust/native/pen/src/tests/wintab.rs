@@ -1673,6 +1673,24 @@ fn what_was_sent_while_the_ui_s_own_read_waited_is_heard_before_it() {
     assert_eq!(heard, (1..=200).map(moved).collect::<Vec<Move>>());
 }
 
+// …and what was sent before it says whether there is anything to read for:
+// a mouse that came over the view has its moves read by the first message.
+#[test]
+fn a_mouse_heard_to_come_has_its_moves_read_at_once() {
+    let (_driver, _turn) = driver();
+    nothing_kept();
+    let moved = |n: i32| (n, 0, 1_000 + n as u32);
+    crate::mouse_kept::send(Sent::Came { from: moved(0), at: 0 });
+    let mut kept = None;
+    crate::mouse_kept::hear_all(&mut kept, || {
+        let history = (0..=9).rev().map(moved).collect();
+        Some(Read { history, found: 10, since: None, at: 9_000 })
+    });
+    nothing_kept();
+    let heard: Vec<Move> = kept.expect("kept from where it came").moves.iter().map(|&(at, _)| at).collect();
+    assert_eq!(heard, (1..=9).map(moved).collect::<Vec<Move>>());
+}
+
 // What the mouse did first after a rest is timed since the receiver last saw
 // it at rest: a look that found it still sent nothing.
 #[test]
