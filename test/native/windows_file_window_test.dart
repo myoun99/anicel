@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:anicel/src/native/windows_file_window.dart';
@@ -52,5 +53,35 @@ void main() {
       ]),
       throwsArgumentError,
     );
+  });
+
+  test('🚨windows are down once the last of them is answered, and not '
+      'before', () async {
+    final asked = [Completer<int>(), Completer<int>()];
+    final answers = [
+      for (final one in asked) WindowsFileWindow.standing(() => one.future),
+    ];
+    var down = false;
+    final putDown = WindowsFileWindow.putDown().then((_) => down = true);
+    Future<void> aWhile() =>
+        Future<void>.delayed(const Duration(milliseconds: 60));
+
+    await aWhile();
+    expect(down, isFalse);
+    asked.first.complete(1);
+    await aWhile();
+    expect(down, isFalse, reason: 'the second stands');
+    // One refused is one gone as well.
+    asked.last.completeError(StateError('refused'));
+    await expectLater(answers.last, throwsStateError);
+    await putDown;
+    expect(await answers.first, 1);
+  });
+
+  test('with none standing there is nothing to wait for', () async {
+    var down = false;
+    unawaited(WindowsFileWindow.putDown().then((_) => down = true));
+    await pumpEventQueue(times: 1);
+    expect(down, isTrue);
   });
 }

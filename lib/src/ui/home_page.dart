@@ -34,6 +34,7 @@ import '../native/engine_tile_ledger.dart';
 import '../native/handed_files.dart';
 import '../native/lost_screen.dart';
 import '../native/vm_low_memory.dart';
+import '../native/windows_file_window.dart';
 import '../services/brush_live_stroke_rasterizer.dart';
 import '../services/brush_preset_file_service.dart';
 import '../services/brush_tip_library_service.dart';
@@ -2321,7 +2322,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// a-closing-app-waits-out-the-kernels-it-compiles-ahead). ⛔Not at the
   /// back-button gate ([_confirmSystemExit]): an Android app that leaves
   /// may keep its isolate, and what it waits for would never come.
+  ///
+  /// 🚨And a file window standing over the app is put down before any of it
+  /// ([WindowsFileWindow.putDown]): the gate's own window could not be
+  /// pressed under one, and an exit granted under one never came.
   Future<AppExitResponse> _handleExitRequested() async {
+    await WindowsFileWindow.putDown();
     if (LostScreen.hasGone) {
       _keepTheWorkOfALostScreen();
       return AppExitResponse.cancel;

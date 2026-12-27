@@ -3,6 +3,7 @@
 @DefaultAsset(gpuEngineAsset)
 library;
 
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io' show Platform;
 
@@ -12,6 +13,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../core/on_a_worker.dart';
 import 'gpu_engine_asset.dart';
+import 'windows_boxes.dart';
 
 final class _Ask extends Struct {
   @Int32()
@@ -71,6 +73,32 @@ enum _Kind { file, folder, place }
 /// nothing of the app is pressed or typed in while it is on its way or up,
 /// and everything else of it goes on.
 final class WindowsFileWindow extends FileSelectorPlatform {
+  /// The file windows on their way or up, each till it is answered and the
+  /// app is let go of.
+  static final Set<Future<void>> _standing = {};
+
+  /// Every file window put down as its own 취소 puts it down — done once each
+  /// has been answered and the app is pressed and typed into again.
+  ///
+  /// 🚨WHAT AN APP ASKED TO CLOSE DOES FIRST (12-27, 검증/서피스: WM_CLOSE
+  /// while a file window stood froze the app, and it had to be killed): the
+  /// VM an exit shuts down waits for its every worker, and the one here
+  /// waits for a person — whose window no longer has an app under it. And
+  /// the app's own question before it goes, 「저장할까요」, is asked in a
+  /// window that is held till then.
+  ///
+  /// ⚠️One still being built has no window to put down yet: it is put down
+  /// as it comes up.
+  static Future<void> putDown() async {
+    while (_standing.isNotEmpty) {
+      cancelBoxesOfOtherThreads();
+      await Future.any([
+        Future.wait(_standing),
+        Future<void>.delayed(const Duration(milliseconds: 20)),
+      ]);
+    }
+  }
+
   /// Answers every file window from here on, on Windows.
   static void install() {
     if (Platform.isWindows) {
@@ -151,6 +179,27 @@ final class WindowsFileWindow extends FileSelectorPlatform {
     FileDialogOptions options, {
     bool many = false,
     List<XTypeGroup>? groups,
+  }) => standing(() => _asked(kind, options, many: many, groups: groups));
+
+  /// [window], from its being asked for to its being let go of, as one
+  /// [putDown] puts down.
+  @visibleForTesting
+  static Future<T> standing<T>(Future<T> Function() window) async {
+    final gone = Completer<void>();
+    _standing.add(gone.future);
+    try {
+      return await window();
+    } finally {
+      _standing.remove(gone.future);
+      gone.complete();
+    }
+  }
+
+  static Future<_Picked> _asked(
+    _Kind kind,
+    FileDialogOptions options, {
+    required bool many,
+    required List<XTypeGroup>? groups,
   }) async {
     final filters = filterWords(groups ?? const []);
     final window = using((arena) {
