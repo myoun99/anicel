@@ -219,6 +219,12 @@ class CanvasEdgePills {
   /// How far in from the floor's edges a thing stands to be [apart] from
   /// them all, [placed] being where it stands that far in — asked again of
   /// where it stepped to, for stepping past one may bring it onto another.
+  ///
+  /// And no further in than that takes: what it stepped in from an edge is
+  /// given back where the steps it took after leave no need of it — each
+  /// edge asked once, so it ends. ↩️A right panel that came down past the
+  /// corner's one button still stood aside from it (F-750: 「막는게 없으면
+  /// 공간 다 쓰게」).
   EdgeInsets clearOf(
     Rect Function(EdgeInsets clear) placed, {
     double apart = _margin,
@@ -229,8 +235,25 @@ class CanvasEdgePills {
         clear = _deeper(clear, pill._clearOf(placed(clear), apart));
       }
     }
+    for (final edge in CanvasEdge.values) {
+      final less = _without(edge, clear);
+      if (less != clear &&
+          standing.every(
+            (pill) => pill._clearOf(placed(less), apart) == EdgeInsets.zero,
+          )) {
+        clear = less;
+      }
+    }
     return clear;
   }
+
+  static EdgeInsets _without(CanvasEdge edge, EdgeInsets clear) =>
+      switch (edge) {
+        CanvasEdge.left => clear.copyWith(left: 0),
+        CanvasEdge.right => clear.copyWith(right: 0),
+        CanvasEdge.top => clear.copyWith(top: 0),
+        CanvasEdge.bottom => clear.copyWith(bottom: 0),
+      };
 
   /// Where a thing [height] tall stands that would stand [own] in from the
   /// floor's sides and up from its bottom: there, and further in where it

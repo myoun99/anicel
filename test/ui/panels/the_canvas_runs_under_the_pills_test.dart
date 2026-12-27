@@ -314,6 +314,40 @@ void main() {
     expectApart(pillsOf(tester), floatsOf(tester));
   });
 
+  testWidgets('🎯a right panel brought down past the corner\'s one button by '
+      'the projects\' tabs has the window\'s side', (tester) async {
+    await pumpApp(tester);
+    // Every other button of the right strip onto the left one's first.
+    for (var slot = 1; slot <= EditorWorkspace.railSlots; slot += 1) {
+      final id = EditorWorkspace.railGroupId(right: true, slot: slot);
+      final button = railGroupButton(id);
+      if (id == EditorWorkspace.rightGroupId || button.evaluate().isEmpty) {
+        continue;
+      }
+      await tester.timedDragFrom(
+        tester.getCenter(button),
+        tester.getCenter(railGroupButton(EditorWorkspace.leftGroupId)) -
+            tester.getCenter(button),
+        const Duration(milliseconds: 200),
+      );
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(railGroupButton(EditorWorkspace.rightGroupId));
+    await tester.pumpAndSettle();
+    Rect panel() => tester.getRect(
+      key('rail-group-body-${EditorWorkspace.rightGroupId}'),
+    );
+    final button = pillsOf(tester)['strip:${EditorWorkspace.rightGroupId}']!;
+    expect(button.height, StripPill.thickness, reason: '⛔premise');
+    expect(panel().top, apart, reason: '⛔premise: beside the button');
+    expect(panel().right, window.width - taken - apart);
+
+    await openProjects(tester, 6);
+    expect(panel().top, taken + apart);
+    expect(panel().right, window.width - apart);
+    expectApart(pillsOf(tester), floatsOf(tester));
+  });
+
   testWidgets('a right panel under the region on top has the window\'s side, '
       'lower than the last of its strip\'s pills', (tester) async {
     await pumpApp(tester);
