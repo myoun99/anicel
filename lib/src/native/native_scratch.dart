@@ -15,7 +15,13 @@ import 'package:ffi/ffi.dart';
 ///
 /// ⚠️[allocate] is written per field because `calloc<T>()` needs the size
 /// at compile time — a generic allocation is not something FFI can do.
-class NativeScratch<T extends NativeType> {
+///
+/// 🚨IT GOES WITH ITS ISOLATE. 「One for the isolate」 is what a field of
+/// these is, and a worker is an isolate that ends with its job: what it had
+/// grown stayed behind it, held by nobody — up to a megabyte for each
+/// carried medium a worker read, a sound's room for each one conformed
+/// (저장 2026-12-27).
+class NativeScratch<T extends NativeType> implements Finalizable {
   NativeScratch(this.allocate, {this.bytesPerElement = 1}) {
     _all.add(this);
   }
@@ -28,9 +34,13 @@ class NativeScratch<T extends NativeType> {
   /// census reads it short.
   final int bytesPerElement;
 
-  /// Every scratch there is. They live as long as the engine that owns
-  /// them, which is the process, so keeping them here costs nothing.
+  /// Every scratch this isolate has. They live as long as it does, so
+  /// keeping them here costs nothing.
   static final List<NativeScratch<NativeType>> _all = [];
+
+  static final NativeFinalizer _leftBehind = NativeFinalizer(
+    calloc.nativeFree,
+  );
 
   /// Bytes every scratch holds right now, for the memory census.
   ///
@@ -67,9 +77,14 @@ class NativeScratch<T extends NativeType> {
       return _pointer;
     }
     release();
-    _pointer = allocate(count);
-    _length = count;
+    _take(allocate(count), count);
     return _pointer;
+  }
+
+  void _take(Pointer<T> pointer, int count) {
+    _pointer = pointer;
+    _length = count;
+    _leftBehind.attach(this, pointer.cast(), detach: this);
   }
 
   /// The buffer as it stands — `nullptr` before the first [ensure].
@@ -97,13 +112,13 @@ class NativeScratch<T extends NativeType> {
       copy(_pointer, grown, keep);
     }
     release();
-    _pointer = grown;
-    _length = count;
+    _take(grown, count);
     return _pointer;
   }
 
   void release() {
     if (_pointer != nullptr) {
+      _leftBehind.detach(this);
       calloc.free(_pointer);
       _pointer = nullptr;
       _length = 0;

@@ -2,6 +2,8 @@
 library;
 
 import 'dart:ffi';
+import 'dart:io' show ProcessInfo;
+import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,6 +129,29 @@ void main() {
     );
     expect(same, held);
     expect(scratch.length, 16);
+  });
+
+  test('🚨what a worker grew goes with the worker', () async {
+    const each = 16 << 20;
+    const workers = 48;
+    int inUse() => ProcessInfo.currentRss;
+    Future<void> oneGrows() => Isolate.run(() {
+      final scratch = NativeScratch<Uint8>((n) => calloc<Uint8>(n));
+      // Grown by a copy too: the block left behind there was freed here.
+      scratch
+        ..ensure(1024)
+        ..grow(each, keep: 0, copy: (_, _, _) {});
+      expect(scratch.length, each);
+    });
+    await oneGrows();
+    final before = inUse();
+
+    for (var worker = 0; worker < workers; worker += 1) {
+      await oneGrows();
+    }
+
+    // 768 MB, had each left its own.
+    expect(inUse() - before, lessThan(each * workers ~/ 4));
   });
 
   test('🚨every scratch is on the books in BYTES — wider elements say so '
