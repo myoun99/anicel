@@ -35,6 +35,7 @@
 //! again on a device whose reads of the plan cost more — by this test.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::device::gpu_engine_timed;
 use crate::kernels::blend::mode::NORMAL;
@@ -43,7 +44,8 @@ use crate::kernels::composite::tests::{Rig, rig, surface_on, with_map};
 use crate::kernels::composite::{Budget, Compiled, Composite, Outline, Plan, Step, TILE, TileAt, TileSet, WHOLE};
 use crate::kernels::fold::cost::{KINDS, timed};
 use crate::kernels::fold::tests::tile_of;
-use crate::kernels::shared::{ResampleMap, ResampleMode, words_buffer};
+use crate::kernels::shared::{ResampleMap, ResampleMode, ResampleModes, words_buffer};
+use crate::testing::a_device_of_its_own;
 
 /// The screen's sides: the Galaxy Tab's of the photographs (its panel and
 /// the room to pan, rounded up a step — the app's `EngineScreenTexture`).
@@ -246,4 +248,80 @@ fn what_pages_a_plan_reads_none_of_cost() {
     }
     // SAFETY: as above.
     unsafe { gpu_engine_timed(engine, false) };
+}
+
+/// 🔬What a pass takes to make, and its first run after it (card the-
+/// composite-takes-longer-than-thirty-seconds-on-linuxs-software-gpu) — by
+/// name, in release, on the machine asked about:
+///
+/// `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_a_pass_takes_to_make_and_to_run_first`
+///
+/// The executor as the app opens it, which makes the passes that take any
+/// plan, then one painted row over its paper through a tent by one of those
+/// and by its own, binding each step of pages: the wall's clock over the
+/// making, and over the first show and the two after it. ⚠️A driver that
+/// keeps what it made answers for a pass it knows, and a software GPU makes
+/// most of one as it first runs.
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_pass_takes_to_make_and_to_run_first() {
+    const SIDE: u32 = 768;
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    let info = engine.adapter.get_info();
+    let ms = |since: Instant| since.elapsed().as_secs_f64() * 1000.0;
+    let begun = Instant::now();
+    let composite = Composite::showing(engine, Some(wgpu::TextureFormat::Rgba8Unorm)).expect("the executor");
+    println!("pass cost: {} ({:?}): the executor made in {:.0} ms", info.name, info.backend, ms(begun));
+    let surface = surface_on(engine, (SIDE, SIDE), wgpu::TextureFormat::Rgba8Unorm);
+    let paper = Step::Solid { colour: PAPER, rect: [0, 0, SIDE as i32, SIDE as i32] };
+    let painted = KINDS.iter().find(|kind| kind.name == "painted").expect("the painted kind");
+    let (pages, set) = row_over((5, 5), |at| Some(tile_of(at, |block| painted.count(at, block))));
+    let sets = [set];
+    let inverse = [1.0 / ZOOM, 0.0, 0.0, 0.0, 1.0 / ZOOM, 0.0, 0.0, 0.0, 1.0];
+    let map = ResampleMap::new(inverse, 1.0, ResampleMode::Blend, SIDE, SIDE).expect("a camera lands");
+    let steps = [paper, with_map(0, map, WHOLE, NORMAL)];
+    let plan = Plan {
+        pages: &pages,
+        sets: &sets,
+        keys: &[],
+        matrices: &[],
+        chains: &[],
+        steps: &steps,
+        mask: None,
+        stamps: None,
+        variant: 0,
+    };
+    let shown = |by: Compiled| {
+        let begun = Instant::now();
+        let budget = Budget { by: Some(by), ..composite.widest() };
+        composite.show(engine, &plan, &surface, [0, 0, SIDE, SIDE], budget).expect("show");
+        engine.wait().expect("the GPU done");
+        ms(begun)
+    };
+    let widest = composite.pages.per_pass();
+    let full = Compiled::full(Some("rgba8unorm"), widest);
+    let own = Compiled {
+        modes: ResampleModes::default().once_moved(&map),
+        levels: 1,
+        masked: false,
+        normal: true,
+        outlined: false,
+        matted: false,
+        ..full
+    };
+    println!("pass cost: any plan's: first show {:8.1} ms · then {:.1} · {:.1}", shown(full), shown(full), shown(full));
+    for pages in [1, 2, 4, 8, 16].into_iter().filter(|&pages| pages <= widest) {
+        let by = Compiled { pages, ..own };
+        let begun = Instant::now();
+        if composite.passes.asked(by).1 {
+            composite.apart.begin(engine);
+        }
+        composite.settle();
+        let made = ms(begun);
+        let [first, second, third] = [shown(by), shown(by), shown(by)];
+        println!(
+            "pass cost: its own of {pages:>2} pages: made in {made:8.1} ms, first show {first:8.1} · then {second:.1} · {third:.1}"
+        );
+    }
 }
