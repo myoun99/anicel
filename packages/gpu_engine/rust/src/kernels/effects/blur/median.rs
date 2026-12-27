@@ -2,7 +2,7 @@
 //! (median.wgsl has the law).
 //!
 //! Found two ways, to the same bits: of a square no farther than
-//! [`NEAREST`] in one pass that reads all of it a few times over
+//! [`NEAREST`] in one pass that counts a line of it at once
 //! (median_near.wgsl), and of a larger one by counts, which cost as much
 //! however large it is (median.wgsl). What the second keeps between its
 //! passes is held for a block of the picture's tiles at a time, a channel at
@@ -22,17 +22,21 @@ use crate::kernels::shared::room;
 /// How far a square reaches at most, AE's own: the window down a column is
 /// then the 511 its nine bits hold (median.wgsl).
 pub(crate) const FARTHEST: u32 = 255;
-/// The farthest a square of the one pass reaches, and as far as its
-/// workgroup's memory holds (median_near.wgsl's NEAR_HELD).
+/// The sides a workgroup of the one pass may have, the larger first: what
+/// its squares read is no wider than a word has bits (median_near.wgsl's
+/// NEAR_LINE), so a square reaches as far as is left of that either way.
+const NEAR_SIDES: [u32; 2] = [16, 8];
+/// The most pixels a line of what a workgroup reads is.
+const NEAR_LINE: u32 = 32;
+/// The farthest a square of the one pass reaches, by the smaller of them.
 ///
 /// 🔬2048 pixels square on the Surface Pro 11, beside other work (캔버스
-/// 베이스 2026-12-25, `what_a_median_costs`): in the one pass 8.5, 118 and
-/// 300 ms at 1, 5 and 8 pixels of noise, 8.6, 114 and 235 of flat fields
-/// and lines; by counts 840, 900 and 640, and 330, 410 and 340. At 11 the
-/// counts were the quicker of the fields, at 14 of both.
-const NEAREST: u32 = 8;
-/// The side of its workgroup.
-const NEAR_SIDE: u32 = 16;
+/// 베이스 2026-12-27, `what_a_median_costs`), the quickest of some thirty: in
+/// the one pass 9, 21, 35 and 51 ms at 1, 4, 8 and 12 pixels of flat fields
+/// and lines, 9, 21, 37 and 79 of noise; by counts 92 and 155 at 12.
+/// ↩️Pixel by pixel it took 10, 58 and 196 at 1, 4 and 8, and went no
+/// farther.
+const NEAREST: u32 = (NEAR_LINE - NEAR_SIDES[1]) / 2;
 /// The bytes of a tile's columns' windows, sixteen words a pixel at the most
 /// (median_sums.wgsl).
 const COLUMNS_BYTES: u64 = TILE_TEXELS * 64;
@@ -133,8 +137,8 @@ impl Median {
     /// and the window whole where it begins and at the paper's two edges.
     ///
     /// 🔬A pixel of one of them took the Surface some 2,500 at most, and of
-    /// the one pass ([`NEAREST`]) 2,500, 34,500 and 88,000 at 1, 5 and 8 —
-    /// of the times [`NEAREST`] has.
+    /// the one pass 2,500, 6,000, 10,300 and 15,000 at 1, 4, 8 and 12 — of
+    /// the times [`NEAREST`] has.
     fn spends(&self) -> Spends {
         let reads = 2 * TILE + 3 * (2 * self.reach + 1);
         Spends { threads: TILE, charges: 3000 * u64::from(TILE) + 40 * u64::from(reads) }
@@ -143,7 +147,8 @@ impl Median {
 
 /// The median's passes, compiled once.
 pub(crate) struct Medians {
-    near: wgpu::ComputePipeline,
+    /// The one pass, by a workgroup of each of [`NEAR_SIDES`].
+    near: [wgpu::ComputePipeline; 2],
     lay: wgpu::ComputePipeline,
     put: wgpu::ComputePipeline,
     counts: Summed,
@@ -192,23 +197,25 @@ impl Medians {
         // The one pass writes what it reads of its workgroup's memory.
         type Compile = fn(&Engine, &[&str], &str, &str) -> wgpu::ComputePipeline;
         let (counts, sums) = (include_str!("median_counts.wgsl"), include_str!("median_sums.wgsl"));
-        let kernels: [(Compile, &str, &str); 7] = [
-            (compile_unzeroed, "", "near_run"),
-            (compile, counts, "median_lay"),
-            (compile, counts, "median_put"),
-            (compile, counts, "median_down"),
-            (compile, counts, "median_across"),
-            (compile, sums, "median_down"),
-            (compile, sums, "median_across"),
+        let (near, far) = (include_str!("median_near.wgsl"), include_str!("median.wgsl"));
+        let sides = NEAR_SIDES.map(|side| format!("const NEAR_SIDE: i32 = {side};"));
+        let kernels: [(Compile, &str, &str, &str); 8] = [
+            (compile_unzeroed, &sides[0], near, "near_run"),
+            (compile_unzeroed, &sides[1], near, "near_run"),
+            (compile, counts, far, "median_lay"),
+            (compile, counts, far, "median_put"),
+            (compile, counts, far, "median_down"),
+            (compile, counts, far, "median_across"),
+            (compile, sums, far, "median_down"),
+            (compile, sums, far, "median_across"),
         ];
-        let made = engine.side_by_side(kernels.map(|(compile, kept, entry)| {
-            let own = if kept.is_empty() { include_str!("median_near.wgsl") } else { include_str!("median.wgsl") };
-            move || compile(engine, &[include_str!("median_span.wgsl"), kept], own, entry)
+        let made = engine.side_by_side(kernels.map(|(compile, before, own, entry)| {
+            move || compile(engine, &[include_str!("median_span.wgsl"), before], own, entry)
         }));
-        let [near, lay, put, down, across, sums_down, sums_across] =
-            <[_; 7]>::try_from(made).expect("a pipeline an entry");
+        let [near, nearer, lay, put, down, across, sums_down, sums_across] =
+            <[_; 8]>::try_from(made).expect("a pipeline an entry");
         let (counts, sums) = (Summed { down, across }, Summed { down: sums_down, across: sums_across });
-        Self { near, lay, put, counts, sums }
+        Self { near: [near, nearer], lay, put, counts, sums }
     }
 
     /// `tiles` — what is handed in over `rect`, as `hands[0]` says — as
@@ -235,15 +242,16 @@ impl Medians {
         median: &Median,
     ) -> Option<Lent> {
         let [left, top, right, bottom] = median.paper.map(|edge| edge as u32);
-        let whole = 2 * median.reach + 1;
+        let of = usize::from(NEAR_SIDES[0] + 2 * median.reach > NEAR_LINE);
+        let side = NEAR_SIDES[of];
         let dispatch = Dispatch {
             from: hands[0].held(rect),
             to: hands[1].held(rect),
             words: vec![left, top, right, bottom, median.reach, u32::from(median.with_alpha), 0, 0],
-            groups: (rect.columns * TILE as u32 / NEAR_SIDE, rect.rows * TILE as u32 / NEAR_SIDE),
-            spends: Spends { threads: NEAR_SIDE * NEAR_SIDE, charges: 1000 + 360 * u64::from(whole * whole) },
+            groups: (rect.columns * TILE as u32 / side, rect.rows * TILE as u32 / side),
+            spends: Spends { threads: side * side, charges: 1800 + 1200 * u64::from(median.reach) },
         };
-        run(engine, &self.near, (tiles, rect, hands), (0, room(engine)), &[dispatch], (&[], None))
+        run(engine, &self.near[of], (tiles, rect, hands), (0, room(engine)), &[dispatch], (&[], None))
     }
 
     /// `run` by counts, in blocks whose windows a binding of `room` bytes

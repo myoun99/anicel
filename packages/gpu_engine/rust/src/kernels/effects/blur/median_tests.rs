@@ -97,7 +97,7 @@ const PAPER: [i32; 4] = [-70, 20, 230, 200];
 /// pixel on it: of squares smaller than a tile and larger.
 #[test]
 fn a_channel_is_the_middle_of_its_square() {
-    for (reach, every) in [(1, 5), (2, 11), (NEAREST, 23), (20, 23), (140, 61), (FARTHEST, 97)] {
+    for (reach, every) in [(1, 5), (2, 11), (8, 23), (9, 23), (NEAREST, 23), (20, 23), (140, 61), (FARTHEST, 97)] {
         for with_alpha in [false, true] {
             let median = Median { paper: PAPER, reach, with_alpha };
             let put = middled(LEDGER_TILES, &median, pattern);
@@ -231,16 +231,18 @@ fn a_reach_past_what_a_window_counts_is_refused() {
 fn a_plane_goes_through_unrounded() {
     let engine = first_engine();
     let side = TILE as i32;
-    let through = |value: fn(i32, i32) -> u32| -> Vec<u32> {
+    let by = |reach: u32, with_alpha: bool, value: fn(i32, i32) -> u32| -> Vec<u32> {
         let words: Vec<u32> = (0..side)
             .flat_map(|y| (0..side).map(move |x| (x, y)))
             .flat_map(|(x, y)| match value(x, y) {
                 0 => [0, 0],
+                // Red alone, as opaque as it says 16 bits up.
+                faint if faint >> 16 != 0 => [faint & 0xffff, faint >> 16 << 16],
                 red => [red | 0x1234 << 16, 0xfffe | 0xffff << 16],
             })
             .collect();
         let plane = words_buffer(engine, "median plane", &words, wgpu::BufferUsages::STORAGE);
-        let median = Median { paper: [0, 0, side, side], reach: 1, with_alpha: false };
+        let median = Median { paper: [0, 0, side, side], reach, with_alpha };
         let over = (&plane, ONE_TILE, [Hands::Plane; 2]);
         let ways = [kernel().run_in(engine, over, &median, room(engine)), kernel().run(engine, over, &median)];
         let [counted, near] = ways.map(|put: Option<Lent>| -> Vec<u32> {
@@ -250,9 +252,10 @@ fn a_plane_goes_through_unrounded() {
                 .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
                 .collect()
         });
-        assert!(counted == near, "the two ways differ");
+        assert!(counted == near, "the two ways differ at {reach}");
         counted
     };
+    let through = |value| by(1, false, value);
     let at = |words: &[u32], x: i32, y: i32| words[(y * side + x) as usize * 2..][..2].to_vec();
     let one = through(|_, _| 0xabcd);
     for (x, y) in [(0, 0), (64, 64), (127, 127)] {
@@ -267,6 +270,22 @@ fn a_plane_goes_through_unrounded() {
     // A brightest one beside clear ones: a clear one has no part in it.
     let alone = through(|x, _| if x == 0 { 0xff14 } else { 0 });
     assert_eq!(at(&alone, 0, 9)[0] & 0xffff, 0xff14);
+    // Nine bytes between them all, of any end, and one in five clear.
+    fn scattered(x: i32, y: i32) -> u32 {
+        let mixed = ((x * 977 + y * 5381) as u32).wrapping_mul(0x9e37_79b1) >> 8;
+        if mixed % 5 == 0 { 0 } else { 0x7a00 + (mixed >> 4) % 0x900 }
+    }
+    // As faint as a clear one is by a byte, which counts for its alpha alone.
+    let faint = |x: i32, y: i32| match scattered(x, y) {
+        0 => 0,
+        red => (0x21 + red % 0xc0) << 16 | 0x20,
+    };
+    for reach in [3, 8, NEAREST] {
+        for with_alpha in [false, true] {
+            by(reach, with_alpha, scattered);
+            by(reach, with_alpha, faint);
+        }
+    }
 }
 
 /// An opaque picture handed in a plane is what its tiles are: the two ways a
@@ -319,7 +338,7 @@ fn what_a_median_costs() {
         if (x + y) % 97 < 3 { rgba(20, 20, 30, 255) } else { shade }
     };
     for (name, source) in [("noise", tiles(engine, rect, noise)), ("flat", tiles(engine, rect, flat))] {
-        for reach in [1, 4, 6, NEAREST, 10, 14, 20, 40, 100, FARTHEST] {
+        for reach in [1, 2, 4, 6, 8, 9, 10, NEAREST, 14, 20, 40, 100, FARTHEST] {
             let median = Median { paper: rect.pixels(), reach, with_alpha: false };
             let over = (&source, rect, [Hands::Tiles; 2]);
             let took = |run: &dyn Fn() -> Option<Lent>| {
