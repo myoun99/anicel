@@ -798,6 +798,21 @@ void main() {
       await other.free();
     });
 
+    testWidgets('🚨left, asks the app for its frames once somebody waits for '
+        'the place, and tells them', (tester) async {
+      final screen = aScreen();
+      drawnBy(screen);
+      drawnBy(screen, beneath: _placeAt(0, 0));
+      await screen.free();
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+
+      var told = 0;
+      BeneathTheWindow.onceFree(() => told += 1);
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      await tester.pumpAndSettle();
+      expect(told, 1);
+    });
+
     testWidgets('of another engine is looked through anew: the screen beneath '
         'is another', (tester) async {
       expect(opened, 1);
@@ -925,6 +940,11 @@ void main() {
     Widget onFloor(StagePlane? floor, Widget canvas) =>
         floor == null ? canvas : StageFloor(backdrop: floor, child: canvas);
 
+    /// How far the canvas and all round it are moved, nothing of them built
+    /// or painted for it.
+    final slid = ValueNotifier(Offset.zero);
+    setUp(() => slid.value = Offset.zero);
+
     /// The canvas's own picture carrying its overlays, a pen down on it,
     /// seen through [home] with its corner [at] the window's — and
     /// [lookedThrough] by now, or still to be: the clock of what is drawn
@@ -1009,26 +1029,31 @@ void main() {
         StagePlane? floor = (color: _floor, none: false),
         bool carried = false,
       }) => tester.pumpWidget(
-        Padding(
-          padding: EdgeInsets.only(left: at.dx, top: at.dy),
-          child: onAScreen(
-            screen,
-            size: const Size(side * 1.0, side * 1.0),
-            under: _floor,
-            view: PictureUpViewScope(
-              view: view,
-              together: together,
-              child: onFloor(
-                floor,
-                standingOn(
-                  run,
-                  key: const ValueKey<String>('frame'),
-                  picture: picture,
-                  nodes: nodes,
-                  viewport: viewport,
-                  live: lifts ? liveBesideALift : live,
-                  carriesTheOverlays: true,
-                  stood: (canvas: shownOn, stand: stand, carried: carried),
+        ValueListenableBuilder(
+          valueListenable: slid,
+          builder: (_, by, canvas) =>
+              Transform.translate(offset: by, child: canvas),
+          child: Padding(
+            padding: EdgeInsets.only(left: at.dx, top: at.dy),
+            child: onAScreen(
+              screen,
+              size: const Size(side * 1.0, side * 1.0),
+              under: _floor,
+              view: PictureUpViewScope(
+                view: view,
+                together: together,
+                child: onFloor(
+                  floor,
+                  standingOn(
+                    run,
+                    key: const ValueKey<String>('frame'),
+                    picture: picture,
+                    nodes: nodes,
+                    viewport: viewport,
+                    live: lifts ? liveBesideALift : live,
+                    carriesTheOverlays: true,
+                    stood: (canvas: shownOn, stand: stand, carried: carried),
+                  ),
                 ),
               ),
             ),
@@ -1222,6 +1247,7 @@ void main() {
         hold();
         await seenThrough(CanvasViewport(zoom: 2));
         await tester.pump();
+        await tester.binding.delayed(const Duration(milliseconds: 21));
         expect(tester.binding.hasScheduledFrame, isFalse);
         expect(seen, isEmpty);
 
@@ -1231,22 +1257,95 @@ void main() {
         expect(together.seenBeneath, isTrue);
       });
 
-      testWidgets('🚨not while it is moved in the window, no paint of its own '
-          'asked — and once it stands, where it stands', (tester) async {
-        final (clock: _, :together, stroke: _, float: _, :seenThrough) =
-            await aCanvas(tester, home: CanvasViewport());
-        expect(together.seenBeneath, isTrue, reason: '⛔premise');
+      for (final (said, moves) in [
+        (
+          'it and all round it moved, painted for it',
+          (int step) => (at: Offset(step * 1.0, 0), pan: 0.0, by: Offset.zero),
+        ),
+        (
+          'it and all round it moved, not painted',
+          (int step) => (at: Offset.zero, pan: 0.0, by: Offset(step * 1.0, 0)),
+        ),
+        (
+          'its view panned, the frame up serving it',
+          (int step) => (at: Offset.zero, pan: step * 1.0, by: Offset.zero),
+        ),
+      ]) {
+        testWidgets('🚨not while it is moved in the window ($said) — and once '
+            'it stands, where it stands', (tester) async {
+          final (clock: _, :together, stroke: _, float: _, :seenThrough) =
+              await aCanvas(tester, home: CanvasViewport());
+          expect(together.seenBeneath, isTrue, reason: '⛔premise');
+          const every = Duration(microseconds: 1000000 ~/ 60);
+          Future<void> move(int step) async {
+            final (:at, :pan, :by) = moves(step);
+            slid.value = by;
+            if (by == Offset.zero) {
+              await seenThrough(CanvasViewport(panX: pan), at: at);
+            }
+          }
+
+          for (var step = 1; step <= 12; step += 1) {
+            await move(step);
+            await tester.pump(every);
+            await tester.pump(every);
+            expect(seen, isEmpty, reason: 'it moved on, after step $step');
+          }
+          await atRest(tester);
+          expect(seen, hasLength(1));
+          expect(together.seenBeneath, isTrue);
+
+          // And once alone, from where it is seen there.
+          await move(13);
+          await atRest(tester);
+          expect(seen, hasLength(2));
+          expect(together.seenBeneath, isTrue);
+        });
+      }
+
+      testWidgets('🚨its rest is its own: one begun before is over, though the '
+          'app was asked for that one\'s frame', (tester) async {
         const every = Duration(microseconds: 1000000 ~/ 60);
-        final view = CanvasViewport();
-        for (var step = 1; step <= 12; step += 1) {
-          await seenThrough(view, at: Offset(step * 1.0, 0));
+        final (clock: _, together: _, stroke: _, float: _, :seenThrough) =
+            await aCanvas(tester, home: CanvasViewport());
+        await seenThrough(CanvasViewport(zoom: 2));
+        await tester.pump();
+        await tester.binding.delayed(const Duration(milliseconds: 21));
+        expect(tester.binding.hasScheduledFrame, isTrue, reason: '⛔premise');
+
+        await seenThrough(CanvasViewport(zoom: 3));
+        for (var n = 1; n < 7; n += 1) {
           await tester.pump(every);
-          await tester.pump(every);
-          expect(seen, isEmpty, reason: 'it moved on, after step $step');
         }
-        await atRest(tester);
-        expect(seen, hasLength(1));
-        expect(together.seenBeneath, isTrue);
+        expect(seen, isEmpty);
+        expect(await framesTillBeneath(tester, every), 1);
+      });
+
+      testWidgets('🚨and the app is asked for no frame of a rest that is over: '
+          'the canvas moved on, or gone', (tester) async {
+        final (clock: _, together: _, stroke: _, float: _, :seenThrough) =
+            await aCanvas(tester, home: CanvasViewport());
+        Future<bool> asksForAFrame() async {
+          await tester.binding.delayed(const Duration(milliseconds: 21));
+          return tester.binding.hasScheduledFrame;
+        }
+
+        await seenThrough(CanvasViewport(zoom: 2));
+        await tester.pump();
+        expect(await asksForAFrame(), isTrue, reason: '⛔premise');
+        await tester.pump();
+        await seenThrough(CanvasViewport(zoom: 3), carried: true);
+        await tester.pump();
+        expect(await asksForAFrame(), isFalse);
+
+        await seenThrough(CanvasViewport(zoom: 2));
+        await tester.pump();
+        await tester.pumpWidget(const SizedBox());
+        // Those its screen is let go of in, no time gone by.
+        for (var n = 0; n < 8 && tester.binding.hasScheduledFrame; n += 1) {
+          await tester.pump();
+        }
+        expect(await asksForAFrame(), isFalse);
       });
 
       testWidgets('🚨not while the playhead is carried along, however long it '
