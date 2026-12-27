@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/media_asset.dart' show normalizedMediaPath;
 import 'package:anicel/src/models/project_frame_rate.dart';
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/services/audio/audio_conform_pipeline.dart';
 import 'package:anicel/src/services/audio/audio_conform_runner.dart'
     show runConformHere;
@@ -341,7 +342,17 @@ void main() {
         return File(path).readAsBytesSync();
       }
 
+      final reads = <int>{};
+      AppFile.debugWaitsHere = (_) => reads.add(WorkerFileReads.inFlight);
+      addTearDown(() => AppFile.debugWaitsHere = null);
       final still = await handed('still');
+      AppFile.debugWaitsHere = null;
+      expect(
+        reads,
+        {1},
+        reason: 'a read of the project file, to a save that puts another in '
+            'its place',
+      );
       session.mediaPool.removeMediaAsset(first);
       if (whole) {
         tearTheTail(file);
