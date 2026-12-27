@@ -3527,7 +3527,7 @@ enum GpuColourLaw {
   pattern,
 
   /// Four colours of four places across the picture
-  /// (`four_colours.wgsl`): 12 words, then the 514 of OKLab's table and
+  /// (`four_colours.wgsl`): 13 words, then the 514 of OKLab's table and
   /// where each of the four lies there, three apiece.
   four,
 

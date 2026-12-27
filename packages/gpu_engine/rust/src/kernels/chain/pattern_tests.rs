@@ -204,24 +204,28 @@ fn modes() -> [(u32, Mode); 5] {
     ]
 }
 
-/// By any blend but Normal a pattern changes the picture's colour and none of
-/// how clear it is, a half-clear pixel's as a whole one's: where the picture
-/// is clear there is nothing of it.
+/// By any blend a pattern lies over the picture as the W3C's Compositing and
+/// Blending has one lie over another: blended with what there is of it, and
+/// itself as far as there is nothing.
 #[test]
-fn by_a_blend_a_pattern_lies_within_the_picture() {
+fn by_a_blend_a_pattern_lies_over_the_picture_as_a_row_does() {
     let disc = Laid { colour: 0x0033_4dcc, share: 39321, ..Laid::disc([70.0, 128.0], 75.0) };
     for (blend, of) in modes() {
         for ((x, y), out) in through(by_quarters, Laid { blend, ..disc }.op()) {
-            let was = by_quarters(x, y);
-            assert_eq!(out >> 24, was >> 24, "{blend} at ({x}, {y}): {out:08x}");
-            if was == 0 {
+            let there = f64::from(by_quarters(x, y) >> 24) / 255.0;
+            let taken = disc.taken(x, y) * 0.6;
+            let all = taken + there * (1.0 - taken);
+            let alpha = f64::from(out >> 24);
+            assert!((alpha - 255.0 * all).abs() < 1.01, "{blend} at ({x}, {y}): {out:08x}");
+            // Of a pixel nearly clear a byte tells no colour.
+            if all < 0.2 {
                 continue;
             }
-            let taken = disc.taken(x, y) * 0.6;
             for (made, (colour, was)) in channels(out).into_iter().zip([(204.0, 201.0), (77.0, 60.0), (51.0, 40.0)]) {
-                let told = was * (1.0 - taken) + 255.0 * taken * of(colour / 255.0, was / 255.0);
+                let both = 255.0 * of(colour / 255.0, was / 255.0);
+                let told = (taken * (1.0 - there) * colour + (1.0 - taken) * there * was + taken * there * both) / all;
                 // A byte of a quarter clear one is four of its colour.
-                assert!((made - told).abs() < 2.51, "{blend} at ({x}, {y}): {made} for {told}");
+                assert!((made - told).abs() < 3.01, "{blend} at ({x}, {y}): {made} for {told}");
             }
         }
     }
@@ -322,10 +326,12 @@ pub(super) fn bytes_of([light, red, yellow]: [f64; 3]) -> [f64; 3] {
     .map(|light| 255.0 * if light <= 0.003_130_8 { 12.92 * light } else { 1.055 * light.powf(1.0 / 2.4) - 0.055 })
 }
 
-fn four(blend: f64, wide: u32, laid: u32, by: u32) -> [u32; FOUR_NAMED] {
+/// Four colours whose Gaussians are `spread` pixels wide, thrown so far.
+fn four(spread: f64, thrown: [u32; 2], laid: u32, by: u32) -> [u32; FOUR_NAMED] {
     let parts = |pixels: f64| (pixels * 16.0).round() as i32 as u32;
     let mut words: Vec<u32> = PLACES.concat().into_iter().map(parts).collect();
-    words.extend([parts(blend), wide, laid, by]);
+    let goes = 2f64.powi(48) / (512.0 * std::f64::consts::LN_2 * spread * spread);
+    words.extend([goes.round() as u32, thrown[0], thrown[1], laid, by]);
     words.extend(oklab_table());
     words.extend(COLOURS.map(lab_of).concat().into_iter().map(|at| (at * f64::from(1 << 18)).round() as i32 as u32));
     words.try_into().expect("its words")
@@ -336,11 +342,13 @@ fn coloured(words: [u32; FOUR_NAMED]) -> Op<'static> {
 }
 
 /// What the four make of a pixel, by the head's own words.
-fn shown(blend: f64, x: i32, y: i32) -> [f64; 3] {
-    let goes = PLACES.map(|[across, down]| {
+fn shown(spread: f64, x: i32, y: i32) -> [f64; 3] {
+    let far = PLACES.map(|[across, down]| {
         let (right, under) = (f64::from(x) + 0.5 - across, f64::from(y) + 0.5 - down);
-        1.0 / (right * right + under * under + blend * blend)
+        right * right + under * under
     });
+    let nearest = far.into_iter().fold(f64::MAX, f64::min);
+    let goes = far.map(|far| ((nearest - far) / (2.0 * spread * spread)).exp());
     let all: f64 = goes.iter().sum();
     let labs = COLOURS.map(lab_of);
     bytes_of([0, 1, 2].map(|at| goes.iter().zip(labs).map(|(go, lab)| go * lab[at]).sum::<f64>() / all))
@@ -359,19 +367,34 @@ fn lines(_: i32, y: i32) -> u32 {
 /// it was, by themselves or over it; what is clear stays clear.
 #[test]
 fn four_colours_go_in_by_how_near_they_lie() {
-    for blend in [5.0, 100.0, 9000.0] {
+    for spread in [15.0, 100.0, 9000.0] {
         for by in [ALONE, mode::NORMAL] {
-            for ((x, y), out) in through(lines, coloured(four(blend, 0, 65535, by))) {
+            for ((x, y), out) in through(lines, coloured(four(spread, [0; 2], 65535, by))) {
                 if y & 1 == 1 {
                     assert_eq!(out, 0, "({x}, {y})");
                     continue;
                 }
                 assert_eq!(out >> 24, 128, "({x}, {y})");
-                for (made, told) in channels(out).into_iter().zip(shown(blend, x, y)) {
-                    assert!((made - told).abs() < 1.51, "{blend} at ({x}, {y}): {made} for {told}");
+                for (made, told) in channels(out).into_iter().zip(shown(spread, x, y)) {
+                    assert!((made - told).abs() < 1.51, "{spread} at ({x}, {y}): {made} for {told}");
                 }
             }
         }
+    }
+}
+
+/// One whose place lies so much farther that the sums hold no such number
+/// goes in by nothing: at a place's own pixel, of no blend, 4096 pixels and a
+/// sixteenth from the others'.
+#[test]
+fn a_colour_too_far_to_count_goes_in_by_nothing() {
+    let mut words = four(1.0, [0; 2], 65535, ALONE);
+    let far = 8 + 65537;
+    words[..8].copy_from_slice(&[8, 8, far, 8, 8, far, far, far]);
+    words[8] = u32::MAX;
+    let out = through(lines, coloured(words)).into_iter().find(|&(at, _)| at == (0, 0)).expect("a pixel").1;
+    for (made, told) in channels(out).into_iter().zip(COLOURS[0]) {
+        assert!((made - f64::from(told)).abs() < 1.01, "{out:08x}");
     }
 }
 
@@ -379,20 +402,20 @@ fn four_colours_go_in_by_how_near_they_lie() {
 /// themselves, half as opaque.
 #[test]
 fn as_much_of_four_colours_is_laid_as_is_told() {
-    for ((x, y), out) in through(grey, coloured(four(100.0, 0, 32768, mode::NORMAL))) {
+    for ((x, y), out) in through(grey, coloured(four(100.0, [0; 2], 32768, mode::NORMAL))) {
         assert_eq!(out >> 24, 255);
         for (made, told) in channels(out).into_iter().zip(shown(100.0, x, y)) {
             let told = f64::midpoint(100.0, told);
             assert!((made - told).abs() < 1.01, "({x}, {y}): {made} for {told}");
         }
     }
-    for ((x, y), out) in through(grey, coloured(four(100.0, 0, 32768, ALONE))) {
+    for ((x, y), out) in through(grey, coloured(four(100.0, [0; 2], 32768, ALONE))) {
         assert_eq!(out >> 24, 128, "({x}, {y})");
     }
     // Over a half-clear pixel as much of it as over a whole one, and it is as
     // clear after as before.
     for (blend, of) in modes().into_iter().chain([(mode::NORMAL, (|s, _| s) as Mode)]) {
-        for ((x, y), out) in through(by_quarters, coloured(four(100.0, 0, 39321, blend))) {
+        for ((x, y), out) in through(by_quarters, coloured(four(100.0, [0; 2], 39321, blend))) {
             assert_eq!(out >> 24, by_quarters(x, y) >> 24, "{blend} at ({x}, {y}): {out:08x}");
             if out == 0 {
                 continue;
@@ -414,7 +437,7 @@ fn a_jitter_throws_each_channel_by_itself() {
     let mut apart = [0; 3];
     let mut before = std::collections::HashMap::new();
     let mut beside = [0; 2];
-    for ((x, y), out) in through(grey, coloured(four(100.0, wide, 65535, ALONE))) {
+    for ((x, y), out) in through(grey, coloured(four(100.0, [0, wide], 65535, ALONE))) {
         let off: Vec<f64> = channels(out).into_iter().zip(shown(100.0, x, y)).map(|(made, told)| made - told).collect();
         for (channel, off) in off.iter().enumerate() {
             assert!(off.abs() < 11.01, "({x}, {y}): {off}");
@@ -436,23 +459,42 @@ fn a_jitter_throws_each_channel_by_itself() {
     assert!(apart.iter().chain(&beside).all(|&many| many > 10_000), "{apart:?} {beside:?}");
 }
 
+/// Its two throws are two numbers, so the two together are thrown farther
+/// the less often: a quarter of them past half as far as both go.
+#[test]
+fn two_throws_of_a_channel_are_two_numbers() {
+    let wide = 10 * 257;
+    let (mut far, mut all) = (0, 0);
+    for ((x, y), out) in through(grey, coloured(four(100.0, [wide; 2], 65535, ALONE))) {
+        for (made, told) in channels(out).into_iter().zip(shown(100.0, x, y)) {
+            // One held at black or white is thrown no farther.
+            if (12.0..243.0).contains(&told) {
+                assert!((made - told).abs() < 11.01, "({x}, {y}): {made} for {told}");
+                far += u32::from((made - told).abs() > 5.0);
+                all += 1;
+            }
+        }
+    }
+    let share = f64::from(far) / f64::from(all);
+    assert!(all > 50_000 && (0.2..0.3).contains(&share), "{share} of {all}");
+}
+
 #[test]
 fn four_colours_past_what_the_sums_hold_are_refused() {
-    let whole = four(100.0, 0, 65535, ALONE);
+    let whole = four(100.0, [0; 2], 65535, ALONE);
     assert!(four_words(whole).is_some());
     for (at, past) in [
         (0, 1 << 20),
         (7, (-(1 << 20)) as u32),
-        (8, 0),
-        (8, 1 << 20),
         (9, 65536),
         (10, 65536),
-        (11, 0),
-        (11, 33),
-        (12 + 256, (1 << 24) + 1),
-        (12 + 257 + 5, 0),
-        (12 + 514, (1 << 18) + 1),
-        (12 + 525, (-(1 << 18) - 1) as u32),
+        (11, 65536),
+        (12, 0),
+        (12, 33),
+        (13 + 256, (1 << 24) + 1),
+        (13 + 257 + 5, 0),
+        (13 + 514, (1 << 18) + 1),
+        (13 + 525, (-(1 << 18) - 1) as u32),
     ] {
         let mut words = whole;
         words[at] = past;

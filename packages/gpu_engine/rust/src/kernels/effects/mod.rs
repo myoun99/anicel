@@ -750,7 +750,7 @@ pub(crate) const FOUR_WGSL: &str = include_str!("four_colours.wgsl");
 
 /// The words of one such gradient and those of its table — OKLab's, then
 /// where the four lie there —, and those the app names one by.
-pub(crate) const FOUR_WORDS: usize = 12;
+pub(crate) const FOUR_WORDS: usize = 13;
 const FOUR_TABLE: usize = OKLAB_WORDS + 4 * 3;
 pub(crate) const FOUR_NAMED: usize = FOUR_WORDS + FOUR_TABLE;
 
@@ -758,17 +758,16 @@ pub(crate) const FOUR_NAMED: usize = FOUR_WORDS + FOUR_TABLE;
 pub(crate) type Four = Tabled<FOUR_WORDS, FOUR_TABLE>;
 
 /// `named` as `four_colours.wgsl` may run it; `None` where a place is 65536
-/// pixels away or farther, the blend is none or as much, a throw or how much
-/// is laid is past the scale, it is laid by no blend, a colour lies past any
-/// there is, or its table is not OKLab's kind ([`InLab`]).
+/// pixels away or farther, a throw or how much is laid is past the scale, it
+/// is laid by no blend, a colour lies past any there is, or its table is not
+/// OKLab's kind ([`InLab`]).
 pub(crate) fn four_words(named: [u32; FOUR_NAMED]) -> Option<Four> {
     let four = Four::split(&named)?;
     let near = |at: &u32, within: u32| (*at as i32).unsigned_abs() < within;
     let (words, (oklab, colours)) = (&four.words, four.table.split_at(OKLAB_WORDS));
     let whole = words[..8].iter().all(|at| near(at, 1 << 20))
-        && (1..1 << 20).contains(&words[8])
-        && words[9..11].iter().all(|&share| share <= 65535)
-        && lays_by(words[11])
+        && words[9..12].iter().all(|&share| share <= 65535)
+        && lays_by(words[12])
         && oklab.chunks_exact(LIGHT_WORDS).all(is_a_light)
         && colours.iter().all(|at| near(at, OKLAB_ONE + 1));
     whole.then_some(four)
