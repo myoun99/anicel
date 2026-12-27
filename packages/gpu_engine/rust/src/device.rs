@@ -57,6 +57,26 @@ pub extern "C" fn gpu_engine_debug_open_limit() -> u32 {
     open_limit().as_secs() as u32
 }
 
+/// [`WAIT_LIMIT`] of the work of a GPU the CPU stands in for
+/// ([`limit_on`]): Linux with no driver of its card's draws so, and our own
+/// Linux tests.
+///
+/// 🔬SUCH A GPU MAKES A SHADER AS IT FIRST RUNS (card the-composite-takes-
+/// longer-than-thirty-seconds-on-linuxs-software-gpu, 2026-12-27, lavapipe
+/// on the main PC): the pass that takes any plan drew for 20 s its first
+/// time, all of it LLVM's and none the drawing's, and past 30 s beside
+/// others on a machine of fewer cores — a device that worked, told to be
+/// gone. ⏳Ten times over is my number, not measured (브러시/렌더링).
+const CPU_WAIT_LIMIT: Duration = WAIT_LIMIT.saturating_mul(10);
+
+/// How long the GPU of an adapter of `kind` is waited for.
+fn limit_on(kind: wgpu::DeviceType) -> Duration {
+    match kind {
+        wgpu::DeviceType::Cpu => CPU_WAIT_LIMIT,
+        _ => WAIT_LIMIT,
+    }
+}
+
 /// The bytes of what stands in for a page given back ([`Engine::no_page`]):
 /// a word, the least a buffer is.
 pub(crate) const NO_PAGE_BYTES: u64 = 4;
@@ -68,6 +88,9 @@ pub struct Engine {
     /// on it (`platform::Under`).
     pub(crate) instance: wgpu::Instance,
     pub(crate) adapter: wgpu::Adapter,
+    /// How long its GPU is waited for before it is taken for gone
+    /// ([`limit_on`]).
+    gpu_limit: Duration,
     /// ⛔Private to this type, as the `wgpu::Queue` is to [`Queue`]: a
     /// kernel takes it by [`Engine::device`], which counts the hands that
     /// are no thread's of the engine.
@@ -1527,6 +1550,7 @@ impl Engine {
             waits_went: WaitsWent::default(),
             posted_refused: PostedRefused::default(),
             blocks: Blocks::default(),
+            gpu_limit: limit_on(adapter.get_info().device_type),
             instance,
             adapter,
             device,
@@ -1548,12 +1572,12 @@ impl Engine {
     }
 
     /// Blocks until the GPU has finished everything submitted, or fails by
-    /// name at [`WAIT_LIMIT`] — polled on the engine's thread for polls
+    /// name at [`Self::gpu_limit`] — polled on the engine's thread for polls
     /// ([`Self::poll`]), the caller waiting outside the driver — and
     /// fails by what the device refused meanwhile ([`Refusals`]): the word
     /// that a device is lost comes inside a poll, so it is asked after one.
     pub(crate) fn wait(&self) -> Option<()> {
-        self.wait_within(WAIT_LIMIT)
+        self.wait_within(self.gpu_limit)
     }
 
     /// 🚨Every wait of a body's for the GPU passes here — a map's, a read's
@@ -2158,7 +2182,7 @@ impl Engine {
         Told { then: Some(mapped), refusals: self.refusals.clone() }.once_polled(
             &self.tells,
             self.poll(),
-            WAIT_LIMIT,
+            self.gpu_limit,
             None,
         );
     }
@@ -2166,7 +2190,7 @@ impl Engine {
     /// [`Self::wait`] with none for the caller, who goes on: a thread of the
     /// engine's waits in its stead (`tells`), and tells `then` there once
     /// the GPU is done with all that was submitted before it, or why it is
-    /// not, as a wait fails by it — at [`WAIT_LIMIT`] among them. Told once,
+    /// not, as a wait fails by it — at [`Self::gpu_limit`] among them. Told once,
     /// whatever becomes of the wait ([`Told`]).
     ///
     /// 🗣️관제 2026-11-12 (a-lost-gpu-device-keeps-the-unsaved-tiles), of the
@@ -2202,7 +2226,7 @@ impl Engine {
     /// frame, and a stroke's next step, held for that frame
     /// (`_BrushEditOverlay._stepNow`), waited out all of it.
     pub(crate) fn done_then(&self, then: impl FnOnce(Result<(), String>) + Send + 'static) {
-        self.done_within(WAIT_LIMIT, then);
+        self.done_within(self.gpu_limit, then);
     }
 
     /// Calls `then` once the GPU is through with all that was submitted —
@@ -2487,7 +2511,7 @@ impl GpuClock {
                         engine.wait()?;
                         waited = true;
                     }
-                    self.told.recv_timeout(WAIT_LIMIT).ok().flatten()
+                    self.told.recv_timeout(engine.gpu_limit).ok().flatten()
                 }
             };
             let Some(told) = told else {
@@ -4696,7 +4720,7 @@ pub unsafe extern "C" fn gpu_engine_done_then(
     let engine = unsafe { &*engine };
     let then = then.now();
     let (ended, went) = (engine.ended.clone(), engine.waits_went.clone());
-    engine.done_waited(WAIT_LIMIT, move |done| {
+    engine.done_waited(engine.gpu_limit, move |done| {
         match &done {
             Ok(waited) => {
                 went.kept().insert(wait, *waited);
@@ -4763,7 +4787,7 @@ pub unsafe extern "C" fn gpu_engine_done_within(engine: *const Engine, micros: u
     let engine = unsafe { &*engine };
     WAITED_HERE.with(|waited| waited.set(waited.get() + 1));
     let (tell, told) = mpsc::sync_channel(1);
-    engine.done_asked(WAIT_LIMIT, false, move |done| {
+    engine.done_asked(engine.gpu_limit, false, move |done| {
         let _ = tell.send(done.is_ok());
     });
     told.recv_timeout(Duration::from_micros(micros)).unwrap_or(false)
@@ -5821,6 +5845,25 @@ mod tests {
         assert!(late, "every wait of no time found the GPU done");
         assert_eq!(last_error(), "the GPU did not finish within 0ns");
         assert_eq!(engine.wait(), Some(()), "{}", last_error());
+    }
+
+    // Card the-composite-takes-longer-than-thirty-seconds-on-linuxs-
+    // software-gpu: whoever waits for this engine's GPU waits as long as its
+    // kind is given — and a GPU of a card's no longer than it was.
+    #[test]
+    fn a_gpu_the_cpu_stands_in_for_is_waited_for_longer() {
+        use super::{CPU_WAIT_LIMIT, WAIT_LIMIT, limit_on};
+        let kinds = [
+            wgpu::DeviceType::DiscreteGpu,
+            wgpu::DeviceType::IntegratedGpu,
+            wgpu::DeviceType::VirtualGpu,
+            wgpu::DeviceType::Other,
+        ];
+        assert_eq!(kinds.map(limit_on), [WAIT_LIMIT; 4]);
+        assert_eq!(limit_on(wgpu::DeviceType::Cpu), CPU_WAIT_LIMIT);
+        assert!(CPU_WAIT_LIMIT > WAIT_LIMIT);
+        let engine = first_engine();
+        assert_eq!(engine.gpu_limit, limit_on(engine.adapter.get_info().device_type));
     }
 
     fn encoder(engine: &Engine) -> wgpu::CommandEncoder {
