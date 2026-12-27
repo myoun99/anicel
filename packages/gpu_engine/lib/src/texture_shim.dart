@@ -50,6 +50,13 @@ final bool Function(int, int) textureShow = _shim
       'gpu_engine_texture_show',
     );
 
+/// Windows' alone: the number of the first of Flutter's frames to read the
+/// texture since it was shown last ([textureShow]) — 0 till one has.
+final int Function(int) textureFirstReadIn = _shim
+    .lookupFunction<Uint64 Function(Int64), int Function(int)>(
+      'gpu_engine_texture_first_read_in',
+    );
+
 /// Windows' alone: the fence that passes each of Flutter's frames once its
 /// GPU has drawn it (Anicel's patch 0015) — a null pointer on a stock
 /// engine, no function in a process no runner started

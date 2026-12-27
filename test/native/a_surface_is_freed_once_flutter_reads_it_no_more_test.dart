@@ -112,6 +112,9 @@ class _Texture implements SharedTexture {
   int get unread => 0;
 
   @override
+  int? get firstReadIn => null;
+
+  @override
   bool show(int slot) => true;
 
   @override

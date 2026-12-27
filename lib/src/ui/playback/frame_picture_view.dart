@@ -2643,26 +2643,35 @@ class _RenderFrameScreen extends RenderBox
   /// the one waited for is the last.
   int _rests = 0;
 
-  /// How long a canvas coming to rest leaves the app alone before each frame
-  /// it asks for ([_goesBeneathOnceItRests]).
+  /// How long a canvas coming to rest leaves the app alone before it goes, and
+  /// before each frame it asks for ([_goesBeneathOnceItRests]).
   ///
   /// 🚨NOT ONE FRAME AFTER ANOTHER: a pen that comes down meanwhile is seen
   /// once the app's frame with its line comes to the glass, behind each asked
   /// for before it. 🔬검증/서피스 2026-12-27, filmed, 24 strokes at each (card
   /// a-stroke-a-tenth-of-a-second-behind-the-frame-key-shows-late): from 200
   /// ms behind the key on the first ink stands at 14–15 ms, 73–76 without
-  /// this rest. ⚠️40 to 100 ms behind it as late as without (74–123), and why
-  /// is not known: these frames are not all of it.
-  /// My choice (2026-12-27): every other frame of a 60 Hz screen's.
+  /// this rest.
+  /// My choice (2026-12-27): every other frame of a 60 Hz screen's — and
+  /// longer than what is left of a held key's 33 ms once its frame is up, so
+  /// that none of the frames it runs through goes there.
   static const Duration _aBreath = Duration(milliseconds: 20);
   Timer? _breath;
 
   /// Has the canvas's own picture drawn once more where it stands, to be
-  /// seen beneath the window, once it has stood still for as long as
-  /// Flutter may still show a frame from before it did
-  /// ([BeneathTheWindow.framesTillShown], [_aBreath] before each): nothing
+  /// seen beneath the window, once it has stood still for [_aBreath] and as
+  /// long as Flutter may still show a frame from before it did: nothing
   /// painted here, and the box where it was in the window. Not while the
   /// playhead is carried along ([CanvasStand]).
+  ///
+  /// Flutter may till it has drawn one that shows this picture
+  /// ([ScreenTexture.isShownByNow]) — or, where it does not say, till
+  /// [BeneathTheWindow.framesTillShown] of the app's came, [_aBreath] before
+  /// each. ↩️Till later on 2026-12-27 it was those frames everywhere:
+  /// 🔬main PC, 103 strokes behind a frame key, by the app's own record, the
+  /// canvas was beneath 121 ms behind the key though Flutter had drawn its
+  /// picture 25 ms behind it, and a pen that came before that waited for a
+  /// frame of the app's.
   ///
   /// 🚨BEFORE THE PEN IS DOWN. The first picture seen there waits for a
   /// frame of the app's that lays a hole over it, and for that frame to come
@@ -2711,15 +2720,22 @@ class _RenderFrameScreen extends RenderBox
       } else if (frames < BeneathTheWindow.framesTillShown) {
         _breath = Timer(
           _aBreath,
-          () => BeneathTheWindow.onceShown(
-            rests,
-            () => rested(frames + 1),
-            frames: 0,
-          ),
+          () => texture.isShownByNow
+              ? rested(BeneathTheWindow.framesTillShown)
+              : BeneathTheWindow.onceShown(
+                  rests,
+                  () => rested(frames + 1),
+                  frames: 0,
+                ),
         );
       } else {
         _restsFor = _drawnFor(corner);
-        markNeedsPaint();
+        if (!_drawnBeneath()) {
+          markNeedsPaint();
+        } else if (!texture.comesUp && !_theHoleShowsIt()) {
+          // Up as it was drawn, which tells nobody ([ScreenTexture.putUp]).
+          _showWhatIsUp();
+        }
       }
     }
 

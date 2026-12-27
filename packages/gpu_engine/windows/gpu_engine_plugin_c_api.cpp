@@ -75,6 +75,9 @@ Door FluttersDoor(const char* name) {
 struct SharedTexture {
   FlutterDesktopGpuSurfaceDescriptor slots[2] = {};
   std::atomic<int32_t> shown{0};
+  // The number of the first of Flutter's frames to read it since it was
+  // shown last (gpu_engine_texture_first_read_in): 0 till one has.
+  std::atomic<uint64_t> first_read_in{0};
 };
 
 // A texture on its way out of Flutter's hands
@@ -93,6 +96,11 @@ const FlutterDesktopGpuSurfaceDescriptor* Descriptor(size_t /*width*/,
                                                      size_t /*height*/,
                                                      void* user_data) {
   auto* texture = static_cast<SharedTexture*>(user_data);
+  // The frame being drawn, on the raster thread: the one after the last
+  // that was.
+  uint64_t none = 0;
+  texture->first_read_in.compare_exchange_strong(
+      none, gpu_engine_flutters_frames_drawn() + 1);
   return &texture->slots[texture->shown.load()];
 }
 
@@ -374,8 +382,14 @@ bool gpu_engine_texture_show(int64_t texture_id, int32_t slot) {
     return false;
   }
   texture->shown.store(slot == 1 ? 1 : 0);
+  texture->first_read_in.store(0);
   return FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
       g_textures, texture_id);
+}
+
+uint64_t gpu_engine_texture_first_read_in(int64_t texture_id) {
+  const SharedTexture* texture = Find(texture_id);
+  return texture != nullptr ? texture->first_read_in.load() : 0;
 }
 
 void gpu_engine_texture_unregister_told(int64_t texture_id,

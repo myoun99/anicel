@@ -9019,6 +9019,16 @@ class SharedTexture {
   /// texture's one buffer is what it shows each paint: nothing to tell.
   bool show(int slot) => Platform.isAndroid || shim.textureShow(id, slot);
 
+  /// The number of the first of Flutter's frames to read it since [show] —
+  /// null till one has, and where Flutter numbers none ([FluttersFrames]).
+  int? get firstReadIn {
+    if (!FluttersFrames.told) {
+      return null;
+    }
+    final frame = shim.textureFirstReadIn(id);
+    return frame == 0 ? null : frame;
+  }
+
   /// Flutter must no longer show the texture — done once Flutter reads
   /// none of it any more, where the platform tells when that is, and at
   /// once where it does not. 🚨THE SURFACES IT WAS REGISTERED WITH ARE

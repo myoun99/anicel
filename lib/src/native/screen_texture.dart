@@ -428,6 +428,7 @@ sealed class ScreenTexture with _DrawsAhead {
     Future<GpuWaited?> Function()? done,
     bool Function(Duration bound)? doneWithin,
     GpuEngine? engine,
+    bool Function()? readByFlutter,
   }) =
       _SurfaceTexture.inTurn;
 
@@ -500,6 +501,15 @@ sealed class ScreenTexture with _DrawsAhead {
   /// Which frame, seen beneath the window till then, rose
   /// ([risesFromBeneath]).
   int? _risen;
+
+  /// Whether no frame of Flutter's shown from here on is one laid before the
+  /// frame up was: one that shows it is drawn, its GPU through with that one
+  /// — or it is seen beneath the window, through the hole the last of them
+  /// laid. False where Flutter does not say.
+  bool get isShownByNow => shownBeneath != null || _isReadByFluttersGpu;
+
+  /// Whether Flutter's GPU has read the frame up in one of its frames.
+  bool get _isReadByFluttersGpu => false;
 
   /// Whether a frame of its can be seen beneath the window now
   /// ([BeneathTheWindow]).
@@ -1354,6 +1364,12 @@ final class _AlternatedTextures extends ScreenTexture {
     ),
   };
 
+  @override
+  bool get _isReadByFluttersGpu => switch (_on.textures[_up].firstReadIn) {
+    null => false,
+    final frame => _engine!.isThroughWithFlutters(frame),
+  };
+
   /// The surface the next frame is drawn on ([_surfaceTaken]).
   int _next = 0;
 
@@ -1512,7 +1528,8 @@ final class _SurfaceTexture extends ScreenTexture {
     super.done,
     super.doneWithin,
     super.engine,
-  }) : _surfaces = [surface],
+  }) : _readByFlutter = null,
+       _surfaces = [surface],
        _shownBy = [nextId ?? id],
        _id = ValueNotifier(id),
        super(surface.width, surface.height, surfaces: 1);
@@ -1522,7 +1539,9 @@ final class _SurfaceTexture extends ScreenTexture {
     super.done,
     super.doneWithin,
     super.engine,
-  }) : _surfaces = [...surfaces.values],
+    bool Function()? readByFlutter,
+  }) : _readByFlutter = readByFlutter,
+       _surfaces = [...surfaces.values],
        _shownBy = [...surfaces.keys],
        _id = ValueNotifier(surfaces.keys.first),
        super(
@@ -1530,6 +1549,12 @@ final class _SurfaceTexture extends ScreenTexture {
          surfaces.values.first.height,
          surfaces: surfaces.length,
        );
+
+  /// Whether the frame up is read by Flutter's GPU, as a test says.
+  final bool Function()? _readByFlutter;
+
+  @override
+  bool get _isReadByFluttersGpu => _readByFlutter?.call() ?? false;
 
   /// The surfaces its frames are drawn on, in turn, and the texture id a
   /// frame drawn on each is shown by.

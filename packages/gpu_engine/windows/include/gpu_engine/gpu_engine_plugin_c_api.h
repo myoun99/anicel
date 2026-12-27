@@ -57,6 +57,12 @@ FLUTTER_PLUGIN_EXPORT int64_t gpu_engine_texture_register(void* front,
 FLUTTER_PLUGIN_EXPORT bool gpu_engine_texture_show(int64_t texture_id,
                                                    int32_t slot);
 
+// The number of the first of Flutter's frames to read the texture since
+// gpu_engine_texture_show showed it last, as
+// gpu_engine_flutters_frames_drawn counts them -- 0 till one has.
+FLUTTER_PLUGIN_EXPORT uint64_t gpu_engine_texture_first_read_in(
+    int64_t texture_id);
+
 // Takes the texture out of Flutter's hands and tells |done| its id once
 // Flutter reads none of it any more -- on Flutter's raster thread, or here
 // where Flutter holds no such texture: the shared handles it was registered

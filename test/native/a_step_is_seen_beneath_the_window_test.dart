@@ -71,6 +71,9 @@ class _ATexture implements SharedTexture {
   @override
   int unread = 0;
 
+  @override
+  int? firstReadIn;
+
   /// Whether it is out of Flutter's hands.
   bool gone = false;
 
@@ -678,6 +681,39 @@ void main() {
       expect((made.single.textures.single as _ATexture).gone, isTrue);
     });
 
+    testWidgets('🎯says that no frame of Flutter\'s before the one up is shown '
+        'any more once its GPU has read that one — or it is seen beneath', (
+      tester,
+    ) async {
+      var through = 0;
+      FluttersFrames.debugFrames = (drawn: () => 9, through: () => through);
+      final own = madeFor(3);
+      final screen = await anAppsScreen(tester, own);
+      _ATexture up() => own.textures.cast<_ATexture>().singleWhere(
+        (texture) => texture.id == screen.textureId.value,
+      );
+      expect(screen.isShownByNow, isFalse, reason: 'none has read it');
+      up().firstReadIn = 5;
+      through = 4;
+      expect(screen.isShownByNow, isFalse, reason: 'it is drawn yet');
+      through = 5;
+      expect(screen.isShownByNow, isTrue);
+
+      through = 9;
+      await goesUp(tester, screen, null);
+      drawnBy(screen);
+      await goesUp(tester, screen, null);
+      expect(screen.isShownByNow, isFalse, reason: 'of the one before');
+      drawnBy(screen, beneath: _placeAt(0, 0));
+      await goesUp(tester, screen, _placeAt(0, 0));
+      expect(screen.isShownByNow, isTrue);
+      screen.risesFromBeneath();
+      expect(screen.isShownByNow, up().firstReadIn != null);
+
+      unawaited(screen.free());
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('🎯where the compositor holds surfaces too, draws on more '
         'from its first frame beneath on — none made for one whose frames '
         'never go there', (tester) async {
@@ -1113,8 +1149,9 @@ void main() {
     /// app's do, each frame up once the GPU has finished it — at once till
     /// [hold] is called, then as the test opens each frame's gate, in order,
     /// and let go of, all of them. Of each it says that it was [waited] for so.
+    /// Flutter has shown the frame up where [readByFlutter] says so.
     ({List<Completer<GpuWaited?>> gates, void Function({bool on}) hold})
-    aGpu({GpuWaited? waited}) {
+    aGpu({GpuWaited? waited, bool Function()? readByFlutter}) {
       final gates = <Completer<GpuWaited?>>[];
       var holding = false;
       final opener = debugOpenEngineScreen;
@@ -1130,6 +1167,7 @@ void main() {
           done: () => holding
               ? (gates..add(Completer<GpuWaited?>())).last.future
               : Future.value(waited),
+          readByFlutter: readByFlutter,
         );
       };
       void hold({bool on = true}) {
@@ -1222,7 +1260,7 @@ void main() {
 
       // The frame a view moved in, its picture up in it, and those of the
       // rest: each of three the first past 20 ms from the one before.
-      for (final (hertz, frames) in const [(30, 4), (60, 7), (144, 10)]) {
+      for (final (hertz, frames) in const [(30, 3), (60, 6), (144, 9)]) {
         testWidgets('🚨no sooner than Flutter may show a hole of before, nor '
             'than a key held down steps on ($hertz Hz)', (tester) async {
           final every = Duration(microseconds: 1000000 ~/ hertz);
@@ -1238,6 +1276,59 @@ void main() {
           expect(await framesTillBeneath(tester, every), 1);
         });
       }
+
+      testWidgets('🎯a breath after it stood where Flutter has shown it by then, '
+          'the app asked for no frame but the one that lays the hole', (
+        tester,
+      ) async {
+        var shown = false;
+        aGpu(readByFlutter: () => shown);
+        final (clock: _, :together, stroke: _, float: _, :seenThrough) =
+            await aCanvas(tester, home: CanvasViewport());
+        Future<void> goesBy(int ms) =>
+            tester.binding.delayed(Duration(milliseconds: ms));
+        Future<void> stands(double zoom) async {
+          await seenThrough(CanvasViewport(zoom: zoom));
+          await tester.pump();
+          expect(together.seenBeneath, isFalse, reason: '⛔premise');
+          expect(tester.binding.hasScheduledFrame, isFalse);
+        }
+
+        shown = true;
+        await stands(2);
+        await goesBy(19);
+        expect(seen, isEmpty);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        await goesBy(2);
+        expect(seen, hasLength(1));
+        await tester.pump();
+        expect(texturesLaid(tester), 0, reason: 'a hole over it');
+        expect(together.seenBeneath, isTrue);
+        await goesBy(1000);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        expect(seen, hasLength(1));
+
+        // And where it has not yet, a breath after the next of the app's.
+        shown = false;
+        await stands(3);
+        await goesBy(21);
+        expect(seen, hasLength(1));
+        expect(tester.binding.hasScheduledFrame, isTrue);
+        await tester.pump();
+        shown = true;
+        await goesBy(21);
+        expect(seen, hasLength(2));
+
+        // ⛔But none of those a key held down steps through (33 ms each).
+        seen.clear();
+        for (var step = 1; step <= 6; step += 1) {
+          await seenThrough(CanvasViewport(zoom: 3 + step / 8));
+          await goesBy(16);
+          await tester.pump();
+          await goesBy(17);
+        }
+        expect(seen, isEmpty);
+      });
 
       testWidgets('🚨not while its frame is on its way up: the app is asked '
           'for none till it is', (tester) async {
@@ -1314,7 +1405,7 @@ void main() {
         expect(tester.binding.hasScheduledFrame, isTrue, reason: '⛔premise');
 
         await seenThrough(CanvasViewport(zoom: 3));
-        for (var n = 1; n < 7; n += 1) {
+        for (var n = 1; n < 6; n += 1) {
           await tester.pump(every);
         }
         expect(seen, isEmpty);
