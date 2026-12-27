@@ -1362,6 +1362,10 @@ Future<int> _runTests(
             kind: kind,
             checkout: checkout,
           );
+          final ends = result.ranTests
+              ? endsSaid(result.ends, batch, result.exitCode)
+              : null;
+          if (ends != null) _report('batch ${i + 1}: $ends');
           if (ranNowhere(
             kind: kind,
             exitCode: result.exitCode,
@@ -1920,6 +1924,31 @@ String cpuSaid(CpuSpent spent, Duration wall, int processors) {
       '${side(spent.ours)}, beside it ${side(spent.others)}';
 }
 
+/// How the testers of a batch ended ([EndWatch]) and which [files] it ran,
+/// where something of it did not end well — it answered [exitCode], or a
+/// tester ended by itself; null where all of it did.
+///
+/// 🔍THE FILES TOO: a file red only in company is looked for in that company,
+/// and the console names just those a line of its happened to stand on — 30
+/// of the 98 beside the tester that vanished on 2026-12-27.
+String? endsSaid(TesterEnds ends, List<String> files, int exitCode) {
+  final (:seen, :byThemselves) = ends;
+  if (exitCode == 0 && byThemselves.isEmpty) return null;
+  final alone = [
+    for (final (:pid, :code, :at) in byThemselves)
+      '🚨pid $pid ended by itself with ${codeSaid(code)}, seen '
+          '${clockAt(at)}',
+  ];
+  return '$seen tester(s) seen to end'
+      '${alone.isEmpty ? '' : ' — ${alone.join(' · ')}'}'
+      ' — its ${files.length} file(s): ${files.join(' ')}';
+}
+
+/// An exit code as it is looked up: a status of Windows' own, which is
+/// negative, in hexadecimal.
+String codeSaid(int code) =>
+    code < -1 ? '0x${code.toUnsigned(32).toRadixString(16)}' : '$code';
+
 class _BatchResult {
   const _BatchResult(
     this.exitCode,
@@ -1930,7 +1959,12 @@ class _BatchResult {
     required this.spent,
     required this.cut,
     required this.stoodIdle,
+    required this.ends,
   });
+
+  /// How its testers ended.
+  final TesterEnds ends;
+
   final int exitCode;
   final bool ranTests;
 
@@ -2213,6 +2247,7 @@ Future<_BatchResult> _flutterTestIn(
   final silence = BatchSilence(DateTime.now());
   var silent = false;
   var idle = 0;
+  final ends = EndWatch(process.pid);
   final look = Timer.periodic(kLookForSilence, (_) async {
     if (silent) return;
     final now = DateTime.now();
@@ -2255,6 +2290,7 @@ Future<_BatchResult> _flutterTestIn(
   memory.stop();
   final spent = cpu.stop();
   await Future.wait(pumped);
+  final ended = ends.stop();
   // With no report to name them by, the cut is said all the same.
   final open = stillRunning(_textOf(report));
   final stoodIdle = silent && open.isEmpty;
@@ -2278,6 +2314,7 @@ Future<_BatchResult> _flutterTestIn(
     spent: spent,
     cut: cut != null,
     stoodIdle: stoodIdle,
+    ends: ended,
   );
 }
 

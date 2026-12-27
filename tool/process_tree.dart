@@ -390,6 +390,121 @@ class CpuWatch {
   }
 }
 
+/// How the testers of a batch ended ([EndWatch]): how many were seen to, and
+/// those that ended by themselves — each its number, what it left as its exit
+/// code and when that was seen.
+typedef TesterEnds = ({
+  int seen,
+  List<({int pid, int code, DateTime at})> byThemselves,
+});
+
+/// What `flutter test` leaves as the code of a tester it ends, which is how
+/// each of them ends that is well: `dart:io` kills with it on Windows
+/// (🔬2026-12-27, all 3,000 of an hour's testers).
+const kEndedByTheRunner = -1;
+
+/// The testers a run at [_root] starts, each held from the first look that
+/// finds it until it has ended, for its exit code.
+///
+/// 🔍WHAT ENDED IT (card a-tester-that-vanishes-leaves-its-exit-code): twice
+/// — the Surface 2026-12-26 03:54, the main PC 12-27 12:32 — a tester was
+/// gone in the middle of a test, and its file's tests all said 「did not
+/// complete」. Nothing else said anything: `flutter test` drops the code on
+/// Windows whatever it is, and Windows wrote no event and no dump. The code
+/// tells a crash (0xc0000005) from an end of its own accord (0) and from a
+/// kill from outside.
+///
+/// ⛔NOT `flutter test -v`, which prints the code: every line of the tool's
+/// is then headed `[ +12 ms]`, what a person has to read with what nobody
+/// does, and the batch's readers take `+12` for a count of tests.
+///
+/// ⚠️It judges nothing. A tester that began and ended between two looks is
+/// not seen, which [TesterEnds.seen] beside the batch's files tells. And only
+/// on Windows: elsewhere `flutter test` says itself how its tester ended.
+class EndWatch {
+  EndWatch(
+    this._root, {
+    List<ProcessRow> Function() read = readProcessTable,
+    HeldProcess? Function(int pid) hold = holdProcess,
+    Duration every = kLookAtMemory,
+  }) : _read = read,
+       _hold = hold {
+    _clock = Timer.periodic(every, (_) => look());
+  }
+
+  static const _tester = 'flutter_tester.exe';
+
+  final int _root;
+  final List<ProcessRow> Function() _read;
+  final HeldProcess? Function(int pid) _hold;
+  late final Timer _clock;
+  final _held = <(int, int), HeldProcess>{};
+  final _ended = <({int pid, int code, DateTime at})>[];
+
+  /// Holds the testers come since the last look, and lets go of those that
+  /// have ended.
+  void look() {
+    for (final row in treeIn(_read(), _root)) {
+      final key = (row.pid, row.born);
+      if (row.name != _tester || _held.containsKey(key)) continue;
+      if (_hold(row.pid) case final held?) _held[key] = held;
+    }
+    _held.removeWhere((key, held) {
+      final code = held.exitCode();
+      if (code == null) return false;
+      _ended.add((pid: key.$1, code: code, at: DateTime.now()));
+      held.letGo();
+      return true;
+    });
+  }
+
+  /// Stops looking, lets go of every tester, and says how they ended.
+  TesterEnds stop() {
+    _clock.cancel();
+    look();
+    for (final held in _held.values) {
+      held.letGo();
+    }
+    _held.clear();
+    return (
+      seen: _ended.length,
+      byThemselves: [
+        for (final end in _ended)
+          if (end.code != kEndedByTheRunner) end,
+      ],
+    );
+  }
+}
+
+/// A process kept hold of: its exit code can be asked after it has ended,
+/// null while it runs, until it is let go of.
+typedef HeldProcess = ({int? Function() exitCode, void Function() letGo});
+
+/// Takes hold of the process [pid]; null where it cannot be, and off Windows.
+///
+/// 🔬2026-12-27, Windows 11, `cmd` started and ended: exits of 0, 5 and 259
+/// were told as they were left, none before the end, and one `dart:io`
+/// killed was told as [kEndedByTheRunner].
+HeldProcess? holdProcess(int pid) {
+  if (!Platform.isWindows) return null;
+  final process = _openProcess(_queryLimited | _synchronize, 0, pid);
+  if (process == 0) return null;
+  return (
+    exitCode: () {
+      // ⛔Not told by the code alone: that of a running process, 259, is one
+      // a process may leave.
+      if (_waitForOne(process, 0) != 0) return null;
+      final code = calloc<Int32>();
+      try {
+        return _exitCode(process, code) == 0 ? null : code.value;
+      } finally {
+        calloc.free(code);
+      }
+    },
+    letGo: () => _closeHandle(process),
+  );
+}
+
 /// The machine's processes; empty when they cannot be read, for a watch
 /// that cannot see must not be what fails a run.
 ///
@@ -530,6 +645,7 @@ const _thisProcess = -1;
 const _idleClass = 0x40;
 const _extendedLimitInformation = 9;
 const _killOnJobClose = 0x2000;
+const _synchronize = 0x100000;
 
 /// `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`, whose basic `LimitFlags` is all
 /// [endWhatThisStartsWithIt] sets.
@@ -652,6 +768,15 @@ final _systemTimes = _kernel32
 final _processTimes = _kernel32.lookupFunction<_TimesNative, _TimesDart>(
   'GetProcessTimes',
 );
+final _waitForOne = _kernel32
+    .lookupFunction<Uint32 Function(IntPtr, Uint32), int Function(int, int)>(
+      'WaitForSingleObject',
+    );
+final _exitCode = _kernel32
+    .lookupFunction<
+      Int32 Function(IntPtr, Pointer<Int32>),
+      int Function(int, Pointer<Int32>)
+    >('GetExitCodeProcess');
 final _setPriorityClass = _kernel32
     .lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>(
       'SetPriorityClass',
