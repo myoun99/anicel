@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart' show IterableExtension;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'frame_window_semantics.dart';
@@ -140,7 +141,7 @@ List<int> timelineRowCellEdges(Layer layer) {
   // Each change with the frame on either side of it, once, in order: only
   // the changes are sorted, a third of the edges — and a row of plain blocks
   // gathers them in order.
-  if (!_inOrder(changes)) {
+  if (!changes.isSorted((one, next) => one - next)) {
     changes.sort();
   }
   final edges = <int>[];
@@ -152,16 +153,6 @@ List<int> timelineRowCellEdges(Layer layer) {
     }
   }
   return edges;
-}
-
-/// Whether none of [values] is less than the one before it.
-bool _inOrder(List<int> values) {
-  for (var at = 1; at < values.length; at += 1) {
-    if (values[at] < values[at - 1]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 /// Where a row [crossAxisExtent] across writes on its blocks, across it —
