@@ -52,10 +52,10 @@ Uint8List brushTipCoverageOfRgba(Uint8List rgba) {
 
 /// [coverage] of [size] as a tip mask: fitted to [maxBrushTipMaskSide],
 /// read down through the app's one resampler when the fit shrank it, then
-/// squared and centred — with those of [brushTipReadDownSides] it is larger
-/// than.
+/// squared and centred — with itself read down to [brushTipReadDownSide] beside
+/// it, where it is larger.
 ///
-/// 🚨THOSE ARE READ DOWN FROM THE MASK KEPT, not from [coverage]: the
+/// 🚨THAT ONE IS READ DOWN FROM THE MASK KEPT, not from [coverage]: the
 /// library keeps the one picture (`BrushTipLibraryService.writeImage`) and a
 /// launch makes the rest of it again, which has to be what the import made.
 ///
@@ -97,29 +97,23 @@ Future<BrushTipMask> brushTipMaskFromCoverage(
     width: fit.width,
     height: fit.height,
   );
-  BrushTipMask? lesser;
-  for (final side in brushTipReadDownSides.reversed) {
-    if (side < mask.size) {
-      lesser = BrushTipMask(
-        id: id,
-        size: side,
-        alpha: await resampleCoverage(
-          mask.alpha,
-          width: mask.size,
-          height: mask.size,
-          newWidth: side,
-          newHeight: side,
-        ),
-        lesser: lesser,
-      );
-    }
+  if (mask.size <= brushTipReadDownSide) {
+    return mask;
   }
-  return lesser == null
-      ? mask
-      : BrushTipMask(
-          id: id,
-          size: mask.size,
-          alpha: mask.alpha,
-          lesser: lesser,
-        );
+  return BrushTipMask(
+    id: id,
+    size: mask.size,
+    alpha: mask.alpha,
+    lesser: BrushTipMask(
+      id: id,
+      size: brushTipReadDownSide,
+      alpha: await resampleCoverage(
+        mask.alpha,
+        width: mask.size,
+        height: mask.size,
+        newWidth: brushTipReadDownSide,
+        newHeight: brushTipReadDownSide,
+      ),
+    ),
+  );
 }

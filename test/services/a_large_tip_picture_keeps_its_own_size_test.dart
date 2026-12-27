@@ -53,6 +53,7 @@ void main() {
     BrushTipMask tip, {
     required double size,
     BrushAntiAlias antiAlias = BrushAntiAlias.none,
+    double roundness = 1,
   }) {
     const side = 1100;
     final rasterizer = BrushLiveStrokeRasterizer(
@@ -75,10 +76,29 @@ void main() {
         tipShape: BrushTipShape.round,
         tipMask: tip,
         antiAlias: antiAlias,
+        roundness: roundness,
       ),
     ], from: 0);
     final rgba = rasterizer.strokePixelsWithinBounds()!;
     return (rgba: rgba, width: math.sqrt(rgba.length / 4).round());
+  }
+
+  /// How far the alphas about a dab's middle lie from their mean, squared
+  /// and averaged and its root.
+  double roughness(({Uint8List rgba, int width}) of) {
+    final (:rgba, :width) = of;
+    const reach = 40;
+    final alphas = [
+      for (var y = width ~/ 2 - reach; y < width ~/ 2 + reach; y += 1)
+        for (var x = width ~/ 2 - reach; x < width ~/ 2 + reach; x += 1)
+          rgba[(width * y + x) * 4 + 3],
+    ];
+    final mean = alphas.reduce((a, b) => a + b) / alphas.length;
+    final square = alphas.fold(
+      0.0,
+      (sum, alpha) => sum + (alpha - mean) * (alpha - mean),
+    );
+    return math.sqrt(square / alphas.length);
   }
 
   test('a picture is kept at its own size up to the most, and read down '
@@ -86,8 +106,8 @@ void main() {
     expect(sidesOf(await imported(200, grain)), [200]);
     expect(sidesOf(await imported(256, grain)), [256]);
     expect(sidesOf(await imported(300, grain)), [300, 256]);
-    expect(sidesOf(await imported(1000, grain)), [1000, 512, 256]);
-    expect(sidesOf(await imported(2000, grain)), [1024, 512, 256]);
+    expect(sidesOf(await imported(1000, grain)), [1000, 256]);
+    expect(sidesOf(await imported(2000, grain)), [1024, 256]);
   });
 
   test('a launch reads the library to what the import made', () async {
@@ -100,7 +120,6 @@ void main() {
       expect(sidesOf(read), sidesOf(made));
       expect(read, made);
       expect(read.lesser, made.lesser);
-      expect(read.lesser!.lesser, made.lesser!.lesser);
     }
   });
 
@@ -109,18 +128,16 @@ void main() {
     final read = BrushTipMask.fromJson(
       jsonDecode(jsonEncode(made.toJson())) as Map<String, dynamic>,
     );
-    expect(sidesOf(read), [600, 512, 256]);
-    expect(read.lesser!.lesser, made.lesser!.lesser);
+    expect(sidesOf(read), [600, 256]);
+    expect(read.lesser, made.lesser);
   });
 
-  test('a dab reads the smallest that has a texel for each of its pixels',
-      () async {
+  test('a dab reads the one read down where that has a texel for each of its '
+      'pixels', () async {
     final mask = await imported(1000, grain);
     expect(mask.readAt(20).size, 256);
     expect(mask.readAt(256).size, 256);
-    expect(mask.readAt(256.5).size, 512);
-    expect(mask.readAt(512).size, 512);
-    expect(mask.readAt(513).size, 1000);
+    expect(mask.readAt(256.5).size, 1000);
     expect(mask.readAt(3000).size, 1000);
   });
 
@@ -129,7 +146,7 @@ void main() {
       await imported(600, (_, _) => 255),
       invert: true,
     );
-    expect(sidesOf(turned), [600, 512, 256]);
+    expect(sidesOf(turned), [600, 256]);
     expect(turned.readAt(100).alpha[128 * 256 + 128], 0);
   });
 
@@ -150,6 +167,37 @@ void main() {
       ];
       expect(row.reduce(math.max), greaterThan(230), reason: '$antiAlias');
       expect(row.reduce(math.min), lessThan(25), reason: '$antiAlias');
+    }
+  });
+
+  // 🔬검증/서피스 12-28: a tip of fine lines that grew past 512 px under the
+  // pen turned from grey to black lines within a few dabs.
+  test('a dab a little larger than another is as rough as it, whichever of '
+      'the two they read', () async {
+    for (final (name, tip) in [
+      ('grain', await imported(1000, (x, y) => grain(x ~/ 4, y ~/ 4))),
+      ('stripes', await imported(1000, (x, _) => x % 8 < 4 ? 255 : 0)),
+      ('fine stripes', await imported(1000, (x, _) => x % 4 < 2 ? 255 : 0)),
+    ]) {
+      for (final antiAlias in [BrushAntiAlias.none, BrushAntiAlias.high]) {
+        for (final roundness in [1.0, 0.4]) {
+          double at(double size) => roughness(
+            laid(tip, size: size, antiAlias: antiAlias, roundness: roundness),
+          );
+          void alike(double size, double larger, double within) => expect(
+            at(larger) / at(size),
+            closeTo(1, within),
+            reason: '$name $antiAlias $roundness: $size to $larger',
+          );
+          alike(512, 513, 0.07);
+          alike(999, 1001, 0.07);
+          // ⚠️Lines half a pixel apart there are read as a grey off the one
+          // and come and go a little under the other's box.
+          if (name == 'grain') {
+            alike(250, 257, antiAlias == BrushAntiAlias.none ? 0.05 : 0.35);
+          }
+        }
+      }
     }
   });
 

@@ -16,7 +16,7 @@ import '../core/bounded_memo.dart';
 /// a side.
 const int maxBrushTipMaskSide = 1024;
 
-/// The sides a larger tip is kept read down to as well, beside its own
+/// The side a larger tip is kept read down to as well, beside its own
 /// ([BrushTipMask.lesser]).
 ///
 /// 🚨A DAB NO LARGER THAN 256 px READS WHAT IT READ WHEN 256 WAS ALL THAT
@@ -24,7 +24,7 @@ const int maxBrushTipMaskSide = 1024;
 /// texels a pixel whatever its size ([brushTipGeometry]): laid at 30 px from
 /// 1024 a side it would be four of thirty-four each way, a speckle where the
 /// picture's grey was.
-const List<int> brushTipReadDownSides = [512, 256];
+const int brushTipReadDownSide = 256;
 
 /// A coverage byte on 0..=1, at its own index: `byte / 255.0`, the value
 /// every reader of a mask's texel takes — the engine's too, from the bytes
@@ -198,25 +198,19 @@ class BrushTipMask {
   /// Row-major alpha bytes (0 = transparent, 255 = full coverage).
   final Uint8List alpha;
 
-  /// This picture read down to the next of [brushTipReadDownSides], where it
-  /// is larger than that — and that one to the next.
+  /// This picture read down to [brushTipReadDownSide], where it is larger.
   final BrushTipMask? lesser;
 
-  /// The one of this picture and those read down from it that a dab [size]
-  /// canvas pixels across reads: the smallest that has a texel for each of
-  /// them, or the largest there is.
-  BrushTipMask readAt(double size) {
-    var read = this;
-    for (var next = lesser; next != null && next.size >= size;) {
-      read = next;
-      next = next.lesser;
-    }
-    return read;
-  }
+  /// The one of the two that a dab [size] canvas pixels across reads: the
+  /// one read down where that has a texel for each of them.
+  BrushTipMask readAt(double size) => switch (lesser) {
+    final lesser? when lesser.size >= size => lesser,
+    _ => this,
+  };
 
-  /// The smallest there is of it: what a paper is tiled from, so a paper's
+  /// The smaller there is of it: what a paper is tiled from, so a paper's
   /// grain is as large as it was when no larger was kept.
-  BrushTipMask get least => lesser?.least ?? this;
+  BrushTipMask get least => lesser ?? this;
 
   Map<String, dynamic> toJson() => {
     'id': id,

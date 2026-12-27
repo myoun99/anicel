@@ -631,24 +631,28 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     });
   }
 
-  /// [tip] as the dabs of [settings] read it: at its full size, and at each
-  /// smaller a lighter hand takes it to.
+  /// [tip] as the dabs of [settings] read it: at its full size, and at the
+  /// one it is read down to, which a lighter hand takes it to.
   static Iterable<GpuDabTexture> _tipReadsOf(
     BrushEditCanvasInputSettings settings,
     BrushTipMask tip,
   ) sync* {
-    final read = brushTipGeometry((
-      size: settings.size,
-      hardness: settings.hardness,
-      roundness: settings.roundness,
-      angleDegrees: settings.angleDegrees,
-      tipShape: BrushTipShape.round,
-      tipMask: tip,
-      edge: settings.antiAlias.edge,
-      threshold: false,
-    ));
-    for (var mask = read.tipMask; mask != null; mask = mask.lesser) {
-      yield _tipTextureOf(mask, read);
+    final least = tip.least.size.toDouble();
+    for (final size in {
+      settings.size,
+      if (settings.size > least) least,
+    }) {
+      final read = brushTipGeometry((
+        size: size,
+        hardness: settings.hardness,
+        roundness: settings.roundness,
+        angleDegrees: settings.angleDegrees,
+        tipShape: BrushTipShape.round,
+        tipMask: tip,
+        edge: settings.antiAlias.edge,
+        threshold: false,
+      ));
+      yield _tipTextureOf(read.tipMask!, read);
     }
   }
 

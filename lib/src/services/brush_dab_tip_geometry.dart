@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../core/turn_trig.dart';
 import '../models/brush_anti_alias.dart';
 import '../models/brush_dab.dart';
@@ -118,6 +120,20 @@ RoundTipAsk? roundTipAskOf(BrushTipNumbers tip) {
 /// ⚠️What would spread past the square is cut there: a dab reaches its
 /// square (`dirtyRegionForBrushDab`) — a tip drawn to its square's edge
 /// keeps half its smoothing there.
+///
+/// 🚨★★A TIP KEPT AT TWO SIZES IS SMOOTHED BY AS MANY CANVAS PIXELS READ OFF
+/// EITHER (card a-big-tip-picture-is-kept-at-256-and-lays-blurred-at-its-own-
+/// size). Off the one read down, a pixel of a dab as large as it is one of
+/// its texels, itself an average, read between four of them: a texel's
+/// square three times over, two of them past what the step asks — and off
+/// the picture itself laid at its own size the same. Between the two its
+/// texels are smaller than a pixel, so the box takes what they leave
+/// (the squares' variances add up), and no size stands out from the next.
+/// ↩️2026-12-27 it was read off one of three sizes, four texels a pixel at
+/// 없음 whatever a pixel spanned: 🔬검증/서피스 12-28, a tip of fine lines
+/// growing under the pen past 512 px turned from grey to black lines within a
+/// few dabs.
+///
 /// 🚨★★★THE BOX IS READ, NOT BAKED (board
 /// a-stroke-end-stalls-half-a-second-on-ipad, 유저 2026-12-14 「근본/구조적으로
 /// 해결. 급하게 땜빵하지않고」 · 「cpu로하는거 최대한 전부 싹 다 gpu로」):
@@ -136,9 +152,22 @@ RoundTipAsk? roundTipAskOf(BrushTipNumbers tip) {
   if (!tipIsAPicture(mask, tip.tipShape)) {
     return (across: 0.0, down: 0.0);
   }
-  final across =
-      brushTipEdgeWidth(tip.edge, radius) * mask!.size / (2.0 * radius);
-  return (across: across, down: across / tip.roundness);
+  final width = brushTipEdgeWidth(tip.edge, radius);
+  final texels = mask!.size / (2.0 * radius);
+  if (mask.lesser == null) {
+    final across = width * texels;
+    return (across: across, down: across / tip.roundness);
+  }
+  // In canvas pixels: the step's own — at 없음 the one square four texels
+  // are read between, a texel's where that is the larger — and what is left
+  // of the two others.
+  final left = 2.0 * math.max(0.0, 1.0 - 1.0 / (texels * texels));
+  double box(double step) => texels * math.sqrt(step * step + left);
+  if (width == 0.0) {
+    final both = box(math.max(1.0, 1.0 / texels));
+    return (across: both, down: both);
+  }
+  return (across: box(width), down: box(width / tip.roundness));
 }
 
 /// Whether a tip of [mask] and [shape] is a picture — not a square baked

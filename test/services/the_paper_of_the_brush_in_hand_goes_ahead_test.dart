@@ -150,7 +150,9 @@ void main() {
         one,
       ], antiAlias: BrushAntiAlias.high);
       expect(boxed.length, 2);
-      expect(boxed.toSet().intersection(plain.toSet()), isEmpty);
+      // Past the one read down, under a box at every step.
+      expect(boxed.first, same(plain.first));
+      expect(boxed.last, isNot(same(plain.last)));
     });
   });
 
