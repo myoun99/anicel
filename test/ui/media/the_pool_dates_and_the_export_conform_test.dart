@@ -70,7 +70,7 @@ void main() {
   }
 
   test('the existence sweep fills the DATE of every pool file it found, '
-      'and leaves out the one it did not', () {
+      'and leaves out the one it did not', () async {
     final here = plant('있다.wav', 64);
     final gone = '${folder.path.replaceAll('\\', '/')}/없다.wav';
     final session = EditorSessionManager(
@@ -89,7 +89,7 @@ void main() {
       reason: 'nothing polls — the map is empty until a sweep runs',
     );
 
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
 
     expect(
       session.mediaPool.mediaModifiedTimes[here],
@@ -107,7 +107,7 @@ void main() {
   });
 
   test('🎯F-589-Q1: a carried file is not asked its date — its row shows the '
-      'one its carry recorded', () {
+      'one its carry recorded', () async {
     final carried = plant('품음.wav', 64);
     final session = EditorSessionManager(
       initialProject: createDefaultProject().copyWith(
@@ -125,13 +125,13 @@ void main() {
     );
     addTearDown(session.dispose);
 
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
 
     expect(session.mediaPool.mediaModifiedTimes.containsKey(carried), isFalse);
     expect(session.mediaPool.missingMediaPaths, isEmpty);
   });
 
-  test('a re-sweep that finds the same answers does not notify', () {
+  test('a re-sweep that finds the same answers does not notify', () async {
     final here = plant('한번.wav', 32);
     final session = EditorSessionManager(
       initialProject: createDefaultProject().copyWith(
@@ -139,11 +139,11 @@ void main() {
       ),
     );
     addTearDown(session.dispose);
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
 
     var notices = 0;
     session.addListener(() => notices += 1);
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
 
     expect(
       notices,
@@ -277,6 +277,8 @@ void main() {
       reason: 'a paste',
     );
 
+    // One sweep at a time: the undo's is the next.
+    await pumpEventQueue();
     session.historyManager.undo();
     expect(
       pool.mediaModifiedTimes.keys,

@@ -10,6 +10,7 @@
 // whether the autosave tick may run all live in [ProjectFile], which
 // this pushes into.
 
+import 'dart:async' show unawaited;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
@@ -1367,7 +1368,7 @@ class ProjectFileDoor {
     // on a machine that does not have its referenced media has to SAY so —
     // that is the whole point of the banner, and it is the one moment the
     // user has not done anything to prompt it.
-    _mediaPool.refreshMediaExistence();
+    unawaited(_mediaPool.refreshMediaExistence());
     _changes.warmActiveCut();
     _changes.notifyChanged();
   }

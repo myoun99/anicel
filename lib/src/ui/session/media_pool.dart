@@ -16,7 +16,6 @@
 // follow" a comment instead of a call once already.
 
 import 'dart:async' show StreamController, unawaited;
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -24,6 +23,7 @@ import '../../controllers/timeline_controller.dart' show TimelineController;
 import '../../core/first_unused.dart';
 import '../../core/mapped_or_same.dart';
 import '../../core/names_by_value.dart' show compareNamesByValue;
+import '../../core/one_pass_at_a_time.dart';
 import '../../models/audio_clip.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
@@ -44,6 +44,8 @@ import '../../services/media/media_preset_sync.dart';
 import '../../services/media/sheet_photo_edits.dart';
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/media_facts.dart';
+import '../../services/persistence/asked_of_the_disk.dart'
+    show filesThere, lastWrittenHere;
 import '../../services/persistence/media_staging_store.dart';
 import '../../services/project_lookup.dart'
     show mediaKindCanCarrySound, requireLayer, requireLayerAnywhere;
@@ -194,7 +196,7 @@ class MediaPool {
     _readAgain.add(paths);
     // Once its readers let go: a change heard before they have reads the
     // files by what they kept — a movie, by the one still open.
-    refreshMediaExistence();
+    unawaited(refreshMediaExistence());
     _changes.notifyChanged();
   }
 
@@ -1095,7 +1097,7 @@ class MediaPool {
       return;
     }
     _fingerprints.moveMediaFingerprints(made);
-    refreshMediaExistence();
+    unawaited(refreshMediaExistence());
     _changes.notifyChanged();
   }
 
@@ -1133,7 +1135,7 @@ class MediaPool {
     // ([mintMediaCarry]). The by-hand relink above cannot say that, and
     // carries anew.
     _fingerprints.moveMediaFingerprints(made);
-    refreshMediaExistence();
+    unawaited(refreshMediaExistence());
     _changes.notifyChanged();
   }
 
@@ -1272,20 +1274,68 @@ class MediaPool {
   /// a paste — each a call every new door would have had to remember.
   void sweepWhereThePoolMoved() {
     if (!identical(mediaAssets, _sweptPool)) {
-      refreshMediaExistence();
+      unawaited(refreshMediaExistence());
     }
   }
 
   /// Re-probes the pool. Notifies only when the answer changed, so calling
-  /// it after an import that touched nothing missing is free.
-  void refreshMediaExistence() {
+  /// it after an import that touched nothing missing is free. Completes once
+  /// what it found is what the pool says.
+  ///
+  /// 🚨THE FILES ARE ASKED FOR ON A WORKER, and what the pool said stands
+  /// till they have answered. ↩️They were asked for on the thread that
+  /// draws, one by one, as the project opened and at each change of the
+  /// pool — and a project whose files lie on a machine that does not answer
+  /// held the app 21 s ([filesThere]), the originals of what it carries
+  /// among them.
+  Future<void> refreshMediaExistence() {
     _sweptPool = mediaAssets;
-    final probe =
-        debugMediaFileExists ?? (String path) => File(path).existsSync();
+    _sweepDue = true;
+    unawaited(_sweeps.ask());
+    return _sweeps.settled();
+  }
+
+  /// The sweeps, one at a time: what is asked while one waits for a disk is
+  /// the next one's.
+  late final OnePassAtATime _sweeps = OnePassAtATime(
+    due: () => _sweepDue,
+    pass: _sweep,
+  );
+  bool _sweepDue = false;
+
+  Future<bool> _sweep() async {
+    _sweepDue = false;
+    final pool = mediaAssets;
+    final paths = [for (final asset in pool) asset.path];
+    final there = switch (debugMediaFileExists) {
+      _ when paths.isEmpty => const <String, DateTime?>{},
+      final probe? => {
+        for (final path in paths)
+          if (probe(path)) path: lastWrittenHere(path),
+      },
+      null => await filesThere(paths),
+    };
+    if (_disposed) {
+      return false;
+    }
+    // Asked again meanwhile, the next one's answer is the one that stands.
+    if (!_sweepDue) {
+      _landSweep(pool, there);
+    }
+    return true;
+  }
+
+  /// Nothing a sweep finds is said any more.
+  void dispose() => _disposed = true;
+  bool _disposed = false;
+
+  /// What the pool says of [pool]'s files, [there] holding those a sweep
+  /// found ([filesThere]).
+  void _landSweep(List<MediaAsset> pool, Map<String, DateTime?> there) {
     final missing = <String>{};
     final modified = <String, DateTime>{};
-    for (final asset in mediaAssets) {
-      if (!probe(asset.path)) {
+    for (final asset in pool) {
+      if (!there.containsKey(asset.path)) {
         // The import original leaving is NOT "missing" for an asset whose
         // bytes the project holds — deleting the original is the very act
         // carrying exists to survive. Probing only the path put the "File
@@ -1297,15 +1347,11 @@ class MediaPool {
         }
         continue;
       }
-      if (asset.carried) {
-        // Its row shows the date its carry recorded (F-589-Q1).
-        continue;
-      }
-      try {
-        modified[asset.path] = File(asset.path).lastModifiedSync();
-      } on Object {
-        // Present but unreadable — a network share mid-reconnect. The row
-        // shows no date rather than a wrong one.
+      // A carried one's row shows the date its carry recorded (F-589-Q1),
+      // and one whose file will not say its date shows none.
+      final at = there[asset.path];
+      if (at != null && !asset.carried) {
+        modified[asset.path] = at;
       }
     }
     // A file written since its facts were read says them again.
@@ -1430,11 +1476,17 @@ class MediaPool {
   /// audit 2026-09-24).
   Future<Set<String>> carryAnew(Iterable<String> paths) async {
     final asked = {for (final path in paths) normalizedMediaPath(path)};
+    final carried = [
+      for (final asset in mediaAssets)
+        if (asset.carried && asked.contains(asset.path)) asset.path,
+    ];
+    if (carried.isEmpty) {
+      return const {};
+    }
+    final there = await filesThere(carried);
     final anew = {
       for (final asset in mediaAssets)
-        if (asset.carried &&
-            asked.contains(asset.path) &&
-            File(asset.path).existsSync())
+        if (asset.carried && there.containsKey(asset.path))
           asset.path: (
             token: mintMediaCarry(asset.path),
             modified: readMediaModified(asset.path),

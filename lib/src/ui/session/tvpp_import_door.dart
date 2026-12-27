@@ -362,7 +362,7 @@ class TvppImportDoor {
       );
       _registerSounds(read._audioPaths, warnings: warnings);
       _projectDoor.warmAudioConforms();
-      _mediaPool.refreshMediaExistence();
+      unawaited(_mediaPool.refreshMediaExistence());
       // A conversion is unsaved by definition — nothing on disk holds it.
       _file.markDirty();
       _changes.warmActiveCut();

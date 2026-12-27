@@ -75,6 +75,7 @@ import '../../services/media/viewer_document.dart'
 import '../../services/media/movie_bytes.dart';
 import '../../services/media/video_decode_worker.dart';
 import '../../services/pdf/pdf_render_service.dart';
+import '../../services/persistence/asked_of_the_disk.dart' show filesThere;
 import '../../services/persistence/media_staging_store.dart';
 import '../audio/audio_conform_store.dart';
 import '../import/import_file_settings.dart';
@@ -1713,7 +1714,7 @@ class ProjectImportDoors {
   /// 품기」」): the import window's taking anew (F-550-Q3) on a press of its
   /// own, and a file pointed at read as the import window reads it.
   Future<Map<String, ReferenceRedraw>> readAgainFrom(Set<String> paths) async {
-    final there = {...paths.where(readsAgain)};
+    final there = {...(await filesThere([...paths])).keys};
     await _pool.carryAnew(there);
     _pool.readAgain(there);
     return drawAgainFrom(there);

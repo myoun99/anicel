@@ -2303,6 +2303,7 @@ class EditorSessionManager extends ChangeNotifier
     () => historyManager.removeListener(_railFollowsTheDocument),
     () => historyManager.removeListener(renderCaches.framesMoved),
     () => historyManager.removeListener(mediaPool.sweepWhereThePoolMoved),
+    mediaPool.dispose,
     mediaPoolPicks.dispose,
     // Off the history it listens to, and its view off the stores, before
     // either goes.

@@ -274,7 +274,7 @@ void main() {
         await File(path).delete();
       }
     });
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
     expect(session.mediaPool.missingMediaPaths, {back, gone}, reason: 'premise');
 
     await tester.runAsync(() => writeSolidPng(tempDir, 'back.png'));

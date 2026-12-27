@@ -80,7 +80,7 @@ void main() {
     );
 
     File(audioPath).deleteSync();
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
 
     expect(
       session.mediaPool.missingMediaPaths.contains(audioPath),
@@ -95,18 +95,18 @@ void main() {
     );
   });
 
-  test('an asset that was never carried still goes missing honestly', () {
+  test('an asset that was never carried still goes missing honestly', () async {
     final audioPath = '${folder.path.replaceAll('\\', '/')}/ref.wav';
     final session = EditorSessionManager(
       initialProject: createDefaultProject().copyWith(
         mediaAssets: [MediaAsset(path: audioPath, name: 'ref.wav')],
       ),
     );
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
     expect(session.mediaPool.missingMediaPaths.contains(audioPath), isTrue);
   });
 
-  test('a reference that comes BACK re-kicks its conform budget', () {
+  test('a reference that comes BACK re-kicks its conform budget', () async {
     final audioPath = '${folder.path.replaceAll('\\', '/')}/share.wav';
     final store = _SpyConformStore();
     final session = EditorSessionManager(
@@ -118,14 +118,14 @@ void main() {
     var present = false;
     session.mediaPool.debugMediaFileExists = (_) => present;
 
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
     expect(session.mediaPool.missingMediaPaths.contains(audioPath), isTrue);
 
     // The share mounts (a NAS at login, a drive replugged). The conform
     // budget it burned while gone must not keep the clip silent for the
     // rest of the session.
     present = true;
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
 
     expect(store.invalidated, [audioPath]);
     expect(session.mediaPool.missingMediaPaths.contains(audioPath), isFalse);
