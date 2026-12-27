@@ -39,8 +39,9 @@
 // of the square's pixels that share its byte — itself where every pixel is a
 // byte, as a picture's are till an effect makes others.
 //
-// Needs held.wgsl, median_span.wgsl and one of median_counts.wgsl and
-// median_sums.wgsl beside it, which say how a column's window is kept.
+// Needs held.wgsl, median_span.wgsl and one of median_counts.wgsl,
+// median_counts_far.wgsl and median_sums.wgsl beside it, which say how a
+// column's window is kept.
 
 struct Median {
   // The block's first pixel, and its tiles.
@@ -68,8 +69,8 @@ struct Median {
 // The pixels read, straight, two words each: the block and its margin.
 @group(0) @binding(4) var<storage, read_write> median_flat: array<u32>;
 // A column's window at each pixel of the block's rows, MEDIAN_WORDS each:
-// how many pixels of it have each value, and the sum of what they are past
-// it.
+// how many pixels of it have each value and, where one may be no byte, the
+// sum of what they are past it.
 @group(0) @binding(5) var<storage, read_write> median_columns: array<u32>;
 // Which of the sixteen each pixel's middle is of, and how far into it.
 @group(0) @binding(6) var<storage, read_write> median_ranks: array<u32>;
@@ -94,12 +95,6 @@ struct Sixteen {
   b: vec4<u32>,
   c: vec4<u32>,
   d: vec4<u32>,
-}
-
-// The counts of a window, and the sums above them.
-struct Window {
-  counts: Sixteen,
-  past: Sixteen,
 }
 
 fn sixteen_none() -> Sixteen {
@@ -245,20 +240,20 @@ fn median_down(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_i
   }
 }
 
-// A column's window at `at`, its counts and its sums apart.
-fn median_column(at: vec2<i32>) -> Window {
-  return median_kept(median_column_word(at));
-}
-
 fn median_sum(four: vec4<u32>) -> u32 {
   return four.x + four.y + four.z + four.w;
 }
 
-// Which of the sixteen values the pixel `rank`th from the least is of, how
-// far into it, and that value's count and sum.
-fn median_found(window: Window, rank: u32) -> vec4<u32> {
-  let counts = window.counts;
-  let past = window.past;
+// Where a pixel of a square lies among its counts: which of the sixteen
+// values it is of, how far into it, and how many are.
+struct Found {
+  value: u32,
+  into: u32,
+  count: u32,
+}
+
+// Where the `rank`th from the least does.
+fn median_found(counts: Sixteen, rank: u32) -> Found {
   let below8 = median_sum(counts.a) + median_sum(counts.b);
   let on8 = rank >= below8;
   let left8 = rank - select(0u, below8, on8);
@@ -267,50 +262,45 @@ fn median_found(window: Window, rank: u32) -> vec4<u32> {
   let on4 = left8 >= below4;
   let left4 = left8 - select(0u, below4, on4);
   let four = select(low4, select(counts.b, counts.d, on8), on4);
-  let sums = select(select(past.a, past.c, on8), select(past.b, past.d, on8), on4);
   let below2 = four.x + four.y;
   let on2 = left4 >= below2;
   let left2 = left4 - select(0u, below2, on2);
   let two = select(four.xy, four.zw, on2);
-  let two_sums = select(sums.xy, sums.zw, on2);
   let on1 = left2 >= two.x;
-  let bin = select(0u, 8u, on8) + select(0u, 4u, on4) + select(0u, 2u, on2) + select(0u, 1u, on1);
-  return vec4<u32>(
-    bin,
+  return Found(
+    select(0u, 8u, on8) + select(0u, 4u, on4) + select(0u, 2u, on2) + select(0u, 1u, on1),
     left2 - select(0u, two.x, on1),
     select(two.x, two.y, on1),
-    select(two_sums.x, two_sums.y, on1),
   );
-}
-
-// Whether the pixel at `at` is to be made: where nothing shows, none is.
-fn median_wanted(at: vec2<i32>) -> bool {
-  let own = median_flat[median_flat_word(at) + 1u] >> 16u;
-  let made = median_made[median_block_word(at) * 2u + 1u] >> 16u;
-  let with_alpha = median.with_alpha != 0u;
-  return ((select(own, made, with_alpha) > 0u) | (with_alpha & (median.channel == 3u)));
 }
 
 // The middle of the square at `at`, summed in `window`: which sixteen it is
 // of — told the tile's others — or, of the sixteen looked at, itself.
+//
+// A pixel that shows nothing is made as the others are, and comes to nothing
+// where it is put: to ask each whether it shows is to read it. Of a square
+// that counts none no sixteen is told, or a tile with a clear place in it
+// would be gone over once more for nothing.
+// 🔬The asking took two thirds of the passes that tell the sixteens apart, 31
+// ms of a picture of noise 2048 a side where they take 9 (Surface Pro 11,
+// 캔버스 베이스 2026-12-27).
 fn median_told_at(at: vec2<i32>, window: Window) {
   let place = median_block_word(at);
+  let counts = window_counts(window);
   if (median.high == MEDIAN_FIRST) {
-    var rank = MEDIAN_NONE;
-    if (median_wanted(at)) {
-      let counts = window.counts;
-      let all = median_sum(counts.a) + median_sum(counts.b) + median_sum(counts.c) + median_sum(counts.d);
-      let found = median_found(window, (max(all, 1u) - 1u) / 2u);
-      rank = found.x | (found.y << 4u);
-      atomicOr(&median_told, 1u << found.x);
+    let all = median_sum(counts.a) + median_sum(counts.b) + median_sum(counts.c) + median_sum(counts.d);
+    if (all == 0u) {
+      median_ranks[place] = MEDIAN_NONE;
+      return;
     }
-    median_ranks[place] = rank;
+    let found = median_found(counts, (all - 1u) / 2u);
+    median_ranks[place] = found.value | (found.into << 4u);
+    atomicOr(&median_told, 1u << found.value);
     return;
   }
   let rank = median_ranks[place];
   if ((rank != MEDIAN_NONE) & ((rank & 15u) == median.high)) {
-    let found = median_found(window, rank >> 4u);
-    let value = (median.high << 12u) | (found.x << 8u) | ((found.w + found.z / 2u) / found.z);
+    let value = (median.high << 12u) | window_middle(window, median_found(counts, rank >> 4u));
     let word = place * 2u + median.channel / 2u;
     let shift = (median.channel & 1u) * 16u;
     median_made[word] = (median_made[word] & ~(0xffffu << shift)) | (value << shift);
@@ -324,24 +314,21 @@ fn median_across(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation
   if ((median_asks[ask] & median_bit()) != 0u) {
     let first = vec2<i32>(median.x0, median.y0) + vec2<i32>(tile.xy) * MEDIAN_SIDE + vec2<i32>(0, i32(row));
     var held = vec2<i32>(0);
-    var window = Window(sixteen_none(), sixteen_none());
+    var window = window_none();
     for (var i = 0; i < MEDIAN_SIDE; i = i + 1) {
       let at = first + vec2<i32>(i, 0);
       let span = median_span(at.x, median.reach, median.paper.x, median.paper.z);
       if ((i == 0) | median_anew(held, span)) {
-        window = Window(sixteen_none(), sixteen_none());
+        window = window_none();
         for (var x = span.x; x < span.y; x = x + 1) {
-          let column = median_column(vec2<i32>(x, at.y));
-          window = Window(sixteen_and(window.counts, column.counts), sixteen_and(window.past, column.past));
+          window = window_and(window, median_column_word(vec2<i32>(x, at.y)));
         }
       } else {
         if (span.y > held.y) {
-          let column = median_column(vec2<i32>(held.y, at.y));
-          window = Window(sixteen_and(window.counts, column.counts), sixteen_and(window.past, column.past));
+          window = window_and(window, median_column_word(vec2<i32>(held.y, at.y)));
         }
         if (span.x > held.x) {
-          let column = median_column(vec2<i32>(held.x, at.y));
-          window = Window(sixteen_less(window.counts, column.counts), sixteen_less(window.past, column.past));
+          window = window_less(window, median_column_word(vec2<i32>(held.x, at.y)));
         }
       }
       held = span;

@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, pattern, tiles};
 use super::super::{Hands, TileRect, words_buffer};
-use super::{COLUMNS_BYTES, FARTHEST, Median, Medians, NEAREST};
+use super::{BYTES_REACH, COLUMNS_BYTES, FARTHEST, Median, Medians, NEAREST};
 use crate::kernels::composite::{Lent, TILE, TILE_TEXELS};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::plugin::Pace;
@@ -288,13 +288,17 @@ fn a_plane_goes_through_unrounded() {
     }
 }
 
-/// An opaque picture handed in a plane is what its tiles are: the two ways a
-/// column's window is kept count the same.
+/// An opaque picture handed in a plane is what its tiles are: the ways a
+/// column's window is kept count the same — up to the farthest a byte tells
+/// a line's count, and past it, where the line is of one colour.
 #[test]
 fn a_window_kept_by_its_counts_is_one_kept_with_its_sums() {
     let engine = first_engine();
-    let rect = TileRect { x0: -1, y0: 0, columns: 3, rows: 2 };
-    let opaque = |x: i32, y: i32| pattern(x, y) | 0xff00_0000;
+    let rect = TileRect { x0: -1, y0: 0, columns: 3, rows: 3 };
+    let opaque = |x: i32, y: i32| match (x / 8) % 3 {
+        0 => pattern(x, y) | 0xff00_0000,
+        _ => rgba(200, 90, 30, 255),
+    };
     let [x0, y0, x1, y1] = rect.pixels();
     let words: Vec<u32> = (y0..y1)
         .flat_map(|y| (x0..x1).map(move |x| opaque(x, y)))
@@ -305,7 +309,7 @@ fn a_window_kept_by_its_counts_is_one_kept_with_its_sums() {
         .collect();
     let plane = words_buffer(engine, "median plane", &words, wgpu::BufferUsages::STORAGE);
     let tiles = tiles(engine, rect, opaque);
-    for reach in [2, 60, 140] {
+    for reach in [2, 60, BYTES_REACH, BYTES_REACH + 1] {
         let median = Median { paper: [x0 + 20, y0, x1, y1 - 30], reach, with_alpha: false };
         // To the bit of a plane: a tile would round what they are off by.
         let [counts, sums] = [(&tiles, Hands::Tiles), (&plane, Hands::Plane)].map(|(of, hands)| {

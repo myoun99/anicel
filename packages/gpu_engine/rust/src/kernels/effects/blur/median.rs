@@ -30,13 +30,16 @@ const NEAR_SIDES: [u32; 2] = [16, 8];
 const NEAR_LINE: u32 = 32;
 /// The farthest a square of the one pass reaches, by the smaller of them.
 ///
-/// 🔬2048 pixels square on the Surface Pro 11, beside other work (캔버스
-/// 베이스 2026-12-27, `what_a_median_costs`), the quickest of some thirty: in
-/// the one pass 9, 21, 35 and 51 ms at 1, 4, 8 and 12 pixels of flat fields
-/// and lines, 9, 21, 37 and 79 of noise; by counts 92 and 155 at 12.
+/// 🔬2048 pixels square on the Surface Pro 11 (캔버스 베이스 2026-12-27,
+/// `what_a_median_costs`), the quickest of eight: in the one pass 8, 17, 28
+/// and 38 ms at 1, 4, 8 and 12 pixels, of noise as of flat fields and lines;
+/// by counts 45 of the fields and 63 of the noise at 12, and 47 and 52 at 20.
 /// ↩️Pixel by pixel it took 10, 58 and 196 at 1, 4 and 8, and went no
 /// farther.
 const NEAREST: u32 = (NEAR_LINE - NEAR_SIDES[1]) / 2;
+/// The farthest a square reaches whose columns' windows are kept a byte a
+/// count (median_counts.wgsl): a line of it is then the 255 one tells.
+const BYTES_REACH: u32 = 127;
 /// The bytes of a tile's columns' windows, sixteen words a pixel at the most
 /// (median_sums.wgsl).
 const COLUMNS_BYTES: u64 = TILE_TEXELS * 64;
@@ -113,10 +116,9 @@ impl Median {
         })
     }
 
-    /// The channels it makes, one after another: the alpha first where it
-    /// makes that, for a pixel of none is made no colour.
+    /// The channels it makes, one after another.
     fn channels(&self) -> &'static [u32] {
-        if self.with_alpha { &[ALPHA, 0, 1, 2] } else { &[0, 1, 2] }
+        if self.with_alpha { &[0, 1, 2, ALPHA] } else { &[0, 1, 2] }
     }
 
     /// median.wgsl's `Median` for a pass over `block`.
@@ -152,11 +154,13 @@ pub(crate) struct Medians {
     lay: wgpu::ComputePipeline,
     put: wgpu::ComputePipeline,
     counts: Summed,
+    counts_far: Summed,
     sums: Summed,
 }
 
 /// The passes that sum the squares' counts, with the windows between them
-/// kept in a way (median_counts.wgsl, median_sums.wgsl).
+/// kept in a way (median_counts.wgsl, median_counts_far.wgsl,
+/// median_sums.wgsl).
 ///
 /// ↩️The sums alone till 2026-12-26: a pass took as long as sixteen words a
 /// pixel took to write and to read again, and a median of a canvas of 2340 ×
@@ -197,25 +201,29 @@ impl Medians {
         // The one pass writes what it reads of its workgroup's memory.
         type Compile = fn(&Engine, &[&str], &str, &str) -> wgpu::ComputePipeline;
         let (counts, sums) = (include_str!("median_counts.wgsl"), include_str!("median_sums.wgsl"));
+        let counts_far = include_str!("median_counts_far.wgsl");
         let (near, far) = (include_str!("median_near.wgsl"), include_str!("median.wgsl"));
         let sides = NEAR_SIDES.map(|side| format!("const NEAR_SIDE: i32 = {side};"));
-        let kernels: [(Compile, &str, &str, &str); 8] = [
+        let kernels: [(Compile, &str, &str, &str); 10] = [
             (compile_unzeroed, &sides[0], near, "near_run"),
             (compile_unzeroed, &sides[1], near, "near_run"),
             (compile, counts, far, "median_lay"),
             (compile, counts, far, "median_put"),
             (compile, counts, far, "median_down"),
             (compile, counts, far, "median_across"),
+            (compile, counts_far, far, "median_down"),
+            (compile, counts_far, far, "median_across"),
             (compile, sums, far, "median_down"),
             (compile, sums, far, "median_across"),
         ];
         let made = engine.side_by_side(kernels.map(|(compile, before, own, entry)| {
             move || compile(engine, &[include_str!("median_span.wgsl"), before], own, entry)
         }));
-        let [near, nearer, lay, put, down, across, sums_down, sums_across] =
-            <[_; 8]>::try_from(made).expect("a pipeline an entry");
-        let (counts, sums) = (Summed { down, across }, Summed { down: sums_down, across: sums_across });
-        Self { near: [near, nearer], lay, put, counts, sums }
+        let [near, nearer, lay, put, summed @ ..] = <[_; 10]>::try_from(made).expect("a pipeline an entry");
+        let [down, across, far_down, far_across, sums_down, sums_across] = summed;
+        let summed = |down, across| Summed { down, across };
+        let (counts, counts_far) = (summed(down, across), summed(far_down, far_across));
+        Self { near: [near, nearer], lay, put, counts, counts_far, sums: summed(sums_down, sums_across) }
     }
 
     /// `tiles` — what is handed in over `rect`, as `hands[0]` says — as
@@ -297,7 +305,8 @@ impl Medians {
         let words = |of: (u32, u32)| uniform(engine, &median.words(block, of));
         let summed = match ends.hands[0] {
             // Every pixel of a tile is a byte.
-            Hands::Tiles => &self.counts,
+            Hands::Tiles if median.reach <= BYTES_REACH => &self.counts,
+            Hands::Tiles => &self.counts_far,
             Hands::Plane => &self.sums,
         };
         let lay = Pass {
@@ -336,7 +345,7 @@ impl Medians {
                     from,
                     to,
                     words: words((channel, high)),
-                    bound: vec![(4, flat), (5, windows), (6, ranks), (7, made), (8, asks)],
+                    bound: vec![(5, windows), (6, ranks), (7, made), (8, asks)],
                     groups: (block.columns, block.rows),
                     spends: median.spends(),
                 };
