@@ -37,6 +37,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart';
 
+import '../../helpers/a_move_lands.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/key_chords.dart';
 import '../../helpers/panel_finders.dart';
@@ -168,6 +169,7 @@ void main() {
     };
     addTearDown(back);
     session.selectFrameIndex(1);
+    await theMoveLands(tester, session);
     final brush = workspaceOf(tester).brushTool!;
     brush.value = brush.value.copyWith(tool: tool);
     await tester.pumpAndSettle();
@@ -736,6 +738,7 @@ void main() {
     };
     addTearDown(back);
     session.selectFrameIndex(1);
+    await theMoveLands(tester, session);
     await tester.pumpAndSettle();
     expect(
       coordinator.whyAnEditOfItIsRefused(c1)?.why,

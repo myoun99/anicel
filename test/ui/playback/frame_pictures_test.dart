@@ -171,15 +171,20 @@ void main() {
     expect(pictures.store.holds(withA), isFalse, reason: 'never as a\'s');
   }
 
-  /// [frame] made again, a in it, once a reads — as the app reads a cel
-  /// noted again (`UnreadCelsReadAgain`).
+  /// [frame] made again, a in it, once a reads — whoever read it: no one
+  /// takes its note back here.
   Future<void> madeWithAOnceItReads(
     FramePictures pictures,
-    DemandedPicture frame,
-  ) async {
-    final images = pictures.layerImages;
-    expect(await images.frameStore.readAgain(keyOf('a')), isTrue);
-    images.unreadable.clear(keyOf('a'));
+    DemandedPicture frame, {
+    bool inHand = false,
+  }) async {
+    final store = pictures.layerImages.frameStore;
+    if (inHand) {
+      expect(await store.readAgain(keyOf('a')), isTrue);
+    } else {
+      expect(store.bakedSurfaceOrNull(keyOf('a')), isNotNull);
+    }
+    await Future<void>.value();
     expect(
       pictures.standingOf(frame),
       (state: PictureState.toCome, cannotRead: false),
@@ -842,7 +847,7 @@ void main() {
       expect(store.celsRefusedThisMoment, [cel]);
 
       back();
-      await madeWithAOnceItReads(pictures, at(3));
+      await madeWithAOnceItReads(pictures, at(3), inHand: true);
     });
   }, skip: nothingIsHeldHere != null);
 
@@ -882,6 +887,29 @@ void main() {
 
         back();
         await madeWithAOnceItReads(pictures, at(3));
+      });
+    });
+
+    testWidgets('🚨a making given up once the cel of the ${kept.name} was '
+        'found unread throws nothing: the frame without it is still to come',
+        (tester) async {
+      await tester.runAsync(() async {
+        final (store, _) = withoutA();
+        final images = LayerFrameImageCache(frameStore: store);
+        addTearDown(images.dispose);
+        final pictures = picturesOf(images, both: true);
+
+        expect(
+          await pictures.make(
+            at(3),
+            shouldAbort: () => images.unreadable.has(keyOf('a')),
+          ),
+          isFalse,
+        );
+        expect(
+          pictures.standingOf(at(3)),
+          (state: PictureState.toCome, cannotRead: true),
+        );
       });
     });
 

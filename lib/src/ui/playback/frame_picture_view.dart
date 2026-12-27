@@ -555,6 +555,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// once it is let be ([FramePictures.givenUpMoved], [_givenUpMoved]).
   void _hearItsStore() {
     _pictures.givenUpMoved.addListener(_givenUpMoved);
+    _pictures.layerImages.unreadable.takenBack.addListener(_aCelReads);
     _store.waits.addListener(_paintAgain);
     _store.wentWithItsTools.addListener(_itsPicturesWent);
     _askForItsTools();
@@ -570,6 +571,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// Hears [pictures] and their store no more ([_hearItsStore]).
   void _hearNoMore(FramePictures pictures) {
     pictures.givenUpMoved.removeListener(_givenUpMoved);
+    pictures.layerImages.unreadable.takenBack.removeListener(_aCelReads);
     pictures.store.waits.removeListener(_paintAgain);
     pictures.store.wentWithItsTools.removeListener(_itsPicturesWent);
   }
@@ -581,6 +583,25 @@ class _FramePictureViewState extends State<FramePictureView>
     _askAgainIfLetBe();
     _place?.saysRefused(this, _refusal);
   }
+
+  /// A cel noted as one that would not read reads: a frame of this view's
+  /// made without it is stood anew, and asked for with it. A read can come
+  /// mid-build.
+  ///
+  /// ↩️Nothing told the view of a cel on a row it does not stand on: the
+  /// frame stood without it till another was stepped to (2026-12-27).
+  void _aCelReads() => tellOutsideTheBuild(() {
+    if (mounted &&
+        _showing != null &&
+        _pictures.keyOfStack(widget.nodes, widget.picture) != _showing) {
+      setState(
+        () => _standAnew(
+          const {},
+          _pictures.keyAsItStands(widget.nodes, widget.picture),
+        ),
+      );
+    }
+  });
 
   /// The frame this view stands on, where the graphics device refused it
   /// and it was given up on for that ([FramePictures.refusalAt]).

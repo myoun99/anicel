@@ -23,6 +23,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_move_lands.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/panel_finders.dart';
 import '../../helpers/settle_async.dart';
@@ -245,10 +246,8 @@ void main() {
       expect(find.byKey(pill), findsNothing);
     });
 
-    // ⚠️Held and gone are two roads: the frame of a held file's cel is
-    // given up on whole, its cel noted nowhere; the frame of one whose file
-    // is gone is made without it (`FramePictures.drawingNow`). The release
-    // above held it.
+    // ⚠️Held and gone were two roads till 2026-12-27: the frame of a held
+    // file's cel was given up on whole. The release above held it.
     for (final (reads, held, byTheApp) in const [
       ('whose file was held is back on the canvas once the app', true, true),
       ('whose file was held is back on the canvas once another', true, false),
@@ -261,7 +260,7 @@ void main() {
         await nothingElseThrows(() async {
           final session = sessionOf(tester);
           session.selectFrameIndex(1);
-          await tester.pump();
+          await theMoveLands(tester, session);
           expect(
             await settleAsync(tester, () => nothingOnItsWay(tester)),
             isTrue,

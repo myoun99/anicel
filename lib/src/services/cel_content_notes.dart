@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/once_a_microtask.dart';
 import '../models/brush_frame_key.dart';
 import 'brush_frame_store.dart';
 
@@ -129,8 +130,64 @@ final class CelContentNotes {
 /// stopped stays stopped: no screen opens a noted cel again as it
 /// rebuilds; the app's reads are its own, one pass at a time, off the UI
 /// thread.
+///
+/// 🚨AND TILL ANYONE READS IT: a note of a cel whose kept bytes were refused
+/// ([BrushFrameStore.isRefusedThisMoment]) goes with the refusal, whoever
+/// read it. ↩️It stood till the app's own next read: a cel an edit or a save
+/// had read was shown nowhere and told unread for as long (2026-12-27).
 final class UnreadableCels extends CelContentNotes {
-  UnreadableCels(super.store);
+  UnreadableCels(super.store) {
+    _store.refusedThisMomentMoved.addListener(_read.ask);
+  }
+
+  /// The cels noted while their kept bytes were refused.
+  final Set<BrushFrameKey> _notedRefused = {};
+
+  @override
+  void note(BrushFrameKey key) {
+    if (_store.isRefusedThisMoment(key)) {
+      _notedRefused.add(key);
+    }
+    super.note(key);
+  }
+
+  @override
+  void clear(BrushFrameKey key) {
+    _notedRefused.remove(key);
+    final noted = _notedAt.containsKey(key);
+    super.clear(key);
+    if (noted) {
+      _takenBack.value += 1;
+    }
+  }
+
+  /// Bumps whenever a note is taken back: what shows a frame made without
+  /// its cel asks for it anew at this. A note made ([revision]) asks for
+  /// nothing.
+  ValueListenable<int> get takenBack => _takenBack;
+  final ValueNotifier<int> _takenBack = ValueNotifier<int>(0);
+
+  /// Takes back the notes of the cels whose refusal went.
+  ///
+  /// 🚨ONCE THE STORE IS THROUGH: a picture put in a refused cel's place lets
+  /// its refusal go before the picture is there
+  /// ([BrushFrameStore.storeBakedSurface]). ↩️Told there and then, whoever
+  /// heard it read the cel as empty, and kept that (2026-12-27).
+  late final OnceAMicrotask _read = OnceAMicrotask(() {
+    for (final cel in [..._notedRefused]) {
+      if (!_store.isRefusedThisMoment(cel)) {
+        clear(cel);
+      }
+    }
+  });
+
+  @override
+  void dispose() {
+    _store.refusedThisMomentMoved.removeListener(_read.ask);
+    _notedRefused.clear();
+    _takenBack.dispose();
+    super.dispose();
+  }
 
   /// [make]'s answer for [key] — [key] noted where it throws, its note
   /// taken back where it answers: a note says the LAST making failed, not

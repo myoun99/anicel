@@ -1487,9 +1487,10 @@ class FramePictures implements PlaybackPictures {
         into: ahead,
       );
       (Object, StackTrace)? unread;
-      for (;;) {
+      bool? laid;
+      while (laid == null) {
         try {
-          final laid = await _drawAndLay(
+          laid = await _drawAndLay(
             nodesOf,
             picture,
             shouldAbort: shouldAbort,
@@ -1501,10 +1502,6 @@ class FramePictures implements PlaybackPictures {
             looks: looks,
             ahead: ahead,
           );
-          if (laid && unread != null) {
-            Error.throwWithStackTrace(unread.$1, unread.$2);
-          }
-          return laid;
         } on CelUnreadableNow catch (error, stack) {
           if (!_notesTheRefusedOf(nodesOf(), looks)) {
             rethrow;
@@ -1512,6 +1509,12 @@ class FramePictures implements PlaybackPictures {
           unread ??= (error, stack);
         }
       }
+      // ⛔Not where its turn went: noted as a failure ([noteFailure]), the
+      // frame without the cel was given up on for good, never laid.
+      if (laid && unread != null) {
+        Error.throwWithStackTrace(unread.$1, unread.$2);
+      }
+      return laid;
     } finally {
       _inTheMaking.remove(ahead);
     }
