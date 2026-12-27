@@ -91,6 +91,7 @@ import '../services/tile_origin.dart'
 import '../ui/canvas/landing_preview.dart';
 import '../ui/canvas/subtree_buffer_bounds.dart'
     show Covered, coveredPastItsChain, subtreeCovered;
+import 'engine_chain_holds.dart' show ChainHold;
 import 'engine_letters.dart';
 import 'engine_mask_plates.dart';
 import 'engine_row_pose.dart';
