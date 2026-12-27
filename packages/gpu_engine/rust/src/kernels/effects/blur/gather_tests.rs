@@ -5,8 +5,6 @@
 //! pixels about a pixel (its half side 1.06), or 3 out: 5 × 5, its core
 //! (2.4 out) 3 × 3.
 
-use std::ffi::OsStr;
-use std::path::Path;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -649,7 +647,9 @@ fn a_gather_goes_in_submits_the_budget_holds() {
         .kept_now()
         .iter()
         .filter(|submit| submit.number > before && submit.dispatches == 1)
-        .filter(|submit| Path::new(submit.by.file()).file_name() == Some(OsStr::new("lens.rs")))
+        // Whichever machine built it wrote the path: one built on Windows
+        // for a tablet has it with `\`, which is no parting there.
+        .filter(|submit| submit.by.file().rsplit(['/', '\\']).next() == Some("lens.rs"))
         .map(|submit| submit.groups)
         .collect();
     let groups = |edge: i32| u64::from((edge as u32).div_ceil(GROUP));

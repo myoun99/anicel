@@ -331,7 +331,7 @@ fn what_a_hold_keeps_is_no_part_of_what_a_run_holds() {
 #[test]
 fn an_output_read_over_and_over_a_run_at_a_time_is_refused() {
     assert_eq!(holding(200, (1, 9), (24, TOGETHER)), None);
-    assert!(last_error().contains("over 4 times their 400 tiles"), "{}", last_error());
+    assert!(last_error().contains("over 4 times the 400 tiles all at once do; a page holds"), "{}", last_error());
     let runs = holding(200, (1, 9), (31, TOGETHER)).expect("in runs");
     assert_eq!(runs.len(), 16);
 }

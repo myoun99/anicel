@@ -4088,8 +4088,9 @@ class _ImportDialogState extends State<ImportDialog> {
   /// columns — 「PSD」, 「소리」, 「연번」 — each a dash on every row but its
   /// own kind's.
   ///
-  /// A run's question is its own when a run's pictures are Photoshop
-  /// documents too: the run comes in as its pictures, merged.
+  /// A run of Photoshop documents is asked what one is: its layers kept,
+  /// each of its sheets is a stack of its own (🗣️F-690-Q1 = 3 「장마다 따로
+  /// 펼친다」); merged, they are one layer's frames, as any run's pictures.
   ImportColumn<Object?> _optionColumn() => ImportColumn<Object?>(
     id: _optionColumnId,
     label: AppText.strings.imOptions,
@@ -4308,15 +4309,20 @@ class _ImportDialogState extends State<ImportDialog> {
   /// Photoshop document's only of a placed row — registering brings the
   /// file in as it is — and a movie's sound of both (🗣️I-171-Q1: in the
   /// pool it says which part is carried). A numbered run's row is asked
-  /// nothing here: its name says its span (🗣️H95, [_tableRow]).
+  /// nothing of its span here: its name says it (🗣️H95, [_tableRow]).
+  ///
+  /// ↩️A run was asked nothing at all, Photoshop documents' too: it came in
+  /// by the answer each starts with, its layers kept, and there was no way to
+  /// have its sheets as one layer's frames (검증/서피스 2026-12-27, card
+  /// a-numbered-run-of-psds-is-never-asked-to-merge).
   _OptionAsked? _optionAsked(String path) {
+    if (_placing(path) && importPathIsPsd(path)) {
+      return _OptionAsked.psd;
+    }
     // A row its run brings is asked nothing of one picture: the row is the
     // run's, as its names say it while they are measured ([_runOf]).
     if (_runOf(path) != null) {
       return null;
-    }
-    if (_placing(path) && importPathIsPsd(path)) {
-      return _OptionAsked.psd;
     }
     if (_asksSound(path)) {
       return _OptionAsked.sound;

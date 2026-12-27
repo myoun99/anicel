@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/input/contact_census.dart';
+import 'package:anicel/src/ui/input/presses_on_hold.dart';
 
 /// 🗣️F-232 — every way the census learns a press is over; see
 /// [ContactCensus].
@@ -85,6 +86,29 @@ void main() {
     expect(cancelled, isEmpty);
   });
 
+  testWidgets('🚨a press held on its way is down, and at work once it is '
+      'handed on', (tester) async {
+    final held = PressesOnHold();
+    const press = PointerDownEvent(
+      pointer: 1,
+      kind: PointerDeviceKind.stylus,
+    );
+    // As the box that holds it is given it: moved.
+    held.hold(press.transformed(Matrix4.translationValues(5, 0, 0)));
+    census.note(press);
+    expect(census.anyDown, isTrue);
+    expect(census.anyAtWork, isFalse);
+
+    down(2, PointerDeviceKind.touch);
+    expect(census.anyAtWork, isTrue, reason: 'another, that nothing holds');
+    up(2, PointerDeviceKind.touch);
+    expect(census.anyAtWork, isFalse);
+
+    held.handOn(1);
+    expect(census.anyAtWork, isTrue);
+    tester.binding.handlePointerEvent(const PointerUpEvent(pointer: 1));
+  });
+
   test('🚨a pen HOVERING back — under a new pointer — cancels the press '
       'whose lift was lost', () {
     down(1, PointerDeviceKind.stylus);
@@ -113,6 +137,32 @@ void main() {
     expect(census.anyDown, isTrue, reason: 'the new press is down');
     up(2, PointerDeviceKind.stylus);
     expect(census.anyDown, isFalse);
+  });
+
+  // Card a-save-leaves-out-strokes-still-held-and-says-nothing (검증/서피스
+  // 2026-12-27): the strokes held for a frame are handed to the binding
+  // again once it stands (`PressesOnHold`) — heard after a press that came
+  // after them, and is down.
+  test('🚨a press handed on late says nothing of one that came after it', () {
+    void downAt(int pointer, int seconds) => census.note(
+      PointerDownEvent(
+        pointer: pointer,
+        kind: PointerDeviceKind.stylus,
+        timeStamp: Duration(seconds: seconds),
+      ),
+    );
+    downAt(1, 1);
+    census.note(
+      const PointerUpEvent(pointer: 1, timeStamp: Duration(seconds: 2)),
+    );
+    downAt(2, 3);
+
+    downAt(1, 1);
+
+    expect(cancelled, isEmpty);
+    expect(census.anyDown, isTrue);
+    downAt(3, 4);
+    expect(cancelled, unorderedEquals([1, 2]), reason: 'the next one does');
   });
 
   test('the eraser end is the same pen', () {

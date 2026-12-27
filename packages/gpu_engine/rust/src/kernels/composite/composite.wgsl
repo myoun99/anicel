@@ -692,7 +692,7 @@ fn composite(
         if (composite_with_mattes) {
           var left = head.w;
           if (plan[at + 1u] == 1u) {
-            left = blend_mul(left, luma_601(head.xyz));
+            left = blend_mul(left, luma(head.xyz));
           }
           if (plan[at + 2u] == 1u) {
             left = W_ONE - left;

@@ -304,6 +304,32 @@ void main() {
     });
   }
 
+  for (final (what, cellOf) in [
+    ('switches', switchOf),
+    ('on/off cells', bakeOf),
+  ]) {
+    testWidgets('🚨two rows\' $what meet: there is no place between them '
+        'that is the row\'s', (tester) async {
+      final table = await pumpTable(tester);
+      final boxes = [for (final file in files) tester.getRect(cellOf(file))];
+      for (final (i, box) in boxes.indexed.skip(1)) {
+        expect(box.top, boxes[i - 1].bottom, reason: files[i]);
+      }
+
+      await drag(
+        tester,
+        cellOf('b.png'),
+        cellOf('d.png'),
+        off: Offset(0, 0.5 - boxes[1].height / 2),
+      );
+      expect(
+        table.picked.rows.value,
+        isEmpty,
+        reason: 'swept from the edge of one, no row is picked',
+      );
+    });
+  }
+
   // 🚨F-475 (유저 2026-10-26): 「버튼에서 시작한 조작은 스크롤을
   // 발동시키지않음」 — of a list longer than its window, and a hand so quick
   // that its first step is a row and more: past every device's slop.

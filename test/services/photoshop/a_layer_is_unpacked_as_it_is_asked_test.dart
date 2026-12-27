@@ -117,7 +117,7 @@ void main() {
     }
   });
 
-  /// The one layer of a document, of [planes] and a clear alpha.
+  /// The one layer of a document, of [planes] and an opaque alpha.
   PsdLayer layerOf(List<Uint8List> planes) => readPsdDocument(
     buildPsd(
       width: side,
@@ -130,7 +130,7 @@ void main() {
           right: side,
           bottom: side,
           planes: planes,
-          alpha: Uint8List(run),
+          alpha: Uint8List(run)..fillRange(0, run, 255),
         ),
       ],
     ),
@@ -142,6 +142,6 @@ void main() {
 
   test('a colour its file holds no plane of is none', () {
     final red = layerOf(psdSolidPlanes(side, side, [0xA1]));
-    expect(red.pixels!.take(4), [0xA1, 0, 0, 0]);
+    expect(red.pixels!.take(4), [0xA1, 0, 0, 255]);
   });
 }

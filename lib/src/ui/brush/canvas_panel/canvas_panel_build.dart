@@ -231,9 +231,9 @@ class _PanelBuild {
       cover: state._floorCover,
       onFloor: state._onFloor,
       lane: state._panbarLane,
-      panbars: state._panbars,
+      panbars: state.widget.panbars,
       pill: state.widget.pill,
-      rightRailBand: floor?.rightRailBand,
+      rails: floor?.rails ?? CanvasSideRails.none,
       overlay: floor?.overlay ?? EdgeInsets.zero,
     );
     return keptWhileSame(
@@ -259,7 +259,7 @@ class _PanelBuild {
         onFloor: facts.onFloor,
         lane: facts.lane,
         panbars: facts.panbars,
-        rightRailBand: facts.rightRailBand,
+        rails: facts.rails,
         overlay: facts.overlay,
       ),
     );

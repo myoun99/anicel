@@ -51,13 +51,42 @@ void main() {
       expect(lit(), nothing ? (false, true) : (true, false));
     });
   }
+
+  testWidgets('🚨a press on ↶ takes a step not told yet, unlit as it is', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(initialProject: createDefaultProject())),
+    );
+    await tester.pumpAndSettle();
+    final history = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session
+        .historyManager;
+    final undo = find.byKey(const ValueKey<String>('undo-button'));
+    final dead = tester.glyphInkOf(undo);
+    final step = _Told(changedNothing: false);
+    history.execute(step);
+    await tester.pump();
+    expect(tester.glyphInkOf(undo), dead, reason: '⛔premise: not lit');
+
+    await tester.tap(undo);
+    await tester.pump();
+
+    expect(history.canUndo, isFalse);
+    expect(history.canRedo, isTrue);
+    step.telling.complete();
+    await tester.pumpAndSettle();
+    expect(tester.glyphInkOf(undo), dead);
+
+    history.redo();
+    await tester.pump();
+    expect(tester.glyphInkOf(undo), isNot(dead), reason: 'LIVENESS');
+  });
 }
 
 bool _lit(WidgetTester tester, String key) =>
-    tester
-        .appIconButton(find.byKey(ValueKey<String>(key)))
-        .onPressed !=
-    null;
+    !tester.appIconButton(find.byKey(ValueKey<String>(key))).looksOff;
 
 class _Step implements Command {
   @override

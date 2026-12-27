@@ -3,15 +3,15 @@
 //! out by hand from their shaders' heads, never against a CPU copy of them
 //! (`kernels/mod.rs` has why).
 
-use super::tests::{chained, held, pixels, tiles};
+use super::tests::{AS_IT_IS, chained, held, pixels, tiles};
 use super::{Colour, Op};
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{CHANGE_WORDS, edges_words, emboss_words, sharpen_words};
+use crate::kernels::effects::{edges_words, emboss_words, sharpen_words};
 use crate::testing::assert_pinned;
 
 /// A colour change that chooses no colour: the picture as it is, handed on
 /// as a plane.
-const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
+
 
 /// A paper well inside the tiles, on none of their edges.
 const PAPER: [i32; 4] = [10, 20, 60, 50];
@@ -74,18 +74,25 @@ fn a_pixel_is_taken_from_the_four_beside_it() {
     assert_eq!(made(&sharpened(0), cross(77), &centre), [grey(77, 255)]);
 }
 
-/// Each channel by itself, and one of four: a clear pixel beside it — or
-/// none, past the tiles — is black and clear, though a stored one holds a
-/// colour, and nothing comes where there was nothing.
+/// A colour is apart from one beside it by as much as that covers: 100 is 80
+/// past a 20 two fifths there, 32 of it, and what is clear — or past the
+/// tiles — takes nothing from it, whatever colour a stored one holds. How
+/// opaque a pixel is, is sharpened by itself, and nothing comes where there
+/// was nothing.
 #[test]
-fn a_clear_pixel_beside_one_is_black_and_clear() {
+fn a_colour_is_sharpened_against_what_covers_and_no_more() {
+    let beside = |x: i32, y: i32| match (x, y) {
+        (29, 30) => grey(20, 102),
+        _ => grey(100, 255),
+    };
+    assert_eq!(made(&sharpened(ONCE), beside, &[(30, 30)]), [grey(132, 255)]);
     let spot = |x: i32, y: i32| match (x, y) {
         (30, 30) => rgba(10, 20, 40, 60),
         (-128, 0) => rgba(10, 20, 40, 60),
         // Clear, and holding a colour.
         _ => 0x00ff_ffff,
     };
-    let sharp = rgba(30, 60, 120, 180);
+    let sharp = rgba(10, 20, 40, 180);
     let half = made(&sharpened(ONCE / 2), spot, &[(30, 30), (31, 30), (-128, 0), (255, 0)]);
     assert_eq!(half, [sharp, 0, sharp, 0]);
 }

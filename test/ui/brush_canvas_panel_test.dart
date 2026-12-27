@@ -146,6 +146,7 @@ Widget floorPillHarness({
   final placed = onFloor
       ? CanvasFloorInsets(
           insets: floorCover,
+          leftRailBand: floorLeftRailBand,
           rightRailBand: floorRightRailBand,
           edgePills: CanvasEdgePills.none.and(switch (leftPill) {
             null => null,
@@ -567,8 +568,8 @@ void main() {
 
   testWidgets('🗣️F-209: a docked panel\'s lanes take their room, and every '
       'panel\'s pill and the floor\'s left pill their bands — Fit centres the '
-      'artwork in what they leave, the pills floating on them; ringed on the '
-      'artwork side (유저 2026-09-30: 「판정을 알약까지 포함해서 판정」 · '
+      'artwork in what they leave, the pills floating on them '
+      '(유저 2026-09-30: 「판정을 알약까지 포함해서 판정」 · '
       'F-346: the left edge as the top)', (
     tester,
   ) async {

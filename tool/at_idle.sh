@@ -14,12 +14,22 @@
 # gate runs at Idle, a cargo a session calls by hand did not. At one class
 # they share the machine instead of one starving the other.
 #
+# 🚨THE SHELL THAT CALLS IT, NOT THE SCRIPT'S (2026-12-27, card an-engine-
+# test-waits-30-s-for-the-adapters-under-load): `$$` is the script's own
+# process in every subshell of it, and a bundle's gates run in one (lane.sh,
+# `stack_is_green`). So from 2026-11-17 on, the day bundles came, each land
+# lowered the shell that waits, and its analyze and its tests ran at Normal
+# beside the user's own programs — seen at 03:22 that night, fifty testers.
+# ⛔$BASHPID is read here, on a line of its own: inside a `$( )` it is that
+# substitution's.
+#
 # ⚠️TWO PLACES, NOT THREE: the Dart tools ask Windows the same for themselves
 # (runAtIdle, tool/process_tree.dart) — change both or neither.
 at_idle() {
   command -v powershell.exe >/dev/null 2>&1 || return 0
-  local me
-  me="$(cat "/proc/$$/winpid" 2>/dev/null)" || return 0
+  local shell=$BASHPID me=
+  { read -r me <"/proc/$shell/winpid"; } 2>/dev/null
+  [ -n "$me" ] || return 0
   powershell.exe -NoProfile -NonInteractive -Command \
     "(Get-Process -Id $me).PriorityClass = 'Idle'" >/dev/null 2>&1 || true
 }

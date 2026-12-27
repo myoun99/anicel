@@ -24,7 +24,8 @@ import 'package:flutter/services.dart';
 /// `most` of it, `buttons`, `flags`, `source`, `x`, `y`; a key's `key`,
 /// `repeat`, `scan`, `flags`, `meta`, `device`, `source`. A pen's may say
 /// too when the OS `stamp`ed it and when the app was `handed` it, in
-/// microseconds on that clock ([OsHanded]).
+/// microseconds on that clock ([OsHanded]) — and of a frame it is in, whether
+/// it came `within` it and is to be seen a beat `sooner`.
 abstract final class OsInputTrace {
   static const MethodChannel channel = MethodChannel('anicel/os_input');
 
@@ -67,8 +68,10 @@ typedef OsInputEvent = ({
 
 /// A touch, a move or a lift the OS stamped [stamp] — the stamp the engine
 /// gives the app's own event of it — and handed the app [waited] after, both in
-/// microseconds.
-typedef OsHanded = ({int stamp, int waited});
+/// microseconds: [within] a frame begun already, and in one to be seen a beat
+/// [sooner], where the OS tells either (`PenTrial.pencilWithinTheFrame`,
+/// `PenTrial.pictureSooner`).
+typedef OsHanded = ({int stamp, int waited, bool? within, bool? sooner});
 
 extension on Map<Object?, Object?> {
   String hex(String name) => switch (this[name]) {
@@ -104,6 +107,8 @@ OsInputEvent? osInputEventOf(Object? message) {
           (final int stamp, final int handed) => (
             stamp: stamp,
             waited: handed - stamp,
+            within: message['within'] as bool?,
+            sooner: message['sooner'] as bool?,
           ),
           _ => null,
         },

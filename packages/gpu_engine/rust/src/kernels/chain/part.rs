@@ -86,9 +86,17 @@ impl<'a> Chained<'a> {
     }
 
     /// The tiles the buffers it runs by take at once, at most: what it runs
-    /// on and what it puts among them ([`at_once`]).
+    /// on and what it puts among them ([`at_once`]) — and a median's passes'
+    /// own, which go by a block of its size (`Median::holds`).
     pub(crate) fn holds(&self) -> u64 {
-        self.rect.tiles() * at_once(live(&self.ops))
+        let ops = live(&self.ops);
+        // ⚠️Not among what its tiles take: it does not grow with them.
+        let blocks = ops.iter().map(|op| match op {
+            Op::Median(median) => median.holds(self.rect),
+            Op::Told { told, .. } => told.holds(self.rect),
+            _ => 0,
+        });
+        self.rect.tiles() * at_once(ops) + blocks.max().unwrap_or(0)
     }
 }
 
@@ -139,15 +147,15 @@ impl<'a> Op<'a> {
     fn runs_whole(&self) -> bool {
         match self {
             Op::Lens { .. } | Op::Read { .. } | Op::Held | Op::Put(Put::Made { .. }) => true,
-            Op::Mix { by, .. } => by.is_some_and(|by| by.is_laid()),
+            Op::Told { row: by, .. } | Op::Mix { by, .. } => by.is_some_and(|by| by.is_laid()),
             Op::Colour(_)
-            | Op::Glow { .. }
-            | Op::Matte { .. }
+            | Op::Laid { .. }
             | Op::Keys(_)
             | Op::Gaussian(_)
             | Op::Boxes(_)
             | Op::Extremes(_)
             | Op::Mosaic(_)
+            | Op::Median(_)
             | Op::Line { .. }
             | Op::Put(Put::Landed(_)) => false,
         }
@@ -166,7 +174,8 @@ impl<'a> Op<'a> {
             Op::Line { passes, .. } => planes(passes.len()),
             Op::Mosaic(_) => planes(4),
             Op::Lens { .. } => 8,
-            Op::Colour(_) | Op::Glow { .. } | Op::Matte { .. } | Op::Keys(_) => 0,
+            // A median's go by a block of its size: [`Chained::holds`].
+            Op::Colour(_) | Op::Told { .. } | Op::Laid { .. } | Op::Keys(_) | Op::Median(_) => 0,
             Op::Read { .. } | Op::Put(_) | Op::Held | Op::Mix { .. } => 0,
         }
     }
@@ -176,12 +185,15 @@ impl<'a> Op<'a> {
     /// `whole` alone.
     fn reads(&self, puts: Pixels, whole: Pixels) -> Option<Pixels> {
         match self {
-            Op::Glow { .. } | Op::Matte { .. } | Op::Mix { .. } | Op::Keys(_) => Some(puts),
+            Op::Laid { lays, .. } => Some(lays.reads(puts)),
+            Op::Mix { .. } | Op::Keys(_) => Some(puts),
             Op::Colour(colour) => Some(colour.reads(puts)),
+            Op::Told { told, .. } => Some(told.reads(puts)),
             Op::Gaussian(blur) => blurred_from(blur, puts),
             Op::Boxes(blur) => blurred_from(blur, puts),
             Op::Extremes(blur) => blurred_from(blur, puts),
             Op::Mosaic(mosaic) => Some(mosaic.reads(puts)),
+            Op::Median(median) => Some(median.reads(puts)),
             Op::Line { plate, edge, passes } => {
                 let mut put = common(puts, *plate);
                 let mut reads = put;

@@ -193,6 +193,26 @@ Future<String> _writeLayout(WidgetTester tester) async {
   return '${scratch.path}/$_layoutFolder';
 }
 
+/// Two cuts' folders, numbered by their names: a bundle each in
+/// the import window (the news of 1.0.2).
+Future<List<String>> writeCutFolders(WidgetTester tester) async {
+  final folders = <String>[];
+  for (final (cut, balls) in const [('012', 5), ('013', 3)]) {
+    final folder = 'anc_01_$cut';
+    for (var i = 0; i < balls; i++) {
+      await _picture(
+        tester,
+        folder,
+        'A${i + 1}',
+        _ballAt(_ball[i], _layoutInk),
+      );
+    }
+    await _picture(tester, folder, 'B1', _bench(withTheBird: cut == '013'));
+    folders.add('${scratch.path}/$folder');
+  }
+  return folders;
+}
+
 /// The director's corrections of it: A3e and A6e, the ball higher.
 Future<List<String>> _writeCorrections(WidgetTester tester) async => [
   for (final number in _corrected)
@@ -238,7 +258,7 @@ Future<void> _wholeRow(WidgetTester tester) async {
 
 /// The project menu's 「폴더 열기」, the system's window answered with
 /// [folder] — the import window stands after it.
-Future<void> _openFolder(WidgetTester tester, String folder) async {
+Future<void> openFolder(WidgetTester tester, String folder) async {
   FolderPicker.debugFolderPicker = ({String? initialDirectory}) async =>
       FolderGrant.granted(path: folder);
   await tester.tap(byKey('top-strip-project-button'));
@@ -336,7 +356,7 @@ Future<void> _layoutInTheCut(
   bool shots = false,
 }) async {
   final s = sessionOf(tester);
-  await _openFolder(tester, await _writeLayout(tester));
+  await openFolder(tester, await _writeLayout(tester));
   if (shots) {
     await _windowShot(tester, 'import-folder');
   }
@@ -748,7 +768,7 @@ Future<void> sheetShots(WidgetTester tester, AppLanguage language) async {
       instructionDefById: CameraInstructionSet.standard.defById,
     ),
   );
-  await _openFolder(tester, folder);
+  await openFolder(tester, folder);
   await _windowShot(tester, 'import-sheet');
   await _import(tester);
 

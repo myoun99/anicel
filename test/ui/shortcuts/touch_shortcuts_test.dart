@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/ui/input/holds_presses.dart';
+import 'package:anicel/src/ui/input/presses_on_hold.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
 import 'package:anicel/src/ui/shortcuts/shortcut_settings_store.dart';
@@ -80,6 +82,52 @@ void main() {
       );
       expect(await pumpAndPerform(tester, fingers: 1), isEmpty);
     });
+
+    // Card an-undo-pressed-between-two-quick-strokes-is-lost-while-a-frame-
+    // comes (2026-12-27): what is held under this lands a second time.
+    for (final midway in [false, true]) {
+      testWidgets('🚨fingers held on their way and handed on '
+          '${midway ? 'with one still down' : 'once they are up'} make one '
+          'gesture', (tester) async {
+        final fired = <TouchGesture>[];
+        final held = PressesOnHold();
+        var holds = true;
+        final hands = <int>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: TouchShortcutLayer(
+              onGesture: fired.add,
+              child: HoldsPresses(
+                held: held,
+                holds: (_) => holds,
+                onHeld: hands.add,
+                child: const ColoredBox(color: Colors.black),
+              ),
+            ),
+          ),
+        );
+        void handOn() {
+          holds = false;
+          held.handOn(hands.single);
+        }
+
+        final one = await tester.startGesture(const Offset(100, 200));
+        final other = await tester.startGesture(const Offset(160, 200));
+        await one.up();
+        if (midway) {
+          handOn();
+        }
+        await other.up();
+        await tester.pump();
+        expect(fired, [TouchGesture.twoFingerTap]);
+        if (!midway) {
+          handOn();
+          await tester.pump();
+        }
+
+        expect(fired, [TouchGesture.twoFingerTap]);
+      });
+    }
   });
 
   group('touch bindings', () {

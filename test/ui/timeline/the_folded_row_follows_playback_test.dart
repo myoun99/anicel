@@ -399,34 +399,49 @@ void main() {
     // above the workspace.
     final session = await pumpFolded(tester);
     final playback = session.playbackRig.playback;
-    final row = tester.renderObject(
-      find.descendant(of: overlay, matching: find.byType(RepaintBoundary)).first,
+    // The layer its frames turn a page on. ⛔Mutation: the row's own taken
+    // away — its boundary and its Opacity, which is a layer too — → the one
+    // above it, and the artwork painted again with it.
+    var row = tester.renderObject(frameWindow());
+    while (!row.isRepaintBoundary) {
+      row = row.parent!;
+    }
+    expect(
+      find.descendant(
+        of: overlay,
+        matching: find.byElementPredicate(
+          (element) =>
+              element is RenderObjectElement && element.renderObject == row,
+        ),
+      ),
+      findsOneWidget,
+      reason: 'the row\'s own: it lies inside the row',
     );
     await play(tester);
-    var turned = false;
-    for (var i = 0; i < 80 && !turned; i += 1) {
+    // ⚠️Asked in the middle of a frame and judged once it is drawn whole: a
+    // red said there left the tree half drawn, and the two tests after this
+    // one were red of that.
+    List<String>? strays;
+    for (var i = 0; i < 80 && strays == null; i += 1) {
       final before = origin(tester);
       await tester.pump(const Duration(milliseconds: 42), EnginePhase.layout);
       if (origin(tester) != before) {
-        turned = true;
-        final strays = {
+        final allowed = {...tickLayersAndCanvas(tester), row};
+        // ⛔Not a panel host's own layer ([aloneLayersUnder]): whatever
+        // builds a host again in this very frame marks it, and paints
+        // nothing of the panel. 🪦One was named here once, in a crowd
+        // (12-23), and nothing under it.
+        strays = [
           for (final view in tester.binding.renderViews)
-            ...repaintStrays(
-              view,
-              allowed: {...tickLayersAndCanvas(tester), row},
-            ),
-        };
-        expect(
-          strays.map(nameOfBoundary),
-          isEmpty,
-          reason: strays.map(nameOfBoundary).join('\n\n'),
-        );
+            ...tickStraysUnder(view, alsoAllowed: allowed),
+        ];
       }
       await tester.pump();
     }
-    expect(turned, isTrue, reason: '⛔전제: a page turned');
     playback.stop();
     await tester.pump();
+    expect(strays, isNotNull, reason: '⛔전제: a page turned');
+    expect(strays, isEmpty, reason: strays!.join('\n\n'));
   });
 
   testWidgets('🚨folded over a GAP, the strip\'s playhead stands on the '

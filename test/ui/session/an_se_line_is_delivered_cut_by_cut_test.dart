@@ -165,7 +165,7 @@ void main() {
     final tag = a.s.seEntries.seNameTagsForCutFrame(a.second, 0).single;
     expect(
       tag.effects.single.parameter('wavePhase'),
-      closeTo(-2048 * _trackFrame(a, a.second, 0) / 12, 1e-6),
+      closeTo(-360 * _trackFrame(a, a.second, 0) / 12, 1e-6),
     );
   });
 

@@ -11,16 +11,16 @@
 //! - the colour matrix (`matrix.wgsl`): fx Brightness & Contrast and
 //!   Hue/Saturation and an onion skin's tint, the one 4×5 matrix the app
 //!   folds them into, which Flutter's `ColorFilter.matrix` runs now;
-//! - the colour change (`change.wgsl`): fx Change Color, Change to Color
-//!   and Leave Color, a colour changed where it is chosen;
-//! - the change in HLS (`hls.wgsl`): fx Color Balance (HLS), and what fx
-//!   Invert turns over there, every colour moved or turned over;
+//! - the colour change (`change.wgsl`): fx Change Color, Change to Color,
+//!   Leave Color and Color Balance (HLS), a colour changed where it is
+//!   chosen;
+//! - the turn in HLS (`hls.wgsl`): what fx Invert turns over there;
 //! - the cut to steps (`steps.wgsl`): fx Threshold and Posterize, and the
 //!   shift (`shift.wgsl`): fx Shift Channels, a channel taken from another;
 //! - the grey (`greys.wgsl`): fx Black & White, a colour's grey by what
-//!   colour it is;
-//! - the glass (`glass.wgsl`): fx Photo Filter, and the vibrance
-//!   (`vibrance.wgsl`): fx Vibrance, both of a colour's light
+//!   colour it is, and the vibrance (`vibrance.wgsl`): fx Vibrance, both in
+//!   OKLab (`oklab.wgsl`), as the colour change is;
+//! - the glass (`glass.wgsl`): fx Photo Filter, of a colour's light
 //!   (`linear.wgsl`);
 //! - the tables (`tables.wgsl`): fx Levels, each channel through one of its
 //!   own;
@@ -28,11 +28,16 @@
 //!   pixel lies;
 //! - the grain (`noise.wgsl`): fx Noise, a colour thrown by a number of the
 //!   pixel's own;
-//! - the bright part (`bright.wgsl`): what of a picture fx Glow blurs, and
-//!   the glow (`blur/glow.wgsl`): the light that comes of it laid with it;
-//! - the matte (`blur/matte.wgsl`): fx Simple Choker, a picture under the
-//!   alpha its blurred one makes between two levels, and a feathered wipe's
-//!   under what it leaves, blurred;
+//! - the bright part (`bright.wgsl`): the light of a picture that fx Glow
+//!   blurs, and the glow (`blur/glow.wgsl`): that laid with it;
+//! - the cast (`blur/cast.wgsl`): the shadow fx Drop Shadow blurs, and what
+//!   lays the picture over it (`blur/over.wgsl`);
+//! - what lies apart from a picture blurred (`blur/apart.wgsl`): fx Unsharp
+//!   Mask; and colours of it taken (`blur/taken.wgsl`): fx Channel Blur;
+//! - the disc (`blur/disc.wgsl`): what fx Simple Choker and Matte Choker
+//!   grow or shrink a picture by, and the matte (`blur/matte.wgsl`): the
+//!   picture as opaque as that, and a feathered wipe's under what it leaves,
+//!   blurred;
 //! - the wipe (`wipe.wgsl`): fx Linear Wipe, Radial Wipe, Venetian Blinds and
 //!   Iris Wipe, how much of a pixel is left by where it lies;
 //! - the band (`blur/band.wgsl`): fx Luma Key, what stays of a picture by how
@@ -40,6 +45,9 @@
 //! - the sharpening, the edges and the emboss (`blur/sharpen.wgsl`,
 //!   `blur/edges.wgsl`, `blur/emboss.wgsl`): fx Sharpen, Find Edges, Emboss
 //!   and Color Emboss, a pixel by the ones a little way round it;
+//! - the bevel (`blur/bevel.wgsl`): fx Bevel Alpha, a picture lit by how it
+//!   rises, blurred, and the rim (`rim.wgsl`): fx Bevel Edges, the paper's
+//!   own;
 //! - the move (`blur/moved.wgsl`): fx Twirl, Spherize and Bulge, a pixel
 //!   read from another place round a centre;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
@@ -68,6 +76,8 @@ pub(crate) mod steps_tests;
 pub(crate) mod tables_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+pub(crate) mod vibrance_tests;
 
 use crate::kernels::blend::mode;
 use crate::kernels::shared::{le_words, q};
@@ -129,58 +139,70 @@ pub(crate) fn matrix_words(matrix: &[f64; MATRIX_WORDS]) -> Option<[u32; MATRIX_
     Some(words)
 }
 
-/// HLS, the double hexcone, and what moves a number in it: what the change
-/// and the change in HLS need before them.
+/// HLS, the double hexcone, and what takes a share of a number: what the
+/// laws in HLS and in OKLab need before them.
 pub(crate) const HEXCONE_WGSL: &str = include_str!("hexcone.wgsl");
 
+/// OKLab and the way back, over one straight colour; its host defines
+/// `table_word` (the file's head has the table's words). Needs
+/// [`LINEAR_WGSL`].
+pub(crate) const OKLAB_WGSL: &str = include_str!("oklab.wgsl");
+
+/// White's lightness in OKLab, as oklab.wgsl has it.
+const OKLAB_ONE: u32 = 1 << 18;
+
+/// The words of OKLab's table: a light's, then the cubes'.
+pub(crate) const OKLAB_WORDS: usize = 2 * LIGHT_WORDS;
+
 /// A colour changed where it is chosen, over one straight pixel; its host
-/// defines `law_word` (the file's head has a change's words).
+/// defines `law_word` (the file's head has a change's words). Needs
+/// [`OKLAB_WGSL`].
 pub(crate) const CHANGE_WGSL: &str = include_str!("change.wgsl");
 
-/// The words of one colour change.
-pub(crate) const CHANGE_WORDS: usize = 12;
+/// The words of one colour change, and those the app names one by: its own,
+/// then OKLab's.
+pub(crate) const CHANGE_WORDS: usize = 18;
+pub(crate) const CHANGE_NAMED: usize = CHANGE_WORDS + OKLAB_WORDS;
 
-/// `words` as `change.wgsl` may run them; `None` where one is past what its
-/// sums hold: a colour, a hue, a lightness or a saturation that is none,
-/// or a move longer than there is way to go, to a grey or in HLS.
-pub(crate) fn change_words(words: [u32; CHANGE_WORDS]) -> Option<[u32; CHANGE_WORDS]> {
-    const TURN: u32 = 6 << 16;
+/// `named` as `change.wgsl` may run it; `None` where one is past what its
+/// sums hold: a colour named that is none, or one taken farther than twice
+/// as strong and as far again as any lies.
+pub(crate) fn change_words(named: [u32; CHANGE_NAMED]) -> Option<InLab<CHANGE_WORDS>> {
     const ONE: u32 = 1 << 16;
-    const WHITE: u32 = 2 * 65535;
-    let [how, named, hue, light, saturation, _, _, _, _, to_hue, to_light, to_saturation] = words;
-    // Set to one that there is, or moved by no more than there is.
-    let made = |bit: u32, word: u32, most: u32, way: u32| {
-        if how >> bit & 1 == 1 { word <= most } else { (word as i32).unsigned_abs() <= way }
+    let change: InLab<CHANGE_WORDS> = InLab::of(&named)?;
+    let words = &change.words;
+    let within = |at: std::ops::Range<usize>, most: u32| {
+        words[at].iter().all(|&word| (word as i32).unsigned_abs() <= most)
     };
-    let to_its_grey = how >> 8 & 1 == 1;
-    let whole = how < 1 << 9
-        && named < 1 << 24
-        && hue < TURN
-        && light <= WHITE
-        && saturation <= ONE
-        && made(4, to_hue, TURN - 1, TURN / 2)
-        && (!to_its_grey || to_hue <= ONE)
-        && made(5, to_light, WHITE, WHITE)
-        && made(6, to_saturation, ONE, ONE);
-    whole.then_some(words)
+    let whole = words[0] < 1 << 4
+        && within(1..5, ONE)
+        && within(5..10, ONE)
+        && within(10..12, 2 * ONE)
+        && within(12..14, OKLAB_ONE)
+        && within(14..16, 2 * ONE)
+        && within(16..17, ONE)
+        && within(17..18, OKLAB_ONE);
+    whole.then_some(change)
 }
 
-/// Every colour moved in HLS, over one straight pixel; its host defines
-/// `law_word` (the file's head has a change's words).
+/// Whether `curve` is one a value comes back by: more at each place than at
+/// the one before, and no more than all the light there is.
+fn is_a_light(curve: &[u32]) -> bool {
+    curve.windows(2).all(|pair| pair[0] < pair[1]) && curve[LIGHT_WORDS - 1] <= 1 << 24
+}
+
+/// Every colour turned over in HLS, over one straight pixel; its host
+/// defines `law_word` (the file's head has a turn's words).
 pub(crate) const HLS_WGSL: &str = include_str!("hls.wgsl");
 
-/// The words of one change in HLS.
-pub(crate) const HLS_WORDS: usize = 5;
+/// The words of one turn in HLS.
+pub(crate) const HLS_WORDS: usize = 2;
 
 /// `words` as `hls.wgsl` may run them; `None` where it turns over what is
-/// none of its three, turns a hue the longer way round, or goes farther
-/// than the whole of a way.
+/// none of its three, or more than the whole of it is laid.
 pub(crate) fn hls_words(words: [u32; HLS_WORDS]) -> Option<[u32; HLS_WORDS]> {
-    const HALF_ROUND: u32 = 3 << 16;
-    const ONE: u32 = 1 << 16;
-    let [over, turn, light, chroma, laid] = words;
-    let within = |way: u32, most: u32| (way as i32).unsigned_abs() <= most;
-    (over < 8 && within(turn, HALF_ROUND) && within(light, ONE) && within(chroma, ONE) && laid <= ONE).then_some(words)
+    let [over, laid] = words;
+    (over < 8 && laid <= 1 << 16).then_some(words)
 }
 
 /// One straight pixel cut to steps; its host defines `law_word` (the file's
@@ -200,8 +222,13 @@ pub(crate) fn steps_words(words: [u32; STEPS_WORDS]) -> Option<[u32; STEPS_WORDS
     }
 }
 
+/// One number of a straight pixel, by its place in After Effects' menus.
+/// Needs [`HEXCONE_WGSL`] and shared/luma.wgsl.
+pub(crate) const CHANNEL_WGSL: &str = include_str!("channel.wgsl");
+
 /// One straight pixel's channels taken from others; its host defines
-/// `law_word` (the file's head has its first four words).
+/// `law_word` (the file's head has its first four words). Needs
+/// [`CHANNEL_WGSL`].
 pub(crate) const SHIFT_WGSL: &str = include_str!("shift.wgsl");
 
 /// The words of one shift: where the four are taken from, then the paper's
@@ -216,20 +243,23 @@ pub(crate) fn shift_words(words: [u32; SHIFT_WORDS]) -> Option<[u32; SHIFT_WORDS
 }
 
 /// One straight pixel made a grey by what colour it is; its host defines
-/// `law_word` (the file's head has the words). Needs [`HEXCONE_WGSL`].
+/// `law_word` (the file's head has the words). Needs [`OKLAB_WGSL`].
 pub(crate) const GREYS_WGSL: &str = include_str!("greys.wgsl");
 
-/// The words of one grey.
-pub(crate) const GREYS_WORDS: usize = 7;
+/// The words of one grey, and those the app names one by: its own, then
+/// OKLab's.
+pub(crate) const GREYS_WORDS: usize = 14;
+pub(crate) const GREYS_NAMED: usize = GREYS_WORDS + OKLAB_WORDS;
 
-/// `words` as `greys.wgsl` may run them; `None` where a colour adds more
-/// than three times itself, or the tint is no colour.
-pub(crate) fn greys_words(words: [u32; GREYS_WORDS]) -> Option<[u32; GREYS_WORDS]> {
-    const TINTED: u32 = 1 << 24;
-    let [shares @ .., tint] = words;
-    let whole = shares.iter().all(|&share| (share as i32).unsigned_abs() <= 3 << 16)
-        && (tint == 0 || (TINTED..2 * TINTED).contains(&tint));
-    whole.then_some(words)
+/// `named` as `greys.wgsl` may run it; `None` where a colour is made lighter
+/// by 32 times how strong it is or more, or what it is laid in is stronger
+/// than it is light.
+pub(crate) fn greys_words(named: [u32; GREYS_NAMED]) -> Option<InLab<GREYS_WORDS>> {
+    let greys: InLab<GREYS_WORDS> = InLab::of(&named)?;
+    let [lighter @ .., red, yellow] = greys.words;
+    let within = |way: u32, most: u32| (way as i32).unsigned_abs() <= most;
+    let whole = lighter.iter().all(|&by| within(by, 1 << 19)) && [red, yellow].iter().all(|&by| within(by, 1 << 16));
+    whole.then_some(greys)
 }
 
 /// A channel's value as light and back; its host defines `table_word` (the
@@ -256,17 +286,25 @@ impl<const WORDS: usize, const TABLE: usize> Tabled<WORDS, TABLE> {
     }
 }
 
+/// One whose table is OKLab's.
+pub(crate) type InLab<const WORDS: usize> = Tabled<WORDS, OKLAB_WORDS>;
+
+impl<const WORDS: usize> InLab<WORDS> {
+    /// The words `named` says, then OKLab's; `None` where its light, or its
+    /// cubes, are not more at each place than at the one before, or past one.
+    fn of(named: &[u32]) -> Option<Self> {
+        Self::split(named).filter(|of| of.table.chunks_exact(LIGHT_WORDS).all(is_a_light))
+    }
+}
+
 /// One whose table is the curve that is its light.
 pub(crate) type Lit<const WORDS: usize> = Tabled<WORDS, LIGHT_WORDS>;
 
 impl<const WORDS: usize> Lit<WORDS> {
     /// The words `named` says, then the light's; `None` where the light is
     /// not more at each place than at the one before, or past one.
-    fn of(named: &[u32]) -> Option<Self> {
-        let lit = Self::split(named)?;
-        let light = &lit.table;
-        let rises = light.windows(2).all(|pair| pair[0] < pair[1]) && light[LIGHT_WORDS - 1] <= 1 << 24;
-        rises.then_some(lit)
+    pub(crate) fn of(named: &[u32]) -> Option<Self> {
+        Self::split(named).filter(|lit| is_a_light(&lit.table[..]))
     }
 }
 
@@ -276,32 +314,31 @@ pub(crate) const GLASS_WGSL: &str = include_str!("glass.wgsl");
 
 /// The words of one glass, and those the app names one by: its own, then
 /// its light's.
-pub(crate) const GLASS_WORDS: usize = 10;
+pub(crate) const GLASS_WORDS: usize = 4;
 pub(crate) const GLASS_NAMED: usize = GLASS_WORDS + LIGHT_WORDS;
 
-/// `named` as `glass.wgsl` may run it; `None` where eight times a light or
-/// more goes into another, or whether it keeps a colour's brightness is no
-/// yes or no.
+/// `named` as `glass.wgsl` may run it; `None` where more than all of a light
+/// goes through, or whether it keeps a colour's brightness is no yes or no.
 pub(crate) fn glass_words(named: [u32; GLASS_NAMED]) -> Option<Lit<GLASS_WORDS>> {
     let glass: Lit<GLASS_WORDS> = Lit::of(&named)?;
     let [shares @ .., keeps] = glass.words;
-    (shares.iter().all(|&share| (share as i32).unsigned_abs() < 8 << 16) && keeps < 2).then_some(glass)
+    (shares.iter().all(|&share| share <= 1 << 16) && keeps < 2).then_some(glass)
 }
 
 /// One straight pixel made stronger where it is weak; its host defines
 /// `law_word` (the file's head has the words). Needs [`HEXCONE_WGSL`] and
-/// [`LINEAR_WGSL`].
+/// [`OKLAB_WGSL`].
 pub(crate) const VIBRANCE_WGSL: &str = include_str!("vibrance.wgsl");
 
 /// The words of one vibrance, and those the app names one by: its own, then
-/// its light's.
+/// OKLab's.
 pub(crate) const VIBRANCE_WORDS: usize = 2;
-pub(crate) const VIBRANCE_NAMED: usize = VIBRANCE_WORDS + LIGHT_WORDS;
+pub(crate) const VIBRANCE_NAMED: usize = VIBRANCE_WORDS + OKLAB_WORDS;
 
 /// `named` as `vibrance.wgsl` may run it; `None` where it goes farther than
 /// the whole of a way.
-pub(crate) fn vibrance_words(named: [u32; VIBRANCE_NAMED]) -> Option<Lit<VIBRANCE_WORDS>> {
-    let vibrance = Lit::of(&named)?;
+pub(crate) fn vibrance_words(named: [u32; VIBRANCE_NAMED]) -> Option<InLab<VIBRANCE_WORDS>> {
+    let vibrance: InLab<VIBRANCE_WORDS> = InLab::of(&named)?;
     let within = vibrance.words.iter().all(|&way| (way as i32).unsigned_abs() <= 1 << 16);
     within.then_some(vibrance)
 }
@@ -341,37 +378,39 @@ impl Tables {
 pub(crate) const GRADIENT_WGSL: &str = include_str!("gradient.wgsl");
 
 /// The words of one gradient as `gradient.wgsl` runs it.
-pub(crate) const GRADIENT_WORDS: usize = 11;
+pub(crate) const GRADIENT_WORDS: usize = 13;
 
 /// The words the app names one by: where it starts and where it ends,
 /// across and down, 256 to the pixel, an i32's bits each; the two colours,
 /// R|G<<8|B<<16; whether it goes round its start; how much of it lies over
-/// the picture's own colours, of 65535; and how far a pixel is thrown to
-/// read its colour, as the file's head has it.
-pub(crate) const GRADIENT_NAMED: usize = 9;
+/// the picture's own colours, of 65535; how far a pixel is thrown along it
+/// to read its colour, 256 to the pixel; and how far a colour is, of 65535.
+pub(crate) const GRADIENT_NAMED: usize = 10;
 
 /// `named` as `gradient.wgsl` runs it, how long its way is worked out;
 /// `None` where a colour, a shape or a share is none, an end lies 2^20
-/// pixels away or farther, or a pixel is thrown 765 or farther — past what
-/// the sums there hold.
+/// pixels away or farther, or a pixel is thrown as far — past what the sums
+/// there hold.
 pub(crate) fn gradient_words(named: [u32; GRADIENT_NAMED]) -> Option<[u32; GRADIENT_WORDS]> {
-    let [from_x, from_y, to_x, to_y, starts, ends, round, share, thrown] = named;
+    let [from_x, from_y, to_x, to_y, starts, ends, round, share, thrown, wide] = named;
     let near = |place: u32| (place as i32).unsigned_abs() < 1 << 28;
     let whole = [from_x, from_y, to_x, to_y].into_iter().all(near)
         && starts < 1 << 24
         && ends < 1 << 24
         && round < 2
         && share <= 65535
-        && thrown <= 65535;
+        && thrown < 1 << 28
+        && wide <= 65535;
     if !whole {
         return None;
     }
     let way = |from: u32, to: u32| to as i32 - from as i32;
     let (across, down) = (way(from_x, to_x), way(from_y, to_y));
     let squared = [across, down].map(|way| u64::from(way.unsigned_abs()).pow(2)).iter().sum::<u64>();
-    let length = if round == 1 { squared.isqrt() } else { squared };
+    let long = squared.isqrt();
+    let (length, times) = if round == 1 { (long, 1) } else { (squared, long as u32) };
     let [ends_x, ends_y, low, high] = [across as u32, down as u32, length as u32, (length >> 32) as u32];
-    Some([from_x, from_y, ends_x, ends_y, starts, ends, round, share, thrown, low, high])
+    Some([from_x, from_y, ends_x, ends_y, starts, ends, round, share, thrown, wide, times, low, high])
 }
 
 /// What a pixel is thrown by, from where it lies: the grain's and the
@@ -397,28 +436,29 @@ pub(crate) fn noise_words(words: [u32; NOISE_WORDS]) -> Option<[u32; NOISE_WORDS
 /// `law_word` (the file's head has its words).
 pub(crate) const BRIGHT_WGSL: &str = include_str!("bright.wgsl");
 
-/// The words of one threshold.
+/// The words of one threshold, and those the app names one by: its own, then
+/// its light's.
 pub(crate) const BRIGHT_WORDS: usize = 3;
+pub(crate) const BRIGHT_NAMED: usize = BRIGHT_WORDS + LIGHT_WORDS;
 
-/// `words` as `bright.wgsl` may run them; `None` where what is asked is
-/// none of its three, or a word is past the 16-bit scale.
-pub(crate) fn bright_words(words: [u32; BRIGHT_WORDS]) -> Option<[u32; BRIGHT_WORDS]> {
-    let [asked, none, way] = words;
-    (asked < 3 && none <= 65535 && (1..=65535).contains(&way)).then_some(words)
+/// `named` as `bright.wgsl` may run it; `None` where whether it is asked of
+/// the alpha is no yes or no, or a word is past the 16-bit scale.
+pub(crate) fn bright_words(named: [u32; BRIGHT_NAMED]) -> Option<Lit<BRIGHT_WORDS>> {
+    let bright: Lit<BRIGHT_WORDS> = Lit::of(&named)?;
+    let [by_alpha, none, way] = bright.words;
+    (by_alpha < 2 && none <= 65535 && (1..=65535).contains(&way)).then_some(bright)
 }
 
-/// The words of one cast (blur/colour.wgsl's `cast_at`): the colour a
-/// picture casts, R|G<<8|B<<16, how much of it the whole of an alpha
-/// casts, of 65535, and how many pixels to the right and down it falls, an
-/// i32's bits each.
-pub(crate) const CAST_WORDS: usize = 4;
+/// The words of one cast (blur/cast.wgsl's head has them).
+pub(crate) const CAST_WORDS: usize = 5;
 
-/// `words` as `cast_at` may run them; `None` where the colour or the share
-/// is none, or it falls 65536 pixels away or farther.
+/// `words` as cast.wgsl may run them; `None` where the colour or the share
+/// is none, it falls 65536 pixels away or farther, or a pixel stains more
+/// than twice the light that goes through it.
 pub(crate) fn cast_words(words: [u32; CAST_WORDS]) -> Option<[u32; CAST_WORDS]> {
-    let [colour, share, right, down] = words;
-    let near = |way: u32| (way as i32).unsigned_abs() < 1 << 16;
-    (colour < 1 << 24 && share <= 65535 && near(right) && near(down)).then_some(words)
+    let [colour, share, right, down, stain] = words;
+    let near = |way: u32| (way as i32).unsigned_abs() < 1 << 26;
+    (colour < 1 << 24 && share <= 65535 && near(right) && near(down) && stain <= 2 << 12).then_some(words)
 }
 
 /// The words of one sharpening (blur/sharpen.wgsl): how many times what a
@@ -453,6 +493,37 @@ pub(crate) fn emboss_words(words: [u32; EMBOSS_WORDS]) -> Option<[u32; EMBOSS_WO
     (near(across) && near(down) && times <= 512 << 12 && own < 2 && laid <= 1 << 16).then_some(words)
 }
 
+/// The words of one bevel (blur/bevel.wgsl's `Bevel`, put.wgsl's three left
+/// out).
+pub(crate) const BEVEL_WORDS: usize = 6;
+
+/// `words` as bevel.wgsl may run them; `None` where it lights by more than
+/// 128 times what the picture rises, from farther than 4096 either way, or by
+/// more than all of a colour.
+pub(crate) fn bevel_words(words: [u32; BEVEL_WORDS]) -> Option<[u32; BEVEL_WORDS]> {
+    let [times, across, down, lights @ ..] = words;
+    let near = |by: u32| (by as i32).unsigned_abs() <= 1 << 12;
+    (times <= 1 << 15 && near(across) && near(down) && lights.iter().all(|&light| light <= 1 << 16)).then_some(words)
+}
+
+/// The paper's rim lit, over one straight pixel by where it lies; its host
+/// defines `law_word` (the file's head has the words).
+pub(crate) const RIM_WGSL: &str = include_str!("rim.wgsl");
+
+/// The words of one rim.
+pub(crate) const RIM_WORDS: usize = 11;
+
+/// `words` as `rim.wgsl` may run them; `None` where the paper lies 2^20
+/// pixels away or farther, or it goes as far in, or a light is past the
+/// scale.
+pub(crate) fn rim_words(words: [u32; RIM_WORDS]) -> Option<[u32; RIM_WORDS]> {
+    let far = words.map(|word| (word as i32).unsigned_abs());
+    let whole = far[..4].iter().all(|&side| side < 1 << 20)
+        && words[4] < 1 << 30
+        && far[5..].iter().all(|&light| light <= 65535);
+    whole.then_some(words)
+}
+
 /// Each pixel read from another place, by how far out from a centre or along
 /// a line it lies; its host defines `law_word` and `table_word` (the file's
 /// head has the words and the table). Needs shared/wide.wgsl and
@@ -462,11 +533,8 @@ pub(crate) const MOVED_WGSL: &str = include_str!("blur/moved.wgsl");
 /// The words of one move and those of its table, and those the app names one
 /// by: its own, then its table's.
 pub(crate) const MOVED_WORDS: usize = 18;
-pub(crate) const MOVED_TABLE: usize = MOVED_TOLD + MOVED_EASE;
+pub(crate) const MOVED_TABLE: usize = 2 * (2048 + 1);
 pub(crate) const MOVED_NAMED: usize = MOVED_WORDS + MOVED_TABLE;
-/// Its table's two parts: what each step says, and how a move is let go of.
-const MOVED_TOLD: usize = 2 * (2048 + 1);
-const MOVED_EASE: usize = 128 + 1;
 
 pub(crate) type Moved = Tabled<MOVED_WORDS, MOVED_TABLE>;
 
@@ -483,16 +551,14 @@ pub(crate) fn moved_words(named: [u32; MOVED_NAMED]) -> Option<Moved> {
     const OUTWARD: u32 = 4;
     const NOTHING: u32 = 8;
     const SIDES: u32 = 240;
-    const LESSER: u32 = 256;
-    const MIDDLE: u32 = 512;
+    const MIDDLE: u32 = 256;
     let moved = Moved::split(&named)?;
     let words = moved.words.map(|word| word as i32);
     let how = moved.words[10];
     let says = how & (PIXELS | OUTWARD);
-    let a_way = how < 1024
+    let a_way = how < 512
         && says != PIXELS | OUTWARD
         && (how & LINE == 0 || says == PIXELS && how & NOTHING == 0)
-        && (how & LESSER == 0 || how & SIDES != 0)
         && (how & MIDDLE == 0 || how & SIDES == 0);
     let begins = |at: i32| at.unsigned_abs() < 1 << 30;
     let near = |way: usize| {
@@ -503,15 +569,13 @@ pub(crate) fn moved_words(named: [u32; MOVED_NAMED]) -> Option<Moved> {
     };
     let lets_go = how & (SIDES | MIDDLE) == 0
         || words[12..16].iter().all(|&at| begins(at)) && words[16..].iter().all(|&each| each > 0);
-    let (told, ease) = moved.table.split_at(MOVED_TOLD);
     let most: u32 = if says == 0 { 8 << 24 } else { 1 << 29 };
     let whole = a_way
         && near(0)
         && near(1)
         && words[8..10].iter().all(|far| (0..1 << 20).contains(far))
         && lets_go
-        && told.iter().all(|&said| (said as i32).unsigned_abs() < most)
-        && ease.iter().all(|&left| left <= 1 << 16);
+        && moved.table.iter().all(|&said| (said as i32).unsigned_abs() < most);
     whole.then_some(moved)
 }
 
@@ -535,16 +599,37 @@ impl Moved {
     }
 }
 
-/// The words of one matte (blur/matte.wgsl's `Matte`, put.wgsl's three left
-/// out): what is clear up to, of 255, what is opaque from, and whether it
-/// cuts the picture's own alpha.
-pub(crate) const MATTE_WORDS: usize = 3;
+/// The word of one matte (blur/matte.wgsl's `Matte`, put.wgsl's three left
+/// out): whether it cuts the picture's own alpha.
+pub(crate) const MATTE_WORDS: usize = 1;
 
-/// `words` as matte.wgsl may run them; `None` where the second is no level
-/// over the first, or it neither cuts an alpha nor stands for it.
+/// `words` as matte.wgsl may run them; `None` where it neither cuts an alpha
+/// nor stands for it.
 pub(crate) fn matte_words(words: [u32; MATTE_WORDS]) -> Option<[u32; MATTE_WORDS]> {
-    let [low, high, cuts] = words;
-    (low < high && high <= 255 && cuts < 2).then_some(words)
+    (words[0] < 2).then_some(words)
+}
+
+/// The words of one carrying on (blur/apart.wgsl's `Apart`, put.wgsl's
+/// three left out): how many times what is apart, whole and in 65535ths, and
+/// the threshold, on the 16-bit scale.
+pub(crate) const APART_WORDS: usize = 3;
+
+/// `words` as apart.wgsl may run them; `None` where a channel so many times
+/// over is past its sums, or a word past its scale.
+pub(crate) fn apart_words(words: [u32; APART_WORDS]) -> Option<[u32; APART_WORDS]> {
+    let [times, part, least] = words;
+    (times < 1 << 8 && part <= 65535 && least <= 65535).then_some(words)
+}
+
+/// The words of one taking of colours (blur/taken.wgsl's `Taken`, put.wgsl's
+/// three left out): which, a bit each, and the rectangle past which nothing
+/// is left, [left, top, right, bottom).
+pub(crate) const TAKEN_WORDS: usize = 5;
+
+/// `words` as taken.wgsl may run them; `None` where they name no colour, or
+/// one there is none of.
+pub(crate) fn taken_words(words: [u32; TAKEN_WORDS]) -> Option<[u32; TAKEN_WORDS]> {
+    (1..8).contains(&words[0]).then_some(words)
 }
 
 /// The words of one band of light (blur/band.wgsl's head has them): the
@@ -574,13 +659,36 @@ pub(crate) fn unmult_words(words: [u32; UNMULT_WORDS]) -> Option<[u32; UNMULT_WO
     (white < 2 && level <= 65535 && (1..=4 * 65535).contains(&softness) && lifted < 2).then_some(words)
 }
 
-/// One straight pixel with a pattern over it, by where it lies; its host
-/// defines `law_word` (the file's head has the words). Needs
+/// How much of a pixel a shape takes by how far from its middle it lies, its
+/// edge softened, off a table; its host defines `table_word`. Needs
 /// shared/wide.wgsl.
+pub(crate) const SOFT_WGSL: &str = include_str!("soft.wgsl");
+
+/// The words of one shape's table.
+pub(crate) const SOFT_WORDS: usize = 65;
+
+/// Whether `soft_taken` may read a shape's `taken`, from so far out on —
+/// `begins` —, a pixel `each` of its steps: no more of a pixel than all, and
+/// a pixel no more than all its steps, nor none.
+pub(crate) fn is_a_shape(taken: &[u32], begins: u32, each: u32) -> bool {
+    (begins as i32).unsigned_abs() < 1 << 26
+        && (1..=(SOFT_WORDS as u32 - 1) << 24).contains(&each)
+        && taken.iter().all(|&part| part <= 65535)
+}
+
+/// One straight pixel with a pattern over it, by where it lies; its host
+/// defines `law_word` and `table_word` (the file's head has the words and
+/// the tables). Needs shared/wide.wgsl and [`SOFT_WGSL`].
 pub(crate) const PATTERN_WGSL: &str = include_str!("pattern.wgsl");
 
-/// The words of one pattern.
+/// The words of one pattern and those of its two tables, and those the app
+/// names one by.
 pub(crate) const PATTERN_WORDS: usize = 17;
+const PATTERN_TABLE: usize = 2 * SOFT_WORDS;
+pub(crate) const PATTERN_NAMED: usize = PATTERN_WORDS + PATTERN_TABLE;
+
+/// A pattern, as `pattern.wgsl` runs it.
+pub(crate) type Pattern = Tabled<PATTERN_WORDS, PATTERN_TABLE>;
 
 /// Whether the engine lays an effect by `operation`: blend.wgsl's modes over
 /// what lies beneath, or it alone (`GLOW_ALONE`, `PATTERN_ALONE`).
@@ -589,13 +697,15 @@ fn lays_by(operation: u32) -> bool {
     (mode::ADD..=mode::NORMAL).contains(&operation) || operation == ALONE
 }
 
-/// `words` as `pattern.wgsl` may run them; `None` where what is laid is none
+/// `named` as `pattern.wgsl` may run it; `None` where what is laid is none
 /// of its three, or by no blend, its paper holds no pixel, or it is past what
-/// the sums there hold: anything 65536 pixels away or farther, a square under
-/// a pixel, an edge steeper than one.
-pub(crate) fn pattern_words(words: [u32; PATTERN_WORDS]) -> Option<[u32; PATTERN_WORDS]> {
+/// the sums there hold: anything 65536 pixels away or farther, or bars less
+/// than a pixel apart.
+pub(crate) fn pattern_words(named: [u32; PATTERN_NAMED]) -> Option<Pattern> {
     const DISC: u32 = 2;
-    let [what, blend, colour, laid, ..] = words;
+    let pattern = Pattern::split(&named)?;
+    let words = &pattern.words;
+    let &[what, blend, colour, laid, ..] = words;
     let [left, top, right, bottom] = [4, 5, 6, 7].map(|at| words[at] as i32);
     let near = |at: usize| (words[at] as i32).unsigned_abs() < 1 << 26;
     let on_paper = |[from, end]: [i32; 2]| from > -(1 << 16) && end < 1 << 16 && from < end;
@@ -605,33 +715,43 @@ pub(crate) fn pattern_words(words: [u32; PATTERN_WORDS]) -> Option<[u32; PATTERN
         && laid <= 65535
         && on_paper([left, right])
         && on_paper([top, bottom])
-        && (8..14).all(near)
-        && (what == DISC || words[10..12].iter().all(|&size| size >= 1024))
-        && words[14..16].iter().all(|each| (1..=1 << 24).contains(each))
-        && words[16] < 8;
-    whole.then_some(words)
+        && (8..12).all(near)
+        && (what == DISC || words[10..12].iter().all(|&apart| apart >= 1024))
+        && (0..2).all(|at| is_a_shape(&pattern.table[at * SOFT_WORDS..][..SOFT_WORDS], words[12 + at], words[14 + at]))
+        && words[16] < 2;
+    whole.then_some(pattern)
 }
 
 /// Four colours of four places over one straight pixel, by where it lies;
-/// its host defines `law_word` (the file's head has the words). Needs
-/// shared/wide.wgsl and drawn.wgsl.
+/// its host defines `law_word` and `table_word` (the file's head has the
+/// words and the table). Needs shared/wide.wgsl, drawn.wgsl, [`LINEAR_WGSL`]
+/// and [`OKLAB_WGSL`].
 pub(crate) const FOUR_WGSL: &str = include_str!("four_colours.wgsl");
 
-/// The words of one such gradient.
-pub(crate) const FOUR_WORDS: usize = 16;
+/// The words of one such gradient and those of its table — OKLab's, then
+/// where the four lie there —, and those the app names one by.
+pub(crate) const FOUR_WORDS: usize = 12;
+const FOUR_TABLE: usize = OKLAB_WORDS + 4 * 3;
+pub(crate) const FOUR_NAMED: usize = FOUR_WORDS + FOUR_TABLE;
 
-/// `words` as `four_colours.wgsl` may run them; `None` where a place is
-/// 65536 pixels away or farther, the blend is none or as much, a colour is
-/// none, a throw or how much is laid is past the scale, or it is laid by no
-/// blend.
-pub(crate) fn four_words(words: [u32; FOUR_WORDS]) -> Option<[u32; FOUR_WORDS]> {
-    let near = |at: &u32| (*at as i32).unsigned_abs() < 1 << 20;
-    let whole = words[..8].iter().all(near)
-        && words[8..12].iter().all(|&colour| colour < 1 << 24)
-        && (1..1 << 20).contains(&words[12])
-        && words[13..15].iter().all(|&share| share <= 65535)
-        && lays_by(words[15]);
-    whole.then_some(words)
+/// Four colours, as `four_colours.wgsl` runs them.
+pub(crate) type Four = Tabled<FOUR_WORDS, FOUR_TABLE>;
+
+/// `named` as `four_colours.wgsl` may run it; `None` where a place is 65536
+/// pixels away or farther, the blend is none or as much, a throw or how much
+/// is laid is past the scale, it is laid by no blend, a colour lies past any
+/// there is, or its table is not OKLab's kind ([`InLab`]).
+pub(crate) fn four_words(named: [u32; FOUR_NAMED]) -> Option<Four> {
+    let four = Four::split(&named)?;
+    let near = |at: &u32, within: u32| (*at as i32).unsigned_abs() < within;
+    let (words, (oklab, colours)) = (&four.words, four.table.split_at(OKLAB_WORDS));
+    let whole = words[..8].iter().all(|at| near(at, 1 << 20))
+        && (1..1 << 20).contains(&words[8])
+        && words[9..11].iter().all(|&share| share <= 65535)
+        && lays_by(words[11])
+        && oklab.chunks_exact(LIGHT_WORDS).all(is_a_light)
+        && colours.iter().all(|at| near(at, OKLAB_ONE + 1));
+    whole.then_some(four)
 }
 
 /// How much of a pixel a wipe leaves, by where it lies; its host defines
@@ -685,23 +805,25 @@ pub(crate) fn wipe_words(named: [u32; WIPE_NAMED]) -> Option<Wipe> {
 }
 
 /// The words of one glow as it is laid (blur/glow.wgsl's `Glow`, put.wgsl's
-/// three left out).
-pub(crate) const GLOW_WORDS: usize = 10;
+/// three left out), and those the app names one by: its own, then OKLab's.
+pub(crate) const GLOW_WORDS: usize = 14;
+pub(crate) const GLOW_NAMED: usize = GLOW_WORDS + OKLAB_WORDS;
 
-/// `words` as glow.wgsl may run them; `None` where a word is past what its
-/// sums hold: an operation it has none of, an intensity of 256, a colour, a
-/// place or a cycle that is none.
-pub(crate) fn glow_words(words: [u32; GLOW_WORDS]) -> Option<[u32; GLOW_WORDS]> {
-    let [operation, picture, times, part, cycle, first, second, loops, phase, middle] = words;
+/// `named` as glow.wgsl may run it; `None` where a word is past what its
+/// sums hold: an operation it has none of, an intensity of 256, a place or a
+/// cycle that is none, a colour past any there is; or its table is not
+/// OKLab's kind ([`InLab`]).
+pub(crate) fn glow_words(named: [u32; GLOW_NAMED]) -> Option<InLab<GLOW_WORDS>> {
+    let glow: InLab<GLOW_WORDS> = InLab::of(&named)?;
+    let [operation, picture, times, part, cycle, loops, phase, middle, colours @ ..] = glow.words;
     let whole = lays_by(operation)
         && picture < 3
         && times < 256
         && part <= 65535
         && cycle < 3
-        && first < 1 << 24
-        && second < 1 << 24
         && loops <= 127 << 8
         && phase < 1 << 16
-        && (1..1 << 16).contains(&middle);
-    whole.then_some(words)
+        && (1..1 << 16).contains(&middle)
+        && colours.iter().all(|&at| (at as i32).unsigned_abs() <= OKLAB_ONE);
+    whole.then_some(glow)
 }

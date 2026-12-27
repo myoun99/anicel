@@ -134,7 +134,11 @@ void main() {
             EffectKind.lumaKey,
             EffectKind.unmult,
             EffectKind.mask,
+            EffectKind.matteChoker,
+            EffectKind.bevelAlpha,
+            EffectKind.bevelEdges,
             EffectKind.dropShadow,
+            EffectKind.radialShadow,
             EffectKind.colorEmboss,
             EffectKind.emboss,
             EffectKind.findEdges,
@@ -192,7 +196,10 @@ void main() {
   test('every blur\'s Border Type is one menu, off as it is added', () {
     for (final kind in EffectKind.values) {
       if (kind.category == EffectCategory.blurAndSharpen &&
-          kind.spreadsPixels) {
+          kind.spreadsPixels &&
+          // Halved again and again on the engine, what lies past the paper's
+          // edge with it: mirrored or wrapped it would halve to another.
+          kind != EffectKind.compoundBlur) {
         expect(
           kind.parameterSpec(blurEdgeSpec.id),
           blurEdgeSpec,

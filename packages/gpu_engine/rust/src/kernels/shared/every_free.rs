@@ -8,7 +8,8 @@
 //! (`device::Handed`), and what that thread gave back is counted here as
 //! a body's is, its caller's (`device::Callers`) — so a free that waits
 //! for its thing to be gone is called from the test's thread, as the app
-//! calls it. One the GC calls waits for nothing ([`gives_back_unwaited`]).
+//! calls it. One the GC calls waits for nothing, nor do those named with
+//! why beside them ([`gives_back_unwaited`]).
 //! What holds nothing of a device is no engine's (`device::hands_bytes`),
 //! and its free lets go of it where it is called, as every free did.
 
@@ -16,7 +17,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::source_scan::verbs;
-use crate::device::{gpu_engine_close, hands_bytes};
+use crate::device::{Engine, gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let, hands_bytes};
 use crate::off::{MadeOff, gpu_engine_made_off_free};
 use crate::kernels::cel_pixel::abi::{
     gpu_engine_cel_passed_free, gpu_engine_cel_pixels_free, gpu_engine_cel_pixels_new,
@@ -75,8 +76,8 @@ use crate::kernels::timeline::grid::abi::{
 use crate::kernels::timeline::wave::abi::{
     gpu_engine_wave_free, gpu_engine_wave_new, gpu_engine_wave_peaks_free, gpu_engine_wave_peaks_new,
 };
-use crate::platform::{gpu_engine_surface_free, gpu_engine_surface_new};
-use crate::testing::{first_engine, held, last_error};
+use crate::platform::{Surface, gpu_engine_surface_free, gpu_engine_surface_new};
+use crate::testing::{an_abi_engine_of_its_own, first_engine, held, last_error};
 
 /// `free` let go of at least `made`'s box on this thread's heap: what the
 /// box held may be more — a wgpu object's own bytes —, never less.
@@ -97,6 +98,18 @@ fn gives_back<T>(name: &str, made: *mut T, free: unsafe extern "C" fn(*mut T)) {
 /// is let go of there is the door's own test (`device::tests`).
 fn gives_back_unwaited<T>(name: &str, made: *mut T, free: unsafe extern "C" fn(*mut T)) {
     first_engine().on_thread(|| gives_back(name, made, free));
+}
+
+/// A surface of `engine`'s, as the platform makes the ones it shows: RGBA
+/// where it can, else BGRA — Apple's make BGRA alone (platform/apple.rs).
+/// Null where it makes neither.
+fn a_surface(engine: *const Engine) -> *mut Surface {
+    [false, true]
+        .into_iter()
+        // SAFETY: the engine is live, by its caller.
+        .map(|bgra| unsafe { gpu_engine_surface_new(engine, 4, 4, bgra, true) })
+        .find(|surface| !surface.is_null())
+        .unwrap_or(std::ptr::null_mut())
 }
 
 /// A run's output tiles, one of them, as a box the app frees.
@@ -220,14 +233,8 @@ fn frees() -> [(&'static str, fn(&'static str)); 47] {
             unsafe { gpu_engine_export_free(export) };
         }),
         ("gpu_engine_export_shown_free", |name| {
-            // As the surface free's: RGBA where the platform makes it, else
-            // BGRA.
-            let surface = [false, true]
-                .into_iter()
-                // SAFETY: the engine is live.
-                .map(|bgra| unsafe { gpu_engine_surface_new(first_engine(), 4, 4, bgra, true) })
-                .find(|surface| !surface.is_null())
-                .unwrap_or_else(|| panic!("{name}: {}", last_error()));
+            let surface = a_surface(first_engine());
+            assert!(!surface.is_null(), "{name}: {}", last_error());
             // SAFETY: both are live, made on the engine.
             let made = unsafe { gpu_engine_export_shown(first_engine(), surface, 4, 4) };
             gives_back(name, made, gpu_engine_export_shown_free);
@@ -377,15 +384,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 47] {
             gives_back_unwaited(name, made, gpu_engine_wave_peaks_free)
         }),
         ("gpu_engine_surface_free", |name| {
-            // As the platform makes the ones it shows: RGBA where it can,
-            // else BGRA — Apple's make BGRA alone (platform/apple.rs).
-            let made = [false, true]
-                .into_iter()
-                // SAFETY: the engine is live.
-                .map(|bgra| unsafe { gpu_engine_surface_new(first_engine(), 4, 4, bgra, true) })
-                .find(|surface| !surface.is_null())
-                .unwrap_or(std::ptr::null_mut());
-            gives_back(name, made, gpu_engine_surface_free)
+            gives_back_unwaited(name, a_surface(first_engine()), gpu_engine_surface_free)
         }),
     ]
 }
@@ -402,6 +401,25 @@ fn every_free_gives_back_its_box() {
 fn exported() -> BTreeSet<String> {
     let free = |name: &String| name == "gpu_engine_close" || name.ends_with("_free");
     verbs().into_keys().filter(free).collect()
+}
+
+// A surface is let go of with no turn of the engine's thread waited for:
+// the app frees a screen's at the end of the frame it goes in, behind all
+// that frame handed over (card a-layered-psds-layers-are-cut-one-after-
+// another).
+#[test]
+fn a_surface_is_let_go_of_with_no_turn_of_the_engine_s_thread() {
+    // SAFETY: the engine is this test's own, live till its close; the
+    // surface is let go of once, the stand let once.
+    unsafe {
+        let own = an_abi_engine_of_its_own();
+        let surface = a_surface(own);
+        assert!(!surface.is_null(), "{}", last_error());
+        let stand = gpu_engine_stand_hold(own);
+        gpu_engine_surface_free(surface);
+        assert!(gpu_engine_stand_let(stand), "waited for the engine's thread");
+        gpu_engine_close(own);
+    }
 }
 
 #[test]

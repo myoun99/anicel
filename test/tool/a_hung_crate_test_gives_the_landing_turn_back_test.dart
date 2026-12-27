@@ -39,15 +39,14 @@ void main() {
     ).allMatches(turn).map((m) => m.group(0)!.trim()).toList();
     expect(
       runs,
-      [r'CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@"'],
+      [r'CARGO_TARGET_DIR="$SHARED_TARGET" cargo "$@"'],
       reason: 'one cargo, whoever calls: no run outside the ceiling',
     );
     // Between the two, the cargo is lowered to Idle first
     // (a_cargo_in_the_turn_runs_at_idle_test.dart pins that).
     final hold = turn.indexOf('  cat <&0 >/dev/null &\nelse\n');
     final cargo = turn.indexOf(
-      '  CARGO_TARGET_DIR="\$SHARED_TARGET" CARGO_INCREMENTAL=0 '
-      'cargo "\$@" <&0 &\n'
+      '  CARGO_TARGET_DIR="\$SHARED_TARGET" cargo "\$@" <&0 &\n'
       'fi\n'
       'run=\$!\n',
     );

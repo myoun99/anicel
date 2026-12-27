@@ -56,7 +56,7 @@ void main() {
       expect(all, contains(r'(cd "$p" && flutter analyze --no-pub)'));
       expect(
         all,
-        contains(r'(cd "$p" && flutter test --no-pub test/architecture)'),
+        contains('flutter test --no-pub test/architecture)'),
       );
       expect(all, contains(r'crate_gate "$name" "$p"'));
       final crate = codeOf('crate_gate').join('\n');
@@ -320,6 +320,24 @@ void main() {
         [r'crate_gate "$name" "$p"'],
         reason: 'a stamped land runs refusal 8 — the same function the '
             'gates run it through',
+      );
+    });
+
+    test("🚨their tests make what they make in the gates' own folder, and one "
+        'whose land is gone goes with the next', () {
+      expect(
+        gates.join('\n'),
+        contains(
+          r'(cd "$p" && TMP="$out/made" TEMP="$out/made" TMPDIR="$out/made"',
+        ),
+      );
+      expect(at(gates, 'gates_folder'), isNot(-1));
+      final folder = codeOf('gates_folder').join('\n');
+      expect(folder, contains(r'kill -0 "${left##*-}" 2>/dev/null || rm -rf'));
+      expect(
+        folder,
+        isNot(contains('flutter_tools')),
+        reason: "the user's Android Studio makes those as well",
       );
     });
 

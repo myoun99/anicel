@@ -8,6 +8,7 @@ import '../core/pixel_law.dart' show PixelLawKind;
 import '../core/place_law.dart' show PlaceLawKind;
 import '../core/placed_picture.dart' show PlacedPicture;
 import '../core/round_law.dart' show RoundLawKind;
+import '../core/told_by_a_row.dart';
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/canvas_size.dart';
@@ -33,13 +34,16 @@ import '../services/composite_effect_paint.dart'
         ExtremeSquare,
         GaussianBlur,
         KeyRun,
+        MedianEffect,
         MosaicEffect,
         MovedEffect,
+        PaintedApart,
+        PaintedAsOpaque,
         PaintedBand,
+        PaintedBevel,
         PaintedBright,
         PaintedByPixel,
         PaintedCast,
-        PaintedChoke,
         PaintedColour,
         PaintedCut,
         PaintedEffect,
@@ -50,15 +54,20 @@ import '../services/composite_effect_paint.dart'
         PaintedMatteAlone,
         PaintedMix,
         PaintedNoise,
+        PaintedOver,
         PaintedPattern,
+        PaintedRim,
         PaintedRound,
         PaintedShift,
         PaintedTables,
+        PaintedTaken,
+        PaintedThrown,
         PaintedUnmult,
         PaintedWipe,
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
+        ToldEffect,
         WayBlur,
         effectReadsRow,
         onionTintColorMatrix,
@@ -290,7 +299,6 @@ typedef ChainHolding = ({
   int Function(Object shown) idOf,
   bool Function(Object shown) keeps,
 });
-
 
 class _TreePlan {
   _TreePlan(
@@ -797,20 +805,16 @@ class _TreePlan {
   }
 
   /// [mask]'s picture ([EngineMaskPlates]) laid at [opacity], its edge
-  /// faded by the app's one Gaussian ([GaussianBlur]), as far as its
-  /// feather reaches ([MaskCut.featherReach]) and may be seen.
+  /// faded by the app's one softness ([GaussianBlur.soft]), as far as its
+  /// feather goes and may be seen.
   void _plate(MaskCut mask, {int opacity = 65535}) {
-    final reach = mask.featherReach;
+    final reach = mask.feather;
     final within = _boardOf(reach.ceil());
     final tiles = EngineMaskPlates.of(mask, within: within);
     if (tiles.isEmpty) {
       return;
     }
-    final feather = GaussianBlur(
-      across: reach,
-      down: reach,
-      edge: BlurEdge.black,
-    );
+    final feather = GaussianBlur.soft(reach);
     final laid = tileCoordsWorldRect(tiles.keys, gpuTileSide)!;
     int? chain;
     if (reach > 0) {
@@ -1117,7 +1121,7 @@ class _TreePlan {
     Object? source,
   }) {
     final steps = handed.steps;
-    final carried = paintedEffectsOf(steps.finalEffects);
+    final carried = paintedEffectsOf(steps.finalEffects, paper: paper);
     final colour = _laidThrough(carried);
     final pastColour = carried.length - (colour == null ? 0 : 1);
     if (_withoutAChain(
@@ -1175,7 +1179,7 @@ class _TreePlan {
 
     for (final step in steps.preSteps) {
       final lead = step.lead;
-      if (lead case ShadedEffect(:final effect)
+      if (lead case ShadedEffect(:final effect) || ToldEffect(:final effect)
           when effectReadsRow(effect) != null) {
         madeOf.last = null;
       }
@@ -1188,9 +1192,20 @@ class _TreePlan {
           ops.addAll(ran.ops);
           madeOf.last = ran.made;
         case null:
-          ops.addAll(_opsOf(lead, drawn));
+          final row = switch (lead) {
+            ToldEffect(:final effect) => _drawnOf(effect, reads, space),
+            _ => null,
+          };
+          ops.addAll(
+            _opsOf(
+              lead,
+              drawn,
+              // Its rows laid as it is met, over all it puts.
+              row: row == null ? null : _mapDrawn(row, drawn),
+            ),
+          );
       }
-      paint(paintedEffectsOf(step.then));
+      paint(paintedEffectsOf(step.then, paper: paper));
     }
     paint(carried);
     return ops;
@@ -1296,38 +1311,44 @@ class _TreePlan {
     ),
     PaintedBright(:final words) => (chain) =>
         plan.chainColour(chain, GpuColourLaw.bright, words),
-    PaintedCast(:final shadow) => (chain) => plan.chainColour(
-      chain,
-      GpuColourLaw.cast,
-      [shadow.colour, shadow.share, shadow.right, shadow.down],
-    ),
+    PaintedCast(:final cast) => (chain) =>
+        plan.chainColour(chain, GpuColourLaw.cast, cast.words),
+    PaintedThrown(:final law) => (chain) =>
+        plan.chainColour(chain, GpuColourLaw.placed, law.words),
     PaintedRound(:final law) => (chain) => plan.chainColour(
       chain,
       _roundLaw(law.kind),
       [if (law.holdsThePaper) ..._paperWords, ...law.words],
     ),
-
-    PaintedChoke(:final choke) => (chain) => plan.chainMatte(
-      chain,
-      low: choke.low,
-      high: choke.high,
-      back: 1,
-    ),
+    PaintedAsOpaque(:final back) => (chain) =>
+        plan.chainLays(chain, GpuLaysLaw.matte, const [0], back: back),
+    PaintedBevel(:final words) => (chain) =>
+        plan.chainLays(chain, GpuLaysLaw.bevel, words, back: 1),
+    PaintedApart(:final words) => (chain) =>
+        plan.chainLays(chain, GpuLaysLaw.apart, words, back: 1),
+    PaintedTaken(:final colours, :final onThePaper) => (chain) =>
+        plan.chainLays(chain, GpuLaysLaw.taken, [
+          colours,
+          ...onThePaper ? _paperWords : _everywhere,
+        ], back: 1),
     PaintedMatteAlone(:final matte) => (chain) {
       final (law, words) = _lawOf(matte, alone: true);
       plan.chainColour(chain, law, words);
     },
     PaintedCut(:final back) => (chain) =>
-        plan.chainMatte(chain, cuts: true, back: back),
+        plan.chainLays(chain, GpuLaysLaw.matte, const [1], back: back),
     PaintedGlow(:final operation, :final light, :final back) => (chain) =>
-        plan.chainGlow(
+        plan.chainLays(
           chain,
+          GpuLaysLaw.glow,
           [
             _operationOf(operation),
             ...light,
           ],
           back: back,
         ),
+    PaintedOver(:final back) => (chain) =>
+        plan.chainLays(chain, GpuLaysLaw.over, const [], back: back),
     PaintedMix(:final share, :final back) => _mixed(share, back: back),
   };
 
@@ -1366,6 +1387,7 @@ class _TreePlan {
         ),
         PaintedNoise(:final noise) => (GpuColourLaw.noise, noise.words),
         PaintedUnmult(:final unmult) => (GpuColourLaw.unmult, unmult.words),
+        PaintedRim() => (GpuColourLaw.rim, painted.on(paper).words),
         PaintedWipe() => (
           GpuColourLaw.wipe,
           painted.on(paper).words(alone: alone),
@@ -1394,6 +1416,7 @@ class _TreePlan {
     RoundLawKind.sharpen => GpuColourLaw.sharpen,
     RoundLawKind.edges => GpuColourLaw.edges,
     RoundLawKind.emboss => GpuColourLaw.emboss,
+    RoundLawKind.disc => GpuColourLaw.disc,
   };
 
   /// The paper's left, top, right and bottom, as a law takes them: after its
@@ -1403,6 +1426,14 @@ class _TreePlan {
     final (left, top, right, bottom) = _pixelsOf(paperOnWholePixels(paper));
     return [left, top, right, bottom];
   }
+
+  /// A rectangle that holds every pixel, as [_paperWords] says one.
+  static const _everywhere = [
+    -0x80000000,
+    -0x80000000,
+    0x7fffffff,
+    0x7fffffff,
+  ];
 
   /// [blur] on [chain] — the Gaussian itself over the whole pixels each way
   /// reaches, its boxes, or the most or the least of its square — reading
@@ -1416,12 +1447,12 @@ class _TreePlan {
     final (x, y) = blur.wholeReach;
     final edge = _edgeOf(blur.edge);
     switch (blur) {
-      case GaussianBlur(:final sigmaX, :final sigmaY, :final less):
+      case GaussianBlur(:final sigmaX, :final sigmaY):
         plan.chainGaussian(
           chain,
           across: (sigma: sigmaX, reach: x),
           down: (sigma: sigmaY, reach: y),
-          less: less,
+
           picture: reads,
           edge: edge,
           puts: puts,
@@ -1455,16 +1486,20 @@ class _TreePlan {
   /// The ops [lead] lays over the [picture] it draws in of its chain's
   /// ([_leadOpsOf]) — and what they made laid over what they were handed
   /// where its effect lays less than all of it
-  /// ([ResolvedLayerEffect.effectOpacity]): one op each.
+  /// ([ResolvedLayerEffect.effectOpacity]): one op each. [row] is the plan's
+  /// map of the row that tells it, where one does ([ToldEffect]).
   List<void Function(int chain)> _opsOf(
     EffectStepLead? lead,
-    (int, int, int, int) picture,
-  ) {
-    final ops = _leadOpsOf(lead, picture);
+    (int, int, int, int) picture, {
+    int? row,
+  }) {
+    final ops = _leadOpsOf(lead, picture, row: row);
     final share = switch (lead) {
       ShadedEffect(:final effect) ||
       PaperEdgeEffect(:final effect) ||
-      MosaicEffect(:final effect) => effect.effectOpacity,
+      MosaicEffect(:final effect) ||
+      MedianEffect(:final effect) ||
+      ToldEffect(:final effect) => effect.effectOpacity,
       MovedEffect(:final share) => share,
       _ => 1.0,
     };
@@ -1483,8 +1518,9 @@ class _TreePlan {
   /// what it made itself ([_apartOf]).
   List<void Function(int chain)> _leadOpsOf(
     EffectStepLead? lead,
-    (int, int, int, int) picture,
-  ) => switch (lead) {
+    (int, int, int, int) picture, {
+    required int? row,
+  }) => switch (lead) {
     null => const [],
     KeyRun(:final keys) => [(chain) => plan.chainKeys(chain, _keysOf(keys))],
     // In the chain's own pixels, as its plate and its paper are.
@@ -1500,8 +1536,12 @@ class _TreePlan {
         ),
       ],
     },
-    PaperEdgeEffect(:final blurs) => [
-      for (final blur in blurs) (chain) => _onThePaper(chain, blur, picture),
+    PaperEdgeEffect(:final made) => [
+      for (final each in made)
+        if (each is WayBlur)
+          (chain) => _onThePaper(chain, each, picture)
+        else
+          _paintedOp(each, reads: picture, puts: picture),
     ],
     MosaicEffect(:final across, :final down, :final sharp) => [
       (chain) => plan.chainMosaic(
@@ -1511,23 +1551,17 @@ class _TreePlan {
         sharp: sharp,
       ),
     ],
-    MovedEffect(:final law, :final over) => [
-      (chain) => plan.chainColour(
+    MedianEffect(:final reach, :final onAlpha) => [
+      (chain) => plan.chainMedian(
         chain,
-        switch (law.kind) {
-          PlaceLawKind.moved => GpuColourLaw.moved,
-          PlaceLawKind.placed => GpuColourLaw.placed,
-          PlaceLawKind.tiled => GpuColourLaw.tiled,
-          PlaceLawKind.polar => GpuColourLaw.polar,
-          PlaceLawKind.rows => GpuColourLaw.rows,
-        },
-        switch (law) {
-          PlacedPicture() when over != null => law.laidBy(
-            _operationOf(over.mode),
-          ),
-          _ => law.words,
-        },
+        _pixelsOf(paperOnWholePixels(paper)),
+        reach: reach,
+        onAlpha: onAlpha,
       ),
+    ],
+    final MovedEffect moved => [(chain) => _moved(chain, moved)],
+    ToldEffect(:final law) => [
+      if (row != null) (chain) => _told(chain, law, by: row),
     ],
     PluginEffect() => throw StateError('a plug-in runs apart'),
   };
@@ -1713,7 +1747,7 @@ class _TreePlan {
       meets: (read, plugins) {
         // Its map's rows laid as it is met, their steps ahead of it.
         final drawnMap = switch ((map, drawn)) {
-          (final map?, final drawn?) => _mapDrawn(drawn, map, over: picture),
+          (final map?, final drawn?) => _mapDrawn(drawn, picture, as: map),
           _ => null,
         };
         return (
@@ -1756,8 +1790,8 @@ class _TreePlan {
     _ => null,
   };
 
-  /// The rows [effect]'s blur map reads as [reads] draw them, in [space] —
-  /// none where it reads none of them.
+  /// The row [effect] reads as [reads] draw it, in [space] — none where it
+  /// reads none of them.
   static _Drawn? _drawnOf(
     ResolvedLayerEffect effect,
     _Reads reads,
@@ -1860,14 +1894,42 @@ class _TreePlan {
     }
   }
 
-  /// The blur map [map] reads of the row [drawn] draw, all over the picture
+  /// [lead]'s law on [chain].
+  void _moved(int chain, MovedEffect lead) => plan.chainColour(
+    chain,
+    switch (lead.law.kind) {
+      PlaceLawKind.moved => GpuColourLaw.moved,
+      PlaceLawKind.placed => GpuColourLaw.placed,
+      PlaceLawKind.tiled => GpuColourLaw.tiled,
+      PlaceLawKind.polar => GpuColourLaw.polar,
+      PlaceLawKind.rows => GpuColourLaw.rows,
+    },
+    switch ((lead.law, lead.over)) {
+      (final PlacedPicture law, final over?) => law.laidBy(
+        _operationOf(over.mode),
+      ),
+      (final law, _) => law.words,
+    },
+  );
+
+  /// [law] on [chain], told [by] the plan's map of a row.
+  void _told(int chain, ToldByARow law, {required int by}) => plan.chainTold(
+    chain,
+    switch (law) {
+      DisplacedByARow() => GpuToldLaw.displaced,
+      MattedByARow() => GpuToldLaw.matted,
+      TexturedByARow() => GpuToldLaw.textured,
+      BlurredByARow() => GpuToldLaw.blurred,
+    },
+    law.words,
+    row: by,
+  );
+
+  /// The map a chain reads of the row [drawn] draw, all over the picture
   /// [over]: drawn alone, as it shows by itself, in their space — the steps
-  /// laid for it taken from the plan as the map's (`GpuPlan.mapDrawn`).
-  int _mapDrawn(
-    _Drawn drawn,
-    IrisMap map, {
-    required (int, int, int, int) over,
-  }) {
+  /// laid for it taken from the plan as the map's (`GpuPlan.mapDrawn`). A
+  /// lens reads it [as] its blur map; what tells an effect reads all of it.
+  int _mapDrawn(_Drawn drawn, (int, int, int, int) over, {IrisMap? as}) {
     final (:nodes, :space) = drawn;
     final first = plan.steps;
     final outer = _space;
@@ -1879,9 +1941,9 @@ class _TreePlan {
     }
     return plan.mapDrawn(
       first,
-      channel: _channelOf(map.channel),
-      focal: map.focal,
-      inverts: map.inverts,
+      channel: _channelOf(as?.channel ?? IrisMapChannel.alpha),
+      focal: as?.focal ?? 0,
+      inverts: as?.inverts ?? false,
     );
   }
 

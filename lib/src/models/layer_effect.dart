@@ -96,10 +96,10 @@ final class EffectId extends StringId {
 /// COLUMNS: [drawsItsOwnPicture], [isBasic] and [staysOnItsRow] hold the
 /// same trues and name three facts.
 enum EffectKind {
-  /// AE's Black & White: each colour a grey, by how much of the six colours
-  /// it is asked for (`BlackAndWhite`) — laid in Tint Color's hue where Tint
-  /// is on. Its first values are AE's, which take the colour out as it is
-  /// added.
+  /// AE's Black & White: each colour a grey, by how light a grey each of the
+  /// six colours is asked to be (`BlackAndWhite`) — laid in Tint Color's hue
+  /// where Tint is on. Its first values are AE's, which take the colour out
+  /// as it is added.
   blackAndWhite(
     'blackAndWhite',
     label: 'Black & White',
@@ -194,9 +194,9 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
-  /// AE's Change Color: the colours like its Color to Change, as far off as
-  /// its Matching Tolerance has it by Red, Green and Blue, by Hue or by
-  /// Chroma, turned and moved in HLS (`ColorChange.by`).
+  /// Change Color: the colours like its Color to Change, as far off as its
+  /// Matching Tolerance has it by Red, Green and Blue, by Hue or by Chroma,
+  /// turned and moved in OKLab (`ColorChange.by`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
   /// 바꾸기 fx 들부터」. Its names, ranges and first values are AE's.
@@ -281,9 +281,9 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
-  /// AE's Change to Color: the colours like its From made To's hue — and
-  /// lightness and saturation, as Change says — or moved as far as From is
-  /// from To (`ColorChange.to`).
+  /// Change to Color: the colours like its From made To's hue — and
+  /// lightness and strength, as Change says — or moved as far as From is
+  /// from To, in OKLab (`ColorChange.to`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
   /// 바꾸기 fx 들부터」. Its names, ranges and first values are AE's: From
@@ -486,7 +486,8 @@ enum EffectKind {
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」 — of its third bundle, the colour effects left: this, Exposure
   /// and Gamma/Pedestal/Gain, whose names and first values are AE's and
-  /// whose laws were read off what it drew.
+  /// whose laws are the app's (유저 2026-12-26, card
+  /// effects-made-our-own-way).
   colorBalance(
     'colorBalance',
     label: 'Color Balance',
@@ -571,8 +572,8 @@ enum EffectKind {
   ),
 
   /// AE's Color Balance (HLS): every colour's hue turned, its lightness
-  /// taken to white or to black and its saturation up or down, in HLS
-  /// (`HlsChange.moved`) — a grey stays one.
+  /// taken to white or to black and its saturation up or down
+  /// (`ColorChange.ofAll`) — a grey stays one.
   colorBalanceHls(
     'colorBalanceHls',
     label: 'Color Balance (HLS)',
@@ -983,6 +984,51 @@ enum EffectKind {
     category: EffectCategory.channel,
   ),
 
+  /// Set Matte: the picture as opaque as a number of another row's there
+  /// (`MattedByARow.matte`) — what is left of its own alpha, or in its place
+  /// with Composite Matte with Original off. Its names and first values are
+  /// AE's. Left out: how AE lays a matte of another size, as Displacement
+  /// Map's map.
+  ///
+  /// The row's track matte cuts by a row too, the picture as it is shown;
+  /// this one stands in the chain, the effects after it on what it leaves.
+  setMatte(
+    'setMatte',
+    label: 'Set Matte',
+    parameters: [
+      EffectParameterSpec.layer(
+        id: 'takenMatte',
+        label: 'Take Matte From Layer',
+      ),
+      EffectParameterSpec.choice(
+        id: 'mattedBy',
+        label: 'Use For Matte',
+        choices: _mattes,
+        defaultValue: 3,
+      ),
+      EffectParameterSpec.flag(id: 'invertMatte', label: 'Invert Matte'),
+      EffectParameterSpec.flag(
+        id: 'matteCutsTheOriginal',
+        label: 'Composite Matte with Original',
+        on: true,
+      ),
+      EffectParameterSpec.flag(
+        id: 'premultiplyMatte',
+        label: 'Premultiply Matte Layer',
+        on: true,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.channel,
+  ),
+
   /// AE's Shift Channels: the alpha, the red, the green and the blue each
   /// taken from another, or from what the colour is as a whole
   /// (`ChannelShift`) — each from itself as it is added.
@@ -1025,8 +1071,8 @@ enum EffectKind {
     category: EffectCategory.channel,
   ),
 
-  /// AE's Leave Color: every colour but those like its Color to Leave taken
-  /// to a grey, Amount to Decolor of the way (`ColorChange.leave`).
+  /// Leave Color: every colour but those like its Color to Leave taken to
+  /// the grey as light, Amount to Decolor of the way (`ColorChange.leave`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor-Q2 a (유저 2026-12-22): 「첫
   /// 묶음에서 빼고 나중 목록에 둔다」 — this, the later one. Its names, ranges
@@ -1283,10 +1329,10 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
-  /// AE's Photo Filter: the light a colour is, through one of AE's twenty
-  /// glasses or one of Color's own, by its Density, and as bright as it was
-  /// where Preserve Luminosity is on (`PhotoFilter`). Its first values are
-  /// AE's, which warm the picture as it is added.
+  /// AE's Photo Filter: the light a colour is, through one of twenty glasses
+  /// or one of Color's own, by its Density, and as bright as it was where
+  /// Preserve Luminosity is on (`PhotoFilter`). Its first values are AE's,
+  /// which warm the picture as it is added.
   photoFilter(
     'photoFilter',
     label: 'Photo Filter',
@@ -1350,7 +1396,7 @@ enum EffectKind {
 
   /// AE's Tint: black to `mapBlackTo`, white to `mapWhiteTo` and what lies
   /// between to the mix its luminance says — a layer colour's own matrix
-  /// ([layerColor]) by AE's luminance — at `amountToTint` of it.
+  /// ([layerColor]) by how bright it is — at `amountToTint` of it.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
   /// 바꾸기 fx 들부터」. Named and first set as AE's: it takes the hue out as
@@ -1464,8 +1510,8 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
-  /// AE's Bulge: what lies round its centre pushed out as by a ball under it
-  /// — or, its height under 0, drawn in (`MovedAbout.bulge`).
+  /// AE's Bulge: what lies round its centre pushed out as a drop of glass on
+  /// it shows it — or, its height under 0, drawn in (`MovedAbout.bulge`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」 — the first of its fifth bundle, with Spherize and Twirl; their
@@ -1549,6 +1595,63 @@ enum EffectKind {
         id: 'pinLowerRight',
         label: 'Lower Right',
         restsAt: (x: 1, y: 1),
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// Displacement Map: each pixel read from as far off, across and down, as
+  /// a number of another row's picture there says (`DisplacedByARow`) — the
+  /// most one way at all of it and as much the other at none —, its names,
+  /// ranges and first values AE's. Left out: how AE lays a map of another
+  /// size, as every row here is of one paper, and Expand Output, as
+  /// Magnify's Resize Layer is.
+  displacementMap(
+    'displacementMap',
+    label: 'Displacement Map',
+    parameters: [
+      EffectParameterSpec.layer(
+        id: 'displacementLayer',
+        label: 'Displacement Map Layer',
+      ),
+      EffectParameterSpec.choice(
+        id: 'displacedAcrossBy',
+        label: 'Use For Horizontal Displacement',
+        choices: _displacements,
+      ),
+      EffectParameterSpec(
+        id: 'mostAcross',
+        label: 'Max Horizontal Displacement',
+        defaultValue: 5,
+        minimum: -32000,
+        maximum: 32000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.choice(
+        id: 'displacedDownBy',
+        label: 'Use For Vertical Displacement',
+        choices: _displacements,
+        defaultValue: 1,
+      ),
+      EffectParameterSpec(
+        id: 'mostDown',
+        label: 'Max Vertical Displacement',
+        defaultValue: 5,
+        minimum: -32000,
+        maximum: 32000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(
+        id: 'wrapPixelsAround',
+        label: 'Wrap Pixels Around',
       ),
     ],
     spreadsPixels: true,
@@ -1846,8 +1949,8 @@ enum EffectKind {
     category: EffectCategory.distort,
   ),
 
-  /// AE's Spherize: what lies round its centre laid round a ball
-  /// (`MovedAbout.spherize`).
+  /// AE's Spherize: what lies round its centre as a drop of glass on it shows
+  /// it (`MovedAbout.spherize`).
   spherize(
     'spherize',
     label: 'Spherize',
@@ -2702,8 +2805,142 @@ enum EffectKind {
     category: EffectCategory.blurAndSharpen,
   ),
 
-  /// AE's Sharpen: every pixel taken from the four beside it
-  /// (`RoundLaw.sharpen`).
+  /// Channel Blur: the red, the green, the blue and the alpha each blurred
+  /// by a blurriness of its own (`_channelBlurPart`) — as far as the other
+  /// blurs' here. Its names, ranges and first values are AE's.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — of its sixth bundle, with Unsharp Mask.
+  channelBlur(
+    'channelBlur',
+    label: 'Channel Blur',
+    parameters: [
+      EffectParameterSpec(
+        id: 'redBlurriness',
+        label: 'Red Blurriness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'greenBlurriness',
+        label: 'Green Blurriness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'blueBlurriness',
+        label: 'Blue Blurriness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'alphaBlurriness',
+        label: 'Alpha Blurriness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      _blurDimensionsSpec,
+      blurEdgeSpec,
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
+  ),
+
+  /// Compound Blur: each pixel laid by a Gaussian of its own, as wide as
+  /// another row's picture is bright there (`BlurredByARow`), and where that
+  /// is white as [blur]'s Blurriness is. Its names, ranges and first values
+  /// are AE's. Left out: how AE lays a layer of another size, as Displacement
+  /// Map's map.
+  compoundBlur(
+    'compoundBlur',
+    label: 'Compound Blur',
+    parameters: [
+      EffectParameterSpec.layer(id: 'blurLayer', label: 'Blur Layer'),
+      EffectParameterSpec(
+        id: 'maximumBlur',
+        label: 'Maximum Blur',
+        defaultValue: 20,
+        minimum: 0,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(id: 'invertBlur', label: 'Invert Blur'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'maximumBlur',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
+  ),
+
+  /// Unsharp Mask: every colour carried on, away from what the picture
+  /// blurred is there, by its Amount of what the two are apart
+  /// (`PaintedApart`). Its names and ranges are AE's, but its Amount ends at
+  /// 0, where AE's goes on under it to no other picture; its Threshold is of
+  /// 255, as AE shows its. Its Radius is as far as its blur goes, as every
+  /// blur's here is — and so 3 as it is added, a Gaussian whose sigma is a
+  /// pixel: of 1 the blur hardly reads the pixels beside.
+  unsharpMask(
+    'unsharpMask',
+    label: 'Unsharp Mask',
+    parameters: [
+      EffectParameterSpec(
+        id: 'unsharpAmount',
+        label: 'Amount',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+      ),
+      EffectParameterSpec(
+        id: 'unsharpRadius',
+        label: 'Radius',
+        defaultValue: 3,
+        minimum: 0.1,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'unsharpThreshold',
+        label: 'Threshold',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'unsharpAmount',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
+  ),
+
+  /// Sharpen: every pixel carried on away from the four beside it, by its
+  /// Amount in hundredths of what it is apart from them (`RoundLaw.sharpen`).
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」 — of its fourth bundle, with Color Emboss, Emboss and Find
@@ -3002,9 +3239,88 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
+  /// AE's Matte Choker: the picture shrunk by Choke, or grown where it is
+  /// under 0, by as many pixels, as [simpleChoker]'s is; and its corners
+  /// rounded and what is small in it closed or lost by Geometric Softness,
+  /// the edge left as soft as Gray Level Softness says of that. Again by the
+  /// second three, and all of it as often as Iterations says.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and ranges are AE's.
+  matteChoker(
+    'matteChoker',
+    label: 'Matte Choker',
+    parameters: [
+      EffectParameterSpec(
+        id: 'geometricSoftness1',
+        label: 'Geometric Softness 1',
+        defaultValue: 4,
+        minimum: 0,
+        maximum: 100,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'choke1',
+        label: 'Choke 1',
+        defaultValue: 1,
+        minimum: -127,
+        maximum: 127,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'greyLevelSoftness1',
+        label: 'Gray Level Softness 1',
+        defaultValue: 10,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'geometricSoftness2',
+        label: 'Geometric Softness 2',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'choke2',
+        label: 'Choke 2',
+        defaultValue: 0,
+        minimum: -127,
+        maximum: 127,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'greyLevelSoftness2',
+        label: 'Gray Level Softness 2',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'iterations',
+        label: 'Iterations',
+        defaultValue: 1,
+        minimum: 1,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.matte,
+  ),
+
   /// AE's Simple Choker: the picture shrunk by Choke Matte, or grown where
-  /// it is under 0 — by what its blurred alpha makes between two levels
-  /// (`SimpleChoke`, which has why there is no View).
+  /// it is under 0, by as many pixels (`RoundLaw.spread`).
+  ///
+  /// ⏳Its View is not here: the matte in white on black in place of the
+  /// picture, for looking at while it is set.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」. Its names and first value are AE's.
@@ -3018,6 +3334,7 @@ enum EffectKind {
         defaultValue: 0,
         minimum: -100,
         maximum: 100,
+        unit: EffectParameterUnit.pixels,
       ),
     ],
     spreadsPixels: true,
@@ -3029,6 +3346,38 @@ enum EffectKind {
     changesNothingAtItsDefaults: true,
     filtersSound: false,
     category: EffectCategory.matte,
+  ),
+
+  /// Median: each colour of a pixel the middle one of the square about it,
+  /// Radius pixels either way (`MedianEffect`) — its alpha kept, or made so
+  /// too with Operate On Alpha Channel. Its names and ranges are AE's.
+  median(
+    'median',
+    label: 'Median',
+    parameters: [
+      EffectParameterSpec(
+        id: 'medianRadius',
+        label: 'Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(
+        id: 'operateOnAlpha',
+        label: 'Operate On Alpha Channel',
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'medianRadius',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.noiseAndGrain,
   ),
 
   /// AE's Noise: each pixel's colour thrown up or down by a number of its
@@ -3066,6 +3415,66 @@ enum EffectKind {
     changesNothingAtItsDefaults: true,
     filtersSound: false,
     category: EffectCategory.noiseAndGrain,
+  ),
+
+  /// AE's Bevel Alpha: the picture's colours lit where it ends towards the
+  /// light and darkened where it ends away from it, by Light Intensity at
+  /// its edge and by less from there, to none Edge Thickness pixels in
+  /// (`PaintedBevel`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and ranges are AE's.
+  bevelAlpha(
+    'bevelAlpha',
+    strength: 'lightIntensity',
+    label: 'Bevel Alpha',
+    parameters: [
+      EffectParameterSpec(
+        id: 'edgeThickness',
+        label: 'Edge Thickness',
+        defaultValue: 2,
+        minimum: 0,
+        maximum: 200,
+        unit: EffectParameterUnit.pixels,
+      ),
+      ..._bevelLightSpecs,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.perspective,
+  ),
+
+  /// AE's Bevel Edges: [bevelAlpha]'s light on the paper's own edges, Edge
+  /// Thickness of its shorter side in (`LitRim`).
+  bevelEdges(
+    'bevelEdges',
+    strength: 'lightIntensity',
+    label: 'Bevel Edges',
+    parameters: [
+      EffectParameterSpec(
+        id: 'edgeThickness',
+        label: 'Edge Thickness',
+        defaultValue: 0.1,
+        minimum: 0,
+        maximum: 0.5,
+      ),
+      ..._bevelLightSpecs,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.perspective,
   ),
 
   /// AE's Drop Shadow: one colour under the picture, fallen Distance pixels
@@ -3114,6 +3523,83 @@ enum EffectKind {
         minimum: 0,
         maximum: 1000,
         unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(id: 'shadowOnly', label: 'Shadow Only'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.perspective,
+  ),
+
+  /// AE's Radial Shadow: one colour under the picture, thrown from its Light
+  /// Source by Projection Distance — how far the picture stands of the way
+  /// from where it falls to there, a percent — and blurred by Softness, as
+  /// [dropShadow]'s; as Glass Edge, stained by the picture's own colour where
+  /// that is half clear, by Color Influence (`PictureCast`,
+  /// `PlacedPicture.thrown`).
+  ///
+  /// ⛔NO RESIZE LAYER: it says whether the shadow ends with After Effects'
+  /// layer, and here what is drawn past the paper is drawn. It is handed on
+  /// as on (`aeEffectOf`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and ranges are AE's.
+  radialShadow(
+    'radialShadow',
+    label: 'Radial Shadow',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'shadowColor',
+        label: 'Shadow Color',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec(
+        id: 'shadowOpacity',
+        label: 'Opacity',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.point(
+        id: 'lightSource',
+        label: 'Light Source',
+        restsAt: (x: 0.25, y: 0.25),
+      ),
+      EffectParameterSpec(
+        id: 'projectionDistance',
+        label: 'Projection Distance',
+        defaultValue: 10,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'shadowSoftness',
+        label: 'Softness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.choice(
+        id: 'shadowRender',
+        label: 'Render',
+        choices: [
+          EffectChoice(id: 'regularShadow', label: 'Regular'),
+          EffectChoice(id: 'glassEdge', label: 'Glass Edge'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'colorInfluence',
+        label: 'Color Influence',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 200,
       ),
       EffectParameterSpec.flag(id: 'shadowOnly', label: 'Shadow Only'),
     ],
@@ -3319,7 +3805,7 @@ enum EffectKind {
   ),
 
   /// AE's Mosaic: the paper cut into blocks alike, each one colour — the
-  /// mean of what lies in it, or, by its Sharp Colors, one pixel's
+  /// mean of what lies in it, or, by its Sharp Colors, its middle pixel's
   /// (`MosaicEffect`).
   mosaic(
     'mosaic',
@@ -3464,14 +3950,81 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
+  /// Texturize: the picture lit as though it lay on another row's
+  /// (`TexturedByARow`), its names, ranges and first values AE's. Left out:
+  /// Texture Placement, as every row here is of one paper.
+  texturize(
+    'texturize',
+    label: 'Texturize',
+    parameters: [
+      EffectParameterSpec.layer(id: 'textureLayer', label: 'Texture Layer'),
+      EffectParameterSpec(
+        id: 'lightDirection',
+        label: 'Light Direction',
+        defaultValue: 135,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'textureContrast',
+        label: 'Texture Contrast',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 2,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'textureContrast',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// Gradient Wipe: the picture gone where another row's is dark first, and
+  /// last where it is bright (`MattedByARow.wipe`). Its names and first
+  /// values are AE's. Left out: how AE lays a gradient of another size, as
+  /// Displacement Map's map.
+  gradientWipe(
+    'gradientWipe',
+    label: 'Gradient Wipe',
+    parameters: [
+      _wipeCompletionSpec,
+      EffectParameterSpec(
+        id: 'wipeSoftness',
+        label: 'Transition Softness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.layer(id: 'gradientLayer', label: 'Gradient Layer'),
+      EffectParameterSpec.flag(id: 'invertGradient', label: 'Invert Gradient'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'wipeCompletion',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.transition,
+  ),
+
   /// AE's Iris Wipe: a star of nothing opened in the picture
   /// (`WipeShape.star`), its corners half as many as its points — half of
   /// those lie between two corners, After Effects' own count.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
-  /// 늘린다」 — AE's Transition effects but for the two that take another
-  /// layer (Gradient Wipe, Card Wipe) and Block Dissolve; names, ranges and
-  /// first values are AE's, a feather's range as far as a box blur reaches.
+  /// 늘린다」 — AE's Transition effects but for Card Wipe, which takes another
+  /// layer for its back, and Block Dissolve; names, ranges and first values
+  /// are AE's, a feather's range as far as a box blur reaches.
   irisWipe(
     'irisWipe',
     label: 'Iris Wipe',
@@ -4034,8 +4587,9 @@ enum EffectKind {
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
   /// tint, the fill, the black & white, the photo filter, the invert, the
-  /// threshold, the posterize, the gradient ramp, the bulge, the drop
-  /// shadow, the two embosses, the edge finder, the mosaic and the glow,
+  /// threshold, the posterize, the gradient ramp, the bulge, the matte
+  /// choker, the two bevels, the two shadows, the two embosses, the edge
+  /// finder, the mosaic and the glow,
   /// which do as they are added what AE's do, the mask, which cuts by its
   /// shape once one is drawn, and a plugin's, whose defaults are the
   /// plugin's to mean ([ResolvedLayerEffect.isNoOp]).
@@ -4100,14 +4654,17 @@ enum EffectKind {
     colorBalance || colorBalanceHls || invert || gradientRamp => true,
     checkerboard || grid || circle || fourColorGradient => true,
     posterize || shiftChannels || threshold || unmult => true,
+    displacementMap || gradientWipe || setMatte || texturize => true,
     blackAndWhite || photoFilter || vibrance => true,
     blur || directionalBlur || radialBlur || fastBoxBlur => true,
+    channelBlur || compoundBlur || unsharpMask => true,
     cameraLensBlur || sharpen || colorEmboss || emboss || findEdges => true,
     minimax || mosaic || motionTile => true,
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
     spherize || twirl || waveWarp => true,
-    noise || simpleChoker || dropShadow || glow => true,
+    median || noise || dropShadow || radialShadow || glow => true,
+    matteChoker || simpleChoker || bevelAlpha || bevelEdges => true,
     irisWipe || linearWipe || radialWipe || venetianBlinds => true,
     lumaKey || colorKey => true,
     // A mask's own Opacity is how much of the row its shape shows, AE's
@@ -4131,18 +4688,30 @@ enum EffectKind {
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     checkerboard || grid || circle || fourColorGradient => false,
     posterize || shiftChannels || threshold => false,
+    displacementMap || gradientWipe || setMatte || texturize => false,
     blackAndWhite || photoFilter || vibrance => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
+    channelBlur || compoundBlur || unsharpMask => false,
     sharpen || colorEmboss || emboss || findEdges => false,
     minimax || mosaic || motionTile => false,
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
     spherize || twirl || waveWarp => false,
-    noise || simpleChoker || dropShadow || glow => false,
+    median || noise || dropShadow || radialShadow || glow => false,
+    matteChoker || simpleChoker || bevelAlpha || bevelEdges => false,
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,
     tritone || lumaKey || unmult => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
+  };
+
+  /// Whether another row's picture tells what an effect of this kind makes of
+  /// each pixel (`ToldByARow`): one that names no row changes none, whatever
+  /// its values — and a camera lens blur does, by its radius alone.
+  bool get isToldByARow => switch (this) {
+    displacementMap || gradientWipe || setMatte || texturize => true,
+    compoundBlur => true,
+    _ => false,
   };
 
   /// Whether what an effect of this kind makes is another at another frame
@@ -4156,15 +4725,15 @@ enum EffectKind {
   /// What an effect of this kind runs on by while its lanes stand still —
   /// null for one that stands still with them.
   ///
-  /// 🔬After Effects 2027 (검증/메인PC 12-24, on
-  /// what-moves-the-pixels-joins-the-fx-list): the speed at a moment times
-  /// all the time up to it, from the layer's start — not what the speeds
-  /// before it came to, so past a key the waves leap — and out from a
-  /// ripple's middle, against the way its phase goes. Its keys hold there
-  /// too ([EffectParameterSpec.holds]).
+  /// The speed at a moment times all the time up to it, from the row's start
+  /// — so any frame tells where it is by its own values alone, and where a
+  /// speed is keyed the waves leap; its keys hold
+  /// ([EffectParameterSpec.holds]) — and against the way its phase goes, so
+  /// a ripple runs out from its middle. A script to After Effects hands both
+  /// lanes over as they are.
   EffectRunning? get running => switch (this) {
     ripple => (speed: 'rippleSpeed', phase: 'ripplePhase', turn: 360),
-    waveWarp => (speed: 'waveSpeed', phase: 'wavePhase', turn: 2048),
+    waveWarp => (speed: 'waveSpeed', phase: 'wavePhase', turn: 360),
     _ => null,
   };
 
@@ -4249,6 +4818,31 @@ List<LayerEffect> effectsInTheirOrder(List<LayerEffect> effects) {
             if (!effect.kind.standsFirst) effect,
         ];
 }
+
+/// A bevel's light, AE's Bevel Alpha's and Bevel Edges' alike: where it
+/// comes from — up at 0, and clockwise —, its colour and how strong it is.
+const _bevelLightSpecs = [
+  EffectParameterSpec(
+    id: 'lightAngle',
+    label: 'Light Angle',
+    defaultValue: -60,
+    minimum: -3600,
+    maximum: 3600,
+    unit: EffectParameterUnit.degrees,
+  ),
+  EffectParameterSpec.color(
+    id: 'lightColor',
+    label: 'Light Color',
+    defaultValue: 0xFFFFFFFF,
+  ),
+  EffectParameterSpec(
+    id: 'lightIntensity',
+    label: 'Light Intensity',
+    defaultValue: 0.4,
+    minimum: 0,
+    maximum: 1,
+  ),
+];
 
 /// An emboss's lanes, AE's Emboss's and Color Emboss's alike: where the
 /// light is, up at 0 and clockwise; how far to either side of a pixel the
@@ -4379,16 +4973,51 @@ const _wipeFeatherSpec = EffectParameterSpec(
 /// What fx Shift Channels takes a channel from, in the order of
 /// `ChannelSource`.
 const _channelSources = [
-  EffectChoice(id: 'alpha', label: 'Alpha'),
-  EffectChoice(id: 'red', label: 'Red'),
-  EffectChoice(id: 'green', label: 'Green'),
-  EffectChoice(id: 'blue', label: 'Blue'),
+  _ofAlpha,
+  _ofRed,
+  _ofGreen,
+  _ofBlue,
+  ..._ofTheColour,
+  EffectChoice(id: 'fullOn', label: 'Full On'),
+  EffectChoice(id: 'fullOff', label: 'Full Off'),
+];
+
+/// Which number of another row's pixel a Displacement Map goes by, in AE's
+/// order — its last two move nothing.
+const _displacements = [
+  _ofRed,
+  _ofGreen,
+  _ofBlue,
+  _ofAlpha,
+  ..._ofTheColour,
+  _full,
+  EffectChoice(id: 'half', label: 'Half'),
+  _off,
+];
+
+/// And which a Set Matte does.
+const _mattes = [
+  _ofRed,
+  _ofGreen,
+  _ofBlue,
+  _ofAlpha,
+  ..._ofTheColour,
+  _full,
+  _off,
+];
+
+const _full = EffectChoice(id: 'full', label: 'Full');
+const _off = EffectChoice(id: 'off', label: 'Off');
+
+const _ofAlpha = EffectChoice(id: 'alpha', label: 'Alpha');
+const _ofRed = EffectChoice(id: 'red', label: 'Red');
+const _ofGreen = EffectChoice(id: 'green', label: 'Green');
+const _ofBlue = EffectChoice(id: 'blue', label: 'Blue');
+const _ofTheColour = [
   EffectChoice(id: 'luminance', label: 'Luminance'),
   EffectChoice(id: 'hue', label: 'Hue'),
   EffectChoice(id: 'lightness', label: 'Lightness'),
   EffectChoice(id: 'saturation', label: 'Saturation'),
-  EffectChoice(id: 'fullOn', label: 'Full On'),
-  EffectChoice(id: 'fullOff', label: 'Full Off'),
 ];
 
 /// The ids of what the canvas edits of a mask ([EffectKind.mask]): what it
@@ -5321,10 +5950,11 @@ class ResolvedLayerEffect {
 
   /// This sample naming no row ([layers]) — as a row a chain reads wears
   /// its own: 🗣️I-132-Q22 a, a blur map's own blur map is not read.
-  ResolvedLayerEffect get namingNoRow =>
-      layers.values.every((row) => row == null)
+  ResolvedLayerEffect get namingNoRow => _namesNoRow
       ? this
       : _but(layers: {for (final parameter in layers.keys) parameter: null});
+
+  bool get _namesNoRow => layers.values.every((row) => row == null);
 
   /// Whether this sample changes no pixel: at its defaults, at its kind's
   /// [EffectKind.strength] of nothing, or laying none of what it makes
@@ -5335,7 +5965,9 @@ class ResolvedLayerEffect {
   /// ([EffectKind.changesNothingAtItsDefaults]): a cel number's letters are
   /// what it does, and what a plugin does at its defaults is the plugin's.
   ///
-  /// A mask cuts from when it is drawn, whatever its values ([drawn]).
+  /// A mask cuts from when it is drawn, whatever its values ([drawn]), and
+  /// one another row tells runs from when it names one
+  /// ([EffectKind.isToldByARow]).
   ///
   /// A sound's filter changes none at any value ([EffectKind.filtersSound]):
   /// what it does is the row's sound's, baked a span at a time.
@@ -5351,6 +5983,9 @@ class ResolvedLayerEffect {
     }
     if (kind.strength case final strength? when parameter(strength) <= 0) {
       return true;
+    }
+    if (kind.isToldByARow) {
+      return _namesNoRow;
     }
     // A point put anywhere may move a pixel: its kind's part says whether.
     if (!kind.changesNothingAtItsDefaults ||

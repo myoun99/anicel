@@ -15,7 +15,7 @@ import '../../models/media_asset.dart' show MediaFitMode;
 import '../../models/timeline_exposure.dart';
 import '../layer_pose_matrix.dart' show LayerPlacement, picturePlacement;
 import '../photoshop/psd_blend_modes.dart';
-import '../photoshop/psd_layer_picture.dart' show PsdBox;
+import '../photoshop/psd_picture.dart' show PsdBox;
 import '../photoshop/psd_reader.dart';
 import 'media_import_planner.dart' show ImportIdMint;
 import 'raster_cel_import.dart' show fitPose;

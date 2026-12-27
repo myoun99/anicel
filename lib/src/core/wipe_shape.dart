@@ -3,10 +3,11 @@
 /// (rust/src/kernels/effects/wipe.wgsl): what lies past a line, in a sector,
 /// in stripes or in a star.
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-23, on
-/// what-moves-the-pixels-joins-the-fx-list): how opaque it left a picture,
-/// pixel by pixel — within 1 of 255 at the rms but at a slanted edge, where
-/// After Effects counts a pixel's corners.
+/// 📐A pixel an edge crosses is hidden by how far past it its middle lies
+/// alone, over a pixel (Gupta and Sproull, "Filtering edges for gray-scale
+/// displays", 1981). ↩️What each hides was held to what After Effects 2027
+/// left of a picture till 2026-12-26 (card effects-made-our-own-way), and
+/// came to the same but at a slanted edge.
 ///
 /// 🚨[WipeShape.leftAt] RUNS THE SAME STEPS over the one pixel the
 /// eyedropper reads, from the same words.
@@ -18,8 +19,8 @@ import 'dart:ui' show Offset, Rect;
 
 import 'turn_trig.dart';
 
-/// Which way a sector opens from where it starts, in the order After Effects
-/// lists them.
+/// Which way a sector opens from where it starts, in the order the effect's
+/// menu lists them.
 enum SectorWay { clockwise, counterclockwise, both }
 
 final class WipeShape {
@@ -222,11 +223,10 @@ final class WipeShape {
   /// those where only every so many are asked.
   int leftAt(int x, int y, {int wide = 1}) {
     final [_, _, left, top, right, bottom, atX, atY, ...] = _words;
-    final corner = (
-      x.clamp(left, right - 1) * 1024 - atX,
-      y.clamp(top, bottom - 1) * 1024 - atY,
+    final middle = (
+      x.clamp(left, right - 1) * 1024 - atX + 512,
+      y.clamp(top, bottom - 1) * 1024 - atY + 512,
     );
-    final middle = (corner.$1 + 512, corner.$2 + 512);
     final half = 512 * wide;
     switch (_hides) {
       case _line:
@@ -240,7 +240,7 @@ final class WipeShape {
             ? _both(_all - first, _all - last)
             : _all - _both(first, last);
       case _stripes:
-        final along = _along(corner, 8) - 64;
+        final along = _along(middle, 8);
         final hidden = _hiddenTo(along + half) - _hiddenTo(along - half);
         return _all - (hidden * _all + half) ~/ (2 * half);
       default:

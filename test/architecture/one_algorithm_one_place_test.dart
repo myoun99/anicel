@@ -1088,8 +1088,12 @@ import '../../tool/refactor/clone_scan.dart';
 /// (`MemoryBlackBox.during`): two doors, ⛔not merged, by the rule of
 /// three. The other two keep an entry of a map where there is one and tell
 /// who listens: alike in shape, a movie's keeper and a brush's hand.
+/// 71 → 70 (2026-12-26, a-merged-psd-is-cut-on-the-thread-that-paints). 🔬
+/// `clones.dart` on the lane over master (`3d6d40f3a`): one gone, none added
+/// — `_undoPrediction | psdPlaneToEightBit` (101 tokens): samples step down
+/// to eight bits a row at a time, and walk no plane.
 void main() {
-  const ceiling = 71;
+  const ceiling = 70;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',

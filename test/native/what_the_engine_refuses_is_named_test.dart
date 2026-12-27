@@ -73,7 +73,7 @@ void main() {
           r'fail\(format!\("([^"]*a page holds[^"]*)"',
         ).allMatches(file.readAsStringSync()).map((said) => said[1]!),
     ];
-    expect(refusals, hasLength(2), reason: '⛔premise: the engine is read');
+    expect(refusals, hasLength(3), reason: '⛔premise: the engine is read');
     for (final said in refusals) {
       expect(GpuRefused(said).ofMoreThanAPage, isTrue, reason: said);
     }

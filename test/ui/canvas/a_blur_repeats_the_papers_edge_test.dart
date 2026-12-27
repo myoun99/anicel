@@ -119,6 +119,9 @@ void main() {
                     'irisRoundness': 100.0,
                     'direction': 135.0,
                     'blurLength': 16.0,
+                    'redBlurriness': 4.0,
+                    'greenBlurriness': 5.0,
+                    'alphaBlurriness': 4.0,
                     'amount': 20.0,
                     'type': 1.0,
                     'repeatEdgePixels': edge.index.toDouble(),
@@ -130,6 +133,7 @@ void main() {
       EffectKind.blur,
       EffectKind.cameraLensBlur,
       EffectKind.fastBoxBlur,
+      EffectKind.channelBlur,
       EffectKind.directionalBlur,
       EffectKind.radialBlur,
     ]) {

@@ -31,9 +31,9 @@ abstract final class StrokeWaits {
   /// after the app heard it — microseconds, on the OS's clock.
   static final List<({int stamp, int waited})> _heard = [];
 
-  /// How long after its stamp the OS handed the app each message it said, by
-  /// the stamp: a word and the event it is of come in either order.
-  static final Map<int, int> _handed = {};
+  /// The OS's word of each message it said, by its stamp: a word and the
+  /// event it is of come in either order.
+  static final Map<int, OsHanded> _handed = {};
 
   /// The app hears [event]: a message of the stroke's, from its press to its
   /// lift, and nothing else.
@@ -56,24 +56,33 @@ abstract final class StrokeWaits {
   /// The OS's word of a touch, a move or a lift it handed the app.
   static void handed(OsHanded word) {
     if (_handed.length < _most) {
-      _handed[word.stamp] = word.waited;
+      _handed[word.stamp] = word;
     }
   }
 
   /// The newest stroke's waits as the strip says them, each the middle one
   /// and what 95 of 100 are within, in milliseconds: all of it — then the
-  /// OS's part and the app's, of the messages it said and of how many.
+  /// OS's part and the app's, of the messages it said and of how many; and
+  /// how many of those it handed over within a frame, and in how many a frame
+  /// was to be seen a beat sooner, where it tells.
   static String said() {
     final parts = [
       for (final (:stamp, :waited) in _heard)
         if (_handed[stamp] case final handed?)
-          (os: handed, app: waited - handed),
+          (os: handed.waited, app: waited - handed.waited, said: handed),
     ];
     return 'heard=${_of([for (final one in _heard) one.waited])}'
         ' os=${_of([for (final part in parts) part.os])}'
         ' app=${_of([for (final part in parts) part.app])}'
-        ' of ${parts.length}/${_heard.length}';
+        ' of ${parts.length}/${_heard.length}'
+        ' within=${_told([for (final part in parts) part.said.within])}'
+        ' sooner=${_told([for (final part in parts) part.said.sooner])}';
   }
+
+  /// How many of [told] say so; '-' where none says.
+  static String _told(List<bool?> told) => told.every((one) => one == null)
+      ? '-'
+      : '${told.where((one) => one ?? false).length}';
 
   static String _of(List<int> micros) {
     if (micros.isEmpty) {

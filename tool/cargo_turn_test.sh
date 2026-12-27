@@ -27,7 +27,10 @@
 # cargo run in the turn runs at Idle (2026-12-18) · a turn taken on a drive
 # under the free GB it is given empties the crate folder first, never the
 # hook's, and says so (유저 2026-12-18) · the floor is tool/build_floor.sh's,
-# and run by itself, as CI's keep job runs it, lays the same (the same day).
+# and run by itself, as CI's keep job runs it, lays the same (the same day) ·
+# a cargo in a folder of the caller's own waits for no turn but that
+# folder's, runs at Idle and out of the window as every other, and keeps
+# its builds and the incremental cache it is given (2026-12-27).
 #
 # ⛔NO CHECK COUNTS SECONDS THE MACHINE DOES NOT KEEP (관제 2026-12-19, card
 # the-cargo-limit-check-counts-seconds-the-machine-does-not-keep): beside
@@ -794,6 +797,65 @@ check "and says so, as itself" \
 bash "$STAGE/tool/build_floor.sh" "$TMP/nowhere" 2>/dev/null
 check "a folder that is not there is the caller's mistake (exit 2)" \
   "$([ $? -eq 2 ]; echo $?)"
+
+# 20 (card an-engine-test-waits-30-s-for-the-adapters-under-load,
+# 2026-12-27): --folder <path> is a folder of the caller's own. A cargo
+# there waits for no shared folder's turn, but for another in the same
+# folder; it is lowered to Idle and waits out the measurement window as
+# every cargo here; and what is a shared folder's alone — the floor, the
+# word against an incremental cache — stays off it.
+MINE="$TMP/mine"
+MD="$MINE/release/deps"
+mkdir -p "$MD"
+for i in 1 2 3 4; do built "$MD" own "0000000000000cd$i" $((100 - i)); done
+: > "$LOG"
+: > "$TMP/env"
+rm -f "$GO" "$TMP/priority"
+(cd "$STAGE" && FAKE_UNTIL="$GO" bash tool/cargo_turn.sh test) 2>/dev/null &
+until_it logged '^start'
+(cd "$LANE" && FAKE_SECONDS=0 FAKE_PRIORITY=1 CARGO_INCREMENTAL=1 timeout 60 \
+  bash tool/cargo_turn.sh --folder "$MINE" test --lib) 2>"$TMP/mine.err"
+code=$?
+: > "$GO"
+wait
+check "a cargo in a folder of its own waits for no shared one's turn" \
+  "$([ "$code" -eq 0 ] && ! grep -q held "$TMP/mine.err"; echo $?)"
+check "and builds there, with its arguments" \
+  "$(grep -q "^start [0-9]* [0-9]* $MINE test --lib\$" "$LOG"; echo $?)"
+check "and keeps the incremental cache it is given" \
+  "$(grep -qx 'incremental 1' "$TMP/env"; echo $?)"
+check "and every build that stood there" \
+  "$([ -n "$(ls "$MD" | grep 0000000000000cd1)" ]; echo $?)"
+check "and leaves no turn behind" "$([ ! -e "$MINE/.turn" ]; echo $?)"
+if command -v powershell.exe >/dev/null 2>&1; then
+  got="$(cat "$TMP/priority" 2>/dev/null)"
+  check "and runs at Idle (got ${got:-nothing})" "$([ "$got" = Idle ]; echo $?)"
+fi
+: > "$LOG"
+rm -f "$GO"
+(cd "$LANE" && FAKE_UNTIL="$GO" bash tool/cargo_turn.sh --folder "$MINE" test) 2>/dev/null &
+until_it logged '^start'
+(cd "$TMP" && FAKE_SECONDS=0 bash "$LANE/tool/cargo_turn.sh" --folder ./mine test) \
+  2>"$TMP/mine.err" &
+until_it grep -q held "$TMP/mine.err"
+check "a second one in the same folder waits for the first, however it is named" \
+  "$([ "$(grep -c '^start' "$LOG")" -eq 1 ]; echo $?)"
+: > "$GO"
+wait
+check "and then runs" "$([ "$(grep -c '^end' "$LOG")" -eq 2 ]; echo $?)"
+: > "$LOG"
+printf '%s\ttest\n' "$(($(date +%s) + 600))" > "$WINDOW"
+(cd "$LANE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh --folder "$MINE" test) \
+  2>"$TMP/mine.err" &
+until_it grep -q '측정 창' "$TMP/mine.err"
+check "and it waits out the measurement window" \
+  "$([ $? -eq 0 ] && [ ! -s "$LOG" ]; echo $?)"
+rm -f "$WINDOW"
+wait
+check "and runs once it closes" "$([ "$(grep -c '^end' "$LOG")" -eq 1 ]; echo $?)"
+(cd "$LANE" && bash tool/cargo_turn.sh --folder mine test) 2>"$TMP/mine.err"
+check "a folder named by a bare word is refused, and told how (exit 2)" \
+  "$([ $? -eq 2 ] && grep -q 'has a / in it' "$TMP/mine.err"; echo $?)"
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

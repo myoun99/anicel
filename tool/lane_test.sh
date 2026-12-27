@@ -189,8 +189,8 @@ export LANE_TEST_LOG="$E/flutter.log"; : > "$LANE_TEST_LOG"
 cat > "$E/bin/flutter" <<'EOF'
 #!/bin/bash
 echo "$(basename "$PWD") flutter $*" >> "$LANE_TEST_LOG"
-[ -z "${LANE_TEST_PRIORITY:-}" ] || powershell.exe -NoProfile -Command \
-  "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass" | tr -d '\r' >> "$LANE_TEST_LOG.priority"
+[ -z "${LANE_TEST_PRIORITY:-}" ] || echo "$1 $(powershell.exe -NoProfile -Command \
+  "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass" | tr -d '\r')" >> "$LANE_TEST_LOG.priority"
 # A `pub get` not offline, and an analyze or a test that runs one itself,
 # could download: each is written down where no section clears it. When
 # LANE_TEST_FLUTTER says absent, a package of the app is not in the cache,
@@ -223,6 +223,10 @@ case " $* " in
   *" --no-pub "*) ;;
   " analyze "*|" test "*) echo "could download: flutter $*" >> "$LANE_TEST_LOG.downloads" ;;
 esac
+# LANE_TEST_MADE makes a test leave behind what flutter leaves of a run that
+# was cut, and says where.
+[ -n "${LANE_TEST_MADE:-}" ] && [ "$1" = test ] && {
+  mkdir -p "$TMP/flutter_tools.x"; echo "$TMP|$TEMP|$TMPDIR" >> "$LANE_TEST_LOG.made"; }
 # LANE_TEST_SLOW makes analyze take that many seconds, whatever else it does.
 [ -n "${LANE_TEST_SLOW:-}" ] && [ "$1" = analyze ] && sleep "$LANE_TEST_SLOW"
 case "${LANE_TEST_FLUTTER:-ok}" in
@@ -404,6 +408,9 @@ gone() {
   return 1
 }
 gates_run() { grep -c "flutter analyze\|flutter test.* test/architecture" "$LANE_TEST_LOG"; }
+# The classes the gates' own flutter ran in: a land resolves packages with
+# flutter too, and that is none of them.
+gates_class() { sed -n 's/^\(analyze\|test\) //p' "$LANE_TEST_LOG.priority" 2>/dev/null | sort -u | tr '\n' ' '; }
 mirror_heads() { git -C "$E/mirror.git" for-each-ref --format='%(refname:short)' refs/heads | tr '\n' ' '; }
 commit() { echo "$3" > "$1/$2"; git -C "$1" add "$2" 2>/dev/null; git -C "$1" commit -q -m "$3" 2>/dev/null; }
 stamp() { git -C "$1" rev-parse -q --verify "refs/lane-gated/$2" 2>/dev/null || echo none; }
@@ -703,7 +710,7 @@ if command -v powershell.exe >/dev/null 2>&1; then
   rm -f "$LANE_TEST_LOG.priority"
   O=$(LANE_TEST_PRIORITY=1 out "$E/home" land x)
   has "the lane lands" "$O" "merged work/x"
-  check "and every gate ran at Idle" "$(sort -u "$LANE_TEST_LOG.priority" 2>/dev/null | tr '\n' ' ')" "Idle "
+  check "and every gate ran at Idle" "$(gates_class)" "Idle "
 else
   echo "  (not Windows: nothing is lowered here)"
 fi
@@ -757,6 +764,21 @@ quiet "$E/home" open tq; commit "$HW/lane-tq" tq.txt "tq"
 O=$(LANE_TEST_FLUTTER=red_quiet out "$E/home" land tq)
 has "an architecture run red with every test passed refuses the land" "$O" "the architecture gate is red"
 has "and says the code it ended with — the one witness of such a run" "$O" "lane: the gates ended analyze=0 · architecture=79"
+
+say "S2 WHAT THE GATES MAKE GOES WITH THEM: their tests make it in the gates' own folder, and what a land that was cut left goes at the next"
+mkdir -p "$E/temp"; sleep 0 & GONE=$!; wait "$GONE"
+mkdir -p "$E/temp/lane-gates-$GONE/made/flutter_tools.x" "$E/temp/lane-gates-$$/made" "$E/temp/flutter_tools.y"
+quiet "$E/home" open tm; commit "$HW/lane-tm" tm.txt "tm"
+rm -f "$LANE_TEST_LOG.made"
+O=$(TMPDIR="$E/temp" LANE_TEST_MADE=1 out "$E/home" land tm)
+has "it lands" "$O" "merged work/tm"
+MADE="$(cat "$LANE_TEST_LOG.made" 2>/dev/null)"
+check "every name of the temp folder is one of the gates' own" \
+  "$(echo "$MADE" | sed "s#$E/temp/lane-gates-[0-9]*/made#own#g")" "own|own|own"
+check "and it is gone with them" "$([ -n "$MADE" ] && [ ! -e "$(dirname "${MADE%%|*}")" ] && echo gone)" gone
+check "what a land that is gone left is gone" "$([ -e "$E/temp/lane-gates-$GONE" ] && echo there || echo gone)" gone
+check "one whose land lives stays" "$([ -d "$E/temp/lane-gates-$$/made" ] && echo there || echo gone)" there
+check "and so does what is no gates' folder" "$([ -d "$E/temp/flutter_tools.y" ] && echo there || echo gone)" there
 
 say "T REFUSAL 8: a lane pays for the crate IT changed — and a stamp made elsewhere does not answer for this machine's GPU"
 cargo_runs() { grep -c "$1 cargo test" "$LANE_TEST_LOG"; }
@@ -1103,8 +1125,12 @@ check "and goes" "$(ls "$T.line" 2>/dev/null | wc -l | tr -d ' ')" 0
 say "1 A BUNDLE: the lanes queued together stack, and the gates run once on the top — a lane that conflicts is left out as it was, and a red one is found by halving, refused, and the lanes after it land without it"
 for n in 1 2 3; do quiet "$E/home" open "b$n"; commit "$HW/lane-b$n" "b$n.txt" "b$n"; done
 G0=$(gates_run)
-O=$(out "$E/home" land b1 b2 b3)
+rm -f "$LANE_TEST_LOG.priority"
+O=$(LANE_TEST_PRIORITY=1 out "$E/home" land b1 b2 b3)
 has "three lanes land together" "$O" "merged b1 b2 b3"
+if command -v powershell.exe >/dev/null 2>&1; then
+  check "and their gates ran at Idle too" "$(gates_class)" "Idle "
+fi
 has "and say so" "$O" "[exit 0]"
 check "under one run of the gates" "$(( $(gates_run) - G0 ))" 2
 check "in their order, master at the last" "$(git -C "$E/home" log --format=%s -3 master | tr '\n' ' ')" "b3 b2 b1 "

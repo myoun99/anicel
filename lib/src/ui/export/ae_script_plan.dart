@@ -103,7 +103,7 @@ List<AeComp> aeCompsOf({
       banks: _banksIn(cut, project, listed, listedBanks),
       comps: comps,
     );
-    final (:layers, :mattes) = laying.stack(null);
+    final (:layers, :mattes, :maps) = laying.stack(null);
     final canvas = AeComp(
       name: '${cut.name} canvas',
       width: cut.canvasSize.width,
@@ -119,6 +119,7 @@ List<AeComp> aeCompsOf({
           ),
       ],
       mattes: mattes,
+      maps: maps,
       leftOut: [...laying.leftOut],
     );
     comps
@@ -463,6 +464,22 @@ typedef _Bank = ({
 /// laid in by folder.
 typedef _Shown = (Layer, AeLayer Function(Map<LayerId, AeLayer> nulls));
 
+/// The rows the effects [row] of [cut] wears read, those switched on.
+Set<LayerId> _readBy(Cut cut, Layer row) => {
+  for (final effect
+      in row.kind.groupsLayers || row.kind.filtersBelow
+          ? row.effects
+          : chainWornBy(cut, row))
+    if (effect.enabled) ...effect.layers.values.nonNulls,
+};
+
+/// What a comp of the cut's rows is made of ([AeComp]).
+typedef _Stack = ({
+  List<AeLayer> layers,
+  List<AeMatte> mattes,
+  Map<LayerId, AeLayer> maps,
+});
+
 /// [banks] of [listed], by the rows of [cut] they are in it.
 Map<LayerId, _Bank> _banksIn(
   Cut cut,
@@ -680,9 +697,10 @@ class _CanvasLaying {
   /// The layers of the comp [home] is — the canvas comp for null — bottom-up:
   /// the nulls of the folders that pass rows through first (AE moves them
   /// on top), then each row with cels here, each folder comp and each
-  /// clipping group's comp ([_clipLayer]), where the cut stacks them — and
-  /// which of them another is shown through.
-  ({List<AeLayer> layers, List<AeMatte> mattes}) stack(LayerId? home) {
+  /// clipping group's comp ([_clipLayer]), where the cut stacks them — which
+  /// of them another is shown through, and what their effects read
+  /// ([_mapsOf]).
+  _Stack stack(LayerId? home) {
     final shown = <_Shown>[];
     for (final row in cut.layers) {
       if (_homeOf(row) != home) {
@@ -690,9 +708,9 @@ class _CanvasLaying {
       }
       if (row.kind.groupsLayers) {
         if (_isolated(row)) {
-          final (layers: inner, :mattes) = stack(row.id);
-          if (inner.isNotEmpty) {
-            final comp = _part(row.name, inner, mattes: mattes);
+          final inner = stack(row.id);
+          if (inner.layers.isNotEmpty) {
+            final comp = _part(row.name, inner);
             shown.add((row, (nulls) => _folderLayer(row, comp, nulls)));
           }
         }
@@ -714,11 +732,14 @@ class _CanvasLaying {
       }
     }
     final (:alone, :onto) = _clipGroupsOf(shown);
-    // A group's comp lays the nulls its rows are under in it.
-    final (:nulls, :order) = _nullsOf([
+    // A group's comp lays the nulls its rows are under in it, and what their
+    // effects read.
+    final standing = [
       for (final (row, _) in alone)
         if (!onto.containsKey(row.id)) row,
-    ]);
+    ];
+    final (:nulls, :order) = _nullsOf(standing);
+    final maps = _mapsOf(standing, shown);
     final laid = {
       for (final (row, lay) in alone)
         row.id: switch (onto[row.id]) {
@@ -727,8 +748,50 @@ class _CanvasLaying {
         },
     };
     return (
-      layers: [...order, ...laid.values],
+      layers: [...order, ...maps.values, ...laid.values],
       mattes: _mattesOf([for (final (row, _) in alone) row], laid),
+      maps: maps,
+    );
+  }
+
+  /// What the effects of [rows] read of the rows [shown] in their comp, by
+  /// the row read: each a layer switched off, of a comp of that row alone as
+  /// it shows by itself — After Effects reads a layer before its effects and
+  /// its transform, and the app after them (🗣️I-132-Q21 a · Q24 b). One that
+  /// reads a row of the cut the comp shows none of is said.
+  Map<LayerId, AeLayer> _mapsOf(Iterable<Layer> rows, List<_Shown> shown) {
+    final maps = <LayerId, AeLayer>{};
+    for (final row in rows) {
+      for (final id in _readBy(cut, row)) {
+        final read = shown.where((entry) => entry.$1.id == id).firstOrNull;
+        if (read != null) {
+          maps[id] ??= AeLayer(
+            name: '${read.$1.name} map',
+            source: AeCompSource(_mapComps[id] ??= _mapComp(read)),
+            enabled: false,
+            transform: _whole(opacity: const AeChannel.still([100])),
+          );
+        } else if (cut.layers.byId(id) != null) {
+          leftOut.add((row: row.name, what: AeLeftOut.effect));
+        }
+      }
+    }
+    return maps;
+  }
+
+  final Map<LayerId, AeComp> _mapComps = {};
+
+  AeComp _mapComp(_Shown read) {
+    final (row, lay) = read;
+    final (:nulls, :order) = _nullsOf([row]);
+    final alone = lay(nulls).copyWith(
+      blend: LayerBlendMode.normal,
+      enabled: true,
+      guide: false,
+    );
+    return _part(
+      '${row.name} map',
+      (layers: [...order, alone], mattes: const [], maps: const {}),
     );
   }
 
@@ -826,7 +889,9 @@ class _CanvasLaying {
   AeLayer _clipLayer(_Shown base, List<_Shown> clipped, List<_Shown> shown) {
     const full = AeChannel.still([100]);
     final (baseRow, _) = base;
-    final (:standing, :picture) = _clipBase(base);
+    final (:standing, :picture) = _clipBase(base, shown);
+    final clippedRows = [for (final (row, _) in clipped) row];
+    final maps = _mapsOf(clippedRows, shown);
     final lenders = _lendersTo(clipped, base: baseRow, shown: shown);
     final (:nulls, :order) = _nullsOf([
       for (final (row, _) in [...clipped, ...lenders]) row,
@@ -848,17 +913,21 @@ class _CanvasLaying {
       source: AeCompSource(
         _part(
           '${baseRow.name} clipping',
-          [
-            ...order,
-            AeLayer(
-              name: baseRow.name,
-              source: picture,
-              transform: _whole(opacity: full),
-              effects: const [aeWholeAlpha],
-            ),
-            ...laid.values,
-          ],
-          mattes: _mattesOf([for (final (row, _) in clipped) row], laid),
+          (
+            layers: [
+              ...order,
+              ...maps.values,
+              AeLayer(
+                name: baseRow.name,
+                source: picture,
+                transform: _whole(opacity: full),
+                effects: const [aeWholeAlpha],
+              ),
+              ...laid.values,
+            ],
+            mattes: _mattesOf(clippedRows, laid),
+            maps: maps,
+          ),
         ),
       ),
       blend: standing.blend,
@@ -876,7 +945,10 @@ class _CanvasLaying {
   /// effect runs before its layer's transform, and a posed layer made whole
   /// would mix the nothing round the drawing into its edge as it is read
   /// between pixels.
-  ({AeLayer standing, AeCompSource picture}) _clipBase(_Shown base) {
+  ({AeLayer standing, AeCompSource picture}) _clipBase(
+    _Shown base,
+    List<_Shown> shown,
+  ) {
     final (row, lay) = base;
     final (:nulls, :order) = _nullsOf([row]);
     final standing = lay(nulls);
@@ -888,9 +960,16 @@ class _CanvasLaying {
       enabled: true,
       guide: false,
     );
+    final maps = _mapsOf([row], shown);
     return (
       standing: standing,
-      picture: AeCompSource(_part('${row.name} base', [...order, painted])),
+      picture: AeCompSource(
+        _part('${row.name} base', (
+          layers: [...order, ...maps.values, painted],
+          mattes: const [],
+          maps: maps,
+        )),
+      ),
     );
   }
 
@@ -912,19 +991,16 @@ class _CanvasLaying {
 
   /// A part of the cut as a comp of the canvas's size, in the script's
   /// ([comps]) before the comp it is laid in.
-  AeComp _part(
-    String name,
-    List<AeLayer> layers, {
-    List<AeMatte> mattes = const [],
-  }) {
+  AeComp _part(String name, _Stack stack) {
     final comp = AeComp(
       name: name,
       width: cut.canvasSize.width,
       height: cut.canvasSize.height,
       frames: frames,
       tucked: true,
-      layers: layers,
-      mattes: mattes,
+      layers: stack.layers,
+      mattes: stack.mattes,
+      maps: stack.maps,
     );
     comps.add(comp);
     return comp;

@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_header.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
@@ -238,6 +239,56 @@ void main() {
       reason: 'the x-sheet gate had no attach check — an attach column could '
           'be put ON the sheet in a state the rail can never undo',
     );
+  });
+
+  testWidgets('🚨every button of a row stands as far across it as its eye '
+      '— a cell\'s height is no button\'s own', (tester) async {
+    final session = await pumpTimelineHost(tester, createDefaultProject());
+    final base = session.activeLayerId!;
+    // An attach row shows the arrow where its base shows the sheet switch,
+    // and gives the base the two halves of its fold.
+    session.folders.addAttachedLayer(AttachedPlacement.above);
+    await tester.pumpAndSettle();
+    final rider = session.activeLayerId!;
+    expect(rider, isNot(base), reason: '⛔premise');
+
+    for (final id in [base, rider]) {
+      final row = find.named('timeline-layer-row-$id');
+      final eye = tester.getRect(
+        find.descendant(
+          of: row,
+          matching: find.named('timeline-layer-visibility-$id'),
+        ),
+      );
+      final stands = <String, (double, double)>{
+        for (final button in tester.widgetList<RailGlyphButton>(
+          find.descendant(of: row, matching: find.byType(RailGlyphButton)),
+        ))
+          ?button.name: switch (tester.getRect(find.byWidget(button))) {
+            final box => (box.top, box.bottom),
+          },
+      };
+      // A split cell's two buttons are one cell, half of it each.
+      (double, double) cellOf(String name) => switch (name) {
+        _ when name.contains('attach-twirl-above') ||
+            name.contains('blend-step-up') => (eye.top, eye.center.dy),
+        _ when name.contains('attach-twirl-below') ||
+            name.contains('blend-step-down') => (eye.center.dy, eye.bottom),
+        _ => (eye.top, eye.bottom),
+      };
+      // ⛔Mutation: a cell given a height of its own → a press at the row's
+      // edge lands on the row and picks it (🔬the sheet switch's and the
+      // attach arrow's own 20, 2026-12-26).
+      expect(
+        stands,
+        {for (final name in stands.keys) name: cellOf(name)},
+        reason: '$id',
+      );
+      expect(stands.length, greaterThan(4), reason: 'fixture: $stands');
+    }
+    expect(find.named('timeline-layer-timesheet-$base'), findsOneWidget);
+    expect(find.named('timeline-layer-attach-arrow-$rider'), findsOneWidget);
+    expect(find.named('timeline-attach-twirl-above-$base'), findsOneWidget);
   });
 
   testWidgets('every SE slot on the storyboard rail shows the SE kind icon '

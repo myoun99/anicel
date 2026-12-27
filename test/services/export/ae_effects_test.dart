@@ -7,6 +7,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -514,11 +515,11 @@ void main() {
     // Half a turn gone by frame four.
     expect(of(stood, '0007').frames, [
       for (var frame = 0; frame < 8; frame += 1)
-        if (frame < 4) [100] else [100 - 1024],
+        if (frame < 4) [100] else [100 - 180],
     ]);
   });
 
-  test('Minimax and Mosaic are AE\'s own', () {
+  test('Minimax, Mosaic and Median are AE\'s own', () {
     expect(
       all(EffectKind.minimax, {
         'minimaxRadius': 3,
@@ -534,6 +535,111 @@ void main() {
       }, 'ADBE Mosaic'),
       [10, 7, 1],
     );
+    expect(
+      all(EffectKind.median, {
+        'medianRadius': 4,
+        'operateOnAlpha': 1,
+      }, 'ADBE Median'),
+      [4, 1],
+    );
+  });
+
+  test('what another row tells is AE\'s own, its menus counted from 1 and a '
+      'wipe of 1 — and each says the row it reads', () {
+    expect(
+      all(EffectKind.displacementMap, {
+        'displacedAcrossBy': 4,
+        'mostAcross': 20,
+        'displacedDownBy': 10,
+        'mostDown': -7,
+        'wrapPixelsAround': 1,
+      }, 'ADBE Displacement Map'),
+      [5, 20, 11, -7, 1],
+    );
+    expect(
+      all(EffectKind.setMatte, {
+        'mattedBy': 9,
+        'invertMatte': 1,
+      }, 'ADBE Set Matte3'),
+      [10, 1, 1, 1],
+    );
+    expect(
+      all(EffectKind.setMatte, {
+        'matteCutsTheOriginal': 0,
+        'premultiplyMatte': 0,
+      }, 'ADBE Set Matte3'),
+      [4, 0, 0, 0],
+    );
+    expect(
+      all(EffectKind.gradientWipe, {
+        'wipeCompletion': 40,
+        'wipeSoftness': 25,
+        'invertGradient': 1,
+      }, 'ADBE Gradient Wipe'),
+      [0.4, 0.25, 1],
+    );
+    expect(
+      all(EffectKind.texturize, {
+        'lightDirection': 200,
+        'textureContrast': 0.3,
+      }, 'ADBE Texturize'),
+      [200, 0.3],
+    );
+    expect(
+      all(EffectKind.compoundBlur, {
+        'maximumBlur': 7.5,
+        'invertBlur': 1,
+      }, 'ADBE Compound Blur'),
+      [7.5, 1],
+    );
+
+    // Each under the number After Effects gives it, those left out skipped.
+    for (final (kind, numbers) in const [
+      (EffectKind.displacementMap, ['0002', '0003', '0004', '0005', '0007']),
+      (EffectKind.setMatte, ['0002', '0003', '0005', '0006']),
+      (EffectKind.gradientWipe, ['0001', '0002', '0005']),
+      (EffectKind.texturize, ['0002', '0003']),
+      (EffectKind.compoundBlur, ['0002', '0004']),
+    ]) {
+      final ae = aeOf(effectOf(kind, {}));
+      expect(ae.values.keys, [
+        for (final number in numbers) '${ae.matchName}-$number',
+      ]);
+    }
+    const map = LayerId('m');
+    for (final kind in EffectKind.values) {
+      for (final parameter in kind.parameters) {
+        if (parameter.unit == EffectParameterUnit.layer) {
+          final ae = aeOf(effectOf(kind, {}).withLayer(parameter.id, map));
+          expect(ae.reads, map, reason: '$kind');
+          expect(ae.isToldByIt, kind.isToldByARow, reason: '$kind');
+          expect(aeOf(effectOf(kind, {})).reads, isNull, reason: '$kind');
+        }
+      }
+    }
+  });
+
+  test('a Channel Blur and an Unsharp Mask take the values as they are, a '
+      'threshold a share of the whole there', () {
+    expect(
+      all(EffectKind.channelBlur, {
+        'redBlurriness': 1,
+        'greenBlurriness': 2.5,
+        'blueBlurriness': 3,
+        'alphaBlurriness': 4,
+        'blurDimensions': 2,
+        'repeatEdgePixels': 1,
+      }, 'ADBE Channel Blur'),
+      [1, 2.5, 3, 4, 1, 3],
+    );
+    expect(
+      all(EffectKind.unsharpMask, {
+        'unsharpAmount': 150,
+        'unsharpRadius': 2.5,
+        'unsharpThreshold': 51,
+      }, 'ADBE Unsharp Mask2'),
+      [150, 2.5, 0.2],
+    );
   });
 
   // 🗣️I-226-Q4 A: AE has but Repeat Edge Pixels — Black off, the rest
@@ -544,6 +650,7 @@ void main() {
       (EffectKind.blur, '0004'),
       (EffectKind.cameraLensBlur, '0021'),
       (EffectKind.fastBoxBlur, '0004'),
+      (EffectKind.channelBlur, '0005'),
     ]) {
       final ae = [
         for (var word = 0; word < 4; word++)
@@ -1077,6 +1184,69 @@ void main() {
     final choker = aeOf(effectOf(EffectKind.simpleChoker, {'chokeMatte': -7}));
     expect(choker.matchName, 'ADBE Simple Choker');
     expect(still(choker, '0002'), [-7]);
+  });
+
+  // Its light a quarter in from the upper left of the paper, and the layer
+  // resized, that its shadow ends with it nowhere.
+  test('Radial Shadow is AE\'s own, its opacity and its influence 0…1', () {
+    expect(
+      all(EffectKind.radialShadow, {
+        'shadowOpacity': 40,
+        'projectionDistance': 12,
+        'shadowSoftness': 6,
+        'shadowRender': 1,
+        'colorInfluence': 150,
+        'shadowOnly': 1,
+      }, 'ADBE Radial Shadow'),
+      [0, 0, 0, 1, 0.4, 10, 5, 12, 6, 2, 1.5, 1, 1],
+    );
+  });
+
+  test('the two bevels are AE\'s own, value for value', () {
+    const white = [1.0, 1.0, 1.0, 1.0];
+    expect(
+      all(
+        EffectKind.bevelAlpha,
+        {'edgeThickness': 7, 'lightAngle': 30},
+        'ADBE Bevel Alpha',
+      ),
+      [7, 30, ...white, 0.4],
+    );
+    expect(
+      all(
+        EffectKind.bevelEdges,
+        {'edgeThickness': 0.25, 'lightIntensity': 0.5},
+        'ADBE Bevel Edges',
+      ),
+      [0.25, -60, ...white, 0.5],
+    );
+  });
+
+  test('Matte Choker is AE\'s own, its grey softnesses 0…1', () {
+    final choker = aeOf(
+      effectOf(EffectKind.matteChoker, {
+        'geometricSoftness1': 9,
+        'choke1': 3,
+        'greyLevelSoftness1': 25,
+        'geometricSoftness2': 6,
+        'choke2': -2,
+        'greyLevelSoftness2': 80,
+        'iterations': 4,
+      }),
+    );
+    expect(choker.matchName, 'ADBE Matte Choker');
+    expect(
+      [for (var at = 1; at <= 7; at += 1) still(choker, '000$at')],
+      [
+        [9],
+        [3],
+        [0.25],
+        [6],
+        [-2],
+        [0.8],
+        [4],
+      ],
+    );
   });
 
   test('Drop Shadow is AE\'s own, its opacity of 255 for our hundred', () {

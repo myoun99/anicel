@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:anicel/src/core/neighbour_pairs.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
@@ -38,6 +39,58 @@ void main() {
     frames: 11,
     layers: layers,
   );
+
+  test('an effect reads a row by the layer its comp has it on, once both '
+      'stand — one a row tells is off where there is none', () {
+    AeEffect reading(String row, {bool told = true}) => AeEffect(
+      matchName: 'ADBE Set Matte3',
+      values: const {},
+      reads: LayerId(row),
+      isToldByIt: told,
+    );
+    final map = AeLayer(
+      name: 'M map',
+      source: const AeNullSource(),
+      transform: still(),
+      enabled: false,
+    );
+    final script = scriptOf([
+      AeComp(
+        name: 'c1 canvas',
+        width: 8,
+        height: 8,
+        frames: 11,
+        layers: [
+          AeLayer(
+            name: 'A',
+            source: const AeNullSource(),
+            transform: still(),
+            effects: [
+              const AeEffect(matchName: 'ADBE Tint', values: {}),
+              reading('m'),
+              reading('gone'),
+              reading('gone', told: false),
+            ],
+          ),
+          map,
+        ],
+        maps: {const LayerId('m'): map},
+      ),
+    ]);
+    final calls = [
+      for (final line in script.split('\n'))
+        if (line.startsWith('  read(') || line.contains(').enabled = false;'))
+          line.trim(),
+    ];
+    expect(calls, [
+      'read(L[0], 2, L[1]);',
+      'prop(L[0], ["ADBE Effect Parade", 3]).enabled = false;',
+    ]);
+    expect(
+      script.indexOf(calls.first),
+      greaterThan(script.lastIndexOf('L[1] = ')),
+    );
+  });
 
   test('a layer is shown through another by After Effects\' own track '
       'matte, once both stand — read as it is set', () {

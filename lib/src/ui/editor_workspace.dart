@@ -99,6 +99,7 @@ import 'open_projects.dart';
 import 'import/read_media_again.dart';
 import 'import/settings_rows.dart';
 import 'import/swap_reference_rows.dart';
+import 'menu/editor_top_strip.dart';
 import 'menu/opened_files_door.dart';
 import 'menu/project_open_door.dart' show ProjectPick;
 import 'menu/strip_brush_group.dart';
@@ -127,7 +128,8 @@ import 'layout/device_grid_scroll_controller.dart';
 import 'layout/scroll_stood_in_layout.dart';
 import 'layout/scroll_window_part.dart';
 import 'layout/strip_room.dart';
-import 'layout/top_strip_bottom.dart' show projectTabMinWidth;
+import 'layout/top_strip_bottom.dart'
+    show projectTabMaxWidth, projectTabMinWidth;
 import '../services/audio/conform_wav_export.dart';
 import '../services/persistence/file_type_groups.dart';
 import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
@@ -314,6 +316,7 @@ class EditorWorkspace extends StatefulWidget {
     this.keepFontFiles,
     this.layoutStore,
     this.panelsMenu,
+    this.topStripBattery = false,
     this.brushTool,
     this.transformOptions,
     this.colorBackground,
@@ -349,6 +352,10 @@ class EditorWorkspace extends StatefulWidget {
   /// is brought in as (I-156). Null in a workspace with no tabs around it
   /// (focused widget tests).
   final OpenProjects? projects;
+
+  /// Whether the battery stands at the top strip's end
+  /// ([EditorTopStrip.battery]).
+  final bool topStripBattery;
 
   /// The active-tool notifier, owned by the shell (HomePage) so the tool
   /// shortcuts and the workspace panels drive one state. Null keeps a
@@ -1478,6 +1485,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       floorTabSelector: _tabs.selectFloorTab,
       floorGroups: (context) => _strips.buildFloorGroupButtons(),
       historyPill: _rail.historyPillOnTop,
+      cornerKept: _rail.cornerKept,
       regionOnTop: () => _regionOnTop,
       regionMover: (onTop) {
         if (_regionOnTop == onTop) {
@@ -2154,7 +2162,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _viewPillBelow.dispose();
     // After the bridge lets go: its relay listens to it.
     _railToolsOnly.dispose();
-    _barOnStrip.dispose();
+    _barAlongStrip.dispose();
     _layout.removeListener(_layoutPersistence.scheduleLayoutSave);
     _layout.extentRevision.removeListener(_layoutPersistence.scheduleLayoutSave);
     for (final extent in _railExtents.values) {
@@ -2287,15 +2295,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
 
   /// A tab PLACED by hand — dropped on a strip, on an empty dock or on a
   /// rail button: the one move all three drops make, and the one claim.
+  ///
+  /// Brought back to where it stands it is placed nowhere: the hand let go
+  /// of it, and a group that was folded stays so (검증/메인PC 12-26, on the
+  /// tablet: a drag brought back opened it).
   void _placeTab(EditorPanelTabDragData data, String dockId, int insertIndex) {
+    var moved = false;
     _mutatingLayout(() {
-      _layout.moveTab(
+      moved = _layout.moveTab(
         tabId: data.tabId,
         toDockId: dockId,
         insertIndex: insertIndex,
       );
     });
-    _landed(data.tabId, dockId);
+    if (moved) {
+      _landed(data.tabId, dockId);
+    }
   }
 
   /// One rail's COLUMN: every group the user has open on that side,
@@ -2576,17 +2591,21 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// ([WorkspacePanelsMenuController.railToolsOnly], I-128).
   final ValueNotifier<bool> _railToolsOnly = ValueNotifier<bool>(false);
 
-  /// Whether the brush's bar stands on the top strip — told as that turns,
-  /// not at every step of a hand carrying it ([BrushBar.carried]).
-  final ValueNotifier<bool> _barOnStrip = ValueNotifier<bool>(false);
+  /// How far along the top strip the brush's bar stands, null where it does
+  /// not — told as it is put somewhere, not at every step of a hand carrying
+  /// it ([BrushBar.carried]).
+  final ValueNotifier<double?> _barAlongStrip = ValueNotifier<double?>(null);
 
-  void _followBar() => _barOnStrip.value = _brushBar.onStrip;
+  void _followBar() => _barAlongStrip.value = _brushBar.onStrip
+      ? _brushBar.place.along
+      : null;
 
   /// What moves a pill from strip to strip beside the layout and the window
-  /// ([_WorkspaceRail.arrangementIn]).
+  /// ([_WorkspaceRail.arrangementIn]), and how far the top one's reach.
   late final Listenable _pillsAsked = Listenable.merge([
     _railToolsOnly,
-    _barOnStrip,
+    _barAlongStrip,
+    widget.projects,
   ]);
 
   /// How close to the rail's width counts as "the same", so the edge lands on
@@ -2682,12 +2701,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     return right ? -movedInset : movedInset;
   };
 
-  /// The region's inset for one [wanted]: no wider than [maxInset], and
-  /// clear of the strips ([StripGround.clear]) where there is the room.
+  /// The region's inset for one [wanted]: no wider than [maxInset].
   static double _regionInset(double wanted, {required double maxInset}) =>
-      wanted
-          .clamp(math.min(StripGround.worn.clear, maxInset), maxInset)
-          .toDouble();
+      wanted.clamp(0.0, maxInset).toDouble();
+
+  /// The widest an inset may be on a floor of [box] size: the region keeps
+  /// at least [_minBottomRegionWidth] between its two sides.
+  static double _maxRegionInset(Size box) =>
+      math.max(0.0, (box.width - _minBottomRegionWidth) / 2);
+
+  /// How much of the canvas's edges the strips lie on, whether their pills
+  /// reach there or not — nothing while they stand on a ground of their own.
+  EdgeInsets get _stripsOnCanvas =>
+      StripGround.worn.onCanvas(StripRoom.stripsOf(context));
 
   /// Snaps to the rail's width when the drag lands near it, so the
   /// pass-through boundary is reachable on purpose.
@@ -3079,7 +3105,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // of them again.
     final edges = StripRoom.edgesOf(context);
     final floorFrom = StripGround.worn.besideCanvas(edges);
-    final strip = DeviceGrid.of(context).position(ToolsPanel.dockWidth);
     return Stack(
       children: [
         Positioned(
@@ -3123,6 +3148,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
                     listenable: Listenable.merge([
                       _layout.extentRevision,
                       _bottomInsetOverride,
+                      // Where the strips' pills stand is what the region and
+                      // the bars on the canvas step in past.
+                      _pillsAsked,
                       // The folded storyboard is the row it stands on, as
                       // tall as that row (F-322).
                       _foldedStoryboard.fold,
@@ -3134,27 +3162,30 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
             ),
           ),
         ),
-        Positioned(
-          left: edges.left - strip,
-          top: edges.top,
-          bottom: edges.bottom,
-          child: _docks.buildEdgeDock(
-            EditorWorkspace.toolLeftGroupId,
-            EditorPanelDockSide.left,
-          ),
-        ),
-        Positioned(
-          right: edges.right - strip,
-          top: edges.top,
-          bottom: edges.bottom,
-          child: _docks.buildEdgeDock(
-            EditorWorkspace.toolRightGroupId,
-            EditorPanelDockSide.right,
-          ),
-        ),
+        _sideStrip(EditorPanelDockSide.left),
+        _sideStrip(EditorPanelDockSide.right),
       ],
     );
   }
+
+  /// The strip down one [side] of the window: from under the top strip, or
+  /// from the corner beside it ([_WorkspaceRail.riseIn]).
+  Widget _sideStrip(EditorPanelDockSide side) => ListenableBuilder(
+    listenable: _pillsAsked,
+    builder: (context, _) {
+      final right = side == EditorPanelDockSide.right;
+      final room = StripRoom.of(context);
+      final edges = StripRoom.edgesOf(context);
+      final strip = StripRoom.stripsOf(context).left;
+      return Positioned(
+        left: right ? null : edges.left - strip,
+        right: right ? edges.right - strip : null,
+        top: edges.top - (right ? _rail.riseIn(room) : 0),
+        bottom: edges.bottom,
+        child: _docks.buildEdgeDock(side, room),
+      );
+    },
+  );
 
   /// The FLOOR: the panel lying under everything, sized to the room the
   /// rails leave, with the docks floating over it and the region (the
@@ -3165,10 +3196,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _WorkspaceRoom room,
     BoxConstraints whole,
   ) {
-    // The panels lie beside the strips, whichever way the floor under them
-    // runs ([CanvasFloorInsets.strips]).
-    final strips = StripGround.worn.onCanvas(StripRoom.edgesOf(context));
-    final constraints = whole.deflate(strips);
+    // What floats is laid over the whole floor but the window's safe area
+    // ([CanvasFloorInsets.strips]) — and steps in past the strips' pills
+    // where it would lie on one ([CanvasEdgePills.clearOf]).
+    final strips = StripGround.worn.onCanvas(
+      StripRoom.edgesOf(context) - StripRoom.stripsOf(context),
+    );
+    final box = whole.deflate(strips).biggest;
+    final stripPills = _rail.pillsOnCanvas(box, StripRoom.of(context));
+    // ⛔What a panel's own size is taken from is what the strips would leave
+    // it, pills or none: no panel grows as a project is closed.
+    final lies = _stripsOnCanvas;
+    final constraints = BoxConstraints.tight(box).deflate(lies);
+    final railRoom = constraints.maxWidth;
     // The side docks keep their saved extents but may never
     // squeeze the canvas out: scale both down proportionally
     // when the window can't fit them.
@@ -3180,13 +3220,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     var leftWidth = room.hasLeftDock
         ? _layout.dockExtent(
             EditorWorkspace.railWidthKey(right: false),
-            fallback: _railOpening(constraints.maxWidth, right: false),
+            fallback: _railOpening(railRoom, right: false),
           )
         : 0.0;
     var rightWidth = room.hasRightDock
         ? _layout.dockExtent(
             EditorWorkspace.railWidthKey(right: true),
-            fallback: _railOpening(constraints.maxWidth, right: true),
+            fallback: _railOpening(railRoom, right: true),
           )
         : 0.0;
     // The gap between the strip and the panel floating
@@ -3207,7 +3247,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // against an already-clamped left, and equal stored
     // widths drew unequal.
     final ceiling = EditorWorkspace.sideDockCeiling(
-      availableWidth: constraints.maxWidth,
+      availableWidth: railRoom,
       gaps: gaps,
       minCentreWidth: minCenterWidth,
     );
@@ -3232,11 +3272,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // may narrow until it is a panel rather than a bar, and
     // no further.
     final bottomInset = _regionInset(
-      _bottomInsetFor(constraints.maxWidth),
-      maxInset: math.max(
-        0.0,
-        (constraints.maxWidth - _minBottomRegionWidth) / 2,
-      ),
+      _bottomInsetFor(box.width),
+      maxInset: _maxRegionInset(box),
     );
     // 🚨★★★ONE VALUE PER BOUNDARY. `_detented` must aim
     // at the same number `_railPassesBottom` compares
@@ -3266,42 +3303,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // magnet releasing exactly on schedule. ⇒ Snapping
     // the span costs no travel; splitting it broke a
     // gate.
+    // Beside the strip's own pills, which is where a column that runs past
+    // the region starts: its top, where they are.
     final leftRailSpanRaw = room.hasLeftDock
-        ? leftWidth + _railGroupGap
+        ? lies.left + leftWidth + _railGroupGap
         : 0.0;
     final rightRailSpanRaw = room.hasRightDock
-        ? rightWidth + _railGroupGap
-        : 0.0;
-    final leftRailSpan = grid.position(leftRailSpanRaw);
-    // ⚠️The RIGHT span is a distance from the FAR edge,
-    // so snapping it as if it were measured from the
-    // origin puts the content's right boundary between
-    // two pixels. Snap the boundary itself — one run
-    // across the axis — and derive the span from it.
-    // `constraints.maxWidth × ratio` is integral by
-    // construction (the window's physical size is), so
-    // an integer minus an integer stays one.
-    final rightRailSpan = room.hasRightDock
-        ? constraints.maxWidth -
-              grid.position(
-                constraints.maxWidth - rightRailSpanRaw,
-              )
+        ? lies.right + rightWidth + _railGroupGap
         : 0.0;
     // Which edge the region is on. Everything below reads
     // this and nothing anywhere else has to.
     final onTop = _regionOnTop;
-    final regionFrom = onTop ? grid.position(StripGround.worn.clear) : 0.0;
-    final regionSpan = room.hasBottomDock
-        ? regionFrom + bottomHeight + DockEdgeSplitter.thickness
-        : 0.0;
-    // What the panels hide from the artwork. The floor reads
-    // this and nothing else has to know it exists.
-    final floorCover = EdgeInsets.only(
-      left: leftRailSpan,
-      right: rightRailSpan,
-      top: onTop ? regionSpan : 0,
-      bottom: onTop ? 0 : regionSpan,
-    );
     // ★What the region occupies against OTHER PANELS,
     // which is a different question from what it hides
     // from the artwork (⑫).
@@ -3321,9 +3333,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // some. Reading BOTH from one number is what makes a
     // taller fold later need no second edit (유저: 「그래야
     // 수정했을때 아무것도 안고치고 반영되니까」).
-    final regionPanelSpan = room.hasBottomDock
-        ? regionFrom +
-              bottomHeight +
+    final regionPanelHeight = room.hasBottomDock
+        ? bottomHeight +
               math.max(
                 DockEdgeSplitter.thickness,
                 _bottomDockCollapsed
@@ -3331,14 +3342,44 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
                     : 0.0,
               )
         : 0.0;
+    // ★WHERE THE REGION STANDS: in by its one inset from both sides, and
+    // past the strips' pills where it would lie on them — as tall as it is
+    // now, so a region lower than the last of a side's has that whole side,
+    // and one on the top edge has that edge where none stands over it.
+    //
+    // 🗣️F-750 (유저 2026-12-26): 「타임라인패널이면 좌우 끝까지 원래 띠가
+    // 있던부분까지 확장가능한다던가.」 ↩️It stopped a strip short of each.
+    EdgeInsets regionAt(EdgeInsets clear) => EdgeInsets.only(
+      left: math.max(bottomInset, clear.left),
+      right: math.max(bottomInset, clear.right),
+      top: onTop ? grid.position(clear.top) : 0,
+    );
+    final region = regionAt(
+      stripPills.clearOf(
+        (clear) {
+          final at = regionAt(clear);
+          final top = onTop ? at.top : box.height - regionPanelHeight;
+          return Rect.fromLTRB(
+            at.left,
+            top,
+            box.width - at.right,
+            top + regionPanelHeight,
+          );
+        },
+        apart: StripGround.worn.clear,
+      ),
+    );
+    final regionPanelSpan = room.hasBottomDock
+        ? region.top + regionPanelHeight
+        : 0.0;
     // ★ Whether each column runs past the floating region or
     // stops on its edge — one comparison per side, because the
     // two rails can be different widths and the answer is
     // about whether THIS one has room.
-    double columnStop(double railSpan) =>
+    double columnStop(double railSpan, double regionSide) =>
         room.hasBottomDock &&
             !_WorkspaceRail.railPassesBottom(
-              bottomInset: bottomInset,
+              bottomInset: regionSide,
               railWidth: railSpan,
             )
         ? regionPanelSpan
@@ -3359,14 +3400,69 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // `position` is the identity for those numbers.
     // The detent magnet then pulls the user into that
     // window, which is its whole job.
-    final leftStop = columnStop(leftRailSpanRaw);
-    final rightStop = columnStop(rightRailSpanRaw);
+    final leftStop = columnStop(leftRailSpanRaw, region.left);
+    final rightStop = columnStop(rightRailSpanRaw, region.right);
+    // ★And where each column stands: a column under the region on the top
+    // edge may start lower than the last of its strip's pills, and has the
+    // window's edge then.
+    ({double from, double top}) railSeat({
+      required bool right,
+      required double width,
+      required double stop,
+    }) {
+      final seat = _WorkspaceRail.seatOf(
+        right: right,
+        width: width,
+        room: Rect.fromLTRB(
+          0,
+          onTop ? stop : 0,
+          box.width,
+          box.height - (onTop ? 0 : stop),
+        ),
+        pills: stripPills,
+      );
+      return (from: grid.position(seat.from), top: grid.position(seat.top));
+    }
+
+    final leftRail = railSeat(right: false, width: leftWidth, stop: leftStop);
+    final rightRail = railSeat(right: true, width: rightWidth, stop: rightStop);
+    final leftRailSpan = room.hasLeftDock
+        ? grid.position(leftRail.from + leftWidth + _railGroupGap)
+        : 0.0;
+    // ⚠️The RIGHT span is a distance from the FAR edge,
+    // so snapping it as if it were measured from the
+    // origin puts the content's right boundary between
+    // two pixels. Snap the boundary itself — one run
+    // across the axis — and derive the span from it.
+    // `box.width × ratio` is integral by
+    // construction (the window's physical size is), so
+    // an integer minus an integer stays one.
+    final rightRailSpan = room.hasRightDock
+        ? box.width -
+              grid.position(
+                box.width - (rightRail.from + rightWidth + _railGroupGap),
+              )
+        : 0.0;
+    final regionSpan = room.hasBottomDock
+        ? region.top + bottomHeight + DockEdgeSplitter.thickness
+        : 0.0;
+    // What the panels hide from the artwork. The floor reads
+    // this and nothing else has to know it exists.
+    final floorCover = EdgeInsets.only(
+      left: leftRailSpan,
+      right: rightRailSpan,
+      top: onTop ? regionSpan : 0,
+      bottom: onTop ? 0 : regionSpan,
+    );
 
     final frame = _WorkspaceFrame(
       grid: grid,
+      box: box,
       constraints: constraints,
       strips: strips,
-      regionFrom: regionFrom,
+      stripPills: stripPills,
+      leftRail: leftRail,
+      rightRail: rightRail,
       onTop: onTop,
       hasLeftDock: room.hasLeftDock,
       hasRightDock: room.hasRightDock,
@@ -3375,7 +3471,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       rightWidth: rightWidth,
       ceiling: ceiling,
       bottomHeight: bottomHeight,
-      bottomInset: bottomInset,
+      region: region,
       leftRailSpanRaw: leftRailSpanRaw,
       rightRailSpanRaw: rightRailSpanRaw,
       leftRailSpan: leftRailSpan,
@@ -3425,9 +3521,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // and every fold and every unfold built the whole region afresh
       // (measured 09-27: a new grid, host and storyboard each time).
       key: const ValueKey<String>('workspace-bottom-region'),
-      left: frame.bottomInset,
-      right: frame.bottomInset,
-      top: frame.onTop ? frame.regionFrom : null,
+      left: frame.region.left,
+      right: frame.region.right,
+      top: frame.onTop ? frame.region.top : null,
       bottom: frame.onTop ? null : 0,
       height: frame.hasBottomDock ? frame.bottomHeight : null,
       child: _docks.buildBottomDock(
@@ -3435,7 +3531,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         content: bottomContent == null
             ? null
             : _bottomDockSplitterEdges(frame.onTop, bottomContent),
-        inset: frame.bottomInset > 0,
+        from: frame.region,
         onTop: frame.onTop,
         // Every grip the region has, laid on its own
         // edges inside its own clip.
@@ -3456,12 +3552,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       );
 
   List<Widget> _bottomDockGrips(_WorkspaceFrame frame) {
-    // The widest an inset may be: the region keeps at least
-    // `_minBottomRegionWidth` between its two grips.
-    final maxInset = math.max(
-      0.0,
-      (frame.constraints.maxWidth - _minBottomRegionWidth) / 2,
-    );
+    final maxInset = _maxRegionInset(frame.box);
     return [
       // ★NO HEIGHT GRIP WHILE COLLAPSED
       // (유저 확정, 2026-08-10): folding is a
@@ -3490,9 +3581,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // either edge in pulls the other in
       // by the same amount, because the
       // region stays centred on the window.
+      //
+      // Each starts from where ITS side stands: past a strip's pills that is
+      // further in than the number, and the edge under the hand is the one
+      // that moves with it.
       _bottomInsetGrip(
         right: false,
-        inset: frame.bottomInset,
+        inset: frame.region.left,
         onTop: frame.onTop,
         // RAW, to match the gate above.
         railSpan: frame.leftRailSpanRaw,
@@ -3500,7 +3595,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       ),
       _bottomInsetGrip(
         right: true,
-        inset: frame.bottomInset,
+        inset: frame.region.right,
         onTop: frame.onTop,
         // RAW, to match the gate above.
         railSpan: frame.rightRailSpanRaw,
@@ -3517,9 +3612,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
 
   Positioned _collapsedRowOverlay(_WorkspaceFrame frame) {
     return Positioned(
-      left: frame.bottomInset,
-      right: frame.bottomInset,
-      top: frame.onTop ? frame.regionFrom + frame.bottomHeight : null,
+      left: frame.region.left,
+      right: frame.region.right,
+      top: frame.onTop ? frame.region.top + frame.bottomHeight : null,
       bottom: frame.onTop ? null : frame.bottomHeight,
       height: _collapsedRows.collapsedRowHeight(),
       child: _collapsedRows.collapsedRowOverlay(),
@@ -3531,12 +3626,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     Map<String, Widget> rightRailHosts,
   ) {
     return Positioned(
-      right: 0,
-      top: frame.grid.position(
-        (frame.onTop ? frame.rightStop : 0) + _railGroupGap,
-      ),
+      right: frame.rightRail.from,
+      top: frame.rightRail.top,
       bottom: frame.onTop ? 0 : frame.rightStop,
-      width: frame.hasRightDock ? frame.rightRailSpan : null,
+      width: frame.hasRightDock
+          ? frame.rightRailSpan - frame.rightRail.from
+          : null,
       child: _rail.buildRailColumn(
         EditorPanelDockSide.right,
         width: frame.rightWidth,
@@ -3552,7 +3647,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     Map<String, Widget> leftRailHosts,
   ) {
     return Positioned(
-      left: 0,
+      left: frame.leftRail.from,
       // ★These two widgets are what actually CARRY a
       // rail-docked canvas, so this is where the
       // chain lands on the grid or does not. The
@@ -3561,9 +3656,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // here puts the column's LEFT edge — and
       // everything docked in it — between two
       // device pixels.
-      top: frame.grid.position(
-        (frame.onTop ? frame.leftStop : 0) + _railGroupGap,
-      ),
+      top: frame.leftRail.top,
       bottom: frame.onTop ? 0 : frame.leftStop,
       // The gap is INSIDE the column's box now: the
       // rail's own scrollbar rides it. ⛔Take the
@@ -3572,7 +3665,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // widget have to be one spelling of one
       // boundary, or the canvas is framed against
       // an edge the rail is not drawn at.
-      width: frame.hasLeftDock ? frame.leftRailSpan : null,
+      width: frame.hasLeftDock
+          ? frame.leftRailSpan - frame.leftRail.from
+          : null,
       child: _rail.buildRailColumn(
         EditorPanelDockSide.left,
         width: frame.leftWidth,
@@ -3599,17 +3694,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // floating for no reason (유저, R3 #5).
     CanvasFloorBand? bandOf({required bool right}) => _rail.railBand(
       right: right,
-      stop: right ? frame.rightStop : frame.leftStop,
-      onTop: frame.onTop,
-      height: frame.constraints.maxHeight,
+      top: (right ? frame.rightRail : frame.leftRail).top,
+      foot: frame.onTop
+          ? 0
+          : right
+          ? frame.rightStop
+          : frame.leftStop,
+      height: frame.box.height,
       grid: frame.grid,
     );
     final ground = _brushGround = BrushBarGround(
-      size: frame.constraints.biggest,
+      size: frame.box,
       cover: frame.floorCover,
       overlay: overlay,
       leftRailBand: bandOf(right: false),
       rightRailBand: bandOf(right: true),
+      nearer: frame.stripPills,
     );
     return Positioned.fill(
       child: Stack(
@@ -3631,6 +3731,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
                   StripRoom.groundEdgesOf(context),
                 ),
                 overlay: overlay,
+                leftRailBand: ground.leftRailBand,
                 rightRailBand: ground.rightRailBand,
                 edgePills: _edgePillsOn(context, ground, frame),
                 viewPillBelow: _viewPillBelow,
@@ -3664,8 +3765,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     child: Stack(key: key, children: children),
   );
 
-  /// What stands on the canvas's edges, from the edges in: the frame panels'
-  /// shared pill, then the brush's bar.
+  /// What stands on the canvas's edges, from the edges in: the strips' own
+  /// pills, the frame panels' shared pill, then the brush's bar.
   CanvasEdgePills _edgePillsOn(
     BuildContext context,
     BrushBarGround ground,
@@ -3681,13 +3782,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
 
   /// The shared pill of each frame panel in front, opened ([SharedPillScope]):
   /// on the canvas's edge that panel lies on, where the panel's buttons
-  /// begin. None while it is shut.
+  /// begin — past what stands there before them ([BrushBarGround.nearer]),
+  /// which is all there is while it is shut.
   CanvasEdgePills _sharedPillsOn(
     BuildContext context,
     BrushBarGround ground,
     _WorkspaceFrame frame,
   ) {
-    var pills = CanvasEdgePills.none;
+    var pills = ground.nearer;
     if (!_sharedPillOpen.value) {
       return pills;
     }
@@ -3726,7 +3828,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     return (
       edge: frame.onTop ? CanvasEdge.top : CanvasEdge.bottom,
       from:
-          frame.bottomInset +
+          frame.region.left +
           TransportColumn.width +
           TimelineCommandBar.padding.left +
           TimelineCommandBar.leadingInset,
@@ -3769,7 +3871,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
               null => const SizedBox.shrink(),
               final landing => Positioned.fromRect(
                 rect: landing.rect,
-                child: BrushBarLanding(child: landing.fitted),
+                child: BrushBarLanding(child: landing.fitted!),
               ),
             },
       );
@@ -3884,6 +3986,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     required double maxInset,
   }) {
     final onTop = frame.onTop;
+    final side = right ? frame.region.right : frame.region.left;
     return Positioned(
       left: right ? null : 0,
       right: right ? 0 : null,
@@ -3897,11 +4000,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           (true, false) => Alignment.bottomLeft,
           (true, true) => Alignment.bottomRight,
         },
-        onDragStart: () => _bottomInsetDragRaw = frame.bottomInset,
+        onDragStart: () => _bottomInsetDragRaw = side,
         onDragEnd: () => _bottomInsetDragRaw = null,
         onDragX: _insetTravel(
           right: right,
-          inset: frame.bottomInset,
+          inset: side,
           railSpan: right ? frame.rightRailSpanRaw : frame.leftRailSpanRaw,
           maxInset: maxInset,
         ),
@@ -4084,9 +4187,12 @@ class _StripGroupDragData {
 class _WorkspaceFrame {
   const _WorkspaceFrame({
     required this.grid,
+    required this.box,
     required this.constraints,
     required this.strips,
-    required this.regionFrom,
+    required this.stripPills,
+    required this.leftRail,
+    required this.rightRail,
     required this.onTop,
     required this.hasLeftDock,
     required this.hasRightDock,
@@ -4095,7 +4201,7 @@ class _WorkspaceFrame {
     required this.rightWidth,
     required this.ceiling,
     required this.bottomHeight,
-    required this.bottomInset,
+    required this.region,
     required this.leftRailSpanRaw,
     required this.rightRailSpanRaw,
     required this.leftRailSpan,
@@ -4107,14 +4213,23 @@ class _WorkspaceFrame {
 
   final DeviceGrid grid;
 
-  /// What the panels are laid in: the floor, less [strips].
+  /// What floats over the floor is laid in: the floor, less [strips].
+  final Size box;
+
+  /// What the panels' own sizes are taken from: [box], less what the strips
+  /// lie on of it.
   final BoxConstraints constraints;
 
   /// See [CanvasFloorInsets.strips].
   final EdgeInsets strips;
 
-  /// Where the region on the top edge starts.
-  final double regionFrom;
+  /// The strips' pills in [box], where they lie on the canvas
+  /// ([_WorkspaceRail.pillsOnCanvas]).
+  final CanvasEdgePills stripPills;
+
+  /// Where each rail's column starts ([_WorkspaceRail.seatOf]).
+  final ({double from, double top}) leftRail;
+  final ({double from, double top}) rightRail;
   final bool onTop;
   final bool hasLeftDock;
   final bool hasRightDock;
@@ -4123,7 +4238,10 @@ class _WorkspaceFrame {
   final double rightWidth;
   final double ceiling;
   final double bottomHeight;
-  final double bottomInset;
+
+  /// How far in from the edges of [box] the region stands: from its two
+  /// sides, and from the top where it is on that edge.
+  final EdgeInsets region;
   final double leftRailSpanRaw;
   final double rightRailSpanRaw;
   final double leftRailSpan;

@@ -67,7 +67,8 @@ class DecodedImageFrame {
 ///
 /// A Photoshop document takes the one detour: no platform decodes it (iOS
 /// appearing to was an accident of Apple's picker and Apple's codec), so it
-/// is read here and arrives as the one frame its composite makes.
+/// is the app's to read, and arrives as the one frame its merged picture
+/// makes, laid where its file is read ([FilePicture]).
 ///
 /// A picture the engine's codec refuses — no decoder of its own, nor of
 /// the platform's it hands such a file to, reads it — is the app's to read
@@ -119,12 +120,8 @@ Future<List<DecodedImageFrame>> _framesOf(
   required Future<List<DecodedImageFrame>> Function(Uint8List bytes) byTheApp,
 }) async {
   if (looksLikePsdBytes(bytes)) {
-    return [
-      DecodedImageFrame(
-        picture: await decodePsdCompositePicture(bytes),
-        duration: Duration.zero,
-      ),
-    ];
+    final (left: _, top: _, :width, :height) = psdMergedPicture(bytes).at;
+    return [_asItsFile(bytes, width: width, height: height)];
   }
   return byEngineElsePackage(
     () => _framesOnTheEnginesRoad(bytes),

@@ -28,7 +28,7 @@ pub(crate) type Extremes = super::ways::Blur<ExtremeWay>;
 /// green, blue and alpha. Bit 5, that the least of that follows the most, or
 /// the most the least ([`Spread::again`]): in one go, for what it hands on
 /// is straight, and a pixel that is clear itself holds for the second what
-/// the first put there, as After Effects' does.
+/// the first put there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ExtremeWay {
     pub(crate) reach: u32,

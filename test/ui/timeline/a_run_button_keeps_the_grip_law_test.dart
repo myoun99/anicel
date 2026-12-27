@@ -10,9 +10,9 @@ import 'package:anicel/src/models/timeline_run_behavior.dart'
 import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
     show
+        TimelineRowChromeResolver,
         TimelineRowRunAddTarget,
-        TimelineRowRunTagTarget,
-        timelineRowEditChromeModel;
+        TimelineRowRunTagTarget;
 import 'package:anicel/src/ui/timeline/timeline_run_end_handles.dart';
 
 /// 🗣️유저 2026-09-26 (zoom-floor-fixed-marks-Q3, 「삼각형과 같은 법」): a
@@ -44,11 +44,16 @@ void main() {
     Layer layer, {
     required double cell,
   }) => [
-    for (final target in timelineRowEditChromeModel(
+    for (final target in TimelineRowChromeResolver(
       gripBlocks: const [],
       gripIdScope: 'q3',
       layer: layer,
-      geometry: TimelineFrameGeometry(
+      baseLayer: null,
+      crossAxisExtent: 28,
+      axis: Axis.horizontal,
+      includeRunEdges: true,
+    ).modelOf(
+      TimelineFrameGeometry(
         frameCellExtent: cell,
         frameStartIndex: 0,
         frameEndIndexExclusive: 2000,
@@ -56,9 +61,6 @@ void main() {
         trailingFrameSpacerWidth: 0,
       ),
       drawn: (startIndex: 0, endIndexExclusive: 2000),
-      crossAxisExtent: 28,
-      axis: Axis.horizontal,
-      includeRunEdges: true,
     ).targets)
       if (target is TimelineRowRunAddTarget)
         (side: target.side, box: target.rect)

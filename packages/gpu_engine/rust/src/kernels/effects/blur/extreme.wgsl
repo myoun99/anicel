@@ -1,8 +1,9 @@
 // fx Minimax, a way a pass or more (extreme.rs): each pixel the most — or
 // the least — of what lies about it, a channel at a time, straight, the
-// alpha as the colours; past what is drawn it is clear and black. After
-// Effects' own, bit for bit (검증 2026-12-23, on
-// what-reads-round-a-pixel-joins-the-fx-list).
+// alpha as the colours; past what is drawn it is clear and black: a grey
+// picture's dilation and erosion by a square, and by one and then the other
+// its opening and closing (Serra, "Image Analysis and Mathematical
+// Morphology", 1982).
 //
 // The most of the most is the most, so where a way goes in passes what each
 // put is the next one's to read — straight between them, for a pixel that is
@@ -45,9 +46,7 @@ fn extreme_run(@builtin(global_invocation_id) here: vec3<u32>) {
   let changes = (vec4<u32>(way_.own) & vec4<u32>(2u, 4u, 8u, 16u)) != vec4<u32>(0u);
   var made = select(own, most ^ turned, changes);
   if ((way_.ends & 2u) != 0u) {
-    made = vec4<u32>(
-      blend_mul(made.x, made.w), blend_mul(made.y, made.w), blend_mul(made.z, made.w), made.w,
-    );
+    made = blend_premultiplied(made);
   }
   way_put(line, p, made);
 }

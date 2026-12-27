@@ -10,13 +10,14 @@ void main() {
 
   test('a light at the threshold is not over it, and the least over it is', () {
     // A light of 100 of 255 is 25700 of each channel, and the least over it
-    // 25701 of red and green and 25692 of blue: 30 and 59 more, and 88 less.
+    // 25670 of red, 25707 of green and 25719 of blue: 63780 less, 50064 and
+    // 13718 more, ten-thousandths.
     final brighter = key(LumaKeyType.brighter, 100);
     final darker = key(LumaKeyType.darker, 100);
     expect(grey(brighter, 25700), isTrue);
-    expect(brighter.keeps(25701, 25701, 25692), isFalse);
+    expect(brighter.keeps(25670, 25707, 25719), isFalse);
     expect(grey(darker, 25700), isFalse);
-    expect(darker.keeps(25701, 25701, 25692), isTrue);
+    expect(darker.keeps(25670, 25707, 25719), isTrue);
   });
 
   test('at the ends of the scale white is no brighter than the most, and '

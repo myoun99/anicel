@@ -1,7 +1,7 @@
 // Grain over one straight pixel by where it lies: each colour thrown up or
-// down by a number of its own, any as likely as another — fx Noise, After
-// Effects' own (🔬AE 2027, 20 of it over greys and 32,768 colours,
-// 2026-12-23, card levels-shadow-and-choker-join-the-fx-list).
+// down by a number of its own, any as likely as another, as wide as it is
+// told (Roberts, "Picture coding using pseudo-random noise", 1962) — fx
+// Noise.
 //
 // ⛔NO GRAIN IS DEFINED HERE — the app makes its words from the effect
 // (`ColorNoise`); this runs them. They are three, which its host reads

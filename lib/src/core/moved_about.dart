@@ -4,9 +4,14 @@
 /// out from a centre a pixel lies, or how far along a line, says where the
 /// one it is read from does.
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-23, on
-/// what-moves-the-pixels-joins-the-fx-list): places by a picture whose
-/// colours say where they came from, each law beside its own number.
+/// A pixel is told by where its middle lies, so a picture that is its own
+/// mirror image stays so; a wave's height is from its trough to its crest and
+/// its width from one crest to the next, in rings and in lines alike.
+///
+/// ↩️Each by places After Effects 2027 was read to take its pixels from
+/// (2026-12-23), a pixel told by its top left corner, till 2026-12-26 (유저:
+/// our own, on published formulas — card effects-made-our-own-way): each has
+/// its own source beside it.
 ///
 /// ⛔Nothing here moves a pixel: the eyedropper reads one, which cannot
 /// reach another.
@@ -35,15 +40,13 @@ const int _outward = 4;
 const int _nothingPast = 8;
 
 /// What a move is let go of towards: the [sides] the kernel names, from
-/// [first] on or up to [last], whole after [over] pixels — or, by the middle,
-/// that, whole as far from it —, and how [ease] has the lesser of the ways
-/// across and down.
+/// [first] on or up to [last], whole [over] pixels from the nearest of them —
+/// or, by the middle, that, whole as far from it.
 typedef _LetGo = ({
   int sides,
   (double, double) first,
   (double, double) last,
   (double, double) over,
-  double Function(double share)? ease,
 });
 
 final class MovedAbout implements PlaceLaw {
@@ -105,11 +108,9 @@ final class MovedAbout implements PlaceLaw {
          letGo: letGo,
        );
 
-  /// fx Twirl: turned by [degrees] at the centre, clockwise, and less and
-  /// less out to [radius].
-  ///
-  /// 🔬To 0.2 of a pixel at the rms over an eighth of a turn to a whole one,
-  /// on papers square and twice as wide as high.
+  /// fx Twirl: turned by [degrees] at the centre, clockwise, and out to
+  /// [radius] by the square of what is left of the way there, so it ends
+  /// without a crease — the swirl of glfx.js (Wallace, 2011).
   factory MovedAbout.twirl(
     (double, double) centre, {
     required double degrees,
@@ -119,16 +120,15 @@ final class MovedAbout implements PlaceLaw {
     across: radius,
     down: radius,
     told: (out) {
-      final way = PlaneTurn(-degrees * _fallen(out));
+      final way = PlaneTurn(-degrees * (1 - out) * (1 - out));
       return (way.cos, way.sin);
     },
-    // How far out times how much is left of a turn is 0.262 at the most.
-    away: math.min(2, 0.27 * degrees.abs() * math.pi / 180) * radius,
+    // How far out times how much is left of a turn is 4 of 27 at the most.
+    away: math.min(2, 0.1482 * degrees.abs() * math.pi / 180) * radius,
   );
 
-  /// fx Spherize: as a ball of [radius] shows what is laid round it.
-  ///
-  /// 🔬To 0.01 of a pixel.
+  /// fx Spherize: as a drop of glass of [radius] laid on it shows a picture
+  /// ([_drop]).
   factory MovedAbout.spherize(
     (double, double) centre, {
     required double radius,
@@ -136,17 +136,14 @@ final class MovedAbout implements PlaceLaw {
     _held(centre),
     across: radius,
     down: radius,
-    told: (out) => (_ball(out), 0),
-    away: _ballDraws * radius,
+    told: (out) => (_drop(out), 0),
+    away: _dropDraws * radius,
   );
 
-  /// fx Bulge: a ball's, as wide and as tall as [across] and [down] —
-  /// [height] times over, drawn in where it is less than none, and let go of
-  /// over the last [taper] of the way out, a share of it, and towards the
-  /// edges of [pinnedTo], where that is told.
-  ///
-  /// 🔬To 0.05 of a pixel, and 0.3 where its height is 4 or −1; pinned to
-  /// 0.02.
+  /// fx Bulge: as a drop of glass as wide and as tall as [across] and [down]
+  /// shows it, [height] times as far from where it lies — drawn in where that
+  /// is less than none —, and let go of over the last [taper] of the way out,
+  /// a share of it, and towards the edges of [pinnedTo], where that is told.
   factory MovedAbout.bulge(
     (double, double) centre, {
     required double across,
@@ -160,22 +157,21 @@ final class MovedAbout implements PlaceLaw {
     down: down,
     told: (out) {
       final let = taper <= 0 ? 0.0 : (out - 1) / taper + 1;
-      final drawn = height * (1 - _ball(out)) * (1 - _eased(let));
+      final drawn = height * (1 - _drop(out)) * (1 - _eased(let));
       return (1 - drawn, 0);
     },
-    beyond: ((_pushedOut(height) - 1) * math.max(across, down)).ceil() + 1,
-    away: _ballDraws * height.abs() * math.max(across, down),
+    // None is read from past the rim till a height of −5.
+    beyond: height < -5 ? (_dropDraws * -height * math.max(across, down)).ceil() : 1,
+    away: _dropDraws * height.abs() * math.max(across, down),
     letGo: pinnedTo == null
         ? null
-        : _towards(pinnedTo, WavePins.allEdges, ease: _eased),
+        : _towards(pinnedTo, WavePins.allEdges, over: (across, down)),
   );
 
-  /// fx Ripple: rings [width] from crest to trough round a centre and
-  /// [height] from one to the other's double, less and less out to [radius]
-  /// — each pixel pushed [outward], or as far across as down; [phase]
+  /// fx Ripple: rings [width] from crest to crest round a centre and [height]
+  /// from trough to crest there, less and less out to [radius] ([_damped]) —
+  /// each pixel pushed [outward], or down to the right as far; [phase]
   /// degrees on.
-  ///
-  /// 🔬To 0.04 of a pixel at the rms.
   factory MovedAbout.ripple(
     (double, double) centre, {
     required double radius,
@@ -190,22 +186,18 @@ final class MovedAbout implements PlaceLaw {
     how: outward ? _outward : _pixels,
     unit: _pixel,
     told: (out) {
-      final on = turnCos(180 * out * radius / width + phase);
-      final by = height / 4 * _fallen(out) * on;
-      return (by, by);
+      final on = turnCos(360 * out * radius / width + phase);
+      final by = height / 2 * _damped(out) * on;
+      return outward ? (by, 0) : (by * math.sqrt1_2, by * math.sqrt1_2);
     },
-    beyond: (height / 4).ceil() + 1,
-    away: height / 4,
+    beyond: (height / 2).ceil() + 1,
+    away: height / 2,
   );
 
-  /// fx Wave Warp over [paper]: waves of a [shape], [width] a half turn of
-  /// one, that go [degrees] clockwise of up, each pixel read from [height] of
-  /// it to the side; [phase] of its phase on, held still at its [pins].
-  ///
-  /// 🔬To After Effects' own rounding, a quarter of a pixel, over fourteen
-  /// directions and three papers; pinned as well. ⚠️Its phase is told on a
-  /// dial of degrees and is none: 2048 of it are a turn (ten phases from −90
-  /// to 1440, each to 0.6 of a degree — 검증/메인PC 12-24).
+  /// fx Wave Warp over [paper]: waves of a [shape], [width] from crest to
+  /// crest and [height] from trough to crest, that go [degrees] clockwise of
+  /// up and draw each pixel to the side; [phase] degrees on, held still at
+  /// its [pins] and whole a wave from there.
   factory MovedAbout.wave(
     Rect paper, {
     required WaveShape shape,
@@ -216,31 +208,31 @@ final class MovedAbout implements PlaceLaw {
     WavePins pins = WavePins.none,
   }) {
     final way = PlaneTurn(degrees);
-    final each = _steps / (2 * width);
+    final each = _steps / width;
     return MovedAbout._(
-      // A pixel is as far along as its middle.
       start: (paper.left - 0.5, paper.top - 0.5),
       each: (each * way.sin, -each * way.cos),
       moves: _everywhere,
       beyond: 0,
-      away: height.abs(),
+      away: height.abs() / 2,
       along: way,
       how: _line | _pixels,
       unit: _pixel,
-      on: phase / 2048,
+      on: phase / 360,
       told: (on) {
-        final by = -height * shape.at(on);
+        final by = -height / 2 * shape.at(on);
         return (by * way.cos, by * way.sin);
       },
-      letGo: _towards(paper, pins),
+      letGo: _towards(paper, pins, over: (width, width)),
     );
   }
 
   /// fx Optics Compensation over [paper]: as a lens that sees [field] degrees
-  /// of [side] pixels bends what lies round a centre — or, [reversed], as
-  /// that is made straight again. Nothing lies past what a lens sees.
-  ///
-  /// 🔬To 0.12 of a pixel at the rms.
+  /// of [side] pixels bends what lies round a centre — an orthographic
+  /// fisheye, what lies an angle off its middle shown by the sine of that
+  /// where a pinhole shows it by its tangent (Miyamoto, "Fish eye lens",
+  /// 1964) — or, [reversed], as that is made straight again. Nothing lies
+  /// past what a lens sees.
   factory MovedAbout.lens(
     (double, double) centre, {
     required Rect paper,
@@ -268,7 +260,7 @@ final class MovedAbout implements PlaceLaw {
     }
 
     return MovedAbout._(
-      start: (x, y),
+      start: (x - 0.5, y - 0.5),
       each: (_steps / radius, _steps / radius),
       moves: (
         seen.left.floor(),
@@ -284,8 +276,7 @@ final class MovedAbout implements PlaceLaw {
     );
   }
 
-  /// The centre, or where the line begins, in the pixels the picture lies in:
-  /// a pixel lies at its top left corner.
+  /// The centre, or where the line begins, from the first pixel's middle.
   final (double, double) start;
 
   /// The pixels it moves: their left, top, right and bottom.
@@ -345,11 +336,13 @@ final class MovedAbout implements PlaceLaw {
   final _Told Function(double on) _told;
   final _LetGo? _letGo;
 
-  /// A centre keyed farther off than the kernel counts a pixel is held where
-  /// it still is, half a million of them away, whence it moves none of a
-  /// picture's.
-  static (double, double) _held((double, double) at) =>
-      (at.$1.clamp(-_farOff, _farOff), at.$2.clamp(-_farOff, _farOff));
+  /// Where [start] is, for one keyed `at`: farther off than the kernel counts
+  /// a pixel it is held where it still is, half a million of them away,
+  /// whence it moves none of a picture's.
+  static (double, double) _held((double, double) at) => (
+    at.$1.clamp(-_farOff, _farOff) - 0.5,
+    at.$2.clamp(-_farOff, _farOff) - 0.5,
+  );
   static const double _farOff = 524288;
   static const _everywhere = (-524288, -524288, 524288, 524288);
 
@@ -367,76 +360,76 @@ final class MovedAbout implements PlaceLaw {
   static const int _once = 1 << 24;
   static const int _pixel = 1 << 14;
 
-  /// How much of a turn, or of a ripple, is left so far out.
-  static double _fallen(double out) {
-    const steep = 2.37;
-    final rim = alikeExp(-steep);
-    return (alikeExp(-steep * out * out) - rim) / (1 - rim);
+  /// How much of a ripple is left so far out: it dies as a damped wave does,
+  /// by a power of e, to a twentieth — three of its time constants — and that
+  /// twentieth taken off it, so it ends in none.
+  static double _damped(double out) {
+    final rim = alikeExp(-3);
+    return (alikeExp(-3 * out) - rim) / (1 - rim);
   }
 
-  /// How far from the middle of a ball what shows so far out lies, of that.
-  static double _ball(double out) {
-    final up = 1 - out * out;
-    const whole = math.pi / 2 - 1.5 - 1 / 15;
-    return 1 / (1 + up / 2 + up * up / 15 + whole * up * up * up);
+  /// How far from the middle what a drop of glass shows so far out lies, of
+  /// that: a line of sight straight down on it is bent at its face by Snell's
+  /// law, 1.5 times as slow in glass, and goes on through it to the picture.
+  /// The drop stands as the square of 1 − [out]² — no edge where it meets the
+  /// paper, so what is drawn there does not crease —, as high in its middle
+  /// as shows that twice as large.
+  static double _drop(double out) {
+    if (out == 0) {
+      return 0.5;
+    }
+    final high = _dropHigh * (1 - out * out) * (1 - out * out);
+    final steep = 4 * _dropHigh * (1 - out * out) * out;
+    final sine = steep / math.sqrt(1 + steep * steep) / 1.5;
+    final bent = sine / math.sqrt(1 - sine * sine);
+    return 1 - high * (steep - bent) / (1 + steep * bent) / out;
   }
 
-  /// How far a ball draws a pixel at the most, of how wide it is: 0.1553.
-  static const double _ballDraws = 0.156;
+  /// Of how far out it reaches: 1 − 4 / 3 of its square is a half.
+  static final double _dropHigh = math.sqrt(3 / 8);
 
-  /// As near none of a lens' bend as is read: 7.9 times as far out.
+  /// How far a drop draws a pixel at the most, of how wide it is: 0.1119.
+  static const double _dropDraws = 0.113;
+
+  /// As near none of a lens' bend as is read: 7.9 times as far out — the
+  /// kernel counts no eight.
   static const double _mostTimes = 1 / (7.9 * 7.9);
 
-  /// No pixel of a bulge of [height] is read as far out as this: past its
-  /// rim only where it draws in by more than its ball — which moves a pixel
-  /// so far out by no more than (1 − out²) / 2 of that.
-  static double _pushedOut(double height) {
-    if (height >= -1) {
-      return 1;
-    }
-    final out = math.sqrt((1 - 2 / height) / 3);
-    return out * (1 - height * (1 - out * out) / 2);
-  }
-
-  /// After Effects' way from none to all by [share]: a bulge's as it is let
-  /// go of, and as it takes hold away from an edge it is pinned to.
+  /// The way from none to all by [share], with no crease at either: 3p² − 2p³
+  /// (wide.wgsl's `wide_eased`).
   static double _eased(double share) {
-    if (share <= 0 || share >= 1) {
-      return share <= 0 ? 0 : 1;
-    }
-    final bent =
-        -0.4616 + share * (-0.1121 + share * (2.7688 - share * 1.1951));
-    return share + share * (1 - share) * bent;
+    final part = share.clamp(0.0, 1.0);
+    return part * part * (3 - 2 * part);
   }
 
-  /// What is let go of towards the [pins] of [paper]: over a quarter of its
-  /// sides, and round its middle over a quarter of its width.
+  /// What is let go of towards the [pins] of [paper]: whole again [over]
+  /// pixels from them, across and down, or half the paper where that is less.
   static _LetGo? _towards(
     Rect paper,
     WavePins pins, {
-    double Function(double share)? ease,
+    required (double, double) over,
   }) {
-    final (across, down) = (paper.width / 4, paper.height / 4);
+    final (across, down) = (
+      math.min(over.$1, paper.width / 2),
+      math.min(over.$2, paper.height / 2),
+    );
     return switch (pins) {
       WavePins.none => null,
       WavePins.center => (
-        sides: 512,
-        first: (paper.center.dx, paper.center.dy),
+        sides: 256,
+        first: (paper.center.dx - 0.5, paper.center.dy - 0.5),
         last: (0, 0),
-        over: (across, across),
-        ease: null,
+        over: (math.min(across, down), math.min(across, down)),
       ),
       _ => (
         sides:
             (pins.left ? 16 : 0) |
             (pins.top ? 32 : 0) |
             (pins.right ? 64 : 0) |
-            (pins.bottom ? 128 : 0) |
-            (ease == null ? 0 : 256),
-        first: (paper.left, paper.top),
-        last: (paper.right, paper.bottom),
+            (pins.bottom ? 128 : 0),
+        first: (paper.left - 0.5, paper.top - 0.5),
+        last: (paper.right - 0.5, paper.bottom - 0.5),
         over: (across, down),
-        ease: ease,
       ),
     };
   }
@@ -475,13 +468,8 @@ final class MovedAbout implements PlaceLaw {
         (_once / let.over.$2).round(),
       ],
       ..._table(),
-      for (var at = 0; at <= _eases; at += 1)
-        ((let?.ease?.call(at / _eases) ?? 0) * _step).round(),
     ]);
   }
-
-  /// The steps an ease goes by.
-  static const int _eases = 128;
 
   Int32List _table() {
     final table = Int32List(2 * (_steps + 1));

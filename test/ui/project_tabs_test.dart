@@ -39,6 +39,7 @@ import '../helpers/panel_finders.dart';
 import '../helpers/project_scratch_folder.dart';
 import '../helpers/settle_async.dart';
 import '../helpers/shared_pill.dart';
+import '../helpers/test_window.dart';
 import '../helpers/wait_window.dart';
 import '../models/import/tvpp_test_builder.dart';
 
@@ -173,6 +174,49 @@ void main() {
     await tapKey(tester, 'system-exit-dont-save');
     expect(projects.sessions, [second]);
     expect(identical(workspaceOf(tester).session, second), isTrue);
+  });
+
+  // Card two-projects-on-an-upright-phone-can-not-be-closed: a phone upright
+  // has room for one tab, so two projects both wait in the list. This one is
+  // narrower than most, for it has no battery at the strip's end.
+  testWidgets('🚨a project with no tab closes at its ✕ in the list, the one '
+      'on screen and one behind it, and a dirty one asks', (tester) async {
+    final projects = await pumpApp(tester);
+    const phone = Size(360, 780);
+    await tester.binding.setSurfaceSize(phone);
+    openTestWindow(tester, phone);
+    await tester.pumpAndSettle();
+    final first = projects.active;
+    Future<void> closeInTheList(int index) async {
+      expect(
+        find.byKey(ValueKey<String>('project-tab-$index')),
+        findsNothing,
+        reason: '⛔premise: no tab of its own',
+      );
+      await tapKey(tester, 'project-tab-overflow');
+      await tapKey(tester, 'project-tab-close-$index');
+    }
+
+    await newProject(tester);
+    await closeInTheList(1);
+    expect(projects.sessions, [first], reason: 'the one on screen');
+
+    await newProject(tester);
+    final second = projects.active;
+    await closeInTheList(0);
+    expect(projects.sessions, [second], reason: 'the one behind');
+
+    second.cutVerbs.createCut();
+    await newProject(tester);
+    await closeInTheList(0);
+    expect(
+      find.byKey(const ValueKey<String>('system-exit-dialog')),
+      findsOneWidget,
+    );
+    expect(identical(projects.active, second), isTrue);
+    await tapKey(tester, 'system-exit-dont-save');
+    expect(projects.sessions, isNot(contains(second)));
+    expect(projects.sessions, hasLength(1));
   });
 
   testWidgets('🗣️I-7-Q1: closing the LAST tab leaves an untitled project on '

@@ -601,6 +601,20 @@ void main() {
       expect(workAsked(['dart', 'run', 'x.dart'], known), isNull);
     });
 
+    test('an analysis is one thing to do: one place, and not an hour of the '
+        'line', () {
+      for (final command in [
+        ['dart', 'analyze'],
+        ['flutter', 'analyze', '--no-pub'],
+        ['timeout', '900', 'flutter', 'analyze'],
+      ]) {
+        expect(filesAsked(command), 1, reason: '$command');
+        expect(workAsked(command, const {}), kAnalysisWork);
+        expect(placed(command, 1), command, reason: 'run as it was given');
+      }
+      expect(kAnalysisWork, lessThan(kUnknownWork));
+    });
+
     test('its turn runs it at the suites the line gave, whatever it said', () {
       expect(placed(['flutter', 'test', 'a_test.dart'], 10), [
         'flutter', 'test', '--concurrency=10', 'a_test.dart', //
@@ -789,9 +803,43 @@ void main() {
       expect(freed.existsSync(), isFalse);
       expect(neverLocked.existsSync(), isFalse);
       expect(gone.existsSync(), isFalse);
-      expect(lives.existsSync(), isTrue, reason: 'its next run empties it');
+      expect(lives.existsSync(), isTrue, reason: 'the hooks key on its name');
       expect(temp.folder.existsSync(), isTrue, reason: 'its own stays');
       temp.end();
+    });
+
+    test("🚨what a killed run left goes with any checkout's next run, though "
+        'its own lives and never runs again', () {
+      final lane = checkout('lane-b');
+      final left = leftBy(runTempName(lane, 0));
+      File('${left.path}/$kRunTempWhere').writeAsStringSync(lane);
+      final made = Directory('${left.path}/flutter_tools.x');
+      final held = leftBy(runTempName(lane, 1));
+      File('${held.path}/$kRunTempWhere').writeAsStringSync(lane);
+
+      RunTemp.take(parent: parent, where: checkout('lane-a')).end();
+      expect(made.existsSync(), isTrue, reason: 'younger than it settles');
+
+      sweepEndedRunTemps(
+        parent,
+        now: later,
+        ended: (lock) => !lock.parent.path.endsWith('_1') && runHasEnded(lock),
+      );
+      expect(made.existsSync(), isFalse);
+      expect(
+        File('${left.path}/$kRunTempWhere').readAsStringSync(),
+        lane,
+        reason: 'without it the next sweep takes the checkout for gone',
+      );
+      expect(
+        Directory('${held.path}/flutter_tools.x').existsSync(),
+        isTrue,
+        reason: 'its run holds the lock',
+      );
+      // Emptied and let go of: the checkout's next run takes it as ever.
+      final next = RunTemp.take(parent: parent, where: lane);
+      expect(next.folder.uri, left.uri);
+      next.end();
     });
 
     test("⛔what is no ended run's folder stays: one that may not be locked "

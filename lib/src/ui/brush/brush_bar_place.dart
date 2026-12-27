@@ -114,11 +114,15 @@ class BrushBarGround {
   /// See [CanvasFloorInsets.overlay].
   final EdgeInsets overlay;
 
-  /// WHERE each side column actually is, vertically: a rail panel is as
-  /// tall as it was left at, so a short one covers a band and not an edge
-  /// ([CanvasFloorInsets.rightRailBand]).
+  /// See [CanvasSideRails.left] and [CanvasSideRails.right].
   final CanvasFloorBand? leftRailBand;
   final CanvasFloorBand? rightRailBand;
+
+  CanvasSideRails get _rails => CanvasSideRails(
+    cover: cover,
+    left: leftRailBand,
+    right: rightRailBand,
+  );
 
   /// What stands nearer the edges than the bar, which steps in past it as
   /// the scrollbars step past the bar.
@@ -179,17 +183,14 @@ class BrushBarGround {
       head,
       math.min(_top + startOf(shown.height), foot - shown.height),
     );
-    final onLeft = edge == CanvasEdge.left;
-    final beside = canvasFloorBandIntrudes(
-      onLeft ? leftRailBand : rightRailBand,
+    final sides = _rails.sides(
       top: top,
       bottom: top + shown.height,
+      clear: clear,
     );
-    final left = onLeft
-        ? math.max((beside ? cover.left : 0) + _margin, clear.left)
-        : size.width -
-              math.max((beside ? cover.right : 0) + _margin, clear.right) -
-              shown.width;
+    final left = edge == CanvasEdge.left
+        ? sides.left
+        : size.width - sides.right - shown.width;
     return Offset(left, top) & shown;
   }
 
@@ -202,18 +203,13 @@ class BrushBarGround {
     double topOf(double height) => edge == CanvasEdge.top
         ? math.max(_top, clear.top)
         : math.min(_bottom, size.height - clear.bottom) - height;
-    double sideOf(CanvasFloorBand? rail, double cover) =>
-        canvasFloorBandIntrudes(
-          rail,
-          top: topOf(own.height),
-          bottom: topOf(own.height) + own.height,
-        )
-        ? cover + _margin
-        : _margin;
-    final from = math.max(sideOf(leftRailBand, cover.left), clear.left);
-    final to =
-        size.width -
-        math.max(sideOf(rightRailBand, cover.right), clear.right);
+    final sides = _rails.sides(
+      top: topOf(own.height),
+      bottom: topOf(own.height) + own.height,
+      clear: clear,
+    );
+    final from = sides.left;
+    final to = size.width - sides.right;
     final shown = own * _scale(to - from, own.width);
     final left = _margin + startOf(shown.width);
     return Offset(

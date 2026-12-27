@@ -460,6 +460,32 @@ void main() {
     expect(AppInput.settings.value.extraFingerModifier, navigation);
   });
 
+  // 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」, 「기본끔」 — on every
+  // platform, under the pen's pressure.
+  testWidgets('curving fast strokes is a switch beneath the pressure curve: '
+      'off as it comes, pressed it is on, and pressed again off', (
+    tester,
+  ) async {
+    await pumpDialog(tester);
+    final row = find.byKey(
+      const ValueKey<String>('settings-curve-fast-strokes'),
+    );
+    final pressure = find.byKey(
+      const ValueKey<String>('settings-pressure-curve'),
+    );
+    expect(
+      tester.getTopLeft(row).dy,
+      greaterThan(tester.getTopLeft(pressure).dy),
+    );
+    expect(AppInput.settings.value.curvesFastStrokes, isFalse);
+
+    for (final on in [true, false]) {
+      await tester.pressRingIn(row);
+      await tester.pumpAndSettle();
+      expect(AppInput.settings.value.curvesFastStrokes, on);
+    }
+  }, variant: TargetPlatformVariant.all());
+
   // 🗣️I-124 (유저 2026-10-22): 「모든 터치입력 무시하는 옵션」.
   testWidgets('ignoring every finger is a switch in the touch section: off '
       'as it comes, and pressed it is on', (tester) async {

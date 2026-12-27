@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/core/color_noise.dart';
 
-/// Grain as After Effects' Noise throws it, one pixel at a time — what the
+/// Grain as fx Noise throws it, one pixel at a time — what the
 /// engine's `noise.wgsl` runs, step for step, and the eyedropper reads.
 void main() {
   /// What a grey of [ink] becomes at each pixel of 100 by 100.

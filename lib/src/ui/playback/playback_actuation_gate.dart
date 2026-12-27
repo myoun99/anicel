@@ -130,10 +130,9 @@ import 'playback_transport.dart';
 /// sprang open the instant play was pressed and then folded again when the
 /// saved layout was restored over the new state.
 ///
-/// ⇒ The wrapper is ALWAYS mounted and only its flags move. A `Listener`
-/// with null callbacks defers to its child, and the absorber that is not
-/// absorbing is transparent, so the idle cost is two inert nodes and the
-/// playing cost is a flag flip.
+/// ⇒ The wrapper is ALWAYS mounted, and asks as an event comes. A `Listener`
+/// defers to its child, and the absorber that is not absorbing is
+/// transparent, so the cost is two inert nodes, idle or playing.
 class PlaybackActuationGate extends StatefulWidget {
   const PlaybackActuationGate({
     super.key,
@@ -359,6 +358,10 @@ class _PlaybackActuationGateState extends State<PlaybackActuationGate> {
     return render is RenderBox && render.attached ? render : null;
   }
 
+  /// Whether a press has just stopped a run: what comes before the next
+  /// frame is eaten with it — the other fingers of the hand that stopped it.
+  bool _aPressStopped = false;
+
   void _stopUnlessNavigated() {
     if (!widget.transports.value) {
       return;
@@ -368,6 +371,10 @@ class _PlaybackActuationGateState extends State<PlaybackActuationGate> {
       // the panel's own tap-to-stop covers the plain tap.
       return;
     }
+    _aPressStopped = true;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _aPressStopped = false,
+    );
     widget.transports.stopAll();
   }
 
@@ -383,21 +390,20 @@ class _PlaybackActuationGateState extends State<PlaybackActuationGate> {
         valueListenable: widget.transports,
         child: widget.child,
         builder: (context, playing, child) => Listener(
-          onPointerDown: playing ? (_) => _stopUnlessNavigated() : null,
+          onPointerDown: (_) => _stopUnlessNavigated(),
           // Wheel arrives as a signal; trackpad pinch/two-finger pan
           // arrive as PAN-ZOOM events (the viewport gesture layer's own
           // trackpad path reads exactly those) — the user named both:
           // 「휠/줌」. All three actuation kinds share the one verdict.
-          onPointerSignal: playing ? (_) => _stopUnlessNavigated() : null,
-          onPointerPanZoomStart: playing
-              ? (_) => _stopUnlessNavigated()
-              : null,
+          onPointerSignal: (_) => _stopUnlessNavigated(),
+          onPointerPanZoomStart: (_) => _stopUnlessNavigated(),
           // ★This is the 「입력 일 안함」 half. Without it the press would
           // stop playback AND land on whatever was under it. The D13 hole
           // and the stop above read ONE verdict — the absorber's — so
           // navigate-and-stop can never disagree about the same event.
           child: _NavigationHoleAbsorbPointer(
-            absorbing: playing,
+            blocksActions: playing,
+            absorbs: () => widget.transports.value || _aPressStopped,
             regionBoxOf: _regionBox,
             verdict: _verdict,
             child: child,
@@ -428,20 +434,30 @@ class _NavigationVerdict {
 /// the flag flips (the tree-shape law above).
 class _NavigationHoleAbsorbPointer extends SingleChildRenderObjectWidget {
   const _NavigationHoleAbsorbPointer({
-    required this.absorbing,
+    required this.blocksActions,
+    required this.absorbs,
     required this.regionBoxOf,
     required this.verdict,
     super.child,
   });
 
-  final bool absorbing;
+  /// Whether what lies under it takes no semantic action: a run plays.
+  final bool blocksActions;
+
+  /// Whether it absorbs, asked as an event comes: a run plays.
+  ///
+  /// ↩️It was the last frame's answer: a pen right behind the key that
+  /// stopped a run was eaten as if the run went on, and drew nothing (card
+  /// a-stroke-begun-right-behind-the-next-frame-key-is-lost, 2026-12-27).
+  final bool Function() absorbs;
   final RenderBox? Function() regionBoxOf;
   final _NavigationVerdict verdict;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderNavigationHoleAbsorbPointer(
-        absorbing: absorbing,
+        blocksActions: blocksActions,
+        absorbs: absorbs,
         regionBoxOf: regionBoxOf,
         verdict: verdict,
       );
@@ -452,7 +468,8 @@ class _NavigationHoleAbsorbPointer extends SingleChildRenderObjectWidget {
     covariant _RenderNavigationHoleAbsorbPointer renderObject,
   ) {
     renderObject
-      ..absorbing = absorbing
+      ..blocksActions = blocksActions
+      ..absorbs = absorbs
       ..regionBoxOf = regionBoxOf
       ..verdict = verdict;
   }
@@ -460,23 +477,23 @@ class _NavigationHoleAbsorbPointer extends SingleChildRenderObjectWidget {
 
 class _RenderNavigationHoleAbsorbPointer extends RenderProxyBox {
   _RenderNavigationHoleAbsorbPointer({
-    required bool absorbing,
+    required bool blocksActions,
+    required this.absorbs,
     required this.regionBoxOf,
     required this.verdict,
-  }) : _absorbing = absorbing;
+  }) : _blocksActions = blocksActions;
 
+  bool Function() absorbs;
   RenderBox? Function() regionBoxOf;
   _NavigationVerdict verdict;
 
-  bool get absorbing => _absorbing;
-  bool _absorbing;
-  set absorbing(bool value) {
-    if (_absorbing == value) {
+  bool get blocksActions => _blocksActions;
+  bool _blocksActions;
+  set blocksActions(bool value) {
+    if (_blocksActions == value) {
       return;
     }
-    _absorbing = value;
-    // Like RenderAbsorbPointer: the flip changes hit-testing (no
-    // paint/layout) AND the semantics blocking below.
+    _blocksActions = value;
     markNeedsSemanticsUpdate();
   }
 
@@ -487,12 +504,12 @@ class _RenderNavigationHoleAbsorbPointer extends RenderProxyBox {
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
-    config.isBlockingUserActions = _absorbing;
+    config.isBlockingUserActions = _blocksActions;
   }
 
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    if (!_absorbing) {
+    if (!absorbs()) {
       return super.hitTest(result, position: position);
     }
     verdict.navigated = false;

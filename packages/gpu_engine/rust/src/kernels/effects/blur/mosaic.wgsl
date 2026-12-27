@@ -1,10 +1,10 @@
 // fx Mosaic, a way a pass (mosaic.rs): the paper cut into blocks alike,
 // each one colour — the mean of the pixels in it, one that two share by how
-// much of it lies in each, or the last pixel it touches alone —, and laid
-// back, a pixel two blocks share mixed of both as much. As After Effects' is
-// (검증 2026-12-23, on what-reads-round-a-pixel-joins-the-fx-list), but at a
-// block's seam, where AE's own shares are 3 of 255 off, and at the paper's
-// outermost pixels, which AE lets show through as much.
+// much of it lies in each, or the pixel its middle lies in alone —, and laid
+// back, a pixel two blocks share mixed of both as much: what is there taken
+// by its area, both times. ↩️Alone it was the last pixel a block touches, as
+// After Effects' came out, till 2026-12-26 (card
+// effects-made-our-own-way).
 //
 // Pixels and blocks lie along a way in one length both divide: a pixel as
 // many of its units as there are blocks along the paper, a block as many as
@@ -21,7 +21,7 @@ struct MosaicPass {
   // How long a cell it puts is, and one it reads.
   mine: i32,
   theirs: i32,
-  // Whether a cell is the last it touches alone.
+  // Whether a cell is the one its middle lies in alone.
   alone: u32,
   // The cells it puts: [first, end) along, lines [line_first, line_end).
   first: i32,
@@ -64,11 +64,15 @@ fn mosaic_run(@builtin(global_invocation_id) here: vec3<u32>) {
   let theirs = mosaic.theirs;
   let low = (p - mosaic.puts_from) * mosaic.mine;
   let high = low + mosaic.mine;
-  let last = mosaic_floor(high - 1, theirs);
-  var made = mosaic_read(line, last + mosaic.reads_from);
-  if (mosaic.alone == 0u) {
+  var made: vec4<u32>;
+  if (mosaic.alone == 1u) {
+    // Twice over, so that a middle is a whole number: under 2^31, a cell no
+    // farther than 2^18 pixels of 4000 units.
+    made = mosaic_read(line, mosaic_floor(low + high, 2 * theirs) + mosaic.reads_from);
+  } else {
     // The shares sum to `mine`, 65536 at most, and with half of one for the
     // rounding 65535 under each stays a u32.
+    let last = mosaic_floor(high - 1, theirs);
     var sum = vec4<u32>(u32(mosaic.mine) / 2u);
     for (var at = mosaic_floor(low, theirs); at <= last; at++) {
       let share = min(high, (at + 1) * theirs) - max(low, at * theirs);

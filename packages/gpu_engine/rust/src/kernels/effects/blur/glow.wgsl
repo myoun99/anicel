@@ -1,23 +1,22 @@
-// fx Glow's light laid with the picture it comes of, After Effects' own
-// (🔬AE 2027, 2026-12-23, card a-glow-joins-the-fx-list: a hundred and ten
-// glows, half-clear pictures among them). The light is what the op before
-// put (put.wgsl) — the picture's bright part, blurred — and the picture the
-// source (held_read): what the effect was handed.
+// fx Glow's light laid with the picture it comes of. The light is what the
+// op before put (put.wgsl) — the bright part of the picture, blurred: light,
+// not the colour that shows it (bright.wgsl) — and the picture the source
+// (held_read): what the effect was handed.
 //
-// First the light at its intensity, no further than its own alpha — or, in
-// two colours, the colour that stands for how strong it is there along the
-// cycle from one to the other, that strength at the intensity its alpha.
-// Then the picture blended onto the light by the operation, and the picture
-// once more over that or under it, where it is kept so. Add alone sums the
-// two premultiplied, and is held to the alpha once, at the end.
+// First the light at its intensity: as much more of it covers, its colour
+// the same — or, in two colours, the colour that stands for how strong it is
+// there, along the cycle from one to the other. Then the picture blended
+// onto the light by the operation, as a row over another is (blend.wgsl) —
+// but Add, which adds the two as light: what reaches the eye of a lamp in
+// front of a wall is the two lights' sum (Gritz and d'Eon, "The importance
+// of being linear", GPU Gems 3 24, 2007). Then the picture once more over
+// that or under it, where it is kept so.
 //
-// The light may be a shadow: fx Drop Shadow's picture is laid over what it
-// casts (colour.wgsl's cast_at) as one over a light by itself is.
+// In integers, on the 16-bit scale between the steps, and each step rounded
+// to it once.
 //
-// In integers, premultiplied on the 16-bit scale between the steps, and
-// each step rounded to it once.
-//
-// Needs shared/tile.wgsl, blend/blend.wgsl, held.wgsl and put.wgsl.
+// Needs shared/tile.wgsl, blend/blend.wgsl, held.wgsl, put.wgsl, linear.wgsl
+// and oklab.wgsl, whose table is what is laid by.
 
 struct Glow {
   // blend.wgsl's mode, or GLOW_ALONE.
@@ -33,18 +32,21 @@ struct Glow {
   times: u32,
   part: u32,
   // The way from the first colour to the second as the light fades: none,
-  // its own colours (0); there, over and over (1); or the second at both
-  // ends and the first between (2) — After Effects' Triangle A>B>A.
+  // its own colours (0); there, over and over (1); or there and back (2).
   cycle: u32,
-  // The two colours, R|G<<8|B<<16.
-  first: u32,
-  second: u32,
-  // How often it goes round, 2^8 once; how much stronger than it is the
-  // light is taken for, whole and round to none again at 2^16; and how far
-  // along the way the two are even, of 2^16.
+  // How often it goes so from the strongest light to none, 2^8 once; how far
+  // along one it begins, a turn at 2^16; and how far along the way the two
+  // are even, of 2^16.
   loops: u32,
   phase: u32,
   middle: u32,
+  // The two colours where OKLab has them.
+  first_light: i32,
+  first_red: i32,
+  first_yellow: i32,
+  second_light: i32,
+  second_red: i32,
+  second_yellow: i32,
 }
 
 const GLOW_ALONE: u32 = 32u;
@@ -54,29 +56,33 @@ const GLOW_ROUND: u32 = 1u;
 const GLOW_TURN: u32 = 0x10000u;
 
 @group(0) @binding(3) var<uniform> glow: Glow;
+@group(0) @binding(5) var<storage, read> glow_table: array<u32>;
 
-// A channel at the intensity: at most 255 · 65535 and one channel more.
-fn glow_times(channel: u32) -> u32 {
-  return min(channel * glow.times + blend_mul(channel, glow.part), W_ONE);
+fn table_word(at: u32) -> u32 {
+  return glow_table[at];
+}
+
+// A strength at the intensity: at most 255 · 65535 and one more.
+fn glow_times(strength: u32) -> u32 {
+  return min(strength * glow.times + blend_mul(strength, glow.part), W_ONE);
 }
 
 // How far along from the first colour to the second a strength stands, of
-// 2^16: all the way where there is no light, and back to it a time round.
-// After Effects reads a table of 256 colours, the strongest light its last
-// — a 256th short of the first colour. At most 32512 · 65535: a u32.
+// 2^16: at the first where the light is strongest. A cycle's end is its
+// second colour, and only what is past it the next one's first.
 fn glow_along(strength: u32) -> u32 {
-  let taken = (strength - (strength >> 8u) + glow.phase) & (GLOW_TURN - 1u);
-  let left = GLOW_TURN - (glow.loops * taken >> 8u & (GLOW_TURN - 1u));
+  let faded = GLOW_TURN - strength - (strength >> 15u);
+  let gone = (glow.loops * faded >> 8u) - glow.phase;
+  let along = select(((gone - 1u) & (GLOW_TURN - 1u)) + 1u, 0u, gone == 0u);
   if (glow.cycle == GLOW_ROUND) {
-    return left;
+    return along;
   }
-  // There and back: nearest half way round.
-  let twice = 2u * left;
-  return max(twice, GLOW_TURN) - min(twice, GLOW_TURN);
+  // There by half of it, and back by the other.
+  return 2u * min(along, GLOW_TURN - along);
 }
 
 // The colour a strength stands for, on the 16-bit scale: the two even at
-// the middle, and straight from it to either.
+// the middle, and as evenly from it to either as the eye tells them apart.
 fn glow_colour(strength: u32) -> vec3<u32> {
   let along = glow_along(strength);
   const HALF: u32 = 0x8000u;
@@ -86,71 +92,58 @@ fn glow_colour(strength: u32) -> vec3<u32> {
   } else {
     second = HALF + (along - glow.middle) * HALF / (GLOW_TURN - glow.middle);
   }
-  let one = blend_unpack8(glow.first).xyz;
-  let other = blend_unpack8(glow.second).xyz;
-  return (one * (GLOW_TURN - second) + other * second + HALF) >> vec3<u32>(16u);
+  let share = i32((second + 8u) >> 4u);
+  let one = vec3<i32>(glow.first_light, glow.first_red, glow.first_yellow);
+  let other = vec3<i32>(glow.second_light, glow.second_red, glow.second_yellow);
+  return oklab_colour((one * (4096 - share) + other * share + 2048) >> vec3<u32>(12u));
 }
 
-fn glow_mul(colour: vec3<u32>, share: u32) -> vec3<u32> {
-  return vec3<u32>(blend_mul(colour.x, share), blend_mul(colour.y, share), blend_mul(colour.z, share));
+// The light a colour is.
+fn glow_light_of(colour: vec3<u32>) -> vec3<u32> {
+  return vec3<u32>(light_of(colour.x), light_of(colour.y), light_of(colour.z));
 }
 
-// The light as it shows by itself: laid, premultiplied, and the colour it
-// is of — in two, there where none of it is laid.
-struct GlowLight {
-  laid: vec4<u32>,
-  colour: vec3<u32>,
+fn glow_shown(light: vec3<u32>) -> vec3<u32> {
+  return vec3<u32>(light_value(light.x), light_value(light.y), light_value(light.z));
 }
 
-fn glow_light(put: vec4<u32>) -> GlowLight {
-  if (glow.cycle == 0u) {
-    let colour = vec3<u32>(glow_times(put.x), glow_times(put.y), glow_times(put.z));
-    let laid = vec4<u32>(min(colour, vec3<u32>(put.w)), put.w);
-    return GlowLight(laid, held_apart(laid).xyz);
+// `light`, `strength` of it, added to the straight `picture` as light is.
+fn glow_added(light: vec3<u32>, strength: u32, picture: vec4<u32>) -> vec4<u32> {
+  let alpha = blend_alpha_over(picture.w, strength);
+  if (alpha == 0u) {
+    return vec4<u32>(0u);
   }
-  let colour = glow_colour(put.w);
+  // Neither covers more than the two do.
+  let there = picture.w * GLOW_TURN / alpha;
+  let more = strength * GLOW_TURN / alpha;
+  let own = glow_light_of(picture.xyz);
+  return vec4<u32>(glow_shown(vec3<u32>(
+    light_part(own.x, there) + light_part(light.x, more),
+    light_part(own.y, there) + light_part(light.y, more),
+    light_part(own.z, there) + light_part(light.z, more),
+  )), alpha);
+}
+
+// What the operation makes of the light and the picture, straight.
+fn glow_made(put: vec4<u32>, picture: vec4<u32>) -> vec4<u32> {
   let strength = glow_times(put.w);
-  return GlowLight(vec4<u32>(glow_mul(colour, strength), strength), colour);
-}
-
-// The picture blended onto the light. The four operations that mix the
-// channels find the light whole wherever the picture lies, however faint —
-// in two colours, none of it even — and past the picture it is as faint as
-// it is: After Effects' own.
-fn glow_blended(light: GlowLight, picture: vec4<u32>) -> vec4<u32> {
-  let finds_it_whole = blend_is_triple(glow.operation);
-  let onto = vec4<u32>(light.colour, select(light.laid.w, W_ONE, finds_it_whole));
-  let blended = blend_composite(glow.operation, held_apart(picture), onto);
-  let made = glow_mul(blended.xyz, blended.w);
-  if (!finds_it_whole) {
-    return vec4<u32>(made, blended.w);
+  var colour: vec3<u32>;
+  var light: vec3<u32>;
+  if (glow.cycle == 0u) {
+    let own = held_apart(put).xyz;
+    light = (own + (own >> vec3<u32>(15u))) << vec3<u32>(8u);
+    colour = glow_shown(light);
+  } else {
+    colour = glow_colour(put.w);
+    light = glow_light_of(colour);
   }
-  let past = glow_mul(glow_mul(light.colour, W_ONE - picture.w), W_ONE - light.laid.w);
-  return vec4<u32>(max(made, past) - past, blend_alpha_over(picture.w, light.laid.w));
-}
-
-fn glow_laid(light: GlowLight, picture: vec4<u32>) -> vec4<u32> {
-  // What the operation made: a colour, and beside it what Add has not
-  // summed yet — the two together may be past the scale.
-  var made = light.laid;
-  var more = vec3<u32>(0u);
   if (glow.operation == BLEND_ADD) {
-    more = picture.xyz;
-    made.w = blend_alpha_over(picture.w, light.laid.w);
-  } else if (glow.operation != GLOW_ALONE) {
-    made = glow_blended(light, picture);
+    return glow_added(light, strength, picture);
   }
-  var colour = made.xyz + more;
-  var alpha = made.w;
-  if (glow.picture == GLOW_OVER) {
-    let left = W_ONE - picture.w;
-    colour = picture.xyz + glow_mul(made.xyz, left) + glow_mul(more, left);
-    alpha = blend_alpha_over(picture.w, made.w);
-  } else if (glow.picture == GLOW_UNDER) {
-    colour += glow_mul(picture.xyz, W_ONE - made.w);
-    alpha = blend_alpha_over(made.w, picture.w);
+  if (glow.operation == GLOW_ALONE) {
+    return vec4<u32>(colour, strength);
   }
-  return vec4<u32>(min(colour, vec3<u32>(alpha)), alpha);
+  return blend_composite(glow.operation, picture, vec4<u32>(colour, strength));
 }
 
 @compute @workgroup_size(8, 8)
@@ -161,5 +154,13 @@ fn glow_run(@builtin(global_invocation_id) here: vec3<u32>) {
   }
   let x = held.grid_x0 + i32(place.x);
   let y = held.grid_y0 + i32(place.y);
-  held_write(x, y, glow_laid(glow_light(put_read(x, y, glow.put_tiles)), held_read(x, y)));
+  let picture = held_read(x, y);
+  let made = blend_premultiplied(glow_made(put_read(x, y, glow.put_tiles), held_apart(picture)));
+  if (glow.picture == GLOW_OVER) {
+    held_write(x, y, put_under(picture, made));
+  } else if (glow.picture == GLOW_UNDER) {
+    held_write(x, y, put_under(made, picture));
+  } else {
+    held_write(x, y, made);
+  }
 }

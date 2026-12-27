@@ -13,8 +13,9 @@ class _BrushEditStroke {
   final _InteractiveBrushEditCanvasViewState _state;
 
   /// The pen's line bent between points far apart (F-749): made at
-  /// pointer-down where the switch is on ([MeasurementMode.bentStrokes]),
-  /// none otherwise, and fed AFTER the lock.
+  /// pointer-down where the settings say so
+  /// ([AppInputSettings.curvesFastStrokes]), none otherwise, and fed AFTER
+  /// the lock.
   StrokeBends? _bends;
 
   /// A stroke begins under [event]: the pointer is ours, the settings are
@@ -372,7 +373,7 @@ class _BrushEditStroke {
       start: (position: at, readings: _readings),
       at: startedAt,
     );
-    _bends = MeasurementMode.bentStrokes.value
+    _bends = AppInput.settings.value.curvesFastStrokes
         ? StrokeBends(
             start: (position: at, readings: _readings),
             zoom: _state.widget.viewport.zoom,

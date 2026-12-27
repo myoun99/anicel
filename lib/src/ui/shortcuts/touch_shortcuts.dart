@@ -80,6 +80,16 @@ class _TouchShortcutLayerState extends State<TouchShortcutLayer> {
   int _maxSimultaneous = 0;
   bool _moved = false;
 
+  /// The contacts of this gesture, as each landed.
+  final List<PointerEvent> _landed = [];
+
+  /// The contacts whose gesture is over. One of them that lands again was
+  /// held on its way to what lies under this, and is handed on there
+  /// (`PressesOnHold`): its gesture was heard as the fingers made it, and is
+  /// not made twice. ⛔One still down as it is handed on is none of them:
+  /// it is let go of first, and its gesture begins again.
+  final Expando<bool> _over = Expando();
+
   /// The gesture began while something played ([TouchShortcutLayer.playing]).
   bool _spentOnStop = false;
 
@@ -89,6 +99,7 @@ class _TouchShortcutLayerState extends State<TouchShortcutLayer> {
 
   void _reset() {
     _downPositions.clear();
+    _landed.clear();
     _maxSimultaneous = 0;
     _moved = false;
     _spentOnStop = false;
@@ -96,7 +107,8 @@ class _TouchShortcutLayerState extends State<TouchShortcutLayer> {
   }
 
   void _handleDown(PointerDownEvent event) {
-    if (event.kind != PointerDeviceKind.touch) {
+    final landed = event.original ?? event;
+    if (event.kind != PointerDeviceKind.touch || _over[landed] != null) {
       return;
     }
     if (_downPositions.isEmpty) {
@@ -105,6 +117,7 @@ class _TouchShortcutLayerState extends State<TouchShortcutLayer> {
       _spentOnStop = widget.playing?.value ?? false;
       _firstDown = event.timeStamp;
     }
+    _landed.add(landed);
     _downPositions[event.pointer] = event.position;
     if (_downPositions.length > _maxSimultaneous) {
       _maxSimultaneous = _downPositions.length;
@@ -132,6 +145,9 @@ class _TouchShortcutLayerState extends State<TouchShortcutLayer> {
     final fingers = _maxSimultaneous;
     final moved = _moved;
     final spentOnStop = _spentOnStop;
+    for (final landed in _landed) {
+      _over[landed] = true;
+    }
     _reset();
     if (spentOnStop || moved || firstDown == null || fingers < 2) {
       return;

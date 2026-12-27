@@ -34,6 +34,7 @@ import '../native/engine_tile_ledger.dart';
 import '../native/handed_files.dart';
 import '../native/lost_screen.dart';
 import '../native/vm_low_memory.dart';
+import '../native/windows_file_window.dart';
 import '../services/brush_live_stroke_rasterizer.dart';
 import '../services/brush_preset_file_service.dart';
 import '../services/brush_tip_library_service.dart';
@@ -1089,7 +1090,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       traces: _traces,
       text: _canvasTextCommands,
       session: session,
-      contactIsDown: () => _contacts.anyDown,
+      contactIsDown: () => _contacts.anyAtWork,
       behindTheWaitWindow: (behind, step) =>
           stepBehindTheWaitWindow(context, behind, step),
       pastAnUnreadPicture: (take) => takePastAnUnreadPicture(
@@ -1622,9 +1623,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// picture, 유저 2026-11-18 「차례를 기다린다」): what a key does, it does
   /// in its turn — pressed while a move waits for its frame, once the move
   /// lands, on the frame it lands on, after the steps pressed before it; a
-  /// key held is not lined up (Q4 = 1). What [_invokeAction] asks before
-  /// this answers the press itself: the window the app waits behind, and a
-  /// run it stops.
+  /// key held is not lined up (Q4 = 1). A step on the sheet leaves the line
+  /// with a pen that comes down after it, and nothing else does
+  /// ([StandsWithItsPicture.inTurn]). What [_invokeAction] asks before this
+  /// answers the press itself: the window the app waits behind, and a run
+  /// it stops.
   ///
   /// ⚠️A SAVE's turn waits for no picture, and no press or move after it
   /// takes it out of the line: what it writes stands nowhere, and one that
@@ -1642,7 +1645,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case EditorActionIds.fileSave || EditorActionIds.fileSaveAs:
         moves.afterWhatCameFirst(act);
       default:
-        moves.inTurn(act, repeated: EditorShortcutManager.actsForARepeat);
+        moves.inTurn(
+          act,
+          repeated: EditorShortcutManager.actsForARepeat,
+          stays: definition?.sheetMove == null,
+        );
     }
   }
 
@@ -2231,6 +2238,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     widget.fontLibraryService,
                                 keepFontFiles: _keepFontFiles,
                                 panelsMenu: _panelsMenu,
+                                topStripBattery: widget.battery != null,
                                 brushTool: _brushTool,
                                 transformOptions: _transformOptions,
                                 colorBackground: _colorWheelBackground,
@@ -2314,7 +2322,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// a-closing-app-waits-out-the-kernels-it-compiles-ahead). ⛔Not at the
   /// back-button gate ([_confirmSystemExit]): an Android app that leaves
   /// may keep its isolate, and what it waits for would never come.
+  ///
+  /// 🚨And a file window standing over the app is put down before any of it
+  /// ([WindowsFileWindow.putDown]): the gate's own window could not be
+  /// pressed under one, and an exit granted under one never came.
   Future<AppExitResponse> _handleExitRequested() async {
+    await WindowsFileWindow.putDown();
     if (LostScreen.hasGone) {
       _keepTheWorkOfALostScreen();
       return AppExitResponse.cancel;
@@ -2614,9 +2627,12 @@ final class _ProjectHooks {
         shell._canvasSelectionCommands.transformActive ||
         shell._canvasTextCommands.holdsAnything;
     history.addListener(shell._recordRecentColor);
-    // F-615-Q2: a run takes the canvas once what its box holds has landed.
-    session.playbackRig.playback.landsBeforeARun =
-        shell._canvasSelectionCommands.landPendingMoveThen;
+    // F-615-Q2: a run takes the canvas once what its box holds has landed —
+    // and the move of the playhead that waits.
+    session.playbackRig.playback.landsBeforeARun = (start) =>
+        session.standsWithItsPicture.beforeARun(
+          () => shell._canvasSelectionCommands.landPendingMoveThen(start),
+        );
     // REC1-B: takes the TRANSPORT finishes (stop pressed mid-take) report
     // through this channel — the toggle button was not the caller, so its
     // snackbar path never runs.

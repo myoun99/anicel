@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
+import '../canvas/after_frame_once.dart';
+
 /// Where a playhead stands, or goes: place [at] of [scope] — a frame of a
 /// cut on the canvas, a page of the document a viewer shows.
 typedef PicturePlace = ({Object scope, int at});
@@ -46,6 +48,15 @@ class MovesWaitForTheirPictures {
        _isThere = isThere,
        _make = make;
 
+  /// The line alone, of a screen no playhead moves: nothing stands, and no
+  /// move of it waits.
+  MovesWaitForTheirPictures.ofNoPlayhead()
+    : this(
+        stood: () => null,
+        isThere: (_) => true,
+        make: (_, {required givenUp}) async {},
+      );
+
   /// Where the playhead stands now — null where it stands nowhere.
   final PicturePlace? Function() _stood;
 
@@ -81,61 +92,98 @@ class MovesWaitForTheirPictures {
     null => null,
   };
 
-  /// Whether a press on the screen is held for the place a move waits for:
-  /// it draws there once the move lands, from its first point (🗣️11-15 ①
-  /// (나), as TVPaint does), and no other move goes under it meanwhile —
-  /// the playhead never moves under a pen (R15-⑤).
-  bool _pressHeld = false;
-
   /// [screen] stands on the playhead's place and shows its pictures — a
   /// move waits for them from now on.
   void shownBy(Object screen) => _screens.add(screen);
 
   /// [screen] no longer shows them: a move that waits lands where no other
   /// screen does, and no step in line is shown one at a time any more.
+  ///
+  /// ⚠️Told as a screen is built anew or goes, and what stands on the
+  /// playhead's place is built again as it moves: the move lands once the
+  /// frame is built. ↩️It landed there and then, and asked the frame it was
+  /// in for builds of what that had been past already (2026-12-27: a run
+  /// begun while a move waited).
   void noLongerShownBy(Object screen) {
     _screens.remove(screen);
     if (_screens.isEmpty) {
-      _letGoOfTheSteps();
-      _landTheOneWaiting();
+      _letGoOfWhatGoesByThePlace();
+      _unshown.ask(() {
+        if (_waiting != null && _screens.isEmpty) {
+          _landTheOneWaiting();
+        }
+      });
     }
   }
 
-  /// A press on the screen is held, or let go ([_pressHeld]).
-  void holdsAPress({required bool held}) => _pressHeld = held;
+  final AfterFrameOnce _unshown = AfterFrameOnce();
 
-  /// Whether a press on the screen is held ([_pressHeld]).
-  bool get holdsPresses => _pressHeld;
+  /// Whether a press on the screen is held for the place a move waits for:
+  /// it draws there once the move lands, from its first point (🗣️11-15 ①
+  /// (나), as TVPaint does), and no other move goes under it meanwhile —
+  /// the playhead never moves under a pen (R15-⑤).
+  bool get holdsPresses => _line.any((asked) => asked.kind == _Asked.stroke);
+
+  /// Whether a press that comes now goes after what is in line — all of it
+  /// but the steps, which go with the press.
+  ///
+  /// ⛔Not one the line itself hands on: it is its turn.
+  bool get holdsWhatComes =>
+      !_doing && _line.any((asked) => asked.kind != _Asked.step);
 
   /// A press came on the screen: the steps in line go with it — the pen
   /// draws on the place it came on, or the one a move waits for, and the
-  /// playhead does not walk on from under it once it is up. A press held
-  /// for that place is still down as it is handed on to the screen: what
-  /// was asked under it goes too.
-  ///
-  /// ↩️Every press handed on came again, one long up with it: a step asked
-  /// AFTER the stroke was dropped as one asked under it — Ctrl+S and Ctrl+Z
-  /// with it, unsaid (card a-save-leaves-out-strokes-still-held-and-says-
-  /// nothing, 2026-12-26).
-  void aPressCame() => _letGoOfTheSteps();
+  /// playhead does not walk on from under it once it is up. ⛔But a step
+  /// something that stays was asked after: that was asked of the place the
+  /// step goes to.
+  void aPressCame() {
+    while (_line.isNotEmpty && _line.last.kind == _Asked.step) {
+      _line.removeLast();
+    }
+  }
 
-  /// What is asked while a move waits, a press is held or more is in line,
-  /// in the order it was asked: the steps ([inTurn]), and what a press or a
-  /// move leaves in line ([afterWhatCameFirst]).
-  final List<({VoidCallback act, bool stays})> _line = [];
+  /// The press handed on to the screen is still down: no step asked under it
+  /// walks on.
+  ///
+  /// ↩️Every press handed on let the steps go, one long up with it: a step
+  /// asked AFTER the stroke was dropped as one asked under it — Ctrl+S and
+  /// Ctrl+Z with it, unsaid (card a-save-leaves-out-strokes-still-held-and-
+  /// says-nothing, 2026-12-26).
+  void aPressDrawsOn() => _letGoOfTheSteps();
+
+  /// 🚨THE ONE LINE of all that is asked while a move waits, a press is held
+  /// or more is in line, in the order it was asked — each what it is
+  /// ([_Asked]), and done in its turn ([_doTheNext]).
+  ///
+  /// ↩️The strokes held were kept beside it and handed on before all of it,
+  /// whatever came between them: a stroke drawn after an undo was the one
+  /// the undo took back (card an-undo-pressed-between-two-quick-strokes-is-
+  /// lost-while-a-frame-comes, 2026-12-27).
+  final List<_InLine> _line = [];
 
   /// Whether what waits for no picture is in line: every move lands at once
   /// till it is done.
-  bool get _hurries => _line.any((asked) => asked.stays);
+  bool get _hurries => _line.any((asked) => asked.kind == _Asked.hurried);
 
-  void _letGoOfTheSteps() => _line.removeWhere((asked) => !asked.stays);
+  void _letGoOfTheSteps() =>
+      _line.removeWhere((asked) => asked.kind == _Asked.step);
 
-  /// Whether the first in line is being done: its move is the step's, and
-  /// leaves those after it in line.
-  bool _stepping = false;
+  /// The places are gone, and with them what was asked of one: a key would
+  /// act on whatever is stood on instead.
+  void _letGoOfWhatGoesByThePlace() => _line.removeWhere(
+    (asked) => switch (asked.kind) {
+      _Asked.step || _Asked.key => true,
+      _Asked.stroke || _Asked.hurried => false,
+    },
+  );
 
-  /// Whether the next in line is to be done after the frame being built.
-  bool _goesOn = false;
+  /// Whether the first in line is being done: what it asks is asked in its
+  /// turn — a move it makes is its own, and leaves those after it in line.
+  /// It is till what the act left to a microtask is done too: a button's
+  /// undo waits for its own lift to be heard everywhere.
+  bool _doing = false;
+
+  final AfterFrameOnce _goesOn = AfterFrameOnce();
 
   /// 🚨WHAT CAME FIRST GOES FIRST (card a-save-leaves-out-strokes-still-
   /// held-and-says-nothing, 2026-12-26): [act] once the presses held are on
@@ -152,12 +200,56 @@ class MovesWaitForTheirPictures {
   /// ⚠️Unlike a step it stays in line whatever comes after: nobody is told
   /// that a save they asked for was not made.
   void afterWhatCameFirst(VoidCallback act) {
-    if (!_pressHeld && _line.isEmpty) {
+    if (_doing || _line.isEmpty) {
       act();
       return;
     }
-    _line.add((act: act, stays: true));
+    _hurry(act);
+  }
+
+  /// [run], which takes the screen from the place the playhead stands on:
+  /// after what came first ([afterWhatCameFirst]), and after the move that
+  /// waits too — it is run from where that goes, and shows pictures of its
+  /// own.
+  ///
+  /// ↩️A run begun by its button while a move waited went from the place the
+  /// move left, and the move landed under it.
+  void beforeARun(VoidCallback run) {
     _landTheOneWaiting();
+    afterWhatCameFirst(run);
+  }
+
+  void _hurry(VoidCallback act, {bool Function()? screenIsLaidOut}) {
+    _line.add((
+      kind: _Asked.hurried,
+      act: act,
+      screenIsLaidOut: screenIsLaidOut,
+    ));
+    _landTheOneWaiting();
+  }
+
+  /// A press is held on its way, and [handOn] hands it on in its turn: after
+  /// what came first, and after a frame, in which what it goes to is laid
+  /// out. It waits for no picture, as nothing does that may take the project
+  /// from under a stroke ([afterWhatCameFirst]) — but one on a screen that
+  /// stands [onThePlace] the playhead does, which waits for the place's
+  /// picture with it. One on a screen, there or not, says whether that
+  /// [screenIsLaidOut] for where it stands ([_doTheNext]).
+  void aPressIsHeld(
+    VoidCallback handOn, {
+    bool Function()? screenIsLaidOut,
+    bool onThePlace = false,
+  }) {
+    if (!onThePlace) {
+      _hurry(handOn, screenIsLaidOut: screenIsLaidOut);
+      return;
+    }
+    aPressCame();
+    _line.add((
+      kind: _Asked.stroke,
+      act: handOn,
+      screenIsLaidOut: screenIsLaidOut,
+    ));
     _goOnAfterTheFrame();
   }
 
@@ -187,55 +279,78 @@ class MovesWaitForTheirPictures {
   /// what the shortcut funnel acts on (`HomePage._invokeAction`), on the
   /// place the move before it lands on.
   ///
+  /// 🚨AND A KEY THAT IS NO STEP [stays] IN LINE whatever comes after it: an
+  /// undo, a delete, a paste, a tool. ↩️A pen on the canvas took them out
+  /// with the steps, unsaid: a stroke, Ctrl+Z and a stroke again, quick
+  /// behind a flip, left the stroke taken back where it was (관제 2026-12-27
+  /// on Q6's cost, 「펜 · 클릭 같은 「다른 자리로」 누름은 지금처럼 줄을
+  /// 비운다」: it was said of the steps — the user is told, and may say no).
+  ///
   /// A step asked while a press is held is taken after it, on the place it
   /// is drawn on ([afterWhatCameFirst]'s order, at the pictures' pace).
-  void inTurn(VoidCallback walk, {required bool repeated}) {
-    if (_waiting == null && _line.isEmpty && !_pressHeld) {
+  void inTurn(
+    VoidCallback walk, {
+    required bool repeated,
+    bool stays = false,
+  }) {
+    if (_waiting == null && (_doing || _line.isEmpty)) {
       walk();
       return;
     }
     if (!repeated) {
-      _line.add((act: walk, stays: false));
+      _line.add((
+        kind: stays ? _Asked.key : _Asked.step,
+        act: walk,
+        screenIsLaidOut: null,
+      ));
       _goOnAfterTheFrame();
     }
   }
 
-  /// Does the first in line, where no move waits and no press is held.
+  /// Does what is next in line, where no move waits.
   void _doTheNext() {
-    _goesOn = false;
     if (_waiting != null || _line.isEmpty) {
       return;
     }
-    if (_pressHeld) {
-      // Handed on after a frame, as this is.
-      _goOnAfterTheFrame();
-      return;
-    }
-    final next = _line.removeAt(0);
-    _stepping = true;
+    _doing = true;
     try {
-      next.act();
+      _doTheFirstAndWhatGoesWithIt();
     } finally {
-      _stepping = false;
+      scheduleMicrotask(() => _doing = false);
+      _goOnAfterTheFrame();
     }
-    _goOnAfterTheFrame();
+  }
+
+  /// Does the first in line — and with a press on a screen those right
+  /// behind it, as quick as the hand made them: but one whose screen is not
+  /// laid out any more, moved by the one before it, which goes a frame later.
+  void _doTheFirstAndWhatGoesWithIt() {
+    var onAScreen = _doTheFirst();
+    while (onAScreen &&
+        _waiting == null &&
+        (_line.firstOrNull?.screenIsLaidOut?.call() ?? false)) {
+      onAScreen = _doTheFirst();
+    }
+  }
+
+  /// Does the first in line — and says whether it was a press on a screen.
+  bool _doTheFirst() {
+    final first = _line.removeAt(0);
+    first.act();
+    return first.screenIsLaidOut != null;
   }
 
   /// The next in line, once the frame the one before it landed on is built:
   /// each step's place is shown. Where a move waits, its landing goes on.
   void _goOnAfterTheFrame() {
-    if (_waiting != null || _line.isEmpty || _goesOn) {
+    if (_waiting != null || _line.isEmpty) {
       return;
     }
-    _goesOn = true;
-    final scheduler = SchedulerBinding.instance
-      ..addPostFrameCallback((_) => _doTheNext());
+    _goesOn.ask(_doTheNext);
     if (_hurries) {
       // A window out of sight — minimized, and closed from the taskbar — is
       // given no frame it does not force.
-      scheduler.scheduleForcedFrame();
-    } else {
-      scheduler.ensureVisualUpdate();
+      SchedulerBinding.instance.scheduleForcedFrame();
     }
   }
 
@@ -243,11 +358,11 @@ class MovesWaitForTheirPictures {
   /// or nothing shows them; once they are, else. The move after replaces
   /// it. [to] null is a place nothing stands for, landed at once.
   void moveToPlace(PicturePlace? to, VoidCallback land) {
-    if (!_stepping) {
+    if (!_doing) {
       _letGoOfTheSteps();
-    }
-    if (_pressHeld) {
-      return;
+      if (holdsPresses) {
+        return;
+      }
     }
     final stood = _stood();
     if (stood == null ||
@@ -288,24 +403,25 @@ class MovesWaitForTheirPictures {
     if (waiting == null) {
       return;
     }
-    if (_stood()?.scope != waiting.from.scope) {
-      _letGoOfTheSteps();
-      return;
+    if (_stood()?.scope == waiting.from.scope) {
+      waiting.land();
+    } else {
+      _letGoOfWhatGoesByThePlace();
     }
-    waiting.land();
-    _goOnAfterTheFrame();
   }
 
+  /// No move waits, and what is in line goes on.
   void _letGoOfTheOneWaiting() {
     _waiting = null;
     _waitsFor.value = null;
+    _goOnAfterTheFrame();
   }
 
   /// Lets go of the move that waits, unlanded, and of the steps in line —
   /// the places it went among are gone (a viewer's document changed).
   void letGo() {
+    _letGoOfWhatGoesByThePlace();
     _letGoOfTheOneWaiting();
-    _letGoOfTheSteps();
   }
 
   /// Lets go of the move that waits — its making may answer after this —
@@ -316,6 +432,34 @@ class MovesWaitForTheirPictures {
     _waitsFor.dispose();
   }
 }
+
+/// What is in line, by how it waits and what it goes with.
+enum _Asked {
+  /// A step of the playhead — and a press's own act where it stands: it goes
+  /// at the pictures' pace, and out of the line with a press on the screen
+  /// or a move to a place that comes after it.
+  step,
+
+  /// What a key does where the playhead stands by its turn: it goes at the
+  /// pictures' pace, and stays whatever comes after it.
+  key,
+
+  /// A press on a screen that stands on the playhead's place, held: handed
+  /// on to it at the pictures' pace.
+  stroke,
+
+  /// What waits for no picture, and stays whatever comes after: a save, the
+  /// app closing, a press elsewhere.
+  hurried,
+}
+
+/// One in line: what it is, what it does in its turn, and — a press's on a
+/// screen — whether that is laid out for where it stands.
+typedef _InLine = ({
+  _Asked kind,
+  VoidCallback act,
+  bool Function()? screenIsLaidOut,
+});
 
 /// A move of the playhead that waits for its place's pictures.
 final class _Move {

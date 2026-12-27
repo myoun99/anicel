@@ -43,6 +43,13 @@ final class ShellsWithNoBytes implements CelShells {
     }
   }
 
+  /// What was laid ahead of a frame that shows it, each with its cel.
+  final laidAhead = <({BitmapSurface surface, Object cel})>[];
+
+  @override
+  void layAhead(BitmapSurface surface, {required Object cel}) =>
+      laidAhead.add((surface: surface, cel: cel));
+
   @override
   void restBeforeLong() => restsAsked += 1;
 

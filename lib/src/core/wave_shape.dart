@@ -1,16 +1,16 @@
 import 'dart:math' as math;
 
-import 'alike_maths.dart';
 import 'drawn_numbers.dart';
 import 'turn_trig.dart';
 
 /// How a wave of fx Wave Warp goes over one turn: from −1 to 1 and round
-/// again, in the order its menu has them.
+/// again, in the order its menu has them — each in step with the sine, at its
+/// crest a quarter on and in its trough three, or rising through nought with
+/// it, so one changed for another does not slide.
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-23, on
-/// what-moves-the-pixels-joins-the-fx-list), whose places a wave's stand
-/// within its own rounding of a quarter of a pixel. The two noises are this
-/// app's own numbers, as rough and as smooth as its.
+/// ↩️From where After Effects 2027's were read to begin (2026-12-23), and the
+/// two noises as rough and as smooth as its, till 2026-12-26 (card
+/// effects-made-our-own-way).
 enum WaveShape {
   sine,
   square,
@@ -25,19 +25,21 @@ enum WaveShape {
   /// The wave [turn] of its way on, 0…1 — a turn on is its beginning.
   double at(double turn) {
     final on = turn - turn.floorToDouble();
-    // A half turn's own way, −1 to 1, and that the other half goes back.
-    final half = 4 * on - (on < 0.5 ? 1 : 3);
+    // How far a half turn's middle is, 1 at either end of it, and that the
+    // other half goes back.
+    final off = (4 * on - (on < 0.5 ? 1 : 3)).abs();
     final up = on < 0.5 ? 1 : -1;
     return switch (this) {
       sine => turnSin(360 * on),
       square => up.toDouble(),
-      triangle => up * half,
-      sawtooth => 2 * on - 1,
-      circle => up * _round(half),
-      semicircle => 1 - 2 * _round(2 * on - 1),
-      uncircle => up * (1 - _round(half)),
+      triangle => up * (1 - off),
+      sawtooth => 2 * on - (on < 0.5 ? 0 : 2),
+      circle => up * _round(off),
+      // One half circle a turn, from crest to crest.
+      semicircle => 1 - 2 * _round(2 * on + (on < 0.25 ? 0.5 : -1.5)),
+      uncircle => up * (1 - _round(1 - off)),
       noise => _thrown[(on * _throws).floor()],
-      smoothNoise => _between(_smoothed, on * _throws),
+      smoothNoise => _perlin(on * _slopes),
     };
   }
 
@@ -45,40 +47,35 @@ enum WaveShape {
   static double _round(double across) =>
       math.sqrt(math.max(0, 1 - across * across));
 
-  /// The numbers a turn of noise goes over: as many as After Effects' has
-  /// pixels where its waves are 60 wide.
-  static const int _throws = 120;
+  /// The steps a turn of noise goes by, each as high as it is thrown.
+  static const int _throws = 128;
 
   static final List<double> _thrown = [
     for (var at = 0; at < _throws; at += 1)
-      (drawnNumbers(at, 0, 0).$1 / 0xFFFFFFFF * 2 - 1) * 0.8,
+      drawnNumbers(at, 0, 0).$1 / 0xFFFFFFFF * 2 - 1,
   ];
 
-  /// Those, each what lies round it — a turn begins where it ends —, as far
-  /// round as After Effects' own are alike.
-  static final List<double> _smoothed = () {
-    const spread = 2.16;
-    const reach = 8;
-    final shares = [
-      for (var by = -reach; by <= reach; by += 1)
-        alikeExp(-by * by / (2 * spread * spread)),
-    ];
-    final all = shares.reduce((sum, share) => sum + share);
-    return [
-      for (var at = 0; at < _throws; at += 1)
-        shares.indexed.fold(0.0, (sum, each) {
-              final (by, share) = each;
-              return sum + share * _thrown[(at + by - reach) % _throws];
-            }) /
-            all,
-    ];
-  }();
+  /// How often a turn of smooth noise is nought, a slope thrown for each.
+  static const int _slopes = 16;
 
-  static double _between(List<double> each, double at) {
-    final first = at.floor();
-    final here = each[first % each.length];
-    return here + (each[(first + 1) % each.length] - here) * (at - first);
+  /// Perlin's noise along a line ("Improving noise", 2002): nought at each
+  /// whole step, up or down as steep as thrown there, one step's slope to the
+  /// next's by 6t⁵ − 15t⁴ + 10t³ — the highest a turn of it goes, 1.
+  static double _perlin(double at) => _between(at) / _highest;
+
+  static double _between(double at) {
+    final step = at.floor() % _slopes;
+    final on = at - at.floorToDouble();
+    final (up, down) = (
+      _thrown[step] * on,
+      _thrown[(step + 1) % _slopes] * (on - 1),
+    );
+    return up + (down - up) * on * on * on * (on * (on * 6 - 15) + 10);
   }
+
+  static final double _highest = [
+    for (var at = 0; at < 64 * _slopes; at += 1) _between(at / 64).abs(),
+  ].reduce(math.max);
 }
 
 /// What holds a wave still, in the order fx Wave Warp's menu has them.

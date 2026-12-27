@@ -4,13 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/core/color_gradient.dart';
 
-/// A gradient as After Effects' Gradient Ramp lays it, one pixel at a time
-/// — what the engine's `gradient.wgsl` runs, step for step, and the
-/// eyedropper reads.
+/// A gradient as fx Gradient Ramp lays it, one pixel at a time — what the
+/// engine's `gradient.wgsl` runs, step for step, and the eyedropper reads.
 void main() {
   /// How far along the way a pixel lies, of 255: from black to white, over
-  /// ink of another colour.
-  int greyAt(
+  /// ink of another colour — each thrown by a byte's step, half of it either
+  /// way.
+  double greyAt(
     (int, int) at, {
     required (double, double) from,
     required (double, double) to,
@@ -26,111 +26,154 @@ void main() {
       scatter: 0,
     ).through(2313, 51400, 19789, (x: at.$1, y: at.$2));
     expect((made.green, made.blue), (made.red, made.red), reason: '$at a grey');
-    return (made.red / 257).round();
+    return made.red / 257;
   }
 
-  test('goes straight along its way, each pixel where its top left corner '
-      'is, and past either end is that end\'s', () {
-    int across(int x, int y) => greyAt((x, y), from: (0, 9), to: (100, 9));
-    expect(
-      [for (final x in [-7, 0, 1, 2, 50, 99, 100, 300]) across(x, 0)],
-      [0, 0, 3, 5, 128, 252, 255, 255],
-    );
-    expect(across(50, 200), 128, reason: 'whatever lies across it');
+  Matcher near(double told) => closeTo(told, 0.51);
+
+  test('goes straight along its way, each pixel where its middle is, and '
+      'past either end is that end\'s', () {
+    double across(int x, int y) =>
+        greyAt((x, y), from: (0.5, 9), to: (100.5, 9));
+    for (final (x, grey) in const [
+      (-7, 0.0),
+      (0, 0.0),
+      (1, 2.55),
+      (2, 5.1),
+      (50, 127.5),
+      (99, 252.45),
+      (100, 255.0),
+      (300, 255.0),
+    ]) {
+      expect(across(x, 0), near(grey), reason: '$x');
+      expect(across(x, 200), near(grey), reason: '$x, whatever lies across');
+    }
     // 30 across and 40 down: 50 long.
-    int slanted(int x, int y) => greyAt((x, y), from: (10, 20), to: (40, 60));
-    expect([slanted(16, 28), slanted(24, 22)], [51, 51]);
+    double slanted(int x, int y) =>
+        greyAt((x, y), from: (10.5, 20.5), to: (40.5, 60.5));
+    expect(slanted(16, 28), near(51));
+    expect(slanted(24, 22), near(51));
   });
 
   test('goes round its start by how far a pixel is from it', () {
-    int out(int x, int y) =>
-        greyAt((x, y), from: (100, 100), to: (100, 150), round: true);
-    expect(
-      [out(100, 100), out(103, 96), out(94, 108), out(130, 140), out(0, 0)],
-      [0, 26, 51, 255, 255],
-    );
+    for (final (x, y, grey) in const [
+      (100, 100, 0.0),
+      (103, 96, 25.5),
+      (94, 108, 51.0),
+      (130, 140, 255.0),
+      (0, 0, 255.0),
+    ]) {
+      expect(
+        greyAt((x, y), from: (100.5, 100.5), to: (100.5, 150.5), round: true),
+        near(grey),
+        reason: '($x, $y)',
+      );
+    }
   });
 
   test('starts between two pixels as well as on one', () {
-    int across(int x) => greyAt((x, 0), from: (10.25, 0), to: (11.25, 0));
-    expect([across(10), across(11), across(12)], [0, 191, 255]);
+    for (final (x, grey) in const [(10, 0.0), (11, 191.25), (12, 255.0)]) {
+      expect(greyAt((x, 0), from: (10.75, 0), to: (11.75, 0)), near(grey));
+    }
   });
 
   test('of no length is the colour it starts at, whatever the shape', () {
     for (final round in [false, true]) {
-      expect(greyAt((300, 7), from: (7, 7), to: (7, 7), round: round), 0);
+      expect(
+        greyAt((300, 7), from: (7, 7), to: (7, 7), round: round),
+        near(0),
+      );
     }
   });
 
   test('takes each channel its own way, and lies over the pixel\'s own '
       'colour as much as its share says', () {
     ({int red, int green, int blue}) at(double share) => ColorGradient.between(
-      (0, 0),
-      (100, 0),
+      (0.5, 0),
+      (100.5, 0),
       startColor: 0xFFC8003C,
       endColor: 0xFF00643C,
       round: false,
       share: share,
       scatter: 0,
     ).through(100 * 257, 100 * 257, 100 * 257, (x: 50, y: 0));
-    List<int> bytes(({int red, int green, int blue}) of) => [
-      for (final channel in [of.red, of.green, of.blue]) (channel / 257).round(),
-    ];
-    expect(bytes(at(1)), [100, 50, 60]);
-    expect(bytes(at(0.2)), [100, 90, 92]);
+    void isNear(({int red, int green, int blue}) of, List<double> told) {
+      for (final (n, channel) in [of.red, of.green, of.blue].indexed) {
+        expect(channel / 257, near(told[n]));
+      }
+    }
+
+    isNear(at(1), [100, 50, 60]);
+    isNear(at(0.2), [100, 90, 92]);
     expect(at(0), (red: 25700, green: 25700, blue: 25700));
   });
 
-  // 🔬After Effects 2027, the spread of a straight ramp of 256 pixels at
-  // each amount, and how many of its pixels stayed where they were (관제
-  // 2026-12-23, on eleven-colour-effects-join-the-fx-list).
-  test('is thrown as far as After Effects throws it, as often each way, and '
-      'across by another number than down', () {
-    List<int> thrown(double scatter, {bool down = false, int from = 0}) {
+  test('is thrown as far along its way as it is told, any place there as '
+      'likely as another', () {
+    List<double> thrown(double scatter, {bool round = false}) {
       final made = ColorGradient.between(
-        (0, 0),
-        down ? (0, 256) : (256, 0),
+        (0.5, 0.5),
+        (256.5, 0.5),
         startColor: 0xFF000000,
         endColor: 0xFFFFFFFF,
-        round: false,
+        round: round,
         share: 1,
         scatter: scatter,
       );
       return [
         for (var y = 80; y < 176; y += 1)
           for (var x = 80; x < 176; x += 1)
-            (made.through(0, 0, 0, (x: x, y: y)).red / 65535 * 256).round() -
-                (down ? y : x),
+            made.through(0, 0, 0, (x: x, y: y)).red / 65535 * 256 -
+                (round ? math.sqrt(x * x + y * y) : x),
       ];
     }
 
     double mean(Iterable<num> of) => of.fold(0.0, (a, b) => a + b) / of.length;
-    for (final (scatter, spread, stayed) in const [
-      (1.0, 0.409, 0.850),
-      (2.0, 0.660, 0.679),
-      (5.0, 1.235, 0.355),
-      (20.0, 3.288, 0.116),
-      (50.0, 6.066, 0.065),
-      (100.0, 9.831, 0.035),
-      (200.0, 15.810, 0.023),
-    ]) {
-      final off = thrown(scatter);
-      final wide = math.sqrt(mean([for (final at in off) at * at]));
-      expect(wide, closeTo(spread, 0.05 + spread * 0.03), reason: '$scatter');
-      expect(mean(off), closeTo(0, spread * 0.04), reason: '$scatter');
+    for (final round in [false, true]) {
+      // Round, what lies past its end is all of it: none there here.
+      for (final scatter in round ? const [1.0, 7.5] : const [1.0, 7.5, 60.0]) {
+        final off = thrown(scatter, round: round);
+        final reason = '$scatter, round: $round';
+        // Of any as likely as another from one end to the other, the root of
+        // the mean square is the one's third's.
+        expect(
+          math.sqrt(mean([for (final at in off) at * at])),
+          closeTo(scatter / math.sqrt(3), 0.08 + scatter * 0.01),
+          reason: reason,
+        );
+        expect(mean(off), closeTo(0, 0.02 + scatter * 0.02), reason: reason);
+        expect(
+          off.map((at) => at.abs()).reduce(math.max),
+          inInclusiveRange(scatter * 0.99, scatter + 0.52),
+          reason: reason,
+        );
+      }
       expect(
-        off.where((at) => at == 0).length / off.length,
-        closeTo(stayed, 0.12),
-        reason: '$scatter',
+        thrown(0, round: round).map((at) => at.abs()).reduce(math.max),
+        lessThan(0.52),
       );
     }
-    expect(thrown(0).every((at) => at == 0), isTrue);
-    final (across, down) = (thrown(20), thrown(20, down: true));
-    expect(
-      mean([for (final (n, at) in across.indexed) at * down[n]]),
-      closeTo(0, 0.4),
-      reason: 'the one tells nothing of the other',
+  });
+
+  test('a colour a byte has is thrown to no other', () {
+    final flat = ColorGradient.between(
+      (0, 0),
+      (90, 40),
+      startColor: 0xFF1234FE,
+      endColor: 0xFF1234FE,
+      round: false,
+      share: 1,
+      scatter: 9,
     );
+    final low = <int>{};
+    for (var x = 0; x < 3000; x += 1) {
+      final (:red, :green, :blue) = flat.through(0, 0, 0, (x: x, y: x ~/ 7));
+      expect([
+        for (final channel in [red, green, blue]) (channel / 257).round(),
+      ], [0x12, 0x34, 0xFE]);
+      low.add(red - 0x12 * 257);
+    }
+    expect((low.reduce(math.min), low.reduce(math.max)), (-128, 128));
   });
 
   test('is told the engine in 256ths of a pixel, no farther than its sums '
@@ -153,16 +196,15 @@ void main() {
       0xCCBBAA,
       1,
       32768,
-      3547,
+      25600,
+      256,
     ]);
-    expect(
-      greyAt((0, 0), from: (-1e9, -1e9), to: (1e9, 1e9)),
-      128,
-      reason: 'half way between two ends out of reach',
-    );
-    expect(
-      greyAt((0, 0), from: (-1e9, -1e9), to: (1e9, 1e9), round: true),
-      128,
-    );
+    for (final round in [false, true]) {
+      expect(
+        greyAt((0, 0), from: (-1e9, -1e9), to: (1e9, 1e9), round: round),
+        near(127.5),
+        reason: 'half way between two ends out of reach',
+      );
+    }
   });
 }

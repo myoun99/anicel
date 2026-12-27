@@ -148,12 +148,14 @@ Uint8List decodePackBitsScanlines(
 }) {
   return decodePackBitsRows(
     reader,
-    rowLengths: _scanlineLengths(reader, height, scanlineCountBytes),
+    rowLengths: readScanlineLengths(reader, height, scanlineCountBytes),
     bytesPerRow: bytesPerRow,
   );
 }
 
-List<int> _scanlineLengths(
+/// How long each of [height] packed scanlines is, off the table in front of
+/// them.
+List<int> readScanlineLengths(
   PhotoshopByteReader reader,
   int height,
   int scanlineCountBytes,
@@ -162,15 +164,13 @@ List<int> _scanlineLengths(
   (_) => scanlineCountBytes == 4 ? reader.readUint32() : reader.readUint16(),
 );
 
-/// [decodePackBitsScanlines]'s plane a row at a time: what unpacks row `y`
-/// of it into [row], a row's bytes long.
-void Function(int y) packBitsScanlinesInto(
+/// [decodePackBitsRows]' plane a row at a time: what unpacks row `y` of it
+/// into [row], a row's bytes long.
+void Function(int y) packBitsRowsInto(
   Uint8List row,
   PhotoshopByteReader reader, {
-  required int height,
-  int scanlineCountBytes = 2,
+  required List<int> lengths,
 }) {
-  final lengths = _scanlineLengths(reader, height, scanlineCountBytes);
   final starts = <int>[];
   var start = reader.offset;
   for (final length in lengths) {
@@ -184,10 +184,6 @@ void Function(int y) packBitsScanlinesInto(
 }
 
 /// The rows of a PackBits plane whose length table has ALREADY been read.
-///
-/// A document's composite image puts ONE table in front of every channel's
-/// rows, so the table and the rows cannot be read in one pass — which is
-/// why this half is callable on its own.
 Uint8List decodePackBitsRows(
   PhotoshopByteReader reader, {
   required List<int> rowLengths,

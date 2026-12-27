@@ -7,7 +7,8 @@ import 'layer_label_controls.dart'
         RailSwipeColumn,
         RailSwipeColumnPointer,
         layerGraphSlotWidth,
-        layerLanePinSlotWidth;
+        layerLanePinSlotWidth,
+        layerRailCellAcross;
 import 'layer_rail_columns.dart' show railSlotBox;
 
 /// Which of the header graph's two toggles (I-89 ③).
@@ -65,7 +66,12 @@ class LaneGraphToggle extends StatelessWidget {
       child: RailGlyphButton(
         name: name,
         tooltip: tooltip,
-        size: railSlotBox(axis, slot: slot, across: 26, iconSize: 15),
+        size: railSlotBox(
+          axis,
+          slot: slot,
+          across: layerRailCellAcross,
+          iconSize: 15,
+        ),
         isSelected: on,
         glyph: RailIconGlyph(icon),
         onPressed: onToggle,

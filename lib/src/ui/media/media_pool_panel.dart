@@ -1098,6 +1098,8 @@ class MediaPoolPanel extends StatelessWidget {
           key: ValueKey<String>('media-folder-twirl-$key'),
           name: 'media-folder-twirl-$key',
           expanded: !folder.collapsed,
+          // As tall as the ⋯ beside it, which the line stands as tall as.
+          across: 24,
           onToggle: verbs == null ? null : () => verbs.toggle(folder.id),
         ),
         if (verbs != null) _folderMenuOf(context, folder, verbs),

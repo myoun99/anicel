@@ -9,11 +9,15 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../core/build_stamp.dart';
 import '../core/stroke_times.dart';
+import '../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../native/app_stands.dart';
 import '../native/qa_display_timing.dart';
 import '../native/qa_pen_points.dart';
 import '../services/diagnostics/kept_log.dart';
 import 'held_pointer.dart';
+
+/// What an engine drew and has not sent ([StandWatch.leftOpen]).
+typedef LeftOpen = ({Duration stood, String Function() says});
 
 /// 🚨WHERE THE APP STANDS UNDER A HAND, WHAT IT WAS DOING IS WRITTEN DOWN
 /// ([standLog], [longJobLog]) — evidence only: nothing is asked and nothing
@@ -37,7 +41,8 @@ import 'held_pointer.dart';
 /// or a mouse held down, where one stood while the other went
 /// ([HeldPointer]) — and the screen itself, where the compositor said of no
 /// beat of it for as long: a cursor whose place went on is not seen to go
-/// there.
+/// there. And the engine, where what it drew stood unsent for as long: the
+/// picture stands, and every thread has its turns ([leftOpen]).
 ///
 /// And how late the pen itself is heard, by its driver's stamps
 /// ([penHeardLog], card the-line-stands-within-ten-ms-of-the-pen): a line is
@@ -89,6 +94,26 @@ abstract final class StandWatch {
   /// How old the screen's last beat was as it was looked at last — zero
   /// while they come.
   static Duration _screenStood = Duration.zero;
+
+  /// What the app's engine drew and has not sent to the GPU, by its own word
+  /// or a test's: how long the first of it has stood, and the lines it says
+  /// of itself — none where no engine is open.
+  ///
+  /// 🚨Card the-playhead-stands-still-in-a-fast-scrub-and-takes-the-ruler-no-
+  /// more (2026-12-26): the whole canvas stood a hundred seconds with every
+  /// thread idle, and nothing written said why (🗣️관제: 「열린 묶음이 N 초 넘게
+  /// 안 떠나면 기록에 한 줄」).
+  @visibleForTesting
+  static LeftOpen? Function() leftOpen = _ownLeftOpen;
+  static LeftOpen? _ownLeftOpen() {
+    final engine = appGpuEngineOpen.value;
+    return engine == null || engine.isClosed
+        ? null
+        : (stood: engine.leftOpen, says: () => engine.unfinishedSubmits);
+  }
+
+  /// Whether what stands open is written down already.
+  static bool _openWritten = false;
 
   /// How many of a pen's messages were heard how late, this run: the reader's
   /// own counts, or a test's.
@@ -200,6 +225,7 @@ abstract final class StandWatch {
     _held?.looked();
     _lookAtTheFrame();
     _lookAtTheScreen();
+    _lookAtTheEngine();
     _quiet += 1;
     final more = every * _quiet < rest;
     if (!more) {
@@ -245,6 +271,20 @@ abstract final class StandWatch {
       ]);
       _screenStood = Duration.zero;
     }
+  }
+
+  /// Whether the engine keeps back what was drawn — written while it does,
+  /// once: who sees it may end the app.
+  static void _lookAtTheEngine() {
+    final open = leftOpen();
+    final stands = open != null && open.stood >= longFrame;
+    if (stands && !_openWritten) {
+      _write('the engine kept what was drawn', [
+        'for ${open.stood.inMilliseconds} ms',
+        ...const LineSplitter().convert(open.says()),
+      ]);
+    }
+    _openWritten = stands;
   }
 
   /// Writes how late the pen was heard this run, the hand gone: again once
@@ -317,6 +357,8 @@ abstract final class StandWatch {
     _held = null;
     display = _ownDisplay;
     _screenStood = Duration.zero;
+    leftOpen = _ownLeftOpen;
+    _openWritten = false;
     penHeard = _ownPenHeard;
     _heardToWrite = _heardFirst;
   }

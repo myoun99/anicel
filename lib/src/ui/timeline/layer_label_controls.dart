@@ -261,6 +261,18 @@ String sectionBandLabelWithin(
   return label.characters.first;
 }
 
+/// What every cell of a layer's row stands ACROSS the rail: the least row's
+/// height but a pixel to a side, so that a press between two rows' glyphs is
+/// one of the two cells', and a sweep down the column starts there as well.
+///
+/// 🗣️A row's button is pressed on the whole of its cell (유저 2026-12-26,
+/// [PressFace.pressedShape]'s doc has the words), so ⛔ONE number: a cell
+/// shorter than its neighbours leaves the row's own ground above and below
+/// it, where a press picks the row instead. ↩️The sheet switch and the attach
+/// arrow stood 20 till then (🔬in the app, 2 to 3 pixels short of the eye at
+/// either end), the twirl, the big-row button and the kind 24.
+const double layerRailCellAcross = 26;
+
 const double layerTimesheetSlotWidth = 20;
 
 /// A6 (2026-08-17): the colour label's slot is HALF the canonical row
@@ -851,7 +863,11 @@ class LayerVisibilityToggleButton extends StatelessWidget {
       tooltip: tooltip ?? _showHide(AppText.strings),
       // The rail's slot, promised by the column skeleton — see
       // [AppIconButtonBox].
-      size: AppIconButtonBox(width: size, height: 26, iconSize: iconSize),
+      size: AppIconButtonBox(
+        width: size,
+        height: layerRailCellAcross,
+        iconSize: iconSize,
+      ),
       glyph: RailIconGlyph(
         isVisible ? Icons.visibility : Icons.visibility_off,
         // 🚨F-58 (유저): 「비지블off일경우 색라벨이 불투명도가 낮아지는데.
@@ -938,7 +954,11 @@ class FxToggleButton extends StatelessWidget {
       tooltip: _tooltipFor(AppText.strings),
       // ⚠️The word sizes itself, so the box's iconSize reaches nothing
       // here — it is passed honest rather than zero.
-      size: AppIconButtonBox(width: size, height: 26, iconSize: 16),
+      size: AppIconButtonBox(
+        width: size,
+        height: layerRailCellAcross,
+        iconSize: 16,
+      ),
       glyph: RailTextGlyph(
         'fx',
         style: fxGlyphStyle(
@@ -1040,7 +1060,7 @@ class LayerTimesheetToggleButton extends StatelessWidget {
           : AppText.strings.railAddToTimesheet,
       size: const AppIconButtonBox(
         width: layerTimesheetSlotWidth,
-        height: layerTimesheetSlotWidth,
+        height: layerRailCellAcross,
         iconSize: 16,
       ),
       glyph: RailIconGlyph(
@@ -1109,7 +1129,7 @@ class LayerAttachArrowCell extends StatelessWidget {
         ),
         size: const AppIconButtonBox(
           width: layerTimesheetSlotWidth,
-          height: layerTimesheetSlotWidth,
+          height: layerRailCellAcross,
           iconSize: 16,
         ),
         onPressed: () => toggle(layerIdNow(context, layer.id)),

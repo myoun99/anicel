@@ -64,13 +64,16 @@ void main() {
         // (a-held-flip-key-steps-once-on-the-ipad-Q1), and
         // windows_clipboard.dart kernel32 again, for the heap a picture
         // on the clipboard is held in (a-picture-copied-elsewhere-pastes-
-        // into-the-canvas), and pointer_stamps.dart the process on Apple's,
+        // into-the-canvas), and windows_boxes.dart kernel32 too, for which
+        // process and thread this is (the-app-stands-while-windows-builds-
+        // its-file-window), and pointer_stamps.dart the process on Apple's,
         // for the clock a touch is stamped by (F-748).
         if (name == 'windows_user32.dart' ||
             name == 'device_battery.dart' ||
             name == 'device_description.dart' ||
             name == 'os_key_repeat.dart' ||
             name == 'pointer_stamps.dart' ||
+            name == 'windows_boxes.dart' ||
             name == 'windows_clipboard.dart') {
           continue;
         }

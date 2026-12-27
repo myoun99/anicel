@@ -18,9 +18,9 @@ import '../helpers/a_canvas_standing_on_a_frame.dart';
 void main() {
   opensTheEnginesScreens();
 
-  /// What a picture is let make in a turn of its own, and the engine let
-  /// finish, before it is judged not made: a cut of the new project, 16
-  /// pixels wide, on an idle engine.
+  /// What the engine is let finish, once the hand is down at an ask, before
+  /// a picture is judged not made: a cut of the new project, 16 pixels wide,
+  /// on an idle engine.
   const aShotsTime = Duration(milliseconds: 500);
 
   Future<void> judged<T>(
@@ -31,6 +31,10 @@ void main() {
   }) async {
     var made = false;
     unawaited(making.then((_) => made = true));
+    // ⚠️Not by the clock: in a crowd half a second is not enough to come as
+    // far as the ask, and the count below was one short. A picture that
+    // asks no hand is made instead, and ends the wait too.
+    await Future.any<void>([hand.cameDown, making]);
     await Future<void>.delayed(aShotsTime);
     expect(made, isFalse, reason: 'nothing handed on while the hand is down');
     expect(hand.asked, asked, reason: '⛔전제: down at the ask it stopped at');
@@ -108,9 +112,19 @@ final class _Hand {
   int asked = 0;
   final Completer<void> _lifted = Completer<void>();
 
+  /// Ends at the first ask that finds the hand down.
+  Future<void> get cameDown => _cameDown.future;
+  final Completer<void> _cameDown = Completer<void>();
+
   Future<void> wait() {
     asked += 1;
-    return asked <= offFor ? Future<void>.value() : _lifted.future;
+    if (asked <= offFor) {
+      return Future<void>.value();
+    }
+    if (!_cameDown.isCompleted) {
+      _cameDown.complete();
+    }
+    return _lifted.future;
   }
 
   void lift() => _lifted.complete();

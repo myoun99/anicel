@@ -367,7 +367,12 @@ void main() {
     for (final kind in [PointerDeviceKind.stylus, PointerDeviceKind.touch]) {
       final down = now;
       for (final (stamp, handed) in [(down, 1500000), (down + 3000000, 0)]) {
-        PressTimes.handed((stamp: stamp, waited: handed));
+        PressTimes.handed((
+          stamp: stamp,
+          waited: handed,
+          within: null,
+          sooner: null,
+        ));
       }
       await pressBy(
         tester,

@@ -192,6 +192,43 @@ void main() {
     await handGone(tester);
   });
 
+  testWidgets('🚨what the engine drew and keeps unsent is written while it '
+      'stands, once a stand, with what it says of itself', (tester) async {
+    var stood = StandWatch.longFrame - const Duration(milliseconds: 1);
+    var asked = 0;
+    StandWatch.leftOpen = () => (
+      stood: stood,
+      says: () {
+        asked += 1;
+        return 'left open +200000 as-one=1\nsubmit #7 unfinished\n';
+      },
+    );
+    StandWatch.heard(const PointerHoverEvent());
+    await tester.pump(StandWatch.every);
+    expect(await written(tester), isEmpty, reason: 'a step on its way');
+
+    stood = StandWatch.longFrame;
+    await tester.pump(StandWatch.every);
+    final lines = await written(tester);
+    expect(lines.first, endsWith('the engine kept what was drawn'));
+    expect(lines.sublist(2), [
+      'for 200 ms',
+      'left open +200000 as-one=1',
+      'submit #7 unfinished',
+    ]);
+    stood *= 3;
+    await tester.pump(StandWatch.every);
+    expect(await written(tester), lines, reason: 'the same stand');
+    expect(asked, 1);
+
+    stood = Duration.zero;
+    await tester.pump(StandWatch.every);
+    stood = StandWatch.longFrame;
+    await tester.pump(StandWatch.every);
+    expect(await written(tester), hasLength(lines.length * 2));
+    await handGone(tester);
+  });
+
   testWidgets('the engine\'s jobs that took long are written apart, and put '
       'out no stand of the app\'s — one told with it stays beside it', (
     tester,

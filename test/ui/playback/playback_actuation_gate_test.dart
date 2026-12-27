@@ -115,6 +115,50 @@ void main() {
     controller.detachTicker();
   });
 
+  testWidgets('🚨whether a run plays is asked as a press comes, not as of the '
+      'last frame', (tester) async {
+    await pumpGate(tester);
+    final surface = find.byKey(const ValueKey<String>('work-surface'));
+    controller.attachTicker(const TestVSync());
+
+    controller.play(scope: PlaybackScope.activeCut);
+    await tester.tap(surface);
+    expect(controller.isPlaying, isFalse, reason: 'right behind its start');
+    expect(taps, 0);
+    await tester.pump();
+
+    controller.play(scope: PlaybackScope.activeCut);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    expect(controller.isPlaying, isFalse, reason: 'premise');
+    await tester.tap(surface);
+    expect(taps, 1, reason: 'right behind the key that stopped it');
+
+    controller.detachTicker();
+  });
+
+  testWidgets('the fingers of the hand that stops a run are one press', (
+    tester,
+  ) async {
+    await pumpGate(tester);
+    final surface = find.byKey(const ValueKey<String>('work-surface'));
+    controller.attachTicker(const TestVSync());
+    controller.play(scope: PlaybackScope.activeCut);
+    await tester.pump();
+
+    final first = await tester.startGesture(tester.getCenter(surface));
+    await tester.tapAt(tester.getCenter(surface) + const Offset(60, 0));
+    await first.up();
+    expect(controller.isPlaying, isFalse);
+    expect(taps, 0);
+
+    await tester.pump();
+    await tester.tap(surface);
+    expect(taps, 1, reason: 'and the next press is its own');
+
+    controller.detachTicker();
+  });
+
   /// ⚠️This asserts the STOP only, not that the key vanished from the focus
   /// tree — 실측: Flutter dispatches the key message to focus even when a
   /// [HardwareKeyboard] handler claims it, so no widget can make a key

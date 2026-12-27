@@ -6,46 +6,33 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kMiddleMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_canvas_scrollbar_settings.dart';
 import 'package:anicel/src/models/app_language.dart';
-import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/cut_camera.dart';
-import 'package:anicel/src/models/exposure_instruction.dart';
-import 'package:anicel/src/models/export_spec.dart' show ExportTimesheetFormat;
-import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
-import 'package:anicel/src/models/layer_kind.dart';
-import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project.dart';
-import 'package:anicel/src/models/timeline_exposure.dart';
-import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/services/import/media_import_planner.dart'
     show ImportDestination;
-import 'package:anicel/src/ui/brush/brush_tool_state.dart';
-import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/menu/editor_top_strip.dart';
-import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
-    show EditorActionIds;
-import 'package:anicel/src/ui/export/export_settings_modules.dart';
-import 'package:anicel/src/ui/playback/transport_column.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
-import 'package:anicel/src/ui/theme/app_theme.dart' show AppTypography;
-import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
-import 'package:anicel/src/ui/timeline/property_lane_model.dart' show PropertyLaneRow;
-import 'package:anicel/src/ui/timeline/session_lane_callbacks.dart';
+import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/menu/editor_top_strip.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart'
+    show AppColors, AppTypography;
 import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
 
 import '../helpers/app_faces.dart';
-import '../helpers/export_format_pick.dart';
-import '../helpers/named_finders.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/rail_group_button.dart';
+import '../helpers/scaled_test_binding.dart';
+import 'guide_material_shots.dart' show openFolder, writeCutFolders;
 import 'guide_shots.dart';
 
 /// The pictures of what's new (`assets/launch/<language>/whats_new.md`), in
@@ -61,11 +48,11 @@ import 'guide_shots.dart';
 /// 🗣️유저 2026-12-20 (the-news-shows-pictures-and-a-draft-the-user-publishes):
 /// 「새로운 기능 내역? 최대한 그림자료로도 보여주고싶거든?」.
 const _orange = 0xFFE8743B;
-const _blue = 0xFF3C78C8;
 
 final _root = Platform.environment['NEWS_OUT'] ?? 'build/news';
 
 void main() {
+  ScaledTestBinding.ensureInitialized();
   setUpAll(() async {
     await loadTheAppFaces();
     await loadMonospace();
@@ -74,55 +61,48 @@ void main() {
 
   for (final language in AppLanguage.values) {
     pictureScene(
-      'what the effects draw, ${language.name}',
+      'what the new effects draw, ${language.name}',
       (tester) async {
         await _open(tester, language, _plain(sampleProject(language)));
-        await _opacityPictures(tester);
+        await _glowPictures(tester);
+        await _effectPictures(tester);
       },
     );
 
     pictureScene(
-      'what a blur reads past the paper, ${language.name}',
+      'the canvas with its bars and without, ${language.name}',
       (tester) async {
-        await _open(tester, language, _plain(sampleProject(language)));
-        await _borderPictures(tester);
+        await _open(tester, language, sampleProject(language));
+        await drawSample(tester);
+        await _barPictures(tester);
+        await _selectionPicture(tester);
       },
     );
 
     pictureScene(
-      "a mask, and another row's shape, ${language.name}",
+      'the strips in pills, ${language.name}',
       (tester) async {
-        await _open(tester, language, _plain(sampleProject(language)));
-        await _maskPictures(tester);
-        await _mattePictures(tester);
+        await _open(tester, language, sampleProject(language));
+        await drawSample(tester);
+        await _stripPictures(tester);
       },
     );
 
     pictureScene(
-      'the effects menu and the keys, ${language.name}',
+      "the camera's moves on the canvas, ${language.name}",
       (tester) async {
-        await _open(tester, language, _plain(sampleProject(language)));
-        await _menuPicture(tester);
-        await _keyPastePicture(tester);
+        await _open(tester, language, _across(sampleProject(language)));
+        await placeMedia(tester, wordsFor(language));
+        await _cameraPicture(tester);
       },
     );
 
     pictureScene(
-      'a range pasted with all it holds, ${language.name}',
+      "a cut's name and time on the picture, ${language.name}",
       (tester) async {
-        await _open(tester, language, _aShortStart(sampleProject(language)));
-        await _bandPastePicture(tester);
-      },
-    );
-
-    pictureScene(
-      'the windows and menus that are new, ${language.name}',
-      (tester) async {
-        await _open(tester, language, _withADirection(sampleProject(language)));
-        await _cutMenuPicture(tester);
-        await _strengthPicture(tester);
-        await _modifierPicture(tester);
-        await _timesheetExportPicture(tester);
+        await _open(tester, language, _stamped(sampleProject(language)));
+        await placeMedia(tester, wordsFor(language));
+        await _burnInPicture(tester);
       },
     );
 
@@ -130,29 +110,25 @@ void main() {
       'the panels on the left, ${language.name}',
       (tester) async {
         await _open(tester, language, sampleProject(language));
-        await _railPicture(tester);
-        await aloneOnRail(
-          tester,
-          'rail-L2',
-          () => _toolSettingsPicture(tester),
-        );
-        await _narrowLibraryPictures(tester);
+        await _foldedPictures(tester);
+        await aloneOnRail(tester, 'rail-L2', () => _curvePicture(tester));
       },
     );
 
     pictureScene(
-      "a sound's offset, ${language.name}",
+      "the timeline's own buttons, ${language.name}",
       (tester) async {
         await _open(tester, language, sampleProject(language));
-        await _soundOffsetPicture(tester, wordsFor(language));
+        await _addLayerPicture(tester);
+        await _transportPicture(tester);
       },
     );
 
     pictureScene(
-      'the conte paper at the playhead, ${language.name}',
+      'folders opened as bundles, ${language.name}',
       (tester) async {
         await _open(tester, language, sampleProject(language));
-        await _contePictures(tester);
+        await _bundlePicture(tester);
       },
     );
   }
@@ -166,14 +142,15 @@ Future<void> _open(
   outDir = '$_root/${language.name}';
   Directory(outDir).createSync(recursive: true);
   // The camera's path marks the paper's middle, still as it stands.
-  CameraPathSettings.settings.value = const CameraPathSettings(
-    show: CameraPathShow.off,
-  );
+  _showCameraPath(CameraPathShow.off);
   addTearDown(
     () => CameraPathSettings.settings.value = const CameraPathSettings(),
   );
   await pumpApp(tester, project, language);
 }
+
+void _showCameraPath(CameraPathShow show) =>
+    CameraPathSettings.settings.value = CameraPathSettings(show: show);
 
 /// [sample]'s first cut with nothing over the paper but what is drawn: no
 /// fade, and the camera's frame on the paper's own edge.
@@ -197,33 +174,50 @@ Project _plain(Project sample) {
   );
 }
 
-/// Drags out a filled ellipse of [color], its box given as fractions of the
-/// paper.
-Future<void> _ball(WidgetTester tester, Rect box, int color) async {
-  final tool = tester
-      .widget<EditorTopStrip>(find.byType(EditorTopStrip))
-      .brushTool!;
-  final before = tool.value;
-  tool.value = before.copyWith(
-    tool: CanvasTool.fillShape,
-    fillShape: CanvasShapeKind.ellipse,
-    color: color,
+/// [sample] with its V row's burn-in on.
+Project _stamped(Project sample) {
+  final track = sample.tracks.single;
+  return sample.copyWith(
+    tracks: [
+      track.copyWith(burnIn: track.burnIn.copyWith(enabled: true)),
+    ],
   );
-  await settleReal(tester, 2);
-  Offset at(Offset f) =>
-      Offset(paper.left + f.dx * paper.width, paper.top + f.dy * paper.height);
-  final gesture = await tester.startGesture(
-    at(box.topLeft),
-    kind: PointerDeviceKind.mouse,
+}
+
+/// Where [_across]'s camera frame has its top left corner at the first frame,
+/// in the wide cut's own pixels, and how large the frame is.
+const _setsOut = Offset(28, 22);
+const _frameScale = 0.7;
+
+/// [sample] with the wide cut's camera going down across the field, its frame
+/// smaller than the field on every side.
+Project _across(Project sample) {
+  final track = sample.tracks.single;
+  final [one, two] = track.cuts;
+  CameraPose at(Offset corner) => CameraPose(
+    center: CanvasPoint(
+      x: corner.dx + 960 * _frameScale,
+      y: corner.dy + 540 * _frameScale,
+    ),
+    scale: _frameScale,
   );
-  for (var i = 1; i <= 8; i++) {
-    await gesture.moveTo(at(Offset.lerp(box.topLeft, box.bottomRight, i / 8)!));
-    await tester.pump(const Duration(milliseconds: 16));
-  }
-  await gesture.up();
-  await settleReal(tester, 6);
-  tool.value = before;
-  await settleReal(tester, 2);
+  return sample.copyWith(
+    tracks: [
+      track.copyWith(
+        cuts: [
+          one,
+          two.copyWith(
+            camera: CutCamera(
+              keyframes: {
+                0: at(_setsOut),
+                35: at(_setsOut + const Offset(1500, 240)),
+              },
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 /// [box], in fractions of the paper, as a rect of the window.
@@ -233,81 +227,6 @@ Rect _onPaper(Rect box) => Rect.fromLTRB(
   paper.left + box.right * paper.width,
   paper.top + box.bottom * paper.height,
 );
-
-/// The ball layer's one blur, with [values] over its defaults.
-Future<void> _blur(
-  WidgetTester tester,
-  EditorSessionManager s,
-  Map<String, double> values,
-) async {
-  final layer = s.activeLayer!;
-  var next = layer.effects.single;
-  for (final MapEntry(:key, :value) in values.entries) {
-    next = next.withParameter(key, EffectParameter(value: value));
-  }
-  s.effectsAndFx.updateLayerEffects(layer.id, [next]);
-  await settleReal(tester, 10);
-}
-
-/// Two balls, blurred: 「Effect Opacity」 at three values
-/// (`effect-opacity-<percent>.png`).
-Future<void> _opacityPictures(WidgetTester tester) async {
-  final s = sessionOf(tester);
-  await fitCanvas(tester);
-  s.selectLayer(ballLayer);
-  s.selectFrameIndex(0);
-  await settleReal(tester, 4);
-  await _ball(tester, const Rect.fromLTRB(0.06, 0.24, 0.35, 0.76), _orange);
-  await _ball(tester, const Rect.fromLTRB(0.26, 0.50, 0.42, 0.785), _blue);
-  s.effectsAndFx.addEffectToActiveLayer(EffectKind.blur);
-  await settleReal(tester, 4);
-  // Beside the paper's middle, which the canvas marks.
-  const crop = Rect.fromLTRB(0.03, 0.16, 0.45, 0.85);
-  for (final percent in [100, 50, 0]) {
-    await _blur(tester, s, {
-      'blurriness': 60,
-      'effectOpacity': percent.toDouble(),
-    });
-    await shot(
-      tester,
-      'effect-opacity-$percent',
-      rect: _onPaper(crop),
-      ratio: 360 / (crop.width * paper.width),
-    );
-  }
-}
-
-/// A background as large as the paper, blurred: each word of 「Border Type」
-/// (`border-type-<word>.png`).
-Future<void> _borderPictures(WidgetTester tester) async {
-  final s = sessionOf(tester);
-  // The paper is found by its white, so before the background lies on it.
-  await fitCanvas(tester);
-  s.selectLayer(ballLayer);
-  await _lay(tester, 'BG', _background);
-  s.effectsAndFx.addEffectToActiveLayer(EffectKind.blur);
-  await settleReal(tester, 4);
-  for (final (index, word) in const [
-    'black',
-    'replicate',
-    'reflect',
-    'wrap-around',
-  ].indexed) {
-    await _blur(tester, s, {
-      'blurriness': 200,
-      'effectOpacity': 100,
-      'repeatEdgePixels': index.toDouble(),
-    });
-    // Its right edge, where each word reads something else.
-    const crop = Rect.fromLTRB(0.6, 0.1, 1, 0.7);
-    await shot(
-      tester,
-      'border-type-$word',
-      rect: _onPaper(crop),
-      ratio: 480 / (crop.width * paper.width),
-    );
-  }
-}
 
 /// What [draw] draws on 1920 × 1080, on the cut as a row named [name] — the
 /// row in hand after.
@@ -339,25 +258,133 @@ Future<void> _lay(
   await settleReal(tester, 30);
 }
 
-/// A sky, a ball just inside its right edge and a dark wall along its left:
-/// what is past the right edge — nothing, the edge again, the picture turned
-/// over, its far side — is another colour each time.
-void _background(Canvas canvas) => canvas
-  ..drawRect(
-    const Rect.fromLTWH(0, 0, 1920, 1080),
-    Paint()..color = const Color(0xFF7DB9E8),
-  )
-  ..drawRect(
-    const Rect.fromLTWH(0, 0, 400, 1080),
-    Paint()..color = const Color(0xFF2B2F6B),
-  )
-  ..drawCircle(
-    const Offset(1735, 430),
-    170,
-    Paint()..color = const Color(_orange),
-  );
+/// The whole paper, [width] pixels wide.
+Future<void> _paperShot(WidgetTester tester, String name, double width) =>
+    shot(
+      tester,
+      name,
+      rect: _onPaper(const Rect.fromLTRB(0, 0, 1, 1)),
+      ratio: width / paper.width,
+    );
 
-/// An evening sky, its colours in bands.
+/// One [kind] on the row in hand, the only one it wears, [values] over the
+/// ones it is added with.
+Future<void> _wear(
+  WidgetTester tester,
+  EffectKind kind,
+  Map<String, double> values,
+) async {
+  final s = sessionOf(tester);
+  final row = s.activeLayer!.id;
+  s.effectsAndFx.updateLayerEffects(row, const []);
+  s.effectsAndFx.addEffectToActiveLayer(kind);
+  await settleReal(tester, 4);
+  var effect = s.activeLayer!.effects.single;
+  for (final MapEntry(:key, :value) in values.entries) {
+    effect = effect.withParameter(key, EffectParameter(value: value));
+  }
+  s.effectsAndFx.updateLayerEffects(row, [effect]);
+  await settleReal(tester, 14);
+}
+
+/// Letters on a dark ground, then the light they give off
+/// (`glow-before.png` · `glow.png`).
+Future<void> _glowPictures(WidgetTester tester) async {
+  await fitCanvas(tester);
+  sessionOf(tester).selectLayer(ballLayer);
+  await _lay(tester, 'NIGHT', _night);
+  await _paperShot(tester, 'glow-before', 640);
+  await _wear(tester, EffectKind.glow, {
+    'glowThreshold': 50,
+    'glowRadius': 160,
+    'glowIntensity': 0.8,
+  });
+  await _paperShot(tester, 'glow', 640);
+}
+
+/// The same picture through one effect after another
+/// (`effect-<name>.png`), and the letters through those that read an edge.
+Future<void> _effectPictures(WidgetTester tester) async {
+  final s = sessionOf(tester);
+  Future<void> each(
+    String name,
+    EffectKind kind,
+    Map<String, double> values,
+  ) async {
+    await _wear(tester, kind, values);
+    await _paperShot(tester, 'effect-$name', 400);
+  }
+
+  s.layerSwitches.toggleLayerVisibility(s.activeLayer!.id);
+  await _lay(tester, 'WORD', (canvas) => _letters(canvas, _outline));
+  await _paperShot(tester, 'effect-none', 400);
+  await each('minimax', EffectKind.minimax, {
+    'minimaxOperation': 1,
+    'minimaxRadius': 9,
+    'minimaxChannel': 5,
+  });
+  await each('drop-shadow', EffectKind.dropShadow, {
+    'shadowDistance': 36,
+    'shadowSoftness': 40,
+  });
+  await each('wave-warp', EffectKind.waveWarp, {
+    'waveHeight': 52,
+    'waveWidth': 520,
+  });
+  s.layerSwitches.toggleLayerVisibility(s.activeLayer!.id);
+  await _lay(tester, 'SKY', _bands);
+  await each('mosaic', EffectKind.mosaic, {
+    'horizontalBlocks': 32,
+    'verticalBlocks': 18,
+  });
+  await each('venetian-blinds', EffectKind.venetianBlinds, {
+    'wipeCompletion': 45,
+    'blindsDirection': 30,
+    'blindsWidth': 120,
+  });
+}
+
+/// The app's name as large as the paper is wide, in [ink].
+void _letters(Canvas canvas, Paint ink) {
+  final word = TextPainter(
+    text: TextSpan(
+      text: 'Anicel',
+      style: TextStyle(
+        fontFamily: AppTypography.bundledFamily,
+        fontWeight: FontWeight.w700,
+        fontSize: 480,
+        foreground: ink,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  word.paint(
+    canvas,
+    Offset((1920 - word.width) / 2, (1080 - word.height) / 2),
+  );
+}
+
+final _outline = Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = 8
+  ..color = const Color(0xFF1F1F1F);
+
+/// Lit letters over a dark ground, a lamp each side of them.
+void _night(Canvas canvas) {
+  canvas.drawRect(
+    const Rect.fromLTWH(0, 0, 1920, 1080),
+    Paint()..color = const Color(0xFF10142B),
+  );
+  _letters(canvas, Paint()..color = const Color(0xFFFFF1C9));
+  for (final (at, colour) in const [
+    (Offset(230, 190), _orange),
+    (Offset(1690, 880), 0xFF58C4F2),
+  ]) {
+    canvas.drawCircle(at, 64, Paint()..color = Color(colour));
+  }
+}
+
+/// An evening sky, its colours in bands, with the sun in it.
 void _bands(Canvas canvas) {
   const colours = [
     Color(0xFF2B2F6B),
@@ -373,585 +400,250 @@ void _bands(Canvas canvas) {
       Paint()..color = colour,
     );
   }
-}
-
-/// The app's name, as large as the paper is wide.
-void _word(Canvas canvas) {
-  final word = TextPainter(
-    text: const TextSpan(
-      text: 'Anicel',
-      style: TextStyle(
-        fontFamily: AppTypography.bundledFamily,
-        fontWeight: FontWeight.w700,
-        fontSize: 480,
-        color: Color(0xFF1F1F1F),
-      ),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
-  word.paint(
-    canvas,
-    Offset((1920 - word.width) / 2, (1080 - word.height) / 2),
+  canvas.drawCircle(
+    const Offset(1180, 520),
+    230,
+    Paint()..color = const Color(0xFFFFF1C9),
   );
 }
 
-const _wholePaper = Rect.fromLTRB(0, 0, 1, 1);
-
-Future<void> _paperShot(WidgetTester tester, String name) => shot(
-  tester,
-  name,
-  rect: _onPaper(_wholePaper),
-  ratio: 640 / paper.width,
-);
-
-/// A picture, and the ellipse drawn on it, its edge faded
-/// (`mask-before.png` · `mask.png`).
-Future<void> _maskPictures(WidgetTester tester) async {
-  final s = sessionOf(tester);
+/// The canvas with its two bars, and the same with the bars off
+/// (`scrollbars-shown.png` · `scrollbars-hidden.png`).
+Future<void> _barPictures(WidgetTester tester) async {
+  sessionOf(tester).selectCut(cut1);
+  await settleReal(tester, 4);
   await fitCanvas(tester);
-  await _lay(tester, 'SKY', _bands);
-  await _paperShot(tester, 'mask-before');
-  s.effectsAndFx.addEffectToActiveLayer(EffectKind.mask);
-  await settleReal(tester, 4);
-  PropertyLaneRow laneOf(String id) {
-    final mask = s.activeLayer!.effects.single;
-    return effectPropertyLanes(
-      s.activeLayer!.effects,
-      isExpanded: (_) => true,
-    ).singleWhere((lane) => lane.laneId == effectLaneId(mask.id, id));
+  final upright = tester.getRect(
+    inMainCanvas(byKey('canvas-panbar-vertical')),
+  );
+  final flat = tester.getRect(
+    inMainCanvas(byKey('canvas-panbar-horizontal')),
+  );
+  final around = Rect.fromLTRB(
+    paper.left - 24,
+    paper.top - 24,
+    upright.right + 5,
+    flat.bottom + 5,
+  );
+  addTearDown(
+    () => AppCanvasScrollbarSettings.settings.value =
+        const AppCanvasScrollbarSettings(),
+  );
+  for (final (shown, name) in const [(true, 'shown'), (false, 'hidden')]) {
+    AppCanvasScrollbarSettings.settings.value = AppCanvasScrollbarSettings(
+      shown: shown,
+    );
+    await settleReal(tester, 6);
+    await shot(
+      tester,
+      'scrollbars-$name',
+      rect: around,
+      ratio: 640 / around.width,
+    );
   }
+}
 
-  final shape = laneOf(maskShapeId);
-  s.laneVerbs.setLaneValueAt(
-    s.activeLayer!.id,
-    shape.laneId,
-    0,
-    shape.choices[MaskShape.ellipse.index],
-    frameIsGlobal: false,
-    description: 'Shape',
-    scaleLinked: false,
-  );
-  sessionLaneEditCallbacks(
-    s,
-    frameIsGlobal: false,
-    transformOptions: null,
-  ).command!.toggle(s.activeLayer!, laneOf(maskDrawId));
+/// The window's upper left, its strips' corner, with no panel open beside
+/// the canvas.
+Future<Rect> _stripsCorner(WidgetTester tester) async {
+  for (final id in const ['rail-L1', 'rail-L2']) {
+    if (byKey('rail-group-body-$id').evaluate().isNotEmpty) {
+      await tester.tap(byKey(railGroupButtonKey(id)));
+      await tester.pump();
+    }
+  }
+  await settleReal(tester, 6);
+  await fitCanvas(tester);
+  return const Rect.fromLTWH(0, 0, 720, 450);
+}
+
+/// The strips' buttons in their pills (`strips.png`), then the paper drawn
+/// past the canvas's edges: with the strips' ground (`strips-ground.png`),
+/// and with the pills alone on it (`strips-alone.png`).
+/// ⚠️The pair's `strips-before.png` is the version before's own: drawn in
+/// its checkout by the same corner.
+Future<void> _stripPictures(WidgetTester tester) async {
+  final corner = await _stripsCorner(tester);
+  final ratio = 960 / corner.width;
+  await shot(tester, 'strips', rect: corner, ratio: ratio);
+  await tester.tap(inMainCanvas(byKey('canvas-viewport-reset')));
   await settleReal(tester, 4);
-  const box = Rect.fromLTRB(0.2, 0.14, 0.8, 0.86);
-  final on = _onPaper(box);
+  // …and carried under both strips.
   final hand = await tester.startGesture(
-    on.topLeft,
+    const Offset(400, 300),
     kind: PointerDeviceKind.mouse,
+    buttons: kMiddleMouseButton,
   );
-  for (var i = 1; i <= 8; i++) {
-    await hand.moveTo(Offset.lerp(on.topLeft, on.bottomRight, i / 8)!);
+  for (var i = 1; i <= 4; i++) {
+    await hand.moveBy(const Offset(-28, -20));
     await tester.pump(const Duration(milliseconds: 16));
   }
   await hand.up();
   await settleReal(tester, 6);
-  s.effectsAndFx.updateLayerEffects(s.activeLayer!.id, [
-    s.activeLayer!.effects.single.withParameter(
-      maskFeatherId,
-      EffectParameter(value: 90),
-    ),
-  ]);
-  await settleReal(tester, 10);
-  await _paperShot(tester, 'mask');
+  await shot(tester, 'strips-ground', rect: corner, ratio: ratio);
+  final settings = AppColors.accentSettings;
+  final came = settings.value;
+  addTearDown(() => settings.value = came);
+  settings.value = came.copyWith(stripGround: false);
+  await settleReal(tester, 6);
+  await shot(tester, 'strips-alone', rect: corner, ratio: ratio);
 }
 
-/// A word, a picture over it, and the picture in the word's shape
-/// (`matte-shape.png` · `matte-picture.png` · `matte.png`).
-Future<void> _mattePictures(WidgetTester tester) async {
+/// The ball selected, and the brush in hand again: the selection's buttons
+/// still under it (`selection-pill.png`).
+Future<void> _selectionPicture(WidgetTester tester) async {
+  final tool = tester
+      .widget<EditorTopStrip>(find.byType(EditorTopStrip))
+      .brushTool!;
+  final brush = tool.value;
+  await fitCanvas(tester);
+  tool.value = brush.copyWith(tool: CanvasTool.select);
+  await settleReal(tester, 2);
+  final marquee = _onPaper(const Rect.fromLTRB(0.12, 0.08, 0.42, 0.42));
+  final hand = await tester.startGesture(
+    marquee.topLeft,
+    kind: PointerDeviceKind.mouse,
+  );
+  for (var i = 1; i <= 8; i++) {
+    await hand.moveTo(Offset.lerp(marquee.topLeft, marquee.bottomRight, i / 8)!);
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await hand.up();
+  await settleReal(tester, 4);
+  tool.value = brush;
+  await settleReal(tester, 6);
+  final around = marquee
+      .expandToInclude(handleRect(tester, 'selection-pill'))
+      .inflate(36);
+  await shot(tester, 'selection-pill', rect: around, ratio: 640 / around.width);
+}
+
+/// The way the camera's corner goes over the wide cut, its move written along
+/// it and an arrow at its end (`camera-path.png`).
+Future<void> _cameraPicture(WidgetTester tester) async {
   final s = sessionOf(tester);
-  s.layerSwitches.toggleLayerVisibility(s.activeLayer!.id);
-  await _lay(tester, 'TITLE', _word);
-  final word = s.activeLayer!.id;
-  await _paperShot(tester, 'matte-shape');
-  await _lay(tester, 'SKY', _bands);
-  await _paperShot(tester, 'matte-picture');
-  s.layerSwitches.setLayerMatteRow(s.activeLayer!.id, word);
-  await settleReal(tester, 10);
-  await _paperShot(tester, 'matte');
+  _showCameraPath(CameraPathShow.spaceAndTime);
+  s.selectCut(cut2);
+  await settleReal(tester, 4);
+  await fitCanvas(tester);
+  s.selectFrameIndex(0);
+  await settleReal(tester, 6);
+  findPaper(tester);
+  final pixel = paper.width / (1920 * _frameScale);
+  final way = Rect.fromLTWH(
+    paper.left + (300 - _setsOut.dx) * pixel,
+    paper.top - (_setsOut.dy + 20) * pixel,
+    1400 * pixel,
+    640 * pixel,
+  );
+  await shot(tester, 'camera-path', rect: way, ratio: 1300 / way.width);
 }
 
-/// 「Effects」, open as far as its blurs (`effects-menu.png`).
-Future<void> _menuPicture(WidgetTester tester) async {
+/// The second cut as it plays, its name and its times at the top right: its
+/// own frame's, then the film's (`burn-in.png`).
+Future<void> _burnInPicture(WidgetTester tester) async {
+  sessionOf(tester).selectCut(cut2);
+  await settleReal(tester, 4);
+  await fitCanvas(tester);
+  await _paperShot(tester, 'burn-in', 800);
+}
+
+/// The left rail's two panels, then the upper one folded to its tabs
+/// (`panel-open.png` · `panel-folded.png`) — the timeline pulled down, for
+/// both to stand whole.
+Future<void> _foldedPictures(WidgetTester tester) async {
+  await dragGrip(tester, 'bottom', const Offset(0, 300));
+  if (byKey('rail-group-body-rail-L2').evaluate().isEmpty) {
+    await tester.tap(byKey(railGroupButtonKey('rail-L2')));
+    await settleReal(tester, 6);
+  }
+  final upper = tester.getRect(byKey('rail-group-body-rail-L1'));
+  final lower = tester.getRect(byKey('rail-group-body-rail-L2'));
+  final open = Rect.fromLTRB(
+    upper.left,
+    upper.top,
+    upper.right,
+    math.min(lower.bottom, bottomDock(tester).top - 4),
+  );
+  await shot(tester, 'panel-open', rect: open, ratio: 1.5);
+  await tester.tap(byKey('rail-L1-collapse'));
+  await settleReal(tester, 6);
+  await shot(tester, 'panel-folded', rect: open, ratio: 1.5);
+  await tester.tap(byKey('rail-L1-collapse'));
+  await settleReal(tester, 6);
+}
+
+/// The brush's settings with the size's curves open
+/// (`pressure-curve.png`).
+Future<void> _curvePicture(WidgetTester tester) async {
+  final panel = tester.getRect(byKey('rail-group-body-rail-L2'));
+  final button = byKey('brush-tool-pressure-size');
+  await tester.ensureVisible(button);
+  await settleReal(tester, 4);
+  await tester.tap(button);
+  await settleReal(tester, 6);
+  final window = openMenus(tester);
+  await shot(
+    tester,
+    'pressure-curve',
+    rect: Rect.fromLTRB(
+      panel.left,
+      panel.top,
+      math.max(panel.right, window.right + 8),
+      window.bottom + 8,
+    ),
+    ratio: 1.5,
+  );
+  await closeWindow(tester);
+}
+
+/// The kinds a new layer is of (`add-layer.png`).
+Future<void> _addLayerPicture(WidgetTester tester) async {
   sessionOf(tester).selectLayer(ballLayer);
   await settleReal(tester, 4);
-  await openEffectsMenu(tester);
-  await openTheBlurs(tester);
+  await tester.tap(byKey('timeline-toolbar-add-layer-button'));
+  await settleReal(tester, 6);
   await shot(
     tester,
-    'effects-menu',
-    rect: openMenus(tester, 'timeline-effects-button'),
+    'add-layer',
+    rect: openMenus(tester, 'timeline-toolbar-add-layer-button'),
     ratio: 2,
   );
   await closeWindow(tester);
-  await barToItsStart(tester);
 }
 
-/// The ball's position keyed at frames 1, 13 and 21, and the first key
-/// pasted at 5 (`key-paste.png`).
-Future<void> _keyPastePicture(WidgetTester tester) async {
-  final s = sessionOf(tester);
-  final layer = ballLayer.value;
-  s.selectLayer(ballLayer);
-  for (final (frame, at) in [(0, '500'), (12, '900'), (20, '1300')]) {
-    s.laneVerbs.setLaneValueAt(
-      ballLayer,
-      'position',
-      frame,
-      '$at, 540',
-      frameIsGlobal: false,
-      description: 'Set Position',
-      scaleLinked: false,
-    );
-  }
-  await settleReal(tester, 4);
-  await tester.tap(find.named('timeline-lane-toggle-$layer'));
-  await settleReal(tester, 4);
-  final twirl = find.named('timeline-lane-group-toggle-$layer-transform-group');
-  await tester.ensureVisible(twirl);
-  await settleReal(tester, 4);
-  await tester.tap(twirl);
-  await settleReal(tester, 4);
-  final first = byKey('timeline-lane-key-$layer-position-0');
-  await tester.ensureVisible(first);
-  await settleReal(tester, 4);
-  await tester.tap(first);
-  await settleReal(tester, 4);
-  await pressShared(tester, 'shared-copy-button');
-  s.selectFrameIndex(4);
-  await settleReal(tester, 4);
-  await pressShared(tester, 'shared-paste-independent-button');
-  // From the frames' numbers down to the pasted lane, past the cut's end.
+/// The timeline's left end, the playback's buttons down it
+/// (`playback-buttons.png`).
+Future<void> _transportPicture(WidgetTester tester) async {
   final dock = bottomDock(tester);
-  final lane = tester.getRect(byKey('timeline-lane-key-$layer-position-4'));
-  final end = tester.getRect(byKey('timeline-lane-key-$layer-position-20'));
   await shot(
     tester,
-    'key-paste',
-    rect: Rect.fromLTRB(
-      tester.getRect(find.byType(TransportColumn)).right,
-      dock.top + 36,
-      end.right + 5 * (end.center.dx - lane.center.dx) / 16,
-      lane.center.dy + 14,
-    ),
-    ratio: 2,
+    'playback-buttons',
+    rect: Rect.fromLTWH(dock.left, dock.top, 460, dock.height),
+    ratio: 1.5,
   );
 }
 
-/// [sample]'s first cut, longer than what it holds: three of the ball's
-/// drawings, the camera moving under them and a fade in, all in its first
-/// nine frames.
-Project _aShortStart(Project sample) {
-  final track = sample.tracks.single;
-  final cut = track.cuts.first;
-  final ball = cut.layers.firstWhere((it) => it.id == ballLayer);
-  return sample.copyWith(
-    tracks: [
-      track.copyWith(
-        cuts: [
-          cut.copyWith(
-            duration: 36,
-            camera: CutCamera(
-              keyframes: {
-                0: CameraPose(center: CanvasPoint(x: 960, y: 540)),
-                8: CameraPose(center: CanvasPoint(x: 960, y: 540), scale: 0.8),
-              },
-            ),
-            layers: [
-              for (final layer in cut.layers)
-                if (layer.id == ballLayer)
-                  ball.copyWith(
-                    timeline: {
-                      for (var i = 0; i < 3; i++)
-                        i * 3: TimelineExposure.drawing(
-                          ball.frames[i].id,
-                          length: 3,
-                        ),
-                    },
-                  )
-                else if (layer.id != shadowLayer && layer.id != conte1)
-                  layer,
-            ],
-          ),
-        ],
-        transitionLayer: track.transitionLayer.copyWith(
-          instructions: SplayTreeMap.of({
-            0: const InstructionEvent(instructionId: 'fi', length: 6),
-          }),
-        ),
-        seLayers: [
-          for (final row in track.seLayers)
-            row.copyWith(frames: const [], timeline: const {}),
-        ],
-      ),
-    ],
-  );
-}
-
-/// The cut's first nine frames taken over every row, from the camera's down
-/// to the ball's, and pasted at 14 (`range-paste.png`).
-Future<void> _bandPastePicture(WidgetTester tester) async {
-  final s = sessionOf(tester);
-  final layers = s.activeCutOrNull!.layers;
-  LayerRowAddress row(LayerKind kind) =>
-      LayerRowAddress(layers.firstWhere((it) => it.kind == kind).id);
-  await fitCanvas(tester);
-  s.selectLayer(ballLayer);
-  for (var i = 0; i < 3; i++) {
-    s.selectFrameIndex(i * 3);
-    await settle(tester, 3);
-    await penStroke(tester, ellipse(ballPath[i], 0.045, 0.08));
-    await settleReal(tester, 3);
-  }
-  s.standOnRow(const LayerRowAddress(ballLayer), frameIndex: 0);
-  s.updateFrameRangeSelectionDrag(
-    layerId: ballLayer,
-    anchorIndex: 0,
-    headIndex: 8,
-    spanRows: [
-      row(LayerKind.camera),
-      LayerRowAddress(s.activeTrack.transitionLayer.id),
-      row(LayerKind.instruction),
-      for (final sound in s.activeTrack.seLayers.reversed)
-        LayerRowAddress(sound.id),
-      const LayerRowAddress(ballLayer),
-    ],
-  );
-  await settleReal(tester, 4);
-  await pressShared(tester, 'shared-copy-button');
-  s.clearFrameRangeSelection();
-  // The range's own top row that holds cels: a paste lays the clip's rows
-  // from the row stood on down.
-  s.standOnRow(row(LayerKind.instruction), frameIndex: 13);
-  await settleReal(tester, 4);
-  await pressShared(tester, 'shared-paste-independent-button');
-  final cut = s.requireActiveCut;
-  final ball = cut.layers.firstWhere((it) => it.id == ballLayer);
-  if (!s.activeTrack.transitionLayer.instructions.containsKey(13) ||
-      !cut.camera.keyframes.containsKey(21) ||
-      !ball.timeline.containsKey(19)) {
-    throw StateError('the paste left a part of the range behind');
-  }
-  await barToItsStart(tester);
-  // The rows alone, under the frames' numbers.
-  final rows = timelineRows(tester);
-  await shot(
-    tester,
-    'range-paste',
-    rect: Rect.fromLTRB(rows.left, rows.top + 36, rows.right, rows.bottom),
-    ratio: 2,
-  );
-}
-
-/// The conte paper turned to the playhead's cell, its cut and its seconds
-/// washed (`conte-playhead.png`).
-Future<void> _contePictures(WidgetTester tester) async {
-  final s = sessionOf(tester);
-  await drawSample(tester);
-  s.selectCut(cut1);
-  await settleReal(tester, 4);
-  s.selectLayer(conte1);
-  s.selectFrameIndex(13);
-  await dragGrip(tester, 'rail-R2', const Offset(-240, 0));
-  await dragGrip(tester, 'rail-R2-height', const Offset(0, 860));
-  await settleReal(tester);
-  final panel = tester.getRect(timesheetPanel());
-  await tester.tap(byKey('timeline-mode-conte-button'));
-  await settleReal(tester);
-  // As wide as its panel, from the top of the page.
-  final wheel = TestPointer(1, PointerDeviceKind.mouse);
-  await tester.sendEventToBinding(
-    wheel.hover(Offset(panel.center.dx, panel.top + 190)),
-  );
-  for (var tick = 0; tick < 4; tick++) {
-    await tester.sendEventToBinding(wheel.scroll(const Offset(0, -120)));
-  }
-  await tester.pump();
-  await settleReal(tester);
-  await shot(
-    tester,
-    'conte-playhead',
-    rect: Rect.fromLTRB(
-      panel.left + 100,
-      panel.top + 48,
-      panel.left + 456,
-      panel.top + 300,
-    ),
-    ratio: 2,
-  );
-}
-
-/// [sample] with two directions on its first cut: a weak fog, then a strong
-/// diffusion.
-Project _withADirection(Project sample) {
-  final track = sample.tracks.single;
-  final cut = track.cuts.first;
-  return sample.copyWith(
-    tracks: [
-      track.copyWith(
-        cuts: [
-          cut.copyWith(
-            layers: [
-              for (final layer in cut.layers)
-                if (layer.kind == LayerKind.instruction)
-                  Layer(
-                    id: layer.id,
-                    name: layer.name,
-                    kind: LayerKind.instruction,
-                    frames: const [],
-                    timeline: const {},
-                    instructions: const {
-                      0: InstructionEvent(
-                        instructionId: 'fog',
-                        length: 12,
-                        strength: InstructionStrength.weak,
-                      ),
-                      12: InstructionEvent(
-                        instructionId: 'df',
-                        length: 12,
-                        strength: InstructionStrength.strong,
-                      ),
-                    },
-                  )
-                else
-                  layer,
-            ],
-          ),
-          ...track.cuts.skip(1),
-        ],
-      ),
-    ],
-  );
-}
-
-/// The cut menu down to the two rows that take cuts out into projects of
-/// their own.
-Future<void> _cutMenuPicture(WidgetTester tester) async {
-  await tester.tap(byKey('cut-menu-button'));
-  await settleReal(tester, 4);
-  await shot(
-    tester,
-    'cut-split',
-    rect: keyed(tester, [
-      'add-cut-create-linked',
-      'convert-cut-to-linked-button',
-      'cut-split-into-one-project-button',
-      'cut-split-each-into-a-project-button',
-    ]).inflate(6),
-    ratio: 2,
-  );
-  await closeWindow(tester);
-}
-
-/// A direction's window at 「strong」.
-Future<void> _strengthPicture(WidgetTester tester) async {
-  final s = sessionOf(tester);
-  final row = s.activeCutOrNull!.layers.firstWhere(
-    (it) => it.kind == LayerKind.instruction,
-  );
-  s.selectLayer(row.id);
-  s.selectFrameIndex(13);
-  await settleReal(tester, 4);
-  await pressShared(tester, 'shared-edit-button');
-  await settle(tester, 10);
-  await settleReal(tester, 4);
-  await shot(
-    tester,
-    'direction-strength',
-    rect: windowBody(tester, find.byType(AppWindow).last),
-    ratio: 2,
-  );
-  await closeWindow(tester);
-}
-
-/// The rows of the shortcut window's list.
-final _shortcutRows = find.byWidgetPredicate(
-  (widget) => switch (widget.key) {
-    ValueKey<String>(:final value) => value.startsWith('shortcut-row-'),
-    _ => false,
-  },
-);
-
-/// The shortcut window at the tools' modifiers.
-Future<void> _modifierPicture(WidgetTester tester) async {
-  await tester.tap(byKey('top-strip-settings-button'));
-  await settleReal(tester, 4);
-  await tester.tap(byKey('menu-edit-keyboard-shortcuts'));
-  await settle(tester, 10);
-  await settleReal(tester, 4);
-  await tester.tap(byKey('shortcut-shelf-pick-tools'));
-  await settleReal(tester, 4);
-  final list = byKey('shortcut-action-list');
-  final last = byKey('shortcut-row-${EditorActionIds.grabTextBoxModifier}');
-  // They close their shelf's list, which knows its length as it is built.
-  final scrolled = tester
-      .state<ScrollableState>(
-        find.descendant(of: list, matching: find.byType(Scrollable)).first,
-      )
-      .position;
-  while (scrolled.pixels < scrolled.maxScrollExtent) {
-    scrolled.jumpTo(scrolled.maxScrollExtent);
-    await settleReal(tester, 2);
-  }
-  final shown = tester.getRect(list);
-  await shot(
-    tester,
-    'tool-modifiers',
-    rect: Rect.fromLTRB(
-      shown.left,
-      // The shelf's own heading, where the list is tall enough for it.
-      // The first row that is whole, where it is not.
-      byKey('shortcut-shelf-toolModifiers').evaluate().isEmpty
-          ? [
-              for (final row in find
-                  .descendant(of: list, matching: _shortcutRows)
-                  .evaluate())
-                tester.getRect(find.byWidget(row.widget)).top,
-            ].where((top) => top >= shown.top).reduce(math.min)
-          : tester.getRect(byKey('shortcut-shelf-toolModifiers')).top - 4,
-      shown.right,
-      tester.getRect(last).bottom + 4,
-    ),
-    ratio: 2,
-  );
-  await closeWindow(tester);
-}
-
-/// The window of a block of sound, its offset a number.
-Future<void> _soundOffsetPicture(WidgetTester tester, Words words) async {
-  await placeMedia(tester, words);
-  final s = sessionOf(tester);
-  s.selectLayer(bounceRow);
-  s.selectFrameIndex(bounceFrame);
-  await settleReal(tester, 6);
-  await pressShared(tester, 'shared-edit-button');
-  await settle(tester, 10);
-  await settleReal(tester, 6);
-  final window = windowBody(tester, byKey('instance-edit-dialog'));
-  await shot(
-    tester,
-    'sound-offset',
-    rect: Rect.fromLTRB(
-      window.left,
-      keyed(tester, ['se-unlink-audio-']).top - 6,
-      window.right,
-      keyed(tester, ['se-offset-']).bottom + 2,
-    ),
-    ratio: 2,
-  );
-  await closeWindow(tester);
-}
-
-/// The export window's cels tab, its timesheet to go out as TDTS.
-Future<void> _timesheetExportPicture(WidgetTester tester) async {
-  await tester.tap(byKey('top-strip-project-button'));
-  await settleReal(tester, 4);
-  await tester.tap(byKey('menu-file-export'));
-  await settleReal(tester, 10);
-  await tester.tap(byKey('export-tab-cels'));
-  await settleReal(tester, 10);
+/// Two cuts' folders in the import window, a bundle each — the second by the
+/// window's own button (`import-bundles.png`).
+Future<void> _bundlePicture(WidgetTester tester) async {
+  final [first, second] = await writeCutFolders(tester);
+  await openFolder(tester, first);
+  FolderPicker.debugFolderPicker = ({String? initialDirectory}) async =>
+      FolderGrant.granted(path: second);
+  await tester.tap(byKey('import-add-folder'));
+  await settleReal(tester, 40);
+  // Its list alone, past the column of where each goes and past the last file.
   final window = windowBody(tester, find.byType(AppWindow).last);
-  final tabs = keyed(tester, ['export-tab-']);
+  final next = tester.getRect(find.text(AppText.strings.imBake).first);
   await shot(
     tester,
-    'export-tabs',
+    'import-bundles',
     rect: Rect.fromLTRB(
       window.left,
       window.top,
-      tabs.right + 12,
-      tabs.bottom + 1,
-    ),
-    ratio: 2,
-  );
-  final format = find.byWidgetPredicate(
-    (widget) =>
-        widget is ExportAccordion &&
-        widget.title == AppText.strings.exTimesheetFormat,
-  );
-  if (byKey('export-tsformat-file').evaluate().isEmpty) {
-    await tester.ensureVisible(format);
-    await tester.tapAt(tester.getTopLeft(format) + const Offset(20, 10));
-    await settleReal(tester, 6);
-  }
-  await pickPaperFormat(
-    tester,
-    'export-tsformat',
-    ExportTimesheetFormat.tdts.jsonValue,
-  );
-  await settleReal(tester, 4);
-  // The pick brought its own row up, and the section's name went past the top.
-  await tester.ensureVisible(format);
-  await settleReal(tester, 6);
-  await shot(
-    tester,
-    'export-tdts',
-    rect: tester.getRect(format).inflate(6),
-    ratio: 2,
-  );
-  await closeWindow(tester);
-}
-
-/// The left strip's buttons, the effects and the finish with one each.
-Future<void> _railPicture(WidgetTester tester) async {
-  await shot(
-    tester,
-    'left-rail',
-    rect: keyed(tester, [
-      for (final id in ['rail-L3', 'rail-L4', 'rail-L5']) railGroupButtonKey(id),
-    ]).inflate(6),
-    ratio: 3,
-  );
-}
-
-/// The tool library beside the colours, and pulled in as far as it goes —
-/// off the rail of the tool settings, which hold theirs as wide as they
-/// need.
-Future<void> _narrowLibraryPictures(WidgetTester tester) async {
-  await tester.tap(byKey(railGroupButtonKey('rail-R1')));
-  await settleReal(tester, 4);
-  final hand = await tester.startGesture(
-    tester.getCenter(byKey('panel-tab-brushes')),
-    kind: PointerDeviceKind.mouse,
-  );
-  await tester.pump(const Duration(milliseconds: 20));
-  await hand.moveBy(const Offset(30, 0));
-  await tester.pump();
-  final beside = tester.getRect(byKey('panel-tab-color-palette'));
-  for (final at in [beside.centerRight, beside.centerRight, beside.center]) {
-    await hand.moveTo(at + const Offset(6, 0));
-    await tester.pump();
-  }
-  await hand.up();
-  await settleReal(tester, 6);
-  Rect body() => tester.getRect(byKey('rail-group-body-rail-R1'));
-  Rect shown() {
-    final it = body();
-    return Rect.fromLTRB(it.left, it.top, it.right, math.min(it.bottom, 420));
-  }
-
-  await shot(tester, 'library-wide', rect: shown(), ratio: 2);
-  await dragGrip(tester, 'rail-R1', const Offset(400, 0));
-  await settleReal(tester, 4);
-  await shot(tester, 'library-narrow', rect: shown(), ratio: 2);
-}
-
-/// The brush's settings down to the two buttons under them.
-Future<void> _toolSettingsPicture(WidgetTester tester) async {
-  final body = tester.getRect(byKey('rail-group-body-rail-L2'));
-  await tester.ensureVisible(byKey('brush-detail-button'));
-  await settleReal(tester, 4);
-  final buttons = keyed(tester, ['brush-reset-button', 'brush-detail-button']);
-  await shot(
-    tester,
-    'tool-settings-buttons',
-    rect: Rect.fromLTRB(
-      body.left,
-      buttons.top - 72,
-      body.right,
-      buttons.bottom + 10,
+      next.left - 8,
+      window.top + window.height * 0.37,
     ),
     ratio: 2,
   );

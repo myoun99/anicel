@@ -1594,7 +1594,15 @@ void main() {
   /// is, as the caller says each; inside the door the three go down as one
   /// (`_SaveTold`). 🔬`clean_code_diff` over master (`257bbb621`) names
   /// those two added and nothing gone.
-  const wideSignatures = 498;
+  ///
+  /// 498 → 492 on 2026-12-26, five gone and one named (a-merged-psd-is-cut-
+  /// on-the-thread-that-paints): `readPsdChannelPlane` (seven),
+  /// `psdPlaneToEightBit` (five), `psdPlanesToRgba` (six), `_readLayers`
+  /// (seven) and `_readComposite` (ten) went as a Photoshop document's planes
+  /// came to be read a row at a time by one class; `_mergedPicture` (six)
+  /// takes what the header says of the one picture the file ends in.
+  /// 🔬`clean_code_diff` over master (`3d6d40f3a`), which stood at 496.
+  const wideSignatures = 492;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2132,7 +2140,10 @@ void main() {
   /// between them, `BrushBlendModeControl.build` lays the button the tool
   /// settings lay too, and `_CurveGraphPainter.paint` draws no line for a
   /// curve that is off.
-  const longBodies = 397;
+  ///
+  /// 397 → 396 on 2026-12-26: `_readComposite` is gone — a Photoshop
+  /// document's merged picture is unpacked as a layer of it is.
+  const longBodies = 396;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///

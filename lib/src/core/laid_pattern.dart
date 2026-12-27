@@ -2,10 +2,16 @@
 /// Checkerboard, Grid and Circle —, as the numbers the engine's kernel takes
 /// (rust/src/kernels/effects/pattern.wgsl).
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-23, on
-/// what-moves-the-pixels-joins-the-fx-list), how opaque each left white: a
-/// hard edge within what a byte tells, a soft one within 1 of 255, and a
-/// grid's within 7 where two soft lines cross.
+/// A pixel is as much of the colour as of it the shape covers, by where its
+/// middle lies, and a feather is the app's one softness ([EdgeTable]). Bars
+/// across and bars down make both of the first two: a grid is where either
+/// lies, a checkerboard where both do or neither — which under a Gaussian,
+/// one way after the other, is what it makes of the whole.
+///
+/// ↩️Read off After Effects 2027 (2026-12-23) till 2026-12-26 (card
+/// effects-made-our-own-way): a square and a line stood by a pixel's corner,
+/// a circle's edge was a pixel and a half wide, and a feather went a width
+/// of its own in each of the three.
 ///
 /// 🚨[LaidPattern.takenAt] RUNS THE SAME STEPS over the one pixel the
 /// eyedropper reads, from the same words.
@@ -13,70 +19,73 @@ library;
 
 import 'dart:math' as math;
 
+import 'soft_edge.dart';
 import 'whole_root.dart';
 
 final class LaidPattern {
   LaidPattern._(
     this._what, {
     required (double, double) place,
-    required (double, double) sizes,
-    (double, double) begins = (0, 0),
-    required (double, double) edges,
-    required bool turned,
-    bool softAcross = false,
-    bool softDown = false,
-  }) : _geometry = [
-         for (final (across, down) in [place, sizes, begins]) ...[
+    (double, double) apart = (1, 1),
+    required (EdgeTable, EdgeTable) edges,
+    bool turned = false,
+  }) : _edges = [edges.$1, edges.$2],
+       _geometry = [
+         for (final (across, down) in [place, apart]) ...[
            _parted(across),
            _parted(down),
          ],
-         _eachOf(edges.$1),
-         _eachOf(edges.$2),
-         (turned ? _turned : 0) |
-             (softAcross ? _softAcross : 0) |
-             (softDown ? _softDown : 0),
+         edges.$1.begins,
+         edges.$2.begins,
+         edges.$1.each,
+         edges.$2.each,
+         if (turned) 1 else 0,
        ];
 
   /// fx Checkerboard: squares of [size] by turns, the one right of [anchor]
-  /// and down from it the first, each edge [feather] pixels and one wide.
-  LaidPattern.squares(
+  /// and down from it the first.
+  factory LaidPattern.squares(
     (double, double) anchor, {
     required (double, double) size,
     required (double, double) feather,
-  }) : this._(
-         _squares,
-         place: anchor,
-         sizes: _wideEnough(size),
-         begins: ((feather.$1 + 1) / 2, (feather.$2 + 1) / 2),
-         edges: (feather.$1 + 1, feather.$2 + 1),
-         turned: false,
-         softAcross: feather.$1 > 0,
-         softDown: feather.$2 > 0,
-       );
+  }) {
+    final (wide, high) = _wideEnough(size);
+    return LaidPattern._(
+      _squares,
+      place: (anchor.$1 + wide / 2, anchor.$2 + high / 2),
+      apart: (2 * wide, 2 * high),
+      edges: (
+        EdgeTable.bars(wide, apart: 2 * wide, softness: feather.$1),
+        EdgeTable.bars(high, apart: 2 * high, softness: feather.$2),
+      ),
+    );
+  }
 
-  /// fx Grid: lines [border] wide through [anchor] and every [size] from it,
-  /// their edges softened inwards over [feather] pixels and one — or, where
-  /// [turned], all but those.
-  LaidPattern.lines(
+  /// fx Grid: lines [border] wide through [anchor] and every [size] from it
+  /// — or, where [turned], all but those.
+  factory LaidPattern.lines(
     (double, double) anchor, {
     required (double, double) size,
     required double border,
     required (double, double) feather,
     required bool turned,
-  }) : this._(
-         _lines,
-         place: anchor,
-         sizes: _wideEnough(size),
-         begins: (border / 2, border / 2),
-         edges: (feather.$1 + 1, feather.$2 + 1),
-         turned: turned,
-         softAcross: feather.$1 > 0,
-         softDown: feather.$2 > 0,
-       );
+  }) {
+    final (wide, high) = _wideEnough(size);
+    return LaidPattern._(
+      _lines,
+      place: anchor,
+      apart: (wide, high),
+      edges: (
+        EdgeTable.bars(border, apart: wide, softness: feather.$1),
+        EdgeTable.bars(border, apart: high, softness: feather.$2),
+      ),
+      turned: turned,
+    );
+  }
 
-  /// fx Circle: a disc of [radius] about [centre], a [hole] in it where one
-  /// is told, the edge of each softened [feather] pixels either way — or,
-  /// where [turned], all but that.
+  /// fx Circle: a disc of [radius] about [centre], less one of [hole] where
+  /// that is told, each under its own [feather] — or, where [turned], all
+  /// but that.
   LaidPattern.disc(
     (double, double) centre, {
     required double radius,
@@ -86,8 +95,12 @@ final class LaidPattern {
   }) : this._(
          _disc,
          place: centre,
-         sizes: (radius + feather.outer, hole == null ? -1 : hole + feather.inner),
-         edges: (2 * feather.outer + 1.5, 2 * feather.inner + 1.5),
+         edges: (
+           EdgeTable.disc(radius, softness: feather.outer),
+           hole == null
+               ? EdgeTable.none
+               : EdgeTable.disc(hole, softness: feather.inner),
+         ),
          turned: turned,
        );
 
@@ -95,18 +108,11 @@ final class LaidPattern {
   static const int _squares = 0;
   static const int _lines = 1;
   static const int _disc = 2;
-  static const int _turned = 1;
-  static const int _softAcross = 2;
-  static const int _softDown = 4;
   static const int _parts = 1024;
-  static const int _all = 65536;
 
   /// [pixels] as the kernel counts them, no farther than its sums hold.
   static int _parted(double pixels) =>
       (pixels * _parts).round().clamp(1 - (1 << 26), (1 << 26) - 1);
-
-  /// How much of its whole a pixel of an edge [wide] pixels wide is.
-  static int _eachOf(double wide) => math.max(1, ((1 << 24) / wide).round());
 
   static (double, double) _wideEnough((double, double) size) =>
       (math.max(1, size.$1), math.max(1, size.$2));
@@ -116,6 +122,10 @@ final class LaidPattern {
   /// The words from the ninth on.
   final List<int> _geometry;
 
+  /// How much of a pixel the bars across take and those down, or the disc
+  /// and its hole.
+  final List<EdgeTable> _edges;
+
   /// It as its kernel reads it, on [paper] — its left, top, right and
   /// bottom —: [colour] laid by the engine's [blend], as much of it as
   /// [share] of 65535.
@@ -124,56 +134,50 @@ final class LaidPattern {
     required int colour,
     required int share,
     required List<int> paper,
-  }) => [_what, blend, colour, share, ...paper, ..._geometry];
+  }) => [
+    _what,
+    blend,
+    colour,
+    share,
+    ...paper,
+    ..._geometry,
+    for (final edge in _edges) ...edge.taken,
+  ];
+
+  static const int _all = EdgeTable.all;
 
   /// How much of the pixel at ([x], [y]) it takes, of 65535.
   int takenAt(int x, int y) {
-    final [left, top, outer, hole, ..., eachOuter, eachInner, how] = _geometry;
-    final way = (x * _parts - left, y * _parts - top);
-    int taken;
+    final [left, top, wide, high, _, _, _, _, turned] = _geometry;
+    final (across, down) = (
+      x * _parts + _parts ~/ 2 - left,
+      y * _parts + _parts ~/ 2 - top,
+    );
+    final int taken;
     if (_what == _disc) {
-      final (right, down) = (way.$1 + _parts ~/ 2, way.$2 + _parts ~/ 2);
-      final out = wholeRootOf(right * right + down * down);
-      taken = _both(
-        _edge(outer - out, eachOuter, eased: true),
-        _all - _edge(hole - out, eachInner, eased: true),
-      );
+      final out = wholeRootOf(across * across + down * down);
+      final [disc, hole] = [for (final edge in _edges) edge.at(out)];
+      taken = disc - math.min(disc, hole);
     } else {
-      final soft = how & (_softAcross | _softDown);
-      final across = _along(way.$1, 0, eased: soft & _softAcross != 0);
-      final down = _along(way.$2, 1, eased: soft & _softDown != 0);
-      taken = _what == _squares
-          ? math.max(math.min(across, down), _all - math.max(across, down))
-          : soft == 0
-          ? math.min(across + down, _all)
-          : _all - _both(_all - across, _all - down);
+      final a = _edges.first.at(_fromNearest(across, wide));
+      final b = _edges.last.at(_fromNearest(down, high));
+      final neither = _both(_all - a, _all - b);
+      taken = _what == _lines
+          ? _all - neither
+          : math.min(_both(a, b) + neither, _all);
     }
-    return math.min(how & _turned != 0 ? _all - taken : taken, _all - 1);
+    return turned == 0 ? taken : _all - taken;
   }
 
-  int _along(int way, int axis, {required bool eased}) {
-    final [size, begins, each] = [
-      for (var at = 2; at < 8; at += 2) _geometry[at + axis],
-    ];
-    final nearest = (2 * way + size) ~/ (2 * size) -
-        ((2 * way + size).remainder(2 * size) < 0 ? 1 : 0);
-    final past = way - nearest * size;
-    if (_what == _lines) {
-      return _edge(begins - past.abs(), each, eased: eased);
-    }
-    final there = _edge(begins + past, each, eased: eased);
-    return nearest.isEven ? there : _all - there;
+  /// How far [way] lies from the nearest of bars [apart].
+  static int _fromNearest(int way, int apart) {
+    final past = way % apart;
+    return math.min(past, apart - past);
   }
 
-  /// How much of all is there [far] past where an edge begins.
-  static int _edge(int far, int each, {required bool eased}) {
-    final part = far <= 0 ? 0 : math.min((far * each) >> 18, _all);
-    if (!eased) {
-      return part;
-    }
-    final half = part >> 1;
-    return (((half * half) >> 15) * (3 * _all ~/ 2 - 2 * half)) >> 14;
+  /// As much of [a] as [b] of 65535 is, as the engine's `blend_mul`.
+  static int _both(int a, int b) {
+    final t = a * b + 0x8000;
+    return (t + (t >> 16)) >> 16;
   }
-
-  static int _both(int a, int b) => ((a >> 1) * (b >> 1)) >> 14;
 }

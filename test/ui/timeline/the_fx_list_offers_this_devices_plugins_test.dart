@@ -297,11 +297,15 @@ void main() {
           'add-effect-radialBlur',
           'add-effect-cameraLensBlur',
           'add-effect-fastBoxBlur',
+          'add-effect-channelBlur',
+          'add-effect-compoundBlur',
+          'add-effect-unsharpMask',
           'add-effect-sharpen',
         ],
         'fx-category-channel': [
           'add-effect-invert',
           'add-effect-minimax',
+          'add-effect-setMatte',
           'add-effect-shiftChannels',
         ],
         'fx-category-colorCorrection': [
@@ -325,6 +329,7 @@ void main() {
         'fx-category-distort': [
           'add-effect-bulge',
           'add-effect-cornerPin',
+          'add-effect-displacementMap',
           'add-effect-magnify',
           'add-effect-mirror',
           'add-effect-offset',
@@ -349,9 +354,17 @@ void main() {
           'add-effect-unmult',
           'add-effect-mask',
         ],
-        'fx-category-matte': ['add-effect-simpleChoker'],
-        'fx-category-noiseAndGrain': ['add-effect-noise'],
-        'fx-category-perspective': ['add-effect-dropShadow'],
+        'fx-category-matte': [
+          'add-effect-matteChoker',
+          'add-effect-simpleChoker',
+        ],
+        'fx-category-noiseAndGrain': ['add-effect-median', 'add-effect-noise'],
+        'fx-category-perspective': [
+          'add-effect-bevelAlpha',
+          'add-effect-bevelEdges',
+          'add-effect-dropShadow',
+          'add-effect-radialShadow',
+        ],
         'fx-category-stylize': [
           'add-effect-colorEmboss',
           'add-effect-emboss',
@@ -361,9 +374,11 @@ void main() {
           'add-effect-motionTile',
           'add-effect-posterize',
           'add-effect-threshold',
+          'add-effect-texturize',
         ],
         'fx-category-text': ['add-effect-celNumber'],
         'fx-category-transition': [
+          'add-effect-gradientWipe',
           'add-effect-irisWipe',
           'add-effect-linearWipe',
           'add-effect-radialWipe',

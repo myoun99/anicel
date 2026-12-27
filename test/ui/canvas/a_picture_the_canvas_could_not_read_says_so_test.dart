@@ -228,8 +228,9 @@ void main() {
     });
   });
 
-  // ⚠️The pill does not say it yet: the refusal is told by the store its
-  // bytes were the last of, the closed project's.
+  // ⚠️The pill says nothing of it: these tiles went through no copy, and no
+  // store has them written down as waiting. One that was pasted is told
+  // (held_bytes_outlive_their_store_test).
   testWidgets('🚨no paint comes apart of a picture pasted of a project closed '
       'since, its bytes kept nowhere', (tester) async {
     await pump(tester);

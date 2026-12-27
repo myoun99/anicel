@@ -337,10 +337,11 @@ typedef KeyHandle = ({double influence, double speed});
 /// and the handle every side but an ease takes: an auto side with the
 /// speed its neighbours imply put in.
 ///
-/// 🔬16.667% is the influence After Effects gives a key it was told none
-/// for, straight or smooth (27.0, by script, 2026-12-23), and what a side
-/// meets across its segment bends by it. ↩️A third, as an Easy Ease's is,
-/// till then.
+/// 📐16.667% is what After Effects' own scripts say of a key that is not
+/// eased ("dealing with KeyframeEase object while copying keyframes in
+/// script", Adobe Community), so a key told nothing leaves for it and comes
+/// of it as it is; what a side meets across its segment bends by it. ↩️A
+/// third, as an Easy Ease's is, till 2026-12-23.
 const KeyHandle linearKeyHandle = (influence: 1 / 6, speed: 1);
 
 /// The handle [side] puts in its segment. [autoSpeed] is read only for an

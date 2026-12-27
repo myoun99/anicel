@@ -153,7 +153,8 @@ void main() {
             for (var c = 0; c < 3; c += 1) {
               expect(
                 bytes[x * 4 + c],
-                closeTo(red[c], 3),
+                // A colour is held no finer than its alpha.
+                closeTo(red[c], 1 + 128 / alpha),
                 reason: 'the row\'s own colour at $x',
               );
             }
@@ -184,8 +185,7 @@ void main() {
     );
   });
 
-  testWidgets('each colour as bright as After Effects reads it (관제 '
-      '2026-12-20, its pixels)', (tester) async {
+  testWidgets('each colour as bright as Rec. 709 has it', (tester) async {
     expect(
       await cut(
         tester,
@@ -196,7 +196,7 @@ void main() {
           2: [0, 0, 255, 255],
         },
       ),
-      about([76, 150, 29, 0, 0]),
+      about([54, 182, 18, 0, 0]),
     );
   });
 

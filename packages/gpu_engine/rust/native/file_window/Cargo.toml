@@ -1,0 +1,24 @@
+[package]
+name = "file_window"
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+# Windows' file window: wgpu-hal's own `windows`, already in the lock. Its
+# features are its own modules and pull no crate in.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+# The app's window, which the file window belongs to: the display's finder,
+# one for every crate that asks (관제 2026-11-08 03:50).
+display = { path = "../display" }

@@ -181,7 +181,7 @@ class LayerFoldTwirl extends StatelessWidget {
     required this.onToggle,
     this.axis = Axis.horizontal,
     this.tooltip = '',
-    this.across = 24,
+    this.across = layerRailCellAcross,
     this.iconSize = 16,
     this.side,
     this.lit = true,
@@ -202,9 +202,9 @@ class LayerFoldTwirl extends StatelessWidget {
   /// What the twirl does, where it says ([layerLaneTwirlTooltip]).
   final String tooltip;
 
-  /// The box across the rail, where it is not the 24 a rail row's controls
+  /// The box across the rail, where it is not the one a layer row's cells
   /// stand in: a storyboard row's own height, a lane group header's glyph,
-  /// a half of a base's attach fold.
+  /// a half of a base's attach fold, a line of no rail's.
   final double across;
 
   /// The glyph's square — a half of a base's attach fold draws it smaller.
@@ -261,9 +261,9 @@ class LayerFoldTwirl extends StatelessWidget {
 }
 
 /// The box across the rail a HALF of a split slot stands in — half the
-/// folder twirl's 24 — and the glyph it draws: smaller than the twirl's
-/// 16, as the half is (I-175-Q4).
-const double railHalfAcross = 12;
+/// folder twirl's — and the glyph it draws: smaller than the twirl's 16, as
+/// the half is (I-175-Q4).
+const double railHalfAcross = layerRailCellAcross / 2;
 const double railHalfIcon = 12;
 
 /// THE SPLIT SLOT: two buttons in one slot's box, [upper] over [lower] —
@@ -320,7 +320,7 @@ Widget? layerRailBigRowCell({
       size: railSlotBox(
         axis,
         slot: layerBigRowSlotWidth,
-        across: 24,
+        across: layerRailCellAcross,
         iconSize: 16,
       ),
     ),
@@ -702,7 +702,7 @@ class LayerTypeButton extends StatelessWidget {
     this.semanticLabel,
     this.onTap,
     this.kindChoices,
-    this.height = 24,
+    this.height = layerRailCellAcross,
   });
 
   /// Addresses the surface: 'timeline' | 'xsheet' | 'storyboard'.

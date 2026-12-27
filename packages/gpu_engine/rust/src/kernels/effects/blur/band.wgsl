@@ -1,7 +1,6 @@
-// What of a picture stays by how bright it is (colour.rs): fx Luma Key's,
-// After Effects' own (🔬AE 2027, 2026-12-24, card
-// what-moves-the-pixels-joins-the-fx-list) — a pixel all there or gone, by
-// whether its light lies from one level up to another.
+// What of a picture stays by how bright it is (colour.rs): fx Luma Key's —
+// a pixel all there or gone, by whether its light lies from one level up to
+// another.
 //
 // ⛔NO LEVEL IS DEFINED HERE — the app makes the words from the effect
 // (`core/light_band.dart`, which asks the same of the one pixel the
@@ -11,28 +10,23 @@
 //        thinned and softened, and `matte.wgsl` to lay the picture under —
 //        or the picture there
 //   5, 6 the least light that lies in the band and the least past it, a
-//        hundredth of the 16-bit scale's one
+//        ten-thousandth of the 16-bit scale's one
 //   7    whether what lies out of the band stays (1), or in it (0)
 //
-// 🔬The light is 0.3, 0.59 and 0.11 of a colour's red, green and blue —
-// Rec. 601's, a figure shorter than a track matte's (`luma_601`): of 32,768
-// colours the darkest kept lay at 100.01 of 255 and the brightest gone at
-// 100.00, the level at 100. What is clear is black.
+// What is clear is black.
 //
 // 🚨PAST THE PAPER WHAT IS CLEAR GOES AS THE PAPER'S NEAREST DOES, alone:
-// After Effects' layer ends there, and what thins and softens the edge
-// takes nothing from past it; here it reads on, and a picture that ends
-// with its paper would fade along it.
+// nothing is there to be told bright or dark, and a picture that ends with
+// its paper would fade along it where its edge is thinned and softened.
 //
-// Needs round.wgsl before it.
+// Needs round.wgsl and shared/luma.wgsl before it.
 
-// The light of the pixel at `at`, at most 100 · 65535.
+// The light of the pixel at `at`, at most 10000 · 65535.
 fn band_light(at: vec2<i32>) -> u32 {
-  if (round_read(at).w == 0u) {
+  if (held_seen(at).w == 0u) {
     return 0u;
   }
-  let colour = held_straight(at.x, at.y);
-  return 30u * colour.x + 59u * colour.y + 11u * colour.z;
+  return luma_sum(held_straight(at.x, at.y).xyz);
 }
 
 fn band_stays(at: vec2<i32>) -> bool {
@@ -42,7 +36,7 @@ fn band_stays(at: vec2<i32>) -> bool {
 
 // What it puts at `at`, premultiplied.
 fn band_at(at: vec2<i32>) -> vec4<u32> {
-  let own = round_read(at);
+  let own = held_seen(at);
   if (law_word(4u) == 0u) {
     return select(vec4<u32>(0u), own, band_stays(at));
   }

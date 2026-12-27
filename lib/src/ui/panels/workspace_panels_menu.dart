@@ -89,6 +89,14 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
 
   WidgetBuilder? _historyPill;
 
+  /// The room at the top strip's end that the right strip's pills stand in,
+  /// where they stand in the window's corner — none where they start under
+  /// the top strip.
+  Widget cornerKept(BuildContext context) =>
+      _cornerKept?.call(context) ?? const SizedBox.shrink();
+
+  WidgetBuilder? _cornerKept;
+
   /// Which edge the FLOATING REGION is docked to — the timeline and the
   /// paper panels it switches between.
   ///
@@ -147,6 +155,7 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
     void Function(String tabId)? floorTabSelector,
     WidgetBuilder? floorGroups,
     WidgetBuilder? historyPill,
+    WidgetBuilder? cornerKept,
     bool Function()? regionOnTop,
     void Function(bool onTop)? regionMover,
     bool Function()? railToolsOnly,
@@ -165,6 +174,7 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
     _floorTabSelector = floorTabSelector;
     _floorGroups = floorGroups;
     _historyPill = historyPill;
+    _cornerKept = cornerKept;
     _regionOnTop = regionOnTop;
     _regionMover = regionMover;
     _railToolsOnly = railToolsOnly;
@@ -202,6 +212,7 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
     _floorTabSelector = null;
     _floorGroups = null;
     _historyPill = null;
+    _cornerKept = null;
     _regionOnTop = null;
     _regionMover = null;
     _railToolsOnly = null;

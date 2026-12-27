@@ -1560,6 +1560,7 @@ Widget _foldRow(VoidCallback toggle, Widget row) => ControlPressClaim(
 Widget _twirl(String bundle, {required bool open}) => LayerFoldTwirl(
   name: 'shortcut-bundle-$bundle',
   expanded: open,
+  across: 24,
   onToggle: null,
 );
 

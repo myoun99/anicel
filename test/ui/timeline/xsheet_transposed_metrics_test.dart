@@ -895,13 +895,13 @@ layers: [folder, member],
     });
 
     testWidgets('its box is turned with the sheet — its slot along the '
-        'column, the row\'s 24 across it', (tester) async {
+        'column, the row\'s cell across it', (tester) async {
       await tester.pumpWidget(gridWithFolder(onToggleCollapsed: (_) {}));
       expect(
         tester.getSize(
           find.named('xsheet-folder-twirl-f'),
         ),
-        const Size(24, layerLaneToggleSlotWidth),
+        const Size(layerRailCellAcross, layerLaneToggleSlotWidth),
       );
     });
   });

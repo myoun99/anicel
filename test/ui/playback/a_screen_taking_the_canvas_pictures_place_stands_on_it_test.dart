@@ -208,7 +208,7 @@ void main() {
         const ValueKey('first'),
         pictureUp: pictureUp,
         leftUp: leftUp,
-        stood: (canvas: canvas, stand: 'first'),
+        stood: (canvas: canvas, stand: 'first', carried: false),
       ),
     );
     await upIn(tester, first);
@@ -231,7 +231,7 @@ void main() {
         const ValueKey('next'),
         pictureUp: pictureUp,
         leftUp: leftUp,
-        stood: (canvas: canvas, stand: 'next'),
+        stood: (canvas: canvas, stand: 'next', carried: false),
       ),
     );
     expect(
@@ -406,7 +406,7 @@ void main() {
         const ValueKey('first'),
         pictureUp: pictureUp,
         leftUp: leftUp,
-        stood: (canvas: canvas, stand: 'first'),
+        stood: (canvas: canvas, stand: 'first', carried: false),
       ),
     );
     await upIn(tester, first);
@@ -446,7 +446,7 @@ void main() {
         pictureUp: pictureUp,
         leftUp: leftUp,
         size: bigger,
-        stood: (canvas: canvas, stand: 'next'),
+        stood: (canvas: canvas, stand: 'next', carried: false),
       ),
     );
     expect(

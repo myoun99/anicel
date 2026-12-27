@@ -565,10 +565,7 @@ class _TableLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      SizedBox(
-        height: metrics.lineHeight,
-        child: toggle(ImportFileTable.switchWidth),
-      ),
+      toggle(ImportFileTable.switchWidth),
       SizedBox(
         width: ImportFileTable.labelWidth,
         height: metrics.lineHeight,
@@ -1112,12 +1109,11 @@ class _ImportFileTableState extends State<ImportFileTable> {
       child: _AmongBundles(
         row: row,
         over: _over,
+        // ⛔Not [ImportTableMetrics.rowPadV] too: what stands in a row stands
+        // in its middle, and the switch on all of it ([_switch]).
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            ImportFileTable._sidePadding,
-            ImportTableMetrics.rowPadV,
-            ImportFileTable._sidePadding,
-            ImportTableMetrics.rowPadV,
+          padding: const EdgeInsets.symmetric(
+            horizontal: ImportFileTable._sidePadding,
           ),
           child: cells,
         ),
@@ -1188,6 +1184,11 @@ class _ImportFileTableState extends State<ImportFileTable> {
   /// [row]'s switch: the app's boolean, in the box its slot promises, for
   /// [targets] — the rows a press on it acts on — and a drag from it paints
   /// the rows it crosses ([_swipeColumns]).
+  ///
+  /// As tall as the row, so that two rows' switches meet, as two rows' eyes
+  /// do (`layerRailCellAcross`). ↩️It stood in the row's padding till
+  /// 2026-12-26: a press between two of them picked the row, and a sweep
+  /// from there picked six (검증/서피스).
   Widget _switch(
     ImportFileRow row,
     ImportRowSwitch switched,
@@ -1203,7 +1204,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
         value: switched.on,
         size: AppIconButtonBox(
           width: ImportFileTable.switchWidth,
-          height: metrics.lineHeight,
+          height: metrics.rowHeight,
           iconSize: 14,
           isACell: true,
         ),
@@ -1400,20 +1401,25 @@ class _OptionCell extends StatelessWidget {
         customBorder: AppShapes.container(AppShapes.wellRadius),
         onTap: silentPress(press),
         child: column.style == ImportColumnStyle.toggle
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // The claim above fires the toggle; the ring is only
-                  // its look (enabled, or dead when locked) — the app's
-                  // one boolean, guide-sym ⑥⑧.
-                  BooleanDot(
-                    value: value == true,
-                    enabled: !locked && enabled,
-                    size: ImportTableMetrics.dotSize,
-                  ),
-                  const SizedBox(width: ImportTableMetrics.dotGap),
-                  Text(column.cellWordOf(path), style: wordStyle),
-                ],
+            // As tall as the row, as the row's switch is: a swept column's
+            // cells meet ([PressFace.pressedShape]).
+            ? Center(
+                widthFactor: 1,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // The claim above fires the toggle; the ring is only
+                    // its look (enabled, or dead when locked) — the app's
+                    // one boolean, guide-sym ⑥⑧.
+                    BooleanDot(
+                      value: value == true,
+                      enabled: !locked && enabled,
+                      size: ImportTableMetrics.dotSize,
+                    ),
+                    const SizedBox(width: ImportTableMetrics.dotGap),
+                    Text(column.cellWordOf(path), style: wordStyle),
+                  ],
+                ),
               )
             : Container(
                 padding: const EdgeInsets.symmetric(

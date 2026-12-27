@@ -1,10 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/channel_curves.dart';
 import 'package:anicel/src/core/channel_tables.dart';
+import 'package:anicel/src/core/color_matrix.dart' show luminanceOf;
 
-/// What the curves of `channel_curves.dart` are where no render of After
-/// Effects says it alone; what it drew is held in
-/// the_colour_effects_draw_what_after_effects_drew_test.dart.
+/// What the curves of `channel_curves.dart` are, by hand; what comes of a
+/// colour by them, in
+/// the_colour_effects_draw_by_their_formulas_test.dart.
 void main() {
   List<int> wordsOf(ChannelCurve curve) =>
       ChannelTables.of([curve, (value) => value, (value) => value]).words
@@ -31,44 +32,79 @@ void main() {
       wordsOf(BalanceCurve(shadow: 0, midtone: 0, highlight: 0).of),
       asItIs,
     );
-    final (one, none) = ([0.5, 0.5, 0.5], [0.0, 0.0, 0.0]);
-    for (final curve in [
-      ...BalanceCurve.keepingLight(shadows: one, midtones: one, highlights: one),
-      ...BalanceCurve.keepingLight(
-        shadows: none,
-        midtones: none,
-        highlights: none,
-      ),
-    ]) {
-      expect(wordsOf(curve.of), asItIs, reason: 'three alike keep the light');
-    }
   });
 
-  test('a balance goes up all the way from black to white, its toe with it',
-      () {
-    for (final midtone in [0.05, 0.3, 0.7, 1.0]) {
-      final curve = BalanceCurve(shadow: 0, midtone: midtone, highlight: 0);
-      var last = 0.0;
-      for (var at = 1; at <= 4096; at += 1) {
-        final value = curve.of(at / 4096);
-        expect(value, greaterThan(last), reason: '$midtone at $at');
-        last = value;
+  /// That [curve] goes up all the way, or [flat]s out at an end alone.
+  void rises(ChannelCurve curve, {bool flat = false, required String of}) {
+    var last = curve(0);
+    for (var at = 1; at <= 4096; at += 1) {
+      final value = curve(at / 4096);
+      expect(
+        value,
+        flat && (last == 0 || last == 1)
+            ? greaterThanOrEqualTo(last)
+            : greaterThan(last),
+        reason: '$of at $at',
+      );
+      last = value;
+    }
+  }
+
+  test('a balance moves black and white a quarter of the way at the most, '
+      'and bends the middle by a power of two', () {
+    List<double> ends({double dark = 0, double middle = 0, double light = 0}) {
+      final curve = BalanceCurve(
+        shadow: dark,
+        midtone: middle,
+        highlight: light,
+      );
+      return [for (final value in [0.0, 0.5, 1.0]) curve.of(value)];
+    }
+
+    expect(ends(dark: 1), [0.25, 0.625, 1]);
+    expect(ends(dark: -1), [0, 0.375, 1]);
+    expect(ends(light: -1), [0, 0.375, 0.75]);
+    expect(ends(light: 1), [0, 0.625, 1]);
+    expect(ends(middle: 1), [0, closeTo(0.70711, 1e-5), 1]);
+    expect(ends(middle: -1), [0, closeTo(0.25, 1e-9), 1]);
+    for (final dark in [-1.0, 0.3, 1.0]) {
+      for (final middle in [-1.0, 0.0, 0.7]) {
+        for (final light in [-1.0, 0.4, 1.0]) {
+          rises(
+            BalanceCurve(shadow: dark, midtone: middle, highlight: light).of,
+            flat: true,
+            of: '$dark $middle $light',
+          );
+        }
       }
-      expect(curve.of(0), 0);
-      expect(curve.of(1), 1);
     }
   });
 
-  test('a light kept that cuts a channel from both ends past each other '
-      'leaves it black and white, cut where its white is', () {
-    final red = BalanceCurve.keepingLight(
-      shadows: [-1, 1, 1],
-      midtones: [0, 0, 0],
-      highlights: [1, -1, -1],
-    ).first;
-    expect(
-      [for (final value in [0.0, 0.21, 0.22, 0.5, 1.0]) red.of(value)],
-      [0, 0, 1, 1, 1],
-    );
+  test('a balance that keeps the light makes no grey lighter or darker', () {
+    for (final three in [
+      [1.0, 0.0, 0.0],
+      [-0.4, 0.2, 1.0],
+      [0.5, 0.5, 0.5],
+    ]) {
+      final kept = balanceOfNoLight(three);
+      expect(luminanceOf(kept[0], kept[1], kept[2]), closeTo(0, 1e-12));
+      expect(kept[0] - kept[1], closeTo(three[0] - three[1], 1e-12));
+      expect(kept[2] - kept[1], closeTo(three[2] - three[1], 1e-12));
+    }
+  });
+
+  test('a stretch lifts the darkest so many times, and white not at all', () {
+    for (final stretch in [1.0, 2.5, 4.0]) {
+      final curve = PedestalCurve(
+        gamma: 1,
+        pedestal: 0,
+        gain: 1,
+        blackStretch: stretch,
+      ).of;
+      expect(curve(1e-6) / 1e-6, closeTo(stretch, 1e-4));
+      expect(curve(0.5), 0.5 * (1 + (stretch - 1) / 4));
+      expect(curve(1), 1);
+      rises(curve, of: '$stretch');
+    }
   });
 }

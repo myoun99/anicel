@@ -51,5 +51,9 @@ void main() {
     expect(adapter, contains('"${OsInputTrace.channel.name}"'));
     expect(adapter, contains('call.method == "watch"'));
     expect(adapter, contains('invokeMethod("heard", event)'));
+    // Both on the clock Android stamps an event by, in the microseconds
+    // Flutter's engine stamps its own of it with (AndroidTouchProcessor).
+    expect(adapter, contains('"stamp" to event.eventTime * 1000'));
+    expect(adapter, contains('"handed" to SystemClock.uptimeMillis() * 1000'));
   });
 }

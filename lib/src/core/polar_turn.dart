@@ -2,10 +2,16 @@
 /// Polar Coordinates —, as the numbers the engine's kernel takes
 /// (rust/src/kernels/effects/blur/polar.wgsl).
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-24, on
-/// what-moves-the-pixels-joins-the-fx-list): its own places, whole and half
-/// of the way — an angle a 6.28th of the last pixel's place across, and as
-/// far out as half the paper's height is all of it down.
+/// The paper's across is once round the largest circle that fits it, from
+/// straight up and against the clock — what is drawn stands with its foot
+/// out and reads as it did —, and its down is out from the middle to that.
+/// Each way is the other's own: bent and rolled out again, or rolled out and
+/// bent, a picture is what it was, but for what lay past the circle.
+///
+/// ↩️By the places After Effects 2027 was read to take (2026-12-24) till
+/// 2026-12-26 (card effects-made-our-own-way): a turn was 6.28 round and a
+/// pixel short of the paper's width, which left a seam where it closes, and
+/// one rolled out went by the paper's corners, so it was not one bent.
 library;
 
 import 'dart:math' as math;
@@ -25,17 +31,16 @@ final class PolarTurn implements PlaceLaw {
         ...sidesOf(paper),
         if (back) 0 else _unrolls,
         (goes * _whole).round(),
-        (paper.width / 2 * _parts).round(),
-        (paper.height / 2 * _parts).round(),
-        // A wall of once round, and how many heights are as far out.
+        ((paper.width - 1) / 2 * _parts).round(),
+        ((paper.height - 1) / 2 * _parts).round(),
         if (back)
-          math.min(_round / paper.width, _round - 1).round()
+          (_round / 2 / paper.width).round()
         else
-          ((paper.width - 1) * 2 * math.pi / 6.28 * _parts).round(),
+          (paper.width * _parts).round(),
         if (back)
-          (_halfDiagonalOf(paper) / paper.height * _whole).round()
+          (_farOf(paper) / paper.height * _whole).round()
         else
-          2 * _whole,
+          math.min(paper.height / _farOf(paper) * _whole, _round - 1).round(),
         ..._table,
       ]);
 
@@ -50,8 +55,8 @@ final class PolarTurn implements PlaceLaw {
   /// The steps each of its table's two halves goes by.
   static const int _steps = 1024;
 
-  static double _halfDiagonalOf(Rect paper) =>
-      math.sqrt(paper.width * paper.width + paper.height * paper.height) / 2;
+  /// How far out the circle lies.
+  static double _farOf(Rect paper) => paper.shortestSide / 2;
 
   /// The arctangent of each step up to one, how much of once round it is,
   /// and the sine of each of a quarter round: the same whatever the turn.

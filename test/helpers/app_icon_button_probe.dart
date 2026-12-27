@@ -11,6 +11,7 @@ final class IconButtonReading {
   IconButtonReading._({
     required this.tooltip,
     required this.onPressed,
+    required this.looksOff,
     required this.isSelected,
     required this.danger,
     required this.icon,
@@ -20,6 +21,10 @@ final class IconButtonReading {
 
   final String tooltip;
   final VoidCallback? onPressed;
+
+  /// Whether it wears a dead button's ink — dead, or
+  /// [AppIconButton.looksOff].
+  final bool looksOff;
   final bool isSelected;
   final bool danger;
 
@@ -60,6 +65,7 @@ extension AppIconButtonProbe on WidgetTester {
       return IconButtonReading._(
         tooltip: button.tooltip,
         onPressed: button.onPressed,
+        looksOff: button.onPressed == null || button.looksOff,
         isSelected: button.isSelected,
         danger: button.danger,
         icon: icon is Icon ? icon.icon : null,
@@ -73,6 +79,7 @@ extension AppIconButtonProbe on WidgetTester {
     return IconButtonReading._(
       tooltip: button.tooltip,
       onPressed: button.onPressed,
+      looksOff: button.onPressed == null || button.looksOff,
       isSelected: button.isSelected,
       danger: button.danger,
       icon: glyph is RailIconGlyph ? glyph.icon : null,

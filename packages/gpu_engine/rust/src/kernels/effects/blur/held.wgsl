@@ -53,14 +53,13 @@ fn held_id(id: vec3<u32>) -> vec3<u32> {
 // Where pixel (x, y) is among the grid's tiles — tile after tile, rows of
 // them — or none past the grid.
 fn held_tile_word(x: i32, y: i32) -> i32 {
-  let lx = x - held.grid_x0;
-  let ly = y - held.grid_y0;
-  if (lx < 0 || ly < 0 || u32(lx) >= held.grid_columns * TILE_SIDE
-      || u32(ly) >= held.grid_rows * TILE_SIDE) {
-    return -1;
-  }
-  let tile = (u32(ly) / TILE_SIDE) * held.grid_columns + u32(lx) / TILE_SIDE;
-  return i32(tile * TILE_TEXELS + tile_texel(u32(lx), u32(ly)));
+  // One before the grid is past its end, as a u32 is. No branch: a law's
+  // loops ask it tap after tap.
+  let lx = u32(x - held.grid_x0);
+  let ly = u32(y - held.grid_y0);
+  let lies = (lx < held.grid_columns * TILE_SIDE) & (ly < held.grid_rows * TILE_SIDE);
+  let tile = (ly / TILE_SIDE) * held.grid_columns + lx / TILE_SIDE;
+  return select(-1, i32(tile * TILE_TEXELS + tile_texel(lx, ly)), lies);
 }
 
 // Where pixel (x, y) begins in a plane of `words` words a pixel.
@@ -82,6 +81,18 @@ fn held_read(x: i32, y: i32) -> vec4<u32> {
   }
   let at = held_plane_word(x, y, held.source_x0, held.source_y0, held.source_width, 2u);
   return blend_unpack16(vec2<u32>(pixels_in[at], pixels_in[at + 1u]));
+}
+
+// The source's pixel at `at`, premultiplied on the 16-bit scale — nothing
+// past the grid, which holds all there is of it.
+fn held_seen(at: vec2<i32>) -> vec4<u32> {
+  let word = held_tile_word(at.x, at.y);
+  if (held.source_tiles == 1u) {
+    return blend_unpack8_premultiplied(select(pixels_in[max(word, 0)], 0u, word < 0));
+  }
+  let first = held_plane_word(at.x, at.y, held.source_x0, held.source_y0, held.source_width, 2u);
+  let pair = vec2<u32>(pixels_in[select(first, 0u, word < 0)], pixels_in[select(first, 0u, word < 0) + 1u]);
+  return select(blend_unpack16(pair), vec4<u32>(0u), word < 0);
 }
 
 // The source's pixel (x, y), in the grid, straight on the 16-bit scale: a

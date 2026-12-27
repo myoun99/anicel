@@ -1,12 +1,15 @@
-/// A COLOUR THAT GOES FROM ONE TO ANOTHER ACROSS THE PICTURE — After
-/// Effects' Gradient Ramp as one pixel's law, by where it lies.
+/// A COLOUR THAT GOES FROM ONE TO ANOTHER ACROSS THE PICTURE — fx Gradient
+/// Ramp as one pixel's law, by where its middle lies: a straight one or one
+/// round its start, as SVG's two gradients go (SVG 2 §14.2), its colours
+/// mixed as they are stored.
 ///
-/// 🔬Read off After Effects 2027 (관제 2026-12-23, on
-/// levels-shadow-and-choker-join-the-fx-list): within a 40th of a byte. Its
-/// Ramp Scatter by nine amounts (eleven-colour-effects-join-the-fx-list):
-/// a pixel shows the colour some whole pixels off, as a bell throws it —
-/// one deviation .39 of a pixel at 1, 1.95 at 10, 9.8 at 100, 31 at its
-/// whole 512.
+/// It is thrown by a byte's step ([ColorNoise.aBytesStep]), so that a long
+/// one lies in no bands, and its scatter is how many pixels along the way a
+/// pixel may be thrown to read its colour, either way.
+///
+/// ↩️Read off After Effects 2027 (2026-12-23) till 2026-12-26 (card
+/// effects-made-our-own-way): a pixel lay at its corner, and its scatter
+/// threw it across and down by a bell .39 of the number's 0.7th power wide.
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `gradient.wgsl`: the
 /// engine runs it over a picture and this over the eyedropper's one pixel,
@@ -14,10 +17,8 @@
 /// (the_engine_lays_a_gradient_as_the_eyedropper_reads_it_test).
 library;
 
-import 'dart:math' as math;
-
-import 'alike_maths.dart';
 import 'argb_channels.dart';
+import 'color_noise.dart';
 import 'drawn_numbers.dart';
 import 'whole_root.dart';
 
@@ -34,10 +35,6 @@ const int _farthest = (1 << 28) - 1;
 /// are for its frame: no frame's grain goes with them.
 const int _draw = 0x52414D50;
 
-/// One deviation of [ColorGradient._thrown]'s six bytes added up, times
-/// this, is 65536: a pixel.
-const double _deviation = 256 * math.sqrt2;
-
 /// A gradient as the engine runs it.
 final class ColorGradient {
   const ColorGradient._(this.words);
@@ -45,8 +42,7 @@ final class ColorGradient {
   /// From [startColor] at [from] to [endColor] at [to] and past it, in
   /// pixels — straight along the way between them, or, [round], the same
   /// all round the first — [share] of it, 0…1, over the picture's own
-  /// colours, each pixel's read as far off as a [scatter] of 0…512 throws
-  /// it.
+  /// colours, each pixel's read up to [scatter] pixels off along the way.
   factory ColorGradient.between(
     (double, double) from,
     (double, double) to, {
@@ -68,12 +64,13 @@ final class ColorGradient {
         argbAsRgbWord(endColor),
         if (round) 1 else 0,
         (share * _one).round(),
-        (0.39 * alikePower(scatter, 0.7) * _deviation).round(),
+        (scatter * _perPixel).round(),
+        ColorNoise.aBytesStep,
       ]),
     );
   }
 
-  /// The nine words the engine's `gradient_words` takes.
+  /// The ten words the engine's `gradient_words` takes.
   final List<int> words;
 
   /// One straight colour of the pixel [at] under the gradient, each channel
@@ -84,46 +81,48 @@ final class ColorGradient {
     int blue,
     ({int x, int y}) at,
   ) {
-    final (right, down) = _thrown(at.x, at.y);
-    final along = _along(at.x + right, at.y + down);
-    int laid(int own, int shift) {
+    final along = _along(at.x, at.y, _thrown(at.x, at.y));
+    int shown(int shift) {
       int end(int word) => ((words[word] >> shift) & 0xff) * 257;
-      return _between(own, _between(end(4), end(5), along), words[7]);
+      return _between(end(4), end(5), along);
     }
 
-    return (red: laid(red, 0), green: laid(green, 8), blue: laid(blue, 16));
-  }
-
-  /// How many whole pixels to the right and down of ([x], [y]) its colour
-  /// is read: six bytes of the numbers it draws added up each way, a bell
-  /// round 765.
-  (int, int) _thrown(int x, int y) {
-    final (first, second, third) = drawnNumbers(x, y, _draw);
-    int twos(int drawn) => (drawn & 0xff00ff) + (drawn >> 8 & 0xff00ff);
-    int thrown(int four, int two) {
-      final bell = (four & 0xffff) + (four >> 16) + two - 765;
-      return (bell * words[8] + 32768) >> 16;
-    }
-
-    final last = twos(third);
+    final laid = ColorNoise.thrownWide(
+      words[9],
+      frame: _draw,
+      eachChannel: false,
+    ).through(shown(0), shown(8), shown(16), at);
     return (
-      thrown(twos(first), last & 0xffff),
-      thrown(twos(second), last >> 16),
+      red: _between(red, laid.red, words[7]),
+      green: _between(green, laid.green, words[7]),
+      blue: _between(blue, laid.blue, words[7]),
     );
   }
 
-  /// How far along the way the pixel ([x], [y]) lies, at its top left
-  /// corner: none before its start, all of it past its end.
-  int _along(int x, int y) {
+  /// How far along the way the pixel ([x], [y]) reads its colour, so many
+  /// 256ths of a pixel, as likely any as another as far as it may.
+  int _thrown(int x, int y) {
+    final far = words[8];
+    return ((drawnNumbers(x, y, _draw).$3 * (2 * far + 1)) >> 32) - far;
+  }
+
+  /// How far along the way the pixel ([x], [y]) lies, thrown on by [thrown]:
+  /// none before its start, all of it past its end.
+  int _along(int x, int y, int thrown) {
     final [fromX, fromY, toX, toY] = [
       for (final word in words.take(4)) word.toSigned(32),
     ];
     final (wayX, wayY) = (toX - fromX, toY - fromY);
-    final (atX, atY) = (x * _perPixel - fromX, y * _perPixel - fromY);
+    const half = _perPixel ~/ 2;
+    final (atX, atY) = (
+      x * _perPixel + half - fromX,
+      y * _perPixel + half - fromY,
+    );
     final squared = wayX * wayX + wayY * wayY;
+    final long = wholeRootOf(squared);
     final (past, length) = words[6] == 1
-        ? (wholeRootOf(atX * atX + atY * atY), wholeRootOf(squared))
-        : (atX * wayX + atY * wayY, squared);
+        ? (wholeRootOf(atX * atX + atY * atY) + thrown, long)
+        : (atX * wayX + atY * wayY + thrown * long, squared);
     if (length == 0 || past < 0) {
       return 0;
     }

@@ -27,6 +27,9 @@ import '../flutter_test_run.dart';
 ///   was doing where a graphics device went, where it stood under a hand,
 ///   and where a job of the engine's took as long: the newest of each, kept
 ///   across runs. See `KeptLog`.
+/// • `pen-forms.txt` — how the pens' tablets say them in reports of their
+///   own, found by one run for the next to begin with; a run without it
+///   finds it again. See `penFormsFile`.
 /// • `launch-labels.txt` — the launch splash's stage names in the app's
 ///   language, written by a run and read by the next one's runner, which
 ///   speaks before Dart does. See `LaunchSplash.labelsFileName`.

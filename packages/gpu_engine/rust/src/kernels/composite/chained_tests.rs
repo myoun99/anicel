@@ -68,8 +68,8 @@ fn matrix() -> &'static [u32; MATRIX_WORDS] {
 pub(super) fn gaussian(rect: TileRect, sigmas: (f64, f64), reaches: (u32, u32)) -> Op<'static> {
     let whole = rect.pixels();
     Op::Gaussian(Blur {
-        across: Way { sigma: sigmas.0, reach: reaches.0, less: 0.0 },
-        down: Way { sigma: sigmas.1, reach: reaches.1, less: 0.0 },
+        across: Way { sigma: sigmas.0, reach: reaches.0 },
+        down: Way { sigma: sigmas.1, reach: reaches.1 },
         picture: whole,
         edge: Edge::Nothing,
         puts: whole,

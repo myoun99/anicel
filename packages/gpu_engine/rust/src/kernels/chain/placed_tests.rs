@@ -8,6 +8,7 @@ use super::{Colour, Op};
 use crate::kernels::blend::mode;
 use crate::kernels::effects::blur::placed::{PLACED_NAMED, Placed, placed_words};
 use crate::kernels::effects::tests::rgba;
+use crate::kernels::shared::sixteen_bit;
 use crate::testing::assert_pinned;
 
 /// All the pixels the tiles hold.
@@ -35,9 +36,11 @@ struct Laid {
     lays: [i32; 4],
     point: [f64; 2],
     way: [f64; 2],
-    inner: f64,
-    reach: f64,
+    /// How far from its middle a lens is all there, over how many pixels it
+    /// goes, and whether it is a square.
+    whole: f64,
     wide: f64,
+    square: bool,
     share: u32,
     blend: u32,
     map: [f64; 9],
@@ -51,9 +54,9 @@ impl Laid {
             lays: ALL,
             point: [0.0; 2],
             way: [1.0, 0.0],
-            inner: 0.0,
-            reach: 1.0,
+            whole: 0.0,
             wide: 1.0,
+            square: false,
             share: 65535,
             blend: mode::NORMAL,
             map,
@@ -67,15 +70,16 @@ impl Laid {
         let parts = |pixels: f64| (pixels * 1024.0).round() as i32 as u32;
         words.extend(self.point.map(parts));
         words.extend(self.way.map(|way| (way * 65536.0).round() as i32 as u32));
-        words.extend([self.inner, self.reach].map(parts));
-        words.push((f64::from(1 << 24) / self.wide).round() as u32);
-        words.extend([self.share, self.blend]);
+        words.push(parts(self.whole));
+        words.push((64.0 * f64::from(1 << 24) / self.wide).round() as u32);
+        words.extend([u32::from(self.square), self.share, self.blend]);
         let [a, b, c, d, e, f, g, h, i] = self.map;
         let [x, y] = [self.lays[0], self.lays[1]].map(f64::from);
         let own = [a, b, a * x + b * y + c, d, e, d * x + e * y + f, g, h, g * x + h * y + i];
         for entry in own.map(f64::to_bits) {
             words.extend([entry as u32, (entry >> 32) as u32]);
         }
+        words.extend((0..=64).map(|at| sixteen_bit(1.0 - f64::from(at) / 64.0)));
         words.try_into().expect("its words")
     }
 
@@ -150,9 +154,8 @@ impl Laid {
     /// How much of the pixel (x, y) the lens takes, 0…1.
     fn in_lens(&self, x: i32, y: i32) -> f64 {
         let way = [f64::from(x) + 0.5 - self.point[0], f64::from(y) + 0.5 - self.point[1]];
-        let past = way.map(|way| (way.abs() - self.inner).max(0.0));
-        let part = ((self.reach - past[0].hypot(past[1])) / self.wide).clamp(0.0, 1.0);
-        part * part * (3.0 - 2.0 * part)
+        let taken = |far: f64| (1.0 - (far - self.whole) / self.wide).clamp(0.0, 1.0);
+        if self.square { taken(way[0].abs()) * taken(way[1].abs()) } else { taken(way[0].hypot(way[1])) }
     }
 }
 
@@ -279,13 +282,13 @@ fn behind_the_horizon_there_is_nothing() {
 
 fn lenses() -> [Laid; 4] {
     let twice = [0.5, 0.0, 30.0, 0.0, 0.4, 72.0, 0.0, 0.0, 1.0];
-    let disc = Laid { point: [60.0, 120.0], reach: 50.75, wide: 1.5, ..Laid::of(LENS, twice) };
+    let disc = Laid { point: [60.0, 120.0], whole: 49.5, wide: 1.0, ..Laid::of(LENS, twice) };
     [
         disc,
-        Laid { reach: 71.25, wide: 41.5, share: 40000, point: [60.3, 119.7], ..disc },
-        Laid { inner: 39.25, reach: 21.5, wide: 21.5, ..disc },
+        Laid { whole: 29.75, wide: 41.5, share: 40000, point: [60.3, 119.7], ..disc },
+        Laid { whole: 39.25, wide: 21.5, square: true, ..disc },
         // Softer than it is large: not all there in its very middle.
-        Laid { inner: -40.75, reach: 201.5, wide: 201.5, ..disc },
+        Laid { whole: -40.75, wide: 141.5, square: true, ..disc },
     ]
 }
 
@@ -321,10 +324,10 @@ fn a_lens_is_laid_by_its_blend_or_alone() {
     let add = Laid { blend: mode::ADD, ..lens };
     assert_eq!(at(add, 60, 120), rgba(200, 120, 40, 255));
     assert_eq!(at(add, 0, 120), grey(0, 0));
-    // As an effect lays it (blend_by_an_effect): 100 over what 60 leaves of
-    // 255, where a row's dodge at 60 % would be 139.
+    // As a row at 60 % is laid: 100 dodged by itself is 100 of what 155
+    // leaves, 165, and that six tenths of the way from 100.
     let dodge = Laid { blend: mode::COLOR_DODGE, share: 39321, ..lens };
-    assert_eq!(at(dodge, 60, 120), rgba(131, 70, 21, 255));
+    assert_eq!(at(dodge, 60, 120), rgba(139, 71, 21, 255));
     let alone = Laid { blend: ALONE, share: 32768, ..lens };
     assert_eq!(at(alone, 60, 120), rgba(100, 60, 20, 128));
     assert_eq!(at(alone, 0, 120), 0);
@@ -399,8 +402,8 @@ fn what_its_sums_do_not_hold_is_refused() {
         (0, -far), (1, -far), (2, far), (3, far), (0, 256), (1, 256), (4, 16), (4, i64::from(PAST | LENS)),
         (4, i64::from(WRAPS | PAPER)),
         (5, -far), (6, -far), (7, far), (8, far), (7, -128), (8, 0), (9, 1 << 28), (10, -(1 << 28)),
-        (11, 65537), (12, -65537), (13, 1 << 28), (14, -(1 << 28)), (15, 0), (15, (1 << 24) + 1),
-        (16, 65536), (17, 33), (17, 31),
+        (11, 65537), (12, -65537), (13, 1 << 26), (13, -(1 << 26)), (14, 0), (14, (64 << 24) + 1), (15, 2),
+        (16, 65536), (17, 33), (17, 31), (36, 65536), (100, 65536),
     ];
     for &(at, word) in refused {
         let mut named = named;
@@ -408,8 +411,8 @@ fn what_its_sums_do_not_hold_is_refused() {
         assert!(placed_words(named).is_none(), "{at}: {word}");
     }
     let held: &[(usize, i64)] = &[
-        (0, 1 - far), (3, far - 1), (4, i64::from(LENS | PAPER)), (9, (1 << 28) - 1), (11, -65536), (12, 65536), (13, 1 - (1 << 28)),
-        (15, 1), (15, 1 << 24), (17, i64::from(ALONE)),
+        (0, 1 - far), (3, far - 1), (4, i64::from(LENS | PAPER)), (9, (1 << 28) - 1), (11, -65536), (12, 65536), (13, 1 - (1 << 26)),
+        (14, 1), (14, 64 << 24), (15, 1), (36, 0), (100, 65535), (17, i64::from(ALONE)),
     ];
     for &(at, word) in held {
         let mut named = named;

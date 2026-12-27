@@ -7,7 +7,8 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
-use windows::Win32::Foundation::{POINT, RECT};
+use windows::Win32::Foundation::{POINT, RECT, TRUE};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DWMWA_CLOAKED, DwmGetWindowAttribute, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::Input::Pointer::POINTER_INFO;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -107,8 +108,11 @@ impl Driver {
 }
 
 /// A window the app's would be found as: of the runner's class, shown, of
-/// this process (display's app_window). It draws nothing and stands one
-/// pixel tall for the second it stands.
+/// this process (display's app_window) — and cloaked, as the engine's own
+/// tests' are (platform/under/composed.rs): never on the screen of whoever is
+/// at the machine. ↩️It stood there, a pixel of it, once a test. Found as 유저
+/// was put out of a full-screen game again and again (2026-12-26) beside a run
+/// of these; ⏳whether they did it is not known.
 struct AppWindow(HWND);
 
 unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -159,6 +163,9 @@ impl AppWindow {
             )
             .expect("a window");
             if shown {
+                let cloaked = TRUE;
+                DwmSetWindowAttribute(window, DWMWA_CLOAK, (&raw const cloaked).cast(), size_of_val(&cloaked) as u32)
+                    .expect("cloaked before it is shown");
                 let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
             }
             Self(window)
@@ -358,6 +365,23 @@ fn installed(packets: &[Packet]) -> Script {
 /// The record a reader makes of a packet, as bits.
 fn bits(record: [f32; 8]) -> Vec<u32> {
     record.iter().map(|value| value.to_bits()).collect()
+}
+
+// What these tests stand in for the app's window is found as it, and is on
+// nobody's screen: not in the picture, and nothing a mouse there is over.
+#[test]
+fn the_window_of_a_test_is_the_apps_and_never_on_the_screen() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let mut cloaked = 0_u32;
+    // SAFETY: this thread's window, and a local of the size told.
+    unsafe {
+        DwmGetWindowAttribute(window.0, DWMWA_CLOAKED, (&raw mut cloaked).cast(), size_of_val(&cloaked) as u32)
+    }
+    .expect("the compositor's word of it");
+    assert_ne!(cloaked, 0);
+    assert_ne!(crate::mouse_seen::under((0, 0)), window.0);
+    assert_eq!(display::app_window(), Some(window.0));
 }
 
 #[test]
@@ -1905,6 +1929,8 @@ fn the_reader_the_app_starts_watches_its_view() {
     let as_it_comes = crate::cursor_along::watches();
     crate::qa_pen_cursor_along(1);
     let along = crate::cursor_along::watches();
+    // The cursor of whoever is at the machine is not the test's to put.
+    let _cursor = Stood::at((0, 0));
     drop(view);
     std::thread::sleep(std::time::Duration::from_millis(30));
     let gone = looks();

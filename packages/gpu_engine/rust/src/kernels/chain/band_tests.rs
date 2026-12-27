@@ -12,7 +12,7 @@ const ALL: [i32; 4] = [-128, 0, 256, 256];
 /// the picture on `paper` — or that alone.
 fn band(paper: [i32; 4], alone: bool, [from, to]: [u32; 2], outside: bool) -> Op<'static> {
     let [left, top, right, bottom] = paper.map(|side| side as u32);
-    let [from, to] = [from, to].map(|level| level * 25700);
+    let [from, to] = [from, to].map(|level| level * 257 * 10000);
     let words = [left, top, right, bottom, u32::from(alone), from, to, u32::from(outside)];
     Op::Colour(Colour::Band(band_words(words).expect("a band")))
 }
@@ -25,7 +25,12 @@ fn ink(x: i32, y: i32) -> u32 {
 
 fn light(x: i32, y: i32) -> u32 {
     let [r, g, b, _] = ink(x, y).to_le_bytes().map(u32::from);
-    30 * r + 59 * g + 11 * b
+    brightness(r, g, b)
+}
+
+/// Ten thousand times over, of 255.
+fn brightness(r: u32, g: u32, b: u32) -> u32 {
+    2126 * r + 7152 * g + 722 * b
 }
 
 #[test]
@@ -33,23 +38,23 @@ fn what_lies_in_the_band_stays_as_it_is_and_the_rest_is_gone() {
     for outside in [false, true] {
         let out = held(&chained(tiles(ink), &[band(ALL, false, [70, 131], outside)]).expect("chain"));
         for ((x, y), out) in pixels().zip(out) {
-            let stays = (7000..13100).contains(&light(x, y)) != outside;
+            let stays = (700_000..1_310_000).contains(&light(x, y)) != outside;
             assert_eq!(out, if stays { ink(x, y) } else { 0 }, "({x}, {y}), {outside}");
         }
     }
 }
 
-/// A light at the level is told from the one a hundredth of a byte under it.
+/// A light at the level is told from the least under it.
 #[test]
 fn a_level_is_as_fine_as_the_light() {
-    // 99.99, 100 and 100.01: from 100 on.
-    let colours = [(230, 13, 212), (165, 58, 148), (230, 8, 239)];
+    // 99.9998, 100 and 100.0002: from 100 on.
+    let colours = [(229, 56, 156), (216, 53, 224), (186, 60, 243)];
     let told = colours.map(|(r, g, b)| {
         let from_100 = [band(ALL, false, [100, 256], false)];
         let out = held(&chained(tiles(|_, _| rgba(r, g, b, 255)), &from_100).expect("chain"));
-        (30 * r + 59 * g + 11 * b, out[0] != 0)
+        (brightness(r, g, b), out[0] != 0)
     });
-    assert_eq!(told, [(9999, false), (10000, true), (10001, true)]);
+    assert_eq!(told, [(999_998, false), (1_000_000, true), (1_000_002, true)]);
 }
 
 /// Alone, all that stays is opaque and black, the clear as black is — and

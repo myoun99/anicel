@@ -80,8 +80,10 @@ void main() {
     WidgetTester tester,
     String action,
     int stamp,
-    int handed,
-  ) => tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    int handed, {
+    bool? within,
+    bool? sooner,
+  }) => tester.binding.defaultBinaryMessenger.handlePlatformMessage(
     OsInputTrace.channel.name,
     OsInputTrace.channel.codec.encodeMethodCall(
       MethodCall('heard', {
@@ -91,6 +93,8 @@ void main() {
         't': stamp ~/ 1000,
         'stamp': stamp,
         'handed': stamp + handed,
+        'within': ?within,
+        'sooner': ?sooner,
       }),
     ),
     (_) {},
@@ -104,7 +108,7 @@ void main() {
           find.byKey(const ValueKey<String>('input-inspector-touch-count')),
         )
         .data!;
-    expect(strip(), contains(' heard=- os=- app=- of 0/0'));
+    expect(strip(), contains(' heard=- os=- app=- of 0/0 within=- sooner=-'));
 
     // A hover is no stroke's.
     hears(
@@ -150,15 +154,36 @@ void main() {
     hears(move(7), 1008000, 11000);
     hears(move(7), 1016000, 12000);
     await osSays(tester, 'MOVE', 1008000, 2500);
-    expect(StrokeWaits.said(), 'heard=11.0/12.0 os=2.5/2.5 app=8.5/8.5 of 2/3');
+    String waited() => StrokeWaits.said().split(' within=').first;
+    expect(waited(), 'heard=11.0/12.0 os=2.5/2.5 app=8.5/8.5 of 2/3');
     await osSays(tester, 'MOVE', 1016000, 3000);
-    expect(StrokeWaits.said(), 'heard=11.0/12.0 os=2.5/3.0 app=8.5/9.0 of 3/3');
+    expect(waited(), 'heard=11.0/12.0 os=2.5/3.0 app=8.5/9.0 of 3/3');
 
     // Hidden, the OS's words are dropped, and the app's own unheard.
     InputInspector.visible.value = false;
     await osSays(tester, 'MOVE', 1016000, 9000);
     hears(up(7), 1024000, 1000);
-    expect(StrokeWaits.said(), 'heard=11.0/12.0 os=2.5/3.0 app=8.5/9.0 of 3/3');
+    expect(waited(), 'heard=11.0/12.0 os=2.5/3.0 app=8.5/9.0 of 3/3');
+  });
+
+  testWidgets('what came of the two asks of iPadOS is said beside, of the '
+      "stroke's own messages", (tester) async {
+    await pumpArea(tester);
+    String told() => StrokeWaits.said().split(' of ').last;
+    await osSays(tester, 'DOWN', 1000000, 2000, within: false, sooner: true);
+    hears(down(7), 1000000, 3000);
+    expect(told(), '1/1 within=0 sooner=1');
+    for (final (stamp, within) in [(1008000, true), (1016000, true)]) {
+      await osSays(tester, 'MOVE', stamp, 2000, within: within, sooner: false);
+      hears(move(7), stamp, 3000);
+    }
+    // Heard of no hand's here.
+    await osSays(tester, 'MOVE', 1020000, 2000, within: true, sooner: true);
+    expect(told(), '3/3 within=2 sooner=1');
+    // An iPadOS that has no word of it.
+    await osSays(tester, 'DOWN', 2000000, 2000);
+    hears(down(8), 2000000, 3000);
+    expect(told(), '1/1 within=- sooner=-');
   });
 
   testWidgets('a stroke longer than ten seconds of a pen\'s says those of its '
@@ -167,12 +192,17 @@ void main() {
     await osSays(tester, 'DOWN', 1000000, 2000);
     hears(down(7), 1000000, 3000);
     for (var nth = 1; nth <= 2500; nth += 1) {
-      StrokeWaits.handed((stamp: 1000000 + nth * 4000, waited: 1000));
+      StrokeWaits.handed((
+        stamp: 1000000 + nth * 4000,
+        waited: 1000,
+        within: null,
+        sooner: null,
+      ));
       hears(move(7), 1000000 + nth * 4000, 3000);
     }
     expect(
       StrokeWaits.said(),
-      'heard=3.0/3.0 os=1.0/1.0 app=2.0/2.0 of 2400/2400',
+      'heard=3.0/3.0 os=1.0/1.0 app=2.0/2.0 of 2400/2400 within=- sooner=-',
     );
   });
 

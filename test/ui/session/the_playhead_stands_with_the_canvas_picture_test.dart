@@ -39,19 +39,6 @@ import '../../helpers/until_the_panel_pictures_land.dart';
 const _unsaid = HeldKeyRepeats.unsaid;
 
 void main() {
-  /// Whether every picture the canvas standing on [frame] shows is there.
-  bool shown(EditorSessionManager session, int frame) {
-    final pictures = session.playbackRig.framePictures;
-    final standing = standingPicturesOf(
-      session.activeCutOrNull!,
-      frame,
-      session.onionSkin.settings.value.placement,
-    );
-    final over = standing.over;
-    return pictures.has(standing.frame) &&
-        (over == null || pictures.has(over));
-  }
-
   /// The key of the picture the canvas standing on [frame] of the cut open
   /// shows — the frame stacked as the canvas stacks it, the pen's row live.
   FramePictureKey keyShownAt(EditorSessionManager session, int frame) {
@@ -144,14 +131,22 @@ void main() {
     await theMoveLands(tester, session);
     await tester.pumpAndSettle();
     expect(
-      await settleAsync(tester, () => shown(session, 0)),
+      await settleAsync(tester, () => pictureIsThere(session, 0)),
       isTrue,
       reason: 'premise: the canvas stands on frame 0 with its picture',
     );
     session.playbackRig.framePictures.store.letGoUnpinnedWhere((_) => true);
     expect(session.currentFrameIndex, 0, reason: 'premise');
-    expect(shown(session, 0), isTrue, reason: 'premise: held where shown');
-    expect(shown(session, 1), isFalse, reason: 'premise: none of frame 1');
+    expect(
+      pictureIsThere(session, 0),
+      isTrue,
+      reason: 'premise: held where shown',
+    );
+    expect(
+      pictureIsThere(session, 1),
+      isFalse,
+      reason: 'premise: none of frame 1',
+    );
     return session;
   }
 

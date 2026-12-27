@@ -24,7 +24,8 @@ import 'cel_text_commands.dart';
 /// 작동」 — undo, not a key); and with a pen mid-stroke ↶ still undid.
 ///
 /// ⛔[canUndo] and [undo] read ONE function, as [ConfirmVerb]'s two do: a
-/// door that is lit always does something and a grey one never does.
+/// door that is lit always does something and a grey one never does — but
+/// for the few frames an edit waits to be known as one ([showsUndo]).
 class HistoryVerbs {
   HistoryVerbs({
     required this.selection,
@@ -56,7 +57,8 @@ class HistoryVerbs {
   /// the shell's census (`ContactCensus`) is fed by the global pointer route,
   /// and the autosave clock has read it as 「a stroke is in flight」 since
   /// F-1. A second way to ask 「is the user in the middle of something」 is
-  /// how the two come to disagree ([[no-copy-to-share]]). A lift the window
+  /// how the two come to disagree ([[no-copy-to-share]]). ⛔But one held on
+  /// its way has begun nothing (`ContactCensus.anyAtWork`). A lift the window
   /// never hears is the census's to learn of, not this door's (F-232).
   ///
   /// ⚠️It stands BEFORE the channels rather than beside them. They answer

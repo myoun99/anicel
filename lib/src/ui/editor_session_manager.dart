@@ -428,6 +428,10 @@ class EditorSessionManager extends ChangeNotifier
     PlayheadTrace.follow(_playheadNow);
   }
 
+  /// Whether a run or a drag of it takes the playhead along.
+  bool get playheadIsCarried =>
+      playbackRig.playback.isActive || frameScrub.active.value;
+
   /// Where the playhead stands, for the debug window's trace of it.
   PlayheadNow _playheadNow() {
     final playback = playbackRig.playback;
@@ -2040,9 +2044,17 @@ class EditorSessionManager extends ChangeNotifier
     activeCutControllers.rebuild(
       // The ACTIVE layer survives cut commands by default (UI-R20 #1:
       // adding a camera key must not throw the selection to the bottom
-      // row) — commands that switch cuts fall back naturally because the
-      // old layer fails the has-layer check.
-      preferredActiveLayerId: preferredActiveLayerId ?? activeLayerId,
+      // row) — and one that stands in another cut seats what any switch to
+      // it does, or falls back naturally because the old layer fails the
+      // has-layer check.
+      preferredActiveLayerId:
+          preferredActiveLayerId ??
+          switch (activeCutId) {
+            final cut? when activeCutControllers.areOfTheCutLeft =>
+              standing.layerACutSwitchSeats(cut, before: activeLayerId),
+            _ => null,
+          } ??
+          activeLayerId,
       preferredFrameIndex:
           preferredFrameIndex ??
           activeCutControllers.timelineController.currentFrameIndex,
@@ -2889,20 +2901,28 @@ class EditorSessionManager extends ChangeNotifier
       }
       return;
     }
-    final preferredLayerId = preferredLayerAfterLayerListChange(
-      beforeLayers: beforeLayers,
-      afterLayers: activeCutOrNull?.layers ?? const <Layer>[],
-      previousActiveLayerId: previousActiveLayerId,
-      handBackTo: found?.cut == activeCutId ? found?.layer : null,
-    );
+    // A cut a step comes back to is come back to as by any other door
+    // ([refreshAfterCutCommand]). ↩️What the two cuts' rows differ by was
+    // read as what the step had brought back, and the first of that is the
+    // cut's top row.
+    final crossed = activeCutControllers.areOfTheCutLeft;
+    final preferredLayerId = crossed
+        ? null
+        : preferredLayerAfterLayerListChange(
+            beforeLayers: beforeLayers,
+            afterLayers: activeCutOrNull?.layers ?? const <Layer>[],
+            previousActiveLayerId: previousActiveLayerId,
+            handBackTo: found?.cut == activeCutId ? found?.layer : null,
+          );
     // F-169, the standing law's two questions. A row the step brought BACK
     // is where you stood when it went (② 「언두시에 접혀있는 레이어로 이동하면
     // 펼치고 해당 레이어에 서게」); any other new row is a HAND-OFF — the row
     // you stood on is gone and the walk picked this one, which the filter's
     // exemption must not put on the screen (①).
     final broughtBack =
+        crossed ||
         preferredLayerId != null &&
-        beforeLayers.every((layer) => layer.id != preferredLayerId);
+            beforeLayers.every((layer) => layer.id != preferredLayerId);
     _letTheBandGo();
     refreshAfterCutCommand(
       preferredActiveLayerId: preferredLayerId,
@@ -4568,9 +4588,6 @@ class EditorSessionManager extends ChangeNotifier
     if (editingSession.activeCutId == null) {
       return;
     }
-    // Parking in a gap LEAVES the cut, so the row it was on is recorded
-    // here too — scrubbing out and back keeps the layer.
-    standing.rememberActiveLayerForCut();
     editingSession.setActiveCutId(null);
     clearFrameRangeSelection();
     activeCutControllers.rebuild();

@@ -243,13 +243,16 @@ final class IconButtonInk {
   /// [litReset]: a reset that can be pressed, which wears the accent
   /// ([resetWearsAccent] — the face asks it, as every reset's family does).
   /// [fillsWhenOn]: [AppIconButtonMetrics.fillsWhenOn].
+  /// [looksOff]: [AppIconButton.looksOff].
   IconButtonInk.of(
     BuildContext context, {
     required bool isSelected,
     required bool danger,
     required bool fillsWhenOn,
     bool litReset = false,
-  }) : fill = isSelected && fillsWhenOn && !danger ? AppColors.accent : null,
+    bool looksOff = false,
+  }) : _looksOff = looksOff,
+       fill = isSelected && fillsWhenOn && !danger ? AppColors.accent : null,
        _own = danger
            ? _dangerInk
            : isSelected && fillsWhenOn
@@ -269,7 +272,8 @@ final class IconButtonInk {
   /// (`CommaButton`). They say no colour of their own: their style is
   /// their box.
   IconButtonInk.textButton(BuildContext context)
-    : fill = null,
+    : _looksOff = false,
+      fill = null,
       _own = null,
       _theme = TextButtonTheme.of(context).style,
       _defaults = _m3TextDefaultsFor(Theme.of(context).colorScheme),
@@ -278,6 +282,12 @@ final class IconButtonInk {
   /// Whether the foreground asks the theme's `iconColor` first — an icon
   /// button's glyph does, a text button's word never does.
   final bool _asksIconColor;
+
+  /// Whether it is a dead button's ink, whatever state the face is in.
+  final bool _looksOff;
+
+  Set<WidgetState> _shownIn(Set<WidgetState> states) =>
+      _looksOff ? {...states, WidgetState.disabled} : states;
 
   /// What fills the button's shape at rest, the state layer over it — null
   /// for a button that shows none ([AppIconButtonMetrics.fillsWhenOn]).
@@ -360,7 +370,7 @@ final class IconButtonInk {
   /// foreground. The own- and default-style `iconColor` steps are dropped:
   /// `styleFrom` never sets one, so only a theme can answer there.
   Color foreground(Set<WidgetState> states) =>
-      _firstResolved(states, [
+      _firstResolved(_shownIn(states), [
         if (_asksIconColor) _theme?.iconColor,
         _own?.foregroundColor,
         _theme?.foregroundColor,
@@ -370,7 +380,7 @@ final class IconButtonInk {
   /// The state layer. A disabled Material button's ink drew none, and at
   /// rest every step answers null — so nothing is painted, as with the ink.
   Color? overlay(Set<WidgetState> states) =>
-      states.contains(WidgetState.disabled)
+      _shownIn(states).contains(WidgetState.disabled)
       ? null
       : _firstResolved(states, [
           _own?.overlayColor,
@@ -387,7 +397,8 @@ final class IconButtonInk {
       identical(other._own, _own) &&
       identical(other._theme, _theme) &&
       identical(other._defaults, _defaults) &&
-      other._asksIconColor == _asksIconColor;
+      other._asksIconColor == _asksIconColor &&
+      other._looksOff == _looksOff;
 
   @override
   int get hashCode => Object.hash(
@@ -396,6 +407,7 @@ final class IconButtonInk {
     identityHashCode(_theme),
     identityHashCode(_defaults),
     _asksIconColor,
+    _looksOff,
   );
 }
 

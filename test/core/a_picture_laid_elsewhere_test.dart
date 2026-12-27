@@ -282,13 +282,17 @@ void main() {
     final offset = placedBy(PlacedPicture.offset(paper, (33.4, -21.7)));
     readsFrom(offset(50, 40), (16.6, 61.7));
     readsFrom(offset(-18, 85), (68.6, 26.7));
+    // Past where its line is, a pixel's middle as far before it.
     final mirror = placedBy(PlacedPicture.mirror(paper, (50, 40), degrees: 0));
     expect(mirror(49, 40), isNull);
-    readsFrom(mirror(60, 40), (40, 40));
+    readsFrom(mirror(50, 40), (49, 40));
+    readsFrom(mirror(60, 40), (39, 40));
     final law = pin(const [(-30, 0), (90, 20), (110, 80), (0, 95)]);
-    final pinned = placedBy(law);
-    readsFrom(pinned(-30, 0), (-20, 10));
-    readsFrom(pinned(110, 80), (100, 90));
+    // Half a pixel in from its corners, and as far in from the paper's as
+    // they stand apart there.
+    final twice = pin(const [(0, 0), (240, 0), (240, 160), (0, 160)]);
+    readsFrom(placedBy(twice)(0, 0), (-20.25, 9.75));
+    readsFrom(placedBy(twice)(100, 41), (29.75, 30.25));
     // A pixel out from its corners: what lies half off the paper shows there.
     const round = Rect.fromLTRB(-31, -1, 111, 96);
     expect(law.lays.expandToInclude(round), law.lays);
@@ -316,7 +320,7 @@ void main() {
           share: 1,
         );
     expect(lens(1e9, (30, 60)).words, lens(1e5, (30, 60)).words);
-    expect(lens(1e9, (30, 60)).words[14], greaterThan(1e8));
+    expect(lens(1e9, (30, 60)).words[13], (1 << 26) - 1);
     for (final (far, held) in const [
       ((1e9, 40.0), (1e5, 40.0)),
       ((30.0, -1e9), (30.0, -1e5)),
@@ -349,18 +353,45 @@ void main() {
 
   test('a pin lays its corners\' pixels and what is read round them, and a '
       'map takes a pixel more than any of the places it reads', () {
-    // Twice as large, a pixel by where its corner lies: the pixel past the
-    // paper's first is laid two and a half before it.
+    // Twice as large, half a pixel of the paper past its first is laid a
+    // pixel before that.
     expect(
       pin(const [(0, 0), (240, 0), (240, 160), (0, 160)]).lays,
-      Rect.fromLTRB(-3, -3, board.right, 162),
+      Rect.fromLTRB(-2, -2, board.right, 162),
     );
-    // It reads 101 less where it shows.
+    // It reads what lies as far from 99 the other way, where it shows.
     final mirror = PlacedPicture.mirror(paper, (50, 40), degrees: 0);
     expect(
       mirror.takes(const Rect.fromLTRB(60, 20, 70, 30)),
-      const Rect.fromLTRB(28, 17, 70, 33),
+      const Rect.fromLTRB(27, 17, 70, 33),
     );
+  });
+
+  test('what is thrown is as much farther from its light, and all the way '
+      'what lies at the light alone, wherever it falls', () {
+    PlacedPicture thrown(double far) =>
+        PlacedPicture.thrown(paper, (50, 40), far: far);
+    const past = Rect.fromLTRB(130, 100, 150, 110);
+    const before = Rect.fromLTRB(-20, -10, -5, -2);
+    const light = Rect.fromLTRB(50, 40, 50, 40);
+    for (final (far, shows, there) in const [
+      (0.5, past, Rect.fromLTRB(90, 70, 100, 75)),
+      (0.5, before, Rect.fromLTRB(15, 15, 22.5, 19)),
+      (1.0, past, light),
+      (1.0, before, light),
+    ]) {
+      final read = thrown(far).takes(shows);
+      final most = there.inflate(4).expandToInclude(shows);
+      expect(read.expandToInclude(there), read, reason: '$far, $shows');
+      expect(most.expandToInclude(read), most, reason: '$far, $shows');
+    }
+    // What lies at the light falls everywhere.
+    const everywhere = Rect.fromLTRB(-140, -70, 220, 170);
+    expect(thrown(1).lays, everywhere, reason: 'premise');
+    expect(thrown(1).past(const Rect.fromLTRB(45, 35, 55, 45)), everywhere);
+    // And what lies elsewhere nowhere.
+    const elsewhere = Rect.fromLTRB(100, 90, 110, 100);
+    expect(thrown(1).past(elsewhere), elsewhere);
   });
 
   test('a map that runs to its horizon where it is asked takes all there is, '
@@ -429,13 +460,22 @@ void main() {
     final turn = PolarTurn(paper, back: false, goes: 1);
     expect((turn.past(box), turn.takes(box)), (paper, paper));
     expect((turn.past(off), turn.takes(off)), (off, off));
-    // Once round the paper, however narrow it is: 2^32 is no word.
+    // Half a pixel of once round the paper, however narrow it is.
     int round(double width) => PolarTurn(
       Rect.fromLTWH(0, 0, width, 20),
       back: true,
       goes: 1,
     ).words[8];
-    expect([round(2), round(1)], [1 << 31, 0xffffffff]);
+    expect([round(2), round(1)], [1 << 30, 1 << 31]);
+    // Its height for as far out as half its shorter side, and no word past
+    // 2^32 of a sliver.
+    int down(double height) => PolarTurn(
+      Rect.fromLTWH(0, 0, 4, height),
+      back: false,
+      goes: 1,
+    ).words[9];
+    expect([down(4), down(30)], [2 << 16, 15 << 16]);
+    expect(down(131072 * 4), 0xffffffff);
   });
 
   test('every other column of a wall is pushed by its height, and every other '
@@ -514,6 +554,15 @@ void main() {
     );
     final laid = PictureByRows(paper, crossing(0.5));
     expect(laid.words.length, 9 + 40 * 2 * 12, reason: 'two a pixel down');
+    // It lies on the middle of one row of pixels, though the corners of two
+    // are in it.
+    final flat = PictureByRows(const Rect.fromLTWH(0, 0, 40, 10), const [
+      (0, 0.6),
+      (100, 0.6),
+      (100, 2.4),
+      (0, 2.4),
+    ]);
+    expect(flat.words[4], 1);
   });
 
   /// The runs of [law] as its kernel reads them, two a row of it, by their
@@ -526,21 +575,21 @@ void main() {
     ];
   }
 
-  test('a row in parts is drawn by where the middle of each lies, from where '
-      'a pixel\'s corner is', () {
+  test('a row in parts is drawn by where the middle of each lies', () {
     expect(small.words[4], 2, reason: '⛔premise: four a pixel');
     final runs = runsOf(small);
     for (var part = 0; part < 4; part += 1) {
       final row = (30 - small.lays.top.round()) * 4 + part;
       // Its side from (45, 45) up to (0, 20).
-      final y = 30 + (part + 0.5) / 4 - 0.5;
+      final y = 30 + (part + 0.5) / 4;
       expect(runs[row * 2][0], closeTo((y - 20) * 1.8 * 1024, 1));
     }
   });
 
   test('a row that meets all four sides is drawn from the first to the '
       'second and from the third to the fourth', () {
-    // Dented from above: two horns, met at 25, 75, 125 and 175.
+    // Dented from above: two horns, whose sides the middle of the row at 38
+    // meets at 23.75, 71.25, 128.75 and 176.25.
     final law = PictureByRows(paper, const [
       (0, 10),
       (100, 50),
@@ -548,13 +597,16 @@ void main() {
       (100, 130),
     ]);
     expect(law.words[4], 0, reason: '⛔premise: one a pixel');
-    final row = (40 - law.lays.top.round()) * 2;
+    final row = (38 - law.lays.top.round()) * 2;
     expect(
       [
         for (final [begins, ends, ...] in runsOf(law).sublist(row, row + 2))
           (begins, ends),
       ],
-      [(25 * 1024, 75 * 1024), (125 * 1024, 175 * 1024)],
+      [
+        ((28.5 / 1.2 * 1024).round(), 71.25 * 1024),
+        (128.75 * 1024, ((200 - 28.5 / 1.2) * 1024).round()),
+      ],
     );
   });
 

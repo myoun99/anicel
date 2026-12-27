@@ -146,8 +146,16 @@ class LayerController {
 
   LayerId? get activeLayerId {
     _ensureActiveLayerExists();
-    return _activeLayerId;
+    return layers.isEmpty ? null : _activeLayerId;
   }
+
+  /// The row last stood on here and the cut that is of, whether or not they
+  /// are there any more: a cut is gone by the time a deletion is told of
+  /// (`ActiveCutControllers.rebuild`).
+  ({CutId? cut, LayerId? row}) get lastSeat => (
+    cut: _cutId,
+    row: _activeLayerId,
+  );
 
   Layer? get activeLayer {
     final id = activeLayerId;
@@ -579,13 +587,8 @@ class LayerController {
 
   void _ensureActiveLayerExists() {
     final id = _activeLayerId;
-    if (id == null) {
-      _activeLayerId = layers.isEmpty ? null : layers.first.id;
-      return;
-    }
-
-    if (!_hasLayer(id)) {
-      _activeLayerId = layers.isEmpty ? null : layers.first.id;
+    if (id == null || !_hasLayer(id)) {
+      _activeLayerId = layers.firstOrNull?.id ?? id;
     }
   }
 }

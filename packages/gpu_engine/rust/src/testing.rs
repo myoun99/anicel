@@ -1,5 +1,6 @@
 //! What the GPU tests share.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Once, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError};
 
@@ -165,6 +166,17 @@ static THE_GPU: RwLock<()> = RwLock::new(());
 /// device opened under it, so it is taken first.
 pub(crate) struct DeviceTurn(#[allow(dead_code)] RwLockWriteGuard<'static, ()>);
 
+thread_local! {
+    /// How many turns this thread's test holds ([`DeviceTurn`]).
+    static TURNS_HELD: Cell<u32> = const { Cell::new(0) };
+}
+
+impl Drop for DeviceTurn {
+    fn drop(&mut self) {
+        TURNS_HELD.set(TURNS_HELD.get() - 1);
+    }
+}
+
 impl DeviceTurn {
     /// An engine on the platform's first adapter, this test's own: for one
     /// whose thread or device a test ends, loses or stands alone on.
@@ -198,9 +210,19 @@ pub(crate) fn a_device_of_its_own() -> DeviceTurn {
 /// ([`submitting`]), not for the GPU (`EngineThread::run_lent_within`).
 /// Never for a device of a test's own.
 pub(crate) fn held_for_its_own_device(by: u64) -> bool {
-    is_on_the_shared_device(by)
-        && (matches!(THE_GPU.try_read(), Err(TryLockError::WouldBlock))
-            || WAITED_SUBMITS.load(Ordering::Acquire) > 0)
+    is_on_the_shared_device(by) && held_for_a_device()
+}
+
+/// Whether another test than the calling thread's has a device of its own up,
+/// as [`held_for_its_own_device`]: what the shared one is asked meanwhile
+/// waits for that test, however long — and a wait for it counts none of it
+/// (`folded_tests::told_within`).
+pub(crate) fn held_for_another_test() -> bool {
+    TURNS_HELD.get() == 0 && held_for_a_device()
+}
+
+fn held_for_a_device() -> bool {
+    matches!(THE_GPU.try_read(), Err(TryLockError::WouldBlock)) || WAITED_SUBMITS.load(Ordering::Acquire) > 0
 }
 
 /// The engine whose bodies a test holds, by the number its submits go by
@@ -283,7 +305,9 @@ impl Drop for SubmitTurn {
 /// A hold on `turn` — the tests' ([`a_device_of_its_own`]), or one a
 /// test of the turn keeps for itself, where no other test waits.
 pub(crate) fn turn_of(turn: &'static RwLock<()>) -> DeviceTurn {
-    DeviceTurn(turn.write().unwrap_or_else(PoisonError::into_inner))
+    let turn = turn.write().unwrap_or_else(PoisonError::into_inner);
+    TURNS_HELD.set(TURNS_HELD.get() + 1);
+    DeviceTurn(turn)
 }
 
 /// A submit's hold on [`THE_GPU`] where the engine whose submits go by

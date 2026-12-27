@@ -119,6 +119,7 @@ class AppIconButton extends StatelessWidget {
     this.outlined = false,
     this.danger = false,
     this.resets = false,
+    this.looksOff = false,
     this.shortcuts = const [],
   });
 
@@ -173,6 +174,11 @@ class AppIconButton extends StatelessWidget {
   /// [onPressed] is null where pressing would change nothing (F-583).
   final bool resets;
 
+  /// Wears a dead button's ink while [onPressed] answers a press: for what
+  /// may turn out, frames later, to have been nothing to press for — lit for
+  /// it, the button would blink (`HistoryManager.showsUndo`).
+  final bool looksOff;
+
   @override
   Widget build(BuildContext context) {
     // 🚨★★★ 유저 #1 (2026-08-14): 「액티브 레이어가 아닌 다른 레이어의 버튼
@@ -217,6 +223,7 @@ class AppIconButton extends StatelessWidget {
       isSelected: isSelected,
       danger: danger,
       resets: resets,
+      looksOff: looksOff,
       outlined: outlined,
       size: size,
       icon: icon,
@@ -242,6 +249,7 @@ class AppIconButtonFace extends StatefulWidget {
     required this.isSelected,
     required this.danger,
     required this.resets,
+    required this.looksOff,
     required this.outlined,
     required this.size,
     required this.icon,
@@ -257,6 +265,9 @@ class AppIconButtonFace extends StatefulWidget {
 
   /// [AppIconButton.resets].
   final bool resets;
+
+  /// [AppIconButton.looksOff].
+  final bool looksOff;
   final bool outlined;
   final AppIconButtonMetrics size;
   final Widget icon;
@@ -290,6 +301,7 @@ class _AppIconButtonFaceState extends State<AppIconButtonFace>
         isSelected: widget.isSelected,
         danger: widget.danger,
         resets: widget.resets,
+        looksOff: widget.looksOff,
         outlined: widget.outlined,
         focus: focus,
       ),
@@ -352,6 +364,7 @@ class _AppIconButtonFaceState extends State<AppIconButtonFace>
       danger: widget.danger,
       fillsWhenOn: widget.size.fillsWhenOn,
       litReset: resetWearsAccent(resets: widget.resets, live: _enabled),
+      looksOff: widget.looksOff,
     );
     // The glyph's ink, for every state this widget knows. The hover and the
     // press live in the face's render object and are not asked: no step of

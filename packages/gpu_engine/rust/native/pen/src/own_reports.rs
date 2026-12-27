@@ -105,7 +105,7 @@ impl Mean {
         (2 * self.past + self.of - 1) as u64
     }
 
-    fn all() -> impl Iterator<Item = Self> {
+    pub(crate) fn all() -> impl Iterator<Item = Self> {
         (1..=FURTHEST).flat_map(|of| (0..=FURTHEST - of).map(move |past| Self { of, past }))
     }
 
@@ -153,7 +153,7 @@ pub(crate) struct Form {
 /// A line that never falls through what was seen of it, straight between and
 /// on past its ends.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Curve(Vec<(f64, f64)>);
+pub(crate) struct Curve(pub(crate) Vec<(f64, f64)>);
 
 /// How many parts a curve's reach is seen in.
 const PARTS: usize = 32;
@@ -175,6 +175,13 @@ impl Curve {
             line.push((middle(part.iter().map(|at| at.0))?, middle(part.iter().map(|at| at.1))?.max(before)));
         }
         (line.len() > 1).then_some(Self(line))
+    }
+
+    /// The one `line` is, as [`Self::through`] makes them; None where it is
+    /// none such.
+    pub(crate) fn of(line: Vec<(f64, f64)>) -> Option<Self> {
+        let goes_on = line.windows(2).all(|two| two[0].0 < two[1].0 && two[0].1 <= two[1].1);
+        (goes_on && (2..=PARTS).contains(&line.len())).then_some(Self(line))
     }
 
     pub(crate) fn at(&self, x: f64) -> f64 {
@@ -256,11 +263,12 @@ fn settled(heard: &VecDeque<Heard>, roughly: &[Made; 2]) -> VecDeque<Heard> {
     let words: Vec<(i64, Said)> = words.collect();
     let mut order = Order::default();
     for (number, &(nth, said)) in (0..).zip(&words) {
-        let before = usize::try_from(number - 1).ok().map(|before| &words[before].1);
+        let before = usize::try_from(number - 1).ok().map(|before| words[before].1);
         let about = nth - number;
-        if order.is_lost() || rested(before, &said) {
-            order.anew(about);
+        if rested(before, said) {
+            order.anew();
         }
+        order.turns_to(about);
         let of = |ahead: i64| usize::try_from(number + ahead).ok().filter(|&nth| nth < heard.len());
         order.set(about, |ahead| Some((said.at.0 - along(0, of(ahead)?)?, said.at.1 - along(1, of(ahead)?)?)));
         if let Some(nth) = order.ahead().and_then(of) {
@@ -334,6 +342,14 @@ type Word = fn(&Said) -> Option<f64>;
 /// shorter one is as near for as long as the pen has not been where it takes
 /// the next bit. And the nearest may begin in the bits below the number's
 /// own, which is less than one of the tablet's own counts.
+///
+/// 🚨BUT IT ENDS WHERE THE NUMBER DOES ([`whole`]): so long a run from some way
+/// below it stops as far short of its end. Found while the pen went about one
+/// part of the glass, or drew with a light hand, it was the number till the pen
+/// took the bits above, and began from nought again there. ↩️So a hand twice as
+/// hard as any it was found of drew with next to no pressure (a test,
+/// 2026-12-27) — and so was the place found in one part of three of 유저's
+/// morning on the Cintiq, to begin again every 790 px across.
 fn nearest(
     heard: &VecDeque<Heard>,
     long: RangeInclusive<usize>,
@@ -354,21 +370,43 @@ fn nearest(
     if words.len() < TOLD_BY || words.iter().filter(|word| word.1.abs() > went).count() < FAR {
         return None;
     }
-    let whole = bits(heard);
-    let mut best: Option<(Field, Mean, f64)> = None;
-    for from in 0..whole {
-        let runs = long.clone().rev().filter(|bits| from + bits <= whole).map(|bits| Field { from, bits });
+    let end = bits(heard);
+    let mut near: Vec<(Field, Mean, f64)> = Vec::new();
+    for from in 0..end {
+        let runs = long.clone().rev().filter(|bits| from + bits <= end).map(|bits| Field { from, bits });
         let Some((field, says)) = runs.map(|field| (field, all(heard, field))).find(|run| goes(&run.1)) else {
             continue;
         };
-        for mean in Mean::all() {
-            let Some(off) = off(&says, mean) else { continue };
-            if best.is_none_or(|best| off < best.2) {
-                best = Some((field, mean, off));
-            }
-        }
+        let every = Mean::all().filter_map(|mean| Some((field, mean, off(&says, mean)?)));
+        near.extend(every.min_by(|one, other| one.2.total_cmp(&other.2)));
     }
-    best
+    let (field, mean, off) = near.iter().min_by(|one, other| one.2.total_cmp(&other.2)).copied()?;
+    let end = |run: Field| if run.bits == *long.end() { at_a_byte(heard, run) } else { run.from + run.bits };
+    Some((whole(field, off, &near, end), mean, off))
+}
+
+/// The run the number of `field` is told by, which has it as near as `off`: to
+/// where the longest ends of those that begin in it, further up, and are as
+/// `near` to a tenth, each to its own `end`. The number's own first bit is one
+/// of them, and what begins below it takes none of its end.
+fn whole(field: Field, off: f64, near: &[(Field, Mean, f64)], end: impl Fn(Field) -> usize) -> Field {
+    let of_it = |run: &&(Field, Mean, f64)| {
+        (field.from..field.from + field.bits).contains(&run.0.from) && run.2 <= 1.1 * off
+    };
+    let end = near.iter().filter(of_it).map(|run| end(run.0)).max();
+    Field { bits: end.map_or(field.bits, |end| end - field.from), ..field }
+}
+
+/// Where a `run` ends that is as long as any is looked for, and so ended by
+/// nothing the reports say: with the byte before its end, where no bit past
+/// that ever changed — it may be another number's, that has not yet.
+fn at_a_byte(heard: &VecDeque<Heard>, run: Field) -> usize {
+    let end = run.from + run.bits;
+    let still = |from: usize| {
+        let bit = |heard: &Heard| Field { from, bits: 1 }.of(&heard.report.bytes);
+        heard.iter().all(|one| bit(one) == bit(&heard[0]))
+    };
+    if (end / 8 * 8..end).all(still) { end / 8 * 8 } else { end }
 }
 
 /// The number the pen's place is told by, where `of` is that of the driver's
@@ -469,6 +507,13 @@ const LAID_BY: usize = 7;
 /// how many in a row may be further before the form is let go of.
 const ASTRAY: f64 = 2.0;
 const TOO_MANY: usize = 16;
+
+/// How far off a word's pressure is from what the form makes of its report,
+/// where the driver makes it otherwise than the form has it. 🔬A form of a
+/// quarter of 유저's morning on the Cintiq, held to all of it: 0.008 for 95 of
+/// 100, 0.04 at the most where its words had been harder than any it was of,
+/// and one of 5,036 at 0.08.
+const BENT: f64 = 0.1;
 /// How far a pen may go from one report to the next, in pixels: further is no
 /// pen's going, and the driver's words have the line. ⚠️Mine:
 /// 유저's quickest was 19 (4,700 px in a second).
@@ -538,7 +583,7 @@ impl Beside {
 
 /// Whether the pen was away between the word `before` and `said`: it comes
 /// back anywhere, and its driver may lay the tablet a little otherwise there.
-fn rested(before: Option<&Said>, said: &Said) -> bool {
+fn rested(before: Option<Said>, said: Said) -> bool {
     before.is_none_or(|before| !before.down && said.micros - before.micros > A_REST)
 }
 
@@ -568,15 +613,19 @@ struct Order {
 }
 
 impl Order {
-    /// From here on it may be anything about `about`.
-    fn anew(&mut self, about: i64) {
-        self.besides = (about - REACH..=about + REACH).map(|ahead| Beside::at(ahead, 0.0)).collect();
+    /// Lost, or its pen away since: which word is of which report is to be
+    /// told by the words from here on.
+    fn anew(&mut self) {
         self.told = None;
+        self.besides.clear();
     }
 
-    /// Whether it is to be told anew before another word is set.
-    fn is_lost(&self) -> bool {
-        self.besides.is_empty()
+    /// The next word came `about` so far from its report: where nothing says
+    /// which is whose, it may be anything about that.
+    fn turns_to(&mut self, about: i64) {
+        if self.besides.is_empty() {
+            self.besides = (about - REACH..=about + REACH).map(|ahead| Beside::at(ahead, 0.0)).collect();
+        }
     }
 
     /// How far ahead the last it may be is.
@@ -620,20 +669,17 @@ impl Order {
         }
     }
 
-    /// Lays the tablet by the word set last, beside the report it is of: the
-    /// one the others' order has it of, until `least` is by much the nearer —
-    /// a word or a report went unheard.
+    /// Lays the tablet by the word set last, beside the report `least` has it
+    /// of: another than the last's where a word or a report went unheard.
     fn lay(&mut self, least: &Beside) {
         let Some((ahead, laid)) = &mut self.told else { return };
-        let had = self.besides.iter().find(|beside| beside.ahead == *ahead);
-        let is = had.filter(|had| had.whole() < least.whole() + FURTHER).unwrap_or(least);
-        *ahead = is.ahead;
+        *ahead = least.ahead;
         // Nor is it laid by a word that may be the next report's as well.
         let nearest = self.besides.iter().map(|beside| beside.now).fold(f64::MAX, f64::min);
-        if is.now > nearest + NEARER {
+        if least.now > nearest + NEARER {
             return;
         }
-        let (Some(&nought), Some(stands)) = (is.laid.0.back(), laid.at()) else { return };
+        let (Some(&nought), Some(stands)) = (least.laid.0.back(), laid.at()) else { return };
         let strays = apart(nought, stands) >= ASTRAY * ASTRAY;
         if !strays {
             laid.by(nought);
@@ -660,8 +706,7 @@ impl Order {
     fn strays(&mut self, does: bool) {
         self.astray = if does { self.astray + 1 } else { 0 };
         if does && self.astray.is_multiple_of(FURTHEST + 1) {
-            self.told = None;
-            self.besides.clear();
+            self.anew();
         }
     }
 
@@ -702,6 +747,9 @@ pub(crate) struct Way {
     unset: u64,
     /// Which report each is of, and where that lays the tablet.
     order: Order,
+    /// How many of them in a row were as hard as the form has no report
+    /// ([`BENT`]) — kept, once too many were, till the stroke ends.
+    bent: usize,
     stroke: Option<By>,
     /// The number of the report after the last a stroke took.
     taken: u64,
@@ -811,9 +859,17 @@ impl Way {
         self.counts.missing = found.as_ref().err().copied();
         if let Ok(form) = found {
             self.form = Some(form);
-            self.order = Order::default();
             self.in_vain = 0;
             self.counts.found += 1;
+        }
+    }
+
+    /// The form a run before found (own_kept.rs): gone by from here on, and
+    /// held to the driver's words as one just found is — but where this run
+    /// found one of its own, or let go of one.
+    pub(crate) fn known(&mut self, form: Form) {
+        if self.counts.found + self.counts.lost == 0 {
+            self.form = Some(form);
         }
     }
 
@@ -855,24 +911,29 @@ impl Way {
         self.sets();
     }
 
-    /// Sets the words beside their reports, as many as have come.
+    /// Sets the words beside their reports, as many as have come — from the
+    /// first there is, once a form is found: it is of them that it was, and
+    /// they tell which is whose before the next stroke.
     fn sets(&mut self) {
         if self.form.is_none() {
-            self.unset = self.next_word();
             return;
         }
         self.unset = self.unset.max(self.first_word);
         while let Some(&said) = self.word(self.unset) {
             let number = self.unset as i64;
-            let before = self.unset.checked_sub(1).and_then(|before| self.word(before));
-            // Which came nearest to it is told by one that came after it.
+            let before = self.unset.checked_sub(1).and_then(|before| self.word(before)).copied();
+            // 🚨Before anything is waited for: a stroke may begin with it, and
+            // is not to be laid by what was so before the pen went.
+            if rested(before, said) {
+                self.order.anew();
+            }
+            // Which came nearest to it is told by one that came after it: the
+            // last there is may be of before the pen went.
             if self.heard.back().is_none_or(|last| last.report.micros <= said.micros) {
                 return;
             }
             let about = self.nearest_ahead(&[(0, said)]) + self.first as i64 - number;
-            if self.order.is_lost() || rested(before, &said) {
-                self.order.anew(about);
-            }
+            self.order.turns_to(about);
             if number + self.order.furthest() >= self.next() as i64 {
                 return;
             }
@@ -880,18 +941,29 @@ impl Way {
             order.set(about, |ahead| self.lays(&said, self.nth(u64::try_from(number + ahead).ok()?)?));
             self.counts.beside += u64::from(order.ahead().is_some());
             self.order = order;
+            if let Some(nth) = self.order.ahead().and_then(|ahead| self.nth(u64::try_from(number + ahead).ok()?)) {
+                self.presses(&said, nth);
+            }
             self.unset += 1;
         }
+    }
+
+    /// Holds the form to how hard `said` has the pen, a word of the report at
+    /// `nth`.
+    ///
+    /// ⚠️ITS USER SETS HOW HARD IS HARD, and may set it otherwise at any time —
+    /// between two runs of the app as within one.
+    fn presses(&mut self, said: &Said, nth: usize) {
+        let Some(form) = self.form.as_ref().filter(|_| said.down && self.bent < TOO_MANY) else { return };
+        let says = |nth: usize| form.pressure.field.of(&self.heard.get(nth)?.report.bytes);
+        let Some(own) = form.pressure.mean.at(&self.heard, nth, says) else { return };
+        let off = (form.curve.at(own).clamp(0.0, 1.0) - said.pressure).abs();
+        self.bent = if off > BENT { self.bent + 1 } else { 0 };
     }
 
     /// The word of a number; None where it is not kept.
     fn word(&self, number: u64) -> Option<&Said> {
         self.words.get(usize::try_from(number.checked_sub(self.first_word)?).ok()?)
-    }
-
-    /// The number the next word is to have.
-    fn next_word(&self) -> u64 {
-        self.first_word + self.words.len() as u64
     }
 
     /// The last report that came by `micros`.
@@ -952,11 +1024,7 @@ impl Way {
     }
 
     fn landing(&self, said: &Said) -> Option<(u64, Place)> {
-        self.order.ahead()?;
         let past = self.form.as_ref()?.pressure.mean.past as u64;
-        if said.micros - self.heard.back()?.report.micros > A_REST {
-            return None;
-        }
         let from = self.answered(said).saturating_sub(past).max(self.taken);
         (from..self.next()).find_map(|number| Some((number, self.place(number)?)))
     }
@@ -1049,7 +1117,6 @@ impl Way {
     /// came; none where which it answers is not told.
     fn further(&self, newest: &Said) -> Vec<Place> {
         let of = || {
-            self.order.ahead()?;
             let mean = self.form.as_ref()?.across.mean;
             // The first past the middle of those it is the mean of.
             let next = (self.answered(newest) + 1).checked_sub((mean.past + mean.of / 2) as u64)?.max(self.taken);
@@ -1060,18 +1127,12 @@ impl Way {
     }
 
     /// The stroke is over: a form whose words went astray is let go of here,
-    /// and no sooner — a line is of one form —, with every report heard
-    /// under it: the next is told by what is said from here on.
+    /// and no sooner — a line is of one form —, with all that was heard under
+    /// it: the next is told by what is said from here on.
     fn ended(&mut self) {
         self.stroke = None;
-        if self.order.astray >= TOO_MANY {
-            self.form = None;
-            self.order = Order::default();
-            self.since = 0;
-            (self.first, self.taken) = (self.next(), self.next());
-            self.heard.clear();
-            self.first_word = self.next_word();
-            self.words.clear();
+        if self.order.astray >= TOO_MANY || self.bent >= TOO_MANY {
+            *self = Self { counts: self.counts, ..Self::default() };
             self.counts.lost += 1;
         }
     }
@@ -1102,14 +1163,29 @@ pub(crate) struct Ways {
 impl Ways {
     pub(crate) fn report(&mut self, device: isize, report: Report) {
         let line = Line { device, id: report.bytes.first().copied().unwrap_or(0), long: report.bytes.len() };
+        if let Some(way) = self.way(line) {
+            way.report(report);
+        }
+    }
+
+    /// The way of `line`, a new one where nothing was heard of it; None past
+    /// as many as are heard.
+    fn way(&mut self, line: Line) -> Option<&mut Way> {
         let nth = self.ways.iter().position(|way| way.0 == line).unwrap_or(self.ways.len());
         if nth == LINES {
-            return;
+            return None;
         }
         if nth == self.ways.len() {
             self.ways.push((line, Way::default()));
         }
-        self.ways[nth].1.report(report);
+        Some(&mut self.ways[nth].1)
+    }
+
+    /// [`Way::known`], of `line`.
+    pub(crate) fn known(&mut self, line: Line, form: Form) {
+        if let Some(way) = self.way(line) {
+            way.known(form);
+        }
     }
 
     /// [`Way::message`], by the one line the stroke is of.

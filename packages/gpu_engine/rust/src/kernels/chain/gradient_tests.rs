@@ -3,17 +3,17 @@
 //! (`kernels/mod.rs` has why).
 
 use super::{Colour, Op};
-use super::tests::{blur, chained, held, pixels, tiles};
+use super::tests::{AS_IT_IS, blur, chained, held, pixels, tiles};
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{CHANGE_WORDS, GRADIENT_NAMED, gradient_words};
+use crate::kernels::effects::{GRADIENT_NAMED, gradient_words};
 
 const WHOLE: u32 = 65535;
 const WHITE: u32 = 0xffffff;
 
 /// A colour change that chooses no colour: the picture as it is, handed on
 /// as a plane where the op after it takes one.
-const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
+
 
 /// How far along the way each pixel lies, of 255: from black to white
 /// between two places in 256ths of a pixel, over ink of another colour.
@@ -30,18 +30,19 @@ fn along(start: (i32, i32), end: (i32, i32), round: bool) -> impl Fn(i32, i32) -
 }
 
 fn gradient(places: [i32; 4], colours: [u32; 2], round: bool, share: u32) -> Op<'static> {
-    thrown(places, colours, round, (share, 0))
+    thrown(places, colours, round, (share, 0, 0))
 }
 
-/// The same, each pixel's colour read as far off as `throw` says.
-fn thrown(places: [i32; 4], [starts, ends]: [u32; 2], round: bool, (share, throw): (u32, u32)) -> Op<'static> {
-    let [from_x, from_y, to_x, to_y] = places.map(|place| place as u32);
-    let named = [from_x, from_y, to_x, to_y, starts, ends, u32::from(round), share, throw];
+/// The same, each pixel's colour read up to `throw` off along its way, and
+/// itself thrown `wide`. Its places are told by a pixel's middle.
+fn thrown(places: [i32; 4], [starts, ends]: [u32; 2], round: bool, (share, throw, wide): (u32, u32, u32)) -> Op<'static> {
+    let [from_x, from_y, to_x, to_y] = places.map(|place| (place + 128) as u32);
+    let named = [from_x, from_y, to_x, to_y, starts, ends, u32::from(round), share, throw, wide];
     Op::Colour(Colour::Gradient(gradient_words(named).expect("a gradient")))
 }
 
-/// Straight along its way, whatever lies across it, each pixel where its top
-/// left corner is; past either end, that end's colour.
+/// Straight along its way, whatever lies across it, each pixel where its
+/// middle is; past either end, that end's colour.
 #[test]
 fn a_straight_gradient_goes_along_its_way() {
     let across = along((0, 9 << 8), (100 << 8, 9 << 8), false);
@@ -154,47 +155,72 @@ fn a_gradient_hands_its_pixels_on_unrounded() {
     assert_ne!(whole, apart);
 }
 
-/// Thrown, a pixel shows what lies some whole pixels off, as far as a bell
-/// says: by 181 deviations to the pixel's 65536, 2 of them at 724 — as
-/// often one way as the other, and across by another number than down.
+/// Thrown, a pixel shows what lies off along the way, straight or round: as
+/// far as it is told either way, and any place within as likely as another.
 #[test]
-fn a_gradient_s_pixels_are_thrown_as_a_bell_does() {
-    const THROW: u32 = 724;
+fn a_gradient_s_pixels_are_thrown_as_far_as_they_are_told() {
+    const FAR: f64 = 12.5;
     // How far off each pixel's colour lies along a way a byte a pixel.
-    let off = |down: bool, throw: u32| {
-        let places = if down { [0, 0, 0, 255 << 8] } else { [0, 0, 255 << 8, 0] };
-        let out = held(&chained(tiles(|_, _| WHITE | 255 << 24), &[thrown(places, [0, WHITE], false, (WHOLE, throw))])
-            .expect("chain"));
-        let near = |at: i32| (28..228).contains(&at);
+    let off = |places: [i32; 4], round: bool, throw: f64| {
+        let [from_x, from_y, to_x, to_y] = places.map(|place| f64::from(place) / 256.0);
+        let far = (throw * 256.0) as u32;
+        let ramp = thrown(places, [0, WHITE], round, (WHOLE, far, 0));
+        let out = held(&chained(tiles(|_, _| WHITE | 255 << 24), &[ramp]).expect("chain"));
+        let long = (to_x - from_x).hypot(to_y - from_y);
         pixels()
             .zip(out)
-            .filter(|&((x, y), _)| near(x) && near(y))
-            .map(|((x, y), shown)| f64::from((shown & 255) as i32 - if down { y } else { x }))
+            .filter_map(|((x, y), shown)| {
+                let (x, y) = (f64::from(x) - from_x, f64::from(y) - from_y);
+                let on = if round { x.hypot(y) } else { (x * (to_x - from_x) + y * (to_y - from_y)) / long };
+                (on > 20.0 && on < long - 20.0).then(|| f64::from(shown & 255) * long / 255.0 - on)
+            })
             .collect::<Vec<_>>()
     };
-    let mean = |of: &[f64]| of.iter().sum::<f64>() / of.len() as f64;
-    let [across, down] = [false, true].map(|down| off(down, THROW));
-    for (way, thrown) in [("across", &across), ("down", &down)] {
-        assert_eq!(thrown.len(), 200 * 200, "{way}");
-        assert!(mean(thrown).abs() < 0.05, "{way}: {}", mean(thrown));
-        let part = |far: f64| thrown.iter().filter(|off| off.abs() <= far).count() as f64 / thrown.len() as f64;
-        // Of a bell of 2: within half a pixel, two and a half, four and a half.
-        for (far, share) in [(0.0, 0.197), (2.0, 0.789), (4.0, 0.976)] {
-            assert!((part(far) - share).abs() < 0.015, "{way}: {} of them {far} off", part(far));
+    for (places, round) in [([0, 0, 255 << 8, 0], false), ([0, 0, 153 << 8, 204 << 8], false), ([0, 0, 255 << 8, 0], true)] {
+        let thrown = off(places, round, FAR);
+        assert!(thrown.len() > 20_000, "{}", thrown.len());
+        let mean = thrown.iter().sum::<f64>() / thrown.len() as f64;
+        assert!(mean.abs() < 0.15, "{places:?}: {mean}");
+        assert!(thrown.iter().all(|off| off.abs() < FAR + 0.51), "{places:?}");
+        // As many in each fifth of the way from one end to the other.
+        for fifth in 0..5 {
+            let from = -FAR + 5.0 * f64::from(fifth);
+            let part = thrown.iter().filter(|&&off| off >= from && off < from + 5.0).count() as f64 / thrown.len() as f64;
+            assert!((part - 0.2).abs() < 0.02, "{places:?}: {part} of them from {from}");
         }
+        assert!(off(places, round, 0.0).iter().all(|off| off.abs() < 0.51), "none thrown");
     }
-    let both: Vec<_> = across.iter().zip(&down).map(|(across, down)| across * down).collect();
-    assert!(mean(&both).abs() < 0.1, "across tells nothing of down: {}", mean(&both));
-    assert!(off(false, 0).iter().all(|&off| off == 0.0), "none thrown");
+}
+
+/// A colour between two bytes is one of them or the other, as often as it
+/// lies near: a way a byte high has as many of its byte in every tenth as
+/// that lies on, and no band. A colour that is a byte's own stays it, and a
+/// grey a grey.
+#[test]
+fn a_gradient_finer_than_a_byte_lies_in_no_bands() {
+    let ramp = |colours: [u32; 2]| {
+        let ramp = thrown([-128 << 8, 0, 256 << 8, 0], colours, false, (WHOLE, 0, 256));
+        held(&chained(tiles(|_, _| WHITE | 255 << 24), &[ramp]).expect("chain"))
+    };
+    let faint = ramp([0x0050_5050, 0x0051_5151]);
+    for tenth in 0..10 {
+        let (from, to) = (-128 + tenth * 384 / 10, -128 + (tenth + 1) * 384 / 10);
+        let there: Vec<_> = pixels().zip(&faint).filter(|&((x, _), _)| (from..to).contains(&x)).map(|(_, &out)| out).collect();
+        assert!(there.iter().all(|&out| out == 0xff50_5050 || out == 0xff51_5151), "{tenth}");
+        let on = there.iter().filter(|&&out| out == 0xff51_5151).count() as f64 / there.len() as f64;
+        let told = (f64::from(tenth) + 0.5) / 10.0;
+        assert!((on - told).abs() < 0.025, "{on} of them on, {told} of the way");
+    }
+    assert!(ramp([0x0012_34fe; 2]).iter().all(|&out| out == 0xff12_34fe));
 }
 
 #[test]
 fn a_gradient_past_what_it_holds_is_refused() {
     let last = (1 << 28) - 1;
-    let held: [u32; GRADIENT_NAMED] = [last, -(last as i32) as u32, last, last, WHITE, WHITE, 1, WHOLE, 65535];
+    let held: [u32; GRADIENT_NAMED] = [last, -(last as i32) as u32, last, last, WHITE, WHITE, 1, WHOLE, last, 65535];
     assert!(gradient_words(held).is_some());
     let past = [(0, last + 1), (1, -(1i32 << 28) as u32), (2, i32::MIN as u32), (3, last + 1)];
-    for (at, word) in past.into_iter().chain([(4, 1 << 24), (5, 1 << 24), (6, 2), (7, 65536), (8, 65536)]) {
+    for (at, word) in past.into_iter().chain([(4, 1 << 24), (5, 1 << 24), (6, 2), (7, 65536), (8, last + 1), (9, 65536)]) {
         let mut words = held;
         words[at] = word;
         assert!(gradient_words(words).is_none(), "word {at} of {word}");

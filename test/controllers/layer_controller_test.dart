@@ -47,6 +47,19 @@ void main() {
       expect(fixture.controller.activeLayer?.name, 'B');
     });
 
+    test('stands on no row once its cut is gone, and tells which it was', () {
+      final _LayerFixture(:repository, :controller) = _createFixture();
+      controller.selectLayer(const LayerId('layer-2'));
+
+      repository.updateProject((project) => project.copyWith(tracks: const []));
+
+      expect(controller.activeLayerId, isNull);
+      expect(
+        controller.lastSeat,
+        (cut: _cutId, row: const LayerId('layer-2')),
+      );
+    });
+
     test('adds a layer', () {
       final fixture = _createFixture();
 

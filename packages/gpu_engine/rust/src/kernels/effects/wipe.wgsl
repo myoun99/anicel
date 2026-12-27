@@ -1,8 +1,7 @@
 // How much of a pixel a wipe leaves, by where on the paper it lies — fx
-// Linear Wipe, Radial Wipe, Venetian Blinds and Iris Wipe, After Effects'
-// own (🔬AE 2027, 2026-12-23, card what-moves-the-pixels-joins-the-fx-list):
-// what it hides is what lies past a line, in a sector, in stripes or in a
-// star, a pixel an edge crosses as much as lies past it.
+// Linear Wipe, Radial Wipe, Venetian Blinds and Iris Wipe: what it hides is
+// what lies past a line, in a sector, in stripes or in a star, a pixel an
+// edge crosses by how far past it its middle lies (`WipeShape` has whose).
 //
 // ⛔NO WIPE IS DEFINED HERE — the app makes the words and the table from the
 // effect (`WipeShape`), and `effects::wipe_words` holds them to what the
@@ -25,12 +24,12 @@
 // and how far that edge lies from the middle, 1024 to the pixel.
 //
 // 🚨PAST THE PAPER A PIXEL GOES AS THE PAPER'S NEAREST DOES (캔버스 베이스
-// 2026-12-24): After Effects' layer ends there, and its feather blurs the
-// edge repeated; here ink lies past it, and a wipe that is done hides that
-// too.
+// 2026-12-24): ink lies past it, and a wipe that is done hides that too; a
+// feather blurs the edge repeated.
 //
-// A pixel lies at its middle — one of a stripe at its corner, a 16th of a
-// pixel on, as After Effects has it.
+// A pixel lies at its middle. ↩️One of a stripe lay at its corner, a 16th of
+// a pixel on: a blind stood half a pixel off the line and the sector that
+// share its edge.
 //
 // Needs shared/wide.wgsl.
 
@@ -98,8 +97,7 @@ fn wipe_star(place: vec2<i32>) -> u32 {
 // How much of the pixel at `at` is left, of 65535.
 fn wipe_left(at: vec2<i32>) -> u32 {
   let on = clamp(at, wipe_pair(2u), wipe_pair(4u) - 1);
-  let corner = on * 1024 - wipe_pair(6u);
-  let middle = corner + 512;
+  let middle = on * 1024 - wipe_pair(6u) + 512;
   let way = wipe_pair(8u);
   let other = wipe_pair(10u);
   switch law_word(0u) {
@@ -115,7 +113,7 @@ fn wipe_left(at: vec2<i32>) -> u32 {
       return wipe_both(65535u - first, 65535u - last);
     }
     case WIPE_STRIPES: {
-      let along = wipe_along(corner, way) - 64;
+      let along = wipe_along(middle, way);
       let hidden = wipe_hidden(along + 512, other.x, other.y) - wipe_hidden(along - 512, other.x, other.y);
       return 65535u - (u32(hidden) * 65535u + 512u) / 1024u;
     }

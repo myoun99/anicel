@@ -5,6 +5,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart' show PasteboardBounds;
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/composite_tree_plan.dart';
@@ -32,7 +33,8 @@ import 'shown_everywhere.dart';
 /// kept on the cel — or, [ofThePensFrame] false, as a frame made ahead is
 /// (`PlanPlugins`). Its tiles lie on the engine through [ledger], one of its
 /// own where it is given none; its paper is its canvas, or [paper] — what a
-/// test asks of a paper that begins elsewhere on the grid.
+/// test asks of a paper that begins elsewhere on the grid. An effect of it
+/// that names a row of [reads] is told by that picture, laid by itself.
 ///
 /// The one way a test lays a row on the engine, a plug-in on it or not.
 /// ↩️`aRowLaidThroughItsPlugins` while a row without one was laid through
@@ -50,6 +52,7 @@ Future<Uint8List> aRowLaidOnTheEngine(
   bool ofThePensFrame = true,
   EngineTileLedger? ledger,
   Rect? paper,
+  Map<LayerId, BitmapSurface> reads = const {},
 }) async {
   final tiles = _ledgerOf(ledger);
   late Uint8List pixels;
@@ -71,6 +74,7 @@ Future<Uint8List> aRowLaidOnTheEngine(
           ),
           ledger: tiles,
           paper: paper,
+          reads: reads,
         );
       } finally {
         recorded?.call();
@@ -98,6 +102,7 @@ Uint8List aRowLaidOnce(
   PlanPlugins? plugins,
   EngineTileLedger? ledger,
   Rect? paper,
+  Map<LayerId, BitmapSurface> reads = const {},
 }) => rowsLaidOnce(
   composite,
   letters,
@@ -115,11 +120,13 @@ Uint8List aRowLaidOnce(
   plugins: plugins,
   ledger: ledger,
   paper: paper,
+  reads: reads,
 );
 
 /// [rows] laid once over [canvas], bottom to top, as [aRowLaidOnce] lays
-/// one: one plan, as a round of a route's recording is. The pixels come row
-/// after row over the tiles the canvas takes, each row as wide as they are.
+/// one: one plan, as a round of a route's recording is, each of them reading
+/// the rows [reads] draws. The pixels come row after row over the tiles the
+/// canvas takes, each row as wide as they are.
 Uint8List rowsLaidOnce(
   GpuComposite composite,
   EngineLetters letters,
@@ -128,6 +135,7 @@ Uint8List rowsLaidOnce(
   PlanPlugins? plugins,
   EngineTileLedger? ledger,
   Rect? paper,
+  Map<LayerId, BitmapSurface> reads = const {},
 }) {
   final tiles = _ledgerOf(ledger);
   final across = _tilesOver(canvas.width);
@@ -137,7 +145,7 @@ Uint8List rowsLaidOnce(
     try {
       planCompositeTree(
         plan,
-        [for (final row in rows) CompositeLeaf<EngineRow>(row)],
+        [for (final row in rows) _reading(reads, CompositeLeaf(row))],
         hold: hold,
         paper: paper ?? canvas.canvasRect,
         shows: shownEverywhere,
@@ -163,6 +171,22 @@ Uint8List rowsLaidOnce(
     }
   });
 }
+
+/// [row], reading each of [reads] as a row that lies there by itself.
+CompositeNode<EngineRow> _reading(
+  Map<LayerId, BitmapSurface> reads,
+  CompositeNode<EngineRow> row,
+) => reads.isEmpty
+    ? row
+    : CompositeReadsRows(
+        node: row,
+        rows: {
+          for (final MapEntry(key: id, value: surface) in reads.entries)
+            id: [
+              CompositeLeaf(EngineTiles(lineage: surface, surface: surface)),
+            ],
+        },
+      );
 
 int _tilesOver(int pixels) => (pixels / gpuTileSide).ceil();
 

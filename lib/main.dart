@@ -30,6 +30,7 @@ import 'src/services/persistence/app_language_settings_store.dart';
 import 'src/services/persistence/app_workspace_colors_store.dart';
 import 'src/native/window_full_screen.dart';
 import 'src/native/window_place.dart';
+import 'src/native/windows_file_window.dart';
 import 'src/ui/debug/engine_stages.dart';
 import 'src/ui/debug/frame_stats.dart';
 import 'src/ui/debug/playhead_trace.dart';
@@ -264,6 +265,10 @@ Future<void> main(List<String> handedAtLaunch) async {
   // 🗣️F-655-Q1: the errors the app goes on past, kept for the debug
   // window from the first frame — here, for the same reason.
   CaughtErrors.install();
+  // Windows' file window on a thread of its own, from the first one asked
+  // for (the-app-stands-while-windows-builds-its-file-window). After the
+  // plugins were registered, which put their own there.
+  WindowsFileWindow.install();
   // The screen's own device going, heard from the runner from before the
   // first frame (a-lost-gpu-leaves-the-window-unpainted): what the shell
   // does then reads it whenever the shell is up to.

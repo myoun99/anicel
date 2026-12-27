@@ -201,7 +201,8 @@ pub(super) fn within<'a>(
         }
         in_all += next.holds;
         if in_all > MOST_OVER * at_once {
-            return fail(format!("a run at a time, its steps run first ask over {MOST_OVER} times their {at_once} tiles"));
+            let (over, many) = (MOST_OVER, at_once);
+            return fail(format!("its runs ask over {over} times the {many} tiles all at once do; a page holds {most}"));
         }
         runs.extend(next.light(light, &run));
     }

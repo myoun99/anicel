@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/pen_trials.dart';
 import 'package:anicel/src/native/qa_pen_points.dart';
+import 'package:anicel/src/native/runners_pen_trials.dart';
 import 'package:anicel/src/services/input/pen_path.dart';
 import 'package:anicel/src/ui/ui_scale.dart';
 
@@ -96,12 +97,22 @@ void main() {
   // Cards a-real-pens-line-trails-more-than-a-mouses and
   // the-brush-cursor-stands-at-a-strokes-first-point. The switches may lie in
   // a settings file another build wrote, or another platform's.
-  testWidgets("a pen's points are asked of its tablet's own reports, and the "
-      'cursor put along with it, where the switch of each says so and it is '
-      'to be had, and no longer', (tester) async {
+  testWidgets("a pen's points are asked of its tablet's own reports, the "
+      'cursor put along with it, and its runner told of what is its to ask, '
+      'where the switch of each says so and it is to be had, and no longer', (
+    tester,
+  ) async {
+    final asked = <(String, Object?)>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(RunnersPenTrials.channel, (call) async {
+      asked.add((call.method, call.arguments));
+      return null;
+    });
     addTearDown(() {
       QaPenPoints.byReports = false;
       QaPenPoints.cursorAlong = false;
+      RunnersPenTrials.turn(const PenTrials());
+      messenger.setMockMethodCallHandler(RunnersPenTrials.channel, null);
     });
     await tester.pumpWidget(const SizedBox.expand());
     book(Offset.zero, [], []);
@@ -110,23 +121,46 @@ void main() {
         data: [datum(tester, ui.PointerChange.hover, const Offset(9, 9))],
       ),
     );
-    (bool, bool) under({required bool reports, required bool cursor}) {
+    Set<PenTrial> goingUnder(Set<PenTrial> thrown) {
       AppInput.settings.value = AppInput.settings.value.copyWith(
-        penTrials: PenTrials(byItsReports: reports, cursorAlong: cursor),
+        penTrials: PenTrials(thrown),
       );
+      // Twice: a runner is told as it turns, and not again.
       hover();
-      return (QaPenPoints.byReports, QaPenPoints.cursorAlong);
+      hover();
+      return {
+        if (QaPenPoints.byReports) PenTrial.byItsReports,
+        if (QaPenPoints.cursorAlong) PenTrial.cursorAlong,
+        for (final trial in RunnersPenTrials.trials)
+          if (asked.lastWhere(
+                (one) => one.$1 == trial.name,
+                orElse: () => (trial.name, false),
+              )
+              case (_, true))
+            trial,
+      };
     }
 
-    final here = defaultTargetPlatform == TargetPlatform.windows;
-    hover();
-    expect((QaPenPoints.byReports, QaPenPoints.cursorAlong), (false, false));
-    expect(under(reports: false, cursor: true), (false, here));
-    expect(under(reports: true, cursor: false), (here, false));
-    expect(under(reports: false, cursor: false), (false, false));
+    expect(goingUnder({}), <PenTrial>{});
+    expect(asked, isEmpty, reason: 'off as it comes: nothing is asked');
+    for (final trial in PenTrial.values) {
+      expect(goingUnder({trial}), {if (trial.here()) trial});
+    }
+    expect(goingUnder({...PenTrial.values}), {
+      for (final trial in PenTrial.values)
+        if (trial.here()) trial,
+    });
+    expect(goingUnder({}), <PenTrial>{});
+    // Each told as it turns: on and off, by itself and with the others.
+    expect(asked, hasLength(switch (defaultTargetPlatform) {
+      TargetPlatform.android => 4,
+      TargetPlatform.iOS => 6,
+      _ => 0,
+    }));
   }, variant: const TargetPlatformVariant({
     TargetPlatform.windows,
     TargetPlatform.android,
+    TargetPlatform.iOS,
   }));
 
   testWidgets('a move hears the points of its message, the newest its own', (

@@ -525,16 +525,17 @@ void main() {
       final span = timelineFrameWindowSpanFor(cell);
       final row = sounds([0, span + 2]);
       List<String> edgesUnder(int end) => [
-        for (final target in timelineRowEditChromeModel(
+        for (final target in TimelineRowChromeResolver(
           gripBlocks: timelineLayerGripBlocks(row),
           gripIdScope: 'se',
           layer: row,
           baseLayer: row,
-          geometry: endingAt(end),
-          drawn: (startIndex: span, endIndexExclusive: span * 2),
           crossAxisExtent: across,
           axis: Axis.horizontal,
           includeRunEdges: true,
+        ).modelOf(
+          endingAt(end),
+          drawn: (startIndex: span, endIndexExclusive: span * 2),
         ).targets)
           target.id,
       ];

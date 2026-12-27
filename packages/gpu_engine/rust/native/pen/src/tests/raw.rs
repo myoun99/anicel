@@ -12,6 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::UI::Input::{RAWHID, RAWINPUT, RID_DEVICE_INFO_HID};
 
+use crate::own_kept::Make;
 use crate::raw::{Device, FLAGS, HEARD_AT, Hid, Own, POSE, ValueCaps, hid_reports};
 use crate::report::{pose, snapshot};
 
@@ -463,6 +464,9 @@ fn a_tablet_s_own_reports_are_its_maker_s_pages_of_the_device_that_has_the_pen()
     ];
     let own = Own { devices: vec![1, 4, 7], collections: vec![(0xFF00, 0x04), (0xFF00, 0x0A)] };
     assert_eq!(Own::of(&devices), own, "each collection once, however many devices have it");
+    // What each of them is, for a form found of its reports to be known by.
+    let is = |usage| Make { vendor: tablet.0, product: tablet.1, version: 0, page: 0xFF00, usage };
+    assert_eq!(own.makes(&devices), [(1, is(0x04)), (4, is(0x0A)), (7, is(0x0A))]);
     // A pen page's other name; and a touch screen's is no pen's.
     assert_eq!(Own::of(&[(1, hid(tablet, 0xFF00, 0x04)), (2, hid(tablet, 0x0D, 0x02))]).devices, [1]);
     assert_eq!(Own::of(&devices[..2]), Own::default());

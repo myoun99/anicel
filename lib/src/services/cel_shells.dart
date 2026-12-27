@@ -17,6 +17,11 @@ abstract interface class CelShells {
   /// stands; one left out stays as it is.
   void lay(BitmapSurface surface, {required Object cel});
 
+  /// Lays on the engine what [lay] would of [surface], ahead of a frame
+  /// that is about to show it: room is made for it as that frame's own
+  /// asking makes it, so the frame finds it there.
+  void layAhead(BitmapSurface surface, {required Object cel});
+
   /// A shell of [surface] — its tiles, each holding the slot on the engine
   /// its own held and no bytes here (`TilePixelsKeptBesides`) — or null
   /// where the engine holds none of them. A tile of it whose slot the

@@ -22,6 +22,25 @@ fn put_read(x: i32, y: i32, tiles: u32) -> vec4<u32> {
   return blend_unpack16(vec2<u32>(put_pixels[at], put_pixels[at + 1u]));
 }
 
+// What the op put at (x, y), straight — and where it put nothing, the
+// pixel's `own`, straight too: a picture blurred has no colour there to
+// tell one by.
+fn put_straight(x: i32, y: i32, tiles: u32, own: vec4<u32>) -> vec4<u32> {
+  let put = put_read(x, y, tiles);
+  return select(held_apart(put), own, put.w == 0u);
+}
+
+// One pixel over another, both premultiplied.
+fn put_under(upper: vec4<u32>, lower: vec4<u32>) -> vec4<u32> {
+  let left = W_ONE - upper.w;
+  return upper + vec4<u32>(
+    blend_mul(lower.x, left),
+    blend_mul(lower.y, left),
+    blend_mul(lower.z, left),
+    blend_mul(lower.w, left),
+  );
+}
+
 // Whether the grid holds its pixel `place`.
 fn put_in_grid(place: vec2<u32>) -> bool {
   return place.x < held.grid_columns * TILE_SIDE && place.y < held.grid_rows * TILE_SIDE;

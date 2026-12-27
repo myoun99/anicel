@@ -623,7 +623,11 @@ void main() {
       frame: f.frame,
       layout: f.layout,
       run: (landings: landings, frameIsThere: there.contains),
-      stands: (canvas: canvas, stand: () => playhead),
+      stands: (
+        canvas: canvas,
+        stand: () => playhead,
+        carried: () => false,
+      ),
     );
     f.frame.value = 1;
     await film();

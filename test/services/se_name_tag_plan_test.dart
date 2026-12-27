@@ -91,7 +91,7 @@ void main() {
         LayerEffect(id: const EffectId('e'), kind: EffectKind.waveWarp),
       ],
     );
-    for (final (frame, phase) in [(0, 0), (6, -512), (11, -11 * 2048 / 24)]) {
+    for (final (frame, phase) in [(0, 0), (6, -90), (11, -11 * 360 / 24)]) {
       expect(
         resolve([row], globalFrame: frame)
             .single

@@ -1128,16 +1128,23 @@ const TOLD_CLOSE_ATOP: u32 = 6;
 const TOLD_PUT: u32 = 9;
 const TOLD_CLOSE_MATTE: u32 = 10;
 /// The word a telling ends on ([`Telling::told`]): a tile a row is laid on
-/// is told with its own place after it — a row's pose reads by where the
-/// tile lies —, and a tile of solids and buffers alone with none: the same
-/// bytes wherever it lies, a page's paper kept once for every tile of it.
+/// whose pose reads by where the tile lies is told with its own place after
+/// it, and every other with none — solids, buffers and rows moved by whole
+/// pixels alone ([`ResampleMap::is_copy`]): the same bytes wherever it
+/// lies, a page's paper and a fill on it kept once for every tile of them.
+///
+/// ↩️Any row at all had the place told till 2026-12-26: a cel poured with
+/// one colour is one slot (the app's ledger), and the frame's picture of it
+/// was a slot a tile — 🔬저장, the Surface: 19,600 tiles poured, 128 MB of
+/// the cel's and 1,246 of the picture's (card
+/// a-frames-picture-of-one-colour-is-made-whole).
 const TOLD_HERE: u32 = 7;
 const TOLD_ANYWHERE: u32 = 8;
 
 /// A telling under way ([`Plan::made_of`]): the words so far of what the
-/// output tile at `tile` is made of, and whether a row is laid on it — or,
-/// for no one tile, of what some steps lay wherever they do
-/// ([`Plan::lays_of`]).
+/// output tile at `tile` is made of, and whether a row laid on it reads by
+/// where it lies ([`TOLD_HERE`]) — or, for no one tile, of what some steps
+/// lay wherever they do ([`Plan::lays_of`]).
 struct Telling<'a> {
     stamps: &'a Stamps,
     tile: Option<(i32, i32)>,
@@ -1181,7 +1188,7 @@ impl Telling<'_> {
                 if self.read.is_empty() {
                     return Some(());
                 }
-                self.posed = true;
+                self.posed |= !map.is_copy();
                 self.words.extend([TOLD_ROW, opacity, mode]);
                 self.words.extend(map.words());
                 self.matrix(plan, matrix)?;
@@ -1269,7 +1276,11 @@ impl Telling<'_> {
     /// stamps a tile — or a tile it reads has no stamp. Read into
     /// [`Self::read`]'s buffer, what the row before it read let go. Every
     /// tile of the set for no one tile, whatever the pose.
+    ///
+    /// Moved by whole pixels, a row's are named by where they lie from the
+    /// tile: all the copy tells them by, wherever it lies ([`TOLD_HERE`]).
     fn read(&mut self, set: &TileSet, map: ResampleMap) -> Option<()> {
+        let (from_column, from_row) = self.tile.filter(|_| map.is_copy()).unwrap_or((0, 0));
         let under = match self.tile {
             Some(tile) => {
                 let [x, y, to_x, to_y] = pixels_of(tile);
@@ -1280,7 +1291,8 @@ impl Telling<'_> {
         self.read.clear();
         for ((column, row), at) in set.placed_under(under) {
             let stamp = self.stamps.of(at)?;
-            self.read.extend([column as u32, row as u32, stamp as u32, (stamp >> 32) as u32]);
+            let (column, row) = ((column - from_column) as u32, (row - from_row) as u32);
+            self.read.extend([column, row, stamp as u32, (stamp >> 32) as u32]);
         }
         Some(())
     }
@@ -1323,8 +1335,8 @@ impl Telling<'_> {
 }
 
 /// The words a telling names a stored tile a row reads by
-/// ([`Telling::read`]): its column and row in the row's grid, and its
-/// stamp's two.
+/// ([`Telling::read`]): its column and row, in the row's grid or from the
+/// tile, and its stamp's two.
 const READ_WORDS: usize = 4;
 
 /// The words a row is told by ([`Telling::step`]) where it reads four

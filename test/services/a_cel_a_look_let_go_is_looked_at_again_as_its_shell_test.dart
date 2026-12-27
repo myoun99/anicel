@@ -342,6 +342,10 @@ final class _Shells implements CelShells {
   void lay(BitmapSurface surface, {required Object cel}) =>
       laid.add(surface);
 
+  // Nothing here is laid ahead of a frame.
+  @override
+  void layAhead(BitmapSurface surface, {required Object cel}) {}
+
   @override
   void restBeforeLong() {}
 

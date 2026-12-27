@@ -1,5 +1,5 @@
-//! fx Mosaic — AE's: the paper cut into blocks alike, each one colour, and
-//! laid back. A block is as many pixels as the paper holds of it, whole or
+//! fx Mosaic: the paper cut into blocks alike, each one colour, and laid
+//! back. A block is as many pixels as the paper holds of it, whole or
 //! not, so mosaic.wgsl tells both by one length: four passes, the pixels
 //! into blocks across and then down, and back the same ways.
 
@@ -22,8 +22,8 @@ const LONGEST: i32 = 65536;
 const FARTHEST: i32 = 1 << 18;
 
 /// The mosaic as a chain runs it: how many blocks lie across and down the
-/// `paper` — [left, top, right, bottom) —, and whether each is the last
-/// pixel it touches `alone`, no mean.
+/// `paper` — [left, top, right, bottom) —, and whether each is the pixel its
+/// middle lies in `alone`, no mean.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Mosaic {
     pub(crate) paper: [i32; 4],
@@ -126,9 +126,9 @@ fn plane([x0, x1]: [i32; 2], [y0, _]: [i32; 2]) -> Held {
 }
 
 /// One pass: along the rows or down the columns, how long a cell it puts and
-/// one it reads are, whether it takes the last it touches alone, and the
-/// first pixel of the paper in the cells it reads and in those it puts; and
-/// the cells it puts.
+/// one it reads are, whether it takes the one its middle lies in alone, and
+/// the first pixel of the paper in the cells it reads and in those it puts;
+/// and the cells it puts.
 struct Pass {
     down: bool,
     by: (i32, i32, bool, [i32; 2]),

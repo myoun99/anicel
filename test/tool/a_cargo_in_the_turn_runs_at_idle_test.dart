@@ -25,7 +25,7 @@ void main() {
     final hold = turn.indexOf('  cat <&0 >/dev/null &\n');
     final otherwise = turn.indexOf('\nelse\n', hold);
     final lowered = turn.indexOf('\n  at_idle\n');
-    final cargo = turn.indexOf(r'CARGO_INCREMENTAL=0 cargo "$@" <&0 &');
+    final cargo = turn.indexOf(r'CARGO_TARGET_DIR="$SHARED_TARGET" cargo "$@"');
 
     expect(turn, contains(r'. "$TOOL_DIR/at_idle.sh"'));
     expect(hold, isNonNegative);
@@ -43,6 +43,23 @@ void main() {
     expect(
       RegExp(r'^\s*at_idle\s*$', multiLine: true).allMatches(turn),
       hasLength(1),
+    );
+  });
+
+  test('🚨it lowers the shell that calls it, a subshell too — not the '
+      "script's: a bundle's gates run in one", () {
+    final law = read('tool/at_idle.sh');
+    final code = [
+      for (final line in law.split('\n'))
+        if (!line.trimLeft().startsWith('#')) line,
+    ].join('\n');
+    expect(code, contains(r'local shell=$BASHPID '));
+    expect(code, contains(r'/proc/$shell/winpid'));
+    expect(code, isNot(contains(r'$$')));
+    expect(
+      read('tool/lane.sh'),
+      contains(r'( gates "$name" "$p" land ) >"$out" 2>&1'),
+      reason: 'the subshell this is about',
     );
   });
 

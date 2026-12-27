@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import '../abr/photoshop_descriptor.dart';
 import 'photoshop_byte_reader.dart';
-import 'psd_layer_picture.dart';
+import 'psd_picture.dart';
 import 'psd_pixels.dart';
 import '../../core/byte_needle.dart';
 import '../../models/import/import_warning.dart';
@@ -20,7 +20,7 @@ import '../../models/import/import_warning.dart';
 /// every platform.
 ///
 /// Two ways in, matching the two things a PSD can be to this app:
-///   - MERGE — [PsdDocument.composite], the flattened picture Photoshop
+///   - MERGE — [PsdDocument.merged], the flattened picture Photoshop
 ///     stores for compatibility. It carries adjustment layers and layer
 ///     effects already applied, so it is the ACCURATE reading.
 ///   - EXPAND — [PsdDocument.layers], the stack itself, which trades those
@@ -114,11 +114,11 @@ class PsdLayer {
   /// record has no picture (an empty layer, a group row, an adjustment).
   /// ↩️Straight RGBA8, packed whole as the layer was read, till 2026-11-16
   /// (card psd-planes-pack-on-the-engine): an import cuts it into tiles a
-  /// row at a time now and never holds it whole ([PsdLayerPicture.rows]).
-  final PsdLayerPicture? picture;
+  /// row at a time now and never holds it whole ([PsdPicture.rows]).
+  final PsdPicture? picture;
 
   /// Straight RGBA8 covering [width]×[height], mask already multiplied into
-  /// alpha — packed whole each time it is asked ([PsdLayerPicture.rgba]).
+  /// alpha — packed whole each time it is asked ([PsdPicture.rgba]).
   Uint8List? get pixels => picture?.rgba();
 
   /// The additional-info key that makes this an adjustment or fill layer
@@ -141,7 +141,7 @@ class PsdDocument {
     required this.depth,
     required this.colorMode,
     required this.isPsb,
-    required this.composite,
+    required this.merged,
     required this.layers,
     required this.warnings,
   });
@@ -152,10 +152,12 @@ class PsdDocument {
   final PsdColorMode colorMode;
   final bool isPsb;
 
-  /// Straight RGBA8 of [width]×[height], or null when the file carries no
-  /// composite (Photoshop can be told not to write one) or the caller did
-  /// not ask for it.
-  final Uint8List? composite;
+  /// The stack as Photoshop shows it, [width]×[height] — null when the file
+  /// carries no such picture (Photoshop can be told not to write one).
+  final PsdPicture? merged;
+
+  /// [merged]'s straight RGBA8 — unpacked whole each time it is asked.
+  Uint8List? get composite => merged?.rgba();
 
   /// Bottom-first, exactly as the file orders them.
   final List<PsdLayer> layers;
@@ -239,14 +241,11 @@ _readHeader(Uint8List bytes, PhotoshopByteReader reader) {
 
 /// Reads [bytes] as a Photoshop document.
 ///
-/// [withLayers] and [withComposite] exist because the two readings cost
-/// wildly different amounts: a thumbnail wants the composite of a 200MB file
-/// and has no use for its 80 layers.
-PsdDocument readPsdDocument(
-  Uint8List bytes, {
-  bool withLayers = true,
-  bool withComposite = true,
-}) {
+/// A walk: what a picture of it holds is unpacked as that picture is asked
+/// ([PsdPicture]). [withLayers]: whoever wants the merged picture alone has
+/// no use for the 80 layers in front of it, nor for what may be wrong with
+/// one of them.
+PsdDocument readPsdDocument(Uint8List bytes, {bool withLayers = true}) {
   final reader = PhotoshopByteReader(bytes);
   final (:psb, :channelCount, :height, :width, :depth, :colorMode) =
       _readHeader(bytes, reader);
@@ -286,6 +285,7 @@ PsdDocument readPsdDocument(
   // Image resources — thumbnails, guides, print settings. None of it ours.
   reader.skip(reader.readUint32());
 
+  final samples = (mode: colorMode, depth: depth, psb: psb, palette: palette);
   final layerMaskLength = psb ? reader.readUint64() : reader.readUint32();
   final layerMaskEnd = reader.offset + layerMaskLength;
   var layers = const <PsdLayer>[];
@@ -301,7 +301,7 @@ PsdDocument readPsdDocument(
         layers = _readLayers(
           reader,
           count: count,
-          samples: (mode: colorMode, depth: depth, psb: psb, palette: palette),
+          samples: samples,
           warnings: warnings,
         );
       }
@@ -310,29 +310,32 @@ PsdDocument readPsdDocument(
   }
   reader.offset = layerMaskEnd < bytes.length ? layerMaskEnd : bytes.length;
 
-  Uint8List? composite;
-  if (withComposite && !reader.isAtEnd) {
-    composite = _readComposite(
-      reader,
-      width: width,
-      height: height,
-      depth: depth,
-      psb: psb,
-      channelCount: channelCount,
-      colorMode: colorMode,
-      palette: palette,
-      mergedAlpha: mergedAlpha,
-      warnings: warnings,
-    );
-  }
-
   return PsdDocument(
     width: width,
     height: height,
     depth: depth,
     colorMode: colorMode,
     isPsb: psb,
-    composite: composite,
+    merged: _mergedPicture(
+      reader,
+      samples,
+      width: width,
+      height: height,
+      // A fourth channel with no merged-transparency flag is a spot or
+      // saved selection channel as often as it is transparency. Photoshop
+      // shows the picture opaque in that case, so we do too. ↩️Packed with
+      // that channel as alpha and then made 255 over again till 2026-11-16
+      // (card psd-planes-pack-on-the-engine): a pass over the picture for
+      // nothing.
+      ids: [
+        for (var i = 0; i < channelCount; i += 1)
+          if (i < colorMode.colorPlaneCount)
+            i
+          else if (i == colorMode.colorPlaneCount && mergedAlpha)
+            PsdPicture.alphaId,
+      ],
+      channelCount: channelCount,
+    ),
     layers: layers,
     warnings: warnings,
   );
@@ -573,7 +576,7 @@ bool _effectsSwitchedOn(PhotoshopByteReader reader) {
 
 /// [record]'s layer, its channels next in [reader] — walked past, each
 /// where it lies, and unpacked as the layer's picture is cut
-/// ([PsdLayerPicture]).
+/// ([PsdPicture]).
 PsdLayer _layerOf(
   PhotoshopByteReader reader,
   _LayerRecord record, {
@@ -583,7 +586,7 @@ PsdLayer _layerOf(
   final stored = <int, PsdStoredPlane>{};
   for (final (id, byteLength) in record.channels) {
     final planeStart = reader.offset;
-    final isMask = id == PsdLayerPicture.maskId;
+    final isMask = id == PsdPicture.maskId;
     final planeWidth = isMask ? (record.mask?.width ?? 0) : record.width;
     final planeHeight = isMask ? (record.mask?.height ?? 0) : record.height;
     if (byteLength < 2 || planeWidth <= 0 || planeHeight <= 0) {
@@ -602,9 +605,14 @@ PsdLayer _layerOf(
       );
       continue;
     }
-    final bytes = reader.bytesAt(planeStart, byteLength);
-    stored[id] = (bytes: bytes, width: planeWidth, height: planeHeight);
-    final said = psdPlaneWarning(bytes, depth: samples.depth);
+    final plane = psdLayerPlane(
+      reader.bytesAt(planeStart, byteLength),
+      width: planeWidth,
+      height: planeHeight,
+      psb: samples.psb,
+    );
+    stored[id] = plane;
+    final said = psdPlaneWarning(plane, depth: samples.depth);
     if (said != null && !warnings.contains(said)) {
       warnings.add(said);
     }
@@ -616,7 +624,7 @@ PsdLayer _layerOf(
   final hasPicture =
       record.width > 0 && record.height > 0 && stored.keys.any((id) => id >= 0);
   final maskBaked =
-      hasPicture && maskOn && stored.containsKey(PsdLayerPicture.maskId);
+      hasPicture && maskOn && stored.containsKey(PsdPicture.maskId);
 
   return PsdLayer(
     name: record.name,
@@ -630,7 +638,7 @@ PsdLayer _layerOf(
     blendKey: record.blendKey,
     role: record.role,
     picture: hasPicture
-        ? PsdLayerPicture(
+        ? PsdPicture(
             samples: samples,
             stored: stored,
             at: (
@@ -656,88 +664,63 @@ PsdLayer _layerOf(
   );
 }
 
-Uint8List? _readComposite(
-  PhotoshopByteReader reader, {
+/// The merged picture, the last of the file [reader] has walked to: a plane
+/// for each of [ids] — the channel's place, and what it is of the picture —
+/// under ONE compression for all of them. Null where the file has none, or
+/// too few channels for its colours, or keeps it packed as neither Photoshop
+/// nor this app writes one.
+///
+/// PackBits puts one table of row lengths in front of every channel's rows,
+/// not one a channel — this picture is the odd one out in the format.
+PsdPicture? _mergedPicture(
+  PhotoshopByteReader reader,
+  PsdSamples samples, {
   required int width,
   required int height,
-  required int depth,
-  required bool psb,
+  required List<int> ids,
   required int channelCount,
-  required PsdColorMode colorMode,
-  required Uint8List? palette,
-  required bool mergedAlpha,
-  required List<ImportWarning> warnings,
 }) {
-  if (width <= 0 || height <= 0 || channelCount <= 0) {
+  if (reader.remaining < 2 ||
+      width <= 0 ||
+      height <= 0 ||
+      channelCount < samples.mode.colorPlaneCount) {
     return null;
   }
   final compression = reader.readUint16();
-  final bytesPerRow = psdBytesPerRow(width: width, depth: depth);
-  final planes = <Uint8List>[];
-  switch (compression) {
-    case 0:
-      for (var c = 0; c < channelCount; c += 1) {
-        planes.add(
-          psdPlaneToEightBit(
-            Uint8List.fromList(reader.readBytes(bytesPerRow * height)),
-            width: width,
-            height: height,
-            depth: depth,
-            bytesPerRow: bytesPerRow,
-          ),
-        );
-      }
-    case 1:
-      // ONE length table in front of every channel's rows, not one per
-      // channel — the composite is the odd one out in this format.
-      final counts = <int>[
-        for (var i = 0; i < channelCount * height; i += 1)
-          if (psb) reader.readUint32() else reader.readUint16(),
-      ];
-      for (var c = 0; c < channelCount; c += 1) {
-        final rows = counts.sublist(c * height, (c + 1) * height);
-        planes.add(
-          psdPlaneToEightBit(
-            decodePackBitsRows(
-              reader,
-              rowLengths: rows,
-              bytesPerRow: bytesPerRow,
-            ),
-            width: width,
-            height: height,
-            depth: depth,
-            bytesPerRow: bytesPerRow,
-          ),
-        );
-      }
-    default:
-      warnings.add(
-        ImportWarning(
-          'psdComposite',
-          'Composite image uses compression {compression} — skipped.',
-          {'compression': '$compression'},
-        ),
-      );
-      return null;
-  }
-
-  final colorPlaneCount = colorMode.colorPlaneCount;
-  if (planes.length < colorPlaneCount) {
+  if (compression != psdRaw && compression != psdPackBits) {
     return null;
   }
-  final hasAlpha = planes.length > colorPlaneCount;
-  // A fourth channel with no merged-transparency flag is a spot or saved
-  // selection channel as often as it is transparency. Photoshop shows the
-  // composite opaque in that case, so we do too — packed with no alpha
-  // plane. ↩️Packed with that channel as alpha and then made 255 over again
-  // till 2026-11-16 (card psd-planes-pack-on-the-engine): a pass over the
-  // picture for nothing.
-  return psdPlanesToRgba(
-    mode: colorMode,
-    colorPlanes: planes.sublist(0, colorPlaneCount),
-    alphaPlane: hasAlpha && mergedAlpha ? planes[colorPlaneCount] : null,
-    width: width,
-    height: height,
-    palette: palette,
+  final counted = compression == psdPackBits
+      ? psdRowLengthBytes(psb: samples.psb)
+      : 0;
+  final table = height * counted;
+  if (reader.remaining < table * channelCount) {
+    return null;
+  }
+  final rawLength = psdBytesPerRow(width: width, depth: samples.depth) * height;
+  final stored = <int, PsdStoredPlane>{};
+  var at = reader.offset + table * channelCount;
+  for (final (place, id) in ids.indexed) {
+    final lengths = reader.bytesAt(reader.offset + table * place, table);
+    final length = counted == 0
+        ? rawLength
+        : readScanlineLengths(
+            PhotoshopByteReader(lengths),
+            height,
+            counted,
+          ).fold(0, (sum, length) => sum + length);
+    stored[id] = (
+      compression: compression,
+      lengths: lengths,
+      data: reader.bytesAt(at, length),
+      width: width,
+      height: height,
+    );
+    at += length;
+  }
+  return PsdPicture(
+    samples: samples,
+    stored: stored,
+    at: (left: 0, top: 0, width: width, height: height),
   );
 }

@@ -46,24 +46,38 @@ void main() {
     );
   });
 
+  // 관제 12-27: no workflow in use compiled the iPad app's Swift before the
+  // round's last build did.
+  test('both Apple apps are compiled there, before the tests that take an '
+      'hour', () {
+    final run = read('.github/workflows/apple-engine-tests.yml');
+    final engine = run.indexOf('uses: ./.github/actions/engine-tests\n');
+    for (final build in [
+      '        run: flutter build macos --debug\n',
+      '        run: flutter build ios --debug --no-codesign\n',
+    ]) {
+      expect(run.indexOf(build), isNonNegative, reason: build);
+      expect(engine, greaterThan(run.indexOf(build)), reason: build);
+    }
+  });
+
   // 관제 12-25 (card a-mac-pens-lines-come-out-jagged): the user asked
   // whether the Mac's side of the pen was sound, and the tests that ask
   // AppKit so had stood in a workflow nobody had dispatched since.
   test("the Apple engine tests run the pen's own on the Mac they have — a "
-      'step of that run alone, which stops nothing and says how it went', () {
+      'step of that run alone, and red it stops the run', () {
     final run = read('.github/workflows/apple-engine-tests.yml');
     final from = run.indexOf("      - name: The pen's tests on AppKit\n");
     final engine = run.indexOf('uses: ./.github/actions/engine-tests\n');
     expect(from, isNonNegative);
     expect(engine, greaterThan(from), reason: 'minutes, before the long one');
     final pen = run.substring(from, engine);
-    expect(pen, contains('        continue-on-error: true\n'));
-    expect(pen, contains('        timeout-minutes: '), reason: 'nor by hanging');
+    expect(pen, isNot(contains('continue-on-error')));
+    expect(pen, contains('        timeout-minutes: '), reason: 'nor hangs it');
     expect(
       pen,
       contains('        run: cargo test --locked --no-fail-fast -p pen\n'),
     );
-    expect(pen, contains(r'SAID: ${{ steps.pen.outcome }}'));
     expect(
       File('packages/gpu_engine/rust/native/pen/Cargo.toml').readAsStringSync(),
       contains('name = "pen"'),

@@ -14,6 +14,15 @@ t() { # name, command as JSON string text, expected(block|allow)
   printf '%s  %-46s got=%-5s want=%s\n' "$mark" "$1" "$got" "$3"
 }
 
+# The machine's folder is the test's own: no window of the machine's is read,
+# and none is opened on it.
+export LOCALAPPDATA="$(mktemp -d)" XDG_CACHE_HOME=
+trap 'rm -rf "$LOCALAPPDATA"' EXIT
+. "$(dirname "$G")/../machine_folder.sh"
+LINE="$MACHINE_FOLDER/test_queue"
+mkdir -p "$LINE"
+window() { printf '%s\t%s\n' "$(($(date +%s) + $1))" "a game" > "$LINE/window"; }
+
 # A lane of the checkout the guard sits in, in both spellings a command
 # uses: the bash one, and the Windows one as a JSON string holds it — each
 # `\` doubled.
@@ -64,6 +73,34 @@ t "a commit message"           "git commit -m \\\"refuse dart run tool/ in the g
 out=$(printf '{"tool_input":{"command":"ls","description":"x; dart run tool/x.dart"}}' | bash "$G")
 if [ -z "$out" ]; then pass=$((pass+1)); mark="ok  "; else fail=$((fail+1)); mark="FAIL"; fi
 printf '%s  %-46s got=%-5s want=%s\n' "$mark" "the description is not read" "$([ -n "$out" ] && echo block || echo allow)" allow
+
+# --- 🪟 an analysis, by the machine's window ---
+t "no window: an analysis runs"  "dart analyze" allow
+window -5
+t "a window past its deadline"   "flutter analyze" allow
+window 600
+t "an open window: dart's"       "dart analyze" block
+t "flutter's, with its flags"    "flutter analyze --no-pub 2>&1 | tail -3" block
+t "in a lane"                    "( cd $LANE && dart analyze lib test )" block
+t "past timeout"                 "timeout 900 flutter analyze" block
+t "the SDK's by its path"        "/c/flutter/bin/flutter.bat analyze" block
+t "handed to the line"           "bash tool/run.sh test_queue flutter analyze --no-pub" allow
+t "handed to it with a limit"    "bash tool/run.sh test_queue timeout 900 dart analyze" allow
+t "a read beside the word"       "grep -n analyze tool/lane.sh; flutter --version" allow
+t "prose about it"               "echo no dart analyze now" allow
+t "another word of flutter's"    "echo no flutter analyze; flutter --version" allow
+t "another program's analyze"    "echo no flutter analyze; brew analyze" allow
+t "a tool is refused as ever"    "dart run tool/x.dart" block
+t "a tool runs as ever"          "dart tool/x.dart" allow
+out=$(printf '{"tool_input":{"command":"dart analyze","description":"x"}}' | bash "$G")
+case "$out" in *'"permissionDecision":"deny"'*'a game'*'test_queue'*) said=yes ;; *) said=no ;; esac
+if [ "$said" = yes ]; then pass=$((pass+1)); mark="ok  "; else fail=$((fail+1)); mark="FAIL"; fi
+printf '%s  %-46s got=%-5s want=%s\n' "$mark" "it says whose window, and the way" "$said" yes
+out=$(printf '{"tool_input":{"command":"dart run tool/x.dart","description":"x"}}' | bash "$G")
+case "$out" in *'a game'*) said=no ;; *'dart tool/'*) said=yes ;; *) said=no ;; esac
+if [ "$said" = yes ]; then pass=$((pass+1)); mark="ok  "; else fail=$((fail+1)); mark="FAIL"; fi
+printf '%s  %-46s got=%-5s want=%s\n' "$mark" "a tool is told of its own way meanwhile" "$said" yes
+rm -f "$LINE/window"
 
 echo
 echo "== $pass passed, $fail failed"

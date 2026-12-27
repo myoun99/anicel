@@ -160,14 +160,10 @@ void main() {
       for (final (index, value) in values.indexed) {
         raw.setFloat32(index * 4, value);
       }
+      final samples = Uint8List(values.length);
+      psdSamplesToEightBit(raw.buffer.asUint8List(), samples, depth: 32);
       expect(
-        psdPlaneToEightBit(
-          raw.buffer.asUint8List(),
-          width: values.length,
-          height: 1,
-          depth: 32,
-          bytesPerRow: values.length * 4,
-        ),
+        samples,
         [0, 128, 255, 0, 255, 0, 255, 0],
       );
     });
@@ -211,21 +207,127 @@ void main() {
       );
     });
 
-    test('the composite can be skipped when only the structure is wanted', () {
+    // One table of row lengths stands in front of EVERY channel's rows,
+    // those nobody reads too.
+    for (final psb in [false, true]) {
+      for (final channels in [3, 4, 5]) {
+        for (final clear in [false, true]) {
+          final form = psb ? 'psb' : 'psd';
+          final fourth = clear ? 'its transparency' : 'not its own';
+          test('PackBits: a $form of $channels channels, a fourth $fourth', () {
+            final planes = [
+              for (var i = 0; i < channels; i += 1)
+                Uint8List.fromList([
+                  for (var at = 0; at < 15; at += 1) at * 3 + i * 50 + 1,
+                ]),
+            ];
+            final document = readPsdDocument(
+              buildPsd(
+                width: 5,
+                height: 3,
+                channels: channels,
+                psb: psb,
+                rleComposite: true,
+                mergedAlpha: clear,
+                compositePlanes: planes,
+                layers: [
+                  PsdTestLayer(
+                    name: 'only',
+                    left: 0,
+                    top: 0,
+                    right: 1,
+                    bottom: 1,
+                    planes: psdSolidPlanes(1, 1, [4, 5, 6]),
+                  ),
+                ],
+              ),
+            );
+            expect(document.composite, [
+              for (var at = 0; at < 15; at += 1) ...[
+                for (final plane in planes.take(3)) plane[at],
+                if (clear && channels > 3) planes[3][at] else 255,
+              ],
+            ]);
+          });
+        }
+      }
+    }
+
+    test('a picture short of its colours is none', () {
       final document = readPsdDocument(
         buildPsd(
           width: 2,
-          height: 2,
-          compositePlanes: [
-            Uint8List(4),
-            Uint8List(4),
-            Uint8List(4),
-          ],
+          height: 1,
+          channels: 2,
+          compositePlanes: [Uint8List(2), Uint8List(2)],
         ),
-        withComposite: false,
       );
       expect(document.composite, isNull);
-      expect(document.width, 2);
+    });
+
+    test('a bitmap\'s set bit is ink', () {
+      final document = readPsdDocument(
+        buildPsd(
+          width: 10,
+          height: 2,
+          channels: 1,
+          depth: 1,
+          mode: PsdColorMode.bitmap.code,
+          compositePlanes: [
+            Uint8List.fromList([0x81, 0x40, 0x00, 0x80]),
+          ],
+        ),
+      );
+      final ink = {(0, 0), (7, 0), (9, 0), (8, 1)};
+      expect(document.composite, [
+        for (var y = 0; y < 2; y += 1)
+          for (var x = 0; x < 10; x += 1) ...[
+            for (var i = 0; i < 3; i += 1)
+              if (ink.contains((x, y))) 0 else 255,
+            255,
+          ],
+      ]);
+    });
+
+    test('a merged picture the file breaks off in, or packs as nobody does, '
+        'stops nobody who does not ask for it', () {
+      final whole = buildPsd(
+        width: 2,
+        height: 2,
+        rleComposite: true,
+        compositePlanes: psdSolidPlanes(2, 2, [1, 2, 3]),
+        layers: [
+          PsdTestLayer(
+            name: 'only',
+            left: 0,
+            top: 0,
+            right: 2,
+            bottom: 2,
+            planes: psdSolidPlanes(2, 2, [4, 5, 6]),
+          ),
+        ],
+      );
+      // Six lengths of two bytes, then six rows of one packet of two: 3.
+      final compression = whole.length - 6 * 3 - 6 * 2 - 2;
+      expect(whole[compression + 1], 1, reason: '⛔premise');
+      Uint8List cut(int end) => Uint8List.sublistView(whole, 0, end);
+      PsdDocument read(Uint8List bytes) {
+        final document = readPsdDocument(bytes);
+        expect(document.layers.single.pixels!.take(4), [4, 5, 6, 255]);
+        return document;
+      }
+
+      expect(read(whole).composite!.take(4), [1, 2, 3, 255]);
+      for (final none in [
+        cut(compression),
+        cut(compression + 1),
+        cut(compression + 5),
+        Uint8List.fromList(whole)..[compression + 1] = 9,
+      ]) {
+        expect(read(none).composite, isNull);
+      }
+      final short = read(cut(whole.length - 1));
+      expect(() => short.composite, throwsFormatException);
     });
   });
 

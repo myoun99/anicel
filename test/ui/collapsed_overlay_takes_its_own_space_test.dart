@@ -164,8 +164,10 @@ void main() {
       expect(
         tester
             .widget<CanvasFloorInsets>(find.byType(CanvasFloorInsets))
-            .strips,
-        laid ? EdgeInsets.zero : isNot(EdgeInsets.zero),
+            .edgePills
+            .standing
+            .where((pill) => pill.name.startsWith('strip-')),
+        laid ? isEmpty : isNotEmpty,
         reason: '⛔premise: the ground',
       );
       await expectPastTheRow(tester);

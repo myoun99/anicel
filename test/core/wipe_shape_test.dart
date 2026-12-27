@@ -4,8 +4,8 @@ import 'package:anicel/src/core/wipe_shape.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// What a wipe hides by where a pixel lies (`wipe_shape.dart`), at the ends
-/// no picture of After Effects' stands at — its pictures are beside the
-/// engine's in `a_wipe_draws_as_after_effects_test.dart`.
+/// of what each is told: the shapes between are counted beside the engine's
+/// in `a_wipe_is_counted_over_a_whole_paper_test.dart`.
 void main() {
   const paper = Rect.fromLTWH(10, 20, 90, 60);
   const all = 65535;

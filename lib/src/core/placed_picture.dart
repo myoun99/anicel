@@ -1,11 +1,14 @@
 /// A WHOLE PICTURE LAID ELSEWHERE BY ONE MAP — fx Offset, Mirror, Corner Pin
-/// and Magnify —, as the numbers the engine's kernel takes
-/// (rust/src/kernels/effects/blur/placed.wgsl).
+/// and Magnify, and what a Radial Shadow throws —, as the numbers the
+/// engine's kernel takes (rust/src/kernels/effects/blur/placed.wgsl).
 ///
-/// 🔬Read off After Effects 2027 (검증 2026-12-24, on
-/// what-moves-the-pixels-joins-the-fx-list), each to a rounding of its own
-/// where it shows the picture as large or larger: an offset, a mirror and a
-/// pin read a pixel by where its corner lies, a lens by its middle.
+/// Each reads a pixel by where its middle lies, so a picture mirrored about
+/// its paper's middle is itself turned over, and one pinned at the paper's
+/// own corners itself.
+///
+/// ↩️An offset, a mirror and a pin by where its corner lies, as After Effects
+/// 2027 was read to (2026-12-24), till 2026-12-26 (card
+/// effects-made-our-own-way).
 library;
 
 import 'dart:math' as math;
@@ -15,12 +18,13 @@ import 'dart:ui' show Rect;
 import 'place_law.dart';
 import 'plane_map.dart';
 import 'point_bounds.dart';
+import 'soft_edge.dart';
 import 'turn_trig.dart';
 
-/// What of the picture a magnifier takes: how far [reach] from its middle —
-/// or, where that has an [inner] square, from it — nothing is left, over
-/// how [wide] an edge; and how much of it is laid, 0…1.
-typedef _Lens = ({double inner, double reach, double wide, double share});
+/// What of the picture a magnifier takes, by how far from its middle a pixel
+/// lies — or, [square], how far across and how far down —, and how much of it
+/// is laid, 0…1.
+typedef _Lens = ({EdgeTable taken, bool square, double share});
 
 final class PlacedPicture implements PlaceLaw {
   PlacedPicture._({
@@ -31,14 +35,14 @@ final class PlacedPicture implements PlaceLaw {
     required PlaneMap forth,
     (double, double) point = (0, 0),
     (double, double) way = (1, 0),
-    _Lens lens = (inner: 0, reach: 1, wide: 1, share: 1),
+    _Lens? lens,
   }) : lays = somethingOf(lays, paper),
        _how = how,
        _back = back,
        _forth = forth,
        _point = point,
        _way = way,
-       _lens = lens;
+       _lens = lens ?? (taken: EdgeTable.none, square: false, share: 1);
 
   /// fx Offset: [paper]'s picture moved by [shift], what leaves it on one
   /// side back on the other.
@@ -71,8 +75,8 @@ final class PlacedPicture implements PlaceLaw {
   }) {
     final turn = PlaneTurn(degrees);
     final (across, down) = (turn.cos, turn.sin);
-    final held = _held(centre);
-    final far = 2 * ((held.$1 + 0.5) * across + (held.$2 + 0.5) * down);
+    final (x, y) = _held(centre);
+    final far = 2 * (x * across + y * down);
     final over = PlaneMap([
       1 - 2 * across * across, -2 * across * down, far * across, //
       -2 * across * down, 1 - 2 * down * down, far * down, //
@@ -84,27 +88,25 @@ final class PlacedPicture implements PlaceLaw {
       lays: widestPasteboardOf(paper),
       back: over,
       forth: over,
-      point: held,
+      point: (x - 0.5, y - 0.5),
       way: (across, down),
     );
   }
 
-  /// fx Corner Pin: [paper]'s picture laid between four corners — [forth]
-  /// takes a point of it from [paper]'s corner there, from [first] on, where
-  /// its first lies; [back] is the other way.
+  /// fx Corner Pin: [paper]'s picture laid between four corners, as a plane
+  /// is seen through them (Heckbert, "Fundamentals of Texture Mapping",
+  /// 1989) — [forth] takes a point of it from [paper]'s corner there, from
+  /// [first] on, where its first lies; [back] is the other way.
   factory PlacedPicture.pin(
     Rect paper, {
     required (double, double) first,
     required List<double> forth,
     required List<double> back,
   }) {
-    // A pixel by where its corner lies: half a pixel off, there and back.
-    final from = PlaneMap.move(-paper.left - 0.5, -paper.top - 0.5);
-    final to = PlaneMap.move(paper.left + 0.5, paper.top + 0.5);
     final there = PlaneMap.move(
-      first.$1 + 0.5,
-      first.$2 + 0.5,
-    ).after(PlaneMap(forth)).after(from);
+      first.$1,
+      first.$2,
+    ).after(PlaneMap(forth)).after(PlaneMap.move(-paper.left, -paper.top));
     final all = widestPasteboardOf(paper);
     return PlacedPicture._(
       paper: paper,
@@ -113,16 +115,16 @@ final class PlacedPicture implements PlaceLaw {
         final landed? => wholePixelsOver(landed).intersect(all),
         null => all,
       },
-      back: to
+      back: PlaneMap.move(paper.left, paper.top)
           .after(PlaneMap(back))
-          .after(PlaneMap.move(-first.$1 - 0.5, -first.$2 - 0.5)),
+          .after(PlaneMap.move(-first.$1, -first.$2)),
       forth: there,
     );
   }
 
   /// fx Magnify: what lies round [centre] [times] as large, within [size]
-  /// of it — a disc, or, [square], as far across and down —, its edge
-  /// softened [feather] pixels either way, and [share] of it laid.
+  /// of it — a disc, or, [square], as far across and down —, its edge under
+  /// a softness of [feather], and [share] of it laid.
   factory PlacedPicture.lens(
     Rect paper,
     (double, double) centre, {
@@ -134,33 +136,55 @@ final class PlacedPicture implements PlaceLaw {
   }) {
     final (x, y) = _held(centre);
     final far = math.min(size, _farthest);
-    final wide = math.min(feather, _farthest) + 0.75;
-    final reach = far + wide;
+    final reach = far + SoftEdge(feather).reach;
     return PlacedPicture._(
       paper: paper,
       how: _lensed,
       lays: wholePixelsOver(
         Rect.fromLTRB(x - reach, y - reach, x + reach, y + reach),
       ).intersect(widestPasteboardOf(paper)),
-      back: PlaneMap([
-        1 / times, 0, x - x / times, //
-        0, 1 / times, y - y / times, //
-        0, 0, 1,
-      ]),
-      forth: PlaneMap([
-        times, 0, x - x * times, //
-        0, times, y - y * times, //
-        0, 0, 1,
-      ]),
+      back: _nearer((x, y), 1 / times),
+      forth: _nearer((x, y), times),
       point: (x, y),
       lens: (
-        inner: square ? far - wide : 0,
-        reach: square ? 2 * wide : reach,
-        wide: 2 * wide,
+        taken: square
+            ? EdgeTable.bars(2 * far, softness: feather)
+            : EdgeTable.disc(far, softness: feather),
+        square: square,
         share: share,
       ),
     );
   }
+
+  /// fx Radial Shadow: what is cast thrown from [light], as large as it is
+  /// [far] on the way from there to where it falls, 0…1 — at all of it, what
+  /// lies at the light alone, everywhere.
+  ///
+  /// 📐A picture that stands even with what it throws on throws itself as
+  /// many times as large as that is farther from the light: a planar
+  /// projected shadow (Blinn, "Me and my (fake) shadow", 1988).
+  factory PlacedPicture.thrown(
+    Rect paper,
+    (double, double) light, {
+    required double far,
+  }) {
+    final from = _held(light);
+    final near = math.max(1 - far, 1 / _whole);
+    return PlacedPicture._(
+      paper: paper,
+      how: 0,
+      lays: widestPasteboardOf(paper),
+      back: _nearer(from, near),
+      forth: _nearer(from, 1 / near),
+    );
+  }
+
+  /// A place [times] as far from a point as it lies.
+  static PlaneMap _nearer((double, double) point, double times) => PlaneMap([
+    times, 0, point.$1 * (1 - times), //
+    0, times, point.$2 * (1 - times), //
+    0, 0, 1,
+  ]);
 
   /// How the kernel goes, its bits.
   static const int _wraps = 1;
@@ -168,10 +192,9 @@ final class PlacedPicture implements PlaceLaw {
   static const int _past = 4;
   static const int _lensed = 8;
 
-  /// What the kernel counts a pixel, one way out of a line and once as.
+  /// What the kernel counts a pixel and one way out of a line as.
   static const int _parts = 1024;
   static const int _whole = 65536;
-  static const int _once = 1 << 24;
 
   /// Where among the words it says what it is laid by, and what lays it over
   /// what lies there as it is (`blend.wgsl`'s BLEND_NORMAL).
@@ -227,9 +250,9 @@ final class PlacedPicture implements PlaceLaw {
       parts(_point.$2),
       (_way.$1 * _whole).round(),
       (_way.$2 * _whole).round(),
-      parts(_lens.inner),
-      parts(_lens.reach),
-      (_once / _lens.wide).round(),
+      _lens.taken.begins,
+      _lens.taken.each,
+      if (_lens.square) 1 else 0,
       (_lens.share * (_whole - 1)).round(),
       _over,
       for (final entry in own.entries) ...[
@@ -239,6 +262,7 @@ final class PlacedPicture implements PlaceLaw {
         ),
         doubles.getUint32(4, Endian.little),
       ],
+      ..._lens.taken.taken,
     ]);
   }
 

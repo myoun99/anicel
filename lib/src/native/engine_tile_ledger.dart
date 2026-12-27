@@ -625,20 +625,46 @@ final GpuEngine _engine;
   /// is room.
   @override
   void lay(BitmapSurface surface, {required Object cel}) {
-    if (surface.tileSize != gpuTileSide) {
+    final loose = _looseOf(surface);
+    if (loose.isNotEmpty) {
+      _put(_cels.putIfAbsent(cel, pool.cel), loose);
+    }
+  }
+
+  /// 🚨ROOM IS MADE FOR IT, unlike a rest's ([CelShells.layAhead]): it is
+  /// on its way to the screen as what a frame asks is, and goes the frame's
+  /// own way ([TileHold.slotsOf]). ↩️By [lay], in the lane that brought it
+  /// (2026-12-26, never landed): once the pool stood at its line — as it
+  /// does in a project worked in — not a tile was laid ahead, and the frame
+  /// put them all as before (🔬stacks of 24 layers of 4000×2500 one after
+  /// another, the Surface, test engine: the fourth laid a third of them,
+  /// the sixth none).
+  @override
+  void layAhead(BitmapSurface surface, {required Object cel}) {
+    final loose = _looseOf(surface);
+    if (loose.isEmpty) {
       return;
     }
-    final loose = [
+    try {
+      held((hold) => hold.slotsOf(cel, loose));
+    } on TileRoomRefused {
+      // The frame that shows them asks for them itself, and says so there.
+      // ⚠️No test reaches this, as none reaches [_allPlaced]'s throw for a
+      // store.
+    }
+  }
+
+  /// The tiles of [surface] that hold bytes of their own here and have no
+  /// slot: what [lay] and [layAhead] put. None of a surface whose tiles are
+  /// not the engine's size ([gpuTileSide]).
+  List<BitmapTile> _looseOf(BitmapSurface surface) => [
+    if (surface.tileSize == gpuTileSide)
       for (final tile in surface.tiles.values)
         if (tile.hasItsBytesHere &&
             identical(tile.pixelsKey, tile) &&
             _slotNow(tile) == null)
           tile,
-    ];
-    if (loose.isNotEmpty) {
-      _put(_cels.putIfAbsent(cel, pool.cel), loose);
-    }
-  }
+  ];
 
   /// 🚨A LOOK'S THAW IS STORED HERE AS ITS SHELL, ITS BYTES HANDED BACK
   /// ([CelShells.shellsOfLaid]): the bytes of each tile stored as a shell's

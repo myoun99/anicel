@@ -318,10 +318,12 @@ void main() {
       expect(spent, lessThan(busy.elapsed + const Duration(seconds: 1)));
       // The machine's own count holds this process's with everybody's, and
       // is no more than all its processors could spend. The two are kept a
-      // clock's tick apart. ⚠️On a full machine a count with the idle time
-      // in it, or without the user's, stands between the two as well
-      // (12-25): what is summed is read from the source below, as this
-      // process's is.
+      // clock's tick apart — each processor's own, and on a full machine
+      // each is behind by some of one: 0.13 s of twenty-four's went past one
+      // tick for them all (12-26). ⚠️On a full machine a count with the
+      // idle time in it, or without the user's, stands between the two as
+      // well (12-25): what is summed is read from the source below, as
+      // this process's is.
       if (Platform.isWindows) {
         const tick = Duration(milliseconds: 100);
         final all = Duration(
@@ -330,7 +332,7 @@ void main() {
         expect(all, greaterThanOrEqualTo(spent - tick));
         expect(
           all,
-          lessThan(busy.elapsed * Platform.numberOfProcessors + tick),
+          lessThan((busy.elapsed + tick) * Platform.numberOfProcessors),
         );
       }
       // GetProcessTimes: [2] the kernel's, [3] the user's.

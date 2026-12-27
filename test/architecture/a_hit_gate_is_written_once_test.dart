@@ -23,11 +23,10 @@ void main() {
     // The playback view's actuation probe: it absorbs, and records where a
     // press landed — it lets nothing through to gate.
     'lib/src/ui/playback/playback_actuation_gate.dart',
-    // Holds a press for after the strokes a canvas under it holds: it asks
-    // what the press would reach, and takes it itself — the canvas's own go
-    // through, and what is no press is handed on. It admits nothing by
-    // where it lies.
-    'lib/src/ui/canvas/presses_elsewhere_go_after.dart',
+    // Holds a press on its way: it takes it itself where it is held, and
+    // hands on what is no press to what lies under it. It admits nothing
+    // by where it lies.
+    'lib/src/ui/input/holds_presses.dart',
     // The ink layer is hit where it paints: the clip it draws through
     // answers its hit test, as a clip's silhouette does.
     'lib/src/ui/sheet/sheet_ink_layer.dart',

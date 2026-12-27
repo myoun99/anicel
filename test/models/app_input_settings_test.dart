@@ -88,6 +88,15 @@ void main() {
     expect(CursorHand.right.mirrors, isFalse);
   });
 
+  // 🗣️F-749-Q1 (유저 2026-12-26): 「기본끔」 — and in a file written before
+  // the switch was there.
+  test('a fast stroke is curved only once somebody says so', () {
+    expect(const AppInputSettings().curvesFastStrokes, isFalse);
+    final before = const AppInputSettings().toJson()
+      ..remove('curvesFastStrokes');
+    expect(AppInputSettings.fromJson(before).curvesFastStrokes, isFalse);
+  });
+
   // 🗣️I-61-Q3 (유저 2026-10-14): 「기본값은 off」 — and a file written before
   // the switch was there reads it off too.
   test('a finger resting is no stroke\'s Shift until the switch says so', () {
@@ -107,51 +116,67 @@ void main() {
   });
 
   // 관제 2026-12-26: off as it comes, and thrown in the builds made on this
-  // machine alone, till 유저 has drawn with it.
-  // 🗣️관제 2026-12-26: 「이 PC 에서 지은 빌드에만 보이고 스토어 · 1117 에서는
-  // 켤 수 없음」.
-  test('🚨 what is tried of the pen is to be had in a build made on this '
-      'machine and on Windows — in none a release stamped, nor elsewhere', () {
+  // machine alone, till 유저 has drawn with it: 「이 PC 에서 지은 빌드에만 보이고
+  // 스토어 · 1117 에서는 켤 수 없음」. ⚖️Of a tablet there is no build but a
+  // release's.
+  test("🚨 what is tried of the pen on 유저's own screens is to be had in a "
+      'build made on this machine and on Windows — in none a release stamped, '
+      "nor elsewhere —, and a tablet's on it in any", () {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    const thrown = PenTrials(byItsReports: true, cursorAlong: true);
     for (final platform in TargetPlatform.values) {
       debugDefaultTargetPlatformOverride = platform;
       final windows = platform == TargetPlatform.windows;
-      expect(PenTrials.here(build: ''), windows, reason: '$platform');
-      expect(PenTrials.here(build: '1117'), isFalse, reason: '$platform');
-      expect(PenTrials.here(), windows, reason: 'the tests are of no release');
-      expect(thrown.going, windows ? thrown : const PenTrials());
+      final android = platform == TargetPlatform.android;
+      final iPad = platform == TargetPlatform.iOS;
+      for (final (trial, unstamped, stamped) in [
+        (PenTrial.byItsReports, windows, false),
+        (PenTrial.cursorAlong, windows, false),
+        (PenTrial.hoverAtOnce, android, android),
+        (PenTrial.pencilWithinTheFrame, iPad, iPad),
+        (PenTrial.pictureSooner, iPad, iPad),
+      ]) {
+        final reason = '$trial on $platform';
+        expect(trial.here(build: ''), unstamped, reason: reason);
+        expect(trial.here(build: '1117'), stamped, reason: reason);
+        // The tests are of no release.
+        expect(PenTrials({trial}).goes(trial), unstamped, reason: reason);
+        expect(const PenTrials().goes(trial), isFalse, reason: reason);
+      }
     }
   });
 
-  test("a pen's line goes by its driver's word, and the cursor where Windows "
-      'has it, until their switches say otherwise, and each is kept', () {
+  test('nothing is tried of the pen until its switch says so, and each is '
+      'kept', () {
     const as = AppInputSettings();
-    (bool, bool) of(AppInputSettings settings) =>
-        (settings.penTrials.byItsReports, settings.penTrials.cursorAlong);
-    expect(of(as), (false, false));
+    expect(as.penTrials, const PenTrials());
     final before = as.toJson()..remove('penTrials');
-    expect(of(AppInputSettings.fromJson(before)), (false, false));
-    for (final (trials, thrown) in [
-      (const PenTrials(byItsReports: true), (true, false)),
-      (const PenTrials(cursorAlong: true), (false, true)),
-    ]) {
+    expect(AppInputSettings.fromJson(before), as);
+    for (final trial in PenTrial.values) {
+      final trials = as.penTrials.turned(trial);
+      expect(trials, PenTrials({trial}));
+      expect(trials.hashCode, PenTrials({trial}).hashCode);
       final kept = as.copyWith(penTrials: trials);
-      expect(of(kept), thrown);
       expect(kept, isNot(as));
       expect(AppInputSettings.fromJson(kept.toJson()), kept);
-      expect(of(kept.copyWith(touchIgnored: true)), thrown);
-      expect(trials.copyWith(), trials);
-      expect(
-        trials.copyWith(byItsReports: true, cursorAlong: true),
-        const PenTrials(byItsReports: true, cursorAlong: true),
-      );
+      expect(kept.copyWith(touchIgnored: true).penTrials, trials);
+      expect(trials.turned(trial), const PenTrials());
+      for (final other in PenTrial.values) {
+        expect(
+          trials.turned(other).thrown,
+          {trial, other}..removeWhere((one) => one == trial && one == other),
+        );
+      }
     }
-    // A file edited by hand, or of a build that kept them otherwise.
+    // As 1117 kept them, edited by hand, and of a build that kept them
+    // otherwise.
+    expect(
+      PenTrials.fromJson(const {'byItsReports': true, 'cursorAlong': false}),
+      const PenTrials({PenTrial.byItsReports}),
+    );
     expect(PenTrials.fromJson(true), const PenTrials());
     expect(
       PenTrials.fromJson(const {'byItsReports': 'yes', 'cursorAlong': true}),
-      const PenTrials(cursorAlong: true),
+      const PenTrials({PenTrial.cursorAlong}),
     );
   });
 
@@ -490,6 +515,9 @@ void main() {
     // disagree. Adding a field without adding it to `==` fails HERE.
     const base = AppInputSettings();
     final flipped = <String, AppInputSettings>{
+      'curvesFastStrokes': base.copyWith(
+        curvesFastStrokes: !base.curvesFastStrokes,
+      ),
       'extraFingerModifier': base.copyWith(
         extraFingerModifier: !base.extraFingerModifier,
       ),

@@ -82,7 +82,8 @@ import '../shortcuts/editor_key_funnel.dart' show EditorKeyRoad;
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../shortcuts/panel_actions.dart';
 import '../shortcuts/shortcut_settings_dialog.dart';
-import '../layout/top_strip_bottom.dart' show projectTabMinWidth;
+import '../layout/top_strip_bottom.dart'
+    show projectTabMaxWidth, projectTabMinWidth;
 import '../theme/app_theme.dart';
 import '../theme/strip_ground.dart';
 
@@ -117,6 +118,10 @@ class EditorTopStrip extends StatelessWidget {
   /// A tab's ✕ — the shell's, because closing asks about unsaved work with
   /// the project on screen, and lets its session go.
   final ValueChanged<EditorSessionManager> onCloseProject;
+
+  /// How wide the battery's pill stands at the strip's end.
+  static double batteryWidthIn(BuildContext context) =>
+      _BatteryGauge.widthIn(context);
 
   /// The project on screen: what every entry in the project popover acts on.
   EditorSessionManager get session => projects.active;
@@ -799,6 +804,10 @@ class EditorTopStrip extends StatelessWidget {
               battery: battery,
             ),
           ),
+          ListenableBuilder(
+            listenable: panelsMenu,
+            builder: (context, _) => panelsMenu.cornerKept(context),
+          ),
         ],
       ),
     );
@@ -1216,7 +1225,7 @@ class _ProjectTabRow extends StatelessWidget {
   final ValueChanged<EditorSessionManager> onClose;
 
   static const double _minTabWidth = projectTabMinWidth;
-  static const double _maxTabWidth = 200;
+  static const double _maxTabWidth = projectTabMaxWidth;
 
   /// The least the row keeps: one tab's place, in its pill.
   static const double leastWidth = _minTabWidth + StripPill.pad * 2;
@@ -1269,6 +1278,7 @@ class _ProjectTabRow extends StatelessWidget {
                       child: _ProjectTabOverflow(
                         projects: projects,
                         hidden: hidden,
+                        onClose: onClose,
                       ),
                     ),
                 ],
@@ -1363,11 +1373,20 @@ class _ProjectTab extends StatelessWidget {
 
 /// The tabs that did not fit, in a list — and, while the project on screen
 /// is one of them, its name, since no tab is lit anywhere else.
+///
+/// Each row has its tab's ✕: on an upright phone two projects leave no tab
+/// at all, and the ✕ is the one way a project closes. ↩️The rows were names
+/// alone, and there neither closed.
 class _ProjectTabOverflow extends StatelessWidget {
-  const _ProjectTabOverflow({required this.projects, required this.hidden});
+  const _ProjectTabOverflow({
+    required this.projects,
+    required this.hidden,
+    required this.onClose,
+  });
 
   final OpenProjects projects;
   final List<EditorSessionManager> hidden;
+  final ValueChanged<EditorSessionManager> onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -1380,14 +1399,24 @@ class _ProjectTabOverflow extends StatelessWidget {
       tooltip: '+${hidden.length}',
       padding: EdgeInsets.zero,
       // ⛔NOT a check: the open one accents, as a tab does.
-      entriesBuilder: () => hidden.asFlyoutValueChoices(
-        current: active,
-        choiceOf: (session) => PanelFlyoutChoice(
-          key: 'project-tab-overflow-${sessions.indexOf(session)}',
-          label: projectTabLabel(projects, session),
-        ),
-        onPicked: projects.activate,
-      ),
+      entriesBuilder: () => [
+        for (final session in hidden)
+          if (sessions.indexOf(session) case final index)
+            PanelFlyoutItem(
+              keyValue: 'project-tab-overflow-$index',
+              label: projectTabLabel(projects, session),
+              selected: identical(session, active),
+              onSelected: () => projects.activate(session),
+              actions: [
+                PanelFlyoutRowAction(
+                  keyValue: 'project-tab-close-$index',
+                  icon: Icons.close,
+                  tooltip: AppText.strings.commonClose,
+                  onPressed: () => onClose(session),
+                ),
+              ],
+            ),
+      ],
       child: Center(
         child: EllipsisText(
           activeHidden

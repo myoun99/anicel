@@ -225,6 +225,7 @@ class RailButton extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.onPressed,
+    this.looksOff = false,
     this.shortcuts = const [],
     this.lift,
   });
@@ -237,6 +238,9 @@ class RailButton extends StatelessWidget {
   /// Null disables the button — a tool is always available, but undo and
   /// redo are not, and they wear this same square.
   final VoidCallback? onPressed;
+
+  /// [AppIconButton.looksOff].
+  final bool looksOff;
 
   /// The actions this square presses — [AppIconButton.shortcuts].
   final List<String> shortcuts;
@@ -259,6 +263,7 @@ class RailButton extends StatelessWidget {
       // The whole button is what one drags, not the glyph in it.
       icon: lift?.call(SizedBox.expand(child: Center(child: icon))) ?? icon,
       onPressed: onPressed,
+      looksOff: looksOff,
       shortcuts: shortcuts,
     );
   }

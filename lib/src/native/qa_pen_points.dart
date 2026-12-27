@@ -4,12 +4,14 @@
 @DefaultAsset(gpuEngineAsset)
 library;
 
+import 'dart:convert' show utf8;
 import 'dart:ffi';
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:ffi/ffi.dart' show malloc;
+import 'package:ffi/ffi.dart' show malloc, using;
 import 'package:flutter/foundation.dart';
 
+import '../services/persistence/app_support_path.dart';
 import 'gpu_engine_asset.dart';
 
 /// One point the OS saw of a contact (H56): where in the view's physical
@@ -69,11 +71,21 @@ external int _late(Pointer<Uint64> out, int room);
 @Native<Void Function(Int32)>(symbol: 'qa_pen_points_by_reports')
 external void _goByReports(int on);
 
+@Native<Void Function(Pointer<Uint8>, Size)>(
+  symbol: 'qa_pen_points_keep_forms_in',
+)
+external void _keepFormsIn(Pointer<Uint8> file, int length);
+
 @Native<Void Function(Int32)>(symbol: 'qa_pen_cursor_along')
 external void _goAlong(int on);
 
 @Native<Size Function(Pointer<Uint64>, Size)>(symbol: 'qa_pen_points_reports')
 external int _reports(Pointer<Uint64> out, int room);
+
+/// Where what is found of a tablet's own reports is kept from run to run
+/// (own_kept.rs): which bits of them are the pen, and nothing it drew.
+String penFormsFile() =>
+    testRedirectedAppSupportPath('pen-forms.txt', sandbox: 'pen');
 
 /// THE POINTS THE OS SAW (H56) — the book a platform's reader writes each
 /// message's points into before Flutter hears of the message, read here by
@@ -112,14 +124,27 @@ abstract final class QaPenPoints {
   /// Whether a pen's points are laid by its tablet's own reports from here
   /// on, where its driver says the pen some reports late (own_reports.rs):
   /// Windows' alone. Set again for nothing.
+  ///
+  /// What is found of a tablet's reports is kept in [penFormsFile] for the
+  /// next run, whose first stroke goes by it (own_kept.rs).
   static bool get byReports => _byReports;
   static bool _byReports = false;
   static set byReports(bool on) {
     if (on != _byReports) {
       _byReports = on;
+      if (on) {
+        _keepForms(penFormsFile());
+      }
       _goByReports(on ? 1 : 0);
     }
   }
+
+  static void _keepForms(String file) => using((arena) {
+    final named = utf8.encode(file);
+    final bytes = arena<Uint8>(named.length);
+    bytes.asTypedList(named.length).setAll(0, named);
+    _keepFormsIn(bytes, named.length);
+  });
 
   /// Whether the cursor goes along with a pen from the point it came down at
   /// from here on (cursor_along.rs): Windows' alone. Set again for nothing.

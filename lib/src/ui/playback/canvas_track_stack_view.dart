@@ -44,7 +44,11 @@ typedef TrackStackRun = ({bool Function(int frame) frameIsThere});
 
 /// The canvas a track stack shows its frame on as the canvas's own, and
 /// where the playhead stands as it is asked ([CanvasStand]).
-typedef TrackStackStands = ({FrameOnCanvas canvas, Object Function() stand});
+typedef TrackStackStands = ({
+  FrameOnCanvas canvas,
+  Object Function() stand,
+  bool Function() carried,
+});
 
 /// What the first unit of a frame, whose screen the others are laid on,
 /// brings its picture's view: what its unit lays around the picture, what
@@ -711,7 +715,11 @@ class _WholeFilmFramesState extends State<_WholeFilmFrames> {
   Widget build(BuildContext context) {
     if (_shown == widget.globalFrame.value) {
       _stood = switch (widget.stands) {
-        (:final canvas, :final stand) => (canvas: canvas, stand: stand()),
+        (:final canvas, :final stand, :final carried) => (
+          canvas: canvas,
+          stand: stand(),
+          carried: carried(),
+        ),
         null => null,
       };
     }

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/native/windows_file_window.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
 /// 🚨★★★F-128 — THE CLOSE BUTTON ASKS THE APP.
@@ -119,6 +120,39 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(answer(), contains(literal('kAppSaidExit')));
+  });
+
+  // 🔬12-27 (검증/서피스 · 저장): asked to close under its file window, the
+  // app never came to an end — what it shuts down waits for the worker that
+  // waits for that window.
+  testWidgets('🚨a file window over the app is down before the app is asked, '
+      'edited or not', (tester) async {
+    for (final edited in [true, false]) {
+      await tester.pumpWidget(MaterialApp(home: HomePage(key: UniqueKey())));
+      await tester.pump();
+      if (edited) {
+        await makeDirty(tester);
+      }
+      final window = Completer<String?>();
+      final picked = WindowsFileWindow.standing(() => window.future);
+
+      final answer = askAsTheRunnerDoes(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(gate), findsNothing, reason: 'under a file window');
+      expect(answer(), isNull, reason: 'the app may not go under one');
+
+      window.complete(null);
+      await tester.pumpAndSettle();
+      expect(await picked, isNull);
+      expect(find.byKey(gate), edited ? findsOneWidget : findsNothing);
+      if (edited) {
+        await tester.tap(
+          find.byKey(const ValueKey<String>('system-exit-dont-save')),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(answer(), contains(literal('kAppSaidExit')));
+    }
   });
 
   testWidgets('an UNEDITED project lets the window go without asking', (

@@ -1340,6 +1340,27 @@ room_first() {
   done
 }
 
+# gates_folder: a folder of this run's own in the temp folder → $GATES_IN;
+# those of runs that are gone go first.
+# 🚨WHAT A GATE MAKES GOES WITH IT (2026-12-27, card the-main-pc-c-drive-
+# keeps-filling-up). `flutter test` removes what it compiled only when it
+# ends by itself: a land cut in the middle — the machine froze, a session
+# was stopped — left its flutter_tools.* on C: for good, 0.3 to 0.8 GB each,
+# five of them in eight days. The tests a session runs keep theirs in a
+# folder of the run (RunTemp, tool/test_queue.dart); the gates now do too.
+# ⛔Not a sweep of flutter_tools.* itself: the user's Android Studio makes
+# those as well.
+gates_folder() {
+  local at="${TMPDIR:-/tmp}" left
+  for left in "$at"/lane-gates-*; do
+    [ -d "$left" ] || continue
+    kill -0 "${left##*-}" 2>/dev/null || rm -rf "$left"
+  done
+  GATES_IN="$at/lane-gates-$$"
+  rm -rf "$GATES_IN"
+  mkdir -p "$GATES_IN/made"
+}
+
 # THE GATES A LANDING STANDS BEHIND, on the lane at $2 as it is checked
 # out — refusals 3, 5 and 8. `land` runs them after its rebase and `gate` on a
 # lane as it stands: the same lines, so a stamp vouches for exactly what a
@@ -1359,11 +1380,13 @@ gates() {
   room_first "${3:-}"
   at_idle
   resolve_offline "$p" 3
-  out="$(mktemp -d "${TMPDIR:-/tmp}/lane-gates.XXXXXX")"
+  gates_folder
+  out="$GATES_IN"
   echo "lane: flutter analyze (no arguments) and flutter test test/architecture, together"
   (cd "$p" && flutter analyze --no-pub) > "$out/analyze" 2>&1 &
   analyze=$!
-  (cd "$p" && flutter test --no-pub test/architecture) > "$out/architecture" 2>&1 &
+  (cd "$p" && TMP="$out/made" TEMP="$out/made" TMPDIR="$out/made" \
+    flutter test --no-pub test/architecture) > "$out/architecture" 2>&1 &
   architecture=$!
   wait "$analyze"; analyzed=$?
   wait "$architecture"; tested=$?
