@@ -2420,10 +2420,10 @@ class BrushFrameStore {
   /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
   /// read-Q6 a (유저 2026-12-18): 「읽지 못한 그림 n」 and read again every
   /// two seconds. ⛔It stops no read: the next read of such a cel tries
-  /// again, as one read as nothing always has (`FramePictures._readNow`)
-  /// — it only tells. ↩️Such a cel was noted nowhere, so nothing could say
-  /// it (검증/서피스 12-18: the frame was white paper till the next
-  /// stroke).
+  /// again — it only tells. (What a frame's making stops at is its own note
+  /// of the cel, `UnreadableCels`, taken back by the app's read.) ↩️Such a
+  /// cel was noted nowhere, so nothing could say it (검증/서피스 12-18: the
+  /// frame was white paper till the next stroke).
   Iterable<BrushFrameKey> get celsRefusedThisMoment => _refusedNow.keys;
 
   /// Each with the bytes that would not read: a cel drawn on is kept

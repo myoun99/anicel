@@ -20,6 +20,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/cel_looks.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
@@ -146,6 +147,49 @@ void main() {
 
   DemandedPicture at(int frame, {bool paintPaper = true}) =>
       (cut: cut, frameIndex: frame, paintPaper: paintPaper, ghosts: FrameGhosts.none);
+
+  /// [frame], of cel a and others, made while a would not read: thrown for
+  /// a and noted as the walk notes it, and there without it — told so.
+  Future<void> madeWithoutA(
+    FramePictures pictures,
+    DemandedPicture frame,
+  ) async {
+    final withA = pictures.keyOf(frame);
+    await expectLater(
+      pictures.make(frame, shouldAbort: () => false),
+      throwsA(
+        isA<CelUnreadableNow>().having((it) => it.cel, 'cel', keyOf('a')),
+      ),
+    );
+    pictures.noteFailure(frame);
+    expect(
+      pictures.standingOf(frame),
+      (state: PictureState.there, cannotRead: true),
+    );
+    expect(pictures.keyOf(frame), isNot(withA));
+    expect(pictures.store.peek(pictures.keyOf(frame)), isNotNull);
+    expect(pictures.store.holds(withA), isFalse, reason: 'never as a\'s');
+  }
+
+  /// [frame] made again, a in it, once a reads — as the app reads a cel
+  /// noted again (`UnreadCelsReadAgain`).
+  Future<void> madeWithAOnceItReads(
+    FramePictures pictures,
+    DemandedPicture frame,
+  ) async {
+    final images = pictures.layerImages;
+    expect(await images.frameStore.readAgain(keyOf('a')), isTrue);
+    images.unreadable.clear(keyOf('a'));
+    expect(
+      pictures.standingOf(frame),
+      (state: PictureState.toCome, cannotRead: false),
+    );
+    expect(await pictures.make(frame, shouldAbort: () => false), isTrue);
+    expect(
+      pictures.standingOf(frame),
+      (state: PictureState.there, cannotRead: false),
+    );
+  }
 
   testWidgets('a frame is there once its picture is made — one picture for '
       'every frame that stacks the same, and nothing else is made', (
@@ -750,8 +794,9 @@ void main() {
   // above): the canvas blank with no pill, and blank still once the files
   // were let go. A cel drawn on is hot and kept nowhere — what the edit left
   // of it is held on in the run's room, and that read told no one.
+  // ↩️The frame was given up on for that cel till 2026-12-27.
   testWidgets('🚨a frame of a cel drawn on, whose tiles the edit left would '
-      'not read, is given up on for that cel — and made once it reads', (
+      'not read, is made without that cel — and with it once it reads', (
     tester,
   ) async {
     await tester.runAsync(() async {
@@ -760,6 +805,7 @@ void main() {
       final cel = keyOf('a');
       final inked = storeOf(['a']).bakedSurfaceOrNull(cel)!;
       parkCold(store, {cel: inked});
+      store.storeBakedSurface(keyOf('b'), inked);
       final park = store.bakedSnapshotForSave().cold[cel]!.filePath;
       expect(store.bakedSurfaceOrNull(cel), isNotNull, reason: '⛔premise');
       store.letGoOfBytesTheEngineHolds();
@@ -790,24 +836,103 @@ void main() {
       addTearDown(back);
       final images = LayerFrameImageCache(frameStore: store);
       addTearDown(images.dispose);
-      final pictures = picturesOf(images);
+      final pictures = picturesOf(images, both: true);
 
-      await expectLater(
-        pictures.make(at(0), shouldAbort: () => false),
-        throwsA(isA<CelUnreadableNow>()),
-      );
-      pictures.noteFailure(at(0));
-      expect(pictures.standingOf(at(0)).state, PictureState.gaveUp);
+      await madeWithoutA(pictures, at(3));
       expect(store.celsRefusedThisMoment, [cel]);
 
       back();
-      expect(await store.readAgain(cel), isTrue);
-      // ⛔Mutation: the cel not told refused → given up on for good.
-      expect(pictures.standingOf(at(0)).state, PictureState.toCome);
-      expect(await pictures.make(at(0), shouldAbort: () => false), isTrue);
-      expect(pictures.has(at(0)), isTrue);
+      await madeWithAOnceItReads(pictures, at(3));
     });
   }, skip: nothingIsHeldHere != null);
+
+  // 🚨Card one-unread-cel-of-the-runs-room-keeps-its-whole-frame-from-being-
+  // made (2026-12-27): one of the project file's was left out of its frame,
+  // and one of the run's room kept the frame from being made at all.
+  for (final kept in CelKeptIn.values.where((it) => it != CelKeptIn.movie)) {
+    /// a and b [kept], a's file away — and how to bring it back.
+    (BrushFrameStore, void Function() back) withoutA() {
+      final drawn = storeOf(['a', 'b']);
+      final cels = {
+        for (final cel in ['a', 'b'])
+          keyOf(cel): drawn.bakedSurfaceOrNull(keyOf(cel))!,
+      };
+      final store = BrushFrameStore();
+      final String path;
+      if (kept == CelKeptIn.runsRoom) {
+        parkCold(store, cels);
+        path = store.bakedSnapshotForSave().cold[keyOf('a')]!.filePath;
+      } else {
+        path = keepInAFile(store, cels)[keyOf('a')]!.filePath;
+      }
+      final away = File(path).renameSync('$path.away');
+      return (store, () => away.renameSync(path));
+    }
+
+    testWidgets('🚨a cel kept in the ${kept.name} that would not read leaves '
+        'its frame made of the rest, the frame told to lack it — and made '
+        'with it once it reads', (tester) async {
+      await tester.runAsync(() async {
+        final (store, back) = withoutA();
+        final images = LayerFrameImageCache(frameStore: store);
+        addTearDown(images.dispose);
+        final pictures = picturesOf(images, both: true);
+
+        await madeWithoutA(pictures, at(3));
+
+        back();
+        await madeWithAOnceItReads(pictures, at(3));
+      });
+    });
+
+    testWidgets('🚨a panel is cut from the frame made without a cel of the '
+        '${kept.name} that would not read, and the failure told', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final (store, _) = withoutA();
+        final images = LayerFrameImageCache(frameStore: store);
+        addTearDown(images.dispose);
+        final pictures = picturesOf(images, both: true);
+
+        final picture = await pictures.pictureOf(
+          pictures.stackOf(at(3)),
+          at(3),
+          shouldAbort: () => false,
+          looks: CelLooks(store),
+        );
+
+        expect(
+          tester.takeException(),
+          isA<CelUnreadableNow>().having((it) => it.cel, 'cel', keyOf('a')),
+        );
+        expect(picture, isNotNull);
+        expect(picture, same(pictures.store.peek(pictures.keyOf(at(3)))));
+        picture?.release();
+      });
+    });
+
+    testWidgets('🚨and a file\'s frame is stopped by it, not made without it '
+        '(${kept.name})', (tester) async {
+      await tester.runAsync(() async {
+        final (store, _) = withoutA();
+        final images = LayerFrameImageCache(frameStore: store);
+        addTearDown(images.dispose);
+        final pictures = picturesOf(images, both: true);
+
+        await expectLater(
+          pictures.pictureOf(
+            pictures.stackOf(at(3)),
+            at(3),
+            shouldAbort: () => false,
+            looks: CelLooks(store, forAFile: true),
+          ),
+          throwsA(isA<CelUnreadableNow>()),
+        );
+        expect(pictures.store.estimatedBytes, 0, reason: 'nothing laid');
+      });
+    });
+  }
 
   // 🪶Card frame-panels-build-in-one-frame (2026-10-28): the storyboard's
   // bar asks this of every span of the film each time the panel is shown

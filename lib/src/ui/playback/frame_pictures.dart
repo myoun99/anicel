@@ -31,6 +31,7 @@ import '../canvas/canvas_layer_stack_view.dart';
 import '../quiet_turns.dart';
 import 'engine_frame_picture_store.dart';
 import 'layer_frame_image_cache.dart';
+import 'picture_failure_report.dart';
 import 'playback_cache_budget.dart' show playbackCacheBudgetBytes;
 import 'playback_pictures.dart';
 import 'stacked_frame_picture.dart';
@@ -1384,20 +1385,39 @@ class FramePictures implements PlaybackPictures {
   }) async {
     var key = keyOfLooks(nodes, picture, looks, page: page);
     if (!store.holds(key)) {
-      if (_isThere(key) ||
-          !await _make(
-            () => nodes,
-            picture,
-            shouldAbort: shouldAbort,
-            due: notDue,
-            shownNow: shownNow,
-            page: page,
-            looks: looks,
-          )) {
+      if (_isThere(key)) {
         return null;
       }
-      // Asked once it is made: a cel it was made without is noted then.
-      key = keyOfLooks(nodes, picture, looks, page: page);
+      try {
+        if (!await _make(
+          () => nodes,
+          picture,
+          shouldAbort: shouldAbort,
+          due: notDue,
+          shownNow: shownNow,
+          page: page,
+          looks: looks,
+        )) {
+          return null;
+        }
+        // Asked once it is made: a cel it was made without is noted then.
+        key = keyOfLooks(nodes, picture, looks, page: page);
+      } on Object catch (error, stack) {
+        // 🚨A PANEL SHOWS WHAT A SCREEN DOES: the frame laid without the cel
+        // that would not read, the failure told as the screen tells it.
+        // ↩️The throw came out of here, and the panel stood empty over a
+        // picture that was there.
+        key = keyOfLooks(nodes, picture, looks, page: page);
+        if (!_isThere(key)) {
+          rethrow;
+        }
+        reportPictureFailure(
+          (error, stack),
+          library: 'frame pictures',
+          doing: 'making the frame a panel is cut from',
+          of: (cut: picture.cut, frameIndex: picture.frameIndex),
+        );
+      }
     }
     return store.peek(key)?.hold()?..tellAs(pluginStepsOf(nodes));
   }
@@ -1466,21 +1486,69 @@ class FramePictures implements PlaybackPictures {
         looks: looks,
         into: ahead,
       );
-      return await _drawAndLay(
-        nodesOf,
-        picture,
-        shouldAbort: shouldAbort,
-        due: due,
-        shownNow: shownNow,
-        keyedBy: keyedBy,
-        canvas: canvas,
-        page: page,
-        looks: looks,
-        ahead: ahead,
-      );
+      (Object, StackTrace)? unread;
+      for (;;) {
+        try {
+          final laid = await _drawAndLay(
+            nodesOf,
+            picture,
+            shouldAbort: shouldAbort,
+            due: due,
+            shownNow: shownNow,
+            keyedBy: keyedBy,
+            canvas: canvas,
+            page: page,
+            looks: looks,
+            ahead: ahead,
+          );
+          if (laid && unread != null) {
+            Error.throwWithStackTrace(unread.$1, unread.$2);
+          }
+          return laid;
+        } on CelUnreadableNow catch (error, stack) {
+          if (!_notesTheRefusedOf(nodesOf(), looks)) {
+            rethrow;
+          }
+          unread ??= (error, stack);
+        }
+      }
     } finally {
       _inTheMaking.remove(ahead);
     }
+  }
+
+  /// Notes each cel a screen's picture of [nodes] is made of whose kept
+  /// bytes would not read ([BrushFrameStore.isRefusedThisMoment]) — whether
+  /// there was one: the picture is then another, made without it
+  /// ([_drawn]), and to be laid.
+  ///
+  /// 🚨ONE CEL'S FAILURE IS ONE CEL'S ([make]), WHEREVER ITS BYTES ARE KEPT.
+  /// ↩️Till 2026-12-27 it was so of a stretch of the project file alone,
+  /// whose read throws where it is noted ([UnreadableCels.notingNow]). A
+  /// park of the run's room reads as nothing there, and what an edit left
+  /// held on is read as the engine lays the frame: neither was noted, and
+  /// the whole frame was given up on — its bar blank, not red, and no
+  /// panel's picture of it made (card one-unread-cel-of-the-runs-room-keeps-
+  /// its-whole-frame-from-being-made). It had to be, while no one took a
+  /// note back before the cel's content moved; the app reads each noted cel
+  /// again since 12-18 (`UnreadCelsReadAgain`).
+  ///
+  /// ⛔Not for a file ([CelLooks.forAFile]): it goes without no cel unasked,
+  /// and stops here as it always has.
+  bool _notesTheRefusedOf(
+    List<CompositeNode<CanvasStackRow>> nodes,
+    CelLooks? looks,
+  ) {
+    if (looks?.forAFile ?? false) {
+      return false;
+    }
+    final refused = [
+      ...stackedCelsOf(
+        _drawnOf(nodes),
+      ).where(layerImages.frameStore.isRefusedThisMoment),
+    ];
+    refused.forEach(layerImages.unreadable.note);
+    return refused.isNotEmpty;
   }
 
   /// [_make] once the frame's cels are read: drawn as they stand now and
@@ -1516,8 +1584,8 @@ class FramePictures implements PlaybackPictures {
     );
     // 🚨A CEL MISSED IS NAMED BY THE KEY: laid, the picture would be kept
     // as one made of a cel it is not made of, and shown so till the cel
-    // changes. Given up on, as a making that threw — its next making reads
-    // the cel again ([CelUnreadableNow]).
+    // changes. A screen's is drawn again once the cel is noted, and named
+    // without it ([_notesTheRefusedOf]).
     if (made.missed case (final missed, final stack)) {
       Error.throwWithStackTrace(missed, stack);
     }
@@ -1683,9 +1751,10 @@ class FramePictures implements PlaybackPictures {
   /// held at another canvas size or [thrown] says why they cannot be read.
   ///
   /// 🚨★A CEL HELD AT THE PAGE'S SIZE THAT READ AS NOTHING IS NOTED
-  /// NOWHERE: it was not read this time, its kept bytes refused a moment
-  /// ([BrushFrameStore.unreadNow], handed to [thrown] as a read that
-  /// refused it is — said of the cel as the frame asks it), and its next
+  /// NOWHERE HERE — a frame's making notes one whose bytes would not read
+  /// ([_notesTheRefusedOf]): it was not read this time, its kept bytes
+  /// refused a moment ([BrushFrameStore.unreadNow], handed to [thrown] as a
+  /// read that refused it is — said of the cel as the frame asks it), and its next
   /// read tries again. ↩️Till 2026-12-17 one read as nothing was told apart
   /// from one thrown (`CelReadAsNothing`), and why it was not read was
   /// lost: an export could not say it (card an-export-goes-out-without-a-
