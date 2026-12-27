@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/mapped_or_same.dart';
+import '../../core/signed_memo.dart';
 import '../../models/attached_layer_resolve.dart';
 import '../../models/cel_rekey.dart';
 import '../../models/cut.dart';
@@ -22,6 +23,7 @@ import '../../models/track_transitions.dart';
 import '../../models/transform_track.dart';
 import '../../services/editing/cut_deletion_helpers.dart'
     show trailingFramesHoldingTheEnd;
+import '../../services/project_lookup.dart' show cutsHoldingAnyOf;
 import '../../services/project_repository.dart';
 import '../../services/project_tree_editor.dart';
 import '../listenable_rebind.dart';
@@ -488,7 +490,9 @@ CutTrimDragPreview cutTrimPreviewAsReleased(
   CutTrimDragPreview drawn,
 ) {
   final project = repository.requireProject();
-  final draft = _projectWithCutTrimPreview(project, drawn);
+  // Asked as every view asks it, so where the settle derives nothing the
+  // project they show [drawn] by is the one made here.
+  final draft = projectWithTimelineDragPreview(project, drawn);
   final settled = repository.settledAsWritten(draft);
   final derived = _derivedAgain(draft, settled);
   final carried = _transitionsCarried(project, settled);
@@ -915,9 +919,11 @@ Project _projectWithCutTrimPreview(Project project, CutTrimDragPreview trim) {
           ),
         )
       : laid;
-  return trim.previewLayers.isEmpty
-      ? resized
-      : _projectWithLayersSubstituted(resized, trim.previewLayers);
+  return _projectWithLayersSubstituted(
+    resized,
+    trim.previewLayers,
+    heldIn: project,
+  );
 }
 
 /// [track] as [preview] lays it: a cut's trim or move puts its cuts where
@@ -962,13 +968,38 @@ Track _trackWithCutTrimPreview(Track track, CutTrimDragPreview trim) {
 /// A project snapshot with an in-flight drag preview substituted in —
 /// the storyboard panel renders THIS during a drag so its blocks follow
 /// the pointer while the repository stays untouched.
+///
+/// ONE PROJECT A STEP: made once for the project the drag stands on and the
+/// preview its step published, and handed to every asker of that step.
+///
+/// 🔬a-storyboard-drag-asks-every-cut-at-every-step (2026-12-28): the strip,
+/// its washes, the units under the hand and the standing, the rail's rows,
+/// the ruler's end lines and the lines of a block carried each made it for
+/// themselves, every cut of the film again each time — half of the 47 ms a
+/// comma on the conte took a step at 1500 cuts (the Surface, profile). ⚠️And
+/// the cut a drag changed was a new instance to each of them, so what one
+/// had read of it was never another's.
 Project projectWithTimelineDragPreview(
   Project project,
   TimelineDragPreview? preview,
-) {
+) => preview == null
+    ? project
+    : _projectsUnderDrags.resolve(
+        preview,
+        project,
+        () => _projectUnderDrag(project, preview),
+      );
+
+/// [projectWithTimelineDragPreview]'s project of each preview, held weakly
+/// on it: it goes when the step's preview does.
+final SignedMemo<Project, Project> _projectsUnderDrags = SignedMemo(
+  'projects under drags',
+  same: identical,
+);
+
+/// [projectWithTimelineDragPreview] made.
+Project _projectUnderDrag(Project project, TimelineDragPreview preview) {
   switch (preview) {
-    case null:
-      return project;
     case final CutTrimDragPreview trim:
       return _projectWithCutTrimPreview(project, trim);
     case ExposureEdgeDragPreview(:final previewLayer, :final previewCameras):
@@ -987,6 +1018,7 @@ Project projectWithTimelineDragPreview(
       final substituted = _projectWithLayersSubstituted(
         cuts == null ? project : _projectWithCutTrimPreview(project, cuts),
         previewLayers,
+        heldIn: project,
       );
       if (cameraCutId == null || cameraTrack == null) {
         return substituted;
@@ -1077,30 +1109,37 @@ Project _projectWithCamerasCarried(
   return project.copyWith(tracks: tracks);
 }
 
+/// [project] with each row [previewLayers] names shown as it maps to — every
+/// track and cut that holds none of them the very instance it was, and
+/// [project] itself where no cut holds any (a track's own row).
+///
+/// [heldIn] is the project the drag stands on, where [project] is that one
+/// with its cuts laid again: the same rows in the same cuts, already looked
+/// for there ([cutsHoldingAnyOf]).
 Project _projectWithLayersSubstituted(
   Project project,
-  Map<LayerId, Layer> previewLayers,
-) {
+  Map<LayerId, Layer> previewLayers, {
+  Project? heldIn,
+}) {
+  final holding = cutsHoldingAnyOf(heldIn ?? project, previewLayers.keys);
+  if (holding.isEmpty) {
+    return project;
+  }
   return project.copyWith(
-    tracks: [
-      for (final track in project.tracks)
-        track.copyWith(
-          cuts: [
-            for (final cut in track.cuts)
-              if (cut.layers.any(
-                (layer) => previewLayers.containsKey(layer.id),
-              ))
-                cut.copyWith(
-                  layers: [
-                    for (final layer in cut.layers)
-                      previewLayers[layer.id] ?? layer,
-                  ],
-                )
-              else
-                cut,
-          ],
-        ),
-    ],
+    tracks: mappedOrSame(project.tracks, (track) {
+      final cuts = mappedOrSame(
+        track.cuts,
+        (cut) => holding.contains(cut.id)
+            ? cut.copyWith(
+                layers: [
+                  for (final layer in cut.layers)
+                    previewLayers[layer.id] ?? layer,
+                ],
+              )
+            : cut,
+      );
+      return identical(cuts, track.cuts) ? track : track.copyWith(cuts: cuts);
+    }),
   );
 }
 

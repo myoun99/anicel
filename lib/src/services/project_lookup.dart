@@ -126,6 +126,44 @@ Map<LayerId, _RowHolders> _rowHoldersIn(List<Track> tracks) {
   return found;
 }
 
+/// The cuts of [project]'s current timeline ([Project.tracks]) holding any
+/// of [rows] — none for rows no cut holds (a track's own, an id nobody
+/// answers to).
+///
+/// 🔬Each row looked for once a project — [rowInHandIn]'s law — and the rows
+/// of one ask in one walk: a drag asks for the same few at every step of the
+/// hand, and the project under it stands until the release. ⚠️Not off
+/// [rowInHandIn]'s own walk, which puts every row of the film: 37,500 of them
+/// at 1500 cuts, for the one row a comma moves.
+Set<CutId> cutsHoldingAnyOf(Project project, Iterable<LayerId> rows) {
+  final found = _cutsHolding[project] ??= {};
+  final sought = {
+    for (final row in rows)
+      if (!found.containsKey(row)) row,
+  };
+  if (sought.isNotEmpty) {
+    for (final row in sought) {
+      found[row] = [];
+    }
+    for (final track in project.tracks) {
+      for (final cut in track.cuts) {
+        for (final layer in cut.layers) {
+          if (sought.contains(layer.id)) {
+            found[layer.id]!.add(cut.id);
+          }
+        }
+      }
+    }
+  }
+  return {for (final row in rows) ...found[row]!};
+}
+
+/// [cutsHoldingAnyOf]'s finds of each project instance, by row — held
+/// weakly: they go when the project does.
+final Expando<Map<LayerId, List<CutId>>> _cutsHolding = Expando(
+  'cuts holding a row',
+);
+
 /// [cutPositionOf], throwing a [StateError] when no cut matches.
 CutPosition requireCutPosition(Project project, CutId cutId) =>
     cutPositionOf(project, cutId) ??
