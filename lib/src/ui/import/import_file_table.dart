@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart' show ViewportOffset;
 import '../../models/app_input_settings.dart' show AppInput;
 import '../session/row_span_selection.dart';
 import '../text/app_strings.dart';
+import '../text/byte_size_label.dart';
 import '../text/pixel_size_label.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
@@ -229,7 +230,7 @@ class ImportFileRow {
   final String extension;
 
   /// Already formatted — the table does not know about dates, bytes or
-  /// pixels.
+  /// pixels. Each is empty till the disk has said it.
   final String modified;
   final String size;
 
@@ -427,30 +428,21 @@ class ImportTableMetrics {
 
     final chipHeight = text.size('Ag').height + 2 * chipPadV + 2 * chipBorder;
     return ImportTableMetrics._(
-      modifiedWidth:
-          text.widest([
-            AppText.strings.imModified,
-            for (final row in rows) row.modified,
-          ]) +
-          gap,
-      sizeWidth:
-          text.widest([
-            AppText.strings.imSize,
-            for (final row in rows) row.size,
-          ]) +
-          gap,
-      // ⛔Not the widest that has come in: the sizes come in one by one
-      // after the rows are up, and a column that widened with them would
-      // shove every column past it while the person reads — the room is
-      // kept and only what is in it changes (「없다가 생기는 UI 금지」). It
-      // is kept for five digits a side from the start.
-      resolutionWidth:
-          text.widest([
-            AppText.strings.imResolution,
-            pixelSizeLabel(99999, 99999),
-            for (final row in rows) row.resolution,
-          ]) +
-          gap,
+      modifiedWidth: _roomKept(text, [
+        AppText.strings.imModified,
+        '00-00',
+        for (final row in rows) row.modified,
+      ]),
+      sizeWidth: _roomKept(text, [
+        AppText.strings.imSize,
+        byteSizeLabel(999 * 1024 * 1024 * 1024),
+        for (final row in rows) row.size,
+      ]),
+      resolutionWidth: _roomKept(text, [
+        AppText.strings.imResolution,
+        pixelSizeLabel(99999, 99999),
+        for (final row in rows) row.resolution,
+      ]),
       columnWidths: [
         for (final column in columns)
           if (text.widest([
@@ -478,6 +470,16 @@ class ImportTableMetrics {
       rowHeight: math.max(chipHeight, dotSize) + 2 * rowPadV,
     );
   }
+
+  /// The room of a column the disk fills, for [words]: its heading, the
+  /// widest word it may come to say, and what it says already.
+  ///
+  /// ⛔Never the widest that has come in alone: a file's size comes after the
+  /// rows are up, one by one, and a column that widened with it would shove
+  /// every column past it while the person reads — the room is kept from the
+  /// start and only what is in it changes (「없다가 생기는 UI 금지」).
+  static double _roomKept(TextMeasure text, List<String> words) =>
+      text.widest(words) + gap;
 
   static const double chipPadH = 6;
   static const double chipPadV = 2;

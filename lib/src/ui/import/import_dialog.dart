@@ -1,7 +1,8 @@
-import 'dart:async' show Completer, Timer, unawaited;
+import 'dart:async' show Completer, Timer, scheduleMicrotask, unawaited;
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart' show IterableIntegerExtension;
 import 'package:flutter/foundation.dart'
     show ValueListenable, visibleForTesting;
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
 import '../../core/names_alike.dart' show sameRowName;
+import '../../core/one_pass_at_a_time.dart';
 import '../../core/progress_share.dart';
 import '../../models/attached_layer_resolve.dart'
     show attachedGroupMembers, layerTakesPlacedFrames;
@@ -1661,10 +1663,6 @@ class _ImportDialogState extends State<ImportDialog> {
 
   bool _running = false;
   _Said _status = const _Sentence('');
-
-  /// One stat per file for the size warning, kept because `build` asks and
-  /// `build` runs on every chip tap.
-  final Map<String, int> _fileSizes = {};
 
   @override
   void initState() {
@@ -3893,7 +3891,10 @@ class _ImportDialogState extends State<ImportDialog> {
           mediaAssetNameFor(_poolEntryFor(path), path),
       extension: mediaFileNameParts(path).extension,
       modified: _modifiedOf(path),
-      size: byteSizeLabel(_bytesOf(path)),
+      size: switch (_bytesOf(path)) {
+        final bytes? => byteSizeLabel(bytes),
+        null => '',
+      },
       resolution: _resolutionOf(path),
       reading: _rowReading(path),
     );
@@ -4599,9 +4600,10 @@ class _ImportDialogState extends State<ImportDialog> {
   );
 
   /// [path]'s day, `MM-DD` — what a row has space for and what a person
-  /// scanning a folder of today's work is actually reading.
+  /// scanning a folder of today's work is actually reading. Nothing till
+  /// the disk has said it ([_weightOf]).
   String _modifiedOf(String path) {
-    final stamp = _stampOf(path);
+    final stamp = _weightOf(path)?.written;
     if (stamp == null) {
       return '';
     }
@@ -4609,17 +4611,56 @@ class _ImportDialogState extends State<ImportDialog> {
         '${stamp.day.toString().padLeft(2, '0')}';
   }
 
-  /// One stat per file for its day, kept as [_fileSizes] is: `build` asks on
-  /// every press.
-  final Map<String, DateTime?> _stamps = {};
+  /// What the disk said of each file a row speaks for, by its pool key — a
+  /// run names a picture its own way, and the row it stands alone as another.
+  /// Asked once: `build` reads it on every press.
+  final Map<String, ({int bytes, DateTime? written})> _weights = {};
 
-  DateTime? _stampOf(String path) => _stamps.putIfAbsent(path, () {
-    try {
-      return File(path).lastModifiedSync();
-    } on Object {
-      return null;
+  /// The files asked of ([_weightOf]), and those of them no pass has taken
+  /// to the disk yet.
+  final Set<String> _weightsAsked = {};
+  final List<String> _toWeigh = [];
+  late final OnePassAtATime _weighings = OnePassAtATime(
+    due: () => _toWeigh.isNotEmpty,
+    pass: _weigh,
+  );
+
+  /// What the disk says of the file at [path], or null till it has: a
+  /// worker asks it ([filesWeighed]), and every row a pass answers for says
+  /// it at once.
+  ///
+  /// 🔬card the-import-window-asks-each-files-size-and-day-on-the-screens-
+  /// thread (2026-12-28): ↩️`build` asked the disk itself, twice a file, and
+  /// a run's row for every picture of it — a run of 1500 on a shared folder
+  /// stood the window still for a second (the Surface).
+  ({int bytes, DateTime? written})? _weightOf(String path) {
+    final key = normalizedMediaPath(path);
+    if (_weightsAsked.add(key)) {
+      if (_toWeigh.isEmpty) {
+        // After this build: its other rows' files go in the same pass.
+        scheduleMicrotask(_weighings.ask);
+      }
+      _toWeigh.add(path);
     }
-  });
+    return _weights[key];
+  }
+
+  Future<bool> _weigh() async {
+    final paths = [..._toWeigh];
+    _toWeigh.clear();
+    final weighed = await filesWeighed(paths);
+    if (!mounted) {
+      return false;
+    }
+    setState(() {
+      for (final path in paths) {
+        // One that is not there weighs nothing: the import says so of it.
+        _weights[normalizedMediaPath(path)] =
+            weighed[path] ?? (bytes: 0, written: null);
+      }
+    });
+    return true;
+  }
 
   Widget _sourceBar(BuildContext context) {
     final theme = Theme.of(context);
@@ -4724,25 +4765,23 @@ class _ImportDialogState extends State<ImportDialog> {
   void _pickedAlone(bool alone) =>
       _readRunsAgain(() => _onlyPicked = alone);
 
-  int _sizeOf(String path) => _fileSizes.putIfAbsent(path, () {
-    try {
-      return File(path).lengthSync();
-    } on Object {
-      return 0; // Unreadable: the import degrades.
-    }
-  });
-
   /// How many bytes [path]'s row brings: a numbered run's row the pictures
   /// its span keeps, together ([_runKeptOf]) — the span its name says
-  /// (🗣️H95) — and any other row its file.
+  /// (🗣️H95) — and any other row its file. Null till the disk has said it of
+  /// every one of them ([_weightOf]).
   ///
   /// 🗣️F-678 (유저 2026-12-09): 「크기는 지금 여러장 묶여도 한 장 크기만
   /// 보이는데 묶음시엔 전체 크기로 하도록」.
-  int _bytesOf(String path) => switch (_runKeptOf(path)) {
-    final kept? => kept.fold(
-      0,
-      (bytes, picture) => bytes + _sizeOf(_runPicturePath(path, picture)),
-    ),
-    null => _sizeOf(path),
-  };
+  int? _bytesOf(String path) {
+    final kept = _runKeptOf(path);
+    // Every one asked for, whatever the one before it answered.
+    final each = [
+      if (kept == null)
+        _weightOf(path)?.bytes
+      else
+        for (final picture in kept)
+          _weightOf(_runPicturePath(path, picture))?.bytes,
+    ];
+    return each.contains(null) ? null : each.nonNulls.sum;
+  }
 }

@@ -34,6 +34,7 @@ void main() {
     ask,
     createFile: (path) => fail('$path was asked for here'),
     createDirectory: (path) => fail('$path was asked for here'),
+    statSync: (path) => fail('$path was asked for here'),
     fseGetTypeSync: (path, _) => fail('$path was asked for here'),
     fseGetType: (path, _) => fail('$path was asked for here'),
   );
@@ -55,6 +56,23 @@ void main() {
 
     expect(there, {at('here.png'): written});
     expect((one, none), (true, false));
+  });
+
+  test('how long each file is, and when it was written — of a file that is '
+      'there, and of no folder', () async {
+    File(at('here.png')).writeAsBytesSync(List.filled(1234, 7));
+    File(at('here.png')).setLastModifiedSync(DateTime(2026, 3, 7, 12));
+    Directory(at('folder')).createSync();
+
+    final weighed = await offThisIsolate(
+      () => filesWeighed([
+        for (final name in ['here.png', 'gone.png', 'folder']) at(name),
+      ]),
+    );
+
+    expect(weighed, {
+      at('here.png'): (bytes: 1234, written: DateTime(2026, 3, 7, 12)),
+    });
   });
 
   test('the files of a folder, and none of the folders in it — or nothing '
