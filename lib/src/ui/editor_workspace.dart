@@ -96,6 +96,7 @@ import 'shortcuts/shortcut_file_import.dart';
 import 'panel_pictures.dart';
 import 'import/import_dialog.dart';
 import 'open_projects.dart';
+import 'import/own_row_texts.dart' show OwnRowTexts;
 import 'import/read_media_again.dart';
 import 'import/settings_rows.dart';
 import 'import/swap_reference_rows.dart';
@@ -2776,9 +2777,20 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     openProjects: widget.onOpenProjects,
     // Into the window that stands, when one does (H81) — its 「파일 추가」
     // and 「폴더 추가」 come through this door.
-    importWindow: (picked, {required folders, required toPool}) =>
-        _importWindowInbox.takeIn(picked, folders) ??
-        _openImportWindow(picked: picked, folders: folders, poolOnly: toPool),
+    importWindow:
+        (
+          picked, {
+          required folders,
+          required ownRowTexts,
+          required toPool,
+        }) =>
+            _importWindowInbox.takeIn(picked, folders, ownRowTexts) ??
+            _openImportWindow(
+              picked: picked,
+              folders: folders,
+              ownRowTexts: ownRowTexts,
+              poolOnly: toPool,
+            ),
     // After the library has landed, as a resumed tool choice is
     // ([_WorkspaceBrushPresets.libraryLanded]): the read puts back what the
     // file holds, and brushes brought before it would go under it — a file
@@ -2895,6 +2907,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     List<String> initialPaths = const [],
     List<FolderGrant> picked = const [],
     List<OpenedFolder> folders = const [],
+    OwnRowTexts ownRowTexts = const {},
     bool poolOnly = false,
     bool placeOnly = false,
     ImportLayerSpot? spot,
@@ -2911,6 +2924,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       initialPaths: initialPaths,
       picked: picked,
       folders: folders,
+      ownRowTexts: ownRowTexts,
       poolOnly: poolOnly,
       placeOnly: placeOnly,
       spot: spot,

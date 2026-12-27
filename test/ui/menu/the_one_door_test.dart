@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/home_folded.dart';
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart'
     show openableExtensions;
 import 'package:anicel/src/services/persistence/folder_grant.dart';
@@ -40,6 +42,7 @@ void main() {
   /// What the door did, in the order it did it.
   final done = <String>[];
   late List<FolderGrant> windowGot;
+  late Map<String, String> windowTexts;
   late bool windowToPool;
   late List<ProjectPick> projectsGot;
   late Map<String, Uint8List> brushesGot;
@@ -60,6 +63,7 @@ void main() {
   OpenedFilesDoor door() {
     broughtBehindTheWindow = [];
     windowGot = [];
+    windowTexts = {};
     windowToPool = false;
     projectsGot = [];
     brushesGot = {};
@@ -72,11 +76,18 @@ void main() {
         done.add('projects');
         projectsGot = picks;
       },
-      importWindow: (picked, {required folders, required toPool}) async {
-        done.add('window');
-        windowGot = picked;
-        windowToPool = toPool;
-      },
+      importWindow:
+          (
+            picked, {
+            required folders,
+            required ownRowTexts,
+            required toPool,
+          }) async {
+            done.add('window');
+            windowGot = picked;
+            windowTexts = ownRowTexts;
+            windowToPool = toPool;
+          },
       bringBrushes: (name, bytes) async {
         done.add('brushes');
         bringing();
@@ -119,6 +130,7 @@ void main() {
     List<FolderGrant> handed, {
     bool toPool = false,
     void Function()? onNotice,
+    void Function()? everyFrame,
   }) async {
     done.clear();
     final theDoor = door();
@@ -144,6 +156,7 @@ void main() {
       () => finished,
       everyFrame: () async {
         await tester.pump();
+        everyFrame?.call();
         final close = find.byKey(const ValueKey<String>('app-notice-close'));
         if (close.evaluate().isNotEmpty) {
           onNotice?.call();
@@ -264,6 +277,44 @@ void main() {
     ], reason: '⛔premise: each was brought');
     expect(broughtBehindTheWindow, List.filled(7, true));
     expect(windowAtNotice, isFalse);
+  });
+
+  // The window listed them as it was built, each read there: one a cloud
+  // drive had yet to bring down stood the app still till it was here (card
+  // sound-export-trim-and-sheets-use-the-disk-on-the-screens-thread).
+  testWidgets('🚨what the import window\'s rows of their own hold is read '
+      'before it opens, behind the one wait window', (tester) async {
+    final sheet = fileNamed('c012.tdts', utf8.encode('a sheet'));
+    final settings = fileNamed('Mine.anisettings', utf8.encode('settings'));
+    var waitWindows = 0;
+    AppFile.debugWaitsHere = (_) => waitWindows += find
+        .byKey(const ValueKey<String>('import-progress-dialog'))
+        .evaluate()
+        .length;
+    addTearDown(() => AppFile.debugWaitsHere = null);
+
+    await knock(tester, [sheet, fileNamed('A1.png'), settings]);
+
+    expect(windowTexts, {sheet.path: 'a sheet', settings.path: 'settings'});
+    expect(waitWindows, greaterThan(0), reason: 'read behind it');
+  });
+
+  testWidgets('pictures alone wait behind no window', (tester) async {
+    final shown = <int>[];
+    await knock(
+      tester,
+      [fileNamed('A1.png')],
+      everyFrame: () => shown.add(
+        find
+            .byKey(const ValueKey<String>('import-progress-dialog'))
+            .evaluate()
+            .length,
+      ),
+    );
+
+    expect(done, ['window']);
+    expect(windowTexts, isEmpty);
+    expect(shown, everyElement(0));
   });
 
   testWidgets('a program\'s shortcut files are handed over together, once '

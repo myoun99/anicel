@@ -14,6 +14,7 @@ import '../dialogs/app_confirm_dialog.dart' show showAppNotice;
 import '../dialogs/behind_the_wait_window.dart' show bringBehindTheWaitWindow;
 import '../dialogs/folder_pick_flow.dart';
 import '../dialogs/open_file_flow.dart' show noticeUnsupportedFiles;
+import '../import/own_row_texts.dart';
 import '../text/app_strings.dart';
 import 'project_open_door.dart' show ProjectPick, projectPickOf;
 
@@ -255,12 +256,14 @@ final class OpenedFilesDoor {
   final Future<void> Function(List<ProjectPick> picks) openProjects;
 
   /// The import window over [picked], answering once it has closed — the
-  /// files of each of [folders] among them.
+  /// files of each of [folders] among them, and what those that come in as
+  /// rows of their own hold in [ownRowTexts].
   /// [toPool]: it was a pool's door that was knocked on — the media panel's
   /// ＋ or the viewer's 「미디어에 등록」 — so the window registers.
   final Future<void> Function(
     List<FolderGrant> picked, {
     required List<OpenedFolder> folders,
+    required OwnRowTexts ownRowTexts,
     required bool toPool,
   })
   importWindow;
@@ -327,9 +330,14 @@ final class OpenedFilesDoor {
     }
     final intoTheWindow = intoTheImportWindow(sorted);
     if (intoTheWindow.isNotEmpty) {
+      final ownRowTexts = await _ownRowTextsOf(context, sorted);
+      if (!context.mounted) {
+        return;
+      }
       await importWindow(
         intoTheWindow,
         folders: foldersIntoTheImportWindow(sorted),
+        ownRowTexts: ownRowTexts,
         toPool: toPool,
       );
       if (!context.mounted) {
@@ -339,6 +347,22 @@ final class OpenedFilesDoor {
     if (sorted.projects.isNotEmpty) {
       await openProjects(sorted.projects);
     }
+  }
+
+  /// What [sorted]'s sheets and settings hold, read before the import window
+  /// opens on their rows — behind the one wait window, as what a library
+  /// takes is ([_bringAll]). A document is not among them: the window has it
+  /// copied first.
+  static Future<OwnRowTexts> _ownRowTextsOf(
+    BuildContext context,
+    SortedOpen sorted,
+  ) async {
+    final paths = [
+      for (final grant in [...sorted.sheets, ...sorted.settings]) ?grant.path,
+    ];
+    return paths.isEmpty
+        ? const {}
+        : await bringBehindTheWaitWindow(context, () => ownRowTextsOf(paths));
   }
 
   /// Whether any of [sorted] goes into a library — a brush, a font, a

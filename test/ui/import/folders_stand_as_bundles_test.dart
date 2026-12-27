@@ -35,6 +35,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart' show MovieParts;
 import 'package:anicel/src/ui/import/import_file_table.dart';
+import 'package:anicel/src/ui/import/own_row_texts.dart';
 import 'package:anicel/src/ui/menu/opened_files_door.dart';
 import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -160,6 +161,9 @@ void main() {
     );
     addTearDown(projects.dispose);
     before?.call(projects.active);
+    final ownRowTexts = await ownRowTextsOf([
+      for (final grant in intoTheImportWindow(sorted)) ?grant.path,
+    ]);
     tester.view.physicalSize = const Size(2700, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -174,6 +178,7 @@ void main() {
                   session: projects.active,
                   picked: intoTheImportWindow(sorted),
                   folders: foldersIntoTheImportWindow(sorted),
+                  ownRowTexts: ownRowTexts,
                   poolOnly: poolOnly,
                   spot: spot,
                   inbox: inbox,

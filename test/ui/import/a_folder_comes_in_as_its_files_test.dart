@@ -208,13 +208,18 @@ void main() {
     final door = OpenedFilesDoor(
       openProjects: (picks) async =>
           done.add('projects: ${[for (final pick in picks) pick.path]}'),
-      importWindow: (picked, {required folders, required toPool}) async =>
-          done.add(
-        'window: ${[
-          for (final grant in picked)
-            if (grant.kind == GrantKind.file) grant.path,
-        ]}',
-      ),
+      importWindow:
+          (
+            picked, {
+            required folders,
+            required ownRowTexts,
+            required toPool,
+          }) async => done.add(
+            'window: ${[
+              for (final grant in picked)
+                if (grant.kind == GrantKind.file) grant.path,
+            ]}',
+          ),
       bringBrushes: (name, _) => brought('brushes', name),
       bringFont: (_) => brought('fonts', 'a font'),
       bringShortcuts: (files) async => [

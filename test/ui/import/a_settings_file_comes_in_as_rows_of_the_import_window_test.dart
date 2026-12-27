@@ -11,6 +11,7 @@ import 'package:anicel/src/services/persistence/settings_file.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/import/import_file_table.dart';
+import 'package:anicel/src/ui/import/own_row_texts.dart';
 import 'package:anicel/src/ui/import/import_preview.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
@@ -59,6 +60,7 @@ void main() {
       initialProject: createDefaultProject(),
     );
     addTearDown(session.dispose);
+    final ownRowTexts = await ownRowTextsOf(paths);
     tester.view.physicalSize = const Size(1800, 1000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -74,6 +76,7 @@ void main() {
                 builder: (_) => ImportDialog(
                   session: session,
                   initialPaths: paths,
+                  ownRowTexts: ownRowTexts,
                   putSettingsInPlace: puts
                       ? (file, rows) async {
                           saidWhilePutting.add(
