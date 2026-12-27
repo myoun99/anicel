@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../core/on_a_worker.dart';
 import '../../models/import/cut_folder_parse.dart'
     show PictureFolders, isANumberAlone;
 import '../../models/media_asset.dart' show mediaParentFolderName;
@@ -351,15 +352,27 @@ class SessionScratch {
   /// ⚠️Called ONCE PER LAUNCH. A live room is never a candidate, so 「a
   /// session open longer than the window must not have its own bytes
   /// taken」 is structural rather than a rule about when to call.
-  static int deleteFoldersOfRunsThatEnded() {
-    var swept = 0;
-    for (final folder in _foldersOfRunsThatEnded()) {
-      if (_deleteFolder(folder)) {
-        swept += 1;
-      }
-    }
-    return swept;
+  ///
+  /// 🔬A worker deletes them (the-launch-deletes-the-rooms-of-ended-runs-on-
+  /// the-screens-thread, 2026-12-28): a room holds a file for each cel that
+  /// had cooled, and 4000 of them held the launch 0.4 s on a PC's disk. On a
+  /// phone or a tablet no run ends by [deleteThisRunsFolder] — the app is
+  /// swiped away — so every launch finds the last one's.
+  ///
+  /// 🚨WHICH rooms go is decided HERE, before this returns: a worker has a
+  /// [_runId] of its own, and on POSIX our lock is no lock to it, so asked
+  /// there, this run's room would be one that ended.
+  static Future<int> deleteFoldersOfRunsThatEnded() async {
+    final ended = [
+      for (final folder in _foldersOfRunsThatEnded()) folder.path,
+    ];
+    return ended.isEmpty ? 0 : onAWorker(_deletedOf(ended));
   }
+
+  /// The closure that crosses, made where nothing else is in scope: how many
+  /// of [folders] went.
+  static int Function() _deletedOf(List<String> folders) =>
+      () => folders.where((folder) => _deleteFolder(Directory(folder))).length;
 
   /// The project files a run that ended was still handing over when it
   /// went — what Save As staged in its outbox before the window that

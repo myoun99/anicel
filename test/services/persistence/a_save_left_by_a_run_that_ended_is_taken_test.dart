@@ -30,14 +30,14 @@ void main() {
   }
 
   test('🚨a project file a run that ended was saving comes out of its room '
-      'into this run\'s outbox, whole — and the room goes as before', () {
+      'into this run\'s outbox, whole — and the room goes as before', () async {
     final ended = endedRun('4312-1', [
       'stage-1/cut12.anicel',
       'stage-2/frame.png',
     ]);
 
     final taken = SessionScratch.takeSavesLeftByRunsThatEnded();
-    SessionScratch.deleteFoldersOfRunsThatEnded();
+    await SessionScratch.deleteFoldersOfRunsThatEnded();
 
     expect(taken, hasLength(1));
     expect(

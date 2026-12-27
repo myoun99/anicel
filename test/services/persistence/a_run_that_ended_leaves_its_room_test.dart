@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/main.dart';
+import 'package:anicel/src/core/on_a_worker.dart' show debugWorkersRunHere;
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import '../../helpers/no_rooms_of_runs.dart';
 
@@ -144,11 +145,11 @@ void main() {
   });
 
   test('🚨★★★the launch sweep takes an ended run\'s room WHOLE — its staged '
-      'media goes with its undo payloads', () {
+      'media goes with its undo payloads', () async {
     final dead = endedRun('99001');
     SessionScratch.ensureThisRunsFolder();
 
-    expect(SessionScratch.deleteFoldersOfRunsThatEnded(), 1);
+    expect(await SessionScratch.deleteFoldersOfRunsThatEnded(), 1);
 
     expect(
       dead.existsSync(),
@@ -159,12 +160,12 @@ void main() {
   });
 
   test('🚨★★★and it does not wait 30 days — a room that died a moment ago '
-      'goes at the very next launch', () {
+      'goes at the very next launch', () async {
     final justDied = endedRun('99012');
     SessionScratch.ensureThisRunsFolder();
 
     expect(
-      SessionScratch.deleteFoldersOfRunsThatEnded(),
+      await SessionScratch.deleteFoldersOfRunsThatEnded(),
       1,
       reason: 'the month bought the chance to tell a crash from an '
           'abandonment, and that only mattered while a crash was going to '
@@ -173,12 +174,12 @@ void main() {
     expect(justDied.existsSync(), isFalse);
   });
 
-  test('⛔ the sweep never touches OUR room', () {
+  test('⛔ the sweep never touches OUR room', () async {
     SessionScratch.ensureThisRunsFolder();
     File('${SessionScratch.volatileFolder()}/live.bin').writeAsBytesSync([9]);
     File('${SessionScratch.stagedFolder()}/live.bin').writeAsBytesSync([9]);
 
-    expect(SessionScratch.deleteFoldersOfRunsThatEnded(), 0);
+    expect(await SessionScratch.deleteFoldersOfRunsThatEnded(), 0);
 
     expect(
       File('${SessionScratch.volatileFolder()}/live.bin').existsSync(),
@@ -195,7 +196,7 @@ void main() {
   });
 
   test('🚨★★★OUR room is spared BY NAME, not because we happen to hold its '
-      'lock', () {
+      'lock', () async {
     // 🚨**THE OBVIOUS VERSION OF THIS TEST PASSES FOR THE WRONG REASON.**
     // Build the room the normal way and Windows spares it whichever guard
     // you delete: a byte-range lock this process holds is refused even to
@@ -217,7 +218,7 @@ void main() {
     Directory('${mine.path}/Staged').createSync(recursive: true);
     File('${mine.path}/Staged/live.bin').writeAsBytesSync([9]);
 
-    expect(SessionScratch.deleteFoldersOfRunsThatEnded(), 0);
+    expect(await SessionScratch.deleteFoldersOfRunsThatEnded(), 0);
 
     expect(
       File('${mine.path}/Staged/live.bin').existsSync(),
@@ -227,24 +228,89 @@ void main() {
     );
   });
 
-  test('a room with no lock at all counts as ended', () {
+  test('a room with no lock at all counts as ended', () async {
     // The shape a run leaves when it dies between creating the room and
     // taking its lock. Nothing is coming back for it.
     final dead = endedRun('99002', withLock: false);
     SessionScratch.ensureThisRunsFolder();
 
-    expect(SessionScratch.deleteFoldersOfRunsThatEnded(), 1);
+    expect(await SessionScratch.deleteFoldersOfRunsThatEnded(), 1);
     expect(dead.existsSync(), isFalse);
   });
 
-  test('every ended room goes in one pass, and a live one still stands', () {
+  test('🚨a worker deletes them, and only those that had ended when it was '
+      'asked — a launch does not stand still for a room of thousands', () async {
+    final corpus = debugWorkersRunHere;
+    debugWorkersRunHere = false;
+    addTearDown(() => debugWorkersRunHere = corpus);
+    final dead = endedRun('99040');
+
+    // A folder told to go from here stays.
+    final gone = await IOOverrides.runWithIOOverrides(() {
+      final going = SessionScratch.deleteFoldersOfRunsThatEnded();
+      endedRun('99041');
+      return going;
+    }, _NoFolderGoesFromHere(IOOverrides.current!));
+
+    expect(gone, 1);
+    expect(dead.existsSync(), isFalse);
+    expect(
+      Directory('${SessionScratch.rootFolder()}/99041').existsSync(),
+      isTrue,
+      reason: 'which rooms go is settled as it is asked: a worker cannot '
+          'tell this run\'s from one that ended',
+    );
+  });
+
+  test('every ended room goes in one pass, and a live one still '
+      'stands', () async {
     final a = endedRun('99020');
     final b = endedRun('99021');
     SessionScratch.ensureThisRunsFolder();
 
-    expect(SessionScratch.deleteFoldersOfRunsThatEnded(), 2);
+    expect(await SessionScratch.deleteFoldersOfRunsThatEnded(), 2);
     expect(a.existsSync(), isFalse);
     expect(b.existsSync(), isFalse);
     expect(Directory(SessionScratch.thisRunsFolder()).existsSync(), isTrue);
   });
+}
+
+/// The run's own temp ([_others]), and folders this isolate cannot delete.
+final class _NoFolderGoesFromHere extends IOOverrides {
+  _NoFolderGoesFromHere(this._others);
+
+  final IOOverrides _others;
+
+  @override
+  Directory getSystemTempDirectory() => _others.getSystemTempDirectory();
+
+  @override
+  Directory createDirectory(String path) =>
+      _StaysHere(super.createDirectory(path));
+}
+
+class _StaysHere extends Fake implements Directory {
+  _StaysHere(this._folder);
+
+  final Directory _folder;
+
+  @override
+  String get path => _folder.path;
+
+  @override
+  bool existsSync() => _folder.existsSync();
+
+  @override
+  void createSync({bool recursive = false}) =>
+      _folder.createSync(recursive: recursive);
+
+  @override
+  List<FileSystemEntity> listSync({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => _folder.listSync(recursive: recursive, followLinks: followLinks);
+
+  @override
+  void deleteSync({bool recursive = false}) =>
+      throw FileSystemException('told to go from here', path);
 }

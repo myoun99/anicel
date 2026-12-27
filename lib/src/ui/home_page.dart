@@ -801,7 +801,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // of that run's room first — the launch asks about each
     // ([_askAboutLeftSaves]).
     _leftSaves = SessionScratch.takeSavesLeftByRunsThatEnded();
-    SessionScratch.deleteFoldersOfRunsThatEnded();
+    unawaited(SessionScratch.deleteFoldersOfRunsThatEnded());
     GestureBinding.instance.pointerRouter.addGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.addHandler(_warmerHand.heardKey);
     HardwareKeyboard.instance.addHandler(_handAtRest.heardKey);
