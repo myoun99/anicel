@@ -108,8 +108,13 @@ void main() {
   void waitsNoMore(BitmapTile tile) =>
       tile.readPixels((_, pixels) => tile.keepBytesHere(pixels));
 
-  int filesInTheRoom() =>
-      filesWrittenUnder(Directory(SessionScratch.stagedFolder())).length;
+  /// How many files lie in the run's room, once what was let go is gone: a
+  /// file the test before had let go of was counted, and went before the
+  /// next count (2026-12-27, a disk under load).
+  Future<int> filesInTheRoom() async {
+    await ScratchFile.lettingGo;
+    return filesWrittenUnder(Directory(SessionScratch.stagedFolder())).length;
+  }
 
   /// Every file of the run's room gone from its name, as a volume that
   /// blinked leaves it — and back, by what this answers.
@@ -274,13 +279,13 @@ void main() {
       source.letGoOfBytesTheEngineHolds();
       final own = source.hotBakedSurfaceOrNull(f)!;
       expect(own.keptTileBytes, 0, reason: '⛔premise: a shell, held here');
-      final room = filesInTheRoom();
+      final room = await filesInTheRoom();
 
       source.dispose();
       expect(source.keptBytesHeldOn, 0);
       await source.drainTiering();
 
-      expect(filesInTheRoom(), room);
+      expect(await filesInTheRoom(), room);
       expect(own.tiles, hasLength(2), reason: 'alive till here');
     });
 
@@ -308,18 +313,18 @@ void main() {
       final pasted = copied();
       source.dispose();
       await source.drainTiering();
-      final room = filesInTheRoom();
+      final room = await filesInTheRoom();
       expect(room, isPositive, reason: '⛔premise: held in the room');
 
       waitsNoMore(pasted.tiles[left]!);
       other.letGoOfBytesTheEngineHolds();
       await ScratchFile.lettingGo;
-      expect(filesInTheRoom(), room, reason: 'one waits still');
+      expect(await filesInTheRoom(), room, reason: 'one waits still');
 
       waitsNoMore(pasted.tiles[right]!);
       other.letGoOfBytesTheEngineHolds();
       await ScratchFile.lettingGo;
-      expect(filesInTheRoom(), room - 1);
+      expect(await filesInTheRoom(), room - 1);
       expect(source.keptBytesHeldOn, 0);
       expect(source.coldBakedBytes, 0);
     });
@@ -333,8 +338,8 @@ void main() {
       late int empty;
       late BitmapSurface pasted;
 
-      setUp(() {
-        empty = filesInTheRoom();
+      setUp(() async {
+        empty = await filesInTheRoom();
         pasted = copied();
         other.storeBakedSurface(g, pasted);
       });
@@ -351,9 +356,9 @@ void main() {
         await ScratchFile.lettingGo;
       }
 
-      void nothingIsHeldFor() {
+      Future<void> nothingIsHeldFor() async {
         expect(source.keptBytesHeldOn, 0);
-        expect(filesInTheRoom(), lessThanOrEqualTo(empty));
+        expect(await filesInTheRoom(), lessThanOrEqualTo(empty));
         slotsGone();
         readsWhole(pasted);
       }
@@ -368,7 +373,7 @@ void main() {
         keepAsASaveDoes(other, {g: cel(4, 5)});
         await rested();
 
-        nothingIsHeldFor();
+        await nothingIsHeldFor();
       });
 
       test('🚨saved before its source is closed, likewise', () async {
@@ -377,7 +382,7 @@ void main() {
         await sourceClosed();
         await rested();
 
-        nothingIsHeldFor();
+        await nothingIsHeldFor();
       });
 
       test('🚨drawn on after, what its tiles read is held on by its own '
@@ -434,7 +439,7 @@ void main() {
           keepAsASaveDoes(other, {g: cel(4, 9), h: cel(4, 5)});
           await rested();
 
-          nothingIsHeldFor();
+          await nothingIsHeldFor();
         });
       }
 
@@ -458,7 +463,7 @@ void main() {
         waitsNoMore(pasted.tiles[left]!);
         await rested();
 
-        nothingIsHeldFor();
+        await nothingIsHeldFor();
       });
 
       test('⛔not while a tile of it waits that no kept cel shows', () async {
@@ -519,13 +524,13 @@ void main() {
   group('a cel parked in the run\'s room', () {
     whicheverKeepsIt(() => parkCold(source, {f: cel(4, 5)}));
 
-    test('is held on as it lies: no file written', () {
+    test('is held on as it lies: no file written', () async {
       copied();
-      final room = filesInTheRoom();
+      final room = await filesInTheRoom();
 
       source.dispose();
 
-      expect(filesInTheRoom(), room);
+      expect(await filesInTheRoom(), room);
     });
   });
 
@@ -600,7 +605,7 @@ void main() {
 
     test('🚨one whose tiles are gone by its turn is not brought, and leaves '
         'no file', () async {
-      final room = filesInTheRoom();
+      final room = await filesInTheRoom();
       debugWorkersRunHere = false;
       addTearDown(() => debugWorkersRunHere = true);
       keepInAFile(source, {f: cel(4, 5), named('g'): cel(6, 7)});
@@ -617,7 +622,7 @@ void main() {
       await source.drainTiering();
       await ScratchFile.lettingGo;
 
-      expect(filesInTheRoom(), room + 1);
+      expect(await filesInTheRoom(), room + 1);
       expect(source.keptBytesHeldOn, 1);
       slotsGone();
       readsWhole(first);
