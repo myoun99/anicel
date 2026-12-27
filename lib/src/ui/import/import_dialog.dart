@@ -54,6 +54,7 @@ import '../media/viewer_sound.dart';
 import '../../services/media/video_decode_worker.dart'
     show videoDecodeBackend;
 import '../../services/pdf/pdf_render_service.dart';
+import '../../services/persistence/asked_of_the_disk.dart';
 import '../../services/persistence/file_type_groups.dart'
     show OpenedAs, openedAs;
 import '../../services/persistence/folder_grant.dart'
@@ -1197,16 +1198,10 @@ class _ImportDialogState extends State<ImportDialog> {
   PickedFileNames _namesOf(String path) => _names.names.of(path);
 
   /// The names of the files in [folder], read once ([_folderNames]).
-  List<String>? _namesIn(String folder) => _folderNames.putIfAbsent(folder, () {
-    try {
-      return [
-        for (final entry in Directory(folder).listSync())
-          if (entry is File) mediaFileName(entry.path),
-      ];
-    } on FileSystemException {
-      return null;
-    }
-  });
+  List<String>? _namesIn(String folder) => _folderNames.putIfAbsent(
+    folder,
+    () => filesListedHere(folder)?.map(mediaFileName).toList(),
+  );
 
   /// [paths] listed as files handed in, each asked of ([_probe]) once all
   /// of them are: a picture runs with the ones handed in beside it

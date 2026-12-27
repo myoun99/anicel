@@ -41,6 +41,19 @@ DateTime? lastWrittenHere(String path) {
   }
 }
 
+/// The files directly inside [folder], in the order the disk lists them, or
+/// null where it cannot be listed — asked here, by whoever may wait for it.
+List<String>? filesListedHere(String folder) {
+  try {
+    return [
+      for (final entry in Directory(folder).listSync())
+        if (entry is File) entry.path,
+    ];
+  } on FileSystemException {
+    return null;
+  }
+}
+
 // What crosses to the worker, each made in a function of its own
 // (`onAWorkerReporting`'s 🚨).
 
@@ -54,13 +67,5 @@ Set<String> Function() _folders(List<String> paths) => () => {
     if (FileSystemEntity.isDirectorySync(path)) path,
 };
 
-List<String>? Function() _listed(String folder) => () {
-  try {
-    return [
-      for (final entry in Directory(folder).listSync())
-        if (entry is File) entry.path,
-    ];
-  } on FileSystemException {
-    return null;
-  }
-};
+List<String>? Function() _listed(String folder) =>
+    () => filesListedHere(folder);
