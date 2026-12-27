@@ -621,6 +621,9 @@ class RenderIconButtonPressFace extends RenderShiftedBox
   VoidCallback? get onPress => _spec.onPressed;
 
   @override
+  bool get pressOffered => pressEnabled && !_spec.ink.looksOff;
+
+  @override
   bool get pressSelected => _spec.isSelected;
 
   @override

@@ -250,9 +250,8 @@ final class IconButtonInk {
     required bool danger,
     required bool fillsWhenOn,
     bool litReset = false,
-    bool looksOff = false,
-  }) : _looksOff = looksOff,
-       fill = isSelected && fillsWhenOn && !danger ? AppColors.accent : null,
+    this.looksOff = false,
+  }) : fill = isSelected && fillsWhenOn && !danger ? AppColors.accent : null,
        _own = danger
            ? _dangerInk
            : isSelected && fillsWhenOn
@@ -272,7 +271,7 @@ final class IconButtonInk {
   /// (`CommaButton`). They say no colour of their own: their style is
   /// their box.
   IconButtonInk.textButton(BuildContext context)
-    : _looksOff = false,
+    : looksOff = false,
       fill = null,
       _own = null,
       _theme = TextButtonTheme.of(context).style,
@@ -284,10 +283,10 @@ final class IconButtonInk {
   final bool _asksIconColor;
 
   /// Whether it is a dead button's ink, whatever state the face is in.
-  final bool _looksOff;
+  final bool looksOff;
 
   Set<WidgetState> _shownIn(Set<WidgetState> states) =>
-      _looksOff ? {...states, WidgetState.disabled} : states;
+      looksOff ? {...states, WidgetState.disabled} : states;
 
   /// What fills the button's shape at rest, the state layer over it — null
   /// for a button that shows none ([AppIconButtonMetrics.fillsWhenOn]).
@@ -398,7 +397,7 @@ final class IconButtonInk {
       identical(other._theme, _theme) &&
       identical(other._defaults, _defaults) &&
       other._asksIconColor == _asksIconColor &&
-      other._looksOff == _looksOff;
+      other.looksOff == looksOff;
 
   @override
   int get hashCode => Object.hash(
@@ -407,7 +406,7 @@ final class IconButtonInk {
     identityHashCode(_theme),
     identityHashCode(_defaults),
     _asksIconColor,
-    _looksOff,
+    looksOff,
   );
 }
 

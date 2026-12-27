@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MouseTrackerAnnotation;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppCursors;
 
 import '../../helpers/app_icon_button_probe.dart';
 
@@ -82,6 +84,56 @@ void main() {
     history.redo();
     await tester.pump();
     expect(tester.glyphInkOf(undo), isNot(dead), reason: 'LIVENESS');
+  });
+
+  testWidgets('🚨a press on ↶ or ↷ asks what there is as it comes, not as the '
+      'last frame had it', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(initialProject: createDefaultProject())),
+    );
+    await tester.pumpAndSettle();
+    final history = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session
+        .historyManager;
+    final undo = find.byKey(const ValueKey<String>('undo-button'));
+    final redo = find.byKey(const ValueKey<String>('redo-button'));
+
+    history.execute(_Step());
+    // ⛔No frame between: the buttons stand as they did with nothing done.
+    expect(_lit(tester, 'undo-button'), isFalse, reason: '⛔premise');
+    await tester.tap(undo);
+    expect((history.canUndo, history.canRedo), (false, true));
+
+    expect(_lit(tester, 'redo-button'), isFalse, reason: '⛔premise');
+    await tester.tap(redo);
+    expect((history.canUndo, history.canRedo), (true, false));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('with nothing to undo ↶ says it is dead — to the cursor and to a '
+      'screen reader too', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(initialProject: createDefaultProject())),
+    );
+    await tester.pumpAndSettle();
+    final history = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session
+        .historyManager;
+    final undo = find.byKey(const ValueKey<String>('undo-button'));
+    MouseCursor cursor() =>
+        (tester.renderObject(undo) as MouseTrackerAnnotation).cursor;
+
+    expect(cursor(), AppCursors.pressWhen(live: false));
+    expect(tester.getSemantics(undo), isSemantics(isEnabled: false));
+
+    history.execute(_Step());
+    await tester.pumpAndSettle();
+    expect(cursor(), AppCursors.pressWhen(live: true), reason: 'LIVENESS');
+    expect(tester.getSemantics(undo), isSemantics(isEnabled: true));
+    semantics.dispose();
   });
 }
 

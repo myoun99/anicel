@@ -58,15 +58,14 @@ void main() {
   }
 
   /// Whether the rail's button [keyValue] is lit.
-  bool lit(WidgetTester tester, String keyValue) =>
-      tester
-          .widget<RailButton>(
-            find.byWidgetPredicate(
-              (widget) => widget is RailButton && widget.keyValue == keyValue,
-            ),
-          )
-          .onPressed !=
-      null;
+  bool lit(WidgetTester tester, String keyValue) {
+    final button = tester.widget<RailButton>(
+      find.byWidgetPredicate(
+        (widget) => widget is RailButton && widget.keyValue == keyValue,
+      ),
+    );
+    return button.onPressed != null && !button.looksOff;
+  }
 
   /// The app with [reference] open in the main viewer, the cut on the
   /// polygon in hand, and three vertices tapped out on the page: the

@@ -40,10 +40,16 @@ abstract interface class FaceSpec<S> {
 /// (card frame-panels-build-in-one-frame).
 mixin PressFace on RenderBox, PressClaim, SummonsTooltip
     implements MouseTrackerAnnotation {
-  /// Whether a press does anything: a dead face shows no press, enters no
-  /// tap and wears the basic cursor.
+  /// Whether a press does anything: a dead face shows no press and enters no
+  /// tap.
   @protected
   bool get pressEnabled => onPress != null;
+
+  /// Whether the cursor and a screen reader are told it can be pressed: a
+  /// live face that does not wear a dead one's look
+  /// ([AppIconButton.looksOff]).
+  @protected
+  bool get pressOffered => pressEnabled;
 
   /// The ON state, as a screen reader hears it.
   @protected
@@ -222,7 +228,7 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   // ── hover and press ────────────────────────────────────────────────
 
   @override
-  MouseCursor get cursor => AppCursors.pressWhen(live: pressEnabled);
+  MouseCursor get cursor => AppCursors.pressWhen(live: pressOffered);
 
   @override
   PointerEnterEventListener? get onEnter => _onEnter;
@@ -326,7 +332,7 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
     config
       ..isSemanticBoundary = true
       ..isButton = true
-      ..isEnabled = pressEnabled
+      ..isEnabled = pressOffered
       ..isSelected = pressSelected
       ..tooltip = tooltipMessage
       // A node that carries text says which way it reads.

@@ -25,7 +25,6 @@ typedef _RailRoom = ({
 /// whether the active row wears its onion, and whether the active layer is
 /// soloed.
 typedef _RailAnswers = ({
-  bool canUndo,
   bool showsUndo,
   bool showsRedo,
   bool onionOn,
@@ -254,7 +253,6 @@ class _WorkspaceRail {
       slice: () {
         final layer = session.activeLayer;
         return (
-          canUndo: history?.canUndo ?? false,
           showsUndo: history?.showsUndo ?? false,
           showsRedo: history?.showsRedo ?? false,
           // Onion is PER LAYER (the per-layer model retired the master
@@ -281,21 +279,24 @@ class _WorkspaceRail {
           // as a tool in flight and refused. The finger taps wait for the
           // same reason (`TouchShortcutLayer._handleUp`).
           //
-          // 🚨A PRESS IS ANSWERED BY WHAT CAN BE UNDONE, THE LOOK BY WHAT IS
-          // KNOWN TO BE AN EDIT ([HistoryManager.showsUndo]). ↩️The look
-          // answered the press too: a file's first stroke, undone before the
-          // GPU had told what it changed, stayed — the press unsaid (card
-          // an-undo-pressed-between-two-quick-strokes-is-lost-while-a-frame-
-          // comes, 2026-12-27).
+          // 🚨A PRESS ASKS THE VERB, AS THE KEYS DO, AND THE BUTTON ONLY
+          // LOOKS BY WHAT IT WAS LAST BUILT ON ([HistoryVerbs.showsUndo]).
+          // ↩️The look answered the press too: a file's first stroke, undone
+          // before the GPU had told what it changed, stayed — the press
+          // unsaid. ↩️And what could be undone, as the last frame had it:
+          // pressed after the stroke landed and before the frame that shows
+          // it, the button was dead yet (🔬5 of 20 at once, 3 of 20 at 5 ms —
+          // card an-undo-pressed-between-two-quick-strokes-is-lost-while-a-
+          // frame-comes, 2026-12-27).
           RailButton(
             keyValue: 'undo-button',
             tooltip: editorActionLabel(EditorActionIds.undo),
             shortcuts: const [EditorActionIds.undo],
             icon: editorActionGlyph(EditorActionIds.undo)!,
             selected: false,
-            onPressed: history != null && answers.canUndo
-                ? () => scheduleMicrotask(history.undo)
-                : null,
+            onPressed: history == null
+                ? null
+                : () => scheduleMicrotask(history.undo),
             looksOff: !answers.showsUndo,
           ),
           RailButton(
@@ -304,9 +305,10 @@ class _WorkspaceRail {
             shortcuts: const [EditorActionIds.redo],
             icon: editorActionGlyph(EditorActionIds.redo)!,
             selected: false,
-            onPressed: history != null && answers.showsRedo
-                ? () => scheduleMicrotask(history.redo)
-                : null,
+            onPressed: history == null
+                ? null
+                : () => scheduleMicrotask(history.redo),
+            looksOff: !answers.showsRedo,
           ),
           RailButton(
             keyValue: 'rail-onion-skin-button',

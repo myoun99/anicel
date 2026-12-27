@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsAction;
+import 'package:flutter/services.dart' show MouseTrackerAnnotation;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
@@ -209,6 +210,12 @@ void main() {
         addTearDown(mouse.removePointer);
         await tester.pump();
         expect(layerOf(tester, 'off'), isNull);
+        MouseCursor cursor() =>
+            (faceOf(tester, 'off') as MouseTrackerAnnotation).cursor;
+        final handle = tester.ensureSemantics();
+        expect(cursor(), AppCursors.pressWhen(live: false));
+        await tester.pump();
+        expect(tester.getSemantics(face), isSemantics(isEnabled: false));
 
         await tester.tap(face);
         expect(pressed, 1);
@@ -216,6 +223,10 @@ void main() {
 
         await pump(tester, button(looksOff: false));
         expect(glyphColor(tester, 'off'), isNot(dim), reason: 'and lit again');
+        await tester.pump();
+        expect(cursor(), AppCursors.pressWhen(live: true));
+        expect(tester.getSemantics(face), isSemantics(isEnabled: true));
+        handle.dispose();
       });
     }
 

@@ -55,7 +55,7 @@ void main() {
     await pumpHome(tester);
 
     final undo = tester.widget<RailButton>(railButton('undo-button'));
-    expect(undo.onPressed, isNull);
+    expect(undo.looksOff, isTrue);
   });
 
   testWidgets(
