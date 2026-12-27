@@ -313,6 +313,8 @@ void main() {
     'commonResize': (s) => s.commonResize,
     'inputPressureCurve': (s) => s.inputPressureCurve,
     'inputCurveFastStrokes': (s) => s.inputCurveFastStrokes,
+    'inputPenByItsReports': (s) => s.inputPenByItsReports,
+    'inputPenByItsReportsHelp': (s) => s.inputPenByItsReportsHelp,
     'inputCanvasHeading': (s) => s.inputCanvasHeading,
     'inputRightClick': (s) => s.inputRightClick,
     'inputWheelClick': (s) => s.inputWheelClick,
