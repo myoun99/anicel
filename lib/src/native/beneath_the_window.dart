@@ -164,10 +164,8 @@ abstract final class BeneathTheWindow {
   ///
   /// 🚨THOSE FRAMES ARE ASKED FOR BY WHO WAITS FOR THE PLACE ([onceFree]),
   /// not by who left it: the same screen's next goes there whenever it comes.
-  /// ↩️Till 2026-12-27 each leave asked for four in a row — at every frame
-  /// stepped to, every notch of a zoom —, and a pen that came down behind
-  /// them was seen once the GPU was through with them all (card a-stroke-a-
-  /// tenth-of-a-second-behind-the-frame-key-shows-late).
+  /// ↩️Till 2026-12-27 each leave asked for four in a row, at every frame
+  /// stepped to and every notch of a zoom, for nobody.
   static void left(Object screen) {
     if (!identical(_by, screen) || _leaving != null) {
       return;

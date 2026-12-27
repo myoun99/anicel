@@ -2625,13 +2625,13 @@ class _RenderFrameScreen extends RenderBox
   /// How long a canvas coming to rest leaves the app alone before each frame
   /// it asks for ([_goesBeneathOnceItRests]).
   ///
-  /// 🚨NOT ONE FRAME AFTER ANOTHER. A pen that comes down meanwhile is seen
-  /// once the app's frame that shows its line comes to the glass, behind
-  /// every one the GPU has still to draw. ↩️Till 2026-12-27 they were asked
-  /// for in a row: 🔬검증/서피스, filmed (card a-stroke-a-tenth-of-a-second-
-  /// behind-the-frame-key-shows-late), the first ink of a stroke 40 or 80 ms
-  /// behind the key came past 140 ms in 8 of 12, in 1 of 12 without this
-  /// rest. That the frames were what held it is a model's word, not seen.
+  /// 🚨NOT ONE FRAME AFTER ANOTHER: a pen that comes down meanwhile is seen
+  /// once the app's frame with its line comes to the glass, behind each asked
+  /// for before it. 🔬검증/서피스 2026-12-27, filmed, 24 strokes at each (card
+  /// a-stroke-a-tenth-of-a-second-behind-the-frame-key-shows-late): from 200
+  /// ms behind the key on the first ink stands at 14–15 ms, 73–76 without
+  /// this rest. ⚠️40 to 100 ms behind it as late as without (74–123), and why
+  /// is not known: these frames are not all of it.
   /// My choice (2026-12-27): every other frame of a 60 Hz screen's.
   static const Duration _aBreath = Duration(milliseconds: 20);
   Timer? _breath;
