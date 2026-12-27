@@ -1711,8 +1711,17 @@ final _bodies = cloneBodies('lib');
 /// 71%): what a settings file still waits to be written is read first; and
 /// `recordRecentProject | storeRecentProjects` (70%): the one asks the
 /// other.
+///
+/// ⚠️177 → 178 (2026-12-27, the-open-holds-its-file). 🔬`near_clones.dart
+/// --top 2000` on the lane over master (`27bcfd030`): one added, none gone —
+/// `_FileWindowReader.readIntoSync | FileReaderApart.readInto`, the first of
+/// the four above come back. What of a window lies inside its medium is one
+/// function (`withinMedium`); what is left is 「to its place, and read」, by
+/// `AppFile` on a worker, which waits, and by `dart:io` for the thread that
+/// draws, which does not (`MediaReaderApart` has why): no one body is both
+/// waited for and awaited.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 177;
+  const ceiling = 178;
 
   test(
     'near-miss copies across bodies do not grow past their count',

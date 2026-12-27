@@ -154,15 +154,16 @@ void main() {
       expect(source.readIntoSync(buffer, -1, 4), 0);
     });
 
-    test("a reader's read off the isolate's wait is the same window, "
-        'clamped the same — what PDFium reads a PDF through', () async {
+    test('read with nothing waited for here it is the same window, clamped '
+        'the same — what PDFium reads a PDF through', () async {
       final archive = fakeArchive();
-      final reader = MediaArchiveBytes(
+      final reader = await MediaArchiveBytes(
         archivePath: archive.path,
         dataOffset: archive.offset,
         length: archive.length,
-      ).openWindowReader();
+      ).openReaderApart();
       final buffer = Uint8List(16);
+      expect(reader.length, archive.length);
 
       final read = reader.readInto(buffer, 110, 16);
       expect(buffer, everyElement(0), reason: 'read, this isolate waiting');
@@ -173,9 +174,6 @@ void main() {
       expect(buffer[10], 0, reason: '0xBB from the next entry never appears');
       expect(await reader.readInto(buffer, 120, 4), 0);
       expect(await reader.readInto(buffer, -1, 4), 0);
-      // Read at once by the same reader, from the same bytes.
-      expect(reader.readIntoSync(buffer, 0, 2), 2);
-      expect(buffer.sublist(0, 2), [0, 1]);
 
       reader.close();
       // Windows takes no file away that anything holds open.

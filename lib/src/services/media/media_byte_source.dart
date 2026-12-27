@@ -7,6 +7,7 @@ import '../../native/app_file.dart';
 import '../../native/qa_media_span.dart';
 import '../persistence/anicel_incremental_writer.dart' show AnicelZipEntry;
 import '../persistence/media_blob_codec.dart';
+import 'media_reader_apart.dart';
 
 /// Where a media file's bytes actually are.
 ///
@@ -73,9 +74,14 @@ sealed class MediaByteSource {
   int readIntoSync(Uint8List buffer, int position, int size);
 
   /// A reader of these bytes that keeps its file open until it is closed
-  /// ([MediaWindowReader]) — for a document that reads them window after
-  /// window for as long as it is open.
+  /// ([MediaWindowReader]), for a worker's own reads: whoever asks waits for
+  /// the disk.
   MediaWindowReader openWindowReader();
+
+  /// [openWindowReader] for the isolate the app is drawn on
+  /// ([MediaReaderApart]) — for a document that reads these bytes window
+  /// after window for as long as it is open.
+  Future<MediaReaderApart> openReaderApart();
 
   /// Whether the source is there at all.
   ///
@@ -225,12 +231,6 @@ abstract interface class MediaWindowReader {
   /// how many landed — [MediaByteSource.readIntoSync]'s shape.
   int readIntoSync(Uint8List buffer, int position, int size);
 
-  /// [readIntoSync] with the wait off this isolate: a cloud file comes down
-  /// INSIDE a read, and a document read from the UI isolate (PDFium's
-  /// windows, asked through pdfrx) must not stand the app still while it
-  /// does (decoder-reads-skip-the-percent, 11-24).
-  Future<int> readInto(Uint8List buffer, int position, int size);
-
   void close();
 }
 
@@ -243,17 +243,12 @@ final class _FileWindowReader implements MediaWindowReader {
 
   final String path;
   final AppFile _file;
-
-  /// The file as [readInto] reads it — `dart:io`'s own, whose awaited reads
-  /// wait on threads of its own and hold nobody's list. Opened with the
-  /// first asked for: who reads at once never opens it.
-  RandomAccessFile? _awaited;
   final int base;
   final int? length;
 
   @override
   int readIntoSync(Uint8List buffer, int position, int size) {
-    final wanted = _wanted(position, size);
+    final wanted = withinMedium(length, position, size);
     if (wanted == 0) {
       return 0;
     }
@@ -262,30 +257,7 @@ final class _FileWindowReader implements MediaWindowReader {
   }
 
   @override
-  Future<int> readInto(Uint8List buffer, int position, int size) async {
-    final wanted = _wanted(position, size);
-    if (wanted == 0) {
-      return 0;
-    }
-    final file = _awaited ??= File(path).openSync();
-    await file.setPosition(base + position);
-    return file.readInto(buffer, 0, wanted);
-  }
-
-  /// How much of [size] from [position] lies inside the file's [length].
-  int _wanted(int position, int size) {
-    final limit = length;
-    if (position < 0 || size <= 0 || (limit != null && position >= limit)) {
-      return 0;
-    }
-    return limit == null || size < limit - position ? size : limit - position;
-  }
-
-  @override
-  void close() {
-    _file.closeSync();
-    _awaited?.closeSync();
-  }
+  void close() => _file.closeSync();
 }
 
 /// [size] bytes from [position] through a [reader] opened for this one
@@ -336,6 +308,9 @@ class MediaFileBytes extends MediaByteSource {
 
   @override
   MediaWindowReader openWindowReader() => _FileWindowReader(path);
+
+  @override
+  Future<MediaReaderApart> openReaderApart() => FileReaderApart.open(path);
 
   @override
   int readIntoSync(Uint8List buffer, int position, int size) =>
@@ -474,6 +449,10 @@ class MediaArchiveBytes extends MediaByteSource {
       _FileWindowReader(archivePath, base: dataOffset, length: length);
 
   @override
+  Future<MediaReaderApart> openReaderApart() =>
+      FileReaderApart.open(archivePath, base: dataOffset, length: length);
+
+  @override
   int readIntoSync(Uint8List buffer, int position, int size) =>
       _readOnce(openWindowReader(), buffer, position, size);
 
@@ -587,6 +566,15 @@ class MediaFramedBytes extends MediaByteSource {
   MediaWindowReader openWindowReader() => _SpanWindowReader(_openSpan());
 
   @override
+  Future<MediaReaderApart> openReaderApart() async =>
+      SpanReaderApart(await onAWorker(_openedFor(this)));
+
+  /// [_openSpan] on a worker, given up to who asked — a function of its own,
+  /// so the closure that crosses carries [bytes] alone.
+  static QaMediaSpanElsewhere Function() _openedFor(MediaFramedBytes bytes) =>
+      () => bytes._openSpan().handOver();
+
+  @override
   bool existsSync() => stored.existsSync();
 
   @override
@@ -637,6 +625,9 @@ class MediaAppFileBytes extends MediaByteSource {
 
   @override
   MediaWindowReader openWindowReader() => _FileWindowReader(path);
+
+  @override
+  Future<MediaReaderApart> openReaderApart() => FileReaderApart.open(path);
 
   @override
   int readIntoSync(Uint8List buffer, int position, int size) =>
@@ -820,12 +811,6 @@ final class _SpanWindowReader implements MediaWindowReader {
   @override
   int readIntoSync(Uint8List buffer, int position, int size) =>
       position < 0 || size <= 0 ? 0 : _span.readInto(buffer, position, size);
-
-  /// ⚠️Read here: the engine's span reads are calls into it, and the bytes
-  /// they read are the project's own — never a user's file on the cloud.
-  @override
-  Future<int> readInto(Uint8List buffer, int position, int size) async =>
-      readIntoSync(buffer, position, size);
 
   @override
   void close() => _span.close();

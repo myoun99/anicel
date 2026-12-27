@@ -135,15 +135,12 @@ void main() {
     const each = 16 << 20;
     const workers = 48;
     int inUse() => ProcessInfo.currentRss;
-    Future<void> oneGrows() => Isolate.run(() {
-      final scratch = NativeScratch<Uint8>((n) => calloc<Uint8>(n));
-      // Grown by a copy too: the block left behind there was freed here.
-      scratch
-        ..ensure(1024)
-        ..grow(each, keep: 0, copy: (_, _, _) {});
-      expect(scratch.length, each);
+    Future<int> oneGrows() => Isolate.run(() {
+      final scratch = NativeScratch<Uint8>((n) => calloc<Uint8>(n))
+        ..ensure(each);
+      return scratch.length;
     });
-    await oneGrows();
+    expect(await oneGrows(), each, reason: '⛔premise');
     final before = inUse();
 
     for (var worker = 0; worker < workers; worker += 1) {

@@ -18,11 +18,6 @@ void main() {
   );
 
   const ledger = <String, ({int count, String why})>{
-    'lib/src/services/media/media_byte_source.dart': (
-      count: 1,
-      why: 'the handle `readInto` awaits: its reads wait on threads of '
-          'dart:io\'s own, and none is asked of it at once.',
-    ),
     'lib/src/services/persistence/session_scratch.dart': (
       count: 2,
       why: 'a run\'s lock, which only dart:io asks: the one it holds, its '
