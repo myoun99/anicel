@@ -16,7 +16,8 @@ import '../../models/project_frame_rate.dart';
 import '../../models/rgba_image_bytes.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/media_asset.dart';
-import '../../models/viewer_ink_keys.dart' show viewerInksOn;
+import '../../models/viewer_ink_keys.dart'
+    show viewerInkPageKey, viewerInksOn;
 import '../../services/media/held_viewer_document.dart';
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/viewer_document.dart';
@@ -47,6 +48,7 @@ import '../session/media_file_views.dart';
 import '../sheet/sheet_ink_layer.dart'
     show SheetInkScreens, SheetInkStrokes, SheetInkWindow;
 import '../sheet/sheet_shape_targets.dart';
+import '../sheet/unread_sheet_ink.dart';
 import '../dialogs/open_file_flow.dart';
 import '../text/app_strings.dart';
 import 'audio_viewer_document.dart';
@@ -593,6 +595,9 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
   PageRasters get _rasters => _pagesAndRun.rasters;
   MediaRun get _run => _pagesAndRun.run;
 
+  /// The warning of a page's ink that would not read.
+  final UnreadInkWarning _unreadInk = UnreadInkWarning();
+
   // A book's pages one under another, memoized with the document.
   final _stack = IdentityMemo<PageStack>();
 
@@ -749,6 +754,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
     widget.session.memoryPressureTicks.removeListener(_onMemoryPressure);
     widget.position.removeListener(_onPosition);
     unawaited(_readingAgain?.cancel());
+    _unreadInk.dispose();
     // ⚠️Before [_disposeContent]: it stops the clock, and a transport that
     // is still registered would report the flip to a gate that is about to
     // lose the object anyway. Leaving it registered is the real hazard —
@@ -1569,6 +1575,21 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
     }
     _drawingOn = drawing;
 
+    final carried = carry?.carriedAs?.token;
+    _unreadInk.show(
+      ink == null || carried == null
+          ? null
+          : (
+              session: widget.session,
+              ink: ink,
+              shows: () => [
+                for (var page = 0; page < pageCount; page += 1)
+                  viewerInkPageKey(carried, page),
+              ],
+              turned: null,
+            ),
+    );
+
     /// The panel running [tool] — the workspace's while [inks], the armed
     /// cut's, or none.
     BrushCanvasPanel panelWith(
@@ -1639,6 +1660,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       canvasBase: true,
       // F-315: a file is looked at a pixel to a pixel.
       oneToOneOnPill: true,
+      warning: _unreadInk.pill,
       onCutContent: widget.cutPieceSlot == null ? null : _cutFromPage,
       // F-380: the cut runs on a channel as the canvas's does — a polygon's
       // vertices are kept there ([MediaViewerTabHost.selection]).
@@ -1833,6 +1855,14 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                             viewport: views.live,
                             strokeActive: _strokeHold,
                             strokes: _inkStrokes,
+                            anEditMayBegin: (window) => aSheetEditMayBegin(
+                              context,
+                              session: widget.session,
+                              ink: ink,
+                              plane: window.plane! as CanvasSize,
+                              key: window.key,
+                              cacheInvalidationSink: _cacheInvalidationSink,
+                            ),
                             cacheInvalidationSink: _cacheInvalidationSink,
                           ),
                         // The file still opening, a page on screen not

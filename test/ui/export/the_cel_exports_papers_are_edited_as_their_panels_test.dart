@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +12,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/envelope/cut_envelope_ink_keys.dart';
 import 'package:anicel/src/models/envelope/cut_envelope_paper.dart';
 import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -52,8 +55,10 @@ import 'package:anicel/src/ui/timesheet/timesheet_paper.dart';
 import 'package:anicel/src/ui/widgets/page_turn_bar.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_screen_shows_ink.dart';
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/export_preview_probe.dart';
@@ -361,6 +366,37 @@ void main() {
 
     await expectInkShownAsItIs(tester, session, kit.envelopeInk);
   });
+
+  // Card sheet-and-viewer-writing-that-would-not-read-is-not-read-again.
+  for (final (row, keyOf, storeOf) in [
+    (
+      'document-timesheet',
+      () => timesheetInkPageKey(cutId, 0),
+      (EditorSessionManager session) => session.renderCaches.timesheetInkStore,
+    ),
+    (
+      'document-envelope',
+      () => envelopeInkBoxKey(cutId, 'episode'),
+      (EditorSessionManager session) => session.renderCaches.envelopeInkStore,
+    ),
+  ]) {
+    testWidgets('🚨$row: ink that would not read is told of on the window\'s '
+        'paper, as on its panel', (tester) async {
+      final session = film();
+      addTearDown(session.dispose);
+      final key = keyOf();
+      final path = keepInAFile(storeOf(session), {
+        key: aCelOfManyColours(const CanvasSize(width: 256, height: 256), 1),
+      })[key]!.filePath;
+      File(path).deleteSync();
+      await pumpCels(tester, session, editing: paperEditingKit(session));
+      await standOn(tester, row);
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(onPaper('unread-cels-pill'), findsOneWidget);
+    });
+  }
 
   testWidgets('the cut envelope is its panel\'s paper too, ruled onto the '
       'paper the export writes', (tester) async {

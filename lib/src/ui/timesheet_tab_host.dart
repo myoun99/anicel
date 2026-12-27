@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/app_frame_grid_settings.dart';
 import '../models/app_language.dart';
+import '../models/brush_frame_key.dart';
 import '../models/canvas_viewport.dart';
 import '../models/canvas_size.dart';
 import '../models/cut.dart';
@@ -36,6 +37,7 @@ import 'timesheet/cut_sheet_document.dart';
 import 'timesheet/timesheet_document_painter.dart';
 import 'effective_device_pixel_ratio.dart';
 import 'timesheet/timesheet_ink_controller.dart';
+import 'timesheet/timesheet_ink_layer.dart' show timesheetInkWindows;
 import 'timesheet/timesheet_paper.dart';
 import 'sheet/sheet_image_cache.dart' show SheetImageLookup;
 import 'sheet/sheet_playhead.dart'
@@ -496,6 +498,20 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
     );
   }
 
+  /// The ink of every page of the sheet as it stands now.
+  Iterable<BrushFrameKey> _inkShown() {
+    final layout = _resolveLayouts(widget.session);
+    return layout == null
+        ? const []
+        : [
+            for (final window in timesheetInkWindows(
+              layout: layout,
+              cutId: _documentCut!.id,
+            ))
+              window.key,
+          ];
+  }
+
   /// The paper the sheet prints, seen through [views], and the playhead's
   /// row over it — built again as what the sheet prints changes, the panel
   /// round them left as it stood while the paper keeps its shape
@@ -609,6 +625,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
             // run: a press moves the page (F-80), which is what this panel
             // already did.
             drawingOn: false,
+            unreadInk: null,
             viewport: widget.viewport,
             viewportController: widget.viewportController,
             onViewportChanged: widget.onViewportChanged,
@@ -671,6 +688,14 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                   viewLimit: layout.paper,
                   book: book,
                   drawingOn: ink != null,
+                  unreadInk: inkController == null
+                      ? null
+                      : (
+                          session: session,
+                          ink: inkController,
+                          shows: _inkShown,
+                          turned: _printedNews,
+                        ),
                   brushToolState: widget.brushToolState,
                   colorBackground: widget.colorBackground,
                   toolHold: widget.toolHold,

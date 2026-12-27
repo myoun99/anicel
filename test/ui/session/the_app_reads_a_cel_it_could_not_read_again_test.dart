@@ -15,6 +15,7 @@ import 'package:anicel/src/services/cel_content_notes.dart';
 import 'package:anicel/src/ui/dialogs/unread_cel_window.dart'
     show UnreadPictures;
 import 'package:anicel/src/ui/session/unread_cels_read_again.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/cels_parked_cold.dart';
@@ -48,7 +49,7 @@ void main() {
   testWidgets('nothing is set while no cel is noted', (tester) async {
     final again = UnreadCelsReadAgain(
       noted: noted,
-      store: store,
+      stores: [store],
       unread: pictures,
     );
     await tester.pump(const Duration(seconds: 10));
@@ -62,7 +63,7 @@ void main() {
       'taken back once it reads', (tester) async {
     final again = UnreadCelsReadAgain(
       noted: noted,
-      store: store,
+      stores: [store],
       unread: pictures,
     );
     noted.note(cel('a'));
@@ -82,7 +83,7 @@ void main() {
       'seconds, its note standing', (tester) async {
     final again = UnreadCelsReadAgain(
       noted: noted,
-      store: store,
+      stores: [store],
       unread: pictures,
     );
     noted.note(cel('a'));
@@ -105,7 +106,7 @@ void main() {
       'of alone', (tester) async {
     final again = UnreadCelsReadAgain(
       noted: noted,
-      store: store,
+      stores: [store],
       unread: pictures,
     );
     noted
@@ -169,7 +170,7 @@ void main() {
     final back = refused(key);
     final again = UnreadCelsReadAgain(
       noted: noted,
-      store: store,
+      stores: [store],
       unread: pictures..byTheStore = true,
     );
 
@@ -199,7 +200,7 @@ void main() {
       'a pass set with no note', (tester) async {
     final again = UnreadCelsReadAgain(
       noted: noted,
-      store: store,
+      stores: [store],
       unread: pictures..byTheStore = true,
     );
     expect(again.isSet, isFalse, reason: '⛔premise: none to read');
@@ -211,13 +212,36 @@ void main() {
     again.dispose();
   });
 
+  testWidgets('🚨every store it was given is heard, and none once it is let '
+      'go of', (tester) async {
+    final second = BrushFrameStore();
+    addTearDown(second.dispose);
+    final again = UnreadCelsReadAgain(
+      noted: noted,
+      stores: [second, store],
+      unread: pictures..byTheStore = true,
+    );
+    expect(again.isSet, isFalse, reason: '⛔premise: none to read');
+    refused(cel('a'));
+    expect(again.isSet, isTrue, reason: 'the second of the two');
+
+    again.dispose();
+    for (final each in [second, store]) {
+      expect(
+        // ignore: invalid_use_of_protected_member
+        (each.refusedThisMomentMoved as ValueNotifier<int>).hasListeners,
+        isFalse,
+      );
+    }
+  });
+
   testWidgets('one another reader read meanwhile is told of all the same, '
       'once', (tester) async {
     final key = cel('a');
     final back = refused(key);
     final again = UnreadCelsReadAgain(
       noted: noted,
-      store: store,
+      stores: [store],
       unread: pictures..byTheStore = true,
     );
     back();
@@ -245,7 +269,7 @@ void main() {
   testWidgets('let go of, it reads nothing more', (tester) async {
     final again = UnreadCelsReadAgain(
       noted: noted,
-      store: store,
+      stores: [store],
       unread: pictures,
     );
     noted.note(cel('a'));

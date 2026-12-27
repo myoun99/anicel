@@ -57,6 +57,7 @@ void main() {
               viewport: CanvasViewport(),
               onViewportChanged: emitted.add,
               drawingOn: drawing,
+              unreadInk: null,
               brushToolState: tool,
               strokeHold: stroke,
               content: (context, viewport) => Stack(

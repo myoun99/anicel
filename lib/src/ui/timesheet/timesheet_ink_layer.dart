@@ -124,6 +124,7 @@ class TimesheetInkLayer extends StatelessWidget {
     required this.viewport,
     required this.strokeActive,
     required this.strokes,
+    required this.anEditMayBegin,
     this.cacheInvalidationSink,
     this.imageFor,
     this.imageRepaint,
@@ -146,6 +147,9 @@ class TimesheetInkLayer extends StatelessWidget {
 
   /// Forwarded to [SheetInkLayer.strokes].
   final SheetInkStrokes strokes;
+
+  /// Forwarded to [SheetInkLayer.anEditMayBegin].
+  final bool Function(SheetWindow window)? anEditMayBegin;
 
   final CacheInvalidationSink? cacheInvalidationSink;
 
@@ -178,6 +182,7 @@ class TimesheetInkLayer extends StatelessWidget {
       strokeActive: strokeActive,
       history: historyManager.gestures,
       inkChanges: controller,
+      anEditMayBegin: anEditMayBegin,
       strokes: strokes,
       sessionStateFor: (window) => controller.sessionStateFor(null, window.key),
       onStrokeCommitted: (window, strokeData) => controller.commitStroke(

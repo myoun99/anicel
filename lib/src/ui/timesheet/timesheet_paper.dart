@@ -13,6 +13,7 @@ import '../sheet/paper_writes.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart' show SheetInkStrokesHold;
 import '../sheet/sheet_photo_drop.dart';
+import '../sheet/unread_sheet_ink.dart';
 import 'timesheet_document_painter.dart';
 import 'timesheet_header_edit_layer.dart';
 import 'timesheet_ink_controller.dart';
@@ -156,6 +157,14 @@ class TimesheetPaper extends StatelessWidget {
                   historyManager: session.historyManager,
                   viewport: views.live,
                   strokeActive: strokeHold,
+                  anEditMayBegin: (window) => aSheetEditMayBegin(
+                    context,
+                    session: session,
+                    ink: inkController,
+                    plane: null,
+                    key: window.key,
+                    cacheInvalidationSink: cacheInvalidationSink,
+                  ),
                   cacheInvalidationSink: cacheInvalidationSink,
                   imageFor: imageFor,
                   imageRepaint: imageRepaint,

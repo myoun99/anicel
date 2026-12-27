@@ -361,7 +361,7 @@ class EditorSessionManager extends ChangeNotifier
     layerStack.attach();
     _unreadCelsReadAgain = UnreadCelsReadAgain.ofASession(
       noted: renderCaches.layerFrameImageCache.unreadable,
-      store: renderCaches.brushFrameStore,
+      stores: renderCaches.celStores,
       unread: unreadPictures,
     );
     // Every cache's budget, from this device's laws and the allowance a

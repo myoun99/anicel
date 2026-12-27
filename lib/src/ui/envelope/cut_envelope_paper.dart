@@ -14,6 +14,7 @@ import '../sheet/paper_writes.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart';
 import '../sheet/sheet_photo_drop.dart';
+import '../sheet/unread_sheet_ink.dart';
 import '../sheet/sheet_strata.dart';
 import '../text/app_face.dart';
 import 'cut_envelope_edit_layer.dart';
@@ -184,6 +185,14 @@ class CutEnvelopePaper extends StatelessWidget {
                     viewport: views.live,
                     strokeActive: strokeHold,
                     strokes: strokes,
+                    anEditMayBegin: (window) => aSheetEditMayBegin(
+                      context,
+                      session: session,
+                      ink: inkController,
+                      plane: null,
+                      key: window.key,
+                      cacheInvalidationSink: cacheInvalidationSink,
+                    ),
                     cacheInvalidationSink: cacheInvalidationSink,
                     imageFor: imageFor,
                     imageRepaint: imageRepaint,

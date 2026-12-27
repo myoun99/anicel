@@ -640,6 +640,7 @@ Widget sheetIn(
     viewportController: controller,
     viewLimit: limit,
     drawingOn: false,
+    unreadInk: null,
     transport: transport,
     content: (context, viewport) => const SizedBox.expand(),
   );

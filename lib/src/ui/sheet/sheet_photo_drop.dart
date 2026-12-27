@@ -18,6 +18,7 @@ import '../media/media_asset_drop_target.dart';
 import '../theme/app_theme.dart' show AppColors;
 import 'sheet_ink_controller.dart';
 import 'sheet_ink_layer.dart';
+import 'unread_sheet_ink.dart';
 
 /// Where a pool picture of [picture]'s own pixels, dropped at paper point
 /// [paper] in the cell [placement] lays, stands on that cell's ink (I-97
@@ -173,7 +174,15 @@ class _SheetPhotoDropState extends State<SheetPhotoDrop> {
       return;
     }
     final window = _cellUnder(paper);
-    if (window == null) {
+    if (window == null ||
+        !aSheetEditMayBegin(
+          context,
+          session: widget.session,
+          ink: widget.ink,
+          plane: null,
+          key: window.key,
+          cacheInvalidationSink: widget.cacheInvalidationSink,
+        )) {
       return;
     }
     // What it lands in and the photo, ONE entry: both are written here, in

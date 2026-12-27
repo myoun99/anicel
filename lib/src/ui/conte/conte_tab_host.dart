@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/identity_memo.dart';
 import '../../core/page_stack.dart';
 import '../../models/app_input_settings.dart';
+import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/conte/conte_ink_keys.dart' show conteInkRowIdOf;
 import '../../models/conte/conte_playhead_cell.dart';
@@ -30,6 +31,7 @@ import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart'
     show SheetInkStrokes, SheetPictureWindow, SheetWindow;
 import '../sheet/sheet_photo_drop.dart';
+import '../sheet/unread_sheet_ink.dart';
 import '../sheet/sheet_playhead.dart' show SheetPlayheadFollow;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
@@ -716,6 +718,18 @@ class _ConteTabHostState extends State<ConteTabHost> {
       viewLimit: pages.isEmpty ? null : stack.paper,
       book: pages.isEmpty ? null : book,
       drawingOn: _drawing && pages.isNotEmpty,
+      unreadInk: switch (widget.inkController) {
+        final ink? => (
+          session: _session,
+          ink: ink,
+          shows: () => [
+            for (final page in pages)
+              for (final window in conteInkWindows(page)) window.key,
+          ],
+          turned: null,
+        ),
+        null => null,
+      },
       brushToolState: widget.brushToolState,
       colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,
@@ -995,6 +1009,28 @@ class _ConteTabHostState extends State<ConteTabHost> {
         picture.window.shiftedBy(pages[index].at),
   ];
 
+  /// Whether a mark on [window]'s cel may begin: a picture's is the canvas's
+  /// own cel, a band's the sheet's [ink].
+  bool _anEditMayBegin(ConteInkController ink, SheetWindow window) =>
+      switch (window.plane) {
+        final CanvasSize size => aSheetEditMayBegin(
+          context,
+          session: _session,
+          ink: widget.pictures!,
+          plane: size,
+          key: window.key,
+          cacheInvalidationSink: _session.renderCaches.cacheInvalidationHub,
+        ),
+        _ => aSheetEditMayBegin(
+          context,
+          session: _session,
+          ink: ink,
+          plane: null,
+          key: window.key,
+          cacheInvalidationSink: _cacheInvalidationSink,
+        ),
+      };
+
   /// The one ink layer over the pages on screen: their bands' windows and
   /// their pictures' windows, each moved to where its page lies.
   Positioned _inkLayer(
@@ -1022,6 +1058,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
         unwrittenInkIdOf: _unwrittenInkIdOf,
         refusalOf: _refusalOfCell,
         beforeLanding: _makeWhatTheStrokeLandsIn,
+        anEditMayBegin: (window) => _anEditMayBegin(ink.controller, window),
         imageFor: widget.imageFor,
         imageRepaint: widget.imageRepaint,
         photoHold: _session.sheetPhotoHold,

@@ -31,14 +31,16 @@ import '../dialogs/unread_cel_window.dart' show UnreadPictures;
 final class UnreadCelsReadAgain {
   UnreadCelsReadAgain({
     required UnreadableCels noted,
-    required BrushFrameStore store,
+    required List<BrushFrameStore> stores,
     required UnreadPictures unread,
     this.every = const Duration(seconds: 2),
   }) : _noted = noted,
-       _store = store,
+       _stores = stores,
        _unread = unread {
     _noted.revision.addListener(_heard);
-    _store.refusedThisMomentMoved.addListener(_heard);
+    for (final store in _stores) {
+      store.refusedThisMomentMoved.addListener(_heard);
+    }
     _heard();
   }
 
@@ -56,14 +58,20 @@ final class UnreadCelsReadAgain {
   /// A session's reader, where it reads by itself ([byItself]).
   static UnreadCelsReadAgain? ofASession({
     required UnreadableCels noted,
-    required BrushFrameStore store,
+    required List<BrushFrameStore> stores,
     required UnreadPictures unread,
   }) => byItself
-      ? UnreadCelsReadAgain(noted: noted, store: store, unread: unread)
+      ? UnreadCelsReadAgain(noted: noted, stores: stores, unread: unread)
       : null;
 
   final UnreadableCels _noted;
-  final BrushFrameStore _store;
+
+  /// Every store a cel of the project can live in
+  /// (`RenderCaches.celStores`). ↩️The drawings' alone till 2026-12-27: a
+  /// sheet's handwriting that would not read stood unread till something
+  /// else happened to ask for it (card
+  /// sheet-and-viewer-writing-that-would-not-read-is-not-read-again).
+  final List<BrushFrameStore> _stores;
   final UnreadPictures _unread;
 
   /// Every cel that could not be read, as of now — but a movie's: what a
@@ -74,7 +82,7 @@ final class UnreadCelsReadAgain {
   Set<BrushFrameKey> get _unreadNow => {
     for (final cel in _noted.noted)
       if (movieCelOf(cel.frameId) == null) cel,
-    ..._store.celsRefusedThisMoment,
+    for (final store in _stores) ...store.celsRefusedThisMoment,
   };
 
   /// The cels heard to be unread whose reading none was told of yet. ⛔Not
@@ -129,7 +137,9 @@ final class UnreadCelsReadAgain {
   void dispose() {
     _disposed = true;
     _noted.revision.removeListener(_heard);
-    _store.refusedThisMomentMoved.removeListener(_heard);
+    for (final store in _stores) {
+      store.refusedThisMomentMoved.removeListener(_heard);
+    }
     _next?.cancel();
     _next = null;
   }

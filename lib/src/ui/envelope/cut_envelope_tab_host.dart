@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../models/brush_frame_key.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
@@ -181,6 +182,20 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
   @override
   Widget build(BuildContext context) => _sheet();
 
+  /// The ink of the envelope of the cut under the playhead, laid by
+  /// [layout].
+  Iterable<BrushFrameKey> _inkShownOn(CutEnvelopeLayout layout) {
+    final session = widget.session;
+    final owner = CutEnvelopeTabHost._ownerOf(
+      session,
+      session.cutUnderPlayhead.resolve()?.cut,
+    );
+    return [
+      if (owner != null)
+        for (final window in envelopeInkWindows(layout, owner)) window.key,
+    ];
+  }
+
   /// The envelope of the cut under the playhead (F-90), like the sheet
   /// beside it, laid out by [layout] and seen through [views] — built again
   /// as what it prints changes, the panel round it left as it stood.
@@ -251,6 +266,14 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
       fitFocusRect: paper.canvasRect,
       viewLimit: paper.canvasRect,
       drawingOn: inking,
+      unreadInk: inkController == null
+          ? null
+          : (
+              session: widget.session,
+              ink: inkController,
+              shows: () => _inkShownOn(layout),
+              turned: _printedNews,
+            ),
       brushToolState: brushToolState,
       colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,

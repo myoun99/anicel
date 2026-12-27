@@ -613,7 +613,7 @@ void main() {
       expect(opened, greaterThan(0), reason: '⛔premise');
       final again = UnreadCelsReadAgain(
         noted: s.renderCaches.layerFrameImageCache.unreadable,
-        store: s.renderCaches.brushFrameStore,
+        stores: [s.renderCaches.brushFrameStore],
         unread: s.unreadPictures,
       );
       addTearDown(again.dispose);

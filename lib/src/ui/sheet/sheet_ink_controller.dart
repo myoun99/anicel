@@ -97,12 +97,30 @@ abstract class SheetInkController<P> extends ChangeNotifier {
     }
   });
 
-  /// WHICH coordinator owns [plane]'s surfaces. Throws if geometry has not
+  /// The cels of [shown] whose ink would not read the last time it was asked
+  /// for ([BrushFrameStore.isRefusedThisMoment]). [shown] is not walked
+  /// while every cel here reads.
+  List<BrushFrameKey> unreadOf(Iterable<BrushFrameKey> Function() shown) =>
+      _heard.every((store) => store.celsRefusedThisMoment.isEmpty)
+      ? const []
+      : [
+          for (final key in shown())
+            if (_heard.any((store) => store.isRefusedThisMoment(key))) key,
+        ];
+
+  /// Why each of [cels] would not read — none for one that has since.
+  List<CelUnreadableNow> missesOf(Iterable<BrushFrameKey> cels) => [
+    for (final key in cels)
+      for (final store in _heard)
+        if (store.isRefusedThisMoment(key)) store.unreadNow(key),
+  ];
+
+  /// WHICH coordinator owns [plane]'s surfaces — asked besides by the door
+  /// of an edit (`aSheetEditMayBegin`). Throws if geometry has not
   /// been synced — the panels all build their coordinators lazily from
   /// their own `syncGeometry`, whose rules genuinely differ (the conte
   /// derives two sizes from sheet metrics, the envelope one from an aspect
   /// ratio), so that stays with each panel.
-  @protected
   BrushFrameEditingCoordinator coordinatorFor(P plane) =>
       _planes[plane]!.coordinator;
 
@@ -184,8 +202,19 @@ abstract class SheetInkController<P> extends ChangeNotifier {
   /// and the guard existed on ONE of the two copies this class replaced
   /// (the header's story). With nothing in flight there is nothing to guard
   /// — but a read's word, told once its frame is done ([_onCelReadsMoved]).
-  BitmapSurface? surfaceFor(P plane, BrushFrameKey key) =>
-      storeFor(plane).bakedSurfaceOrNull(key);
+  ///
+  /// 🚨NONE WHERE IT WOULD NOT READ — told by the panel's warning
+  /// (`UnreadInkWarning`), and read again by the app
+  /// (`UnreadCelsReadAgain`). ↩️Ink kept in the project file threw out of
+  /// here, in the build of the sheet's screens: one cell's handwriting that
+  /// would not read took every other's on the sheet with it.
+  BitmapSurface? surfaceFor(P plane, BrushFrameKey key) {
+    try {
+      return storeFor(plane).bakedSurfaceOrNull(key);
+    } on CelUnreadableNow {
+      return null;
+    }
+  }
 
   /// What [key]'s window shows on screen ([SheetInkScreens.surfaceOf]):
   /// while the sheet takes strokes ([drawing]), the surface its view draws

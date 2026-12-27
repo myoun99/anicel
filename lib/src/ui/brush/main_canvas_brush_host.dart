@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -560,53 +559,24 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
     frameId: FrameId(''),
   );
 
-  /// 🚨WHETHER AN EDIT OF [cels] MAY BEGIN — the one question every edit's
-  /// entrance asks as it begins ([BrushCanvasPanel.anEditMayBegin]), of
-  /// every cel it reaches: false where a picture of one would not read this
-  /// moment, the window up over them ([askOfAnEditOfUnreadCels]) and the
-  /// edit refused.
-  ///
-  /// 관제 (card an-edit-can-start-from-an-empty-cel-when-its-room-file-
-  /// misses-a-read): 「빈 셀로 시작하지 않고, 편집을 거절하고 알립니다」 —
-  /// asked at the press, as the reference row's rasterize is
-  /// (`_EditorCanvasAreaState._strokeNeedsCel`), so nothing of the edit
-  /// shows before the answer.
-  bool _anEditMayBegin(Iterable<BrushFrameKey> cels) {
-    final misses = {
-      for (final cel in cels) cel: ?_coordinator.whyAnEditOfItIsRefused(cel),
-    };
-    if (misses.isEmpty) {
-      return true;
-    }
-    // A verb pressed after this canvas went has no window to put up: it is
-    // refused all the same.
-    if (mounted) {
-      unawaited(
-        _askOfTheUnreadCels(
-          UnreadCelsOfAnEdit(
-            _coordinator,
-            misses,
-            cacheInvalidationSink: _cacheInvalidationSink,
-            history: widget.historyManager,
-            projectFile: widget.projectFileOf?.call(),
-          ),
-        ),
-      );
-    }
-    return false;
-  }
-
-  Future<void> _askOfTheUnreadCels(UnreadCelsOfAnEdit unread) async {
-    await askOfAnEditOfUnreadCels(
-      context,
-      unread: unread,
-      what: [...?widget.celsNamed?.call(unread.misses.keys).values],
-    );
+  /// Whether an edit of [cels] may begin on this canvas ([anEditMayBegin],
+  /// where the law is). A verb pressed after this canvas went is refused
+  /// with no window.
+  bool _anEditMayBegin(Iterable<BrushFrameKey> cels) => anEditMayBegin(
+    mounted ? context : null,
+    _coordinator,
+    cels,
+    cacheInvalidationSink: _cacheInvalidationSink,
+    history: widget.historyManager,
+    projectFile: widget.projectFileOf?.call(),
+    celsNamed: widget.celsNamed,
     // What it read, or the blank it began again on, shows.
-    if (mounted) {
-      setState(() {});
-    }
-  }
+    answered: () {
+      if (mounted) {
+        setState(() {});
+      }
+    },
+  );
 
   @override
   void initState() {

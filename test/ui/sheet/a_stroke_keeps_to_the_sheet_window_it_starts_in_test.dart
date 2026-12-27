@@ -131,6 +131,7 @@ void main() {
                         viewport: CanvasViewport(),
                         strokeActive: strokeActive,
                         strokes: strokes,
+                        anEditMayBegin: null,
                       ),
                     ],
                   ),
@@ -345,6 +346,7 @@ void main() {
                     brushToolState: ValueNotifier(BrushToolState.defaults),
                     strokeActive: strokeActive,
                     strokes: strokes,
+                    anEditMayBegin: null,
                     history: history.gestures,
                     inkChanges: controller,
                     sessionStateFor: (window) =>
@@ -580,6 +582,7 @@ void main() {
                 viewport: CanvasViewport(),
                 strokeActive: strokeActive,
                 strokes: strokes,
+                anEditMayBegin: null,
               ),
             ),
           ),

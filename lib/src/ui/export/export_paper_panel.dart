@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../models/cut_id.dart';
 import '../../models/envelope/cut_envelope_layout.dart';
 import '../../models/envelope/cut_envelope_source.dart';
+import '../../models/timesheet_ink_keys.dart' show timesheetInkPageKey;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/sheet_canvas_panel.dart';
 import '../editor_session_manager.dart';
+import '../envelope/cut_envelope_ink.dart' show envelopeInkWindows;
 import '../envelope/cut_envelope_paper.dart';
 import '../sheet/paper_editing.dart';
 import '../timesheet/timesheet_document_painter.dart'
@@ -188,6 +190,12 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       documentAbsent: widget.fileAbsent,
       oneToOneOnPill: true,
       drawingOn: drawing,
+      unreadInk: (
+        session: widget.session,
+        ink: editing.timesheetInk,
+        shows: () => [timesheetInkPageKey(page.cutId, page.page)],
+        turned: null,
+      ),
       brushToolState: editing.tool,
       colorBackground: editing.colorBackground,
       toolHold: editing.toolHold,
@@ -236,6 +244,15 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       documentAbsent: widget.fileAbsent,
       oneToOneOnPill: true,
       drawingOn: drawing,
+      unreadInk: (
+        session: widget.session,
+        ink: editing.envelopeInk,
+        shows: () => [
+          for (final window in envelopeInkWindows(layout, page.owner))
+            window.key,
+        ],
+        turned: null,
+      ),
       brushToolState: editing.tool,
       colorBackground: editing.colorBackground,
       toolHold: editing.toolHold,

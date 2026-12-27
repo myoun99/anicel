@@ -99,6 +99,7 @@ void main() {
         // H24 asks what a press inside the panel does, with no ink mounted
         // — the sheet's drawing is off, as it always was here.
         drawingOn: false,
+        unreadInk: null,
         content: (context, viewport) => const SizedBox.expand(),
       );
 

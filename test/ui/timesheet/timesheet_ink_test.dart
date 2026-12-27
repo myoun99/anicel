@@ -238,6 +238,7 @@ void main() {
                   viewport: CanvasViewport(),
                   strokeActive: strokeActive,
                   strokes: strokes,
+                  anEditMayBegin: null,
                 ),
               ),
             ),
