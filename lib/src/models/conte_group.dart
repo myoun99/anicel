@@ -70,14 +70,12 @@ bool ridesTheConte(Layer layer, Iterable<Layer> stack) {
 /// guarded yet, must degrade to "the first one is the row" rather than to
 /// no editor at all. [storyboardLayersOfCut] is how a caller that wants to
 /// SAY something about the duplicate finds it.
-Layer? storyboardLayerForCut(Cut cut) {
-  for (final layer in cut.layers) {
-    if (isConteBase(layer)) {
-      return layer;
-    }
-  }
-  return null;
-}
+///
+/// The base of the cut's group, read once a cut ([conteGroupOf]). ↩️It
+/// walked the cut's rows for it at every ask, and a step of a drag on the
+/// storyboard asked it of every cut of the film some ten times over
+/// (a-storyboard-drag-asks-every-cut-at-every-step, 2026-12-28).
+Layer? storyboardLayerForCut(Cut cut) => conteRowAtSeat(cut, 0);
 
 /// [cut]'s PANELS under the coverage rule ([storyboardCoverageCells]), in its
 /// conte's frames — one over the whole cut where it holds no conte.

@@ -926,17 +926,6 @@ Project _projectWithCutTrimPreview(Project project, CutTrimDragPreview trim) {
   );
 }
 
-/// [track] as [preview] lays it: a cut's trim or move puts its cuts where
-/// the release will and carries its transition row with them
-/// ([_trackWithCutTrimPreview]) — else [track] itself. ⚠️Not its cuts'
-/// rows ([CutTrimDragPreview.previewLayers]): the track's own axis, where
-/// its cuts stand and its spans with them.
-Track timelineDragPreviewTrack(Track track, TimelineDragPreview? preview) =>
-    switch (cutsReLaidBy(preview)) {
-      final trim? => _trackWithCutTrimPreview(track, trim),
-      null => track,
-    };
-
 /// One track under a cut edge drag — and its transition row carried the way
 /// the release will carry it (`TransitionsRideTheCuts`, 유저 2026-08-10:
 /// 「움직일때만 앵커로서 앞 컷에 앵커」 · 2026-09-30: 「경계를 따라간다」): the

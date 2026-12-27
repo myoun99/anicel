@@ -16,7 +16,6 @@ import '../timeline/timeline_drag_preview.dart'
     show StagePlanesPreview, TimelineDragPreview, stagePlanesUnder;
 import 'editor_app_settings.dart';
 import 'session_roles.dart';
-import '../../core/identity_memo.dart';
 
 /// The PROJECT SETTINGS — the project's frame rate, backdrop, background,
 /// pasteboard, and the storyboard timeline layout memo — as their own
@@ -246,25 +245,14 @@ class ProjectSettings {
     _changes.notifyChanged();
   }
 
-  /// The whole-project layout, memoized on PROJECT IDENTITY: scrubs ask
-  /// per MOVE and all-cuts playback per TICK, and the project only changes
-  /// identity on an edit — rebuilding the whole cross-track layout each
-  /// call was a fixed per-move tax (the same memo the storyboard host
-  /// keeps).
+  /// The whole-project layout ([buildStoryboardTimelineLayout], laid once a
+  /// project): scrubs ask per MOVE and all-cuts playback per TICK, and the
+  /// project only changes identity on an edit.
   ///
-  /// Also the memoized layout for surfaces outside this class that need
-  /// the same cut ranges — the flip HUD's gap window reads the track's
-  /// cuts through here rather than rebuilding a second layout that could
-  /// disagree with the one the flip walks.
-  List<StoryboardTimelineLayoutEntry> projectLayout() {
-    final project = _project.repository.requireProject();
-    return _layout.resolve(
-      identity: project,
-      build: () => buildStoryboardTimelineLayout(project),
-    );
-  }
-
-  final _layout = IdentityMemo<List<StoryboardTimelineLayoutEntry>>();
+  /// Also the layout for surfaces outside this class that need the same cut
+  /// ranges — the flip HUD's gap window reads the track's cuts through here.
+  List<StoryboardTimelineLayoutEntry> projectLayout() =>
+      buildStoryboardTimelineLayout(_project.repository.requireProject());
 
   /// The global frame axis of ONE track: [projectLayout] narrowed to its
   /// cuts. Asked per playback tick, per scrub move and per repaint of the

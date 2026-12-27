@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 
 import '../core/neighbour_pairs.dart';
+import '../core/the_last_at_or_before.dart';
 import '../models/cut_id.dart';
 import '../models/storyboard_coverage.dart';
 import 'storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
@@ -440,6 +441,31 @@ class StoryboardCutBlocksPainter extends CustomPainter
   ({int startIndex, int endIndexExclusive}) visibleFrameWindow() =>
       geometry.value.rowDrawnFrames(windowBucket);
 
+  /// Where each cut starts — [entries] are in track order, so they ascend.
+  late final List<int> _starts = [
+    for (final entry in entries) entry.startFrame,
+  ];
+
+  /// The cuts whose blocks can lie in [window] — of a whole film, the few by
+  /// it: a block reaches past its own frames no further than where the next
+  /// cut starts ([_widthFor]), so none before the last cut to start by the
+  /// window's first frame reaches in. Asked a pixel's frames before that
+  /// frame, for the device grid rounds where a block ends.
+  ///
+  /// ⚠️Whether one does lie there is [_placedFor]'s to say.
+  Iterable<StoryboardTimelineLayoutEntry> _cutsBy(
+    ({int startIndex, int endIndexExclusive}) window,
+  ) {
+    if (entries.isEmpty || _cellExtent <= 0) {
+      return entries;
+    }
+    final first = window.startIndex - (1 / _cellExtent).ceil();
+    return entries.getRange(
+      lastAtOrBefore(_starts, first),
+      lastAtOrBefore(_starts, window.endIndexExclusive) + 1,
+    );
+  }
+
   /// Where [entry]'s block lies and what it prints — its rect, its title
   /// and its total — or null when it lies outside the visible window: what
   /// a sentence about the block reads, and what the rest of its picture
@@ -566,7 +592,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
         ? selectionValue
         : null;
     final visuals = <StoryboardCutBlockVisual>[];
-    for (final entry in entries) {
+    for (final entry in _cutsBy(window)) {
       final visual = _visualFor(entry, window: window, selection: selection);
       if (visual != null) {
         visuals.add(visual);
@@ -604,7 +630,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
   List<(CutId, LinkKind, Rect)> badgeSquares() {
     final window = visibleFrameWindow();
     final squares = <(CutId, LinkKind, Rect)>[];
-    for (final entry in entries) {
+    for (final entry in _cutsBy(window)) {
       final badges = badgesOf(entry.cutId);
       final placed = badges.isEmpty ? null : _placedFor(entry, window: window);
       if (placed == null) {
@@ -1015,6 +1041,13 @@ class StoryboardCutBlocksPainter extends CustomPainter
     ByIdentity(storyboardLayerForCut(entry.cut)),
   );
 
+  /// [_drawnOf] each cut of the row, read once: a painter's cuts never
+  /// change, and each pass compares it with the one before it and the one
+  /// after — for its paint and for the grounds its edges stand on.
+  late final List<Object> _drawn = [
+    for (final entry in entries) _drawnOf(entry),
+  ];
+
   /// What the pictures a pass asks for are made of
   /// ([StoryboardThumbnails.madeOf]) — of the cuts the window keeps, the
   /// ones [_thumbnailsFor] is asked for. Two painters of one row read the
@@ -1026,7 +1059,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
     }
     final window = visibleFrameWindow();
     return [
-      for (final entry in entries)
+      for (final entry in _cutsBy(window))
         if (_placedFor(entry, window: window) != null)
           thumbnails.madeOf(entry.cut),
     ];
@@ -1044,7 +1077,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
   // painted every block of the film again (🔬the test VM, three cuts: four
   // twirls, the band four times, an image each).
   Object get props => (
-    ByList([for (final entry in entries) _drawnOf(entry)]),
+    ByList(_drawn),
     ByList(_picturesMadeOf),
     BySet(linkedCutIds),
     BySet(syncedCutIds),
@@ -1071,7 +1104,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
     return [
       // One node per block: the `Text` widgets these replaced carried their
       // own, and dropping them would take the row away from screen readers.
-      for (final entry in entries)
+      for (final entry in _cutsBy(window))
         if (_placedFor(entry, window: window) case (
           :final rect,
           :final title,
