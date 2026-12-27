@@ -1,5 +1,6 @@
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -102,6 +103,31 @@ void main() {
     expect([for (final row in b.layers) row.name], ['b-0', 'moved', 'b-2']);
     expect(a, same(project.tracks.first.cuts.first));
     expect(c, same(project.tracks.first.cuts.last));
+  });
+
+  test('a cut whose gap alone is previewed, and one whose camera alone is, '
+      'are shown with it', () {
+    final project = _film();
+    final camera = CutCamera();
+
+    final shown = projectWithTimelineDragPreview(
+      project,
+      CutTrimDragPreview(
+        previewDurations: const {},
+        previewGaps: {const CutId('b'): 5},
+        previewCameras: {const CutId('c'): camera},
+      ),
+    );
+
+    final [a, b, c] = shown.tracks.first.cuts;
+    expect([a.leadingGapFrames, b.leadingGapFrames, c.leadingGapFrames], [
+      0,
+      5,
+      0,
+    ]);
+    expect(c.camera, same(camera));
+    expect(b.camera, same(project.tracks.first.cuts[1].camera));
+    expect(c.camera, isNot(same(project.tracks.first.cuts.last.camera)));
   });
 }
 

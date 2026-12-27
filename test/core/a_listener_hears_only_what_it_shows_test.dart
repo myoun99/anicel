@@ -73,10 +73,10 @@ void main() {
     final heard = <String>[];
     void one() => heard.add('one');
     void other() => heard.add('other');
-    final ab = notices.ofAll(['a', 'b'])
-      ..addListener(one)
-      ..addListener(other);
     notices.ofAll(['c']).addListener(one);
+    final ab = notices.ofAll(['a', 'b'])
+      ..addListener(other)
+      ..addListener(one);
 
     ab.removeListener(one);
     notices.notice(['a']);

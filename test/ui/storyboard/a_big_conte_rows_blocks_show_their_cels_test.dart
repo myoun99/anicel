@@ -70,17 +70,20 @@ void main() {
           widget is CustomPaint &&
           widget.painter is TimelineRowBlockPicturesPainter,
     );
-    Listenable heard() =>
+    RowPictures asked() =>
         (tester.widget<CustomPaint>(blocks).painter!
                 as TimelineRowBlockPicturesPainter)
-            .pictures
-            .cursor;
+            .pictures;
+    Listenable heard() => asked().cursor;
 
     await pumpStoryboardHostOn(tester, s, pictures: picturesHeardBy(first));
     expect(heard(), same(first), reason: '⛔전제: the row asks the first');
+    // Asked by itself: the rail's cel of the conte hears its row too.
+    heardFor.clear();
+    asked().noticesFor(const []);
     expect(
       heardFor,
-      contains(conte),
+      [conte],
       reason: 'heard for the rows it lays, not for the one it is',
     );
     await pumpStoryboardHostOn(tester, s, pictures: picturesHeardBy(second));
