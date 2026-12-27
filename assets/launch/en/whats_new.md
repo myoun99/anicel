@@ -4,7 +4,7 @@
 
 We heard that you would like the on-screen scroll bars gone, and made a setting that hides them.
 
-- **You can hide the canvas's scroll bars** — Turn off "Canvas scroll bars" at the bottom of "Preferences" › "Display". The scroll bars go from the canvas, the viewer, the timesheet and the like, and you can draw where they were. Those of the timeline and the conte stay.
+- **You can hide the canvas's scroll bars** — Turn off "Canvas scroll bars" at the bottom of "Preferences" › "Display". The scroll bars go from the canvas you draw on, and you can draw where they were. Those of the viewer, the timesheet, the conte sheet, the timeline and the conte stay.
   ![On](scrollbars-shown.png)
   ![Off](scrollbars-hidden.png)
 

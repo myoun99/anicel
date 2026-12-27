@@ -4,7 +4,7 @@
 
 On nous a dit vouloir se passer des barres de défilement à l'écran : un réglage permet maintenant de les masquer.
 
-- **Vous pouvez masquer les barres de défilement du canevas** — Désactivez « Barres de défilement du canevas » en bas de « Préférences » › « Affichage ». Elles disparaissent du canevas, de la visionneuse, de la feuille de temps, etc., et vous pouvez dessiner à leur place. Celles de la timeline et du conte restent affichées.
+- **Vous pouvez masquer les barres de défilement du canevas** — Désactivez « Barres de défilement du canevas » en bas de « Préférences » › « Affichage ». Elles disparaissent du canevas où vous dessinez, et vous pouvez dessiner à leur place. Celles de la visionneuse, de la feuille de temps, de la feuille de conte, de la timeline et du conte restent affichées.
   ![Activées](scrollbars-shown.png)
   ![Désactivées](scrollbars-hidden.png)
 
