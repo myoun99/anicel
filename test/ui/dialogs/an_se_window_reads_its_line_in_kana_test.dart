@@ -74,6 +74,17 @@ void main() {
     expect(DialogueReader.debugHolders, 0, reason: 'closed, it lets go');
   });
 
+  // Card the-dialogue-dictionary-is-unpacked-while-the-screen-is-built: the
+  // first letter typed unpacked it, 0.50 s in the user's app (2026-12-26).
+  testWidgets('a window with no line yet has the dictionary made ready for '
+      'the one to be typed', (tester) async {
+    final drafted = DialogueReader.debugDraftedHere;
+    await _open(tester, const SeInstanceDialog(initialDialogue: ''), (_) {});
+    // The corpus runs a worker's job here.
+    expect(DialogueReader.debugDraftedHere, drafted + 1);
+    await _ok(tester);
+  });
+
   testWidgets('🚨the draft follows every space typed in the line, where it '
       'is typed (F-707)', (tester) async {
     // 🗣️F-707 (유저 2026-12-14): 「se블록 편집창의 읽기, 원본(대사)에서

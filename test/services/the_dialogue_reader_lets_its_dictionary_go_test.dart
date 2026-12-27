@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/services/dialogue_reader.dart';
 import 'package:anicel/src/ui/widgets/dialogue_reader_hold.dart';
 
@@ -31,12 +32,63 @@ void main() {
     expect(DialogueReader.debugHolders, 0);
   });
 
+  test('a hold no line was read under has no dictionary to let go', () {
+    final before = DialogueReader.debugLetGoes;
+    DialogueReader.hold();
+    DialogueReader.letGo();
+    expect(DialogueReader.debugLetGoes, before);
+  });
+
+  // Card the-dialogue-dictionary-is-unpacked-while-the-screen-is-built: the
+  // user's app stood 0.50 s as it unpacked the dictionary in a build
+  // (2026-12-26).
+  test('lines drafted ahead are drafted on a worker, and asked of nobody as '
+      'they are shown', () async {
+    final corpus = debugWorkersRunHere;
+    debugWorkersRunHere = false;
+    addTearDown(() => debugWorkersRunHere = corpus);
+    final here = DialogueReader.debugDraftedHere;
+    final letGoes = DialogueReader.debugLetGoes;
+
+    await DialogueReader.draftAhead(['赤い車', '', '青い空', '赤い車']);
+
+    expect(DialogueReader.debugLetGoes, letGoes + 1, reason: 'none holds it');
+    expect(DialogueReader.kanaDraftOf('赤い車'), 'あかいくるま');
+    expect(DialogueReader.kanaDraftOf('青い空'), 'あおいそら');
+    expect(DialogueReader.debugDraftedHere, here);
+
+    await DialogueReader.draftAhead(['赤い車', '']);
+    expect(
+      DialogueReader.debugLetGoes,
+      letGoes + 1,
+      reason: 'nothing to draft: nothing unpacked',
+    );
+  });
+
+  test('a window that is typed in has the dictionary made ready on a worker, '
+      'and lets it go as it closes', () async {
+    final corpus = debugWorkersRunHere;
+    debugWorkersRunHere = false;
+    addTearDown(() => debugWorkersRunHere = corpus);
+    final here = DialogueReader.debugDraftedHere;
+    final letGoes = DialogueReader.debugLetGoes;
+
+    DialogueReader.hold();
+    await DialogueReader.makeReady();
+    expect(DialogueReader.debugDraftedHere, here);
+    expect(DialogueReader.debugLetGoes, letGoes, reason: 'held');
+    DialogueReader.letGo();
+    expect(DialogueReader.debugLetGoes, letGoes + 1);
+  });
+
   testWidgets('a surface holds it while it shows', (tester) async {
     final before = DialogueReader.debugLetGoes;
     await tester.pumpWidget(
       const DialogueReaderHold(child: SizedBox.shrink()),
     );
     expect(DialogueReader.debugHolders, 1);
+    DialogueReader.kanaDraftOf('雨');
+    expect(DialogueReader.debugLetGoes, before);
     await tester.pumpWidget(const SizedBox.shrink());
     expect(DialogueReader.debugHolders, 0);
     expect(DialogueReader.debugLetGoes, before + 1);

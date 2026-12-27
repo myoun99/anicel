@@ -26,6 +26,7 @@ import '../../models/project.dart';
 import '../../native/engine_tile_ledger.dart' show EngineTileLedger;
 import '../../services/brush_frame_store.dart';
 import '../../services/diagnostics/memory_black_box.dart';
+import '../../services/dialogue_reader.dart';
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/media_moves.dart';
 import '../../services/media/sheet_photo_edits.dart';
@@ -1552,6 +1553,9 @@ Future<ProjectFileRead> readProjectFile(
     filePath: filePath,
     onRead: onRead,
   );
+  // Part of the read: the sheets and the rows it opens on write the lines in
+  // kana, and would draft them as they are built.
+  await DialogueReader.draftAhead(dialogueToDraft(result.project));
   // The read is the wait, and nothing has been made of it yet: a press on
   // the wait window's Cancel during it is honoured HERE, before a bookmark
   // is handed back to the OS — past this line the project is resolved and
