@@ -38,6 +38,16 @@ class LaunchSplash {
   // relative to flutter_assets; empty is the OS's face). From this thread.
   void SayStage(const std::string& face_files, const std::string& name);
 
+  // Takes the splash away and leaves |window|, already shown, in its place:
+  // in front where the splash was, and where it stands where the person has
+  // gone to another window meanwhile.
+  //
+  // The splash is a window of another thread: closed while it was the
+  // foreground, it left Windows to choose the next one, which was the
+  // window the app was started from (Surface, 2026-12-27: 14 launches of 14
+  // ended behind it).
+  void GiveWayTo(HWND window);
+
   // Takes the splash away. Safe to call when nothing is shown.
   void Close();
 

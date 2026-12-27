@@ -584,7 +584,7 @@ bool FlutterWindow::OnCreate() {
                                   ? SW_SHOWMAXIMIZED
                                   : SW_SHOWNORMAL);
     // After the window shows, so the screen is never left with neither.
-    launch_splash_.Close();
+    launch_splash_.GiveWayTo(GetHandle());
     // A frame means Dart is running, and its platform channel is listening.
     app_can_answer_ = true;
     // And it hears the files a second Anicel hands over.
