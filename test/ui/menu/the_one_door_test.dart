@@ -43,6 +43,10 @@ void main() {
   final done = <String>[];
   late List<FolderGrant> windowGot;
   late Map<String, String> windowTexts;
+
+  /// Whether the import window came straight after the wait window: its last
+  /// frame is what is on the screen yet.
+  late bool windowAfterAWait;
   late bool windowToPool;
   late List<ProjectPick> projectsGot;
   late Map<String, Uint8List> brushesGot;
@@ -86,6 +90,10 @@ void main() {
             done.add('window');
             windowGot = picked;
             windowTexts = ownRowTexts;
+            windowAfterAWait = find
+                .byKey(const ValueKey<String>('import-progress-dialog'))
+                .evaluate()
+                .isNotEmpty;
             windowToPool = toPool;
           },
       bringBrushes: (name, bytes) async {
@@ -130,7 +138,6 @@ void main() {
     List<FolderGrant> handed, {
     bool toPool = false,
     void Function()? onNotice,
-    void Function()? everyFrame,
   }) async {
     done.clear();
     final theDoor = door();
@@ -156,7 +163,6 @@ void main() {
       () => finished,
       everyFrame: () async {
         await tester.pump();
-        everyFrame?.call();
         final close = find.byKey(const ValueKey<String>('app-notice-close'));
         if (close.evaluate().isNotEmpty) {
           onNotice?.call();
@@ -297,24 +303,15 @@ void main() {
 
     expect(windowTexts, {sheet.path: 'a sheet', settings.path: 'settings'});
     expect(waitWindows, greaterThan(0), reason: 'read behind it');
+    expect(windowAfterAWait, isTrue, reason: 'and no bare frame between');
   });
 
   testWidgets('pictures alone wait behind no window', (tester) async {
-    final shown = <int>[];
-    await knock(
-      tester,
-      [fileNamed('A1.png')],
-      everyFrame: () => shown.add(
-        find
-            .byKey(const ValueKey<String>('import-progress-dialog'))
-            .evaluate()
-            .length,
-      ),
-    );
+    await knock(tester, [fileNamed('A1.png')]);
 
     expect(done, ['window']);
     expect(windowTexts, isEmpty);
-    expect(shown, everyElement(0));
+    expect(windowAfterAWait, isFalse);
   });
 
   testWidgets('a program\'s shortcut files are handed over together, once '

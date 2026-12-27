@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/on_a_worker.dart' show debugWorkersRunHere;
 import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/services/persistence/app_accent_settings_store.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
@@ -59,8 +62,14 @@ void main() {
     expect(waits, isEmpty);
   });
 
-  /// The window on the settings file at [path], told of it [texts].
-  Future<void> open(WidgetTester tester, String path, OwnRowTexts texts) async {
+  /// The window on [paths] and [picked], told of them [texts].
+  Future<void> open(
+    WidgetTester tester,
+    List<String> paths,
+    OwnRowTexts texts, {
+    List<FolderGrant> picked = const [],
+    ImportWindowInbox? inbox,
+  }) async {
     tester.view.physicalSize = const Size(1800, 1000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -73,8 +82,10 @@ void main() {
         home: Scaffold(
           body: ImportDialog(
             session: session,
-            initialPaths: [path],
+            initialPaths: paths,
+            picked: picked,
             ownRowTexts: texts,
+            inbox: inbox,
             putSettingsInPlace: (_, _) async {},
           ),
         ),
@@ -82,8 +93,12 @@ void main() {
     );
   }
 
-  int rows(WidgetTester tester) =>
-      tester.widget<ImportFileTable>(find.byType(ImportFileTable)).rows.length;
+  /// How many rows the settings file's one setting has.
+  int rows(WidgetTester tester) => tester
+      .widget<ImportFileTable>(find.byType(ImportFileTable))
+      .rows
+      .where((row) => row.path.endsWith('#accent_settings.json'))
+      .length;
 
   String aSettingsFile() => file(
     'Mine.anisettings',
@@ -99,16 +114,64 @@ void main() {
     final path = aSettingsFile();
     final texts = {path: File(path).readAsStringSync()};
 
-    await open(tester, path, texts);
+    await open(tester, [path], texts);
 
     expect(rows(tester), 1);
+    expect(waits, isEmpty);
+  });
+
+  testWidgets('and in the next, of one brought into the window that stands', (
+    tester,
+  ) async {
+    final grant = handedPath(aSettingsFile());
+    final texts = {grant.path!: File(grant.path!).readAsStringSync()};
+    final inbox = ImportWindowInbox();
+    await open(tester, const [], const {}, inbox: inbox);
+
+    unawaited(inbox.takeIn([grant], const [], texts));
+    await tester.pump();
+
+    expect(rows(tester), 1);
+    expect(waits, isEmpty);
+  });
+
+  testWidgets('a document\'s stand once its copy is read', (tester) async {
+    final path = aSettingsFile();
+    const document = ProviderDocument(
+      uri: 'content://drive/doc/1',
+      name: 'Mine.anisettings',
+    );
+    ProviderDocuments.remember(document);
+    ProviderDocuments.debugChannel = (method, arguments) async {
+      if (method != 'copyDocument') {
+        return null;
+      }
+      final destination = arguments['destinationPath']! as String;
+      File(path).copySync(destination);
+      return {
+        'status': 'granted',
+        'items': [
+          {'path': destination},
+        ],
+      };
+    };
+    addTearDown(ProviderDocuments.debugReset);
+
+    await open(
+      tester,
+      const [],
+      const {},
+      picked: const [FolderGrant.providerDocument(document)],
+    );
+
+    expect(await settleAsync(tester, () => rows(tester) == 1), isTrue);
     expect(waits, isEmpty);
   });
 
   testWidgets('one the window was not told of stands once it is read', (
     tester,
   ) async {
-    await open(tester, aSettingsFile(), const {});
+    await open(tester, [aSettingsFile()], const {});
     expect(rows(tester), 0, reason: '⛔premise: it is not read here');
 
     expect(await settleAsync(tester, () => rows(tester) == 1), isTrue);
