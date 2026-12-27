@@ -7,9 +7,11 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_run_behavior.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart';
 
+import '../../helpers/run_edge_fixtures.dart';
 import 'timeline_frame_geometry_probe.dart';
 
 /// A ROW'S GLUED RUNS ARE READ OFF ITS BLOCKS ONCE, and a tile that asks
@@ -140,6 +142,47 @@ void main() {
             run * runStride,
       }, reason: '$window');
     }
+  });
+
+  test('a repeat pattern bounded at a block covers that block whole, at '
+      'either edge, and only the window its run reaches holds it', () {
+    TimelineExposure block({
+      TimelineRunEdgeMark start = TimelineRunEdgeMark.none,
+      TimelineRunEdgeMark end = TimelineRunEdgeMark.none,
+    }) => TimelineExposure.drawing(
+      const FrameId('f'),
+      length: blockLength,
+      startEdge: start,
+      endEdge: end,
+    );
+    // Two runs of three blocks: 10–19 repeats before itself what stands up
+    // to the block at 13, 100–109 repeats after itself from the one at 103.
+    final resolver = resolverOf(
+      Layer(
+        id: const LayerId('row'),
+        name: 'row',
+        frames: [Frame(id: const FrameId('f'), duration: 1)],
+        timeline: {
+          10: block(),
+          13: block(start: repeatBoundMark),
+          16: block(),
+          100: block(),
+          103: block(end: repeatBoundMark),
+          106: block(),
+        },
+      ),
+    );
+    List<(double, double)> patternsIn(int from, int to) => [
+      for (final span in resolver.modelOf(
+        at(8),
+        drawn: (startIndex: from, endIndexExclusive: to),
+      ).patternSpans)
+        (span.left / 8, span.right / 8),
+    ];
+
+    expect(patternsIn(0, 40), [(10.0, 16.0)]);
+    expect(patternsIn(40, 80), isEmpty);
+    expect(patternsIn(80, 120), [(103.0, 109.0)]);
   });
 }
 
