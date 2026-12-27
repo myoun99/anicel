@@ -31,6 +31,10 @@ use windows::core::PCWSTR;
 const DEEP: usize = 40;
 const OTHERS_DEEP: usize = 12;
 
+/// How many places are told of a thread seen early: what a frame builds is
+/// far out from where it stands, past the framework's own.
+const EARLY_DEEP: usize = 160;
+
 /// How much of a stack is copied, in words: 64 KB from its top.
 const WORDS: usize = 8192;
 const PAGE: usize = 4096;
@@ -58,7 +62,7 @@ pub(crate) fn comes_first() {
 /// on a machine full of work one in a hundred 14–33 ms, the longest 63: it
 /// stops where it next has the processor, and that is what it waits for.
 pub(crate) fn look(app: u32, tell: &mut dyn FnMut(&str)) {
-    let mut read = Read { stack: vec![0; WORDS], words: 0, at: 0, stopped: Duration::ZERO };
+    let mut read = Read::default();
     let (mut its, mut all, mut longest) = (Duration::ZERO, Duration::ZERO, Duration::ZERO);
     let mut threads = threads();
     threads.sort_by_key(|&id| id != app);
@@ -73,6 +77,32 @@ pub(crate) fn look(app: u32, tell: &mut dyn FnMut(&str)) {
     }
     let us = |time: Duration| time.as_micros();
     tell(&format!("stopped-us its {} all {} longest {}\n", us(its), us(all), us(longest)));
+}
+
+/// A thread seen and not told: its stack as it was, and whose — which places
+/// in it are code's is asked only as it is told ([`Seen::told`]), for most of
+/// what is seen early is nobody's stand.
+#[derive(Default)]
+pub(crate) struct Seen {
+    read: Read,
+    whose: Option<(u64, Whose)>,
+}
+
+impl Seen {
+    /// Sees thread `id`, `at` milliseconds in — it stopped as a look stops
+    /// it, and no other.
+    pub(crate) fn see(&mut self, id: u32, at: u64) {
+        self.whose = seen(id, &mut self.read).map(|whose| (at, whose));
+    }
+
+    /// What was seen, once: when, the thread's line, and how long it was
+    /// stopped for it.
+    pub(crate) fn told(&mut self) -> Option<String> {
+        let (at, whose) = self.whose.take()?;
+        let stopped = std::mem::take(&mut self.read.stopped);
+        let line = said(&whose, EARLY_DEEP, &self.read);
+        Some(format!("seen at {at} ms, stopped {} us\n{line}", stopped.as_micros()))
+    }
 }
 
 /// How many times this process waited for a page, what of it stands in
@@ -131,6 +161,19 @@ fn threads() -> Vec<u32> {
 
 /// One thread's line — none where it has ended since it was listed.
 fn line(id: u32, deep: usize, read: &mut Read) -> Option<String> {
+    seen(id, read).map(|whose| said(&whose, deep, read))
+}
+
+/// A thread read: its number, its name, and the processor time it has had,
+/// in milliseconds.
+struct Whose {
+    id: u32,
+    name: String,
+    cpu: u64,
+}
+
+/// Reads thread `id` — none where it has ended.
+fn seen(id: u32, read: &mut Read) -> Option<Whose> {
     let access = THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_LIMITED_INFORMATION;
     // SAFETY: a handle of this process's own thread, closed below.
     let thread = unsafe { OpenThread(access, false, id) }.ok()?;
@@ -145,12 +188,17 @@ fn line(id: u32, deep: usize, read: &mut Read) -> Option<String> {
     let (name, cpu) = (name_of(thread), had(kernel) + had(user));
     // SAFETY: opened above, used by nothing after.
     let _ = unsafe { CloseHandle(thread) };
+    Some(Whose { id, name, cpu })
+}
+
+/// The line of the thread `read`.
+fn said(Whose { id, name, cpu }: &Whose, deep: usize, read: &Read) -> String {
     let mut told = format!("{id} [{name}] cpu-ms {cpu} |");
     for place in read.places(deep) {
         let _ = write!(told, " {}", named(place));
     }
     told.push('\n');
-    Some(told)
+    told
 }
 
 fn name_of(thread: HANDLE) -> String {
@@ -210,6 +258,12 @@ struct Read {
     at: u64,
     /// How long the thread was stopped for it.
     stopped: Duration,
+}
+
+impl Default for Read {
+    fn default() -> Self {
+        Self { stack: vec![0; WORDS], words: 0, at: 0, stopped: Duration::ZERO }
+    }
 }
 
 impl Read {
