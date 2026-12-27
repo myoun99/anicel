@@ -702,6 +702,7 @@ void main() {
       through = 9;
       await goesUp(tester, screen, null);
       drawnBy(screen);
+      expect(screen.isShownByNow, isTrue, reason: 'the next is not up');
       await goesUp(tester, screen, null);
       expect(screen.isShownByNow, isFalse, reason: 'of the one before');
       drawnBy(screen, beneath: _placeAt(0, 0));

@@ -2468,9 +2468,14 @@ class _RenderFrameScreen extends RenderBox
   /// What this box's frames are drawn from moved ([_FrameScreen.repaint]):
   /// painted again — or, a step of the stroke in hand whose frame up is seen
   /// beneath the window, drawn again there at the end of this turn, in no
-  /// frame of the app's ([_drawnBeneath]).
+  /// frame of the app's ([_drawnBeneath]) — unless a paint drew it by then: a
+  /// playhead that moves is told of here and handed to this box in one build.
+  /// ↩️Till 2026-12-27 it was drawn once more all the same: 🔬main PC, by the
+  /// app's own record, each frame stepped to was drawn twice, a frame of the
+  /// app's after the other.
   void _drawAgain() {
     if (_laidBeneath != null && _onlyStepped) {
+      _drawAsked = true;
       _atTheTurnsEnd.ask();
     } else {
       markNeedsPaint();
@@ -2498,7 +2503,7 @@ class _RenderFrameScreen extends RenderBox
   Object? _paintedButForItsSteps;
 
   late final OnceAMicrotask _atTheTurnsEnd = OnceAMicrotask(() {
-    if (attached && !_drawnBeneath()) {
+    if (attached && _drawAsked && !_drawnBeneath()) {
       markNeedsPaint();
     }
   });
