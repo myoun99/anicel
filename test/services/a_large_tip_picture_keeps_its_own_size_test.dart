@@ -17,6 +17,7 @@ import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/services/brush_dab_tip_geometry.dart';
 import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/services/brush_tip_coverage.dart';
 import 'package:anicel/src/services/brush_tip_image_codec.dart';
@@ -199,6 +200,43 @@ void main() {
         }
       }
     }
+  });
+
+  test('only a picture kept at two sizes is smoothed past its step, and '
+      'evenly though the tip is pressed flat', () async {
+    ({double across, double down}) box(
+      BrushTipMask tip,
+      double size, {
+      BrushAntiAlias antiAlias = BrushAntiAlias.none,
+    }) {
+      final read = brushTipGeometry((
+        size: size,
+        hardness: 1,
+        roundness: 0.4,
+        angleDegrees: 0,
+        tipShape: BrushTipShape.round,
+        tipMask: tip,
+        edge: antiAlias.edge,
+        threshold: false,
+      ));
+      return (across: read.boxAcross, down: read.boxDown);
+    }
+
+    final step = brushTipEdgeWidth(BrushAntiAlias.high.edge, 250);
+    double both(double own, double left) => math.sqrt(own * own + left);
+    const none = (across: 0.0, down: 0.0);
+
+    final small = await imported(200, grain);
+    expect(box(small, 100), none, reason: 'four of its texels, as ever');
+    // Two texels a pixel, a quarter of the three squares taken by its own.
+    final large = await imported(1000, grain);
+    expect(box(large, 500).across, closeTo(2 * 1.5, 1e-9));
+    expect(box(large, 500).down, closeTo(2 * 1.5, 1e-9));
+    final stepped = box(large, 500, antiAlias: BrushAntiAlias.high);
+    expect(stepped.across, closeTo(2 * both(step, 2.25), 1e-9));
+    expect(stepped.down, closeTo(2 * both(step / 0.4, 2.25), 1e-9));
+    expect(box(large, 1000), none);
+    expect(box(large, 256), none, reason: 'off the one read down');
   });
 
   test('a dab larger than the picture lays it as a picture of one size is '
