@@ -143,6 +143,18 @@ void main() {
       expect(small, [whole.last]);
     });
 
+    testWidgets('and under its own size as it is read there', (tester) async {
+      final one = tip('one');
+      final past = await aheadOf(tester, [one], size: 40);
+      final under = await aheadOf(tester, [one], size: 12);
+      expect(past.length, 3, reason: 'at its own, between, and read down');
+      expect(past.sublist(1), under);
+      final boxed = await aheadOf(tester, [
+        one,
+      ], size: 40, antiAlias: BrushAntiAlias.high);
+      expect(boxed.length, 2, reason: 'under a box at both of the first');
+    });
+
     testWidgets("as the brush's step reads it", (tester) async {
       final one = tip('one');
       final plain = await aheadOf(tester, [one]);
@@ -150,9 +162,7 @@ void main() {
         one,
       ], antiAlias: BrushAntiAlias.high);
       expect(boxed.length, 2);
-      // Past the one read down, under a box at every step.
-      expect(boxed.first, same(plain.first));
-      expect(boxed.last, isNot(same(plain.last)));
+      expect(boxed.toSet().intersection(plain.toSet()), isEmpty);
     });
   });
 

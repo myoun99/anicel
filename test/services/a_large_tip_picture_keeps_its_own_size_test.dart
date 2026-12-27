@@ -201,6 +201,25 @@ void main() {
     }
   });
 
+  test('a dab larger than the picture lays it as a picture of one size is '
+      'laid', () async {
+    final tip = await imported(300, grain);
+    final alone = BrushTipMask(id: 'alone', size: 300, alpha: tip.alpha);
+    for (final antiAlias in [BrushAntiAlias.none, BrushAntiAlias.high]) {
+      final (rgba: off, width: _) = laid(tip, size: 900, antiAlias: antiAlias);
+      final (rgba: one, width: _) = laid(
+        alone,
+        size: 900,
+        antiAlias: antiAlias,
+      );
+      var most = 0;
+      for (var at = 3; at < one.length; at += 4) {
+        most = math.max(most, (off[at] - one[at]).abs());
+      }
+      expect(most, lessThanOrEqualTo(1), reason: '$antiAlias');
+    }
+  });
+
   test('a dab of 256 px and under lays what the picture at 256 lays', () async {
     final tip = await imported(1000, grain);
     final alone = BrushTipMask(
