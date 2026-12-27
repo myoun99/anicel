@@ -138,7 +138,7 @@ pub(crate) fn laid(points: Vec<Point>, on_glass: &[bool], view: (f64, f64), told
         ways.to_learn().into_iter().for_each(|(line, heard)| look(line, heard));
         by
     });
-    DRAWS.set(told != Told::Lifted && on_glass.last() == Some(&true));
+    DRAWS.set(on_glass.last() == Some(&true));
     if !DRAWS.get() && !ASKED.get() {
         goes(false);
     }
