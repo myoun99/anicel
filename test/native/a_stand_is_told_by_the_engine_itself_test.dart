@@ -24,7 +24,9 @@ void main() {
     AppStands.beat(more: false);
 
     expect(came, isTrue);
-    expect(told, startsWith('app at '));
+    // Seen half as far in first, where the watcher had its turn by then.
+    expect(told, startsWith('app '));
+    expect(told, matches(RegExp(r'^app at \d+ ms$', multiLine: true)));
     expect(told, contains(' free-mb '));
     expect(told, contains('stopped-us its '));
     expect(told, matches(RegExp(r'\[[^\]]*\] cpu-ms \d+ \| \S+\+[0-9a-f]+')));

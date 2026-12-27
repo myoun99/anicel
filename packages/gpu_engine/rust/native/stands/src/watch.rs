@@ -23,6 +23,10 @@ const LOOKS: [Duration; 4] =
 /// 🔬Card a-frames-build-takes-a-fifth-of-a-second-under-the-hand: of the 23
 /// builds that stood the user's app one evening (2026-12-26), three were
 /// seen while they went on.
+///
+/// What it costs (main PC 2026-12-27, release): 3 ns a thread each [`EVERY`],
+/// and a turn past this stops its thread once, for 0.06 ms (the middle of
+/// 2000; one in a hundred 0.2, the longest 1.5).
 const EARLY: Duration = Duration::from_millis(100);
 
 /// How often the threads are asked about.
