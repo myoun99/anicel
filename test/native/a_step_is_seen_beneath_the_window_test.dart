@@ -137,6 +137,25 @@ class _Stroke {
 void main() {
   opensTheEnginesScreens();
 
+  /// The app at rest, whatever it waits for between two frames gone by: a
+  /// canvas come to rest among it, which leaves the app alone before each
+  /// frame it asks for.
+  Future<void> atRest(WidgetTester tester) async {
+    for (var frame = 0; frame < 16; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  /// Frames of the app's that come of themselves, as many as take the hole
+  /// of a screen that left the window off the glass.
+  Future<void> theHoleIsGone(WidgetTester tester) async {
+    for (var frame = 0; frame < 4; frame += 1) {
+      tester.binding.scheduleFrame();
+      await tester.pump();
+    }
+  }
+
   final seen = <_Seen>[];
   var opened = 0;
 
@@ -718,6 +737,7 @@ void main() {
       await goesUp(tester, gone, _placeAt(0, 0));
       unawaited(gone.free());
       await tester.pumpAndSettle();
+      await theHoleIsGone(tester);
       final held = ScreenTexture.liveBytes;
       final more = madeFor(1, first: 20);
       late.complete(more);
@@ -768,10 +788,12 @@ void main() {
 
       await screen.free();
       expect(BeneathTheWindow.takes(other, null), isFalse);
-      for (var frame = 0; frame < 4; frame += 1) {
-        tester.binding.scheduleFrame();
-        await tester.pump();
-      }
+      expect(
+        tester.binding.hasScheduledFrame,
+        isFalse,
+        reason: 'nobody waits for the place: no frame is asked for',
+      );
+      await theHoleIsGone(tester);
       expect(BeneathTheWindow.takes(other, null), isTrue);
       await other.free();
     });
@@ -804,10 +826,7 @@ void main() {
       expect(screen.drawAhead((_) {}, drawnFor: 'there'), isTrue);
       expect(screen.putUpAhead(), isTrue);
       expect(screen.shownBeneath, isNull);
-      for (var frame = 0; frame < 4; frame += 1) {
-        tester.binding.scheduleFrame();
-        await tester.pump();
-      }
+      await theHoleIsGone(tester);
       expect(BeneathTheWindow.takes(other, null), isTrue);
       await screen.free();
       await other.free();
@@ -1027,7 +1046,7 @@ void main() {
       await theFrameIsShown(tester);
       if (lookedThrough) {
         // At rest it is looked through, once — and goes there.
-        await tester.pumpAndSettle();
+        await atRest(tester);
         seen.clear();
       }
       return (
@@ -1167,7 +1186,7 @@ void main() {
             .read();
         expect(seen, isEmpty);
 
-        await tester.pumpAndSettle();
+        await atRest(tester);
         expect(seen.single.pixels, shown);
         expect(texturesLaid(tester), 0, reason: 'a hole over it');
         expect(together.seenBeneath, isTrue);
@@ -1177,8 +1196,8 @@ void main() {
       });
 
       // The frame a view moved in, its picture up in it, and those of the
-      // rest.
-      for (final (hertz, frames) in const [(60, 4), (144, 7)]) {
+      // rest: each of three the first past 20 ms from the one before.
+      for (final (hertz, frames) in const [(30, 4), (60, 7), (144, 10)]) {
         testWidgets('🚨no sooner than Flutter may show a hole of before, nor '
             'than a key held down steps on ($hertz Hz)', (tester) async {
           final every = Duration(microseconds: 1000000 ~/ hertz);
@@ -1195,18 +1214,53 @@ void main() {
         });
       }
 
+      testWidgets('🚨not while its frame is on its way up: the app is asked '
+          'for none till it is', (tester) async {
+        final (gates: _, :hold) = aGpu();
+        final (clock: _, :together, stroke: _, float: _, :seenThrough) =
+            await aCanvas(tester, home: CanvasViewport());
+        hold();
+        await seenThrough(CanvasViewport(zoom: 2));
+        await tester.pump();
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        expect(seen, isEmpty);
+
+        hold(on: false);
+        await atRest(tester);
+        expect(seen, hasLength(1));
+        expect(together.seenBeneath, isTrue);
+      });
+
+      testWidgets('🚨not while it is moved in the window, no paint of its own '
+          'asked — and once it stands, where it stands', (tester) async {
+        final (clock: _, :together, stroke: _, float: _, :seenThrough) =
+            await aCanvas(tester, home: CanvasViewport());
+        expect(together.seenBeneath, isTrue, reason: '⛔premise');
+        const every = Duration(microseconds: 1000000 ~/ 60);
+        final view = CanvasViewport();
+        for (var step = 1; step <= 12; step += 1) {
+          await seenThrough(view, at: Offset(step * 1.0, 0));
+          await tester.pump(every);
+          await tester.pump(every);
+          expect(seen, isEmpty, reason: 'it moved on, after step $step');
+        }
+        await atRest(tester);
+        expect(seen, hasLength(1));
+        expect(together.seenBeneath, isTrue);
+      });
+
       testWidgets('🚨not while the playhead is carried along, however long it '
           'stands — and once it is let go of', (tester) async {
         final (clock: _, :together, stroke: _, float: _, :seenThrough) =
             await aCanvas(tester, home: CanvasViewport());
         final view = CanvasViewport(zoom: 2);
         await seenThrough(view, carried: true);
-        await tester.pumpAndSettle(const Duration(seconds: 1));
+        await atRest(tester);
         expect(seen, isEmpty);
         expect(together.seenBeneath, isFalse);
 
         await seenThrough(view);
-        await tester.pumpAndSettle();
+        await atRest(tester);
         expect(seen, hasLength(1));
         expect(together.seenBeneath, isTrue);
       });
@@ -1230,7 +1284,7 @@ void main() {
         expect(together.seenBeneath, isFalse);
 
         unawaited(other.free());
-        await tester.pumpAndSettle();
+        await atRest(tester);
         expect(seen, hasLength(2));
         expect(together.seenBeneath, isTrue);
       });
@@ -1259,7 +1313,7 @@ void main() {
       final (clock: _, :together, :stroke, float: _, seenThrough: _) =
           await aCanvas(tester, home: CanvasViewport());
       stroke.to(2);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       expect(together.seenBeneath, isTrue, reason: '⛔premise');
       expect(together.aStepWaitsFor, isNull);
 
@@ -1284,15 +1338,15 @@ void main() {
 
       // The same steps, each once the one before was through.
       stroke.overlay.reset();
-      await tester.pumpAndSettle();
+      await atRest(tester);
       final (clock: _, together: _, stroke: again, float: _, seenThrough: _) =
           await aCanvas(tester, home: CanvasViewport());
       again.to(2);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       seen.clear();
       for (final at in const [3.0, 4.0]) {
         again.to(at);
-        await tester.pumpAndSettle();
+        await atRest(tester);
       }
       expect(atOnce, [for (final one in seen) one.pixels]);
       expect(atOnce.first, isNot(atOnce.last), reason: 'LIVENESS');
@@ -1339,7 +1393,7 @@ void main() {
         final (clock: _, together: _, :stroke, :float, seenThrough: _) =
             await aCanvas(tester, home: CanvasViewport());
         stroke.to(2);
-        await tester.pumpAndSettle();
+        await atRest(tester);
         stroke.to(3);
         await tester.idle();
         expect(seen, hasLength(2), reason: '⛔premise: a step, in no frame');
@@ -1370,9 +1424,9 @@ void main() {
       final (clock: _, together: _, :stroke, float: _, :seenThrough) =
           await aCanvas(tester, home: CanvasViewport(), lifted: lifted);
       stroke.to(2);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       await seenThrough(CanvasViewport(), lifts: true);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       expect(texturesLaid(tester), 0, reason: '⛔premise');
       final steps = seen.length;
 
@@ -1391,7 +1445,7 @@ void main() {
       stroke.to(2);
       await tester.pump();
       stroke.overlay.reset();
-      await tester.pumpAndSettle();
+      await atRest(tester);
       final steps = seen.length;
 
       // As a pen comes down: the overlay cleared for it, though it is clear.
@@ -1423,7 +1477,7 @@ void main() {
         final (clock: _, :together, :stroke, float: _, :seenThrough) =
             await aCanvas(tester, home: CanvasViewport());
         stroke.to(2);
-        await tester.pumpAndSettle();
+        await atRest(tester);
         final (before, hole) = (seen.last, holeLaid(tester));
         expect(together.seenBeneath, isTrue, reason: '⛔premise');
 
@@ -1442,10 +1496,10 @@ void main() {
         expect(seen, hasLength(1));
 
         hold(on: false);
-        await tester.pumpAndSettle();
+        await atRest(tester);
         for (final to in const [3.0, 4.0]) {
           stroke.to(to);
-          await tester.pumpAndSettle();
+          await atRest(tester);
         }
         expect(texturesLaid(tester), 0);
         expect(
@@ -1468,7 +1522,7 @@ void main() {
       final (:clock, :together, :stroke, float: _, :seenThrough) =
           await aCanvas(tester, home: home);
       stroke.to(2);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       final (steps, hole) = (seen.length, holeLaid(tester));
       hold();
 
@@ -1488,7 +1542,7 @@ void main() {
       expect(texturesLaid(tester), 1);
       expect(clock.standing(zoomed), zoomed);
       hold(on: false);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       expect(together.seenBeneath, isTrue, reason: 'the step after the zoom');
     });
 
@@ -1520,13 +1574,13 @@ void main() {
       }
 
       stroke.to(2);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       expect(firstRow().toSet(), {gpuColourOf(_floor.toARGB32())});
       expect(texturesLaid(tester), 0, reason: '⛔premise');
 
       const absent = (color: _floor, none: true);
       await seenThrough(home, floor: absent);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       expect(texturesLaid(tester), 0);
       final row = firstRow();
       expect(row.length, greaterThan(absentPlaneCell * 2), reason: 'LIVENESS');
@@ -1568,7 +1622,7 @@ void main() {
             await aCanvas(tester, home: CanvasViewport(), floor: floor);
         for (final at in const [2.0, 3.0]) {
           stroke.to(at);
-          await tester.pumpAndSettle();
+          await atRest(tester);
         }
         expect(seen, isEmpty);
         expect(texturesLaid(tester), 1);
@@ -1615,7 +1669,7 @@ void main() {
 
       throwIt(on: true);
       await seenAnew(tester);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       expect(seen, hasLength(1), reason: 'at rest');
       stroke.to(4);
       await tester.pump();
@@ -1640,7 +1694,7 @@ void main() {
       final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
           await aCanvas(tester, home: CanvasViewport());
       stroke.to(2);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       expect(texturesLaid(tester), 0, reason: '⛔premise');
       throwIt(on: false);
       await tester.idle();
@@ -1650,7 +1704,7 @@ void main() {
       await tester.idle();
       expect(seen, hasLength(1));
       expect(tester.binding.hasScheduledFrame, isTrue);
-      await tester.pumpAndSettle();
+      await atRest(tester);
       expect(texturesLaid(tester), 1);
     });
 
@@ -1719,7 +1773,7 @@ void main() {
         expect(seen, isEmpty);
 
         look.complete(true);
-        await tester.pumpAndSettle();
+        await atRest(tester);
         expect(holes(tester), isEmpty);
         expect(BeneathTheWindow.inAWord, 'seen');
         expect(seen, hasLength(1));
@@ -1729,7 +1783,7 @@ void main() {
         await tester.pump();
         expect(seen, hasLength(2));
         expect(together.seenBeneath, isTrue);
-        await tester.pumpAndSettle();
+        await atRest(tester);
         expect(looked, 1, reason: 'found, it is asked no more');
         expect(tester.binding.hasScheduledFrame, isFalse);
       });
@@ -1759,7 +1813,7 @@ void main() {
         }
         expect(looked, 0, reason: 'gone before it was looked at');
         // Looked through at rest again.
-        await tester.pumpAndSettle();
+        await atRest(tester);
         expect(BeneathTheWindow.inAWord, 'seen');
       });
 
@@ -1776,7 +1830,7 @@ void main() {
         expect(markedAt, isEmpty, reason: '⛔premise: the look has begun');
 
         stroke.to(2);
-        await tester.pumpAndSettle();
+        await atRest(tester);
 
         expect(markedAt, hasLength(1));
         expect(BeneathTheWindow.inAWord, 'seen');
@@ -1811,7 +1865,7 @@ void main() {
         expect(tester.binding.hasScheduledFrame, isFalse);
         for (var rest = 1; rest <= 30; rest += 1) {
           stroke.to(rest.toDouble());
-          await tester.pumpAndSettle();
+          await atRest(tester);
           expect(texturesLaid(tester), 1);
           expect(holes(tester), isEmpty);
         }
@@ -1885,7 +1939,7 @@ void main() {
               reason: 'LIVENESS: it was looked through',
             );
             expect(found, !gone);
-            await tester.pumpAndSettle();
+            await atRest(tester);
 
             stroke.to(2);
             await tester.pump();

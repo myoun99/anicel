@@ -161,6 +161,13 @@ abstract final class BeneathTheWindow {
   /// past the last of those Flutter draws over all of it. ↩️Till 2026-12-23
   /// it was taken away three frames later, and a hole shown after that was
   /// one over nothing.
+  ///
+  /// 🚨THOSE FRAMES ARE ASKED FOR BY WHO WAITS FOR THE PLACE ([onceFree]),
+  /// not by who left it: the same screen's next goes there whenever it comes.
+  /// ↩️Till 2026-12-27 each leave asked for four in a row — at every frame
+  /// stepped to, every notch of a zoom —, and a pen that came down behind
+  /// them was seen once the GPU was through with them all (card a-stroke-a-
+  /// tenth-of-a-second-behind-the-frame-key-shows-late).
   static void left(Object screen) {
     if (!identical(_by, screen) || _leaving != null) {
       return;
@@ -172,12 +179,20 @@ abstract final class BeneathTheWindow {
       final told = _onceFree;
       _onceFree = null;
       told?.call();
-    });
+    }, asks: () => _onceFree != null);
   }
 
   /// Calls [then] as no screen's frames are seen there next ([left]) — of
   /// those who asked before that, the last.
-  static void onceFree(void Function() then) => _onceFree = then;
+  static void onceFree(void Function() then) {
+    _onceFree = then;
+    if (_leaving != null) {
+      SchedulerBinding.instance.ensureVisualUpdate();
+    }
+  }
+
+  /// How many of the app's frames past one Flutter has shown it.
+  static const int framesTillShown = ScreenTurns.framesTillSubmitted + 1;
 
   /// Calls [then] once Flutter has shown the frame being built, or the next,
   /// and those it was handed before — as long as [still] says so.
@@ -186,22 +201,31 @@ abstract final class BeneathTheWindow {
   /// asks the app for none, nor does a canvas at rest, and counted alone they
   /// came only where something else did — a brush's cursor. 🔬2026-12-23, a
   /// stroke that went on with nothing else asking: not looked at in 60 s.
+  ///
+  /// Where [asks] says no, they are the ones that come of themselves.
   static void onceShown(
     bool Function() still,
-    void Function() then, [
-    int frames = ScreenTurns.framesTillSubmitted + 1,
-  ]) => SchedulerBinding.instance
-    ..addPostFrameCallback((_) {
-      if (!still()) {
-        return;
-      }
-      if (frames > 0) {
-        onceShown(still, then, frames - 1);
-        return;
-      }
-      then();
-    })
-    ..ensureVisualUpdate();
+    void Function() then, {
+    int frames = framesTillShown,
+    bool Function() asks = _always,
+  }) {
+    final binding = SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!still()) {
+          return;
+        }
+        if (frames > 0) {
+          onceShown(still, then, frames: frames - 1, asks: asks);
+          return;
+        }
+        then();
+      });
+    if (asks()) {
+      binding.ensureVisualUpdate();
+    }
+  }
+
+  static bool _always() => true;
 
   /// Whether the window is to be looked through, for frames of [engine]'s to
   /// go there.

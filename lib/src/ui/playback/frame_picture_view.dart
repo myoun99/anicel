@@ -2622,18 +2622,26 @@ class _RenderFrameScreen extends RenderBox
   /// the one waited for is the last.
   int _rests = 0;
 
-  /// The least a canvas stands still before it is taken for at rest. My
-  /// choice (2026-12-27): past the next step of a key held down, 33 ms at
-  /// Windows' own pace — the frames counted beside it are 50 ms at 60 Hz,
-  /// and 21 at 144.
-  static const Duration _aRest = Duration(milliseconds: 40);
+  /// How long a canvas coming to rest leaves the app alone before each frame
+  /// it asks for ([_goesBeneathOnceItRests]).
+  ///
+  /// 🚨NOT ONE FRAME AFTER ANOTHER. A pen that comes down meanwhile is seen
+  /// once the app's frame that shows its line comes to the glass, behind
+  /// every one the GPU has still to draw. ↩️Till 2026-12-27 they were asked
+  /// for in a row: 🔬검증/서피스, filmed (card a-stroke-a-tenth-of-a-second-
+  /// behind-the-frame-key-shows-late), the first ink of a stroke 40 or 80 ms
+  /// behind the key came past 140 ms in 8 of 12, in 1 of 12 without this
+  /// rest. That the frames were what held it is a model's word, not seen.
+  /// My choice (2026-12-27): every other frame of a 60 Hz screen's.
+  static const Duration _aBreath = Duration(milliseconds: 20);
+  Timer? _breath;
 
   /// Has the canvas's own picture drawn once more where it stands, to be
-  /// seen beneath the window, once it has stood still for [_aRest] and as
-  /// long as Flutter may still show a frame from before it did
-  /// ([BeneathTheWindow.onceShown]): nothing painted here, and the box where
-  /// it was in the window. Not while the playhead is carried along
-  /// ([CanvasStand]).
+  /// seen beneath the window, once it has stood still for as long as
+  /// Flutter may still show a frame from before it did
+  /// ([BeneathTheWindow.framesTillShown], [_aBreath] before each): nothing
+  /// painted here, and the box where it was in the window. Not while the
+  /// playhead is carried along ([CanvasStand]).
   ///
   /// 🚨BEFORE THE PEN IS DOWN. The first picture seen there waits for a
   /// frame of the app's that lays a hole over it, and for that frame to come
@@ -2652,6 +2660,7 @@ class _RenderFrameScreen extends RenderBox
   void _goesBeneathOnceItRests() {
     _rests += 1;
     _restsFor = null;
+    _breath?.cancel();
     final texture = _shownThrough.texture;
     if (!attached ||
         texture == null ||
@@ -2659,9 +2668,13 @@ class _RenderFrameScreen extends RenderBox
         _stood!.carried ||
         !texture.mayGoBeneath ||
         // Painted again as it goes up.
-        texture.comesUp ||
-        texture.shownBeneath != null &&
-            texture.shownFor == _drawnFor(_cornerOn(texture))) {
+        texture.comesUp) {
+      return;
+    }
+    final corner = _cornerOn(texture);
+    final place = _inTheWindow(corner);
+    if (texture.shownBeneath == place &&
+        texture.shownFor == _drawnFor(corner)) {
       return;
     }
     if (!texture.goesBeneath) {
@@ -2670,23 +2683,26 @@ class _RenderFrameScreen extends RenderBox
     }
     final rest = _rests;
     bool rests() => attached && _rests == rest;
-    final place = _inTheWindow(_cornerOn(texture));
-    final till =
-        SchedulerBinding.instance.currentSystemFrameTimeStamp + _aRest;
-    void rested() {
+    void rested([int frames = 0]) {
       final corner = _cornerOn(texture);
       if (_inTheWindow(corner) != place) {
         _goesBeneathOnceItRests();
-      } else if (SchedulerBinding.instance.currentSystemFrameTimeStamp <
-          till) {
-        BeneathTheWindow.onceShown(rests, rested, 0);
+      } else if (frames < BeneathTheWindow.framesTillShown) {
+        _breath = Timer(
+          _aBreath,
+          () => BeneathTheWindow.onceShown(
+            rests,
+            () => rested(frames + 1),
+            frames: 0,
+          ),
+        );
       } else {
         _restsFor = _drawnFor(corner);
         markNeedsPaint();
       }
     }
 
-    BeneathTheWindow.onceShown(rests, rested);
+    rested();
   }
 
   /// Whether a frame drawn now is the one up drawn again where it is seen:
@@ -2914,6 +2930,7 @@ class _RenderFrameScreen extends RenderBox
     _laidBeneath = null;
     _tellTheStrokes();
     appEngineGetsReady.removeListener(markNeedsPaint);
+    _breath?.cancel();
     _overlays?.letGoOf(this);
     _stood?.canvas.letGoOf(this);
     _seen.leaveWhatIsUp();
