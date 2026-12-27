@@ -154,6 +154,24 @@ void main() {
     );
   });
 
+  test('the wash asked of a cut is on its own block — of every one the window '
+      'keeps, and of none past it', () {
+    final painter = row(
+      cell: 8,
+      devicePixelRatio: 1,
+      bucket: ValueNotifier(20),
+    );
+    final kept = painter.blocks();
+    expect(kept, hasLength(greaterThan(2)), reason: '⛔전제');
+
+    expect(
+      [for (final block in kept) painter.washOf(block.cutId)!.rect],
+      [for (final block in kept) block.rect],
+    );
+    expect(painter.washOf(entries.first.cutId), isNull);
+    expect(painter.washOf(entries.last.cutId), isNull);
+  });
+
   test('🚨two of the row are compared by the cuts the window keeps: one of '
       'those changed paints it again, one past them reads as it did — until '
       'the window reaches it', () {
