@@ -53,19 +53,21 @@ void main() {
 
   test('the edit chrome model grips only the block inside the window', () {
     final layer = layerWith(timeline);
-    final model = timelineRowEditChromeModel(
+    final model = TimelineRowChromeResolver(
       gripBlocks: timelineLayerGripBlocks(layer),
       gripIdScope: 'layer-a',
       layer: layer,
-      geometry: testFrameGeometry(
+      baseLayer: null,
+      crossAxisExtent: 52,
+      axis: Axis.horizontal,
+      includeRunEdges: false,
+    ).modelOf(
+      testFrameGeometry(
         frameCellExtent: 48,
         frameStartIndex: windowStart,
         frameEndIndexExclusive: windowEnd,
       ).value,
       drawn: (startIndex: windowStart, endIndexExclusive: windowEnd),
-      crossAxisExtent: 52,
-      axis: Axis.horizontal,
-      includeRunEdges: false,
     );
     final gripStarts = model.targets
         .whereType<TimelineRowGripTarget>()

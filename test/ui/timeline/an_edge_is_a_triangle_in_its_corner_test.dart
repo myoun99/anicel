@@ -27,8 +27,7 @@ import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
     show
         TimelineRowChromeResolver,
         TimelineRowEditChromePainter,
-        TimelineRowGripTarget,
-        timelineRowEditChromeModel;
+        TimelineRowGripTarget;
 
 import '../../helpers/grid_shapes_drawn.dart';
 
@@ -464,7 +463,7 @@ void main() {
   test('the dense rows answer a press in the box and ONLY in the box — the '
       'rest of the edge cell stays the cell\'s (유저 답 (가))', () {
     const cell = 24.0;
-    final model = timelineRowEditChromeModel(
+    final model = TimelineRowChromeResolver(
       gripBlocks: const [
         (
           ordinal: 0,
@@ -475,13 +474,13 @@ void main() {
         ),
       ],
       gripIdScope: 'probe',
-      geometry: frames(cell),
-      drawn: frames(cell).rowDrawnFrames(null),
+      layer: null,
+      baseLayer: null,
       // As the cells row hands its chrome: the paper (I-44).
       crossAxisExtent: paper,
       axis: Axis.horizontal,
       includeRunEdges: false,
-    );
+    ).modelOf(frames(cell), drawn: frames(cell).rowDrawnFrames(null));
     String? hit(Offset point) {
       for (final target in model.targets) {
         if (target.rect.contains(point)) {
@@ -717,7 +716,7 @@ void main() {
   test('the dense rows hand every triangle its own block\'s corner AT THIS '
       'ZOOM — the box no longer says what the cell is', () {
     for (final cell in cells) {
-      final model = timelineRowEditChromeModel(
+      final model = TimelineRowChromeResolver(
         gripBlocks: const [
           (
             ordinal: 0,
@@ -728,12 +727,12 @@ void main() {
           ),
         ],
         gripIdScope: 'probe',
-        geometry: frames(cell),
-        drawn: frames(cell).rowDrawnFrames(null),
+        layer: null,
+        baseLayer: null,
         crossAxisExtent: paper,
         axis: Axis.horizontal,
         includeRunEdges: false,
-      );
+      ).modelOf(frames(cell), drawn: frames(cell).rowDrawnFrames(null));
       final corner = timelineBlockCornerRadiusAt(
         cellExtent: cell,
         crossExtent: paper,

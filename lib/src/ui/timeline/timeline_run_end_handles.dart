@@ -11,7 +11,6 @@ import '../dashed_path.dart';
 import 'axis_turn.dart' show extentAlong;
 import 'timeline_cell_style.dart'
     show timelineDrawingHeldColor, timelineTextOnColor;
-import 'timeline_frame_coordinate_policy.dart';
 import 'timeline_frame_geometry.dart';
 import 'timeline_frame_span_layout.dart';
 import '../text/laid_out_glyph.dart';
@@ -140,30 +139,35 @@ class TimelineRunPatternSpan {
   const TimelineRunPatternSpan({
     required this.runKey,
     required this.side,
-    required this.mainStart,
-    required this.mainExtent,
+    required this.frames,
+    required this.run,
   });
 
   /// The committed run's key ([TimelineRunEdgeCluster.runKey]).
   final String runKey;
   final TimelineRunEdgeSide side;
-  final double mainStart;
-  final double mainExtent;
+
+  /// The frames the pattern covers.
+  final ({int startIndex, int endIndexExclusive}) frames;
+
+  /// The DISPLAY run it repeats in, as its clusters' own.
+  final ({int startIndex, int endIndexExclusive}) run;
 
   @override
   bool operator ==(Object other) =>
       other is TimelineRunPatternSpan &&
       other.runKey == runKey &&
       other.side == side &&
-      other.mainStart == mainStart &&
-      other.mainExtent == mainExtent;
+      other.frames == frames &&
+      other.run == run;
 
   @override
-  int get hashCode => Object.hash(runKey, side, mainStart, mainExtent);
+  int get hashCode => Object.hash(runKey, side, frames, run);
 }
 
-/// The run-edge chrome one row shows: a cluster per glued run edge plus any
-/// pattern spans.
+/// The run-edge chrome of one row: a cluster per glued run edge plus any
+/// pattern spans — in FRAMES, the whole row's. What a window shows of them,
+/// and at what zoom, is asked of it ([timelineRunReaches]).
 class TimelineRunEdgeChrome {
   const TimelineRunEdgeChrome({required this.clusters, required this.patterns});
 
@@ -176,16 +180,25 @@ class TimelineRunEdgeChrome {
   final List<TimelineRunPatternSpan> patterns;
 }
 
+/// Whether [run], or a button beside either of its edges, reaches [drawn].
+bool timelineRunReaches(
+  ({int startIndex, int endIndexExclusive}) run,
+  ({int startIndex, int endIndexExclusive}) drawn,
+) =>
+    run.endIndexExclusive >= drawn.startIndex &&
+    run.startIndex <= drawn.endIndexExclusive;
+
 /// Resolves the run-edge clusters hugging each glued run (UI-R11 #13).
 ///
 /// Ghost runs themselves get no clusters (their timing is derived).
+///
+/// 🚨THE WHOLE ROW'S, AND NOTHING OF THE ZOOM OR THE WINDOW, so whoever
+/// keeps the row keeps the answer ([TimelineRowChromeResolver]). ↩️It was
+/// handed the geometry and the frames drawn, and read the runs off the
+/// blocks at every ask (card eight-px-scroll-sits-on-the-line, 12-27).
 TimelineRunEdgeChrome timelineRunEdgeChrome({
   required Layer layer,
   Layer? baseLayer,
-  required int frameStartIndex,
-  required ({int startIndex, int endIndexExclusive}) drawn,
-  required double leadingFrameSpacerWidth,
-  required double frameCellExtent,
 }) {
   final identity = baseLayer ?? layer;
   final clusters = <TimelineRunEdgeCluster>[];
@@ -194,8 +207,7 @@ TimelineRunEdgeChrome timelineRunEdgeChrome({
 
   // ONE pass each for the two things this loop used to ask per block. Both
   // helpers scan the whole timeline, and asking them inside the loop made
-  // resolving a row's chrome O(n²) — which is what a zoom step pays, since
-  // the geometry moved and the model has to come out again.
+  // resolving a row's chrome O(n²).
   final identityRuns = gluedRunsByBlockStart(identity);
   final displayRuns = identical(layer, identity)
       ? identityRuns
@@ -204,13 +216,6 @@ TimelineRunEdgeChrome timelineRunEdgeChrome({
   final displayStarts = identical(layer, identity)
       ? identityStarts
       : _startsByFrameId(layer);
-
-  double edgeX(int frameIndex) => frameVisibleX(
-    frameIndex: frameIndex,
-    frameStartIndex: frameStartIndex,
-    frameCellWidth: frameCellExtent,
-    leadingFrameSpacerWidth: leadingFrameSpacerWidth,
-  );
 
   // Where a committed block sits in the DISPLAY row: at the SAME occurrence
   // of its drawing — the k-th block showing a drawing in the committed row is
@@ -244,11 +249,13 @@ TimelineRunEdgeChrome timelineRunEdgeChrome({
       continue;
     }
     final run = displayRuns[displayAnchorStart];
-    if (run == null ||
-        run.endIndexExclusive < drawn.startIndex ||
-        run.startIndex > drawn.endIndexExclusive) {
+    if (run == null) {
       continue;
     }
+    final displayRun = (
+      startIndex: run.startIndex,
+      endIndexExclusive: run.endIndexExclusive,
+    );
 
     final endBehavior = runEdgeBehaviorIn(layer, run, TimelineRunEdgeSide.end);
     final startBehavior = runEdgeBehaviorIn(
@@ -267,25 +274,22 @@ TimelineRunEdgeChrome timelineRunEdgeChrome({
       if (bound == null) {
         continue;
       }
-      final (spanStart, spanEnd) = side == TimelineRunEdgeSide.end
-          ? (bound, run.endIndexExclusive)
-          : (run.startIndex, bound + layer.timeline[bound]!.length!);
-      final start = edgeX(spanStart);
       patterns.add(
         TimelineRunPatternSpan(
           runKey: runKey,
           side: side,
-          mainStart: start,
-          mainExtent: edgeX(spanEnd) - start,
+          frames: side == TimelineRunEdgeSide.end
+              ? (startIndex: bound, endIndexExclusive: run.endIndexExclusive)
+              : (
+                  startIndex: run.startIndex,
+                  endIndexExclusive: bound + layer.timeline[bound]!.length!,
+                ),
+          run: displayRun,
         ),
       );
     }
 
     // END cluster on the display run edge.
-    final displayRun = (
-      startIndex: run.startIndex,
-      endIndexExclusive: run.endIndexExclusive,
-    );
     clusters.add(
       TimelineRunEdgeCluster(
         side: TimelineRunEdgeSide.end,

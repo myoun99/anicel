@@ -282,8 +282,10 @@ List<TimelineChromeGripBlock> timelineLayerGripBlocks(
 String timelineRowGripId(TimelineBlockEdge edge, String scope, int ordinal) =>
     'block-edge-grip-${edge.name}-$scope-$ordinal';
 
-/// Resolves a dense row's edit chrome: the comma grips of every visible
-/// block plus (layer rows only) each glued run's [+]/property cluster.
+/// Holds a row's chrome inputs and resolves its edit chrome for whatever
+/// geometry is live and the frames it draws, remembering the last one: the
+/// comma grips of every visible block plus (layer rows only) each glued
+/// run's [+]/property cluster.
 ///
 /// R28 #4 tier 2: these used to be a `Positioned` + `MouseRegion` +
 /// `GestureDetector` + `Align` + `Padding` + `Container` PER GRIP and a
@@ -303,134 +305,16 @@ String timelineRowGripId(TimelineBlockEdge edge, String scope, int ordinal) =>
 /// were old garbage, the GC's work for the whole heap (card
 /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file, h36,
 /// Surface, 12-03).
-TimelineRowEditChromeModel timelineRowEditChromeModel({
-  required List<TimelineChromeGripBlock> gripBlocks,
-  required String gripIdScope,
-  Layer? layer,
-  Layer? baseLayer,
-  required TimelineFrameGeometry geometry,
-  required ({int startIndex, int endIndexExclusive}) drawn,
-  required double crossAxisExtent,
-  required Axis axis,
-  required bool includeRunEdges,
-  double? gripBand,
-}) {
-  final targets = <TimelineRowChromeTarget>[];
-  final patternSpans = <Rect>[];
-  final frameCellExtent = geometry.frameCellExtent;
-
-  Rect mainRect(double start, double extent) => rectAlong(
-    axis,
-    along: (from: start, to: start + extent),
-    across: (from: 0, to: crossAxisExtent),
-  );
-
-  for (final block in gripBlocks) {
-    if (!frameRangesOverlap(
-      block.startIndex,
-      block.endIndexExclusive,
-      drawn.startIndex,
-      drawn.endIndexExclusive,
-    )) {
-      continue;
-    }
-    for (final edge in TimelineBlockEdge.values) {
-      if (edge == TimelineBlockEdge.start && !block.startGrip) {
-        continue;
-      }
-      if (edge == TimelineBlockEdge.end && !block.endGrip) {
-        continue;
-      }
-      // Placed as a span laid out as a widget is, and resolved the same way.
-      final rect = timelineFrameSpanRect(
-        timelineBlockEdgeGripPlacement(
-          edge: edge,
-          block: (
-            startIndex: block.startIndex,
-            endIndexExclusive: block.endIndexExclusive,
-          ),
-          crossAxisExtent: crossAxisExtent,
-          band: gripBand,
-        ),
-        geometry,
-        crossAxisExtent: crossAxisExtent,
-        axis: axis,
-      );
-      targets.add(
-        TimelineRowGripTarget(
-          id: timelineRowGripId(edge, gripIdScope, block.ordinal),
-          rect: rect,
-          edge: edge,
-          blockStartIndex: block.startIndex,
-          blockOrdinal: block.ordinal,
-          paperCorner: blockEdgeGripCornerRadius(
-            rect,
-            axis: axis,
-            frameCellExtent: frameCellExtent,
-          ),
-        ),
-      );
-    }
-  }
-
-  if (includeRunEdges && layer != null) {
-    final chrome = timelineRunEdgeChrome(
-      layer: layer,
-      baseLayer: baseLayer,
-      frameStartIndex: geometry.frameStartIndex,
-      drawn: drawn,
-      leadingFrameSpacerWidth: geometry.leadingFrameSpacerWidth,
-      frameCellExtent: frameCellExtent,
-    );
-    for (final span in chrome.patterns) {
-      patternSpans.add(mainRect(span.mainStart, span.mainExtent));
-    }
-    for (final cluster in chrome.clusters) {
-      final rect = timelineRunClusterRect(
-        cluster: cluster,
-        geometry: geometry,
-        crossAxisExtent: crossAxisExtent,
-        axis: axis,
-      );
-      final (addRect, tagRect) = timelineRunClusterHalves(rect, axis);
-      final sideWord = cluster.side == TimelineRunEdgeSide.end
-          ? 'end'
-          : 'start';
-      targets.add(
-        TimelineRowRunAddTarget(
-          id: 'run-add-$sideWord-${layer.id}-${cluster.runKey}',
-          rect: addRect,
-          side: cluster.side,
-          blockStartIndex: cluster.blockStartIndex,
-        ),
-      );
-      targets.add(
-        TimelineRowRunTagTarget(
-          id: 'run-edge-tag-${layer.id}-${cluster.runKey}-$sideWord',
-          rect: tagRect,
-          side: cluster.side,
-          blockStartIndex: cluster.blockStartIndex,
-          mode: cluster.mode,
-          hasPattern: cluster.hasPattern,
-          letter: cluster.modeLetter,
-        ),
-      );
-    }
-  }
-
-  return TimelineRowEditChromeModel(
-    targets: targets,
-    patternSpans: patternSpans,
-  );
-}
-
-/// Holds a row's chrome inputs and hands out the model for whatever geometry
-/// is live and the frames it draws, remembering the last one.
 ///
-/// The split matters (R28 #4 tier 3 measurement): resolving the model walks
-/// the layer's blocks and glued runs, which is the expensive part and does
-/// NOT depend on the zoom; the rects are arithmetic. One instance per row
-/// survives zoom steps, so a step re-derives rects and nothing else.
+/// 🚨WHAT IS WALKED OFF THE LAYER IS WALKED ONCE ([_runChrome]) (R28 #4 tier
+/// 3 measurement): the glued runs are the expensive part and do NOT depend
+/// on the zoom; the rects are arithmetic. One instance per row survives zoom
+/// steps, so a step re-derives rects and nothing else. ↩️The runs were read
+/// off the blocks again at every ask, this doc notwithstanding — and since
+/// the grips are baked with the row's paper every tile asks, every frame:
+/// 🔬a wheel over 24 rows of 480 frames built each frame in 20–79 ms, 302 of
+/// 526 samples in that walk (card eight-px-scroll-sits-on-the-line, the main
+/// PC, profile, 12-27).
 class TimelineRowChromeResolver {
   TimelineRowChromeResolver({
     required this.gripBlocks,
@@ -469,6 +353,15 @@ class TimelineRowChromeResolver {
   /// were the PANELS and a grip between two of them stood on the plate's
   /// straight edge.
   final double? gripBand;
+
+  /// The edges of the row's glued runs, whole and in frames.
+  late final TimelineRunEdgeChrome _runChrome = switch (layer) {
+    final layer? when includeRunEdges => timelineRunEdgeChrome(
+      layer: layer,
+      baseLayer: baseLayer,
+    ),
+    _ => TimelineRunEdgeChrome.none,
+  };
 
   TimelineFrameGeometry? _lastGeometry;
   ({int startIndex, int endIndexExclusive})? _lastDrawn;
@@ -514,25 +407,119 @@ class TimelineRowChromeResolver {
     return model;
   }
 
-  /// The model of [drawn]'s frames under [geometry], not kept — a tile's
-  /// span, asked as the tile is laid ahead of its window or checked
-  /// ([TimelineRowPaperGrips.gripsIn]): kept, each span asked would put
-  /// the window's model out.
+  /// The model of [drawn]'s frames under [geometry], not kept.
   TimelineRowEditChromeModel modelOf(
     TimelineFrameGeometry geometry, {
     required ({int startIndex, int endIndexExclusive}) drawn,
-  }) => timelineRowEditChromeModel(
-    gripBlocks: gripBlocks,
-    gripIdScope: gripIdScope,
-    layer: layer,
-    baseLayer: baseLayer,
-    geometry: geometry,
-    drawn: drawn,
-    crossAxisExtent: crossAxisExtent,
-    axis: axis,
-    includeRunEdges: includeRunEdges,
-    gripBand: gripBand,
+  }) => TimelineRowEditChromeModel(
+    targets: [
+      ...gripsOf(geometry, drawn: drawn),
+      for (final cluster in _runChrome.clusters)
+        if (timelineRunReaches(cluster.run, drawn))
+          ..._runTargets(cluster, geometry),
+    ],
+    patternSpans: [
+      for (final pattern in _runChrome.patterns)
+        if (timelineRunReaches(pattern.run, drawn))
+          rectAlong(
+            axis,
+            along: (
+              from: geometry.edgeAt(pattern.frames.startIndex),
+              to: geometry.edgeAt(pattern.frames.endIndexExclusive),
+            ),
+            across: (from: 0, to: crossAxisExtent),
+          ),
+    ],
   );
+
+  /// The comma grips of the blocks [drawn] reaches under [geometry], and
+  /// nothing of the row's runs — what a tile asks as it is laid ahead of its
+  /// window or checked ([TimelineRowPaperGrips.gripsIn]).
+  List<TimelineRowGripTarget> gripsOf(
+    TimelineFrameGeometry geometry, {
+    required ({int startIndex, int endIndexExclusive}) drawn,
+  }) => [
+    for (final block in gripBlocks)
+      if (frameRangesOverlap(
+        block.startIndex,
+        block.endIndexExclusive,
+        drawn.startIndex,
+        drawn.endIndexExclusive,
+      )) ...[
+        if (block.startGrip) _gripOf(block, TimelineBlockEdge.start, geometry),
+        if (block.endGrip) _gripOf(block, TimelineBlockEdge.end, geometry),
+      ],
+  ];
+
+  TimelineRowGripTarget _gripOf(
+    TimelineChromeGripBlock block,
+    TimelineBlockEdge edge,
+    TimelineFrameGeometry geometry,
+  ) {
+    // Placed as a span laid out as a widget is, and resolved the same way.
+    final rect = timelineFrameSpanRect(
+      timelineBlockEdgeGripPlacement(
+        edge: edge,
+        block: (
+          startIndex: block.startIndex,
+          endIndexExclusive: block.endIndexExclusive,
+        ),
+        crossAxisExtent: crossAxisExtent,
+        band: gripBand,
+      ),
+      geometry,
+      crossAxisExtent: crossAxisExtent,
+      axis: axis,
+    );
+    return TimelineRowGripTarget(
+      id: timelineRowGripId(edge, gripIdScope, block.ordinal),
+      rect: rect,
+      edge: edge,
+      blockStartIndex: block.startIndex,
+      blockOrdinal: block.ordinal,
+      paperCorner: blockEdgeGripCornerRadius(
+        rect,
+        axis: axis,
+        frameCellExtent: geometry.frameCellExtent,
+      ),
+    );
+  }
+
+  /// The two halves of [cluster]'s box under [geometry]: its [+] and its
+  /// property tag.
+  List<TimelineRowChromeTarget> _runTargets(
+    TimelineRunEdgeCluster cluster,
+    TimelineFrameGeometry geometry,
+  ) {
+    final (addRect, tagRect) = timelineRunClusterHalves(
+      timelineRunClusterRect(
+        cluster: cluster,
+        geometry: geometry,
+        crossAxisExtent: crossAxisExtent,
+        axis: axis,
+      ),
+      axis,
+    );
+    final row = layer!.id;
+    final side = cluster.side.name;
+    return [
+      TimelineRowRunAddTarget(
+        id: 'run-add-$side-$row-${cluster.runKey}',
+        rect: addRect,
+        side: cluster.side,
+        blockStartIndex: cluster.blockStartIndex,
+      ),
+      TimelineRowRunTagTarget(
+        id: 'run-edge-tag-$row-${cluster.runKey}-$side',
+        rect: tagRect,
+        side: cluster.side,
+        blockStartIndex: cluster.blockStartIndex,
+        mode: cluster.mode,
+        hasPattern: cluster.hasPattern,
+        letter: cluster.modeLetter,
+      ),
+    ];
+  }
 }
 
 /// Which of a row's grips the pointer rests on, and which it presses or
@@ -602,9 +589,8 @@ class TimelineRowPaperGrips {
   }) {
     final now = state.value;
     return [
-      for (final target in resolver.modelOf(frames, drawn: span).targets)
-        if (target is TimelineRowGripTarget &&
-            endAlong(axis, target.rect) > along.from &&
+      for (final target in resolver.gripsOf(frames, drawn: span))
+        if (endAlong(axis, target.rect) > along.from &&
             startAlong(axis, target.rect) < along.to)
           _gripOf(target, now, cellExtent: frames.frameCellExtent),
     ];
