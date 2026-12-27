@@ -179,6 +179,22 @@ void main() {
     expect(told, 1);
   });
 
+  test('a piece the app wrote in its own room is no original to read again, '
+      'though a look finds it there', () async {
+    final session = holding(const []);
+    addTearDown(session.dispose);
+    final room = Directory(session.mediaStagingStore.directoryPath)
+      ..createSync(recursive: true);
+    final piece = normalizedMediaPath('${room.path}/pages_2-3.png');
+    File(piece).writeAsBytesSync(List.filled(16, 5));
+    addTearDown(() => File(piece).deleteSync());
+    await session.mediaPool.importMediaFiles([piece], copyIntoProject: true);
+    await session.mediaPool.refreshMediaExistence();
+
+    expect(session.mediaPool.mediaAssets.single.path, piece, reason: '⛔premise');
+    expect(session.mediaPool.readsAgain(piece), isFalse);
+  });
+
   test('🎯the pool changed while a sweep waits: what it finds is not said, '
       'and the next one\'s is', () async {
     final here = planted('here.png');

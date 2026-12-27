@@ -1177,7 +1177,16 @@ class MediaPool {
   /// ↩️Each asked the disk itself as it was built, on the thread that
   /// draws: 21 s, each time, on a file of a machine that is off — 🔬Windows
   /// has forgotten within 30 s that it does not answer (2026-12-27).
-  bool readsAgain(String path) => _onDisk.contains(path);
+  bool readsAgain(String path) =>
+      _onDisk.contains(path) && !_isWrittenByTheApp(path);
+
+  /// Whether [path] names a file the app wrote in its own room — a piece cut
+  /// from a file ([TrimmedPieces]), a voice's take: there only till the
+  /// project holds its bytes, and no original to read again. A look between
+  /// its writing and its going found one (the real app, 2026-12-27).
+  bool _isWrittenByTheApp(String path) => path.startsWith(
+    '${normalizedMediaPath(_staging.directoryPath)}/',
+  );
 
   /// The pool's paths the last sweep found a file at.
   Set<String> _onDisk = const <String>{};
