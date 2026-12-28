@@ -5,10 +5,9 @@ import 'app_theme.dart';
 /// WHAT THE STRIPS' PILLS STAND ON — the one place that is asked ([worn]),
 /// and everything that turns on the answer.
 ///
-/// 🗣️F-750-Q2 (유저 2026-12-25): 「띠는 가로 만들고, 나는 옵션으로
-/// 둘수있나? 내가 직접 써보고 판단하게」 — a ground of the strips' own is how
-/// the app comes, and none is the user's to try
-/// (`AppAccentSettings.stripGround`).
+/// 🗣️None is how the app comes (유저 2026-12-28): 「툴바 띠 배경없음은
+/// 나쁘지않아서 그냥 기본값 없음으로」, and a ground of the strips' own is the
+/// switch's (`AppAccentSettings.stripGround`, F-750-Q2).
 ///
 /// With a ground the strips stand beside the canvas, which starts where they
 /// end. With none only the pills are there, lying ON the canvas, which runs

@@ -2608,9 +2608,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// it ([BrushBar.carried]).
   final ValueNotifier<double?> _barAlongStrip = ValueNotifier<double?>(null);
 
-  void _followBar() => _barAlongStrip.value = _brushBar.onStrip
-      ? _brushBar.place.along
-      : null;
+  void _followBar() => _barAlongStrip.value = _brushBar.alongStrip;
 
   /// What moves a pill from strip to strip beside the layout and the window
   /// ([_WorkspaceRail.arrangementIn]), and how far the top one's reach.

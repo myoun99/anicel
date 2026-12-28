@@ -31,7 +31,7 @@ void main() {
     expect(settings.toJson(), {
       'accent': 0xFF123456,
       'mode': 'dark',
-      'stripGround': true,
+      'stripGround': false,
     });
     expect(AppAccentSettings.fromJson(settings.toJson()), settings);
     const light = AppAccentSettings(
@@ -40,12 +40,12 @@ void main() {
     );
     expect(light.toJson()['mode'], 'light');
     expect(AppAccentSettings.fromJson(light.toJson()), light);
-    const pillsAlone = AppAccentSettings(stripGround: false);
-    expect(pillsAlone, isNot(const AppAccentSettings()));
-    expect(AppAccentSettings.fromJson(pillsAlone.toJson()), pillsAlone);
+    const grounded = AppAccentSettings(stripGround: true);
+    expect(grounded, isNot(const AppAccentSettings()));
+    expect(AppAccentSettings.fromJson(grounded.toJson()), grounded);
     expect(
-      pillsAlone.copyWith(mode: AppColorMode.light).stripGround,
-      isFalse,
+      grounded.copyWith(mode: AppColorMode.light).stripGround,
+      isTrue,
       reason: 'another choice made beside it leaves it',
     );
   });
@@ -55,7 +55,9 @@ void main() {
       'accent': 0xFF123456,
     });
     expect(restored.mode, AppColorMode.dark);
-    expect(restored.stripGround, isTrue, reason: 'F-750-Q2: how it comes');
+    // 🗣️유저 2026-12-28: 「툴바 띠 배경없음은 나쁘지않아서 그냥 기본값
+    // 없음으로」 — for the files 1.0.1 wrote, which say nothing of it, too.
+    expect(restored.stripGround, isFalse);
     expect(
       AppAccentSettings.fromJson(const <String, dynamic>{'mode': 'sepia'}).mode,
       AppColorMode.dark,

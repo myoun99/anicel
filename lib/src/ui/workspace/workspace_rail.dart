@@ -552,24 +552,13 @@ class _WorkspaceRail {
     final layout = _state._layout;
     final onRight = layout.tabsIn(EditorWorkspace.toolRightGroupId).isNotEmpty;
     final beside = _railGroups(right: onRight).length;
+    final barAlong = _state._barAlongStrip.value;
     return arrangeStrips(
       room: (
         down: room.height - StripGround.worn.start - StripPill.margin,
         top:
-            room.width -
-            StripPill.margin * 2 -
-            StripPill.runOf([
-              // The app's own two, the floor's, and what is laid on it.
-              2,
-              _state._tabs.floorTabIds().length,
-              _topGroups().length,
-            ]) -
-            (StripPill.gap + projectTabMinWidth + StripPill.pad * 2) -
-            // The brush's bars stand whole where they were put.
-            (_state._barAlongStrip.value == null
-                ? 0
-                : StripBrushGroup.fullWidth) -
-            (_cornerIsFree ? _cornerKept : 0),
+            _topRoomIn(room, barAlong) -
+            (_cornerIsFree(room, barAlong) ? _cornerWidth : 0),
       ),
       history: _state._railToolsOnly.value ? 0 : _historyButtons,
       tools: ToolsPanel.toolCount,
@@ -622,15 +611,34 @@ class _WorkspaceRail {
     );
   }
 
-  /// Whether nothing stands at the top strip's end where that strip lies on
-  /// the canvas: neither the brush's bar nor the battery.
-  bool get _cornerIsFree =>
+  /// What the top strip has over, in a window that gives the strips [room],
+  /// past what stands there whatever else does — with the brush's bar
+  /// [barAlong] it, null off it.
+  double _topRoomIn(Size room, double? barAlong) =>
+      room.width -
+      StripPill.margin * 2 -
+      StripPill.runOf([
+        // The app's own two, the floor's, and what is laid on it.
+        2,
+        _state._tabs.floorTabIds().length,
+        _topGroups().length,
+      ]) -
+      (StripPill.gap + projectTabMinWidth + StripPill.pad * 2) -
+      // The brush's bars stand whole where they were put.
+      (barAlong == null ? 0 : StripBrushGroup.fullWidth);
+
+  /// Whether the right strip's pills may have the top one's end, where that
+  /// strip lies on the canvas and the brush's bar is [barAlong] it: neither
+  /// the bar nor the battery stands there, and the top strip's own have the
+  /// room without it.
+  bool _cornerIsFree(Size room, double? barAlong) =>
       _state._stripsOnCanvas.top > 0 &&
-      _state._barAlongStrip.value != BrushBarPlace.stripEnd &&
-      !_state.widget.topStripBattery;
+      barAlong != BrushBarPlace.stripEnd &&
+      !_state.widget.topStripBattery &&
+      _topRoomIn(room, barAlong) >= _cornerWidth;
 
   /// What the right strip's pills take of the top one's end.
-  static double get _cornerKept => StripPill.gap + StripPill.thickness;
+  static double get _cornerWidth => StripPill.gap + StripPill.thickness;
 
   /// How far up past the other strip's the right one's pills start: from the
   /// window's own corner, where the top strip leaves it free.
@@ -642,15 +650,17 @@ class _WorkspaceRail {
   /// go as projects are opened, and the pills would move with them. They
   /// have the row up to the corner ([cornerKept]).
   double riseIn(Size room) =>
-      _cornerIsFree && _pillsRun(right: true, room: room) != null
+      cornerKept(room, _state._barAlongStrip.value) > 0
       ? _state._stripsOnCanvas.top
       : 0;
 
   /// The end the top strip leaves to the right one's pills, where they stand
-  /// in the corner ([riseIn]).
-  Widget cornerKept(BuildContext context) => SizedBox(
-    width: riseIn(StripRoom.of(context)) > 0 ? _cornerKept : 0,
-  );
+  /// in the corner ([riseIn]) — with the brush's bar [barAlong] it, where it
+  /// stands or where a hand is about to put it.
+  double cornerKept(Size room, double? barAlong) =>
+      _cornerIsFree(room, barAlong) && _pillsRun(right: true, room: room) != null
+      ? _cornerWidth
+      : 0;
 
   /// How far in from each end of the top strip its pills stand: to the last
   /// of the projects' tabs — and the brush's bar where it was put past them —
@@ -675,7 +685,7 @@ class _WorkspaceRail {
         room.width -
         StripPill.margin * 2 -
         head -
-        (riseIn(room) > 0 ? _cornerKept : 0) -
+        cornerKept(room, _state._barAlongStrip.value) -
         end;
     final projects = _state.widget.projects?.sessions.length ?? 1;
     final tabs = math.min(

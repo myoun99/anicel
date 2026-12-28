@@ -84,6 +84,7 @@ import '../shortcuts/editor_key_funnel.dart' show EditorKeyRoad;
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../shortcuts/panel_actions.dart';
 import '../shortcuts/shortcut_settings_dialog.dart';
+import '../layout/strip_room.dart';
 import '../layout/top_strip_bottom.dart'
     show projectTabMaxWidth, projectTabMinWidth;
 import '../theme/app_theme.dart';
@@ -780,6 +781,9 @@ class EditorTopStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ground = StripGround.worn;
+    final room = StripRoom.of(context);
+    double cornerWith(double? barAlong) =>
+        panelsMenu.cornerKept(room, barAlong);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         ground.margin,
@@ -817,11 +821,13 @@ class EditorTopStrip extends StatelessWidget {
               brushTool: brushTool,
               bar: panelsMenu.brushBar,
               battery: battery,
+              corner: cornerWith,
             ),
           ),
           ListenableBuilder(
             listenable: panelsMenu,
-            builder: (context, _) => panelsMenu.cornerKept(context),
+            builder: (context, _) =>
+                SizedBox(width: cornerWith(panelsMenu.brushBar.alongStrip)),
           ),
         ],
       ),
@@ -879,6 +885,7 @@ class _TabsAndBrushGroup extends StatefulWidget {
     required this.brushTool,
     required this.bar,
     required this.battery,
+    required this.corner,
   });
 
   /// The tabs, their row under the key it is handed — its width is where the
@@ -887,6 +894,10 @@ class _TabsAndBrushGroup extends StatefulWidget {
   final ValueNotifier<BrushToolState>? brushTool;
   final BrushBar bar;
   final ValueListenable<BatteryReading>? battery;
+
+  /// What the right strip's pills keep of the strip's end past this, with
+  /// the bar so far along it ([WorkspacePanelsMenuController.cornerKept]).
+  final double Function(double? barAlong) corner;
 
   @override
   State<_TabsAndBrushGroup> createState() => _TabsAndBrushGroupState();
@@ -927,16 +938,23 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
     _ => null,
   };
 
+  /// How much longer this is with the bar let go [along] the strip than it is
+  /// now: a bar put at the strip's end sends the right strip's pills down out
+  /// of the corner, and one taken from there lets them up into it.
+  double _gainedWith(double along) =>
+      widget.corner(widget.bar.alongStrip) - widget.corner(along);
+
   /// Where the strip's empty part starts, and how far a bar there may travel
-  /// in it — none, and the bar at the strip's end over the tabs, where it is
-  /// shorter than the bar.
+  /// in it, off the strip's end — none, and the bar at the end over the tabs,
+  /// where it is shorter than the bar.
   ({double from, double travel}) _blankIn(RenderBox strip) {
     final tabs = switch (_tabsRow.currentContext?.findRenderObject()) {
       final RenderBox row when row.hasSize => row.size.width,
       _ => 0.0,
     };
     final end =
-        strip.size.width -
+        strip.size.width +
+        _gainedWith(0) -
         (widget.battery == null
             ? 0
             : StripPill.gap + _BatteryGauge.widthIn(context)) -
@@ -969,6 +987,8 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
+    // A bar about to stand at the strip's end is shown there, past this.
+    clipBehavior: Clip.none,
     children: [
       SlicedListenableBuilder<(bool, double)>(
         listenable: widget.bar,
@@ -996,7 +1016,10 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
     }
     final blank = _blankIn(strip);
     return Positioned(
-      left: blank.from + blank.travel * carried.along,
+      left:
+          blank.from +
+          blank.travel * carried.along +
+          (_gainedWith(carried.along) - _gainedWith(0)),
       top: 0,
       bottom: 0,
       child: Center(
