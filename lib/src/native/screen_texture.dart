@@ -1097,10 +1097,15 @@ mixin _DrawsAhead {
 
   /// Draws a frame ahead for [drawnFor]: false where none is taken — none
   /// free, a frame being drawn ([ScreenTexture.present] draws one at a
-  /// time), or one held already.
+  /// time), or one held already. [whole] is told once the GPU is through
+  /// with it, or refused it — whether or not it is held by then; now, where
+  /// a frame is shown as soon as it is drawn.
+  ///
+  /// What [draw] throws comes out of here, nothing held.
   bool drawAhead(
     void Function(GpuSurface next) draw, {
     required Object drawnFor,
+    void Function()? whole,
   }) {
     final screen = _screen;
     if (screen._freed ||
@@ -1110,25 +1115,34 @@ mixin _DrawsAhead {
       return false;
     }
     final ahead = _ahead = _Ahead(drawnFor);
-    _drawAhead((next) {
-      draw(next);
-      next.settle();
-    });
+    try {
+      _drawAhead((next) {
+        ahead.on = next;
+        draw(next);
+        next.settle();
+      });
+    } on Object {
+      letGoOfAhead();
+      rethrow;
+    }
     final done = screen._done;
     if (done == null) {
       ahead.finished = true;
+      whole?.call();
       return true;
     }
     unawaited(
       done().then(
         (_) {
           ahead.finished = true;
+          whole?.call();
         },
         onError: (Object error, StackTrace stack) {
           _report(error, stack);
           if (identical(_ahead, ahead)) {
             letGoOfAhead();
           }
+          whole?.call();
         },
       ),
     );
@@ -1142,10 +1156,18 @@ mixin _DrawsAhead {
     _ => null,
   };
 
+  /// The target the frame drawn ahead is on, once the GPU has finished it —
+  /// null as [aheadFor] is.
+  GpuSurface? get aheadOn => switch (_ahead) {
+    _Ahead(:final on, finished: true) => on,
+    _ => null,
+  };
+
   /// The frame drawn ahead is up — the one [ScreenTexture.shownFor] tells
-  /// from here on — where the GPU has finished it: false, and nothing
-  /// changed, where it has not or none is held.
-  bool putUpAhead() {
+  /// from here on, [standingFor] what it stands for by now where that is not
+  /// all it was drawn for — where the GPU has finished it: false, and
+  /// nothing changed, where it has not or none is held.
+  bool putUpAhead({Object? standingFor}) {
     final (screen, ahead) = (_screen, _ahead);
     if (screen._freed || ahead == null || !ahead.finished) {
       return false;
@@ -1154,9 +1176,11 @@ mixin _DrawsAhead {
     final asked = ++screen._asked;
     screen._frames.stand((
       asked: asked,
-      drawnFor: ahead.drawnFor,
+      drawnFor: standingFor ?? ahead.drawnFor,
       beneath: null,
     ), asked);
+    // What the next frame takes from, and what a pan is served by.
+    screen._drawnOnLast = ahead.on;
     _showAhead();
     BeneathTheWindow.left(screen);
     screen._showsAFrame = true;
@@ -1195,6 +1219,9 @@ final class _Ahead {
   _Ahead(this.drawnFor);
 
   final Object drawnFor;
+
+  /// The target it is drawn on, from its draw on.
+  GpuSurface? on;
   bool finished = false;
 }
 

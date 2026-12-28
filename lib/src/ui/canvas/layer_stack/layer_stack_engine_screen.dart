@@ -352,6 +352,27 @@ final class EngineStackScreen {
     target.kept = stack.keptAs(held);
   }
 
+  /// Whether [target] shows [parts] already, laid so — nothing of it left
+  /// for [showStack] to move or draw: what a frame drawn ahead is put up by
+  /// (`ScreenTexture.putUpAhead`).
+  static bool isShownOn(
+    List<ScreenStackPart> parts,
+    GpuSurface target,
+    (int, int) size, {
+    required double devicePixelRatio,
+    required (int, int) corner,
+    required (int, int, int, int) holding,
+  }) {
+    final (columns, rows) = size;
+    final asked = _within(holding, (0, 0, columns, rows));
+    final (:moved, lent: _, :drawn, :held) = (_Stacked(
+      size,
+      devicePixelRatio,
+      corner,
+    )..lay(parts)).toShow(target.kept, null, asked);
+    return moved == null && drawn.isEmpty && _within(asked, held) == asked;
+  }
+
   /// The texels a target [kept] says it holds of a stack's frames
   /// ([GpuSurface.kept]), [left, top, right, bottom) — null where it says
   /// none: never shown on, or a frame given up on it.

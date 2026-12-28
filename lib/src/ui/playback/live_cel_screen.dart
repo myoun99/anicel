@@ -67,6 +67,11 @@ class LiveCelScreen extends StatefulWidget {
 }
 
 class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
+  @override
+  ({bool there, EngineStackScreen? screen}) _wouldShowAt(
+    DemandedPicture frame,
+  ) => (there: false, screen: null);
+
   /// The screens up now, for what they keep ([LiveCelScreen.keptBytes]).
   static final Set<_LiveCelScreenState> _up = {};
 

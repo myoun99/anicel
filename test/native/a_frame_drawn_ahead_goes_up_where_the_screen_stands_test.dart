@@ -150,6 +150,66 @@ void main() {
       expect(screen.drawAhead((_) {}, drawnFor: 'further'), isTrue);
     });
 
+    test('says when the GPU is through with it, or refused it', () async {
+      final (:screen, :gates) = aScreen();
+      var whole = 0;
+      GpuSurface? drawnOn;
+      screen.drawAhead(
+        (next) => drawnOn = next,
+        drawnFor: 'there',
+        whole: () => whole += 1,
+      );
+      await pumpEventQueue();
+      expect(whole, 0);
+      expect(screen.aheadOn, isNull);
+
+      gates.single.complete();
+      await pumpEventQueue();
+      expect(whole, 1);
+      expect(screen.aheadOn, same(drawnOn));
+
+      screen.letGoOfAhead();
+      expect(screen.aheadOn, isNull);
+      screen.drawAhead(
+        (_) {},
+        drawnFor: 'refused',
+        whole: () => whole += 1,
+      );
+      gates.last.completeError(GpuRefused('the GPU did not finish'));
+      await pumpEventQueue();
+      expect(whole, 2);
+      expect(reported, hasLength(1));
+    });
+
+    test('put up, it is what the screen was drawn on last, and stands for '
+        'what it is told', () async {
+      final (:screen, :gates) = aScreen();
+      GpuSurface? drawnOn;
+      screen.drawAhead((next) => drawnOn = next, drawnFor: 'there');
+      gates.single.complete();
+      await pumpEventQueue();
+      expect(screen.drawnOnLast, isNot(same(drawnOn)));
+
+      expect(screen.putUpAhead(standingFor: 'there, by now'), isTrue);
+
+      expect(screen.shownFor, 'there, by now');
+      expect(screen.drawnOnLast, same(drawnOn));
+    });
+
+    test('one whose drawing throws is held no more', () {
+      final (:screen, gates: _) = aScreen();
+
+      expect(
+        () => screen.drawAhead(
+          (_) => throw StateError('no picture'),
+          drawnFor: 'there',
+        ),
+        throwsStateError,
+      );
+
+      expect(screen.drawAhead((_) {}, drawnFor: 'further'), isTrue);
+    });
+
     test('one the GPU could not finish is reported and let go of', () async {
       final (:screen, :gates) = aScreen();
       screen.drawAhead((_) {}, drawnFor: 'there');

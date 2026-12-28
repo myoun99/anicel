@@ -8,9 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/onion_skin_settings.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
@@ -98,6 +100,7 @@ void main() {
     void Function(EditorSessionManager session)? dressed,
     List<int> visited = const [5, 0],
     CanvasTool inHand = CanvasTool.brush,
+    bool? cameraView,
   }) async {
     final session = EditorSessionManager(
       initialProject: createDefaultProject(),
@@ -117,7 +120,7 @@ void main() {
     }
     dressed?.call(session);
     final tool = ValueNotifier(BrushToolState.defaults.copyWith(tool: inHand));
-    final camera = ValueNotifier(dressed != null);
+    final camera = ValueNotifier(cameraView ?? dressed != null);
     final dim = ValueNotifier(0.5);
     addTearDown(tool.dispose);
     addTearDown(camera.dispose);
@@ -170,11 +173,14 @@ void main() {
       ).frame,
     );
     expect(
-      [
-        for (var frame = 0; frame < 24; frame += 1)
-          if (dressed == null || visited.contains(frame)) made(frame),
-      ],
-      everyElement(isTrue),
+      await settleAsync(
+        tester,
+        () => [
+          for (var frame = 0; frame < 24; frame += 1)
+            if (dressed == null || visited.contains(frame)) frame,
+        ].every(made),
+      ),
+      isTrue,
       reason: '⛔premise: the pictures, over every frame gone to',
     );
     return session;
@@ -193,12 +199,9 @@ void main() {
 
     holdTheGpu();
     session.frameScrub.scrubFrameIndex(5);
-    expect(session.currentFrameIndex, 5, reason: '⛔premise: it waits for no '
-        'picture to be made');
     for (var frame = 0; frame < 4; frame += 1) {
       await tester.pump(const Duration(milliseconds: 16));
       expect(cursors.cutFrame.value, 0);
-      expect(waitsForItsPicture(cursors), isTrue);
     }
 
     letItGo();
@@ -207,6 +210,137 @@ void main() {
     expect(cursors.cutFrame.value, 5);
     expect(waitsForItsPicture(cursors), isFalse);
     await drain(tester);
+  });
+
+  /// Card a-jumped-to-frame-reaches-the-canvas-90-ms-after-the-hand: held
+  /// again before the frame that lands is made, the GPU finishes nothing
+  /// that frame draws — what it shows was drawn ahead of it.
+  group('🚨a frame gone to is up in the one frame of the app\'s that goes '
+      'to it, drawn as the hand asked:', () {
+    /// The drawing on 5 unlike the one on 0.
+    void inkTheSecond(EditorSessionManager session) {
+      session.selectFrameIndex(5);
+      inkCel(
+        session,
+        session.brushFrameKeyForCut(
+          session.requireActiveCut,
+          session.activeLayerId!,
+          session.editingCanvas.activeBrushEditorSelection!.frameId,
+        ),
+        canvasSize: session.requireActiveCut.canvasSize,
+        at: CanvasPoint(x: 900, y: 500),
+        size: 300,
+      );
+    }
+
+    /// The names of who speaks, one to each drawing.
+    void twoSpeak(EditorSessionManager session) {
+      session.selectLayer(session.activeTrack.seLayers.first.id);
+      for (final (frame, name) in [(0, 'a'), (5, 'bbbb')]) {
+        session
+          ..selectFrameIndex(frame)
+          ..seEntries.createSeEntryAtCurrentFrame(
+            name: name,
+            seName: name,
+            lengthFrames: 5,
+          );
+      }
+    }
+
+    for (final (what, dressed) in <(
+      String,
+      void Function(EditorSessionManager),
+    )>[
+      ('the picture alone', (_) {}),
+      ('with who speaks there named over it', twoSpeak),
+      (
+        'with its ghosts over it',
+        (session) {
+          final onion = session.onionSkin
+            ..toggleLayerOnionSkin(session.activeLayerId!);
+          onion.settings.value = onion.settings.value.copyWith(
+            placement: OnionSkinPlacement.onTop,
+          );
+        },
+      ),
+    ]) {
+      testWidgets(what, (tester) async {
+        final session = await aCanvas(
+          tester,
+          dressed: (session) {
+            inkTheSecond(session);
+            dressed(session);
+          },
+          cameraView: false,
+        );
+        final cursors = session.playheadCursors;
+        session.frameScrub.scrubFrameIndex(5);
+        await theMoveLands(tester, session);
+        await theFrameIsShown(tester);
+        await tester.pump();
+        final five = (await shotOf(tester, area)).rgba;
+        session.frameScrub.scrubFrameIndex(0);
+        await theMoveLands(tester, session);
+        await theFrameIsShown(tester);
+        await tester.pump();
+        expect(
+          listEquals((await shotOf(tester, area)).rgba, five),
+          isFalse,
+          reason: '⛔premise: the two are told apart',
+        );
+
+        holdTheGpu();
+        session.frameScrub.scrubFrameIndex(5);
+        expect(session.currentFrameIndex, 0);
+        letItGo();
+        await tester.idle();
+        expect(session.currentFrameIndex, 5);
+        holdTheGpu();
+        await tester.pump(const Duration(milliseconds: 16));
+
+        expect(cursors.cutFrame.value, 5);
+        expect(waitsForItsPicture(cursors), isFalse);
+        expect(cursors.canvas.screen?.standUp, same(cursors.stand));
+        expect(
+          listEquals((await shotOf(tester, area)).rgba, five),
+          isTrue,
+          reason: 'what is up is the frame as it is shown at rest',
+        );
+        letItGo();
+        await drain(tester);
+      });
+    }
+
+    testWidgets('but not where the view moved since: it is drawn again, '
+        'through the view as it is', (tester) async {
+      final session = await aCanvas(tester);
+      final cursors = session.playheadCursors;
+      final view = CanvasViewport(zoom: 0.5, panX: 20, panY: 10);
+      session.canvasViewport.value = view;
+      await tester.pump();
+      await theFrameIsShown(tester);
+
+      holdTheGpu();
+      session.frameScrub.scrubFrameIndex(5);
+      session.canvasViewport.value = view.copyWith(zoom: 1);
+      letItGo();
+      await tester.idle();
+      expect(session.currentFrameIndex, 5, reason: '⛔premise');
+      holdTheGpu();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(waitsForItsPicture(cursors), isTrue);
+
+      letItGo();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(cursors.cutFrame.value, 5);
+      expect(waitsForItsPicture(cursors), isFalse);
+      final up = (await shotOf(tester, area)).rgba;
+      (cursors.canvas.screen! as RenderObject).markNeedsPaint();
+      await theFrameIsShown(tester);
+      await tester.pump();
+      expect(listEquals((await shotOf(tester, area)).rgba, up), isTrue);
+      await drain(tester);
+    });
   });
 
   testWidgets('what Flutter lays over the canvas waits with it: what lies on '
