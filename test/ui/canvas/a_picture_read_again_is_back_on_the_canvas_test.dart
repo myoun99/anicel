@@ -14,6 +14,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/brush_frame_store.dart'
     show CelUnreadableNow;
+import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -25,8 +26,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/cels_parked_cold.dart';
+import '../../helpers/files_written_under.dart';
 import '../../helpers/panel_finders.dart';
 import '../../helpers/settle_async.dart';
+import '../../helpers/the_apps_engine_let_go.dart';
 
 /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q6
 /// a (유저 2026-12-18): 「읽히면 그림이 돌아오고 알약이 사라진다」 — THE
@@ -97,7 +100,9 @@ void main() {
         cel,
       );
 
-  /// A cel inked over the tile at the middle of its canvas.
+  /// A cel inked over the tile at the middle of its canvas — of many
+  /// colours that all count as [fill] on the screen ([inkOnScreen]): a tile
+  /// of one colour holds no block, so it waits in no bytes.
   BitmapSurface inkedLike(BitmapSurface like) => BitmapSurface(
     canvasSize: like.canvasSize,
     tileSize: like.tileSize,
@@ -109,8 +114,10 @@ void main() {
       ): BitmapTile(
         size: like.tileSize,
         pixels: Uint8List.fromList([
-          for (var at = 0; at < like.tileSize * like.tileSize; at += 1)
-            ...const [...fill, 0xFF],
+          for (var at = 0; at < like.tileSize * like.tileSize; at += 1) ...[
+            for (final (channel, of) in fill.indexed) of + at % (3 + channel),
+            0xFF,
+          ],
         ]),
       ),
     },
@@ -158,15 +165,8 @@ void main() {
   Future<bool> inkComesOnScreen(WidgetTester tester) =>
       settleAsync(tester, () => inkOnScreen(tester));
 
-  /// The app up standing on [row] at the first frame, the under row's
-  /// second cel parked in the run's room with its file [held] by another
-  /// this moment, or away (a volume that blinked). Answers how to bring it
-  /// back.
-  Future<void Function()> pump(
-    WidgetTester tester, {
-    required FrameId row,
-    bool held = false,
-  }) async {
+  /// The app up standing on [row] at the first frame.
+  Future<EditorSessionManager> up(WidgetTester tester, FrameId row) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.binding.setSurfaceSize(const Size(1700, 900));
@@ -179,6 +179,18 @@ void main() {
     session.selectLayer(keyOf(session, row).layerId);
     session.selectFrameIndex(0);
     await tester.pump();
+    return session;
+  }
+
+  /// [up], the under row's second cel parked in the run's room with its
+  /// file [held] by another this moment, or away (a volume that blinked).
+  /// Answers how to bring it back.
+  Future<void Function()> pump(
+    WidgetTester tester, {
+    required FrameId row,
+    bool held = false,
+  }) async {
+    final session = await up(tester, row);
     final store = session.renderCaches.brushFrameStore;
     final cel = keyOf(session, inked);
     final like = session.pixelEditing.coordinator!.currentSurfaceOf(
@@ -386,4 +398,103 @@ void main() {
       expect(shown, isTrue, reason: 'the picture is back');
     });
   }, skip: !Platform.isWindows); // A lock refuses a read on Windows.
+
+  // 검증/서피스 2026-12-28, the 1119 app: a picture pasted, undone and pasted
+  // again, its file away a moment — the pill went, and the canvas was white
+  // paper till another frame was stepped to, 5 of 5. The first cel of the two
+  // that reads takes back the note of the other, whose row the pen shows
+  // before the frame is made with it.
+  testWidgets('🚨a paste put back after an undo is back on the canvas once '
+      'the file both wait for reads', (tester) async {
+    final session = await up(tester, const FrameId('o0'));
+    final store = session.renderCaches.brushFrameStore;
+    final copied = keyOf(session, const FrameId('o0'));
+    parkCold(store, {
+      copied: inkedLike(
+        session.pixelEditing.coordinator!.currentSurfaceOf(copied),
+      ),
+    });
+    Future<void> standAt(int frame) async {
+      session.selectFrameIndex(frame);
+      await theMoveLands(tester, session);
+    }
+
+    await standAt(1);
+    await standAt(0);
+    expect(await inkComesOnScreen(tester), isTrue, reason: '⛔premise');
+    store.letGoOfBytesTheEngineHolds();
+    session.copyFrameAtCurrentFrame();
+    const at = 2;
+    await standAt(at);
+    session.pasteIndependentFrameAtCurrentFrame();
+    await tester.pumpAndSettle();
+    session.undo();
+    await tester.pumpAndSettle();
+    session.pasteIndependentFrameAtCurrentFrame();
+    await tester.pumpAndSettle();
+    await standAt(1);
+    // Nothing of it in RAM, and nothing on the engine either.
+    store.letGoOfBytesTheEngineHolds();
+    theAppsEngineLostAndLetGo();
+    await tester.pump();
+    await settleAsync(tester, () => nothingOnItsWay(tester));
+    final room = SessionScratch.stagedFolder();
+    final away = [
+      for (final name in filesWrittenUnder(Directory(room)))
+        (
+          path: '$room/$name',
+          file: File('$room/$name').renameSync('$room/$name.away'),
+        ),
+    ];
+    void back() {
+      for (final (:path, :file) in away) {
+        if (file.existsSync()) {
+          file.renameSync(path);
+        }
+      }
+    }
+
+    addTearDown(back);
+    await nothingElseThrows(() async {
+      await standAt(at);
+      expect(
+        await settleAsync(
+          tester,
+          () => find.byKey(pill).evaluate().isNotEmpty,
+        ),
+        isTrue,
+        reason: 'LIVENESS: it is told unread',
+      );
+      expect(await inkOnScreen(tester), isFalse, reason: '⛔premise');
+      expect(
+        store.celsRefusedThisMoment,
+        hasLength(greaterThan(1)),
+        reason: '⛔premise: another waits in the same bytes',
+      );
+
+      back();
+      await tester.pump(const Duration(seconds: 2));
+      expect(await inkComesOnScreen(tester), isTrue);
+      expect(find.byKey(pill), findsNothing);
+      // And under the frame's own key, where every screen takes it from.
+      final view = tester.widget<FramePictureView>(
+        theFramesPicture(within: mainCanvasPanel()),
+      );
+      final pictures = view.run.pictures;
+      final key = pictures.keyOfStack(view.nodes, view.picture);
+      expect(
+        await settleAsync(tester, () => pictures.store.peek(key) != null),
+        isTrue,
+        reason: 'LIVENESS: its picture is made',
+      );
+      final size = view.picture.cut.canvasSize;
+      final [red, green, blue, _] = pixelsOfPicture(
+        pictures.store.peek(key)!,
+        Rect.fromLTWH(size.width / 2 + 3, size.height / 2 + 3, 1, 1),
+      );
+      for (final (channel, reads) in [red, green, blue].indexed) {
+        expect(reads, closeTo(fill[channel], 8), reason: 'channel $channel');
+      }
+    });
+  });
 }

@@ -1126,6 +1126,18 @@ class _FramePictureViewState extends State<FramePictureView>
         _pictures.celNow(cel).drawn;
   }
 
+  /// Whether the row a pen is on shows a drawing its cel is left out of the
+  /// frame's picture for ([FramePictures.celNow]): bytes that would not read
+  /// and have, the cel's note not taken back yet — read for another cel that
+  /// waits in the same bytes, a paste's other copy
+  /// (`BrushFrameStore._readWhereItWaited`).
+  bool get _penShowsACelLeftOut {
+    final cel = _celDrawnOn();
+    return cel != null &&
+        !widget.live!.activeSurfacePainter!.surface.holdsNothing &&
+        !_pictures.celNow(cel).drawn;
+  }
+
   /// [key]'s frame made, where the paint laid nothing of [live] to keep —
   /// a view standing bare ([_standsBare]), or one not painted.
   void _madeUnlessLaid(FramePictureKey key, StackedFrame live) {
@@ -1324,13 +1336,21 @@ class _FramePictureViewState extends State<FramePictureView>
   /// Tells what of the live rows the picture just taken holds: all of them
   /// where nothing is in hand — what is stored is what they show — and
   /// else what cannot be told, so the frame is drawn as it stands.
+  ///
+  /// 🚨NOR WHERE THE PICTURE WAS MADE WITHOUT THE CEL THE PEN'S ROW SHOWS
+  /// ([_penShowsACelLeftOut]). ↩️Told to hold it, the picture without the
+  /// cel was moved to the key that names it once the cel's note was taken
+  /// back ([_moves]: nothing had moved since) — blank paper under the
+  /// frame's own key, till another frame was stepped to (검증/서피스
+  /// 2026-12-28, 5 of 5: pasted, undone and pasted again, its file away a
+  /// moment).
   void _tell() {
     final live = _live;
     if (widget.live == null || live == null) {
       return;
     }
     final now = live.tokens;
-    if (_showsUnstored(now)) {
+    if (_showsUnstored(now) || _penShowsACelLeftOut) {
       _standing.whole = true;
       return;
     }
