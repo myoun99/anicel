@@ -213,6 +213,13 @@ void main() {
     expect(papersNamed(first.brushes, 'other').single!.id, '${builtIn.id}-2');
     expect(papersNamed(first.brushes, 'own').single, same(builtIn));
     expect(first.tips.maskFor(builtIn.id), same(builtIn));
+
+    // And where no brush here holds it: a built-in has no file to answer.
+    final came = await first.tips.standIn(
+      picture(120, id: builtIn.id),
+      among: {},
+    );
+    expect(came.id, '${builtIn.id}-3');
   });
 
   test('a tip the library has not read yet is not written over', () async {
