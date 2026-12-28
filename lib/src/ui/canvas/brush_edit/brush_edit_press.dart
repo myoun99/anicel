@@ -365,17 +365,16 @@ class _BrushEditPress {
         point,
         opening: _state._opening.pressureUnread,
       );
-      final penPosition = _state._canvasPositionFromLocal(
-        point.localPosition,
-      );
       StrokeTimes.sampled(
         point.timeStamp,
         byReport: PenPath.isByReport(point),
       );
       _state._stroke.takeSample(
-        penPosition,
-        seen: point.localPosition,
-        at: point.timeStamp,
+        (
+          at: point.timeStamp,
+          position: _state._canvasPositionFromLocal(point.localPosition),
+          seen: point.localPosition,
+        ),
         read: read,
       );
     }

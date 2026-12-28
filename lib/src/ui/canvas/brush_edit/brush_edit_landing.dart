@@ -69,6 +69,13 @@ class _Landing {
   /// 🔬Nine of the user's strokes of 2026-12-28 (the card): the sharpest
   /// bend of the opening goes from 34° in the middle and 57 at the worst to
   /// 14 and 19. Twice as far on takes 3° more off, for as long again.
+  ///
+  /// ★And never less than a landing's length ([_lasts]) after the phone FIRST
+  /// SPOKE ([_news]): a finger that sets off slowly is told late, and the first
+  /// samples of it catch up with the hand. 🔬The user's own, told at 62 ms on
+  /// an iPhone and at 38 on an iPad (the card, 2026-12-28): counted from the
+  /// landing's end alone the arc ended among those, and their bends went from
+  /// 31° and 28 to 22 and 33; with this to 18 and 17.
   static const Duration _carries = Duration(milliseconds: 16);
 
   /// The longest the arc is carried on, ten samples: a hand that goes level
@@ -80,10 +87,8 @@ class _Landing {
   /// and the arc ends at the landing's end, as it does at a corner.
   static const double _widest = 50 * math.pi / 180;
 
-  /// How many samples back an axis must have stood where it is to be stood
-  /// still, and how near counts as the same place — in the view's logical
-  /// pixels, a third of one being the phone's own.
-  static const int _stood = 3;
+  /// How near counts as the same place, in the view's logical pixels: a third
+  /// of one is the phone's own.
   static const double _same = 0.1;
 
   final _WaitingSample _press;
@@ -137,25 +142,23 @@ class _Landing {
       return 0;
     }
     final carried = last.at - _past.first.at;
-    if (carried < _carries || carried < _atMost && _axisStands) {
+    if (carried < _carries ||
+        last.at - _news.at < _lasts ||
+        carried < _atMost && _axisStands) {
       return null;
     }
     _carriedTo = _past.length - 1;
     return null;
   }
 
+  /// The first the phone told of the finger once it was down.
+  _WaitingSample get _news => _within.firstOrNull ?? _past.first;
+
   /// Whether an axis of the screen stands still: the phone tells it where it
   /// last was ([_Landing]).
   bool get _axisStands {
-    if (_past.length <= _stood) {
-      return false;
-    }
-    final now = _past.last.seen;
-    final back = [
-      for (final sample in _past.skip(_past.length - 1 - _stood)) sample.seen,
-    ];
-    return back.every((at) => (at.dx - now.dx).abs() < _same) ||
-        back.every((at) => (at.dy - now.dy).abs() < _same);
+    final gone = _past.last.seen - _past[_past.length - 2].seen;
+    return gone.dx.abs() < _same || gone.dy.abs() < _same;
   }
 
   /// Whether an arc from the press to [end] would turn more than [_widest]

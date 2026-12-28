@@ -67,6 +67,8 @@ void main() {
         ),
       // An axis stands still where the arc has been carried its four samples.
       ('that turns back as it lands', _turnsBack),
+      // Told at 58 ms: its first samples catch up with it.
+      ('told late', _toldLate),
     ]) {
       testWidgets(
         '$name: opens round, and every sample past its arc is on the line',
@@ -113,14 +115,14 @@ void main() {
   // there is straight to within 2 px. Only moving the press would bend it: the
   // dot would then wait too, and the stroke begin some px from where the
   // finger touched. ↩️17 px outside a circle of 250 did it while the arc ended
-  // where the landing does (a sweep, 12-23); carried on it opens 41 px
-  // straight there, and it takes twice as far outside.
+  // where the landing does (a sweep, 12-23); carried on, 35 px outside opens
+  // 42 px straight, and it takes twice that.
   testWidgets(
     'a fast finger whose press stands far outside its own turn opens straight, '
     'as only moving the press could help — and says so',
     (tester) async {
       InputInspector.visible.value = true;
-      final (:hand, :times) = _roundPressed(-35);
+      final (:hand, :times) = _roundPressed(-80);
       final drawn = await fingerAlong(tester, hand, times: times);
 
       expect(
@@ -129,7 +131,7 @@ void main() {
       );
       final said = _openingSaid();
       expect(said.straight, greaterThan(70));
-      expect(said.inside, closeTo(-35, 4));
+      expect(said.inside, closeTo(-80, 6));
     },
     variant: ios,
   );
@@ -157,17 +159,28 @@ void main() {
   );
 
   testWidgets(
-    'the line waits four samples past the landing and one more — ten where an '
-    'axis stands still — and is then at the finger with every sample',
+    'the line waits four samples past the landing and one more — eight past '
+    'the first the phone gave, if that was late, and ten where an axis stands '
+    'still — and is then at the finger with every sample',
     (tester) async {
-      for (final (hand, waits) in [
-        (_quarter.hand, 5),
+      for (final (hand, times, waits) in [
+        (_quarter.hand, _quarter.times, 5),
+        // Told at 58 ms, and both axes going on.
+        (
+          [
+            for (var at = 0; at <= 30; at += 1)
+              Offset(20 + 5.0 * at, 20 + 4.0 * at),
+          ],
+          [Duration.zero, for (var at = 14; at < 44; at += 1) _sample(at)],
+          9,
+        ),
         // Level: the other axis stands still for good.
-        ([for (var at = 0; at <= 30; at += 1) Offset(20 + 5.0 * at, 20)], 11),
+        (
+          [for (var at = 0; at <= 30; at += 1) Offset(20 + 5.0 * at, 20)],
+          [for (var at = 0; at <= 30; at += 1) _sample(at)],
+          11,
+        ),
       ]) {
-        final times = hand.length == 31
-            ? [for (var at = 0; at <= 30; at += 1) _sample(at)]
-            : _quarter.times;
         final landed = _landedAt(times);
         for (var given = landed; given <= landed + waits + 4; given += 1) {
           final drawn = await fingerAlong(
@@ -750,7 +763,15 @@ final Duration _mostCarried = _sample(10);
 /// four samples past the landing, and goes on four later.
 const MadeFinger _turnsBack = MadeFinger(from: 40, radius: 110, pace: 8);
 
-/// One whose axes both go on, four samples past the landing.
+/// One that rests before it sets off, so the phone first speaks at 58 ms.
+const MadeFinger _toldLate = MadeFinger(
+  from: 25,
+  radius: 90,
+  pace: 6,
+  rests: 10,
+);
+
+/// One whose axes both go on when its arc has been carried far enough.
 const MadeFinger _quarter = MadeFinger(
   from: 15,
   radius: 110,
@@ -776,7 +797,7 @@ List<Offset> _cornered(double turn, {required int side}) {
 /// off somewhere else once its opening is long over.
 ({List<Offset> hand, List<Duration> times}) _roundPressed(double inside) {
   const radius = 250.0;
-  const centre = Offset(255, 60 + radius);
+  const centre = Offset(255, 120 + radius);
   Offset round(double along, {double off = 0}) {
     final turn = -math.pi / 2 - along / radius;
     return centre + Offset(math.cos(turn), math.sin(turn)) * (radius - off);

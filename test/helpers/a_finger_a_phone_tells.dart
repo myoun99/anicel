@@ -18,18 +18,21 @@ import 'package:flutter/painting.dart';
 /// sent to, and this repository is public.
 class MadeFinger {
   /// A finger pressed at [from] degrees round a circle of [radius], [inside]
-  /// it, and going round at [pace] pixels a sample.
+  /// it, resting there for [rests] samples and then going round at [pace]
+  /// pixels a sample.
   const MadeFinger({
     required this.from,
     required this.radius,
     required this.pace,
     this.inside = 0,
+    this.rests = 0,
   });
 
   final double from;
   final double radius;
   final double pace;
   final double inside;
+  final int rests;
 
   static const double _ring = 18;
   static const double _play = 4;
@@ -51,10 +54,13 @@ class MadeFinger {
   /// Where the hand itself is at each sample: it sets off slowly, and comes
   /// from its press onto the circle within seven.
   List<Offset> get _hand => [
-    for (var at = 0; at < _samples; at += 1)
-      _round(pace * at * math.min(1, at / 5 + 0.2)) -
-          _outwards * inside * math.max(0, 1 - at / 7),
+    for (var at = -rests; at < _samples - rests; at += 1)
+      _set(math.max(0, at)),
   ];
+
+  Offset _set(int off) =>
+      _round(pace * off * math.min(1, off / 5 + 0.2)) -
+      _outwards * inside * math.max(0, 1 - off / 7);
 
   Offset get _outwards => Offset.fromDirection(from * math.pi / 180);
 
