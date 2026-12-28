@@ -297,7 +297,7 @@ void main() {
   });
 
   testWidgets('the edge tag is ALWAYS visible (UI-R10 #1) and opens the '
-      'N/H/R flyout on pointer-down; picking Hold reports the selection', (
+      'N/H/R flyout on the lift; picking Hold reports the selection', (
     tester,
   ) async {
     final modeSelections =
@@ -319,7 +319,7 @@ void main() {
     // Start tags mirror on the second run.
     expect(ids, contains('run-edge-tag-layer-a-6-start'));
 
-    // The flyout opens on POINTER DOWN (UI-R10 #2) — before any tap-up.
+    // The flyout opens as the hand lets go on the tag (유저 2026-08-30).
     final gesture = await tester.startGesture(
       timelineRowChromeCenter(tester, 'layer-a', tagId),
       kind: PointerDeviceKind.mouse,
@@ -327,8 +327,8 @@ void main() {
     await tester.pump();
     expect(
       find.byKey(const ValueKey<String>('run-edge-mode-none')),
-      findsOneWidget,
-      reason: 'menu is up while the pointer is still down',
+      findsNothing,
+      reason: 'the press alone opens nothing',
     );
     await gesture.up();
     await tester.pumpAndSettle();
@@ -370,10 +370,9 @@ void main() {
       timelineRowChromeCenter(tester, 'layer-a', tagId),
       kind: PointerDeviceKind.mouse,
     );
-    await tester.pump();
-    expect(find.byKey(selectionEntry), findsNothing);
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(find.byKey(selectionEntry), findsNothing);
     await tester.tap(find.byKey(const ValueKey<String>('run-edge-mode-none')));
     await tester.pumpAndSettle();
 
@@ -383,10 +382,9 @@ void main() {
       timelineRowChromeCenter(tester, 'layer-a', tagId),
       kind: PointerDeviceKind.mouse,
     );
-    await tester.pump();
-    expect(find.byKey(selectionEntry), findsOneWidget);
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(find.byKey(selectionEntry), findsOneWidget);
     await tester.tap(find.byKey(selectionEntry));
     await tester.pumpAndSettle();
 
@@ -682,8 +680,38 @@ void main() {
     expect(addCounts, isEmpty);
   });
 
+  testWidgets('a press on the run property tag taken by the system opens '
+      'nothing, nor does another pointer that lifts there', (tester) async {
+    await tester.pumpWidget(
+      harness(layers: [plainLayer()], runEdit: recordingCallbacks()),
+    );
+    const tagId = 'run-edge-tag-layer-a-0-end';
+    final menu = find.byKey(const ValueKey<String>('run-edge-mode-none'));
+    final tag = timelineRowChromeCenter(tester, 'layer-a', tagId);
+
+    final taken = await tester.startGesture(tag, pointer: 7);
+    await taken.cancel();
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+
+    // The one that pressed it is still down.
+    final pressed = await tester.startGesture(tag, pointer: 8);
+    final other = await tester.startGesture(
+      timelineRowChromeCenter(tester, 'layer-a', 'run-add-end-layer-a-0'),
+      pointer: 9,
+    );
+    await other.moveTo(tag);
+    await other.up();
+    await tester.pump();
+    expect(menu, findsNothing);
+    await pressed.up();
+    await tester.pumpAndSettle();
+    expect(menu, findsOneWidget);
+  });
+
   testWidgets('PEN-12 #3: a drag STARTING on the run property tag never '
-      'scrolls the timeline', (tester) async {
+      'scrolls the timeline, and opens nothing where it is let go of '
+      'elsewhere', (tester) async {
     AppInput.settings.value = const AppInputSettings();
     addTearDown(() {
       AppInput.settings.value = AppInputSettings.testCorpusBaseline;
@@ -713,11 +741,10 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    // The press legitimately opened the mode flyout (its own scrollable
-    // joins the tree) — dismiss it before comparing the GRID's offsets.
-    await tester.tapAt(const Offset(4, 4));
-    await tester.pumpAndSettle();
-
+    expect(
+      find.byKey(const ValueKey<String>('run-edge-mode-none')),
+      findsNothing,
+    );
     expect(
       scrollOffsets(),
       before,

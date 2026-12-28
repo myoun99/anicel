@@ -1216,9 +1216,8 @@ class _TimelineRowEditChromeLayerState
     };
     _addPan.onEnd = (_) => _endAdd();
     _addPan.onCancel = _cancelAdd;
-    // PEN-12 #3: the press already opened the flyout — any drag continuing
-    // from it must die HERE, not scroll the timeline under the open menu
-    // (every device: a finger press on the tag is the tag's).
+    // PEN-12 #3: a drag that starts on the tag must die HERE, not scroll the
+    // timeline (every device: a finger press on the tag is the tag's).
     _tagPan.onStart = (_) {};
     _tagPan.onUpdate = (_) {};
     _tagPan.onEnd = (_) {};
@@ -1554,9 +1553,31 @@ class _TimelineRowEditChromeLayerState
         _addTap.addPointer(event);
         _addPan.addPointer(event);
       case TimelineRowRunTagTarget():
-        // The flyout opens on POINTER DOWN (UI-R10 #2).
         _tagPan.addPointer(event);
-        unawaited(_openModeFlyout(target));
+        _tagPress = (pointer: event.pointer, id: target.id);
+    }
+  }
+
+  /// The pointer that pressed a tag, and which tag.
+  ({int pointer, String id})? _tagPress;
+
+  /// Opens the pressed tag's flyout where the pointer comes up on it still —
+  /// when every button off the rail acts ([PressFire.upInside], 유저
+  /// 2026-08-30); one let go of elsewhere does nothing. Heard from the raw
+  /// pointer: [_tagPan] holds the arena.
+  ///
+  /// ↩️It opened on the press (UI-R10 #2, 07-17), from before that law: a
+  /// pen that set out from the tag to sweep a range got the menu.
+  void _handlePointerUp(PointerUpEvent event) {
+    _releasePress();
+    final press = _tagPress;
+    if (press == null || press.pointer != event.pointer) {
+      return;
+    }
+    _tagPress = null;
+    final target = _targetAt(event.localPosition);
+    if (target is TimelineRowRunTagTarget && target.id == press.id) {
+      unawaited(_openModeFlyout(target));
     }
   }
 
@@ -1684,7 +1705,7 @@ class _TimelineRowEditChromeLayerState
             // #12 — a near-miss must not seek the playhead below).
             behavior: HitTestBehavior.opaque,
             onPointerDown: _handlePointerDown,
-            onPointerUp: (_) => _releasePress(),
+            onPointerUp: _handlePointerUp,
             onPointerCancel: (_) => _releasePress(),
             child: const SizedBox.expand(),
           ),
