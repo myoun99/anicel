@@ -456,46 +456,55 @@ void main() {
             'too (A BUNDLE)',
       );
       final land = lane.codeOf('lanes_landed');
-      final merged = at(land, r'branch -d "work/$name"');
-      final names = at(land, r'mirror_lets_go_of_what_landed "$name"');
-      expect([merged, names], everyElement(isNot(-1)));
-      expect(names, greaterThan(merged));
+      final mirrored = land.indexWhere((line) => line.trim() == 'mirror_trunk');
+      expect(mirrored, isNot(-1));
       expect(
-        land.indexWhere((line) => line.trim() == 'mirror_trunk'),
-        inExclusiveRange(merged, names),
+        at(land, r'TO_CLEAR+=("$@")'),
+        greaterThan(mirrored),
         reason: '🚨the trunk reaches the mirror BEFORE the offer leaves it: '
             'the machine that sent the lane reads a gone offer as 「look in '
             'the trunk」, and the trunk it looks in is the mirror\'s (card '
             'a-lane-landed-during-a-sync-is-kept-as-turned-down)',
       );
-      final leave = lane.codeOf('mirror_lets_go_of_what_landed');
-      final asked = at(
-        leave,
-        r'mirror_git ls-remote "$MIRROR" "refs/heads/sent/$name" \',
-      );
+      final clears = lane.codeOf('clear_the_landed');
+      final gone = at(clears, r'branch -d "work/$name"');
+      expect(gone, isNot(-1));
       expect(
-        leave[asked + 1].trim(),
-        r'"refs/heads/gated/$name" "refs/heads/work/$name" 2>/dev/null \',
+        at(clears, r'mirror_lets_go_of_what_landed "${TO_CLEAR[@]}"'),
+        greaterThan(gone),
+      );
+      final leave = lane.codeOf('mirror_lets_go_of_what_landed');
+      expect(
+        at(
+          leave,
+          r'asked+=("refs/heads/sent/$name" "refs/heads/gated/$name" '
+          r'"refs/heads/work/$name")',
+        ),
+        isNot(-1),
         reason: 'the offer, its stamp and its copy',
       );
       final held = at(leave, r'if trunk_holds "$at"; then');
-      final deleted = at(
-        leave,
-        r'mirror_git push --quiet "$MIRROR" --force-with-lease="$ref:$at" \',
-      );
-      expect([asked, held, deleted], everyElement(isNot(-1)));
+      expect(held, isNot(-1));
       expect(
-        deleted,
-        held + 1,
+        [leave[held + 1].trim(), leave[held + 2].trim(), leave[held + 3].trim()],
+        [
+          r'leases+=("--force-with-lease=$ref:$at")',
+          r'goes+=("${ref#refs/heads/}")',
+          'else',
+        ],
         reason: '🚨only what the trunk holds goes, and only at the commit '
             'asked about: one sent again while the land waited stays for '
             'the next receive (card '
             'a-landing-drops-an-offer-sent-again-while-it-waited)',
       );
-      expect(
-        leave[deleted + 1].trim(),
-        r'--delete "${ref#refs/heads/}" >/dev/null 2>&1 || true',
-      );
+      final deleted = [
+        for (final line in leave)
+          if (line.contains('--delete')) line.trim(),
+      ];
+      expect(deleted, [
+        r'|| mirror_git push --quiet "$MIRROR" "${leases[@]}" --delete '
+            r'"${goes[@]}" \',
+      ]);
     });
   });
 

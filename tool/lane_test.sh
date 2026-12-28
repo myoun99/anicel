@@ -174,6 +174,11 @@
 # lanes it had taken to the next land's bundle, each landing its own
 # commits alone, a later one of its session's with them; and gates that
 # could not run send them on one by one, as before.
+# 🆕And the clearing (2026-12-28, the-landing-turn-is-held-while-landed-
+# lanes-are-cleared — section 5, 12 checks): what landed is cleared once the
+# turn is free, a land whose lane another one took ends when that lane is
+# gone, a lane written in since it landed stays, and the mirror is told of a
+# whole bundle in one call. ⚠️The script before THIS fails 4 of them.
 #
 # usage: bash tool/lane_test.sh [<another lane.sh to try>]
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lane.sh}"
@@ -337,6 +342,10 @@ EOF
 # worktree's commit to the mirror as <branch> when a call comes to take
 # <branch> off it: a send made after the land asked what the branch held
 # and before it took it off — the race, every time (section D3).
+# Told LANE_TEST_CLEARING=<file>, it writes there, at each landed branch that
+# goes, whether the landing turn was held — after which LANE_TEST_WRITES_IN
+# is a file somebody writes, and LANE_TEST_CLEARS_IN how long the clearing
+# takes a lane, in seconds (section 5).
 REAL_GIT="$(command -v git)"
 cat > "$E/bin/git" <<EOF
 #!/bin/bash
@@ -349,6 +358,13 @@ case " \$* " in *" backup "*)
       "$REAL_GIT" -C "\${LANE_TEST_SEND_AGAIN#* }" push -q --force "$E/mirror.git" \\
         "HEAD:refs/heads/\${LANE_TEST_SEND_AGAIN%% *}" ;;
     esac
+  fi ;;
+*" branch -d work/"*)
+  if [ -n "\${LANE_TEST_CLEARING:-}" ]; then
+    ls -d "$E/home/.git/lane-land.turn" >/dev/null 2>&1 \\
+      && echo held >> "\$LANE_TEST_CLEARING" || echo free >> "\$LANE_TEST_CLEARING"
+    [ -z "\${LANE_TEST_WRITES_IN:-}" ] || echo "typed after it landed" > "\$LANE_TEST_WRITES_IN"
+    sleep "\${LANE_TEST_CLEARS_IN:-0}"
   fi ;;
 esac
 exec "$REAL_GIT" "\$@"
@@ -1416,6 +1432,52 @@ LANE_TEST_ROOM=blind in_line u1 u2
 has "gates that could not run end the land" "$(cat "$E/land_u1.txt")" "the gates could not run on the stack"
 has "and the lanes it took wait to land alone" "$(cat "$E/land_u2.txt")" "back in the line, to land alone"
 quiet "$E/home" drop u1; quiet "$E/home" drop u2
+
+say "5 THE TURN ENDS BEFORE THE CLEARING: what landed goes once the turn is free, a land still ends with its lanes gone, and a lane written in since stays"
+# (관제 2026-12-28, card the-landing-turn-is-held-while-landed-lanes-are-
+# cleared: 34 worktrees were deleted under the turn while a land waited.)
+C="$E/clearing.txt"
+for n in 1 2 3; do quiet "$E/home" open "f$n"; commit "$HW/lane-f$n" "f$n.txt" "f$n"; done
+: > "$C"
+O=$(LANE_TEST_CLEARING="$C" out "$E/home" land f1 f2 f3)
+has "a bundle lands" "$O" "merged f1 f2 f3"
+check "and each of its lanes goes with the turn free" "$(tr '\n' ' ' < "$C")" "free free free "
+check "none is left as it ends" "$(ls -d "$HW"/lane-f[123] 2>/dev/null | wc -l | tr -d ' ')" 0
+for n in 4 5; do quiet "$E/home" open "f$n"; commit "$HW/lane-f$n" "f$n.txt" "f$n"; done
+: > "$C"
+export LANE_TEST_CLEARING="$C" LANE_TEST_CLEARS_IN=6
+in_line_seen() { out "$E/home" land "$1" > "$E/land_$1.txt"; ls -d "$HW/lane-$1" >> "$E/land_$1.txt" 2>/dev/null; }
+sleep 300 & HOLDER=$!
+mkdir -p "$T"; echo "$HOLDER" > "$T/pid"
+for n in 4 5; do
+  in_line_seen "f$n" &
+  for _ in $(seq 1 1200); do grep -qx "f$n" "$T.line"/* 2>/dev/null && break; sleep 0.25; done
+  sleep 1
+done
+kill "$HOLDER" 2>/dev/null; rm -rf "$T"
+wait
+unset LANE_TEST_CLEARING LANE_TEST_CLEARS_IN
+has "a land whose lane another one took is told it landed" "$(cat "$E/land_f5.txt")" "merged work/f5 in the bundle of the land that took it"
+lacks "and ends once its worktree is gone" "$(cat "$E/land_f5.txt")" "lane-f5"
+for n in 6 7; do quiet "$E/home" open "f$n"; commit "$HW/lane-f$n" "f$n.txt" "f$n"; done
+O=$(LANE_TEST_CLEARING="$C" LANE_TEST_WRITES_IN="$HW/lane-f7/more.txt" out "$E/home" land f6 f7)
+has "a lane written in after it landed is said to stay" "$O" "work/f7 was written in after it landed"
+check "and what was written is there" "$(cat "$HW/lane-f7/more.txt" 2>/dev/null)" "typed after it landed"
+check "the other one went" "$(ls -d "$HW/lane-f6" 2>/dev/null | wc -l | tr -d ' ')" 0
+has "and the land says both landed" "$O" "landed — f6 f7"
+rm -f "$HW/lane-f7/more.txt"; quiet "$E/home" drop f7
+quiet "$E/away" sync
+for n in pair1 pair2; do
+  quiet "$E/away" open "$n"; commit "$AW/lane-surface11-$n" "$n.txt" "$n"
+  quiet "$E/away" send "$n"; quiet "$E/home" receive "surface11/$n"
+done
+commit "$AW/lane-surface11-pair1" pair1b.txt "a fix sent in the race"
+PAIR=$(git -C "$AW/lane-surface11-pair1" rev-parse HEAD)
+P0=$(grep -c ' push .*--delete' "$LANE_TEST_LOG.mirror")
+O=$(LANE_TEST_SEND_AGAIN="sent/surface11/pair1 $AW/lane-surface11-pair1" out "$E/home" land surface11/pair1 surface11/pair2)
+check "the lanes a bundle landed leave the mirror in one call" "$(( $(grep -c ' push .*--delete' "$LANE_TEST_LOG.mirror") - P0 ))" 1
+check "one sent again in the race stays" "$(git -C "$E/mirror.git" rev-parse -q --verify sent/surface11/pair1)" "$PAIR"
+lacks "and holds the other back from nothing" "$(mirror_heads)" "sent/surface11/pair2"
 
 say "CARRY: commits master holds go onto release/<version> — picked in master's order, measured, then the branch moves and is pushed"
 git init -q --bare "$E/origin.git"

@@ -81,7 +81,7 @@ void main() {
       at(script.codeOf('own_base'), r'"$(below_ref "${lane#work/}")"'),
       isNot(-1),
     );
-    for (final leaves in ['lanes_landed', 'cmd_drop']) {
+    for (final leaves in ['clear_the_landed', 'cmd_drop']) {
       expect(
         at(script.codeOf(leaves), r'update-ref -d "$(below_ref "$name")"'),
         isNot(-1),
