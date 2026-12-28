@@ -681,7 +681,8 @@ void main() {
   });
 
   testWidgets('a press on the run property tag taken by the system opens '
-      'nothing, nor does another pointer that lifts there', (tester) async {
+      'nothing, nor does another pointer that lifts there, nor the lift on '
+      'another run\'s tag', (tester) async {
     await tester.pumpWidget(
       harness(layers: [plainLayer()], runEdit: recordingCallbacks()),
     );
@@ -691,6 +692,14 @@ void main() {
 
     final taken = await tester.startGesture(tag, pointer: 7);
     await taken.cancel();
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+
+    final dragged = await tester.startGesture(tag, pointer: 10);
+    await dragged.moveTo(
+      timelineRowChromeCenter(tester, 'layer-a', 'run-edge-tag-layer-a-6-start'),
+    );
+    await dragged.up();
     await tester.pumpAndSettle();
     expect(menu, findsNothing);
 
