@@ -191,10 +191,11 @@ final class GradientNoise {
   static (int, int) _slope((int, int, int) drawn, int x, int y, int z) {
     int risen(int number) {
       final part = number >> 19;
-      final bent = 5 * (part * part >> 13) >> 2;
+      final square = part * part >> 13;
+      final bent = square + (square >> 2);
       int turned(int way, int by) => number >> by & 1 == 0 ? way : -way;
       return (turned(10240 - bent, 16) * x +
-              turned((5 * part >> 1) - bent, 17) * y +
+              turned(2 * part + (part >> 1) - bent, 17) * y +
               turned(5760, 18) * z +
               4096) >>
           13;

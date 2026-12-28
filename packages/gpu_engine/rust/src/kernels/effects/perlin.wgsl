@@ -82,10 +82,14 @@ fn perlin_between(a: vec2<i32>, b: vec2<i32>, way: u32) -> vec2<i32> {
 // The slope that a `number` says, 8192 to one: five quarters of 1 - p^2 across
 // and of 2p - p^2 down, a quarter round to within a sixteenth of a circle, to
 // any of the four sides, and of 9/16 on in time or back.
+//
+// ⛔Neither five quarters nor five halves is a product of five shifted down:
+// an Adreno 740 shifts the five (shared/no_product_shifted_down.rs).
 fn perlin_slope(number: u32) -> vec3<i32> {
   let part = bitcast<i32>(number >> 19u);
-  let bent = (5 * ((part * part) >> 13u)) >> 2u;
-  let way = vec3<i32>(10240 - bent, ((5 * part) >> 1u) - bent, 5760);
+  let square = (part * part) >> 13u;
+  let bent = square + (square >> 2u);
+  let way = vec3<i32>(10240 - bent, 2 * part + (part >> 1u) - bent, 5760);
   let back = (vec3<u32>(number) & vec3<u32>(1u << 16u, 1u << 17u, 1u << 18u)) != vec3<u32>(0u);
   return select(way, -way, back);
 }
