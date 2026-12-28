@@ -1006,7 +1006,7 @@ Future<bool> _storageGrantCleared(BuildContext context) async {
   if (!context.mounted) {
     return false;
   }
-  await _showStorageGrantNotice(context);
+  await showStorageGrantNotice(context);
   return false;
 }
 
@@ -1096,7 +1096,10 @@ Future<void> _showNoFilesystemPathNotice(BuildContext context) {
 /// The All-Files grant, which the in-app browser used to own. Deleting that
 /// browser without moving this would have left Android users with a picker
 /// that silently refuses every folder outside the app's own directory.
-Future<void> _showStorageGrantNotice(BuildContext context) {
+///
+/// A file opened with no picker before it — handed over by path, or a
+/// Recent row — meets it when the read is refused ([StorageNotGranted]).
+Future<void> showStorageGrantNotice(BuildContext context) {
   final strings = AppText.strings;
   return showDialog<void>(
     context: context,

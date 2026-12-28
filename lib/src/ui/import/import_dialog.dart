@@ -65,7 +65,8 @@ import '../../services/persistence/folder_grant.dart'
         FolderPicker,
         GrantKind,
         MaterializeCancelled,
-        OpenedFolder;
+        OpenedFolder,
+        StorageNotGranted;
 import '../../services/persistence/provider_documents.dart';
 import '../../services/persistence/session_scratch.dart';
 import '../../services/persistence/settings_file.dart';
@@ -2107,6 +2108,8 @@ class _ImportDialogState extends State<ImportDialog> {
       return (path: source.path, why: null);
     } on MaterializeCancelled {
       return (path: null, why: null);
+    } on StorageNotGranted {
+      return (path: null, why: AppText.strings.fileStorageOffNotice);
     } on FileSystemException catch (error) {
       return (path: null, why: error.message);
     } finally {

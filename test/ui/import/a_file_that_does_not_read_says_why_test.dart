@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/import/import_warning.dart';
+import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -29,6 +30,8 @@ void main() {
 
   tearDown(() {
     ProviderDocuments.debugReset();
+    AppStorage.debugAllFilesAccessOverride = null;
+    FolderPicker.debugArrival = null;
     deleteTempQuietly(temp);
   });
 
@@ -88,6 +91,31 @@ void main() {
       ImportWarning.fileUnreadable(
         'layout.psd',
         'SecurityException: Permission Denial',
+      ).partsFor(AppText.language),
+    );
+  });
+
+  testWidgets('a file the app has no grant for says the grant is off', (
+    tester,
+  ) async {
+    AppStorage.debugAllFilesAccessOverride = false;
+    FolderPicker.debugArrival = (_) async => FileArrival.refused;
+    final psd = File('${temp.path}/kept.psd')..writeAsBytesSync(const [1]);
+    await openOn(tester, [
+      FolderGrant.granted(path: psd.path, kind: GrantKind.file),
+    ]);
+
+    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
+    await pumpPastTheWaitWindow(tester);
+    // The run ended with nothing waited for, before the preview had its turn.
+    final loading = find.byKey(const ValueKey<String>('import-preview-loading'));
+    await settleBehindTheWaitWindow(tester, () => loading.evaluate().isEmpty);
+
+    await expectSaid(
+      tester,
+      ImportWarning.fileUnreadable(
+        'kept.psd',
+        AppText.strings.fileStorageOffNotice,
       ).partsFor(AppText.language),
     );
   });
