@@ -7,11 +7,13 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
 import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/engine_strokes.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
 import 'package:anicel/src/services/import/clip_cel_raster.dart';
@@ -244,6 +246,79 @@ void main() {
       expect(pixel(drawn.tiles, 30, 13).$4, 0, reason: 'not where it is '
           'stored — the layer\'s offset moves it');
       expect(pixel(drawn.tiles, 56, 20).$4, 0, reason: 'past its end');
+    });
+
+    // ↩️Till 2026-12-29 each stroke's landing was waited for here, and the
+    // layer's own tiles told nothing: what asked first whether they show
+    // anything — a cel's block, as a frame is built — read them back (card
+    // opening-a-clip-stalls-the-ui-at-its-two-ends).
+    test('🚨this isolate waits for the GPU nowhere in it, nor for what its '
+        'tiles show after', () async {
+      Future<({Map<TileCoord, BitmapTile> tiles, int unread})> draw() =>
+          clipVectorTiles(
+            [
+              vectorStrokeBytes([(10, 20, 1), (150, 20, 1)], radius: 3),
+              vectorStrokeBytes([(30, 5, 1), (30, 50, 1)], radius: 3),
+            ],
+            (x: 0, y: 0),
+            canvas(across: 192, alpha: 0.5),
+          );
+      await draw();
+      final strokes = EngineStrokes.debugIdle;
+      final waits = debugWaitsHere;
+      final drawn = await draw();
+      expect(strokes, greaterThan(0), reason: '⛔premise: they are kept');
+      expect(
+        EngineStrokes.debugIdle,
+        strokes,
+        reason: 'the stroke its tiles were told by is given back',
+      );
+
+      expect(drawn.tiles, hasLength(2));
+      for (final tile in drawn.tiles.values) {
+        expect(tile.isOnlyOnEngine, isTrue, reason: '⛔premise');
+        expect(tile.hasInk, isTrue);
+        expect(tile.inkBounds, isNotNull);
+      }
+      expect(debugWaitsHere, waits);
+    });
+
+    test('a tile the layer leaves no ink in is none of its tiles', () async {
+      // The mask shows the first tile and hides the second.
+      final block = Uint8List(256 * 256);
+      for (var y = 0; y < 256; y += 1) {
+        block.fillRange(y * 256, y * 256 + side, 255);
+      }
+      await collectGarbage();
+      final slots = EngineTileLedger.instance.slotCount;
+      final drawn = await clipVectorTiles(
+        [
+          vectorStrokeBytes([(10, 20, 1), (180, 20, 1)], radius: 3),
+        ],
+        (x: 0, y: 0),
+        canvas(across: 192),
+        mask: (
+          attribute: offscreenAttributeBytes(
+            width: 192,
+            height: 64,
+            columns: 1,
+            rows: 1,
+            colourChannels: 0,
+            fill: 0,
+          ),
+          blocks: blockRecordsBytes({0: block}),
+          left: 0,
+          top: 0,
+        ),
+      );
+
+      expect(drawn.tiles.keys, [TileCoord(x: 0, y: 0)]);
+      expect(drawn.tiles.values.single.hasInk, isTrue);
+      expect(
+        EngineTileLedger.instance.slotCount - slots,
+        lessThanOrEqualTo(1),
+        reason: 'the other keeps no slot',
+      );
     });
 
     test('the layer\'s opacity is baked over the whole picture, and a '

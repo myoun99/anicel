@@ -55,21 +55,24 @@ List<PlacedTile> strokeLandedOn(
 
 /// [strokeLandedOn] of a stroke laid with no pen: its tips made first
 /// ([_tipsMadeOverTurns]), its dabs piled [_pilesOfATurn] at a time, a turn
-/// of this isolate's apart, and the landing compared once [done] — the GPU
-/// through with the piles, waited for off this isolate — so the landing
-/// waits for its own work alone.
+/// of this isolate's apart, and its landing told what it changed — the GPU
+/// waited for by nobody here
+/// ([BrushLiveStrokeRasterizer.changedStrokeTilesOnceTold]).
 ///
 /// 🔬card clip-vector-import-draws-with-the-c-brush (main PC, a vector
 /// layer of 194 strokes on 2340 × 1654, 2026-12-17): landed with
 /// [strokeLandedOn], a stroke of 2,000–3,400 dabs held this isolate 13–31
 /// ms in one turn — its piles 6–16 ms, its landing, which waited for the
-/// GPU to make them, 8–16; waited for first, the landing took 2–5. The
-/// Surface Pro 11 held the import's turns 17.5–33.2 ms (11-15).
+/// GPU to make them, 8–16. ↩️Till 2026-12-29 the piles alone were waited
+/// for off this isolate, and the landing was compared on it: 2–5 ms there,
+/// for its own work — but it waits for whatever else the engine was handed
+/// by then, and a .clip's layers are drawn several at once: half of what
+/// the Surface Pro 11's screen still stood while one opened (card
+/// opening-a-clip-stalls-the-ui-at-its-two-ends).
 Future<List<PlacedTile>> strokeLandedOverTurns(
   BitmapSurface surface,
-  BrushDabSequence stroke, {
-  required Future<void> Function() done,
-}) async {
+  BrushDabSequence stroke,
+) async {
   await _tipsMadeOverTurns(stroke.dabs);
   final laying = _StrokeLaying(surface, stroke, null, BrushBlendMode.color);
   try {
@@ -79,8 +82,7 @@ Future<List<PlacedTile>> strokeLandedOverTurns(
       }
       piled = laying.pileTo(math.min(piled + _pilesOfATurn, stroke.length));
     }
-    await done();
-    return laying.landed();
+    return await laying.landedOnceTold();
   } finally {
     laying.clear();
   }
@@ -147,16 +149,32 @@ final class _StrokeLaying {
   }
 
   /// The tiles that differ from the surface, the stroke laid once.
-  List<PlacedTile> landed() => [
-    for (final promoted in _rasterizer.changedStrokeTiles(
+  List<PlacedTile> landed() => _placed(
+    _rasterizer.changedStrokeTiles(
       base: _surface,
-      // Neither is read by a blur: it lays no colour to blend or erase.
       mode: _mode,
-      // A stroke is homogeneous: every dab shares the tool's erase mode.
-      erase: _stroke.firstOrNull?.erase ?? false,
+      erase: _erases,
       dabs: _stroke.dabs,
-    ))
-      (coord: promoted.coord, tile: promoted.tile),
+    ),
+  );
+
+  /// [landed], the GPU waited for by nobody here.
+  Future<List<PlacedTile>> landedOnceTold() async => _placed(
+    await _rasterizer.changedStrokeTilesOnceTold(
+      base: _surface,
+      mode: _mode,
+      erase: _erases,
+      dabs: _stroke.dabs,
+    ),
+  );
+
+  // A stroke is homogeneous: every dab shares the tool's erase mode. Read
+  // by no blur, nor is its mode: it lays no colour to blend or erase.
+  bool get _erases => _stroke.firstOrNull?.erase ?? false;
+
+  static List<PlacedTile> _placed(List<PromotedStrokeTile> changed) => [
+    for (final PromotedStrokeTile(:coord, :tile) in changed)
+      (coord: coord, tile: tile),
   ];
 
   void clear() => _rasterizer.clear();

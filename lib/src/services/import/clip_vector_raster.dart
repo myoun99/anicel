@@ -18,6 +18,7 @@ import '../../models/canvas_point.dart';
 import '../../models/placed_tile.dart';
 import '../../models/tile_coord.dart';
 import '../../native/app_gpu_engine.dart' show appGpuComposite, appGpuEngine;
+import '../../native/engine_strokes.dart';
 import '../../native/engine_tile_ledger.dart';
 import '../brush_dab_interpolator.dart';
 import '../brush_stroke_landing.dart';
@@ -244,8 +245,8 @@ Future<({Map<TileCoord, BitmapTile> tiles, int unread})> clipVectorTiles(
   final unread = await onAWorkerAsking<BrushDabSequence, bool, int>((
     stroke,
   ) async {
-    final engine = drawnOn ??= appGpuEngine;
-    surface = await _withStrokeOverTurns(surface, stroke, engine);
+    drawnOn ??= appGpuEngine;
+    surface = await _withStrokeOverTurns(surface, stroke);
     return true;
   }, _strokesLaid(bodies, offset));
   final drawn = surface.tiles;
@@ -254,7 +255,7 @@ Future<({Map<TileCoord, BitmapTile> tiles, int unread})> clipVectorTiles(
     return (tiles: const <TileCoord, BitmapTile>{}, unread: unread);
   }
   final layer = ClipLayerLandsAgain._(bodies, offset, target, mask);
-  final tiles = await _throughTheLayer(drawn, layer);
+  final tiles = await _toldTheirInk(await _throughTheLayer(drawn, layer));
   await engine.done();
   return (tiles: tiles, unread: unread);
 }
@@ -274,8 +275,8 @@ void Function()? debugBeforeTheLayerLands;
 
 /// [drawn] — a layer's strokes as the engine laid them — landed where they
 /// lie through [layer]'s alpha and mask ([ClipLayerLandsAgain._landed]): a
-/// tile of the cel's for each, inked and the engine's alone, with no wait
-/// for the GPU, and [layer] kept with each as how it is made again.
+/// tile of the cel's for each, the engine's alone, with no wait for the GPU,
+/// and [layer] kept with each as how it is made again.
 ///
 /// The mask is read on a worker ([clipMaskPlaneOver]) — over what [drawn]
 /// reaches of the canvas, where it shows what lies past its box.
@@ -303,6 +304,43 @@ Future<Map<TileCoord, BitmapTile>> _throughTheLayer(
   return {
     for (final (at, coord) in coords.indexed) coord: landed[at].tile!,
   };
+}
+
+/// [tiles] — a layer's, landed on nothing — each told its ink with no wait
+/// for the GPU here ([EngineTileLedger.toldOf]), as a stroke's are at
+/// pen-up; one the layer's alpha or its mask left no ink in is let go.
+///
+/// 🚨WHAT IS NOT TOLD ITS INK IS READ BACK TO SAY IT, this isolate waiting:
+/// a cel's block asks whether the cel shows anything as a frame is built
+/// (`BrushFrameStore.celHasRenderableContent`), and its blob's head as it
+/// is parked. ↩️Till 2026-12-29 a layer's tiles were taken as inked and
+/// told nothing (card opening-a-clip-stalls-the-ui-at-its-two-ends).
+Future<Map<TileCoord, BitmapTile>> _toldTheirInk(
+  Map<TileCoord, BitmapTile> tiles,
+) async {
+  final ledger = EngineTileLedger.instance;
+  final stroke = EngineStrokes.take();
+  try {
+    await ledger.toldOf(
+      [
+        for (final MapEntry(key: coord, value: tile) in tiles.entries)
+          (tile: tile, column: coord.x, row: coord.y),
+      ],
+      by: stroke.toldOf,
+      erases: false,
+    );
+  } finally {
+    EngineStrokes.giveBack(stroke);
+  }
+  final inked = <TileCoord, BitmapTile>{};
+  for (final MapEntry(key: coord, value: tile) in tiles.entries) {
+    if (ledger.toldInPlaceOf(tile) == null) {
+      inked[coord] = tile;
+    } else {
+      ledger.retire(tile);
+    }
+  }
+  return inked;
 }
 
 /// A vector layer's landing through its alpha and mask, and that very
@@ -448,16 +486,12 @@ ClipMaskPlane? Function() _planeOf(
 BitmapSurface _withStroke(BitmapSurface picture, BrushDabSequence stroke) =>
     _laidOver(picture, strokeLandedOn(picture, stroke));
 
-/// [_withStroke] over turns of this isolate's ([strokeLandedOverTurns]),
-/// [engine] waited for off it: what the import draws while the app goes on.
+/// [_withStroke] over turns of this isolate's ([strokeLandedOverTurns]):
+/// what the import draws while the app goes on.
 Future<BitmapSurface> _withStrokeOverTurns(
   BitmapSurface picture,
   BrushDabSequence stroke,
-  GpuEngine engine,
-) async => _laidOver(
-  picture,
-  await strokeLandedOverTurns(picture, stroke, done: engine.done),
-);
+) async => _laidOver(picture, await strokeLandedOverTurns(picture, stroke));
 
 /// [picture] with [landed] put on it, the tiles they lie over let go now
 /// ([EngineTileLedger.retire]) — [_withStroke] has why.
