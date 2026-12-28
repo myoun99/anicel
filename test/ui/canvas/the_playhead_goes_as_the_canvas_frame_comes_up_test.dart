@@ -323,6 +323,47 @@ void main() {
       });
     }
 
+    testWidgets('and where the frame stood on is painted again meanwhile', (
+      tester,
+    ) async {
+      final session = await aCanvas(
+        tester,
+        dressed: inkTheSecond,
+        cameraView: false,
+      );
+      final cursors = session.playheadCursors;
+      session.frameScrub.scrubFrameIndex(5);
+      await theMoveLands(tester, session);
+      await theFrameIsShown(tester);
+      await tester.pump();
+      final five = (await shotOf(tester, area)).rgba;
+      session.frameScrub.scrubFrameIndex(0);
+      await theMoveLands(tester, session);
+      await theFrameIsShown(tester);
+      await tester.pump();
+
+      holdTheGpu();
+      session.frameScrub.scrubFrameIndex(5);
+      (cursors.canvas.screen! as RenderObject).markNeedsPaint();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(session.currentFrameIndex, 0, reason: '⛔premise');
+      letItGo();
+      await tester.idle();
+      expect(session.currentFrameIndex, 5);
+      holdTheGpu();
+      await tester.pump(const Duration(milliseconds: 16));
+
+      expect(cursors.cutFrame.value, 5);
+      expect(waitsForItsPicture(cursors), isFalse);
+      expect(
+        listEquals((await shotOf(tester, area)).rgba, five),
+        isTrue,
+        reason: 'the frame gone to, not the one painted meanwhile',
+      );
+      letItGo();
+      await drain(tester);
+    });
+
     testWidgets('but not where a fade lies over the cut, another at each '
         'frame: it is gone to at once', (tester) async {
       final session = await aCanvas(
