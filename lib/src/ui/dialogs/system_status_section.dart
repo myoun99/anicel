@@ -261,20 +261,21 @@ class _MemoryRow extends StatelessWidget {
     final footprint = census.footprintBytes;
     final available = census.availableBytes;
     final interrupted = MemoryBlackBox.lastUnfinished;
+    final strings = AppText.strings;
     return Column(
       key: const ValueKey<String>('system-status-memory'),
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'Memory  ${_mb(footprint)} in use · ${_mb(available)} still '
-          'available to this app',
+          '${strings.memoryProcessTotal} ${_mb(footprint)} · '
+          '${strings.memoryAvailable} ${_mb(available)}',
           style: TextStyle(fontSize: 12, color: AppColors.text),
         ),
         if (interrupted != null) ...[
           const SizedBox(height: 4),
           Text(
-            'Last run stopped during: $interrupted',
+            strings.systemLastRunStopped(interrupted),
             key: const ValueKey<String>('system-status-memory-interrupted'),
             style: TextStyle(fontSize: 11, color: AppColors.danger),
           ),
@@ -284,7 +285,7 @@ class _MemoryRow extends StatelessWidget {
   }
 
   static String _mb(int? bytes) => bytes == null
-      ? 'not measured here'
+      ? '—'
       : '${(bytes / (1024 * 1024)).round()}MB';
 }
 
@@ -295,6 +296,7 @@ class _EntryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppText.strings;
     // Selection grammar: state reads through COLOR only (no check
     // marks) — primary = accent, fallback = amber.
     final stateColor = entry.isPrimary
@@ -314,7 +316,7 @@ class _EntryRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            entry.subsystem,
+            strings.runtimePathName(entry.key, entry.subsystem),
             style: TextStyle(
               fontSize: 12,
               color: AppColors.text,
@@ -334,14 +336,20 @@ class _EntryRow extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               child: Text(
-                entry.active,
+                entry.activeIn(
+                  strings.runtimePathActive(
+                    entry.key,
+                    entry.activeKey,
+                    entry.activeWords,
+                  ),
+                ),
                 style: TextStyle(fontSize: 11, color: stateColor),
               ),
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            entry.detail,
+            strings.runtimePathDetail(entry.key, entry.detail),
             style: TextStyle(fontSize: 10.5, color: AppColors.textDim),
           ),
         ],

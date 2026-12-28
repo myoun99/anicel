@@ -46,6 +46,7 @@ import 'src/ui/shortcuts/keyboard_ime_switch.dart';
 import 'src/services/diagnostics/memory_black_box.dart';
 import 'src/ui/theme/app_scroll_behavior.dart';
 import 'src/ui/text/app_strings.dart';
+import 'src/ui/text/framework_words.dart';
 import 'src/ui/theme/app_theme.dart';
 import 'src/ui/theme/app_colors_rederive.dart';
 import 'src/ui/ui_scale.dart';
@@ -429,6 +430,7 @@ class AnicelApp extends StatelessWidget {
       ]),
       builder: (context, _) => MaterialApp(
         title: 'Anicel',
+        localizationsDelegates: frameworkWordsIn(AppText.language),
         theme: buildAppTheme(),
         // ⛔No lerp: what reads [AppColors] lands at once, so a lerping theme
         // showed both palettes for 200 ms (I-143).
