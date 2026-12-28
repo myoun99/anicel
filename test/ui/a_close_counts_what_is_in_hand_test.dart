@@ -3,9 +3,11 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -110,64 +112,144 @@ void main() {
     return pen;
   }
 
-  /// The app asked to quit: it asks, and 「cancel」 keeps it.
-  Future<void> closeAsks(WidgetTester tester) async {
-    AppExitResponse? answered;
-    unawaited(
-      tester.binding.handleRequestAppExit().then((it) => answered = it),
-    );
-    await settleAsync(
-      tester,
-      () => answered != null || find.byKey(exitWindow).evaluate().isNotEmpty,
-      step: const Duration(milliseconds: 16),
-    );
-    expect(answered, isNull, reason: 'it went without a word');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(cancel));
-    await tester.pumpAndSettle();
-    expect(answered, AppExitResponse.cancel);
-  }
-
-  testWidgets('⛔CONTROL: with nothing in the hand it goes unasked', (
-    tester,
-  ) async {
-    await up(tester, CanvasTool.brush);
-    expect(await tester.binding.handleRequestAppExit(), AppExitResponse.exit);
-  });
-
-  testWidgets('⛔CONTROL: a text opened with nothing written goes unasked', (
-    tester,
-  ) async {
-    await up(tester, CanvasTool.text);
-    await tester.tapAt(visibleCanvasPoint(tester));
-    await tester.pumpAndSettle();
-    expect(textField(), findsOneWidget, reason: '⛔premise: opened');
-    expect(await tester.binding.handleRequestAppExit(), AppExitResponse.exit);
-  });
-
-  testWidgets('a line let go, no frame since', (tester) async {
-    final session = await up(tester, CanvasTool.brush);
-    final pen = await aLineDown(tester);
-    await pen.up();
-    await closeAsks(tester);
-    expect(session.historyManager.undoCount, 1);
-  });
-
-  testWidgets('🚨a line whose pen is still down', (tester) async {
-    final session = await up(tester, CanvasTool.brush);
-    final pen = await aLineDown(tester);
-    await closeAsks(tester);
-    await pen.up();
-    await tester.pumpAndSettle();
-    expect(session.historyManager.undoCount, 1, reason: 'one line, one step');
-  });
-
-  testWidgets('🚨a text not set yet', (tester) async {
-    await up(tester, CanvasTool.text);
+  Future<void> aTextWritten(WidgetTester tester) async {
     await tester.tapAt(visibleCanvasPoint(tester));
     await tester.pumpAndSettle();
     await typeText(tester, 'A');
     await settleWithTheEngine(tester);
-    await closeAsks(tester);
-  });
+  }
+
+  /// Every way a project is let go of by hand, each saying whether it went.
+  final doors =
+      <String, Future<bool Function()> Function(WidgetTester tester)>{
+    'the window closed': (tester) async {
+      AppExitResponse? answered;
+      unawaited(
+        tester.binding.handleRequestAppExit().then((it) => answered = it),
+      );
+      return () => answered == AppExitResponse.exit;
+    },
+    'the app left by the back button': (tester) async {
+      var left = false;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        left = left || call.method == 'SystemNavigator.pop';
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      unawaited(tester.binding.handlePopRoute());
+      return () => left;
+    },
+    'its tab closed': (tester) async {
+      EditorSessionManager on() =>
+          tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session;
+      final session = on();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('project-tab-close-0')),
+      );
+      return () => !identical(on(), session);
+    },
+  };
+
+  /// Whether [close] asks — answered 「cancel」 then — or lets it go.
+  Future<bool> asks(
+    WidgetTester tester,
+    Future<bool Function()> Function(WidgetTester tester) close,
+  ) async {
+    bool asked() => find.byKey(exitWindow).evaluate().isNotEmpty;
+    final went = await close(tester);
+    expect(
+      await settleAsync(
+        tester,
+        () => asked() || went(),
+        step: const Duration(milliseconds: 16),
+      ),
+      isTrue,
+      reason: 'LIVENESS: it asks, or goes',
+    );
+    if (!asked()) {
+      return false;
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(cancel));
+    await tester.pumpAndSettle();
+    expect(went(), isFalse, reason: 'cancelled, it stays');
+    return true;
+  }
+
+  /// What the drawing holds is one step of the history, and one undo takes
+  /// it off again.
+  Future<void> isOneStep(
+    WidgetTester tester,
+    EditorSessionManager session,
+  ) async {
+    BitmapSurface? drawing() {
+      final on = session.editingCanvas.activeBrushEditorSelection!;
+      return session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
+        session.brushFrameKeyForCut(
+          session.requireActiveCut,
+          on.layerId,
+          on.frameId,
+        ),
+      );
+    }
+
+    expect(session.historyManager.undoCount, 1);
+    expect(drawing()?.showsSomethingNow, isTrue);
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(session.historyManager.undoCount, 0);
+    expect(drawing()?.showsSomethingNow ?? false, isFalse);
+  }
+
+  for (final MapEntry(key: said, value: close) in doors.entries) {
+    group('$said:', () {
+      testWidgets('⛔CONTROL: with nothing in the hand it goes unasked', (
+        tester,
+      ) async {
+        await up(tester, CanvasTool.brush);
+        expect(await asks(tester, close), isFalse);
+      });
+
+      testWidgets('⛔CONTROL: a text opened with nothing written goes unasked', (
+        tester,
+      ) async {
+        await up(tester, CanvasTool.text);
+        await tester.tapAt(visibleCanvasPoint(tester));
+        await tester.pumpAndSettle();
+        expect(textField(), findsOneWidget, reason: '⛔premise: opened');
+        expect(await asks(tester, close), isFalse);
+      });
+
+      testWidgets('a line let go, no frame since', (tester) async {
+        final session = await up(tester, CanvasTool.brush);
+        final pen = await aLineDown(tester);
+        await pen.up();
+        expect(await asks(tester, close), isTrue);
+        await isOneStep(tester, session);
+      });
+
+      testWidgets('🚨a line whose pen is still down is asked about, and '
+          'cancelled it is a step as any', (tester) async {
+        final session = await up(tester, CanvasTool.brush);
+        final pen = await aLineDown(tester);
+        expect(await asks(tester, close), isTrue);
+        await pen.up();
+        await tester.pumpAndSettle();
+        await isOneStep(tester, session);
+      });
+
+      testWidgets('🚨a text not set yet is asked about, and cancelled and '
+          'then set it is a step as any', (tester) async {
+        final session = await up(tester, CanvasTool.text);
+        await aTextWritten(tester);
+        expect(await asks(tester, close), isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        await isOneStep(tester, session);
+      });
+    });
+  }
 }
