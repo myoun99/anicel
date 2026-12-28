@@ -1127,15 +1127,22 @@ class _FramePictureViewState extends State<FramePictureView>
   }
 
   /// Whether the row a pen is on shows a drawing its cel is left out of the
-  /// frame's picture for ([FramePictures.celNow]): bytes that would not read
-  /// and have, the cel's note not taken back yet — read for another cel that
-  /// waits in the same bytes, a paste's other copy
-  /// (`BrushFrameStore._readWhereItWaited`).
+  /// frame's picture for as one that would not read
+  /// ([LayerFrameImageCache.unreadable]): its bytes have read, the cel's note
+  /// not taken back yet — read for another cel that waits in the same bytes,
+  /// a paste's other copy (`BrushFrameStore._readWhereItWaited`).
+  ///
+  /// 🚨THE NOTE ASKED, not whether the picture is made of the cel
+  /// ([FramePictures.celNow]): that is no of a cel with nothing to show too,
+  /// and the picture without it is the frame. ↩️Asked so on 2026-12-28, a
+  /// cel wiped to blank tiles, or undone to nothing with the pen's row a
+  /// build behind it, was taken for one left out, and its next stroke was
+  /// drawn with the whole frame composed at every step.
   bool get _penShowsACelLeftOut {
     final cel = _celDrawnOn();
     return cel != null &&
         !widget.live!.activeSurfacePainter!.surface.holdsNothing &&
-        !_pictures.celNow(cel).drawn;
+        _pictures.layerImages.unreadable.has(cel);
   }
 
   /// [key]'s frame made, where the paint laid nothing of [live] to keep —
