@@ -354,7 +354,9 @@ void main() {
     await shows(tester, side: 201);
     canvas.seenBeneath = true;
     tester.renderObject(find.byKey(sprite)).markNeedsPaint();
+    final painted = _Filled.painted;
     await tester.pumpAndSettle();
+    expect(_Filled.painted, painted + 1, reason: 'no pixels are made of it');
     expect(await inTheFrame(tester), isTrue);
     expect(opened, 0);
   });
@@ -387,13 +389,18 @@ void main() {
 }
 
 class _Filled extends CustomPainter {
+  /// How many times one was painted, for the app's frames or for pixels.
+  static int painted = 0;
+
   const _Filled(this.colour);
 
   final Color colour;
 
   @override
-  void paint(Canvas canvas, Size size) =>
-      canvas.drawRect(Offset.zero & size, Paint()..color = colour);
+  void paint(Canvas canvas, Size size) {
+    painted += 1;
+    canvas.drawRect(Offset.zero & size, Paint()..color = colour);
+  }
 
   @override
   bool shouldRepaint(_Filled oldDelegate) => oldDelegate.colour != colour;
