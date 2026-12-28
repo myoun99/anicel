@@ -888,9 +888,12 @@ final class _CelBlobPress<P> {
   /// be read all the same.
   bool _showsSomething;
 
-  /// [pixels], a tile's as it is about to be pressed.
+  /// [pixels], a tile's as it is pressed.
   void seenIn(Uint8List pixels) =>
       _showsSomething = _showsSomething || anyInkIn(pixels);
+
+  /// [seenIn] the [bytes] at [at], where they lie.
+  void seenAt(Pointer<Uint8> at, int bytes) => seenIn(at.asTypedList(bytes));
 
   late final PayloadPress press = PayloadPress(
     pieces.fold(
@@ -980,10 +983,9 @@ FutureOr<T> Function(Future<int> Function(int first) ask) _pressedAsItComes<T>(
             end = _batchEnd(first, cel.tileCount);
             batch = Pointer.fromAddress(await ask(first));
           }
-          final at = batch + (index - first) * bytes;
-          blob
-            ..seenIn(at.asTypedList(bytes))
-            ..press.addAt(at, bytes);
+          final from = (index - first) * bytes;
+          blob.press.addAt(batch + from, bytes);
+          blob.seenAt(batch + from, bytes);
       }
     }
     return then(blob.close());
@@ -1283,9 +1285,8 @@ class AnicelCelBlob {
       // Not asked for none, so a picture of no tiles opens no engine.
       if (tiles.isNotEmpty) {
         read(tiles, (bytes) {
-          blob
-            ..seenIn(bytes)
-            ..press.add(bytes);
+          blob.press.add(bytes);
+          blob.seenIn(bytes);
           upToATile();
         });
       }
