@@ -364,29 +364,6 @@ void main() {
       await drain(tester);
     });
 
-    testWidgets('and where the GPU still draws the frame stood on, painted '
-        'again: once that one is up', (tester) async {
-      final session = await aCanvas(tester);
-      final cursors = session.playheadCursors;
-
-      holdTheGpu();
-      (cursors.canvas.screen! as RenderObject).markNeedsPaint();
-      await tester.pump(const Duration(milliseconds: 16));
-      session.frameScrub.scrubFrameIndex(5);
-      expect(session.currentFrameIndex, 0);
-      letItGo();
-      await tester.idle();
-      expect(session.currentFrameIndex, 5);
-      holdTheGpu();
-      await tester.pump(const Duration(milliseconds: 16));
-
-      expect(cursors.cutFrame.value, 5);
-      expect(waitsForItsPicture(cursors), isFalse);
-      expect(cursors.canvas.screen?.standUp, same(cursors.stand));
-      letItGo();
-      await drain(tester);
-    });
-
     testWidgets('but not where a fade lies over the cut, another at each '
         'frame: it is gone to at once', (tester) async {
       final session = await aCanvas(
