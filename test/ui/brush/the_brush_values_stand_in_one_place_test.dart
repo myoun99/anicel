@@ -281,6 +281,19 @@ void main() {
       );
       expect(landing, findsOneWidget);
       final shown = tester.getRect(landing);
+      // Past the box its group has while the right strip's pills stand in the
+      // corner, and whole there.
+      var on = tester.renderObject(landing);
+      for (var over = on.parent; over != null; over = on.parent) {
+        if (over.describeApproximatePaintClip(on) case final cut?) {
+          final seen = MatrixUtils.transformRect(
+            over.getTransformTo(null),
+            cut,
+          );
+          expect(seen.right, greaterThanOrEqualTo(shown.right), reason: '$over');
+        }
+        on = over;
+      }
       await gesture.up();
       await tester.pumpAndSettle();
       expectOnTheStrip('let go there');
