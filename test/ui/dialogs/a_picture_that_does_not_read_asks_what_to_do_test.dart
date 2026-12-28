@@ -5,20 +5,26 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/brush_history_policy.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
+import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart'
-    show CelKeptIn, CelReadMiss, CelUnreadableNow;
+    show BrushFrameStore, CelKeptIn, CelReadMiss, CelUnreadableNow;
 import 'package:anicel/src/ui/dialogs/unread_cel_window.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show buildAppTheme;
 import 'package:anicel/src/ui/widgets/app_window.dart';
 
+import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/app_faces.dart';
+import '../../helpers/cels_kept_in_a_file.dart';
 
 /// The window a cel whose picture would not read opens — an edit's four
 /// ways out and an export's two, in ONE window (cards an-edit-can-start-
@@ -32,6 +38,37 @@ void main() {
   const lastSaved = ValueKey<String>('unread-cel-last-saved');
   const fromHistory = ValueKey<String>('unread-cel-from-history');
   const readAgain = ValueKey<String>('unread-cel-read-again');
+
+  test('🚨an edit asks of every cel it reaches, not of the first — those '
+      'that would not read, and none that does', () {
+    const canvas = CanvasSize(width: 64, height: 64);
+    BrushFrameKey cel(String frame) => BrushFrameKey(
+      projectId: const ProjectId('p'),
+      trackId: const TrackId('t'),
+      cutId: const CutId('c'),
+      layerId: const LayerId('l'),
+      frameId: FrameId(frame),
+    );
+    final (reads, gone, goneToo) = (cel('1'), cel('2'), cel('3'));
+    final store = BrushFrameStore();
+    addTearDown(store.dispose);
+    keepInAFileThatIsGone(store, {
+      gone: aCelOfManyColours(canvas, 0),
+      goneToo: aCelOfManyColours(canvas, 1),
+    });
+    store.storeBakedSurface(reads, aCelOfManyColours(canvas, 2));
+
+    final unread = UnreadCelsOfAnEdit.among(
+      BrushFrameEditingCoordinator(
+        initialFrameKey: reads,
+        frameStore: store,
+        sessionStore: BrushFrameEditSessionStore(canvasSize: canvas),
+        historyPolicy: const BrushHistoryPolicy(),
+      ),
+      [reads, gone, goneToo],
+    );
+    expect(unread.cels, [gone, goneToo]);
+  });
 
   test('the window says why of the cel that says the most — gone over '
       'busy, then the first — in the file it was kept in', () {

@@ -290,6 +290,21 @@ void main() {
     expect(find.byKey(reset), findsNothing, reason: 'a take only reads');
   }
 
+  /// The cels the canvas is told of from here on, named as [store] names
+  /// them.
+  List<BrushFrameKey> toldFromNow(
+    EditorSessionManager session,
+    BrushFrameStore store,
+  ) {
+    final told = <BrushFrameKey>[];
+    void hear(BrushFrameCacheInvalidation change) =>
+        told.add(store.canonicalKeyOf(change.frameKey));
+    final hub = session.renderCaches.cacheInvalidationHub
+      ..addBrushFrameListener(hear);
+    addTearDown(() => hub.removeBrushFrameListener(hear));
+    return told;
+  }
+
   /// c1 back and read again at the window: it closes, c1 read where it is
   /// kept — the canvas told, which showed it as nothing meanwhile — and no
   /// longer cold, the take carried on reading it.
@@ -300,12 +315,7 @@ void main() {
   ) async {
     back();
     final c1 = keyOf(session, 'c1');
-    final told = <BrushFrameKey>[];
-    void hear(BrushFrameCacheInvalidation change) =>
-        told.add(store.canonicalKeyOf(change.frameKey));
-    final hub = session.renderCaches.cacheInvalidationHub
-      ..addBrushFrameListener(hear);
-    addTearDown(() => hub.removeBrushFrameListener(hear));
+    final told = toldFromNow(session, store);
     await tester.tap(find.byKey(readAgain));
     expect(
       await settleAsync(
@@ -520,10 +530,16 @@ void main() {
     await drag(tester, kind: PointerDeviceKind.stylus);
     asked(tester, session, store);
 
+    final told = toldFromNow(session, store);
     await tester.tap(find.byKey(reset));
     await tester.pumpAndSettle();
     expect(find.byKey(window), findsNothing, reason: 'reset closes it');
     final c1 = keyOf(session, 'c1');
+    expect(
+      told,
+      contains(store.canonicalKeyOf(c1)),
+      reason: 'what shows the cel elsewhere is made again',
+    );
     expect(
       session.pixelEditing.coordinator!.whyAnEditOfItIsRefused(c1),
       isNull,
