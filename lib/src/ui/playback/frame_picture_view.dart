@@ -3411,11 +3411,19 @@ class _RenderFrameScreen extends RenderBox
 
   /// Puts the frame drawn ahead up, where it is what this paint would draw —
   /// and lets go of it: whether it is up.
+  ///
+  /// ⚠️One the GPU is still drawing is held on to: this paint is of the frame
+  /// stood on yet — a row's eye turned off, say —, and the playhead waits for
+  /// that one. ↩️Let go of here, it was waited for all the same and its frame
+  /// drawn again after (main PC, 2026-12-29: of 48 moves to frames that had
+  /// to be made, 25 went up as drawn ahead).
   bool _turnedToTheFrameAhead(ScreenTexture texture, (int, int) corner) {
     final on = texture.aheadOn;
+    if (on == null) {
+      return false;
+    }
     try {
-      return on != null &&
-          _isShownOn(on, texture, corner) &&
+      return _isShownOn(on, texture, corner) &&
           texture.putUpAhead(standingFor: _drawnFor(corner));
     } on CelUnreadableNow {
       // Drawn as any other, which says so ([_present]).
