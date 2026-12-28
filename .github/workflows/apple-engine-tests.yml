@@ -65,13 +65,12 @@ jobs:
       # The two apps just built are the ones a cable puts beside the user's
       # own, and are named so; and what a Mac's session runs first goes on
       # the Mac's own bash, 3.2 (관제 2026-12-28, card a-mac-comes-home-and-
-      # the-ipad-is-wired-to-it). Written with no Mac at hand: it stops
-      # nothing till one has shown it green, as the pen's did — so each
-      # answer is a line of the run's summary, where a red is not lost
-      # inside a green run.
+      # the-ipad-is-wired-to-it). Each answer is a line of the run's
+      # summary, which says which one it was.
+      # ↩️It stopped nothing till a Mac had shown it green (run
+      # 52247550212, 2026-12-28), as the pen's did.
       - name: A cable's build has a name of its own
         timeout-minutes: 5
-        continue-on-error: true
         run: |
           failed=0
           says() {
