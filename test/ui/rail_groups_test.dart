@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/theme/strip_ground.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
 import 'package:anicel/src/ui/widgets/dock_edge_splitter.dart';
 import 'package:anicel/src/ui/widgets/face_ink_well.dart';
@@ -659,7 +660,7 @@ void main() {
           .first;
       expect(
         face,
-        isNot(paintsShape(color: AppColors.pillShown)),
+        isNot(paintsShape(color: StripGround.worn.pillShown)),
         reason: 'shut',
       );
 
@@ -668,14 +669,15 @@ void main() {
 
       expect(
         face,
-        paintsShape(color: AppColors.pillShown),
+        paintsShape(color: StripGround.worn.pillShown),
         reason: 'open',
       );
-      final panel = find.byType(ColorWheelPanel);
-      expect(panel, findsOneWidget);
+      expect(find.byType(ColorWheelPanel), findsOneWidget);
       // SIDEWAYS: beside the strip, not hanging off it downward the way the
-      // strip popup did.
-      expect(tester.getRect(panel).right, lessThanOrEqualTo(strip.left + 0.5));
+      // strip popup did. The panel's own box: the wheel in it may be wider,
+      // and scrolls.
+      final panel = find.byKey(const ValueKey<String>('panel-content-color'));
+      expect(tester.getRect(panel).right, lessThanOrEqualTo(strip.left));
       expect(
         find.byKey(const ValueKey<String>('panel-tab-color')),
         findsOneWidget,

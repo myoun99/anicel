@@ -1,4 +1,5 @@
 import '../helpers/screens_left_of_the_engine.dart';
+import '../helpers/test_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -19,8 +20,9 @@ void main() {
   // `test/ui/menu/the_top_strip_gives_way_test.dart`), so a narrow window is
   // pumped like any other and every error is this test's own.
   Future<Rect> pumpNarrow(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(640, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    // ↩️At 640 while the strips had a ground, which took its ends: with none
+    // the region has the window's whole width.
+    openTestWindow(tester, const Size(560, 1000));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );

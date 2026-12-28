@@ -229,7 +229,12 @@ void main() {
     expect(hand(tester).color, inHand, reason: 'the pick is the window\'s');
     expect(session.canUndo, undoable, reason: 'and nothing was drawn');
 
-    await tester.tapAt(const Offset(4, 4));
+    // On a pill, not on the canvas beside it, which runs under the strips to
+    // the window's edge: a press there picks.
+    final outside = tester.getTopLeft(
+      find.byKey(const ValueKey<String>('top-strip-project-button')),
+    ) + const Offset(8, 8);
+    await tester.tapAt(outside);
     await tester.pumpAndSettle();
     expect(find.byKey(wheel), findsNothing);
     expect(hand(tester).tool, CanvasTool.brush);

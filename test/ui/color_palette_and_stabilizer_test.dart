@@ -191,14 +191,15 @@ void main() {
     expect(find.text('#E53935'), findsOneWidget);
   });
 
-  testWidgets('R9 #17: the tool rail is 50 wide and its column fits — what '
+  testWidgets('R9 #17: the tool rail is 54 wide and its column fits — what '
       'the old 72 had over its buttons handed back to the canvas', (
     tester,
   ) async {
     await _pumpWorkspace(tester);
 
-    // 2 more than R9 left it, since its buttons stand in pills (F-750).
-    expect(ToolsPanel.dockWidth, 50);
+    // 2 more than R9 left it, since its buttons stand in pills (F-750), and
+    // 4 more since those stand off the window's edge, on no ground.
+    expect(ToolsPanel.dockWidth, 54);
     final railWidth = tester
         .getSize(find.byKey(const ValueKey<String>('tools-panel')))
         .width;

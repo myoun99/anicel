@@ -353,10 +353,11 @@ void main() {
       final workspace = workspaceOf(tester);
       final brush = workspace.brushTool!;
       brush.value = brush.value.copyWith(tool: CanvasTool.select);
-      // Far enough right for the whole pill to stand clear of the panels:
+      // Far enough right for the whole pill to stand clear of the panels,
+      // and of the brush's own along their edge:
       // it does not move for the room (F-332), and its four are leftmost.
       workspace.canvasSelectionCommands!.setRegion(
-        window(session, left: 610, top: 10, right: 620, bottom: 20),
+        window(session, left: 710, top: 10, right: 720, bottom: 20),
       );
       await pumpFrames(tester);
       expect(
@@ -405,15 +406,15 @@ void main() {
     testWidgets('a press slides the picture inside the marquee at once, and '
         'the marquee stays', (tester) async {
       final session = await selectOnTheCanvas(tester);
-      paint(session, 'c0', {(615, 15): red});
+      paint(session, 'c0', {(715, 15): red});
       final region = workspaceOf(tester).canvasSelectionCommands!.region;
 
       await tester.tap(inThePill('nudge-down'));
       await pumpFrames(tester);
       await theStepUnderWayLands(tester);
 
-      expect(pixel(session, 'c0', 615, 16), redAt);
-      expect(pixel(session, 'c0', 615, 15), 0);
+      expect(pixel(session, 'c0', 715, 16), redAt);
+      expect(pixel(session, 'c0', 715, 15), 0);
       expect(
         workspaceOf(tester).canvasSelectionCommands!.region,
         region,

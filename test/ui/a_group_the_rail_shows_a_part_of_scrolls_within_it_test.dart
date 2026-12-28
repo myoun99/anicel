@@ -188,7 +188,10 @@ void main() {
       'the colours, cut from above, keep their floor and their bottom', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1440, 907));
+    // ↩️907 tall, which with no ground under the strips shows as much of the
+    // colours as they are laid in at the least: the rail starts at the
+    // window's corner then.
+    await tester.binding.setSurfaceSize(const Size(1440, 840));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),

@@ -53,7 +53,8 @@ void main() {
     expect(before.toSet(), {ruler()}, reason: 'premise: they start alike');
 
     // A drag along the zoom's readout (F-463 took the + off).
-    await dragTimelineZoom(tester, 25);
+    // Far enough that the cut is longer than what shows it.
+    await dragTimelineZoom(tester, 100);
 
     expect(ruler(), greaterThan(before.first), reason: 'premise: it zoomed');
     expect(widths().toSet(), {ruler()});

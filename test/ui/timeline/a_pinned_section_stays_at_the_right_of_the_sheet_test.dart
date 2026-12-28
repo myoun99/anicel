@@ -62,8 +62,12 @@ void main() {
 
   /// The sheet on a screen [height] tall — one tall enough for the columns'
   /// heads to stand whole where a test presses one.
-  Future<void> pump(WidgetTester tester, {double height = 900}) async {
-    await tester.binding.setSurfaceSize(Size(1400, height));
+  Future<void> pump(
+    WidgetTester tester, {
+    double width = 1400,
+    double height = 900,
+  }) async {
+    await tester.binding.setSurfaceSize(Size(width, height));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: project())),
@@ -249,7 +253,7 @@ void main() {
 
   testWidgets('a sweep of eyes pressed on a pinned column paints the columns '
       'it crosses left of the band — none the band covers', (tester) async {
-    await pump(tester, height: 1600);
+    await pump(tester, width: 1300, height: 1600);
     TabRailWiring.of(session).togglePin(TimelineSection.camera);
     await tester.pumpAndSettle();
     columns(tester).jumpTo(0);

@@ -208,8 +208,13 @@ void main() {
     expect(session.playbackRig.playback.isPlaying, isFalse);
     expect(tools.value.color, ink);
     // Stopped, the run layer is gone and lets go of the hand it told: off
-    // every canvas the tool comes back, Alt still held.
-    await mouse.moveTo(const Offset(1, 1));
+    // every canvas the tool comes back, Alt still held. ↩️At the window's
+    // corner, which is the canvas's where the strips have no ground.
+    await mouse.moveTo(
+      tester.getCenter(
+        find.byKey(const ValueKey<String>('top-strip-project-button')),
+      ),
+    );
     await tester.pump();
     expect(tools.value.tool, CanvasTool.brush, reason: 'off every canvas');
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
