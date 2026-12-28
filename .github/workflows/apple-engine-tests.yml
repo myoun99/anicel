@@ -107,6 +107,19 @@ jobs:
           esac
           exit "$failed"
 
+      # The same two apps, asked whether they open on the oldest macOS and iOS
+      # they say they run on (관제 2026-12-29, card the-mac-app-says-macos-12-
+      # and-three-of-its-libraries-say-13): no runner is old enough to try it.
+      # What each binds is the crates' and the Swift's, the same in a debug
+      # build as in the one that goes out.
+      - name: The apps open on the oldest systems they name
+        timeout-minutes: 10
+        run: |
+          /bin/bash tool/apple_opens_on_its_oldest_test.sh
+          /bin/bash tool/apple_opens_on_its_oldest.sh \
+            build/macos/Build/Products/Debug/Anicel.app \
+            build/ios/iphoneos/Runner.app
+
       # The pen's own tests, which ask AppKit what a Mac pen's lines rest on
       # (native/pen/src/tests/appkit.rs). gpu-engine.yml's Mac job has them
       # too, and was last dispatched five days before they were written, so
