@@ -59,6 +59,7 @@ import '../services/composite_effect_paint.dart'
         PaintedMatteAlone,
         PaintedMix,
         PaintedNoise,
+        PaintedOnEarlier,
         PaintedOver,
         PaintedPattern,
         PaintedPlaced,
@@ -1333,50 +1334,43 @@ class _TreePlan {
       _roundLaw(law.kind),
       [if (law.holdsThePaper) ..._paperWords, ...law.words],
     ),
-    PaintedAsOpaque(:final back) => (chain) =>
-        plan.chainLays(chain, GpuLaysLaw.matte, const [0], back: back),
-    PaintedBevel(:final words) => (chain) =>
-        plan.chainLays(chain, GpuLaysLaw.bevel, words, back: 1),
-    // The picture is what its height was made of, before that was softened.
-    PaintedRelief(:final words) => (chain) => plan.chainLays(
-      chain,
-      GpuLaysLaw.relief,
-      [...words, ..._paperWords],
-      back: 2,
-    ),
-    PaintedRough(:final back) => (chain) => plan.chainLays(
-      chain,
-      GpuLaysLaw.rough,
-      painted.on(paper).words(alone: _operationOf(null)),
-      back: back,
-    ),
-    PaintedApart(:final words) => (chain) =>
-        plan.chainLays(chain, GpuLaysLaw.apart, words, back: 1),
-    PaintedTaken(:final colours, :final onThePaper) => (chain) =>
-        plan.chainLays(chain, GpuLaysLaw.taken, [
-          colours,
-          ...onThePaper ? _paperWords : _everywhere,
-        ], back: 1),
     PaintedMatteAlone(:final matte) => (chain) {
       final (law, words) = _lawOf(matte, alone: true);
       plan.chainColour(chain, law, words);
     },
-    PaintedCut(:final back) => (chain) =>
-        plan.chainLays(chain, GpuLaysLaw.matte, const [1], back: back),
-    PaintedGlow(:final operation, :final light, :final back) => (chain) =>
-        plan.chainLays(
-          chain,
-          GpuLaysLaw.glow,
-          [
-            _operationOf(operation),
-            ...light,
-          ],
-          back: back,
-        ),
-    PaintedOver(:final back) => (chain) =>
-        plan.chainLays(chain, GpuLaysLaw.over, const [], back: back),
+    PaintedOnEarlier(:final back) => (chain) {
+      final (law, words) = _laysOf(painted);
+      plan.chainLays(chain, law, words, back: back);
+    },
     PaintedMix(:final share, :final back) => _mixed(share, back: back),
   };
+
+  /// The engine's law [painted] lays the two pictures by, and what it reads
+  /// of it.
+  (GpuLaysLaw, List<int>) _laysOf(PaintedOnEarlier painted) =>
+      switch (painted) {
+        PaintedAsOpaque() => (GpuLaysLaw.matte, const [0]),
+        PaintedCut() => (GpuLaysLaw.matte, const [1]),
+        PaintedBevel(:final words) => (GpuLaysLaw.bevel, words),
+        PaintedRelief(:final words) => (
+          GpuLaysLaw.relief,
+          [...words, ..._paperWords],
+        ),
+        PaintedRough() => (
+          GpuLaysLaw.rough,
+          painted.on(paper).words(alone: _operationOf(null)),
+        ),
+        PaintedApart(:final words) => (GpuLaysLaw.apart, words),
+        PaintedTaken(:final colours, :final onThePaper) => (
+          GpuLaysLaw.taken,
+          [colours, ...onThePaper ? _paperWords : _everywhere],
+        ),
+        PaintedGlow(:final operation, :final light) => (
+          GpuLaysLaw.glow,
+          [_operationOf(operation), ...light],
+        ),
+        PaintedOver() => (GpuLaysLaw.over, const []),
+      };
 
   /// The engine's law [painted] is, and what it reads of it — of a matte,
   /// put on its picture or [alone].

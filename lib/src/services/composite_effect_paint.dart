@@ -2611,31 +2611,34 @@ final class PaintedMatteAlone extends PaintedEffect {
       forWhat.fold(drawn, (drawn, each) => each.past(drawn));
 }
 
-/// The picture its effect was handed, [back] before this, cut by what that
-/// effect made since: a softened matte's (`Op::Matte`).
-final class PaintedCut extends PaintedEffect {
-  const PaintedCut({required this.back});
+/// What the effect before it made laid with the picture that the one [back]
+/// before it was handed: a law of two pictures.
+sealed class PaintedOnEarlier extends PaintedEffect {
+  const PaintedOnEarlier({this.back = 1});
 
   final int back;
+}
+
+/// The picture its effect was handed, [back] before this, cut by what that
+/// effect made since: a softened matte's (`Op::Matte`).
+final class PaintedCut extends PaintedOnEarlier {
+  const PaintedCut({required super.back});
 }
 
 /// The picture its effect was handed, [back] before this, as opaque as what
 /// that effect made since: a choke's, and one whose alpha is blurred apart
 /// (`Op::Matte`).
-final class PaintedAsOpaque extends PaintedEffect {
-  const PaintedAsOpaque({required this.back});
-
-  final int back;
+final class PaintedAsOpaque extends PaintedOnEarlier {
+  const PaintedAsOpaque({required super.back});
 }
 
 /// The picture its effect was handed, [back] before this, eaten into from its
 /// edges by how deep within it that effect has told each pixel to lie
 /// ([RoughEdge], `Op::Laid`, blur/rough.wgsl): fx Roughen Edges'.
-final class PaintedRough extends PaintedEffect {
-  const PaintedRough(this.effect, {required this.back});
+final class PaintedRough extends PaintedOnEarlier {
+  const PaintedRough(this.effect, {required super.back});
 
   final ResolvedLayerEffect effect;
-  final int back;
 
   /// How deep the pixels of [effect]'s picture are told to lie: as deep as
   /// it eats, wherever the paper lies.
@@ -2686,7 +2689,7 @@ final class PaintedRough extends PaintedEffect {
 /// The picture lit by how the effect before it — that picture, blurred —
 /// rises towards a light (`Op::Laid`, blur/bevel.wgsl). It draws no pixel
 /// more nor less.
-final class PaintedBevel extends PaintedEffect {
+final class PaintedBevel extends PaintedOnEarlier {
   /// What [height] blurs lit from [degrees], up at 0 and clockwise, by
   /// [intensity] of the colour [argb], 0…1: all of it on the first pixel of
   /// an edge that faces the light squarely, and as much less past that as
@@ -2724,8 +2727,9 @@ final class PaintedBevel extends PaintedEffect {
 /// so the wider it is softened the higher it stands, and is as steep. ↩️Till
 /// 2026-12-28 an emboss was a difference between two pixels, so many times
 /// over (relief.wgsl has it).
-final class PaintedRelief extends PaintedEffect {
-  /// What [height] softens lit from [degrees], up at 0 and clockwise.
+final class PaintedRelief extends PaintedOnEarlier {
+  /// What [height] softens lit from [degrees], up at 0 and clockwise. The
+  /// picture is what that height was made of, before it was softened.
   PaintedRelief(
     GaussianBlur height, {
     required double degrees,
@@ -2736,7 +2740,8 @@ final class PaintedRelief extends PaintedEffect {
          (turnSin(degrees) * _far).round(),
          (-turnCos(degrees) * _far).round(),
          if (ofItsOwnColour) 1 else 0,
-       ];
+       ],
+       super(back: 2);
 
   /// All a height may be, of which being all opaque is a half and being all
   /// bright the other.
@@ -2765,7 +2770,7 @@ final class PaintedRelief extends PaintedEffect {
 /// it — that picture blurred — made of it: by [amount] of what the two are
 /// apart, 1 for as much again, less [threshold] of the whole, 0…1
 /// (`Op::Laid`, blur/apart.wgsl). It draws no pixel more nor less.
-final class PaintedApart extends PaintedEffect {
+final class PaintedApart extends PaintedOnEarlier {
   const PaintedApart({required this.amount, required this.threshold});
 
   final double amount;
@@ -2784,7 +2789,7 @@ final class PaintedApart extends PaintedEffect {
 
 /// The picture with [colours] of it those of what the effect before it —
 /// that picture blurred — made of it (`Op::Laid`, blur/taken.wgsl).
-final class PaintedTaken extends PaintedEffect {
+final class PaintedTaken extends PaintedOnEarlier {
   const PaintedTaken(this.colours, {required this.onThePaper});
 
   /// A bit each: red's 1, green's 2, blue's 4.
@@ -2836,19 +2841,17 @@ final class PaintedPlaced extends PaintedEffect {
 
 /// The picture that the effect [back] before this was handed, over what the
 /// one before it made of that (`Op::Laid`, blur/over.wgsl).
-final class PaintedOver extends PaintedEffect {
-  const PaintedOver({required this.back});
-
-  final int back;
+final class PaintedOver extends PaintedOnEarlier {
+  const PaintedOver({required super.back});
 }
 
 /// A glow's light — what the effect before it made — laid with the picture
 /// that the one [back] before it was handed (`Op::Laid`, blur/glow.wgsl).
-final class PaintedGlow extends PaintedEffect {
+final class PaintedGlow extends PaintedOnEarlier {
   const PaintedGlow({
     required this.operation,
     required this.light,
-    required this.back,
+    required super.back,
   });
 
 
@@ -2858,7 +2861,6 @@ final class PaintedGlow extends PaintedEffect {
 
   /// The words of `glow.wgsl` after its operation ([Glow.light]).
   final List<int> light;
-  final int back;
 }
 
 /// What the effect before it made laid over what that effect was handed —
@@ -3621,15 +3623,7 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     PaintedCast() ||
     PaintedPlaced() ||
     PaintedRound() ||
-    PaintedAsOpaque() ||
-    PaintedApart() ||
-    PaintedBevel() ||
-    PaintedRelief() ||
-    PaintedRough() ||
-    PaintedTaken() ||
-    PaintedCut() ||
-    PaintedOver() ||
-    PaintedGlow() => true,
+    PaintedOnEarlier() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
     PaintedBright() || PaintedMix() || PaintedMatteAlone() => false,
     PaintedInLab() || PaintedHeight() => false,
