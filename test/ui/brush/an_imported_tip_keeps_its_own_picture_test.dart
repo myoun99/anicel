@@ -48,18 +48,22 @@ void main() {
     return (tips: tips, brushes: brushes);
   }
 
-  Future<void> bringIn(_App app, List<BrushPreset> presets) async {
-    await app.brushes.importFile((
-      name: 'pack.$anicelBrushExtension',
-      bytes: utf8.encode(encodeBrushPack(BrushPack(presets: presets))),
-    ));
-    // Its tips and the two files are written behind the message.
+  /// Its tips and the two files, written behind the import's message.
+  Future<void> landed(_App app) async {
     while (brushTipMasksIn(
       app.brushes.presets,
     ).any((carried) => app.tips.maskFor(carried.mask.id) == null)) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
     await settingsFilesLanded();
+  }
+
+  Future<void> bringIn(_App app, List<BrushPreset> presets) async {
+    await app.brushes.importFile((
+      name: 'pack.$anicelBrushExtension',
+      bytes: utf8.encode(encodeBrushPack(BrushPack(presets: presets))),
+    ));
+    await landed(app);
   }
 
   List<String> tipPictures() => [
@@ -175,6 +179,40 @@ void main() {
       [40, 200, 40],
     );
     expect(tipPictures(), ['paper-2.png', 'paper.png']);
+  });
+
+  test('a file imported while the last one\'s tips are still written', () async {
+    final first = await launch();
+    Future<String?> hand(BrushTipMask paper) => first.brushes.importFile((
+      name: 'pack.$anicelBrushExtension',
+      bytes: utf8.encode(
+        encodeBrushPack(BrushPack(presets: [papered('b', paper)])),
+      ),
+    ));
+
+    await hand(picture(40));
+    expect(first.tips.maskFor('paper'), isNull, reason: 'still on its way');
+    await hand(picture(200));
+
+    expect(
+      [for (final paper in papersNamed(first.brushes, 'b')) paper!.id],
+      ['paper', 'paper-2'],
+    );
+    await landed(first);
+  });
+
+  test('a built-in tip\'s id with another picture, and with its own', () async {
+    final first = await launch();
+    final builtIn = first.tips.tips.first.mask!;
+
+    await bringIn(first, [
+      papered('other', picture(200, id: builtIn.id)),
+      papered('own', builtIn),
+    ]);
+
+    expect(papersNamed(first.brushes, 'other').single!.id, '${builtIn.id}-2');
+    expect(papersNamed(first.brushes, 'own').single, same(builtIn));
+    expect(first.tips.maskFor(builtIn.id), same(builtIn));
   });
 
   test('a tip the library has not read yet is not written over', () async {
