@@ -216,13 +216,23 @@ fn what_pages_a_plan_reads_none_of_cost() {
                     stamps: None,
                     variant: 0,
                 };
-                let show = |by: Option<Compiled>| {
-                    let budget = Budget { by, ..composite.widest() };
+                let show = |by: Compiled| {
+                    let budget = Budget { by: Some(by), ..composite.widest() };
                     composite.show(engine, &plan, &surface, [0, 0, width, height], budget).expect("show");
                 };
-                show(None);
-                composite.settle();
-                let its_own = *composite.passes.asked_by_plans().last().expect("a pass asked for");
+                // Said, not read off what was asked for last: the widest is
+                // the step's own past half of it, asked for already.
+                let its_own = Compiled {
+                    modes: ResampleModes::default().once_moved(&map),
+                    levels: 1,
+                    masked: false,
+                    normal: true,
+                    outlined: false,
+                    matted: false,
+                    pages: on,
+                    ..Compiled::full(Some("rgba8unorm"), widest)
+                }
+                .by_steps(widest);
                 let mut binds = vec![on, its_own.pages, widest];
                 binds.dedup();
                 for pages in binds {
@@ -231,10 +241,10 @@ fn what_pages_a_plan_reads_none_of_cost() {
                         composite.apart.begin(engine);
                     }
                     composite.settle();
-                    let [wall] = timed([&mut || show(Some(by))]);
+                    let [wall] = timed([&mut || show(by)]);
                     let _ = took(engine);
                     for _ in 0..SHOWS {
-                        show(Some(by));
+                        show(by);
                         engine.wait().expect("wait for the GPU");
                     }
                     let gpu = gpu_of(&took(engine)).0 / SHOWS as f64;
