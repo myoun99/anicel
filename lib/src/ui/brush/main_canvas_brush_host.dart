@@ -568,11 +568,13 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
   /// with no window.
   bool _anEditMayBegin(Iterable<BrushFrameKey> cels) => anEditMayBegin(
     mounted ? context : null,
-    _coordinator,
-    cels,
-    cacheInvalidationSink: _cacheInvalidationSink,
-    history: widget.historyManager,
-    projectFile: widget.projectFileOf?.call(),
+    UnreadCelsOfAnEdit.among(
+      _coordinator,
+      cels,
+      cacheInvalidationSink: _cacheInvalidationSink,
+      history: widget.historyManager,
+      projectFile: widget.projectFileOf?.call(),
+    ),
     celsNamed: widget.celsNamed,
     // What it read, or the blank it began again on, shows.
     answered: () {

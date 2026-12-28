@@ -1615,7 +1615,16 @@ void main() {
   /// a-copy-of-a-drawing-whose-data-changed-is-told-nowhere).
   /// 🔬`clean_code_diff` over master (`7a2568f457`), which stood at 490,
   /// names those three added and nothing gone.
-  const wideSignatures = 493;
+  ///
+  /// 493 → 489 on 2026-12-28, four gone (card an-edits-question-of-unread-
+  /// cels-takes-eight-things): `anEditMayBegin` takes the cels it asks of as
+  /// the one value its window acts on, `aSheetEditMayBegin` the window that
+  /// holds the plane and the key it was handed apart — and who hears of an
+  /// ink's edits is the ink's own now, which took it out of
+  /// `SheetInkController.commitStroke` and `putPhoto`.
+  /// 🔬`clean_code_diff` over master (`24ea88e9ed`), which stood at 493,
+  /// names those four gone and nothing added.
+  const wideSignatures = 489;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

@@ -532,7 +532,6 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
             cutId: _documentCut!.id,
             views: views,
             strokeHold: _strokeHold,
-            cacheInvalidationSink: _cacheInvalidationSink,
             inkController: widget.inkController,
             inkTool: _inkMount()?.tool,
             imageFor: widget.imageFor,

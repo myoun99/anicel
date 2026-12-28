@@ -888,7 +888,6 @@ class _ConteTabHostState extends State<ConteTabHost> {
       },
       viewport: viewport,
       beforeLanding: _makeWhatTheStrokeLandsIn,
-      cacheInvalidationSink: _cacheInvalidationSink,
     ),
   );
 
@@ -1012,24 +1011,12 @@ class _ConteTabHostState extends State<ConteTabHost> {
   /// Whether a mark on [window]'s cel may begin: a picture's is the canvas's
   /// own cel, a band's the sheet's [ink].
   bool _anEditMayBegin(ConteInkController ink, SheetWindow window) =>
-      switch (window.plane) {
-        final CanvasSize size => aSheetEditMayBegin(
-          context,
-          session: _session,
-          ink: widget.pictures!,
-          plane: size,
-          key: window.key,
-          cacheInvalidationSink: _session.renderCaches.cacheInvalidationHub,
-        ),
-        _ => aSheetEditMayBegin(
-          context,
-          session: _session,
-          ink: ink,
-          plane: null,
-          key: window.key,
-          cacheInvalidationSink: _cacheInvalidationSink,
-        ),
-      };
+      aSheetEditMayBegin(
+        context,
+        session: _session,
+        ink: window.plane is CanvasSize ? widget.pictures! : ink,
+        window: window,
+      );
 
   /// The one ink layer over the pages on screen: their bands' windows and
   /// their pictures' windows, each moved to where its page lies.
@@ -1051,10 +1038,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
         viewport: viewport,
         strokeActive: _strokeHold,
         strokes: _inkStrokes,
-        cacheInvalidationSink: _cacheInvalidationSink,
         pictures: widget.pictures,
         pictureWindows: _pictureWindowsOf(ink.pages, pictures),
-        pictureInvalidationSink: _session.renderCaches.cacheInvalidationHub,
         unwrittenInkIdOf: _unwrittenInkIdOf,
         refusalOf: _refusalOfCell,
         beforeLanding: _makeWhatTheStrokeLandsIn,

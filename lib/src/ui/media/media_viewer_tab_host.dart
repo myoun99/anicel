@@ -1859,11 +1859,8 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                               context,
                               session: widget.session,
                               ink: ink,
-                              plane: window.plane! as CanvasSize,
-                              key: window.key,
-                              cacheInvalidationSink: _cacheInvalidationSink,
+                              window: window,
                             ),
-                            cacheInvalidationSink: _cacheInvalidationSink,
                           ),
                         // The file still opening, a page on screen not
                         // drawn yet (F-315), or a run parked before a page

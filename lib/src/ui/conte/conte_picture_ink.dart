@@ -234,9 +234,13 @@ SheetPictureOverInk _overInk(
 /// the canvas's sessions follow the store rather than whoever wrote it
 /// (`BrushFrameEditingCoordinator._storeMovedPast`).
 class ContePictureInkController extends SheetInkController<CanvasSize> {
-  ContePictureInkController({required BrushFrameStore cels})
-    : _cels = cels,
-      super(const {}, store: cels);
+  /// [cacheInvalidationSink] is the canvas's own: the cel is the canvas's,
+  /// and the pictures and the playback that show it have to hear.
+  ContePictureInkController({
+    required BrushFrameStore cels,
+    super.cacheInvalidationSink,
+  }) : _cels = cels,
+       super(const {}, store: cels);
 
   final BrushFrameStore _cels;
 

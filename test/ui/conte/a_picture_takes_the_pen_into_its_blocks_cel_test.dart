@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/ui/home_page.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
 import '../../helpers/app_faces.dart';
@@ -48,6 +50,7 @@ import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
 import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/outline_clipper.dart';
@@ -77,6 +80,7 @@ import 'package:anicel/src/ui/timeline/axis_turn.dart'
     show offsetAlong, partAcross;
 import '../../helpers/surface_rgba_in_place.dart';
 import '../../helpers/the_tree_goes_first.dart';
+import '../../helpers/until_the_panel_pictures_land.dart';
 
 /// 🚨A CONTE PICTURE TAKES THE PEN INTO ITS BLOCK'S CEL (유저 2026-09-25,
 /// conte-drawing-target: 「그림 칸 안의 부분은 그 블록의 콘티 레이어
@@ -174,6 +178,7 @@ void main() {
     late ConteInkController ink;
     late ContePictureInkController cels;
     late BrushFrameStore store;
+    late BrushEditCacheInvalidationSink told;
     late HistoryManager history;
     late ContePicture picture;
 
@@ -199,7 +204,11 @@ void main() {
       ink = ConteInkController()..syncGeometry(metrics);
       addTearDown(ink.dispose);
       store = BrushFrameStore();
-      cels = ContePictureInkController(cels: store);
+      told = BrushEditCacheInvalidationSink();
+      cels = ContePictureInkController(
+        cels: store,
+        cacheInvalidationSink: told,
+      );
       addTearDown(cels.dispose);
       history = HistoryManager();
       final strokeActive = ValueNotifier<bool>(false);
@@ -678,6 +687,58 @@ void main() {
       await tester.pump();
       expect(photosShown(), 0);
     });
+
+    // The cel is the canvas's: what shows it elsewhere — the timeline, the
+    // panels' pictures, the playback — is made again only by being told.
+    testWidgets('🚨the pictures made of the cel are told of a stroke on it, '
+        'of the stroke undone and of a photo put there', (tester) async {
+      final origin = await pump(
+        tester,
+        CameraPose(center: CanvasPoint(x: 320, y: 180)),
+      );
+      final cel = picture.window.key;
+      Set<BrushFrameKey> toldOf() {
+        final keys = {for (final change in told.brushFrames) change.frameKey};
+        told.brushFrames.clear();
+        return keys;
+      }
+
+      expect(toldOf(), isEmpty, reason: '⛔premise: nothing drawn yet');
+      final middle = picture.shown.center;
+      await stroke(tester, origin, [middle, middle + const Offset(24, 0)]);
+      expect(toldOf(), {cel});
+      history.undo();
+      expect(toldOf(), {cel}, reason: 'undone');
+
+      cels.putPhoto(
+        plane: picture.window.plane! as CanvasSize,
+        key: cel,
+        reference: photoOf(1).reference,
+        historyManager: history,
+      );
+      expect(toldOf(), {cel}, reason: 'a photo');
+    });
+  });
+
+  testWidgets('🚨in the app, who hears of the conte\'s pictures is the '
+      'canvas\'s own caches', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1500, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(initialProject: createDefaultProject())),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('timeline-mode-conte-button')),
+    );
+    await tester.pumpAndSettle();
+
+    final conte = tester.widget<ConteTabHost>(find.byType(ConteTabHost));
+    expect(
+      conte.pictures!.cacheInvalidationSink,
+      same(conte.session.renderCaches.cacheInvalidationHub),
+    );
+    await untilThePanelPicturesLand(tester, conte.thumbnails!);
   });
 
   /// The conte tab over [session], rebuilt as the workspace rebuilds it —

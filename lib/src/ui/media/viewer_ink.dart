@@ -9,7 +9,6 @@ import '../../models/sheet_paper.dart' show SheetPaper;
 import '../../models/viewer_ink_keys.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
 import '../../services/brush_frame_store.dart';
-import '../../services/cache_invalidation_executor.dart';
 import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
 import '../sheet/sheet_ink_controller.dart';
@@ -88,7 +87,6 @@ class ViewerInkOverlay extends StatelessWidget {
     required this.strokeActive,
     required this.strokes,
     required this.anEditMayBegin,
-    this.cacheInvalidationSink,
   });
 
   /// The viewer's own key prefix — the main viewer's and the sub viewer's.
@@ -111,8 +109,6 @@ class ViewerInkOverlay extends StatelessWidget {
   /// Forwarded to [SheetInkLayer.anEditMayBegin].
   final bool Function(SheetWindow window)? anEditMayBegin;
 
-  final CacheInvalidationSink? cacheInvalidationSink;
-
   @override
   Widget build(BuildContext context) => SheetInkLayer(
     windows: windows,
@@ -131,7 +127,6 @@ class ViewerInkOverlay extends StatelessWidget {
       key: window.key,
       strokeData: strokeData,
       historyManager: historyManager,
-      cacheInvalidationSink: cacheInvalidationSink,
     ),
   );
 }
