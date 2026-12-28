@@ -245,6 +245,18 @@ class BrushTipMask {
   /// The smaller there is of it.
   BrushTipMask get least => lesser ?? this;
 
+  /// This picture under [id].
+  BrushTipMask named(String id) => id == this.id
+      ? this
+      : BrushTipMask(
+          id: id,
+          size: size,
+          width: width,
+          height: height,
+          alpha: alpha,
+          lesser: lesser?.named(id),
+        );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'size': size,

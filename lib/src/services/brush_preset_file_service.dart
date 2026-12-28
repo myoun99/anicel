@@ -334,6 +334,21 @@ List<BrushTipMask> brushSettingsMasksFrom(Object? json) => switch (json) {
   _ => const [],
 };
 
+/// [preset] with each mask a file names by id put through [stand].
+Future<BrushPreset> brushPresetWithMasks(
+  BrushPreset preset,
+  Future<BrushTipMask> Function(BrushTipMask mask) stand,
+) async {
+  var settings = preset.settings;
+  for (final key in brushSettingsMaskKeys) {
+    settings = brushSettingsWithMasks(settings, key, [
+      for (final mask in brushSettingsMasksAt(settings, key))
+        await stand(mask),
+    ]);
+  }
+  return preset.copyWith(settings: settings);
+}
+
 /// Every distinct mask carried by [presets].
 ///
 /// The tip library hoists these on load (`brush_preset_library.dart`): a
