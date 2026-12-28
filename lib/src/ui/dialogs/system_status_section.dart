@@ -297,11 +297,6 @@ class _EntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AppText.strings;
-    // Selection grammar: state reads through COLOR only (no check
-    // marks) — primary = accent, fallback = amber.
-    final stateColor = entry.isPrimary
-        ? AppColors.accent
-        : const Color(0xFFE0A030);
     return Container(
       key: ValueKey<String>('system-status-${entry.subsystem}'),
       padding: const EdgeInsets.all(8),
@@ -326,33 +321,46 @@ class _EntryRow extends StatelessWidget {
           const SizedBox(height: 4),
           // The active-path chip sits on its own line — the names are
           // long on purpose (searchable), so they wrap instead of clip.
-          DecoratedBox(
-            decoration: ShapeDecoration(
-              shape: AppShapes.container(
-                3,
-                side: BorderSide(color: stateColor),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              child: Text(
-                entry.activeIn(
-                  strings.runtimePathActive(
-                    entry.key,
-                    entry.activeKey,
-                    entry.activeWords,
-                  ),
-                ),
-                style: TextStyle(fontSize: 11, color: stateColor),
-              ),
-            ),
-          ),
+          _ActivePathChip(entry: entry),
           const SizedBox(height: 4),
           Text(
             strings.runtimePathDetail(entry.key, entry.detail),
             style: TextStyle(fontSize: 10.5, color: AppColors.textDim),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The implementation in use, in the row's own colour.
+class _ActivePathChip extends StatelessWidget {
+  const _ActivePathChip({required this.entry});
+
+  final RuntimePathEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    // Selection grammar: state reads through COLOR only (no check
+    // marks) — primary = accent, fallback = amber.
+    final stateColor = entry.isPrimary
+        ? AppColors.accent
+        : const Color(0xFFE0A030);
+    final words = AppText.strings.runtimePathActive(
+      entry.key,
+      entry.activeKey,
+      entry.activeWords,
+    );
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: AppShapes.container(3, side: BorderSide(color: stateColor)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Text(
+          entry.activeIn(words),
+          style: TextStyle(fontSize: 11, color: stateColor),
+        ),
       ),
     );
   }
