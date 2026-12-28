@@ -2013,6 +2013,32 @@ final GpuEngine _engine;
     return true;
   }
 
+  /// The sets of all of [asked], each as [_gridOf] answers it — those last
+  /// answered where none of their pages lost a slot since: a page's count
+  /// never goes down, so where the sum of all is what it was, each is.
+  List<GpuTileSet> _setsOf(TileHold hold, TilesAskedAtOnce asked) {
+    final last = asked._answered;
+    if (last != null &&
+        identical(last.by, this) &&
+        _goneFromAny(last.pages) == last.gone) {
+      hold._keptKeys.addAll(last.keys);
+      return last.sets;
+    }
+    final grids = [
+      for (final (:cel, :tiles) in asked._asks) _gridOf(hold, cel, tiles),
+    ];
+    final pages = {for (final grid in grids) ...grid.pages};
+    final sets = [for (final grid in grids) grid.set];
+    asked._answered = (
+      by: this,
+      sets: sets,
+      keys: [for (final grid in grids) grid.keys],
+      pages: pages,
+      gone: _goneFromAny(pages),
+    );
+    return sets;
+  }
+
   /// How many slots went out of each page of the pool's, by its number
   /// ([_Slot.goesOut]) — never fewer, whatever is stored there next.
   final Map<int, int> _goneFrom = {};
@@ -2975,6 +3001,30 @@ final class _KeptGrid {
   );
 }
 
+/// Maps of tiles asked for again and again, all of them together
+/// ([TileHold.setsOf]): the rows of a frame that stay what they are while a
+/// stroke goes on another, at each of its steps.
+///
+/// 🔬Main PC, a cut of 63 rows, by the app's own marks (2026-12-29): asked
+/// one by one, each found where it was, they took 0.02 ms of a step — and
+/// 0.12 to 0.16 beside a load on the memory, a tenth of it.
+final class TilesAskedAtOnce {
+  TilesAskedAtOnce(this._asks);
+
+  final List<({Object cel, Map<TileCoord, BitmapTile> tiles})> _asks;
+
+  /// What they were answered last, and by whom, with the pages they lie on
+  /// and how many slots had gone out of those by then.
+  ({
+    EngineTileLedger by,
+    List<GpuTileSet> sets,
+    List<Set<Object>> keys,
+    Set<int> pages,
+    int gone,
+  })?
+  _answered;
+}
+
 /// What [TileHold.gridOf] answers.
 typedef TileGrid = ({
   int x0,
@@ -3037,6 +3087,14 @@ final class TileHold {
   /// the grid stands.
   GpuTileSet setOf(Object cel, Map<TileCoord, BitmapTile> tiles) =>
       _gridOf(cel, tiles).set;
+
+  /// [setOf] each of [asked], in their order.
+  List<GpuTileSet> setsOf(TilesAskedAtOnce asked) {
+    if (!_open) {
+      throw StateError('a hold is asked inside the call it was handed to');
+    }
+    return _ledger._setsOf(this, asked);
+  }
 
   _KeptGrid _gridOf(Object cel, Map<TileCoord, BitmapTile> tiles) {
     if (!_open) {
