@@ -1635,11 +1635,12 @@ final GpuEngine _engine;
   ];
 
   /// [read], this isolate waiting for no GPU, nor for the turn of the
-  /// engine's thread ([_readOut]).
+  /// engine's thread ([_readOut]): each tile's bytes are those it held as
+  /// it was asked, whatever became of its slot since.
   ///
   /// A device that goes under the wait took these tiles with it: they are
   /// read as [read] reads such a one's.
-  Future<void> _readOnceTold(
+  Future<void> readOnceTold(
     Object cel,
     List<BitmapTile> tiles,
     Pointer<Uint8> into,
@@ -1648,6 +1649,7 @@ final GpuEngine _engine;
     final asked = _askedOfTheEngine(tiles);
     if (asked.isNotEmpty) {
       try {
+        debugBeforeRead?.call(asked);
         await _readOut(cel, asked, into);
       } on GpuRefused {
         if (!_engine.isGone) {
@@ -1713,9 +1715,9 @@ final GpuEngine _engine;
     }
   }
 
-  /// Test seam: told the tiles each [read] asks the engine for, before it
-  /// asks — how a test counts them, or has one refused as a device refuses
-  /// it.
+  /// Test seam: told the tiles each [read] and [readOnceTold] asks the
+  /// engine for, before it asks — how a test counts them, or has one
+  /// refused as a device refuses it.
   @visibleForTesting
   static void Function(List<BitmapTile> tiles)? debugBeforeRead;
 
@@ -1754,7 +1756,7 @@ final GpuEngine _engine;
 
   /// [readEach] of one batch at most, this isolate waiting for no GPU, nor
   /// for the turn of the engine's thread: handed to [use] once the engine
-  /// has told it is read ([_readOnceTold]). Who has more asks again, and
+  /// has told it is read ([readOnceTold]). Who has more asks again, and
   /// gives way in between (`readEachOnce`).
   ///
   /// 🚨What reads for a panel, while the hand goes on, reads by this. ↩️The
@@ -1770,7 +1772,7 @@ final GpuEngine _engine;
     assert(tiles.isNotEmpty && tiles.length <= readBatch);
     final into = malloc<Uint8>(tiles.length * gpuTileBytes);
     try {
-      await _readOnceTold(cel, tiles, into);
+      await readOnceTold(cel, tiles, into);
       _eachIn(into, tiles.length).forEach(use);
     } finally {
       malloc.free(into);

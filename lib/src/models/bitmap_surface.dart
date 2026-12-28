@@ -265,6 +265,11 @@ class BitmapSurface {
   /// ([BitmapTile.showsInkNow]): what a cel's block is tinted by.
   bool get showsSomethingNow => _shows((tile) => tile.showsInkNow);
 
+  /// Whether this picture [showsSomething] as far as is known with no wait
+  /// for the GPU ([BitmapTile.inkWithNoWait]): false says nothing of the
+  /// tiles nobody has told their ink.
+  bool get isKnownToShow => _shows((tile) => tile.inkWithNoWait ?? false);
+
   bool _shows(bool Function(BitmapTile tile) inked) =>
       texts.isNotEmpty || photos.isNotEmpty || _tiles.values.any(inked);
 
