@@ -28,8 +28,9 @@ class BrushTipEntry {
     this.builtIn = false,
   }) : thumbnail = thumbnail == null ? null : Uint8List.fromList(thumbnail);
 
-  /// Library identity. It is also the PNG's FILE NAME, so it is restricted
-  /// to a filename-safe alphabet (see `sanitizeBrushTipId`).
+  /// Library identity, as the brush file it came in says it: any text. What
+  /// its PNG is called is the library folder's to say
+  /// (`BrushTipLibraryService.imagePathFor`).
   final String id;
 
   /// Display name, independent of [id] — renaming a tip must not move its

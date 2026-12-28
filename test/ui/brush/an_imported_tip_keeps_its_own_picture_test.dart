@@ -73,7 +73,7 @@ void main() {
       if (file.path.endsWith('.png')) file.uri.pathSegments.last,
   ]..sort();
 
-  BrushTipMask picture(int value, {int side = 4, String id = 'paper'}) =>
+  BrushTipMask picture(int value, {int side = 4, String id = 'abr-paper'}) =>
       BrushTipMask(
         id: id,
         size: side,
@@ -129,19 +129,19 @@ void main() {
   test('a file imported again adds its picture once', () async {
     final first = await launch();
     await bringIn(first, [papered('b', picture(40))]);
-    expect(tipPictures(), ['paper.png']);
+    expect(tipPictures(), ['abr-paper.png']);
     await bringIn(first, [papered('b', picture(40))]);
-    expect(tipPictures(), ['paper.png'], reason: 'the picture it holds');
+    expect(tipPictures(), ['abr-paper.png'], reason: 'the picture it holds');
 
     await bringIn(first, [papered('b', picture(200))]);
     await bringIn(first, [papered('b', picture(200))]);
     final second = await launch();
     await bringIn(second, [papered('b', picture(200))]);
 
-    expect(tipPictures(), ['paper-2.png', 'paper.png']);
+    expect(tipPictures(), ['abr-paper-2.png', 'abr-paper.png']);
     expect(
       [for (final paper in papersNamed(second.brushes, 'b')) paper!.id],
-      ['paper', 'paper', 'paper-2', 'paper-2', 'paper-2'],
+      ['abr-paper', 'abr-paper', 'abr-paper-2', 'abr-paper-2', 'abr-paper-2'],
     );
   });
 
@@ -180,7 +180,7 @@ void main() {
       ],
       [40, 200, 40],
     );
-    expect(tipPictures(), ['paper-2.png', 'paper.png']);
+    expect(tipPictures(), ['abr-paper-2.png', 'abr-paper.png']);
   });
 
   test('a file imported while the last one\'s tips are still written', () async {
@@ -193,12 +193,12 @@ void main() {
     ));
 
     await hand(picture(40));
-    expect(first.tips.maskFor('paper'), isNull, reason: 'still on its way');
+    expect(first.tips.maskFor('abr-paper'), isNull, reason: 'still on its way');
     await hand(picture(200));
 
     expect(
       [for (final paper in papersNamed(first.brushes, 'b')) paper!.id],
-      ['paper', 'paper-2'],
+      ['abr-paper', 'abr-paper-2'],
     );
     await landed(first);
   });
@@ -233,9 +233,52 @@ void main() {
     addTearDown(tips.dispose);
     final came = await tips.standIn(picture(200), among: {});
 
-    expect(came.id, 'paper-2');
+    expect(came.id, 'abr-paper-2');
     expect(came.alpha.first, 200);
-    expect((await tips.standIn(picture(40), among: {})).id, 'paper');
+    expect((await tips.standIn(picture(40), among: {})).id, 'abr-paper');
+  });
+
+  // A tip called by letters no stored name has is kept under a name made of
+  // its id, and an earlier release kept it under the id itself
+  // (`BrushTipLibraryService`).
+  group('a brush an earlier release brought in, its tip called in Korean', () {
+    const id = 'sut-내 붓 (1)-3-tip';
+
+    /// The app closed, its one tip as that release left it.
+    Future<void> leftByAnEarlierRelease() async {
+      await bringIn(await launch(), [papered('b', picture(40, id: id))]);
+      File(
+        tipFiles().imagePathFor(id),
+      ).renameSync('${room.path}/tips/$id.png');
+    }
+
+    test('🚨read anew by this one: each brush keeps its picture over a '
+        'launch', () async {
+      await leftByAnEarlierRelease();
+
+      final second = await launch();
+      await bringIn(second, [papered('b', picture(200, id: id))]);
+
+      final third = await launch();
+      expect(
+        [
+          for (final paper in papersNamed(third.brushes, 'b'))
+            (paper?.id, paper?.alpha.first),
+        ],
+        [(id, 40), ('$id-2', 200)],
+      );
+      expect(tipPictures(), hasLength(2));
+    });
+
+    test('🚨and read before the library has read a thing', () async {
+      await leftByAnEarlierRelease();
+
+      final tips = BrushTipLibrary(service: tipFiles());
+      addTearDown(tips.dispose);
+      final came = await tips.standIn(picture(200, id: id), among: {});
+
+      expect((came.id, came.alpha.first), ('$id-2', 200));
+    });
   });
 
   test('a mask under another name is the same picture', () {

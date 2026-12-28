@@ -98,28 +98,6 @@ void main() {
     });
   });
 
-  group('sanitizeBrushTipId', () {
-    test('keeps an already safe id', () {
-      expect(sanitizeBrushTipId('abr-1234-tip'), 'abr-1234-tip');
-    });
-
-    test('folds anything that could escape the folder', () {
-      // The id becomes a FILE NAME, which preset ids never were.
-      expect(sanitizeBrushTipId('../../etc/passwd'), 'etc-passwd');
-      expect(sanitizeBrushTipId(r'a\b/c'), 'a-b-c');
-      expect(sanitizeBrushTipId('..'), 'tip');
-    });
-
-    test('folds non-latin names rather than dropping them silently', () {
-      expect(sanitizeBrushTipId('불투명 수채'), 'tip');
-      expect(sanitizeBrushTipId('sut-불투명-42'), 'sut-42');
-    });
-
-    test('collapses runs and trims edges', () {
-      expect(sanitizeBrushTipId('  A***B  '), 'a-b');
-    });
-  });
-
   group('nextUserBrushTipId', () {
     test('two tips minted in the same millisecond differ', () {
       // Registering a folder of images at once does exactly this, and two
