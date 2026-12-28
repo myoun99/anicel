@@ -168,7 +168,9 @@ fn two_painted() -> (Vec<wgpu::Buffer>, Vec<TileSet>) {
 ///
 /// The screen drawn whole off one painted row, its tiles on 3, 5 and 9
 /// pages, by a pass that binds as many, by the step's and by the widest —
-/// read bilinear at × 0.8, a tent at [`ZOOM`], and as it is at × 1. The
+/// read bilinear at × 0.8, a tent at [`ZOOM`], and as it is at × 1; the
+/// tent's, which reads a pixel off the most texels, by each count between
+/// them too, for where on the way it comes to cost. The
 /// GPU's own clock over a show, where the device has one, beside the wall's.
 #[test]
 #[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
@@ -233,7 +235,11 @@ fn what_pages_a_plan_reads_none_of_cost() {
                     ..Compiled::full(Some("rgba8unorm"), widest)
                 }
                 .by_steps(widest);
-                let mut binds = vec![on, its_own.pages, widest];
+                let mut binds = if way.starts_with("the tent") {
+                    (on..=widest).collect()
+                } else {
+                    vec![on, its_own.pages, widest]
+                };
                 binds.dedup();
                 for pages in binds {
                     let by = Compiled { pages, ..its_own };
