@@ -58,6 +58,7 @@ import '../../services/guide_geometry.dart';
 import '../../services/guide_stroke_input.dart';
 import '../../services/bezier_laying.dart';
 import '../../services/stroke_bends.dart';
+import '../../services/stroke_corners.dart';
 import '../../services/stroke_opening_arc.dart';
 import '../../services/stroke_post_correction.dart';
 import '../../services/stroke_stabilizer.dart';

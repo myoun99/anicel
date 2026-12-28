@@ -78,6 +78,7 @@ class _BrushEditStroke {
       },
       at: press.timeStamp,
       position: canvasPosition,
+      seen: press.localPosition,
       lands: _BrushEditOpening.landsOf(event.kind),
     );
     StrokeSteps.armed();
@@ -321,10 +322,12 @@ class _BrushEditStroke {
   /// One pen sample for the stroke: its dabs laid now, blended with the
   /// frame's ([_BrushEditOverlay.queueOverlayDabs]) — or, while the
   /// stroke waits for its first readings ([_BrushEditOpening.holds]),
-  /// held with the others until they come. [read] is what
+  /// held with the others until they come. It was [seen] there in the view,
+  /// and [read] is what
   /// [_BrushEditPressure.noteSample] answered for it.
   void takeSample(
     CanvasPoint penPosition, {
+    required Offset seen,
     required Duration at,
     required ({bool pressure, bool speed}) read,
   }) {
@@ -333,6 +336,7 @@ class _BrushEditStroke {
     if (_state._opening.holds(
       paint,
       penPosition: penPosition,
+      seen: seen,
       at: at,
       read: read,
     )) {

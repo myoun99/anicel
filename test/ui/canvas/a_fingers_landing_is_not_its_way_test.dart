@@ -16,17 +16,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_finger_a_phone_tells.dart';
 import '../../helpers/a_pen_on_the_canvas.dart';
-import '../../helpers/iphone_finger_openings.dart';
 import '../brush_canvas_test_helpers.dart';
 
 /// 🔬F-611 (iPhone): the first 33 ms or so of what UIKit gives of a finger are
 /// its LANDING and not the hand's way — nothing at all for 21–29 ms (builds
 /// 1093 · 1105), samples in a straight run (1109), a hook 10 px deep (1114).
-/// The line goes from the press to the first sample past them along one arc
-/// ([openingArc]), and past that every sample is taken as it is.
+/// The line goes from the press along one arc ([openingArc]) to where the
+/// hand's way is known, and past that every sample is taken as it is.
 /// 🗣️F-611-Q1 (유저 2026-12-03) 「첫 토막만 곡선으로 메운다」 · F-611-Q2
-/// 「아이폰·아이패드 손가락만」 · 12-23 「획 첫부분 직선 아직도있음」.
+/// 「아이폰·아이패드 손가락만」 · 12-23 「획 첫부분 직선 아직도있음」 · 12-28
+/// 「안고쳐졋어」 — the play the phone tells a finger with ([MadeFinger]).
 void main() {
   setUp(() {
     CanvasTouchContacts.reset();
@@ -47,7 +48,7 @@ void main() {
     WidgetTester tester,
     List<Offset> hand, {
     List<Duration>? times,
-    CanvasSize canvas = IphoneOpening.canvas,
+    CanvasSize canvas = MadeFinger.canvas,
   }) => drawWithPen(
     tester,
     hand,
@@ -57,26 +58,27 @@ void main() {
     canvas: canvas,
   );
 
-  group('the strokes the user photographed', () {
-    for (final opening in IphoneOpening.all) {
+  group('a finger told with the phone\'s play', () {
+    for (final (name, finger) in [
+      for (final from in [15.0, 105.0, 195.0, 285.0])
+        (
+          'pressed at $from°',
+          MadeFinger(from: from, radius: 110, pace: 9, inside: 10),
+        ),
+      // An axis stands still where the arc has been carried its four samples.
+      ('that turns back as it lands', _turnsBack),
+    ]) {
       testWidgets(
-        '${opening.build}: opens round, and every sample past the landing is '
-        'on it',
+        '$name: opens round, and every sample past its arc is on the line',
         (tester) async {
-          final drawn = await fingerAlong(
-            tester,
-            opening.hand,
-            times: opening.times,
-          );
+          final (:hand, :times) = (hand: finger.hand, times: finger.times);
+          final drawn = await fingerAlong(tester, hand, times: times);
 
           final line = _centres(drawn.committed);
-          // No straighter and no sharper than a hand's line past its landing,
-          // whose samples stand on whole pixels.
-          final shape = openingShape(line);
-          expect(shape.straight, lessThan(41));
-          expect(shape.bend, lessThan(12));
-          for (final (at, where) in opening.hand.indexed) {
-            if (at == 0 || opening.times[at] >= _landed) {
+          expect(openingShape(line).bend, lessThan(14));
+          final carried = times[_landedAt(times)] + _mostCarried;
+          for (final (at, where) in hand.indexed) {
+            if (at == 0 || times[at] > carried) {
               expect(
                 _offTheLine(_canvas(where), line),
                 lessThan(0.3),
@@ -84,35 +86,41 @@ void main() {
               );
             }
           }
+          // ⛔premise: an arc to the landing's end comes in along an axis
+          // that stands still, and leaves a corner.
+          final landed = _landedAt(times);
+          final short = [
+            _canvas(hand.first),
+            ...laidBezier(
+              openingArc(
+                press: _canvas(hand.first),
+                past: _canvas(hand[landed]),
+                next: _canvas(hand[landed + 1]),
+              )!,
+            ),
+            ...hand.skip(landed + 1).map(_canvas),
+          ];
+          expect(openingShape(short).bend, greaterThan(24));
         },
         variant: ios,
       );
     }
-
-    test('as the phone gave them, they open straight or with a hook', () {
-      final [hole, run, hook, _] = [
-        for (final opening in IphoneOpening.all)
-          openingShape([for (final at in opening.hand) _canvas(at)]),
-      ];
-      expect(hole.straight, greaterThan(70));
-      expect(run.straight, greaterThan(70));
-      expect(hook.bend, greaterThan(70));
-    });
   });
 
-  // ⛔WHAT IS LEFT OF F-611, and no law of a curve's takes it away (a sweep of
-  // circles, 60–600 px at 0.5–4.5 px a millisecond, 12-23): the press of a fast
-  // stroke that stands outside the turn the hand goes on in stands on the way
-  // it came to the landing's end, and every smooth line from there is straight
-  // to within 2 px. Only moving the press would bend it: the dot would then
-  // wait too, and the stroke begin some px from where the finger touched.
-  // None of the eight strokes on the user's photos did it.
+  // ⛔WHAT IS LEFT OF F-611, and no law of a curve's takes it away: the press
+  // of a fast stroke that stands far outside the turn the hand goes on in
+  // stands on the way it came to the arc's end, and every smooth line from
+  // there is straight to within 2 px. Only moving the press would bend it: the
+  // dot would then wait too, and the stroke begin some px from where the
+  // finger touched. ↩️17 px outside a circle of 250 did it while the arc ended
+  // where the landing does (a sweep, 12-23); carried on it opens 41 px
+  // straight there, and it takes twice as far outside.
   testWidgets(
-    'a fast finger whose press stands outside its own turn opens straight, as '
-    'only moving the press could help — and says so',
+    'a fast finger whose press stands far outside its own turn opens straight, '
+    'as only moving the press could help — and says so',
     (tester) async {
       InputInspector.visible.value = true;
-      final (:hand, :times) = _roundPressed(-17);
+      final (:hand, :times) = _roundPressed(-35);
       final drawn = await fingerAlong(tester, hand, times: times);
 
       expect(
@@ -121,16 +129,17 @@ void main() {
       );
       final said = _openingSaid();
       expect(said.straight, greaterThan(70));
-      expect(said.inside, closeTo(-17, 4));
+      expect(said.inside, closeTo(-35, 4));
     },
     variant: ios,
   );
 
   testWidgets(
-    'one whose press stands on its turn or inside it opens round, and says so',
+    'one whose press stands on its turn, inside it or a little outside opens '
+    'round, and says so',
     (tester) async {
       InputInspector.visible.value = true;
-      for (final inside in [0.0, 17.0]) {
+      for (final inside in [-10.0, 0.0, 17.0]) {
         final (:hand, :times) = _roundPressed(inside);
         final drawn = await fingerAlong(tester, hand, times: times);
 
@@ -143,36 +152,61 @@ void main() {
         expect(said.straight, lessThan(41), reason: '$inside px inside');
         expect(said.inside, closeTo(inside, 4));
       }
-      // The user's own fast strokes: inside, all three.
-      for (final opening in IphoneOpening.all.skip(1)) {
-        await fingerAlong(tester, opening.hand, times: opening.times);
-        expect(_openingSaid().inside, greaterThan(4), reason: opening.build);
+    },
+    variant: ios,
+  );
+
+  testWidgets(
+    'the line waits four samples past the landing and one more — ten where an '
+    'axis stands still — and is then at the finger with every sample',
+    (tester) async {
+      for (final (hand, waits) in [
+        (_quarter.hand, 5),
+        // Level: the other axis stands still for good.
+        ([for (var at = 0; at <= 30; at += 1) Offset(20 + 5.0 * at, 20)], 11),
+      ]) {
+        final times = hand.length == 31
+            ? [for (var at = 0; at <= 30; at += 1) _sample(at)]
+            : _quarter.times;
+        final landed = _landedAt(times);
+        for (var given = landed; given <= landed + waits + 4; given += 1) {
+          final drawn = await fingerAlong(
+            tester,
+            hand.take(given + 1).toList(),
+            times: times.take(given + 1).toList(),
+          );
+          final at = given < landed + waits ? 0 : given;
+          expect(
+            drawn.beforeLift.last.center.distanceTo(_canvas(hand[at])),
+            lessThan(1),
+            reason: 'sample $given came, $landed the first past the landing',
+          );
+        }
       }
     },
     variant: ios,
   );
 
   testWidgets(
-    'past its landing the line is at the finger with every sample — none '
-    'waits, and none is let go',
+    'an axis is the screen\'s, however the canvas is turned',
     (tester) async {
-      final opening = IphoneOpening.all.last;
-      final landed = opening.times.indexWhere((at) => at >= _landed);
-      for (var given = 1; given <= opening.hand.length; given += 1) {
-        final drawn = await fingerAlong(
+      Future<List<CanvasPoint>> along(double turned) async => _centres(
+        (await drawWithPen(
           tester,
-          opening.hand.take(given).toList(),
-          times: opening.times.take(given).toList(),
-        );
-        // The sample past the landing waits for the one after, which says the
-        // way it is come to.
-        final at = given - 1 > landed ? given - 1 : 0;
-        expect(
-          drawn.beforeLift.last.center.distanceTo(_canvas(opening.hand[at])),
-          lessThan(1),
-          reason: 'sample ${given - 1} came',
-        );
-      }
+          _turnsBack.hand,
+          stabilization: null,
+          kind: PointerDeviceKind.touch,
+          times: _turnsBack.times,
+          canvas: MadeFinger.canvas,
+          turned: turned,
+        )).committed,
+      );
+      final straight = await along(0);
+      final turned = await along(30);
+      expect(
+        openingShape(turned).bend,
+        closeTo(openingShape(straight).bend, 2),
+      );
     },
     variant: ios,
   );
@@ -182,7 +216,7 @@ void main() {
     'the landing — an ㄱ, a V, and a stroke that comes straight back',
     (tester) async {
       for (final turn in [90.0, 130.0, 180.0]) {
-        for (final side in [9, 10, 12, 16, 24]) {
+        for (final side in [8, 9, 10, 11, 12, 16, 24]) {
           final hand = _cornered(turn, side: side);
           final drawn = await fingerAlong(tester, hand);
 
@@ -283,19 +317,20 @@ void main() {
     'a finger that lifts right past its landing goes straight there from the '
     'press — the landing says nothing of the way then either',
     (tester) async {
-      final hook = IphoneOpening.all[2];
-      final landed = hook.times.indexWhere((at) => at >= _landed);
+      final (:hand, :times) = (hand: _turnsBack.hand, times: _turnsBack.times);
+      final landed = _landedAt(times);
       final drawn = await fingerAlong(
         tester,
-        hook.hand.take(landed + 1).toList(),
+        hand.take(landed + 1).toList(),
+        times: times.take(landed + 1).toList(),
       );
 
       expect(drawn.committed.length, greaterThan(10));
       expect(
         _centres(drawn.committed).map(
           (point) => point.distanceToSegment(
-            _canvas(hook.hand.first),
-            _canvas(hook.hand[landed]),
+            _canvas(hand.first),
+            _canvas(hand[landed]),
           ),
         ),
         everyElement(lessThan(1e-6)),
@@ -388,23 +423,27 @@ void main() {
       // 펜다운한곳만 점 찍히고 그릴때 스트로크 안보여. 펜업해야 생겨」 — a
       // brush that reads pressure, a finger's press painted as it came, and
       // its first move waiting for the next with no sample of the opening.
+      final (:hand, :times) = (hand: _turnsBack.hand, times: _turnsBack.times);
       for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.stylus]) {
         for (final curve in [null, BrushPressureCurve.identity()]) {
           final drawn = await drawWithPen(
             tester,
-            _hand,
+            hand,
             stabilization: null,
             kind: kind,
-            times: _times,
-            pressures: _pressures,
+            times: times,
+            pressures: [
+              for (var at = 0; at < hand.length; at += 1)
+                0.3 + 0.4 * at / hand.length,
+            ],
             sizePressureCurve: curve,
+            canvas: MadeFinger.canvas,
           );
 
-          // Past the first sample out of the landing and the next — what a
-          // finger's holds.
+          // At the finger, well before it lifts.
           expect(
-            drawn.beforeLift.map((dab) => dab.center.x).reduce(math.max),
-            greaterThan(_hand[3].dx),
+            drawn.beforeLift.last.center.distanceTo(_canvas(hand.last)),
+            lessThan(1),
             reason: '$kind, ${curve == null ? 'no' : 'a'} pressure curve',
           );
         }
@@ -583,9 +622,12 @@ void main() {
     testWidgets(
       'how many samples of the landing it let go, and how long it was',
       (tester) async {
-        final hook = IphoneOpening.all[2];
-        final path = await pathOf(tester, hook.hand, hook.times);
-        expect(path, matches(RegExp(r' arc=filled/[\d.]+px let=7/33ms ')));
+        // Seven of the landing's own, and the ten the arc is carried on over
+        // the first past it.
+        final path = await pathOf(tester, [
+          for (var at = 0; at <= 30; at += 1) Offset(20 + 5.0 * at, 20),
+        ], [for (var at = 0; at <= 30; at += 1) _sample(at)]);
+        expect(path, contains(' arc=filled/0.0px let=17/75ms '));
       },
       variant: ios,
     );
@@ -614,11 +656,10 @@ void main() {
           _times.take(3).toList(),
         );
         expect(past, endsWith(' arc=straight let=1/33ms straight=81px'));
-        final hook = IphoneOpening.all[2];
         final within = await pathOf(
           tester,
-          hook.hand.take(4).toList(),
-          hook.times.take(4).toList(),
+          _hand.take(2).toList(),
+          _times.take(2).toList(),
         );
         expect(within, endsWith(' arc=lift'));
       },
@@ -634,7 +675,7 @@ void main() {
           for (var at = 0; at <= 30; at += 1) Offset(20 + 5.0 * at, 20),
         ], times);
         // Told till three landings after the press: the 23rd sample.
-        expect(path, endsWith(' arc=filled/0.0px let=7/33ms straight=115px'));
+        expect(path, endsWith(' arc=filled/0.0px let=17/75ms straight=115px'));
       },
       variant: ios,
     );
@@ -685,10 +726,6 @@ final List<Offset> _hand = [for (final at in _times) _onTheCircle(at)];
 /// A press, and then nothing till the landing is over.
 final List<Duration> _pastTheLanding = [_times.first, ..._times.skip(2)];
 
-/// What a Pencil reads along [_hand]: a press, then forces past it — on
-/// iOS the press's force repeated is its stand-in.
-const List<double> _pressures = [0.3, 0.4, 0.5, 0.6, 0.7];
-
 /// The arc the landing along [_hand] is laid by: the first sample past it is
 /// the one at 33 ms.
 List<CanvasPoint> _firstArc() => openingArc(
@@ -702,6 +739,24 @@ Duration _sample(int at) => Duration(microseconds: (at * 1e6 / 240).round());
 
 /// The first sample past a finger's landing.
 final Duration _landed = _sample(8);
+
+/// Which of a finger's samples taken at [times] is the first past its landing.
+int _landedAt(List<Duration> times) => times.indexWhere((at) => at >= _landed);
+
+/// The longest the arc is carried on past that.
+final Duration _mostCarried = _sample(10);
+
+/// A finger that turns back along an axis as it lands: the axis stands still
+/// four samples past the landing, and goes on four later.
+const MadeFinger _turnsBack = MadeFinger(from: 40, radius: 110, pace: 8);
+
+/// One whose axes both go on, four samples past the landing.
+const MadeFinger _quarter = MadeFinger(
+  from: 15,
+  radius: 110,
+  pace: 9,
+  inside: 10,
+);
 
 /// A hand that goes [side] samples straight, turns by [turn] degrees and goes
 /// eight more: 5 px a sample.
@@ -721,7 +776,7 @@ List<Offset> _cornered(double turn, {required int side}) {
 /// off somewhere else once its opening is long over.
 ({List<Offset> hand, List<Duration> times}) _roundPressed(double inside) {
   const radius = 250.0;
-  const centre = Offset(255, 20 + radius);
+  const centre = Offset(255, 60 + radius);
   Offset round(double along, {double off = 0}) {
     final turn = -math.pi / 2 - along / radius;
     return centre + Offset(math.cos(turn), math.sin(turn)) * (radius - off);

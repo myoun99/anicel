@@ -19,8 +19,16 @@ part of '../interactive_brush_edit_canvas_view.dart';
 ///
 /// So the landing is one thing with one law: the press stays where it was
 /// put, the samples within [_lasts] of it say nothing of the way, and the
-/// line goes from the press to the first past them along one arc
-/// ([openingArc]) — and past that every sample is taken as it is.
+/// line goes from the press along one arc ([openingArc]) to where the hand's
+/// way is known ([_carries]) — and past that every sample is taken as it is.
+///
+/// 🗣️The fourth time (유저 2026-12-28: 「안고쳐졋어. 제대로 근본적으로
+/// 구조적으로 고치고있는거맞나?」). 🔬The phone tells a finger with some 3
+/// points of PLAY along each axis of its screen: an axis that turns back
+/// stands still until the finger has gone the play's width, and then goes on
+/// with it. The arc ended at the first sample past the landing, and in most
+/// of the day's strokes that lay in the middle of such a stand: the arc came
+/// in along the stood axis, and left a flat and a corner of up to 57°.
 ///
 /// ↩️Two laws stood here for parts of it: the hole after the press (12-03),
 /// and runs of samples that stood straight, held through the opening's first
@@ -29,7 +37,12 @@ part of '../interactive_brush_edit_canvas_view.dart';
 /// again and again, and left the landing's turn as a corner of the hand's.
 class _Landing {
   /// A finger lands at [_press].
-  _Landing(this._press);
+  _Landing(this._press) {
+    _corners.add(_pointOf(_press));
+  }
+
+  static PenPoint _pointOf(_WaitingSample sample) =>
+      (position: sample.position, readings: sample.readings);
 
   /// How long after its press a finger's samples are its landing's.
   ///
@@ -49,52 +62,138 @@ class _Landing {
   /// start — and past this time a turn is always the hand's.
   static const Duration _lasts = Duration(milliseconds: 32);
 
+  /// How far past the landing its arc is carried on: four of the phone's
+  /// samples, their stamps a few microseconds either side — and as long
+  /// after as an axis of the screen stands still ([_stands]), to [_atMost].
+  ///
+  /// 🔬Nine of the user's strokes of 2026-12-28 (the card): the sharpest
+  /// bend of the opening goes from 34° in the middle and 57 at the worst to
+  /// 14 and 19. Twice as far on takes 3° more off, for as long again.
+  static const Duration _carries = Duration(milliseconds: 16);
+
+  /// The longest the arc is carried on, ten samples: a hand that goes level
+  /// stands still along the other axis for good.
+  static const Duration _atMost = Duration(milliseconds: 41);
+
+  /// The most the arc turns either side of its chord. Past it the way on is
+  /// not the arc's any more — a turn the hand made while it was carried on —
+  /// and the arc ends at the landing's end, as it does at a corner.
+  static const double _widest = 50 * math.pi / 180;
+
+  /// How many samples back an axis must have stood where it is to be stood
+  /// still, how far the finger must have gone meanwhile, and how near counts
+  /// as the same place — in the view's logical pixels, a third of one being
+  /// the phone's own.
+  static const int _stood = 3;
+  static const double _gone = 1;
+  static const double _same = 0.1;
+
   final _WaitingSample _press;
   final Set<_WaitingSample> _within = {};
-  _WaitingSample? _past;
 
-  /// Where the finger went from there: the first says the way on, and those
-  /// till [_told] what the `path` line says of the opening ([said]).
-  final List<CanvasPoint> _on = [];
+  /// The first sample past the landing and those after it — till the arc's
+  /// end is known, and then till [_told], what the `path` line says of the
+  /// opening ([said]).
+  final List<_WaitingSample> _past = [];
+
+  /// The corners of the line from the press through [_past].
+  final StrokeCorners _corners = StrokeCorners();
+
+  /// Which of [_past] the arc is carried on to, while the one after it — the
+  /// way on — is still to come.
+  int? _carriedTo;
+
+  /// Which of [_past] the arc ends at, once that is known.
+  int? _end;
 
   /// Three landings after the press: far enough round for the hand's turn.
   static final Duration _told = _lasts * 3;
 
   /// Whether [sample] waits for the landing to be laid: one of its own, or
-  /// the first past it — which waits for the one after, the way on.
+  /// one past it while the arc's end is not known.
   bool holds(_WaitingSample sample) {
-    if (_past != null) {
-      if (_on.isEmpty || sample.at - _press.at < _told) {
-        _on.add(sample.position);
-      }
+    final since = sample.at - _press.at;
+    if (since < _lasts) {
+      _within.add(sample);
+      return true;
+    }
+    final open = _end == null;
+    if (open || since < _told) {
+      _past.add(sample);
+    }
+    if (open) {
+      _end = _endKnown();
+    }
+    return _end == null;
+  }
+
+  /// Which of [_past] the arc ends at, now that its last came — null while
+  /// that is to be seen.
+  int? _endKnown() {
+    final last = _past.last;
+    final carriedTo = _carriedTo;
+    if (carriedTo != null) {
+      return _turnsWide(_past[carriedTo], last) ? 0 : carriedTo;
+    }
+    if (_corners.add(_pointOf(last)).isNotEmpty) {
+      return 0;
+    }
+    final carried = last.at - _past.first.at;
+    if (carried < _carries || carried < _atMost && _axisStands) {
+      return null;
+    }
+    // A corner it is still in is one too.
+    if (_corners.end().isNotEmpty) {
+      return 0;
+    }
+    _carriedTo = _past.length - 1;
+    return null;
+  }
+
+  /// Whether an axis of the screen stands still under a finger that goes on:
+  /// the phone tells it where it last was ([_Landing]).
+  bool get _axisStands {
+    final seen = [
+      for (final sample in _within.followedBy(_past)) sample.seen,
+    ];
+    if (seen.length <= _stood) {
       return false;
     }
-    if (sample.at - _press.at < _lasts) {
-      _within.add(sample);
-    } else {
-      _past = sample;
-    }
-    return true;
+    final now = seen.last;
+    final back = seen.sublist(seen.length - 1 - _stood);
+    return (now - back.first).distance >= _gone &&
+        (back.every((at) => (at.dx - now.dx).abs() < _same) ||
+            back.every((at) => (at.dy - now.dy).abs() < _same));
   }
+
+  /// Whether an arc from the press to [end] would turn more than [_widest]
+  /// either side of its chord, going on to [next].
+  bool _turnsWide(_WaitingSample end, _WaitingSample next) =>
+      turnBetween(_press.position, end.position, next.position) > _widest;
 
   /// How the landing is laid, once the finger is past it — null before, and
   /// so for a tap or a flick that lifts within it: as the device reported it.
+  /// A finger that lifts before the arc's end is known ends it where the
+  /// landing ends.
   _LaidLanding? get laid {
-    final past = _past;
-    return past == null
-        ? null
-        : (
-            press: _press,
-            within: _within,
-            past: past,
-            arc: _on.isEmpty
-                ? null
-                : openingArc(
-                    press: _press.position,
-                    past: past.position,
-                    next: _on.first,
-                  ),
-          );
+    if (_past.isEmpty) {
+      return null;
+    }
+    final end = _end ?? 0;
+    final past = _past[end];
+    final on = _past.elementAtOrNull(end + 1);
+    return (
+      press: _press,
+      within: {..._within, ..._past.take(end)},
+      past: past,
+      arc: on == null
+          ? null
+          : openingArc(
+              press: _press.position,
+              past: past.position,
+              next: on.position,
+            ),
+    );
   }
 
   /// What the `path` line says, at the lift, came of the landing: how far its
@@ -115,15 +214,18 @@ class _Landing {
       return _within.isEmpty ? null : 'lift';
     }
     final (:press, :within, :past, :arc) = landing;
+    final on = [
+      for (final sample in _past.skip((_end ?? 0) + 1)) sample.position,
+    ];
     final laidAlong = arc == null ? [past.position] : laidBezier(arc);
     final bend = laidAlong
         .map((point) => point.distanceToSegment(press.position, past.position))
         .fold(0.0, math.max);
     final straight = PenPathTally.straightRun([
-      for (final point in [press.position, ...laidAlong, ..._on])
+      for (final point in [press.position, ...laidAlong, ...on])
         (at: Duration.zero, where: Offset(point.x, point.y)),
     ])!;
-    final inside = insideTheTurn(press.position, [past.position, ..._on]);
+    final inside = insideTheTurn(press.position, [past.position, ...on]);
     final came = arc == null
         ? 'straight'
         : 'filled/${bend.toStringAsFixed(1)}px';
@@ -136,9 +238,9 @@ class _Landing {
   }
 }
 
-/// A landing as it is laid: from its [press] to the first sample [past] it
-/// along [arc] — straight where there is none —, the samples [within] it let
-/// go.
+/// A landing as it is laid: from its [press] to [past], the sample its arc
+/// ends at, along [arc] — straight where there is none —, the samples
+/// [within] it let go.
 typedef _LaidLanding = ({
   _WaitingSample press,
   Set<_WaitingSample> within,

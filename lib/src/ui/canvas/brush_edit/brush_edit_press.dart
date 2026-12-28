@@ -374,6 +374,7 @@ class _BrushEditPress {
       );
       _state._stroke.takeSample(
         penPosition,
+        seen: point.localPosition,
         at: point.timeStamp,
         read: read,
       );

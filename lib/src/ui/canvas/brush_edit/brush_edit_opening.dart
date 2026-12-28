@@ -76,9 +76,9 @@ class _BrushEditOpening {
   /// Only an input the brush's curves READ is waited for: any other changes
   /// nothing it draws.
   ///
-  /// ★And the samples of a finger's landing wait for the first past it and
-  /// the one after, which say the way it is laid ([_Landing], F-611) — from
-  /// the press, painted or held.
+  /// ★And the samples of a finger's landing wait, with those its arc is
+  /// carried on over, for the one that says the way on from there
+  /// ([_Landing], F-611) — from the press, painted or held.
   ({Duration since, List<_WaitingSample> samples})? _waiting;
 
   /// How long a stroke waits for its first reading and for the corrections
@@ -132,19 +132,22 @@ class _BrushEditOpening {
     _press = null;
   }
 
-  /// The press, taken [at] at [position]: [paintPress] now — or held, when
+  /// The press, taken [at] at [position], [seen] there in the view:
+  /// [paintPress] now — or held, when
   /// the stroke's brush reads an input the press has not read. It [lands] or
   /// not ([landsOf]).
   void press(
     void Function() paintPress, {
     required Duration at,
     required CanvasPoint position,
+    required Offset seen,
     required bool lands,
   }) {
     final press = _press = _waitingSample(
       paintPress,
       at,
       position,
+      seen: seen,
       opens: true,
     );
     if (lands) {
@@ -164,12 +167,19 @@ class _BrushEditOpening {
   bool holds(
     void Function() paint, {
     required CanvasPoint penPosition,
+    required Offset seen,
     required Duration at,
     required ({bool pressure, bool speed}) read,
   }) {
     final opens = _pressureUnread;
     _takeTheReadings(read, penPosition: penPosition);
-    final sample = _waitingSample(paint, at, penPosition, opens: opens);
+    final sample = _waitingSample(
+      paint,
+      at,
+      penPosition,
+      seen: seen,
+      opens: opens,
+    );
     final lands = _landing?.holds(sample) ?? false;
     final held =
         _waiting ??
@@ -414,10 +424,12 @@ class _BrushEditOpening {
     void Function() paint,
     Duration at,
     CanvasPoint position, {
+    required Offset seen,
     required bool opens,
   }) => _WaitingSample(
     at: at,
     position: position,
+    seen: seen,
     opens: opens,
     readings: _state._readings,
     paint: paint,
@@ -433,6 +445,7 @@ class _WaitingSample {
   _WaitingSample({
     required this.at,
     required this.position,
+    required this.seen,
     required this.opens,
     required this.readings,
     required this.paint,
@@ -444,6 +457,10 @@ class _WaitingSample {
   /// Where the pen was, before any smoothing: the press's is where the
   /// stroke's direction is measured from.
   final CanvasPoint position;
+
+  /// Where that is in the view, whose axes are the screen's however the
+  /// canvas is turned: a phone tells a finger along those ([_Landing]).
+  final Offset seen;
 
   /// Whether it is of the contact's OPENING: taken before it read a pressure,
   /// or the sample that first did. What such a sample reported is the
