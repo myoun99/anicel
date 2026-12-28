@@ -2156,7 +2156,11 @@ void main() {
   ///
   /// 397 → 396 on 2026-12-26: `_readComposite` is gone — a Photoshop
   /// document's merged picture is unpacked as a layer of it is.
-  const longBodies = 396;
+  ///
+  /// 396 → 395 on 2026-12-28: `TreePlan._paintedOp` is under sixty lines
+  /// again — what lays one picture over an earlier one is told by `_laysOf`,
+  /// beside `_lawOf` (`PaintedOnEarlier`) —, and nothing came.
+  const longBodies = 395;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
