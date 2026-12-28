@@ -21,8 +21,11 @@ import 'landing_preview.dart';
 /// ⛔A pixel and not the landing: a lift can hold a range's every row, and
 /// to make each one's landing so that a pick may read one pixel of it
 /// stands the UI still (H108). What is read is the tiles under the pointer.
-CelPixels shownWith(BitmapSurface under, List<RowFloat> over) =>
-    (paper: under.canvasSize, at: (x, y) => _shownAt(under, over, x, y));
+CelPixels shownWith(BitmapSurface under, List<RowFloat> over) => (
+  paper: under.canvasSize,
+  shows: over.isNotEmpty || under.showsSomething,
+  at: (x, y) => _shownAt(under, over, x, y),
+);
 
 int? _shownAt(BitmapSurface under, List<RowFloat> over, int x, int y) {
   final cel = surfacePixelRgba(celSurfaceWithTextsLaid(under), x, y);

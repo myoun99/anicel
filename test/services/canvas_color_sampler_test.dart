@@ -764,6 +764,32 @@ void main() {
       );
     });
 
+    test('a pattern laid by None is picked off a cel held open where that is '
+        'clear — but off none that shows nothing', () {
+      final row = layer('a').copyWith(
+        effects: [
+          LayerEffect(
+            id: const EffectId('checkers'),
+            kind: EffectKind.checkerboard,
+            parameters: {
+              'patternSizeFrom': EffectParameter(value: 1),
+              'patternWidth': EffectParameter(value: 64),
+              'patternBlend': EffectParameter(value: 0),
+            },
+          ),
+        ],
+      );
+      int? held({required bool shows}) => sampleCompositeColor(
+        cut: cut([row]),
+        frameIndex: 0,
+        surfaceResolver: (_, _) => surfaceWithPixels(const {}),
+        point: CanvasPoint(x: 2, y: 2),
+        held: (_, _) => (paper: canvasSize, shows: shows, at: (_, _) => 0),
+      );
+      expect(held(shows: true), 0xFFFFFFFF);
+      expect(held(shows: false), isNull);
+    });
+
     test('a pixel the color key erased is not pickable in either mode', () {
       final surface = surfaceWithPixels({
         (0, 0): [0x00, 0x00, 0x00, 0xFF],
