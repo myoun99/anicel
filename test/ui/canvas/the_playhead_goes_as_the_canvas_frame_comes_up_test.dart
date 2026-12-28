@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
@@ -10,6 +11,7 @@ import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -56,6 +58,9 @@ void main() {
   /// What the GPU is held by: null while it finishes what it is handed.
   Completer<void>? held;
 
+  /// The texture the canvas opened last.
+  ScreenTexture? opened;
+
   late final opener = debugOpenEngineScreen;
 
   setUp(() {
@@ -70,7 +75,7 @@ void main() {
           first + i: shownSurfaceOf(width, height),
       };
       shownScreens.addAll(surfaces);
-      return ScreenTexture.debugInTurn(
+      return opened = ScreenTexture.debugInTurn(
         surfaces,
         done: () async {
           await held?.future;
@@ -88,6 +93,9 @@ void main() {
   }
 
   final area = GlobalKey();
+
+  /// The frame the playhead was painted on last.
+  int? paintedOn;
 
   /// The canvas on a cut with a drawing over frames 0–4 and another over
   /// the rest, both pictures made, standing on 0 with its frame up — or
@@ -131,19 +139,34 @@ void main() {
         home: Scaffold(
           body: PlaybackClockMount(
             controller: session.playbackRig.playback,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: away ?? const AlwaysStoppedAnimation(false),
-              builder: (context, away, canvas) =>
-                  Offstage(offstage: away, child: canvas),
-              child: RepaintBoundary(
-                key: area,
-                child: EditorCanvasArea(
-                  session: session,
-                  brushToolState: tool,
-                  cameraViewEnabled: camera,
-                  cameraDimOpacity: dim,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ValueListenableBuilder<bool>(
+                  valueListenable: away ?? const AlwaysStoppedAnimation(false),
+                  builder: (context, away, canvas) =>
+                      Offstage(offstage: away, child: canvas),
+                  child: RepaintBoundary(
+                    key: area,
+                    child: EditorCanvasArea(
+                      session: session,
+                      brushToolState: tool,
+                      cameraViewEnabled: camera,
+                      cameraDimOpacity: dim,
+                    ),
+                  ),
                 ),
-              ),
+                IgnorePointer(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _PlayheadPainted(
+                        session.playheadCursors.cutFrame,
+                        (frame) => paintedOn = frame,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -187,6 +210,66 @@ void main() {
     return session;
   }
 
+  /// Each frame of the app's as it is drawn from here on, read as its paint
+  /// ends and nothing told after it is heard: the frame the playhead is
+  /// painted on in it, and the one whose picture the canvas shows in it.
+  List<({int playhead, int canvas})> everyFrameDrawn(
+    EditorSessionManager session,
+  ) {
+    final drawn = <({int playhead, int canvas})>[];
+    var reads = true;
+    addTearDown(() => reads = false);
+    SchedulerBinding.instance.addPersistentFrameCallback((_) {
+      if (!reads) {
+        return;
+      }
+      // None once the test takes its tree down.
+      if (session.playheadCursors.canvas.screen case final screen?) {
+        drawn.add((
+          playhead: paintedOn!,
+          canvas: (screen.standUp! as PlayheadStand).cutFrame,
+        ));
+      }
+    });
+    return drawn;
+  }
+
+  /// That in each of [drawn] the playhead is on a frame of the drawing the
+  /// canvas shows ([aCanvas]: one over 0–4, one over the rest).
+  void expectTogether(List<({int playhead, int canvas})> drawn) => expect([
+    for (final (i, one) in drawn.indexed)
+      if (one.playhead >= 5 != one.canvas >= 5) (i, one),
+  ], isEmpty);
+
+  /// The drawing on 5 unlike the one on 0.
+  void inkTheSecond(EditorSessionManager session) {
+    session.selectFrameIndex(5);
+    inkCel(
+      session,
+      session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        session.activeLayerId!,
+        session.editingCanvas.activeBrushEditorSelection!.frameId,
+      ),
+      canvasSize: session.requireActiveCut.canvasSize,
+      at: CanvasPoint(x: 900, y: 500),
+      size: 300,
+    );
+  }
+
+  /// A fade over the whole cut: no frame of it is drawn ahead.
+  void underAFade(EditorSessionManager session) {
+    final track = session.activeTrack;
+    session.repository.updateTrackTransitionLayer(
+      trackId: track.id,
+      transitionLayer: track.transitionLayer.copyWith(
+        instructions: {
+          0: const InstructionEvent(instructionId: 'fi', length: 24),
+        },
+      ),
+    );
+  }
+
   /// The warmer's debounced timers cannot be cancelled by a dispose.
   Future<void> drain(WidgetTester tester) async {
     await tester.pump(const Duration(seconds: 1));
@@ -218,22 +301,6 @@ void main() {
   /// that frame draws — what it shows was drawn ahead of it.
   group('🚨a frame gone to is up in the one frame of the app\'s that goes '
       'to it, drawn as the hand asked:', () {
-    /// The drawing on 5 unlike the one on 0.
-    void inkTheSecond(EditorSessionManager session) {
-      session.selectFrameIndex(5);
-      inkCel(
-        session,
-        session.brushFrameKeyForCut(
-          session.requireActiveCut,
-          session.activeLayerId!,
-          session.editingCanvas.activeBrushEditorSelection!.frameId,
-        ),
-        canvasSize: session.requireActiveCut.canvasSize,
-        at: CanvasPoint(x: 900, y: 500),
-        size: 300,
-      );
-    }
-
     /// The names of who speaks, one to each drawing.
     void twoSpeak(EditorSessionManager session) {
       session.selectLayer(session.activeTrack.seLayers.first.id);
@@ -375,17 +442,7 @@ void main() {
         'frame: it is gone to at once', (tester) async {
       final session = await aCanvas(
         tester,
-        dressed: (session) {
-          final track = session.activeTrack;
-          session.repository.updateTrackTransitionLayer(
-            trackId: track.id,
-            transitionLayer: track.transitionLayer.copyWith(
-              instructions: {
-                0: const InstructionEvent(instructionId: 'fi', length: 12),
-              },
-            ),
-          );
-        },
+        dressed: underAFade,
         cameraView: false,
       );
       expect(
@@ -436,6 +493,196 @@ void main() {
       );
       await drain(tester);
     });
+  });
+
+  testWidgets('a frame drawn ahead through a view left since goes up nowhere: '
+      'the frame that lands is drawn through the view as it is', (
+    tester,
+  ) async {
+    final session = await aCanvas(
+      tester,
+      dressed: inkTheSecond,
+      cameraView: false,
+    );
+    final cursors = session.playheadCursors;
+    final view = CanvasViewport(zoom: 0.5, panX: 20, panY: 10);
+    session.canvasViewport.value = view;
+    await tester.pump();
+    await theFrameIsShown(tester);
+    for (var frame = 0; frame < 3; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    holdTheGpu();
+    session.frameScrub.scrubFrameIndex(5);
+    expect(session.currentFrameIndex, 0, reason: '⛔premise');
+    session.canvasViewport.value = view.copyWith(zoom: 1);
+    await tester.pump(const Duration(milliseconds: 16));
+    letItGo();
+    await tester.idle();
+    expect(session.currentFrameIndex, 5, reason: '⛔premise');
+    expect(cursors.canvas.screen!.standUp, isNot(same(cursors.stand)));
+    expect(opened!.aheadOn, isNull, reason: 'its surface is let go of');
+
+    await theFrameIsShown(tester);
+    await tester.pump();
+    expect(cursors.canvas.screen!.standUp, same(cursors.stand));
+    await drain(tester);
+  });
+
+  testWidgets('one drawn ahead whose cut is left meanwhile goes up nowhere, '
+      'and its surface is let go of by the next frame painted', (
+    tester,
+  ) async {
+    final session = await aCanvas(
+      tester,
+      dressed: inkTheSecond,
+      cameraView: false,
+    );
+    for (var frame = 0; frame < 3; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final stood = session.requireActiveCut.id;
+
+    holdTheGpu();
+    session.frameScrub.scrubFrameIndex(5);
+    expect(session.currentFrameIndex, 0, reason: '⛔premise');
+    session.cutVerbs.createCut();
+    expect(session.requireActiveCut.id, isNot(stood), reason: '⛔premise');
+    letItGo();
+    await tester.idle();
+    expect(opened!.aheadOn, isNotNull, reason: '⛔premise: whole, not up');
+    await theFrameIsShown(tester);
+    await tester.pump();
+    expect(opened!.aheadOn, isNull);
+    await drain(tester);
+  });
+
+  testWidgets('a frame of another cut is drawn by the paint that lands it, '
+      'none ahead: the canvas lies in the cut left till then', (tester) async {
+    late final CutId second;
+    final session = await aCanvas(
+      tester,
+      dressed: (session) {
+        inkTheSecond(session);
+        final first = session.requireActiveCut.id;
+        session.cutVerbs.createCut();
+        second = session.requireActiveCut.id;
+        session.selectCut(first);
+      },
+      cameraView: false,
+    );
+    for (var frame = 0; frame < 3; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final cut = session.cutById(second)!;
+    expect(
+      session.playheadCursors.canvas.screen!.drawAhead(
+        standingPicturesOf(
+          cut,
+          0,
+          session.onionSkin.settings.value.placement,
+        ).frame,
+      ),
+      isNull,
+    );
+    expect(opened!.aheadOn, isNull);
+    await drain(tester);
+  });
+
+  /// 🗣️관제 2026-12-29: read in the frame drawn, not after it — what is told
+  /// as a frame's paint ends moves the playhead of the next, and a test that
+  /// asks once the frame is made finds the two together.
+  group('🚨the playhead and the canvas say one frame in every frame drawn:',
+      () {
+    for (final (what, dressed, ahead) in [
+      ('gone to frames drawn ahead', inkTheSecond, true),
+      ('gone to frames none of which is drawn ahead', underAFade, false),
+    ]) {
+      testWidgets('$what, one after another, the GPU done now sooner, now '
+          'later', (tester) async {
+        const goes = [5, 0, 9, 2, 12, 5, 1, 7, 3, 20, 4, 6, 0, 5];
+        final session = await aCanvas(
+          tester,
+          dressed: dressed,
+          cameraView: false,
+          visited: [...{...goes}, 0],
+        );
+        await theFrameIsShown(tester);
+        // Two surfaces are free again: what is drawn ahead lies on one.
+        for (var frame = 0; frame < 3; frame += 1) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final drawn = everyFrameDrawn(session);
+        var first = true;
+        for (var late = 0; late < 4; late += 1) {
+          for (final to in goes) {
+            holdTheGpu();
+            session.frameScrub.scrubFrameIndex(to);
+            if (first) {
+              first = false;
+              expect(
+                session.currentFrameIndex,
+                ahead ? 0 : to,
+                reason: '⛔premise: one drawn ahead is waited for',
+              );
+            }
+            for (var frame = 0; frame < late; frame += 1) {
+              await tester.pump(const Duration(milliseconds: 5));
+            }
+            letItGo();
+            await tester.idle();
+            if (late.isOdd) {
+              await tester.pump(const Duration(milliseconds: 5));
+            }
+          }
+          await tester.pump(const Duration(milliseconds: 5));
+        }
+        for (var frame = 0; frame < 3; frame += 1) {
+          await tester.pump(const Duration(milliseconds: 5));
+        }
+        expect(session.currentFrameIndex, 5, reason: '⛔premise');
+        expect(drawn.last.playhead, 5);
+        expect(
+          {for (final one in drawn) one.playhead >= 5},
+          hasLength(2),
+          reason: '⛔premise: it was drawn on both drawings',
+        );
+        expectTogether(drawn);
+        await drain(tester);
+      });
+    }
+
+    for (final scope in PlaybackScope.values) {
+      testWidgets('a run of ${scope.name} begun as a move waits', (
+        tester,
+      ) async {
+        final session = await aCanvas(tester);
+        final drawn = everyFrameDrawn(session);
+        final playback = session.playbackRig.playback;
+        for (final to in [5, 0, 9]) {
+          holdTheGpu();
+          session.frameScrub.scrubFrameIndex(to);
+          await tester.pump(const Duration(milliseconds: 16));
+          playback.play(scope: scope);
+          await tester.pump(const Duration(milliseconds: 16));
+          letItGo();
+          await tester.idle();
+          for (var frame = 0; frame < 24; frame += 1) {
+            holdTheGpu();
+            await tester.pump(const Duration(milliseconds: 16));
+            letItGo();
+            await tester.idle();
+          }
+          expect(playback.isActive, isTrue, reason: '⛔premise: it runs');
+          playback.stop();
+          await tester.pump(const Duration(milliseconds: 16));
+          await theMoveLands(tester, session);
+        }
+        expectTogether(drawn);
+        await drain(tester);
+      });
+    }
   });
 
   testWidgets('what Flutter lays over the canvas waits with it: what lies on '
@@ -764,4 +1011,18 @@ void main() {
       await drain(tester);
     });
   }
+}
+
+/// Paints nothing, and tells the frame the playhead is on as it is painted.
+class _PlayheadPainted extends CustomPainter {
+  _PlayheadPainted(this.on, this.told) : super(repaint: on);
+
+  final ValueListenable<int> on;
+  final void Function(int frame) told;
+
+  @override
+  void paint(Canvas canvas, Size size) => told(on.value);
+
+  @override
+  bool shouldRepaint(_PlayheadPainted old) => true;
 }

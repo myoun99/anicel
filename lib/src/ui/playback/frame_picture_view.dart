@@ -3472,7 +3472,6 @@ class _RenderFrameScreen extends RenderBox
     try {
       return up != null &&
           identical(up, texture.drawnOnLast) &&
-          texture.shownFor == _drawnFor(corner) &&
           _isShownOn(up, texture, corner);
     } on CelUnreadableNow {
       // Drawn as any other, which says so ([_present]).
