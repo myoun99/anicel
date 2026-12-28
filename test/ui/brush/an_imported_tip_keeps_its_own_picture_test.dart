@@ -14,6 +14,7 @@ import 'package:anicel/src/ui/brush/brush_preset_library.dart';
 import 'package:anicel/src/ui/brush/brush_tip_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
 
 typedef _App = ({BrushTipLibrary tips, BrushPresetLibrary brushes});
@@ -50,11 +51,12 @@ void main() {
 
   /// Its tips and the two files, written behind the import's message.
   Future<void> landed(_App app) async {
-    while (brushTipMasksIn(
-      app.brushes.presets,
-    ).any((carried) => app.tips.maskFor(carried.mask.id) == null)) {
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-    }
+    final came = await pollUntil(
+      () => brushTipMasksIn(
+        app.brushes.presets,
+      ).every((carried) => app.tips.maskFor(carried.mask.id) != null),
+    );
+    expect(came, isTrue, reason: 'every tip a brush holds is in the library');
     await settingsFilesLanded();
   }
 
