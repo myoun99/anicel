@@ -22,7 +22,7 @@ abstract final class CaughtErrors {
   /// 「갤탭 한 화면에 잘림 없이」).
   static const int kept = 2;
 
-  static final List<({String said, List<String> calls})> _heard = [];
+  static final _heard = TheNewest<({String said, List<String> calls})>(kept);
 
   /// Hears what both doors report, for the app's lifetime: `main`, once —
   /// each still tells whom it told.
@@ -57,11 +57,10 @@ abstract final class CaughtErrors {
   /// for the same (2026-12-15); it is [homeFolded] now, shared with the
   /// debug window's maps rows — ↩️the notice's fold was reversed (유저
   /// 2026-12-16: the fold is the debug window's alone).
-  static void hear(Object error, StackTrace? stack) => keepTheNewest(
-    _heard,
-    (said: homeFolded('$error'.split('\n').first), calls: _callsOf(stack)),
-    kept,
-  );
+  static void hear(Object error, StackTrace? stack) => _heard.add((
+    said: homeFolded('$error'.split('\n').first),
+    calls: _callsOf(stack),
+  ));
 
   static List<String> _callsOf(StackTrace? stack) {
     if (stack == null) {

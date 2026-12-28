@@ -1274,12 +1274,10 @@ int _texels(List<(int, int, int, int)> boxes) => boxes.fold(
 const int screenLaysKeptApart = 256;
 
 /// WHERE A KEPT FRAME WAS MADE AGAIN, LAY BY LAY: each lay numbered from
-/// one, the newest [_kept] of them held with the world pixels each made
+/// one, the newest [screenLaysKeptApart] of them held with the world pixels each made
 /// again — null, all of them.
 final class _Lays {
-  static const int _kept = screenLaysKeptApart;
-
-  final List<({int lay, Rect? where})> _newest = [];
+  final _newest = TheNewest<({int lay, Rect? where})>(screenLaysKeptApart);
 
   /// The lay made last, by number; none yet, 0.
   int get last => _last;
@@ -1289,7 +1287,7 @@ final class _Lays {
   /// of it where null.
   void made(Rect? where) {
     _last += 1;
-    keepTheNewest(_newest, (lay: _last, where: where), _kept);
+    _newest.add((lay: _last, where: where));
   }
 
   /// The world pixels made again by the lays after [lay]: empty where
@@ -1300,11 +1298,10 @@ final class _Lays {
       return null;
     }
     Rect? again;
-    for (final made in _newest) {
-      if (made.lay <= lay) {
-        continue;
-      }
-      final where = made.where;
+    // Numbered one after another: those after [lay] are the last of them.
+    for (final (lay: _, :where) in _newest.skip(
+      _newest.length - (_last - lay),
+    )) {
       if (where == null) {
         return null;
       }

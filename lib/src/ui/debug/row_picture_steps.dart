@@ -64,7 +64,7 @@ abstract final class RowPictureSteps {
   /// How long each of the newest pictures took, from the ask to its
   /// landing, in microseconds, oldest first.
   static List<int> get madeMicros => List.unmodifiable(_made);
-  static final List<int> _made = [];
+  static final _made = TheNewest<int>(picturesKept);
 
   /// When a row last stood big, on [nowMicros]'s clock — null till one did
   /// while the window was up.
@@ -119,7 +119,7 @@ abstract final class RowPictureSteps {
     _waited = 0;
     _hydrated = 0;
     _picturesCounted += 1;
-    keepTheNewest(_made, made.makingMicros, picturesKept);
+    _made.add(made.makingMicros);
     final bigAt = _bigAt;
     if (bigAt == null || askedAt < bigAt) {
       return;

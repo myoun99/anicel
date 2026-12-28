@@ -71,7 +71,7 @@ class CelTextEditingController extends TextEditingController {
   /// on from the line it landed on.
   ({TextPosition landed, double along})? arrowAim;
 
-  final List<_Step> _stepsBack = [];
+  final List<_Step> _stepsBack = TheNewest(_stepsKept);
   final List<_Step> _stepsForward = [];
 
   /// The edit before this one, while a run of typing can still go on from
@@ -176,13 +176,11 @@ class CelTextEditingController extends TextEditingController {
   /// A space or a break: where a run of typing ends.
   static final RegExp _break = RegExp(r'\s');
 
-  void _keepStep(TextEditingValue fieldValue) {
-    keepTheNewest(
-      _stepsBack,
-      (content: _content, nextLetterStyle: _nextLetterStyle, field: fieldValue),
-      _stepsKept,
-    );
-  }
+  void _keepStep(TextEditingValue fieldValue) => _stepsBack.add((
+    content: _content,
+    nextLetterStyle: _nextLetterStyle,
+    field: fieldValue,
+  ));
 
   /// Sets the text differently with every letter where it is — a change of
   /// a tool setting, of the letters' or of the box's.

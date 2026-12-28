@@ -81,7 +81,7 @@ abstract final class ScreenFramesLate {
   /// The newest of them, oldest first — [ScreenTexture.upsKept] at the
   /// most.
   static List<int> get newest => List.unmodifiable(_newest);
-  static final List<int> _newest = [];
+  static final _newest = TheNewest<int>(ScreenTexture.upsKept);
 
   /// A frame asked for in the app's frame [begunIn] is up: laid by that
   /// frame where it went up [inItsPaint], by the frame being made where one
@@ -91,7 +91,7 @@ abstract final class ScreenFramesLate {
     final layingIn = inItsPaint || _AlternatedTextures._framing
         ? begun
         : begun + 1;
-    keepTheNewest(_newest, layingIn - begunIn, ScreenTexture.upsKept);
+    _newest.add(layingIn - begunIn);
   }
 }
 
@@ -157,13 +157,12 @@ sealed class ScreenTexture with _DrawsAhead {
   /// read off it.
   static int _opened = 0;
   static int _freedInAll = 0;
-  static final List<int> _openedAt = [];
-  static final List<int> _freedAt = [];
+  static final _openedAt = TheNewest<int>(_comingsKept);
+  static final _freedAt = TheNewest<int>(_comingsKept);
   static const int _comingsKept = 64;
 
-  static void _came(List<int> at) {
-    keepTheNewest(at, DateTime.now().microsecondsSinceEpoch, _comingsKept);
-  }
+  static void _came(TheNewest<int> at) =>
+      at.add(DateTime.now().microsecondsSinceEpoch);
 
   /// How many screens have been opened and freed in all since the app
   /// began: counted at each, whether or not anything times the engine —
@@ -210,7 +209,7 @@ sealed class ScreenTexture with _DrawsAhead {
   /// with one figure a frame (build 1096), which part of a screen's frame
   /// — and a build is a day's turn of that tablet.
   static List<ScreenUp> get upMicros => List.unmodifiable(_upMicros);
-  static final List<ScreenUp> _upMicros = [];
+  static final _upMicros = TheNewest<ScreenUp>(upsKept);
 
   /// How many frames [upMicros] keeps: seconds of them, at a screen's rate.
   static const int upsKept = 240;
@@ -279,7 +278,7 @@ sealed class ScreenTexture with _DrawsAhead {
     StrokeByTheSpan.did(StrokeDid.up);
     PressTrace.pictureWentUp();
     _upsCounted += 1;
-    keepTheNewest(_upMicros, up, upsKept);
+    _upMicros.add(up);
     longestUps.tell(
       up.finish,
       () => (

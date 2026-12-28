@@ -210,7 +210,7 @@ mixin PresentPacing on WidgetsBinding {
   /// quiet between held frames is read off ([quietForBackgroundGpuWork]).
   int? _lookedAt;
   double? _heldVblank;
-  final List<int> _heldGaps = <int>[];
+  final _heldGaps = TheNewest<int>(8);
 
   /// No look for this long: a clock that is running but no longer looks —
   /// its ticker silenced, the route it is on not shown — holds nothing
@@ -351,7 +351,7 @@ mixin PresentPacing on WidgetsBinding {
     final vblank = claim.vblankMicros;
     final before = _heldVblank;
     if (before != null) {
-      keepTheNewest(_heldGaps, ((vblank - before) / period).round(), 8);
+      _heldGaps.add(((vblank - before) / period).round());
     }
     _heldVblank = vblank;
     // Laid from a microtask: those run once the frame has handed its scene

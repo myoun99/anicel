@@ -606,7 +606,7 @@ abstract final class FrameStats {
   /// publication ([FrameStatsSnapshot.gpuBehindWorst]) — null till one is.
   static int? _behindWorst;
 
-  static final List<FrameTiming> _window = <FrameTiming>[];
+  static final _window = TheNewest<FrameTiming>(windowFrames);
   static bool _installed = false;
   static int? _lastPublishedVsync;
 
@@ -682,7 +682,6 @@ abstract final class FrameStats {
   @visibleForTesting
   static void debugFeed(List<FrameTiming> timings) {
     _window.addAll(timings);
-    cutToTheNewest(_window, windowFrames);
   }
 
   /// Test hygiene: empties the window and unpublishes. Does NOT

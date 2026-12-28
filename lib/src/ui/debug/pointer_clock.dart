@@ -22,7 +22,7 @@ abstract final class PointerClock {
   /// How long the newest packets took to be dealt with, in microseconds,
   /// oldest first, [packetsKept] of them at the most.
   static List<int> get packetMicros => List.unmodifiable(_packetMicros);
-  static final List<int> _packetMicros = [];
+  static final _packetMicros = TheNewest<int>(packetsKept);
 
   /// How many packets [packetMicros] keeps: a second or two of them, at a
   /// pen's rate.
@@ -44,7 +44,7 @@ abstract final class PointerClock {
     _packetsCounted += 1;
     _pointsCounted += points;
     _microsCounted += micros;
-    keepTheNewest(_packetMicros, micros, packetsKept);
+    _packetMicros.add(micros);
   }
 
   /// 🔬The packets that waited the longest since the longest were last

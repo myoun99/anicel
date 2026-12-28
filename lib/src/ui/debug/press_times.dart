@@ -27,12 +27,12 @@ abstract final class PressTimes {
   /// How many presses of each hand are kept: what the user is asked for.
   static const int kept = 10;
 
-  static final List<_Press> _pens = [];
-  static final List<_Press> _fingers = [];
+  static final _pens = TheNewest<_Press>(kept);
+  static final _fingers = TheNewest<_Press>(kept);
 
   /// The OS's words not yet matched or let go of: a word and the event it
   /// is of come in either order.
-  static final List<OsHanded> _handed = [];
+  static final _handed = TheNewest<OsHanded>(8 * kept);
 
   static VoidCallback? _changed;
 
@@ -63,7 +63,7 @@ abstract final class PressTimes {
     final stamp = event.timeStamp.inMicroseconds;
     if (word == PressWord.took) {
       if (_of(event.kind) case final presses?) {
-        keepTheNewest(presses, _Press(event.pointer, stamp), kept);
+        presses.add(_Press(event.pointer, stamp));
       }
     }
     final press = _pressOf(event);
@@ -95,7 +95,7 @@ abstract final class PressTimes {
 
   /// The OS's word of a touch or a lift it handed the app.
   static void handed(OsHanded word) {
-    keepTheNewest(_handed, word, 8 * kept);
+    _handed.add(word);
     _changed?.call();
   }
 
