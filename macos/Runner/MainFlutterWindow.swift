@@ -1231,7 +1231,26 @@ final class HandedFilesDoor: NSObject, FlutterAppLifecycleDelegate {
   }
 }
 
+/// The window's red button asks the app to quit, as ⌘Q does, and closes
+/// nothing: the window has to stand for 「save?」 to be asked in it, and stays
+/// where the answer is 「cancel」. A quit that is granted takes it along.
+///
+/// ↩️With no one to say so AppKit closed the window first, and the app was
+/// asked to end for having no window left
+/// (`applicationShouldTerminateAfterLastWindowClosed`).
+///
+/// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+final class CloseIsQuit: NSObject, NSWindowDelegate {
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    NSApp.terminate(sender)
+    return false
+  }
+}
+
 class MainFlutterWindow: NSWindow {
+  /// Held here: a window keeps its delegate weakly.
+  private let closeIsQuit = CloseIsQuit()
+
   private let penStreamHandler = PenSidecarStreamHandler()
 
   private let launchSplash = LaunchSplash()
@@ -1265,6 +1284,11 @@ class MainFlutterWindow: NSWindow {
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
+
+    // The red button, and what a quit asks before it is one.
+    self.delegate = closeIsQuit
+    (NSApp.delegate as? AppDelegate)?.quitQuestion.hear(
+      messenger: flutterViewController.engine.binaryMessenger)
 
     // The pen sidecar stream (PEN-4).
     let penChannel = FlutterEventChannel(
