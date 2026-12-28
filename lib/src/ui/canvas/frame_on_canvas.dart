@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../services/playback/frame_demand.dart' show DemandedPicture;
 import '../told_outside_the_build.dart';
 
 /// Where the playhead stands for a frame the canvas shows, and the canvas
@@ -27,6 +28,13 @@ abstract interface class CanvasFrameScreen {
   /// where it is up, nor where what is up is the same picture: nothing is
   /// drawn for it then.
   bool get isOnItsWay;
+
+  /// Draws the frame [frame] is the picture of, where all of it is there, as
+  /// this screen would show it — unseen: up in the paint that is handed the frame, where that
+  /// would draw the same (`ScreenTexture.drawAhead`). Ends once the GPU is
+  /// through with it, or refused it; null where there is nothing to wait
+  /// for.
+  Future<void>? drawAhead(DemandedPicture frame);
 }
 
 /// 🚨★★★WHAT IS DRAWN BY THE PLAYHEAD IS DRAWN FOR THE FRAME THE CANVAS

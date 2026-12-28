@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -19,6 +21,8 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/frame_on_canvas.dart'
+    show CanvasFrameScreen;
 import 'package:anicel/src/ui/canvas/presses_wait_for_the_frame.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
@@ -28,6 +32,7 @@ import 'package:anicel/src/ui/session/stands_with_its_picture.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_canvas_whose_frame_is_told.dart';
 import '../../helpers/an_effect_sampled.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/settle_async.dart';
@@ -144,7 +149,10 @@ void main() {
     ValueNotifier<int> frame,
     ValueNotifier<Cut> cutStood,
   })
-  aSession({EngineFramePictureStore<FramePictureKey>? laidBy}) {
+  aSession({
+    EngineFramePictureStore<FramePictureKey>? laidBy,
+    CanvasFrameScreen? shownOn,
+  }) {
     final pictures = threeFrames(laidBy: laidBy);
     final frame = ValueNotifier<int>(0);
     final cutStood = ValueNotifier<Cut>(cut);
@@ -155,6 +163,7 @@ void main() {
       stoodOn: (cut, _) => cut,
       frame: () => frame.value,
       placement: () => OnionSkinPlacement.inPlace,
+      shownOn: () => shownOn,
     );
     addTearDown(moves.dispose);
     addTearDown(frame.dispose);
@@ -290,6 +299,182 @@ void main() {
 
     expect(s.frame.value, 2);
     expect(s.moves.waitsFor.value, isNull);
+  });
+
+  /// Card a-jumped-to-frame-reaches-the-canvas-90-ms-after-the-hand.
+  group('🚨a move to a frame with its picture is drawn on the canvas\'s screen '
+      'unseen, and lands once the screen has it', () {
+    /// A session standing on 0 with every picture there, on a screen that
+    /// draws ahead — and the frames landed on.
+    Future<
+      ({
+        StandsWithItsPicture moves,
+        List<({int frame, Completer<void> whole})> drawn,
+        List<int> landed,
+        void Function(int frame) goTo,
+        ValueNotifier<Cut> cutStood,
+        FramePictures pictures,
+      })
+    >
+    onAScreen(WidgetTester tester, {List<int> made = const [0, 1, 2]}) async {
+      final screen = AScreenToldOf()..drawnAhead = [];
+      final s = aSession(shownOn: screen);
+      for (final frame in made) {
+        await make(tester, s.pictures, frame);
+      }
+      s.moves.shownBy(tester);
+      final landed = <int>[];
+      return (
+        moves: s.moves,
+        drawn: screen.drawnAhead!,
+        landed: landed,
+        goTo: (int frame) => s.moves.moveTo(frame, () {
+          landed.add(frame);
+          s.frame.value = frame;
+        }),
+        cutStood: s.cutStood,
+        pictures: s.pictures,
+      );
+    }
+
+    testWidgets('the one asked for', (tester) async {
+      final s = await onAScreen(tester);
+
+      s.goTo(2);
+      await tester.pump();
+      expect([for (final one in s.drawn) one.frame], [2]);
+      expect(s.landed, isEmpty);
+      expect(s.moves.waitsFor.value, 2);
+
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      expect(s.landed, [2]);
+      expect(s.moves.waitsFor.value, isNull);
+      await tester.pump();
+    });
+
+    testWidgets('one whose picture had to be made, once it is', (
+      tester,
+    ) async {
+      final s = await onAScreen(tester, made: [0]);
+
+      s.goTo(1);
+      expect(s.drawn, isEmpty);
+      expect(await settleAsync(tester, () => s.drawn.isNotEmpty), isTrue);
+      expect(s.pictures.has(frameAt(1)), isTrue);
+      expect(s.landed, isEmpty);
+
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1]);
+      await tester.pump();
+    });
+
+    testWidgets('what is being drawn is shown, and the newest asked goes '
+        'after it — a hand quicker than the GPU sees the playhead walk', (
+      tester,
+    ) async {
+      final s = await onAScreen(tester);
+
+      s.goTo(1);
+      s.goTo(0);
+      s.goTo(2);
+      expect([for (final one in s.drawn) one.frame], [1]);
+      expect(s.moves.waitsFor.value, 2);
+
+      s.drawn.first.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1], reason: 'drawn, it is shown');
+      expect(s.moves.waitsFor.value, 2);
+      expect(
+        [for (final one in s.drawn) one.frame],
+        [1],
+        reason: 'the next is drawn once a frame of the app\'s showed it',
+      );
+
+      await tester.pump();
+      expect([for (final one in s.drawn) one.frame], [1, 2]);
+      expect(s.landed, [1]);
+      s.drawn.last.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1, 2], reason: '0, passed over, is never stood on');
+      expect(s.moves.waitsFor.value, isNull);
+      await tester.pump();
+    });
+
+    testWidgets('one asked for between a landing and the frame that shows '
+        'it waits for that frame', (tester) async {
+      final s = await onAScreen(tester);
+      s.goTo(1);
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1], reason: '⛔premise');
+
+      s.goTo(2);
+      expect(s.landed, [1]);
+      expect(s.drawn, hasLength(1));
+
+      await tester.pump();
+      expect([for (final one in s.drawn) one.frame], [1, 2]);
+      s.drawn.last.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1, 2]);
+      await tester.pump();
+    });
+
+    testWidgets('the newest, its picture still being made as the one before '
+        'it shows, is drawn once it is made', (tester) async {
+      final s = await onAScreen(tester, made: [0, 1]);
+      s.goTo(1);
+      s.goTo(2);
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      await tester.pump();
+      expect(s.landed, [1]);
+
+      expect(await settleAsync(tester, () => s.drawn.length == 2), isTrue);
+      expect(s.drawn.last.frame, 2);
+      expect(s.pictures.has(frameAt(2)), isTrue);
+      expect(s.landed, [1]);
+      s.drawn.last.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1, 2]);
+      await tester.pump();
+    });
+
+    testWidgets('one whose cut is left meanwhile does not land', (
+      tester,
+    ) async {
+      final s = await onAScreen(tester);
+      s.goTo(1);
+      s.goTo(2);
+      s.cutStood.value = otherCut;
+
+      s.drawn.first.whole.complete();
+      await tester.idle();
+      await tester.pump();
+      for (final one in s.drawn.skip(1)) {
+        one.whole.complete();
+      }
+      await tester.idle();
+      expect(s.landed, isEmpty);
+    });
+
+    testWidgets('a canvas that goes lands the one being drawn, and it is '
+        'never stood on again once the screen has it', (tester) async {
+      final s = await onAScreen(tester);
+      s.goTo(1);
+      s.moves.noLongerShownBy(tester);
+      await tester.pump();
+      expect(s.landed, [1], reason: 'no canvas is there to show it');
+      s.goTo(2);
+      expect(s.landed, [1, 2]);
+
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1, 2]);
+      await tester.pump();
+    });
   });
 
   testWidgets('a move goes at once where no canvas stands to show it', (
