@@ -482,6 +482,25 @@ void main() {
       expect(s.drawn, hasLength(2));
     });
 
+    testWidgets('one asked for again, its picture there by another\'s making, '
+        'is drawn then, and once', (tester) async {
+      final s = await onAScreen(tester, made: [0]);
+      s.goTo(1);
+      await make(tester, s.pictures, 1);
+      final before = s.drawn.length;
+      s.goTo(1);
+      s.goTo(1);
+      expect(s.drawn, hasLength(1));
+      expect(before, lessThanOrEqualTo(1));
+
+      await tester.pump();
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      await tester.pump();
+      expect(s.landed, [1]);
+      expect(s.drawn, hasLength(1));
+    });
+
     testWidgets('one to the frame stood on is drawn nowhere', (tester) async {
       final s = await onAScreen(tester);
       s.goTo(0);

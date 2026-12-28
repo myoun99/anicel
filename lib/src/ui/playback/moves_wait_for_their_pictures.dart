@@ -391,6 +391,11 @@ class MovesWaitForTheirPictures {
     // Asked again, as a hand held on a frame does at each of its moves.
     if (waiting != null && waiting.from == stood && waiting.to == to) {
       waiting.land = land;
+      // Its pictures may be there by another's making meanwhile.
+      if (!waiting.made && _isThere(to)) {
+        waiting.made = true;
+        _goesToTheScreen(waiting);
+      }
       return;
     }
     final there = _isThere(to);
