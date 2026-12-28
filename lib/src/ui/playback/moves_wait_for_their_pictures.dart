@@ -75,9 +75,9 @@ class MovesWaitForTheirPictures {
   })
   _make;
 
-  /// Draws a place whose pictures are there on the screen that will show
-  /// it, unseen ([_drawing]): ends once the screen has it — null where there
-  /// is nothing to wait for.
+  /// Draws a place on the screen that will show it, unseen ([_drawing]):
+  /// ends once the screen has it — null where there is nothing to wait for,
+  /// or its pictures are not there.
   final Future<void>? Function(PicturePlace place) _drawAhead;
 
   static Future<void>? _drawsNoneAhead(PicturePlace _) => null;
@@ -448,7 +448,7 @@ class MovesWaitForTheirPictures {
     if (!identical(_waiting, move) || _drawing != null || _drawnIsToShow) {
       return;
     }
-    final drawn = _isThere(move.to) ? _drawAhead(move.to) : null;
+    final drawn = _drawAhead(move.to);
     if (drawn == null) {
       _landTheOneWaiting();
     } else {

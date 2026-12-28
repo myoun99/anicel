@@ -9,6 +9,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -247,12 +248,23 @@ void main() {
       }
     }
 
+    /// The name of who speaks over the first drawing alone.
+    void oneSpeaks(EditorSessionManager session) => session
+      ..selectLayer(session.activeTrack.seLayers.first.id)
+      ..selectFrameIndex(0)
+      ..seEntries.createSeEntryAtCurrentFrame(
+        name: 'a',
+        seName: 'a',
+        lengthFrames: 5,
+      );
+
     for (final (what, dressed) in <(
       String,
       void Function(EditorSessionManager),
     )>[
       ('the picture alone', (_) {}),
       ('with who speaks there named over it', twoSpeak),
+      ('of one no one speaks in, from one named over', oneSpeaks),
       (
         'with its ghosts over it',
         (session) {
@@ -310,6 +322,36 @@ void main() {
         await drain(tester);
       });
     }
+
+    testWidgets('but not where a fade lies over the cut, another at each '
+        'frame: it is gone to at once', (tester) async {
+      final session = await aCanvas(
+        tester,
+        dressed: (session) {
+          final track = session.activeTrack;
+          session.repository.updateTrackTransitionLayer(
+            trackId: track.id,
+            transitionLayer: track.transitionLayer.copyWith(
+              instructions: {
+                0: const InstructionEvent(instructionId: 'fi', length: 12),
+              },
+            ),
+          );
+        },
+        cameraView: false,
+      );
+      expect(
+        session.opacityVerbs.activeCutEditingVeils(),
+        isNotEmpty,
+        reason: '⛔premise',
+      );
+
+      holdTheGpu();
+      session.frameScrub.scrubFrameIndex(5);
+      expect(session.currentFrameIndex, 5);
+      letItGo();
+      await drain(tester);
+    });
 
     testWidgets('but not where the view moved since: it is drawn again, '
         'through the view as it is', (tester) async {

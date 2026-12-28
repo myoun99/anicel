@@ -442,6 +442,53 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('the newest, its picture made while the one before it is '
+        'drawn, goes after it', (tester) async {
+      final s = await onAScreen(tester, made: [0, 1]);
+      s.goTo(1);
+      s.goTo(2);
+      expect(
+        await settleAsync(tester, () => s.pictures.has(frameAt(2))),
+        isTrue,
+      );
+      await tester.pump();
+      expect([for (final one in s.drawn) one.frame], [1]);
+
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      await tester.pump();
+      expect([for (final one in s.drawn) one.frame], [1, 2]);
+      s.drawn.last.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1, 2]);
+      await tester.pump();
+    });
+
+    testWidgets('the newest asked for again once the one before it landed '
+        'lands once', (tester) async {
+      final s = await onAScreen(tester);
+      s.goTo(1);
+      s.goTo(2);
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      await tester.pump();
+      expect(s.drawn, hasLength(2), reason: '⛔premise');
+
+      s.goTo(2);
+      s.drawn.last.whole.complete();
+      await tester.idle();
+      await tester.pump();
+      expect(s.landed, [1, 2]);
+      expect(s.drawn, hasLength(2));
+    });
+
+    testWidgets('one to the frame stood on is drawn nowhere', (tester) async {
+      final s = await onAScreen(tester);
+      s.goTo(0);
+      expect(s.landed, [0]);
+      expect(s.drawn, isEmpty);
+    });
+
     testWidgets('one whose cut is left meanwhile does not land', (
       tester,
     ) async {
@@ -470,9 +517,16 @@ void main() {
       s.goTo(2);
       expect(s.landed, [1, 2]);
 
-      s.drawn.single.whole.complete();
+      // Another comes in its place, and the first is not done yet.
+      s.moves.shownBy(tester);
+      s.goTo(0);
+      expect([for (final one in s.drawn) one.frame], [1, 0]);
+      s.drawn.first.whole.complete();
       await tester.idle();
       expect(s.landed, [1, 2]);
+      s.drawn.last.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1, 2, 0]);
       await tester.pump();
     });
   });
