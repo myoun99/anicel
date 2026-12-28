@@ -16,7 +16,9 @@
 # ⛔NOR DOES IT READ A SECRET: whether the board's is there, never what it
 # is; how many signing identities there are, never whose.
 #
-# ⚠️The Mac's own bash is 3.2, and it has no `timeout`.
+# ⚠️The Mac's own bash is 3.2, and it has no `timeout`: this script runs on
+# them, and says so — the sessions' hooks and the board's gate do not, and
+# would die unheard (`${x,,}`, `declare -A`, `stat -c`, `date -d`).
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ "$(uname -s)" = Darwin ] || {
@@ -133,6 +135,17 @@ if command -v pod >/dev/null 2>&1; then
   has "CocoaPods" "$(command -v pod)"
 else
   lacks "CocoaPods" "Homebrew 로 받는다: brew install cocoapods"
+fi
+shell="$(bash -c 'echo "${BASH_VERSINFO[0]}"' 2>/dev/null)"
+if [ "${shell:-0}" -ge 5 ]; then
+  has "bash" "$shell ($(command -v bash))"
+else
+  lacks "bash" "${shell:-모르는 판} 이다. 훅과 보드의 검사는 5 부터 돈다: brew install bash, 그리고 Homebrew 의 bin 을 PATH 앞에"
+fi
+if timeout 5 true 2>/dev/null && stat -c %Y "$HERE" >/dev/null 2>&1 && date -d @0 >/dev/null 2>&1; then
+  has "GNU 도구" "timeout · stat · date"
+else
+  lacks "GNU 도구" "brew install coreutils, 그리고 그 libexec/gnubin 을 PATH 앞에"
 fi
 
 echo "== 이 클론"

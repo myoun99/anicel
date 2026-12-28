@@ -21,7 +21,7 @@ is() { [ "$2" = "$3" ] && ok "$1" || bad "$1 — got [$2], want [$3]"; }
 # A stand-in named $1 that runs $2.
 stand() {
   mkdir -p "$(dirname "$E/bin/$1")"
-  printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$CALLS" "$2" > "$E/bin/$1"
+  printf '#!/bin/bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$CALLS" "$2" > "$E/bin/$1"
   chmod +x "$E/bin/$1"
 }
 
@@ -77,7 +77,7 @@ JSON
 }
 
 ask() {
-  SAID="$(env -u RUSTUP_HOME HOME="$E/home" PATH="$E/bin:${SDK_AT-$E/sdk/bin}:/usr/bin:/bin" bash "$E/clone/tool/mac_ready.sh" 2>&1)"
+  SAID="$(env -u RUSTUP_HOME HOME="$E/home" PATH="$E/bin:${SDK_AT-$E/sdk/bin}:/usr/bin:/bin" "$BASH" "$E/clone/tool/mac_ready.sh" 2>&1)"
   RC=$?
 }
 # How many lines say something is missing.
@@ -114,6 +114,10 @@ gone "Flutter" 'echo "{ \"frameworkVersion\": \"3.50.4\" }" > "$E/sdk/bin/cache/
 gone "Rust" 'rm -rf "$RUST/lib/rustlib/aarch64-apple-ios"'
 says "Rust: the target it lacks" "없는 대상: aarch64-apple-ios —"
 gone "CocoaPods" 'rm "$E/bin/pod"'
+gone "bash" 'stand bash "echo 3"'
+gone "GNU 도구" 'stand timeout "exit 127"'
+gone "GNU 도구" 'stand stat "exit 1"'
+gone "GNU 도구" 'stand date "exit 1"'
 gone "기계의 이름" 'git -C "$E/clone" config --unset anicel.machine'
 gone "세션의 설정" 'rm "$E/clone/.claude/settings.local.json"'
 gone "메모리 폴더" 'rm "$E/memory/MEMORY.md"'

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/dart_sources.dart';
+
 /// 🚨A BUILD PUT ON A DEVICE BY A CABLE IS AN APP OF ITS OWN (관제
 /// 2026-12-28, card a-mac-comes-home-and-the-ipad-is-wired-to-it): a debug
 /// or profile build is `com.myoun.anicel.qa`, 「Anicel QA」, and stands beside
@@ -64,9 +66,7 @@ void main() {
           2,
           reason: 'the tail is the debug and the profile build\'s alone',
         );
-        for (final file in Directory(platform)
-            .listSync(recursive: true)
-            .whereType<File>()
+        for (final file in filesUnder(platform)
             .where((file) => file.path.endsWith('.xcconfig'))) {
           expect(
             file.readAsStringSync(),
