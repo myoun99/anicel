@@ -220,21 +220,28 @@ void main() {
     expect(stood.last, (x: 69, y: 69));
   });
 
-  testWidgets('🚨in the very frame the canvas rises, so does the cursor, '
-      'where it is by then', (tester) async {
-    await atOneToOne(tester);
-    await shows(tester);
-    await goesBeneath(tester);
-    aim.value = const Offset(90, 40);
-    expect(await inTheFrame(tester), isFalse, reason: '⛔premise');
+  for (final (said, lies) in [
+    (' from its hole', true),
+    (', painted with none', false),
+  ]) {
+    testWidgets('🚨in the very frame the canvas rises$said, so does the '
+        'cursor, where it is by then', (tester) async {
+      await atOneToOne(tester);
+      await shows(tester);
+      await goesBeneath(tester);
+      aim.value = const Offset(90, 40);
+      expect(await inTheFrame(tester), isFalse, reason: '⛔premise');
 
-    canvas.seenBeneath = false;
-    expect(await inTheFrame(tester), isTrue);
-    stood.clear();
-    aim.value = const Offset(100, 40);
-    expect(SchedulerBinding.instance.hasScheduledFrame, isTrue);
-    expect(stood, isEmpty, reason: 'the app\'s frames show it');
-  });
+      canvas
+        ..mayLayAHole = lies
+        ..seenBeneath = false;
+      expect(await inTheFrame(tester), isTrue);
+      stood.clear();
+      aim.value = const Offset(100, 40);
+      expect(SchedulerBinding.instance.hasScheduledFrame, isTrue);
+      expect(stood, isEmpty, reason: 'the app\'s frames show it');
+    });
+  }
 
   testWidgets('🚨another look takes the place of the one that stands, which '
       'stands till it is made', (tester) async {
