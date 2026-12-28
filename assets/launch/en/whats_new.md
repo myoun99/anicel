@@ -114,6 +114,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - The screen no longer catches when you import a merged PSD. A PSD with pictures hidden by a mask also makes a smaller project file than before.
 - Opening a PSD with many layers out into layers no longer makes the screen stand still for a moment.
 - When a project's file has gone missing and saving on the way out fails, the window stays open. It used to close even though nothing had been saved.
+- On a Mac, clicking the red close button with unsaved work now asks whether to save first. Before, the window vanished without asking, and the app stayed in the Dock, where clicking its icon did not bring the window back.
 - In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could as a save began, and a little after one, while the sync app was reading the project file.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
 - When autosave is due in a project you have never saved, "Never saved" now appears at the bottom of the canvas instead of a window. Tap it to choose where to save. The window used to come up while you were drawing, and the next stroke was not drawn.
