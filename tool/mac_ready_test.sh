@@ -46,6 +46,10 @@ esac'
   stand pod ''
   stand brew ''
   stand curl 'printf 401'
+  stand bash 'echo 5'
+  stand timeout ''
+  stand stat ''
+  stand date ''
   mkdir -p "$E/sdk/bin/cache" "$E/home" "$E/memory" "$E/board" "$E/clone/tool" \
     "$E/clone/.github/workflows" "$E/clone/packages/gpu_engine/rust" "$E/clone/.claude"
   stand ../sdk/bin/flutter ''
@@ -127,7 +131,10 @@ gone "아이패드 · 아이폰" 'stand xcrun "case \"\$1\" in --sdk) echo 27.3 
 
 echo "== a Mac as it comes out of its box"
 whole
-rm -f "$E"/bin/{xcodebuild,xcrun,rustup,cargo,rustc,pod,brew} "$E/clone/.claude/settings.local.json"
+rm -f "$E"/bin/{rustup,cargo,rustc,pod,brew} "$E/clone/.claude/settings.local.json"
+# /usr/bin holds these two on every Mac, and they ask for an Xcode.
+stand xcodebuild 'exit 1'
+stand xcrun 'exit 1'
 stand xcode-select 'exit 2'
 stand security ''
 git -C "$E/clone" config --unset anicel.machine
