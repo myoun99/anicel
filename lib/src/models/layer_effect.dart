@@ -3910,8 +3910,8 @@ enum EffectKind {
 
   /// AE's Motion Tile: the paper's picture laid over and over, smaller
   /// (`TiledWall`), over as much as its Output Width and Height — of the
-  /// paper's — say, and nothing past that. By its Phase each column lies that
-  /// much further down than the one before it, or each row to the right.
+  /// paper's — say, and nothing past that. By its Phase every other column
+  /// lies that much further down, or every other row to the right.
   motionTile(
     'motionTile',
     label: 'Motion Tile',

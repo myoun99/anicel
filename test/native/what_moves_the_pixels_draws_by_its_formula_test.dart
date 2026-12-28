@@ -488,47 +488,46 @@ const _walls = <_Drawn>[
       ((12, 225), (90.25, 67.17)),
     ],
   ),
-  // Each column 50 of 360 of a tile down past the one before.
+  // Every other column 50 of 360 of a tile down.
   (
     EffectKind.motionTile,
     {..._small, 'tilePhase': 50},
     {'tileCenter': (100.3, 90.7)},
     [
-      ((7, 9), (74.17, 148.39)),
-      ((250, 40), (116.17, 145.06)),
+      ((7, 9), (74.17, 77.28)),
+      ((250, 40), (116.17, 216.17)),
       ((174, 38), (118.83, 173.94)),
       ((208, 111), (232.17, 161.28)),
       ((135, 145), (244.83, 54.17)),
       ((169, 218), (102.17, 5.94)),
     ],
   ),
-  // Each row as much to the left.
+  // Every other row as much to the left.
   (
     EffectKind.motionTile,
     {..._small, 'tileMirrors': 1, 'tilePhase': -50, 'tilePhaseAcross': 1},
     {'tileCenter': (100.3, 90.7)},
     [
-      ((7, 9), (216.39, 142.17)),
-      ((60, 235), (65.94, 98.17)),
-      ((89, 47), (55.94, 15.50)),
+      ((7, 9), (145.28, 142.17)),
+      ((89, 47), (127.06, 15.50)),
       ((51, 118), (34.17, 220.17)),
       ((207, 147), (8.39, 194.17)),
       ((116, 174), (217.06, 104.17)),
     ],
   ),
-  // And the tile put is the one that is pushed by nothing wherever it is put:
-  // more than two tiles from the paper's first pixel here.
+  // And the tile put is one that lies still wherever it is put: more than two
+  // tiles from the paper's first pixel here.
   (
     EffectKind.motionTile,
     {..._small, 'tilePhase': 50},
     {'tileCenter': (230.3, 90.7)},
     [
-      ((7, 9), (152.83, 219.50)),
+      ((7, 9), (152.83, 77.28)),
       ((250, 40), (194.83, 216.17)),
-      ((174, 38), (197.50, 245.06)),
+      ((174, 38), (197.50, 173.94)),
       ((208, 111), (54.83, 196.83)),
-      ((135, 145), (67.50, 89.72)),
-      ((60, 218), (73.50, 112.61)),
+      ((135, 145), (67.50, 18.61)),
+      ((60, 218), (73.50, 41.50)),
     ],
   ),
   (
@@ -536,11 +535,11 @@ const _walls = <_Drawn>[
     {..._small, 'tileMirrors': 1, 'tilePhase': -50, 'tilePhaseAcross': 1},
     {'tileCenter': (100.3, 250.7)},
     [
-      ((7, 9), (223.50, 163.50)),
-      ((89, 47), (14.17, 36.83)),
-      ((51, 118), (105.28, 198.83)),
-      ((207, 147), (61.72, 215.50)),
-      ((116, 174), (145.94, 125.50)),
+      ((7, 9), (145.28, 163.50)),
+      ((89, 47), (127.06, 36.83)),
+      ((51, 118), (34.17, 198.83)),
+      ((207, 147), (8.39, 215.50)),
+      ((116, 174), (217.06, 125.50)),
     ],
   ),
   (EffectKind.motionTile, _part, {'tileCenter': (100, 90)}, [

@@ -490,8 +490,8 @@ void main() {
     expect(down(131072 * 4), 0xffffffff);
   });
 
-  test('each column of a wall is pushed by its height past the one before, and '
-      'each row by its width, within two tiles', () {
+  test('every other column of a wall is pushed by its height, and every other '
+      'row by its width, within two tiles', () {
     TiledWall wall({
       double phase = 0,
       bool rows = false,

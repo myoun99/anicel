@@ -113,28 +113,22 @@ pub(crate) const TILED_WORDS: usize = 19;
 /// `words` as `tiled.wgsl` may run them; `None` where it goes a way it has
 /// none for, or past what the sums there hold: a paper 2^19 pixels away or
 /// farther or of no pixel, what is laid 2^18, a pixel that covers less than
-/// one, or a place on the wall 2^30 pixels off or farther, or pushed 2^29.
+/// one, or a place on the wall 2^30 pixels off or farther.
 pub(crate) fn tiled_words(words: [u32; TILED_WORDS]) -> Option<[u32; TILED_WORDS]> {
-    const HELD: u64 = 1 << 53;
-    let (paper, laid) = (rect(&words, 0), rect(&words, 15));
-    if words[4] >= 4 || !holds(paper) || laid.iter().any(|side| side.unsigned_abs() >= 1 << 28) {
-        return None;
-    }
-    // How far off a pixel that is laid reads the wall, a side.
-    let reach = |way: usize| {
-        let covers = pair(&words, 5 + 2 * way);
-        let begins = (pair(&words, 9 + 2 * way) as i64).unsigned_abs();
-        let far = u64::from(laid[way].unsigned_abs().max(laid[way + 2].unsigned_abs()) >> 10) + 1;
-        let far = covers.checked_mul(far).filter(|&far| covers >= 1 << 24 && far < HELD && begins < HELD)?;
-        Some(begins + far)
+    let laid = rect(&words, 15);
+    let side = |covers: u64, begins: i64, [from, end]: [i32; 2]| {
+        let far = u64::from(from.unsigned_abs().max(end.unsigned_abs()) >> 10) + 1;
+        covers >= 1 << 24
+            && covers.checked_mul(far).is_some_and(|far| far < 1 << 53)
+            && begins.unsigned_abs() < 1 << 53
     };
-    let reaches = [reach(0)?, reach(1)?];
-    // The last tile it reads there, of the side the pushed ones are counted
-    // by, is pushed as often.
-    let counted = words[4] as usize >> 1;
-    let tile = u64::from((paper[2 + counted] - paper[counted]).unsigned_abs()) << 24;
-    let pushed = (pair(&words, 13) as i64).unsigned_abs().checked_mul(reaches[counted] / tile + 2)?;
-    (pushed < HELD).then_some(words)
+    let whole = words[4] < 4
+        && holds(rect(&words, 0))
+        && laid.iter().all(|side| side.unsigned_abs() < 1 << 28)
+        && side(pair(&words, 5), pair(&words, 9) as i64, [laid[0], laid[2]])
+        && side(pair(&words, 7), pair(&words, 11) as i64, [laid[1], laid[3]])
+        && (pair(&words, 13) as i64).unsigned_abs() < 1 << 52;
+    whole.then_some(words)
 }
 
 /// The words of one turn and those of its table, and those the app names one

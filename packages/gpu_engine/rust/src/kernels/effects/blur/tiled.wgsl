@@ -2,14 +2,12 @@
 // tiles, the paper's own picture in each, and a pixel the mean of what it
 // covers of them, premultiplied.
 //
-// Each column of tiles is pushed down as much past the one before it — or
-// each row to the right — so a wall runs in even steps, and pushed by half a
-// tile lies as bricks do.
+// Every other column of tiles is pushed down, or every other row to the
+// right, and the ones between lie still (`TiledWall` has whose word that is,
+// and what it was for some hours of 2026-12-28).
 //
-// ↩️Till 2026-12-28 every other one was pushed and the ones between lay
-// still, as After Effects 2027's had been seen to do, which no source said
-// (🗣️유저 12-28: every such effect set up anew — card effects-made-our-own-
-// way-Q1). The mean and the wall itself are what a wall of tiles is.
+// ↩️Till 2026-12-26 it said 「🔬AE 2027, 2026-12-24, card what-moves-the-
+// pixels-joins-the-fx-list: exact on ten walls but at noise」.
 //
 // The wall is told as it lies in the picture's own pixels, unfolded: tile
 // after tile of the paper's, the first — where the tile's middle was put —
@@ -24,8 +22,8 @@
 //          pixel, its low word first, and 7, 8 down
 //   9, 10  where on the wall the canvas' pixel 0 begins, across, as those,
 //          and 11, 12 down: signed
-//   13, 14 how far each column of tiles is pushed down past the one before
-//          it, as those: signed — or, by its bit, each row to the right
+//   13, 14 how far every other column of tiles is pushed up the wall, as
+//          those — or, by its bit, every other row back along it
 //   15…18  what is laid of the wall, its left, top, right and bottom, 1024
 //          to the pixel, i32s: a pixel a side runs through is that share
 //          there
@@ -66,13 +64,14 @@ fn tiled_tap(place: Wide, wide: Wide, tap: u32) -> vec2<i32> {
   return vec2<i32>(first + i32(tap), i32(taken));
 }
 
-// Which of a paper's `size` pixels the wall's one at `at` is, and which of
-// its tiles it lies in, from the first.
+// Which of a paper's `size` pixels the wall's one at `at` is, and whether it
+// lies in every other tile.
 fn tiled_in(at: i32, size: i32) -> vec2<i32> {
   let tile = at / size - select(0, 1, at % size < 0);
   let own = at - tile * size;
-  let turned = ((tile & 1) == 1) & ((law_word(4u) & TILED_MIRRORS) != 0u);
-  return vec2<i32>(select(own, size - 1 - own, turned), tile);
+  let other = tile & 1;
+  let turned = (other == 1) & ((law_word(4u) & TILED_MIRRORS) != 0u);
+  return vec2<i32>(select(own, size - 1 - own, turned), other);
 }
 
 // How much of the pixel at `at` is laid, of 65535.
@@ -98,20 +97,20 @@ fn tiled_at(at: vec2<i32>) -> vec4<u32> {
   let down = tiled_pair(7u);
   let from_left = wide_add(tiled_pair(9u), wide_mul(across, wide(at.x)));
   let from_top = wide_add(tiled_pair(11u), wide_mul(down, wide(at.y)));
-  let covers = select(across, down, rows);
+  let wide = select(across, down, rows);
   let other = select(down, across, rows);
   let place = select(from_left, from_top, rows);
   let beside = select(from_top, from_left, rows);
-  let pushed = tiled_pair(13u);
+  let pushed = wide_sub(beside, tiled_pair(13u));
   var sum = vec4<u32>(0u);
   var whole = 0u;
   for (var i = 0u; i < TILED_TAPS; i = i + 1u) {
-    let tap = tiled_tap(place, covers, i);
+    let tap = tiled_tap(place, wide, i);
     if (tap.y == 0) {
       continue;
     }
     let own = tiled_in(tap.x, select(size.x, size.y, rows));
-    let begins = wide_sub(beside, wide_mul(pushed, wide(own.y)));
+    let begins = select(beside, pushed, own.y == 1);
     // Under 2^16 · 7 · 1024 and what rounding adds, a u32 with room.
     var line = vec4<u32>(0u);
     var all = 0u;
