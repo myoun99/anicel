@@ -285,7 +285,7 @@ List<MaskCut> _masksOn(List<ResolvedLayerEffect> effects, CanvasSize paper) =>
 /// [drawing]'s cel as the store has it, its letters laid.
 CelPixels _storedCel(BitmapSurface drawing) => (
   paper: drawing.canvasSize,
-  shows: drawing.showsSomething,
+  shows: drawing.showsSomethingNow,
   at: (x, y) => surfacePixelRgba(celSurfaceWithTextsLaid(drawing), x, y),
 );
 

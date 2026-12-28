@@ -23,7 +23,7 @@ import 'landing_preview.dart';
 /// stands the UI still (H108). What is read is the tiles under the pointer.
 CelPixels shownWith(BitmapSurface under, List<RowFloat> over) => (
   paper: under.canvasSize,
-  shows: over.isNotEmpty || under.showsSomething,
+  shows: over.isNotEmpty || under.showsSomethingNow,
   at: (x, y) => _shownAt(under, over, x, y),
 );
 
