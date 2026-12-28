@@ -1,4 +1,5 @@
 import '../../models/cut_id.dart';
+import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
 import '../../models/track_id.dart';
@@ -65,9 +66,9 @@ void deleteRows(
 }
 
 /// Every row [deleteRows] of [ids] takes, in every cut: read off that
-/// delete itself, run on a copy of [project] — the rows named, what they
-/// take along, and their selves in other cuts, by the delete's own laws
-/// and only those.
+/// delete itself, tried where [standing] stands — the rows named, what
+/// they take along, and their selves in other cuts, by the delete's own
+/// laws and only those.
 ///
 /// 🚨THE WINDOW ASKS THE DELETE, NOT A SECOND ACCOUNT OF IT (card
 /// a-row-pasted-linked-takes-its-source-when-deleted, 검증 11-23). The
@@ -78,7 +79,7 @@ void deleteRows(
 /// alone. Run on a copy, the answer is the delete's, whatever it comes to
 /// take.
 Set<LayerId> rowsDeleteRowsTakes(
-  Project project, {
+  ProjectRepository standing, {
   required CutId cutId,
   required TrackId trackId,
   required List<LayerId> ids,
@@ -86,31 +87,42 @@ Set<LayerId> rowsDeleteRowsTakes(
   if (ids.isEmpty) {
     return const {};
   }
-  final repository = ProjectRepository(initialProject: project);
+  final repository = ProjectRepository.triedFrom(standing);
   final cels = BrushFrameStore();
   final history = HistoryManager()
     ..scope = RepositoryStepScope(repository, cels: cels);
   try {
-    final copy = repository.requireProject();
+    final before = repository.requireProject();
     deleteRows(
       CutCommandCoordinator(
         repository: repository,
-        editingSession: EditingSessionState.forProject(copy),
+        editingSession: EditingSessionState.forProject(before),
         historyManager: history,
       ),
       cutId: cutId,
       trackId: trackId,
       ids: ids,
     );
-    final left = _rowsOf(repository.requireProject());
-    return _rowsOf(copy).difference(left);
+    return _rowsGone(before, repository.requireProject());
   } finally {
     history.dispose();
     cels.dispose();
   }
 }
 
-Set<LayerId> _rowsOf(Project project) => {
-  for (final (:layer, track: _, cut: _) in projectLayersWithOwners(project))
-    layer.id,
-};
+/// The rows [before] holds and [after] does not. A stack both hold is
+/// passed over: a write leaves a cut it does not touch the very list it
+/// had.
+Set<LayerId> _rowsGone(Project before, Project after) {
+  final made = Set<List<Layer>>.identity()
+    ..addAll([for (final stack in projectRowStacks(after)) stack.rows]);
+  final unmade = [
+    for (final (:rows, track: _, cut: _) in projectRowStacks(before))
+      if (!made.remove(rows)) rows,
+  ];
+  Set<LayerId> idsIn(Iterable<List<Layer>> stacks) => {
+    for (final rows in stacks)
+      for (final row in rows) row.id,
+  };
+  return idsIn(unmade).difference(idsIn(made));
+}

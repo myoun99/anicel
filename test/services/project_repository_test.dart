@@ -1193,6 +1193,76 @@ void main() {
       reason: '⛔전제',
     );
     expect(reads.count, lessThan(10));
+
+    // An undo puts back the project its step was made on.
+    final before = repository.requireProject();
+    repository.updateCutLeadingGap(
+      cutId: const CutId('c150'),
+      leadingGapFrames: 9,
+    );
+    reads.count = 0;
+    repository.replaceProject(before);
+    expect(identical(repository.requireProject(), before), isTrue);
+    expect(reads.count, lessThan(10), reason: 'one cut is another');
+
+    reads.count = 0;
+    final tried = ProjectRepository.triedFrom(repository)
+      ..updateTrailingFrames(11);
+    expect(tried.requireProject().trailingFrames, 11);
+    expect(identical(repository.requireProject(), before), isTrue);
+    expect(reads.count, 0, reason: 'what the other settled is settled');
+  });
+
+  test('a project put back is settled: the cuts that are not the ones '
+      'standing', () {
+    final repository = ProjectRepository(
+      initialProject: _project(
+        id: 'project-1',
+        name: 'Project',
+        tracks: [
+          _track(
+            id: 'track-1',
+            name: 'Video',
+            cuts: [
+              _cut(id: 'a', name: 'A'),
+              _cut(id: 'b', name: 'B'),
+            ],
+          ),
+        ],
+      ),
+    );
+    final standing = repository.requireProject();
+    // An image row off its D22 form, as a write settles it.
+    final image = _cut(
+      id: 'b',
+      name: 'B',
+      layers: [
+        _layer(
+          id: 'image',
+          name: 'Image',
+          kind: LayerKind.image,
+          frames: [_frame(id: 'cel')],
+        ).copyWith(
+          timeline: {
+            0: const TimelineExposure.drawing(FrameId('cel'), length: 1),
+          },
+        ),
+      ],
+    );
+
+    repository.replaceProject(
+      standing.copyWith(
+        tracks: [
+          standing.tracks.single.copyWith(
+            cuts: [standing.tracks.single.cuts.first, image],
+          ),
+        ],
+      ),
+    );
+
+    final [a, b] = repository.requireProject().tracks.single.cuts;
+    expect(identical(a, standing.tracks.single.cuts.first), isTrue);
+    expect(identical(b, image), isFalse, reason: 'settled as a write is');
   });
 }
 

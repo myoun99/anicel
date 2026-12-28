@@ -105,6 +105,12 @@ class ProjectRepository {
     }
   }
 
+  /// Standing where [other] stands, to try a step on: what [other] settled
+  /// is settled here, and what is written here is none of its.
+  ProjectRepository.triedFrom(ProjectRepository other)
+    : _currentProject = other._currentProject,
+      _settled = other._settled;
+
   Project? _currentProject;
 
   Project? get currentProject => _currentProject;
@@ -120,13 +126,30 @@ class ProjectRepository {
   }
 
   /// A project from elsewhere is settled from scratch: what the last write
-  /// here remembered is about a different set of rows, whatever their ids.
+  /// here remembered is about a different set of rows, whatever their ids —
+  /// but of a cut that is the very instance that write settled.
+  ///
+  /// Most come from an undo, which puts back the project its step was made
+  /// on, one cut of it another. ↩️Every cut was settled over again: 🔬on
+  /// Surface, 1500 cuts, the undo of a row added stood the app 45 ms where
+  /// the adding took 6 (저장 2026-12-28).
   void replaceProject(Project project) {
-    _settled = const {};
     if (_conteStart != null) {
       _conteStart = const {};
     }
-    _currentProject = _normalized(project);
+    final pass = _settle(
+      project,
+      memo: {
+        for (final track in project.tracks)
+          for (final cut in track.cuts)
+            if (_settled[cut.id] case final last?
+                when identical(last.cut, cut))
+              cut.id: last,
+      },
+      laidAgainst: _conteStart == null ? const {} : null,
+    );
+    _settled = pass.settled;
+    _currentProject = pass.project;
   }
 
   void clearProject() {
