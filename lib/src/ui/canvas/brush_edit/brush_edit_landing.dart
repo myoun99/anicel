@@ -81,11 +81,9 @@ class _Landing {
   static const double _widest = 50 * math.pi / 180;
 
   /// How many samples back an axis must have stood where it is to be stood
-  /// still, how far the finger must have gone meanwhile, and how near counts
-  /// as the same place — in the view's logical pixels, a third of one being
-  /// the phone's own.
+  /// still, and how near counts as the same place — in the view's logical
+  /// pixels, a third of one being the phone's own.
   static const int _stood = 3;
-  static const double _gone = 1;
   static const double _same = 0.1;
 
   final _WaitingSample _press;
@@ -142,28 +140,22 @@ class _Landing {
     if (carried < _carries || carried < _atMost && _axisStands) {
       return null;
     }
-    // A corner it is still in is one too.
-    if (_corners.end().isNotEmpty) {
-      return 0;
-    }
     _carriedTo = _past.length - 1;
     return null;
   }
 
-  /// Whether an axis of the screen stands still under a finger that goes on:
-  /// the phone tells it where it last was ([_Landing]).
+  /// Whether an axis of the screen stands still: the phone tells it where it
+  /// last was ([_Landing]).
   bool get _axisStands {
-    final seen = [
-      for (final sample in _within.followedBy(_past)) sample.seen,
-    ];
-    if (seen.length <= _stood) {
+    if (_past.length <= _stood) {
       return false;
     }
-    final now = seen.last;
-    final back = seen.sublist(seen.length - 1 - _stood);
-    return (now - back.first).distance >= _gone &&
-        (back.every((at) => (at.dx - now.dx).abs() < _same) ||
-            back.every((at) => (at.dy - now.dy).abs() < _same));
+    final now = _past.last.seen;
+    final back = [
+      for (final sample in _past.skip(_past.length - 1 - _stood)) sample.seen,
+    ];
+    return back.every((at) => (at.dx - now.dx).abs() < _same) ||
+        back.every((at) => (at.dy - now.dy).abs() < _same);
   }
 
   /// Whether an arc from the press to [end] would turn more than [_widest]

@@ -759,14 +759,14 @@ const MadeFinger _quarter = MadeFinger(
 );
 
 /// A hand that goes [side] samples straight, turns by [turn] degrees and goes
-/// eight more: 5 px a sample.
+/// fourteen more: 5 px a sample.
 List<Offset> _cornered(double turn, {required int side}) {
   const start = Offset(20, 60);
   final corner = start + Offset(5.0 * side, 0);
   final on = turn * math.pi / 180;
   return [
     for (var at = 0; at <= side; at += 1) start + Offset(5.0 * at, 0),
-    for (var at = 1; at <= 8; at += 1)
+    for (var at = 1; at <= 14; at += 1)
       corner + Offset(math.cos(on), math.sin(on)) * (5.0 * at),
   ];
 }
