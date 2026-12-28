@@ -24,8 +24,13 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<!-- A debug or profile build is an app of its own beside the store's -
+	     com.myoun.anicel.qa, "Anicel QA" - so one put on the user's iPad or
+	     Mac by a cable leaves theirs and its work alone (2026-12-28). Only
+	     those two configurations name a tail; Release has none, and is what
+	     every store build is. -->
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>$(PRODUCT_NAME)$(ANICEL_NAME_TAIL)</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Records guide voice takes onto the timeline.</string>
 	<key>CFBundlePackageType</key>
