@@ -188,7 +188,71 @@ AeMask aeMaskOf(
   required int frames,
   required CanvasSize paper,
   required SplayTreeMap<int, TimelineExposure>? blocks,
-}) => _AeKin(mask, frames: frames, paper: paper, blocks: blocks).mask();
+}) {
+  final cuts = masksOf(
+    _AeLanes(mask, frames: frames, paper: paper, blocks: blocks).samples,
+    paper: paper.canvasRect,
+  );
+  AeChannel each(List<double> Function(MaskCut cut) value) =>
+      AeChannel.sampled(frames, (frame) => value(cuts[frame]));
+  // After Effects keys neither: what they are as the comp opens.
+  final MaskCut(:mode, :inverted) = cuts.first;
+  return AeMask(
+    mode: mask.enabled ? mode : null,
+    inverted: inverted,
+    path: each((cut) => _maskCorners(cut.outline)),
+    feather: each((cut) => [cut.feather]),
+    opacity: each((cut) => [cut.opacity * 100]),
+    expansion: each((cut) => [cut.expansion]),
+    nearer: {
+      if (cuts.any((cut) => cut.mode != mode || cut.inverted != inverted))
+        AeNearer.maskHeldAsItOpens,
+    },
+  );
+}
+
+/// [outline]'s corners as After Effects' path takes them ([AeMask.path]):
+/// a box's four, an ellipse's four points with the handles that round
+/// them ([_roundness]), every other shape's own. One of no three corners
+/// covers nothing: its box's middle, three times.
+List<double> _maskCorners(MaskOutline outline) {
+  final box = maskBoxPlacement(outline);
+  List<double> corner(CanvasPoint at, {double dx = 0, double dy = 0}) {
+    final GuideTransform(:a, :b, :c, :d) = box;
+    final there = box.apply(at);
+    final (x, y) = (a * dx + c * dy, b * dx + d * dy);
+    return [there.x, there.y, -x, -y, x, y];
+  }
+
+  const r = _roundness / 2;
+  return switch (outline.drawn) {
+    (shape: MaskShape.rect, path: _, laid: _) => [
+      for (final (x, y) in const [
+        (-0.5, -0.5),
+        (0.5, -0.5),
+        (0.5, 0.5),
+        (-0.5, 0.5),
+      ])
+        ...corner(CanvasPoint(x: x, y: y)),
+    ],
+    (shape: MaskShape.ellipse, path: _, laid: _) => [
+      ...corner(CanvasPoint(x: 0, y: -0.5), dx: r),
+      ...corner(CanvasPoint(x: 0.5, y: 0), dy: r),
+      ...corner(CanvasPoint(x: 0, y: 0.5), dx: -r),
+      ...corner(CanvasPoint(x: -0.5, y: 0), dy: -r),
+    ],
+    (shape: _, :final path, laid: _) when path.points.length >= 3 => [
+      for (final at in path.points) ...corner(at),
+    ],
+    _ => [
+      for (var at = 0; at < 3; at += 1) ...corner(CanvasPoint(x: 0, y: 0)),
+    ],
+  };
+}
+
+/// How long a handle rounds a quarter of a circle of radius 1: 4⁄3·(√2 −
+/// 1), out by less than a 3,000th of the radius.
+const double _roundness = 0.5522847498307936;
 
 /// The colour a row shows in, as After Effects' Tint — Map Black To its
 /// main colour and Map White To its sub, all of it: what it is there, laid
@@ -291,11 +355,11 @@ const double aeBlurLengthPerBlurLength = 0.93;
 double aeLegacyContrastOf(double contrast) =>
     contrast <= 0 ? contrast : 100 * contrast / (100 + contrast);
 
-/// One effect's kin in After Effects ([aeEffectOf]): the effect sampled at
-/// each of the comp's frames — where its basis reads its keys over
-/// [blocks], as the screen does — and a property of the kin per lane.
-class _AeKin {
-  _AeKin(
+/// An effect sampled at each of the comp's frames — where its basis reads its
+/// keys over the row's blocks, as the screen does — and a lane of it as a
+/// property of After Effects'.
+class _AeLanes {
+  _AeLanes(
     this.effect, {
     required this.frames,
     required this.paper,
@@ -315,6 +379,43 @@ class _AeKin {
   final int frames;
   final CanvasSize paper;
   final List<ResolvedLayerEffect> samples;
+
+  AeChannel _channel(List<double> Function(ResolvedLayerEffect at) value) =>
+      AeChannel.sampled(frames, (frame) => value(samples[frame]));
+
+  AeChannel _number(double Function(ResolvedLayerEffect at) value) =>
+      _channel((at) => [value(at)]);
+
+  AeChannel _same(String id) => _number((at) => at.parameter(id));
+
+  /// Lane [id], a percent here and 0…1 to a script.
+  AeChannel _share(String id) => _number((at) => at.parameter(id) / 100);
+
+  AeChannel _color(String id) => _channel((at) => _aeColor(at.color(id)));
+
+  /// A point, where it rests on the paper while nothing keys it.
+  AeChannel _point(String id) => _channel((at) {
+    final point = at.pointOnPaper(id, paper);
+    return [point.x, point.y];
+  });
+
+  AeChannel _menu(String id) =>
+      _number((at) => at.parameter(id).roundToDouble() + 1);
+
+  AeChannel _flag(String id) => _number((at) => at.flag(id) ? 1 : 0);
+
+  AeChannel _byte(String id) => _number((at) => at.parameter(id) / 255);
+}
+
+/// One effect's kin in After Effects ([aeEffectOf]), a property of the kin
+/// per lane.
+class _AeKin extends _AeLanes {
+  _AeKin(
+    super.effect, {
+    required super.frames,
+    required super.paper,
+    required super.blocks,
+  });
 
   AeEffect brightnessContrast() => _ae('ADBE Brightness & Contrast 2', {
     '0001': _number((at) => at.parameter('brightness') * 2.55),
@@ -571,7 +672,6 @@ class _AeKin {
     '0004': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
 
-
   AeEffect magnify() => _ae('ADBE Magnify', {
     '0010': _menu('magnifyShape'),
     '0001': _point('magnifyCenter'),
@@ -584,7 +684,6 @@ class _AeKin {
       (at) => EffectOperation.of(at, 'magnifyBlend').inFourColors.toDouble(),
     ),
   });
-
 
   AeEffect offset() => _ae('ADBE Offset', {
     '0001': _point('shiftCenterTo'),
@@ -690,13 +789,11 @@ class _AeKin {
     '0003': _byte('unsharpThreshold'),
   });
 
-
   AeEffect gradientWipe() => _ae('ADBE Gradient Wipe', {
     '0001': _share('wipeCompletion'),
     '0002': _share('wipeSoftness'),
     '0005': _flag('invertGradient'),
   });
-
 
   AeEffect findEdges() => _ae('ADBE Find Edges', {
     '0001': _flag('invertEdges'),
@@ -787,65 +884,6 @@ class _AeKin {
     },
   );
 
-  AeMask mask() {
-    final cuts = masksOf(samples, paper: paper.canvasRect);
-    AeChannel number(double Function(MaskCut cut) value) =>
-        AeChannel.sampled(frames, (frame) => [value(cuts[frame])]);
-    // After Effects keys neither: what they are as the comp opens.
-    final MaskCut(:mode, :inverted) = cuts.first;
-    return AeMask(
-      mode: effect.enabled ? mode : null,
-      inverted: inverted,
-      path: AeChannel.sampled(frames, (frame) => _corners(cuts[frame].outline)),
-      feather: number((cut) => cut.feather),
-      opacity: number((cut) => cut.opacity * 100),
-      expansion: number((cut) => cut.expansion),
-      nearer: {
-        if (cuts.any((cut) => cut.mode != mode || cut.inverted != inverted))
-          AeNearer.maskHeldAsItOpens,
-      },
-    );
-  }
-
-  /// [outline]'s corners as After Effects' path takes them ([AeMask.path]):
-  /// a box's four, an ellipse's four points with the handles that round
-  /// them ([_roundness]), every other shape's own. One of no three corners
-  /// covers nothing: its box's middle, three times.
-  static List<double> _corners(MaskOutline outline) {
-    final box = maskBoxPlacement(outline);
-    List<double> corner(CanvasPoint at, {double dx = 0, double dy = 0}) {
-      final GuideTransform(:a, :b, :c, :d) = box;
-      final there = box.apply(at);
-      final (x, y) = (a * dx + c * dy, b * dx + d * dy);
-      return [there.x, there.y, -x, -y, x, y];
-    }
-
-    const r = _roundness / 2;
-    return switch (outline.drawn) {
-      (shape: MaskShape.rect, path: _, laid: _) => [
-        for (final (x, y) in const [
-          (-0.5, -0.5),
-          (0.5, -0.5),
-          (0.5, 0.5),
-          (-0.5, 0.5),
-        ])
-          ...corner(CanvasPoint(x: x, y: y)),
-      ],
-      (shape: MaskShape.ellipse, path: _, laid: _) => [
-        ...corner(CanvasPoint(x: 0, y: -0.5), dx: r),
-        ...corner(CanvasPoint(x: 0.5, y: 0), dy: r),
-        ...corner(CanvasPoint(x: 0, y: 0.5), dx: -r),
-        ...corner(CanvasPoint(x: -0.5, y: 0), dy: -r),
-      ],
-      (shape: _, :final path, laid: _) when path.points.length >= 3 => [
-        for (final at in path.points) ...corner(at),
-      ],
-      _ => [
-        for (var at = 0; at < 3; at += 1) ...corner(CanvasPoint(x: 0, y: 0)),
-      ],
-    };
-  }
-
   /// [matchName]'s effect whose properties are the app's own, value for
   /// value and in its order, from its first on or as [numbers] has them —
   /// but the row it reads ([AeEffect.reads]).
@@ -885,14 +923,6 @@ class _AeKin {
     nearer: nearer,
   );
 
-  AeChannel _channel(List<double> Function(ResolvedLayerEffect at) value) =>
-      AeChannel.sampled(frames, (frame) => value(samples[frame]));
-
-  AeChannel _number(double Function(ResolvedLayerEffect at) value) =>
-      _channel((at) => [value(at)]);
-
-  AeChannel _same(String id) => _number((at) => at.parameter(id));
-
   /// The [lanes] of each of [groups], a lane named by both: numbered on from
   /// [first], and each group's [apart] from the one before's.
   Map<String, AeChannel> _sameOfEach(
@@ -905,9 +935,6 @@ class _AeKin {
       for (final (at, lane) in lanes.indexed)
         '${first + apart * group + at}'.padLeft(4, '0'): _same('$name$lane'),
   };
-
-  /// Lane [id], a percent here and 0…1 to a script.
-  AeChannel _share(String id) => _number((at) => at.parameter(id) / 100);
 
   /// The speed or the phase of what runs on by itself ([EffectKind.running]):
   /// as its lane has it where it runs at one speed throughout, which any
@@ -922,19 +949,6 @@ class _AeKin {
     final (frame, at) = each;
     return (at.ran ?? 0) == at.parameter(effect.kind.running!.speed) * frame;
   });
-
-  AeChannel _color(String id) => _channel((at) => _aeColor(at.color(id)));
-
-  /// A point, where it rests on the paper while nothing keys it.
-  AeChannel _point(String id) => _channel((at) {
-    final point = at.pointOnPaper(id, paper);
-    return [point.x, point.y];
-  });
-
-  AeChannel _menu(String id) =>
-      _number((at) => at.parameter(id).roundToDouble() + 1);
-
-  AeChannel _flag(String id) => _number((at) => at.flag(id) ? 1 : 0);
 
   /// AE's Repeat Edge Pixels, of the app's menu of four ([blurEdgeSpec]):
   /// off for Black and on for the rest — Reflect and Wrap Around, which
@@ -955,10 +969,6 @@ class _AeKin {
       AeNearer.edgeAsRepeated,
   };
 
-  /// How long a handle rounds a quarter of a circle of radius 1: 4⁄3·(√2 −
-  /// 1), out by less than a 3,000th of the radius.
-  static const double _roundness = 0.5522847498307936;
-
   /// Any Border Type but Black taken as Black, where a frame of the comp
   /// reads one: AE's Directional and Radial Blur read nothing past the
   /// layer.
@@ -966,6 +976,4 @@ class _AeKin {
     if (samples.any((at) => BlurEdge.of(at).keepsToThePaper))
       AeNearer.edgeAsBlack,
   };
-
-  AeChannel _byte(String id) => _number((at) => at.parameter(id) / 255);
 }
