@@ -206,10 +206,10 @@ class FirstRunSettingsWindow extends StatelessWidget {
         SettingsSectionHeading(label: strings.firstRunPenHeading),
         PenSettingsRows(session: session),
         // Last, as drawn. Every phone's first launch has the whole column
-        // in sight, held either way: one opens at 70% (the-ui-size-counts-
-        // from-todays-80-percent). ↩️Some hours under the languages, for a
-        // phone held sideways at the 80% of before, which cut it off (card
-        // the-first-window-hides-the-finger-row-on-a-small-phone-held-
+        // in sight, held either way: one opens at 70% or 60%
+        // ([AppUiScale.firstRunStopFor]). ↩️Some hours under the languages,
+        // for a phone held sideways at the 80% of before, which cut it off
+        // (card the-first-window-hides-the-finger-row-on-a-small-phone-held-
         // sideways, 관제 2026-12-20).
         //
         // Under its heading, as Preferences has it: a 「1-finger drag」

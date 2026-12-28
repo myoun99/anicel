@@ -76,12 +76,36 @@ void main() {
 
     group('🚨I-11: the first-run scale', () {
       // 유저 2026-08-31 on how often it may decide: 「**초기값은 첫 실행
-      // 때만**」. 🗣️2026-12-20 on what it says: 「폰은 50%까지 내려도
-      // 좋다고생각. 즉 바뀐 기준대로라면 70%가 될거같은데」 — a phone at
-      // 70%, every other device at 100%.
+      // 때만**」. 🗣️2026-12-28 on what it says, of a phone of 3 to one:
+      // 「지금보니 그정도면 60%로 충분해보여서 … 그 사이도 알아서 맞추고」
+      // — 60% on such a phone, the 70% of before on one less fine, and 100%
+      // on every other device.
       const held = [TargetPlatform.android, TargetPlatform.iOS];
 
-      test('🎯a phone starts at 70%, upright or on its side', () {
+      test('🎯a phone of three to one starts at 60%, one less fine at 70%', () {
+        // 2.75 is half way between the two: the larger, so no letter is
+        // smaller than asked. 2.8125 is Android's 450 dots an inch.
+        final table = {
+          1.0: 0.7,
+          2.0: 0.7,
+          2.5: 0.7,
+          2.625: 0.7,
+          2.75: 0.7,
+          2.8125: 0.6,
+          3.0: 0.6,
+          3.5: 0.6,
+          4.0: 0.6,
+        };
+        expect({
+          for (final ratio in table.keys)
+            ratio: AppUiScale.firstRunStopFor(
+              (size: const Size(411, 923), ratio: ratio),
+              platform: TargetPlatform.android,
+            ),
+        }, table);
+      });
+
+      test('🎯a phone is one upright or on its side', () {
         for (final platform in held) {
           for (final phone in const [
             Size(360, 640),
@@ -90,8 +114,11 @@ void main() {
           ]) {
             for (final screen in [phone, phone.flipped]) {
               expect(
-                AppUiScale.firstRunStopFor(screen, platform: platform),
-                0.7,
+                AppUiScale.firstRunStopFor(
+                  (size: screen, ratio: 3),
+                  platform: platform,
+                ),
+                0.6,
                 reason: '$platform $screen',
               );
             }
@@ -111,7 +138,10 @@ void main() {
           ]) {
             for (final screen in [tablet, tablet.flipped]) {
               expect(
-                AppUiScale.firstRunStopFor(screen, platform: platform),
+                AppUiScale.firstRunStopFor(
+                  (size: screen, ratio: 3),
+                  platform: platform,
+                ),
                 1.0,
                 reason: '$platform $screen',
               );
@@ -127,7 +157,7 @@ void main() {
           }
           expect(
             AppUiScale.firstRunStopFor(
-              const Size(500, 400),
+              (size: const Size(500, 400), ratio: 3),
               platform: platform,
             ),
             1.0,
@@ -140,7 +170,13 @@ void main() {
         // The first launch decides once. Read before the platform says a
         // size, an empty one is as narrow as they come.
         for (final platform in held) {
-          expect(AppUiScale.firstRunStopFor(Size.zero, platform: platform), 1.0);
+          expect(
+            AppUiScale.firstRunStopFor(
+              (size: Size.zero, ratio: 3),
+              platform: platform,
+            ),
+            1.0,
+          );
         }
       });
 
@@ -158,14 +194,14 @@ void main() {
           ..devicePixelRatio = 2;
         expect(
           AppUiScale.screenSaidBy(tester.platformDispatcher),
-          const Size(768, 1024),
+          (size: const Size(768, 1024), ratio: 2.0),
         );
 
         // Where no display says a size, the window's is the next best.
         display.size = Size.zero;
         expect(
           AppUiScale.screenSaidBy(tester.platformDispatcher),
-          const Size(375, 1024),
+          (size: const Size(375, 1024), ratio: 2.0),
         );
       });
     });

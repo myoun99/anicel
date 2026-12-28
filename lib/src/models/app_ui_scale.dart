@@ -2,6 +2,10 @@ import 'dart:ui' show PlatformDispatcher, Size;
 
 import 'package:flutter/foundation.dart';
 
+/// A device's screen: [size] in its own logical pixels, [ratio] of the
+/// display's to one of them.
+typedef DeviceScreen = ({Size size, double ratio});
+
 /// The app's UI scale: how large the CHROME draws, independent of the
 /// monitor's own device-pixel ratio.
 ///
@@ -79,7 +83,10 @@ class AppUiScale {
 
   static const double defaultStop = 1.0;
 
-  /// Where a phone starts.
+  /// Where a phone starts — one nearer to three of the display's pixels to
+  /// each of its own than to two and a half, and any other
+  /// ([firstRunStopFor]).
+  static const double finePhoneStop = 0.6;
   static const double phoneStop = 0.7;
 
   /// The shortest side under which a screen is a phone's, in the monitor's
@@ -87,8 +94,8 @@ class AppUiScale {
   /// (`sw600dp`). The widest iPhone is 440 across and the smallest iPad 744.
   static const double phoneShortestSide = 600;
 
-  /// The stop a device starts on when NOTHING HAS EVER BEEN CHOSEN, on a
-  /// [screen] in the monitor's own logical pixels.
+  /// The stop a device starts on when NOTHING HAS EVER BEEN CHOSEN, on
+  /// [screen].
   ///
   /// 유저 2026-08-29 (I-11): 「폰에서 보니까 **75% ui로 봐도 문제없고
   /// 쾌적**해서 dpr값에 따라 ui초기값 배율 다르게하는게 좋을까싶어」, and
@@ -100,24 +107,27 @@ class AppUiScale {
   /// eventually overwrite a scale the user chose by hand, and there is no
   /// undo for a setting that changes itself.
   ///
-  /// ⛔AND IT ONLY KNOWS WHAT THE USER TOLD IT. 🗣️유저 2026-12-20: 「폰은
-  /// 50%까지 내려도 좋다고생각. 즉 바뀐 기준대로라면 70%가 될거같은데」 — a
-  /// phone starts at [phoneStop], and every other device at 100%. ↩️The
-  /// 80% every Android device and every phone started at (I-144-Q2): a
-  /// tablet there draws as it did, now called 100%, and a phone smaller.
+  /// ⛔AND IT ONLY KNOWS WHAT THE USER TOLD IT. 🗣️유저 2026-12-28 (card
+  /// a-phone-starts-at-sixty-percent-by-its-ratio), of a phone of three to
+  /// one: 「지금보니 그정도면 60%로 충분해보여서 … 초기값 그렇게하고 그 사이도
+  /// 알아서 맞추고」 — [finePhoneStop] there and at the ones near it, and the
+  /// 70% every phone started at (유저 2026-12-20) at the rest: 관제, no phone
+  /// starts larger than it did. Every other device starts at 100%.
   ///
   /// A phone is told by how narrow its screen is, not by its ratio: a
   /// tablet and a phone share 2.5 and up. A window on a desktop can be as
   /// narrow, and is no phone.
   static double firstRunStopFor(
-    Size screen, {
+    DeviceScreen screen, {
     required TargetPlatform platform,
   }) {
+    final (:size, :ratio) = screen;
     final held =
         platform == TargetPlatform.android || platform == TargetPlatform.iOS;
-    return held && !screen.isEmpty && screen.shortestSide < phoneShortestSide
-        ? phoneStop
-        : defaultStop;
+    if (!held || size.isEmpty || size.shortestSide >= phoneShortestSide) {
+      return defaultStop;
+    }
+    return ratio > 2.75 ? finePhoneStop : phoneStop;
   }
 
   /// [firstRunStopFor] the device this runs on — where the settings hold
@@ -129,22 +139,23 @@ class AppUiScale {
     platform: defaultTargetPlatform,
   );
 
-  /// The device's screen as [dispatcher] says it, in its own logical
-  /// pixels — empty where nothing does.
+  /// The device's screen as [dispatcher] says it — empty where nothing does.
   ///
   /// The DISPLAY's before the window's: an iPad's window beside another
   /// app's is as narrow as a phone. ⚠️And the window's size may not be told
   /// yet this early, which reads as empty.
-  static Size screenSaidBy(PlatformDispatcher dispatcher) {
+  static DeviceScreen screenSaidBy(PlatformDispatcher dispatcher) {
     for (final display in dispatcher.displays) {
-      if (!display.size.isEmpty && display.devicePixelRatio > 0) {
-        return display.size / display.devicePixelRatio;
+      final ratio = display.devicePixelRatio;
+      if (!display.size.isEmpty && ratio > 0) {
+        return (size: display.size / ratio, ratio: ratio);
       }
     }
     final view = dispatcher.implicitView;
-    return view == null || view.devicePixelRatio <= 0
-        ? Size.zero
-        : view.physicalSize / view.devicePixelRatio;
+    final ratio = view?.devicePixelRatio ?? 0;
+    return view == null || ratio <= 0
+        ? (size: Size.zero, ratio: 1)
+        : (size: view.physicalSize / ratio, ratio: ratio);
   }
 
   /// The LIVE stop. App-wide rather than session-owned for the same reason

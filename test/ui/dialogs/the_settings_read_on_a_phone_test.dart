@@ -23,7 +23,8 @@ import '../../helpers/the_pens_trial_paper.dart';
 /// a-phone and the-first-window-hides-the-finger-row-on-a-small-phone-held-
 /// sideways, 관제 2026-12-20) — in the app's own faces, in every language,
 /// at the two phones the cards were seen on, as the app's 80 % scale lays
-/// them out: 411×923 and 375×667.
+/// them out: 411×923 and 375×667 — and as a first launch lays each out now
+/// ([_asAFirstLaunch]): at 60% where one of its pixels is three, else at 70%.
 void main() {
   late EditorSessionManager session;
 
@@ -84,11 +85,14 @@ void main() {
 
   for (final language in AppLanguage.values) {
     for (final (phone, screen) in const [
-      ('411 wide', Size(514, 1154)),
-      ('375 wide', Size(469, 834)),
+      ('411 wide, upright', Size(514, 1154)),
+      ('375 wide, upright', Size(469, 834)),
+      ('411 wide at 60%, upright', Size(856, 1923)),
+      ('360 wide at 60%, upright', Size(750, 1333)),
+      ('360 wide at 60%, on its side', Size(1333, 750)),
     ]) {
-      testWidgets('every name of every tab reads on a phone $phone, upright, '
-          'in ${language.name}', (tester) async {
+      testWidgets('every name of every tab reads on a phone $phone, in '
+          '${language.name}', (tester) async {
         speak(language);
         var named = 0;
         for (final section in PreferencesSection.values) {
@@ -115,10 +119,13 @@ void main() {
     }
   }
 
-  // At the scale the first launch gives a phone and at 100 %, on phones 411
+  // At the scales the first launch gives a phone and at 100 %, on phones 411
   // and 375 wide, at the narrowest the two columns stand side by side in,
   // and on a desktop.
   for (final screen in const [
+    Size(856, 1923),
+    Size(750, 1333),
+    Size(1333, 750),
     Size(587, 1318),
     Size(469, 834),
     Size(375, 667),
@@ -265,18 +272,18 @@ void main() {
   // ↩️At the 80% of before, where the row stood under the languages to be
   // in sight; the window as drawn for the user has it last
   // (the-first-run-window-tries-the-pen, 🗣️유저 2026-12-20).
-  for (final phone in const [Size(640, 360), Size(667, 375), Size(844, 390)]) {
+  for (final (phone, ratio) in const [
+    (Size(640, 360), 2.0),
+    (Size(640, 360), 3.0),
+    (Size(667, 375), 2.0),
+    (Size(844, 390), 3.0),
+    (Size(360, 640), 3.0),
+    (Size(390, 844), 3.0),
+  ]) {
     testWidgets('the first window shows what a finger does with no scroll on '
-        'a phone held sideways, ${phone.width} by ${phone.height}', (
-      tester,
-    ) async {
-      final screen =
-          phone /
-          (AppUiScale.base *
-              AppUiScale.firstRunStopFor(
-                phone,
-                platform: TargetPlatform.android,
-              ));
+        'a phone, ${phone.width} by ${phone.height} at '
+        '$ratio', (tester) async {
+      final screen = _asAFirstLaunch(phone, ratio);
       for (final language in AppLanguage.values) {
         speak(language);
         await open(
@@ -310,6 +317,16 @@ void main() {
     });
   }
 }
+
+/// The room the app has on [phone], of [ratio] to one, as the first launch
+/// lays it out ([AppUiScale.firstRunStopFor]).
+Size _asAFirstLaunch(Size phone, double ratio) =>
+    phone /
+    (AppUiScale.base *
+        AppUiScale.firstRunStopFor(
+          (size: phone, ratio: ratio),
+          platform: TargetPlatform.android,
+        ));
 
 /// The words of every settings row in the tree, as they are laid out — of
 /// those that have any.

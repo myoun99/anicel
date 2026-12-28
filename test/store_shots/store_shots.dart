@@ -2190,7 +2190,7 @@ void storeShots(AppLanguage language) {
           shotDevice = device;
           Directory(outDir).createSync(recursive: true);
           AppUiScale.stop.value = AppUiScale.firstRunStopFor(
-            device.size,
+            (size: device.size, ratio: device.ratio),
             platform: device.platform,
           );
           addTearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
