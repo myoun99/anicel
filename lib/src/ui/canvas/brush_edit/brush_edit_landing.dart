@@ -30,6 +30,12 @@ part of '../interactive_brush_edit_canvas_view.dart';
 /// of the day's strokes that lay in the middle of such a stand: the arc came
 /// in along the stood axis, and left a flat and a corner of up to 57°.
 ///
+/// 🗣️★THE OPENING ALONE (F-611-Q4, 유저 2026-12-28: 「획은 추천대로
+/// 첫머리만」). The play flattens a circle's four sides too, and those are left
+/// as the phone tells them: where the hand went while an axis stood shows only
+/// in what comes after, so setting them right holds the line 17 ms behind the
+/// finger all the way.
+///
 /// ↩️Two laws stood here for parts of it: the hole after the press (12-03),
 /// and runs of samples that stood straight, held through the opening's first
 /// 100 ms (12-13). The second took the hand's own samples for runs — 8 to 10
