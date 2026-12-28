@@ -57,6 +57,23 @@ reads_alone() {
   "${CLANG[@]}" -w "$W/alone.m" >/dev/null 2>&1
 }
 
+# Leaves out of $W/headers those of usr/include that cannot be read beside the
+# rest. 🔬The Mac's 27.3: NSSystemDirectories.h defines again what Foundation
+# has defined, and each is read by itself (검증/맥 2026-12-29).
+drop_what_clashes() {
+  while :; do
+    sed 's/.*/#import <&>/' "$W/headers" > "$W/together.m"
+    "${CLANG[@]}" -ferror-limit=0 -w "$W/together.m" > "$W/said" 2>&1 && return
+    sed -n 's|^.*/usr/include/\([^:]*\):[0-9]*:[0-9]*: .*error:.*|\1|p' "$W/said" \
+      | sort -u > "$W/clashing"
+    # None to leave out: what is wrong is said where the names are asked.
+    [ -s "$W/clashing" ] || return
+    grep -vxF -f "$W/clashing" "$W/headers" > "$W/kept"
+    cmp -s "$W/kept" "$W/headers" && return
+    mv "$W/kept" "$W/headers"
+  done
+}
+
 # The program that takes the address of every name in $W/names, over the
 # headers in $W/headers.
 asks() {
@@ -116,13 +133,14 @@ for app in "$@"; do
   while IFS= read -r header; do
     reads_alone "$header" && printf '%s\n' "$header" >> "$W/headers"
   done < "$W/written"
+  drop_what_clashes
 
   # Once for the names no header declares, and once more without them: a
   # program with an error in it may be told of nothing else.
   asks > "$W/asks.m"
   "${CLANG[@]}" -ferror-limit=0 -w "$W/asks.m" > "$W/said" 2>&1
   sed -n 's|^[^:]*asks\.m:\([0-9]*\):.*error:.*|\1|p' "$W/said" | sort -un > "$W/lines"
-  awk 'NR == FNR { bad[$1]; next } !(FNR in bad)' "$W/lines" "$W/asks.m" > "$W/asked.m"
+  awk 'FILENAME == ARGV[1] { bad[$1]; next } !(FNR in bad)' "$W/lines" "$W/asks.m" > "$W/asked.m"
   if ! "${CLANG[@]}" -Wno-everything -Wunguarded-availability \
     -Wunguarded-availability-new "$W/asked.m" > "$W/said" 2>&1; then
     echo "apple_opens_on_its_oldest: the headers of $sdk could not be read:" >&2
@@ -139,7 +157,7 @@ for app in "$@"; do
     exit 2
   fi
   echo "== $app — $name $oldest, $(grep -c . "$W/binaries") files, $names names, $unasked no header declares"
-  awk 'NR == FNR { bad[$1]; next } FNR in bad' "$W/lines" "$W/asks.m" \
+  awk 'FILENAME == ARGV[1] { bad[$1]; next } FNR in bad' "$W/lines" "$W/asks.m" \
     | sed -n 's/.*&(\(.*\)); }.*/\1/p; s/.*(void)\[\(.*\) class\].*/\1/p' | tr '\n' ' '
   echo
   if [ -s "$W/newer" ]; then

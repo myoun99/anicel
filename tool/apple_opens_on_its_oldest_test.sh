@@ -29,7 +29,8 @@ app() {
   # Declared here and not by the header, which would have the compiler bind
   # it weakly: a Rust crate's `extern` says nothing of when it came.
   printf 'extern int AudioHardwareCreateProcessTap(void *, void *);\nint tap(void) { return AudioHardwareCreateProcessTap(0, 0); }\n' > "$E/tap.c"
-  printf 'int main(void) { return 0; }\n' > "$E/main.c"
+  # It binds one name strongly: an app that binds none was not read.
+  printf '#include <stdio.h>\nint main(void) { return puts("A") < 0; }\n' > "$E/main.c"
   xcrun clang -mmacosx-version-min=12.0 "$E/main.c" -o "$E/A.app/Contents/MacOS/A" &&
     xcrun clang -dynamiclib -mmacosx-version-min=13.0 "$E/tap.c" "$@" \
       -o "$E/A.app/Contents/Frameworks/tap.dylib"
