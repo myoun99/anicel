@@ -126,9 +126,15 @@ void main() {
   });
 
   test('a mask is another where its picture lies otherwise in the square', () {
-    BrushTipMask bare({int? width}) =>
-        BrushTipMask(id: 'a', size: 4, width: width, alpha: Uint8List(16));
+    BrushTipMask bare({int? width, int? height}) => BrushTipMask(
+      id: 'a',
+      size: 4,
+      width: width,
+      height: height,
+      alpha: Uint8List(16),
+    );
     expect(bare(width: 2), isNot(bare()));
+    expect(bare(height: 2), isNot(bare()));
     expect(bare(width: 4), bare());
     for (final width in [0, 5]) {
       expect(() => bare(width: width), throwsArgumentError);

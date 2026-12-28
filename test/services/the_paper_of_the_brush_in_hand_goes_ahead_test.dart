@@ -134,6 +134,14 @@ void main() {
       expect(ahead.toSet().length, 5);
     });
 
+    // A paper is tiled from its picture alone, a tip read as its square.
+    testWidgets('one picture as both goes as what each reads', (tester) async {
+      final both = tip('both');
+      final ahead = await aheadOf(tester, [both], paper: both);
+      expect(ahead.length, 3);
+      expect(ahead.toSet().length, 3);
+    });
+
     testWidgets('as large as the brush lays it, and each smaller', (
       tester,
     ) async {
