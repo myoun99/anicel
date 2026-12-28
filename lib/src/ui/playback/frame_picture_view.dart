@@ -3351,10 +3351,16 @@ class _RenderFrameScreen extends RenderBox
   ///
   /// Drawn with what each view laid with it would show of that frame
   /// ([_FrameFeed._wouldShowAt]) and all else that lies over this one, the
-  /// paint asking whether that is what it shows ([_turnedToTheFrameAhead]). ⛔Not where
-  /// something is told of the frame shown alone ([ShownParts], a fade): it is
-  /// another at each frame, and the playhead would wait for a picture of
-  /// none. Nor through a camera, which looks elsewhere at each.
+  /// paint asking whether that is what it shows ([_turnedToTheFrameAhead]).
+  /// ⛔Not where something is told of the frame shown alone ([ShownParts], a
+  /// fade): it is another at each frame, and the playhead would wait for a
+  /// picture of none. Nor through a camera, which looks elsewhere at each.
+  ///
+  /// While the GPU still draws the frame stood on — painted again, for a
+  /// row's eye turned off —, it is drawn as soon as that one is up. ↩️It was
+  /// left to the paint that lands: 🔬every one of the 15 moves of 48 not
+  /// drawn ahead, that frame up 0.4–0.8 ms later (main PC, 2026-12-29, moves
+  /// to frames that had to be made).
   @override
   Future<void>? drawAhead(DemandedPicture frame) {
     final texture = _shownThrough.texture;
@@ -3383,6 +3389,9 @@ class _RenderFrameScreen extends RenderBox
       // A drawing held shows one picture at each of its frames.
       if (last != null && _isShownOn(last, texture, corner, ahead: shown)) {
         return null;
+      }
+      if (texture.laidThen case final laid?) {
+        return laid.then((_) => drawAhead(frame));
       }
       if (!texture.drawAhead(
         (next) => _showOn(

@@ -181,6 +181,40 @@ void main() {
       expect(reported, hasLength(1));
     });
 
+    test('says when the frame being laid is laid no longer: up, or '
+        'refused', () async {
+      final (:screen, :gates) = aScreen();
+      expect(screen.laidThen, isNull);
+      for (final (index, refused) in [false, true].indexed) {
+        screen.present((_) {}, drawnFor: 'here');
+        var laid = false;
+        unawaited(screen.laidThen!.then((_) => laid = true));
+        await pumpEventQueue();
+        expect(laid, isFalse);
+
+        refused
+            ? gates[index].completeError(
+                GpuRefused('the GPU did not finish'),
+              )
+            : gates[index].complete();
+        await pumpEventQueue();
+
+        expect(laid, isTrue);
+        expect(screen.laidThen, isNull);
+      }
+    });
+
+    test('a screen let go of while a frame is laid has none to wait '
+        'for', () async {
+      final (:screen, :gates) = aScreen();
+      screen.present((_) {}, drawnFor: 'here');
+      unawaited(screen.free());
+      gates.single.complete();
+      await pumpEventQueue();
+
+      expect(screen.laidThen, isNull);
+    });
+
     test('a screen whose frames are shown as they are drawn says so at '
         'once', () {
       final screen = ScreenTexture.debugInTurn({
