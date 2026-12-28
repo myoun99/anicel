@@ -995,9 +995,10 @@ class _Column extends StatelessWidget {
           ),
           Padding(
             // Less above and below than beside: the three columns fill the
-            // Galaxy Tab's screen, and the strips' pills took 2 px more of it
-            // (F-750, 2026-12-25).
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            // Galaxy Tab's screen, and the top strip over them took 2 px more
+            // of it with its pills (F-750, 2026-12-25), then 4 more with no
+            // ground under those (2026-12-28).
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: children,
