@@ -178,13 +178,15 @@ class RenderToolCursorSprite extends RenderBox {
 
   /// ⛔NOT ONE LARGER THAN THE CANVAS IT AIMS ON: its texels are handed over
   /// whole, and the outline of a brush that large is hardly on the canvas.
+  bool get _fitsBeneath =>
+      !_look.extent.isEmpty && _look.extent.longestSide <= size.longestSide;
+
   late final OnePassAtATime _makes = OnePassAtATime(
     due: () =>
         attached &&
         _seenOver &&
         (_made?.look != _looks || _made?.ratio != _devicePixelRatio) &&
-        !_look.extent.isEmpty &&
-        _look.extent.longestSide <= size.longestSide,
+        _fitsBeneath,
     pass: _makesTheLook,
   );
 
@@ -240,7 +242,8 @@ class RenderToolCursorSprite extends RenderBox {
 
   bool _standsBeneath() {
     final (at, made) = (_shownAt, _made);
-    if (at == null || made == null) {
+    if (at == null || made == null || !_fitsBeneath) {
+      _leavesBeneath();
       return false;
     }
     final corner = localToGlobal(at - made.hotspot) * _devicePixelRatio;
@@ -250,11 +253,15 @@ class RenderToolCursorSprite extends RenderBox {
     );
   }
 
-  /// It is seen beneath the window no more.
+  /// It stands beneath the window no more.
+  ///
+  /// ⛔NOT ONLY WHERE THE APP'S LAST FRAME LEFT IT THERE ([_isBeneath]): it
+  /// stands on while the canvas is the app's frames' for a while, and would
+  /// be seen as that goes beneath again.
   void _leavesBeneath() {
-    if (_isBeneath) {
-      _isBeneath = false;
-      BeneathTheWindow.goesFromOver(_made!.picture);
+    _isBeneath = false;
+    if (_made case final made?) {
+      BeneathTheWindow.goesFromOver(made.picture);
     }
   }
 

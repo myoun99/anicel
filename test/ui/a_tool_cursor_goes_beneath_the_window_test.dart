@@ -265,7 +265,8 @@ void main() {
     expect(stood.last, isNull);
   });
 
-  testWidgets('🚨a canvas that left leaves no cursor beneath', (tester) async {
+  testWidgets('🚨a canvas that left leaves no cursor to the next that goes '
+      'beneath', (tester) async {
     await atOneToOne(tester);
     await shows(tester);
     await goesBeneath(tester);
@@ -275,8 +276,49 @@ void main() {
     BeneathTheWindow.show(screen, null, picture, (x: 0, y: 0));
     canvas.seenBeneath = false;
     BeneathTheWindow.left(screen);
+    Object? found = 'not told';
+    BeneathTheWindow.onceFree(() => found = stood.last);
     await tester.pumpAndSettle();
+    expect(found, isNull);
+  });
+
+  /// The canvas's picture is the app's frames' again, the cursor with it.
+  Future<void> rises(WidgetTester tester) async {
+    canvas.seenBeneath = false;
+    tester.renderObject(find.byKey(sprite)).markNeedsPaint();
+    await tester.pump();
+    expect(await inTheFrame(tester), isTrue, reason: '⛔premise: it rose');
+  }
+
+  testWidgets('🚨one that lost its aim while the canvas was the app\'s frames\' '
+      'is not there as the canvas is seen beneath again', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await goesBeneath(tester);
+    await rises(tester);
+    aim.value = null;
+    await tester.pump();
     expect(stood.last, isNull);
+  });
+
+  testWidgets('🚨nor one whose tool was taken off meanwhile', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await goesBeneath(tester);
+    await rises(tester);
+    await tester.pumpWidget(const SizedBox());
+    expect(stood.last, isNull);
+  });
+
+  testWidgets('🚨one grown larger than the canvas is the app\'s frames\' from '
+      'there on, and none of what it was is left beneath', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await goesBeneath(tester);
+    await shows(tester, side: 202);
+    await tester.pump();
+    expect(stood.last, isNull);
+    expect(await inTheFrame(tester), isTrue);
   });
 
   for (final (said, hinders) in <(String, void Function())>[
