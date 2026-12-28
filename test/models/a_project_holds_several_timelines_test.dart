@@ -200,6 +200,10 @@ void main() {
         layerAnywhereOrNull(project, const LayerId('a-row')),
         isNotNull,
       );
+      expect(
+        cutIdOfLayer(project, const LayerId('a-row')),
+        const CutId('a-cut'),
+      );
       expect(projectLayerIdValues(project), contains('a-row'));
       expect(projectLayerIdValues(project), contains('a-track-se-1'));
     });

@@ -54,6 +54,40 @@ void main() {
       );
     });
 
+    test('🚨the cut a row stands in is found by the same looks', () {
+      final reads = _Reads();
+      final project = _project([
+        for (var i = 0; i < 600; i += 1) _CountedCut('c$i', ['c$i-a'], reads),
+      ]);
+      reads.count = 0;
+
+      for (var i = 599; i >= 0; i -= 1) {
+        expect(cutIdOfLayer(project, LayerId('c$i-a')), CutId('c$i'));
+        layerAnywhereOrNull(project, LayerId('c$i-a'));
+      }
+
+      expect(reads.count, 2 * 600);
+      expect(cutIdOfLayer(project, const LayerId('gone')), isNull);
+    });
+
+    // A cut step late in a film: the rail asks of each row it shows.
+    test('🚨a row of the cut stood in is looked for in no other', () {
+      final reads = _Reads();
+      final project = _project([
+        for (var i = 0; i < 600; i += 1)
+          _CountedCut('c$i', ['c$i-a', 'c$i-b'], reads),
+      ]);
+      const last = CutId('c599');
+      cutPositionOf(project, last);
+      reads.count = 0;
+
+      for (final row in ['c599-a', 'c599-b']) {
+        expect(cutWritingRow(project, LayerId(row), standing: last), last);
+      }
+
+      expect(reads.count, 2);
+    });
+
     test('🚨a row standing in the first cuts is looked for there, and no '
         'further', () {
       final reads = _Reads();
