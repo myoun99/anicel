@@ -3187,9 +3187,9 @@ class _RenderFrameScreen extends RenderBox
 
   /// What a frame drawn now, the view's corner on the texel [corner], is
   /// drawn for.
-  _DrawnFor _drawnFor((int, int) corner) => (
+  _DrawnFor _drawnFor((int, int) corner, {Object? stand}) => (
     cut: _cut,
-    stand: _stood?.stand,
+    stand: stand ?? _stood?.stand,
     viewport: landedViewport(_viewport, _devicePixelRatio, _landing),
     panel: landedViewport(
       _panelsView,
@@ -3284,7 +3284,7 @@ class _RenderFrameScreen extends RenderBox
     final texture = _shownThrough.texture!;
     final corner = _cornerOn(texture);
     try {
-      if (!_turnedToTheFrameAhead(texture, corner)) {
+      if (!_isUpAlready(texture, corner)) {
         _present(texture, corner, beneath: _beneathNow(texture, corner));
       }
       // After it is presented: a frame that failed, or is still being drawn,
@@ -3351,7 +3351,7 @@ class _RenderFrameScreen extends RenderBox
   ///
   /// Drawn with what each view laid with it would show of that frame
   /// ([_FrameFeed._wouldShowAt]) and all else that lies over this one, the
-  /// paint asking whether that is what it shows ([_turnedToTheFrameAhead]).
+  /// frame put up as the playhead lands ([_putUpAhead]).
   /// ⛔Not where something is told of the frame shown alone ([ShownParts], a
   /// fade): it is another at each frame, and the playhead would wait for a
   /// picture of none. Nor through a camera, which looks elsewhere at each.
@@ -3361,24 +3361,11 @@ class _RenderFrameScreen extends RenderBox
   /// and the slowest took as long (p90 50 and 52 ms, main PC, 2026-12-29) —
   /// it is the GPU they wait for, before the playhead lands or after.
   @override
-  Future<void>? drawAhead(DemandedPicture frame) {
+  Future<PutUpFor>? drawAhead(DemandedPicture frame) {
     final texture = _shownThrough.texture;
-    if (!attached ||
-        !hasSize ||
-        texture == null ||
-        !_drawsAnything ||
-        !_seen.ownUp ||
-        _overlays == null ||
-        _overs.any((over) => over is _OverParts)) {
+    final shown = _shownAt(frame);
+    if (texture == null || shown == null) {
       return null;
-    }
-    final shown = <_FrameFeed, EngineStackScreen?>{};
-    for (final feed in _feedsLaid) {
-      final (:there, :screen) = feed._wouldShowAt(frame);
-      if (!there) {
-        return null;
-      }
-      shown[feed] = screen;
     }
     texture.letGoOfAhead();
     final corner = _cornerOn(texture);
@@ -3411,30 +3398,85 @@ class _RenderFrameScreen extends RenderBox
       // As above.
       return null;
     }
-    return whole.isCompleted ? null : whole.future;
+    return whole.isCompleted
+        ? null
+        : whole.future.then((_) => (stand) => _putUpAhead(frame, stand));
   }
 
-  /// Puts the frame drawn ahead up, where it is what this paint would draw —
-  /// and lets go of it: whether it is up.
-  ///
-  /// ⚠️One the GPU is still drawing is held on to: this paint is of the frame
-  /// stood on yet — a row's eye turned off, say —, and the playhead waits for
-  /// that one. ↩️Let go of here, it was waited for all the same and its frame
-  /// drawn again after (main PC, 2026-12-29: of 48 moves to frames that had
-  /// to be made, 25 went up as drawn ahead).
-  bool _turnedToTheFrameAhead(ScreenTexture texture, (int, int) corner) {
-    final on = texture.aheadOn;
-    if (on == null) {
-      return false;
+  /// The screens the views laid here would show of [frame], another of this
+  /// box's cut — null where one of them is not there, or this box can show
+  /// none ahead ([drawAhead]).
+  Map<_FrameFeed, EngineStackScreen?>? _shownAt(DemandedPicture frame) {
+    if (!attached ||
+        !hasSize ||
+        !_drawsAnything ||
+        !_seen.ownUp ||
+        _overlays == null ||
+        frame.cut.id != _cut ||
+        _overs.any((over) => over is _OverParts)) {
+      return null;
     }
+    final shown = <_FrameFeed, EngineStackScreen?>{};
+    for (final feed in _feedsLaid) {
+      final (:there, :screen) = feed._wouldShowAt(frame);
+      if (!there) {
+        return null;
+      }
+      shown[feed] = screen;
+    }
+    return shown;
+  }
+
+  /// Puts the frame drawn ahead up as [frame]'s, the playhead standing
+  /// [stand] for it by now — where it is what this box would show of it
+  /// still. Between the app's frames, as every frame goes up ([_isUp]): the
+  /// playhead is told in time to be drawn in the one that shows it.
+  void _putUpAhead(DemandedPicture frame, Object stand) {
+    final texture = _shownThrough.texture;
+    final (on, shown) = (texture?.aheadOn, _shownAt(frame));
+    if (texture == null || on == null || shown == null) {
+      return;
+    }
+    final corner = _cornerOn(texture);
     try {
-      return _isShownOn(on, texture, corner) &&
-          texture.putUpAhead(standingFor: _drawnFor(corner));
+      if (_isShownOn(on, texture, corner, ahead: shown) &&
+          texture.putUpAhead(standingFor: _drawnFor(corner, stand: stand))) {
+        _upAhead = on;
+        _isUp(behind: false);
+      }
+    } on CelUnreadableNow {
+      // Drawn as any other, which says so ([_present]).
+    } finally {
+      texture.letGoOfAhead();
+    }
+  }
+
+  /// What the frame put up last ([_putUpAhead]) is on, till a paint has asked
+  /// whether it is its own.
+  GpuSurface? _upAhead;
+
+  /// Whether the frame up, drawn ahead, is what this paint would draw.
+  ///
+  /// ⚠️A frame ahead the GPU still draws is held on to: this paint is of the
+  /// frame stood on yet — a row's eye turned off, say —, and the playhead
+  /// waits for that one. ↩️Let go of here, it was waited for all the same and
+  /// its frame drawn again after (main PC, 2026-12-29: of 48 moves to frames
+  /// that had to be made, 25 went up as drawn ahead). One the GPU is through
+  /// with that nobody put up is let go of.
+  bool _isUpAlready(ScreenTexture texture, (int, int) corner) {
+    if (texture.aheadOn != null) {
+      texture.letGoOfAhead();
+    }
+    final up = _upAhead;
+    _upAhead = null;
+    try {
+      return up != null &&
+          identical(up, texture.drawnOnLast) &&
+          texture.shownFor == _drawnFor(corner) &&
+          _isShownOn(up, texture, corner);
     } on CelUnreadableNow {
       // Drawn as any other, which says so ([_present]).
       return false;
-    } finally {
-      texture.letGoOfAhead();
     }
   }
 

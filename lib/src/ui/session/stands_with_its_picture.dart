@@ -43,6 +43,7 @@ class StandsWithItsPicture extends MovesWaitForTheirPictures {
     required int Function() frame,
     required OnionSkinPlacement Function() placement,
     CanvasFrameScreen? Function()? shownOn,
+    Object Function()? stand,
   }) : this._(
          _CanvasFrames(
            pictures: pictures,
@@ -52,6 +53,7 @@ class StandsWithItsPicture extends MovesWaitForTheirPictures {
            frame: frame,
            placement: placement,
            shownOn: shownOn,
+           stand: stand,
          ),
        );
 
@@ -195,8 +197,10 @@ final class _CanvasFrames {
     required int Function() frame,
     required OnionSkinPlacement Function() placement,
     required CanvasFrameScreen? Function()? shownOn,
+    required Object Function()? stand,
   }) : _pictures = pictures,
        _shownOn = shownOn,
+       _stand = stand,
        _frame = frame,
        _placement = placement;
 
@@ -215,6 +219,9 @@ final class _CanvasFrames {
 
   /// The screen the canvas shows its frame on — null while none does.
   final CanvasFrameScreen? Function()? _shownOn;
+
+  /// Where the playhead stands, as that screen is told of it.
+  final Object Function()? _stand;
 
   /// The frame the session stands on, in the cut stood in.
   PicturePlace? stood() => switch (cut()) {
@@ -248,12 +255,16 @@ final class _CanvasFrames {
 
   /// Draws [place]'s pictures on the canvas's screen, unseen
   /// ([CanvasFrameScreen.drawAhead]).
-  Future<void>? drawAhead(PicturePlace place) => switch (_cutAt(place)) {
-    final cut? => _shownOn?.call()?.drawAhead(
-      standingPicturesOf(cut, place.at, _placement()).frame,
-    ),
-    null => null,
-  };
+  Future<PutUp>? drawAhead(PicturePlace place) {
+    final (cut, stand) = (_cutAt(place), _stand);
+    if (cut == null || stand == null) {
+      return null;
+    }
+    return _shownOn
+        ?.call()
+        ?.drawAhead(standingPicturesOf(cut, place.at, _placement()).frame)
+        ?.then((putUp) => () => putUp(stand()));
+  }
 
   /// Makes [place]'s pictures at once.
   Future<void> make(

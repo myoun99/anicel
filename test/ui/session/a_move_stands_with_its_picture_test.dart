@@ -165,6 +165,7 @@ void main() {
       frame: () => frame.value,
       placement: () => OnionSkinPlacement.inPlace,
       shownOn: () => shownOn,
+      stand: () => frame.value,
     );
     addTearDown(moves.dispose);
     addTearDown(frame.dispose);
@@ -312,7 +313,9 @@ void main() {
         StandsWithItsPicture moves,
         List<({int frame, Completer<void> whole})> drawn,
         List<int> landed,
+        List<({int frame, Object stand})> putUp,
         void Function(int frame) goTo,
+        void Function(int frame) goesTo,
         ValueNotifier<Cut> cutStood,
         FramePictures pictures,
       })
@@ -329,10 +332,12 @@ void main() {
         moves: s.moves,
         drawn: screen.drawnAhead!,
         landed: landed,
+        putUp: screen.putUp,
         goTo: (int frame) => s.moves.moveTo(frame, () {
           landed.add(frame);
           s.frame.value = frame;
         }),
+        goesTo: (int frame) => s.frame.value = frame,
         cutStood: s.cutStood,
         pictures: s.pictures,
       );
@@ -347,9 +352,16 @@ void main() {
       expect(s.landed, isEmpty);
       expect(s.moves.waitsFor.value, 2);
 
+      expect(s.putUp, isEmpty);
+
       s.drawn.single.whole.complete();
       await tester.idle();
       expect(s.landed, [2]);
+      expect(
+        s.putUp,
+        [(frame: 2, stand: 2)],
+        reason: 'as the playhead stands there, no frame of the app\'s between',
+      );
       expect(s.moves.waitsFor.value, isNull);
       await tester.pump();
     });
@@ -386,6 +398,7 @@ void main() {
       s.drawn.first.whole.complete();
       await tester.idle();
       expect(s.landed, [1], reason: 'drawn, it is shown');
+      expect(s.putUp, [(frame: 1, stand: 1)]);
       expect(s.moves.waitsFor.value, 2);
       expect(
         [for (final one in s.drawn) one.frame],
@@ -497,7 +510,7 @@ void main() {
         drawAhead: (place) {
           final whole = Completer<void>();
           drawn.add((at: place.at, whole: whole));
-          return whole.future;
+          return whole.future.then((_) => () {});
         },
       )..shownBy(tester);
       addTearDown(moves.dispose);
@@ -536,6 +549,33 @@ void main() {
       expect(s.drawn, isEmpty);
     });
 
+    testWidgets('one whose landing stands elsewhere has nothing put up', (
+      tester,
+    ) async {
+      final s = await onAScreen(tester);
+      s.moves.moveTo(2, () => s.landed.add(1));
+
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1], reason: '⛔premise');
+      expect(s.putUp, isEmpty);
+      await tester.pump();
+    });
+
+    testWidgets('one onto a row is put up too', (tester) async {
+      final s = await onAScreen(tester);
+      s.moves.moveTo(1, () {
+        s.landed.add(1);
+        s.goesTo(1);
+      }, onRow: const LayerId('another'));
+
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1], reason: '⛔premise');
+      expect(s.putUp, [(frame: 1, stand: 1)]);
+      await tester.pump();
+    });
+
     testWidgets('one whose cut is left meanwhile does not land', (
       tester,
     ) async {
@@ -552,6 +592,7 @@ void main() {
       }
       await tester.idle();
       expect(s.landed, isEmpty);
+      expect(s.putUp, isEmpty);
     });
 
     testWidgets('a canvas that goes lands the one being drawn, and it is '
