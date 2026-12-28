@@ -127,7 +127,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - On Windows, a line drawn while the app stands still for a moment stays as you drew it. It could come out straightened or tangled.
 - A project with an effect plug-in that never finishes its work now opens without a long stall. It used to stall about a second for every frame under that effect.
 - When you use "Convert to linked cut" on cuts made apart, the transform, camera and effect keys of the same name now take the same value. Each cut kept its own, and editing one suddenly changed the other.
-- On iPhone and iPad, a curve drawn quickly with a finger is round from its very start. It used to start as a straight line.
+- On iPhone and iPad, a stroke drawn with a finger starts rounder, with less of a corner. The straight line it could start as is shorter now.
 - With "Anti-alias" on, "Fill" now paints solid right up to the canvas's edge. The outermost row of pixels used to be slightly see-through.
 - When you export or import a very long film, the numbers of "In" and "Out" stay on one line. They used to break onto two.
 - After you delete every cut that has a conte, a new conte starts with its default name and in sight. It used to take the deleted one's name, and to stay hidden if that one was.

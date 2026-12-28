@@ -127,7 +127,7 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - Sous Windows, un trait tracé pendant que l'application se fige un instant garde sa forme. Il pouvait ressortir redressé ou emmêlé.
 - Un projet dont un plug-in d'effet ne termine jamais son calcul s'ouvre sans long blocage. L'application se figeait environ une seconde pour chaque image portant cet effet.
 - Quand vous utilisez « Convertir en plan lié » sur des plans faits séparément, les clés de transformation, de caméra et d'effet de même nom prennent la même valeur. Chaque plan gardait la sienne, et modifier l'une changeait soudain l'autre.
-- Sur iPhone et iPad, une courbe tracée vite au doigt est ronde dès son début. Elle commençait par une ligne droite.
+- Sur iPhone et iPad, un trait tracé au doigt commence de façon plus ronde, avec moins d'angle. La ligne droite par laquelle il pouvait commencer est réduite.
 - Avec « Anticrénelage » activé, « Remplissage » donne maintenant une couleur pleine jusqu'au bord du canevas. La dernière rangée de pixels restait légèrement transparente.
 - Quand vous exportez ou importez un film très long, les nombres d'« Entrée » et de « Sortie » tiennent sur une ligne. Ils se coupaient sur deux lignes.
 - Quand vous supprimez tous les plans qui ont un conte, un nouveau conte commence avec son nom par défaut et visible. Il reprenait le nom du conte supprimé, et restait masqué si celui-ci l'était.
