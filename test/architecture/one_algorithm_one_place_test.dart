@@ -1720,8 +1720,15 @@ final _bodies = cloneBodies('lib');
 /// `AppFile` on a worker, which waits, and by `dart:io` for the thread that
 /// draws, which does not (`MediaReaderApart` has why): no one body is both
 /// waited for and awaited.
+///
+/// 178 → 177 (2026-12-28, a-steadied-line-looks-draws-nothing). 🔬
+/// `near_clones.dart --top 2000` on the lane over the tree 1119's lanes make
+/// (`835dcd0bce`): one gone, none added — `_BrushEditOverlay.
+/// _stepAtTheNextFrame | _BrushEditShapeShow._askFrame` (71%): a stroke's
+/// next step asks only to look (`askOnlyToLook`), a shape's show asks for a
+/// frame drawn.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 178;
+  const ceiling = 177;
 
   test(
     'near-miss copies across bodies do not grow past their count',
