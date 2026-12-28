@@ -30,10 +30,10 @@ abstract interface class CanvasFrameScreen {
   bool get isOnItsWay;
 
   /// Draws the frame [frame] is the picture of, where all of it is there, as
-  /// this screen would show it — unseen: up in the paint that is handed the frame, where that
-  /// would draw the same (`ScreenTexture.drawAhead`). Ends once the GPU is
-  /// through with it, or refused it; null where there is nothing to wait
-  /// for.
+  /// this screen would show it — unseen: it is up in the paint that is handed
+  /// the frame, where that would draw the same (`ScreenTexture.drawAhead`).
+  /// Ends once the GPU is through with it, or refused it; null where there is
+  /// nothing to wait for.
   Future<void>? drawAhead(DemandedPicture frame);
 }
 
