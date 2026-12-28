@@ -507,8 +507,9 @@ class ExportFormatCapabilities {
   final List<ExportStillFormat> stills;
   final Map<ExportVideoContainer, List<ExportVideoCodec>> video;
 
-  /// Null = every pair in the lineup is writable (the EX2 behavior).
-  final bool Function(ExportVideoContainer container, ExportVideoCodec codec)?
+  /// Null = every pair in the lineup is writable (the EX2 behavior); its
+  /// answer null = the machine has not said yet.
+  final bool? Function(ExportVideoContainer container, ExportVideoCodec codec)?
   videoEnabled;
   final String? Function(
     ExportVideoContainer container,
@@ -521,18 +522,24 @@ class ExportFormatCapabilities {
   List<ExportVideoCodec> codecsFor(ExportVideoContainer container) =>
       video[container] ?? const [];
 
+  bool? _answerFor(ExportVideoContainer container, ExportVideoCodec codec) {
+    final answer = videoEnabled;
+    return answer == null ? true : answer(container, codec);
+  }
+
+  /// Whether the pair is there to be picked: not while the machine has not
+  /// said yet.
   bool isVideoEnabled(ExportVideoContainer container, ExportVideoCodec codec) =>
-      videoEnabled?.call(container, codec) ?? true;
+      _answerFor(container, codec) ?? false;
 
   /// A container pill stays live while ANY of its codecs does.
-  bool isContainerEnabled(ExportVideoContainer container) {
-    for (final codec in codecsFor(container)) {
-      if (isVideoEnabled(container, codec)) {
-        return true;
-      }
-    }
-    return false;
-  }
+  bool isContainerEnabled(ExportVideoContainer container) =>
+      codecsFor(container).any((codec) => isVideoEnabled(container, codec));
+
+  /// Whether a pick already on the pair stays on it: till the machine says
+  /// it cannot write it. An answer still on its way moves no pick.
+  bool keepsVideo(ExportVideoContainer container, ExportVideoCodec codec) =>
+      _answerFor(container, codec) ?? true;
 
   String? reasonFor(ExportVideoContainer container, ExportVideoCodec codec) =>
       videoReason?.call(container, codec);
@@ -640,7 +647,12 @@ class ExportFormatModule extends StatelessWidget {
   /// movie whose container is off in this build, the first one that is on.
   ExportFormatSelection _withKind(ExportMediaKind kind) {
     if (kind == ExportMediaKind.video) {
-      final container = capabilities.isContainerEnabled(selection.container)
+      final container =
+          capabilities.isContainerEnabled(selection.container) ||
+              capabilities.keepsVideo(
+                selection.container,
+                selection.videoCodec,
+              )
           ? selection.container
           : capabilities.video.keys.firstWhere(
               capabilities.isContainerEnabled,
@@ -686,7 +698,7 @@ class ExportFormatModule extends StatelessWidget {
       kind: ExportMediaKind.video,
       container: container,
     );
-    if (capabilities.isVideoEnabled(container, next.videoCodec)) {
+    if (capabilities.keepsVideo(container, next.videoCodec)) {
       return next;
     }
     for (final codec in capabilities.codecsFor(container)) {

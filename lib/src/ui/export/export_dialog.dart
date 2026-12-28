@@ -5312,7 +5312,7 @@ class ExportDialogState extends State<ExportDialog> {
               if (still != ExportStillFormat.psd) still,
           ],
           video: _videoLineup,
-          videoEnabled: _availability.videoAllowed,
+          videoEnabled: _availability.videoAnswer,
           videoReason: _availability.videoBlockedReason,
         ),
         onChanged: (format) => _updateSpec(spec.copyWith(format: format)),
@@ -6189,7 +6189,7 @@ class ExportDialogState extends State<ExportDialog> {
           capabilities: ExportFormatCapabilities(
             stills: const [],
             video: _videoLineup,
-            videoEnabled: _availability.videoAllowed,
+            videoEnabled: _availability.videoAnswer,
             videoReason: _availability.videoBlockedReason,
           ),
           enabled: !_isExporting,

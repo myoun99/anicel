@@ -20,7 +20,7 @@ import '../../helpers/export_format_pick.dart';
 /// mutation (2026-09-05).
 void main() {
   ExportFormatCapabilities capabilities({
-    bool Function(ExportVideoContainer, ExportVideoCodec)? videoEnabled,
+    bool? Function(ExportVideoContainer, ExportVideoCodec)? videoEnabled,
   }) => ExportFormatCapabilities(
     stills: ExportStillFormat.values,
     video: const {
@@ -132,6 +132,83 @@ void main() {
       ExportVideoCodec.h264,
       reason: 'MOV writes H.264 here — nothing to move',
     );
+  });
+
+  // The machine is asked as the window opens, and the first look for an
+  // H.265 encoder takes it a while (card the-export-window-asks-the-codecs-
+  // on-the-screens-thread): a hand may be there first.
+  group('an answer still on its way', () {
+    testWidgets('moves no pick: 동영상 lands on the codec it last stood on', (
+      tester,
+    ) async {
+      for (final (container, codec) in const [
+        (ExportVideoContainer.mp4, ExportVideoCodec.h265),
+        (ExportVideoContainer.mov, ExportVideoCodec.prores4444),
+      ]) {
+        final next = await pick(
+          tester,
+          'export-format-kind-video',
+          button: 'export-format-kind',
+          selection: ExportFormatSelection(
+            kind: ExportMediaKind.still,
+            container: container,
+            videoCodec: codec,
+          ),
+          // What a Windows machine has said before any answer is in.
+          caps: capabilities(
+            videoEnabled: (container, codec) =>
+                container == ExportVideoContainer.mp4 &&
+                    codec == ExportVideoCodec.h264
+                ? true
+                : null,
+          ),
+        );
+        expect(
+          (next!.kind, next.container, next.videoCodec),
+          (ExportMediaKind.video, container, codec),
+        );
+      }
+    });
+
+    testWidgets('nor does a container picked while the codec\'s answer for '
+        'it is not in', (tester) async {
+      final next = await pick(
+        tester,
+        'export-format-container-mov',
+        selection: const ExportFormatSelection(
+          kind: ExportMediaKind.video,
+          videoCodec: ExportVideoCodec.h264,
+        ),
+        caps: capabilities(
+          videoEnabled: (container, codec) =>
+              container == ExportVideoContainer.mov &&
+                  codec == ExportVideoCodec.h264
+              ? null
+              : true,
+        ),
+      );
+      expect(next!.container, ExportVideoContainer.mov);
+      expect(next.videoCodec, ExportVideoCodec.h264);
+    });
+
+    testWidgets('is no yes: the codec stands in the list, off', (
+      tester,
+    ) async {
+      final next = await pick(
+        tester,
+        'export-format-codec-h265',
+        button: 'export-format-codec',
+        selection: const ExportFormatSelection(
+          kind: ExportMediaKind.video,
+          videoCodec: ExportVideoCodec.h264,
+        ),
+        caps: capabilities(
+          videoEnabled: (_, codec) =>
+              codec == ExportVideoCodec.h265 ? null : true,
+        ),
+      );
+      expect(next, isNull);
+    });
   });
 
   testWidgets('⛔a container with NO writable codec is not pickable at all', (
