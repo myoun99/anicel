@@ -215,7 +215,10 @@ class MovesWaitForTheirPictures {
   /// ↩️A run begun by its button while a move waited went from the place the
   /// move left, and the move landed under it.
   void beforeARun(VoidCallback run) {
-    _landTheOneWaiting();
+    // A move its landing makes may wait in its place ([_lands]).
+    while (_waiting != null) {
+      _landTheOneWaiting();
+    }
     afterWhatCameFirst(run);
   }
 
@@ -358,7 +361,7 @@ class MovesWaitForTheirPictures {
   /// or nothing shows them; once they are, else. The move after replaces
   /// it. [to] null is a place nothing stands for, landed at once.
   void moveToPlace(PicturePlace? to, VoidCallback land) {
-    if (!_doing) {
+    if (!_doing && !_lands) {
       _letGoOfTheSteps();
       if (holdsPresses) {
         return;
@@ -404,11 +407,27 @@ class MovesWaitForTheirPictures {
       return;
     }
     if (_stood()?.scope == waiting.from.scope) {
-      waiting.land();
+      _lands = true;
+      try {
+        waiting.land();
+      } finally {
+        _lands = false;
+      }
     } else {
       _letGoOfWhatGoesByThePlace();
     }
   }
+
+  /// Whether the move that waited is landing: a move it makes — the row it
+  /// seats, the frame it stands on, each by its own door — is its own. No
+  /// press held refuses it, and it leaves the steps in line.
+  ///
+  /// ↩️The press held for the landing refused it: an undo that walks to its
+  /// edit (I-41), a stroke right behind it, left the playhead where it was
+  /// and the stroke on the frame left — on none, where that had no cel
+  /// (card the-stroke-right-after-a-two-finger-undo-is-lost-now-and-then,
+  /// 2026-12-28).
+  bool _lands = false;
 
   /// No move waits, and what is in line goes on.
   void _letGoOfTheOneWaiting() {
