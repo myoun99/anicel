@@ -30,6 +30,7 @@ import '../native/engine_stamp_pictures.dart';
 import '../native/engine_tile_ledger.dart';
 import 'canvas_selection.dart' show SelectionMaskOptions;
 import 'canvas_selection_region.dart';
+import 'resample/coverage_resample.dart' show coverageOverBlack;
 import 'selection_clip.dart';
 
 /// The bitmap-lift pair (R14-④): an erase mask dab that cuts the
@@ -983,14 +984,17 @@ BrushDab selectionEraseDab(SelectionPixels lifted, {required String id}) {
 /// exact mask bytes — tip-mask erases resample bilinearly and left a
 /// half-alpha ring at the silhouette (the fringe + origin remnant).
 Uint8List _eraseAlpha(Uint8List mask, {required bool whole}) {
-  final eraseAlpha = Uint8List(mask.length * 4);
-  for (var index = 0; index < mask.length; index += 1) {
-    // FULL removal wherever the mask touches at all — the twin of the
-    // gather ([liftSelectionPixels]). The piece took the whole pixel, so
-    // leaving any part of it here would be the ink appearing twice.
-    eraseAlpha[index * 4 + 3] = whole
-        ? (mask[index] == 0 ? 0 : 255)
-        : mask[index];
+  if (!whole) {
+    return coverageOverBlack(mask);
   }
-  return eraseAlpha;
+  // FULL removal wherever the mask touches at all — the twin of the
+  // gather ([liftSelectionPixels]). The piece took the whole pixel, so
+  // leaving any part of it here would be the ink appearing twice.
+  final touched = Uint8List(mask.length);
+  for (var index = 0; index < mask.length; index += 1) {
+    if (mask[index] != 0) {
+      touched[index] = 255;
+    }
+  }
+  return coverageOverBlack(touched);
 }

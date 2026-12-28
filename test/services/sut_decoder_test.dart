@@ -21,6 +21,7 @@ import 'package:anicel/src/models/separable_blend_mode.dart';
 import 'package:anicel/src/services/brush_import_result.dart';
 import 'package:anicel/src/services/sut/sut_decoder.dart';
 import 'package:sqlite3/sqlite3.dart';
+import '../helpers/project_scratch_folder.dart';
 import '../helpers/temp_dir.dart';
 import 'import/clip_test_builder.dart';
 
@@ -1405,7 +1406,7 @@ void main() {
       'drawn', () async {
     final grain = math.Random(1);
     final layers = await Directory.systemTemp.createTemp('sut_paper');
-    addTearDown(() => deleteTempQuietly(layers));
+    deleteAfterSessionEnds(layers);
     final path = await buildFixture(
       tipPng: await blackPng(6, 4),
       textureMaterial: sutMaterialBytes({

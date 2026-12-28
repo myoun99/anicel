@@ -1727,8 +1727,17 @@ final _bodies = cloneBodies('lib');
 /// _stepAtTheNextFrame | _BrushEditShapeShow._askFrame` (71%): a stroke's
 /// next step asks only to look (`askOnlyToLook`), a shape's show asks for a
 /// frame drawn.
+///
+/// 177 → 176 (2026-12-28, a-paper-tiles-by-its-own-sides). 🔬
+/// `near_clones.dart --top 500` on the lane over master (`5c8dd393de`):
+/// three gone, two added. Gone: Clip Studio's `_textureScaleOf` beside
+/// `_textureDensityOf`, `_signedPercent` and `_percentRatio`: a paper's
+/// scale is told by `brushPaperScale`, Photoshop's by the same. Added:
+/// `coverageOverBlack` beside `audioBusToFloat` and `int16PcmOf` — the one
+/// loop that three wrote each its own spreads a byte into a pixel's alpha,
+/// those two scale a sample to another kind: alike in shape alone.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 177;
+  const ceiling = 176;
 
   test(
     'near-miss copies across bodies do not grow past their count',

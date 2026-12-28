@@ -93,11 +93,6 @@ Future<({Uint8List rgba, int width, int height})> _readByEngine(
 /// ⚖️THE PICTURE ALONE, without what squared it: the read squares it again,
 /// and a paper tiles by its picture's own sides ([BrushTipMask.picture]).
 Future<Uint8List> encodeBrushTipImage(BrushTipMask mask) async {
-  final picture = mask.picture;
-  final rgba = Uint8List(picture.length * 4);
-  for (var index = 0; index < picture.length; index += 1) {
-    rgba[index * 4 + 3] = picture[index];
-  }
   // 🚨Through [uploadRawRgba], not `ui.decodeImageFromPixels`: the SDK
   // function drops every failure into a future nobody holds, so the
   // `Completer` that stood here could only ever succeed. Encoding a tip that
@@ -106,7 +101,7 @@ Future<Uint8List> encodeBrushTipImage(BrushTipMask mask) async {
   // why. The bytes are already premultiplied (see the paragraph above), so
   // this is the same upload with an answer on the failing side.
   final image = await uploadRawRgba(
-    rgba,
+    coverageOverBlack(mask.picture),
     width: mask.width,
     height: mask.height,
   );

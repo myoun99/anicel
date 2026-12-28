@@ -88,15 +88,11 @@ Future<Uint8List> resampleCoverage(
   required int newWidth,
   required int newHeight,
 }) async {
-  final rgba = Uint8List(width * height * 4);
-  for (var index = 0; index < source.length; index += 1) {
-    rgba[index * 4 + 3] = source[index];
-  }
   // Destination-to-source, so the scale is the REDUCTION: one destination
   // step covers `width / newWidth` source pixels, which is exactly the
   // extent R1 turns into its tent radius.
   final resampled = await resampleOnTheEngine(
-    src: rgba,
+    src: coverageOverBlack(source),
     srcWidth: width,
     srcHeight: height,
     dstWidth: newWidth,
@@ -116,4 +112,14 @@ Future<Uint8List> resampleCoverage(
     coverage[index] = resampled[index * 4 + 3];
   }
   return coverage;
+}
+
+/// [coverage] as RGBA: black, its alpha the coverage — a tip mask's one
+/// spelling as a picture ([resampleCoverage] says why black).
+Uint8List coverageOverBlack(Uint8List coverage) {
+  final rgba = Uint8List(coverage.length * 4);
+  for (var index = 0; index < coverage.length; index += 1) {
+    rgba[index * 4 + 3] = coverage[index];
+  }
+  return rgba;
 }
