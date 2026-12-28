@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
 import '../../core/collection_equality.dart' show listEquals;
+import '../../core/on_a_worker.dart';
 import '../../core/path_names.dart' show fileNameOfPath;
 import '../../models/brush_anti_alias.dart';
 import '../../models/brush_blend_mode.dart';
@@ -45,7 +45,7 @@ Future<BrushImportResult> decodeTvpxBrushFile(
   Uint8List bytes, {
   required String sourceName,
 }) async {
-  final read = await Isolate.run(() => _readPanels(bytes));
+  final read = await onAnIsolateOfItsOwn(() => _readPanels(bytes));
   final warnings = [...read.warnings];
   final mint = BrushPresetIdMint();
   final tipsByKey = <int, List<BrushTipMask>>{};

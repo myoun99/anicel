@@ -18,7 +18,6 @@ library;
 
 import 'dart:ffi';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../../core/on_a_worker.dart';
@@ -157,7 +156,7 @@ typedef ResampleRunner = Future<Float32List> Function(ResampleRequest request);
 
 /// The production resample runner.
 Future<Float32List> runResampleInIsolate(ResampleRequest request) =>
-    Isolate.run(() => runResampleHere(request));
+    onAnIsolateOfItsOwn(() => runResampleHere(request));
 
 /// One span of already-conformed PCM through its row's filters — what
 /// playback and an export both read of a filtered span (board
@@ -194,7 +193,7 @@ typedef FilterRunner = Future<Float32List> Function(FilterRequest request);
 
 /// The production bake runner.
 Future<Float32List> runFilterInIsolate(FilterRequest request) =>
-    Isolate.run(() => runFilterHere(request));
+    onAnIsolateOfItsOwn(() => runFilterHere(request));
 
 /// A job that makes PCM out of PCM already conformed — a conversion to the
 /// device's rate, a span through its filters — so the samples it reads

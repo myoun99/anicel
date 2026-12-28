@@ -6,7 +6,6 @@
 
 import 'dart:async' show unawaited;
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -189,7 +188,7 @@ Future<Map<String, String>> _takeSoundsOut(
   if (sounds.isEmpty) {
     return Future.value(const {});
   }
-  return Isolate.run(() {
+  return onAnIsolateOfItsOwn(() {
     final file = AppFile.openSync(path);
     try {
       final container = ClipContainer.indexOf(file);
@@ -867,7 +866,7 @@ typedef _StoredWork = ({
 Future<List<Object?>> _decodeOnWorker(
   String path,
   List<_StoredWork> pictures,
-) => Isolate.run(
+) => onAnIsolateOfItsOwn(
   () => [for (final picture in pictures) _laidOf(path, picture)],
 );
 

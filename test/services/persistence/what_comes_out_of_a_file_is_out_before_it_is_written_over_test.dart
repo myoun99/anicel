@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/on_a_worker.dart';
+import 'package:anicel/src/core/worker_count.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -32,6 +33,7 @@ import '../../helpers/moved_as_the_platform_moves_it.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/shells_with_no_bytes.dart';
+import '../../helpers/workers_that_sit.dart';
 
 /// 🚨Card the-app-halts-for-two-seconds-just-after-the-pen-is-down (유저
 /// 2026-12-24): an edit of a cel the project file keeps leaves the bytes its
@@ -240,6 +242,46 @@ void main() {
       await saving;
 
       await reads(tile, 6);
+    });
+
+    // Its writer waits in a seat the read behind it may need (card
+    // opening-a-clip-stalls-the-ui-at-its-two-ends).
+    test('🚨leaves its writer\'s seat to the worker that brings it out, where '
+        'every other is taken', () async {
+      final path = await openedOverAHole();
+      await aTileTaken('f5');
+      store.storeBakedSurface(key('f0'), inked(50));
+      final others = WorkersThatSit(workerSeats - 1);
+      addTearDown(others.free);
+      final sitting = [
+        for (var i = 0; i < others.count; i += 1)
+          onAnIsolateOfItsOwn(others.job(i)),
+      ];
+      expect(await pollUntil(() => others.sat == others.count), isTrue);
+
+      await patiently(
+        service.save(
+          project: project,
+          brushFrameStore: store,
+          filePath: path,
+          onStretch: (stretch) {
+            if (stretch == SaveStretch.compacting) {
+              drawnOnWhileTheFileIsSlow('f5');
+              unawaited(
+                onAnIsolateOfItsOwn(() => null).then(theFileAnswers.complete),
+              );
+            }
+          },
+        ),
+      );
+      others.letGo();
+
+      expect(theFileAnswers.isCompleted, isTrue, reason: '⛔premise');
+      expect(
+        await Future.wait(sitting),
+        everyElement(isTrue),
+        reason: 'saved with every other seat still taken',
+      );
     });
   });
 

@@ -1,9 +1,9 @@
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuReadout, GpuShown, gpuColourOf;
 
+import '../../core/on_a_worker.dart';
 import '../../core/rgba_premultiply.dart' show premultipliedRgbaCopy;
 import '../../models/export_format_selection.dart' show defaultExportPngLevel;
 import '../../services/media/png_writing.dart';
@@ -56,7 +56,7 @@ Future<Uint8List> rgbaPngOf(
               : frame.export.pngRgba(frame, width, height))
           .takePngRows(width, height, 4);
   return tagPngAsSrgb(
-    await Isolate.run(
+    await onAnIsolateOfItsOwn(
       () => encodeStillPng(
         width: width,
         height: height,
@@ -102,7 +102,7 @@ Future<Uint8List> rgbPngOf(
     rgb.free();
   }
   return tagPngAsSrgb(
-    await Isolate.run(() {
+    await onAnIsolateOfItsOwn(() {
       final underFilters = pngDeflated(filtered, level: level);
       final asTheyAre = pngDeflated(
         pngUnfiltered(pixels, width * 3),

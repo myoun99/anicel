@@ -835,10 +835,11 @@ Future<void> _askToMoveRefs(
 typedef _MovesRefs = Future<void> Function(Map<int, AnicelRelocation> moved);
 
 /// The session's half of [_MoveRefs]: answered once [move] is done — or
-/// throws.
+/// throws. The writer's seat is another's till then ([whileAWorkerWaits]):
+/// what the refs wait for may be a cel's read, whose worker takes one.
 Future<void> _answered(_MoveRefs asked, _MovesRefs? move) async {
   try {
-    await move?.call(asked.moved);
+    await whileAWorkerWaits(() async => move?.call(asked.moved));
   } finally {
     asked.reply.send(null);
   }
@@ -1832,7 +1833,7 @@ class AnicelFileService {
       onProgress,
       onStretch: onStretch,
       onMoveRefs: onMoveRefs,
-      (port) => Isolate.run(() => _recordingWrites(() async {
+      (port) => onAnIsolateOfItsOwn(() => _recordingWrites(() async {
         final sound = _layoutSafeToAppendOnto(
           filePath: filePath,
           cleanRefsToVerify: cleanRefsToVerify,
@@ -2427,7 +2428,7 @@ class AnicelFileService {
     return _reportingProgress(
       onProgress,
       onStretch: onStretch,
-      (port) => Isolate.run(() {
+      (port) => onAnIsolateOfItsOwn(() {
         // One pass here, unlike the append path above — this writer patches
         // the CRC by seeking back rather than pre-reading.
         //

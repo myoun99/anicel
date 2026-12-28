@@ -1,8 +1,8 @@
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../core/on_a_worker.dart';
 import '../../models/media_identity.dart';
 import '../../native/app_file.dart';
 import '../../services/import/media_identity_reader.dart';
@@ -75,7 +75,7 @@ Future<void> runMediaRelinkFlow(
     titleIcon: Icons.link_outlined,
     runningLabel: AppText.strings.mediaRelinkScanning,
     windowKey: const ValueKey<String>('relink-scan-progress'),
-    task: (_) => Isolate.run(() => _identitiesOf(candidates, wanted)),
+    task: (_) => onAnIsolateOfItsOwn(() => _identitiesOf(candidates, wanted)),
   );
   if (!context.mounted) {
     return;

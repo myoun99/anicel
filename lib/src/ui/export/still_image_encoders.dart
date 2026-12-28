@@ -1,4 +1,3 @@
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
@@ -233,7 +232,7 @@ final class LayeredPsd {
     final picture = await row.draw();
     _builder.addLayer(
       name: row.name,
-      pixels: await Isolate.run(() => packPsdLayer(picture)),
+      pixels: await onAnIsolateOfItsOwn(() => packPsdLayer(picture)),
       opacity: row.opacity,
       visible: row.visible,
       blendMode: row.blendMode,

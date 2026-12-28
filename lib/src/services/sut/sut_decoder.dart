@@ -1,7 +1,7 @@
+import '../../core/on_a_worker.dart';
 import '../brush_import_result.dart';
 import '../brush_preset_id_mint.dart';
 import 'dart:async';
-import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -59,7 +59,7 @@ Future<BrushImportResult> decodeSutBrushFile(
 }) async {
   final _SutRows rows;
   try {
-    rows = await Isolate.run(() => readSqliteBytes(bytes, _rowsOf));
+    rows = await onAnIsolateOfItsOwn(() => readSqliteBytes(bytes, _rowsOf));
   } on SqliteException catch (error) {
     throw SutDecodeException(
       ImportWarning(
