@@ -1137,14 +1137,17 @@ final class OsInputWire {
     }
   }
 
-  /// `touches` came to [view] now, for `action`.
-  func say(_ touches: Set<UITouch>, _ action: String, in view: UIView?) {
+  /// `touches` came to [view] now, for `action`, with `event`.
+  func say(
+    _ touches: Set<UITouch>, _ action: String, _ event: UIEvent?,
+    in view: UIView?
+  ) {
     guard watched else { return }
     let handed = ProcessInfo.processInfo.systemUptime
     let frame = Self.frame(of: view)
     for touch in touches {
       let place = touch.location(in: view)
-      var event: [String: Any] = [
+      var said: [String: Any] = [
         "stream": "pen",
         "tool": touch.type == .pencil ? "pencil" : "finger",
         "action": action,
@@ -1158,9 +1161,42 @@ final class OsInputWire {
         "x": Double(place.x),
         "y": Double(place.y),
       ]
-      event.merge(frame) { _, new in new }
-      channel.invokeMethod("heard", arguments: event)
+      said.merge(frame) { _, new in new }
+      said.merge(Self.places(of: touch, event, in: view)) { _, new in new }
+      channel.invokeMethod("heard", arguments: said)
     }
+  }
+
+  /// Every place UIKit has for `touch`: its own, those of the samples it
+  /// merged into it and of those it guesses are to come — each when, where in
+  /// [view] and where in it when asked for finer —, where it is in the window,
+  /// and how wide it lies.
+  ///
+  /// 🗣️F-611 (유저 2026-12-28): an iPhone's finger is told with some 3 points
+  /// of play along each axis, and this asks whether UIKit knows better
+  /// anywhere.
+  private static func places(
+    of touch: UITouch, _ event: UIEvent?, in view: UIView?
+  ) -> [String: Any] {
+    func told(_ sample: UITouch) -> [Double] {
+      let place = sample.location(in: view)
+      let finer = sample.preciseLocation(in: view)
+      return [
+        sample.timestamp * 1_000_000,
+        Double(place.x), Double(place.y),
+        Double(finer.x), Double(finer.y),
+      ]
+    }
+    let window = touch.location(in: nil)
+    return [
+      // UIKit keeps one UITouch for a contact's life.
+      "contact": Int(bitPattern: ObjectIdentifier(touch)),
+      "own": told(touch),
+      "window": [Double(window.x), Double(window.y)],
+      "radius": Double(touch.majorRadius),
+      "merged": (event?.coalescedTouches(for: touch) ?? []).map(told),
+      "guessed": (event?.predictedTouches(for: touch) ?? []).map(told),
+    ]
   }
 
   /// What came of the two wishes [PenTrialsWire] tells, in the frame [view]
@@ -1389,31 +1425,33 @@ class AnicelViewController: FlutterViewController {
     }
   }
 
-  private func sayToTheInspector(_ touches: Set<UITouch>, _ action: String) {
+  private func sayToTheInspector(
+    _ touches: Set<UITouch>, _ action: String, _ event: UIEvent?
+  ) {
     (UIApplication.shared.delegate as? AppDelegate)?.osInput?
-      .say(touches, action, in: viewIfLoaded)
+      .say(touches, action, event, in: viewIfLoaded)
   }
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-    sayToTheInspector(touches, "DOWN")
+    sayToTheInspector(touches, "DOWN", event)
     noteToPenLedger(touches, event)
     super.touchesBegan(touches, with: event)
   }
 
   override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-    sayToTheInspector(touches, "MOVE")
+    sayToTheInspector(touches, "MOVE", event)
     noteToPenLedger(touches, event)
     super.touchesMoved(touches, with: event)
   }
 
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-    sayToTheInspector(touches, "UP")
+    sayToTheInspector(touches, "UP", event)
     noteToPenLedger(touches, event)
     super.touchesEnded(touches, with: event)
   }
 
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-    sayToTheInspector(touches, "CANCEL")
+    sayToTheInspector(touches, "CANCEL", event)
     noteToPenLedger(touches, event)
     super.touchesCancelled(touches, with: event)
   }

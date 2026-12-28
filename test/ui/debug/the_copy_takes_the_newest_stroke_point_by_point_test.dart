@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_ui_scale.dart';
 import 'package:anicel/src/native/qa_pen_ledger.dart';
 import 'package:anicel/src/native/qa_pen_points.dart';
 import 'package:anicel/src/services/input/pen_path.dart';
@@ -19,6 +20,7 @@ void main() {
     QaPenPoints.debugTake = null;
     QaPenLedger.debugForce = null;
     InputInspector.reset();
+    AppUiScale.stop.value = AppUiScale.defaultStop;
   });
 
   const pen = PointerDeviceKind.mouse;
@@ -90,12 +92,15 @@ void main() {
   });
 
   // F-749: on a device nobody here has, whether its pen's places come cut
-  // to the pixel — of the screen, whatever a logical one is of it.
+  // to the pixel — of the screen, whatever a logical one is of it: the
+  // view's ratio of them at the UI scale drawn at.
   test('a stroke that is up says how its places lie in the screen\'s own '
       'pixels, and the next one of its own', () {
-    final ratio = ui.PlatformDispatcher.instance.implicitView!.devicePixelRatio;
-    expect(ratio, isNot(1), reason: '⛔premise');
-    Offset pixel(double x, double y) => Offset(x, y) / ratio;
+    double ratio() =>
+        ui.PlatformDispatcher.instance.implicitView!.devicePixelRatio *
+        AppUiScale.drawn;
+    expect(ratio(), isNot(1), reason: '⛔premise');
+    Offset pixel(double x, double y) => Offset(x, y) / ratio();
     void draw(double from, double Function(int n) y) {
       InputInspector.record(down(from, pixel(100, y(0))));
       for (var n = 1; n < 12; n += 1) {
@@ -123,6 +128,11 @@ void main() {
     draw(200, (n) => 40);
     expect(InputInspector.liesSaid(), 'strays=- whole=-');
     lift(212);
+    expect(InputInspector.liesSaid(), 'strays=0.00px whole=12/12');
+    // F-611: an iPhone's whole pixels at the scale a phone starts at.
+    AppUiScale.stop.value = AppUiScale.phoneStop;
+    draw(300, (n) => 40);
+    lift(312);
     expect(InputInspector.liesSaid(), 'strays=0.00px whole=12/12');
     InputInspector.clear();
     expect(InputInspector.liesSaid(), 'strays=- whole=-');

@@ -44,6 +44,7 @@ import 'repaint_cause.dart';
 import 'screen_asked.dart';
 import 'screen_check.dart';
 import 'stroke_steps.dart';
+import 'touch_places.dart';
 
 /// Hosts the debug window above the whole app.
 ///
@@ -907,7 +908,8 @@ List<String> engineLines({GpuAllocatorBlocks? blocks}) {
 /// the head's, then each column's as the column says it, the inspector's
 /// panel's as it writes them ([InputInspectorPanel.textLines]) — and the
 /// newest stroke point by point, which no column shows
-/// ([InputInspector.strokeLines]).
+/// ([InputInspector.strokeLines]), with every place the OS had for it
+/// ([TouchPlaces.lines]).
 List<String> everyLine(DebugReading reading) => [
   bottleneckWords(reading.stats),
   ...timeLines(reading),
@@ -918,6 +920,7 @@ List<String> everyLine(DebugReading reading) => [
   ...reading.caught,
   ...cacheLines(reading),
   ...InputInspector.strokeLines(),
+  ...TouchPlaces.lines(),
 ];
 
 /// The time column's lines: the frame clock's, the screens', the GPU's,
