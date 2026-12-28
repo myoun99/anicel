@@ -106,7 +106,7 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - Un trait tracé juste après être passé à une autre image ou à un autre plan n'est plus oublié à l'enregistrement. Si vous enregistriez avant que l'écran ait suivi, le trait pouvait manquer dans le fichier, sans aucun avertissement.
 - Dessiner rapidement juste après être passé à une autre image n'interrompt plus le trait.
 - Un trait commencé à l'instant où vous passez à l'image suivante ne disparaît plus. Il est tracé sur la nouvelle image dès son premier point.
-- Juste après un changement d'image, un trait, une annulation et un autre trait enchaînés rapidement s'exécutent dans l'ordre. L'annulation pouvait se perdre, et le premier trait restait.
+- Juste après un changement d'image, un trait, une annulation et un autre trait enchaînés rapidement s'exécutent dans l'ordre. L'annulation pouvait se perdre, et le premier trait restait. Un trait tracé pendant qu'une annulation vous menait à une autre image pouvait aussi disparaître. Il reste désormais, sur l'image d'arrivée.
 - Dans un plan lourd, si vous lancez la lecture à l'instant où vous passez à l'image suivante, elle part de cette nouvelle image. Elle partait parfois de l'image précédente.
 - Sur la ligne d'un calque, la case de feuille d'exposition et le bouton de repli répondent maintenant jusqu'à leurs bords haut et bas. Avant, appuyer près du bord sélectionnait la ligne.
 - Sur un téléphone tenu à la verticale, vous pouvez maintenant fermer un projet quand plusieurs sont ouverts. Chaque ligne de la liste des projets a son bouton de fermeture.

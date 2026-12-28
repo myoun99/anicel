@@ -106,7 +106,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - A stroke drawn right after you move to another frame or cut is no longer left out of a save. If you saved before the screen had caught up, the stroke could be missing from the file, with nothing said.
 - Drawing quickly right after moving to another frame no longer cuts a stroke short.
 - A stroke drawn the moment you step to the next frame no longer disappears. It is drawn on the new frame from its first point.
-- Right after stepping to another frame, a stroke, an undo and another stroke made in quick succession now happen in the order you made them. The undo could be lost, and the first stroke stayed.
+- Right after stepping to another frame, a stroke, an undo and another stroke made in quick succession now happen in the order you made them. The undo could be lost, and the first stroke stayed. A stroke drawn while an undo was taking you to another frame could also vanish. It now stays, on the frame you were taken to.
 - In a heavy cut, pressing play the moment you step to the next frame now plays from the frame you stepped to. It sometimes played from the frame before it.
 - On a layer's row, the timesheet cell and the fold button now respond right up to their top and bottom edges. Pressing near an edge used to select the row instead.
 - On a phone held upright, a project can now be closed when two or more are open. Each line of the project list has its own close button.
