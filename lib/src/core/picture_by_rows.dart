@@ -30,9 +30,9 @@ import 'dart:ui' show Offset, Rect;
 import 'place_law.dart';
 import 'point_bounds.dart';
 
-/// Where a row meets a side of the shape: how far across, and where in the
+/// Where a row meets a side of the shape: the place itself, and where in the
 /// picture that is, from its corner.
-typedef _Meets = ({double x, double u, double v});
+typedef _Meets = ({double x, double y, double u, double v});
 
 final class PictureByRows implements PlaceLaw {
   /// [paper]'s picture between [corners], round from its upper left.
@@ -162,7 +162,7 @@ final class _Shape {
     final (from, to) = (_corners[at], _corners[next]);
     final part = (y - from.$2) / (to.$2 - from.$2);
     final (u, v) = _between(at, part);
-    return (x: from.$1 + (to.$1 - from.$1) * part, u: u, v: v);
+    return (x: from.$1 + (to.$1 - from.$1) * part, y: y, u: u, v: v);
   }
 
   /// How much of the row at [y] is drawn, in pixels.
@@ -181,7 +181,7 @@ final class _Shape {
     return [
       for (var at = 0; at < 4; at += 2)
         ...at < meets.length
-            ? _run(meets[at], meets[at + 1], y, lays, spans)
+            ? _run(meets[at], meets[at + 1], lays, spans)
             : _none(spans),
     ];
   }
@@ -189,7 +189,7 @@ final class _Shape {
   /// No run of so many [spans].
   static List<int> _none(int spans) => List.filled(3 + 2 * (spans + 1), 0);
 
-  List<int> _run(_Meets from, _Meets to, double y, Rect lays, int spans) {
+  List<int> _run(_Meets from, _Meets to, Rect lays, int spans) {
     final begins = (math.max(from.x, lays.left) * _parts).round();
     final ends = (math.min(to.x, lays.right) * _parts).round();
     if (ends <= begins) {
@@ -202,19 +202,19 @@ final class _Shape {
       ends,
       (spans * _span / wide).round(),
       for (var at = 0; at <= spans; at += 1)
-        ..._place(from, to, begins / _parts + at * wide / spans / _parts, y),
+        ..._place(from, to, begins / _parts + at * wide / spans / _parts),
     ];
   }
 
-  /// Where ([x], [y]), on the row from side to side, is read from as the
-  /// kernel counts it — a pixel by its corner: the side's own place at one
-  /// and past it.
-  List<int> _place(_Meets from, _Meets to, double x, double y) {
+  /// Where [x], on the row from side to side, is read from as the kernel
+  /// counts it — a pixel by its corner: the side's own place at one and past
+  /// it.
+  List<int> _place(_Meets from, _Meets to, double x) {
     final (u, v) = x <= from.x
         ? (from.u, from.v)
         : x >= to.x
         ? (to.u, to.v)
-        : _inside(x, y);
+        : _inside(x, from.y);
     return [
       ((u - 0.5) * _parts).round(),
       ((v - 0.5) * _parts).round(),
