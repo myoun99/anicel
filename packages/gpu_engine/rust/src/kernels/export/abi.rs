@@ -46,7 +46,7 @@ pub struct Export {
 }
 
 /// What a pass put: its buffer, the bytes of it its writer takes, and —
-/// once [`gpu_engine_readout_map`] has — their copy the CPU maps.
+/// once [`gpu_engine_readout_map_then`] has — their copy the CPU maps.
 pub struct Readout {
     /// What the pass put — none for a pool's tiles on their way, gathered
     /// and mapped on the engine's thread and handed to [`Self::mapped`]
@@ -612,12 +612,14 @@ pub unsafe extern "C" fn gpu_engine_readout_bytes(readout: *const Readout) -> u6
 
 /// Waits for the work behind `readout` and maps its bytes for
 /// [`gpu_engine_readout_rows`] — once: a second call finds them mapped.
-/// False on failure; see the last error.
+/// False on failure; see the last error. The crate's tests' alone: the
+/// app reads by [`gpu_engine_readout_map_then`], and has no other way
+/// (저장 2026-12-28).
 ///
 /// # Safety
 /// Both are live, `readout` made on `engine`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_readout_map(engine: *const Engine, readout: *mut Readout) -> bool {
+#[cfg(test)]
+unsafe fn gpu_engine_readout_map(engine: *const Engine, readout: *mut Readout) -> bool {
     // SAFETY: see the function's contract.
     let (engine, readout) = unsafe { (&*engine, &mut *readout) };
     engine.on_thread(|| {
@@ -625,13 +627,14 @@ pub unsafe extern "C" fn gpu_engine_readout_map(engine: *const Engine, readout: 
     })
 }
 
-/// [`gpu_engine_readout_map`] with no wait for its caller, who goes on —
-/// nor for the engine's thread's turn: the wait is handed to that thread
-/// ([`Engine::posted`]), which waits for the work behind `readout`, and
-/// calls `then` once its bytes are mapped for [`gpu_engine_readout_rows`]
-/// — or are not, which the rows then fail by — with `wait`, the number its
-/// caller knows this wait by, and whether they were: one `then` serves
-/// every wait of a caller. From that thread.
+/// Maps the bytes of `readout` for [`gpu_engine_readout_rows`] — once: a
+/// second call finds them mapped — with no wait for its caller, who goes
+/// on, nor for the engine's thread's turn: the wait is handed to that
+/// thread ([`Engine::posted`]), which waits for the work behind `readout`,
+/// and calls `then` once they are mapped — or are not, which the rows then
+/// fail by — with `wait`, the number its caller knows this wait by, and
+/// whether they were: one `then` serves every wait of a caller. From that
+/// thread.
 ///
 /// 🚨THE TURN IS NOT WAITED FOR EITHER (the-ui-isolate-still-waits-for-
 /// the-gpu-in-places ①, 관제 2026-12-18): the wait was handed over in a
@@ -707,6 +710,7 @@ impl Rows {
 }
 
 impl Readout {
+    #[cfg(test)]
     fn map(&mut self, engine: &Engine) -> Option<()> {
         if self.mapped.is_some() {
             return self.mapped().map(|_| ());
@@ -717,9 +721,9 @@ impl Readout {
         Some(())
     }
 
-    /// [`Self::map`] with no wait for its caller ([`Engine::map_then`]):
-    /// `then` is told whether the bytes were mapped once the wait has
-    /// ended, how it did kept for [`Self::rows`] — at once where one had.
+    /// Maps its bytes with no wait for its caller ([`Engine::map_then`]):
+    /// `then` is told whether they were mapped once the wait has ended, how
+    /// it did kept for [`Self::rows`] — at once where one had.
     ///
     /// # Safety
     /// `self` stays where it is, asked nothing, till `then` is called.

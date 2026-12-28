@@ -34,7 +34,7 @@ class FramesKept extends VideoExportService {
       if (frame != null) {
         frames.add((
           width: frame.width,
-          rgba: frame.export.read(frame).take(),
+          rgba: await frame.export.read(frame).take(),
         ));
       }
     }

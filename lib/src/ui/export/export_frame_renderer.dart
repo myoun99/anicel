@@ -388,7 +388,7 @@ class ExportFrameRenderer {
   /// it handed again with it ([_handedOut]).
   Future<ui.Image> _handed(GpuShown frame) async => (await _handedOut.of(
     ByIdentity(frame),
-    () async => pictureOfLaid(frame),
+    () => pictureOfLaid(frame),
   )).clone();
 
   /// [shot]'s frame held as this renderer holds the frames it makes
@@ -2801,7 +2801,7 @@ Future<StillPixels> _pixelsOfShot(Future<GpuShown> shot) async {
   final laid = await shot;
   try {
     return (
-      pixels: straightOf(laid),
+      pixels: await straightOf(laid),
       width: laid.width,
       height: laid.height,
       channels: 4,

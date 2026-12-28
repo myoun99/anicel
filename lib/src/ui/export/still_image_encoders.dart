@@ -93,12 +93,17 @@ Future<List<int>?> _encodeStill(
   GpuShown frame,
   ExportFormatSelection format,
   Uint8List? Function(StillPixels picture) write,
-) {
+) async {
   final (width, height) = (frame.width, frame.height);
   final picture = format.wantsAlpha
-      ? (pixels: straightOf(frame), width: width, height: height, channels: 4)
+      ? (
+          pixels: await straightOf(frame),
+          width: width,
+          height: height,
+          channels: 4,
+        )
       : (
-          pixels: rgbOverGroundOf(frame, format.backgroundArgb),
+          pixels: await rgbOverGroundOf(frame, format.backgroundArgb),
           width: width,
           height: height,
           channels: 3,

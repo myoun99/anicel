@@ -82,7 +82,7 @@ void main() {
       ], ExportSizeMode.camera);
 
       final first = await run.frame(0);
-      final before = await bytesOf(pictureOfLaid(first));
+      final before = await bytesOf(await pictureOfLaid(first));
       expect(
         await run.frame(1),
         same(first),
@@ -93,7 +93,7 @@ void main() {
 
       final again = await run.frame(2);
       expect(again, isNot(same(first)), reason: 'made on the next engine');
-      expect(await bytesOf(pictureOfLaid(again)), before);
+      expect(await bytesOf(await pictureOfLaid(again)), before);
     });
   });
 }

@@ -95,7 +95,7 @@ void main() {
 
   /// All of [readout]'s bytes, mapped and copied out as one row; it is
   /// freed.
-  Uint8List readAll(GpuReadout readout) {
+  Future<Uint8List> readAll(GpuReadout readout) {
     addTearDown(readout.free);
     return readout.copy();
   }
@@ -104,9 +104,9 @@ void main() {
   // picture, white's: Y 235, no colour. Each number its own, so two put in
   // each other's place is a frame the picture does not fit.
   test('nv12 takes the picture, the frame and its rows where it names '
-      'them', () {
+      'them', () async {
     final frame = frameOf(3, 5, (_, _) => red);
-    final bytes = readAll(
+    final bytes = await readAll(
       export.nv12(frame, 3, 5, frameWidth: 4, frameHeight: 6, stride: 8),
     );
 
@@ -127,8 +127,8 @@ void main() {
   });
 
   test('over the ground, red is its low byte and no rows have bytes '
-      'between', () {
-    final bytes = readAll(export.overGround(mixed(), 3, 5, 0xC86432));
+      'between', () async {
+    final bytes = await readAll(export.overGround(mixed(), 3, 5, 0xC86432));
 
     expect(bytes.length, 3 * 5 * 3);
     for (var y = 0; y < 5; y++) {
@@ -148,12 +148,12 @@ void main() {
   });
 
   // 128 is not under a cut of 128, and is under one of 129.
-  test('a cut lays a pixel whole or clear, never its shade', () {
+  test('a cut lays a pixel whole or clear, never its shade', () async {
     const at = (4 * 3 + 1) * 3;
-    final whole = readAll(
+    final whole = await readAll(
       export.overGround(mixed(), 3, 5, 0xC86432, cut: 128),
     );
-    final clear = readAll(
+    final clear = await readAll(
       export.overGround(mixed(), 3, 5, 0xC86432, cut: 129),
     );
 
@@ -162,31 +162,36 @@ void main() {
   });
 
   test('clear bits run low bit first, row after row with nothing '
-      'between', () {
+      'between', () async {
     final frame = mixed();
 
-    expect(readAll(export.clear(frame, 3, 5, 129)), [
+    expect(await readAll(export.clear(frame, 3, 5, 129)), [
       1 << 2,
       1 << 1 | 1 << 5,
       0,
       0,
     ]);
-    expect(readAll(export.clear(frame, 3, 5, 128)), [1 << 2, 1 << 1, 0, 0]);
+    expect(
+      await readAll(export.clear(frame, 3, 5, 128)),
+      [1 << 2, 1 << 1, 0, 0],
+    );
   });
 
-  test('a picture is opaque only where every pixel is', () {
-    expect(export.opaque(frameOf(3, 5, (_, _) => red), 3, 5), isTrue);
-    expect(export.opaque(mixed(), 3, 5), isFalse);
+  test('a picture is opaque only where every pixel is', () async {
+    final whole = frameOf(3, 5, (_, _) => red);
+    expect(await export.opaque(whole, 3, 5), isTrue);
+    expect(await export.opaque(mixed(), 3, 5), isFalse);
   });
 
   // Red's first row is least under Sub — its first pixel, then nothing —
   // and every row below it under Up, all nothing (png.wgsl).
-  test("a PNG's rows are a filter's byte, the row and a word's filling", () {
+  test("a PNG's rows are a filter's byte, the row and a word's "
+      'filling', () async {
     final frame = frameOf(3, 5, (_, _) => red);
-    final rgba = readAll(export.pngRgba(frame, 3, 5));
+    final rgba = await readAll(export.pngRgba(frame, 3, 5));
     final rgb = export.overGround(frame, 3, 5, 0);
     addTearDown(rgb.free);
-    final threes = readAll(export.pngRgb(rgb, 3, 5));
+    final threes = await readAll(export.pngRgb(rgb, 3, 5));
 
     expect(GpuExport.pngRowBytes(3, 4), 16);
     expect(rgba.length, 5 * 16);
@@ -205,8 +210,8 @@ void main() {
   // The half there pixel is red at its alpha, not its shade of red; the
   // pixels nothing painted, nothing.
   test('straight, a pixel is red first at its own alpha, row after row with '
-      'nothing between', () {
-    final bytes = readAll(export.straight(mixed(), 3, 5));
+      'nothing between', () async {
+    final bytes = await readAll(export.straight(mixed(), 3, 5));
 
     expect(bytes.length, 3 * 5 * 4);
     for (var y = 0; y < 5; y++) {
@@ -223,17 +228,24 @@ void main() {
 
   // Two pixels of each of three rows from the second row's second pixel,
   // into rows of 7: each of the five numbers its own.
-  test('rows are copied from where they are asked to where they go', () {
+  test('rows are copied from where they are asked to where they '
+      'go', () async {
     final frame = mixed();
-    final whole = readAll(export.overGround(frame, 3, 5, 0xC86432));
+    final whole = await readAll(export.overGround(frame, 3, 5, 0xC86432));
     final readout = export.overGround(frame, 3, 5, 0xC86432);
     addTearDown(readout.free);
+    await readout.mapping();
 
     final copied = using((arena) {
       final dst = arena<Uint8>(20)..asTypedList(20).fillRange(0, 20, 0xEE);
-      readout
-        ..map()
-        ..rows(dst, offset: 12, stride: 9, rowBytes: 6, rows: 3, dstStride: 7);
+      readout.rows(
+        dst,
+        offset: 12,
+        stride: 9,
+        rowBytes: 6,
+        rows: 3,
+        dstStride: 7,
+      );
       return Uint8List.fromList(dst.asTypedList(20));
     });
 
@@ -248,10 +260,11 @@ void main() {
     expect([copied[6], copied[13]], [0xEE, 0xEE], reason: 'between rows');
   });
 
-  test('a readout copies no rows before it is mapped or past its bytes', () {
+  test('a readout copies no rows before it is mapped or past its '
+      'bytes', () async {
     final readout = export.overGround(mixed(), 3, 5, 0);
     addTearDown(readout.free);
-    using((arena) {
+    await using((arena) async {
       final dst = arena<Uint8>(45);
       void rows(int offset) => readout.rows(
         dst,
@@ -272,7 +285,7 @@ void main() {
           ),
         ),
       );
-      readout.map();
+      await readout.mapping();
       rows(0);
       expect(
         () => rows(1),
@@ -285,6 +298,33 @@ void main() {
         ),
       );
     });
+  });
+
+  // 🗣️유저: 「멈칫은 최대한 근본적으로 해결되면 좋겠어」 — a panel's picture
+  // and an export's frame are read while the hand goes on (card the-
+  // export-windows-image-tab-stands-the-app-a-third-of-a-second).
+  test('🚨a readout is taken while the engine\'s thread stands still — '
+      'the isolate that asked goes on, and has its bytes once it '
+      'may', () async {
+    final frame = mixed();
+    final whole = await export.straight(frame, 3, 5).take();
+    final readout = export.straight(frame, 3, 5);
+    final rows = export.pngRgba(frame, 3, 5);
+    final waits = debugWaitsHere;
+    final stand = appGpuEngine.debugStandHold();
+
+    var taken = 0;
+    final asked = [readout.take(), rows.takePngRows(3, 5, 4)];
+    for (final read in asked) {
+      unawaited(read.whenComplete(() => taken += 1));
+    }
+    await Future<void>.delayed(Duration.zero);
+
+    expect(taken, 0, reason: 'LIVENESS: its thread stood still');
+    expect(stand.letGo(), isTrue, reason: 'a wait for its thread');
+    expect(await asked.first, whole);
+    expect((await asked.last).length, 5 * 13, reason: 'the rows alone');
+    expect(debugWaitsHere, waits, reason: 'a wait for the GPU here');
   });
 
   test('a picture its surface does not hold is no frame', () {
@@ -335,14 +375,18 @@ void main() {
     }
 
     /// [frame]'s pixels over black, three bytes each.
-    List<List<int>> pixelsOf(GpuShown frame, int width, int height) {
-      final rgb = readAll(export.overGround(frame, width, height, 0));
+    Future<List<List<int>>> pixelsOf(
+      GpuShown frame,
+      int width,
+      int height,
+    ) async {
+      final rgb = await readAll(export.overGround(frame, width, height, 0));
       return [
         for (var at = 0; at < rgb.length; at += 3) rgb.sublist(at, at + 3),
       ];
     }
 
-    test('a picture lands where Dart stands it, on the ground', () {
+    test('a picture lands where Dart stands it, on the ground', () async {
       final frame = blank(4, 3);
       final picture = export.upload(
         Uint8List.fromList([for (var i = 0; i < 2; i++) ...[255, 0, 0, 255]]),
@@ -353,7 +397,7 @@ void main() {
 
       export.lay(frame, picture, x: 1, y: 2);
 
-      expect(pixelsOf(frame, 4, 3), [
+      expect(await pixelsOf(frame, 4, 3), [
         for (var at = 0; at < 12; at++)
           if (at == 9 || at == 10) [255, 0, 0] else [255, 255, 255],
       ]);
@@ -361,7 +405,8 @@ void main() {
 
     // Red over white at half — 32768 of 65535: green and blue 127
     // (lay_tests.rs).
-    test('a strength and a cover are handed where Dart names them', () {
+    test('a strength and a cover are handed where Dart names '
+        'them', () async {
       final covered = blank(3, 1);
       final cover = export.cover(Uint8List.fromList([0, 128, 255]), 3, 1);
       addTearDown(cover.free);
@@ -371,21 +416,23 @@ void main() {
         ..layColour(covered, red, cover: cover)
         ..layColour(halved, red, opacity: 32768);
 
-      expect(pixelsOf(covered, 3, 1), [
+      expect(await pixelsOf(covered, 3, 1), [
         [255, 255, 255],
         [255, 127, 127],
         [255, 0, 0],
       ]);
-      expect(pixelsOf(halved, 3, 1), List.filled(3, [255, 127, 127]));
+      expect(await pixelsOf(halved, 3, 1), [
+        for (var at = 0; at < 3; at++) [255, 127, 127],
+      ]);
     });
 
     test('a frame is laid within the pixels Dart names, and read back as '
-        'it lies', () {
+        'it lies', () async {
       final frame = blank(3, 2);
 
       export.layColour(frame, red, within: (1, 1, 3, 2));
 
-      expect(readAll(export.read(frame)), [
+      expect(await readAll(export.read(frame)), [
         for (var at = 0; at < 6; at++)
           if (at >= 4) ...[255, 0, 0, 255] else ...[255, 255, 255, 255],
       ]);
@@ -397,7 +444,7 @@ void main() {
       final frame = blank(3, 2);
       export.layColour(frame, red, within: (2, 1, 3, 2));
 
-      final picture = pictureOfLaid(frame);
+      final picture = await pictureOfLaid(frame);
       addTearDown(picture.dispose);
       final data = await picture.toByteData();
 

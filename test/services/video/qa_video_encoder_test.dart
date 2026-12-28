@@ -131,7 +131,8 @@ void main() {
     const samplesPerFrame = 48000 ~/ 24;
     for (var frame = 0; frame < 24; frame += 1) {
       watch.step('a real MP4: writing frame $frame');
-      final nv12 = engineNv12Of(rgbaFrame(64, 48, frame), 64, 48, frameShape);
+      final rgba = rgbaFrame(64, 48, frame);
+      final nv12 = await engineNv12Of(rgba, 64, 48, frameShape);
       expect(
         await encoder.writeNv12(nv12, stride: stride),
         isTrue,
@@ -184,7 +185,8 @@ void main() {
     final stride = GpuExport.nv12RowBytes(frameShape!.width);
     for (var frame = 0; frame < 6; frame += 1) {
       watch.step('an odd canvas: writing frame $frame');
-      final nv12 = engineNv12Of(rgbaFrame(63, 47, frame), 63, 47, frameShape);
+      final rgba = rgbaFrame(63, 47, frame);
+      final nv12 = await engineNv12Of(rgba, 63, 47, frameShape);
       expect(await encoder.writeNv12(nv12, stride: stride), isTrue);
     }
     watch.step('an odd canvas: finishing the movie');

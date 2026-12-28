@@ -52,8 +52,7 @@ Future<Uint8List> encodeAnimatedPng({
   final rows = <Uint8List>[];
   for (final frame in frames) {
     final filtered = export.pngStraight(frame.rgba, width, height);
-    await filtered.mapping();
-    rows.add(filtered.takePngRows(width, height, 4));
+    rows.add(await filtered.takePngRows(width, height, 4));
   }
   return _rgbaPng(width, height, [
     for (var index = 0; index < frames.length; index += 1)

@@ -4,6 +4,7 @@
 @Timeout(Duration(minutes: 8))
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -270,6 +271,32 @@ void main() {
       expect(lost, 1, reason: '⛔premise: lost inside the shot');
       expect(after, before);
       expect(was.isGone, isTrue, reason: '⛔premise: its device went');
+      expect(appGpuEngineOpen.value, isNot(same(was)));
+    });
+  });
+
+  // Its isolate goes on as a frame is read back (저장 2026-12-28), so the
+  // app may let its engine go meanwhile.
+  testWidgets('🚨a shot whose frame is on its way back as the app lets its '
+      'engine go is shot again on the next: the same '
+      'picture', (tester) async {
+    await tester.runAsync(() async {
+      final (session, cut) = inked();
+      final before = await bytesOf(await shot(session, cut));
+      final was = appGpuEngine;
+      var letGo = 0;
+      GpuReadout.debugBeforeMapping = once(
+        () => scheduleMicrotask(() {
+          letGo += 1;
+          theAppsEngineLostAndLetGo();
+        }),
+      );
+      addTearDown(() => GpuReadout.debugBeforeMapping = null);
+
+      final after = await bytesOf(await shot(session, cut));
+
+      expect(letGo, 1, reason: '⛔premise: let go under the read');
+      expect(after, before);
       expect(appGpuEngineOpen.value, isNot(same(was)));
     });
   });

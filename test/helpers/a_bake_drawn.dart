@@ -46,7 +46,7 @@ Future<WallDrawn> wallDrawn(
       }
       final (frame: shown, :over) = shot;
       try {
-        final drawn = shown.export
+        final drawn = await shown.export
             .straight(shown, shown.width, shown.height)
             .take();
         final (x, y) = (over.left.toInt(), over.top.toInt());

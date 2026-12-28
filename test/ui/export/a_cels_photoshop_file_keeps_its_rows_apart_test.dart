@@ -378,7 +378,7 @@ void main() {
         ExportSizeMode.canvas,
         guideColor: noGuidesLaid,
       ))!;
-      final picture = pictureOfLaid(frame);
+      final picture = await pictureOfLaid(frame);
       final drawn = (await picture.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       ))!.buffer.asUint8List();

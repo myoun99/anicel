@@ -184,18 +184,18 @@ class ContePdfPicture {
   /// ↩️It was read back as a picture and read again from that
   /// ([fromImage]), and every cell — on its opaque ground — carried an
   /// alpha mask of its own, until card conte-pdf-panels-read-back-twice.
-  factory ContePdfPicture.ofFrame(GpuShown frame) {
+  static Future<ContePdfPicture> ofFrame(GpuShown frame) async {
     final (width, height) = (frame.width, frame.height);
-    if (frame.export.opaque(frame, width, height)) {
+    if (await frame.export.opaque(frame, width, height)) {
       return ContePdfPicture(
-        pixels: rgbOverGroundOf(frame, 0xFF000000),
+        pixels: await rgbOverGroundOf(frame, 0xFF000000),
         width: width,
         height: height,
         alpha: false,
       );
     }
     return ContePdfPicture(
-      pixels: straightOf(frame),
+      pixels: await straightOf(frame),
       width: width,
       height: height,
     );

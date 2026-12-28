@@ -1158,7 +1158,7 @@ void main() {
               ], mode);
               Future<(GpuShown, ui.Image)> at(int index) async {
                 final frame = await run.frame(index);
-                return (frame, pictureOfLaid(frame));
+                return (frame, await pictureOfLaid(frame));
               }
 
               return (await at(0), await at(1));

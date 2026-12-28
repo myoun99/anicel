@@ -23,13 +23,13 @@ import 'png_srgb.dart';
 /// — its colour unpremultiplied by Flutter (`rawStraightRgba`), laid over
 /// the ground and filtered row by row by the app's own copies of the laws
 /// the engine's passes keep (`over_ground.wgsl`, `png.wgsl`).
-Uint8List straightOf(GpuShown frame) =>
+Future<Uint8List> straightOf(GpuShown frame) =>
     frame.export.straight(frame, frame.width, frame.height).take();
 
 /// [frame] laid over [groundArgb] — a `Color`'s, A<<24|R<<16|G<<8|B, its
 /// alpha unread — three bytes a pixel, red first, row after row with
 /// nothing between.
-Uint8List rgbOverGroundOf(GpuShown frame, int groundArgb) =>
+Future<Uint8List> rgbOverGroundOf(GpuShown frame, int groundArgb) =>
     _overGround(frame, groundArgb).take();
 
 /// [frame] as a PNG of four channels — its colour straight, or multiplied
@@ -46,15 +46,14 @@ Future<Uint8List> rgbaPngOf(
   bool premultiplied = false,
 }) async {
   final (width, height) = (frame.width, frame.height);
-  final rows =
-      (premultiplied
-              ? frame.export.pngStraight(
-                  premultipliedRgbaCopy(straightOf(frame)),
-                  width,
-                  height,
-                )
-              : frame.export.pngRgba(frame, width, height))
-          .takePngRows(width, height, 4);
+  final filtered = premultiplied
+      ? frame.export.pngStraight(
+          premultipliedRgbaCopy(await straightOf(frame)),
+          width,
+          height,
+        )
+      : frame.export.pngRgba(frame, width, height);
+  final rows = await filtered.takePngRows(width, height, 4);
   return tagPngAsSrgb(
     await onAnIsolateOfItsOwn(
       () => encodeStillPng(
@@ -94,10 +93,10 @@ Future<Uint8List> rgbPngOf(
   final Uint8List filtered;
   final Uint8List pixels;
   try {
-    filtered = frame.export
+    filtered = await frame.export
         .pngRgb(rgb, width, height)
         .takePngRows(width, height, 3);
-    pixels = rgb.copy();
+    pixels = await rgb.copy();
   } finally {
     rgb.free();
   }

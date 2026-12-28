@@ -1812,7 +1812,7 @@ class ExportDialogState extends State<ExportDialog> {
         have: images.containsKey,
         take: (key, frame) async {
           try {
-            images[key] = pictureOfLaid(frame);
+            images[key] = await pictureOfLaid(frame);
           } finally {
             frame.free();
           }
@@ -3415,7 +3415,7 @@ class ExportDialogState extends State<ExportDialog> {
         have: pdfPictures.containsKey,
         take: (key, frame) async {
           try {
-            pdfPictures[key] = ContePdfPicture.ofFrame(frame);
+            pdfPictures[key] = await ContePdfPicture.ofFrame(frame);
           } finally {
             frame.free();
           }

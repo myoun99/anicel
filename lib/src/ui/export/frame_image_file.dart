@@ -126,7 +126,8 @@ Future<({int width, int height, Uint8List rgba})?> shownFramePicture(
   );
   try {
     final frame = await _asShown(renderer, task, spec, guideInk: guideInk);
-    return (width: frame.width, height: frame.height, rgba: straightOf(frame));
+    final rgba = await straightOf(frame);
+    return (width: frame.width, height: frame.height, rgba: rgba);
   } finally {
     renderer.dispose();
   }

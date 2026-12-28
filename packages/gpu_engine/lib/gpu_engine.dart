@@ -6110,8 +6110,8 @@ class GpuExport implements _OfAnEngine {
   );
 
   /// Whether every pixel of the picture of [width] × [height] in [frame]
-  /// is opaque, once the GPU is done.
-  bool opaque(GpuShown frame, int width, int height) {
+  /// is opaque.
+  Future<bool> opaque(GpuShown frame, int width, int height) async {
     final readout = _readout(
       rust.exportOpaque(
         _export,
@@ -6121,25 +6121,8 @@ class GpuExport implements _OfAnEngine {
         height,
       ),
     );
-    try {
-      return using((arena) {
-        final word = arena<Uint8>(4);
-        readout
-          ..map()
-          ..rows(
-            word,
-            offset: 0,
-            stride: 4,
-            rowBytes: 4,
-            rows: 1,
-            dstStride: 4,
-          );
-        final answer = ByteData.sublistView(word.asTypedList(4));
-        return answer.getUint32(0, Endian.little) == 255;
-      });
-    } finally {
-      readout.free();
-    }
+    final word = await readout.take();
+    return ByteData.sublistView(word).getUint32(0, Endian.little) == 255;
   }
 
   /// The rows of a PNG of the picture of [width] × [height] in [frame],
@@ -6268,6 +6251,15 @@ class GpuCover implements _OfAnEngine {
 
 /// What a conversion put: on the GPU until it is mapped, then copied row
 /// by row straight into wherever its writer takes it.
+///
+/// 🚨THERE IS NO WAY TO ITS BYTES THAT WAITS FOR THE GPU HERE: each read
+/// is told once a thread of the engine's has waited ([mapping]). ↩️Till
+/// 2026-12-28 a read mapped where it was asked, and every one of an
+/// export's and a panel's but an animated PNG's stood the app's isolate:
+/// 🔬11 ms a picture of 1920 × 1080 on Surface, eight of them at each
+/// press of the export window's Image tab (card the-export-windows-image-
+/// tab-stands-the-app-a-third-of-a-second; 🗣️유저: 「멈칫은 최대한
+/// 근본적으로 해결되면 좋겠어」).
 class GpuReadout implements _OfAnEngine {
   GpuReadout._(this._engine, Pointer<rust.Readout> readout)
     : _given = _Held(readout, 'a readout');
@@ -6287,38 +6279,44 @@ class GpuReadout implements _OfAnEngine {
 
   /// All the bytes of it its writer takes, mapped and copied out as they
   /// lie.
-  Uint8List copy() => copyRows(stride: bytes, rowBytes: bytes, rows: 1);
+  Future<Uint8List> copy() =>
+      copyRows(stride: bytes, rowBytes: bytes, rows: 1);
 
   /// [rows] rows of [rowBytes] — the first at its start, each [stride]
   /// from the last — mapped and copied out one after another with nothing
   /// between: a PNG's filtered rows without the filling that starts each
   /// on a word ([GpuExport.pngRowBytes]).
-  Uint8List copyRows({
+  ///
+  /// Copied straight to where the list keeps them ([_readWhole]). ↩️Into a
+  /// stage zeroed first and out of it again till 2026-12-28: 🔬14.5 ms a
+  /// frame of 2340 × 1654 on Surface where the copy itself is 3.4 (card
+  /// the-export-windows-image-tab-stands-the-app-a-third-of-a-second).
+  Future<Uint8List> copyRows({
     required int stride,
     required int rowBytes,
     required int rows,
-  }) {
-    map();
-    return using((arena) {
-      final count = rowBytes * rows;
-      final into = arena<Uint8>(_held(count));
-      this.rows(
+  }) async {
+    await mapping();
+    final bytes = _readWhole(
+      rowBytes * rows,
+      (into) => rust.readoutRows(
+        _readout,
+        0,
+        stride,
+        rowBytes,
+        rows,
         into,
-        offset: 0,
-        stride: stride,
-        rowBytes: rowBytes,
-        rows: rows,
-        dstStride: rowBytes,
-      );
-      return Uint8List.fromList(into.asTypedList(count));
-    });
+        rowBytes,
+      ),
+    );
+    return bytes ?? (throw GpuRefused(_lastError()));
   }
 
   /// [copy], and the readout freed: what a writer takes of one it reads
   /// once.
-  Uint8List take() {
+  Future<Uint8List> take() async {
     try {
-      return copy();
+      return await copy();
     } finally {
       free();
     }
@@ -6330,9 +6328,13 @@ class GpuReadout implements _OfAnEngine {
   /// after another without the filling that starts each on a word
   /// ([GpuExport.pngRowBytes]) — and the readout freed: what a writer
   /// deflates.
-  Uint8List takePngRows(int width, int height, int pixelBytes) {
+  Future<Uint8List> takePngRows(
+    int width,
+    int height,
+    int pixelBytes,
+  ) async {
     try {
-      return copyRows(
+      return await copyRows(
         stride: GpuExport.pngRowBytes(width, pixelBytes),
         rowBytes: 1 + width * pixelBytes,
         rows: height,
@@ -6342,16 +6344,9 @@ class GpuReadout implements _OfAnEngine {
     }
   }
 
-  /// Waits for the GPU and maps its bytes — once: a second call finds
-  /// them mapped.
-  void map() {
-    if (!rust.readoutMap(_engine._engine, _readout)) {
-      throw GpuRefused(_lastError());
-    }
-  }
-
-  /// [map] with no wait on this isolate, which goes on meanwhile: the
-  /// engine's thread waits for the GPU, and this ends once it has
+  /// Maps its bytes — once: a second call finds them mapped — with no
+  /// wait on this isolate, which goes on meanwhile: the engine's thread
+  /// waits for the GPU, and this ends once it has
   /// (rust/src/kernels/export/abi.rs, `gpu_engine_readout_map_then`).
   /// ⚠️It ends the same where the wait was refused — [rows] then throws
   /// by why. Nothing else is asked of it, nor is it freed, till this has

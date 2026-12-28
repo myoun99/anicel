@@ -2207,11 +2207,6 @@ external int exportPngRowBytes(int width, int pixelBytes);
 @Native<Uint64 Function(Pointer<Readout>)>(symbol: 'gpu_engine_readout_bytes')
 external int readoutBytes(Pointer<Readout> readout);
 
-@Native<Bool Function(Pointer<Engine>, Pointer<Readout>)>(
-  symbol: 'gpu_engine_readout_map',
-)
-external bool readoutMap(Pointer<Engine> engine, Pointer<Readout> readout);
-
 @Native<
   Void Function(
     Pointer<Engine>,

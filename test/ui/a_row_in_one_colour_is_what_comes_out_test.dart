@@ -127,8 +127,10 @@ void main() {
   ];
 
   /// [picture] at the middle of each square, straight RGBA.
-  List<List<int>> squaresOf(GpuShown picture) => squaresIn(
-    picture.export.straight(picture, picture.width, picture.height).take(),
+  Future<List<List<int>>> squaresOf(GpuShown picture) async => squaresIn(
+    await picture.export
+        .straight(picture, picture.width, picture.height)
+        .take(),
     picture.width,
   );
 
@@ -250,7 +252,7 @@ void main() {
           layerFx: layerFx,
         );
         try {
-          return squaresOf(
+          return await squaresOf(
             (await renderer.celGroupFrame(
               ExportCelGroupTask(
                 cut: cut,

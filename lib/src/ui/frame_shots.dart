@@ -63,7 +63,7 @@ Future<ui.Image> pictureOfShot(Future<GpuShown> Function() shoot) async {
   for (;;) {
     final laid = await shoot();
     try {
-      return pictureOfLaid(laid);
+      return await pictureOfLaid(laid);
     } on GpuRefused {
       if (!await EngineRefusals.anotherStandsFor(laid.export.engine)) {
         rethrow;
@@ -114,10 +114,12 @@ GpuShown frameOfRows(
 
 /// [laid] — a frame an export made ([GpuExport.blank]) — read back once
 /// as a picture, by that export ([GpuShown.export]): what a panel or a
-/// preview is handed of a frame made on the engine.
-ui.Image pictureOfLaid(GpuShown laid) => pictureOf(
-  PremultipliedRows(laid.export.read(laid).take(), laid.width, laid.height),
-);
+/// preview is handed of a frame made on the engine, while the hand goes on
+/// ([GpuReadout]).
+Future<ui.Image> pictureOfLaid(GpuShown laid) async {
+  final rows = await laid.export.read(laid).take();
+  return pictureOf(PremultipliedRows(rows, laid.width, laid.height));
+}
 
 /// [frame]'s one picture of [nodes] ([FramePictures.pictureOf]) shown
 /// through [view] onto a frame of [output] pixels the export makes

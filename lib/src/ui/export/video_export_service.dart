@@ -21,6 +21,7 @@ import '../../services/media/media_byte_source.dart' show MediaFileBytes;
 import 'gif_black_white_quantizer.dart';
 import 'gif_octree_quantizer.dart';
 import 'png_sequence_export_service.dart' show ExportWriteSummary;
+import 'still_frame_bytes.dart' show straightOf;
 
 /// Whether the app writes a movie in [container] itself, with no encoder of
 /// the machine's — a GIF ([_GifFile]): no OS encoder and no ffmpeg is asked
@@ -577,7 +578,7 @@ class VideoExportService {
 class _FramePixels<T extends Object> {
   _FramePixels(this._read);
 
-  final T Function(GpuShown frame) _read;
+  final Future<T> Function(GpuShown frame) _read;
 
   GpuShown? _frame;
   T? _pixels;
@@ -585,14 +586,15 @@ class _FramePixels<T extends Object> {
   /// What [_read] reads of [frame] — and [frame] is known from here on, to
   /// know the next frame by. By its identity alone: it is its maker's, and
   /// nothing here reads it again or lets go of it.
-  T of(GpuShown frame) {
+  Future<T> of(GpuShown frame) async {
     final pixels = _pixels;
     if (pixels != null && identical(frame, _frame)) {
       return pixels;
     }
-    _frame = frame;
     VideoExportService.debugReadbacks += 1;
-    return _pixels = _read(frame);
+    final read = await _read(frame);
+    _frame = frame;
+    return _pixels = read;
   }
 }
 
@@ -698,7 +700,7 @@ class _OsEncoderFeed implements _FrameSink {
   /// encoder refused something and the run is over.
   @override
   Future<bool> take(GpuShown frame) async {
-    final pixels = _feed.pixels.of(frame);
+    final pixels = await _feed.pixels.of(frame);
     // Before the first frame, and so before any of its sound.
     if (written == 0 && !await _fillTheLead()) {
       return false;
@@ -843,8 +845,8 @@ class _GifFile implements _FrameSink {
   /// was laid with, and the pixels under the cut (over_ground.wgsl,
   /// clear.wgsl): three bytes and a bit a pixel.
   late final _FramePixels<_GifPixels> _pixels = _FramePixels(
-    (frame) => _GifPixels(
-      rgb: frame.export
+    (frame) async => _GifPixels(
+      rgb: await frame.export
           .overGround(
             frame,
             frame.width,
@@ -854,7 +856,7 @@ class _GifFile implements _FrameSink {
           )
           .take(),
       clear: _alpha
-          ? frame.export
+          ? await frame.export
                 .clear(frame, frame.width, frame.height, _gifClearUnder)
                 .take()
           : null,
@@ -886,7 +888,7 @@ class _GifFile implements _FrameSink {
 
   @override
   Future<bool> take(GpuShown frame) async {
-    final pixels = _pixels.of(frame);
+    final pixels = await _pixels.of(frame);
     if (!identical(pixels, _sent)) {
       _sent = pixels;
       final _GifPixels(:rgb, :clear) = pixels;
@@ -1203,15 +1205,13 @@ class _FfmpegPipe implements _FrameSink {
   /// STRAIGHT alpha, as `rgba` means to ffmpeg — and as the PNGs this pipe
   /// used to carry held it, so a pixel the picture leaves part clear goes
   /// in with the colour it went in with before.
-  final _FramePixels<Uint8List> _pixels = _FramePixels(
-    (frame) => frame.export.straight(frame, frame.width, frame.height).take(),
-  );
+  final _FramePixels<Uint8List> _pixels = _FramePixels(straightOf);
 
   @override
   Future<bool> take(GpuShown frame) async {
     // Read before the pipe is asked anything: the engine refusing a frame
     // is no broken pipe.
-    final rgba = _pixels.of(frame);
+    final rgba = await _pixels.of(frame);
     try {
       _process.stdin.add(rgba);
       await _process.stdin.flush();

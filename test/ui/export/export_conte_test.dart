@@ -459,7 +459,7 @@ void main() {
           final frame = await frameOfPicture(appGpuExportKernels.kept, image);
           image.dispose();
           try {
-            return ContePdfPicture.ofFrame(frame);
+            return await ContePdfPicture.ofFrame(frame);
           } finally {
             frame.free();
           }
