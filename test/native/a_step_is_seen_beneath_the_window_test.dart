@@ -1247,11 +1247,13 @@ void main() {
         await seenThrough(CanvasViewport(zoom: 2));
         await tester.pump();
         expect(together.seenBeneath, isFalse, reason: '⛔premise');
+        expect(together.mayLayAHole, isFalse);
         final shown = shownScreens[texturesIn(tester).single.textureId]!
             .read();
         expect(seen, isEmpty);
 
         await atRest(tester);
+        expect(together.mayLayAHole, isTrue);
         expect(seen.single.pixels, shown);
         expect(texturesLaid(tester), 0, reason: 'a hole over it');
         expect(together.seenBeneath, isTrue);

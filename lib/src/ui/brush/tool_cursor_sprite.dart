@@ -8,6 +8,7 @@ import '../../core/one_pass_at_a_time.dart';
 import '../../native/beneath_the_window.dart';
 import '../canvas/picture_up_view.dart' show PicturesUpTogether;
 import '../listenable_rebind.dart';
+import '../widgets/asked_as_the_scene_is_built.dart';
 import 'tool_cursor_look.dart';
 
 /// A tool cursor, drawn by the app and moved by the app — the same law on
@@ -364,22 +365,16 @@ class RenderToolCursorSprite extends RenderBox {
 /// leaves the look to beneath the window. ⚖️Asked as the frame is put
 /// together, after the canvas's picture below it has said whether this frame
 /// lays the hole it is seen through (`SeenThroughAHole`).
-final class _LookLayer extends OffsetLayer {
+final class _LookLayer extends OffsetLayer with AskedAsTheSceneIsBuilt {
   _LookLayer(this._of);
 
   final RenderToolCursorSprite _of;
 
+  /// Where a hole may be laid, and where the last frame was left without it:
+  /// over a canvas the app's frames show, it stands with all around it.
   @override
-  bool get alwaysNeedsAddToScene => _of._over != null;
-
-  /// A move of it says nothing more where every frame asks it anyway — and
-  /// the framework lets no such layer say it.
-  @override
-  void markNeedsAddToScene() {
-    if (!alwaysNeedsAddToScene) {
-      super.markNeedsAddToScene();
-    }
-  }
+  bool asksAnew() =>
+      engineLayer == null || (_of._over?.mayLayAHole ?? false);
 
   @override
   void addToScene(ui.SceneBuilder builder) {

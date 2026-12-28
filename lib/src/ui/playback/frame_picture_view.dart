@@ -3429,6 +3429,9 @@ class _RenderFrameScreen extends RenderBox
     // The layer it lays says so ([_laidOver]).
     _laidBeneath = null;
     _tellTheStrokes();
+    if (_overlays != null) {
+      _together?.mayLayAHole = shown is SeenThroughAHole;
+    }
     if (_seen.ownUp && shown != null) {
       _looksThroughTheWindow();
       _goesBeneathOnceItRests();

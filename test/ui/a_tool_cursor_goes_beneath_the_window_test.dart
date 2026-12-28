@@ -1,3 +1,5 @@
+import 'dart:ui' as ui show SceneBuilder;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
@@ -13,6 +15,7 @@ import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 
 import '../helpers/a_shown_surface.dart';
 import '../helpers/brush_canvas_fixture.dart';
+import '../helpers/layers_added_again.dart';
 import '../helpers/settle_async.dart';
 
 /// 🚨★★★WHERE THE CANVAS'S PICTURE IS SEEN BENEATH THE WINDOW, SO IS THE
@@ -29,6 +32,9 @@ void main() {
   var takes = true;
   var there = true;
 
+  // What the canvas's own layer, below the cursor's, does in each frame.
+  void Function()? asTheFrameIsPutTogether;
+
   late PicturesUpTogether canvas;
   late ValueNotifier<Offset?> aim;
 
@@ -36,6 +42,7 @@ void main() {
     laid.clear();
     stood.clear();
     (opened, freed, takes, there) = (0, 0, true, true);
+    asTheFrameIsPutTogether = null;
     canvas = PicturesUpTogether();
     aim = ValueNotifier(const Offset(40, 30));
     AppGpu.settings.value = const AppGpuSettings(beneathTheWindow: true);
@@ -67,6 +74,7 @@ void main() {
   });
 
   const sprite = ValueKey<String>('the sprite');
+  const below = ValueKey<String>('the canvas');
   const window = ValueKey<String>('the window');
 
   /// A sprite of [side] by [side], its point in its middle, over a canvas of
@@ -90,16 +98,21 @@ void main() {
               child: SizedBox(
                 width: 200,
                 height: 100,
-                child: ToolCursorSprite(
-                  key: sprite,
-                  position: aim,
-                  look: ToolCursorLook(
-                    key: (side, colour),
-                    painter: _Filled(colour),
-                    extent: Size.square(side),
-                    hotspot: Offset(side / 2, side / 2),
+                child: _TheCanvas(
+                  key: below,
+                  asTheFrameIsPutTogether: () =>
+                      asTheFrameIsPutTogether?.call(),
+                  child: ToolCursorSprite(
+                    key: sprite,
+                    position: aim,
+                    look: ToolCursorLook(
+                      key: (side, colour),
+                      painter: _Filled(colour),
+                      extent: Size.square(side),
+                      hotspot: Offset(side / 2, side / 2),
+                    ),
+                    over: goesBeneath ? canvas : null,
                   ),
-                  over: goesBeneath ? canvas : null,
                 ),
               ),
             ),
@@ -142,7 +155,9 @@ void main() {
   /// The canvas's picture comes to be seen beneath, and the look is made for
   /// there.
   Future<void> goesBeneath(WidgetTester tester) async {
-    canvas.seenBeneath = true;
+    canvas
+      ..mayLayAHole = true
+      ..seenBeneath = true;
     tester.renderObject(find.byKey(sprite)).markNeedsPaint();
     await tester.pump();
     expect(
@@ -284,11 +299,47 @@ void main() {
 
   /// The canvas's picture is the app's frames' again, the cursor with it.
   Future<void> rises(WidgetTester tester) async {
-    canvas.seenBeneath = false;
+    canvas
+      ..mayLayAHole = false
+      ..seenBeneath = false;
     tester.renderObject(find.byKey(sprite)).markNeedsPaint();
     await tester.pump();
     expect(await inTheFrame(tester), isTrue, reason: '⛔premise: it rose');
   }
+
+  testWidgets('🚨over a canvas the app\'s frames show, one that stands is '
+      'handed to the engine once, and all around it', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await tester.pump();
+    expect(layersAddedAgain(tester), isEmpty);
+
+    await goesBeneath(tester);
+    await rises(tester);
+    // Its image was taken: the frame after that is a whole one.
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    expect(layersAddedAgain(tester), isEmpty, reason: 'and risen again');
+  });
+
+  testWidgets('🚨in the very frame that lays the hole again, the cursor goes '
+      'beneath with it', (tester) async {
+    await atOneToOne(tester);
+    await shows(tester);
+    await goesBeneath(tester);
+    await rises(tester);
+    stood.clear();
+
+    // The canvas's box is painted; its layer says the rest as the frame is
+    // put together.
+    canvas.mayLayAHole = true;
+    asTheFrameIsPutTogether = () => canvas.seenBeneath = true;
+    tester.renderObject(find.byKey(below)).markNeedsPaint();
+    await tester.pump();
+    expect(canvas.seenBeneath, isTrue, reason: '⛔premise');
+    expect(stood, [(x: 46, y: 46)]);
+    expect(await inTheFrame(tester), isFalse);
+  });
 
   testWidgets('🚨one that lost its aim while the canvas was the app\'s frames\' '
       'is not there as the canvas is seen beneath again', (tester) async {
@@ -329,7 +380,9 @@ void main() {
       hinders();
       await atOneToOne(tester);
       await shows(tester);
-      canvas.seenBeneath = true;
+      canvas
+        ..mayLayAHole = true
+        ..seenBeneath = true;
       tester.renderObject(find.byKey(sprite)).markNeedsPaint();
       await tester.pump();
       expect(
@@ -352,7 +405,9 @@ void main() {
   ) async {
     await atOneToOne(tester);
     await shows(tester, side: 201);
-    canvas.seenBeneath = true;
+    canvas
+      ..mayLayAHole = true
+      ..seenBeneath = true;
     tester.renderObject(find.byKey(sprite)).markNeedsPaint();
     final painted = _Filled.painted;
     await tester.pumpAndSettle();
@@ -386,6 +441,46 @@ void main() {
     );
     expect(tester.widget<ToolCursorSprite>(outline).over, isNotNull);
   });
+}
+
+/// Lays a layer below its child's that is told as each frame is put together
+/// it is painted in.
+class _TheCanvas extends SingleChildRenderObjectWidget {
+  const _TheCanvas({
+    super.key,
+    required this.asTheFrameIsPutTogether,
+    super.child,
+  });
+
+  final void Function() asTheFrameIsPutTogether;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTheCanvas(asTheFrameIsPutTogether);
+}
+
+class _RenderTheCanvas extends RenderProxyBox {
+  _RenderTheCanvas(this._told);
+
+  final void Function() _told;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    context.addLayer(_TellsAsItIsAdded(_told));
+    super.paint(context, offset);
+  }
+}
+
+class _TellsAsItIsAdded extends ContainerLayer {
+  _TellsAsItIsAdded(this._told);
+
+  final void Function() _told;
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    _told();
+    super.addToScene(builder);
+  }
 }
 
 class _Filled extends CustomPainter {
