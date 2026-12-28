@@ -1617,18 +1617,12 @@ final GpuEngine _engine;
         asked.clear();
       }
     }
-    if (asked.length < tiles.length) {
-      _laidInPlace(
-        tiles,
-        asked,
-        into.asTypedList(tiles.length * gpuTileBytes),
-      );
-    }
+    _layInPlace(tiles, asked, into);
   }
 
   /// Those of [tiles] whose bytes are not here and whose slot is: one of
   /// another ledger's, or a shell's whose slot went, reads through its own
-  /// reader ([_laidInPlace]), and is stored nowhere for it.
+  /// reader ([_layInPlace]), and is stored nowhere for it.
   List<BitmapTile> _askedOfTheEngine(List<BitmapTile> tiles) => [
     for (final tile in tiles)
       if (!tile.hasItsBytesHere && _slotNow(tile) != null) tile,
@@ -1658,13 +1652,7 @@ final GpuEngine _engine;
         return read(cel, tiles, into);
       }
     }
-    if (asked.length < tiles.length) {
-      _laidInPlace(
-        tiles,
-        asked,
-        into.asTypedList(tiles.length * gpuTileBytes),
-      );
-    }
+    _layInPlace(tiles, asked, into);
   }
 
   /// [tiles]' bytes in [block] — [gpuTileBytes] each, in order — once the
@@ -1695,12 +1683,17 @@ final GpuEngine _engine;
   /// [tiles] each at its place in [block], the first places of which hold
   /// the bytes of [readBack] — those of [tiles] read from the engine, in
   /// their order — side by side: from the last tile back, so where a tile
-  /// goes is past every tile still to move.
-  void _laidInPlace(
+  /// goes is past every tile still to move. All of them read, each is in its
+  /// place already.
+  void _layInPlace(
     List<BitmapTile> tiles,
     List<BitmapTile> readBack,
-    Uint8List block,
+    Pointer<Uint8> into,
   ) {
+    if (readBack.length == tiles.length) {
+      return;
+    }
+    final block = into.asTypedList(tiles.length * gpuTileBytes);
     var next = readBack.length;
     for (var at = tiles.length - 1; at >= 0; at--) {
       final tile = tiles[at];
