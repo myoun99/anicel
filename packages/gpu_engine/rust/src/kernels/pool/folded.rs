@@ -497,7 +497,15 @@ impl Pool {
     /// (캔버스 베이스, 11-15) — this says only what a rest makes of one
     /// beside a room the pool is that near to filling.
     /// 🔢브러시/렌더링's, said on F-610; no rule of the user's.
+    ///
+    /// ⛔But one of a pool past its line goes here, taken or not
+    /// ([`Pool::stands_past_its_line`]): it is more than the pool was
+    /// given, had for the stores of a hand at work.
     pub(super) fn rooms_on_the_page_ahead(&mut self, engine: &Engine) -> bool {
+        if self.stands_past_its_line() {
+            self.let_the_page_ahead_go(engine);
+            return false;
+        }
         if self.room_page().is_none() || !self.half_a_page_from_its_next() {
             return false;
         }
