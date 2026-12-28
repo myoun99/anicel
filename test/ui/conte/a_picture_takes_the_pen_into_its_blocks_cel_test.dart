@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
 import '../../helpers/app_faces.dart';
 import '../../helpers/cel_photo_fixture.dart';
@@ -75,6 +76,7 @@ import 'package:anicel/src/ui/sheet/sheet_image_cache.dart'
     show SheetImageLookup;
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_photos.dart' show SheetPhotosPainter;
+import 'package:anicel/src/ui/sheet/unread_sheet_ink.dart';
 import 'package:anicel/src/ui/sheet_painting.dart' show sheetPictureQuality;
 import 'package:anicel/src/ui/timeline/axis_turn.dart'
     show offsetAlong, partAcross;
@@ -717,6 +719,40 @@ void main() {
         historyManager: history,
       );
       expect(toldOf(), {cel}, reason: 'a photo');
+    });
+
+    testWidgets('🚨the pictures made of the cel are told of the way its own '
+        'was put right, where it would not read', (tester) async {
+      await pump(
+        tester,
+        CameraPose(center: CanvasPoint(x: 320, y: 180)),
+        holding: (store, cel) {
+          final path = keepInAFile(store, {
+            cel: aCelOfManyColours(canvas, 0),
+          })[cel]!.filePath;
+          File(path).renameSync('$path.away');
+        },
+      );
+      final session = EditorSessionManager(initialProject: project());
+      addTearDown(session.dispose);
+      final cel = picture.window.key;
+
+      expect(
+        aSheetEditMayBegin(
+          tester.element(find.byType(ConteInkLayer)),
+          session: session,
+          ink: cels,
+          window: picture.window,
+        ),
+        isFalse,
+        reason: '⛔premise: it would not read',
+      );
+      await tester.pumpAndSettle();
+      expect(told.brushFrames, isEmpty, reason: '⛔premise: asked, not made');
+
+      await tester.tap(find.byKey(const ValueKey<String>('unread-cel-reset')));
+      await tester.pumpAndSettle();
+      expect({for (final change in told.brushFrames) change.frameKey}, {cel});
     });
   });
 
