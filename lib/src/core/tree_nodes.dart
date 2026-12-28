@@ -16,9 +16,21 @@ abstract interface class TreeNode<N extends TreeNode<N>> {
 /// The RECURSION is what was written out three times (twice for the
 /// signature and stack `layers`, once for the active-node lookup); the
 /// exhaustive leaf dispatch stays at each call site, where it belongs.
-Iterable<N> preorderNodes<N extends TreeNode<N>>(Iterable<N> roots) sync* {
-  for (final node in roots) {
-    yield node;
-    yield* preorderNodes(node.children);
+///
+/// 🚨MET AND WRITTEN DOWN, NOT HANDED OUT ONE BY ONE: a step of a stroke
+/// walks its cut's rows, on the thread that draws the line. ↩️It was a
+/// `sync*`, a generator within a generator at each node (till 2026-12-29).
+/// 🔬Compiled, main PC, 63 rows: 12 us lying flat and 17 in folders of
+/// folders, where a plain walk is 2 and 4.
+List<N> preorderNodes<N extends TreeNode<N>>(Iterable<N> roots) {
+  final met = <N>[];
+  _meet(roots, met);
+  return met;
+}
+
+void _meet<N extends TreeNode<N>>(Iterable<N> nodes, List<N> met) {
+  for (final node in nodes) {
+    met.add(node);
+    _meet(node.children, met);
   }
 }

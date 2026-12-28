@@ -539,7 +539,7 @@ final class StackedFrame {
     return ByList<Object?>([
       _painter.activeSurfacePainter?.overlayModel?.moveMark.moves,
       for (final shown in _painter._previews(reading)) shown.value,
-      for (final row in _FrameRows._liftedRowsIn(_painter.nodes))
+      for (final row in _painter._rowsLifted)
         reading._slotOf(row).floatTold?.value,
     ]);
   }
@@ -975,7 +975,7 @@ final class _FrameRows {
       tiles: _tilesOf(surfacePainter?.surface),
       previews: _previews(reading),
       lifted: {
-        for (final row in _liftedRowsIn(nodes))
+        for (final row in _rowsLifted)
           row.frameKey: (
             tileSize: row.lifted.surface.surface.tileSize,
             tiles: _tilesOf(row.lifted.surface.surface),
@@ -1014,10 +1014,8 @@ final class _FrameRows {
       surface?.tiles ?? const {};
 
   /// The rows a lift holds beside the live one, wherever the folders put
-  /// them.
-  static List<_PaintLiftedSurface> _liftedRowsIn(
-    List<CompositeNode<_PaintRow>> nodes,
-  ) => [
+  /// them: found once, for a step of a stroke asks and moves no row.
+  late final List<_PaintLiftedSurface> _rowsLifted = [
     for (final node in preorderNodes(nodes))
       if (node case CompositeLeaf(payload: final _PaintLiftedSurface row)) row,
   ];
