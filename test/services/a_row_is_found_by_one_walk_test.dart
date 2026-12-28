@@ -67,12 +67,18 @@ void main() {
       reads.count = 0;
 
       for (var i = 599; i >= 0; i -= 1) {
-        expect(cutIdOfLayer(project, LayerId('c$i-a')), CutId('c$i'));
+        expect(
+          cutIdOfLayer(project, LayerId('c$i-a'), standing: null),
+          CutId('c$i'),
+        );
         layerAnywhereOrNull(project, LayerId('c$i-a'));
       }
 
       expect(reads.count, 2 * 600);
-      expect(cutIdOfLayer(project, const LayerId('gone')), isNull);
+      expect(
+        cutIdOfLayer(project, const LayerId('gone'), standing: null),
+        isNull,
+      );
     });
 
     // A cut step late in a film: the rail asks of each row it shows.
@@ -94,7 +100,10 @@ void main() {
 
       // What was found there is kept, whoever asks for it next.
       layerAnywhereOrNull(project, const LayerId('c599-a'));
-      expect(cutIdOfLayer(project, const LayerId('c599-b')), last);
+      expect(
+        cutIdOfLayer(project, const LayerId('c599-b'), standing: null),
+        last,
+      );
       expect(reads.count, 2);
     });
 

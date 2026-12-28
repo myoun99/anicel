@@ -235,10 +235,12 @@ void main() {
         seLayers: [_layer('se')],
       );
 
-      expect(cutIdOfLayer(project, const LayerId('la')), const CutId('a'));
+      CutId? holding(String row) =>
+          cutIdOfLayer(project, LayerId(row), standing: null);
+      expect(holding('la'), const CutId('a'));
       // Track-owned SE rows have no owning cut.
-      expect(cutIdOfLayer(project, const LayerId('se')), isNull);
-      expect(cutIdOfLayer(project, const LayerId('missing')), isNull);
+      expect(holding('se'), isNull);
+      expect(holding('missing'), isNull);
     });
 
     test('cutWritingRow is the cut holding the row, stood in or not — the '

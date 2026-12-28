@@ -142,7 +142,7 @@ List<({CutId cutId, LayerId layerId})> _rowsAtOnePlace<P extends Object>(
   required P? Function(Cut cut) placeOf,
   required Layer? Function(Cut cut, P place) rowAt,
 }) {
-  final holding = cutIdOfLayer(project, layerId);
+  final holding = cutIdOfLayer(project, layerId, standing: null);
   final at = holding == null ? null : cutPositionOf(project, holding);
   final place = at == null ? null : placeOf(at.cut);
   if (at == null || place == null) {

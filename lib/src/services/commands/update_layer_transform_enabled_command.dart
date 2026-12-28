@@ -36,7 +36,7 @@ class UpdateLayerTransformEnabledCommand implements Command {
 
   List<LayerId> _targets() {
     final project = repository.requireProject();
-    final cutId = cutIdOfLayer(project, layerId);
+    final cutId = cutIdOfLayer(project, layerId, standing: null);
     if (cutId == null) {
       return [layerId];
     }

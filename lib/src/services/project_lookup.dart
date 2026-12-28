@@ -249,18 +249,21 @@ TimelineExposure requireMemoBlockAt(Layer layer, int blockStartIndex) {
 /// unknown ids). Layer ids are globally unique: a cut of any timeline
 /// ([Project.tracksOfEveryTimeline]).
 ///
-/// The cut stood in, where the asker has one ([standing]), is looked in
-/// first, for nearly every row asked about is one of its own: a project is
-/// made anew by every write, and the row of a cut far into a film was a
-/// look past every cut before it.
+/// The cut stood in ([standing] — null for an asker that stands in none) is
+/// looked in first, for nearly every row asked about is one of its own: a
+/// project is made anew by every write, and the row of a cut far into a
+/// film was a look past every cut before it.
 ///
 /// Found by the looks that find the layer ([_RowsAnywhere]). ↩️It walked
 /// the rows of every cut for itself at each ask, and the rail asks it of
 /// each of its rows at every cut stood in, a track's own past the whole
 /// film: 🔬on Surface, 1500 cuts, the frame the last were stood in by
 /// took 114–160 ms, and 25 with this (저장 2026-12-28).
-CutId? cutIdOfLayer(Project project, LayerId layerId, {CutId? standing}) =>
-    _rowAnywhere(project, layerId, standing: standing)?.cut?.id;
+CutId? cutIdOfLayer(
+  Project project,
+  LayerId layerId, {
+  required CutId? standing,
+}) => _rowAnywhere(project, layerId, standing: standing)?.cut?.id;
 
 /// The cut an edit of [layerId] is WRITTEN in: the cut that holds it, stood
 /// in or not — and [standing], the cut the edit is made from, for a row no

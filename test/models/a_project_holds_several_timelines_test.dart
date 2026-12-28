@@ -201,7 +201,7 @@ void main() {
         isNotNull,
       );
       expect(
-        cutIdOfLayer(project, const LayerId('a-row')),
+        cutIdOfLayer(project, const LayerId('a-row'), standing: null),
         const CutId('a-cut'),
       );
       expect(projectLayerIdValues(project), contains('a-row'));

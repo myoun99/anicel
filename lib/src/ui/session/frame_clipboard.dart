@@ -120,11 +120,14 @@ class FrameClipboard implements BringsMedia {
   /// active cut, a track-owned row having none of its own. A band over two
   /// cuts' conte reads and writes each cut's row in that cut
   /// (I-73-cross-cut-sweep). ↩️The active cut's was asked of every row.
-  Cut? _cutHolding(LayerId row) =>
-      switch (cutIdOfLayer(_project.repository.requireProject(), row)) {
-        final cut? => _project.cutById(cut),
-        null => _project.activeCutOrNull,
-      };
+  Cut? _cutHolding(LayerId row) => switch (cutIdOfLayer(
+    _project.repository.requireProject(),
+    row,
+    standing: _project.activeCutId,
+  )) {
+    final cut? => _project.cutById(cut),
+    null => _project.activeCutOrNull,
+  };
 
   /// What a band holds on its lane rows, and the keys a copy of it takes
   /// and puts back beside its cells (one-band-no-lane-tail-Q1).

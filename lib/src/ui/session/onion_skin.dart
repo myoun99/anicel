@@ -94,7 +94,11 @@ class OnionSkin {
   /// because the set is READ through the row ([_ghosting]).
   List<LayerId> _onionRowsOf(LayerId layerId) {
     final project = _project.repository.requireProject();
-    return switch (cutIdOfLayer(project, layerId)) {
+    return switch (cutIdOfLayer(
+      project,
+      layerId,
+      standing: _project.activeCutId,
+    )) {
       null => [layerId],
       final cutId => headMirrorRows(project, cutId: cutId, layerId: layerId),
     };

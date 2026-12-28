@@ -1,7 +1,7 @@
 import '../../core/first_unused.dart';
 import '../../models/layer_id.dart';
 import '../../services/editing/default_layer_helpers.dart';
-import '../../services/project_lookup.dart' show projectLayerIdValues;
+import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import 'session_roles.dart';
 
 /// WHERE A NEW ROW'S ID COMES FROM: the `default-layer-N` counter, and the
@@ -33,12 +33,17 @@ class LayerIdMint {
   /// BATCH, where ids minted a moment ago are not in the project yet.
   ///
   /// [usedIds] lets a caller minting MANY ids hand the scan in once; see
-  /// [ImportLanding.idMint], which is the only such caller.
+  /// [ImportLanding.idMint], which is the only such caller. Without it the
+  /// project is asked of the id at hand ([layerAnywhereOrNull]). ↩️It was
+  /// asked for every id it holds: 🔬half of what adding a row to a 1500-cut
+  /// film took, its 37,500 put in a set to learn that one was free (저장
+  /// 2026-12-28).
   LayerId mint({Set<String>? usedIds}) {
-    final used =
-        usedIds ?? projectLayerIdValues(_project.repository.requireProject());
+    bool taken(LayerId id) =>
+        usedIds?.contains(id.value) ??
+        layerAnywhereOrNull(_project.repository.requireProject(), id) != null;
     _sequence = firstUnusedIndex(
-      (index) => used.contains(defaultLayerIdForSequence(index).value),
+      (index) => taken(defaultLayerIdForSequence(index)),
       firstIndex: _sequence + 1,
     );
     return defaultLayerIdForSequence(_sequence);

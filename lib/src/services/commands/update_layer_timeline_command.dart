@@ -135,7 +135,7 @@ class UpdateLayerTimelineCommand implements Command {
   /// The other rows of [after]'s link group, each with the cut it stands
   /// in — none for a row linked to no other.
   List<({Layer layer, CutId cut})> _otherMembers(Project project) {
-    final cutId = cutIdOfLayer(project, after.id);
+    final cutId = cutIdOfLayer(project, after.id, standing: null);
     if (cutId == null) {
       return const []; // Track-owned SE rows are never linked.
     }

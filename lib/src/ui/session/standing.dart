@@ -950,7 +950,11 @@ class Standing {
   /// (near-miss-copies-in-the-timeline-and-conte ③, 2026-12-04).
   (TrackId, Cut)? _homeOf(LayerId layerId) {
     final model = _project.repository.requireProject();
-    final cutId = cutIdOfLayer(model, layerId);
+    final cutId = cutIdOfLayer(
+      model,
+      layerId,
+      standing: _timeline.editingSession.activeCutId,
+    );
     final home = cutId == null ? null : cutPositionOf(model, cutId);
     return home == null ? null : (home.track.id, home.cut);
   }
@@ -1701,7 +1705,11 @@ class Standing {
     final repository = _project.repository;
     final project = repository.requireProject();
     // A folder and a base stand in a cut; a row no cut holds folds nothing.
-    final cutId = cutIdOfLayer(project, row);
+    final cutId = cutIdOfLayer(
+      project,
+      row,
+      standing: _timeline.editingSession.activeCutId,
+    );
     if (cutId == null) {
       return;
     }

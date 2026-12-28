@@ -674,7 +674,11 @@ class _Rig {
 
   /// [id]'s self in the other cut, or null.
   LayerId? twinOf(LayerId id) {
-    final cut = cutIdOfLayer(s.repository.requireProject(), id)!;
+    final cut = cutIdOfLayer(
+      s.repository.requireProject(),
+      id,
+      standing: null,
+    )!;
     return s.repository.requireProject().linkRegistry.counterpartIn(
       cutId: cut,
       layerId: id,

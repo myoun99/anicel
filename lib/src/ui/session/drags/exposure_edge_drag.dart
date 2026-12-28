@@ -232,7 +232,8 @@ List<CutSyncCapture> cutSyncsOf(ProjectAccess project, Iterable<Layer> rows) {
   return [
     for (final row in rows)
       if (ridesCutLength(row))
-        if (cutIdOfLayer(model, row.id) case final cutId?)
+        if (cutIdOfLayer(model, row.id, standing: project.activeCutId)
+            case final cutId?)
           if (project.cutById(cutId) case final cut?)
             cutSyncSnapshotFor(project: project, cut: cut, row: row),
   ];
