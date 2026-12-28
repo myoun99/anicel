@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/label_words.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_process.dart';
@@ -125,6 +127,65 @@ void main() {
       reason: '⛔fixture: the rows past these are out of sight',
     );
     expect(await asksOver(52) - fewer, 12);
+  });
+
+  // 1500 pictures of one run took a redraw 20 ms every 0.2 s till the last of
+  // them was read, and every one read asked all the others (card
+  // a-run-being-read-asks-all-its-pictures-at-every-question).
+  testWidgets('🎯a run being read is asked how far it is by one of its '
+      'pictures, however many it has', (tester) async {
+    final read = ImportDialog.readSize;
+    addTearDown(() => ImportDialog.readSize = read);
+    final held = Completer<CanvasSize?>();
+    addTearDown(() => held.complete(null));
+
+    Future<int> asksOver(int pictures) async {
+      // All but the last are read.
+      var lastAsked = false;
+      ImportDialog.readSize = (path, hold) {
+        if (!path.endsWith('A$pictures.png')) {
+          return Future.value(const CanvasSize(width: 8, height: 8));
+        }
+        lastAsked = true;
+        return held.future;
+      };
+      await tester.pumpWidget(const SizedBox());
+      final folder = temp.createTempSync();
+      final first = (await tester.runAsync(() async {
+        final first = await writeSolidPng(folder, 'A1.png');
+        for (var at = 2; at <= pictures; at += 1) {
+          File(first).copySync('${folder.path}/A$at.png');
+        }
+        return first;
+      }))!;
+      final session = EditorSessionManager(
+        initialProject: createDefaultProject(),
+      );
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ImportDialog(session: session, initialPaths: [first]),
+          ),
+        ),
+      );
+      expect(await settleAsync(tester, () => lastAsked), isTrue);
+      // The redraw that shows what was read is past.
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        tester.widget<ImportFileTable>(table).rows.single.reading,
+        isTrue,
+        reason: '⛔fixture: the last of its sizes is not read',
+      );
+      final before = ImportDialog.debugSizesAskedFor;
+      tester.element(find.byType(ImportDialog)).markNeedsBuild();
+      await tester.pump();
+      return ImportDialog.debugSizesAskedFor - before;
+    }
+
+    final fewer = await asksOver(4);
+    expect(fewer, greaterThan(0));
+    expect(await asksOver(40), fewer);
   });
 
   testWidgets('a name is read by the letters the work reads a correction by '

@@ -46,6 +46,10 @@ void main() {
         expect(names.alone!.pictures.single.number, '1');
         expect(names.label, keyCorrected);
         expect(names.labelInARun, keyCorrected);
+        expect(names.among.keysOf(names.run!), [
+          'C:/cut/02_原画/A1s.png',
+          'C:/cut/02_原画/A2s.png',
+        ]);
         expect(names.rowOf(names.run!), 'As');
         expect(names.rowOf(names.alone!), 'As');
         expect(
@@ -60,6 +64,10 @@ void main() {
 
     final each = names('C:/cut/A1.png', beside: ['A1.png', 'A2.png']);
     expect(each.rowOf(each.run!), same(each.rowOf(each.run!)));
+    expect(
+      each.among.keysOf(each.run!),
+      same(each.among.keysOf(each.run!)),
+    );
   });
 
   test('a row called by letters every picture of its run has keeps them, and '

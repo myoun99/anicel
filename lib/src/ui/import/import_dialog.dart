@@ -218,6 +218,11 @@ class ImportDialog extends StatefulWidget {
   @visibleForTesting
   static int debugSettingsWorkedOut = 0;
 
+  /// How many times a picture was asked whether its size is read, for a test
+  /// of that.
+  @visibleForTesting
+  static int debugSizesAskedFor = 0;
+
   /// Files the app already holds, handed in by path (files or folders) — a
   /// media row placed, a drag from the pool.
   final List<String> initialPaths;
@@ -1318,17 +1323,16 @@ class _ImportDialogState extends State<ImportDialog> {
     if (named == null) {
       return null;
     }
-    final sizeKeys = {
-      for (final picture in named.pictures)
-        picture.file: normalizedMediaPath(_runPicturePath(path, picture)),
-    };
-    if (!sizeKeys.values.every(_pictureSizeRead)) {
+    final among = _namesOf(path).among;
+    // From the last: they are read in this order ([_probeRun]), so it is the
+    // one that says at once that a run is not measured yet.
+    if (!among.keysOf(named).reversed.every(_pictureSizeRead)) {
       return named;
     }
     return measured[key] = sameSizeRunOf(
       named,
       mediaFileName(path),
-      (file) => _pictureSizeOf(sizeKeys[file]!),
+      (file) => _pictureSizeOf(normalizedMediaPath(among.at[file]!)),
     );
   }
 
@@ -1434,8 +1438,10 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// Whether the size of the picture at pool key [key] is read — alone
   /// ([_runSizes]) or with its file's facts ([_facts]).
-  bool _pictureSizeRead(String key) =>
-      _facts.containsKey(key) || _runSizes.containsKey(key);
+  bool _pictureSizeRead(String key) {
+    ImportDialog.debugSizesAskedFor += 1;
+    return _facts.containsKey(key) || _runSizes.containsKey(key);
+  }
 
   /// The size read of the picture at pool key [key] ([_pictureSizeRead]).
   CanvasSize? _pictureSizeOf(String key) => _facts[key]?.size ?? _runSizes[key];
@@ -1651,11 +1657,10 @@ class _ImportDialogState extends State<ImportDialog> {
       }
       final run = _runOf(path);
       rows[path] = [];
-      for (final picture in run?.pictures ?? const <RunPicture>[]) {
-        bringer.putIfAbsent(
-          normalizedMediaPath(_runPicturePath(path, picture)),
-          () => path,
-        );
+      if (run != null) {
+        for (final picture in _namesOf(path).among.keysOf(run)) {
+          bringer.putIfAbsent(picture, () => path);
+        }
       }
     }
     return rows;
@@ -4774,13 +4779,13 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 보이는데 묶음시엔 전체 크기로 하도록」.
   int? _bytesOf(String path) {
     final kept = _runKeptOf(path);
+    final at = _namesOf(path).among.at;
     // Every one asked for, whatever the one before it answered.
     final each = [
       if (kept == null)
         _weightOf(path)?.bytes
       else
-        for (final picture in kept)
-          _weightOf(_runPicturePath(path, picture))?.bytes,
+        for (final picture in kept) _weightOf(at[picture.file]!)?.bytes,
     ];
     return each.contains(null) ? null : each.nonNulls.sum;
   }
