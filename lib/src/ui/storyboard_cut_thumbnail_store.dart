@@ -79,7 +79,20 @@ typedef _Panel = ({FrameId? drawing, int nth});
 
 /// What a panel's picture was made of ([StoryboardCutThumbnailStore._madeOf]),
 /// and the panel it was made for — null for a frame no panel opens at.
-typedef _PanelMade = ({Object of, _Panel? panel});
+@immutable
+final class _PanelMade {
+  const _PanelMade({required this.of, required this.panel});
+
+  final Object of;
+  final _Panel? panel;
+
+  /// The panel is told by what it is made of and the frame it is kept at.
+  @override
+  bool operator ==(Object other) => other is _PanelMade && other.of == of;
+
+  @override
+  int get hashCode => of.hashCode;
+}
 
 /// The resolver the storyboard's rows and the conte's page ask while they
 /// PAINT — only for what their window shows, saying how many device pixels
@@ -410,18 +423,25 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
         region?.size ?? _originalSize(),
       ),
     );
-    final made = (
-      of: _madeOf(pictured),
-      panel: _panelsOf(pictured)[frameIndex],
-    );
     // Asked for: to the young end of the eviction order.
-    _pictures
-      ..want(key, made, () => _rendered(pictured, key))
-      ..use(key);
-    final held = _pictures.heldAt(key);
-    return held is _PanelMade && held.panel == made.panel
-        ? _pictures.imageOf(key)
-        : _standInFor(key, made.panel);
+    _pictures.use(key);
+    final of = _madeOf(pictured);
+    final image = _pictures.imageOf(key);
+    final held = _pictures.heldAt(key) as _PanelMade?;
+    // ⚡Which panel it is is asked only of a picture to be made again: with a
+    // film of 350 cuts on screen every one of them asks at every paint.
+    if (held != null && held.of == of) {
+      return image;
+    }
+    final panel = _panelsOf(pictured)[frameIndex];
+    _pictures.want(
+      key,
+      _PanelMade(of: of, panel: panel),
+      () => _rendered(pictured, key),
+    );
+    return held != null && held.panel == panel
+        ? image
+        : _standInFor(key, panel);
   }
 
   /// What shows for [key], a picture of [panel], till it lands: the panel's

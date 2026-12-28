@@ -448,6 +448,41 @@ void main() {
       expect(store.thumbnailFor(dragged, 13, shownHeight: 72), same(narrow));
     });
 
+    testWidgets('at a frame it has a picture of, that one, however wide', (
+      tester,
+    ) async {
+      final before = divided([(0, 'a'), (10, 'b')]);
+      final moved = divided([(0, 'a'), (14, 'b')]);
+      final (:store, :hold) = await showing(tester, before, [10]);
+      ui.Image? wide(Cut cut, int frame) =>
+          store.thumbnailFor(cut, frame, shownHeight: 700);
+      await shownUntilIdle(tester, store, () => wide(moved, 14));
+      hold();
+
+      expect(
+        wide(before, 10),
+        same(store.thumbnailFor(before, 10, shownHeight: 72)),
+      );
+    });
+
+    testWidgets('in a cut an O.L arrives into, whose conte begins later', (
+      tester,
+    ) async {
+      final before = divided([(6, 'a'), (16, 'b')]);
+      final (:store, :hold) = await showing(tester, before, [6, 16]);
+      final was = store.thumbnailFor(before, 16, shownHeight: 72)!;
+      hold();
+
+      expect(
+        store.thumbnailFor(
+          divided([(6, 'a'), (19, 'b')]),
+          19,
+          shownHeight: 72,
+        ),
+        same(was),
+      );
+    });
+
     testWidgets('a panel new to the cut shows none, and a cell showing the '
         'canvas its camera sweeps none of the camera\'s view', (tester) async {
       final before = divided([(0, 'a'), (10, 'b')]);
