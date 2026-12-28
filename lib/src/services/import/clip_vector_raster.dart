@@ -3,7 +3,16 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuBlend, GpuComposite, GpuEngine, GpuMask, GpuRefused;
+    show
+        GpuBlend,
+        GpuComposite,
+        GpuEngine,
+        GpuLanded,
+        GpuMask,
+        GpuPool,
+        GpuRefused,
+        GpuTile,
+        GpuTileAsk;
 
 import '../../core/on_a_worker.dart';
 import '../../models/bitmap_surface.dart';
@@ -295,12 +304,9 @@ Future<Map<TileCoord, BitmapTile>> _throughTheLayer(
     return const {};
   }
   final coords = drawn.keys.toList();
-  final landed = layer._landed(
-    drawn,
-    [for (final at in coords) (column: at.x, row: at.y, under: null)],
-    plane,
-    kept: true,
-  );
+  final landed = layer._landedOnItsWay(drawn, [
+    for (final at in coords) (column: at.x, row: at.y, under: null),
+  ], plane);
   return {
     for (final (at, coord) in coords.indexed) coord: landed[at].tile!,
   };
@@ -364,55 +370,63 @@ final class ClipLayerLandsAgain implements LandsAgain {
   final ClipCelTarget _target;
   final ClipStoredMask? _mask;
 
-  /// [drawn] landed on [asks] through the layer's alpha and [plane]
-  /// ([GpuComposite.land]), waited for — this kept with each tile it makes
-  /// where [kept]; [drawn]'s tiles let go then ([EngineTileLedger.retire]),
-  /// as [_withStroke] lets go of what a stroke lay over.
+  /// [_landed] through [plane] with no wait for the engine's turn
+  /// ([GpuComposite.landOnItsWay]), this kept with each tile it makes: one
+  /// the engine tells it did not put is made again by it
+  /// ([EngineTileLedger.notPut]).
+  List<LandedTile> _landedOnItsWay(
+    Map<TileCoord, BitmapTile> drawn,
+    List<TileAsk> asks,
+    ClipMaskPlane? plane,
+  ) {
+    var landed = const <LandedTile>[];
+    void unput() => EngineTileLedger.instance.notPut([
+      for (final one in landed) ?one.tile,
+    ]);
+    return landed = _landed(
+      drawn,
+      asks,
+      by: (pool, cel, picture, asked, opacity) => appGpuComposite.landOnItsWay(
+        pool,
+        cel,
+        picture,
+        asked,
+        opacity: opacity,
+        mode: GpuBlend.normal,
+        mask: plane,
+        unput: unput,
+      ),
+      again: this,
+    );
+  }
+
+  /// [drawn] landed on [asks] by [by] at the layer's alpha — made again by
+  /// [again] where given; [drawn]'s tiles let go then
+  /// ([EngineTileLedger.retire]), as [_withStroke] lets go of what a stroke
+  /// lay over.
   ///
   /// ⚠️ONE ROAD, WHATEVER THE ALPHA AND THE MASK: a layer at its whole alpha
   /// with no mask lands as any other does — laid once more, at whole.
   List<LandedTile> _landed(
     Map<TileCoord, BitmapTile> drawn,
-    List<TileAsk> asks,
-    ClipMaskPlane? plane, {
-    required bool kept,
+    List<TileAsk> asks, {
+    required _LaysALayer by,
+    LandsAgain? again,
   }) {
     final ledger = EngineTileLedger.instance;
-    final composite = appGpuComposite;
-    final under = plane == null
-        ? null
-        : GpuMask(
-            composite,
-            plane.bytes,
-            x: plane.left,
-            y: plane.top,
-            width: plane.width,
-            height: plane.height,
-          );
-    try {
-      final landed = ledger.held((hold) {
-        final picture = hold.gridOf(BrushFrameKey.noCel, drawn);
-        return ledger.land(
-          asks,
-          // An import's raster: no hand's.
-          ofTheHand: false,
-          by: (pool, cel, asked) => composite.land(
-            pool,
-            cel,
-            picture,
-            asked,
-            opacity: (_target.alpha * 65535).round(),
-            mode: GpuBlend.normal,
-            mask: under,
-          ),
-          again: kept ? this : null,
-        );
-      });
-      drawn.values.forEach(ledger.retire);
-      return landed;
-    } finally {
-      under?.free();
-    }
+    final opacity = (_target.alpha * 65535).round();
+    final landed = ledger.held((hold) {
+      final picture = hold.gridOf(BrushFrameKey.noCel, drawn);
+      return ledger.land(
+        asks,
+        // An import's raster: no hand's.
+        ofTheHand: false,
+        by: (pool, cel, asked) => by(pool, cel, picture, asked, opacity),
+        again: again,
+      );
+    });
+    drawn.values.forEach(ledger.retire);
+    return landed;
   }
 
   @override
@@ -426,7 +440,35 @@ final class ClipLayerLandsAgain implements LandsAgain {
     final plane = mask == null
         ? null
         : clipMaskPlaneOver(mask, _reachOf(drawn.keys, _target));
-    return _landed(drawn, asks, plane, kept: false);
+    final composite = appGpuComposite;
+    final under = plane == null
+        ? null
+        : GpuMask(
+            composite,
+            plane.bytes,
+            x: plane.left,
+            y: plane.top,
+            width: plane.width,
+            height: plane.height,
+          );
+    try {
+      // Waited for: what is made again is read as this returns.
+      return _landed(
+        drawn,
+        asks,
+        by: (pool, cel, picture, asked, opacity) => composite.land(
+          pool,
+          cel,
+          picture,
+          asked,
+          opacity: opacity,
+          mode: GpuBlend.normal,
+          mask: under,
+        ),
+      );
+    } finally {
+      under?.free();
+    }
   }
 
   /// The layer's strokes and its mask, as the file stores them.
@@ -441,6 +483,18 @@ final class ClipLayerLandsAgain implements LandsAgain {
     }
   }
 }
+
+/// How the engine lays a layer's picture on the tiles asked: with its turn
+/// waited for ([GpuComposite.land]), or on its way
+/// ([GpuComposite.landOnItsWay]).
+typedef _LaysALayer =
+    List<GpuLanded> Function(
+      GpuPool pool,
+      int cel,
+      ({int x0, int y0, int columns, int rows, List<GpuTile?> tiles}) picture,
+      List<GpuTileAsk> asked,
+      int opacity,
+    );
 
 /// The canvas pixels [tiles] — of [target]'s grid — reach inside its wall:
 /// [left, top, right, bottom).

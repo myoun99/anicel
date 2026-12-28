@@ -3546,6 +3546,61 @@ external int tilesLand(
   Pointer<Int32> inks,
 );
 
+@Native<
+  IntPtr Function(
+    Pointer<Engine>,
+    Pointer<Composite>,
+    Pointer<Pool>,
+    Uint32,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Pointer<Int32>,
+    Pointer<Uint32>,
+    Size,
+    Uint32,
+    Uint32,
+    Pointer<Uint8>,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Pointer<Uint8>,
+    Pointer<Int32>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_tiles_land_unwaited')
+external int tilesLandUnwaited(
+  Pointer<Engine> engine,
+  Pointer<Composite> composite,
+  Pointer<Pool> pool,
+  int cel,
+  int x0,
+  int y0,
+  int columns,
+  int rows,
+  Pointer<Uint32> tiles,
+  Pointer<Int32> asks,
+  Pointer<Uint32> under,
+  int count,
+  int opacity,
+  int mode,
+  Pointer<Uint8> mask,
+  int maskX,
+  int maskY,
+  int maskWidth,
+  int maskHeight,
+  Pointer<Uint32> places,
+  Pointer<Uint8> changes,
+  Pointer<Int32> inks,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
 final class Blurs extends Opaque {}
 
 @Native<Pointer<Blurs> Function(Pointer<Engine>)>(

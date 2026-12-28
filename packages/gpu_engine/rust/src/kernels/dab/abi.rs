@@ -35,6 +35,7 @@ use crate::{fail, take_last_error};
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::abi::{MaskPlane, sampling};
 use crate::kernels::composite::{Composite, NO_TILE, Named, TileAt};
+use crate::kernels::mask::MaskBox;
 use crate::kernels::mesh::MeshGrid;
 use crate::kernels::pool::{Cel, Pool, Writing};
 use crate::kernels::shared::{Counted, ResampleMap};
@@ -1253,6 +1254,89 @@ pub unsafe extern "C" fn gpu_engine_tiles_land(
     })
 }
 
+/// [`gpu_engine_tiles_land`] with no wait for its caller: the places are
+/// booked here, and the picture laid in them on the engine's thread
+/// ([`Pool::lands_unwaited`], which says how `told` is called with
+/// `number`) — its tiles read as they lie now, whatever their slots are
+/// given to after. Its mask is made there too, of the bytes at `mask` — a
+/// byte a pixel of the box `mask_width` × `mask_height` from (`mask_x`,
+/// `mask_y`), as [`gpu_engine_mask_new`] takes them, copied here; null for
+/// none. Writes and returns as [`gpu_engine_stroke_land_unwaited`] does.
+///
+/// [`gpu_engine_mask_new`]: crate::kernels::composite::abi::gpu_engine_mask_new
+///
+/// 🚨WHY UNWAITED (card opening-a-clip-stalls-the-ui-at-its-two-ends,
+/// 저장 2026-12-29): a layer's landing asked the GPU nothing and still
+/// waited for the engine's thread to come to it — behind the strokes of
+/// every layer drawn beside it. 🔬The Surface Pro 11 busy with the tests, a
+/// .clip of 194 vector layers: 50 of the 170 samples its screen's thread
+/// was found waiting in the engine. And a mask made before it waited the
+/// same turn.
+///
+/// # Safety
+/// As [`gpu_engine_tiles_land`]'s, `composite` let go of after this; `mask`
+/// holds the box's bytes, or is null; `told` is one any thread may call.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn gpu_engine_tiles_land_unwaited(
+    engine: *const Engine,
+    composite: *const Composite,
+    pool: *mut Pool,
+    cel: u32,
+    x0: i32,
+    y0: i32,
+    columns: u32,
+    rows: u32,
+    tiles: *const u32,
+    asks: *const i32,
+    under: *const u32,
+    count: usize,
+    opacity: u32,
+    mode: u32,
+    mask: *const u8,
+    mask_x: i32,
+    mask_y: i32,
+    mask_width: u32,
+    mask_height: u32,
+    places: *mut u32,
+    changes: *mut u8,
+    inks: *mut i32,
+    told: Listener,
+    number: u64,
+) -> isize {
+    // SAFETY: see the function's contract.
+    let (engine, pool, words) = unsafe {
+        let words = std::slice::from_raw_parts(tiles, columns as usize * rows as usize);
+        (&*engine, &mut *pool, words)
+    };
+    let size = MaskBox { width: mask_width, height: mask_height };
+    let mask = (!mask.is_null()).then(|| {
+        // SAFETY: see the function's contract.
+        unsafe { std::slice::from_raw_parts(mask, mask_width as usize * mask_height as usize) }.to_vec()
+    });
+    // SAFETY: see the function's contract.
+    let asked = unsafe { asked_of(asks, under, count, pool) };
+    let set = Named::from_words(x0, y0, columns, rows, words).lying(&pool.lying());
+    let put = move |engine: &Engine, writing: &Writing| {
+        // SAFETY: let go of on this thread, after this (the function's
+        // contract).
+        let composite = unsafe { &*composite };
+        let plane = mask.map(|bytes| MaskPlane::of(engine, &bytes, (mask_x, mask_y), size));
+        let mask = plane.as_ref().map(MaskPlane::mask);
+        let laid = Laid { opacity, mode, mask: mask.as_ref() };
+        let over = Over { pages: &[], set };
+        let mut encoding = Encoding::new(engine);
+        let made = landing::made_on(&mut encoding, engine, composite, writing.pages(), over, &asked, &laid)?;
+        let put = writing.put_from_on(&mut encoding, engine, &made.out, 0..asked.len());
+        encoding.submit();
+        put
+    };
+    // SAFETY: what `put` holds is let go of on the engine's thread, after
+    // it; `told` is one any thread may call (the function's contract).
+    let given = unsafe { pool.lands_unwaited(engine, (Cel(cel), count), (told, number), put) };
+    // SAFETY: see the function's contract.
+    unsafe { reported_on_their_way(given, places, changes, inks) }
+}
 
 /// The tiles a landing is asked: `asks` their column and row, `under` the
 /// cel's tile at each as a tile set names one — read to where it lies on

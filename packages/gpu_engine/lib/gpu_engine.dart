@@ -5117,7 +5117,8 @@ class GpuComposite implements _OfAnEngine {
   /// [mode], under [mask] if any, each result in a fresh slot of [cel] of
   /// [pool], inked: a picture the engine drew landed as a cel's own, with
   /// no wait for the GPU — what nothing compares ([GpuStroke.land]
-  /// unasked). As many of [asks], the first, as [pool] has room for.
+  /// unasked) —, the engine's turn waited for ([landOnItsWay] waits for
+  /// none). As many of [asks], the first, as [pool] has room for.
   List<GpuLanded> land(
     GpuPool pool,
     int cel,
@@ -5148,6 +5149,56 @@ class GpuComposite implements _OfAnEngine {
       changes,
       inks,
     ),
+  );
+
+  /// [land] with no wait for the engine's turn, as [GpuStroke.landOnItsWay]
+  /// is to a stroke's: the slots are given here, and [picture] laid in them
+  /// on the engine's thread, read as it lies now — its tiles may be let go
+  /// at once (rust/src/kernels/dab/abi.rs,
+  /// `gpu_engine_tiles_land_unwaited`, has why) — under [mask]'s bytes, a
+  /// byte a pixel row after row as a [GpuMask] is made of, which would wait
+  /// for that turn itself. [unput] is called where it was not put.
+  List<GpuLanded> landOnItsWay(
+    GpuPool pool,
+    int cel,
+    ({int x0, int y0, int columns, int rows, List<GpuTile?> tiles}) picture,
+    List<GpuTileAsk> asks, {
+    int opacity = 65535,
+    required int mode,
+    ({Uint8List bytes, int left, int top, int width, int height})? mask,
+    required void Function() unput,
+  }) => _landed(
+    asks,
+    (arena, coordinates, under, places, changes, inks) =>
+        _putsOnTheirWay.handing(
+          unput,
+          (number) => rust.tilesLandUnwaited(
+            _engine._engine,
+            _composite,
+            _engine._its(pool)._pool,
+            cel,
+            picture.x0,
+            picture.y0,
+            picture.columns,
+            picture.rows,
+            _tileWords(arena, picture.columns, picture.rows, picture.tiles),
+            coordinates,
+            under,
+            asks.length,
+            opacity,
+            mode,
+            mask == null ? nullptr : _bytes(arena, mask.bytes),
+            mask?.left ?? 0,
+            mask?.top ?? 0,
+            mask?.width ?? 0,
+            mask?.height ?? 0,
+            places,
+            changes,
+            inks,
+            _putsOnTheirWay.told,
+            number,
+          ),
+        ),
   );
 
   /// Frees the executor; before its engine is closed.

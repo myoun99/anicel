@@ -106,6 +106,14 @@ impl MaskPlane {
         engine.hands_counted(MaskPlane { plane, at, size }, Counted::among(&MASK_BYTES, size.bytes()))
     }
 
+    /// `bytes` — a byte a pixel, row after row, the app's `Uint8List` as it
+    /// is — over `size` whose top-left pixel is `at`, laid on `engine`'s
+    /// thread.
+    pub(crate) fn of(engine: &Engine, bytes: &[u8], at: (i32, i32), size: MaskBox) -> Self {
+        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
+        Self { plane: words_buffer(engine, "mask", &size.words_of(bytes), usage), at, size }
+    }
+
     pub(crate) fn mask(&self) -> Mask<'_> {
         Mask { plane: &self.plane, at: self.at, size: self.size }
     }
@@ -650,9 +658,8 @@ pub unsafe extern "C" fn gpu_engine_mask_new(
     let (engine, bytes) =
         unsafe { (&*engine, std::slice::from_raw_parts(bytes, width as usize * height as usize)) };
     engine.on_thread(|| {
-        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
-        let plane = words_buffer(engine, "mask", &size.words_of(bytes), usage);
-        MaskPlane::kept(engine, plane, (x, y), size)
+        let MaskPlane { plane, at, size } = MaskPlane::of(engine, bytes, (x, y), size);
+        MaskPlane::kept(engine, plane, at, size)
     })
 }
 
