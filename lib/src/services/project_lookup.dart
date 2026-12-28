@@ -249,13 +249,18 @@ TimelineExposure requireMemoBlockAt(Layer layer, int blockStartIndex) {
 /// unknown ids). Layer ids are globally unique: a cut of any timeline
 /// ([Project.tracksOfEveryTimeline]).
 ///
+/// The cut stood in, where the asker has one ([standing]), is looked in
+/// first, for nearly every row asked about is one of its own: a project is
+/// made anew by every write, and the row of a cut far into a film was a
+/// look past every cut before it.
+///
 /// Found by the looks that find the layer ([_RowsAnywhere]). ↩️It walked
 /// the rows of every cut for itself at each ask, and the rail asks it of
 /// each of its rows at every cut stood in, a track's own past the whole
 /// film: 🔬on Surface, 1500 cuts, the frame the last were stood in by
 /// took 114–160 ms, and 25 with this (저장 2026-12-28).
-CutId? cutIdOfLayer(Project project, LayerId layerId) =>
-    _rowAnywhere(project, layerId)?.cut?.id;
+CutId? cutIdOfLayer(Project project, LayerId layerId, {CutId? standing}) =>
+    _rowAnywhere(project, layerId, standing: standing)?.cut?.id;
 
 /// The cut an edit of [layerId] is WRITTEN in: the cut that holds it, stood
 /// in or not — and [standing], the cut the edit is made from, for a row no
@@ -270,22 +275,11 @@ CutId? cutIdOfLayer(Project project, LayerId layerId) =>
 /// cut (I-73) found their cut this way already, each writing the find out:
 /// two controllers, the head walk, six of the session's verbs and the
 /// camera row's lanes. They ask here, with the lane verbs.
-///
-/// The cut stood in is looked in first, for nearly every row asked about
-/// is one of its own: a project is made anew by every write, and the row
-/// of a cut far into a film was a look past every cut before it.
 CutId? cutWritingRow(
   Project project,
   LayerId layerId, {
   required CutId? standing,
-}) {
-  final stoodIn = standing == null
-      ? null
-      : cutPositionOf(project, standing)?.cut;
-  return stoodIn?.layers.byId(layerId) != null
-      ? standing
-      : cutIdOfLayer(project, layerId) ?? standing;
-}
+}) => cutIdOfLayer(project, layerId, standing: standing) ?? standing;
 
 /// The stack [layerId]'s row stands in — the layers of the cut writing it
 /// ([cutWritingRow]), wherever that is: the storyboard's rail presses the
@@ -302,9 +296,14 @@ List<Layer>? stackWritingRow(
 
 /// [attachRowWearsBaseComposite] asked of the cut holding [layer], wherever
 /// it is — what a lane verb names a row by id from. A track's own row, which
-/// no cut holds, wears nothing of a base's.
-bool rowWearsBaseComposite(Project project, Layer layer) {
-  final cutId = cutIdOfLayer(project, layer.id);
+/// no cut holds, wears nothing of a base's. [standing] as [cutIdOfLayer]
+/// takes it.
+bool rowWearsBaseComposite(
+  Project project,
+  Layer layer, {
+  required CutId? standing,
+}) {
+  final cutId = cutIdOfLayer(project, layer.id, standing: standing);
   final cut = cutId == null ? null : cutPositionOf(project, cutId)?.cut;
   return cut != null && attachRowWearsBaseComposite(layer, cut.layers);
 }
@@ -398,8 +397,15 @@ typedef _RowAnywhere = ({Layer row, Cut? cut});
 /// The row of [layerId] anywhere in [project], and where it stands
 /// ([layerAnywhereOrNull], [cutIdOfLayer]) — null for an id nobody
 /// answers to.
-_RowAnywhere? _rowAnywhere(Project project, LayerId layerId) =>
-    (_rowsAnywhere[project] ??= _RowsAnywhere()).byId(project, layerId);
+_RowAnywhere? _rowAnywhere(
+  Project project,
+  LayerId layerId, {
+  CutId? standing,
+}) => (_rowsAnywhere[project] ??= _RowsAnywhere()).byId(
+  project,
+  layerId,
+  standing: standing,
+);
 
 /// What [_rowAnywhere] found of each project instance — held weakly: it
 /// goes when the project does.
@@ -430,12 +436,18 @@ final class _RowsAnywhere {
   int _passed = 0;
   Map<LayerId, _RowAnywhere>? _all;
 
-  _RowAnywhere? byId(Project project, LayerId layerId) {
+  _RowAnywhere? byId(Project project, LayerId layerId, {CutId? standing}) {
     if (_all case final all?) {
       return all[layerId];
     }
     if (_looked.containsKey(layerId)) {
       return _looked[layerId];
+    }
+    final stoodIn = standing == null
+        ? null
+        : cutPositionOf(project, standing)?.cut;
+    if (stoodIn?.layers.byId(layerId) case final row?) {
+      return _looked[layerId] = (row: row, cut: stoodIn);
     }
     if (_passed >= _stacksIn(project)) {
       return (_all = _putById(project))[layerId];

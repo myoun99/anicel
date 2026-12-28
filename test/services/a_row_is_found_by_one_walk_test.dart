@@ -1,12 +1,17 @@
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/conte_key.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/project_timeline.dart';
+import 'package:anicel/src/models/timeline_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/commands/link_mirror.dart';
 import 'package:anicel/src/services/project_lookup.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -86,6 +91,40 @@ void main() {
       }
 
       expect(reads.count, 2);
+
+      // What was found there is kept, whoever asks for it next.
+      layerAnywhereOrNull(project, const LayerId('c599-a'));
+      expect(cutIdOfLayer(project, const LayerId('c599-b')), last);
+      expect(reads.count, 2);
+    });
+
+    test('🚨whether a row wears its base\'s fx is read off the cut stood '
+        'in', () {
+      final reads = _Reads();
+      Layer riding(String cut) => Layer(
+        id: LayerId('$cut-a+1'),
+        name: 'a+1',
+        attachedToLayerId: LayerId('$cut-a'),
+        frames: const [],
+      );
+      final project = _project([
+        for (var i = 0; i < 600; i += 1)
+          _CountedCut.of('c$i', [_row('c$i-a'), riding('c$i')], reads),
+      ]);
+      const last = CutId('c599');
+      cutPositionOf(project, last);
+      reads.count = 0;
+
+      expect(
+        rowWearsBaseComposite(project, riding('c599'), standing: last),
+        isTrue,
+      );
+      expect(
+        rowWearsBaseComposite(project, _row('c599-a'), standing: last),
+        isFalse,
+      );
+
+      expect(reads.count, 2 * 2, reason: 'found, and then read');
     });
 
     test('🚨a row standing in the first cuts is looked for there, and no '
@@ -194,6 +233,126 @@ void main() {
 
       expect(layerAnywhereOrNull(again, const LayerId('row')), isNull);
       expect(layerAnywhereOrNull(again, const LayerId('other')), isNotNull);
+    });
+  });
+
+  // The rail asks it of each fx group it shows, at every cut stood in.
+  group('the rows of a track one head is worn by', () {
+    Layer conte(String cut) => Layer(
+      id: LayerId('$cut-conte'),
+      name: 'Conte',
+      kind: LayerKind.storyboard,
+      frames: const [],
+    );
+    Layer riding(String cut) => Layer(
+      id: LayerId('$cut-x'),
+      name: 'X',
+      kind: LayerKind.storyboard,
+      attachedToLayerId: LayerId('$cut-conte'),
+      conteKey: const ConteKey('x'),
+      frames: const [],
+    );
+    Project film(_Reads reads) => _project([
+      for (var i = 0; i < 600; i += 1)
+        _CountedCut.of('c$i', [
+          _row('c$i-a'),
+          conte('c$i'),
+          riding('c$i'),
+        ], reads),
+    ]);
+    const last = CutId('c599');
+
+    test('🚨a row\'s place is asked of the cut holding it, and of no '
+        'other', () {
+      final reads = _Reads();
+      final project = film(reads);
+      const row = LayerId('c599-a');
+      cutIdOfLayer(project, row, standing: last);
+      reads.count = 0;
+
+      expect(conteHeadTargets(project, row), isEmpty);
+      expect(cameraHeadTargets(project, row), isEmpty);
+
+      expect(reads.count, 2);
+    });
+
+    test('🚨the rows of a conte are read off each cut once', () {
+      final reads = _Reads();
+      final project = film(reads);
+      const base = LayerId('c599-conte');
+      const x = LayerId('c599-x');
+      cutIdOfLayer(project, base, standing: last);
+      cutIdOfLayer(project, x, standing: last);
+      reads.count = 0;
+
+      expect(
+        conteHeadTargets(project, base).take(2),
+        [
+          (cutId: last, layerId: base),
+          (cutId: const CutId('c0'), layerId: const LayerId('c0-conte')),
+        ],
+      );
+      expect(reads.count, 600, reason: '⛔CONTROL: every cut has one');
+
+      final heads = conteHeadTargets(project, x);
+      expect(heads, hasLength(600));
+      expect(heads.last.layerId, const LayerId('c598-x'));
+      expect(reads.count, 600);
+    });
+
+    test('a row riding a conte and naming no row of it is worn by none, and '
+        'is no conte', () {
+      Layer keyless(String cut) => Layer(
+        id: LayerId('$cut-new'),
+        name: 'new',
+        kind: LayerKind.storyboard,
+        attachedToLayerId: LayerId('$cut-conte'),
+        frames: const [],
+      );
+      final reads = _Reads();
+      final project = _project([
+        for (final cut in ['a', 'b'])
+          _CountedCut.of(cut, [keyless(cut), conte(cut)], reads),
+      ]);
+
+      expect(conteHeadTargets(project, const LayerId('a-new')), isEmpty);
+      expect(
+        conteHeadTargets(project, const LayerId('a-conte')).last.layerId,
+        const LayerId('b-conte'),
+      );
+    });
+
+    test('a row of a timeline not open wears its own track\'s', () {
+      final reads = _Reads();
+      final closed = film(reads);
+      final project = closed.copyWith(
+        timelines: [
+          closed.timelines.single,
+          ProjectTimeline(
+            id: const TimelineId('open'),
+            number: 2,
+            tracks: [
+              Track(
+                id: const TrackId('u'),
+                name: 'u',
+                cuts: [
+                  _CountedCut.of('d', [conte('d')], reads),
+                ],
+              ),
+            ],
+          ),
+        ],
+        currentTimelineId: const TimelineId('open'),
+      );
+
+      expect(
+        conteHeadTargets(project, const LayerId('c3-conte')),
+        hasLength(600),
+      );
+      expect(
+        conteHeadTargets(project, const LayerId('d-conte')),
+        [(cutId: const CutId('d'), layerId: const LayerId('d-conte'))],
+      );
     });
   });
 
@@ -368,13 +527,16 @@ final class _Reads {
 
 /// A cut that counts each read of its layers.
 class _CountedCut extends Cut {
-  _CountedCut(String id, List<String> rows, this._reads)
+  _CountedCut(String id, List<String> rows, _Reads reads)
+    : this.of(id, [for (final row in rows) _row(row)], reads);
+
+  _CountedCut.of(String id, List<Layer> layers, this._reads)
     : super(
         id: CutId(id),
         name: id,
         duration: 12,
         canvasSize: const CanvasSize(width: 8, height: 8),
-        layers: [for (final row in rows) _row(row)],
+        layers: layers,
       );
 
   final _Reads _reads;

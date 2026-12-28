@@ -271,6 +271,7 @@ class LaneVerbs {
     final cutId = cutIdOfLayer(
       _project.repository.requireProject(),
       layer.id,
+      standing: _project.activeCutId,
     );
     return cutId == null
         ? namedEffectKey(
@@ -624,8 +625,11 @@ class LaneVerbs {
   /// Whether [layer]'s fx are its base's — no lane of its own for a verb to
   /// work ([rowWearsBaseComposite]). ↩️The verbs asked 「an attach row」,
   /// which a row riding the conte is without wearing its base's (I-99).
-  bool _wearsBaseFx(Layer layer) =>
-      rowWearsBaseComposite(_project.repository.requireProject(), layer);
+  bool _wearsBaseFx(Layer layer) => rowWearsBaseComposite(
+    _project.repository.requireProject(),
+    layer,
+    standing: _project.activeCutId,
+  );
 
   /// The playhead as [layerId]'s own lanes key it — the frame half of
   /// [laneVerbLayerFor]. A track-SE row is on the global axis, so the

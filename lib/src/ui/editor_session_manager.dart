@@ -1923,8 +1923,7 @@ class EditorSessionManager extends ChangeNotifier
   /// The active cut's global start frame on its track (cumulative cut
   /// durations — the storyboard layout's number for this cut).
   @override
-  int get activeCutGlobalStartFrame =>
-      cutGlobalStartFrameIn(activeTrack, editingSession.activeCutId) ?? 0;
+  int get activeCutGlobalStartFrame => _activeCutPlace?.startFrame ?? 0;
 
   /// The track frame the active cut's OWN frame 0 shows — 🚨THE LENS
   /// between the cut's frames (its rows' keys, the timeline's columns) and
@@ -2523,12 +2522,14 @@ class EditorSessionManager extends ChangeNotifier
   );
 
   @override
-  Cut? get activeCutOrNull {
+  Cut? get activeCutOrNull => _activeCutPlace?.cut;
+
+  CutPosition? get _activeCutPlace {
     final project = repository.requireProject();
     final cutId = editingSession.activeCutId;
     return cutId == null
         ? null
-        : cutPositionOnCurrentTimeline(project, cutId)?.cut;
+        : cutPositionOnCurrentTimeline(project, cutId);
   }
 
   /// [canvas] out as far as the project's pasteboard reaches (I-109): the

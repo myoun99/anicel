@@ -1,4 +1,4 @@
-import '../../models/attached_layer_resolve.dart' show attachedGroupMembers;
+import '../../models/conte_group.dart' show conteGroupOf;
 import '../../models/conte_key.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
@@ -8,7 +8,6 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_link_registry.dart' show LayerLinkRegistry;
 import '../../models/project.dart';
-import '../../models/track_conte_laying.dart' show conteBaseOf;
 import '../../models/transform_track.dart';
 import '../project_lookup.dart';
 
@@ -107,35 +106,22 @@ List<({CutId cutId, LayerId layerId})> conteHeadTargets(
 /// Where [layerId] stands in [cut]'s conte: the conte itself (no key), or
 /// the row of the structure its key names — null when it is neither.
 ({ConteKey? key})? _contePlaceOf(Cut cut, LayerId layerId) {
-  final base = conteBaseOf(cut);
-  if (base == null) {
-    return null;
-  }
-  if (base.id == layerId) {
-    return (key: null);
-  }
-  for (final member in attachedGroupMembers(base.id, cut.layers)) {
-    if (member.id == layerId) {
-      return switch (member.conteKey) {
-        final key? => (key: key),
-        null => null,
-      };
+  for (final (:seat, :row) in conteGroupOf(cut)) {
+    if (row.id == layerId) {
+      final key = seat == 0 ? null : row.conteKey;
+      return seat == 0 || key != null ? (key: key) : null;
     }
   }
   return null;
 }
 
 /// [cut]'s row at [place] of its conte ([_contePlaceOf]) — null where it
-/// holds none.
+/// holds none, and the lowest of them where a step has put two there.
 Layer? _conteRowAt(Cut cut, ({ConteKey? key}) place) {
-  final base = conteBaseOf(cut);
   final key = place.key;
-  if (base == null || key == null) {
-    return base;
-  }
-  for (final member in attachedGroupMembers(base.id, cut.layers)) {
-    if (member.conteKey == key && member.id != base.id) {
-      return member;
+  for (final (:seat, :row) in conteGroupOf(cut).reversed) {
+    if (key == null ? seat == 0 : seat != 0 && row.conteKey == key) {
+      return row;
     }
   }
   return null;
@@ -145,28 +131,30 @@ Layer? _conteRowAt(Cut cut, ({ConteKey? key}) place) {
 /// first — at the place [placeOf] finds it at in its cut: the rows ONE head
 /// is worn by across a track ([conteHeadTargets], [cameraHeadTargets]).
 /// Empty where no cut holds it at such a place.
+///
+/// The place is asked of the cut holding the row alone. ↩️It was asked of
+/// every cut before it: 🔬a third of what a 1500-cut film's last cuts
+/// still took to stand in, the rail asking it of each fx group it shows
+/// (`takeFxToBake`; 저장 2026-12-28).
 List<({CutId cutId, LayerId layerId})> _rowsAtOnePlace<P extends Object>(
   Project project,
   LayerId layerId, {
   required P? Function(Cut cut) placeOf,
   required Layer? Function(Cut cut, P place) rowAt,
 }) {
-  for (final track in project.tracks) {
-    for (final cut in track.cuts) {
-      final place = placeOf(cut);
-      if (place == null) {
-        continue;
-      }
-      return [
-        (cutId: cut.id, layerId: layerId),
-        for (final other in track.cuts)
-          if (other.id != cut.id)
-            if (rowAt(other, place) case final row?)
-              (cutId: other.id, layerId: row.id),
-      ];
-    }
+  final holding = cutIdOfLayer(project, layerId);
+  final at = holding == null ? null : cutPositionOf(project, holding);
+  final place = at == null ? null : placeOf(at.cut);
+  if (at == null || place == null) {
+    return const [];
   }
-  return const [];
+  return [
+    (cutId: at.cutId, layerId: layerId),
+    for (final other in at.track.cuts)
+      if (other.id != at.cutId)
+        if (rowAt(other, place) case final row?)
+          (cutId: other.id, layerId: row.id),
+  ];
 }
 
 /// 🚨A TRACK'S CAMERAS WEAR ONE HEAD TOO — ITS NAME, ITS FX SWITCH, ITS EYE
