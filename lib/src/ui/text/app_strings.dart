@@ -1320,6 +1320,26 @@ enum AppStrings {
   String get instructionEditorColor => _s('instructionEditorColor');
   String get instructionEditorMark => _s('instructionEditorMark');
   String get systemStatusHelp => _s('systemStatusHelp');
+
+  /// What the previous run was in the middle of when it ended.
+  String systemLastRunStopped(String what) =>
+      _s('systemLastRunStopped').replaceAll('{what}', what);
+
+  /// A row of the runtime path report — its name, what it runs on now and
+  /// what it is for — by the keys the report gives it: the contract
+  /// [layerProcessName] keeps, the English being the report's.
+  String runtimePathName(String key, String fallback) =>
+      _values['runtimePath.$key'] ?? fallback;
+
+  String runtimePathActive(String key, String active, String fallback) =>
+      _values['runtimePathActive.$key.$active'] ?? fallback;
+
+  String runtimePathDetail(String key, String fallback) =>
+      _values['runtimePathDetail.$key'] ?? fallback;
+
+  /// A word Flutter's own windows and menus show (`frameworkWordsIn`), in
+  /// every language but English, whose words are Flutter's.
+  String frameworkWord(String key) => _values['framework.$key']!;
   String get gpuPreferenceLabel => _s('gpuPreferenceLabel');
   String get gpuInUseLabel => _s('gpuInUseLabel');
   String get gpuPreferenceHelp => _s('gpuPreferenceHelp');
@@ -4019,6 +4039,7 @@ enum AppStrings {
     'fxPluginShareUncut': 'Never cut',
     'systemStatusHelp':
         'Which implementation each subsystem is running right now. Fallback paths keep the app working but usually run slower — the names are searchable if you want the details.',
+    'systemLastRunStopped': 'Last run stopped during: {what}',
     'cutCommands': 'Cut commands',
     'cutEndLine': 'Cut length',
     'cutOwnSetting': 'Cut settings',
@@ -6011,6 +6032,47 @@ enum AppStrings {
     'fxPluginShareUncut': '打ち切らない',
     'systemStatusHelp':
         '各サブシステムが今どの実装で動いているかです。フォールバック経路でもアプリは動きますが、たいていは遅くなります — 詳しく知りたいときは名前で検索できます。',
+    'systemLastRunStopped': '前回の実行はこの途中で止まりました: {what}',
+    'framework.viewLicenses': 'ライセンスを表示',
+    'framework.licenses': 'ライセンス',
+    'framework.licenseCount': 'ライセンス: {n} 件',
+    'framework.back': '戻る',
+    'framework.cut': '切り取り',
+    'framework.copy': 'コピー',
+    'framework.paste': '貼り付け',
+    'framework.selectAll': 'すべてを選択',
+    'framework.lookUp': '調べる',
+    'framework.searchWeb': 'ウェブを検索',
+    'framework.share': '共有',
+    'framework.scanText': 'テキストをスキャン',
+    'runtimePath.audioImport': '音声読み込みのデコーダー',
+    'runtimePath.videoExport': '動画書き出しのエンコーダー',
+    'runtimePath.pdf': 'PDFの描画',
+    'runtimePath.tileUpload': 'タイル画像のアップロード',
+    'runtimePath.penTablet': 'ペンタブレットのドライバー',
+    'runtimePathActive.audioImport.native':
+        '内蔵 (symphonia WAV/FLAC/MP3/OGG/AAC-LC/ALAC、ほかは {host})',
+    'runtimePathActive.videoExport.os': '{host} (H.264/AAC MP4)',
+    'runtimePathActive.videoExport.ffmpeg': 'ffmpeg で代替',
+    'runtimePathActive.pdf.pdfium': 'PDFium (pdfrx、Chromium のビルド済み)',
+    'runtimePathActive.pdf.none': '読み込めていません — PDFの読み込みと表示はできません',
+    'runtimePathActive.tileUpload.upload':
+        'その場でアップロード (Impeller, decodeImageFromPixelsSync)',
+    'runtimePathActive.tileUpload.draw': 'その場で描画 (Skia)',
+    'runtimePathActive.penTablet.wintab': 'Wintab + OSのポインターイベント',
+    'runtimePathActive.penTablet.noWintab':
+        'OSのポインターイベントのみ (Windows Ink) — Wintabドライバーが見つかりません',
+    'runtimePathActive.penTablet.os': 'OSのポインターイベント (このOSの標準)',
+    'runtimePathDetail.audioImport':
+        '音声ファイルは読み込むときに一度だけデコードします。WAV/FLAC/MP3/OGG と動画の AAC-LC・ALAC は内蔵のデコーダーが、それ以外 (HE-AAC、WMA) はOSのコーデックが読みます。',
+    'runtimePathDetail.videoExport':
+        'MP4の書き出しはOSのエンコーダーを使い、使えるときはハードウェアで行います。ffmpeg は、それがない環境 (Linux など) での代わりです。',
+    'runtimePathDetail.pdf':
+        'PDFのページは、アプリに同梱した PDFium (Chromium のPDFエンジン) で描きます。代わりの経路はなく、ないときは読み込みとビューアがそのことを表示します。',
+    'runtimePathDetail.tileUpload':
+        '描くたびに新しいタイルのピクセルが生まれ、カンバスはそれを画像にして表示します。Impeller はそのままアップロードし、Skia は画像に描いて渡します。どちらも同じフレームの中で、同じピクセルです。',
+    'runtimePathDetail.penTablet':
+        'Windowsでは、Wacom などの Wintab ドライバーが、OSのポインターイベントでは届かない情報 (ペンを浮かせたときのボタン、より細かい筆圧) を伝えられます。使うかどうかは「環境設定」▸「入力」▸「タブレットサービス」で決まります。',
     'shortcutShelf.canvas': 'カンバス',
     'shortcutShelf.tools': 'ツール',
     'shortcutShelf.blendModes': '合成モード',
@@ -9057,6 +9119,47 @@ enum AppStrings {
     'fxPluginShareUncut': '끊지 않음',
     'systemStatusHelp':
         '각 서브시스템이 지금 어떤 구현으로 돌고 있는지입니다. 폴백 경로에서도 앱은 동작하지만 대개 더 느립니다 — 자세히 알고 싶으면 이름으로 검색할 수 있습니다.',
+    'systemLastRunStopped': '지난 실행이 이 일을 하다 멈췄습니다: {what}',
+    'framework.viewLicenses': '라이선스 보기',
+    'framework.licenses': '라이선스',
+    'framework.licenseCount': '라이선스 {n}개',
+    'framework.back': '뒤로',
+    'framework.cut': '잘라내기',
+    'framework.copy': '복사',
+    'framework.paste': '붙여넣기',
+    'framework.selectAll': '전체 선택',
+    'framework.lookUp': '찾아보기',
+    'framework.searchWeb': '웹 검색',
+    'framework.share': '공유',
+    'framework.scanText': '텍스트 스캔',
+    'runtimePath.audioImport': '소리 가져오기 디코더',
+    'runtimePath.videoExport': '동영상 내보내기 인코더',
+    'runtimePath.pdf': 'PDF 그리기',
+    'runtimePath.tileUpload': '타일 그림 올리기',
+    'runtimePath.penTablet': '펜 태블릿 드라이버',
+    'runtimePathActive.audioImport.native':
+        '내장 (symphonia WAV/FLAC/MP3/OGG/AAC-LC/ALAC, 나머지는 {host})',
+    'runtimePathActive.videoExport.os': '{host} (H.264/AAC MP4)',
+    'runtimePathActive.videoExport.ffmpeg': 'ffmpeg 으로 대신',
+    'runtimePathActive.pdf.pdfium': 'PDFium (pdfrx, Chromium 빌드본)',
+    'runtimePathActive.pdf.none': '불러오지 못함 — PDF 가져오기와 보기를 쓸 수 없습니다',
+    'runtimePathActive.tileUpload.upload':
+        '그 자리에서 올리기 (Impeller, decodeImageFromPixelsSync)',
+    'runtimePathActive.tileUpload.draw': '그 자리에서 그리기 (Skia)',
+    'runtimePathActive.penTablet.wintab': 'Wintab + OS 포인터 이벤트',
+    'runtimePathActive.penTablet.noWintab':
+        'OS 포인터 이벤트만 (Windows Ink) — Wintab 드라이버가 없습니다',
+    'runtimePathActive.penTablet.os': 'OS 포인터 이벤트 (이 OS 의 표준)',
+    'runtimePathDetail.audioImport':
+        '소리 파일은 가져올 때 한 번만 디코딩합니다. WAV/FLAC/MP3/OGG 와 동영상의 AAC-LC · ALAC 는 내장 디코더가, 그 밖의 것(HE-AAC, WMA)은 OS 의 코덱이 읽습니다.',
+    'runtimePathDetail.videoExport':
+        'MP4 내보내기는 OS 의 인코더를 쓰고, 되는 곳에서는 하드웨어로 합니다. ffmpeg 은 그것이 없는 환경(Linux 등)에서 대신 씁니다.',
+    'runtimePathDetail.pdf':
+        'PDF 의 쪽은 앱에 들어 있는 PDFium(Chromium 의 PDF 엔진)으로 그립니다. 대신할 길은 없어서, 없으면 가져오기와 뷰어가 없다고 알립니다.',
+    'runtimePathDetail.tileUpload':
+        '그릴 때마다 새 타일 픽셀이 생기고, 캔버스는 그것을 그림으로 만들어 보여 줍니다. Impeller 는 그대로 올리고, Skia 는 그림으로 그려 넘깁니다. 어느 쪽이든 같은 프레임 안에서, 같은 픽셀입니다.',
+    'runtimePathDetail.penTablet':
+        'Windows 에서는 Wacom 같은 Wintab 드라이버가 OS 포인터 이벤트로는 오지 않는 것(펜을 띄웠을 때의 버튼, 더 고운 필압)을 알려 줄 수 있습니다. 쓸지는 환경설정 ▸ 입력 ▸ 태블릿 서비스에서 정합니다.',
     'shortcutShelf.canvas': '캔버스',
     'shortcutShelf.tools': '도구',
     'shortcutShelf.blendModes': '합성 모드',
@@ -12214,6 +12317,52 @@ enum AppStrings {
     'fxPluginShareUncut': 'Ne jamais interrompre',
     'systemStatusHelp':
         'Quelle implémentation chaque sous-système exécute en ce moment. Les chemins de repli gardent l\'application fonctionnelle mais tournent en général plus lentement — les noms sont cherchables si vous voulez les détails.',
+    'systemLastRunStopped':
+        'La dernière session s’est arrêtée pendant : {what}',
+    'framework.viewLicenses': 'Afficher les licences',
+    'framework.licenses': 'Licences',
+    'framework.licenseCount': 'Licences : {n}',
+    'framework.back': 'Retour',
+    'framework.cut': 'Couper',
+    'framework.copy': 'Copier',
+    'framework.paste': 'Coller',
+    'framework.selectAll': 'Tout sélectionner',
+    'framework.lookUp': 'Rechercher',
+    'framework.searchWeb': 'Rechercher sur le Web',
+    'framework.share': 'Partager',
+    'framework.scanText': 'Scanner du texte',
+    'runtimePath.audioImport': 'Décodeur d’import audio',
+    'runtimePath.videoExport': 'Encodeur d’export vidéo',
+    'runtimePath.pdf': 'Rendu des PDF',
+    'runtimePath.tileUpload': 'Envoi des images de tuiles',
+    'runtimePath.penTablet': 'Pilote de tablette graphique',
+    'runtimePathActive.audioImport.native':
+        'Intégré (symphonia WAV/FLAC/MP3/OGG/AAC-LC/ALAC, {host} pour le reste)',
+    'runtimePathActive.videoExport.os': '{host} (H.264/AAC MP4)',
+    'runtimePathActive.videoExport.ffmpeg': 'Repli sur ffmpeg',
+    'runtimePathActive.pdf.pdfium':
+        'PDFium (pdfrx, version précompilée de Chromium)',
+    'runtimePathActive.pdf.none':
+        'Non chargé — l’import et l’affichage des PDF sont désactivés',
+    'runtimePathActive.tileUpload.upload':
+        'Envoi synchrone (Impeller, decodeImageFromPixelsSync)',
+    'runtimePathActive.tileUpload.draw': 'Dessin synchrone (Skia)',
+    'runtimePathActive.penTablet.wintab':
+        'Wintab + événements de pointeur du système',
+    'runtimePathActive.penTablet.noWintab':
+        'Événements de pointeur du système seuls (Windows Ink) — aucun pilote Wintab détecté',
+    'runtimePathActive.penTablet.os':
+        'Événements de pointeur du système (standard ici)',
+    'runtimePathDetail.audioImport':
+        'Les fichiers audio sont décodés une seule fois, à l’import. Les décodeurs intégrés lisent WAV/FLAC/MP3/OGG ainsi que l’AAC-LC et l’ALAC des vidéos ; le reste (HE-AAC, WMA) passe par les codecs du système.',
+    'runtimePathDetail.videoExport':
+        'L’export MP4 passe par l’encodeur du système, matériel quand il existe ; ffmpeg prend le relais sur les plateformes qui n’en ont pas (Linux par exemple).',
+    'runtimePathDetail.pdf':
+        'Les pages PDF sont rendues par PDFium (le moteur PDF de Chromium), fourni avec l’application. Il n’a pas de remplaçant : sans lui, l’import et la visionneuse le signalent.',
+    'runtimePathDetail.tileUpload':
+        'Chaque modification produit de nouveaux pixels de tuile, que le canevas affiche sous forme d’image. Impeller les envoie tels quels ; Skia les dessine dans une image. Dans les deux cas, ce sont les mêmes pixels, dans la même image affichée.',
+    'runtimePathDetail.penTablet':
+        'Sous Windows, un pilote Wintab (Wacom et autres) peut transmettre ce que les événements du système ne donnent pas : boutons du stylet en survol, pression plus fine. Son utilisation se règle dans Préférences ▸ Saisie ▸ Service tablette.',
     'shortcutShelf.canvas': 'Canevas',
     'shortcutShelf.tools': 'Outils',
     'shortcutShelf.blendModes': 'Modes de fusion',
@@ -15338,6 +15487,47 @@ enum AppStrings {
     'fxPluginShareHundredMillion': '很高 (1亿)',
     'fxPluginShareUncut': '不中断',
     'systemStatusHelp': '每个子系统当前运行的是哪一种实现。回退路径仍能让应用正常工作，但通常更慢 — 想了解细节可以按名称搜索。',
+    'systemLastRunStopped': '上次运行在此过程中停止：{what}',
+    'framework.viewLicenses': '查看许可',
+    'framework.licenses': '许可',
+    'framework.licenseCount': '{n} 份许可',
+    'framework.back': '返回',
+    'framework.cut': '剪切',
+    'framework.copy': '复制',
+    'framework.paste': '粘贴',
+    'framework.selectAll': '全选',
+    'framework.lookUp': '查询',
+    'framework.searchWeb': '搜索网页',
+    'framework.share': '分享',
+    'framework.scanText': '扫描文字',
+    'runtimePath.audioImport': '音频导入解码器',
+    'runtimePath.videoExport': '视频导出编码器',
+    'runtimePath.pdf': 'PDF 渲染',
+    'runtimePath.tileUpload': '图块图像上传',
+    'runtimePath.penTablet': '数位板驱动',
+    'runtimePathActive.audioImport.native':
+        '内置（symphonia WAV/FLAC/MP3/OGG/AAC-LC/ALAC，其余用 {host}）',
+    'runtimePathActive.videoExport.os': '{host}（H.264/AAC MP4）',
+    'runtimePathActive.videoExport.ffmpeg': '以 ffmpeg 代替',
+    'runtimePathActive.pdf.pdfium': 'PDFium（pdfrx，Chromium 预编译版）',
+    'runtimePathActive.pdf.none': '未加载 — 无法导入和查看 PDF',
+    'runtimePathActive.tileUpload.upload':
+        '同步上传（Impeller，decodeImageFromPixelsSync）',
+    'runtimePathActive.tileUpload.draw': '同步绘制（Skia）',
+    'runtimePathActive.penTablet.wintab': 'Wintab + 系统指针事件',
+    'runtimePathActive.penTablet.noWintab':
+        '仅系统指针事件（Windows Ink）— 未检测到 Wintab 驱动',
+    'runtimePathActive.penTablet.os': '系统指针事件（本平台标准）',
+    'runtimePathDetail.audioImport':
+        '音频文件只在导入时解码一次。WAV/FLAC/MP3/OGG 以及视频中的 AAC-LC、ALAC 由内置解码器读取，其余（HE-AAC、WMA）由系统编解码器读取。',
+    'runtimePathDetail.videoExport':
+        'MP4 导出使用系统自带的编码器，可用时由硬件完成；没有该编码器的平台（如 Linux）改用 ffmpeg。',
+    'runtimePathDetail.pdf':
+        'PDF 页面由随应用附带的 PDFium（Chromium 的 PDF 引擎）渲染。没有替代途径：缺少它时，导入和查看器会直接说明。',
+    'runtimePathDetail.tileUpload':
+        '每次编辑都会产生新的图块像素，画布需要把它们变成图像才能显示。Impeller 直接上传，Skia 则先绘制成图像。两者都在同一帧内完成，像素也相同。',
+    'runtimePathDetail.penTablet':
+        '在 Windows 上，Wacom 等 Wintab 驱动可以提供系统指针事件没有的信息（悬停时的笔按钮、更细的压感）。是否使用由“偏好设置”▸“输入”▸“数位板服务”决定。',
     'shortcutShelf.canvas': '画布',
     'shortcutShelf.tools': '工具',
     'shortcutShelf.blendModes': '混合模式',
@@ -18239,6 +18429,47 @@ enum AppStrings {
     'fxPluginShareUncut': '不中斷',
     'systemStatusHelp':
         '每個子系統目前執行的是哪一種實作。備用路徑仍能讓應用程式正常運作，但通常較慢 — 想了解細節可以依名稱搜尋。',
+    'systemLastRunStopped': '上次執行在此過程中停止：{what}',
+    'framework.viewLicenses': '查看授權',
+    'framework.licenses': '授權',
+    'framework.licenseCount': '{n} 個授權',
+    'framework.back': '返回',
+    'framework.cut': '剪下',
+    'framework.copy': '複製',
+    'framework.paste': '貼上',
+    'framework.selectAll': '全選',
+    'framework.lookUp': '查詢',
+    'framework.searchWeb': '搜尋網路',
+    'framework.share': '分享',
+    'framework.scanText': '掃描文字',
+    'runtimePath.audioImport': '音訊匯入解碼器',
+    'runtimePath.videoExport': '影片匯出編碼器',
+    'runtimePath.pdf': 'PDF 繪製',
+    'runtimePath.tileUpload': '圖塊影像上傳',
+    'runtimePath.penTablet': '數位板驅動程式',
+    'runtimePathActive.audioImport.native':
+        '內建（symphonia WAV/FLAC/MP3/OGG/AAC-LC/ALAC，其餘用 {host}）',
+    'runtimePathActive.videoExport.os': '{host}（H.264/AAC MP4）',
+    'runtimePathActive.videoExport.ffmpeg': '以 ffmpeg 代替',
+    'runtimePathActive.pdf.pdfium': 'PDFium（pdfrx，Chromium 預先編譯版）',
+    'runtimePathActive.pdf.none': '未載入 — 無法匯入和檢視 PDF',
+    'runtimePathActive.tileUpload.upload':
+        '同步上傳（Impeller，decodeImageFromPixelsSync）',
+    'runtimePathActive.tileUpload.draw': '同步繪製（Skia）',
+    'runtimePathActive.penTablet.wintab': 'Wintab + 系統指標事件',
+    'runtimePathActive.penTablet.noWintab':
+        '僅系統指標事件（Windows Ink）— 未偵測到 Wintab 驅動程式',
+    'runtimePathActive.penTablet.os': '系統指標事件（本平台標準）',
+    'runtimePathDetail.audioImport':
+        '音訊檔只在匯入時解碼一次。WAV/FLAC/MP3/OGG 以及影片中的 AAC-LC、ALAC 由內建解碼器讀取，其餘（HE-AAC、WMA）由系統編解碼器讀取。',
+    'runtimePathDetail.videoExport':
+        'MP4 匯出使用系統內建的編碼器，可用時由硬體完成；沒有該編碼器的平台（如 Linux）改用 ffmpeg。',
+    'runtimePathDetail.pdf':
+        'PDF 頁面由隨程式附帶的 PDFium（Chromium 的 PDF 引擎）繪製。沒有替代途徑：缺少它時，匯入和檢視器會直接說明。',
+    'runtimePathDetail.tileUpload':
+        '每次編輯都會產生新的圖塊像素，畫布需要把它們變成影像才能顯示。Impeller 直接上傳，Skia 則先繪製成影像。兩者都在同一影格內完成，像素也相同。',
+    'runtimePathDetail.penTablet':
+        '在 Windows 上，Wacom 等 Wintab 驅動程式可以提供系統指標事件沒有的資訊（懸停時的筆按鈕、更細的筆壓）。是否使用由「偏好設定」▸「輸入」▸「數位板服務」決定。',
     'shortcutShelf.canvas': '畫布',
     'shortcutShelf.tools': '工具',
     'shortcutShelf.blendModes': '混合模式',

@@ -20,18 +20,36 @@ import 'pdf/pdf_render_service.dart';
 /// loaded right now, not what the build hoped for.
 class RuntimePathEntry {
   const RuntimePathEntry({
+    required this.key,
     required this.subsystem,
-    required this.active,
+    required this.activeKey,
+    required this.activeWords,
+    this.host = '',
     required this.isPrimary,
     required this.detail,
   });
+
+  /// What the row and its state are looked up by in the string tables
+  /// (`AppStrings.runtimePathName` · `runtimePathActive` ·
+  /// `runtimePathDetail`), which hold every language but this file's.
+  final String key;
+  final String activeKey;
 
   /// What part of the app this path serves ('PDF renderer').
   final String subsystem;
 
   /// The implementation in use RIGHT NOW ('PDFium (pdfrx, chromium
-  /// prebuilt)').
-  final String active;
+  /// prebuilt)'), with `{host}` where the operating system's own is named.
+  final String activeWords;
+
+  /// The operating system's own name for it (`_HostOs`): one word in every
+  /// language, and what a reader would search for.
+  final String host;
+
+  /// [words] — [activeWords], or a table's for them — with [host] in it.
+  String activeIn(String words) => words.replaceAll('{host}', host);
+
+  String get active => activeIn(activeWords);
 
   /// False when a fallback path is engaged — the UI tints these so a
   /// packaging problem is a visible state, not a mystery slowdown.
@@ -77,10 +95,13 @@ List<RuntimePathEntry> collectRuntimePathReport() {
   // the host's.
   entries.add(
     RuntimePathEntry(
+      key: 'audioImport',
       subsystem: 'Audio import decoder',
-      active:
+      activeKey: 'native',
+      activeWords:
           'Native (symphonia WAV/FLAC/MP3/OGG/AAC-LC/ALAC, '
-          '${_HostOs.current.audioCodec} for the rest)',
+          '{host} for the rest)',
+      host: _HostOs.current.audioCodec,
       isPrimary: true,
       detail:
           'Audio files decode ONCE at import (conform). Bundled '
@@ -96,10 +117,13 @@ List<RuntimePathEntry> collectRuntimePathReport() {
   final videoSupported = video.isSupported;
   entries.add(
     RuntimePathEntry(
+      key: 'videoExport',
       subsystem: 'Video export encoder',
-      active: videoSupported
-          ? '${_HostOs.current.videoEncoder} (H.264/AAC MP4)'
+      activeKey: videoSupported ? 'os' : 'ffmpeg',
+      activeWords: videoSupported
+          ? '{host} (H.264/AAC MP4)'
           : 'ffmpeg fallback',
+      host: _HostOs.current.videoEncoder,
       isPrimary: videoSupported,
       detail:
           'MP4 export renders through the operating system\'s own '
@@ -115,8 +139,10 @@ List<RuntimePathEntry> collectRuntimePathReport() {
   final pdfAvailable = PdfRenderService.availability;
   entries.add(
     RuntimePathEntry(
+      key: 'pdf',
       subsystem: 'PDF renderer',
-      active: pdfAvailable ?? false
+      activeKey: pdfAvailable ?? false ? 'pdfium' : 'none',
+      activeWords: pdfAvailable ?? false
           ? 'PDFium (pdfrx, chromium prebuilt)'
           : 'Not loaded — PDF import and viewing are disabled',
       isPrimary: pdfAvailable ?? false,
@@ -132,8 +158,10 @@ List<RuntimePathEntry> collectRuntimePathReport() {
   // picture INSIDE the frame that needs it — they always do, on either.
   entries.add(
     RuntimePathEntry(
+      key: 'tileUpload',
       subsystem: 'Tile picture upload',
-      active: pictureOfUploads
+      activeKey: pictureOfUploads ? 'upload' : 'draw',
+      activeWords: pictureOfUploads
           ? 'Synchronous upload (Impeller, decodeImageFromPixelsSync)'
           : 'Synchronous draw (Skia, a picture rasterized in the call)',
       isPrimary: pictureOfUploads,
@@ -154,8 +182,14 @@ List<RuntimePathEntry> collectRuntimePathReport() {
   final tabletAvailable = tablet != null && tablet.available;
   entries.add(
     RuntimePathEntry(
+      key: 'penTablet',
       subsystem: 'Pen tablet driver',
-      active: tabletAvailable
+      activeKey: tabletAvailable
+          ? 'wintab'
+          : Platform.isWindows
+          ? 'noWintab'
+          : 'os',
+      activeWords: tabletAvailable
           ? 'Wintab sidecar + OS pointer events'
           : Platform.isWindows
           ? 'OS pointer events only (Windows Ink) — no Wintab driver '
