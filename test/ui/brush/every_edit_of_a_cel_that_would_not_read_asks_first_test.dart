@@ -151,6 +151,9 @@ void main() {
     await tester.pumpAndSettle();
     await openSharedPill(tester);
     final session = workspaceOf(tester).session;
+    // The middle of what is seen is off the middle of the paper here, and
+    // off the ink ([inked]).
+    frameOneToOne(session);
     session.selectLayer(row(session).id);
     session.selectFrameIndex(0);
     await tester.pump();

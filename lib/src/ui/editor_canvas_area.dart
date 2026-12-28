@@ -504,8 +504,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   double? _brushSizeDragStartSize;
 
   /// The project's framing ([EditorSessionManager.canvasViewport]) — null
-  /// until something frames the canvas: the user, playback fit, or a camera
-  /// restore.
+  /// until something frames the canvas: a hand on the view, or the first
+  /// press on the canvas ([BrushCanvasPanel.opensOn]).
   ///
   /// 🚨It used to be a bare `CanvasViewport()`: a render zoom of 1.0, which
   /// under R11's convention is `ratio × 100%`. The canvas opened at 150% on
@@ -513,9 +513,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// while this does not, reopening a project after raising the chrome to
   /// 150% brought the artwork back half again as large.
   ///
-  /// Resolved at the READ site instead, so an untouched view re-derives the
-  /// identity whenever the ratio moves — no hold and no notify, which is
-  /// exactly the invariant this round wants.
+  /// Resolved at the READ site instead, so an untouched view re-derives what
+  /// it opens on whenever the ratio moves — no hold and no notify.
   ValueNotifier<CanvasViewport?> get _canvasViewport =>
       widget.session.canvasViewport;
 

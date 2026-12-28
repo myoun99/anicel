@@ -127,6 +127,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: oneFrameProject())),
     );
+    // This small window's panels leave the whole paper a strip a stroke
+    // would miss, onto the pasteboard.
+    frameOneToOne(
+      tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session,
+    );
     await tester.pumpAndSettle();
     final coordinator = coordinatorOf(tester);
     final text = textOverThePage(coordinator.currentSurfaceOf(key));

@@ -22,6 +22,7 @@ import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart'
     show AppColors, buildAppTheme;
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/panel_finders.dart' show frameOneToOne;
 
 /// 🚨WHAT THE FILM LAYS UNDER ITS CUTS IS WHAT THE EDITING CANVAS SHOWS:
 /// pressing nothing but where you stand changes nothing on the screen
@@ -75,6 +76,8 @@ void main() {
       duration - 6: const InstructionEvent(instructionId: 'ol', length: 12),
     });
     session.selectFrameIndex(inTheFade ? duration - 3 : 1);
+    // From here the two steps out show the pasteboard's left wall.
+    frameOneToOne(session);
     final brushTool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
     final camera = ValueNotifier<bool>(false);
     final dim = ValueNotifier<double>(0.5);

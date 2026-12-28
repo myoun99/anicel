@@ -394,6 +394,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.fitFocusRect,
     this.autoFrame,
     this.unframedFit,
+    this.opensOn,
     this.viewLimit,
     this.book,
     this.contentStrokeActive,
@@ -690,9 +691,11 @@ class BrushCanvasPanel extends StatefulWidget {
   /// listening to, and stay correct across a UI-scale change.
   ///
   /// ⚠️Non-null by construction: `null` means "nobody has framed this yet",
-  /// and in device units that IS `CanvasViewport()` — one artwork pixel per
-  /// device pixel. Callers get an answer instead of a null to resolve with
-  /// a ratio they would have to go find.
+  /// answered `CanvasViewport()` — one artwork pixel per device pixel.
+  /// Callers get an answer instead of a null to resolve with a ratio they
+  /// would have to go find. ⛔It is not what the screen shows of such a
+  /// view where the panel fits it to something till then ([unframedFit],
+  /// [opensOn]): that is the window's to say.
   ///
   /// 🚨One place resolves the two channels, so nothing outside has to know
   /// which one a given host wired. It used to be open-coded as
@@ -946,6 +949,21 @@ class BrushCanvasPanel extends StatefulWidget {
   /// that notifier and takes over from the fit exactly as it would from the
   /// identity. Re-arming the fit is `notifier.value = null`.
   final Rect? unframedFit;
+
+  /// What a canvas nobody has framed OPENS on (canvas space): fitted as Fit
+  /// would, and kept from the first press on the canvas on, as though Fit
+  /// had been pressed. Null opens at the 1:1 identity.
+  ///
+  /// 🗣️the-canvas-opens-its-page-in-the-corner-under-the-pills-Q1 (유저
+  /// 2026-12-29, 「종이 전체가 보이게 맞춘다」 — 「맞추기」 버튼을 누른 것과
+  /// 같은 모습으로).
+  ///
+  /// ⛔Not [unframedFit]: that one stands for as long as nobody frames the
+  /// view — the conte's next page is fitted as the one before —, and on the
+  /// canvas one draws on the picture would jump at the first panel opened
+  /// after a stroke. Where both are handed, [unframedFit] is what is shown
+  /// (a run through the camera), and nothing is kept.
+  final Rect? opensOn;
 
   /// THE VIEW'S LIMIT (canvas space) — the paper the view stops at; null
   /// for a canvas that pans freely, which is the drawing canvas.
@@ -3045,8 +3063,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   late double _pillBand;
 
   /// Whether the view pill stood below the brush's bar when it was last laid
-  /// out — what its seat decided ([_ViewPillSeat]), kept because framing is
-  /// read before the layout that places it.
+  /// out — what its seat decided ([_ViewPillSeat.seated]). The canvas is laid
+  /// out after it ([_PanelBoxLayout]) and frames with it at once; the rest of
+  /// what framing is read by is built before.
   ///
   /// 🚨THE FLOOR'S TO KEEP ([CanvasFloorInsets.viewPillBelow], F-607 ②): a
   /// panel laid on the floor frames its first frame with what the panel
@@ -3062,8 +3081,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       return;
     }
     _viewPillBelow.value = below;
-    // Learned in a layout, after this frame's build framed the view with
-    // the answer before it: the next build frames with this one.
+    // Learned in a layout: what was built before it — the pill's own number,
+    // the panbars — read the view framed with the answer before it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _rebuild(() {});
@@ -4480,7 +4499,6 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   }
 
   const _CanvasEditorPanelShell({
-    required this.bottomBar,
     required this.rightStripBar,
     required this.horizontalStripBar,
     required this.cover,
@@ -4494,12 +4512,9 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     this.warning,
     this.overlay = EdgeInsets.zero,
     this.rails = CanvasSideRails.none,
-    required this.onViewPillLaidOut,
     required this.panbars,
   });
 
-  /// The pill — null where the view wears none ([BrushCanvasPanel.pill]).
-  final Widget? bottomBar;
   final Widget rightStripBar;
 
   /// Whether this panel is the FLOOR under the others — the canvas or the
@@ -4542,10 +4557,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// See [CanvasFloorInsets.edgePills].
   final CanvasEdgePills edgePills;
 
-  /// See [CanvasFloorInsets.viewPillBelow], and told of it as the pill is
-  /// laid out ([_ViewPillSeat]).
+  /// See [CanvasFloorInsets.viewPillBelow].
   final bool viewPillBelow;
-  final ValueChanged<bool> onViewPillLaidOut;
 
   /// See [BrushCanvasPanel.documentName].
   final String? documentName;
@@ -4616,9 +4629,9 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// lie on the drawing now, pinned to the edges of the part of it you can
   /// still see, and pushed in when a panel opens.
   ///
-  /// The furniture alone: the panel lays it over the ground and the canvas
-  /// (`_PanelBuild._panelBox`), kept while what it is laid from is the same
-  /// (`_PanelBuild._shell`).
+  /// The furniture alone: the panel lays it over the ground and the canvas,
+  /// and the view pill over it (`_PanelBuild._panelBox`), kept while what it
+  /// is laid from is the same (`_PanelBuild._shell`).
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -4673,82 +4686,19 @@ class _CanvasEditorPanelShell extends StatelessWidget {
               child: warning,
             ),
           ),
+        // 🗣️gpu-canonical-store-Q12 (유저 2026-11-10): 「캔버스 자리에 준비 중
+        // 표시를 둔다」 — at the middle of THIS box, what the docks leave of
+        // the panel to be seen: at the panel's own middle the mark stood
+        // half behind the timeline docked under it (🔬shot, 2026-11-11).
+        // Nothing where the panel is no place that marks its frames' waits
+        // ([FrameWaitPlace]).
         Positioned(
-          // The pill answers the same way the horizontal bar does (유저,
-          // R4): it holds the window's centre along the edge it sits on,
-          // whatever opens at the sides, and yields to what would bury it —
-          // the region docked on TOP, and a side panel that reaches it
-          // ([CanvasSideRails]). On a docked panel it floats over what the
-          // lanes and the transport leave.
           left: 0,
           top: cover.top + overlay.top,
           right: onFloor ? 0 : lane,
           bottom:
               cover.bottom + (onFloor ? 0 : _acrossLane + _transportCover),
-          child: _FloatingCanvasControls(
-            children: [
-              // 🗣️gpu-canonical-store-Q12 (유저 2026-11-10): 「캔버스 자리에
-              // 준비 중 표시를 둔다」 — at the middle of THIS box, what the
-              // docks leave of the panel to be seen: at the panel's own
-              // middle the mark stood half behind the timeline docked under
-              // it (🔬shot, 2026-11-11). Nothing where the panel is no place
-              // that marks its frames' waits ([FrameWaitPlace]).
-              const Positioned.fill(child: FrameWaitMark()),
-              // THE PILL, at the TOP CENTRE (유저, R3 #6).
-              //
-              // ⛔It used to take the top corner away from the tool strip
-              // (R2 #14), which needed a rule about which hand the strip was
-              // under and an InheritedWidget to publish the answer. Centred,
-              // there is no side to choose, and the pill is the same
-              // distance from either hand.
-              //
-              // It sits ON the top edge now rather than one lane below it:
-              // the horizontal panbar used to own that edge and has moved to
-              // the bottom, so the row it was making way for is gone. Still
-              // NOT the timeline's edge, for the old reason — that edge
-              // moves on every resize and every threshold switch, and
-              // 좌우반전 gets pressed dozens of times an hour.
-              if (bottomBar case final pill?)
-                Positioned.fill(
-                  child: CustomSingleChildLayout(
-                    delegate: _ViewPillSeat(
-                      coverTop: cover.top + overlay.top,
-                      height: _CanvasViewportBottomBar.heightIn(context),
-                      edgePills: edgePills,
-                      rails: rails,
-                      onLaidOut: onViewPillLaidOut,
-                    ),
-                    // BOUNDED on purpose: an unbounded pill would offer itself
-                    // everything, keep every control and overflow. The
-                    // shedding is the whole reason it is measured. The bound
-                    // is the two edges it is pinned between — the seat hands
-                    // the pill what they leave, and nothing more.
-                    //
-                    // 🚨I-57 (10-13): it was a LayoutBuilder measuring the
-                    // window to bound the pill a second time with the same
-                    // number. A builder runs again whenever the panel is
-                    // built, and its layout repainted the whole shell — the
-                    // pill, its swatches and readouts, the panbars — on every
-                    // notify and every cut crossed, for a pill that had not
-                    // changed. (The bound was the builder's job when the pill
-                    // sat in a Row, which hands its children no width.)
-                    //
-                    // There is no floor under which the pill disappears.
-                    // There used to be — below 190px it stood down, on the
-                    // reading that a capsule around an empty row says
-                    // nothing. With the docked bar gone the row is never
-                    // empty: Fit is in it at every width, and the panel narrow
-                    // enough to have lost the pill is the one that needed it
-                    // most.
-                    child: CanvasCapsule(
-                      keyValue: 'canvas-view-pill',
-                      height: _CanvasViewportBottomBar.heightIn(context),
-                      child: pill,
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          child: const FrameWaitMark(),
         ),
       ],
     );
@@ -5063,22 +5013,43 @@ class _EdgePillSeat extends StatelessWidget {
   );
 }
 
-/// Seats the view pill at the top centre — the middle of the window across
-/// the edge it rides — and in past what stands on the edges where it would
-/// lie on it ([CanvasEdgePills.clearOf]): under a bar on the top edge, aside
-/// from one that reaches up beside it. It reports whether it stood under a
-/// bar, for framing (`_framingInsets`).
-class _ViewPillSeat extends SingleChildLayoutDelegate {
+/// Where the view pill stands: at the TOP CENTRE (유저, R3 #6) — the middle
+/// of the window across the edge it rides, whatever opens at the sides (유저,
+/// R4) — and in past what would bury it: the region docked on top, a side
+/// panel that reaches it ([CanvasSideRails]), and what stands on the edges
+/// where it would lie on it ([CanvasEdgePills.clearOf]), under a bar on the
+/// top edge, aside from one that reaches up beside it. On a docked panel it
+/// floats over what the lanes leave.
+///
+/// Whether it stands under a bar is for framing (`_framingInsets`), and known
+/// only by how wide it is: the panel's box asks as it lays the pill out
+/// ([_PanelBoxLayout]).
+///
+/// ⛔It used to take the top corner away from the tool strip (R2 #14), which
+/// needed a rule about which hand the strip was under and an InheritedWidget
+/// to publish the answer. Centred, there is no side to choose, and the pill
+/// is the same distance from either hand.
+///
+/// It sits ON the top edge now rather than one lane below it: the horizontal
+/// panbar used to own that edge and has moved to the bottom, so the row it
+/// was making way for is gone. Still NOT the timeline's edge, for the old
+/// reason — that edge moves on every resize and every threshold switch, and
+/// 좌우반전 gets pressed dozens of times an hour.
+@immutable
+class _ViewPillSeat {
   const _ViewPillSeat({
+    required this.room,
     required this.coverTop,
     required this.height,
     required this.edgePills,
     required this.rails,
-    required this.onLaidOut,
   });
 
-  /// How far down the window the box starts that the pill stands in — under
-  /// what covers its top edge.
+  /// What is taken of the panel's box round the window the pill stands in:
+  /// the strips' pills ([CanvasFloorInsets.strips]), a docked panel's lane.
+  final EdgeInsets room;
+
+  /// How far down that window what covers its top edge reaches.
   final double coverTop;
 
   /// The pill's height.
@@ -5086,7 +5057,6 @@ class _ViewPillSeat extends SingleChildLayoutDelegate {
 
   final CanvasEdgePills edgePills;
   final CanvasSideRails rails;
-  final ValueChanged<bool> onLaidOut;
 
   static const double _margin = _CanvasEditorPanelShell._capsuleMargin;
 
@@ -5114,37 +5084,59 @@ class _ViewPillSeat extends SingleChildLayoutDelegate {
   double _topAt(EdgeInsets clear) =>
       math.max(coverTop + _margin, clear.top);
 
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints(
-        maxWidth: math.max(
-          0,
-          constraints.maxWidth - _sides(constraints.maxWidth).horizontal,
-        ),
-      );
+  /// What the pill may take of a panel's box as large as [box].
+  ///
+  /// BOUNDED on purpose: an unbounded pill would offer itself everything,
+  /// keep every control and overflow. The shedding is the whole reason it is
+  /// measured. The bound is the two edges it is pinned between — the pill is
+  /// handed what they leave, and nothing more.
+  ///
+  /// 🚨I-57 (10-13): it was a LayoutBuilder measuring the window to bound the
+  /// pill a second time with the same number. A builder runs again whenever
+  /// the panel is built, and its layout repainted the whole shell — the pill,
+  /// its swatches and readouts, the panbars — on every notify and every cut
+  /// crossed, for a pill that had not changed. (The bound was the builder's
+  /// job when the pill sat in a Row, which hands its children no width.)
+  ///
+  /// There is no floor under which the pill disappears. There used to be —
+  /// below 190px it stood down, on the reading that a capsule around an empty
+  /// row says nothing. With the docked bar gone the row is never empty: Fit
+  /// is in it at every width, and the panel narrow enough to have lost the
+  /// pill is the one that needed it most.
+  BoxConstraints boundsIn(Size box) {
+    final width = box.width - room.horizontal;
+    return BoxConstraints(
+      maxWidth: math.max(0, width - _sides(width).horizontal),
+    );
+  }
 
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
+  /// Where in that box a pill of [size] stands, and whether that is under
+  /// what the top edge holds.
+  ({Offset at, bool below}) seated(Size size, {required Size box}) {
     Offset at(EdgeInsets clear) => Offset(
       middleBetween(
         _sidesAt(clear),
-        run: size.width,
-        length: childSize.width,
+        run: box.width - room.horizontal,
+        length: size.width,
       ),
       _topAt(clear),
     );
 
-    final clear = edgePills.clearOf((clear) => at(clear) & childSize);
-    onLaidOut(clear.top > 0);
-    return at(clear) - Offset(0, coverTop);
+    final clear = edgePills.clearOf((clear) => at(clear) & size);
+    return (at: at(clear) + room.topLeft, below: clear.top > 0);
   }
 
   @override
-  bool shouldRelayout(_ViewPillSeat oldDelegate) =>
-      oldDelegate.coverTop != coverTop ||
-      oldDelegate.height != height ||
-      oldDelegate.edgePills != edgePills ||
-      oldDelegate.rails != rails;
+  bool operator ==(Object other) =>
+      other is _ViewPillSeat &&
+      other.room == room &&
+      other.coverTop == coverTop &&
+      other.height == height &&
+      other.edgePills == edgePills &&
+      other.rails == rails;
+
+  @override
+  int get hashCode => Object.hash(room, coverTop, height, edgePills, rails);
 }
 
 /// Seats the floor's vertical panbar in the middle of the visible HEIGHT,
@@ -5307,35 +5299,6 @@ class _BottomEdgeSeat extends SingleChildLayoutDelegate {
       oldDelegate.lengthOn != lengthOn;
 }
 
-/// The floor's controls, laid on the drawing.
-///
-/// The Stack takes pointers only where its children are, so the empty
-/// middle — most of the screen — still belongs to the canvas.
-///
-/// ⛔THE STROKE FADE IS GONE (H3, 유저 2026-08-21: 「스트로크중에 캔버스
-/// 패널의 알약 살짝 안보이게하는 기능 있는데, **삭제.** 다른 알약에도
-/// 이런거있으면 삭제 … 진짜 그냥 **알약 불투명도 낮추는거만 심플하게 삭제**」).
-///
-/// It dropped to 0.16 for the duration of a stroke, argued for as "the
-/// controls are in the way exactly then". They are not: the Stack already
-/// leaves the artwork every pixel the controls do not cover, and chrome
-/// that half-vanishes while the hand works reads as the app flickering
-/// rather than as room being made.
-///
-/// ⚠️What is NOT removed, in the user's own breath: 「스트로크중 알약 위치로
-/// 이동했다고 스트로크 끊는다거나 그런건 그대로 둠」. Whether reaching the
-/// pill interrupts a stroke is a POINTER question and is untouched here.
-class _FloatingCanvasControls extends StatelessWidget {
-  const _FloatingCanvasControls({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    key: const ValueKey<String>('canvas-floating-controls'),
-    children: children,
-  );
-}
 
 /// The pill: a canvas panel's whole vocabulary of controls, in a capsule
 /// on the artwork.

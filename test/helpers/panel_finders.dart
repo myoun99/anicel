@@ -16,11 +16,13 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/canvas_floor_insets.dart';
 import 'package:anicel/src/ui/brush/canvas_visible_rect.dart';
 import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
 
 /// The drawing canvas panel (the editor's center dock).
@@ -72,6 +74,14 @@ Rect visibleCanvasRect(WidgetTester tester) {
     canvasFloorCover(tester),
   ).shift(shell.topLeft);
 }
+
+/// Frames the drawing canvas one artwork pixel to a display pixel, the
+/// paper's corner in the box's — for a test that stands on how many of
+/// the artwork's pixels a hand crosses or the screen shows. A canvas
+/// nobody has framed opens on its whole paper
+/// ([BrushCanvasPanel.opensOn]), at a zoom its window and panels decide.
+void frameOneToOne(EditorSessionManager session) =>
+    session.canvasViewport.value = CanvasViewport();
 
 /// The edges of the drawing canvas the panels lying on it cover.
 EdgeInsets canvasFloorCover(WidgetTester tester) =>

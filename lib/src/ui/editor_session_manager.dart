@@ -1355,14 +1355,27 @@ class EditorSessionManager extends ChangeNotifier
   late final MediaFileViews mediaFileViews = MediaFileViews();
 
   /// Where this project's CANVAS is framed — its zoom, pan and turn; null
-  /// until something frames it, which the canvas resolves to the identity
-  /// at read time.
+  /// until something frames it, which the canvas resolves to the whole paper
+  /// fitted at read time (`BrushCanvasPanel.opensOn`).
   ///
   /// 🚨The PROJECT's since I-7 (a project per tab). The canvas is rebuilt
   /// for the tab on screen, so a framing kept in its State went with every
-  /// switch, and a tab came back at the identity rather than where it was
+  /// switch, and a tab came back as if just opened rather than where it was
   /// left.
   final ValueNotifier<CanvasViewport?> canvasViewport = ValueNotifier(null);
+
+  /// The paper [canvasViewport] is fitted to until something frames it: the
+  /// first this project's canvas stood on — the camera's frame while it has
+  /// stood on none.
+  ///
+  /// ⛔Not the cut's on screen: a run and a hand on the storyboard cross cuts
+  /// of other papers, and the view would be fitted anew at each. Fit, once
+  /// pressed, moves at none of them, and a run fits nothing (유저 확정
+  /// 08-18).
+  CanvasSize get paperOpenedOn =>
+      (_paperOpenedOn ??= activeCutOrNull?.canvasSize) ??
+      camera.cameraFrameSize;
+  CanvasSize? _paperOpenedOn;
 
   /// Where this project's canvas is framed while it PLAYS through the camera
   /// view — a second framing that stands in front of [canvasViewport] for as
@@ -1391,7 +1404,7 @@ class EditorSessionManager extends ChangeNotifier
   ///
   /// D13 (유저 확정 08-17): 「재생 중 팬·줌 가능」 — a pan during playback
   /// writes THIS object, taking over from the fit exactly as a first framing
-  /// takes over from the identity on a fresh canvas.
+  /// takes over from what a fresh canvas opens on.
   ///
   /// 🗣️I-183 (유저 2026-11-30): 「카메라 재생용 줌 상태를 따로 기억하게? 지금
   /// 카메라 재생중 팬이나 줌해서 위치바꿔도 매번 초기화되서 fit되는데 바꾸면

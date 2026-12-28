@@ -14,6 +14,10 @@ class _PanelBuild {
 
   final _BrushCanvasPanelState _state;
 
+  /// The bars this build lays: asked for once, a host's own being made anew
+  /// at every asking ([_CanvasPanelShellBars.memoizedBars]).
+  late final _bars = _state._shellBars.memoizedBars();
+
   Widget build(BuildContext context) {
     // 🚨The marker is an INPUT marker, and that is the whole fix.
     //
@@ -63,10 +67,9 @@ class _PanelBuild {
   late bool _selectionLayerActive;
   late CanvasSelectionRegion? _idleSelection;
 
-  /// The viewport for the room the shell gives it: the room remembered
-  /// ([_CanvasPanelViewport.rememberEditorViewportSize] — the panel built
-  /// again after the frame it changed in), and the deck ([_deckIn]), built
-  /// again at every layout.
+  /// The viewport for the room the shell gives it — remembered as the box is
+  /// laid out ([_PanelBoxLayout]): the deck ([_deckIn]), built again at every
+  /// layout.
   ///
   /// ⚖️a-view-change-rebuilds-the-whole-canvas-panel (관제 12-05, the
   /// card's law for reopening it: the rail's height measured on the Surface
@@ -80,12 +83,7 @@ class _PanelBuild {
   /// PC sees tells them apart, and the Surface builds the panel in 1–3 ms
   /// either way. So the room keeps the road measured harmless: only a write
   /// of the view builds no panel ([_CanvasPanelViewport.moved]).
-  Widget _viewport(BuildContext context, BoxConstraints viewportConstraints) {
-    _state._viewportState.rememberEditorViewportSize(
-      Size(viewportConstraints.maxWidth, viewportConstraints.maxHeight),
-    );
-    return _deckIn(context);
-  }
+  Widget _viewport(BuildContext context, BoxConstraints _) => _deckIn(context);
 
   /// The canvas view, the gesture layer that owns every pointer on it, and
   /// the ants of an idle selection while a painting tool is armed.
@@ -139,8 +137,13 @@ class _PanelBuild {
       // the panel's lane ([_BrushCanvasPanelState._lane], F-440).
       child: AppScrollbarLaneScope(
         lane: _state._lane,
-        child: Stack(
+        child: CustomMultiChildLayout(
           key: const ValueKey<String>('canvas-editor-panel-shell'),
+          delegate: _PanelBoxLayout(
+            pillSeat: _pillSeat(context),
+            roomIs: _state._viewportState.rememberEditorViewportSize,
+            pillStandsBelow: _state._rememberViewPillBelow,
+          ),
           children: [
             // Nothing shows through — the canvas lays its backdrop over the
             // whole box as the screen shows it, over THIS ground
@@ -149,54 +152,107 @@ class _PanelBuild {
             // rather than borrowing whatever the route happens to be sitting
             // on. One answer for it ([stageGround]): the film and the fade's
             // wash lay the backdrop over the same ground.
-            const Positioned.fill(child: ColoredBox(color: stageGround)),
-            // ★THE CANVAS IS ITS OWN LAYER, and the shell's furniture is
-            // another. This is where a cursor move's repaint stops.
-            //
-            // The deck round put the artwork behind a boundary so the
-            // cursor could not re-record IT, and that held — but paint still
-            // climbed out of the viewport once per move and re-recorded the
-            // floor, the two panbar capsules and the pill. A boundary INSIDE
-            // the viewport (between the ClipRect and the deck) was tried
-            // first and appeared to do nothing, so it was removed and the
-            // remainder written off as unexplained.
-            //
-            // 🚨It appeared to do nothing because the metric saturates: a
-            // counting painter rises at most once per frame no matter how
-            // many descendants dirtied, so with two sources above it, muting
-            // one changes nothing that can be seen. Bisecting with a second
-            // boundary OUTSIDE the panel located the real stopping point —
-            // here, one level above everything the viewport owns. With this,
-            // the inner one is genuinely redundant and stays gone.
-            //
-            // What it costs: the canvas composites into its own layer. That
-            // is what it is FOR — the shell above and the artwork below now
-            // change independently, which is the honest description of
-            // their relationship.
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: KeyedSubtree(
-                  key: const ValueKey<String>('canvas-editor-panel-content'),
-                  child: LayoutBuilder(builder: _viewport),
-                ),
+            LayoutId(
+              id: _PanelPart.ground,
+              child: const ColoredBox(color: stageGround),
+            ),
+            LayoutId(id: _PanelPart.canvas, child: _canvasLayer()),
+            LayoutId(
+              id: _PanelPart.furniture,
+              child: Padding(
+                padding: _state._floorStrips,
+                child: _shell(),
               ),
             ),
-            _furniture(),
+            if (_state.widget.pill)
+              LayoutId(id: _PanelPart.pill, child: _pill(context)),
           ],
         ),
       ),
     ),
   );
 
-  /// The shell in the box the strips' pills leave of the panel
-  /// ([CanvasFloorInsets.strips]) — the canvas runs on under them.
-  Widget _furniture() => Positioned.fill(
-    child: Padding(padding: _state._floorStrips, child: _shell()),
+  /// ★THE CANVAS IS ITS OWN LAYER, and the shell's furniture is another.
+  /// This is where a cursor move's repaint stops.
+  ///
+  /// The deck round put the artwork behind a boundary so the cursor could
+  /// not re-record IT, and that held — but paint still climbed out of the
+  /// viewport once per move and re-recorded the floor, the two panbar
+  /// capsules and the pill. A boundary INSIDE the viewport (between the
+  /// ClipRect and the deck) was tried first and appeared to do nothing, so it
+  /// was removed and the remainder written off as unexplained.
+  ///
+  /// 🚨It appeared to do nothing because the metric saturates: a counting
+  /// painter rises at most once per frame no matter how many descendants
+  /// dirtied, so with two sources above it, muting one changes nothing that
+  /// can be seen. Bisecting with a second boundary OUTSIDE the panel located
+  /// the real stopping point — here, one level above everything the viewport
+  /// owns. With this, the inner one is genuinely redundant and stays gone.
+  ///
+  /// What it costs: the canvas composites into its own layer. That is what it
+  /// is FOR — the shell above and the artwork below now change independently,
+  /// which is the honest description of their relationship.
+  Widget _canvasLayer() => RepaintBoundary(
+    child: KeyedSubtree(
+      key: const ValueKey<String>('canvas-editor-panel-content'),
+      child: Listener(
+        onPointerDown: (_) => _state._viewportState.keepTheOpening(),
+        child: LayoutBuilder(builder: _viewport),
+      ),
+    ),
   );
 
-  /// The shell's furniture over the canvas — the panbars, the left edge,
-  /// the pill ([_CanvasEditorPanelShell]) — handed back while what it is
-  /// laid from is the same ([keptWhileSame]).
+  /// The view pill in its capsule, laid on the drawing — handed back while
+  /// it is the same, as the furniture is ([_shell]).
+  ///
+  /// ⛔THE STROKE FADE IS GONE (H3, 유저 2026-08-21: 「스트로크중에 캔버스
+  /// 패널의 알약 살짝 안보이게하는 기능 있는데, **삭제.** 다른 알약에도
+  /// 이런거있으면 삭제 … 진짜 그냥 **알약 불투명도 낮추는거만 심플하게
+  /// 삭제**」).
+  ///
+  /// It dropped to 0.16 for the duration of a stroke, argued for as "the
+  /// controls are in the way exactly then". They are not: the artwork keeps
+  /// every pixel the controls do not cover, and chrome that half-vanishes
+  /// while the hand works reads as the app flickering rather than as room
+  /// being made.
+  ///
+  /// ⚠️What is NOT removed, in the user's own breath: 「스트로크중 알약 위치로
+  /// 이동했다고 스트로크 끊는다거나 그런건 그대로 둠」. Whether reaching the
+  /// pill interrupts a stroke is a POINTER question and is untouched here.
+  Widget _pill(BuildContext context) {
+    final pill = _bars.bottom;
+    final height = _CanvasViewportBottomBar.heightIn(context);
+    return keptWhileSame(
+      _state._shellBars._kept,
+      #viewPill,
+      (ByIdentity(pill), height),
+      () => CanvasCapsule(
+        keyValue: 'canvas-view-pill',
+        height: height,
+        child: pill,
+      ),
+    );
+  }
+
+  /// What the pill is seated by.
+  _ViewPillSeat _pillSeat(BuildContext context) {
+    final state = _state;
+    final floor = state._floor;
+    final overlay = floor?.overlay ?? EdgeInsets.zero;
+    return _ViewPillSeat(
+      room:
+          state._floorStrips +
+          EdgeInsets.only(right: state._onFloor ? 0 : state._panbarLane),
+      coverTop: state._floorCover.top + overlay.top,
+      height: _CanvasViewportBottomBar.heightIn(context),
+      edgePills: floor?.edgePills ?? CanvasEdgePills.none,
+      rails: floor?.rails ?? CanvasSideRails.none,
+    );
+  }
+
+  /// The shell's furniture over the canvas — the panbars, the left edge
+  /// ([_CanvasEditorPanelShell]) — handed back while what it is laid from is
+  /// the same ([keptWhileSame]).
   ///
   /// 🔬F-657 (12-11, a census of twenty steps inside a cut): a step built
   /// the panel again for the picture it shows, and the furniture with it —
@@ -213,13 +269,11 @@ class _PanelBuild {
   Widget _shell() {
     final state = _state;
     final bars = state._shellBars;
-    final shown = bars.memoizedBars();
     final floor = state._floor;
     final facts = (
       bars: (
-        ByIdentity(shown.right),
-        ByIdentity(shown.horizontal),
-        ByIdentity(shown.bottom),
+        ByIdentity(_bars.right),
+        ByIdentity(_bars.horizontal),
       ),
       transport: state.widget.transport,
       edgePills: floor?.edgePills ?? CanvasEdgePills.none,
@@ -232,7 +286,6 @@ class _PanelBuild {
       onFloor: state._onFloor,
       lane: state._panbarLane,
       panbars: state.widget.panbars,
-      pill: state.widget.pill,
       rails: floor?.rails ?? CanvasSideRails.none,
       overlay: floor?.overlay ?? EdgeInsets.zero,
     );
@@ -247,11 +300,9 @@ class _PanelBuild {
         horizontalStripBar: state._onThePicture(
           (_, _) => bars.memoizedHorizontalStripBar(),
         ),
-        bottomBar: facts.pill ? shown.bottom : null,
         transport: facts.transport,
         edgePills: facts.edgePills,
         viewPillBelow: facts.viewPillBelow,
-        onViewPillLaidOut: state._rememberViewPillBelow,
         documentName: facts.documentName,
         documentAbsent: facts.documentAbsent,
         warning: state.widget.warning,
@@ -758,4 +809,60 @@ class _PanelBuild {
       child: deck,
     );
   }
+}
+
+/// What the panel's box holds, from the back ([_PanelBuild._panelBox]).
+enum _PanelPart { ground, canvas, furniture, pill }
+
+/// Lays the panel's parts out — the view pill where it is seated, the others
+/// over the whole box — with the canvas LAST: the view is framed clear of the
+/// pill, and whether that stands under what the top edge holds is known as it
+/// is seated ([_ViewPillSeat]).
+///
+/// ↩️The canvas was laid out first, and the frame that seated the pill showed
+/// it framed by the answer before: 🔬a canvas opened fitted stood 34 higher
+/// and a tenth larger for one frame (2026-12-29), and a sheet laid on the
+/// floor stepped aside so (F-607 ②).
+///
+/// 🚨THE PILL IS THIS BOX'S OWN, not the furniture's: seated in a layout of
+/// its own down there, it was laid out after the canvas again wherever a
+/// panel that opened moved it — a child whose room has not changed is not
+/// laid out with its parent.
+///
+/// The furniture runs in the box the strips' pills leave of the panel
+/// ([CanvasFloorInsets.strips]); the canvas goes on under them.
+class _PanelBoxLayout extends MultiChildLayoutDelegate {
+  _PanelBoxLayout({
+    required this.pillSeat,
+    required this.roomIs,
+    required this.pillStandsBelow,
+  });
+
+  final _ViewPillSeat pillSeat;
+
+  /// Told the room the view has, and where the pill stands, before anything
+  /// that reads them is laid out.
+  final ValueChanged<Size> roomIs;
+  final ValueChanged<bool> pillStandsBelow;
+
+  @override
+  void performLayout(Size size) {
+    roomIs(size);
+    final whole = BoxConstraints.tight(size);
+    layoutChild(_PanelPart.ground, whole);
+    layoutChild(_PanelPart.furniture, whole);
+    if (hasChild(_PanelPart.pill)) {
+      final pill = layoutChild(_PanelPart.pill, pillSeat.boundsIn(size));
+      final seat = pillSeat.seated(pill, box: size);
+      positionChild(_PanelPart.pill, seat.at);
+      pillStandsBelow(seat.below);
+    }
+    layoutChild(_PanelPart.canvas, whole);
+  }
+
+  /// ⛔Not at every build: laid out, the box repaints the furniture with it
+  /// (I-57).
+  @override
+  bool shouldRelayout(_PanelBoxLayout oldDelegate) =>
+      oldDelegate.pillSeat != pillSeat;
 }

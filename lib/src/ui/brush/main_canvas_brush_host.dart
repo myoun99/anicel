@@ -97,6 +97,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.fitFocusRect,
     this.autoFrame,
     this.unframedFit,
+    this.opensOn,
     this.openColourSampler,
     this.paperColor = ProjectBackground.defaultPaperArgb,
     this.paperNone = false,
@@ -289,6 +290,9 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// view resolves to instead of the 1:1 identity, which is how playback's
   /// camera fit stands in front of the user's own without writing over it.
   final Rect? unframedFit;
+
+  /// Forwarded to [BrushCanvasPanel.opensOn].
+  final Rect? opensOn;
 
   /// Forwarded to [BrushCanvasPanel]: the P5 eyedropper's composite sampler
   /// and pick handlers, and the P6 fill dab builder.
@@ -719,6 +723,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       fitFocusRect: widget.fitFocusRect,
       autoFrame: widget.autoFrame,
       unframedFit: widget.unframedFit,
+      opensOn: widget.opensOn,
       openColourSampler: widget.openColourSampler,
       paperColor: widget.paperColor,
       paperNone: widget.paperNone,

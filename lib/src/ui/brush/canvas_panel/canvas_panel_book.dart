@@ -64,8 +64,7 @@ class _CanvasPanelBook {
         book == null ||
         book.pages.length == 0 ||
         !_state.mounted ||
-        (viewport.viewportNotifier.value == null &&
-            _state.widget.unframedFit != null)) {
+        viewport._standsFitted) {
       return;
     }
     final view = viewport._viewport;

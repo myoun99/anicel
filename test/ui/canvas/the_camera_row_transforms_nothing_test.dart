@@ -30,6 +30,10 @@ void main() {
     final area = tester.widget<EditorCanvasArea>(find.byType(EditorCanvasArea));
     final session = area.session;
     final commands = area.canvasSelectionCommands!;
+    // The middle of what is seen lies off the camera's frame here: inside
+    // it a drag is the camera's own.
+    frameOneToOne(session);
+    await tester.pumpAndSettle();
 
     // Ink on the row the camera row will borrow: the first drawn row.
     final borrowed = session.activeCutOrNull!.layers.firstWhere(

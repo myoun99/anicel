@@ -26,6 +26,7 @@ import '../../../helpers/a_move_lands.dart';
 import '../../../helpers/app_shortcuts.dart';
 import '../../../helpers/cel_text_tool_harness.dart';
 import '../../../helpers/key_chords.dart';
+import '../../../helpers/panel_finders.dart' show frameOneToOne;
 
 /// 🚨★★★THE TEXT TOOL SETS TEXT ON THE CEL (R9-rest) — the real app, a real
 /// mouse, the keyboard's own channel.
@@ -47,6 +48,9 @@ void main() {
   /// The app with the text tool in hand, and the pixel the tests work at.
   Future<Offset> textToolInHand(WidgetTester tester) async {
     await pumpTextToolApp(tester);
+    // The cross and the handles are the screen's in size, a text the
+    // artwork's.
+    frameOneToOne(sessionOf(tester));
     await takeTextTool(tester);
     expect(textLayer(), findsOneWidget, reason: 'the tool mounts its layer');
     return canvasPixelInView(tester);

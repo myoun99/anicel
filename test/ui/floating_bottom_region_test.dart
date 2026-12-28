@@ -559,7 +559,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final cluster = find.byKey(
-        const ValueKey<String>('canvas-floating-controls'),
+        const ValueKey<String>('canvas-editor-panel-shell'),
       );
       expect(cluster, findsOneWidget);
       // No opacity widget over the cluster at all — not one sitting at 1.0,

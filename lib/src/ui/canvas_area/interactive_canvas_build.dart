@@ -520,11 +520,10 @@ class _InteractiveCanvasBuild {
       onEditDoor: (door) => session.pixelEditing.anEditMayBegin = door,
       historyManager: session.historyManager,
       // ⛔The notifier ITSELF. Null in it means "not framed yet",
-      // which the panel resolves to the identity at read time — so
-      // an untouched canvas re-derives "one artwork pixel per
-      // device pixel" every time the effective ratio moves, with
-      // nothing stored to go stale. And because the panel writes
-      // into this same object, panning no longer round-trips
+      // which the panel resolves at read time — to the paper fitted
+      // (`opensOn`), anew each time the window or the effective ratio
+      // moves, with nothing stored to go stale. And because the panel
+      // writes into this same object, panning no longer round-trips
       // through a `setState` here.
       viewportController: playbackFraming == null
           ? _state._canvasViewport
@@ -534,6 +533,7 @@ class _InteractiveCanvasBuild {
       brushToolState: _state.widget.brushToolState,
       fitFocusRect: _fitFocusRect,
       unframedFit: playbackFraming,
+      opensOn: session.paperOpenedOn.canvasRect,
       selectionCommands: _state.widget.canvasSelectionCommands,
       textCommands: _state.widget.canvasTextCommands,
       textToolOptions: _state.widget.textToolOptions,

@@ -26,7 +26,7 @@ import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 
 import 'a_canvas_standing_on_a_frame.dart';
 import 'a_shown_surface.dart';
-import 'panel_finders.dart' show visibleCanvasPoint;
+import 'panel_finders.dart' show frameOneToOne, visibleCanvasPoint;
 
 /// The app whole, on one frame of a cut, and what the user sees of the
 /// canvas's picture there, one after another ([seen]): the frame of the
@@ -152,6 +152,9 @@ class AppOnTheGlass {
       tester,
       tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)),
     );
+    // The artwork's pixels at their own size: smaller, a line that is only
+    // moved covers more texels here and fewer there.
+    frameOneToOne(app.session);
     app.session.createDrawingAtCurrentFrame();
     await tester.pumpAndSettle();
     // The run's own settings are read as the app starts.
