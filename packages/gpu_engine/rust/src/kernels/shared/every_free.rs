@@ -200,7 +200,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 47] {
         ("gpu_engine_dab_texture_free", |name| {
             let alphas = [128u8; 4];
             // SAFETY: four alphas, a side of two.
-            gives_back(name, unsafe { gpu_engine_dab_texture_new(alphas.as_ptr(), 2) }, gpu_engine_dab_texture_free);
+            gives_back(name, unsafe { gpu_engine_dab_texture_new(alphas.as_ptr(), 2, 2) }, gpu_engine_dab_texture_free);
         }),
         ("gpu_engine_dab_table_free", |name| {
             let entries = [0.5; 4];

@@ -285,7 +285,7 @@ fn a_stroke_s_step_waits_for_no_turn_of_the_engine_s_thread() {
 #[test]
 fn a_pile_names_copies_of_its_own_of_what_it_was_handed() {
     // SAFETY: CORNERS holds a side of two squared.
-    let tip = unsafe { gpu_engine_dab_texture_new(CORNERS.as_ptr(), 2) };
+    let tip = unsafe { gpu_engine_dab_texture_new(CORNERS.as_ptr(), 2, 2) };
     assert!(!tip.is_null(), "{}", last_error());
     let made = |entries: &[f64]| {
         // SAFETY: `entries` holds its count.
@@ -396,7 +396,7 @@ fn a_pile_refused_is_told_by_what_reads_the_stroke_next() {
     // is live till it is let go of, after the piles.
     unsafe {
         let own = open();
-        let tip = gpu_engine_dab_texture_new(CORNERS.as_ptr(), 2);
+        let tip = gpu_engine_dab_texture_new(CORNERS.as_ptr(), 2, 2);
         // A tip past what the integers hold (the kernel's tests).
         pile(&own, &[tipped(tip, 0.001, [10.0, 10.0])]);
         assert_eq!(done_here(&*own.engine), Ok(()), "a pile refused leaves the done alone");
@@ -430,7 +430,7 @@ fn a_stroke_is_put_away_with_no_wait_for_the_engines_turn() {
     // is let go of after what reads it.
     unsafe {
         let own = open();
-        let paper = gpu_engine_dab_texture_new(CORNERS.as_ptr(), 2);
+        let paper = gpu_engine_dab_texture_new(CORNERS.as_ptr(), 2, 2);
         assert!(!paper.is_null(), "{}", last_error());
         pile(&own, &[square([0, 0, 64, 64], INK)]);
         assert_eq!(done_here(&*own.engine), Ok(()));

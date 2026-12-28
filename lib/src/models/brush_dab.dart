@@ -298,7 +298,7 @@ class BrushDab {
   /// Paper texture: a mask tiled in CANVAS space (anchored to the canvas,
   /// no per-dab phase) whose sample darkens coverage by [textureDensity]:
   /// `coverage *= (1 - density) + density * sample`. Tile period =
-  /// `textureMask.size * textureScale` canvas pixels.
+  /// `textureMask.width * textureScale` canvas pixels, down by its height.
   final BrushTipMask? textureMask;
   final double textureScale;
   final double textureDensity;

@@ -187,6 +187,8 @@ void main() {
     required Uint8List tipPng,
     Uint8List? thumbnailPng,
     Uint8List? texturePng,
+    // The texture's whole material, in the place of a preview alone.
+    Uint8List? textureMaterial,
     Uint8List? dualPng,
     String catalogPath = '.:36:43:fixture-tip-catalog',
     String textureCatalogPath = '.:25:01:fixture-texture-catalog',
@@ -366,7 +368,10 @@ void main() {
           randomMinimumPercent: flowEffectorRandomMinimum,
         ),
         useSpray,
-        if (texturePng == null) null else patternArray(textureCatalogPath),
+        if (texturePng == null && textureMaterial == null)
+          null
+        else
+          patternArray(textureCatalogPath),
         brushSizeUnit,
         rotationEffector,
         rotationRandomScale,
@@ -488,12 +493,16 @@ void main() {
           ],
         );
       }
-      if (texturePng != null) {
+      if (texturePng != null || textureMaterial != null) {
         final textureData = BytesBuilder();
-        textureData.add(ascii.encode('catalog.zip'));
-        textureData.add(Uint8List(13));
-        textureData.add(texturePng);
-        textureData.add(Uint8List(7));
+        if (textureMaterial != null) {
+          textureData.add(textureMaterial);
+        } else {
+          textureData.add(ascii.encode('catalog.zip'));
+          textureData.add(Uint8List(13));
+          textureData.add(texturePng!);
+          textureData.add(Uint8List(7));
+        }
         database.execute(
           'INSERT INTO MaterialFile(CatalogPath, OriginalPath, FileData) '
           'VALUES (?, ?, ?)',
@@ -1390,6 +1399,51 @@ void main() {
     expect(s.shape.secondTip, isNull);
     expect(s.dualSpacing, const BrushShape().dualSpacing);
     expect(s.dualScatterCount, 1);
+  });
+
+  test('🚨a paper larger than the most kept is laid as large as it was '
+      'drawn', () async {
+    final grain = math.Random(1);
+    final layers = await Directory.systemTemp.createTemp('sut_paper');
+    addTearDown(() => deleteTempQuietly(layers));
+    final path = await buildFixture(
+      tipPng: await blackPng(6, 4),
+      textureMaterial: sutMaterialBytes({
+        'catalog.zip': Uint8List(40),
+        'data/material_0.layer': sutMaterialLayerBytes(
+          layers,
+          offscreens: [
+            (
+              attribute: offscreenAttributeBytes(
+                width: 2048,
+                height: 512,
+                columns: 8,
+                rows: 2,
+                colourChannels: 0,
+              ),
+              blocks: blockRecordsBytes({
+                // Grain, for the blocks not to deflate into the pages that
+                // lie ciphered.
+                for (var block = 0; block < 16; block += 1)
+                  block: Uint8List.fromList(
+                    List.generate(256 * 256, (_) => grain.nextInt(256)),
+                  ),
+              }),
+            ),
+          ],
+        ),
+        'thumbnail/thumbnail.png': Uint8List(30),
+      }),
+    );
+    final result = await decodeSutBrushFile(
+      File(path).readAsBytesSync(),
+      sourceName: 'fixture',
+    );
+    final s = result.presets.first.settings;
+    final paper = s.textureMaskSource!;
+    expect((paper.width, paper.height), (1024, 256));
+    // 182% of a picture kept at half its size.
+    expect(s.textureScale, closeTo(3.64, 1e-9));
   });
 
   test('imports the dual brush tip with a synced size ratio', () async {

@@ -21,6 +21,21 @@ import 'resample/coverage_resample.dart';
   );
 }
 
+/// The scale a paper tiles at — canvas pixels a texel of [kept] — for a file
+/// that names it as [percent] of the picture's own size, [drawn] on its long
+/// side: what was fitted to be kept ([brushTipMaskFitted]) is laid as large
+/// as it was drawn. A file that names none means 100.
+double brushPaperScale(
+  double? percent, {
+  required int drawn,
+  required BrushTipMask kept,
+}) {
+  final named = percent == null || !percent.isFinite || percent <= 0
+      ? 100.0
+      : percent;
+  return (named / 100.0 * drawn / kept.size).clamp(0.05, 10.0).toDouble();
+}
+
 /// What the straight RGBA picture [rgba] lays as a tip: alpha shaped by
 /// darkness, so a black-on-transparent tip reads as its own alpha and a
 /// black-on-white scan as inverted luminance. Where that holds nothing at
@@ -103,6 +118,8 @@ Future<BrushTipMask> brushTipMaskFromCoverage(
   return BrushTipMask(
     id: id,
     size: mask.size,
+    width: mask.width,
+    height: mask.height,
     alpha: mask.alpha,
     lesser: BrushTipMask(
       id: id,

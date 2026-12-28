@@ -1846,11 +1846,11 @@ final class _Held<T extends NativeType> {
 /// A bitmap dabs read — a tip's or the paper's — kept for the piles that read
 /// it, and let go with this object.
 final class GpuDabTexture implements Finalizable {
-  /// A mask's [alphas], [side] × [side] row after row, each read on 0..=1
-  /// as its byte over 255 (rust/src/kernels/dab/mod.rs
-  /// `Texture::of_alphas`).
-  factory GpuDabTexture(Uint8List alphas, int side) => _kept(
-    using((arena) => rust.dabTextureNew(_bytes(arena, alphas), side)),
+  /// A mask's [alphas], [across] × [down] row after row — a tip's as many
+  /// each way —, each read on 0..=1 as its byte over 255
+  /// (rust/src/kernels/dab/mod.rs `Texture::of_alphas`).
+  factory GpuDabTexture(Uint8List alphas, int across, int down) => _kept(
+    using((arena) => rust.dabTextureNew(_bytes(arena, alphas), across, down)),
   );
 
   /// A tip's [alphas], [side] × [side] row after row, as the summed table

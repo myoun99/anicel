@@ -11,7 +11,7 @@ import 'package:anicel/src/native/app_gpu_engine.dart' show AppKernels;
 import 'package:anicel/src/native/engine_strokes.dart';
 
 GpuDabTexture _paper() =>
-    GpuDabTexture(Uint8List(16)..fillRange(0, 16, 9), 4);
+    GpuDabTexture(Uint8List(16)..fillRange(0, 16, 9), 4, 4);
 
 /// The paper of the brush in hand is on the engine before its first dab
 /// (card the-first-stroke-after-launch-holds-one-screen-61-ms-on-the-
@@ -43,7 +43,7 @@ void main() {
     final stroke = EngineStrokes.take();
     EngineStrokes.giveBack(stroke);
     final paper = _paper();
-    final tip = GpuDabTexture(Uint8List(1024 * 1024), 1024);
+    final tip = GpuDabTexture(Uint8List(1024 * 1024), 1024, 1024);
 
     EngineStrokes.placeAhead([paper, tip], blurs: false);
 

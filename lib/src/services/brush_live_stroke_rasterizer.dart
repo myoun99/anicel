@@ -625,7 +625,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       final settings = brush();
       final paper = settings.textureMask;
       EngineStrokes.placeAhead([
-        if (paper != null) _textureOf(paper),
+        if (paper != null) _paperOf(paper),
         for (final tip in settings.tips) ..._tipReadsOf(settings, tip),
       ], blurs: settings.blurs);
     });
@@ -666,10 +666,16 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     BrushDabTipGeometry tip,
   ) => tip.boxAcross > 0.0 ? _summedOf(mask) : _textureOf(mask);
 
-  /// The tile of [mask] as the engine reads a bitmap: once per mask.
+  /// [mask] as the engine reads a bitmap tip: once per mask.
   static GpuDabTexture _textureOf(BrushTipMask mask) =>
-      _textures[mask] ??= GpuDabTexture(mask.alpha, mask.size);
+      _textures[mask] ??= GpuDabTexture(mask.alpha, mask.size, mask.size);
   static final Expando<GpuDabTexture> _textures = Expando('dab textures');
+
+  /// [mask] as the engine tiles a paper — its picture, with none of what
+  /// squared it: once per mask.
+  static GpuDabTexture _paperOf(BrushTipMask mask) => _papers[mask] ??=
+      GpuDabTexture(mask.picture, mask.width, mask.height);
+  static final Expando<GpuDabTexture> _papers = Expando('dab papers');
 
   /// [mask] as the summed table a dab reads it by under its step's box
   /// (dab.wgsl `dab_tip_boxed`): once per mask, whatever the box.
@@ -744,7 +750,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     debugPiles += 1;
     final first = _engineDabsOf;
     final mask = first?.textureMask;
-    final paper = mask == null ? null : _textureOf(mask);
+    final paper = mask == null ? null : _paperOf(mask);
     final stroke = _engineStroke ??= EngineStrokes.take();
     final blurBase = _blurBase;
     if (blurBase != null) {

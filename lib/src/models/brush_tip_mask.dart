@@ -20,7 +20,7 @@ const int maxBrushTipMaskSide = 1024;
 /// ([BrushTipMask.lesser]).
 ///
 /// 🚨A DAB NO LARGER THAN 256 px READS WHAT IT READ WHEN 256 WAS ALL THAT
-/// WAS KEPT, and so does every paper. A tip with no step reads four of its
+/// WAS KEPT. A tip with no step reads four of its
 /// texels a pixel whatever its size ([brushTipGeometry]): laid at 30 px from
 /// 1024 a side it would be four of thirty-four each way, a speckle where the
 /// picture's grey was.
@@ -84,6 +84,8 @@ BrushTipMask brushTipMaskWithLevels(
   return BrushTipMask(
     id: mask.id,
     size: mask.size,
+    width: mask.width,
+    height: mask.height,
     alpha: adjusted,
     lesser: lesser == null
         ? null
@@ -167,8 +169,12 @@ class BrushTipMask {
     required this.id,
     required this.size,
     required Uint8List alpha,
+    int? width,
+    int? height,
     this.lesser,
   }) : assert(lesser == null || lesser.size < size, 'read down'),
+       width = width ?? size,
+       height = height ?? size,
        alpha = Uint8List.fromList(alpha) {
     if (id.isEmpty) {
       throw ArgumentError.value(id, 'id', 'BrushTipMask.id must not be empty.');
@@ -179,6 +185,12 @@ class BrushTipMask {
         'size',
         'BrushTipMask.size must be greater than 0.',
       );
+    }
+    if (this.width <= 0 || this.width > size) {
+      throw ArgumentError.value(width, 'width', 'its picture is in the square');
+    }
+    if (this.height <= 0 || this.height > size) {
+      throw ArgumentError.value(height, 'height', 'its picture is in the square');
     }
     if (this.alpha.length != size * size) {
       throw ArgumentError.value(
@@ -198,6 +210,28 @@ class BrushTipMask {
   /// Row-major alpha bytes (0 = transparent, 255 = full coverage).
   final Uint8List alpha;
 
+  /// The sides of the picture that lies in the square's middle
+  /// ([BrushTipMask.square]): the square's own, but for one that was padded.
+  final int width;
+  final int height;
+
+  /// The picture's own bytes, [width] by [height], with none of what squared
+  /// it: what tiles as a paper, and what is written to a file.
+  Uint8List get picture {
+    if (width == size && height == size) {
+      return alpha;
+    }
+    final own = Uint8List(width * height);
+    for (var y = 0; y < height; y += 1) {
+      own.setRange(y * width, (y + 1) * width, alpha, _rowOf(y));
+    }
+    return own;
+  }
+
+  /// Where the picture's row [y] starts in [alpha].
+  int _rowOf(int y) =>
+      ((size - height) ~/ 2 + y) * size + (size - width) ~/ 2;
+
   /// This picture read down to [brushTipReadDownSide], where it is larger.
   final BrushTipMask? lesser;
 
@@ -208,13 +242,14 @@ class BrushTipMask {
     _ => this,
   };
 
-  /// The smaller there is of it: what a paper is tiled from, so a paper's
-  /// grain is as large as it was when no larger was kept.
+  /// The smaller there is of it.
   BrushTipMask get least => lesser ?? this;
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'size': size,
+    if (width != size) 'width': width,
+    if (height != size) 'height': height,
     'alpha': base64Encode(alpha),
     if (lesser != null) 'lesser': lesser!.toJson(),
   };
@@ -231,24 +266,26 @@ class BrushTipMask {
     required int height,
   }) {
     final side = math.max(width, height);
-    final alpha = Uint8List(side * side);
-    final offsetX = (side - width) ~/ 2;
-    final offsetY = (side - height) ~/ 2;
+    final mask = BrushTipMask(
+      id: id,
+      size: side,
+      width: width,
+      height: height,
+      alpha: Uint8List(side * side),
+    );
     for (var y = 0; y < height; y += 1) {
-      alpha.setRange(
-        (offsetY + y) * side + offsetX,
-        (offsetY + y) * side + offsetX + width,
-        pixels,
-        y * width,
-      );
+      final row = mask._rowOf(y);
+      mask.alpha.setRange(row, row + width, pixels, y * width);
     }
-    return BrushTipMask(id: id, size: side, alpha: alpha);
+    return mask;
   }
 
   factory BrushTipMask.fromJson(Map<String, dynamic> json) {
     return BrushTipMask(
       id: json['id'] as String,
       size: json['size'] as int,
+      width: json['width'] as int?,
+      height: json['height'] as int?,
       alpha: base64Decode(json['alpha'] as String),
       lesser: switch (json['lesser']) {
         final Map<String, dynamic> lesser => BrushTipMask.fromJson(lesser),
@@ -262,7 +299,11 @@ class BrushTipMask {
     if (identical(this, other)) {
       return true;
     }
-    if (other is! BrushTipMask || other.id != id || other.size != size) {
+    if (other is! BrushTipMask ||
+        other.id != id ||
+        other.size != size ||
+        other.width != width ||
+        other.height != height) {
       return false;
     }
     for (var index = 0; index < alpha.length; index += 1) {

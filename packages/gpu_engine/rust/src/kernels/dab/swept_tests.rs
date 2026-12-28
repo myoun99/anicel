@@ -52,7 +52,7 @@ fn apart(one: &[Dab], other: &[Dab]) -> u32 {
 /// without, and a picture turned.
 fn each_tip(mut with: impl FnMut(&str, Dab)) {
     let picture: Vec<u8> = (0..32 * 32u32).map(|at| (at.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
-    let picture = Texture::of_alphas(&picture, 32).expect("a picture");
+    let picture = Texture::of_alphas(&picture, [32; 2]).expect("a picture");
     let share = evening(0.2);
     for ramp in [1.0, 11.0] {
         let (coverage, pile) = ramp_of(ramp);

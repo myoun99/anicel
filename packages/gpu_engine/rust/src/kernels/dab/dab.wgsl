@@ -35,16 +35,17 @@
 @group(0) @binding(0) var<storage, read> plan: array<u32>;
 
 // The head: where the tiles start; the stroke's paper — its texture's
-// place, NO_TABLE for none; its side; a pixel's step across it in 1/65536
-// texel; and how a dab meets it (PAPER_*) —; and the view of its second
+// place, NO_TABLE for none; its sides, across and down; a pixel's step on
+// it in 1/65536 texel; and how a dab meets it (PAPER_*) —; and the view of its second
 // tip — the mode, NO_TABLE for none, and the density.
 const HEAD_TILES: u32 = 0u;
 const HEAD_PAPER: u32 = 1u;
-const HEAD_PAPER_SIDE: u32 = 2u;
-const HEAD_PAPER_STEP: u32 = 3u;
-const HEAD_PAPER_MODE: u32 = 4u;
-const HEAD_SECOND: u32 = 5u;
-const HEAD_SECOND_DENSITY: u32 = 6u;
+const HEAD_PAPER_ACROSS: u32 = 2u;
+const HEAD_PAPER_DOWN: u32 = 3u;
+const HEAD_PAPER_STEP: u32 = 4u;
+const HEAD_PAPER_MODE: u32 = 5u;
+const HEAD_SECOND: u32 = 6u;
+const HEAD_SECOND_DENSITY: u32 = 7u;
 
 // A stroke tile: its column and row on the canvas's grid, its slot, where
 // its list starts and how long it is, where on the paper its first column
@@ -543,12 +544,13 @@ fn dab_paper_along(phase: u32, local: u32, side: u32) -> vec2<u32> {
 // meets the same paper, so it is read once, before the walk.
 fn dab_paper(tile: u32, lx: u32, ly: u32) -> u32 {
   let paper = plan[HEAD_PAPER];
-  let side = plan[HEAD_PAPER_SIDE];
-  let x = dab_paper_along(plan[tile + TILE_PAPER_ACROSS], lx, side);
-  let y = dab_paper_along(plan[tile + TILE_PAPER_DOWN], ly, side);
-  let next = (x.x + 1u) % side;
-  let row = paper + y.x * side;
-  let below = paper + ((y.x + 1u) % side) * side;
+  let across = plan[HEAD_PAPER_ACROSS];
+  let down = plan[HEAD_PAPER_DOWN];
+  let x = dab_paper_along(plan[tile + TILE_PAPER_ACROSS], lx, across);
+  let y = dab_paper_along(plan[tile + TILE_PAPER_DOWN], ly, down);
+  let next = (x.x + 1u) % across;
+  let row = paper + y.x * across;
+  let below = paper + ((y.x + 1u) % down) * across;
   return dab_lerp(
     dab_lerp(plan[row + x.x], plan[row + next], x.y),
     dab_lerp(plan[below + x.x], plan[below + next], x.y),

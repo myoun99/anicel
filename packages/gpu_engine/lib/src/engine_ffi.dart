@@ -3271,10 +3271,14 @@ external void gridLay(
   int count,
 );
 
-@Native<Pointer<DabTexture> Function(Pointer<Uint8>, Uint32)>(
+@Native<Pointer<DabTexture> Function(Pointer<Uint8>, Uint32, Uint32)>(
   symbol: 'gpu_engine_dab_texture_new',
 )
-external Pointer<DabTexture> dabTextureNew(Pointer<Uint8> alphas, int side);
+external Pointer<DabTexture> dabTextureNew(
+  Pointer<Uint8> alphas,
+  int across,
+  int down,
+);
 
 @Native<Pointer<DabTexture> Function(Pointer<Uint8>, Uint32)>(
   symbol: 'gpu_engine_dab_summed_tip_new',

@@ -2,6 +2,7 @@ import '../brush_import_result.dart';
 import '../brush_preset_id_mint.dart';
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:sqlite3/sqlite3.dart';
@@ -161,16 +162,20 @@ Future<BrushImportResult> _decode(
 
     var tips = const <BrushTipMask>[];
     if (_intOf(variant['BrushUsePatternImage']) == 1) {
-      tips = await _tipMasksFromPatternArray(
-        variant['BrushPatternImageArray'],
-        materials: materials,
-        maskId: '$idBase-tip',
-        part: (brushName: name, describe: 'tip bitmap', warnings: warnings),
-      );
+      tips = [
+        for (final (:mask, drawn: _) in await _picturesOfArray(
+          variant['BrushPatternImageArray'],
+          materials: materials,
+          maskId: '$idBase-tip',
+          part: (brushName: name, describe: 'tip bitmap', warnings: warnings),
+        ))
+          mask,
+      ];
     }
     // Paper texture material (canvas-anchored overlay), referenced the same
     // way as the pattern array.
     BrushTipMask? textureMask;
+    var textureScale = 1.0;
     var textureInvert = false;
     var textureBrightness = 0.0;
     var textureContrast = 0.0;
@@ -181,8 +186,8 @@ Future<BrushImportResult> _decode(
         describe: 'paper texture',
         warnings: warnings,
       );
-      textureMask = _theOneOf(
-        await _tipMasksFromPatternArray(
+      final paper = _theOneOf(
+        await _picturesOfArray(
           variant['TextureImage'],
           materials: materials,
           maskId: '$idBase-texture',
@@ -190,7 +195,14 @@ Future<BrushImportResult> _decode(
         ),
         part,
       );
-      if (textureMask != null) {
+      if (paper != null) {
+        textureMask = paper.mask;
+        // `TextureScale2` is a percentage of the texture's native size.
+        textureScale = brushPaperScale(
+          _doubleOf(variant['TextureScale2']),
+          drawn: paper.drawn,
+          kept: paper.mask,
+        );
         // ⛔CARRIED, not baked in here — see the same change in the ABR
         // importer. The levels are three brush settings now, so baking them
         // into the mask on the way in would be the one thing that could
@@ -249,14 +261,14 @@ Future<BrushImportResult> _decode(
         warnings: warnings,
       );
       dualMask = _theOneOf(
-        await _tipMasksFromPatternArray(
+        await _picturesOfArray(
           variant['DualPatternImageArray'],
           materials: materials,
           maskId: '$idBase-dual',
           part: part,
         ),
         part,
-      );
+      )?.mask;
     }
 
     presets.add(
@@ -267,6 +279,7 @@ Future<BrushImportResult> _decode(
           variant,
           tips: tips,
           textureMaskSource: textureMask,
+          textureScale: textureScale,
           textureInvert: textureInvert,
           textureBrightness: textureBrightness,
           textureContrast: textureContrast,
@@ -296,6 +309,7 @@ BrushSettings _settingsFromVariant(
   double textureBrightness = 0.0,
   double textureContrast = 0.0,
   BrushTextureMode textureMode = BrushTextureMode.multiply,
+  double textureScale = 1.0,
   BrushTipMask? dualMask,
 }) {
   // `BrushSizeUnit` scales the stored number: 0 stores pixels outright, 2
@@ -416,7 +430,7 @@ BrushSettings _settingsFromVariant(
     textureBrightness: textureBrightness,
     textureContrast: textureContrast,
     textureMode: textureMode,
-    textureScale: _textureScaleOf(variant),
+    textureScale: textureScale,
     textureDensity: _textureDensityOf(variant),
     mixesGroundColor: mixesGroundColor,
     paintAmount: paintAmount,
@@ -814,15 +828,6 @@ double _dualMaskScaleOf(
   return scale.clamp(0.05, 10.0).toDouble();
 }
 
-/// `TextureScale2` is a percentage of the texture's native size.
-double _textureScaleOf(Map<String, Object?> variant) {
-  final scale = _doubleOf(variant['TextureScale2']);
-  if (scale == null || !scale.isFinite || scale <= 0.0) {
-    return 1.0;
-  }
-  return (scale / 100.0).clamp(0.05, 10.0).toDouble();
-}
-
 /// `TextureDensity` is the overlay strength in percent.
 double _textureDensityOf(Map<String, Object?> variant) {
   final density = _doubleOf(variant['TextureDensity']);
@@ -1048,13 +1053,16 @@ double _effectorMinimumRatio(Object? blob, int sourceIndex) {
   return (minimum / 100.0).clamp(0.0, 1.0).toDouble();
 }
 
-/// Every mask [patternArray] names, in its order — the first under [maskId],
+/// A picture of a brush's as it is kept, and the long side it was drawn at.
+typedef _Picture = ({BrushTipMask mask, int drawn});
+
+/// Every picture [patternArray] names, in its order — the first under [maskId],
 /// each further material under `[maskId]-2`, `-3`, … (a material named twice
 /// is one mask, taken twice).
 ///
 /// ↩️Only the earliest material was read, so a brush of several tips came
 /// in with its first alone (F-176-Q3).
-Future<List<BrushTipMask>> _tipMasksFromPatternArray(
+Future<List<_Picture>> _picturesOfArray(
   Object? patternArray, {
   required List<({String path, Uint8List data})> materials,
   required String maskId,
@@ -1071,11 +1079,11 @@ Future<List<BrushTipMask>> _tipMasksFromPatternArray(
     _leftOut(part, 'reference not found');
     return const [];
   }
-  final masks = <({String path, Uint8List data}), BrushTipMask?>{};
-  final tips = <BrushTipMask>[];
+  final masks = <({String path, Uint8List data}), _Picture?>{};
+  final tips = <_Picture>[];
   for (final material in named) {
     if (!masks.containsKey(material)) {
-      masks[material] = await _tipMaskOf(
+      masks[material] = await _pictureOf(
         material,
         id: masks.isEmpty ? maskId : '$maskId-${masks.length + 1}',
         part: part,
@@ -1091,7 +1099,7 @@ Future<List<BrushTipMask>> _tipMasksFromPatternArray(
 /// What a one-mask slot — the paper texture, the dual tip — keeps of
 /// [masks]: the first, said aloud when the file names more (Clip Studio
 /// lets a dual tip take turns too).
-BrushTipMask? _theOneOf(List<BrushTipMask> masks, _BrushPart part) {
+_Picture? _theOneOf(List<_Picture> masks, _BrushPart part) {
   if (masks.length > 1) {
     part.warnings.add(
       'Brush "${part.brushName}": ${part.describe} has ${masks.length} '
@@ -1199,7 +1207,7 @@ List<({String path, Uint8List data})> _materialsNamedBy(
   return named;
 }
 
-/// [material]'s tip as a mask — the tip itself ([sutMaterialTipCoverage]),
+/// [material]'s tip, kept as a mask — the tip itself ([sutMaterialTipCoverage]),
 /// or, said aloud, its preview — or `null`, with a warning, when it holds
 /// neither.
 ///
@@ -1208,17 +1216,20 @@ List<({String path, Uint8List data})> _materialsNamedBy(
 /// one first (measured 2026-10-25, board
 /// an-imported-pencil-drops-its-second-brush). ↩️The first of two equal
 /// areas came in, so those brushes came in drawing nothing at all.
-Future<BrushTipMask?> _tipMaskOf(
+Future<_Picture?> _pictureOf(
   ({String path, Uint8List data}) material, {
   required String id,
   required _BrushPart part,
 }) async {
   final tip = sutMaterialTipCoverage(material.data);
   if (tip != null) {
-    return brushTipMaskFromCoverage(
-      tip.coverage,
-      size: (width: tip.width, height: tip.height),
-      id: id,
+    return (
+      mask: await brushTipMaskFromCoverage(
+        tip.coverage,
+        size: (width: tip.width, height: tip.height),
+        id: id,
+      ),
+      drawn: math.max(tip.width, tip.height),
     );
   }
   final pngs = _largestPngs(material.data);
@@ -1239,7 +1250,7 @@ Future<BrushTipMask?> _tipMaskOf(
         'Brush "${part.brushName}": ${part.describe} could not be read from '
         'its material; imported from its preview.',
       );
-      return mask;
+      return (mask: mask, drawn: mask.size);
     }
   }
   _leftOut(part, 'material holds a blank image alone');

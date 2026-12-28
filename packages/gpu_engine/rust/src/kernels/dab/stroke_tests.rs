@@ -738,7 +738,7 @@ fn a_stroke_that_rubbed_leaves_a_painting_one_clean_planes() {
 
 /// A paper of 16 a side, a texel of each alpha.
 fn a_paper() -> Texture {
-    Texture::of_alphas(&(0..=255).collect::<Vec<u8>>(), 16).expect("a paper")
+    Texture::of_alphas(&(0..=255).collect::<Vec<u8>>(), [16; 2]).expect("a paper")
 }
 
 fn over(paper: &Texture) -> Paper<'_> {
@@ -834,7 +834,7 @@ fn a_paper_written_is_told_apart_by_where_it_was_asked() {
     // SAFETY: the engine is live through every call.
     unsafe { gpu_engine_timed(&engine, true) };
     let parts = |file: &str| parts_told(&engine, file);
-    let (paper, another) = (a_paper(), Texture::of_alphas(&(0..=255).rev().collect::<Vec<u8>>(), 16).expect("a paper"));
+    let (paper, another) = (a_paper(), Texture::of_alphas(&(0..=255).rev().collect::<Vec<u8>>(), [16; 2]).expect("a paper"));
     stroke.plans().place(&engine, &[&paper]).expect("placed");
     let ahead = parts("dab/mod.rs:");
     assert_eq!(ahead.len(), 1, "the paper placed ahead: one part");

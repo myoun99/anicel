@@ -44,7 +44,7 @@ fn what_a_frame_of_a_stroke_costs() {
     println!("pile cost: {} ({:?})", info.name, info.backend);
     let evening = table(&(0..EVENING_ENTRIES).map(|at| (at as f64 / 1024.0).min(1.0) * 0.05).collect::<Vec<_>>());
     let alphas: Vec<u8> = (0..128 * 128u32).map(|at| (at.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
-    let picture = Texture::of_alphas(&alphas, 128).expect("a picture");
+    let picture = Texture::of_alphas(&alphas, [128; 2]).expect("a picture");
     for said in [false, true] {
         for size in SIZES {
             let entries = (size / 2.0 * 16.0) as usize + 32;
@@ -139,7 +139,7 @@ fn what_a_tips_side_costs() {
         for side in [256u32, 512, 1024, 2048] {
             let alphas: Vec<u8> = (0..side * side).map(|at| (at.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
             let said = [false, true].map(|boxed| {
-                let made = || if boxed { Texture::summed(&alphas, side) } else { Texture::of_alphas(&alphas, side) }.expect("a tip");
+                let made = || if boxed { Texture::summed(&alphas, side) } else { Texture::of_alphas(&alphas, [side; 2]) }.expect("a tip");
                 let texels = if boxed { (f64::from(side) / size).max(1.0) } else { 0.0 };
                 let step = size * 0.05;
                 let a_frame = (FRAMES[0] / step).ceil() as usize;

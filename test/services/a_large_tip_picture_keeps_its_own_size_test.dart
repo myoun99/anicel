@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/brush_anti_alias.dart';
 import 'package:anicel/src/models/brush_dab.dart';
-import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -149,13 +148,6 @@ void main() {
     );
     expect(sidesOf(turned), [600, 256]);
     expect(turned.readAt(100).alpha[128 * 256 + 128], 0);
-  });
-
-  test('a paper is tiled from the smallest, its grain as large as it was',
-      () async {
-    final paper = await imported(1000, grain);
-    expect(BrushShape(textureMaskSource: paper).textureMask, paper.least);
-    expect(paper.least.size, 256);
   });
 
   test('stripes four pixels apart are laid apart at their own size', () async {

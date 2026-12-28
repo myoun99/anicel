@@ -233,17 +233,17 @@ unsafe fn with_rubs<T>(
     }
 }
 
-/// A bitmap a dab reads — a mask's `side` alphas a side, row after row
+/// A bitmap a dab reads — a mask's alphas, `across` by `down`, row after row
 /// ([`Texture::of_alphas`]) — kept for the piles that read it. Null where
 /// the alphas don't make one; see the last error.
 ///
 /// # Safety
-/// `alphas` holds `side × side`.
+/// `alphas` holds `across × down`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_dab_texture_new(alphas: *const u8, side: u32) -> *mut Texture {
+pub unsafe extern "C" fn gpu_engine_dab_texture_new(alphas: *const u8, across: u32, down: u32) -> *mut Texture {
     // SAFETY: see the function's contract.
-    let alphas = unsafe { std::slice::from_raw_parts(alphas, side as usize * side as usize) };
-    Texture::of_alphas(alphas, side).map_or(std::ptr::null_mut(), hands_bytes)
+    let alphas = unsafe { std::slice::from_raw_parts(alphas, across as usize * down as usize) };
+    Texture::of_alphas(alphas, [across, down]).map_or(std::ptr::null_mut(), hands_bytes)
 }
 
 /// A bitmap tip's alphas — `side` a side, row after row — as the summed
