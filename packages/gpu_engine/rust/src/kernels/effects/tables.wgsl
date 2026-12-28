@@ -11,7 +11,13 @@
 //
 // Between two bytes — a pixel a blur or a colour hands on unrounded — it is
 // as far between their two entries, in integers, so every device gives the
-// same number.
+// same number: a curve goes on between them. Bits do not, nor does a step,
+// and where a colour is counted in `whole` bytes it is the byte it is
+// nearest.
+//
+// ↩️Till 2026-12-28 every table was read as a curve, and fx Arithmetic after
+// another effect made of a red between 127 and 128, by Xor 128, any red
+// between 255 and 0 (🔬97 pixels of a face under a gradient, in the app).
 
 const TABLE_WORDS: u32 = 128u;
 
@@ -30,13 +36,15 @@ fn table_16(table: u32, value: u32) -> u32 {
   return (table_entry(table, at) * (257u - past) + table_entry(table, at + 1u) * past + 128u) / 257u;
 }
 
-// `pixel`, straight, through the four. A clear one is black before it is
-// made to show, whatever its bytes hold — or stays clear, where not `shows`.
-fn tables_16(pixel: vec4<u32>, shows: bool) -> vec4<u32> {
+// `pixel`, straight, through the four, its colour counted in `whole` bytes or
+// not. A clear one is black before it is made to show, whatever its bytes
+// hold — or stays clear, where not `shows`.
+fn tables_16(pixel: vec4<u32>, shows: bool, whole: bool) -> vec4<u32> {
   if (pixel.w == 0u && !shows) {
     return vec4<u32>(0u);
   }
-  let colour = select(pixel.xyz, vec3<u32>(0u), pixel.w == 0u);
+  let own = select(pixel.xyz, vec3<u32>(0u), pixel.w == 0u);
+  let colour = select(own, (own + 128u) / 257u * 257u, whole);
   return vec4<u32>(
     table_16(0u, colour.x),
     table_16(1u, colour.y),

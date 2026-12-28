@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -182,6 +183,71 @@ void main() {
       }
     });
   }
+
+  /// Every byte of red at 0.703 of itself — of none does that make one
+  /// halfway between two — and [then] of what that hands on: what came of
+  /// [was], laid and read.
+  Future<List<({int was, int laid, double read})>> ofWhatLiesBetween(
+    ResolvedLayerEffect then,
+  ) async {
+    final was = colours();
+    final chain = [
+      effectOf(EffectKind.gammaPedestalGain, {'redGain': 0.703}),
+      then,
+    ];
+    final laid = await aRowLaidOnTheEngine(
+      composite,
+      letters,
+      celOf(was),
+      chain,
+    );
+    return [
+      // The rows that are opaque.
+      for (var at = 0; at < side * 64 * 4; at += 4)
+        (
+          was: was[at],
+          laid: laid[at],
+          read: pixelThroughChain(
+            chain,
+            on: (
+              paper: const CanvasSize(width: side, height: side),
+              x: at ~/ 4 % side,
+              y: at ~/ 4 ~/ side,
+            ),
+            red: was[at],
+            green: was[at + 1],
+            blue: was[at + 2],
+            alpha: 255,
+          ).red.toDouble(),
+        ),
+    ];
+  }
+
+  test('🎯bits of what a colour before it hands on between two bytes are '
+      'those of the byte it is nearest', () async {
+    final made = await ofWhatLiesBetween(
+      effectOf(EffectKind.arithmetic, {'redValue': 128}),
+    );
+    for (final (:was, :laid, :read) in made) {
+      final want = (was * 0.703).round() ^ 128;
+      expect((laid, read), (want, want), reason: 'of $was');
+    }
+    // 127.2: between 127 and 128, which bit 128 sets furthest apart.
+    expect(made.where((pixel) => pixel.was == 181), isNotEmpty);
+  });
+
+  test('levels of what a colour before them hands on between two bytes lie '
+      'as far between', () async {
+    final made = await ofWhatLiesBetween(
+      effectOf(EffectKind.levels, {'redInputWhite': 64}),
+    );
+    // Four of a byte for one: of the byte it is nearest it would be two off.
+    for (final (:was, :laid, :read) in made) {
+      final want = math.min(was * 0.703 * 255 / 64, 255);
+      expect(laid, closeTo(want, 0.55), reason: 'of $was');
+      expect(read.round(), laid, reason: 'of $was');
+    }
+  });
 
   // After Effects' cel is the comp's size, so an alpha turned over there
   // fills the comp round what is drawn. A folder whose rows stand for less

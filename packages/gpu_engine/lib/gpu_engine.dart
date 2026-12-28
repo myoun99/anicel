@@ -3475,7 +3475,8 @@ enum GpuColourLaw {
 
   /// Each channel through a table of its own (`tables.wgsl`): 512 words,
   /// then the paper's left, top, right and bottom — inside which alone a
-  /// clear pixel shows as they make it.
+  /// clear pixel shows as they make it —, and whether a colour is counted in
+  /// whole bytes, 1, or lies between two of them, 0.
   tables,
 
   /// How brightly it shines past a threshold (`bright.wgsl`), what fx Glow

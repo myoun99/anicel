@@ -355,22 +355,35 @@ pub(crate) const TABLES_WORDS: usize = 512;
 /// The four tables, and the `paper`: a clear pixel shows as they make it
 /// inside it alone — After Effects' layer ends there, and the app's row,
 /// which holds what is drawn past it, is not to end in an edge of its own.
+/// A colour is counted in `whole` bytes, or is as far between two of them
+/// as it lies.
 #[derive(Clone)]
 pub(crate) struct Tables {
     pub words: Box<[u32; TABLES_WORDS]>,
     pub paper: [i32; 4],
+    pub whole: bool,
 }
 
 /// The words the app names them by: the tables', then the paper's left,
-/// top, right and bottom, an i32's bits each.
-pub(crate) const TABLES_NAMED: usize = TABLES_WORDS + 4;
+/// top, right and bottom, an i32's bits each, and whether a colour is
+/// counted in whole bytes.
+pub(crate) const TABLES_NAMED: usize = TABLES_WORDS + 5;
 
 impl Tables {
-    /// The tables `named` says: any words are some.
+    /// The tables `named` says: any words are some; `None` where the last
+    /// of them is neither yes nor no.
     pub(crate) fn of(named: [u32; TABLES_NAMED]) -> Option<Self> {
-        let (words, paper) = named.split_at(TABLES_WORDS);
-        let paper = <[u32; 4]>::try_from(paper).ok()?.map(|side| side as i32);
-        Some(Self { words: Box::new(words.try_into().ok()?), paper })
+        let (words, told) = named.split_at(TABLES_WORDS);
+        let [left, top, right, bottom, whole] = <[u32; 5]>::try_from(told).ok()?;
+        let paper = [left, top, right, bottom].map(|side| side as i32);
+        (whole < 2).then_some(Self { words: Box::new(words.try_into().ok()?), paper, whole: whole == 1 })
+    }
+
+    /// What the kernel is told beside the four: the paper's, then whether a
+    /// colour is counted in whole bytes.
+    pub(crate) fn told(&self) -> [u32; 5] {
+        let [left, top, right, bottom] = self.paper.map(|side| side as u32);
+        [left, top, right, bottom, u32::from(self.whole)]
     }
 }
 

@@ -1378,7 +1378,7 @@ class _TreePlan {
         PaintedLaw(:final law) => (_engineLaw(law.kind), law.words),
         PaintedTables(:final tables) => (
           GpuColourLaw.tables,
-          [...tables.words, ..._paperWords],
+          [...tables.words, ..._paperWords, if (tables.inWholeBytes) 1 else 0],
         ),
         PaintedShift(:final shift) => (
           GpuColourLaw.shift,

@@ -74,13 +74,14 @@ final class ChannelLevels {
 final class ChannelTables {
   /// Red, green and blue each bent by its curve of [_colours], the alpha as
   /// it is.
-  ChannelTables.of(this._colours)
+  ChannelTables.of(this._colours, {this.inWholeBytes = false})
     : assert(_colours.length == 3),
       _alpha = _asItIs;
 
   /// The alpha bent by its curve, red, green and blue as they are.
   ChannelTables.ofAlpha(this._alpha)
-    : _colours = const [_asItIs, _asItIs, _asItIs];
+    : _colours = const [_asItIs, _asItIs, _asItIs],
+      inWholeBytes = false;
 
   /// fx Levels: [all]'s first, and red's, green's and blue's own over what
   /// that puts. The whole sets where the picture's black and white lie, and a
@@ -103,10 +104,16 @@ final class ChannelTables {
   }) : _colours = [
          for (final own in [red, green, blue]) (value) => own.of(all.of(value)),
        ],
-       _alpha = alpha.of;
+       _alpha = alpha.of,
+       inWholeBytes = false;
 
   final List<ChannelCurve> _colours;
   final ChannelCurve _alpha;
+
+  /// Whether a red, green or blue is counted as the byte it is nearest — a
+  /// sum of bytes, its bits' among them, has nothing between two of them —
+  /// or, a curve, lies as far between two entries as between their bytes.
+  final bool inWholeBytes;
 
   static double _asItIs(double value) => value;
 
@@ -145,8 +152,11 @@ final class ChannelTables {
 
   /// One straight pixel through the four — a clear one as the black it is.
   WidePixel through(WidePixel pixel) {
-    int colour(int table, int value) =>
-        _through(table, pixel.alpha == 0 ? 0 : value);
+    int colour(int table, int value) {
+      final own = pixel.alpha == 0 ? 0 : value;
+      return _through(table, inWholeBytes ? (own + 128) ~/ 257 * 257 : own);
+    }
+
     return (
       red: colour(0, pixel.red),
       green: colour(1, pixel.green),

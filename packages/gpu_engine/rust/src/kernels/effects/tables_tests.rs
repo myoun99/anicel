@@ -45,9 +45,14 @@ fn compiled() -> &'static wgpu::ComputePipeline {
 /// Each pixel through `channels`' tables on the GPU, shown where it is
 /// clear or not, and the pixels that came out.
 fn through(channels: [fn(u32) -> u32; 4], cases: &[(Pixel, bool)]) -> Vec<Pixel> {
+    counted(false, channels, cases)
+}
+
+/// [`through`], a colour counted in `whole` bytes or not.
+fn counted(whole: bool, channels: [fn(u32) -> u32; 4], cases: &[(Pixel, bool)]) -> Vec<Pixel> {
     let words: Vec<u32> = cases
         .iter()
-        .flat_map(|&([r, g, b, a], shows)| [r | (g << 16), b | (a << 16), u32::from(shows)])
+        .flat_map(|&([r, g, b, a], shows)| [r | (g << 16), b | (a << 16), u32::from(shows) | u32::from(whole) << 1])
         .collect();
     run_cases(compiled(), &tables(channels)[..], &words, cases.len() * 2)
         .chunks_exact(2)
@@ -89,6 +94,17 @@ fn a_value_between_two_bytes_lies_between_their_entries() {
     let steep: fn(u32) -> u32 = |c| [0, 300, 1000][c.min(2) as usize];
     let got = through([steep, steep, same, steep], &[([357, 457, 1, 457], true)]);
     assert_eq!(got, [[572, 845, 1, 845]]);
+}
+
+/// Counted in whole bytes a colour is the entry of the byte it is nearest —
+/// 128 of the 257 past byte 1 its own still, 129 byte 2's, and what is
+/// barely under white white's —, and an alpha lies between two as ever.
+#[test]
+fn a_colour_in_whole_bytes_is_its_nearest_s_entry() {
+    let steep: fn(u32) -> u32 = |c| [0, 300, 1000][c.min(2) as usize];
+    let cases = [([385, 386, FULL - 128, 457], true), ([257, 128, FULL - 129, FULL], true)];
+    let got = counted(true, [steep, steep, same, steep], &cases);
+    assert_eq!(got, [[300, 1000, FULL, 845], [300, 0, FULL - 257, 1000]]);
 }
 
 /// A clear pixel is black before it is made to show, whatever its bytes

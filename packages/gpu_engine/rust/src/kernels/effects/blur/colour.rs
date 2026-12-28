@@ -253,7 +253,7 @@ impl Makes {
 const KERNELS: [(&[&str], Makes); 29] = [
     (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
     (&[HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
-    (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at))")),
+    (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at), law_word(4u) == 1u)")),
     (&[LINEAR_WGSL, BRIGHT_WGSL], Straight("bright_16(pixel)")),
     (&[WIDE_WGSL, DRAWN_WGSL, GRADIENT_WGSL], Straight("gradient_16(pixel, at)")),
     (&[DRAWN_WGSL, NOISE_WGSL], Straight("noise_16(pixel, at)")),
@@ -334,14 +334,14 @@ impl ColourPass {
         (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         colour: &Colour,
     ) -> Option<Lent> {
-        let paper = match colour {
-            Colour::Tables(of) => of.paper.map(|side| side as u32),
-            _ => [0; 4],
+        let told = match colour {
+            Colour::Tables(of) => of.told(),
+            _ => [0; 5],
         };
         let (kernel, words, table): (_, &[u32], Option<&[u32]>) = match colour {
             Colour::Matrix(words) => (0, words, None),
             Colour::Change(of) => (1, &of.words, Some(&of.table[..])),
-            Colour::Tables(of) => (2, &paper, Some(&of.words[..])),
+            Colour::Tables(of) => (2, &told, Some(&of.words[..])),
             Colour::Bright(of) => (3, &of.words, Some(&of.table[..])),
             Colour::Gradient(words) => (4, words, None),
             Colour::Noise(words) => (5, words, None),

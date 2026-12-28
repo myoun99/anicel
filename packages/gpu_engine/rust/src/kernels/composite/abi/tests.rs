@@ -444,7 +444,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     let turned = |at: u32| if at < 256 { 65535 - at * 257 } else { at % 256 * 257 };
     let tables: Vec<u32> = (0..512u32)
         .map(|word| turned(word * 2) | turned(word * 2 + 1) << 16)
-        .chain([3, -2i32 as u32, 200, 90])
+        .chain([3, -2i32 as u32, 200, 90, 1])
         .collect();
     let plan = planned();
     // SAFETY: `plan` is live; each array holds what its call reads.
@@ -600,6 +600,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
             Op::Colour(Colour::Tables(Tables {
                 words: tables[..512].to_vec().try_into().expect("four tables"),
                 paper: [3, -2, 200, 90],
+                whole: true,
             })),
             Op::Laid { lays: Lays::Over([]), against: Against::Back(1) },
             Op::Laid { lays: Lays::Matte([1]), against: Against::Back(4) },
@@ -708,7 +709,8 @@ fn what_a_chain_s_call_refuses_says_why() {
         for (law, words, said) in [
             (CHANGE, &no_change[..], "a colour change of 532 words"),
             (CHANGE, &[0; 11], "a colour change of 11 words"),
-            (TABLES, &[0; 512], "tables of 512 words"),
+            (TABLES, &[0; 516], "tables of 516 words"),
+            (TABLES, &[2; 517], "tables of 517 words"),
             (BRIGHT, &[4, 0, 1], "a threshold of 3 words"),
             (GRADIENT, &[0, 0, 0, 0, 0, 0, 2, 0, 0, 0], "a gradient of 10 words"),
             (NOISE, &[0, 65536, 0], "a grain of 3 words"),

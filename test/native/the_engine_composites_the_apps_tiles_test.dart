@@ -1016,7 +1016,7 @@ void main() {
           (at) => 9000 + 200 * at,
           (at) => 6000 + 233 * at,
         ]),
-        ...[10, 5, 300, 121],
+        ...[10, 5, 300, 121, 0],
       ])
       // Out from a point past the left, thrown a pixel or so along the way,
       // a third of what lies under it kept.

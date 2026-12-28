@@ -139,6 +139,25 @@ void main() {
     expect((made.red, made.green), (179, 357));
   });
 
+  test('counted in whole bytes, a colour is what the byte it is nearest comes '
+      'out as, and the alpha lies between two still', () {
+    double turned(double value) => 1 - value;
+    ChannelTables of({required bool inWholeBytes}) => ChannelTables.of(
+      [turned, turned, turned],
+      inWholeBytes: inWholeBytes,
+    );
+    // 128 of the 257 past byte 1 is byte 1's still, 129 is byte 2's.
+    const pixel = (red: 385, green: 386, blue: 65535, alpha: 300);
+    expect(
+      of(inWholeBytes: true).through(pixel),
+      (red: 254 * 257, green: 253 * 257, blue: 0, alpha: 300),
+    );
+    expect(
+      of(inWholeBytes: false).through(pixel),
+      (red: 65150, green: 65149, blue: 0, alpha: 300),
+    );
+  });
+
   test('plain levels give every byte back, and each value alone moves one',
       () {
     final same = [

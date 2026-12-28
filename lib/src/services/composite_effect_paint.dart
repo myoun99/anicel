@@ -798,7 +798,13 @@ _PaintPart _arithmeticPart(ResolvedLayerEffect effect) {
   ];
   return sums.every((sum) => sum.changesNone)
       ? const _NoPart()
-      : _curvesPart([for (final sum in sums) sum.of]);
+      : _PixelPart(
+          PaintedTables(
+            ChannelTables.of([
+              for (final sum in sums) sum.of,
+            ], inWholeBytes: true),
+          ),
+        );
 }
 
 /// fx Exposure's curves: the Master's for the three, or each channel's own
