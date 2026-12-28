@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/canvas/presses_wait_for_the_frame.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
+import 'package:anicel/src/ui/playback/moves_wait_for_their_pictures.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 import 'package:anicel/src/ui/session/stands_with_its_picture.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
@@ -482,23 +483,50 @@ void main() {
       expect(s.drawn, hasLength(2));
     });
 
-    testWidgets('one asked for again, its picture there by another\'s making, '
-        'is drawn then, and once', (tester) async {
-      final s = await onAScreen(tester, made: [0]);
-      s.goTo(1);
-      await make(tester, s.pictures, 1);
-      final before = s.drawn.length;
-      s.goTo(1);
-      s.goTo(1);
-      expect(s.drawn, hasLength(1));
-      expect(before, lessThanOrEqualTo(1));
+    testWidgets('one asked for again is drawn once its picture is there, '
+        'whoever made it', (tester) async {
+      // A making that ends with none: another's is what is waited for.
+      var at = 0;
+      final there = {0};
+      final landed = <int>[];
+      final drawn = <({int at, Completer<void> whole})>[];
+      final moves = MovesWaitForTheirPictures(
+        stood: () => (scope: 'cut', at: at),
+        isThere: (place) => there.contains(place.at),
+        make: (_, {required givenUp}) => Completer<void>().future,
+        drawAhead: (place) {
+          final whole = Completer<void>();
+          drawn.add((at: place.at, whole: whole));
+          return whole.future;
+        },
+      )..shownBy(tester);
+      addTearDown(moves.dispose);
+      void goTo(int to) => moves.moveToPlace((scope: 'cut', at: to), () {
+        at = to;
+        landed.add(to);
+      });
 
-      await tester.pump();
-      s.drawn.single.whole.complete();
+      goTo(2);
+      goTo(2);
+      expect(landed, isEmpty, reason: 'not there yet');
+      expect(drawn, isEmpty);
+      there.add(2);
+      goTo(2);
+      expect(drawn.single.at, 2);
+
+      goTo(3);
+      there.add(3);
+      goTo(3);
+      drawn.single.whole.complete();
       await tester.idle();
+      expect(landed, [2]);
+      expect(drawn, hasLength(1), reason: '2 is in no frame of the app\'s yet');
       await tester.pump();
-      expect(s.landed, [1]);
-      expect(s.drawn, hasLength(1));
+      expect(drawn.last.at, 3);
+      drawn.last.whole.complete();
+      await tester.idle();
+      expect(landed, [2, 3]);
+      await tester.pump();
     });
 
     testWidgets('one to the frame stood on is drawn nowhere', (tester) async {
