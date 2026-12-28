@@ -1,4 +1,3 @@
-import 'dart:developer' show Timeline;
 import 'dart:ui' as ui show PointerChange, PointerData, PointerDataPacket;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -6,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/main.dart';
+import 'package:anicel/src/native/pointer_stamps.dart';
 import 'package:anicel/src/ui/debug/frame_stats.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/pointer_clock.dart';
@@ -220,7 +220,7 @@ void main() {
         isFalse,
         reason: '⛔premise: the window is shut',
       );
-      final stamped = Duration(microseconds: Timeline.now - 52000);
+      final stamped = Duration(microseconds: pointerStampMicros() - 52000);
       ui.PointerData at(ui.PointerChange change, Duration timeStamp) =>
           ui.PointerData(
             viewId: tester.view.viewId,

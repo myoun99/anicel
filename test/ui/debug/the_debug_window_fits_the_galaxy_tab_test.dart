@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuPlaceTook, GpuPlaceWhose;
 
+import 'package:anicel/src/native/pointer_stamps.dart';
 import 'package:anicel/src/native/qa_memory.dart';
 import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/ui/debug/debug_window.dart';
@@ -156,7 +157,7 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
       ),
   ]);
   for (var at = 0; at < ScreenTexture.longestKept; at += 1) {
-    PointerClock.cameIn(Timeline.now - 234567 - at);
+    PointerClock.cameIn(pointerStampMicros() - 234567 - at);
   }
   String submit(int at, String ended) =>
       'submit #${1000 + at} at ${123456789 + at} '

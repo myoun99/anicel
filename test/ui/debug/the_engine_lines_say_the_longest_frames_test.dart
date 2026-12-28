@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/native/pointer_stamps.dart';
 import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/ui/debug/debug_window.dart';
 import 'package:anicel/src/ui/debug/engine_behind.dart';
@@ -129,9 +130,9 @@ void main() {
     );
     final onTheWall = DateTime.now().microsecondsSinceEpoch;
 
-    PointerClock.cameIn(Timeline.now - 4000);
-    PointerClock.cameIn(Timeline.now - 183000);
-    PointerClock.cameIn(Timeline.now - 36000);
+    PointerClock.cameIn(pointerStampMicros() - 4000);
+    PointerClock.cameIn(pointerStampMicros() - 183000);
+    PointerClock.cameIn(pointerStampMicros() - 36000);
 
     final longest = PointerClock.longestWaits.all;
     expect(longest, hasLength(3));
@@ -143,10 +144,10 @@ void main() {
     );
   });
 
-  test("a stamp on another clock than the frames' tells nothing — one at "
+  test("a stamp on another clock than a pointer's tells nothing — one at "
       "nothing, as a test's, and one ahead of now", () {
     PointerClock.cameIn(0);
-    PointerClock.cameIn(Timeline.now + 5000000);
+    PointerClock.cameIn(pointerStampMicros() + 5000000);
 
     expect(PointerClock.longestWaits.all, isEmpty);
     expect(rowOf(' long   input  '), '—');
@@ -391,7 +392,7 @@ void main() {
         timing(rasterStart: Timeline.now, rasterMicros: 1000),
       ]);
       FrameStats.publish();
-      PointerClock.cameIn(Timeline.now - 7000);
+      PointerClock.cameIn(pointerStampMicros() - 7000);
       const premise = '⛔premise: each was told';
       expect(PointerClock.longestWaits.all, isNotEmpty, reason: premise);
       expect(FrameStats.longestBuilds.all, isNotEmpty, reason: premise);
