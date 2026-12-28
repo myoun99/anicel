@@ -322,6 +322,46 @@ void main() {
     expect(askedOn(target, stackOf(a, b)), isNull);
   });
 
+  test('whether a target shows a stack already is asked of all of it: its '
+      'screens, its cameras, and the texels asked for', () {
+    final a = screenOf(frameOf(cel(1), 'a', 0xFFF4F1E8));
+    final b = screenOf(frameOf(cel(2), 'b', 0xFFE8F1F4));
+    final other = screenOf(frameOf(cel(3), 'a', 0xFFF4F1E8));
+    final (width, height) = size;
+    final all = (0, 0, width, height);
+    final left = (0, 0, 100, height);
+    final target = shownSurfaceOf(width, height);
+    addTearDown(target.free);
+    bool shows(
+      List<ScreenStackPart> parts, {
+      (int, int, int, int)? holding,
+    }) => EngineStackScreen.isShownOn(parts, target, size, (
+      devicePixelRatio: 1,
+      corner: (0, 0),
+      holding: holding ?? all,
+    ));
+    expect(shows(stackOf(a, b)), isFalse, reason: 'nothing is drawn on it');
+
+    EngineStackScreen.showStack(
+      stackOf(a, b),
+      target,
+      size,
+      devicePixelRatio: 1,
+      holding: left,
+    );
+    expect(shows(stackOf(a, b), holding: left), isTrue);
+    expect(shows(stackOf(a, b)), isFalse, reason: 'it holds the left alone');
+
+    askedOn(target, stackOf(a, other));
+    askedOn(target, stackOf(a, b));
+    expect(shows(stackOf(other, b), holding: left), isFalse);
+    expect(
+      shows(stackOf(a, b, pan: const Offset(3, 0)), holding: left),
+      isFalse,
+    );
+    expect(shows(stackOf(a, b, opacity: 20000), holding: left), isFalse);
+  });
+
   test('a stack panned by whole device pixels is moved, its '
       'quadrilaterals with it, and shows what one drawn whole shows', () {
     final a = screenOf(frameOf(cel(5), 'a', 0xFF30A060));

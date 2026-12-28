@@ -3436,9 +3436,11 @@ class _RenderFrameScreen extends RenderBox
     _laid(_viewport, _landing, ahead: ahead),
     target,
     (texture.width, texture.height),
-    devicePixelRatio: _devicePixelRatio,
-    corner: corner,
-    holding: _holdingOn(corner),
+    (
+      devicePixelRatio: _devicePixelRatio,
+      corner: corner,
+      holding: _holdingOn(corner),
+    ),
   );
 
   /// How this box lays its frame on [texture], its view's corner on the
