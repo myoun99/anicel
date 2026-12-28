@@ -130,51 +130,56 @@ final class ChannelTables {
 
   Uint32List _laid() {
     final words = Uint32List(4 * _tableWords);
-    void lay(int table, double Function(int at) out) {
+    for (final (table, curve) in [..._colours, _alpha].indexed) {
       for (var at = 0; at < 256; at += 1) {
         words[table * _tableWords + (at >> 1)] |=
-            _wide(out(at)) << ((at & 1) * 16);
+            _entry(curve, at) << ((at & 1) * 16);
       }
-    }
-
-    for (final (table, curve) in [..._colours, _alpha].indexed) {
-      lay(table, (at) => curve(at / 255));
     }
     return words;
   }
+
+  /// The number [curve]'s table has [at] a byte.
+  static int _entry(ChannelCurve curve, int at) => _wide(curve(at / 255));
 
   /// [share] of all there is on the engine's 16-bit scale.
   static int _wide(double share) =>
       (share * _whole).round().clamp(0, _whole);
 
   /// Whether what is clear comes out showing.
-  bool get showsTheClear => _wide(_alpha(0)) > 0;
+  bool get showsTheClear => _entry(_alpha, 0) > 0;
 
   /// One straight pixel through the four — a clear one as the black it is.
+  ///
+  /// ⚡THE TWO ENTRIES A CHANNEL IT LIES BETWEEN ARE WORKED OUT, AND NO TABLE
+  /// IS LAID: the dropper asks one pixel of a chain sampled anew each time.
+  /// ↩️It read them off [words], a thousand entries laid for eight. 🔬A pick
+  /// through an Exposure took 0.23 ms and one through Levels 0.026, a row
+  /// (2026-12-28, Surface, `flutter test`).
   WidePixel through(WidePixel pixel) {
-    int colour(int table, int value) {
+    int colour(int channel, int value) {
       final own = pixel.alpha == 0 ? 0 : value;
-      return _through(table, inWholeBytes ? (own + 128) ~/ 257 * 257 : own);
+      return _through(
+        _colours[channel],
+        inWholeBytes ? (own + 128) ~/ 257 * 257 : own,
+      );
     }
 
     return (
       red: colour(0, pixel.red),
       green: colour(1, pixel.green),
       blue: colour(2, pixel.blue),
-      alpha: _through(3, pixel.alpha),
+      alpha: _through(_alpha, pixel.alpha),
     );
   }
 
-  int _entry(int table, int at) =>
-      (words[table * _tableWords + (at >> 1)] >> ((at & 1) * 16)) & 0xffff;
-
-  int _through(int table, int value) {
+  static int _through(ChannelCurve curve, int value) {
     final at = value ~/ 257;
     final past = value - at * 257;
     if (past == 0) {
-      return _entry(table, at);
+      return _entry(curve, at);
     }
-    final under = _entry(table, at) * (257 - past);
-    return (under + _entry(table, at + 1) * past + 128) ~/ 257;
+    final under = _entry(curve, at) * (257 - past);
+    return (under + _entry(curve, at + 1) * past + 128) ~/ 257;
   }
 }

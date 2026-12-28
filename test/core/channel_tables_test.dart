@@ -192,4 +192,29 @@ void main() {
       expect(tables.through(clear).alpha, 0);
     }
   });
+
+  test('⚡one pixel asks a curve for the two entries it lies between, and for '
+      'one where it lies on it — as the tables the engine is handed have '
+      'them', () {
+    final asked = <double>[];
+    double curve(double value) {
+      asked.add(value);
+      return value * value;
+    }
+
+    final tables = ChannelTables.of([curve, (value) => value, (_) => 0]);
+    WidePixel at(int red) => tables.through(
+      (red: red, green: 0, blue: 0, alpha: 65535),
+    );
+    final between = at(100 * 257 + 57).red;
+    expect(asked, [100 / 255, 101 / 255]);
+    asked.clear();
+    final upon = at(100 * 257).red;
+    expect(asked, [100 / 255]);
+
+    int laid(int entry) =>
+        (tables.words[entry >> 1] >> ((entry & 1) * 16)) & 0xffff;
+    expect(upon, laid(100));
+    expect(between, (laid(100) * 200 + laid(101) * 57 + 128) ~/ 257);
+  });
 }
