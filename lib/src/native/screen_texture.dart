@@ -631,12 +631,6 @@ sealed class ScreenTexture with _DrawsAhead {
   /// for a surface to be drawn on ([_surfaceTaken]).
   bool get comesUp => _frames.laying != null || _waitsForASurface;
 
-  /// Ends once the frame being drawn is up, or given up: null where none is,
-  /// and of a screen let go of, whose last frame comes up no more.
-  Future<void>? get laidThen =>
-      _freed || _frames.laying == null ? null : _laidThen;
-  Future<void>? _laidThen;
-
   /// Since the draw of the frame begun last began, and how long that draw
   /// took ([upMicros]).
   Stopwatch _sinceItsDraw = Stopwatch();
@@ -868,7 +862,7 @@ sealed class ScreenTexture with _DrawsAhead {
       _weigh(_itsDrawMicros, waited);
     });
     unawaited(
-      _laidThen = (upTogether?.call(finished) ?? finished).then(
+      (upTogether?.call(finished) ?? finished).then(
         (_) {
           if (_freed) {
             return;
