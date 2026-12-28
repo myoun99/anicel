@@ -13,10 +13,10 @@
 //   0       what is laid: squares by turns (0), lines (1), a disc or a ring
 //           (2)
 //   1       the blend it is laid by (blend.wgsl's), or by itself, the
-//           picture gone (PATTERN_ALONE). By any blend it lies over the
-//           picture as one row does over another (W3C, Compositing and
-//           Blending Level 1): where the picture is clear there is nothing
-//           to blend with, and the pattern shows as it is
+//           picture gone (PATTERN_ALONE). By itself and by Normal it shows
+//           where the picture is clear too; by any other it changes the
+//           picture's colour alone (blend_within): where there is none there
+//           is nothing to blend with
 //   2, 3    its colour, R|G<<8|B<<16, and how much of it, of 65535
 //   4…7     the paper's left, top, right and bottom, i32s: nothing is laid
 //           past it
@@ -36,12 +36,15 @@
 //
 // ↩️Till 2026-12-26 the three were 「After Effects' own (🔬AE 2027, 2026-12-23,
 // card what-moves-the-pixels-joins-the-fx-list)」, 「a square's and a line's
-// pixel lies at its top left corner, a disc's in its middle」. That a blend
-// but Normal changes the picture's colour alone was first known so (🔬2026-
-// 12-26, card a-pattern-laid-by-a-blend-stays-within-the-drawing), and stood
-// till the 28th: one word of its menu lay on the paper and seventeen in the
-// drawing, by no rule but that (🗣️유저 12-28, card effects-made-our-own-way-
-// Q1: each such spot anew).
+// pixel lies at its top left corner, a disc's in its middle」.
+//
+// 🗣️That a blend but Normal changes the picture's colour alone is the user's
+// (2026-12-28, card effects-made-our-own-way-Q2, what is shown where being
+// taken from After Effects and the other tools of the trade: 「그런건
+// 동작적인건 ae나 다른 프로툴 참고정도로 해서」). ↩️It was first known so on
+// the 26th (card a-pattern-laid-by-a-blend-stays-within-the-drawing), and for
+// half a day of the 28th a pattern lay on clear paper by every blend, as a
+// row does. The sums it is laid by are blend.wgsl's own.
 //
 // Needs shared/wide.wgsl, soft.wgsl and blend/blend.wgsl.
 
@@ -98,5 +101,8 @@ fn pattern_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
   if (blend == PATTERN_ALONE) {
     return blend_premultiplied(colour);
   }
-  return blend_premultiplied(blend_composite(blend, colour, pixel));
+  if (blend == BLEND_NORMAL) {
+    return blend_premultiplied(blend_composite(blend, colour, pixel));
+  }
+  return blend_premultiplied(blend_within(blend, colour, pixel));
 }

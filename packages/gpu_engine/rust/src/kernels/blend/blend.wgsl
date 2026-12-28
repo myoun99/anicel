@@ -529,7 +529,7 @@ fn blend_atop(src: vec4<u32>, dst: vec4<u32>) -> vec4<u32> {
 // src laid on what there is of dst by a mode: over its colour as if that were
 // whole, and as clear as it was — blend_atop's Porter and Duff (1984) by any
 // blend, as the W3C's Compositing and Blending lays one over a whole
-// backdrop. Four colours laid on a drawing by a mode go so: a line's edge
+// backdrop. What an effect lays by a mode of its own goes so: a line's edge
 // takes the colour and grows no thicker.
 //
 // ↩️One fitted to what After Effects lays (e2db04a62a, 2026-12-26) blended

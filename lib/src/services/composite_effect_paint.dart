@@ -1964,13 +1964,12 @@ final class PaintedPattern extends PaintedByPixel {
 
   final ResolvedLayerEffect effect;
 
-  /// It lies on the whole paper, by itself and by any blend, as one row does
-  /// over another.
-  ///
-  /// ↩️By a blend but Normal it changed the picture's colour alone till
-  /// 2026-12-28 (pattern.wgsl has why).
+  /// By itself and by Normal it lies on the whole paper; by any other blend
+  /// it changes the picture's colour alone: where there is none there is
+  /// nothing to blend with (pattern.wgsl has whose word that is).
   @override
-  bool get drawsAnywhere => true;
+  bool get drawsAnywhere =>
+      laying.over == null || laying.over == LayerBlendMode.normal;
 
   ({LayerBlendMode? over, int share}) get laying => _layingOf(effect);
 
@@ -2040,7 +2039,10 @@ final class PaintedPattern extends PaintedByPixel {
         : 0.0;
     final (:red, :green, :blue) = _wideColourOf(colour);
     final shown = (red: red, green: green, blue: blue, alpha: taken.round());
-    return laying.over == null ? shown : _overIt(pixel, shown);
+    if (laying.over == null) {
+      return shown;
+    }
+    return drawsAnywhere ? _overIt(pixel, shown) : _withinIt(pixel, shown);
   }
 }
 

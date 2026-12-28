@@ -2700,9 +2700,17 @@ void main() {
         ui.Rect? past(EffectOperation blend) => planOf([
           fx(kind, {'patternBlend': blend.index.toDouble()}),
         ]).inkPast(ink, stands: stands);
-        final anywhere = kind == EffectKind.fourColorGradient ? ink : stands;
         for (final blend in EffectOperation.values) {
-          expect(past(blend), anywhere, reason: '${kind.label} by $blend');
+          // By any blend but Normal a pattern changes what is there alone.
+          final anywhere =
+              kind != EffectKind.fourColorGradient &&
+              (blend == EffectOperation.none ||
+                  blend == EffectOperation.normal);
+          expect(
+            past(blend),
+            anywhere ? stands : ink,
+            reason: '${kind.label} by $blend',
+          );
         }
       }
     });
@@ -2773,8 +2781,8 @@ void main() {
       );
     });
 
-    test('🚨the eyedropper reads nothing of one past its paper, and one laid '
-        'by any blend on clear paper as a row by it is', () {
+    test('🚨the eyedropper reads nothing of one past its paper, nor of one '
+        'laid by a blend but Normal over nothing', () {
       WidePixel read(double blend, {required int x, int alpha = 0}) {
         final (:red, :green, :blue, alpha: out) = pixelThroughChain(
           [
@@ -2801,8 +2809,8 @@ void main() {
       expect(read(0, x: 2, alpha: 200).alpha, 255);
       expect(read(1, x: 128).alpha, 0, reason: 'clear, where none is laid');
       final multiply = EffectOperation.multiply.index.toDouble();
-      expect(read(multiply, x: 2), read(1, x: 2), reason: 'itself on nothing');
-      expect(read(multiply, x: 2, alpha: 200).alpha, 255);
+      expect(read(multiply, x: 2).alpha, 0, reason: 'nothing to multiply');
+      expect(read(multiply, x: 2, alpha: 200).alpha, 200);
       expect(read(multiply, x: 128, alpha: 200), was);
       expect(read(1, x: 2, alpha: 200).alpha, 255);
     });

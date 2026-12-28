@@ -204,30 +204,33 @@ fn modes() -> [(u32, Mode); 5] {
     ]
 }
 
-/// By any blend a pattern lies over the picture as the W3C's Compositing and
-/// Blending has one lie over another: blended with what there is of it, and
-/// itself as far as there is nothing.
+/// By any blend but Normal a pattern changes the picture's colour and none of
+/// how clear it is, a half-clear pixel's as a whole one's: where the picture
+/// is clear there is nothing of it. By Normal it covers what is clear too.
 #[test]
-fn by_a_blend_a_pattern_lies_over_the_picture_as_a_row_does() {
+fn by_a_blend_but_normal_a_pattern_lies_within_the_picture() {
     let disc = Laid { colour: 0x0033_4dcc, share: 39321, ..Laid::disc([70.0, 128.0], 75.0) };
     for (blend, of) in modes() {
         for ((x, y), out) in through(by_quarters, Laid { blend, ..disc }.op()) {
-            let there = f64::from(by_quarters(x, y) >> 24) / 255.0;
-            let taken = disc.taken(x, y) * 0.6;
-            let all = taken + there * (1.0 - taken);
-            let alpha = f64::from(out >> 24);
-            assert!((alpha - 255.0 * all).abs() < 1.01, "{blend} at ({x}, {y}): {out:08x}");
-            // Of a pixel nearly clear a byte tells no colour.
-            if all < 0.2 {
+            let was = by_quarters(x, y);
+            assert_eq!(out >> 24, was >> 24, "{blend} at ({x}, {y}): {out:08x}");
+            if was == 0 {
+                assert_eq!(out, 0, "{blend} at ({x}, {y})");
                 continue;
             }
+            let taken = disc.taken(x, y) * 0.6;
             for (made, (colour, was)) in channels(out).into_iter().zip([(204.0, 201.0), (77.0, 60.0), (51.0, 40.0)]) {
-                let both = 255.0 * of(colour / 255.0, was / 255.0);
-                let told = (taken * (1.0 - there) * colour + (1.0 - taken) * there * was + taken * there * both) / all;
+                let told = was * (1.0 - taken) + 255.0 * taken * of(colour / 255.0, was / 255.0);
                 // A byte of a quarter clear one is four of its colour.
-                assert!((made - told).abs() < 3.01, "{blend} at ({x}, {y}): {made} for {told}");
+                assert!((made - told).abs() < 2.51, "{blend} at ({x}, {y}): {made} for {told}");
             }
         }
+    }
+    for ((x, y), out) in through(by_quarters, Laid { blend: mode::NORMAL, ..disc }.op()) {
+        let there = f64::from(by_quarters(x, y) >> 24) / 255.0;
+        let taken = disc.taken(x, y) * 0.6;
+        let all = taken + there * (1.0 - taken);
+        assert!((f64::from(out >> 24) - 255.0 * all).abs() < 1.01, "({x}, {y}): {out:08x}");
     }
 }
 
