@@ -181,6 +181,20 @@ void main() {
       expect(reported, hasLength(1));
     });
 
+    test('a screen whose frames are shown as they are drawn says so at '
+        'once', () {
+      final screen = ScreenTexture.debugInTurn({
+        for (var i = 0; i < surfaces.length; i += 1)
+          shownFirst + i: surfaces[i],
+      });
+      var whole = 0;
+
+      screen.drawAhead((_) {}, drawnFor: 'there', whole: () => whole += 1);
+
+      expect(whole, 1);
+      expect(screen.aheadFor, 'there');
+    });
+
     test('put up, it is what the screen was drawn on last, and stands for '
         'what it is told', () async {
       final (:screen, :gates) = aScreen();

@@ -3032,7 +3032,6 @@ class _RenderFrameScreen extends RenderBox
     _tellTheStrokes();
     appEngineGetsReady.removeListener(markNeedsPaint);
     _breath?.cancel();
-    _shownThrough.texture?.letGoOfAhead();
     _overlays?.letGoOf(this);
     _stood?.canvas.letGoOf(this);
     _seen.leaveWhatIsUp();
