@@ -11,6 +11,7 @@ import '../../native/os_input_trace.dart';
 import '../../native/qa_pen_ledger.dart';
 import '../../native/qa_pen_points.dart';
 import '../../native/qa_tablet_bridge.dart' show QaPenRawState, QaTabletPacket;
+import '../../models/app_ui_scale.dart' show AppUiScale;
 import '../../services/input/modifier_keys.dart';
 import '../../services/input/pen_path.dart';
 import '../../services/input/pen_sidecars.dart';
@@ -26,6 +27,7 @@ import 'how_a_line_lies.dart';
 import 'measurement_mode.dart';
 import 'press_times.dart';
 import 'stroke_waits.dart';
+import 'touch_places.dart';
 
 /// The cross-platform INPUT INSPECTOR (pen program, PEN-1).
 ///
@@ -81,6 +83,9 @@ abstract final class InputInspector {
       on: visible.value,
       heard: (event) {
         _put(os, event.slot, event);
+        if (event.places case final places? when visible.value) {
+          TouchPlaces.heard(places);
+        }
         if (event.handed case final handed? when visible.value) {
           StrokeWaits.handed(handed);
           // ⛔A move's is no press's: the presses keep as many of the OS's
@@ -349,13 +354,14 @@ abstract final class InputInspector {
       }
     }
     if (phase == 'up') {
-      // The pen's places, in its view's own pixels. The lift is where the
+      // The pen's places, in its view's own pixels — a logical one is the
+      // view's ratio of them at the UI scale drawn at. The lift is where the
       // pen was last: it draws nothing of its own.
       final ratio =
           PlatformDispatcher.instance.view(id: event.viewId)?.devicePixelRatio;
       _lies = howALineLies([
         for (final (:point, force: _, message: _) in _stroke)
-          if (point.phase != 'up') point.position * (ratio ?? 1),
+          if (point.phase != 'up') point.position * (ratio ?? 1) * AppUiScale.drawn,
       ]);
     }
   }
@@ -410,6 +416,7 @@ abstract final class InputInspector {
     events.clear();
     PressTimes.forget();
     StrokeWaits.forget();
+    TouchPlaces.forget();
     _stroke.clear();
     _lies = null;
     os.clear();

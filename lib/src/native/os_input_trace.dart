@@ -25,7 +25,10 @@ import 'package:flutter/services.dart';
 /// `repeat`, `scan`, `flags`, `meta`, `device`, `source`. A pen's may say
 /// too when the OS `stamp`ed it and when the app was `handed` it, in
 /// microseconds on that clock ([OsHanded]) — and of a frame it is in, whether
-/// it came `within` it and is to be seen a beat `sooner`.
+/// it came `within` it and is to be seen a beat `sooner`. And every place the
+/// OS has for it ([OsPlaces]): its `own`, those `merged` into it and those
+/// `guessed` to come, each `[stamp, x, y, finer x, finer y]`; where it is in
+/// the `window`; its `radius`; and which `contact` it is.
 abstract final class OsInputTrace {
   static const MethodChannel channel = MethodChannel('anicel/os_input');
 
@@ -63,6 +66,7 @@ typedef OsInputEvent = ({
   String slot,
   String line,
   OsHanded? handed,
+  OsPlaces? places,
   bool moved,
 });
 
@@ -72,6 +76,22 @@ typedef OsInputEvent = ({
 /// [sooner], where the OS tells either (`PenTrial.pencilWithinTheFrame`,
 /// `PenTrial.pictureSooner`).
 typedef OsHanded = ({int stamp, int waited, bool? within, bool? sooner});
+
+/// Where a touch was [at] a moment of the OS's clock, in microseconds: as the
+/// OS tells it, and as it tells it when asked for finer.
+typedef OsPlace = ({int at, Offset where, Offset finer});
+
+/// Every place the OS has for a touch as it hands it over — of [contact],
+/// which has just [landed] or not.
+typedef OsPlaces = ({
+  int contact,
+  bool landed,
+  OsPlace own,
+  Offset window,
+  double radius,
+  List<OsPlace> merged,
+  List<OsPlace> guessed,
+});
 
 extension on Map<Object?, Object?> {
   String hex(String name) => switch (this[name]) {
@@ -112,6 +132,7 @@ OsInputEvent? osInputEventOf(Object? message) {
           ),
           _ => null,
         },
+        places: _placesOf(message),
         moved: message['action'] == 'MOVE',
       );
     case 'key':
@@ -127,10 +148,40 @@ OsInputEvent? osInputEventOf(Object? message) {
             ' dev=${message.said('device')}'
             ' src=${message.hex('source')}',
         handed: null,
+        places: null,
         moved: false,
       );
   }
   return null;
+}
+
+/// The places [message] tells — null where its runner tells none.
+OsPlaces? _placesOf(Map<Object?, Object?> message) => switch (message) {
+  {
+    'contact': final int contact,
+    'own': final List<Object?> own,
+    'window': [final num x, final num y],
+    'radius': final num radius,
+    'merged': final List<Object?> merged,
+    'guessed': final List<Object?> guessed,
+  } =>
+    (
+      contact: contact,
+      landed: message['action'] == 'DOWN',
+      own: _placeOf(own),
+      window: Offset(x.toDouble(), y.toDouble()),
+      radius: radius.toDouble(),
+      merged: [for (final one in merged) _placeOf(one)],
+      guessed: [for (final one in guessed) _placeOf(one)],
+    ),
+  _ => null,
+};
+
+OsPlace _placeOf(Object? told) {
+  final [at, x, y, finerX, finerY] = [
+    for (final one in told! as List<Object?>) (one! as num).toDouble(),
+  ];
+  return (at: at.round(), where: Offset(x, y), finer: Offset(finerX, finerY));
 }
 
 String _whole(Object? value) => value is num ? '${value.round()}' : '-';
