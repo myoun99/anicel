@@ -15,6 +15,10 @@ typedef CanvasStand = ({FrameOnCanvas canvas, Object stand, bool carried});
 /// (`PlayheadCursors.shown`); told apart by identity.
 typedef StandShown = ({Object stands, Object up});
 
+/// Puts a frame drawn ahead up for the playhead, standing [stand] by now —
+/// where it is that frame's picture still.
+typedef PutUpFor = void Function(Object stand);
+
 /// The screen the canvas's frame is shown on, as what is drawn by the
 /// playhead asks of it ([FrameOnCanvas]).
 abstract interface class CanvasFrameScreen {
@@ -30,11 +34,10 @@ abstract interface class CanvasFrameScreen {
   bool get isOnItsWay;
 
   /// Draws the frame [frame] is the picture of, where all of it is there, as
-  /// this screen would show it — unseen: it is up in the paint that is handed
-  /// the frame, where that would draw the same (`ScreenTexture.drawAhead`).
-  /// Ends once the GPU is through with it, or refused it; null where there is
-  /// nothing to wait for.
-  Future<void>? drawAhead(DemandedPicture frame);
+  /// this screen would show it — unseen (`ScreenTexture.drawAhead`). Ends
+  /// once the GPU is through with it, or refused it, with what puts it up for
+  /// the playhead's stand; null where there is nothing to wait for.
+  Future<PutUpFor>? drawAhead(DemandedPicture frame);
 }
 
 /// 🚨★★★WHAT IS DRAWN BY THE PLAYHEAD IS DRAWN FOR THE FRAME THE CANVAS

@@ -4767,6 +4767,7 @@ class EditorSessionManager extends ChangeNotifier
     frame: () => activeCutControllers.timelineController.currentFrameIndex,
     placement: () => onionSkin.settings.value.placement,
     shownOn: () => playheadCursors.canvas.screen,
+    stand: () => playheadCursors.stand,
   );
 
   /// [cut] as the canvas shows it standing on [row] — a cut not stood in,

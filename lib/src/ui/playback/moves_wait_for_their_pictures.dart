@@ -9,6 +9,10 @@ import '../canvas/after_frame_once.dart';
 /// cut on the canvas, a page of the document a viewer shows.
 typedef PicturePlace = ({Object scope, int at});
 
+/// Puts the picture of a place drawn ahead up, the playhead standing there
+/// by now.
+typedef PutUp = void Function();
+
 /// 🚨★★★A PLAYHEAD THAT STANDS GOES TO A PLACE WITH ITS PICTURE (유저
 /// 2026-11-18, the-standing-canvas-composes-a-frame-twice-before-its-
 /// picture-Q1 = B 「임시 그리기를 뺀다」; 11-15 「재생헤드는 바꼈는데 화면이
@@ -44,7 +48,7 @@ class MovesWaitForTheirPictures {
       required bool Function() givenUp,
     })
     make,
-    Future<void>? Function(PicturePlace place)? drawAhead,
+    Future<PutUp>? Function(PicturePlace place)? drawAhead,
   }) : _stood = stood,
        _isThere = isThere,
        _make = make,
@@ -76,11 +80,11 @@ class MovesWaitForTheirPictures {
   _make;
 
   /// Draws a place on the screen that will show it, unseen ([_drawing]):
-  /// ends once the screen has it — null where there is nothing to wait for,
-  /// or its pictures are not there.
-  final Future<void>? Function(PicturePlace place) _drawAhead;
+  /// ends once the screen has it, with what puts it up — null where there is
+  /// nothing to wait for, or its pictures are not there.
+  final Future<PutUp>? Function(PicturePlace place) _drawAhead;
 
-  static Future<void>? _drawsNoneAhead(PicturePlace _) => null;
+  static Future<PutUp>? _drawsNoneAhead(PicturePlace _) => null;
 
   /// The screens that stand on the playhead's place, showing its pictures.
   final Set<Object> _screens = Set.identity();
@@ -461,10 +465,18 @@ class MovesWaitForTheirPictures {
     }
   }
 
-  void _landOnceDrawn(_Move move, Future<void> drawn) {
+  /// [move] lands as [drawn] ends, and its picture goes up there and then:
+  /// between the app's frames, as every picture goes up, so that the one
+  /// frame made next draws the playhead on the picture it shows.
+  ///
+  /// ↩️The paint that was handed the frame put it up, and what is drawn by
+  /// the playhead hears of a picture that goes up in a paint once that frame
+  /// is made: 🔬all 1227 pictures drawn ahead stood a frame of the app's,
+  /// 5–6 ms, under the playhead of the frame left (main PC, 2026-12-29).
+  void _landOnceDrawn(_Move move, Future<PutUp> drawn) {
     _drawing = move;
     unawaited(
-      drawn.whenComplete(() {
+      drawn.then((putUp) {
         if (!identical(_drawing, move)) {
           return;
         }
@@ -477,20 +489,26 @@ class MovesWaitForTheirPictures {
             _goesToTheScreen(newest);
           }
         });
-        if (identical(_waiting, move)) {
-          _landTheOneWaiting();
-        } else if (_waiting case final newest?) {
-          _landOnTheWay(move, to: newest);
+        final landed = switch (_waiting) {
+          final newest? when !identical(newest, move) => _landOnTheWay(
+            move,
+            to: newest,
+          ),
+          _ => _landTheOneWaiting(),
+        };
+        // Its landing may stand elsewhere: past the end of the cut.
+        if (landed && _stood()?.at == move.to.at) {
+          putUp();
         }
       }),
     );
   }
 
   /// Lands [move], [to] being asked for since: that one waits on, from where
-  /// this one stands.
-  void _landOnTheWay(_Move move, {required _Move to}) {
+  /// this one stands — and says whether it landed.
+  bool _landOnTheWay(_Move move, {required _Move to}) {
     if (_stood()?.scope != move.from.scope) {
-      return;
+      return false;
     }
     _lands = true;
     try {
@@ -501,16 +519,18 @@ class MovesWaitForTheirPictures {
     if (_stood() case final stood? when identical(_waiting, to)) {
       to.from = stood;
     }
+    return true;
   }
 
   /// Lands the move that waits, and the steps in line walk on from where it
   /// does — where it lands: one whose scope was left meanwhile does not,
-  /// and no step is counted from where it would have.
-  void _landTheOneWaiting() {
+  /// and no step is counted from where it would have. Says whether it
+  /// landed.
+  bool _landTheOneWaiting() {
     final waiting = _waiting;
     _letGoOfTheOneWaiting();
     if (waiting == null) {
-      return;
+      return false;
     }
     if (_stood()?.scope == waiting.from.scope) {
       _lands = true;
@@ -519,9 +539,10 @@ class MovesWaitForTheirPictures {
       } finally {
         _lands = false;
       }
-    } else {
-      _letGoOfWhatGoesByThePlace();
+      return true;
     }
+    _letGoOfWhatGoesByThePlace();
+    return false;
   }
 
   /// Whether the move that waited is landing: a move it makes — the row it

@@ -307,6 +307,12 @@ void main() {
         letItGo();
         await tester.idle();
         expect(session.currentFrameIndex, 5);
+        expect(
+          cursors.cutFrame.value,
+          5,
+          reason: 'the playhead is told before the frame that shows it is '
+              'built: told in it, it is drawn there on the frame left',
+        );
         holdTheGpu();
         await tester.pump(const Duration(milliseconds: 16));
 
@@ -350,6 +356,7 @@ void main() {
       letItGo();
       await tester.idle();
       expect(session.currentFrameIndex, 5);
+      expect(cursors.cutFrame.value, 5);
       holdTheGpu();
       await tester.pump(const Duration(milliseconds: 16));
 
@@ -394,8 +401,8 @@ void main() {
       await drain(tester);
     });
 
-    testWidgets('but not where the view moved since: it is drawn again, '
-        'through the view as it is', (tester) async {
+    testWidgets('and where the view moved since: it is drawn again, through '
+        'the view as it is', (tester) async {
       final session = await aCanvas(tester);
       final cursors = session.playheadCursors;
       final view = CanvasViewport(zoom: 0.5, panX: 20, panY: 10);
@@ -411,17 +418,22 @@ void main() {
       expect(session.currentFrameIndex, 5, reason: '⛔premise');
       holdTheGpu();
       await tester.pump(const Duration(milliseconds: 16));
-      expect(waitsForItsPicture(cursors), isTrue);
+      expect(cursors.cutFrame.value, 5);
+      expect(cursors.canvas.screen?.standUp, same(cursors.stand));
+      final before = (await shotOf(tester, area)).rgba;
 
       letItGo();
       await tester.pump(const Duration(milliseconds: 16));
-      expect(cursors.cutFrame.value, 5);
-      expect(waitsForItsPicture(cursors), isFalse);
       final up = (await shotOf(tester, area)).rgba;
       (cursors.canvas.screen! as RenderObject).markNeedsPaint();
       await theFrameIsShown(tester);
       await tester.pump();
       expect(listEquals((await shotOf(tester, area)).rgba, up), isTrue);
+      expect(
+        listEquals(before, up),
+        isFalse,
+        reason: '⛔premise: through the two views it is told apart',
+      );
       await drain(tester);
     });
   });

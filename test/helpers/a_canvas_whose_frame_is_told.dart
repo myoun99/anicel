@@ -21,15 +21,20 @@ final class AScreenToldOf implements CanvasFrameScreen {
   /// is waited for by — null while the screen draws none ahead.
   List<({int frame, Completer<void> whole})>? drawnAhead;
 
+  /// The frames of those put up, in order, and the stand each was put up for.
+  final List<({int frame, Object stand})> putUp = [];
+
   @override
-  Future<void>? drawAhead(DemandedPicture frame) {
+  Future<PutUpFor>? drawAhead(DemandedPicture frame) {
     final drawn = drawnAhead;
     if (drawn == null) {
       return null;
     }
     final whole = Completer<void>();
     drawn.add((frame: frame.frameIndex, whole: whole));
-    return whole.future;
+    return whole.future.then(
+      (_) => (stand) => putUp.add((frame: frame.frameIndex, stand: stand)),
+    );
   }
 }
 
