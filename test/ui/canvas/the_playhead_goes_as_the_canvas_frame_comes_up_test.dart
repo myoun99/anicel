@@ -44,6 +44,7 @@ import '../../helpers/a_canvas_whose_frame_is_told.dart'
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/a_shown_surface.dart';
 import '../../helpers/draw_on_current_frame.dart';
+import '../../helpers/an_empty_drawing_row.dart';
 import '../../helpers/settle_async.dart';
 
 /// 🚨THE EDITOR'S OWN CANVAS SAYS WHOSE PICTURE IS UP, AND THE PLAYHEAD IS
@@ -568,6 +569,9 @@ void main() {
         final first = session.requireActiveCut.id;
         session.cutVerbs.createCut();
         second = session.requireActiveCut.id;
+        addAnEmptyDrawingRow(session);
+        session.selectFrameIndex(0);
+        drawOnCurrentFrame(session);
         session.selectCut(first);
       },
       cameraView: false,
@@ -575,15 +579,20 @@ void main() {
     for (var frame = 0; frame < 3; frame += 1) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    final cut = session.cutById(second)!;
+    final pictures = session.playbackRig.framePictures;
+    final there = standingPicturesOf(
+      session.cutById(second)!,
+      0,
+      session.onionSkin.settings.value.placement,
+    ).frame;
+    unawaited(pictures.make(there, shouldAbort: () => false));
     expect(
-      session.playheadCursors.canvas.screen!.drawAhead(
-        standingPicturesOf(
-          cut,
-          0,
-          session.onionSkin.settings.value.placement,
-        ).frame,
-      ),
+      await settleAsync(tester, () => pictures.has(there)),
+      isTrue,
+      reason: '⛔premise',
+    );
+    expect(
+      session.playheadCursors.canvas.screen!.drawAhead(there),
       isNull,
     );
     expect(opened!.aheadOn, isNull);
