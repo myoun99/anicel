@@ -717,6 +717,25 @@ void main() {
       final bare = cut([layer('a')]);
       expect(pick(bare, CanvasPoint(x: 6, y: 6), [ramp]), 0xFFCFCFCF);
     });
+
+    test('and one that is off, or mixed by none, leaves what is under it', () {
+      final adjustment = Layer(
+        id: const LayerId('adjusts'),
+        name: 'adjusts',
+        kind: LayerKind.adjustment,
+        frames: const [],
+        effects: [worn],
+      );
+      for (final idle in [
+        adjustment.copyWith(isVisible: false),
+        adjustment.copyWith(opacity: 0),
+      ]) {
+        expect(
+          pick(cut([layer('a'), idle]), CanvasPoint(x: 2, y: 2)),
+          0xFFC8280A,
+        );
+      }
+    });
   });
 
   group('the dropper reads FINISHED pixels', () {
