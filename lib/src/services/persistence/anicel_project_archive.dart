@@ -76,8 +76,9 @@ String projectDisplayName(String path) {
 /// large its frame is (`frameScale`, `CutCamera.toJson`) where it said how
 /// large the picture came out of it (`scale`). A v45 file's is carried up as
 /// it is read, every key where it stood and the way between two of them as it
-/// went ([carryAnicelProjectUp]). A v45 reader passes the new word over and
-/// shows that camera at 100%, so the file's bones stay v41's
+/// went ([carryAnicelProjectUp]). A v45 reader passes the new word over, and
+/// reads the zoom in its own word and sense, laid beside it since 2026-12-29
+/// ([savedCutJson]) — so the file's bones stay v41's
 /// ([anicelReadableFromFormatVersion]).
 ///
 /// v45 (2026-12-22, I-234): a track says its burn-in (`burnIn`,
@@ -1463,7 +1464,7 @@ final SignedMemo<int, Uint8List> _cutJson = SignedMemo('anicel cut json');
 Uint8List _cutJsonOf(Cut cut) => _cutJson.resolve(
   cut,
   anicelFormatVersion,
-  () => _jsonBytesOf(cut.toJson()),
+  () => _jsonBytesOf(savedCutJson(cut)),
 );
 
 /// [value] as `jsonEncode` writes it, as UTF-8 — written as bytes from the

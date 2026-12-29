@@ -85,6 +85,15 @@ PropertyTrack<CanvasPoint> frameScaleOfPictureScale(
   return sizes;
 }
 
+/// [sizes], a camera's Scale lane as its FRAME's size, said as its picture's
+/// — what [frameScaleOfPictureScale] takes, handed back: one over a size is
+/// the other, and a way between two keys is fitted alike whichever of them
+/// it was laid in.
+PropertyTrack<CanvasPoint> pictureScaleOfFrameScale(
+  PropertyTrack<CanvasPoint> sizes, {
+  required CanvasSize frame,
+}) => frameScaleOfPictureScale(sizes, frame: frame);
+
 double _at(PropertyTrack<CanvasPoint> lane, int frame) => lane
     .resolveAt(
       frameIndex: frame,

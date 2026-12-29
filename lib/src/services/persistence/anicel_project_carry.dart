@@ -15,6 +15,7 @@ library;
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cut.dart';
 import '../../models/project.dart' show defaultProjectCameraSize;
 import '../../models/property_track.dart';
 import 'camera_scale_of_45.dart';
@@ -68,17 +69,54 @@ void _cameraScaleOf45(Map<String, dynamic> cut, {required CanvasSize frame}) {
     return;
   }
   final pictures = camera.remove('scale') as List<dynamic>?;
-  if (pictures == null) {
+  // ⚖️WHERE BOTH ARE, `frameScale` IS THE ANSWER, decided here alone: the
+  // reader of this format knows no other word (`CutCamera.fromJson`), and the
+  // old one is laid beside it for earlier readers ([savedCutJson]).
+  if (pictures == null || camera.containsKey('frameScale')) {
     return;
   }
-  camera['frameScale'] = frameScaleOfPictureScale(
-    PropertyTrack.fromJson(
-      pictures,
-      (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
-    ),
-    frame: frame,
-  ).toJson((value) => value.toJson());
+  camera['frameScale'] = _scaleLane(
+    pictures,
+    (lane) => frameScaleOfPictureScale(lane, frame: frame),
+  );
 }
+
+/// [cut] as a file keeps it: its own JSON, and beside its camera's
+/// `frameScale` the same zoom under the word and in the sense the formats
+/// before 46 read, `scale` — how large the picture comes out.
+///
+/// 관제 2026-12-29 (card a-camera-saved-by-the-new-app-shows-its-zoom-in-1-0-1):
+/// 1.0.0 and 1.0.1 pass over a word they do not know, and showed every camera
+/// of a file this build saved at 100%; saved again there, its zoom was gone.
+/// They read `scale`, and what they save of it is carried back up as any
+/// file of theirs is ([carryAnicelProjectUp]).
+///
+/// ⛔`scale` is for THEM. This build reads it out of no file of its own: two
+/// words for one fact, and only one of them is asked.
+///
+/// The pixel the ways are held to is of [cut]'s canvas, which is no smaller
+/// than the camera's picture as a rule: a cut is written with no project by.
+Map<String, dynamic> savedCutJson(Cut cut) {
+  final json = cut.toJson();
+  if (json['camera'] case {'frameScale': final List<dynamic> sizes}) {
+    (json['camera'] as Map<String, dynamic>)['scale'] = _scaleLane(
+      sizes,
+      (lane) => pictureScaleOfFrameScale(lane, frame: cut.canvasSize),
+    );
+  }
+  return json;
+}
+
+/// The Scale lane [saved] as [turned] leaves it, saved again.
+List<dynamic> _scaleLane(
+  List<dynamic> saved,
+  PropertyTrack<CanvasPoint> Function(PropertyTrack<CanvasPoint> lane) turned,
+) => turned(
+  PropertyTrack.fromJson(
+    saved,
+    (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
+  ),
+).toJson((value) => value.toJson());
 
 /// The colour keys of [holder]'s chain, of format 41, as format 42 reads
 /// them ([_colourKeyOf41]).

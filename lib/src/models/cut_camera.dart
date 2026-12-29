@@ -91,7 +91,8 @@ class CutCamera {
   /// those, 1.0.1 the last of them, would show every camera turned over, with
   /// no word. It passes over this one, and says that a newer Anicel saved the
   /// file. 🗣️The way 유저 chose for the colour key (fx-color-key-opacity-Q1,
-  /// 2026-12-18): 「열되 컬러키만 경고로」.
+  /// 2026-12-18): 「열되 컬러키만 경고로」. What such a reader shows is written
+  /// for it beside this, by the file (`savedCutJson`), and never read here.
   static const String _frameScaleWord = 'frameScale';
   static const String _trackScaleWord = 'scale';
 
