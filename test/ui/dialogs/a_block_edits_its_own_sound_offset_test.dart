@@ -104,13 +104,13 @@ void main() {
         find.text(AppText.strings.seAudioOffsetLabel),
         findsNWidgets(2),
       );
-      await typeOnThePad(tester, 'se-offset-1-field', '6');
+      await typeOnThePadInSight(tester, 'se-offset-1-field', '6');
       expect(
         shownIn(tester, 'se-offset-1-field'),
         '6',
         reason: 'the field keeps what it was moved to until OK',
       );
-      await typeOnThePad(tester, 'se-offset-0-field', '3');
+      await typeOnThePadInSight(tester, 'se-offset-0-field', '3');
       await tester.tap(find.byKey(const ValueKey<String>('se-unlink-audio-0')));
       await tester.pumpAndSettle();
       await tester.tap(
@@ -127,7 +127,7 @@ void main() {
     ) async {
       await open(tester, [link(0)]);
 
-      await typeOnThePad(tester, 'se-offset-0-field', '200');
+      await typeOnThePadInSight(tester, 'se-offset-0-field', '200');
 
       expect(shownIn(tester, 'se-offset-0-field'), '47');
     });
@@ -205,7 +205,7 @@ void main() {
     testWidgets('Cancel keeps every offset as it was', (tester) async {
       final result = await open(tester, [link(0)]);
 
-      await typeOnThePad(tester, 'se-offset-0-field', '3');
+      await typeOnThePadInSight(tester, 'se-offset-0-field', '3');
       await tester.tap(
         find.byKey(const ValueKey<String>('instance-edit-cancel-button')),
       );
@@ -327,7 +327,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(shownIn(tester, 'se-offset-1-field'), '3');
-      await typeOnThePad(tester, 'se-offset-1-field', '7');
+      await typeOnThePadInSight(tester, 'se-offset-1-field', '7');
       await tester.tap(find.byKey(const ValueKey<String>('se-unlink-audio-0')));
       await tester.pumpAndSettle();
       await pressOk(tester);
@@ -387,7 +387,7 @@ void main() {
         frameIndex: 0,
       );
       await tester.pumpAndSettle();
-      await typeOnThePad(tester, 'se-offset-0-field', '200');
+      await typeOnThePadInSight(tester, 'se-offset-0-field', '200');
       await pressOk(tester);
       await editing;
 
@@ -452,7 +452,7 @@ void main() {
 
           final editing = door(context, s);
           await tester.pumpAndSettle();
-          await typeOnThePad(tester, 'se-offset-0-field', '7');
+          await typeOnThePadInSight(tester, 'se-offset-0-field', '7');
 
           expect(shownOffsets(s), (cut: 7, track: 7));
           expect(heldOffset(s), 2, reason: 'shown, not written');
@@ -473,7 +473,7 @@ void main() {
 
           final editing = door(context, s);
           await tester.pumpAndSettle();
-          await typeOnThePad(tester, 'se-offset-0-field', '7');
+          await typeOnThePadInSight(tester, 'se-offset-0-field', '7');
           expect(shownOffsets(s), (cut: 7, track: 7));
           await tester.tap(
             find.byKey(const ValueKey<String>('instance-edit-cancel-button')),
@@ -500,7 +500,7 @@ void main() {
 
         final editing = doors['timeline']!(context, s);
         await tester.pumpAndSettle();
-        await typeOnThePad(tester, 'se-offset-1-field', '9');
+        await typeOnThePadInSight(tester, 'se-offset-1-field', '9');
 
         final preview = s.dragPreview.value;
         List<int>? offsets(Layer? row) =>
@@ -540,8 +540,8 @@ void main() {
 
         final editing = doors['timeline']!(context, s);
         await tester.pumpAndSettle();
-        await typeOnThePad(tester, 'se-offset-0-field', '7');
-        await typeOnThePad(tester, 'se-offset-1-field', '9');
+        await typeOnThePadInSight(tester, 'se-offset-0-field', '7');
+        await typeOnThePadInSight(tester, 'se-offset-1-field', '9');
         tester
             .widget<FieldSlider>(
               find.byKey(const ValueKey<String>('se-gain-1')),
@@ -576,7 +576,7 @@ void main() {
 
         final editing = doors['timeline']!(context, s);
         await tester.pumpAndSettle();
-        await typeOnThePad(tester, 'se-offset-0-field', '5');
+        await typeOnThePadInSight(tester, 'se-offset-0-field', '5');
 
         final preview = s.dragPreview.value;
         final cutRow = timelineDragPreviewLayerFor(preview, row);

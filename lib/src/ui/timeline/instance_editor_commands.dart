@@ -342,10 +342,19 @@ Future<void> _editSeLabel(
   // unlink below address the same list.
   final linked = session.audioClips.selectedSeAudioClips;
   final layerId = session.activeLayer!.id;
+  final block = _trackSeRowAt(
+    session,
+    layerId,
+    session.editingGlobalFrame,
+  )?.block;
+  if (block == null) {
+    return;
+  }
   await _editSeEntryWithDialog(
     context,
     session,
     layerId: layerId,
+    block: block,
     initialSeName: session.seEntries.selectedFrameSeName ?? '',
     initialDialogue: session.selectedFrameName ?? '',
     initialSeTypes: session.seEntries.selectedFrameSeTypes,
@@ -491,6 +500,7 @@ Future<void> editSeEntryInstance(
     context,
     session,
     layerId: layerId,
+    block: block,
     initialSeName: entry.seName ?? '',
     initialDialogue: entry.name ?? '',
     initialSeTypes: entry.seTypes,
@@ -524,6 +534,7 @@ Future<void> _editSeEntryWithDialog(
   BuildContext context,
   EditorSessionManager session, {
   required LayerId layerId,
+  required TimelineDrawingBlock block,
   required String initialSeName,
   required String initialDialogue,
   required SeLineTypes initialSeTypes,
@@ -535,6 +546,10 @@ Future<void> _editSeEntryWithDialog(
   required void Function(String dialogue, SeEntryFields fields) commit,
 }) async {
   final sounds = session.audioClips;
+  final panelStart = session.seEntries.panelStartOf(
+    layerId,
+    block.startIndex,
+  );
   final result = await showDialogVerb<SeInstanceDialogResult>(
     context,
     (_) => SeInstanceDialog(
@@ -543,6 +558,10 @@ Future<void> _editSeEntryWithDialog(
       usedNames: speakersUsedIn(session.repository.requireProject()),
       initialDialogue: initialDialogue,
       initialSeTypes: initialSeTypes,
+      initialPlace: (
+        start: block.startIndex - panelStart,
+        length: block.length,
+      ),
       initialSpacing: initialSpacing,
       initialReading: initialReading,
       frameRate: session.projectSettings.projectFrameRate,
@@ -587,6 +606,14 @@ Future<void> _editSeEntryWithDialog(
     if (result.unlinkedAudioTokens.isNotEmpty) {
       sounds.unlinkAudioClipsFromLayer(layerId, result.unlinkedAudioTokens);
     }
+    // Last: the timeline's door writes the line it stands in, which a line
+    // moved away is not.
+    session.seEntries.placeSeLine(
+      layerId,
+      block,
+      start: panelStart + result.place.start,
+      length: result.place.length,
+    );
   });
 }
 
