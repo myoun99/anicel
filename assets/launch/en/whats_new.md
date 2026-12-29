@@ -107,6 +107,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **PSDs numbered in a row come in as the frames of one layer** — PSDs grouped by number, such as A1, A2 and A3, used to come in only with each one opened out into its layers. Now choose "Merge layers" under "Options" in the import window, and they come in as frames 1, 2 and 3 of one layer.
 - **The screen stutters less while a large .clip opens** — While a .clip with 194 vector layers opened over 17 seconds, the screen used to stand still for about 4 seconds in all. Now it is 0.2 to 0.4 seconds (Surface Pro 11). Opening takes as long as before.
 - **The export window stalls the screen less** — The short stalls when you first opened the export window after starting the app, and when you pressed "Image", are shorter. The screen also stutters less while a movie is exported, and the export is about a tenth faster (Surface Pro 11). The short freezes during an export while other programs keep the machine busy are reduced too. Exporting a run of numbered pictures finishes sooner, as several are processed at once.
+- **The app now needs a newer operating system** — from this version on it runs on macOS 15, iOS and iPadOS 17, and Android 13 or later. Devices below that cannot get the new version, but the app already installed on them keeps working.
 
 ## Fixed
 
@@ -123,7 +124,6 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - When a project's file has gone missing and saving on the way out fails, the window stays open. It used to close even though nothing had been saved.
 - On a Mac, clicking the red close button with unsaved work now asks whether to save first. Before, the window vanished without asking, and the app stayed in the Dock, where clicking its icon did not bring the window back.
 - On a Mac, the first window now opens larger, and ⌘M (minimize) and ⌃⌘F (full screen) work. The first window used to be too small for the settings of the export window.
-- Fixed the drawing engine possibly not opening on a Mac with macOS 14.1 or earlier.
 - Closing the app or a project's tab in the middle of a stroke, or with text you have not confirmed yet, now asks whether to save first. Before, if nothing else was unsaved, it closed without asking and that stroke or text could be lost.
 - In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could as a save began, and a little after one, while the sync app was reading the project file.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.

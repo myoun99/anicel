@@ -107,6 +107,7 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - **Des PSD numérotés à la suite s'importent comme images d'un seul calque** — Des PSD groupés par numéro, comme A1, A2 et A3, s'ouvraient seulement calque par calque. Choisissez « Fusionner les calques » sous « Options » dans la fenêtre d'importation, et ils deviennent les images 1, 2 et 3 d'un même calque.
 - **L'écran saccade moins pendant l'ouverture d'un grand .clip** — Pendant les 17 secondes d'ouverture d'un .clip de 194 calques vectoriels, l'écran se figeait environ 4 secondes au total. C'est maintenant 0,2 à 0,4 seconde (Surface Pro 11). L'ouverture dure autant qu'avant.
 - **La fenêtre d'export fige moins l'écran** — Les courts arrêts à la première ouverture de la fenêtre d'export après le lancement de l'application, et quand vous appuyiez sur « Image », ont diminué. L'écran saccade aussi moins pendant l'export d'une vidéo, et l'export est environ un dixième plus rapide (Surface Pro 11). Les courts arrêts de l'écran pendant un export, quand d'autres programmes occupent l'appareil, ont diminué eux aussi. L'export d'une suite d'images numérotées se termine plus tôt, car plusieurs images sont traitées à la fois.
+- **L'application demande un système plus récent** — à partir de cette version, elle fonctionne sous macOS 15, iOS et iPadOS 17, Android 13 ou plus récents. Les appareils restés en dessous ne reçoivent pas la nouvelle version, mais l'application déjà installée y fonctionne toujours.
 
 ## Corrections
 
@@ -123,7 +124,6 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - Quand le fichier d'un projet a disparu et que l'enregistrement échoue à la fermeture, la fenêtre reste ouverte. Elle se fermait alors que rien n'avait été enregistré.
 - Sur Mac, un clic sur le bouton rouge de fermeture demande maintenant d'abord s'il faut enregistrer le travail qui ne l'est pas. Avant, la fenêtre disparaissait sans rien demander, et l'application restait dans le Dock, où un clic sur son icône ne ramenait pas la fenêtre.
 - Sur Mac, la première fenêtre s'ouvre maintenant plus grande, et ⌘M (réduire) et ⌃⌘F (plein écran) fonctionnent. Elle était trop petite pour les réglages de la fenêtre d'export.
-- Sur un Mac sous macOS 14.1 ou antérieur, le moteur de dessin pouvait ne pas s'ouvrir : c'est corrigé.
 - Fermer l'application ou l'onglet d'un projet au milieu d'un trait, ou avec un texte pas encore validé, demande maintenant d'abord s'il faut enregistrer. Avant, si rien d'autre n'était à enregistrer, tout se fermait sans rien demander, et ce trait ou ce texte pouvait être perdu.
 - L'écran ne se fige plus avec un projet placé dans un dossier synchronisé. Il pouvait se figer deux à cinq secondes quand vous dessiniez ou feuilletiez les images, au début d'un enregistrement ou un peu après, pendant que l'application de synchronisation lisait le fichier du projet.
 - Changer un réglage, un pinceau ou un panneau n'attend plus le disque. Avec un disque lent, l'écran pouvait se figer un instant.
