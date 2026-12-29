@@ -421,22 +421,31 @@ void main() {
   });
 
   group('the canvas', () {
-    test('its lane and its header declare its cross; a number of it none', () {
+    test('its lane and its header declare its cross, and a number of it the '
+        'mark it is carried by; a choice of it none', () {
       expect(effectBoxedOn([radial()], center)?.effect, radial());
-      expect(effectBoxedOn([radial()], center)?.lanes, ['center']);
-      expect(effectBoxedOn([radial()], effectGroupLaneId(id))?.lanes, [
-        'center',
-      ]);
-      expect(effectBoxedOn([radial()], effectLaneId(id, 'amount')), isNull);
+      expect(effectBoxedOn([radial()], center)?.lane, 'center');
+      final onHeader = effectBoxedOn([radial()], effectGroupLaneId(id))!;
+      expect(onHeader.lane, isNull, reason: 'every one of its marks');
+      expect(
+        effectBoxedOn([radial()], effectLaneId(id, 'amount'))?.lane,
+        'amount',
+      );
+      expect(
+        effectBoxedOn([radial()], effectLaneId(id, blurEdgeSpec.id)),
+        isNull,
+      );
       expect(effectBoxedOn([radial(enabled: false)], center), isNull);
     });
 
     test('a cel number\'s header still declares its stand', () {
       final number = LayerEffect.defaults(id: id, kind: EffectKind.celNumber);
 
-      expect(effectBoxedOn([number], effectGroupLaneId(id))?.lanes, [
+      expect(effectBoxedOn([number], effectGroupLaneId(id))?.effect, number);
+      expect(
+        effectBoxedOn([number], effectLaneId(id, 'position'))?.lane,
         'position',
-      ]);
+      );
       expect(effectBoxedOn([number], effectLaneId(id, 'ink')), isNull);
     });
 

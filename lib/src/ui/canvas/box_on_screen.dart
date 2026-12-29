@@ -253,6 +253,8 @@ class BoxOnScreen {
       // A row's position path is bent on its row's box (I-89 ④); the tool's
       // box is handed no tangents.
       BoxPress.tangent => throw StateError('The tool box bends no path.'),
+      // An effect's marks are its row's box's.
+      BoxPress.mark => throw StateError('The tool box wears no mark.'),
     };
   }
 
