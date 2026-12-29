@@ -126,6 +126,14 @@ void main() {
         // Wide and low, it is the height that holds it.
         final low = await at(const Size(1200, 260), unit);
         expect(low.height, greaterThan(100), reason: '$unit');
+        // Narrow and tall, its figures' own height: nothing left empty
+        // between them and the buttons.
+        final tall = await at(const Size(300, 1400), unit);
+        expect(
+          tester.getRect(key('stopwatch-run-button')).top - tall.bottom,
+          lessThan(24),
+          reason: '$unit',
+        );
         // The floor the dock states.
         await at(const Size(160, StopwatchPanel.minContentHeight), unit);
       }
@@ -192,6 +200,21 @@ void main() {
     await pumpHome();
     await showStopwatch();
     expect(said(tester), '0+0');
+    // What the tab's own showing saves is through before the pick.
+    Object? saved;
+    Future<void> savedAs(String unit) async {
+      await tester.pump(const Duration(milliseconds: 900));
+      await settleAsync(tester, () async {
+        final payload = await tester.runAsync<Map<String, Object?>?>(
+          store.load,
+        );
+        saved = payload?['stopwatchUnit'];
+        return saved == unit;
+      });
+    }
+
+    await savedAs('secondsPlusFrames');
+    expect(saved, 'secondsPlusFrames', reason: '⛔premise');
     await pickPanelSetting(tester, 'stopwatch', 'stopwatch-unit-timecode');
     expect(said(tester), '00:00:00:00');
     final row = await readPanelSetting(
@@ -201,13 +224,7 @@ void main() {
     );
     expect(row.selected, isTrue);
 
-    await tester.pump(const Duration(milliseconds: 900));
-    Object? saved;
-    await settleAsync(tester, () async {
-      final payload = await tester.runAsync<Map<String, Object?>?>(store.load);
-      saved = payload?['stopwatchUnit'];
-      return saved == 'timecode';
-    });
+    await savedAs('timecode');
     expect(saved, 'timecode', reason: 'the pick is the change that saved');
 
     await tester.pumpWidget(const SizedBox.shrink());
