@@ -10,6 +10,8 @@ import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/native/windows_key_state.dart' show vkShift;
+import 'package:anicel/src/services/input/modifier_keys.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
 import 'package:anicel/src/ui/playback/playback_actuation_gate.dart';
 import 'package:anicel/src/ui/playback/playback_transport.dart';
@@ -87,6 +89,141 @@ void main() {
   tearDown(() {
     transports.dispose();
     controller.dispose();
+  });
+
+  group('the modifiers held, asked of the machine', () {
+    late bool shift;
+    late int asks;
+
+    setUp(() {
+      shift = false;
+      asks = 0;
+      ModifierKeys.debugWindowsKeyDown = (key) {
+        asks += 1;
+        return key == vkShift && shift;
+      };
+    });
+    tearDown(() => ModifierKeys.debugWindowsKeyDown = null);
+
+    /// A stroke's point, the hand's own.
+    Future<TestGesture> pressed(WidgetTester tester) async {
+      final hand = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey<String>('work-surface'))),
+        kind: PointerDeviceKind.stylus,
+      );
+      addTearDown(hand.cancel);
+      asks = 0;
+      return hand;
+    }
+
+    testWidgets('🚨are not asked at the points of a stroke while nothing '
+        'plays', (tester) async {
+      await pumpGate(tester);
+      final hand = await pressed(tester);
+      for (var i = 0; i < 5; i += 1) {
+        await hand.moveBy(const Offset(4, 0));
+      }
+      expect(asks, 0);
+    });
+
+    /// A pointer that only passes over, for the modifiers to be heard at.
+    Future<TestGesture> hover(WidgetTester tester) async {
+      final hand = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(hand.removePointer);
+      await hand.addPointer(location: const Offset(10, 10));
+      return hand;
+    }
+
+    testWidgets('as a run began are no press of it, let go while it plays — '
+        'pressed while it does, they stop it', (tester) async {
+      await pumpGate(tester);
+      final hand = await hover(tester);
+      shift = true;
+      final other = FakePlaybackTransport();
+      addTearDown(other.dispose);
+      transports.add(other);
+      other.play();
+      await hand.moveTo(const Offset(20, 10));
+      shift = false;
+      await hand.moveTo(const Offset(30, 10));
+      expect(other.isPlaying, isTrue, reason: 'held since before it');
+
+      shift = true;
+      await hand.moveTo(const Offset(40, 10));
+      expect(other.isPlaying, isTrue, reason: 'not at its press');
+      shift = false;
+      await hand.moveTo(const Offset(50, 10));
+      expect(other.isPlaying, isFalse, reason: 'let go with nothing after it');
+      transports.remove(other);
+    });
+
+    testWidgets('and let go between two runs are no press of the second', (
+      tester,
+    ) async {
+      await pumpGate(tester);
+      final hand = await hover(tester);
+      final other = FakePlaybackTransport();
+      addTearDown(other.dispose);
+      transports.add(other);
+      other.play();
+      shift = true;
+      await hand.moveTo(const Offset(20, 10));
+      other.stop();
+      shift = false;
+      await hand.moveTo(const Offset(30, 10));
+      other.play();
+      await hand.moveTo(const Offset(40, 10));
+      expect(other.isPlaying, isTrue);
+      transports.remove(other);
+    });
+
+    testWidgets('are heard of the transports the gate is handed next', (
+      tester,
+    ) async {
+      await pumpGate(tester);
+      final before = transports;
+      transports = PlaybackTransports();
+      addTearDown(before.dispose);
+      await pumpGate(tester);
+      final hand = await hover(tester);
+      shift = true;
+      final other = FakePlaybackTransport();
+      addTearDown(other.dispose);
+      transports.add(other);
+      other.play();
+      await hand.moveTo(const Offset(20, 10));
+      shift = false;
+      await hand.moveTo(const Offset(30, 10));
+      expect(other.isPlaying, isTrue, reason: 'held since before it');
+      transports.remove(other);
+    });
+
+    for (final (said, handed) in [
+      ('built over', false),
+      ('handed', true),
+    ]) {
+      testWidgets('as the gate is $said a run already going are no press of '
+          'it, let go while it plays', (tester) async {
+        if (handed) {
+          await pumpGate(tester);
+          final before = transports;
+          transports = PlaybackTransports();
+          addTearDown(before.dispose);
+        }
+        final other = FakePlaybackTransport();
+        addTearDown(other.dispose);
+        transports.add(other);
+        other.play();
+        shift = true;
+        await pumpGate(tester);
+        final hand = await hover(tester);
+        await hand.moveTo(const Offset(20, 10));
+        shift = false;
+        await hand.moveTo(const Offset(30, 10));
+        expect(other.isPlaying, isTrue);
+        transports.remove(other);
+      });
+    }
   });
 
   testWidgets('stopped, the work surface does its own job', (tester) async {

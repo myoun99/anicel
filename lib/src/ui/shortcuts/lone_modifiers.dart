@@ -79,17 +79,17 @@ class LoneModifiers {
   SingleActivator? pressedAt(KeyEvent event) =>
       identical(event, _heardAt) ? _found : null;
 
-  /// Nothing held now is pressed alone, whenever it is let go.
-  void forget() => _alone = null;
+  /// Nothing held now is pressed alone, whenever it is let go — asked anew:
+  /// what was held at the last ask may be long let go.
+  void forget() {
+    _held = _heldNow;
+    _alone = null;
+  }
 
   /// The modifiers held now, asked; a let-go one is found before [after]
   /// is — the release came first.
   SingleActivator? _ask({required bool after}) {
-    final held =
-        (ModifierKeys.isShiftPressed ? _shift : 0) |
-        (ModifierKeys.isControlPressed ? _control : 0) |
-        (ModifierKeys.isAltPressed ? _alt : 0) |
-        (ModifierKeys.isMetaPressed ? _meta : 0);
+    final held = _heldNow;
     final before = _held;
     _held = held;
     SingleActivator? found;
@@ -109,6 +109,12 @@ class LoneModifiers {
     }
     return found;
   }
+
+  static int get _heldNow =>
+      (ModifierKeys.isShiftPressed ? _shift : 0) |
+      (ModifierKeys.isControlPressed ? _control : 0) |
+      (ModifierKeys.isAltPressed ? _alt : 0) |
+      (ModifierKeys.isMetaPressed ? _meta : 0);
 
   static const _shift = 1;
   static const _control = 2;

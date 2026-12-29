@@ -185,10 +185,23 @@ class _PlaybackActuationGateState extends State<PlaybackActuationGate> {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    widget.transports.addListener(_lone.forget);
+    _lone.forget();
+  }
+
+  @override
+  void didUpdateWidget(covariant PlaybackActuationGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.transports, oldWidget.transports)) {
+      oldWidget.transports.removeListener(_lone.forget);
+      widget.transports.addListener(_lone.forget);
+      _lone.forget();
+    }
   }
 
   @override
   void dispose() {
+    widget.transports.removeListener(_lone.forget);
     HardwareKeyboard.instance.removeHandler(_onKey);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     super.dispose();
@@ -204,21 +217,22 @@ class _PlaybackActuationGateState extends State<PlaybackActuationGate> {
   KeyEvent? _consumedKey;
 
   /// Modifiers pressed alone ([LoneModifiers]), heard at every key and
-  /// pointer event: let go with nothing after them, having gone down while
-  /// something played, they stop it (I-19-zoom-key-playback) — what
-  /// follows the release decides otherwise.
+  /// pointer event while something plays: let go with nothing after them,
+  /// having gone down while it did, they stop it (I-19-zoom-key-playback) —
+  /// what follows the release decides otherwise.
+  ///
+  /// What was held as it began was never alone while it did — a Shift held
+  /// as the canvas started to play is no press of it: forgotten then
+  /// ([PlaybackTransports] tells of it as it begins). ↩️Till 2026-12-29 the
+  /// modifiers were asked at every event while nothing played as well, only
+  /// to be forgotten — at each of a stroke's points (card
+  /// the-line-stands-within-ten-ms-of-the-pen).
   final LoneModifiers _lone = LoneModifiers();
 
-  /// Whether [pressed] — modifiers pressed alone, found at the event just
-  /// heard — stopped what plays. While nothing plays, what is held now was
-  /// never alone while it did: a Shift held as the canvas started to play
-  /// is no press of it.
-  bool _stoppedOn(SingleActivator? pressed) {
-    if (!widget.transports.value) {
-      _lone.forget();
-      return false;
-    }
-    if (pressed == null) {
+  /// Whether modifiers pressed alone, as [heard] finds them at the event,
+  /// stopped what plays — asked of nothing while nothing does.
+  bool _stoppedOn(SingleActivator? Function() heard) {
+    if (!widget.transports.value || heard() == null) {
       return false;
     }
     widget.transports.stopAll();
@@ -238,7 +252,7 @@ class _PlaybackActuationGateState extends State<PlaybackActuationGate> {
     // handles its own keys ends dispatch before [_eatConsumedKey], and a
     // note left there would outlive the event it describes.
     _consumedKey = null;
-    if (_stoppedOn(_lone.hearKey(event))) {
+    if (_stoppedOn(() => _lone.hearKey(event))) {
       // 🗣️F-603-Q1: a pressed action whose key is modifiers alone runs at
       // that release — the key event it was found at is eaten with the
       // rest, so playback stops and nothing else happens. ⚠️A release
@@ -303,7 +317,7 @@ class _PlaybackActuationGateState extends State<PlaybackActuationGate> {
   /// global route observes without joining hit testing — the way
   /// `home_page`'s activity clock already watches pointers.
   void _onPointer(PointerEvent event) =>
-      _stoppedOn(_lone.hearPointer(event));
+      _stoppedOn(() => _lone.hearPointer(event));
 
   /// 🚨★★★**「입력 일 안함」 FOR KEYS, AND IT LIVES HERE.**
   ///
