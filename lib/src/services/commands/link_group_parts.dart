@@ -111,7 +111,7 @@ final class LinkPartCopies {
         cutId: copier.cutId,
         layerId: copier.layerId,
       );
-      for (final picture in row.frames.expand((cel) => picturesOf(cel.id))) {
+      for (final picture in row.frames.expand(picturesOf)) {
         final key = BrushFrameKey(
           projectId: project.id,
           trackId: copier.trackId,

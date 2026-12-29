@@ -225,7 +225,7 @@ final class RowsBeingLinked {
     final originSide = sideOf(origin.from);
     final targetSide = sideOf(target.into);
     void moves(FrameId from, FrameId to) => rekeys.addAll([
-      for (final picture in picturesOf(from))
+      for (final picture in picturesOfCelOn(target.target, from))
         (
           keptKeyOf(targetSide, target.target.id, picture),
           keptKeyOf(originSide, origin.origin.id, picture.of(to)),

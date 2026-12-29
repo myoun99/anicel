@@ -40,6 +40,7 @@ import '../../services/brush_frame_store.dart'
     show CopiedPicture, LaidOnItsCanvas;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cel_picture_replace_command.dart';
+import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/editing/cut_duplicate_helpers.dart'
     show MirrorCopies, mirrorCopiesFor;
 import '../../services/project_lookup.dart'
@@ -1072,11 +1073,13 @@ class FrameClipboard implements BringsMedia {
         if (cut == null) {
           continue;
         }
-        for (final picture in cels.expand(picturesOf)) {
+        for (final key in cels.expand(
+          (cel) => _project.keysOfCel(cut, row, cel),
+        )) {
           _project.historyManager.execute(
             CelPictureReplaceCommand(
               coordinator: coordinator,
-              frameKey: _project.brushFrameKeyForCut(cut, row, picture),
+              frameKey: key,
               picture: _blankPictureAt(cut.canvasSize),
               cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
               description: description,
@@ -2330,15 +2333,47 @@ class FrameClipboard implements BringsMedia {
     return cut == null
         ? const []
         : [
-            for (final MapEntry(key: cel, value: drawing)
-                in _picturesTakenOn(landing).entries)
-              for (final picture in picturesOf(drawing))
-                _project.brushFrameKeyForCut(
-                  cut,
-                  landing.target.id,
-                  picture.of(cel),
-                ),
+            for (final (_, hung) in _picturesHungOn(landing))
+              _project.brushFrameKeyForCut(cut, landing.target.id, hung),
           ];
+  }
+
+  /// Each picture of [landing]'s drawings, and the one it is hung as.
+  List<(PictureId source, PictureId hung)> _picturesHungOn(
+    _PasteLanding landing,
+  ) => [
+    for (final MapEntry(key: cel, value: drawing)
+        in _picturesTakenOn(landing).entries)
+      for (final picture
+          in landing.cels
+              .where((carried) => carried.id == drawing)
+              .take(1)
+              .expand(picturesOf))
+        (picture, picture.of(cel)),
+  ];
+
+  /// Gives the cels [landing] hangs pictures in the layers those are held
+  /// in ([rowWithLayersHung]).
+  void _hangLayersOn(_PasteLanding landing) {
+    final row = _project.rangeLayerById(landing.target.id);
+    if (row == null) {
+      return;
+    }
+    final carried = {for (final cel in landing.cels) cel.id: cel.layers};
+    final after = rowWithLayersHung(row, {
+      for (final MapEntry(key: cel, value: drawing)
+          in _picturesTakenOn(landing).entries)
+        cel: ?carried[drawing],
+    });
+    if (!identical(after, row)) {
+      _project.historyManager.execute(
+        UpdateLayerTimelineCommand(
+          repository: _project.repository,
+          before: row,
+          after: after,
+        ),
+      );
+    }
   }
 
   void _hangPicturesOn(_PasteLanding landing) {
@@ -2347,12 +2382,8 @@ class FrameClipboard implements BringsMedia {
     if (coordinator == null || cut == null) {
       return;
     }
-    final taken = [
-      for (final MapEntry(key: cel, value: drawing)
-          in _picturesTakenOn(landing).entries)
-        for (final picture in picturesOf(drawing)) (picture, picture.of(cel)),
-    ];
-    for (final (source, hung) in taken) {
+    _hangLayersOn(landing);
+    for (final (source, hung) in _picturesHungOn(landing)) {
       final key = _project.brushFrameKeyForCut(cut, landing.target.id, hung);
       final now = coordinator.currentSurfaceOf(key);
       final picture =

@@ -1624,7 +1624,7 @@ class ProjectImportDoors {
     if (move == null) {
       return moved;
     }
-    for (final picture in layer.frames.expand((cel) => picturesOf(cel.id))) {
+    for (final picture in layer.frames.expand(picturesOf)) {
       final key = _project.brushFrameKeyForCut(cut, layer.id, picture);
       final cel = _renderCaches.brushFrameStore.bakedSurfaceOrNone(
         key,

@@ -3,7 +3,6 @@ import 'cel_pictures.dart';
 import 'conte/conte_ink_keys.dart';
 import 'cut_id.dart';
 import 'envelope/cut_envelope_ink_keys.dart';
-import 'frame.dart';
 import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
@@ -141,7 +140,7 @@ class CelOwners {
   /// The pictures the rows kept at [home] list — none where no row is.
   Set<PictureId> _picturesAt((CutId, LayerId) home) => _listed[home] ??= {
     for (final row in _rowsAtHome[home] ?? const <Layer>[])
-      for (final Frame(:id) in row.frames) ...picturesOf(id),
+      for (final cel in row.frames) ...picturesOf(cel),
   };
 
   /// The home the pictures of the row [layerId] of [cutId] are kept at —

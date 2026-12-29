@@ -73,9 +73,12 @@ abstract interface class ProjectAccess {
 /// The keys of a cel's pictures, asked of the project they are filed in.
 extension CelPictureKeys on ProjectAccess {
   /// The key of every picture [row]'s cel [cel] in [cut] holds
-  /// ([picturesOf]).
+  /// ([picturesOfCelOn]).
   Iterable<BrushFrameKey> keysOfCel(Cut cut, LayerId row, FrameId cel) =>
-      picturesOf(cel).map((of) => brushFrameKeyForCut(cut, row, of));
+      picturesOfCelOn(
+        cut.layers.byId(row),
+        cel,
+      ).map((of) => brushFrameKeyForCut(cut, row, of));
 
   /// The key of what it shows ([pictureShownBy]).
   BrushFrameKey keyShownBy(Cut cut, LayerId row, FrameId cel) =>

@@ -516,7 +516,7 @@ class TvppImportDoor {
         final settled = ofTheCut.settled(layer);
         layers.add(settled.layer);
         for (final (from, to) in settled.moves) {
-          for (final picture in picturesOf(from)) {
+          for (final picture in picturesOfCelOn(layer, from)) {
             moves.add((
               _project.brushFrameKeyForCut(cut, layer.id, picture),
               _project.brushFrameKeyForCut(cut, layer.id, picture.of(to)),

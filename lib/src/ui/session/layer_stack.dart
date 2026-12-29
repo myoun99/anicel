@@ -633,9 +633,11 @@ class LayerStack {
   /// ([LayerFrameImageCache.unreadable]) — the fact of the red block, for
   /// one cel of any cut, as [celHoldsAPicture] is the grey's.
   bool celCannotBeRead(Cut cut, LayerId row, FrameId cel) =>
-      _renderCaches.layerFrameImageCache.unreadable.has(
-        _keyOfPixels(cut, row, cel),
-      );
+      _keysOfPixels(
+        cut,
+        row,
+        cel,
+      ).any(_renderCaches.layerFrameImageCache.unreadable.has);
 
   /// The cels the open cut's rows show at [frameIndex] whose picture could
   /// not be read — a making of it threw ([celCannotBeRead], its block red)
@@ -671,16 +673,14 @@ class LayerStack {
   ) => [
     for (final layer in _project.activeCutOrNull?.layers ?? const <Layer>[])
       if (_celShownAt(layer, frameIndex) case final cel?)
-        if (_keyOfPixels(cel.cut, layer.id, cel.frameId) case final key
-            when which(key))
-          key,
+        ..._keysOfPixels(cel.cut, layer.id, cel.frameId).where(which),
   ];
 
-  /// The key [row]'s cel [cel] in [cut] has its pixels under
+  /// The keys [row]'s cel [cel] in [cut] has its pixels under
   /// ([_pixelsOf]).
-  BrushFrameKey _keyOfPixels(Cut cut, LayerId row, FrameId cel) {
+  Iterable<BrushFrameKey> _keysOfPixels(Cut cut, LayerId row, FrameId cel) {
     final pixels = _pixelsOf(row, cel);
-    return _project.keyShownBy(
+    return _project.keysOfCel(
       _cutHolding(pixels) ?? cut,
       pixels.row,
       pixels.cel,

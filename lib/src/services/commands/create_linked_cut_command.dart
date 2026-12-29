@@ -287,7 +287,7 @@ class CreateLinkedCutCommand implements Command {
   Layer _linkedCopyOf(
     Layer layer, {
     required int cutDuration,
-    required void Function(FrameId from, FrameId panel) pictured,
+    required void Function(Frame from, FrameId panel) pictured,
   }) {
     // A row it names that does not come along, it names no more.
     final copy = layer.namingRows((row) => layerIdMap[row]).copyWith(

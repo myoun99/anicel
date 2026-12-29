@@ -63,7 +63,7 @@ LinksLeft linksWithoutCuts(Project project, Set<CutId> gone) {
       cutId: canonical.cutId,
       layerId: canonical.layerId,
     ).frames;
-    for (final picture in cels.expand((cel) => picturesOf(cel.id))) {
+    for (final picture in cels.expand(picturesOf)) {
       rekeys.add((
         BrushFrameKey(
           projectId: project.id,

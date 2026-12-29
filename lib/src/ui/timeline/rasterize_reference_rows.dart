@@ -222,7 +222,7 @@ void _readFirst(
 ) {
   final store = session.renderCaches.brushFrameStore;
   void readEach(Cut cut, Layer row) {
-    for (final picture in row.frames.expand((cel) => picturesOf(cel.id))) {
+    for (final picture in row.frames.expand(picturesOf)) {
       store.bakedSurfaceOrNone(
         session.brushFrameKeyForCut(cut, row.id, picture),
       );

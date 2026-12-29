@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/cel_pictures.dart';
+import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 
 /// A picture has a name of its own ([PictureId], card
@@ -36,7 +37,10 @@ void main() {
 
   test('a cel holds it, shows it and is drawn on it', () {
     for (final cel in cels) {
-      expect(picturesOf(cel), [PictureId.first(cel)]);
+      expect(
+        picturesOf(Frame(id: cel, duration: 1)),
+        [PictureId.first(cel)],
+      );
       expect(pictureShownBy(cel), PictureId.first(cel));
       expect(pictureStoodOn(cel), PictureId.first(cel));
     }

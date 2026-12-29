@@ -15,6 +15,7 @@ import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_piece.dart';
+import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer.dart';
@@ -272,7 +273,9 @@ class PixelVerbs {
   /// the row it stands on, what the colour edit list previews (I-164) and
   /// what 「표시」's 원본 삭제 clears (I-163) each walked the rows for it.
   Set<BrushFrameKey> _celsTheCanvasShows(Cut cut) => {
-    for (final layer in cut.layers) ?_celOf(cut, layer, null),
+    for (final layer in cut.layers)
+      if (_reachableRow(cut, layer) case final row?)
+        ..._picturesAt(cut, row, null),
   };
 
   /// 🚨A PIXEL VERB NEEDS A DRAWING TO ACT ON. 유저 2026-08-27: 「색변환은
@@ -339,7 +342,6 @@ class PixelVerbs {
           : _rowCels(
               _asAnEditSees(standing),
               row,
-              null,
               intoFolders: intoFolders,
             );
     }
@@ -383,8 +385,8 @@ class PixelVerbs {
   );
 
   /// The cels of the rows [reached] at every frame from [start] to [end],
-  /// frame by frame — [_rowCels] with the rows asked ONCE, not once a
-  /// frame.
+  /// frame by frame, each whole ([_picturesAt]) — the rows asked ONCE, not
+  /// once a frame.
   ///
   /// 🔬2026-11-20 (opening-a-transform-box…): a range of 62 rows × 36
   /// frames asked each row whether it is reached 2,232 times — a search
@@ -398,7 +400,7 @@ class PixelVerbs {
     int end,
   ) => [
     for (var i = start; i < end; i++)
-      for (final row in reached) ?_celAt(cut, row, i),
+      for (final row in reached) ..._picturesAt(cut, row, i),
   ];
 
   /// The row you are standing on: the ACTIVE layer.
@@ -413,7 +415,7 @@ class PixelVerbs {
   /// The cel you are standing on: the ACTIVE layer's, at the playhead.
   BrushFrameKey? _standingCel(Cut cut) => switch (_standingLayer()) {
     null => null,
-    final layer => _celOf(_asAnEditSees(cut), layer, null),
+    final layer => _pictureStoodOnIn(_asAnEditSees(cut), layer),
   };
 
   /// [cut] with each eye as an edit sees it — on where the user set it on
@@ -424,17 +426,19 @@ class PixelVerbs {
     return identical(layers, cut.layers) ? cut : cut.copyWith(layers: layers);
   }
 
-  /// [layer]'s cel at [frameIndex] (the playhead when null) — or, a FOLDER
-  /// reached [intoFolders], the cel of each row inside it there.
+  /// The picture stood on of [layer]'s cel at the playhead — or, a FOLDER
+  /// reached [intoFolders], the cel of each row inside it there, whole: a
+  /// hand stands on none of them.
   List<BrushFrameKey> _rowCels(
     Cut cut,
-    Layer layer,
-    int? frameIndex, {
+    Layer layer, {
     required bool intoFolders,
-  }) => [
-    for (final row in _rowsReached(cut, layer, intoFolders: intoFolders))
-      ?_celAt(cut, row, frameIndex),
-  ];
+  }) => intoFolders && layer.kind.groupsLayers
+      ? [
+          for (final row in _rowsReached(cut, layer, intoFolders: true))
+            ..._picturesAt(cut, row, null),
+        ]
+      : [?_pictureStoodOnIn(cut, layer)];
 
   /// The rows [layer] reaches in [cut] — itself, or a FOLDER reached
   /// [intoFolders], each row inside it — that a pixel verb may reach.
@@ -450,31 +454,40 @@ class PixelVerbs {
       ?_reachableRow(cut, member),
   ];
 
-  /// [layer]'s cel at [frameIndex] (the playhead when null), if a pixel verb
-  /// may reach it.
-  BrushFrameKey? _celOf(Cut cut, Layer layer, int? frameIndex) =>
-      switch (_reachableRow(cut, layer)) {
-        null => null,
-        final row => _celAt(cut, row, frameIndex),
-      };
-
-  /// [row]'s cel at [frameIndex] (the playhead when null).
-  BrushFrameKey? _celAt(Cut cut, _ReachedRow row, int? frameIndex) {
-    final frame = _controllers.timelineController.resolveFrameForLayer(
-      layer: row.shown,
-      frameIndex: frameIndex,
-    );
-    return frame == null
+  /// The picture a hand stands on of [layer]'s cel at the playhead, if a
+  /// pixel verb may reach it: with no range a verb is that picture's, and
+  /// with one the cel's whole ([_picturesAt]) — 유저 2026-12-29, card
+  /// a-cel-holds-layers-of-its-own.
+  BrushFrameKey? _pictureStoodOnIn(Cut cut, Layer layer) {
+    final row = _reachableRow(cut, layer);
+    final cel = row == null ? null : _celAt(row, null);
+    return cel == null
         ? null
-        : _project.brushFrameKeyForCut(
-            cut,
-            row.id,
-            pictureStoodOn(frame.id),
-          );
+        : _project.brushFrameKeyForCut(cut, row!.id, pictureStoodOn(cel.id));
   }
 
+  /// Every picture of [row]'s cel at [frameIndex] (the playhead when null).
+  Iterable<BrushFrameKey> _picturesAt(
+    Cut cut,
+    _ReachedRow row,
+    int? frameIndex,
+  ) => switch (_celAt(row, frameIndex)) {
+    null => const [],
+    final cel => [
+      for (final picture in picturesOf(cel))
+        _project.brushFrameKeyForCut(cut, row.id, picture),
+    ],
+  };
+
+  /// [row]'s cel at [frameIndex] (the playhead when null).
+  Frame? _celAt(_ReachedRow row, int? frameIndex) =>
+      _controllers.timelineController.resolveFrameForLayer(
+        layer: row.shown,
+        frameIndex: frameIndex,
+      );
+
   /// [layer], if a pixel verb may reach it in [cut], as [cut] shows it —
-  /// the half of [_celOf] that is the row's, whatever the frame.
+  /// the half of [_pictureStoodOnIn] that is the row's, whatever the frame.
   ///
   /// [cut]'s eyes say what is switched on: an edit's ([_asAnEditSees]),
   /// or the solo's for what the canvas shows. [layer] is asked by its id

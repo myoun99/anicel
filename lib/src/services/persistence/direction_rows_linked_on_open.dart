@@ -1,5 +1,4 @@
 import '../../models/brush_frame_key.dart';
-import '../../models/cel_pictures.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
@@ -180,17 +179,19 @@ class _DirectionRows {
     final targetSide = _rows.sideOf(into);
     final bank = _BankJoined(
       origin,
+      // The one picture a cel had: this reads files of before 43, and a cel
+      // holds layers since 47.
       (drawing) => _rows.keptKeyOf(
         originSide,
         origin.id,
-        picturesOf(drawing).single,
+        PictureId.first(drawing),
       ),
     );
     for (final frame in target.frames) {
       final key = _rows.keptKeyOf(
         targetSide,
         target.id,
-        picturesOf(frame.id).single,
+        PictureId.first(frame.id),
       );
       final picture = _shows(key) ? key : null;
       final one = _theOneOf(bank.alike(frame), picture, bank.at);

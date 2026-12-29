@@ -2196,12 +2196,14 @@ class EditorSessionManager extends ChangeNotifier
       if (row == null || frameId == null) {
         continue;
       }
-      unawaited(
-        renderCaches.brushFrameStore.thawAhead(
-          keyShownBy(into, row.id, frameId),
-          canvasSize: into.canvasSize,
-        ),
-      );
+      for (final key in keysOfCel(into, row.id, frameId)) {
+        unawaited(
+          renderCaches.brushFrameStore.thawAhead(
+            key,
+            canvasSize: into.canvasSize,
+          ),
+        );
+      }
     }
   }
 

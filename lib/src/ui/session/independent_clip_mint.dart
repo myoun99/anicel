@@ -408,7 +408,8 @@ void carryBakedPictures({
   store: store,
   sources: [
     for (final MapEntry(key: source, value: copy) in minted.entries)
-      for (final picture in picturesOf(source)) (picture, picture.of(copy)),
+      for (final picture in _picturesCopiedTo(project, cut, to, copy))
+        (picture.of(source), picture),
   ],
   // 🚨A picture is kept at ITS CUT's canvas size, or its cel opens BLANK
   // and the first stroke saves the blank over it — the D5 loss the load
@@ -445,15 +446,25 @@ void copyBakedPictures({
   required ({Cut cut, LayerId row}) to,
 }) {
   for (final MapEntry(key: source, value: copy) in minted.entries) {
-    for (final picture in picturesOf(source)) {
+    for (final picture in _picturesCopiedTo(project, to.cut, to.row, copy)) {
       store.copyCel(
-        project.brushFrameKeyForCut(from.cut, from.row, picture),
-        project.brushFrameKeyForCut(to.cut, to.row, picture.of(copy)),
+        project.brushFrameKeyForCut(from.cut, from.row, picture.of(source)),
+        project.brushFrameKeyForCut(to.cut, to.row, picture),
         canvasSize: to.cut.canvasSize,
       );
     }
   }
 }
+
+/// The pictures the cel [copy] of [row] in [cut] holds, as many as its
+/// source did when it was copied — read off the copy as the project lists
+/// it by now: the splice put it there, and its source may be gone.
+Iterable<PictureId> _picturesCopiedTo(
+  ProjectAccess project,
+  Cut cut,
+  LayerId row,
+  FrameId copy,
+) => picturesOfCelOn((project.cutById(cut.id) ?? cut).layers.byId(row), copy);
 
 /// The panels [row]'s 겸용 copies were born showing its pictures in
 /// ([panels]: each panel, and the cel of [row] whose picture it is —
@@ -502,7 +513,7 @@ Map<PictureId, CopiedPicture> picturesShownBy({
   required BrushFrameKey Function(PictureId picture) keyOf,
 }) => {
   for (final cel in cels)
-    for (final picture in picturesOf(cel.id))
+    for (final picture in picturesOf(cel))
       picture: ?store.pictureForACopy(keyOf(picture)),
 };
 
@@ -529,7 +540,7 @@ WorkAhead picturesShownAhead({
   return (report) async {
     final thawed = [
       for (final (:cut, :row, :cel) in shown)
-        for (final picture in picturesOf(cel))
+        for (final picture in picturesOfCelOn(cut.layers.byId(row), cel))
           store.thawAhead(
             keyOf(cut, row, picture),
             canvasSize: cut.canvasSize,
