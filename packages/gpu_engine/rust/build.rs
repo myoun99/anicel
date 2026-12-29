@@ -148,28 +148,10 @@ fn ffmpeg_for_the_hook() {
     }
 }
 
-/// CoreAudio bound weakly on a Mac, so the engine opens on one that has not
-/// all of it. cpal's recording of what the speakers play calls
-/// AudioHardwareCreateProcessTap, which came with macOS 14.2; bound as every
-/// other symbol is, it is looked for as the library opens, and a Mac before
-/// that opened no engine — the public 1.0.0 with it (검증/맥 2026-12-29,
-/// card the-mac-app-says-macos-12-and-three-of-its-libraries-say-13).
-///
-/// ⛔It makes an absent call open, not run: cpal makes it only for an input
-/// stream on a device with no input, and native/audio_device asks a device
-/// for its input's own config first, which such a device refuses.
-/// tool/apple_opens_on_its_oldest.sh asks the built apps for the next one.
-fn core_audio_as_the_mac_has_it() {
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        println!("cargo:rustc-cdylib-link-arg=-Wl,-weak_framework,CoreAudio");
-    }
-}
-
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed={HOOK_DIR}");
     ffmpeg_for_the_hook();
-    core_audio_as_the_mac_has_it();
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }

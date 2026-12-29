@@ -36,12 +36,14 @@ android {
         applicationId = "com.myoun.anicel"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        // Android 10 (API 29) and up: below it the engine draws with Skia
-        // (`SelectedRenderingAPI`, flutter_main.cc), and the devices that
-        // render with Skia are out of the release (유저 2026-10-24,
-        // skia-devices-out-of-release: 「스키아로 도는건 그냥 릴리즈대상에서
-        // 제외하려고. 9이하를 요즘 누가써」).
-        minSdk = 29
+        // Android 13 (API 33) and up (유저 2026-12-29, card
+        // the-lowest-os-follows-the-security-updates): a system whose
+        // security updates have ended is not served. Google mends 14 and
+        // later; 13 is kept one longer, for it is a Galaxy Tab S7's last.
+        // ↩️29 since 2026-10-24, below which the engine draws with Skia
+        // (`SelectedRenderingAPI`, flutter_main.cc —
+        // skia-devices-out-of-release).
+        minSdk = 33
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

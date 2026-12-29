@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <!-- Show a splash screen on the activity. Automatically removed when
@@ -21,6 +21,6 @@
              device out of touch mode - and the whole app is ONE view, the
              one Flutter draws in. What is focused inside it is the app's
              to show, not the system's. -->
-        <item name="android:defaultFocusHighlightEnabled" tools:targetApi="o">false</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
     </style>
 </resources>
