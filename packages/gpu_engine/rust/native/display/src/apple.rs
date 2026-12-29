@@ -20,6 +20,7 @@ struct Shim {
     new: unsafe extern "C" fn() -> *mut c_void,
     show: unsafe extern "C" fn(beneath: *mut c_void, pixels: *mut c_void, x: i32, y: i32),
     is_read: unsafe extern "C" fn(pixels: *mut c_void) -> bool,
+    at_the_beat: unsafe extern "C" fn(then: unsafe extern "C" fn(*mut c_void), context: *mut c_void),
     free: unsafe extern "C" fn(beneath: *mut c_void),
 }
 
@@ -33,6 +34,7 @@ fn shim() -> Option<&'static Shim> {
     let look_up = || {
         let (new, show) = (named(c"gpu_engine_beneath_new")?, named(c"gpu_engine_beneath_show")?);
         let (is_read, free) = (named(c"gpu_engine_beneath_is_read")?, named(c"gpu_engine_beneath_free")?);
+        let at_the_beat = named(c"gpu_engine_beneath_at_the_beat")?;
         // SAFETY: the plugin's functions, of these very shapes.
         Some(unsafe {
             Shim {
@@ -44,6 +46,10 @@ fn shim() -> Option<&'static Shim> {
                 is_read: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void) -> bool>(
                     is_read.as_ptr(),
                 ),
+                at_the_beat: std::mem::transmute::<
+                    *mut c_void,
+                    unsafe extern "C" fn(unsafe extern "C" fn(*mut c_void), *mut c_void),
+                >(at_the_beat.as_ptr()),
                 free: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void)>(free.as_ptr()),
             }
         })
@@ -84,6 +90,17 @@ impl Fence {
     }
 }
 
+/// Told at the display's beat after a picture went up.
+type Taken = Box<dyn FnOnce() + Send>;
+
+/// # Safety
+/// `asked` is a [`Taken`] boxed for this call.
+unsafe extern "C" fn taken(asked: *mut c_void) {
+    // SAFETY: the function's contract.
+    let then = *unsafe { Box::from_raw(asked.cast::<Taken>()) };
+    then();
+}
+
 /// One window, for as long as the app runs: the layer stays as the app goes
 /// out of sight.
 pub fn windows() -> u64 {
@@ -122,6 +139,7 @@ impl Beneath {
         &self,
         buffer: Buffer,
         (x, y): (i32, i32),
+        takes: impl FnOnce() + Send + 'static,
         then: impl FnOnce(Option<Fence>) + Send + 'static,
     ) -> bool {
         let Some(shim) = shim() else { return false };
@@ -132,6 +150,9 @@ impl Beneath {
             unsafe { (shim.show)(self.beneath.as_ptr(), buffer.0.as_ptr(), x, y) };
             up.replace(buffer)
         };
+        let takes: Taken = Box::new(takes);
+        // SAFETY: the plugin's; told once, of a box of this's own.
+        unsafe { (shim.at_the_beat)(taken, Box::into_raw(Box::new(takes)).cast()) };
         then(before.map(Fence));
         true
     }

@@ -39,6 +39,7 @@ unsafe extern "C" {
     fn ASurfaceTransaction_create() -> *mut Opaque;
     fn ASurfaceTransaction_delete(transaction: *mut Opaque);
     fn ASurfaceTransaction_apply(transaction: *mut Opaque);
+    fn ASurfaceTransaction_setOnCommit(transaction: *mut Opaque, context: *mut c_void, then: OnComplete);
     fn ASurfaceTransaction_setOnComplete(transaction: *mut Opaque, context: *mut c_void, then: OnComplete);
     fn ASurfaceTransaction_reparent(transaction: *mut Opaque, control: *mut Opaque, parent: *mut Opaque);
     fn ASurfaceTransaction_setVisibility(transaction: *mut Opaque, control: *mut Opaque, visibility: i8);
@@ -197,6 +198,19 @@ fn app() -> MutexGuard<'static, App> {
 /// Told as the compositor has a picture in its frame.
 type Composed = Box<dyn FnOnce(Option<Fence>) + Send>;
 
+/// Told as the compositor has taken a picture for its frame.
+type Taken = Box<dyn FnOnce() + Send>;
+
+/// ⚠️On a thread of the system's, as [`composed`].
+///
+/// # Safety
+/// `asked` is a [`Taken`] boxed for this call.
+unsafe extern "C" fn taken(asked: *mut c_void, _: *mut Opaque) {
+    // SAFETY: the function's contract.
+    let then = *unsafe { Box::from_raw(asked.cast::<Taken>()) };
+    then();
+}
+
 /// Who is told of a transaction ([`composed`]).
 struct Asked {
     /// Named in it, and so live till it is told of.
@@ -246,7 +260,7 @@ impl App {
 
     /// The picture there is up on the window there is, `then` told once the
     /// compositor has it in its frame. Whether it was asked for.
-    fn puts_up(&mut self, then: Composed) -> bool {
+    fn puts_up(&mut self, takes: Taken, then: Composed) -> bool {
         let (Some(window), Some(up)) = (&self.window, &self.up) else { return false };
         let first = self.surface.is_none();
         if first {
@@ -277,6 +291,7 @@ impl App {
             // one pixel thin lay over two (card the-canvas-is-softer-with-
             // the-stroke-beneath-the-window-on).
             ASurfaceTransaction_setPosition(asks, on, x, y);
+            ASurfaceTransaction_setOnCommit(asks, Box::into_raw(Box::new(takes)).cast(), taken);
             ASurfaceTransaction_setOnComplete(asks, asked.cast(), composed);
         }
         transaction.apply();
@@ -291,7 +306,7 @@ impl App {
         self.is_bare();
         self.window = window;
         WINDOWS.fetch_add(1, Ordering::Release);
-        self.puts_up(Box::new(|_| ()));
+        self.puts_up(Box::new(|| ()), Box::new(|_| ()));
     }
 }
 
@@ -322,6 +337,7 @@ impl Beneath {
         &self,
         buffer: Buffer,
         at: (i32, i32),
+        takes: impl FnOnce() + Send + 'static,
         then: impl FnOnce(Option<Fence>) + Send + 'static,
     ) -> bool {
         let mut app = app();
@@ -329,7 +345,7 @@ impl Beneath {
             return false;
         }
         app.up = Some(Up { buffer, at });
-        app.puts_up(Box::new(then))
+        app.puts_up(Box::new(takes), Box::new(then))
     }
 }
 

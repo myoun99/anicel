@@ -269,6 +269,77 @@ GPU_ENGINE_EXPORT void* gpu_engine_beneath_new(void) {
                                                                 scale:scale]);
 }
 
+// MEASURING ALONE: the display's beats, told on a thread of their own.
+@interface GpuEngineBeats : NSObject
+@end
+
+@implementation GpuEngineBeats {
+  NSMutableArray<void (^)(void)>* _asked;
+  CADisplayLink* _link;
+  CFTimeInterval _last;
+}
+
++ (instancetype)shared {
+  static GpuEngineBeats* one;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    one = [GpuEngineBeats new];
+    one->_asked = [NSMutableArray new];
+#if TARGET_OS_IOS
+    one->_link = [CADisplayLink displayLinkWithTarget:one
+                                             selector:@selector(beat:)];
+    one->_link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
+#else
+    one->_link = [NSScreen.mainScreen displayLinkWithTarget:one
+                                                   selector:@selector(beat:)];
+#endif
+    NSThread* thread = [[NSThread alloc] initWithBlock:^{
+      [one->_link addToRunLoop:NSRunLoop.currentRunLoop
+                       forMode:NSDefaultRunLoopMode];
+      while (true) {
+        @autoreleasepool {
+          [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode
+                                 beforeDate:NSDate.distantFuture];
+        }
+      }
+    }];
+    thread.qualityOfService = NSQualityOfServiceUserInteractive;
+    [thread start];
+  });
+  return one;
+}
+
+- (void)tells:(void (^)(void))then {
+  @synchronized(self) {
+    [_asked addObject:then];
+    _last = CACurrentMediaTime();
+    _link.paused = NO;
+  }
+}
+
+- (void)beat:(CADisplayLink*)link {
+  NSArray<void (^)(void)>* due;
+  @synchronized(self) {
+    due = [_asked copy];
+    [_asked removeAllObjects];
+    if (CACurrentMediaTime() - _last > 0.3) {
+      link.paused = YES;
+    }
+  }
+  for (void (^then)(void) in due) {
+    then();
+  }
+}
+@end
+
+// |then| told of |context| once, at the display's next beat.
+GPU_ENGINE_EXPORT void gpu_engine_beneath_at_the_beat(void (*then)(void*),
+                                                      void* context) {
+  [GpuEngineBeats.shared tells:^{
+    then(context);
+  }];
+}
+
 // The CVPixelBuffer |pixels| shown on |beneath| from the display's next
 // frame on, its corner at (|x|, |y|) of the window's pixels. On any thread.
 GPU_ENGINE_EXPORT void gpu_engine_beneath_show(void* beneath,

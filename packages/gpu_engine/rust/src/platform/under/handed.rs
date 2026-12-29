@@ -17,7 +17,8 @@
 //! word here — no app reads its own window off the screen.
 
 use std::ptr::NonNull;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use super::super::Surface;
 use super::Came;
@@ -76,27 +77,123 @@ impl Seen {
     }
 }
 
+/// A picture the GPU is through with, to be handed to the compositor.
+struct Put {
+    buffer: display::Buffer,
+    at: (i32, i32),
+    number: u64,
+    reads: ReadBeneath,
+    /// Whose place it takes.
+    stood: Option<(ReadBeneath, u64)>,
+}
+
+/// MEASURING ALONE: one picture a beat. The next is handed over once the
+/// compositor has taken the one before, and of those the GPU is through with
+/// meanwhile the newest alone.
+#[derive(Default)]
+struct Beat {
+    /// Since when the one handed over last waits to be taken.
+    handed: Option<Instant>,
+    next: Option<Put>,
+}
+
+/// Past this the compositor's word is not waited for: a window that went
+/// tells nothing.
+const UNTOLD: Duration = Duration::from_millis(30);
+
+/// Who hands the pictures of an [`Under`] over.
+struct Hands {
+    beneath: display::Beneath,
+    seen: Mutex<Seen>,
+    beat: Mutex<Beat>,
+}
+
+impl Hands {
+    fn beat(&self) -> MutexGuard<'_, Beat> {
+        self.beat.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The GPU is through with `put`.
+    fn drawn(self: &Arc<Self>, mut put: Put) {
+        {
+            let mut beat = self.beat();
+            if beat.handed.is_some_and(|since| since.elapsed() < UNTOLD) {
+                if let Some(never) = beat.next.take() {
+                    never.reads.0.lets_go(never.number, None);
+                    put.stood = never.stood;
+                }
+                beat.next = Some(put);
+                return;
+            }
+            if let Some(never) = beat.next.take() {
+                never.reads.0.lets_go(never.number, None);
+                put.stood = never.stood;
+            }
+            beat.handed = Some(Instant::now());
+        }
+        self.hands(put);
+    }
+
+    /// The compositor took the one handed over last.
+    fn taken(self: &Arc<Self>) {
+        let next = {
+            let mut beat = self.beat();
+            let next = beat.next.take();
+            beat.handed = next.as_ref().map(|_| Instant::now());
+            next
+        };
+        if let Some(put) = next {
+            self.hands(put);
+        }
+    }
+
+    fn hands(self: &Arc<Self>, put: Put) {
+        let Put { buffer, at, number, reads: _, stood } = put;
+        let (before, told, takes) = (stood.clone(), self.clone(), self.clone());
+        let composed = move |fence| {
+            if let Some((reads, put)) = stood {
+                reads.0.lets_go(put, fence);
+            }
+            let due = {
+                let mut seen = told.seen.lock().unwrap_or_else(PoisonError::into_inner);
+                seen.composed = seen.composed.max(number);
+                seen.due()
+            };
+            if let Some(came) = due {
+                came.to(true);
+            }
+        };
+        if !self.beneath.puts_up(buffer, at, move || takes.taken(), composed) {
+            // No window to be up in: nothing says the one before is let
+            // go of, and nothing holds it.
+            if let Some((reads, put)) = before {
+                reads.0.lets_go(put, None);
+            }
+            self.beat().handed = None;
+            let _untold = self.seen.lock().unwrap_or_else(PoisonError::into_inner).missed(number);
+        }
+    }
+}
+
 /// A screen beneath the app's window ([`super::gpu_engine_under_new`]). ⚠️What
 /// is up on it goes with the place it stands in: the compositor says nothing
 /// of it then, and reads it a frame more at the most.
 pub struct Under {
-    beneath: Arc<display::Beneath>,
+    hands: Arc<Hands>,
     /// The app's window as it last drew here ([`display::windows`]).
     windows: u64,
     /// How many were put up, and the one put up last.
     puts: u64,
     up: Option<(ReadBeneath, u64)>,
-    seen: Arc<Mutex<Seen>>,
 }
 
 impl Under {
     pub(super) fn new(_engine: &Engine, beneath: display::Beneath) -> Option<Self> {
         Some(Self {
-            beneath: Arc::new(beneath),
+            hands: Arc::new(Hands { beneath, seen: Mutex::default(), beat: Mutex::default() }),
             windows: display::windows(),
             puts: 0,
             up: None,
-            seen: Arc::default(),
         })
     }
 
@@ -121,36 +218,9 @@ impl Under {
         self.puts += 1;
         let (put, reads) = (self.puts, surface.beneath.clone());
         reads.0.is_up(put, windows);
-        let before = self.up.replace((reads, put));
-        let (beneath, seen) = (self.beneath.clone(), self.seen.clone());
-        engine.once_through(move || {
-            let (stood, has) = (before.clone(), seen.clone());
-            // ⚖️Of those the compositor takes in one frame the first is told the
-            // fence of the picture that was seen till then, and the ones after
-            // it none: what they stood in the place of was never seen (AOSP's
-            // android11-release, BufferStateLayer::onLayerDisplayed).
-            let composed = move |fence| {
-                if let Some((reads, put)) = stood {
-                    reads.0.lets_go(put, fence);
-                }
-                let due = {
-                    let mut seen = has.lock().unwrap_or_else(PoisonError::into_inner);
-                    seen.composed = seen.composed.max(put);
-                    seen.due()
-                };
-                if let Some(came) = due {
-                    came.to(true);
-                }
-            };
-            if !beneath.puts_up(buffer, at, composed) {
-                // No window to be up in: nothing says the one before is let
-                // go of, and nothing holds it.
-                if let Some((reads, put)) = before {
-                    reads.0.lets_go(put, None);
-                }
-                let _untold = seen.lock().unwrap_or_else(PoisonError::into_inner).missed(put);
-            }
-        });
+        let stood = self.up.replace((reads.clone(), put));
+        let hands = self.hands.clone();
+        engine.once_through(move || hands.drawn(Put { buffer, at, number: put, reads, stood }));
         Some(())
     }
 
@@ -170,7 +240,7 @@ impl Under {
     /// given what the display shows here.
     pub(super) fn look(&mut self, came: Came) {
         let due = {
-            let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut seen = self.hands.seen.lock().unwrap_or_else(PoisonError::into_inner);
             // One asked before is told now that it is not to be known.
             let _before = seen.looks.replace((self.puts, came));
             seen.due()
