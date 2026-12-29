@@ -15,8 +15,8 @@ use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::dab::landing::{Asked, Laid};
 use crate::kernels::dab::stroke::Stroke;
 use crate::kernels::dab::tests::{radial, round, table};
-use crate::kernels::shared::{ResampleMode, words_buffer};
-use crate::testing::a_device_of_its_own;
+use crate::kernels::shared::{Encoded, PASSES, ResampleMode, pipeline, whole, words_buffer};
+use crate::testing::{a_device_of_its_own, read_buffer};
 
 const SIDE: i32 = 2 * TILE as i32;
 const EXTENT: [i32; 4] = [0, 0, SIDE, SIDE];
@@ -32,6 +32,8 @@ struct Scene {
     sets: Vec<TileSet>,
     target: wgpu::Texture,
     up: wgpu::Texture,
+    /// The tiles the last landing made.
+    landed: Mutex<Option<wgpu::Buffer>>,
 }
 
 impl Scene {
@@ -49,6 +51,7 @@ impl Scene {
             sets: vec![TileSet { x0: 0, y0: 0, columns: 2, rows: 2, tiles }],
             target: texture(),
             up: texture(),
+            landed: Mutex::default(),
         }
     }
 
@@ -72,7 +75,9 @@ impl Scene {
             let laid = Laid { opacity: WHOLE, mode: NORMAL, mask: None };
             let mut encoding = Encoding::new(&scene.engine);
             let stroke = scene.stroke.lock().expect("the stroke");
-            stroke.made_on(&mut encoding, &scene.engine, (&scene.composite, &scene.pages), &asked, &laid).map(drop)
+            let made = stroke.made_on(&mut encoding, &scene.engine, (&scene.composite, &scene.pages), &asked, &laid)?;
+            *scene.landed.lock().expect("what landed") = Some(made);
+            Some(())
         });
         between();
         self.posts(|scene| {
@@ -163,6 +168,68 @@ fn a_stroke_s_step_goes_to_the_gpu_in_one_submit() {
     go.send(()).expect("the hold waits");
     scene.through();
     assert_eq!(submitted() - before, 1);
+}
+
+// 🚨AND ALL IT COMPUTES IN ONE PASS (card the-line-stands-within-ten-ms-of-
+// the-pen, 2026-12-29): the pile's, the landing's and the screen's went in one
+// each, the words each reads between them (`kernels::shared::Held`) — and it
+// shows what a step does whose bodies go one by one.
+#[test]
+fn a_stroke_s_step_computes_in_one_pass() {
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    let passes = || engine.on_thread(|| PASSES.get());
+    let drawn = |together: bool| {
+        let scene = Arc::new(Scene::new(engine));
+        let mut went = Vec::new();
+        for x in [20.0, 24.0, 28.0, 32.0] {
+            let before = passes();
+            engine.together(together);
+            scene.steps(x, || {
+                if !together {
+                    engine.on_thread(|| ());
+                }
+            });
+            engine.together(false);
+            scene.through();
+            went.push(passes() - before);
+        }
+        let landed = scene.landed.lock().expect("what landed").take().expect("landed");
+        (went, engine.read_texture(&scene.up).expect("what is up"), read_buffer(engine, &landed))
+    };
+    let ((one, shown, landed), (apart, shown_apart, landed_apart)) = (drawn(true), drawn(false));
+    assert!(apart[2..].iter().all(|&went| went >= 3), "LIVENESS: {apart:?}");
+    assert_eq!(one[2..], [1, 1], "{one:?}");
+    assert!((shown, &landed) == (shown_apart, &landed_apart));
+    assert!(landed.chunks_exact(4).any(|pixel| pixel != &landed[..4]), "LIVENESS: something is drawn");
+}
+
+// The words of walks held in one pass lie on a buffer each, as many as are
+// kept; past them a walk's go behind the ones before it.
+#[test]
+fn as_many_walks_words_go_ahead_of_a_pass_as_buffers_are_kept() {
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    let plans = super::WordPlans::default();
+    let add = "@group(0) @binding(0) var<storage, read> words: array<u32>;
+@group(0) @binding(1) var<storage, read_write> onto: array<u32>;
+@compute @workgroup_size(1) fn add() { onto[0] = onto[0] * 10u + words[0]; }";
+    let add = pipeline(engine, &[add], "add");
+    let onto = words_buffer(engine, "onto", &[0], wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC);
+    let before = PASSES.get();
+    let mut encoding = Encoding::new(engine);
+    for said in 1u32..7 {
+        let words = plans.of_words(&mut encoding, &said.to_le_bytes());
+        encoding.computes(&[Encoded { pipeline: &add, bound: whole(&[(0, &words), (1, &onto)]), groups: (1, 1, 1) }]);
+    }
+    drop(encoding);
+    assert_eq!(read_buffer(engine, &onto), 123_456u32.to_le_bytes());
+    assert_eq!((PASSES.get() - before, plans.bytes()), (2, 16), "four, then two");
+    // Longer words take the place of the one kept longest.
+    drop(plans.of_words(&mut Encoding::new(engine), &[0; 64]));
+    assert_eq!(plans.bytes(), 12 + 64);
+    plans.let_go();
+    assert_eq!(plans.bytes(), 0);
 }
 
 // 🚨AND SO IT DOES WHERE THE ENGINE IS THROUGH WITH EACH BODY BEFORE THE NEXT

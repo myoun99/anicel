@@ -41,7 +41,7 @@ use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::mesh::{MeshGrid, MeshOwners};
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::{
-    Encoded, PREMULTIPLY_WGSL, ResampleMap, ResampleMode, TILE_WGSL, WIDE_WGSL, encode_on,
+    Encoded, PREMULTIPLY_WGSL, ResampleMap, ResampleMode, TILE_WGSL, WIDE_WGSL,
     pipeline, plane, room, rows_a_binding, tiles_a_page, whole, words_bound, words_buffer,
 };
 use crate::kernels::warp::{Boxed, Warp, Window};
@@ -258,15 +258,8 @@ impl Stamps {
             owned.extend(read.stops.as_ref().map(|stops| (3, stops)));
             let mut bound = whole(&owned);
             bound.push(wgpu::BindGroupEntry { binding: 1, resource: given });
-            encode_on(
-                engine,
-                encoding.encoder(),
-                &[Encoded {
-                    pipeline: read.pipeline,
-                    bound,
-                    groups: (side, side, count as u32),
-                }],
-            );
+            let groups = (side, side, count as u32);
+            encoding.computes(&[Encoded { pipeline: read.pipeline, bound, groups }]);
             pages.push(page);
             first += count;
         }
