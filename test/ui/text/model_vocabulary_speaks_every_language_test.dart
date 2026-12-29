@@ -184,6 +184,7 @@ void main() {
       EffectKind.waveWarp: '波形ワープ',
       EffectKind.fill: '塗り',
       EffectKind.gradientRamp: 'グラデーション',
+      EffectKind.cellPattern: 'セルパターン',
       EffectKind.checkerboard: 'チェッカーボード',
       EffectKind.grid: 'グリッド',
       EffectKind.circle: '円',

@@ -154,6 +154,10 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
     ..._cells,
     EffectHandle.lift('gridBorder', about: 'patternAnchor'),
   ],
+  EffectKind.cellPattern => const [
+    EffectHandle.point('cellOffset'),
+    EffectHandle.size('cellSize', about: 'cellOffset'),
+  ],
   EffectKind.checkerboard => _cells,
   EffectKind.beam => const [
     EffectHandle.point('beamStart', joins: 'beamEnd'),

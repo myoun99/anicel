@@ -46,6 +46,7 @@ import '../services/composite_effect_paint.dart'
         PaintedBright,
         PaintedByPixel,
         PaintedCast,
+        PaintedCells,
         PaintedClouds,
         PaintedColour,
         PaintedCut,
@@ -1401,6 +1402,13 @@ class _TreePlan {
         PaintedBeam(:final over) => (
           GpuColourLaw.beam,
           painted.on(paper).words(blend: _operationOf(over), paper: _paperWords),
+        ),
+        PaintedCells(:final laying) => (
+          GpuColourLaw.cells,
+          painted.on(paper).words(
+            blend: _operationOf(laying.over),
+            share: laying.share,
+          ),
         ),
         PaintedClouds(:final laying) => (
           GpuColourLaw.clouds,

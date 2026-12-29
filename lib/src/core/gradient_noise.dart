@@ -95,7 +95,9 @@ final class NoiseLattice {
     ];
   }
 
-  /// Where along one side the pixel ([x], [y]) lies, in 2^-32ths of a cell.
+  /// Where the pixel ([x], [y]) lies, across and down, in 2^-32ths of a cell.
+  (int, int) placeOf(int x, int y) => (_side(0, x, y), _side(6, x, y));
+
   int _side(int from, int x, int y) {
     int entry(int at) => words[from + at] | words[from + at + 1] << 32;
     return entry(0) * x + entry(2) * y + entry(4);
@@ -132,16 +134,14 @@ final class GradientNoise {
 
   /// The two noises of [on] at the pixel ([x], [y]), 65536 to one: about
   /// nothing, a quarter off it, and seldom past a half.
-  (int, int) at(int x, int y, NoiseLattice on) => atPlace((
-    on._side(0, x, y),
-    on._side(6, x, y),
-  ), ahead: on.words[12]);
+  (int, int) at(int x, int y, NoiseLattice on) =>
+      atPlace(on.placeOf(x, y), ahead: on.words[12]);
 
   /// The same at a [place] of a lattice, in 2^-32ths of a cell, [ahead] on in
   /// time.
   (int, int) atPlace((int, int) place, {int ahead = 0}) {
     final moment = (words[0] + ahead) & _word;
-    final now = _comeRound(moment >> 16);
+    final now = comeRound(moment >> 16);
     final far = (
       place.$1 >> 16 & 0xFFFF,
       place.$2 >> 16 & 0xFFFF,
@@ -151,12 +151,13 @@ final class GradientNoise {
     final way = (faded(far.$1), faded(far.$2));
     return _between(
       _plane(node, now, far, way),
-      _plane(node, _comeRound(now + 1), (far.$1, far.$2, far.$3 - 65536), way),
+      _plane(node, comeRound(now + 1), (far.$1, far.$2, far.$3 - 65536), way),
       faded(far.$3),
     );
   }
 
-  int _comeRound(int cell) => cell >= words[1] ? cell - words[1] : cell;
+  /// The [cell] of time that it is, of those there are before it comes round.
+  int comeRound(int cell) => cell >= words[1] ? cell - words[1] : cell;
 
   /// 6t⁵ − 15t⁴ + 10t³ of [part] of 65536.
   static int faded(int part) {

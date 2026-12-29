@@ -17,8 +17,8 @@
 // where it is gone (2), or nothing does.
 //
 // Needs shared/wide.wgsl, effects/drawn.wgsl, effects/perlin.wgsl,
-// effects/clouds.wgsl, shared/tile.wgsl, blend/blend.wgsl, held.wgsl and
-// put.wgsl.
+// effects/toned.wgsl, effects/clouds.wgsl, shared/tile.wgsl,
+// blend/blend.wgsl, held.wgsl and put.wgsl.
 
 const ROUGH_TURNED: u32 = 1u;
 const ROUGH_COLOURED: u32 = 2u;

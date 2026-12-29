@@ -43,6 +43,8 @@
 //! - the beam (`beam.wgsl`): fx Beam and Ellipse, a soft line of two colours
 //!   by how far from it a pixel lies, and the solid (`solid.wgsl`): fx Solid
 //!   Composite, a colour under the picture;
+//! - the cells (`cells.wgsl`): fx Cell Pattern, by how far off the points of
+//!   a lattice lie;
 //! - the clouds (`clouds.wgsl`): fx Fractal Noise, one noise over another
 //!   (`perlin.wgsl`), and the stir (`blur/stirred.wgsl`): fx Turbulent
 //!   Displace, a pixel read from where such a noise pushes it;
@@ -983,9 +985,68 @@ pub(crate) fn perlin_holds<'a>(noise: &[u32], mut lattices: impl Iterator<Item =
     (1..=1 << 16).contains(&round) && moment >> 16 < round && lattices.all(|words| words[LATTICE_WORDS - 1] < 1 << 16)
 }
 
+/// The grey of what is made of no picture, and that over one straight pixel
+/// (the file's head has what a tone is). Needs shared/wide.wgsl and
+/// blend/blend.wgsl.
+pub(crate) const TONED_WGSL: &str = include_str!("toned.wgsl");
+
+/// Whether a tone is as `toned.wgsl` may run it: under a hundred and
+/// twenty-eight times as strong or as bright as it comes, and past black and
+/// white as one of its three has it.
+fn tone_holds([strong, bright, past]: [u32; 3]) -> bool {
+    strong < 1 << 23 && (bright as i32).unsigned_abs() < 1 << 23 && past & 3 < 3 && past < 8
+}
+
+/// Cells over one straight pixel by where it lies; its host defines
+/// `law_word` and `table_word` (the file's head has the words). Needs
+/// shared/wide.wgsl, shared/isqrt.wgsl, drawn.wgsl, [`PERLIN_WGSL`] and
+/// [`TONED_WGSL`].
+pub(crate) const CELLS_WGSL: &str = include_str!("cells.wgsl");
+
+/// The words of one wall of cells, and those the app names one by: those of
+/// its lattice after them.
+pub(crate) const CELLS_WORDS: usize = 11;
+pub(crate) const CELLS_NAMED: usize = CELLS_WORDS + LATTICE_WORDS;
+
+/// A wall of cells, as `cells.wgsl` runs it.
+pub(crate) type Cells = Tabled<CELLS_WORDS, LATTICE_WORDS>;
+
+/// `named` as `cells.wgsl` may run it; `None` where its moment is none, its
+/// kind or its tone none it has, it is laid by no blend, or it is past what
+/// the sums there hold: points farther apart than a cell and a half or looked
+/// for less far than they may lie, or a cell 8192 pixels wide or wider.
+pub(crate) fn cells_words(named: [u32; CELLS_NAMED]) -> Option<Cells> {
+    let cells = Cells::split(&named)?;
+    let [moment, round, kind, apart, reach, strong, bright, past, pixels, blend, laid] = cells.words;
+    // As far as the next nearest point may lie, and the farthest there is a
+    // tube's border to.
+    let looked = match reach {
+        1 => apart <= 65536 / 5,
+        2 => apart <= 65536,
+        3 => apart <= 65536 / 2 * 3,
+        _ => false,
+    };
+    let whole = perlin_holds(&[moment, round], std::iter::once(&cells.table[..]))
+        && kind < 5
+        && looked
+        && tone_holds([strong, bright, past])
+        && (1..1 << 17).contains(&pixels)
+        && lays_by(blend)
+        && laid <= 65535;
+    whole.then_some(cells)
+}
+
+/// How many points the pixel of a wall of cells draws, at two times each: a
+/// tube's border is looked for once the nearest is known.
+pub(crate) fn points_drawn(cells: &Cells) -> u32 {
+    let [_, _, kind, _, reach, ..] = cells.words;
+    let looks = if kind == 4 { 2 } else { 1 };
+    2 * looks * (2 * reach + 1).pow(2)
+}
+
 /// Clouds over one straight pixel by where it lies; its host defines
 /// `law_word` and `table_word` (the file's head has the words). Needs
-/// shared/wide.wgsl, drawn.wgsl and [`PERLIN_WGSL`].
+/// shared/wide.wgsl, drawn.wgsl, [`PERLIN_WGSL`] and [`TONED_WGSL`].
 pub(crate) const CLOUDS_WGSL: &str = include_str!("clouds.wgsl");
 
 /// The words of one sky, those of its table — its noises, a lattice each and
@@ -1010,10 +1071,7 @@ pub(crate) fn clouds_words(named: [u32; CLOUDS_NAMED]) -> Option<Clouds> {
     let whole = perlin_holds(&clouds.words[..PERLIN_WORDS], table().map(|noise| &noise[..LATTICE_WORDS]))
         && kind < 3
         && (1..=CLOUDS_NOISES as u32).contains(&noises)
-        && strong < 1 << 23
-        && (bright as i32).unsigned_abs() < 1 << 23
-        && past & 3 < 3
-        && past < 8
+        && tone_holds([strong, bright, past])
         && lays_by(blend)
         && laid <= 65535
         && table().all(|noise| noise[LATTICE_WORDS] <= 1 << 16);

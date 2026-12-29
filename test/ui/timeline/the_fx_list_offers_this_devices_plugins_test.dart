@@ -353,6 +353,7 @@ void main() {
         'fx-category-generate': [
           'add-effect-fourColorGradient',
           'add-effect-beam',
+          'add-effect-cellPattern',
           'add-effect-checkerboard',
           'add-effect-circle',
           'add-effect-ellipse',

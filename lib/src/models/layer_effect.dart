@@ -2758,6 +2758,75 @@ enum EffectKind {
     category: EffectCategory.generate,
   ),
 
+  /// AE's Cell Pattern: cells about points thrown over the paper, each in a
+  /// place of its own (`CellNoise`, which has what each pattern is), as clear
+  /// as the picture is and by its blend, as Fractal Noise is laid. Left out
+  /// of AE's: its HQ twins, for these are as fine as they come; Static Plates,
+  /// for a plate keeps its grey here; Crystallize, which mosaics the picture
+  /// itself; Mixed Crystals; and tiling.
+  ///
+  /// 🗣️the-fx-system-grows-with-its-users-Q4 (유저 2026-12-29), of cells for
+  /// water's glitter, stones and scales, of speed lines and of a halftone:
+  /// 「추천대로하고 점차 늘림」.
+  cellPattern(
+    'cellPattern',
+    label: 'Cell Pattern',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'cellKind',
+        label: 'Cell Pattern',
+        choices: [
+          EffectChoice(id: 'bubbles', label: 'Bubbles'),
+          EffectChoice(id: 'crystals', label: 'Crystals'),
+          EffectChoice(id: 'plates', label: 'Plates'),
+          EffectChoice(id: 'pillow', label: 'Pillow'),
+          EffectChoice(id: 'tubular', label: 'Tubular'),
+        ],
+      ),
+      EffectParameterSpec.flag(id: 'cellInverted', label: 'Invert'),
+      EffectParameterSpec(
+        id: 'cellContrast',
+        label: 'Contrast',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 10000,
+      ),
+      EffectParameterSpec.choice(
+        id: 'cellOverflow',
+        label: 'Overflow',
+        choices: _greyOverflows,
+      ),
+      EffectParameterSpec(
+        id: 'cellDisperse',
+        label: 'Disperse',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 1.5,
+      ),
+      EffectParameterSpec(
+        id: 'cellSize',
+        label: 'Size',
+        defaultValue: 60,
+        minimum: 2,
+        maximum: 5000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.point(id: 'cellOffset', label: 'Offset'),
+      ..._evolutionSpecs,
+      _patternOpacitySpec,
+      _greyBlendSpec,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
   /// AE's Checkerboard: squares of one colour by turns, the first right of
   /// Anchor and down from it, and nothing between them (`LaidPattern`). As
   /// it is added it takes the picture's place, its Blending Mode None, as
@@ -4019,11 +4088,7 @@ enum EffectKind {
       EffectParameterSpec.choice(
         id: 'noiseOverflow',
         label: 'Overflow',
-        choices: [
-          EffectChoice(id: 'clip', label: 'Clip'),
-          EffectChoice(id: 'softClamp', label: 'Soft Clamp'),
-          EffectChoice(id: 'wrapBack', label: 'Wrap Back'),
-        ],
+        choices: _greyOverflows,
       ),
       EffectParameterSpec(
         id: 'noiseRotation',
@@ -4103,12 +4168,7 @@ enum EffectKind {
       ),
       ..._evolutionSpecs,
       _patternOpacitySpec,
-      EffectParameterSpec.choice(
-        id: 'patternBlend',
-        label: 'Blending Mode',
-        choices: effectOperations,
-        defaultValue: 1,
-      ),
+      _greyBlendSpec,
     ],
     spreadsPixels: false,
     runsOnSourcePixels: false,
@@ -5620,7 +5680,7 @@ enum EffectKind {
     levels || exposure || gammaPedestalGain || tritone => true,
     colorBalance || colorBalanceHls || invert || gradientRamp => true,
     beam || ellipse || solidComposite || selectiveColor => true,
-    checkerboard || grid || circle || fourColorGradient => true,
+    cellPattern || checkerboard || grid || circle || fourColorGradient => true,
     posterize || shiftChannels || threshold || unmult || vignette => true,
     displacementMap || gradientWipe || setMatte || texturize => true,
     blackAndWhite || photoFilter || vibrance || roughenEdges => true,
@@ -5657,7 +5717,7 @@ enum EffectKind {
     levels || exposure || gammaPedestalGain => false,
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     beam || ellipse || solidComposite || selectiveColor => false,
-    checkerboard || grid || circle || fourColorGradient => false,
+    cellPattern || checkerboard || grid || circle || fourColorGradient => false,
     posterize || shiftChannels || threshold || vignette => false,
     displacementMap || gradientWipe || setMatte || texturize => false,
     blackAndWhite || photoFilter || vibrance || roughenEdges => false,
@@ -6046,6 +6106,21 @@ const _patternBlendSpec = EffectParameterSpec.choice(
   label: 'Blending Mode',
   choices: effectOperations,
 );
+
+/// The same of what is made of greys, which as it is added lies on the
+/// picture (`GreyTone`), and what becomes of those past black and white.
+const _greyBlendSpec = EffectParameterSpec.choice(
+  id: 'patternBlend',
+  label: 'Blending Mode',
+  choices: effectOperations,
+  defaultValue: 1,
+);
+
+const _greyOverflows = [
+  EffectChoice(id: 'clip', label: 'Clip'),
+  EffectChoice(id: 'softClamp', label: 'Soft Clamp'),
+  EffectChoice(id: 'wrapBack', label: 'Wrap Back'),
+];
 
 /// What holds a picture still while its pixels are moved (`Pinning`).
 const _pinnings = [

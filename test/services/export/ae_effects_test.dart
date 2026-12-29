@@ -242,6 +242,8 @@ void main() {
         // its Mesh Warp.
         EffectKind.curves,
         EffectKind.meshWarp,
+        // Its numbers in AE are not known here.
+        EffectKind.cellPattern,
         // Its layer's own there (`aeMaskOf`).
         EffectKind.mask,
         EffectKind.celNumber,

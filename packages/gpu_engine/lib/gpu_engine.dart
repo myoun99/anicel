@@ -3655,6 +3655,10 @@ enum GpuColourLaw {
   /// where those end and the places they are drawn by as doubles, each its low
   /// word first.
   warped,
+
+  /// Cells over a pixel by where it lies (`cells.wgsl`): 11 words, then
+  /// thirteen of a lattice.
+  cells,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before

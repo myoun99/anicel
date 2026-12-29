@@ -15,7 +15,7 @@ use crate::fail;
 use crate::kernels::composite::Lent;
 use crate::kernels::effects::{
     APART_WORDS, BEVEL_WORDS, CLOUDS_WGSL, DRAWN_WGSL, GLOW_WORDS, InLab, LINEAR_WGSL, MATTE_WORDS, OKLAB_WGSL,
-    PERLIN_WGSL, RELIEF_WORDS, TAKEN_WORDS, apart_words, bevel_words, glow_words, matte_words, relief_words,
+    PERLIN_WGSL, RELIEF_WORDS, TAKEN_WORDS, TONED_WGSL, apart_words, bevel_words, glow_words, matte_words, relief_words,
     taken_words,
 };
 use crate::kernels::shared::{WIDE_WGSL, words_buffer};
@@ -120,7 +120,7 @@ const KERNELS: [(&str, &str, &[&str]); 8] = [
     (include_str!("over.wgsl"), "over_run", &[]),
     (include_str!("bevel.wgsl"), "bevel_run", &[]),
     (include_str!("relief.wgsl"), "relief_run", &[]),
-    (include_str!("rough.wgsl"), "rough_run", &[WIDE_WGSL, DRAWN_WGSL, PERLIN_WGSL, CLOUDS_WGSL]),
+    (include_str!("rough.wgsl"), "rough_run", &[WIDE_WGSL, DRAWN_WGSL, PERLIN_WGSL, TONED_WGSL, CLOUDS_WGSL]),
 ];
 
 pub(crate) struct LaysPass(Vec<wgpu::ComputePipeline>);

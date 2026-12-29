@@ -130,6 +130,7 @@ void main() {
             EffectKind.waveWarp,
             EffectKind.fourColorGradient,
             EffectKind.beam,
+            EffectKind.cellPattern,
             EffectKind.checkerboard,
             EffectKind.circle,
             EffectKind.ellipse,

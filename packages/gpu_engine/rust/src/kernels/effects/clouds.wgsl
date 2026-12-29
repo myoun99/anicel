@@ -14,32 +14,21 @@
 //        from its middle (1); or how near each is to it, squared, as much of
 //        it as the one before was bright (2)
 //   3    how many there are, one to twenty
-//   4    how far they go from the middle, 65536 as they come, as an i32
-//   5    how much brighter, 65535 to white, as an i32
-//   6    past black and white: cut off there (0), pressed into them (1) or
-//        turned back (2) — and white for black, black for white (4)
-//   7    the blend they are laid by (blend.wgsl's), or by themselves, the
-//        picture's colour gone (CLOUDS_ALONE)
+//   4…6  the tone's (toned.wgsl)
+//   7    the blend they are laid by, or by themselves (toned_over)
 //   8    how much of them is laid, of 65535
 // and its table through
 //   fn table_word(at: u32) -> u32
 // , fourteen words for each noise, the largest first: its lattice's thirteen,
 // and how much of it goes in, 65536 to all of it.
 //
-// They are as clear as the picture is, by a blend (blend_within) as by
-// themselves: what is clear stays clear.
-//
 // 🚨INTEGERS ALONE, STEP FOR STEP WITH THE APP'S.
 //
 // Needs shared/wide.wgsl, effects/drawn.wgsl, effects/perlin.wgsl and
-// blend/blend.wgsl.
+// effects/toned.wgsl.
 
 const CLOUDS_SUMMED: u32 = 0u;
 const CLOUDS_RIDGED: u32 = 2u;
-const CLOUDS_PRESSED: u32 = 1u;
-const CLOUDS_TURNED_BACK: u32 = 2u;
-const CLOUDS_TURNED: u32 = 4u;
-const CLOUDS_ALONE: u32 = 32u;
 const CLOUDS_NOISE: u32 = 14u;
 
 fn perlin_word(at: u32) -> u32 {
@@ -67,26 +56,10 @@ fn clouds_far(at: vec2<i32>) -> i32 {
 
 // The grey of the clouds at `at`, of 65535.
 fn clouds_grey(at: vec2<i32>) -> u32 {
-  let strong = wide_mul_i32(clouds_far(at), bitcast<i32>(law_word(4u)));
-  let far = bitcast<i32>(wide_round(strong, 16u).x) + bitcast<i32>(law_word(5u));
-  let how = law_word(6u);
-  let past = how & 3u;
-  // What is left of a half by how far it is pressed: 1 / (1 + it).
-  let pressed = 32768 - bitcast<i32>(word_divr(1u << 30u, 32768u + bitcast<u32>(abs(far))));
-  let way = select(far, select(pressed, -pressed, far < 0), past == CLOUDS_PRESSED);
-  let there_and_back = bitcast<u32>(abs(32768 + far)) % (2u * W_ONE);
-  let back = select(there_and_back, 2u * W_ONE - there_and_back, there_and_back > W_ONE);
-  let grey = select(bitcast<u32>(clamp(32768 + way, 0, i32(W_ONE))), back, past == CLOUDS_TURNED_BACK);
-  return select(grey, W_ONE - grey, (how & CLOUDS_TURNED) != 0u);
+  return toned_grey(clouds_far(at), Tone(law_word(4u), law_word(5u), law_word(6u)));
 }
 
 // One straight pixel at `at` with the clouds over it.
 fn clouds_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
-  let grey = vec3<u32>(clouds_grey(at));
-  let blend = law_word(7u);
-  let share = law_word(8u);
-  if (blend == CLOUDS_ALONE) {
-    return vec4<u32>(grey, blend_mul(pixel.w, share));
-  }
-  return blend_within(blend, vec4<u32>(grey, share), pixel);
+  return toned_over(pixel, clouds_grey(at), law_word(7u), law_word(8u));
 }

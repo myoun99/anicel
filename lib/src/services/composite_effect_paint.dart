@@ -11,6 +11,7 @@ import '../core/channel_arithmetic.dart';
 import '../core/channel_curves.dart';
 import '../core/channel_shift.dart';
 import '../core/channel_tables.dart';
+import '../core/cell_noise.dart';
 import '../core/cloud_noise.dart';
 import '../core/color_change.dart';
 import '../core/color_gradient.dart';
@@ -20,6 +21,7 @@ import '../core/depth_within.dart';
 import '../core/drawn_beam.dart';
 import '../core/four_colors.dart';
 import '../core/gradient_noise.dart' show GradientNoise;
+import '../core/grey_tone.dart';
 import '../core/grain.dart';
 import '../core/hls_change.dart';
 import '../core/laid_pattern.dart';
@@ -495,6 +497,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       PaintedFourColors(effect),
     ),
     EffectKind.fractalNoise => _laidPart(effect, PaintedClouds(effect)),
+    EffectKind.cellPattern => _laidPart(effect, PaintedCells(effect)),
     EffectKind.noise => _PixelPart(
       PaintedNoise(
         Grain(
@@ -2416,20 +2419,65 @@ final class PaintedClouds extends PaintedByPixel {
       deep: lane('complexity'),
       influence: lane('subInfluence') / 100,
       seed: lane('randomSeed').round(),
-      contrast: lane('noiseContrast') / 100,
-      brightness: lane('noiseBrightness') / 100,
-      overflow: CloudOverflow.values[lane('noiseOverflow').round()],
-      inverted: effect.flag('noiseInverted'),
+      tone: GreyTone(
+        contrast: lane('noiseContrast') / 100,
+        brightness: lane('noiseBrightness') / 100,
+        overflow: GreyOverflow.values[lane('noiseOverflow').round()],
+        inverted: effect.flag('noiseInverted'),
+      ),
     );
   }
 
   @override
-  WidePixel through(WidePixel pixel, PixelOfPaper on) {
-    final grey = this.on(on.paper.canvasRect).greyAt(on.x, on.y);
-    final own = (red: grey, green: grey, blue: grey);
-    return _shownWithinIt(pixel, own, laying);
-  }
+  WidePixel through(WidePixel pixel, PixelOfPaper on) => _greyWithinIt(
+    pixel,
+    this.on(on.paper.canvasRect).greyAt(on.x, on.y),
+    laying,
+  );
 }
+
+/// Cells over a picture ([CellNoise]), as clear as that is
+/// (`Colour::Cells`): fx Cell Pattern.
+final class PaintedCells extends PaintedByPixel {
+  const PaintedCells(this.effect);
+
+  final ResolvedLayerEffect effect;
+
+  ({LayerBlendMode? over, int share}) get laying => _layingOf(effect);
+
+  /// Them on [paper], in the pixels that lies in.
+  CellNoise on(ui.Rect paper) {
+    final lane = effect.parameter;
+    return CellNoise(
+      CellKind.values[lane('cellKind').round()],
+      _evolvedNoise(effect),
+      offset: _placeOn(paper, effect, 'cellOffset'),
+      size: lane('cellSize'),
+      disperse: lane('cellDisperse'),
+      seed: lane('randomSeed').round(),
+      tone: GreyTone(
+        contrast: lane('cellContrast') / 100,
+        brightness: 0,
+        overflow: GreyOverflow.values[lane('cellOverflow').round()],
+        inverted: effect.flag('cellInverted'),
+      ),
+    );
+  }
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) => _greyWithinIt(
+    pixel,
+    this.on(on.paper.canvasRect).greyAt(on.x, on.y),
+    laying,
+  );
+}
+
+/// [grey], of 65535, laid over [pixel] as [_shownWithinIt] has it.
+WidePixel _greyWithinIt(
+  WidePixel pixel,
+  int grey,
+  ({LayerBlendMode? over, int share}) laying,
+) => _shownWithinIt(pixel, (red: grey, green: grey, blue: grey), laying);
 
 /// The noise of [effect], as far on as its Evolution is.
 GradientNoise _evolvedNoise(ResolvedLayerEffect effect) => GradientNoise(
@@ -2785,10 +2833,12 @@ final class PaintedRough extends PaintedOnEarlier {
         influence: .5,
         seed: lane('randomSeed').round(),
         // White where they have no say, so an edge goes all of its way.
-        contrast: influence,
-        brightness: (1 - influence) / 2,
-        overflow: CloudOverflow.clip,
-        inverted: false,
+        tone: GreyTone(
+          contrast: influence,
+          brightness: (1 - influence) / 2,
+          overflow: GreyOverflow.clip,
+          inverted: false,
+        ),
       ),
       colour: (argbRed(argb), argbGreen(argb), argbBlue(argb)),
     );

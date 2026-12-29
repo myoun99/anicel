@@ -22,7 +22,8 @@ import '../helpers/an_effect_sampled.dart';
 /// integers, from the same words: the number the one throws a pixel by is
 /// the number the other does, or the eyedropper picks a colour that is
 /// nowhere on the screen. fx Fractal Noise as well: `clouds.wgsl` over
-/// `perlin.wgsl`, and `CloudNoise.greyAt` over `GradientNoise`.
+/// `perlin.wgsl`, and `CloudNoise.greyAt` over `GradientNoise`. And fx Cell
+/// Pattern: `cells.wgsl`, and `CellNoise.greyAt`.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -51,6 +52,7 @@ void main() {
 
   const grain = EffectKind.noise;
   const clouds = EffectKind.fractalNoise;
+  const cells = EffectKind.cellPattern;
   for (final (name, kind, lanes, frame)
       in <(String, EffectKind, Map<String, double>, int)>[
         ('a fifth of it', grain, const {'noiseAmount': 20}, 0),
@@ -78,6 +80,26 @@ void main() {
                 'complexity': 2.5 + type,
                 'evolution': 100.0 * type - 200,
                 'randomSeed': 7.0 * past,
+              },
+              0,
+            ),
+        ('cells as they are added', cells, const {}, 0),
+        for (var of = 0; of < 5; of += 1)
+          for (final (disperse, size) in const [(0.1, 9.0), (1.0, 33.3), (1.5, 20.0)])
+            (
+              'cells of kind $of, $size wide and $disperse apart',
+              cells,
+              {
+                'cellKind': of.toDouble(),
+                'cellInverted': (of % 2).toDouble(),
+                'cellOverflow': (of % 3).toDouble(),
+                'cellContrast': 100 + 40.0 * of,
+                'cellDisperse': disperse,
+                'cellSize': size,
+                'evolution': 500.0 * of - 700,
+                'cycleEvolution': (of % 2).toDouble(),
+                'cycle': 1.0 + of,
+                'randomSeed': 11.0 * of,
               },
               0,
             ),
@@ -116,6 +138,7 @@ void main() {
           kind,
           {...lanes, 'effectOpacity': share},
           points: {
+            if (kind == cells) 'cellOffset': CanvasPoint(x: 33.5, y: 70),
             if (kind == clouds) ...{
               'turbulenceOffset': CanvasPoint(x: 20, y: 90),
               'subOffset': CanvasPoint(x: 7, y: -3),

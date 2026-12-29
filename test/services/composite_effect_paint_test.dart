@@ -2989,6 +2989,7 @@ void main() {
       EffectKind.vignette,
       EffectKind.fourColorGradient,
       EffectKind.fractalNoise,
+      EffectKind.cellPattern,
     ];
 
     test('of no opacity over the picture is no paint, and by itself leaves '
@@ -3001,8 +3002,8 @@ void main() {
       }
     });
 
-    test('of one colour draws where nothing is, and four colours and clouds '
-        'only where something is', () {
+    test('of one colour draws where nothing is, and four colours, clouds and '
+        'cells only where something is', () {
       const ink = ui.Rect.fromLTWH(3, 4, 5, 6);
       const stands = ui.Rect.fromLTWH(0, 0, 64, 48);
       for (final kind in kinds) {
@@ -3010,7 +3011,9 @@ void main() {
           fx(kind, {'patternBlend': blend.index.toDouble()}),
         ]).inkPast(ink, stands: stands);
         final byItsColour = switch (kind) {
-          EffectKind.fourColorGradient || EffectKind.fractalNoise => false,
+          EffectKind.fourColorGradient ||
+          EffectKind.fractalNoise ||
+          EffectKind.cellPattern => false,
           _ => true,
         };
         for (final blend in EffectOperation.values) {

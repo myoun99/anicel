@@ -167,6 +167,10 @@ const Map<EffectKind, EffectLayout> _layouts = {
       'unmultWhite': (id: 'unmultGround', words: [1]),
     },
   ),
+  EffectKind.cellPattern: EffectLayout(
+    parts: [_evolutionOptions],
+    reads: {'cycle': _whileCycling},
+  ),
   EffectKind.fractalNoise: EffectLayout(
     parts: [
       EffectPart(

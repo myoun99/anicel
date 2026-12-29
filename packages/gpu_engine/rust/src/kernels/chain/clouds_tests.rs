@@ -11,9 +11,9 @@ use crate::kernels::effects::{CLOUDS_NAMED, CLOUDS_WORDS, LATTICE_WORDS, clouds_
 use crate::testing::assert_pinned;
 
 /// Laid by themselves, the picture's colour gone.
-const ALONE: u32 = 32;
+pub(super) const ALONE: u32 = 32;
 /// A moment that comes round by itself.
-const ENDLESS: u32 = 1 << 16;
+pub(super) const ENDLESS: u32 = 1 << 16;
 
 /// The kinds of clouds.
 const SUMMED: u32 = 0;
@@ -21,10 +21,10 @@ const TURBULENT: u32 = 1;
 const RIDGED: u32 = 2;
 
 /// What becomes of what is past black and white.
-const CLIP: u32 = 0;
-const PRESSED: u32 = 1;
-const BACK: u32 = 2;
-const TURNED: u32 = 4;
+pub(super) const CLIP: u32 = 0;
+pub(super) const PRESSED: u32 = 1;
+pub(super) const BACK: u32 = 2;
+pub(super) const TURNED: u32 = 4;
 
 /// One lattice in cells: a pixel across, a pixel down and the first one, both
 /// ways; how far on in time it is; and how much of it goes in.
@@ -110,17 +110,23 @@ impl Clouds {
                 sum - 0.5
             }
         };
-        let far = far * self.strong + self.bright;
-        let held = match self.past & 3 {
-            CLIP => (0.5 + far).clamp(0.0, 1.0),
-            PRESSED => 0.5 + 0.5 * (2.0 * far) / (1.0 + (2.0 * far).abs()),
-            _ => {
-                let there = (0.5 + far).abs() % 2.0;
-                there.min(2.0 - there)
-            }
-        };
-        if self.past & TURNED == 0 { held } else { 1.0 - held }
+        toned(far, self.strong, self.bright, self.past)
     }
+}
+
+/// The grey, 0 … 1, of what lies `far` from the middle, `strong` times that
+/// and so much `bright`er, and `past` black and white as is told.
+pub(super) fn toned(far: f64, strong: f64, bright: f64, past: u32) -> f64 {
+    let far = far * strong + bright;
+    let held = match past & 3 {
+        CLIP => (0.5 + far).clamp(0.0, 1.0),
+        PRESSED => 0.5 + 0.5 * (2.0 * far) / (1.0 + (2.0 * far).abs()),
+        _ => {
+            let there = (0.5 + far).abs() % 2.0;
+            there.min(2.0 - there)
+        }
+    };
+    if past & TURNED == 0 { held } else { 1.0 - held }
 }
 
 /// The words of one `Lattice`, and of how much of it goes in.
@@ -169,7 +175,7 @@ fn slope(number: u32) -> [f64; 3] {
 }
 
 /// drawn.wgsl's `drawn_numbers`, for one key.
-fn drawn(from: [u32; 3]) -> [u32; 3] {
+pub(super) fn drawn(from: [u32; 3]) -> [u32; 3] {
     let mut v = from.map(|v| v.wrapping_mul(1_664_525).wrapping_add(1_013_904_223));
     let stir = |v: &mut [u32; 3]| {
         for at in 0..3 {
@@ -182,11 +188,11 @@ fn drawn(from: [u32; 3]) -> [u32; 3] {
     v
 }
 
-fn through(pixel: fn(i32, i32) -> u32, op: Op<'static>) -> impl Iterator<Item = ((i32, i32), u32)> {
+pub(super) fn through(pixel: fn(i32, i32) -> u32, op: Op<'static>) -> impl Iterator<Item = ((i32, i32), u32)> {
     pixels().zip(held(&chained(tiles(pixel), &[op]).expect("chain")))
 }
 
-fn white(_: i32, _: i32) -> u32 {
+pub(super) fn white(_: i32, _: i32) -> u32 {
     rgba(255, 255, 255, 255)
 }
 

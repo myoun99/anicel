@@ -10,3 +10,10 @@ int wholeRootOf(int n) {
       ? near + 1
       : near;
 }
+
+/// The nearest whole number to the square root of [n], under 2^62, as the
+/// engine's `isqrt_round` has it: no whole one's lies halfway.
+int nearestRootOf(int n) {
+  final root = wholeRootOf(n);
+  return n - root * root > root ? root + 1 : root;
+}
