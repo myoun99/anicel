@@ -185,6 +185,33 @@ class TextMeasure {
   static final BoundedMemo<_Ground, BoundedMemo<String, double>> _cutGrounds =
       BoundedMemo(64);
 
+  /// Which of [texts], one at the least, is the widest on one line.
+  ///
+  /// All of them laid out as the lines of one text: for thousands asked
+  /// once, which would push each other out of what is remembered here.
+  int widestOf(List<String> texts) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: [for (final text in texts) text.replaceAll(_lineEnds, ' ')]
+            .join('\n'),
+        style: style,
+      ),
+      textDirection: _direction,
+      textScaler: _scaler,
+    )..layout();
+    final lines = painter.computeLineMetrics();
+    painter.dispose();
+    var widest = 0;
+    for (var line = 1; line < lines.length; line += 1) {
+      if (lines[line].width > lines[widest].width) {
+        widest = line;
+      }
+    }
+    return widest;
+  }
+
+  static final RegExp _lineEnds = RegExp('[\n\r\u2028\u2029]');
+
   /// The widest of [texts] on one line — 0 when there are none.
   double widest(Iterable<String> texts) =>
       texts.fold(0, (width, text) => math.max(width, size(text).width));
