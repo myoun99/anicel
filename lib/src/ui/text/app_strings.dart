@@ -3425,7 +3425,7 @@ enum AppStrings {
     'menuPause': 'Pause',
     'fileOpenTitle': 'Open project',
     'fileStorageOffNotice':
-        'Storage access is off — projects outside the app folder need the '
+        'Storage access is off — files outside the app folder need the '
         'All-Files permission.',
     'fileOpenSettings': 'Open settings',
     'folderNoPathMessage':
@@ -5528,7 +5528,7 @@ enum AppStrings {
     'fileOpenTitle': 'プロジェクトを開く',
     'fileStorageOffNotice':
         'ストレージへのアクセスがオフです — アプリフォルダの外にある'
-        'プロジェクトには「すべてのファイル」の権限が必要です。',
+        'ファイルには「すべてのファイル」の権限が必要です。',
     'fileOpenSettings': '設定を開く',
     'folderNoPathMessage':
         'クラウド上のドキュメントにはこの端末のファイルパスがないため、'
@@ -8731,7 +8731,7 @@ enum AppStrings {
     'shortcutAction.help-send-feedback': '의견 보내기',
     'fileOpenTitle': '프로젝트 열기',
     'fileStorageOffNotice':
-        '저장소 접근이 꺼져 있습니다 — 앱 폴더 바깥의 프로젝트에는 '
+        '저장소 접근이 꺼져 있습니다 — 앱 폴더 바깥의 파일에는 '
         '모든 파일 권한이 필요합니다.',
     'fileOpenSettings': '설정 열기',
     'folderNoPathMessage': '클라우드 문서에는 이 기기의 파일 경로가 없어 다시 연결할 수 없습니다.',
@@ -11969,7 +11969,7 @@ enum AppStrings {
     'shortcutAction.help-send-feedback': 'Envoyer un avis',
     'fileOpenTitle': 'Ouvrir un projet',
     'fileStorageOffNotice':
-        "L'accès au stockage est désactivé — les projets hors du dossier de "
+        "L'accès au stockage est désactivé — les fichiers hors du dossier de "
         "l'application exigent l'autorisation Tous les fichiers.",
     'fileOpenSettings': 'Ouvrir les réglages',
     'folderNoPathMessage':
@@ -15426,7 +15426,7 @@ enum AppStrings {
     'shortcutAction.help-about': '关于 Anicel',
     'shortcutAction.help-send-feedback': '发送反馈',
     'fileOpenTitle': '打开项目',
-    'fileStorageOffNotice': '存储访问已关闭 — 应用文件夹之外的项目需要"所有文件"权限。',
+    'fileStorageOffNotice': '存储访问已关闭 — 应用文件夹之外的文件需要"所有文件"权限。',
     'fileOpenSettings': '打开设置',
     'folderNoPathMessage': '云端文档在此设备上没有文件路径，无法重新链接。',
     'replaceFileTitle': '替换文件？',
@@ -18518,7 +18518,7 @@ enum AppStrings {
     'shortcutAction.help-about': '關於 Anicel',
     'shortcutAction.help-send-feedback': '傳送意見回饋',
     'fileOpenTitle': '開啟專案',
-    'fileStorageOffNotice': '儲存空間存取權限已關閉 — 應用程式資料夾之外的專案需要「所有檔案」權限。',
+    'fileStorageOffNotice': '儲存空間存取權限已關閉 — 應用程式資料夾之外的檔案需要「所有檔案」權限。',
     'fileOpenSettings': '開啟設定',
     'folderNoPathMessage': '雲端文件在此裝置上沒有檔案路徑，無法重新連結。',
     'replaceFileTitle': '取代檔案？',
