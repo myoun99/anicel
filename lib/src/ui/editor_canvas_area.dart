@@ -209,6 +209,17 @@ typedef _ShownSpace = ({
 /// nothing in it (F-387 ③).
 typedef _RowPicture = ({Rect? drawn, Rect space});
 
+/// Where the canvas shows an effect's box, whichever that is: the frame it
+/// stands over, the space its row's places are told in, and what an undo of
+/// it calls it.
+typedef _EffectView = ({
+  _HostFrame frame,
+  CanvasViewport viewport,
+  CanvasSize canvasSize,
+  _ShownSpace space,
+  String name,
+});
+
 /// One edit of a transform track at a frame — what a canvas handle's drag
 /// makes of the track it drives ([_EditorCanvasAreaState._handleLandings]).
 typedef _TrackEdit =
@@ -1673,45 +1684,31 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     if (boxed == null) {
       return const SizedBox.shrink();
     }
-    final space = _effectSpaceOf(session, row.id);
+    final view = (
+      frame: frame,
+      viewport: viewport,
+      canvasSize: canvasSize,
+      space: _effectSpaceOf(session, row.id),
+      name: '${row.name} ${boxed.effect.label}',
+    );
+    final whole = _wholeEffectLandings(session, row.id, boxed.effect.id);
     final resolved = sampleLayerEffectAt(
       boxed.effect,
       frameIndex: at.frame,
       blocks: row.fxBlocks,
       worn: (owner: row.id, wearer: row.id),
     );
-    final name = '${row.name} ${boxed.effect.label}';
     if (resolved.drawn != null) {
-      return _maskBox(
-        frame,
-        viewport,
-        canvasSize,
-        landing: _wholeEffectLandings(session, row.id, boxed.effect.id),
-        mask: resolved,
-        space: space,
-        name: name,
-      );
+      return _maskBox(view, landing: whole, mask: resolved);
     }
     if (resolved.kind == EffectKind.meshWarp) {
-      return _meshBox(
-        frame,
-        viewport,
-        canvasSize,
-        landing: _wholeEffectLandings(session, row.id, boxed.effect.id),
-        mesh: resolved,
-        space: space,
-        name: name,
-      );
+      return _meshBox(view, landing: whole, mesh: resolved);
     }
     return boxed.effect.kind.drawsItsOwnPicture
         ? _effectPictureBox(
-            frame,
-            viewport,
-            canvasSize,
+            view,
             row: row,
             number: resolved,
-            space: space,
-            name: name,
             landing: _effectLandings(
               session,
               row.id,
@@ -1722,14 +1719,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
             ),
           )
         : _effectMarksBox(
-            frame,
-            viewport,
-            canvasSize,
+            view,
+            whole: whole,
             row: row.id,
             boxed: boxed,
             resolved: resolved,
-            space: space,
-            name: name,
           );
   }
 
@@ -1764,15 +1758,12 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// canvas shows them: on the row's paper, laid where the row is — and
   /// nothing over a drawing the number writes nothing on ([celNumberWriting]).
   Widget _effectPictureBox(
-    _HostFrame frame,
-    CanvasViewport viewport,
-    CanvasSize canvasSize, {
+    _EffectView view, {
     required Layer row,
     required ResolvedLayerEffect number,
-    required _ShownSpace space,
-    required String name,
     required _LaneLanding landing,
   }) {
+    final (:frame, :viewport, :canvasSize, :space, :name) = view;
     final session = frame.session;
     final writing = celNumberWriting(row: row, drawing: session.selectedFrame);
     if (writing == null) {
@@ -1818,14 +1809,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// a shape of corners is carried alone. Each keys the lanes it says at the
   /// playhead, one undo.
   Widget _maskBox(
-    _HostFrame frame,
-    CanvasViewport viewport,
-    CanvasSize canvasSize, {
+    _EffectView view, {
     required _WholeEffectLanding landing,
     required ResolvedLayerEffect mask,
-    required _ShownSpace space,
-    required String name,
   }) {
+    final (:frame, :viewport, :canvasSize, :space, :name) = view;
     final session = frame.session;
     final outline = masksOf(
       [mask],
@@ -1913,14 +1901,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// row laid where it is, and the lines through them as it carries the
   /// picture: each handle a square carried alone, as a mask's corners are.
   Widget _meshBox(
-    _HostFrame frame,
-    CanvasViewport viewport,
-    CanvasSize canvasSize, {
+    _EffectView view, {
     required _WholeEffectLanding landing,
     required ResolvedLayerEffect mesh,
-    required _ShownSpace space,
-    required String name,
   }) {
+    final (:frame, :viewport, :canvasSize, :space, :name) = view;
     final session = frame.session;
     final surface = MeshSurface(mesh.mesh(meshId));
     final (columns, rows) = (
@@ -2033,18 +2018,15 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// keys what it carries where it lets go — a point as Position's key is
   /// laid ([_movedTo]).
   Widget _effectMarksBox(
-    _HostFrame frame,
-    CanvasViewport viewport,
-    CanvasSize canvasSize, {
+    _EffectView view, {
+    required _WholeEffectLanding whole,
     required LayerId row,
     required ({LayerEffect effect, String? lane}) boxed,
     required ResolvedLayerEffect resolved,
-    required _ShownSpace space,
-    required String name,
   }) {
+    final (:frame, :viewport, :canvasSize, :space, :name) = view;
     final session = frame.session;
     final effect = boxed.effect.id;
-    final whole = _wholeEffectLandings(session, row, effect);
     return EffectMarksBox(
       marks: EffectMarksShown(
         resolved,

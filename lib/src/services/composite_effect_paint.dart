@@ -1631,17 +1631,7 @@ _PaintPart _laidElsewherePart(ResolvedLayerEffect effect, ui.Rect? paper) {
     case EffectKind.magnify:
       return _magnifiedPart(effect, whole, at('magnifyCenter'));
     case EffectKind.motionTile:
-      return _MovedPart(
-        TiledWall(
-          whole,
-          at('tileCenter'),
-          tile: (lane('tileWidth') / 100, lane('tileHeight') / 100),
-          laid: (lane('tileOutputWidth') / 100, lane('tileOutputHeight') / 100),
-          mirrored: effect.flag('tileMirrors'),
-          phase: lane('tilePhase'),
-          rows: effect.flag('tilePhaseAcross'),
-        ),
-      );
+      return _tiledPart(effect, whole, at('tileCenter'));
     case EffectKind.warp:
       return _warpedPart(effect, whole);
     case EffectKind.meshWarp:
@@ -1655,6 +1645,27 @@ _PaintPart _laidElsewherePart(ResolvedLayerEffect effect, ui.Rect? paper) {
         ),
       );
   }
+}
+
+/// fx Motion Tile: [paper]'s picture over and over, one of them about
+/// [center].
+_PaintPart _tiledPart(
+  ResolvedLayerEffect effect,
+  ui.Rect paper,
+  (double, double) center,
+) {
+  final lane = effect.parameter;
+  return _MovedPart(
+    TiledWall(
+      paper,
+      center,
+      tile: (lane('tileWidth') / 100, lane('tileHeight') / 100),
+      laid: (lane('tileOutputWidth') / 100, lane('tileOutputHeight') / 100),
+      mirrored: effect.flag('tileMirrors'),
+      phase: lane('tilePhase'),
+      rows: effect.flag('tilePhaseAcross'),
+    ),
+  );
 }
 
 /// fx Corner Pin: [paper]'s picture between its four [corners], round from
