@@ -165,7 +165,7 @@ void main() {
   for (final (of, copy, letGo) in [
     (
       'a block',
-      () => copyTheBlock(),
+      copyTheBlock,
       () => session.appClipboard.frames.letGo(),
     ),
     (
