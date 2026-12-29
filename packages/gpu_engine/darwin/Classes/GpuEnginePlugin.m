@@ -3,6 +3,7 @@
 #import <CoreVideo/CoreVideo.h>
 #import <IOSurface/IOSurfaceRef.h>
 #import <QuartzCore/QuartzCore.h>
+#import <mach/mach_time.h>
 #import <os/lock.h>
 #if TARGET_OS_IOS
 #import <UIKit/UIKit.h>
@@ -318,6 +319,15 @@ GPU_ENGINE_EXPORT void* gpu_engine_beneath_new(void) {
 }
 
 - (void)beat:(CADisplayLink*)link {
+  // Half a beat on, where the display takes a picture for this one still:
+  // so the newest done by then goes with it.
+  static mach_timebase_info_data_t base;
+  if (base.denom == 0) {
+    mach_timebase_info(&base);
+  }
+  const CFTimeInterval at =
+      link.timestamp + (link.targetTimestamp - link.timestamp) / 2;
+  mach_wait_until((uint64_t)(at * 1e9 * base.denom / base.numer));
   NSArray<void (^)(void)>* due;
   @synchronized(self) {
     due = [_asked copy];
