@@ -21,6 +21,14 @@ import 'package:flutter_test/flutter_test.dart';
 /// except the sentence Dart and Swift use to agree.
 ///
 /// So: every native payload that says `granted` must carry `items`.
+///
+/// 🚨And one more it cannot see: WHAT stands behind a key. The day the
+/// floors went to iOS 17 and macOS 15 (2026-12-29), `"path": url.path`
+/// changed its meaning with no line of it touched — from iOS 16 and macOS 13
+/// on a URL has a `path(percentEncoded:)` too, and where the asker takes
+/// `Any`, Swift hands over that function. It built with no word, and a file
+/// picked on the Mac opened nothing. So a runner says a URL's part is a
+/// String as it reads it, whoever it is for.
 void main() {
   test('every native "granted" payload speaks the ITEMS dialect', () {
     final offenders = <String>[];
@@ -65,6 +73,40 @@ void main() {
           'A granted payload without `items` decodes as UNAVAILABLE in '
           'Dart, which reads as "the platform refused" for an operation '
           'that succeeded.\n${offenders.join('\n')}',
+    );
+  });
+
+  test("a runner reads a URL's part as a String, by name", () {
+    // Each of these is a function too from iOS 16 and macOS 13 on.
+    final part = RegExp(r'\.(path|host|query|fragment|user|password)\b(?!\()');
+    // Said to be a String where it is read, or handed to what takes no other.
+    final said = RegExp(
+      r'(let|var) \w+: String = [^,]*\.\w+$|[aA]tPath: [\w.]+\.path\)',
+    );
+    final offenders = <String>[];
+    var read = 0;
+    for (final folder in const ['ios/Runner', 'macos/Runner']) {
+      for (final file in Directory(folder).listSync().whereType<File>()) {
+        if (!file.path.endsWith('.swift')) continue;
+        final lines = file.readAsLinesSync();
+        for (final (i, line) in lines.indexed) {
+          final code = line.trim();
+          if (code.startsWith('//') || !part.hasMatch(code)) continue;
+          read += 1;
+          if (!said.hasMatch(code)) {
+            offenders.add('${file.path}:${i + 1}  $code');
+          }
+        }
+      }
+    }
+    expect(read, greaterThan(4), reason: 'the runners read none: look again');
+    expect(
+      offenders,
+      isEmpty,
+      reason:
+          'Where Any is asked for, Swift reads these as functions, which no '
+          'channel carries: write `let path: String = url.path` and hand '
+          'over that.\n${offenders.join('\n')}',
     );
   });
 }

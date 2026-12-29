@@ -342,7 +342,12 @@ final class PathGrantHandler {
     // directly and `startAccessingSecurityScopedResource` returns false for
     // it — so keying the insert on that flag left `scopedItems` empty after
     // every fresh pick.
-    scopedItems[url.path] = url
+    // 🚨SAID TO BE A STRING: with the floor at iOS 16 / macOS 13 a URL has a
+    // `path(percentEncoded:)` beside its `path`, and where Any is asked for
+    // Swift takes the function — it builds, and the channel cannot carry one.
+    // A picked file opened nothing, and no word was said (검증/맥 2026-12-29).
+    let path: String = url.path
+    scopedItems[path] = url
     var bookmark: String?
     do {
       // `.withSecurityScope` is the macOS spelling — the iOS runner uses
@@ -355,7 +360,7 @@ final class PathGrantHandler {
       bookmark = nil
     }
     // One payload shape for one item and for many — see the iOS twin.
-    return ["status": "granted", "items": [["path": url.path, "bookmark": bookmark]]]
+    return ["status": "granted", "items": [["path": path, "bookmark": bookmark]]]
   }
 
   /// The same, for a pick that may have returned several URLs. A URL that
