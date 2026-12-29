@@ -202,9 +202,13 @@ void main() {
     expect(position.pixels, position.maxScrollExtent);
   });
 
-  testWidgets('one its top shows leaves it at the top', (tester) async {
+  testWidgets('one its top shows leaves it at the top, the lowest too', (
+    tester,
+  ) async {
+    // Two rows short of the window's height: clear of the list's own edges.
+    final lowest = window.height ~/ flyoutRowHeight - 2;
     await open(tester, [
-      for (var n = 0; n < 1500; n += 1) row(n, selected: n == 3),
+      for (var n = 0; n < 1500; n += 1) row(n, selected: n == lowest),
     ]);
 
     expect(
