@@ -250,6 +250,9 @@ final class ShiftingFxPlugin implements FxPluginRunner {
   final Future<void> Function()? answersOnce;
   int renders = 0;
   final List<({int left, int top, int width, int height})> inputs = [];
+
+  /// Each size it was told its paper has, as it was asked its reach or run.
+  final Set<CanvasSize> papers = {};
   late Uint8List lastInput;
   late Float64List lastValues;
 
@@ -268,9 +271,12 @@ final class ShiftingFxPlugin implements FxPluginRunner {
     Float64List values,
     FxPluginMoment moment,
     CanvasSize paper,
-  ) => reachFails
-      ? null
-      : reads ?? evenFxPluginReach(by ?? values[0].toInt());
+  ) {
+    papers.add(paper);
+    return reachFails
+        ? null
+        : reads ?? evenFxPluginReach(by ?? values[0].toInt());
+  }
 
   @override
   Future<FxPluginMade?> render({
@@ -282,6 +288,7 @@ final class ShiftingFxPlugin implements FxPluginRunner {
     renders += 1;
     final (left: _, top: _, :width, :height) = input.picture;
     inputs.add(input.picture);
+    papers.add(input.paper);
     final pixels = fxPluginInputPixels(input);
     if (pixels == null) {
       return null;

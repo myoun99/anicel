@@ -159,6 +159,8 @@ void main() {
       width: defaultCelTileSize + 3,
       height: defaultCelTileSize + 3,
     ));
+    // And its paper is the paper, however far past it that lies.
+    expect(runner.papers, {const CanvasSize(width: width, height: height)});
   });
 
   // ↩️The head of a cel's chain bounded it so alone, by what the cel could
