@@ -362,13 +362,17 @@ final class _Naming {
 
   /// The name the file [was] called a picture by, kept if no cel shows it
   /// any more and while no picture shown has taken it.
+  ///
+  /// 🚨Never a cel's own place while the cel stands, though every layer left
+  /// in it is in a row and the place is empty: read back, a picture there is
+  /// the first layer's, and an older Anicel shows it as the cel.
   void keepIfUnshown(MapEntry<BrushFrameKey, BrushFrameKey> was) {
     final MapEntry(key: picture, value: name) = was;
     if (_named.containsKey(picture) || _taken.contains(name)) {
       return;
     }
-    final free = _named.containsKey(name) || !_owners.stillHold(name);
-    if (free && !_owners.stillHold(picture)) {
+    final aCelStandsThere = _placed.containsKey(name) || _owners.stillHold(name);
+    if (!aCelStandsThere && !_owners.stillHold(picture)) {
       _call(picture, name);
     }
   }

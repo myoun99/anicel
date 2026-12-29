@@ -402,6 +402,15 @@ void main() {
     );
     final again = await CelLayersAsRows.namesToSave(project, was: names);
     expect(again.renamed, isEmpty);
+    // x left with its first layer alone, in the cel's own place from now on.
+    final alone = await CelLayersAsRows.namesToSave(
+      showing({...threeAndTwo, x: CelLayers.plain}),
+      was: names,
+    );
+    expect(
+      {for (final picture in alone.renamed) picture.pictureId},
+      contains(PictureId.at(x, 1)),
+    );
     expect(
       {for (final MapEntry(:key, :value) in again.names.entries) key: value},
       {for (final MapEntry(:key, :value) in names.entries) key: value},
@@ -691,6 +700,56 @@ void main() {
         );
         await save(holding(before));
         expect((await opened(all.keys)).inks, all);
+      });
+    }
+
+    for (final (left, whole) in [
+      for (final left in [1, 3])
+        for (final whole in [false, true]) (left, whole),
+    ]) {
+      test('the layer in the cel\'s own place deleted, and no other put there: '
+          'layer $left, the one left, is not shown the deleted one\'s picture '
+          '(${whole ? 'written whole' : 'appended'})', () async {
+        final both = {PictureId.at(x, 1): 1, PictureId.at(x, 2): 2};
+        final before = showing({
+          x: CelLayers(nodes: const [CelLayer.first, CelLayer(number: 2)]),
+        });
+        // Faint, so an older Anicel is shown it in a row of its own.
+        final after = showing({
+          x: CelLayers(nodes: [CelLayer(number: left, laying: half)]),
+        });
+        draw(before, both);
+        await save(before);
+        draw(after, {PictureId.at(x, left): left});
+
+        await service.save(
+          project: after,
+          brushFrameStore: store,
+          filePath: path,
+          rewriteWhole: whole,
+        );
+
+        final back = await opened([
+          PictureId.at(x, left),
+          PictureId.at(x, 2),
+        ]);
+        expect(back.inks, {
+          PictureId.at(x, left): left,
+          PictureId.at(x, 2): null,
+        });
+        expect(
+          [
+            for (final row in await stackIn(
+              await savedAsByAnOlderAnicel(),
+              first,
+              x,
+            ))
+              ?row.$2,
+          ],
+          [left],
+        );
+        await save(before);
+        expect((await opened(both.keys)).inks, both, reason: 'undone');
       });
     }
 

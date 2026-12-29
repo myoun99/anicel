@@ -1165,13 +1165,6 @@ class AnicelFileService {
     /// [replaceWithRetry]'s to let go; the media readers are the session's.
     Future<void> Function()? beforeReplacing,
   }) async {
-    // What the pictures are called in the file, and what they were. A
-    // project does not change, and no other save runs beside this one, so it
-    // is as true of the snapshot below.
-    final (:names, :renamed) = await CelLayersAsRows.namesToSave(
-      project,
-      was: brushFrameStore.namesInFile,
-    );
     // A cel of this very file drawn on, or pasted elsewhere out of a
     // project closed since, may have its bytes on their way out of it still:
     // what this writes over is a stretch no ref names.
@@ -1197,18 +1190,14 @@ class AnicelFileService {
       brushFrameStore,
       ...auxCelStores,
     ]);
+    final was = brushFrameStore.namesInFile;
     final saveSnapshot = _bakedAcrossStores(brushFrameStore, auxCelStores);
     final stores = saveSnapshot.stores;
     final snapshots = saveSnapshot.snapshots;
     final baked = saveSnapshot.baked;
     final dirtySets = [for (final store in stores) store.dirtyCelKeysSinceSave];
-    // A picture its file called otherwise till now — its layer moved among
-    // its cel's — is written under its new name like any changed one, its
-    // bytes as they are.
-    final dirty = <BrushFrameKey>{
-      for (final set in dirtySets) ...set,
-      ...renamed,
-    };
+    // What the pictures are called in the file from this save on.
+    late final CelNamesInFile names;
     final saveDirectory = folderOfPath(filePath);
     // Made once, for both roads: what leaves the file and what is written
     // into it are asked of the same list.
@@ -1217,16 +1206,9 @@ class AnicelFileService {
       conforms: conforms,
       fonts: fonts,
     );
-    final unowned = _unsavedCelsNoOwnerShows(project, dirty);
     bool inThisFile(BrushFrameKey key) => switch (baked.fileRefs[key]) {
       final ref? => namesTheSameFile(ref.filePath, filePath),
       null => false,
-    };
-    // Of the unsaved cels no owner shows, those whose bytes are not in this
-    // file: no save of it writes them, whichever way it writes.
-    final notHere = {
-      for (final key in unowned)
-        if (!inThisFile(key)) key,
     };
 
     /// [adopted] taken by each store — and the dirt of what this save
@@ -1302,34 +1284,11 @@ class AnicelFileService {
       return lostKeys;
     }
 
-    // Incremental soundness: the target must already exist and every cel
-    // we would NOT write must already be IN that exact file (a fresh
-    // ref). First saves, save-as and test-seeded stores (cold blobs with
-    // no refs) all fail this and take the full path.
-    //
-    // 🔬Asked of the snapshot's own maps, key by key — not of a set of every
-    // key and a set of the refs here, made again each save: 277,125 keys
-    // each for one drawn cel at 1500 cuts (F-534, 11-30).
-    //
-    // The cels in RAM are asked here; the refs, the many, by the walk that
-    // also lists them for the writer to verify ([cleanRefsLeftInPlace]).
     final everyKey = [baked.hot.keys, baked.cold.keys, baked.fileRefs.keys];
     bool holds(BrushFrameKey key) =>
         baked.hot.containsKey(key) ||
         baked.cold.containsKey(key) ||
         baked.fileRefs.containsKey(key);
-    bool writtenOrHere(BrushFrameKey key) {
-      final ref = baked.fileRefs[key];
-      return dirty.contains(key) ||
-          (ref != null && namesTheSameFile(ref.filePath, filePath));
-    }
-
-    final mayAppend =
-        !rewriteWhole &&
-        File(filePath).existsSync() &&
-        [baked.hot.keys, baked.cold.keys].every(
-          (keys) => keys.every(writtenOrHere),
-        );
 
     /// 🚨★★★**WHAT THE SAVE COULD NOT CARRY FORWARD.**
     ///
@@ -1439,16 +1398,6 @@ class AnicelFileService {
       return null;
     }
 
-    final sources = _CelSources(
-      hot: baked.hot,
-      cold: baked.cold,
-      fileRefs: baked.fileRefs,
-      notAsSaved: baked.notAsSaved,
-      names: names,
-      goesWithout: onLeftOut != null,
-      parkOf: parkOf,
-    );
-
     /// How a save that landed ends, whichever way it wrote: [written]
     /// adopted, what it went without told ([onLeftOut]), the rest [settle]d.
     /// [left], what it left unwritten on purpose; [wrote], what it could
@@ -1476,6 +1425,56 @@ class AnicelFileService {
     }
 
     try {
+      // 🚨Asked once the snapshot is taken, and of the project the save was
+      // handed: a cel moved while they are given their names is in neither.
+      // ↩️Asked before it, a cel moved meanwhile was written by its new name
+      // beside a document that still called it by its old, and was clean.
+      final (names: inFile, :renamed) = await CelLayersAsRows.namesToSave(
+        project,
+        was: was,
+      );
+      names = inFile;
+      // A picture its file called otherwise till now — its layer moved among
+      // its cel's — is written under its new name like any changed one, its
+      // bytes as they are.
+      final dirty = <BrushFrameKey>{
+        for (final set in dirtySets) ...set,
+        ...renamed,
+      };
+      final unowned = _unsavedCelsNoOwnerShows(project, dirty);
+      // Of the unsaved cels no owner shows, those whose bytes are not in
+      // this file: no save of it writes them, whichever way it writes.
+      final notHere = {
+        for (final key in unowned)
+          if (!inThisFile(key)) key,
+      };
+      // Incremental soundness: the target must already exist and every cel
+      // we would NOT write must already be IN that exact file (a fresh
+      // ref). First saves, save-as and test-seeded stores (cold blobs with
+      // no refs) all fail this and take the full path.
+      //
+      // 🔬Asked of the snapshot's own maps, key by key — not of a set of
+      // every key and a set of the refs here, made again each save: 277,125
+      // keys each for one drawn cel at 1500 cuts (F-534, 11-30).
+      //
+      // The cels in RAM are asked here; the refs, the many, by the walk that
+      // also lists them for the writer to verify ([cleanRefsLeftInPlace]).
+      final mayAppend =
+          !rewriteWhole &&
+          File(filePath).existsSync() &&
+          [baked.hot.keys, baked.cold.keys].every(
+            (keys) =>
+                keys.every((key) => dirty.contains(key) || inThisFile(key)),
+          );
+      final sources = _CelSources(
+        hot: baked.hot,
+        cold: baked.cold,
+        fileRefs: baked.fileRefs,
+        notAsSaved: baked.notAsSaved,
+        names: names,
+        goesWithout: onLeftOut != null,
+        parkOf: parkOf,
+      );
       // ⛔The project itself never crosses to a writer's isolate — its
       // pieces do, each cut as its JSON, made here first where it was not
       // ([AnicelProjectPieces.madeHere]).
