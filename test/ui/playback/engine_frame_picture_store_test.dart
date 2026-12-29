@@ -397,6 +397,50 @@ void main() {
       expect(await asksOf('again', blurred(5)), plain);
     });
 
+    test('— as many of them at once as its pace says', () async {
+      final holds = holdsOf();
+      final screen = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(screen.free);
+      final before = GpuHeldChains.liveBytes;
+      final held = <int>[];
+
+      final isLaid = await screen.composeByParts(
+        blurred(5),
+        holds: holds,
+        pace: PartsPace(part: const Duration(milliseconds: 16))
+          ..took(1, const Duration(milliseconds: 8)),
+        next: () {
+          held.add(GpuHeldChains.liveBytes - before);
+          return NextPart.one;
+        },
+      );
+
+      expect(isLaid, isTrue);
+      expect(held, [0, holds.heldBytes], reason: 'both of its two at once');
+    });
+
+    test('— and what a part took says how many go in the next', () async {
+      // Whatever its first step took, all that is left goes in an hour.
+      final store = storeOf(part: const Duration(hours: 1));
+      var asks = 0;
+      Future<int> asksOf(String key, StackedFrame frame) async {
+        asks = 0;
+        await store.lay(
+          key,
+          frame,
+          holds: holdsOf(),
+          gone: () {
+            asks += 1;
+            return false;
+          },
+        );
+        return asks;
+      }
+
+      final first = await asksOf('a', blurred(5));
+      expect(await asksOf('b', blurred(6)), first - 1);
+    });
+
     test('— one laid over a film runs the chains its fresh pixels ask, and '
         'no other', () async {
       final store = aStepEach();
