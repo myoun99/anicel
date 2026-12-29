@@ -19,14 +19,17 @@ void main() {
   const paper = CanvasSize(width: 400, height: 300);
   const room = Size(800, 600);
 
-  EffectMarksShown shownOf(LayerEffect effect) => EffectMarksShown(
+  EffectMarksShown shownOf(
+    LayerEffect effect, [
+    List<EffectHandle>? handles,
+  ]) => EffectMarksShown(
     sampleLayerEffectAt(
       effect,
       frameIndex: 0,
       blocks: null,
       worn: null,
     ),
-    handlesOfEffect(effect),
+    handles ?? handlesOfEffect(effect),
     paper: paper,
     lane: null,
     toCanvas: (point) => point,
@@ -123,6 +126,14 @@ void main() {
     expect(pick.aside, Offset.zero);
     expect(pick.valuesAt, isNull);
     expect(pick.at.y, closeTo(300 + 14, 1e-9));
+
+    // About a place, it is beside it — and there it is what it takes.
+    final beside = shownOf(effectOf(EffectKind.colorKey), const [
+      EffectHandle(EffectMark.pick, value: 'keyColor', way: 180, about: 'p'),
+    ]).laidOn(CanvasViewport(zoom: 2), room).carried.single;
+    expect(beside.at.x, closeTo(200, 1e-9));
+    expect(beside.at.y, closeTo(150 + 13, 1e-9));
+    expect(beside.aside, Offset.zero);
   });
 
   test('a strip carries its whole range in its length, across the screen '

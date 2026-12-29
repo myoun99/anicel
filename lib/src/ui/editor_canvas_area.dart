@@ -14,7 +14,8 @@ import '../models/cel_number_letters.dart' show celNumberWriting;
 import '../models/layer_effect.dart';
 import '../services/cel_numbered_row.dart' show celNumberLettersOf;
 import 'text/cel_number_paint.dart' show celNumberBox;
-import 'timeline/effect_lane_editing.dart' show effectColouredAt, effectKeyedAt, maskKeyedAt;
+import 'timeline/effect_lane_editing.dart'
+    show effectColouredAt, effectKeyedAt, maskKeyedAt;
 import 'timeline/effect_lane_policy.dart'
     show asEffectLanesWrite, effectBoxedOn, effectLaneId, parseEffectLaneId;
 import '../models/camera_path_settings.dart';
