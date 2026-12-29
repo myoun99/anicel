@@ -647,6 +647,15 @@ void main() {
     List<AudioClip> clipsOf(EditorSessionManager session) =>
         session.layers.firstWhere((layer) => layer.id == _seLayerId).audioClips;
 
+    /// The sound's own row stands under the line's: rolled into sight, as a
+    /// hand rolls it, then pressed.
+    Future<void> pressUnlink(WidgetTester tester) async {
+      final unlink = find.byKey(const ValueKey<String>('se-unlink-audio-0'));
+      await tester.ensureVisible(unlink);
+      await tester.pumpAndSettle();
+      await tester.tap(unlink);
+    }
+
     testWidgets('names the sound and unlinks it on OK', (tester) async {
       final session = await withLinkedSound(tester);
       // The name the pool shows it by, not the path — the pool learned the
@@ -661,7 +670,7 @@ void main() {
         findsNothing,
       );
 
-      await tester.tap(find.byKey(const ValueKey<String>('se-unlink-audio-0')));
+      await pressUnlink(tester);
       await tester.pumpAndSettle();
       // Struck off in the dialog — but NOT yet in the project: unlinking is
       // a decision made here and applied on OK.
@@ -682,7 +691,7 @@ void main() {
 
     testWidgets('Cancel keeps the sound', (tester) async {
       final session = await withLinkedSound(tester);
-      await tester.tap(find.byKey(const ValueKey<String>('se-unlink-audio-0')));
+      await pressUnlink(tester);
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey<String>('instance-edit-cancel-button')),
