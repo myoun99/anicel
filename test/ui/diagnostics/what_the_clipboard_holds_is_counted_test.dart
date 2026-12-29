@@ -9,6 +9,7 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/conte/conte_ink_keys.dart';
 import 'package:anicel/src/models/exposure_memo.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/ui/diagnostics/memory_census.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
@@ -148,10 +149,23 @@ void main() {
     return (key: key, written: written);
   }
 
+  /// Copies the block in hand, SELECTED: standing on it copies a comma of
+  /// its drawing, which brings no handwriting (F-152).
+  void copyTheBlock() {
+    final row = session.activeLayer!;
+    final block = row.timeline.entries.first;
+    session.frameRangeSelection.value = TimelineFrameRangeSelection(
+      layerId: row.id,
+      startIndex: block.key,
+      endIndexExclusive: block.key + block.value.length!,
+    );
+    session.clipboard.copyFrameAtCurrentFrame();
+  }
+
   for (final (of, copy, letGo) in [
     (
       'a block',
-      () => session.clipboard.copyFrameAtCurrentFrame(),
+      () => copyTheBlock(),
       () => session.appClipboard.frames.letGo(),
     ),
     (
@@ -192,7 +206,7 @@ void main() {
         tileSize: picture.tileSize,
       ),
     );
-    session.clipboard.copyFrameAtCurrentFrame();
+    copyTheBlock();
 
     expect(session.appClipboard.heldPictures, isNotEmpty);
     expect(session.appClipboard.frames.pictureForOthers, isNull);
