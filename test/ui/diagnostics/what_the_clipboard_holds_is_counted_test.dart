@@ -6,6 +6,8 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/conte/conte_ink_keys.dart';
+import 'package:anicel/src/models/exposure_memo.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/ui/diagnostics/memory_census.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -115,6 +117,85 @@ void main() {
       drawingsRow([session, other]),
       storesHold(session) + storesHold(other) + picture.bytesNotSharedWith(over),
     );
+  });
+
+  /// Handwriting under the block in hand, on the conte: [written]'s way
+  /// back to it, the block's own drawing beside it untouched.
+  ({BrushFrameKey key, BitmapSurface written}) writeUnderTheBlock() {
+    final cut = session.requireActiveCut;
+    final layer = cut.layers.firstWhere(
+      (layer) => layer.id == session.activeLayerId,
+    );
+    session.cutCommandCoordinator.updateExposureMemo(
+      cutId: cut.id,
+      layerId: layer.id,
+      blockStartIndex: layer.timeline.keys.first,
+      memo: const ExposureMemo(inkId: 'ink'),
+    );
+    final key = conteInkRowKey(cut.id, 'ink');
+    final written = BitmapSurface(
+      canvasSize: picture.canvasSize,
+      tileSize: picture.tileSize,
+      tiles: {
+        TileCoord(x: 0, y: 0): BitmapTile(
+          size: picture.tileSize,
+          pixels: Uint8List(picture.tileSize * picture.tileSize * 4)
+            ..fillRange(0, 4, 0xFF),
+        ),
+      },
+    );
+    session.renderCaches.conteInkRowStore.storeBakedSurface(key, written);
+    return (key: key, written: written);
+  }
+
+  for (final (of, copy, letGo) in [
+    (
+      'a block',
+      () => session.clipboard.copyFrameAtCurrentFrame(),
+      () => session.appClipboard.frames.letGo(),
+    ),
+    (
+      'a row',
+      () => copyRowsWithThePill(session),
+      () => session.appClipboard.layers.letGo(),
+    ),
+  ]) {
+    test('🚨the handwriting under $of, wiped since, is held by the copy '
+        'alone — counted', () {
+      final (:key, :written) = writeUnderTheBlock();
+      copy();
+      session.renderCaches.conteInkRowStore.storeBakedSurface(
+        key,
+        BitmapSurface(
+          canvasSize: written.canvasSize,
+          tileSize: written.tileSize,
+        ),
+      );
+
+      final held = drawingsRow([session]);
+      letGo();
+
+      expect(
+        held - drawingsRow([session]),
+        BitmapTile.bytesFor(picture.tileSize),
+      );
+    });
+  }
+
+  test('⛔handwriting is no picture for the other programs — a block with '
+      'nothing drawn on it has none', () {
+    writeUnderTheBlock();
+    session.renderCaches.brushFrameStore.storeBakedSurface(
+      drawn,
+      BitmapSurface(
+        canvasSize: picture.canvasSize,
+        tileSize: picture.tileSize,
+      ),
+    );
+    session.clipboard.copyFrameAtCurrentFrame();
+
+    expect(session.appClipboard.heldPictures, isNotEmpty);
+    expect(session.appClipboard.frames.pictureForOthers, isNull);
   });
 
   test('🚨a tile of one colour the copy alone holds adds nothing — it '

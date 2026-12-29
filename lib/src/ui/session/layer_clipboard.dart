@@ -620,10 +620,15 @@ class LayerBoard {
   /// Lets go of what it holds: the hand took a copy of the other kind.
   void letGo() => _copy = null;
 
-  /// The pictures the copy holds — the memory census's to weigh.
+  /// The pictures the copy holds, its blocks' handwriting among them — the
+  /// memory census's to weigh.
   Iterable<BitmapSurface> get heldPictures => [
     for (final row in _copy?.rows ?? const <_CopiedLayer>[])
-      for (final picture in row.pictures.values) picture.surface,
+      for (final picture in [
+        ...row.pictures.values,
+        ...row.handwriting.values,
+      ])
+        picture.surface,
   ];
 }
 
