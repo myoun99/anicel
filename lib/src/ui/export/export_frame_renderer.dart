@@ -12,7 +12,6 @@ import '../../models/camera_work_marks.dart'
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/cel_number_letters.dart' show celNumberWriting;
-import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project.dart';
@@ -100,6 +99,7 @@ import 'still_frame_bytes.dart' show straightOf;
 import 'still_image_encoders.dart'
     show ExportLayerFolder, ExportLayerNode, ExportLayerRow;
 import '../text/app_strings.dart';
+import '../session/session_roles.dart' show CelPictureKeys;
 
 /// The ground a frame is rendered on unless a caller names another — what
 /// the storyboard's and the conte's pictures stand on, and so what a conte
@@ -635,12 +635,9 @@ class ExportFrameRenderer {
   /// Whether [cut]'s cel of [layer] at [frame] shows anything — the
   /// store's own word for it ([BrushFrameStore.celHasRenderableContent]).
   bool _hasArtwork(Cut cut, Layer layer, Frame frame) =>
-      picturesOf(frame.id).any(
-        (picture) =>
-            session.renderCaches.brushFrameStore.celHasRenderableContent(
-              session.brushFrameKeyForCut(cut, layer.id, picture),
-            ),
-      );
+      session
+          .keysOfCel(cut, layer.id, frame.id)
+          .any(session.renderCaches.brushFrameStore.celHasRenderableContent);
 
   /// The cel whose picture [layer]'s [cel] shows at [frameIndex]: a
   /// movie's, the movie cel of that position ([resolveExposedFrameAt]) —
@@ -1242,7 +1239,7 @@ class ExportFrameRenderer {
     return _shotOver(cut, 0, [
       for (final cel in cels)
         celAsItself(
-          session.brushFrameKeyForCut(cut, row, pictureShownBy(cel)),
+          session.keyShownBy(cut, row, cel),
         ),
     ], region);
   }
@@ -2359,10 +2356,10 @@ class ExportFrameRenderer {
     CanvasStackRow laidInTheCel(_CelLaid laid) {
       final row = laid.row;
       final request = CanvasLayerImageRequest(
-        frameKey: session.brushFrameKeyForCut(
+        frameKey: session.keyShownBy(
           row.cut,
           row.layer.id,
-          pictureShownBy(row.frame.id),
+          row.frame.id,
         ),
         opacity: laid.paint.opacity,
         blendMode: laid.paint.blendMode,

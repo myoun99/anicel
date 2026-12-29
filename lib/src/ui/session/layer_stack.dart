@@ -19,7 +19,6 @@ import 'package:flutter/foundation.dart';
 import '../../controllers/timeline_controller.dart'
     show layerBornWithItsFirstCel;
 import '../../models/brush_frame_key.dart';
-import '../../models/cel_pictures.dart';
 import '../../models/conte_group.dart'
     show cutHoldsConte, storyboardLayerForCut;
 import '../../models/cut.dart';
@@ -668,10 +667,10 @@ class LayerStack {
   /// ([_pixelsOf]).
   BrushFrameKey _keyOfPixels(Cut cut, LayerId row, FrameId cel) {
     final pixels = _pixelsOf(row, cel);
-    return _project.brushFrameKeyForCut(
+    return _project.keyShownBy(
       _cutHolding(pixels) ?? cut,
       pixels.row,
-      pictureShownBy(pixels.cel),
+      pixels.cel,
     );
   }
 
@@ -709,11 +708,13 @@ class LayerStack {
   /// block read empty while a still placed the same way, rasterized into
   /// its cel, read drawn.
   bool _storeHoldsAPicture(Cut cut, LayerId layerId, FrameId frameId) =>
-      picturesOf(_celShown(cut.layers.byId(layerId), frameId)).any(
-        (picture) => _renderCaches.brushFrameStore.celHasRenderableContent(
-          _project.brushFrameKeyForCut(cut, layerId, picture),
-        ),
-      );
+      _project
+          .keysOfCel(
+            cut,
+            layerId,
+            _celShown(cut.layers.byId(layerId), frameId),
+          )
+          .any(_renderCaches.brushFrameStore.celHasRenderableContent);
 
   /// The cel whose picture [layer]'s cel [frameId] shows: the movie cel
   /// at its head for a movie ([_storeHoldsAPicture]), and itself for any

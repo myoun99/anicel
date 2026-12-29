@@ -1,5 +1,4 @@
 import '../../models/brush_frame_key.dart';
-import '../../models/cel_pictures.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 import '../../models/frame_id.dart';
@@ -107,13 +106,13 @@ class EditingStackMap {
 
   /// The store key of [pixels] — in the cut they are under where a drag
   /// carries them in from another ([celPixelsOf]), else in [cut].
-  BrushFrameKey _keyOf(CelPixels pixels) => _project.brushFrameKeyForCut(
+  BrushFrameKey _keyOf(CelPixels pixels) => _project.keyShownBy(
     switch (pixels.cut) {
       final id? => _project.cutById(id) ?? cut,
       null => cut,
     },
     pixels.row,
-    pictureShownBy(pixels.cel),
+    pixels.cel,
   );
 
   /// An onion ghost, from its cel where a drag shows its pixels

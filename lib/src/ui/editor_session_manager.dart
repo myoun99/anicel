@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
-import '../models/cel_pictures.dart';
 import '../services/flutter_test_run.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/device_fx_binding.dart';
@@ -2183,7 +2182,7 @@ class EditorSessionManager extends ChangeNotifier
       }
       unawaited(
         renderCaches.brushFrameStore.thawAhead(
-          brushFrameKeyForCut(into, row.id, pictureShownBy(frameId)),
+          keyShownBy(into, row.id, frameId),
           canvasSize: into.canvasSize,
         ),
       );

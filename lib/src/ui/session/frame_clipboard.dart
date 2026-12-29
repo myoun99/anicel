@@ -1041,11 +1041,9 @@ class FrameClipboard implements BringsMedia {
           from: start,
           until: endExclusive,
         ).toSet())
-          if (picturesOf(cel).any(
-            (picture) => store.celHasRenderableContent(
-              _project.brushFrameKeyForCut(cut, row.id, picture),
-            ),
-          ))
+          if (_project
+              .keysOfCel(cut, row.id, cel)
+              .any(store.celHasRenderableContent))
             cel,
       ];
       if (cels.isNotEmpty) {

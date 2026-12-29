@@ -2,7 +2,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
-import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -11,6 +10,7 @@ import '../../services/project_lookup.dart' show rowInHandIn;
 import '../editor_session_manager.dart';
 import '../storyboard_cut_thumbnail_store.dart';
 import '../timeline/row_picture.dart';
+import 'session_roles.dart' show CelPictureKeys;
 
 /// The pictures [session]'s big rows show ([RowPictures]), held in
 /// [store] beside the panels' ([StoryboardCutThumbnailStore.celPictureFor])
@@ -51,7 +51,7 @@ RowPictures sessionRowPictures(
     final celId = exposedCelIdAt(cut: cut, layerId: layer, frameIndex: frame);
     final cel = celId == null
         ? null
-        : session.brushFrameKeyForCut(cut, layer, pictureShownBy(celId));
+        : session.keyShownBy(cut, layer, celId);
     if (cel == null ||
         !session.renderCaches.brushFrameStore.celHasRenderableContent(cel)) {
       return (canvas: canvas, image: null, drawn: false);

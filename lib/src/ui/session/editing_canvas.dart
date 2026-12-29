@@ -163,9 +163,7 @@ class EditingCanvas {
     for (final layer in cut.layers) {
       final frame = resolveExposedFrameAt(layer, frameIndex);
       if (frame != null) {
-        for (final picture in picturesOf(frame.id)) {
-          yield _project.brushFrameKeyForCut(cut, layer.id, picture);
-        }
+        yield* _project.keysOfCel(cut, layer.id, frame.id);
       }
     }
   }
@@ -528,11 +526,7 @@ class EditingCanvas {
       }
       yield CompositeLeaf(
         CanvasLayerImageRequest(
-          frameKey: _project.brushFrameKeyForCut(
-            cut,
-            layer.id,
-            pictureShownBy(frame.id),
-          ),
+          frameKey: _project.keyShownBy(cut, layer.id, frame.id),
           opacity: opacity,
         ),
       );
