@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_conte_with_words.dart';
 import '../../helpers/number_pad_keyboard.dart';
+import '../../helpers/text_finders.dart';
 
 /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper): 「현재
 /// 편집창은 시간은 조절안하니까 추가로 se블록의 시간도 조절할수있는 항목
@@ -139,7 +140,7 @@ void main() {
         find
             .descendant(
               of: find.byKey(ValueKey<String>(key)),
-              matching: find.byType(Text),
+              matching: find.anyText(),
             )
             .first,
       )
