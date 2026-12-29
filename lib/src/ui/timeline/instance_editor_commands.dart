@@ -32,6 +32,7 @@ import '../dialogs/start_number_window.dart';
 import '../editor_session_manager.dart';
 import '../session/block_naming.dart'
     show AutoNameCuts, AutoNameFrames, AutoNamePlan;
+import '../session/se_entries.dart' show SeLineAt;
 import '../text/app_strings.dart';
 import '../text/place_lines.dart' show drawingPlaceLines, rowPlaceLines;
 import 'key_choice_row.dart' show KeyChoiceRow, KeyPathRow;
@@ -354,7 +355,7 @@ Future<void> _editSeLabel(
     context,
     session,
     layerId: layerId,
-    block: block,
+    at: (start: block.startIndex, length: block.length),
     initialSeName: session.seEntries.selectedFrameSeName ?? '',
     initialDialogue: session.selectedFrameName ?? '',
     initialSeTypes: session.seEntries.selectedFrameSeTypes,
@@ -500,7 +501,7 @@ Future<void> editSeEntryInstance(
     context,
     session,
     layerId: layerId,
-    block: block,
+    at: (start: block.startIndex, length: block.length),
     initialSeName: entry.seName ?? '',
     initialDialogue: entry.name ?? '',
     initialSeTypes: entry.seTypes,
@@ -522,7 +523,44 @@ Future<void> editSeEntryInstance(
   );
 }
 
-/// The dialog + commit core BOTH SE entrances share — the timeline's
+/// The same window over a line that is not there yet, on the SE row
+/// [layerId], there [at]: its OK makes it, in the one undo that writes it.
+/// Cancelled, nothing was made.
+Future<void> createSeLineWithDialog(
+  BuildContext context,
+  EditorSessionManager session, {
+  required LayerId layerId,
+  required SeLineAt at,
+}) {
+  final cuts = session.seEntries.seLineCutsUnder(layerId, at);
+  return _editSeEntryWithDialog(
+    context,
+    session,
+    layerId: layerId,
+    at: at,
+    creating: true,
+    initialSeName: '',
+    initialDialogue: '',
+    initialSeTypes: SeLineTypes.allOn,
+    initialSpacing: SeDialogueSpacing.standard,
+    initialReading: null,
+    cuts: cuts,
+    initialCutId: cuts.firstOrNull?.id,
+    linkedAudio: const [],
+    commit: (dialogue, fields) {
+      if (session.seEntries.createSeLine(layerId, at) case final cel?) {
+        session.seEntries.updateSeEntryForLayer(
+          layerId,
+          cel,
+          dialogue: dialogue,
+          fields: fields,
+        );
+      }
+    },
+  );
+}
+
+/// The dialog + commit core EVERY SE entrance shares — the timeline's
 /// standing-addressed one and the storyboard's row-addressed one. One body,
 /// so "delete works from one door but not the other" has nowhere to start.
 ///
@@ -534,7 +572,8 @@ Future<void> _editSeEntryWithDialog(
   BuildContext context,
   EditorSessionManager session, {
   required LayerId layerId,
-  required TimelineDrawingBlock block,
+  required SeLineAt at,
+  bool creating = false,
   required String initialSeName,
   required String initialDialogue,
   required SeLineTypes initialSeTypes,
@@ -548,20 +587,17 @@ Future<void> _editSeEntryWithDialog(
   final sounds = session.audioClips;
   final panelStart = session.seEntries.panelStartOf(
     layerId,
-    block.startIndex,
+    at.start,
   );
   final result = await showDialogVerb<SeInstanceDialogResult>(
     context,
     (_) => SeInstanceDialog(
-      creating: false,
+      creating: creating,
       initialSeName: initialSeName,
       usedNames: speakersUsedIn(session.repository.requireProject()),
       initialDialogue: initialDialogue,
       initialSeTypes: initialSeTypes,
-      initialPlace: (
-        start: block.startIndex - panelStart,
-        length: block.length,
-      ),
+      initialPlace: (start: at.start - panelStart, length: at.length),
       initialSpacing: initialSpacing,
       initialReading: initialReading,
       frameRate: session.projectSettings.projectFrameRate,
@@ -610,7 +646,7 @@ Future<void> _editSeEntryWithDialog(
     // moved away is not.
     session.seEntries.placeSeLine(
       layerId,
-      block,
+      at,
       start: panelStart + result.place.start,
       length: result.place.length,
     );

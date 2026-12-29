@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import '../../models/canvas_size.dart';
 import '../../models/conte/conte_page_adds.dart' show conteEndShare;
 import '../../models/conte/conte_page_marks.dart'
-    show conteActionWordsDrop, conteInkArgb;
+    show conteActionWordsDrop, conteDialogueWords, conteInkArgb;
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/conte/conte_words.dart';
@@ -28,7 +28,8 @@ import '../sheet/sheet_playhead.dart'
     show SheetPlayheadPainter, sheetPlayheadMoves;
 import '../sheet/sheet_strata.dart';
 import '../sheet/sheet_text_edit_layer.dart';
-import '../sheet_painting.dart' show SheetPictureLookup, SheetPictureOverInk;
+import '../sheet_painting.dart'
+    show SheetPictureLookup, SheetPictureOverInk, sheetLineTops;
 import '../text/canvas_letter_faces.dart';
 import '../sliced_value_listenable_builder.dart'
     show SlicedValueListenableScope;
@@ -61,6 +62,7 @@ class ConteBookPage extends StatelessWidget {
     required this.onSelectCell,
     required this.onNameCut,
     required this.onLengthOf,
+    required this.onDialogue,
     required this.wordsRefusalOf,
     required this.drawing,
     this.inkWindows = const [],
@@ -96,6 +98,10 @@ class ConteBookPage extends StatelessWidget {
   /// A press on a length of the TIME column: the cell's own panel's, or its
   /// whole cut's, where the cut's total prints.
   final void Function(ContePlacedCell cell, {required bool whole}) onLengthOf;
+
+  /// A press on the DIALOGUE column by a cell's rows: on one of the lines it
+  /// writes, or on a cell that writes none.
+  final void Function(ContePlacedCell cell, ConteDialogueLine? line) onDialogue;
 
   /// Why a cell with no block takes no words.
   final String Function(ContePlacedCell cell) wordsRefusalOf;
@@ -354,6 +360,7 @@ class ConteBookPage extends StatelessWidget {
               _cellTap(cell, cell.rowEnds(page.metrics).cut),
               if (_showsName(cell)) _nameTap(cell),
               ..._lengthTaps(cell),
+              ..._dialogueTaps(cell),
               _cellTap(cell, cell.pictureRect),
             ],
           ],
@@ -397,6 +404,41 @@ class ConteBookPage extends StatelessWidget {
         Rect.fromLTRB(box.left, foot, box.right, box.bottom),
         () => onLengthOf(cell, whole: true),
       );
+    }
+  }
+
+  /// The cell's rows of the DIALOGUE column: each line it writes, from its
+  /// own head to the next's, or the one it would write.
+  ///
+  /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper): 「대사도
+  /// 누르면 대사창열리는데」. ⚖️Mine: in the cell's own rows alone, though its
+  /// words run on under them — there they are over the next cell's.
+  Iterable<Positioned> _dialogueTaps(ContePlacedCell cell) sync* {
+    final m = page.metrics;
+    final box = Rect.fromLTRB(
+      cell.dialogueRect.left,
+      m.rowTop(cell.rowOnPage),
+      cell.dialogueRect.right,
+      m.rowTop(cell.rowOnPage + cell.rowSpan),
+    );
+    final lines = conteLinesIn(source, cell);
+    if (lines.length < 2) {
+      yield _tap(box, () => onDialogue(cell, lines.firstOrNull));
+      return;
+    }
+    final tops = sheetLineTops(
+      conteDialogueWords(source, cell),
+      conteTextStyleIn(source.fontFamily),
+    );
+    for (final (index, line) in lines.indexed) {
+      final top = index == 0 ? box.top : tops[index];
+      final foot = index + 1 < lines.length ? tops[index + 1] : box.bottom;
+      if (top < box.bottom) {
+        yield _tap(
+          Rect.fromLTRB(box.left, top, box.right, math.min(foot, box.bottom)),
+          () => onDialogue(cell, line),
+        );
+      }
     }
   }
 

@@ -13,6 +13,7 @@ import '../camera_move_marks.dart' show CameraTrailStretch;
 import '../camera_work_marks.dart' show CameraKeyRole;
 import '../cut_id.dart';
 import '../frame_id.dart';
+import '../layer_id.dart';
 import '../se_line_type.dart';
 import '../sheet_fixed_lines.dart';
 import '../transition_geometry.dart' show CutTransitionHandles;
@@ -141,6 +142,7 @@ class ConteDialogueLine {
     this.delivery = SeLineType.on,
     this.opens = true,
     this.closes = true,
+    this.of,
   });
 
   /// Cut-LOCAL: the frame the part's first glyph stands on, inside the
@@ -159,6 +161,10 @@ class ConteDialogueLine {
   /// (F-501, F-386-Q1).
   final bool opens;
   final bool closes;
+
+  /// The line it is a part of: its row, and the frame of the track its
+  /// block starts on — what a press on it opens.
+  final ({LayerId row, int start})? of;
 
   /// The sheet's own rendering: `speaker「line」`, the shape a Japanese
   /// conte's DIALOGUE column uses. An unnamed speaker prints the line bare.

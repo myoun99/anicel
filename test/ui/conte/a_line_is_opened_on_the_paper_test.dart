@@ -1,0 +1,177 @@
+import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/timeline_coverage.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/ui/dialogs/se_instance_dialog.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/a_conte_paper.dart';
+import '../../helpers/a_conte_with_words.dart';
+
+/// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper): 「대사도
+/// 누르면 대사창열리는데 … 시작위치는 해당 패널의 시작위치로 문제없고」.
+///
+/// The film: a of two panels [0, 4) and [4, 8), c [8, 16), d [16, 24).
+void main() {
+  Layer row(
+    Map<int, (String, int)> lines, {
+    String id = 'se',
+    bool printed = true,
+  }) => Layer(
+    id: LayerId(id),
+    name: id,
+    kind: LayerKind.se,
+    onTimesheet: printed,
+    frames: [
+      for (final MapEntry(key: at, value: (words, _)) in lines.entries)
+        Frame(id: FrameId('$id $at'), duration: 1, name: words),
+    ],
+    timeline: {
+      for (final MapEntry(key: at, value: (_, length)) in lines.entries)
+        at: TimelineExposure.drawing(FrameId('$id $at'), length: length),
+    },
+  );
+
+  Project filmWith(List<Layer> rows) {
+    final base = aConteWithWords();
+    return base.copyWith(
+      tracks: [base.tracks.single.copyWith(seLayers: rows)],
+    );
+  }
+
+  /// A press [down] cells of the page into the DIALOGUE column, by the head
+  /// of what is written there.
+  Future<void> press(WidgetTester tester, ContePageLayout page, double down) {
+    final m = page.metrics;
+    return pressPaper(
+      tester,
+      Offset(m.dialogueLeft + 12, m.bodyTop + down * m.rowHeight),
+    );
+  }
+
+  SeInstanceDialog opened(WidgetTester tester) =>
+      tester.widget(find.byType(SeInstanceDialog));
+
+  /// Every line of the first row: where it starts, how long it is and what
+  /// it says.
+  List<(int, int, String?)> linesOf(EditorSessionManager s) {
+    final row = s.repository.requireProject().tracks.single.seLayers.first;
+    return [
+      for (final block in drawingBlocks(row.timeline))
+        (block.startIndex, block.length, row.frameById(block.frameId)?.name),
+    ];
+  }
+
+  testWidgets('🎯a line pressed on the paper opens its window, over the cell '
+      'stood in', (tester) async {
+    final (s, page) = await pumpContePaper(
+      tester,
+      film: filmWith([
+        row({5: ('はい', 2), 9: ('いいえ', 4)}),
+      ]),
+    );
+
+    await press(tester, page, 2.5);
+
+    expect(opened(tester).creating, isFalse);
+    expect(opened(tester).initialDialogue, 'いいえ');
+    expect(opened(tester).initialPlace, (start: 1, length: 4));
+    expect(s.activeCutOrNull?.id.value, 'c');
+  });
+
+  testWidgets('of two lines in a cell, the one pressed', (tester) async {
+    final (_, page) = await pumpContePaper(
+      tester,
+      film: filmWith([
+        row({8: ('まえ', 3)}),
+        row({12: ('あと', 3)}, id: 'se2'),
+      ]),
+    );
+
+    await press(tester, page, 2.05);
+    expect(opened(tester).initialDialogue, 'まえ');
+    Navigator.of(tester.element(find.byType(SeInstanceDialog))).pop();
+    await tester.pumpAndSettle();
+
+    await press(tester, page, 2.8);
+    expect(opened(tester).initialDialogue, 'あと');
+  });
+
+  testWidgets('🎯a cell that writes none opens a new line from its panel\'s '
+      'head, as long as the panel: OK makes it in one undo, and closed it '
+      'made nothing', (tester) async {
+    final (s, page) = await pumpContePaper(tester, film: filmWith([row({})]));
+
+    await press(tester, page, 1.5);
+    expect(opened(tester).creating, isTrue);
+    expect(opened(tester).initialPlace, (start: 0, length: 4));
+    Navigator.of(tester.element(find.byType(SeInstanceDialog))).pop();
+    await tester.pumpAndSettle();
+    expect(linesOf(s), isEmpty);
+    expect(s.historyManager.canUndo, isFalse);
+
+    await press(tester, page, 1.5);
+    await tester.enterText(
+      keyed('se-dialogue-field'),
+      'もしもし',
+    );
+    await tester.tap(keyed('instance-edit-ok-button'));
+    await tester.pumpAndSettle();
+    expect(linesOf(s), [(4, 4, 'もしもし')]);
+    s.historyManager.undo();
+    expect(linesOf(s), isEmpty);
+    expect(s.historyManager.canUndo, isFalse);
+  });
+
+  testWidgets('a line with nothing to read in it is opened, not covered by a '
+      'new one', (tester) async {
+    final (_, page) = await pumpContePaper(
+      tester,
+      film: filmWith([
+        row({10: ('', 2)}),
+      ]),
+    );
+
+    await press(tester, page, 2.5);
+
+    expect(opened(tester).creating, isFalse);
+    expect(opened(tester).initialPlace, (start: 2, length: 2));
+  });
+
+  testWidgets('a track with no row that prints a line opens nothing', (
+    tester,
+  ) async {
+    final (s, page) = await pumpContePaper(
+      tester,
+      film: filmWith([
+        row({0: ('ひみつ', 3)}, printed: false),
+      ]),
+    );
+
+    await press(tester, page, 0.5);
+
+    expect(find.byType(SeInstanceDialog), findsNothing);
+    expect(linesOf(s), [(0, 3, 'ひみつ')]);
+  });
+
+  testWidgets('with the brush on, the column is drawn on', (tester) async {
+    final (_, page) = await pumpContePaper(
+      tester,
+      brush: true,
+      film: filmWith([
+        row({9: ('いいえ', 4)}),
+      ]),
+    );
+
+    await press(tester, page, 2.5);
+
+    expect(find.byType(SeInstanceDialog), findsNothing);
+  });
+}

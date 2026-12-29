@@ -902,6 +902,7 @@ Iterable<ConteDialogueLine> _partsOf(
       delivery: delivery,
       opens: !runsOnThrough(panel.before),
       closes: !runsOnThrough(panel.after),
+      of: (row: layer.id, start: block.startIndex),
     );
   }
 }
