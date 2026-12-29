@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' show Timeline;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -354,6 +355,13 @@ final class SeenThroughAHole extends _LaysAHole {
     final beneath = _texture.shownBeneath;
     if (beneath != null &&
         !(_texture.goesBeneath && _standsOver(beneath, _over.topLeft))) {
+      // MEASURES ALONE, never to land.
+      // ignore: avoid_print
+      print(
+        'WR ${Timeline.now} RISES goes=${_texture.goesBeneath} '
+        'at=$beneath stands=${_standsOver(beneath, _over.topLeft)} '
+        'texture=${identityHashCode(_texture)}',
+      );
       _texture.risesFromBeneath();
       _laid = EngineScreenTexture.shownOver(_over, _texture.textureId.value);
     }

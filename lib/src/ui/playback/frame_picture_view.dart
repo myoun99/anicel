@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' show Timeline;
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
@@ -2052,6 +2053,41 @@ typedef _DrawnFor = ({
   Rect? laidAt,
 });
 
+/// MEASURES ALONE, never to land: which question of `_beneathNow` a frame of
+/// the canvas's was answered by — a line where the answer is another than the
+/// last, on the clock the strokes are stamped by.
+abstract final class WhyItRises {
+  static String _last = '';
+  static String _told = '';
+  static String _stepped = '';
+
+  static void tells(String what) {
+    if (what != _told) {
+      _told = what;
+      // ignore: avoid_print
+      print('WR ${Timeline.now} $what');
+    }
+  }
+
+  static void steps(String what) {
+    if (what != _stepped) {
+      _stepped = what;
+      // ignore: avoid_print
+      print('WR ${Timeline.now} $what');
+    }
+  }
+
+  static void says(String what) {
+    final key = what.replaceAll(RegExp(r' rested=\d+'), '');
+    if (key == _last) {
+      return;
+    }
+    _last = key;
+    // ignore: avoid_print
+    print('WR ${Timeline.now} $what');
+  }
+}
+
 /// The box a [FramePictureView] shows its frame in.
 class _FrameScreen extends LeafRenderObjectWidget {
   const _FrameScreen({
@@ -2572,6 +2608,11 @@ class _RenderFrameScreen extends RenderBox
 
   void _tellTheStrokes() {
     if (_overlays != null) {
+      WhyItRises.tells(
+        'TELLS laid=${_laidBeneath != null}'
+        ' shown=${_shownThrough.texture?.shownBeneath != null}'
+        ' together=${identityHashCode(_together)} box=${identityHashCode(this)}',
+      );
       _together?.seenBeneath = _laidBeneath != null;
     }
   }
@@ -2582,6 +2623,10 @@ class _RenderFrameScreen extends RenderBox
   /// ([_beneathNow]).
   bool _drawnBeneath() {
     if (!hasSize || !_drawsAnything || !_onlyStepped) {
+      WhyItRises.steps(
+        'STEP not drawn beneath: size=$hasSize draws=$_drawsAnything'
+        ' onlyStepped=$_onlyStepped laid=${_laidBeneath != null}',
+      );
       return false;
     }
     _view._catchUp();
@@ -2607,12 +2652,32 @@ class _RenderFrameScreen extends RenderBox
   /// of the window's that texture's corner stands on. Null where it is seen
   /// in the app's frames, as every frame is but the canvas's own picture at
   /// rest ([_isTheOneUpAgain]).
-  PlaceBeneath? _beneathNow(ScreenTexture texture, (int, int) corner) =>
-      _isTheCanvasItself &&
+  PlaceBeneath? _beneathNow(ScreenTexture texture, (int, int) corner) {
+    final goes = _isTheCanvasItself &&
           _isTheOneUpAgain(texture, corner) &&
           texture.goesBeneath
       ? _inTheWindow(corner)
       : null;
+    if (_isTheCanvasItself || _overlays != null) {
+      final now = _drawnFor(corner);
+      final was = texture.shownFor;
+      WhyItRises.says(
+        'draws ${goes == null ? 'in the app' : 'beneath'}'
+        ' | was ${texture.shownBeneath == null ? 'in the app' : 'beneath'}'
+        ' itself=$_isTheCanvasItself'
+        ' (floor=${_floor != null} stood=${_stood != null}'
+        ' ground=${_ground != null} cut=${_cutAtCanvas != null}'
+        ' panel=${_panel != null} placed=${_placedOnPanel != null})'
+        ' shows=${texture.showsAFrame} rests=${_restsFor == now}'
+        ' same=${was == now}${was is _DrawnFor && was != now ? ' [cut ${was.cut == now.cut} stand ${was.stand == now.stand} view ${was.viewport == now.viewport} panel ${was.panel == now.panel} corner ${was.corner}→${now.corner} laid ${was.laidAt == now.laidAt}]' : ''}'
+        ' step=${_view._showsAStep} onlyStepped=$_onlyStepped'
+        ' goes=${texture.goesBeneath} may=${texture.mayGoBeneath}'
+        ' texture=${identityHashCode(texture)} ${texture.width}x${texture.height}'
+        ' box=${identityHashCode(this)} rested=$_rests',
+      );
+    }
+    return goes;
+  }
 
   /// Whether this box is the canvas's own picture, whole and nothing drawn
   /// behind it but a floor somebody says ([StageFloor]): the one that is
