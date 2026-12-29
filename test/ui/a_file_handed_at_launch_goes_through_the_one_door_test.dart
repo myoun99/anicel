@@ -19,6 +19,7 @@ import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_color_preset.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/motion_preset.dart';
 import 'package:anicel/src/native/app_kernels_ahead.dart';
 import 'package:anicel/src/native/handed_files.dart';
 import 'package:anicel/src/services/brush_pack_file.dart';
@@ -28,6 +29,7 @@ import 'package:anicel/src/services/color_palette_file_service.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
 import 'package:anicel/src/services/label_words_file.dart';
 import 'package:anicel/src/services/layer_color_preset_library.dart';
+import 'package:anicel/src/services/motion_preset_library.dart';
 import 'package:anicel/src/services/persistence/app_language_settings_store.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart'
     show openableExtensions;
@@ -488,6 +490,13 @@ void main() {
             color: LayerColor(main: 0xFF1030C0, sub: 0xFFD0E0FF),
           ),
         ),
+        MotionPresetLibrary().settingsFileOf(
+          const MotionPreset(
+            id: 'handed',
+            name: 'Handed shake',
+            text: 'wiggle(8, 24)',
+          ),
+        ),
         labelWordsSettingsFile(words),
       ])
         readSettingsFile(text)!,
@@ -517,6 +526,7 @@ void main() {
       strings.sheetFormBrought(aCompanyPaper.form.name),
       strings.fxPresetBrought('Handed effects'),
       strings.layerColorPresetBrought('Handed shadow'),
+      strings.motionPresetBrought('Handed shake'),
       strings.labelWordsBrought,
     ]);
 
@@ -526,6 +536,7 @@ void main() {
         .active;
     expect(session.fxPresets.presets.single.name, 'Handed effects');
     expect(session.layerColorPresets.presets.single.name, 'Handed shadow');
+    expect(session.motionPresets.presets.single.name, 'Handed shake');
     expect(session.sheetForms.forms.single.name, aCompanyPaper.form.name);
     expect(session.projectSettings.labelWords, words);
 

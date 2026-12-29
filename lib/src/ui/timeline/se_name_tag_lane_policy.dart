@@ -4,6 +4,7 @@ import 'dart:ui' show Offset;
 import '../../models/fx_basis.dart';
 import '../../models/key_line.dart';
 import '../../models/key_mark.dart';
+import '../../models/property_track.dart' show PropertyTrackKeys;
 import '../../models/se_name_tag.dart';
 import '../../models/transform_track.dart';
 import '../../services/cel_text_box_edits.dart' show celTextMinFontSize;

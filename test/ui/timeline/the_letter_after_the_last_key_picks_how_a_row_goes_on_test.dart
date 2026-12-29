@@ -55,7 +55,7 @@ void main() {
                 frames: const [],
                 transformTrack: TransformTrack.empty().copyWith(
                   rotation: PropertyTrack<double>(
-                    keys: {0: PropertyKey(0), 4: PropertyKey(20)},
+                    keys: const {0: PropertyKey(0), 4: PropertyKey(20)},
                     expression: said == null ? null : ValueExpression(said),
                   ),
                 ),
@@ -121,7 +121,7 @@ void main() {
       )
       .data!;
 
-  testWidgets('🎯it stands right after the last key — at the first frame '
+  testWidgets('🎯it stands right after the last key — past the first frame '
       'where there is none — and not on a header', (tester) async {
     await open(tester);
     final last = tester.getCenter(
@@ -132,7 +132,7 @@ void main() {
     expect(row.center.dy, moreOrLessEquals(last.dy));
     expect(
       tester.getRect(letter('opacity')).left,
-      moreOrLessEquals(row.left - 5 * 24),
+      moreOrLessEquals(row.left - 4 * 24),
     );
     expect(shown(tester, 'rotation'), 'H');
     expect(letter(transformGroupHeaderLane.laneId), findsNothing);

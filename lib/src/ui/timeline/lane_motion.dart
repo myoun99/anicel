@@ -31,8 +31,10 @@ typedef LaneMotionHooks = ({
 ValueMotion laneValueMotion(PropertyLaneRow lane) =>
     ValueMotion.of(lane.motion?.expression);
 
-/// The frame [lane]'s letter stands at: the one after its last key, the
-/// first where it has none.
-int laneMotionFrame(PropertyLaneRow lane) => lane.keyMarks.isEmpty
-    ? 0
-    : lane.keyMarks.keys.reduce(math.max) + 1;
+/// The frame [lane]'s letter stands at: the one after its last key.
+///
+/// 🚨A lane without one has it where its first key would leave it, past the
+/// first frame: on that frame it took the press that stands there, and the
+/// two that key it.
+int laneMotionFrame(PropertyLaneRow lane) =>
+    lane.keyMarks.keys.fold(0, math.max) + 1;

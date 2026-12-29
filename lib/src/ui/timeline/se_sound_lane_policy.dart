@@ -2,6 +2,7 @@ import 'dart:ui' show Offset;
 
 import '../../models/key_line.dart';
 import '../../models/key_mark.dart';
+import '../../models/property_track.dart' show PropertyTrackKeys;
 import '../../models/se_sound.dart';
 import '../../models/transform_track.dart' show doubleKeySpace;
 import '../text/app_strings.dart' show AppText;
