@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../native/qa_pen_ledger.dart';
+
 /// The Apple Pencil double-tap, as the SYSTEM prefers it (PEN-5): the
 /// iOS runner forwards UIPencilInteraction taps with the user's global
 /// Pencil setting.
@@ -16,8 +18,10 @@ enum PencilTapAction {
 
 /// Consumes the iPad runner's 'qa_pen/ios' channel (PEN-5): Pencil
 /// double-taps arrive here; the shell (HomePage) maps them onto the tool
-/// notifier. Everything else about the Pencil (classification, pressure,
-/// hover on M2/Pro) already flows through Flutter's pointer stream.
+/// notifier. And that UIKit corrected a force ([QaPenLedger.corrected]) —
+/// the word alone: the force is in the ledger by then. Everything else
+/// about the Pencil (classification, pressure, hover on M2/Pro) already
+/// flows through Flutter's pointer stream.
 class PencilInteractionService {
   PencilInteractionService._();
 
@@ -41,6 +45,10 @@ class PencilInteractionService {
   }
 
   Future<void> _handleCall(MethodCall call) async {
+    if (call.method == 'forcesCorrected') {
+      QaPenLedger.corrected.tell();
+      return;
+    }
     if (call.method != 'pencilTap') {
       return;
     }
