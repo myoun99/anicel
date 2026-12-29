@@ -13,6 +13,7 @@ import 'package:anicel/src/models/timeline_coverage.dart'
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/services/tile_origin.dart' show surfaceInkWorldRect;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/canvas/presses_wait_for_the_frame.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -285,12 +286,18 @@ void main() {
       await press.up();
       if (gradient) {
         // Its range is held once it is told, for the press that lays it.
-        for (var turn = 0; turn < 40; turn += 1) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)),
-          );
-          await tester.pump(const Duration(milliseconds: 16));
-        }
+        final told = await settleAsync(
+          tester,
+          () => tester
+              .widget<InteractiveBrushEditCanvasView>(
+                find.byKey(const ValueKey<String>('brush-canvas-view')),
+              )
+              .gradientRangeHold!
+              .now!
+              .holdsARange,
+          step: const Duration(milliseconds: 16),
+        );
+        expect(told, isTrue, reason: 'premise: its range is told');
         final lay = await penDown(tester, -350);
         await lay.moveBy(const Offset(100, 0));
         await tester.pump();
