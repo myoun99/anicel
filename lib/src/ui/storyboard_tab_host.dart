@@ -15,6 +15,7 @@ import '../models/working_panel.dart';
 import '../services/import/import_layer_spot.dart';
 import 'camera/camera_path_settings_rows.dart' show showCameraPathSettings;
 import 'conte/conte_sheet_builder.dart' show contePageHeadsOf;
+import 'conte/conte_words_in.dart' show conteWordsIn;
 import 'conte/conte_words_window.dart' show editConteWordsStoodOn;
 import 'storyboard/cut_link_window.dart';
 import 'timeline/frame_ruler_view.dart';
@@ -824,7 +825,10 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
               // itself, and a step builds nothing here
               // ([StoryboardPanel.pixelsPerFrameListenable]).
               ListenableBuilder(
-                listenable: _session.voiceRecording.voiceRecordPreviewLane,
+                listenable: Listenable.merge([
+                  _session.voiceRecording.voiceRecordPreviewLane,
+                  _session.languageSettings,
+                ]),
                 builder: (context, _) {
                   final rail = _railInputs(widget.rail);
                   final laneGroups = sessionLaneGroupVerbs(context, _session);
@@ -1064,6 +1068,9 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     // beside it (I-150).
                     linkedCutIds: _session.cutVerbs.linkedCutIds,
                     syncedCutIds: _session.cutVerbs.syncedCutIds,
+                    drawnLengthWord: conteWordsIn(
+                      _session.languageSettings.value.notationLanguage,
+                    ).olLength,
                     onOpenCutLinks: (context, cutId, kind) =>
                         showCutLinkWindow(
                           context,

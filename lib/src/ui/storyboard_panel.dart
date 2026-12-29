@@ -58,6 +58,7 @@ import '../models/track_projection_row.dart'
 import '../models/track_transform_lane_carrier.dart';
 import '../models/transform_track.dart' show TransformTrack;
 import '../models/track_transitions.dart' show transitionRowSpans;
+import '../models/transition_geometry.dart' show TransitionSpan;
 import 'dashed_path.dart' show DashPattern, dashesAlong;
 import 'canvas/flip_hud_controller.dart' show FlipHudAxis;
 import 'canvas/flip_hud_model.dart';
@@ -828,6 +829,7 @@ class StoryboardPanel extends StatefulWidget {
     this.onCreateStoryboardLayer,
     this.linkedCutIds = const {},
     this.syncedCutIds = const {},
+    this.drawnLengthWord = '',
     this.onOpenCutLinks,
     this.movieEnd,
     this.rulerMarkers,
@@ -1337,6 +1339,10 @@ class StoryboardPanel extends StatefulWidget {
   /// the conte row. The host's gate/dispatch pair is the session's
   /// canAddLayerOfKind/addLayerOfKind (T25). Null = display-only.
   final ValueChanged<CutId>? onCreateStoryboardLayer;
+
+  /// The conte sheet's word before the length a cut's O.L draw it for, which
+  /// a cut block writes after its own (F-755).
+  final String drawnLengthWord;
 
   /// The LINKED cuts (I-25): their names wear the link icon.
   final Set<CutId> linkedCutIds;
@@ -6103,6 +6109,8 @@ class _StoryboardTrackRow extends KeptPiece {
     this.railSweepAt,
     this.linkedCutIds = const {},
     this.syncedCutIds = const {},
+    required this.transitionSpans,
+    required this.drawnLengthWord,
     this.onOpenCutLinks,
     this.onEditCutBlock,
   });
@@ -6128,6 +6136,13 @@ class _StoryboardTrackRow extends KeptPiece {
 
   final TrackId trackId;
   final List<StoryboardTimelineLayoutEntry> layoutEntries;
+
+  /// The track's transitions as the drag in flight shows them, which say how
+  /// long each cut is drawn for (F-755).
+  final List<TransitionSpan> transitionSpans;
+
+  /// [StoryboardPanel.drawnLengthWord].
+  final String drawnLengthWord;
 
   /// Whether the row's window is a still region of its own
   /// ([_storyboardRowBox]) — every row of the panel's strips.
@@ -6394,6 +6409,8 @@ class _StoryboardTrackRow extends KeptPiece {
     thumbnails,
     BySet(linkedCutIds),
     BySet(syncedCutIds),
+    ByList(transitionSpans),
+    drawnLengthWord,
     onRowFramePress != null,
     onDropMediaAsset != null,
     acceptsMediaAsset != null,
@@ -6432,6 +6449,8 @@ class _StoryboardTrackRow extends KeptPiece {
       windowBucket: windowBucket,
       linkedCutIds: linkedCutIds,
       syncedCutIds: syncedCutIds,
+      transitionSpans: transitionSpans,
+      drawnLengthWord: drawnLengthWord,
       drawsLinkGlyphs: onOpenCutLinks == null,
     );
 

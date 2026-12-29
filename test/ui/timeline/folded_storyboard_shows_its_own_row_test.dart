@@ -4,8 +4,12 @@ import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/camera_instruction.dart'
+    show InstructionEvent;
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/dialogs/link_window.dart' show LinkKind;
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -41,11 +45,14 @@ Future<void> _pumpFolded(
   WidgetTester tester, {
   required bool storyboard,
   FrameRulerView? rulerView,
+  Project? project,
 }) async {
   await tester.binding.setSurfaceSize(const Size(1500, 1000));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
-    MaterialApp(home: HomePage(initialProject: createDefaultProject())),
+    MaterialApp(
+      home: HomePage(initialProject: project ?? createDefaultProject()),
+    ),
   );
   await tester.pumpAndSettle();
   // Picked on the timeline's corner: the rulers share one count, and the
@@ -216,6 +223,40 @@ void main() {
         tester.widget<CustomPaint>(_cutBlocks()).painter!
             as StoryboardCutBlocksPainter;
     expect(painter.showSeconds, isTrue);
+  });
+
+  testWidgets('F-755: the folded row says the length a cut\'s O.L draws it '
+      'for, as the open row does', (tester) async {
+    final blank = createDefaultProject();
+    final track = blank.tracks.single;
+    final end = track.cuts.first.duration;
+    await _pumpFolded(
+      tester,
+      storyboard: true,
+      project: blank.copyWith(
+        tracks: [
+          track.copyWith(
+            transitionLayer: track.transitionLayer.copyWith(
+              instructions: {
+                end - 2: const InstructionEvent(instructionId: 'ol', length: 6),
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+    final session = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session;
+
+    final painter =
+        tester.widget<CustomPaint>(_cutBlocks()).painter!
+            as StoryboardCutBlocksPainter;
+    final word = conteWordsIn(
+      session.languageSettings.value.notationLanguage,
+    ).olLength;
+    expect(painter.blocks().first.drawnLength, '(${end + 4})');
+    expect(painter.drawnLengthWord, word);
   });
 
   testWidgets('D15 ③: thumbnails are ON in the folded row, because the same '

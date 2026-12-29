@@ -11,6 +11,8 @@ import '../models/storyboard_coverage.dart';
 import 'storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
 import '../models/timeline_row_address.dart';
 import '../models/track_frame_range.dart';
+import '../models/transition_geometry.dart'
+    show TransitionSpan, cutTransitionHandles;
 import 'storyboard_layer_policy.dart';
 import 'text/word_condensation.dart';
 import '../models/storyboard_timeline_layout.dart';
@@ -83,6 +85,7 @@ class StoryboardCutBlockVisual {
     required this.isRangeSelected,
     required this.title,
     required this.total,
+    required this.drawnLength,
     required this.thumbnails,
     required this.cells,
     required Rect topBand,
@@ -157,6 +160,11 @@ class StoryboardCutBlockVisual {
   /// cut of one comma, which prints none (D23).
   final String? total;
 
+  /// The length the cut's O.L draw it for, in the brackets the conte sheet
+  /// and the timesheet write it in — or null for a cut they draw no longer
+  /// than its own ([StoryboardCutBlocksPainter.lengthPrintedOn]).
+  final String? drawnLength;
+
   /// One picture per [cells] entry, in the same order — null while a
   /// render is pending (that cell shows its placeholder then). Owned by the
   /// thumbnail store.
@@ -195,8 +203,12 @@ StoryboardCutBlocksPainter storyboardCutBlocksPainterFor({
   Set<CutId> linkedCutIds = const {},
   Set<CutId> syncedCutIds = const {},
   bool drawsLinkGlyphs = true,
+  List<TransitionSpan> transitionSpans = const [],
+  String drawnLengthWord = '',
 }) => StoryboardCutBlocksPainter(
   entries: entries,
+  transitionSpans: transitionSpans,
+  drawnLengthWord: drawnLengthWord,
   linkedCutIds: linkedCutIds,
   syncedCutIds: syncedCutIds,
   drawsLinkGlyphs: drawsLinkGlyphs,
@@ -264,6 +276,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
     this.linkedCutIds = const {},
     this.syncedCutIds = const {},
     this.drawsLinkGlyphs = true,
+    this.transitionSpans = const [],
+    this.drawnLengthWord = '',
     required this.geometry,
     required this.crossAxisExtent,
     required this.minBlockWidth,
@@ -287,6 +301,13 @@ class StoryboardCutBlocksPainter extends CustomPainter
        );
 
   final List<StoryboardTimelineLayoutEntry> entries;
+
+  /// The spans of the track's transition row, which say how long each cut
+  /// is drawn for ([cutTransitionHandles]) — as a drag in flight shows them.
+  final List<TransitionSpan> transitionSpans;
+
+  /// The conte sheet's word before that length (`ConteWords.olLength`).
+  final String drawnLengthWord;
 
   /// The LINKED cuts among [entries] (I-25), resolved by the host that
   /// knows the project's links — the painter only reads them.
@@ -451,10 +472,11 @@ class StoryboardCutBlocksPainter extends CustomPainter
   }
 
   /// Where the block of the cut [at] lies and what it prints — its rect, its
-  /// title and its total — or null when it lies outside the visible window:
+  /// title, its total and the length it is drawn for — or null when it lies
+  /// outside the visible window:
   /// what a sentence about the block reads, and what the rest of its picture
   /// stands on ([_visualFor]).
-  ({Rect rect, String title, String? total})? _placedFor(
+  ({Rect rect, String title, String? total, String? drawnLength})? _placedFor(
     int at, {
     required ({int startIndex, int endIndexExclusive}) window,
   }) {
@@ -465,6 +487,13 @@ class StoryboardCutBlocksPainter extends CustomPainter
         entry.startFrame >= window.endIndexExclusive) {
       return null;
     }
+    final frames = entry.endFrame - entry.startFrame;
+    final handles = cutTransitionHandles(
+      cutStart: entry.startFrame,
+      cutEnd: entry.endFrame,
+      spans: transitionSpans,
+    );
+    final total = _lengthLabel(frames);
     return (
       rect: Rect.fromLTWH(_left(entry.startFrame), 0, width, crossAxisExtent),
       title: entry.cut.name,
@@ -480,13 +509,19 @@ class StoryboardCutBlocksPainter extends CustomPainter
       // narrows into its band as every block word does ([paintBandWord]).
       // ↩️A block under 48px printed none (the widget rule it was painted
       // from, #729).
-      total: timelineRunLengthLabel(
-        entry.endFrame - entry.startFrame,
-        showSeconds: showSeconds,
-        countingBase: countingBase,
-      ),
+      total: total,
+      // Beside its total, never in its place: a cut of one comma prints none.
+      drawnLength: total == null || handles.isEmpty
+          ? null
+          : '(${_lengthLabel(handles.drawnFrames(frames))})',
     );
   }
+
+  String? _lengthLabel(int frames) => timelineRunLengthLabel(
+    frames,
+    showSeconds: showSeconds,
+    countingBase: countingBase,
+  );
 
   /// The block of the cut [at], or null when it lies outside the visible
   /// window: where it lies and what it prints ([_placedFor]), its bands, its
@@ -503,7 +538,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
       return null;
     }
     final entry = entries[at];
-    final (:rect, :title, :total) = placed;
+    final (:rect, :title, :total, :drawnLength) = placed;
     final bands = storyboardCutBandsOf(rect, grid: _grid);
     final cells = storyboardCellsOf(entry);
     return StoryboardCutBlockVisual(
@@ -522,6 +557,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
           selection?.overlaps(entry.startFrame, entry.endFrame) ?? false,
       title: title,
       total: total,
+      drawnLength: drawnLength,
       thumbnails: _thumbnailsFor(entry, cells, strip: bands.strip),
     );
   }
@@ -873,10 +909,10 @@ class StoryboardCutBlocksPainter extends CustomPainter
     canvas.clipRect(block.bottomBand);
     // D27: a cut with no storyboard layer prints NOTHING beside its length —
     // the explanatory copy is gone.
-    if (block.total case final total?) {
+    if (lengthPrintedOn(block) case final length?) {
       paintBandWord(
         canvas,
-        text: total,
+        text: length,
         style: _totalStyle,
         band: block.bottomBand,
         alignRight: true,
@@ -884,6 +920,29 @@ class StoryboardCutBlocksPainter extends CustomPainter
       );
     }
     canvas.restore();
+  }
+
+  /// What [block] prints of its length: its total, and where its O.L draw it
+  /// longer, that length after it — as much of it as the band has room for.
+  ///
+  /// 🗣️F-755 (유저 2026-12-29): 「ol넣으면 컷블록의 오른쪽아래 초수 쓰는곳에
+  /// ol포함한 샤쿠도 적도록. 공간있으면 콘티용지패널이랑 동일하게 2+12
+  /// OL포함길이 (3+6) 이렇게 쓰고, 부족하면 OL포함길이 없애고 2+12 (3+6)
+  /// 이렇게 쓰도록」. Short of that room too it is the total alone (관제
+  /// 12-29), which narrows as every band word does: a bracket is never shown
+  /// half.
+  String? lengthPrintedOn(StoryboardCutBlockVisual block) {
+    final (total, drawn) = (block.total, block.drawnLength);
+    if (total == null || drawn == null) {
+      return total;
+    }
+    final room = block.bottomBand.width - _padding * 2;
+    for (final said in ['$total $drawnLengthWord $drawn', '$total $drawn']) {
+      if (laidOutGlyph(said, _totalStyle).width <= room) {
+        return said;
+      }
+    }
+    return total;
   }
 
   /// [block]'s panels' stretches along it, row-local ([storyboardPanelSpans]).
@@ -1064,6 +1123,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
     BySet(linkedCutIds),
     BySet(syncedCutIds),
     drawsLinkGlyphs,
+    ByList(transitionSpans),
+    drawnLengthWord,
     crossAxisExtent,
     minBlockWidth,
     rowAddress,
@@ -1091,6 +1152,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
           :final rect,
           :final title,
           :final total,
+          :final drawnLength,
         ))
           CustomPainterSemantics(
             rect: rect,
@@ -1100,7 +1162,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
               // its space behind. ↩️The storyboard layer's name stood
               // between the two while the conte blocks were this block's
               // (I-73: they are the conte row's cells, which say their own).
-              label: [title, ?total].join(' '),
+              label: [title, ?total, ?drawnLength].join(' '),
               textDirection: TextDirection.ltr,
             ),
           ),
