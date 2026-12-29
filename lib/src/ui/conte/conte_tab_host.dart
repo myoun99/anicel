@@ -329,12 +329,12 @@ class _ConteTabHostState extends State<ConteTabHost> {
     if (_carry != null) {
       return;
     }
-    final (source, pages) = _resolveSheet();
+    final sheet = _resolveSheet();
+    final (_, pages) = sheet;
     final carry = ContePaperCarry.take(
       _session,
       tab: tab,
-      source: source,
-      pages: pages,
+      sheet: sheet,
       from: _cellsBefore(pages, details.localPosition),
     );
     if (carry != null) {
@@ -574,8 +574,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
           : askContePanelLength(
               context,
               _session,
-              cut,
-              cell.source.startFrame,
+              (cut: cut, frame: cell.source.startFrame),
               through: _ridingLines,
             ),
     );
@@ -985,35 +984,15 @@ class _ConteTabHostState extends State<ConteTabHost> {
       EffectiveDevicePixelRatio.of(context),
     );
     final shown = [for (final (:page, standsAt: _) in placed) page];
-    // A sheet no hand has let go of yet is shown by its prints alone: the
-    // cels are still where they were, and none of it takes the pen.
-    final moves = _carry?.moves ?? false;
-    final ink = moves ? null : _inkMount(shown);
-    final awaited = _awaitingPrints ? widget.thumbnails : null;
-    final pictures = _bookPictures(
-      ink,
-      shown,
-      printsOwed: awaited != null && !moves,
-    );
-    final live = views.live;
-    _live = live;
-    final tabs = _tabs.resolve(
-      identity: pages,
-      build: () => conteTabsOf(source, pages),
-    );
-    final adds = _adds.resolve(
-      identity: pages,
-      build: () => conteAddsOf(pages),
-    );
+    final (:ink, :awaited, :pictures) = _penAndPrints(shown);
+    final live = _live = views.live;
     return Stack(
       children: [
-        for (var index = 0; index < shown.length; index += 1)
+        for (final (index, (:page, at: _)) in shown.indexed)
           Positioned.fill(
             child: ConteBookPage(
-              key: ValueKey<String>(
-                'conte-page-${shown[index].page.pageIndex}',
-              ),
-              page: shown[index].page,
+              key: ValueKey<String>('conte-page-${page.pageIndex}'),
+              page: page,
               source: source,
               views: _pageViews(views, placed[index]),
               session: _session,
@@ -1032,16 +1011,12 @@ class _ConteTabHostState extends State<ConteTabHost> {
               inkStrokes: _inkStrokes,
               imageFor: widget.imageFor,
               imageRepaint: widget.imageRepaint,
-              picturesLanded: _picturesLandedOn(shown[index].page),
+              picturesLanded: _picturesLandedOn(page),
               inkController: widget.inkController,
               pictures: pictures?[index] ?? const [],
               cels: widget.pictures,
-              picturesOverInk: contePicturesOverInkIn(
-                _session,
-                shown[index].page,
-              ),
-              playheadPlace: () =>
-                  _playheadPlaceOn(pages, shown[index].page),
+              picturesOverInk: contePicturesOverInkIn(_session, page),
+              playheadPlace: () => _playheadPlaceOn(pages, page),
             ),
           ),
         if (ink != null) _inkLayer(ink, live, pictures!),
@@ -1049,42 +1024,95 @@ class _ConteTabHostState extends State<ConteTabHost> {
             when shown.isNotEmpty)
           _photoDrop(controller, shown, live),
         // Over the pen's layer and the photos': the brush on or off, a
-        // handle and a ＋ are pressed — the ＋ where the two meet. Keyed:
-        // the pen's layer goes from under the handles as one of them begins
-        // to carry, and a layer made anew would drop it.
-        Positioned.fill(
-          key: const ValueKey<String>('conte-paper-tabs'),
-          child: ContePaperTabs(
-            tabs: [
-              for (final at in placed)
-                ..._tabsShown(
-                  tabs[at.page.page.pageIndex] ?? const [],
-                  _pageViews(views, at).shown,
-                ),
-            ],
-            scale: views.shown.zoom,
-            held: _carry?.tab.of,
-            hooks: (
-              onTake: _takeTab,
-              onCarry: _carryTab,
-              onDrop: () => unawaited(_dropTab()),
-            ),
-          ),
-        ),
-        for (var index = 0; index < shown.length; index += 1)
-          if (adds[shown[index].page.pageIndex] case final its?)
-            Positioned.fill(
-              child: ContePaperAdds(
-                page: shown[index].page,
-                adds: its,
-                view: _pageViews(views, placed[index]).shown,
-                onAddCut: (after) => _session.contePanels.addCut(after: after),
-                onAddPanel: _addPanel,
-              ),
-            ),
+        // handle and a ＋ are pressed — the ＋ where the two meet.
+        _handles(source, pages, placed, views),
+        ..._adders(pages, placed, views),
         if (awaited != null) _waitFor(awaited),
       ],
     );
+  }
+
+  /// What the pages [shown] are drawn by: the pen's views, the prints they
+  /// wait for, and the pictures either draws.
+  ({
+    _InkMount? ink,
+    StoryboardThumbnails? awaited,
+    List<List<ContePicture>>? pictures,
+  })
+  _penAndPrints(List<ConteShownPage> shown) {
+    // A sheet no hand has let go of yet is shown by its prints alone: the
+    // cels are still where they were, and none of it takes the pen.
+    final moves = _carry?.moves ?? false;
+    final ink = moves ? null : _inkMount(shown);
+    final awaited = _awaitingPrints ? widget.thumbnails : null;
+    return (
+      ink: ink,
+      awaited: awaited,
+      pictures: _bookPictures(
+        ink,
+        shown,
+        printsOwed: awaited != null && !moves,
+      ),
+    );
+  }
+
+  /// The handles of the pages [placed]. Keyed: the pen's layer goes from
+  /// under them as one of them begins to carry, and a layer made anew would
+  /// drop it.
+  Widget _handles(
+    ConteSheetSource source,
+    List<ContePageLayout> pages,
+    List<({ConteShownPage page, Offset standsAt})> placed,
+    PaperViews views,
+  ) {
+    final tabs = _tabs.resolve(
+      identity: pages,
+      build: () => conteTabsOf(source, pages),
+    );
+    return Positioned.fill(
+      key: const ValueKey<String>('conte-paper-tabs'),
+      child: ContePaperTabs(
+        tabs: [
+          for (final at in placed)
+            ..._tabsShown(
+              tabs[at.page.page.pageIndex] ?? const [],
+              _pageViews(views, at).shown,
+            ),
+        ],
+        scale: views.shown.zoom,
+        held: _carry?.tab.of,
+        hooks: (
+          onTake: _takeTab,
+          onCarry: _carryTab,
+          onDrop: () => unawaited(_dropTab()),
+        ),
+      ),
+    );
+  }
+
+  /// The ＋s of the pages [placed].
+  Iterable<Widget> _adders(
+    List<ContePageLayout> pages,
+    List<({ConteShownPage page, Offset standsAt})> placed,
+    PaperViews views,
+  ) {
+    final adds = _adds.resolve(
+      identity: pages,
+      build: () => conteAddsOf(pages),
+    );
+    return [
+      for (final at in placed)
+        if (adds[at.page.page.pageIndex] case final its?)
+          Positioned.fill(
+            child: ContePaperAdds(
+              page: at.page.page,
+              adds: its,
+              view: _pageViews(views, at).shown,
+              onAddCut: (after) => _session.contePanels.addCut(after: after),
+              onAddPanel: _addPanel,
+            ),
+          ),
+    ];
   }
 
   /// A page's [tabs] where [view] shows them.

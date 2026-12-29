@@ -613,10 +613,26 @@ Future<void> _editSeEntryWithDialog(
           sounds.showAudioClipOffsets(layerId, offsets),
     ),
   ).whenComplete(session.laneVerbs.endLaneEditPreview);
-  if (result == null) {
-    return;
+  if (result != null) {
+    _writeSeEntry(
+      session,
+      (layerId: layerId, at: at, panelStart: panelStart),
+      result,
+      commit,
+    );
   }
+}
 
+/// What the window's OK writes of [line], which stands on its row in a panel
+/// that starts at `panelStart` of the track.
+void _writeSeEntry(
+  EditorSessionManager session,
+  ({LayerId layerId, SeLineAt at, int panelStart}) line,
+  SeInstanceDialogResult result,
+  void Function(String dialogue, SeEntryFields fields) commit,
+) {
+  final (:layerId, :at, :panelStart) = line;
+  final sounds = session.audioClips;
   final seName = result.seName.isEmpty ? null : result.seName;
   // ↩️Each write was a step of its own: an OK that moved two sounds took
   // three undos to take back (검증/메인PC 12-15, card F-710). One OK, one

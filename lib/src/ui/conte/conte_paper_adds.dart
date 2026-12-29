@@ -138,10 +138,31 @@ class _PlusState extends State<_Plus> {
 
   void _hover(bool on) => setState(() => _hovered = on);
 
+  /// The circle and the glyph in it.
+  Widget _face(Color ink) => Center(
+    child: SizedBox.square(
+      dimension: widget.circle,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: AppShapes.iconButton,
+          color: Color.alphaBlend(
+            ink.withValues(alpha: _hovered ? 0.36 : 0.16),
+            Colors.white,
+          ),
+        ),
+        child: Icon(
+          editorActionIcon(EditorActionIds.cutNew),
+          size: widget.circle * 0.8,
+          color: ink,
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final ink = AppColors.addGlyph(enabled: true);
-    final _Plus(:circle, :place, :reach) = widget;
+    final _Plus(:place, :reach) = widget;
     return Positioned.fromRect(
       rect: place,
       child: Stack(
@@ -161,7 +182,7 @@ class _PlusState extends State<_Plus> {
             child: AppTooltip(
               message: widget.label,
               child: MouseRegion(
-                cursor: SystemMouseCursors.click,
+                cursor: AppCursors.press,
                 onEnter: (_) => _hover(true),
                 onExit: (_) => _hover(false),
                 child: ControlPressClaim(
@@ -172,25 +193,7 @@ class _PlusState extends State<_Plus> {
                     child: Semantics(
                       button: true,
                       label: widget.label,
-                      child: Center(
-                        child: SizedBox.square(
-                          dimension: circle,
-                          child: DecoratedBox(
-                            decoration: ShapeDecoration(
-                              shape: AppShapes.iconButton,
-                              color: Color.alphaBlend(
-                                ink.withValues(alpha: _hovered ? 0.36 : 0.16),
-                                Colors.white,
-                              ),
-                            ),
-                            child: Icon(
-                              editorActionIcon(EditorActionIds.cutNew),
-                              size: circle * 0.8,
-                              color: ink,
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: _face(ink),
                     ),
                   ),
                 ),
