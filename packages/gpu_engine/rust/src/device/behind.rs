@@ -31,10 +31,19 @@ use super::*;
 /// under way and the one behind it.
 ///
 /// 🔢브러시/렌더링's to pick (no rule of the user's): the shortest that cost
-/// the Galaxy Tab nothing. 🔬Two blurred rows a frame, 2026-12-29, whole and
-/// in pieces of 40 and of 16 ms: 39, 36 and 50 ms at a reach of 30; 81, 80
-/// and 109 at 500.
-pub(crate) const PIECE: Duration = Duration::from_millis(40);
+/// the Galaxy Tab next to nothing. 🔬Two blurred rows a frame, 2026-12-29,
+/// the middle frame of forty in ms, twice each:
+///
+/// | tiles, reach | 40 | 28 | 20 | 16 |
+/// |---|---|---|---|---|
+/// | 15×9, 30 | 36 | 36 | 51–68 | 50 |
+/// | 15×9, 500 | 80 | 84 | 100–109 | 93–99 |
+/// | 19×13, 30 | 66 | 67–70 | 68 | 72 |
+/// | 19×13, 500 | 142–145 | 144 | 148 | 151–158 |
+///
+/// ↩️40: a stroke begun after a rest waited 54–71 ms for its first step's end
+/// where an unrested one waits 14 (검증/메인PC, the same tablet and day).
+pub(crate) const PIECE: Duration = Duration::from_millis(28);
 
 /// How much of a [`PIECE`] is one: what is less is handed with what comes
 /// after it.
