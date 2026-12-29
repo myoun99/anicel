@@ -117,7 +117,8 @@ import UniformTypeIdentifiers
         let documents = FileManager.default.urls(
           for: .documentDirectory, in: .userDomainMask
         ).first!
-        result(documents.appendingPathComponent("Anicel").path)
+        let home: String = documents.appendingPathComponent("Anicel").path
+        result(home)
       // The all-files-access pair is Android-only on the Dart side (it
       // short-circuits for every other platform), so no case here — the
       // macOS twin's stance: answering would be unreachable code
@@ -650,7 +651,9 @@ import UniformTypeIdentifiers
     // Recorded whether or not a scope was needed — holding the URL is what
     // keeps a real scope alive, and a picked (as opposed to resolved) URL
     // does not always report one.
-    scopedItems[url.path] = url
+    // 🚨Said to be a String — see the macOS twin.
+    let path: String = url.path
+    scopedItems[path] = url
     var bookmark: String?
     do {
       // `.minimalBookmark` is the iOS spelling; `.withSecurityScope` is
@@ -668,7 +671,7 @@ import UniformTypeIdentifiers
     // and one that cannot would otherwise hand Dart two payload dialects,
     // and the channel has no compiler to notice when one of the three
     // platform runners is left speaking the old one.
-    return ["status": "granted", "items": [["path": url.path, "bookmark": bookmark]]]
+    return ["status": "granted", "items": [["path": path, "bookmark": bookmark]]]
   }
 
   /// The same, for a pick that may have returned several URLs.
@@ -824,7 +827,10 @@ private final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
     if urls.isEmpty {
       return ["status": "cancelled"]
     }
-    let items: [[String: Any?]] = urls.map { ["path": $0.path, "bookmark": nil] }
+    let items: [[String: Any?]] = urls.map { url in
+      let path: String = url.path
+      return ["path": path, "bookmark": nil]
+    }
     return ["status": "granted", "items": items]
   }
 
