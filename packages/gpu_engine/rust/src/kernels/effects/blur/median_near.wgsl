@@ -12,13 +12,14 @@
 // canvas of 2340 × 1654 at 6 pixels on the Galaxy Tab S9 Ultra, and 442 at
 // 8.
 //
-// Needs held.wgsl, median_span.wgsl and the side of its workgroup,
-// NEAR_SIDE, before it (median.rs's `Near`).
+// Needs held.wgsl and median_span.wgsl before it.
 
 // The paper; how far a square reaches, and whether the alpha is a channel
 // as the others are, not the pixel's own.
 @group(0) @binding(3) var<uniform> near: array<vec4<u32>, 2>;
 
+// A workgroup's side (median.rs's NEAREST).
+const NEAR_SIDE: i32 = 16;
 const NEAR_GROUP: i32 = NEAR_SIDE * NEAR_SIDE;
 // The most pixels a line of it is, its side and as far as a square reaches
 // either way: a word's bits.

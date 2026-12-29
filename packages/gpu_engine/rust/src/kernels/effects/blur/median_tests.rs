@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, pattern, tiles};
 use super::super::{Hands, TileRect, words_buffer};
-use super::{BYTES_REACH, COLUMNS_BYTES, FARTHEST, LINED_REACH, Median, Medians, NEAREST};
+use super::{BYTES_REACH, COLUMNS_BYTES, FARTHEST, LINED_REACH, Median, Medians, NEAREST, Way};
 use crate::kernels::composite::{Lent, TILE, TILE_TEXELS};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::plugin::Pace;
@@ -105,7 +105,7 @@ const PAPER: [i32; 4] = [-70, 20, 230, 200];
 /// pixel on it: of squares smaller than a tile and larger.
 #[test]
 fn a_channel_is_the_middle_of_its_square() {
-    for (reach, every) in [(1, 5), (2, 11), (8, 23), (9, 23), (NEAREST, 23), (20, 23), (LINED_REACH, 41), (140, 61), (FARTHEST, 97)] {
+    for (reach, every) in [(1, 5), (2, 11), (NEAREST, 23), (9, 23), (12, 23), (20, 23), (LINED_REACH, 41), (140, 61), (FARTHEST, 97)] {
         for with_alpha in [false, true] {
             let median = Median { paper: PAPER, reach, with_alpha };
             let put = middled(LEDGER_TILES, &median, pattern);
@@ -199,17 +199,21 @@ fn blocks_are_a_rectangles_tiles_each_once() {
     }
 }
 
-/// What a median holds between its passes goes by its block, and not by the
-/// picture: as much of a row of a thousand tiles as of one of a hundred —
-/// and none in the one pass, which holds nothing.
+/// What a median by counts holds between its passes goes by its block, and
+/// not by the picture: as much of a row of a thousand tiles as of one of a
+/// hundred. The one pass holds nothing, and those by lines two bytes and a
+/// bit for each of three channels of a pixel, or of four.
 #[test]
 fn it_holds_a_blocks_however_large_the_picture() {
     let holds = |reach: u32, columns: u32| {
         Median { paper: PAPER, reach, with_alpha: false }.holds(TileRect { x0: 0, y0: 0, columns, rows: 1 })
     };
     assert_eq!(holds(NEAREST, 100), 0);
-    assert_eq!(holds(NEAREST + 1, 100), holds(NEAREST + 1, 1000));
-    assert!(holds(NEAREST + 1, 10) < holds(NEAREST + 1, 100));
+    assert_eq!([holds(NEAREST + 1, 1), holds(NEAREST + 1, 64), holds(LINED_REACH, 640)], [2, 98, 980]);
+    let with_alpha = Median { paper: PAPER, reach: LINED_REACH, with_alpha: true };
+    assert_eq!(with_alpha.holds(TileRect { x0: 0, y0: 0, columns: 64, rows: 1 }), 130);
+    assert_eq!(holds(LINED_REACH + 1, 100), holds(LINED_REACH + 1, 1000));
+    assert!(holds(LINED_REACH + 1, 10) < holds(LINED_REACH + 1, 100));
 }
 
 /// A pass by counts is charged for all of a line's window: a larger one, for
@@ -217,7 +221,27 @@ fn it_holds_a_blocks_however_large_the_picture() {
 #[test]
 fn a_wider_window_is_charged_for() {
     let charged = |reach: u32| Median { paper: PAPER, reach, with_alpha: false }.spends().charges;
-    assert!(charged(FARTHEST) - charged(NEAREST + 1) >= 40 * 2 * u64::from(FARTHEST - NEAREST - 1));
+    assert!(charged(FARTHEST) - charged(LINED_REACH + 1) >= 40 * 2 * u64::from(FARTHEST - LINED_REACH - 1));
+}
+
+/// The way a square is found goes by how far it reaches alone, but where no
+/// binding holds the picture's lines: a byte a channel of a tile's pixels, two
+/// of a plane's.
+#[test]
+fn a_square_is_found_the_way_that_is_quickest_there() {
+    let median = |reach: u32| Median { paper: PAPER, reach, with_alpha: false };
+    let way = |reach: u32, from: Hands, room: u64| median(reach).way(ONE_TILE, from, room);
+    let ways = [0, 1, NEAREST, NEAREST + 1, LINED_REACH, LINED_REACH + 1, FARTHEST, FARTHEST + 1];
+    let [near, lined, counted] = [Way::Near, Way::Lined, Way::Counted].map(Some);
+    assert_eq!(
+        ways.map(|reach| way(reach, Hands::Tiles, u64::MAX)),
+        [None, near, near, lined, lined, counted, counted, None],
+    );
+    let bytes = 3 * TILE_TEXELS;
+    for (from, holds) in [(Hands::Tiles, bytes), (Hands::Plane, 2 * bytes)] {
+        assert_eq!([holds, holds - 1].map(|room| way(LINED_REACH, from, room)), [lined, counted], "{from:?}");
+        assert_eq!(way(NEAREST, from, 0), near);
+    }
 }
 
 /// A square of none either way, or of more than a column's window counts,
@@ -355,7 +379,7 @@ fn what_a_median_costs() {
         if (x + y) % 97 < 3 { rgba(20, 20, 30, 255) } else { shade }
     };
     for (name, source) in [("noise", tiles(engine, rect, noise)), ("flat", tiles(engine, rect, flat))] {
-        for reach in [1, 2, 4, 6, 8, 9, 10, NEAREST, 14, 20, 40, 100, FARTHEST] {
+        for reach in [1, 2, 4, 6, NEAREST, 9, 10, 12, 14, 20, 40, 100, FARTHEST] {
             let median = Median { paper: rect.pixels(), reach, with_alpha: false };
             let over = (&source, rect, [Hands::Tiles; 2]);
             let took = |run: &dyn Fn() -> Option<Lent>| {

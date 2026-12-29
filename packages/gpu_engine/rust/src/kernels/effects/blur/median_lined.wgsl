@@ -16,9 +16,7 @@
 // ↩️Each pixel read the bits of its square's lines itself till 2026-12-29
 // (median_near.wgsl), and each workgroup the pixels its squares reach.
 //
-// Needs held.wgsl, median_span.wgsl, and how many lines a workgroup reads at
-// the most — fours of them — and how many words each is, LINED_LINES and
-// LINED_WORDS, before it.
+// Needs held.wgsl and median_span.wgsl before it.
 
 // The paper; how far a square reaches, whether the alpha is a channel as the
 // others are, not the pixel's own, and how many of what its pixels ask for a
@@ -33,7 +31,11 @@
 // Which of the lines' pixels show, 32 a word.
 @group(0) @binding(5) var<storage, read_write> lined_shown: array<u32>;
 
+// A workgroup's side, the most lines its squares read — fours of them —, and
+// how many words each is (median.rs's LINED_REACH).
 const LINED_SIDE: i32 = 16;
+const LINED_LINES: i32 = 64;
+const LINED_WORDS: i32 = 2;
 const LINED_GROUP: i32 = 256;
 const LINED_WHITE: u32 = 0xffffffffu;
 const LINED_FIELD: vec4<u32> = vec4<u32>(1023u);
@@ -232,11 +234,7 @@ fn lined_added(start: i32, end: i32, x: i32) -> vec3<u32> {
 fn lined_count(index: i32, side: i32, square: vec2<u32>) {
   for (var i = index; i < ((side + 3) >> 2u) * LINED_SIDE; i = i + LINED_GROUP) {
     let at = 4 * LINED_WORDS * (i / LINED_SIDE);
-    var counts = lined_four(at, square.x);
-    if (LINED_WORDS > 1) {
-      counts += lined_four(at + min(1, LINED_WORDS - 1), square.y);
-    }
-    lined_counts[i] = counts;
+    lined_counts[i] = lined_four(at, square.x) + lined_four(at + 1, square.y);
   }
 }
 
@@ -442,11 +440,9 @@ fn lined_run(
           if (puts) {
             let ask = lined_ask(found, step, highs, lows);
             for (var line = down.x; line < down.y; line = line + 1) {
-              added += countOneBits(lined_part(line * LINED_WORDS, ask, next) & vec3<u32>(square.x));
-              if (LINED_WORDS > 1) {
-                let i = line * LINED_WORDS + min(1, LINED_WORDS - 1);
-                added += countOneBits(lined_part(i, ask, next) & vec3<u32>(square.y));
-              }
+              let i = line * LINED_WORDS;
+              added += countOneBits(lined_part(i, ask, next) & vec3<u32>(square.x));
+              added += countOneBits(lined_part(i + 1, ask, next) & vec3<u32>(square.y));
             }
           }
           asks = 0u;
