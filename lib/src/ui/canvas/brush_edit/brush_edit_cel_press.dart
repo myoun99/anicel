@@ -68,7 +68,7 @@ class _BrushEditCelPress {
   /// ⚠️Called from the MOVE and the UP rather than from a post-frame
   /// callback: those are the next events this listener receives, they carry
   /// the proof that the finger is still down, and they arrive after the
-  /// rebuild for anything but an impossibly fast tap.
+  /// rebuild — but for a press over before it ([liftedBeforeItsCel]).
   ///
   /// 🚨A MOVE THAT BEATS THE REBUILD IS KEPT, not dropped: every point the
   /// OS saw goes into the line (H56, [PenPath]) — and a kept move still
@@ -95,5 +95,36 @@ class _BrushEditCelPress {
     _pendingCelPress = null;
     _state._press.pointerDown(pending.down);
     pending.moves.forEach(_state._press.pointerMove);
+  }
+
+  /// Whether [lift] ends the press with its cel still on its way — drawn
+  /// whole, then, once the canvas stands on the cel
+  /// ([InteractiveBrushEditCanvasView.drawOnceItsCelIsUp]).
+  ///
+  /// 🚨A DOT, A TICK, ANY LINE MADE WHILE THE APP STOOD (2026-12-29): and a
+  /// press held behind a step onto an empty frame, which comes with its lift
+  /// in one go (`PressesWaitForTheFrame`). ↩️It was dropped as 「an
+  /// impossibly fast tap」: its block was made, and the line was not in it.
+  bool liftedBeforeItsCel(PointerUpEvent lift) {
+    final press = _pendingCelPress?.down;
+    if (press == null || press.pointer != lift.pointer) {
+      return false;
+    }
+    final later = _state.widget.drawOnceItsCelIsUp;
+    if (later == null) {
+      _pendingCelPress = null;
+      return false;
+    }
+    later(() {
+      if (!_state.mounted || !identical(_pendingCelPress?.down, press)) {
+        return;
+      }
+      if (_state.widget.editable) {
+        _state._press.pointerUp(lift);
+      } else {
+        _pendingCelPress = null; // No cel came: nothing to draw it on.
+      }
+    });
+    return true;
   }
 }

@@ -12,9 +12,11 @@ import 'package:anicel/src/models/timeline_coverage.dart'
     show TimelineBlockEdge;
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/services/tile_origin.dart' show surfaceInkWorldRect;
+import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/presses_wait_for_the_frame.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart'
     show PlaybackScope;
@@ -169,31 +171,106 @@ void main() {
     });
   }
 
-  testWidgets('🚨right behind a step to a frame with nothing on it, it draws '
-      'the drawing it makes there', (tester) async {
+  for (final over in [false, true]) {
+    final how = over ? ', up again before the frame' : '';
+    testWidgets('🚨right behind a step to a frame with nothing on it, it draws '
+        'the drawing it makes there$how', (tester) async {
+      AppInput.settings.value = AppInput.settings.value.copyWith(
+        autoCreateFrameOnDraw: true,
+      );
+      addTearDown(() => AppInput.settings.value = const AppInputSettings());
+      final (:session, :cels) = await twoDrawn(tester);
+      final was = [for (final cel in cels) inkOf(session, cel)];
+      for (final frame in [4, 6]) {
+        final undos = session.historyManager.undoCount;
+
+        await strokeRightBehind(
+          tester,
+          session,
+          () async => session.selectFrameIndex(frame),
+          overBeforeTheFrame: over,
+        );
+
+        expect(session.currentFrameIndex, frame);
+        expect(session.historyManager.undoCount, undos + 1);
+        final made = celStoodOn(session);
+        expect(cels, isNot(contains(made)));
+        expect(inkOf(session, made)!.tiles, isNotEmpty);
+        cels.add(made);
+      }
+      expect([for (final cel in cels.take(2)) inkOf(session, cel)], was);
+    });
+  }
+
+  /// 🚨THE FIRST LINE OF A DRAWING, OVER BEFORE THE FRAME THAT SHOWS ITS CEL:
+  /// a dot, a quick tick, any line while the app stands — its block was made
+  /// and it was not in it.
+  for (final kind in [PointerDeviceKind.stylus, PointerDeviceKind.touch]) {
+    testWidgets('🚨two quick $kind lines on a frame with nothing on it are '
+        'both on the drawing they make', (tester) async {
+      AppInput.settings.value = AppInput.settings.value.copyWith(
+        autoCreateFrameOnDraw: true,
+        touchDragOneFinger: CanvasTouchDragAction.draw,
+      );
+      addTearDown(() => AppInput.settings.value = const AppInputSettings());
+      final (:session, cels: _) = await twoDrawn(tester);
+      session.selectFrameIndex(4);
+      await theMoveLands(tester, session);
+      await tester.pumpAndSettle();
+      final undos = session.historyManager.undoCount;
+
+      for (final dx in [0.0, 150.0]) {
+        final line = await tester.startGesture(
+          visibleCanvasPoint(tester) + Offset(dx, 0),
+          kind: kind,
+          buttons: kPrimaryButton,
+        );
+        await line.moveBy(const Offset(24, 6));
+        await line.up();
+      }
+      await tester.pumpAndSettle();
+
+      expect(session.historyManager.undoCount, undos + 2);
+      expect(
+        surfaceInkWorldRect(inkOf(session, celStoodOn(session))!).width,
+        greaterThan(150),
+        reason: 'both are there',
+      );
+      session
+        ..undo()
+        ..undo();
+      expect(
+        session.editingCanvas.activeBrushEditorSelection,
+        isNull,
+        reason: 'the first takes the drawing it made with it',
+      );
+    });
+  }
+
+  testWidgets('🚨a quick press that lays nothing leaves the drawing it made to '
+      'be undone', (tester) async {
     AppInput.settings.value = AppInput.settings.value.copyWith(
       autoCreateFrameOnDraw: true,
     );
     addTearDown(() => AppInput.settings.value = const AppInputSettings());
-    final (:session, :cels) = await twoDrawn(tester);
-    final was = [for (final cel in cels) inkOf(session, cel)];
-    for (final frame in [4, 6]) {
-      final undos = session.historyManager.undoCount;
+    final (:session, cels: _) = await twoDrawn(tester);
+    final brush = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .brushTool!;
+    brush.value = brush.value.copyWith(tool: CanvasTool.fill);
+    session.selectFrameIndex(4);
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+    final undos = session.historyManager.undoCount;
 
-      await strokeRightBehind(
-        tester,
-        session,
-        () async => session.selectFrameIndex(frame),
-      );
+    // Beside the paper, where there is nothing to fill.
+    await (await penDown(tester, 0)).up();
+    await tester.pumpAndSettle();
 
-      expect(session.currentFrameIndex, frame);
-      expect(session.historyManager.undoCount, undos + 1);
-      final made = celStoodOn(session);
-      expect(cels, isNot(contains(made)));
-      expect(inkOf(session, made)!.tiles, isNotEmpty);
-      cels.add(made);
-    }
-    expect([for (final cel in cels.take(2)) inkOf(session, cel)], was);
+    expect(session.editingCanvas.activeBrushEditorSelection, isNotNull);
+    expect(session.historyManager.undoCount, undos + 1);
+    session.undo();
+    expect(session.editingCanvas.activeBrushEditorSelection, isNull);
   });
 
   testWidgets('🚨right behind a step onto another row it draws on that row', (

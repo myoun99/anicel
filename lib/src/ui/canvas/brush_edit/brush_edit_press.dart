@@ -385,9 +385,8 @@ class _BrushEditPress {
     // A TAP on an empty cel is a dot, so the press still begins here — and
     // then this same event ends it: one dab, one undo entry.
     _state._celPress.resumePressThatMadeTheCel(event);
-    if (_state._celPress._pendingCelPress?.down.pointer == event.pointer) {
-      _state._celPress._pendingCelPress =
-          null; // Never resumed; nothing is left to draw.
+    if (_state._celPress.liftedBeforeItsCel(event)) {
+      return;
     }
     if (!_state.widget.editable) {
       _discardPress(event.pointer);

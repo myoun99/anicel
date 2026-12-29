@@ -533,7 +533,9 @@ class _PanelBuild {
   void _endToolPress(PointerEvent event) {
     _state._line.letGo(event);
     _state._tap.endCanvasPointer(event);
-    _state.widget.onAutoFrameSettled?.call();
+    if (!_state._aLineAwaitsItsCel) {
+      _state.widget.onAutoFrameSettled?.call();
+    }
   }
 
   /// The tool's layers — underlay, canvas, overlay, the tap layer, the

@@ -293,6 +293,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     this.editable = true,
     this.rowAcceptsStrokes = true,
     this.onPressNeedsCel,
+    this.drawOnceItsCelIsUp,
     this.anEditMayBegin,
     this.markMakesItsOwnCel,
     CanvasViewport? viewport,
@@ -354,6 +355,11 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// timesheet, the cut envelope): they pass nothing and stand down exactly
   /// as before.
   final bool Function()? onPressNeedsCel;
+
+  /// Runs `draw` in its turn, once this canvas stands on the cel the press
+  /// made ([onPressNeedsCel]): the press was over before it did. Null where
+  /// nothing tells when — such a press draws nothing.
+  final void Function(VoidCallback draw)? drawOnceItsCelIsUp;
 
   /// Whether a mark on the cel that stands here may begin — false where its
   /// picture would not read, the shell's window up over it

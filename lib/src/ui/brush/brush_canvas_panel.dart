@@ -2604,8 +2604,36 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _laidOutFor = _builtFor;
     return PressesWaitForTheFrame(
       standing: widget.standing,
-      isLaidOut: () => BrushCanvasPanel.structureOf(_brush) == _laidOutFor,
+      isLaidOut: _isLaidOutForTheTool,
       child: _PanelBuild(this).build(context),
+    );
+  }
+
+  bool _isLaidOutForTheTool() =>
+      BrushCanvasPanel.structureOf(_brush) == _laidOutFor;
+
+  /// Whether a press over before its cel was up has yet to be drawn
+  /// ([_drawOnceItsCelIsUp]).
+  bool _aLineAwaitsItsCel = false;
+
+  /// [InteractiveBrushEditCanvasView.drawOnceItsCelIsUp]: in line as a press
+  /// held is ([MovesWaitForTheirPictures.aPressIsHeld]) — a step asked right
+  /// behind it goes after it, on from the cel it is drawn on — and the block
+  /// made for it is settled behind it, one step with it.
+  void _drawOnceItsCelIsUp(CanvasStanding standing, VoidCallback draw) {
+    _aLineAwaitsItsCel = true;
+    final settle = widget.onAutoFrameSettled;
+    standing.moves.aPressIsHeld(
+      () {
+        _aLineAwaitsItsCel = false;
+        draw();
+        settle?.call();
+      },
+      screenIsLaidOut: () =>
+          mounted &&
+          _isLaidOutForTheTool() &&
+          (widget.standing?.isLaidOut() ?? true),
+      onThePlace: true,
     );
   }
 
@@ -2903,6 +2931,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       inputSettings: _inputSettingsNow,
       viewport: _viewportState._viewport,
       onPressNeedsCel: widget.onPressNeedsCel,
+      drawOnceItsCelIsUp: switch (widget.standing) {
+        final standing? => (draw) => _drawOnceItsCelIsUp(standing, draw),
+        null => null,
+      },
       anEditMayBegin: _aMarkMayBegin,
       markMakesItsOwnCel: widget.markMakesItsOwnCel,
       // The pen's tail and a button mapped to the eraser — the holds that
