@@ -477,8 +477,7 @@ class _LayersPanelState extends State<LayersPanel> {
 
   /// The timeline's rows and verbs, as this place stands them.
   TimelineGridHooks _hooks(BuildContext context, AttachStands attach) =>
-      widget.rail.rows(
-        context,
+      widget.rail.rows(context, (
         lanesOf: (_) => const [],
         rowDragHooks: _dragHooks,
         chooseReferenceFile: widget.chooseReferenceFile,
@@ -495,7 +494,7 @@ class _LayersPanelState extends State<LayersPanel> {
         ),
         // Each row shows its picture on its line.
         bigRows: false,
-      );
+      ));
 
   Widget _list(
     TimelineGridHooks hooks,

@@ -6,8 +6,8 @@ import '../sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import '../theme/app_theme.dart' show AppColors;
 import '../timeline/layer_label_controls.dart'
     show
-        layerMarkColor,
         layerMarkSlotWidth,
+        layerMarkSwatch,
         layerRowNameStyle,
         layerRowNameStyleFor;
 import '../timeline/layer_rail_columns.dart';
@@ -110,11 +110,15 @@ class LayerCelRow extends StatelessWidget {
                   height: double.infinity,
                   child: RailEyeBuilder(
                     layer: layer,
-                    builder: (context, eye) => ColoredBox(
-                      color: layerMarkColor(layer.mark).withValues(
-                        alpha: eye.shown ? 1 : AppColors.offAlpha,
-                      ),
-                    ),
+                    builder: (context, eye) =>
+                        switch (layerMarkSwatch(layer.mark)) {
+                          null => const SizedBox.shrink(),
+                          final colour => ColoredBox(
+                            color: colour.withValues(
+                              alpha: eye.shown ? 1 : AppColors.offAlpha,
+                            ),
+                          ),
+                        },
                   ),
                 ),
               ),

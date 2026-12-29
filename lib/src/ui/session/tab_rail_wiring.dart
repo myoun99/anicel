@@ -44,6 +44,23 @@ typedef RowsUnder = ({
   ValueChanged<LayerId> toggle,
 });
 
+/// The place [TabRailWiring.rows] stand in, said by its host: [lanesOf] the
+/// lanes a layer opens, [rowDragHooks] its host's one
+/// (`sessionRowDragHooks`), [attach] what its attach rows are to their
+/// bases — none from a host whose panel reads it off its layers itself.
+///
+/// [under] is what a row's twirl opens where it is not its lanes. A place
+/// that shows every row's picture on its line has no [bigRows].
+typedef RailRowsPlace = ({
+  List<PropertyLaneRow> Function(Layer layer) lanesOf,
+  TimelineRowDragHooks rowDragHooks,
+  MediaFileChooser? chooseReferenceFile,
+  ValueNotifier<TransformToolOptions>? transformOptions,
+  AttachStands attach,
+  RowsUnder? under,
+  bool bigRows,
+});
+
 /// THE RAIL AS A TAB TAKES IT: [EditorSessionManager.railView] as it stands
 /// when this is made — the twirls, the header graphs, the hidden sections,
 /// the row filter, the folded attach groups — and the verbs that turn it.
@@ -154,23 +171,16 @@ class TabRailWiring {
   /// timeline's rail and sheet, and the layer panel's (「패널은 「다른
   /// 자리」일 뿐」, I-199-Q1): the bundle a grid takes, as far as its ROWS
   /// read it. What its frames read is the timeline's own to say.
-  ///
-  /// [lanesOf] the lanes a layer opens, [rowDragHooks] its host's one
-  /// (`sessionRowDragHooks`), [attach] what its attach rows are to their
-  /// bases, for a host whose panel does not read it off its layers itself.
-  ///
-  /// [under] is what a row's twirl opens where it is not its lanes. A place
-  /// that shows every row's picture on its line has no [bigRows].
-  TimelineGridHooks rows(
-    BuildContext context, {
-    required List<PropertyLaneRow> Function(Layer layer) lanesOf,
-    required TimelineRowDragHooks rowDragHooks,
-    required MediaFileChooser? chooseReferenceFile,
-    required ValueNotifier<TransformToolOptions>? transformOptions,
-    AttachStands attach = AttachStands.none,
-    RowsUnder? under,
-    bool bigRows = true,
-  }) {
+  TimelineGridHooks rows(BuildContext context, RailRowsPlace place) {
+    final (
+      :lanesOf,
+      :rowDragHooks,
+      :chooseReferenceFile,
+      :transformOptions,
+      :attach,
+      :under,
+      :bigRows,
+    ) = place;
     final session = _session;
     final presses = _presses;
     final switches = session.layerSwitches;

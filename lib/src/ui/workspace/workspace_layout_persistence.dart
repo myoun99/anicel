@@ -148,7 +148,6 @@ class _WorkspaceLayoutPersistence {
       _state._lockedTabIds = restored.lockedTabIds;
       _restoreOpenAndFolded(payload);
       _state._regionOnTop = payload['regionOnTop'] == true;
-      // A name this build does not know, or none, is the wheel.
       _restorePanelViews(payload);
       _restoreBrushBar(payload);
       _state._sharedPillOpen.value = payload[_sharedPillOpenKey] == true;
@@ -157,7 +156,6 @@ class _WorkspaceLayoutPersistence {
       if (savedInset is num && savedInset.isFinite && savedInset >= 0) {
         _state._bottomInsetOverride.value = savedInset.toDouble();
       }
-      _restoreBrushPresetView(payload['brushPresetView']);
       _state._layout.restore(
         docks: restored.docks,
         dockExtents: restored.dockExtents,
@@ -182,9 +180,11 @@ class _WorkspaceLayoutPersistence {
   /// ([SharedPillScope]).
   static const _sharedPillOpenKey = 'sharedPillOpen';
 
-  /// What the panels' own ⋮ picked: the colour panel's view and the
-  /// stopwatch's unit.
+  /// What the panels' own ⋮ picked: the colour panel's view, the
+  /// stopwatch's unit, how the layer panel lists, and the tool library's
+  /// toggles.
   void _restorePanelViews(Map<String, Object?> payload) {
+    // A name this build does not know, or none, is the wheel.
     _state._colorView.value =
         ColorPickerView.values.asNameMap()[payload['colorView']] ??
         ColorPickerView.wheel;
@@ -194,6 +194,7 @@ class _WorkspaceLayoutPersistence {
     _state._layersView.value = LayersPanelView.fromJson(
       payload['layersView'],
     );
+    _restoreBrushPresetView(payload['brushPresetView']);
   }
 
   void _restoreBrushBar(Map<String, Object?> payload) =>

@@ -1736,8 +1736,13 @@ final _bodies = cloneBodies('lib');
 /// `coverageOverBlack` beside `audioBusToFloat` and `int16PcmOf` — the one
 /// loop that three wrote each its own spreads a byte into a pixel's alpha,
 /// those two scale a sample to another kind: alike in shape alone.
+///
+/// 176 → 175 (2026-12-30, the-layers-stand-in-a-panel). 🔬
+/// `near_clones.dart --top 300` on the lane over its base (`e95ca983a7`):
+/// one gone, none added — `TimelineLayerControlsRow._laneToggle | _fxSwitch`:
+/// the twirl asks what a row has under it, which is its lanes or its cels.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 176;
+  const ceiling = 175;
 
   test(
     'near-miss copies across bodies do not grow past their count',

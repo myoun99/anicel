@@ -1186,7 +1186,7 @@ final Expando<List<CelFirstShown>> _celsShown = Expando('cels a lane shows');
 
 List<CelFirstShown> _celsShownOf(Layer layer) {
   final shown = <FrameId>{};
-  return List.unmodifiable([
+  return frozenList([
     for (final MapEntry(key: at, value: exposure) in layer.timeline.entries)
       if (exposure.frameId case final cel?
           when exposure.isDrawing && !exposure.ghost && shown.add(cel))

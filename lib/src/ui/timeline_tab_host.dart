@@ -4,6 +4,7 @@ import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import '../models/attached_layer_resolve.dart' show AttachStands;
 import '../models/camera_instruction.dart' show CameraInstructionDef;
 import '../models/layer.dart';
 import '../services/import/import_layer_spot.dart' show DroppedFiles;
@@ -493,13 +494,15 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
           final timelineTransport = _buildTimelineTransport();
           Widget panelAt(double pixelsPerFrame) {
             // The rows and their verbs — the layer panel's too.
-            final rows = widget.rail.rows(
-              context,
+            final rows = widget.rail.rows(context, (
               lanesOf: _lanesForLayer,
               rowDragHooks: _rowDragHooks,
               chooseReferenceFile: widget.onChooseReferenceFile,
               transformOptions: widget.transformOptions,
-            );
+              attach: AttachStands.none,
+              under: null,
+              bigRows: true,
+            ));
             return TimelinePanel(
               layers: _displayLayers(),
               activeLayer: rows.activeLayer,
