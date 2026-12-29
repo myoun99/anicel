@@ -316,7 +316,7 @@ void main() {
     await pumpFrames(tester, 2);
   }
 
-  /// The app on [project], stood on row A — at the 1:1 it opens at, or
+  /// The app on [project], stood on row A — at the 1:1 it is framed at, or
   /// [zoomedOut] by the bar's own steps past a halving, where the screen
   /// samples the frame's picture from its chain (F-240) — with the text
   /// tool in hand, and the canvas pixel in the middle of what can be seen
