@@ -159,7 +159,7 @@ class _BrushEditOpening {
       _landing = _Landing(press);
     }
     if (_awaitsAReading) {
-      _waiting = _Wait(since: taken.at)..samples.add(press);
+      _waiting = _Wait(since: taken.at)..hear(press);
       return;
     }
     paintPress();
@@ -186,11 +186,11 @@ class _BrushEditOpening {
     }
     // In the list first: the sample that brought the reading is owed a
     // correction like the ones it fills.
-    held.samples.add(sample);
+    held.hear(sample);
     if (lands ||
         (_awaitsAReading || _awaitsACorrection) &&
             taken.at - held.since <= _patience) {
-      _paintWhatIsKnown(heardAt: taken.at);
+      _paintWhatIsKnown();
       return true;
     }
     held.samples.removeLast();
@@ -258,7 +258,7 @@ class _BrushEditOpening {
   /// ⛔Not one more: past that sample a force may still come for each, and
   /// what is shown once is seen. Nor any while something else is waited for
   /// that a force says nothing of — a speed, a direction, a landing's arc.
-  void _paintWhatIsKnown({required Duration heardAt}) {
+  void _paintWhatIsKnown() {
     if (_landing != null || _awaitsTheMove) {
       return;
     }
@@ -273,7 +273,7 @@ class _BrushEditOpening {
     if (known == 0) {
       return;
     }
-    final ready = waiting.letGo(known, heardAt: heardAt);
+    final ready = waiting.letGo(known);
     waiting.own += _takeRecordedPressures(ready);
     ready.forEach(_paintWaited);
   }
@@ -366,10 +366,7 @@ class _BrushEditOpening {
   void _paintWaiting() {
     final waiting = _waiting!;
     _waiting = null;
-    final held = waiting.samples;
-    final samples = held.isEmpty
-        ? held
-        : waiting.letGo(held.length, heardAt: held.last.at);
+    final samples = waiting.letGo(waiting.samples.length);
     waiting.own += _takeRecordedPressures(samples);
     _state._pressure.noteOpened(waiting);
     final landing = _landing?.laid;
@@ -483,6 +480,9 @@ class _Wait {
   final Duration since;
   final List<_WaitingSample> samples = [];
 
+  /// When the last one it heard was taken, held or painted at once.
+  Duration _heard = Duration.zero;
+
   /// How long after the press the sample was taken that let the first of
   /// them go, and the last.
   Duration? first;
@@ -492,13 +492,18 @@ class _Wait {
   int held = 0;
   int own = 0;
 
-  /// The first [count] of them, held no more — on hearing the sample taken
-  /// [heardAt].
-  List<_WaitingSample> letGo(int count, {required Duration heardAt}) {
+  /// Holds [sample].
+  void hear(_WaitingSample sample) {
+    samples.add(sample);
+    _heard = sample.at;
+  }
+
+  /// The first [count] of them, held no more.
+  List<_WaitingSample> letGo(int count) {
     final gone = samples.sublist(0, count);
     samples.removeRange(0, count);
     held += count;
-    last = heardAt - since;
+    last = _heard - since;
     first ??= last;
     return gone;
   }
