@@ -38,13 +38,6 @@ void main() {
       for (final id in [?handle.about, ?handle.between, ...handle.past]) {
         expect(specs, contains(id));
       }
-      if (handle.when case (:final id, :final words)?) {
-        final read = specs[id]!;
-        expect(read.holds, isTrue, reason: id);
-        for (final word in words) {
-          expect(read.clamp(word.toDouble()), word, reason: id);
-        }
-      }
     });
   }
 

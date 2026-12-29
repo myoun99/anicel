@@ -15,7 +15,6 @@ void main() {
     num at = 10,
     num most = 200,
     Object? handle,
-    Object? when,
     String? unit,
   }) => {
     'id': id,
@@ -26,7 +25,6 @@ void main() {
     'max': most,
     'unit': ?unit,
     'handle': ?handle,
-    'when': ?when,
   };
 
   Map<String, Object?> angle(String id, {Object? handle}) => {
@@ -116,14 +114,9 @@ void main() {
           'rest': 5,
         },
       ),
-      number('mode', at: 1, most: 3),
       number(
         'soft',
         handle: {'mark': 'ring', 'about': 'far', 'way': 0, 'follows': 'turn'},
-        when: {
-          'id': 'mode',
-          'is': [1, 2],
-        },
       ),
     ]);
     final [from, far, soft] = halo.handles;
@@ -131,7 +124,6 @@ void main() {
     expect(far.carries, ['turn', 'far']);
     expect((far.about, far.per, far.rest), ('from', 2.0, 5.0));
     expect((soft.about, soft.follows), ('far', 'turn'));
-    expect(soft.when?.words, [1, 2]);
 
     // Right by the turn of 90, 2 × 10 + 5 far; the ring 10 past that.
     final places = EffectHandlePlaces(
@@ -180,10 +172,6 @@ void main() {
         'radius',
         unit: 'px',
         handle: {'mark': 'size', 'later': 'word'},
-        when: {
-          'id': 'center',
-          'is': [1],
-        },
       ),
     ]);
     expect(FxPluginDescription.fromJson(said.toJson()), said);

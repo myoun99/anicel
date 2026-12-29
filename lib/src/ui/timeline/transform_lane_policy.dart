@@ -333,7 +333,8 @@ List<PropertyLaneRow> transformPropertyLanes(
 /// own, and an effect's point's (I-132-Q12 b: a Position of its own, named
 /// as its effect names it), valued where [poseAt] stands it — its value
 /// column at [shownFrame] ([transformPropertyLanes]) — with the switch that
-/// tells it apart where [apart] is not null.
+/// tells it apart where [apart] is not null, and read where [readAt] says
+/// ([PropertyLaneRow.readAt]).
 PropertyLaneRow transformPositionLane(
   TransformTrack track, {
   required String laneId,
@@ -341,6 +342,7 @@ PropertyLaneRow transformPositionLane(
   TransformPose Function(double time)? poseAt,
   int Function(int frame)? shownFrame,
   bool? apart,
+  bool Function(int frame)? readAt,
 }) => _lane(
   laneId,
   label,
@@ -356,6 +358,7 @@ PropertyLaneRow transformPositionLane(
       scrubTransformLaneValue('position', label, delta),
   space: pathKeySpace,
   apart: apart,
+  readAt: readAt,
 );
 
 /// One half of a position told apart, its X or its Y: its keys, the row it
@@ -594,6 +597,7 @@ PropertyLaneRow _lane<T>(
   bool linkable = false,
   LaneValueBar? bar,
   bool? apart,
+  bool Function(int frame)? readAt,
 }) {
   return PropertyLaneRow(
     laneId: id,
@@ -606,6 +610,7 @@ PropertyLaneRow _lane<T>(
     linkable: linkable,
     bar: bar,
     apart: apart,
+    readAt: readAt,
     curve: switch (reading.curve) {
       (:final parts, :final at) => (
         parts: parts,

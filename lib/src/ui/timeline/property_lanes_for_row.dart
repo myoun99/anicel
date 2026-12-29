@@ -16,7 +16,7 @@ import '../../models/se_name_tag.dart' show SeNameTag;
 import '../../models/track_transform_lane_carrier.dart';
 import '../../models/transform_track.dart';
 import '../../services/fx_plugins/fx_plugin_outcomes.dart';
-import 'effect_lane_policy.dart' show effectGroupLaneId, effectPropertyLanes;
+import 'effect_lane_policy.dart' show effectPropertyLanes;
 import 'memo_token.dart' show ByList, BySet;
 import 'property_lane_model.dart';
 import 'reference_lane_policy.dart'
@@ -273,9 +273,8 @@ List<PropertyLaneRow> propertyLanesForRow({
     return effectPropertyLanes(
       layer.effects,
       cutRows: rows,
-      isExpanded: (effectId) => expandedGroupKeys.contains(
-        laneGroupKey(layer.id, effectGroupLaneId(effectId)),
-      ),
+      isExpanded: (header) =>
+          expandedGroupKeys.contains(laneGroupKey(layer.id, header)),
       valueAt: source == null
           ? null
           : (effectId, parameterId, time) {

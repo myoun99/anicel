@@ -163,7 +163,7 @@ import 'timeline/timeline_lane_rows.dart'
         timelineLaneKeySpan,
         timelineStretchWordSpan;
 import 'timeline/effect_lane_policy.dart'
-    show effectGroupLaneId, parseEffectLaneId;
+    show effectHeaderLaneIds, parseEffectLaneId;
 import 'timeline/layer_drop_policy.dart'
     show
         PointerInRow,

@@ -84,11 +84,6 @@ enum EffectOutline {
 /// a twirl's radius is a percent of its longer side.
 enum EffectScale { pixel, across, down, longer, shorter }
 
-/// When a value is read at all: while the menu or the checkbox [id] says one
-/// of [words] — a checkbox's are 0 and 1. A circle's second radius is one
-/// only while the circle has two.
-typedef EffectReadWhen = ({String id, List<int> words});
-
 /// ONE MARK of an effect's on the picture, and the values it carries — by
 /// their ids, so the values' own rows and keys are what a drag writes.
 ///
@@ -115,18 +110,16 @@ class EffectHandle {
     this.per = 1,
     this.of = EffectScale.pixel,
     this.outline = EffectOutline.none,
-    this.when,
   }) : assert(value != null || turn != null, 'a mark carries a value');
 
   /// A cross where the point [id] stands — a line from it to the point
   /// [joins], where it is one end of something.
-  const EffectHandle.point(String id, {String? joins, EffectReadWhen? when})
+  const EffectHandle.point(String id, {String? joins})
     : this(
         EffectMark.point,
         value: id,
         about: joins,
         outline: joins == null ? EffectOutline.none : EffectOutline.line,
-        when: when,
       );
 
   /// A square as far from [about] as the length [id] is, to the right or
@@ -141,7 +134,6 @@ class EffectHandle {
     double per = 1,
     EffectScale of = EffectScale.pixel,
     EffectOutline outline = EffectOutline.ellipse,
-    EffectReadWhen? when,
   }) : this(
          EffectMark.size,
          value: id,
@@ -152,7 +144,6 @@ class EffectHandle {
          per: per,
          of: of,
          outline: outline,
-         when: when,
        );
 
   /// A disc at the end of a line from [about] that points where the angle
@@ -185,7 +176,6 @@ class EffectHandle {
     List<String> past = const [],
     double rest = 0,
     EffectOutline outline = EffectOutline.ellipse,
-    EffectReadWhen? when,
   }) : this(
          EffectMark.ring,
          value: id,
@@ -195,7 +185,6 @@ class EffectHandle {
          past: past,
          rest: rest,
          outline: outline,
-         when: when,
        );
 
   /// A pill over [about], as high as [id] is.
@@ -207,7 +196,6 @@ class EffectHandle {
     List<String> past = const [],
     double per = 1,
     EffectScale of = EffectScale.pixel,
-    EffectReadWhen? when,
   }) : this(
          EffectMark.lift,
          value: id,
@@ -218,7 +206,6 @@ class EffectHandle {
          per: per,
          of: of,
          outline: EffectOutline.line,
-         when: when,
        );
 
   /// A disc at the next of the [id] corners round [about], as far out as
@@ -249,14 +236,12 @@ class EffectHandle {
     String? about,
     double way = 180,
     String? follows,
-    EffectReadWhen? when,
   }) : this(
          EffectMark.swatch,
          value: id,
          about: about,
          way: way,
          follows: follows,
-         when: when,
        );
 
   /// The colour [id], taken off the picture.
@@ -293,10 +278,6 @@ class EffectHandle {
   final EffectScale of;
 
   final EffectOutline outline;
-
-  /// When the value it carries is read at all — always, where null. A value
-  /// that is not is on no mark: carried, it would change nothing.
-  final EffectReadWhen? when;
 
   /// The values it carries, the angle before the length.
   List<String> get carries => [?turn, ?value];

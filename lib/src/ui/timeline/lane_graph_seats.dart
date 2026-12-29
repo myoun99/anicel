@@ -4,6 +4,8 @@ import '../../models/layer_kind.dart';
 import '../../models/timeline_frame_range.dart'
     show TimelineLaneSelection;
 import '../../models/timeline_row_address.dart';
+import 'effect_lane_policy.dart'
+    show effectHeaderLaneIds, effectHeaderOf, laneIsInPart;
 import 'lane_graph.dart';
 import 'property_lane_model.dart';
 import 'timeline_current_row.dart' show laneGroupOf, laneIsInGroup;
@@ -149,7 +151,9 @@ List<String> laneGraphDrawnLanes(
       ? seat.picked
       : switch (standing) {
           LaneRowAddress(:final layerId, :final laneId)
-              when _laneIsInGroupKey(layerId, laneId, seat.groupKey) =>
+              when _laneIsInGroupKey(layerId, laneId, seat.groupKey) &&
+                  // A part's own row has no line: it is all of them.
+                  effectHeaderOf(laneId) == null =>
             [laneId],
           _ => seat.lanes,
         };
@@ -223,6 +227,11 @@ LaneGraphLine? laneGraphLineAmong(
     final group = laneGroupOf(pinned.laneId, kind: layer.kind);
     final lanes = lanesOf(layer, {
       if (group != null) laneGroupKey(layer.id, group),
+      // …and the part of its effect it may stand in.
+      for (final effect in layer.effects)
+        for (final header in effectHeaderLaneIds(effect))
+          if (laneIsInPart(pinned.laneId, header, layer.effects))
+            laneGroupKey(layer.id, header),
     });
     for (final lane in lanes) {
       if (lane.laneId == pinned.laneId && lane.curve != null) {

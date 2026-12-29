@@ -38,7 +38,8 @@ import '../../services/commands/link_mirror.dart'
 import '../../services/commands/update_layer_attach_folds_command.dart';
 import '../../services/commands/update_layer_collapsed_command.dart';
 import '../../models/cut_position.dart' show cutPositionOf;
-import '../../services/project_lookup.dart' show cutIdOfLayer;
+import '../../services/project_lookup.dart'
+    show cutIdOfLayer, layerAnywhereOrNull;
 import 'playback_rig.dart';
 import 'rail_view.dart';
 import 'active_cut_controllers.dart';
@@ -899,9 +900,17 @@ class Standing {
       }
       return;
     }
+    final effects =
+        layerAnywhereOrNull(
+          _project.repository.requireProject(),
+          layerId,
+        )?.effects ??
+        const [];
+    bool isInside(TimelineRowAddress address, LayerId row) =>
+        currentRowIsInsideGroup(address, row, laneId, effects: effects);
     handOffOnFold(
       swallower: LaneRowAddress(layerId, laneId),
-      vanished: (address) => currentRowIsInsideGroup(address, layerId, laneId),
+      vanished: (address) => isInside(address, layerId),
     );
     // …and a group the storyboard's row draws shuts there too (I-73 ④ⓔ):
     // its header swallows the members you stood in.
@@ -909,7 +918,7 @@ class Standing {
     if (shown != null) {
       handOffOnFold(
         swallower: LaneRowAddress(shown, laneId),
-        vanished: (address) => currentRowIsInsideGroup(address, shown, laneId),
+        vanished: (address) => isInside(address, shown),
         panel: WorkingPanel.storyboard,
       );
     }

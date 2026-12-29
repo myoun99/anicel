@@ -72,7 +72,6 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
       about: 'transformPosition',
       follows: 'transformRotation',
       outline: EffectOutline.none,
-      when: (id: 'uniformScale', words: [0]),
     ),
     EffectHandle.size(
       'scaleHeight',
@@ -193,13 +192,11 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
       about: 'circleCenter',
       way: 180,
       outline: EffectOutline.line,
-      when: (id: 'circleEdge', words: [1]),
     ),
     EffectHandle.lift(
       'circleThickness',
       about: 'circleCenter',
       past: ['circleRadius'],
-      when: (id: 'circleEdge', words: [2, 3, 4]),
     ),
     EffectHandle.ring(
       'circleFeatherOuter',
@@ -211,7 +208,6 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
       about: 'circleCenter',
       way: 45,
       past: ['circleRadius'],
-      when: (id: 'circleEdge', words: [1, 2, 3, 4]),
     ),
     EffectHandle.swatch('patternColor', about: 'circleCenter'),
     EffectHandle.bar('patternOpacity', about: 'circleCenter'),
@@ -276,14 +272,12 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
       'noiseScale',
       about: 'turbulenceOffset',
       follows: 'noiseRotation',
-      when: (id: 'noiseUniformScaling', words: [1]),
     ),
     EffectHandle.size(
       'noiseScaleWidth',
       about: 'turbulenceOffset',
       follows: 'noiseRotation',
       outline: EffectOutline.line,
-      when: (id: 'noiseUniformScaling', words: [0]),
     ),
     EffectHandle.size(
       'noiseScaleHeight',
@@ -291,7 +285,6 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
       way: 180,
       follows: 'noiseRotation',
       outline: EffectOutline.line,
-      when: (id: 'noiseUniformScaling', words: [0]),
     ),
     EffectHandle.arm(
       turn: 'noiseRotation',
@@ -462,7 +455,6 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
       follows: 'irisTurn',
       between: 'irisPoints',
       outline: EffectOutline.none,
-      when: (id: 'irisUsesInner', words: [1]),
     ),
     EffectHandle.ring(
       'irisFeather',
@@ -513,10 +505,7 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
     EffectHandle.bar('solidOpacity'),
   ],
   EffectKind.blackAndWhite => const [
-    EffectHandle.swatch(
-      'greyTintColor',
-      when: (id: 'greyIsTinted', words: [1]),
-    ),
+    EffectHandle.swatch('greyTintColor'),
   ],
   EffectKind.minimax => const [EffectHandle.ring('minimaxRadius')],
   // Its own box carries it: its shape, its corners and its turn.
@@ -556,22 +545,17 @@ List<EffectHandle> handlesOfEffect(LayerEffect effect) =>
 /// corner, or as wide as one length says, or as two do — Size From's three.
 const List<EffectHandle> _cells = [
   EffectHandle.point('patternAnchor'),
-  EffectHandle.point(
-    'patternCorner',
-    when: (id: 'patternSizeFrom', words: [0]),
-  ),
+  EffectHandle.point('patternCorner'),
   EffectHandle.size(
     'patternWidth',
     about: 'patternAnchor',
     outline: EffectOutline.cell,
-    when: (id: 'patternSizeFrom', words: [1, 2]),
   ),
   EffectHandle.size(
     'patternHeight',
     about: 'patternAnchor',
     way: 180,
     outline: EffectOutline.cell,
-    when: (id: 'patternSizeFrom', words: [2]),
   ),
   EffectHandle.ring(
     'patternFeatherWidth',

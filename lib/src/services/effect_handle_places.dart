@@ -6,6 +6,8 @@ import '../core/wrap_degrees.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
 import '../models/effect_handle.dart';
+import '../models/effect_layout.dart';
+import '../models/effect_layouts.dart';
 import '../models/layer_effect.dart';
 import 'transform_box_law.dart';
 
@@ -35,6 +37,7 @@ typedef EffectGuide = ({
 class EffectHandlePlaces {
   const EffectHandlePlaces(
     this.handles, {
+    this.layout = EffectLayout.plain,
     required double Function(String id) number,
     required CanvasPoint? Function(String id) point,
     required CanvasSize paper,
@@ -49,6 +52,7 @@ class EffectHandlePlaces {
     CanvasSize paper,
   ) => EffectHandlePlaces(
     handles,
+    layout: layoutOf(effect.kind, effect.plugin),
     number: effect.parameter,
     point: (id) => effect.points.containsKey(id)
         ? effect.pointOnPaper(id, paper)
@@ -57,14 +61,18 @@ class EffectHandlePlaces {
   );
 
   final List<EffectHandle> handles;
+
+  /// What says whether a value is read at all ([EffectLayout.readsNow]).
+  final EffectLayout layout;
   final double Function(String id) _number;
   final CanvasPoint? Function(String id) _point;
   final CanvasSize _paper;
 
   CanvasPoint get _middle => restPoseOn(_paper).center;
 
-  /// The marks whose values are read at all now ([EffectHandle.when]) — of
-  /// value [lane] alone, where one is stood on.
+  /// The marks whose values are read at all now — a mark of one that is not
+  /// would be carried and change nothing — of value [lane] alone, or of the
+  /// part it is the row of, where one is stood on.
   List<EffectHandlePlace> shown({String? lane}) => [
     for (final handle in _read(lane)) _placeOf(handle),
   ];
@@ -124,14 +132,17 @@ class EffectHandlePlaces {
   static double _shortWayRound(double from, double to) =>
       from + wrapDegrees(to - from);
 
-  Iterable<EffectHandle> _read(String? lane) => handles.where(
-    (handle) =>
-        (lane == null || handle.carries.contains(lane)) &&
-        switch (handle.when) {
-          null => true,
-          (:final id, :final words) => words.contains(_number(id).round()),
-        },
-  );
+  Iterable<EffectHandle> _read(String? lane) {
+    final stoodOn = switch (lane) {
+      null => null,
+      final lane => layout.partAt(lane)?.holds ?? [lane],
+    };
+    return handles.where(
+      (handle) =>
+          (stoodOn == null || handle.carries.any(stoodOn.contains)) &&
+          handle.carries.every((id) => layout.readsNow(id, _number)),
+    );
+  }
 
   EffectHandlePlace _placeOf(EffectHandle handle) {
     final way = _wayOf(handle);

@@ -2,8 +2,10 @@ import 'dart:convert';
 
 import '../core/frozen_collections.dart';
 import 'effect_handle.dart';
+import 'effect_layout.dart';
 import 'effect_parameter_spec.dart';
 import 'fx_plugin_handles.dart';
+import 'fx_plugin_layout.dart';
 
 /// What an fx plugin says of itself — its description (the fx SDK's README,
 /// github.com/myoun99/anicel-fx-sdk),
@@ -26,6 +28,7 @@ final class FxPluginDescription {
     required this.can,
     required this.parameters,
     this.shows = const {},
+    this.groups = const [],
   });
 
   /// The spec version this app's host speaks: 2, a plugin a GPU kernel in
@@ -56,10 +59,17 @@ final class FxPluginDescription {
   /// keeps what only a later Anicel reads of it.
   final Map<String, Map<String, dynamic>> shows;
 
+  /// The names its values stand together under, as the description words
+  /// them ([shows]): each value says which it is of.
+  final List<Map<String, dynamic>> groups;
+
   /// The marks its values are touched by on the picture.
   late final List<EffectHandle> handles = frozenList(
     fxPluginHandlesOf(parameters, shows),
   );
+
+  /// How its values lie on their rows.
+  late final EffectLayout layout = fxPluginLayoutOf(parameters, shows, groups);
 
   /// The Anicel the description [json] says its plugin needs — the SDK's
   /// `anicel-fx pack` writes it, by what the plugin uses — or null where it
@@ -121,6 +131,7 @@ final class FxPluginDescription {
         can: frozenList(canDo),
         parameters: frozenList(parameters),
         shows: frozenMap(shows),
+        groups: frozenList(_groupsOf(json['groups'])),
       );
     }
     return null;
@@ -137,6 +148,7 @@ final class FxPluginDescription {
     'vendor': vendor,
     'version': version,
     'can': can,
+    if (groups.isNotEmpty) 'groups': groups,
     'params': [
       for (final spec in parameters) {..._jsonOf(spec), ...?shows[spec.id]},
     ],
@@ -163,7 +175,14 @@ final class FxPluginDescription {
 
   /// The words beside a value that say how it is shown, and nothing of what
   /// it is: a description without them is as whole.
-  static const List<String> _shownBy = ['handle', 'when'];
+  static const List<String> _shownBy = ['handle', 'group', 'look', 'when'];
+
+  /// The groups [json] names, each by an id a lane's address can hold.
+  static Iterable<Map<String, dynamic>> _groupsOf(Object? json) => [
+    if (json is List<dynamic>)
+      for (final group in json.whereType<Map<String, dynamic>>())
+        if (group['id'] case final String id when _isName(id)) group,
+  ];
 
   static EffectParameterSpec? _parameterOf(Object? json) {
     if (json case final Map<Object?, Object?> fields && {

@@ -161,6 +161,11 @@ enum AppStrings {
   String effectParameterName(String id, String fallback) =>
       _values['effectParameter.$id'] ?? fallback;
 
+  /// What the values that stand together in an effect are called, by the
+  /// part's id — the contract [effectKindName] follows.
+  String effectPartName(String id, String fallback) =>
+      _values['effectPart.$id'] ?? fallback;
+
   /// A word of a menu parameter, by its id (I-132-Q6) — the contract
   /// [effectKindName] follows.
   String effectChoiceName(String id, String fallback) =>

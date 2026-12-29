@@ -19,6 +19,7 @@
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
+import '../../models/effect_layouts.dart' show lanesUnder;
 import '../../models/fx_basis.dart';
 import '../../models/layer_effect.dart';
 import '../../models/mask_outline.dart';
@@ -244,7 +245,8 @@ List<LayerEffect>? effectsWithLaneValueEdited(
 /// way the value THERE can be the default), while a lane-range selection
 /// means "reset the selected keys" and invents none.
 ///
-/// Null when [laneId] is not an effect GROUP header, or nothing changed.
+/// Null when [laneId] is no header — an effect's, or one of a part of it,
+/// which resets the values that stand in the part — or nothing changed.
 List<LayerEffect>? effectsWithGroupReset(
   List<LayerEffect> effects, {
   required String laneId,
@@ -252,20 +254,25 @@ List<LayerEffect>? effectsWithGroupReset(
   bool keyedFramesOnly = false,
   CanvasSize? paper,
 }) {
-  final address = parseEffectLaneId(laneId);
-  if (address == null || address.parameterId != null) {
+  final header = effectHeaderOf(laneId);
+  if (header == null) {
     return null;
   }
   final frames = frameIndexes.where((frame) => frame >= 0).toSet();
   if (frames.isEmpty) {
     return null;
   }
-  return _editEffect(effects, address.effectId, (effect) {
+  return _editEffect(effects, header.effectId, (effect) {
     var next = effect;
     var changed = false;
+    // Shown or not, where the whole effect is what is reset.
+    final heads = header.part == null
+        ? null
+        : lanesUnder(effect, header.part).toSet();
+    bool isHeaded(String lane) => heads?.contains(lane) ?? true;
     for (final spec in effect.specs) {
       // A point goes back as where the effect stands does, below.
-      if (effect.points.containsKey(spec.id)) {
+      if (!isHeaded(spec.id) || effect.points.containsKey(spec.id)) {
         continue;
       }
       // A mask's corners are what was drawn, and have no rest to go back
@@ -348,11 +355,16 @@ List<LayerEffect>? effectsWithGroupReset(
       );
     }
 
-    if (reset(effect.stand, paperMiddle) case final stand?) {
-      next = next.copyWith(stand: stand);
-      changed = true;
+    if (heads == null) {
+      if (reset(effect.stand, paperMiddle) case final stand?) {
+        next = next.copyWith(stand: stand);
+        changed = true;
+      }
     }
     for (final MapEntry(key: lane, value: keys) in effect.points.entries) {
+      if (!isHeaded(lane)) {
+        continue;
+      }
       if (reset(keys, effect.restsAt(lane)) case final point?) {
         next = next.withTransformKeysAt(lane, point);
         changed = true;
@@ -646,8 +658,7 @@ bool effectLaneKeyCanRove(
     false;
 
 /// The lane's keyed frames — the keyframe navigator's ◀/▶ jump targets. A
-/// header's are its members' — every lane of its effect ([LayerEffect
-/// .lanes]).
+/// header's are its members' ([lanesUnder]).
 Set<int> effectLaneKeyFrames(List<LayerEffect> effects, String laneId) {
   final address = parseEffectLaneId(laneId);
   if (address == null) {
@@ -657,12 +668,9 @@ Set<int> effectLaneKeyFrames(List<LayerEffect> effects, String laneId) {
     if (effect.id != address.effectId) {
       continue;
     }
-    final lanes = switch (address.parameterId) {
-      final lane? => [lane],
-      null => effect.lanes,
-    };
     return {
-      for (final lane in lanes) ...?effect.laneTrack(lane)?.keys.keys,
+      for (final lane in lanesUnder(effect, address.parameterId))
+        ...?effect.laneTrack(lane)?.keys.keys,
     };
   }
   return const {};

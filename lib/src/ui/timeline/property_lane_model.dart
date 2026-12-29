@@ -145,12 +145,29 @@ class PropertyLaneRow {
     this.keyLineStretches,
     this.curve,
     this.bar,
+    this.hasDial = true,
+    this.readAt,
+    this.standsInAGroup = false,
   });
 
   /// A number lane's value as a BAR ([LaneValueBar]) — null where its value
   /// has no range to lie in, or reads as boxes: a position, a scale, an
   /// angle (its dial), and every lane that is no number.
   final LaneValueBar? bar;
+
+  /// Whether an angle's boxes stand after a dial — not where its effect says
+  /// it is a number alone (`EffectLook.value`).
+  final bool hasDial;
+
+  /// Whether the value is read at all at a frame — a circle's second radius
+  /// only while the circle has two (`EffectLayout.reads`): where it is not
+  /// the row reads OFF, and is still there to be set. Null where it always
+  /// is.
+  final bool Function(int frame)? readAt;
+
+  /// Group headers only: whether the group stands in another — a part of an
+  /// effect's values (`EffectPart`), one step in from the effect's own.
+  final bool standsInAGroup;
 
   /// THE LINE a header graph draws this lane by (I-89 ③) — read off the
   /// same reading of its track as [valueLabel], widened to a time between

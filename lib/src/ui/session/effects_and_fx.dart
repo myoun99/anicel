@@ -14,7 +14,7 @@ import '../../services/commands/update_layer_se_sound_command.dart';
 import '../../services/commands/update_layer_transform_enabled_command.dart';
 import '../../services/commands/update_track_fx_command.dart';
 import '../timeline/effect_lane_editing.dart' show effectsWithAdded;
-import '../timeline/effect_lane_policy.dart' show effectGroupLaneId;
+import '../timeline/effect_lane_policy.dart' show effectHeaderLaneIds;
 import 'active_cut_edits.dart';
 import 'row_written_by_id.dart';
 import 'session_roles.dart';
@@ -217,13 +217,15 @@ class EffectsAndFx {
   int _effectSequence = 0;
 
   /// Shows [effects] on [row]: its lanes twirled down and each effect's
-  /// header open (F-396) — each a step of the caller's ONE, so it runs
+  /// header open, with the parts of its values under it (F-396) — each a step of the caller's ONE, so it runs
   /// inside it; one show reads what the one before it opened.
   void showEffects(LayerId row, Iterable<LayerEffect> effects) {
     for (final effect in effects) {
-      final shown = _laneGroupShown(row, effectGroupLaneId(effect.id));
-      if (shown != null) {
-        _project.historyManager.execute(shown);
+      for (final header in effectHeaderLaneIds(effect)) {
+        final shown = _laneGroupShown(row, header);
+        if (shown != null) {
+          _project.historyManager.execute(shown);
+        }
       }
     }
   }
