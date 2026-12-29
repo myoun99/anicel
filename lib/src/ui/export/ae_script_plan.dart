@@ -15,6 +15,7 @@ import '../../models/import/import_warning.dart'
         borderTypeAsBlack,
         borderTypeAsRepeatEdgePixels,
         clippingNotApplied,
+        gradientMapAsTritone,
         layerEffectsNotApplied,
         maskModeAsItOpens,
         trackMatteNotApplied,
@@ -153,6 +154,7 @@ List<ImportWarning> aeLeftOutOf(List<AeComp> comps) => {
           AeNearer.edgeAsBlack => borderTypeAsBlack(layer.name),
           AeNearer.maskHeldAsItOpens => maskModeAsItOpens(layer.name),
           AeNearer.ellipseAsCircle => vignetteAsCircle(layer.name),
+          AeNearer.stripAsThreeColours => gradientMapAsTritone(layer.name),
         },
   ],
 }.toList();

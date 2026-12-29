@@ -20,6 +20,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_metadata.dart';
 import 'package:anicel/src/models/cut_sync.dart';
 import 'package:anicel/src/models/drawing_guide.dart';
+import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/export_overrides.dart';
 import 'package:anicel/src/models/exposure_instruction.dart';
 import 'package:anicel/src/models/exposure_memo.dart';
@@ -303,11 +304,14 @@ Map<String, Object?> _rowFacts(Layer row, Cut cut) => {
             'plugin': [plugin.id, plugin.version],
           for (final MapEntry(:key, :value) in effect.layers.entries)
             if (value != null) key: value.value,
-          for (final MapEntry(:key, :value) in effect.paths.entries)
+          for (final MapEntry(:key, :value) in effect.handDrawn.entries)
             if (value.isNotEmpty)
               key: [
                 for (final path in value.keys.values)
-                  [for (final point in path.value.points) ..._point(point)],
+                  [
+                    for (final point in (path.value as MaskPath).points)
+                      ..._point(point),
+                  ],
               ],
         },
     ],
@@ -567,9 +571,9 @@ List<Layer> _rows() {
       effects: [
         _effect('window', EffectKind.mask)
             .copyWith(drawn: MaskShape.lasso)
-            .withPath(
+            .withDrawn(
               'maskPath',
-              PropertyTrack<MaskPath>.empty()
+              PropertyTrack<DrawnValue>.empty()
                   .withKey(0, _corners([(10, 10), (200, 20), (90, 180)]))
                   .withKey(6, _corners([(30, 10), (220, 60), (60, 200)])),
             )

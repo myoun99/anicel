@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/color_strip.dart';
+import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/layer_effect.dart';
@@ -236,6 +238,8 @@ void main() {
             kind,
       ],
       unorderedEquals([
+        // AE's Curves is one value no script can write.
+        EffectKind.curves,
         // Its layer's own there (`aeMaskOf`).
         EffectKind.mask,
         EffectKind.celNumber,
@@ -996,6 +1000,45 @@ void main() {
       expect(still(tones, number), [0.2, 0.4, 0.6, 1]);
     }
     expect(still(tones, '0004'), [40]);
+    for (final (stops, colours, nearer) in [
+      (null, const [255, 128, 0], const <AeNearer>{}),
+      (
+        const [
+          (at: 0.0, color: 0xFF000000),
+          (at: 0.5, color: 0xFFC8C8C8),
+          (at: 1.0, color: 0xFFFFFFFF),
+        ],
+        const [255, 200, 0],
+        const <AeNearer>{},
+      ),
+      (
+        const [(at: 0.0, color: 0xFF000000), (at: 0.75, color: 0xFFFFFFFF)],
+        const [255, 170, 0],
+        {AeNearer.stripAsThreeColours},
+      ),
+    ]) {
+      final plain = effectOf(EffectKind.gradientMap, const {
+        'mapGradientBlend': 35,
+      });
+      final mapped = aeOf(
+        stops == null
+            ? plain
+            : plain.withDrawn(
+                'mapGradient',
+                PropertyTrack(keys: {0: PropertyKey(ColorStrip(stops))}),
+              ),
+      );
+      expect(mapped.matchName, 'ADBE Tritone');
+      expect(
+        [
+          for (final number in ['0001', '0002', '0003'])
+            (still(mapped, number).first * 255).round(),
+        ],
+        colours,
+      );
+      expect(still(mapped, '0004'), [35]);
+      expect(mapped.nearer, nearer, reason: '$stops');
+    }
     final fill = aeOf(coloured(EffectKind.fill, 'fillOpacity', 40));
     expect(fill.matchName, 'ADBE Fill');
     expect(still(fill, '0002'), [0.2, 0.4, 0.6, 1]);
@@ -1624,11 +1667,11 @@ void main() {
         maskHeightId: EffectParameter(value: 10),
         ...parameters,
       },
-      paths: {
-        maskPathId: PropertyTrack<MaskPath>(
+      handDrawn: {
+        maskPathId: PropertyTrack<DrawnValue>(
           keys: {
             for (final MapEntry(key: frame, value: corners) in path.entries)
-              frame: PropertyKey<MaskPath>(corners),
+              frame: PropertyKey<DrawnValue>(corners),
           },
         ),
       },

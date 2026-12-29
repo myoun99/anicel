@@ -1814,6 +1814,7 @@ void main() {
           layer('B', {}),
           layer('C', {AeNearer.edgeAsBlack}),
           layer('V', {AeNearer.ellipseAsCircle}),
+          layer('S', {AeNearer.stripAsThreeColours}),
           masked,
         ]),
         comp([mirrored]),
@@ -1824,6 +1825,7 @@ void main() {
         borderTypeAsRepeatEdgePixels('A'),
         borderTypeAsBlack('C'),
         vignetteAsCircle('V'),
+        gradientMapAsTritone('S'),
         maskModeAsItOpens('M'),
       ],
     );

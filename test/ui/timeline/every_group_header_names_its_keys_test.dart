@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -62,9 +63,9 @@ void main() {
             ),
         },
         // fx-masks-and-mattes: and a mask's corners.
-        paths: {
+        handDrawn: {
           for (final spec in kind.specs)
-            spec.id: PropertyTrack<MaskPath>()
+            spec.id: PropertyTrack<DrawnValue>()
                 .withKey(3, MaskPath.none)
                 .withKeyName(3, 'A'),
         },

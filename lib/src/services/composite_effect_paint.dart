@@ -51,6 +51,7 @@ import '../core/wave_shape.dart';
 import '../core/wipe_shape.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
+import '../models/color_strip.dart';
 import '../models/fx_plugin_run.dart' show FxPluginReach;
 import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
@@ -402,6 +403,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.channelMixer => _mixerPart(effect),
     EffectKind.arithmetic => _arithmeticPart(effect),
     EffectKind.levels => _levelsPart(effect),
+    EffectKind.curves => _drawnCurvesPart(effect),
     EffectKind.colorBalance => _curvesPart(_balanceCurves(effect)),
     EffectKind.colorBalanceHls => _changePart(
       ColorChange.ofAll(
@@ -461,7 +463,18 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ),
       ofWhatShows: true,
     ),
-    EffectKind.tritone => _tritonePart(effect),
+    EffectKind.tritone => _tonedPart(
+      ColorStrip([
+        (at: 0, color: effect.color('toneShadows')),
+        (at: 0.5, color: effect.color('toneMidtones')),
+        (at: 1, color: effect.color('toneHighlights')),
+      ]),
+      kept: effect.parameter('toneBlend'),
+    ),
+    EffectKind.gradientMap => _tonedPart(
+      effect.strip('mapGradient'),
+      kept: effect.parameter('mapGradientBlend'),
+    ),
     EffectKind.fill => _colourPart(
       effect,
       fillMatrix(
@@ -767,16 +780,16 @@ _PaintPart _laidPart(ResolvedLayerEffect effect, PaintedByPixel painted) =>
 
 /// fx Levels' tables. A level is a byte's, 0…255.
 _PaintPart _levelsPart(ResolvedLayerEffect effect) {
-  ChannelLevels of(LevelsChannel channel) => ChannelLevels(
+  ChannelCurve of(LevelsChannel channel) => ChannelLevels(
     inputBlack: effect.parameter(channel.inputBlack) / 255,
     inputWhite: effect.parameter(channel.inputWhite) / 255,
     gamma: effect.parameter(channel.gamma),
     outputBlack: effect.parameter(channel.outputBlack) / 255,
     outputWhite: effect.parameter(channel.outputWhite) / 255,
-  );
+  ).of;
   return _PixelPart(
     PaintedTables(
-      ChannelTables.levels(
+      ChannelTables.wholeAndEach(
         all: of(LevelsChannel.rgb),
         red: of(LevelsChannel.red),
         green: of(LevelsChannel.green),
@@ -786,6 +799,19 @@ _PaintPart _levelsPart(ResolvedLayerEffect effect) {
     ),
   );
 }
+
+/// fx Curves' tables.
+_PaintPart _drawnCurvesPart(ResolvedLayerEffect effect) => _PixelPart(
+  PaintedTables(
+    ChannelTables.wholeAndEach(
+      all: effect.curve('rgbCurve').reads,
+      red: effect.curve('redCurve').reads,
+      green: effect.curve('greenCurve').reads,
+      blue: effect.curve('blueCurve').reads,
+      alpha: effect.curve('alphaCurve').reads,
+    ),
+  ),
+);
 
 /// fx Invert, by the words of its Channel, in order.
 _PaintPart _invertPart(ResolvedLayerEffect effect) {
@@ -1299,20 +1325,16 @@ _PaintPart _mattePart(PaintedMatte matte, List<PaintedEffect> round) {
         ], byPixel: matte.through);
 }
 
-/// fx Tritone: how bright each pixel is, and a colour for that — each
-/// channel by a curve of its own —, as much of the picture's own kept as its
-/// Blend With Original says.
-_PaintPart _tritonePart(ResolvedLayerEffect effect) {
+/// fx Tritone and Gradient Map: how bright each pixel is, and the colour
+/// [strip] has there — each channel by a curve of its own —, [kept] of a
+/// hundred of the picture's own.
+_PaintPart _tonedPart(ColorStrip strip, {required double kept}) {
   final grey = layerColorMatrix(main: 0xFF000000, sub: 0xFFFFFFFF);
   final tables = ChannelTables.of([
     for (final channel in const [argbRed, argbGreen, argbBlue])
-      ToneCurve(
-        shadow: channel(effect.color('toneShadows')) / 255,
-        middle: channel(effect.color('toneMidtones')) / 255,
-        highlight: channel(effect.color('toneHighlights')) / 255,
-      ).of,
+      strip.channel(channel),
   ]);
-  final laid = 1 - effect.parameter('toneBlend') / 100;
+  final laid = 1 - kept / 100;
   final made = _mixedIn([PaintedColour(grey), PaintedTables(tables)], laid);
   return _SpatialPart(made, byPixel: (pixel, on) {
     final light = luminanceOf(pixel.red, pixel.green, pixel.blue).round();

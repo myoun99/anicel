@@ -4,6 +4,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -258,16 +259,16 @@ void main() {
 
   test('of a lane its rows do not show as well: a mask\'s corners while it is '
       'drawn as its box', () {
-    PropertyKey<MaskPath> corners(double x) =>
+    PropertyKey<DrawnValue> corners(double x) =>
         PropertyKey(MaskPath([CanvasPoint(x: x, y: 0)]), name: 'A');
-    LayerEffect mask(Map<int, PropertyKey<MaskPath>> keys) {
+    LayerEffect mask(Map<int, PropertyKey<DrawnValue>> keys) {
       final plain = LayerEffect.defaults(
         id: const EffectId('mask'),
         kind: EffectKind.mask,
       );
-      final lane = plain.paths.keys.single;
+      final lane = plain.handDrawn.keys.single;
       expect(plain.lanes, isNot(contains(lane)));
-      return plain.withPath(lane, PropertyTrack(keys: keys));
+      return plain.withDrawn(lane, PropertyTrack(keys: keys));
     }
 
     final repository = holding([

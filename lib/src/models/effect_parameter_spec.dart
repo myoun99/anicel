@@ -1,4 +1,8 @@
+import 'color_strip.dart';
+import 'drawn_value.dart';
+import 'mask_outline.dart' show MaskPath;
 import 'property_track.dart' show KeyExit, KeyValueSpace;
+import 'tone_curve.dart';
 import 'transform_track.dart'
     show argbKeySpace, doubleKeySpace, menuKeySpace;
 
@@ -91,12 +95,22 @@ enum EffectParameterUnit {
   ratio,
 
   /// A mask's corners ([MaskPath]) — AE's Mask Path: its keys are
-  /// [LayerEffect.paths]', walked corner by corner, and the canvas's
+  /// [LayerEffect.handDrawn]'s, walked corner by corner, and the canvas's
   /// handles are what edits them. The lane says how many corners there are.
   ///
   /// 🗣️fx-masks-and-mattes-Q4 (유저 2026-12-19, 「그림대로 만든다」): 「폴리곤 ·
   /// 올가미의 「パス」 레인(꼭짓점 목록 키 보간) + 캔버스에서 꼭짓점 점 끌기」.
   path,
+
+  /// A curve from what is put in to what comes out ([ToneCurve]), its keys
+  /// [LayerEffect.handDrawn]'s: the lane's value cell shows it and opens
+  /// the graph it is drawn in, the pen's own.
+  curve,
+
+  /// A strip of colours ([ColorStrip]), its keys [LayerEffect.handDrawn]'s:
+  /// the lane's value cell shows it and opens the window its stops are laid
+  /// in.
+  strip,
 
   /// A command — no value and no keys: the lane's value cell is a button
   /// that does it.
@@ -147,15 +161,19 @@ class EffectParameterSpec {
              unit != EffectParameterUnit.point &&
              unit != EffectParameterUnit.layer &&
              unit != EffectParameterUnit.path &&
+             unit != EffectParameterUnit.curve &&
+             unit != EffectParameterUnit.strip &&
              unit != EffectParameterUnit.command,
          'A menu is EffectParameterSpec.choice, a colour '
          'EffectParameterSpec.color, a flag EffectParameterSpec.flag, a '
          'point EffectParameterSpec.point, a row EffectParameterSpec.layer, '
-         'a path EffectParameterSpec.path and a command '
+         'a path EffectParameterSpec.path, a curve EffectParameterSpec.curve, '
+         'a strip EffectParameterSpec.strip and a command '
          'EffectParameterSpec.command — none has a range of its own.',
        ),
        _maximum = maximum,
        restsAt = paperMiddle,
+       restsDrawn = null,
        choices = const [];
 
   /// So much more or less, a hundredth each: −100…100, neither at 0.
@@ -169,6 +187,7 @@ class EffectParameterSpec {
        holds = false,
        ownWords = false,
        restsAt = paperMiddle,
+       restsDrawn = null,
        choices = const [];
 
   /// A menu of [choices], the word [defaultValue] counts to — the first
@@ -183,6 +202,7 @@ class EffectParameterSpec {
        minimum = 0,
        _maximum = null,
        restsAt = paperMiddle,
+       restsDrawn = null,
        holds = true,
        unit = EffectParameterUnit.choice;
 
@@ -197,6 +217,7 @@ class EffectParameterSpec {
        minimum = 0,
        _maximum = 0xFFFFFFFF + 0.0,
        restsAt = paperMiddle,
+       restsDrawn = null,
        holds = false,
        unit = EffectParameterUnit.color,
        choices = const [];
@@ -214,6 +235,7 @@ class EffectParameterSpec {
        minimum = 0,
        _maximum = 1,
        restsAt = paperMiddle,
+       restsDrawn = null,
        holds = true,
        unit = EffectParameterUnit.flag,
        choices = const [];
@@ -228,6 +250,7 @@ class EffectParameterSpec {
   }) : defaultValue = 0,
        minimum = 0,
        _maximum = 0,
+       restsDrawn = null,
        holds = false,
        unit = EffectParameterUnit.point,
        choices = const [];
@@ -242,19 +265,39 @@ class EffectParameterSpec {
        minimum = 0,
        _maximum = 0,
        restsAt = paperMiddle,
+       restsDrawn = null,
        holds = false,
        unit = EffectParameterUnit.layer,
        choices = const [];
 
   /// A mask's corners ([EffectParameterUnit.path]): no number at all — its
-  /// keys are [LayerEffect.paths]'.
-  const EffectParameterSpec.path({required this.id, required this.label})
-    : defaultValue = 0,
+  /// keys are [LayerEffect.handDrawn]'s, and unkeyed there are none.
+  const EffectParameterSpec.path({required String id, required String label})
+    : this._drawn(id, label, EffectParameterUnit.path, MaskPath.none);
+
+  /// A curve ([EffectParameterUnit.curve]): straight until a key says
+  /// otherwise.
+  const EffectParameterSpec.curve({required String id, required String label})
+    : this._drawn(id, label, EffectParameterUnit.curve, ToneCurve.straight);
+
+  /// A strip of colours ([EffectParameterUnit.strip]): [defaultStrip] until
+  /// a key says otherwise.
+  const EffectParameterSpec.strip({
+    required String id,
+    required String label,
+    required ColorStrip defaultStrip,
+  }) : this._drawn(id, label, EffectParameterUnit.strip, defaultStrip);
+
+  const EffectParameterSpec._drawn(
+    this.id,
+    this.label,
+    this.unit,
+    this.restsDrawn,
+  ) : defaultValue = 0,
       minimum = 0,
       _maximum = 0,
       restsAt = paperMiddle,
       holds = false,
-      unit = EffectParameterUnit.path,
       choices = const [],
       ownWords = false;
 
@@ -264,6 +307,7 @@ class EffectParameterSpec {
       minimum = 0,
       _maximum = 0,
       restsAt = paperMiddle,
+      restsDrawn = null,
       holds = false,
       unit = EffectParameterUnit.command,
       choices = const [],
@@ -283,6 +327,19 @@ class EffectParameterSpec {
   /// would lie on each other there: a gradient's begin at After Effects' own.
   final PaperShare restsAt;
 
+  /// What is drawn while no key says otherwise — null for all that is not
+  /// drawn by hand ([DrawnValue]).
+  final DrawnValue? restsDrawn;
+
+  /// The drawn value [json] tells, of this parameter's kind
+  /// ([DrawnValue.toJson]).
+  DrawnValue drawnOf(Object? json) => switch (unit) {
+    EffectParameterUnit.path => MaskPath.fromJson(json),
+    EffectParameterUnit.curve => ToneCurve.fromJson(json),
+    EffectParameterUnit.strip => ColorStrip.fromJson(json),
+    _ => throw ArgumentError.value(unit, id, 'nothing is drawn for it'),
+  };
+
   /// Whether [label] is its maker's own word, which no table translates
   /// ([EffectChoice.ownWords]) — a plugin's parameter.
   final bool ownWords;
@@ -300,13 +357,15 @@ class EffectParameterSpec {
 
   /// Whether it holds a number, its keys a number's
   /// ([LayerEffect.parameters]) — every unit but the ones whose value is
-  /// kept as what it is: a colour, a point, a row, a path — and a command,
-  /// which has none.
+  /// kept as what it is: a colour, a point, a row, what is drawn by hand —
+  /// and a command, which has none.
   bool get isANumber => switch (unit) {
     EffectParameterUnit.color ||
     EffectParameterUnit.point ||
     EffectParameterUnit.layer ||
     EffectParameterUnit.path ||
+    EffectParameterUnit.curve ||
+    EffectParameterUnit.strip ||
     EffectParameterUnit.command => false,
     EffectParameterUnit.number ||
     EffectParameterUnit.degrees ||
@@ -325,8 +384,9 @@ class EffectParameterSpec {
     assert(
       isANumber,
       'A colour keys in argbKeySpace, over LayerEffect.colors, a point as a '
-      'Position does, over LayerEffect.points, a path in maskPathKeySpace, '
-      'over LayerEffect.paths, and a row and a command not at all.',
+      'Position does, over LayerEffect.points, what is drawn by hand in '
+      'drawnValueKeySpace, over LayerEffect.handDrawn, and a row and a '
+      'command not at all.',
     );
     return holds ? menuKeySpace : doubleKeySpace;
   }

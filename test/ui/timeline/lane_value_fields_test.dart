@@ -193,21 +193,30 @@ void main() {
           continue;
         }
         // fx-masks-and-mattes: nor a path, which prints how many corners it
-        // has, nor a command, which prints its name.
-        if (unit == EffectParameterUnit.path ||
-            unit == EffectParameterUnit.command) {
-          final mask = LayerEffect(
-            id: const EffectId('mask'),
-            kind: EffectKind.mask,
-            drawn: MaskShape.polygon,
+        // has, nor a command, which prints its name — nor a curve or a strip
+        // of colours, which are drawn in their cells.
+        final kind = switch (unit) {
+          EffectParameterUnit.path ||
+          EffectParameterUnit.command => EffectKind.mask,
+          EffectParameterUnit.curve => EffectKind.curves,
+          EffectParameterUnit.strip => EffectKind.gradientMap,
+          _ => null,
+        };
+        if (kind != null) {
+          final effect = LayerEffect(
+            id: const EffectId('drawn'),
+            kind: kind,
+            drawn: kind == EffectKind.mask ? MaskShape.polygon : null,
           );
-          final specs = mask.specs.where((spec) => spec.unit == unit);
+          final specs = effect.specs.where((spec) => spec.unit == unit);
           expect(specs, isNotEmpty, reason: '$unit');
           for (final spec in specs) {
             final lane = effectPropertyLanes(
-              [mask],
+              [effect],
               isExpanded: (_) => true,
-            ).firstWhere((lane) => lane.laneId == effectLaneId(mask.id, spec.id));
+            ).firstWhere(
+              (lane) => lane.laneId == effectLaneId(effect.id, spec.id),
+            );
             roundTrips(lane.valueLabel!(0));
           }
           continue;

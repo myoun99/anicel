@@ -13,14 +13,13 @@ import '../../models/fx_basis.dart';
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
-import '../../models/mask_outline.dart' show MaskPath;
 import '../../models/project.dart';
 import '../../models/property_track.dart' show PropertyTrack;
 import '../../models/property_track_cut.dart'
     show
         LaneValues,
         colourValues,
-        maskPathValues,
+        drawnValues,
         numberValues,
         placeValues,
         sameNumber,
@@ -1570,9 +1569,9 @@ LayerEffect _effectKept(LayerEffect fx, _Keeping keeping) {
       for (final MapEntry(key: id, value: keys) in fx.points.entries)
         id: _transformKept(keys, keeping, at: fx.restsAt(id)),
     },
-    paths: {
-      for (final MapEntry(key: id, value: keys) in fx.paths.entries)
-        id: keeping.lane(keys, maskPathValues, rest: MaskPath.none),
+    handDrawn: {
+      for (final MapEntry(key: id, value: keys) in fx.handDrawn.entries)
+        id: keeping.lane(keys, drawnValues, rest: fx.specOf(id)!.restsDrawn!),
     },
     drawn: fx.drawn,
     layers: every ? null : fx.layers,

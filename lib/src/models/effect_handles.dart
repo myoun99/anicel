@@ -514,6 +514,7 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
     EffectHandle.swatch('toneShadows'),
     EffectHandle.bar('toneBlend'),
   ],
+  EffectKind.gradientMap => const [EffectHandle.bar('mapGradientBlend')],
   EffectKind.photoFilter => const [
     EffectHandle.swatch('photoFilterColor'),
     EffectHandle.bar('photoFilterDensity'),
@@ -543,6 +544,7 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
   EffectKind.setMatte ||
   EffectKind.shiftChannels ||
   EffectKind.levels ||
+  EffectKind.curves ||
   EffectKind.selectiveColor ||
   EffectKind.vibrance ||
   EffectKind.layerColor ||

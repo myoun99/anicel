@@ -163,6 +163,8 @@ void main() {
       EffectKind.setMatte: 'マット設定',
       EffectKind.leaveColor: '色抜き',
       EffectKind.levels: 'レベル補正',
+      EffectKind.curves: 'トーンカーブ',
+      EffectKind.gradientMap: 'グラデーションマップ',
       EffectKind.tint: '色かぶり補正',
       EffectKind.bulge: 'バルジ',
       EffectKind.cornerPin: 'コーナーピン',

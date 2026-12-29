@@ -279,6 +279,16 @@ ImportWarning vignetteAsCircle(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A Gradient Map of more colours than After Effects' Tritone holds, written
+/// as its three, named by the layer that wears it: what an export left out,
+/// said when it ends (🗣️I-117-Q2).
+ImportWarning gradientMapAsTritone(String name) => ImportWarning(
+  'gradientMapAsTritone',
+  "{name}: After Effects' Tritone holds three colours — the Gradient Map "
+      "was written as its two ends' and its middle's.",
+  {'name': name},
+);
+
 /// A direction of the cut [name] whose term is none of the TDTS's, which
 /// writes a term by its number alone — S.I, a term of the user's own, a
 /// note. Not written there (🗣️a-timesheet-exports-as-tdts-Q2, 유저

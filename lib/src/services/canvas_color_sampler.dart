@@ -587,8 +587,8 @@ int? sampleCompositeColor({
 }
 
 /// The opaque ARGB of channels on the byte scale.
-int _opaque(double red, double green, double blue) =>
-    0xFF000000 |
-    (red.round().clamp(0, 255) << 16) |
-    (green.round().clamp(0, 255) << 8) |
-    blue.round().clamp(0, 255);
+int _opaque(double red, double green, double blue) => argbOf(
+  red: red.round().clamp(0, 255),
+  green: green.round().clamp(0, 255),
+  blue: blue.round().clamp(0, 255),
+);

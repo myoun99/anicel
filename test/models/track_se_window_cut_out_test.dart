@@ -3,6 +3,7 @@ import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/camera_instruction.dart'
     show InstructionEvent;
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -492,27 +493,31 @@ void main() {
         CanvasPoint(x: reach, y: -0.5),
         CanvasPoint(x: 0, y: 0.5),
       ]);
-      final path = PropertyTrack<MaskPath>.empty()
+      final path = PropertyTrack<DrawnValue>.empty()
           .withKey(4, corners(0))
           .withKey(50, corners(0.46));
       final mask = LayerEffect(
         id: const EffectId('fx-mask'),
         kind: EffectKind.mask,
         drawn: MaskShape.polygon,
-        paths: {maskPathId: path},
+        handDrawn: {maskPathId: path},
       );
+      double second(LayerEffect effect, double frame) => (drawnAt(
+        effect,
+        effect.specOf(maskPathId)!,
+        frame,
+      ) as MaskPath).points[1].x;
 
       for (final out in [
         window.cutOut(seRow(effects: [mask]), newFrameId: mint).effects,
         window.cutOutEffects([mask]),
       ]) {
         expect(out.single.drawn, MaskShape.polygon);
-        final cut = out.single.paths[maskPathId]!;
-        expectEveryKeyInside(cut);
+        expectEveryKeyInside(out.single.handDrawn[maskPathId]!);
         for (var frame = 0; frame < 28; frame += 1) {
           expect(
-            maskPathAt(cut, frame.toDouble()).points[1].x,
-            closeTo(maskPathAt(path, frame + 12.0).points[1].x, 1e-6),
+            second(out.single, frame.toDouble()),
+            closeTo(second(mask, frame + 12.0), 1e-6),
             reason: 'frame $frame',
           );
         }

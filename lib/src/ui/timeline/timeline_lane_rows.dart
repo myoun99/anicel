@@ -1,6 +1,8 @@
 import '../widgets/angle_dial.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/boolean_dot.dart';
+import '../widgets/color_strip_popup.dart' show ColorStripButton;
+import '../widgets/tone_curve_button.dart';
 import '../widgets/value_box_row.dart';
 import '../widgets/drag_value_label.dart';
 import '../widgets/field_slider.dart' show FieldSlider;
@@ -28,6 +30,9 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/app_input_settings.dart' show AppInput;
+import '../../models/color_strip.dart';
+import '../../models/drawn_value.dart';
+import '../../models/effect_parameter_spec.dart' show EffectParameterSpec;
 import '../../models/fx_basis.dart';
 import '../../models/key_mark.dart' show KeyMark;
 import '../../models/lane_key_walk.dart' show keysAbout;
@@ -36,7 +41,9 @@ import '../../models/layer_kind.dart';
 import '../../models/value_motion.dart' show ValueMotion;
 import '../../models/timeline_frame_range.dart' show TimelineLaneSelection;
 import '../../models/timeline_row_address.dart';
+import '../../models/tone_curve.dart';
 import '../theme/app_theme.dart' show AppColors, AppShapes;
+import 'drawn_value_text.dart';
 import 'layer_kind_icon.dart' show layerKindIcon;
 import 'layer_label_controls.dart'
     show
@@ -709,6 +716,9 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     if (lane.valueKind == PropertyLaneValueKind.command) {
       return _commandButton(valueLabel);
     }
+    if (lane.drawnBy case final spec?) {
+      return _drawnCell(spec, valueLabel);
+    }
     if (lane.valueKind == PropertyLaneValueKind.readout) {
       return _atValueEnd(
         Text(
@@ -724,6 +734,41 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       return _valueBar(bar, valueLabel);
     }
     return _valueBoxes(valueLabel);
+  }
+
+  /// What is drawn by hand ([PropertyLaneValueKind.drawn]) as it is — a
+  /// curve in its button, a strip of colours as long as the cell — and a
+  /// press on it opens the window it is drawn in. A hand there is one
+  /// operation, as a scrub is: shown as it goes, written once it lets go.
+  Widget _drawnCell(EffectParameterSpec spec, String valueLabel) {
+    final editable = widget.laneEdit?.onSetValue != null;
+    final keyValue = '$_keyPrefix-lane-drawn-${layer.id}-${lane.laneId}';
+    void show(DrawnValue drawn) => _show(drawnValueText(drawn));
+    return switch ((drawnValueOf(spec, valueLabel), spec.restsDrawn)) {
+      (final ToneCurve curve, _) => _atValueEnd(
+        ToneCurveButton(
+          keyValue: keyValue,
+          title: lane.label,
+          curve: curve,
+          enabled: editable,
+          onChanged: show,
+          onSettled: _endScrub,
+        ),
+      ),
+      (final ColorStrip strip, final ColorStrip rest) => Padding(
+        padding: const EdgeInsets.only(right: FieldSlider.handsReach),
+        child: ColorStripButton(
+          keyValue: keyValue,
+          title: lane.label,
+          strip: strip,
+          rest: rest,
+          enabled: editable,
+          onChanged: show,
+          onSettled: _endScrub,
+        ),
+      ),
+      _ => const SizedBox.shrink(),
+    };
   }
 
   /// A COMMAND's button ([PropertyLaneValueKind.command]) — a mask's 「作成」

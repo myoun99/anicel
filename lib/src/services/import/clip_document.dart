@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../core/argb_channels.dart';
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/layer_color.dart';
 import '../../native/app_file.dart';
@@ -905,7 +906,7 @@ final class _DocumentReader {
       return null;
     }
     int top(int channel) => (channel >> 24) & 0xFF;
-    return 0xFF000000 | (top(red) << 16) | (top(green) << 8) | top(blue);
+    return argbOf(red: top(red), green: top(green), blue: top(blue));
   }
 
   static ClipLayerKind _kindOf(Map<String, Object?> row, bool hasVectors) {

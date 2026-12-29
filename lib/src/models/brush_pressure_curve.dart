@@ -16,6 +16,7 @@ library;
 import 'dart:math' as math;
 
 import '../core/frozen_collections.dart';
+import '../core/neighbour_pairs.dart';
 
 /// Which brush setting a curve drives.
 ///
@@ -72,6 +73,61 @@ class BrushCurvePoint {
   String toString() => 'BrushCurvePoint($x, $y)';
 }
 
+/// A curve drawn by points in the unit square — the pen's, which they pull
+/// ([BrushPressureCurve]), and a tone's, which goes through them
+/// (`ToneCurve`): what the one graph edits, and one mini graph shows.
+abstract interface class PointCurve {
+  /// From left to right, the first at none and the last at all there is.
+  List<BrushCurvePoint> get points;
+
+  /// What each value, 0…1, comes out as.
+  double Function(double value) get reads;
+
+  /// Whether the points lie on it.
+  bool get goesThroughItsPoints;
+}
+
+/// [points] as a curve [of] such a name is drawn by them: two at least, from
+/// left to right, the first at none and the last at all there is, each in
+/// the unit square. Throws where they are not.
+List<BrushCurvePoint> checkedCurvePoints(
+  List<BrushCurvePoint> points, {
+  required String of,
+}) {
+  if (_whyNoCurve(points) case final why?) {
+    throw ArgumentError.value(points, 'points', '$of $why');
+  }
+  return frozenList(points);
+}
+
+String? _whyNoCurve(List<BrushCurvePoint> points) {
+  bool isShare(double number) => number >= 0 && number <= 1;
+  return switch (points) {
+    [] || [_] => 'needs at least 2 control points.',
+    [BrushCurvePoint(x: != 0), ...] || [..., BrushCurvePoint(x: != 1)] =>
+      'endpoints must sit at x=0 and x=1.',
+    _ when !points.every((at) => isShare(at.x) && isShare(at.y)) =>
+      'points must lie in the unit square.',
+    _ when neighbourPairs(points).any((two) => two.$2.x <= two.$1.x) =>
+      'points must have strictly increasing x.',
+    _ => null,
+  };
+}
+
+/// Whether a curve is drawn by [points] ([checkedCurvePoints]).
+bool isACurve(List<BrushCurvePoint> points) =>
+    _whyNoCurve(points) == null;
+
+/// The points a curve's JSON tells as x, y, x, y ([BrushPressureCurve
+/// .toJson]).
+List<BrushCurvePoint> curvePointsOf(List<dynamic> pairs) => [
+  for (var i = 0; i + 1 < pairs.length; i += 2)
+    BrushCurvePoint(
+      (pairs[i] as num).toDouble(),
+      (pairs[i + 1] as num).toDouble(),
+    ),
+];
+
 /// An editable input→multiplier response: a shape drawn by control points,
 /// laid between [minimum] and [maximum].
 ///
@@ -88,61 +144,21 @@ class BrushCurvePoint {
 /// which bent one point into an S. 📏Against Clip Studio's own drawing of
 /// four of the user's graphs this is 0.010–0.017 off on average, 1–2 px of
 /// its graph; the Hermite was 0.045–0.10.
-class BrushPressureCurve {
+class BrushPressureCurve implements PointCurve {
   BrushPressureCurve(
     List<BrushCurvePoint> points, {
     this.minimum = 0.0,
     this.maximum = 1.0,
-  }) : points = frozenList(points) {
-    if (!maximum.isFinite || maximum < 1.0) {
-      throw ArgumentError.value(
-        maximum,
-        'maximum',
-        'BrushPressureCurve.maximum must be finite and at least 1.0.',
-      );
-    }
-    if (!minimum.isFinite || minimum < 0.0 || minimum > 1.0) {
-      throw ArgumentError.value(
-        minimum,
-        'minimum',
-        'BrushPressureCurve.minimum must lie in [0, 1].',
-      );
-    }
-    if (points.length < 2) {
-      throw ArgumentError.value(
-        points,
-        'points',
-        'BrushPressureCurve needs at least 2 control points.',
-      );
-    }
-    if (points.first.x != 0.0 || points.last.x != 1.0) {
-      throw ArgumentError.value(
-        points,
-        'points',
-        'BrushPressureCurve endpoints must sit at x=0 and x=1.',
-      );
-    }
-    for (var i = 0; i < points.length; i += 1) {
-      final point = points[i];
-      if (!point.x.isFinite ||
-          !point.y.isFinite ||
-          point.x < 0.0 ||
-          point.x > 1.0 ||
-          point.y < 0.0 ||
-          point.y > 1.0) {
-        throw ArgumentError.value(
-          points,
-          'points',
-          'BrushPressureCurve points must lie in the unit square.',
-        );
-      }
-      if (i > 0 && point.x <= points[i - 1].x) {
-        throw ArgumentError.value(
-          points,
-          'points',
-          'BrushPressureCurve points must have strictly increasing x.',
-        );
-      }
+  }) : points = checkedCurvePoints(points, of: 'BrushPressureCurve') {
+    final wrong = switch ((minimum, maximum)) {
+      (_, final most) when !most.isFinite || most < 1 =>
+        'maximum must be finite and at least 1.0.',
+      (final least, _) when !(least >= 0 && least <= 1) =>
+        'minimum must lie in [0, 1].',
+      _ => null,
+    };
+    if (wrong != null) {
+      throw ArgumentError('BrushPressureCurve.$wrong');
     }
   }
 
@@ -171,7 +187,14 @@ class BrushPressureCurve {
       maximum = 1.0;
 
   /// Ascending-x control points; first at x=0, last at x=1.
+  @override
   final List<BrushCurvePoint> points;
+
+  @override
+  double Function(double value) get reads => evaluate;
+
+  @override
+  bool get goesThroughItsPoints => false;
 
   /// What no input at all gives, as a multiplier — Clip Studio's 最小値
   /// (0–100%, so 0.0–1.0 here). The response runs from here to [maximum] as
@@ -281,25 +304,17 @@ class BrushPressureCurve {
   factory BrushPressureCurve.fromJson(Object? json) {
     if (json is Map) {
       return BrushPressureCurve(
-        _pointsOf(json['points'] as List<dynamic>),
+        curvePointsOf(json['points'] as List<dynamic>),
         minimum: (json['minimum'] as num?)?.toDouble() ?? 0.0,
         maximum: (json['maximum'] as num?)?.toDouble() ?? 1.0,
       );
     }
     final list = json! as List<dynamic>;
     return BrushPressureCurve(
-      _pointsOf(list),
+      curvePointsOf(list),
       maximum: list.length.isOdd ? (list.last as num).toDouble() : 1.0,
     );
   }
-
-  static List<BrushCurvePoint> _pointsOf(List<dynamic> pairs) => [
-    for (var i = 0; i + 1 < pairs.length; i += 2)
-      BrushCurvePoint(
-        (pairs[i] as num).toDouble(),
-        (pairs[i + 1] as num).toDouble(),
-      ),
-  ];
 
   /// This curve with its floor and ceiling replaced — what the popup's
   /// 最小値 and 最大値 sliders write.

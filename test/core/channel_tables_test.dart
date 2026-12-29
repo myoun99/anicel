@@ -13,12 +13,12 @@ void main() {
     ChannelLevels green = plain,
     ChannelLevels blue = plain,
     ChannelLevels alpha = plain,
-  }) => ChannelTables.levels(
-    all: all,
-    red: red,
-    green: green,
-    blue: blue,
-    alpha: alpha,
+  }) => ChannelTables.wholeAndEach(
+    all: all.of,
+    red: red.of,
+    green: green.of,
+    blue: blue.of,
+    alpha: alpha.of,
   );
 
   test('what is in between the two input levels is spread over all, and '

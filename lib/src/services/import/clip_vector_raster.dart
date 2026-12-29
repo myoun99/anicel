@@ -14,6 +14,7 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuTile,
         GpuTileAsk;
 
+import '../../core/argb_channels.dart';
 import '../../core/on_a_worker.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
@@ -117,11 +118,11 @@ ClipVectorStroke _strokeAt(ByteData data, _Record record) {
       _pointAt(data, at + head + p * pointSize, pointSize, radius),
   ];
   return (
-    color:
-        0xFF000000 |
-        data.getUint8(at + 40) << 16 |
-        data.getUint8(at + 44) << 8 |
-        data.getUint8(at + 48),
+    color: argbOf(
+      red: data.getUint8(at + 40),
+      green: data.getUint8(at + 44),
+      blue: data.getUint8(at + 48),
+    ),
     opacity: data.getFloat64(at + 64).clamp(0.0, 1.0).toDouble(),
     points: _laidOut(stored),
   );

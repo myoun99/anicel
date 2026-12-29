@@ -45,7 +45,8 @@ int? parseColorHex(String text) {
 
 /// The channels back into an opaque colour, each clamped to a byte.
 int colorFromChannels({required int r, required int g, required int b}) =>
-    0xFF000000 |
-    (r.clamp(0, 255) << 16) |
-    (g.clamp(0, 255) << 8) |
-    b.clamp(0, 255);
+    argbOf(
+      red: r.clamp(0, 255),
+      green: g.clamp(0, 255),
+      blue: b.clamp(0, 255),
+    );

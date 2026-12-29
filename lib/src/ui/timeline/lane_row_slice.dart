@@ -86,11 +86,11 @@ Object laneRowSlice(Layer layer, String rowLaneId) {
         return effect;
       }
       // Where the effect stands its picture and its points are a
-      // transform's lanes of their own, and its colours and its paths lanes
-      // of their own too.
+      // transform's lanes of their own, and its colours and what is drawn by
+      // hand lanes of their own too.
       return effect.transformLaneAt(parameterId) == null &&
               effect.colors[parameterId] == null &&
-              effect.paths[parameterId] == null
+              effect.handDrawn[parameterId] == null
           ? effect.parameters[parameterId] ?? effect
           : effect.laneTrack(parameterId)!;
     }

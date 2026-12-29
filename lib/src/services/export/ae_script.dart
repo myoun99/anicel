@@ -324,6 +324,9 @@ enum AeNearer {
   /// A Vignette's ellipse of two lengths, as the circle between them: After
   /// Effects' Circle has one.
   ellipseAsCircle,
+
+  /// A Gradient Map's colours, as the three After Effects' Tritone holds.
+  stripAsThreeColours,
 }
 
 /// One property's value over a comp: the one value it holds, or its value

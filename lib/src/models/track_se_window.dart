@@ -11,8 +11,8 @@ import 'property_track_cut.dart'
     show
         LaneValues,
         colourValues,
+        drawnValues,
         flagValues,
-        maskPathValues,
         numberValues,
         placeValues,
         sameNumber,
@@ -395,9 +395,10 @@ class TrackSeWindow {
                 in effect.points.entries)
               id: _transformTaken(track, lane),
           },
-          paths: {
-            for (final MapEntry(key: id, value: keys) in effect.paths.entries)
-              id: _taken(keys, maskPathValues, lane),
+          handDrawn: {
+            for (final MapEntry(key: id, value: keys)
+                in effect.handDrawn.entries)
+              id: _taken(keys, drawnValues, lane),
           },
           stand: _transformTaken(effect.stand, lane),
         ),

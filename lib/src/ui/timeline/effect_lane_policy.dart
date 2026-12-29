@@ -2,6 +2,7 @@ import 'dart:ui' show Offset, VoidCallback;
 
 import 'package:flutter/foundation.dart' show Listenable;
 
+import '../../models/drawn_value.dart';
 import '../../models/effect_handles.dart' show handlesOfEffect;
 import '../../models/effect_layout.dart';
 import '../../models/effect_layouts.dart' show lanesUnder, layoutOf;
@@ -22,6 +23,7 @@ import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart';
 import '../text/readout_text.dart';
 import '../theme/lane_curve_palette.dart';
+import 'drawn_value_text.dart';
 import 'property_lane_model.dart';
 import 'scale_lane_form.dart';
 import 'se_name_tag_lane_editing.dart' show parseBoolInput;
@@ -473,8 +475,8 @@ class _RowsUnderAnEffect {
     if (spec.unit == EffectParameterUnit.command) {
       return _commandLane(effect, spec);
     }
-    if (effect.paths[spec.id] case final path?) {
-      return _pathLane(effect, spec, path, shown);
+    if (effect.handDrawn[spec.id] case final keys?) {
+      return _drawnLane(effect, spec, keys, shown);
     }
     return _valueLane(spec, index);
   }
@@ -578,24 +580,33 @@ PropertyLaneRow _commandLane(LayerEffect effect, EffectParameterSpec spec) {
   );
 }
 
-/// The lane of path [spec] of [effect] ([EffectParameterUnit.path]): its
-/// keys, and how many corners stand at the frame it is read at ([shown]'s
-/// of one read by a basis) — the canvas is where they are moved.
-PropertyLaneRow _pathLane(
+/// The lane of [spec] of [effect], drawn by hand ([DrawnValue]): its [keys],
+/// and what is drawn at the frame it is read at ([shown]'s of one read by a
+/// basis) — a curve and a strip of colours as their cell shows them, a
+/// mask's corners by how many there are: the canvas is where those move.
+PropertyLaneRow _drawnLane(
   LayerEffect effect,
   EffectParameterSpec spec,
-  PropertyTrack<MaskPath> path,
+  PropertyTrack<DrawnValue> keys,
   int Function(int frame)? shown,
 ) => PropertyLaneRow(
   laneId: effectLaneId(effect.id, spec.id),
   label: spec.labelFor(AppText.language),
-  keyMarks: keyMarksOf(path),
-  keyLineStretches: keyLineStretchesOf(path),
-  keyNames: path.namedKeysByFrame,
-  valueKind: PropertyLaneValueKind.readout,
-  valueLabel: (frame) => AppText.strings.maskPathCorners(
-    maskPathAt(path, (shown?.call(frame) ?? frame).toDouble()).points.length,
-  ),
+  keyMarks: keyMarksOf(keys),
+  keyLineStretches: keyLineStretchesOf(keys),
+  keyNames: keys.namedKeysByFrame,
+  valueKind: spec.unit == EffectParameterUnit.path
+      ? PropertyLaneValueKind.readout
+      : PropertyLaneValueKind.drawn,
+  drawnBy: spec.unit == EffectParameterUnit.path ? null : spec,
+  valueLabel: (frame) => switch (drawnAt(
+    effect,
+    spec,
+    (shown?.call(frame) ?? frame).toDouble(),
+  )) {
+    MaskPath(:final points) => AppText.strings.maskPathCorners(points.length),
+    final drawn => drawnValueText(drawn),
+  },
 );
 
 /// The row of [rows] that [row] names — null for none, and for a row that
@@ -712,11 +723,13 @@ String formatEffectLaneValue(EffectParameterSpec spec, double value) {
     EffectParameterUnit.flag => flagLaneWord(effectFlagIsOn(value)),
     // A point prints as the transform's Position does, on its own row
     // ([transformPositionLane]) — it is no number to print here; a row by
-    // its name ([_rowLane]), a path by its corners ([_pathLane]) and a
-    // command by its own ([_commandLane]).
+    // its name ([_rowLane]), what is drawn by hand as it is ([_drawnLane])
+    // and a command by its own ([_commandLane]).
     EffectParameterUnit.point ||
     EffectParameterUnit.layer ||
     EffectParameterUnit.path ||
+    EffectParameterUnit.curve ||
+    EffectParameterUnit.strip ||
     EffectParameterUnit.command => '',
   };
 }

@@ -2,6 +2,7 @@ import 'dart:ui' show Color, Offset, VoidCallback;
 
 import 'package:flutter/foundation.dart' show Listenable;
 
+import '../../models/effect_parameter_spec.dart' show EffectParameterSpec;
 import '../../models/folder_band_rows.dart';
 import '../../models/frame_id.dart';
 import '../../models/fx_basis.dart';
@@ -60,6 +61,11 @@ enum PropertyLaneValueKind {
   /// rest — 🗣️I-132-Q6 (유저 2026-10-27): 「값이 메뉴」. A flag's ring for a
   /// list: nothing between two words to scrub or type through.
   choice,
+
+  /// What is drawn by hand ([PropertyLaneRow.drawnBy]), a curve or a strip
+  /// of colours: the value cell shows it as it is and opens the window it is
+  /// drawn in.
+  drawn,
 
   /// What a mask's corners are — how many: the value cell says it, and the
   /// canvas is where they are edited.
@@ -145,6 +151,7 @@ class PropertyLaneRow {
     this.choices = const [],
     this.choiceValues = const [],
     this.choiceHeld,
+    this.drawnBy,
     this.scrubValue,
     this.linkable = false,
     this.apart,
@@ -261,6 +268,10 @@ class PropertyLaneRow {
   /// parameter holds its row. Null where [choiceValues] is empty: the word
   /// [valueLabel] reads is the one held.
   final String? choiceHeld;
+
+  /// The parameter a [PropertyLaneValueKind.drawn] lane draws, which reads
+  /// what its cell says (`drawnValueOf`). Null on every other lane.
+  final EffectParameterSpec? drawnBy;
 
   /// R5 #7: a group header may show a live PREVIEW of what it draws, in the
   /// region right of the fx column. Two fixed runs — the name and the

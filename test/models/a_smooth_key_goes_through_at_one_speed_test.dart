@@ -1,4 +1,5 @@
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/key_value_spaces.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -187,12 +188,12 @@ void main() {
 
   test('a mask\'s outline goes through a key as a straight one does', () {
     goesAs(
-      smooth({
+      smooth<DrawnValue>({
         for (final (frame, x) in const [(0, 0.0), (12, 100.0), (36, 40.0)])
           frame: MaskPath([CanvasPoint(x: x, y: 0)]),
       }),
-      maskPathKeySpace,
-      (path) => path.points.single.x,
+      drawnValueKeySpace,
+      (path) => (path as MaskPath).points.single.x,
       const [
         0, 8.3333, 16.6667, 25, 33.3333, 41.6667, 50, 58.3333, 66.6667, 75,
         83.3333, 91.6667, 100, 97.5, 95, 92.5, 90, 87.5, 85, 82.5, 80, 77.5,

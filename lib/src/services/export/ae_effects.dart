@@ -9,6 +9,7 @@ import '../../core/let_go.dart' show Pinning;
 import '../../core/photo_filter.dart' show PhotoGlass;
 import '../../core/selective_color.dart' show ColourGroup;
 import '../../models/canvas_size.dart';
+import '../../models/color_strip.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
 import '../../models/levels_channel.dart';
@@ -127,7 +128,12 @@ AeEffect? aeEffectOf(
   if (_byAeNumbers[effect.kind] case (final name, final numbers)) {
     return kin.inOrder(name, numbers: numbers);
   }
-  return switch (effect.kind) {
+  return _aeKinOf(kin, rate);
+}
+
+/// [kin]'s effect, of a kind whose values are not After Effects' one by one.
+AeEffect? _aeKinOf(_AeKin kin, ProjectFrameRate rate) =>
+    switch (kin.effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
     EffectKind.levels => kin.levels(),
@@ -148,6 +154,7 @@ AeEffect? aeEffectOf(
     EffectKind.grid => kin.grid(),
     EffectKind.circle => kin.circle(),
     EffectKind.vignette => kin.vignette(),
+    EffectKind.gradientMap => kin.gradientMap(),
     EffectKind.fourColorGradient => kin.fourColorGradient(),
     EffectKind.solidComposite => kin.solidComposite(),
     EffectKind.fractalNoise => kin.fractalNoise(),
@@ -177,7 +184,6 @@ AeEffect? aeEffectOf(
     // ([aeMaskOf]).
     _ => null,
   };
-}
 
 /// [mask], a mask drawn, as the After Effects mask it is, over a comp
 /// [frames] long on [paper] — After Effects' own kind of thing, by its own
@@ -411,9 +417,113 @@ class _AeLanes {
   AeChannel _byte(String id) => _number((at) => at.parameter(id) / 255);
 }
 
+/// An effect as one of After Effects' is written: its lanes the values of
+/// that by their numbers, and what is said of them.
+class _AeWritten extends _AeLanes {
+  _AeWritten(
+    super.effect, {
+    required super.frames,
+    required super.paper,
+    required super.blocks,
+  });
+
+  /// [matchName]'s effect whose properties are the app's own, value for
+  /// value and in its order, from its first on or as [numbers] has them —
+  /// but the row it reads ([AeEffect.reads]).
+  AeEffect inOrder(String matchName, {List<int>? numbers}) =>
+      _ae(matchName, {
+        for (final (at, spec) in effect.kind.parameters.indexed)
+          if (spec.unit != EffectParameterUnit.layer)
+            '${numbers?[at] ?? at + 1}'.padLeft(4, '0'): switch (spec.unit) {
+              EffectParameterUnit.choice => _menu(spec.id),
+              EffectParameterUnit.color => _color(spec.id),
+              EffectParameterUnit.flag => _flag(spec.id),
+              EffectParameterUnit.point => _point(spec.id),
+              _ => _same(spec.id),
+            },
+      });
+
+  /// [matchName]'s effect of [values], at its effect opacity where its kind
+  /// takes one ([EffectKind.takesEffectOpacity]) — AE's Compositing Options
+  /// ▸ Effect Opacity, the app's own (I-226 ②) — and [nearer], what of the
+  /// app's it took as the nearest it has.
+  AeEffect _ae(
+    String matchName,
+    Map<String, AeChannel> values, {
+    Set<AeNearer> nearer = const {},
+  }) => AeEffect(
+    matchName: matchName,
+    enabled: effect.enabled,
+    reads: effect.layers.values.nonNulls.firstOrNull,
+    isToldByIt: effect.kind.isToldByARow,
+    opacity: effect.kind.takesEffectOpacity
+        ? _same(effectOpacitySpec.id)
+        : null,
+    values: {
+      for (final MapEntry(key: number, value: value) in values.entries)
+        '$matchName-$number': value,
+    },
+    nearer: nearer,
+  );
+
+  /// The [lanes] of each of [groups], a lane named by both: numbered on from
+  /// [first], and each group's [apart] from the one before's.
+  Map<String, AeChannel> _sameOfEach(
+    List<String> groups,
+    List<String> lanes, {
+    required int first,
+    required int apart,
+  }) => {
+    for (final (group, name) in groups.indexed)
+      for (final (at, lane) in lanes.indexed)
+        '${first + apart * group + at}'.padLeft(4, '0'): _same('$name$lane'),
+  };
+
+  /// The speed or the phase of what runs on by itself ([EffectKind.running]):
+  /// as its lane has it where it runs at one speed throughout, which any
+  /// clock runs alike — and where it does not, its speed keyed or its row
+  /// read by its blocks and still through each, at no speed, its phase where
+  /// each frame has it ([ResolvedLayerEffect.onTheClock]).
+  AeChannel _run(String id, ProjectFrameRate rate) => _number(
+    (at) => (_runsEvenly ? at : at.onTheClock(rate)).parameter(id),
+  );
+
+  late final bool _runsEvenly = samples.indexed.every((each) {
+    final (frame, at) = each;
+    return (at.ran ?? 0) == at.parameter(effect.kind.running!.speed) * frame;
+  });
+
+  /// AE's Repeat Edge Pixels, of the app's menu of four ([blurEdgeSpec]):
+  /// off for Black and on for the rest — Reflect and Wrap Around, which
+  /// AE has none of, as the nearest it has (🗣️I-226-Q4 A), said when the
+  /// export ends ([_edgeNearer]).
+  AeChannel _repeatEdgePixels() =>
+      _number((at) => BlurEdge.of(at).keepsToThePaper ? 1 : 0);
+
+  /// Reflect and Wrap Around taken as Repeat Edge Pixels on, where a frame
+  /// of the comp reads either ([_repeatEdgePixels]).
+  Set<AeNearer> _edgeNearer() => {
+    if (samples.any(
+      (at) => switch (BlurEdge.of(at)) {
+        BlurEdge.reflect || BlurEdge.wrapAround => true,
+        BlurEdge.black || BlurEdge.replicate => false,
+      },
+    ))
+      AeNearer.edgeAsRepeated,
+  };
+
+  /// Any Border Type but Black taken as Black, where a frame of the comp
+  /// reads one: AE's Directional and Radial Blur read nothing past the
+  /// layer.
+  Set<AeNearer> _edgeAsBlack() => {
+    if (samples.any((at) => BlurEdge.of(at).keepsToThePaper))
+      AeNearer.edgeAsBlack,
+  };
+}
+
 /// One effect's kin in After Effects ([aeEffectOf]), a property of the kin
 /// per lane.
-class _AeKin extends _AeLanes {
+class _AeKin extends _AeWritten {
   _AeKin(
     super.effect, {
     required super.frames,
@@ -573,6 +683,28 @@ class _AeKin extends _AeLanes {
       nearer: {
         if (samples.any((at) => shape(at).half.$1 != shape(at).half.$2))
           AeNearer.ellipseAsCircle,
+      },
+    );
+  }
+
+  /// A strip's colours at its two ends and its middle: After Effects'
+  /// Tritone, which holds those three. A strip it draws otherwise than those
+  /// do is said to be nearer.
+  AeEffect gradientMap() {
+    const places = [1.0, 0.5, 0.0];
+    ColorStrip strip(ResolvedLayerEffect at) => at.strip('mapGradient');
+    return _ae(
+      'ADBE Tritone',
+      {
+        for (final (at, place) in places.indexed)
+          '000${at + 1}': _channel(
+            (sample) => _aeColor(strip(sample).colorAt(place)),
+          ),
+        '0004': _same('mapGradientBlend'),
+      },
+      nearer: {
+        if (!samples.every((at) => strip(at).isToldAt(places)))
+          AeNearer.stripAsThreeColours,
       },
     );
   }
@@ -916,97 +1048,4 @@ class _AeKin extends _AeLanes {
       '0007': _menu('keyOperation'),
     },
   );
-
-  /// [matchName]'s effect whose properties are the app's own, value for
-  /// value and in its order, from its first on or as [numbers] has them —
-  /// but the row it reads ([AeEffect.reads]).
-  AeEffect inOrder(String matchName, {List<int>? numbers}) =>
-      _ae(matchName, {
-        for (final (at, spec) in effect.kind.parameters.indexed)
-          if (spec.unit != EffectParameterUnit.layer)
-            '${numbers?[at] ?? at + 1}'.padLeft(4, '0'): switch (spec.unit) {
-              EffectParameterUnit.choice => _menu(spec.id),
-              EffectParameterUnit.color => _color(spec.id),
-              EffectParameterUnit.flag => _flag(spec.id),
-              EffectParameterUnit.point => _point(spec.id),
-              _ => _same(spec.id),
-            },
-      });
-
-  /// [matchName]'s effect of [values], at its effect opacity where its kind
-  /// takes one ([EffectKind.takesEffectOpacity]) — AE's Compositing Options
-  /// ▸ Effect Opacity, the app's own (I-226 ②) — and [nearer], what of the
-  /// app's it took as the nearest it has.
-  AeEffect _ae(
-    String matchName,
-    Map<String, AeChannel> values, {
-    Set<AeNearer> nearer = const {},
-  }) => AeEffect(
-    matchName: matchName,
-    enabled: effect.enabled,
-    reads: effect.layers.values.nonNulls.firstOrNull,
-    isToldByIt: effect.kind.isToldByARow,
-    opacity: effect.kind.takesEffectOpacity
-        ? _same(effectOpacitySpec.id)
-        : null,
-    values: {
-      for (final MapEntry(key: number, value: value) in values.entries)
-        '$matchName-$number': value,
-    },
-    nearer: nearer,
-  );
-
-  /// The [lanes] of each of [groups], a lane named by both: numbered on from
-  /// [first], and each group's [apart] from the one before's.
-  Map<String, AeChannel> _sameOfEach(
-    List<String> groups,
-    List<String> lanes, {
-    required int first,
-    required int apart,
-  }) => {
-    for (final (group, name) in groups.indexed)
-      for (final (at, lane) in lanes.indexed)
-        '${first + apart * group + at}'.padLeft(4, '0'): _same('$name$lane'),
-  };
-
-  /// The speed or the phase of what runs on by itself ([EffectKind.running]):
-  /// as its lane has it where it runs at one speed throughout, which any
-  /// clock runs alike — and where it does not, its speed keyed or its row
-  /// read by its blocks and still through each, at no speed, its phase where
-  /// each frame has it ([ResolvedLayerEffect.onTheClock]).
-  AeChannel _run(String id, ProjectFrameRate rate) => _number(
-    (at) => (_runsEvenly ? at : at.onTheClock(rate)).parameter(id),
-  );
-
-  late final bool _runsEvenly = samples.indexed.every((each) {
-    final (frame, at) = each;
-    return (at.ran ?? 0) == at.parameter(effect.kind.running!.speed) * frame;
-  });
-
-  /// AE's Repeat Edge Pixels, of the app's menu of four ([blurEdgeSpec]):
-  /// off for Black and on for the rest — Reflect and Wrap Around, which
-  /// AE has none of, as the nearest it has (🗣️I-226-Q4 A), said when the
-  /// export ends ([_edgeNearer]).
-  AeChannel _repeatEdgePixels() =>
-      _number((at) => BlurEdge.of(at).keepsToThePaper ? 1 : 0);
-
-  /// Reflect and Wrap Around taken as Repeat Edge Pixels on, where a frame
-  /// of the comp reads either ([_repeatEdgePixels]).
-  Set<AeNearer> _edgeNearer() => {
-    if (samples.any(
-      (at) => switch (BlurEdge.of(at)) {
-        BlurEdge.reflect || BlurEdge.wrapAround => true,
-        BlurEdge.black || BlurEdge.replicate => false,
-      },
-    ))
-      AeNearer.edgeAsRepeated,
-  };
-
-  /// Any Border Type but Black taken as Black, where a frame of the comp
-  /// reads one: AE's Directional and Radial Blur read nothing past the
-  /// layer.
-  Set<AeNearer> _edgeAsBlack() => {
-    if (samples.any((at) => BlurEdge.of(at).keepsToThePaper))
-      AeNearer.edgeAsBlack,
-  };
 }

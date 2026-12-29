@@ -9,6 +9,8 @@ import '../core/read_each_once.dart';
 import '../core/told_in_json.dart';
 import 'canvas_point.dart';
 import 'canvas_size.dart';
+import 'color_strip.dart';
+import 'drawn_value.dart';
 import 'effect_parameter_spec.dart';
 import 'fx_basis.dart';
 import 'layer_color.dart';
@@ -20,6 +22,7 @@ import 'mask_outline.dart';
 import 'project_frame_rate.dart';
 import 'property_track.dart';
 import 'string_id.dart';
+import 'tone_curve.dart';
 import 'unread_json.dart';
 import 'transform_track.dart'
     show
@@ -635,6 +638,33 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Curves: a curve for the three colours together, one for each of
+  /// them over what that makes, and the alpha's ([ToneCurve]) — a lane each,
+  /// where After Effects' five are one value.
+  ///
+  /// 🗣️the-fx-system-grows-with-its-users (유저 2026-12-29, 1.0.2 의 새
+  /// 이펙트들을 놓고): 「전부 넣고 낸다」.
+  curves(
+    'curves',
+    label: 'Curves',
+    parameters: [
+      EffectParameterSpec.curve(id: 'rgbCurve', label: 'RGB'),
+      EffectParameterSpec.curve(id: 'redCurve', label: 'Red'),
+      EffectParameterSpec.curve(id: 'greenCurve', label: 'Green'),
+      EffectParameterSpec.curve(id: 'blueCurve', label: 'Blue'),
+      EffectParameterSpec.curve(id: 'alphaCurve', label: 'Alpha'),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   /// AE's Exposure: a picture's light made more or less, in stops, with an
   /// Offset over it and bent by a Gamma Correction (`ExposureCurve`) — the
   /// Master's three for red, green and blue alike, or each channel's own.
@@ -842,6 +872,44 @@ enum EffectKind {
     staysOnItsRow: false,
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// How bright each pixel is said in the colours of a strip ([ColorStrip])
+  /// — Clip Studio's グラデーションマップ and Photoshop's Gradient Map; After
+  /// Effects has a Colorama's Output Cycle for it. It opens as black to
+  /// white: the picture in its greys.
+  ///
+  /// 🗣️the-fx-system-grows-with-its-users (유저 2026-12-29, 1.0.2 의 새
+  /// 이펙트들을 놓고): 「전부 넣고 낸다」.
+  gradientMap(
+    'gradientMap',
+    label: 'Gradient Map',
+    parameters: [
+      EffectParameterSpec.strip(
+        id: 'mapGradient',
+        label: 'Gradient',
+        defaultStrip: ColorStrip([
+          (at: 0, color: 0xFF000000),
+          (at: 1, color: 0xFFFFFFFF),
+        ]),
+      ),
+      EffectParameterSpec(
+        id: 'mapGradientBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
     filtersSound: false,
     category: EffectCategory.colorCorrection,
   ),
@@ -1193,7 +1261,7 @@ enum EffectKind {
   /// AE's Levels (Individual Controls): what is in from Input Black to
   /// Input White spread over all there is, bent by Gamma and put from
   /// Output Black to Output White — red, green and blue together, each of
-  /// the three on its own, and the alpha (`ChannelTables.levels`), a
+  /// the three on its own, and the alpha (`ChannelTables.wholeAndEach`), a
   /// channel's five values by [LevelsChannel]'s ids.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
@@ -1645,8 +1713,8 @@ enum EffectKind {
   ),
 
   /// AE's Tritone: how bright each pixel is said in three colours — its
-  /// darks, what is half as bright as white, and its lights, straight
-  /// between them (`ToneCurve`). It colours as it is added, as AE's.
+  /// darks, what is half as bright as white, and its lights: a strip of
+  /// three ([ColorStrip]). It colours as it is added, as AE's.
   tritone(
     'tritone',
     label: 'Tritone',
@@ -5509,7 +5577,7 @@ enum EffectKind {
   bool get takesEffectOpacity => switch (this) {
     brightnessContrast || hueSaturation || tint || fill => true,
     changeColor || changeToColor || channelMixer || leaveColor => true,
-    arithmetic => true,
+    arithmetic || curves || gradientMap => true,
     levels || exposure || gammaPedestalGain || tritone => true,
     colorBalance || colorBalanceHls || invert || gradientRamp => true,
     beam || ellipse || solidComposite || selectiveColor => true,
@@ -5546,7 +5614,7 @@ enum EffectKind {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
     changeColor || changeToColor || channelMixer || leaveColor => false,
-    arithmetic => false,
+    arithmetic || curves || gradientMap => false,
     levels || exposure || gammaPedestalGain => false,
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     beam || ellipse || solidComposite || selectiveColor => false,
@@ -6297,7 +6365,7 @@ class LayerEffect {
     Map<String, PropertyTrack<int>>? colors,
     Map<String, TransformTrack>? points,
     Map<String, LayerId?>? layers,
-    Map<String, PropertyTrack<MaskPath>>? paths,
+    Map<String, PropertyTrack<DrawnValue>>? handDrawn,
     MaskShape? drawn,
     TransformTrack? stand,
     UnreadJson? unread,
@@ -6330,10 +6398,10 @@ class LayerEffect {
            if (spec.unit == EffectParameterUnit.layer)
              spec.id: layers?[spec.id],
        }),
-       paths = frozenMapOrSame(paths, {
+       handDrawn = frozenMapOrSame(handDrawn, {
          for (final spec in _specsOf(kind, plugin))
-           if (spec.unit == EffectParameterUnit.path)
-             spec.id: paths?[spec.id] ?? PropertyTrack<MaskPath>.empty(),
+           if (spec.restsDrawn != null)
+             spec.id: handDrawn?[spec.id] ?? PropertyTrack<DrawnValue>.empty(),
        }),
        stand = kind.drawsItsOwnPicture && stand != null
            ? stand
@@ -6436,10 +6504,15 @@ class LayerEffect {
   /// declares — null for none. No keys: one row at every frame.
   final Map<String, LayerId?> layers;
 
-  /// Path id → the KEYS of that path's ONE lane ([EffectParameterUnit
-  /// .path]), every path the kind declares — a mask's corners, in its box's
-  /// measure ([MaskPath]). Unkeyed, none.
-  final Map<String, PropertyTrack<MaskPath>> paths;
+  /// What is drawn by hand ([DrawnValue]): its id → the KEYS of its ONE
+  /// lane, every one the kind declares — a mask's corners, in its box's
+  /// measure, a curve, a strip of colours. Unkeyed, as its spec has it
+  /// ([EffectParameterSpec.restsDrawn]).
+  ///
+  /// ↩️The corners' alone (`paths`) until the curve and the strip came
+  /// beside them, 2026-12-30: the three are keyed, named, copied, cut and
+  /// baked by the one code.
+  final Map<String, PropertyTrack<DrawnValue>> handDrawn;
 
   /// Where the picture a kind that draws its own ([EffectKind
   /// .drawsItsOwnPicture]) stands on the row's paper, and how big — the KEYS
@@ -6477,7 +6550,7 @@ class LayerEffect {
     Map<String, PropertyTrack<int>>? colors,
     Map<String, TransformTrack>? points,
     Map<String, LayerId?>? layers,
-    Map<String, PropertyTrack<MaskPath>>? paths,
+    Map<String, PropertyTrack<DrawnValue>>? handDrawn,
     MaskShape? drawn,
     TransformTrack? stand,
   }) {
@@ -6495,7 +6568,7 @@ class LayerEffect {
       colors: colors ?? this.colors,
       points: points ?? this.points,
       layers: layers ?? this.layers,
-      paths: paths ?? this.paths,
+      handDrawn: handDrawn ?? this.handDrawn,
       drawn: drawn ?? this.drawn,
       stand: stand ?? this.stand,
       unread: unread,
@@ -6513,9 +6586,9 @@ class LayerEffect {
     return copyWith(colors: {...colors, colorId: keys});
   }
 
-  /// [paths] with path [pathId]'s keys replaced, [withParameter]'s twin.
-  LayerEffect withPath(String pathId, PropertyTrack<MaskPath> keys) {
-    return copyWith(paths: {...paths, pathId: keys});
+  /// [handDrawn] with [drawnId]'s keys replaced, [withParameter]'s twin.
+  LayerEffect withDrawn(String drawnId, PropertyTrack<DrawnValue> keys) {
+    return copyWith(handDrawn: {...handDrawn, drawnId: keys});
   }
 
   /// [layers] with row parameter [layerId] naming [row] — none for null.
@@ -6568,7 +6641,7 @@ class LayerEffect {
         // A row keeps no keys, and a command nothing at all: its lane's
         // track is an empty one.
         null when keepsNoKeysAt(lane) => PropertyTrack<Object?>.empty(),
-        null => colors[lane] ?? paths[lane] ?? parameters[lane]?.track,
+        null => colors[lane] ?? handDrawn[lane] ?? parameters[lane]?.track,
       };
 
   /// Whether lane [lane] of this effect is one that is never keyed — a
@@ -6593,7 +6666,7 @@ class LayerEffect {
   /// leaves a mask's corners out while it is its box).
   Iterable<String> get keyedLanes => {
     ...lanes,
-    ...paths.keys,
+    ...handDrawn.keys,
   }.where((lane) => !keepsNoKeysAt(lane));
 
   /// Whether it draws alike at every frame, as far as it says itself: off,
@@ -6654,11 +6727,12 @@ class LayerEffect {
         for (final MapEntry(key: id, value: row) in layers.entries)
           if (row != null) id: row.toJson(),
       },
-    if (paths.values.any((keys) => keys.isNotEmpty))
+    // By the name the corners' had, which files in use are written with.
+    if (handDrawn.values.any((keys) => keys.isNotEmpty))
       'paths': {
-        for (final entry in paths.entries)
+        for (final entry in handDrawn.entries)
           if (entry.value.isNotEmpty)
-            entry.key: entry.value.toJson((path) => path.toJson()),
+            entry.key: entry.value.toJson((drawn) => drawn.toJson()),
       },
     if (drawn case final drawn?) 'drawn': drawn.toJson(),
     if (stand.isNotEmpty) 'stand': stand.toJson(),
@@ -6722,10 +6796,13 @@ class LayerEffect {
         json['layers'],
         (json) => LayerId.fromJson(json! as Map<String, dynamic>),
       ),
-      paths: eachToldIn(
-        json['paths'],
-        (json) => PropertyTrack.fromJson(json as List?, MaskPath.fromJson),
-      ),
+      handDrawn: {
+        for (final MapEntry(key: id, value: keys)
+            in (json['paths'] as Map<String, dynamic>? ?? const {}).entries)
+          if (_specOf(kind.specs, id) case final spec?
+              when spec.restsDrawn != null)
+            id: PropertyTrack.fromJson(keys as List?, spec.drawnOf),
+      },
       drawn: MaskShape.fromJson(json['drawn']),
       stand: stand == null ? null : TransformTrack.fromJson(stand),
     );
@@ -6747,7 +6824,7 @@ class LayerEffect {
           mapEquals(other.colors, colors) &&
           mapEquals(other.points, points) &&
           mapEquals(other.layers, layers) &&
-          mapEquals(other.paths, paths) &&
+          mapEquals(other.handDrawn, handDrawn) &&
           other.drawn == drawn &&
           other.stand == stand;
 
@@ -6763,7 +6840,8 @@ class LayerEffect {
     basis,
     drawn,
     Object.hashAll([
-      for (final entry in paths.entries) Object.hash(entry.key, entry.value),
+      for (final entry in handDrawn.entries)
+        Object.hash(entry.key, entry.value),
     ]),
     Object.hashAll([
       for (final entry in parameters.entries)
@@ -6830,6 +6908,7 @@ class ResolvedLayerEffect {
     this.stand,
     Map<String, CanvasPoint?> points = const {},
     Map<String, LayerId?> layers = const {},
+    Map<String, DrawnValue> handDrawn = const {},
     this.drawn,
     this.frame,
     this.ran,
@@ -6837,7 +6916,8 @@ class ResolvedLayerEffect {
     this.run,
   }) : values = frozenList(values),
        points = frozenMap(points),
-       layers = frozenMap(layers);
+       layers = frozenMap(layers),
+       handDrawn = frozenMap(handDrawn);
 
   final EffectKind kind;
 
@@ -6870,6 +6950,20 @@ class ResolvedLayerEffect {
   /// — null for none. Its id alone: what that row draws at this frame is
   /// the cut's to say, and its signature's.
   final Map<String, LayerId?> layers;
+
+  /// What each of the kind's curves and strips of colours is at this frame
+  /// ([drawnAt]) — a mask's corners are with its shape ([drawn]).
+  final Map<String, DrawnValue> handDrawn;
+
+  /// The curve parameter [id] holds ([EffectParameterUnit.curve]).
+  ToneCurve curve(String id) => _drawnFor(id) as ToneCurve;
+
+  /// The strip of colours parameter [id] holds ([EffectParameterUnit
+  /// .strip]).
+  ColorStrip strip(String id) => _drawnFor(id) as ColorStrip;
+
+  DrawnValue _drawnFor(String id) =>
+      handDrawn[id] ?? _specOf(specs, id)!.restsDrawn!;
 
   /// What a mask is drawn as at this frame ([maskDrawnAt]) — null for one
   /// not drawn yet, which cuts nothing ([isNoOp]), and for every other
@@ -6991,6 +7085,7 @@ class ResolvedLayerEffect {
     stand: stand,
     points: points,
     layers: layers ?? this.layers,
+    handDrawn: handDrawn,
     drawn: drawn ?? this.drawn,
     frame: frame,
     ran: onTime == null ? ran : null,
@@ -7060,7 +7155,10 @@ class ResolvedLayerEffect {
     }
     // A point put anywhere may move a pixel: its kind's part says whether.
     if (!kind.changesNothingAtItsDefaults ||
-        points.values.any((at) => at != null)) {
+        points.values.any((at) => at != null) ||
+        handDrawn.entries.any(
+          (drawn) => drawn.value != _specOf(specs, drawn.key)?.restsDrawn,
+        )) {
       return false;
     }
     for (
@@ -7085,6 +7183,7 @@ class ResolvedLayerEffect {
           other.stand == stand &&
           mapEquals(other.points, points) &&
           mapEquals(other.layers, layers) &&
+          mapEquals(other.handDrawn, handDrawn) &&
           other.drawn == drawn &&
           other.ran == ran &&
           other.run == run &&
@@ -7101,6 +7200,10 @@ class ResolvedLayerEffect {
     ]),
     Object.hashAll([
       for (final entry in layers.entries) Object.hash(entry.key, entry.value),
+    ]),
+    Object.hashAll([
+      for (final entry in handDrawn.entries)
+        Object.hash(entry.key, entry.value),
     ]),
     drawn,
     ran,
@@ -7181,7 +7284,7 @@ MaskDrawn? maskDrawnAt(LayerEffect effect, double time) {
   if (!drawn.isItsBox) {
     return (
       shape: drawn,
-      path: maskPathAt(effect.paths[maskPathId]!, time),
+      path: drawnAt(effect, effect.specOf(maskPathId)!, time) as MaskPath,
       laid: null,
     );
   }
@@ -7210,13 +7313,13 @@ MaskShape maskShapeAt(LayerEffect effect, double time) =>
   return (width: at(maskWidthId), height: at(maskHeightId));
 }
 
-/// The corners [keys] hold at [time], a frame or between two — none
-/// unkeyed.
-MaskPath maskPathAt(PropertyTrack<MaskPath> keys, double time) =>
-    keys.resolveAtTime(
+/// What is drawn for [spec] of [effect] at [time], a frame or between two —
+/// unkeyed, as the spec has it.
+DrawnValue drawnAt(LayerEffect effect, EffectParameterSpec spec, double time) =>
+    effect.handDrawn[spec.id]!.resolveAtTime(
       time: time,
-      orElse: () => MaskPath.none,
-      space: maskPathKeySpace,
+      orElse: () => spec.restsDrawn!,
+      space: drawnValueKeySpace,
     );
 
 /// What lane [spec] of [effect] holds at [time], a frame or between two, as
@@ -7317,6 +7420,11 @@ ResolvedLayerEffect sampleLayerEffectAt(
         id: effectPointAt(keys, time),
     },
     layers: effect.layers,
+    handDrawn: {
+      for (final spec in effect.specs)
+        if (spec.restsDrawn != null && spec.unit != EffectParameterUnit.path)
+          spec.id: drawnAt(effect, spec, time),
+    },
     drawn: maskDrawnAt(effect, time),
     frame: effect.kind.readsTheFrame ? read : null,
     ran: _ranBy(effect, read),
@@ -7465,8 +7573,9 @@ List<NamedEffectKeyChange> namedEffectKeyChanges(
         moved(lane, movedNamedKeys(oldKeys, keys));
       }
     }
-    for (final MapEntry(key: lane, value: keys) in effect.paths.entries) {
-      if (old.paths[lane] case final oldKeys?) {
+    for (final MapEntry(key: lane, value: keys)
+        in effect.handDrawn.entries) {
+      if (old.handDrawn[lane] case final oldKeys?) {
         moved(lane, movedNamedKeys(oldKeys, keys));
       }
     }
@@ -7614,8 +7723,8 @@ LayerEffect? _withNamedValue(
           keys.withNamedKeys(named.cast()),
         );
       }
-      if (effect.paths[change.lane] case final keys?) {
-        return effect.withPath(change.lane, keys.withNamedKeys(named.cast()));
+      if (effect.handDrawn[change.lane] case final keys?) {
+        return effect.withDrawn(change.lane, keys.withNamedKeys(named.cast()));
       }
       final parameter = effect.parameters[change.lane];
       if (parameter == null) {

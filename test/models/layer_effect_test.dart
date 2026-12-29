@@ -116,6 +116,7 @@ void main() {
           [
             EffectKind.blackAndWhite,
             EffectKind.changeToColor,
+            EffectKind.gradientMap,
             EffectKind.invert,
             EffectKind.solidComposite,
             EffectKind.photoFilter,

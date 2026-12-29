@@ -14,6 +14,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/conte_key.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/exposure_memo.dart';
@@ -896,8 +897,8 @@ void main() {
         id: masked,
         kind: EffectKind.mask,
         drawn: MaskShape.polygon,
-        paths: {
-          maskPathId: PropertyTrack<MaskPath>.empty()
+        handDrawn: {
+          maskPathId: PropertyTrack<DrawnValue>.empty()
               .withKey(0, corners(0))
               .withKey(8, corners(0.48)),
         },
@@ -917,8 +918,11 @@ void main() {
           .effects
           .single;
 
-      List<CanvasPoint> at(LayerEffect fx, int frame) =>
-          maskPathAt(fx.paths[maskPathId]!, frame.toDouble()).points;
+      List<CanvasPoint> at(LayerEffect fx, int frame) => (drawnAt(
+        fx,
+        fx.specOf(maskPathId)!,
+        frame.toDouble(),
+      ) as MaskPath).points;
       expect(baked.drawn, MaskShape.polygon);
       expect(baked.enabled, isFalse);
       for (final frame in [2, 3, 4, 5]) {
