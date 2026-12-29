@@ -113,7 +113,13 @@ void main() {
 
     row.onSelected!();
 
-    final added = active().effects;
+    final [folder, ...added] = active().effects;
+    expect(
+      (folder.kind, folder.name),
+      (EffectKind.folder, '線画抜き'),
+      reason: 'in one folder of its name (Q3, 유저 2026-12-29)',
+    );
+    expect({for (final effect in added) effect.folderId}, {folder.id});
     expect([for (final effect in added) effect.kind], [
       EffectKind.colorKey,
       EffectKind.blur,

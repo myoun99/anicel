@@ -835,6 +835,36 @@ void main() {
       ]);
     });
 
+    test('a folder\'s press bakes what it holds, and what it has off no '
+        'press does; each stays in it, by its name', () {
+      const folder = EffectId('e-folder');
+      LayerEffect inside(LayerEffect effect) =>
+          effect.copyWith(folderId: folder, name: 'Haze');
+      List<LayerEffect> chain({bool on = true}) => [
+        LayerEffect(id: folder, kind: EffectKind.folder, enabled: on),
+        inside(darkening()),
+        inside(brightness()),
+        LayerEffect(id: const EffectId('e-last'), kind: EffectKind.invert),
+      ];
+      List<EffectId> baked(List<LayerEffect> effects, EffectId? pressed) {
+        final row = plain([rowA(effects: effects)]).layerMerging
+            .planOfFx(const LayerId('a'), pressed)!
+            .row;
+        expect(
+          [for (final fx in row.effects) (fx.name, fx.folderId)],
+          [for (final fx in effects) (fx.name, fx.folderId)],
+        );
+        return [
+          for (final (index, fx) in row.effects.indexed)
+            if (fx != effects[index]) fx.id,
+        ];
+      }
+
+      expect(baked(chain(), folder), [darker, bright]);
+      expect(baked(chain(), darker), [darker]);
+      expect(baked(chain(on: false), null), isNot(contains(darker)));
+    });
+
     test('🚨Q4 — the cel number, which writes at its defaults, is switched '
         'off; a fx that changes nothing at its defaults stays on', () {
       const number = EffectId('e-number');

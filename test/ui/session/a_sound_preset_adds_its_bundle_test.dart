@@ -56,7 +56,16 @@ void main() {
 
     row.onSelected!();
 
-    final added = seRow().effects;
+    final [folder, ...added] = seRow().effects;
+    expect(
+      (folder.kind, folder.name),
+      (EffectKind.folder, SoundPreset.dialogue.labelFor(AppText.language)),
+      reason: 'in one folder of its name',
+    );
+    expect(
+      {for (final effect in added) effect.folderId},
+      {folder.id},
+    );
     expect([for (final effect in added) effect.kind], [
       EffectKind.noiseRemoval,
       EffectKind.equalizer,
@@ -90,12 +99,14 @@ void main() {
     rowOf(SoundPreset.music).onSelected!();
 
     expect([for (final effect in seRow().effects) effect.kind], [
+      EffectKind.folder,
       EffectKind.equalizer,
       EffectKind.compressor,
+      EffectKind.folder,
       EffectKind.equalizer,
       EffectKind.compressor,
     ]);
-    expect(seRow().effects.map((effect) => effect.id).toSet(), hasLength(4));
+    expect(seRow().effects.map((effect) => effect.id).toSet(), hasLength(6));
   });
 
   test('a picture row takes none of a sound\'s: every preset\'s row is '

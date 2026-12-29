@@ -226,6 +226,7 @@ void main() {
       EffectKind.lumaKey: 'ルミナンスキー',
       EffectKind.unmult: 'Unmult',
       EffectKind.mask: 'マスク',
+      EffectKind.folder: 'フォルダー',
       EffectKind.celNumber: 'セル番号',
       EffectKind.equalizer: 'イコライザー',
       EffectKind.compressor: 'コンプレッサー',

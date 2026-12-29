@@ -240,6 +240,8 @@ void main() {
         EffectKind.mask,
         EffectKind.celNumber,
         EffectKind.layerColor,
+        // What it holds is written, and it is not (`effectsAsTheyAct`).
+        EffectKind.folder,
         EffectKind.equalizer,
         EffectKind.compressor,
         EffectKind.noiseRemoval,

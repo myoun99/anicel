@@ -79,7 +79,9 @@ void main() {
       for (final kind in EffectKind.values)
         // Nor one of a kind this build has no word for: it comes of a file.
         // Nor a row's layer colour: the row's own, kept beside its blend.
+        // Nor a folder of them: the layers' own ＋ makes one.
         if (kind != EffectKind.plugin &&
+            kind != EffectKind.folder &&
             kind != EffectKind.unread &&
             kind != EffectKind.layerColor)
           kind,
@@ -203,6 +205,8 @@ void main() {
     Map<String, Object?> ofPlugin(Map<String, Object?> plugin) => {
       ...json,
       'plugin': plugin,
+      'name': 'Rim',
+      'folderId': const EffectId('lights').toJson(),
       'enabled': false,
     };
     final described = describing();
@@ -228,9 +232,14 @@ void main() {
     for (final MapEntry(key: what, value: (written, name)) in told.entries) {
       final read = LayerEffect.fromJson(written);
       expect(read.kind, EffectKind.unread, reason: what);
-      expect(read.label, name, reason: what);
+      expect(read.copyWith(name: null).label, name, reason: what);
       expect(read.id, const EffectId('fx-glow'), reason: what);
       expect(read.enabled, written['enabled'] ?? true, reason: what);
+      expect(
+        (read.name, read.folderId),
+        written['name'] == null ? (null, null) : ('Rim', const EffectId('lights')),
+        reason: what,
+      );
       expect(read.toJson(), written, reason: what);
       expect(LayerEffect.fromJson(read.toJson()), read, reason: what);
     }
