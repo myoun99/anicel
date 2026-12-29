@@ -62,7 +62,7 @@ Future<void> main() async {
     final cutHeard = <double>[];
     watch.reset();
     final piece = await PdfRenderService.pagesKept(
-      input,
+      MediaFileBytes(input),
       (pages) => KeptSpan(length: pages, inFrame: 1, outFrame: 2),
       onRead: cutHeard.add,
     );

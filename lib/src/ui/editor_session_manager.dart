@@ -171,6 +171,7 @@ import 'session/ruler_marker_verbs.dart';
 import 'session/folder_bands.dart';
 import 'session/visibility_solo.dart';
 import 'session/transitions.dart';
+import 'session/what_a_copy_brings.dart' show MediaCrossing;
 import 'session/camera.dart';
 import 'session/camera_view_mode.dart';
 import 'session/conte_panels.dart';
@@ -1172,14 +1173,13 @@ class EditorSessionManager extends ChangeNotifier
     frameIds: this,
     controllers: activeCutControllers,
     renderCaches: renderCaches,
-    mediaBytesOf: projectFile.mediaByteSourceFor,
-    staging: mediaStagingStore,
+    crossing: mediaCrossing,
     laneVerbs: laneVerbs,
     transitions: transitions,
     conteWords: conteWords,
     conteLineOf: (band, row) => rangeSelections.conteLinePieces(band, row),
   );
-  late final LayerClipboard layerClipboard = LayerClipboard(board: _appClipboard.layers, project: this, selection: this, changes: this, layerStack: layerStack, renderCaches: renderCaches, mediaBytesOf: projectFile.mediaByteSourceFor, staging: mediaStagingStore, rowSelection: rowSelectionVerbs, layerVerbs: layerVerbs);
+  late final LayerClipboard layerClipboard = LayerClipboard(board: _appClipboard.layers, project: this, selection: this, changes: this, layerStack: layerStack, renderCaches: renderCaches, crossing: mediaCrossing, rowSelection: rowSelectionVerbs, layerVerbs: layerVerbs);
   /// The mask the canvas waits for a shape of — its 「作成」 pressed.
   late final MaskDrawing maskDrawing = MaskDrawing(laneVerbs: laneVerbs, standing: standing.currentRowListenable);
   late final KeyClipboard keyClipboard = KeyClipboard(board: _appClipboard.keys, laneVerbs: laneVerbs, changes: this);
@@ -1200,8 +1200,7 @@ class EditorSessionManager extends ChangeNotifier
     storyboardRows: storyboardRows,
     placement: cutPlacement,
     renderCaches: renderCaches,
-    mediaBytesOf: projectFile.mediaByteSourceFor,
-    staging: mediaStagingStore,
+    crossing: mediaCrossing,
   );
 
   /// The cuts in hand split out into new projects (I-227), through the
@@ -3438,7 +3437,10 @@ class EditorSessionManager extends ChangeNotifier
     staging: mediaStagingStore,
     project: this,
     frameRate: () => projectSettings.projectFrameRate,
-    soundPeaks: audioConformStore.ensurePeaksFor,
+    reading: (
+      hold: projectFile.holdMediaBytes,
+      soundPeaks: audioConformStore.ensurePeaksFor,
+    ),
   );
 
   late final ProjectImportDoors importDoors = ProjectImportDoors(
@@ -4836,6 +4838,15 @@ class EditorSessionManager extends ChangeNotifier
     openElsewhere: _fileIsOpenElsewhere,
   );
 
+  /// What crosses between this project and the others open: the media a
+  /// copy made here names, and what a paste or a pool's file brings in.
+  late final MediaCrossing mediaCrossing = MediaCrossing(
+    project: this,
+    holdBytes: projectFile.holdMediaBytes,
+    staging: mediaStagingStore,
+    grants: mediaGrants,
+  );
+
   // ── the media pool: its own object ───────────────────────────────────
   //
   // A collaborator (session/media_pool.dart). It owns the pool's derived
@@ -4848,6 +4859,7 @@ class EditorSessionManager extends ChangeNotifier
     changes: this,
     file: projectFile,
     staging: mediaStagingStore,
+    crossing: mediaCrossing,
     conforms: audioConformStore,
     fingerprints: mediaFingerprints,
     sheetPhotos: sheetPhotoEdits,

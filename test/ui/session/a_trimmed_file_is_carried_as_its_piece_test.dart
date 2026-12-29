@@ -171,8 +171,8 @@ void main() {
     final pdf = FakePdfDocument(pageSizes: List.filled(5, const ui.Size(8, 8)));
     PdfRenderService.debugOpenerOverride = (_) async => pdf;
     final asked = <(String, int, int)>[];
-    PdfRenderService.debugPageSpanOverride = (path, first, count) async {
-      asked.add((path, first, count));
+    PdfRenderService.debugPageSpanOverride = (source, first, count) async {
+      asked.add((source.wholeFilePath!, first, count));
       return Uint8List.fromList('%PDF-kept'.codeUnits);
     };
     final s = session();

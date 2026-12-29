@@ -210,10 +210,14 @@ abstract final class PdfRenderService {
   /// Test seam for [pagesKept]'s pages, for the same reason as
   /// [debugOpenerOverride]: flutter_tester never loads PDFium. The pages are
   /// counted through [open], as the fake documents are.
-  static Future<Uint8List?> Function(String path, int first, int count)?
+  static Future<Uint8List?> Function(
+    MediaByteSource source,
+    int first,
+    int count,
+  )?
   debugPageSpanOverride;
 
-  /// The pages [keep] answers for out of [path]'s page count, as a PDF of
+  /// The pages [keep] answers for out of [source]'s page count, as a PDF of
   /// their own — what a trimmed PDF is carried as (유저 2026-09-23: 자른
   /// 구간만 품는다, 「비디오든 이미지든 오디오든 관계없이 법 하나로」) —
   /// and the span they are. Null when the renderer is absent, or [keep]
@@ -229,46 +233,50 @@ abstract final class PdfRenderService {
   /// pictures of them: a conte page stays vector, and a page that renders
   /// sharp at any zoom in the original renders sharp in its piece.
   static Future<({Uint8List bytes, KeptSpan kept})?> pagesKept(
-    String path,
+    MediaByteSource source,
     KeptSpan? Function(int pageCount) keep, {
     void Function(double fraction)? onRead,
   }) async {
     final override = debugPageSpanOverride;
     if (override != null) {
-      return _pagesKeptByTheSeams(path, keep, override, onRead);
+      return _pagesKeptByTheSeams(source, keep, override, onRead);
     }
     if (!await ensureAvailable()) {
       return null;
     }
-    final source = await _openWindowed(MediaFileBytes(path), onRead);
+    final document = await _openWindowed(source, onRead);
     try {
-      final kept = keep(source.pages.length);
+      final kept = keep(document.pages.length);
       if (kept == null) {
         return null;
       }
-      final piece = await pdfrx.PdfDocument.createNew(sourceName: path);
+      final piece = await pdfrx.PdfDocument.createNew(sourceName: '$source');
       try {
-        piece.pages = source.pages.sublist(kept.first, kept.first + kept.count);
-        // Encoding assembles the piece first, while [source] — whose pages
+        piece.pages = document.pages.sublist(
+          kept.first,
+          kept.first + kept.count,
+        );
+        // Encoding assembles the piece first, while [document] — whose pages
         // it is borrowing — is still open.
         return (bytes: await piece.encodePdf(), kept: kept);
       } finally {
         await piece.dispose();
       }
     } finally {
-      await source.dispose();
+      await document.dispose();
     }
   }
 
   /// [pagesKept] with no PDFium: the pages counted by the test opener
   /// ([open]), cut by [cut] ([debugPageSpanOverride]).
   static Future<({Uint8List bytes, KeptSpan kept})?> _pagesKeptByTheSeams(
-    String path,
+    MediaByteSource source,
     KeptSpan? Function(int pageCount) keep,
-    Future<Uint8List?> Function(String path, int first, int count) cut,
+    Future<Uint8List?> Function(MediaByteSource source, int first, int count)
+    cut,
     void Function(double fraction)? onRead,
   ) async {
-    final document = await open(MediaFileBytes(path), onRead: onRead);
+    final document = await open(source, onRead: onRead);
     if (document == null) {
       return null;
     }
@@ -282,7 +290,7 @@ abstract final class PdfRenderService {
     if (kept == null) {
       return null;
     }
-    final bytes = await cut(path, kept.first, kept.count);
+    final bytes = await cut(source, kept.first, kept.count);
     return bytes == null ? null : (bytes: bytes, kept: kept);
   }
 

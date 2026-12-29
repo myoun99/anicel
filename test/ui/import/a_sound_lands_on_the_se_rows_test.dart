@@ -550,7 +550,7 @@ void main() {
 
       expect(
         s.importLanding.arriveOnSeRows(
-          path: 'door.wav',
+          file: (path: 'door.wav', named: null),
           spot: const SeCellSpot(
             layerId: LayerId('elsewhere'),
             trackFrame: 0,
@@ -561,7 +561,7 @@ void main() {
       );
       expect(
         s.importLanding.arriveOnSeRows(
-          path: 'door.wav',
+          file: (path: 'door.wav', named: null),
           spot: SeCellSpot(layerId: s1.id, trackFrame: 0, shownCell: 0),
         ),
         isNotNull,

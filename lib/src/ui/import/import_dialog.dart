@@ -82,6 +82,7 @@ import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../open_projects.dart';
 import '../session/digital_sheet_laying.dart' show DigitalSheetLaid, RowsLeftOver;
+import '../session/project_import_doors.dart' show ProjectImportDoors;
 import '../session/row_span_selection.dart' show RowSpanSelection;
 import '../session/trimmed_pieces.dart' show TrimmedPieces;
 import '../timeline/layer_label_controls.dart'
@@ -287,12 +288,24 @@ class ImportDialog extends StatefulWidget {
 
 /// Where a row's file lands — the project [session] holds, at [spot]: this
 /// window's, at its drop's, or a new project's, at none (I-156) — and as
-/// what: the row's answers, [settings].
+/// what: the row's answers, [settings]. It comes in through [doors].
 typedef _Landing = ({
   EditorSessionManager session,
+  ProjectImportDoors doors,
   ImportLayerSpot? spot,
   ImportFileSettings settings,
 });
+
+/// Why a file the pool keeps did not come across to a new project — said of
+/// it as every read's reason is ([ImportWarning.fileUnreadable]).
+final class _DidNotCome implements Exception {
+  const _DidNotCome(this.why);
+
+  final String why;
+
+  @override
+  String toString() => why;
+}
 
 /// The rows one press of Import places, one after another: what they are
 /// placed with, and each one's share of the bar.
@@ -982,30 +995,51 @@ class _ImportDialogState extends State<ImportDialog> {
       session.repository.requireProject().mediaAssetByPath(path);
 
   /// The pool entry that has answered how [path] is kept, by [settings]:
-  /// the entry of the pool the row lands its file in — this project's, or
-  /// none for a row bound for a new project, whose pool holds nothing yet
-  /// (I-156).
+  /// this project's — for a file the door handed in, bound for a new
+  /// project, none: that pool holds nothing yet (I-156). A row of the
+  /// pool's own takes what the pool keeps of it wherever it goes
+  /// ([_isThePools]): kept inside, it is kept inside the new project too,
+  /// and a reference points at the same file from there (유저 2026-12-29:
+  /// 「품은파일로 새 프로젝트 만들때 참조로 만드는건 불가능하게」).
   MediaAsset? _keepingEntryOf(String path, ImportFileSettings settings) =>
-      importLandsInANewProject(
-        kind: mediaAssetKindForPath(path),
-        settings: settings,
-        placing: _placing(path),
-      )
+      _landsInANewProjectBy(path, settings) && !_isThePools(path)
       ? null
       : _poolEntryFor(path);
+
+  /// Whether [path] is a row the pool handed in ([ImportDialog.
+  /// initialPaths]): what comes in of it is what the pool keeps, whether it
+  /// lands here (유저 2026-09-11: 「풀에서 가져올때는 가 로 하자」) or in a
+  /// new project (🗣️I-156-Q5, 유저 2026-11-04: 「품은 데이터를 옮겨 품는다」,
+  /// 「품은거는 항상 뭘하든 품은 데이터를 읽는것임」).
+  ///
+  /// ↩️Bound for a new project, a row was the file at its path, whoever
+  /// handed it in — so one whose original was gone showed nothing and made
+  /// nothing, and one whose original had changed since brought the change
+  /// (a-pool-file-goes-into-a-new-project, 2026-12-29).
+  bool _isThePools(String path) =>
+      _heldByTheApp.contains(path) && _poolEntryFor(path) != null;
+
+  /// [ImportDialog.initialPaths], to be asked of by every row.
+  late final Set<String> _heldByTheApp = {...widget.initialPaths};
 
   /// The pool entry that has answered how [path] is kept, as its row stands
   /// ([_keepingEntryOf]).
   MediaAsset? _keepingEntryFor(String path) =>
       _keepingEntryOf(path, _settingsFor(path));
 
-  /// Whether [path]'s row lands its file in a NEW PROJECT of its own
-  /// ([importLandsInANewProject], I-156).
-  bool _landsInANewProject(String path) => importLandsInANewProject(
-    kind: mediaAssetKindForPath(path),
-    settings: _settingsFor(path),
-    placing: _placing(path),
-  );
+  /// Whether [path]'s row lands its file in a NEW PROJECT — one of its own
+  /// ([importLandsInANewProject], I-156), or its bundle's (I-233), where a
+  /// sound lands as the pictures it came with do.
+  bool _landsInANewProject(String path) =>
+      _landsInANewProjectBy(path, _settingsFor(path));
+
+  bool _landsInANewProjectBy(String path, ImportFileSettings settings) =>
+      _bundles.of(path)?.kind == ImportBundleKind.newProject ||
+      importLandsInANewProject(
+        kind: mediaAssetKindForPath(path),
+        settings: settings,
+        placing: _placing(path),
+      );
 
   /// Whether the press carries [path] anew ([MediaPool.carryAnew]): a file
   /// the door handed in — picked or dropped, not a pool row
@@ -1017,23 +1051,36 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 🗣️F-550-Q3 (유저 2026-11-04: 「새로 받는다」 — 「미리보기는 고른 파일을
   /// 보인다」). A pool row stays the pool's (유저 2026-09-11: 「풀에서
   /// 가져올때는 가 로 하자」).
-  bool _takesAnew(String path) =>
-      !widget.initialPaths.contains(path) &&
+  ///
+  /// [row] is the row that brings it, where [path] is another picture of
+  /// that row's run: picked with it, as the one that was pointed at is.
+  bool _takesAnew(String path, {String? row}) =>
+      !_heldByTheApp.contains(row ?? path) &&
       (_poolEntryFor(path)?.carried ?? false) &&
-      !_landsInANewProject(path);
+      !_landsInANewProject(row ?? path);
 
   /// Whether what comes in of [path] is the file itself rather than this
-  /// project's copy: a file the press takes anew ([_takesAnew]), and one a
-  /// row lands in a new project, which holds no copy (I-156).
-  bool _readsTheFileItself(String path) =>
-      _takesAnew(path) || _landsInANewProject(path);
+  /// project's copy: a file the press takes anew ([_takesAnew]), and one
+  /// the door handed in that lands in a new project, which holds no copy
+  /// (I-156). What a row of the pool's own brings is the pool's
+  /// ([_isThePools]).
+  ///
+  /// [row] is the row that brings it, where [path] is another picture of
+  /// that row's run.
+  bool _readsTheFileItself(String path, {String? row}) =>
+      !_isThePools(row ?? path) &&
+      (_takesAnew(path, row: row) || _landsInANewProject(row ?? path));
 
-  /// Where the window reads [path]'s bytes: the file itself where that is
-  /// what comes in ([_readsTheFileItself]), the project's copy first
-  /// otherwise.
-  Future<HeldMediaBytes> _holdBytes(String path) => _readsTheFileItself(path)
+  /// Where the window reads the bytes of [path], a file [row] brings: the
+  /// file itself where that is what comes in ([_readsTheFileItself]), the
+  /// project's copy first otherwise.
+  HoldMediaBytes _holdBytesFor(String? row) =>
+      (path) => _readsTheFileItself(path, row: row)
       ? widget.session.projectFile.holdFileBytes(path)
       : widget.session.projectFile.holdMediaBytes(path);
+
+  /// Where the window reads the bytes of [path], a row's own file.
+  Future<HeldMediaBytes> _holdBytes(String path) => _holdBytesFor(null)(path);
 
   /// The window's own conforms of the files it reads themselves
   /// ([AudioConformStore.ofTheFilesThemselves]) — made at the first one.
@@ -1210,11 +1257,41 @@ class _ImportDialogState extends State<ImportDialog> {
   /// What [path]'s names say ([_names]).
   PickedFileNames _namesOf(String path) => _names.names.of(path);
 
-  /// The names of the files in [folder], read once ([_folderNames]).
-  List<String>? _namesIn(String folder) => _folderNames.putIfAbsent(
-    folder,
-    () => filesListedHere(folder)?.map(mediaFileName).toList(),
-  );
+  /// The names of the files [folder]'s rows can run with, read once
+  /// ([_folderNames]): what lies there — and, for a row of the pool's own
+  /// that the project keeps inside ([_comesFromInside]), what it keeps from
+  /// there, whatever lies there now (🗣️유저 2026-11-04: 「품은파일인데
+  /// 원본경로로 무언가를 판단하는게있다면 싹다개선」). ↩️The folder was listed
+  /// for those too: a kept picture's run was gone with its folder.
+  List<String>? _namesIn(String folder) =>
+      _folderNames.putIfAbsent(folder, () {
+        final from = normalizedMediaPath(folder);
+        final kept = _keptInside();
+        final rows = _files.where((row) => _folderOf(row) == from).toList();
+        bool isInside(String row) => _comesFromInside(row, kept);
+        return {
+          if (!rows.every(isInside))
+            ...?filesListedHere(folder)?.map(mediaFileName),
+          if (rows.any(isInside))
+            for (final path in kept.keys)
+              if (_folderOf(path) == from) mediaFileName(path),
+        }.toList();
+      });
+
+  static String _folderOf(String path) =>
+      normalizedMediaPath(File(path).parent.path);
+
+  /// The files this project keeps inside, by their pool paths.
+  Map<String, MediaAsset> _keptInside() => {
+    for (final asset in widget.session.mediaPool.mediaAssets)
+      if (asset.carried) asset.path: asset,
+  };
+
+  /// Whether [row] is one of the pool's own ([_isThePools]) that the project
+  /// keeps inside — one of [kept] ([_keptInside]).
+  bool _comesFromInside(String row, Map<String, MediaAsset> kept) =>
+      _heldByTheApp.contains(row) &&
+      kept.containsKey(normalizedMediaPath(row));
 
   /// [paths] listed as files handed in, each asked of ([_probe]) once all
   /// of them are: a picture runs with the ones handed in beside it
@@ -1354,6 +1431,15 @@ class _ImportDialogState extends State<ImportDialog> {
     return run.pictures.sublist(span.first, span.last + 1);
   }
 
+  /// The files [path]'s row brings: the pictures its span keeps of a
+  /// numbered run ([_runKeptOf]), or its own alone.
+  List<String> _filesOf(String path) => switch (_runKeptOf(path)) {
+    final kept? => [
+      for (final picture in kept) _runPicturePath(path, picture),
+    ],
+    null => [path],
+  };
+
   /// [path]'s run when its span keeps two pictures or more, or the one
   /// picture of a timesheet's column: they come in as one layer's frames.
   /// Any other one comes in alone ([_placeRun]).
@@ -1408,6 +1494,7 @@ class _ImportDialogState extends State<ImportDialog> {
     for (final picture in run.pictures) {
       _readRunSize(
         _runPicturePath(path, picture),
+        row: path,
         wanted: () => listed.any(_files.contains),
       );
     }
@@ -1427,14 +1514,19 @@ class _ImportDialogState extends State<ImportDialog> {
   /// those read is the listed file's alone to need.
   final Map<String, CanvasSize?> _runSizes = {};
 
-  /// [path]'s size read in its turn in the line of reads, while [wanted].
-  void _readRunSize(String path, {required bool Function() wanted}) {
+  /// The size of [path], a picture [row] runs with, read in its turn in the
+  /// line of reads, while [wanted].
+  void _readRunSize(
+    String path, {
+    required String row,
+    required bool Function() wanted,
+  }) {
     final key = normalizedMediaPath(path);
     _inLine(() async {
       if (!mounted || _pictureSizeRead(key) || !wanted()) {
         return;
       }
-      final size = await ImportDialog.readSize(path, _holdBytes);
+      final size = await ImportDialog.readSize(path, _holdBytesFor(row));
       if (mounted) {
         _runSizes[key] = size;
         _showFactsSoon();
@@ -2476,8 +2568,9 @@ class _ImportDialogState extends State<ImportDialog> {
     return true;
   }
 
-  /// The listed files the press takes anew ([_takesAnew]), carried anew
-  /// before anything of the press reads the pool, and the rows that show
+  /// The files the press takes anew ([_takesAnew]) — a run's row each of
+  /// the pictures it brings —, carried anew before anything of the press
+  /// reads the pool, and the rows that show
   /// them drawn from them again — a row that was not said in [tally], as a
   /// file let go on a row is ([referenceSwapWords]).
   ///
@@ -2492,9 +2585,10 @@ class _ImportDialogState extends State<ImportDialog> {
   /// it drawn and the rest of the import left undone.
   Future<void> _carryAnew(_ImportTally tally) async {
     final session = widget.session;
-    final anew = await session.mediaPool.carryAnew(
-      _comingIn.where(_takesAnew),
-    );
+    final anew = await session.mediaPool.carryAnew([
+      for (final row in _comingIn)
+        ..._filesOf(row).where((path) => _takesAnew(path, row: row)),
+    ]);
     if (!mounted) {
       return;
     }
@@ -2525,10 +2619,20 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 읽지 못했다고 뜸」): bytes the PROJECT holds are not read from the
   /// file — every door reads the carry first — so there is no file to wait
   /// for. A piece cut on import and a voice take never had one; a carried
-  /// file's original may be gone. A new project holds none of them (I-156).
-  Future<bool> _readsForPlacement(String path, _ImportTally tally) async {
+  /// file's original may be gone. A new project is brought what the pool
+  /// holds of the pool's own rows ([_isThePools]), and of a file the door
+  /// handed in it holds nothing (I-156).
+  ///
+  /// [row] is the row that brings it, where [path] is another picture of
+  /// that row's run.
+  Future<bool> _readsForPlacement(
+    String path,
+    _ImportTally tally, {
+    String? row,
+  }) async {
+    final by = row ?? path;
     final held =
-        !_landsInANewProject(path) &&
+        (_isThePools(by) || !_landsInANewProject(by)) &&
         widget.session.projectFile.projectHoldsMediaBytes(path);
     if (held) {
       return true;
@@ -2652,29 +2756,44 @@ class _ImportDialogState extends State<ImportDialog> {
     _ImportTally tally,
     Future<bool> Function(_Press press) place,
   ) async {
-    final session = await _projectFor(
+    final before = tally.imported;
+    var there = false;
+    await _inANewProject(
       rows
           .where((p) => mediaAssetKindForPath(p) == MediaAssetKind.video)
           .firstOrNull,
+      (session) async {
+        final press = _sheetRows.pressOf(bundle, session);
+        there = await place(press);
+        if (there) {
+          press.lay(tally);
+        }
+      },
+      landed: () => tally.imported > before,
     );
-    final before = tally.imported;
+    return there;
+  }
+
+  /// What [place] puts in a project made for it, at the rate of the [movie]
+  /// it is for ([_projectFor]) — ONE step there, and shown in a tab of its
+  /// own once it [landed]: what does not come in leaves no tab behind.
+  Future<void> _inANewProject(
+    String? movie,
+    Future<void> Function(EditorSessionManager session) place, {
+    required bool Function() landed,
+  }) async {
+    final session = await _projectFor(movie);
     final line = session.historyManager.gestures.open('Import');
-    var there = false;
     try {
-      final press = _sheetRows.pressOf(bundle, session);
-      there = await place(press);
-      if (there) {
-        press.lay(tally);
-      }
+      await place(session);
     } finally {
       line.close();
-      if (tally.imported > before) {
+      if (landed()) {
         widget.projects!.adoptNew(session);
       } else {
         widget.projects!.discard(session);
       }
     }
-    return there;
   }
 
   /// The row of [path] placed where [press] has it go ([_Press.homeOf]) — or
@@ -2718,6 +2837,7 @@ class _ImportDialogState extends State<ImportDialog> {
           ? null
           : (
               session: press.session,
+              doors: _doorsInto(press.session, path),
               spot:
                   cels ??
                   (at.makesTheCut ? press.spotOfTheCutOf(home) : at.spot),
@@ -2839,15 +2959,13 @@ class _ImportDialogState extends State<ImportDialog> {
     _ImportTally tally,
     _FileReport fileReport,
   ) async {
-    final projects = widget.projects!;
-    final session = await _projectFor(
-      kind == MediaAssetKind.video ? path : null,
-    );
     var landed = false;
-    try {
-      landed = await _placeCarryingOnlyTheSpan(
+    await _inANewProject(
+      kind == MediaAssetKind.video ? path : null,
+      (session) async => landed = await _placeCarryingOnlyTheSpan(
         (
           session: session,
+          doors: _doorsInto(session, path),
           spot: null,
           settings: (await _onTheClockOf(session, path, _settingsFor(path)))
               .copyWith(into: ImportDestination.newCut),
@@ -2855,15 +2973,47 @@ class _ImportDialogState extends State<ImportDialog> {
         path,
         tally,
         fileReport,
-      );
-    } finally {
-      if (landed) {
-        projects.adoptNew(session);
-      } else {
-        projects.discard(session);
-      }
-    }
+      ),
+      landed: () => landed,
+    );
     return landed;
+  }
+
+  /// Whether [path]'s row lands what this project's pool keeps in
+  /// [session], another project's: a row of the pool's own bound for a new
+  /// one ([_isThePools]).
+  bool _crosses(EditorSessionManager session, String path) =>
+      !identical(session, widget.session) && _isThePools(path);
+
+  /// The doors [path]'s row comes into [session] through: its own — reading
+  /// what this project's pool keeps where the row takes it across
+  /// ([_crosses]).
+  ProjectImportDoors _doorsInto(EditorSessionManager session, String path) =>
+      _crosses(session, path)
+      ? session.importDoors.readingFrom(widget.session.mediaPool)
+      : session.importDoors;
+
+  /// [place], [path]'s row through its door into [session] — whose pool is
+  /// given, where the row takes it across ([_crosses]) and leaves an entry
+  /// there ([_keepsAPoolEntry]), the entry this project's pool has: as a cut
+  /// split out into a project brings its media ([MediaPool.takeFrom]), so
+  /// that there it is placed from the pool as it would be here. What does
+  /// not land goes with the project made for it ([_inANewProject]).
+  Future<bool> _asThePoolKeeps(
+    EditorSessionManager session,
+    String path,
+    _FileReport fileReport,
+    Future<bool> Function() place,
+  ) async {
+    if (_crosses(session, path) && _keepsAPoolEntry(path)) {
+      await session.mediaPool.takeFrom(
+        widget.session.mediaPool,
+        _filesOf(path),
+        onCarrying: fileReport.carrying,
+        refused: (_, why) => throw _DidNotCome(why),
+      );
+    }
+    return place();
   }
 
   /// A project made for an import to come into — at the rate of the [movie]
@@ -2985,7 +3135,12 @@ class _ImportDialogState extends State<ImportDialog> {
     final settings = into.settings;
     if (kind == null ||
         !_comesInAsAPiece(path, settings, session: into.session)) {
-      return _placeThrough(into, path, kind, tally, fileReport);
+      return _asThePoolKeeps(
+        into.session,
+        path,
+        fileReport,
+        () => _placeThrough(into, path, kind, tally, fileReport),
+      );
     }
     final pieces = into.session.trimmedPieces;
     // Named from its start, as what the piece is (F-494).
@@ -3000,6 +3155,8 @@ class _ImportDialogState extends State<ImportDialog> {
       outFrame: span.outFrame,
       parts: settings.movieParts,
       pull: pull,
+      // Read here, whichever project the piece is for.
+      from: (hold: _holdBytes, soundPeaks: _soundsOf(path).ensurePeaksFor),
       onProgress: (fraction) => fileReport.cutting(fraction, cut),
     );
     if (piece == null) {
@@ -3010,6 +3167,7 @@ class _ImportDialogState extends State<ImportDialog> {
       landed = await _placeThrough(
         (
           session: into.session,
+          doors: into.doors,
           spot: into.spot,
           settings: settings.copyWith(inFrame: 0, outFrame: piece.frames - 1),
         ),
@@ -3069,7 +3227,7 @@ class _ImportDialogState extends State<ImportDialog> {
     final carry = settings.mode == ImportFileMode.keepInside;
     final bake = settings.bake;
     if (kind == MediaAssetKind.audio) {
-      return into.session.importDoors.importSoundFile(
+      return into.doors.importSoundFile(
         path: path,
         copyIntoProject: carry,
         inFrame: settings.inFrame,
@@ -3093,7 +3251,7 @@ class _ImportDialogState extends State<ImportDialog> {
       return _placeRun(into, path, tally, fileReport);
     }
     if (kind == MediaAssetKind.pdf) {
-      return into.session.importDoors.importPdfFile(
+      return into.doors.importPdfFile(
         path: path,
         destination: settings.into,
         rasterize: bake,
@@ -3131,7 +3289,7 @@ class _ImportDialogState extends State<ImportDialog> {
     _FileReport fileReport, {
     required String row,
     String? sourcePath,
-  }) => into.session.importDoors.importImageFile(
+  }) => into.doors.importImageFile(
     path: picture,
     destination: into.settings.into,
     rasterize: into.settings.bake,
@@ -3175,7 +3333,7 @@ class _ImportDialogState extends State<ImportDialog> {
       mark: into.settings.mark,
       letters: into.session.projectSettings.labelWords.letters,
     );
-    return into.session.importDoors.importPictureRun(
+    return into.doors.importPictureRun(
       files: files,
       name: name,
       settings: into.settings,
@@ -3205,7 +3363,7 @@ class _ImportDialogState extends State<ImportDialog> {
       return false;
     }
     final spot = into.spot! as BlankCelsSpot;
-    final filled = await into.session.importDoors.fillBlankCels(
+    final filled = await into.doors.fillBlankCels(
       files: files,
       spot: spot,
       fit: into.settings.fit,
@@ -3253,7 +3411,7 @@ class _ImportDialogState extends State<ImportDialog> {
       }
       final reads =
           mediaFileName(file) == mediaFileName(path) ||
-          await _readsForPlacement(file, tally);
+          await _readsForPlacement(file, tally, row: path);
       fileReport.reading(doneShare(index + 1, kept.length) / 2);
       if (reads) {
         files.add((path: file, label: picture.frame));
@@ -3277,7 +3435,7 @@ class _ImportDialogState extends State<ImportDialog> {
     String path,
     _FileReport fileReport, {
     String? sourcePath,
-  }) => into.session.importDoors.importVideoFile(
+  }) => into.doors.importVideoFile(
     path: path,
     settings: into.settings,
     onRenderProgress: fileReport.rendered,
@@ -3523,7 +3681,7 @@ class _ImportDialogState extends State<ImportDialog> {
         return landed;
       }
       if (mediaFileName(sheet) != mediaFileName(path) &&
-          !await _readsForPlacement(sheet, tally)) {
+          !await _readsForPlacement(sheet, tally, row: path)) {
         continue;
       }
       landed = await _expandPsd(into, sheet, tally, fileReport) || landed;
@@ -3543,7 +3701,7 @@ class _ImportDialogState extends State<ImportDialog> {
   ) async {
     final List<ImportWarning>? expanded;
     try {
-      expanded = await into.session.importDoors.importPsdExpanded(
+      expanded = await into.doors.importPsdExpanded(
         path: path,
         destination: into.settings.into,
         fit: into.settings.fit,
@@ -3821,7 +3979,7 @@ class _ImportDialogState extends State<ImportDialog> {
       outFrame: shown.outFrame,
       rangeEditable: shown.editable,
       soundPeaks: (path) => _soundsOf(path).ensurePeaksFor(path),
-      holdBytes: _holdBytes,
+      holdBytes: _holdBytesFor(shown.path),
       sound: anew
           ? ViewerSound.ofSession(
               widget.session,
@@ -4634,9 +4792,9 @@ class _ImportDialogState extends State<ImportDialog> {
   final Map<String, ({int bytes, DateTime? written})> _weights = {};
 
   /// The files asked of ([_weightOf]), and those of them no pass has taken
-  /// to the disk yet.
+  /// yet, each with the row that brings it.
   final Set<String> _weightsAsked = {};
-  final List<String> _toWeigh = [];
+  final Map<String, String> _toWeigh = {};
   late final OnePassAtATime _weighings = OnePassAtATime(
     due: () => _toWeigh.isNotEmpty,
     pass: _weigh,
@@ -4644,39 +4802,71 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// What the disk says of the file at [path], or null till it has: a
   /// worker asks it ([filesWeighed]), and every row a pass answers for says
-  /// it at once.
+  /// it at once. [row] is the row that brings it, where [path] is another
+  /// picture of that row's run.
   ///
   /// 🔬card the-import-window-asks-each-files-size-and-day-on-the-screens-
   /// thread (2026-12-28): ↩️`build` asked the disk itself, twice a file, and
   /// a run's row for every picture of it — a run of 1500 on a shared folder
   /// stood the window still for a second (the Surface).
-  ({int bytes, DateTime? written})? _weightOf(String path) {
+  ({int bytes, DateTime? written})? _weightOf(String path, {String? row}) {
     final key = normalizedMediaPath(path);
     if (_weightsAsked.add(key)) {
       if (_toWeigh.isEmpty) {
         // After this build: its other rows' files go in the same pass.
         scheduleMicrotask(_weighings.ask);
       }
-      _toWeigh.add(path);
+      _toWeigh[path] = row ?? path;
     }
     return _weights[key];
   }
 
   Future<bool> _weigh() async {
-    final paths = [..._toWeigh];
+    final asked = {..._toWeigh};
     _toWeigh.clear();
-    final weighed = await filesWeighed(paths);
+    final kept = _weighedInside(asked);
+    final weighed = {
+      ...kept,
+      ...await filesWeighed([
+        for (final path in asked.keys)
+          if (!kept.containsKey(path)) path,
+      ]),
+    };
     if (!mounted) {
       return false;
     }
     setState(() {
-      for (final path in paths) {
+      for (final path in asked.keys) {
         // One that is not there weighs nothing: the import says so of it.
         _weights[normalizedMediaPath(path)] =
             weighed[path] ?? (bytes: 0, written: null);
       }
     });
     return true;
+  }
+
+  /// What the pool recorded of those of [asked] that come from inside the
+  /// project ([_comesFromInside]), as they were kept: its own length, and
+  /// the day its carry wears (🗣️F-589-Q1, 유저 2026-11-14: 「품을 때의 날짜를
+  /// 적어 두고 그것을 띄운다」). ↩️The original was asked, gone or changed
+  /// since: 0 bytes of no day, or another file's.
+  Map<String, ({int bytes, DateTime? written})> _weighedInside(
+    Map<String, String> asked,
+  ) {
+    final kept = _keptInside();
+    final file = widget.session.projectFile;
+    return {
+      for (final MapEntry(key: path, value: row) in asked.entries)
+        if (_comesFromInside(row, kept))
+          if (kept[normalizedMediaPath(path)] case final asset?)
+            path: (
+              bytes:
+                  asset.identity?.lengthBytes ??
+                  file.mediaStoredBytesFor(asset.path) ??
+                  0,
+              written: asset.carriedAs?.modified,
+            ),
+    };
   }
 
   Widget _sourceBar(BuildContext context) {
@@ -4790,14 +4980,9 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 🗣️F-678 (유저 2026-12-09): 「크기는 지금 여러장 묶여도 한 장 크기만
   /// 보이는데 묶음시엔 전체 크기로 하도록」.
   int? _bytesOf(String path) {
-    final kept = _runKeptOf(path);
-    final at = _namesOf(path).among.at;
     // Every one asked for, whatever the one before it answered.
     final each = [
-      if (kept == null)
-        _weightOf(path)?.bytes
-      else
-        for (final picture in kept) _weightOf(at[picture.file]!)?.bytes,
+      for (final file in _filesOf(path)) _weightOf(file, row: path)?.bytes,
     ];
     return each.contains(null) ? null : each.nonNulls.sum;
   }

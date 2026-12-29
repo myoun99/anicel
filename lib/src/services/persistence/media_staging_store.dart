@@ -294,16 +294,7 @@ class MediaStagingStore {
       onProgress,
       (report) => _stageBytes(todo, directory, report),
     );
-    for (final one in written) {
-      done.add(
-        StagedMedia(
-          path: one.path,
-          framed: one.framed,
-          storedLength: one.storedLength,
-        ),
-      );
-    }
-    return done;
+    return done..addAll(written);
   }
 
   /// Whether [carry]'s copy is only waiting on its reader to retire.
@@ -323,10 +314,16 @@ class MediaStagingStore {
   /// The same framing rule and the same address as every carry
   /// ([writeMediaBlob] under [_basePathFor]); a carry already staged keeps
   /// what it has. ⚠️A source that will not read is SKIPPED, as the funnel
-  /// skips a file that will not open — the caller records only what came.
+  /// skips a file that will not open — the caller records only what came,
+  /// and hears of the others in [refused], why each did not.
+  ///
+  /// [onProgress] hears the bytes as they go in, as [stageCarriedBytes]'s
+  /// does.
   Future<List<({MediaCarry carry, StagedMedia staged})>> stageCarriedBytesFrom(
-    Map<MediaCarry, MediaByteSource> sources,
-  ) async {
+    Map<MediaCarry, MediaByteSource> sources, {
+    void Function(double fraction)? onProgress,
+    void Function(MediaCarry carry, String why)? refused,
+  }) async {
     final done = <({MediaCarry carry, StagedMedia staged})>[];
     final todo = <(MediaCarry, MediaByteSource, String)>[];
     for (final MapEntry(key: carry, value: source) in sources.entries) {
@@ -342,18 +339,12 @@ class MediaStagingStore {
       return done;
     }
     Directory(directoryPath).createSync(recursive: true);
-    final written = await onAWorker(() => _stageBytesFrom(todo));
-    for (final (carry, one) in written) {
-      done.add((
-        carry: carry,
-        staged: StagedMedia(
-          path: one.path,
-          framed: one.framed,
-          storedLength: one.storedLength,
-        ),
-      ));
-    }
-    return done;
+    final (:written, :refusals) = await onAWorkerReporting(
+      onProgress,
+      (report) => _stageBytesFrom(todo, report),
+    );
+    refusals.forEach(refused ?? (_, _) {});
+    return done..addAll(written);
   }
 
   /// [stageCarriedBytes] for bytes that have no file yet — a voice take,
@@ -397,11 +388,7 @@ class MediaStagingStore {
         return size;
       },
     );
-    return StagedMedia(
-      path: written.path,
-      framed: written.framed,
-      storedLength: File(written.path).lengthSync(),
-    );
+    return StagedMedia._written(written);
   }
 
   /// 🚨★★★**WHAT A SAVE LEAVES BEHIND, THE ROOM KEEPS** (유저 2026-09-25,
@@ -619,6 +606,14 @@ class StagedMedia {
     required this.storedLength,
   });
 
+  /// What [writeMediaBlob] says it wrote, as it lies on the disk.
+  StagedMedia._written(({String path, bool framed}) blob)
+    : this(
+        path: blob.path,
+        framed: blob.framed,
+        storedLength: File(blob.path).lengthSync(),
+      );
+
   /// Where the staged bytes are.
   final String path;
 
@@ -661,40 +656,69 @@ String? _pathInTheRoom(String directoryPath, String name) =>
 /// [MediaStagingStore.stageCarriedBytesFrom]'s work: [_stageBytes] with the
 /// bytes read from another project's [MediaByteSource] — plain data, so it
 /// crosses the isolate as the carries do — through a reader that keeps its
-/// file open for the whole copy ([MediaByteSource.openWindowReader]).
-List<(MediaCarry, ({String path, bool framed, int storedLength}))>
-_stageBytesFrom(List<(MediaCarry, MediaByteSource, String)> todo) {
-  final out = <(MediaCarry, ({String path, bool framed, int storedLength}))>[];
-  for (final (carry, source, basePath) in todo) {
+/// file open for the whole copy ([MediaByteSource.openWindowReader]). What
+/// did not come says why in its refusals.
+({
+  List<({MediaCarry carry, StagedMedia staged})> written,
+  Map<MediaCarry, String> refusals,
+})
+_stageBytesFrom(
+  List<(MediaCarry, MediaByteSource, String)> todo,
+  void Function(double fraction) report,
+) {
+  final out = <({MediaCarry carry, StagedMedia staged})>[];
+  final refusals = <MediaCarry, String>{};
+  for (final (index, (carry, source, basePath)) in todo.indexed) {
     final MediaWindowReader reader;
     final int length;
     try {
       length = source.lengthSync();
       reader = source.openWindowReader();
-    } on Object {
+    } on Object catch (error) {
+      refusals[carry] = '$error';
       continue;
     }
+    void told(double done) =>
+        report(pieceShare(done, index: index, count: todo.length));
     try {
       final written = writeMediaBlob(
         basePath: basePath,
         length: length,
-        readInto: reader.readIntoSync,
+        readInto: _toldReads(reader.readIntoSync, length, told),
       );
-      out.add((
-        carry,
-        (
-          path: written.path,
-          framed: written.framed,
-          storedLength: File(written.path).lengthSync(),
-        ),
-      ));
-    } on Object {
-      continue;
+      told(1);
+      out.add((carry: carry, staged: StagedMedia._written(written)));
+    } on Object catch (error) {
+      refusals[carry] = '$error';
     } finally {
       reader.close();
     }
   }
-  return out;
+  return (written: out, refusals: refusals);
+}
+
+/// [readInto] for [writeMediaBlob]'s reads of a file of [length] bytes,
+/// [told] how far the file is as they come in.
+int Function(Uint8List buffer, int position, int size) _toldReads(
+  int Function(Uint8List buffer, int position, int size) readInto,
+  int length,
+  void Function(double done) told,
+) {
+  var read = -1;
+  return (buffer, position, size) {
+    final got = readInto(buffer, position, size);
+    // Each of its reads fills its share of the file's: a read back at the
+    // first byte is the next ([mediaBlobReadsAtMost]).
+    read += position == 0 ? 1 : 0;
+    told(
+      pieceShare(
+        doneShare(position + got, length),
+        index: read,
+        count: mediaBlobReadsAtMost,
+      ),
+    );
+    return got;
+  };
 }
 
 /// [MediaStagingStore.stageCarriedBytes]'s work, as a top-level function so
@@ -708,12 +732,12 @@ _stageBytesFrom(List<(MediaCarry, MediaByteSource, String)> todo) {
 /// be a whole folder, and one unreadable asset must not cost the rest their
 /// bytes — the pool then simply has no staged copy for it, which is the
 /// same state as never having asked.
-List<({String path, bool framed, int storedLength})> _stageBytes(
+List<StagedMedia> _stageBytes(
   List<MediaCarry> carries,
   String directoryPath,
   void Function(double fraction) report,
 ) {
-  final out = <({String path, bool framed, int storedLength})>[];
+  final out = <StagedMedia>[];
   for (final (index, carry) in carries.indexed) {
     final basePath = _pathInTheRoom(directoryPath, mediaCarryName(carry));
     if (basePath == null) {
@@ -729,32 +753,16 @@ List<({String path, bool framed, int storedLength})> _stageBytes(
       final length = handle.lengthSync();
       void told(double done) =>
           report(pieceShare(done, index: index, count: carries.length));
-      var read = -1;
       final written = writeMediaBlob(
         basePath: basePath,
         length: length,
-        readInto: (buffer, position, size) {
+        readInto: _toldReads((buffer, position, size) {
           handle.setPositionSync(position);
-          final got = handle.readIntoSync(buffer, 0, size);
-          // Each of its reads fills its share of the file's: a read back at
-          // the first byte is the next ([mediaBlobReadsAtMost]).
-          read += position == 0 ? 1 : 0;
-          told(
-            pieceShare(
-              doneShare(position + got, length),
-              index: read,
-              count: mediaBlobReadsAtMost,
-            ),
-          );
-          return got;
-        },
+          return handle.readIntoSync(buffer, 0, size);
+        }, length, told),
       );
       told(1);
-      out.add((
-        path: written.path,
-        framed: written.framed,
-        storedLength: File(written.path).lengthSync(),
-      ));
+      out.add(StagedMedia._written(written));
     } finally {
       handle.closeSync();
     }

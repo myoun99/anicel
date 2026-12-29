@@ -17,6 +17,7 @@ import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/media_asset.dart' show MediaFitMode;
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/media_asset.dart' show mediaFileNameParts;
+import 'package:anicel/src/models/media_asset.dart' show normalizedMediaPath;
 import 'package:anicel/src/models/media_folder.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
@@ -55,6 +56,7 @@ import '../../helpers/import_rows.dart';
 import '../../helpers/placed_sound_conform.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
+import '../../helpers/staged_carry.dart' show carryIn;
 import '../../helpers/stand_in_movie.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
@@ -447,6 +449,38 @@ void main() {
     ]);
     expect(alone.duration, isNot(silent.duration), reason: '⛔premise');
     expect(both.duration, silent.duration, reason: 'as long as its pictures');
+  });
+
+  testWidgets('a sound in a new project\'s bundle is that project\'s own, '
+      'as the pictures it came with are — the carry this pool has of it stays '
+      'as it was', (tester) async {
+    final at = await folder(tester, 'c012', ['A1']);
+    final sound = normalizedMediaPath('$at/A.wav');
+    File(sound).writeAsBytesSync(
+      encodeConform(
+        samples: Float32List(480),
+        channels: 1,
+        sampleRate: 48000,
+      ),
+    );
+    final opened = await open(tester, [at], cuts: [cut('1')]);
+    final here = opened.session;
+    await tester.runAsync(
+      () => here.mediaPool.importMediaFiles([sound], copyIntoProject: true),
+    );
+    final mine = carryIn(here, sound);
+    expect(mine, isNotNull, reason: '⛔premise');
+
+    await turnInto(tester, bundleKey(tester, 0), ImportBundleKind.newProject);
+    await import(tester);
+
+    final there = opened.projects.sessions.last;
+    expect(there, isNot(same(here)));
+    expect(
+      there.repository.requireProject().mediaAssetByPath(sound),
+      isNotNull,
+    );
+    expect(carryIn(here, sound), mine, reason: 'not taken anew here');
   });
 
   testWidgets('a run moves with every picture handed in of it — and a '

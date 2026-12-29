@@ -34,6 +34,16 @@ external int _openSpan(
   int framed,
 );
 
+@Native<Int32 Function(Pointer<Utf8>, Int64, Int64, Int32)>(
+  symbol: 'qa_video_decode_open_span_nv12',
+)
+external int _openSpanNv12(
+  Pointer<Utf8> utf8Path,
+  int offset,
+  int length,
+  int framed,
+);
+
 @Native<
   Int32 Function(
     Int32,
@@ -151,20 +161,7 @@ final class QaVideoDecoder {
   QaVideoDocument? openDocument(
     String path, {
     ({int offset, int length, bool framed})? span,
-  }) {
-    final handle = _opened(
-      path,
-      (utf8Path) => span == null
-          ? _open(utf8Path)
-          : _openSpan(
-              utf8Path,
-              span.offset,
-              span.length,
-              span.framed ? 1 : 0,
-            ),
-    );
-    return _documentOf(handle, path, span, QaVideoPixels.rgba);
-  }
+  }) => _opened(path, span, QaVideoPixels.rgba);
 
   /// Opens [path] as [openDocument] does, for the movie's own 4:2:0
   /// ([QaVideoPixels.nv12]): [frameOf] hands each frame as the decoder
@@ -172,21 +169,32 @@ final class QaVideoDecoder {
   /// movie calls it — what a trimmed piece is written of (🗣️유저
   /// 2026-11-14, trimmed-movie-decodes-to-nv12-Q1: 「원본의 색을 그대로 따라
   /// 쓴다」).
-  QaVideoDocument? openNv12Document(String path) => _documentOf(
-    _opened(path, _openNv12),
-    path,
-    null,
-    QaVideoPixels.nv12,
-  );
+  QaVideoDocument? openNv12Document(
+    String path, {
+    ({int offset, int length, bool framed})? span,
+  }) => _opened(path, span, QaVideoPixels.nv12);
 
-  /// The handle [open] answers for [path], spelled for the native side.
-  static int _opened(String path, int Function(Pointer<Utf8> path) open) {
+  /// The movie [path] is — or the one [span] of it holds — for its
+  /// [pixels].
+  QaVideoDocument? _opened(
+    String path,
+    ({int offset, int length, bool framed})? span,
+    QaVideoPixels pixels,
+  ) {
+    final (whole, inside) = switch (pixels) {
+      QaVideoPixels.rgba => (_open, _openSpan),
+      QaVideoPixels.nv12 => (_openNv12, _openSpanNv12),
+    };
     final utf8Path = path.toNativeUtf8(allocator: malloc);
+    final int handle;
     try {
-      return open(utf8Path);
+      handle = span == null
+          ? whole(utf8Path)
+          : inside(utf8Path, span.offset, span.length, span.framed ? 1 : 0);
     } finally {
       malloc.free(utf8Path);
     }
+    return _documentOf(handle, path, span, pixels);
   }
 
   /// The document [handle] holds, as it says itself — or none, and the

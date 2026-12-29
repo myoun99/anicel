@@ -12,8 +12,6 @@ import '../../services/brush_frame_store.dart' show CopiedPicture;
 import '../../services/clipboard/layer_copy_payload.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cut_command_coordinator.dart' show PastedLayer;
-import '../../services/media/media_byte_source.dart' show MediaByteSource;
-import '../../services/persistence/media_staging_store.dart';
 import '../../services/wait_window.dart' show drawingsOf;
 import 'independent_clip_mint.dart';
 import 'layer_stack.dart';
@@ -47,8 +45,7 @@ class LayerClipboard implements BringsMedia {
     required ChangeSink changes,
     required LayerStack layerStack,
     required RenderCaches renderCaches,
-    required Future<MediaByteSource> Function(String poolPath) mediaBytesOf,
-    required MediaStagingStore staging,
+    required MediaCrossing crossing,
     required RowSelection rowSelection,
     required LayerVerbs layerVerbs,
   }) : _board = board,
@@ -57,8 +54,8 @@ class LayerClipboard implements BringsMedia {
        _changes = changes,
        _layerStack = layerStack,
        _renderCaches = renderCaches,
-       _mediaBytesOf = mediaBytesOf,
-       _staging = staging,
+       _crossing = crossing,
+       _held = HeldArrival(crossing),
        _rowSelection = rowSelection,
        _layerVerbs = layerVerbs;
 
@@ -79,14 +76,12 @@ class LayerClipboard implements BringsMedia {
   final LayerStack _layerStack;
   final RenderCaches _renderCaches;
 
-  /// Where this project keeps a medium's bytes ([CopiedNames.bytesOf]).
-  final Future<MediaByteSource> Function(String poolPath) _mediaBytesOf;
-
-  /// Where a paste from another project stages the media it carries in.
-  final MediaStagingStore _staging;
+  /// The road what a copy names takes to another project, and what a paste
+  /// here lands with comes by.
+  final MediaCrossing _crossing;
 
   /// What a wait held for the next paste of the board's copy.
-  final HeldArrival _held = HeldArrival();
+  final HeldArrival _held;
 
   bool get hasLayerClipboard => _board._copy != null;
 
@@ -237,8 +232,7 @@ class LayerClipboard implements BringsMedia {
       _CopiedRows(
         from: this,
         rows: copied,
-        names: namesOfACopy(
-          project: _project.repository.requireProject(),
+        names: _crossing.namesOf(
           media: {
             for (final row in copied) ...{
               ?row.payload.mediaReference?.assetPath,
@@ -252,7 +246,6 @@ class LayerClipboard implements BringsMedia {
                 row.payload.instructions.values,
               ),
           },
-          bytesOf: _mediaBytesOf,
         ),
       ),
     );
@@ -310,16 +303,13 @@ class LayerClipboard implements BringsMedia {
   /// (F-53: every wait has one).
   @override
   bool get pasteMustHoldMedia =>
-      _held.mustHold(_board._copy, _project.repository.requireProject());
+      _held.mustHold(_board._copy);
 
   /// Holds them — as carries of THIS project's own, staged before anything
-  /// records them ([holdCarriedMediaOf]) — for the next paste of the copy.
+  /// records them ([MediaCrossing.holdCarried]) — for the next paste of the
+  /// copy.
   @override
-  Future<void> holdWhatThePasteBrings() => _held.hold(
-    _board._copy,
-    _project.repository.requireProject(),
-    _staging,
-  );
+  Future<void> holdWhatThePasteBrings() => _held.hold(_board._copy);
 
   /// Whether a row of the board may land here.
   bool get canPasteRows => _board._copy?.rows.any(_lands) ?? false;
@@ -349,10 +339,7 @@ class LayerClipboard implements BringsMedia {
     // The rows land with what they name and this project lacks — their
     // media, their terms, spelled as this project spells them (I-7,
     // [HeldArrival]).
-    final arrival = _held.arrivalFor(
-      copy,
-      _project.repository.requireProject(),
-    );
+    final arrival = _held.arrivalFor(copy);
     final pasted = <({_CopiedLayer row, PastedLayer landed})>[];
     final landedAs = <LayerId, PastedLayer>{};
     final bases = {
@@ -393,7 +380,7 @@ class LayerClipboard implements BringsMedia {
     }
 
     _project.historyManager.runAsOneStep('Paste rows', () {
-      landArrival(_project, arrival);
+      _crossing.land(arrival);
       // The TOP row first, each right under the rows put down before it in
       // its place ([seatUnderBlock]), so the block reads as it was copied —
       // and a folder, standing right above what it holds, lands before it.

@@ -571,6 +571,23 @@ pub unsafe extern "C" fn qa_video_decode_open_span(
     unsafe { open(path, Some((offset, length, framed != 0)), Pixels::Rgba) }
 }
 
+/// Opens the movie a span of `path` holds, as [`qa_video_decode_open_span`]
+/// finds it, for its own 4:2:0 as [`qa_video_decode_open_nv12`] hands it —
+/// what a piece of a movie the project carries is cut from.
+///
+/// # Safety
+/// `path` is null or a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_video_decode_open_span_nv12(
+    path: *const c_char,
+    offset: i64,
+    length: i64,
+    framed: i32,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    unsafe { open(path, Some((offset, length, framed != 0)), Pixels::Nv12) }
+}
+
 /// The movie's shown size, frame count and rate, into whichever of the
 /// out-parameters are not null.
 ///

@@ -57,7 +57,7 @@ void main() {
 
     watch.step('cutting the piece');
     final cut = await writeMovieSpan(
-      at('source.mp4'),
+      MediaFileBytes(at('source.mp4')),
       at('piece.mp4'),
       trim: (inFrame: 3, outFrame: 8),
       clock: (
@@ -136,7 +136,7 @@ void main() {
 
     watch.step('cutting the piece');
     final cut = await writeMovieSpan(
-      at('source.mp4'),
+      MediaFileBytes(at('source.mp4')),
       at('piece.mp4'),
       trim: (inFrame: inFrame, outFrame: inFrame + 6),
       clock: (
@@ -206,7 +206,7 @@ void main() {
 
     watch.step('cutting the piece');
     final cut = await writeMovieSpan(
-      at('source.mp4'),
+      MediaFileBytes(at('source.mp4')),
       at('piece.mp4'),
       trim: (inFrame: inFrame, outFrame: inFrame + 6),
       clock: clock,

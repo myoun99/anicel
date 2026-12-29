@@ -41,10 +41,8 @@ import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cel_picture_replace_command.dart';
 import '../../services/editing/cut_duplicate_helpers.dart'
     show MirrorCopies, mirrorCopiesFor;
-import '../../services/media/media_byte_source.dart' show MediaByteSource;
 import '../../services/project_lookup.dart'
     show attachedMirrorGroupOf, cutIdOfLayer;
-import '../../services/persistence/media_staging_store.dart';
 import '../storyboard_layer_policy.dart' show ConteWordsBlock;
 import '../text/app_strings.dart';
 import '../widgets/cursor_notice.dart' show cursorNotices;
@@ -85,8 +83,7 @@ class FrameClipboard implements BringsMedia {
     required ActiveCutControllers controllers,
     required RenderCaches renderCaches,
     required PixelEditing pixelEditing,
-    required Future<MediaByteSource> Function(String poolPath) mediaBytesOf,
-    required MediaStagingStore staging,
+    required MediaCrossing crossing,
     required LaneVerbs laneVerbs,
     required Transitions transitions,
     required ConteWords conteWords,
@@ -103,8 +100,8 @@ class FrameClipboard implements BringsMedia {
        _controllers = controllers,
        _renderCaches = renderCaches,
        _pixelEditing = pixelEditing,
-       _mediaBytesOf = mediaBytesOf,
-       _staging = staging,
+       _crossing = crossing,
+       _held = HeldArrival(crossing),
        _laneVerbs = laneVerbs,
        _transitions = transitions,
        _conteWords = conteWords,
@@ -222,15 +219,12 @@ class FrameClipboard implements BringsMedia {
       _project.activeCutMediaStartFrame +
       _project.rowAxisOffset(row);
 
-  /// Where this project keeps a medium's bytes — what a copy made HERE
-  /// tells a paste into another project to read ([CopiedNames.bytesOf]).
-  final Future<MediaByteSource> Function(String poolPath) _mediaBytesOf;
-
-  /// Where a paste from another project stages the media it carries in.
-  final MediaStagingStore _staging;
+  /// The road what a copy names takes to another project, and what a paste
+  /// here lands with comes by.
+  final MediaCrossing _crossing;
 
   /// What a wait held for the next paste of the board's copy.
-  final HeldArrival _held = HeldArrival();
+  final HeldArrival _held;
 
   /// The app's frame board ([FrameBoard]) — every open project's clipboard
   /// reads and writes the same one (I-7).
@@ -1452,8 +1446,7 @@ class FrameClipboard implements BringsMedia {
           at - _trackStartOf(place): event,
       },
       words: [for (final block in _wordsUnder(place)) block.words],
-      names: namesOfACopy(
-        project: _project.repository.requireProject(),
+      names: _crossing.namesOf(
         media: {
           for (final row in rows)
             for (final sound in row.sounds) sound.filePath,
@@ -1461,7 +1454,6 @@ class FrameClipboard implements BringsMedia {
         terms: termsSpelledBy([
           for (final row in rows) ...row.clip.exposures.values,
         ]),
-        bytesOf: _mediaBytesOf,
       ),
     ));
     _changes.notifyChanged();
@@ -1472,16 +1464,13 @@ class FrameClipboard implements BringsMedia {
   /// (F-53: every wait has one).
   @override
   bool get pasteMustHoldMedia =>
-      _held.mustHold(_copiedFrame, _project.repository.requireProject());
+      _held.mustHold(_copiedFrame);
 
   /// Holds them — as carries of THIS project's own, staged before anything
-  /// records them ([holdCarriedMediaOf]) — for the next paste of the copy.
+  /// records them ([MediaCrossing.holdCarried]) — for the next paste of the
+  /// copy.
   @override
-  Future<void> holdWhatThePasteBrings() => _held.hold(
-    _copiedFrame,
-    _project.repository.requireProject(),
-    _staging,
-  );
+  Future<void> holdWhatThePasteBrings() => _held.hold(_copiedFrame);
 
   /// ㉕: the copied cel's content here, as a cel of its own.
   ///
@@ -2101,10 +2090,7 @@ class FrameClipboard implements BringsMedia {
     // media, its terms, spelled as this project spells them (I-7). From
     // another project that is what makes the row whole; at home it is, as a
     // rule, nothing ([HeldArrival]).
-    final arrival = _held.arrivalFor(
-      copied,
-      _project.repository.requireProject(),
-    );
+    final arrival = _held.arrivalFor(copied);
     final layer = place._row;
     // Where each row takes the clip is its landing's ([_landingsOn]).
     //
@@ -2200,7 +2186,7 @@ class FrameClipboard implements BringsMedia {
         ? _wordsLaidBy(place, copied.words)
         : const <(ConteWordsBlock, String)>[];
     _project.historyManager.runAsOneStep(description, () {
-      landArrival(_project, arrival);
+      _crossing.land(arrival);
       cutMoved = _splice(runs: runs, description: description);
       for (final (:row, :keys, :at) in _keysLaidBy(place, copied, landings)) {
         _laneVerbs.pasteKeysOnRow(

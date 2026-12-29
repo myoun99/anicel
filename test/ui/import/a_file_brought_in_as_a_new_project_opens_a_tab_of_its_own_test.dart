@@ -384,10 +384,10 @@ void main() {
     expect(carryIn(made, png), isNot(kept), reason: 'a carry of its own');
   });
 
-  testWidgets('a pool row bound for a new project shows what comes in — the '
-      'file itself, its size read again from it, not this project\'s copy '
-      '(F-550-Q3 「미리보기는 고른 파일을 보인다」; I-156-Q5 asks whether '
-      'the copy should come instead)', (tester) async {
+  testWidgets('🗣️a pool row bound for a new project is what the pool keeps — '
+      'this project\'s copy, shown and brought in, not the file as it has '
+      'changed since (I-156-Q5 「품은거는 항상 뭘하든 품은 데이터를 '
+      '읽는것임」)', (tester) async {
     final projects = tabs();
     final path = await carriedThenChanged(tester, projects.active);
     await openWindow(tester, projects, path, fromThePool: true);
@@ -404,17 +404,13 @@ void main() {
     );
 
     await pick(tester, 'into', path, 'newProject');
-    await settleAsync(
-      tester,
-      () => resolutionOf(tester, path) == '16×16',
-      step: step,
-    );
-    expect(resolutionOf(tester, path), '16×16');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(resolutionOf(tester, path), '8×8', reason: 'the copy all along');
     await pressImport(tester, projects);
 
     expect(
       theCut(projects.active).canvasSize,
-      const CanvasSize(width: 16, height: 16),
+      const CanvasSize(width: 8, height: 8),
     );
   });
 
@@ -448,12 +444,17 @@ void main() {
     expect(here.mediaPool.mediaAssets.single.carried, isFalse);
   });
 
-  testWidgets('a pool row whose file is gone makes no new project — the new '
-      'one would hold no copy of it — and the window says it could not '
-      'read it', (tester) async {
+  testWidgets('a pool row that points at a file that is gone makes no new '
+      'project, and the window says it could not read it', (tester) async {
     final projects = tabs();
     final here = projects.active;
-    final path = await carriedThenChanged(tester, here, gone: true);
+    final path = normalizedMediaPath(
+      (await tester.runAsync(() => writeSolidPng(tempDir, 'bg.png')))!,
+    );
+    await tester.runAsync(
+      () => here.mediaPool.importMediaFiles([path], copyIntoProject: false),
+    );
+    await tester.runAsync(() => File(path).delete());
     await openWindow(tester, projects, path, fromThePool: true);
     await pick(tester, 'into', path, 'newProject');
     await pressImport(tester, projects);

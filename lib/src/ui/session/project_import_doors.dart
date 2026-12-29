@@ -238,6 +238,7 @@ class ProjectImportDoors {
     required ProjectFrameRate Function() frameRate,
     required HoldMediaBytes holdBytes,
     required BrushFrameEditingCoordinator? Function() editing,
+    MediaPool? keptIn,
   }) : _project = project,
        _changes = changes,
        _renderCaches = renderCaches,
@@ -246,8 +247,31 @@ class ProjectImportDoors {
        _pool = pool,
        _conforms = conforms,
        _frameRate = frameRate,
-       _holdBytes = holdBytes,
+       _holdBytes = keptIn?.holdBytes ?? holdBytes,
+       _keptIn = keptIn,
        _editing = editing;
+
+  /// These doors bringing into their project what [pool], another open
+  /// project's, keeps — read where it keeps it, and called what it is
+  /// called there: a file of its pool brought in as a new project (🗣️
+  /// I-156-Q5, 유저 2026-11-04: 「품은거는 항상 뭘하든 품은 데이터를
+  /// 읽는것임」).
+  ///
+  /// ⚠️They put nothing of [pool]'s in this project's own: a placement that
+  /// leaves its file there has it brought first ([MediaPool.takeFrom]).
+  ProjectImportDoors readingFrom(MediaPool pool) => ProjectImportDoors(
+    project: _project,
+    changes: _changes,
+    renderCaches: _renderCaches,
+    landing: _landing,
+    fingerprints: _fingerprints,
+    pool: _pool,
+    conforms: _conforms,
+    frameRate: _frameRate,
+    holdBytes: _holdBytes,
+    editing: _editing,
+    keptIn: pool,
+  );
 
   final ProjectAccess _project;
   final ChangeSink _changes;
@@ -280,6 +304,20 @@ class ProjectImportDoors {
   /// ORIGINAL: gone, the placement failed; edited, the edit landed (card
   /// `carried-bytes-every-reader`).
   final HoldMediaBytes _holdBytes;
+
+  /// The pool of the project the files are kept in, where it is not this
+  /// one's ([readingFrom]).
+  final MediaPool? _keptIn;
+
+  /// The file at [path], called what the pool it is kept in calls it — a
+  /// piece cut from [sourcePath], what it calls the whole.
+  FileToLand _toLand(String path, [String? sourcePath]) => (
+    path: path,
+    named: _keptIn?.mediaAssets
+        .where((asset) => asset.path == normalizedMediaPath(sourcePath ?? path))
+        .firstOrNull
+        ?.name,
+  );
 
   /// Imports one still or animated image file (PNG/JPEG/GIF…) — the
   /// import window's core verb. Reference mode (default) stamps
@@ -330,7 +368,7 @@ class ProjectImportDoors {
     // not have images to leak.
     final gate = _landing.arriveAt(
       destination,
-      path: path,
+      file: _toLand(path, sourcePath),
       spot: spot,
       mark: mark,
     );
@@ -526,7 +564,7 @@ class ProjectImportDoors {
     }
     final gate = _landing.arriveAt(
       settings.into,
-      path: files.first.path,
+      file: _toLand(files.first.path),
       spot: spot,
       mark: settings.mark,
     );
@@ -596,13 +634,11 @@ class ProjectImportDoors {
     final coordinator = _editing();
     final cut = files.isEmpty
         ? null
-        : _landing
-              .arriveAt(
-                ImportDestination.activeCutLayer,
-                path: files.first.path,
-                spot: spot,
-              )
-              ?.targetCut;
+        : _landing.arriveAt(
+            ImportDestination.activeCutLayer,
+            file: _toLand(files.first.path),
+            spot: spot,
+          )?.targetCut;
     if (coordinator == null || cut == null) {
       return null;
     }
@@ -839,7 +875,7 @@ class ProjectImportDoors {
     // read, so a refused import never has pixels to leak.
     final gate = _landing.arriveAt(
       destination,
-      path: path,
+      file: _toLand(path),
       spot: spot,
       mark: mark,
     );
@@ -945,7 +981,7 @@ class ProjectImportDoors {
     // import must not have opened a document to leak.
     final gate = _landing.arriveAt(
       destination,
-      path: path,
+      file: _toLand(path, sourcePath),
       spot: spot,
       mark: mark,
     );
@@ -1144,7 +1180,7 @@ class ProjectImportDoors {
     // must not have a document to leak.
     final gate = _landing.arriveAt(
       settings.into,
-      path: path,
+      file: _toLand(path, sourcePath),
       spot: spot,
       mark: settings.mark,
     );
@@ -1342,7 +1378,7 @@ class ProjectImportDoors {
           ? arrival
           : _landing.arriveAt(
               ImportDestination.activeCutLayer,
-              path: arrival.source,
+              file: (path: arrival.source, named: arrival.displayName),
             );
       if (soundArrival != null) {
         _landing.landSound(
@@ -2422,7 +2458,10 @@ class ProjectImportDoors {
     /// See [importVideoFile]'s: the sound's conform reads the file.
     void Function(double fraction)? onReading,
   }) async {
-    final gate = _landing.arriveOnSeRows(path: path, spot: spot);
+    final gate = _landing.arriveOnSeRows(
+      file: _toLand(path, sourcePath),
+      spot: spot,
+    );
     if (gate == null) {
       return false;
     }

@@ -53,6 +53,7 @@ import '../audio/audio_conform_store.dart';
 import 'media_fingerprint_ledger.dart';
 import 'project_file.dart';
 import 'session_roles.dart';
+import 'what_a_copy_brings.dart' show MediaCrossing;
 
 /// One kind of the pool's — its files, or its folders — seen at one level
 /// of it, with those a drag [carried] (F-702 ④).
@@ -118,6 +119,7 @@ class MediaPool {
     required ChangeSink changes,
     required ProjectFile file,
     required MediaStagingStore staging,
+    required MediaCrossing crossing,
     required AudioConformStore conforms,
     required MediaFingerprintLedger fingerprints,
     required SheetPhotoEdits sheetPhotos,
@@ -127,6 +129,7 @@ class MediaPool {
        _changes = changes,
        _file = file,
        _staging = staging,
+       _crossing = crossing,
        _conforms = conforms,
        _fingerprints = fingerprints,
        _sheetPhotos = sheetPhotos,
@@ -137,6 +140,7 @@ class MediaPool {
   final ChangeSink _changes;
   final ProjectFile _file;
   final MediaStagingStore _staging;
+  final MediaCrossing _crossing;
   final AudioConformStore _conforms;
   final MediaFingerprintLedger _fingerprints;
 
@@ -325,6 +329,44 @@ class MediaPool {
     _carriesToHold(arriving),
     onProgress: onProgress,
   );
+
+  /// Where a medium's bytes are — the project's own copy first
+  /// (`ProjectFile.holdMediaBytes`).
+  Future<HeldMediaBytes> holdBytes(String path) => _file.holdMediaBytes(path);
+
+  /// The entries [from] lists at [paths] recorded in this pool, as a cut
+  /// split out into a project of its own brings its media ([MediaCrossing]):
+  /// what [from] carries comes as this project's own carry, its bytes read
+  /// where [from] keeps them, whatever became of the file it was imported
+  /// from; what [from] points at, as the same file. What this pool lists
+  /// already stays its own.
+  ///
+  /// 🗣️I-156-Q5 (유저 2026-11-04: 「품은 데이터를 옮겨 품는다 … 품은거는
+  /// 항상 뭘하든 품은 데이터를 읽는것임」; 2026-12-29: 「참조된 파일을 새
+  /// 프로젝트하면 같은파일 참조하게 독립적으로 만들면되니」).
+  ///
+  /// [onCarrying] hears the bytes as they come; [refused] is told of a
+  /// carried one that did not, and why.
+  Future<void> takeFrom(
+    MediaPool from,
+    Iterable<String> paths, {
+    void Function(double fraction)? onCarrying,
+    void Function(String poolPath, String why)? refused,
+  }) async {
+    final names = from._crossing.namesOf(
+      media: paths.map(normalizedMediaPath),
+    );
+    final arrival = _crossing.arrivalOf(
+      names,
+      held: await _crossing.holdCarried(
+        names,
+        onProgress: onCarrying,
+        refused: refused,
+      ),
+    );
+    _crossing.land(arrival);
+    _changes.notifyChanged();
+  }
 
   /// What a company's [paper] needs to print in this project (🗣️I-197-Q1:
   /// 「쓰는 프로젝트에 사본」): the paper on its picture as the pool spells
