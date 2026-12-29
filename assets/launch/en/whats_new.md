@@ -106,7 +106,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **PSDs with many layers come in faster, on half the memory or less** — When a PSD was opened out into layers, every layer used to be unpacked at once and then cut one by one. Now layers are unpacked only as they are needed, and several are cut side by side. Exporting a PSD takes less memory too.
 - **PSDs numbered in a row come in as the frames of one layer** — PSDs grouped by number, such as A1, A2 and A3, used to come in only with each one opened out into its layers. Now choose "Merge layers" under "Options" in the import window, and they come in as frames 1, 2 and 3 of one layer.
 - **The screen stutters less while a large .clip opens** — While a .clip with 194 vector layers opened over 17 seconds, the screen used to stand still for about 4 seconds in all. Now it is 0.2 to 0.4 seconds (Surface Pro 11). Opening takes as long as before.
-- **The export window stalls the screen less** — The short stalls when you first opened the export window after starting the app, and when you pressed "Image", are shorter. The screen also stutters less while a movie is exported, and the export is about a tenth faster (Surface Pro 11).
+- **The export window stalls the screen less** — The short stalls when you first opened the export window after starting the app, and when you pressed "Image", are shorter. The screen also stutters less while a movie is exported, and the export is about a tenth faster (Surface Pro 11). The short freezes during an export while other programs keep the machine busy are reduced too. Exporting a run of numbered pictures finishes sooner, as several are processed at once.
 
 ## Fixed
 
@@ -148,6 +148,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - When you drag a panel's tab to the empty part of a tab row, the mark now shows where it will land: at the end. It used to be shown at the front, though the tab landed at the end.
 - With a phone held upright and "Interface scale" at 100%, all the tabs of Preferences are in sight. The last one was past the window's right edge, where a finger could not open it. The result of an export, which showed one letter there, can now be read in full.
 - The about window, the licenses, a text field's right-click menu and "Preferences" › "System" now read in the language you picked. Some of their words stayed in English.
+- The first screen no longer comes up late when you start the app again after it closed unexpectedly, or after you swiped it away on a phone or tablet. The temporary files of the time before are now deleted apart from it.
 - With a phone held upright, the preview now stands above in the import window and in "Fit the paper", and the list and settings below take the full width. They used to sit beside the preview and were too narrow.
 - In a narrow window, the zoom and rotation buttons above the canvas can all be pressed. Their ends used to slip under the panels open on either side.
 - When you copy the camera row together with other rows and paste while on the conte panel's transition row, the camera keys now go to their place in that cut. From the second cut on, they used to land past the cut's end.
