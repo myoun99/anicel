@@ -12,7 +12,8 @@ import 'package:anicel/src/ui/widgets/handle_mark.dart';
 ///
 /// 🗣️유저 2026-11-24: 「변형도구 꼭짓점의 사각형, 일단 범위 더 크게하고,
 /// 평소엔 작다가(인식박스크기는 동일) 호버되있거나 조작중에 인식박스크기만큼
-/// 커지도록」 · H79-Q1 「동그란 점도 같이」 · H79-Q2 「16px」.
+/// 커지도록」 · H79-Q1 「동그란 점도 같이」 · H79-Q2 「16px」. An effect's
+/// marks each in a shape of its own (2026-12-29), taken by the same law.
 void main() {
   const at = Offset(40, 40);
 
@@ -53,6 +54,24 @@ void main() {
         handleMarkTakes(HandleMarkShape.square, at, at + const Offset(6, 6)),
         isTrue,
       );
+    });
+
+    test('every other mark is taken as wide and as high as it is drawn under '
+        'the hand', () {
+      for (final (shape, reach) in const [
+        (HandleMarkShape.diamond, Offset(8, 8)),
+        (HandleMarkShape.pill, Offset(14, 6)),
+        (HandleMarkShape.strip, Offset(23, 8)),
+        (HandleMarkShape.dotted, Offset(8, 8)),
+        (HandleMarkShape.pick, Offset(12, 12)),
+      ]) {
+        bool takes(double dx, double dy) =>
+            handleMarkTakes(shape, at, at + Offset(dx, dy));
+        expect(takes(reach.dx - 0.5, 0), isTrue, reason: shape.name);
+        expect(takes(0, reach.dy - 0.5), isTrue, reason: shape.name);
+        expect(takes(reach.dx + 0.5, 0), isFalse, reason: shape.name);
+        expect(takes(0, reach.dy + 0.5), isFalse, reason: shape.name);
+      }
     });
   });
 
@@ -117,22 +136,39 @@ void main() {
   }
 
   for (final shape in HandleMarkShape.values) {
+    final rest = switch (shape) {
+      HandleMarkShape.square ||
+      HandleMarkShape.disc ||
+      HandleMarkShape.dotted => const Size(9, 9),
+      HandleMarkShape.diamond => const Size(12.6, 12.6),
+      HandleMarkShape.pill => const Size(15.75, 6.75),
+      // As long as its value's whole range is, whoever's hand is on it.
+      HandleMarkShape.strip => const Size(46, 9),
+      HandleMarkShape.pick => const Size(13.5, 13.5),
+    };
+
     testWidgets('🎯${shape.name}: under the hand it is drawn across the box '
         'it is taken in', (tester) async {
       sameBox(
         await painted(tester, shape: shape, underHand: true),
-        handleGrabBox(at),
+        handleGrabBox(at, shape: shape),
         shape.name,
       );
     });
 
-    testWidgets('🎯${shape.name}: at rest it is drawn 9px across, its line '
-        'on its edge — smaller than it is taken', (tester) async {
+    testWidgets('🎯${shape.name}: at rest it is drawn $rest, its line on its '
+        'edge — smaller than it is taken', (tester) async {
       sameBox(
         await painted(tester, shape: shape, underHand: false),
-        Rect.fromCenter(center: at, width: 10.5, height: 10.5),
+        Rect.fromCenter(
+          center: at,
+          width: rest.width,
+          height: rest.height,
+        ).inflate(0.75),
         shape.name,
       );
+      final taken = handleGrabBox(at, shape: shape).size;
+      expect(rest.width * rest.height, lessThan(taken.width * taken.height));
     });
   }
 
