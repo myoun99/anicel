@@ -1451,65 +1451,8 @@ class _TimelineRowEditChromeLayerState
     if (callbacks == null || layerId == null) {
       return;
     }
-    void pick(TimelineRunEdgeMode? mode, {bool scopeToSelection = false}) =>
-        callbacks.onEdgeModeSelected(
-          layerId,
-          target.blockStartIndex,
-          target.side,
-          mode,
-          scopeToSelection: scopeToSelection,
-        );
-    // Whether the LIVE selection can scope a pattern right now (UI-R19 #2):
-    // the explicit entry replaces the old silent capture — "Repeat" now
-    // ALWAYS means the whole run.
-    final selectionScopes =
-        callbacks.canScopeToSelection?.call(
-          layerId,
-          target.blockStartIndex,
-          target.side,
-        ) ??
-        false;
     setState(() => _menuOpenId = target.id);
-    await showPanelFlyout(
-      context,
-      // The tag has no widget of its own to anchor on any more, so the
-      // shared flyout takes the painted rect instead (still ONE popup
-      // shell — no surface-local copy).
-      anchorRect: target.rect,
-      entries: [
-        PanelFlyoutItem(
-          keyValue: 'run-edge-mode-none',
-          label: AppText.strings.tlRunEdgeNone,
-          selected: target.mode == null,
-          onSelected: () => pick(null),
-        ),
-        PanelFlyoutItem(
-          keyValue: 'run-edge-mode-hold',
-          label: AppText.strings.tlRunEdgeHold,
-          selected: target.mode == TimelineRunEdgeMode.hold,
-          onSelected: () => pick(TimelineRunEdgeMode.hold),
-        ),
-        PanelFlyoutItem(
-          keyValue: 'run-edge-mode-repeat',
-          label: AppText.strings.tlRepeat,
-          selected:
-              target.mode == TimelineRunEdgeMode.repeat && !target.hasPattern,
-          onSelected: () => pick(TimelineRunEdgeMode.repeat),
-        ),
-        // Listed while a selection can scope it — or one already does (the
-        // current row doubles as the "this edge repeats a SELECTION"
-        // status).
-        if (selectionScopes || target.hasPattern)
-          PanelFlyoutItem(
-            keyValue: 'run-edge-mode-repeat-selection',
-            label: AppText.strings.tlRepeatSelection,
-            selected:
-                target.mode == TimelineRunEdgeMode.repeat && target.hasPattern,
-            onSelected: () =>
-                pick(TimelineRunEdgeMode.repeat, scopeToSelection: true),
-          ),
-      ],
-    );
+    await _showEdgeModes(context, target, callbacks, layerId);
     if (mounted) {
       setState(() => _menuOpenId = null);
     }
@@ -1713,4 +1656,72 @@ class _TimelineRowEditChromeLayerState
       ),
     );
   }
+}
+
+/// The flyout of a run edge's modes at its tag [target], what is picked
+/// told to [callbacks] — ending once it is closed.
+Future<void> _showEdgeModes(
+  BuildContext context,
+  TimelineRowRunTagTarget target,
+  TimelineRunEditCallbacks callbacks,
+  LayerId layerId,
+) {
+  void pick(TimelineRunEdgeMode? mode, {bool scopeToSelection = false}) =>
+      callbacks.onEdgeModeSelected(
+        layerId,
+        target.blockStartIndex,
+        target.side,
+        mode,
+        scopeToSelection: scopeToSelection,
+      );
+  // Whether the LIVE selection can scope a pattern right now (UI-R19 #2):
+  // the explicit entry replaces the old silent capture — "Repeat" now
+  // ALWAYS means the whole run.
+  final selectionScopes =
+      callbacks.canScopeToSelection?.call(
+        layerId,
+        target.blockStartIndex,
+        target.side,
+      ) ??
+      false;
+  return showPanelFlyout(
+    context,
+    // The tag has no widget of its own to anchor on any more, so the
+    // shared flyout takes the painted rect instead (still ONE popup
+    // shell — no surface-local copy).
+    anchorRect: target.rect,
+    entries: [
+      PanelFlyoutItem(
+        keyValue: 'run-edge-mode-none',
+        label: AppText.strings.tlRunEdgeNone,
+        selected: target.mode == null,
+        onSelected: () => pick(null),
+      ),
+      PanelFlyoutItem(
+        keyValue: 'run-edge-mode-hold',
+        label: AppText.strings.tlRunEdgeHold,
+        selected: target.mode == TimelineRunEdgeMode.hold,
+        onSelected: () => pick(TimelineRunEdgeMode.hold),
+      ),
+      PanelFlyoutItem(
+        keyValue: 'run-edge-mode-repeat',
+        label: AppText.strings.tlRepeat,
+        selected:
+            target.mode == TimelineRunEdgeMode.repeat && !target.hasPattern,
+        onSelected: () => pick(TimelineRunEdgeMode.repeat),
+      ),
+      // Listed while a selection can scope it — or one already does (the
+      // current row doubles as the "this edge repeats a SELECTION"
+      // status).
+      if (selectionScopes || target.hasPattern)
+        PanelFlyoutItem(
+          keyValue: 'run-edge-mode-repeat-selection',
+          label: AppText.strings.tlRepeatSelection,
+          selected:
+              target.mode == TimelineRunEdgeMode.repeat && target.hasPattern,
+          onSelected: () =>
+              pick(TimelineRunEdgeMode.repeat, scopeToSelection: true),
+        ),
+    ],
+  );
 }
