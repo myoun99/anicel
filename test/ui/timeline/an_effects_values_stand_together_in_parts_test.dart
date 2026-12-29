@@ -11,6 +11,8 @@ import 'package:anicel/src/ui/session/effects_and_fx.dart'
     show ActiveRowChain;
 import 'package:anicel/src/ui/session/lane_edit_subject.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/axis_turn.dart'
+    show sizedAlong, startAlong;
 import 'package:anicel/src/ui/timeline/canvas_path_lanes.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_editing.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
@@ -201,9 +203,10 @@ void main() {
             home: Scaffold(
               body: Align(
                 alignment: Alignment.topLeft,
-                child: SizedBox(
-                  width: axis == Axis.horizontal ? 420 : 28,
-                  height: axis == Axis.horizontal ? 28 : 420,
+                child: sizedAlong(
+                  axis,
+                  along: 420,
+                  across: 28,
                   child: TimelineLaneControlsRow(
                     layer: Layer(
                       id: const LayerId('cel'),
@@ -219,8 +222,7 @@ void main() {
             ),
           ),
         );
-        final at = tester.getRect(find.byType(LayerFoldTwirl));
-        return axis == Axis.horizontal ? at.left : at.top;
+        return startAlong(axis, tester.getRect(find.byType(LayerFoldTwirl)));
       }
 
       final [ofWhole, _, ofShape, ...] = rows();

@@ -1488,12 +1488,30 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
 
   /// [content] in the app's one off look at the frames its value is not read
   /// at ([PropertyLaneRow.readAt]) — off, and still there to be set.
+  ///
+  /// The ground the cell stands on ([FaceGround]) is laid over it by what
+  /// the off look takes away: the pixels an `Opacity` draws there, with no
+  /// layer of its own — a boundary inside a panel costs it its bake
+  /// (`an_opacity_is_a_boundary_test`).
   Widget _offWhileUnread(Widget content) => switch (lane.readAt) {
     null => content,
     final readAt => _onTheFrame(
       readAt,
-      (context, isRead) =>
-          Opacity(opacity: isRead ? 1 : AppColors.offAlpha, child: content),
+      // Built where it stands: a row with no cursor hands its own context,
+      // from above the cell's ground.
+      (_, isRead) => Builder(
+        builder: (context) => DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            color: isRead
+                ? null
+                : (FaceGround.of(context) ?? AppColors.surface).withValues(
+                    alpha: 1 - AppColors.offAlpha,
+                  ),
+          ),
+          child: content,
+        ),
+      ),
     ),
   };
 
