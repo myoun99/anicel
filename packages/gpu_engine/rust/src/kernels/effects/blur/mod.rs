@@ -59,7 +59,7 @@ pub(crate) mod ways;
 
 use std::time::Duration;
 
-use crate::device::Engine;
+use crate::device::{Engine, behind};
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::composite::{Lent, TILE, TILE_TEXELS};
@@ -250,9 +250,9 @@ impl Spends {
         Self { threads: GROUP * GROUP, charges: 4500 + 40 * u64::from(reads) }
     }
 
-    /// The most workgroups one submit holds at `pace`.
-    fn a_submit(self, pace: Pace) -> u64 {
-        pace.within(SUBMIT_BUDGET, u32::try_from(self.charges).unwrap_or(u32::MAX), self.threads)
+    /// The most workgroups one submit held to `budget` holds at `pace`.
+    fn a_submit(self, budget: Duration, pace: Pace) -> u64 {
+        pace.within(budget, u32::try_from(self.charges).unwrap_or(u32::MAX), self.threads)
     }
 }
 
@@ -280,7 +280,7 @@ const LAW_READS: u32 = 16;
 type Piece = (usize, [u32; 2], [u32; 2]);
 
 /// `dispatches` cut into submits, one after another: each as many of their
-/// workgroups as the device finishes within [`SUBMIT_BUDGET`] at `pace`
+/// workgroups as the device finishes within `budget` at `pace`
 /// ([`Spends::a_submit`]) — a dispatch of more goes in several, and as many
 /// as one holds go in one.
 ///
@@ -292,20 +292,19 @@ type Piece = (usize, [u32; 2], [u32; 2]);
 /// tile — a second and a half in one, where Windows resets a device that
 /// answers nothing for two. A device whose pace is not measured is taken
 /// to be the slowest met ([`Pace::UNTOLD`]).
-fn submits(dispatches: &[((u32, u32), Spends)], pace: Pace) -> Vec<Vec<Piece>> {
-    let mut submits: Vec<Vec<Piece>> = Vec::new();
-    // How much of a budget the last of them takes.
-    let mut taken = f64::INFINITY;
+fn submits(dispatches: &[((u32, u32), Spends)], budget: Duration, pace: Pace) -> Vec<(f64, Vec<Piece>)> {
+    let mut submits: Vec<(f64, Vec<Piece>)> = Vec::new();
     for (at, &((across, down), spends)) in dispatches.iter().enumerate() {
-        let most = spends.a_submit(pace);
+        let most = spends.a_submit(budget, pace);
         for (first, size) in chunks([across, down], most) {
             let share = f64::from(size[0]) * f64::from(size[1]) / most as f64;
-            if taken + share > 1.0 {
-                submits.push(Vec::new());
-                taken = 0.0;
+            match submits.last_mut().filter(|(taken, _)| taken + share <= 1.0) {
+                Some((taken, pieces)) => {
+                    *taken += share;
+                    pieces.push((at, first, size));
+                }
+                None => submits.push((share, vec![(at, first, size)])),
             }
-            taken += share;
-            submits.last_mut().expect("one begun").push((at, first, size));
         }
     }
     submits
@@ -325,10 +324,14 @@ struct Pass<'a> {
 }
 
 /// Runs `passes` over `rect` in turn, `laid` before the first of them, in as
-/// many submits as the device's pace has them ([`submits`]).
+/// many submits as the device's pace has them ([`submits`]) — a
+/// [`behind::PIECE`] each where no hand waits for them, one more handed than
+/// the GPU is through with ([`Engine::piece_went`]).
 fn submit(engine: &Engine, rect: TileRect, passes: &[Pass<'_>], laid: &[Laid<'_>]) {
     let costs: Vec<_> = passes.iter().map(|pass| (pass.groups, pass.spends)).collect();
-    for (nth, pieces) in submits(&costs, Pace::known(engine).unwrap_or(Pace::UNTOLD)).iter().enumerate() {
+    let budget = if behind::goes_behind() { behind::PIECE } else { SUBMIT_BUDGET };
+    let pace = Pace::known(engine).unwrap_or(Pace::UNTOLD);
+    for (nth, (share, pieces)) in submits(&costs, budget, pace).iter().enumerate() {
         let held: Vec<wgpu::Buffer> = pieces
             .iter()
             .map(|&(at, first, _)| uniform(engine, &held_words(passes[at].from, passes[at].to, rect, first)))
@@ -340,6 +343,7 @@ fn submit(engine: &Engine, rect: TileRect, passes: &[Pass<'_>], laid: &[Laid<'_>
             Encoded { pipeline, bound: whole(&all), groups: flat(size.into()) }
         });
         encode_laid(engine, if nth == 0 { laid } else { &[] }, &encoded.collect::<Vec<_>>());
+        engine.piece_went(*share);
     }
 }
 
