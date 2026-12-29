@@ -161,6 +161,10 @@ void main() {
     final cut = cutOf({0: (1, line, line), 48: (0.5, line, line)});
     final both = savedCutJson(cut);
     expect((both['camera'] as Map).keys, containsAll(['scale', 'frameScale']));
+    // The old word says another zoom, so whichever is read shows itself.
+    (both['camera'] as Map<String, dynamic>)['scale'] =
+        (savedCutJson(cutOf({0: (4, line, line)}))['camera']
+            as Map<String, dynamic>)['scale'];
     expect(Cut.fromJson(both).camera, cut.camera);
     for (final format in [44, 45, 46]) {
       final carried = carryAnicelProjectUp(
