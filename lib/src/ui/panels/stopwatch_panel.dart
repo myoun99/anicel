@@ -9,7 +9,6 @@ import '../text/app_strings.dart';
 import '../text/laid_out_glyph.dart' show laidOutGlyph;
 import '../widgets/app_icon_button.dart';
 import '../widgets/content_scrollbar.dart';
-import '../widgets/panel_flyout.dart';
 
 /// What the stopwatch counts in. 🗣️I-195-Q2 (유저 2026-12-08): 「Avid Pro
 /// Tools 의 Big Counter 처럼」 — the option taken: 「단위를 고른다(秒+コマ ·
@@ -24,6 +23,13 @@ enum StopwatchUnit {
     secondsPlusFrames => secondsPlusFramesLabel(count, base),
     frames => '$count',
     timecode => timecodeLabel(count, base),
+  };
+
+  /// Its row in the stopwatch's ⋮.
+  String get label => switch (this) {
+    secondsPlusFrames => AppText.strings.frameCountEntrySecondsPlusFrames,
+    frames => AppText.strings.frameCountEntryFrames,
+    timecode => AppText.strings.stopwatchTimecode,
   };
 
   /// How many figures short of its place [said] is, before and after it: the
@@ -42,25 +48,6 @@ enum StopwatchUnit {
         return (before: 0, after: 0);
     }
   }
-}
-
-/// The stopwatch's ⋮: its units, the one it counts in current.
-List<PanelFlyoutEntry> stopwatchUnitEntries(
-  StopwatchUnit now,
-  ValueChanged<StopwatchUnit> onChanged,
-) {
-  final strings = AppText.strings;
-  return StopwatchUnit.values.asFlyoutChoices(
-    current: now,
-    keyPrefix: 'stopwatch-unit-',
-    labelOf: (unit) => switch (unit) {
-      StopwatchUnit.secondsPlusFrames =>
-        strings.frameCountEntrySecondsPlusFrames,
-      StopwatchUnit.frames => strings.frameCountEntryFrames,
-      StopwatchUnit.timecode => strings.stopwatchTimecode,
-    },
-    onPicked: onChanged,
-  );
 }
 
 /// 🗣️I-195 (유저 2026-12-05): 「스톱워치 패널? 콘티작업용? 최대한 심플하면서

@@ -148,12 +148,7 @@ class _WorkspaceLayoutPersistence {
       _restoreOpenAndFolded(payload);
       _state._regionOnTop = payload['regionOnTop'] == true;
       // A name this build does not know, or none, is the wheel.
-      _state._colorView.value =
-          ColorPickerView.values.asNameMap()[payload['colorView']] ??
-          ColorPickerView.wheel;
-      _state._stopwatchUnit.value =
-          StopwatchUnit.values.asNameMap()[payload['stopwatchUnit']] ??
-          StopwatchUnit.secondsPlusFrames;
+      _restorePanelViews(payload);
       _restoreBrushBar(payload);
       _state._sharedPillOpen.value = payload[_sharedPillOpenKey] == true;
       _state._railToolsOnly.value = payload['railToolsOnly'] == true;
@@ -185,6 +180,17 @@ class _WorkspaceLayoutPersistence {
   /// The layout file's key for the shared pill standing open over the canvas
   /// ([SharedPillScope]).
   static const _sharedPillOpenKey = 'sharedPillOpen';
+
+  /// What the panels' own ⋮ picked: the colour panel's view and the
+  /// stopwatch's unit.
+  void _restorePanelViews(Map<String, Object?> payload) {
+    _state._colorView.value =
+        ColorPickerView.values.asNameMap()[payload['colorView']] ??
+        ColorPickerView.wheel;
+    _state._stopwatchUnit.value =
+        StopwatchUnit.values.asNameMap()[payload['stopwatchUnit']] ??
+        StopwatchUnit.secondsPlusFrames;
+  }
 
   void _restoreBrushBar(Map<String, Object?> payload) =>
       _state._brushBar.stand(
