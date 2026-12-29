@@ -175,6 +175,26 @@ void main() {
     expect(await sweptFrom(LayerRowAddress(over)), blue);
   });
 
+  testWidgets('…and where that cel holds nothing, the first the band holds', (
+    tester,
+  ) async {
+    final session = await pump(tester);
+    final under = session.activeLayer!.id;
+    session.layerStack.addLayer();
+    final over = session.activeLayer!.id;
+    session.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
+    session.updateFrameRangeSelectionDrag(
+      layerId: over,
+      anchorIndex: 0,
+      headIndex: 0,
+      spanRows: [LayerRowAddress(over), LayerRowAddress(under)],
+    );
+    TimelineToolbarPanelContext(session).copyFrame();
+    await leaveAndComeBack(tester);
+    expect(at(0, 0), red);
+  });
+
   testWidgets('🚨a picture the app put there is no copy made elsewhere: each '
       'hand still pastes its own', (tester) async {
     final session = await pump(tester);
