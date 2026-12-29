@@ -30,11 +30,13 @@ import '../../core/the_newest_kept.dart';
 import '../../core/tree_nodes.dart';
 import '../../models/guide_transform.dart';
 import '../../services/canvas_flood_fill.dart' show FloodFillRegion;
+import '../../services/cel_layers_laid.dart' show celLaidAlone;
 import '../../services/cut_frame_composite_plan.dart'
     show CutFrameCompositeLayer;
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart' show BitmapTile;
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_layers.dart';
 import '../../models/composite_tree.dart';
 import '../../models/fx_plugin_run.dart';
 import '../../models/layer_blend_mode.dart';
@@ -223,20 +225,30 @@ class CanvasLayerImageRequest extends CanvasStackRow {
   List<ResolvedLayerEffect> get sourceEffects => celSourceKeys(effects);
 }
 
-/// [cel] as itself — a row of its own with no look of its row's: in the
-/// normal blend at full strength, where its pixels lie, no tint, no chain.
+/// The cel [cel] names, holding [layers], as itself — a row of its own with
+/// no look of its row's: in the normal blend at [opacity], full strength
+/// where none is named, where its pixels lie, no tint, no chain.
 /// What a block merge lays as the one cel the cels become
 /// (`ExportFrameRenderer.frameOfCels`), and what a cel's picture shows
 /// (`PanelPictures.cel`, I-187) — there in the one colour its row shows in,
 /// [shownIn].
-CompositeLeaf<CanvasStackRow> celAsItself(
+List<CompositeNode<CanvasStackRow>> celAsItself(
   BrushFrameKey cel, {
+  required CelLayers layers,
+  double opacity = 1,
   LayerColor? shownIn,
-}) => CompositeLeaf(
-  CanvasLayerImageRequest(
-    frameKey: cel,
-    opacity: 1,
+}) => mapCompositeLeaves(
+  celLaidAlone(layers, (
+    opacity: opacity,
+    blendMode: LayerBlendMode.normal,
     effects: [if (shownIn != null) layerColorStep(shownIn)],
+    tint: null,
+  )),
+  (layer) => CanvasLayerImageRequest(
+    frameKey: cel.atLayer(layer.number),
+    opacity: layer.paint.opacity,
+    blendMode: layer.paint.blendMode,
+    effects: layer.paint.effects,
   ),
 );
 
@@ -1266,10 +1278,10 @@ final class _FrameRows {
     switch (node) {
       case CompositeLeaf(payload: final _SurfaceRow row):
         return _shownByTheRow(row, rect, paper);
-      case CompositeGroup(:final effects):
-      case CompositeAdjustment(:final effects):
+      case CompositeGroup():
+      case CompositeAdjustment():
         return switch (inside()) {
-          final at? => _spreadBy(effects, at, paper),
+          final at? => _readerSpreads(node, at, paper),
           null => null,
         };
       // A blend composes pixel by pixel: a dab moves the composite where it
@@ -1317,23 +1329,29 @@ final class _FrameRows {
         : parts.nonNulls.reduce((all, part) => all.expandToInclude(part));
   }
 
-  /// [at] — where what [reader]'s chain reads changed — as far past as that
-  /// chain reads past a pixel: a posed row's in its own space, where it
-  /// reads what lies under it with its pose undone.
+  /// [at] — where what [reader]'s chain runs on or reads changed — as far
+  /// past as that chain reads past a pixel: a posed row's in its own space,
+  /// where it reads what lies under it with its pose undone.
   static Rect? _readerSpreads(
     CompositeNode<_PaintRow> reader,
     Rect at,
     Rect paper,
   ) => switch (reader) {
-    CompositeLeaf(payload: final _SurfaceRow row) => switch (row.placement) {
-      null => _spreadBy(row.effects, at, paper),
+    CompositeLeaf(payload: _SurfaceRow(:final effects, :final placement)) ||
+    CompositeGroup(
+      :final effects,
+      :final placement,
+    ) => switch (placement) {
+      null => _spreadBy(effects, at, paper),
       final placed => switch (canvasToArtwork(placed)) {
         // Posed onto a line, it shows nowhere.
         null => Rect.zero,
-        final back => _shownByTheRow(row, _pixelsAt(back, at), paper),
+        final back => _pixelsAt(
+          placed,
+          _spreadBy(effects, _pixelsAt(back, at), paper),
+        ),
       },
     },
-    CompositeGroup(:final effects) ||
     CompositeAdjustment(:final effects) => _spreadBy(effects, at, paper),
     // Only a row, a folder or an adjustment reads rows.
     CompositeLeaf() ||

@@ -12,6 +12,7 @@ import '../../models/camera_work_marks.dart'
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/cel_number_letters.dart' show celNumberWriting;
+import '../../models/cel_pictures.dart' show celLayersOf;
 import '../../models/cut.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project.dart';
@@ -43,7 +44,9 @@ import '../../models/track_matte_resolve.dart' show trackMatteOf;
 import '../../models/composite_tree.dart';
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/cel_looks.dart';
+import '../../services/cel_layers_laid.dart' show CelLaid;
 import '../../services/cel_numbered_row.dart';
+import '../../services/row_paint.dart';
 import '../../services/cut_frame_composite_plan.dart';
 import '../../services/layer_as_output.dart';
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
@@ -149,9 +152,9 @@ typedef _CelRow = ({
   LayerPlacement? placement,
 });
 
-/// A [row] of a cel and how the cel lays it — [paint]
-/// ([ExportFrameRenderer._laidInTheCel]).
-typedef _CelLaid = ({_CelRow row, RowPaint paint});
+/// The picture [celLayer] of a [row] of a cel ([PictureId.number]) and how
+/// the cel lays it — [paint] ([ExportFrameRenderer._laidInTheCel]).
+typedef _CelLaid = ({_CelRow row, int celLayer, RowPaint paint});
 
 /// A label-group cel's rows, bottom-up, the view they are seen through,
 /// and the guides and the camera's work laid over them — null where the
@@ -1129,6 +1132,8 @@ class ExportFrameRenderer {
             // By itself in its picture: the file clips the picture, not a
             // node — but its matte cuts it here, letters and all.
             asOnePicture: trackMatteOf(laidOut.layers, layer) != null,
+            cel: celLaid(layer: layer, frame: frame),
+            placement: drawing.render.placement,
           ))
             cutByItsMatte(
               laidOut,
@@ -1238,8 +1243,9 @@ class ExportFrameRenderer {
     _startFrame();
     return _shotOver(cut, 0, [
       for (final cel in cels)
-        celAsItself(
-          session.keyShownBy(cut, row, cel),
+        ...celAsItself(
+          session.brushFrameKeyForCut(cut, row, PictureId.first(cel)),
+          layers: celLayersOf(cut, row, cel),
         ),
     ], region);
   }
@@ -2096,18 +2102,14 @@ class ExportFrameRenderer {
     // tab had nothing to clip (card
     // a-clip-goes-to-after-effects-as-preserve-transparency).
     final clips = ClipPlacing<_CelLaid>(
-      blendOf: (laid) => laid.paint.blendMode,
-      asClipBase: (laid) => (
-        base: (row: laid.row, paint: _alone(laid.paint.effects)),
-        opacity: laid.paint.opacity,
-        blendMode: laid.paint.blendMode,
-      ),
+      blendOf: _blendOf,
+      asClipBase: _asClipBase,
     );
     final stack = <CompositeNode<_CelLaid>>[];
     for (final row in cel.rows) {
       // R26 #30: the delivery cel is the stack as composited — the
       // members' strengths and blends apply.
-      final [standing, ...over] = _celNumbered(
+      final nodes = _celNumbered(
         row,
         (
           opacity: row.layer.opacity,
@@ -2117,13 +2119,17 @@ class ExportFrameRenderer {
         ),
         asOnePicture: meetsAClip(row.cut, row.layer),
       );
+      if (nodes.isEmpty) {
+        continue; // A cel whose eye is shut, or its every layer's.
+      }
+      final [standing, ...over] = nodes;
       if (_clipsPastTheCel(task, row)) {
         stack.add(standing);
       } else {
         clips.place(row.cut, row.layer, standing, into: stack);
       }
-      // The letters over a row that neither clips nor is clipped to — so
-      // [clips] laid it last in [stack].
+      // The letters over a row that neither clips nor is clipped to, or the
+      // rest of a cel's layers — so [clips] laid it last in [stack].
       stack.addAll(over);
     }
     final frameIndex = celGroupFirstExposure(task);
@@ -2133,9 +2139,10 @@ class ExportFrameRenderer {
       _celStack(
         composeOverTheirBackdrops(
           stack,
-          blendOf: (laid) => laid.paint.blendMode,
+          blendOf: _blendOf,
           paintedNormal: (laid) => (
             row: laid.row,
+            celLayer: laid.celLayer,
             paint: (
               opacity: laid.paint.opacity,
               blendMode: LayerBlendMode.normal,
@@ -2152,6 +2159,19 @@ class ExportFrameRenderer {
       over: _laidOver([cel.guides, cel.camera]),
     ));
   }
+
+  static LayerBlendMode _blendOf(_CelLaid laid) => laid.paint.blendMode;
+
+  static ({_CelLaid base, double opacity, LayerBlendMode blendMode})
+  _asClipBase(_CelLaid laid) => (
+    base: (
+      row: laid.row,
+      celLayer: laid.celLayer,
+      paint: _alone(laid.paint.effects),
+    ),
+    opacity: laid.paint.opacity,
+    blendMode: laid.paint.blendMode,
+  );
 
   /// Whether [row] of [task]'s cel clips to a row its cut holds and the
   /// cel does not ([clipTargetOf]).
@@ -2319,10 +2339,23 @@ class ExportFrameRenderer {
     required bool asOnePicture,
   }) => celNumberedRow(
     paint: paint,
-    rowOf: (paint) => (row: row, paint: paint),
+    rowOf: (paint) => (row: row, celLayer: 1, paint: paint),
     writingOf: () => celNumberWriting(row: row.layer, drawing: row.frame),
     paper: row.cut.canvasSize,
     asOnePicture: asOnePicture,
+    cel: row.frame.layers.isPlain
+        ? null
+        : CelLaid(
+            layers: row.frame.layers,
+            layerOf: (number, paint, _) => (
+              row: row,
+              celLayer: number,
+              paint: paint,
+            ),
+            blendOf: _blendOf,
+            asClipBase: _asClipBase,
+          ),
+    placement: row.placement,
   );
 
   /// [effects] whole and in no blend: the picture a layered file keeps and
@@ -2356,10 +2389,10 @@ class ExportFrameRenderer {
     CanvasStackRow laidInTheCel(_CelLaid laid) {
       final row = laid.row;
       final request = CanvasLayerImageRequest(
-        frameKey: session.keyShownBy(
+        frameKey: session.brushFrameKeyForCut(
           row.cut,
           row.layer.id,
-          row.frame.id,
+          PictureId.at(row.frame.id, laid.celLayer),
         ),
         opacity: laid.paint.opacity,
         blendMode: laid.paint.blendMode,

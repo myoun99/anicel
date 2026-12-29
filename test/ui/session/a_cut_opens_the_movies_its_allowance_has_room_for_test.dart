@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/movie_cel.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
@@ -120,10 +121,10 @@ void main() {
 
   bool hasPicture(EditorSessionManager session, String path, {int frame = 0}) {
     final layer = rowOf(session, path);
-    return session.renderCaches.brushSurfaceForLayerFrame(
-          layer,
-          resolveExposedFrameAt(layer, frame)!,
-        ) !=
+    return session.renderCaches.brushSurfaceOf(
+      layer,
+      PictureId.first(resolveExposedFrameAt(layer, frame)!.id),
+    ) !=
         null;
   }
 

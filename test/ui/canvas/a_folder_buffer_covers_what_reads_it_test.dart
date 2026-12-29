@@ -57,8 +57,10 @@ void main() {
     Rect inkOf(CompositeNode<_Row> node, {Rect ink = part}) =>
         subtreeCovered(
           node,
-          coverOf: (row) => (stands: row.extent, ink: ink),
-          placementOf: (row) => row.placement,
+          rowOf: (row) => (
+            covered: (stands: row.extent, ink: ink),
+            placement: row.placement,
+          ),
           paper: canvas.canvasRect,
         ).ink;
     final moved = placedBy(

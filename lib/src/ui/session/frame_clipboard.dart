@@ -3079,7 +3079,7 @@ class FrameBoard {
         .where((row) => row.layerId == copy.layerId)
         .firstOrNull;
     final cel = copy?.frameId;
-    final shown = cel == null ? null : standing?.pictures[pictureShownBy(cel)];
+    final shown = cel == null ? null : standing?.pictures[PictureId.first(cel)];
     final picture = shown?.surface ?? _drawings.firstOrNull;
     if (picture == null) {
       return null;

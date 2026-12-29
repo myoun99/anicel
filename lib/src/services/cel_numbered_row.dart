@@ -3,17 +3,9 @@ import '../models/cel_number_letters.dart';
 import '../models/composite_tree.dart';
 import '../models/layer_blend_mode.dart';
 import '../models/layer_effect.dart';
-
-/// How a row composites, apart from its pixels and where it lies: its
-/// strength, its blend and its effect chain — and an onion ghost's tint,
-/// taken last over what the three make (`onionTintColorMatrix`); null for
-/// every row but a ghost.
-typedef RowPaint = ({
-  double opacity,
-  LayerBlendMode blendMode,
-  List<ResolvedLayerEffect> effects,
-  int? tint,
-});
+import 'cel_layers_laid.dart' show CelLaid;
+import 'layer_pose_matrix.dart' show LayerPlacement;
+import 'row_paint.dart';
 
 /// A row's nodes in its tree, bottom to top, as its chain [paint] makes
 /// them — 🚨THE ONE LOWERING OF A CEL NUMBER (I-65), for every tree that
@@ -58,30 +50,45 @@ typedef RowPaint = ({
 /// 2026-11-17): 「그린다 — 고스트도 화면 그대로」, its letters the drawing's
 /// it ghosts. ↩️A ghost took its chain unsplit till then: the debug build
 /// asserted, and no picture of its frame was made.
+///
+/// [cel] is what the row shows where that is more than one plain layer,
+/// lying at [placement]: it passes through where it may ([CelLaid]), and is
+/// otherwise the row's picture, for the chain to run on and the letters to
+/// lie over. The letters lie by the row's own leaf ([rowOf]) either way,
+/// which then stands nowhere else.
 List<CompositeNode<P>> celNumberedRow<P>({
   required RowPaint paint,
   required P Function(RowPaint paint) rowOf,
   required CelNumberWriting? Function() writingOf,
   required CanvasSize paper,
   required bool asOnePicture,
+  CelLaid<P>? cel,
+  LayerPlacement? placement,
 }) {
+  if (cel != null && !asOnePicture && paintsEachAlike(paint)) {
+    return cel.at(placement);
+  }
+  CompositeNode<P> pictured(RowPaint paint) =>
+      cel?.asOne(paint, placement) ?? CompositeLeaf<P>(rowOf(paint));
   final effects = paint.effects;
   final numbers = [
     for (var index = 0; index < effects.length; index += 1)
       if (effects[index].kind.drawsItsOwnPicture) index,
   ];
   if (numbers.isEmpty) {
-    return [CompositeLeaf<P>(rowOf(paint))];
+    return [pictured(paint)];
   }
   final writing = writingOf();
-  final row = CompositeLeaf<P>(
-    rowOf((
-      opacity: 1,
-      blendMode: LayerBlendMode.normal,
-      effects: List.unmodifiable(effects.sublist(0, numbers.first)),
-      tint: null,
-    )),
-  );
+  final row = pictured((
+    opacity: 1,
+    blendMode: LayerBlendMode.normal,
+    effects: List.unmodifiable(effects.sublist(0, numbers.first)),
+    tint: null,
+  ));
+  final leaf = switch (row) {
+    final CompositeLeaf<P> leaf => leaf,
+    _ => CompositeLeaf<P>(rowOf(paintedPlain)),
+  };
   var nodes = <CompositeNode<P>>[row];
   for (var each = 0; each < numbers.length; each += 1) {
     final last = each == numbers.length - 1;
@@ -96,7 +103,7 @@ List<CompositeNode<P>> celNumberedRow<P>({
       ...nodes,
       if (writing != null)
         CompositeCelNumber<P>(
-          on: row,
+          on: leaf,
           letters: celNumberLettersOf(
             effects[at],
             writing: writing,

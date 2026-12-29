@@ -10,6 +10,8 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_cache_invalidation.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cel_layers.dart';
+import 'package:anicel/src/models/cel_pictures.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -182,6 +184,58 @@ void main() {
         );
         expect(drawn, times, reason: '$shown');
       }
+    });
+
+    testWidgets('🚨a cel of several layers is drawn again when any of them is '
+        'drawn on, and when one is laid another way', (tester) async {
+      final hub = EditorCacheInvalidationHub();
+      var drawn = 0;
+      final store = StoryboardCutThumbnailStore(
+        originalSize: () => const ui.Size(1920, 1080),
+        render: (_, _, _, _) => solidImage(2, 2, Colors.black),
+        renderCel: (_, _, _, _) {
+          drawn += 1;
+          return solidImage(2, 2, Colors.black);
+        },
+        invalidationHub: hub,
+      );
+      addTearDown(store.dispose);
+      Future<void> shown(Iterable<CelLayerNode> over) => shownUntilIdle(
+        tester,
+        store,
+        () => store.celPictureFor(
+          cut().copyWith(
+            layers: [
+              rowWithLayersHung(cut().layers.single, {
+                const FrameId('f1'): CelLayers(
+                  nodes: [CelLayer.first, ...over],
+                  made: 2,
+                ),
+              }),
+            ],
+          ),
+          celOf('f1'),
+          0,
+          shownHeight: 48,
+        ),
+      );
+      const second = CelLayer(number: 2);
+      await shown(const [second]);
+      await shown(const [second]);
+      expect(drawn, 1);
+
+      hub.invalidateBrushFrame(
+        BrushFrameCacheInvalidation(
+          frameKey: celOf('f1').atLayer(2),
+          wholeFrame: true,
+        ),
+      );
+      await tester.pump(Duration.zero);
+      await shown(const [second]);
+      expect(drawn, 2, reason: 'its second layer was drawn on');
+
+      await shown(const []);
+      expect(drawn, 3, reason: 'it holds one of them no more');
     });
 
     testWidgets('a cel asked at another width shows the one in hand until '

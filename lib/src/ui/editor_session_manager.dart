@@ -2691,7 +2691,7 @@ class EditorSessionManager extends ChangeNotifier
     runnerFor: fxPlugins.runnerFor,
     frameRate: repository.requireProject().frameRate,
     surfaceOf: (layer, frame) =>
-        renderCaches.celSurfaceIn(cut, layer.id, frame.id),
+        renderCaches.celSurfaceIn(cut, layer.id, PictureId.first(frame.id)),
     outcomes: fxPlugins.outcomes,
   );
 

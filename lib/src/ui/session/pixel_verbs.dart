@@ -31,6 +31,7 @@ import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../../services/canvas_selection_region.dart';
+import '../../services/cel_layers_laid.dart' show celLayersShown;
 import '../../services/canvas_selection_shape.dart';
 import '../../services/cel_pixel_overwrite.dart';
 import '../../services/cel_pixel_region.dart';
@@ -275,7 +276,13 @@ class PixelVerbs {
   Set<BrushFrameKey> _celsTheCanvasShows(Cut cut) => {
     for (final layer in cut.layers)
       if (_reachableRow(cut, layer) case final row?)
-        ..._picturesAt(cut, row, null),
+        if (_celAt(row, null) case final cel?)
+          for (final number in celLayersShown(cel.layers))
+            _project.brushFrameKeyForCut(
+              cut,
+              row.id,
+              PictureId.at(cel.id, number),
+            ),
   };
 
   /// 🚨A PIXEL VERB NEEDS A DRAWING TO ACT ON. 유저 2026-08-27: 「색변환은

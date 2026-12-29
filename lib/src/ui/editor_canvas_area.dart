@@ -2089,7 +2089,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       cut: cut,
       frameIndex: frameIndex,
       overTheCut: overTheCut,
-      surfaceResolver: session.renderCaches.brushSurfaceForLayerFrame,
+      surfaceResolver: session.renderCaches.brushSurfaceOf,
       held: held,
       point: point,
       paperColor: paper,

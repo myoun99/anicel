@@ -5,6 +5,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 
 import '../core/display_filter.dart' show PictureLanding;
 import '../models/brush_frame_key.dart';
+import '../models/cel_pictures.dart' show celLayersOf;
 import '../models/composite_tree.dart';
 import '../models/cut.dart';
 import '../models/pasteboard_bounds.dart';
@@ -253,7 +254,11 @@ class PanelPictures {
       shoot: () => frameOnTheEngine(
         session,
         pictures: session.playbackRig.framePictures,
-        nodes: [celAsItself(cel, shownIn: layerColorOfRow(cut, cel.layerId))],
+        nodes: celAsItself(
+          cel,
+          layers: celLayersOf(cut, cel.layerId, cel.pictureId.cel),
+          shownIn: layerColorOfRow(cut, cel.layerId),
+        ),
         frame: panelFrame(cut, frameIndex),
         view: view,
         output: view.frameSize.scaledToWidth(width),

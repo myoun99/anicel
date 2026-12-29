@@ -1,6 +1,7 @@
 import '../core/frozen_collections.dart';
 import '../core/tree_nodes.dart';
 import 'cel_number_letters.dart';
+import 'guide_transform.dart';
 import 'layer_blend_mode.dart';
 import 'layer_effect.dart';
 import 'layer_id.dart';
@@ -49,6 +50,7 @@ final class CompositeGroup<L> extends CompositeNode<L> {
     required this.blendMode,
     this.effects = const [],
     this.tint,
+    this.placement,
   });
 
   /// Bottom → top; may hold nested groups.
@@ -73,6 +75,28 @@ final class CompositeGroup<L> extends CompositeNode<L> {
   /// (`celNumberedRow`, `onionTintColorMatrix`). Null for every other
   /// group.
   final int? tint;
+
+  /// Where a ROW's picture made of several lies, a cel's of its layers
+  /// (`CelLaid`): [children] each lie there, and are one picture in the
+  /// cel's own space first, where the chain spreads — as a row's of one
+  /// picture does.
+  /// Null for a folder: its members lie on the canvas each by its own pose,
+  /// and its chain spreads in the canvas's pixels.
+  final GuideTransform? placement;
+
+  /// This one of [children] as they are now, at [opacity] in [blendMode].
+  CompositeGroup<L> over(
+    List<CompositeNode<L>> children, {
+    double? opacity,
+    LayerBlendMode? blendMode,
+  }) => CompositeGroup<L>(
+    children: children,
+    opacity: opacity ?? this.opacity,
+    blendMode: blendMode ?? this.blendMode,
+    effects: effects,
+    tint: tint,
+    placement: placement,
+  );
 }
 
 /// An ADJUSTMENT layer's SCOPE (R6b): everything composited below the row,
@@ -425,24 +449,15 @@ _asBase<L>(
       blendMode: blendMode,
     ),
   },
-  CompositeGroup<L>(
-    :final children,
-    :final opacity,
-    :final blendMode,
-    :final effects,
-    :final tint,
-  ) =>
-    (
-      base: CompositeGroup<L>(
-        children: children,
-        opacity: 1,
-        blendMode: LayerBlendMode.normal,
-        effects: effects,
-        tint: tint,
-      ),
-      opacity: opacity,
-      blendMode: blendMode,
+  CompositeGroup<L>(:final children, :final opacity, :final blendMode) => (
+    base: standing.over(
+      children,
+      opacity: 1,
+      blendMode: LayerBlendMode.normal,
     ),
+    opacity: opacity,
+    blendMode: blendMode,
+  ),
   CompositeMatte<L>(:final node, :final opacity, :final blendMode) => (
     base: standing.over(
       node,
@@ -505,23 +520,10 @@ List<CompositeNode<L>> _composeOverTheirBackdrops<L>(
   for (final node in nodes) {
     final (CompositeNode<L> composed, LayerBlendMode? blend) = switch (node) {
       CompositeLeaf<L>(:final payload) => (node, blendOf(payload)),
-      CompositeGroup<L>(
-        :final children,
-        :final opacity,
-        :final blendMode,
-        :final effects,
-        :final tint,
-      ) =>
-        (
-          CompositeGroup<L>(
-            children: frozenList(scopeOf(children)),
-            opacity: opacity,
-            blendMode: blendMode,
-            effects: effects,
-            tint: tint,
-          ),
-          blendMode,
-        ),
+      CompositeGroup<L>(:final children, :final blendMode) => (
+        node.over(frozenList(scopeOf(children))),
+        blendMode,
+      ),
       CompositeAdjustment<L>(:final children, :final effects, :final mix) => (
         CompositeAdjustment<L>(
           children: frozenList(scopeOf(children)),
@@ -576,19 +578,10 @@ List<CompositeNode<L>> _composeOverTheirBackdrops<L>(
       CompositeLeaf<L>(:final payload) => CompositeLeaf<L>(
         paintedNormal(payload),
       ),
-      CompositeGroup<L>(
-        :final children,
-        :final opacity,
-        :final effects,
-        :final tint,
-      ) =>
-        CompositeGroup<L>(
-          children: children,
-          opacity: opacity,
-          blendMode: LayerBlendMode.normal,
-          effects: effects,
-          tint: tint,
-        ),
+      CompositeGroup<L>(:final children) => composed.over(
+        children,
+        blendMode: LayerBlendMode.normal,
+      ),
       CompositeClip<L>(:final base, :final scope, :final opacity) =>
         CompositeClip<L>(
           base: base,
@@ -713,23 +706,10 @@ List<CompositeNode<L>> withTheRowsTheyRead<L>(
       effectsOf(payload),
       payload,
     ),
-    CompositeGroup<L>(
-      :final children,
-      :final opacity,
-      :final blendMode,
-      :final effects,
-      :final tint,
-    ) =>
-      reading(
+    CompositeGroup<L>(:final children, :final effects) => reading(
         switch (layEach(children)) {
           final same when identical(same, children) => node,
-          final laidChildren => CompositeGroup<L>(
-            children: laidChildren,
-            opacity: opacity,
-            blendMode: blendMode,
-            effects: effects,
-            tint: tint,
-          ),
+          final laidChildren => node.over(laidChildren),
         },
         effects,
         null,
@@ -887,6 +867,7 @@ class _Fold<L, M> {
           :final blendMode,
           :final effects,
           :final tint,
+          :final placement,
         ):
           final mapped = fold(children);
           if (mapped.isEmpty) {
@@ -900,6 +881,7 @@ class _Fold<L, M> {
               blendMode: blendMode,
               effects: chains(effects),
               tint: tint,
+              placement: placement,
             ),
           );
         case CompositeAdjustment<L>(

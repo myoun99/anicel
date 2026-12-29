@@ -724,7 +724,7 @@ void main() {
       expect(copied.name, isNull, reason: '「이름이 사라짐」');
       expect(
         s.renderCaches
-            .brushSurfaceForLayerFrame(rowIn(s, cut2, row2), copied)
+            .brushSurfaceOf(rowIn(s, cut2, row2), PictureId.first(copied.id))
             ?.tiles,
         isNotEmpty,
         reason: 'the copy shows the same drawing',

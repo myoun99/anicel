@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/movie_cel.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
@@ -258,9 +259,9 @@ void main() {
     }
 
     BitmapSurface? pictureAt(EditorSessionManager s, Layer layer, int at) =>
-        s.renderCaches.brushSurfaceForLayerFrame(
+        s.renderCaches.brushSurfaceOf(
           layer,
-          resolveExposedFrameAt(layer, at)!,
+          PictureId.first(resolveExposedFrameAt(layer, at)!.id),
         );
 
     for (final fate in OriginalFate.values) {

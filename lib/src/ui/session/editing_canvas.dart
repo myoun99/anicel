@@ -3,6 +3,7 @@ import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_pictures.dart';
+import '../../models/frame_id.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 
@@ -532,11 +533,10 @@ class EditingCanvas {
       if (frame == null) {
         continue;
       }
-      yield CompositeLeaf(
-        CanvasLayerImageRequest(
-          frameKey: _project.keyShownBy(cut, layer.id, frame.id),
-          opacity: opacity,
-        ),
+      yield* celAsItself(
+        _project.brushFrameKeyForCut(cut, layer.id, PictureId.first(frame.id)),
+        layers: frame.layers,
+        opacity: opacity,
       );
     }
   }

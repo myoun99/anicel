@@ -1,0 +1,194 @@
+import '../core/frozen_collections.dart';
+import '../core/tree_nodes.dart';
+import '../models/cel_layers.dart';
+import '../models/composite_tree.dart';
+import '../models/layer_blend_mode.dart';
+import 'layer_pose_matrix.dart' show LayerPlacement;
+import 'row_paint.dart';
+
+/// One of a cel's layers as a route lays it: which it is
+/// (`PictureId.number`), with its own [paint], lying at [placement].
+typedef CelLayerLaying<P> =
+    P Function(int number, RowPaint paint, LayerPlacement? placement);
+
+/// What a cel of more than one plain layer shows ([Frame.layers]), laid as
+/// nodes of a route's tree.
+///
+/// 🚨A CEL PASSES THROUGH: laid by a row with no strength, blend or chain
+/// of its own, its layers stand among the rows, and a multiply in it
+/// darkens what lies below the cel (유저 2026-12-29, card
+/// a-cel-holds-layers-of-its-own). By any other row they are one picture
+/// first ([asOne]) — a pass-through folder's law
+/// (`folderNeedsCompositeBuffer`), asked of the row.
+final class CelLaid<P> {
+  const CelLaid({
+    required this.layers,
+    required this.layerOf,
+    required this.blendOf,
+    required this.asClipBase,
+  });
+
+  final CelLayers layers;
+  final CelLayerLaying<P> layerOf;
+
+  /// As [clippedOnto] asks them of a route's own row.
+  final LayerBlendMode Function(P payload) blendOf;
+  final ({P base, double opacity, LayerBlendMode blendMode}) Function(P payload)
+  asClipBase;
+
+  /// Its layers lying at [placement], bottom → top — none where its eye or
+  /// theirs are shut.
+  List<CompositeNode<P>> at(LayerPlacement? placement) {
+    final (:opacity, :blendMode, :isVisible, clipsToBelow: _) = layers.laying;
+    if (!isVisible || opacity <= 0) {
+      return const [];
+    }
+    final laid = _stacked(layers.nodes, placement);
+    final passes =
+        opacity >= 1 &&
+        (blendMode == LayerBlendMode.normal || !blendMode.isolatesGroup);
+    return laid.isEmpty || passes
+        ? laid
+        : [_group(laid, opacity, blendMode)];
+  }
+
+  /// They as the one picture of a row that lies at [placement], with
+  /// [paint]: its chain runs on them in the cel's own space, before the
+  /// pose, as it does on a cel of one.
+  ///
+  /// ⛔Not a folder's group, whose chain spreads in the canvas's pixels: on
+  /// a row its transform scales, a blur would then change from a block of
+  /// one layer to the next of two.
+  CompositeNode<P> asOne(RowPaint paint, LayerPlacement? placement) =>
+      CompositeGroup<P>(
+        children: at(placement),
+        opacity: paint.opacity,
+        blendMode: paint.blendMode,
+        effects: paint.effects,
+        tint: paint.tint,
+        placement: placement,
+      );
+
+  /// [nodes], each by itself or cut by what it clips to: the nearest one
+  /// below in its list that clips to nothing — nowhere where there is none,
+  /// or that one shows nothing (`clipTargetOf`).
+  List<CompositeNode<P>> _stacked(
+    List<CelLayerNode> nodes,
+    LayerPlacement? placement,
+  ) {
+    final out = <CompositeNode<P>>[];
+    int? base;
+    for (var at = 0; at < nodes.length; at += 1) {
+      final node = nodes[at];
+      final clips = node.laying.clipsToBelow;
+      final cuts =
+          !clips &&
+          at + 1 < nodes.length &&
+          nodes[at + 1].laying.clipsToBelow;
+      final laid = _laid(node, placement, asOnePicture: clips || cuts);
+      if (!clips) {
+        base = laid.isEmpty ? null : out.length;
+        out.addAll(laid);
+      } else if (base case final on? when laid.isNotEmpty) {
+        out[on] = clippedOnto(
+          out[on],
+          laid.single,
+          blendOf: blendOf,
+          asClipBase: asClipBase,
+        );
+      }
+    }
+    return frozenList(out);
+  }
+
+  /// [node] by itself: nothing where its eye is shut, a folder's members in
+  /// its place where it passes them through.
+  List<CompositeNode<P>> _laid(
+    CelLayerNode node,
+    LayerPlacement? placement, {
+    required bool asOnePicture,
+  }) {
+    final (:opacity, :blendMode, :isVisible, clipsToBelow: _) = node.laying;
+    if (!isVisible || opacity <= 0) {
+      return const [];
+    }
+    switch (node) {
+      case CelLayer(:final number):
+        return [
+          CompositeLeaf<P>(
+            layerOf(number, (
+              opacity: opacity,
+              blendMode: blendMode,
+              effects: const [],
+              tint: null,
+            ), placement),
+          ),
+        ];
+      case CelFolder(:final nodes):
+        final laid = _stacked(nodes, placement);
+        final passes =
+            opacity >= 1 && !blendMode.isolatesGroup && !asOnePicture;
+        return laid.isEmpty || passes
+            ? laid
+            : [_group(laid, opacity, blendMode)];
+    }
+  }
+
+  static CompositeGroup<P> _group<P>(
+    List<CompositeNode<P>> children,
+    double opacity,
+    LayerBlendMode blendMode,
+  ) => CompositeGroup<P>(
+    children: children,
+    opacity: opacity,
+    blendMode: blendMode.isolatesGroup ? blendMode : LayerBlendMode.normal,
+  );
+}
+
+/// A layer of a cel laid by no row: which it is, and its paint.
+typedef CelLayerAlone = ({int number, RowPaint paint});
+
+/// The layers of a cel holding [layers] that show, by their numbers, bottom →
+/// top: none its eye, a folder's or its own shuts, or that clips to nothing.
+List<int> celLayersShown(CelLayers layers) => layers.isPlain
+    ? [CelLayer.first.number]
+    : [
+        for (final node in preorderNodes(_aloneOf(layers).at(null)))
+          if (node case CompositeLeaf(:final payload)) payload.number,
+      ];
+
+CelLaid<CelLayerAlone> _aloneOf(CelLayers layers) => CelLaid(
+  layers: layers,
+  layerOf: (number, paint, _) => (number: number, paint: paint),
+  blendOf: (layer) => layer.paint.blendMode,
+  asClipBase: (layer) => (
+    base: (number: layer.number, paint: paintedPlain),
+    opacity: layer.paint.opacity,
+    blendMode: layer.paint.blendMode,
+  ),
+);
+
+/// A cel holding [layers] laid by no row but through [paint], bottom → top:
+/// a cel's thumbnail, and one of the cels a block merge makes one of.
+List<CompositeNode<CelLayerAlone>> celLaidAlone(
+  CelLayers layers,
+  RowPaint paint,
+) {
+  if (layers.isPlain) {
+    return [CompositeLeaf((number: CelLayer.first.number, paint: paint))];
+  }
+  final cel = _aloneOf(layers);
+  return composeOverTheirBackdrops(
+    paintsEachAlike(paint) ? cel.at(null) : [cel.asOne(paint, null)],
+    blendOf: (layer) => layer.paint.blendMode,
+    paintedNormal: (layer) => (
+      number: layer.number,
+      paint: (
+        opacity: layer.paint.opacity,
+        blendMode: LayerBlendMode.normal,
+        effects: layer.paint.effects,
+        tint: layer.paint.tint,
+      ),
+    ),
+  );
+}

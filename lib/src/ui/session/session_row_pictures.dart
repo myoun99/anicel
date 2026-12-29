@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 
 import '../../models/cut.dart';
+import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
@@ -49,16 +50,22 @@ RowPictures sessionRowPictures(
       cut.canvasSize.height.toDouble(),
     );
     final celId = exposedCelIdAt(cut: cut, layerId: layer, frameIndex: frame);
-    final cel = celId == null
-        ? null
-        : session.keyShownBy(cut, layer, celId);
-    if (cel == null ||
-        !session.renderCaches.brushFrameStore.celHasRenderableContent(cel)) {
+    if (celId == null ||
+        !session
+            .keysOfCel(cut, layer, celId)
+            .any(
+              session.renderCaches.brushFrameStore.celHasRenderableContent,
+            )) {
       return (canvas: canvas, image: null, drawn: false);
     }
     return (
       canvas: canvas,
-      image: store.celPictureFor(cut, cel, frame, shownHeight: shownHeight),
+      image: store.celPictureFor(
+        cut,
+        session.brushFrameKeyForCut(cut, layer, PictureId.first(celId)),
+        frame,
+        shownHeight: shownHeight,
+      ),
       drawn: true,
     );
   },

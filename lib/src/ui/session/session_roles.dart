@@ -79,10 +79,6 @@ extension CelPictureKeys on ProjectAccess {
         cut.layers.byId(row),
         cel,
       ).map((of) => brushFrameKeyForCut(cut, row, of));
-
-  /// The key of what it shows ([pictureShownBy]).
-  BrushFrameKey keyShownBy(Cut cut, LayerId row, FrameId cel) =>
-      brushFrameKeyForCut(cut, row, pictureShownBy(cel));
 }
 
 abstract interface class SelectionAccess {

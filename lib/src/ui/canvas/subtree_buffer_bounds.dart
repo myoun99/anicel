@@ -51,8 +51,10 @@ Rect subtreeBufferBounds<T>(
 }) => within.intersect(
   subtreeCovered(
     node,
-    coverOf: (row) => _whole(extentOf(row)),
-    placementOf: placementOf,
+    rowOf: (row) => (
+      covered: _whole(extentOf(row)),
+      placement: placementOf(row),
+    ),
     paper: paper,
   ).stands,
 );
@@ -61,26 +63,34 @@ Rect subtreeBufferBounds<T>(
 /// and where of that what it draws lies, its `ink` — past it all is clear.
 typedef Covered = ({Rect stands, Rect ink});
 
+/// What a row covers on its own paper, and where it lies.
+typedef RowCovered = ({Covered covered, LayerPlacement? placement});
+
 /// What [node] covers, its own chain run: the rect it stands for, as
-/// [subtreeBufferBounds] has it, and its ink — each row's as [coverOf] has
-/// them, under its own placement ([placementOf]), a folder's and an
-/// adjustment's of its children's, as far past them as its own chain paints
-/// on [paper] ([coveredPastItsChain]).
+/// [subtreeBufferBounds] has it, and its ink — each row's as [rowOf] has
+/// them, under its own placement, a folder's and an adjustment's of its
+/// children's, as far past them as its own chain paints on [paper]
+/// ([coveredPastItsChain]). [inSpace] is where what lies at a placement lies
+/// in the space [node] is laid in, where that is no canvas.
 Covered subtreeCovered<T>(
   CompositeNode<T> node, {
-  required Covered Function(T row) coverOf,
-  required LayerPlacement? Function(T row) placementOf,
+  required RowCovered Function(T row) rowOf,
   required Rect paper,
+  LayerPlacement? Function(LayerPlacement? placement) inSpace = _asPlaced,
 }) {
+  Covered past(Iterable<Covered> held, List<ResolvedLayerEffect> effects) =>
+      coveredPastItsChain(_union(held), effects, paper: paper);
   Covered covers(CompositeNode<T> node) => switch (node) {
-    CompositeLeaf(:final payload) => _placed(
-      coverOf(payload),
-      placementOf(payload),
-    ),
+    CompositeLeaf(:final payload) => switch (rowOf(payload)) {
+      (:final covered, :final placement) => _placed(
+        covered,
+        inSpace(placement),
+      ),
+    },
     // The letters where they stand on their row's paper, laid as it lies.
     CompositeCelNumber(:final on, :final letters) => _placed(
       _whole(celNumberExtent(letters)),
-      placementOf(on.payload),
+      inSpace(rowOf(on.payload).placement),
     ),
     // What clips is cut to the base: the base's rect is all of it. And a
     // row its matte cuts shows nowhere past the row.
@@ -91,16 +101,32 @@ Covered subtreeCovered<T>(
     // Made opaque, it is there where it was clear.
     CompositeOpaque(:final of) => _whole(covers(of).stands),
     CompositeBackdropBlend(:final children) => _union(children.map(covers)),
+    // A cel of several layers, whole in its own space, lying as a row does.
+    CompositeGroup(
+      :final children,
+      :final effects,
+      placement: final placement?,
+    ) =>
+      _placed(
+        past([
+          for (final child in children)
+            subtreeCovered(
+              child,
+              rowOf: rowOf,
+              paper: paper,
+              inSpace: (_) => null,
+            ),
+        ], effects),
+        inSpace(placement),
+      ),
     CompositeGroup(:final children, :final effects) ||
     CompositeAdjustment(:final children, :final effects) =>
-      coveredPastItsChain(
-        _union(children.map(covers)),
-        effects,
-        paper: paper,
-      ),
+      past(children.map(covers), effects),
   };
   return covers(node);
 }
+
+LayerPlacement? _asPlaced(LayerPlacement? placement) => placement;
 
 /// What a row, a folder or an adjustment covers whose own chain is
 /// [effects], [held] what it holds covers.

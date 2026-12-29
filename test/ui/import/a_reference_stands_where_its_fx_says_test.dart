@@ -2021,9 +2021,9 @@ void main() {
       );
       final layer = s.layerById(row.id)!;
       return inkOf(
-        s.renderCaches.brushSurfaceForLayerFrame(
+        s.renderCaches.brushSurfaceOf(
           layer,
-          resolveExposedFrameAt(layer, 0)!,
+          PictureId.first(resolveExposedFrameAt(layer, 0)!.id),
         ),
       );
     }
@@ -2132,9 +2132,9 @@ void main() {
 
     /// Where [row]'s cel at [frame] of the cut holds ink.
     ui.Rect? inkAt(EditorSessionManager s, Layer row, int frame) => inkOf(
-      s.renderCaches.brushSurfaceForLayerFrame(
+      s.renderCaches.brushSurfaceOf(
         row,
-        resolveExposedFrameAt(row, frame)!,
+        PictureId.first(resolveExposedFrameAt(row, frame)!.id),
       ),
     );
 

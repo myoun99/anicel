@@ -129,9 +129,9 @@ void main() {
   }
 
   BitmapSurface? pictureAt(EditorSessionManager s, Layer layer, int frame) =>
-      s.renderCaches.brushSurfaceForLayerFrame(
+      s.renderCaches.brushSurfaceOf(
         layer,
-        resolveExposedFrameAt(layer, frame)!,
+        PictureId.first(resolveExposedFrameAt(layer, frame)!.id),
       );
 
   testWidgets('each position of the one held cel is its own movie cel, '

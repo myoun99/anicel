@@ -1701,4 +1701,67 @@ void main() {
       );
     });
   });
+
+  /// 🗣️유저 2026-12-29 (card a-cel-holds-layers-of-its-own): a cel's layers
+  /// under a row's strength, blend or chain are one picture first.
+  ///
+  /// 🚨And the picture of the ROW: its chain runs in the cel's own space,
+  /// before the pose, as a cel of one layer's does. A folder's group lays its
+  /// rows by their places and runs its chain after, so a blur would widen or
+  /// narrow as a block of one layer passes to the next of two.
+  group('a cel of several layers is laid as a cel that holds their one '
+      'picture', () {
+    final places = <String, GuideTransform?>{
+      'unmoved': null,
+      'a half as large': const GuideTransform(0.5, 0, 0, 0.5, 40, 20),
+      'a quarter turned': const GuideTransform(0, 1, -1, 0, 192, -64),
+    };
+    final chains = <String, List<ResolvedLayerEffect>>{
+      'under no chain': const [],
+      'under a blur': [
+        fx(EffectKind.blur, {'blurriness': 12}),
+      ],
+    };
+    for (final MapEntry(key: where, value: placement) in places.entries) {
+      for (final MapEntry(key: under, value: effects) in chains.entries) {
+        test('$where, $under', () {
+          CompositeLeaf<CutFrameCompositeLayer> half(int column) =>
+              row(3, columns: [column], placement: placement);
+          List<CompositeNode<CutFrameCompositeLayer>> over(
+            CompositeNode<CutFrameCompositeLayer> cel,
+          ) => [row(1), cel];
+
+          final one = laid(
+            over(
+              row(3, opacity: 0.6, placement: placement, effects: effects),
+            ),
+            const ui.Color(0xFFFFFFFF),
+          );
+          final several = laid(
+            over(
+              CompositeGroup(
+                children: [half(0), half(1)],
+                opacity: 0.6,
+                blendMode: LayerBlendMode.normal,
+                effects: effects,
+                placement: placement,
+              ),
+            ),
+            const ui.Color(0xFFFFFFFF),
+          );
+
+          var worst = 0;
+          for (var at = 0; at < one.length; at++) {
+            worst = math.max(worst, (one[at] - several[at]).abs());
+          }
+          expect(worst, lessThanOrEqualTo(1));
+          expect(
+            one,
+            isNot(laid([row(1)], const ui.Color(0xFFFFFFFF))),
+            reason: '전제: the cel is drawn',
+          );
+        });
+      }
+    }
+  });
 }

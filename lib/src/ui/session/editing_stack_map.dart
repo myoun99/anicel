@@ -1,4 +1,5 @@
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart' show pictureStoodOn;
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 import '../../models/frame_id.dart';
@@ -106,14 +107,18 @@ class EditingStackMap {
 
   /// The store key of [pixels] — in the cut they are under where a drag
   /// carries them in from another ([celPixelsOf]), else in [cut].
-  BrushFrameKey _keyOf(CelPixels pixels) => _project.keyShownBy(
-    switch (pixels.cut) {
-      final id? => _project.cutById(id) ?? cut,
-      null => cut,
-    },
-    pixels.row,
-    pixels.cel,
-  );
+  ///
+  /// Of the picture [celLayer] of that cel ([PictureId.number]): the cut a
+  /// drag shows has its layers there already.
+  BrushFrameKey _keyOf(CelPixels pixels, int celLayer) =>
+      _project.brushFrameKeyForCut(
+        switch (pixels.cut) {
+          final id? => _project.cutById(id) ?? cut,
+          null => cut,
+        },
+        pixels.row,
+        PictureId.at(pixels.cel, celLayer),
+      );
 
   /// An onion ghost, from its cel where a drag shows its pixels
   /// ([celPixelsOf]) — whether the plan laid it in place or the canvas lays
@@ -121,7 +126,7 @@ class EditingStackMap {
   CanvasGhostImageRequest _ghost(CutFrameCompositeGhost ghost) {
     final pixels = celPixelsOf(dragPreview, ghost.layer.id, ghost.frameId);
     return CanvasGhostImageRequest(
-      frameKey: _keyOf(pixels),
+      frameKey: _keyOf(pixels, ghost.celLayer),
       opacity: ghost.opacity,
       blendMode: ghost.blendMode,
       tint: ghost.tint,
@@ -201,7 +206,8 @@ class EditingStackMap {
   }
 
   /// A cached row — or the ACTIVE one when the brush cannot draw on it, or
-  /// while a drag shows another cel on it than the one the brush holds.
+  /// while a drag shows another cel on it than the one the brush holds, or
+  /// a layer of that cel the hand does not stand on ([pictureStoodOn]).
   ///
   /// A brush-banned active layer (SE/instruction, R6-④; a media REFERENCE
   /// layer, §6-z23) has no interactive surface — it composites like any
@@ -219,28 +225,18 @@ class EditingStackMap {
     final active =
         entry.layer.id == activeLayerId && layerAcceptsBrushInput(entry.layer);
     if (active) {
-      // ⛔MUTANT SURVIVES ON THE HIDDEN-ROW ARM BELOW, and the
-      // classification is NEVER APPLIED (2026-09-08): `_resolveLayerNode`
-      // asks the row's own eye BEFORE it builds an entry, so a hidden row
-      // never reaches this walk at all — no entry, no leaf, no active node.
-      // Kept as the local statement of "the eye is off ⇒ nothing shows" for
-      // a caller that hands this map a tree built some other way.
-      activeLayerOpacity = !entry.layer.isVisible
-          ? 0.0
-          : _opacityVerbs.stackLayerOpacity(
-              entry.layer,
-              stackCut.layers,
-              frameIndex,
-            );
-      activeSourceEffects = celSourceKeys(effects);
+      _reportTheActiveRow(entry, effects);
     }
     final pixels = celPixelsOf(dragPreview, entry.layer.id, entry.frame.id);
-    final key = _keyOf(pixels);
+    final key = _keyOf(pixels, entry.celLayer);
     // The brush's cel with a picture a drag is bringing it from another
     // (F-330) is another picture at the playhead all the same.
     final itsOwnPicture =
         pixels == (cut: null, row: entry.layer.id, cel: entry.frame.id);
-    if (!active || entry.frame.id != _heldCel || !itsOwnPicture) {
+    if (!active ||
+        entry.frame.id != _heldCel ||
+        entry.picture != pictureStoodOn(entry.frame.id) ||
+        !itsOwnPicture) {
       return CanvasLayerImageRequest(
         frameKey: key,
         opacity: entry.opacity,
@@ -266,6 +262,37 @@ class EditingStackMap {
       blendMode: entry.blendMode,
       placement: entry.placement,
       effects: effects,
+    );
+  }
+
+  /// The active row's opacity and its keys, as [entry] of it shows them, its
+  /// own chain [effects].
+  void _reportTheActiveRow(
+    CutFrameCompositeEntry entry,
+    List<ResolvedLayerEffect> effects,
+  ) {
+    // ⛔MUTANT SURVIVES ON THE HIDDEN-ROW ARM BELOW, and the
+    // classification is NEVER APPLIED (2026-09-08): `_resolveLayerNode`
+    // asks the row's own eye BEFORE it builds an entry, so a hidden row
+    // never reaches this walk at all — no entry, no leaf, no active node.
+    // Kept as the local statement of "the eye is off ⇒ nothing shows" for
+    // a caller that hands this map a tree built some other way.
+    activeLayerOpacity = !entry.layer.isVisible
+        ? 0.0
+        : _opacityVerbs.stackLayerOpacity(
+            entry.layer,
+            stackCut.layers,
+            frameIndex,
+          );
+    // The row's, whichever of the cel's layers this is: a cel laid as one
+    // wears them round its layers.
+    activeSourceEffects = celSourceKeys(
+      entry.frame.layers.isPlain
+          ? effects
+          : _bound(
+              rowEffectsAt(stackCut, entry.layer, frameIndex),
+              frameIndex,
+            ),
     );
   }
 }

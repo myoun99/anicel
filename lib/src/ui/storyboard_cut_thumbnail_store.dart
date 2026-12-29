@@ -8,6 +8,7 @@ import '../core/signed_memo.dart';
 import '../models/app_camera_look_settings.dart';
 import '../models/brush_frame_cache_invalidation.dart';
 import '../models/brush_frame_key.dart';
+import '../models/cel_pictures.dart' show celLayersOf;
 import '../models/conte_group.dart' show contePanelsOf, storyboardLayerForCut;
 import '../models/cut.dart';
 import '../models/cut_id.dart';
@@ -511,8 +512,13 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
         ui.Size(canvas.width.toDouble(), canvas.height.toDouble()),
       ),
     );
+    final layers = celLayersOf(cut, cel.layerId, cel.pictureId.cel);
     final madeOf = (
-      _celGenerations[cel.cel] ?? 0,
+      layers,
+      [
+        for (final layer in layers.layers)
+          _celGenerations[cel.atLayer(layer.number).cel] ?? 0,
+      ].join(' '),
       canvas.width,
       canvas.height,
       _paper(),

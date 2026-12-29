@@ -149,7 +149,7 @@ void main() {
   ]) => sampleCompositeColor(
     cut: s.requireActiveCut,
     frameIndex: 0,
-    surfaceResolver: s.renderCaches.brushSurfaceForLayerFrame,
+    surfaceResolver: s.renderCaches.brushSurfaceOf,
     point: CanvasPoint(x: x + 0.5, y: y + 0.5),
     source: source,
     activeLayerId: const LayerId('a'),

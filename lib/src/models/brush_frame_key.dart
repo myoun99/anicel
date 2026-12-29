@@ -25,6 +25,16 @@ class BrushFrameKey {
   /// keyed by.
   (LayerId, PictureId) get cel => (layerId, pictureId);
 
+  /// This key's cel at its layer [number] — the picture of another layer of
+  /// the very cel, found through the same project, track, cut and row.
+  BrushFrameKey atLayer(int number) => BrushFrameKey(
+    projectId: projectId,
+    trackId: trackId,
+    cutId: cutId,
+    layerId: layerId,
+    pictureId: PictureId.at(pictureId.cel, number),
+  );
+
   /// The cel a surface that is nobody's is named by — the selection
   /// float's: one name for every such surface, where a painter's [cel] is
   /// asked, so all of them are counted together. ⚠️A new `Object()` each

@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import '../../core/mapped_or_same.dart';
 import '../../core/signed_memo.dart';
 import '../../models/attached_layer_resolve.dart';
+import '../../models/cel_layers.dart';
+import '../../models/cel_pictures.dart' show rowWithLayersHung;
 import '../../models/cel_rekey.dart';
 import '../../models/cut.dart';
 import '../../models/cut_camera.dart';
@@ -346,13 +348,35 @@ List<Layer> _layersShowing(
 /// one camera answer, `Camera.activeCutCameraTrack`, which reads this
 /// channel itself — a second camera here would be a copy nobody reads.
 Cut cutShowingDragPreview(Cut cut, TimelineDragPreview? preview) {
-  final layers = layersShowingDragPreview(cut.layers, preview);
+  final layers = _withPicturesMoved(
+    layersShowingDragPreview(cut.layers, preview),
+    preview is BlockMoveDragPreview ? preview.picturesMoved : const [],
+  );
   return identical(layers, cut.layers)
       ? cut
       : cutWithItsExpressionsBound(
           cut.copyWith(layers: layers),
           framesPerSecond: null,
         );
+}
+
+/// [rows] with each cel [moves] bring a picture to holding the layers of the
+/// cel it comes from ([rowWithLayersHung], as the release writes them) — each
+/// drawn where its pixels still are ([celPixelsOf]).
+List<Layer> _withPicturesMoved(List<Layer> rows, List<CelPictureMove> moves) {
+  if (moves.isEmpty) {
+    return rows;
+  }
+  return mappedOrSame(
+    rows,
+    (row) => rowWithLayersHung(row, {
+      for (final move in moves)
+        if (move.toRow == row.id)
+          move.toCel:
+              rows.byId(move.fromRow)?.frameById(move.fromCel)?.layers ??
+              CelLayers.plain,
+    }),
+  );
 }
 
 /// A FILE from the pool held over the timeline — 「끄는 동안 보이는 것은

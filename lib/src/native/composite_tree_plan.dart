@@ -103,7 +103,7 @@ import '../services/tile_origin.dart'
         tileCoordsWorldRect;
 import '../ui/canvas/landing_preview.dart';
 import '../ui/canvas/subtree_buffer_bounds.dart'
-    show Covered, coveredPastItsChain, subtreeCovered;
+    show Covered, RowCovered, coveredPastItsChain, subtreeCovered;
 import 'engine_chain_holds.dart' show ChainHold;
 import 'engine_letters.dart';
 import 'engine_mask_plates.dart';
@@ -406,6 +406,10 @@ class _TreePlan {
   /// ([_mapDrawn]).
   LayerPlacement? _space;
 
+  /// Where the cel lies whose layers are being laid in its own space — null
+  /// but there ([_inItsOwn]).
+  LayerPlacement? _celLies;
+
   /// What of the steps being laid may be seen, in the space they are laid in
   /// ([_space]): what the plan is asked of the canvas; in a buffer, what the
   /// chain it is closed through reads of that to make it
@@ -522,6 +526,8 @@ class _TreePlan {
           rect.rightExclusive,
           rect.bottomExclusive,
         );
+      case CompositeGroup<EngineRow>(placement: final _?) && final cel:
+        _celOfSeveral(cel, mode ?? _blendOf(cel.blendMode), reads, shows);
       case final CompositeGroup<EngineRow> group:
         _asOnTheCanvas(
           group,
@@ -652,6 +658,80 @@ class _TreePlan {
       return chain;
     });
   }
+
+  /// [cel]'s layers — a cel of several ([CompositeGroup.placement]) — laid
+  /// in [mode] as a row's picture is ([_picture]): one picture in the cel's
+  /// own space, its masks and its chain there, then its pose. None where
+  /// that collapses it.
+  void _celOfSeveral(
+    CompositeGroup<EngineRow> cel,
+    int mode,
+    _Reads reads,
+    CompositeNode<EngineRow> shows,
+  ) {
+    final pose = _poseOf(cel.placement);
+    if (pose == null) {
+      return;
+    }
+    final handed = _handing(
+      cel.effects,
+      holds: () => _inItsOwn(cel, () => _coveredBy(cel.children)),
+      reads: reads,
+      space: pose.space,
+    );
+    _within(shows, handed, () {
+      final (:chain, keys: _, :colour) = _chainOf(handed);
+      _under(handed, () {
+        plan.open();
+        _inItsOwn(cel, () => _lay(cel.children));
+        _cutBy(
+          masksOf(cel.effects, paper: paper),
+          over: () => handed.covers.ink,
+        );
+      });
+      _closedAsARow(handed, pose, mode, (
+        chain: chain,
+        matrix: _matrixOf(_tinted(colour, cel.tint)),
+        opacity: strengthOf(cel.opacity),
+      ));
+      return chain;
+    });
+  }
+
+  /// [lay] in [cel]'s own space, where what lies on the canvas as the cel
+  /// does is not moved at all ([_inSpace]).
+  T _inItsOwn<T>(CompositeGroup<EngineRow> cel, T Function() lay) {
+    final outer = (space: _space, lies: _celLies);
+    _space = null;
+    _celLies = cel.placement;
+    try {
+      return lay();
+    } finally {
+      _space = outer.space;
+      _celLies = outer.lies;
+    }
+  }
+
+  /// The open buffer, the row's picture its chain was [handed], closed as
+  /// the row lies ([pose]) through what lays it.
+  void _closedAsARow(
+    _Handed handed,
+    _RowPose pose,
+    int mode,
+    ({int? chain, int? matrix, int opacity}) through,
+  ) => plan.closeRow(
+    chain: through.chain,
+    tiles: through.chain == null
+        ? _tilesOf(_pixelsOf(handed.covers.ink))
+        : null,
+    inverse: pose.posed,
+    sampling: _tiles.sampling,
+    columns: _tiles.columns,
+    rows: _tiles.rows,
+    mode: mode,
+    matrix: through.matrix,
+    opacity: through.opacity,
+  );
 
   /// [lay] — what lays the picture [handed] — where what its chain reads of
   /// that to make what is asked of it may be seen.
@@ -889,8 +969,8 @@ class _TreePlan {
   // puts there, only how much the chain runs over.
   Covered _covers(CompositeNode<EngineRow> node) => subtreeCovered(
     node,
-    coverOf: (row) => _rowCovers(row, paper),
-    placementOf: (row) => _inSpace(_placementOf(row)),
+    rowOf: (row) => _rowCovered(row, paper),
+    inSpace: _inSpace,
     paper: paper,
   );
 
@@ -942,7 +1022,7 @@ class _TreePlan {
     _Reads reads,
     CompositeNode<EngineRow>? shows,
   ) {
-    final pose = _poseOf(row);
+    final pose = _poseOf(row.placement);
     if (pose == null) {
       return;
     }
@@ -960,9 +1040,10 @@ class _TreePlan {
     }
   }
 
-  /// How [row] is laid ([_RowPose]) — none where its pose has no inverse.
-  _RowPose? _poseOf(EngineTiles row) {
-    final placement = _inSpace(row.placement);
+  /// How a row that lies at [lies] is laid ([_RowPose]) — none where its
+  /// pose has no inverse.
+  _RowPose? _poseOf(LayerPlacement? lies) {
+    final placement = _inSpace(lies);
     final inverse = switch (placement) {
       null => const GuideTransform.identity(),
       final placement => canvasToArtwork(placement),
@@ -1047,16 +1128,11 @@ class _TreePlan {
     }
     final ink = handed.covers.ink;
     _under(handed, () => _openPicture(row, masks, over: ink));
-    plan.closeRow(
-      chain: chain,
-      tiles: chain == null ? _tilesOf(_pixelsOf(ink)) : null,
-      inverse: pose.posed,
-      sampling: _tiles.sampling,
-      columns: _tiles.columns,
-      rows: _tiles.rows,
-      mode: mode,
-      matrix: matrix,
-      opacity: opacity,
+    _closedAsARow(
+      handed,
+      pose,
+      mode,
+      (chain: chain, matrix: matrix, opacity: opacity),
     );
     return chain;
   }
@@ -2013,7 +2089,7 @@ class _TreePlan {
 
   /// [placement] as it lies in the space the steps are laid in ([_space]).
   LayerPlacement? _inSpace(LayerPlacement? placement) => switch (_space) {
-    null => placement,
+    null => placement == _celLies ? null : placement,
     final space => space.compose(
       placement ?? const GuideTransform.identity(),
     ),
@@ -2251,8 +2327,7 @@ ui.Rect treeInkOn(ui.Rect paper, List<CompositeNode<EngineRow>> nodes) =>
         opacity: 1,
         blendMode: LayerBlendMode.normal,
       ),
-      coverOf: (row) => _rowCovers(row, paper),
-      placementOf: _placementOf,
+      rowOf: (row) => _rowCovered(row, paper),
       paper: paper,
     ).ink;
 
@@ -2322,6 +2397,11 @@ ui.Rect? _reachOf(EngineHeld held) {
     (bottom / gpuTileSide).ceil() - y0,
   );
 }
+
+RowCovered _rowCovered(EngineRow row, ui.Rect paper) => (
+  covered: _rowCovers(row, paper),
+  placement: _placementOf(row),
+);
 
 LayerPlacement? _placementOf(EngineRow row) => switch (row) {
   EngineTiles(:final placement) => placement,

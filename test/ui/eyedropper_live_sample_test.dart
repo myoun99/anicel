@@ -68,7 +68,7 @@ void main() {
       int? sampleAt(double x, double y) => sampleCompositeColor(
         cut: session.requireActiveCut,
         frameIndex: session.currentFrameIndex,
-        surfaceResolver: session.renderCaches.brushSurfaceForLayerFrame,
+        surfaceResolver: session.renderCaches.brushSurfaceOf,
         point: CanvasPoint(x: x, y: y),
         paperColor: session.projectSettings.projectBackground.argb,
       );
