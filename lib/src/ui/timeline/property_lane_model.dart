@@ -147,7 +147,10 @@ class PropertyLaneRow {
     this.bar,
     this.hasDial = true,
     this.readAt,
-    this.standsInAGroup = false,
+    this.aside,
+    this.stepsIn = 0,
+    this.headsAPart = false,
+    this.headsAFolder = false,
   });
 
   /// A number lane's value as a BAR ([LaneValueBar]) — null where its value
@@ -165,9 +168,20 @@ class PropertyLaneRow {
   /// is.
   final bool Function(int frame)? readAt;
 
-  /// Group headers only: whether the group stands in another — a part of an
-  /// effect's values (`EffectPart`), one step in from the effect's own.
-  final bool standsInAGroup;
+  /// Group headers only: the small word after its name — what kind a named
+  /// effect is, how many a folder holds.
+  final String? aside;
+
+  /// Group headers only: how many headers it stands under, a step in from
+  /// each — the folders its effect is in (`LayerEffect.folderId`), and the
+  /// effect itself for a part of its values.
+  final int stepsIn;
+
+  /// Whether it heads a part of an effect's values (`EffectPart`).
+  final bool headsAPart;
+
+  /// Whether it heads a folder of effects (`EffectKind.folder`).
+  final bool headsAFolder;
 
   /// THE LINE a header graph draws this lane by (I-89 ③) — read off the
   /// same reading of its track as [valueLabel], widened to a time between

@@ -6,7 +6,7 @@ import '../../models/layer_kind.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/transform_track.dart' show transformPropertyOfLaneId;
 import 'effect_lane_policy.dart'
-    show effectGroupLaneId, laneIsInPart, parseEffectLaneId;
+    show effectGroupLaneId, laneIsUnderHeader, parseEffectLaneId;
 import 'reference_lane_policy.dart'
     show referenceGroupLaneId, referenceLaneDisplayOrder;
 import 'se_name_tag_lane_policy.dart'
@@ -86,7 +86,7 @@ bool currentRowIsInsideGroup(
     row is LaneRowAddress &&
     row.layerId == layerId &&
     (laneIsInGroup(row.laneId, headerLaneId) ||
-        laneIsInPart(row.laneId, headerLaneId, effects));
+        laneIsUnderHeader(row.laneId, headerLaneId, effects));
 
 /// The header lane of the group [laneId] is a MEMBER of on a row of
 /// [kind], or null — for a header itself, and for a lane in no group.

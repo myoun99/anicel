@@ -13,7 +13,8 @@ import '../../services/command.dart';
 import '../../services/commands/update_layer_se_sound_command.dart';
 import '../../services/commands/update_layer_transform_enabled_command.dart';
 import '../../services/commands/update_track_fx_command.dart';
-import '../timeline/effect_lane_editing.dart' show effectsWithAdded;
+import '../timeline/effect_lane_editing.dart'
+    show effectsInOneFolder, effectsWithAdded;
 import '../timeline/effect_lane_policy.dart' show effectHeaderLaneIds;
 import 'active_cut_edits.dart';
 import 'row_written_by_id.dart';
@@ -119,9 +120,10 @@ class EffectsAndFx {
     FxPluginDescription? plugin,
   }) {
     if (canAddEffectToActiveLayer(kind)) {
-      _appendToActiveLayer([
-        (id) => LayerEffect.defaults(id: id, kind: kind, plugin: plugin),
-      ], description: 'Add ${LayerEffect.labelOf(kind, plugin)}');
+      _appendToActiveLayer(
+        (mint) => [LayerEffect.defaults(id: mint(), kind: kind, plugin: plugin)],
+        description: 'Add ${LayerEffect.labelOf(kind, plugin)}',
+      );
     }
   }
 
@@ -153,23 +155,45 @@ class EffectsAndFx {
   bool canAddEffectCopies(
     EffectChainHolder holder,
     List<LayerEffect> effects,
-  ) => effects.any((effect) => canAddEffect(holder, effect.kind));
+  ) => _takenOf(holder, effects).isNotEmpty;
+
+  /// Those of [effects] [holder]'s chain takes — a folder with what it holds,
+  /// so none of one that would come empty.
+  List<LayerEffect> _takenOf(
+    EffectChainHolder holder,
+    List<LayerEffect> effects,
+  ) {
+    bool taken(LayerEffect effect) => canAddEffect(holder, effect.kind);
+    return [
+      for (final effect in effects)
+        if (taken(effect))
+          if (!effect.kind.groupsEffects ||
+              effects.headedBy(effect.id).isEmpty ||
+              effects.headedBy(effect.id).any(taken))
+            effect,
+    ];
+  }
 
   /// 🗣️F-476-Q1 (유저 2026-10-27, 「b + 복제도」): a paste of effects is an
   /// ADD of them — each [holder]'s chain takes, a copy under an id of its
   /// own, at the end of its chain, shown as an add shows it. One undo, by
-  /// [description] — a paste's, or a sound preset's, which adds its bundle
-  /// as a paste does (board audio-fx-second-effect-and-presets ②).
+  /// [description] — a paste's, or a preset's, which adds its bundle as a
+  /// paste does (board audio-fx-second-effect-and-presets ②), in one folder
+  /// of its name ([inFolderNamed], 🗣️the-fx-system-grows-with-its-users-Q3).
   void addEffectCopies(
     EffectChainHolder holder,
     List<LayerEffect> effects, {
     String description = 'Paste effects',
+    String? inFolderNamed,
   }) {
-    final made = [
-      for (final effect in effects)
-        if (canAddEffect(holder, effect.kind))
-          (EffectId id) => effect.copyWith(id: id),
-    ];
+    final taken = _takenOf(holder, effects);
+    List<LayerEffect> made(EffectId Function() mint) {
+      final copies = effectsCopied(taken, mint: mint);
+      return inFolderNamed == null || copies.isEmpty
+          ? copies
+          : effectsInOneFolder(copies, inFolderNamed, mint: mint);
+    }
+
     switch (holder) {
       case ActiveRowChain():
         _appendToActiveLayer(made, description: description);
@@ -181,17 +205,18 @@ class EffectsAndFx {
   /// Appends what [made] makes, each under an id minted for the row, to the
   /// active row's chain, and shows them ([showEffects]) — one undo.
   void _appendToActiveLayer(
-    List<LayerEffect Function(EffectId id)> made, {
+    List<LayerEffect> Function(EffectId Function() mint) made, {
     required String description,
   }) {
     final active = _selection.activeLayer;
-    if (active == null || made.isEmpty) {
+    if (active == null) {
       return;
     }
     final layer = _project.commitLayerById(active.id) ?? active;
-    final effects = [
-      for (final make in made) make(mintEffectId(layer.id.value)),
-    ];
+    final effects = made(() => mintEffectId(layer.id.value));
+    if (effects.isEmpty) {
+      return;
+    }
     final history = _project.historyManager;
     _activeCut.onCutOfRowQuietly(
       layer.id,
@@ -509,9 +534,11 @@ class EffectsAndFx {
     FxPluginDescription? plugin,
   }) {
     if (canAddEffectToTrack(trackId, kind)) {
-      _appendToTrack(trackId, [
-        (id) => LayerEffect.defaults(id: id, kind: kind, plugin: plugin),
-      ], description: 'Add ${LayerEffect.labelOf(kind, plugin)}');
+      _appendToTrack(
+        trackId,
+        (mint) => [LayerEffect.defaults(id: mint(), kind: kind, plugin: plugin)],
+        description: 'Add ${LayerEffect.labelOf(kind, plugin)}',
+      );
     }
   }
 
@@ -521,16 +548,14 @@ class EffectsAndFx {
   /// shown on the row's lane carrier ([trackTransformLaneCarrierId]).
   void _appendToTrack(
     TrackId trackId,
-    List<LayerEffect Function(EffectId id)> made, {
+    List<LayerEffect> Function(EffectId Function() mint) made, {
     required String description,
   }) {
     final track = _project.trackById(trackId);
-    if (track == null || made.isEmpty) {
+    final effects = made(() => mintEffectId(trackId.value));
+    if (track == null || effects.isEmpty) {
       return;
     }
-    final effects = [
-      for (final make in made) make(mintEffectId(trackId.value)),
-    ];
     final history = _project.historyManager;
     history.runAsOneStep(description, () {
       history.execute(

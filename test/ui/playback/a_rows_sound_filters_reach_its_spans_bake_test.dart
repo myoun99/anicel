@@ -102,6 +102,19 @@ void main() {
     expect(filtersOf([equalizer('off', enabled: false)]), isNull);
   });
 
+  test('one in a folder is heard while the folder is on', () {
+    List<LayerEffect> chain({required bool on}) => [
+      LayerEffect(
+        id: const EffectId('f'),
+        kind: EffectKind.folder,
+        enabled: on,
+      ),
+      equalizer('eq').copyWith(folderId: const EffectId('f')),
+    ];
+    expect(filtersOf(chain(on: true)), filtersOf([equalizer('eq')]));
+    expect(filtersOf(chain(on: false)), isNull);
+  });
+
   test('🎯an equalizer is the whole span\'s: its trim, its length, its '
       'values and the row\'s clip it is baked for', () {
     expect(

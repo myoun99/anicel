@@ -10,6 +10,7 @@ import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import '../dialogs/delete_layer_dialog.dart';
 import '../dialogs/dialog_verb.dart';
 import '../dialogs/rename_cut_dialog.dart';
+import '../dialogs/rename_effect_dialog.dart';
 import '../dialogs/rename_layer_dialog.dart';
 import '../editor_session_manager.dart';
 import '../text/app_strings.dart';
@@ -118,11 +119,24 @@ DeleteLayerDialog _deleteWindowFor(
 /// had no door — this is the door. The dialog is the same one; only the
 /// subject changed, and it changes the way every other row verb's does: ask
 /// the selection, fall back to the row you are standing on.
+///
+/// 🗣️the-fx-system-grows-with-its-users-Q3 (유저 2026-12-29): the rows may
+/// be effects' — their headers selected, or their rows stood on — and an
+/// effect is called what it is given ([_askEffectsName]).
 Future<void> renameActiveLayerWithDialog(
   BuildContext context,
   EditorSessionManager session,
 ) {
   final selected = session.layerVerbs.renameableSelectedLayerIds();
+  final effects = [
+    ...session.laneVerbs.effectsHeadedBySelectedRows,
+    if (session.rowSelection.value.isEmpty)
+      if (session.laneVerbs.effectStoodOn case (:final row, :final effect)?)
+        (row: row, effects: [effect]),
+  ];
+  if (selected.isEmpty && effects.isNotEmpty) {
+    return _askEffectsName(context, session, effects);
+  }
   return _askRowsName(
     context,
     session,
@@ -183,6 +197,31 @@ Future<void> _askRowsName(
     context,
     dialog: (_) => RenameLayerDialog(initialName: sole?.name ?? ''),
     commit: commit,
+  );
+}
+
+/// The rename dialog for [named], seeded as the rows' is: one effect's own
+/// name, several with none.
+Future<void> _askEffectsName(
+  BuildContext context,
+  EditorSessionManager session,
+  List<({Layer row, List<EffectId> effects})> named,
+) {
+  final all = [
+    for (final (:row, :effects) in named)
+      ...row.effects.where((effect) => effects.contains(effect.id)),
+  ];
+  final sole = all.length == 1 ? all.single : null;
+  return askThenCommit<String>(
+    context,
+    dialog: (_) => RenameEffectDialog(
+      initialName: sole?.labelFor(AppText.language) ?? '',
+    ),
+    // Left as its kind's own name, it goes on being called by its kind.
+    commit: (name) => session.laneVerbs.renameEffects(
+      named,
+      name == sole?.kindWords(AppText.language) ? '' : name,
+    ),
   );
 }
 

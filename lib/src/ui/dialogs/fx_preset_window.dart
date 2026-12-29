@@ -40,12 +40,13 @@ Future<void> showFxPresetWindow(
 PresetShelf fxPresetShelf(FxPresetLibrary presets) =>
     keptPresetShelf(presets, brought: AppText.strings.fxPresetBrought);
 
-/// [preset]'s effects by name, in its order.
+/// [preset]'s effects by name, in its order — not the folders they are in.
 Widget _effectsOf(BuildContext context, FxPreset preset) {
   final theme = Theme.of(context);
   return EllipsisText(
     [
-      for (final effect in preset.effects) effect.labelFor(AppText.language),
+      for (final effect in effectsAsTheyAct(preset.effects))
+        effect.labelFor(AppText.language),
     ].join(' · '),
     maxLines: 1,
     style: theme.textTheme.labelSmall?.copyWith(

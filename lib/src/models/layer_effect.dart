@@ -1,9 +1,12 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
+import '../core/chain_upward.dart';
 import '../core/collection_equality.dart';
+import '../core/copy_with_sentinel.dart';
 import '../core/frozen_collections.dart';
 import '../core/read_each_once.dart';
+import '../core/told_in_json.dart';
 import 'canvas_point.dart';
 import 'canvas_size.dart';
 import 'effect_parameter_spec.dart';
@@ -5217,6 +5220,28 @@ enum EffectKind {
     category: null,
   ),
 
+  /// A FOLDER of the chain: what stands under it by [LayerEffect.folderId],
+  /// on while it is — a layer's folder over again ([LayerKind.folder]), of
+  /// effects. It declares no parameter and draws nothing of its own.
+  ///
+  /// 🗣️the-fx-system-grows-with-its-users-Q3 (유저 2026-12-29): an effect
+  /// has a name of its own ([LayerEffect.name]) and stands with others under
+  /// one. ⛔Never in a row's order of layers, and no layer in it (-Q6).
+  folder(
+    'folder',
+    label: 'Folder',
+    parameters: [],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: false,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: null,
+  ),
+
   /// An effect of a kind this build has no word for — one a newer Anicel
   /// wrote, or a plugin's whose description it cannot read whole — kept as
   /// the file wrote it ([LayerEffect.unread]). It declares
@@ -5387,12 +5412,16 @@ enum EffectKind {
   /// 🗣️fx-masks-and-mattes-Q2 (유저 2026-12-18): 「늘 맨 앞(AE 와 같게)」.
   bool get standsFirst => this == mask;
 
+  /// Whether other effects of its chain stand under it
+  /// ([LayerEffect.folderId]) — as [LayerKind.groupsLayers] says of a row.
+  bool get groupsEffects => this == folder;
+
   /// Whether the chain of a row that [playsSound] (`LayerKind.playsSound`)
   /// takes this kind — a sound's filter on a sound's row, a picture's on a
   /// picture's, never across ([filtersSound]). Every gate an add passes
-  /// asks it (`canAddEffect`).
+  /// asks it (`canAddEffect`). A folder's holds what its row's does.
   bool isTakenByARow({required bool playsSound}) =>
-      filtersSound == playsSound;
+      groupsEffects || filtersSound == playsSound;
 
   /// Whether an effect of this kind lays what it makes over what it was
   /// handed at a share of its own, its last parameter
@@ -5434,7 +5463,7 @@ enum EffectKind {
     // Mask Opacity, not a share of what it makes.
     mask => false,
     celNumber || plugin || layerColor => false,
-    equalizer || compressor || noiseRemoval || unread => false,
+    equalizer || compressor || noiseRemoval || folder || unread => false,
   };
 
   /// Whether an effect of this kind runs apart — its step run over what
@@ -5468,7 +5497,7 @@ enum EffectKind {
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,
     tritone || lumaKey || unmult => false,
     colorKey || celNumber || mask || layerColor => false,
-    equalizer || compressor || noiseRemoval || unread => false,
+    equalizer || compressor || noiseRemoval || folder || unread => false,
   };
 
   /// Whether another row's picture tells what an effect of this kind makes of
@@ -5577,23 +5606,133 @@ final List<EffectKind> effectKindsAddedAlone = frozenList([
 ]);
 
 /// [effects] as a chain holds them: the ones that stand first
-/// ([EffectKind.standsFirst]) before the rest, each as they came otherwise
-/// — themselves where they stand so already.
+/// ([EffectKind.standsFirst]) before the rest, a folder's right under it
+/// ([LayerEffect.folderId]), each as they came otherwise — themselves where
+/// they stand so already.
 ///
 /// ⛔WHERE A CHAIN IS KEPT, not where one is run ([Layer.effects],
 /// [Track.effects]): a list that could hold a mask under a blur would show
-/// an order its picture does not have.
+/// an order its picture does not have — and one that could hold a folder's
+/// effects apart from it, a folder no rail can draw. So no caller keeps
+/// either: one that puts an effect in a folder says its [folderId] alone.
 List<LayerEffect> effectsInTheirOrder(List<LayerEffect> effects) {
-  final firsts = effects.where((effect) => effect.kind.standsFirst).length;
-  return effects.take(firsts).every((effect) => effect.kind.standsFirst)
-      ? effects
-      : [
-          for (final effect in effects)
-            if (effect.kind.standsFirst) effect,
-          for (final effect in effects)
-            if (!effect.kind.standsFirst) effect,
-        ];
+  final under = <EffectId?, List<LayerEffect>>{};
+  for (final effect in effects) {
+    final folder = effect.kind.standsFirst ? null : effects._holderOf(effect);
+    (under[folder] ??= []).add(
+      folder == effect.folderId ? effect : effect.copyWith(folderId: folder),
+    );
+  }
+  Iterable<LayerEffect> withTheirs(LayerEffect effect) => [
+    effect,
+    for (final held in under[effect.id] ?? const <LayerEffect>[])
+      ...withTheirs(held),
+  ];
+  final outermost = under[null] ?? const [];
+  final ordered = [
+    for (final effect in outermost)
+      if (effect.kind.standsFirst) effect,
+    for (final effect in outermost)
+      if (!effect.kind.standsFirst) ...withTheirs(effect),
+  ];
+  final stoodSo = ordered.indexed.every(
+    (each) => identical(each.$2, effects[each.$1]),
+  );
+  return stoodSo ? effects : ordered;
 }
+
+/// Copies of [effects], each an effect of its own under an id [mint] makes
+/// — those of a folder copied with them in its copy, and the rest in the
+/// folder [inFolder] says of the one they stood in.
+List<LayerEffect> effectsCopied(
+  List<LayerEffect> effects, {
+  required EffectId Function() mint,
+  EffectId? Function(EffectId folder)? inFolder,
+}) {
+  // The copy each folder went into last: rows of one link group hold the
+  // same ids, and a folder stands before what it holds.
+  final copies = <EffectId, EffectId>{};
+  return [
+    for (final effect in effects)
+      effect.copyWith(
+        id: copies[effect.id] = mint(),
+        folderId: switch (effect.folderId) {
+          null => null,
+          final folder => copies[folder] ?? inFolder?.call(folder),
+        },
+      ),
+  ];
+}
+
+/// Folder queries over one chain, in the words a stack of layers asks its
+/// own by (`LayerFolderQueries`).
+extension EffectFolderQueries on List<LayerEffect> {
+  LayerEffect? folderById(EffectId? id) => id == null
+      ? null
+      : where((each) => each.id == id && each.kind.groupsEffects).firstOrNull;
+
+  /// The folders [folderId] names and stands in, NEAREST FIRST.
+  List<LayerEffect> ancestryOf(EffectId? folderId) => chainUpward(
+    folderById(folderId),
+    keyOf: (folder) => folder.id,
+    above: (folder) => folderById(folder.folderId),
+  );
+
+  /// What stands under [folderId], however deep, in the chain's order —
+  /// folders with it.
+  List<LayerEffect> subtreeMembersOf(EffectId folderId) => [
+    for (final effect in this)
+      if (ancestryOf(effect.folderId).any((above) => above.id == folderId))
+        effect,
+  ];
+
+  /// What a verb on [effectId]'s header acts on: the effect, or what stands
+  /// under it — no folder, for a folder holds no value.
+  List<LayerEffect> headedBy(EffectId effectId) => switch (folderById(
+    effectId,
+  )) {
+    null => [...where((effect) => effect.id == effectId)],
+    _ => [
+      ...subtreeMembersOf(effectId).where((each) => !each.kind.groupsEffects),
+    ],
+  };
+
+  /// Whether [effect] runs at all: its own switch, and every folder's it
+  /// stands in — as a row's eye and its folders' ([LayerFolderQueries
+  /// .rowVisible]).
+  bool isOn(LayerEffect effect) =>
+      effect.enabled &&
+      (effect.folderId == null ||
+          ancestryOf(effect.folderId).every((folder) => folder.enabled));
+
+  /// The folder [effect] is held in: none where it names none of this chain,
+  /// or one that leads back to it.
+  EffectId? _holderOf(LayerEffect effect) {
+    if (effect.folderId == null) {
+      return null;
+    }
+    final above = ancestryOf(effect.folderId);
+    return above.any((folder) => folder.id == effect.id)
+        ? null
+        : above.firstOrNull?.id;
+  }
+}
+
+/// [effects] with their folders gone into them: each on where it and all it
+/// stands in are ([EffectFolderQueries.isOn]), in no folder, and no folder
+/// among them — themselves where they have none.
+///
+/// ⛔WHAT EVERY READER OF A CHAIN'S EFFECTS READS that draws them, writes
+/// them out or plays them: a switch read off [LayerEffect.enabled] alone
+/// would run what its folder has off.
+List<LayerEffect> effectsAsTheyAct(List<LayerEffect> effects) =>
+    effects.every((each) => each.folderId == null && !each.kind.groupsEffects)
+    ? effects
+    : [
+        for (final effect in effects)
+          if (!effect.kind.groupsEffects)
+            effect.copyWith(enabled: effects.isOn(effect), folderId: null),
+      ];
 
 /// A bevel's light, AE's Bevel Alpha's and Bevel Edges' alike: where it
 /// comes from — up at 0, and clockwise —, its colour and how strong it is.
@@ -6100,6 +6239,8 @@ class LayerEffect {
     required this.id,
     required this.kind,
     FxPluginDescription? plugin,
+    this.name,
+    this.folderId,
     this.enabled = true,
     this.basis = FxBasis.frame,
     Map<String, EffectParameter>? parameters,
@@ -6190,9 +6331,17 @@ class LayerEffect {
   /// not declare.
   EffectParameterSpec? specOf(String id) => _specOf(specs, id);
 
-  /// Its English name ([labelOf]) — or, [unread], the word the file named
-  /// its kind by; the program's language reads `LayerEffectWords`.
-  String get label => unread?.kindWord ?? labelOf(kind, plugin);
+  /// What a person named it — null for one that goes by its kind's name.
+  final String? name;
+
+  /// The folder of its chain it stands in ([EffectKind.folder]), null for
+  /// none.
+  final EffectId? folderId;
+
+  /// Its English name: its own, its kind's ([labelOf]) — or, [unread], the
+  /// word the file named its kind by; the program's language reads
+  /// `LayerEffectWords`.
+  String get label => name ?? unread?.kindWord ?? labelOf(kind, plugin);
 
   /// The English name of an effect of [kind] — of [plugin], for a plugin's:
   /// the plugin's own ([FxPluginDescription.name]).
@@ -6270,6 +6419,8 @@ class LayerEffect {
   LayerEffect copyWith({
     EffectId? id,
     EffectKind? kind,
+    Object? name = copyWithSentinel,
+    Object? folderId = copyWithSentinel,
     bool? enabled,
     FxBasis? basis,
     Map<String, EffectParameter>? parameters,
@@ -6284,6 +6435,10 @@ class LayerEffect {
       id: id ?? this.id,
       kind: kind ?? this.kind,
       plugin: plugin,
+      name: identical(name, copyWithSentinel) ? this.name : name as String?,
+      folderId: identical(folderId, copyWithSentinel)
+          ? this.folderId
+          : folderId as EffectId?,
       enabled: enabled ?? this.enabled,
       basis: basis ?? this.basis,
       parameters: parameters ?? this.parameters,
@@ -6404,6 +6559,8 @@ class LayerEffect {
   /// [unread] one may be told here.
   Map<String, dynamic> get _toldOfAny => {
     'id': id.toJson(),
+    'name': ?name,
+    'folderId': ?folderId?.toJson(),
     if (!enabled) 'enabled': false,
     if (basis != FxBasis.frame) 'basis': basis.toJson(),
   };
@@ -6418,7 +6575,7 @@ class LayerEffect {
   /// Every key [_toldOfAny] may write: kept on the effect's own fields, so
   /// [unread] holds none of them — a file's `enabled: false` the user turns
   /// on is gone from what is written, as a known kind's would be.
-  static const _toldKeys = {'id', 'enabled', 'basis'};
+  static const _toldKeys = {'id', 'name', 'folderId', 'enabled', 'basis'};
 
   Map<String, dynamic> _ownJson() => {
     ..._toldOfAny,
@@ -6457,6 +6614,12 @@ class LayerEffect {
     if (stand.isNotEmpty) 'stand': stand.toJson(),
   };
 
+  static EffectId? _folderToldIn(Map<String, dynamic> json) =>
+      switch (json['folderId']) {
+        final Map<String, dynamic> id => EffectId.fromJson(id),
+        _ => null,
+      };
+
   factory LayerEffect.fromJson(Map<String, dynamic> json) {
     final kind = EffectKind.fromJson(json['kind']);
     // A plugin's effect is of a kind this build reads as far as it reads
@@ -6470,6 +6633,8 @@ class LayerEffect {
       return LayerEffect(
         id: EffectId.fromJson(json['id'] as Map<String, dynamic>),
         kind: EffectKind.unread,
+        name: json['name'] as String?,
+        folderId: _folderToldIn(json),
         unread: UnreadJson({
           for (final MapEntry(:key, :value) in json.entries)
             if (!_toldKeys.contains(key)) key: value,
@@ -6479,40 +6644,36 @@ class LayerEffect {
       );
     }
     final stand = json['stand'] as Map<String, dynamic>?;
-    // Each parameter's of [field], by its id.
-    Map<String, T> each<T>(String field, T Function(Object? json) read) => {
-      for (final MapEntry(:key, :value)
-          in (json[field] as Map<String, dynamic>? ?? const {}).entries)
-        key: read(value),
-    };
     // The constructor fills whatever the file left out.
     return LayerEffect(
       id: EffectId.fromJson(json['id'] as Map<String, dynamic>),
       kind: kind,
       plugin: plugin,
+      name: json['name'] as String?,
+      folderId: _folderToldIn(json),
       enabled: json['enabled'] as bool? ?? true,
       basis: FxBasis.fromJson(json['basis']),
-      parameters: each(
-        'parameters',
+      parameters: eachToldIn(
+        json['parameters'],
         (json) => EffectParameter.fromJson(json! as Map<String, dynamic>),
       ),
-      colors: each(
-        'colors',
+      colors: eachToldIn(
+        json['colors'],
         (json) => PropertyTrack.fromJson(
           json as List?,
           (value) => (value! as num).toInt(),
         ),
       ),
-      points: each(
-        'points',
+      points: eachToldIn(
+        json['points'],
         (json) => TransformTrack.fromJson(json! as Map<String, dynamic>),
       ),
-      layers: each(
-        'layers',
+      layers: eachToldIn(
+        json['layers'],
         (json) => LayerId.fromJson(json! as Map<String, dynamic>),
       ),
-      paths: each(
-        'paths',
+      paths: eachToldIn(
+        json['paths'],
         (json) => PropertyTrack.fromJson(json as List?, MaskPath.fromJson),
       ),
       drawn: MaskShape.fromJson(json['drawn']),
@@ -6528,6 +6689,8 @@ class LayerEffect {
           other.kind == kind &&
           other.plugin == plugin &&
           other.unread == unread &&
+          other.name == name &&
+          other.folderId == folderId &&
           other.enabled == enabled &&
           other.basis == basis &&
           mapEquals(other.parameters, parameters) &&
@@ -6544,6 +6707,8 @@ class LayerEffect {
     kind,
     plugin,
     unread,
+    name,
+    folderId,
     enabled,
     basis,
     drawn,
@@ -7048,7 +7213,7 @@ List<ResolvedLayerEffect> resolveLayerEffectsAt({
     return const [];
   }
   final resolved = <ResolvedLayerEffect>[];
-  for (final effect in effects) {
+  for (final effect in effectsAsTheyAct(effects)) {
     if (!effect.enabled) {
       continue;
     }
@@ -7439,8 +7604,9 @@ List<LayerEffect> effectsWithRowsRenamed(
           ),
       ];
 
-/// [shape]'s chain STRUCTURE — which effects, in what order, each on or
-/// off — laid over [onto]'s own parameter values and keyframe tracks.
+/// [shape]'s chain STRUCTURE — which effects, in what order and folder, each
+/// by its name and on or off — laid over [onto]'s own parameter values and
+/// keyframe tracks.
 ///
 /// This is what a 겸용 mirror writes into a sibling: which effects a row
 /// carries is shared structure, but their numbers are lane content and
@@ -7467,9 +7633,11 @@ List<LayerEffect> effectChainWithSharedShape(
         // take the incoming one whole.
         null => effect,
         final existing when existing.kind != effect.kind => effect,
-        // Same effect: keep this cut's numbers, take the shared switch and
-        // what the keys are read at.
+        // Same effect: keep this cut's numbers, take the shared switch, what
+        // it is called, where it stands and what the keys are read at.
         final existing => existing.copyWith(
+          name: effect.name,
+          folderId: effect.folderId,
           enabled: effect.enabled,
           basis: effect.basis,
         ),
@@ -7478,21 +7646,18 @@ List<LayerEffect> effectChainWithSharedShape(
 }
 
 /// Whether [a] and [b] are chains of one SHAPE ([effectChainWithSharedShape]
-/// lays [b]'s over [a] as [a]): the same effects in the same order, each
-/// switched the same way and read at the same basis — whatever their
-/// numbers.
+/// lays [b]'s over [a] as [a]): the same effects in the same order and
+/// folders, each called and switched the same way and read at the same
+/// basis — whatever their numbers.
 bool sameEffectChainShape(List<LayerEffect> a, List<LayerEffect> b) {
-  if (a.length != b.length) {
-    return false;
-  }
-  for (var index = 0; index < a.length; index += 1) {
-    final (left, right) = (a[index], b[index]);
-    if (left.id != right.id ||
-        left.kind != right.kind ||
-        left.enabled != right.enabled ||
-        left.basis != right.basis) {
-      return false;
-    }
-  }
-  return true;
+  Object shapeOf(LayerEffect effect) => (
+    effect.id,
+    effect.kind,
+    effect.name,
+    effect.folderId,
+    effect.enabled,
+    effect.basis,
+  );
+  return a.length == b.length &&
+      a.indexed.every((each) => shapeOf(each.$2) == shapeOf(b[each.$1]));
 }

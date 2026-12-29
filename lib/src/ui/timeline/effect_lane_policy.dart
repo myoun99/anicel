@@ -96,23 +96,30 @@ List<String> effectHeaderLaneIds(LayerEffect effect) => [
     effectLaneId(effect.id, part.lane),
 ];
 
-/// Whether [laneId] is a value that stands in the part [headerLaneId] heads
-/// of one of [effects].
-bool laneIsInPart(
+/// Whether [laneId] stands under [headerLaneId] of [effects]: a value in the
+/// part it heads, or anything of what stands in the folder it is.
+bool laneIsUnderHeader(
   String laneId,
   String headerLaneId,
   List<LayerEffect> effects,
 ) {
   final header = effectHeaderOf(headerLaneId);
   final lane = parseEffectLaneId(laneId);
-  if (header?.part == null || lane?.effectId != header!.effectId) {
+  if (header == null || lane == null) {
     return false;
   }
-  return effects.any(
-    (effect) =>
-        effect.id == header.effectId &&
-        lanesUnder(effect, header.part).contains(lane!.parameterId),
-  );
+  if (header.part == null) {
+    return effects
+        .subtreeMembersOf(header.effectId)
+        .any((held) => held.id == lane.effectId);
+  }
+  return lane.effectId == header.effectId &&
+      effects
+          .headedBy(header.effectId)
+          .any(
+            (effect) =>
+                lanesUnder(effect, header.part).contains(lane.parameterId),
+          );
 }
 
 /// The effect of [effects] the CANVAS's box drives while [laneId] is stood
@@ -166,7 +173,9 @@ bool laneIsInPart(
         ),
       },
     };
-    return effect.enabled && declares ? (effect: effect, lane: lane) : null;
+    return effects.isOn(effect) && declares
+        ? (effect: effect, lane: lane)
+        : null;
   }
   return null;
 }
@@ -200,7 +209,8 @@ final class _Still implements Listenable {
   void removeListener(VoidCallback listener) {}
 }
 
-/// The lane rows for [effects]: each effect's header, and its lanes while
+/// The lane rows for [effects]: each effect's header — a folder's over those
+/// it holds, a step in from it, while it is twirled open — and its lanes while
 /// [isExpanded] says the header is twirled open (AE group collapse, exactly
 /// like the Transform group) — where it stands first, on a kind that draws
 /// its own picture ([LayerEffect.lanes]), then its parameters, those that
@@ -259,11 +269,18 @@ List<PropertyLaneRow> effectPropertyLanes(
   }
   final rows = <PropertyLaneRow>[];
   for (final effect in effects) {
+    final folders = effects.ancestryOf(effect.folderId);
+    if (!folders.every((folder) => isExpanded(effectGroupLaneId(folder.id)))) {
+      continue;
+    }
     final expanded = isExpanded(effectGroupLaneId(effect.id));
     final shown = shownFrame == null
         ? null
         : (int frame) => shownFrame(effect.basis, frame);
-    final lanes = [for (final lane in effect.lanes) effect.laneTrack(lane)!];
+    final lanes = [
+      for (final headed in effects.headedBy(effect.id))
+        for (final lane in headed.lanes) headed.laneTrack(lane)!,
+    ];
     final notOnDevice = switch ((effect.plugin, hasPlugin)) {
       _ when effect.unread != null => true,
       (final plugin?, final has?) => !has(plugin),
@@ -276,18 +293,25 @@ List<PropertyLaneRow> effectPropertyLanes(
         // 한국어로」): the effect's name in the program language — the same
         // words its Add entry reads.
         label: effect.labelFor(AppText.language),
+        aside: effect.kind.groupsEffects
+            ? '${effects.headedBy(effect.id).length}'
+            : effect.name == null
+            ? null
+            : effect.kindWords(AppText.language),
         // AE's per-effect eyeball: the header carries this effect's own
         // on/off switch as the shared `fx` glyph. A bypassed effect keeps
         // its keys and says so HERE, rather than looking like a broken
         // parameter.
         groupEnabled: effect.enabled,
-        groupBasis: rowHasBlocks ? effect.basis : null,
+        groupBasis: rowHasBlocks && !effect.kind.groupsEffects
+            ? effect.basis
+            : null,
         notOnDevice: notOnDevice,
         failures: switch ((effect.plugin, pluginOutcomes)) {
           _ when effect.unread != null => _neverDrawn,
           (null, _) => null,
           (_, null) => _neverFailed,
-          _ when !effect.enabled || notOnDevice => _neverFailed,
+          _ when !effects.isOn(effect) || notOnDevice => _neverFailed,
           (_, (:final outcomes, :final owner)) => (
             changes: outcomes,
             failedAt: (frame) => outcomes.failedAt(
@@ -306,7 +330,9 @@ List<PropertyLaneRow> effectPropertyLanes(
         showsKeyNavigator: false,
         isGroupHeader: true,
         groupExpanded: expanded,
-        headsAGraph: true,
+        headsAGraph: !effect.kind.groupsEffects,
+        stepsIn: folders.length,
+        headsAFolder: effect.kind.groupsEffects,
       ),
     );
     if (!expanded) {
@@ -320,6 +346,7 @@ List<PropertyLaneRow> effectPropertyLanes(
         valueAt: valueAt,
         standAt: standAt,
         shown: shown,
+        stepsIn: folders.length + 1,
       ).all(),
     );
   }
@@ -336,6 +363,7 @@ class _RowsUnderAnEffect {
     required this.valueAt,
     required this.standAt,
     required this.shown,
+    required this.stepsIn,
   }) : layout = layoutOf(effect.kind, effect.plugin);
 
   final LayerEffect effect;
@@ -349,6 +377,9 @@ class _RowsUnderAnEffect {
 
   /// The frame whose value is shown at a frame — null: its own.
   final int Function(int frame)? shown;
+
+  /// How many headers its parts' stand under: its own, and its folders'.
+  final int stepsIn;
 
   /// Every row, a part's where the first of its values stands.
   List<PropertyLaneRow> all() {
@@ -399,7 +430,8 @@ class _RowsUnderAnEffect {
       showsKeyNavigator: false,
       isGroupHeader: true,
       groupExpanded: isExpanded(laneId),
-      standsInAGroup: true,
+      stepsIn: stepsIn,
+      headsAPart: true,
     );
   }
 

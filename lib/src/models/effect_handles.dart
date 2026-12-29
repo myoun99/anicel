@@ -533,6 +533,7 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
   EffectKind.noiseRemoval ||
   // Its own description says a plugin's; one unread says nothing.
   EffectKind.plugin ||
+  EffectKind.folder ||
   EffectKind.unread => const [],
 };
 

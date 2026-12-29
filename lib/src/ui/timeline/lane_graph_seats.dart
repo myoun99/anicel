@@ -5,7 +5,7 @@ import '../../models/timeline_frame_range.dart'
     show TimelineLaneSelection;
 import '../../models/timeline_row_address.dart';
 import 'effect_lane_policy.dart'
-    show effectHeaderLaneIds, laneIsInPart;
+    show effectHeaderLaneIds, laneIsUnderHeader;
 import 'lane_graph.dart';
 import 'property_lane_model.dart';
 import 'timeline_current_row.dart' show laneGroupOf, laneIsInGroup;
@@ -146,7 +146,7 @@ Iterable<TimelineDisplayRow> _underPart(
   List<TimelineDisplayRow> group,
 ) => group.where(
   (row) =>
-      laneIsInPart(row.lane!.laneId, part.lane!.laneId, part.layer.effects),
+      laneIsUnderHeader(row.lane!.laneId, part.lane!.laneId, part.layer.effects),
 );
 
 /// The lanes of [group] in [selected], in its order — a part's row standing
@@ -258,7 +258,7 @@ LaneGraphLine? laneGraphLineAmong(
       // …and the part of its effect it may stand in.
       for (final effect in layer.effects)
         for (final header in effectHeaderLaneIds(effect))
-          if (laneIsInPart(pinned.laneId, header, layer.effects))
+          if (laneIsUnderHeader(pinned.laneId, header, layer.effects))
             laneGroupKey(layer.id, header),
     });
     for (final lane in lanes) {

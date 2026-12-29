@@ -32,9 +32,11 @@ import '../../models/fx_basis.dart';
 import '../../models/key_mark.dart' show KeyMark;
 import '../../models/lane_key_walk.dart' show keysAbout;
 import '../../models/layer.dart';
+import '../../models/layer_kind.dart';
 import '../../models/timeline_frame_range.dart' show TimelineLaneSelection;
 import '../../models/timeline_row_address.dart';
 import '../theme/app_theme.dart' show AppColors, AppShapes;
+import 'layer_kind_icon.dart' show layerKindIcon;
 import 'layer_label_controls.dart'
     show
         LayerSectionBandCell,
@@ -153,10 +155,17 @@ const double _laneColumnEndPadding = 4;
 const double _laneChipSize = 9;
 const double _laneChipGap = 2;
 
-/// How far in from its effect's header a part of its values stands
-/// ([PropertyLaneRow.standsInAGroup]): the width of a twirl, so its own
-/// opens under the effect's name.
-const double _groupInAGroupStep = 16;
+/// How far a header stands in from the one it is under
+/// ([PropertyLaneRow.stepsIn]): the width of a twirl, so its own opens under
+/// that one's name.
+const double _headerStep = 16;
+
+/// A folder's glyph between its twirl and its name, with the gap it keeps
+/// from it — a layer row's icon does —, and the gap to the small word after
+/// a name ([PropertyLaneRow.aside]).
+const double _folderGlyphSize = 14;
+const double _folderGlyphGap = 4;
+const double _asideGap = 6;
 
 /// The frame a lane row stands on — where its ◆ keys and its value is read
 /// and set: its cursor's, or the first without one. A rail's bulk-drag
@@ -1129,10 +1138,17 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
           ...?_sectionLead(10),
-          // A part of an effect's values stands a step in from the effect.
-          if (lane.standsInAGroup)
-            const SizedBox.square(dimension: _groupInAGroupStep),
+          if (lane.stepsIn > 0)
+            SizedBox.square(dimension: _headerStep * lane.stepsIn),
           _groupTwirl(),
+          if (lane.headsAFolder) ...[
+            Icon(
+              layerKindIcon(LayerKind.folder),
+              size: _folderGlyphSize,
+              color: colorScheme.onSurface,
+            ),
+            const SizedBox.square(dimension: _folderGlyphGap),
+          ],
           // The name takes the leftover; the controls after it are a fixed
           // grid, so `Expanded` (not `Flexible`) — the trailing run has to
           // start at the same place on every header, and shrink-wrapping
@@ -1180,18 +1196,39 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
   /// An effect of a plugin this device has not greys as the rail's off
   /// glyphs do (🗣️I-132-Q28 a 「회색으로 남고」) — and so does one whose
   /// plugin [failed] to draw.
-  Widget _headerLabel(ColorScheme colorScheme, {required bool failed}) =>
-      readableText(
-        widget.axis,
-        lane.label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: lane.standsInAGroup ? null : FontWeight.w600,
-          color: lane.notOnDevice || failed
-              ? colorScheme.onSurface.withValues(alpha: 0.35)
-              : colorScheme.onSurface,
-        ),
-      );
+  Widget _headerLabel(ColorScheme colorScheme, {required bool failed}) {
+    final name = readableText(
+      widget.axis,
+      lane.label,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: lane.headsAPart ? null : FontWeight.w600,
+        color: lane.notOnDevice || failed
+            ? colorScheme.onSurface.withValues(alpha: 0.35)
+            : colorScheme.onSurface,
+      ),
+    );
+    final aside = lane.aside;
+    return aside == null
+        ? name
+        : Flex(
+            direction: widget.axis,
+            spacing: _asideGap,
+            children: [
+              Flexible(child: name),
+              Flexible(
+                child: readableText(
+                  widget.axis,
+                  aside,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          );
+  }
 
   /// The header's name, and on a plugin's effect the ⚠ after it —
   /// 🗣️a-failed-plugin-shows-the-cel-silently-Q1 (유저 2026-11-08): 「원래

@@ -398,7 +398,7 @@ ScheduledAudioClip? _spanInWindow(
 /// ease, and a setting holds till the next — and once where it is not.
 ScheduledFilters? _filtersOver(SeAudioSpan span, Layer layer) {
   final stages = [
-    for (final effect in layer.effects)
+    for (final effect in effectsAsTheyAct(layer.effects))
       if (effect.enabled && effect.kind.filtersSound)
         _filterSettings(effect, span, layer.fxBlocks),
   ];

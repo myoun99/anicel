@@ -605,7 +605,7 @@ PanelFlyoutItem _addSoundPresetItem(
   final (:enabled, :onSelected) = _putOn(
     session,
     holder,
-    preset.effects,
+    (name: preset.labelFor(AppText.language), effects: preset.effects),
     description: 'Add the ${preset.label} preset',
   );
   return PanelFlyoutItem(
@@ -630,7 +630,7 @@ PanelFlyoutItem _addFxPresetItem(
   final (:enabled, :onSelected) = _putOn(
     session,
     holder,
-    preset.effects,
+    (name: preset.name, effects: preset.effects),
     description: 'Add the ${preset.name} preset',
   );
   return PanelFlyoutItem(
@@ -641,24 +641,25 @@ PanelFlyoutItem _addFxPresetItem(
   );
 }
 
-/// [effects] put at the end of [holder]'s chain on [session] as a paste of
-/// them is (`EffectsAndFx.addEffectCopies`), as one step [description]
-/// names — and whether the chain takes any of them. ONE way a bundle goes
-/// on, the app's presets' and the person's alike.
+/// [bundle] put at the end of [holder]'s chain on [session] as a paste of
+/// its effects is (`EffectsAndFx.addEffectCopies`), in a folder of its name,
+/// as one step [description] names — and whether the chain takes any of them.
+/// ONE way a bundle goes on, the app's presets' and the person's alike.
 ({bool enabled, VoidCallback? onSelected}) _putOn(
   EditorSessionManager session,
   EffectChainHolder? holder,
-  List<LayerEffect> effects, {
+  ({String name, List<LayerEffect> effects}) bundle, {
   required String description,
 }) => (
   enabled:
       holder != null &&
-      session.effectsAndFx.canAddEffectCopies(holder, effects),
+      session.effectsAndFx.canAddEffectCopies(holder, bundle.effects),
   onSelected: holder == null
       ? null
       : () => session.effectsAndFx.addEffectCopies(
           holder,
-          effects,
+          bundle.effects,
           description: description,
+          inFolderNamed: bundle.name,
         ),
 );

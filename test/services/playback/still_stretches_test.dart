@@ -67,6 +67,24 @@ void main() {
     );
   });
 
+  test('an effect its folder has off moves nothing', () {
+    LayerEffect folder({required bool on}) => LayerEffect(
+      id: const EffectId('f'),
+      kind: EffectKind.folder,
+      enabled: on,
+    );
+    final waves = LayerEffect(
+      id: const EffectId('w'),
+      kind: EffectKind.waveWarp,
+      folderId: const EffectId('f'),
+    );
+    List<int> starts({required bool on}) => startsOf([
+      row('a', {0: 4}, effects: [folder(on: on), waves]),
+    ], 4);
+    expect(starts(on: true), [0, 1, 2, 3], reason: '⛔premise: waves move');
+    expect(starts(on: false), [0, 0, 0, 0]);
+  });
+
   test('before the first block, and of no row, the stretch starts at the '
       'first frame', () {
     expect(startsOf([row('a', {3: 2})], 7), [0, 0, 0, 3, 3, 5, 5]);

@@ -262,7 +262,7 @@ List<LayerEffect>? effectsWithGroupReset(
   if (frames.isEmpty) {
     return null;
   }
-  return _editEffect(effects, header.effectId, (effect) {
+  return _editEffects(effects, header.effectId, (effect) {
     var next = effect;
     var changed = false;
     // Shown or not, where the whole effect is what is reset.
@@ -664,16 +664,11 @@ Set<int> effectLaneKeyFrames(List<LayerEffect> effects, String laneId) {
   if (address == null) {
     return const {};
   }
-  for (final effect in effects) {
-    if (effect.id != address.effectId) {
-      continue;
-    }
-    return {
+  return {
+    for (final effect in effects.headedBy(address.effectId))
       for (final lane in lanesUnder(effect, address.parameterId))
         ...?effect.laneTrack(lane)?.keys.keys,
-    };
-  }
-  return const {};
+  };
 }
 
 /// [effects] with the effect [effectId] rebuilt through [edit] — a mask
@@ -819,6 +814,66 @@ List<LayerEffect>? effectsWithEnabledToggled(
   (effect) => effect.copyWith(enabled: !effect.enabled),
 );
 
+/// [effects] with one entry called [name], null for its kind's own name
+/// again; null when the id is not present or it is called so already.
+List<LayerEffect>? effectsWithName(
+  List<LayerEffect> effects,
+  EffectId effectId,
+  String? name,
+) => _editEffect(
+  effects,
+  effectId,
+  (effect) => effect.name == name ? null : effect.copyWith(name: name),
+);
+
+/// [effects] with [folder] over those of [held], standing where the first of
+/// them did — holding none, right before [above], or at the end.
+List<LayerEffect> effectsInAFolder(
+  List<LayerEffect> effects,
+  LayerEffect folder,
+  Set<EffectId> held, {
+  EffectId? above,
+}) {
+  // One whose folder goes in goes with it.
+  bool goesIn(LayerEffect effect) =>
+      held.contains(effect.id) &&
+      !effects.ancestryOf(effect.folderId).any((up) => held.contains(up.id));
+  final first =
+      effects.where(goesIn).firstOrNull ??
+      effects.where((effect) => effect.id == above).firstOrNull;
+  return [
+    for (final effect in effects) ...[
+      if (effect.id == first?.id) folder.copyWith(folderId: first?.folderId),
+      if (goesIn(effect))
+        effect.copyWith(folderId: folder.id)
+      else
+        effect,
+    ],
+    if (first == null) folder,
+  ];
+}
+
+/// [effects] in one folder called [name] — the one they all stand in already,
+/// or one of their own under an id [mint] makes.
+List<LayerEffect> effectsInOneFolder(
+  List<LayerEffect> effects,
+  String name, {
+  required EffectId Function() mint,
+}) {
+  final outermost = [
+    for (final effect in effects)
+      if (effect.folderId == null) effect,
+  ];
+  if (outermost case [final sole] when sole.kind.groupsEffects) {
+    return effectsWithName(effects, sole.id, name) ?? effects;
+  }
+  return effectsInAFolder(
+    effects,
+    LayerEffect(id: mint(), kind: EffectKind.folder, name: name),
+    {for (final effect in outermost) effect.id},
+  );
+}
+
 /// [effects] with one entry reading its keys by [basis] (I-120-Q10); null
 /// when the id is not present or it already does.
 List<LayerEffect>? effectsWithBasis(
@@ -859,6 +914,20 @@ List<LayerEffect>? _editEffect(
     return next;
   }
   return null;
+}
+
+/// Every effect [effectId]'s header heads ([EffectFolderQueries.headedBy])
+/// rebuilt through [edit] — null where none of them changes.
+List<LayerEffect>? _editEffects(
+  List<LayerEffect> effects,
+  EffectId effectId,
+  LayerEffect? Function(LayerEffect effect) edit,
+) {
+  List<LayerEffect>? edited;
+  for (final effect in effects.headedBy(effectId)) {
+    edited = _editEffect(edited ?? effects, effect.id, edit) ?? edited;
+  }
+  return edited;
 }
 
 /// Rebuilds the ONE effect a parameter lane addresses through [edit]; null

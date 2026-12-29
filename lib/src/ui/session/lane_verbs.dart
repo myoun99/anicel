@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import '../../core/first_unused.dart' show firstFreeFolderName;
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
@@ -37,6 +38,7 @@ import '../storyboard_layer_policy.dart' show projectedLayerInHand;
 import '../timeline/effect_lane_editing.dart'
     show
         effectLaneKeyCanRove,
+        effectsInAFolder,
         effectsWithBasis,
         effectsWithEffectEdited,
         effectsWithEnabledToggled,
@@ -44,6 +46,7 @@ import '../timeline/effect_lane_editing.dart'
         effectsWithLaneKeyToggled,
         effectsWithLaneKeysWritten,
         effectsWithLaneValueEdited,
+        effectsWithName,
         effectsWithRemoved,
         effectsWithTransformKeysEdited;
 import '../timeline/effect_lane_policy.dart'
@@ -3267,14 +3270,17 @@ class LaneVerbs {
   /// THE delete of one lane span ([deleteForLaneSelection]'s law): a RANGE's
   /// fx headers take their effects, and every lane left loses its keys.
   void _deleteForLaneSpan(TimelineLaneSelection lane, {required bool range}) {
-    final removed = range
-        ? _effectsNamedByHeaders(lane.layerId, lane.spanLaneIds)
+    final layer = laneVerbLayerFor(lane.layerId);
+    final removed = range && layer != null
+        ? _withTheirs(
+            layer,
+            _effectsNamedByHeaders(lane.layerId, lane.spanLaneIds),
+          )
         : const <EffectId>[];
-    if (removed.isEmpty) {
+    if (layer == null || removed.isEmpty) {
       removeLaneKeysForSelection(lane);
       return;
     }
-    final layer = laneVerbLayerFor(lane.layerId)!;
     _project.historyManager.runAsOneStep('Delete', () {
       _removeEffects(layer, removed);
       // The removed effects' header lanes resolve to nothing now, so the
@@ -3289,19 +3295,39 @@ class LaneVerbs {
   /// 빠져있는거같은데 법 통일」.
   ///
   /// The effects the rail's selected rows name by their HEADER rows, per
-  /// row — what the shared delete takes of them, by the law a range over
+  /// row, a folder's with it — what the shared delete takes of them, by the
+  /// law a range over
   /// those headers is deleted by (F-87, [_effectsNamedByHeaders]), and what
   /// the pill's copy, cut and duplicate take (F-476-Q1, `EffectClipboard`).
   /// Transform is no effect, so its header names none. ↩️The rows rung
   /// counted layer rows alone (「lane rows … contribute nothing here」,
   /// 08-12) after F-87 gave the band its fx, so a rail selection of fx
   /// headers fell through to the frame axis.
+  List<({Layer row, List<EffectId> effects})> get effectsNamedBySelectedRows =>
+      [
+        for (final (:row, :effects) in effectsHeadedBySelectedRows)
+          (row: row, effects: _withTheirs(row, effects)),
+      ];
+
+  /// [effects] of [row], and what stands in the folders among them, in the
+  /// chain's order.
+  static List<EffectId> _withTheirs(Layer row, List<EffectId> effects) => [
+    for (final effect in row.effects)
+      if (effects.contains(effect.id) ||
+          row.effects
+              .ancestryOf(effect.folderId)
+              .any((folder) => effects.contains(folder.id)))
+        effect.id,
+  ];
+
+  /// The effects whose own headers the rail's selected rows are, per row —
+  /// what a name is given to and a folder made holds.
   ///
   /// A conte row's are its layer's in hand ([_layerActedOn]), as its layer
   /// is what the selected row itself names. ↩️The seat's own id was asked for
   /// a layer and found none: of two chosen there one moved, and the delete
   /// and the copy took neither.
-  List<({Layer row, List<EffectId> effects})> get effectsNamedBySelectedRows {
+  List<({Layer row, List<EffectId> effects})> get effectsHeadedBySelectedRows {
     final laneIdsByRow = <LayerId, Set<String>>{};
     for (final row in _selection.rowSelection.value) {
       if (row case LaneRowAddress(:final layerId, :final laneId)) {
@@ -3335,12 +3361,17 @@ class LaneVerbs {
     List<({Layer row, List<EffectId> effects})> named,
   ) => _project.historyManager.runAsOneStep('Duplicate effects', () {
     for (final (:row, :effects) in named) {
-      final copies = {
+      final copied = [
         for (final effect in row.effects)
-          if (effects.contains(effect.id))
-            effect.id: effect.copyWith(
-              id: _effectsAndFx.mintEffectId(row.id.value),
-            ),
+          if (effects.contains(effect.id)) effect,
+      ];
+      final made = effectsCopied(
+        copied,
+        mint: () => _effectsAndFx.mintEffectId(row.id.value),
+        inFolder: (folder) => folder,
+      );
+      final copies = {
+        for (final (index, effect) in copied.indexed) effect.id: made[index],
       };
       _commitLaneEffects(row, [
         for (final effect in row.effects) ...[effect, ?copies[effect.id]],
@@ -3348,6 +3379,89 @@ class LaneVerbs {
       _effectsAndFx.showEffects(row.id, copies.values);
     }
   });
+
+  /// The effect whose rows are stood on, with its row — null on any other.
+  ({Layer row, EffectId effect})? get effectStoodOn => switch (_currentRow()) {
+    LaneRowAddress(:final layerId, :final laneId) => switch ((
+      laneVerbLayerFor(layerId),
+      parseEffectLaneId(laneId)?.effectId,
+    )) {
+      (final row?, final effect?)
+          when !_wearsBaseFx(row) &&
+              row.effects.any((held) => held.id == effect) =>
+        (row: row, effect: effect),
+      _ => null,
+    },
+    _ => null,
+  };
+
+  /// Calls [named] by [name] — by their kinds' own names again, given none.
+  /// One undo.
+  void renameEffects(
+    List<({Layer row, List<EffectId> effects})> named,
+    String name,
+  ) => _project.historyManager.runAsOneStep('Rename effects', () {
+    for (final (:row, :effects) in named) {
+      _commitLaneEffects(
+        row,
+        effects.fold(
+          row.effects,
+          (chain, effect) =>
+              effectsWithName(chain, effect, name.isEmpty ? null : name) ??
+              chain,
+        ),
+        description: 'Rename effect',
+      );
+    }
+  });
+
+  /// Whether a folder made now is one of EFFECTS ([addEffectFolder]): the
+  /// rail's selection is of effects alone, or — holding no row — it is an
+  /// effect's rows that are stood on.
+  ///
+  /// 🗣️the-fx-system-grows-with-its-users-Q3 (유저 2026-12-29): 「이거는
+  /// 레이어 추가버튼의 폴더 그대로 사용하면 될거같은데. fx에서있으면 fx에서
+  /// 폴더만들어지고」.
+  bool get folderIsOfEffects {
+    final rows = _selection.rowSelection.value;
+    return rows.isEmpty
+        ? effectStoodOn != null
+        : rows.every((row) => row is LaneRowAddress) &&
+              effectsHeadedBySelectedRows.isNotEmpty;
+  }
+
+  /// A folder on each row whose effects are selected, holding those — or an
+  /// empty one right before the effect stood on ([folderIsOfEffects]) — as
+  /// the layers' folder is made (F-563), and shown open. One undo.
+  void addEffectFolder() =>
+      _project.historyManager.runAsOneStep('Add folder', () {
+        final stood = effectStoodOn;
+        for (final (:row, :effects) in [
+          ...effectsHeadedBySelectedRows,
+          if (_selection.rowSelection.value.isEmpty && stood != null)
+            (row: stood.row, effects: const <EffectId>[]),
+        ]) {
+          final folder = LayerEffect(
+            id: _effectsAndFx.mintEffectId(row.id.value),
+            kind: EffectKind.folder,
+            name: firstFreeFolderName([
+              for (final effect in row.effects)
+                if (effect.kind.groupsEffects) effect.label,
+            ]),
+          );
+          _commitLaneEffects(
+            row,
+            effectsInAFolder(
+              row.effects,
+              folder,
+              effects.toSet(),
+              above: stood?.effect,
+            ),
+            description: 'Add folder',
+          );
+          _effectsAndFx.showEffects(row.id, [folder]);
+        }
+      });
 
   /// Whether [rowId]'s chain can hold every one of [effects] — by the gate an
   /// add of its kind keeps ([EffectsAndFx.canAddEffect]).

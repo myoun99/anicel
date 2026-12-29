@@ -84,6 +84,7 @@ class LayerStack {
     required bool Function(String filePath) movieDoesNotOpen,
     required Listenable Function() movieOpensMoved,
     required List<LayerId> Function() selectedLayers,
+    required ({bool Function() isAsked, void Function() add}) effectFolders,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
@@ -100,7 +101,12 @@ class LayerStack {
        _soundsMoved = soundsMoved,
        _movieDoesNotOpen = movieDoesNotOpen,
        _movieOpensMoved = movieOpensMoved,
-       _selectedLayers = selectedLayers;
+       _selectedLayers = selectedLayers,
+       _effectFolders = effectFolders;
+
+  /// Whether the folder asked for is one of effects, and the making of it
+  /// ([LaneVerbs.folderIsOfEffects]).
+  final ({bool Function() isAsked, void Function() add}) _effectFolders;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -167,6 +173,9 @@ class LayerStack {
     if (kind == LayerKind.se) {
       return true; // TRACK-owned: a gap takes one as well as a cut does.
     }
+    if (kind == LayerKind.folder && _effectFolders.isAsked()) {
+      return true; // Of effects: on whatever row they are.
+    }
     final cut = _project.activeCutOrNull;
     if (cut == null) {
       return false;
@@ -214,6 +223,10 @@ class LayerStack {
     if (!canAddLayerOfKind(kind)) {
       return; // A gap has no cut to add a cut's row into, and a cut holds
       //         one row of a singleton kind.
+    }
+    if (kind == LayerKind.folder && _effectFolders.isAsked()) {
+      _effectFolders.add();
+      return;
     }
     final layerId = _layerIds.mint();
     switch (kind) {

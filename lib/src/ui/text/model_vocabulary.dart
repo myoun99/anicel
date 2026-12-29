@@ -71,6 +71,10 @@ extension EffectCategoryWords on EffectCategory {
 /// kind this build has none for by ([LayerEffect.unread]).
 extension LayerEffectWords on LayerEffect {
   String labelFor(AppLanguage language) =>
+      name ?? kindWords(language);
+
+  /// What it is an effect of, whatever it is called.
+  String kindWords(AppLanguage language) =>
       plugin?.name ?? unread?.kindWord ?? kind.labelFor(language);
 }
 

@@ -109,7 +109,7 @@ void main() {
       ('STRENGTH', false),
     ]);
     expect(
-      [for (final row in rows()) if (row.standsInAGroup) row.laneId],
+      [for (final row in rows()) if (row.headsAPart) row.laneId],
       [shape, light],
     );
   });

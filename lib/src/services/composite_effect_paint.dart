@@ -588,8 +588,9 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.compressor ||
     EffectKind.noiseRemoval => const _NoPart(),
     // An effect of a kind this build has no word for changes nothing: its
-    // sample is a no-op, caught above too ([EffectKind.unread]).
-    EffectKind.unread => const _NoPart(),
+    // sample is a no-op, caught above too ([EffectKind.unread]) — and a
+    // folder is no link of a chain that is run ([effectsAsTheyAct]).
+    EffectKind.folder || EffectKind.unread => const _NoPart(),
   };
 }
 

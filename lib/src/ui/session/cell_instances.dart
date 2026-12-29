@@ -416,7 +416,9 @@ class CellInstances {
         cuts:
             cutsAreThisPanels &&
             _storyboardRows.storyboardSelectedCutIds.isNotEmpty,
-        layers: () => _layerVerbs.renameableSelectedLayerIds().isNotEmpty,
+        layers: () =>
+            _layerVerbs.renameableSelectedLayerIds().isNotEmpty ||
+            _laneVerbs.effectsHeadedBySelectedRows.isNotEmpty,
         cells: () => canEditCellInstanceAtCurrentFrame,
       );
 }

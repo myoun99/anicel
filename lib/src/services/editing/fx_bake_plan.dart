@@ -140,7 +140,8 @@ final class FxBakeTaking {
   /// that would change nothing is asked over (F-583).
   BakedFrames get framesBaked => _pressed.frames!;
 
-  /// What it bakes: the fx pressed, and every fx on that runs before it —
+  /// What it bakes: the fx pressed — a folder's, those on of it — and every
+  /// fx on that runs before it —
   /// the transform pressed, which runs after every fx, each fx on and
   /// itself — so nothing it leaves runs before what it bakes, at its line
   /// (🗣️I-120-Q21, 유저 2026-11-05 「순서는 안바뀌게. 최대한 자기선에서
@@ -149,13 +150,18 @@ final class FxBakeTaking {
   /// above it would run after it (Q2 「순서가 바뀌면 먼저 경고」).
   _Baking get _baking {
     final effects = _pressed.row.effects;
+    final pressed = switch (_effectId) {
+      null => const <LayerEffect>[],
+      final id => effects.headedBy(id),
+    };
     final line = _effectId == null
         ? effects.length
-        : effects.indexWhere((fx) => fx.id == _effectId);
+        : effects.indexWhere((fx) => fx.id == pressed.lastOrNull?.id);
     return (
       fx: {
         for (final (index, fx) in effects.indexed)
-          if (index == line || (index < line && fx.enabled)) fx.id,
+          if (fx.id == _effectId || (index <= line && effects.isOn(fx)))
+            if (!fx.kind.groupsEffects) fx.id,
       },
       transform: _effectId == null,
     );
@@ -1544,6 +1550,8 @@ LayerEffect _effectKept(LayerEffect fx, _Keeping keeping) {
     id: fx.id,
     kind: fx.kind,
     plugin: fx.plugin,
+    name: fx.name,
+    folderId: fx.folderId,
     enabled: fx.enabled,
     basis: fx.basis,
     parameters: {

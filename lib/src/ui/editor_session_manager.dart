@@ -1267,6 +1267,10 @@ class EditorSessionManager extends ChangeNotifier
     movieDoesNotOpen: (filePath) => movieCels.doesNotOpen(filePath),
     movieOpensMoved: () => movieCels.opensMoved,
     selectedLayers: () => rowSelectionVerbs.selectedLayerIds,
+    effectFolders: (
+      isAsked: () => laneVerbs.folderIsOfEffects,
+      add: () => laneVerbs.addEffectFolder(),
+    ),
   );
 
   bool get canCopyFrameAtCurrentFrame => clipboard.canCopyFrameAtCurrentFrame;

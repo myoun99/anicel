@@ -1257,7 +1257,9 @@ class StoryboardToolbarPanelContext
 
   @override
   bool canAddLayerOfKind(LayerKind kind) =>
-      kind == LayerKind.se && session.layerStack.canAddLayerOfKind(kind);
+      (kind == LayerKind.se ||
+          (kind == LayerKind.folder && session.laneVerbs.folderIsOfEffects)) &&
+      session.layerStack.canAddLayerOfKind(kind);
 
   @override
   void addLayerOfKind(LayerKind kind) {
