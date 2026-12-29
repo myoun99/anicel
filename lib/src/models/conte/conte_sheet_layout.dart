@@ -511,20 +511,22 @@ double _fieldScale(
 /// (F-501) — in the sheet's printed shape: the ONE reading both renderers
 /// (panel painter and PDF writer) share. Dialogue is the SE blocks'
 /// (design G), so a cell prints whatever was said while it was on screen.
-String contePrintedDialogueFor(ConteSheetSource source, ContePlacedCell cell) {
-  for (final cut in source.cuts) {
-    if (cut.cutId.value != cell.cutId) {
-      continue;
-    }
-    return [
+String contePrintedDialogueFor(ConteSheetSource source, ContePlacedCell cell) =>
+    conteLinesIn(source, cell).map((line) => line.printed).join('\n');
+
+/// The lines [cell] writes, one under another
+/// ([contePrintedDialogueFor]).
+List<ConteDialogueLine> conteLinesIn(
+  ConteSheetSource source,
+  ContePlacedCell cell,
+) => [
+  for (final cut in source.cuts)
+    if (cut.cutId.value == cell.cutId)
       for (final line in cut.dialogue)
         if (line.startFrame >= cell.source.startFrame &&
             line.startFrame < cell.source.endFrameExclusive)
-          line.printed,
-    ].join('\n');
-  }
-  return '';
-}
+          line,
+];
 
 /// A cut's CUT/TIME band on a page — merged across the cut's cells (design:
 /// the number sits top-left of the merged box, the length bottom-right).

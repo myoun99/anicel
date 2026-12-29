@@ -277,6 +277,9 @@ enum AppStrings {
   /// 프레임이 없다고뜨는데 … 콘티레이어가 없다고」).
   String get noticeNoConteLayer => _s('noticeNoConteLayer');
 
+  /// A press on the conte paper's DIALOGUE where no row would keep a line.
+  String get noticeNoSeLayer => _s('noticeNoSeLayer');
+
   /// R27 #16: the refusal is about the LAYER, not the section — the CAM
   /// section is no longer uniformly undrawable in the user's model.
   String get noticeLayerNotDrawable => _s('noticeLayerNotDrawable');
@@ -3164,6 +3167,8 @@ enum AppStrings {
     'noticeNoFrameHere': 'No frame here',
     'noticeNothingToCut': 'There is nothing to cut',
     'noticeNoConteLayer': 'This cut has no storyboard layer',
+    'noticeNoSeLayer':
+        'This track has no SE layer that prints on the sheet',
     'noticeLayerNotDrawable': 'This layer cannot be drawn on',
     'noticeLayerHidden': 'This layer is hidden',
     'noticeEditAttachOwner': 'Edit the owner layer',
@@ -5242,6 +5247,8 @@ enum AppStrings {
     'noticeNoFrameHere': 'フレームがありません',
     'noticeNothingToCut': '切り取る対象がありません',
     'noticeNoConteLayer': 'このカットには絵コンテレイヤーがありません',
+    'noticeNoSeLayer':
+        'このトラックにはシートに出るSEレイヤーがありません',
     'noticeLayerNotDrawable': 'このレイヤーには描けません',
     'noticeLayerHidden': 'このレイヤーは非表示です',
     'noticeEditAttachOwner': '親レイヤーを編集してください',
@@ -8497,6 +8504,8 @@ enum AppStrings {
     'noticeNoFrameHere': '프레임이 존재하지 않습니다',
     'noticeNothingToCut': '잘라낼 대상이 존재하지 않습니다',
     'noticeNoConteLayer': '콘티 레이어가 존재하지 않습니다',
+    'noticeNoSeLayer':
+        '시트에 나오는 SE 레이어가 존재하지 않습니다',
     'noticeLayerNotDrawable': '드로잉이 허용되지 않은 레이어입니다',
     'noticeLayerHidden': '숨김 상태인 레이어입니다',
     'noticeEditAttachOwner': '주인 레이어를 편집하세요',
@@ -11767,6 +11776,8 @@ enum AppStrings {
     'noticeNoFrameHere': 'Aucune image ici',
     'noticeNothingToCut': 'Rien à couper',
     'noticeNoConteLayer': 'Ce plan n\'a pas de calque storyboard',
+    'noticeNoSeLayer':
+        'Cette piste n\'a pas de calque SE sur la feuille',
     'noticeLayerNotDrawable': 'Ce calque n\'accepte pas le dessin',
     'noticeLayerHidden': 'Ce calque est masqué',
     'noticeEditAttachOwner': 'Modifiez le calque parent',
@@ -15307,6 +15318,8 @@ enum AppStrings {
     'noticeNoFrameHere': '此处没有帧',
     'noticeNothingToCut': '没有可剪切的内容',
     'noticeNoConteLayer': '该镜头没有分镜图层',
+    'noticeNoSeLayer':
+        '该轨道没有显示在摄影表上的SE图层',
     'noticeLayerNotDrawable': '该图层不可绘制',
     'noticeLayerHidden': '该图层已隐藏',
     'noticeEditAttachOwner': '请编辑父图层',
@@ -18458,6 +18471,8 @@ enum AppStrings {
     'noticeNoFrameHere': '此處沒有影格',
     'noticeNothingToCut': '沒有可剪下的內容',
     'noticeNoConteLayer': '該鏡頭沒有分鏡圖層',
+    'noticeNoSeLayer':
+        '該軌道沒有顯示在攝影表上的SE圖層',
     'noticeLayerNotDrawable': '該圖層不可繪製',
     'noticeLayerHidden': '該圖層已隱藏',
     'noticeEditAttachOwner': '請編輯父圖層',

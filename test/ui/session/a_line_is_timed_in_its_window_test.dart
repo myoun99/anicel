@@ -78,12 +78,15 @@ void main() {
     EditorSessionManager s, {
     required int start,
     required int length,
-  }) => s.seEntries.placeSeLine(
-    row,
-    blocksOf(s).first,
-    start: start,
-    length: length,
-  );
+  }) {
+    final line = blocksOf(s).first;
+    s.seEntries.placeSeLine(
+      row,
+      (start: line.startIndex, length: line.length),
+      start: start,
+      length: length,
+    );
+  }
 
   test('a line is counted from the head of the conte panel it starts in — '
       'its cut\'s where that has no conte, the track\'s past every cut', () {

@@ -51,6 +51,8 @@ import '../editor_session_manager.dart';
 import '../storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
 import '../storyboard_layer_policy.dart'
     show conteOwnFrameAt, storyboardLayerForCut;
+import '../timeline/instance_editor_commands.dart'
+    show createSeLineWithDialog, editSeEntryInstance;
 import '../timeline/layer_name_commands.dart' show renameCutWithDialog;
 import '../timeline/length_windows.dart';
 import '../timeline/memo_token.dart' show AsPrinted;
@@ -61,6 +63,7 @@ import '../text/app_strings.dart';
 import '../text/imported_fonts.dart' show ImportedFonts;
 import '../timesheet/cut_sheet_document.dart' show paperWords;
 import '../widgets/app_icon_button.dart';
+import '../widgets/cursor_notice.dart' show cursorNotices;
 import '../widgets/page_turn_bar.dart' show viewerPage;
 import 'conte_book_page.dart';
 import 'conte_ink.dart';
@@ -578,6 +581,54 @@ class _ConteTabHostState extends State<ConteTabHost> {
     );
   }
 
+  /// The DIALOGUE column pressed by [cell]'s rows: the window of the [line]
+  /// pressed — or, where the cell writes none, of the one that would stand
+  /// there (`SeEntries.seLineSeatIn`) — over the cell stood in.
+  void _pressDialogue(ContePlacedCell cell, ConteDialogueLine? line) {
+    _selectCell(cell);
+    if (line?.of case (:final row, :final start)) {
+      unawaited(
+        editSeEntryInstance(
+          context,
+          _session,
+          layerId: row,
+          globalFrame: start,
+        ),
+      );
+      return;
+    }
+    final cut = cutPositionOnCurrentTimeline(
+      _session.repository.requireProject(),
+      CutId(cell.cutId),
+    );
+    final seat = cut == null
+        ? null
+        : _session.seEntries.seLineSeatIn(
+            cut.track,
+            start: cut.startFrame + cell.source.startFrame,
+            end: cut.startFrame + cell.source.endFrameExclusive,
+          );
+    if (seat == null) {
+      cursorNotices.show(AppText.strings.noticeNoSeLayer);
+      return;
+    }
+    unawaited(
+      seat.there
+          ? editSeEntryInstance(
+              context,
+              _session,
+              layerId: seat.row,
+              globalFrame: seat.at.start,
+            )
+          : createSeLineWithDialog(
+              context,
+              _session,
+              layerId: seat.row,
+              at: seat.at,
+            ),
+    );
+  }
+
   /// A length set on the paper takes the lines after it along.
   void _ridingLines(VoidCallback set) =>
       _session.contePanels.ridingLines('Set comma exposure', set);
@@ -969,6 +1020,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
               onSelectCell: _selectCell,
               onNameCut: _nameCut,
               onLengthOf: _askLength,
+              onDialogue: _pressDialogue,
               wordsRefusalOf: _wordsRefusalOf,
               // Drawing while the pen's views are mounted, through windows.
               drawing: ink != null,
