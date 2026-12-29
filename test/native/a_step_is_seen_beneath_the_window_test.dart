@@ -169,6 +169,9 @@ void main() {
   var looked = 0;
   final looks = <Future<bool>>[];
 
+  // Whether a spot is read off a picture at all.
+  var isRead = true;
+
   void throwIt({required bool on}) =>
       AppGpu.settings.value = AppGpuSettings(beneathTheWindow: on);
 
@@ -178,6 +181,7 @@ void main() {
     markedAt.clear();
     looks.clear();
     (opened, looked) = (0, 0);
+    isRead = true;
     throwIt(on: true);
     BeneathTheWindow.debugOpen = (_) {
       opened += 1;
@@ -189,7 +193,7 @@ void main() {
               ),
         reads: (_, spot) async {
           spots.add(spot);
-          return true;
+          return isRead;
         },
         look: () {
           looked += 1;
@@ -1001,6 +1005,7 @@ void main() {
           bool lifts,
           StagePlane? floor,
           bool carried,
+          bool stands,
         })
         seenThrough,
       })
@@ -1066,6 +1071,7 @@ void main() {
         bool lifts = false,
         StagePlane? floor = (color: _floor, none: false),
         bool carried = false,
+        bool stands = true,
       }) => tester.pumpWidget(
         ValueListenableBuilder(
           valueListenable: slid,
@@ -1077,7 +1083,7 @@ void main() {
               screen,
               size: const Size(side * 1.0, side * 1.0),
               under: _floor,
-              view: PictureUpViewScope(
+              view: !stands ? const SizedBox() : PictureUpViewScope(
                 view: view,
                 together: together,
                 child: onFloor(
@@ -1933,6 +1939,21 @@ void main() {
             ),
       ];
 
+      /// A window of the app's laid over all there is, as a notice or a wait
+      /// is.
+      NavigatorState aWindowOver(WidgetTester tester) {
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        unawaited(
+          navigator.push<void>(
+            PageRouteBuilder(
+              opaque: false,
+              pageBuilder: (_, _, _) => const SizedBox(),
+            ),
+          ),
+        );
+        return navigator;
+      }
+
       testWidgets('🎯by a spot of the frame at rest: a hole over it alone, '
           'laid once it is marked beneath and gone once it is found — and '
           'then the frame goes there, and a step', (tester) async {
@@ -2062,13 +2083,13 @@ void main() {
       });
 
       testWidgets('🚨not found, the canvas is in the app\'s own frames, and '
-          'each that comes to rest is looked through once, at another spot — '
+          'each that comes to rest is looked through, at another spot — '
           'as often as a run allows', (tester) async {
         looks.addAll([for (var n = 0; n < 40; n += 1) Future.value(false)]);
         final (clock: _, :together, :stroke, float: _, seenThrough: _) =
-            await aCanvas(tester, home: CanvasViewport());
+            await aCanvas(tester, home: CanvasViewport(), lookedThrough: false);
+        await frames(tester, 2 * till + 2);
         expect(looked, 1);
-        await tester.pump();
         expect(tester.binding.hasScheduledFrame, isFalse);
         for (var rest = 1; rest <= 30; rest += 1) {
           stroke.to(rest.toDouble());
@@ -2081,6 +2102,167 @@ void main() {
         expect(looked, 24);
         expect(spots.take(5).toSet(), hasLength(5));
         expect(BeneathTheWindow.inAWord, 'not seen yet');
+      });
+
+      testWidgets('🎯not found, a canvas that rests is looked through again by '
+          'itself — till it is, twice as long after each —, and its next step '
+          'goes there', (tester) async {
+        looks.addAll([Future.value(false), Future.value(false)]);
+        final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+            await aCanvas(
+              tester,
+              home: CanvasViewport(),
+              lookedThrough: false,
+            );
+        await frames(tester, 2 * till + 2);
+        expect(looked, 1, reason: '⛔premise');
+        expect(BeneathTheWindow.inAWord, 'not seen yet');
+
+        const first = Duration(milliseconds: 250);
+        for (final (at, pause) in [first, first * 2].indexed) {
+          await tester.pump(pause - const Duration(milliseconds: 1));
+          expect(tester.binding.hasScheduledFrame, isFalse);
+          await tester.pump(const Duration(milliseconds: 1));
+          await frames(tester, 2 * till + 2);
+          expect(looked, at + 2);
+        }
+        expect(BeneathTheWindow.inAWord, 'seen');
+        expect(spots.toSet(), hasLength(3), reason: 'each at another spot');
+
+        stroke.to(2);
+        await tester.pump();
+        expect(seen, isNotEmpty);
+        await atRest(tester);
+      });
+
+      // A file opened behind its wait window, and drawn on as that went.
+      testWidgets('🎯not while a window of the app\'s stands over it — no look '
+          'is used up by it — but as that window goes, and the first step '
+          'after it goes there', (tester) async {
+        // The one begun as the window came: it read that.
+        looks.add(Future.value(false));
+        final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+            await aCanvas(
+              tester,
+              home: CanvasViewport(),
+              lookedThrough: false,
+            );
+        final navigator = aWindowOver(tester);
+        await atRest(tester);
+        expect(looked, 1, reason: '⛔premise');
+        await tester.pump(const Duration(minutes: 1));
+        await atRest(tester);
+        expect((looked, spots.length), (1, 1));
+
+        navigator.pop();
+        await atRest(tester);
+        expect(looked, 2);
+        expect(BeneathTheWindow.inAWord, 'seen');
+        seen.clear();
+        stroke.to(2);
+        await tester.pump();
+        expect(seen, isNotEmpty);
+        await atRest(tester);
+      });
+
+      testWidgets('nor a canvas that comes under a window that stands already, '
+          'its picture there from the first — till that goes', (tester) async {
+        looks.add(Future.value(false));
+        final (clock: _, together: _, stroke: _, float: _, :seenThrough) =
+            await aCanvas(
+              tester,
+              home: CanvasViewport(),
+              lookedThrough: false,
+            );
+        await frames(tester, 2 * till + 2);
+        expect(looked, 1, reason: '⛔premise');
+        final navigator = aWindowOver(tester);
+        await tester.pumpAndSettle();
+        await seenThrough(CanvasViewport(), stands: false);
+        await seenThrough(CanvasViewport());
+        await theFrameIsShown(tester);
+        await atRest(tester);
+        expect(spots, hasLength(1));
+
+        navigator.pop();
+        await atRest(tester);
+        expect(looked, 2);
+        expect(BeneathTheWindow.inAWord, 'seen');
+      });
+
+      testWidgets('nor once the canvas is gone: nothing is left to ask', (
+        tester,
+      ) async {
+        looks.add(Future.value(false));
+        await aCanvas(tester, home: CanvasViewport(), lookedThrough: false);
+        await frames(tester, 2 * till + 2);
+        expect(looked, 1, reason: '⛔premise: another look is waited for');
+        await tester.pumpWidget(const SizedBox());
+        // ⛔A timer left is this test's failure, by the binding's own word.
+      });
+
+      testWidgets('nor is it looked through twice where a step '
+          'came', (tester) async {
+        looks.add(Future.value(false));
+        final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+            await aCanvas(
+              tester,
+              home: CanvasViewport(),
+              lookedThrough: false,
+            );
+        await frames(tester, 2 * till + 2);
+        expect(looked, 1, reason: '⛔premise');
+        stroke.to(2);
+        await atRest(tester);
+        expect(looked, 2, reason: 'the frame the step left was, at once');
+        await tester.pump(const Duration(seconds: 1));
+        await atRest(tester);
+        expect(looked, 2);
+      });
+
+      // 관제 2026-12-30: 「창 밑을 정말 세울 수 없는 기기에서 끝없이 돌지
+      // 않는지 … 쉬는 앱의 CPU 와 GPU 를 깨우지 않는 것까지 시험으로」.
+      for (final read in const [true, false]) {
+        testWidgets('🚨never found (its spot read: $read), it is asked as often '
+            'as a run allows and no more: a canvas at rest has the app draw '
+            'nothing between and nothing after', (tester) async {
+          looks.addAll([for (var n = 0; n < 40; n += 1) Future.value(false)]);
+          isRead = read;
+          await aCanvas(tester, home: CanvasViewport(), lookedThrough: false);
+          await frames(tester, 2 * till + 2);
+          for (var look = 1; look < 24; look += 1) {
+            expect(spots, hasLength(look));
+            expect(tester.binding.hasScheduledFrame, isFalse);
+            await tester.pump(BeneathTheWindow.untilTheNextLook);
+            await frames(tester, 2 * till + 2);
+          }
+          expect((spots.length, looked), (24, read ? 24 : 0));
+          var drawn = 0;
+          tester.binding.addPersistentFrameCallback((_) => drawn += 1);
+          // Past the longest it could rest by its law.
+          await tester.pump(BeneathTheWindow.untilTheNextLook * 2);
+          expect(tester.binding.hasScheduledFrame, isFalse);
+          expect((spots.length, drawn), (24, 0));
+        });
+      }
+
+      testWidgets('🚨where nothing can stand beneath the window, or it is '
+          'thrown off, a canvas at rest is looked through never', (
+        tester,
+      ) async {
+        for (final none in const [true, false]) {
+          BeneathTheWindow.debugForget();
+          BeneathTheWindow.debugOpen = (_) => none
+              ? null
+              : throw StateError('thrown off, none is opened');
+          throwIt(on: none);
+          await aCanvas(tester, home: CanvasViewport(), lookedThrough: false);
+          await frames(tester, 2 * till + 2);
+          await tester.pump(const Duration(days: 1));
+          expect(tester.binding.hasScheduledFrame, isFalse);
+          expect((looked, spots.length), (0, 0));
+          await tester.pumpWidget(const SizedBox());
+        }
       });
 
       // By the engine's own look, in a window the system composes.

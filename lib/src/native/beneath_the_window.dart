@@ -134,6 +134,14 @@ abstract final class BeneathTheWindow {
   static int _looksLeft = _looksARun;
   static const int _looksARun = 24;
 
+  /// How long a frame that stands still rests before it is looked through
+  /// again, where a look found nothing ([ScreenTexture.looksThrough]): twice
+  /// as long each time. My choice (2026-12-30) — a window that fades as it
+  /// goes is gone by the first or second, and where the window never shows
+  /// what is beneath it the holes laid for it are soon minutes apart.
+  static Duration get untilTheNextLook =>
+      const Duration(milliseconds: 125) * (1 << (_looksARun - _looksLeft));
+
   /// The spot a hole is to be laid over, on whose frame, and where that
   /// stands.
   static ({Object screen, PlaceBeneath place, (int, int) spot})?
@@ -367,12 +375,13 @@ abstract final class BeneathTheWindow {
     try {
       await _shown();
       final FrameThatStands(:picture, :place, :spot) = up;
-      if (!stands() ||
-          !await beneath.reads(picture, spot) ||
-          !stands()) {
+      if (!stands()) {
         return;
       }
       _looksLeft -= 1;
+      if (!await beneath.reads(picture, spot) || !stands()) {
+        return;
+      }
       beneath.show(picture, place, marked: true);
       _lookedThrough = (screen: screen, place: place, spot: spot);
       up.layAgain();

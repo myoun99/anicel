@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart'
@@ -524,36 +524,55 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// Has the window looked through at [spot], a spot's corner on the frame
   /// up, which stands at [place] — once, however often the frame that stands
-  /// still is laid. [layAgain] has it laid again, a hole over the spot or
-  /// none ([lookedThroughAt]).
+  /// still is laid, and once more after a rest where nothing was found
+  /// ([BeneathTheWindow.untilTheNextLook]). [layAgain] has it laid again, a
+  /// hole over the spot or none ([lookedThroughAt]).
+  ///
+  /// 🚨NOT THE NEXT FRAME'S ALONE TO ASK: a look can fall on what lies over
+  /// the canvas for a moment — a window of the app's that fades as it goes,
+  /// a panel over that spot —, and a canvas at rest draws no other frame
+  /// till the first stroke, which then goes up in the app's own (card
+  /// the-first-strokes-after-the-app-opens-run-twelve-ms-later).
   void looksThrough({
     required PlaceBeneath place,
     required (int, int) spot,
     required void Function() layAgain,
-  }) {
+  }) => unawaited(_looksThrough(place, spot, layAgain));
+
+  Future<void> _looksThrough(
+    PlaceBeneath place,
+    (int, int) spot,
+    void Function() layAgain,
+  ) async {
+    _nextLook?.cancel();
     final up = _drawnOnLast;
     if (up == null || _frames.laying != null) {
       return;
     }
     final asked = _lookedThrough = shownAsked;
-    unawaited(
-      BeneathTheWindow.looksThrough(
-        this,
-        _engine,
-        (
-          picture: up,
-          place: place,
-          spot: spot,
-          stands: () =>
-              !_freed &&
-              _frames.laying == null &&
-              shownAsked == asked &&
-              shownBeneath == null,
-          layAgain: layAgain,
-        ),
-      ),
-    );
+    bool stands() =>
+        !_freed &&
+        _frames.laying == null &&
+        shownAsked == asked &&
+        shownBeneath == null;
+    await BeneathTheWindow.looksThrough(this, _engine, (
+      picture: up,
+      place: place,
+      spot: spot,
+      stands: stands,
+      layAgain: layAgain,
+    ));
+    if (stands() && BeneathTheWindow.asksForALook(_engine)) {
+      _nextLook = Timer(BeneathTheWindow.untilTheNextLook, () {
+        if (stands()) {
+          _lookedThrough = null;
+          layAgain();
+        }
+      });
+    }
   }
+
+  Timer? _nextLook;
 
   /// The frame looked through last, by its number.
   int? _lookedThrough;
@@ -1050,6 +1069,7 @@ sealed class ScreenTexture with _DrawsAhead {
   /// is reported by name as ever ([present]).
   Future<void> free() {
     _sheets.free();
+    _nextLook?.cancel();
     _freed = true;
     BeneathTheWindow.left(this);
     _liveBytes -= _bytes;

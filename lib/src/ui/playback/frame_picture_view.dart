@@ -2169,11 +2169,20 @@ class _FrameScreen extends LeafRenderObjectWidget {
     floorsOwn:
         placedOnPanel == null &&
         context.getInheritedWidgetOfExactType<CanvasFloorInsets>() != null,
-  )..takeFrom(this);
+  )
+    ..takeFrom(this)
+    ..standsCovered(covered: _isCovered(context));
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderFrameScreen).takeFrom(this);
+      (renderObject as _RenderFrameScreen)
+        ..takeFrom(this)
+        ..standsCovered(covered: _isCovered(context));
+
+  /// Whether a window of the app's that takes every pointer stands over the
+  /// one this box is in — told as it comes and as it goes.
+  static bool _isCovered(BuildContext context) =>
+      ModalRoute.isCurrentOf(context) == false;
 }
 
 /// A frame shown through a texture of the engine's, one texel a device
@@ -2662,12 +2671,34 @@ class _RenderFrameScreen extends RenderBox
     return (x: at.dx.round() - cornerX, y: at.dy.round() - cornerY);
   }
 
+  /// Whether a window of the app's own lies over this one, dimming all of it
+  /// ([_FrameScreen._isCovered]): what is beneath is not seen as it is then,
+  /// and it is looked through as that window goes.
+  ///
+  /// 🔬Main PC, 2026-12-30: a notice was up as the app opened, each of eight
+  /// looks in 33 s read it or the canvas dimmed under it, and none was made
+  /// as it went — so the first stroke after it went up in the app's frames,
+  /// 20 ms behind the pen where every other was 7 (card the-first-strokes-
+  /// after-the-app-opens-run-twelve-ms-later).
+  void standsCovered({required bool covered}) {
+    if (covered == _covered) {
+      return;
+    }
+    _covered = covered;
+    if (!covered) {
+      markNeedsPaint();
+    }
+  }
+
+  bool _covered = false;
+
   /// Has the window looked through at a spot of the frame up, where it is
   /// the canvas's own at rest: a step is seen beneath the window once one
   /// was found ([BeneathTheWindow.looksThrough]).
   void _looksThroughTheWindow() {
     final texture = _shownThrough.texture;
     if (texture == null ||
+        _covered ||
         !_isTheCanvasItself ||
         !texture.isToBeLookedThrough) {
       return;
