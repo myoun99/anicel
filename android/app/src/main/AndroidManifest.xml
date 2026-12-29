@@ -1,33 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- SAVE-1c: the real-path model — projects live in the PUBLIC
          Documents folder and in sync-app mirror folders, both plain
-         file paths. All-Files access is the desktop-like storage grant;
-         the legacy pair covers pre-R devices. -->
+         file paths. All-Files access is the desktop-like storage grant. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-    <uses-permission
-        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="29" />
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
     <!-- AUDIO-PRO R5: guide-voice recording. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- I-70: the usage statistics, sent only once the person turns them
          on. Only the debug and profile manifests had it before. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- requestLegacyExternalStorage is Android 10 (API 29) ONLY, and
-         ignored from 30 up: on 29 there is no MANAGE_EXTERNAL_STORAGE to
-         ask for, and scoped storage hides the public Documents folder the
-         project model is built on — so an API-29 tablet cannot open its
-         own default folder without it. Anicel ships to old tablets on
-         purpose, so the answer is the compatibility flag rather than
-         raising minSdk past 29. (minSdk is 29 since 2026-10-24 — the
-         devices below it render with Skia and are out of the release,
-         skia-devices-out-of-release — so 29 is the one level it serves.) -->
     <application
         android:label="Anicel"
         android:name="${applicationName}"
-        android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher">
         <!-- singleTask, not singleTop (open-door-android-share): a file
              handed while Anicel runs opens in the running one, as on

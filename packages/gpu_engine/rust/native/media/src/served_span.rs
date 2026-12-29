@@ -20,8 +20,8 @@
 //!
 //! ⚠️Linked, the library needs libmediandk.so to load (ndk-sys's `media`
 //! links it). Every device the app serves has it — a public NDK library
-//! since API 21, and everything called here is API 29 or older (the floor,
-//! minSdk 29, since 2026-10-24, board skia-devices-out-of-release).
+//! since API 21, and everything called here is API 29 or older, and the app's
+//! floor is above it (android/app/build.gradle.kts).
 
 use std::ffi::c_void;
 use std::sync::{Mutex, PoisonError};

@@ -201,7 +201,7 @@ final class PathGrantHandler {
     // Left unset when the list is empty or none of it resolves — an empty
     // `allowedContentTypes` would grey out every file in the panel, which
     // reads as a broken dialog rather than as "no filter".
-    if #available(macOS 11.0, *), !utis.isEmpty {
+    if !utis.isEmpty {
       let types = utis.compactMap { UTType($0) }
       if !types.isEmpty {
         panel.allowedContentTypes = types

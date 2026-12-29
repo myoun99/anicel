@@ -53,9 +53,6 @@ void main() {
       contains('handHoverOnAtOnce(call.arguments == true)'),
     );
     final body = sourceBodyOf(activity, 'private fun handHoverOnAtOnce(');
-    // ⛔The form of the call that lasts is Android 11's: asked of 10, the app
-    // goes down.
-    expect(body, contains('Build.VERSION.SDK_INT < Build.VERSION_CODES.R'));
     expect(body, contains('findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)'));
     expect(body, contains('requestUnbufferedDispatch('));
     expect(

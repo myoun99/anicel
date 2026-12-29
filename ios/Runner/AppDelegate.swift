@@ -233,11 +233,7 @@ import UniformTypeIdentifiers
     let answer: (Bool) -> Void = { granted in
       DispatchQueue.main.async { result(granted) }
     }
-    if #available(iOS 17.0, *) {
-      AVAudioApplication.requestRecordPermission(completionHandler: answer)
-    } else {
-      AVAudioSession.sharedInstance().requestRecordPermission(answer)
-    }
+    AVAudioApplication.requestRecordPermission(completionHandler: answer)
   }
 
   /// Overwrites [destinationPath] with [sourcePath]'s bytes through an
@@ -490,15 +486,8 @@ import UniformTypeIdentifiers
   /// folder mode outright — measured on iOS 26.5.2 — which is why file mode
   /// below is the one that reaches it.)
   private func pickProjectFolder(result: @escaping FlutterResult) {
-    let picker: UIDocumentPickerViewController
-    if #available(iOS 14.0, *) {
-      picker = UIDocumentPickerViewController(
-        forOpeningContentTypes: [UTType.folder], asCopy: false)
-    } else {
-      // iOS 13 predates UTType. kUTTypeFolder's identifier is this string.
-      picker = UIDocumentPickerViewController(
-        documentTypes: ["public.folder"], in: .open)
-    }
+    let picker = UIDocumentPickerViewController(
+      forOpeningContentTypes: [UTType.folder], asCopy: false)
     present(picker: picker, allowMultiple: false, result: result)
   }
 
@@ -531,18 +520,13 @@ import UniformTypeIdentifiers
     // the conformance every file answers to; without it iOS greys out the
     // entire browser and the user cannot pick at all.
     let identifiers = utis.isEmpty ? ["public.data"] : utis
-    let picker: UIDocumentPickerViewController
-    if #available(iOS 14.0, *) {
-      // An identifier the system does not know maps to nil rather than
-      // throwing — and a picker built from an EMPTY type list shows nothing,
-      // so the fallback matters more than it looks.
-      let types = identifiers.compactMap { UTType($0) }
-      picker = UIDocumentPickerViewController(
-        forOpeningContentTypes: types.isEmpty ? [UTType.data] : types,
-        asCopy: false)
-    } else {
-      picker = UIDocumentPickerViewController(documentTypes: identifiers, in: .open)
-    }
+    // An identifier the system does not know maps to nil rather than
+    // throwing — and a picker built from an EMPTY type list shows nothing,
+    // so the fallback matters more than it looks.
+    let types = identifiers.compactMap { UTType($0) }
+    let picker = UIDocumentPickerViewController(
+      forOpeningContentTypes: types.isEmpty ? [UTType.data] : types,
+      asCopy: false)
     present(picker: picker, allowMultiple: allowMultiple, result: result)
   }
 
@@ -589,7 +573,6 @@ import UniformTypeIdentifiers
       result(["status": "unavailable"])
       return
     }
-    // The deployment target is iOS 15, so there is no pre-14 spelling.
     let picker = UIDocumentPickerViewController(
       forExporting: urls, asCopy: !grants)
     present(picker: picker, allowMultiple: false, grants: grants, result: result)
@@ -782,7 +765,7 @@ import UniformTypeIdentifiers
     // `.showInkAttributes` arrived with Apple Pencil Pro and is declared
     // `API_AVAILABLE(ios(17.5))`. Naming an unavailable enum element in a
     // switch PATTERN is a compile ERROR in Swift, not a warning, and the
-    // deployment target here is 13.0 — so this case has to be tested
+    // deployment target here is 17.0 — so this case has to be tested
     // outside the switch or `AppDelegate.swift` does not build at all.
     if #available(iOS 17.5, *), preferred == .showInkAttributes {
       action = "showInkAttributes"

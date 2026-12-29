@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # DOES AN APP OPEN ON THE OLDEST macOS OR iOS IT SAYS IT RUNS ON — asked of
 # the app as it was built, on a Mac: every symbol the libraries in it cannot
-# open without, against when the SDK's headers say the OS got it.
+# open without, against when the SDK's headers say the OS got it, and the
+# lowest OS each of them was built for.
 #
 #   bash tool/apple_opens_on_its_oldest.sh <App.app>...
 #
@@ -13,6 +14,12 @@
 # is called by nothing of ours — but bound as the library is opened, so a Mac
 # before 14.2 finds no such symbol and opens no engine. No machine here is
 # old enough to show it, GitHub's included.
+#
+# 🚨AND NONE IS BUILT FOR A LATER ONE: 검증/맥 opened the engine on macOS
+# 12.6 the same day, and it opened by no try of three — built for 13, as
+# Flutter asks, it takes for given all that came with 13, and asked that Mac
+# for Metal 3.0. Built for 12.0 it opened. ↩️The app says 15 since that day
+# (card the-lowest-os-follows-the-security-updates), later than Flutter asks.
 #
 # ⚠️What it cannot see: a class or a method looked up by its name as the app
 # runs (objc2's), and a weak symbol called with no question first.
@@ -49,6 +56,22 @@ bound_by() {
     nm -arch "$arch" -um "$1" 2>/dev/null
   done | sed -n 's/^ *(undefined) external \([^ ]*\) .*(from \([^)]*\)).*/\1 \2/p' \
     | sort -u
+}
+
+# The latest of the lowest OSes the file $1 was built for, one an arch.
+built_for() {
+  otool -arch all -l "$1" 2>/dev/null | awk '
+    $1 == "cmd" { min = $2 ~ /^LC_VERSION_MIN_/ }
+    $1 == "minos" || (min && $1 == "version") { print $2 }' \
+    | sort -t. -k1,1n -k2,2n -k3,3n | tail -1
+}
+
+# Whether the version $1 is later than $2.
+is_later() {
+  awk -v a="$1" -v b="$2" 'BEGIN {
+    split(a, x, "."); split(b, y, ".")
+    for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
+    exit 1 }'
 }
 
 # Whether the header $1 can be read by itself.
@@ -169,6 +192,23 @@ for app in "$@"; do
     done < "$W/newer"
   else
     echo "✅ nothing in it asks for what $name $oldest lacks"
+  fi
+
+  later=0
+  while IFS= read -r file; do
+    library="${file##*/}" built="$(built_for "$file")"
+    if [ -z "$built" ]; then
+      echo "apple_opens_on_its_oldest: $library says no OS it was built for" >&2
+      exit 2
+    fi
+    is_later "$built" "$oldest" || continue
+    later=1
+    echo "❌ $library is built for $name $built — it takes for given what $oldest lacks"
+  done < "$W/binaries"
+  if [ "$later" = 1 ]; then
+    RED=1
+  else
+    echo "✅ nothing in it is built for later than $name $oldest"
   fi
 done
 exit "$RED"
