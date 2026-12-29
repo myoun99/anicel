@@ -182,6 +182,21 @@ void main() {
     expect(goesBy(b, 'rotation')?.text, 'follow("$second")');
   });
 
+  test('an effect that goes to another row leaves what followed it saying '
+      'its row is gone', () {
+    final followed = 'a/${effectLaneId(blur, 'blurriness')}';
+    pick(b, 'rotation', 'follow("$followed")');
+    expect(motions.said(b, 'rotation').fault, isNull, reason: '⛔premise');
+    final row = session.laneVerbs.laneVerbLayerFor(a)!;
+    session.laneVerbs.moveEffectsNamedByRows(
+      [(row: row, effects: const [blur])],
+      into: b,
+      chain: row.effects,
+    );
+    expect(session.laneVerbs.laneVerbLayerFor(a)!.effects, isEmpty);
+    expect(motions.said(b, 'rotation').fault, isNotNull);
+  });
+
   test('🎯what is typed calls a row by the name it shows, and is written by '
       "the row's own", () {
     final label = motions.labelOf(a, 'b/rotation')!;
