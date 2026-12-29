@@ -92,13 +92,11 @@ Cut createDefaultCut({
   required String name,
   required LayerId layerId,
   CanvasSize canvasSize = defaultCutCanvasSize,
-  int duration = defaultCutDuration,
 }) {
   final bare = createBareCut(
     cutId: cutId,
     name: name,
     canvasSize: canvasSize,
-    duration: duration,
   );
   return bare.copyWith(
     layers: [

@@ -183,5 +183,4 @@ Cut _firstCut({
   name: '1',
   layerId: rowA ?? defaultLayerIdForSequence(1),
   canvasSize: canvasSize,
-  duration: duration,
-);
+).copyWith(duration: duration);
