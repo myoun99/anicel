@@ -1,5 +1,6 @@
 import 'dart:collection' show SplayTreeMap;
 
+import '../../models/conte/conte_lines_ride.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_position.dart' show cutPositionOnCurrentTimeline;
 import '../../models/frame.dart';
@@ -19,7 +20,8 @@ import 'drags/exposure_edge_drag.dart' show commitSpliceKeepingTheCutOnItsRow;
 import 'session_roles.dart';
 
 /// THE CONTE'S PANELS AND CUTS as its paper makes them: a panel more at a
-/// cut's END ([append]), a cut more between two ([addCut]).
+/// cut's END ([append]), a cut more between two ([addCut]) — and what every
+/// edit of the paper takes along ([ridingLines]).
 ///
 /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper):
 /// 「패널추가는 기본적으로 뒤에 기본값(1+0)인 패널을 덧붙이는쪽. 우리 앱
@@ -45,6 +47,26 @@ class ContePanels {
   final ActiveCutControllers _controllers;
   final AutoFrameForStroke _autoFrame;
 
+  /// Runs an [edit] the paper makes with the lines of dialogue riding it
+  /// ([conteLinesRidden]) — one undo, named [description].
+  void ridingLines(String description, void Function() edit) {
+    final before = _project.repository.requireProject();
+    _project.historyManager.runAsOneStep(description, () {
+      edit();
+      final ridden = conteLinesRidden(
+        before,
+        _project.repository.requireProject(),
+      );
+      if (ridden.isNotEmpty) {
+        _controllers.timelineController.commitLayerTimelineDrags(
+          ridden,
+          description: description,
+        );
+        _changes.notifyChanged();
+      }
+    });
+  }
+
   /// Puts a blank panel as long as one is born ([bornLengthIn]) after
   /// [cutId]'s last one, the cut's end moved out with its row's as every
   /// splice moves it ([commitSpliceKeepingTheCutOnItsRow]) — one undo.
@@ -58,7 +80,7 @@ class ContePanels {
   /// ⛔It moves no focus: where to stand is the press's to say.
   int? append(CutId cutId) {
     int? start;
-    _project.historyManager.runAsOneStep('Add conte panel', () {
+    ridingLines('Add conte panel', () {
       final bare = _project.cutById(cutId);
       if (bare == null) {
         return;
@@ -94,9 +116,12 @@ class ContePanels {
     if (seat == null) {
       return;
     }
-    _project.cutCommandCoordinator.createCut(
-      trackId: seat.trackId,
-      placement: (index: seat.index, leadingGapFrames: 0, duration: null),
+    ridingLines(
+      'Create Cut',
+      () => _project.cutCommandCoordinator.createCut(
+        trackId: seat.trackId,
+        placement: (index: seat.index, leadingGapFrames: 0, duration: null),
+      ),
     );
     _changes.refreshAfterCutCommand();
     _changes.notifyChanged();

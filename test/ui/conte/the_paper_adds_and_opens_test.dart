@@ -1,26 +1,16 @@
-import 'package:anicel/src/core/page_stack.dart';
-import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
-import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
-import 'package:anicel/src/ui/brush/brush_tool_state.dart';
-import 'package:anicel/src/ui/conte/conte_book_page.dart';
-import 'package:anicel/src/ui/conte/conte_ink.dart';
-import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
-import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_layer_policy.dart'
     show storyboardLayerForCut;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_conte_paper.dart';
 import '../../helpers/a_conte_with_words.dart';
-import '../../helpers/device_viewport.dart';
 import '../../helpers/number_pad_keyboard.dart';
-import '../../helpers/sheet_paper_view.dart';
 
 /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper):
 /// 「콘티용지패널은 그냥 컷번호칸쪽의 아래쪽을 패널추가로하고, 컷 추가를 그
@@ -30,64 +20,6 @@ import '../../helpers/sheet_paper_view.dart';
 /// The film: cut a [0, 8) of two panels, c [8, 16) of one, d [16, 24) with
 /// no conte ([aConteWithWords]) — four rows of the page.
 void main() {
-  /// The panel at a point a pixel, its first page of cells whole on screen.
-  Future<(EditorSessionManager, ContePageLayout)> pump(
-    WidgetTester tester, {
-    bool brush = false,
-    Project? film,
-  }) async {
-    final session = EditorSessionManager(
-      initialProject: film ?? aConteWithWords(),
-    );
-    addTearDown(session.dispose);
-    final metrics = ConteSheetMetrics(
-      cameraAspect: session.camera.cameraFrameAspect,
-    );
-    final pages = layoutConteBook(
-      buildConteSheetSource(session.repository.requireProject()),
-      metrics: metrics,
-    );
-    // The cover, its blank back, then the cells.
-    final stack = PageStack([
-      for (var page = 0; page < 3; page += 1)
-        Size(metrics.pageWidth, metrics.pageHeight),
-    ]);
-    final ink = ConteInkController();
-    addTearDown(ink.dispose);
-    final tool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
-    addTearDown(tool.dispose);
-    await tester.binding.setSurfaceSize(const Size(900, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ListenableBuilder(
-            listenable: session,
-            builder: (context, _) => ConteTabHost(
-              session: session,
-              thumbnails: null,
-              viewport: seedFromRender(
-                tester,
-                paperViewShowing(
-                  CanvasViewport(
-                    panX: 20,
-                    panY: (20 - stack.pageRect(2).top).roundToDouble(),
-                  ),
-                  metrics.paperScale,
-                ),
-              ),
-              inkController: ink,
-              brushToolState: tool,
-              brushAllowed: brush,
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    return (session, pages[2]);
-  }
-
   List<Cut> cutsOf(EditorSessionManager s) =>
       s.repository.requireProject().tracks.single.cuts;
 
@@ -95,23 +27,12 @@ void main() {
     for (final cut in cutsOf(s)) (cut.name, cut.duration),
   ];
 
-  Finder keyed(String key) => find.byKey(ValueKey<String>(key));
-
-  /// A press at [paper] of the page of cells, where the screen shows it.
-  Future<void> pressPaper(WidgetTester tester, Offset paper) async {
-    final page = keyed('conte-page-2');
-    final view = tester.widget<ConteBookPage>(page).views.shown;
-    final at = view.canvasToViewport(CanvasPoint(x: paper.dx, y: paper.dy));
-    await tester.tapAt(tester.getTopLeft(page) + Offset(at.x, at.y));
-    await tester.pumpAndSettle();
-  }
-
   for (final brush in [false, true]) {
     final how = brush ? 'with the brush on' : 'with the brush off';
 
     testWidgets('🎯$how, the ＋ between two cuts puts a second of a cut there, '
         'named and stood in as a new cut is — one undo', (tester) async {
-      final (s, _) = await pump(tester, brush: brush);
+      final (s, _) = await pumpContePaper(tester, brush: brush);
 
       await tester.tap(keyed('conte-add-cut-after-a'));
       await tester.pumpAndSettle();
@@ -132,7 +53,7 @@ void main() {
 
     testWidgets('$how, the ＋ at a cut\'s foot puts a panel at its end, stood '
         'on — one undo', (tester) async {
-      final (s, _) = await pump(tester, brush: brush);
+      final (s, _) = await pumpContePaper(tester, brush: brush);
       s.selectCut(const CutId('d'));
       await tester.pumpAndSettle();
 
@@ -153,7 +74,7 @@ void main() {
 
   testWidgets('the first ＋ puts a cut before the film\'s first, the last '
       'after its last', (tester) async {
-    final (s, _) = await pump(tester);
+    final (s, _) = await pumpContePaper(tester);
 
     await tester.tap(keyed('conte-add-cut-after-'));
     await tester.pumpAndSettle();
@@ -169,7 +90,7 @@ void main() {
   testWidgets('a film with no cut offers one ＋, over its first row, and it '
       'makes the first cut', (tester) async {
     final film = aConteWithWords();
-    final (s, _) = await pump(
+    final (s, _) = await pumpContePaper(
       tester,
       film: film.copyWith(
         tracks: [film.tracks.single.copyWith(cuts: const [])],
@@ -185,7 +106,7 @@ void main() {
 
   testWidgets('🎯a cut\'s name opens the window that names it, over the cut '
       'stood in; under it the box goes to the cell as before', (tester) async {
-    final (s, page) = await pump(tester);
+    final (s, page) = await pumpContePaper(tester);
     final m = page.metrics;
     final x = (m.cutColumnLeft + m.cutColumnRight) / 2;
 
@@ -232,7 +153,7 @@ void main() {
 
   testWidgets('🎯a length pressed opens the window that sets it: the total at '
       'a cut\'s foot the cut\'s, a panel\'s own the panel\'s', (tester) async {
-    final (s, page) = await pump(tester);
+    final (s, page) = await pumpContePaper(tester);
     Iterable<int?> panels() => storyboardLayerForCut(
       cutsOf(s).first,
     )!.timeline.values.map((panel) => panel.length);
@@ -284,7 +205,7 @@ void main() {
 
   testWidgets('🎯a panel\'s length is its own: a band held over it and the '
       'next hands it to neither', (tester) async {
-    final (s, page) = await pump(tester);
+    final (s, page) = await pumpContePaper(tester);
     s.trackFrameRangeSelection.value = TrackFrameRangeSelection(
       trackId: wordsTrack,
       anchorRow: conteRowOfWords,
@@ -311,9 +232,74 @@ void main() {
     expect(s.historyManager.canUndo, isFalse, reason: 'it was so already');
   });
 
+  // 🗣️유저 2026-12-29 (-Q5): 「대사는 추천대로 같이가고」.
+  testWidgets('🎯what the paper adds or makes longer takes the lines after it '
+      'along, in the one undo', (tester) async {
+    final film = aConteWithWords();
+    final (s, page) = await pumpContePaper(
+      tester,
+      film: film.copyWith(
+        tracks: [
+          film.tracks.single.copyWith(
+            seLayers: [
+              Layer(
+                id: const LayerId('se'),
+                name: 'S1',
+                kind: LayerKind.se,
+                frames: [Frame(id: const FrameId('line'), duration: 1)],
+                timeline: {
+                  9: const TimelineExposure.drawing(
+                    FrameId('line'),
+                    length: 3,
+                  ),
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    int lineAt() => s.repository
+        .requireProject()
+        .tracks
+        .single
+        .seLayers
+        .single
+        .timeline
+        .keys
+        .single;
+
+    await tester.tap(keyed('conte-add-cut-after-a'));
+    await tester.pumpAndSettle();
+    expect(lineAt(), 33);
+    s.historyManager.undo();
+    expect((lineAt(), cutsOf(s).length), (9, 3));
+    await tester.pumpAndSettle();
+
+    await tester.tap(keyed('conte-add-panel-a'));
+    await tester.pumpAndSettle();
+    expect(lineAt(), 33);
+    s.historyManager.undo();
+    expect((lineAt(), cutsOf(s).first.duration), (9, 8));
+    await tester.pumpAndSettle();
+
+    await giveLength(
+      tester,
+      page,
+      row: 0,
+      down: 0.5,
+      prefix: 'conte-panel-length',
+      frames: 6,
+    );
+    expect(lineAt(), 11);
+    s.historyManager.undo();
+    expect((lineAt(), cutsOf(s).first.duration), (9, 8));
+    expect(s.historyManager.canUndo, isFalse);
+  });
+
   testWidgets('with the brush on, a press on a name or a length is the '
       'pen\'s', (tester) async {
-    final (_, page) = await pump(tester, brush: true);
+    final (_, page) = await pumpContePaper(tester, brush: true);
     final m = page.metrics;
     await pressPaper(
       tester,
