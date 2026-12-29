@@ -64,16 +64,14 @@ void main() {
       expect(exposure.toJson().containsKey('breakdown'), isFalse);
     });
 
-    test('standalone mark JSON is rejected at the entry level (legacy is '
-        'migrated in Layer.fromJson)', () {
+    test('an entry that is no drawing is rejected', () {
       expect(
         () => TimelineExposure.fromJson({'type': 'mark'}),
         throwsFormatException,
       );
     });
 
-    test('drawing JSON without a length is rejected (legacy entries are '
-        'migrated at the Layer level)', () {
+    test('drawing JSON without a length is rejected', () {
       expect(
         () => TimelineExposure.fromJson({
           'type': 'drawing',
