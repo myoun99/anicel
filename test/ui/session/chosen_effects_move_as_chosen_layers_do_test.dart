@@ -38,7 +38,7 @@ void main() {
   LayerEffect effect(EffectId id, [EffectKind kind = EffectKind.blur]) =>
       LayerEffect.defaults(id: id, kind: kind);
 
-  EditorSessionManager open() {
+  EditorSessionManager open({List<EffectId> onB = const [other]}) {
     final session = EditorSessionManager(
       initialProject: Project(
         id: const ProjectId('p'),
@@ -73,7 +73,7 @@ void main() {
                     id: b,
                     name: 'B',
                     frames: const [],
-                    effects: [effect(other)],
+                    effects: [for (final id in onB) effect(id)],
                   ),
                 ],
               ),
@@ -215,5 +215,14 @@ void main() {
     expect(drop(session, a, one, into: sound, slot: 0), isFalse);
     expect(chainOf(session, a), [one, two, three]);
     expect(chainOf(session, sound), isEmpty);
+  });
+
+  test('a row that holds one of them already — another\'s link — is no '
+      'landing', () {
+    final session = open(onB: const [one, other]);
+
+    expect(drop(session, a, one, into: b, slot: 2), isFalse);
+    expect(chainOf(session, a), [one, two, three]);
+    expect(chainOf(session, b), [one, other]);
   });
 }
