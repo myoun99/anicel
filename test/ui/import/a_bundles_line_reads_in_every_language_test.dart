@@ -99,6 +99,29 @@ void main() {
           table().bundles!.kind.onPick([bundles[index]], kind);
           await tester.pump();
         }
+        // The widest a size of four digits a side is written.
+        Future<void> opened() async {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+
+        table().bundles!.onSize([bundles.first]);
+        await opened();
+        for (final side in ['width', 'height']) {
+          await tester.enterText(
+            find.byKey(ValueKey<String>('import-bundle-size-$side-field')),
+            '8888',
+          );
+        }
+        await tester.pump();
+        await tester.tap(
+          find.byKey(const ValueKey<String>('import-bundle-size-apply')),
+        );
+        await opened();
+        expect(
+          table().rows.firstWhere((row) => row.bundle != null).bundle!.into,
+          contains('8888×8888'),
+        );
 
         List<String> cutShort(Finder within) => [
           for (final at in find

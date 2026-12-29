@@ -468,9 +468,13 @@ bool importPsdLocked(ImportLayerSpot? spot) => spot is RowFramesSpot;
 /// so 1:1 is the only fit that means anything there (user 2026-09-11:
 /// 「넣을곳이 새 컷이면 맞춤 1:1외의 항목이 불필요해보임. 그러니 1:1로
 /// 고정시켜서 노출시키도록. 비활성화된상태로」) — and so is a new project's
-/// cut ([ImportDestination.makesItsCut]).
-bool importFitLocked(ImportFileSettings settings, {required bool placing}) =>
-    placing && settings.into.makesItsCut;
+/// cut ([ImportDestination.makesItsCut]). ⛔Not that of a row [inABundle]:
+/// its cut is the bundle's, of a size the bundle has (`cutSizeOf`).
+bool importFitLocked(
+  ImportFileSettings settings, {
+  required bool placing,
+  bool inABundle = false,
+}) => placing && !inABundle && settings.into.makesItsCut;
 
 /// [settings] with every answer this file can actually give.
 ///
@@ -492,6 +496,9 @@ ImportFileSettings resolvedImportSettings(
   /// How many pictures the numbered run [settings]' file is part of holds
   /// (`PictureRunsAmong`) — null for a file in none.
   int? runLength,
+
+  /// Whether the row stands in a bundle, whose cut it goes in.
+  bool inABundle = false,
 }) {
   final psd = importPsdLocked(spot) ? PsdPlaceMode.merge : settings.psd;
   final mode = importModeAllowed(
@@ -533,9 +540,12 @@ ImportFileSettings resolvedImportSettings(
   final into =
       spot?.answeredDestination ??
       importDestinationGiven(settings.into, hasOpenCut: hasActiveCut);
-  final fit = importFitLocked(settings.copyWith(into: into), placing: placing)
-      ? MediaFitMode.none
-      : settings.fit;
+  final fitLocked = importFitLocked(
+    settings.copyWith(into: into),
+    placing: placing,
+    inABundle: inABundle,
+  );
+  final fit = fitLocked ? MediaFitMode.none : settings.fit;
   return settings.copyWith(
     mode: mode,
     bake: bake,

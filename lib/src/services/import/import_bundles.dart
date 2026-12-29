@@ -33,6 +33,7 @@ final class ImportBundle {
     this.kind = ImportBundleKind.cut,
     this.numberSaid,
     this.nameSaid,
+    this.sizeSaid,
     this.folded = false,
   });
 
@@ -49,6 +50,13 @@ final class ImportBundle {
   /// the folder the bundle is turned into.
   final String? numberSaid;
   final String? nameSaid;
+
+  /// The size of the cut it makes the person gave — null until they do: its
+  /// pictures' then ([sizeOfABundlesCut]).
+  ///
+  /// 🗣️F-429-Q6 (유저 2026-10-22): 「컷 이름 옆에 캔버스 크기도 둠 … 첫 스캔
+  /// 크기로 캔버스 크기 적어두지만 사용자가 변경가능」.
+  final CanvasSize? sizeSaid;
 
   /// Whether only its own line shows.
   final bool folded;
@@ -84,6 +92,7 @@ final class ImportBundle {
     ImportBundleKind? kind,
     String? numberSaid,
     String? nameSaid,
+    CanvasSize? sizeSaid,
     bool? folded,
   }) => ImportBundle(
     id,
@@ -91,6 +100,7 @@ final class ImportBundle {
     kind: kind ?? this.kind,
     numberSaid: numberSaid ?? this.numberSaid,
     nameSaid: nameSaid ?? this.nameSaid,
+    sizeSaid: sizeSaid ?? this.sizeSaid,
     folded: folded ?? this.folded,
   );
 }

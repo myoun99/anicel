@@ -14,6 +14,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/media_asset.dart' show MediaFitMode;
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/media_asset.dart' show mediaFileNameParts;
 import 'package:anicel/src/models/media_folder.dart';
@@ -31,6 +32,8 @@ import 'package:anicel/src/services/media/media_facts.dart';
 import 'package:anicel/src/services/persistence/app_accent_settings_store.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
+import 'package:anicel/src/ui/dialogs/canvas_size_dialog.dart'
+    show SizeWindow;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart' show MovieParts;
@@ -779,6 +782,160 @@ void main() {
       await turnInto(tester, bundleKey(tester, 0), ImportBundleKind.newProject);
       await import(tester);
       expect(cutsOf(opened.projects.sessions.last).values.single.$1, cel);
+    });
+
+    // 🗣️F-429-Q6 (유저 2026-10-22): 「컷 이름 옆에 캔버스 크기도 둠 … 첫 스캔
+    // 크기로 캔버스 크기 적어두지만 사용자가 변경가능」.
+    Future<void> sizedAs(WidgetTester tester, CanvasSize size) async {
+      for (final (side, number) in [
+        ('width', size.width),
+        ('height', size.height),
+      ]) {
+        await tester.enterText(
+          find.byKey(ValueKey<String>('import-bundle-size-$side-field')),
+          '$number',
+        );
+      }
+      await tester.pump();
+      await press(tester, 'import-bundle-size-apply');
+    }
+
+    for (final kind in [ImportBundleKind.cut, ImportBundleKind.newProject]) {
+      testWidgets('🗣️the size on the line of a bundle that makes a cut — '
+          '${kind.name} — is pressed to give it another, and the cut is of '
+          'that', (tester) async {
+        final opened = await open(
+          tester,
+          [
+            await folder(
+              tester,
+              'c012',
+              ['A1', 'A2'],
+              sizes: {'A1': cel, 'A2': cel},
+              sheets: [cut('12', [a])],
+            ),
+          ],
+          cuts: [cut('1')],
+        );
+        final bundle = bundleKey(tester, 0);
+        await turnInto(tester, bundle, kind);
+        final into = kind == ImportBundleKind.cut
+            ? strings.imIntoNewCutOf('12')
+            : strings.imIntoNewProject;
+        expect(await said(tester), ['$into · ${cel.width}×${cel.height}']);
+
+        await press(tester, 'import-bundle-size-$bundle');
+        expect(
+          tester.widget<SizeWindow>(find.byType(SizeWindow)).initialSize,
+          cel,
+          reason: 'opened on what stands there',
+        );
+        await sizedAs(tester, other);
+        expect(find.byType(SizeWindow), findsNothing);
+        // Its pictures are fitted to it as a row says, in either.
+        final run = rowKeyIn(tester, bundle);
+        final fit = table(tester).columns.singleWhere(
+          (column) => column.id == 'fit',
+        );
+        expect(fit.valueOf(run), MediaFitMode.none, reason: '⛔premise');
+        fit.onPick([run], MediaFitMode.stretch);
+        await settle(tester);
+        expect(fit.valueOf(run), MediaFitMode.stretch);
+        expect(fit.enabledFor(run, MediaFitMode.contain), isTrue);
+        expect(await said(tester), [
+          '$into · ${other.width}×${other.height}',
+        ]);
+
+        await import(tester);
+        final session = opened.projects.sessions.last;
+        expect(cutsOf(session)['12']?.$1, other);
+        final made = session.repository
+            .requireProject()
+            .tracks
+            .single
+            .cuts
+            .singleWhere((cut) => cut.name == '12');
+        final cels = made.layers.singleWhere((row) => row.name == 'A');
+        final picture = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
+          session.brushFrameKeyForCut(made, cels.id, cels.frames.first.id),
+        )!;
+        expect(
+          picture.tiles.values.first.pixels[3],
+          isPositive,
+          reason: 'stretched to its corner — 1:1 it stands two in',
+        );
+      });
+    }
+
+    testWidgets('…of every bundle picked, each making its own cut of it, and '
+        'one of no picture opens on the size it would be', (tester) async {
+      final session = (await open(
+        tester,
+        [
+          await folder(
+            tester,
+            'c011',
+            ['A1', 'A2'],
+            sizes: {'A1': cel, 'A2': cel},
+          ),
+          await folder(tester, 'c012', const [], sheets: [
+            cut('12', [a]),
+          ]),
+        ],
+        cuts: [cut('1')],
+      )).session;
+      final [eleven, twelve] = [bundleKey(tester, 0), bundleKey(tester, 1)];
+      expect(
+        table(tester).rows.where((row) => row.resolution.isNotEmpty),
+        isEmpty,
+        reason: '⛔premise: no picture is measured yet',
+      );
+      table(tester).bundles!.onSize([twelve, eleven]);
+      await settle(tester);
+      expect(
+        tester.widget<SizeWindow>(find.byType(SizeWindow)).initialSize,
+        const CanvasSize(width: 8, height: 8),
+        reason: 'the cut stood in',
+      );
+      await sizedAs(tester, other);
+      final size = ' · ${other.width}×${other.height}';
+      final sized = [
+        '${strings.imIntoNewCutOf('11')}$size',
+        '${strings.imIntoNewCutOf('12')}$size',
+      ];
+      expect(
+        [
+          for (final row in table(tester).rows)
+            if (row.bundle case final line?) line.into,
+        ],
+        sized,
+        reason: 'said by hand, it waits for no picture',
+      );
+      expect(await said(tester), sized);
+      await turnInto(tester, eleven, ImportBundleKind.folder);
+      await turnInto(tester, eleven, ImportBundleKind.cut);
+      expect(await said(tester), sized, reason: 'the bundle\'s own');
+      await import(tester);
+      expect(cutsOf(session)['11']?.$1, other);
+      expect(cutsOf(session)['12']?.$1, other);
+    });
+
+    testWidgets('one that goes in a cut that is there, or in none, asks no '
+        'size', (tester) async {
+      await open(
+        tester,
+        [
+          await folder(tester, 'c012', ['A1', 'A2']),
+        ],
+        cuts: [cut('1'), cut('12')],
+      );
+      final bundle = bundleKey(tester, 0);
+      final size = find.byKey(ValueKey<String>('import-bundle-size-$bundle'));
+      expect(size, findsNothing);
+      for (final kind in [ImportBundleKind.folder, ImportBundleKind.media]) {
+        await turnInto(tester, bundle, kind);
+        expect(size, findsNothing, reason: kind.name);
+      }
     });
 
     testWidgets('a cut that is there keeps its size, and its line says none',
