@@ -13,6 +13,7 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -788,10 +789,17 @@ void main() {
     );
   });
 
-  testWidgets('a keyed sheet on a posed row in a folder shows what it lands '
-      'as — past the page too, where the pose put it', (tester) async {
+  // 🔬Under 100% too, where the screen reads between the canvas's pixels: a
+  // column of it, 36 pixels at 90% and 27 at 73%, was a level apart on the
+  // RTX 4080 till 2026-12-29 (card a-float-is-one-level-off-where-it-lands-
+  // at-an-odd-zoom). What lands past the page has the canvas reach farther
+  // than it did, and the screen told its places from where that begins.
+  Future<void> carriedPastThePage(
+    WidgetTester tester, [
+    CanvasViewport? view,
+  ]) async {
     const page = defaultCutCanvasSize;
-    final c = await open(
+    var c = await open(
       tester,
       projectOf(
         _Rows.folder,
@@ -802,6 +810,11 @@ void main() {
         ),
       ),
     );
+    if (view != null) {
+      sessionOf(tester).canvasViewport.value = view;
+      await settle(tester);
+      c = canvasPixelInView(tester);
+    }
     // A shows 10 short of the page's right edge — its cel 40 short, and the
     // pose's 30 — so carried right by 40, its last 30 columns land PAST
     // THE PAGE, where the composite holds only what the rows ask room for.
@@ -842,7 +855,21 @@ void main() {
       ),
       drawn,
     );
-  });
+  }
+
+  for (final (at, view) in [
+    ('', null),
+    (', at 90%', CanvasViewport(zoom: 0.9, panX: 900, panY: 180)),
+    (
+      ', at 73%',
+      CanvasViewport(zoom: 0.7309, panX: 1684.347, panY: 354.0457),
+    ),
+  ]) {
+    testWidgets('a keyed sheet on a posed row in a folder shows what it lands '
+        'as — past the page too, where the pose put it$at', (tester) async {
+      await carriedPastThePage(tester, view);
+    });
+  }
 
   for (final keyed in [false, true]) {
     testWidgets('a sheet carried under a text shows under it — keyed '

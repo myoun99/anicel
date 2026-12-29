@@ -30,31 +30,36 @@ fn resample_texel(source: u32, x: i32, y: i32) -> u32 {
 }
 
 // Where R1's map is in a sheet's record (drawn.rs).
-const DRAW_MAP: u32 = DRAW_OWN + 11u;
+const DRAW_MAP: u32 = DRAW_OWN + 13u;
 
 @fragment
 fn drawn_clear() -> @location(0) vec4<f32> {
   return vec4<f32>(0.0);
 }
 
-// What texel `i` weighs in R1's tent of radius `r` at `p`, along one axis
+// What texel `i`, counted from the one the centre lies in, weighs in R1's
+// tent of radius `r`, the centre `p` into that one, along one axis
 // (resample.wgsl `resample_blend`): max(0, r − |i + ½ − p|).
 fn tent_weight(i: i32, p: f32, r: f32) -> f32 {
   return max(0.0, r - abs(f32(i) + 0.5 - p));
 }
 
-// Texels `i` — one on the sheet — and `i + 1` along one axis as one read by
-// the sampler between their centres where their weights put it: where, and
-// what the two weigh — the second past the sheet's `side` weighing nothing
-// there, as R1 reads nothing past a picture's edge.
-fn tent_pair(i: i32, p: f32, r: f32, side: i32) -> vec2<f32> {
+// Texels `i` and `i + 1` along one axis as one read by the sampler between
+// their centres where their weights put it: how far past the first's, and
+// what the two weigh.
+//
+// ⚠️TO THE 256TH A SAMPLER TELLS, AND A QUARTER OF ONE PAST IT: it is handed
+// a place as a share of the texture's side, which rounds one way or the
+// other by how large that is — and one between two of its steps went to the
+// one or the other by that.
+fn tent_pair(i: i32, p: f32, r: f32) -> vec2<f32> {
   let first = tent_weight(i, p, r);
-  let second = select(0.0, tent_weight(i + 1, p, r), i + 1 < side);
+  let second = tent_weight(i + 1, p, r);
   let both = first + second;
   if (both == 0.0) {
     return vec2<f32>(0.0);
   }
-  return vec2<f32>(f32(i) + 0.5 + second / both, both);
+  return vec2<f32>((floor(second / both * 256.0 + 0.5) + 0.25) / 256.0, both);
 }
 
 // What every texel the tent reaches weighs along one axis, from `first` to
@@ -67,15 +72,10 @@ fn tent_total(first: i32, last: i32, p: f32, r: f32) -> f32 {
   return total;
 }
 
-// A sheet through its camera: the centre's world pixel less the sheet's
-// corner, folded into the map's offsets (drawn.rs), read by its filter, at
-// its opacity.
+// A sheet through its camera, read by its filter, at its opacity: what the
+// canvas shows there, whichever sheet holds it.
 @fragment
 fn drawn_sheet(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
-  let p = vec2<f32>(
-    own_f32(0u) * centre.x + own_f32(1u) * centre.y + own_f32(2u),
-    own_f32(3u) * centre.x + own_f32(4u) * centre.y + own_f32(5u),
-  );
   // The world's texels, which a sheet's texture may hold more than
   // (sheet.rs `Sheet::over`): none past them is read.
   let world = plan[DRAW_OWN + 10u];
@@ -105,9 +105,24 @@ fn drawn_sheet(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
     }
     return textureLoad(sheet, texel, 0) * opacity;
   }
+  // The texel the centre lies in, and how far into it: told from the camera
+  // alone, whole pixels and the rest, and the sheet's corner taken off in
+  // whole ones (drawn.rs).
+  // ↩️Told from the sheet's corner till 2026-12-29, folded into the map's
+  // offsets: the last bits went by where that lay, and where a box carried a
+  // picture past what its canvas had reached, a column of the screen was a
+  // level off the one it let go of there (card a-float-is-one-level-off-
+  // where-it-lands-at-an-odd-zoom).
+  let place = vec2<f32>(
+    own_f32(0u) * centre.x + own_f32(1u) * centre.y + own_f32(2u),
+    own_f32(3u) * centre.x + own_f32(4u) * centre.y + own_f32(5u),
+  );
+  let whole = floor(place);
+  let p = place - whole;
+  let cell = vec2<i32>(whole) + bitcast<vec2<i32>>(vec2<u32>(plan[DRAW_OWN + 11u], plan[DRAW_OWN + 12u]));
   // R1's tent, premultiplied — R1 weighs a texel's colour by its alpha,
-  // and a sheet holds them so —: its texels on the sheet read two along x
-  // and two along y a tap, the weights apart along each axis as R1's are.
+  // and a sheet holds them so —: its texels read two along x and two along
+  // y a tap, the weights apart along each axis as R1's are.
   // 🚨THE SHEET'S OWN TEXELS, NO HALVING (sheet.rs has why).
   let r = vec2<f32>(own_f32(6u), own_f32(9u));
   let first = vec2<i32>(floor(p - r - 0.5)) + 1;
@@ -116,21 +131,25 @@ fn drawn_sheet(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
   if (total == 0.0) {
     return vec4<f32>(0.0);
   }
-  let start = max(first, vec2<i32>(0));
-  let stop = min(last, side - 1);
+  // Two by two from the first the tent reaches, on the sheet or past it, so
+  // the same two go together on any. Its outermost hold nothing (sheet.rs
+  // `ringed`): none is read with one past them.
+  let start = first + (max(-cell - first, vec2<i32>(0)) + 1) / 2 * 2;
+  let stop = min(last, side - 2 - cell);
   let texel = 1.0 / vec2<f32>(textureDimensions(sheet, 0));
   var sum = vec4<f32>(0.0);
   for (var j = start.y; j <= stop.y; j = j + 2) {
-    let y = tent_pair(j, p.y, r.y, side.y);
+    let y = tent_pair(j, p.y, r.y);
     if (y.y == 0.0) {
       continue;
     }
     for (var i = start.x; i <= stop.x; i = i + 2) {
-      let x = tent_pair(i, p.x, r.x, side.x);
+      let x = tent_pair(i, p.x, r.x);
       if (x.y == 0.0) {
         continue;
       }
-      sum = sum + textureSampleLevel(sheet, by, vec2<f32>(x.x, y.x) * texel, 0.0) * (x.y * y.y);
+      let between = vec2<f32>(cell + vec2<i32>(i, j)) + 0.5 + vec2<f32>(x.x, y.x);
+      sum = sum + textureSampleLevel(sheet, by, between * texel, 0.0) * (x.y * y.y);
     }
   }
   return sum * (opacity / total);

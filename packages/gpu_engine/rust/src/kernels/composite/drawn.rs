@@ -57,9 +57,10 @@ pub(crate) enum DrawStep {
 
 /// The words of a draw's own, past its step and outline (drawn.wgsl's
 /// `DRAW_OWN`): a sheet's map, tent radii, opacity and filter, its
-/// world's size (`Sheet::world_word`), and R1's map (`DRAW_MAP`, 11 on);
-/// a closed buffer's opacity.
-const OWN_WORDS: usize = 11 + ResampleMap::WORDS;
+/// world's size (`Sheet::world_word`) and where its map begins on it, and
+/// R1's map (`DRAW_MAP`); a closed buffer's opacity.
+const OWN_MAP: usize = 13;
+const OWN_WORDS: usize = OWN_MAP + ResampleMap::WORDS;
 const RECORD_WORDS: usize = STEP_WORDS + OUTLINE_WORDS + OWN_WORDS;
 const RECORD_BYTES: u64 = RECORD_WORDS as u64 * 4;
 
@@ -397,9 +398,10 @@ fn records(encoding: &mut Encoding, sheets: &[&Sheet], steps: &[DrawStep]) -> Op
 
 /// A step's record (drawn.wgsl): a quadrilateral's or a cut's step and
 /// outline as the plan lays them, its outline right after its step; a
-/// sheet's map from the target's pixel to its texel, its tent's radius
-/// along x, its opacity and filter and its tent's radius along y, and
-/// R1's map of it where a texel is taken whole; a close's opacity.
+/// sheet's map from the target's pixel to the canvas's, from the whole one
+/// the camera begins at on, its tent's radius along x, its opacity and
+/// filter and its tent's radius along y, which of its texels that one is,
+/// and R1's map to its texels where one is taken whole; a close's opacity.
 fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> {
     let mut record = [0u32; RECORD_WORDS];
     let own = STEP_WORDS + OUTLINE_WORDS;
@@ -419,21 +421,25 @@ fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> 
             };
             let [left, top, ..] = sheet.world();
             let [a, b, c, d, e, f] = camera.inverse;
-            let map = [a, b, c - f64::from(left), d, e, f - f64::from(top)];
+            let begins = [c.floor(), f.floor()];
             let filter = Filter::of(camera.mode);
             let [across, down] = radii(camera, floor);
-            for (at, value) in map.into_iter().chain([across]).enumerate() {
+            for (at, value) in [a, b, c - begins[0], d, e, f - begins[1], across].into_iter().enumerate() {
                 record[own + at] = (value as f32).to_bits();
             }
             record[own + 7] = opacity(strength).to_bits();
             record[own + 8] = filter as u32;
             record[own + 9] = (down as f32).to_bits();
             record[own + 10] = sheet.world_word();
+            for (way, corner) in [left, top].into_iter().enumerate() {
+                record[own + 11 + way] = (begins[way] as i32).wrapping_sub(corner) as u32;
+            }
             if filter == Filter::Nearest {
+                let map = [a, b, c - f64::from(left), d, e, f - f64::from(top)];
                 let Some(r1) = ResampleMap::new(affine(map), 1.0, ResampleMode::Nearest, 1, 1) else {
                     return fail("the camera lands nothing on the sheet");
                 };
-                record[own + 11..].copy_from_slice(&r1.words());
+                record[own + OWN_MAP..].copy_from_slice(&r1.words());
             }
         }
         DrawStep::Close { opacity: strength } => record[own + 7] = opacity(strength).to_bits(),
