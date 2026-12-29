@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../core/argb_channels.dart';
@@ -76,16 +77,21 @@ int? surfacePixelRgba(BitmapSurface surface, int x, int y) {
   if (!surface.pasteboard.containsPixel(x: x, y: y)) {
     return null;
   }
+  final tile = _tileUnder(surface, x, y);
+  return tile == null ? 0 : tilePixelRgba(tile, x, y);
+}
+
+/// The tile of [surface] the pixel ([x], [y]) is in, null where it has none.
+BitmapTile? _tileUnder(BitmapSurface surface, int x, int y) {
   final tileSize = surface.tileSize;
   // 🚀`tileAt`, not `tiles[...]` — `BitmapSurface.tiles` is
   // `Map.unmodifiable(_tiles)`, so the subscript rebuilt the entire tile
   // map, per contributing layer, per POINTER EVENT, and Flutter delivers
   // every queued event: a 200Hz pen bills this a dozen-odd times a frame
   // (유저, R4 #3: 스포이드 커서).
-  final tile = surface.tileAt(
+  return surface.tileAt(
     TileCoord(x: floorDiv(x, tileSize), y: floorDiv(y, tileSize)),
   );
-  return tile == null ? 0 : tilePixelRgba(tile, x, y);
 }
 
 /// The straight-alpha RGBA [tile] holds at the surface pixel ([x], [y]),
@@ -106,12 +112,16 @@ int tilePixelRgba(BitmapTile tile, int x, int y) {
 /// the pointer comes onto a tile. By the object: a tile's `==` reads every
 /// byte.
 ///
-/// 🔢64 tiles, 4 MiB: a stack of more than that under one pixel reads again
-/// at every event (flip lane ⓓ-5, 브러시/렌더링's pick).
+/// 🔢64 tiles, 4 MiB (flip lane ⓓ-5, 브러시/렌더링's pick) — or as many as
+/// one pick read together, where that is more ([_readTogether]): a stack of
+/// more under one pixel let go of its own, and read again at every event.
 final Lru<BitmapTile, Uint8List> _tilesPicked = Lru(
-  entryCap: () => 64,
+  entryCap: () => math.max(64, _pickedTogether),
   byIdentity: true,
 );
+
+/// How many tiles the last pick had to read together.
+int _pickedTogether = 0;
 
 Uint8List _readBack(BitmapTile tile) {
   late final Uint8List bytes;
@@ -119,6 +129,28 @@ Uint8List _readBack(BitmapTile tile) {
     bytes = Uint8List.fromList(view);
   });
   return bytes;
+}
+
+/// Reads those of [tiles] whose bytes are the engine's in one read, for the
+/// pick that asks for each of them next: it waits for the GPU once.
+///
+/// ↩️Each row's tile was read by itself as the walk came to it. 🔬On the
+/// main PC, its GPU at rest (2026-12-29): 20 rows 8.7 ms, 50 rows 20.4 ms —
+/// read together 2.2 and 4.0. ⛔Not the tiles whose bytes are here: they
+/// wait for nothing, and were slower for going through one block.
+void _readTogether(Iterable<BitmapTile> tiles) {
+  // By the object: linked rows show one cel, and a tile's `==` reads bytes.
+  final under = Set<BitmapTile>.identity()..addAll(tiles);
+  _pickedTogether = under.length;
+  final asked = [
+    for (final tile in under)
+      if (!tile.hasItsBytesHere && _tilesPicked.use(tile) == null) tile,
+  ];
+  var at = 0;
+  EngineTileLedger.instance.readEach(BrushFrameKey.noCel, asked, (view) {
+    _tilesPicked.keep(asked[at], Uint8List.fromList(view));
+    at += 1;
+  });
 }
 
 /// A stack laid up so far, PREMULTIPLIED: its colour and its coverage.
@@ -289,6 +321,17 @@ CelPixels _storedCel(BitmapSurface drawing) => (
   at: (x, y) => surfacePixelRgba(celSurfaceWithTextsLaid(drawing), x, y),
 );
 
+/// The tile [_storedCel] of [drawing] reads for a pick at [point] of its
+/// artwork — null where it reads none.
+BitmapTile? _storedTileUnder(BitmapSurface? drawing, CanvasPoint? point) =>
+    drawing == null || point == null || !drawing.showsSomethingNow
+    ? null
+    : _tileUnder(
+        celSurfaceWithTextsLaid(drawing),
+        point.x.floor(),
+        point.y.floor(),
+      );
+
 /// The pixels of an entry's cel, its letters laid — null where it has none,
 /// or is blank ([CelPixels]).
 typedef _CelPixelsOf = CelPixels? Function(CutFrameCompositeEntry entry);
@@ -375,10 +418,16 @@ int? sampleCompositeColor({
   HeldCels? held,
   List<ResolvedLayerEffect> overTheCut = const [],
 }) {
+  final drawings = <(LayerId, FrameId), BitmapSurface?>{};
+  BitmapSurface? drawingOf(CutFrameCompositeEntry entry) =>
+      drawings.putIfAbsent(
+        (entry.layer.id, entry.frame.id),
+        () => surfaceResolver(entry.layer, entry.frame),
+      );
   CelPixels? pixelsOf(CutFrameCompositeEntry entry) {
     final cel =
         held?.call(entry.layer.id, entry.frame.id) ??
-        switch (surfaceResolver(entry.layer, entry.frame)) {
+        switch (drawingOf(entry)) {
           null => null,
           final drawing => _storedCel(drawing),
         };
@@ -386,6 +435,16 @@ int? sampleCompositeColor({
   }
 
   final read = layersReadBy(source, activeLayerId);
+  final entries = resolveCutFrameCompositeEntries(
+    cut: cut,
+    frameIndex: frameIndex,
+  );
+  _readTogether([
+    for (final entry in entries)
+      if (read == null || read.contains(entry.layer.id))
+        if (held?.call(entry.layer.id, entry.frame.id) == null)
+          ?_storedTileUnder(drawingOf(entry), _artworkPointFor(entry, point)),
+  ]);
   // The LAYER STACK accumulates on its own, PREMULTIPLIED, with its own
   // coverage — the paper, for a read that has one, joins once at the end.
   //
@@ -401,10 +460,6 @@ int? sampleCompositeColor({
   // each is.
   _Stack? stack;
 
-  final entries = resolveCutFrameCompositeEntries(
-    cut: cut,
-    frameIndex: frameIndex,
-  );
   final entryByLayerId = {for (final entry in entries) entry.layer.id: entry};
 
   // What a row's mattes leave of it here, in the whole picture — each is

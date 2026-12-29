@@ -181,6 +181,96 @@ void main() {
     });
   });
 
+  group('🚨a pick over many rows waits for the GPU once:', () {
+    late List<int> reads;
+    setUp(() {
+      reads = [];
+      EngineTileLedger.debugBeforeRead = (tiles) => reads.add(tiles.length);
+      addTearDown(() => EngineTileLedger.debugBeforeRead = null);
+    });
+
+    /// A cel of the engine's alone, its pixels of [colour] at (3, 3) and of
+    /// another beside it.
+    BitmapSurface onTheEngine(List<int> colour) => surfaceOnEngine(
+      surfaceWithPixels({
+        (3, 3): colour,
+        (4, 3): [9, 9, 9, 255],
+      }),
+    );
+
+    int? pick(
+      Map<String, BitmapSurface> cels, {
+      double x = 3,
+      CanvasReadSource source = CanvasReadSource.display,
+      String? row,
+      HeldCels? held,
+    }) => sampleCompositeColor(
+      cut: cut([for (final id in cels.keys) layer(id)]),
+      frameIndex: 0,
+      surfaceResolver: (layer, _) => cels[layer.id.value],
+      point: CanvasPoint(x: x, y: 3),
+      source: source,
+      activeLayerId: row == null ? null : LayerId(row),
+      held: held,
+    );
+
+    test('every row\'s tile in one read, and none again on the tile', () {
+      final cels = {
+        for (var at = 0; at < 12; at += 1)
+          'row $at': onTheEngine([at, 100, 200, 255]),
+      };
+      expect(pick(cels), 0xFF0B64C8, reason: 'the row on top');
+      expect(reads, [12]);
+
+      expect(pick(cels, x: 4), 0xFF090909);
+      expect(reads, [12]);
+    });
+
+    test('more rows than are kept stand all the same till the pointer '
+        'leaves their tiles', () {
+      final cels = {
+        for (var at = 0; at < 70; at += 1)
+          'row $at': onTheEngine([at, 100, 200, 255]),
+      };
+      pick(cels);
+      expect(reads, [64, 6], reason: 'a read asks for a batch at most');
+      pick(cels, x: 4);
+      expect(reads, [64, 6]);
+    });
+
+    test('a cel two rows show is read for both', () {
+      final one = onTheEngine([1, 2, 3, 255]);
+      expect(pick({'a': one, 'b': one}), 0xFF010203);
+      expect(reads, [1]);
+    });
+
+    test('⛔not a row no one reads, nor one held', () {
+      final cels = {
+        'a': onTheEngine([1, 2, 3, 255]),
+        'b': onTheEngine([4, 5, 6, 255]),
+      };
+      expect(
+        pick(cels, source: CanvasReadSource.layer, row: 'a'),
+        0xFF010203,
+      );
+      expect(reads, [1]);
+
+      expect(
+        pick(
+          {
+            'c': onTheEngine([1, 2, 3, 255]),
+            'd': onTheEngine([4, 5, 6, 255]),
+          },
+          held: (row, _) => row.value != 'd'
+              ? null
+              : (paper: canvasSize, shows: true, at: (_, _) => 0x070809FF),
+        ),
+        0xFF070809,
+      );
+      expect(reads, [1, 1]);
+    });
+  });
+
   group('sampleCompositeColor', () {
     // 🗣️I-163-Q6 (유저 2026-11-05): 「지금 합성에서 종이만 뺀다」.
     test('an empty canvas picks nothing — the shown picture has no paper; '
