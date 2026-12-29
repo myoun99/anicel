@@ -173,7 +173,7 @@ Future<void> _buildUnderTheTurn(
           'GPU_ENGINE_FFMPEG_OUT': input.outputDirectory
               .resolve(_ffmpegFolder)
               .toFilePath(),
-          ...?_lowestAppleOs(input.config.code),
+          ...?_lowestAppleOs(input),
         },
       ).run(input: input, output: built);
       final made = built.build();
@@ -187,24 +187,29 @@ Future<void> _buildUnderTheTurn(
   }
 }
 
-/// The lowest Apple OS the build asks the engine for, as cargo's C and
-/// Rust both read it ([appleDeploymentTarget]) — null off Apple's.
-Map<String, String>? _lowestAppleOs(CodeConfig code) {
-  final apple = switch (code.targetOS) {
-    OS.iOS => (true, code.iOS.deploymentVersion),
-    OS.macOS => (false, code.macOS.deploymentVersion),
-    _ => null,
-  };
-  if (apple == null) return null;
-  final (iOS, version) = apple;
+/// The lowest Apple OS the engine is built for, as cargo's C and Rust both
+/// read it ([appleDeploymentTarget]) — null off Apple's.
+Map<String, String>? _lowestAppleOs(BuildInput input) {
+  final project = _appleProject(input);
+  if (project == null) return null;
+  final code = input.config.code;
+  final iOS = code.targetOS == OS.iOS;
+  final asked = iOS ? code.iOS.deploymentVersion : code.macOS.deploymentVersion;
   return Map.fromEntries([
     appleDeploymentTarget(
       iOS: iOS,
-      major: version.major,
-      minor: version.minor,
-      patch: version.patch,
+      asked: '${asked.major}.${asked.minor}.${asked.patch}',
+      project: File.fromUri(project).readAsStringSync(),
     ),
   ]);
+}
+
+/// The app's Xcode project, which says the lowest OS it runs on — null off
+/// Apple's.
+Uri? _appleProject(BuildInput input) {
+  final os = input.config.code.targetOS;
+  if (os != OS.iOS && os != OS.macOS) return null;
+  return input.packageRoot.resolve('../../${appleProject(iOS: os == OS.iOS)}');
 }
 
 /// The trunk's copies for this hook's config — null with no bash to say
@@ -363,12 +368,15 @@ List<Uri> _shipCopies(
       ),
     );
   }
-  final read = readByTheBuild(
-    built.dependencies,
-    output: input.outputDirectory,
-    rust: input.packageRoot.resolve('rust/'),
-    checkout: input.packageRoot.resolve('../../'),
-  );
+  final read = [
+    ...readByTheBuild(
+      built.dependencies,
+      output: input.outputDirectory,
+      rust: input.packageRoot.resolve('rust/'),
+      checkout: input.packageRoot.resolve('../../'),
+    ),
+    ?_appleProject(input),
+  ];
   output.dependencies.addAll(read);
   return read;
 }
