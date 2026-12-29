@@ -173,6 +173,7 @@ import 'session/visibility_solo.dart';
 import 'session/transitions.dart';
 import 'session/camera.dart';
 import 'session/camera_view_mode.dart';
+import 'session/conte_panels.dart';
 import 'session/conte_words.dart';
 import 'session/cut_under_playhead.dart';
 import 'session/playhead_cursors.dart';
@@ -3533,6 +3534,19 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     projectSettings: projectSettings,
     changes: this,
+  );
+
+  // ── the conte's panels: their own object, in their own file ─────────
+  //
+  // A collaborator (session/conte_panels.dart) — the panel the conte paper
+  // adds at a cut's end. Callers name it.
+  late final ContePanels contePanels = ContePanels(
+    project: this,
+    changes: this,
+    frameIds: this,
+    controllers: activeCutControllers,
+    projectSettings: projectSettings,
+    autoFrame: autoFrame,
   );
 
   // ── the storyboard cursor: its own object, in its own file ──────────
