@@ -3,6 +3,7 @@
 #import <CoreVideo/CoreVideo.h>
 #import <IOSurface/IOSurfaceRef.h>
 #import <QuartzCore/QuartzCore.h>
+#import <os/lock.h>
 #if TARGET_OS_IOS
 #import <UIKit/UIKit.h>
 #else
@@ -298,10 +299,40 @@ GPU_ENGINE_EXPORT void gpu_engine_beneath_show(void* beneath,
   [CATransaction commit];
 }
 
-// Whether the display reads |pixels| still.
+// Whether the display reads |pixels| still: whether anyone but this process
+// has their surface in use.
+//
+// 🚨A CVPIXELBUFFER IS A USE OF ITS SURFACE FOR AS LONG AS IT LIVES, and the
+// engine keeps one of each: asked of the surface as it is, the answer was
+// always yes. No surface ever came free, and a canvas newly there drew its
+// first 0.4 s of a stroke in the app's frames, for want of one — till the
+// app no longer waited for the word (`ScreenTurns.readBoundMicros`), and
+// from there on drew on what the display might read. 🔬검증/맥 2026-12-29
+// (card letters-break-in-a-virtual-old-mac): of 13,000 put up on an iPad
+// one came free; with this process's own uses taken off, on a Mac, 590 of
+// 590, 8.4 ms behind on the average.
+//
+// This process's uses are counted apart (IOSurfaceGetUseCount) but asked
+// after with everyone's (IOSurfaceIsInUse): so they are laid down for the
+// asking and taken up again. The pixel buffer holds the surface meanwhile.
 GPU_ENGINE_EXPORT bool gpu_engine_beneath_is_read(void* pixels) {
+  static os_unfair_lock one_at_a_time = OS_UNFAIR_LOCK_INIT;
   IOSurfaceRef surface = CVPixelBufferGetIOSurface((CVPixelBufferRef)pixels);
-  return surface != NULL && IOSurfaceIsInUse(surface);
+  if (surface == NULL) {
+    return false;
+  }
+  os_unfair_lock_lock(&one_at_a_time);
+  int32_t own = 0;
+  while (IOSurfaceGetUseCount(surface) > 0) {
+    IOSurfaceDecrementUseCount(surface);
+    own += 1;
+  }
+  const bool read = IOSurfaceIsInUse(surface);
+  for (; own > 0; own -= 1) {
+    IOSurfaceIncrementUseCount(surface);
+  }
+  os_unfair_lock_unlock(&one_at_a_time);
+  return read;
 }
 
 // ⚠️Let go of on the main thread too: a view is, by whoever holds it last.

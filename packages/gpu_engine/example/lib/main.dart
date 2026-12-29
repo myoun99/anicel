@@ -140,7 +140,8 @@ class _ProbeAppState extends State<_ProbeApp> {
   /// Flutter's having it. A line `beneath: ` and one of
   ///
   /// - SEEN — the picture is there, where it was put, and gone under what
-  ///   Flutter lays over it;
+  ///   Flutter lays over it; and it is read for as long as it is up, and no
+  ///   more once another is;
   /// - WRONG — it is not, or somewhere else, or no screen beneath was made;
   /// - NOT MEASURED — the window cannot be read here: a colour Flutter itself
   ///   laid is not read back.
@@ -207,13 +208,28 @@ class _ProbeAppState extends State<_ProbeApp> {
       'under what Flutter laid': (covered, 'green'),
     };
     final beside = await read(at.$1 - 8, at.$2 - 8);
+    final whileUp = picture.unreadBeneath;
+    final next = engine.surface(side, side, bgra: true);
+    under.show(next, at.$1, at.$2);
+    await engine.done();
+    final since = Stopwatch()..start();
+    while (picture.unreadBeneath > 0 && since.elapsedMilliseconds < 2000) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    final letGo = picture.unreadBeneath == 0;
+    report.writeln(
+      '  read while it is up: $whileUp, meant 1; once another is: '
+      '${letGo ? 'let go of within ${since.elapsedMilliseconds} ms' : 'read still'}',
+    );
     for (final MapEntry(key: where, value: (got, meant)) in seen.entries) {
       report.writeln('  $where: $got, meant $meant');
     }
     report
       ..writeln('  past its corner: $beside, meant neither of the two')
       ..writeln(
-        seen.values.every((read) => read.$1 == read.$2) &&
+        whileUp == 1 &&
+                letGo &&
+                seen.values.every((read) => read.$1 == read.$2) &&
                 beside != 'blue' &&
                 beside != 'orange'
             ? 'beneath: SEEN'
@@ -221,6 +237,7 @@ class _ProbeAppState extends State<_ProbeApp> {
       );
     under.free();
     picture.free();
+    next.free();
     composite.free();
   }
 
