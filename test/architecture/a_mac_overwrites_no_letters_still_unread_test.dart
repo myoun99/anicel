@@ -68,6 +68,12 @@ void main() {
     expect(int.parse(atMost), int.parse(buffers) - 1);
   });
 
+  test('a GPU that answers no more does not stop the app', () {
+    final marked = sourceBodyOf(runner, 'static func marked(');
+    expect(marked, contains('.wait(timeout: .now() + patience)'));
+    expect(runner, isNot(contains('waitUntilCompleted')));
+  });
+
   test('they are held before Flutter\'s view is made, by a file the app is '
       'built of', () {
     final made = sourceBodyOf(window, 'override func awakeFromNib()');
