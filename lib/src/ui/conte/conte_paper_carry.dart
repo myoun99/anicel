@@ -206,7 +206,7 @@ class ContePaperCarry {
   late final Map<FrameId, ContePictureAt> _pictures = {
     for (final cut in _source.cuts.reversed)
       for (final cell in cut.cells.reversed)
-        if (cell.frameId case final cel?) cel: _pictureOf(cut, cell),
+        ?cell.frameId: _pictureOf(cut, cell),
   };
 
   static ContePictureAt _pictureOf(ConteCutSource cut, ConteCellSource cell) =>
@@ -223,7 +223,7 @@ class ContePaperCarry {
       build: () => {
         for (final cut in source.cuts)
           for (final cell in cut.cells)
-            if (cell.frameId case final cel?) _pictureOf(cut, cell): cel,
+            _pictureOf(cut, cell): ?cell.frameId,
       },
     )[at];
     return _pictures[cel] ?? at;

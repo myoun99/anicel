@@ -296,6 +296,13 @@ class _CanvasViewportGestureLayerState
       if (_glassIsTheHands) {
         return;
       }
+      // A finger on a control whose drag is its own — a handle, a bar, a
+      // field — works that control and never the view, as a pen's or a
+      // mouse's press does ([_primaryPressPans]): the paper slid along under
+      // a handle a finger dragged.
+      if (valueControlOwnsPointer(event.pointer)) {
+        return;
+      }
       _touchPositions[event.pointer] = event.localPosition;
       // PEN-12 #4: ONE touch engine — the old draw MODE's legacy pinch
       // path retired; a draw-assigned one-finger slot simply makes the
