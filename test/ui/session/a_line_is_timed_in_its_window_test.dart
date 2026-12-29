@@ -212,4 +212,100 @@ void main() {
       expect(s.activeTrack.seLayers.single.frames.single.name, 'line 5');
     });
   }
+
+  // The window grew two rows with the line's time: what it shows no longer
+  // fits a phone, and a finger has to get to all of it.
+  for (final (where, screen, keyboard) in [
+    ('a phone on its side', const Size(800, 360), 0.0),
+    ('a phone with its keyboard up', const Size(400, 800), 320.0),
+  ]) {
+    testWidgets('🎯on $where a finger gets to the line\'s start and length, '
+        'and OK and Cancel stay in sight the while', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = screen
+        ..viewInsets = FakeViewPadding(bottom: keyboard);
+      addTearDown(tester.view.reset);
+      final s = filmWith({5: 2});
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (c) {
+                context = c;
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      );
+      final closed = editSeEntryInstance(
+        context,
+        s,
+        layerId: row,
+        globalFrame: 6,
+      );
+      await tester.pumpAndSettle();
+
+      Rect at(String key) => tester.getRect(find.byKey(ValueKey<String>(key)));
+      final seen = Rect.fromLTRB(
+        0,
+        0,
+        screen.width,
+        screen.height - keyboard,
+      );
+      bool within(Rect whole, Rect part) =>
+          whole.contains(part.topLeft) &&
+          whole.contains(part.bottomRight - const Offset(0.01, 0.01));
+      void theButtonsAreSeen() {
+        for (final key in [
+          'instance-edit-ok-button',
+          'instance-edit-cancel-button',
+        ]) {
+          expect(within(seen, at(key)), isTrue, reason: '$key ${at(key)}');
+        }
+      }
+
+      final body = tester.getRect(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey<String>('instance-edit-dialog')),
+              matching: find.byType(SingleChildScrollView),
+            )
+            .first,
+      );
+      expect(within(seen, body), isTrue, reason: 'the body $body');
+      theButtonsAreSeen();
+      expect(
+        within(body, at('se-line-start-field')) &&
+            within(body, at('se-line-length-field')) &&
+            within(body, at('se-dialogue-field')),
+        isFalse,
+        reason: '⛔전제: the window is taller than this screen',
+      );
+
+      // By the body's own edge, which no control stands on.
+      for (final key in ['se-line-start-field', 'se-line-length-field']) {
+        for (var swipes = 0; !within(body, at(key)); swipes += 1) {
+          expect(swipes, lessThan(40), reason: '$key is never reached');
+          final down = at(key).bottom > body.bottom;
+          await tester.dragFrom(
+            body.centerLeft + const Offset(2, 0),
+            Offset(0, down ? -40 : 40),
+          );
+          await tester.pumpAndSettle();
+          theButtonsAreSeen();
+        }
+        expect(find.byKey(ValueKey<String>(key)).hitTestable(), findsOneWidget);
+      }
+
+      await press(tester, 'instance-edit-ok-button');
+      await closed;
+      expect(find.byKey(const ValueKey('instance-edit-dialog')), findsNothing);
+      expect(linesOf(s), [
+        (const FrameId('line-5'), 5, 2),
+      ], reason: 'the way there changed nothing');
+    });
+  }
 }
