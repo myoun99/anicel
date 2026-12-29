@@ -1,7 +1,7 @@
 //! A place beneath the app's window on Android: a surface of the system's
 //! compositor beneath the one Flutter draws on, which is handed buffers
-//! outright (`ASurfaceTransaction`, surface_control.h — all of it API 29,
-//! older than the oldest Android the app runs on).
+//! outright (`ASurfaceTransaction`, surface_control.h — all of it API 31
+//! or before, older than the oldest Android the app runs on).
 //!
 //! The window is the surface of Flutter's view, which the plugin hands over
 //! as it comes and goes (`GpuEnginePlugin.seenThrough`): Android takes it
@@ -14,8 +14,6 @@ use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::crop::{Rect, on_the_window};
-
 /// ANativeWindow, AHardwareBuffer, ASurfaceControl, ASurfaceTransaction and
 /// ASurfaceTransactionStats: the system's own, never looked into.
 #[repr(C)]
@@ -23,8 +21,7 @@ struct Opaque {
     _none: [u8; 0],
 }
 
-/// ASURFACE_TRANSACTION_VISIBILITY_HIDE and _SHOW (surface_control.h).
-const HIDE: i8 = 0;
+/// ASURFACE_TRANSACTION_VISIBILITY_SHOW (surface_control.h).
 const SHOW: i8 = 1;
 /// ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE (surface_control.h).
 const OPAQUE: i8 = 2;
@@ -52,13 +49,7 @@ unsafe extern "C" {
         buffer: *mut Opaque,
         acquire_fence: c_int,
     );
-    fn ASurfaceTransaction_setGeometry(
-        transaction: *mut Opaque,
-        control: *mut Opaque,
-        source: *const Rect,
-        destination: *const Rect,
-        transform: i32,
-    );
+    fn ASurfaceTransaction_setPosition(transaction: *mut Opaque, control: *mut Opaque, x: i32, y: i32);
     fn ASurfaceTransaction_setBufferTransparency(transaction: *mut Opaque, control: *mut Opaque, transparency: i8);
     fn ASurfaceTransactionStats_getASurfaceControls(
         stats: *mut Opaque,
@@ -176,7 +167,6 @@ impl Drop for Surface {
 /// A picture, and where: its corner's pixel of the window's.
 struct Up {
     buffer: Buffer,
-    size: (i32, i32),
     at: (i32, i32),
 }
 
@@ -264,10 +254,10 @@ impl App {
         }
         let (Some(surface), Some(transaction)) = (self.surface.clone(), Transaction::new()) else { return false };
         let (asks, on) = (transaction.0.as_ptr(), surface.0.as_ptr());
-        let lies = on_the_window(up.size, up.at);
+        let (x, y) = up.at;
         let asked = Box::into_raw(Box::new(Asked { surface, then }));
-        // SAFETY: a transaction, a surface and a buffer, each live, and two
-        // rectangles the call reads; `asked` is told of once.
+        // SAFETY: a transaction, a surface and a buffer, each live; `asked`
+        // is told of once.
         unsafe {
             if first {
                 // Beneath what the window draws, not beside it: a surface of
@@ -275,12 +265,18 @@ impl App {
                 // (SurfaceControl.Transaction.setLayer).
                 ASurfaceTransaction_setZOrder(asks, on, -1);
                 ASurfaceTransaction_setBufferTransparency(asks, on, OPAQUE);
+                ASurfaceTransaction_setVisibility(asks, on, SHOW);
             }
-            ASurfaceTransaction_setVisibility(asks, on, if lies.is_some() { SHOW } else { HIDE });
             ASurfaceTransaction_setBuffer(asks, on, up.buffer.0.as_ptr(), -1);
-            if let Some((of_it, place)) = &lies {
-                ASurfaceTransaction_setGeometry(asks, on, of_it, place, 0);
-            }
+            // 🚨PLACED, NEVER CUT: past an edge of the window's the compositor
+            // leaves it out itself. ↩️It was handed the part that lies on the
+            // window and the place for it (ASurfaceTransaction_setGeometry),
+            // as large the one as the other, and still scaled: 🔬검증/메인PC
+            // 2026-12-29, the Galaxy Tab's compositor, 2959.71 × 1847.81 of
+            // its pixels over 2960 × 1848 at every zoom, 100% too — a line
+            // one pixel thin lay over two (card the-canvas-is-softer-with-
+            // the-stroke-beneath-the-window-on).
+            ASurfaceTransaction_setPosition(asks, on, x, y);
             ASurfaceTransaction_setOnComplete(asks, asked.cast(), composed);
         }
         transaction.apply();
@@ -317,7 +313,7 @@ impl Beneath {
         Some(Self { number: app.whose })
     }
 
-    /// `buffer`, an AHardwareBuffer of `size` drawn on by nobody any more, up
+    /// `buffer`, an AHardwareBuffer drawn on by nobody any more, up
     /// from the compositor's next frame on, its corner at `at` of the
     /// window's pixels; `then` told once it is, with what passes as the one
     /// before is read no more. Whether it was asked for: while the app shows
@@ -325,7 +321,6 @@ impl Beneath {
     pub fn puts_up(
         &self,
         buffer: Buffer,
-        size: (i32, i32),
         at: (i32, i32),
         then: impl FnOnce(Option<Fence>) + Send + 'static,
     ) -> bool {
@@ -333,7 +328,7 @@ impl Beneath {
         if app.whose != self.number {
             return false;
         }
-        app.up = Some(Up { buffer, size, at });
+        app.up = Some(Up { buffer, at });
         app.puts_up(Box::new(then))
     }
 }
