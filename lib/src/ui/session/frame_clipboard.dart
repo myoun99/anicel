@@ -3048,7 +3048,7 @@ class FrameBoard {
         .where((row) => row.layerId == copy.layerId)
         .firstOrNull;
     final picture =
-        standing?.pictures[copy?.frameId]?.surface ?? heldPictures.firstOrNull;
+        standing?.pictures[copy?.frameId]?.surface ?? _drawings.firstOrNull;
     if (picture == null) {
       return null;
     }
@@ -3066,11 +3066,18 @@ class FrameBoard {
     };
   }
 
-  /// The pictures the copy holds, every swept row's — the memory census's
-  /// to weigh.
-  Iterable<BitmapSurface> get heldPictures => [
+  /// The drawings the copy holds, every swept row's.
+  Iterable<BitmapSurface> get _drawings => [
     for (final row in _copy?.rows ?? const <_CopiedRow>[])
       for (final picture in row.pictures.values) picture.surface,
+  ];
+
+  /// The pictures the copy holds, its blocks' handwriting among them — the
+  /// memory census's to weigh.
+  Iterable<BitmapSurface> get heldPictures => [
+    ..._drawings,
+    for (final row in _copy?.rows ?? const <_CopiedRow>[])
+      for (final writing in row.handwriting.values) writing.surface,
   ];
 }
 
