@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use super::{Bundle, gpu_engine_made_off, gpu_engine_made_off_free, gpu_engine_made_off_made};
 use crate::device::{gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
-use crate::kernels::dab::abi::{gpu_engine_stroke_bytes, gpu_engine_stroke_free};
+use crate::kernels::dab::abi::{gpu_engine_blurs_free, gpu_engine_stroke_bytes, gpu_engine_stroke_free};
 use crate::kernels::flood::abi::gpu_engine_floods_free;
+use crate::kernels::mask::abi::gpu_engine_selection_masks_free;
 use crate::kernels::pool::folded_tests::{numbered, told, told_within};
 use crate::testing::{an_abi_engine_of_its_own, an_engine_of_its_own, first_engine, last_error};
 use crate::told::Listener;
@@ -34,35 +35,51 @@ fn the_stroke_compiled_ahead_holds_its_first_page() {
 
 // 🚨An app whose GPU did not answer closes its engine for another, whatever
 // is still being made on it (card the-android-app-died-as-it-made-its-fill-
-// kernels): the thread making a bundle holds the engine till it is through.
+// kernels): each thread making a bundle holds the engine till it is through.
+// The three that were on their way there, both times it was seen.
 #[test]
-fn an_engine_closed_as_a_bundle_is_made_on_it_stands_till_the_bundle_is() {
+fn an_engine_closed_as_bundles_are_made_on_it_stands_till_they_are() {
     let engine = an_abi_engine_of_its_own();
     // Every clone of the engine's has these ([`crate::device::Engine`]).
     // SAFETY: the engine is live.
     let stands = Arc::downgrade(unsafe { &(*engine).compiles });
-    let (name, number) = ("floods", numbered());
-    // SAFETY: the engine is live as the bundle is asked for; what is made is
-    // freed once, and what handed it over after it was told.
-    unsafe {
-        let off = gpu_engine_made_off(
-            engine,
-            name.as_ptr(),
-            name.len(),
-            std::ptr::null_mut(),
-            false,
-            std::ptr::null(),
-            0,
-            Listener::of(told),
-            number,
-        );
-        assert!(!off.is_null(), "{}", last_error());
-        gpu_engine_close(engine);
-        let is_told = told_within(number, Duration::ZERO);
-        assert!(is_told.is_some() || stands.strong_count() > 0, "the engine went as it was compiled on");
-        assert_eq!(is_told.or_else(|| told_within(number, LONG)), Some(true));
-        gpu_engine_floods_free(gpu_engine_made_off_made(off).cast());
-        gpu_engine_made_off_free(off);
+    let making: Vec<_> = ["floods", "selectionMasks", "blurs"]
+        .into_iter()
+        .map(|name| {
+            let number = numbered();
+            // SAFETY: the engine is live as the bundle is asked for.
+            let off = unsafe {
+                gpu_engine_made_off(
+                    engine,
+                    name.as_ptr(),
+                    name.len(),
+                    std::ptr::null_mut(),
+                    false,
+                    std::ptr::null(),
+                    0,
+                    Listener::of(told),
+                    number,
+                )
+            };
+            assert!(!off.is_null(), "{}", last_error());
+            (name, off, number)
+        })
+        .collect();
+    // SAFETY: closed once, and asked nothing after.
+    unsafe { gpu_engine_close(engine) };
+    for (name, off, number) in making {
+        assert_eq!(told_within(number, LONG), Some(true), "{name}");
+        // SAFETY: what each made is its own kind, freed once, and what
+        // handed it over after it was told.
+        unsafe {
+            let made = gpu_engine_made_off_made(off);
+            match name {
+                "floods" => gpu_engine_floods_free(made.cast()),
+                "selectionMasks" => gpu_engine_selection_masks_free(made.cast()),
+                _ => gpu_engine_blurs_free(made.cast()),
+            }
+            gpu_engine_made_off_free(off);
+        }
     }
     goes(&stands);
 }
