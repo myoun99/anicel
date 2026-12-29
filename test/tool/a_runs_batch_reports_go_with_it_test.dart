@@ -54,5 +54,10 @@ void main() {
       contains(r"final report = File('${reports.folder.path}/batch$i.json');"),
     );
     expect(source, contains('  reports.end();'));
+    expect(
+      source,
+      contains('(temp ?? runTempHome(Platform.environment)).path'),
+      reason: "out of the system's temp, as the runs' own folders",
+    );
   });
 }
