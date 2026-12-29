@@ -217,8 +217,9 @@ class EffectsAndFx {
   int _effectSequence = 0;
 
   /// Shows [effects] on [row]: its lanes twirled down and each effect's
-  /// header open, with the parts of its values under it (F-396) — each a step of the caller's ONE, so it runs
-  /// inside it; one show reads what the one before it opened.
+  /// header open, with the parts of its values under it (F-396) — each a
+  /// step of the caller's ONE, so it runs inside it; one show reads what the
+  /// one before it opened.
   void showEffects(LayerId row, Iterable<LayerEffect> effects) {
     for (final effect in effects) {
       for (final header in effectHeaderLaneIds(effect)) {

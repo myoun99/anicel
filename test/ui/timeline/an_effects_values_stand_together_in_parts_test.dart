@@ -1,6 +1,7 @@
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -8,12 +9,20 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/services/effect_handle_places.dart';
 import 'package:anicel/src/ui/session/effects_and_fx.dart'
     show ActiveRowChain;
+import 'package:anicel/src/ui/session/lane_edit_subject.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/canvas_path_lanes.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_editing.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
+import 'package:anicel/src/ui/timeline/lane_graph.dart';
+import 'package:anicel/src/ui/timeline/lane_graph_seats.dart';
+import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
+    show LayerFoldTwirl;
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/timeline_current_row.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
+import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/fx_plugin_file.dart';
@@ -183,6 +192,104 @@ void main() {
     expect([lit(shape, whole), lit(shape, shape)], [true, false]);
   });
 
+  for (final axis in Axis.values) {
+    testWidgets('its twirl stands a step in from its effect\'s '
+        '(${axis.name})', (tester) async {
+      Future<double> twirlStart(PropertyLaneRow lane) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: axis == Axis.horizontal ? 420 : 28,
+                  height: axis == Axis.horizontal ? 28 : 420,
+                  child: TimelineLaneControlsRow(
+                    layer: Layer(
+                      id: const LayerId('cel'),
+                      name: 'A',
+                      frames: const [],
+                    ),
+                    lane: lane,
+                    axis: axis,
+                    metrics: TimelineGridMetrics.defaults,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final at = tester.getRect(find.byType(LayerFoldTwirl));
+        return axis == Axis.horizontal ? at.left : at.top;
+      }
+
+      final [ofWhole, _, ofShape, ...] = rows();
+      expect(await twirlStart(ofShape) - await twirlStart(ofWhole), 16);
+    });
+  }
+
+  group('in its effect\'s graph', () {
+    const row = LayerId('cel');
+    final layer = Layer(
+      id: row,
+      name: 'A',
+      frames: const [],
+      effects: [effect],
+    );
+    final key = laneGroupKey(row, whole);
+    final center = effectLaneId(id, 'center');
+
+    TimelineGraphSeat seatOf({
+      Set<String> selected = const {},
+      Set<String>? open,
+    }) => seatLaneGraphs(
+      [
+        for (final lane in rows(open: open))
+          TimelineDisplayRow.lane(layer, lane, layerIndex: 0),
+      ],
+      LaneGraphsView(open: {key: const LaneGraph()}),
+      selection: {for (final lane in selected) LaneRowAddress(row, lane)},
+    )[1].graph!;
+
+    List<String> drawn(TimelineGraphSeat seat, {String? standsOn}) =>
+        laneGraphDrawnLanes(
+          seat,
+          standsOn == null ? null : LaneRowAddress(row, standsOn),
+        );
+
+    test('its row stands for the lanes under it, picked or stood on', () {
+      expect(drawn(seatOf(selected: {shape})), [radius, center]);
+      expect(drawn(seatOf(), standsOn: shape), [radius, center]);
+      expect(drawn(seatOf(selected: {shape, strength})), [
+        radius,
+        center,
+        strength,
+      ]);
+      expect(drawn(seatOf(), standsOn: radius), [radius]);
+    });
+
+    test('folded it shows none, and is no lane picked or stood on', () {
+      final folded = {whole, light};
+      final all = seatOf(open: folded).lanes;
+      expect(all, contains(strength));
+      expect(drawn(seatOf(open: folded, selected: {shape})), all);
+      expect(drawn(seatOf(open: folded), standsOn: shape), all);
+    });
+
+    test('a pin of a value in a folded part still reaches every graph', () {
+      final asked = <String>{};
+      laneGraphLineAmong(
+        laneGroupKey(row, radius),
+        rows: [layer],
+        lanesOf: (of, expanded) {
+          asked.addAll(expanded);
+          return const [];
+        },
+      );
+      expect(asked, {key, laneGroupKey(row, shape)});
+    });
+  });
+
   group('on a session\'s row', () {
     late EditorSessionManager s;
     setUp(() {
@@ -209,6 +316,23 @@ void main() {
         s.commitLayerById(s.activeLayerId!)!.expandedLaneGroups,
         isEmpty,
         reason: 'one undo takes the effect and folds what it opened',
+      );
+    });
+
+    test('a verb over its row reaches its values alone', () {
+      final own = added();
+      final on = s.commitLayerById(s.activeLayerId!)!;
+      expect(
+        s.laneVerbs.laneVerbTargets(
+          [effectLaneId(own, '@shape')],
+          on: LaneEditSubject(
+            transformTrack: on.transformTrack,
+            effects: on.effects,
+            commit: (_, _) {},
+            preview: (_) => null,
+          ),
+        ),
+        [effectLaneId(own, 'radius'), effectLaneId(own, 'center')],
       );
     });
 
