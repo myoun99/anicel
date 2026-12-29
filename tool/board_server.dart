@@ -2641,6 +2641,18 @@ String _prChip(int number) {
       '</span>';
 }
 
+/// What became of the answer to [ask], beside its 답함: the word its card
+/// says of it (`built`), or 「아직 안 지음」 of one that is counted
+/// ([answersNotCounted]).
+String _builtChip(BoardCard e, BoardCard ask) {
+  if (e.built[answerKey(ask)] case final word?) {
+    return '<span class="chip">${_esc(word)}</span>';
+  }
+  return answersNotCounted(e, [ask]).isEmpty
+      ? ''
+      : '<span class="chip run">아직 안 지음</span>';
+}
+
 /// One entry, rendered. Split out so a 대분류 and the 소분류 inside it are
 /// drawn by the SAME code — the difference between them is where they sit,
 /// not what they look like.
@@ -2660,7 +2672,8 @@ String _entryRow(BoardCard e, int i, {required bool open}) {
   final askChip = switch (ask) {
     null => '',
     _ when asked => '<span class="chip run">대기</span>',
-    BoardCard(answer: _?) => '<span class="chip ok">답함</span>',
+    BoardCard(answer: _?) => '<span class="chip ok">답함</span>'
+        '${_builtChip(e, ask)}',
     _ => '<span class="chip">거둠</span>',
   };
   // 🆕유저 2026-10-02: 「실기확인 눈에 안띄니까 질문처럼 답함 대기 이런 태그

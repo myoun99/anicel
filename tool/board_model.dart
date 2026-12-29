@@ -300,6 +300,11 @@ class BoardCard {
   /// but the LIST is what stops an older PR of the same card reappearing as
   /// an orphan placeholder.
   final List<int> prs = [];
+
+  /// What became of each answer to this card's questions, by [answerKey] —
+  /// every line's `built` together, a later word over an earlier one. See
+  /// [answersNotCounted].
+  final Map<String, String> built = {};
   List<Map<String, dynamic>> options = const [];
   String? recommend;
   String? answer;
@@ -339,6 +344,7 @@ class BoardCard {
     ..how = how
     ..pr = pr
     ..prs.addAll(prs)
+    ..built.addAll(built)
     ..options = options
     ..recommend = recommend
     ..answer = answer
@@ -368,7 +374,7 @@ List<int> badLines = const [];
 /// remember, which is the defect. `a_record_says_nothing_unread_test` reads
 /// the `json['…']` sites out of this file and fails if they disagree.
 const kReadFields = <String>{
-  'answer', 'answerNote', 'at', 'care', 'from', 'how', 'id', 'kind', 'note',
+  'answer', 'answerNote', 'at', 'built', 'care', 'from', 'how', 'id', 'kind', 'note',
   'of', 'options', 'owner', 'pr', 'priority', 'recommend', 'ref', 'rest',
   'said', 'state', 'tag', 'tags', 'think', 'title', 'to', 'ts', 'under',
   'where', 'why',
@@ -391,6 +397,9 @@ String? shapeWanted(String field, Object? value) => switch (field) {
       'options' => value is List && value.every((o) => o is Map)
           ? null
           : '{ } 의 목록(예: [{"key":"가","label":"…"}])',
+      'built' => value is Map && value.values.every((v) => v is String)
+          ? null
+          : '답마다의 셈(예: {"Q1":"b6cf1ed83d","Q2":"그대로"})',
       'answerNote' ||
       'care' ||
       'how' ||
@@ -1095,6 +1104,9 @@ class _Fold {
       e.answer = answered.isEmpty ? null : answered;
     }
     if (json['answerNote'] != null) e.answerNote = json['answerNote'] as String;
+    if (json['built'] != null) {
+      e.built.addAll((json['built'] as Map).cast<String, String>());
+    }
     if (json['priority'] != null) e.priority = '${json['priority']}'.trim();
     if (json['owner'] != null) e.owner = '${json['owner']}'.trim();
     if (json['under'] != null) e.under = (json['under'] as num).toInt();
@@ -1647,6 +1659,50 @@ bool cardAsks(BoardCard c) => c.options.isNotEmpty || c.kind == 'decision';
 /// stands there too.
 bool withdrawn(BoardCard q) =>
     q.answer == null && (q.state == 'archived' || q.state == 'deleted');
+
+/// What the card that raised question [q] calls it in its `built`: `Q5` of
+/// `I-156-Q5`, and the whole id of a question that carries no number.
+String answerKey(BoardCard q) =>
+    RegExp(r'-(Q\d+[a-z]?)$').firstMatch(q.id)?.group(1) ?? q.id;
+
+/// The answers from this day on are counted ([answersNotCounted]).
+/// ⚠️Not the ones before it: they were gone through by hand on 2026-12-29,
+/// and a card of theirs that ends would be asked about words nobody can
+/// place any more.
+const kAnswersCountedFrom = '2026-12-30';
+
+/// When the user answered [q], or empty when nobody has.
+String answeredAt(BoardCard q) => q.answer == null
+    ? ''
+    : (q.log.where((l) => l.byUser).lastOrNull?.ts ?? q.updated);
+
+/// The answered questions of [card] that no `built` says the end of —
+/// neither the card's own nor [told], the line being written.
+///
+/// 🚨★★★AN ANSWER IS NOT BUILT BECAUSE ITS CARD ENDED (card a-card-ends-with-
+/// each-answer-accounted-for, 2026-12-29). An answered question is put away
+/// on the spot and its news goes to the card that raised it; that card then
+/// ended by some other fix, and the answer nobody had built was on no list.
+/// Gone through that night, others stood so, the oldest from August.
+///
+/// ⛔Not guessed from the words on the card. Measured over the 841 cards that
+/// had ended with an answer: 「no later line names it」 spoke on 186 and
+/// caught one of the eight known, 「no line that names it holds a commit or a
+/// card」 on 362 and caught two — an answer is named, and named again, by
+/// people who have not built it. So the writer says it, an answer at a time.
+List<BoardCard> answersNotCounted(
+  BoardCard card,
+  Iterable<BoardCard> cards, {
+  Map<String, String> told = const {},
+}) => [
+  for (final q in cards)
+    if (cardAsks(q) &&
+        asksOf(q).$1 == card.id &&
+        answeredAt(q).compareTo(kAnswersCountedFrom) >= 0 &&
+        !card.built.containsKey(answerKey(q)) &&
+        !told.containsKey(answerKey(q)))
+      q,
+];
 
 /// Whether question [q] still waits on the user.
 bool stillAsked(BoardCard q) => q.answer == null && !withdrawn(q);
