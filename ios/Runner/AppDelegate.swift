@@ -95,6 +95,14 @@ import UniformTypeIdentifiers
     installPencilInteractionIfPossible()
   }
 
+  /// Tells the brush that the pen ledger holds a force UIKit has measured
+  /// since, for a sample it was handed as an estimate: a stroke's opening
+  /// waits for those, and else would look for them only as the pen's next
+  /// sample came.
+  func sayForcesCorrected() {
+    penChannel?.invokeMethod("forcesCorrected", arguments: nil)
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let handedRegistrar = engineBridge.pluginRegistry.registrar(
@@ -1460,6 +1468,7 @@ class AnicelViewController: FlutterViewController {
     _ = Self.penLedger?.perform(
       NSSelectorFromString("updateTouches:"), with: touches)
     super.touchesEstimatedPropertiesUpdated(touches)
+    (UIApplication.shared.delegate as? AppDelegate)?.sayForcesCorrected()
   }
 }
 

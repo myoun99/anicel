@@ -809,6 +809,99 @@ void main() {
       );
 
       testWidgets(
+        'a force is drawn with as it comes, and not as the pen\'s next sample '
+        'does — the last of them ends the opening',
+        (tester) async {
+          final results = <List<BrushDab>>[];
+          await _pump(tester, _pressureBrush, results);
+          Future<void> corrected(int at, double force) async {
+            ledger[_ms(at)] = measured(force);
+            QaPenLedger.corrected.tell();
+            await tester.pump();
+          }
+
+          await sample(tester, 4, _stand, 0);
+          await sample(tester, 20, _stand, 8);
+          QaPenLedger.corrected.tell();
+          await tester.pump();
+          expect(laid, isEmpty, reason: 'told, and none of its forces came');
+          await corrected(8, 0.04);
+          expect(laid.last.center.x, 20);
+          await sample(tester, 36, _stand, 16);
+          await sample(tester, 52, 0.16, 24);
+          await sample(tester, 68, 0.12, 32);
+          expect(laid.last.center.x, 20, reason: 'theirs has not come');
+          await corrected(16, 0.05);
+          expect(laid.last.center.x, 36);
+          await corrected(24, 0.06);
+          expect(
+            laid.last.center.x,
+            68,
+            reason: 'its last came: what was drawn past it waits no more',
+          );
+          final early = _look(laid);
+          await corrected(32, 0.9);
+          expect(_look(laid), early, reason: 'nothing waits for it');
+          _up(tester, const Offset(68, 8), time: _ms(36));
+          await tester.pump();
+          expect(pressureAt(results.single, 4), closeTo(_ipad(0.04), 1e-9));
+          expect(pressureAt(results.single, 36), closeTo(_ipad(0.05), 1e-9));
+          expect(pressureAt(results.single, 52), closeTo(_ipad(0.06), 1e-9));
+          expect(pressureAt(results.single, 68), closeTo(_ipad(0.12), 1e-9));
+        },
+        variant: ipad,
+      );
+
+      testWidgets(
+        'a force that comes draws nothing of a finger\'s landing (F-611), nor '
+        'after a canvas went with its opening waiting',
+        (tester) async {
+          const finger = PointerDeviceKind.touch;
+          final results = <List<BrushDab>>[];
+          await _pump(tester, _pressureBrush, results);
+          await sample(tester, 4, _stand, 0, kind: finger);
+          await sample(tester, 20, _stand, 8, kind: finger);
+          ledger[_ms(8)] = measured(0.04);
+          QaPenLedger.corrected.tell();
+          await tester.pump();
+          expect(laid, isEmpty);
+          await tester.pumpWidget(const SizedBox());
+          QaPenLedger.corrected.tell();
+          await tester.pump();
+          expect(laid, isEmpty);
+        },
+        variant: ipad,
+      );
+
+      testWidgets(
+        'nor of the landing of a finger whose brush reads no force, which waits '
+        'for nothing else',
+        (tester) async {
+          const finger = PointerDeviceKind.touch;
+          await _pump(
+            tester,
+            BrushEditCanvasInputSettings(
+              correction: BrushCorrection.none,
+              size: 40,
+            ),
+            [],
+          );
+          await sample(tester, 4, _stand, 0, kind: finger);
+          final press = _look(laid);
+          expect(press, isNotEmpty, reason: '⛔premise: its press is drawn');
+          await sample(tester, 20, _stand, 8, kind: finger);
+          expect(_look(laid), press, reason: '⛔premise: its landing waits');
+          QaPenLedger.corrected.tell();
+          await tester.pump();
+          expect(_look(laid), press);
+          _up(tester, const Offset(20, 8), time: _ms(12), kind: finger);
+          await tester.pump();
+          expect(_look(laid), isNot(press), reason: 'the lift draws it');
+        },
+        variant: ipad,
+      );
+
+      testWidgets(
         'an opening of repeats is drawn as their forces come, long before the '
         'pen reads one, and a lift finds nothing left of it',
         (tester) async {

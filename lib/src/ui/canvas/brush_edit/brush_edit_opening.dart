@@ -89,7 +89,18 @@ class _BrushEditOpening {
   /// ★And the samples of a finger's landing wait, with those its arc is
   /// carried on over, for the one that says the way on from there
   /// ([_Landing], F-611) — from the press, painted or held.
-  _Wait? _waiting;
+  _Wait? get _waiting => _wait;
+  set _waiting(_Wait? waiting) {
+    if (_wait != null) {
+      QaPenLedger.corrected.removeListener(_aForceCame);
+    }
+    _wait = waiting;
+    if (waiting != null) {
+      QaPenLedger.corrected.addListener(_aForceCame);
+    }
+  }
+
+  _Wait? _wait;
 
   /// How long a stroke waits for its first reading and for the corrections
   /// of its opening before it takes the device's word.
@@ -249,6 +260,19 @@ class _BrushEditOpening {
     _waiting = null;
     _press = null;
     _landing = null;
+  }
+
+  /// The platform corrected a force or more since the pen's last sample:
+  /// what waited for it is painted now, and not as the next one comes —
+  /// 🔬검증/맥 2026-12-29, the user's own Pencil on an iPad: 8.3 ms, a sample
+  /// of 120 Hz, went by at the median between the app hearing a force and
+  /// the first ink, and up to 19.
+  void _aForceCame() {
+    if (_landing != null || _awaitsAReading || _awaitsACorrection) {
+      _paintWhatIsKnown();
+    } else {
+      _paintWaiting();
+    }
   }
 
   /// Paints, while the opening waits, the samples whose force is known by
