@@ -62,7 +62,9 @@ void main() {
     // next lies a cell off.
     const pillow = {...still, 'cellKind': 3.0};
     expect(greyAt(pillow, -30 + 39, 41) / 65535, closeTo(.5 / 40 * 2, .02));
-    expect(greyAt(pillow, -30 + 19, 39) / 65535, closeTo(1, .03));
+    // An eightieth off it both ways.
+    final (near, next) = (.0125 * math.sqrt2, math.sqrt(.9875 * .9875 + .0125 * .0125));
+    expect(greyAt(pillow, -30 + 19, 39) / 65535, closeTo(next - near, 5e-4));
     const tubular = {...still, 'cellKind': 4.0};
     expect(greyAt(tubular, -30 + 39, 41) / 65535, closeTo(1, .01));
     expect(greyAt(tubular, -30 + 19, 39), lessThan(200));

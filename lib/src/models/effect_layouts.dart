@@ -167,9 +167,13 @@ const Map<EffectKind, EffectLayout> _layouts = {
       'unmultWhite': (id: 'unmultGround', words: [1]),
     },
   ),
-  EffectKind.cellPattern: EffectLayout(
-    parts: [_evolutionOptions],
-    reads: {'cycle': _whileCycling},
+  EffectKind.cellPattern: _evolving,
+  EffectKind.focusLines: _evolving,
+  EffectKind.speedLines: _evolving,
+  EffectKind.halftone: EffectLayout(
+    reads: {
+      'dotColor': (id: 'halftoneInk', words: [0]),
+    },
   ),
   EffectKind.fractalNoise: EffectLayout(
     parts: [
@@ -355,6 +359,10 @@ const EffectPart _evolutionOptions = EffectPart(
   'evolutionOptions',
   label: 'Evolution Options',
   holds: ['cycleEvolution', 'cycle', 'randomSeed'],
+);
+const EffectLayout _evolving = EffectLayout(
+  parts: [_evolutionOptions],
+  reads: {'cycle': _whileCycling},
 );
 const List<int> _whatMoves = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 const EffectReadWhen _whileCorrected = (id: 'changeColorView', words: [0]);

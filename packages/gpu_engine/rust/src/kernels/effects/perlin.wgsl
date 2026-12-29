@@ -17,34 +17,12 @@
 //   0  the moment, in 2^-16ths of a cell of time
 //   1  how many of those come round, 65536 where none do: a moment of 32 bits
 //      comes round there by itself
-// and a lattice thirteen of its table's, read through
-//   fn table_word(at: u32) -> u32
-// from the one its first is:
-//   0…11  the cells a pixel across, a pixel down and the first one lie at,
-//         across and then down, each in 2^-32ths of one, its low word first
-//   12    how far on in time it is, in 2^-16ths of a cell
+// and a lattice thirteen of its table's: lattice.wgsl's twelve, and how far on
+// in time it is, in 2^-16ths of a cell.
 //
 // 🚨INTEGERS ALONE, so a cloud is the same on any device, whoever draws it.
 //
-// Needs effects/drawn.wgsl and shared/wide.wgsl.
-
-fn perlin_entry(at: u32) -> Wide {
-  return Wide(table_word(at), table_word(at + 1u));
-}
-
-// `v` pixels of `each` cells: what is past 2^32 of those comes round.
-fn perlin_steps(each: Wide, v: i32) -> Wide {
-  let word = bitcast<u32>(v);
-  let steps = wide_by_u32(each, word);
-  return Wide(steps.x, steps.y - select(0u, each.x, v < 0));
-}
-
-// Where along one side of its lattice the pixel at `at` lies.
-fn perlin_side(entries: u32, at: vec2<i32>) -> Wide {
-  let across = perlin_steps(perlin_entry(entries), at.x);
-  let down = perlin_steps(perlin_entry(entries + 2u), at.y);
-  return wide_add(wide_add(across, down), perlin_entry(entries + 4u));
-}
+// Needs effects/drawn.wgsl, effects/lattice.wgsl and shared/wide.wgsl.
 
 fn perlin_come_round(cell: u32) -> u32 {
   let round = perlin_word(1u);
@@ -128,8 +106,8 @@ struct PerlinPlace {
 
 // Where the pixel at `at` lies on the lattice at `first` in the table.
 fn perlin_place(first: u32, at: vec2<i32>) -> PerlinPlace {
-  let across = perlin_side(first, at);
-  let down = perlin_side(first + 6u, at);
+  let across = lattice_side(first, at);
+  let down = lattice_side(first + 6u, at);
   let moment = perlin_word(0u) + table_word(first + 12u);
   let now = perlin_come_round(moment >> 16u);
   return PerlinPlace(

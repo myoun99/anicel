@@ -50,6 +50,10 @@ mod cells_tests;
 #[cfg(test)]
 mod clouds_tests;
 #[cfg(test)]
+mod streaks_tests;
+#[cfg(test)]
+mod screened_tests;
+#[cfg(test)]
 mod cut_tests;
 #[cfg(test)]
 mod glow_tests;

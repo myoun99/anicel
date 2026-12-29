@@ -16,10 +16,16 @@ import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
 
 /// (A pattern, its lanes, how opaque some pixels of it are, of 255.)
-typedef _Drawn = (EffectKind, Map<String, double>, Map<(int, int), double>);
+typedef _Drawn = (EffectKind, Map<String, double>, Map<(int, int), Object>);
 
 const _bySliders = {'patternSizeFrom': 2.0, 'patternWidth': 40.0};
 const _middle = {'circleCenter.x': 128.5, 'circleCenter.y': 128.5};
+const _whiteLines = {
+  'patternColor': 4294967295.0, // 0xFFFFFFFF
+  'patternBlend': 0.0,
+  'lineThickness': 50.0,
+  'lineRandomness': 0.0,
+};
 const _whiteAndHard = {
   'insideColor': 4294967295.0, // 0xFFFFFFFF
   'outsideColor': 4294967295.0,
@@ -186,6 +192,108 @@ final _drawn = <_Drawn>[
       (0, 0): 255,
     },
   ),
+  // Four of them a quarter round each, half as wide as that: from an eighth
+  // of a turn less a sixteenth to one more, past a circle 32 off.
+  (
+    EffectKind.focusLines,
+    {
+      ..._whiteLines,
+      'linesCenter.x': 128.5,
+      'linesCenter.y': 128.5,
+      'linesWidth': 25,
+      'linesHeight': 25,
+      'linesCount': 4,
+      'lineTaper': 0,
+    },
+    {
+      (128, 128): 0,
+      (150, 150): 0,
+      (151, 151): 255,
+      // A sixth of a pixel short of it: a third of one is past it.
+      (106, 151): 83.6,
+      (105, 151): 255,
+      (228, 180): 255,
+      (228, 160): 0,
+      (188, 128): 0,
+      (180, 228): 255,
+      (160, 228): 0,
+      (30, 80): 255,
+      (30, 100): 0,
+      (128, 5): 0,
+    },
+  ),
+  // An ellipse twice as wide as it is high, and lines that come to their
+  // width as far off again: half of it half way there.
+  (
+    EffectKind.focusLines,
+    {
+      ..._whiteLines,
+      'linesCenter.x': 0,
+      'linesCenter.y': 0,
+      'linesWidth': 50,
+      'linesHeight': 25,
+      'linesCount': 4,
+      'lineTaper': 100,
+    },
+    // On the way down and right, where 1 is 28.62 of either.
+    {
+      (27, 27): 0,
+      // As much short: a third of one, by what it grows to in half of that.
+      (28, 28): closeTo(10.8, 1),
+      (29, 29): greaterThan(20),
+      (43, 43): 255,
+      (43, 50): 255,
+      // A sixth of a right angle off its middle: past an eighth.
+      (60, 33): 0,
+      (120, 66): 255,
+      (120, 40): 0,
+    },
+  ),
+  // One in each 20 down, half as thick, the next on from where it ends.
+  (
+    EffectKind.speedLines,
+    {
+      ..._whiteLines,
+      'linesOffset.x': 0,
+      'linesOffset.y': 0,
+      'linesLength': 100,
+      'linesSpacing': 20,
+      'lineTaper': 0,
+    },
+    {
+      (50, 4): 0,
+      (50, 5): 255,
+      (50, 14): 255,
+      (50, 15): 0,
+      (99, 10): 255,
+      (100, 10): 255,
+      (3, 34): 255,
+      (3, 35): 0,
+    },
+  ),
+  // Downward, and pointed: (24.5, ·) lies 49 hundredths of the way from its
+  // point to its middle, and so it is 2.45 to either side there.
+  (
+    EffectKind.speedLines,
+    {
+      ..._whiteLines,
+      'linesOffset.x': 0,
+      'linesOffset.y': 200,
+      'linesAngle': 90,
+      'linesLength': 100,
+      'linesSpacing': 20,
+      'lineTaper': 100,
+    },
+    {
+      (7, 24): 114.75,
+      (8, 24): 255,
+      (12, 24): 114.75,
+      (13, 24): 0,
+      (5, 49): 242.25,
+      // Half a pixel from its point it is a twentieth of one to either side.
+      (10, 0): closeTo(12.75, 1),
+    },
+  ),
   // 5 thick along the middle of a row, round at either end: (18.5, 99.5)
   // lies 2.0616 from where it begins.
   (
@@ -317,8 +425,8 @@ const _blended = <EffectOperation, List<double>>{
   EffectOperation.colorDodge: [233.4, 75.6, 46],
 };
 
-/// fx Checkerboard, Grid, Circle, Vignette and 4-Color Gradient, laid by the
-/// engine.
+/// fx Checkerboard, Grid, Circle, Vignette, Focus Lines, Speed Lines and
+/// 4-Color Gradient, laid by the engine.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -378,7 +486,11 @@ void main() {
       final at = await laid(aPictureOfFourTiles(where), [made(kind, lanes)]);
       for (final MapEntry(key: (x, y), value: told) in drawn.entries) {
         final [r, g, b, a] = at(x, y);
-        expect(a, closeTo(told, 0.6), reason: '($x, $y)');
+        expect(
+          a,
+          told is num ? closeTo(told, 0.6) : told,
+          reason: '($x, $y)',
+        );
         expect([r, g, b], a == 0 ? [0, 0, 0] : [255, 255, 255]);
       }
     });
@@ -631,6 +743,37 @@ void main() {
             'patternBlend': operation.index.toDouble(),
           }),
       made(EffectKind.fourColorGradient, {'fourBlend': 20, 'fourJitter': 300}),
+      for (final ink in const [0.0, 1.0, 2.0])
+        made(EffectKind.halftone, {'halftoneInk': ink, 'groundOpacity': 45}),
+      for (final operation in const [
+        EffectOperation.none,
+        EffectOperation.normal,
+        EffectOperation.multiply,
+      ])
+        for (final (evolution, cycle) in const [(0.0, 0.0), (500.0, 1.0)]) ...[
+          made(EffectKind.focusLines, {
+            'linesCenter.x': 90.3,
+            'linesCenter.y': 300,
+            'linesCount': 60,
+            'lineRandomness': 100,
+            'randomSeed': 3 + evolution,
+            'evolution': evolution,
+            'cycleEvolution': cycle,
+            'patternBlend': operation.index.toDouble(),
+          }),
+          made(EffectKind.speedLines, {
+            'linesOffset.x': 33.3,
+            'linesOffset.y': -20,
+            'linesAngle': 25 - evolution,
+            'linesLength': 170,
+            'linesSpacing': 14.2,
+            'lineTaper': 60,
+            'randomSeed': evolution,
+            'evolution': evolution,
+            'cycleEvolution': cycle,
+            'patternBlend': operation.index.toDouble(),
+          }),
+        ],
       for (final over in const [0.0, 1.0]) ...[
         made(EffectKind.beam, {
           'beamStart.x': 30.3,

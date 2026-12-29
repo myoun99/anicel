@@ -54,9 +54,11 @@ import '../services/composite_effect_paint.dart'
         PaintedFourColors,
         PaintedGlow,
         PaintedGradient,
+        PaintedHalftone,
         PaintedHeight,
         PaintedInLab,
         PaintedLaw,
+        PaintedLines,
         PaintedMatteAlone,
         PaintedMix,
         PaintedNoise,
@@ -1399,6 +1401,15 @@ class _TreePlan {
             paper: _paperWords,
           ),
         ),
+        PaintedLines(:final laying, :final colour) => (
+          GpuColourLaw.streaks,
+          painted.on(paper).words(
+            blend: _operationOf(laying.over),
+            colour: colour,
+            share: laying.share,
+            paper: _paperWords,
+          ),
+        ),
         PaintedBeam(:final over) => (
           GpuColourLaw.beam,
           painted.on(paper).words(blend: _operationOf(over), paper: _paperWords),
@@ -1429,6 +1440,7 @@ class _TreePlan {
           ),
         ),
         PaintedNoise(:final noise) => (GpuColourLaw.noise, noise.words),
+        PaintedHalftone() => (GpuColourLaw.screened, painted.on(paper).words),
         PaintedUnmult(:final unmult) => (GpuColourLaw.unmult, unmult.words),
         PaintedRim() => (GpuColourLaw.rim, painted.on(paper).words),
         PaintedWipe() => (

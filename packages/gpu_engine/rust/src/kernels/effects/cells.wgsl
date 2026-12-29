@@ -1,8 +1,8 @@
 // Cells over one straight pixel by where it lies: fx Cell Pattern. A lattice
 // each of whose cells holds a point of its own, drawn any where in it, and
 // what a pixel is told by how far off the nearest of those are (Worley, "A
-// Cellular Texture Basis Function", SIGGRAPH 1996). In time each point goes
-// from one place to the next, eased as Perlin's noise is (perlin.wgsl).
+// Cellular Texture Basis Function", SIGGRAPH 1996). In time each point goes on
+// (wandered.wgsl).
 //
 // ⛔NO CELL IS DEFINED HERE — the app makes the words from the effect
 // (`core/cell_noise.dart`, which has what each kind is and runs the same
@@ -26,7 +26,7 @@
 // 🚨INTEGERS ALONE, STEP FOR STEP WITH THE APP'S.
 //
 // Needs shared/wide.wgsl, shared/isqrt.wgsl, effects/drawn.wgsl,
-// effects/perlin.wgsl and effects/toned.wgsl.
+// effects/perlin.wgsl, effects/wandered.wgsl and effects/toned.wgsl.
 
 // A dome about each point, by how far off it is, squared.
 const CELLS_BUBBLES: u32 = 0u;
@@ -46,17 +46,9 @@ fn perlin_word(at: u32) -> u32 {
   return law_word(at);
 }
 
-// Where the point of the cell `node` lies from its middle, 65536 to a cell:
-// each cell in a time of its own, by the plane's golden ratio (Roberts, "The
-// Unreasonable Effectiveness of Quasirandom Sequences", 2018), so that they
-// do not all come to rest at once.
+// Where the point of the cell `node` lies from its middle, 65536 to a cell.
 fn cells_point(node: vec2<u32>) -> vec2<i32> {
-  let moment = perlin_word(0u) + ((node.x * 49471u + node.y * 37345u) & 0xffffu);
-  let now = perlin_come_round(moment >> 16u);
-  let here = drawn_numbers(vec3<u32>(node, now)).xy >> vec2<u32>(16u);
-  let next = drawn_numbers(vec3<u32>(node, perlin_come_round(now + 1u))).xy >> vec2<u32>(16u);
-  let way = perlin_faded(vec3<u32>(moment & 0xffffu)).x;
-  let at = perlin_between(bitcast<vec2<i32>>(here) - 32768, bitcast<vec2<i32>>(next) - 32768, way);
+  let at = wandered(node).one;
   let wide = law_word(3u);
   return vec2<i32>(perlin_shared(at.x, wide), perlin_shared(at.y, wide));
 }
@@ -96,43 +88,56 @@ fn cells_border(near: CellsNear, way: vec2<i32>, far: u32) -> u32 {
   return (far - near.far) / max(2u * apart, 1u);
 }
 
-// How far the nearest border lies, a tube's width at the most.
-fn cells_nearest_border(place: CellsPlace, near: CellsNear) -> u32 {
+// The grey that the cell `node` has of its own.
+fn cells_own(node: vec2<u32>) -> u32 {
+  return drawn_numbers(vec3<u32>(node, 0xffffffffu)).z >> 16u;
+}
+
+// How much of what is on this side of a border lies past it, a pixel wide,
+// 1024 to as much: none where it is half a pixel off.
+fn cells_past(border: u32) -> u32 {
+  let part = 32768u - min((min(border, CELLS_PART) * law_word(8u)) >> 1u, 32768u);
+  return (part << 10u) / (65536u - part);
+}
+
+// What lies beside the nearest point's cell: how far off its nearest border
+// is, a tube's width at the most, and of plates the greys its pixel shows, by
+// how much of each — so that where three meet each has a third of it.
+struct CellsBeside {
+  border: u32,
+  greys: u32,
+  shares: u32,
+}
+
+fn cells_beside(place: CellsPlace, near: CellsNear) -> CellsBeside {
   let reach = bitcast<i32>(law_word(4u));
   // None farther has its border so near: that lies as far as half of what the
   // one is farther, at the least.
   let past = isqrt_round(near.far) + 2u * CELLS_TUBE + 1u;
-  var least = CELLS_TUBE;
+  let plates = law_word(2u) == CELLS_PLATES;
+  var beside = CellsBeside(CELLS_TUBE, cells_own(near.node) << 10u, 1024u);
   for (var down = -reach; down <= reach; down = down + 1) {
     for (var across = -reach; across <= reach; across = across + 1) {
-      let way = cells_way(place, vec2<i32>(across, down));
+      let off = vec2<i32>(across, down);
+      let way = cells_way(place, off);
       let far = cells_square(way);
       let border = cells_border(near, way, far);
       let other = any(way != near.way) & (far < past * past);
-      least = select(least, min(least, border), other);
+      beside.border = select(beside.border, min(beside.border, border), other);
+      let share = select(0u, cells_past(border), plates & other);
+      if (share > 0u) {
+        beside.greys = beside.greys + cells_own(place.node + bitcast<vec2<u32>>(off)) * share;
+        beside.shares = beside.shares + share;
+      }
     }
   }
-  return least;
-}
-
-// The grey that the cell `node` has of its own.
-fn cells_own(node: vec2<u32>) -> i32 {
-  return bitcast<i32>(drawn_numbers(vec3<u32>(node, 0xffffffffu)).z >> 16u);
-}
-
-// The nearest one's grey, and where its border goes through the pixel as much
-// of the next one's as lies past it there.
-fn cells_plate(near: CellsNear, next: CellsNear) -> i32 {
-  let border = min(cells_border(near, next.way, next.far), CELLS_PART);
-  let share = min(32768u + ((border * law_word(8u)) >> 1u), 65536u);
-  let beyond = cells_own(next.node);
-  return beyond + perlin_shared(cells_own(near.node) - beyond, share);
+  return beside;
 }
 
 // How bright the cells at `at` are, 65536 to all there is.
 fn cells_bright(at: vec2<i32>) -> i32 {
-  let across_all = perlin_side(0u, at);
-  let down_all = perlin_side(6u, at);
+  let across_all = lattice_side(0u, at);
+  let down_all = lattice_side(6u, at);
   let place = CellsPlace(
     vec2<u32>(across_all.y, down_all.y),
     vec2<i32>(i32(across_all.x >> 16u), i32(down_all.x >> 16u)),
@@ -161,13 +166,14 @@ fn cells_bright(at: vec2<i32>) -> i32 {
       return 65536 - i32(min(isqrt_round(near.far), CELLS_PART) * 8u);
     }
     case CELLS_PLATES: {
-      return cells_plate(near, next);
+      let beside = cells_beside(place, near);
+      return i32((beside.greys + (beside.shares >> 1u)) / beside.shares);
     }
     case CELLS_PILLOW: {
       return i32(min(isqrt_round(next.far) - isqrt_round(near.far), CELLS_PART) * 8u);
     }
     default: {
-      let border = cells_nearest_border(place, near);
+      let border = cells_beside(place, near).border;
       return 65536 - i32((border * border) >> 6u);
     }
   }

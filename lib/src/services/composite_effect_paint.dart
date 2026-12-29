@@ -22,6 +22,7 @@ import '../core/drawn_beam.dart';
 import '../core/four_colors.dart';
 import '../core/gradient_noise.dart' show GradientNoise;
 import '../core/grey_tone.dart';
+import '../core/halftone.dart';
 import '../core/grain.dart';
 import '../core/hls_change.dart';
 import '../core/laid_pattern.dart';
@@ -41,6 +42,7 @@ import '../core/rough_edge.dart';
 import '../core/round_law.dart';
 import '../core/selective_color.dart';
 import '../core/soft_edge.dart';
+import '../core/speed_lines.dart';
 import '../core/stirred_about.dart';
 import '../core/tiled_wall.dart';
 import '../core/told_by_a_row.dart';
@@ -498,6 +500,9 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     ),
     EffectKind.fractalNoise => _laidPart(effect, PaintedClouds(effect)),
     EffectKind.cellPattern => _laidPart(effect, PaintedCells(effect)),
+    EffectKind.focusLines ||
+    EffectKind.speedLines => _laidPart(effect, PaintedLines(effect)),
+    EffectKind.halftone => _PixelPart(PaintedHalftone(effect)),
     EffectKind.noise => _PixelPart(
       PaintedNoise(
         Grain(
@@ -2160,17 +2165,16 @@ final class PaintedGradient extends PaintedByPixel {
   }
 }
 
-/// A pattern of one colour ([LaidPattern]), by where on the paper a pixel
-/// lies (`Colour::Pattern`): [effect]'s Checkerboard, Grid, Circle or
-/// Vignette.
-final class PaintedPattern extends PaintedByPixel {
-  const PaintedPattern(this.effect);
+/// A shape of one colour laid over the picture by where on the paper a pixel
+/// lies.
+sealed class PaintedInk extends PaintedByPixel {
+  const PaintedInk(this.effect);
 
   final ResolvedLayerEffect effect;
 
   /// By itself and by Normal it lies on the whole paper; by any other blend
   /// it changes the picture's colour alone: where there is none there is
-  /// nothing to blend with (pattern.wgsl has whose word that is).
+  /// nothing to blend with (inked.wgsl has whose word that is).
   @override
   bool get drawsAnywhere =>
       laying.over == null || laying.over == LayerBlendMode.normal;
@@ -2178,6 +2182,31 @@ final class PaintedPattern extends PaintedByPixel {
   ({LayerBlendMode? over, int share}) get laying => _layingOf(effect);
 
   int get colour => argbAsRgbWord(effect.color('patternColor'));
+
+  /// How much of the pixel at ([x], [y]) it takes on [paper], of 65535.
+  int takenAt(ui.Rect paper, int x, int y);
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) {
+    final taken = _liesOnIt(on)
+        ? takenAt(on.paper.canvasRect, on.x, on.y) * laying.share / 65535
+        : 0.0;
+    final (:red, :green, :blue) = _wideColourOf(colour);
+    final shown = (red: red, green: green, blue: blue, alpha: taken.round());
+    if (laying.over == null) {
+      return shown;
+    }
+    return drawsAnywhere ? _overIt(pixel, shown) : _withinIt(pixel, shown);
+  }
+}
+
+/// A pattern ([LaidPattern], `Colour::Pattern`): [effect]'s Checkerboard,
+/// Grid, Circle or Vignette.
+final class PaintedPattern extends PaintedInk {
+  const PaintedPattern(super.effect);
+
+  @override
+  int takenAt(ui.Rect paper, int x, int y) => on(paper).takenAt(x, y);
 
   /// It on [paper], in the pixels that lies in.
   LaidPattern on(ui.Rect paper) {
@@ -2244,20 +2273,46 @@ final class PaintedPattern extends PaintedByPixel {
       turned: effect.flag('circleInverted'),
     );
   }
+}
+
+/// Lines ([SpeedLines], `Colour::Streaks`): [effect]'s Focus Lines or Speed
+/// Lines.
+final class PaintedLines extends PaintedInk {
+  const PaintedLines(super.effect);
 
   @override
-  WidePixel through(WidePixel pixel, PixelOfPaper on) {
-    final taken = _liesOnIt(on)
-        ? this.on(on.paper.canvasRect).takenAt(on.x, on.y) *
-              laying.share /
-              65535
-        : 0.0;
-    final (:red, :green, :blue) = _wideColourOf(colour);
-    final shown = (red: red, green: green, blue: blue, alpha: taken.round());
-    if (laying.over == null) {
-      return shown;
-    }
-    return drawsAnywhere ? _overIt(pixel, shown) : _withinIt(pixel, shown);
+  int takenAt(ui.Rect paper, int x, int y) => on(paper).takenAt(x, y);
+
+  /// Them on [paper], in the pixels that lies in.
+  SpeedLines on(ui.Rect paper) {
+    final lane = effect.parameter;
+    final line = (
+      thickness: lane('lineThickness') / 100,
+      randomness: lane('lineRandomness') / 100,
+      taper: lane('lineTaper') / 100,
+    );
+    final (time, seed) = (_evolvedNoise(effect), lane('randomSeed').round());
+    return effect.kind == EffectKind.focusLines
+        ? SpeedLines.round(
+            _placeOn(paper, effect, 'linesCenter'),
+            half: (
+              paper.width * lane('linesWidth') / 200,
+              paper.height * lane('linesHeight') / 200,
+            ),
+            count: lane('linesCount').round(),
+            line: line,
+            time: time,
+            seed: seed,
+          )
+        : SpeedLines.along(
+            _placeOn(paper, effect, 'linesOffset'),
+            degrees: lane('linesAngle'),
+            long: lane('linesLength'),
+            apart: lane('linesSpacing'),
+            line: line,
+            time: time,
+            seed: seed,
+          );
   }
 }
 
@@ -2478,6 +2533,33 @@ WidePixel _greyWithinIt(
   int grey,
   ({LayerBlendMode? over, int share}) laying,
 ) => _shownWithinIt(pixel, (red: grey, green: grey, blue: grey), laying);
+
+/// A halftone of the picture ([Halftone], `Colour::Screened`): [effect]'s, a
+/// Halftone.
+final class PaintedHalftone extends PaintedByPixel {
+  const PaintedHalftone(this.effect);
+
+  final ResolvedLayerEffect effect;
+
+  /// It on [paper], in the pixels that lies in.
+  Halftone on(ui.Rect paper) {
+    final lane = effect.parameter;
+    return Halftone(
+      HalftoneShape.values[lane('halftoneShape').round()],
+      HalftoneInks.values[lane('halftoneInk').round()],
+      place: _placeOn(paper, effect, 'halftoneOffset'),
+      size: lane('halftoneSize'),
+      degrees: lane('halftoneAngle'),
+      ink: argbAsRgbWord(effect.color('dotColor')),
+      ground: argbAsRgbWord(effect.color('groundColor')),
+      share: _wide(lane('groundOpacity') * 2.55),
+    );
+  }
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) =>
+      this.on(on.paper.canvasRect).through(pixel, on.x, on.y);
+}
 
 /// The noise of [effect], as far on as its Evolution is.
 GradientNoise _evolvedNoise(ResolvedLayerEffect effect) => GradientNoise(

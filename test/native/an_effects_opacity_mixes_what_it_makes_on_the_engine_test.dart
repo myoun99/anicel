@@ -141,6 +141,9 @@ void main() {
     'a radial shadow': (EffectKind.radialShadow, {'shadowSoftness': 9}),
     'clouds': (EffectKind.fractalNoise, {'noiseScale': 20}),
     'cells': (EffectKind.cellPattern, {'cellSize': 20}),
+    'focus lines': (EffectKind.focusLines, {'linesCount': 30}),
+    'speed lines': (EffectKind.speedLines, {'linesLength': 90}),
+    'a halftone': (EffectKind.halftone, {'groundOpacity': 60}),
     'a stir': (
       EffectKind.turbulentDisplace,
       {'displaceSize': 30, 'displacePinning': 0},

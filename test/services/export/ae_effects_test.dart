@@ -244,6 +244,10 @@ void main() {
         EffectKind.meshWarp,
         // Its numbers in AE are not known here.
         EffectKind.cellPattern,
+        // It has none of the three.
+        EffectKind.focusLines,
+        EffectKind.speedLines,
+        EffectKind.halftone,
         // Its layer's own there (`aeMaskOf`).
         EffectKind.mask,
         EffectKind.celNumber,

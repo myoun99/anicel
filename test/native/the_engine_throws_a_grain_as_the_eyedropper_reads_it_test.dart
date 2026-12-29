@@ -23,7 +23,8 @@ import '../helpers/an_effect_sampled.dart';
 /// the number the other does, or the eyedropper picks a colour that is
 /// nowhere on the screen. fx Fractal Noise as well: `clouds.wgsl` over
 /// `perlin.wgsl`, and `CloudNoise.greyAt` over `GradientNoise`. And fx Cell
-/// Pattern: `cells.wgsl`, and `CellNoise.greyAt`.
+/// Pattern: `cells.wgsl`, and `CellNoise.greyAt`. And fx Halftone:
+/// `screened.wgsl`, and `Halftone.through`.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -53,6 +54,7 @@ void main() {
   const grain = EffectKind.noise;
   const clouds = EffectKind.fractalNoise;
   const cells = EffectKind.cellPattern;
+  const halftone = EffectKind.halftone;
   for (final (name, kind, lanes, frame)
       in <(String, EffectKind, Map<String, double>, int)>[
         ('a fifth of it', grain, const {'noiseAmount': 20}, 0),
@@ -103,6 +105,22 @@ void main() {
               },
               0,
             ),
+        ('a halftone as it is added', halftone, const {}, 0),
+        for (var shape = 0; shape < 3; shape += 1)
+          for (final (ink, size) in const [(0, 2.0), (1, 23.7), (2, 9.0)])
+            (
+              'a halftone of shape $shape and inks $ink, $size wide',
+              halftone,
+              {
+                'halftoneShape': shape.toDouble(),
+                'halftoneInk': ink.toDouble(),
+                'halftoneSize': size,
+                'halftoneAngle': 20.0 * shape - 77,
+                'dotColor': 4280303808.0, // 0xFF2040C0
+                'groundColor': 4293970080.0, // 0xFFF0C8A0
+              },
+              0,
+            ),
         (
           'clouds stretched, turned, moved and coming round',
           clouds,
@@ -139,6 +157,7 @@ void main() {
           {...lanes, 'effectOpacity': share},
           points: {
             if (kind == cells) 'cellOffset': CanvasPoint(x: 33.5, y: 70),
+            if (kind == halftone) 'halftoneOffset': CanvasPoint(x: 9.2, y: 8),
             if (kind == clouds) ...{
               'turbulenceOffset': CanvasPoint(x: 20, y: 90),
               'subOffset': CanvasPoint(x: 7, y: -3),
@@ -187,7 +206,8 @@ void main() {
         }
         expect(
           changed,
-          greaterThan(side * side * 6 ~/ 10),
+          // Of a screen in its own colours the dots are as they were.
+          greaterThan(side * side * (lanes['halftoneInk'] == 1 ? 3 : 6) ~/ 10),
           reason: '⛔premise: another colour over what is there',
         );
       }

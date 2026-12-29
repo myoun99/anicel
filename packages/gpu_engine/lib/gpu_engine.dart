@@ -3659,6 +3659,14 @@ enum GpuColourLaw {
   /// Cells over a pixel by where it lies (`cells.wgsl`): 11 words, then
   /// thirteen of a lattice.
   cells,
+
+  /// Lines of one colour over a pixel by where it lies, round a middle or
+  /// along one way (`streaks.wgsl`): 19 words, then thirteen of a lattice.
+  streaks,
+
+  /// A halftone of a pixel (`screened.wgsl`): 6 words, then the 257 heights
+  /// its dots stand over and thirteen of each of three lattices.
+  screened,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before

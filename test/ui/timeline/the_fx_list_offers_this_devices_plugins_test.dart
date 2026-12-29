@@ -358,8 +358,10 @@ void main() {
           'add-effect-circle',
           'add-effect-ellipse',
           'add-effect-fill',
+          'add-effect-focusLines',
           'add-effect-gradientRamp',
           'add-effect-grid',
+          'add-effect-speedLines',
         ],
         'fx-category-keying': [
           'add-effect-linearColorKey',
@@ -387,6 +389,7 @@ void main() {
           'add-effect-emboss',
           'add-effect-findEdges',
           'add-effect-glow',
+          'add-effect-halftone',
           'add-effect-mosaic',
           'add-effect-motionTile',
           'add-effect-posterize',

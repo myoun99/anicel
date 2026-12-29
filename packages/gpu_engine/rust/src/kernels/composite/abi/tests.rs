@@ -383,6 +383,9 @@ const STIRRED: u32 = 32;
 const DEPTH: u32 = 33;
 const COVERED: u32 = 34;
 const WARPED: u32 = 35;
+const CELLS: u32 = 36;
+const STREAKS: u32 = 37;
+const SCREENED: u32 = 38;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -754,7 +757,10 @@ fn what_a_chain_s_call_refuses_says_why() {
             (DEPTH, &[70, 0, 1, 0], "a depth of 4 words"),
             (COVERED, &[65536], "a covering of 1 words"),
             (WARPED, &[0; 74], "a warp of 74 words"),
-            (WARPED + 1, &[0; 4], "no colour law 36"),
+            (CELLS, &[0; 24], "a wall of cells of 24 words"),
+            (STREAKS, &[0; 31], "speed lines of 31 words"),
+            (SCREENED, &[0; 302], "a halftone of 302 words"),
+            (SCREENED + 1, &[0; 4], "no colour law 39"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

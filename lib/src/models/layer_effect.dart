@@ -2814,7 +2814,7 @@ enum EffectKind {
       EffectParameterSpec.point(id: 'cellOffset', label: 'Offset'),
       ..._evolutionSpecs,
       _patternOpacitySpec,
-      _greyBlendSpec,
+      _overBlendSpec,
     ],
     spreadsPixels: false,
     runsOnSourcePixels: false,
@@ -3047,6 +3047,63 @@ enum EffectKind {
     category: EffectCategory.generate,
   ),
 
+  /// Focus lines, 集中線: lines of one colour round Center, each from near an
+  /// ellipse of the paper outward (`SpeedLines.round`). As it is added it
+  /// lies on the picture and round it.
+  ///
+  /// 🗣️the-fx-system-grows-with-its-users-Q4 (유저 2026-12-29): 「추천대로하고
+  /// 점차 늘림」 — cells, speed lines and halftone first. After Effects has
+  /// none; two effects and not one of two words because Clip Studio has two
+  /// tools, 集中線 and 流線, each with values of its own.
+  focusLines(
+    'focusLines',
+    label: 'Focus Lines',
+    parameters: [
+      EffectParameterSpec.point(id: 'linesCenter', label: 'Center'),
+      EffectParameterSpec(
+        id: 'linesWidth',
+        label: 'Width',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 1000,
+      ),
+      EffectParameterSpec(
+        id: 'linesHeight',
+        label: 'Height',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 1000,
+      ),
+      EffectParameterSpec(
+        id: 'linesCount',
+        label: 'Count',
+        defaultValue: 160,
+        minimum: 4,
+        maximum: 5000,
+      ),
+      _lineThicknessSpec,
+      _lineRandomnessSpec,
+      EffectParameterSpec(
+        id: 'lineTaper',
+        label: 'Taper',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 700,
+      ),
+      ..._evolutionSpecs,
+      ..._lineInkSpecs,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
   /// AE's Gradient Ramp: whatever is drawn, in a colour that goes from the
   /// one at Start of Ramp to the one at End of Ramp — straight along the way
   /// between them or all round the first — and as much of the picture's own
@@ -3162,6 +3219,61 @@ enum EffectKind {
       _patternColorSpec,
       _patternOpacitySpec,
       _patternBlendSpec,
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
+  /// Speed lines, 流線: lines of one colour along one way, each pointed at
+  /// both ends (`SpeedLines.along`), laid as [focusLines] are. Offset is where
+  /// they are laid from: carried on, the lines go by.
+  speedLines(
+    'speedLines',
+    label: 'Speed Lines',
+    parameters: [
+      EffectParameterSpec(
+        id: 'linesAngle',
+        label: 'Angle',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'linesLength',
+        label: 'Length',
+        defaultValue: 800,
+        minimum: 1,
+        maximum: 30000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'linesSpacing',
+        label: 'Spacing',
+        defaultValue: 24,
+        minimum: 1,
+        maximum: 5000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      _lineThicknessSpec,
+      _lineRandomnessSpec,
+      EffectParameterSpec(
+        id: 'lineTaper',
+        label: 'Taper',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.point(id: 'linesOffset', label: 'Offset'),
+      ..._evolutionSpecs,
+      ..._lineInkSpecs,
     ],
     spreadsPixels: false,
     runsOnSourcePixels: false,
@@ -4168,7 +4280,7 @@ enum EffectKind {
       ),
       ..._evolutionSpecs,
       _patternOpacitySpec,
-      _greyBlendSpec,
+      _overBlendSpec,
     ],
     spreadsPixels: false,
     runsOnSourcePixels: false,
@@ -4628,6 +4740,81 @@ enum EffectKind {
       ),
     ],
     spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// Halftone: the picture as a screen of dots, larger where it is dark
+  /// (`Halftone`) — in one colour, a screentone, in its own colours, or as a
+  /// press lays cyan, magenta and yellow over one another. What is clear stays
+  /// so.
+  ///
+  /// 🗣️the-fx-system-grows-with-its-users-Q4 (유저 2026-12-29): 「추천대로하고
+  /// 점차 늘림」. After Effects has none but a plugin's.
+  halftone(
+    'halftone',
+    label: 'Halftone',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'halftoneShape',
+        label: 'Shape',
+        choices: [
+          EffectChoice(id: 'dots', label: 'Dots'),
+          EffectChoice(id: 'diamonds', label: 'Diamonds'),
+          EffectChoice(id: 'lines', label: 'Lines'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'halftoneSize',
+        label: 'Size',
+        defaultValue: 12,
+        minimum: 2,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'halftoneAngle',
+        label: 'Angle',
+        defaultValue: 45,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.point(id: 'halftoneOffset', label: 'Offset'),
+      EffectParameterSpec.choice(
+        id: 'halftoneInk',
+        label: 'Ink',
+        choices: [
+          EffectChoice(id: 'oneColor', label: 'One Color'),
+          EffectChoice(id: 'pictureColors', label: 'Picture Colors'),
+          EffectChoice(id: 'cyanMagentaYellow', label: 'CMY'),
+        ],
+      ),
+      EffectParameterSpec.color(
+        id: 'dotColor',
+        label: 'Color',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec.color(
+        id: 'groundColor',
+        label: 'Background Color',
+        defaultValue: 0xFFFFFFFF,
+      ),
+      EffectParameterSpec(
+        id: 'groundOpacity',
+        label: 'Background Opacity',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
     runsOnSourcePixels: false,
     drawsItsOwnPicture: false,
     isBasic: false,
@@ -5681,13 +5868,14 @@ enum EffectKind {
     colorBalance || colorBalanceHls || invert || gradientRamp => true,
     beam || ellipse || solidComposite || selectiveColor => true,
     cellPattern || checkerboard || grid || circle || fourColorGradient => true,
+    focusLines || speedLines => true,
     posterize || shiftChannels || threshold || unmult || vignette => true,
     displacementMap || gradientWipe || setMatte || texturize => true,
     blackAndWhite || photoFilter || vibrance || roughenEdges => true,
     blur || directionalBlur || radialBlur || fastBoxBlur => true,
     channelBlur || compoundBlur || unsharpMask => true,
     cameraLensBlur || sharpen || colorEmboss || emboss || findEdges => true,
-    minimax || mosaic || motionTile => true,
+    minimax || mosaic || motionTile || halftone => true,
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
     spherize || transform || turbulentDisplace || twirl || waveWarp => true,
@@ -5718,13 +5906,14 @@ enum EffectKind {
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     beam || ellipse || solidComposite || selectiveColor => false,
     cellPattern || checkerboard || grid || circle || fourColorGradient => false,
+    focusLines || speedLines => false,
     posterize || shiftChannels || threshold || vignette => false,
     displacementMap || gradientWipe || setMatte || texturize => false,
     blackAndWhite || photoFilter || vibrance || roughenEdges => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
     channelBlur || compoundBlur || unsharpMask => false,
     sharpen || colorEmboss || emboss || findEdges => false,
-    minimax || mosaic || motionTile => false,
+    minimax || mosaic || motionTile || halftone => false,
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
     spherize || transform || turbulentDisplace || twirl || waveWarp => false,
@@ -6107,15 +6296,44 @@ const _patternBlendSpec = EffectParameterSpec.choice(
   choices: effectOperations,
 );
 
-/// The same of what is made of greys, which as it is added lies on the
-/// picture (`GreyTone`), and what becomes of those past black and white.
-const _greyBlendSpec = EffectParameterSpec.choice(
+/// The same of what as it is added lies on the picture: greys (`GreyTone`),
+/// and lines.
+const _overBlendSpec = EffectParameterSpec.choice(
   id: 'patternBlend',
   label: 'Blending Mode',
   choices: effectOperations,
   defaultValue: 1,
 );
 
+/// What a line is as wide as, of the place it has, how much of it is left to
+/// chance, and what lines are drawn in ([EffectKind.focusLines]).
+const _lineThicknessSpec = EffectParameterSpec(
+  id: 'lineThickness',
+  label: 'Thickness',
+  defaultValue: 40,
+  minimum: 0,
+  maximum: 100,
+);
+
+const _lineRandomnessSpec = EffectParameterSpec(
+  id: 'lineRandomness',
+  label: 'Randomness',
+  defaultValue: 70,
+  minimum: 0,
+  maximum: 100,
+);
+
+const _lineInkSpecs = [
+  EffectParameterSpec.color(
+    id: 'patternColor',
+    label: 'Color',
+    defaultValue: 0xFF000000,
+  ),
+  _patternOpacitySpec,
+  _overBlendSpec,
+];
+
+/// What becomes of greys past black and white.
 const _greyOverflows = [
   EffectChoice(id: 'clip', label: 'Clip'),
   EffectChoice(id: 'softClamp', label: 'Soft Clamp'),

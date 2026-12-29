@@ -2990,6 +2990,8 @@ void main() {
       EffectKind.fourColorGradient,
       EffectKind.fractalNoise,
       EffectKind.cellPattern,
+      EffectKind.focusLines,
+      EffectKind.speedLines,
     ];
 
     test('of no opacity over the picture is no paint, and by itself leaves '

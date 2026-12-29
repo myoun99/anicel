@@ -7,15 +7,15 @@
 /// - [CellKind.bubbles] how near the point is, squared: a dome about each;
 /// - [CellKind.crystals] the same by the farther of its two sides, unsquared
 ///   — a pyramid about each, whose cells have straight sides;
-/// - [CellKind.plates] a grey the point's cell has of its own, to its border;
+/// - [CellKind.plates] a grey the point's cell has of its own, to its border:
+///   a pixel that borders go through shows as much of each as lies past it;
 /// - [CellKind.pillow] how much farther the next one is, F2 − F1;
 /// - [CellKind.tubular] how near the border is — half of what the squares of
 ///   the two are apart, over what the points are —, a tube a quarter of a
 ///   cell to either side, as wide all along.
 ///
-/// In time each point goes from one place to the next, eased from it to that
-/// as Perlin's noise is, four of them a turn ([GradientNoise]): a cell each at
-/// a time of its own, for all at rest at once would show.
+/// In time each point goes on, its cell in a time of its own
+/// ([wanderedNumbers]).
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `cells.wgsl`: the engine
 /// runs it over a picture and this over the eyedropper's one pixel, from the
@@ -29,6 +29,7 @@ import 'drawn_numbers.dart';
 import 'gradient_noise.dart';
 import 'grey_tone.dart';
 import 'plane_map.dart';
+import 'wandered_numbers.dart';
 import 'whole_root.dart';
 
 /// What the cells show.
@@ -142,7 +143,7 @@ final class CellNoise {
       CellKind.bubbles => _whole - math.min(near.far >> 10, _whole),
       CellKind.crystals =>
         _whole - math.min(nearestRootOf(near.far), _part) * 8,
-      CellKind.plates => _plateOf(near, next),
+      CellKind.plates => _plateOf(place, near),
       CellKind.pillow =>
         math.min(nearestRootOf(next.far) - nearestRootOf(near.far), _part) * 8,
       CellKind.tubular => switch (_nearestBorder(place, near)) {
@@ -174,21 +175,10 @@ final class CellNoise {
   }
 
   /// Where the point of the cell [node] lies from its middle, 65536 to a
-  /// cell: in a time of that cell's own, by the plane's golden ratio (Roberts,
-  /// "The Unreasonable Effectiveness of Quasirandom Sequences", 2018).
+  /// cell.
   (int, int) _pointOf((int, int) node) {
-    final (x, y) = node;
-    final moment = _time.words.first + (x * 49471 + y * 37345 & 0xFFFF) & _word;
-    final now = _time.comeRound(moment >> 16);
-    final here = drawnNumbers(x, y, now);
-    final next = drawnNumbers(x, y, _time.comeRound(now + 1));
-    final way = GradientNoise.faded(moment & 0xFFFF);
-    int between(int here, int next) {
-      final (from, to) = ((here >> 16) - 32768, (next >> 16) - 32768);
-      return partOf(from + partOf(to - from, way), _spread);
-    }
-
-    return (between(here.$1, next.$1), between(here.$2, next.$2));
+    final ((x, y, _), _) = wanderedNumbers(_time, node.$1, node.$2);
+    return (partOf(x, _spread), partOf(y, _spread));
   }
 
   static int _squareOf((int, int) way) => way.$1 * way.$1 + way.$2 * way.$2;
@@ -210,30 +200,41 @@ final class CellNoise {
     return (far - near.far) ~/ math.max(2 * apart, 1);
   }
 
-  /// How far the nearest border lies, a tube's width at the most.
-  int _nearestBorder(_Place place, _Near near) {
+  /// How far each border of the nearest point's cell lies that may lie nearer
+  /// than a tube is wide, and whose it is.
+  Iterable<(int, (int, int))> _bordersOf(_Place place, _Near near) sync* {
     // None farther has its border so near: that lies as far as half of what
     // the one is farther, at the least.
     final past = nearestRootOf(near.far) + 2 * _tube + 1;
-    var least = _tube;
     for (final off in _cellsRound) {
       final way = _wayTo(place, off);
       final far = _squareOf(way);
       if (way != near.way && far < past * past) {
-        least = math.min(least, _borderOf(near, way, far));
+        yield (_borderOf(near, way, far), _nodeOf(place, off));
       }
     }
-    return least;
   }
 
-  /// The nearest one's grey, and where its border goes through the pixel as
-  /// much of the next one's as lies past it there.
-  int _plateOf(_Near near, _Near next) {
+  /// How far the nearest border lies, a tube's width at the most.
+  int _nearestBorder(_Place place, _Near near) => [
+    _tube,
+    for (final (border, _) in _bordersOf(place, near)) border,
+  ].reduce(math.min);
+
+  /// The nearest one's grey and, by how much of the pixel lies past each
+  /// border, those of the cells there — so that where three meet each has a
+  /// third of it.
+  int _plateOf(_Place place, _Near near) {
     int own((int, int) node) => drawnNumbers(node.$1, node.$2, _word).$3 >> 16;
-    final border = math.min(_borderOf(near, next.way, next.far), _part);
-    final share = math.min(32768 + (border * _pixels >> 1), _whole);
-    final beyond = own(next.node);
-    return beyond + partOf(own(near.node) - beyond, share);
+    var (greys, shares) = (own(near.node) << 10, 1024);
+    for (final (border, node) in _bordersOf(place, near)) {
+      final off = math.min(math.min(border, _part) * _pixels >> 1, 32768);
+      final part = 32768 - off;
+      final share = (part << 10) ~/ (_whole - part);
+      greys += own(node) * share;
+      shares += share;
+    }
+    return (greys + (shares >> 1)) ~/ shares;
   }
 }
 
