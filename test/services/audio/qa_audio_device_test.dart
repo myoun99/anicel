@@ -1062,6 +1062,14 @@ void main() {
         under: () async => device.captureStop(),
       );
       expect(none.microphone, TakeMicrophone.gone);
+
+      // One recorder's next take speaks for itself.
+      final recorder = AudioRecorder(device: device);
+      expect(recorder.start(sampleRate: 48000, useNullBackend: true), 48000);
+      device.captureStop();
+      expect(recorder.stop()!.microphone, TakeMicrophone.gone);
+      expect(recorder.start(sampleRate: 48000, useNullBackend: true), 48000);
+      expect(recorder.stop()!.microphone, TakeMicrophone.asChosen);
     });
 
     test('a vanished saved microphone falls back to the default', () {
