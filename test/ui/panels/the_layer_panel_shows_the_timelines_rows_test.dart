@@ -49,7 +49,7 @@ void main() {
   /// named 1, 2, 3 … as they come in.
   LayerId numbered(EditorSessionManager s, List<int> frames) {
     final row = drawingRow(s, frames);
-    for (final (index, shown) in celsShownIn(s.layerById(row)!).indexed) {
+    for (final (index, shown) in celsFirstShownIn(s.layerById(row)!).indexed) {
       s.activeCutControllers.timelineController.renameFrameForLayer(
         layerId: row,
         frameId: shown.cel,

@@ -1170,20 +1170,21 @@ bool laneIsWrittenHeld(Iterable<MapEntry<int, TimelineExposure>> entries) {
 /// sheets, the drawings in the order they first come in (a cut's cels are
 /// numbered so: 「A25end」) —, or null where it shows none. A block that
 /// shows a cel again, by hand or as a repeat, brings no new one.
-FrameId? lastCelShownFirstIn(Layer layer) => celsShownIn(layer).lastOrNull?.cel;
+FrameId? lastCelShownFirstIn(Layer layer) =>
+    celsFirstShownIn(layer).lastOrNull?.cel;
 
 /// A cel a lane shows, and the frame its lane first shows it at.
-typedef ShownCel = ({FrameId cel, int at});
+typedef CelFirstShown = ({FrameId cel, int at});
 
 /// The cels [layer]'s lane shows, in the order they first come in, each
 /// where it first does — a block that shows a cel again, by hand or as a
 /// repeat, brings no new one. The same list for the same layer.
-List<ShownCel> celsShownIn(Layer layer) =>
+List<CelFirstShown> celsFirstShownIn(Layer layer) =>
     _celsShown[layer] ??= _celsShownOf(layer);
 
-final Expando<List<ShownCel>> _celsShown = Expando('cels a lane shows');
+final Expando<List<CelFirstShown>> _celsShown = Expando('cels a lane shows');
 
-List<ShownCel> _celsShownOf(Layer layer) {
+List<CelFirstShown> _celsShownOf(Layer layer) {
   final shown = <FrameId>{};
   return List.unmodifiable([
     for (final MapEntry(key: at, value: exposure) in layer.timeline.entries)

@@ -48,7 +48,7 @@ class LayerCelRow extends StatelessWidget {
   });
 
   final Layer layer;
-  final ShownCel cel;
+  final CelFirstShown cel;
 
   /// The cel's own name, as its block writes it.
   final String Function() wordOf;

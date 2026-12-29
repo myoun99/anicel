@@ -82,7 +82,7 @@ class LayersPanel extends StatefulWidget {
 
 /// One line of the panel: the [row]th of the timeline's rows, or, under it,
 /// a cel of it.
-typedef _Line = ({int row, ShownCel? cel});
+typedef _Line = ({int row, CelFirstShown? cel});
 
 /// What one build lays, read by what turns a pointer into a row between
 /// builds and by the window.
@@ -176,11 +176,11 @@ class _LayersPanelState extends State<LayersPanel> {
 
   /// The cels listed under [layer]'s row: a drawing row's, but an image
   /// row's single one, which its own row is.
-  List<ShownCel> _celsOf(Layer layer) =>
+  List<CelFirstShown> _celsOf(Layer layer) =>
       widget.view.allCels &&
           layer.kind.isDrawingCel &&
           !layer.kind.holdsSingleCel
-      ? celsShownIn(layer)
+      ? celsFirstShownIn(layer)
       : const [];
 
   bool _isShut(LayerId layer) =>
@@ -208,7 +208,7 @@ class _LayersPanelState extends State<LayersPanel> {
         : _wordAt(layer, _frame);
   }
 
-  bool _standsOn(LayerId layer, ShownCel cel) {
+  bool _standsOn(LayerId layer, CelFirstShown cel) {
     final cut = _session.activeCutOrNull;
     return cut != null &&
         exposedCelIdAt(cut: cut, layerId: layer, frameIndex: _frame) == cel.cel;
@@ -216,7 +216,7 @@ class _LayersPanelState extends State<LayersPanel> {
 
   /// Stands on [cel] of [layer]: the playhead goes to where it first shows,
   /// and stays where it is if it already shows it.
-  void _goTo(LayerId layer, ShownCel cel) => _session.standOnRow(
+  void _goTo(LayerId layer, CelFirstShown cel) => _session.standOnRow(
     LayerRowAddress(layer),
     frameIndex: _standsOn(layer, cel) ? null : cel.at,
   );
@@ -228,7 +228,9 @@ class _LayersPanelState extends State<LayersPanel> {
     final slots = <TimelineRowSlot>[];
     for (var index = 0; index < rows.length; index += 1) {
       final layer = rows[index].layer;
-      final cels = _isShut(layer.id) ? const <ShownCel>[] : _celsOf(layer);
+      final cels = _isShut(layer.id)
+          ? const <CelFirstShown>[]
+          : _celsOf(layer);
       lines
         ..add((row: index, cel: null))
         ..addAll([
@@ -380,7 +382,7 @@ class _LayersPanelState extends State<LayersPanel> {
         child: child,
       );
 
-  Widget _celRow(LayerControlsRowGrid grid, Layer layer, ShownCel cel) =>
+  Widget _celRow(LayerControlsRowGrid grid, Layer layer, CelFirstShown cel) =>
       LayerCelRow(
         layer: layer,
         cel: cel,
