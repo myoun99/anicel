@@ -7,6 +7,12 @@ name: Apple engine tests
 # comes before the build rather than inside it). The step itself is
 # ./.github/actions/engine-tests, the one all three run.
 #
+# WHAT IS ASKED is tool/apple_tests.sh, a step of it a step here: the user's
+# Mac asks the same (2026-12-29, card the-rounds-apple-tests-run-on-the-users-
+# mac). A round goes there first and comes here where that Mac does not answer
+# — and a round for the stores' public comes here as well, for it is this
+# Xcode their apps are built with.
+#
 # ⛔DISPATCH ONLY: no schedule, no push, no pull_request. A check this put
 # on a PR would stand in merge_check's way, and nightly macOS runners were
 # the likeliest trigger of the 2026-09-01 suspension (testflight.yml).
@@ -44,96 +50,24 @@ jobs:
       - uses: ./.github/actions/rust-engine
 
       # Before the tests: a Swift error is red in minutes, not after them.
-      # DEBUG, because what is asked is whether the Swift compiles, and a
-      # release build goes through tool/release_build.sh alone
-      # (every_release_build_is_stamped_one_way_test). Nothing in
-      # macos/Runner reads the configuration (#if DEBUG); a debug build
-      # compiles for the runner's own CPU only, where the release is
-      # universal. Signed "-" (the project's own ad-hoc identity), with no
-      # certificate.
+      # What each step is, and why, stands by its name in the script.
       - name: The Mac app compiles
-        run: flutter build macos --debug
-
-      # The other app's, asked the same way (관제 2026-12-27): with apple.yml
-      # turned off, its Swift was first compiled by TestFlight's build — the
-      # round's last, with everything else cut. The pencil's own reports and
-      # its frames (ios/Runner/AppDelegate.swift) had been read by no
-      # compiler. For a device, as that build is.
+        run: /bin/bash tool/apple_tests.sh mac
       - name: The iPad app compiles
-        run: flutter build ios --debug --no-codesign
-
-      # The two apps just built are the ones a cable puts beside the user's
-      # own, and are named so; and what a Mac's session runs first goes on
-      # the Mac's own bash, 3.2 (관제 2026-12-28, card a-mac-comes-home-and-
-      # the-ipad-is-wired-to-it). Each answer is a line of the run's
-      # summary, which says which one it was.
+        run: /bin/bash tool/apple_tests.sh ipad
       # ↩️It stopped nothing till a Mac had shown it green (run
-      # 52247550212, 2026-12-28), as the pen's did.
+      # 52247550212, 2026-12-28), as the pen's did (run 51997970941,
+      # 2026-12-27).
       - name: A cable's build has a name of its own
         timeout-minutes: 5
-        run: |
-          failed=0
-          says() {
-            echo "$1 $2"
-            echo "- $1 $2" >> "$GITHUB_STEP_SUMMARY"
-            [ "$1" = ✅ ] || failed=1
-          }
-          named() {
-            local got
-            got="$(plutil -extract "$2" raw "$1")" || got=
-            if [ "$got" = "$3" ]; then says ✅ "$2: $got ($1)"
-            else says ❌ "$2: [$got], not [$3] ($1)"; fi
-          }
-          runs() {
-            if /bin/bash "$1"; then says ✅ "$1"; else says ❌ "$1"; fi
-          }
-          echo "### A cable's build, and bash $(/bin/bash -c 'echo $BASH_VERSION')" >> "$GITHUB_STEP_SUMMARY"
-          ipad=build/ios/iphoneos/Runner.app/Info.plist
-          mac=build/macos/Build/Products/Debug/Anicel.app/Contents/Info.plist
-          named "$ipad" CFBundleIdentifier com.myoun.anicel.qa
-          named "$ipad" CFBundleDisplayName 'Anicel QA'
-          named "$mac" CFBundleIdentifier com.myoun.anicel.qa
-          named "$mac" CFBundleName 'Anicel QA'
-          runs tool/mac_ready_test.sh
-          runs tool/to_device_test.sh
-          # A runner lacks much of what it asks for (1): what is judged is
-          # that it asked to the end.
-          said="$(/bin/bash tool/mac_ready.sh 2>&1)" && code=0 || code=$?
-          echo "$said"
-          last="$(printf '%s\n' "$said" | tail -1)"
-          case "$code $last" in
-          "0 다 갖췄다." | "1 남은 것 "*) says ✅ "tool/mac_ready.sh: $last" ;;
-          *) says ❌ "tool/mac_ready.sh: exit $code — $last" ;;
-          esac
-          exit "$failed"
-
-      # The same two apps, asked whether they open on the oldest macOS and iOS
-      # they say they run on (관제 2026-12-29, card the-mac-app-says-macos-12-
-      # and-three-of-its-libraries-say-13): no runner is old enough to try it.
-      # What each binds is the crates' and the Swift's, the same in a debug
-      # build as in the one that goes out.
+        run: /bin/bash tool/apple_tests.sh names
       - name: The apps open on the oldest systems they name
         timeout-minutes: 10
-        run: |
-          /bin/bash tool/apple_opens_on_its_oldest_test.sh
-          /bin/bash tool/apple_opens_on_its_oldest.sh \
-            build/macos/Build/Products/Debug/Anicel.app \
-            build/ios/iphoneos/Runner.app
-
-      # The pen's own tests, which ask AppKit what a Mac pen's lines rest on
-      # (native/pen/src/tests/appkit.rs). gpu-engine.yml's Mac job has them
-      # too, and was last dispatched five days before they were written, so
-      # no Mac had run them (관제 2026-12-25, card
-      # a-mac-pens-lines-come-out-jagged). Here they take a Mac that runs
-      # for every round anyway.
-      # ↩️They stopped nothing till a Mac had shown them green (run
-      # 51997970941, 2026-12-27). ⛔Not a part of
-      # ./.github/actions/engine-tests: the three Apple builds take this
-      # run's green for that step's answer, and this is none of it.
+        run: /bin/bash tool/apple_tests.sh oldest
+      # ⛔Not a part of ./.github/actions/engine-tests: the three Apple builds
+      # take this run's green for that step's answer, and this is none of it.
       - name: The pen's tests on AppKit
         timeout-minutes: 15
-        working-directory: packages/gpu_engine/rust
-        run: cargo test --locked --no-fail-fast -p pen
-
+        run: /bin/bash tool/apple_tests.sh pen
       - name: Tests on the Apple-built engine
         uses: ./.github/actions/engine-tests

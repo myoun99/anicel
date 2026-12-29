@@ -285,10 +285,11 @@ void main() {
       places.sort();
       // ↩️TestFlight, the Mac build and Linux's engine job each ran it as a
       // step of their own till the Apple engine tests came as the fourth
-      // (2026-11-30): one action now, which all of them use.
+      // (2026-11-30): one action now, which all of them use — and one
+      // script since the user's Mac asks it too (2026-12-29).
       expect(places, [
-        '.github/actions/engine-tests/action.yml',
         '.github/workflows/windows-arm64-release.yml',
+        'tool/engine_tests.sh',
       ]);
     });
 

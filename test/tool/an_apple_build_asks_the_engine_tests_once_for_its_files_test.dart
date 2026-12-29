@@ -27,7 +27,8 @@ void main() {
         contains(
           'uses: ./.github/actions/engine-tests\n'
           '        with:\n'
-          '          answered-by: apple-engine-tests.yml\n',
+          '          answered-by: apple-engine-tests.yml\n'
+          '          answered-at: refs/apple-tests\n',
         ),
         reason: path,
       );
@@ -41,7 +42,7 @@ void main() {
     }
     expect(
       read('.github/workflows/apple-engine-tests.yml'),
-      isNot(contains('answered-by:')),
+      allOf(isNot(contains('answered-by:')), isNot(contains('answered-at:'))),
     );
   });
 
@@ -52,12 +53,18 @@ void main() {
     final run = read('.github/workflows/apple-engine-tests.yml');
     final engine = run.indexOf('uses: ./.github/actions/engine-tests\n');
     for (final build in [
-      '        run: flutter build macos --debug\n',
-      '        run: flutter build ios --debug --no-codesign\n',
+      '        run: /bin/bash tool/apple_tests.sh mac\n',
+      '        run: /bin/bash tool/apple_tests.sh ipad\n',
     ]) {
       expect(run.indexOf(build), isNonNegative, reason: build);
       expect(engine, greaterThan(run.indexOf(build)), reason: build);
     }
+    final steps = read('tool/apple_tests.sh');
+    expect(steps, contains('step_mac() { flutter build macos --debug; }\n'));
+    expect(
+      steps,
+      contains('step_ipad() { flutter build ios --debug --no-codesign; }\n'),
+    );
   });
 
   // 관제 12-25 (card a-mac-pens-lines-come-out-jagged): the user asked
@@ -75,7 +82,19 @@ void main() {
     expect(pen, contains('        timeout-minutes: '), reason: 'nor hangs it');
     expect(
       pen,
-      contains('        run: cargo test --locked --no-fail-fast -p pen\n'),
+      contains('        run: /bin/bash tool/apple_tests.sh pen\n'),
+    );
+    // Whole on GitHub's: what presses the machine's mouse is left out on a
+    // person's own.
+    expect(
+      read('tool/apple_tests.sh'),
+      contains(
+        '  local only=\n'
+        r'  [ -n "$GITHUB_ACTIONS" ] || only=--lib' '\n'
+        '  (cd packages/gpu_engine/rust \\\n'
+        r'    && bash "$ROOT/tool/cargo_turn.sh" '
+        r'test --locked --no-fail-fast -p pen $only)' '\n',
+      ),
     );
     expect(
       File('packages/gpu_engine/rust/native/pen/Cargo.toml').readAsStringSync(),
@@ -145,5 +164,7 @@ void main() {
     // green runs answer (tool/engine_tests_answer_test.sh drives it).
     expect(action, contains(r'--workflow "$ANSWERED_BY" --status success'));
     expect(action, contains('ANSWERED_BY: \${{ inputs.answered-by }}'));
+    expect(action, contains('ANSWERED_AT: \${{ inputs.answered-at }}'));
+    expect(action, contains(r'if [ -n "$at" ] && has_these_files "$at"; then'));
   });
 }

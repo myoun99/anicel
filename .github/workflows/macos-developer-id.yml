@@ -102,6 +102,7 @@ jobs:
         uses: ./.github/actions/engine-tests
         with:
           answered-by: apple-engine-tests.yml
+          answered-at: refs/apple-tests
 
       # Flutter's build first, as on iOS: it writes the configuration the
       # archive reads. Its own signature — "sign to run locally" — is
