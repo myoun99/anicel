@@ -2451,6 +2451,33 @@ pub unsafe extern "C" fn gpu_engine_composite_run_chains(
     });
 }
 
+/// Runs the first chain of `plan` its hold keeps nothing of yet, and no
+/// other ([`Composite::run_a_chain`]) — nothing where none is left. Submits
+/// the work as [`gpu_engine_composite_run_chains`] does.
+///
+/// # Safety
+/// As [`gpu_engine_composite_run_chains`]'s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_composite_run_a_chain(
+    composite: *const Composite,
+    engine: *const Engine,
+    pool: *const Pool,
+    plan: *const Planned,
+    extent: *const i32,
+) {
+    // SAFETY: see the function's contract.
+    let (extent, pool) = unsafe { (*extent.cast::<[i32; 4]>(), (*pool).taken()) };
+    let handed = Sent((composite, engine, plan));
+    // SAFETY: see the function's contract.
+    unsafe { &*engine }.posted(move || {
+        let (composite, engine, plan) = handed.taken();
+        // SAFETY: live till let go of, behind this (the function's
+        // contract).
+        let (composite, engine, plan) = unsafe { (&*composite, &*engine, &*plan) };
+        plan.laid_as_taken(&pool, |plan| composite.run_a_chain(engine, plan, extent, composite.widest()))
+    });
+}
+
 /// Composites `plan` onto `screen`'s canvas, nothing composed on it yet,
 /// over its tiles that meet the pixels `fresh` — [left, top, right,
 /// bottom) — and copies every other tile `film`'s canvas keeps from it as

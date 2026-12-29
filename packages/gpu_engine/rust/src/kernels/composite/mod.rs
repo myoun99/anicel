@@ -1914,6 +1914,47 @@ impl Composite {
         })
     }
 
+    /// The first chain of `plan` its hold keeps nothing of yet, run as
+    /// [`Composite::run_chains`] runs them all — and no other: with it what it
+    /// is drawn on, and nothing before that. What it puts is the hold's from
+    /// here on, so a compose of `plan` lays it and the next of these runs the
+    /// one after it. Nothing, where none is left: one held by none is the
+    /// compose's own.
+    ///
+    /// 🚨A PICTURE MADE AHEAD GOES A CHAIN AT A TIME (card on-the-tablet-a-
+    /// stroke-soon-after-another-waits-behind-a-blurred-cuts-frames,
+    /// 2026-12-29): what the GPU was handed it runs to its end, whoever comes
+    /// — and a frame with two blurred rows is 143–243 ms of the Galaxy Tab's.
+    /// Handed whole, a pen that came down waited for what was left of it.
+    /// Between two of these the app asks whether a hand came
+    /// (`EngineStackScreen.composeByParts`).
+    pub(crate) fn run_a_chain(
+        &self,
+        engine: &Engine,
+        plan: &Plan,
+        extent: [i32; 4],
+        budget: Budget,
+    ) -> Option<()> {
+        let tiles = kept::laid_on(plan, extent)?;
+        engine.on_thread(|| {
+            let _composing = engine.spares.composing();
+            self.checked(plan, budget)?;
+            if !plan.runs_any_first() {
+                return Some(());
+            }
+            let closes = closes_of(plan.steps);
+            for run in runs_of(engine, plan, &tiles, budget)? {
+                let Some(at) = first_left(plan, &run.parts, &closes) else { continue };
+                // A row alone, a buffer from where it was opened.
+                let from = closes.iter().position(|&close| close == Some(at)).unwrap_or(at);
+                let alone = Plan { steps: &plan.steps[from..=at], ..*plan };
+                drop(self.chained(engine, &alone, &run.parts[from..=at], budget)?);
+                break;
+            }
+            Some(())
+        })
+    }
+
     /// `tiles` of `set` — its tiles on `pages` — as a row copied whole over
     /// nothing lays them: their stored bytes, tile after tile in `tiles`'
     /// order, nothing for a tile the set has none of, and no edge — a
@@ -3336,6 +3377,24 @@ fn closes_of(steps: &[Step]) -> Vec<Option<usize>> {
         }
     }
     closes
+}
+
+/// The first step of `plan` whose chain a hold is named for and keeps
+/// nothing of yet ([`Composite::run_a_chain`]), of those `parts` ask — none
+/// in a buffer whose own hold keeps what it put: nothing walks that one's
+/// steps ([`Composite::chained`]).
+fn first_left(plan: &Plan, parts: &[Option<Asked>], closes: &[Option<usize>]) -> Option<usize> {
+    let mut at = 0;
+    while let Some(step) = plan.steps.get(at) {
+        let is_held = |at: usize| held_over(plan, &plan.steps[at]).is_some();
+        if let Some(close) = closes[at].filter(|&close| parts[close].is_some() && is_held(close)) {
+            at = close;
+        } else if parts[at].is_some() && named_hold(plan, step).is_some() && !is_held(at) {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
 }
 
 /// Whether `steps` name a chain whose lens blur reads a map drawn from

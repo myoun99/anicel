@@ -5151,9 +5151,33 @@ class GpuComposite implements _OfAnEngine {
     GpuPool pool,
     GpuPlan plan,
     (int, int, int, int) extent,
+  ) => _runsChains(rust.compositeRunChains, pool, plan, extent);
+
+  /// Runs the first of [plan]'s chains its hold keeps nothing of yet
+  /// ([GpuPlan.chainHeld]), as [runChains] runs them all, and no other —
+  /// nothing, where none is left: what it puts is the hold's from here on,
+  /// and a compose of [plan] lays it.
+  Future<void> runAChain(
+    GpuPool pool,
+    GpuPlan plan,
+    (int, int, int, int) extent,
+  ) => _runsChains(rust.compositeRunAChain, pool, plan, extent);
+
+  Future<void> _runsChains(
+    void Function(
+      Pointer<rust.Composite> composite,
+      Pointer<rust.Engine> engine,
+      Pointer<rust.Pool> pool,
+      Pointer<rust.Planned> plan,
+      Pointer<Int32> extent,
+    )
+    run,
+    GpuPool pool,
+    GpuPlan plan,
+    (int, int, int, int) extent,
   ) {
     using(
-      (arena) => rust.compositeRunChains(
+      (arena) => run(
         _composite,
         _engine._engine,
         _engine._its(pool)._pool,

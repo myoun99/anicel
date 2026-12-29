@@ -117,6 +117,10 @@ final class _FramePlan {
   /// The world the frame holds — its page and every row's content.
   final Rect world;
 
+  /// How many of its chains a run of it alone runs and its hold keeps
+  /// ([GpuComposite.runAChain]).
+  int get chainsToRun => _holds.chainsToRun;
+
   final _PlannedOn _on;
 
   /// The rows drawn live, each place one is told in.
@@ -257,6 +261,12 @@ final class _HoldsAsked {
       },
     );
   }
+
+  /// How many of the chains named here the hold they are under keeps
+  /// nothing of: those under one it keeps are asked of no hold
+  /// ([ChainHolding.keeps]), and run by none.
+  int get chainsToRun =>
+      _under.keys.where((shown) => _kept[shown] == false).length;
 
   /// Whether each ask is answered on [on] as it was — each hold asked for
   /// again, as the plan that names it asks ([EngineChainHolds.under]).

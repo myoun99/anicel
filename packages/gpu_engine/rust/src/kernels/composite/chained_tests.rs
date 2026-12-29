@@ -12,7 +12,7 @@ use super::tests::{
 use super::held::HeldChains;
 use super::parts::parts_of;
 use super::spares::Lent;
-use super::{Budget, NO_EDGE, Over, Plan, Step, TILE_BYTES, TileSet, WHOLE, check_depth};
+use super::{Budget, NO_EDGE, Over, Plan, Step, TILE, TILE_BYTES, TileSet, WHOLE, check_depth};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::tests::lens;
 use crate::kernels::chain::{Against, Chain, ChainRead, Chained, MapTiles, Op, Put, Stored, laid_as, tiles_of};
@@ -990,6 +990,57 @@ fn a_held_buffer_at_a_mix_lays_what_its_hold_keeps() {
     assert!(first == laying.widest(&chains(None), &buffer(&rows), None), "a miss runs it");
     assert!(laying.widest(&chains(Some((&held, 5))), &buffer(&other), None) == first, "laid");
     assert!(laying.widest(&chains(None), &buffer(&other), None) != first);
+}
+
+// 🚨A picture made ahead goes a chain at a time (card on-the-tablet-a-stroke-
+// soon-after-another-waits-behind-a-blurred-cuts-frames): each run of the
+// next one runs the first its hold keeps nothing of, innermost first, and no
+// other — none that nothing asked for reaches, none that no hold keeps —,
+// till none is left. The compose then lays what they put, as it lays it
+// where it runs them all itself.
+#[test]
+fn chains_run_one_at_a_time_are_the_ones_a_compose_runs() {
+    let laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
+    let held = HeldChains::default();
+    let far = (100 * TILE as i32, 0);
+    let steps = [
+        row(0, (0, 0), WHOLE, NORMAL),
+        chained(row(2, (4, 1), 40000, NORMAL), 3),
+        chained(row(1, far, WHOLE, NORMAL), 4),
+        Step::Open,
+        chained(row(1, (2, 1), 50000, NORMAL), 0),
+        Step::Open,
+        row(2, (-3, 0), WHOLE, SCREEN),
+        chained(close(40000, MULTIPLY, None), 1),
+        chained(close(50000, NORMAL, Some(0)), 2),
+    ];
+    let chains = |held: Option<&HeldChains>| {
+        let chain = |ops, rect, id: Option<u32>| Chained { ops, rect, held: held.and_then(|held| Some((held, id?))) };
+        vec![
+            chain(blurred(), RECT, Some(1)),
+            chain(down(), TALL, Some(2)),
+            chain(across(), RECT, Some(3)),
+            chain(blurred(), RECT, None),
+            chain(blurred(), RECT, Some(4)),
+        ]
+    };
+    let (composite, engine) = (&rig().composite, rig().engine);
+    let holding = chains(Some(&held));
+    let plan = laying.plan(&holding, &steps, None);
+    let extent = [0, 0, 2 * TILE as i32, 2 * TILE as i32];
+    let kept = || [1, 2, 3, 4].map(|id| held.bytes_of(id) > 0);
+    let mut after = Vec::new();
+    for _ in 0..4 {
+        composite.run_a_chain(engine, &plan, extent, composite.widest()).expect("run");
+        after.push(kept());
+    }
+    let [row, inner, outer] = [[true, false, false, false], [true, true, false, false], [true, true, true, false]];
+    assert_eq!(after, [row, inner, outer, outer], "one each time, and none once none is left");
+    let laid = laying.widest(&holding, &steps, None);
+    assert!(laid == laying.widest(&chains(None), &steps, None), "the compose's own bytes");
+    [1, 2].map(|id| held.let_go(id));
+    composite.run_a_chain(engine, &plan, extent, composite.widest()).expect("run");
+    assert_eq!(kept(), [false, false, true, false], "what is in one kept is laid by none");
 }
 
 // A step run apart in a chain under a hold that keeps what the chain put
