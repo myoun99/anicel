@@ -170,6 +170,7 @@ import 'timeline/memo_token.dart' show ByList;
 import 'conte/conte_ink.dart';
 import 'conte/conte_picture_ink.dart';
 import 'conte/conte_tab_host.dart';
+import 'conte/conte_words_in.dart' show conteWordsIn;
 import 'envelope/cut_envelope_ink.dart';
 import 'envelope/cut_envelope_tab_host.dart';
 import 'sheet/paper_editing.dart';
@@ -186,6 +187,7 @@ import 'storyboard_panel.dart'
 import 'storyboard_playhead_mapping.dart';
 import '../models/storyboard_timeline_layout.dart' show movieEndFrames;
 import '../models/timeline_row_address.dart';
+import '../models/track_transitions.dart' show trackTransitionSpans;
 import '../models/working_panel.dart';
 import 'timeline/collapsed_row_overlay.dart';
 import 'timeline/frame_ruler_view.dart';

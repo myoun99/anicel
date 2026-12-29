@@ -3928,27 +3928,14 @@ class _StoryboardRailRows {
         () => [
           rows.piece(
             ('vStrip', track.id),
-            _StoryboardTrackRow(
-              trackId: track.id,
-              layoutEntries: entries,
-              onRowFramePress: _state.widget.onRowFramePress,
-              onDropMediaAsset: _state.widget.onDropMediaAsset,
-              acceptsMediaAsset: _state.widget.acceptsMediaAsset,
-              laneHeight: _in.trackLaneHeight,
-              stripEdges: _state.widget.stripEdges,
-              cutMove: _state.widget.cutMove,
-              cutSelect: _state.widget.cutSelect,
-              thumbnails: _state.widget.thumbnails,
-              frameGeometry: _state._windowedFrameGeometry,
-              windowIsStill: true,
-              windowBucket: _state._horizontalWindowBucket,
-              railSweepAt: _railSweepOn(track.id),
-              showSeconds: _state.widget.showSeconds,
-              projectFrameRate: _state.widget.projectFrameRate,
-              linkedCutIds: _state.widget.linkedCutIds,
-              syncedCutIds: _state.widget.syncedCutIds,
-              onOpenCutLinks: _state.widget.onOpenCutLinks,
-              onEditCutBlock: _state.widget.onEditCutBlock,
+            _cutStripRow(track, strip, strip.transitionRow),
+            // Its O.L as a drag in flight shows them, heard as the camera
+            // row hears them ([_cameraStripRow]).
+            inputs: ByIdentity(_state.widget.dragPreview ?? _noDragPreview),
+            wrap: (_) => _onTheTransitionRow(
+              track,
+              strip,
+              (transitionRow) => _cutStripRow(track, strip, transitionRow),
             ),
           ),
           if (track.lanesExpanded)
@@ -4010,6 +3997,40 @@ class _StoryboardRailRows {
       ]),
     ];
   }
+
+  /// The V row's strip: [track]'s cuts as this step lays them, each saying
+  /// how long [transitionRow] has it drawn (F-755).
+  KeptPiece _cutStripRow(
+    Track track,
+    _TrackStrip strip,
+    Layer transitionRow,
+  ) => _StoryboardTrackRow(
+    trackId: track.id,
+    layoutEntries: strip.entries,
+    onRowFramePress: _state.widget.onRowFramePress,
+    onDropMediaAsset: _state.widget.onDropMediaAsset,
+    acceptsMediaAsset: _state.widget.acceptsMediaAsset,
+    laneHeight: _in.trackLaneHeight,
+    stripEdges: _state.widget.stripEdges,
+    cutMove: _state.widget.cutMove,
+    cutSelect: _state.widget.cutSelect,
+    thumbnails: _state.widget.thumbnails,
+    frameGeometry: _state._windowedFrameGeometry,
+    windowIsStill: true,
+    windowBucket: _state._horizontalWindowBucket,
+    railSweepAt: _railSweepOn(track.id),
+    showSeconds: _state.widget.showSeconds,
+    projectFrameRate: _state.widget.projectFrameRate,
+    linkedCutIds: _state.widget.linkedCutIds,
+    syncedCutIds: _state.widget.syncedCutIds,
+    transitionSpans: transitionRowSpans(
+      transitionRow,
+      _in.project.cameraInstructions,
+    ),
+    drawnLengthWord: _state.widget.drawnLengthWord,
+    onOpenCutLinks: _state.widget.onOpenCutLinks,
+    onEditCutBlock: _state.widget.onEditCutBlock,
+  );
 
   /// The CAMERA row's strip (I-73 ④): the cuts as this step lays them, each
   /// over its own frames under the のりしろ the track's transition row asks
@@ -4077,11 +4098,24 @@ class _StoryboardRailRows {
     Track track,
     _TrackStrip strip,
     Widget Function(List<CameraRowReach> reaches) build,
+  ) => _onTheTransitionRow(
+    track,
+    strip,
+    (transitionRow) => build(_reachesOn(strip.entries, transitionRow)),
+  );
+
+  /// [build] with [track]'s transition row as the drag in flight shows it:
+  /// what a cut's drawn length is read off ([_onTheReaches], the V row's
+  /// blocks).
+  Widget _onTheTransitionRow(
+    Track track,
+    _TrackStrip strip,
+    Widget Function(Layer transitionRow) build,
   ) => _asTheDragShows(
     (preview) =>
         timelineDragPreviewGlobalLayerFor(preview, track.transitionLayer.id) ??
         strip.transitionRow,
-    (transitionRow) => build(_reachesOn(strip.entries, transitionRow)),
+    build,
   );
 
   /// [track]'s camera row as its lanes are drawn from (I-73 ④ⓔ): each cut's
