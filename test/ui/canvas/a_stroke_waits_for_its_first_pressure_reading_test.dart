@@ -802,7 +802,7 @@ void main() {
           expect(pressureAt(dabs, 84), closeTo(_ipad(0.10), 1e-9));
           expect(
             InputInspector.notes['opened'],
-            'opened 32ms all=32 held=5 own=3',
+            'opened 32ms all=40 held=5 own=3',
           );
         },
         variant: ipad,
@@ -821,12 +821,20 @@ void main() {
           await sample(tester, 36, _stand, 16);
           expect(laid.last.center.x, 20);
           ledger[_ms(16)] = measured(0.05);
-          _up(tester, const Offset(36, 8), time: _ms(20));
+          await sample(tester, 52, _stand, 24);
+          expect(
+            laid.last.center.x,
+            36,
+            reason: 'the one sample left with its force is not kept either',
+          );
+          ledger[_ms(24)] = measured(0.06);
+          _up(tester, const Offset(52, 8), time: _ms(28));
           await tester.pump();
           expect(pressureAt(results.single, 36), closeTo(_ipad(0.05), 1e-9));
+          expect(pressureAt(results.single, 52), closeTo(_ipad(0.06), 1e-9));
           expect(
             InputInspector.notes['opened'],
-            'opened 16ms all=16 held=3 own=2',
+            'opened 16ms all=24 held=4 own=3',
           );
 
           // And where the force of the very last is there before the lift.
@@ -990,7 +998,7 @@ void main() {
           expect(pressureAt(dabs, 36), closeTo(_ipad(0.02), 1e-9));
           expect(
             InputInspector.notes['opened'],
-            'opened 32ms all=32 held=5 own=2',
+            'opened 32ms all=40 held=5 own=2',
           );
         },
         variant: ipad,
