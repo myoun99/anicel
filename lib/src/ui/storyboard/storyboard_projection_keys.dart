@@ -596,12 +596,14 @@ class _StoryboardProjectionLaneRow extends StatelessWidget
     return layer == null || lane?.motion == null
         ? null
         : laneMotionLetterSpan(
-            keyPrefix: _markPrefix,
-            layer: layer,
-            lane: lane!,
-            hooks: motions,
-            crossExtent: height,
-            axis: Axis.horizontal,
+            LaneMotionLetter(
+              keyPrefix: _markPrefix,
+              layer: layer,
+              lane: lane!,
+              hooks: motions,
+              crossExtent: height,
+              axis: Axis.horizontal,
+            ),
             at: math.min(
               reach.trackFrameOf(laneMotionFrame(lane)),
               reach.mediaEnd - 1,

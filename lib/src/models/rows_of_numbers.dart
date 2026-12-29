@@ -160,62 +160,26 @@ TransformTrack transformWithRowsOfNumbers(
   String called = '',
 }) {
   final middle = rest?.center;
-  PropertyTrack<double>? half(
-    String lane,
-    PropertyTrack<double>? row,
-    double? rest, {
-    int firstPart = 0,
-    RowNumbers<double> numbers = _numbers,
-  }) => row == null
-      ? null
-      : _changed(
-          row,
-          edit(
-            '$called$lane',
-            row,
-            rest: rest,
-            numbers: numbers,
-            firstPart: firstPart,
-          ),
-        );
-  final anchorPoint = _changed(
+  final rows = _RowsWalked(edit, called);
+  final anchorPoint = rows.changed(
+    'anchor-point',
     track.anchorPoint,
-    edit(
-      '${called}anchor-point',
-      track.anchorPoint,
-      rest: middle,
-      numbers: _places,
-    ),
+    middle,
+    _places,
   );
   final position = track.halves != null
       ? null
-      : _changed(
-          track.position,
-          edit(
-            '${called}position',
-            track.position,
-            rest: middle,
-            numbers: _places,
-          ),
-        );
-  final x = half('position-x', track.halves?.x, middle?.x);
-  final y = half('position-y', track.halves?.y, middle?.y, firstPart: 1);
-  final scale = _changed(
-    track.scale,
-    edit(
-      '${called}scale',
-      track.scale,
-      rest: rest?.scale,
-      numbers: _sizes,
-    ),
+      : rows.changed('position', track.position, middle, _places);
+  final x = rows.changed('position-x', track.halves?.x, middle?.x, _numbers);
+  final y = rows.changed('position-y', track.halves?.y, middle?.y, _numbers);
+  final scale = rows.changed('scale', track.scale, rest?.scale, _sizes);
+  final rotation = rows.changed(
+    'rotation',
+    track.rotation,
+    rest?.rotationDegrees,
+    _numbers,
   );
-  final rotation = half('rotation', track.rotation, rest?.rotationDegrees);
-  final opacity = half(
-    'opacity',
-    track.opacity,
-    1,
-    numbers: _perCents,
-  );
+  final opacity = rows.changed('opacity', track.opacity, 1.0, _perCents);
   return [
         anchorPoint,
         position,
@@ -234,6 +198,35 @@ TransformTrack transformWithRowsOfNumbers(
           scale: scale,
           rotation: rotation,
           opacity: opacity,
+        );
+}
+
+/// A transform's rows walked by [edit], their names beginning with [called].
+final class _RowsWalked {
+  const _RowsWalked(this.edit, this.called);
+
+  final RowOfNumbersEdit edit;
+  final String called;
+
+  /// [row] as [edit] leaves it, or null where that is what it was — or
+  /// there is none.
+  PropertyTrack<T>? changed<T extends Object>(
+    String lane,
+    PropertyTrack<T>? row,
+    T? rest,
+    RowNumbers<T> numbers,
+  ) => row == null
+      ? null
+      : _changed(
+          row,
+          edit(
+            '$called$lane',
+            row,
+            rest: rest,
+            numbers: numbers,
+            // A Y told apart is the second part of the position it was.
+            firstPart: lane == 'position-y' ? 1 : 0,
+          ),
         );
 }
 

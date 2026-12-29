@@ -1,4 +1,5 @@
 import '../../core/expression.dart';
+import '../../core/numbered_name.dart';
 import '../../models/key_line.dart' show keyLineStretchesOf;
 import '../../models/key_mark.dart' show keyMarksOf;
 import '../../models/property_track.dart';
@@ -24,18 +25,11 @@ const String _numbered = 'number:';
 String numberLaneId(String laneId, int place) => '$_numbered$place:$laneId';
 
 /// The lane [laneId] is a number of, and which — null for every other lane.
-({String laneId, int place})? numberLaneOf(String laneId) {
-  if (!laneId.startsWith(_numbered)) {
-    return null;
-  }
-  final past = laneId.indexOf(':', _numbered.length);
-  final place = past < 0
-      ? null
-      : int.tryParse(laneId.substring(_numbered.length, past));
-  return place == null
-      ? null
-      : (laneId: laneId.substring(past + 1), place: place);
-}
+({String laneId, int place})? numberLaneOf(String laneId) =>
+    switch (numberedName(laneId, _numbered)) {
+      null => null,
+      (:final number, :final rest) => (laneId: rest, place: number),
+    };
 
 const String _worded = 'expression:';
 

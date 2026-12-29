@@ -71,7 +71,6 @@ final class _LaneMotionMenu {
     final motions = session.laneMotions;
     final now = laneValueMotion(lane);
     final words = motions.wordsOf(layer.id, lane.laneId);
-    final kept = session.motionPresets.presets;
     final texted = expressionLaneId(lane.laneId);
     final textKey = laneGroupKey(layer.id, texted);
     final textShows = rail.expandedLaneGroupKeys.contains(textKey);
@@ -81,6 +80,7 @@ final class _LaneMotionMenu {
       }
     }
 
+    final kept = _kept(layer, lane, onRefused: showText);
     PanelFlyoutItem own(ValueMotion motion) => PanelFlyoutItem(
       keyValue: 'lane-motion-${motion.name}',
       label: laneMotionWord(motion),
@@ -106,24 +106,7 @@ final class _LaneMotionMenu {
       own(ValueMotion.wiggle),
       _follows(layer, lane, now),
       const PanelFlyoutDivider(),
-      for (final preset in kept)
-        PanelFlyoutItem(
-          keyValue: 'lane-motion-kept-${preset.id}',
-          label: preset.name,
-          glyph: _letter(ValueMotion.written),
-          selected: now == ValueMotion.written && preset.isWornBy(words),
-          onSelected: () {
-            // One that cannot be taken here says why, in its row.
-            if (!motions.write(
-              layer.id,
-              lane.laneId,
-              preset.text,
-              description: 'Set how a value goes on',
-            )) {
-              showText();
-            }
-          },
-        ),
+      ...kept,
       if (kept.isNotEmpty) const PanelFlyoutDivider(),
       PanelFlyoutItem(
         keyValue: 'lane-motion-text',
@@ -143,6 +126,37 @@ final class _LaneMotionMenu {
           ),
         ),
       ),
+    ];
+  }
+
+  /// The ways a person kept: one that cannot be taken here says why, in the
+  /// lane's text ([onRefused] shows it).
+  List<PanelFlyoutItem> _kept(
+    Layer layer,
+    PropertyLaneRow lane, {
+    required VoidCallback onRefused,
+  }) {
+    final motions = session.laneMotions;
+    final written = laneValueMotion(lane) == ValueMotion.written;
+    final words = motions.wordsOf(layer.id, lane.laneId);
+    return [
+      for (final preset in session.motionPresets.presets)
+        PanelFlyoutItem(
+          keyValue: 'lane-motion-kept-${preset.id}',
+          label: preset.name,
+          glyph: _letter(ValueMotion.written),
+          selected: written && preset.isWornBy(words),
+          onSelected: () {
+            if (!motions.write(
+              layer.id,
+              lane.laneId,
+              preset.text,
+              description: 'Set how a value goes on',
+            )) {
+              onRefused();
+            }
+          },
+        ),
     ];
   }
 

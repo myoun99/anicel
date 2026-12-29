@@ -345,25 +345,7 @@ ReferenceCarry transformCarryingReferenceMove({
     return const ReferenceUncarried();
   }
   final canvas = cut.canvasSize;
-  // What an expression says is carried frame by frame, as a move of keys
-  // that cannot be carried one by one is.
-  final byKeys = rowsSaidByKeys(frames: cut.duration);
-  final shown = layer.copyWith(
-    transformTrack: !layer.transformEnabled
-        ? TransformTrack.empty()
-        : transformWithRowsOfNumbers(
-            layer.transformTrack,
-            byKeys,
-            rest: layerIdentityPose(canvas),
-          ).copyWith(opacity: layer.transformTrack.opacity),
-  );
-  final moved = reference.copyWith(
-    fx: transformWithRowsOfNumbers(
-      reference.fx,
-      byKeys,
-      rest: reference.pose,
-    ),
-  );
+  final (:shown, :moved) = _saidByKeys(cut, layer, reference);
   final row = shown.transformTrack;
   final own = [
     row.anchorPoint,
@@ -377,6 +359,35 @@ ReferenceCarry transformCarryingReferenceMove({
   return track == null
       ? const ReferenceUncarried()
       : ReferenceCarried(track, enabled: true);
+}
+
+/// [layer] as it shows, and [reference] as it moves, by keys alone: what an
+/// expression says is carried frame by frame, as a move of keys that cannot
+/// be carried one by one is.
+({Layer shown, MediaReference moved}) _saidByKeys(
+  Cut cut,
+  Layer layer,
+  MediaReference reference,
+) {
+  final byKeys = rowsSaidByKeys(frames: cut.duration);
+  return (
+    shown: layer.copyWith(
+      transformTrack: !layer.transformEnabled
+          ? TransformTrack.empty()
+          : transformWithRowsOfNumbers(
+              layer.transformTrack,
+              byKeys,
+              rest: layerIdentityPose(cut.canvasSize),
+            ).copyWith(opacity: layer.transformTrack.opacity),
+    ),
+    moved: reference.copyWith(
+      fx: transformWithRowsOfNumbers(
+        reference.fx,
+        byKeys,
+        rest: reference.pose,
+      ),
+    ),
+  );
 }
 
 /// The fx's keys through the row's one pose ([transformCarryingReferenceMove]).

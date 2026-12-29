@@ -1571,6 +1571,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ..removeListener(_followProjectOnScreen)
       ..dispose();
     _appSettings.dispose();
+    _letGoOfOwnShelves();
+    _panelsMenu.removeListener(_showPanelsToShortcuts);
+    _panelsMenu.dispose();
+    _brushTool.dispose();
+    _transformOptions.dispose();
+    _lastStroke.dispose();
+    _colorWheelBackground.dispose();
+    _colorPalette.dispose();
+    AppText.settings.removeListener(_showPanelsToShortcuts);
+    AppText.settings.removeListener(_relabel);
+    _brushKeys.dispose();
+    _shortcuts.dispose();
+    _flipHud.dispose();
+    super.dispose();
+  }
+
+  /// The device's libraries this shell made itself: one handed to it is its
+  /// giver's.
+  void _letGoOfOwnShelves() {
     if (widget.fxPlugins == null) {
       _fxPlugins.dispose();
     }
@@ -1586,19 +1605,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (widget.motionPresets == null) {
       _motionPresets.dispose();
     }
-    _panelsMenu.removeListener(_showPanelsToShortcuts);
-    _panelsMenu.dispose();
-    _brushTool.dispose();
-    _transformOptions.dispose();
-    _lastStroke.dispose();
-    _colorWheelBackground.dispose();
-    _colorPalette.dispose();
-    AppText.settings.removeListener(_showPanelsToShortcuts);
-    AppText.settings.removeListener(_relabel);
-    _brushKeys.dispose();
-    _shortcuts.dispose();
-    _flipHud.dispose();
-    super.dispose();
   }
 
   /// Dispatches one registry action — the single funnel every shortcut

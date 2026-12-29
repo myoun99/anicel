@@ -43,6 +43,22 @@ class _LaneExpressionCellState extends State<LaneExpressionCell> {
 
   void _stop() => setState(() => _typing = false);
 
+  Widget _field(String text) => Padding(
+    padding: _inset,
+    child: InlineEditField.name(
+      fieldKey: ValueKey<String>('${widget.name}-field'),
+      initialText: text,
+      selectsAll: false,
+      maxLines: null,
+      textStyle: _type,
+      onCancel: _stop,
+      onSubmit: (typed) {
+        _stop();
+        widget.onSubmit!(typed);
+      },
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final (:text, :fault) = widget.said;
@@ -55,21 +71,7 @@ class _LaneExpressionCellState extends State<LaneExpressionCell> {
           child: DecoratedBox(
             decoration: ShapeDecoration(color: AppColors.backdrop, shape: box),
             child: _typing
-                ? Padding(
-                    padding: _inset,
-                    child: InlineEditField.name(
-                      fieldKey: ValueKey<String>('${widget.name}-field'),
-                      initialText: text,
-                      selectsAll: false,
-                      maxLines: null,
-                      textStyle: _type,
-                      onCancel: _stop,
-                      onSubmit: (typed) {
-                        _stop();
-                        onSubmit!(typed);
-                      },
-                    ),
-                  )
+                ? _field(text)
                 : RailPlateButton(
                     name: widget.name,
                     tooltip: '',

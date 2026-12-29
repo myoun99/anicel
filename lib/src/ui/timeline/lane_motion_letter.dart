@@ -12,46 +12,29 @@ import 'property_lane_model.dart';
 import 'timeline_frame_span_layout.dart';
 import 'timeline_run_end_handles.dart' show timelineRunGlyphColor;
 
-/// The letter of [lane] as the span it stands in, from [at] — its
-/// [laneMotionFrame] as the row draws it — in a row [crossExtent] across,
-/// and in no frame at or past [before] where the row has one that is not the
-/// lane's (another cut's, on the conte's camera row).
+/// [letter] as the span it stands in, from [at] — its lane's
+/// [laneMotionFrame] as the row draws it — and in no frame at or past
+/// [before] where the row has one that is not the lane's (another cut's, on
+/// the conte's camera row).
 ///
 /// 🗣️유저 2026-12-29 (the-fx-system-grows-with-its-users-Q2): 「A 전부.」 —
 /// of the mock's 「마지막 키 옆의 글자가 그 줄의 움직임입니다」.
-TimelineFrameSpan laneMotionLetterSpan({
-  required String keyPrefix,
-  required Layer layer,
-  required PropertyLaneRow lane,
-  required LaneMotionHooks hooks,
-  required double crossExtent,
-  required Axis axis,
+TimelineFrameSpan laneMotionLetterSpan(
+  LaneMotionLetter letter, {
   required int at,
   int? before,
-}) {
-  final side = crossExtent < _letterSide ? crossExtent : _letterSide;
-  return TimelineFrameSpan(
-    placement: TimelineFrameSpanPlacement(
-      startIndex: at,
-      mainExtent: side + _nameExtent,
-      crossInset: (crossExtent - side) / 2,
-      crossExtent: side,
-      atMost: before == null
-          ? null
-          : (startIndex: at, endIndexExclusive: before),
-    ),
-    child: LaneMotionLetter(
-      key: ValueKey<String>(
-        '$keyPrefix-lane-motion-${layer.id}-${lane.laneId}',
-      ),
-      layer: layer,
-      lane: lane,
-      hooks: hooks,
-      axis: axis,
-      side: side,
-    ),
-  );
-}
+}) => TimelineFrameSpan(
+  placement: TimelineFrameSpanPlacement(
+    startIndex: at,
+    mainExtent: letter.side + _nameExtent,
+    crossInset: (letter.crossExtent - letter.side) / 2,
+    crossExtent: letter.side,
+    atMost: before == null
+        ? null
+        : (startIndex: at, endIndexExclusive: before),
+  ),
+  child: letter,
+);
 
 /// The letter's box, a press as a finger makes it.
 const double _letterSide = 24;
@@ -60,22 +43,29 @@ const double _letterSide = 24;
 const double _nameExtent = 160;
 
 /// THE LETTER AFTER A LANE'S LAST KEY: how its value goes on by itself
-/// ([ValueMotion]), and the button that picks another way.
+/// ([ValueMotion]), and the button that picks another way — in a row
+/// [crossExtent] across, found by what its row's marks are ([keyPrefix]).
 class LaneMotionLetter extends StatelessWidget {
-  const LaneMotionLetter({
-    super.key,
+  LaneMotionLetter({
+    required String keyPrefix,
     required this.layer,
     required this.lane,
     required this.hooks,
     required this.axis,
-    required this.side,
-  });
+    required this.crossExtent,
+  }) : super(
+         key: ValueKey<String>(
+           '$keyPrefix-lane-motion-${layer.id}-${lane.laneId}',
+         ),
+       );
 
   final Layer layer;
   final PropertyLaneRow lane;
   final LaneMotionHooks hooks;
   final Axis axis;
-  final double side;
+  final double crossExtent;
+
+  double get side => crossExtent < _letterSide ? crossExtent : _letterSide;
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +75,6 @@ class LaneMotionLetter extends StatelessWidget {
       operating: false,
     );
     final name = hooks.nameOf(layer, lane);
-    final across = axis == Axis.horizontal;
     return Stack(
       children: [
         Positioned(
@@ -116,30 +105,39 @@ class LaneMotionLetter extends StatelessWidget {
             ),
           ),
         ),
-        if (name != null)
-          Positioned(
-            left: across ? side : 0,
-            top: across ? 0 : side,
-            right: 0,
-            bottom: 0,
-            child: IgnorePointer(
-              child: RotatedBox(
-                quarterTurns: axis == Axis.vertical ? 1 : 0,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: ListenableBuilder(
-                    listenable: name.changes,
-                    builder: (context, _) => EllipsisText(
-                      name.name(),
-                      maxLines: 1,
-                      style: TextStyle(fontSize: 11, color: ink),
-                    ),
-                  ),
-                ),
+        if (name != null) _beside(name, ink),
+      ],
+    );
+  }
+
+  /// What the letter is of by name — the row followed, the kept way worn —
+  /// past it, reading down its column on the sheet.
+  Widget _beside(
+    ({Listenable changes, String Function() name}) said,
+    Color ink,
+  ) {
+    final across = axis == Axis.horizontal;
+    return Positioned(
+      left: across ? side : 0,
+      top: across ? 0 : side,
+      right: 0,
+      bottom: 0,
+      child: IgnorePointer(
+        child: RotatedBox(
+          quarterTurns: across ? 0 : 1,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ListenableBuilder(
+              listenable: said.changes,
+              builder: (context, _) => EllipsisText(
+                said.name(),
+                maxLines: 1,
+                style: TextStyle(fontSize: 11, color: ink),
               ),
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

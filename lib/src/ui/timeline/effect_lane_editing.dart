@@ -97,17 +97,11 @@ List<LayerEffect>? effectsWithLaneKeyToggled(
     if (parameter.track.keyAt(frameIndex) != null) {
       return parameter.copyWith(track: parameter.track.withoutKey(frameIndex));
     }
-    return parameter.copyWith(
-      track: parameter.track.withKey(
-        frameIndex,
-        spec.clamp(
-          parameter.track.heldToShow(
-            frameIndex,
-            spec.clamp(parameter.resolveAt(frameIndex, space: spec.keySpace)),
-          ),
-        ),
-        outgoing: spec.keyExit,
-      ),
+    return _keyedToShow(
+      parameter,
+      spec,
+      frameIndex,
+      parameter.resolveAt(frameIndex, space: spec.keySpace),
     );
   });
 }
@@ -221,16 +215,9 @@ List<LayerEffect>? effectsWithLaneValueEdited(
   }
   return _editParameter(effects, laneId, (parameter, spec) {
     final value = parseEffectLaneValue(spec, input);
-    if (value == null) {
-      return null;
-    }
-    return parameter.copyWith(
-      track: parameter.track.withKey(
-        frameIndex,
-        spec.clamp(parameter.track.heldToShow(frameIndex, value)),
-        outgoing: spec.keyExit,
-      ),
-    );
+    return value == null
+        ? null
+        : _keyedToShow(parameter, spec, frameIndex, value);
   });
 }
 
@@ -685,6 +672,21 @@ List<LayerEffect>? effectsWithEffectEdited(
   LayerEffect? Function(LayerEffect effect) edit,
 ) => _editEffect(effects, effectId, edit);
 
+/// [parameter] keyed at [frame] for its lane to show [value] there, held to
+/// its range.
+EffectParameter _keyedToShow(
+  EffectParameter parameter,
+  EffectParameterSpec spec,
+  int frame,
+  double value,
+) => parameter.copyWith(
+  track: parameter.track.withKey(
+    frame,
+    spec.clamp(parameter.track.heldToShow(frame, spec.clamp(value))),
+    outgoing: spec.keyExit,
+  ),
+);
+
 /// [effect] with each of [values] keyed at [frame], by the parameter's id
 /// and kept to its range — a mark or a mask's box dragged on the canvas,
 /// which keys as a value typed into its lane does
@@ -700,15 +702,7 @@ LayerEffect effectKeyedAt(
     final parameter = next.parameterOf(id);
     next = next.withParameter(
       id,
-      parameter.copyWith(
-        track: parameter.track.withKey(
-          frame,
-          spec.clamp(
-            parameter.track.heldToShow(frame, spec.clamp(value)),
-          ),
-          outgoing: spec.keyExit,
-        ),
-      ),
+      _keyedToShow(parameter, spec, frame, value),
     );
   }
   return next;

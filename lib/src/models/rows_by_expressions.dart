@@ -218,7 +218,10 @@ H _bound<H extends Object>(
       required numbers,
       firstPart = 0,
     }) {
-      rows.meet('$owner/$lane', row, rest, numbers, firstPart);
+      rows.meet(
+        '$owner/$lane',
+        _RowMet<T>(row, rest, numbers, firstPart),
+      );
       return row;
     },
   );
@@ -277,15 +280,9 @@ final class _RowsMet {
   static String _thrownAs(String name) =>
       name.replaceFirst(RegExp(r'(?<=/|:)position-[xy]$'), 'position');
 
-  void meet<T extends Object>(
-    String name,
-    PropertyTrack<T> row,
-    T? rest,
-    RowNumbers<T> numbers,
-    int firstPart,
-  ) {
-    _rows[name] = _RowMet<T>(row, rest, numbers, firstPart);
-    if (row.expression case final expression?) {
+  void meet(String name, _RowMet row) {
+    _rows[name] = row;
+    if (row.track.expression case final expression?) {
       (_alikeThrown[expression.seed] ??= {}).add(_thrownAs(name));
     }
   }

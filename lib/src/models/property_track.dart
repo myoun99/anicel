@@ -906,27 +906,6 @@ class PropertyTrack<T> {
     return next == null ? null : withKeys(next);
   }
 
-  /// The NAMED keys by frame — what a lane row hands its band so the link
-  /// is visible where it lives. Frames absent here are unnamed.
-  Map<int, String> get namedKeysByFrame => {
-    for (final entry in keys.entries)
-      if (entry.value.name case final String name) entry.key: name,
-  };
-
-  /// Each key's two sides by frame — what a header graph's handles stand
-  /// for (I-89 ③).
-  Map<int, ({KeySide incoming, KeyExit outgoing})> get sidesByFrame => {
-    for (final MapEntry(key: frame, value: key) in keys.entries)
-      frame: (incoming: key.incoming, outgoing: key.outgoing),
-  };
-
-  /// The names this track uses, in frame order — what a naming space asks
-  /// for when it checks whether a name is already taken.
-  Set<String> get keyNames => {
-    for (final key in keys.values)
-      if (key.name != null) key.name!,
-  };
-
   PropertyTrack<T> withoutKey(int frameIndex) {
     final next = Map<int, PropertyKey<T>>.of(keys)..remove(frameIndex);
     return withKeys(next);
@@ -1113,6 +1092,30 @@ class PropertyTrack<T> {
   String toString() =>
       'PropertyTrack(keys: $keys'
       '${expression == null ? '' : ', $expression'})';
+}
+
+/// What the rows and the naming spaces ask of a track's keys as they stand.
+extension PropertyTrackKeys<T> on PropertyTrack<T> {
+  /// The NAMED keys by frame — what a lane row hands its band so the link
+  /// is visible where it lives. Frames absent here are unnamed.
+  Map<int, String> get namedKeysByFrame => {
+    for (final entry in keys.entries)
+      if (entry.value.name case final String name) entry.key: name,
+  };
+
+  /// Each key's two sides by frame — what a header graph's handles stand
+  /// for (I-89 ③).
+  Map<int, ({KeySide incoming, KeyExit outgoing})> get sidesByFrame => {
+    for (final MapEntry(key: frame, value: key) in keys.entries)
+      frame: (incoming: key.incoming, outgoing: key.outgoing),
+  };
+
+  /// The names this track uses, in frame order — what a naming space asks
+  /// for when it checks whether a name is already taken.
+  Set<String> get keyNames => {
+    for (final key in keys.values)
+      if (key.name != null) key.name!,
+  };
 }
 
 /// What a named key hands its link: the number AND both of its sides AND

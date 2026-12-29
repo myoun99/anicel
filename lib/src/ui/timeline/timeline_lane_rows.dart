@@ -100,7 +100,8 @@ import 'timeline_frame_span_layout.dart'
 import 'timeline_grid_metrics.dart';
 import 'lane_expression_cell.dart' show LaneExpressionCell;
 import 'lane_motion.dart';
-import 'lane_motion_letter.dart' show laneMotionLetterSpan;
+import 'lane_motion_letter.dart'
+    show LaneMotionLetter, laneMotionLetterSpan;
 import 'timeline_span_name.dart' show TimelineSpanName;
 import 'axis_turn.dart';
 import 'still_row.dart';
@@ -1060,6 +1061,9 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     return _standable(
       lane.isGroupHeader
           ? _headerCell(context, colorScheme, plate)
+          : lane.valueKind == PropertyLaneValueKind.expression &&
+                !widget.folded
+          ? _wordsCell(colorScheme, plate)
           : _memberCell(colorScheme, plate, drawn: shown.drawn),
     );
   }
@@ -1488,15 +1492,6 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         child: const SizedBox.shrink(),
       );
     }
-    if (lane.valueKind == PropertyLaneValueKind.expression) {
-      return _cellBox(
-        plate: plate,
-        colorScheme: colorScheme,
-        padding: _memberPadding,
-        alignment: centerStartAlong(widget.axis),
-        child: _wordsCell(colorScheme),
-      );
-    }
     final hasValue = lane.valueLabel != null;
     final ink = colorScheme.onSurfaceVariant;
     // A lane's name reads down its column on the sheet, through the shared
@@ -1544,7 +1539,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
 
   /// An expression's row: its name, and its text over the rest of it — on
   /// its side in the sheet, as a lane's value is.
-  Widget _wordsCell(ColorScheme colorScheme) {
+  Widget _wordsCell(ColorScheme colorScheme, Color plate) {
     final words = widget.laneEdit?.words;
     final cell = Row(
       children: [
@@ -1571,9 +1566,15 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         ),
       ],
     );
-    return widget.axis == Axis.horizontal
-        ? cell
-        : RotatedBox(quarterTurns: 1, child: cell);
+    return _cellBox(
+      plate: plate,
+      colorScheme: colorScheme,
+      padding: _memberPadding,
+      alignment: centerStartAlong(widget.axis),
+      child: widget.axis == Axis.horizontal
+          ? cell
+          : RotatedBox(quarterTurns: 1, child: cell),
+    );
   }
 
   /// [content] in the app's one off look at the frames its value is not read
@@ -2128,12 +2129,14 @@ class TimelineLaneFrameRow extends StatelessWidget {
                   ),
                 if (motions != null && lane.motion != null)
                   laneMotionLetterSpan(
-                    keyPrefix: keyPrefix,
-                    layer: layer,
-                    lane: lane,
-                    hooks: motions,
-                    crossExtent: _crossExtent,
-                    axis: axis,
+                    LaneMotionLetter(
+                      keyPrefix: keyPrefix,
+                      layer: layer,
+                      lane: lane,
+                      hooks: motions,
+                      crossExtent: _crossExtent,
+                      axis: axis,
+                    ),
                     at: math.max(_firstFrame, laneMotionFrame(lane)),
                   ),
               ],

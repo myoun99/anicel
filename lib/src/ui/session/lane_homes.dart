@@ -237,15 +237,16 @@ RowLaneHomes rowLaneHomes(RowLaneKeys row, List<String> laneIds) {
   final sound = <String>[];
   final transform = <String>[];
   for (final laneId in laneIds) {
-    final bearing = laneBearing(laneId);
-    (parseEffectLaneId(bearing) != null
-            ? effects
-            : laneIsSeNameTag(bearing)
-            ? nameTag
-            : laneIsSeSound(bearing)
-            ? sound
-            : transform)
-        .add(laneId);
+    switch (laneBearing(laneId)) {
+      case final lane when parseEffectLaneId(lane) != null:
+        effects.add(laneId);
+      case final lane when laneIsSeNameTag(lane):
+        nameTag.add(laneId);
+      case final lane when laneIsSeSound(lane):
+        sound.add(laneId);
+      case _:
+        transform.add(laneId);
+    }
   }
   final byHome = transformLanesByHome(transform);
   return (

@@ -101,7 +101,8 @@ import 'timeline/layer_rail_window.dart';
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/timeline_grid_frame.dart';
 import 'timeline/lane_motion.dart';
-import 'timeline/lane_motion_letter.dart' show laneMotionLetterSpan;
+import 'timeline/lane_motion_letter.dart' 
+    show LaneMotionLetter, laneMotionLetterSpan;
 import 'timeline/lane_graph.dart'
     show LaneGraphVerbs, LaneGraphsView, TimelineGraphSeat;
 import 'timeline/lane_graph_seats.dart'
