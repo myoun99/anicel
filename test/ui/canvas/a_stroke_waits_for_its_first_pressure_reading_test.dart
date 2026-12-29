@@ -725,6 +725,7 @@ void main() {
         double force,
         int at, {
         PenLedgerReading reading = _estimatedReading,
+        PointerDeviceKind kind = PointerDeviceKind.stylus,
       }) async {
         ledger[_ms(at)] = reading;
         (at == 0 ? _down : _move)(
@@ -733,6 +734,7 @@ void main() {
           time: _ms(at),
           force: force,
           pressureMax: _pencilMax,
+          kind: kind,
         );
         await tester.pump();
       }
@@ -757,18 +759,33 @@ void main() {
           ledger[_ms(16)] = measured(0.05);
           await sample(tester, 68, 0.12, 32);
           expect(
-            laid,
-            isEmpty,
+            {for (final dab in laid) dab.center.x}.intersection({4, 20, 36}),
+            {4, 20, 36},
+            reason: 'those whose force came are not kept for the one after',
+          );
+          expect(
+            laid.every((dab) => dab.center.x <= 36),
+            isTrue,
             reason: 'the sample that brought the reading is owed one too',
           );
+          final early = _look(laid);
 
           ledger[_ms(24)] = measured(0.06);
           await sample(tester, 84, 0.10, 40);
-          expect(laid, isNotEmpty, reason: 'the opening has what it waited for');
+          expect(
+            laid.last.center.x,
+            84,
+            reason: 'the opening has what it waited for',
+          );
           _up(tester, const Offset(84, 8), time: _ms(44));
           await tester.pump();
 
           final dabs = results.single;
+          expect(
+            _look(dabs).take(early.length),
+            early,
+            reason: 'what was shown stays as it was shown',
+          );
           expect(
             pressureAt(dabs, 4),
             closeTo(_ipad(0.04), 1e-9),
@@ -783,7 +800,157 @@ void main() {
             reason: 'past the opening a sample keeps its own estimate',
           );
           expect(pressureAt(dabs, 84), closeTo(_ipad(0.10), 1e-9));
-          expect(InputInspector.notes['opened'], 'opened 32ms held=5 own=3');
+          expect(
+            InputInspector.notes['opened'],
+            'opened 32ms all=32 held=5 own=3',
+          );
+        },
+        variant: ipad,
+      );
+
+      testWidgets(
+        'an opening of repeats is drawn as their forces come, long before the '
+        'pen reads one, and a lift finds nothing left of it',
+        (tester) async {
+          InputInspector.visible.value = true;
+          final results = <List<BrushDab>>[];
+          await _pump(tester, _pressureBrush, results);
+          await sample(tester, 4, _stand, 0);
+          await sample(tester, 20, _stand, 8);
+          ledger[_ms(8)] = measured(0.04);
+          await sample(tester, 36, _stand, 16);
+          expect(laid.last.center.x, 20);
+          ledger[_ms(16)] = measured(0.05);
+          _up(tester, const Offset(36, 8), time: _ms(20));
+          await tester.pump();
+          expect(pressureAt(results.single, 36), closeTo(_ipad(0.05), 1e-9));
+          expect(
+            InputInspector.notes['opened'],
+            'opened 16ms all=16 held=3 own=2',
+          );
+
+          // And where the force of the very last is there before the lift.
+          laid.clear();
+          await sample(tester, 4, _stand, 0);
+          await sample(tester, 20, _stand, 8);
+          ledger[_ms(8)] = measured(0.04);
+          await sample(tester, 20, _stand, 16);
+          ledger[_ms(16)] = measured(0.05);
+          await sample(tester, 20, _stand, 24, reading: measured(0.05));
+          _up(tester, const Offset(20, 8), time: _ms(28));
+          await tester.pump();
+          expect(pressureAt(results.last, 4), closeTo(_ipad(0.04), 1e-9));
+        },
+        variant: ipad,
+      );
+
+      testWidgets(
+        'a line drawn as its forces come is the one drawn with them all — '
+        'steadied too, whose line rests no time while its samples are held',
+        (tester) async {
+          final results = <List<BrushDab>>[];
+          await _pump(
+            tester,
+            _pressureBrush.copyWith(
+              correction: const BrushCorrection(stabilization: 40),
+            ),
+            results,
+          );
+          const taken = [
+            (4.0, _stand),
+            (20.0, _stand),
+            (36.0, _stand),
+            (52.0, 0.16),
+            (68.0, 0.12),
+            (84.0, 0.10),
+          ];
+          // The opening is over at the fifth sample either way, with the force
+          // of its fourth: each there two samples after its own — or all of
+          // them then.
+          for (final eachInTurn in [true, false]) {
+            ledger.clear();
+            laid.clear();
+            for (final (i, (x, force)) in taken.indexed) {
+              for (var owed = 1; owed < i; owed += 1) {
+                if (eachInTurn || i >= 4) {
+                  ledger[_ms(8 * owed)] = measured(0.02 * (owed + 1));
+                }
+              }
+              await sample(tester, x, force, 8 * i);
+              await tester.pump(_ms(8));
+              if (i == 3) {
+                expect(laid.isNotEmpty, eachInTurn, reason: '⛔premise');
+              }
+            }
+            _up(tester, const Offset(84, 8), time: _ms(44));
+            await tester.pump();
+          }
+          expect(_look(results.first), _look(results.last));
+        },
+        variant: ipad,
+      );
+
+      testWidgets(
+        'a force that came for a sample past the opening draws nothing of an '
+        'opening still owed its last',
+        (tester) async {
+          final results = <List<BrushDab>>[];
+          await _pump(tester, _pressureBrush, results);
+          await sample(tester, 4, _stand, 0);
+          await sample(tester, 20, 0.16, 8);
+          await sample(tester, 36, 0.12, 16);
+          ledger[_ms(16)] = measured(0.03);
+          await sample(tester, 52, 0.10, 24);
+          expect(laid, isEmpty);
+          ledger[_ms(8)] = measured(0.05);
+          await sample(tester, 68, 0.10, 32);
+          _up(tester, const Offset(68, 8), time: _ms(36));
+          await tester.pump();
+          expect(pressureAt(results.single, 20), closeTo(_ipad(0.05), 1e-9));
+        },
+        variant: ipad,
+      );
+
+      testWidgets(
+        '🗣️a finger\'s landing is drawn whole, whatever force has come of it '
+        '(F-611)',
+        (tester) async {
+          const finger = PointerDeviceKind.touch;
+          final results = <List<BrushDab>>[];
+          await _pump(tester, _pressureBrush, results);
+          await sample(tester, 4, _stand, 0, kind: finger);
+          await sample(tester, 20, _stand, 8, kind: finger);
+          ledger[_ms(8)] = measured(0.04);
+          await sample(tester, 36, _stand, 16, kind: finger);
+          expect(laid, isEmpty);
+          _up(tester, const Offset(36, 8), time: _ms(20), kind: finger);
+          await tester.pump();
+          expect(results.single, isNotEmpty, reason: '⛔premise: it draws');
+        },
+        variant: ipad,
+      );
+
+      testWidgets(
+        'a brush that turns on the way the stroke set off is drawn by no '
+        'force before a move says which',
+        (tester) async {
+          final results = <List<BrushDab>>[];
+          await _pump(
+            tester,
+            _directionBrush.copyWith(
+              sizePressureCurve: BrushPressureCurve.identity(),
+            ),
+            results,
+          );
+          await sample(tester, 4, _stand, 0);
+          await sample(tester, 4, _stand, 8);
+          ledger[_ms(8)] = measured(0.04);
+          await sample(tester, 4, _stand, 16);
+          expect(laid, isEmpty);
+          await sample(tester, 40, _stand, 24);
+          expect(laid, isNotEmpty);
+          _up(tester, const Offset(40, 8), time: _ms(28));
+          await tester.pump();
         },
         variant: ipad,
       );
@@ -803,21 +970,28 @@ void main() {
           ledger[_ms(8)] = measured(0.01);
           await sample(tester, 68, 0.02, 32);
           expect(
-            laid,
-            isEmpty,
+            laid.last.center.x,
+            20,
             reason: '⛔CONTROL: the opening\'s last sample is still owed one',
           );
 
           ledger[_ms(16)] = measured(0.02);
           await sample(tester, 84, 0.02, 40);
-          expect(laid, isNotEmpty, reason: 'nothing is left worth waiting for');
+          expect(
+            laid.last.center.x,
+            84,
+            reason: 'nothing is left worth waiting for',
+          );
           _up(tester, const Offset(84, 8), time: _ms(44));
           await tester.pump();
 
           final dabs = results.single;
           expect(pressureAt(dabs, 4), closeTo(_ipad(0.01), 1e-9));
           expect(pressureAt(dabs, 36), closeTo(_ipad(0.02), 1e-9));
-          expect(InputInspector.notes['opened'], 'opened 32ms held=5 own=2');
+          expect(
+            InputInspector.notes['opened'],
+            'opened 32ms all=32 held=5 own=2',
+          );
         },
         variant: ipad,
       );
