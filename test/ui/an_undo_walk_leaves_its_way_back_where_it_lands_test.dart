@@ -12,6 +12,7 @@ import '../helpers/a_move_lands.dart';
 import '../helpers/draw_on_current_frame.dart';
 import '../helpers/key_chords.dart';
 import '../helpers/number_box.dart';
+import '../helpers/wait_window.dart';
 import 'flyout_test_helpers.dart' show tapCommandButton;
 
 /// Card F-624 ② (검증 11-20 02:37 · 03:08): 「크기 변경 뒤 Ctrl+Z → 눈금자
@@ -38,12 +39,6 @@ void main() {
         .active;
   }
 
-  Future<void> pumpPastTheWait(WidgetTester tester) async {
-    for (var step = 0; step < 30; step += 1) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-  }
-
   /// The ruler pressed over the cut's first frame.
   Future<void> pressTheRuler(WidgetTester tester) async {
     final area = tester.getRect(
@@ -59,8 +54,8 @@ void main() {
   }
 
   /// The cut drawn on its sixth frame and widened there through the size
-  /// window, the ruler then pressed back to its first frame.
-  Future<(EditorSessionManager, CanvasSize, CanvasSize)> resizedThenLeft(
+  /// window, whose wait window is up as this returns.
+  Future<(EditorSessionManager, CanvasSize, CanvasSize)> resizing(
     WidgetTester tester,
   ) async {
     final s = await pumpApp(tester);
@@ -79,7 +74,16 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey<String>('canvas-size-confirm-button')),
     );
-    await pumpPastTheWait(tester);
+    return (s, before, wider);
+  }
+
+  /// [resizing] waited out, the ruler then pressed back to the cut's first
+  /// frame.
+  Future<(EditorSessionManager, CanvasSize, CanvasSize)> resizedThenLeft(
+    WidgetTester tester,
+  ) async {
+    final (s, before, wider) = await resizing(tester);
+    await pumpPastTheWaitWindow(tester);
     expect(s.requireActiveCut.canvasSize, wider, reason: '⛔전제: resized');
     await pressTheRuler(tester);
     await theMoveLands(tester, s);
@@ -140,6 +144,62 @@ void main() {
     await theMoveLands(tester, s);
     expect(s.currentFrameIndex, 0, reason: 'back where the last walk began');
     expect(s.historyManager.canRedo, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('🚨an undo pressed while the wait window is up takes nothing, '
+      'and the canvas and its picture go and come back together', (
+    tester,
+  ) async {
+    final (s, before, wider) = await resizing(tester);
+    final history = s.historyManager;
+    final steps = history.undoCount;
+    final wait = find.byKey(const ValueKey<String>('resize-progress-dialog'));
+    final cel = s.editingCanvas.activeBrushEditorSelection!;
+    final key = s.brushFrameKeyForCut(
+      s.requireActiveCut,
+      cel.layerId,
+      cel.frameId,
+    );
+    (CanvasSize, CanvasSize) canvasAndPicture() => (
+      s.requireActiveCut.canvasSize,
+      s.renderCaches.brushFrameStore.bakedSurfaceOrNull(key)!.canvasSize,
+    );
+
+    /// Ctrl+Z and the rail's ↶, pressed under the window with [standing]
+    /// still what stands — and still what stands after them.
+    Future<void> pressUndoUnderTheWindow(CanvasSize standing) async {
+      await tester.pump();
+      expect(wait, findsOneWidget, reason: '⛔전제: the window is up');
+      expect(
+        canvasAndPicture(),
+        (standing, standing),
+        reason: '⛔전제: its step is not taken yet',
+      );
+      final asked = history.revision;
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('undo-button')),
+        warnIfMissed: false,
+      );
+      expect(history.revision, asked, reason: 'the presses took nothing');
+      expect(canvasAndPicture(), (standing, standing));
+    }
+
+    await pressUndoUnderTheWindow(before);
+    await pumpPastTheWaitWindow(tester);
+    expect(canvasAndPicture(), (wider, wider), reason: 'the resize landed');
+    expect(history.undoCount, steps + 1);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await pumpPastTheWaitWindow(tester);
+    await theMoveLands(tester, s);
+    expect(canvasAndPicture(), (before, before), reason: 'back together');
+    expect(history.undoCount, steps, reason: 'and nothing before it');
     await tester.pump(const Duration(seconds: 1));
   });
 }
