@@ -13,8 +13,14 @@ import 'row_picture.dart' show rowPictureInset;
 ///
 /// [wordOf] is what is written after a layer's name now, asked again when
 /// [moves] says so; [pictureHeight] how tall the picture stands, none at 0.
+///
+/// With [twoLines] the row's controls share its height in two: the blend
+/// column's on the lower line, the rest on the upper — 🗣️유저 2026-12-29
+/// (-Q11): 「그냥 큰 만큼 두줄로 나눠서 합성칸만 아래줄에 두는식으로 하면
+/// 둘수있잖아. 세로길이가 길어지니까」.
 typedef LayerRowCel = ({
   double pictureHeight,
+  bool twoLines,
   String Function(LayerId layer) wordOf,
   Listenable moves,
 });

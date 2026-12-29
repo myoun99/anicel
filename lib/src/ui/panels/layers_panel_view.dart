@@ -5,15 +5,17 @@ import '../text/app_strings.dart' show AppText;
 import '../widgets/panel_flyout.dart';
 
 /// How big the layer panel's pictures stand: none, and its rows are the
-/// timeline's; or beside every row's name, [height] tall.
+/// timeline's; or beside every row's name, [height] tall — the large ones'
+/// rows tall enough for [twoLines] of controls (`LayerRowCel`).
 enum LayersPanelPictures {
   none(0),
   medium(34),
-  large(70);
+  large(70, twoLines: true);
 
-  const LayersPanelPictures(this.height);
+  const LayersPanelPictures(this.height, {this.twoLines = false});
 
   final double height;
+  final bool twoLines;
 }
 
 /// How the layer panel shows its rows — 🗣️유저 2026-12-29 (card

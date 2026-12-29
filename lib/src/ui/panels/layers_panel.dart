@@ -387,6 +387,7 @@ class _LayersPanelState extends State<LayersPanel> {
         wordOf: () => _wordAt(layer, cel.at),
         pictures: grid.hooks.rowPictures,
         pictureHeight: widget.view.pictures.height,
+        twoLines: widget.view.pictures.twoLines,
         moves: _celMoves,
         standOf: () {
           final current = _standsOn(layer.id, cel);
@@ -492,8 +493,6 @@ class _LayersPanelState extends State<LayersPanel> {
         ),
         // Each row shows its picture on its line.
         bigRows: false,
-        // The large picture takes the blend column's room.
-        blend: widget.view.pictures != LayersPanelPictures.large,
       );
 
   Widget _list(
@@ -527,6 +526,7 @@ class _LayersPanelState extends State<LayersPanel> {
             mainExtent: null,
             cel: (
               pictureHeight: widget.view.pictures.height,
+              twoLines: widget.view.pictures.twoLines,
               wordOf: _wordOfRow,
               moves: _celMoves,
             ),

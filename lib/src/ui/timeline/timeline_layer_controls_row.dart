@@ -509,16 +509,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
           alignment: AlignmentDirectional.topStart,
           child: acrossBox(axis, line, child: controls),
         ),
-        stripAlong(
-          axis,
-          along: labelStart,
-          alongExtent: layerLabelSlotWidth,
-          child: layerRailSlot(
-            axis,
-            layerLabelSlotWidth,
-            _markChip(writtenOut: true),
-          ),
-        ),
+        _labelDownTheRow(),
         if (pictures != null)
           placedAlong(
             axis,
@@ -677,21 +668,78 @@ class TimelineLayerControlsRow extends StatelessWidget {
           // shared skeleton in the shared order at the shared extents,
           // running downward: the same list the rail's rows and the legend
           // above read.
-          child: _onTheFirstLine(
-            Flex(
-              direction: axis,
-              crossAxisAlignment: _crossAxisAlignment,
-              children: [
-                ..._leadingCells(context),
-                ?_celPicture(),
+          child: _twoLines
+              ? _onTwoLines(context, colorScheme)
+              : _onTheFirstLine(
+                  _alongTheRow([
+                    ..._leadingCells(context),
+                    ?_celPicture(),
+                    ?_depthGuides(colorScheme),
+                    _nameArea(context, colorScheme),
+                    ..._trailingCells(context, colorScheme),
+                  ]),
+                ),
+        ),
+      );
+
+  Widget _alongTheRow(
+    List<Widget> cells, {
+    MainAxisSize extent = MainAxisSize.max,
+  }) => Flex(
+    direction: axis,
+    mainAxisSize: extent,
+    crossAxisAlignment: _crossAxisAlignment,
+    children: cells,
+  );
+
+  bool get _twoLines => cel?.twoLines ?? false;
+
+  /// The row's controls on two lines, each half its height
+  /// ([LayerRowCel.twoLines]). The label and the picture are the row's
+  /// whole height, as a big row's label is.
+  Widget _onTwoLines(BuildContext context, ColorScheme colorScheme) {
+    Widget lines(Widget upper, [Widget lower = const SizedBox.shrink()]) =>
+        Flex(
+          direction: flipAxis(axis),
+          children: [
+            Expanded(child: upper),
+            Expanded(child: lower),
+          ],
+        );
+    return Stack(
+      children: [
+        _alongTheRow([
+          lines(
+            _alongTheRow(_leadingCells(context), extent: MainAxisSize.min),
+          ),
+          ?_celPicture(),
+          Expanded(
+            child: lines(
+              _alongTheRow([
                 ?_depthGuides(colorScheme),
                 _nameArea(context, colorScheme),
                 ..._trailingCells(context, colorScheme),
-              ],
+              ]),
+              _alongTheRow([const Spacer(), ..._blendCells(context)]),
             ),
           ),
-        ),
-      );
+        ]),
+        _labelDownTheRow(),
+      ],
+    );
+  }
+
+  /// The colour label the whole row tall, its name written out.
+  Widget _labelDownTheRow() => stripAlong(
+    axis,
+    along: layerRailLabelSlotStart(includeSectionSlot: _hasSectionSlot),
+    alongExtent: layerLabelSlotWidth,
+    child: layerRailSlot(
+      axis,
+      layerLabelSlotWidth,
+      _markChip(writtenOut: true),
+    ),
+  );
 
   /// `timeline-folder-row-…` / `xsheet-layer-row-…`: the kind's word and the
   /// surface's word, one grammar.
@@ -802,8 +850,12 @@ class TimelineLayerControlsRow extends StatelessWidget {
         null => null,
       },
     ),
-    // A big row's label stands the whole row instead ([_onTheFirstLine]).
-    mark: big ? null : _markChip(),
+    // A big row's label stands the whole row instead ([_labelDownTheRow]),
+    // and one on two lines. One as tall as its picture writes its name out
+    // as theirs do (I-187-Q9).
+    mark: big || _twoLines
+        ? null
+        : _markChip(writtenOut: (cel?.pictureHeight ?? 0) > 0),
     typeButton: _typeButton(context),
   );
 
@@ -1296,7 +1348,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     columns: metrics.railColumns,
     optionalColumns: (
       onion: onToggleLayerOnionSkin != null,
-      blend: onLayerBlendModeSelected != null,
+      blend: onLayerBlendModeSelected != null && !_twoLines,
     ),
     clip: _clipToggle(context),
     matte: _matteButton(),
@@ -1305,6 +1357,14 @@ class TimelineLayerControlsRow extends StatelessWidget {
     visibility: _visibilityToggle(),
     opacity: _opacitySlot(),
     blendStep: _blendSteps(),
+    blend: _blendCell(context),
+  );
+
+  /// The blend column's cells on a line of their own ([_onTwoLines]).
+  List<Widget> _blendCells(BuildContext context) => layerRailBlendCells(
+    axis: axis,
+    columns: metrics.railColumns,
+    step: _blendSteps(),
     blend: _blendCell(context),
   );
 

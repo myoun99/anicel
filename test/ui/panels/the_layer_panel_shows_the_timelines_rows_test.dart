@@ -5,6 +5,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -14,7 +15,13 @@ import 'package:anicel/src/ui/panels/layers_panel_view.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
-    show railSelectedRowColor;
+    show
+        LayerMarkPlate,
+        layerStepAbbrev,
+        layerStepLabel,
+        railSelectedRowColor;
+import 'package:anicel/src/ui/timeline/layer_plate_words.dart'
+    show RenderLabelPlate;
 
 import '../../helpers/a_session_of_painted_rows.dart' show drawingRow;
 import '../../helpers/named_finders.dart';
@@ -314,9 +321,7 @@ void main() {
   });
 
   testWidgets('with no pictures the rows stand as tall as the timeline\'s; '
-      'bigger ones make them taller, and the largest leaves no blend column', (
-    tester,
-  ) async {
+      'bigger ones make them taller', (tester) async {
     late LayerId row;
     final session = sessionWith((s) => row = numbered(s, [2]));
     final view = await pumpPanel(tester, session, now);
@@ -337,7 +342,128 @@ void main() {
     view.value = const LayersPanelView(pictures: LayersPanelPictures.large);
     await tester.pumpAndSettle();
     expect(rowPitch(), greaterThan(LayersPanelPictures.large.height));
-    expect(find.named('layers-layer-blend-$row'), findsNothing);
+  });
+
+  testWidgets('🚨beside the largest pictures a row stands on two lines: the '
+      'blend column\'s on the lower, all else on the upper — an S row\'s '
+      'volume and the camera\'s path with it (-Q11)', (tester) async {
+    late LayerId row;
+    final session = sessionWith((s) => row = numbered(s, [2]));
+    final view = await pumpPanel(tester, session, now, height: 1400);
+    LayerId rowOf(bool Function(LayerKind kind) isIt) =>
+        session.layers.firstWhere((layer) => isIt(layer.kind)).id;
+    final sound = rowOf((kind) => kind == LayerKind.se);
+    final camera = rowOf((kind) => kind.carriesCameraPath);
+    Rect at(String name) => tester.getRect(find.named('layers-$name'));
+    // What a row holds in the blend column, and what else it holds.
+    final held = {
+      row: ('layer-blend-$row', ['visibility', 'timesheet', 'fx']),
+      sound: ('layer-mute-$sound', ['visibility', 'timesheet', 'fx']),
+      camera: ('layer-camera-path-$camera', ['visibility', 'timesheet', 'fx']),
+    };
+    for (final MapEntry(key: id, value: (blend, others)) in held.entries) {
+      for (final other in others) {
+        expect(
+          at(blend).center.dy,
+          closeTo(at('layer-$other-$id').center.dy, 1),
+          reason: 'premise: $other of $id on one line with $blend',
+        );
+      }
+    }
+    final ends = at('layer-blend-$row').right;
+
+    view.value = const LayersPanelView(pictures: LayersPanelPictures.large);
+    await tester.pumpAndSettle();
+    for (final MapEntry(key: id, value: (blend, others)) in held.entries) {
+      final whole = at('layer-row-$id');
+      for (final other in others) {
+        final rect = at('layer-$other-$id');
+        expect(rect.bottom, lessThanOrEqualTo(whole.center.dy + 1));
+        expect(
+          rect.center.dy,
+          closeTo(at('layer-name-$id').center.dy, 1),
+          reason: '$other of $id stands by the name',
+        );
+      }
+      expect(at(blend).top, greaterThanOrEqualTo(whole.center.dy - 1));
+      expect(at(blend).bottom, lessThanOrEqualTo(whole.bottom));
+      expect(whole.height, at('layer-row-$row').height);
+    }
+    expect(at('layer-blend-$row').right, ends);
+    final label = at('layer-mark-$row');
+    expect(
+      label.height,
+      closeTo(at('layer-row-$row').height, 2),
+      reason: 'the label is the whole row tall',
+    );
+  });
+
+  testWidgets('beside the largest pictures a cel\'s name stands on its row\'s '
+      'upper line, as the layers\' do', (tester) async {
+    late LayerId row;
+    final session = sessionWith((s) => row = numbered(s, [2, 4]));
+    final view = await pumpPanel(tester, session, all, height: 1400);
+    final cel = find.byType(LayerCelRow).first;
+    double nameAt() =>
+        tester
+            .getCenter(find.descendant(of: cel, matching: find.anyText()))
+            .dy -
+        tester.getRect(cel).top;
+
+    expect(nameAt(), closeTo(tester.getSize(cel).height / 2, 1));
+    view.value = const LayersPanelView(
+      allCels: true,
+      pictures: LayersPanelPictures.large,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      nameAt(),
+      closeTo(
+        tester.getCenter(find.named('layers-layer-name-$row')).dy -
+            tester.getRect(find.named('layers-layer-row-$row')).top,
+        1.5,
+      ),
+    );
+  });
+
+  testWidgets('a row as tall as its picture writes its label\'s name out, one '
+      'on the timeline\'s line its short name (I-187-Q9)', (tester) async {
+    const process = LayerProcess.layout;
+    expect(
+      layerStepLabel(process),
+      isNot(layerStepAbbrev(process)),
+      reason: 'premise: the name and its short form differ',
+    );
+    late LayerId row;
+    final session = sessionWith((s) => row = numbered(s, [2]));
+    expect(
+      session.layerById(row)!.mark.process,
+      process,
+      reason: 'premise: a drawing row starts as a layout',
+    );
+    final view = await pumpPanel(tester, session, now);
+    List<String> written() => [
+      for (final word
+          in tester
+              .renderObject<RenderLabelPlate>(
+                find.descendant(
+                  of: find.named('layers-layer-mark-$row'),
+                  matching: find.byType(LayerMarkPlate),
+                ),
+              )
+              .words)
+        word.text,
+    ];
+
+    expect(written(), [layerStepAbbrev(process)]);
+    for (final pictures in [
+      LayersPanelPictures.medium,
+      LayersPanelPictures.large,
+    ]) {
+      view.value = LayersPanelView(pictures: pictures);
+      await tester.pumpAndSettle();
+      expect(written(), [layerStepLabel(process)], reason: '$pictures');
+    }
   });
 
   test('the view a file keeps is the view it was', () {

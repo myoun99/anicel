@@ -40,6 +40,7 @@ class LayerCelRow extends StatelessWidget {
     required this.wordOf,
     required this.pictures,
     required this.pictureHeight,
+    required this.twoLines,
     required this.moves,
     required this.standOf,
     required this.onPressed,
@@ -53,6 +54,10 @@ class LayerCelRow extends StatelessWidget {
   final String Function() wordOf;
   final RowPictures? pictures;
   final double pictureHeight;
+
+  /// Whether the layers' rows stand on two lines ([LayerRowCel.twoLines]):
+  /// the name is on the upper one, as theirs are.
+  final bool twoLines;
 
   /// What says [wordOf] and [standOf] may answer another way.
   final Listenable moves;
@@ -116,11 +121,20 @@ class LayerCelRow extends StatelessWidget {
             ),
             ?_picture(colours, quiet: !stand.current),
             Expanded(
-              child: EllipsisText(
-                '${layer.name}$word',
-                style: stand.current
-                    ? style.copyWith(color: colours.primary)
-                    : style,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: FractionallySizedBox(
+                  heightFactor: twoLines ? 0.5 : 1,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: EllipsisText(
+                      '${layer.name}$word',
+                      style: stand.current
+                          ? style.copyWith(color: colours.primary)
+                          : style,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],

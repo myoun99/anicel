@@ -160,8 +160,7 @@ class TabRailWiring {
   /// bases, for a host whose panel does not read it off its layers itself.
   ///
   /// [under] is what a row's twirl opens where it is not its lanes. A place
-  /// that shows every row's picture on its line has no [bigRows], and one
-  /// with no room for the blend column no [blend].
+  /// that shows every row's picture on its line has no [bigRows].
   TimelineGridHooks rows(
     BuildContext context, {
     required List<PropertyLaneRow> Function(Layer layer) lanesOf,
@@ -171,7 +170,6 @@ class TabRailWiring {
     AttachStands attach = AttachStands.none,
     RowsUnder? under,
     bool bigRows = true,
-    bool blend = true,
   }) {
     final session = _session;
     final presses = _presses;
@@ -269,7 +267,7 @@ class TabRailWiring {
       layerEyeOnOf: switches.isLayerEyeOn,
       layerOnTimesheetOf: switches.isLayerOnTimesheet,
       layerClipsOf: switches.isLayerClipping,
-      onLayerBlendModeSelected: blend ? presses.pickBlendMode : null,
+      onLayerBlendModeSelected: presses.pickBlendMode,
       opacityDragPreview: session.opacityVerbs.dragPreview,
       currentRowHooks: labels.currentRowHooks,
       rowDragHooks: rowDragHooks,
