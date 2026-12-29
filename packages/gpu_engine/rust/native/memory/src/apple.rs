@@ -1,12 +1,17 @@
-//! Apple: the hardware's memory size, and the task's VM info. Only the
+//! Apple: the hardware's memory size, the task's VM info, and a Mac's own
+//! account of its pages. Only the
 //! iPhone family (iOS and iPadOS — TARGET_OS_IPHONE) gives an app an
 //! allowance of its own.
 
 use std::mem::size_of;
 use std::ptr::null_mut;
+#[cfg(target_os = "macos")]
+use std::sync::LazyLock;
 
 use mach2::kern_return::KERN_SUCCESS;
 use mach2::message::mach_msg_type_number_t;
+#[cfg(target_os = "macos")]
+use mach2::port::mach_port_t;
 use mach2::task::task_info;
 use mach2::task_info::{TASK_VM_INFO, task_vm_info};
 use mach2::traps::mach_task_self;
@@ -56,9 +61,40 @@ pub(crate) fn available() -> Option<u64> {
     Some(unsafe { os_proc_available_memory() } as u64)
 }
 
+/// What of the Mac's memory nothing holds, and what it would take back
+/// without a word: the free pages, the files' it keeps in case, and what
+/// apps gave up to be taken — all but Activity Monitor's 「Memory Used」, its
+/// free and its 「Cached Files」. As Windows says it: free, or on standby.
+///
+/// ↩️It said none (card a-mac-never-says-how-much-memory-is-left,
+/// 2026-12-29), and the Preferences wrote 「—」 on a Mac alone. ⛔No limit on
+/// this app: that stays none ([`app_limit`]).
+///
+/// ⚠️The free count holds the pages read ahead of an asking, which the
+/// files' count holds too (XNU's `host_statistics64`): taken off once.
 #[cfg(target_os = "macos")]
 pub(crate) fn available() -> Option<u64> {
-    None
+    /// The host's port, asked for once: each asking takes a right on it.
+    static HOST: LazyLock<mach_port_t> =
+        // SAFETY: no arguments; it hands this task's right on its host.
+        LazyLock::new(|| unsafe { mach2::mach_init::mach_host_self() });
+    // SAFETY: a struct of integers alone.
+    let mut pages: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
+    let mut count = libc::HOST_VM_INFO64_COUNT;
+    // SAFETY: the host's VM counts, into a struct as long as the count says.
+    let said = unsafe {
+        libc::host_statistics64(
+            *HOST,
+            libc::HOST_VM_INFO64,
+            (&raw mut pages).cast(),
+            &mut count,
+        )
+    };
+    // SAFETY: set before the process's first line, and never after.
+    let page = unsafe { mach2::vm_page_size::vm_page_size } as u64;
+    let free = u64::from(pages.free_count).saturating_sub(u64::from(pages.speculative_count));
+    let taken_back = u64::from(pages.external_page_count) + u64::from(pages.purgeable_count);
+    (said == KERN_SUCCESS).then_some((free + taken_back) * page)
 }
 
 /// Apple has no per-mapping account a process can read of itself: the line

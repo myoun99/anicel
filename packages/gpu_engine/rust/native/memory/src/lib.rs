@@ -64,7 +64,7 @@ pub fn footprint() -> Option<u64> {
 /// How much more this process may take before the OS stops it. On iOS that
 /// is the real ceiling — what is left of the app's own allowance, which is
 /// neither the device's free RAM nor a fraction of its total; elsewhere the
-/// closest honest answer is the machine's free memory, and a Mac gives none.
+/// closest honest answer is the machine's free memory.
 pub fn available() -> Option<u64> {
     os::available()
 }
