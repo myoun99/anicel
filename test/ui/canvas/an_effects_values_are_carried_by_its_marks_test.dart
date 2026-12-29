@@ -375,7 +375,12 @@ void main() {
 
   testWidgets('🎯a colour is the app\'s own colour button, and what is turned '
       'in its window is written once, as it closes', (tester) async {
-    final effect = LayerEffect.defaults(id: id, kind: EffectKind.glow);
+    // Of its own two colours, which are read at no other word.
+    final effect = LayerEffect(
+      id: id,
+      kind: EffectKind.glow,
+      parameters: {'glowColors': EffectParameter(value: 1)},
+    );
     final s = sessionOf(effect, null);
     await pumpArea(tester, s);
     expect(find.byType(ColorSwatchButton), findsNWidgets(2));
