@@ -883,13 +883,13 @@ class ProjectImportDoors {
     // resolve their owner through the cut that now exists.
     final bakedCut = _project.cutById(cutId);
     if (bakedCut != null) {
-      for (final cel in expansion.cels) {
-        landImportedCel(
-          store,
-          _project.brushFrameKeyForCut(bakedCut, cel.layerId, cel.frameId),
-          cel.surface,
-        );
-      }
+      landImportedCels(store, [
+        for (final cel in expansion.cels)
+          (
+            _project.brushFrameKeyForCut(bakedCut, cel.layerId, cel.frameId),
+            cel.surface,
+          ),
+      ]);
     }
 
     // The last row may be a folder — the file's, where it joined a cut, or
@@ -2182,8 +2182,8 @@ class ProjectImportDoors {
   /// takes with it — so it is put in the store, no step of its own — or,
   /// where the cel was there before, [lay]'s to put on it.
   ///
-  /// One [made] already — a run's, off the read it was folded by ([_readRun])
-  /// — is laid as it is.
+  /// The ones [made] already — a run's, off the read it was folded by
+  /// ([_readRun]) — land as they are, together ([landImportedCels]).
   ///
   /// With [onFailed], a bake that throws leaves its cel empty and is
   /// reported, and the rest go on: the structure is already committed, and
@@ -2239,13 +2239,21 @@ class ProjectImportDoors {
     // track through the inserted cut.
     final cut = _project.cutById(cutId);
     if (cut != null) {
-      var done = 0;
+      BrushFrameKey celOf(PlannedCelBake bake) => _project.brushFrameKeyForCut(
+        cut,
+        rowId ?? bake.layerId,
+        bake.frameId,
+      );
+      final toMake = _landTheMade(bakes, made, celOf);
+      var done = bakes.length - toMake.length;
+      if (done > 0) {
+        onProgress?.call(done, bakes.length);
+      }
       ({Object error, StackTrace stack})? thrown;
       await Turns(atOnce).eachAsItLands<PlannedCelBake, Object>(
-        bakes,
-        decoded: (bake) async =>
-            made?.call(bake) ??
-            await _bakePictureOrWhy(pictureOf(bake, cut.canvasSize)),
+        toMake,
+        decoded: (bake) =>
+            _bakePictureOrWhy(pictureOf(bake, cut.canvasSize)),
         landed: (bake, got) async {
           try {
             final surface = await _celOf(
@@ -2253,16 +2261,7 @@ class ProjectImportDoors {
               (size) => standing(bake, size, cut.canvasSize),
               cut.canvasSize,
             );
-            final cel = _project.brushFrameKeyForCut(
-              cut,
-              rowId ?? bake.layerId,
-              bake.frameId,
-            );
-            if (lay == null) {
-              landImportedCel(_renderCaches.brushFrameStore, cel, surface);
-            } else {
-              lay(cel, surface);
-            }
+            (lay ?? _landInTheStore)(celOf(bake), surface);
           } on Object catch (error, stack) {
             if (onFailed == null) {
               thrown ??= (error: error, stack: stack);
@@ -2310,17 +2309,39 @@ class ProjectImportDoors {
     }
   }
 
-  /// The cel a bake [got], on a [canvas]: one made already, or its picture laid
-  /// where one of its size is [standing] — or what kept it from being made,
-  /// thrown.
+  void _landInTheStore(BrushFrameKey cel, BitmapSurface surface) =>
+      landImportedCel(_renderCaches.brushFrameStore, cel, surface);
+
+  /// Lands those of [bakes] that are [made] already, together, and answers
+  /// the ones still to make.
+  List<PlannedCelBake> _landTheMade(
+    List<PlannedCelBake> bakes,
+    BitmapSurface? Function(PlannedCelBake bake)? made,
+    BrushFrameKey Function(PlannedCelBake bake) celOf,
+  ) {
+    if (made == null) {
+      return bakes;
+    }
+    final cels = <(BrushFrameKey, BitmapSurface)>[];
+    final toMake = <PlannedCelBake>[];
+    for (final bake in bakes) {
+      if (made(bake) case final cel?) {
+        cels.add((celOf(bake), cel));
+      } else {
+        toMake.add(bake);
+      }
+    }
+    landImportedCels(_renderCaches.brushFrameStore, cels);
+    return toMake;
+  }
+
+  /// The cel a bake [got], on a [canvas]: its picture laid where one of its
+  /// size is [standing] — or what kept it from being made, thrown.
   static Future<BitmapSurface> _celOf(
     Object got,
     TransformPose Function(CanvasSize size) standing,
     CanvasSize canvas,
   ) async {
-    if (got is BitmapSurface) {
-      return got;
-    }
     if (got is _Unmade) {
       Error.throwWithStackTrace(got.error, got.stack);
     }

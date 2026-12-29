@@ -1318,6 +1318,22 @@ void landImportedCel(
   store.parkBehind();
 }
 
+/// [cels], each made already, landed by an IMPORT as ONE edit
+/// ([BrushFrameStore.asOneEdit]).
+///
+/// 🔬Landed one by one, each was told to all that shows the film: 144
+/// pictures of a run into a film of 350 cuts stood the window for 89 ms, 62%
+/// of it the storyboard's green band read anew at each (서피스 2026-12-30,
+/// card a-run-of-pictures-stands-the-window-as-it-lands).
+void landImportedCels(
+  BrushFrameStore store,
+  Iterable<(BrushFrameKey, BitmapSurface)> cels,
+) => store.asOneEdit(() {
+  for (final (key, surface) in cels) {
+    landImportedCel(store, key, surface);
+  }
+});
+
 /// Bakes [surface] as [key]'s cel — the exact donation pair the drawing
 /// commit uses (display cache seeds the frame state, then the baked
 /// truth + the edit mark), so playback/thumbnails see the cel
