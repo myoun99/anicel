@@ -2169,7 +2169,14 @@ void main() {
   /// 396 → 395 on 2026-12-28: `TreePlan._paintedOp` is under sixty lines
   /// again — what lays one picture over an earlier one is told by `_laysOf`,
   /// beside `_lawOf` (`PaintedOnEarlier`) —, and nothing came.
-  const longBodies = 395;
+  ///
+  /// ⚠️395 → 396 on 2026-12-30, one named (the-fx-system-grows-with-its-
+  /// users-Q1, the marks an effect's values are touched by on the canvas):
+  /// `effectHandlesOf` (524) is the table of what each kind of effect shows
+  /// there, an arm a kind, and says nothing else. Split, a kind's marks
+  /// would have to be looked for. 🔬`clean_code_diff` over the lane under it
+  /// (`b7ccead973`) names that one added and nothing gone.
+  const longBodies = 396;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
