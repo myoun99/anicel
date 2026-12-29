@@ -298,7 +298,9 @@ class ExportCelGroupPlan {
     this.documents = const [],
     this.writesSheetInk = false,
     Map<CutId, Iterable<ExportCelSheet> Function()> leftOut = const {},
+    Map<CutId, Map<LayerId, int> Function()> unnamed = const {},
   }) : _leftOut = leftOut,
+       _unnamed = unnamed,
        cels = [
         for (final sheet in sheets)
           if (sheet.planned) sheet.look,
@@ -325,6 +327,18 @@ class ExportCelGroupPlan {
 
   final Map<CutId, Iterable<ExportCelSheet> Function()> _leftOut;
 
+  /// How many drawings of each stack of [cut], by its base, hold a picture
+  /// and wear no name — so are no file ([_fileCelName]), whichever way the
+  /// row's switch is ([_unnamedIn]). Read a cut at a time, as [leftOutOf]
+  /// is.
+  ///
+  /// 🗣️I-153-Q5 (유저 2026-12-18): 「흐린 줄에 경고」 — a row is born with
+  /// an unnamed cel, so a new project drawn in and exported stood as a dim
+  /// row of no file, and nothing said why.
+  Map<LayerId, int> unnamedOf(CutId cut) => _unnamed[cut]?.call() ?? const {};
+
+  final Map<CutId, Map<LayerId, int> Function()> _unnamed;
+
   /// The cuts the list can show: every one with a file in it, a drawing's
   /// or a document's, whether or not its row's switch is on
   /// ([leftOutOf]).
@@ -334,13 +348,24 @@ class ExportCelGroupPlan {
   /// window opened on — and the pair's timesheets, listed in the cut the
   /// export walks the pair from, stood in no row. A document is a file the
   /// list shows as a drawing is. F-751: and a cut whose every row was off
-  /// was no cut of the list, with no way there to switch one on.
-  late final Set<CutId> listedCuts = {
-    for (final sheet in sheets) sheet.cut.id,
-    for (final document in documents) document.listedIn.id,
-    for (final cut in _leftOut.keys)
-      if (leftOutOf(cut).isNotEmpty) cut,
-  };
+  /// was no cut of the list, with no way there to switch one on. I-153-Q5:
+  /// nor one whose only drawings want a name ([unnamedOf]), with no way
+  /// there to be told.
+  late final Set<CutId> listedCuts = _cutsListed();
+
+  Set<CutId> _cutsListed() {
+    final withFiles = {
+      for (final sheet in sheets) sheet.cut.id,
+      for (final document in documents) document.listedIn.id,
+    };
+    return {
+      ...withFiles,
+      for (final cut in _leftOut.keys)
+        if (!withFiles.contains(cut) &&
+            (leftOutOf(cut).isNotEmpty || unnamedOf(cut).isNotEmpty))
+          cut,
+    };
+  }
 
   /// Every file of the documents the export writes beside the cels — each
   /// cut's timesheet, its cut envelope — in the order the walk meets them:
@@ -528,6 +553,34 @@ Iterable<ExportCelSheet> _celSheetsFor(
   for (final bundle in _celBundlesOf(cut, selection)) {
     yield* _axisSheets(bundle, cut, unnamedFiled: unnamedFiled);
   }
+}
+
+/// How many drawings of each stack of [cut] hold a picture and wear no
+/// name ([ExportCelGroupPlan.unnamedOf]) — of the stacks the files hold a
+/// picture of, or of those left out, as [cut] says.
+///
+/// An image row's that is the layer itself is a file ([_fileCelName]); the
+/// one a 겸용 cut shows of its own beside it is none, and counted: the
+/// group is walked once. ⛔Not a direction row's: its block names it
+/// ([_celsOf]).
+Map<LayerId, int> _unnamedIn(_CutRun cut, ExportCelsSelection selection) {
+  final counted = <LayerId, int>{};
+  for (final bundle in _celBundlesOf(cut, selection)) {
+    final axis = bundle.axis;
+    if (axis.kind == LayerKind.instruction) {
+      continue;
+    }
+    final nameOf = exportCelNamesOf(axis);
+    final group = _bundleAcrossTheGroup(cut, bundle);
+    final unnamed = axis.frames.where((frame) {
+      final placed = nameOf(frame) == null ? _placedIn(group, frame) : null;
+      return placed != null && _holdsAPicture(placed, cut.drawn);
+    }).length;
+    if (unnamed > 0) {
+      counted[exportCelsStackOf(axis, cut.cut.layers)] = unnamed;
+    }
+  }
+  return counted;
 }
 
 /// One bundle before its cels are counted: the layer whose frames number
@@ -1269,6 +1322,7 @@ ExportCelGroupPlan buildExportCelGroupPlan({
   final projectScope = spec.scope == ExportScopeKind.project;
   final sheets = <ExportCelSheet>[];
   final leftOut = <CutId, Iterable<ExportCelSheet> Function()>{};
+  final unnamed = <CutId, Map<LayerId, int> Function()>{};
   final documents = <ExportDocumentSheet>[];
   for (final cut in exportCutsInScope(
     project: project,
@@ -1299,6 +1353,10 @@ ExportCelGroupPlan buildExportCelGroupPlan({
     // no name from one that is.
     leftOut[cut.id] = () =>
         _celSheetsFor(entryOf(naming(), ofLeftOut: true), selection);
+    unnamed[cut.id] = () => {
+      for (final ofLeftOut in [false, true])
+        ..._unnamedIn(entryOf(run, ofLeftOut: ofLeftOut), selection),
+    };
     documents.addAll(
       _documentsOf(entry, overrides, sheetPagesOf ?? (cut) => 1),
     );
@@ -1306,6 +1364,7 @@ ExportCelGroupPlan buildExportCelGroupPlan({
   return ExportCelGroupPlan(
     sheets: sheets,
     leftOut: leftOut,
+    unnamed: unnamed,
     documents: documents,
     writesSheetInk: spec.writesSheetInk(fps: project.fps),
   );

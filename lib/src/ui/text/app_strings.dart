@@ -2157,6 +2157,10 @@ enum AppStrings {
   String get exLayer => _s('exLayer');
   String exCelCount(int count) => _count('exCelCount', count);
 
+  /// The Cels list's warning of drawings that hold a picture and are no file
+  /// for want of a name (I-153-Q5).
+  String exUnnamedCels(int count) => _count('exUnnamedCels', count);
+
   String get exProject => _s('exProject');
   String get exCut => _s('exCut');
   String get exWhite => _s('exWhite');
@@ -4383,6 +4387,8 @@ enum AppStrings {
     'exLayer': 'Layer',
     'exCelCount': '{n} cels',
     'exCelCountOne': '{n} cel',
+    'exUnnamedCels': '{n} cels have no name and are not exported',
+    'exUnnamedCelsOne': '{n} cel has no name and is not exported',
     'exProject': 'Project',
     'exCut': 'Cut',
     'exWhite': 'White',
@@ -7372,6 +7378,8 @@ enum AppStrings {
     'exLayer': 'レイヤー',
     'exCelCount': '{n}枚',
     'exCelCountOne': '{n}枚',
+    'exUnnamedCels': '名前のないセルが{n}枚あり、書き出されません',
+    'exUnnamedCelsOne': '名前のないセルが{n}枚あり、書き出されません',
     'exProject': 'プロジェクト',
     'exCut': 'カット',
     'exWhite': '白',
@@ -10608,6 +10616,8 @@ enum AppStrings {
     'exLayer': '레이어',
     'exCelCount': '{n}장',
     'exCelCountOne': '{n}장',
+    'exUnnamedCels': '이름이 지정되지 않은 셀 {n}장 — 내보내지 않습니다',
+    'exUnnamedCelsOne': '이름이 지정되지 않은 셀 {n}장 — 내보내지 않습니다',
     'exProject': '프로젝트',
     'exCut': '컷',
     'exWhite': '흰색',
@@ -13990,6 +14000,8 @@ enum AppStrings {
     'exLayer': 'Calque',
     'exCelCount': '{n} cellulos',
     'exCelCountOne': '{n} cellulo',
+    'exUnnamedCels': '{n} cellulos sans nom ne sont pas exportés',
+    'exUnnamedCelsOne': '{n} cellulo sans nom n’est pas exporté',
     'exProject': 'Projet',
     'exCut': 'Plan',
     'exWhite': 'Blanc',
@@ -17256,6 +17268,8 @@ enum AppStrings {
     'exLayer': '图层',
     'exCelCount': '{n}张',
     'exCelCountOne': '{n}张',
+    'exUnnamedCels': '有 {n} 张赛璐珞未命名，不会导出',
+    'exUnnamedCelsOne': '有 {n} 张赛璐珞未命名，不会导出',
     'exProject': '项目',
     'exCut': '镜头',
     'exWhite': '白色',
@@ -20333,6 +20347,8 @@ enum AppStrings {
     'exLayer': '圖層',
     'exCelCount': '{n}張',
     'exCelCountOne': '{n}張',
+    'exUnnamedCels': '有 {n} 張賽璐珞未命名，不會匯出',
+    'exUnnamedCelsOne': '有 {n} 張賽璐珞未命名，不會匯出',
     'exProject': '專案',
     'exCut': '鏡頭',
     'exWhite': '白色',

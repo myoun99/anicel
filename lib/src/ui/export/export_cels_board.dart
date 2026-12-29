@@ -23,6 +23,7 @@ import '../widgets/app_tooltip.dart';
 import '../widgets/boolean_dot.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/warning_glyph.dart';
 import 'export_cel_group_plan.dart';
 import 'export_cels_sheet_strips.dart';
 
@@ -63,10 +64,15 @@ final class ExportCelsLayerRow extends ExportCelsBoardRow {
     required super.state,
     required this.sheets,
     this.leftOut = false,
+    this.unnamed = 0,
   });
 
   @override
   final bool leftOut;
+
+  /// How many drawings of the stack hold a picture and are no file for want
+  /// of a name ([ExportCelGroupPlan.unnamedOf]) — what its warning says.
+  final int unnamed;
 
   /// The stack's base: what the row IS — where the list stands, what the
   /// attach column opens, what it is called — whichever row of the stack
@@ -832,6 +838,11 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
   /// it holds a file (its attach column is where a picture is put back).
   /// Dead while an export runs, as the rest of the board is: standing on a
   /// row turns the preview, and the preview shows what the run is writing.
+  ///
+  /// After it, the warning of drawings that are no file for want of a name,
+  /// its words where the pointer rests (🗣️I-153-Q5, 유저 2026-12-18: 「흐린
+  /// 줄에 경고 … 툴팁으로 이름 지정안되있다고 표시」) — its place kept while
+  /// there are none.
   Widget _name(BuildContext context, ExportCelsBoardRow row, Color ink) {
     final idValue = row.idValue;
     final standOn = widget.enabled ? () => widget.onStoodOn(row) : null;
@@ -841,17 +852,31 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
         mouseCursor: AppCursors.press,
         key: ValueKey<String>('export-cels-stand-$idValue'),
         onTap: silentPress(standOn),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: EllipsisText(
-            switch (widget.layerFolderOf?.call(row)) {
-              final folder? => '$folder/',
-              null => row.name,
-            },
-            key: ValueKey<String>('export-cels-name-$idValue'),
-            maxLines: 1,
-            style: layerRowNameStyle(context).copyWith(color: ink),
-          ),
+        child: Row(
+          children: [
+            Flexible(
+              child: EllipsisText(
+                switch (widget.layerFolderOf?.call(row)) {
+                  final folder? => '$folder/',
+                  null => row.name,
+                },
+                key: ValueKey<String>('export-cels-name-$idValue'),
+                maxLines: 1,
+                style: layerRowNameStyle(context).copyWith(color: ink),
+              ),
+            ),
+            if (row case ExportCelsLayerRow(:final unnamed))
+              AppTooltip(
+                key: ValueKey<String>('export-cels-unnamed-$idValue'),
+                message: unnamed == 0
+                    ? ''
+                    : AppText.strings.exUnnamedCels(unnamed),
+                child: WarningGlyph(
+                  Theme.of(context).colorScheme,
+                  lit: unnamed > 0,
+                ),
+              ),
+          ],
         ),
       ),
     );

@@ -36,8 +36,10 @@ import 'package:anicel/src/ui/timeline/timeline_block_word.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/widgets/app_scrollbar_lane.dart';
+import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
+import 'package:anicel/src/ui/widgets/warning_glyph.dart';
 
 import '../../helpers/every_frame_drawn.dart';
 import '../../helpers/export_cels_alone.dart';
@@ -165,9 +167,22 @@ void main() {
     ExportCelsLaying camera = const (laid: false, onPressed: null),
     ExportCelsLaying guides = const (laid: false, onPressed: null),
     CelsExportSpec spec = celsAlone,
+    Map<LayerId, int> unnamed = const {},
   }) async {
     pressed.clear();
-    final (:rows, cut: _) = listOf(delta: delta, spec: spec);
+    final rows = [
+      for (final row in listOf(delta: delta, spec: spec).rows)
+        if (row case ExportCelsLayerRow(:final layer)
+            when unnamed.containsKey(layer.id))
+          ExportCelsLayerRow(
+            layer: layer,
+            state: row.state,
+            sheets: row.sheets,
+            unnamed: unnamed[layer.id]!,
+          )
+        else
+          row,
+    ];
     final stood = standing.settledOn(rows);
     await tester.pumpWidget(
       MaterialApp(
@@ -292,6 +307,42 @@ void main() {
     for (final id in ['a', 'b']) {
       expect(find.named('export-cels-layer-attach-arrow-$id'), findsNothing);
     }
+  });
+
+  // 🗣️I-153-Q5 (유저 2026-12-18): 「흐린 줄에 경고 … 툴팁으로 이름
+  // 지정안되있다고 표시」.
+  testWidgets('🚨a row whose drawings want a name wears the app\'s warning '
+      'after its own, its words where the pointer rests — and keeps the '
+      'warning\'s place while none do', (tester) async {
+    final strings = AppText.strings;
+    WarningGlyph glyph(String id) => tester.widget<WarningGlyph>(
+      find.descendant(
+        of: keyed('export-cels-unnamed-$id'),
+        matching: find.byType(WarningGlyph),
+      ),
+    );
+    String said(String id) =>
+        tester.widget<AppTooltip>(keyed('export-cels-unnamed-$id')).message;
+
+    await pumpBoard(tester);
+    expect(said('a'), isEmpty);
+    expect(glyph('a').color, Colors.transparent);
+    final seat = tester.getRect(keyed('export-cels-unnamed-a'));
+    final name = tester.getRect(keyed('export-cels-name-a'));
+    expect(seat.left, greaterThanOrEqualTo(name.right));
+
+    await pumpBoard(tester, unnamed: {const LayerId('a'): 2});
+    expect(said('a'), strings.exUnnamedCels(2));
+    expect(said('a'), contains('2'));
+    expect(
+      glyph('a').color,
+      Theme.of(tester.element(find.byType(ExportCelsBoard))).colorScheme.error,
+    );
+    expect(tester.getRect(keyed('export-cels-unnamed-a')), seat);
+    expect(tester.getRect(keyed('export-cels-name-a')), name);
+    expect(said('b'), isEmpty);
+    await tester.tap(keyed('export-cels-unnamed-a'));
+    expect(pressed, ['stand a'], reason: 'it stands on the row as its name');
   });
 
   // export-four-tabs (유저 2026-10-09): 「접기 펼치기 없이 한 행만 보이면되」.
