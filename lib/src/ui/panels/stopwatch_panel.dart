@@ -1,27 +1,84 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 
 import '../../core/stopwatch_clock.dart';
 import '../../models/project_frame_rate.dart';
 import '../text/app_strings.dart';
+import '../text/laid_out_glyph.dart' show laidOutGlyph;
 import '../widgets/app_icon_button.dart';
 import '../widgets/content_scrollbar.dart';
+import '../widgets/panel_flyout.dart';
+
+/// What the stopwatch counts in. 🗣️I-195-Q2 (유저 2026-12-08): 「Avid Pro
+/// Tools 의 Big Counter 처럼」 — the option taken: 「단위를 고른다(秒+コマ ·
+/// 프레임 수 · 타임코드), 기본은 秒+コマ」.
+enum StopwatchUnit {
+  secondsPlusFrames,
+  frames,
+  timecode;
+
+  /// [count] frames as this unit says them, counted at [base].
+  String say(int count, int base) => switch (this) {
+    secondsPlusFrames => secondsPlusFramesLabel(count, base),
+    frames => '$count',
+    timecode => timecodeLabel(count, base),
+  };
+
+  /// How many figures short of its place [said] is, before and after it: the
+  /// counter keeps the room of two for seconds and for frames, of three for
+  /// a bare count, so a figure gained moves none of the others.
+  ({int before, int after}) roomLeftBy(String said) {
+    int short(int places, String figures) =>
+        math.max(0, places - figures.length);
+    switch (this) {
+      case secondsPlusFrames:
+        final [seconds, frames] = said.split('+');
+        return (before: short(2, seconds), after: short(2, frames));
+      case frames:
+        return (before: short(3, said), after: 0);
+      case timecode:
+        return (before: 0, after: 0);
+    }
+  }
+}
+
+/// The stopwatch's ⋮: its units, the one it counts in current.
+List<PanelFlyoutEntry> stopwatchUnitEntries(
+  StopwatchUnit now,
+  ValueChanged<StopwatchUnit> onChanged,
+) {
+  final strings = AppText.strings;
+  return StopwatchUnit.values.asFlyoutChoices(
+    current: now,
+    keyPrefix: 'stopwatch-unit-',
+    labelOf: (unit) => switch (unit) {
+      StopwatchUnit.secondsPlusFrames =>
+        strings.frameCountEntrySecondsPlusFrames,
+      StopwatchUnit.frames => strings.frameCountEntryFrames,
+      StopwatchUnit.timecode => strings.stopwatchTimecode,
+    },
+    onPicked: onChanged,
+  );
+}
 
 /// 🗣️I-195 (유저 2026-12-05): 「스톱워치 패널? 콘티작업용? 최대한 심플하면서
-/// 프로툴 방식 참고해서」 — THE STOPWATCH: one big counter in 秒+コマ
-/// (-Q2 「Avid Pro Tools 의 Big Counter 처럼」), its run, lap and reset, the
+/// 프로툴 방식 참고해서」 — THE STOPWATCH: one big counter in the unit picked
+/// in its ⋮ ([StopwatchUnit], -Q2 「Avid Pro Tools 의 Big Counter 처럼」), as
+/// big as the panel lets it, its run, lap and reset, the
 /// laps it took, and 「블록에 적용」 (-Q1 「스톱워치 패널에 블록에 적용 버튼
 /// 만들어서, 선택한 블록 전체 혹은 서있는 블록에 적용하도록」).
 ///
 /// The counter reads the time as frames of the project's rate, exactly
-/// ([ProjectFrameRate.frameAtElapsed]), and says them as every length is
-/// said ([secondsPlusFramesLabel]) — so what it shows is what a block given
-/// it holds.
+/// ([ProjectFrameRate.frameAtElapsed]) — so what it shows, whichever way it
+/// says them, is what a block given it holds.
 class StopwatchPanel extends StatelessWidget {
   const StopwatchPanel({
     super.key,
     required this.clock,
     required this.rate,
+    this.unit = StopwatchUnit.secondsPlusFrames,
     required this.gates,
     required this.canApply,
     required this.onApply,
@@ -31,6 +88,9 @@ class StopwatchPanel extends StatelessWidget {
 
   /// The project's rate, read as it is now.
   final ProjectFrameRate Function() rate;
+
+  /// What the counter and its laps are said in.
+  final StopwatchUnit unit;
 
   /// What [canApply] moves with.
   final Listenable gates;
@@ -48,9 +108,12 @@ class StopwatchPanel extends StatelessWidget {
   static const double _inset = 8;
   static const double _gap = 8;
 
-  /// The counter's box: its figures scaled down into a narrow panel, never
-  /// up.
-  static const double _counterHeight = 44;
+  /// The least the counter's box is: a panel at its floor gives it this, and
+  /// a larger one more ([_counterHeightIn]).
+  static const double _counterLeast = 44;
+
+  /// The laps a panel with the room shows before the counter takes it.
+  static const int _lapsKept = 3;
 
   /// The buttons' row — room over a bar button's 24 for the device grid's
   /// rounding ([appIconButtonBoxOnGrid]).
@@ -63,7 +126,7 @@ class StopwatchPanel extends StatelessWidget {
   /// lap; a dock shorter than this scrolls it
   /// ([EditorPanelTab.minContentHeight]).
   static const double minContentHeight =
-      2 * _inset + _counterHeight + _gap + _rowHeight + _gap + lapHeight;
+      2 * _inset + _counterLeast + _gap + _rowHeight + _gap + lapHeight;
 
   /// The frames [clock] has run, at [rate].
   int _frames() => rate().frameAtElapsed(clock.elapsed);
@@ -83,48 +146,84 @@ class StopwatchPanel extends StatelessWidget {
     }
   }
 
+  /// How tall the counter stands in [room]: as its figures come out across
+  /// the panel's width, and no taller than leaves the buttons and the laps
+  /// theirs. 🗣️-Q2: 「패널 크기에 맞춰 커지는 큰 숫자」. ↩️It was 44 in every
+  /// panel, its figures scaled down into a narrow one and never up.
+  double _counterHeightIn(BoxConstraints room, TextStyle figures) {
+    final whole = laidOutGlyph(switch (unit) {
+      StopwatchUnit.secondsPlusFrames => '00+00',
+      StopwatchUnit.frames => '000',
+      StopwatchUnit.timecode => '00:00:00:00',
+    }, figures);
+    final free = room.maxHeight - 2 * _gap - _rowHeight;
+    return (room.maxWidth * whole.height / whole.width).clamp(
+      _counterLeast,
+      math.max(_counterLeast, free - _lapsKept * lapHeight),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final figures = DefaultTextStyle.of(context).style.copyWith(
+      fontSize: 40,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     return Padding(
       padding: const EdgeInsets.all(_inset),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 🚨THE ONE THING ON A PANEL THAT CHANGES EVERY FRAME, its own
-          // boundary (panels-are-light-by-default: 「진짜로 매 프레임 변하는
-          // 것은 명시적으로 옵트아웃」) — the rest of the panel stays still
-          // while it runs.
-          SizedBox(
-            height: _counterHeight,
-            child: RepaintBoundary(
-              child: _Counter(clock: clock, label: _counterLabel),
-            ),
-          ),
-          const SizedBox(height: _gap),
-          SizedBox(
-            height: _rowHeight,
-            child: ListenableBuilder(
-              listenable: Listenable.merge([clock, gates]),
-              builder: (context, _) => _buttons(),
-            ),
-          ),
-          const SizedBox(height: _gap),
-          // The laps' place, there before the first (⛔없다가 생기는 UI).
-          Expanded(
-            child: ListenableBuilder(
-              listenable: clock,
-              builder: (context, _) => _Laps(
-                laps: [
-                  for (final lap in clock.laps) rate().frameAtElapsed(lap),
-                ],
-                label: _label,
-              ),
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, room) => _column(
+          counterHeight: _counterHeightIn(room, figures),
+          figures: figures,
+        ),
       ),
     );
   }
+
+  Widget _column({
+    required double counterHeight,
+    required TextStyle figures,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      // 🚨THE ONE THING ON A PANEL THAT CHANGES EVERY FRAME, its own
+      // boundary (panels-are-light-by-default: 「진짜로 매 프레임 변하는
+      // 것은 명시적으로 옵트아웃」) — the rest of the panel stays still
+      // while it runs.
+      SizedBox(
+        height: counterHeight,
+        child: RepaintBoundary(
+          child: _Counter(
+            clock: clock,
+            label: _counterLabel,
+            unit: unit,
+            figures: figures,
+          ),
+        ),
+      ),
+      const SizedBox(height: _gap),
+      SizedBox(
+        height: _rowHeight,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([clock, gates]),
+          builder: (context, _) => _buttons(),
+        ),
+      ),
+      const SizedBox(height: _gap),
+      // The laps' place, there before the first (⛔없다가 생기는 UI).
+      Expanded(
+        child: ListenableBuilder(
+          listenable: clock,
+          builder: (context, _) => _Laps(
+            laps: [
+              for (final lap in clock.laps) rate().frameAtElapsed(lap),
+            ],
+            label: _label,
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _buttons() {
     final strings = AppText.strings;
@@ -163,18 +262,24 @@ class StopwatchPanel extends StatelessWidget {
 
   String _counterLabel() => _label(_frames());
 
-  String _label(int frames) =>
-      secondsPlusFramesLabel(frames, rate().countingBase);
+  String _label(int frames) => unit.say(frames, rate().countingBase);
 }
 
 /// The big counter: built again every frame while [clock] runs — and only
 /// then, and only while its panel is on screen (a ticker stands still
 /// offstage).
 class _Counter extends StatefulWidget {
-  const _Counter({required this.clock, required this.label});
+  const _Counter({
+    required this.clock,
+    required this.label,
+    required this.unit,
+    required this.figures,
+  });
 
   final StopwatchClock clock;
   final String Function() label;
+  final StopwatchUnit unit;
+  final TextStyle figures;
 
   @override
   State<_Counter> createState() => _CounterState();
@@ -222,16 +327,28 @@ class _CounterState extends State<_Counter>
   }
 
   @override
-  Widget build(BuildContext context) => FittedBox(
-    fit: BoxFit.scaleDown,
-    child: Text(
-      widget.label(),
-      key: const ValueKey<String>('stopwatch-counter'),
-      style: DefaultTextStyle.of(context).style.copyWith(
-        fontSize: 40,
-        fontFeatures: const [FontFeature.tabularFigures()],
+  Widget build(BuildContext context) {
+    final said = widget.label();
+    final (:before, :after) = widget.unit.roomLeftBy(said);
+    return FittedBox(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _roomOf(before),
+          Text(
+            said,
+            key: const ValueKey<String>('stopwatch-counter'),
+            style: widget.figures,
+          ),
+          _roomOf(after),
+        ],
       ),
-    ),
+    );
+  }
+
+  /// The room of [count] figures, none shown.
+  Widget _roomOf(int count) => SizedBox(
+    width: count * laidOutGlyph('0', widget.figures).width,
   );
 }
 

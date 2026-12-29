@@ -790,6 +790,7 @@ void main() {
     'stopwatchLap': (s) => s.stopwatchLap,
     'stopwatchReset': (s) => s.stopwatchReset,
     'stopwatchApply': (s) => s.stopwatchApply,
+    'stopwatchTimecode': (s) => s.stopwatchTimecode,
     'toolSizeAlreadyThere': (s) => s.toolSizeAlreadyThere,
     'panelStoryboard': (s) => s.panelStoryboard,
     'panelTimeline': (s) => s.panelTimeline,

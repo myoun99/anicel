@@ -987,18 +987,29 @@ class _WorkspaceTabs {
           locked: locked,
           minContentWidth: EditorWorkspace.panelLeastWidth,
           minContentHeight: StopwatchPanel.minContentHeight,
-          builder: (context) => StopwatchPanel(
-            clock: _state._stopwatch,
-            rate: () => session.projectSettings.projectFrameRate,
-            gates: Listenable.merge([
-              toolbarGateNews(session),
-              session.standing.workingPanelListenable,
-            ]),
-            canApply: () => workingPanelContextOf(session).canSetComma,
-            onApply: (frames) => workingPanelContextOf(
-              session,
-              waitIn: context,
-            ).setComma(frames),
+          sill: (context) => PanelSill(
+            keyValue: 'stopwatch',
+            settings: () => stopwatchUnitEntries(
+              _state._stopwatchUnit.value,
+              _state._setStopwatchUnit,
+            ),
+          ),
+          builder: (context) => ValueListenableBuilder<StopwatchUnit>(
+            valueListenable: _state._stopwatchUnit,
+            builder: (context, unit, _) => StopwatchPanel(
+              clock: _state._stopwatch,
+              rate: () => session.projectSettings.projectFrameRate,
+              unit: unit,
+              gates: Listenable.merge([
+                toolbarGateNews(session),
+                session.standing.workingPanelListenable,
+              ]),
+              canApply: () => workingPanelContextOf(session).canSetComma,
+              onApply: (frames) => workingPanelContextOf(
+                session,
+                waitIn: context,
+              ).setComma(frames),
+            ),
           ),
         );
       // I-2: the tool's sizes as buttons — its own preset rack now, not the

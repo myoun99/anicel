@@ -1899,6 +1899,7 @@ enum AppStrings {
   String get stopwatchLap => _s('stopwatchLap');
   String get stopwatchReset => _s('stopwatchReset');
   String get stopwatchApply => _s('stopwatchApply');
+  String get stopwatchTimecode => _s('stopwatchTimecode');
   String get panelToolSize => _s('panelToolSize');
 
   /// What the tool size panel's ＋ is refused with (I-170, 유저 2026-11-13:
@@ -4201,6 +4202,7 @@ enum AppStrings {
     'stopwatchLap': 'Lap',
     'stopwatchReset': 'Reset',
     'stopwatchApply': 'Apply to the block',
+    'stopwatchTimecode': 'Timecode',
     'panelToolSize': 'Tool size',
     'toolSizeAlreadyThere': 'That size is already there.',
     'panelStoryboard': 'Conte',
@@ -7218,6 +7220,7 @@ enum AppStrings {
     'stopwatchLap': 'ラップ',
     'stopwatchReset': 'リセット',
     'stopwatchApply': 'ブロックに適用',
+    'stopwatchTimecode': 'タイムコード',
     'panelToolSize': 'ツールサイズ',
     'toolSizeAlreadyThere': '同じサイズが既にあります。',
     'panelStoryboard': 'コンテ',
@@ -10480,6 +10483,7 @@ enum AppStrings {
     'stopwatchLap': '랩',
     'stopwatchReset': '리셋',
     'stopwatchApply': '블록에 적용',
+    'stopwatchTimecode': '타임코드',
     'panelToolSize': '툴 사이즈',
     'toolSizeAlreadyThere': '같은 크기가 이미 있습니다.',
     'panelStoryboard': '콘티',
@@ -13876,6 +13880,7 @@ enum AppStrings {
     'stopwatchLap': 'Tour',
     'stopwatchReset': 'Remettre à zéro',
     'stopwatchApply': 'Appliquer au bloc',
+    'stopwatchTimecode': 'Timecode',
     'panelToolSize': 'Taille de l\'outil',
     'toolSizeAlreadyThere': 'Cette taille existe déjà.',
     'panelStoryboard': 'Conte',
@@ -17180,6 +17185,7 @@ enum AppStrings {
     'stopwatchLap': '计次',
     'stopwatchReset': '重置',
     'stopwatchApply': '应用到块',
+    'stopwatchTimecode': '时间码',
     'panelToolSize': '工具大小',
     'toolSizeAlreadyThere': '该大小已存在。',
     'panelStoryboard': '分镜',
@@ -20289,6 +20295,7 @@ enum AppStrings {
     'stopwatchLap': '計次',
     'stopwatchReset': '重設',
     'stopwatchApply': '套用到區塊',
+    'stopwatchTimecode': '時間碼',
     'panelToolSize': '工具大小',
     'toolSizeAlreadyThere': '該大小已存在。',
     'panelStoryboard': '分鏡',
