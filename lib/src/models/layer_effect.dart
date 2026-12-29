@@ -2359,6 +2359,72 @@ enum EffectKind {
     category: EffectCategory.distort,
   ),
 
+  /// Warp: the paper's picture bent to one of fifteen shapes (`WarpStyle`),
+  /// and drawn nearer on one side of it than on the other.
+  ///
+  /// 🗣️유저 2026-12-29: 「다른프로툴기준. 없으면 알아서 판단해서」. Its names,
+  /// ranges and first values are AE's, what each shape is our own.
+  warp(
+    'warp',
+    label: 'Warp',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'warpStyle',
+        label: 'Warp Style',
+        // In the order of WarpStyle's own.
+        choices: [
+          EffectChoice(id: 'warpArc', label: 'Arc'),
+          EffectChoice(id: 'warpArcLower', label: 'Arc Lower'),
+          EffectChoice(id: 'warpArcUpper', label: 'Arc Upper'),
+          EffectChoice(id: 'warpArch', label: 'Arch'),
+          EffectChoice(id: 'warpBulge', label: 'Bulge'),
+          EffectChoice(id: 'warpShellLower', label: 'Shell Lower'),
+          EffectChoice(id: 'warpShellUpper', label: 'Shell Upper'),
+          EffectChoice(id: 'warpFlag', label: 'Flag'),
+          EffectChoice(id: 'warpWave', label: 'Wave'),
+          EffectChoice(id: 'warpFish', label: 'Fish'),
+          EffectChoice(id: 'warpRise', label: 'Rise'),
+          EffectChoice(id: 'warpFisheye', label: 'Fisheye'),
+          EffectChoice(id: 'warpInflate', label: 'Inflate'),
+          EffectChoice(id: 'warpTwist', label: 'Twist'),
+          EffectChoice(id: 'warpSqueeze', label: 'Squeeze'),
+        ],
+      ),
+      EffectParameterSpec.choice(
+        id: 'warpAxis',
+        label: 'Warp Axis',
+        choices: [
+          EffectChoice(id: 'horizontal', label: 'Horizontal'),
+          EffectChoice(id: 'vertical', label: 'Vertical'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'warpBend',
+        label: 'Bend',
+        defaultValue: 50,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'horizontalDistortion',
+        label: 'Horizontal Distortion',
+      ),
+      EffectParameterSpec.signedPercent(
+        id: 'verticalDistortion',
+        label: 'Vertical Distortion',
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
   /// AE's Wave Warp: waves that go one way over the picture, each pixel
   /// drawn to the side by as much (`MovedAbout.wave`), at its Wave Speed
   /// ([running]). Left out: the Antialiasing a quality of AE's own asks for.
@@ -5359,6 +5425,7 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
     spherize || transform || turbulentDisplace || twirl || waveWarp => true,
+    warp => true,
     median || noise || fractalNoise || dropShadow || radialShadow || glow => true,
     matteChoker || simpleChoker || bevelAlpha || bevelEdges => true,
     irisWipe || linearWipe || radialWipe || venetianBlinds => true,
@@ -5395,6 +5462,7 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
     spherize || transform || turbulentDisplace || twirl || waveWarp => false,
+    warp => false,
     median || noise || fractalNoise || dropShadow || radialShadow || glow => false,
     matteChoker || simpleChoker || bevelAlpha || bevelEdges => false,
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,

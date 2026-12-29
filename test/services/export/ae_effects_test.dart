@@ -601,6 +601,16 @@ void main() {
       all(EffectKind.twirl, {'twirlAngle': 45}, 'ADBE Twirl'),
       [45, 30, paper.width / 2, paper.height / 2],
     );
+    expect(
+      all(EffectKind.warp, {
+        'warpStyle': 13,
+        'warpAxis': 1,
+        'warpBend': -35,
+        'horizontalDistortion': 20,
+        'verticalDistortion': -15,
+      }, 'ADBE WRPMESH'),
+      [14, 2, -35, 20, -15],
+    );
     final set = aeOf(effectOf(EffectKind.transform, {
       'uniformScale': 0,
       'scaleHeight': 150,

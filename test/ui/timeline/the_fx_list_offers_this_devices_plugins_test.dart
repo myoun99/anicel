@@ -343,6 +343,7 @@ void main() {
           'add-effect-transform',
           'add-effect-turbulentDisplace',
           'add-effect-twirl',
+          'add-effect-warp',
           'add-effect-waveWarp',
         ],
         'fx-category-generate': [

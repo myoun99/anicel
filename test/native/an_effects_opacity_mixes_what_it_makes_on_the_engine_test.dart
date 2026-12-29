@@ -145,6 +145,7 @@ void main() {
       {'displaceSize': 30, 'displacePinning': 0},
     ),
     'a rough edge': (EffectKind.roughenEdges, {'edgeScale': 40}),
+    'a warp': (EffectKind.warp, {'warpStyle': 9}),
     'a transform': (
       EffectKind.transform,
       {'scaleHeight': 60, 'transformRotation': 30, 'transformOpacity': 50},

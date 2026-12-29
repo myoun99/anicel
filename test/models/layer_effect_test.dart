@@ -125,6 +125,7 @@ void main() {
             EffectKind.magnify,
             EffectKind.mirror,
             EffectKind.turbulentDisplace,
+            EffectKind.warp,
             EffectKind.waveWarp,
             EffectKind.fourColorGradient,
             EffectKind.beam,

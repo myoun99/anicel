@@ -93,6 +93,8 @@ mod stirred_tests;
 #[cfg(test)]
 mod unmult_tests;
 #[cfg(test)]
+mod warped_tests;
+#[cfg(test)]
 mod wipe_tests;
 
 use std::sync::{Arc, Mutex, PoisonError};

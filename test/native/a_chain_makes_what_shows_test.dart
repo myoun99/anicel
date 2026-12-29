@@ -374,6 +374,20 @@ void main() {
         points: {'turbulenceOffset': centre},
       ),
     ],
+    'a warp of a wave, bent and drawn smaller at an end': [
+      wave,
+      fx(
+        EffectKind.warp,
+        const {'warpBend': 60, 'horizontalDistortion': -70},
+      ),
+    ],
+    'a warp twisted, and one on its side after it': [
+      fx(EffectKind.warp, const {'warpStyle': 13, 'warpBend': 80}),
+      fx(
+        EffectKind.warp,
+        const {'warpStyle': 7, 'warpAxis': 1, 'warpBend': -40},
+      ),
+    ],
     'a transform of a wave, fainter': [
       wave,
       fx(

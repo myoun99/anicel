@@ -1941,6 +1941,7 @@ class _TreePlan {
       PlaceLawKind.polar => GpuColourLaw.polar,
       PlaceLawKind.rows => GpuColourLaw.rows,
       PlaceLawKind.stirred => GpuColourLaw.stirred,
+      PlaceLawKind.warped => GpuColourLaw.warped,
     },
     switch ((lead.law, lead.over)) {
       (final PlacedPicture law, final over?) => law.laidBy(

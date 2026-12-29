@@ -45,6 +45,8 @@ import '../core/told_by_a_row.dart';
 import '../core/turn_trig.dart';
 import '../core/unmult.dart';
 import '../core/vibrance.dart';
+import '../core/warp_style.dart';
+import '../core/warped_patch.dart';
 import '../core/wave_shape.dart';
 import '../core/wipe_shape.dart';
 import '../models/canvas_point.dart';
@@ -528,7 +530,8 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.mirror ||
     EffectKind.offset ||
     EffectKind.motionTile ||
-    EffectKind.polarCoordinates => _laidElsewherePart(effect, paper),
+    EffectKind.polarCoordinates ||
+    EffectKind.warp => _laidElsewherePart(effect, paper),
     EffectKind.displacementMap ||
     EffectKind.gradientWipe ||
     EffectKind.setMatte ||
@@ -1600,6 +1603,8 @@ _PaintPart _laidElsewherePart(ResolvedLayerEffect effect, ui.Rect? paper) {
           rows: effect.flag('tilePhaseAcross'),
         ),
       );
+    case EffectKind.warp:
+      return _warpedPart(effect, whole);
     case _:
       return _MovedPart(
         PolarTurn(
@@ -1690,6 +1695,30 @@ _PaintPart _magnifiedPart(
       share: share,
     ),
     over: over,
+  );
+}
+
+/// fx Warp: [paper]'s picture drawn to its shape's net, that tapered as its
+/// two distortions say — none where nothing bends it and neither does.
+_PaintPart _warpedPart(ResolvedLayerEffect effect, ui.Rect paper) {
+  double share(String id) => effect.parameter(id) / 100;
+  final (bend, across, down) = (
+    share('warpBend'),
+    share('horizontalDistortion'),
+    share('verticalDistortion'),
+  );
+  if ((bend, across, down) == (0.0, 0.0, 0.0)) {
+    return const _NoPart();
+  }
+  final net = WarpStyle.values[effect.parameter('warpStyle').round()].net(
+    bend,
+    width: paper.width,
+    height: paper.height,
+    // The words of Warp Axis, in order: Horizontal, Vertical.
+    onItsSide: effect.parameter('warpAxis').round() == 1,
+  );
+  return _MovedPart(
+    WarpedPatch(paper, taperedNet(net, across: across, down: down)),
   );
 }
 

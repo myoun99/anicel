@@ -217,7 +217,7 @@ pub(super) fn paper_of(words: &[u32]) -> [i32; 4] {
 }
 
 /// The four words from `at` on, a rectangle's sides.
-fn rect(words: &[u32], at: usize) -> [i32; 4] {
+pub(super) fn rect(words: &[u32], at: usize) -> [i32; 4] {
     std::array::from_fn(|side| words[at + side] as i32)
 }
 
@@ -227,7 +227,7 @@ fn pair(words: &[u32], at: usize) -> u64 {
 }
 
 /// Whether the kernels' sums hold a rectangle, and it a pixel.
-fn holds(sides: [i32; 4]) -> bool {
+pub(super) fn holds(sides: [i32; 4]) -> bool {
     sides.into_iter().all(|side| side.unsigned_abs() < 1 << 19) && some(sides)
 }
 

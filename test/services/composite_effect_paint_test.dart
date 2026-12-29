@@ -2492,6 +2492,8 @@ void main() {
         (EffectKind.offset, const <String, double>{}),
         (EffectKind.cornerPin, const <String, double>{}),
         (EffectKind.magnify, const {'magnifyOpacity': 0.0}),
+        (EffectKind.warp, const {'warpBend': 0.0}),
+        (EffectKind.warp, const {'warpBend': 0.0, 'warpStyle': 13.0}),
       ]) {
         final plan = resolveCompositeEffectPlan(
           [fx(kind, lanes)],
@@ -2650,6 +2652,7 @@ void main() {
         (EffectKind.ripple, const {'rippleRadius': 50.0}),
         (EffectKind.waveWarp, const <String, double>{}),
         (EffectKind.turbulentDisplace, const <String, double>{}),
+        (EffectKind.warp, const <String, double>{}),
       ]) {
         expect(
           () => paintedEffectsOf([fx(kind, lanes)]),

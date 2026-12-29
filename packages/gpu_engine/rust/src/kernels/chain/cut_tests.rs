@@ -8,6 +8,7 @@ use super::placed_tests::smaller;
 use super::rows_tests::crossed;
 use super::tests::lens;
 use super::tiled_tests::covering;
+use super::warped_tests::turned_over;
 use super::{Against, Chain, Chained, Colour, MapTiles, Op, Stored};
 use crate::device::Engine;
 use crate::kernels::composite::tests::{contrast, texel};
@@ -218,6 +219,8 @@ fn what_a_pixel_of_a_pass_charges() {
         ("a matrix", 1.0, Op::Colour(Colour::Matrix(matrix_words(&contrast()).expect("a matrix")))),
         ("a picture as large", 1.0, Op::Colour(smaller(1.0))),
         ("a picture a seventh as large", 1.0, Op::Colour(smaller(7.0))),
+        ("a picture bent", 1.0, Op::Colour(turned_over(picture, 1.0))),
+        ("a picture bent, a seventh as large", 1.0, Op::Colour(turned_over(picture, 1.0 / 7.0))),
         ("a wall of whole pixels", 1.0, Op::Colour(covering(1.0))),
         ("a wall of 20 pixels each", 1.0, Op::Colour(covering(20.0))),
         ("a picture by its rows", 1.0, Op::Colour(crossed(0))),

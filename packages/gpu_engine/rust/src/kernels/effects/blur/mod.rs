@@ -55,6 +55,7 @@ pub(crate) mod stirred;
 #[cfg(test)]
 mod submits_tests;
 pub(crate) mod told;
+pub(crate) mod warped;
 pub(crate) mod ways;
 
 use std::time::Duration;

@@ -39,6 +39,7 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.opticsCompensation: 'ADBE Optics Compensation',
   EffectKind.spherize: 'ADBE Spherize',
   EffectKind.twirl: 'ADBE Twirl',
+  EffectKind.warp: 'ADBE WRPMESH',
   EffectKind.blackAndWhite: 'ADBE Black&White',
   EffectKind.vibrance: 'ADBE Vibrance',
   EffectKind.shiftChannels: 'ADBE Shift Channels',

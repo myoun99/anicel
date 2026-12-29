@@ -3623,6 +3623,10 @@ enum GpuColourLaw {
   /// How much of each pixel its picture covers, as an alpha
   /// (`blur/covered.wgsl`): 1 word.
   covered,
+
+  /// The picture bent as one bicubic patch (`blur/warped.rs`): 8 words, then
+  /// sixteen places as doubles, each its low word first.
+  warped,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before

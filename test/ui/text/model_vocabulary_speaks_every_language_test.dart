@@ -170,6 +170,7 @@ void main() {
       EffectKind.opticsCompensation: 'レンズ補正',
       EffectKind.polarCoordinates: '極座標',
       EffectKind.ripple: '波紋',
+      EffectKind.warp: 'ワープ',
       EffectKind.waveWarp: '波形ワープ',
       EffectKind.fill: '塗り',
       EffectKind.gradientRamp: 'グラデーション',

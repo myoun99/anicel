@@ -14,6 +14,7 @@ use super::placed::{
     polar_words, rows_words, tiled_words,
 };
 use super::stirred::{STIRRED_WGSL, Stirred, stirred_words};
+use super::warped::{WARPED_WGSL, WARPED_WORDS, Warped, warped_words};
 use super::{Dispatch, GROUP, Hands, LAW_READS, Spends, TileRect, compile, run};
 use crate::device::Engine;
 use crate::fail;
@@ -148,6 +149,9 @@ pub(crate) enum Colour {
     /// How much of each pixel its picture covers, by how opaque one is that
     /// is not clear: fx Roughen Edges'.
     Covered([u32; 1]),
+    /// The picture bent as one bicubic patch (`warped::warped_words`): fx
+    /// Warp.
+    Warped(Warped),
 }
 
 impl Colour {
@@ -192,6 +196,7 @@ impl Colour {
             32 => ("a stir", read(words, stirred_words, Self::Stirred)),
             33 => ("a depth", read(words, depth_words, Self::Depth)),
             34 => ("a covering", read(words, |[clear]| (1..=0xffff).contains(&clear).then_some([clear]), Self::Covered)),
+            35 => ("a warp", read(words, warped_words, Self::Warped)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -203,7 +208,7 @@ impl Colour {
     fn reads_a_pixel(&self) -> u32 {
         const PLACES: u32 = 8 * 8;
         match self {
-            Self::Placed(_) => 4 * PLACES,
+            Self::Placed(_) | Self::Warped(_) => 4 * PLACES,
             Self::Rows(rows) => 2 * 4 << (2 * rows.words[4]),
             Self::Tiled(_) => PLACES,
             Self::Disc(disc) => disc.places().max(LAW_READS),
@@ -260,6 +265,7 @@ impl Colour {
             Self::Tiled(words) => paper_of(words),
             Self::Polar(turn) => paper_of(&turn.words),
             Self::Rows(rows) => paper_of(&rows.words),
+            Self::Warped(of) => of.paper(),
             // What stays alone, past the paper, goes by the paper's nearest.
             Self::Band([left, top, right, bottom, 1, ..]) => held([*left, *top, *right, *bottom]),
             _ => put,
@@ -299,7 +305,7 @@ impl Makes {
 
 /// Every law's kernel: the sources it takes, and what they make. Each law's
 /// place here is [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], Makes); 36] = [
+const KERNELS: [(&[&str], Makes); 37] = [
     (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
     (&[HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
     (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at), law_word(4u) == 1u)")),
@@ -336,6 +342,7 @@ const KERNELS: [(&[&str], Makes); 36] = [
     (&[WIDE_WGSL, DRAWN_WGSL, PERLIN_WGSL, ROUND_WGSL, KEPT_WGSL, STIRRED_WGSL], Laid("stirred_at(at)")),
     (&[DEPTH_WGSL], Laid("depth_at(at)")),
     (&[COVERED_WGSL], Laid("covered_at(at)")),
+    (&[ROUND_WGSL, WARPED_WGSL], Laid("warped_at(at)")),
 ];
 
 /// `makes` compiled, a pixel of the picture at a time, from its `sources`.
@@ -394,6 +401,10 @@ impl ColourPass {
             Colour::Tables(of) => of.told(),
             _ => [0; 5],
         };
+        let bent = match colour {
+            Colour::Warped(of) => of.known(rect.pixels()),
+            _ => ([0; WARPED_WORDS], Vec::new()),
+        };
         let (kernel, words, table): (_, &[u32], Option<&[u32]>) = match colour {
             Colour::Matrix(words) => (0, words, None),
             Colour::Change(of) => (1, &of.words, Some(&of.table[..])),
@@ -431,6 +442,7 @@ impl ColourPass {
             Colour::Stirred(of) => (33, &of.words, Some(&of.table[..])),
             Colour::Depth(words) => (34, words, None),
             Colour::Covered(words) => (35, words, None),
+            Colour::Warped(_) => (36, &bent.0, Some(&bent.1)),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
         let more = table.as_ref();
