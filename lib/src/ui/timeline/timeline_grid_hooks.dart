@@ -171,6 +171,7 @@ class TimelineGridHooks {
     this.bigRowOf,
     this.rowPictures,
     this.lanesForLayer,
+    this.rowsUnder,
     this.unionLaneForLayer,
     this.laneEdit,
     this.onToggleLaneGroup,
@@ -771,6 +772,15 @@ class TimelineGridHooks {
   /// where the host gives no provider.
   List<PropertyLaneRow> lanesOf(Layer layer) =>
       lanesForLayer?.call(layer) ?? const [];
+
+  /// Whether a row has rows of its own under it that its twirl opens and
+  /// shuts, where they are not its lanes: the layer panel's, a layer's cels.
+  final bool Function(Layer layer)? rowsUnder;
+
+  /// Whether [layer]'s row wears the twirl: its lanes', or what the host
+  /// says stands under it ([rowsUnder]).
+  bool opensUnder(Layer layer) =>
+      rowsUnder?.call(layer) ?? lanesOf(layer).isNotEmpty;
 
   /// What its lanes' labels hear ([timelineLaneLabel]) — the rail's and the
   /// sheet's alike.

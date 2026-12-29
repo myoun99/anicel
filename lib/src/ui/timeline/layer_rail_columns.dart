@@ -293,6 +293,12 @@ String layerLaneTwirlTooltip({required bool expanded}) => expanded
     ? AppText.strings.railCollapseLanes
     : AppText.strings.railExpandLanes;
 
+/// What a row's twirl says where it opens the row's cels — the layer
+/// panel's.
+String layerCelTwirlTooltip({required bool expanded}) => expanded
+    ? AppText.strings.railCollapseCels
+    : AppText.strings.railExpandCels;
+
 /// The BIG-ROW slot's cell (I-187): the button that stands [layer]'s row
 /// [timelineBigRowRows] rows tall, or back — a swipe column like every
 /// toggle on the row (「버튼이면 다 가능하도록」, `railSwipeColumns`). None

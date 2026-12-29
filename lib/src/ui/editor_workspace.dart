@@ -236,6 +236,8 @@ import 'timeline/timeline_lane_provider.dart';
 import 'timeline/timeline_layer_nav.dart';
 import '../models/onion_skin_settings.dart';
 import 'panels/effects_panel.dart';
+import 'panels/layers_panel.dart';
+import 'panels/layers_panel_view.dart';
 import 'panels/panel_sill.dart';
 import 'panels/onion_skin_panel.dart';
 import 'panels/shiage_panel.dart';
@@ -692,6 +694,11 @@ class EditorWorkspace extends StatefulWidget {
   /// fx rows at the panel's width ([EffectsPanel]).
   static const String effectsTabId = 'effects';
 
+  /// 🗣️유저 2026-12-29 (card layers-have-a-panel-of-their-own): the cut's
+  /// layers as the timeline's rail lists them, each with the cel it stands
+  /// on ([LayersPanel]).
+  static const String layersTabId = 'layers';
+
   /// 🗣️I-213 (유저 2026-12-10): 「시아게 기능용 패널」 — what the canvas is
   /// shown as while a cut is finished ([ShiagePanel]).
   static const String shiageTabId = 'shiage';
@@ -734,6 +741,7 @@ class EditorWorkspace extends StatefulWidget {
     toolSizeTabId,
     stopwatchTabId,
     effectsTabId,
+    layersTabId,
     shiageTabId,
     mediaTabId,
     mediaViewerTabId,
@@ -850,7 +858,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // strip had two: a strip holds five panel buttons in the shortest
     // window the shrink-floor test defends.
     EditorWorkspace.railGroupId(right: false, slot: 4): DockGroup(
-      tabs: [EditorWorkspace.effectsTabId],
+      tabs: [EditorWorkspace.layersTabId, EditorWorkspace.effectsTabId],
     ),
     EditorWorkspace.railGroupId(right: false, slot: 5): DockGroup(
       tabs: [EditorWorkspace.shiageTabId],
@@ -2152,6 +2160,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _brushPresetView.dispose();
     _colorView.dispose();
     _stopwatchUnit.dispose();
+    _layersView.dispose();
     _brushDetailAt
       ..removeListener(_layoutPersistence.scheduleLayoutSave)
       ..dispose();
@@ -2579,6 +2588,21 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       return;
     }
     setState(() => _colorView.value = view);
+    _layoutPersistence.scheduleLayoutSave();
+  }
+
+  /// How the layer panel shows its rows — kept where the panel layout is, as
+  /// the colour panel's view is.
+  final ValueNotifier<LayersPanelView> _layersView =
+      ValueNotifier<LayersPanelView>(const LayersPanelView());
+
+  /// The layer panel's ⋮ picked [view]: its floor is the view's
+  /// ([LayersPanel.minContentWidthIn]), as the colour panel's is.
+  void _setLayersView(LayersPanelView view) {
+    if (_layersView.value == view) {
+      return;
+    }
+    setState(() => _layersView.value = view);
     _layoutPersistence.scheduleLayoutSave();
   }
 

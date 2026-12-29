@@ -1909,6 +1909,16 @@ enum AppStrings {
   String shiageFaintColours(int colours) =>
       _s('shiageFaintColours').replaceAll('{n}', '$colours');
   String get panelEffects => _s('panelEffects');
+  String get panelLayers => _s('panelLayers');
+  String get layersViewAll => _s('layersViewAll');
+  String get layersViewNow => _s('layersViewNow');
+  String get layersOrderDown => _s('layersOrderDown');
+  String get layersOrderUp => _s('layersOrderUp');
+  String get layersPicturesNone => _s('layersPicturesNone');
+  String get layersPicturesMedium => _s('layersPicturesMedium');
+  String get layersPicturesLarge => _s('layersPicturesLarge');
+  String get railCollapseCels => _s('railCollapseCels');
+  String get railExpandCels => _s('railExpandCels');
   String get stopwatchStart => _s('stopwatchStart');
   String get stopwatchStop => _s('stopwatchStop');
   String get stopwatchLap => _s('stopwatchLap');
@@ -4221,6 +4231,16 @@ enum AppStrings {
     'shiageGapThickness': 'Gap thickness',
     'shiageFaintColours': 'Semi-transparent colours: {n}',
     'panelEffects': 'Effects',
+    'panelLayers': 'Layers',
+    'layersViewAll': 'Show every cel',
+    'layersViewNow': 'Show the current cel',
+    'layersOrderDown': 'Top to bottom',
+    'layersOrderUp': 'Bottom to top',
+    'layersPicturesNone': 'No thumbnails',
+    'layersPicturesMedium': 'Medium thumbnails',
+    'layersPicturesLarge': 'Large thumbnails',
+    'railCollapseCels': 'Fold cels',
+    'railExpandCels': 'Unfold cels',
     'stopwatchStart': 'Start',
     'stopwatchStop': 'Stop',
     'stopwatchLap': 'Lap',
@@ -7247,6 +7267,16 @@ enum AppStrings {
     'shiageGapThickness': '隙間の太さ',
     'shiageFaintColours': '半透明色 {n}色',
     'panelEffects': 'エフェクト',
+    'panelLayers': 'レイヤー',
+    'layersViewAll': 'すべてのセルを表示',
+    'layersViewNow': '今のセルを表示',
+    'layersOrderDown': '上から下へ',
+    'layersOrderUp': '下から上へ',
+    'layersPicturesNone': 'サムネイルなし',
+    'layersPicturesMedium': 'サムネイル中',
+    'layersPicturesLarge': 'サムネイル大',
+    'railCollapseCels': 'セルを畳む',
+    'railExpandCels': 'セルを展開',
     'stopwatchStart': 'スタート',
     'stopwatchStop': 'ストップ',
     'stopwatchLap': 'ラップ',
@@ -10520,6 +10550,16 @@ enum AppStrings {
     'shiageGapThickness': '틈 두께',
     'shiageFaintColours': '반투명 색 {n}가지',
     'panelEffects': '이펙트',
+    'panelLayers': '레이어',
+    'layersViewAll': '모든 셀 보기',
+    'layersViewNow': '지금 셀 보기',
+    'layersOrderDown': '위에서 아래로',
+    'layersOrderUp': '아래에서 위로',
+    'layersPicturesNone': '썸네일 없음',
+    'layersPicturesMedium': '썸네일 중간',
+    'layersPicturesLarge': '썸네일 크게',
+    'railCollapseCels': '셀 접기',
+    'railExpandCels': '셀 펼치기',
     'stopwatchStart': '시작',
     'stopwatchStop': '정지',
     'stopwatchLap': '랩',
@@ -13928,6 +13968,16 @@ enum AppStrings {
     'shiageGapThickness': 'Épaisseur des trous',
     'shiageFaintColours': 'Couleurs semi-transparentes : {n}',
     'panelEffects': 'Effets',
+    'panelLayers': 'Calques',
+    'layersViewAll': 'Afficher tous les cellulos',
+    'layersViewNow': 'Afficher le cellulo actuel',
+    'layersOrderDown': 'De haut en bas',
+    'layersOrderUp': 'De bas en haut',
+    'layersPicturesNone': 'Sans vignettes',
+    'layersPicturesMedium': 'Vignettes moyennes',
+    'layersPicturesLarge': 'Grandes vignettes',
+    'railCollapseCels': 'Replier les cellulos',
+    'railExpandCels': 'Déplier les cellulos',
     'stopwatchStart': 'Démarrer',
     'stopwatchStop': 'Arrêter',
     'stopwatchLap': 'Tour',
@@ -17243,6 +17293,16 @@ enum AppStrings {
     'shiageGapThickness': '缝隙粗细',
     'shiageFaintColours': '半透明颜色 {n} 种',
     'panelEffects': '效果',
+    'panelLayers': '图层',
+    'layersViewAll': '显示所有赛璐珞',
+    'layersViewNow': '显示当前赛璐珞',
+    'layersOrderDown': '从上到下',
+    'layersOrderUp': '从下到上',
+    'layersPicturesNone': '无缩略图',
+    'layersPicturesMedium': '中缩略图',
+    'layersPicturesLarge': '大缩略图',
+    'railCollapseCels': '折叠赛璐珞',
+    'railExpandCels': '展开赛璐珞',
     'stopwatchStart': '开始',
     'stopwatchStop': '停止',
     'stopwatchLap': '计次',
@@ -20363,6 +20423,16 @@ enum AppStrings {
     'shiageGapThickness': '縫隙粗細',
     'shiageFaintColours': '半透明顏色 {n} 種',
     'panelEffects': '效果',
+    'panelLayers': '圖層',
+    'layersViewAll': '顯示所有賽璐珞',
+    'layersViewNow': '顯示目前賽璐珞',
+    'layersOrderDown': '從上到下',
+    'layersOrderUp': '從下到上',
+    'layersPicturesNone': '無縮圖',
+    'layersPicturesMedium': '中縮圖',
+    'layersPicturesLarge': '大縮圖',
+    'railCollapseCels': '折疊賽璐珞',
+    'railExpandCels': '展開賽璐珞',
     'stopwatchStart': '開始',
     'stopwatchStop': '停止',
     'stopwatchLap': '計次',

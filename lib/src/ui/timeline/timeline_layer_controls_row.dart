@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../input/arena_tap_hold.dart';
 import '../input/control_press_claim.dart';
+import '../sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import '../dialogs/link_window.dart' show LinkKind;
 import '../widgets/app_icon_button.dart';
 import '../widgets/clip_button.dart';
@@ -34,6 +35,7 @@ import 'axis_turn.dart';
 import 'berth_row.dart';
 import 'layer_color_dots.dart';
 import 'layer_rail_columns.dart';
+import 'layer_row_cel.dart';
 import 'press_menu_scope.dart';
 import 'rail_eyes.dart';
 import 'rail_stand.dart';
@@ -212,6 +214,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     this.big = false,
     this.onToggleBigRow,
     this.pictures,
+    this.cel,
     this.depth = 0,
     this.groupFold = noGroupFold,
     this.onToggleGroupFold,
@@ -373,6 +376,9 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// its host's, wired once as its verbs are; none, and the room stays
   /// empty.
   final RowPictures? pictures;
+
+  /// The row's cel on its one line ([LayerRowCel]); null shows none.
+  final LayerRowCel? cel;
 
   /// Folder nesting indent (0 = top level).
   final int depth;
@@ -677,6 +683,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
               crossAxisAlignment: _crossAxisAlignment,
               children: [
                 ..._leadingCells(context),
+                ?_celPicture(),
                 ?_depthGuides(colorScheme),
                 _nameArea(context, colorScheme),
                 ..._trailingCells(context, colorScheme),
@@ -732,20 +739,8 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// honestly be both. Shared with the property lanes' own "you are
   /// standing here" wash ([railSelectedRowColor]) so the two cannot drift
   /// apart.
-  BoxDecoration _rowPlate(ColorScheme colorScheme, {required bool active}) {
-    final borderColor = colorScheme.outlineVariant;
-    return BoxDecoration(
-      color: active ? railSelectedRowColor(colorScheme) : colorScheme.surface,
-      border: Border(
-        left: BorderSide(
-          color: borderColor,
-          width: timelineLayerRowLeadingBorder,
-        ),
-        right: BorderSide(color: borderColor),
-        bottom: BorderSide(color: borderColor),
-      ),
-    );
-  }
+  BoxDecoration _rowPlate(ColorScheme colorScheme, {required bool active}) =>
+      layerRowPlate(colorScheme, active: active);
 
   /// R5 #17: the SAME wash the rail rows wear, resolved against this
   /// surface's own resting colour so the column stays opaque (the rail lays
@@ -828,7 +823,9 @@ class TimelineLayerControlsRow extends StatelessWidget {
         name: '$keyPrefix-lane-toggle-${layer.id}',
         axis: axis,
         expanded: lanesExpanded,
-        tooltip: layerLaneTwirlTooltip(expanded: lanesExpanded),
+        tooltip: cel == null
+            ? layerLaneTwirlTooltip(expanded: lanesExpanded)
+            : layerCelTwirlTooltip(expanded: lanesExpanded),
         onToggle: () => onToggle(layerIdNow(context, layer.id)),
       ),
     );
@@ -895,6 +892,30 @@ class TimelineLayerControlsRow extends StatelessWidget {
       ),
       null => button,
     };
+  }
+
+  /// The picture of the cel the row stands on, where its rail shows one on
+  /// the line ([LayerRowCel]) — a control's slot it is not, so the row is
+  /// grabbed by it.
+  Widget? _celPicture() {
+    final pictures = this.pictures;
+    final height = cel?.pictureHeight ?? 0;
+    if (pictures == null || height <= 0) return null;
+    return alongBox(
+      axis,
+      layerRowPictureSlot(height),
+      child: Align(
+        alignment: centerStartAlong(axis),
+        child: SizedBox.fromSize(
+          size: sizeAlong(
+            axis,
+            along: layerRowPictureSlot(height) - rowPictureInset,
+            across: height,
+          ),
+          child: RowPicture(layer: layer.id, pictures: pictures),
+        ),
+      ),
+    );
   }
 
   // ── nesting and the name ──────────────────────────────────────────────
@@ -1011,14 +1032,19 @@ class TimelineLayerControlsRow extends StatelessWidget {
     builder: (context, eye) {
       final unread = layer.kind == LayerKind.unread;
       final movie = isMovieReference(layer);
-      final name = readableText(
-        axis,
-        layer.name,
-        style: layerRowNameStyleFor(
-          layerRowNameStyle(context),
-          shown: eye.shown && !unread,
-        ),
+      final style = layerRowNameStyleFor(
+        layerRowNameStyle(context),
+        shown: eye.shown && !unread,
       );
+      final cel = this.cel;
+      final name = cel == null
+          ? readableText(axis, layer.name, style: style)
+          : SlicedListenableBuilder<String>(
+              listenable: cel.moves,
+              slice: () => cel.wordOf(layerIdNow(context, layer.id)),
+              builder: (context, word) =>
+                  readableText(axis, '${layer.name}$word', style: style),
+            );
       if (!unread && layer.unreadEntries.isEmpty && !movie) {
         return name;
       }
@@ -1769,6 +1795,20 @@ class _BlendStepsState extends State<_BlendSteps> {
       Icons.arrow_drop_down,
       AppText.strings.railBlendModeDown,
       1,
+    ),
+  );
+}
+
+/// A rail row's ground and its lines — a layer's, and a cel's under it in
+/// the layer panel.
+BoxDecoration layerRowPlate(ColorScheme colorScheme, {required bool active}) {
+  final line = BorderSide(color: colorScheme.outlineVariant);
+  return BoxDecoration(
+    color: active ? railSelectedRowColor(colorScheme) : colorScheme.surface,
+    border: Border(
+      left: line.copyWith(width: timelineLayerRowLeadingBorder),
+      right: line,
+      bottom: line,
     ),
   );
 }

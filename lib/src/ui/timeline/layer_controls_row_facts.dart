@@ -13,6 +13,7 @@ import '../text/app_strings.dart' show AppText;
 import 'berth_row.dart';
 import 'lane_graph_seats.dart' show laneGraphHeadedBy;
 import 'layer_label_controls.dart' show LayerRailColumnWidths;
+import 'layer_row_cel.dart' show LayerRowCel;
 import 'layer_row_drag.dart' show LayerRowDragInputs;
 import 'memo_token.dart';
 import 'property_lane_model.dart' show TimelineDisplayRow;
@@ -93,6 +94,9 @@ typedef LayerControlsRowFacts = ({
   // The extent the row is laid out at along its axis — the x-sheet
   // header's natural one; null on the rail, where the row sizes itself.
   double? mainExtent,
+  // How tall the row's cel stands on its line ([LayerRowCel]); null on a
+  // rail that shows none.
+  double? celPictureHeight,
   // R27 #6: the blend chip prints a LANGUAGE-dependent name — a language
   // switch must invalidate the memo like any other visible fact. Read from
   // [AppText.language] when the token is made (F-170), not handed down.
@@ -119,6 +123,9 @@ typedef LayerControlsRowGrid = ({
   Axis axis,
   String keyPrefix,
   double? mainExtent,
+  // The row's cel on its line — the layer panel's; null on the timeline's
+  // rail and the sheet.
+  LayerRowCel? cel,
 });
 
 /// The facts of [row]'s controls row as [grid] tells them. [fold] and
@@ -159,6 +166,7 @@ LayerControlsRowFacts layerControlsRowFacts(
     sectionLabelGutterWidth: grid.metrics.sectionLabelGutterWidth,
     railColumns: grid.metrics.railColumns,
     mainExtent: grid.mainExtent,
+    celPictureHeight: grid.cel?.pictureHeight,
     language: AppText.language,
   );
 }
@@ -213,6 +221,7 @@ Widget layerControlsRowFrom(
     big: facts.big,
     onToggleBigRow: hooks.onToggleBigRow,
     pictures: hooks.rowPictures,
+    cel: grid.cel,
     depth: facts.depth,
     // One fold twirl: a folder folds its members, an attach base folds
     // its attach rows by side — the one answer both grids ask for.
@@ -281,6 +290,38 @@ final class KeptLayerControlsRows {
   final KeptByBerth<Object?> _lanes = KeptByBerth();
   final KeptByBerth<_LayerControlsRowWrap> _wrapped = KeptByBerth();
   final KeptBerthRows _berthed = KeptBerthRows();
+
+  /// [row]'s controls row as [grid] tells it, in its berth of [berths] and
+  /// kept there ([keep]) — [drag] what its wrapper is built from.
+  ///
+  /// The rail, the sheet's header strip and the layer panel's list alike:
+  /// each read the fold, then the facts, then kept the row, in its own
+  /// words.
+  Widget layerRow(
+    RowBerthMap berths,
+    TimelineDisplayRow row,
+    LayerControlsRowGrid grid, {
+    required LayerRowDragInputs drag,
+  }) {
+    final hooks = grid.hooks;
+    final fold = timelineGroupFoldFor(
+      row: row,
+      attachGroups: hooks.attachGroups,
+      onToggle: hooks.onToggleGroupFold,
+    );
+    final facts = layerControlsRowFacts(
+      row,
+      grid,
+      fold: fold,
+      hasLanes: hooks.opensUnder(row.layer),
+    );
+    return keep(
+      berths,
+      row,
+      (facts: facts, drag: drag),
+      () => layerControlsRowFrom(facts, row, grid, fold),
+    );
+  }
 
   /// [row]'s controls row in its berth of [berths] (F-244): the row
   /// [build] makes, kept while its facts hold, in the drag wrapper put on

@@ -9,7 +9,7 @@ import '../../models/fx_basis.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/attached_layer_resolve.dart'
-    show attachArrowPlacement, attachGroupRowsBySide;
+    show AttachStands;
 import '../../models/attached_placement.dart';
 import '../../models/layer.dart';
 import '../../services/import/import_layer_spot.dart' show DroppedFiles;
@@ -762,15 +762,8 @@ class _TimelinePanelState extends State<TimelinePanel> {
     // the MODEL order. Both grids below get a display order — the
     // horizontal one reversed — so computing it there points the arrow the
     // wrong way on that surface alone (R10 R3).
-    final attachArrows = <LayerId, AttachedPlacement>{};
-    for (final layer in widget.layers) {
-      final placement = attachArrowPlacement(layer, widget.layers);
-      if (placement != null) {
-        attachArrows[layer.id] = placement;
-      }
-    }
     // The fold halves read the same order, here for the same reason (I-175).
-    final attachGroups = attachGroupRowsBySide(widget.layers);
+    final attach = AttachStands.of(widget.layers);
     final showToolbar = widget.timelineActionToolbar != null;
 
     // text-scale-rail-rows / -columns ([timelineRailMetricsIn]): a sheet
@@ -843,8 +836,8 @@ class _TimelinePanelState extends State<TimelinePanel> {
       onOpenCameraPath: widget.onOpenCameraPath,
       layerSourceIsShortOf: widget.layerSourceIsShortOf,
       layerMovieIsPastAllowance: widget.layerMovieIsPastAllowance,
-      attachArrowPlacementOf: (layerId) => attachArrows[layerId],
-      attachGroups: attachGroups,
+      attachArrowPlacementOf: attach.arrowOf,
+      attachGroups: attach.groups,
       onToggleLayerClip: widget.onToggleLayerClip,
       layerMatte: widget.layerMatte,
       onToggleLayerVisibility: widget.onToggleLayerVisibility,

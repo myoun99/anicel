@@ -136,7 +136,8 @@ class _StoryboardRailSweep {
                 twirl(turns);
               }
             },
-      lanesForLayer: (layer) => _twirlOf(layer.id)?.lanes ?? const [],
+      opensUnder: (layer) =>
+          _twirlOf(layer.id)?.lanes.isNotEmpty ?? false,
       laneOpenOf: (rowId) => switch (_twirlOf(rowId)) {
         final drawn? => _rows._openNow(drawn.twirl),
         null => false,

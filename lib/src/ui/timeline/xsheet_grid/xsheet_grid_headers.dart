@@ -110,22 +110,7 @@ class _XSheetGridHeaders {
         () => _laneHeader(entry),
       );
     }
-    final fold = _state._groupFoldFor(entry);
-    final facts = layerControlsRowFacts(
-      entry,
-      grid,
-      fold: fold,
-      hasLanes: _state.widget.hooks.lanesOf(entry.layer).isNotEmpty,
-    );
-    return _kept.keep(
-      _state._berths,
-      entry,
-      (
-        facts: facts,
-        drag: drag,
-      ),
-      () => layerControlsRowFrom(facts, entry, grid, fold),
-    );
+    return _kept.layerRow(_state._berths, entry, grid, drag: drag);
   }
 
   late final KeptLayerControlsRows _kept = KeptLayerControlsRows(
@@ -186,6 +171,7 @@ class _XSheetGridHeaders {
     axis: Axis.vertical,
     keyPrefix: 'xsheet',
     mainExtent: naturalHeaderExtent,
+    cel: null,
   );
 }
 

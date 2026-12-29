@@ -946,6 +946,41 @@ class _WorkspaceTabs {
             ),
           ),
         );
+      // The cut's layers, as the timeline's rail lists them: built again for
+      // what the timeline prints, as its tab is, and for its own view.
+      case EditorWorkspace.layersTabId:
+        final session = _state.widget.session;
+        return EditorPanelTab(
+          id: tabId,
+          label: AppText.strings.panelLayers,
+          icon: Icons.table_rows_outlined,
+          locked: locked,
+          minContentWidth: LayersPanel.minContentWidthIn(
+            _state.context,
+            _state._layersView.value,
+          ),
+          sill: (context) => PanelSill(
+            keyValue: 'layers',
+            settings: () => layersPanelSettingsEntries(
+              _state._layersView.value,
+              _state._setLayersView,
+            ),
+          ),
+          builder: (context) => _panelHost(
+            listenable: Listenable.merge([
+              session.railView.drawn,
+              _state._layersView,
+            ]),
+            printed: () => TimelineTabHost.printedBy(session),
+            host: (context) => LayersPanel(
+              session: session,
+              rail: TabRailWiring.of(session, pictures: _state._rowPictures),
+              view: _state._layersView.value,
+              chooseReferenceFile: _chooseReferenceFile,
+              transformOptions: _state._transformOptions,
+            ),
+          ),
+        );
       // I-213: what the canvas is shown as while a cut is finished — the
       // session's, shown and never saved ([ShiageView]); what its checks
       // look at named as the eyedropper names its own.
