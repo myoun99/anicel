@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/conte/conte_page_adds.dart';
+import '../../models/conte/conte_page_tabs.dart' show conteTabWidth;
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/cut_id.dart';
 import '../input/control_press_claim.dart';
@@ -43,6 +46,11 @@ class ContePaperAdds extends StatelessWidget {
   /// The circle, in the page's points.
   static const double _circle = 18;
 
+  /// Where the margin a cut's ＋ stands in ends: the handles beside the
+  /// numbers' boxes and the pictures are given their own width
+  /// ([conteTabWidth]), so no ＋ lies over one.
+  double get _marginEnd => page.metrics.marginX - conteTabWidth;
+
   @override
   Widget build(BuildContext context) {
     final m = page.metrics;
@@ -54,10 +62,10 @@ class ContePaperAdds extends StatelessWidget {
           _Plus(
             key: ValueKey<String>('conte-add-cut-after-${after ?? ''}'),
             label: editorActionLabel(EditorActionIds.cutNew),
-            place: _across(0, m.marginX, y).inflateDown(tall),
+            place: _across(0, _marginEnd, y).inflateDown(tall),
             circle: _circle * zoom,
             // The line the cut goes in on, shown under the pointer.
-            reach: (m.bodyRight - m.marginX / 2) * zoom,
+            reach: (m.bodyRight - _marginEnd / 2) * zoom,
             onPressed: () => onAddCut(after == null ? null : CutId(after)),
           ),
         for (final band in adds.panels)
@@ -66,7 +74,7 @@ class ContePaperAdds extends StatelessWidget {
             label: AppText.strings.conteAddPanel,
             place: _across(
               m.cutColumnLeft,
-              m.cutColumnRight,
+              math.min(m.cutColumnRight, m.pictureLeft - conteTabWidth),
               band.cutRect.bottom,
             ).above(tall),
             circle: _circle * zoom,

@@ -11,7 +11,9 @@ import '../../models/app_input_settings.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/conte/conte_ink_keys.dart' show conteInkRowIdOf;
+import '../../models/conte/conte_carry.dart' show conteCellsBefore;
 import '../../models/conte/conte_page_adds.dart';
+import '../../models/conte/conte_page_tabs.dart';
 import '../../models/conte/conte_playhead_cell.dart';
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
@@ -23,6 +25,7 @@ import '../../models/rows_as_printed.dart';
 import '../../models/sheet_marks.dart' show SheetPicture;
 import '../../models/timeline_row_address.dart';
 import '../../models/track_id.dart';
+import '../../models/viewport_point.dart';
 import '../../services/command.dart' show Command;
 import '../../services/project_lookup.dart' show brushFrameKeyIn;
 import '../brush/brush_canvas_panel.dart'
@@ -41,7 +44,8 @@ import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../brush/canvas_book.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
-import '../canvas/viewport_canvas_transform.dart' show canvasRectShown;
+import '../canvas/viewport_canvas_transform.dart'
+    show canvasRectShown, rectOnScreen;
 import '../layout/device_grid.dart';
 import '../editor_session_manager.dart';
 import '../storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
@@ -50,6 +54,7 @@ import '../storyboard_layer_policy.dart'
 import '../timeline/layer_name_commands.dart' show renameCutWithDialog;
 import '../timeline/length_windows.dart';
 import '../timeline/memo_token.dart' show AsPrinted;
+import '../timeline/timeline_edge_auto_pan.dart' show edgeAutoPanReach;
 import '../dialogs/conte_format_window.dart';
 import '../dialogs/dialog_verb.dart';
 import '../text/app_strings.dart';
@@ -61,6 +66,8 @@ import 'conte_book_page.dart';
 import 'conte_ink.dart';
 import 'conte_page_painter.dart';
 import 'conte_paper_adds.dart';
+import 'conte_paper_carry.dart';
+import 'conte_paper_tabs.dart';
 import 'conte_picture_ink.dart';
 import 'conte_sheet_builder.dart';
 
@@ -304,6 +311,96 @@ class _ConteTabHostState extends State<ConteTabHost> {
 
   void _onInputSettings() => setState(() {});
 
+  /// The handle under the hand — null for none.
+  ContePaperCarry? _carry;
+
+  /// The view the pages were last shown through, in their own points.
+  CanvasViewport? _live;
+
+  // Every page's handles, memoized with the pages.
+  final _tabs = IdentityMemo<Map<int, List<ConteTab>>>();
+
+  /// A handle is pressed: what it carries is held from here on, and the
+  /// sheet hears the drag it is moved by.
+  void _takeTab(ConteTab tab, DragDownDetails details) {
+    if (_carry != null) {
+      return;
+    }
+    final (source, pages) = _resolveSheet();
+    final carry = ContePaperCarry.take(
+      _session,
+      tab: tab,
+      source: source,
+      pages: pages,
+      from: _cellsBefore(pages, details.localPosition),
+    );
+    if (carry != null) {
+      _session.dragPreview.addListener(_onInputSettings);
+      setState(() => _carry = carry);
+    }
+  }
+
+  /// How many of [pages]' cells lie above [local], on the panel.
+  double _cellsBefore(List<ContePageLayout> pages, Offset local) {
+    final stack = _stackOf(pages);
+    final at = _live!.viewportToCanvas(
+      ViewportPoint(x: local.dx, y: local.dy),
+    );
+    final page = stack.pageAt(at.y);
+    return conteCellsBefore(pages, page, at.y - stack.pageRect(page).top);
+  }
+
+  /// The hand moved: the book rolls where it reaches past the panel's edge
+  /// ([edgeAutoPanReach]), and what it carries goes as far as it stands.
+  void _carryTab(DragUpdateDetails details, RenderBox panel) {
+    final carry = _carry;
+    if (carry == null) {
+      return;
+    }
+    _roll(edgeAutoPanReach(details, panel, Axis.vertical));
+    carry.handAt(
+      _cellsBefore(carry.pages, panel.globalToLocal(details.globalPosition)),
+    );
+  }
+
+  /// Rolls the book [by] pixels on: the panel holds the view to the paper.
+  void _roll(double by) {
+    final live = _live;
+    if (by == 0 || live == null) {
+      return;
+    }
+    final ratio = EffectiveDevicePixelRatio.of(context);
+    final before =
+        _view.value ??
+        live.copyWith(
+          zoom: live.zoom * ratio / _metricsOf(_resolveSheet().$2).paperScale,
+          panX: live.panX * ratio,
+          panY: live.panY * ratio,
+        );
+    _view.value = before.translated(dx: 0, dy: -by * ratio);
+    _live = live.translated(
+      dx: 0,
+      dy: (_view.value!.panY - before.panY) / ratio,
+    );
+  }
+
+  /// The hand is off it: what it moved is written, and what it carried is
+  /// stood on where it landed.
+  Future<void> _dropTab() async {
+    final carry = _carry;
+    if (carry == null) {
+      return;
+    }
+    await carry.drop(context);
+    if (!mounted) {
+      return;
+    }
+    _session.dragPreview.removeListener(_onInputSettings);
+    setState(() => _carry = null);
+    final (:cut, :frame) = carry.landed();
+    _standAt(cut, frame);
+  }
+
   /// The view when the caller keeps none, seeded from
   /// [ConteTabHost.viewport] — so a turn always has a view to scroll.
   late final ValueNotifier<CanvasViewport?> _ownView = ValueNotifier(
@@ -336,6 +433,10 @@ class _ConteTabHostState extends State<ConteTabHost> {
 
   @override
   void dispose() {
+    if (_carry case final carry?) {
+      _session.dragPreview.removeListener(_onInputSettings);
+      carry.letGo();
+    }
     AppInput.settings.removeListener(_onInputSettings);
     _ownView.dispose();
     _reading.dispose();
@@ -347,8 +448,12 @@ class _ConteTabHostState extends State<ConteTabHost> {
     super.dispose();
   }
 
+  ///
+  /// While a handle is under the hand it is the sheet its release would
+  /// leave ([ContePaperCarry.shown]).
   (ConteSheetSource, List<ContePageLayout>) _resolveSheet() {
-    final project = _session.repository.requireProject();
+    final committed = _session.repository.requireProject();
+    final project = _carry?.shown(committed) ?? committed;
     final aspect = _session.camera.cameraFrameAspect;
     final words = paperWords(_session);
     return _sheet.resolve(
@@ -388,19 +493,23 @@ class _ConteTabHostState extends State<ConteTabHost> {
   /// cut shows it (「컷에설때 콘티레이어가 없다면 마지막에 선 레이어 그냥
   /// 그대로둠」).
   void _selectCell(ContePlacedCell cell) {
+    _standAt(CutId(cell.cutId), cell.source.startFrame);
+  }
+
+  /// Stands on [cutId]'s conte at [startFrame] of the conte's own.
+  void _standAt(CutId cutId, int startFrame) {
     // The cell counts the conte's frames, the cut's own begin the のりしろ
     // earlier in a cut an O.L arrives into (F-227). ↩️The conte's was
     // landed as the cut's own: there a press stood that many frames early,
     // and the wash on another cell than the one pressed.
     final cut = cutPositionOnCurrentTimeline(
       _session.repository.requireProject(),
-      CutId(cell.cutId),
+      cutId,
     )?.cut;
     final frame = cut == null
-        ? cell.source.startFrame
-        : conteOwnFrameAt(cut, cell.source.startFrame) ??
-              cell.source.startFrame;
-    _standIn(CutId(cell.cutId), frame);
+        ? startFrame
+        : conteOwnFrameAt(cut, startFrame) ?? startFrame;
+    _standIn(cutId, frame);
   }
 
   /// Stands on [cutId]'s conte at its own [frame].
@@ -492,15 +601,18 @@ class _ConteTabHostState extends State<ConteTabHost> {
     if (resolver == null) {
       return null;
     }
+    final printed = (cutId: picture.cutId, frame: picture.pictureFrame);
+    final (:cutId, :frame) =
+        _carry?.pictureAt(_resolveSheet().$1, printed) ?? printed;
     final cut = cutPositionOnCurrentTimeline(
       _session.repository.requireProject(),
-      CutId(picture.cutId),
+      CutId(cutId),
     )?.cut;
     return cut == null
         ? null
         : resolver(
             cut,
-            picture.pictureFrame,
+            frame,
             shownHeight: shownHeight,
             region: picture.canvasRegion,
           );
@@ -821,10 +933,22 @@ class _ConteTabHostState extends State<ConteTabHost> {
       EffectiveDevicePixelRatio.of(context),
     );
     final shown = [for (final (:page, standsAt: _) in placed) page];
-    final ink = _inkMount(shown);
+    // A sheet no hand has let go of yet is shown by its prints alone: the
+    // cels are still where they were, and none of it takes the pen.
+    final moves = _carry?.moves ?? false;
+    final ink = moves ? null : _inkMount(shown);
     final awaited = _awaitingPrints ? widget.thumbnails : null;
-    final pictures = _bookPictures(ink, shown, printsOwed: awaited != null);
+    final pictures = _bookPictures(
+      ink,
+      shown,
+      printsOwed: awaited != null && !moves,
+    );
     final live = views.live;
+    _live = live;
+    final tabs = _tabs.resolve(
+      identity: pages,
+      build: () => conteTabsOf(source, pages),
+    );
     final adds = _adds.resolve(
       identity: pages,
       build: () => conteAddsOf(pages),
@@ -871,8 +995,26 @@ class _ConteTabHostState extends State<ConteTabHost> {
         if (widget.inkController case final controller?
             when shown.isNotEmpty)
           _photoDrop(controller, shown, live),
-        // Over the pen's layer and the photos': the brush on or off, a ＋ is
-        // pressed.
+        // Over the pen's layer and the photos': the brush on or off, a
+        // handle and a ＋ are pressed — the ＋ where the two meet.
+        Positioned.fill(
+          child: ContePaperTabs(
+            tabs: [
+              for (final at in placed)
+                ..._tabsShown(
+                  tabs[at.page.page.pageIndex] ?? const [],
+                  _pageViews(views, at).shown,
+                ),
+            ],
+            scale: views.shown.zoom,
+            held: _carry?.tab.of,
+            hooks: (
+              onTake: _takeTab,
+              onCarry: _carryTab,
+              onDrop: () => unawaited(_dropTab()),
+            ),
+          ),
+        ),
         for (var index = 0; index < shown.length; index += 1)
           if (adds[shown[index].page.pageIndex] case final its?)
             Positioned.fill(
@@ -888,6 +1030,15 @@ class _ConteTabHostState extends State<ConteTabHost> {
       ],
     );
   }
+
+  /// A page's [tabs] where [view] shows them.
+  static Iterable<ConteTabShown> _tabsShown(
+    List<ConteTab> tabs,
+    CanvasViewport view,
+  ) => [
+    for (final tab in tabs)
+      (tab: tab, at: rectOnScreen(view, tab.rect)),
+  ];
 
   /// The [views] moved to where a page [placed] lies in the stack: through
   /// the view as it is at its corner there, through the view the paper's
