@@ -94,9 +94,9 @@ typedef LayerControlsRowFacts = ({
   // The extent the row is laid out at along its axis — the x-sheet
   // header's natural one; null on the rail, where the row sizes itself.
   double? mainExtent,
-  // How tall the row's cel stands on its line ([LayerRowCel]); null on a
-  // rail that shows none.
-  double? celPictureHeight,
+  // How the row's cel stands on its line ([LayerRowCel]); null on a rail
+  // that shows none.
+  ({double pictureHeight, bool twoLines})? cel,
   // R27 #6: the blend chip prints a LANGUAGE-dependent name — a language
   // switch must invalidate the memo like any other visible fact. Read from
   // [AppText.language] when the token is made (F-170), not handed down.
@@ -166,7 +166,10 @@ LayerControlsRowFacts layerControlsRowFacts(
     sectionLabelGutterWidth: grid.metrics.sectionLabelGutterWidth,
     railColumns: grid.metrics.railColumns,
     mainExtent: grid.mainExtent,
-    celPictureHeight: grid.cel?.pictureHeight,
+    cel: switch (grid.cel) {
+      final cel? => (pictureHeight: cel.pictureHeight, twoLines: cel.twoLines),
+      null => null,
+    },
     language: AppText.language,
   );
 }
