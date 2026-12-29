@@ -416,7 +416,9 @@ void main() {
       );
 
       expect(isLaid, isTrue);
-      expect(held, [0, holds.heldBytes], reason: 'both of its two at once');
+      final both = GpuHeldChains.liveBytes - before;
+      expect(both, greaterThan(0));
+      expect(held, [0, both], reason: 'both of its two at once');
     });
 
     test('— and what a part took says how many go in the next', () async {
