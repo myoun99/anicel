@@ -7,6 +7,18 @@
 //!
 //! A frame is one as the screen shows it ([`gpu_engine_export_shown`],
 //! ①⑴) or one the export makes ([`gpu_engine_export_blank`], ①⑵).
+//! 🚨NO VERB OF A FRAME WAITS FOR THE ENGINE'S THREAD (card the-ui-isolate-
+//! still-waits-for-the-gpu-in-places, 2026-12-29): each hands its body to
+//! that thread (`Engine::posted`) and what it makes to its caller at once —
+//! a frame or a cover to come ([`ToCome`]), a readout to come
+//! ([`readout_to_come`]) — and one refused is told by what reads it: a
+//! frame laid of it is refused as it was, and the bytes at last by why
+//! ([`gpu_engine_export_stands_then`], [`gpu_engine_readout_rows`]). ⛔None
+//! of them alone: a verb that waits stands behind the bodies the others
+//! handed over. 🔬Windowless on the main PC, a frame of 1920 × 1080: each
+//! stood the app's isolate 0.5–1.4 ms (p50), five of them a frame, and
+//! 12–61 ms where the engine's thread was at something else.
+//!
 //! ↩️Till 2026-11-17 each conversion had a second call, for a run's output
 //! tiles (`Composited`): none of the app's reached them after 4f10d408f,
 //! and they went (card the-export-s-tile-entries-have-no-caller).
@@ -14,13 +26,14 @@
 #[cfg(test)]
 mod tests;
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{
     Clear, Cover, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Source, Straight,
 };
 use crate::device::{Engine, Sent, let_go, let_go_unwaited};
-use crate::fail;
+use crate::{fail, take_last_error};
 use crate::kernels::shared::{Counted, buffer_holds};
 use crate::platform::Surface;
 use crate::told::Listener;
@@ -74,6 +87,18 @@ pub(crate) struct Waited(*mut Readout);
 unsafe impl Send for Waited {}
 
 impl Waited {
+    /// What a pass put, or why it put nothing, as the readout's bytes come.
+    ///
+    /// # Safety
+    /// The readout is live, and nothing else reads what it was put.
+    unsafe fn puts(self, put: Option<wgpu::Buffer>) {
+        // SAFETY: see the function's contract.
+        match put {
+            Some(out) => unsafe { (*self.0).out = Some(out) },
+            None => unsafe { self.end(Err(take_last_error())) },
+        }
+    }
+
     /// # Safety
     /// The readout is live, and nothing else has it.
     pub(crate) unsafe fn end(self, ended: Result<wgpu::Buffer, String>) {
@@ -82,14 +107,100 @@ impl Waited {
     }
 }
 
-/// The readout of what a pass put — `bytes` of `out` its writer takes —,
-/// or null where it put nothing (see the last error). A pool's tiles on
-/// their way back are one too, their bytes to come ([`readout_to_come`]).
-pub(crate) fn readout(engine: &Engine, out: Option<wgpu::Buffer>, bytes: u64) -> *mut Readout {
-    out.map_or(std::ptr::null_mut(), |out| {
-        let counted = Counted::among(&READOUT_BYTES, out.size());
-        engine.hands_counted(Readout { out: Some(out), bytes, mapped: None }, counted)
-    })
+/// The readout of `bytes` of what `pass` puts, handed out at once: the pass
+/// runs on the engine's thread, before any body handed there after this one
+/// reads it. Where it puts nothing, the readout's rows are refused by why.
+///
+/// `pass` reads what it was lent there, let go of behind it.
+#[track_caller]
+fn put_unwaited(
+    engine: &Engine,
+    bytes: u64,
+    pass: impl FnOnce(&Engine) -> Option<wgpu::Buffer> + 'static,
+) -> *mut Readout {
+    let (readout, waited) = readout_to_come(engine, bytes);
+    let handed = Sent((engine.clone(), waited, pass));
+    engine.posted(move || {
+        let (engine, waited, pass) = handed.taken();
+        // SAFETY: the readout is freed on this thread, after this, and what
+        // reads what it was put is handed there after this.
+        unsafe { waited.puts(pass(&engine)) };
+        Some(())
+    });
+    readout
+}
+
+/// What a verb here hands out as it is asked, before the body it hands the
+/// engine's thread has made it: a frame, a cover. Read on that thread
+/// alone, by bodies handed there after — but whether it stands.
+pub struct ToCome<T> {
+    made: OnceLock<T>,
+    /// Why it is refused: it was not made, or something laid on it was
+    /// refused. The first why is kept.
+    refused: OnceLock<String>,
+}
+
+impl<T> ToCome<T> {
+    /// What it is; none, with why, where it is refused.
+    fn its(&self) -> Option<&T> {
+        match self.refused.get() {
+            Some(why) => fail(why.clone()),
+            None => self.made.get().or_else(|| fail("a frame is asked of before it is made")),
+        }
+    }
+
+    /// It is refused from here on, by the last error of the thread that
+    /// makes it.
+    fn is_refused(&self) {
+        let _ = self.refused.set(take_last_error());
+    }
+}
+
+/// What `make` makes on the engine's thread, handed out at once
+/// ([`ToCome`]).
+#[track_caller]
+fn made_unwaited<T: 'static>(
+    engine: &Engine,
+    make: impl FnOnce(&Engine) -> Option<T> + 'static,
+) -> *mut ToCome<T> {
+    let to_come = engine.hands(ToCome { made: OnceLock::new(), refused: OnceLock::new() });
+    let handed = Sent((engine.clone(), to_come, make));
+    engine.posted(move || {
+        let (engine, to_come, make) = handed.taken();
+        // SAFETY: it is let go of on this thread, after this.
+        let to_come: &ToCome<T> = unsafe { &*to_come };
+        match make(&engine) {
+            Some(made) => drop(to_come.made.set(made)),
+            None => to_come.is_refused(),
+        }
+        Some(())
+    });
+    to_come
+}
+
+/// `lay` run on `onto` on the engine's thread, its caller waiting for none
+/// of it: where it is refused, `onto` is, and what is laid on it after is
+/// not.
+///
+/// # Safety
+/// `onto` and what `lay` reads are live, let go of after this.
+#[track_caller]
+unsafe fn laid_unwaited(
+    engine: &Engine,
+    onto: *const ToCome<Shown>,
+    lay: impl FnOnce(&Engine, &Shown) -> Option<()> + 'static,
+) {
+    let handed = Sent((engine.clone(), onto, lay));
+    engine.posted(move || {
+        let (engine, onto, lay) = handed.taken();
+        // SAFETY: it is let go of on this thread, after this (the
+        // function's contract).
+        let onto = unsafe { &*onto };
+        if onto.its().and_then(|frame| lay(&engine, frame)).is_none() {
+            onto.is_refused();
+        }
+        Some(())
+    });
 }
 
 /// A readout of `bytes` whose bytes are still on their way — gathered and
@@ -168,7 +279,7 @@ pub unsafe extern "C" fn gpu_engine_export_warm(export: *const Export, engine: *
 /// `surface` — a frame as the screen shows it, premultiplied — copied on
 /// the GPU for the conversions of a frame shown (`gpu_engine_export_shown_*`):
 /// what the canvas shows is what a file is made of, and nothing crosses to
-/// the CPU before a writer's bytes. Null on failure; see the last error.
+/// the CPU before a writer's bytes. Handed out at once ([`ToCome`]).
 ///
 /// # Safety
 /// Both are live, `surface` made on `engine`.
@@ -178,28 +289,66 @@ pub unsafe extern "C" fn gpu_engine_export_shown(
     surface: *const Surface,
     width: u32,
     height: u32,
-) -> *mut Shown {
+) -> *mut ToCome<Shown> {
     // SAFETY: see the function's contract.
-    let (engine, surface) = unsafe { (&*engine, &*surface) };
-    engine.on_thread(|| {
-        Shown::of(engine, &surface.texture, Picture { width, height })
-            .map_or(std::ptr::null_mut(), |shown| engine.hands(shown))
-    })
+    let (engine, texture) = unsafe { (&*engine, (*surface).texture.clone()) };
+    made_unwaited(engine, move |engine| Shown::of(engine, &texture, Picture { width, height }))
 }
 
+/// Lets `shown` go behind every body handed over before — those that make
+/// it and read it among them —, its caller waiting for none of it.
+///
 /// # Safety
-/// `shown` came from `gpu_engine_export_shown`, and its engine is live.
+/// `shown` came from one of the calls that hand a frame out, and its engine
+/// is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_export_shown_free(shown: *mut Shown) {
+pub unsafe extern "C" fn gpu_engine_export_shown_free(shown: *mut ToCome<Shown>) {
     // SAFETY: see the function's contract.
-    unsafe { let_go(shown) };
+    unsafe { let_go_unwaited(shown) };
+}
+
+/// Tells `then` of `wait` once every body handed over for `frame` before
+/// this has run, and whether it stands: a frame made and laid, none of it
+/// refused. From the engine's thread, its caller waiting for none of it —
+/// and for no GPU. Why it does not, [`gpu_engine_export_stands`] says.
+///
+/// # Safety
+/// Both are live, `frame` let go of after this. `then` is one any thread
+/// may call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_export_stands_then(
+    engine: *const Engine,
+    frame: *const ToCome<Shown>,
+    then: Listener,
+    wait: u64,
+) {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    let (then, handed) = (then.now(), Sent(frame));
+    engine.posted(move || {
+        let frame = handed.taken();
+        // SAFETY: it is let go of on this thread, after this (the contract).
+        then.tell(wait, unsafe { gpu_engine_export_stands(frame) });
+        Some(())
+    });
+}
+
+/// Whether `frame` stands, as the last body run for it left it; false says
+/// why in the last error.
+///
+/// # Safety
+/// `frame` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_export_stands(frame: *const ToCome<Shown>) -> bool {
+    // SAFETY: see the function's contract.
+    unsafe { &*frame }.its().is_some()
 }
 
 /// A `width` × `height` frame the export makes, laid with `ground` —
 /// straight RGBA8, red the low byte; an alpha of 0 leaves it clear — for
 /// pictures to be laid over (`gpu_engine_export_lay`): its last picture,
-/// which the conversions read as they read a frame shown. Null on failure;
-/// see the last error.
+/// which the conversions read as they read a frame shown. Handed out at
+/// once ([`ToCome`]).
 ///
 /// # Safety
 /// Both are live, `export` on `engine`.
@@ -210,16 +359,13 @@ pub unsafe extern "C" fn gpu_engine_export_blank(
     width: u32,
     height: u32,
     ground: u32,
-) -> *mut Shown {
+) -> *mut ToCome<Shown> {
     // SAFETY: see the function's contract.
-    let (export, engine) = unsafe { (&*export, &*engine) };
-    engine.on_thread(|| {
-        Shown::blank(engine, Picture { width, height })
-            .and_then(|frame| {
-                export.lay.run(engine, &frame, Source::Solid(ground), u16::MAX, None, None)?;
-                Some(frame)
-            })
-            .map_or(std::ptr::null_mut(), |frame| engine.hands(frame))
+    made_unwaited(unsafe { &*engine }, move |engine| {
+        let frame = Shown::blank(engine, Picture { width, height })?;
+        // SAFETY: the export is let go of with its engine, after this.
+        unsafe { &*export }.lay.run(engine, &frame, Source::Solid(ground), u16::MAX, None, None)?;
+        Some(frame)
     })
 }
 
@@ -238,8 +384,9 @@ unsafe fn held_bytes<'a>(bytes: *const u8, length: usize) -> &'a [u8] {
 /// The `length` bytes at `rgba` — `width` × `height` premultiplied pixels,
 /// four bytes each, red first, row after row — copied to the GPU as a
 /// picture to lay over a frame (`gpu_engine_export_lay`): what the app
-/// rasters of what it draws over one. Null on failure — `length` not the
-/// picture's bytes among them; see the last error.
+/// rasters of what it draws over one. Handed out at once ([`ToCome`]), the
+/// bytes copied as they are handed over; refused where `length` is not the
+/// picture's.
 ///
 /// # Safety
 /// `engine` is live; `rgba` holds `length` bytes.
@@ -250,19 +397,17 @@ pub unsafe extern "C" fn gpu_engine_export_upload(
     length: usize,
     width: u32,
     height: u32,
-) -> *mut Shown {
+) -> *mut ToCome<Shown> {
     // SAFETY: see the function's contract.
-    let (engine, rgba) = unsafe { (&*engine, held_bytes(rgba, length)) };
-    engine.on_thread(|| {
-        Shown::uploaded(engine, rgba, Picture { width, height })
-            .map_or(std::ptr::null_mut(), |frame| engine.hands(frame))
-    })
+    let (engine, rgba) = unsafe { (&*engine, held_bytes(rgba, length).to_vec()) };
+    made_unwaited(engine, move |engine| Shown::uploaded(engine, &rgba, Picture { width, height }))
 }
 
 /// The `length` bytes at `alpha` — a byte for each of `width` × `height`
 /// pixels, row after row: how much of what is laid each takes — copied to
-/// the GPU as a frame's cover (`gpu_engine_export_lay`). Null on failure —
-/// `length` not the frame's pixels among them; see the last error.
+/// the GPU as a frame's cover (`gpu_engine_export_lay`). Handed out at once
+/// ([`ToCome`]), the bytes copied as they are handed over; refused where
+/// `length` is not the frame's pixels.
 ///
 /// # Safety
 /// `engine` is live; `alpha` holds `length` bytes.
@@ -273,39 +418,41 @@ pub unsafe extern "C" fn gpu_engine_export_cover(
     length: usize,
     width: u32,
     height: u32,
-) -> *mut Cover {
+) -> *mut ToCome<Cover> {
     // SAFETY: see the function's contract.
-    let (engine, alpha) = unsafe { (&*engine, held_bytes(alpha, length)) };
-    engine.on_thread(|| {
-        Cover::of(engine, alpha, Picture { width, height })
-            .map_or(std::ptr::null_mut(), |cover| engine.hands(cover))
-    })
+    let (engine, alpha) = unsafe { (&*engine, held_bytes(alpha, length).to_vec()) };
+    made_unwaited(engine, move |engine| Cover::of(engine, &alpha, Picture { width, height }))
 }
 
+/// Lets `cover` go as [`gpu_engine_export_shown_free`] does a frame.
+///
 /// # Safety
 /// `cover` came from `gpu_engine_export_cover`, and its engine is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_export_cover_free(cover: *mut Cover) {
+pub unsafe extern "C" fn gpu_engine_export_cover_free(cover: *mut ToCome<Cover>) {
     // SAFETY: see the function's contract.
-    unsafe { let_go(cover) };
+    unsafe { let_go_unwaited(cover) };
 }
 
-/// What a frame the export made holds (`gpu_engine_export_blank`), to read
-/// back: its premultiplied RGBA, red first, row after row with nothing
-/// between. Null on failure; see the last error.
+/// What a frame the export made as `width` × `height`
+/// (`gpu_engine_export_blank`) holds, to read back: its premultiplied RGBA,
+/// red first, row after row with nothing between. Handed out at once
+/// ([`put_unwaited`]).
 ///
 /// # Safety
-/// `engine` and `frame` are live.
+/// `engine` and `frame` are live, `frame` let go of after this.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_export_read(
     engine: *const Engine,
-    frame: *const Shown,
+    frame: *const ToCome<Shown>,
+    width: u32,
+    height: u32,
 ) -> *mut Readout {
+    let picture = Picture { width, height };
     // SAFETY: see the function's contract.
-    let (engine, frame) = unsafe { (&*engine, &*frame) };
-    engine.on_thread(|| {
-        let laid = frame.laid_rows();
-        laid.map_or(std::ptr::null_mut(), |(rows, bytes)| readout(engine, Some(rows), bytes))
+    put_unwaited(unsafe { &*engine }, picture.rgba_bytes(), move |_| {
+        // SAFETY: it is let go of on this thread, after this.
+        unsafe { &*frame }.its()?.laid_rows(picture)
     })
 }
 
@@ -322,31 +469,48 @@ unsafe fn edges(within: *const i32) -> Option<[i32; 4]> {
 /// Lays `source`, its top-left at (`x`, `y`) of `onto`, over `onto` at `opacity` — 65535
 /// whole, as the composite lays a row — each pixel taking of it what `cover` says, or all of it
 /// where `cover` is null — only within the pixels `within` names, [left, top, right, bottom), where
-/// it is not null — and submits the work. `onto` is a frame the export made
-/// (`gpu_engine_export_blank`). False on failure; see the last error.
+/// it is not null — and submits the work, its caller waiting for none of it.
+/// `onto` is a frame the export made (`gpu_engine_export_blank`), refused
+/// from here on where this is.
 ///
 /// # Safety
-/// Every pointer is live, made on `engine`, but `cover` and `within`, which
-/// may be null; `within` holds four where it is not.
+/// Every pointer is live, made on `engine` and let go of after this, but
+/// `cover` and `within`, which may be null; `within` holds four where it is
+/// not.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_export_lay(
     export: *const Export,
     engine: *const Engine,
-    onto: *const Shown,
-    source: *const Shown,
+    onto: *const ToCome<Shown>,
+    source: *const ToCome<Shown>,
     x: i32,
     y: i32,
     opacity: u16,
-    cover: *const Cover,
+    cover: *const ToCome<Cover>,
     within: *const i32,
-) -> bool {
+) {
     // SAFETY: see the function's contract.
-    let (export, engine, onto, frame) = unsafe { (&*export, &*engine, &*onto, &*source) };
-    engine.on_thread(|| {
-        // SAFETY: see the function's contract.
-        let (cover, within) = unsafe { (cover.as_ref(), edges(within)) };
-        export.lay.run(engine, onto, Source::Frame { frame, x, y }, opacity, cover, within).is_some()
-    })
+    let (engine, within) = unsafe { (&*engine, edges(within)) };
+    // SAFETY: each is let go of on the engine's thread, after this.
+    unsafe {
+        laid_unwaited(engine, onto, move |engine, onto| {
+            let (frame, cover) = ((*source).its()?, its_cover(cover)?);
+            (*export).lay.run(engine, onto, Source::Frame { frame, x, y }, opacity, cover, within)
+        })
+    }
+}
+
+/// The cover at `cover`, none of it where it is null; none at all, with
+/// why, where it is refused.
+///
+/// # Safety
+/// `cover` is null or live.
+unsafe fn its_cover<'a>(cover: *const ToCome<Cover>) -> Option<Option<&'a Cover>> {
+    // SAFETY: see the function's contract.
+    match unsafe { cover.as_ref() } {
+        None => Some(None),
+        Some(cover) => cover.its().map(Some),
+    }
 }
 
 /// [`gpu_engine_export_lay`] of one colour over the whole of `onto` —
@@ -359,27 +523,28 @@ pub unsafe extern "C" fn gpu_engine_export_lay(
 pub unsafe extern "C" fn gpu_engine_export_lay_colour(
     export: *const Export,
     engine: *const Engine,
-    onto: *const Shown,
+    onto: *const ToCome<Shown>,
     colour: u32,
     opacity: u16,
-    cover: *const Cover,
+    cover: *const ToCome<Cover>,
     within: *const i32,
-) -> bool {
+) {
     // SAFETY: see the function's contract.
-    let (export, engine, onto) = unsafe { (&*export, &*engine, &*onto) };
-    engine.on_thread(|| {
-        // SAFETY: see the function's contract.
-        let (cover, within) = unsafe { (cover.as_ref(), edges(within)) };
-        export.lay.run(engine, onto, Source::Solid(colour), opacity, cover, within).is_some()
-    })
+    let (engine, within) = unsafe { (&*engine, edges(within)) };
+    // SAFETY: each is let go of on the engine's thread, after this.
+    unsafe {
+        laid_unwaited(engine, onto, move |engine, onto| {
+            (*export).lay.run(engine, onto, Source::Solid(colour), opacity, its_cover(cover)?, within)
+        })
+    }
 }
 
 /// Converts the picture in `frame` into the encoder's NV12 frame of
 /// `shape`: the picture's width and height, the frame's (even, at least
 /// the picture's — the writer's, as it opened its encoder) and the bytes
 /// from one row to the next (a multiple of 4, at least the frame's width):
-/// `height` Y rows, then `height / 2` CbCr rows, `nv12.wgsl`'s law. Null
-/// on failure; see the last error.
+/// `height` Y rows, then `height / 2` CbCr rows, `nv12.wgsl`'s law. Handed
+/// out at once ([`put_unwaited`]), as every conversion.
 ///
 /// # Safety
 /// Every pointer is live, made on `engine`; `shape` holds five words.
@@ -387,15 +552,16 @@ pub unsafe extern "C" fn gpu_engine_export_lay_colour(
 pub unsafe extern "C" fn gpu_engine_export_shown_nv12(
     export: *const Export,
     engine: *const Engine,
-    frame: *const Shown,
+    frame: *const ToCome<Shown>,
     shape: *const u32,
 ) -> *mut Readout {
     // SAFETY: see the function's contract.
-    let (export, engine, frame, [src_width, src_height, width, height, y_stride]) =
-        unsafe { (&*export, &*engine, &*frame, *shape.cast::<[u32; 5]>()) };
-    engine.on_thread(|| {
-        let shape = Nv12Shape { src_width, src_height, width, height, y_stride };
-        readout(engine, export.nv12.run(engine, frame, shape), shape.bytes())
+    let (engine, [src_width, src_height, width, height, y_stride]) =
+        unsafe { (&*engine, *shape.cast::<[u32; 5]>()) };
+    let shape = Nv12Shape { src_width, src_height, width, height, y_stride };
+    put_unwaited(engine, shape.bytes(), move |engine| {
+        // SAFETY: both are let go of on this thread, after this.
+        unsafe { (*export).nv12.run(engine, (*frame).its()?, shape) }
     })
 }
 
@@ -403,7 +569,7 @@ pub unsafe extern "C" fn gpu_engine_export_shown_nv12(
 /// green and blue, red the low byte — its alpha cut at `cut` where a GIF
 /// cuts it (-1 for none: its shades; 0 is a GIF with no clear colour),
 /// into three bytes a pixel, row after row with nothing between: width ×
-/// height × 3 bytes. Null on failure; see the last error.
+/// height × 3 bytes.
 ///
 /// # Safety
 /// Every pointer is live, made on `engine`.
@@ -411,34 +577,29 @@ pub unsafe extern "C" fn gpu_engine_export_shown_nv12(
 pub unsafe extern "C" fn gpu_engine_export_shown_over_ground(
     export: *const Export,
     engine: *const Engine,
-    frame: *const Shown,
+    frame: *const ToCome<Shown>,
     width: u32,
     height: u32,
     ground: u32,
     cut: i32,
 ) -> *mut Readout {
+    let picture = Picture { width, height };
     // SAFETY: see the function's contract.
-    let (export, engine, frame) = unsafe { (&*export, &*engine, &*frame) };
-    engine.on_thread(|| {
+    put_unwaited(unsafe { &*engine }, picture.rgb_bytes(), move |engine| {
         let [red, green, blue, _] = ground.to_le_bytes();
         let cut = match cut {
             -1 => None,
             0..=255 => Some(cut as u8),
-            _ => {
-                fail::<()>(format!("a cut is an alpha or -1, not {cut}"));
-                return std::ptr::null_mut();
-            }
+            _ => return fail(format!("a cut is an alpha or -1, not {cut}")),
         };
-        let picture = Picture { width, height };
-        let out = export.over_ground.run(engine, frame, picture, [red, green, blue], cut);
-        readout(engine, out, picture.rgb_bytes())
+        // SAFETY: both are let go of on this thread, after this.
+        unsafe { (*export).over_ground.run(engine, (*frame).its()?, picture, [red, green, blue], cut) }
     })
 }
 
 /// Marks the pixels of the picture of `width` × `height` in `frame` whose
 /// alpha is under `cut`: pixel i is bit i % 8 of byte i / 8, low bit first,
 /// row after row with nothing between — ⌈width × height / 32⌉ × 4 bytes.
-/// Null on failure; see the last error.
 ///
 /// # Safety
 /// Every pointer is live, made on `engine`.
@@ -446,22 +607,22 @@ pub unsafe extern "C" fn gpu_engine_export_shown_over_ground(
 pub unsafe extern "C" fn gpu_engine_export_shown_clear(
     export: *const Export,
     engine: *const Engine,
-    frame: *const Shown,
+    frame: *const ToCome<Shown>,
     width: u32,
     height: u32,
     cut: u8,
 ) -> *mut Readout {
+    let picture = Picture { width, height };
     // SAFETY: see the function's contract.
-    let (export, engine, frame) = unsafe { (&*export, &*engine, &*frame) };
-    engine.on_thread(|| {
-        let picture = Picture { width, height };
-        readout(engine, export.clear.run(engine, frame, picture, cut), picture.clear_bytes())
+    put_unwaited(unsafe { &*engine }, picture.clear_bytes(), move |engine| {
+        // SAFETY: both are let go of on this thread, after this.
+        unsafe { (*export).clear.run(engine, (*frame).its()?, picture, cut) }
     })
 }
 
 /// Asks whether every pixel of the picture of `width` × `height` in
 /// `frame` is opaque: four bytes, one little-endian word, 255 when every
-/// pixel is and less when one is not. Null on failure; see the last error.
+/// pixel is and less when one is not.
 ///
 /// # Safety
 /// Every pointer is live, made on `engine`.
@@ -469,18 +630,21 @@ pub unsafe extern "C" fn gpu_engine_export_shown_clear(
 pub unsafe extern "C" fn gpu_engine_export_shown_opaque(
     export: *const Export,
     engine: *const Engine,
-    frame: *const Shown,
+    frame: *const ToCome<Shown>,
     width: u32,
     height: u32,
 ) -> *mut Readout {
+    let picture = Picture { width, height };
     // SAFETY: see the function's contract.
-    let (export, engine, frame) = unsafe { (&*export, &*engine, &*frame) };
-    engine.on_thread(|| readout(engine, export.opaque.run(engine, frame, Picture { width, height }), 4))
+    put_unwaited(unsafe { &*engine }, 4, move |engine| {
+        // SAFETY: both are let go of on this thread, after this.
+        unsafe { (*export).opaque.run(engine, (*frame).its()?, picture) }
+    })
 }
 
 /// The pixels of the picture of `width` × `height` in `frame` straight —
 /// four bytes each, red first, row after row with nothing between: what a
-/// writer that keeps the alpha takes. Null on failure; see the last error.
+/// writer that keeps the alpha takes.
 ///
 /// # Safety
 /// Every pointer is live, made on `engine`.
@@ -488,22 +652,21 @@ pub unsafe extern "C" fn gpu_engine_export_shown_opaque(
 pub unsafe extern "C" fn gpu_engine_export_shown_straight(
     export: *const Export,
     engine: *const Engine,
-    frame: *const Shown,
+    frame: *const ToCome<Shown>,
     width: u32,
     height: u32,
 ) -> *mut Readout {
+    let picture = Picture { width, height };
     // SAFETY: see the function's contract.
-    let (export, engine, frame) = unsafe { (&*export, &*engine, &*frame) };
-    engine.on_thread(|| {
-        let picture = Picture { width, height };
-        readout(engine, export.straight.run(engine, frame, picture), picture.rgba_bytes())
+    put_unwaited(unsafe { &*engine }, picture.rgba_bytes(), move |engine| {
+        // SAFETY: both are let go of on this thread, after this.
+        unsafe { (*export).straight.run(engine, (*frame).its()?, picture) }
     })
 }
 
 /// Filters the rows of a PNG of the picture of `width` × `height` in
 /// `frame`, four bytes a pixel, straight: each row its filter's byte and
 /// its own under it, [`gpu_engine_export_png_row_bytes`] from the last.
-/// Null on failure; see the last error.
 ///
 /// # Safety
 /// Every pointer is live, made on `engine`.
@@ -511,15 +674,15 @@ pub unsafe extern "C" fn gpu_engine_export_shown_straight(
 pub unsafe extern "C" fn gpu_engine_export_shown_png_rgba(
     export: *const Export,
     engine: *const Engine,
-    frame: *const Shown,
+    frame: *const ToCome<Shown>,
     width: u32,
     height: u32,
 ) -> *mut Readout {
+    let picture = Picture { width, height };
     // SAFETY: see the function's contract.
-    let (export, engine, frame) = unsafe { (&*export, &*engine, &*frame) };
-    engine.on_thread(|| {
-        let picture = Picture { width, height };
-        readout(engine, export.png.rgba(engine, frame, picture), picture.png_bytes(4))
+    put_unwaited(unsafe { &*engine }, picture.png_bytes(4), move |engine| {
+        // SAFETY: both are let go of on this thread, after this.
+        unsafe { (*export).png.rgba(engine, (*frame).its()?, picture) }
     })
 }
 
@@ -537,12 +700,11 @@ pub unsafe extern "C" fn gpu_engine_export_png_rgb(
     width: u32,
     height: u32,
 ) -> *mut Readout {
+    let picture = Picture { width, height };
     // SAFETY: see the function's contract.
-    let (export, engine, rgb) = unsafe { (&*export, &*engine, &*rgb) };
-    engine.on_thread(|| {
-        let picture = Picture { width, height };
-        let packed = rgb.put().and_then(|rgb| export.png.packed(engine, rgb, picture, 3));
-        readout(engine, packed, picture.png_bytes(3))
+    put_unwaited(unsafe { &*engine }, picture.png_bytes(3), move |engine| {
+        // SAFETY: both are let go of on this thread, after this.
+        unsafe { (*export).png.packed(engine, (*rgb).put()?, picture, 3) }
     })
 }
 
@@ -550,8 +712,8 @@ pub unsafe extern "C" fn gpu_engine_export_png_rgb(
 /// `height` straight pixels — the `length` bytes at `rgba`, four a pixel,
 /// red first, row after row — copied to the GPU as they are: an animated
 /// PNG's frame (`encodeAnimatedPng`), whose alpha a frame's premultiplied
-/// colour would not carry back as it was. Null on failure — `length` not
-/// the picture's bytes among them; see the last error.
+/// colour would not carry back as it was. Refused where `length` is not the
+/// picture's bytes.
 ///
 /// ↩️Till 2026-11-16 the app filtered such a frame's rows itself, five
 /// filters a row in Dart (card the-trimmed-apng-filters-its-rows-in-dart).
@@ -569,12 +731,12 @@ pub unsafe extern "C" fn gpu_engine_export_png_straight(
     height: u32,
 ) -> *mut Readout {
     // SAFETY: see the function's contract.
-    let (export, engine, rgba) = unsafe { (&*export, &*engine, held_bytes(rgba, length)) };
-    engine.on_thread(|| {
-        let picture = Picture { width, height };
-        let filtered = straight_bytes(engine, rgba, picture)
-            .and_then(|bytes| export.png.packed(engine, &bytes, picture, 4));
-        readout(engine, filtered, picture.png_bytes(4))
+    let (engine, rgba) = unsafe { (&*engine, held_bytes(rgba, length).to_vec()) };
+    let picture = Picture { width, height };
+    put_unwaited(engine, picture.png_bytes(4), move |engine| {
+        let bytes = straight_bytes(engine, &rgba, picture)?;
+        // SAFETY: the export is let go of on this thread, after this.
+        unsafe { &*export }.png.packed(engine, &bytes, picture, 4)
     })
 }
 
@@ -743,10 +905,15 @@ impl Readout {
         });
     }
 
-    /// What the pass put; fails for a readout whose bytes are on their way
-    /// ([`readout_to_come`]), which no pass put.
+    /// What the pass put; fails by why it put nothing, and for a readout
+    /// whose bytes are on their way ([`readout_to_come`]), which no pass
+    /// put.
     fn put(&self) -> Option<&wgpu::Buffer> {
-        self.out.as_ref().or_else(|| fail("a readout's bytes on their way were taken for a pass's"))
+        match (&self.out, &self.mapped) {
+            (Some(out), _) => Some(out),
+            (None, Some(Err(why))) => fail(why.clone()),
+            (None, _) => fail("a readout's bytes on their way were taken for a pass's"),
+        }
     }
 
     /// The buffer the CPU maps of what the pass put: the pass's own where

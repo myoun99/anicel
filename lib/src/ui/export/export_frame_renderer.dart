@@ -1408,6 +1408,7 @@ class ExportFrameRenderer {
     final frame = export.blank(width, height);
     try {
       await lay(export, frame, made);
+      await frame.standing();
       return frame;
     } on Object {
       frame.free();

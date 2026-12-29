@@ -8,7 +8,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/screen_texture.dart';
-import 'package:anicel/src/ui/frame_shots.dart' show pictureOfLaid;
+import 'package:anicel/src/ui/frame_shots.dart' show frameOfRows, pictureOfLaid;
 
 /// The app converts a frame as the screen shows it through the package's
 /// Dart (gpu-export-path ①): each conversion takes the numbers Dart hands
@@ -81,9 +81,9 @@ void main() {
     return frame;
   }
 
-  /// 3 × 5 of colours no two pixels share — red 10 + 40x, green 10 + 40y,
+  /// Colours no two pixels of 3 × 5 share — red 10 + 40x, green 10 + 40y,
   /// blue 200 — but for [half] and [unpainted].
-  GpuShown mixed() => frameOf(3, 5, (x, y) {
+  int? colours(int x, int y) {
     if ((x, y) == (1, 4)) {
       return half;
     }
@@ -91,7 +91,10 @@ void main() {
       return null;
     }
     return 0xFF000000 | 200 << 16 | (10 + 40 * y) << 8 | (10 + 40 * x);
-  });
+  }
+
+  /// 3 × 5 of [colours].
+  GpuShown mixed() => frameOf(3, 5, colours);
 
   /// All of [readout]'s bytes, mapped and copied out as one row; it is
   /// freed.
@@ -327,31 +330,84 @@ void main() {
     expect(debugWaitsHere, waits, reason: 'a wait for the GPU here');
   });
 
-  test('a picture its surface does not hold is no frame', () {
-    final surface = surfaceOf(3, 5, (_, _) => red);
-
-    expect(
-      () => export.shown(surface, 3, 6),
-      throwsA(
-        isA<GpuRefused>().having(
-          (error) => error.message,
-          'message',
-          'a 3x6 picture is not in a 3x5 surface',
-        ),
+  // ↩️Each verb threw where it was asked till 2026-12-29, for it waited
+  // there for the engine's thread to say so.
+  test('a picture its surface does not hold is no frame: what asks '
+      'whether it stands is told, and what reads it', () async {
+    final frame = export.shown(surfaceOf(3, 5, (_, _) => red), 3, 6);
+    addTearDown(frame.free);
+    final why = throwsA(
+      isA<GpuRefused>().having(
+        (error) => error.message,
+        'message',
+        'a 3x6 picture is not in a 3x5 surface',
       ),
     );
+
+    await expectLater(frame.standing(), why);
+    await expectLater(export.straight(frame, 3, 6).take(), why);
   });
 
-  test('a frame a conversion refuses throws why', () {
+  test('🚨a frame is made, laid, converted and freed with no wait for the '
+      'engine\'s thread', () async {
+    final surface = surfaceOf(3, 5, colours);
+    Future<List<Uint8List>> asked() {
+      final frame = export.blank(3, 5, ground: red);
+      final shown = export.shown(surface, 3, 5);
+      final white = export.upload(
+        Uint8List.fromList(List.filled(3 * 5 * 4, 255)),
+        3,
+        5,
+      );
+      final cover = export.cover(
+        Uint8List.fromList(List.generate(15, (at) => at * 17)),
+        3,
+        5,
+      );
+      export
+        ..lay(frame, shown, opacity: 40000)
+        ..lay(frame, white, cover: cover, within: (0, 1, 3, 4))
+        ..layColour(frame, 0x400000FF, cover: cover);
+      final rgb = export.overGround(frame, 3, 5, 0);
+      final taken = [
+        export.read(frame).take(),
+        export.straight(frame, 3, 5).take(),
+        export.clear(frame, 3, 5, 9).take(),
+        export.pngRgba(frame, 3, 5).takePngRows(3, 5, 4),
+        export.pngRgb(rgb, 3, 5).takePngRows(3, 5, 3),
+        export
+            .nv12(frame, 3, 5, frameWidth: 4, frameHeight: 6, stride: 4)
+            .take(),
+      ];
+      for (final made in [frame, shown, white]) {
+        made.free();
+      }
+      cover.free();
+      rgb.free();
+      return Future.wait(taken);
+    }
+
+    // The passes compiled, by the first asked.
+    final want = await asked();
+    final waits = debugWaitsHere;
+    final stand = appGpuEngine.debugStandHold();
+    final standing = asked();
+
+    expect(stand.letGo(), isTrue, reason: 'a wait for its thread');
+    expect(await standing, want);
+    expect(debugWaitsHere, waits, reason: 'a wait for the GPU here');
+  });
+
+  test('a frame a conversion refuses is refused as it is read, by why', () {
     expect(
-      () => export.nv12(
+      export.nv12(
         frameOf(3, 5, (_, _) => red),
         3,
         5,
         frameWidth: 3,
         frameHeight: 6,
         stride: 8,
-      ),
+      ).take(),
       throwsA(
         isA<StateError>().having(
           (error) => error.message,
@@ -453,12 +509,16 @@ void main() {
       expect(data.getUint32(2 * 4), white);
     });
 
-    test('a cover of another size is refused, and says why', () {
+    test('a cover of another size refuses the frame it is laid on, and '
+        'says why', () async {
       final cover = export.cover(Uint8List.fromList([255, 255, 255]), 3, 1);
       addTearDown(cover.free);
+      final frame = blank(3, 2);
+      await frame.standing();
+      export.layColour(frame, red, cover: cover);
 
-      expect(
-        () => export.layColour(blank(3, 2), red, cover: cover),
+      await expectLater(
+        frame.standing(),
         throwsA(
           isA<GpuRefused>().having(
             (error) => error.message,
@@ -469,9 +529,19 @@ void main() {
       );
     });
 
-    test('a picture of too few bytes is refused, and says why', () {
+    test('a frame of rows that are not its own is not handed on', () {
       expect(
-        () => export.upload(Uint8List(15), 2, 2),
+        frameOfRows(export, Uint8List(15), 2, 2),
+        throwsA(isA<GpuRefused>()),
+      );
+    });
+
+    test('a picture of too few bytes is refused, and says why', () async {
+      final short = export.upload(Uint8List(15), 2, 2);
+      addTearDown(short.free);
+
+      await expectLater(
+        short.standing(),
         throwsA(
           isA<GpuRefused>().having(
             (error) => error.message,

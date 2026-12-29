@@ -25,15 +25,48 @@ fn export() -> &'static Export {
     unsafe { &*(made as *const Export) }
 }
 
+/// `frame` as the ABI hands one out, let go of by nothing: what a body
+/// handed over reads is live as long as the process.
+fn handed(frame: Shown) -> &'static ToCome<Shown> {
+    let to_come = ToCome { made: OnceLock::from(frame), refused: OnceLock::new() };
+    Box::leak(Box::new(to_come))
+}
+
 /// A frame shown of a picture of any colours and alphas.
-fn ran() -> Shown {
-    frame(WIDTH, HEIGHT, mixed(11))
+fn ran() -> &'static ToCome<Shown> {
+    handed(frame(WIDTH, HEIGHT, mixed(11)))
+}
+
+/// Why `readout`, whose pass put nothing, is refused — by its map and by
+/// its rows alike; the readout is freed.
+fn refused(readout: *mut Readout) -> String {
+    let mut byte = 0u8;
+    // SAFETY: `readout` is live, made on the engine; `byte` holds its row.
+    unsafe {
+        assert!(!gpu_engine_readout_map(rig().engine, readout), "nothing was put");
+        let why = last_error();
+        assert!(!gpu_engine_readout_rows(readout, 0, 1, 1, 1, &raw mut byte, 1));
+        assert_eq!(last_error(), why);
+        gpu_engine_readout_free(readout);
+        why
+    }
+}
+
+/// Whether `frame` stands, once every body handed over for it has run.
+fn stands(frame: *const ToCome<Shown>) -> Result<(), String> {
+    rig().engine.on_thread(|| ());
+    // SAFETY: `frame` is live.
+    if unsafe { gpu_engine_export_stands(frame) } { Ok(()) } else { Err(last_error()) }
+}
+
+/// What `frame` is, for a pass run in Rust.
+fn its(frame: &ToCome<Shown>) -> &Shown {
+    frame.its().expect("it stands")
 }
 
 /// All the bytes of `readout`, mapped and copied out as one row; the
 /// readout is freed.
 fn read_out(readout: *mut Readout) -> Vec<u8> {
-    assert!(!readout.is_null(), "{}", last_error());
     let engine = rig().engine;
     // SAFETY: `readout` is live.
     let bytes = unsafe { gpu_engine_readout_bytes(readout) };
@@ -64,11 +97,11 @@ fn picture() -> Picture {
 #[test]
 fn over_ground_lays_the_ground_red_first() {
     let (frame, Rig { engine, over_ground, .. }) = (ran(), rig());
-    let want = put(over_ground.run(engine, &frame, picture(), [0x32, 0x64, 0xc8], None), picture().rgb_bytes());
+    let want = put(over_ground.run(engine, its(frame), picture(), [0x32, 0x64, 0xc8], None), picture().rgb_bytes());
     assert_eq!(want.len(), (WIDTH * HEIGHT * 3) as usize, "three bytes a pixel, nothing between rows");
     for ground in [0x00c8_6432, 0xffc8_6432] {
         // SAFETY: all are live, made on `engine`.
-        let readout = unsafe { gpu_engine_export_shown_over_ground(export(), *engine, &frame, WIDTH, HEIGHT, ground, -1) };
+        let readout = unsafe { gpu_engine_export_shown_over_ground(export(), *engine, frame, WIDTH, HEIGHT, ground, -1) };
         assert_eq!(read_out(readout), want, "{ground:#x}");
     }
 }
@@ -79,9 +112,9 @@ fn over_ground_lays_the_ground_red_first() {
 fn over_ground_cuts_where_it_is_asked() {
     let (frame, Rig { engine, over_ground, .. }) = (ran(), rig());
     for (cut, as_run) in [(-1, None), (0, Some(0)), (200, Some(200)), (255, Some(255))] {
-        let want = put(over_ground.run(engine, &frame, picture(), [9, 99, 199], as_run), picture().rgb_bytes());
+        let want = put(over_ground.run(engine, its(frame), picture(), [9, 99, 199], as_run), picture().rgb_bytes());
         // SAFETY: all are live, made on `engine`.
-        let readout = unsafe { gpu_engine_export_shown_over_ground(export(), *engine, &frame, WIDTH, HEIGHT, 0xc7_6309, cut) };
+        let readout = unsafe { gpu_engine_export_shown_over_ground(export(), *engine, frame, WIDTH, HEIGHT, 0xc7_6309, cut) };
         assert_eq!(read_out(readout), want, "cut {cut}");
     }
 }
@@ -91,9 +124,8 @@ fn over_ground_refuses_a_cut_that_is_no_alpha() {
     let frame = ran();
     for cut in [-2, 256] {
         // SAFETY: all are live, made on `engine`.
-        let readout = unsafe { gpu_engine_export_shown_over_ground(export(), rig().engine, &frame, WIDTH, HEIGHT, 0, cut) };
-        assert!(readout.is_null(), "cut {cut}");
-        assert_eq!(last_error(), format!("a cut is an alpha or -1, not {cut}"));
+        let readout = unsafe { gpu_engine_export_shown_over_ground(export(), rig().engine, frame, WIDTH, HEIGHT, 0, cut) };
+        assert_eq!(refused(readout), format!("a cut is an alpha or -1, not {cut}"));
     }
 }
 
@@ -102,10 +134,10 @@ fn over_ground_refuses_a_cut_that_is_no_alpha() {
 #[test]
 fn opaque_answers_in_one_word() {
     let Rig { engine, opaque, .. } = rig();
-    for (shown, all) in [(ran(), false), (frame(WIDTH, HEIGHT, |_, _| 0xff12_3456), true)] {
-        let want = put(opaque.run(engine, &shown, picture()), 4);
+    for (shown, all) in [(ran(), false), (handed(frame(WIDTH, HEIGHT, |_, _| 0xff12_3456)), true)] {
+        let want = put(opaque.run(engine, its(shown), picture()), 4);
         // SAFETY: all are live, made on `engine`.
-        let readout = unsafe { gpu_engine_export_shown_opaque(export(), *engine, &shown, WIDTH, HEIGHT) };
+        let readout = unsafe { gpu_engine_export_shown_opaque(export(), *engine, shown, WIDTH, HEIGHT) };
         let bytes = read_out(readout);
         assert_eq!(bytes, want);
         assert_eq!(u32::from_le_bytes(bytes.try_into().expect("a word")) == 255, all);
@@ -117,11 +149,11 @@ fn opaque_answers_in_one_word() {
 #[test]
 fn png_rgb_filters_over_grounds_rows() {
     let (frame, Rig { engine, over_ground, png, .. }) = (ran(), rig());
-    let rgb = over_ground.run(engine, &frame, picture(), [5, 6, 7], None).expect("over ground");
+    let rgb = over_ground.run(engine, its(frame), picture(), [5, 6, 7], None).expect("over ground");
     let want = put(png.packed(engine, &rgb, picture(), 3), picture().png_bytes(3));
     assert_eq!(want.len(), HEIGHT as usize * 112, "37 x 3 + 1 bytes a row, filled out to 112");
     // SAFETY: all are live, made on `engine`.
-    let source = unsafe { gpu_engine_export_shown_over_ground(export(), *engine, &frame, WIDTH, HEIGHT, 0x07_0605, -1) };
+    let source = unsafe { gpu_engine_export_shown_over_ground(export(), *engine, frame, WIDTH, HEIGHT, 0x07_0605, -1) };
     for mapped in [false, true] {
         if mapped {
             // SAFETY: `source` is live, made on `engine`.
@@ -152,8 +184,8 @@ fn png_straight_filters_the_bytes_it_is_handed() {
     assert_eq!(read_out(readout), want);
     // SAFETY: as above, a byte short of the picture's.
     let short = unsafe { gpu_engine_export_png_straight(export(), *engine, bytes.as_ptr(), bytes.len() - 1, WIDTH, HEIGHT) };
-    assert!(short.is_null());
-    assert!(last_error().contains("bytes, not"), "{}", last_error());
+    let why = refused(short);
+    assert!(why.contains("bytes, not"), "{why}");
 }
 
 #[test]
@@ -168,9 +200,8 @@ fn a_frame_its_pass_refuses_reads_out_nothing() {
     let frame = ran();
     let words = [WIDTH, HEIGHT, 37, 22, 40];
     // SAFETY: all are live, made on `engine`; `words` holds five.
-    let readout = unsafe { gpu_engine_export_shown_nv12(export(), rig().engine, &frame, words.as_ptr()) };
-    assert!(readout.is_null());
-    assert_eq!(last_error(), "an encoder's frame is even and not empty, not 37x22");
+    let readout = unsafe { gpu_engine_export_shown_nv12(export(), rig().engine, frame, words.as_ptr()) };
+    assert_eq!(refused(readout), "an encoder's frame is even and not empty, not 37x22");
 }
 
 // ---- The readout ----
@@ -179,9 +210,9 @@ fn a_frame_its_pass_refuses_reads_out_nothing() {
 fn mapped_rows() -> (*mut Readout, Vec<u8>) {
     let (frame, engine) = (ran(), rig().engine);
     // SAFETY: all are live, made on `engine`.
-    let whole = read_out(unsafe { gpu_engine_export_shown_png_rgba(export(), engine, &frame, WIDTH, HEIGHT) });
+    let whole = read_out(unsafe { gpu_engine_export_shown_png_rgba(export(), engine, frame, WIDTH, HEIGHT) });
     // SAFETY: all are live, made on `engine`.
-    let readout = unsafe { gpu_engine_export_shown_png_rgba(export(), engine, &frame, WIDTH, HEIGHT) };
+    let readout = unsafe { gpu_engine_export_shown_png_rgba(export(), engine, frame, WIDTH, HEIGHT) };
     // SAFETY: `readout` is live, made on `engine`.
     assert!(unsafe { gpu_engine_readout_map(engine, readout) }, "{}", last_error());
     (readout, whole)
@@ -258,7 +289,7 @@ fn rows_past_the_bytes_read_out_are_refused() {
 fn rows_are_read_only_once_mapped() {
     let frame = ran();
     // SAFETY: all are live, made on `engine`.
-    let readout = unsafe { gpu_engine_export_shown_opaque(export(), rig().engine, &frame, WIDTH, HEIGHT) };
+    let readout = unsafe { gpu_engine_export_shown_opaque(export(), rig().engine, frame, WIDTH, HEIGHT) };
     let mut word = [0u8; 4];
     // SAFETY: `readout` is live and `word` holds its four bytes.
     unsafe {
@@ -312,7 +343,7 @@ fn each_shown_call_is_its_pass_on_the_surfaces_picture() {
     let frame = &ours;
     // SAFETY: all are live, made on `engine`.
     let shown = unsafe { gpu_engine_export_shown(*engine, surface, WIDTH, HEIGHT) };
-    assert!(!shown.is_null(), "{}", last_error());
+    assert_eq!(stands(shown), Ok(()));
     let words = [WIDTH, HEIGHT, 38, 22, 44];
     let shape = Nv12Shape { src_width: WIDTH, src_height: HEIGHT, width: 38, height: 22, y_stride: 44 };
     let rgb = over_ground.run(engine, frame, picture(), [5, 6, 7], None);
@@ -340,8 +371,100 @@ fn a_picture_past_its_surface_is_not_shown() {
     let (surface, engine) = (filled(), rig().engine);
     // SAFETY: all are live, made on `engine`.
     unsafe {
-        assert!(gpu_engine_export_shown(engine, surface, WIDTH + 4, HEIGHT).is_null());
-        assert_eq!(last_error(), "a 41x21 picture is not in a 40x24 surface");
+        let past = gpu_engine_export_shown(engine, surface, WIDTH + 4, HEIGHT);
+        assert_eq!(stands(past), Err("a 41x21 picture is not in a 40x24 surface".to_owned()));
+        gpu_engine_export_shown_free(past);
         gpu_engine_surface_free(surface);
+    }
+}
+
+// ---- No verb waits ----
+
+// 🚨The engine's thread stands still while a whole frame is asked — its
+// ground, a picture and a cover, two lays, two conversions, the frees —
+// and each call has returned; let go, the thread makes them in the order
+// they were asked, and what was freed behind them was read first.
+#[test]
+fn a_frame_is_asked_laid_converted_and_freed_while_the_engines_thread_stands() {
+    let (surface, engine, export) = (filled(), rig().engine, export());
+    let (cover, picture) = ([0u8, 128, 255, 255], [0xffu8; 16]);
+    // SAFETY: all are live, made on `engine`; the frees are each one's
+    // last call.
+    unsafe {
+        let asked = || {
+            let frame = gpu_engine_export_blank(export, engine, 2, 2, 0xff00_00ff);
+            let shown = gpu_engine_export_shown(engine, surface, 2, 2);
+            let laid = gpu_engine_export_upload(engine, picture.as_ptr(), 16, 2, 2);
+            let covering = gpu_engine_export_cover(engine, cover.as_ptr(), 4, 2, 2);
+            gpu_engine_export_lay(export, engine, frame, shown, 0, 0, 9000, std::ptr::null(), std::ptr::null());
+            gpu_engine_export_lay(export, engine, frame, laid, 0, 0, u16::MAX, covering, [1, 0, 2, 2].as_ptr());
+            gpu_engine_export_lay_colour(export, engine, frame, 0x4000_ff00, u16::MAX, covering, std::ptr::null());
+            let rgb = gpu_engine_export_shown_over_ground(export, engine, frame, 2, 2, 0, -1);
+            let out = [
+                gpu_engine_export_read(engine, frame, 2, 2),
+                gpu_engine_export_shown_straight(export, engine, frame, 2, 2),
+                gpu_engine_export_shown_clear(export, engine, frame, 2, 2, 1),
+                gpu_engine_export_shown_opaque(export, engine, frame, 2, 2),
+                gpu_engine_export_shown_png_rgba(export, engine, frame, 2, 2),
+                gpu_engine_export_png_rgb(export, engine, rgb, 2, 2),
+                gpu_engine_export_png_straight(export, engine, picture.as_ptr(), 16, 2, 2),
+                gpu_engine_export_shown_nv12(export, engine, frame, [2, 2, 2, 2, 4].as_ptr()),
+            ];
+            for made in [frame, shown, laid] {
+                gpu_engine_export_shown_free(made);
+            }
+            gpu_engine_export_cover_free(covering);
+            gpu_engine_readout_free(rgb);
+            out
+        };
+        let went = asked().map(read_out);
+
+        let (go, stands) = std::sync::mpsc::channel::<()>();
+        engine.posted(move || stands.recv().ok());
+        let standing = asked();
+        go.send(()).expect("its thread stood till now");
+
+        assert_eq!(standing.map(read_out), went);
+        gpu_engine_surface_free(surface);
+    }
+}
+
+// What is refused is refused where it is read, by its own why — what was
+// laid of it, and what is laid on that —, and the caller's next done is
+// not failed by it.
+#[test]
+fn a_frame_laid_of_one_refused_is_refused_by_its_why() {
+    let (engine, export) = (rig().engine, export());
+    let short = "a 2x2 picture is 16 bytes, not 15";
+    // SAFETY: all are live, made on `engine`.
+    unsafe {
+        let refused_picture = gpu_engine_export_upload(engine, [0u8; 15].as_ptr(), 15, 2, 2);
+        let frame = gpu_engine_export_blank(export, engine, 2, 2, 0);
+        assert_eq!(stands(frame), Ok(()));
+        gpu_engine_export_lay(export, engine, frame, refused_picture, 0, 0, u16::MAX, std::ptr::null(), std::ptr::null());
+        gpu_engine_export_lay_colour(export, engine, frame, 0, u16::MAX, std::ptr::null(), std::ptr::null());
+        let over = gpu_engine_export_blank(export, engine, 2, 2, 0);
+        gpu_engine_export_lay(export, engine, over, frame, 0, 0, u16::MAX, std::ptr::null(), std::ptr::null());
+
+        for made in [refused_picture, frame, over] {
+            assert_eq!(stands(made), Err(short.to_owned()));
+        }
+        assert_eq!(refused(gpu_engine_export_read(engine, over, 2, 2)), short);
+        assert_eq!(refused(gpu_engine_export_shown_straight(export, engine, over, 2, 2)), short);
+        let rgb = gpu_engine_export_shown_over_ground(export, engine, over, 2, 2, 0, -1);
+        assert_eq!(refused(gpu_engine_export_png_rgb(export, engine, rgb, 2, 2)), short);
+        gpu_engine_readout_free(rgb);
+        let (tell, told) = std::sync::mpsc::channel();
+        engine.done_then(move |done| drop(tell.send(done)));
+        assert_eq!(told.recv(), Ok(Ok(())), "a done failed by what the export's frame was refused");
+
+        let cover = gpu_engine_export_cover(engine, [0u8; 3].as_ptr(), 3, 2, 2);
+        let covered = gpu_engine_export_blank(export, engine, 2, 2, 0);
+        gpu_engine_export_lay_colour(export, engine, covered, 0, u16::MAX, cover, std::ptr::null());
+        assert_eq!(stands(covered), Err("a 2x2 cover is 4 bytes, not 3".to_owned()));
+        for made in [refused_picture, frame, over, covered] {
+            gpu_engine_export_shown_free(made);
+        }
+        gpu_engine_export_cover_free(cover);
     }
 }

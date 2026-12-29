@@ -5987,6 +5987,12 @@ Uint8List _compositedPixels(
 /// before its readback (gpu-export-path ①), each pass compiled where it
 /// is first asked. A frame is a [GpuShown] ([shown]); the picture is its
 /// width × height from the frame's top-left pixel.
+///
+/// 🚨NONE OF ITS VERBS WAITS FOR THE ENGINE'S THREAD, so none throws by what
+/// the engine refuses: a frame refused is told by what reads it — the
+/// readout's rows ([GpuReadout.rows]) — and by [GpuShown.standing], which a
+/// maker asks before it hands its frame on (rust/src/kernels/export/abi.rs
+/// has why, card the-ui-isolate-still-waits-for-the-gpu-in-places).
 class GpuExport implements _OfAnEngine {
   /// The export's passes on [engine], none compiled yet.
   GpuExport(GpuEngine engine)
@@ -6024,24 +6030,24 @@ class GpuExport implements _OfAnEngine {
   /// [surface] — a frame as the screen shows it, premultiplied — copied on
   /// the GPU for the conversions: what the canvas shows is what a file is
   /// made of, and nothing crosses to the CPU before a writer's bytes.
-  GpuShown shown(GpuSurface surface, int width, int height) {
-    final shown = rust.exportShown(
+  GpuShown shown(GpuSurface surface, int width, int height) => GpuShown._(
+    this,
+    rust.exportShown(
       _engine._engine,
       _engine._its(surface)._surface,
       width,
       height,
-    );
-    if (shown == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    return GpuShown._(this, shown, width, height);
-  }
+    ),
+    width,
+    height,
+  );
 
   /// A [width] × [height] frame this export makes, laid with [ground] —
   /// straight RGBA8, A<<24|B<<16|G<<8|R; an alpha of 0 leaves it clear —
   /// for pictures to be laid over ([lay]): a frame's last picture made on
   /// the engine, which the conversions read as they read a frame shown.
-  GpuShown blank(int width, int height, {int ground = 0}) => _shownOrWhy(
+  GpuShown blank(int width, int height, {int ground = 0}) => GpuShown._(
+    this,
     rust.exportBlank(_export, _engine._engine, width, height, ground),
     width,
     height,
@@ -6050,7 +6056,8 @@ class GpuExport implements _OfAnEngine {
   /// [rgba] — [width] × [height] premultiplied pixels, four bytes each,
   /// red first, row after row — on the GPU, to lay over a frame ([lay]):
   /// what the app rasters of what it draws over one.
-  GpuShown upload(Uint8List rgba, int width, int height) => _shownOrWhy(
+  GpuShown upload(Uint8List rgba, int width, int height) => GpuShown._(
+    this,
     using(
       (arena) => rust.exportUpload(
         _engine._engine,
@@ -6067,8 +6074,9 @@ class GpuExport implements _OfAnEngine {
   /// [alpha] — a byte for each of [width] × [height] pixels, row after
   /// row — on the GPU as a frame's cover ([lay]): how much of what is laid
   /// each pixel takes.
-  GpuCover cover(Uint8List alpha, int width, int height) {
-    final cover = using(
+  GpuCover cover(Uint8List alpha, int width, int height) => GpuCover._(
+    _engine,
+    using(
       (arena) => rust.exportCover(
         _engine._engine,
         _bytes(arena, alpha),
@@ -6076,18 +6084,15 @@ class GpuExport implements _OfAnEngine {
         width,
         height,
       ),
-    );
-    if (cover == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    return GpuCover._(_engine, cover);
-  }
+    ),
+  );
 
   /// Lays [source], its top-left at ([x], [y]) of [onto], over [onto] at
   /// [opacity] — 65535 whole, as a plan lays a row — each pixel taking of
   /// it what [cover] says, all of it where there is none, and only within
   /// the pixels [within] names — [left, top, right, bottom) — where it
-  /// does; and submits the work. [onto] is a frame [blank] made.
+  /// does; and submits the work. [onto] is a frame [blank] made, refused
+  /// from here on where this is ([GpuShown.standing]).
   void lay(
     GpuShown onto,
     GpuShown source, {
@@ -6096,19 +6101,17 @@ class GpuExport implements _OfAnEngine {
     int opacity = 65535,
     GpuCover? cover,
     (int, int, int, int)? within,
-  }) => _laid(
-    using(
-      (arena) => rust.exportLay(
-        _export,
-        _engine._engine,
-        _engine._its(onto)._shown,
-        _engine._its(source)._shown,
-        x,
-        y,
-        opacity,
-        cover == null ? nullptr : _engine._its(cover)._cover,
-        _rectOrNull(arena, within),
-      ),
+  }) => using(
+    (arena) => rust.exportLay(
+      _export,
+      _engine._engine,
+      _engine._its(onto)._shown,
+      _engine._its(source)._shown,
+      x,
+      y,
+      opacity,
+      cover == null ? nullptr : _engine._its(cover)._cover,
+      _rectOrNull(arena, within),
     ),
   );
 
@@ -6120,37 +6123,28 @@ class GpuExport implements _OfAnEngine {
     int opacity = 65535,
     GpuCover? cover,
     (int, int, int, int)? within,
-  }) => _laid(
-    using(
-      (arena) => rust.exportLayColour(
-        _export,
-        _engine._engine,
-        _engine._its(onto)._shown,
-        colour,
-        opacity,
-        cover == null ? nullptr : _engine._its(cover)._cover,
-        _rectOrNull(arena, within),
-      ),
+  }) => using(
+    (arena) => rust.exportLayColour(
+      _export,
+      _engine._engine,
+      _engine._its(onto)._shown,
+      colour,
+      opacity,
+      cover == null ? nullptr : _engine._its(cover)._cover,
+      _rectOrNull(arena, within),
     ),
   );
 
   /// What [frame] — one [blank] made — holds, to read back: its
   /// premultiplied RGBA, red first, row after row with nothing between.
-  GpuReadout read(GpuShown frame) =>
-      _readout(rust.exportRead(_engine._engine, _engine._its(frame)._shown));
-
-  GpuShown _shownOrWhy(Pointer<rust.Shown> shown, int width, int height) {
-    if (shown == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    return GpuShown._(this, shown, width, height);
-  }
-
-  void _laid(bool laid) {
-    if (!laid) {
-      throw GpuRefused(_lastError());
-    }
-  }
+  GpuReadout read(GpuShown frame) => _readout(
+    rust.exportRead(
+      _engine._engine,
+      _engine._its(frame)._shown,
+      frame.width,
+      frame.height,
+    ),
+  );
 
   /// The picture of [width] × [height] in [frame] as an encoder's NV12
   /// frame of [frameWidth] × [frameHeight], rows [stride] bytes apart —
@@ -6294,12 +6288,8 @@ class GpuExport implements _OfAnEngine {
   /// pass writes a word at a time.
   static int nv12RowBytes(int width) => (width + 3) & ~3;
 
-  GpuReadout _readout(Pointer<rust.Readout> readout) {
-    if (readout == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    return GpuReadout._(_engine, readout);
-  }
+  GpuReadout _readout(Pointer<rust.Readout> readout) =>
+      GpuReadout._(_engine, readout);
 
   /// Frees the passes; before their engine is closed.
   void free() => rust.exportFree(_given.letGo());
@@ -6332,6 +6322,33 @@ class GpuShown implements _OfAnEngine {
   /// Its size in pixels: what it was made as.
   final int width;
   final int height;
+
+  /// Ends once the engine's thread has made it and laid on it what was
+  /// asked till now, and throws by why where any of that was refused. This
+  /// isolate waits for none of it, and none of it waits for the GPU.
+  ///
+  /// 🚨WHO MAKES A FRAME FOR ANOTHER ASKS THIS BEFORE HANDING IT ON: a frame
+  /// refused is shot again, left out of its film or kept by nothing where
+  /// its maker throws (`frameOnTheEngine`, `RefusedFramesOfARun.past`,
+  /// `HeldPictures`), and by the time a writer reads it none of them is
+  /// there to hear.
+  Future<void> standing() async {
+    final ended = Completer<void>();
+    rust.exportStandsThen(
+      _engine._engine,
+      _shown,
+      _stands.told,
+      _stands.kept(ended),
+    );
+    await ended.future;
+    if (!rust.exportStands(_shown)) {
+      throw GpuRefused(_lastError());
+    }
+  }
+
+  static final _stands = _Told<Completer<void>>(
+    (_, ended, _) => ended.complete(),
+  );
 
   /// Frees the copy; before its engine is closed.
   void free() => rust.exportShownFree(_given.letGo());

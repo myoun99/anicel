@@ -1979,6 +1979,24 @@ external Pointer<Shown> exportShown(
 external void exportShownFree(Pointer<Shown> shown);
 
 @Native<
+  Void Function(
+    Pointer<Engine>,
+    Pointer<Shown>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_export_stands_then')
+external void exportStandsThen(
+  Pointer<Engine> engine,
+  Pointer<Shown> frame,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> then,
+  int wait,
+);
+
+@Native<Bool Function(Pointer<Shown>)>(symbol: 'gpu_engine_export_stands')
+external bool exportStands(Pointer<Shown> frame);
+
+@Native<
   Pointer<Shown> Function(
     Pointer<Export>,
     Pointer<Engine>,
@@ -2033,7 +2051,7 @@ external Pointer<Cover> exportCover(
 external void exportCoverFree(Pointer<Cover> cover);
 
 @Native<
-  Bool Function(
+  Void Function(
     Pointer<Export>,
     Pointer<Engine>,
     Pointer<Shown>,
@@ -2045,7 +2063,7 @@ external void exportCoverFree(Pointer<Cover> cover);
     Pointer<Int32>,
   )
 >(symbol: 'gpu_engine_export_lay')
-external bool exportLay(
+external void exportLay(
   Pointer<Export> passes,
   Pointer<Engine> engine,
   Pointer<Shown> onto,
@@ -2058,7 +2076,7 @@ external bool exportLay(
 );
 
 @Native<
-  Bool Function(
+  Void Function(
     Pointer<Export>,
     Pointer<Engine>,
     Pointer<Shown>,
@@ -2068,7 +2086,7 @@ external bool exportLay(
     Pointer<Int32>,
   )
 >(symbol: 'gpu_engine_export_lay_colour')
-external bool exportLayColour(
+external void exportLayColour(
   Pointer<Export> passes,
   Pointer<Engine> engine,
   Pointer<Shown> onto,
@@ -2078,12 +2096,14 @@ external bool exportLayColour(
   Pointer<Int32> within,
 );
 
-@Native<Pointer<Readout> Function(Pointer<Engine>, Pointer<Shown>)>(
-  symbol: 'gpu_engine_export_read',
-)
+@Native<
+  Pointer<Readout> Function(Pointer<Engine>, Pointer<Shown>, Uint32, Uint32)
+>(symbol: 'gpu_engine_export_read')
 external Pointer<Readout> exportRead(
   Pointer<Engine> engine,
   Pointer<Shown> frame,
+  int width,
+  int height,
 );
 
 @Native<

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
@@ -210,6 +211,25 @@ void main() {
         centreOf(await videoFrame(session, gap, preserveAlpha: true)),
         (0, 0, 0, 0),
       );
+    });
+  });
+
+  // 🚨The device refuses it on the engine's thread, and it is told while the
+  // run still makes the frame: `RefusedFramesOfARun` leaves out what is
+  // refused there, and by a writer's read of it the run has gone on.
+  testWidgets('a frame larger than the device holds is refused where the '
+      'run makes it', (tester) async {
+    await tester.runAsync(() async {
+      const huge = CanvasSize(width: 60000, height: 60000);
+      final session = sessionOf([cutOf('c', size: huge)]);
+      addTearDown(session.dispose);
+      final renderer = ExportFrameRenderer(session: session);
+      addTearDown(renderer.dispose);
+      final run = renderer.videoRun([
+        ExportFrameTask(cut: session.requireActiveCut, frameIndex: -1),
+      ], ExportSizeMode.canvas);
+
+      await expectLater(run.frame(0), throwsA(isA<GpuRefused>()));
     });
   });
 

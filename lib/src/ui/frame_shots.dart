@@ -91,17 +91,18 @@ Future<GpuShown> frameOfPicture(GpuExport export, ui.Image picture) async {
 /// [rows] — [width] × [height] premultiplied pixels, red first — on a
 /// frame [export] makes ([GpuExport.blank]), uploaded and laid over it,
 /// for the caller to free. [rows] stay the caller's.
-GpuShown frameOfRows(
+Future<GpuShown> frameOfRows(
   GpuExport export,
   Uint8List rows,
   int width,
   int height,
-) {
+) async {
   final uploaded = export.upload(rows, width, height);
   try {
     final frame = export.blank(width, height);
     try {
       export.lay(frame, uploaded);
+      await frame.standing();
     } on Object {
       frame.free();
       rethrow;
@@ -413,6 +414,7 @@ Future<GpuShown> _oneShot(
     if (asItStands?.thrown case (final error, final stack)) {
       Error.throwWithStackTrace(error, stack);
     }
+    await made.standing();
     laid = null;
     return made;
   } finally {

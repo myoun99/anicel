@@ -209,12 +209,13 @@ fn a_colour_is_laid_only_within_the_pixels_named() {
 fn a_frame_the_export_made_reads_back_as_it_lies() {
     let frame = blank(3, 2, WHITE);
     lay(&frame, &uploaded(1, 1, |_, _| RED), (2, 1), u16::MAX, None);
-    let (rows, bytes) = frame.laid_rows().expect("rows");
+    let rows = frame.laid_rows(Picture { width: 3, height: 2 }).expect("rows");
 
-    assert_eq!(bytes, 3 * 2 * 4);
     let laid: Vec<u8> = [WHITE, WHITE, WHITE, WHITE, WHITE, RED].iter().flat_map(|w| w.to_le_bytes()).collect();
     assert_eq!(read_buffer(rig().engine, &rows), laid);
-    assert!(uploaded(1, 1, |_, _| RED).laid_rows().is_none());
+    assert!(frame.laid_rows(Picture { width: 2, height: 3 }).is_none());
+    assert_eq!(last_error(), "a 3x2 frame is read back whole, not as 2x3");
+    assert!(uploaded(1, 1, |_, _| RED).laid_rows(Picture { width: 1, height: 1 }).is_none());
     assert_eq!(last_error(), "a frame is read back where the export made it");
 }
 

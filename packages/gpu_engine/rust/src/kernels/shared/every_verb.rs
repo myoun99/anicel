@@ -164,7 +164,7 @@ const ON_THEIR_CALLERS: [(&str, &str); 28] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 23] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 24] = [
     (
         "says to the system's compositor where a picture laid before stands \
          (`display::Over`), under a turn of the compositor's device that nothing holds past \
@@ -391,6 +391,11 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 23] = [
          is asked",
         &["gpu_engine_made_off_made", "gpu_engine_made_off_refused"],
     ),
+    (
+        "reads how a frame of the export's stands (`ToCome`): locks written once, by the \
+         engine's thread — no device is asked",
+        &["gpu_engine_export_stands"],
+    ),
 ];
 
 /// Whether `verb` is handed the engine.
@@ -410,8 +415,10 @@ fn on_the_engines_thread(body: &str) -> bool {
     // hands back kept unlaid till that body lays it (`dab::abi`'s
     // `warped_unwaited`, H108); and a readout of a pool's tiles, its books
     // read where it is asked and its gather handed over
-    // (`Pool::read_out_then`).
-    const DOORS: [&str; 8] = [
+    // (`Pool::read_out_then`); and what a verb of the export makes, lays
+    // and puts (`export::abi`'s `made_unwaited`, `laid_unwaited`,
+    // `put_unwaited`).
+    const DOORS: [&str; 11] = [
         ".on_thread(",
         ".run_lent(",
         ".posted(",
@@ -420,6 +427,9 @@ fn on_the_engines_thread(body: &str) -> bool {
         ".settles_unwaited(",
         " warped_unwaited(",
         ".read_out_then(",
+        " made_unwaited(",
+        " laid_unwaited(",
+        " put_unwaited(",
     ];
     DOORS.iter().any(|door| body.contains(door))
 }

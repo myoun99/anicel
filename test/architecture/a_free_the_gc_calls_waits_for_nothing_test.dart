@@ -96,10 +96,17 @@ void main() {
     // on the engine's thread, behind the step that draws it
     // (`GpuUnder.show`), and nothing counts what it holds.
     // ⏳브러시/렌더링; the user's to overturn.
+    // And a frame of the export's and its cover (card the-ui-isolate-still-
+    // waits-for-the-gpu-in-places, 2026-12-29): each verb of a frame hands
+    // its body over and what it makes to come (`ToCome`, kernels/export/
+    // abi.rs), so its free is behind all of them. ⏳타임라인/콘티; the
+    // user's to overturn.
     const readByWhatWasHandedOver = {
       'gpu_engine_plan_free',
       'gpu_engine_under_free',
       'gpu_engine_over_free',
+      'gpu_engine_export_shown_free',
+      'gpu_engine_export_cover_free',
     };
     expect(
       unwaited,

@@ -173,7 +173,7 @@ Future<Uint8List> engineNv12Of(
   ({int width, int height}) frame,
 ) async {
   final export = appGpuExportKernels.kept;
-  final laid = frameOfRows(export, rgba, width, height);
+  final laid = await frameOfRows(export, rgba, width, height);
   try {
     return await export
         .nv12(

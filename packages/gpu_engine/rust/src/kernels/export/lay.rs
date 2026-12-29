@@ -82,14 +82,20 @@ impl Shown {
     }
 
     /// A frame the export made as it lies — its premultiplied RGBA, row
-    /// after row with nothing between — and its bytes, to read back: what a
-    /// picture of a panel is made of. None, with why, for a frame the
-    /// export did not make.
-    pub(crate) fn laid_rows(&self) -> Option<(wgpu::Buffer, u64)> {
+    /// after row with nothing between — to read back: what a picture of a
+    /// panel is made of. None, with why, for a frame the export did not
+    /// make, or not as `picture`.
+    pub(crate) fn laid_rows(&self, picture: Picture) -> Option<wgpu::Buffer> {
         if !self.rows.usage().contains(wgpu::BufferUsages::COPY_SRC) || self.stride != self.width {
             return fail("a frame is read back where the export made it".to_owned());
         }
-        Some((self.rows.clone(), u64::from(self.width) * u64::from(self.height) * 4))
+        if (self.width, self.height) != (picture.width, picture.height) {
+            return fail(format!(
+                "a {}x{} frame is read back whole, not as {}x{}",
+                self.width, self.height, picture.width, picture.height
+            ));
+        }
+        Some(self.rows.clone())
     }
 
     fn rgba(rows: wgpu::Buffer, Picture { width, height }: Picture) -> Self {
