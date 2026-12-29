@@ -269,6 +269,54 @@ GPU_ENGINE_EXPORT void* gpu_engine_beneath_new(void) {
                                                                 scale:scale]);
 }
 
+#if TARGET_OS_IOS
+// MEASURING ALONE: asks the display for its fastest while pictures go up
+// beneath, for Flutter, which asks it else, draws none of them.
+@interface GpuEngineRate : NSObject
+@end
+
+@implementation GpuEngineRate {
+  CADisplayLink* _link;
+  _Atomic(double) _last;
+}
+
++ (instancetype)shared {
+  static GpuEngineRate* one;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    one = [GpuEngineRate new];
+  });
+  return one;
+}
+
+- (void)aPictureGoesUp {
+  const double before = _last;
+  const double now = CACurrentMediaTime();
+  _last = now;
+  if (now - before < 0.2) {
+    return;
+  }
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (self->_link == nil) {
+      self->_link = [CADisplayLink displayLinkWithTarget:self
+                                                selector:@selector(beat:)];
+      self->_link.preferredFrameRateRange =
+          CAFrameRateRangeMake(80, 120, 120);
+      [self->_link addToRunLoop:NSRunLoop.mainRunLoop
+                        forMode:NSRunLoopCommonModes];
+    }
+    self->_link.paused = NO;
+  });
+}
+
+- (void)beat:(CADisplayLink*)link {
+  if (CACurrentMediaTime() - _last > 0.3) {
+    link.paused = YES;
+  }
+}
+@end
+#endif
+
 // The CVPixelBuffer |pixels| shown on |beneath| from the display's next
 // frame on, its corner at (|x|, |y|) of the window's pixels. On any thread.
 GPU_ENGINE_EXPORT void gpu_engine_beneath_show(void* beneath,
@@ -288,6 +336,9 @@ GPU_ENGINE_EXPORT void gpu_engine_beneath_show(void* beneath,
   IOSurfaceSetValue(surface, kIOSurfaceColorSpace, named);
   CFRelease(named);
   CGColorSpaceRelease(srgb);
+#if TARGET_OS_IOS
+  [GpuEngineRate.shared aPictureGoesUp];
+#endif
   const CGFloat scale = on.scale;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
