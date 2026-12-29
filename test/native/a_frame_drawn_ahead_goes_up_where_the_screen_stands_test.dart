@@ -119,6 +119,32 @@ void main() {
       expect(screen.textureId.value, up);
     });
 
+    test('🚨nor is it up where another is asked for since: older than what '
+        'is up, it goes over nothing', () async {
+      final (:screen, :gates) = aScreen();
+      screen.drawAhead((_) {}, drawnFor: 'there');
+      gates.single.complete();
+      await pumpEventQueue();
+      screen.present((_) {}, drawnFor: 'here');
+      expect(screen.putUpAhead(), isTrue);
+      final up = screen.textureId.value;
+      screen.present((_) {}, drawnFor: 'further');
+      final told = <bool>[];
+      screen.putUp = ({required behind}) => told.add(behind);
+
+      gates.last.complete();
+      await pumpEventQueue();
+
+      expect(screen.shownFor, 'there');
+      expect(screen.textureId.value, up);
+      expect(told, [true], reason: 'what is asked for since is drawn yet');
+
+      screen.present((_) {}, drawnFor: 'further');
+      gates.last.complete();
+      await pumpEventQueue();
+      expect(screen.shownFor, 'further');
+    });
+
     test('none is drawn while a frame is being laid, nor while one is held, '
         'nor on a screen of one surface', () async {
       final (:screen, :gates) = aScreen();

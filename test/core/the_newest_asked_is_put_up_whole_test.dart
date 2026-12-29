@@ -137,6 +137,47 @@ void main() {
     expect(begun, ['a', 'b'], reason: 'what stands is not laid');
   });
 
+  test('🚨nor is it put up where another is asked for once that one stands: '
+      'it is older than what is up', () {
+    final (:pieces, :begun) = aHolder();
+    pieces
+      ..ask('a')
+      ..laid()
+      ..ask('b')
+      ..stand((of: 'c'), 'c')
+      ..ask('d');
+
+    expect(pieces.laid(), isNull, reason: 'b was begun before c stood');
+    expect(pieces.shown, (of: 'c'));
+    expect(pieces.behind, isTrue, reason: 'd is asked for');
+
+    expect(pieces.layTheNewest(), isTrue);
+    expect(pieces.laid(), (of: 'd'), reason: 'begun after c stood');
+    expect(begun, ['a', 'b', 'd']);
+  });
+
+  test('a piece that stands while none is laid leaves the next to be put '
+      'up', () {
+    final (:pieces, begun: _) = aHolder();
+    pieces
+      ..stand((of: 'a'), 'a')
+      ..ask('b');
+
+    expect(pieces.laid(), (of: 'b'));
+  });
+
+  test('what was given up after a piece stood takes nothing from the '
+      'next', () {
+    final (:pieces, begun: _) = aHolder();
+    pieces
+      ..ask('a')
+      ..stand((of: 'b'), 'b')
+      ..layingGivenUp()
+      ..ask('c');
+
+    expect(pieces.laid(), (of: 'c'));
+  });
+
   test('dropped, nothing is asked, laid or up', () {
     final (:pieces, :begun) = aHolder();
     pieces
