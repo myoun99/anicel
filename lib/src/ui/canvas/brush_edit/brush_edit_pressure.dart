@@ -251,18 +251,11 @@ class _BrushEditPressure {
   /// How many samples those rows keep: what the card's row has room for.
   static const _openingRows = 10;
 
-  /// How the last opening was held: for how long,
-  /// how many samples, and how many of them had a force of their own by then.
-  /// Null before the first.
-  ({Duration waited, int held, int fixed})? _opened;
+  /// How the last opening was held. Null before the first.
+  _Wait? _opened;
 
-  /// The opening [held] samples for [waited] and painted [fixed] of them with
-  /// their own recorded force.
-  void noteOpened({
-    required Duration waited,
-    required int held,
-    required int fixed,
-  }) => _opened = (waited: waited, held: held, fixed: fixed);
+  /// The opening's [wait] is over.
+  void noteOpened(_Wait wait) => _opened = wait;
 
   /// What came of the arc this contact's landing is laid along, for the
   /// `path` line ([PenPathTally.noteArc]).
@@ -393,8 +386,9 @@ class _BrushEditPressure {
     final opened = _opened;
     if (opened != null) {
       InputInspector.note(
-        'opened ${opened.waited.inMilliseconds}ms '
-        'held=${opened.held} own=${opened.fixed}',
+        'opened ${(opened.first ?? opened.last).inMilliseconds}ms '
+        'all=${opened.last.inMilliseconds} '
+        'held=${opened.held} own=${opened.own}',
       );
     }
     InputInspector.note(row('force', (_, force) => _shortForce(force)));
