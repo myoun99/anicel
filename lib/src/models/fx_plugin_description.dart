@@ -62,6 +62,15 @@ final class FxPluginDescription {
     _ => null,
   };
 
+  /// What the description [json] calls its plugin, whole or not: its name,
+  /// or its id — null where it says neither. What an effect of a plugin
+  /// this build cannot read goes by ([LayerEffect.unread]).
+  static String? nameIn(Object? json) => switch (json) {
+    {'name': final String name} when name.isNotEmpty => name,
+    {'id': final String id} when id.isNotEmpty => id,
+    _ => null,
+  };
+
   /// [json] read as a description — null where it is not a whole one of
   /// [specVersion] that this app can run.
   static FxPluginDescription? fromJson(Object? json) {

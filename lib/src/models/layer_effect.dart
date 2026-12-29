@@ -5152,7 +5152,8 @@ enum EffectKind {
   ),
 
   /// An effect of a kind this build has no word for — one a newer Anicel
-  /// wrote, kept as the file wrote it ([LayerEffect.unread]). It declares
+  /// wrote, or a plugin's whose description it cannot read whole — kept as
+  /// the file wrote it ([LayerEffect.unread]). It declares
   /// no parameter and changes nothing, so every sample of it is a no-op the
   /// resolver drops ([ResolvedLayerEffect.isNoOp]): it draws nothing, and
   /// its lane stands greyed with its warning lit, as a plugin's this device
@@ -6099,7 +6100,8 @@ class LayerEffect {
   /// 둔다」). Null for every other kind.
   final FxPluginDescription? plugin;
 
-  /// What the file wrote of an effect of a kind this build has no word for
+  /// What the file wrote of an effect of a kind this build has no word for,
+  /// a plugin's it cannot read the description of among them
   /// ([EffectKind.unread]) — all but what every effect holds and this one
   /// may be told, which stand in its own fields: its [id], whether it is
   /// [enabled], its [basis]. Written back as it came, with those ([toJson]).
@@ -6389,14 +6391,21 @@ class LayerEffect {
 
   factory LayerEffect.fromJson(Map<String, dynamic> json) {
     final kind = EffectKind.fromJson(json['kind']);
-    if (kind == null) {
+    // A plugin's effect is of a kind this build reads as far as it reads
+    // the plugin's description: a later SDK's may hold what this one has no
+    // word for. ↩️It was refused, and with it the whole file (card
+    // a-plugin-from-a-newer-anicel-refuses-the-whole-file, 2026-12-29).
+    final plugin = kind == EffectKind.plugin
+        ? FxPluginDescription.fromJson(json['plugin'])
+        : null;
+    if (kind == null || (kind == EffectKind.plugin && plugin == null)) {
       return LayerEffect(
         id: EffectId.fromJson(json['id'] as Map<String, dynamic>),
         kind: EffectKind.unread,
         unread: UnreadJson({
           for (final MapEntry(:key, :value) in json.entries)
             if (!_toldKeys.contains(key)) key: value,
-        }, kind: json['kind']),
+        }, kind: FxPluginDescription.nameIn(json['plugin']) ?? json['kind']),
         enabled: json['enabled'] as bool? ?? true,
         basis: FxBasis.fromJson(json['basis']),
       );
@@ -6412,10 +6421,7 @@ class LayerEffect {
     return LayerEffect(
       id: EffectId.fromJson(json['id'] as Map<String, dynamic>),
       kind: kind,
-      // A plugin's effect whose description is not a whole one is refused
-      // there, as one with none is — as an effect of a kind this app has
-      // not is ([EffectKind.fromJson]).
-      plugin: FxPluginDescription.fromJson(json['plugin']),
+      plugin: plugin,
       enabled: json['enabled'] as bool? ?? true,
       basis: FxBasis.fromJson(json['basis']),
       parameters: each(

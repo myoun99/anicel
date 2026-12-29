@@ -194,20 +194,46 @@ void main() {
     );
   });
 
-  test('a plugin\'s effect whose description is not whole is refused, as an '
-      'effect of a kind this app has not is', () {
+  test('🚨one whose description this build cannot read whole stays as the '
+      'file wrote it, by its plugin\'s name — as an effect of a kind this '
+      'app has not does', () {
+    // Card a-plugin-from-a-newer-anicel-refuses-the-whole-file: the whole
+    // project was refused.
     final json = effectOf(glow()).toJson();
-    expect(
-      () => LayerEffect.fromJson({...json}..remove('plugin')),
-      throwsArgumentError,
-    );
-    expect(
-      () => LayerEffect.fromJson({
-        ...json,
-        'plugin': {...describing()}..remove('vendor'),
-      }),
-      throwsArgumentError,
-    );
+    Map<String, Object?> ofPlugin(Map<String, Object?> plugin) => {
+      ...json,
+      'plugin': plugin,
+      'enabled': false,
+    };
+    final described = describing();
+    final told = {
+      'a parameter of a kind to come': (
+        ofPlugin({
+          ...described,
+          'params': [
+            ...described['params']! as List<Object?>,
+            {'id': 'ramp', 'kind': 'gradient', 'label': 'Ramp'},
+          ],
+        }),
+        'Glow',
+      ),
+      'a spec to come': (ofPlugin({...described, 'spec': 3}), 'Glow'),
+      'no vendor': (ofPlugin({...described}..remove('vendor')), 'Glow'),
+      'no name': (
+        ofPlugin({...described}..remove('name')),
+        'com.example.glow',
+      ),
+      'no description': ({...json}..remove('plugin'), 'plugin'),
+    };
+    for (final MapEntry(key: what, value: (written, name)) in told.entries) {
+      final read = LayerEffect.fromJson(written);
+      expect(read.kind, EffectKind.unread, reason: what);
+      expect(read.label, name, reason: what);
+      expect(read.id, const EffectId('fx-glow'), reason: what);
+      expect(read.enabled, written['enabled'] ?? true, reason: what);
+      expect(read.toJson(), written, reason: what);
+      expect(LayerEffect.fromJson(read.toJson()), read, reason: what);
+    }
   });
 
   test('two plugins are two effects — another version is another plugin', () {
