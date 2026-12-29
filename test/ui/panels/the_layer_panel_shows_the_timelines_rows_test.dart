@@ -215,6 +215,13 @@ void main() {
       find.ancestor(of: find.text('${name}3'), matching: lit),
       findsOneWidget,
     );
+    final litRow = find.named('layers-selected-layer');
+    expect(litRow, findsNothing);
+    await tester.tap(find.named('layers-lane-toggle-$row'));
+    await tester.pumpAndSettle();
+    expect(litRow, findsOneWidget, reason: 'its cels are shut: it is the line');
+    await tester.tap(find.named('layers-lane-toggle-$row'));
+    await tester.pumpAndSettle();
 
     // On a cel already shown, the playhead has nowhere to go.
     session.selectFrameIndex(3);
@@ -248,18 +255,20 @@ void main() {
 
   testWidgets('a row carried over another lands past it, the cels between '
       'them no rows', (tester) async {
+    late LayerId lowest;
     late LayerId under;
     late LayerId over;
     final session = sessionWith((s) {
+      lowest = numbered(s, [2, 4]);
       under = numbered(s, [2, 4]);
       over = numbered(s, [2, 4]);
     });
-    await pumpPanel(tester, session, all);
-    List<LayerId> theTwo() => [
+    await pumpPanel(tester, session, all, height: 900);
+    List<LayerId> theThree() => [
       for (final layer in session.layers)
-        if (layer.id == under || layer.id == over) layer.id,
+        if ([lowest, under, over].contains(layer.id)) layer.id,
     ];
-    expect(theTwo(), [under, over]);
+    expect(theThree(), [lowest, under, over]);
     // A row in the selection is carried; one outside it is selected.
     session.rowSelection.value = [LayerRowAddress(over)];
     await tester.pumpAndSettle();
@@ -276,7 +285,7 @@ void main() {
     await tester.pump();
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(theTwo(), [over, under]);
+    expect(theThree(), [lowest, over, under]);
   });
 
   testWidgets('of a layer of hundreds of cels only those in view are built, '
