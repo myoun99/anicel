@@ -12,6 +12,7 @@ import '../../models/sound_preset.dart';
 import '../camera/camera_path_settings_rows.dart'
     show PathSettingsHand, pathSettingsRows;
 import '../cut_command_group.dart';
+import '../dialogs/effects_of_a_project_window.dart';
 import '../dialogs/fx_preset_window.dart' show showFxPresetWindow;
 import '../dialogs/kept_preset_window.dart' show KeptPresetWindow;
 import '../editor_session_manager.dart';
@@ -282,7 +283,33 @@ class TimelineBarMenus {
           ),
         ),
       ),
+      PanelFlyoutItem(
+        keyValue: 'effects-from-project',
+        label: editorActionLabel(EditorActionIds.effectsFromProject),
+        shortcuts: const [EditorActionIds.effectsFromProject],
+        icon: editorActionIcon(EditorActionIds.effectsFromProject),
+        enabled: holder != null,
+        onSelected: holder == null
+            ? null
+            : () => unawaited(_bringARowsEffects(context, holder)),
+      ),
     ];
+  }
+
+  /// The effects of a row the person picks out of another project's file,
+  /// put on [holder] as a paste of them is.
+  Future<void> _bringARowsEffects(
+    BuildContext context,
+    EffectChainHolder holder,
+  ) async {
+    final effects = session.effectsAndFx;
+    final row = await askForARowOfAnotherProject(
+      context,
+      takes: (copies) => effects.canAddEffectCopies(holder, copies),
+    );
+    if (row != null) {
+      effects.addEffectCopies(holder, row.effects);
+    }
   }
 
   /// The 映像 level: a row an AE category, opening its kinds, then the

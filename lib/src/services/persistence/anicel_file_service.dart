@@ -2648,6 +2648,34 @@ class AnicelFileService {
     }
   });
 
+  /// The project in [filePath] as its document says it — none of its cels
+  /// and its media, which nobody asked for.
+  Future<Project> projectIn(String filePath) => onAWorker(() {
+    final raf = AppFile.openSync(filePath);
+    try {
+      return _documentIn(
+        raf,
+        _projectEntryOf(readAnicelZipLayoutOf(raf)),
+      ).project;
+    } finally {
+      raf.closeSync();
+    }
+  });
+
+  static AnicelZipEntry _projectEntryOf(AnicelZipLayout layout) =>
+      layout.projectEntry() ??
+      (throw const FormatException('Not an Anicel project (.anicel).'));
+
+  static AnicelProjectDocument _documentIn(
+    AppFile raf,
+    AnicelZipEntry entry,
+  ) => decodeAnicelProjectDocument(
+    decodeAnicelProjectEntryBytes(
+      entry.name,
+      raf.readAtSync(entry.dataOffset, entry.length),
+    ),
+  );
+
   /// Opens [filePath].
   ///
   /// 🪦It took a recovery `overlayPath` to lay over the base until
@@ -2689,10 +2717,7 @@ class AnicelFileService {
         // forces down the FULL path (the incremental precondition re-parses
         // this same tail and fails) — so opening is enough to heal on save.
         final layout = readAnicelZipLayoutOf(raf);
-        final projectEntry = layout.projectEntry();
-        if (projectEntry == null) {
-          throw const FormatException('Not an Anicel project (.anicel).');
-        }
+        final projectEntry = _projectEntryOf(layout);
         final celEntries = [
           for (final entry in layout.entries)
             if (isAnicelCelEntryName(entry.name)) entry,
@@ -2718,14 +2743,7 @@ class AnicelFileService {
         // id the document does not hold — a sheet's ink, a cel no row
         // draws — is as its cel wrote it.
         final read = OneRead();
-        final document = read.reading(
-          () => decodeAnicelProjectDocument(
-            decodeAnicelProjectEntryBytes(
-              projectEntry.name,
-              raf.readAtSync(projectEntry.dataOffset, projectEntry.length),
-            ),
-          ),
-        );
+        final document = read.reading(() => _documentIn(raf, projectEntry));
         done += projectEntry.length;
         report(doneShare(done, budget));
         final cels = <BrushFrameKey, AnicelCelFileRef>{};

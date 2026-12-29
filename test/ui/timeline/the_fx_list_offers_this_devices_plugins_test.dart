@@ -245,13 +245,14 @@ void main() {
         AppText.strings.fxSettings,
       ],
     );
-    // With no preset of the device's (I-224), its rule and the window's
-    // row stand after the app's own.
+    // With no preset of the device's (I-224), its rule, the window's row and
+    // another project's stand after the app's own.
     expect(keysOf(levelOf(list, 'fx-presets')), [
       for (final preset in SoundPreset.values)
         'add-sound-preset-${preset.jsonValue}',
       '—',
       'fx-preset-manage',
+      'effects-from-project',
     ]);
     expect(keysOf(levelOf(list, 'fx-of-sound')), [
       'add-effect-equalizer',

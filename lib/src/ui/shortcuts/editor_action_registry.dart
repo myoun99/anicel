@@ -1008,6 +1008,10 @@ abstract final class EditorActionIds {
   /// as the cut pill's settings row is (I-40).
   static const effectPresetsManage = 'effect-presets-manage';
 
+  /// The row under it that brings a row's effects out of another project's
+  /// file (the-fx-system-grows-with-its-users-Q5).
+  static const effectsFromProject = 'effects-from-project';
+
   /// 「캔버스 확대축소버튼. 키보드에서 shift+>(확대) shift+<(축소). 배율은
   /// 설정에 줌 스냅 설정한대로」. ↩️The keys are Shift+E and Shift+Q since
   /// F-261.
@@ -2358,6 +2362,13 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.effectPresetsManage,
     label: 'Manage presets',
+    shelf: ShortcutShelf.fxPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.effectsFromProject,
+    label: 'Import from another project',
     shelf: ShortcutShelf.fxPill,
     defaultActivators: [],
     menuRow: true,

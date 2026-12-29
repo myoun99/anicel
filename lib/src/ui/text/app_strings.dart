@@ -1525,6 +1525,10 @@ enum AppStrings {
 
   /// A paste read the text on the clipboard, and it is no copy of the app's.
   String get clipboardHoldsNoCopy => _s('clipboardHoldsNoCopy');
+
+  /// The project [name] was read for its effects, and has none.
+  String projectHasNoEffects(String name) =>
+      _s('projectHasNoEffectsTemplate').replaceAll('{name}', name);
   String get keptPresetNameEmpty => _s('keptPresetNameEmpty');
   String get keptPresetRename => _s('keptPresetRename');
   String get keptPresetExport => _s('keptPresetExport');
@@ -5230,6 +5234,7 @@ enum AppStrings {
     'clipboardHoldsNoCopy':
         'The text on the clipboard holds nothing to paste. If it was copied '
         'from Anicel, copy all of it, down to the closing bracket.',
+    'projectHasNoEffectsTemplate': '{name}: no layer has effects.',
     'keptPresetNameEmpty': 'Preset name cannot be empty.',
     'keptPresetRename': 'Rename preset',
     'keptPresetExport': 'Export…',
@@ -7218,6 +7223,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': 'カット名を変更',
     'shortcutAction.cut-settings': 'カットスタッフ',
     'shortcutAction.effect-presets-manage': 'プリセットを管理',
+    'shortcutAction.effects-from-project': 'ほかのプロジェクトから読み込み',
     'shortcutAction.cut-end-line': 'カット尺',
     'cutOwnSetting': 'カット設定',
     'mediaActions': 'メディア操作',
@@ -8544,6 +8550,7 @@ enum AppStrings {
     'clipboardHoldsNoCopy':
         'クリップボードの文字には貼り付けられるものがありません。'
         'Anicelでコピーした文字なら、最後のカッコまで全部コピーしてください。',
+    'projectHasNoEffectsTemplate': '{name}: エフェクトのあるレイヤーがありません。',
     'keptPresetNameEmpty': 'プリセット名を空にはできません。',
     'keptPresetRename': 'プリセット名を変更',
     'keptPresetExport': '書き出し…',
@@ -10542,6 +10549,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': '컷 이름 변경',
     'shortcutAction.cut-settings': '컷 스태프',
     'shortcutAction.effect-presets-manage': '프리셋 관리',
+    'shortcutAction.effects-from-project': '다른 프로젝트에서 불러오기',
     'shortcutAction.cut-end-line': '컷 길이',
     'cutOwnSetting': '컷 설정',
     'mediaActions': '미디어 작업',
@@ -11859,6 +11867,7 @@ enum AppStrings {
     'clipboardHoldsNoCopy':
         '클립보드의 글에는 붙여 넣을 것이 없습니다. '
         'Anicel에서 복사한 글이면 끝의 괄호까지 모두 복사해 주세요.',
+    'projectHasNoEffectsTemplate': '{name}: 이펙트가 있는 레이어가 없습니다.',
     'keptPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
     'keptPresetRename': '프리셋 이름 바꾸기',
     'keptPresetExport': '내보내기…',
@@ -13986,6 +13995,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': 'Renommer le plan',
     'shortcutAction.cut-settings': 'Équipe du plan',
     'shortcutAction.effect-presets-manage': 'Gérer les préréglages',
+    'shortcutAction.effects-from-project': 'Importer d’un autre projet',
     'shortcutAction.cut-end-line': 'Durée du plan',
     'cutOwnSetting': 'Réglages du plan',
     'mediaActions': 'Actions média',
@@ -15415,6 +15425,7 @@ enum AppStrings {
     'clipboardHoldsNoCopy':
         'Le texte du presse-papiers ne contient rien à coller. S’il vient '
         'd’Anicel, copiez-le en entier, jusqu’au crochet fermant.',
+    'projectHasNoEffectsTemplate': '{name} : aucun calque n’a d’effets.',
     'keptPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
     'keptPresetRename': 'Renommer le préréglage',
     'keptPresetExport': 'Exporter…',
@@ -17368,6 +17379,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': '重命名镜头',
     'shortcutAction.cut-settings': '镜头人员',
     'shortcutAction.effect-presets-manage': '管理预设',
+    'shortcutAction.effects-from-project': '从其他项目导入',
     'shortcutAction.cut-end-line': '镜头时长',
     'cutOwnSetting': '镜头设置',
     'mediaActions': '媒体操作',
@@ -18620,6 +18632,7 @@ enum AppStrings {
     'clipboardHoldsNoCopy':
         '剪贴板中的文字没有可粘贴的内容。'
         '如果是从 Anicel 复制的，请完整复制到最后的括号。',
+    'projectHasNoEffectsTemplate': '{name}：没有带效果的图层。',
     'keptPresetNameEmpty': '预设名称不能为空。',
     'keptPresetRename': '重命名预设',
     'keptPresetExport': '导出…',
@@ -20539,6 +20552,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': '重新命名鏡頭',
     'shortcutAction.cut-settings': '鏡頭人員',
     'shortcutAction.effect-presets-manage': '管理預設集',
+    'shortcutAction.effects-from-project': '從其他專案匯入',
     'shortcutAction.cut-end-line': '鏡頭時長',
     'cutOwnSetting': '鏡頭設定',
     'mediaActions': '媒體操作',
@@ -21777,6 +21791,7 @@ enum AppStrings {
     'clipboardHoldsNoCopy':
         '剪貼簿中的文字沒有可貼上的內容。'
         '如果是從 Anicel 複製的，請完整複製到最後的括號。',
+    'projectHasNoEffectsTemplate': '{name}：沒有帶效果的圖層。',
     'keptPresetNameEmpty': '預設集名稱不能為空。',
     'keptPresetRename': '重新命名預設集',
     'keptPresetExport': '匯出…',

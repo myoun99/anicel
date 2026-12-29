@@ -70,6 +70,7 @@ final barRows = [
   EditorActionIds.frameMarkEvery,
   for (final preset in SoundPreset.values) soundPresetActionId(preset),
   EditorActionIds.effectPresetsManage,
+  EditorActionIds.effectsFromProject,
   for (final kind in effectKindsAddedAlone) addEffectActionId(kind),
 ];
 

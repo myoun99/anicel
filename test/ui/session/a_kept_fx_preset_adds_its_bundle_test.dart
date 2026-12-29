@@ -97,6 +97,7 @@ void main() {
       'add-fx-preset-b',
       '—',
       'fx-preset-manage',
+      'effects-from-project',
     ]);
     expect(rowOf('add-fx-preset-line-art').label, '線画抜き');
     expect(
