@@ -4,12 +4,14 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:anicel/src/ui/timeline/axis_turn.dart' show sizedAlong;
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart';
 import 'package:anicel/src/ui/widgets/angle_dial.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
+import 'package:anicel/src/ui/widgets/icon_button_box.dart' show FaceGround;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,9 +49,10 @@ void main() {
         home: Scaffold(
           body: Align(
             alignment: Alignment.topLeft,
-            child: SizedBox(
-              width: axis == Axis.horizontal ? 420 : 28,
-              height: axis == Axis.horizontal ? 28 : 420,
+            child: sizedAlong(
+              axis,
+              along: 420,
+              across: 28,
               child: TimelineLaneControlsRow(
                 layer: layer,
                 lane: lane,
@@ -70,11 +73,31 @@ void main() {
     return written;
   }
 
-  double shownAt(WidgetTester tester, String name) => tester
-      .widgetList<Opacity>(
-        find.ancestor(of: find.text(name), matching: find.byType(Opacity)),
-      )
-      .fold(1, (all, each) => all * each.opacity);
+  // How much of the row's own pixels is left under the ground laid over
+  // them, and that it is the ground the row stands on.
+  double shown(WidgetTester tester) {
+    final row = find.byType(TimelineLaneControlsRow);
+    final ground = tester
+        .widgetList<FaceGround>(
+          find.descendant(of: row, matching: find.byType(FaceGround)),
+        )
+        .first
+        .ground;
+    final over = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: row, matching: find.byType(DecoratedBox)),
+        )
+        .where((box) => box.position == DecorationPosition.foreground)
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>()
+        .map((decoration) => decoration.color)
+        .nonNulls
+        .toList();
+    for (final cover in over) {
+      expect(cover.withValues(alpha: 1), ground!.withValues(alpha: 1));
+    }
+    return over.fold(1, (left, cover) => left * (1 - cover.a));
+  }
 
   for (final axis in Axis.values) {
     testWidgets('a circle\'s second radius is off while the circle has one, '
@@ -108,18 +131,10 @@ void main() {
       addTearDown(cursor.dispose);
       await pump(tester, row, cursor: cursor, axis: axis);
       final stood = tester.getRect(find.byType(TimelineLaneControlsRow));
-      double dimmed() => tester
-          .widgetList<Opacity>(
-            find.descendant(
-              of: find.byType(TimelineLaneControlsRow),
-              matching: find.byType(Opacity),
-            ),
-          )
-          .fold(1, (all, each) => all * each.opacity);
-      expect(dimmed(), AppColors.offAlpha);
+      expect(shown(tester), closeTo(AppColors.offAlpha, 1e-6));
       cursor.value = 4;
       await tester.pumpAndSettle();
-      expect(dimmed(), 1);
+      expect(shown(tester), 1);
       expect(tester.getRect(find.byType(TimelineLaneControlsRow)), stood);
     });
   }
@@ -130,7 +145,7 @@ void main() {
     final circle = LayerEffect.defaults(id: id, kind: EffectKind.circle);
     final row = rowOf(circle, 'circleEdgeRadius');
     final written = await pump(tester, row);
-    expect(shownAt(tester, row.label), AppColors.offAlpha);
+    expect(shown(tester), closeTo(AppColors.offAlpha, 1e-6));
     await tester.tapAt(tester.getCenter(find.byType(FieldSlider)));
     await tester.pumpAndSettle();
     expect(written, hasLength(1));
