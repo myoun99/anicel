@@ -39,7 +39,7 @@ impl ReadBeneath {
 /// still and the one drawn on (`ScreenTurns`). Beneath the window there are
 /// four: a pen says where it is twice in a frame of a 120 Hz screen's, and so
 /// besides the one that is seen two go up before the compositor's next.
-pub(super) const SURFACES_MORE: u32 = 1;
+pub(super) const SURFACES_MORE: u32 = 2;
 
 /// None is laid over the picture here: a brush's outline is Flutter's.
 pub enum Over {}
