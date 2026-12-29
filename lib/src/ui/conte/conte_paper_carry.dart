@@ -141,13 +141,12 @@ class ContePaperCarry {
     final panel = _stops[at + tab.cell.cellIndex];
     final conte = trackConteRowId(_track.id);
     final row = LayerRowAddress(conte);
-    final band = _session.trackFrameRangeSelection.value;
+    final band = _session.rangeSelections.onTrack();
     final inTheBand =
         band != null &&
-        band.trackId == _track.id &&
-        band.coversRow(row) &&
-        band.startFrame <= panel.start &&
-        panel.end <= band.endFrameExclusive;
+        band.covers(row) &&
+        band.span.start <= panel.start &&
+        panel.end <= band.span.endExclusive;
     if (!inTheBand) {
       _session.rangeSelections.updateTrackRangeSelection(
         trackId: _track.id,
@@ -156,14 +155,14 @@ class ContePaperCarry {
         headGlobalFrame: panel.end - 1,
       );
     }
-    final taken = _session.trackFrameRangeSelection.value;
+    final taken = _session.rangeSelections.onTrack()?.span;
     return taken != null &&
             _session.rangeMove.beginTrackRangeMoveDrag(conte, panel.start)
         ? _runOf(
             (stop) => stop == panel,
             (stop) =>
-                taken.startFrame <= stop.start &&
-                stop.end <= taken.endFrameExclusive,
+                taken.start <= stop.start &&
+                stop.end <= taken.endExclusive,
           )
         : null;
   }
