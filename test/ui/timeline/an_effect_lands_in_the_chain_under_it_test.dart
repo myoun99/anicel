@@ -6,6 +6,7 @@ import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
 import 'package:anicel/src/ui/timeline/layer_drop_policy.dart'
     show EffectCaret;
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart';
+import 'package:anicel/src/ui/timeline/number_lane.dart' show numberLaneId;
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -137,6 +138,11 @@ void main() {
       lane(c, effectGroupLaneId(one)),
       lane(c, effectLaneId(one, 'blurriness'), heads: false),
       lane(c, 'transform'),
+      lane(
+        c,
+        numberLaneId(effectLaneId(one, 'blurriness'), 0),
+        heads: false,
+      ),
     ];
     EffectCaret at(int row, {int? over}) => effectDropUnder(
       (rows: rows, from: 2),
@@ -149,6 +155,7 @@ void main() {
     expect(at(2, over: 0).onto, isNull, reason: 'a blur holds nothing');
     expect(at(3).under, one, reason: 'a lane of its own is its row');
     expect(at(4).under, isNull);
+    expect(at(5).under, one, reason: 'and a number of that lane');
   });
 
   test('🎯the sheet lists a layer\'s chain before its row: one header alone '

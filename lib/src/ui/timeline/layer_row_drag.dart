@@ -38,6 +38,7 @@ import 'layer_drop_policy.dart';
 import 'layer_label_controls.dart'
     show layerKindIcon, layerSectionLabelSlotWidth;
 import 'memo_token.dart' show ByIdentity;
+import 'number_lane.dart' show laneBearing;
 import 'property_lane_model.dart';
 import 'effect_lane_policy.dart' show effectGroupLaneId, parseEffectLaneId;
 import 'held_row_pin.dart';
@@ -1735,7 +1736,9 @@ Iterable<({EffectRowSubject subject, String label})> effectHeadersIn(
       headers: [for (final header in headers) header.effectId],
       turned: itsRow > headers.first.rowIndex,
       slot: headers.where((header) => header.rowIndex < gap).length,
-      under: parseEffectLaneId(under.lane?.laneId ?? '')?.effectId,
+      under: parseEffectLaneId(
+        laneBearing(under.lane?.laneId ?? ''),
+      )?.effectId,
       onto: under.layer.effects.folderById(stoodOn)?.id,
     ),
     onRow: false,
