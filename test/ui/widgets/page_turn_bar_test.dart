@@ -19,7 +19,7 @@ void main() {
   const prev = ValueKey<String>('sheet-previous-page-button');
   const next = ValueKey<String>('sheet-next-page-button');
   const readout = ValueKey<String>('sheet-page-readout');
-  const input = ValueKey<String>('sheet-page-input');
+  const input = ValueKey<String>('sheet-page-readout-input');
   const pencil = ValueKey<String>('sheet-page-readout-edit');
 
   /// The band [page] puts under a panel.

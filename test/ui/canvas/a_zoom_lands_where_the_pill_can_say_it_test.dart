@@ -330,7 +330,7 @@ void main() {
       );
       await openThePadsKeyboard(tester);
       await tester.enterText(
-        find.byKey(const ValueKey<String>('canvas-viewport-zoom-input')),
+        find.byKey(const ValueKey<String>('canvas-viewport-zoom-label-input')),
         text,
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);

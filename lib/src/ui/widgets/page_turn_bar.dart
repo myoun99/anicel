@@ -133,7 +133,6 @@ class _PageTurnBarState extends State<PageTurnBar> {
             ),
             DragValueLabel(
               keyValue: '$keyPrefix-page-readout',
-              inputKeyValue: '$keyPrefix-page-input',
               text: _page.spell(_page.index),
               tooltip: strings.sheetPageDrag,
               width: _readoutWidthIn(context),

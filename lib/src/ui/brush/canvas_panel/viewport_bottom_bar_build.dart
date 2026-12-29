@@ -592,7 +592,6 @@ class _BottomBarBuild {
     final displayPercent = _displayPercent;
     return DragValueLabel(
       keyValue: 'canvas-viewport-zoom-label',
-      inputKeyValue: 'canvas-viewport-zoom-input',
       // 🚨EVERY DIGIT THE ZOOM HAS (F-122, 유저 2026-09-13: 「55%랑 56% 사이
       // 숫자가 존재하는데 … **변형가능한만큼 텍스트로도 표시**」 · 09-17:
       // 「지금 100%인게 100.00%가 될거같은데 문제없어」). ⛔Not `round()`: it

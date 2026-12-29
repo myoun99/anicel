@@ -140,7 +140,7 @@ void main() {
     await tester.pump();
     await openThePadsKeyboard(tester);
     final field = find.byKey(
-      const ValueKey<String>('timeline-lane-value-field-a-scale-1'),
+      const ValueKey<String>('timeline-lane-value-a-scale-1-input'),
     );
     expect(
       tester.widget<EditableText>(

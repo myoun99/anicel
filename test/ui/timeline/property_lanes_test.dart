@@ -596,7 +596,14 @@ void main() {
           findsOneWidget,
           reason: 'two boxes: across, and down — the second as shown',
         );
-        await tester.enterText(draw('value-field'), across);
+        await tester.enterText(
+          find.byKey(
+            const ValueKey<String>(
+              'timeline-lane-value-lane-draw-layer-scale-input',
+            ),
+          ),
+          across,
+        );
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pumpAndSettle();
       }
@@ -1413,7 +1420,7 @@ void main() {
             .widget<TextField>(
               find.byKey(
                 const ValueKey<String>(
-                  'timeline-lane-value-field-lane-cam-layer-scale',
+                  'timeline-lane-value-lane-cam-layer-scale-input',
                 ),
               ),
             )
@@ -1425,7 +1432,7 @@ void main() {
       await tester.enterText(
         find.byKey(
           const ValueKey<String>(
-            'timeline-lane-value-field-lane-cam-layer-scale',
+            'timeline-lane-value-lane-cam-layer-scale-input',
           ),
         ),
         '200',
@@ -1465,10 +1472,10 @@ void main() {
         'timeline-lane-value-lane-cam-layer-position',
       );
       const xKey = ValueKey<String>(
-        'timeline-lane-value-field-lane-cam-layer-position',
+        'timeline-lane-value-lane-cam-layer-position-input',
       );
       const yKey = ValueKey<String>(
-        'timeline-lane-value-field-lane-cam-layer-position-1',
+        'timeline-lane-value-lane-cam-layer-position-1-input',
       );
 
       const secondKey = ValueKey<String>(
@@ -1856,7 +1863,7 @@ void main() {
       await tester.enterText(
         find.byKey(
           const ValueKey<String>(
-            'xsheet-lane-value-field-lane-cam-layer-scale',
+            'xsheet-lane-value-lane-cam-layer-scale-input',
           ),
         ),
         '200',

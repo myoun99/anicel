@@ -807,7 +807,6 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     final pairUnit = parts.last.unit;
     Widget box(int index, ReadoutPart part) => DragValueLabel.box(
       keyValue: _valueKey(index),
-      inputKeyValue: _valueFieldKey(index),
       name: parts.length == 2 && !turns ? _pairNames[index] : null,
       text: '${part.number}${part.unit.isEmpty ? pairUnit : part.unit}',
       turned: widget.axis == Axis.vertical,
@@ -887,11 +886,6 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
   String _valueKey(int part) => part == 0
       ? '$_keyPrefix-lane-value-${layer.id}-${lane.laneId}'
       : '$_keyPrefix-lane-value-${layer.id}-${lane.laneId}-$part';
-
-  /// The key its field wears while it is typed in.
-  String _valueFieldKey(int part) => part == 0
-      ? '$_keyPrefix-lane-value-field-${layer.id}-${lane.laneId}'
-      : '$_keyPrefix-lane-value-field-${layer.id}-${lane.laneId}-$part';
 
   /// Pressing anywhere on the label stands on this lane — on the PRESS, as
   /// the layer row's label picks, so a sweep started here stands here first
