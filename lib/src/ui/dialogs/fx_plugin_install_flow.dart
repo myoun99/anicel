@@ -49,7 +49,9 @@ Future<String?> installFxPluginFile(
   };
 }
 
-/// Who the plugin says it is, and the version it replaces.
+/// Who the plugin says it is, the version it replaces, and what it says of
+/// its values that is not read here — for its maker, who sees it no other
+/// way.
 String _questionOf(
   FxPluginDescription description, {
   required FxPluginDescription? replacing,
@@ -62,5 +64,7 @@ String _questionOf(
       description.version,
     ),
     if (replacing != null) strings.fxPluginReplaces(replacing.version),
+    if (description.unreadWords case final words when words.isNotEmpty)
+      strings.fxPluginUnreadWords(words.join(', ')),
   ].join('\n\n');
 }

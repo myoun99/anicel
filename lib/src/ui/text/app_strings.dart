@@ -2626,6 +2626,10 @@ enum AppStrings {
   String fxPluginReplaces(String version) =>
       _s('fxPluginReplacesTemplate').replaceAll('{version}', version);
 
+  /// What an fx plugin's description says that this Anicel leaves out.
+  String fxPluginUnreadWords(String words) =>
+      _s('fxPluginUnreadWordsTemplate').replaceAll('{words}', words);
+
   String fxPluginInstalled(String name) =>
       _s('fxPluginInstalledTemplate').replaceAll('{name}', name);
   String fxPluginUnreadable(String file) =>
@@ -4968,6 +4972,8 @@ enum AppStrings {
         'Install "{name}" {version} from {vendor}?',
     'fxPluginReplacesTemplate':
         'It replaces version {version} on this device.',
+    'fxPluginUnreadWordsTemplate':
+        'Anicel cannot read these in its description: {words}',
     'fxPluginInstalledTemplate': 'Installed the FX plugin "{name}".',
     'fxPluginUnreadableTemplate':
         '"{file}" is not an FX plugin this app can read.',
@@ -8246,6 +8252,7 @@ enum AppStrings {
     'fxPluginInstallBodyTemplate':
         '{vendor} の「{name}」{version} をインストールしますか？',
     'fxPluginReplacesTemplate': 'この端末のバージョン {version} と置き換わります。',
+    'fxPluginUnreadWordsTemplate': '説明の次の指定は読み込めません: {words}',
     'fxPluginInstalledTemplate': 'FXプラグイン「{name}」をインストールしました。',
     'fxPluginUnreadableTemplate': '「{file}」は読み込めるFXプラグインではありません。',
     'fxPluginNeedsAnicelTemplate':
@@ -11563,6 +11570,7 @@ enum AppStrings {
     'fxPluginInstall': '설치',
     'fxPluginInstallBodyTemplate': '{vendor}의 「{name}」 {version}을(를) 설치할까요?',
     'fxPluginReplacesTemplate': '이 기기의 {version} 버전을 대신합니다.',
+    'fxPluginUnreadWordsTemplate': '설명의 다음 지정은 읽을 수 없습니다: {words}',
     'fxPluginInstalledTemplate': 'FX 플러그인 「{name}」을(를) 설치했습니다.',
     'fxPluginUnreadableTemplate': '「{file}」은(는) 읽을 수 있는 FX 플러그인이 아닙니다.',
     'fxPluginNeedsAnicelTemplate':
@@ -15140,6 +15148,8 @@ enum AppStrings {
         'Installer « {name} » {version} de {vendor} ?',
     'fxPluginReplacesTemplate':
         'Il remplace la version {version} de cet appareil.',
+    'fxPluginUnreadWordsTemplate':
+        'Anicel ne peut pas lire ceci dans sa description : {words}',
     'fxPluginInstalledTemplate': 'Plug-in FX « {name} » installé.',
     'fxPluginUnreadableTemplate':
         '« {file} » n’est pas un plug-in FX lisible par cette application.',
@@ -18367,6 +18377,7 @@ enum AppStrings {
     'fxPluginInstall': '安装',
     'fxPluginInstallBodyTemplate': '要安装 {vendor} 的“{name}” {version} 吗？',
     'fxPluginReplacesTemplate': '它将替换此设备上的 {version} 版本。',
+    'fxPluginUnreadWordsTemplate': '无法读取其说明中的以下指定：{words}',
     'fxPluginInstalledTemplate': '已安装 FX 插件“{name}”。',
     'fxPluginUnreadableTemplate': '“{file}”不是可读取的 FX 插件。',
     'fxPluginNeedsAnicelTemplate': 'FX 插件“{file}”需要 Anicel {version} 或更高版本。',
@@ -21530,6 +21541,7 @@ enum AppStrings {
     'fxPluginInstall': '安裝',
     'fxPluginInstallBodyTemplate': '要安裝 {vendor} 的「{name}」 {version} 嗎？',
     'fxPluginReplacesTemplate': '它將取代此裝置上的 {version} 版本。',
+    'fxPluginUnreadWordsTemplate': '無法讀取其說明中的以下指定：{words}',
     'fxPluginInstalledTemplate': '已安裝 FX 外掛程式「{name}」。',
     'fxPluginUnreadableTemplate': '「{file}」不是可讀取的 FX 外掛程式。',
     'fxPluginNeedsAnicelTemplate': 'FX 外掛程式「{file}」需要 Anicel {version} 或更高版本。',

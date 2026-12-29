@@ -15,8 +15,8 @@ import 'effect_parameter_spec.dart';
 /// ```
 ///
 /// ⛔A word this app cannot read is as one not said, and never no plugin:
-/// it is of how a value is shown, not of the project. The SDK's own check
-/// refuses it before it is packed.
+/// it is of how a value is shown, not of the project. The window that
+/// installs the plugin says which (`FxPluginDescription.unreadWords`).
 EffectLayout fxPluginLayoutOf(
   List<EffectParameterSpec> parameters,
   Map<String, Map<String, dynamic>> says,

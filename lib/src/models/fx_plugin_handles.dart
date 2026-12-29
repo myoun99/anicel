@@ -22,7 +22,8 @@ import 'effect_parameter_spec.dart';
 ///
 /// ⛔A handle this app cannot read is no mark, and never no plugin: what it
 /// says is of the picture's edges, not of the project — its value is still
-/// keyed on its row. The SDK's own check refuses it before it is packed.
+/// keyed on its row. The window that installs the plugin says which
+/// (`FxPluginDescription.unreadWords`).
 List<EffectHandle> fxPluginHandlesOf(
   List<EffectParameterSpec> parameters,
   Map<String, Map<String, dynamic>> says,
@@ -65,7 +66,7 @@ EffectHandle? _handleOf(
   _Said said,
 ) {
   final mark = _markOf(words);
-  if (mark == null || !mark.carries(spec.unit)) {
+  if (mark == null || !mark.carries(spec.unit) || !_isWorded(words)) {
     return null;
   }
   final isArm = mark == EffectMark.arm;
@@ -122,6 +123,15 @@ const double _armAlone = 80;
   EffectMark.swatch ||
   EffectMark.pick => (way: 180, outline: EffectOutline.none),
 };
+
+/// Whether what [words] says its mark is a part of, and is drawn with, are
+/// words of the app's.
+bool _isWorded(Map<String, dynamic> words) =>
+    _isOneOf(EffectScale.values, words['of']) &&
+    _isOneOf(EffectOutline.values, words['outline']);
+
+bool _isOneOf(List<Enum> values, Object? word) =>
+    word == null || values.asNameMap().containsKey(word);
 
 EffectMark? _markOf(Map<String, dynamic> words) =>
     EffectMark.values.asNameMap()[words['mark']];

@@ -75,6 +75,22 @@ final class FxPluginDescription {
   /// How its values lie on their rows.
   late final EffectLayout layout = fxPluginLayoutOf(parameters, shows, groups);
 
+  /// What the description says of how its values are shown that this app
+  /// does not read, each as its maker finds it: `radius.handle`. A plugin is
+  /// one without them, so nothing but this says that they are not there.
+  late final List<String> unreadWords = frozenList([
+    for (final MapEntry(key: id, value: said) in shows.entries)
+      for (final word in said.keys)
+        if (!_reads(word, id)) '$id.$word',
+  ]);
+
+  bool _reads(String word, String id) => switch (word) {
+    'handle' => handles.any((handle) => handle.carries.contains(id)),
+    'group' => layout.partOf(id) != null,
+    'look' => layout.looks.containsKey(id),
+    _ => layout.reads.containsKey(id),
+  };
+
   /// The Anicel the description [json] says its plugin needs — the SDK's
   /// `anicel-fx pack` writes it, by what the plugin uses — or null where it
   /// says none, as a file packed before the command wrote one.

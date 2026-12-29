@@ -157,6 +157,55 @@ void main() {
     }
   });
 
+  test('🚨what it says that is not read is told, by the value and the '
+      'word', () {
+    final some = plugin(
+      [
+        mode,
+        number('soft', {
+          'group': 'light',
+          'look': 'dial',
+          'when': {
+            'id': 'mode',
+            'is': [1],
+          },
+          'handle': 'size',
+        }),
+        angle('turn', {
+          'group': 'none',
+          'look': 'dial',
+          'when': {
+            'id': 'soft',
+            'is': [1],
+          },
+          'handle': 'knob',
+        }),
+        number('far', {
+          'handle': {'mark': 'size', 'of': 'acros'},
+        }),
+        number('wide', {
+          'handle': {'mark': 'size', 'outline': 'oval'},
+        }),
+        number('tall', {
+          'handle': {'mark': 'size', 'of': 'down', 'outline': 'box'},
+        }),
+        number('plain'),
+      ],
+      groups: [
+        {'id': 'light', 'label': 'Light'},
+      ],
+    );
+    expect(some.unreadWords, [
+      'soft.look',
+      'turn.handle',
+      'turn.group',
+      'turn.when',
+      'far.handle',
+      'wide.handle',
+    ]);
+    expect(plugin([mode, number('a')]).unreadWords, isEmpty);
+  });
+
   test('a project keeps what it said, word for word', () {
     final whole = plugin(
       [

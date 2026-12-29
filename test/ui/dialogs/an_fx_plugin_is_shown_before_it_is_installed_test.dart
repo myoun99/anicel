@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:anicel/src/services/fx_plugins/fx_plugin_bundle.dart';
@@ -129,6 +130,40 @@ void main() {
       asked: questions.add,
     );
     expect(questions.single, contains(strings.fxPluginReplaces('1.2.0')));
+  });
+
+  testWidgets('one whose description says what is not read is shown with '
+      'it', (tester) async {
+    final description = fxPluginDescriptionOf('com.example.invert').toJson();
+    final questions = <String>[];
+    await open(
+      tester,
+      fxPluginFileOf(
+        fxPluginDescriptionOf('com.example.invert'),
+        source: '// invert',
+        said: jsonEncode({
+          ...description,
+          'params': [
+            {
+              'id': 'radius',
+              'kind': 'number',
+              'label': 'Radius',
+              'default': 1,
+              'min': 0,
+              'max': 9,
+              'handle': 'sise',
+            },
+          ],
+        }),
+      ),
+      answer: 'install-fx-plugin-confirm-button',
+      asked: questions.add,
+    );
+    expect(
+      questions.single,
+      contains(AppText.strings.fxPluginUnreadWords('radius.handle')),
+    );
+    expect(plugins.plugins, hasLength(1), reason: 'a plugin without it');
   });
 
   testWidgets('a no installs nothing and says nothing', (tester) async {
