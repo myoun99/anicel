@@ -139,6 +139,26 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('🚨its rows\' pictures are told of ONCE as they land, however '
+      'many rows it has', (tester) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    final store = s.renderCaches.brushFrameStore;
+    final told = <String>[];
+    store.celPixelRevision.addListener(() => told.add('pixels'));
+    store.celContentRevision.addListener(
+      () => told.add('${store.celsLastCrossed.length} drawn'),
+    );
+    await tester.runAsync(
+      () async => s.importDoors.importPsdExpanded(
+        path: await writePsd(),
+        destination: ImportDestination.activeCutLayer,
+      ),
+    );
+    expect(told, ['pixels', '2 drawn']);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a flattened document has no stack to expand and says so',
       (tester) async {
     final s = EditorSessionManager(initialProject: createDefaultProject());
