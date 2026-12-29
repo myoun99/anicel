@@ -1,7 +1,7 @@
 //! A place beneath the app's window on Android: a surface of the system's
 //! compositor beneath the one Flutter draws on, which is handed buffers
 //! outright (`ASurfaceTransaction`, surface_control.h — all of it API 29,
-//! the oldest Android the app runs on).
+//! older than the oldest Android the app runs on).
 //!
 //! The window is the surface of Flutter's view, which the plugin hands over
 //! as it comes and goes (`GpuEnginePlugin.seenThrough`): Android takes it

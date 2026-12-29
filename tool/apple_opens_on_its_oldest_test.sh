@@ -4,7 +4,7 @@
 # so on a Mac alone. Run by hand and by apple-engine-tests.yml (`bash
 # tool/apple_opens_on_its_oldest_test.sh`); the suite spawns no process.
 #
-# 🚨THE WEAK ONE IS LINKED AS THE ENGINE IS (rust/build.rs): `-framework
+# The weak one is linked as an engine for older Macs would be: `-framework
 # CoreAudio`, which a crate asks for, and then `-weak_framework CoreAudio`.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$HERE/tool/apple_opens_on_its_oldest.sh"
@@ -17,7 +17,8 @@ is() {
   else printf '  FAIL %s — got [%s], want [%s]\n' "$1" "$2" "$3"; FAILS=$((FAILS + 1)); fi
 }
 
-# An app of macOS $1 whose one library is linked with the rest.
+# An app of macOS $1 whose one library is linked with the rest, for 12.0 or
+# for $FOR.
 app() {
   local oldest="$1"
   shift
@@ -32,7 +33,7 @@ app() {
   # It binds one name strongly: an app that binds none was not read.
   printf '#include <stdio.h>\nint main(void) { return puts("A") < 0; }\n' > "$E/main.c"
   xcrun clang -mmacosx-version-min=12.0 "$E/main.c" -o "$E/A.app/Contents/MacOS/A" &&
-    xcrun clang -dynamiclib -mmacosx-version-min=13.0 "$E/tap.c" "$@" \
+    xcrun clang -dynamiclib -mmacosx-version-min="${FOR:-12.0}" "$E/tap.c" "$@" \
       -o "$E/A.app/Contents/Frameworks/tap.dylib"
 }
 asked() { /bin/bash "$SCRIPT" "$E/A.app" >"$E/out" 2>&1; RC=$?; }
@@ -53,6 +54,13 @@ echo "== the same one, in an app that says 14.2"
 app 14.2 -framework CoreAudio
 asked
 is "opens" "$RC" 0
+
+echo "== the weak one, built for later than the app says"
+FOR=13.0 app 12.0 -framework CoreAudio -Wl,-weak_framework,CoreAudio
+asked
+is "is red" "$RC" 1
+is "and it is named" \
+  "$(grep -c '^❌ tap.dylib is built for macOS 13.0' "$E/out")" 1
 
 echo "== what is not an app"
 mkdir -p "$E/None.app"
