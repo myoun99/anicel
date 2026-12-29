@@ -222,13 +222,20 @@ void main() {
     await export(four);
     expect(exported.removeLast(), [four]);
 
+    // Shut, so that the folder is picked and no line of what it holds.
     final folder = session.mediaPool.addMediaFolder(holdingFile: four);
+    session.mediaPool.toggleMediaFolderCollapsed(folder);
     await tester.pumpAndSettle();
     session.mediaPoolPicks.press(MediaPoolFolderItem(folder));
     await tester.pumpAndSettle();
     await click(tester, line(two), shift: true);
     final picks = picked(session);
     expect(picks, contains(MediaPoolFolderItem(folder)), reason: '⛔premise');
+    expect(
+      picks,
+      isNot(contains(const MediaPoolFileItem(four))),
+      reason: '⛔premise',
+    );
     await export(two);
     expect(exported.removeLast(), contains(four));
   });

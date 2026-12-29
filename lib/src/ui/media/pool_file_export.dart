@@ -269,12 +269,6 @@ List<String> poolFileNamesIn(String folder, List<PoolFileOut> files) {
   String keyOf(String name) => name.toLowerCase();
   bool over(String name, PoolFileOut file) =>
       writesOver(pathInFolder(folder, name), original: file.original);
-  final lying = [for (final file in files) over(file.name, file)];
-  for (final (index, file) in files.indexed) {
-    if (lying[index]) {
-      taken.add(keyOf(file.name));
-    }
-  }
   String named(PoolFileOut file) {
     while (true) {
       final name = claimedOutputName(file.name, taken, keyOf: keyOf);
@@ -285,8 +279,7 @@ List<String> poolFileNamesIn(String folder, List<PoolFileOut> files) {
   }
 
   return [
-    for (final (index, file) in files.indexed)
-      if (lying[index]) file.name else named(file),
+    for (final file in files) over(file.name, file) ? file.name : named(file),
   ];
 }
 

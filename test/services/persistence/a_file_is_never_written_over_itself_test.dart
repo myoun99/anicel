@@ -116,6 +116,21 @@ void main() {
       throwsA(isA<FileSystemException>()),
     );
     expect(other.readAsBytesSync(), [1, 2, 3]);
+
+    // Nor one whose length is known, and which does not open: it is read
+    // from a project's file, and that is what is gone.
+    await expectLater(
+      writeMediumAsItIs(
+        MediaArchiveBytes(
+          archivePath: at('gone.anicel'),
+          dataOffset: 0,
+          length: 9,
+        ),
+        other.path,
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(other.readAsBytesSync(), [1, 2, 3]);
   });
 
   test('one that ends before its length leaves no file', () async {
