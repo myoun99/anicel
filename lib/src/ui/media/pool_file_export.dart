@@ -279,7 +279,8 @@ List<String> poolFileNamesIn(String folder, List<PoolFileOut> files) {
   }
 
   return [
-    for (final file in files) over(file.name, file) ? file.name : named(file),
+    for (final file in files)
+      if (over(file.name, file)) file.name else named(file),
   ];
 }
 
