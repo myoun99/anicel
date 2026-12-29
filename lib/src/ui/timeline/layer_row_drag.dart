@@ -1686,7 +1686,9 @@ Iterable<({EffectRowSubject subject, String label})> effectHeadersIn(
 ///
 /// The gap is the one the caret counts everywhere ([steps] rows crossed): the
 /// chain's headers drawn before it. Within the pressed chain that is what
-/// crossing its headers alone always said.
+/// crossing its headers alone always said. No row crossed is the pressed
+/// row's own place, and the row the pointer is in tells its two gaps apart,
+/// as a layer's are ([LayerRowCaret.slotFor]).
 ///
 /// Which way the rail runs the chain is read off where its layer's row
 /// stands: before its headers, or — on the sheet — past them. ⛔Not off the
@@ -1721,7 +1723,8 @@ Iterable<({EffectRowSubject subject, String label})> effectHeadersIn(
       onRow: true,
     );
   }
-  final gap = from + (steps > 0 ? steps + 1 : steps);
+  final past = steps > 0 || steps == 0 && inRow > 0;
+  final gap = from + (past ? steps + 1 : steps);
   final itsRow = rows.indexWhere(
     (row) => row != null && !row.isLane && row.layer.id == under.layer.id,
   );

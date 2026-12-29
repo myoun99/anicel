@@ -75,6 +75,16 @@ void main() {
     }
   });
 
+  test('no row crossed, it is the gap on the side the pointer went', () {
+    int? slotIn(int row) => effectDropUnder(
+      (rows: rows, from: 1),
+      steps: 0,
+      over: null,
+      inRow: row - 1,
+    )?.at.slot;
+    expect([slotIn(0), slotIn(1), slotIn(2)], [0, 0, 1]);
+  });
+
   test('🎯in another row\'s chain, the gap there — past an effect\'s own '
       'lanes, the one after it', () {
     for (final (row, gap, slot) in [(4, 4, 0), (4, 5, 1), (5, 6, 1)]) {
