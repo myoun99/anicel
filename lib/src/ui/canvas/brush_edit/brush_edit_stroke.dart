@@ -432,8 +432,13 @@ class _BrushEditStroke {
   /// every beat till it did, nothing of it changed, and nine strokes of
   /// sixteen were seen 104-146 ms late, each held at the fourth frame in a
   /// row; none of 880 was held at a first, a second or a third.
+  ///
+  /// ⛔Nor while the opening holds samples ([_BrushEditOpening.holdsAny]): the
+  /// line stands where the last painted one was taken, and the pen has gone
+  /// on since — it closes on those as they are painted, by their own times.
   void _keepSteadying([Duration at = Duration.zero]) {
     if (_steadyingFrameAsked ||
+        _state._opening.holdsAny ||
         _steadyingBeats != null ||
         (_state._stabilizer?.settled ?? true)) {
       return;
