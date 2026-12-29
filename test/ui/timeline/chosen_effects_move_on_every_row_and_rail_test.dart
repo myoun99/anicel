@@ -61,7 +61,7 @@ void main() {
             duration: 24,
             canvasSize: const CanvasSize(width: 64, height: 36),
             layers: [
-              Layer(id: LayerId('cel'), name: 'A', frames: const []),
+              Layer(id: const LayerId('cel'), name: 'A', frames: const []),
               if (!kind.isTrackOwned) row(kind),
             ],
           ),
