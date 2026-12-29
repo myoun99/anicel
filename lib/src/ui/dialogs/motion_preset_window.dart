@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/motion_preset.dart';
 import '../../services/motion_preset_library.dart';
 import '../text/app_strings.dart';
+import '../widgets/quiet_line.dart';
 import 'kept_preset_window.dart';
 import 'preset_file_doors.dart';
 
@@ -33,4 +34,4 @@ PresetShelf motionPresetShelf(MotionPresetLibrary presets) =>
     keptPresetShelf(presets, brought: AppText.strings.motionPresetBrought);
 
 Widget _textOf(BuildContext context, MotionPreset preset) =>
-    KeptPresetLine(preset.text);
+    quietLine(context, preset.text);

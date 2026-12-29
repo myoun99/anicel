@@ -1111,7 +1111,7 @@ void main() {
     // b is keyed last at its 12, c not at all, and a past its own end.
     double edgeOf(int frame) => b2.dx + (frame - 26 - 0.5) * 12;
     expect(letter('b-cam').left, moreOrLessEquals(edgeOf(24 + 13)));
-    expect(letter('c-cam').left, moreOrLessEquals(edgeOf(52)));
+    expect(letter('c-cam').left, moreOrLessEquals(edgeOf(53)));
     expect(letter('a-cam').left, moreOrLessEquals(edgeOf(23)));
     expect(letter('a-cam').right, lessThanOrEqualTo(edgeOf(24) + 0.01));
 

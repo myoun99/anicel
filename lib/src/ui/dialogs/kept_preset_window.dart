@@ -31,25 +31,6 @@ Future<void> showKeptPresetWindow(
   );
 }
 
-/// What a preset holds, said in the one line under its name.
-class KeptPresetLine extends StatelessWidget {
-  const KeptPresetLine(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return EllipsisText(
-      text,
-      maxLines: 1,
-      style: theme.textTheme.labelSmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-    );
-  }
-}
-
 /// THE ONE PLACE A KIND OF PRESETS IS CHANGED IN ([KeptPreset]): the list,
 /// each row with what is done to it — rename, the file out, delete — and
 /// under the last of them what adds one: what the window was opened over,

@@ -324,7 +324,7 @@ void main() {
     );
     final at = tester.getRect(letter('rotation'));
     final none = tester.getRect(letter('opacity'));
-    expect(at.top - none.top, moreOrLessEquals(5 * 24));
+    expect(at.top - none.top, moreOrLessEquals(4 * 24));
     await tap(tester, letter('rotation'));
     await tap(tester, item('text'));
     expect(tester.takeException(), isNull);

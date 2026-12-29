@@ -25,6 +25,7 @@ import '../theme/app_theme.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/empty_state_text.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/quiet_line.dart';
 import '../widgets/warning_glyph.dart';
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
@@ -1242,15 +1243,9 @@ class _VanishingPointRow extends StatelessWidget {
       );
 
   /// Where the point stands, read and not edited here.
-  Widget _reads(BuildContext context, String text) {
-    final theme = Theme.of(context);
-    return EllipsisText(
-      text,
-      key: ValueKey<String>('guide-vanishing-point-$index-reads'),
-      maxLines: 1,
-      style: theme.textTheme.labelSmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-    );
-  }
+  Widget _reads(BuildContext context, String text) => quietLine(
+    context,
+    text,
+    key: ValueKey<String>('guide-vanishing-point-$index-reads'),
+  );
 }

@@ -5,6 +5,7 @@ import '../../models/layer_effect.dart';
 import '../../services/fx_preset_library.dart';
 import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart';
+import '../widgets/quiet_line.dart';
 import 'kept_preset_window.dart';
 import 'preset_file_doors.dart';
 
@@ -37,7 +38,8 @@ PresetShelf fxPresetShelf(FxPresetLibrary presets) =>
     keptPresetShelf(presets, brought: AppText.strings.fxPresetBrought);
 
 /// [preset]'s effects by name, in its order — not the folders they are in.
-Widget _effectsOf(BuildContext context, FxPreset preset) => KeptPresetLine(
+Widget _effectsOf(BuildContext context, FxPreset preset) => quietLine(
+  context,
   [
     for (final effect in effectsAsTheyAct(preset.effects))
       effect.labelFor(AppText.language),

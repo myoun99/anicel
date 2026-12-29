@@ -70,7 +70,6 @@ final class _LaneMotionMenu {
   ) {
     final motions = session.laneMotions;
     final now = laneValueMotion(lane);
-    final words = motions.wordsOf(layer.id, lane.laneId);
     final texted = expressionLaneId(lane.laneId);
     final textKey = laneGroupKey(layer.id, texted);
     final textShows = rail.expandedLaneGroupKeys.contains(textKey);
@@ -114,20 +113,30 @@ final class _LaneMotionMenu {
         checked: textShows,
         onSelected: () => rail.toggleLaneGroup(textKey),
       ),
-      PanelFlyoutItem(
-        keyValue: 'lane-motion-presets',
-        label: AppText.strings.tlMotionPresetsOpen,
-        icon: Icons.settings_outlined,
-        onSelected: () => unawaited(
-          showMotionPresetWindow(
-            context,
-            presets: session.motionPresets,
-            text: lane.motion?.expression == null ? null : words,
-          ),
-        ),
-      ),
+      _presets(context, layer, lane),
     ];
   }
+
+  /// The way to the window the kept ways are changed in, over what [lane]
+  /// goes by now.
+  PanelFlyoutItem _presets(
+    BuildContext context,
+    Layer layer,
+    PropertyLaneRow lane,
+  ) => PanelFlyoutItem(
+    keyValue: 'lane-motion-presets',
+    label: AppText.strings.tlMotionPresetsOpen,
+    icon: Icons.settings_outlined,
+    onSelected: () => unawaited(
+      showMotionPresetWindow(
+        context,
+        presets: session.motionPresets,
+        text: lane.motion?.expression == null
+            ? null
+            : session.laneMotions.wordsOf(layer.id, lane.laneId),
+      ),
+    ),
+  );
 
   /// The ways a person kept: one that cannot be taken here says why, in the
   /// lane's text ([onRefused] shows it).
