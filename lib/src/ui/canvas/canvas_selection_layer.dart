@@ -16,6 +16,7 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/guide_transform.dart';
 import '../../models/shape_tool_options.dart' show ShapeToolOptions;
 import '../../models/tile_coord.dart';
 import '../../models/transform_values.dart';

@@ -20,6 +20,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/dirty_region.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/guide_transform.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -38,7 +39,6 @@ import 'package:anicel/src/native/plan_plugins.dart';
 import 'package:anicel/src/services/brush_stroke_blend.dart'
     show strokeBlendModeNativeId;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
-import 'package:anicel/src/services/guide_geometry.dart';
 import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 
 import '../helpers/an_effect_sampled.dart';

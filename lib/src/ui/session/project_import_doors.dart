@@ -18,6 +18,7 @@ import '../../core/worker_count.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_pictures.dart';
+import '../../models/guide_transform.dart';
 import '../../models/kept_span.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
@@ -48,7 +49,6 @@ import '../../services/commands/rasterize_layer_reference_command.dart';
 import '../../services/commands/swap_layer_reference_command.dart';
 import '../../services/cut_frame_composite_plan.dart'
     show referenceMoveAt, rowAsItWearsItsFile;
-import '../../services/guide_geometry.dart' show GuideTransform;
 import '../../services/layer_pose_matrix.dart'
     show LayerPlacement, picturePlacement;
 import '../../services/commands/update_layer_timeline_command.dart';

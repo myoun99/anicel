@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
+import '../../models/guide_transform.dart';
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_region.dart';
-import '../../services/guide_geometry.dart' show GuideTransform;
 import '../../services/viewport_transform_matrix.dart';
 import '../dashed_path.dart';
 import '../theme/app_theme.dart';

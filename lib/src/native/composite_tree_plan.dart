@@ -15,6 +15,7 @@ import '../models/bitmap_tile.dart';
 import '../models/canvas_size.dart';
 import '../models/composite_tree.dart';
 import '../models/dirty_region.dart';
+import '../models/guide_transform.dart';
 import '../models/layer_blend_mode.dart';
 import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
@@ -89,7 +90,6 @@ import '../services/composite_effect_paint.dart'
         paperOnWholePixels,
         resolveColorOnlyMatrix,
         resolveCompositeEffectPlan;
-import '../services/guide_geometry.dart' show GuideTransform;
 import '../services/layer_pose_matrix.dart'
     show LayerPlacement, canvasToArtwork, placedRectBounds;
 import '../services/mask_cut.dart' show MaskCut, masksOf;

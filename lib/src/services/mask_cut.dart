@@ -8,11 +8,11 @@ import '../core/soft_edge.dart';
 import '../core/turn_trig.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
+import '../models/guide_transform.dart';
 import '../models/layer_effect.dart';
 import '../models/mask_outline.dart';
 import 'canvas_selection_shape.dart';
 import 'composite_effect_paint.dart' show GaussianBlur;
-import 'guide_geometry.dart' show GuideTransform;
 import 'layer_pose_matrix.dart' show LayerPlacement;
 
 /// What one mask of a chain cuts at one frame ([EffectKind.mask]) — the one

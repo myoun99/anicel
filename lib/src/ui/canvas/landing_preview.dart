@@ -3,8 +3,8 @@ import 'dart:ui';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import '../../models/bitmap_tile.dart';
+import '../../models/guide_transform.dart';
 import '../../models/tile_coord.dart';
-import '../../services/guide_geometry.dart' show GuideTransform;
 
 /// What a pending landing will put over a surface, drawn over that
 /// surface's coordinates before it lands — a selection's lifted float.

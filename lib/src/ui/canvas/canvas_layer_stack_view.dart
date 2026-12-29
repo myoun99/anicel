@@ -28,6 +28,7 @@ import '../../core/floor_math.dart';
 import '../../core/hashed_once.dart';
 import '../../core/the_newest_kept.dart';
 import '../../core/tree_nodes.dart';
+import '../../models/guide_transform.dart';
 import '../../services/canvas_flood_fill.dart' show FloodFillRegion;
 import '../../services/cut_frame_composite_plan.dart'
     show CutFrameCompositeLayer;
@@ -59,7 +60,6 @@ import 'subtree_buffer_bounds.dart';
 import 'viewport_canvas_transform.dart';
 import '../../services/cel_source_effect_pass.dart';
 import '../../services/cel_text_laying.dart' show celSurfaceWithTextsLaid;
-import '../../services/guide_geometry.dart' show GuideTransform;
 import '../../services/se_name_tag_plan.dart' show ResolvedSeNameTag;
 import '../../services/playback/cut_frame_composite_signature.dart'
     show

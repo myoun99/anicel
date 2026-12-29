@@ -4,11 +4,11 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/corner_roundness.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/guide_transform.dart';
 import '../../models/shape_tool_options.dart' show ShapeToolOptions;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_region.dart';
-import '../../services/guide_geometry.dart'
-    show GuideTransform, symmetryTransforms;
+import '../../services/guide_geometry.dart' show symmetryTransforms;
 import '../../services/guide_stroke_input.dart';
 import '../../services/shape_ratio_lock.dart';
 

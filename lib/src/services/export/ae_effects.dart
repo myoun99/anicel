@@ -10,6 +10,7 @@ import '../../core/photo_filter.dart' show PhotoGlass;
 import '../../core/selective_color.dart' show ColourGroup;
 import '../../models/canvas_size.dart';
 import '../../models/color_strip.dart';
+import '../../models/guide_transform.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
 import '../../models/levels_channel.dart';
@@ -20,7 +21,6 @@ import '../../models/timeline_exposure.dart';
 import '../../models/vignette_shape.dart';
 import '../composite_effect_paint.dart' show GaussianBlur;
 import '../effect_operation.dart';
-import '../guide_geometry.dart' show GuideTransform;
 import '../mask_cut.dart';
 import 'ae_script.dart';
 

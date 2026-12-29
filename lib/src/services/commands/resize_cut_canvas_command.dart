@@ -5,13 +5,13 @@ import '../../models/canvas_size.dart';
 import '../../models/cut_content_translation.dart'
     show ResizeWalk, laidShiftOf, resizeWalk;
 import '../../models/cut_id.dart';
+import '../../models/guide_transform.dart';
 import '../../models/media_asset.dart' show MediaFitMode;
 import '../../models/project.dart';
 import '../bitmap_surface_geometry.dart' show CelFit, CelTextSetter;
 import '../brush_frame_store.dart';
 import '../cels_ahead.dart';
 import '../command.dart';
-import '../guide_geometry.dart' show GuideTransform;
 import '../import/raster_cel_import.dart' show celFitted, fitPose;
 import '../project_lookup.dart';
 import '../project_repository.dart';

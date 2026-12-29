@@ -6,10 +6,10 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
 
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/guide_transform.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
-import 'package:anicel/src/services/guide_geometry.dart';
 import 'package:anicel/src/services/line_left_standing.dart';
 import 'package:anicel/src/services/mask_cut.dart';
 import 'package:anicel/src/services/mask_drawing.dart';

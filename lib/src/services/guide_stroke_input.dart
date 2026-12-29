@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../models/brush_dab.dart';
 import '../models/canvas_point.dart';
 import '../models/drawing_guide.dart';
+import '../models/guide_transform.dart';
 import 'guide_geometry.dart';
 
 /// How far a stroke must travel, in SCREEN pixels, before its ray lock

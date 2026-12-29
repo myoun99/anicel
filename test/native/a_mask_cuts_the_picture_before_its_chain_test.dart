@@ -6,6 +6,7 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/composite_tree.dart';
+import 'package:anicel/src/models/guide_transform.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -19,7 +20,6 @@ import 'package:anicel/src/native/engine_mask_plates.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 
 import 'package:anicel/src/native/plan_plugins.dart';
-import 'package:anicel/src/services/guide_geometry.dart';
 import 'package:anicel/src/services/mask_cut.dart';
 import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 import 'package:flutter_test/flutter_test.dart';

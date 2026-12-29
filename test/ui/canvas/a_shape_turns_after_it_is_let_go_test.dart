@@ -1,5 +1,5 @@
 import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/services/guide_geometry.dart';
+import 'package:anicel/src/models/guide_transform.dart';
 import 'package:anicel/src/ui/canvas/selection_drag.dart';
 import 'package:flutter_test/flutter_test.dart';
 

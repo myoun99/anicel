@@ -16,6 +16,7 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut_content_translation.dart' show resizeWalk;
 import '../../models/dirty_region.dart';
+import '../../models/guide_transform.dart';
 import '../../models/media_asset.dart' show MediaFitMode;
 import '../../models/media_reference.dart';
 import '../../models/pasteboard_bounds.dart';
@@ -29,7 +30,6 @@ import '../../native/tile_blocks.dart';
 import '../bitmap_surface_geometry.dart'
     show CelFit, CelTextSetter, celPhotosCarried, celTextsFitted;
 import '../brush_frame_store.dart';
-import '../guide_geometry.dart' show GuideTransform;
 import '../layer_pose_matrix.dart';
 import '../media/colour_profile.dart' show readsTheColoursOf, startsLikeJpeg;
 import '../media/image_viewer_document.dart' show ImageViewerDocument;

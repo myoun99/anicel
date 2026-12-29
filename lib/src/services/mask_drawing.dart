@@ -2,8 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import '../models/canvas_point.dart';
+import '../models/guide_transform.dart';
 import '../models/mask_outline.dart';
-import 'guide_geometry.dart' show GuideTransform;
 import 'layer_pose_matrix.dart'
     show LayerPlacement, canvasToArtwork, placedCorners;
 import 'line_left_standing.dart';

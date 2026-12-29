@@ -1,6 +1,7 @@
 import '../models/bitmap_surface.dart';
 import '../models/brush_dab.dart';
 import '../models/brush_frame_key.dart';
+import '../models/guide_transform.dart';
 import 'brush_frame_editing_coordinator.dart';
 import 'cache_invalidation_executor.dart';
 import 'canvas_selection.dart' show SelectionMaskOptions, carryStampDab;
@@ -8,7 +9,6 @@ import 'canvas_selection_region.dart';
 import 'cel_pixel_region.dart' show regionInArtworkSpace;
 import 'command.dart' show WorkAhead;
 import 'commands/brush_lift_move_history_command.dart';
-import 'guide_geometry.dart' show GuideTransform;
 import 'layer_pose_matrix.dart' show LayerPlacement;
 import 'piece_landing.dart' show PieceGround, keysByTheirCel;
 import 'selection_lift.dart'
