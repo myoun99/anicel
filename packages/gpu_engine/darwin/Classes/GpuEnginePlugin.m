@@ -319,14 +319,15 @@ GPU_ENGINE_EXPORT void* gpu_engine_beneath_new(void) {
 }
 
 - (void)beat:(CADisplayLink*)link {
-  // Half a beat on, where the display takes a picture for this one still:
-  // so the newest done by then goes with it.
+  // 3 ms before the next beat: an iPad's display takes what is up 1.4 ms
+  // before it, a Mac's as it comes (검증/맥 2026-12-30) — so the newest done
+  // by then goes with it.
   static mach_timebase_info_data_t base;
   if (base.denom == 0) {
     mach_timebase_info(&base);
   }
   const CFTimeInterval at =
-      link.timestamp + (link.targetTimestamp - link.timestamp) / 2;
+      link.targetTimestamp - 0.003;
   mach_wait_until((uint64_t)(at * 1e9 * base.denom / base.numer));
   NSArray<void (^)(void)>* due;
   @synchronized(self) {
