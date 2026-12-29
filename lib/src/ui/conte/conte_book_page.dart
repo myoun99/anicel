@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
+import '../../models/conte/conte_page_adds.dart' show conteEndShare;
 import '../../models/conte/conte_page_marks.dart'
     show conteActionWordsDrop, conteInkArgb;
 import '../../models/conte/conte_sheet_layout.dart';
@@ -58,6 +59,8 @@ class ConteBookPage extends StatelessWidget {
     required this.session,
     required this.pictureFor,
     required this.onSelectCell,
+    required this.onNameCut,
+    required this.onLengthOf,
     required this.wordsRefusalOf,
     required this.drawing,
     this.inkWindows = const [],
@@ -86,6 +89,13 @@ class ConteBookPage extends StatelessWidget {
 
   /// A cell's press: its cut, its storyboard row and its frame.
   final ValueChanged<ContePlacedCell> onSelectCell;
+
+  /// A press on a cut's name, at the head of its first cell's CUT box.
+  final ValueChanged<ContePlacedCell> onNameCut;
+
+  /// A press on a length of the TIME column: the cell's own panel's, or its
+  /// whole cut's, where the cut's total prints.
+  final void Function(ContePlacedCell cell, {required bool whole}) onLengthOf;
 
   /// Why a cell with no block takes no words.
   final String Function(ContePlacedCell cell) wordsRefusalOf;
@@ -304,8 +314,14 @@ class ConteBookPage extends StatelessWidget {
     );
   }
 
-  /// Each cell's picture and the two ends of its rows — its part of the CUT
-  /// column and of the TIME column — claimed presses of its own.
+  /// Each cell's picture and its part of the CUT column, which go to it, and
+  /// over them what opens a window: the cut's name ([_nameTap]) and its
+  /// lengths ([_lengthTaps]) — claimed presses of their own.
+  ///
+  /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper):
+  /// 「컷이름누르면 컷이름 변경가능하고」 · 「초던 컷이름이던 누르면 창뜸」.
+  /// ↩️Both went to the cell and no more (F-753, -Q1 = a of the TIME
+  /// column); the windows' presses go there as well.
   ///
   /// 🗣️F-753 (유저 2026-12-26): 「콘티용지패널, 컷 번호 써져있는 칸 눌러도
   /// 해당컷으로 이동하게. 그림칸 눌러서 이동하는거랑 법/규칙 통일」, and
@@ -336,7 +352,8 @@ class ConteBookPage extends StatelessWidget {
           children: [
             for (final cell in page.cells.reversed) ...[
               _cellTap(cell, cell.rowEnds(page.metrics).cut),
-              _cellTap(cell, cell.rowEnds(page.metrics).time),
+              if (_showsName(cell)) _nameTap(cell),
+              ..._lengthTaps(cell),
               _cellTap(cell, cell.pictureRect),
             ],
           ],
@@ -345,13 +362,54 @@ class ConteBookPage extends StatelessWidget {
     );
   }
 
-  Positioned _cellTap(ContePlacedCell cell, Rect place) => Positioned.fromRect(
+  bool _showsName(ContePlacedCell cell) => cell.cellIndex == 0;
+
+  double get _endHeight => page.metrics.rowHeight * conteEndShare;
+
+  /// The head of the CUT box, where the name prints ([conteEndShare]).
+  Positioned _nameTap(ContePlacedCell cell) {
+    final box = cell.rowEnds(page.metrics).cut;
+    return _tap(
+      Rect.fromLTWH(box.left, box.top, box.width, _endHeight),
+      () => onNameCut(cell),
+    );
+  }
+
+  /// The cell's TIME box: its panel's length, and where its cut's total
+  /// prints under it the cut's, at the box's foot ([conteEndShare]). A cut of
+  /// one panel prints one length, the cut's.
+  Iterable<Positioned> _lengthTaps(ContePlacedCell cell) sync* {
+    final box = cell.rowEnds(page.metrics).time;
+    final cells = source.cutById(cell.cutId).cells.length;
+    if (cells == 1) {
+      yield _tap(box, () => onLengthOf(cell, whole: true));
+      return;
+    }
+    final foot = cell.cellIndex == cells - 1
+        ? box.bottom - _endHeight
+        : box.bottom;
+    yield _tap(
+      Rect.fromLTRB(box.left, box.top, box.right, foot),
+      () => onLengthOf(cell, whole: false),
+    );
+    if (foot < box.bottom) {
+      yield _tap(
+        Rect.fromLTRB(box.left, foot, box.right, box.bottom),
+        () => onLengthOf(cell, whole: true),
+      );
+    }
+  }
+
+  Positioned _cellTap(ContePlacedCell cell, Rect place) =>
+      _tap(place, () => onSelectCell(cell));
+
+  Positioned _tap(Rect place, VoidCallback onPressed) => Positioned.fromRect(
     rect: _onScreen(place),
     child: ControlPressClaim(
-      onPressed: () => onSelectCell(cell),
+      onPressed: onPressed,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: silentPress(() => onSelectCell(cell)),
+        onTap: silentPress(onPressed),
       ),
     ),
   );

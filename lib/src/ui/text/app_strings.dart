@@ -1269,6 +1269,11 @@ enum AppStrings {
   String get sheetBrushAllow => _s('sheetBrushAllow');
   String get conteCoverPage => _s('conteCoverPage');
   String get conteBlankPage => _s('conteBlankPage');
+
+  /// The conte paper's own: the ＋ at a cut's foot, and the window a panel's
+  /// seconds open.
+  String get conteAddPanel => _s('conteAddPanel');
+  String get contePanelLength => _s('contePanelLength');
   String get conteFormatTitle => _s('conteFormatTitle');
   String get conteFrontIn => _s('conteFrontIn');
   String get conteFrontOut => _s('conteFrontOut');
@@ -3983,6 +3988,8 @@ enum AppStrings {
     'sheetBrushAllow': 'Allow Brush',
     'conteCoverPage': 'Cover',
     'conteBlankPage': 'Blank page',
+    'conteAddPanel': 'Add panel',
+    'contePanelLength': 'Panel length',
     'conteFormatTitle': 'Conte sheet format',
     'conteFrontIn': 'Included',
     'conteFrontOut': 'Left out',
@@ -5988,6 +5995,8 @@ enum AppStrings {
     'sheetBrushAllow': 'ブラシを許可',
     'conteCoverPage': '表紙',
     'conteBlankPage': '白紙',
+    'conteAddPanel': 'パネルを追加',
+    'contePanelLength': 'パネル尺',
     'conteFormatTitle': 'コンテ用紙書式',
     'conteFrontIn': '入れる',
     'conteFrontOut': '入れない',
@@ -9248,6 +9257,8 @@ enum AppStrings {
     'sheetBrushAllow': '브러시 허용',
     'conteCoverPage': '표지',
     'conteBlankPage': '빈 용지',
+    'conteAddPanel': '패널 추가',
+    'contePanelLength': '패널 길이',
     'conteFormatTitle': '콘티 용지 서식',
     'conteFrontIn': '넣음',
     'conteFrontOut': '뺌',
@@ -12616,6 +12627,8 @@ enum AppStrings {
     'sheetBrushAllow': 'Autoriser le pinceau',
     'conteCoverPage': 'Couverture',
     'conteBlankPage': 'Page blanche',
+    'conteAddPanel': 'Ajouter une case',
+    'contePanelLength': 'Durée de la case',
     'conteFormatTitle': 'Format de la feuille de conte',
     'conteFrontIn': 'Incluse',
     'conteFrontOut': 'Retirée',
@@ -15965,6 +15978,8 @@ enum AppStrings {
     'sheetBrushAllow': '允许画笔',
     'conteCoverPage': '封面',
     'conteBlankPage': '空白页',
+    'conteAddPanel': '添加画格',
+    'contePanelLength': '画格时长',
     'conteFormatTitle': '分镜用纸格式',
     'conteFrontIn': '包含',
     'conteFrontOut': '不含',
@@ -19079,6 +19094,8 @@ enum AppStrings {
     'sheetBrushAllow': '允許筆刷',
     'conteCoverPage': '封面',
     'conteBlankPage': '空白頁',
+    'conteAddPanel': '新增畫格',
+    'contePanelLength': '畫格時長',
     'conteFormatTitle': '分鏡用紙格式',
     'conteFrontIn': '包含',
     'conteFrontOut': '不含',

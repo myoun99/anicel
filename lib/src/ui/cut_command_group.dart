@@ -6,7 +6,6 @@ import '../models/canvas_size.dart';
 import '../models/cut.dart';
 import '../models/cut_metadata.dart';
 import '../models/names_used.dart' show staffUsedIn;
-import '../models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'dialogs/cut_staff_window.dart';
 import 'editor_command_actions.dart';
 import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
@@ -22,7 +21,7 @@ import 'shortcuts/editor_action_registry.dart';
 import 'shortcuts/editor_shortcut_scope.dart';
 import 'text/app_strings.dart';
 import 'timeline/layer_name_commands.dart' show renameActiveCutWithDialog;
-import 'timeline/frame_count_window.dart' show askFrameCount;
+import 'timeline/length_windows.dart' show askCutLength;
 import 'timeline/pill_button.dart';
 import 'timeline/timeline_frame_range_policy.dart' show timelineDurationLabel;
 import 'widgets/command_pill.dart';
@@ -360,7 +359,7 @@ Future<void> splitCutsInHand(
 }
 
 /// The active cut's END LINE, asked in a window: where the cut's length
-/// ends, given as every length is given ([askFrameCount] — the bare count,
+/// ends, given as every length is given ([askCutLength] — the bare count,
 /// or its seconds and its koma, I-24), the window opening on where it
 /// stands. Dark with no cut active (gap parking), in its place.
 ///
@@ -417,24 +416,7 @@ Future<void> _askEndLine(
   if (cut == null) {
     return;
   }
-  final end = await askFrameCount(
-    context,
-    session,
-    keyPrefix: 'cut-end-line',
-    title: AppText.strings.cutEndLine,
-    titleIcon: editorActionIcon(EditorActionIds.cutEndLine)!,
-    initialCount: cut.duration,
-  );
-  if (end == null ||
-      end < 1 ||
-      !session.edgeDrag.beginCutEdgeDrag(
-        cutId: cut.id,
-        edge: TimelineBlockEdge.end,
-      )) {
-    return;
-  }
-  session.edgeDrag.updateCutEdgeDrag(end - cut.duration);
-  session.edgeDrag.endCutEdgeDrag();
+  await askCutLength(context, session, cut);
 }
 
 /// The cut pill's `＋`, as the row it is (🗣️I-188 — [PillButton]): the

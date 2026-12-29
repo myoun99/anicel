@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import '../timeline/timeline_drag_preview.dart' show TimelineDragPreview;
+import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_coverage.dart' show TimelineBlockEdge;
@@ -430,11 +431,9 @@ class EdgeDragVerbs {
   /// - a CUT block rides the trailing-edge drag verbs, so a conte row's last
   ///   comma and the following gap behave exactly as if the edge had been
   ///   dragged to frame [comma];
-  /// - a conte PANEL rides the storyboard comma drag, as its own trailing
-  ///   grip does;
-  /// - a ROW's block — an S row's, a cel row's — takes the comma buttons'
-  ///   own retime ([ExposureVerbs.retimeKeepingTheCutOnItsRow]), stated in
-  ///   the row's commit keys;
+  /// - a conte PANEL and a ROW's block — an S row's, a cel row's — take the
+  ///   comma buttons' own retime ([setBlockLength]), stated in the row's
+  ///   commit keys;
   /// - a TRANSITION span rides its edge-drag verbs (the grips own length).
   void setCommaForStoryboardCursor(int comma) =>
       _setCommaAt(_storyboardCursor.storyboardCommaTarget, comma);
@@ -469,32 +468,47 @@ class EdgeDragVerbs {
     }
   }
 
+  /// Ends [cut] [length] frames after it starts, by its end line's own drag
+  /// — one undo, and none where it ends there already.
+  void setCutLength(Cut cut, int length) {
+    if (length < 1 || length == cut.duration) {
+      return; // A no-move drag must not land an undo step.
+    }
+    if (beginCutEdgeDrag(cutId: cut.id, edge: TimelineBlockEdge.end)) {
+      updateCutEdgeDrag(length - cut.duration);
+      endCutEdgeDrag();
+    }
+  }
+
+  /// Makes the block starting at [start] of the row [layerId] — in the row's
+  /// own keys — [length] long: the comma buttons' own retime
+  /// ([ExposureVerbs.retimeKeepingTheCutOnItsRow]), a conte panel's taking
+  /// its cut's end along (F-91 · F-100). The block alone, whatever band is
+  /// held: the length is told of this one.
+  void setBlockLength(
+    LayerId layerId, {
+    required int start,
+    required int length,
+  }) {
+    _exposureVerbs.retimeKeepingTheCutOnItsRow({
+      layerId: {start: length},
+    });
+    _roles.changes.warmActiveCut();
+    _roles.changes.notifyChanged();
+  }
+
   void _setCommaOnBlock(StoryboardCursorBlock block, int comma) {
     switch (block) {
       case StoryboardCursorCutBlock(:final cut):
-        if (comma == cut.duration) {
-          return; // A no-move drag must not land an undo step.
-        }
-        if (!beginCutEdgeDrag(cutId: cut.id, edge: TimelineBlockEdge.end)) {
-          return;
-        }
-        updateCutEdgeDrag(comma - cut.duration);
-        endCutEdgeDrag();
+        setCutLength(cut, comma);
       case StoryboardCursorRowBlock(:final layerId, :final blockStartIndex):
-        // The comma buttons' own retime — a conte row takes its cut along
-        // (F-91 · F-100), every other row is re-timed alone.
-        //
         // ↩️The S rows' arm returned here with no active cut — a copy of
         // the sentence H11 retired (유저 2026-08-22: 「각 행들은 독립적인
         // 글로벌행이라 뭐든 가능해야함」), which the gate and the delete had
         // already dropped: parked in a gap over a sound, the buttons were lit
         // and the press did nothing. The start is in the row's own keys and
         // the retime applies no lens — a gap changes nothing about them.
-        _exposureVerbs.retimeKeepingTheCutOnItsRow({
-          layerId: {blockStartIndex: comma},
-        });
-        _roles.changes.warmActiveCut();
-        _roles.changes.notifyChanged();
+        setBlockLength(layerId, start: blockStartIndex, length: comma);
       case StoryboardCursorTransitionSpan(
         :final spanStartIndex,
         :final spanLength,
@@ -511,24 +525,13 @@ class EdgeDragVerbs {
         updateTransitionEdgeDrag(comma - spanLength);
         endTransitionEdgeDrag();
       case StoryboardCursorStoryboardPanel(
-        :final cut,
+        :final row,
         :final panelStartIndex,
-        :final panelLength,
       ):
-        // D28: the panel rides the storyboard comma drag — ripple + the cut
-        // length following the LAST panel's edge (feedback #9), one drag =
-        // one undo, exactly as the strip's own grips commit.
-        if (comma == panelLength) {
-          return;
-        }
-        if (!beginStoryboardCommaDrag(
-          cutId: cut.id,
-          blockStartIndex: panelStartIndex,
-        )) {
-          return;
-        }
-        updateCutEdgeDrag(comma - panelLength);
-        endCutEdgeDrag();
+        // D28: later panels ripple and the cut's length follows the LAST
+        // panel's edge (feedback #9). ↩️It rode the panel's own grip's drag;
+        // the retime commits by that drag's law since F-91.
+        setBlockLength(row.id, start: panelStartIndex, length: comma);
     }
   }
 }
