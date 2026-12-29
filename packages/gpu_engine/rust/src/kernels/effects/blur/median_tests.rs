@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, pattern, tiles};
 use super::super::{Hands, TileRect, words_buffer};
-use super::{BYTES_REACH, COLUMNS_BYTES, FARTHEST, Median, Medians, NEAREST};
+use super::{BYTES_REACH, COLUMNS_BYTES, FARTHEST, LINED_REACH, Median, Medians, NEAREST};
 use crate::kernels::composite::{Lent, TILE, TILE_TEXELS};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::plugin::Pace;
@@ -31,8 +31,16 @@ fn middled_in(rect: TileRect, median: &Median, pixel: impl Fn(i32, i32) -> u32, 
 fn middled(rect: TileRect, median: &Median, pixel: impl Fn(i32, i32) -> u32) -> Blurred {
     let engine = first_engine();
     let counted = middled_in(rect, median, &pixel, room(engine)).expect("laid");
-    let near = kernel().run(engine, (&tiles(engine, rect, pixel), rect, [Hands::Tiles; 2]), median).expect("laid");
+    let source = tiles(engine, rect, pixel);
+    let near = kernel().run(engine, (&source, rect, [Hands::Tiles; 2]), median).expect("laid");
     assert!(Blurred::read(engine, rect, &near).words == counted.words, "{median:?}: the two ways differ");
+    if median.reach <= LINED_REACH {
+        // However many of what its pixels ask for a workgroup goes over.
+        for most_asked in [0, 2, 64] {
+            let lined = kernel().run_lined(engine, (&source, rect, [Hands::Tiles; 2]), median, most_asked).expect("laid");
+            assert!(Blurred::read(engine, rect, &lined).words == counted.words, "{median:?}, {most_asked}: by lines it differs");
+        }
+    }
     counted
 }
 
@@ -97,7 +105,7 @@ const PAPER: [i32; 4] = [-70, 20, 230, 200];
 /// pixel on it: of squares smaller than a tile and larger.
 #[test]
 fn a_channel_is_the_middle_of_its_square() {
-    for (reach, every) in [(1, 5), (2, 11), (8, 23), (9, 23), (NEAREST, 23), (20, 23), (140, 61), (FARTHEST, 97)] {
+    for (reach, every) in [(1, 5), (2, 11), (8, 23), (9, 23), (NEAREST, 23), (20, 23), (LINED_REACH, 41), (140, 61), (FARTHEST, 97)] {
         for with_alpha in [false, true] {
             let median = Median { paper: PAPER, reach, with_alpha };
             let put = middled(LEDGER_TILES, &median, pattern);
@@ -244,8 +252,12 @@ fn a_plane_goes_through_unrounded() {
         let plane = words_buffer(engine, "median plane", &words, wgpu::BufferUsages::STORAGE);
         let median = Median { paper: [0, 0, side, side], reach, with_alpha };
         let over = (&plane, ONE_TILE, [Hands::Plane; 2]);
-        let ways = [kernel().run_in(engine, over, &median, room(engine)), kernel().run(engine, over, &median)];
-        let [counted, near] = ways.map(|put: Option<Lent>| -> Vec<u32> {
+        let ways = [
+            kernel().run_in(engine, over, &median, room(engine)),
+            kernel().run(engine, over, &median),
+            kernel().run_lined(engine, over, &median, 2),
+        ];
+        let [counted, near, lined] = ways.map(|put: Option<Lent>| -> Vec<u32> {
             read_buffer(engine, put.expect("laid").buffer())
                 .chunks_exact(4)
                 .take(2 * TILE_TEXELS as usize)
@@ -253,6 +265,7 @@ fn a_plane_goes_through_unrounded() {
                 .collect()
         });
         assert!(counted == near, "the two ways differ at {reach}");
+        assert!(counted == lined, "by lines it differs at {reach}");
         counted
     };
     let through = |value| by(1, false, value);
@@ -280,7 +293,7 @@ fn a_plane_goes_through_unrounded() {
         0 => 0,
         red => (0x21 + red % 0xc0) << 16 | 0x20,
     };
-    for reach in [3, 8, NEAREST] {
+    for reach in [3, 8, NEAREST, LINED_REACH] {
         for with_alpha in [false, true] {
             by(reach, with_alpha, scattered);
             by(reach, with_alpha, faint);
@@ -356,7 +369,11 @@ fn what_a_median_costs() {
             };
             let run = took(&|| kernel().run(engine, over, &median));
             let counted = took(&|| kernel().run_in(engine, over, &median, room(engine)));
-            println!("{name}, {reach}: {run:.1} ms, by counts {counted:.1}");
+            let lined = [0, 2, 4, 8, 64].map(|most_asked| match reach {
+                ..=LINED_REACH => took(&|| kernel().run_lined(engine, over, &median, most_asked)),
+                _ => 0.0,
+            });
+            println!("{name}, {reach}: {run:.1} ms, by counts {counted:.1}, by lines {lined:.1?}");
         }
     }
 }

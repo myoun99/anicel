@@ -37,6 +37,13 @@ const NEAR_LINE: u32 = 32;
 /// ↩️Pixel by pixel it took 10, 58 and 196 at 1, 4 and 8, and went no
 /// farther.
 const NEAREST: u32 = (NEAR_LINE - NEAR_SIDES[1]) / 2;
+/// The words and the lines a workgroup of the pass by lines reads at the
+/// most, by how far its squares reach (median_lined.wgsl): what 16 KiB of its
+/// memory holds.
+const LINED: [(u32, u32); 2] = [(1, 32), (2, 64)];
+const LINED_SIDE: u32 = 16;
+/// The farthest a square of that pass reaches.
+const LINED_REACH: u32 = (64 - LINED_SIDE) / 2;
 /// The farthest a square reaches whose columns' windows are kept a byte a
 /// count (median_counts.wgsl): a line of it is then the 255 one tells.
 const BYTES_REACH: u32 = 127;
@@ -151,6 +158,9 @@ impl Median {
 pub(crate) struct Medians {
     /// The one pass, by a workgroup of each of [`NEAR_SIDES`].
     near: [wgpu::ComputePipeline; 2],
+    /// The two passes by lines, the second by each of [`LINED`].
+    lined_lay: wgpu::ComputePipeline,
+    lined: [wgpu::ComputePipeline; 2],
     lay: wgpu::ComputePipeline,
     put: wgpu::ComputePipeline,
     counts: Summed,
@@ -204,7 +214,14 @@ impl Medians {
         let counts_far = include_str!("median_counts_far.wgsl");
         let (near, far) = (include_str!("median_near.wgsl"), include_str!("median.wgsl"));
         let sides = NEAR_SIDES.map(|side| format!("const NEAR_SIDE: i32 = {side};"));
-        let kernels: [(Compile, &str, &str, &str); 10] = [
+        let lined = include_str!("median_lined.wgsl");
+        let lines = LINED.map(|(words, lines)| {
+            format!("const LINED_WORDS: i32 = {words};\nconst LINED_LINES: i32 = {lines};")
+        });
+        let kernels: [(Compile, &str, &str, &str); 13] = [
+            (compile_unzeroed, &lines[0], lined, "lined_lay"),
+            (compile_unzeroed, &lines[0], lined, "lined_run"),
+            (compile_unzeroed, &lines[1], lined, "lined_run"),
             (compile_unzeroed, &sides[0], near, "near_run"),
             (compile_unzeroed, &sides[1], near, "near_run"),
             (compile, counts, far, "median_lay"),
@@ -219,11 +236,13 @@ impl Medians {
         let made = engine.side_by_side(kernels.map(|(compile, before, own, entry)| {
             move || compile(engine, &[include_str!("median_span.wgsl"), before], own, entry)
         }));
-        let [near, nearer, lay, put, summed @ ..] = <[_; 10]>::try_from(made).expect("a pipeline an entry");
+        let [lined_lay, words1, words2, near, nearer, lay, put, summed @ ..] =
+            <[_; 13]>::try_from(made).expect("a pipeline an entry");
         let [down, across, far_down, far_across, sums_down, sums_across] = summed;
         let summed = |down, across| Summed { down, across };
         let (counts, counts_far) = (summed(down, across), summed(far_down, far_across));
-        Self { near: [near, nearer], lay, put, counts, counts_far, sums: summed(sums_down, sums_across) }
+        let (near, lined) = ([near, nearer], [words1, words2]);
+        Self { near, lined_lay, lined, lay, put, counts, counts_far, sums: summed(sums_down, sums_across) }
     }
 
     /// `tiles` — what is handed in over `rect`, as `hands[0]` says — as
@@ -260,6 +279,50 @@ impl Medians {
             spends: Spends { threads: side * side, charges: 1800 + 1200 * u64::from(median.reach) },
         };
         run(engine, &self.near[of], (tiles, rect, hands), (0, room(engine)), &[dispatch], (&[], None))
+    }
+
+    /// `run` by the picture's lines, which are its tiles'.
+    fn run_lined(
+        &self,
+        engine: &Engine,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
+        median: &Median,
+        most_asked: u32,
+    ) -> Option<Lent> {
+        checked(engine, tiles, (rect, hands, room(engine)), &[], std::iter::empty())?;
+        let channels = median.channels().len() as u64;
+        let shown = rect.tiles() * TILE_TEXELS / 32 * 4;
+        let halves = if hands[0] == Hands::Tiles { 1 } else { 2 };
+        let lines = engine.spares.of(engine, shown * 8 * channels * halves);
+        let shown = engine.spares.of(engine, shown);
+        let out = engine.spares.of(engine, hands[1].bytes(rect));
+        let [left, top, right, bottom] = median.paper.map(|edge| edge as u32);
+        let words = || uniform(engine, &[left, top, right, bottom, median.reach, u32::from(median.with_alpha), most_asked, 0]);
+        let side = LINED_SIDE + 2 * median.reach;
+        let of = LINED.iter().position(|&(words, lines)| side <= lines.min(32 * words)).expect("a reach it has");
+        let [from, to] = hands.map(|hands| hands.held(rect));
+        let passes = [
+            Pass {
+                pipeline: &self.lined_lay,
+                from,
+                to,
+                words: words(),
+                bound: vec![(1, tiles), (4, lines.buffer()), (5, shown.buffer())],
+                groups: (rect.columns, rect.rows * 4),
+                spends: Spends { threads: 128, charges: 6000 },
+            },
+            Pass {
+                pipeline: &self.lined[of],
+                from,
+                to,
+                words: words(),
+                bound: vec![(1, tiles), (2, out.buffer()), (4, lines.buffer()), (5, shown.buffer())],
+                groups: (rect.columns * 8, rect.rows * 8),
+                spends: Spends { threads: 256, charges: 20000 },
+            },
+        ];
+        submit(engine, rect, &passes, &[]);
+        Some(out)
     }
 
     /// `run` by counts, in blocks whose windows a binding of `room` bytes
