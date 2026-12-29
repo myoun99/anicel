@@ -56,6 +56,26 @@ bool _holdsAny(List<LayerEffect> chain, List<LayerEffect> arriving) {
   return arriving.any((effect) => held.contains(effect.id));
 }
 
+/// What a drop that makes a chain [after] does to the folder [moving] was
+/// in, said as a row's is ([_folderWord]).
+String? _effectDropLabel(List<LayerEffect> moving, List<LayerEffect> after) {
+  final ids = {for (final effect in moving) effect.id};
+  final outermost = moving.firstWhere(
+    (effect) => !ids.contains(effect.folderId),
+  );
+  final landed = after.firstWhere((effect) => effect.id == outermost.id);
+  return landed.folderId == outermost.folderId
+      ? null
+      : _folderWord(
+          after.folderById(landed.folderId)?.labelFor(AppText.language),
+        );
+}
+
+/// Into the folder called [name], or — given none — out of the one left.
+String _folderWord(String? name) => name == null
+    ? AppText.strings.tlDropOutOfFolder
+    : AppText.strings.tlDropIntoFolderTemplate.replaceAll('{name}', name);
+
 /// The row-order drag (layer / track / effect rows) as its own object.
 ///
 /// It follows [EditorDragSession]'s lifecycle — begun by constructing it,
@@ -301,26 +321,6 @@ class RowOrderDrag {
       joinLabel: plan == null ? null : _effectDropLabel(moving, plan.chain),
     );
   }
-
-  /// What a drop that makes a chain [after] does to the folder [moving] was
-  /// in, said as a row's is ([_folderWord]).
-  String? _effectDropLabel(List<LayerEffect> moving, List<LayerEffect> after) {
-    final ids = {for (final effect in moving) effect.id};
-    final outermost = moving.firstWhere(
-      (effect) => !ids.contains(effect.folderId),
-    );
-    final landed = after.firstWhere((effect) => effect.id == outermost.id);
-    return landed.folderId == outermost.folderId
-        ? null
-        : _folderWord(
-            after.folderById(landed.folderId)?.labelFor(AppText.language),
-          );
-  }
-
-  /// Into the folder called [name], or — given none — out of the one left.
-  static String _folderWord(String? name) => name == null
-      ? AppText.strings.tlDropOutOfFolder
-      : AppText.strings.tlDropIntoFolderTemplate.replaceAll('{name}', name);
 
   /// The caret moved to [slot] of [displayLayers] — the list the SURFACE
   /// renders, which is what lets the model insertion be resolved without
