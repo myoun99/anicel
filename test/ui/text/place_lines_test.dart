@@ -117,7 +117,7 @@ void main() {
       trackId: const TrackId('t'),
       cutId: CutId(cut),
       layerId: LayerId('$cut-b'),
-      frameId: const FrameId('drawn'),
+      pictureId: const PictureId.first(FrameId('drawn')),
     );
     final project = Project(
       id: const ProjectId('p'),

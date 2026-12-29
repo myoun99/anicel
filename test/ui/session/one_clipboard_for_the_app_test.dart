@@ -7,6 +7,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -72,7 +73,11 @@ void main() {
 
   Object? pictureOf(EditorSessionManager session, Layer layer, Frame cel) =>
       session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        session.brushFrameKeyForCut(session.requireActiveCut, layer.id, cel.id),
+        session.brushFrameKeyForCut(
+          session.requireActiveCut,
+          layer.id,
+          PictureId.first(cel.id),
+        ),
       );
 
   Layer rowOf(EditorSessionManager session, LayerId id) =>
@@ -755,7 +760,7 @@ void main() {
       (frame) => !before.contains(frame.id),
     );
     final picture = a.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      a.brushFrameKeyForCut(into, row.id, born.id),
+      a.brushFrameKeyForCut(into, row.id, PictureId.first(born.id)),
     )!;
     expect(picture.canvasSize, into.canvasSize);
     expect(

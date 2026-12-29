@@ -95,7 +95,7 @@ void main() {
         surface: surface,
         sequence: sequence,
         layerId: overrideLayerId,
-        frameId: overrideFrameId,
+        pictureId: PictureId.first(overrideFrameId),
       );
     }
 
@@ -253,7 +253,7 @@ void main() {
         surface: original,
         sequence: sequence,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final afterSurface = applyBrushCommitResultToBitmapSurface(
         surface: original,
@@ -293,7 +293,7 @@ void main() {
       );
 
       expect(
-        edit.commitResult.cacheInvalidationPlan.layerTiles.single.frameId,
+        edit.commitResult.cacheInvalidationPlan.layerTiles.single.pictureId.cel,
         customFrameId,
       );
     });

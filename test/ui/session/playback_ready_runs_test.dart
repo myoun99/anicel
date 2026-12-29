@@ -118,7 +118,7 @@ void main() {
       final key = s.brushFrameKeyForCut(
         held,
         const LayerId('layer'),
-        const FrameId('frame-a'),
+        const PictureId.first(FrameId('frame-a')),
       );
       void stroke(double x, double size) => inkCel(
         s,
@@ -163,7 +163,7 @@ void main() {
         s.brushFrameKeyForCut(
           held,
           const LayerId('layer'),
-          const FrameId('frame-a'),
+          const PictureId.first(FrameId('frame-a')),
         ),
         canvasSize: canvasSize,
         at: CanvasPoint(x: 4, y: 4),
@@ -196,7 +196,11 @@ void main() {
       addTearDown(s.dispose);
       final cut = s.activeCutOrNull!;
       BrushFrameKey celOf(String row) =>
-          s.brushFrameKeyForCut(cut, LayerId(row), FrameId(row));
+          s.brushFrameKeyForCut(
+            cut,
+            LayerId(row),
+            PictureId.first(FrameId(row)),
+          );
       for (final row in ['over', 'under']) {
         inkCel(
           s,
@@ -240,7 +244,11 @@ void main() {
       addTearDown(s.dispose);
       final cut = s.activeCutOrNull!;
       BrushFrameKey celOf(String row) =>
-          s.brushFrameKeyForCut(cut, LayerId(row), FrameId(row));
+          s.brushFrameKeyForCut(
+            cut,
+            LayerId(row),
+            PictureId.first(FrameId(row)),
+          );
       for (final row in ['over', 'under']) {
         inkCel(
           s,

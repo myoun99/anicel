@@ -116,7 +116,7 @@ void main() {
     final cut = session.requireActiveCut;
     void put(String row, FrameId cel, Map<(int, int), List<int>> paint) =>
         session.renderCaches.brushFrameStore.storeBakedSurface(
-          session.brushFrameKeyForCut(cut, LayerId(row), cel),
+          session.brushFrameKeyForCut(cut, LayerId(row), PictureId.first(cel)),
           BitmapSurface(
             canvasSize: size,
             tileSize: defaultCelTileSize,

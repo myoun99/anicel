@@ -56,7 +56,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: LayerId(layer),
-    frameId: const FrameId('f'),
+    pictureId: const PictureId.first(FrameId('f')),
   );
   final inked = celOf('inked');
   final empty = celOf('empty');
@@ -70,8 +70,8 @@ void main() {
         Layer(
           id: cel.layerId,
           name: 'Layer',
-          frames: [Frame(id: cel.frameId, duration: 1)],
-          timeline: {0: TimelineExposure.drawing(cel.frameId, length: 1)},
+          frames: [Frame(id: cel.pictureId.cel, duration: 1)],
+          timeline: {0: TimelineExposure.drawing(cel.pictureId.cel, length: 1)},
         ),
     ],
   );

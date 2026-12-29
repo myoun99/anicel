@@ -70,7 +70,7 @@ void main() {
     final key = session.brushFrameKeyForCut(
       session.requireActiveCut,
       layer.id,
-      const FrameId('c0'),
+      const PictureId.first(FrameId('c0')),
     );
     final store = session.renderCaches.brushFrameStore;
     expect(store.celHasRenderableContent(key), isFalse, reason: '⛔premise');

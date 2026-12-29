@@ -241,7 +241,7 @@ void main() {
         session.brushFrameKeyForCut(
           session.requireActiveCut,
           layer,
-          const FrameId('cf-cel'),
+          const PictureId.first(FrameId('cf-cel')),
         ),
       );
       var (left, top, right, bottom) = (1 << 30, 1 << 30, -1, -1);

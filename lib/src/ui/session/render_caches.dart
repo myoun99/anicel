@@ -23,6 +23,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../models/cel_pictures.dart';
 import '../../services/flutter_test_run.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_cache_invalidation.dart';
@@ -281,7 +282,7 @@ class RenderCaches {
     // reference read (valid display cache first, else baked). No replay
     // exists anymore.
     return brushFrameStore.currentSurfaceWithoutReplay(
-      _project.brushFrameKeyForCut(cut, row, cel),
+      _project.brushFrameKeyForCut(cut, row, pictureShownBy(cel)),
       canvasSize: cut.canvasSize,
     );
   }

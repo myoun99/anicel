@@ -99,7 +99,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         session.layers.firstWhere((l) => l.frames.length == cels.length).id,
-        FrameId(cel),
+        PictureId.first(FrameId(cel)),
       );
 
   /// The cel's picture: one colour over every tile of its canvas — under

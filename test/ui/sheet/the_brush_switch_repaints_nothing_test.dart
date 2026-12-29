@@ -147,7 +147,11 @@ void main() {
     session = EditorSessionManager(initialProject: _project(sheet: sheet));
     addTearDown(session.dispose);
     final drawn = session.cutById(_drawn)!;
-    final key = session.brushFrameKeyForCut(drawn, _art, _artFrame);
+    final key = session.brushFrameKeyForCut(
+      drawn,
+      _art,
+      const PictureId.first(_artFrame),
+    );
     parkCold(session.renderCaches.brushFrameStore, {key: _red()});
     brushAllowed = ValueNotifier<bool>(brushOn);
     addTearDown(brushAllowed.dispose);

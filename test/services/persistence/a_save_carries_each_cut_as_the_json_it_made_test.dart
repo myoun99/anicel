@@ -215,7 +215,7 @@ void main() {
             trackId: celTextTestKey.trackId,
             cutId: celTextTestKey.cutId,
             layerId: celTextTestKey.layerId,
-            frameId: const FrameId('one'),
+            pictureId: const PictureId.first(FrameId('one')),
           ),
           drawingOf({
             TileCoord(x: 0, y: 0): tileFilledWith([9, 9, 9, 255]),

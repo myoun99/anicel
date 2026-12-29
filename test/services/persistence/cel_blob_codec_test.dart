@@ -34,7 +34,7 @@ const key = BrushFrameKey(
   trackId: TrackId('t'),
   cutId: CutId('c'),
   layerId: LayerId('l'),
-  frameId: FrameId('f'),
+  pictureId: PictureId.first(FrameId('f')),
 );
 
 BitmapSurface surfaceWith(Uint8List pixels) => BitmapSurface(
@@ -116,7 +116,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('other'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     for (final picture in [
       surfaceWith(patterned(11)),

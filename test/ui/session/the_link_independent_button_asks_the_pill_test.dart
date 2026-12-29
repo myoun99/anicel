@@ -81,7 +81,7 @@ void main() {
     s.createDrawingAtCurrentFrame();
     final a = row(s).frames.single.id;
     s.renderCaches.brushFrameStore.storeBakedSurface(
-      s.brushFrameKeyForCut(s.activeCutOrNull!, row(s).id, a),
+      s.brushFrameKeyForCut(s.activeCutOrNull!, row(s).id, PictureId.first(a)),
       ink(s.activeCutOrNull!.canvasSize),
     );
     s.copyFrameAtCurrentFrame();

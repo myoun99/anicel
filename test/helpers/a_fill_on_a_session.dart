@@ -59,7 +59,7 @@ EditorSessionManager sessionOfRows(
   addTearDown(session.dispose);
   for (final MapEntry(key: (row, cel), value: pixels) in cels.entries) {
     session.renderCaches.brushFrameStore.storeBakedSurface(
-      session.brushFrameKeyForCut(cut, row, cel),
+      session.brushFrameKeyForCut(cut, row, PictureId.first(cel)),
       pixels,
     );
   }

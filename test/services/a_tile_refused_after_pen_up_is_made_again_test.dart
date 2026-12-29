@@ -341,7 +341,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('l'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
 
     /// A cel of [tiles] over [base], stored as pen-up's commit stores it.

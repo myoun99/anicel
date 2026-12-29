@@ -303,7 +303,7 @@ void main() {
     expect(
       stackedCelsOf(
         s.editingCanvas.playedStackAt(s.requireActiveCut, 0),
-      ).map((cel) => cel.frameId),
+      ).map((cel) => cel.pictureId.cel),
       [const FrameId('f')],
     );
   });

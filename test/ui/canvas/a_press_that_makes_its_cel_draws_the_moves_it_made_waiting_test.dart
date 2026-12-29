@@ -103,7 +103,7 @@ Future<List<BrushDab>> _circle(
           child: InteractiveBrushEditCanvasView(
             celNow: () => cel,
             layerId: const LayerId('layer-a'),
-            frameId: const FrameId('frame-a'),
+            pictureId: const PictureId.first(FrameId('frame-a')),
             inputSettings: () => BrushEditCanvasInputSettings(
               correction: BrushCorrection.none,
               size: 6,

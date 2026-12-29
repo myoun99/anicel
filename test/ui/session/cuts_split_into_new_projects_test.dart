@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -136,7 +137,11 @@ void main() {
       for (final cut in track.cuts) {
         for (final layer in cut.layers) {
           for (final frame in layer.frames) {
-            final key = s.brushFrameKeyForCut(cut, layer.id, frame.id);
+            final key = s.brushFrameKeyForCut(
+              cut,
+              layer.id,
+              PictureId.first(frame.id),
+            );
             if (!(store.bakedSurfaceOrNull(key)?.holdsNothing ?? true)) {
               drawn += 1;
             }
@@ -252,7 +257,7 @@ void main() {
         into.brushFrameKeyForCut(
           into.requireActiveCut,
           row.id,
-          row.frames.single.id,
+          PictureId.first(row.frames.single.id),
         ),
       ),
       isNotNull,

@@ -273,7 +273,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     super.key,
     required this.celNow,
     required this.layerId,
-    required this.frameId,
+    required this.pictureId,
     required this.inputSettings,
     required this.onSourceStrokeCommitted,
     this.showTransparentBackground = true,
@@ -430,7 +430,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// view the same question, and there is no snapshot left to read.
   final BitmapSurface Function() celNow;
   final LayerId layerId;
-  final FrameId frameId;
+  final PictureId pictureId;
 
   /// The brush in hand, read AT THE MOMENT it is used — a stroke's first
   /// point snapshots it for the whole stroke, a fill and a pressure curve
@@ -805,7 +805,7 @@ class _InteractiveBrushEditCanvasViewState
     // eyedropper) for the bucket put down
     // (a-lone-alt-tap-leaves-the-held-range-deaf-Q1, 유저 2026-12-11).
     if (oldWidget.layerId != widget.layerId ||
-        oldWidget.frameId != widget.frameId) {
+        oldWidget.pictureId != widget.pictureId) {
       _letGoOfWhatIsInFlight();
     }
   }
@@ -907,7 +907,7 @@ class _InteractiveBrushEditCanvasViewState
     if (widget.paintsContent && widget.editable) {
       ShownCels.instance.show(
         this,
-        (widget.layerId, widget.frameId),
+        (widget.layerId, widget.pictureId),
         pictured: ShownCels.asItIs,
       );
     } else {
@@ -968,7 +968,7 @@ class _InteractiveBrushEditCanvasViewState
                       showTransparentBackground:
                           widget.showTransparentBackground,
                       overlayModel: _overlay._overlayModel,
-                      lineage: (widget.layerId, widget.frameId),
+                      lineage: (widget.layerId, widget.pictureId),
                     ),
                   )
                 : const SizedBox.expand(),

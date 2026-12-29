@@ -28,7 +28,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('movie'),
-    frameId: movieCelFrameId(const FrameId('held'), elapsed),
+    pictureId: PictureId.first(movieCelFrameId(const FrameId('held'), elapsed)),
   );
 
   /// A picture that HOLDS something — one tile of [seed]-coloured pixels.
@@ -307,7 +307,7 @@ void main() {
         trackId: TrackId('t'),
         cutId: CutId('c'),
         layerId: LayerId('ink'),
-        frameId: FrameId('drawn'),
+        pictureId: PictureId.first(FrameId('drawn')),
       ),
       twoTiles(3),
     );
@@ -366,7 +366,7 @@ void main() {
         trackId: TrackId('t'),
         cutId: CutId('c'),
         layerId: LayerId('ink'),
-        frameId: FrameId('drawn'),
+        pictureId: PictureId.first(FrameId('drawn')),
       ),
       picture(7),
     );

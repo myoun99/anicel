@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/ui/brush/tool_setting_rows.dart';
@@ -258,7 +259,7 @@ void main() {
     final cel = session.brushFrameKeyForCut(
       cut,
       row.id,
-      row.frames.first.id,
+      PictureId.first(row.frames.first.id),
     );
     final store = session.renderCaches.brushFrameStore;
     store.storeBakedSurface(

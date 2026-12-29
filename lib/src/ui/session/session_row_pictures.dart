@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
+import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -50,7 +51,7 @@ RowPictures sessionRowPictures(
     final celId = exposedCelIdAt(cut: cut, layerId: layer, frameIndex: frame);
     final cel = celId == null
         ? null
-        : session.brushFrameKeyForCut(cut, layer, celId);
+        : session.brushFrameKeyForCut(cut, layer, pictureShownBy(celId));
     if (cel == null ||
         !session.renderCaches.brushFrameStore.celHasRenderableContent(cel)) {
       return (canvas: canvas, image: null, drawn: false);

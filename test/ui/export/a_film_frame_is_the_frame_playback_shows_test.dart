@@ -134,7 +134,11 @@ void main() {
   ) {
     parkCold(session.renderCaches.brushFrameStore, {
       for (final (cut, id, surface) in drawings)
-        session.brushFrameKeyForCut(cut, LayerId(id), FrameId('$id-f')):
+        session.brushFrameKeyForCut(
+          cut,
+          LayerId(id),
+          PictureId.first(FrameId('$id-f')),
+        ):
             surface,
     });
   }
@@ -356,7 +360,7 @@ void main() {
       final key = s.brushFrameKeyForCut(
         cut,
         const LayerId('parked'),
-        const FrameId('parked-f'),
+        const PictureId.first(FrameId('parked-f')),
       );
       expect(
         s.renderCaches.brushFrameStore

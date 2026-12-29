@@ -97,7 +97,7 @@ void main() {
     final cut = s.requireActiveCut;
     for (final cel in ['a1', 'a2']) {
       store.storeBakedSurface(
-        s.brushFrameKeyForCut(cut, _a, FrameId(cel)),
+        s.brushFrameKeyForCut(cut, _a, PictureId.first(FrameId(cel))),
         _ink(),
       );
     }
@@ -128,7 +128,11 @@ void main() {
       [
         for (final shown in row.timeline.values)
           store.celHasRenderableContent(
-            s.brushFrameKeyForCut(now, linked.id, shown.frameId!),
+            s.brushFrameKeyForCut(
+              now,
+              linked.id,
+              PictureId.first(shown.frameId!),
+            ),
           ),
       ],
       [true, true],
@@ -144,7 +148,7 @@ void main() {
     final cut = s.requireActiveCut;
     for (final cel in ['a1', 'a2']) {
       store.storeBakedSurface(
-        s.brushFrameKeyForCut(cut, _a, FrameId(cel)),
+        s.brushFrameKeyForCut(cut, _a, PictureId.first(FrameId(cel))),
         _ink(),
       );
     }

@@ -915,7 +915,7 @@ Map<BrushFrameKey, BitmapSurface> _cels(Project project) {
                   trackId: track.id,
                   cutId: cut.id,
                   layerId: row.id,
-                  frameId: frame.id,
+                  pictureId: PictureId.first(frame.id),
                 ),
     conteInkRowKey(const CutId('public-a'), 'public-a-ink'),
     timesheetInkPageKey(const CutId('public-a'), 0),

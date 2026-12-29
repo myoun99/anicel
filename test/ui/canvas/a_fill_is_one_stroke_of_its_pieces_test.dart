@@ -140,7 +140,7 @@ void main() {
       blendMode: BrushBlendMode.color,
       selection: SelectionClip.outline(region),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
     );
     expect(promoted, isNotEmpty);
 
@@ -156,7 +156,7 @@ void main() {
       surface: base,
       sequence: BrushDabSequence(funneled.sourceDabs),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
       prerasterizedStrokePixels: funneled.strokePixels,
       prerasterizedStrokeBounds: funneled.strokeBounds,
       selection: funneled.selection,
@@ -166,7 +166,7 @@ void main() {
       surface: base,
       sequence: BrushDabSequence([dab]),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
       promotedBase: base,
       promotedTiles: [
         for (final entry in promoted) (coord: entry.coord, tile: entry.tile),
@@ -195,7 +195,7 @@ void main() {
         blendMode: BrushBlendMode.color,
         selection: SelectionClip.outline(outside),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       ),
       isEmpty,
     );
@@ -277,7 +277,7 @@ void main() {
       blendMode: BrushBlendMode.color,
       selection: null,
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
     );
     expect(promoted.map((entry) => entry.coord).toSet(), {
       TileCoord(x: 0, y: 0),

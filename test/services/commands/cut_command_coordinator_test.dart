@@ -374,7 +374,7 @@ void main() {
           trackId: const TrackId('track-1'),
           cutId: const CutId('cut-1'),
           layerId: layerId,
-          frameId: const FrameId('frame-a'),
+          pictureId: const PictureId.first(FrameId('frame-a')),
         );
         final ink = BitmapSurface(
           canvasSize: const CanvasSize(width: 1280, height: 720),
@@ -1264,7 +1264,7 @@ void main() {
           trackId: const TrackId('track-1'),
           cutId: linkedCut.id,
           layerId: survivorId,
-          frameId: const FrameId('frame-a'),
+          pictureId: const PictureId.first(FrameId('frame-a')),
         );
         store.storeBakedSurface(survivorKey(), ink); // → canonical (cut-1)
 

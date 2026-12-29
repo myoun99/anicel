@@ -3,6 +3,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/conte/conte_ink_keys.dart';
 import 'package:anicel/src/models/exposure_memo.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
@@ -47,7 +48,11 @@ void main() {
     final layer = cut.layers.firstWhere((layer) => layer.id == row);
     // Any surface is ink to a store: the drawing's own stands in.
     handwriting = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, row, layer.frames.single.id),
+      session.brushFrameKeyForCut(
+        cut,
+        row,
+        PictureId.first(layer.frames.single.id),
+      ),
     )!;
     session.cutCommandCoordinator.updateExposureMemo(
       cutId: cut.id,

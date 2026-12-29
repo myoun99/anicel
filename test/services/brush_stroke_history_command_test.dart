@@ -212,7 +212,7 @@ BrushFrameEditingCoordinator _coordinator() {
     trackId: TrackId('track'),
     cutId: CutId('cut'),
     layerId: LayerId('layer'),
-    frameId: FrameId('frame'),
+    pictureId: PictureId.first(FrameId('frame')),
   );
   return BrushFrameEditingCoordinator(
     initialFrameKey: key,

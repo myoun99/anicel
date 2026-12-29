@@ -80,7 +80,11 @@ void main() {
     final cut = requireCut(session.repository.requireProject(), cutId);
     final layer = cut.layers.firstWhere((layer) => layer.id == row);
     final cel = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, row, layer.frames.single.id),
+      session.brushFrameKeyForCut(
+        cut,
+        row,
+        PictureId.first(layer.frames.single.id),
+      ),
     )!;
     return bitmapSurfaceRegionPixels(
       cel,

@@ -99,7 +99,7 @@ void main() {
     trackId: textToolKey.trackId,
     cutId: textToolKey.cutId,
     layerId: rowB,
-    frameId: celB,
+    pictureId: const PictureId.first(celB),
   );
 
   /// [ground] taken away.

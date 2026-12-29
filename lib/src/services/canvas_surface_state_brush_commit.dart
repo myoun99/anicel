@@ -9,13 +9,13 @@ CanvasSurfaceState commitBrushDabSequenceToCanvasSurfaceState({
   required CanvasSurfaceState state,
   required BrushDabSequence sequence,
   required LayerId layerId,
-  required FrameId frameId,
+  required PictureId pictureId,
 }) {
   final edit = brushSurfaceEditForBrushDabSequenceOnBitmapSurface(
     surface: state.currentSurface,
     sequence: sequence,
     layerId: layerId,
-    frameId: frameId,
+    pictureId: pictureId,
   );
 
   return applyBrushSurfaceEditToCanvasSurfaceState(state: state, edit: edit);

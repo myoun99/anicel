@@ -84,7 +84,7 @@ void main() {
         trackId: TrackId('vf-track'),
         cutId: CutId('vf-cut'),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: PictureId.first(frameId),
       ),
     );
     final size = surface.canvasSize;

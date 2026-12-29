@@ -53,7 +53,7 @@ void main() {
     final drawnKey = s.brushFrameKeyForCut(
       s.requireActiveCut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     BrushFrameEditingCoordinator(
       initialFrameKey: drawnKey,
@@ -99,7 +99,7 @@ void main() {
     final layer = s.requireActiveCut.layers.firstWhere(
       (layer) => layer.id == drawnKey.layerId,
     );
-    final frame = Frame(id: drawnKey.frameId, duration: 1);
+    final frame = Frame(id: drawnKey.pictureId.cel, duration: 1);
 
     final surface = s.renderCaches.brushSurfaceForLayerFrame(layer, frame);
 
@@ -147,7 +147,7 @@ void main() {
       final layer = cut.layers.firstWhere(
         (layer) => layer.id == drawnKey.layerId,
       );
-      final frame = Frame(id: drawnKey.frameId, duration: 1);
+      final frame = Frame(id: drawnKey.pictureId.cel, duration: 1);
 
       final image = await ExportFrameRenderer(session: s).renderCelGroup(
         ExportCelGroupTask(
@@ -186,7 +186,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('l'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     final baked = materializeSingleDabSurface(canvasSize);
     // R20-A1: opens land cels COLD (encoded blobs) — the rebuild path
@@ -221,7 +221,7 @@ BitmapSurface materializeSingleDabSurface(CanvasSize canvasSize) {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   BrushFrameEditingCoordinator(
     initialFrameKey: key,

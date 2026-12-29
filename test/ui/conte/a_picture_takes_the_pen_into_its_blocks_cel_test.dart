@@ -154,7 +154,7 @@ void main() {
         trackId: const TrackId('track'),
         cutId: cut.id,
         layerId: layer,
-        frameId: frame,
+        pictureId: PictureId.first(frame),
       );
 
   bool inkAt(BitmapSurface? surface, Offset pixel) =>
@@ -228,7 +228,8 @@ void main() {
       theTreeGoesFirst(tester);
       picture = contePictures(page, (
         cutOf: (id) => id == cutId ? drawn : null,
-        celKeyOf: celKeyOf,
+        celKeyOf: (cut, layer, picture) =>
+            celKeyOf(cut, layer, picture.cel),
         cameraViewOf: (cut, frame) => (
           pose: pose,
           frameSize: canvas,
@@ -1308,7 +1309,11 @@ void main() {
       final drawn = session.repository.requireProject().tracks.single.cuts
           .single;
       session.renderCaches.brushFrameStore.storeBakedSurface(
-        session.brushFrameKeyForCut(drawn, layerId, frameId),
+        session.brushFrameKeyForCut(
+          drawn,
+          layerId,
+          const PictureId.first(frameId),
+        ),
         cel ?? inked(),
       );
       await tester.binding.setSurfaceSize(const Size(900, 900));

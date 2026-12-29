@@ -82,7 +82,7 @@ void main() {
       s.brushFrameKeyForCut(
         s.cutById(const CutId('cut-10'))!,
         const LayerId('cut-10-a'),
-        named,
+        const PictureId.first(named),
       ),
       canvasSize: size,
       at: CanvasPoint(x: 8, y: 8),
@@ -232,7 +232,9 @@ void main() {
           s.brushFrameKeyForCut(
             made,
             row.id,
-            row.frames.singleWhere((cel) => cel.name == '1').id,
+            PictureId.first(
+              row.frames.singleWhere((cel) => cel.name == '1').id,
+            ),
           ),
         ),
         isNotNull,

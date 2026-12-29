@@ -146,7 +146,7 @@ void main() {
     for (final row in mountedRows(tester))
       if (row case CanvasLayerImageRequest(:final frameKey)
           when frameKey.layerId == layerId)
-        frameKey.frameId,
+        frameKey.pictureId.cel,
   ];
 
   CanvasActiveLayerRow? liveRow(WidgetTester tester) =>
@@ -205,7 +205,11 @@ void main() {
     );
     try {
       expect(session.currentFrameIndex, 5, reason: 'the press stands there');
-      expect(liveRow(tester)?.frameKey?.frameId, a5, reason: 'the premise');
+      expect(
+        liveRow(tester)?.frameKey?.pictureId.cel,
+        a5,
+        reason: 'the premise',
+      );
       expect(wrap(), findsOneWidget, reason: 'the premise: a half-opaque row');
       final mounted = surface();
 
@@ -236,7 +240,7 @@ void main() {
 
     expect(session.dragPreview.value, isNull);
     expect(
-      liveRow(tester)?.frameKey?.frameId,
+      liveRow(tester)?.frameKey?.pictureId.cel,
       a3,
       reason: 'the release hands a3 to the brush',
     );
@@ -270,7 +274,7 @@ void main() {
 
     expect(session.dragPreview.value, isNull);
     expect(imagesOn(tester, b), [b3], reason: 'the release keeps it there');
-    expect(liveRow(tester)?.frameKey?.frameId, a3);
+    expect(liveRow(tester)?.frameKey?.pictureId.cel, a3);
   });
 
   // canvas-wakes-for-what-it-shows: the whole canvas area was rebuilt for a

@@ -12,6 +12,7 @@ import '../../models/camera_work_marks.dart'
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/cel_number_letters.dart' show celNumberWriting;
+import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project.dart';
@@ -634,8 +635,11 @@ class ExportFrameRenderer {
   /// Whether [cut]'s cel of [layer] at [frame] shows anything — the
   /// store's own word for it ([BrushFrameStore.celHasRenderableContent]).
   bool _hasArtwork(Cut cut, Layer layer, Frame frame) =>
-      session.renderCaches.brushFrameStore.celHasRenderableContent(
-        session.brushFrameKeyForCut(cut, layer.id, frame.id),
+      picturesOf(frame.id).any(
+        (picture) =>
+            session.renderCaches.brushFrameStore.celHasRenderableContent(
+              session.brushFrameKeyForCut(cut, layer.id, picture),
+            ),
       );
 
   /// The cel whose picture [layer]'s [cel] shows at [frameIndex]: a
@@ -1237,7 +1241,9 @@ class ExportFrameRenderer {
     _startFrame();
     return _shotOver(cut, 0, [
       for (final cel in cels)
-        celAsItself(session.brushFrameKeyForCut(cut, row, cel)),
+        celAsItself(
+          session.brushFrameKeyForCut(cut, row, pictureShownBy(cel)),
+        ),
     ], region);
   }
 
@@ -2356,7 +2362,7 @@ class ExportFrameRenderer {
         frameKey: session.brushFrameKeyForCut(
           row.cut,
           row.layer.id,
-          row.frame.id,
+          pictureShownBy(row.frame.id),
         ),
         opacity: laid.paint.opacity,
         blendMode: laid.paint.blendMode,

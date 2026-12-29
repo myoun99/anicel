@@ -130,7 +130,7 @@ void main() {
 
     final store = session.renderCaches.brushFrameStore;
     BitmapSurface? held(FrameId cel) => store.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, row.id, cel),
+      session.brushFrameKeyForCut(cut, row.id, PictureId.first(cel)),
     );
     expect(held(drawn[0]), isNotNull);
     expect(shows(held(drawn[0])!, one), isTrue);
@@ -179,7 +179,7 @@ void main() {
     expect(row.timeline[2]!.frameId, drawn[1]);
     final store = session.renderCaches.brushFrameStore;
     BitmapSurface? held(FrameId cel) => store.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, row.id, cel),
+      session.brushFrameKeyForCut(cut, row.id, PictureId.first(cel)),
     );
     expect(shows(held(drawn[1])!, one), isTrue);
     expect(held(drawn[2]), isNull);

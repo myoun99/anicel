@@ -4,6 +4,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/pixel_clipboard_verb.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -54,7 +55,7 @@ void main() {
     final key = session.brushFrameKeyForCut(
       session.requireActiveCut,
       session.activeLayer!.id,
-      session.selectedFrame!.id,
+      PictureId.first(session.selectedFrame!.id),
     );
     final coordinator = session.pixelEditing.coordinator!;
     final base = coordinator.currentSurfaceOf(key);

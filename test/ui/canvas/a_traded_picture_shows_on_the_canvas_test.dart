@@ -52,9 +52,12 @@ void main() {
         rows().whereType<CanvasActiveLayerRow>().firstOrNull;
     List<(String, String)> images() => [
       for (final request in rows().whereType<CanvasLayerImageRequest>())
-        (request.frameKey.layerId.value, request.frameKey.frameId.spelling),
+        (
+          request.frameKey.layerId.value,
+          request.frameKey.pictureId.spelling,
+        ),
     ];
-    expect(liveRow()?.frameKey?.frameId, baseCel, reason: 'the premise');
+    expect(liveRow()?.frameKey?.pictureId.cel, baseCel, reason: 'the premise');
 
     session.updateFrameRangeSelectionDrag(
       layerId: base,
@@ -86,7 +89,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      liveRow()?.frameKey?.frameId,
+      liveRow()?.frameKey?.pictureId.cel,
       mirrorCel,
       reason: 'the brush followed the picture to the row it landed on — as '
           'a block carried across rows takes it',

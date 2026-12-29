@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/services/import/import_layer_spot.dart';
@@ -124,7 +125,11 @@ void main() {
     // indistinguishable from a drawn one everywhere downstream.
     expect(
       s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(after, under.id, under.frames.single.id),
+        s.brushFrameKeyForCut(
+          after,
+          under.id,
+          PictureId.first(under.frames.single.id),
+        ),
       ),
       isNotNull,
     );
@@ -246,7 +251,11 @@ void main() {
     expect(
       s.renderCaches.brushFrameStore
           .bakedSurfaceOrNull(
-            s.brushFrameKeyForCut(cut, under.id, under.frames.single.id),
+            s.brushFrameKeyForCut(
+              cut,
+              under.id,
+              PictureId.first(under.frames.single.id),
+            ),
           )
           ?.canvasSize,
       said,

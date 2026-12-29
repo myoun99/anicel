@@ -9,7 +9,7 @@ void main() {
   group('LayerTileCacheKey', () {
     final key = LayerTileCacheKey(
       layerId: const LayerId('layer-a'),
-      frameId: const FrameId('frame-a'),
+      pictureId: const PictureId.first(FrameId('frame-a')),
       tileCoord: TileCoord(x: 1, y: 2),
     );
 
@@ -24,7 +24,10 @@ void main() {
 
     test('copyWith updates frameId', () {
       expect(
-        key.copyWith(frameId: const FrameId('frame-b')).frameId.value,
+        key
+            .copyWith(pictureId: const PictureId.first(FrameId('frame-b')))
+            .pictureId
+            .value,
         'frame-b',
       );
     });
@@ -41,12 +44,17 @@ void main() {
         key,
         LayerTileCacheKey(
           layerId: const LayerId('layer-a'),
-          frameId: const FrameId('frame-a'),
+          pictureId: const PictureId.first(FrameId('frame-a')),
           tileCoord: TileCoord(x: 1, y: 2),
         ),
       );
       expect(key, isNot(key.copyWith(layerId: const LayerId('other'))));
-      expect(key, isNot(key.copyWith(frameId: const FrameId('other'))));
+      expect(
+        key,
+        isNot(
+          key.copyWith(pictureId: const PictureId.first(FrameId('other'))),
+        ),
+      );
       expect(key, isNot(key.copyWith(tileCoord: TileCoord(x: 9, y: 2))));
     });
 
@@ -55,7 +63,7 @@ void main() {
         key.hashCode,
         LayerTileCacheKey(
           layerId: const LayerId('layer-a'),
-          frameId: const FrameId('frame-a'),
+          pictureId: const PictureId.first(FrameId('frame-a')),
           tileCoord: TileCoord(x: 1, y: 2),
         ).hashCode,
       );

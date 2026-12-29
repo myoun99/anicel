@@ -136,7 +136,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         row(session).id,
-        FrameId(cel),
+        PictureId.first(FrameId(cel)),
       );
 
   BitmapSurface celOf(EditorSessionManager session, String cel) =>
@@ -824,7 +824,7 @@ void main() {
           session.brushFrameKeyForCut(
             session.requireActiveCut,
             layer,
-            layer == plain ? plainCel : posedCel,
+            PictureId.first(layer == plain ? plainCel : posedCel),
           ),
         ),
       );

@@ -6,6 +6,7 @@ import 'package:anicel/src/models/conte/conte_ink_keys.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/envelope/cut_envelope_ink_keys.dart';
 import 'package:anicel/src/models/exposure_memo.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/timesheet_ink_keys.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -37,7 +38,11 @@ void main() {
     final cut = session.requireActiveCut;
     final drawn = cut.layers.firstWhere((layer) => layer.frames.isNotEmpty);
     ink = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, drawn.id, drawn.frames.single.id),
+      session.brushFrameKeyForCut(
+        cut,
+        drawn.id,
+        PictureId.first(drawn.frames.single.id),
+      ),
     )!;
   });
   tearDown(() => session.dispose());

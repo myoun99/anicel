@@ -138,7 +138,7 @@ void main() {
         session.brushFrameKeyForCut(
           cut,
           cut.layers.first.id,
-          cut.layers.first.frames.single.id,
+          PictureId.first(cut.layers.first.frames.single.id),
         ): tileOf(rgb),
     });
   }

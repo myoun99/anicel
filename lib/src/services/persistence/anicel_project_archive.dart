@@ -1119,7 +1119,7 @@ String anicelCelEntryName(BrushFrameKey key) {
     key.trackId.value,
     key.cutId.value,
     key.layerId.value,
-    key.frameId.spelling,
+    key.pictureId.spelling,
   ]) {
     length = _laidAsUtf8(id, _laidAsUtf8('\u0000', length));
   }

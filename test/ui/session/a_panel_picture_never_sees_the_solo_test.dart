@@ -204,7 +204,7 @@ void main() {
         frameKey: s.brushFrameKeyForCut(
           s.requireActiveCut,
           cel.layerId,
-          cel.frameId,
+          cel.pictureId,
         ),
         wholeFrame: true,
       ),

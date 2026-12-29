@@ -26,7 +26,7 @@ void main() {
     trackId: TrackId('seed-track'),
     cutId: CutId('seed-cut'),
     layerId: LayerId('seed-layer'),
-    frameId: FrameId('seed-frame'),
+    pictureId: PictureId.first(FrameId('seed-frame')),
   );
   const policy = BrushHistoryPolicy();
 

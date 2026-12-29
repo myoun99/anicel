@@ -143,7 +143,7 @@ void main() {
   ui.Rect? shown(EditorSessionManager s, Layer row) {
     final cut = s.requireActiveCut;
     final surface = s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      s.brushFrameKeyForCut(cut, row.id, row.frames.single.id),
+      s.brushFrameKeyForCut(cut, row.id, PictureId.first(row.frames.single.id)),
     );
     final box = surface == null ? null : bitmapSurfaceContentBounds(surface);
     return box == null

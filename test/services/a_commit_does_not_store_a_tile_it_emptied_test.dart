@@ -130,7 +130,7 @@ void main() {
       surface: painted,
       sequence: BrushDabSequence([dabAt(0, 0, erase: true)]),
       layerId: const LayerId('l'),
-      frameId: const FrameId('f'),
+      pictureId: const PictureId.first(FrameId('f')),
       promotedBase: painted,
       promotedTiles: [(coord: TileCoord(x: 0, y: 0), tile: blanked)],
     );

@@ -23,7 +23,7 @@ void main() {
       trackId: TrackId('track'),
       cutId: CutId('cut'),
       layerId: LayerId('layer'),
-      frameId: FrameId('frame'),
+      pictureId: PictureId.first(FrameId('frame')),
     ),
     wholeFrame: true,
   );
@@ -39,7 +39,7 @@ void main() {
 
     expect(first, hasLength(1));
     expect(second, hasLength(1));
-    expect(first.single.frameKey.frameId, const FrameId('frame'));
+    expect(first.single.frameKey.pictureId.cel, const FrameId('frame'));
   });
 
   test('removed listeners stop receiving events', () {

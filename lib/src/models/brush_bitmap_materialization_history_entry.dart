@@ -13,7 +13,7 @@ import 'layer_id.dart';
 class BrushBitmapMaterializationHistoryEntry {
   BrushBitmapMaterializationHistoryEntry({
     required this.layerId,
-    required this.frameId,
+    required this.pictureId,
     required this.commitResult,
   }) {
     if (commitResult.isNoOp) {
@@ -24,7 +24,7 @@ class BrushBitmapMaterializationHistoryEntry {
   }
 
   final LayerId layerId;
-  final FrameId frameId;
+  final PictureId pictureId;
   final BrushCommitResult commitResult;
 
   CacheInvalidationPlan get cacheInvalidationPlan =>
@@ -36,12 +36,12 @@ class BrushBitmapMaterializationHistoryEntry {
 
   BrushBitmapMaterializationHistoryEntry copyWith({
     LayerId? layerId,
-    FrameId? frameId,
+    PictureId? pictureId,
     BrushCommitResult? commitResult,
   }) {
     return BrushBitmapMaterializationHistoryEntry(
       layerId: layerId ?? this.layerId,
-      frameId: frameId ?? this.frameId,
+      pictureId: pictureId ?? this.pictureId,
       commitResult: commitResult ?? this.commitResult,
     );
   }
@@ -51,14 +51,14 @@ class BrushBitmapMaterializationHistoryEntry {
       identical(this, other) ||
       other is BrushBitmapMaterializationHistoryEntry &&
           other.layerId == layerId &&
-          other.frameId == frameId &&
+          other.pictureId == pictureId &&
           other.commitResult == commitResult;
 
   @override
-  int get hashCode => Object.hash(layerId, frameId, commitResult);
+  int get hashCode => Object.hash(layerId, pictureId, commitResult);
 
   @override
   String toString() =>
-      'BrushBitmapMaterializationHistoryEntry(layerId: $layerId, frameId: $frameId, '
-      'commitResult: $commitResult)';
+      'BrushBitmapMaterializationHistoryEntry(layerId: $layerId, '
+      'pictureId: $pictureId, commitResult: $commitResult)';
 }

@@ -80,7 +80,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         row(session).id,
-        FrameId(cel),
+        PictureId.first(FrameId(cel)),
       );
 
   Future<void> settle(WidgetTester tester) =>

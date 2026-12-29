@@ -26,7 +26,7 @@ BitmapSurface aPictureKeptNowhere(BitmapSurface ink) {
     trackId: TrackId('closed'),
     cutId: CutId('closed'),
     layerId: LayerId('closed'),
-    frameId: FrameId('closed'),
+    pictureId: PictureId.first(FrameId('closed')),
   );
   final engine = ShellsWithNoBytes();
   final closed = BrushFrameStore(shells: engine);

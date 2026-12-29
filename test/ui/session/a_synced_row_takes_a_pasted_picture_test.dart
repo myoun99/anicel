@@ -121,7 +121,11 @@ void main() {
     final first = cut.layers.first;
     painted.standUpTheCanvasOn(
       s,
-      s.brushFrameKeyForCut(cut, first.id, first.frames.first.id),
+      s.brushFrameKeyForCut(
+        cut,
+        first.id,
+        PictureId.first(first.frames.first.id),
+      ),
     );
   }
 
@@ -219,7 +223,11 @@ void main() {
         attachedRowAsShown(stored, cut.layers),
       ).values)
         if (block.isDrawing)
-          painted.redOf(s, s.brushFrameKeyForCut(cut, row, block.frameId!)),
+          painted.redOf(s, s.brushFrameKeyForCut(
+            cut,
+            row,
+            PictureId.first(block.frameId!),
+          )),
     ];
   }
 
@@ -416,7 +424,7 @@ void main() {
       final key = s.brushFrameKeyForCut(
         cut,
         secondMirror,
-        cel(secondMirror, 0),
+        PictureId.first(cel(secondMirror, 0)),
       );
       final landed = s.pixelEditing.coordinator!.currentSurfaceOf(key);
       expect(landed.canvasSize, cut.canvasSize);

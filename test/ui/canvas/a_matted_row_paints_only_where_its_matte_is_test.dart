@@ -55,7 +55,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: LayerId(layer),
-    frameId: FrameId('$layer-1'),
+    pictureId: PictureId.first(FrameId('$layer-1')),
   );
 
   BitmapSurface surface(Map<int, List<int>> row0) {

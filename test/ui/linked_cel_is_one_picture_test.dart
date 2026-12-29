@@ -22,6 +22,7 @@ import 'package:anicel/src/models/brush_frame_cache_invalidation.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -65,7 +66,7 @@ Future<_Rig> _rig(WidgetTester tester) async {
       trackId: session.activeTrack.id,
       cutId: cutId,
       layerId: layer.id,
-      frameId: layer.timeline[0]!.frameId!,
+      pictureId: PictureId.first(layer.timeline[0]!.frameId!),
     );
   }
 
@@ -213,7 +214,7 @@ void main() {
       return session.renderCaches.celSurfaceIn(
         session.cutById(cutId)!,
         key.layerId,
-        key.frameId,
+        key.pictureId.cel,
       );
     }
 
@@ -260,7 +261,11 @@ void main() {
       final key = keyOf(cutId);
       return {
         ...?session.renderCaches
-            .celSurfaceIn(session.cutById(cutId)!, key.layerId, key.frameId)
+            .celSurfaceIn(
+              session.cutById(cutId)!,
+              key.layerId,
+              key.pictureId.cel,
+            )
             ?.tiles
             .keys,
       };

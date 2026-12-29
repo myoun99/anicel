@@ -925,7 +925,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('l'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     final picture = (
       cut: Cut(
@@ -944,7 +944,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('beside'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
 
     /// A cel with a slanting line of [color], no two rows of it alike.

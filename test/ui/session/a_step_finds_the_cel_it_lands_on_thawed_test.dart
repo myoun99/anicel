@@ -103,7 +103,7 @@ void main() {
       return session.brushFrameKeyForCut(
         cut,
         LayerId('c1-$row'),
-        FrameId('c1-$row$frame'),
+        PictureId.first(FrameId('c1-$row$frame')),
       );
     }
 
@@ -229,7 +229,7 @@ void main() {
           session.brushFrameKeyForCut(
             session.cutById(CutId(cut))!,
             LayerId('$cut-a'),
-            FrameId('$cut-a$frame'),
+            PictureId.first(FrameId('$cut-a$frame')),
           );
       session.selectCut(const CutId('c1'));
       session.transitions.updateTransitionInstructions({
@@ -254,7 +254,7 @@ void main() {
       return session.brushFrameKeyForCut(
         session.requireActiveCut,
         selection.layerId,
-        selection.frameId,
+        selection.pictureId,
       );
     }
 

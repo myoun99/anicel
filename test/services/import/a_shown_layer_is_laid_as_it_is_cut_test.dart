@@ -127,7 +127,7 @@ void main() {
     final surface = BitmapSurface(
       canvasSize: const CanvasSize(width: 8, height: 8),
     );
-    const cel = (LayerId('L'), FrameId('F'));
+    const cel = (LayerId('L'), PictureId.first(FrameId('F')));
 
     BrushFrameStore(shells: shells).layAhead(surface, cel: cel);
 

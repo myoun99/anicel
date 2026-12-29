@@ -150,7 +150,7 @@ void main() {
       int color,
     ) => inkCelIn(
           session.renderCaches.brushFrameStore,
-          session.brushFrameKeyForCut(cut, row.id, cel),
+          session.brushFrameKeyForCut(cut, row.id, PictureId.first(cel)),
           canvasSize: canvasSize,
           at: at,
           size: size,
@@ -421,7 +421,7 @@ void main() {
         red.brushFrameKeyForCut(
           red.requireActiveCut,
           const LayerId('red'),
-          const FrameId('red-0'),
+          const PictureId.first(FrameId('red-0')),
         ),
         canvasSize: canvasSize,
         at: CanvasPoint(x: 320, y: 64),

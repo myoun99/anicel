@@ -42,7 +42,7 @@ void main() {
     final key = s.brushFrameKeyForCut(
       cut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     final store = s.renderCaches.brushFrameStore;
     store.storeBakedSurface(

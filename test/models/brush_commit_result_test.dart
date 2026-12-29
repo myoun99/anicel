@@ -27,7 +27,7 @@ void main() {
     CacheInvalidationPlan planFor(DirtyTileSet tiles) {
       return CacheInvalidationPlan.fromDirtyTiles(
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
         dirtyTiles: tiles,
       );
     }

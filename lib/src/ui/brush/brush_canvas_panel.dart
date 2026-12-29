@@ -2938,7 +2938,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       // ([BrushCanvasPanel.anEditMayBegin]).
       celNow: () => coordinator.shownSurfaceOf(activeKey),
       layerId: activeKey.layerId,
-      frameId: activeKey.frameId,
+      pictureId: activeKey.pictureId,
       inputSettings: _inputSettingsNow,
       viewport: _viewportState._viewport,
       onPressNeedsCel: widget.onPressNeedsCel,

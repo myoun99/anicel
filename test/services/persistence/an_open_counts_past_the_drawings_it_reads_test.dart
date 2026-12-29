@@ -5,6 +5,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/core/run_count.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
@@ -81,7 +82,7 @@ void main() {
       trackId: track.id,
       cutId: cut.id,
       layerId: row.id,
-      frameId: drawing,
+      pictureId: PictureId.first(drawing),
     );
     final store = BrushFrameStore()
       ..storeBakedSurface(
@@ -99,6 +100,6 @@ void main() {
     final opened = await const AnicelFileService().open(filePath: path);
 
     expect(opened.cels.keys, [key]);
-    expect(opened.cels.keys.single.frameId.value, drawing.value);
+    expect(opened.cels.keys.single.pictureId.cel.value, drawing.value);
   });
 }

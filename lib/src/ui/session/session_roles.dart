@@ -55,7 +55,11 @@ abstract interface class ProjectAccess {
   CutId? get activeCutId;
   Cut? get activeCutOrNull;
   Cut? cutById(CutId cutId);
-  BrushFrameKey brushFrameKeyForCut(Cut cut, LayerId layerId, FrameId frameId);
+  BrushFrameKey brushFrameKeyForCut(
+    Cut cut,
+    LayerId layerId,
+    PictureId pictureId,
+  );
   bool isTrackSeLayerId(LayerId layerId);
   int rowAxisOffset(LayerId layerId);
   bool isTrackTransitionLayerId(LayerId layerId);

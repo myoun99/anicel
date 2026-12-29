@@ -67,7 +67,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: cut.id,
     layerId: LayerId(cel),
-    frameId: const FrameId('f'),
+    pictureId: const PictureId.first(FrameId('f')),
   );
 
   /// Two inked tiles of the cel's own bytes.

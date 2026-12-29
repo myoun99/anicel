@@ -28,7 +28,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
 
   test('the archive round-trips project + BAKED cels byte-exactly (R19 '

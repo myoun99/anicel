@@ -10,6 +10,7 @@ import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/import/import_destination.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -142,7 +143,7 @@ void main() {
       for (final frame in row.frames)
         () {
           final surface = s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-            s.brushFrameKeyForCut(cut, row.id, frame.id),
+            s.brushFrameKeyForCut(cut, row.id, PictureId.first(frame.id)),
           );
           final x = cut.canvasSize.width ~/ 2;
           final y = cut.canvasSize.height ~/ 2;
@@ -312,7 +313,11 @@ void main() {
       final hub = s.renderCaches.cacheInvalidationHub;
       final drawnIn = cutOf(s, copy);
       final row = rowAt(s, copy);
-      final key = s.brushFrameKeyForCut(drawnIn, row.id, row.frames.first.id);
+      final key = s.brushFrameKeyForCut(
+        drawnIn,
+        row.id,
+        PictureId.first(row.frames.first.id),
+      );
       final coordinator = BrushFrameEditingCoordinator(
         initialFrameKey: key,
         frameStore: s.renderCaches.brushFrameStore,

@@ -94,7 +94,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         const LayerId('a'),
-        const FrameId('f'),
+        const PictureId.first(FrameId('f')),
       ),
       BitmapSurface(canvasSize: canvas).putTiles([
         (

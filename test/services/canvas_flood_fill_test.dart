@@ -649,7 +649,7 @@ void main() {
             trackId: TrackId('track'),
             cutId: CutId('cut'),
             layerId: LayerId('fill'),
-            frameId: FrameId('fill-frame'),
+            pictureId: PictureId.first(FrameId('fill-frame')),
           ),
           frameStore: BrushFrameStore(),
           sessionStore: BrushFrameEditSessionStore(

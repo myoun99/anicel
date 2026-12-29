@@ -127,7 +127,11 @@ void main() {
       }
     }
     parkCold(session.renderCaches.brushFrameStore, {
-      session.brushFrameKeyForCut(session.requireActiveCut, rowId, drawingId):
+      session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        rowId,
+        const PictureId.first(drawingId),
+      ):
           BitmapSurface(
             canvasSize: size,
             tileSize: tileSide,

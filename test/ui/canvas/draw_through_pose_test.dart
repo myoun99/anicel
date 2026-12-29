@@ -56,7 +56,7 @@ Future<void> _pumpPosedView(
               child: InteractiveBrushEditCanvasView(
                 celNow: blankCel(canvas, tileSize: 128),
                 layerId: const LayerId('layer-a'),
-                frameId: const FrameId('frame-a'),
+                pictureId: const PictureId.first(FrameId('frame-a')),
                 inputSettings: BrushEditCanvasInputSettings.new,
                 onSourceStrokeCommitted: (strokeData) =>
                     onResult(strokeData.sourceDabs),

@@ -36,7 +36,7 @@ void main() {
     drawn = session.brushFrameKeyForCut(
       session.requireActiveCut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     picture = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(drawn)!;
     // Its copy come, as once the hand rests: a tile the engine alone holds

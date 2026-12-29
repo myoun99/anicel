@@ -45,7 +45,7 @@ void main() {
   Layer drawnRowOf(Cut cut) => cut.layers[drawnRowAt];
 
   BrushFrameKey keyOf(Cut cut, LayerId row, FrameId cel) =>
-      session.brushFrameKeyForCut(cut, row, cel);
+      session.brushFrameKeyForCut(cut, row, PictureId.first(cel));
 
   /// [ink] in the top-left tile of a surface [canvasSize] wide.
   BitmapSurface inked(CanvasSize canvasSize) => BitmapSurface(

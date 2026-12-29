@@ -245,7 +245,11 @@ void main() {
     final made = cutsOnTheSecond().last;
     final row = storyboardLayerForCut(made)!;
     final cel = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(made, row.id, row.frames.single.id),
+      session.brushFrameKeyForCut(
+        made,
+        row.id,
+        PictureId.first(row.frames.single.id),
+      ),
     );
     expect(cel, isNotNull, reason: 'kept where the made cut keeps its cels');
     // The picture's middle is the camera's centre, the canvas's middle.

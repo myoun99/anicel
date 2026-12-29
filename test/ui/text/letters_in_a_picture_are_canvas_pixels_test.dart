@@ -68,7 +68,7 @@ void main() {
                 trackId: TrackId('track'),
                 cutId: CutId('cut'),
                 layerId: LayerId('row'),
-                frameId: FrameId('cel'),
+                pictureId: PictureId.first(FrameId('cel')),
               ),
               opacity: 1,
               placement: placement,

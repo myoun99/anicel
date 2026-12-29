@@ -70,7 +70,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('inked'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   const row = CompositeLeaf<CanvasStackRow>(
     CanvasLayerImageRequest(frameKey: cel, opacity: 1),

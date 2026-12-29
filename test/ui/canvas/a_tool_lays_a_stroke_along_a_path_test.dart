@@ -1418,7 +1418,7 @@ Future<void> _pump(
             key: ObjectKey(host),
             celNow: () => host.cel ?? cel ?? _cel,
             layerId: const LayerId('layer-a'),
-            frameId: FrameId(frame),
+            pictureId: PictureId.first(FrameId(frame)),
             inputSettings: () => settings,
             editable: editable,
             rowAcceptsStrokes: rowAcceptsStrokes,

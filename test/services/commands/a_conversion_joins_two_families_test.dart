@@ -136,7 +136,7 @@ void main() {
         trackId: track,
         cutId: cutId,
         layerId: LayerId(layer),
-        frameId: FrameId(frameId),
+        pictureId: PictureId.first(FrameId(frameId)),
       );
 
   void convert(

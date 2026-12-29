@@ -2,6 +2,7 @@ import '../../core/collection_equality.dart';
 import '../../core/tree_nodes.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cel_number_letters.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 import '../../models/frame_id.dart';
@@ -16,7 +17,7 @@ import '../se_name_tag_plan.dart' show ResolvedSeNameTag;
 /// Resolves the brush store's current source revision for a layer frame
 /// (0 when nothing has been drawn on it yet).
 typedef BrushFrameRevisionResolver =
-    int Function(LayerId layerId, FrameId frameId);
+    int Function(LayerId layerId, PictureId pictureId);
 
 /// One ROW of a composited frame, reduced to exactly the inputs that
 /// change its pixels: a layer's cel ([CompositeLayerSignature]), or an SE
@@ -30,7 +31,7 @@ sealed class CompositeRowSignature {
 class CompositeLayerSignature extends CompositeRowSignature {
   const CompositeLayerSignature({
     required this.layerId,
-    required this.frameId,
+    required this.pictureId,
     required this.opacity,
     required this.sourceRevision,
     this.blendMode = LayerBlendMode.normal,
@@ -40,7 +41,7 @@ class CompositeLayerSignature extends CompositeRowSignature {
   });
 
   final LayerId layerId;
-  final FrameId frameId;
+  final PictureId pictureId;
 
   /// The layer's composite blend (R26 #30) — a blend change must change
   /// the composite's identity, and the cache paints with exactly this.
@@ -76,7 +77,7 @@ class CompositeLayerSignature extends CompositeRowSignature {
       identical(this, other) ||
       other is CompositeLayerSignature &&
           other.layerId == layerId &&
-          other.frameId == frameId &&
+          other.pictureId == pictureId &&
           other.opacity == opacity &&
           other.sourceRevision == sourceRevision &&
           other.blendMode == blendMode &&
@@ -87,7 +88,7 @@ class CompositeLayerSignature extends CompositeRowSignature {
   @override
   int get hashCode => Object.hash(
     layerId,
-    frameId,
+    pictureId,
     opacity,
     sourceRevision,
     blendMode,
@@ -98,7 +99,7 @@ class CompositeLayerSignature extends CompositeRowSignature {
 
   @override
   String toString() =>
-      'CompositeLayerSignature(layerId: $layerId, frameId: $frameId, '
+      'CompositeLayerSignature(layerId: $layerId, pictureId: $pictureId, '
       'opacity: $opacity, sourceRevision: $sourceRevision, '
       'placement: $placement)';
 }
@@ -628,9 +629,12 @@ CutFrameCompositeSignature signatureOfTree(
       ),
       final CutFrameCompositeEntry entry => CompositeLayerSignature(
         layerId: entry.layer.id,
-        frameId: entry.frame.id,
+        pictureId: pictureShownBy(entry.frame.id),
         opacity: entry.opacity,
-        sourceRevision: revisionOf(entry.layer.id, entry.frame.id),
+        sourceRevision: revisionOf(
+          entry.layer.id,
+          pictureShownBy(entry.frame.id),
+        ),
         blendMode: entry.blendMode,
         placement: entry.placement,
         effects: entry.effects,

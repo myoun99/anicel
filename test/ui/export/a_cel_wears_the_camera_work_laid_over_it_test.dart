@@ -94,7 +94,11 @@ void main() {
     final pixels = Uint8List(tile * tile * 4)..[3] = 255;
     final cut = session.requireActiveCut;
     parkCold(session.renderCaches.brushFrameStore, {
-      session.brushFrameKeyForCut(cut, layerId, drawing.id): BitmapSurface(
+      session.brushFrameKeyForCut(
+        cut,
+        layerId,
+        PictureId.first(drawing.id),
+      ): BitmapSurface(
         canvasSize: canvas,
         tileSize: tile,
       ).putTiles([

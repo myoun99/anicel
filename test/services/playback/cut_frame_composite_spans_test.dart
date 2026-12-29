@@ -41,7 +41,7 @@ void main() {
   List<CutFrameCompositeSpan> spans({
     Cut? forCut,
     int frameCount = 14,
-    int Function(LayerId, FrameId)? revisionOf,
+    int Function(LayerId, PictureId)? revisionOf,
   }) {
     return computeCutFrameCompositeSpans(
       cut: forCut ?? cut(),
@@ -111,10 +111,10 @@ void main() {
 
   test('editing one cel changes exactly that span\'s identity — the '
       'boundaries and every other span survive', () {
-    int before(LayerId _, FrameId frameId) =>
-        frameId.value == 'frame-1' ? 3 : 7;
-    int after(LayerId _, FrameId frameId) =>
-        frameId.value == 'frame-1' ? 4 : 7;
+    int before(LayerId _, PictureId pictureId) =>
+        pictureId.value == 'frame-1' ? 3 : 7;
+    int after(LayerId _, PictureId pictureId) =>
+        pictureId.value == 'frame-1' ? 4 : 7;
 
     final beforeTable = spans(revisionOf: before);
     final afterTable = spans(revisionOf: after);

@@ -6,6 +6,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/services/brush_frame_store.dart' show CelRead;
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
@@ -63,7 +64,11 @@ void main() {
   /// The key of [cut]'s one drawing.
   BrushFrameKey celOf(EditorSessionManager s, Cut cut) {
     final row = cut.layers.firstWhere((layer) => layer.frames.isNotEmpty);
-    return s.brushFrameKeyForCut(cut, row.id, row.frames.first.id);
+    return s.brushFrameKeyForCut(
+      cut,
+      row.id,
+      PictureId.first(row.frames.first.id),
+    );
   }
 
   /// [key]'s picture as the store answers it, tile by tile — a look, which
@@ -327,7 +332,7 @@ void main() {
       s.cells.deleteCellAtCurrentFrame();
       expect(
         [for (final Frame(:id) in rowOf(s, cel)!.frames) id],
-        isNot(contains(cel.frameId)),
+        isNot(contains(cel.pictureId.cel)),
         reason: '⛔premise: the row lists it no more (F-136)',
       );
 
@@ -349,7 +354,7 @@ void main() {
       s.cells.deleteCellAtCurrentFrame();
       expect(
         [for (final Frame(:id) in rowOf(s, cel)!.frames) id],
-        isNot(contains(cel.frameId)),
+        isNot(contains(cel.pictureId.cel)),
         reason: '⛔premise: the row lists it no more (F-136)',
       );
 

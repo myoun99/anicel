@@ -84,7 +84,7 @@ void main() {
       trackId: const TrackId('t'),
       cutId: cutId,
       layerId: const LayerId('l'),
-      frameId: const FrameId('drawn'),
+      pictureId: const PictureId.first(FrameId('drawn')),
     );
     final cut = session.repository.requireProject().tracks
         .expand((track) => track.cuts)

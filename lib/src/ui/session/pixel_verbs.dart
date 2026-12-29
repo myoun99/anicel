@@ -11,6 +11,7 @@ import '../../models/brush_blend_mode.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/brush_stamp_image.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_piece.dart';
@@ -298,7 +299,7 @@ class PixelVerbs {
   /// stroke's from pen-down ([_liveStrokeDraws]) — what the list's head asks
   /// ([canOpenColourEdit]).
   bool _showsADrawing(BrushFrameKey key) =>
-      _liveStrokeDraws(key.cutId, key.layerId, key.frameId) ||
+      _liveStrokeDraws(key.cutId, key.layerId, key.pictureId.cel) ||
       _holdsADrawing(key);
 
   /// The cels the ladder names, before a verb asks what is in them.
@@ -465,7 +466,11 @@ class PixelVerbs {
     );
     return frame == null
         ? null
-        : _project.brushFrameKeyForCut(cut, row.id, frame.id);
+        : _project.brushFrameKeyForCut(
+            cut,
+            row.id,
+            pictureStoodOn(frame.id),
+          );
   }
 
   /// [layer], if a pixel verb may reach it in [cut], as [cut] shows it —

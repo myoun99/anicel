@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/core/on_a_worker.dart' show debugWorkersRunHere;
 import 'package:anicel/src/models/font_face_facts.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/media_asset.dart' show normalizedMediaPath;
 import 'package:anicel/src/models/project.dart';
@@ -364,7 +365,7 @@ void main() {
           session.brushFrameKeyForCut(
             session.requireActiveCut,
             row,
-            shownRow(session, row).frames.last.id,
+            PictureId.first(shownRow(session, row).frames.last.id),
           ),
         );
         paint(session, row, shownRow(session, row).frames.last.id, 77);
@@ -375,7 +376,11 @@ void main() {
       final cel = shownRow(reopened, row).frames.last.id;
       standUpTheCanvasOn(
         reopened,
-        reopened.brushFrameKeyForCut(reopened.requireActiveCut, row, cel),
+        reopened.brushFrameKeyForCut(
+          reopened.requireActiveCut,
+          row,
+          PictureId.first(cel),
+        ),
       );
       expect(redOfCel(reopened, row, cel), 77);
     });

@@ -50,7 +50,7 @@ void main() {
         trackId: const TrackId('t'),
         cutId: CutId('cut-${i ~/ 4}'),
         layerId: const LayerId('l'),
-        frameId: FrameId('f$i'),
+        pictureId: PictureId.first(FrameId('f$i')),
       );
 
       // One inked 256px square per cel at (512, 512) (sparse line art — the

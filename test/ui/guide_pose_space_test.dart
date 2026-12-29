@@ -201,7 +201,7 @@ void main() {
                 child: InteractiveBrushEditCanvasView(
                   celNow: () => cel,
                   layerId: const LayerId('l'),
-                  frameId: const FrameId('f'),
+                  pictureId: const PictureId.first(FrameId('f')),
                   inputSettings: () => BrushEditCanvasInputSettings(
                     color: 0xFFFF0000,
                   ),

@@ -81,7 +81,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: cut.id,
     layerId: const LayerId('l'),
-    frameId: FrameId('f$frame'),
+    pictureId: PictureId.first(FrameId('f$frame')),
   );
 
   /// Three frames, each a cel of its own colour.

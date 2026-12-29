@@ -729,7 +729,11 @@ void main() {
     final cut = session.cutById(const CutId('39'))!;
     inkCel(
       session,
-      session.brushFrameKeyForCut(cut, drawn, const FrameId('39-a-f')),
+      session.brushFrameKeyForCut(
+        cut,
+        drawn,
+        const PictureId.first(FrameId('39-a-f')),
+      ),
       canvasSize: cut.canvasSize,
       at: CanvasPoint(x: 32, y: 18),
       size: 12,

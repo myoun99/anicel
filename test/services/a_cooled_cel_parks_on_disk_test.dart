@@ -39,7 +39,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('l'),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   /// A picture of one tile of [side] — the engine's unless asked — inked
@@ -99,7 +99,7 @@ void main() {
       trackId: const TrackId('t'),
       cutId: const CutId('c'),
       layerId: LayerId('attach-mirror-default-layer-' * 10),
-      frameId: const FrameId('f1'),
+      pictureId: const PictureId.first(FrameId('f1')),
     );
     final drawn = inked(3);
     store.storeBakedSurface(long, drawn);

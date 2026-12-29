@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 import '../../models/brush_frame_key.dart';
 import '../../models/brush_history_policy.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/conte/conte_page_marks.dart'
     show conteCameraMarksOf, contePictureOf;
 import '../../models/conte/conte_sheet_layout.dart';
@@ -37,7 +38,8 @@ import '../storyboard_layer_policy.dart';
 /// project: the cut, the cel's key and the camera at a frame.
 typedef ContePictureProject = ({
   Cut? Function(CutId cutId) cutOf,
-  BrushFrameKey Function(Cut cut, LayerId layerId, FrameId frameId) celKeyOf,
+  BrushFrameKey Function(Cut cut, LayerId layerId, PictureId pictureId)
+  celKeyOf,
   CameraView Function(Cut cut, int frameIndex) cameraViewOf,
   // The cel a picture of a cell with no block draws into, the conte row it
   // is on and the cut the picture draws through — named before it exists
@@ -140,7 +142,7 @@ ContePicture? _pictureOf(
   return (
     window: SheetPictureWindow(
       id: id,
-      key: project.celKeyOf(cut, layer.id, frameId),
+      key: project.celKeyOf(cut, layer.id, pictureStoodOn(frameId)),
       plane: cut.canvasSize,
       picture: (
         picture: mark,
@@ -254,7 +256,7 @@ class ContePictureInkController extends SheetInkController<CanvasSize> {
     trackId: TrackId('conte-picture'),
     cutId: CutId('conte-picture'),
     layerId: LayerId('conte-picture'),
-    frameId: FrameId('conte-picture'),
+    pictureId: PictureId.first(FrameId('conte-picture')),
   );
 
   @override

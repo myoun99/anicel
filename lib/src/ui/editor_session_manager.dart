@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../models/cel_pictures.dart';
 import '../services/flutter_test_run.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/device_fx_binding.dart';
@@ -2092,11 +2093,14 @@ class EditorSessionManager extends ChangeNotifier
   Cut? cutById(CutId cutId) =>
       cutPositionOf(repository.requireProject(), cutId)?.cut;
 
-  /// The brush store key of a layer frame within [cut] — same derivation the
+  /// The brush store key of a row's picture within [cut] — same derivation the
   /// canvas selection uses ([brushFrameKeyIn]).
   @override
-  BrushFrameKey brushFrameKeyForCut(Cut cut, LayerId layerId, FrameId frameId) =>
-      brushFrameKeyIn(repository.requireProject(), cut, layerId, frameId);
+  BrushFrameKey brushFrameKeyForCut(
+    Cut cut,
+    LayerId layerId,
+    PictureId pictureId,
+  ) => brushFrameKeyIn(repository.requireProject(), cut, layerId, pictureId);
 
   /// Warms the active cut's composites around the playhead ("navigate away
   /// from a frame and it gets pre-rendered") — and the NEXT cut behind it
@@ -2179,7 +2183,7 @@ class EditorSessionManager extends ChangeNotifier
       }
       unawaited(
         renderCaches.brushFrameStore.thawAhead(
-          brushFrameKeyForCut(into, row.id, frameId),
+          brushFrameKeyForCut(into, row.id, pictureShownBy(frameId)),
           canvasSize: into.canvasSize,
         ),
       );

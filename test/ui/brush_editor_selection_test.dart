@@ -13,7 +13,7 @@ void main() {
       trackId: TrackId('track-active'),
       cutId: CutId('cut-active'),
       layerId: LayerId('layer-active'),
-      frameId: FrameId('frame-active'),
+      pictureId: PictureId.first(FrameId('frame-active')),
     );
 
     final key = selection.toBrushFrameKey();
@@ -22,6 +22,6 @@ void main() {
     expect(key.trackId, selection.trackId);
     expect(key.cutId, selection.cutId);
     expect(key.layerId, selection.layerId);
-    expect(key.frameId, selection.frameId);
+    expect(key.pictureId.cel, selection.pictureId.cel);
   });
 }

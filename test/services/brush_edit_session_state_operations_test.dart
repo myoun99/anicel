@@ -53,13 +53,13 @@ void main() {
         materializationHistoryState: sessionState.materializationHistoryState,
         sequence: sequence,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final facade = commitBrushDabSequenceToBrushEditSessionState(
         sessionState: sessionState,
         sequence: sequence,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(facade, direct);
@@ -72,13 +72,13 @@ void main() {
         materializationHistoryState: sessionState.materializationHistoryState,
         sequence: BrushDabSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final facade = commitBrushDabSequenceToBrushEditSessionState(
         sessionState: sessionState,
         sequence: BrushDabSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(facade, direct);
@@ -92,7 +92,7 @@ void main() {
         sessionState: sessionState,
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(facade.didCommit, isTrue);
@@ -106,7 +106,7 @@ void main() {
         sessionState: emptySession(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final state = sessionStateFromCommitResult(committed);
 

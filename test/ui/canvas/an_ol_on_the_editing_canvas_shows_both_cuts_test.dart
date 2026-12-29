@@ -224,7 +224,11 @@ void main() {
         final cut = s.requireActiveCut;
         final row = cut.layers.firstWhere((layer) => layer.frames.isNotEmpty);
         s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
-          s.brushFrameKeyForCut(cut, row.id, row.frames.single.id),
+          s.brushFrameKeyForCut(
+            cut,
+            row.id,
+            PictureId.first(row.frames.single.id),
+          ),
           aCelFilled(cut.canvasSize, const [255, 0, 0, 255]),
         );
         if (!eyeOpen) {

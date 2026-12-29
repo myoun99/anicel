@@ -47,7 +47,7 @@ void main() {
       trackId: const TrackId('t'),
       cutId: const CutId('c'),
       layerId: const LayerId('l'),
-      frameId: FrameId(frame),
+      pictureId: PictureId.first(FrameId(frame)),
     );
     final (reads, gone, goneToo) = (cel('1'), cel('2'), cel('3'));
     final store = BrushFrameStore();
@@ -79,7 +79,7 @@ void main() {
             trackId: const TrackId('t'),
             cutId: const CutId('c'),
             layerId: const LayerId('l'),
-            frameId: FrameId(frame),
+            pictureId: PictureId.first(FrameId(frame)),
           ),
           why: why,
           keptIn: keptIn,

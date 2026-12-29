@@ -1,6 +1,7 @@
 import '../../core/progress_share.dart';
 import '../../models/audio_clip.dart';
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/conte/conte_ink_keys.dart'
     show conteHandwritingOfACopy, conteInkRowKey;
 import '../../models/cut.dart';
@@ -402,22 +403,25 @@ void carryBakedPictures({
   required Cut cut,
   required LayerId to,
   required Map<FrameId, FrameId> minted,
-  required CopiedPicture? Function(FrameId source) pictureOf,
+  required CopiedPicture? Function(PictureId source) pictureOf,
 }) => carryPictures(
   store: store,
-  sources: minted.entries,
+  sources: [
+    for (final MapEntry(key: source, value: copy) in minted.entries)
+      for (final picture in picturesOf(source)) (picture, picture.of(copy)),
+  ],
   // 🚨A picture is kept at ITS CUT's canvas size, or its cel opens BLANK
   // and the first stroke saves the blank over it — the D5 loss the load
   // heal exists for (`_healStaleCelSizes`). A copy can come from a cut,
   // or a project (I-7), of another size. It keeps its canvas numbers,
   // as a pasted layer's transform does (`LayerCopyPayload.transformTrack`
   // — 「the numbers travel」).
-  pictureOf: (minted) => pictureOf(minted.key)?.laidOn(cut.canvasSize),
-  keyOfCopy: (minted) => project.brushFrameKeyForCut(cut, to, minted.value),
+  pictureOf: (minted) => pictureOf(minted.$1)?.laidOn(cut.canvasSize),
+  keyOfCopy: (minted) => project.brushFrameKeyForCut(cut, to, minted.$2),
   // A cel pasted on its own row, its source not drawn over since, is its
   // source's picture as it stands; one pasted from anywhere else is only
   // stored.
-  sourceKey: (minted) => project.brushFrameKeyForCut(cut, to, minted.key),
+  sourceKey: (minted) => project.brushFrameKeyForCut(cut, to, minted.$1),
 );
 
 /// 🚨★★★A COPY MADE BESIDE ITS SOURCE TAKES THE PICTURE THROUGH THE STORE
@@ -441,11 +445,13 @@ void copyBakedPictures({
   required ({Cut cut, LayerId row}) to,
 }) {
   for (final MapEntry(key: source, value: copy) in minted.entries) {
-    store.copyCel(
-      project.brushFrameKeyForCut(from.cut, from.row, source),
-      project.brushFrameKeyForCut(to.cut, to.row, copy),
-      canvasSize: to.cut.canvasSize,
-    );
+    for (final picture in picturesOf(source)) {
+      store.copyCel(
+        project.brushFrameKeyForCut(from.cut, from.row, picture),
+        project.brushFrameKeyForCut(to.cut, to.row, picture.of(copy)),
+        canvasSize: to.cut.canvasSize,
+      );
+    }
   }
 }
 
@@ -490,12 +496,14 @@ void givePanelsTheirPictures({
 /// lifted the original — the picture nowhere but in the undo (card
 /// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read,
 /// 검증/메인PC's reading, 관제: 「③에서 잘라내기를 맨 앞에」).
-Map<FrameId, CopiedPicture> picturesShownBy({
+Map<PictureId, CopiedPicture> picturesShownBy({
   required BrushFrameStore store,
   required Iterable<Frame> cels,
-  required BrushFrameKey Function(FrameId cel) keyOf,
+  required BrushFrameKey Function(PictureId picture) keyOf,
 }) => {
-  for (final cel in cels) cel.id: ?store.pictureForACopy(keyOf(cel.id)),
+  for (final cel in cels)
+    for (final picture in picturesOf(cel.id))
+      picture: ?store.pictureForACopy(keyOf(picture)),
 };
 
 /// A drawing a copy reads the picture of ([picturesShownBy]): the cut it is
@@ -514,13 +522,18 @@ typedef DrawingShown = ({Cut cut, LayerId row, FrameId cel});
 WorkAhead picturesShownAhead({
   required BrushFrameStore store,
   required Iterable<DrawingShown> drawings,
-  required BrushFrameKey Function(Cut cut, LayerId row, FrameId cel) keyOf,
+  required BrushFrameKey Function(Cut cut, LayerId row, PictureId picture)
+  keyOf,
 }) {
   final shown = drawings.toList();
   return (report) async {
     final thawed = [
       for (final (:cut, :row, :cel) in shown)
-        store.thawAhead(keyOf(cut, row, cel), canvasSize: cut.canvasSize),
+        for (final picture in picturesOf(cel))
+          store.thawAhead(
+            keyOf(cut, row, picture),
+            canvasSize: cut.canvasSize,
+          ),
     ];
     for (final (index, thaw) in thawed.indexed) {
       await thaw;

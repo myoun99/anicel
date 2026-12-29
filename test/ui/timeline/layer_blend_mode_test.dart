@@ -60,13 +60,13 @@ void main() {
   test('a blend change changes the composite cache identity', () {
     const base = CompositeLayerSignature(
       layerId: LayerId('a'),
-      frameId: FrameId('f1'),
+      pictureId: PictureId.first(FrameId('f1')),
       opacity: 1,
       sourceRevision: 3,
     );
     const blended = CompositeLayerSignature(
       layerId: LayerId('a'),
-      frameId: FrameId('f1'),
+      pictureId: PictureId.first(FrameId('f1')),
       opacity: 1,
       sourceRevision: 3,
       blendMode: LayerBlendMode.multiply,
@@ -76,7 +76,7 @@ void main() {
       base ==
           const CompositeLayerSignature(
             layerId: LayerId('a'),
-            frameId: FrameId('f1'),
+            pictureId: PictureId.first(FrameId('f1')),
             opacity: 1,
             sourceRevision: 3,
           ),

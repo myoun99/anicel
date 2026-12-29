@@ -54,7 +54,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('l'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
 
     PlacedTile tileOf(int x, int fill) => (
@@ -546,7 +546,7 @@ void main() {
         trackId: track.id,
         cutId: cut.id,
         layerId: const LayerId('l'),
-        frameId: const FrameId('f'),
+        pictureId: const PictureId.first(FrameId('f')),
       );
       final store = BrushFrameStore()
         ..storeBakedSurface(

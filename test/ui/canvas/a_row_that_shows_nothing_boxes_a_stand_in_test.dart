@@ -110,7 +110,7 @@ void main() {
         trackId: TrackId('nb-track'),
         cutId: CutId('nb-cut'),
         layerId: row,
-        frameId: cel,
+        pictureId: PictureId.first(cel),
       ),
       BitmapSurface(
         canvasSize: canvas,

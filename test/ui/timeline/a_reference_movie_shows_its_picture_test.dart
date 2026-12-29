@@ -381,7 +381,7 @@ void main() {
         s.brushFrameKeyForCut(
           s.requireActiveCut,
           layer.id,
-          resolveExposedFrameAt(layer, frame)!.id,
+          PictureId.first(resolveExposedFrameAt(layer, frame)!.id),
         );
 
     /// The frames of the row's first six whose block is red.

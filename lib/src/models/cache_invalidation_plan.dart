@@ -22,14 +22,14 @@ class CacheInvalidationPlan {
 
   factory CacheInvalidationPlan.fromDirtyTiles({
     required LayerId layerId,
-    required FrameId frameId,
+    required PictureId pictureId,
     required DirtyTileSet dirtyTiles,
   }) {
     return CacheInvalidationPlan(
       layerTiles: dirtyTiles.coords.map(
         (tileCoord) => LayerTileCacheKey(
           layerId: layerId,
-          frameId: frameId,
+          pictureId: pictureId,
           tileCoord: tileCoord,
         ),
       ),
@@ -83,7 +83,7 @@ class CacheInvalidationPlan {
       comparingByKeys(
         (key) => [
           key.layerId.value,
-          key.frameId.spelling,
+          key.pictureId.spelling,
           key.tileCoord.y,
           key.tileCoord.x,
         ],

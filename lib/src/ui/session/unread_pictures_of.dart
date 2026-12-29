@@ -63,7 +63,7 @@ final class UnreadPicturesOf implements UnreadPictures {
   /// keeps bytes of it.
   @override
   Future<bool> readAgain(BrushFrameKey cel) {
-    if (movieCelOf(cel.frameId) != null) {
+    if (movieCelOf(cel.pictureId.cel) != null) {
       final row = _cutById(cel.cutId)?.layers.byId(cel.layerId);
       return switch (row?.mediaReference?.assetPath) {
         final path? => _movieOpensReadAgain(path),

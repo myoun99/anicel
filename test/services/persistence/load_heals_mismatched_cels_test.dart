@@ -47,7 +47,7 @@ void main() {
     final key = s.brushFrameKeyForCut(
       cut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     const tileSide = defaultCelTileSize;
     final pixels = Uint8List(BitmapTile.bytesFor(tileSide));
@@ -107,7 +107,7 @@ void main() {
     final cel = s.brushFrameKeyForCut(
       cut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     s.renderCaches.brushFrameStore.storeBakedSurface(
       cel,

@@ -78,7 +78,7 @@ void main() {
       initialFrameKey: s.brushFrameKeyForCut(
         cut,
         LayerId(layer),
-        FrameId(frame),
+        PictureId.first(FrameId(frame)),
       ),
       frameStore: s.renderCaches.brushFrameStore,
       sessionStore: BrushFrameEditSessionStore(

@@ -51,13 +51,13 @@ void main() {
                 trackId: const TrackId('t'),
                 cutId: const CutId('c'),
                 layerId: LayerId('layer-$id'),
-                frameId: FrameId('frame-$id'),
+                pictureId: PictureId.first(FrameId('frame-$id')),
               ),
             )
             .canvasState
             .currentSurface,
         layerId: LayerId('layer-$id'),
-        frameId: FrameId('frame-$id'),
+        pictureId: PictureId.first(FrameId('frame-$id')),
         inputSettings: BrushEditCanvasInputSettings.new,
         onSourceStrokeCommitted: commits.add,
       ),

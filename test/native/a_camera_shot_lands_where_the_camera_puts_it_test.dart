@@ -41,7 +41,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   final engine = EngineScreenPins(
     'a camera shot lands where the camera puts it',

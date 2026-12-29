@@ -43,7 +43,7 @@ class PsdExpandedCel {
   final BitmapSurface surface;
 
   /// Its name in the drawings' store, as `BrushFrameKey.cel` says a key's.
-  (LayerId, FrameId) get cel => (layerId, frameId);
+  (LayerId, PictureId) get cel => (layerId, PictureId.first(frameId));
 }
 
 class PsdExpansion {

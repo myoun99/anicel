@@ -212,7 +212,7 @@ void main() {
       for (final cel in layer.frames) {
         bakeCelSurface(
           s.renderCaches.brushFrameStore,
-          s.brushFrameKeyForCut(cut, layer.id, cel.id),
+          s.brushFrameKeyForCut(cut, layer.id, PictureId.first(cel.id)),
           inkAt([TileCoord(x: 2, y: 0)], green),
         );
       }
@@ -287,7 +287,7 @@ void main() {
   }) {
     final cut = s.requireActiveCut;
     final surface = s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      s.brushFrameKeyForCut(cut, of, cel),
+      s.brushFrameKeyForCut(cut, of, PictureId.first(cel)),
       read: CelRead.look,
     )!;
     final size = surface.tileSize;
@@ -667,7 +667,7 @@ void main() {
       s.brushFrameKeyForCut(
         s.requireActiveCut,
         const LayerId('a'),
-        const FrameId('a-1'),
+        const PictureId.first(FrameId('a-1')),
       ),
       inkAt([TileCoord(x: 2, y: 0), TileCoord(x: 3, y: 0)], green),
     );
@@ -714,7 +714,7 @@ void main() {
       s.brushFrameKeyForCut(
         s.requireActiveCut,
         const LayerId('a'),
-        const FrameId('a-1'),
+        const PictureId.first(FrameId('a-1')),
       ),
       inkAt([TileCoord(x: 2, y: 0), TileCoord(x: 3, y: 0)], green),
     );
@@ -1071,7 +1071,11 @@ void main() {
       addTearDown(s.dispose);
       bakeCelSurface(
         s.renderCaches.brushFrameStore,
-        s.brushFrameKeyForCut(s.requireActiveCut, r, const FrameId('r-1')),
+        s.brushFrameKeyForCut(
+          s.requireActiveCut,
+          r,
+          const PictureId.first(FrameId('r-1')),
+        ),
         inkAt([TileCoord(x: 0, y: 1)], blue),
       );
       return s;
@@ -1142,7 +1146,7 @@ void main() {
       );
       bakeCelSurface(
         s.renderCaches.brushFrameStore,
-        s.brushFrameKeyForCut(s.requireActiveCut, r, mirror),
+        s.brushFrameKeyForCut(s.requireActiveCut, r, PictureId.first(mirror)),
         inkAt([TileCoord(x: 0, y: 1)], blue),
       );
       expect(celAt(s, mirror, 5, 20, of: r), blue, reason: '⛔전제: its ink');
@@ -1329,7 +1333,11 @@ void main() {
       );
       bakeCelSurface(
         s.renderCaches.brushFrameStore,
-        s.brushFrameKeyForCut(s.requireActiveCut, r, const FrameId('r-2')),
+        s.brushFrameKeyForCut(
+          s.requireActiveCut,
+          r,
+          const PictureId.first(FrameId('r-2')),
+        ),
         inkAt([TileCoord(x: 1, y: 1)], blue),
       );
       Future<List<List<int>>> seenNow() async => [
@@ -1911,7 +1919,7 @@ void main() {
         for (final cel in layer.frames) {
           bakeCelSurface(
             s.renderCaches.brushFrameStore,
-            s.brushFrameKeyForCut(at, layer.id, cel.id),
+            s.brushFrameKeyForCut(at, layer.id, PictureId.first(cel.id)),
             inkAt([TileCoord(x: rides ? 1 : 2, y: 0)], rides ? red : green),
           );
         }

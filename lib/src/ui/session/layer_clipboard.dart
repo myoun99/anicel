@@ -271,7 +271,8 @@ class LayerClipboard implements BringsMedia {
       pictures: picturesShownBy(
         store: _renderCaches.brushFrameStore,
         cels: row.frames,
-        keyOf: (cel) => _project.brushFrameKeyForCut(cut, layer.id, cel),
+        keyOf: (picture) =>
+            _project.brushFrameKeyForCut(cut, layer.id, picture),
       ),
       handwriting: conteHandwritingShownBy(
         store: _renderCaches.conteInkRowStore,
@@ -681,7 +682,7 @@ class _CopiedLayer {
   /// land in another cut or another project, whose store has nothing under
   /// the source's keys, and a source drawn over after the copy is not what
   /// was copied.
-  final Map<FrameId, CopiedPicture> pictures;
+  final Map<PictureId, CopiedPicture> pictures;
 
   /// The handwriting its blocks showed on the conte when it was copied, by
   /// each block's id — BY VALUE for [pictures]' reason.

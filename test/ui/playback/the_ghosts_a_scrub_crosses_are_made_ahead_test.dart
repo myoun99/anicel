@@ -89,7 +89,7 @@ void main() {
         session.brushFrameKeyForCut(
           session.requireActiveCut,
           row,
-          FrameId('f$cel'),
+          PictureId.first(FrameId('f$cel')),
         ),
         canvasSize: canvasSize,
         at: CanvasPoint(x: 2.0 + cel, y: 4),
@@ -117,7 +117,7 @@ void main() {
     for (final node in nodes)
       switch (node) {
         CompositeLeaf(payload: final CanvasLayerImageRequest ghost) => (
-          ghost.frameKey.frameId.spelling,
+          ghost.frameKey.pictureId.cel.spelling,
           ghost.tint,
           ghost.opacity,
         ),

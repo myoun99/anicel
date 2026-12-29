@@ -57,7 +57,7 @@ void main() {
       trackId: key.trackId,
       cutId: const CutId('other'),
       layerId: key.layerId,
-      frameId: key.frameId,
+      pictureId: key.pictureId,
     );
     store.storeBakedSurface(key, picture);
     store.storeBakedSurface(other, drawingOf({a: ink}));

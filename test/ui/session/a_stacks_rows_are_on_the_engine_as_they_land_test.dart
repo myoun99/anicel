@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/import/media_import_planner.dart';
@@ -69,7 +70,7 @@ void main() {
                 session.brushFrameKeyForCut(
                   cut,
                   layer.id,
-                  layer.frames.single.id,
+                  PictureId.first(layer.frames.single.id),
                 ),
               )!
               .tiles

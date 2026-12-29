@@ -76,7 +76,7 @@ void main() {
         trackId: trackId,
         cutId: cut.id,
         layerId: layer,
-        frameId: frame,
+        pictureId: PictureId.first(frame),
       );
 
   Cut cut() => Cut(

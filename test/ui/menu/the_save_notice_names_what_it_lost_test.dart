@@ -124,14 +124,14 @@ void main() {
     final setAside = session.brushFrameKeyForCut(
       cut,
       row.id,
-      const FrameId('lost'),
+      const PictureId.first(FrameId('lost')),
     );
     const inTheFile = BrushFrameKey(
       projectId: ProjectId('p'),
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('l'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
 
     await saveLosing(tester, {
@@ -172,14 +172,14 @@ void main() {
     final lostDrawing = session.brushFrameKeyForCut(
       cut,
       row.id,
-      const FrameId('lost'),
+      const PictureId.first(FrameId('lost')),
     );
     const gone = BrushFrameKey(
       projectId: ProjectId('p'),
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('l'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     await saveLosing(tester, {
       gone: CelKeptIn.projectFile,

@@ -73,7 +73,7 @@ void main() {
       surface: before,
       sequence: BrushDabSequence([dabAt(0, 0, erase: true)], 0.5),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
     );
 
     expect(
@@ -101,7 +101,7 @@ void main() {
       surface: before,
       sequence: BrushDabSequence([dabAt(0, 0, erase: true)]),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
     );
 
     expect(alphaAt(result.afterSurface, 0, 0), 0);
@@ -116,7 +116,7 @@ void main() {
       surface: before,
       sequence: BrushDabSequence([dabAt(2, 2)]),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
       blendMode: BrushBlendMode.multiply,
     );
 

@@ -133,7 +133,7 @@ void main() {
           '${place.celName} @${place.blockStarts}',
     SheetPhotoMediaUse(:final key, :final place) =>
       'sheet ${key.cutId.value}/'
-          '${key.frameId.envelopeBox ?? 'p${key.frameId.sheetPage}'} = '
+          '${key.pictureId.cel.envelopeBox ?? 'p${key.pictureId.cel.sheetPage}'} = '
           '${sheetSaid(place)}',
   };
 

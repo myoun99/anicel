@@ -49,13 +49,13 @@ List<PromotedStrokeTile> promoteFillDabs({
   required BrushBlendMode blendMode,
   required SelectionClip? selection,
   required LayerId layerId,
-  required FrameId frameId,
+  required PictureId pictureId,
 }) {
   final result = brushCommitResultForBrushDabSequenceOnBitmapSurface(
     surface: surface,
     sequence: BrushDabSequence(dabs),
     layerId: layerId,
-    frameId: frameId,
+    pictureId: pictureId,
     blendMode: blendMode,
     selection: selection,
   );

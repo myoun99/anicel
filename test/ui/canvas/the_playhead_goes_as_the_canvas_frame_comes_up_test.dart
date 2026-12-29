@@ -12,6 +12,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -250,7 +251,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         session.activeLayerId!,
-        session.editingCanvas.activeBrushEditorSelection!.frameId,
+        session.editingCanvas.activeBrushEditorSelection!.pictureId,
       ),
       canvasSize: session.requireActiveCut.canvasSize,
       at: CanvasPoint(x: 900, y: 500),
@@ -744,7 +745,9 @@ void main() {
         session.brushFrameKeyForCut(
           session.requireActiveCut,
           row,
-          session.editingCanvas.activeBrushEditorSelection!.frameId,
+          PictureId.first(
+            session.editingCanvas.activeBrushEditorSelection!.pictureId.cel,
+          ),
         ),
         canvasSize: session.requireActiveCut.canvasSize,
         at: CanvasPoint(x: 400, y: 400),
@@ -769,7 +772,9 @@ void main() {
           final key = session.brushFrameKeyForCut(
             session.requireActiveCut,
             row,
-            session.editingCanvas.activeBrushEditorSelection!.frameId,
+            PictureId.first(
+              session.editingCanvas.activeBrushEditorSelection!.pictureId.cel,
+            ),
           );
           final cels = BrushFrameEditingCoordinator(
             initialFrameKey: key,

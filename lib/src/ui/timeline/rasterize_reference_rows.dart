@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/progress_share.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
@@ -221,9 +222,9 @@ void _readFirst(
 ) {
   final store = session.renderCaches.brushFrameStore;
   void readEach(Cut cut, Layer row) {
-    for (final frame in row.frames) {
+    for (final picture in row.frames.expand((cel) => picturesOf(cel.id))) {
       store.bakedSurfaceOrNone(
-        session.brushFrameKeyForCut(cut, row.id, frame.id),
+        session.brushFrameKeyForCut(cut, row.id, picture),
       );
     }
   }

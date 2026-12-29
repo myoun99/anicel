@@ -47,7 +47,7 @@ class ConteInkController extends SheetInkController<Null> {
             trackId: conteInkTrackId,
             cutId: CutId('conte-ink-init'),
             layerId: conteInkRowLayerId,
-            frameId: FrameId('conte-ink-init'),
+            pictureId: PictureId.first(FrameId('conte-ink-init')),
           ),
         ),
       );
@@ -114,7 +114,7 @@ List<SheetInkWindow> conteInkWindows(
     ))
       SheetInkWindow.of(
         ink,
-        id: 'row-${ink.key.cutId.value}-${ink.key.frameId.value}',
+        id: 'row-${ink.key.cutId.value}-${ink.key.pictureId.value}',
         refusal: switch (blockless[ink.key]) {
           final cell? => refusalOf?.call(cell),
           null => null,

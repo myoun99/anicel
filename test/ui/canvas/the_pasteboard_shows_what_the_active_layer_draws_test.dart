@@ -319,7 +319,7 @@ void main() {
         blendMode: BrushBlendMode.color,
         selection: null,
         layerId: const LayerId('row'),
-        frameId: const FrameId('cel'),
+        pictureId: const PictureId.first(FrameId('cel')),
       ),
     );
 

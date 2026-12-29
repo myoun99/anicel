@@ -209,7 +209,7 @@ void main() {
     expect(drawnAtTheStart(), isFalse);
     final before = painter.celContentRevision;
     session.renderCaches.brushFrameStore.storeBakedSurface(
-      session.brushFrameKeyForCut(cut, conte.id, cel),
+      session.brushFrameKeyForCut(cut, conte.id, PictureId.first(cel)),
       drawingOf({TileCoord(x: 0, y: 0): tileFilledWith([0, 0, 0, 255])}),
     );
     expect(drawnAtTheStart(), isTrue);
@@ -220,7 +220,7 @@ void main() {
         painter.celCannotBeReadForLayer!(painter.layer, 0);
     expect(redAtTheStart(), isFalse);
     session.renderCaches.layerFrameImageCache.unreadable.note(
-      session.brushFrameKeyForCut(cut, conte.id, cel),
+      session.brushFrameKeyForCut(cut, conte.id, PictureId.first(cel)),
     );
     expect(redAtTheStart(), isTrue);
   });

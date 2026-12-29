@@ -178,7 +178,7 @@ void main() {
         home: InteractiveBrushEditCanvasView(
           celNow: () => store.getOrCreate(_key).canvasState.currentSurface,
           layerId: _key.layerId,
-          frameId: _key.frameId,
+          pictureId: _key.pictureId,
           inputSettings: () => BrushToolState.defaults.toInputSettings(),
           onSourceStrokeCommitted: (_) {},
         ),
@@ -302,7 +302,7 @@ const _key = BrushFrameKey(
   trackId: TrackId('t'),
   cutId: CutId('c'),
   layerId: LayerId('l'),
-  frameId: FrameId('f'),
+  pictureId: PictureId.first(FrameId('f')),
 );
 
 const _tile = 8;

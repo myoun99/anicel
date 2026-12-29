@@ -51,7 +51,7 @@ void main() {
     final baseKey = s.brushFrameKeyForCut(
       cut,
       base,
-      s.layerById(base)!.frames.first.id,
+      PictureId.first(s.layerById(base)!.frames.first.id),
     );
     s.pixelEditing.coordinator =
         BrushFrameEditingCoordinator(
@@ -241,7 +241,11 @@ void main() {
     );
     addTearDown(s.dispose);
     s.renderCaches.brushFrameStore.storeBakedSurface(
-      s.brushFrameKeyForCut(s.requireActiveCut, out, const FrameId('out0')),
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        out,
+        const PictureId.first(FrameId('out0')),
+      ),
       BitmapSurface(
         canvasSize: canvas,
         tileSize: 4,

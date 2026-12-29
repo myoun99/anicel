@@ -60,7 +60,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('a'),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   testWidgets('a cel\'s picture is timed from its ask to its landing, each '
@@ -129,7 +129,11 @@ void main() {
       final askedAt = RowPictureSteps.nowMicros;
       // A cel nothing was drawn on: nothing of the decode or the engine is
       // what is pinned here.
-      final cel = s.brushFrameKeyForCut(cut, row.id, const FrameId('empty'));
+      final cel = s.brushFrameKeyForCut(
+        cut,
+        row.id,
+        const PictureId.first(FrameId('empty')),
+      );
       final image = await PanelPictures(
         session: s,
         giveWay: () async => now += 7000,

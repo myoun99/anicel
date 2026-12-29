@@ -25,7 +25,7 @@ void main() {
   group('executeCacheInvalidationPlan', () {
     LayerTileCacheKey layerKey(int x, int y) => LayerTileCacheKey(
       layerId: const LayerId('layer-a'),
-      frameId: const FrameId('frame-a'),
+      pictureId: const PictureId.first(FrameId('frame-a')),
       tileCoord: TileCoord(x: x, y: y),
     );
 

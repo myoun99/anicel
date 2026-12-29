@@ -77,7 +77,7 @@ void main() {
     BrushFrameKey key(String frame) => session.brushFrameKeyForCut(
       session.requireActiveCut,
       row.id,
-      FrameId(frame),
+      PictureId.first(FrameId(frame)),
     );
     one = key('one');
     other = key('other');

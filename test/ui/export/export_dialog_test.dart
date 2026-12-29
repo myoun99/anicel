@@ -876,7 +876,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.cutById(const CutId('cut'))!,
         const LayerId('layer'),
-        FrameId(cel),
+        PictureId.first(FrameId(cel)),
       ),
       canvasSize: const CanvasSize(width: 8, height: 8),
       at: CanvasPoint(x: 4, y: 4),

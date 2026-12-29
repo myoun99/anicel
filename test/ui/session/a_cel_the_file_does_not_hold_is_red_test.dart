@@ -86,7 +86,11 @@ void main() {
   }
 
   BrushFrameKey celOf(EditorSessionManager s, [FrameId frame = frameId]) =>
-      s.brushFrameKeyForCut(s.activeCutOrNull!, layerId, frame);
+      s.brushFrameKeyForCut(
+        s.activeCutOrNull!,
+        layerId,
+        PictureId.first(frame),
+      );
 
   /// White over the whole canvas, one tile.
   BitmapSurface drawn() => BitmapSurface(

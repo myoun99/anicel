@@ -18,7 +18,7 @@ import 'package:anicel/src/services/playback/cut_frame_composite_signature.dart'
 void main() {
   CompositeLayerSignature leaf(String id) => CompositeLayerSignature(
     layerId: LayerId(id),
-    frameId: FrameId('$id-cel'),
+    pictureId: PictureId.first(FrameId('$id-cel')),
     opacity: 1,
     sourceRevision: 0,
   );

@@ -140,7 +140,7 @@ void main() {
       blendMode: blend,
       selection: selection,
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
     );
     final told = await patiently(
       promoteFillDabOnceTold(
@@ -209,7 +209,7 @@ void main() {
           blendMode: blend,
           selection: within,
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
         ),
         isEmpty,
         reason: '⛔premise',

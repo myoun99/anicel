@@ -41,7 +41,11 @@ void main() {
     final cut = session.requireActiveCut;
     final tile = aTileOfTheAppsSide((bytes) => bytes[3] = 255);
     session.renderCaches.brushFrameStore.storeBakedSurface(
-      session.brushFrameKeyForCut(cut, layerId, celAt(session, layerId, frame)),
+      session.brushFrameKeyForCut(
+        cut,
+        layerId,
+        PictureId.first(celAt(session, layerId, frame)),
+      ),
       BitmapSurface(
         canvasSize: cut.canvasSize,
         tiles: {TileCoord(x: 0, y: 0): tile},

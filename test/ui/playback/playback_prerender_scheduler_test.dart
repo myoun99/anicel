@@ -62,7 +62,7 @@ void main() {
         trackId: const TrackId('track'),
         cutId: cut.id,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: PictureId.first(frameId),
       );
 
   Cut cut({int duration = 4}) => Cut(
@@ -2053,7 +2053,7 @@ class _CountsReads extends BrushFrameStore {
     required CanvasSize canvasSize,
     CelRead read = CelRead.use,
   }) {
-    if (key.frameId == frameId) {
+    if (key.pictureId.cel == frameId) {
       asked += 1;
     }
     return super.currentSurfaceWithoutReplay(

@@ -44,7 +44,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('l'),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   BitmapSurface inked(int seed) {
@@ -345,7 +345,7 @@ void main() {
             trackId: TrackId('t'),
             cutId: CutId('d'),
             layerId: LayerId('l'),
-            frameId: FrameId('b'),
+            pictureId: PictureId.first(FrameId('b')),
           ),
         ]),
         brushFrameStore: store,
@@ -445,7 +445,7 @@ void main() {
         trackId: TrackId('t'),
         cutId: CutId('d'),
         layerId: LayerId('l'),
-        frameId: FrameId('b'),
+        pictureId: PictureId.first(FrameId('b')),
       );
       parkCold(store, {key('a'): inked(2)});
       store.copyCel(key('a'), elsewhere, canvasSize: size);

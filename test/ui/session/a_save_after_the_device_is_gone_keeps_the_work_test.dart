@@ -44,7 +44,7 @@ void main() {
     final cel = s.brushFrameKeyForCut(
       cut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     final first = TileCoord(x: 0, y: 0);
     final second = TileCoord(x: 1, y: 0);

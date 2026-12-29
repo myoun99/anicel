@@ -182,7 +182,7 @@ final class CelUnreadableNow implements Exception {
   @override
   String toString() =>
       'CelUnreadableNow: the picture of ${cel.layerId.value}/'
-      '${cel.frameId.value} would not read this moment from the '
+      '${cel.pictureId.value} would not read this moment from the '
       '${keptIn.name} (${why.name})';
 }
 
@@ -232,7 +232,7 @@ class BrushFrameStore {
   /// of the frame that shows it ([CelShells.layAhead]) — a cel an import
   /// has made and not landed yet, one of many that come up in one frame:
   /// what that frame finds there it does not put there.
-  void layAhead(BitmapSurface surface, {required (LayerId, FrameId) cel}) =>
+  void layAhead(BitmapSurface surface, {required (LayerId, PictureId) cel}) =>
       _celShells.layAhead(surface, cel: cel);
 
   /// What a look was handed of a cel's kept bytes, thawed for it
@@ -925,7 +925,7 @@ class BrushFrameStore {
   BrushFrameDrawingState? frameOrNull(BrushFrameKey key) {
     final canonical = _canonicalize(key);
     return _frames[canonical] ??
-        (movieCelOf(canonical.frameId) == null
+        (movieCelOf(canonical.pictureId.cel) == null
             ? null
             : getOrCreateFrame(canonical));
   }
@@ -4019,7 +4019,7 @@ class BrushFrameStore {
     // A MOVIE cel has a picture before it is decoded. Answering "empty"
     // would let the display cache bank a blank stand-in as VALID — and a
     // valid cache is exactly what stops anyone looking again.
-    if (movieCelOf(key.frameId) != null) {
+    if (movieCelOf(key.pictureId.cel) != null) {
       return true;
     }
     final baked = _bakedSurfaces[key];
@@ -5430,7 +5430,7 @@ class BrushFrameStore {
     );
     // A movie cel's picture already lives in the movie tier; banking a copy
     // per position would hold a whole take here with nothing to let it go.
-    if (movieCelOf(key.frameId) != null) {
+    if (movieCelOf(key.pictureId.cel) != null) {
       return cache;
     }
     _putDisplayCache(key, cache);

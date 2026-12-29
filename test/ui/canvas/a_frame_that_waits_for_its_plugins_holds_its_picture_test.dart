@@ -91,14 +91,14 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('inked'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   const over = BrushFrameKey(
     projectId: ProjectId('p'),
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('over'),
-    frameId: FrameId('o'),
+    pictureId: PictureId.first(FrameId('o')),
   );
   final cut = Cut(
     id: key.cutId,
@@ -109,14 +109,14 @@ void main() {
       Layer(
         id: key.layerId,
         name: 'Inked',
-        frames: [Frame(id: key.frameId, duration: 1)],
-        timeline: {0: TimelineExposure.drawing(key.frameId, length: 1)},
+        frames: [Frame(id: key.pictureId.cel, duration: 1)],
+        timeline: {0: TimelineExposure.drawing(key.pictureId.cel, length: 1)},
       ),
       Layer(
         id: over.layerId,
         name: 'Over',
-        frames: [Frame(id: over.frameId, duration: 1)],
-        timeline: {0: TimelineExposure.drawing(over.frameId, length: 1)},
+        frames: [Frame(id: over.pictureId.cel, duration: 1)],
+        timeline: {0: TimelineExposure.drawing(over.pictureId.cel, length: 1)},
       ),
     ],
   );

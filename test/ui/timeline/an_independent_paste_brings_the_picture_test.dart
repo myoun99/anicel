@@ -3,6 +3,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -48,7 +49,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.activeCutOrNull!,
         from,
-        layer.frames.single.id,
+        PictureId.first(layer.frames.single.id),
       ),
       ink(session.activeCutOrNull!.canvasSize),
     );
@@ -134,7 +135,7 @@ void main() {
     final key = f.session.brushFrameKeyForCut(
       cut,
       f.from,
-      source.frames.single.id,
+      PictureId.first(source.frames.single.id),
     );
     final store = f.session.renderCaches.brushFrameStore;
     final asCopied = store.bakedSurfaceOrNull(key)!;

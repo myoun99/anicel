@@ -17,6 +17,7 @@ import '../../core/turns.dart';
 import '../../core/worker_count.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/kept_span.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
@@ -922,7 +923,11 @@ class ProjectImportDoors {
       landImportedCels(store, [
         for (final cel in expansion.cels)
           (
-            _project.brushFrameKeyForCut(bakedCut, cel.layerId, cel.frameId),
+            _project.brushFrameKeyForCut(
+              bakedCut,
+              cel.layerId,
+              PictureId.first(cel.frameId),
+            ),
             cel.surface,
           ),
       ]);
@@ -1619,8 +1624,8 @@ class ProjectImportDoors {
     if (move == null) {
       return moved;
     }
-    for (final frame in layer.frames) {
-      final key = _project.brushFrameKeyForCut(cut, layer.id, frame.id);
+    for (final picture in layer.frames.expand((cel) => picturesOf(cel.id))) {
+      final key = _project.brushFrameKeyForCut(cut, layer.id, picture);
       final cel = _renderCaches.brushFrameStore.bakedSurfaceOrNone(
         key,
         read: CelRead.look,
@@ -1841,7 +1846,8 @@ class ProjectImportDoors {
     pictures: {
       for (final MapEntry(key: frameId, value: picture)
           in drawn.pictures.entries)
-        _project.brushFrameKeyForCut(cut, layer.id, frameId): picture,
+        _project.brushFrameKeyForCut(cut, layer.id, PictureId.first(frameId)):
+            picture,
     },
     cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
     description: description,
@@ -2278,7 +2284,7 @@ class ProjectImportDoors {
       BrushFrameKey celOf(PlannedCelBake bake) => _project.brushFrameKeyForCut(
         cut,
         rowId ?? bake.layerId,
-        bake.frameId,
+        PictureId.first(bake.frameId),
       );
       final toMake = _landTheMade(bakes, made, celOf);
       var done = bakes.length - toMake.length;

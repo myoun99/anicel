@@ -28,7 +28,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('l'),
-    frameId: FrameId(id),
+    pictureId: PictureId.first(FrameId(id)),
   );
 
   final x = cel('x');

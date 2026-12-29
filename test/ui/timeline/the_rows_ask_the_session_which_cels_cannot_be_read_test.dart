@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -37,7 +38,11 @@ void main() {
     );
     return (
       row,
-      session.brushFrameKeyForCut(cut, row.id, row.timeline[0]!.frameId!),
+      session.brushFrameKeyForCut(
+        cut,
+        row.id,
+        PictureId.first(row.timeline[0]!.frameId!),
+      ),
     );
   }
 

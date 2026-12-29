@@ -118,7 +118,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         layerId,
-        drawing.id,
+        PictureId.first(drawing.id),
       ): BitmapSurface(canvasSize: canvas, tileSize: tile).putTiles([
         (
           coord: TileCoord(x: 0, y: 0),

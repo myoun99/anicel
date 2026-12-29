@@ -100,7 +100,7 @@ void main() {
       trackId: track.id,
       cutId: cut.id,
       layerId: rowId,
-      frameId: celId,
+      pictureId: const PictureId.first(celId),
     );
     store = BrushFrameStore()..storeBakedSurface(key, solid(0x11));
   }

@@ -110,7 +110,7 @@ void main() {
           keys[drawing.id.spelling] = session.brushFrameKeyForCut(
             cut,
             layer.id,
-            drawing.id,
+            PictureId.first(drawing.id),
           );
         }
       }

@@ -35,7 +35,7 @@ void main() {
       .renderCaches
       .brushFrameStore
       .bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(s.requireActiveCut, rowId, cel),
+        s.brushFrameKeyForCut(s.requireActiveCut, rowId, PictureId.first(cel)),
       )
       ?.tiles
       .values
@@ -61,7 +61,7 @@ void main() {
     s.createDrawingAtCurrentFrame();
     final a = rowOf(s, base).frames.single.id;
     s.renderCaches.brushFrameStore.storeBakedSurface(
-      s.brushFrameKeyForCut(s.requireActiveCut, base, a),
+      s.brushFrameKeyForCut(s.requireActiveCut, base, PictureId.first(a)),
       ink(canvas, 200),
     );
     s.copyFrameAtCurrentFrame();
@@ -73,7 +73,11 @@ void main() {
     final attach = s.activeLayer!.id;
     final mirrorOfA = rowOf(s, attach).baseFrameLinks[a]!;
     s.renderCaches.brushFrameStore.storeBakedSurface(
-      s.brushFrameKeyForCut(s.requireActiveCut, attach, mirrorOfA),
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        attach,
+        PictureId.first(mirrorOfA),
+      ),
       ink(canvas, 90),
     );
     s.selectLayer(base);

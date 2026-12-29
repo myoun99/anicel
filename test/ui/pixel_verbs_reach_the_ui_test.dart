@@ -105,7 +105,7 @@ void main() {
     for (final layer in session.layers) {
       for (final frame in layer.frames) {
         session.renderCaches.brushFrameStore.storeBakedSurface(
-          session.brushFrameKeyForCut(cut, layer.id, frame.id),
+          session.brushFrameKeyForCut(cut, layer.id, PictureId.first(frame.id)),
           BitmapSurface(
             canvasSize: cut.canvasSize,
             tileSize: side,
@@ -331,7 +331,7 @@ void main() {
         final key = session.brushFrameKeyForCut(
           session.requireActiveCut,
           row.id,
-          session.selectedFrame!.id,
+          PictureId.first(session.selectedFrame!.id),
         );
         expect(buttonEnabled(tester, 'shared-colour-edit-button'), isTrue);
         expect(session.canUndo, isFalse);
@@ -502,7 +502,7 @@ void main() {
     final key = session.brushFrameKeyForCut(
       session.requireActiveCut,
       row.id,
-      session.selectedFrame!.id,
+      PictureId.first(session.selectedFrame!.id),
     );
     return () =>
         session.renderCaches.brushFrameStore.celHasRenderableContent(key);
@@ -540,7 +540,7 @@ void main() {
       final second = session.brushFrameKeyForCut(
         cut,
         row,
-        FrameId('${row.value}-cel-2'),
+        PictureId.first(FrameId('${row.value}-cel-2')),
       );
       bool bothDrawn() =>
           drawn() &&

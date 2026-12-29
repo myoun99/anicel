@@ -560,7 +560,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
     trackId: TrackId(''),
     cutId: CutId(''),
     layerId: LayerId(''),
-    frameId: FrameId(''),
+    pictureId: PictureId.first(FrameId('')),
   );
 
   /// Whether an edit of [cels] may begin on this canvas ([anEditMayBegin],

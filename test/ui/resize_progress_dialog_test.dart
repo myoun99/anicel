@@ -114,7 +114,7 @@ void main() {
       trackId: const TrackId('t'),
       cutId: cut.id,
       layerId: const LayerId('l'),
-      frameId: const FrameId('kept'),
+      pictureId: const PictureId.first(FrameId('kept')),
     );
     // Tiles of the engine's side: the centre's move of the new size below
     // is no whole tile.
@@ -287,7 +287,7 @@ void main() {
           trackId: TrackId('t'),
           cutId: CutId('c'),
           layerId: LayerId('l'),
-          frameId: FrameId('kept'),
+          pictureId: PictureId.first(FrameId('kept')),
         ): BitmapSurface(
           canvasSize: const CanvasSize(
             width: 4 * defaultCelTileSize,

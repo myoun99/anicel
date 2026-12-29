@@ -81,7 +81,7 @@ FillReads fillReadsOfRows(
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: LayerId('row-$row'),
-    frameId: const FrameId('f'),
+    pictureId: const PictureId.first(FrameId('f')),
   );
 
   final cels = {for (final (at, row) in rows.indexed) keyOf(at): row.cel};

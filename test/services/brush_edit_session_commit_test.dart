@@ -44,7 +44,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: BrushDabSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(result.didCommit, isFalse);
@@ -57,7 +57,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: BrushDabSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(result.materializationHistoryState.undoEntries, isEmpty);
@@ -73,7 +73,7 @@ void main() {
           materializationHistoryState: materializationHistoryState,
           sequence: BrushDabSequence(),
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
         );
 
         expect(
@@ -93,7 +93,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(
@@ -109,7 +109,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(result.canvasState.lastEdit, isNotNull);
@@ -121,7 +121,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(result.historyEntry, isNotNull);
@@ -136,7 +136,7 @@ void main() {
         materializationHistoryState: incoming,
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(identical(result.materializationHistoryState, incoming), isTrue);
@@ -150,7 +150,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: customLayerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(result.historyEntry!.layerId, customLayerId);
@@ -163,10 +163,10 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: customFrameId,
+        pictureId: const PictureId.first(customFrameId),
       );
 
-      expect(result.historyEntry!.frameId, customFrameId);
+      expect(result.historyEntry!.pictureId.cel, customFrameId);
     });
 
     test('result matches manual composition of existing services', () {
@@ -178,7 +178,7 @@ void main() {
         surface: canvasState.currentSurface,
         sequence: sequence,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final updatedCanvasState = applyBrushSurfaceEditToCanvasSurfaceState(
         state: canvasState,
@@ -188,7 +188,7 @@ void main() {
           brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit(
             edit: edit,
             layerId: layerId,
-            frameId: frameId,
+            pictureId: const PictureId.first(frameId),
           )!;
 
       final result = commitBrushDabSequenceToBrushEditSession(
@@ -196,7 +196,7 @@ void main() {
         materializationHistoryState: materializationHistoryState,
         sequence: sequence,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(result.canvasState, updatedCanvasState);
@@ -217,7 +217,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(committed.historyEntry, isNotNull);
@@ -233,7 +233,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(canvasState, before);
@@ -248,7 +248,7 @@ void main() {
         materializationHistoryState: materializationHistoryState,
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(materializationHistoryState, before);
@@ -264,7 +264,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: sequence,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(brushDab, beforeDab);
@@ -277,7 +277,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(

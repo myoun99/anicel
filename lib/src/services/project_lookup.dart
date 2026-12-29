@@ -38,7 +38,7 @@ Iterable<Track> tracksRead(Project project) =>
 /// or null where this build reads none.
 Track? firstTrackRead(Project project) => tracksRead(project).firstOrNull;
 
-/// The key the brush stores keep [cut]'s cel [frameId] on row [layerId]
+/// The key the brush stores keep [cut]'s picture [pictureId] on row [layerId]
 /// under, in [project]: on the track holding the cut — the first track read
 /// ([firstTrackRead]) for a cut no track holds.
 ///
@@ -57,8 +57,9 @@ BrushFrameKey brushFrameKeyIn(
   Project project,
   Cut cut,
   LayerId layerId,
-  FrameId frameId,
-) => (_celKeys[project] ??= {})[(cut.id, layerId, frameId)] ??= BrushFrameKey(
+  PictureId pictureId,
+) => (_celKeys[project] ??= {})[(cut.id, layerId, pictureId)] ??=
+    BrushFrameKey(
   projectId: project.id,
   trackId:
       cutPositionOf(project, cut.id)?.trackId ??
@@ -66,12 +67,12 @@ BrushFrameKey brushFrameKeyIn(
       const TrackId(''),
   cutId: cut.id,
   layerId: layerId,
-  frameId: frameId,
+  pictureId: pictureId,
 );
 
 /// [brushFrameKeyIn]'s keys of each project instance, held weakly — they
 /// go when the project does.
-final Expando<Map<(CutId, LayerId, FrameId), BrushFrameKey>> _celKeys =
+final Expando<Map<(CutId, LayerId, PictureId), BrushFrameKey>> _celKeys =
     Expando('cel keys');
 
 /// The cut of [project]'s current timeline ([Project.tracks]) holding row

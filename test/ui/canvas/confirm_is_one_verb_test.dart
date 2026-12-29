@@ -110,7 +110,7 @@ void main() {
         trackId: const TrackId('cv-track'),
         cutId: cut,
         layerId: cut == cutId ? layerId : otherLayerId,
-        frameId: frameId,
+        pictureId: PictureId.first(frameId),
       );
 
   EditorWorkspace workspaceOf(WidgetTester tester) =>

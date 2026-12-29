@@ -62,7 +62,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
 
   /// The row the pen draws on: the tile left of the view filled, or empty.

@@ -78,14 +78,14 @@ void main() {
       final firstKey = session.brushFrameKeyForCut(
         session.activeCutOrNull!,
         const LayerId('layer-1'),
-        const FrameId('frame-1'),
+        const PictureId.first(FrameId('frame-1')),
       );
       for (final key in [
         firstKey,
         session.brushFrameKeyForCut(
           second,
           const LayerId('layer-2'),
-          const FrameId('frame-2'),
+          const PictureId.first(FrameId('frame-2')),
         ),
       ]) {
         inkCel(

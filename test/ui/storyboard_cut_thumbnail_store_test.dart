@@ -613,7 +613,7 @@ void main() {
           trackId: TrackId('track'),
           cutId: CutId('cut'),
           layerId: LayerId('layer'),
-          frameId: FrameId('f1'),
+          pictureId: PictureId.first(FrameId('f1')),
         ),
       ),
     );
@@ -657,7 +657,7 @@ void main() {
           trackId: TrackId('track'),
           cutId: CutId('cut'),
           layerId: LayerId('layer'),
-          frameId: FrameId('f1'),
+          pictureId: PictureId.first(FrameId('f1')),
         ),
       ),
     );
@@ -816,7 +816,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('cut'),
       layerId: LayerId('layer'),
-      frameId: FrameId('f1'),
+      pictureId: PictureId.first(FrameId('f1')),
     );
     void paint() {
       store.thumbnailFor(cut(), 0, shownHeight: 72);
@@ -877,7 +877,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('cut'),
       layerId: LayerId('layer'),
-      frameId: FrameId('f1'),
+      pictureId: PictureId.first(FrameId('f1')),
     );
     void paint() {
       store.thumbnailFor(cut(), 0, shownHeight: 72);
@@ -1020,7 +1020,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('cut'),
       layerId: LayerId('layer'),
-      frameId: FrameId('f1'),
+      pictureId: PictureId.first(FrameId('f1')),
     );
 
     for (final (asked, frame) in [
@@ -1387,7 +1387,7 @@ void main() {
               trackId: const TrackId('track'),
               cutId: a.id,
               layerId: const LayerId('a-layer'),
-              frameId: FrameId(frame),
+              pictureId: PictureId.first(FrameId(frame)),
             ),
           ),
         );

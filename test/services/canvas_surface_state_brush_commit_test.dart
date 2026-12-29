@@ -84,7 +84,7 @@ void main() {
         state: state,
         sequence: sequence,
         layerId: overrideLayerId,
-        frameId: overrideFrameId,
+        pictureId: PictureId.first(overrideFrameId),
       );
     }
 
@@ -105,7 +105,7 @@ void main() {
         surface: current,
         sequence: BrushDabSequence([dab()]),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final state = CanvasSurfaceState(
         currentSurface: current,
@@ -168,7 +168,7 @@ void main() {
           surface: current,
           sequence: sequence,
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
         );
         final expected = applyBrushSurfaceEditToCanvasSurfaceState(
           state: state,
@@ -224,7 +224,7 @@ void main() {
       final invalidatedLayerTile =
           result.lastEdit!.commitResult.cacheInvalidationPlan.layerTiles.single;
       expect(invalidatedLayerTile.layerId, customLayerId);
-      expect(invalidatedLayerTile.frameId, customFrameId);
+      expect(invalidatedLayerTile.pictureId.cel, customFrameId);
     });
 
     test('does not mutate original state, surface, tile, sequence, or dab', () {

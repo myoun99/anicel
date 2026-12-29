@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/conte_group.dart' show storyboardLayerForCut;
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart'
     show LayerRowAddress;
@@ -220,7 +221,11 @@ void main() {
     // Cut 2's conte's first panel inked; cut 1's left clear.
     final inked = s.layers.firstWhere((row) => row.id == second);
     s.renderCaches.brushFrameStore.storeBakedSurface(
-      s.brushFrameKeyForCut(cut2, second, inked.timeline.values.first.frameId!),
+      s.brushFrameKeyForCut(
+        cut2,
+        second,
+        PictureId.first(inked.timeline.values.first.frameId!),
+      ),
       aCelFilled(cut2.canvasSize, const [255, 0, 0, 255]),
     );
 

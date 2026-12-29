@@ -170,7 +170,9 @@ void main() {
             trackId: key.trackId,
             cutId: key.cutId,
             layerId: key.layerId,
-            frameId: FrameId('${key.frameId.value}-$time'),
+            pictureId: PictureId.first(
+              FrameId('${key.pictureId.value}-$time'),
+            ),
           ): value,
     };
     final closed = BrushFrameStore(shells: engine)..restoreFromFile(kept);

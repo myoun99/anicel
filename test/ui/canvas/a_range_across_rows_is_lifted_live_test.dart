@@ -197,11 +197,19 @@ void main() {
     // A's ink at (20..60, 20..40), B's at (70..110, 70..90) — on both cels.
     for (final frame in ['0', '1']) {
       store.storeBakedSurface(
-        session.brushFrameKeyForCut(cut, a, FrameId('${a.value}-$frame')),
+        session.brushFrameKeyForCut(
+          cut,
+          a,
+          PictureId.first(FrameId('${a.value}-$frame')),
+        ),
         blockOn(session, left: 20, top: 20, right: 60, bottom: 40),
       );
       store.storeBakedSurface(
-        session.brushFrameKeyForCut(cut, b, FrameId('${b.value}-$frame')),
+        session.brushFrameKeyForCut(
+          cut,
+          b,
+          PictureId.first(FrameId('${b.value}-$frame')),
+        ),
         blockOn(session, left: 70, top: 70, right: 110, bottom: 90),
       );
     }
@@ -229,7 +237,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         row,
-        FrameId('${row.value}-$cel'),
+        PictureId.first(FrameId('${row.value}-$cel')),
       ),
     );
     return (surfaceRgbaInPlace(surface, x, y) ?? 0) != 0;
@@ -266,7 +274,7 @@ void main() {
       find.byType(FramePictureView).first,
     );
     expect(
-      {for (final key in stack.live!.liftedRows.keys) key.frameId.value},
+      {for (final key in stack.live!.liftedRows.keys) key.pictureId.cel.value},
       {'${b.value}-0'},
       reason: 'B shows lifted in its own row — at the playhead, the frame '
           'on screen; A floats in the live row, as a cel\'s own lift does',
@@ -444,11 +452,19 @@ void main() {
     final store = session.renderCaches.brushFrameStore;
     // Pictures no tile of which has had its ink found.
     store.storeBakedSurface(
-      session.brushFrameKeyForCut(cut, a, FrameId('${a.value}-0')),
+      session.brushFrameKeyForCut(
+        cut,
+        a,
+        PictureId.first(FrameId('${a.value}-0')),
+      ),
       blockOn(session, left: 20, top: 20, right: 60, bottom: 40),
     );
     store.storeBakedSurface(
-      session.brushFrameKeyForCut(cut, b, FrameId('${b.value}-0')),
+      session.brushFrameKeyForCut(
+        cut,
+        b,
+        PictureId.first(FrameId('${b.value}-0')),
+      ),
       blockOn(session, left: 70, top: 70, right: 110, bottom: 90),
     );
     final ledger = EngineTileLedger.instance;
@@ -556,7 +572,10 @@ void main() {
         find.byType(FramePictureView).first,
       );
       expect(
-        {for (final key in stack.live!.liftedRows.keys) key.frameId.value},
+        {
+          for (final key in stack.live!.liftedRows.keys)
+            key.pictureId.value,
+        },
         {'${b.value}-0'},
         reason: 'B lifted in its own row, A floats in the live row',
       );
@@ -666,7 +685,7 @@ void main() {
         session.brushFrameKeyForCut(
           session.requireActiveCut,
           b,
-          FrameId('${b.value}-0'),
+          PictureId.first(FrameId('${b.value}-0')),
         ),
         blockOn(session, left: 70, top: 70, right: 110, bottom: 90),
       );
@@ -824,7 +843,7 @@ void main() {
       final key = session.brushFrameKeyForCut(
         session.requireActiveCut,
         b,
-        FrameId('${b.value}-0'),
+        PictureId.first(FrameId('${b.value}-0')),
       );
       final before = bitmapSurfaceContentBounds(
         coordinator.currentSurfaceOf(key),
@@ -871,7 +890,7 @@ void main() {
       final key = session.brushFrameKeyForCut(
         session.requireActiveCut,
         b,
-        FrameId('${b.value}-0'),
+        PictureId.first(FrameId('${b.value}-0')),
       );
       final standing = coordinator.currentSurfaceOf(key);
 

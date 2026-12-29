@@ -1,4 +1,5 @@
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 import '../../models/frame_id.dart';
@@ -112,7 +113,7 @@ class EditingStackMap {
       null => cut,
     },
     pixels.row,
-    pixels.cel,
+    pictureShownBy(pixels.cel),
   );
 
   /// An onion ghost, from its cel where a drag shows its pixels

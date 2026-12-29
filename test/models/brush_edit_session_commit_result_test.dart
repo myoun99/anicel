@@ -41,12 +41,12 @@ void main() {
         surface: surface(),
         sequence: BrushDabSequence([dab()]),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       return brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit(
         edit: edit,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       )!;
     }
 

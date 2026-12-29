@@ -44,7 +44,7 @@ void main() {
     final drawn = session.brushFrameKeyForCut(
       cut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     final store = session.renderCaches.brushFrameStore;
     // Kept as an opened project keeps it: in its file, nothing hot — a tile

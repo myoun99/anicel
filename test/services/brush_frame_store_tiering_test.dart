@@ -42,7 +42,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: LayerId(layer),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   BitmapSurface inkSurface({int seed = 1}) {
@@ -655,7 +655,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('other-8k-cut'),
       layerId: LayerId('l'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     // A cel with content BEYOND a smaller canvas (tile at (3,3) of a
     // canvas four tiles across — outside one two tiles across).

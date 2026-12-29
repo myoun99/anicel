@@ -43,7 +43,11 @@ void _ink(
   required int right,
 }) {
   final coordinator = s.pixelEditing.coordinator!;
-  final key = s.brushFrameKeyForCut(s.requireActiveCut, row, cel);
+  final key = s.brushFrameKeyForCut(
+    s.requireActiveCut,
+    row,
+    PictureId.first(cel),
+  );
   final paper = coordinator.currentSurfaceOf(key);
   final side = paper.tileSize;
   BitmapTile inked(int Function(int x) argbAt) {

@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/import/import_destination.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/services/media/media_byte_source.dart';
@@ -120,7 +121,11 @@ void main() {
       for (final cel in layer.frames)
         colourOf(
           session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-            session.brushFrameKeyForCut(cut, layer.id, cel.id),
+            session.brushFrameKeyForCut(
+              cut,
+              layer.id,
+              PictureId.first(cel.id),
+            ),
           )!,
         ),
     ];

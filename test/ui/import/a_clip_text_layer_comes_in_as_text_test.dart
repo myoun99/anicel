@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -153,7 +154,11 @@ void main() {
     final cut = session.repository.requireProject().tracks.single.cuts.single;
     final row = cut.layers.singleWhere((layer) => layer.name == 'words');
     final surface = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, row.id, row.frames.single.id),
+      session.brushFrameKeyForCut(
+        cut,
+        row.id,
+        PictureId.first(row.frames.single.id),
+      ),
     )!;
     final [hi, yo] = surface.texts;
     expect((hi.id, hi.content.text), (1, 'Hi'));
@@ -224,7 +229,11 @@ void main() {
       final row = cut.layers.singleWhere((layer) => layer.name == 'words');
       return session.renderCaches.brushFrameStore
           .bakedSurfaceOrNull(
-            session.brushFrameKeyForCut(cut, row.id, row.frames.single.id),
+            session.brushFrameKeyForCut(
+              cut,
+              row.id,
+              PictureId.first(row.frames.single.id),
+            ),
           )
           ?.texts
           .length;

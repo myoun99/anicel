@@ -7,6 +7,7 @@ import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/transform_track.dart';
@@ -39,7 +40,7 @@ void main() {
       final frameKey = session.brushFrameKeyForCut(
         session.requireActiveCut,
         layer.id,
-        frame.id,
+        PictureId.first(frame.id),
       );
       // Dabs around the CANVAS CENTER — the default canvas is much larger
       // than a video frame, and the camera views its center region.

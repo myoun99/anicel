@@ -16,7 +16,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
 
   test('copyWith updates the ledger fields and keeps the rest', () {
@@ -42,7 +42,7 @@ void main() {
         trackId: TrackId('t'),
         cutId: CutId('c'),
         layerId: LayerId('other-layer'),
-        frameId: FrameId('f'),
+        pictureId: PictureId.first(FrameId('f')),
       ),
     );
 

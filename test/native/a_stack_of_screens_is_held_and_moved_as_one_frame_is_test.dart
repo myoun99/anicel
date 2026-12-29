@@ -102,7 +102,7 @@ void main() {
                 trackId: const TrackId('t'),
                 cutId: CutId(cut),
                 layerId: const LayerId('l'),
-                frameId: const FrameId('f'),
+                pictureId: const PictureId.first(FrameId('f')),
               ),
               opacity: 1,
             ),

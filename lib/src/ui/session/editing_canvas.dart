@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 
@@ -162,7 +163,9 @@ class EditingCanvas {
     for (final layer in cut.layers) {
       final frame = resolveExposedFrameAt(layer, frameIndex);
       if (frame != null) {
-        yield _project.brushFrameKeyForCut(cut, layer.id, frame.id);
+        for (final picture in picturesOf(frame.id)) {
+          yield _project.brushFrameKeyForCut(cut, layer.id, picture);
+        }
       }
     }
   }
@@ -525,7 +528,11 @@ class EditingCanvas {
       }
       yield CompositeLeaf(
         CanvasLayerImageRequest(
-          frameKey: _project.brushFrameKeyForCut(cut, layer.id, frame.id),
+          frameKey: _project.brushFrameKeyForCut(
+            cut,
+            layer.id,
+            pictureShownBy(frame.id),
+          ),
           opacity: opacity,
         ),
       );
@@ -553,7 +560,7 @@ class EditingCanvas {
       trackId: _selection.selectedTrackId,
       cutId: cutId,
       layerId: activeLayer.id,
-      frameId: selectedFrame.id,
+      pictureId: pictureStoodOn(selectedFrame.id),
     );
   }
 

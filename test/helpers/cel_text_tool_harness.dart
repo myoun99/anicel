@@ -62,14 +62,14 @@ const textToolKey = BrushFrameKey(
   trackId: TrackId('text-tool-track'),
   cutId: textToolCutId,
   layerId: textToolLayerId,
-  frameId: textToolFrameId,
+  pictureId: PictureId.first(textToolFrameId),
 );
 const textToolSecondKey = BrushFrameKey(
   projectId: ProjectId('text-tool-project'),
   trackId: TrackId('text-tool-track'),
   cutId: textToolCutId,
   layerId: textToolLayerId,
-  frameId: textToolSecondFrameId,
+  pictureId: PictureId.first(textToolSecondFrameId),
 );
 
 /// The row [textToolProject] adds with no cel at all.

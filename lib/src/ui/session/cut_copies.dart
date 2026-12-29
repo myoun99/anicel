@@ -78,7 +78,8 @@ class CutCopies {
           row.id: picturesShownBy(
             store: _renderCaches.brushFrameStore,
             cels: row.frames,
-            keyOf: (cel) => _project.brushFrameKeyForCut(source, row.id, cel),
+            keyOf: (picture) =>
+                _project.brushFrameKeyForCut(source, row.id, picture),
           ),
       },
       conte: written(_Sheet.conte),
@@ -148,8 +149,10 @@ class CutCopies {
         store: store,
         cut: into,
         to: rows[row]!,
-        minted: {for (final cel in pictures.keys) cel: cels[cel]!},
-        pictureOf: (cel) => pictures[cel],
+        minted: {
+          for (final PictureId(:cel) in pictures.keys) cel: cels[cel]!,
+        },
+        pictureOf: (picture) => pictures[picture],
       );
     }
     for (final sheet in _Sheet.values) {
@@ -211,7 +214,7 @@ class CutPictures {
     required this.timesheet,
   });
 
-  final Map<LayerId, Map<FrameId, CopiedPicture>> cels;
+  final Map<LayerId, Map<PictureId, CopiedPicture>> cels;
   final Map<BrushFrameKey, CopiedPicture> conte;
   final Map<BrushFrameKey, CopiedPicture> envelope;
   final Map<BrushFrameKey, CopiedPicture> timesheet;

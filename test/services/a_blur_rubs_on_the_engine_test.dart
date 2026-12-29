@@ -380,7 +380,7 @@ void main() {
       surface: base,
       sequence: BrushDabSequence(funneled.sourceDabs),
       layerId: const LayerId('row'),
-      frameId: const FrameId('cel'),
+      pictureId: const PictureId.first(FrameId('cel')),
       selection: funneled.selection,
     ).afterSurface;
 

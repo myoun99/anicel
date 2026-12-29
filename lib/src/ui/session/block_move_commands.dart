@@ -1,3 +1,4 @@
+import '../../models/cel_pictures.dart';
 import '../timeline/timeline_drag_preview.dart' show BlockMoveDragPreview;
 import '../../models/cel_rekey.dart';
 import '../../models/cut.dart';
@@ -82,10 +83,11 @@ class BlockMoveCommands {
         store: _renderCaches.brushFrameStore,
         pairs: [
           for (final rekey in rekeys)
-            (
-              _project.brushFrameKeyForCut(cut, rekey.from, rekey.frameId),
-              _project.brushFrameKeyForCut(cut, rekey.to, rekey.frameId),
-            ),
+            for (final picture in picturesOf(rekey.frameId))
+              (
+                _project.brushFrameKeyForCut(cut, rekey.from, picture),
+                _project.brushFrameKeyForCut(cut, rekey.to, picture),
+              ),
         ],
       );
 
@@ -102,14 +104,11 @@ class BlockMoveCommands {
                   _project.cutById(crossing.to),
                 )
                 case (final from?, final to?))
-              (
-                _project.brushFrameKeyForCut(
-                  from,
-                  crossing.fromRow,
-                  crossing.cel,
+              for (final picture in picturesOf(crossing.cel))
+                (
+                  _project.brushFrameKeyForCut(from, crossing.fromRow, picture),
+                  _project.brushFrameKeyForCut(to, crossing.toRow, picture),
                 ),
-                _project.brushFrameKeyForCut(to, crossing.toRow, crossing.cel),
-              ),
         ],
       );
 
@@ -129,10 +128,15 @@ class BlockMoveCommands {
       coordinator: coordinator,
       moves: [
         for (final move in moves)
-          (
-            _project.brushFrameKeyForCut(cut, move.fromRow, move.fromCel),
-            _project.brushFrameKeyForCut(cut, move.toRow, move.toCel),
-          ),
+          for (final picture in picturesOf(move.fromCel))
+            (
+              _project.brushFrameKeyForCut(cut, move.fromRow, picture),
+              _project.brushFrameKeyForCut(
+                cut,
+                move.toRow,
+                picture.of(move.toCel),
+              ),
+            ),
       ],
       cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
     );

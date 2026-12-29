@@ -53,7 +53,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   // A picture of the page's two tiles and the one left of it.
   const picture = 3 * side * side * 4;
@@ -492,7 +492,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('far'),
-      frameId: FrameId('far'),
+      pictureId: PictureId.first(FrameId('far')),
     );
 
     /// A row of [cel] at [at], run through [runner] — telling [told] how

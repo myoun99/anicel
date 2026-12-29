@@ -58,7 +58,7 @@ void main() {
         surface: source,
         sequence: BrushDabSequence([onePixelDab(globalX: 0, globalY: 0)]),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
     }
 
@@ -67,7 +67,7 @@ void main() {
         surface: source,
         sequence: BrushDabSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
     }
 
@@ -76,7 +76,7 @@ void main() {
         brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit(
           edit: noOpEdit(source: surface()),
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
         ),
         isNull,
       );
@@ -90,7 +90,7 @@ void main() {
             brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit(
               edit: edit,
               layerId: layerId,
-              frameId: frameId,
+              pictureId: const PictureId.first(frameId),
             );
 
         expect(entry, isNotNull);
@@ -105,11 +105,11 @@ void main() {
       final entry = brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit(
         edit: edit,
         layerId: customLayerId,
-        frameId: customFrameId,
+        pictureId: const PictureId.first(customFrameId),
       );
 
       expect(entry!.layerId, customLayerId);
-      expect(entry.frameId, customFrameId);
+      expect(entry.pictureId.cel, customFrameId);
     });
 
     test('entry dirtyTiles and changedTileCount mirror edit commitResult', () {
@@ -117,7 +117,7 @@ void main() {
       final entry = brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit(
         edit: edit,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       )!;
 
       expect(entry.dirtyTiles, edit.commitResult.dirtyTiles);
@@ -132,7 +132,7 @@ void main() {
             brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit(
               edit: edit,
               layerId: layerId,
-              frameId: frameId,
+              pictureId: const PictureId.first(frameId),
             )!;
 
         final reverted = revertBrushCommitResultOnBitmapSurface(
@@ -156,7 +156,7 @@ void main() {
         brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit(
           edit: edit,
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
         );
 
         expect(edit, beforeEdit);
@@ -175,7 +175,7 @@ void main() {
             brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit(
               edit: edit,
               layerId: layerId,
-              frameId: frameId,
+              pictureId: const PictureId.first(frameId),
             )!;
 
         expect(

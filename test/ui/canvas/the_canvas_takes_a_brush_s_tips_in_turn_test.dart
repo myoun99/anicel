@@ -131,7 +131,7 @@ Future<void> _pump(
         child: InteractiveBrushEditCanvasView(
           celNow: () => _cel,
           layerId: const LayerId('layer-a'),
-          frameId: const FrameId('frame-a'),
+          pictureId: const PictureId.first(FrameId('frame-a')),
           inputSettings: () => settings,
           editable: true,
           rowAcceptsStrokes: true,

@@ -90,7 +90,7 @@ void main() {
     final cel = s.brushFrameKeyForCut(
       cut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
 
     // One tile of 7s, its copy come, and one of 9s landed on a tile of 3s.

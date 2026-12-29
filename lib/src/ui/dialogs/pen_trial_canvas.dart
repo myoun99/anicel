@@ -67,7 +67,7 @@ class _PenTrialCanvasState extends State<PenTrialCanvas> {
     trackId: TrackId('pen-trial'),
     cutId: CutId('pen-trial'),
     layerId: LayerId('pen-trial'),
-    frameId: FrameId('pen-trial'),
+    pictureId: PictureId.first(FrameId('pen-trial')),
   );
 
   final InkPlaneSlot _paper = InkPlaneSlot(

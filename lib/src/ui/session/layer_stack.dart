@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import '../../controllers/timeline_controller.dart'
     show layerBornWithItsFirstCel;
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/conte_group.dart'
     show cutHoldsConte, storyboardLayerForCut;
 import '../../models/cut.dart';
@@ -670,7 +671,7 @@ class LayerStack {
     return _project.brushFrameKeyForCut(
       _cutHolding(pixels) ?? cut,
       pixels.row,
-      pixels.cel,
+      pictureShownBy(pixels.cel),
     );
   }
 
@@ -708,11 +709,9 @@ class LayerStack {
   /// block read empty while a still placed the same way, rasterized into
   /// its cel, read drawn.
   bool _storeHoldsAPicture(Cut cut, LayerId layerId, FrameId frameId) =>
-      _renderCaches.brushFrameStore.celHasRenderableContent(
-        _project.brushFrameKeyForCut(
-          cut,
-          layerId,
-          _celShown(cut.layers.byId(layerId), frameId),
+      picturesOf(_celShown(cut.layers.byId(layerId), frameId)).any(
+        (picture) => _renderCaches.brushFrameStore.celHasRenderableContent(
+          _project.brushFrameKeyForCut(cut, layerId, picture),
         ),
       );
 
@@ -830,7 +829,7 @@ class LayerStack {
   /// cels where they are not ([celPixelsOf]) — the crossing is THEIR change.
   bool _theLiveStrokeAnswersFor(BrushFrameKey crossed) =>
       _dragPreview.value == null &&
-      liveStrokeDraws(crossed.cutId, crossed.layerId, crossed.frameId) &&
+      liveStrokeDraws(crossed.cutId, crossed.layerId, crossed.pictureId.cel) &&
       !_project.repository.requireProject().linkRegistry.isLinked(
         cutId: crossed.cutId,
         layerId: crossed.layerId,

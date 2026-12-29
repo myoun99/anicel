@@ -180,7 +180,7 @@ const _k1 = BrushFrameKey(
   trackId: TrackId('t'),
   cutId: CutId('c'),
   layerId: LayerId('l'),
-  frameId: FrameId('f1'),
+  pictureId: PictureId.first(FrameId('f1')),
 );
 
 const _k2 = BrushFrameKey(
@@ -188,7 +188,7 @@ const _k2 = BrushFrameKey(
   trackId: TrackId('t'),
   cutId: CutId('c'),
   layerId: LayerId('l'),
-  frameId: FrameId('f2'),
+  pictureId: PictureId.first(FrameId('f2')),
 );
 
 const _tileSide = defaultCelTileSize;

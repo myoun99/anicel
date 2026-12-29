@@ -1232,8 +1232,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
       final cut? => _session.visibilitySolo.cutAsWithoutSolo(cut),
       null => null,
     },
-    celKeyOf: (cut, layerId, frameId) =>
-        brushFrameKeyIn(project, cut, layerId, frameId),
+    celKeyOf: (cut, layerId, pictureId) =>
+        brushFrameKeyIn(project, cut, layerId, pictureId),
     cameraViewOf: (cut, frameIndex) =>
         _session.camera.cameraViewForCut(
           cut,

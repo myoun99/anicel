@@ -350,7 +350,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// Each cel's edits, as [_editGenerations] counts its cut's: a cel's
   /// picture is drawn again when ITS pixels change, never for a stroke on
   /// another cel of its cut.
-  final Map<(LayerId, FrameId), int> _celGenerations = {};
+  final Map<(LayerId, PictureId), int> _celGenerations = {};
   bool _disposed = false;
 
   /// Whether a picture a surface asked for is still to come: a render runs
@@ -540,7 +540,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
             (error, stack),
             library: 'storyboard thumbnails',
             doing:
-                'rendering the picture of cel ${key.cel.frameId.value} of '
+                'rendering the picture of cel ${key.cel.pictureId.value} of '
                 'row ${key.cel.layerId.value} in cut ${cut.id.value}',
             of: (cut: cut, frameIndex: frameIndex),
           );

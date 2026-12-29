@@ -60,7 +60,7 @@ void main() {
     expect(requests, hasLength(1), reason: 'the drawing before the playhead');
     expect(requests.single.frameKey.layerId, attach.id);
     expect(
-      requests.single.frameKey.frameId,
+      requests.single.frameKey.pictureId.cel,
       attachedMirrorCelId(attach.id, baseCel),
       reason: 'its own cel mirroring the base\'s — what the canvas draws there',
     );

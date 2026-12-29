@@ -69,7 +69,7 @@ void main() {
               key: UniqueKey(),
               celNow: () => cel,
               layerId: const LayerId('layer-a'),
-              frameId: const FrameId('frame-a'),
+              pictureId: const PictureId.first(FrameId('frame-a')),
               inputSettings: () => settings,
               onSourceStrokeCommitted: (data) => landed = data,
             ),

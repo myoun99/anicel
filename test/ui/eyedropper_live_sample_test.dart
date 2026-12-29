@@ -4,6 +4,7 @@ import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
@@ -36,7 +37,7 @@ void main() {
       final frameKey = session.brushFrameKeyForCut(
         session.requireActiveCut,
         layer.id,
-        frame.id,
+        PictureId.first(frame.id),
       );
       final canvasSize = session.requireActiveCut.canvasSize;
       final centerX = canvasSize.width / 2;

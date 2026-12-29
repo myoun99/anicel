@@ -107,7 +107,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         row(session).id,
-        FrameId(cel),
+        PictureId.first(FrameId(cel)),
       );
 
   /// Paints [cel] with one colour inside [left, right) × [top, bottom),

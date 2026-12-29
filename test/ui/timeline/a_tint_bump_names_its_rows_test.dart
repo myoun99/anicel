@@ -122,7 +122,11 @@ BitmapSurface _ink() => BitmapSurface(
 /// Puts a picture in the cel [frame] of [layer] — the store crosses it.
 void _draw(EditorSessionManager s, String layer, String frame) =>
     s.renderCaches.brushFrameStore.storeBakedSurface(
-      s.brushFrameKeyForCut(s.requireActiveCut, LayerId(layer), FrameId(frame)),
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        LayerId(layer),
+        PictureId.first(FrameId(frame)),
+      ),
       _ink(),
     );
 
@@ -191,7 +195,7 @@ void main() {
       final key = s.brushFrameKeyForCut(
         s.activeCutOrNull!,
         layer.id,
-        layer.frames.single.id,
+        PictureId.first(layer.frames.single.id),
       );
       final store = s.renderCaches.brushFrameStore;
       expect(
@@ -238,7 +242,7 @@ void main() {
         s.brushFrameKeyForCut(
           s.requireActiveCut,
           const LayerId('a'),
-          const FrameId('a0'),
+          const PictureId.first(FrameId('a0')),
         ),
       );
 

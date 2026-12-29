@@ -85,7 +85,11 @@ import '../../helpers/three_frame_gif.dart';
 /// Cel [index] of [row] as the store holds it baked.
 BitmapSurface? celOf(EditorSessionManager s, Layer row, int index) =>
     s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      s.brushFrameKeyForCut(s.requireActiveCut, row.id, row.frames[index].id),
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        row.id,
+        PictureId.first(row.frames[index].id),
+      ),
     );
 
 /// The colour [surface] holds at canvas pixel ([x], [y]), as straight RGBA.
@@ -272,7 +276,7 @@ void main() {
           s.brushFrameKeyForCut(
             cut,
             row.id,
-            exposedFrameIdAt(row.timeline, 0)!,
+            PictureId.first(exposedFrameIdAt(row.timeline, 0)!),
           ),
         ),
       );
@@ -722,7 +726,7 @@ void main() {
         LayerId row,
         FrameId frame,
       ) => s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(cut, row, frame),
+        s.brushFrameKeyForCut(cut, row, PictureId.first(frame)),
       );
 
       /// [s]'s copy of [row] in [linked], born with the picture of the file
@@ -1335,7 +1339,11 @@ void main() {
       final whole = celOf(s, row, 0)!;
       bakeCelSurface(
         s.renderCaches.brushFrameStore,
-        s.brushFrameKeyForCut(s.requireActiveCut, row.id, row.frames[0].id),
+        s.brushFrameKeyForCut(
+          s.requireActiveCut,
+          row.id,
+          PictureId.first(row.frames[0].id),
+        ),
         BitmapSurface(
           canvasSize: whole.canvasSize,
           tileSize: whole.tileSize,
@@ -2155,7 +2163,7 @@ void main() {
           s.brushFrameKeyForCut(
             s.requireActiveCut,
             row.id,
-            resolveExposedFrameAt(layer, 0)!.id,
+            PictureId.first(resolveExposedFrameAt(layer, 0)!.id),
           ),
         ),
         TransformPose(center: CanvasPoint(x: 1170, y: 827)),

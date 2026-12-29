@@ -78,7 +78,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('movie'),
-    frameId: movieCelFrameId(const FrameId('take'), 0),
+    pictureId: PictureId.first(movieCelFrameId(const FrameId('take'), 0)),
   );
   final picture = (
     cut: Cut(

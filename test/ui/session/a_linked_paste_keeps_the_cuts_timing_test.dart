@@ -135,7 +135,7 @@ void main() {
     for (final (index, frame) in [named, unnamed].indexed) {
       inkCel(
         s,
-        s.brushFrameKeyForCut(ten, row, frame),
+        s.brushFrameKeyForCut(ten, row, PictureId.first(frame)),
         canvasSize: size,
         at: CanvasPoint(x: 8.0 + index * 10, y: 8),
         size: 4,
@@ -228,7 +228,7 @@ void main() {
     final store = s.renderCaches.brushFrameStore;
     final ten = cutNamed(s, '10');
     final sourceUnnamed = store.bakedSurfaceOrNull(
-      s.brushFrameKeyForCut(ten, row, unnamed),
+      s.brushFrameKeyForCut(ten, row, const PictureId.first(unnamed)),
     );
     expect(sourceUnnamed, isNotNull, reason: '⛔전제: inked');
 
@@ -243,14 +243,26 @@ void main() {
       isNull,
     );
     expect(
-      store.bakedSurfaceOrNull(s.brushFrameKeyForCut(made, drawing.id, own)),
+      store.bakedSurfaceOrNull(s.brushFrameKeyForCut(
+        made,
+        drawing.id,
+        PictureId.first(own),
+      )),
       isNotNull,
       reason: 'its picture came along',
     );
     expect(
-      store.bakedSurfaceOrNull(s.brushFrameKeyForCut(made, drawing.id, named)),
+      store.bakedSurfaceOrNull(s.brushFrameKeyForCut(
+        made,
+        drawing.id,
+        const PictureId.first(named),
+      )),
       same(
-        store.bakedSurfaceOrNull(s.brushFrameKeyForCut(ten, row, named)),
+        store.bakedSurfaceOrNull(s.brushFrameKeyForCut(
+          ten,
+          row,
+          const PictureId.first(named),
+        )),
       ),
       reason: 'the named cel reads the source\'s picture',
     );
@@ -322,7 +334,11 @@ void main() {
       Object? pictures(Cut cut) => [
         for (final cel in drawing.timeline.values)
           store.bakedSurfaceOrNull(
-            s.brushFrameKeyForCut(cut, drawing.id, cel.frameId!),
+            s.brushFrameKeyForCut(
+              cut,
+              drawing.id,
+              PictureId.first(cel.frameId!),
+            ),
           ),
       ];
       final shown = pictures(made);

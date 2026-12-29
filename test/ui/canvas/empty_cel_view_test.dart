@@ -348,13 +348,13 @@ void main() {
       reason: '「그 가장 처음 상태만 선이 안그어짐」 — the first stroke lands too',
     );
     expect(
-      tester.widget<InteractiveBrushEditCanvasView>(canvasView).frameId,
+      tester.widget<InteractiveBrushEditCanvasView>(canvasView).pictureId.cel,
       layer().frames.single.id,
       reason: 'the view stands on the cel the press made',
     );
     expect(session.pixelEditing.coordinator, same(stack));
     expect(
-      stack!.activeFrameKey.frameId,
+      stack!.activeFrameKey.pictureId.cel,
       layer().frames.single.id,
       reason: 'and so does its stack, the one there from the start',
     );
@@ -544,7 +544,7 @@ void main() {
               tileSize: 2,
             ),
             layerId: const LayerId('layer-a'),
-            frameId: const FrameId('frame-a'),
+            pictureId: const PictureId.first(FrameId('frame-a')),
             inputSettings: BrushEditCanvasInputSettings.new,
             onSourceStrokeCommitted: (_) {},
             editable: false,
@@ -610,7 +610,7 @@ void main() {
               tileSize: 2,
             ),
             layerId: const LayerId('layer-a'),
-            frameId: const FrameId('frame-a'),
+            pictureId: const PictureId.first(FrameId('frame-a')),
             inputSettings: BrushEditCanvasInputSettings.new,
             onSourceStrokeCommitted: (_) {},
             editable: editable,

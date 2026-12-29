@@ -33,7 +33,7 @@ void main() {
     trackId: const TrackId('track'),
     cutId: CutId('cut-${i ~/ 10}'),
     layerId: const LayerId('layer'),
-    frameId: FrameId('frame-$i'),
+    pictureId: PictureId.first(FrameId('frame-$i')),
   );
 
   AnicelCelFileRef refOf(int i, {String file = here}) => AnicelCelFileRef(
@@ -114,7 +114,7 @@ void main() {
       trackId: const TrackId('track'),
       cutId: const CutId('cut'),
       layerId: const LayerId('layer'),
-      frameId: FrameId('frame-$i'),
+      pictureId: PictureId.first(FrameId('frame-$i')),
     );
     final project = showingCels(base, [ofProject(1), ofProject(2)]);
     const service = AnicelFileService();

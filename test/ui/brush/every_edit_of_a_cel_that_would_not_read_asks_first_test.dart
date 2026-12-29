@@ -106,7 +106,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         row(session).id,
-        FrameId(cel),
+        PictureId.first(FrameId(cel)),
       );
 
   /// The cel's picture: one colour over its first tile, and over the tile

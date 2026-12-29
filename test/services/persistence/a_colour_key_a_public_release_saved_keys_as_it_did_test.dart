@@ -187,7 +187,7 @@ Project _projectKeyedBy(List<LayerEffect> effects) {
     trackId: TrackId('public-track'),
     cutId: CutId('public-a'),
     layerId: LayerId('keyed'),
-    frameId: FrameId('one'),
+    pictureId: PictureId.first(FrameId('one')),
   );
   final shown = showingCels(createDefaultProject(), [key]);
   final [track, ...tracks] = shown.tracks;

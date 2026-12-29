@@ -147,7 +147,11 @@ void main() {
     final cut = s.requireActiveCut;
     parkCold(s.renderCaches.brushFrameStore, {
       for (final (id, surface) in [('depth', depth), ('checker', checker)])
-        s.brushFrameKeyForCut(cut, LayerId(id), FrameId('$id-f')): surface,
+        s.brushFrameKeyForCut(
+          cut,
+          LayerId(id),
+          PictureId.first(FrameId('$id-f')),
+        ): surface,
     });
     final renderer = ExportFrameRenderer(
       session: s,

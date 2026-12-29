@@ -1,6 +1,7 @@
 import '../../models/attached_layer_resolve.dart'
     show isAttachedLayer, newAttachedRowIndex;
 import '../../models/attached_placement.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
@@ -487,15 +488,18 @@ class ConvertToLinkedCutCommand implements Command {
       frameId: panel,
       cutDuration: sides.into.duration,
     );
-    if (cel.picturedFrom case final picture?) {
-      _pictured.add((
-        from: rows.celKeyOf(sides.from, source.id, picture),
-        to: rows.celKeyOf(sides.into, copyId, panel),
-        canvasSize: requireCut(
-          repository.requireProject(),
-          sides.into.cutId,
-        ).canvasSize,
-      ));
+    if (cel.picturedFrom case final from?) {
+      final canvasSize = requireCut(
+        repository.requireProject(),
+        sides.into.cutId,
+      ).canvasSize;
+      for (final picture in picturesOf(from)) {
+        _pictured.add((
+          from: rows.celKeyOf(sides.from, source.id, picture),
+          to: rows.celKeyOf(sides.into, copyId, picture.of(panel)),
+          canvasSize: canvasSize,
+        ));
+      }
     }
     final bank = [...source.frames, cel.frame];
     return (

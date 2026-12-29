@@ -231,7 +231,11 @@ void main() {
       ('d', (4, 4), green),
     ]) {
       session.renderCaches.brushFrameStore.storeBakedSurface(
-        session.brushFrameKeyForCut(cut, LayerId(row), FrameId('$row-1')),
+        session.brushFrameKeyForCut(
+          cut,
+          LayerId(row),
+          PictureId.first(FrameId('$row-1')),
+        ),
         BitmapSurface(
           canvasSize: size,
           tileSize: defaultCelTileSize,
@@ -504,7 +508,7 @@ void main() {
           session.brushFrameKeyForCut(
             session.requireActiveCut,
             LayerId(row),
-            FrameId('$row-1'),
+            PictureId.first(FrameId('$row-1')),
           ),
           BitmapSurface(
             canvasSize: size,

@@ -736,7 +736,7 @@ class _UnreadStep extends _FakeCommand implements ReadsCelsFirst {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
 
   @override

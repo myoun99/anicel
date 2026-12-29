@@ -51,7 +51,7 @@ void main() {
         surface: source,
         sequence: BrushDabSequence([dab()]),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
     }
 
@@ -60,7 +60,7 @@ void main() {
         surface: source,
         sequence: BrushDabSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
     }
 

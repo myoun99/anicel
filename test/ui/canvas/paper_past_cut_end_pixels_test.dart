@@ -9,6 +9,7 @@ import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
@@ -62,7 +63,7 @@ void main() {
       initialFrameKey: s.brushFrameKeyForCut(
         s.requireActiveCut,
         layer.id,
-        frame.id,
+        PictureId.first(frame.id),
       ),
       frameStore: s.renderCaches.brushFrameStore,
       sessionStore: BrushFrameEditSessionStore(

@@ -101,7 +101,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         row(session).id,
-        FrameId(cel),
+        PictureId.first(FrameId(cel)),
       );
 
   /// Where the picture is drawn: the canvas's middle tile, so the pill under

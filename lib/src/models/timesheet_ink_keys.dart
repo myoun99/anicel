@@ -41,7 +41,7 @@ BrushFrameKey timesheetInkPageKey(CutId cutId, int page) {
     // [timesheetInkKeyOfCut]; the page alone now — the cut is the key's own
     // (유저 2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap
     // -Q2).
-    frameId: FrameId.sheetPage(page),
+    pictureId: PictureId.first(FrameId.sheetPage(page)),
   );
 }
 
@@ -49,7 +49,7 @@ BrushFrameKey timesheetInkPageKey(CutId cutId, int page) {
 /// instead (a duplicated cut's copy, cut-duplicate-sheet-ink); null for a
 /// key that names no page of a timesheet.
 BrushFrameKey? timesheetInkKeyOfCut(BrushFrameKey key, CutId cutId) =>
-    switch (key.frameId.sheetPage) {
+    switch (key.pictureId.cel.sheetPage) {
       final page? when isTimesheetInkKey(key) => timesheetInkPageKey(
         cutId,
         page,

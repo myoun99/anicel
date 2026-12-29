@@ -398,7 +398,7 @@ void main() {
           session.brushFrameKeyForCut(
             open,
             open.layers.single.id,
-            open.layers.single.frames.first.id,
+            PictureId.first(open.layers.single.frames.first.id),
           ),
         );
       },
@@ -793,7 +793,11 @@ void main() {
           .singleWhere((cut) => cut.name == '12');
       final row = made.layers.singleWhere((row) => row.name == '_BG');
       final picture = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        session.brushFrameKeyForCut(made, row.id, row.frames.single.id),
+        session.brushFrameKeyForCut(
+          made,
+          row.id,
+          PictureId.first(row.frames.single.id),
+        ),
       )!;
       expect(picture.canvasSize, cel);
       final tiles = picture.tiles.keys;
@@ -891,7 +895,11 @@ void main() {
             .singleWhere((cut) => cut.name == '12');
         final cels = made.layers.singleWhere((row) => row.name == 'A');
         final picture = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-          session.brushFrameKeyForCut(made, cels.id, cels.frames.first.id),
+          session.brushFrameKeyForCut(
+            made,
+            cels.id,
+            PictureId.first(cels.frames.first.id),
+          ),
         )!;
         expect(
           picture.tiles.values.first.pixels[3],

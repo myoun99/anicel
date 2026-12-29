@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
@@ -217,7 +218,11 @@ void main() {
     final drawn = s.requireActiveCut;
     final row = drawn.layers.single;
     final picture = s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      s.brushFrameKeyForCut(drawn, row.id, row.frames.single.id),
+      s.brushFrameKeyForCut(
+        drawn,
+        row.id,
+        PictureId.first(row.frames.single.id),
+      ),
     );
     expect(picture, isNotNull, reason: '⛔전제: a drawing');
 
@@ -242,7 +247,11 @@ void main() {
     final cel = pasted.layers.single.frames.single;
     expect(
       s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(pasted, pasted.layers.single.id, cel.id),
+        s.brushFrameKeyForCut(
+          pasted,
+          pasted.layers.single.id,
+          PictureId.first(cel.id),
+        ),
       ),
       same(picture),
     );

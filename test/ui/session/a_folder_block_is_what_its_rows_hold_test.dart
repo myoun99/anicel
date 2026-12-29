@@ -201,7 +201,7 @@ void _draw(EditorSessionManager s, String layer, String frame) {
     s.brushFrameKeyForCut(
       s.requireActiveCut,
       LayerId(layer),
-      FrameId.read(frame),
+      PictureId.first(FrameId.read(frame)),
     ),
     BitmapSurface(
       canvasSize: _canvas,
@@ -224,7 +224,7 @@ void _cannotRead(EditorSessionManager s, String layer, String frame) =>
       s.brushFrameKeyForCut(
         s.requireActiveCut,
         LayerId(layer),
-        FrameId(frame),
+        PictureId.first(FrameId(frame)),
       ),
     );
 

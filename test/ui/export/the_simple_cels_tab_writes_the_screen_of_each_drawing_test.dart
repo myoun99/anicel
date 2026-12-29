@@ -123,7 +123,11 @@ void main() {
       final pixels = Uint8List(size.width * size.height * 4)
         ..setAll((y * size.width + x) * 4, rgba);
       session.renderCaches.brushFrameStore.storeBakedSurface(
-        session.brushFrameKeyForCut(cut, LayerId(row), FrameId(cel)),
+        session.brushFrameKeyForCut(
+          cut,
+          LayerId(row),
+          PictureId.first(FrameId(cel)),
+        ),
         BitmapSurface(
           canvasSize: size,
           tileSize: defaultCelTileSize,

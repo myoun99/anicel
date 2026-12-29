@@ -48,7 +48,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         selection.layerId,
-        selection.frameId,
+        selection.pictureId,
       ),
     );
   }

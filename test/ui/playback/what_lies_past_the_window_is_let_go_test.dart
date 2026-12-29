@@ -74,7 +74,7 @@ void main() {
             s.brushFrameKeyForCut(
               cut,
               LayerId('${cut.id.value}-layer'),
-              FrameId('${cut.id.value}-$i'),
+              PictureId.first(FrameId('${cut.id.value}-$i')),
             ),
             canvasSize: canvasSize,
             at: corner,

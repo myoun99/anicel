@@ -127,7 +127,7 @@ void main() {
     final key = session.brushFrameKeyForCut(
       session.requireActiveCut,
       layer.id,
-      const FrameId('c0'),
+      const PictureId.first(FrameId('c0')),
     );
     final coordinator = session.pixelEditing.coordinator!;
     final base = coordinator.currentSurfaceOf(key);
@@ -204,7 +204,7 @@ void main() {
     final key = session.brushFrameKeyForCut(
       session.requireActiveCut,
       layer.id,
-      const FrameId('c0'),
+      const PictureId.first(FrameId('c0')),
     );
     final cels = session.renderCaches.brushFrameStore;
     expect(cels.celHasRenderableContent(key), isFalse, reason: 'premise');
@@ -241,7 +241,7 @@ void main() {
     final key = session.brushFrameKeyForCut(
       session.requireActiveCut,
       layer.id,
-      const FrameId('c0'),
+      const PictureId.first(FrameId('c0')),
     );
     final run = find.byKey(const ValueKey<String>('cut-whole-run-button'));
 
@@ -291,7 +291,7 @@ void main() {
     final key = session.brushFrameKeyForCut(
       session.requireActiveCut,
       layer.id,
-      const FrameId('c0'),
+      const PictureId.first(FrameId('c0')),
     );
     final store = session.renderCaches.brushFrameStore;
 

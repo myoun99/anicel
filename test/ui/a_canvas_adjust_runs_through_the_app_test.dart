@@ -80,7 +80,7 @@ void main() {
       final key = session.brushFrameKeyForCut(
         session.requireActiveCut,
         drawn.layerId,
-        drawn.frameId,
+        drawn.pictureId,
       );
       return bitmapSurfaceContentBounds(
         session.renderCaches.brushFrameStore.bakedSurfaceOrNull(key)!,
@@ -134,7 +134,7 @@ void main() {
       trackId: const TrackId('t'),
       cutId: cut.id,
       layerId: const LayerId('l'),
-      frameId: const FrameId('kept'),
+      pictureId: const PictureId.first(FrameId('kept')),
     );
     const tileBytes = defaultCelTileSize * defaultCelTileSize * 4;
     keepInAFile(store, {

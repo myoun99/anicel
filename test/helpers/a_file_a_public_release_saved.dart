@@ -195,7 +195,7 @@ Map<BrushFrameKey, BitmapSurface> _sampleCels() {
     trackId: const TrackId('public-track'),
     cutId: CutId(cut),
     layerId: LayerId(row),
-    frameId: FrameId(picture),
+    pictureId: PictureId.first(FrameId(picture)),
   );
   return {
     cel('public-a', 'ink', 'one'): drawingOf({
@@ -218,7 +218,7 @@ Map<BrushFrameKey, BitmapSurface> _sampleCels() {
 }
 
 String _named(BrushFrameKey key) =>
-    '${key.cutId.value}/${key.layerId.value}/${key.frameId.value}';
+    '${key.cutId.value}/${key.layerId.value}/${key.pictureId.cel.value}';
 
 Map<String, Object?> _celFacts(BitmapSurface surface) {
   final coords = surface.tiles.keys.toList()

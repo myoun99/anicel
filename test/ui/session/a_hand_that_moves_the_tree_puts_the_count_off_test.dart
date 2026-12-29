@@ -189,7 +189,7 @@ void main() {
       s.brushFrameKeyForCut(
         s.requireActiveCut,
         const LayerId('open-layer'),
-        const FrameId('open-frame'),
+        const PictureId.first(FrameId('open-frame')),
       ),
       canvasSize: canvasSize,
       at: CanvasPoint(x: 1, y: 1),
@@ -376,7 +376,11 @@ void main() {
         // A row with nothing drawn lies in no frame's picture: inked.
         inkCel(
           s,
-          s.brushFrameKeyForCut(open, drawnRow, const FrameId('open-frame')),
+          s.brushFrameKeyForCut(
+            open,
+            drawnRow,
+            const PictureId.first(FrameId('open-frame')),
+          ),
           canvasSize: canvasSize,
           at: CanvasPoint(x: 1, y: 1),
           size: 2,
@@ -463,7 +467,11 @@ void main() {
       // A row with nothing drawn lies in no frame's picture: inked.
       inkCel(
         s,
-        s.brushFrameKeyForCut(open, drawnRow, const FrameId('open-frame')),
+        s.brushFrameKeyForCut(
+          open,
+          drawnRow,
+          const PictureId.first(FrameId('open-frame')),
+        ),
         canvasSize: canvasSize,
         at: CanvasPoint(x: 1, y: 1),
         size: 2,

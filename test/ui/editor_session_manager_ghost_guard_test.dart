@@ -63,8 +63,8 @@ void main() {
     final ghostSelection = s.editingCanvas.activeBrushEditorSelection;
     expect(ghostSelection, isNotNull);
     expect(
-      ghostSelection!.frameId,
-      anchorSelection!.frameId,
+      ghostSelection!.pictureId.cel,
+      anchorSelection!.pictureId.cel,
       reason: 'same cel through the ghost',
     );
   });

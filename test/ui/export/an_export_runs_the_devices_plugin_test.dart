@@ -120,7 +120,11 @@ void main() {
     );
     addTearDown(s.dispose);
     parkCold(s.renderCaches.brushFrameStore, {
-      s.brushFrameKeyForCut(s.requireActiveCut, cel, drawing): oneRed(),
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        cel,
+        const PictureId.first(drawing),
+      ): oneRed(),
     });
     return s;
   }

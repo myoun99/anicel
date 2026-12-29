@@ -116,7 +116,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         underCels.contains(cel) ? under : row(session).id,
-        FrameId(cel),
+        PictureId.first(FrameId(cel)),
       );
 
   Future<void> settle(WidgetTester tester) =>

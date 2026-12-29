@@ -56,7 +56,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final state = BrushEditSessionState(
         canvasState: committed.canvasState,
@@ -74,7 +74,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final state = BrushEditSessionState(
         canvasState: committed.canvasState,
@@ -116,7 +116,7 @@ void main() {
         materializationHistoryState: BrushBitmapMaterializationHistoryState(),
         sequence: changedSequence(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final state = BrushEditSessionState(
         canvasState: CanvasSurfaceState(currentSurface: surface()),

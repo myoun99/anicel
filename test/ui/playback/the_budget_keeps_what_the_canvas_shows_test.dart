@@ -50,7 +50,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: cut.id,
     layerId: const LayerId('l'),
-    frameId: FrameId(name),
+    pictureId: PictureId.first(FrameId(name)),
   );
 
   const names = ['a', 'b', 'c'];

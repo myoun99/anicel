@@ -175,13 +175,17 @@ void main() {
     // other.
     final store = s.renderCaches.brushFrameStore;
     store.storeBakedSurface(
-      s.brushFrameKeyForCut(cutOf(s, cut1), attach1, cel!),
+      s.brushFrameKeyForCut(cutOf(s, cut1), attach1, PictureId.first(cel!)),
       ink(cutOf(s, cut1).canvasSize),
     );
     expect(
       store
           .bakedSurfaceOrNull(
-            s.brushFrameKeyForCut(cutOf(s, cut2), attach2, cel),
+            s.brushFrameKeyForCut(
+              cutOf(s, cut2),
+              attach2,
+              PictureId.first(cel),
+            ),
           )
           ?.tiles,
       isNotEmpty,
@@ -305,7 +309,7 @@ void main() {
       frameIndex: 5,
     )!;
     s.renderCaches.brushFrameStore.storeBakedSurface(
-      s.brushFrameKeyForCut(cutOf(s, cut2), attach2, drawn),
+      s.brushFrameKeyForCut(cutOf(s, cut2), attach2, PictureId.first(drawn)),
       ink(cutOf(s, cut2).canvasSize),
     );
 
@@ -330,7 +334,11 @@ void main() {
     expect(
       s.renderCaches.brushFrameStore
           .bakedSurfaceOrNull(
-            s.brushFrameKeyForCut(cutOf(s, cut1), attach1, drawn),
+            s.brushFrameKeyForCut(
+              cutOf(s, cut1),
+              attach1,
+              PictureId.first(drawn),
+            ),
           )
           ?.tiles,
       isNotEmpty,
@@ -685,7 +693,7 @@ void main() {
       nameShownPicture(s, '1');
       final picture = shown(s, cut1, row1)!;
       s.renderCaches.brushFrameStore.storeBakedSurface(
-        s.brushFrameKeyForCut(cutOf(s, cut1), row1, picture),
+        s.brushFrameKeyForCut(cutOf(s, cut1), row1, PictureId.first(picture)),
         ink(cutOf(s, cut1).canvasSize),
       );
       s.cutVerbs.createLinkedCutFromActiveCut();

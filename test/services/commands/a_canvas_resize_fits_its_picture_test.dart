@@ -57,7 +57,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: cutId,
     layerId: row,
-    frameId: const FrameId('f'),
+    pictureId: const PictureId.first(FrameId('f')),
   );
 
   BitmapSurface inked() {

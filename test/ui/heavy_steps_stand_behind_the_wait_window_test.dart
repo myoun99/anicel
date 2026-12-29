@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
@@ -168,7 +169,7 @@ void main() {
     final cut = session.requireActiveCut;
     final keys = [
       for (final cel in cut.layers.firstWhere((one) => one.id == row).frames)
-        session.brushFrameKeyForCut(cut, row, cel.id),
+        session.brushFrameKeyForCut(cut, row, PictureId.first(cel.id)),
     ];
     final store = session.renderCaches.brushFrameStore;
     void parkThemCold() => parkCold(store, {

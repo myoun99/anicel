@@ -1,4 +1,5 @@
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
@@ -179,10 +180,18 @@ class _DirectionRows {
     final targetSide = _rows.sideOf(into);
     final bank = _BankJoined(
       origin,
-      (drawing) => _rows.keptKeyOf(originSide, origin.id, drawing),
+      (drawing) => _rows.keptKeyOf(
+        originSide,
+        origin.id,
+        picturesOf(drawing).single,
+      ),
     );
     for (final frame in target.frames) {
-      final key = _rows.keptKeyOf(targetSide, target.id, frame.id);
+      final key = _rows.keptKeyOf(
+        targetSide,
+        target.id,
+        picturesOf(frame.id).single,
+      );
       final picture = _shows(key) ? key : null;
       final one = _theOneOf(bank.alike(frame), picture, bank.at);
       if (one != null) {

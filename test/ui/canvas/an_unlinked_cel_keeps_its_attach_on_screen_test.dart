@@ -67,7 +67,11 @@ void main() {
     FrameId frame,
     List<int> rgba,
   ) {
-    final key = s.brushFrameKeyForCut(s.requireActiveCut, row, frame);
+    final key = s.brushFrameKeyForCut(
+      s.requireActiveCut,
+      row,
+      PictureId.first(frame),
+    );
     final store = s.renderCaches.brushFrameStore;
     store.storeBakedSurface(key, ink(s.requireActiveCut.canvasSize, rgba));
     store.markCelEdited(key);

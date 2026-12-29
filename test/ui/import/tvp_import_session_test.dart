@@ -213,7 +213,11 @@ void main() {
       // drawing is the only one carrying ink (a 16×12 rect), so the store
       // is the only place that can say the picture arrived.
       final inked = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        session.brushFrameKeyForCut(cuts.single, a.id, a.frames.first.id),
+        session.brushFrameKeyForCut(
+          cuts.single,
+          a.id,
+          PictureId.first(a.frames.first.id),
+        ),
       );
       expect(inked, isNotNull, reason: 'the first drawing baked');
       var painted = 0;

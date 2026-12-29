@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/pixel_clipboard_verb.dart';
@@ -183,7 +184,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         row.id,
-        row.frames.single.id,
+        PictureId.first(row.frames.single.id),
       ),
     )!;
     expect(
@@ -345,7 +346,7 @@ void main() {
           session.brushFrameKeyForCut(
             session.requireActiveCut,
             session.activeLayer!.id,
-            session.selectedFrame!.id,
+            PictureId.first(session.selectedFrame!.id),
           ),
         );
 

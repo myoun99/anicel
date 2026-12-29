@@ -23,7 +23,7 @@ void main() {
     trackId: const TrackId('track'),
     cutId: const CutId('cut'),
     layerId: const LayerId('layer'),
-    frameId: FrameId(frameId),
+    pictureId: PictureId.first(FrameId(frameId)),
   );
 
   BrushFrameEditingCoordinator coordinator() {

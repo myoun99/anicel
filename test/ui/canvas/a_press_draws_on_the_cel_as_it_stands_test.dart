@@ -41,7 +41,7 @@ void main() {
     trackId: TrackId('pc-track'),
     cutId: CutId('pc-cut'),
     layerId: layerId,
-    frameId: frameId,
+    pictureId: PictureId.first(frameId),
   );
 
   Project oneFrameProject() => Project(

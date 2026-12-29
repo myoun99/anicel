@@ -61,7 +61,7 @@ void main() {
     final key = session.brushFrameKeyForCut(
       session.requireActiveCut,
       liftedRowA,
-      FrameId('${liftedRowA.value}-0'),
+      PictureId.first(FrameId('${liftedRowA.value}-0')),
     );
     final taken = _weakly(_liftedSurfaceOf(tester, key));
     expect(

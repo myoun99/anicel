@@ -86,7 +86,11 @@ void main() {
       final cut = s.requireActiveCut;
       final row = s.layers.firstWhere((layer) => layer.kind.isDrawingCel);
       // A cel nothing was drawn on: what is pinned is when it is made.
-      final cel = s.brushFrameKeyForCut(cut, row.id, const FrameId('empty'));
+      final cel = s.brushFrameKeyForCut(
+        cut,
+        row.id,
+        const PictureId.first(FrameId('empty')),
+      );
       for (final offFor in [1, 2]) {
         final hand = _Hand(offFor: offFor);
         await judged<ui.Image>(

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/import/import_destination.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/media_asset.dart' show MediaFitMode;
@@ -118,7 +119,7 @@ void main() {
     return [
       for (final frame in row.frames)
         switch (session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-          session.brushFrameKeyForCut(cut, row.id, frame.id),
+          session.brushFrameKeyForCut(cut, row.id, PictureId.first(frame.id)),
         )) {
           final cel? => [
             for (var y = 0; y < height; y += 1)
@@ -253,7 +254,11 @@ void main() {
     final cut = came.session.requireActiveCut;
     for (final frame in came.row!.frames) {
       final cel = came.session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        came.session.brushFrameKeyForCut(cut, came.row!.id, frame.id),
+        came.session.brushFrameKeyForCut(
+          cut,
+          came.row!.id,
+          PictureId.first(frame.id),
+        ),
       );
       expect(cel?.laidBounds?.width, cut.canvasSize.width);
       expect(cel?.laidBounds?.height, cut.canvasSize.height);
@@ -278,7 +283,7 @@ void main() {
     final row = cut.layers.singleWhere((layer) => layer.name == 'run');
     for (final frame in row.frames) {
       final cel = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        session.brushFrameKeyForCut(cut, row.id, frame.id),
+        session.brushFrameKeyForCut(cut, row.id, PictureId.first(frame.id)),
       );
       expect(cel?.canvasSize, cut.canvasSize, reason: 'cel ${frame.name}');
       expect(cel?.tiles, isNotEmpty);

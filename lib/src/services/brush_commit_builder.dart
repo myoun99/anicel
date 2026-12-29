@@ -26,7 +26,7 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
   required BitmapSurface surface,
   required BrushDabSequence sequence,
   required LayerId layerId,
-  required FrameId frameId,
+  required PictureId pictureId,
   Uint8List? prerasterizedStrokePixels,
   DirtyRegion? prerasterizedStrokeBounds,
   BrushBlendMode blendMode = BrushBlendMode.color,
@@ -49,7 +49,7 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
       promotedTiles,
       on: surface,
       layerId: layerId,
-      frameId: frameId,
+      pictureId: pictureId,
     );
   }
   // Pen-up fast path: when the interactive view already rasterized the
@@ -102,7 +102,7 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
       ),
       on: surface,
       layerId: layerId,
-      frameId: frameId,
+      pictureId: pictureId,
     );
   }
   // 🚨F-12: a stroke OPACITY needs the whole stroke as one buffer for
@@ -130,13 +130,13 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
         surface: on,
         sequence: BrushDabSequence([stamp], sequence.opacity),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: pictureId,
         blendMode: blendMode,
         selection: selection,
       ),
       (dirtyTiles) => cacheInvalidationPlanForDirtyTiles(
         layerId: layerId,
-        frameId: frameId,
+        pictureId: pictureId,
         dirtyTiles: dirtyTiles,
       ),
     );
@@ -231,7 +231,7 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
         );
   final cacheInvalidationPlan = cacheInvalidationPlanForDirtyTiles(
     layerId: layerId,
-    frameId: frameId,
+    pictureId: pictureId,
     dirtyTiles: materialization.dirtyTiles,
   );
 
@@ -283,7 +283,7 @@ BrushCommitResult _installed(
   List<PlacedTile> tiles, {
   required BitmapSurface on,
   required LayerId layerId,
-  required FrameId frameId,
+  required PictureId pictureId,
 }) {
   if (tiles.isEmpty) {
     return BrushCommitResult.noOp(surface: on);
@@ -299,7 +299,7 @@ BrushCommitResult _installed(
     dirtyTiles: dirtyTiles,
     cacheInvalidationPlan: cacheInvalidationPlanForDirtyTiles(
       layerId: layerId,
-      frameId: frameId,
+      pictureId: pictureId,
       dirtyTiles: dirtyTiles,
     ),
   );

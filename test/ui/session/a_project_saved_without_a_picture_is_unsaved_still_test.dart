@@ -39,7 +39,7 @@ void main() {
     cel = s.brushFrameKeyForCut(
       s.requireActiveCut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
   });
 

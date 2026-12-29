@@ -64,7 +64,7 @@ void main() {
       trackId: key.trackId,
       cutId: key.cutId,
       layerId: key.layerId,
-      frameId: const FrameId('another'),
+      pictureId: const PictureId.first(FrameId('another')),
     );
     final there = photos();
     expect(

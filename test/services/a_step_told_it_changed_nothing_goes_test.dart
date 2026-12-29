@@ -348,7 +348,7 @@ const _cel = BrushFrameKey(
   trackId: TrackId('t'),
   cutId: CutId('c'),
   layerId: LayerId('l'),
-  frameId: FrameId('f'),
+  pictureId: PictureId.first(FrameId('f')),
 );
 
 /// A step that cannot say it changed nothing, its payload in the room.

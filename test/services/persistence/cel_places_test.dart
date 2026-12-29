@@ -128,7 +128,7 @@ void main() {
         trackId: const TrackId('t'),
         cutId: CutId(cutId),
         layerId: LayerId(layerId),
-        frameId: FrameId(frameId),
+        pictureId: PictureId.first(FrameId(frameId)),
       );
 
   /// Where each of [keys] sits in [project], in the order it answers in.
@@ -182,7 +182,9 @@ void main() {
             trackId: const TrackId('t'),
             cutId: const CutId('c2'),
             layerId: const LayerId('b'),
-            frameId: movieCelFrameId(const FrameId('b1'), elapsed),
+            pictureId: PictureId.first(
+              movieCelFrameId(const FrameId('b1'), elapsed),
+            ),
           ),
       ]),
       ['drawing 2/B/x', 'drawing 2/B/x'],

@@ -33,7 +33,7 @@ void main() {
           trackId: celTextTestKey.trackId,
           cutId: celTextTestKey.cutId,
           layerId: celTextTestKey.layerId,
-          frameId: FrameId(frame),
+          pictureId: PictureId.first(FrameId(frame)),
         ),
         picture,
       );

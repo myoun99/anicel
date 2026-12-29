@@ -46,7 +46,7 @@ void main() {
     final drawnKey = s.brushFrameKeyForCut(
       s.requireActiveCut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     final copy = '${folder.path.replaceAll('\\', '/')}/staged.anicel';
 
@@ -93,7 +93,7 @@ void main() {
     final drawnKey = s.brushFrameKeyForCut(
       s.requireActiveCut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     final home = '${folder.path.replaceAll('\\', '/')}/home.anicel';
     await s.projectDoor.saveProjectToFile(home, asked: SaveAsked.byAPerson);
@@ -179,7 +179,7 @@ void main() {
     final drawnKey = s.brushFrameKeyForCut(
       s.requireActiveCut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     final base = folder.path.replaceAll('\\', '/');
     final original = '$base/original.anicel';

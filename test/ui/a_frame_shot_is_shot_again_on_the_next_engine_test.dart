@@ -143,7 +143,11 @@ void main() {
     addTearDown(session.dispose);
     final cut = session.repository.requireProject().tracks.single.cuts.single;
     parkCold(session.renderCaches.brushFrameStore, {
-      session.brushFrameKeyForCut(cut, layerId, frameId): ink(),
+      session.brushFrameKeyForCut(
+        cut,
+        layerId,
+        const PictureId.first(frameId),
+      ): ink(),
     });
     return (session, cut);
   }

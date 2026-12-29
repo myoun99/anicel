@@ -30,7 +30,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('l'),
-    frameId: FrameId(id),
+    pictureId: PictureId.first(FrameId(id)),
   );
 
   late BrushFrameStore store;
@@ -310,7 +310,7 @@ final class _Pictures implements UnreadPictures {
 
   @override
   Map<BrushFrameKey, String> namesOf(Iterable<BrushFrameKey> cels) => {
-    for (final cel in cels) cel: '${cel.frameId}',
+    for (final cel in cels) cel: '${cel.pictureId.cel}',
   };
 
   @override

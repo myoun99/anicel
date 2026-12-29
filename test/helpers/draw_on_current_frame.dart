@@ -5,6 +5,7 @@ import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
@@ -34,7 +35,7 @@ void inkTheCurrentCel(EditorSessionManager s) {
     s.brushFrameKeyForCut(
       s.requireActiveCut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     ),
     canvasSize: s.requireActiveCut.canvasSize,
     at: CanvasPoint(x: 10, y: 10),
@@ -53,7 +54,7 @@ EditorSessionManager inkEveryCel(EditorSessionManager s) {
         for (final cel in row.frames) {
           inkCel(
             s,
-            s.brushFrameKeyForCut(cut, row.id, cel.id),
+            s.brushFrameKeyForCut(cut, row.id, PictureId.first(cel.id)),
             canvasSize: cut.canvasSize,
             at: CanvasPoint(x: 1, y: 1),
             size: 2,

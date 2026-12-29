@@ -44,7 +44,7 @@ void main() {
     trackId: TrackId('mf-track'),
     cutId: CutId('mf-cut'),
     layerId: layerId,
-    frameId: frameId,
+    pictureId: PictureId.first(frameId),
   );
 
   /// How far the row lies from where it is drawn: what shows in the middle

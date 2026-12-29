@@ -35,7 +35,7 @@ void main() {
     trackId: TrackId('bench-track'),
     cutId: CutId('bench-cut'),
     layerId: LayerId('bench-layer'),
-    frameId: FrameId('bench-frame'),
+    pictureId: PictureId.first(FrameId('bench-frame')),
   );
 
   /// A ~30-dab 60px stroke whose position walks the canvas so consecutive

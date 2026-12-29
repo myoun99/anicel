@@ -198,7 +198,7 @@ void main() {
       tester
           .widget<MainCanvasBrushHost>(find.byType(MainCanvasBrushHost))
           .selection
-          ?.frameId,
+          ?.pictureId.cel,
       const FrameId('held1'),
     );
     expect(pictured(tester), 4);

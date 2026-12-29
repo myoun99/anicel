@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_placement.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -45,7 +46,7 @@ void main() {
       s.brushFrameKeyForCut(
         s.requireActiveCut,
         base,
-        s.layerById(base)!.frames.first.id,
+        PictureId.first(s.layerById(base)!.frames.first.id),
       ),
     );
     var red = 10;
@@ -97,11 +98,15 @@ void main() {
     final pairs = [
       for (final cel in s.layerById(base)!.frames)
         (
-          s.brushFrameKeyForCut(s.requireActiveCut, base, cel.id),
+          s.brushFrameKeyForCut(
+            s.requireActiveCut,
+            base,
+            PictureId.first(cel.id),
+          ),
           s.brushFrameKeyForCut(
             s.requireActiveCut,
             mirror,
-            s.layerById(mirror)!.baseFrameLinks[cel.id]!,
+            PictureId.first(s.layerById(mirror)!.baseFrameLinks[cel.id]!),
           ),
         ),
     ];

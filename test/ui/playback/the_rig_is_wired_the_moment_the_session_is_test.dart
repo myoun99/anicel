@@ -108,7 +108,7 @@ void main() {
         s.brushFrameKeyForCut(
           s.requireActiveCut,
           const LayerId('layer'),
-          FrameId(cel),
+          PictureId.first(FrameId(cel)),
         ),
         canvasSize: const CanvasSize(width: 256, height: 256),
         at: CanvasPoint(x: 128, y: 128),

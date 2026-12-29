@@ -367,7 +367,7 @@ void main() {
       surface: base,
       sequence: BrushDabSequence(funneled.sourceDabs),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
       prerasterizedStrokePixels: funneled.strokePixels,
       prerasterizedStrokeBounds: funneled.strokeBounds,
       selection: funneled.selection,
@@ -385,7 +385,7 @@ void main() {
       blendMode: BrushBlendMode.color,
       selection: soft,
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
     );
     final shown = base.putMaterializedTiles([
       for (final tile in promoted) (coord: tile.coord, tile: tile.tile),
@@ -408,7 +408,7 @@ void main() {
       surface: moved,
       sequence: BrushDabSequence(funneled.sourceDabs),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
       promotedBase: funneled.promotedBase,
       promotedTiles: funneled.promotedTiles,
       selection: funneled.selection,
@@ -442,7 +442,7 @@ void main() {
         blendMode: BrushBlendMode.color,
         selection: soft,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       ))
         (coord: tile.coord, tile: tile.tile),
     ];
@@ -484,7 +484,7 @@ void main() {
       surface: moved,
       sequence: BrushDabSequence(funneled.sourceDabs),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
       promotedBase: funneled.promotedBase,
       promotedTiles: funneled.promotedTiles,
       selection: funneled.selection,
@@ -528,7 +528,7 @@ void main() {
           surface: small,
           sequence: BrushDabSequence([paintDab(150, 100)]),
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
           selection: selection,
         ),
         throwsStateError,
@@ -611,7 +611,7 @@ void main() {
           ),
       ]),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
       selection: SelectionClip.outline(rect(100, 0, 200, 200)),
     ).afterSurface;
 
@@ -733,7 +733,7 @@ void main() {
         surface: BitmapSurface(canvasSize: canvas, tileSize: engineTile),
         sequence: BrushDabSequence([paintDab(150, 100).copyWith(size: 400)]),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
         selection: SelectionClip.of(region, wall: wall, options: options),
       ).afterSurface;
 
@@ -907,7 +907,7 @@ void main() {
         blendMode: BrushBlendMode.color,
         selection: clip,
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       expect(fill, isNotEmpty, reason: 'fixture premise');
       for (var stroke = 0; stroke < 2; stroke += 1) {

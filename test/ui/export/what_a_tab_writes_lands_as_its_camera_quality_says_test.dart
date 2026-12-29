@@ -120,7 +120,11 @@ void main() {
       }
     }
     parkCold(session.renderCaches.brushFrameStore, {
-      session.brushFrameKeyForCut(session.requireActiveCut, rowId, drawing.id):
+      session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        rowId,
+        PictureId.first(drawing.id),
+      ):
           BitmapSurface(
             canvasSize: size,
             tileSize: side,
@@ -368,7 +372,11 @@ void main() {
       }
     }
     parkCold(session.renderCaches.brushFrameStore, {
-      session.brushFrameKeyForCut(session.requireActiveCut, row, cell.id):
+      session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        row,
+        PictureId.first(cell.id),
+      ):
           BitmapSurface(
             canvasSize: canvas,
             tileSize: side,

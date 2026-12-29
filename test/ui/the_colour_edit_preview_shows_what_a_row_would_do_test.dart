@@ -110,7 +110,7 @@ void main() {
   }) => session.brushFrameKeyForCut(
     session.requireActiveCut,
     row,
-    FrameId('${row.value}-$at'),
+    PictureId.first(FrameId('${row.value}-$at')),
   );
 
   /// [row]'s cel at frame [at] inked at [alpha] over its first tile — under

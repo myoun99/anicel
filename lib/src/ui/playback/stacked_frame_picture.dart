@@ -131,7 +131,7 @@ FramePictureKey framePictureKeyOf(
 CompositeLayerSignature _signatureOf(_StackedCel stacked, int revision) =>
     CompositeLayerSignature(
       layerId: stacked.cel.layerId,
-      frameId: stacked.cel.frameId,
+      pictureId: stacked.cel.pictureId,
       opacity: stacked.opacity,
       sourceRevision: revision,
       blendMode: stacked.blendMode,

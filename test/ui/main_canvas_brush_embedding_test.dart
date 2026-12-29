@@ -142,7 +142,7 @@ void main() {
         mainCanvasView(),
       );
       expect(brushView.layerId, const LayerId('editor-layer'));
-      expect(brushView.frameId, const FrameId('editor-frame-1'));
+      expect(brushView.pictureId.cel, const FrameId('editor-frame-1'));
       expect(find.text('Active Frame: Frame 1 (frame-1)'), findsNothing);
       expect(find.text('Debug Reset Session'), findsNothing);
     },
@@ -495,7 +495,7 @@ void main() {
       trackId: TrackId('track'),
       cutId: CutId('cut-a'),
       layerId: LayerId('layer-a'),
-      frameId: FrameId('frame-a'),
+      pictureId: PictureId.first(FrameId('frame-a')),
     );
     // ⚠️DEVICE units at the prop; the assertion below reads the canvas
     // view, which is LOGICAL — so the seed converts and the expectation
@@ -516,7 +516,7 @@ void main() {
                     trackId: TrackId('track'),
                     cutId: CutId('cut-b'),
                     layerId: LayerId('layer-b'),
-                    frameId: FrameId('frame-b'),
+                    pictureId: PictureId.first(FrameId('frame-b')),
                   ),
                 ),
                 child: const Text('Switch selection'),
@@ -530,14 +530,14 @@ void main() {
                       trackId: TrackId('track'),
                       cutId: CutId('cut-a'),
                       layerId: LayerId('layer-a'),
-                      frameId: FrameId('frame-a'),
+                      pictureId: PictureId.first(FrameId('frame-a')),
                     ),
                     BrushFrameKey(
                       projectId: ProjectId('project'),
                       trackId: TrackId('track'),
                       cutId: CutId('cut-b'),
                       layerId: LayerId('layer-b'),
-                      frameId: FrameId('frame-b'),
+                      pictureId: PictureId.first(FrameId('frame-b')),
                     ),
                   ],
                   viewport: viewport,

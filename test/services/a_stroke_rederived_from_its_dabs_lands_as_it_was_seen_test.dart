@@ -166,7 +166,7 @@ void main() {
     surface: base,
     sequence: BrushDabSequence(dabs),
     layerId: layerId,
-    frameId: frameId,
+    pictureId: const PictureId.first(frameId),
     blendMode: mode,
   ).afterSurface;
 
@@ -257,7 +257,7 @@ void main() {
           surface: base,
           sequence: BrushDabSequence(dabs, 0.5),
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
           blendMode: mode,
         ).afterSurface,
         base.putTiles([
@@ -310,7 +310,7 @@ void main() {
           surface: base,
           sequence: BrushDabSequence(dabs),
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
           prerasterizedStrokePixels: clipped.strokePixels,
           prerasterizedStrokeBounds: clipped.strokeBounds,
           blendMode: mode,

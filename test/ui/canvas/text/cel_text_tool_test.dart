@@ -138,7 +138,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('another'),
+    pictureId: PictureId.first(FrameId('another')),
   );
 
   group('a new text', () {

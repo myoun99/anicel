@@ -14,14 +14,14 @@ void main() {
         trackId: TrackId('track-1'),
         cutId: CutId('cut-1'),
         layerId: LayerId('layer-1'),
-        frameId: FrameId('frame-1'),
+        pictureId: PictureId.first(FrameId('frame-1')),
       );
 
       expect(key.projectId, const ProjectId('project-1'));
       expect(key.trackId, const TrackId('track-1'));
       expect(key.cutId, const CutId('cut-1'));
       expect(key.layerId, const LayerId('layer-1'));
-      expect(key.frameId, const FrameId('frame-1'));
+      expect(key.pictureId.cel, const FrameId('frame-1'));
     });
 
     test('compares every path component', () {
@@ -30,7 +30,7 @@ void main() {
         trackId: TrackId('track-1'),
         cutId: CutId('cut-1'),
         layerId: LayerId('layer-1'),
-        frameId: FrameId('frame-1'),
+        pictureId: PictureId.first(FrameId('frame-1')),
       );
 
       expect(key, equals(key));
@@ -42,7 +42,7 @@ void main() {
             trackId: TrackId('track-1'),
             cutId: CutId('cut-1'),
             layerId: LayerId('layer-1'),
-            frameId: FrameId('frame-1'),
+            pictureId: PictureId.first(FrameId('frame-1')),
           ),
         ),
       );
@@ -55,7 +55,7 @@ void main() {
               trackId: TrackId('track-1'),
               cutId: CutId('cut-1'),
               layerId: LayerId('layer-1'),
-              frameId: FrameId('frame-1'),
+              pictureId: PictureId.first(FrameId('frame-1')),
             ),
           ),
         ),

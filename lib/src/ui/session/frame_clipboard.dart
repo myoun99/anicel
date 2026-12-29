@@ -10,6 +10,7 @@ import '../../models/bitmap_surface.dart';
 import '../../models/brush_stamp_image.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut.dart' show Cut;
 import '../../models/exposure_instruction.dart';
 import '../../models/frame.dart';
@@ -855,7 +856,10 @@ class FrameClipboard implements BringsMedia {
   /// — taken at the copy, for the reason [_celsCarriedBy] gives.
   ///
   /// Of [cels], those [row] holds — in the cut it is in.
-  Map<FrameId, CopiedPicture> _picturesCarriedBy(Layer row, List<Frame> cels) {
+  Map<PictureId, CopiedPicture> _picturesCarriedBy(
+    Layer row,
+    List<Frame> cels,
+  ) {
     final cut = _cutHolding(row.id);
     if (cut == null) {
       return const {};
@@ -866,7 +870,7 @@ class FrameClipboard implements BringsMedia {
         for (final cel in cels)
           if (row.frameById(cel.id) != null) cel,
       ],
-      keyOf: (cel) => _project.brushFrameKeyForCut(cut, row.id, cel),
+      keyOf: (picture) => _project.brushFrameKeyForCut(cut, row.id, picture),
     );
   }
 
@@ -1037,8 +1041,10 @@ class FrameClipboard implements BringsMedia {
           from: start,
           until: endExclusive,
         ).toSet())
-          if (store.celHasRenderableContent(
-            _project.brushFrameKeyForCut(cut, row.id, cel),
+          if (picturesOf(cel).any(
+            (picture) => store.celHasRenderableContent(
+              _project.brushFrameKeyForCut(cut, row.id, picture),
+            ),
           ))
             cel,
       ];
@@ -1068,11 +1074,11 @@ class FrameClipboard implements BringsMedia {
         if (cut == null) {
           continue;
         }
-        for (final cel in cels) {
+        for (final picture in cels.expand(picturesOf)) {
           _project.historyManager.execute(
             CelPictureReplaceCommand(
               coordinator: coordinator,
-              frameKey: _project.brushFrameKeyForCut(cut, row, cel),
+              frameKey: _project.brushFrameKeyForCut(cut, row, picture),
               picture: _blankPictureAt(cut.canvasSize),
               cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
               description: description,
@@ -2118,7 +2124,7 @@ class FrameClipboard implements BringsMedia {
     // across this after the splice (F-62). Empty for a LINKED paste, which
     // mints nothing.
     final mintedByLayer =
-        <(LayerId, Map<FrameId, FrameId>, Map<FrameId, CopiedPicture>)>[];
+        <(LayerId, Map<FrameId, FrameId>, Map<PictureId, CopiedPicture>)>[];
     // Which handwriting each pasted block starts as a copy of, per row —
     // linked or not, a block writes on the conte for itself.
     final handwritten =
@@ -2326,8 +2332,14 @@ class FrameClipboard implements BringsMedia {
     return cut == null
         ? const []
         : [
-            for (final cel in _picturesTakenOn(landing).keys)
-              _project.brushFrameKeyForCut(cut, landing.target.id, cel),
+            for (final MapEntry(key: cel, value: drawing)
+                in _picturesTakenOn(landing).entries)
+              for (final picture in picturesOf(drawing))
+                _project.brushFrameKeyForCut(
+                  cut,
+                  landing.target.id,
+                  picture.of(cel),
+                ),
           ];
   }
 
@@ -2337,12 +2349,16 @@ class FrameClipboard implements BringsMedia {
     if (coordinator == null || cut == null) {
       return;
     }
-    final taken = _picturesTakenOn(landing);
-    for (final MapEntry(key: cel, value: drawing) in taken.entries) {
-      final key = _project.brushFrameKeyForCut(cut, landing.target.id, cel);
+    final taken = [
+      for (final MapEntry(key: cel, value: drawing)
+          in _picturesTakenOn(landing).entries)
+        for (final picture in picturesOf(drawing)) (picture, picture.of(cel)),
+    ];
+    for (final (source, hung) in taken) {
+      final key = _project.brushFrameKeyForCut(cut, landing.target.id, hung);
       final now = coordinator.currentSurfaceOf(key);
       final picture =
-          (landing.pictures[drawing] ?? _blankPictureAt(cut.canvasSize))
+          (landing.pictures[source] ?? _blankPictureAt(cut.canvasSize))
               .laidOn(cut.canvasSize);
       if (identical(picture.surface, now) ||
           !picture.surface.showsSomething && !now.showsSomething) {
@@ -2707,7 +2723,7 @@ typedef _PasteLanding = ({
   TimelineClipRow clip,
   List<Frame> cels,
   List<AudioClip> sounds,
-  Map<FrameId, CopiedPicture> pictures,
+  Map<PictureId, CopiedPicture> pictures,
   Map<String, CopiedPicture> handwriting,
 });
 
@@ -2944,7 +2960,7 @@ class _CopiedRow {
   /// The pictures those cels showed when they were copied, by cel id — BY
   /// VALUE so a paste in any cut brings the drawing (F-161). A cel with no
   /// picture of its own is simply absent.
-  final Map<FrameId, CopiedPicture> pictures;
+  final Map<PictureId, CopiedPicture> pictures;
 
   /// The handwriting the clip's blocks showed on the conte when they were
   /// copied, by each block's id — BY VALUE for [pictures]' reason. A block
@@ -3033,8 +3049,9 @@ class FrameBoard {
     final standing = copy?.rows
         .where((row) => row.layerId == copy.layerId)
         .firstOrNull;
-    final picture =
-        standing?.pictures[copy?.frameId]?.surface ?? _drawings.firstOrNull;
+    final cel = copy?.frameId;
+    final shown = cel == null ? null : standing?.pictures[pictureShownBy(cel)];
+    final picture = shown?.surface ?? _drawings.firstOrNull;
     if (picture == null) {
       return null;
     }

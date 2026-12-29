@@ -165,7 +165,11 @@ void main() {
         ('depth', map ?? depth),
         ('checker', checker),
       ])
-        s.brushFrameKeyForCut(cut, LayerId(id), FrameId('$id-f')): surface,
+        s.brushFrameKeyForCut(
+          cut,
+          LayerId(id),
+          PictureId.first(FrameId('$id-f')),
+        ): surface,
     });
     final renderer = ExportFrameRenderer(session: s, keepsRowsApart: true);
     addTearDown(renderer.dispose);

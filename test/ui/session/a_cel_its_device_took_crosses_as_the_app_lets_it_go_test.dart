@@ -295,5 +295,5 @@ BrushFrameKey celOf(EditorSessionManager s, String frame) =>
     s.brushFrameKeyForCut(
       s.requireActiveCut,
       const LayerId('layer'),
-      FrameId(frame),
+      PictureId.first(FrameId(frame)),
     );

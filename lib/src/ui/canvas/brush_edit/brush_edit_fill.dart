@@ -527,7 +527,7 @@ class _BrushEditFill implements GradientRangeHold {
       blendMode: blend,
       selection: _state.widget.selectionNow?.call(),
       layerId: _state.widget.layerId,
-      frameId: _state.widget.frameId,
+      pictureId: _state.widget.pictureId,
     );
     if (promoted.isEmpty) {
       // Nothing to land: outside the selection, or a no-op on these

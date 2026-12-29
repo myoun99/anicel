@@ -13,6 +13,7 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
@@ -328,7 +329,11 @@ BrushFrameKey _aCelOf(EditorSessionManager s) {
   final layer = cut.layers.firstWhere(
     (layer) => layer.kind.holdsDrawings && layer.frames.isNotEmpty,
   );
-  return s.brushFrameKeyForCut(cut, layer.id, layer.frames.first.id);
+  return s.brushFrameKeyForCut(
+    cut,
+    layer.id,
+    PictureId.first(layer.frames.first.id),
+  );
 }
 
 /// One stroke across [key]'s canvas — the touched tiles are what the next

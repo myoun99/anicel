@@ -68,7 +68,7 @@ void main() {
       trackId: const TrackId('track'),
       cutId: cutId,
       layerId: const LayerId('l'),
-      frameId: const FrameId('drawn'),
+      pictureId: const PictureId.first(FrameId('drawn')),
     );
     s.renderCaches.brushFrameStore.storeBakedSurface(
       key,

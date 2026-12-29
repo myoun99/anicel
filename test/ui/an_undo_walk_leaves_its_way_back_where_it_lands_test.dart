@@ -159,7 +159,7 @@ void main() {
     final key = s.brushFrameKeyForCut(
       s.requireActiveCut,
       cel.layerId,
-      cel.frameId,
+      cel.pictureId,
     );
     (CanvasSize, CanvasSize) canvasAndPicture() => (
       s.requireActiveCut.canvasSize,

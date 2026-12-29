@@ -307,7 +307,7 @@ class _CelPlaceIndex {
   /// holds ([movieCelOf]): the pictures of its span are one file's, on one
   /// block.
   static FrameId _drawingOf(BrushFrameKey key) =>
-      movieCelOf(key.frameId)?.held ?? key.frameId;
+      movieCelOf(key.pictureId.cel)?.held ?? key.pictureId.cel;
 
   _Found placeOf(BrushFrameKey key) {
     final found = isConteInkRowKey(key)

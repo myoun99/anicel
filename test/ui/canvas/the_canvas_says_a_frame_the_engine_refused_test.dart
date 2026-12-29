@@ -116,7 +116,7 @@ void main() {
         session.brushFrameKeyForCut(
           session.requireActiveCut,
           row.id,
-          const FrameId('bad'),
+          const PictureId.first(FrameId('bad')),
         ): inkTooFarApart(defaultCelTileSize),
       });
       Future<void> standsOn(int frame, {required bool refused}) async {

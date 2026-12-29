@@ -1,6 +1,7 @@
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../brush_frame_store.dart';
@@ -110,13 +111,13 @@ final class LinkPartCopies {
         cutId: copier.cutId,
         layerId: copier.layerId,
       );
-      for (final frame in row.frames) {
+      for (final picture in row.frames.expand((cel) => picturesOf(cel.id))) {
         final key = BrushFrameKey(
           projectId: project.id,
           trackId: copier.trackId,
           cutId: copier.cutId,
           layerId: copier.layerId,
-          frameId: frame.id,
+          pictureId: picture,
         );
         taken.add((
           from: store.canonicalKeyOf(key),

@@ -183,7 +183,7 @@ void main() {
         s.brushFrameKeyForCut(
           cutOf(s),
           LayerId(cel.split('-').first),
-          FrameId(cel),
+          PictureId.first(FrameId(cel)),
         ),
         canvasSize: cutOf(s).canvasSize,
         at: CanvasPoint(x: 10, y: 10),

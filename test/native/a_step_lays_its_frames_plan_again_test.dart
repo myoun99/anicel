@@ -79,7 +79,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: LayerId(layer),
-    frameId: const FrameId('f'),
+    pictureId: const PictureId.first(FrameId('f')),
   );
   final drawn = celOf('drawn');
   final below = celOf('below');

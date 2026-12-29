@@ -11,6 +11,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/cut_piece.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
@@ -116,7 +117,7 @@ void main() {
       s.brushFrameKeyForCut(
         s.requireActiveCut,
         s.activeLayerId!,
-        s.selectedFrame!.id,
+        PictureId.first(s.selectedFrame!.id),
       ),
       BitmapSurface(
         canvasSize: s.requireActiveCut.canvasSize,

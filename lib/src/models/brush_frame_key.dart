@@ -10,20 +10,20 @@ class BrushFrameKey {
     required this.trackId,
     required this.cutId,
     required this.layerId,
-    required this.frameId,
+    required this.pictureId,
   });
 
   final ProjectId projectId;
   final TrackId trackId;
   final CutId cutId;
   final LayerId layerId;
-  final FrameId frameId;
+  final PictureId pictureId;
 
-  /// The cel as its painters name it — its row and its frame, without the
+  /// The cel as its painters name it — its row and its picture, without the
   /// project, track and cut this key finds it through: what a canvas shows
   /// (`ShownCel`), a tile picture's lineage and the engine ledger's cel are
   /// keyed by.
-  (LayerId, FrameId) get cel => (layerId, frameId);
+  (LayerId, PictureId) get cel => (layerId, pictureId);
 
   /// The cel a surface that is nobody's is named by — the selection
   /// float's: one name for every such surface, where a painter's [cel] is
@@ -40,10 +40,11 @@ class BrushFrameKey {
           other.trackId == trackId &&
           other.cutId == cutId &&
           other.layerId == layerId &&
-          other.frameId == frameId;
+          other.pictureId == pictureId;
 
   @override
-  int get hashCode => Object.hash(projectId, trackId, cutId, layerId, frameId);
+  int get hashCode =>
+      Object.hash(projectId, trackId, cutId, layerId, pictureId);
 
   @override
   String toString() =>
@@ -52,6 +53,6 @@ class BrushFrameKey {
       'trackId: $trackId, '
       'cutId: $cutId, '
       'layerId: $layerId, '
-      'frameId: $frameId'
+      'pictureId: $pictureId'
       ')';
 }

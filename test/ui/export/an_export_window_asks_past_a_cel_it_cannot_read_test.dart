@@ -122,7 +122,11 @@ void main() {
   );
 
   BrushFrameKey celOf(EditorSessionManager session, LayerId layer) =>
-      session.brushFrameKeyForCut(session.requireActiveCut, layer, drawing);
+      session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        layer,
+        const PictureId.first(drawing),
+      );
 
   /// A cut of the row under, red 40, and the one over, red 200 — each cel
   /// kept in a file of the run's room — the row under in hand; where

@@ -54,7 +54,7 @@ void main() {
             tileSize: defaultCelTileSize,
           ),
           layerId: const LayerId('layer-a'),
-          frameId: frame,
+          pictureId: PictureId.first(frame),
           editable: true,
           inputSettings: () => BrushEditCanvasInputSettings.defaults,
           overlayModel: hostsOverlay,

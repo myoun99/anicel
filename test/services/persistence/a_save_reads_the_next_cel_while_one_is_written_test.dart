@@ -92,7 +92,7 @@ BrushFrameKey _keyOfTheCurrentCel(EditorSessionManager s) {
   return s.brushFrameKeyForCut(
     s.requireActiveCut,
     selection.layerId,
-    selection.frameId,
+    selection.pictureId,
   );
 }
 

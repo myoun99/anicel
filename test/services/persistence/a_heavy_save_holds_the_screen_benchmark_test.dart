@@ -59,7 +59,7 @@ void main() {
         s.brushFrameKeyForCut(
           s.requireActiveCut,
           selection.layerId,
-          selection.frameId,
+          selection.pictureId,
         ),
       );
       _inkTheWholeCel(s, keys.last, shade: i);

@@ -87,7 +87,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   // The cel's tiles: one left of the page, on the pasteboard, and the
   // page's two.

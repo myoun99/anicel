@@ -150,6 +150,35 @@ extension type const FrameId._(Object value) implements Object {
   };
 }
 
+/// A picture's name: what the stores keep one under, inside its row
+/// (`BrushFrameKey`), and what a canvas, a tile and a composite's signature
+/// call it by.
+///
+/// 🗣️A cel holds layers of its own (유저 2026-12-29, card
+/// a-cel-holds-layers-of-its-own), each with a picture — so 「which cel」 and
+/// 「where is its picture」 are two questions, and a key takes no cel's id:
+/// which of the cel's pictures is meant is said where the key is made
+/// (`cel_pictures.dart`). ↩️One [FrameId] answered both.
+///
+/// A cel's first picture is named by the cel itself: a cel of one picture
+/// holds nothing more for it, and a file names it as it always did.
+extension type const PictureId._(Object value) implements Object {
+  /// The picture [cel] is born with.
+  const PictureId.first(FrameId cel) : this._(cel);
+
+  /// [read] as a file names a picture ([spelling]).
+  factory PictureId.read(Object? read) => PictureId.first(FrameId.read(read));
+
+  /// The cel this is a picture of.
+  FrameId get cel => FrameId._(value);
+
+  /// The picture [copy], a copy of this one's cel, holds in its place.
+  PictureId of(FrameId copy) => PictureId.first(copy);
+
+  /// The name as one string that spells it back ([PictureId.read]).
+  String get spelling => cel.spelling;
+}
+
 /// What begins every [FrameId.spelling] that is not a name.
 const String _mark = '\u0001';
 

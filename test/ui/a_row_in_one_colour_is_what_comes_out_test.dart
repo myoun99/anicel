@@ -112,7 +112,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         a,
-        const FrameId('a-1'),
+        const PictureId.first(FrameId('a-1')),
       ),
       ink(),
     );

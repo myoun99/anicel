@@ -355,7 +355,7 @@ void main() {
         surface: base,
         sequence: BrushDabSequence(strokeDabs),
         layerId: const LayerId('l'),
-        frameId: const FrameId('f'),
+        pictureId: const PictureId.first(FrameId('f')),
       );
 
       expect(composite.dirtyTiles.isNotEmpty, isTrue);
@@ -465,7 +465,7 @@ void main() {
         surface: base,
         sequence: BrushDabSequence(eraseDabs),
         layerId: const LayerId('l'),
-        frameId: const FrameId('f'),
+        pictureId: const PictureId.first(FrameId('f')),
       );
 
       // ↩️Compared against per-dab erasing within 8 levels, for the reason

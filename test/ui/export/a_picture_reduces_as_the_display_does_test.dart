@@ -105,7 +105,7 @@ void main() {
         session.brushFrameKeyForCut(
           cut,
           const LayerId('a'),
-          const FrameId('f'),
+          const PictureId.first(FrameId('f')),
         ),
         BitmapSurface(canvasSize: canvas, tileSize: size).putTiles([
           (
