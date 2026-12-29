@@ -1318,7 +1318,8 @@ Future<void> handWrittenFilesToUser(
   BuildContext context, {
   required Future<void> Function(String folder) write,
 }) async {
-  switch (await askWhereOutputsGo(context, loneFileName: null)) {
+  final place = await askWhereOutputsGo(context, loneFileName: null);
+  switch (place) {
     case ExportIntoFolder(:final folderPath):
       await write(folderPath);
     case ExportHandOver(:final into):
