@@ -31,6 +31,7 @@ import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
     show AnicelCelBlob;
 import 'package:anicel/src/services/persistence/cel_layers_as_rows.dart';
 import 'package:anicel/src/services/persistence/cel_names_in_file.dart';
+import 'package:anicel/src/services/persistence/rows_of_cel_layers.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
@@ -195,11 +196,30 @@ void main() {
     onWrote: onWrote,
   );
 
+  /// The bytes of each picture the file at [from] holds, by its entry.
+  Map<AnicelZipEntry, Uint8List> picturesIn(String from) {
+    final bytes = File(from).readAsBytesSync();
+    return {
+      for (final entry in parseAnicelZipLayoutFile(from).entries)
+        if (isAnicelCelEntryName(entry.name))
+          entry: Uint8List.sublistView(
+            bytes,
+            entry.dataOffset,
+            entry.dataOffset + entry.length,
+          ),
+    };
+  }
+
   /// The file at [from] opened: its project, and the ink of each of [asked].
+  /// Every picture in it is labelled as its entry is named.
   Future<({Project project, Map<PictureId, int?> inks})> opened(
     Iterable<PictureId> asked, {
     String? from,
   }) async {
+    for (final MapEntry(key: entry, value: bytes)
+        in picturesIn(from ?? path).entries) {
+      expect(anicelCelEntryName(AnicelCelBlob(bytes).key), entry.name);
+    }
     final result = await service.open(filePath: from ?? path);
     final read = BrushFrameStore()..restoreFromFile(result.cels);
     return (
@@ -254,21 +274,10 @@ void main() {
   /// the pictures under the names they have.
   Future<String> savedAsByAnOlderAnicel() async {
     final to = '${directory.path}/older.anicel';
-    final bytes = File(path).readAsBytesSync();
     File(to).writeAsBytesSync(
       buildAnicelArchiveBytes(
         project: asAnOlderAnicelReadsIt(),
-        cels: [
-          for (final entry in parseAnicelZipLayoutFile(path).entries)
-            if (isAnicelCelEntryName(entry.name))
-              AnicelCelBlob(
-                Uint8List.sublistView(
-                  bytes,
-                  entry.dataOffset,
-                  entry.dataOffset + entry.length,
-                ),
-              ),
-        ],
+        cels: picturesIn(path).values.map(AnicelCelBlob.new).toList(),
       ),
     );
     return to;
@@ -329,7 +338,8 @@ void main() {
       expect(store.dirtyCelKeysSinceSave, isEmpty);
     });
 
-    test('a file read whole at once says the same', () async {
+    test('a file read whole at once says the same, and so does one made '
+        'whole at once', () async {
       final project = showing(threeAndTwo);
       draw(project, inks);
       await save(project);
@@ -340,6 +350,16 @@ void main() {
       expect(
         {for (final cel in read.cels) cel.key.pictureId},
         inks.keys.toSet(),
+      );
+      final made = parseAnicelZipLayout(
+        buildAnicelArchiveBytes(project: project, cels: read.cels),
+      );
+      expect(
+        {
+          for (final entry in made.entries)
+            if (isAnicelCelEntryName(entry.name)) entry.name,
+        },
+        entries().keys.toSet(),
       );
     });
 
@@ -418,6 +438,50 @@ void main() {
           [('A', 6, 1.0, normal)],
         );
       }
+    });
+
+    test('🚨looks for each picture where the file has it, whichever of the '
+        'cuts sharing it its links count from', () {
+      final inOrder = showing(threeAndTwo);
+      final group = inOrder.linkRegistry.groups.single;
+      final project = inOrder.copyWith(
+        linkRegistry: LayerLinkRegistry(
+          groups: [
+            LayerLinkGroup(id: group.id, members: [...group.members.reversed]),
+          ],
+        ),
+      );
+      BrushFrameKey keyOf(Cut cut, LayerId row, PictureId picture) =>
+          BrushFrameKey(
+            projectId: project.id,
+            trackId: project.tracks.first.id,
+            cutId: cut.id,
+            layerId: row,
+            pictureId: picture,
+          );
+      final rows = CelLayersAsRows.of(project);
+      final names = rows.names(project);
+      final older = rows.toldIn(project).linkRegistry;
+
+      var asked = 0;
+      for (final cut in project.tracks.first.cuts) {
+        for (final (:of, line: _, :row) in rowsOfCelLayersIn(cut)) {
+          for (final cel in row.frames) {
+            asked += 1;
+            expect(
+              older.canonicalCelKey(
+                keyOf(cut, row.id, PictureId.first(cel.id)),
+              ),
+              names.of(
+                project.linkRegistry.canonicalCelKey(
+                  keyOf(cut, of, layerShownBy(cel.id)!),
+                ),
+              ),
+            );
+          }
+        }
+      }
+      expect(asked, 6, reason: '⛔premise: x\'s two and y\'s one, twice');
     });
 
     test('🚨what it saved as another opens here whole: the rows are rows of '
@@ -577,6 +641,58 @@ void main() {
       expect((await opened(two.keys)).inks, two);
     });
 
+    for (final (which, before, after) in [
+      ('the top of two', [1, 2], [1]),
+      ('the top of three', [1, 2, 3], [1, 2]),
+      ('the middle of three', [1, 2, 3], [1, 3]),
+      ('the first of three', [1, 2, 3], [2, 3]),
+      ('all but the middle', [1, 2, 3], [2]),
+    ]) {
+      test('$which deleted: the ones left are shown, the one gone is in no '
+          'other\'s place, and an undo finds it', () async {
+        Project holding(List<int> layers) => showing({
+          x: CelLayers(
+            nodes: [for (final number in layers) CelLayer(number: number)],
+          ),
+        });
+        final all = {
+          for (final number in before) PictureId.at(x, number): number,
+        };
+        draw(holding(before), all);
+        await save(holding(before));
+
+        await save(holding(after));
+
+        expect((await opened(all.keys)).inks, {
+          for (final MapEntry(key: picture, value: seed) in all.entries)
+            picture: after.contains(seed) ? seed : null,
+        });
+        expect(
+          [
+            for (final row in await stackIn(
+              await savedAsByAnOlderAnicel(),
+              second,
+              x,
+            ))
+              ?row.$2,
+          ],
+          after,
+        );
+        expect(
+          {
+            for (final picture in all.keys)
+              picture: inkOf(
+                store.bakedSurfaceOrNull(keyIn(holding(after), picture)),
+              ),
+          },
+          all,
+          reason: 'the session holds each still',
+        );
+        await save(holding(before));
+        expect((await opened(all.keys)).inks, all);
+      });
+    }
+
     test('saved as another: the same', () async {
       final project = showing(threeAndTwo);
       draw(project, inks);
@@ -619,6 +735,30 @@ void main() {
         expect([for (final miss in leftOut) miss.cel], [keyIn(turned, lost)]);
         expect((await opened(two.keys, from: to)).inks, two);
         expect(store.dirtyCelKeysSinceSave, {keyIn(turned, lost)});
+      });
+
+      test('$how: one torn in the file since is told torn under its new '
+          'name too', () async {
+        await savedThenTurnedOver();
+        final was = parseAnicelZipLayoutFile(path).entryNamed(
+          anicelCelEntryName(store.namesInFile.of(keyIn(before, lost))),
+        )!;
+        final file = File(path).openSync(mode: FileMode.append)
+          ..setPositionSync(was.dataOffset + was.length - 20)
+          ..writeFromSync(List.filled(8, 0));
+        file.closeSync();
+        final to = elsewhere ? '${directory.path}/elsewhere.anicel' : path;
+
+        await save(turned, to: to, goingWithout: true, lastSavedIn: path);
+
+        final pictures = picturesIn(to);
+        final (torn, bytes) = [
+          for (final MapEntry(key: entry, :value) in pictures.entries)
+            if (entry.name == anicelCelEntryName(keyIn(turned, lost)))
+              (entry, value),
+        ].single;
+        expect(torn.crc32, isNot(anicelCrc32(bytes)));
+        expect(pictures, hasLength(2));
       });
 
       test('$how: one the file never held leaves its name empty, not '

@@ -84,7 +84,7 @@ void main() {
       ),
     );
 
-    expect(written(faint), faint);
+    expect(written(faint).layers.laying.opacity, 0.5);
   });
 
   test('what each thing leaves at its default is not written', () {

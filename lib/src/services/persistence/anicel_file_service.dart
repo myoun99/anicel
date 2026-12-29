@@ -1202,16 +1202,12 @@ class AnicelFileService {
     final snapshots = saveSnapshot.snapshots;
     final baked = saveSnapshot.baked;
     final dirtySets = [for (final store in stores) store.dirtyCelKeysSinceSave];
-    bool inThisFile(BrushFrameKey key) => switch (baked.fileRefs[key]) {
-      final ref? => namesTheSameFile(ref.filePath, filePath),
-      null => false,
-    };
-    // A picture this file calls otherwise now — its layer moved among its
-    // cel's — is written under its new name like any changed one, its bytes
-    // as they are.
+    // A picture its file called otherwise till now — its layer moved among
+    // its cel's — is written under its new name like any changed one, its
+    // bytes as they are.
     final dirty = <BrushFrameKey>{
       for (final set in dirtySets) ...set,
-      ...renamed.where(inThisFile),
+      ...renamed,
     };
     final saveDirectory = folderOfPath(filePath);
     // Made once, for both roads: what leaves the file and what is written
@@ -1222,6 +1218,10 @@ class AnicelFileService {
       fonts: fonts,
     );
     final unowned = _unsavedCelsNoOwnerShows(project, dirty);
+    bool inThisFile(BrushFrameKey key) => switch (baked.fileRefs[key]) {
+      final ref? => namesTheSameFile(ref.filePath, filePath),
+      null => false,
+    };
     // Of the unsaved cels no owner shows, those whose bytes are not in this
     // file: no save of it writes them, whichever way it writes.
     final notHere = {

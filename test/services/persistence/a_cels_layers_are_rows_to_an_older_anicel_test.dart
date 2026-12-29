@@ -10,9 +10,12 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart'
     show createBareCut;
+import 'package:anicel/src/services/persistence/cel_layers_as_rows.dart';
 import 'package:anicel/src/services/persistence/cel_names_in_file.dart';
 import 'package:anicel/src/services/persistence/rows_of_cel_layers.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -409,5 +412,28 @@ void main() {
     expect(row.kind, LayerKind.storyboard);
     expect(row.conteKey, isA<ConteKey>());
     expect(row.transformEnabled, isFalse);
+  });
+
+  test('its move is written as the conte\'s is, a half of it unkeyed '
+      'too', () {
+    final cut = cutOf([
+      rowOf([
+        cel('x', [layer(1), layer(2)]),
+      ], kind: LayerKind.storyboard).copyWith(
+        transformTrack: TransformTrack().withPositionHalves((
+          x: PropertyTrack(keys: {0: const PropertyKey(40.0)}),
+          y: PropertyTrack.empty(),
+        )),
+      ),
+    ]);
+
+    final moves = [
+      for (final json
+          in cutJsonWithRowsOfCelLayers(cut)['layers']! as List<dynamic>)
+        ?(json as Map<String, dynamic>)['transform'],
+    ];
+
+    expect(moves, hasLength(2));
+    expect(moves.first, moves.last);
   });
 }
