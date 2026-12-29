@@ -2476,11 +2476,15 @@ pub unsafe extern "C" fn gpu_engine_composite_run_chains(
 }
 
 /// Runs the first chain of `plan` its hold keeps nothing of yet, and no
-/// other ([`Composite::run_a_chain`]) — nothing where none is left. Submits
-/// the work as [`gpu_engine_composite_run_chains`] does.
+/// other ([`Composite::run_a_chain`]) — nothing where none is left. No
+/// hand waits for it: it goes behind what one does ([`Engine::posted_behind`]), and
+/// `then` is told with `wait` once the GPU is through with it, as
+/// `gpu_engine_done_then`'s is.
 ///
 /// # Safety
-/// As [`gpu_engine_composite_run_chains`]'s.
+/// As [`gpu_engine_composite_run_chains`]'s — but that what it reads is
+/// written by none till `then` is told, which a body handed over after it
+/// is not behind. `then` is one any thread may call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_composite_run_a_chain(
     composite: *const Composite,
@@ -2488,18 +2492,20 @@ pub unsafe extern "C" fn gpu_engine_composite_run_a_chain(
     pool: *const Pool,
     plan: *const Planned,
     extent: *const i32,
+    then: Listener,
+    wait: u64,
 ) {
     // SAFETY: see the function's contract.
-    let (extent, pool) = unsafe { (*extent.cast::<[i32; 4]>(), (*pool).taken()) };
-    let handed = Sent((composite, engine, plan));
-    // SAFETY: see the function's contract.
-    unsafe { &*engine }.posted(move || {
-        let (composite, engine, plan) = handed.taken();
-        // SAFETY: live till let go of, behind this (the function's
-        // contract).
-        let (composite, engine, plan) = unsafe { (&*composite, &*engine, &*plan) };
+    let (engine, extent, pool) = unsafe { (&*engine, *extent.cast::<[i32; 4]>(), (*pool).taken()) };
+    let handed = Sent((composite, plan));
+    let body = move |engine: &Engine| {
+        let (composite, plan) = handed.taken();
+        // SAFETY: live till let go of, which waits for this
+        // (`EngineThread::drops`).
+        let (composite, plan) = unsafe { (&*composite, &*plan) };
         plan.laid_as_taken(&pool, |plan| composite.run_a_chain(engine, plan, extent, composite.widest()))
-    });
+    };
+    engine.posted_behind(body, engine.tells_its_caller(then, wait));
 }
 
 /// Composites `plan` onto `screen`'s canvas, nothing composed on it yet,

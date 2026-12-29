@@ -1044,7 +1044,9 @@ fn chains_run_one_at_a_time_are_the_ones_a_compose_runs() {
     assert_eq!(after, [row, inner, outer, outer], "one each time, and none once none is left");
     let laid = laying.widest(&holding, &steps, None);
     assert!(laid == laying.widest(&chains(None), &steps, None), "the compose's own bytes");
-    [1, 2].map(|id| held.let_go(id));
+    for id in [1, 2] {
+        held.let_go(id);
+    }
     composite.run_a_chain(engine, &plan, extent, composite.widest()).expect("run");
     assert_eq!(kept(), [false, false, true, false], "what is in one kept is laid by none");
 }
