@@ -1503,7 +1503,6 @@ void main() {
       expect(
         await pollUntil(
           () => (transport.clockStatus()?.globalFrame ?? 0) >= 2,
-          patience: deviceStoppedAfter,
         ),
         isTrue,
         reason: 'the run goes on',
@@ -1520,7 +1519,6 @@ void main() {
       controller.play(scope: PlaybackScope.activeCut);
       Future<bool> reaches(int frame) => pollUntil(
         () => (transport.clockStatus()?.globalFrame ?? 0) >= frame,
-        patience: deviceStoppedAfter,
       );
       expect(await reaches(2), isTrue, reason: 'premise');
       device.debugNullHeadset(connected: false);
@@ -1545,7 +1543,6 @@ void main() {
       expect(
         await pollUntil(
           () => (transport.clockStatus()?.globalFrame ?? 0) >= 5,
-          patience: deviceStoppedAfter,
         ),
         isTrue,
       );
@@ -1564,7 +1561,6 @@ void main() {
       expect(
         await pollUntil(
           () => transport.clockStatus() == null,
-          patience: deviceStoppedAfter,
         ),
         isTrue,
         reason: 'the run goes by its own clock',
@@ -1572,6 +1568,9 @@ void main() {
       expect(transport.outputRefused, isTrue);
       expect(controller.playlistFrame, 3, reason: 'from where it stands');
       expect(controller.isPlaying, isTrue);
+      // A turn is enough for an open that finds nothing to do.
+      await Future<void>.delayed(Duration.zero);
+      expect(device.isOpening, isTrue, reason: 'opened anew for the next');
 
       await pollUntil(() => !device.isOpening);
       device.debugNullHeadset(connected: true);
