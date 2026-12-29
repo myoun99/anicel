@@ -260,6 +260,17 @@ class AudioDeviceTransport {
     );
   }
 
+  /// The output let go with nobody at the app ([OutputAtRest]) — till
+  /// [openAhead], or a run, takes it again. ⛔Never under a run: one that
+  /// waits for its picture stands silent and goes on.
+  void letGoAtRest() {
+    if (controller.isActive) {
+      return;
+    }
+    _device?.letGo(this);
+    _device = null;
+  }
+
   void _keep(QaAudioDevice device) {
     device.keep(this);
     _device = device;

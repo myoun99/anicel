@@ -121,6 +121,7 @@ import 'menu/mac_menu_bar.dart';
 import 'menu/project_open_door.dart';
 import 'panels/workspace_layout_store.dart';
 import 'panels/workspace_panels_menu.dart';
+import 'playback/output_at_rest.dart';
 import 'playback/playback_actuation_gate.dart';
 import 'playback/playback_stillness.dart';
 import 'playback/playback_transport_controls.dart'
@@ -693,6 +694,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     anyDown: () => _contacts.anyDown,
   );
 
+  /// The sound output every open project keeps, let go while nobody is at
+  /// the app.
+  late final OutputAtRest _outputAtRest = OutputAtRest(
+    inUse: () =>
+        _contacts.anyDown ||
+        _projects.sessions.any(
+          // Any player on the one output: a viewer has no run of its own.
+          (session) =>
+              session.playbackRig.audioDeviceTransport.output?.isPlaying ??
+              false,
+        ),
+    letGo: () {
+      for (final session in _projects.sessions) {
+        session.playbackRig.audioDeviceTransport.letGoAtRest();
+      }
+    },
+    openAgain: () {
+      for (final session in _projects.sessions) {
+        session.playbackRig.audioDeviceTransport.openAhead();
+      }
+    },
+  );
+
   /// What the hand does, told to the warmer of the project on screen.
   late final WarmerHand _warmerHand = WarmerHand(
     () => _onScreen?.playbackRig.prerenderScheduler,
@@ -805,6 +829,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     GestureBinding.instance.pointerRouter.addGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.addHandler(_warmerHand.heardKey);
     HardwareKeyboard.instance.addHandler(_handAtRest.heardKey);
+    HardwareKeyboard.instance.addHandler(_outputAtRest.heardKey);
     for (final (said, hear) in _saidOfTheDevice) {
       said.addListener(hear);
     }
@@ -1198,6 +1223,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _autosaveClock.noteActivity(strokeInFlight: _contacts.anyDown);
     _warmerHand.heard(event, down: _contacts.anyDown);
     _handAtRest.heard();
+    _outputAtRest.heard();
     // What the undo door will be told is down, where a screenshot can read
     // it (F-232). ⛔Built only while the inspector is shown: this runs on
     // every pointer event, a stroke's moves included.
@@ -1509,12 +1535,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.removeHandler(_warmerHand.heardKey);
     HardwareKeyboard.instance.removeHandler(_handAtRest.heardKey);
+    HardwareKeyboard.instance.removeHandler(_outputAtRest.heardKey);
     for (final (said, hear) in _saidOfTheDevice) {
       said.removeListener(hear);
     }
     _cursorOwner.dispose();
     _autosaveClock.dispose();
     _handAtRest.dispose();
+    _outputAtRest.dispose();
     _lifecycle?.dispose();
     // Every open project goes with the window — AFTER the frame, as a
     // closed tab's does ([_letGo]): the canvas lands a box left open as it
