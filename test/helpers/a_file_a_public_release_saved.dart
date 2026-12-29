@@ -12,7 +12,9 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/media_asset.dart' show MediaCarry;
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/media/media_byte_source.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:archive/archive.dart';
@@ -129,22 +131,44 @@ Map<String, Object?> factsOf(
 /// The facts of the file at [path], read the way the app opens one.
 Future<Map<String, Object?>> factsOfFile(String path) async {
   final opened = await const AnicelFileService().open(filePath: path);
+  return factsOf(opened.project, celsShownIn(opened));
+}
+
+/// Every cel [opened] holds, as the app shows it.
+Map<BrushFrameKey, BitmapSurface> celsShownIn(AnicelOpenResult opened) {
   final store = BrushFrameStore()..restoreFromFile(opened.cels);
-  return factsOf(opened.project, {
+  return {
     for (final key in opened.cels.keys)
       key: store.bakedSurfaceOrNull(key, read: CelRead.look)!,
-  });
+  };
 }
 
 /// Saves the sample of THIS build's format into [folder] with its facts,
 /// and gives back the sample.
-///
-/// The facts are taken from what the save is handed, not from the file it
-/// wrote: read back out of the file, a reader that lost something would
-/// write down the loss as the truth.
 Future<File> writePublicSample(String folder) async {
   final cels = _sampleCels();
   final project = showingCels(createDefaultProject(), cels.keys);
+  return writePublicSampleOf(
+    folder,
+    project: project,
+    cels: cels,
+    facts: factsOf(project, cels),
+  );
+}
+
+/// Saves [project] into [folder] as the sample of THIS build's format, with
+/// [facts] beside it, and gives back the sample.
+///
+/// [facts] are taken from what the save is handed, not from the file it
+/// wrote: read back out of the file, a reader that lost something would
+/// write down the loss as the truth.
+Future<File> writePublicSampleOf(
+  String folder, {
+  required Project project,
+  required Map<BrushFrameKey, BitmapSurface> cels,
+  required Map<String, Object?> facts,
+  Map<MediaCarry, MediaByteSource> media = const {},
+}) async {
   final store = BrushFrameStore();
   for (final MapEntry(:key, :value) in cels.entries) {
     store.storeBakedSurface(key, value);
@@ -155,9 +179,10 @@ Future<File> writePublicSample(String folder) async {
     project: project,
     brushFrameStore: store,
     filePath: sample.path,
+    mediaToStore: media,
   );
   factsBeside(sample).writeAsStringSync(
-    '${const JsonEncoder.withIndent('  ').convert(factsOf(project, cels))}\n',
+    '${const JsonEncoder.withIndent('  ').convert(facts)}\n',
   );
   return sample;
 }

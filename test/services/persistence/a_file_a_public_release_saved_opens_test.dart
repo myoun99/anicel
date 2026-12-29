@@ -6,6 +6,7 @@ import 'package:anicel/src/services/persistence/app_support_path.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_file_a_public_release_saved.dart';
+import '../../helpers/a_project_of_every_kind_a_public_release_saved.dart';
 import '../../helpers/a_settings_file_a_public_release_saved.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/public_settings_kind.dart';
@@ -14,6 +15,23 @@ import '../../helpers/the_files_a_public_release_handed_on.dart';
 /// Every format a public release saved in keeps one file here, and every
 /// build after it opens that file holding what it held.
 const publicFilesFolder = 'test/fixtures/public_files';
+
+/// The projects a public release leaves a sample of, one per format in the
+/// folder of each.
+const _projects = [
+  (
+    name: 'file',
+    folder: publicFilesFolder,
+    write: writePublicSample,
+    read: factsOfFile,
+  ),
+  (
+    name: 'file of every kind of row',
+    folder: 'test/fixtures/public_files/every_kind',
+    write: writePublicSampleOfEveryKind,
+    read: everyKindFactsOfFile,
+  ),
+];
 
 /// A file a public release saved opens in every later build, the way the
 /// app opens one (card files-open-across-versions-from-the-public-release).
@@ -54,9 +72,11 @@ void main() {
         anicelFormatVersion,
         reason: 'the sample is of the format this build writes',
       );
-      final held = publicSamplesIn(publicFilesFolder).map(formatSavedIn);
-      if (!held.contains(release)) {
-        await writePublicSample(publicFilesFolder);
+      for (final project in _projects) {
+        final held = publicSamplesIn(project.folder).map(formatSavedIn);
+        if (!held.contains(release)) {
+          await project.write(project.folder);
+        }
       }
       for (final kind in kinds) {
         final versions = publicSettingsSamplesIn(
@@ -71,35 +91,37 @@ void main() {
     return;
   }
 
-  // ⚠️This is also what keeps the floor: a floor raised past a sample's
-  // format refuses it by its number (AnicelFormatRefused), here.
-  for (final sample in publicSamplesIn(publicFilesFolder)) {
-    test('a file saved in format ${formatSavedIn(sample)} by a public '
-        'release opens holding what it held', () async {
+  for (final project in _projects) {
+    // ⚠️This is also what keeps the floor: a floor raised past a sample's
+    // format refuses it by its number (AnicelFormatRefused), here.
+    for (final sample in publicSamplesIn(project.folder)) {
+      test('a ${project.name} saved in format ${formatSavedIn(sample)} by a '
+          'public release opens holding what it held', () async {
+        expect(
+          await _factsRead(project.read, sample),
+          jsonDecode(factsBeside(sample).readAsStringSync()),
+        );
+      });
+    }
+
+    test('a ${project.name} this build writes opens holding what its save '
+        'was handed', () async {
+      final folder = await Directory.systemTemp.createTemp('qa-public');
+      deleteAfterSessionEnds(folder);
+
+      final sample = await project.write(folder.path);
+
       expect(
-        await _factsRead(sample),
+        publicSamplesIn(folder.path).map((file) => file.uri.pathSegments.last),
+        ['anicel_v$anicelFormatVersion.anicel'],
+      );
+      expect(formatSavedIn(sample), anicelFormatVersion);
+      expect(
+        await _factsRead(project.read, sample),
         jsonDecode(factsBeside(sample).readAsStringSync()),
       );
     });
   }
-
-  test('a sample this build writes opens holding what its save was '
-      'handed', () async {
-    final folder = await Directory.systemTemp.createTemp('qa-public');
-    deleteAfterSessionEnds(folder);
-
-    final sample = await writePublicSample(folder.path);
-
-    expect(
-      publicSamplesIn(folder.path).map((file) => file.uri.pathSegments.last),
-      ['anicel_v$anicelFormatVersion.anicel'],
-    );
-    expect(formatSavedIn(sample), anicelFormatVersion);
-    expect(
-      await _factsRead(sample),
-      jsonDecode(factsBeside(sample).readAsStringSync()),
-    );
-  });
 
   for (final kind in kinds) {
     // ⚠️This is also what keeps a public sample from being read as the
@@ -155,5 +177,7 @@ Future<Object?> _settingsFactsRead(
 ) async => jsonDecode(jsonEncode(await kind.read(sample.path)));
 
 /// [sample]'s facts as the app reads them, in the JSON's own types.
-Future<Object?> _factsRead(File sample) async =>
-    jsonDecode(jsonEncode(await factsOfFile(sample.path)));
+Future<Object?> _factsRead(
+  Future<Map<String, Object?>> Function(String path) read,
+  File sample,
+) async => jsonDecode(jsonEncode(await read(sample.path)));
