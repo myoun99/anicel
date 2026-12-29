@@ -7,7 +7,8 @@
 //! export, by what it is handed:
 //!
 //! - the engine: its body goes through the door (`Engine::on_thread`, or
-//!   `Engine::posted`, its caller waiting for none of it), or
+//!   `Engine::posted` and `Engine::posted_behind`, its caller waiting for none
+//!   of it), or
 //!   it is handed the engine for nothing but to hand its thing out by it
 //!   ([`hands_out_alone`]), or it is on the ledger with why it stays on its
 //!   caller's ([`ON_THEIR_CALLERS`]);
@@ -429,10 +430,11 @@ fn on_the_engines_thread(body: &str) -> bool {
     // (`Pool::read_out_then`); and what a verb of the export makes, lays
     // and puts (`export::abi`'s `made_unwaited`, `laid_unwaited`,
     // `put_unwaited`).
-    const DOORS: [&str; 11] = [
+    const DOORS: [&str; 12] = [
         ".on_thread(",
         ".run_lent(",
         ".posted(",
+        ".posted_behind(",
         ".lands_unwaited(",
         ".folds_next_unwaited(",
         ".settles_unwaited(",

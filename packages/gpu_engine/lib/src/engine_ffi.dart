@@ -1903,6 +1903,8 @@ external void screenCompose(
     Pointer<Pool>,
     Pointer<Planned>,
     Pointer<Int32>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
   )
 >(symbol: 'gpu_engine_composite_run_a_chain')
 external void compositeRunAChain(
@@ -1911,6 +1913,8 @@ external void compositeRunAChain(
   Pointer<Pool> pool,
   Pointer<Planned> plan,
   Pointer<Int32> extent,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> then,
+  int wait,
 );
 
 @Native<
