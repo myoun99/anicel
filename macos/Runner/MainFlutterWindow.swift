@@ -1320,6 +1320,9 @@ class MainFlutterWindow: NSWindow {
     self.alphaValue = 0
     self.ignoresMouseEvents = true
 
+    if !FramesOnTheGPU.hold() {
+      NSLog("anicel: Flutter's frames are not held to what its buffers bear")
+    }
     let flutterViewController = FlutterViewController()
     let windowFrame = firstFrame
     self.contentViewController = flutterViewController
