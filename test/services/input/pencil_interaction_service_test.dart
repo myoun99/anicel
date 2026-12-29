@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/native/qa_pen_ledger.dart';
 import 'package:anicel/src/services/input/pencil_interaction_service.dart';
 
 /// PEN-5: the Apple Pencil double-tap channel consumer.
@@ -40,6 +41,28 @@ void main() {
       PencilTapAction.ignore,
       PencilTapAction.ignore,
     ]);
+  });
+
+  test('the runner\'s word that a force was corrected is the pen ledger\'s to '
+      'tell, and no tap', () async {
+    var told = 0;
+    final taps = <PencilTapAction>[];
+    void corrected() => told += 1;
+    QaPenLedger.corrected.addListener(corrected);
+    addTearDown(() => QaPenLedger.corrected.removeListener(corrected));
+    PencilInteractionService.instance
+      ..bind(force: true)
+      ..onPencilTap = taps.add;
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          PencilInteractionService.channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('forcesCorrected'),
+          ),
+          (_) {},
+        );
+    expect(told, 1);
+    expect(taps, isEmpty);
   });
 
   test('unbound platforms never install a handler', () async {
