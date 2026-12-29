@@ -14,6 +14,8 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/project.dart';
+import '../../models/rows_by_expressions.dart'
+    show cutWithItsExpressionsBound;
 import '../../models/ruler_marker.dart';
 import '../../models/stage_planes.dart';
 import '../../models/track.dart';
@@ -337,7 +339,7 @@ List<Layer> _layersShowing(
 /// [cut] as the editing canvas shows it while [preview] is in flight — the
 /// rows the drag previews substituted in ([layersShowingDragPreview]).
 /// Display only: the repository never sees it. [cut] itself when the drag
-/// touches none of its rows.
+/// touches none of its rows. A row that follows one of them goes with it.
 ///
 /// ⛔Not the camera. The picture and the pen's space read no camera; the
 /// camera's readers (its frame on the canvas, its lanes, its marks) take the
@@ -345,7 +347,12 @@ List<Layer> _layersShowing(
 /// channel itself — a second camera here would be a copy nobody reads.
 Cut cutShowingDragPreview(Cut cut, TimelineDragPreview? preview) {
   final layers = layersShowingDragPreview(cut.layers, preview);
-  return identical(layers, cut.layers) ? cut : cut.copyWith(layers: layers);
+  return identical(layers, cut.layers)
+      ? cut
+      : cutWithItsExpressionsBound(
+          cut.copyWith(layers: layers),
+          framesPerSecond: null,
+        );
 }
 
 /// A FILE from the pool held over the timeline — 「끄는 동안 보이는 것은

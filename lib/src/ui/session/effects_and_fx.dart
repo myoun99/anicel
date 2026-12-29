@@ -6,6 +6,7 @@ import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/rows_of_numbers.dart' show effectsCopied;
 import '../../models/track_burn_in.dart';
 import '../../models/track_id.dart';
 import '../../models/track_transform_lane_carrier.dart';
@@ -202,7 +203,7 @@ class EffectsAndFx {
     }
   }
 
-  /// Appends what [made] makes, each under an id minted for the row, to the
+  /// Appends what [made] makes, each under an id it mints for the row, to the
   /// active row's chain, and shows them ([showEffects]) — one undo.
   void _appendToActiveLayer(
     List<LayerEffect> Function(EffectId Function() mint) made, {

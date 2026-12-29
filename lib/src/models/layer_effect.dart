@@ -5641,29 +5641,6 @@ List<LayerEffect> effectsInTheirOrder(List<LayerEffect> effects) {
   return stoodSo ? effects : ordered;
 }
 
-/// Copies of [effects], each an effect of its own under an id [mint] makes
-/// — those of a folder copied with them in its copy, and the rest in the
-/// folder [inFolder] says of the one they stood in.
-List<LayerEffect> effectsCopied(
-  List<LayerEffect> effects, {
-  required EffectId Function() mint,
-  EffectId? Function(EffectId folder)? inFolder,
-}) {
-  // The copy each folder went into last: rows of one link group hold the
-  // same ids, and a folder stands before what it holds.
-  final copies = <EffectId, EffectId>{};
-  return [
-    for (final effect in effects)
-      effect.copyWith(
-        id: copies[effect.id] = mint(),
-        folderId: switch (effect.folderId) {
-          null => null,
-          final folder => copies[folder] ?? inFolder?.call(folder),
-        },
-      ),
-  ];
-}
-
 /// Folder queries over one chain, in the words a stack of layers asks its
 /// own by (`LayerFolderQueries`).
 extension EffectFolderQueries on List<LayerEffect> {

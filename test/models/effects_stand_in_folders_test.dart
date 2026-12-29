@@ -2,6 +2,7 @@ import 'package:anicel/src/models/export_spec.dart' show ExportLayerFx;
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/rows_of_numbers.dart' show effectsCopied;
 import 'package:anicel/src/services/layer_as_output.dart' show chainAsOutput;
 import 'package:anicel/src/ui/timeline/effect_lane_editing.dart';
 import 'package:flutter_test/flutter_test.dart';

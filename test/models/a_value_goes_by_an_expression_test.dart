@@ -13,11 +13,13 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/rows_of_numbers.dart';
 import 'package:anicel/src/models/se_sound.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/project_repository.dart';
+import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 🗣️유저 2026-12-29 (the-fx-system-grows-with-its-users-Q2): 「A 전부.」 —
@@ -126,6 +128,22 @@ void main() {
       ),
     );
     expect(turnAt(layerIn(repository, 'a'), 5), 12);
+  });
+
+  test('a row that follows one goes with it while a drag shows it elsewhere, '
+      'a second as long as it was', () {
+    final cut = written(frameRate: const ProjectFrameRate.integer(12), [
+      cutOf([
+        turning('a', row({}, 'follow("b/rotation") + time')),
+        turning('b', row({0: 1})),
+      ]),
+    ]).requireProject().tracks.first.cuts.first;
+    final shown = cutShowingDragPreview(
+      cut,
+      LaneEditPreview.row(row: turning('b', row({0: 50}))),
+    );
+    expect(turnAt(shown.layers.first, 12), 51);
+    expect(turnAt(cut.layers.first, 12), 2);
   });
 
   test('a row of its own layer goes by its lane, and a row with no key '
@@ -347,6 +365,54 @@ void main() {
     expect(
       layerIn(repository, 'a').effects.single.parameters[amount]!.resolveAt(0),
       21,
+    );
+  });
+
+  test('🚨effects copied together follow one another\'s copies, and what lies '
+      'outside as before', () {
+    LayerEffect blur(String id, [String? said]) {
+      final effect = LayerEffect(id: EffectId(id), kind: EffectKind.blur);
+      return effect.withParameter(
+        effect.parameters.keys.first,
+        EffectParameter(value: 5, track: row({}, said)),
+      );
+    }
+
+    final lane = blur('a').parameters.keys.first;
+    var minted = 0;
+    final copies = effectsCopied([
+      blur('a'),
+      blur('ab', 'follow("fx:a:$lane") + follow("fx:other:$lane")'),
+    ], mint: () => EffectId('new-${minted += 1}'));
+    expect(copies.map((copy) => copy.id.value), ['new-1', 'new-2']);
+    expect(
+      copies.last.parameters[lane]!.track.expression!.text,
+      'follow("fx:new-1:$lane") + follow("fx:other:$lane")',
+    );
+    expect(
+      layerIn(
+        written([
+          cutOf([turning('l', row({})).copyWith(effects: copies)]),
+        ]),
+        'l',
+      ).effects.last.parameters[lane]!.resolveAt(0),
+      5,
+      reason: 'one it follows is not there, so its own',
+    );
+
+    // Two rows of one link group, whose effects are called the same.
+    minted = 0;
+    final pair = [blur('a'), blur('ab', 'follow("fx:a:$lane")')];
+    final four = effectsCopied(
+      [...pair, ...pair],
+      mint: () => EffectId('new-${minted += 1}'),
+    );
+    expect(
+      [
+        for (final effect in four)
+          ?effect.parameters[lane]!.track.expression?.text,
+      ],
+      ['follow("fx:new-1:$lane")', 'follow("fx:new-3:$lane")'],
     );
   });
 

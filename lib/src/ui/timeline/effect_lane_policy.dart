@@ -14,6 +14,7 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/mask_outline.dart';
 import '../../models/property_track.dart';
+import '../../models/rows_of_numbers.dart' show effectRowName;
 import '../../models/string_id.dart';
 import '../../models/transform_track.dart' show TransformPose;
 import '../../services/fx_plugins/fx_plugin_outcomes.dart';
@@ -51,7 +52,7 @@ const String _parameterPrefix = 'fx:';
 String effectGroupLaneId(EffectId effectId) => '$_groupPrefix${effectId.value}';
 
 String effectLaneId(EffectId effectId, String parameterId) =>
-    '$_parameterPrefix${effectId.value}:$parameterId';
+    effectRowName(effectId, parameterId);
 
 /// The effect (and parameter, for a member lane) a lane id addresses; null
 /// when [laneId] is not an effect lane at all — which is how every existing

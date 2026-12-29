@@ -36,13 +36,77 @@ RowOfNumbersEdit followedLayersNamed(LayerId? Function(LayerId layer) rowOf) {
     return layer == null ? row : '${layer.value}${row.substring(past)}';
   }
 
-  return <T extends Object>(
-    lane,
-    row, {
-    required rest,
-    required space,
-    firstPart = 0,
-  }) => row.withExpression(row.expression?.naming(named));
+  return _followedNamed(named);
+}
+
+/// The edit that calls each row an expression asks for what [named] calls
+/// it.
+RowOfNumbersEdit _followedNamed(String Function(String row) named) =>
+    <T extends Object>(
+      lane,
+      row, {
+      required rest,
+      required space,
+      firstPart = 0,
+    }) => row.withExpression(row.expression?.naming(named));
+
+/// Copies of [effects], each an effect of its own under an id [mint] makes
+/// — those of a folder copied with them in its copy, and the rest in the
+/// folder [inFolder] says of the one they stood in. One whose expressions
+/// follow another of them follows that one's copy, not what it was copied
+/// from.
+///
+/// ⛔ONE WAY an effect is copied beside its own: a paste, a duplicate, a
+/// kept bundle laid.
+List<LayerEffect> effectsCopied(
+  List<LayerEffect> effects, {
+  required EffectId Function() mint,
+  EffectId? Function(EffectId folder)? inFolder,
+}) {
+  // The copy each folder went into last: rows of one link group hold the
+  // same ids, and a folder stands before what it holds.
+  final folders = <EffectId, EffectId>{};
+  // And what each of one row's went into, a row's own ids standing once.
+  var row = <EffectId, EffectId>{};
+  final made = <({LayerEffect copy, Map<EffectId, EffectId> row})>[];
+  for (final effect in effects) {
+    final id = mint();
+    if (row.containsKey(effect.id)) {
+      row = {};
+    }
+    row[effect.id] = id;
+    made.add((
+      copy: effect.copyWith(
+        id: id,
+        folderId: switch (effect.folderId) {
+          null => null,
+          final folder => folders[folder] ?? inFolder?.call(folder),
+        },
+      ),
+      row: row,
+    ));
+    folders[effect.id] = id;
+  }
+  return [
+    for (final (:copy, :row) in made)
+      ...effectsWithRowsOfNumbers(
+        [copy],
+        _followedNamed((name) => _copiedName(name, row)),
+        paper: null,
+      ),
+  ];
+}
+
+/// What an effect's lane [name] calls is called among the [copies] of the
+/// effects beside it — as it was, where its effect is none of them.
+String _copiedName(String name, Map<EffectId, EffectId> copies) {
+  for (final MapEntry(key: was, value: now) in copies.entries) {
+    final at = effectRowName(was, '');
+    if (name.startsWith(at)) {
+      return effectRowName(now, name.substring(at.length));
+    }
+  }
+  return name;
 }
 
 /// [track] with each row of it as [edit] leaves it, itself where none is

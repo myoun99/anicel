@@ -24,7 +24,13 @@ const String trackRowsName = 'track';
 
 /// [cut] with each row of it that goes by an expression standing on what it
 /// asks for; itself where none does, or each does already.
-Cut cutWithItsExpressionsBound(Cut cut, {required double framesPerSecond}) {
+///
+/// [framesPerSecond]: the work's — or null for the cut a write bound, rows
+/// of it since shown otherwise (a drag's), by the one it was given then.
+Cut cutWithItsExpressionsBound(
+  Cut cut, {
+  required double? framesPerSecond,
+}) {
   Cut edited(RowOfNumbersEdit Function(String owner) editOf) {
     final camera = transformWithRowsOfNumbers(
       cut.camera.track,
@@ -47,9 +53,13 @@ Cut cutWithItsExpressionsBound(Cut cut, {required double framesPerSecond}) {
           );
   }
 
-  return _anyExpression(edited)
-      ? _bound(edited, framesPerSecond: framesPerSecond)
-      : cut;
+  final met = _expressionsIn(edited);
+  final bySecond =
+      framesPerSecond ??
+      met.map((each) => each.footing?.framesPerSecond).nonNulls.firstOrNull;
+  return met.isEmpty || bySecond == null
+      ? cut
+      : _bound(edited, framesPerSecond: bySecond);
 }
 
 /// [track]'s own rows — its S rows, its effects, its burn-in — as
@@ -83,16 +93,16 @@ Track trackWithItsExpressionsBound(
           );
   }
 
-  return _anyExpression(edited)
-      ? _bound(edited, framesPerSecond: framesPerSecond)
-      : track;
+  return _expressionsIn(edited).isEmpty
+      ? track
+      : _bound(edited, framesPerSecond: framesPerSecond);
 }
 
-/// Whether a row [edited] walks has an expression.
-bool _anyExpression(
+/// The expressions of the rows [edited] walks.
+List<ValueExpression> _expressionsIn(
   Object Function(RowOfNumbersEdit Function(String owner)) edited,
 ) {
-  var any = false;
+  final met = <ValueExpression>[];
   edited(
     (_) => <T extends Object>(
       lane,
@@ -101,11 +111,13 @@ bool _anyExpression(
       required space,
       firstPart = 0,
     }) {
-      any = any || row.expression != null;
+      if (row.expression case final expression?) {
+        met.add(expression);
+      }
       return row;
     },
   );
-  return any;
+  return met;
 }
 
 /// What [edited] walks, each row of it that has an expression bound: the

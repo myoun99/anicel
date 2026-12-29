@@ -22,6 +22,7 @@ import '../../models/property_track.dart'
         NamedKeyValue,
         PropertyKey,
         PropertyTrack;
+import '../../models/rows_of_numbers.dart' show effectsCopied;
 import '../../models/se_name_tag.dart'
     show SeNameTag, SeNameTagKind, SeNameTagTrack;
 import '../../models/se_sound.dart' show SeSound;
