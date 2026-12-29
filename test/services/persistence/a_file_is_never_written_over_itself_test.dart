@@ -8,6 +8,7 @@ import 'package:anicel/src/services/persistence/media_blob_codec.dart';
 import 'package:anicel/src/services/persistence/same_file.dart';
 import 'package:anicel/src/ui/media/pool_file_export.dart';
 
+import '../../helpers/hard_link.dart';
 import '../../helpers/temp_dir.dart';
 
 /// A pool file written out as it is ([writeMediumAsItIs]): byte for byte,
@@ -31,31 +32,9 @@ void main() {
     ..parent.createSync(recursive: true)
     ..writeAsBytesSync(bytes);
 
-  /// [path] by another name, by a hard link — which needs no leave of
-  /// Windows', as a symbolic one does.
-  String linked(String path, String name) {
-    final (program, arguments) = Platform.isWindows
-        ? ('cmd', ['/c', 'mklink', '/H', _native(at(name)), _native(path)])
-        : ('ln', [path, at(name)]);
-    final ran = Process.runSync(program, arguments);
-    expect(ran.exitCode, 0, reason: '⛔premise: ${ran.stderr}');
-    return at(name);
-  }
-
-  /// The folder at [path] by another name: a junction on Windows.
+  /// The folder at [path] by another name.
   String folderLinked(String path, String name) {
-    if (Platform.isWindows) {
-      final ran = Process.runSync('cmd', [
-        '/c',
-        'mklink',
-        '/J',
-        _native(at(name)),
-        _native(path),
-      ]);
-      expect(ran.exitCode, 0, reason: '⛔premise: ${ran.stderr}');
-    } else {
-      Link(at(name)).createSync(path);
-    }
+    Link(at(name)).createSync(path);
     return at(name);
   }
 
@@ -104,7 +83,7 @@ void main() {
     final places = [
       one.path,
       _native(one.path),
-      linked(one.path, 'in/other.png'),
+      hardLinked(one.path, at('in/other.png')),
       '${folderLinked(at('in'), 'aside')}/One.png',
       // Where the volume tells the two apart, the other is another file.
       if (File(at('in/oNE.PNG')).existsSync()) at('in/oNE.PNG'),

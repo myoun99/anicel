@@ -99,148 +99,149 @@ Future<void> handPoolFilesToUser(
   List<MediaAsset> files,
   PoolFileFormat format, {
   required PoolFileReads reads,
-}) async {
-  final left = <({MediaAsset file, String why})>[];
-  final ready = await _behind(context, (report) async {
+}) => _HandOver(context, files, format, reads).run();
+
+/// One [handPoolFilesToUser], and what of it did not come out.
+class _HandOver {
+  _HandOver(this.context, this.files, this.format, this.reads);
+
+  final BuildContext context;
+  final List<MediaAsset> files;
+  final PoolFileFormat format;
+  final PoolFileReads reads;
+
+  final List<({MediaAsset file, String why})> _left = [];
+
+  Future<void> run() async {
+    final ready = await _behind(_able);
+    if (ready.isNotEmpty && context.mounted) {
+      await (ready.length == 1 ? _askAFile(ready.single) : _askAFolder(ready));
+    }
+    if (_left.isNotEmpty && context.mounted) {
+      await showAppNotice(
+        context,
+        title: AppText.strings.commonNotice,
+        message: files.length == 1
+            ? _left.single.why
+            : [
+                for (final one in _left) '${one.file.name}: ${one.why}',
+              ].join('\n'),
+      );
+    }
+  }
+
+  /// The files that can come out.
+  Future<List<MediaAsset>> _able(void Function(double done) report) async {
     final able = <MediaAsset>[];
     for (final (index, file) in files.indexed) {
-      final why = await _said(() => _whyNot(file, format, reads));
-      if (why == null) {
+      if (await _wentThrough(file, _whyNot(file))) {
         able.add(file);
-      } else {
-        left.add((file: file, why: why));
       }
       report((index + 1) / files.length);
     }
     return able;
-  });
+  }
 
-  Future<bool> write(
-    MediaAsset file,
-    String path,
-    void Function(double done) report,
-  ) async {
-    final why = await _said(() => _write(file, format, path, reads, report));
+  Future<void> _askAFile(MediaAsset file) => handWrittenFileToUser(
+    context,
+    suggestedName: format.nameOf(file),
+    acceptedTypeGroups: format._typeGroups,
+    write: (path) => _behind(
+      (report) => _wentThrough(file, _write(file, path, report)),
+    ),
+  );
+
+  Future<void> _askAFolder(List<MediaAsset> ready) => handWrittenFilesToUser(
+    context,
+    write: (folder) => _behind((report) async {
+      final names = await onAWorker(
+        _naming(folder, [
+          for (final file in ready)
+            (name: format.nameOf(file), original: file.path),
+        ]),
+      );
+      for (final (index, file) in ready.indexed) {
+        await _wentThrough(
+          file,
+          _write(
+            file,
+            pathInFolder(folder, names[index]),
+            (done) => report((index + done) / ready.length),
+          ),
+        );
+      }
+    }),
+  );
+
+  /// [task] behind the wait window — bare where the screen it would stand
+  /// on went while a place was picked.
+  Future<T> _behind<T>(
+    Future<T> Function(void Function(double done) report) task,
+  ) => context.mounted
+      ? AppWaitWindow.working(
+          AppText.strings.exExport,
+        ).standBehind<T>(context, task)
+      : task((_) {});
+
+  /// Whether [step] of [file] went through: what it answers is why not, and
+  /// what it threw is, in the words a person reads.
+  Future<bool> _wentThrough(MediaAsset file, Future<String?> step) async {
+    String? why;
+    try {
+      why = await step;
+    } on Object catch (error) {
+      why = fileErrorWords(error);
+    }
     if (why != null) {
-      left.add((file: file, why: why));
+      _left.add((file: file, why: why));
     }
     return why == null;
   }
 
-  if (context.mounted) {
-    switch (ready) {
-      case []:
-        break;
-      case [final file]:
-        await handWrittenFileToUser(
-          context,
-          suggestedName: format.nameOf(file),
-          acceptedTypeGroups: format._typeGroups,
-          write: (path) =>
-              _behind(context, (report) => write(file, path, report)),
-        );
-      default:
-        await handWrittenFilesToUser(
-          context,
-          write: (folder) => _behind(context, (report) async {
-            final names = await onAWorker(
-              _naming(folder, [
-                for (final file in ready)
-                  (name: format.nameOf(file), original: file.path),
-              ]),
-            );
-            for (final (index, file) in ready.indexed) {
-              await write(
-                file,
-                pathInFolder(folder, names[index]),
-                (done) => report((index + done) / ready.length),
-              );
-            }
-          }),
-        );
-    }
-  }
-  if (left.isNotEmpty && context.mounted) {
-    await showAppNotice(
-      context,
-      title: AppText.strings.commonNotice,
-      message: files.length == 1
-          ? left.single.why
-          : [for (final one in left) '${one.file.name}: ${one.why}'].join('\n'),
+  /// Why [file] cannot be written, before a place is asked for it — null
+  /// where it can.
+  Future<String?> _whyNot(MediaAsset file) async {
+    final there = await readOnHeldBytes(
+      reads.hold,
+      file.path,
+      (source) => onAWorker(source.existsSync),
     );
+    return !there
+        ? AppText.strings.imNotFound(file.path)
+        : format == PoolFileFormat.wav &&
+              await reads.conformNow(file.path) == null
+        ? AppText.strings.mediaExportWavNoAudio
+        : null;
   }
-}
 
-/// [task] behind the wait window — bare where the screen it would stand on
-/// went while a place was picked.
-Future<T> _behind<T>(
-  BuildContext context,
-  Future<T> Function(void Function(double done) report) task,
-) => context.mounted
-    ? AppWaitWindow.working(
-        AppText.strings.exExport,
-      ).standBehind<T>(context, task)
-    : task((_) {});
-
-/// Why [step] did not go through: what it answers, or what it threw in the
-/// words a person reads — null where it did.
-Future<String?> _said(Future<String?> Function() step) async {
-  try {
-    return await step();
-  } on Object catch (error) {
-    return fileErrorWords(error);
-  }
-}
-
-/// Why [file] cannot be written as [format], before a place is asked for it
-/// — null where it can.
-Future<String?> _whyNot(
-  MediaAsset file,
-  PoolFileFormat format,
-  PoolFileReads reads,
-) async {
-  final there = await readOnHeldBytes(
-    reads.hold,
-    file.path,
-    (source) => onAWorker(source.existsSync),
-  );
-  return !there
-      ? AppText.strings.imNotFound(file.path)
-      : format == PoolFileFormat.wav &&
-            await reads.conformNow(file.path) == null
-      ? AppText.strings.mediaExportWavNoAudio
-      : null;
-}
-
-/// [file] written as [format] at [path] — null, or why it did not come out.
-///
-/// 🚨Never over the file itself, in either format ([writesOver]): its WAV
-/// over a WAV would be the user's original written anew at 16 bits.
-Future<String?> _write(
-  MediaAsset file,
-  PoolFileFormat format,
-  String path,
-  PoolFileReads reads,
-  void Function(double done) report,
-) async {
-  switch (format) {
-    case PoolFileFormat.original:
-      await readOnHeldBytes(
-        reads.hold,
-        file.path,
-        (source) => writeMediumAsItIs(source, path, onProgress: report),
-      );
-      return null;
-    case PoolFileFormat.wav:
-      if (await onAWorker(_askingOver(path, file.path))) {
+  /// [file] written at [path] — null, or why it did not come out.
+  ///
+  /// 🚨Never over the file itself, in either format ([writesOver]): its WAV
+  /// over a WAV would be the user's original written anew at 16 bits.
+  Future<String?> _write(
+    MediaAsset file,
+    String path,
+    void Function(double done) report,
+  ) async {
+    switch (format) {
+      case PoolFileFormat.original:
+        await readOnHeldBytes(
+          reads.hold,
+          file.path,
+          (source) => writeMediumAsItIs(source, path, onProgress: report),
+        );
         return null;
-      }
-      return await writeConformAsWav(
-            conformNow: () => reads.conformNow(file.path),
-            destinationPath: path,
-          )
-          ? null
-          : AppText.strings.mediaExportWavUnread;
+      case PoolFileFormat.wav:
+        if (await onAWorker(_askingOver(path, file.path))) {
+          return null;
+        }
+        return await writeConformAsWav(
+              conformNow: () => reads.conformNow(file.path),
+              destinationPath: path,
+            )
+            ? null
+            : AppText.strings.mediaExportWavUnread;
+    }
   }
 }
 

@@ -1,7 +1,8 @@
 import 'dart:typed_data';
 
 import '../media/media_byte_source.dart';
-import '../media/medium_file.dart' show copyOut, writtenWhole;
+import '../media/medium_file.dart' show writtenWhole;
+import '../persistence/copy_out.dart';
 import 'conform_pcm_codec.dart';
 import 'conform_pcm_stream.dart' show onAWorkerReading;
 import 'wav16_header.dart';
@@ -97,12 +98,11 @@ bool _write(MediaByteSource source, String destinationPath) {
       );
       // Shorter than its own header claims, it is no finished export, and
       // the caller is told so.
-      return copyOut(
-        reader,
-        out,
-        from: ConformHeader.length,
+      return copyOut(out, (
         length: header.dataBytes,
-      );
+        readInto: (buffer, at, size) =>
+            reader.readIntoSync(buffer, ConformHeader.length + at, size),
+      ));
     });
   } finally {
     reader.close();

@@ -1,9 +1,8 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import '../../core/on_a_worker.dart';
-import '../../core/progress_share.dart';
 import '../../native/app_file.dart';
+import '../persistence/copy_out.dart';
 import '../persistence/same_file.dart';
 import '../persistence/worker_file_reads.dart';
 import 'media_byte_source.dart';
@@ -54,7 +53,11 @@ void _write(
   try {
     final whole = writtenWhole(
       destinationPath,
-      (out) => copyOut(reader, out, length: length, onCopied: report),
+      (out) => copyOut(
+        out,
+        (length: length, readInto: reader.readIntoSync),
+        onCopied: report,
+      ),
     );
     if (!whole) {
       throw FileSystemException(
@@ -85,30 +88,3 @@ bool writtenWhole(String path, bool Function(AppFile out) write) {
     }
   }
 }
-
-/// [length] bytes of [reader] from [from], written on at the end of [out] a
-/// piece at a time — false where the medium ends before them.
-bool copyOut(
-  MediaWindowReader reader,
-  AppFile out, {
-  int from = 0,
-  required int length,
-  void Function(double fraction)? onCopied,
-}) {
-  final buffer = Uint8List(_pieceBytes);
-  var at = 0;
-  while (at < length) {
-    final want = length - at < _pieceBytes ? length - at : _pieceBytes;
-    final got = reader.readIntoSync(buffer, from + at, want);
-    if (got <= 0) {
-      return false;
-    }
-    out.writeFromSync(buffer, 0, got);
-    at += got;
-    onCopied?.call(doneShare(at, length));
-  }
-  return true;
-}
-
-/// One piece of [copyOut].
-const int _pieceBytes = 512 * 1024;
