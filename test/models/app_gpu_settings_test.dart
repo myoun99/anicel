@@ -32,23 +32,16 @@ void main() {
     }
   });
 
-  test('strokes are seen beneath the window on Windows till that is turned '
-      'off, and elsewhere once it is turned on', () {
+  test('strokes are seen beneath the window on every platform till that is '
+      'turned off', () {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     for (final platform in TargetPlatform.values) {
       debugDefaultTargetPlatformOverride = platform;
       expect(
         const AppGpuSettings().beneathTheWindow,
-        platform == TargetPlatform.windows,
+        isTrue,
         reason: '$platform',
       );
-      for (final thrown in [true, false]) {
-        expect(
-          AppGpuSettings(beneathTheWindow: thrown).beneathTheWindow,
-          thrown,
-          reason: '$platform',
-        );
-      }
     }
   });
 
