@@ -109,6 +109,8 @@ void main() {
   test('🎯F-589-Q1: a carried file is not asked its date — its row shows the '
       'one its carry recorded', () async {
     final carried = plant('품음.wav', 64);
+    final then = DateTime(2026, 9, 2, 8, 15);
+    File(carried).setLastModifiedSync(then);
     final session = EditorSessionManager(
       initialProject: createDefaultProject().copyWith(
         mediaAssets: [
@@ -117,7 +119,7 @@ void main() {
             name: '품음.wav',
             carriedAs: (
               token: mediaCarryNamed(carried, 'c1'),
-              modified: DateTime(2026, 9, 2, 8, 15),
+              modified: then,
             ),
           ),
         ],

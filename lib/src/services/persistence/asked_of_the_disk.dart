@@ -49,6 +49,16 @@ DateTime? lastWrittenHere(String path) {
   }
 }
 
+/// The [FileWeight] of the file at [path], or null where there is none —
+/// asked here, by whoever may wait for it.
+FileWeight? fileWeighedHere(String path) => switch (FileStat.statSync(path)) {
+  final stat when stat.type == FileSystemEntityType.file => (
+    bytes: stat.size,
+    written: stat.modified,
+  ),
+  _ => null,
+};
+
 /// The files directly inside [folder], in the order the disk lists them, or
 /// null where it cannot be listed — asked here, by whoever may wait for it.
 List<String>? filesListedHere(String folder) {
@@ -72,9 +82,7 @@ Map<String, DateTime?> Function() _there(List<String> paths) => () => {
 
 Map<String, FileWeight> Function() _weighed(List<String> paths) => () => {
   for (final path in paths)
-    if (FileStat.statSync(path) case final stat
-        when stat.type == FileSystemEntityType.file)
-      path: (bytes: stat.size, written: stat.modified),
+    path: ?fileWeighedHere(path),
 };
 
 Set<String> Function() _folders(List<String> paths) => () => {

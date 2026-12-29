@@ -630,18 +630,19 @@ Set<String> projectAudioSourcePaths(Project project) => {
 /// project stores is what the pool holds, and a clip pointing at an
 /// unregistered file stays a reference like any other.
 Set<String> projectArchivedMediaPaths(Project project) => {
-  for (final carry in projectMediaCarries(project)) carry.poolPath,
+  for (final carry in projectMediaCarries(project).keys) carry.poolPath,
 };
 
 /// [projectArchivedMediaPaths] as the carries themselves — what the save
-/// streams, and what each one's bytes are named from ([MediaAsset.carry]).
-Set<MediaCarry> projectMediaCarries(Project project) => {
+/// streams, and what each one's bytes are named from ([MediaAsset.carry]) —
+/// and the file each was taken from.
+Map<MediaCarry, KeptFrom> projectMediaCarries(Project project) => {
   // `carried` is the whole answer now. It used to be ANDed with the kind,
   // which meant a movie the user had explicitly asked the project to hold
   // was dropped on the way to the archive — the flag said yes and the save
   // said no, with nothing on screen explaining the disagreement.
   for (final asset in project.mediaAssets)
-    ?asset.carry,
+    ?asset.carry: asset.keptFrom,
 };
 
 // 🪦`projectMediaCarryOf` stood here: [Project.mediaAssetByPath] with its

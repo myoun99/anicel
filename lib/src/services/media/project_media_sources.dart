@@ -4,10 +4,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show immutable, visibleForTesting;
 
-import '../../models/media_asset.dart' show MediaCarry, mediaCarryName;
+import '../../models/media_asset.dart'
+    show KeptFrom, MediaAsset, MediaCarry, mediaCarryName;
 import '../audio/wav16_header.dart';
 import '../persistence/anicel_incremental_writer.dart';
 import '../persistence/anicel_project_archive.dart';
+import '../persistence/asked_of_the_disk.dart' show FileWeight, fileWeighedHere;
 import '../persistence/media_blob_codec.dart';
 import '../persistence/media_staging_store.dart';
 import 'media_byte_source.dart';
@@ -80,6 +82,26 @@ enum MediaBytesAt {
     );
   }
   return (stored: MediaFileBytes(carry.poolPath), at: MediaBytesAt.original);
+}
+
+/// Whether [now], what the disk says of a carried asset's original, is still
+/// the file its bytes were taken from ([MediaAsset.keptFrom]) — which is what
+/// lets it be read for them where they are nowhere else
+/// ([MediaBytesAt.original]). What was not recorded is not held against it.
+///
+/// 🚨★★★**A CARRIED FILE IS READ AS IT WAS CARRIED** (유저 2026-11-04:
+/// 「품은거는 항상 뭘하든 품은 데이터를 읽는것임」). ↩️Whatever stood at the
+/// path was read, and the next save kept it as what had been carried: an
+/// original changed meanwhile came into the project with nothing said (card
+/// a-lost-kept-copy-is-read-from-an-original-that-has-changed).
+///
+/// ⚠️A cloud and a memory card keep a date to the second or to two.
+bool stillTheFileKept(FileWeight now, KeptFrom? kept) {
+  final (:length, :modified) = kept ?? (length: null, modified: null);
+  return (length == null || length == now.bytes) &&
+      (modified == null ||
+          modified.difference(now.written).abs() <=
+              const Duration(seconds: 2));
 }
 
 /// The media entries of the project file at [projectFilePath] that a write
@@ -234,7 +256,8 @@ int debugLayoutReadsOnThisIsolate = 0;
 /// before would read a window of whatever moved into those bytes, which is
 /// a project that opens fine and plays the wrong sound.
 ///
-/// An asset that is neither in the archive nor on disk is LEFT OUT rather
+/// An asset that is neither in the archive nor on disk — or whose file on
+/// disk is another by now ([stillTheFileKept]) — is LEFT OUT rather
 /// than guessed at. It is already missing, the relink flow exists for
 /// exactly that, and writing a zero-length entry over its name would turn
 /// a findable absence into a permanent one.
@@ -243,7 +266,7 @@ int debugLayoutReadsOnThisIsolate = 0;
 /// ([anicelMediaEntryName]), and [mediaInFile] is the entries the project
 /// file is known to hold.
 Map<MediaCarry, MediaByteSource> projectMediaSources({
-  required Set<MediaCarry> carries,
+  required Map<MediaCarry, KeptFrom> carries,
   required ProjectFileAsRead? Function() projectFile,
   required Set<String> mediaInFile,
   MediaStagingStore? staging,
@@ -255,15 +278,20 @@ Map<MediaCarry, MediaByteSource> projectMediaSources({
   // all for a project that carries nothing.
   final archive = projectFile();
   final sources = <MediaCarry, MediaByteSource>{};
-  for (final carry in carries) {
+  for (final MapEntry(key: carry, value: kept) in carries.entries) {
     final (:stored, :at) = storedMediaBytesFor(
       carry,
       layout: archive?.layout,
       archivePath: archive?.path,
       staging: staging,
     );
-    // The staged copy goes in AS IT IS; the original only while it is there.
-    if (at != MediaBytesAt.original || stored.existsSync()) {
+    // The staged copy goes in AS IT IS; the original only while it is there,
+    // and the file it was.
+    final now = at == MediaBytesAt.original
+        ? fileWeighedHere(carry.poolPath)
+        : null;
+    if (at != MediaBytesAt.original ||
+        now != null && stillTheFileKept(now, kept)) {
       sources[carry] = stored;
       continue;
     }

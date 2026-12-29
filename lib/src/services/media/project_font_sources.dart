@@ -252,7 +252,7 @@ Future<Uint8List?> readStoredFontBytes(MediaByteSource source) async {
         path,
       ).readAsBytes(),
       // Nothing keeps a font framed: these are not a font's bytes.
-      MediaAppFileBytes() || MediaFramedBytes() => null,
+      MediaAppFileBytes() || MediaFramedBytes() || MediaLostBytes() => null,
     };
   } on Object {
     return null;

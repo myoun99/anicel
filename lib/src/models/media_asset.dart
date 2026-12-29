@@ -34,6 +34,10 @@ typedef MediaCarry = ({String poolPath, String token});
 /// bytes were written is not when the file is from.
 typedef MediaCarriedAs = ({String token, DateTime? modified});
 
+/// The file a carried asset's bytes were taken from, as it was then: how
+/// long, and when it had last changed — null for what was not recorded.
+typedef KeptFrom = ({int? length, DateTime? modified});
+
 /// A fresh [MediaAsset.carriedAs] for carrying [poolPath], one per 품기 —
 /// the NAME its bytes are stored under for good,
 /// `<path hash>-<random>-<file name>` ([mediaCarryName]).
@@ -438,6 +442,14 @@ class MediaAsset {
     final carried = carriedAs;
     return carried == null ? null : (poolPath: path, token: carried.token);
   }
+
+  /// What the pool wrote down of the file at [path] as it was carried. ⚠️A
+  /// piece's date is its source's ([MediaCarriedAs]), and says nothing of the
+  /// piece's own file.
+  KeptFrom get keptFrom => (
+    length: identity?.lengthBytes,
+    modified: sourcePath == null ? carriedAs?.modified : null,
+  );
 
   /// What the file at [path] looked like when it was registered — the
   /// evidence relink compares a candidate against.

@@ -32,8 +32,8 @@ class RelinkMediaAssetCommand implements Command {
   /// 「this asset is THAT one」, and nothing proved it holds the same bytes.
   /// Kept, the carry's one name would have meant two sets of bytes — the
   /// old file's copy an undo needs, and the picked file's (audit 09-25).
-  /// The batch relink proves the identity first, so it keeps the carry,
-  /// and the name goes with it.
+  /// The batch relink proves the identity first, so it keeps the carry's
+  /// name, with the date of the file it is at now.
   final MediaCarriedAs? carriedAs;
 
   Project? _previousProject;
