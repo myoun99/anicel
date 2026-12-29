@@ -55,6 +55,10 @@ final class LaidWhole<W extends Object, L extends Object> {
   L? get laying => _laying;
   L? _laying;
 
+  /// Whether a piece stood up since that was begun ([stand]): it is older
+  /// than what is up.
+  bool _overtaken = false;
+
   /// What is up, whole.
   L? get shown => _shown;
   L? _shown;
@@ -68,7 +72,15 @@ final class LaidWhole<W extends Object, L extends Object> {
 
   /// What is being laid is whole: it is up in place of what stood, and is
   /// answered — or null, where what is asked for went back meanwhile to
-  /// what is up: it is let go of unseen.
+  /// what is up, or a piece stood up meanwhile ([stand]): it is let go of
+  /// unseen.
+  ///
+  /// 🚨NEVER THE OLDER OVER THE NEWER, whatever is asked for by then: 🔬on
+  /// a ruler swept fast, the frame gone to stood up, the next was asked for,
+  /// and the one begun before both came up over it — the canvas a few
+  /// frames behind the playhead (12-29, card
+  /// a-fast-scrub-shows-pictures-of-frames-ahead). ↩️Let go of only where
+  /// nothing else had been asked for till then.
   ///
   /// 🚨A PIECE WHOSE WANT WENT BACK TO WHAT IS UP IS NOT PUT UP: up, it
   /// would show for a frame before the screen went back — a step given up
@@ -77,6 +89,9 @@ final class LaidWhole<W extends Object, L extends Object> {
   L? laid() {
     final whole = _laying!;
     _laying = null;
+    if (_overtaken) {
+      return null;
+    }
     final wanted = _wanted;
     if (_shown case final shown? when wanted != null && _holds(shown, wanted)) {
       return null;
@@ -110,6 +125,7 @@ final class LaidWhole<W extends Object, L extends Object> {
     if (_shown case final shown? when _holds(shown, wanted)) {
       return false;
     }
+    _overtaken = false;
     _laying = _begin(wanted);
     return true;
   }
@@ -130,12 +146,12 @@ final class LaidWhole<W extends Object, L extends Object> {
   /// [piece] is up, whole, as what is asked for — [wanted] — made without
   /// being laid here: a text carried by its very pixels, or taken back to
   /// what its cel carries (`CelTextSession`). What is being laid meanwhile
-  /// goes on, and is let go of unseen once whole where nothing else is
-  /// asked for by then ([laid]).
+  /// goes on, and is let go of unseen once whole ([laid]).
   void stand(L piece, W wanted) {
     assert(_holds(piece, wanted), 'what stands is what is asked for');
     _wanted = wanted;
     _shown = piece;
+    _overtaken = _laying != null;
   }
 
   /// Nothing is asked for, laid or up any more.
