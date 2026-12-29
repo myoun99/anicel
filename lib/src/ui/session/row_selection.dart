@@ -284,8 +284,7 @@ class RowSelection {
       return;
     }
     _pressEach(
-      pressed,
-      layersActedOnBy(pressedId),
+      (pressed: pressed, rows: layersActedOnBy(pressedId)),
       valueOf: (id) => _takesNoPress(id) ? null : valueOf(id),
       flip: flip,
       description: description,
@@ -302,8 +301,7 @@ class RowSelection {
     required void Function(LaneRowAddress lane) flip,
     required String description,
   }) => _pressEach(
-    pressed,
-    lanesActedOnBy(pressed),
+    (pressed: pressed, rows: lanesActedOnBy(pressed)),
     valueOf: valueOf,
     flip: flip,
     description: description,
@@ -318,15 +316,15 @@ class RowSelection {
         }
       : {pressed};
 
-  /// [flip] on [pressed] and on every one of [rows] that shows what it showed
+  /// [flip] on `pressed` and on every one of `rows` that shows what it showed
   /// ([valueOf]) — none that shows nothing. One undo step.
   void _pressEach<T>(
-    T pressed,
-    Set<T> rows, {
+    ({T pressed, Set<T> rows}) press, {
     required bool? Function(T row) valueOf,
     required void Function(T row) flip,
     required String description,
   }) {
+    final (:pressed, :rows) = press;
     final shown = valueOf(pressed);
     if (shown == null) {
       flip(pressed);
