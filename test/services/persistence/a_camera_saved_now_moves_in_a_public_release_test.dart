@@ -187,7 +187,9 @@ void main() {
     final saved =
         jsonDecode(utf8.decode(buildAnicelProjectJsonBytes(project: film)))
             as Map<String, dynamic>;
-    final track = (saved['tracks'] as List).first as Map<String, dynamic>;
+    final project = saved['project'] as Map<String, dynamic>;
+    final line = (project['timelines'] as List).first as Map<String, dynamic>;
+    final track = (line['tracks'] as List).first as Map<String, dynamic>;
     expect(track['cuts'], [
       for (final cut in cutsOf(film)) jsonDecode(jsonEncode(savedCutJson(cut))),
     ]);
