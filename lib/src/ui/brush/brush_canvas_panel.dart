@@ -81,6 +81,7 @@ import '../../services/commands/brush_stroke_history_command.dart';
 import '../../services/piece_landing.dart';
 import '../../services/cache_invalidation_executor.dart';
 import '../../services/history_manager.dart';
+import '../../services/history_run.dart';
 import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/a_row_as_it_is_held.dart';
@@ -2637,6 +2638,16 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     );
   }
 
+  /// [InteractiveBrushEditCanvasView.beginRun], called what a stroke and the
+  /// cel its press made are ([_commitSourceStroke]).
+  HistoryRun? _beginRun() => switch (widget.historyManager) {
+    final history? =>
+      HistoryRun(history.gestures, _drawnOnANewFrame)..begin(),
+    null => null,
+  };
+
+  static const _drawnOnANewFrame = 'Draw on a new frame';
+
   /// [over], shown with the picture of the frame it is laid for, where a
   /// playhead moves the picture ([BrushCanvasPanel.standShown]).
   Widget _withThePicture(Widget over) => switch (widget.standShown) {
@@ -2935,6 +2946,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         final standing? => (draw) => _drawOnceItsCelIsUp(standing, draw),
         null => null,
       },
+      beginRun: _beginRun,
       anEditMayBegin: _aMarkMayBegin,
       markMakesItsOwnCel: widget.markMakesItsOwnCel,
       // The pen's tail and a button mapped to the eraser — the holds that
@@ -4440,7 +4452,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       // construction, so applying `after` twice writes the same layer. The
       // stroke runs for the first time here, into the block that prefix
       // made.
-      historyManager.executeAsOneStep('Draw on a new frame', [
+      historyManager.executeAsOneStep(_drawnOnANewFrame, [
         ?widget.takeStrokePrefixCommand?.call(),
         ?stroke,
       ]);

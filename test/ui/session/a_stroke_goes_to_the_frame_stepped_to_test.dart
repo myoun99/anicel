@@ -247,6 +247,70 @@ void main() {
     });
   }
 
+  for (final (over, gradient) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets('🚨a fill on a frame with nothing on it is one step with the '
+        'drawing it makes (up before the frame: $over, gradient: $gradient)', (
+      tester,
+    ) async {
+      AppInput.settings.value = AppInput.settings.value.copyWith(
+        autoCreateFrameOnDraw: true,
+      );
+      addTearDown(() => AppInput.settings.value = const AppInputSettings());
+      final (:session, cels: _) = await twoDrawn(tester);
+      final brush = tester
+          .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+          .brushTool!;
+      brush.value = brush.value.copyWith(
+        tool: CanvasTool.fill,
+        fillOptions: brush.value.fillOptions.copyWith(
+          gradient: brush.value.fillOptions.gradient.copyWith(
+            enabled: gradient,
+          ),
+        ),
+      );
+      session.selectFrameIndex(4);
+      await theMoveLands(tester, session);
+      await tester.pumpAndSettle();
+      final undos = session.historyManager.undoCount;
+
+      // On the paper: the canvas's middle is beside it here.
+      final press = await penDown(tester, -300);
+      if (!over) {
+        await tester.pump();
+      }
+      await press.up();
+      if (gradient) {
+        // Its range is held once it is told, for the press that lays it.
+        for (var turn = 0; turn < 40; turn += 1) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final lay = await penDown(tester, -350);
+        await lay.moveBy(const Offset(100, 0));
+        await tester.pump();
+        await lay.up();
+      }
+      await settleAsync(
+        tester,
+        () => inkOf(session, celStoodOn(session))?.tiles.isNotEmpty ?? false,
+        step: const Duration(milliseconds: 16),
+      );
+      await tester.pumpAndSettle();
+
+      expect(inkOf(session, celStoodOn(session))?.tiles, isNotEmpty);
+      expect(session.historyManager.undoCount, undos + 1);
+      session.undo();
+      expect(session.editingCanvas.activeBrushEditorSelection, isNull);
+      expect(session.historyManager.undoCount, undos);
+    });
+  }
+
   testWidgets('🚨a quick press that lays nothing leaves the drawing it made to '
       'be undone', (tester) async {
     AppInput.settings.value = AppInput.settings.value.copyWith(

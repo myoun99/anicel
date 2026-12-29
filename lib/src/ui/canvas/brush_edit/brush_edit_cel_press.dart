@@ -58,9 +58,25 @@ class _BrushEditCelPress {
     if (!(_state.widget.onPressNeedsCel?.call() ?? false)) {
       return false;
     }
+    // ⚠️The run begins AFTER the asking — the door settles a cel an earlier
+    // press left unclaimed before it makes this one.
+    _celMade = switch (_state.widget.beginRun?.call()) {
+      final run? => (pointer: event.pointer, run: run),
+      null => null,
+    };
     _pendingCelPress = (down: event, moves: []);
     return true;
   }
+
+  /// The run the last press that made its cel began
+  /// ([InteractiveBrushEditCanvasView.beginRun]).
+  ({int pointer, HistoryRun run})? _celMade;
+
+  /// The run [pointer]'s press began, where it made its cel.
+  HistoryRun? runWithTheCelOf(int pointer) => switch (_celMade) {
+    (pointer: final maker, :final run) when maker == pointer => run,
+    _ => null,
+  };
 
   /// Begins the held press now that there is somewhere for it to go, and
   /// hands it the moves it made while it waited.

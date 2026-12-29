@@ -55,6 +55,7 @@ import '../../services/canvas_segment_clipper.dart';
 import '../../services/selection_clip.dart';
 import '../../models/drawing_guide.dart';
 import '../../services/guide_geometry.dart';
+import '../../services/history_run.dart';
 import '../../services/guide_stroke_input.dart';
 import '../../services/bezier_laying.dart';
 import '../../services/stroke_bends.dart';
@@ -294,6 +295,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     this.rowAcceptsStrokes = true,
     this.onPressNeedsCel,
     this.drawOnceItsCelIsUp,
+    this.beginRun,
     this.anEditMayBegin,
     this.markMakesItsOwnCel,
     CanvasViewport? viewport,
@@ -360,6 +362,11 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// made ([onPressNeedsCel]): the press was over before it did. Null where
   /// nothing tells when — such a press draws nothing.
   final void Function(VoidCallback draw)? drawOnceItsCelIsUp;
+
+  /// A run of history begun where it stands now — what the press that makes
+  /// a cel ([onPressNeedsCel]) begins for a mark that lands after its lift
+  /// ([_BrushEditFill]). Null where there is no history.
+  final HistoryRun? Function()? beginRun;
 
   /// Whether a mark on the cel that stands here may begin — false where its
   /// picture would not read, the shell's window up over it
