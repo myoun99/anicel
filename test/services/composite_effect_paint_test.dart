@@ -1353,9 +1353,12 @@ void main() {
     // the 7.5 all of it comes to: 3.86 times.
     expect(times, closeTo(3.86 * 256, 2));
     expect(rest, [-4096, 0, 32768, 16448, 0]);
-    // A pixel more than shows is read, and none more is drawn.
+    // Each pixel is lit by the ones beside it.
     const box = ui.Rect.fromLTRB(3, 4, 5, 6);
-    expect((light.takes(box), light.past(box)), (box.inflate(1), box));
+    expect(
+      (light.takes(box), light.past(box)),
+      (box.inflate(1), box.inflate(1)),
+    );
     // Thinner than a pixel it is a pixel's, as much fainter.
     final [thin as GaussianBlur, faint as PaintedBevel] = painted(const {
       'edgeThickness': 0.25,
@@ -2789,6 +2792,8 @@ void main() {
         ChannelSource.saturation.index,
         engine(-2),
         0,
+        9,
+        3,
       ]);
       expect(
         plan.past(const ui.Rect.fromLTRB(30, 30, 31, 31)),
@@ -2800,7 +2805,7 @@ void main() {
 
     test('wrapped, may bring any of it to any of the paper', () {
       final plan = by(EffectKind.displacementMap, {'wrapPixelsAround': 1});
-      expect(leadOf(plan).law.words.last, 1);
+      expect(leadOf(plan).law.words[8], 1);
       final whole = ui.Rect.fromLTRB(
         sides[0] + 0.0,
         sides[1] + 0.0,
@@ -2835,6 +2840,8 @@ void main() {
         ChannelSource.green.index,
         engine(5),
         0,
+        1,
+        6,
       ]);
       final all = leadOf(
         by(EffectKind.displacementMap, {'displacedAcrossBy': 8}),
@@ -2938,7 +2945,7 @@ void main() {
     });
 
     test('blurs where it is white as a Gaussian Blur of its Maximum Blur '
-        'does, and as far; and none by none of it', () {
+        'does, told as far as it is read; and none by none of it', () {
       ({List<int> words, double reach}) blur(
         double most, [
         double inverts = 0,
@@ -2952,11 +2959,11 @@ void main() {
       }
 
       // A third of it is its sigma, in 65536ths.
-      expect(blur(20).words, [...sides, 436907, 0]);
-      expect(blur(7.5, 1).words.sublist(4), [163840, 1]);
+      expect(blur(20).words, [...sides, 436907, 0, 53]);
+      expect(blur(7.5, 1).words.sublist(4), [163840, 1, 21]);
       expect(
         [for (final most in [0.5, 1.0, 20.0, 4000.0]) blur(most).reach],
-        [1, 1, 20, 4000],
+        [5, 6, 53, 10445],
       );
       for (final most in [0.0, 0.00002]) {
         expect(

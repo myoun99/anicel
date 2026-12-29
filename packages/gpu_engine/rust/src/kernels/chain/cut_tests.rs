@@ -55,7 +55,7 @@ impl Rig {
 /// pixels at the most: halved three times on its way.
 fn blurred_by(row: &Lent) -> Op<'_> {
     let [left, top, right, bottom] = PAPER.map(|side| side as u32);
-    let told = Told::named(3, &[left, top, right, bottom, 11 << 16, 0]).expect("a law");
+    let told = Told::named(3, &[left, top, right, bottom, 11 << 16, 0, 87]).expect("a law");
     Op::Told { told, row: Some(MapTiles::Laid(row)) }
 }
 

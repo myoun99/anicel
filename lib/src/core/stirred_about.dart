@@ -108,6 +108,9 @@ final class StirredAbout implements PlaceLaw {
 
   /// How high a noise is at the most, and how steep: what the slopes at its
   /// corners come to where each points the worst way there is.
+  ///
+  /// ⛔The one place that says how far a pixel is read from: the engine goes
+  /// by the words, and holds them to no reckoning of its own.
   static const double _highest = 1.29;
   static const double _steepest = 4.02;
 

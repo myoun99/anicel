@@ -15,36 +15,32 @@ const NOISES: usize = 10;
 
 pub(crate) type Stirred = Tabled<STIRRED_WORDS, STIRRED_TABLE>;
 
-/// How far from nothing a noise goes at the most, and how steep it is a cell,
-/// of 256: 1.29 of one and 4.02, what the slopes at its corners come to where
-/// each points the worst way there is.
-const HIGHEST: u64 = 331;
-const STEEPEST: u64 = 1030;
-
 /// `named` as `stirred.wgsl` may run it; `None` where its noise is none, it
 /// says what none does, its noises are none or more than its table or more
 /// goes in of one than all of it, it lets go of a pixel by words that hold
-/// nothing, or a pixel is read from farther than its words say, or from 2^20
-/// pixels off.
+/// nothing, or a pixel is read, as its words say, from 2^20 pixels off, or
+/// moved by more than a word of its sums holds.
+///
+/// ⛔How far one is read from is the app's to say, once (`StirredAbout`).
+/// ↩️Worked out here again and held to that till 2026-12-29, by the most a
+/// noise comes to rounded up another way: past some 860 pixels the two were
+/// two apart, and a stir as large as the fx list lets it be was refused, its
+/// frame not drawn (card a-wide-turbulent-displace-is-refused-by-the-engine).
 pub(crate) fn stirred_words(named: [u32; STIRRED_NAMED]) -> Option<Stirred> {
     let stirred = Stirred::split(&named)?;
     let words = &stirred.words;
     let [what, noises, sides] = [words[2], words[3], words[6]];
     let table = || stirred.table.chunks_exact(LATTICE_WORDS + 1);
     let shares: u64 = table().map(|noise| u64::from(noise[LATTICE_WORDS])).sum();
-    let most = shares * if what == 0 { HIGHEST } else { STEEPEST } / 256;
-    // Between that and the next pixel.
-    let within = |far: u32, reach: u32| {
-        let by = (most * u64::from((far as i32).unsigned_abs())) >> 16;
-        reach < 1 << 20 && by.div_ceil(1024) < u64::from(reach)
-    };
+    // No noise is as much as five, nor as steep.
+    let a_word = |far: u32| (shares * u64::from((far as i32).unsigned_abs())) >> 16 < 1 << 28;
     let whole = perlin_holds(&words[..PERLIN_WORDS], table().map(|noise| &noise[..LATTICE_WORDS]))
         && what < 3
         && (1..=NOISES as u32).contains(&noises)
         && table().all(|noise| noise[LATTICE_WORDS] <= 1 << 16)
         && lets_go_holds(sides, &words[7..13])
-        && within(words[4], words[13])
-        && within(words[5], words[14]);
+        && words[4..6].iter().all(|&far| a_word(far))
+        && words[13..].iter().all(|&reach| reach < 1 << 20);
     whole.then_some(stirred)
 }
 

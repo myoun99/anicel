@@ -3663,7 +3663,7 @@ enum GpuLaysLaw {
 /// ⚠️In the engine's order (rust/src/kernels/effects/blur/told.rs,
 /// `Told::named`): the number it is named by is the place here.
 enum GpuToldLaw {
-  /// It read from as far off as the row says (`blur/displaced.wgsl`): 9
+  /// It read from as far off as the row says (`blur/displaced.wgsl`): 11
   /// words.
   displaced,
 
@@ -3675,7 +3675,7 @@ enum GpuToldLaw {
   /// (`blur/textured.wgsl`): 7 words, then its light's 257.
   textured,
 
-  /// It blurred as far as the row is bright (`blur/compound.rs`): 6 words.
+  /// It blurred as far as the row is bright (`blur/compound.rs`): 7 words.
   blurred,
 }
 

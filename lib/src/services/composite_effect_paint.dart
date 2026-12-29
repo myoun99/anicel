@@ -1497,11 +1497,9 @@ ToldByARow _toldLaw(ResolvedLayerEffect effect, ui.Rect paper) {
         contrast: lane('textureContrast'),
       );
     case EffectKind.compoundBlur:
-      final widest = GaussianBlur.soft(lane('maximumBlur'));
       return BlurredByARow(
         paper,
-        sigma: widest.sigmaX,
-        reach: widest.reachX,
+        sigma: GaussianBlur.soft(lane('maximumBlur')).sigmaX,
         inverted: effect.flag('invertBlur'),
       );
     case _:
@@ -2712,8 +2710,11 @@ final class PaintedBevel extends PaintedOnEarlier {
   final List<int> words;
 
   /// Those beside each too, whose height it rises from.
+  ///
+  /// ↩️Said of what it takes alone till 2026-12-29: of a picture drawn on,
+  /// the pixels a step past its blur were lit as they had been.
   @override
-  ui.Rect takes(ui.Rect shows) => shows.inflate(1);
+  ui.Rect past(ui.Rect drawn) => drawn.inflate(1);
 }
 
 /// The picture, or a middle grey as opaque, lit as a surface as high as the

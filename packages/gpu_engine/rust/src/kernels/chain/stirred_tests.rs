@@ -9,7 +9,7 @@ use super::tests::{chained, held, pixels, tiles};
 use super::{Colour, Op};
 use crate::kernels::effects::blur::stirred::{STIRRED_NAMED, STIRRED_WORDS, stirred_words};
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{LATTICE_WORDS, PERLIN_WORDS};
+use crate::kernels::effects::LATTICE_WORDS;
 use crate::testing::assert_pinned;
 
 /// A moment that comes round by itself.
@@ -180,8 +180,14 @@ fn a_stir_past_what_its_sums_hold_is_refused() {
     let share = |at: usize| STIRRED_WORDS + at * (LATTICE_WORDS + 1) + LATTICE_WORDS;
     let whole = Stir { sides: MIDDLE, ..Stir::plain(TURNED) }.words();
     assert!(stirred_words(whole).is_some());
-    let least = |far: f64, share: f64, steep: f64| (far * share * steep).ceil() as u32;
-    assert!(whole[13] >= least(10.0, 1.5, 4.02), "⛔premise");
+    // One and a half times that is 2^28: five times as much is still a word.
+    let most: u32 = 178_956_970;
+    let farthest = [most, most.wrapping_neg(), (1 << 20) - 1];
+    let mut far = whole;
+    for (at, word) in [4, 5, 13].into_iter().zip(farthest) {
+        far[at] = word;
+    }
+    assert!(stirred_words(far).is_some(), "as its words say");
     let refused = [
         (1, 0),
         (2, 3),
@@ -194,14 +200,12 @@ fn a_stir_past_what_its_sums_hold_is_refused() {
         (10, (1u32 << 30).wrapping_neg()),
         (11, 0),
         (12, u32::MAX),
-        (PERLIN_WORDS + 11, 60),
-        (14, 60),
+        (14, 1 << 20),
         (13, 1 << 20),
-        (4, 20 * 1024),
-        (5, (20i32 * -1024) as u32),
+        (4, most + 1),
+        (5, (most + 1).wrapping_neg()),
         (share(0) - 1, 65536),
         (share(0), 65537),
-        (share(9), 65536),
     ];
     for (at, past) in refused {
         let mut words = whole;

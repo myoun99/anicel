@@ -69,6 +69,7 @@ final class DisplacedByARow extends ToldByARow {
       (way.most * 0x100000000 / 65535).round(),
     ],
     if (wraps) 1 else 0,
+    for (final way in [across, down]) _reachOf(way),
   ];
 
   @override
@@ -82,7 +83,7 @@ final class DisplacedByARow extends ToldByARow {
         );
 
   /// As far as [way] moves a pixel, and the next, which it reads between.
-  static double _reachOf(Displaced way) => way.most.abs().ceilToDouble() + 1;
+  static int _reachOf(Displaced way) => way.most.abs().ceil() + 1;
 }
 
 /// How much of the picture is left where the row's number lies between two
@@ -220,15 +221,21 @@ final class BlurredByARow extends ToldByARow {
   const BlurredByARow(
     super.paper, {
     required this.sigma,
-    required this.reach,
     required this.inverted,
   });
 
   /// How wide it is where the row is white — or black, where [inverted] —, in
-  /// pixels, and how far that shows.
+  /// pixels.
   final double sigma;
-  final double reach;
   final bool inverted;
+
+  /// How far from itself a pixel is read at the most: a Gaussian is laid by
+  /// texels 2^k pixels apart from a variance of 11 · 4^k / 12 − 1 / 3 on, and
+  /// the last pixel of the farthest lies seven and a half of those off.
+  ///
+  /// ↩️Three of its sigmas till 2026-12-29, as a Gaussian Blur ends there:
+  /// what lies past them is little, and a level of one pixel or another.
+  int get _reach => (7.5 * math.sqrt((12 * sigma * sigma + 4) / 11)).ceil();
 
   /// 65536ths of a pixel.
   int get _sigma => (sigma * 65536).round();
@@ -237,8 +244,13 @@ final class BlurredByARow extends ToldByARow {
   bool get changesNothing => _sigma == 0;
 
   @override
-  List<int> get words => [...sidesOf(paper), _sigma, if (inverted) 1 else 0];
+  List<int> get words => [
+    ...sidesOf(paper),
+    _sigma,
+    if (inverted) 1 else 0,
+    _reach,
+  ];
 
   @override
-  Rect past(Rect drawn) => drawn.inflate(reach.ceilToDouble());
+  Rect past(Rect drawn) => drawn.inflate(_reach.toDouble());
 }

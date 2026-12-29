@@ -16,9 +16,10 @@ use crate::kernels::composite::{Lent, TILE, TILE_BYTES};
 use crate::kernels::shared::room;
 
 /// The words of its law: the paper's left, top, right and bottom, the widest
-/// a pixel's Gaussian is, its sigma in 65536ths of a pixel, and whether it is
-/// where the row is dark (1).
-pub(super) const COMPOUND_WORDS: usize = 6;
+/// a pixel's Gaussian is, its sigma in 65536ths of a pixel, whether it is
+/// where the row is dark (1), and how far from itself a pixel is read at the
+/// most.
+pub(super) const COMPOUND_WORDS: usize = 7;
 /// The widest: a Blurriness of 4000 pixels, a third of that its sigma.
 const WIDEST: u32 = 87_381_333;
 /// The levels of the widest (compound.wgsl's `COMPOUND_LEVELS`).
@@ -29,8 +30,8 @@ const EACH_SIDE: i32 = 5;
 const THIRD: u32 = 89_478_485;
 
 /// Whether compound.wgsl may run by `words`.
-pub(super) fn may_run([.., sigma, inverts]: &[u32; COMPOUND_WORDS]) -> bool {
-    (1..=WIDEST).contains(sigma) && *inverts <= 1
+pub(super) fn may_run([.., sigma, inverts, reach]: &[u32; COMPOUND_WORDS]) -> bool {
+    (1..=WIDEST).contains(sigma) && *inverts <= 1 && *reach < 1 << 20
 }
 
 /// The level a Gaussian of `sigma` is laid over, the picture itself at none:
@@ -42,18 +43,14 @@ fn level_of(sigma: u32) -> u32 {
     halved + u32::from(all >= 11 * THIRD)
 }
 
-/// How far a pixel reads by a Gaussian of `sigma` or a narrower one: to the
-/// last texel of the last level, and what that is halved of.
-fn reach_of(sigma: u32) -> i32 {
-    match level_of(sigma) {
-        0 => EACH_SIDE,
-        level => (15 << (level - 1)) - 2,
-    }
-}
-
 /// The pixels it reads to put `put`.
+///
+/// ↩️Worked out here, to the last texel of its last level, till 2026-12-29,
+/// while the app said a Gaussian's three sigmas: a pixel that far off and
+/// farther still changed one by a level, now and then, and a picture laid a
+/// part at a time was not the one laid whole.
 pub(super) fn reads(words: &[u32; COMPOUND_WORDS], [left, top, right, bottom]: [i32; 4]) -> [i32; 4] {
-    let reach = reach_of(words[4]);
+    let reach = words[6] as i32;
     [left - reach, top - reach, right + reach, bottom + reach]
 }
 
@@ -132,7 +129,7 @@ impl CompoundPass {
         own: &[u32; COMPOUND_WORDS],
         row: &wgpu::Buffer,
     ) -> Option<Lent> {
-        let [left, top, _, _, sigma, inverts] = *own;
+        let [left, top, _, _, sigma, inverts, _] = *own;
         let levels = levels(rect, [left as i32, top as i32], sigma);
         let bytes = bytes_of(&levels);
         checked(engine, tiles, (rect, hands, room(engine)), &[bytes], levels.iter().map(|level| groups_of(level.size)))?;
