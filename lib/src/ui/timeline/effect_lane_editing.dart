@@ -100,7 +100,12 @@ List<LayerEffect>? effectsWithLaneKeyToggled(
     return parameter.copyWith(
       track: parameter.track.withKey(
         frameIndex,
-        spec.clamp(parameter.resolveAt(frameIndex, space: spec.keySpace)),
+        spec.clamp(
+          parameter.track.heldToShow(
+            frameIndex,
+            spec.clamp(parameter.resolveAt(frameIndex, space: spec.keySpace)),
+          ),
+        ),
         outgoing: spec.keyExit,
       ),
     );
@@ -222,7 +227,7 @@ List<LayerEffect>? effectsWithLaneValueEdited(
     return parameter.copyWith(
       track: parameter.track.withKey(
         frameIndex,
-        value,
+        spec.clamp(parameter.track.heldToShow(frameIndex, value)),
         outgoing: spec.keyExit,
       ),
     );
@@ -698,7 +703,9 @@ LayerEffect effectKeyedAt(
       parameter.copyWith(
         track: parameter.track.withKey(
           frame,
-          spec.clamp(value),
+          spec.clamp(
+            parameter.track.heldToShow(frame, spec.clamp(value)),
+          ),
           outgoing: spec.keyExit,
         ),
       ),

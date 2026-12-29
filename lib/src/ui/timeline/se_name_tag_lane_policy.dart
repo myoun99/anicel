@@ -294,6 +294,13 @@ List<PropertyLaneRow> seNameTagPropertyLanes(
                   PropertyLaneValueKind.number
               ? (label, delta) => scrubSeNameTagLaneValue(laneId, label, delta)
               : null,
+          motion:
+              seNameTagLaneValueKind(laneId) == PropertyLaneValueKind.number
+              ? switch (seNameTagLaneLens(laneId)) {
+                  final lens? => laneMotionOf(lens.get(keys)),
+                  null => null,
+                }
+              : null,
         ),
       ...pose.lanes,
     ],

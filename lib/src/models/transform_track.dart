@@ -232,11 +232,11 @@ class TransformTrack {
   TransformTrack withPositionKeyed(int frameIndex, CanvasPoint center) =>
       switch (halves) {
         (:final x, :final y) => copyWith(
-          positionX: x.withKey(frameIndex, center.x),
-          positionY: y.withKey(frameIndex, center.y),
+          positionX: x.withKey(frameIndex, x.heldToShow(frameIndex, center.x)),
+          positionY: y.withKey(frameIndex, y.heldToShow(frameIndex, center.y)),
         ),
         null => copyWith(
-          position: pathLaneKeyed(position, frameIndex, center),
+          position: pathLaneShown(position, frameIndex, center),
         ),
       };
 
@@ -265,8 +265,14 @@ class TransformTrack {
   /// POSE FACADE: keys position+scale+rotation together at [frameIndex].
   TransformTrack withKeyframe(int frameIndex, TransformPose pose) {
     return withPositionKeyed(frameIndex, pose.center).copyWith(
-      scale: scale.withKey(frameIndex, pose.scale),
-      rotation: rotation.withKey(frameIndex, pose.rotationDegrees),
+      scale: scale.withKey(
+        frameIndex,
+        scale.heldToShow(frameIndex, pose.scale),
+      ),
+      rotation: rotation.withKey(
+        frameIndex,
+        rotation.heldToShow(frameIndex, pose.rotationDegrees),
+      ),
     );
   }
 
@@ -609,6 +615,14 @@ PropertyTrack<CanvasPoint> pathLaneKeyed(
   value,
   path: lane.keyAt(frameIndex) == null ? KeyPath.auto : null,
 );
+
+/// [pathLaneKeyed] so that the row shows [value]
+/// ([PropertyTrack.heldToShow]).
+PropertyTrack<CanvasPoint> pathLaneShown(
+  PropertyTrack<CanvasPoint> lane,
+  int frameIndex,
+  CanvasPoint value,
+) => pathLaneKeyed(lane, frameIndex, lane.heldToShow(frameIndex, value));
 
 /// Whether [track] has the lane [property] names: its position is one lane
 /// or two ([TransformTrack.halves]), and every other property is always its

@@ -13,6 +13,7 @@ import '../editor_session_manager.dart';
 import '../session/mask_drawing.dart' show MaskDrawing;
 import 'effect_lane_policy.dart' show parseEffectLaneId;
 import 'lane_group_reset.dart' show resetLaneGroupOf;
+import 'number_lane.dart' show expressionLaneOf;
 import 'rasterize_fx_group.dart' show rasterizeLaneGroupOf;
 import 'property_lane_model.dart'
     show
@@ -39,7 +40,19 @@ PropertyLaneEditCallbacks sessionLaneEditCallbacks(
 }) {
   bool scaleLinked() =>
       (transformOptions?.value ?? TransformToolOptions.defaults).scaleLinked;
+  final motions = session.laneMotions;
   return PropertyLaneEditCallbacks(
+    words: (
+      changes: motions.drafts,
+      said: (layer, lane) =>
+          motions.said(layer.id, expressionLaneOf(lane.laneId)!),
+      write: (layer, lane, text) => motions.write(
+        layer.id,
+        expressionLaneOf(lane.laneId)!,
+        text,
+        description: 'Set expression',
+      ),
+    ),
     command: _maskDrawCommand(
       session,
       panel: frameIsGlobal ? WorkingPanel.storyboard : WorkingPanel.timeline,

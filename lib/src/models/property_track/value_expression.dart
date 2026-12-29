@@ -1,12 +1,19 @@
 part of '../property_track.dart';
 
-/// How the values of a track are numbers, one or more ([apart]), and the
-/// value those make ([together]) — what an expression is asked for, one at
-/// a time ([ValueExpression]).
+/// How the values of a track are the numbers its row SHOWS, one or more
+/// ([apart]), and the value those make ([together]) — what an expression is
+/// asked for, one at a time ([ValueExpression]).
 typedef KeyValueParts<T> = ({
   List<double> Function(T value) apart,
   T Function(List<double> parts) together,
 });
+
+/// How a row of numbers goes from key to key, and the numbers its values are.
+///
+/// 🚨THE ONES THE ROW SHOWS: an opacity of 0.7 is 70, so what is written for
+/// it adds and turns by what stands beside its name — as After Effects', whose
+/// opacity and scale are per cents in an expression too.
+typedef RowNumbers<T> = ({KeyValueSpace<T> space, KeyValueParts<T> parts});
 
 /// THE EXPRESSION A ROW'S VALUE GOES BY, over what its keys say
 /// ([PropertyTrack.resolveAtTime]).
@@ -90,6 +97,83 @@ final class ValueExpression {
           },
         );
 
+  /// What its number at [place] of [Expression.numbers] is at [time] — null
+  /// where it has none there.
+  double? numberAt(int place, double time) => switch (_written(place)) {
+    final number? => _numberAt(place, number, time),
+    null => null,
+  };
+
+  ExpressionNumber? _written(int place) =>
+      expression?.numbers.elementAtOrNull(place);
+
+  double _numberAt(int place, ExpressionNumber number, double time) =>
+      keyed[place]?.resolveAtTime(
+        time: time,
+        orElse: () => number.value,
+        space: const KeyValueSpace(
+          lerp: _betweenNumbers,
+          inverseLerp: _alongNumbers,
+        ),
+      ) ??
+      number.value;
+
+  /// The keys of its number at [place], none where it is as it is written —
+  /// null where it has no number there.
+  PropertyTrack<double>? keysOf(int place) => _written(place) == null
+      ? null
+      : keyed[place] ?? PropertyTrack<double>.empty();
+
+  /// This with [keys] as those of its number at [place].
+  ValueExpression withKeysOf(int place, PropertyTrack<double> keys) =>
+      copyWith(
+        keyed: {
+          for (final MapEntry(:key, :value) in keyed.entries)
+            if (key != place) key: value,
+          if (keys.keys.isNotEmpty) place: keys,
+        },
+      );
+
+  /// This with its number at [place] made [value] at [frame]: written so
+  /// where it has no keys, a key there where it has.
+  ValueExpression withNumber(int place, double value, {required int frame}) {
+    final number = _written(place);
+    if (number == null) {
+      return this;
+    }
+    final keys = keyed[place];
+    return keys == null
+        ? copyWith(text: expression!.textWith(number, value))
+        : withKeysOf(place, keys.withKey(frame, value));
+  }
+
+  /// This saying [text], each number of it that is one of its own — called
+  /// alike, and as many of the name before it — with the keys that had.
+  ValueExpression saying(String text) {
+    final said = copyWith(text: text, keyed: const {});
+    final was = _namesOf(expression);
+    final now = _namesOf(said.expression);
+    return said.copyWith(
+      keyed: {
+        for (final MapEntry(key: place, value: keys) in keyed.entries)
+          if (now.indexOf(was[place]) case final at when at >= 0) at: keys,
+      },
+    );
+  }
+
+  /// What tells each number of [expression] from the others of it, in their
+  /// order.
+  static List<(String, int)> _namesOf(Expression? expression) {
+    final met = <String, int>{};
+    return [
+      for (final ExpressionNumber(:name, :place)
+          in expression?.numbers ?? const <ExpressionNumber>[])
+        if (name ?? '${place!.word.name}(${place.place.name}'
+            case final called)
+          (called, met[called] = (met[called] ?? 0) + 1),
+    ];
+  }
+
   /// What [keys] come to at [time] by it, each part of the value asked of it
   /// by itself; a part it has no number for stays what the keys say.
   T _on<T>(
@@ -98,11 +182,7 @@ final class ValueExpression {
     required T Function() orElse,
     required KeyValueSpace<T> space,
   }) {
-    final (expression, footing, parts) = (
-      this.expression,
-      this.footing,
-      space.parts,
-    );
+    final (expression, footing) = (this.expression, this.footing);
     final rest = footing?.rest;
     T said(double at) => keys._byKeys(
       time: at,
@@ -110,19 +190,12 @@ final class ValueExpression {
       space: space,
     );
     final own = said(time);
-    if (expression == null || footing == null || parts == null) {
+    if (expression == null || footing == null) {
       return own;
     }
+    final (space: _, :parts) = footing.numbers as RowNumbers<T>;
     double numberOf(ExpressionNumber number) =>
-        keyed[expression.numbers.indexOf(number)]?.resolveAtTime(
-          time: time,
-          orElse: () => number.value,
-          space: const KeyValueSpace(
-            lerp: _betweenNumbers,
-            inverseLerp: _alongNumbers,
-          ),
-        ) ??
-        number.value;
+        _numberAt(expression.numbers.indexOf(number), number, time);
     return parts.together([
       for (final (part, ownPart) in parts.apart(own).indexed)
         expression.on(
@@ -137,6 +210,65 @@ final class ValueExpression {
             ) ??
             ownPart,
     ]);
+  }
+
+  /// What a key of [keys] on [frame] holds for the row to SHOW [value] there
+  /// by it, each number of it — and, of one the row does not show whatever is
+  /// keyed, what its keys say there already: a row that follows another.
+  ///
+  /// 🚨A hand says what it sees. A value a wiggle carries 3 past its key,
+  /// dragged by 10, was keyed at the 13 past it the hand had read off the
+  /// row, and jumped by 3 more.
+  T _heldToShow<T>(PropertyTrack<T> keys, int frame, T value) {
+    final footing = this.footing;
+    if (expression == null || footing == null) {
+      return value;
+    }
+    final (:space, :parts) = footing.numbers as RowNumbers<T>;
+    final time = frame.toDouble();
+    List<double> shownBy(List<double> held) => parts.apart(
+      keys
+          .withKey(frame, parts.together(held))
+          .resolveAtTime(time: time, orElse: () => value, space: space),
+    );
+    final asked = parts.apart(value);
+    final first = shownBy(asked);
+    // As far the other way: what is only added to is there at once.
+    final other = [
+      for (final (part, number) in asked.indexed) 2 * number - first[part],
+    ];
+    final second = shownBy(other);
+    final own = parts.apart(
+      keys._byKeys(time: time, orElse: () => value, space: space),
+    );
+    return parts.together([
+      for (final (part, number) in asked.indexed)
+        _numberToShow(
+          number,
+          at: (held: number, shown: first[part]),
+          and: (held: other[part], shown: second[part]),
+          own: own[part],
+        ),
+    ]);
+  }
+
+  /// What is held where [asked] is shown, of a number shown [at] one held
+  /// [and] at another — along the line the two lie on; [own] where neither
+  /// moves it.
+  static double _numberToShow(
+    double asked, {
+    required ({double held, double shown}) at,
+    required ({double held, double shown}) and,
+    required double own,
+  }) {
+    final close = 1e-9 * (1 + asked.abs());
+    final moved = and.shown - at.shown;
+    if ((at.shown - asked).abs() <= close) {
+      return at.held;
+    }
+    return moved.abs() <= close
+        ? own
+        : at.held + (asked - at.shown) * (and.held - at.held) / moved;
   }
 
   /// Beside the row's keys in its owner's own map, where a build that knows
@@ -206,6 +338,7 @@ final class ExpressionFooting {
   const ExpressionFooting({
     required this.framesPerSecond,
     required this.seed,
+    required this.numbers,
     this.rest,
     this.rows = const {},
     this.firstPart = 0,
@@ -214,6 +347,14 @@ final class ExpressionFooting {
 
   final double framesPerSecond;
   final int seed;
+
+  /// How the row's values are numbers, its [RowNumbers].
+  ///
+  /// ⛔Told here, by the one place that knows every row of numbers, and not
+  /// by who asks the row for a value: an opacity held 0–1 shows per cents,
+  /// and one of its many readers saying otherwise would wiggle it by
+  /// another measure than the rest.
+  final Object numbers;
 
   /// What the row is with no key, where what holds it says — a point in the
   /// middle of its paper; null leaves that to who asks.
@@ -233,6 +374,7 @@ final class ExpressionFooting {
   ExpressionFooting from(int frame) => ExpressionFooting(
     framesPerSecond: framesPerSecond,
     seed: seed,
+    numbers: numbers,
     rest: rest,
     rows: rows,
     firstPart: firstPart,
@@ -245,6 +387,7 @@ final class ExpressionFooting {
       other is ExpressionFooting &&
           other.framesPerSecond == framesPerSecond &&
           other.seed == seed &&
+          other.numbers == numbers &&
           other.rest == rest &&
           other.firstPart == firstPart &&
           other.firstFrame == firstFrame &&
@@ -259,20 +402,19 @@ final class ExpressionFooting {
 final class FollowedRow {
   FollowedRow._(this._track, this._rest, this._partsAt);
 
-  /// [track] as [space] reads it, [rest] where it has no key.
+  /// [track] as [space] reads it, the numbers of its values as [parts] says,
+  /// [rest] where it has no key.
   static FollowedRow of<T>(
     PropertyTrack<T> track, {
     required T rest,
     required KeyValueSpace<T> space,
+    required KeyValueParts<T> parts,
   }) => FollowedRow._(
     track,
     rest,
-    (frame) => switch (space.parts) {
-      final parts? => parts.apart(
-        track.resolveAtTime(time: frame, orElse: () => rest, space: space),
-      ),
-      null => const [],
-    },
+    (frame) => parts.apart(
+      track.resolveAtTime(time: frame, orElse: () => rest, space: space),
+    ),
   );
 
   final Object _track;
@@ -281,10 +423,10 @@ final class FollowedRow {
 
   /// Its number at [frame] for a follower's [part]: that part of its own, or
   /// the one it has — a size's two follow a turn's one.
-  double? at(double frame, int part) => switch (_partsAt(frame)) {
-    [] => null,
-    final parts => parts[part < parts.length ? part : 0],
-  };
+  double at(double frame, int part) {
+    final parts = _partsAt(frame);
+    return parts[part < parts.length ? part : 0];
+  }
 
   @override
   bool operator ==(Object other) =>

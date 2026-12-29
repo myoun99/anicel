@@ -7,6 +7,7 @@ import '../../models/timeline_row_address.dart';
 import '../../models/transform_track.dart' show transformPropertyOfLaneId;
 import 'effect_lane_policy.dart'
     show effectGroupLaneId, laneIsUnderHeader, parseEffectLaneId;
+import 'number_lane.dart' show laneBearing;
 import 'reference_lane_policy.dart'
     show referenceGroupLaneId, referenceLaneDisplayOrder;
 import 'se_name_tag_lane_policy.dart'
@@ -86,7 +87,7 @@ bool currentRowIsInsideGroup(
     row is LaneRowAddress &&
     row.layerId == layerId &&
     (laneIsInGroup(row.laneId, headerLaneId) ||
-        laneIsUnderHeader(row.laneId, headerLaneId, effects));
+        laneIsUnderHeader(laneBearing(row.laneId), headerLaneId, effects));
 
 /// The header lane of the group [laneId] is a MEMBER of on a row of
 /// [kind], or null — for a header itself, and for a lane in no group.
@@ -105,18 +106,18 @@ bool currentRowIsInsideGroup(
 /// group: an S row's name tag, whose pose it is
 /// (🗣️audio-fx-grows-like-the-pros-Q3 · Q4), every other row's Transform.
 String? laneGroupOf(String laneId, {required LayerKind kind}) =>
-    transformPropertyOfLaneId(laneId) != null
+    transformPropertyOfLaneId(laneBearing(laneId)) != null
     ? _poseGroupOf(kind)
-    : _fixedGroupOf(laneId);
+    : _fixedGroupOf(laneBearing(laneId));
 
 /// Whether [laneId] is a MEMBER of the group [headerLaneId] leads, on the
 /// row that draws that header: [laneGroupOf] of the kinds of row there
 /// are, a header standing on its own kind's rows alone — no S row draws a
 /// Transform group, and no other row a name tag.
 bool laneIsInGroup(String laneId, String headerLaneId) =>
-    transformPropertyOfLaneId(laneId) != null
+    transformPropertyOfLaneId(laneBearing(laneId)) != null
     ? LayerKind.values.map(_poseGroupOf).contains(headerLaneId)
-    : _fixedGroupOf(laneId) == headerLaneId;
+    : _fixedGroupOf(laneBearing(laneId)) == headerLaneId;
 
 /// The group a [kind] row's transform lanes stand in ([laneGroupOf]).
 String _poseGroupOf(LayerKind kind) => kind == LayerKind.se

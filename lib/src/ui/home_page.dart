@@ -42,6 +42,7 @@ import '../services/font_library_service.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
 import '../services/fx_preset_library.dart';
 import '../services/layer_color_preset_library.dart';
+import '../services/motion_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/last_stroke_slot.dart';
 import '../services/launch_notice.dart';
@@ -111,6 +112,7 @@ import 'brush/canvas_view_commands.dart';
 import 'cut_command_group.dart' show landCanvasAdjust, newCutPress;
 import 'dialogs/fx_preset_window.dart' show fxPresetShelf;
 import 'dialogs/layer_color_preset_window.dart' show layerColorPresetShelf;
+import 'dialogs/motion_preset_window.dart' show motionPresetShelf;
 import 'dialogs/preset_file_doors.dart' show PresetShelf, PresetShelvesScope;
 import 'dialogs/sheet_form_doors.dart' show sheetFormShelf;
 import 'editor_session_manager.dart';
@@ -198,6 +200,7 @@ class HomePage extends StatefulWidget {
     this.sheetForms,
     this.fxPresets,
     this.layerColorPresets,
+    this.motionPresets,
     this.languageSettingsStore,
     this.launchNotice,
     this.usageStatsStore,
@@ -253,6 +256,10 @@ class HomePage extends StatefulWidget {
   /// The layer colour presets this device keeps — null keeps the app's own,
   /// as [fxPlugins] says.
   final LayerColorPresetLibrary? layerColorPresets;
+
+  /// The ways of moving this device keeps — null keeps the app's own, as
+  /// [fxPlugins] says.
+  final MotionPresetLibrary? motionPresets;
 
   /// Where the program language is restored from, beside the two services
   /// above. Null reads the saved file outside tests and nothing inside them.
@@ -347,6 +354,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// project, as [_fxPresets] is.
   late final LayerColorPresetLibrary _layerColorPresets =
       widget.layerColorPresets ?? LayerColorPresetLibrary();
+
+  /// The ways of moving this device keeps — one for every open project, as
+  /// [_fxPresets] is.
+  late final MotionPresetLibrary _motionPresets =
+      widget.motionPresets ?? MotionPresetLibrary();
 
   /// The tool a temporary hold sprang from — the app's, beside the tool
   /// ([ToolHoldMemory]).
@@ -471,6 +483,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     sheetFormShelf(_session.sheetForms),
     fxPresetShelf(_session.fxPresets),
     layerColorPresetShelf(_session.layerColorPresets),
+    motionPresetShelf(_session.motionPresets),
     labelWordsShelf(_session.projectSettings),
   ];
 
@@ -752,6 +765,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_sheetForms.load());
     unawaited(_fxPresets.load());
     unawaited(_layerColorPresets.load());
+    unawaited(_motionPresets.load());
     // Before anything is made that is named in the program language: on a
     // first launch, that language is picked in the first settings window
     // ([EditorAppSettings.languageDecided]).
@@ -998,6 +1012,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       sheetForms: _sheetForms,
       fxPresets: _fxPresets,
       layerColorPresets: _layerColorPresets,
+      motionPresets: _motionPresets,
       // The library the workspace lists its fonts from, so a project is
       // saved with the files a person sees in that list.
       fontLibrary: widget.fontLibraryService,
@@ -1567,6 +1582,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (widget.layerColorPresets == null) {
       _layerColorPresets.dispose();
+    }
+    if (widget.motionPresets == null) {
+      _motionPresets.dispose();
     }
     _panelsMenu.removeListener(_showPanelsToShortcuts);
     _panelsMenu.dispose();

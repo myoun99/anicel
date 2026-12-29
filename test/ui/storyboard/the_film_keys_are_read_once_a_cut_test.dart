@@ -87,6 +87,7 @@ void main() {
             camera,
             cut.camera.track,
             canvasSize: cut.canvasSize,
+            expandedGroupKeys: const {},
           );
         },
       )),

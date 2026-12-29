@@ -4,6 +4,7 @@ import '../../models/media_reference.dart';
 import '../../models/transform_pose.dart';
 import '../../models/transform_track.dart' show TransformTrack;
 import '../text/app_strings.dart' show AppText;
+import 'number_lane.dart' show laneBearing, laneIdBorneBy;
 import 'property_lane_model.dart';
 import 'scale_lane_form.dart';
 import 'transform_lane_policy.dart' show transformPropertyLanes;
@@ -71,10 +72,11 @@ String _referenceLaneOf(String laneId) => 'reference:$laneId';
 ) => (
   own: [
     for (final laneId in laneIds)
-      if (!laneIsReference(laneId)) laneId,
+      if (!laneIsReference(laneBearing(laneId))) laneId,
   ],
   reference: [
-    for (final laneId in laneIds) ?referenceMemberTransformLane(laneId),
+    for (final laneId in laneIds)
+      ?laneIdBorneBy(laneId, referenceMemberTransformLane),
   ],
 );
 

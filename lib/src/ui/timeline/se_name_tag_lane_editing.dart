@@ -34,7 +34,10 @@ SeNameTag? seNameTagWithLaneKeyToggled(
     track: put(
       lane.keyAt(frameIndex) != null
           ? lane.withoutKey(frameIndex)
-          : lane.withKey(frameIndex, resolvedValue),
+          : lane.withKey(
+              frameIndex,
+              lane.heldToShow(frameIndex, resolvedValue),
+            ),
     ),
   );
 
@@ -172,7 +175,11 @@ SeNameTag? seNameTagWithLaneValueEdited(
     if (value == null) {
       return null;
     }
-    return tag.copyWith(track: putKey(lane.withKey(frameIndex, value)));
+    return tag.copyWith(
+      track: putKey(
+        lane.withKey(frameIndex, lane.heldToShow(frameIndex, value)),
+      ),
+    );
   }
 
   SeNameTag? argb(

@@ -522,6 +522,7 @@ class _RowsUnderAnEffect {
       bar: effectLaneBar(spec, look: look),
       hasDial: look != EffectLook.value,
       readAt: _readAt(spec.id),
+      motion: numbered ? laneMotionOf(keys) : null,
       curve: valueAt == null || !numbered
           ? null
           : (

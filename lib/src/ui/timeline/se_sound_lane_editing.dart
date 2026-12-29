@@ -40,7 +40,19 @@ PropertyTrack<double> _keyToggled(
   double shown,
 ) => lane.keyAt(frame) != null
     ? lane.withoutKey(frame)
-    : lane.withKey(frame, shown);
+    : _keyedShowing(lane, frame, shown, SeSound.maxVolume);
+
+/// [lane] with a key on [frame] that has it show [shown], held no further
+/// from nought than [most].
+PropertyTrack<double> _keyedShowing(
+  PropertyTrack<double> lane,
+  int frame,
+  double shown,
+  double most,
+) => lane.withKey(
+  frame,
+  lane.heldToShow(frame, shown).clamp(-most, most).toDouble(),
+);
 
 /// Applies a value typed into a member's value editor: it KEYS at
 /// [frameIndex] — always, as every lane's value does (R9 #18, F-407: 「fx는
@@ -63,16 +75,18 @@ SeSound? seSoundWithLaneValueEdited(
       return percent == null
           ? null
           : sound.copyWith(
-              volume: sound.volume.withKey(
+              volume: _keyedShowing(
+                sound.volume,
                 frameIndex,
                 volumeLaneNumbers.held(percent),
+                SeSound.maxVolume,
               ),
             );
     case seSoundPanLaneId:
       final pan = panOfLaneText(input);
       return pan == null
           ? null
-          : sound.copyWith(pan: sound.pan.withKey(frameIndex, pan));
+          : sound.copyWith(pan: _keyedShowing(sound.pan, frameIndex, pan, 1));
   }
   return null;
 }

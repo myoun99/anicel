@@ -17,6 +17,7 @@ import 'panels/working_panel_surface.dart';
 import 'media/media_pool_chooser.dart' show MediaFileChooser;
 import 'timeline/cut_list.dart' show cutListButton;
 import 'timeline/frame_ruler_view.dart';
+import 'timeline/lane_motion_menu.dart' show sessionLaneMotionHooks;
 import 'brush/transform_tool_options.dart';
 import 'editor_session_manager.dart';
 import 'range_move_asking_first.dart';
@@ -715,6 +716,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
               // the selection moves every spanned lane's keys. Frame
               // selection ⊥ transform keys, mutually exclusive domains.
               laneRange: TimelineLaneRangeHooks(
+              motions: sessionLaneMotionHooks(_session, widget.rail),
                 // This panel is a CUT's window. A track-owned SE row's span
                 // is stated on the track's global axis, so what this rail
                 // shows — and reads at press to pick its mode — is the part

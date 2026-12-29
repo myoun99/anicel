@@ -17,6 +17,7 @@ import 'package:anicel/src/models/rows_of_numbers.dart';
 import 'package:anicel/src/models/se_sound.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_se_window.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/project_repository.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
@@ -157,7 +158,7 @@ void main() {
             frames: const [],
             transformTrack: TransformTrack.empty().copyWith(
               rotation: row({0: 7}),
-              opacity: row({}, 'follow("rotation") / 10'),
+              opacity: row({}, 'follow("rotation") * 10'),
               position: PropertyTrack(
                 expression: ValueExpression('value + follow("rotation")'),
               ),
@@ -177,16 +178,29 @@ void main() {
       ),
     ]);
     final track = layerIn(repository, 'a').transformTrack;
-    expect(resolveOpacityTrackAt(track.opacity, 0), closeTo(0.7, 1e-12));
+    expect(
+      resolveOpacityTrackAt(track.opacity, 0),
+      closeTo(0.7, 1e-12),
+      reason: 'an opacity is the per cents its row shows',
+    );
     expect(
       resolveAnchorTrackAt(track.position, 0),
       CanvasPoint(x: 107, y: 57),
       reason: 'the middle of the paper, both ways',
     );
     expect(
+      track.position.resolveAtTime(
+        time: 0,
+        orElse: () => CanvasPoint(x: -500, y: -500),
+        space: pointKeySpace,
+      ),
+      CanvasPoint(x: 107, y: 57),
+      reason: 'whatever who reads it takes an unkeyed one for',
+    );
+    expect(
       track.resolveAt(frameIndex: 0, orElse: () => layerIdentityPose(paper)).scale,
-      CanvasPoint(x: 3, y: 4),
-      reason: 'each part follows its own',
+      CanvasPoint(x: 0.03, y: 0.04),
+      reason: 'each part follows its own, a size in per cents',
     );
   });
 
@@ -312,11 +326,99 @@ void main() {
       ],
       seLayers: [
         sound('s1'),
-        sound('s2', pan: row({}, 'follow("s1/sound:volume") - 1')),
+        sound('s2', pan: row({}, 'follow("s1/sound:volume") - 100')),
       ],
     );
     final rows = repository.requireProject().tracks.first.seLayers;
-    expect(rows[1].seSound.panAt(5), -0.5);
+    expect(rows[1].seSound.panAt(5), -0.5, reason: '50 and -50, as shown');
+  });
+
+  test("🎯a track's row seen from a cut says there what it says on the "
+      "track's frames", () {
+    PropertyTrack<double> volumeOf(String said) =>
+        row({7: 0, 17: 1}, said);
+    for (final said in [
+      'value',
+      'frame / 100',
+      'time',
+      'valueAtTime(time - 2 / 24)',
+      'loopOut()',
+      'follow("s1/sound:volume", 3)',
+      'wiggle(8, 24)',
+    ]) {
+      Layer sound(String id, PropertyTrack<double> volume) => Layer(
+        id: LayerId(id),
+        name: id,
+        kind: LayerKind.se,
+        frames: const [],
+        seSound: SeSound(volume: volume),
+      );
+      final whole = written(
+        [
+          cutOf([turning('a', row({}))]),
+        ],
+        seLayers: [
+          sound('s1', row({0: 0, 30: 3})),
+          sound('s2', volumeOf(said)),
+        ],
+      ).requireProject().tracks.first.seLayers[1];
+      final seen = const TrackSeWindow(
+        cutStartFrame: 7,
+        cutDurationFrames: 24,
+      ).displayLayer(whole);
+      for (final frame in [0, 3, 9, 21]) {
+        expect(
+          seen.seSound.volume.resolveAtTime(
+            time: frame.toDouble(),
+            orElse: () => 1,
+            space: doubleKeySpace,
+          ),
+          closeTo(
+            whole.seSound.volume.resolveAtTime(
+              time: frame + 7,
+              orElse: () => 1,
+              space: doubleKeySpace,
+            ),
+            1e-9,
+          ),
+          reason: '$said at $frame',
+        );
+      }
+    }
+  });
+
+  test('🚨what a hand sees is what it keys: a value set where an '
+      'expression carries the row is the value shown', () {
+    for (final said in [
+      'value + wiggle(8, 24)',
+      'value * 3 - 1',
+      'wiggle(3, 5)',
+      'loopOut()',
+    ]) {
+      final repository = written([
+        cutOf([turning('a', row({0: 5, 12: 9}, said, 3))]),
+      ]);
+      final turned = layerIn(repository, 'a').transformTrack.rotation;
+      for (final frame in [0, 5, 12]) {
+        final keyed = turned.withKey(frame, turned.heldToShow(frame, 40));
+        expect(
+          turnAt(turning('a', keyed), frame.toDouble()),
+          closeTo(40, 1e-9),
+          reason: '$said at $frame',
+        );
+      }
+    }
+    final following = layerIn(
+      written([
+        cutOf([
+          turning('a', row({0: 5}, 'follow("b/rotation")')),
+          turning('b', row({0: 1})),
+        ]),
+      ]),
+      'a',
+    ).transformTrack.rotation;
+    expect(following.heldToShow(0, 40), 5, reason: 'its keys as they were');
+    expect(row({0: 5}).heldToShow(0, 40), 40);
   });
 
   test('🚨a copy follows the copy of the row it did, an effect\'s value and '

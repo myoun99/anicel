@@ -127,7 +127,6 @@ class KeyValueSpace<T> {
     this.inverseLerp,
     this.distance,
     this.walk,
-    this.parts,
   });
 
   final T Function(T a, T b, double t) lerp;
@@ -152,11 +151,6 @@ class KeyValueSpace<T> {
   /// segment's walk once and asks it for every point along it
   /// ([PropertyTrack.resolveAtTime]).
   final SegmentWalker<T>? walk;
-
-  /// The numbers a value is, or null where it is none — a flag, a menu's
-  /// word, an outline: a lane of those goes by its keys alone, and takes no
-  /// expression ([ValueExpression]).
-  final KeyValueParts<T>? parts;
 }
 
 /// What lays a [SegmentWalk]: the way from the key at frame `from` to the
@@ -611,6 +605,12 @@ class PropertyTrack<T> {
       ),
     });
   }
+
+  /// What a key on [frame] holds for the row to show [value] there: [value]
+  /// itself, unless the row goes by an [expression] — what every hand that
+  /// writes what it sees asks before [withKey].
+  T heldToShow(int frame, T value) =>
+      expression?._heldToShow<T>(this, frame, value) ?? value;
 
   /// Every key inside [rangeStartIndex, [rangeEndIndexExclusive]) moved to
   /// the frame [to] gives it — the lane-scoped range move (UI-R23 #3 part

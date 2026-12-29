@@ -100,6 +100,8 @@ import 'timeline/rail_stand.dart';
 import 'timeline/layer_rail_window.dart';
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/timeline_grid_frame.dart';
+import 'timeline/lane_motion.dart';
+import 'timeline/lane_motion_letter.dart' show laneMotionLetterSpan;
 import 'timeline/lane_graph.dart'
     show LaneGraphVerbs, LaneGraphsView, TimelineGraphSeat;
 import 'timeline/lane_graph_seats.dart'
@@ -131,6 +133,7 @@ import 'timeline/property_lane_model.dart'
         TimelineDisplayRow,
         laneAsPreviewed,
         laneGroupKey,
+        laneIsBig,
         layerRowHiddenBy,
         parseLaneGroupKey,
         previewedLaneRow;
@@ -158,6 +161,7 @@ import 'timeline/timeline_lane_rows.dart'
         TimelineLaneControlsRow,
         TimelineLaneFrameRow,
         TimelineLaneKeysLine,
+        laneKeysAgainSpan,
         laneRowFrame,
         timelineHollowKeyFrames,
         timelineKeysLineStretches,
@@ -3567,6 +3571,13 @@ typedef _StoryboardRowHeights = ({
   double camera,
   double lane,
 });
+
+extension on _StoryboardRowHeights {
+  /// [lane]'s row as it stands ([TimelineDisplayRow.big]).
+  double laneExtent(PropertyLaneRow lane) => TimelineGridMetrics(
+    layerRowHeight: this.lane,
+  ).layerRowExtent(big: laneIsBig(lane));
+}
 
 _StoryboardRowHeights _storyboardRowHeightsIn(BuildContext context) {
   final growth = timelineLayerRowGrowthIn(context);

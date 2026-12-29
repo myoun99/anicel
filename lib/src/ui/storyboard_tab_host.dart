@@ -22,6 +22,7 @@ import 'timeline/frame_ruler_view.dart';
 import 'timeline/instance_editor_commands.dart';
 import 'timeline/marker_commands.dart'
     show blockMarkerVerbsOf, rulerMarkerHooksOf;
+import 'timeline/lane_motion_menu.dart' show sessionLaneMotionHooks;
 import 'timeline/layer_color_window.dart';
 import 'timeline/layer_name_commands.dart';
 import 'timeline/rail_column_swipe.dart' show RailSweepHistory;
@@ -1066,6 +1067,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     // no cut needed) and the S rows' layer Transform lanes.
                     trackLaneEditFor: _trackLaneEditFor,
                     laneRange: TimelineLaneRangeHooks(
+              motions: sessionLaneMotionHooks(_session, widget.rail),
                       // This rail IS the track's global axis — the master
                       // one — so it reads and writes the span unshifted.
                       selection: _session.laneRangeSelection,

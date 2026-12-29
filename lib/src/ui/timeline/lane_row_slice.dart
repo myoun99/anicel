@@ -2,13 +2,14 @@ import '../../models/layer.dart';
 import '../../models/layer_kind.dart';
 import '../../models/se_name_tag.dart';
 import 'effect_lane_policy.dart' show parseEffectLaneId;
+import 'number_lane.dart' show laneBearing;
 import 'reference_lane_policy.dart' show laneIsReference;
 import 'se_name_tag_lane_policy.dart'
     show laneIsSeNameTag, seNameTagGroupLaneId;
 import 'se_sound_lane_policy.dart' show laneIsSeSound;
 import 'transform_lane_policy.dart' show transformGroupHeaderLane;
 
-/// What a LANE ROW of [layer] shows for [laneId] — the object whose identity
+/// What a LANE ROW of [layer] shows for [rowLaneId] — the object whose identity
 /// changes when, and only when, a preview can change that row.
 ///
 /// 🔬F-195 (measured 2026-09-27): a lane edit in flight hands EVERY row of
@@ -28,7 +29,9 @@ import 'transform_lane_policy.dart' show transformGroupHeaderLane;
 /// nobody taught this rebuilds exactly as it always did. Only a WRONG
 /// answer here can leave a row stale. ↩️The SE audio lane answered so too
 /// (its band was the row's blocks), until it went (I-140).
-Object laneRowSlice(Layer layer, String laneId) {
+Object laneRowSlice(Layer layer, String rowLaneId) {
+  // A number of what a lane goes by is in that lane's own row.
+  final laneId = laneBearing(rowLaneId);
   if (layer.kind == LayerKind.camera) {
     return layer;
   }

@@ -74,13 +74,13 @@ RowOfNumbersEdit rowsSaidByKeys({required int frames}) =>
       lane,
       row, {
       required rest,
-      required space,
+      required numbers,
       firstPart = 0,
     }) => row.expression == null
         ? row
         : _byItsFrames(row, (start: 0, end: frames), (
             frames: frames,
-            space: space,
+            space: numbers.space,
             unkeyed: () => rest ?? row.keys.values.first.value,
             same: (a, b) => a == b,
           ));

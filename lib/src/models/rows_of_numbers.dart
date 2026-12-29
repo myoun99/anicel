@@ -1,4 +1,5 @@
 import '../core/mapped_or_same.dart';
+import 'canvas_point.dart';
 import 'canvas_size.dart';
 import 'layer_effect.dart';
 import 'layer_id.dart';
@@ -8,12 +9,52 @@ import 'se_sound.dart';
 import 'transform_track.dart';
 
 /// THE ROWS WHOSE VALUES ARE NUMBERS — every one an expression may give the
-/// value of ([KeyValueSpace.parts]) and another may follow — walked in one
+/// value of ([RowNumbers]) and another may follow — walked in one
 /// place, each under the name it goes by.
 ///
 /// A row is called by the lane it is — `rotation`, `fx:…:amount` — and,
 /// from another layer's, by that layer before it: `layer-3/rotation`. So a
 /// layer copied, or its effects laid on another, follows its own.
+
+const RowNumbers<double> _numbers = (
+  space: doubleKeySpace,
+  parts: (apart: _numberApart, together: _numberTogether),
+);
+
+List<double> _numberApart(double value) => [value];
+
+double _numberTogether(List<double> parts) => parts.single;
+
+/// Held as a share of one, shown in per cents.
+const RowNumbers<double> _perCents = (
+  space: doubleKeySpace,
+  parts: (apart: _shareApart, together: _shareTogether),
+);
+
+List<double> _shareApart(double value) => [value * 100];
+
+double _shareTogether(List<double> parts) => parts.single / 100;
+
+/// A size's two, as [_perCents].
+const RowNumbers<CanvasPoint> _sizes = (
+  space: pointKeySpace,
+  parts: (apart: _sizeApart, together: _sizeTogether),
+);
+
+List<double> _sizeApart(CanvasPoint value) => [value.x * 100, value.y * 100];
+
+CanvasPoint _sizeTogether(List<double> parts) =>
+    CanvasPoint(x: parts[0] / 100, y: parts[1] / 100);
+
+const RowNumbers<CanvasPoint> _places = (
+  space: pathKeySpace,
+  parts: (apart: _placeApart, together: _placeTogether),
+);
+
+List<double> _placeApart(CanvasPoint value) => [value.x, value.y];
+
+CanvasPoint _placeTogether(List<double> parts) =>
+    CanvasPoint(x: parts[0], y: parts[1]);
 
 /// What is done to a row of numbers met at [lane]: the row to stand there.
 /// [rest] is what it is with no key, null where its holder does not say.
@@ -22,7 +63,7 @@ typedef RowOfNumbersEdit =
       String lane,
       PropertyTrack<T> row, {
       required T? rest,
-      required KeyValueSpace<T> space,
+      required RowNumbers<T> numbers,
       int firstPart,
     });
 
@@ -46,7 +87,7 @@ RowOfNumbersEdit _followedNamed(String Function(String row) named) =>
       lane,
       row, {
       required rest,
-      required space,
+      required numbers,
       firstPart = 0,
     }) => row.withExpression(row.expression?.naming(named));
 
@@ -124,6 +165,7 @@ TransformTrack transformWithRowsOfNumbers(
     PropertyTrack<double>? row,
     double? rest, {
     int firstPart = 0,
+    RowNumbers<double> numbers = _numbers,
   }) => row == null
       ? null
       : _changed(
@@ -132,7 +174,7 @@ TransformTrack transformWithRowsOfNumbers(
             '$called$lane',
             row,
             rest: rest,
-            space: doubleKeySpace,
+            numbers: numbers,
             firstPart: firstPart,
           ),
         );
@@ -142,7 +184,7 @@ TransformTrack transformWithRowsOfNumbers(
       '${called}anchor-point',
       track.anchorPoint,
       rest: middle,
-      space: pathKeySpace,
+      numbers: _places,
     ),
   );
   final position = track.halves != null
@@ -153,7 +195,7 @@ TransformTrack transformWithRowsOfNumbers(
             '${called}position',
             track.position,
             rest: middle,
-            space: pathKeySpace,
+            numbers: _places,
           ),
         );
   final x = half('position-x', track.halves?.x, middle?.x);
@@ -164,11 +206,16 @@ TransformTrack transformWithRowsOfNumbers(
       '${called}scale',
       track.scale,
       rest: rest?.scale,
-      space: pointKeySpace,
+      numbers: _sizes,
     ),
   );
   final rotation = half('rotation', track.rotation, rest?.rotationDegrees);
-  final opacity = half('opacity', track.opacity, 1);
+  final opacity = half(
+    'opacity',
+    track.opacity,
+    1,
+    numbers: _perCents,
+  );
   return [
         anchorPoint,
         position,
@@ -198,11 +245,11 @@ PropertyTrack<T>? _changed<T>(PropertyTrack<T> was, PropertyTrack<T> now) =>
 SeSound soundWithRowsOfNumbers(SeSound sound, RowOfNumbersEdit edit) {
   final volume = _changed(
     sound.volume,
-    edit('sound:volume', sound.volume, rest: 1.0, space: doubleKeySpace),
+    edit('sound:volume', sound.volume, rest: 1.0, numbers: _perCents),
   );
   final pan = _changed(
     sound.pan,
-    edit('sound:pan', sound.pan, rest: 0.0, space: doubleKeySpace),
+    edit('sound:pan', sound.pan, rest: 0.0, numbers: _perCents),
   );
   return volume == null && pan == null
       ? sound
@@ -221,7 +268,7 @@ SeNameTag tagWithRowsOfNumbers(SeNameTag tag, RowOfNumbersEdit edit) {
       'name-tag:size',
       keys.fontSize,
       rest: tag.style.fontSize,
-      space: doubleKeySpace,
+      numbers: _numbers,
     ),
   );
   final tracking = _changed(
@@ -230,7 +277,7 @@ SeNameTag tagWithRowsOfNumbers(SeNameTag tag, RowOfNumbersEdit edit) {
       'name-tag:tracking',
       keys.letterSpacing,
       rest: tag.style.letterSpacing,
-      space: doubleKeySpace,
+      numbers: _numbers,
     ),
   );
   return size == null && tracking == null
@@ -258,7 +305,7 @@ LayerEffect _effectWith(
   var made = effect;
   for (final spec in effect.specs) {
     final parameter = effect.parameters[spec.id];
-    if (parameter == null || spec.keySpace.parts == null) {
+    if (parameter == null || !identical(spec.keySpace, doubleKeySpace)) {
       continue;
     }
     final row = _changed(
@@ -267,7 +314,7 @@ LayerEffect _effectWith(
         effectRowName(effect.id, spec.id),
         parameter.track,
         rest: parameter.value,
-        space: spec.keySpace,
+        numbers: _numbers,
       ),
     );
     if (row != null) {
@@ -289,7 +336,7 @@ LayerEffect _effectWith(
               effectRowName(effect.id, lane),
               keys.scale,
               rest: rest?.scale,
-              space: pointKeySpace,
+              numbers: _sizes,
             ),
           )
         : _changed(
@@ -298,7 +345,7 @@ LayerEffect _effectWith(
               effectRowName(effect.id, lane),
               keys.position,
               rest: rest?.center,
-              space: pathKeySpace,
+              numbers: _places,
             ),
           );
     if (next != null) {

@@ -31,35 +31,42 @@ Cut cutWithItsExpressionsBound(
   Cut cut, {
   required double? framesPerSecond,
 }) {
-  Cut edited(RowOfNumbersEdit Function(String owner) editOf) {
-    final camera = transformWithRowsOfNumbers(
-      cut.camera.track,
-      editOf(cameraRowsName),
-      rest: TransformPose.ofCamera(defaultCameraPoseFor(cut.canvasSize)),
-    );
-    final layers = mappedOrSame(
-      cut.layers,
-      (layer) => layer.withRowsOfNumbers(
-        editOf(layer.id.value),
-        paper: cut.canvasSize,
-      ),
-    );
-    final cameraStays = identical(camera, cut.camera.track);
-    return cameraStays && identical(layers, cut.layers)
-        ? cut
-        : cut.copyWith(
-            camera: cameraStays ? cut.camera : CutCamera.fromTrack(camera),
-            layers: layers,
-          );
-  }
-
-  final met = _expressionsIn(edited);
+  final met = _expressionsIn((editOf) => _cutWithRows(cut, editOf));
   final bySecond =
       framesPerSecond ??
       met.map((each) => each.footing?.framesPerSecond).nonNulls.firstOrNull;
   return met.isEmpty || bySecond == null
       ? cut
-      : _bound(edited, framesPerSecond: bySecond);
+      : _bound(
+          (editOf) => _cutWithRows(cut, editOf),
+          framesPerSecond: bySecond,
+        );
+}
+
+/// [cut] with every row of numbers in it as [editOf] its owner leaves it.
+Cut _cutWithRows(
+  Cut cut,
+  RowOfNumbersEdit Function(String owner) editOf,
+) {
+  final camera = transformWithRowsOfNumbers(
+    cut.camera.track,
+    editOf(cameraRowsName),
+    rest: TransformPose.ofCamera(defaultCameraPoseFor(cut.canvasSize)),
+  );
+  final layers = mappedOrSame(
+    cut.layers,
+    (layer) => layer.withRowsOfNumbers(
+      editOf(layer.id.value),
+      paper: cut.canvasSize,
+    ),
+  );
+  final cameraStays = identical(camera, cut.camera.track);
+  return cameraStays && identical(layers, cut.layers)
+      ? cut
+      : cut.copyWith(
+          camera: cameraStays ? cut.camera : CutCamera.fromTrack(camera),
+          layers: layers,
+        );
 }
 
 /// [track]'s own rows — its S rows, its effects, its burn-in — as
@@ -67,36 +74,112 @@ Cut cutWithItsExpressionsBound(
 Track trackWithItsExpressionsBound(
   Track track, {
   required double framesPerSecond,
-}) {
-  Track edited(RowOfNumbersEdit Function(String owner) editOf) {
-    final own = editOf(trackRowsName);
-    final seLayers = mappedOrSame(
-      track.seLayers,
-      (layer) => layer.withRowsOfNumbers(editOf(layer.id.value)),
-    );
-    final effects = effectsWithRowsOfNumbers(track.effects, own, paper: null);
-    final burnIn = track.burnIn;
-    final tag = tagWithRowsOfNumbers(burnIn.tag, own);
-    final pose = transformWithRowsOfNumbers(burnIn.pose, own, rest: null);
-    final burnInStays =
-        identical(tag, burnIn.tag) && identical(pose, burnIn.pose);
-    return identical(seLayers, track.seLayers) &&
-            identical(effects, track.effects) &&
-            burnInStays
-        ? track
-        : track.copyWith(
-            seLayers: seLayers,
-            effects: effects,
-            burnIn: burnInStays
-                ? burnIn
-                : burnIn.copyWith(tag: tag, pose: pose),
-          );
-  }
+}) =>
+    _expressionsIn((editOf) => _trackWithRows(track, editOf)).isEmpty
+    ? track
+    : _bound(
+        (editOf) => _trackWithRows(track, editOf),
+        framesPerSecond: framesPerSecond,
+      );
 
-  return _expressionsIn(edited).isEmpty
+/// [_cutWithRows] of [track]'s own.
+Track _trackWithRows(
+  Track track,
+  RowOfNumbersEdit Function(String owner) editOf,
+) {
+  final own = editOf(trackRowsName);
+  final seLayers = mappedOrSame(
+    track.seLayers,
+    (layer) => layer.withRowsOfNumbers(editOf(layer.id.value)),
+  );
+  final effects = effectsWithRowsOfNumbers(track.effects, own, paper: null);
+  final burnIn = track.burnIn;
+  final tag = tagWithRowsOfNumbers(burnIn.tag, own);
+  final pose = transformWithRowsOfNumbers(burnIn.pose, own, rest: null);
+  final burnInStays =
+      identical(tag, burnIn.tag) && identical(pose, burnIn.pose);
+  return identical(seLayers, track.seLayers) &&
+          identical(effects, track.effects) &&
+          burnInStays
       ? track
-      : _bound(edited, framesPerSecond: framesPerSecond);
+      : track.copyWith(
+          seLayers: seLayers,
+          effects: effects,
+          burnIn: burnInStays
+              ? burnIn
+              : burnIn.copyWith(tag: tag, pose: pose),
+        );
 }
+
+/// WHICH ROW ASKS FOR WHICH, among those that may follow one another — what
+/// says that one may not follow another, before it is written.
+final class RowsAsked {
+  RowsAsked._(this._asked);
+
+  factory RowsAsked.inCut(Cut cut) =>
+      RowsAsked._(_askedIn((editOf) => _cutWithRows(cut, editOf)));
+
+  factory RowsAsked.onTrack(Track track) =>
+      RowsAsked._(_askedIn((editOf) => _trackWithRows(track, editOf)));
+
+  /// What each row asks for, whole names both.
+  final Map<String, Set<String>> _asked;
+
+  /// Whether there is a row called [name].
+  bool holds(String name) => _asked.containsKey(name);
+
+  /// Whether the row at [from] is the one at [to], or asks for it — itself,
+  /// or through those it follows.
+  bool reaches(String from, String to) => wayBetween(from, to) != null;
+
+  /// The rows from the one at [from] to the one at [to], each asking for the
+  /// next — null where it does not ask for it.
+  List<String>? wayBetween(String from, String to) =>
+      _way(from, to, <String>{});
+
+  List<String>? _way(String from, String to, Set<String> seen) {
+    if (from == to) {
+      return [to];
+    }
+    if (!seen.add(from)) {
+      return null;
+    }
+    for (final next in _asked[from] ?? const <String>{}) {
+      if (_way(next, to, seen) case final way?) {
+        return [from, ...way];
+      }
+    }
+    return null;
+  }
+}
+
+Map<String, Set<String>> _askedIn(
+  Object Function(RowOfNumbersEdit Function(String owner)) edited,
+) {
+  final asked = <String, Set<String>>{};
+  edited(
+    (owner) => <T extends Object>(
+      lane,
+      row, {
+      required rest,
+      required numbers,
+      firstPart = 0,
+    }) {
+      final name = '$owner/$lane';
+      asked[name] = {
+        for (final said in row.expression?.follows ?? const <String>{})
+          _nameIn(name, said),
+      };
+      return row;
+    },
+  );
+  return asked;
+}
+
+/// [said] in an expression of the row at [name], whole.
+String _nameIn(String name, String said) => said.contains('/')
+    ? said
+    : '${name.substring(0, name.indexOf('/'))}/$said';
 
 /// The expressions of the rows [edited] walks.
 List<ValueExpression> _expressionsIn(
@@ -108,7 +191,7 @@ List<ValueExpression> _expressionsIn(
       lane,
       row, {
       required rest,
-      required space,
+      required numbers,
       firstPart = 0,
     }) {
       if (row.expression case final expression?) {
@@ -122,20 +205,20 @@ List<ValueExpression> _expressionsIn(
 
 /// What [edited] walks, each row of it that has an expression bound: the
 /// rows met first, all of them, then each bound on the others.
-H _bound<H>(
+H _bound<H extends Object>(
   H Function(RowOfNumbersEdit Function(String owner)) edited, {
   required double framesPerSecond,
 }) {
-  final rows = _RowsMet(framesPerSecond);
+  final rows = _RowsMet(framesPerSecond, RowsAsked._(_askedIn(edited)));
   edited(
     (owner) => <T extends Object>(
       lane,
       row, {
       required rest,
-      required space,
+      required numbers,
       firstPart = 0,
     }) {
-      rows.meet('$owner/$lane', row, rest, space, firstPart);
+      rows.meet('$owner/$lane', row, rest, numbers, firstPart);
       return row;
     },
   );
@@ -144,7 +227,7 @@ H _bound<H>(
       lane,
       row, {
       required rest,
-      required space,
+      required numbers,
       firstPart = 0,
     }) => rows.boundAt('$owner/$lane') as PropertyTrack<T>,
   );
@@ -152,12 +235,16 @@ H _bound<H>(
 
 /// A row met, as the rows that follow it are given it.
 final class _RowMet<T extends Object> {
-  _RowMet(this.track, this.rest, this.space, this.firstPart);
+  _RowMet(this.track, this.rest, this.numbers, this.firstPart);
 
   final PropertyTrack<T> track;
   final T? rest;
-  final KeyValueSpace<T> space;
+  final RowNumbers<T> numbers;
   final int firstPart;
+
+  /// [numbers] for one that has not the row's kind of value: read through
+  /// [_RowMet] of any kind, they are not of that any kind.
+  Object get numbersOfItsKind => numbers;
 
   /// [bound] — this row's own — as one that follows it reads it, or null
   /// where nobody can say what it is.
@@ -168,16 +255,18 @@ final class _RowMet<T extends Object> {
         : FollowedRow.of<T>(
             bound as PropertyTrack<T>,
             rest: rest,
-            space: space,
+            space: numbers.space,
+            parts: numbers.parts,
           );
   }
 }
 
 /// Every row that may be followed, by its layer's name and its own.
 final class _RowsMet {
-  _RowsMet(this.framesPerSecond);
+  _RowsMet(this.framesPerSecond, this._asked);
 
   final double framesPerSecond;
+  final RowsAsked _asked;
   final Map<String, _RowMet> _rows = {};
   final Map<String, PropertyTrack<Object>> _boundRows = {};
 
@@ -192,10 +281,10 @@ final class _RowsMet {
     String name,
     PropertyTrack<T> row,
     T? rest,
-    KeyValueSpace<T> space,
+    RowNumbers<T> numbers,
     int firstPart,
   ) {
-    _rows[name] = _RowMet<T>(row, rest, space, firstPart);
+    _rows[name] = _RowMet<T>(row, rest, numbers, firstPart);
     if (row.expression case final expression?) {
       (_alikeThrown[expression.seed] ??= {}).add(_thrownAs(name));
     }
@@ -213,6 +302,7 @@ final class _RowsMet {
     final footing = ExpressionFooting(
       framesPerSecond: framesPerSecond,
       seed: _seedOf(name, expression),
+      numbers: row.numbersOfItsKind,
       rest: row.rest,
       firstPart: row.firstPart,
       rows: {
@@ -231,35 +321,9 @@ final class _RowsMet {
     final other = _nameIn(name, said);
     // ⛔Two that would ask for each other: neither gets the other, whichever
     // was written last.
-    return !_rows.containsKey(other) || _reaches(other, name)
+    return !_asked.holds(other) || _asked.reaches(other, name)
         ? null
         : _rows[other]!.followed(boundAt(other));
-  }
-
-  /// [said] in an expression of the row at [name], whole.
-  static String _nameIn(String name, String said) => said.contains('/')
-      ? said
-      : '${name.substring(0, name.indexOf('/'))}/$said';
-
-  /// Whether the row at [from] asks for the one at [to], itself or through
-  /// those it follows.
-  bool _reaches(String from, String to) {
-    final seen = <String>{};
-    final left = [from];
-    while (left.isNotEmpty) {
-      final name = left.removeLast();
-      if (name == to) {
-        return true;
-      }
-      if (seen.add(name)) {
-        left.addAll([
-          for (final said
-              in _rows[name]?.track.expression?.follows ?? const <String>{})
-            _nameIn(name, said),
-        ]);
-      }
-    }
-    return false;
   }
 
   /// What [expression] on the row at [name] is thrown by: its own, and how

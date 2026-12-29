@@ -277,30 +277,39 @@ mixin _StoryboardProjectionKeys on Widget {
   /// ([_StoryboardRowWindowState.build]): a pixel of the view's breadth that keeps
   /// the window makes no key. ↩️Heard on every word of the axis's drawing,
   /// which a rail splitter's pixel moves.
-  Widget _keys({TimelineLaneSelection? selection}) =>
-      SlicedListenableBuilder<({int startIndex, int endIndexExclusive})>(
-        listenable: Listenable.merge([
-          windowBucket,
-          timelineFrameDrawing(frameGeometry),
-        ]),
-        slice: () => frameGeometry.value.rowDrawnFrames(windowBucket),
-        builder: (context, window) {
-          return TimelineFrameSpanLayout(
-            key: ValueKey<String>(
-              'storyboard-$_keyName-keys-${trackId.value}',
-            ),
-            geometry: frameGeometry,
-            crossAxisExtent: height,
-            axis: Axis.horizontal,
-            children: [
-              for (final reach in reaches)
-                if (reach.mediaEnd > window.startIndex &&
-                    reach.mediaStart < window.endIndexExclusive)
-                  ..._cutKeys(reach, window, selection),
-            ],
-          );
-        },
-      );
+  Widget _keys({TimelineLaneSelection? selection}) => _overTheCuts(
+    'keys',
+    (reach, window) => _cutKeys(reach, window, selection),
+  );
+
+  /// What [ofCut] lays of each cut the drawn window reaches, by the row's
+  /// frames.
+  Widget _overTheCuts(
+    String part,
+    List<Widget> Function(
+      CameraRowReach reach,
+      ({int startIndex, int endIndexExclusive}) window,
+    )
+    ofCut,
+  ) => SlicedListenableBuilder<({int startIndex, int endIndexExclusive})>(
+    listenable: Listenable.merge([
+      windowBucket,
+      timelineFrameDrawing(frameGeometry),
+    ]),
+    slice: () => frameGeometry.value.rowDrawnFrames(windowBucket),
+    builder: (context, window) => TimelineFrameSpanLayout(
+      key: ValueKey<String>('storyboard-$_keyName-$part-${trackId.value}'),
+      geometry: frameGeometry,
+      crossAxisExtent: height,
+      axis: Axis.horizontal,
+      children: [
+        for (final reach in reaches)
+          if (reach.mediaEnd > window.startIndex &&
+              reach.mediaStart < window.endIndexExclusive)
+            ...ofCut(reach, window),
+      ],
+    ),
+  );
 
   /// [reach]'s cut's keys inside its own frames and [window]: the line
   /// between them, the moves over it, then the marks over them.
@@ -317,6 +326,15 @@ mixin _StoryboardProjectionKeys on Widget {
     }
     return [
       ..._lines(reach, layer, lane, window),
+      if (lane.motion != null &&
+          lane.keyMarks.isNotEmpty &&
+          reach.trackFrameOf(laneMotionFrame(lane) - 1) < reach.mediaEnd)
+        laneKeysAgainSpan(
+          lane: lane,
+          at: reach.trackFrameOf(laneMotionFrame(lane) - 1),
+          past: reach.mediaEnd,
+          axis: Axis.horizontal,
+        ),
       for (final stretch in lane.stretchWords)
         if (_stretchOnTheLine(reach, stretch, window) case final placed?)
           timelineStretchWordSpan(
@@ -543,6 +561,7 @@ class _StoryboardProjectionLaneRow extends StatelessWidget
   Widget build(BuildContext context) {
     final lanes = laneRange;
     final activate = lanes?.onActivateAt;
+    final motions = lanes?.motions;
     return _strip(
       context,
       keys: lanes == null
@@ -559,8 +578,36 @@ class _StoryboardProjectionLaneRow extends StatelessWidget
       onShiftPress: lanes?.shiftFrom == null ? null : standDownForTheRange,
       over: [
         if (lanes != null) ..._gestureSlots(_keysOf(lanes)),
+        if (motions != null)
+          Positioned.fill(
+            child: _overTheCuts(
+              'motions',
+              (reach, _) => [?_letter(reach, motions)],
+            ),
+          ),
       ],
     );
+  }
+
+  /// The letter of the lane [reach]'s cut has here, among that cut's frames.
+  Widget? _letter(CameraRowReach reach, LaneMotionHooks motions) {
+    final layer = _layerOf(reach.entry.cut);
+    final lane = layer == null ? null : _laneOf(reach.entry.cut, layer);
+    return layer == null || lane?.motion == null
+        ? null
+        : laneMotionLetterSpan(
+            keyPrefix: _markPrefix,
+            layer: layer,
+            lane: lane!,
+            hooks: motions,
+            crossExtent: height,
+            axis: Axis.horizontal,
+            at: math.min(
+              reach.trackFrameOf(laneMotionFrame(lane)),
+              reach.mediaEnd - 1,
+            ),
+            before: reach.mediaEnd,
+          );
   }
 
   /// The LANE selection a sweep here writes: this lane's keys of the layer

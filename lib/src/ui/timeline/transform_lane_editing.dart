@@ -38,7 +38,7 @@ TransformTrack? transformTrackWithLaneKeyToggled(
   ]) => keys.keyAt(frameIndex) != null
       ? keys.withoutKey(frameIndex)
       : keyed?.call(keys, frameIndex, value) ??
-            keys.withKey(frameIndex, value);
+            keys.withKey(frameIndex, keys.heldToShow(frameIndex, value));
 
   switch (laneId) {
     case 'anchor-point':
@@ -47,11 +47,11 @@ TransformTrack? transformTrackWithLaneKeyToggled(
       return anchor == null
           ? null
           : track.copyWith(
-              anchorPoint: toggled(track.anchorPoint, anchor, pathLaneKeyed),
+              anchorPoint: toggled(track.anchorPoint, anchor, pathLaneShown),
             );
     case 'position':
       return track.copyWith(
-        position: toggled(track.position, resolvedPose.center, pathLaneKeyed),
+        position: toggled(track.position, resolvedPose.center, pathLaneShown),
       );
     case 'position-x':
     case 'position-y':
@@ -144,7 +144,7 @@ TransformTrack? transformTrackWithLaneValueEdited(
         return null;
       }
       return track.copyWith(
-        anchorPoint: pathLaneKeyed(track.anchorPoint, frameIndex, point),
+        anchorPoint: pathLaneShown(track.anchorPoint, frameIndex, point),
       );
     case 'position':
       final point = _parsePoint(input);
@@ -152,7 +152,7 @@ TransformTrack? transformTrackWithLaneValueEdited(
         return null;
       }
       return track.copyWith(
-        position: pathLaneKeyed(track.position, frameIndex, point),
+        position: pathLaneShown(track.position, frameIndex, point),
       );
     case 'position-x':
     case 'position-y':
@@ -161,7 +161,8 @@ TransformTrack? transformTrackWithLaneValueEdited(
           ? null
           : _halfOf(laneId).lane.update(
               track,
-              <U>(keys) => keys.withKey(frameIndex, at as U),
+              <U>(keys) =>
+                  keys.withKey(frameIndex, keys.heldToShow(frameIndex, at as U)),
             );
     case 'scale':
       // What the lane shows at the frame is what the typed value is read
@@ -178,17 +179,20 @@ TransformTrack? transformTrackWithLaneValueEdited(
       if (scale == null) {
         return null;
       }
-      return track.copyWith(scale: track.scale.withKey(frameIndex, scale));
+      return transformTrackWithScaleDragged(
+        track,
+        frameIndex: frameIndex,
+        scale: scale,
+      );
     case 'rotation':
       final degrees = columnValueOf(input);
       if (degrees == null) {
         return null;
       }
-      return track.copyWith(
-        rotation: track.rotation.withKey(
-          frameIndex,
-          degrees,
-        ),
+      return transformTrackWithRotationDragged(
+        track,
+        frameIndex: frameIndex,
+        rotationDegrees: degrees,
       );
     case 'opacity':
       final percent = columnValueOf(input);
@@ -198,7 +202,10 @@ TransformTrack? transformTrackWithLaneValueEdited(
       return track.copyWith(
         opacity: track.opacity.withKey(
           frameIndex,
-          opacityLaneNumbers.held(percent),
+          track.opacity
+              .heldToShow(frameIndex, opacityLaneNumbers.held(percent))
+              .clamp(0.0, 1.0)
+              .toDouble(),
         ),
       );
   }
@@ -288,7 +295,12 @@ TransformTrack transformTrackWithScaleDragged(
   required int frameIndex,
   required CanvasPoint scale,
 }) {
-  return track.copyWith(scale: track.scale.withKey(frameIndex, scale));
+  return track.copyWith(
+    scale: track.scale.withKey(
+      frameIndex,
+      track.scale.heldToShow(frameIndex, scale),
+    ),
+  );
 }
 
 /// The transform box's ROTATE release (R5 #10) — the rotation lane alone.
@@ -300,7 +312,7 @@ TransformTrack transformTrackWithRotationDragged(
   return track.copyWith(
     rotation: track.rotation.withKey(
       frameIndex,
-      rotationDegrees,
+      track.rotation.heldToShow(frameIndex, rotationDegrees),
     ),
   );
 }
@@ -314,7 +326,7 @@ TransformTrack transformTrackWithAnchorDragged(
   required CanvasPoint anchorPoint,
 }) {
   return track.copyWith(
-    anchorPoint: pathLaneKeyed(track.anchorPoint, frameIndex, anchorPoint),
+    anchorPoint: pathLaneShown(track.anchorPoint, frameIndex, anchorPoint),
   );
 }
 

@@ -11,7 +11,8 @@ import '../../models/key_side.dart' show KeyExit, KeySide, KeySidesEdit;
 import '../../models/layer.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
-import '../../models/property_track.dart' show KeyPace, PropertyTrack;
+import '../../models/property_track.dart'
+    show KeyPace, PropertyTrack, ValueExpression;
 import '../../models/se_name_tag.dart' show SeNameTag;
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_row_address.dart';
@@ -70,6 +71,13 @@ enum PropertyLaneValueKind {
   /// 🗣️fx-masks-and-mattes-Q4 (유저 2026-12-19, 「그림대로 만든다」): 「레인
   /// 값 칸의 「作成」 명령 버튼」.
   command,
+
+  /// The text of what the lane over it goes by, typed where it stands, with
+  /// why it is wrong under it ([PropertyLaneEditCallbacks.words]).
+  ///
+  /// 🗣️유저 2026-12-29 (the-fx-system-grows-with-its-users-Q2): 「A 전부.」 —
+  /// of the mock's 「식 보기」 row.
+  expression,
 }
 
 /// A [PropertyLaneValueKind.boolean] lane's word for [on] — what its row
@@ -117,6 +125,14 @@ String formatLaneColorValue(int? argb) =>
 typedef LaneGroupPress =
     ({VoidCallback? press})? Function(Layer layer, PropertyLaneRow lane);
 
+/// What gives a lane's value beside its keys ([PropertyLaneRow.motion]): an
+/// expression, or the keys alone for none.
+typedef LaneMotion = ({ValueExpression? expression});
+
+/// [LaneMotion] of the lane [track]'s keys are of.
+LaneMotion laneMotionOf(PropertyTrack<Object?> track) =>
+    (expression: track.expression);
+
 class PropertyLaneRow {
   const PropertyLaneRow({
     required this.laneId,
@@ -151,7 +167,13 @@ class PropertyLaneRow {
     this.stepsIn = 0,
     this.headsAPart = false,
     this.headsAFolder = false,
+    this.motion,
   });
+
+  /// What gives the lane's value beside its keys — the letter after its last
+  /// key says it, and picks another. Null on a lane whose value is no number,
+  /// and on a group's header: nothing but keys gives those.
+  final LaneMotion? motion;
 
   /// A number lane's value as a BAR ([LaneValueBar]) — null where its value
   /// has no range to lie in, or reads as boxes: a position, a scale, an
@@ -443,6 +465,10 @@ String laneGroupKey(LayerId layerId, String laneId) =>
   );
 }
 
+/// Whether [lane]'s row stands big ([TimelineDisplayRow.big]).
+bool laneIsBig(PropertyLaneRow? lane) =>
+    lane?.valueKind == PropertyLaneValueKind.expression;
+
 /// One display row of the timeline grids: a layer row or one of its
 /// expanded property lanes. Both orientations build their rows from this
 /// shared policy (Axis rule: never fork per orientation).
@@ -451,8 +477,9 @@ class TimelineDisplayRow {
     this.layer, {
     required this.layerIndex,
     this.depth = 0,
-    this.big = false,
-  }) : lane = null,
+    bool big = false,
+  }) : _big = big,
+       lane = null,
        graph = null,
        folded = false;
 
@@ -463,7 +490,7 @@ class TimelineDisplayRow {
     this.graph,
     this.folded = false,
   }) : depth = 0,
-       big = false;
+       _big = false;
 
   /// The owning layer. A FOLDER row is just a layer row whose layer is a
   /// folder — there is no representative-member hack any more, which is
@@ -492,8 +519,12 @@ class TimelineDisplayRow {
   ///
   /// 🗣️I-187 (유저 2026-12-01): 「레이어를 크게 펼쳐서 보는 버튼 … 언두로는
   /// 기록안되게(tvp도 그럼). 대신 상태로는 저장되게」 — view state, as a header
-  /// graph is (`RailView.bigRowIds`). A lane is never big.
-  final bool big;
+  /// graph is (`RailView.bigRowIds`).
+  ///
+  /// A lane is big where it is a text to type
+  /// ([PropertyLaneValueKind.expression]): two lines of it and what is wrong.
+  bool get big => _big || laneIsBig(lane);
+  final bool _big;
 
   /// This lane as a header graph draws it — the same row, drawn in its
   /// group's graph where [seat] is one, and [folded] where one enlarged
@@ -602,6 +633,17 @@ typedef LaneCommand = ({
   void Function(Layer layer, PropertyLaneRow lane) toggle,
 });
 
+/// The words of an expression's row ([PropertyLaneValueKind.expression]):
+/// what they are — what was last typed where that is wrong, with why — told
+/// by [changes], and what typing them does.
+typedef LaneWords = ({
+  Listenable changes,
+  LaneSaid Function(Layer layer, PropertyLaneRow lane) said,
+  void Function(Layer layer, PropertyLaneRow lane, String text) write,
+});
+
+typedef LaneSaid = ({String text, String? fault});
+
 /// Lane key edit hooks — layer-generic on purpose: the camera routes them
 /// into its transform track today, and every layer (and FX property) plugs
 /// into the same signatures with the layer-transform work.
@@ -618,7 +660,11 @@ class PropertyLaneEditCallbacks {
     this.keyedNow,
     this.valueNow,
     this.command,
+    this.words,
   });
+
+  /// The words of an expression's row; null leaves them read-only.
+  final LaneWords? words;
 
   /// What a [PropertyLaneValueKind.command] lane's button does — null
   /// where the rail does none.
@@ -725,7 +771,15 @@ class PropertyLaneEditCallbacks {
     final keyed = keyedNow;
     final value = valueNow;
     final command = this.command;
+    final words = this.words;
     return PropertyLaneEditCallbacks(
+      words: words == null
+          ? null
+          : (
+              changes: words.changes,
+              said: (_, lane) => words.said(layer, lane),
+              write: (_, lane, text) => words.write(layer, lane, text),
+            ),
       command: command == null
           ? null
           : (

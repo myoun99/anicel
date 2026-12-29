@@ -564,7 +564,7 @@ class _StoryboardRailRows {
   /// of the track's first camera, with nothing to read their values in.
   List<PropertyLaneRow> _cameraLanes(Track track) =>
       switch (_inHand(track, LayerRowAddress(trackCameraRowId(track.id)))) {
-        final inHand? => _lanes.camera(track, inHand),
+        final inHand? => _lanes.camera(track, inHand, _laneReads),
         null => const [],
       };
 
@@ -1144,6 +1144,7 @@ class _StoryboardRailRows {
                           head.layer,
                           cameraTrack,
                           canvasSize: head.cut.canvasSize,
+                          expandedGroupKeys: _in.expandedLaneGroupKeys,
                         ),
                       ),
               ),
@@ -2909,6 +2910,7 @@ class _StoryboardRailRows {
       onMoveEnd: host.onMoveEnd,
       onMoveCancel: host.onMoveCancel,
       shiftFrom: host.shiftFrom,
+      motions: host.motions,
     );
   }
 
@@ -3657,7 +3659,7 @@ class _StoryboardRailRows {
             bandRow: true,
             lane: true,
             seSlot: null,
-            height: heights.lane,
+            height: heights.laneExtent(lane),
             display: TimelineDisplayRow.lane(layer, lane, layerIndex: 0),
             graph: null,
           ));
@@ -3697,7 +3699,7 @@ class _StoryboardRailRows {
             bandRow: true,
             lane: true,
             seSlot: null,
-            height: heights.lane,
+            height: heights.laneExtent(lane),
             display: TimelineDisplayRow.lane(carrier, lane, layerIndex: 0),
             graph: null,
           ));
@@ -3901,7 +3903,7 @@ class _StoryboardRailRows {
         bandRow: false,
         lane: true,
         seSlot: null,
-        height: _state._rowHeights.lane,
+        height: _state._rowHeights.laneExtent(lane),
         display: carrier == null
             ? null
             : TimelineDisplayRow.lane(carrier, lane, layerIndex: 0),
@@ -4143,6 +4145,7 @@ class _StoryboardRailRows {
       camera,
       cut.camera.track,
       canvasSize: cut.canvasSize,
+      expandedGroupKeys: _in.expandedLaneGroupKeys,
     ),
     eyeOf: _cutsOwnEye,
   );

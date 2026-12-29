@@ -40,6 +40,7 @@ import '../../services/commands/update_layer_collapsed_command.dart';
 import '../../models/cut_position.dart' show cutPositionOf;
 import '../../services/project_lookup.dart'
     show cutIdOfLayer, layerAnywhereOrNull;
+import '../timeline/number_lane.dart' show expressionLaneOf;
 import 'playback_rig.dart';
 import 'rail_view.dart';
 import 'active_cut_controllers.dart';
@@ -906,10 +907,14 @@ class Standing {
           layerId,
         )?.effects ??
         const [];
-    bool isInside(TimelineRowAddress address, LayerId row) =>
-        currentRowIsInsideGroup(address, row, laneId, effects: effects);
+    // A lane's text is a row of its own under it, and heads none.
+    final texted = expressionLaneOf(laneId);
+    final header = texted ?? laneId;
+    bool isInside(TimelineRowAddress address, LayerId row) => texted == null
+        ? currentRowIsInsideGroup(address, row, laneId, effects: effects)
+        : address == LaneRowAddress(row, laneId);
     handOffOnFold(
-      swallower: LaneRowAddress(layerId, laneId),
+      swallower: LaneRowAddress(layerId, header),
       vanished: (address) => isInside(address, layerId),
     );
     // …and a group the storyboard's row draws shuts there too (I-73 ④ⓔ):
@@ -917,7 +922,7 @@ class Standing {
     final shown = _storyboardRowShowing(layerId);
     if (shown != null) {
       handOffOnFold(
-        swallower: LaneRowAddress(shown, laneId),
+        swallower: LaneRowAddress(shown, header),
         vanished: (address) => isInside(address, shown),
         panel: WorkingPanel.storyboard,
       );

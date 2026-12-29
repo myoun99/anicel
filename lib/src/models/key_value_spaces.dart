@@ -17,25 +17,14 @@ double inverseLerpDouble(double a, double b, double value) =>
 const KeyValueSpace<double> doubleKeySpace = KeyValueSpace(
   lerp: lerpDouble,
   inverseLerp: inverseLerpDouble,
-  parts: (apart: _numberApart, together: _numberTogether),
 );
-
-List<double> _numberApart(double value) => [value];
-
-double _numberTogether(List<double> parts) => parts.single;
 
 /// A point's [KeyValueSpace] — Scale's two numbers. ↩️Anchor Point's too,
 /// until its keys walked a path ([pathKeySpace]).
 const KeyValueSpace<CanvasPoint> pointKeySpace = KeyValueSpace(
   lerp: CanvasPoint.lerp,
   inverseLerp: CanvasPoint.inverseLerp,
-  parts: (apart: _pointApart, together: _pointTogether),
 );
-
-List<double> _pointApart(CanvasPoint value) => [value.x, value.y];
-
-CanvasPoint _pointTogether(List<double> parts) =>
-    CanvasPoint(x: parts[0], y: parts[1]);
 
 /// The [KeyValueSpace] of a lane whose keys walk a path —
 /// Position's and Anchor Point's: a point's, its segments walking the path
@@ -44,7 +33,6 @@ const KeyValueSpace<CanvasPoint> pathKeySpace = KeyValueSpace(
   lerp: CanvasPoint.lerp,
   inverseLerp: CanvasPoint.inverseLerp,
   walk: keyPathBetween,
-  parts: (apart: _pointApart, together: _pointTogether),
 );
 
 /// An ARGB colour's [KeyValueSpace], channel by channel like [lerpArgb].

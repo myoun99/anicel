@@ -38,6 +38,7 @@ import '../../models/layer_kind.dart';
 import '../../models/new_row_placement.dart';
 import '../../models/timeline_row_address.dart';
 import 'effect_lane_policy.dart' show parseEffectLaneId;
+import 'number_lane.dart' show laneBearing;
 import 'property_lane_model.dart' show PropertyLaneRow, TimelineDisplayRow;
 import 'timeline_drag_preview.dart'
     show MediaPlacementPreview, TimelineDragPreview;
@@ -1448,7 +1449,8 @@ bool ownsTheLane(TimelineRowAddress head, TimelineRowAddress? address) {
       address.layerId == layerId &&
           switch (parseEffectLaneId(laneId)) {
             (:final effectId, parameterId: null) =>
-              parseEffectLaneId(address.laneId)?.effectId == effectId,
+              parseEffectLaneId(laneBearing(address.laneId))?.effectId ==
+                  effectId,
             _ => false,
           },
     _ => false,

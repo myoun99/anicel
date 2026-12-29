@@ -7,6 +7,7 @@ import '../../models/timeline_row_address.dart';
 import 'effect_lane_policy.dart'
     show effectHeaderLaneIds, laneIsUnderHeader;
 import 'lane_graph.dart';
+import 'number_lane.dart' show laneBearing;
 import 'property_lane_model.dart';
 import 'timeline_current_row.dart' show laneGroupOf, laneIsInGroup;
 import 'transform_lane_policy.dart'
@@ -146,7 +147,11 @@ Iterable<TimelineDisplayRow> _underPart(
   List<TimelineDisplayRow> group,
 ) => group.where(
   (row) =>
-      laneIsUnderHeader(row.lane!.laneId, part.lane!.laneId, part.layer.effects),
+      laneIsUnderHeader(
+        laneBearing(row.lane!.laneId),
+        part.lane!.laneId,
+        part.layer.effects,
+      ),
 );
 
 /// The lanes of [group] in [selected], in its order — a part's row standing

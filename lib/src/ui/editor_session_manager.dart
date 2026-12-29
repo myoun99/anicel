@@ -9,6 +9,7 @@ import '../services/fx_plugins/device_fx_binding.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
 import '../services/fx_preset_library.dart';
 import '../services/layer_color_preset_library.dart';
+import '../services/motion_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/media_staging_store.dart';
@@ -183,6 +184,7 @@ import 'session/frame_scrub.dart';
 import 'session/row_selection.dart';
 import 'session/row_spans.dart';
 import 'session/layer_row_drag.dart';
+import 'session/lane_motions.dart';
 import 'session/lane_range_move_drag.dart';
 import 'session/instructions.dart';
 import 'session/onion_skin.dart';
@@ -266,6 +268,7 @@ class EditorSessionManager extends ChangeNotifier
     SheetFormLibrary? sheetForms,
     FxPresetLibrary? fxPresets,
     LayerColorPresetLibrary? layerColorPresets,
+    MotionPresetLibrary? motionPresets,
     ImageCache? frameworkImageCache,
     FailedSaveCopies? failedSaveCopies,
     AppClipboard? appClipboard,
@@ -289,6 +292,8 @@ class EditorSessionManager extends ChangeNotifier
        _ownsFxPresets = fxPresets == null,
        layerColorPresets = layerColorPresets ?? LayerColorPresetLibrary(),
        _ownsLayerColorPresets = layerColorPresets == null,
+       motionPresets = motionPresets ?? MotionPresetLibrary(),
+       _ownsMotionPresets = motionPresets == null,
        appSettings = appSettings ?? (EditorAppSettings()..restore()),
        repository = ProjectRepository(initialProject: initialProject) {
     historyManager = HistoryManager()
@@ -498,6 +503,13 @@ class EditorSessionManager extends ChangeNotifier
 
   /// Whether [layerColorPresets] is this session's own to let go of.
   final bool _ownsLayerColorPresets;
+
+  /// The ways of moving this device keeps — the app's one, or this
+  /// session's own, as [fxPresets] is.
+  final MotionPresetLibrary motionPresets;
+
+  /// Whether [motionPresets] is this session's own to let go of.
+  final bool _ownsMotionPresets;
 
   /// The program + notation languages — a value-only channel (widgets
   /// subscribe where they read strings; no whole-session notify).
@@ -2324,6 +2336,7 @@ class EditorSessionManager extends ChangeNotifier
     () => historyManager.removeListener(mediaPool.sweepWhereThePoolMoved),
     mediaPool.dispose,
     mediaPoolPicks.dispose,
+    laneMotions.dispose,
     // Off the history it listens to, and its view off the stores, before
     // either goes.
     pixelVerbPreview.dispose,
@@ -2355,6 +2368,9 @@ class EditorSessionManager extends ChangeNotifier
       }
       if (_ownsLayerColorPresets) {
         layerColorPresets.dispose();
+      }
+      if (_ownsMotionPresets) {
+        motionPresets.dispose();
       }
     },
     editingFrameCursor.dispose,
@@ -2772,6 +2788,14 @@ class EditorSessionManager extends ChangeNotifier
         camera.updateCameraTrack(cameraRow, track, description: description),
     previewFormsOf: (row) => trackSe.previewFormsOf(row),
     layerActedOn: (rowId) => rowSelectionVerbs.layerActedOn(rowId),
+  );
+
+  /// How a lane's value goes on by itself — what the letter after its last
+  /// key picks.
+  late final LaneMotions laneMotions = LaneMotions(
+    project: this,
+    activeCut: _activeCutEdits,
+    lanes: laneVerbs,
   );
 
   // The single-key lane naming verbs (`laneKeyName`, `laneHasKeyAt`,

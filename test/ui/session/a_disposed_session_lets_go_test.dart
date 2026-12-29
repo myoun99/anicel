@@ -127,6 +127,10 @@ void main() {
       () => session.frameScrub.inGap.addListener(() {}),
     );
     expectReleased(
+      'laneMotions.drafts',
+      () => session.laneMotions.drafts.addListener(() {}),
+    );
+    expectReleased(
       'cutVerbs.guidesDragPreview',
       () => session.cutVerbs.guidesDragPreview.addListener(() {}),
     );

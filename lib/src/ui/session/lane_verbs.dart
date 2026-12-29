@@ -99,6 +99,9 @@ import '../timeline/se_sound_lane_policy.dart'
         seSoundGroupLaneId,
         seSoundLaneDisplayOrder,
         seSoundLaneUsesName;
+import '../text/readout_text.dart' show columnValueOf;
+import '../timeline/number_lane.dart'
+    show NumberLaneLens, expressionLaneOf, laneBearing, numberLaneOf;
 import '../timeline/property_lane_model.dart'
     show LaneKeyValues, PropertyLaneRow, laneGroupKey;
 import '../timeline/property_lanes_for_row.dart' show propertyLanesForRow;
@@ -734,6 +737,7 @@ class LaneVerbs {
               frame,
               reference: reference,
             ),
+        number: <T>(lens, keys, frame) => lens.toggledAt(keys, frame),
       ),
     ),
     description: description,
@@ -842,6 +846,10 @@ class LaneVerbs {
           scaleLinked: scaleLinked,
           unkeyedScale: reference ? layer.mediaReference?.pose.scale : null,
         ),
+    number: <T>(lens, keys, frame) => switch (columnValueOf(input)) {
+      final value? => lens.madeAt(keys, frame, value),
+      null => null,
+    },
   );
 
   /// [subject] — [layer]'s keys, or what an edit in flight leaves them at —
@@ -870,6 +878,19 @@ class LaneVerbs {
     }
     return written.isEmpty ? null : written;
   }
+
+  /// [from] with the number [laneId] names as [edit] leaves it on [frame].
+  static LaneEdit _numberEditOn(
+    LaneEditSubject from,
+    ({String laneId, int frame}) cell,
+    _NumberEdit edit,
+  ) => rowLaneHomesEdited(
+    from,
+    rowLaneHomes(from.keys, [cell.laneId]),
+    <T>(home) => home.numbersEdited(
+      (lens, keys) => edit<T>(lens, keys, cell.frame),
+    ),
+  );
 
   /// The ONE dispatch behind every lane verb at a frame: which of a row's
   /// keyed families [laneId] names, the row and frame to edit it on, and
@@ -910,6 +931,9 @@ class LaneVerbs {
     _LaneEdits edits,
   ) {
     final (:laneId, :frame) = cell;
+    if (numberLaneOf(laneId) != null) {
+      return _numberEditOn(from, cell, edits.number);
+    }
     // R5 #7: the name tag is a fixed FIELD on the row, so it lands through
     // its own funnel — not the transform track, not the chain.
     if (laneIsSeNameTag(laneId)) {
@@ -1129,6 +1153,7 @@ class LaneVerbs {
       sound: (_, _) => null,
       effects: (_, effects, frame) => edit(effects, frame),
       transform: (_, _, _, {required reference}) => null,
+      number: <T>(_, _, _) => null,
     ),
   );
 
@@ -1452,32 +1477,37 @@ class LaneVerbs {
       return null;
     }
     final group = laneGroupOf(laneId, kind: layer.kind);
-    final lanes = layer.kind == LayerKind.camera
-        ? cameraPropertyLanes(
-            layer,
-            _laneTransformTrackOf(layer),
-            canvasSize: _cutWriting(layer)?.canvasSize,
-          )
-        : propertyLanesForRow(
-            layer: layer,
-            rows: _cutWriting(layer)?.layers ?? const [],
-            expandedGroupKeys: {
-              if (group != null) laneGroupKey(layer.id, group),
-            },
-            valueSourceAt: (frame) => (layer: layer, frame: frame),
-            poseCentre: null,
-            // The lane a verb edits, not one drawn: a header's grey and its
-            // ⚠ are no part of what it reads.
-            hasPlugin: null,
-            pluginOutcomes: null,
-          );
-    for (final lane in lanes) {
-      if (lane.laneId == laneId) {
-        return lane;
-      }
-    }
-    return null;
+    return lanesOf(layer, {
+      if (group != null) laneGroupKey(layer.id, group),
+      // A text's row, open or not by itself.
+      for (final open in layer.expandedLaneGroups)
+        if (expressionLaneOf(open) != null) laneGroupKey(layer.id, open),
+    }).where((lane) => lane.laneId == laneId).firstOrNull;
   }
+
+  /// The lanes of [layer]'s row as the project holds it, the groups of
+  /// [expandedGroupKeys] open — for a verb or a list, not for a rail.
+  List<PropertyLaneRow> lanesOf(
+    Layer layer,
+    Set<String> expandedGroupKeys,
+  ) => layer.kind == LayerKind.camera
+      ? cameraPropertyLanes(
+          layer,
+          _laneTransformTrackOf(layer),
+          canvasSize: _cutWriting(layer)?.canvasSize,
+          expandedGroupKeys: expandedGroupKeys,
+        )
+      : propertyLanesForRow(
+          layer: layer,
+          rows: _cutWriting(layer)?.layers ?? const [],
+          expandedGroupKeys: expandedGroupKeys,
+          valueSourceAt: (frame) => (layer: layer, frame: frame),
+          poseCentre: null,
+          // The lane a verb edits, not one drawn: a header's grey and its
+          // ⚠ are no part of what it reads.
+          hasPlugin: null,
+          pluginOutcomes: null,
+        );
 
   /// [track] with [laneId]'s key at [frame] toggled — a new one frozen at
   /// the value [layer] resolves there: where its reference fx stands the
@@ -1856,7 +1886,7 @@ class LaneVerbs {
       layer: layer,
       targets: targets,
       subject: subject,
-      homes: rowLaneHomes(subject, targets),
+      homes: rowLaneHomes(subject.keys, targets),
     );
   }
 
@@ -3393,7 +3423,7 @@ class LaneVerbs {
   ({Layer row, EffectId effect})? get effectStoodOn => switch (_currentRow()) {
     LaneRowAddress(:final layerId, :final laneId) => switch ((
       laneVerbLayerFor(layerId),
-      parseEffectLaneId(laneId)?.effectId,
+      parseEffectLaneId(laneBearing(laneId))?.effectId,
     )) {
       (final row?, final effect?)
           when !_wearsBaseFx(row) &&
@@ -3672,7 +3702,13 @@ typedef _LaneEdits = ({
     required bool reference,
   })
   transform,
+  // [_laneEditOn]'s, of a number of what a lane goes by.
+  _NumberEdit number,
 });
+
+/// What a lane verb makes of a row's [keys] at the number [lens] reaches.
+typedef _NumberEdit =
+    T? Function<T>(NumberLaneLens<T> lens, T keys, int frame);
 
 /// What the key window writes of the keys' NAMES: [name] on every key the
 /// range covers — null unnames them — and, where the name is held outside

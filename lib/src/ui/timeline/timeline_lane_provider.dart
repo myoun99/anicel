@@ -39,7 +39,7 @@ List<PropertyLaneRow> timelineLanesForLayer({
   required Set<String> expandedGroupKeys,
 }) {
   if (layer.kind == LayerKind.camera) {
-    return _cameraLanes(session, layer);
+    return _cameraLanes(session, layer, expandedGroupKeys);
   }
   return propertyLanesForRow(
     layer: layer,
@@ -164,11 +164,20 @@ final class KeptTimelineLanes {
 }
 
 /// The CAMERA row's lanes: its cut's camera track, the member lanes alone.
-List<PropertyLaneRow> _cameraLanes(EditorSessionManager session, Layer row) {
+List<PropertyLaneRow> _cameraLanes(
+  EditorSessionManager session,
+  Layer row,
+  Set<String> expandedGroupKeys,
+) {
   final read = _cameraReadOf(session, row);
   return read == null
       ? const []
-      : cameraPropertyLanes(row, read.track, canvasSize: read.canvasSize);
+      : cameraPropertyLanes(
+          row,
+          read.track,
+          canvasSize: read.canvasSize,
+          expandedGroupKeys: expandedGroupKeys,
+        );
 }
 
 /// What the CAMERA row's lanes are read off — its cut's camera track and
