@@ -29,11 +29,7 @@ fn what_this_process_holds_is_some_of_the_ram() {
 #[test]
 fn what_more_it_may_take_is_some_of_the_ram() {
     let free = qa_available_memory_bytes();
-    if cfg!(target_os = "macos") {
-        assert_eq!(free, 0, "a Mac gives a process no such number");
-    } else {
-        assert!(free > 0 && free < qa_physical_memory_bytes());
-    }
+    assert!(free > 0 && free < qa_physical_memory_bytes());
 }
 
 #[test]
