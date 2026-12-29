@@ -152,7 +152,8 @@ void main() {
     for (final gate in gates) {
       StrokeSteps.queued();
       StrokeSteps.stepped(1, together: together);
-      together.goesAhead(gate.future);
+      // Its dabs, laid after it was told of, ask for its draw.
+      scheduleMicrotask(() => together.goesAhead(gate.future));
       await tester.idle();
       expect(StrokeSteps.upMicros, hasLength(1), reason: 'on its way');
     }

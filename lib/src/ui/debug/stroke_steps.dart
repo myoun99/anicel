@@ -342,8 +342,15 @@ abstract final class StrokeSteps {
       afterThePaint();
       return;
     }
+    // 🚨A TURN'S END AFTER THE ONE IT IS DRAWN AT: it is told of here before
+    // its dabs are laid, which ask for its draw. ↩️Looked for at the first
+    // of the two, what was found was the step before — or none, and an app's
+    // frame was waited for that nothing asked: 🔬검증/서피스 2026-12-30, 442
+    // steps, each on the screen in 8 ms and told up after 342 at the middle.
     scheduleMicrotask(
-      () => together.allSeen == null ? afterThePaint() : begun(),
+      () => scheduleMicrotask(
+        () => together.allSeen == null ? afterThePaint() : begun(),
+      ),
     );
   }
 
