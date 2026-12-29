@@ -97,10 +97,10 @@ final class EngineStackScreen {
   }
 
   /// Lays [frame] as [compose] does the first time — as [composeOver] does,
-  /// where [over] says what over —, a part at a time: each chain a hold is
-  /// to keep by itself ([GpuComposite.runAChain]), then the rest, each once
-  /// the GPU is through with the one before it and [next] was asked what of
-  /// it goes now. Ends with whether it was laid: false where [next] gave it
+  /// where [over] says what over —, a part at a time: the chains a hold is
+  /// to keep ([GpuComposite.runAChain]), as many at once as [pace] says,
+  /// then the rest, each part once the GPU is through with the one before
+  /// it and [next] was asked what of it goes now. Ends with whether it was laid: false where [next] gave it
   /// up, nothing on this screen — what its chains put meanwhile stays held
   /// in [holds] for [standing], and laying it again runs none of those.
   ///
@@ -114,6 +114,7 @@ final class EngineStackScreen {
   Future<bool> composeByParts(
     StackedFrame frame, {
     required NextPart Function() next,
+    required PartsPace pace,
     ({EngineStackScreen film, Rect fresh})? over,
     EngineChainHolds? holds,
     Object? standing,
@@ -129,6 +130,7 @@ final class EngineStackScreen {
       standing: standing,
       within: fresh,
       next: next,
+      pace: pace,
       run: (pool, plan, world) {
         final kept = _screenOver(world);
         _lays.made(null);
@@ -1582,6 +1584,45 @@ enum NextPart {
   none,
 }
 
+/// How much of a frame laid a part at a time goes to the engine at once
+/// ([EngineStackScreen.composeByParts]): what it takes [a part] at most to
+/// be through with, as the last ones took — one step of it, a chain or the
+/// laying of them all, where they take longer.
+///
+/// 🔬A STEP EACH TIME COST THE QUICK GPU WHAT THE SLOW ONE NEEDS (main PC
+/// under other work, 2026-12-29, a page of 1920×1080 under n blurred rows,
+/// handed whole and a step at a time, 80 frames each): 12.5 → 16.0 ms a
+/// frame at one row, 17.2 → 27.6 at two, 27.0 → 45.5 at six — some 3 ms a
+/// part for its end to be heard and the next to be handed, the GPU still.
+/// There a whole frame is through within a picture or two of the screen's.
+/// 🔢The part is 브러시/렌더링's to pick (no rule of the user's): 16 ms,
+/// one picture of a 60 Hz screen, which is what a pen that comes down may
+/// wait for what was handed ahead of it.
+final class PartsPace {
+  PartsPace({required this.part});
+
+  /// How long a part may take.
+  final Duration part;
+
+  /// What one step took of late, in microseconds — none before the first.
+  double? _each;
+
+  /// How many steps go at once now.
+  int get atOnce => switch (_each) {
+    null => 1,
+    final each => math.max(1, part.inMicroseconds ~/ math.max(1, each)),
+  };
+
+  /// [steps] handed at once took [so] long.
+  void took(int steps, Duration so) {
+    final each = so.inMicroseconds / steps;
+    _each = switch (_each) {
+      null => each,
+      final before => (before + each) / 2,
+    };
+  }
+}
+
 /// [frame] planned as [_planned] plans one laid whole — no row of it drawn
 /// live, its plan kept by none —, its chains run a part at a time and then
 /// [run], as [next] says ([EngineStackScreen.composeByParts]): over the
@@ -1596,6 +1637,7 @@ Future<bool> _plannedByParts(
   required Object? standing,
   required Rect? within,
   required NextPart Function() next,
+  required PartsPace pace,
   required Future<void> Function(GpuPool pool, GpuPlan plan, Rect world) run,
 }) {
   final stages = FxPluginStages.recording;
@@ -1626,18 +1668,30 @@ Future<bool> _plannedByParts(
       FrameKernelsToCome.throwIfNamedBy(plan, composite);
       final pool = ledger.pool;
       final extent = _edgesOf(within ?? world);
+      final watch = Stopwatch()..start();
+      var left = chainsToRun;
       var part = next();
-      for (var run = 0; run < chainsToRun && part == NextPart.one; run += 1) {
-        await composite.runAChain(pool, plan, extent);
+      // The laying of them all is a step of the last part.
+      while (part == NextPart.one && pace.atOnce <= left) {
+        final steps = pace.atOnce;
+        watch.reset();
+        await Future.wait([
+          for (var step = 0; step < steps; step += 1)
+            composite.runAChain(pool, plan, extent),
+        ]);
+        pace.took(steps, watch.elapsed);
+        left -= steps;
         part = next();
       }
       if (part == NextPart.none) {
         return false;
       }
+      watch.reset();
       await (stages != null && stages.aRoundComesAfter
           // On no screen, as [EngineStackScreen._laid] has it.
           ? composite.runChains(pool, plan, _edgesOf(world))
           : run(pool, plan, world));
+      pace.took(left + 1, watch.elapsed);
       return true;
     } finally {
       planned?.plan.free();

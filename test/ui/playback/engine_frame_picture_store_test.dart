@@ -134,8 +134,11 @@ void main() {
     return target.fingerprint();
   }
 
-  EngineFramePictureStore<String> storeOf() {
+  EngineFramePictureStore<String> storeOf({
+    Duration part = const Duration(milliseconds: 16),
+  }) {
     final store = EngineFramePictureStore<String>(
+      part: part,
       tools: () async => EngineFrameTools(
         composite: engine.composite,
         letters: engine.letters,
@@ -279,8 +282,13 @@ void main() {
   // cuts-frames (2026-12-29): what the GPU was handed it runs to its end.
   group('🚨a frame no screen waits for goes to the engine a chain at a '
       'time', () {
-    /// The frame of [seed]'s cel under another, each blurred.
-    StackedFrame blurred(int seed) {
+    /// The frame of [seed]'s cel under another, each blurred [by] — of
+    /// tiles [over] ([cel]).
+    StackedFrame blurred(
+      int seed, {
+      List<int> over = const [-1, 0, 1],
+      double by = 24,
+    }) {
       BrushFrameKey row(String layer) => BrushFrameKey(
         projectId: const ProjectId('p'),
         trackId: const TrackId('t'),
@@ -296,7 +304,7 @@ void main() {
                 frameKey: row(layer),
                 opacity: 1,
                 effects: [
-                  fx(EffectKind.blur, {'blurriness': 24}),
+                  fx(EffectKind.blur, {'blurriness': by}),
                 ],
               ),
             ),
@@ -308,10 +316,17 @@ void main() {
           paperBackground: paper,
           look: null,
         ),
-        surfaceOf: (key) => cel(key.layerId == const LayerId('under') ? seed : 3),
+        surfaceOf: (key) => cel(
+          key.layerId == const LayerId('under') ? seed : 3,
+          over: over,
+        ),
         revisionOf: (_) => 1,
       );
     }
+
+    /// A store that hands a step at a time, however quick the engine is.
+    EngineFramePictureStore<String> aStepEach() =>
+        storeOf(part: Duration.zero);
 
     EngineChainHolds holdsOf() {
       final holds = EngineChainHolds(
@@ -327,7 +342,7 @@ void main() {
 
     test('— one its askers leave between two is given up there, and laid '
         'again runs none of what it ran', () async {
-      final store = storeOf();
+      final store = aStepEach();
       final holds = holdsOf();
       final before = GpuHeldChains.liveBytes;
 
@@ -359,9 +374,58 @@ void main() {
       expect(ran.first, one);
     });
 
+    test('— one whose chains are held is asked for no more often than one '
+        'that has none', () async {
+      final store = aStepEach();
+      final holds = holdsOf();
+      Future<int> asksOf(String key, StackedFrame frame) async {
+        var asks = 0;
+        await store.lay(
+          key,
+          frame,
+          holds: holds,
+          gone: () {
+            asks += 1;
+            return false;
+          },
+        );
+        return asks;
+      }
+
+      final plain = await asksOf('plain', frameOf(cel(5)));
+      expect(await asksOf('a', blurred(5)), plain + 2);
+      expect(await asksOf('again', blurred(5)), plain);
+    });
+
+    test('— one laid over a film runs the chains its fresh pixels ask, and '
+        'no other', () async {
+      final store = aStepEach();
+      final holds = holdsOf();
+      // Of the same world: what the film has no tile of is laid as well.
+      await store.lay('film', blurred(6, over: const [-1], by: 2));
+
+      Future<int> heldAfter(String key, Rect fresh) async {
+        await store.lay(
+          key,
+          // A tile past its own is as far as it reaches.
+          blurred(5, over: const [-1], by: 2),
+          holds: holds,
+          over: (film: 'film', fresh: fresh),
+        );
+        return holds.heldBytes;
+      }
+
+      expect(await heldAfter('far', const Rect.fromLTRB(200, 0, 210, 9)), 0);
+      expect(
+        await heldAfter('on them', const Rect.fromLTRB(-90, 0, -80, 9)),
+        greaterThan(0),
+        reason: '⛔premise: their chains are held',
+      );
+    });
+
     test('— one a screen asks for goes before what is left of it, and it '
         'comes to its turn again', () async {
-      final store = storeOf();
+      final store = aStepEach();
       final holds = holdsOf();
       final before = GpuHeldChains.liveBytes;
       Future<EngineFramePicture?>? shown;
@@ -392,7 +456,7 @@ void main() {
 
     test('— one a screen comes to wait for meanwhile goes whole from '
         'there', () async {
-      final store = storeOf();
+      final store = aStepEach();
       final before = GpuHeldChains.liveBytes;
       final asked = <int>[];
       Future<EngineFramePicture?>? shown;
@@ -421,6 +485,18 @@ void main() {
         reason: 'asked after the first part, and no more',
       );
     });
+  });
+
+  test('🚨a part is as many steps as the engine is through with in the time a '
+      'part may take, as the last ones took — one at the least', () {
+    final pace = PartsPace(part: const Duration(milliseconds: 16));
+    expect(pace.atOnce, 1, reason: 'nothing known of it yet');
+    pace.took(1, const Duration(milliseconds: 4));
+    expect(pace.atOnce, 4);
+    pace.took(4, const Duration(milliseconds: 48));
+    expect(pace.atOnce, 2, reason: '4 and 12 ms each, 8 between them');
+    pace.took(1, const Duration(milliseconds: 90));
+    expect(pace.atOnce, 1);
   });
 
   test('a frame the engine refuses is answered with its reason, and the lays '

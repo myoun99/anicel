@@ -1,4 +1,5 @@
 import 'dart:async' show Completer;
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:gpu_engine/gpu_engine.dart'
