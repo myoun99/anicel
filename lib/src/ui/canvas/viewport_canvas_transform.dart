@@ -21,6 +21,15 @@ Rect canvasRectShown(CanvasViewport viewport, Size box) => Rect.fromLTWH(
   box.height / viewport.zoom,
 );
 
+/// Where [viewport] shows the canvas rect [on] — [canvasRectShown]'s other
+/// way round, for the same views that never turn.
+Rect rectOnScreen(CanvasViewport viewport, Rect on) => Rect.fromLTWH(
+  viewport.panX + on.left * viewport.zoom,
+  viewport.panY + on.top * viewport.zoom,
+  on.width * viewport.zoom,
+  on.height * viewport.zoom,
+);
+
 /// [viewport] with its TRANSLATION snapped to whole device pixels — what
 /// every canvas-space painter actually renders (the pan-phase snap,
 /// 2026-08-17 실기: two symptoms, one fractional device translation).

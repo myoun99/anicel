@@ -21,16 +21,22 @@ import 'text/place_lines.dart' show drawingPlaceLines;
 /// 🗣️F-551 (유저 2026-11-04): a release that trades pictures between cels
 /// (F-330) — every picture read in and written again — lets go behind the
 /// app's wait window, where it trades more than one (F-566).
+///
+/// The release runs [through] what goes with it in the same undo — the lines
+/// of dialogue, on the conte's paper.
 Future<void> releaseRangeMoveAskingFirst(
   BuildContext context,
-  EditorSessionManager session,
-) async {
+  EditorSessionManager session, {
+  void Function(VoidCallback release) through = _alone,
+}) async {
   CarriedNameJoins? joins;
   await takeBehindTheWaitWindow(
     context,
     (
       ahead: null,
-      step: () => joins = session.rangeMove.endFrameRangeMoveDrag(),
+      step: () => through(
+        () => joins = session.rangeMove.endFrameRangeMoveDrag(),
+      ),
     ),
     window: AppWaitWindow.working(AppText.strings.pictureTradeTitle),
     blocks: session.rangeMove.picturesTheReleaseTrades,
@@ -52,9 +58,12 @@ Future<void> releaseRangeMoveAskingFirst(
             framePlace: session.framePlaceLabel,
           ),
       ],
-      join: (_) =>
-          session.rangeMove.endFrameRangeMoveDrag(joinTakenNames: true),
+      join: (_) => through(
+        () => session.rangeMove.endFrameRangeMoveDrag(joinTakenNames: true),
+      ),
       decline: session.rangeMove.cancelFrameRangeMoveDrag,
     ),
   );
 }
+
+void _alone(VoidCallback release) => release();

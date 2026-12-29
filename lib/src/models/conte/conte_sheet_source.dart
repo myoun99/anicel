@@ -205,6 +205,10 @@ class ConteCutSource {
   final List<ConteCellSource> cells;
   final List<ConteDialogueLine> dialogue;
 
+  /// Whether its panels are told apart on the paper — each its own length,
+  /// each its own handle. A cut of one panel is told as the cut alone.
+  bool get tellsItsPanels => cells.length > 1;
+
   /// How much of the sheet its cells take where its camera moves — the
   /// cut's own, or the format window's where it has none (I-82-Q1).
   final ConteCameraRoom cameraRoom;

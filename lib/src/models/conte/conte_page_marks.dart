@@ -767,7 +767,7 @@ Iterable<SheetMark> _times(
         page.cutBands.any((band) => band.cutId == cell.cutId && band.showsLength);
     // The total stands on the lines under it, where they are.
     final totalBottom = slot.bottom - _roomUnderTotal(cut);
-    if (cut.cells.length > 1) {
+    if (cut.tellsItsPanels) {
       // The last block ends where the cut does, so a length drag moves it.
       final blockFrames = isLast
           ? total - cell.source.startFrame

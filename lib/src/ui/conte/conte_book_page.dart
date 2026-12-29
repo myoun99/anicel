@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/conte/conte_page_adds.dart' show conteEndShare;
 import '../../models/conte/conte_page_marks.dart'
@@ -14,6 +13,7 @@ import '../../models/conte/conte_sheet_source.dart';
 import '../../models/conte/conte_words.dart';
 import '../../models/cut_id.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
+import '../canvas/viewport_canvas_transform.dart' show rectOnScreen;
 import '../editor_session_manager.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../input/control_press_claim.dart';
@@ -380,12 +380,12 @@ class ConteBookPage extends StatelessWidget {
   /// one panel prints one length, the cut's.
   Iterable<Positioned> _lengthTaps(ContePlacedCell cell) sync* {
     final box = cell.rowEnds(page.metrics).time;
-    final cells = source.cutById(cell.cutId).cells.length;
-    if (cells == 1) {
+    final cut = source.cutById(cell.cutId);
+    if (!cut.tellsItsPanels) {
       yield _tap(box, () => onLengthOf(cell, whole: true));
       return;
     }
-    final foot = cell.cellIndex == cells - 1
+    final foot = cell.cellIndex == cut.cells.length - 1
         ? box.bottom - _endHeight
         : box.bottom;
     yield _tap(
@@ -415,18 +415,8 @@ class ConteBookPage extends StatelessWidget {
   );
 
   /// [documentRect] where the page stands on screen ([views]).
-  Rect _onScreen(Rect documentRect) {
-    final topLeft = views.shown.canvasToViewport(
-      CanvasPoint(x: documentRect.left, y: documentRect.top),
-    );
-    final bottomRight = views.shown.canvasToViewport(
-      CanvasPoint(x: documentRect.right, y: documentRect.bottom),
-    );
-    return Rect.fromPoints(
-      Offset(topLeft.x, topLeft.y),
-      Offset(bottomRight.x, bottomRight.y),
-    );
-  }
+  Rect _onScreen(Rect documentRect) =>
+      rectOnScreen(views.shown, documentRect);
 
   Positioned _strata(BuildContext context) {
     ContePagePainter painterOf(
