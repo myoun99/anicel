@@ -139,6 +139,12 @@ void main() {
       );
       expect(expression.on(_Row(const {})), isNull, reason: 'none there');
       expect(Expression.read('value').follows, isEmpty);
+      expect(
+        Expression.read('follow("a", -25)').on(
+          _Row(const {}, others: {'a': 180}),
+        ),
+        155.0,
+      );
     });
   });
 
@@ -253,6 +259,11 @@ void main() {
         final near = wiggled(frame + 1 / 256)!;
         expect((near - wiggled(frame)!).abs(), lessThan(0.2));
       }
+      // Each eighth of a frame over ten seconds: no jump on the way.
+      for (var frame = 0.0; frame < 240; frame += 1 / 8) {
+        final next = wiggled(frame + 1 / 8)!;
+        expect((next - wiggled(frame)!).abs(), lessThan(4));
+      }
       const still = 'wiggle(0, 24)';
       expect(wiggled(3, text: still), wiggled(90, text: still));
     });
@@ -311,12 +322,19 @@ void main() {
         numbersOf('value * 3 + clamp(value, 1 + 1, 9)'),
         ['clamp.most=9.0'],
       );
+      expect(numbersOf('wiggle(2, wiggle(3, 4), 5)'), [
+        'wiggle.speed=2.0',
+        'wiggle.speed=3.0',
+        'wiggle.strength=4.0',
+        'wiggle.layers=5.0',
+      ], reason: 'as they are written, whatever is read first');
       expect(numbersOf('max(wiggle(1, 2), 3)'), [
         'wiggle.speed=1.0',
         'wiggle.strength=2.0',
         'max.number=3.0',
       ]);
       expect(numbersOf('follow("a")'), isEmpty);
+      expect(numbersOf('follow("a", 25)'), ['follow.more=25.0']);
     });
 
     test('are written over in the text, and read back', () {
@@ -336,6 +354,32 @@ void main() {
         expect(again.numbers.last.value, closeTo(value, 1e-12));
         expect(again.text, isNot(contains('e-')));
       }
+    });
+  });
+
+  group('what a row has its numbers be', () {
+    test('🎯is what they are, each by itself', () {
+      final expression = Expression.read('a = 2; max(a, -3) * 10 + min(4, 9)');
+      double? on(Map<double, double> now) => expression.on(
+        _Row(const {}),
+        numberOf: (number) => now[number.value] ?? number.value,
+      );
+      expect(on(const {}), 24.0);
+      expect(on({2: 5}), 54.0);
+      expect(on({-3: 7}), 74.0);
+      expect(on({4: 1, 9: 0}), 20.0);
+      expect(on({10: 0}), 24.0, reason: 'none of its own');
+    });
+
+    test('leaves its shape as it was, and nothing else does', () {
+      String shape(String text) => Expression.read(text).shape;
+      expect(shape('wiggle( 8, 24 ) // now'), shape('wiggle(16,-40)'));
+      expect(shape('a = 1;\nvalue + a'), shape('a=-30; value+a'));
+      expect(shape('follow("a", 1)'), shape("follow('a', 2)"));
+      expect(shape('follow("a")'), isNot(shape('follow("b")')));
+      expect(shape('value * 2'), isNot(shape('value * 3')));
+      expect(shape('loopOut()'), isNot(shape('loopOut("pingpong")')));
+      expect(shape('value - 2'), isNot(shape('value + 2')));
     });
   });
 

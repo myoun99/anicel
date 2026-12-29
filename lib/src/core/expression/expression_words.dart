@@ -20,6 +20,9 @@ enum ExpressionPlace {
   /// How many of the keys, from the end it loops at.
   keys,
 
+  /// How much more than the row it follows.
+  more,
+
   /// What is brought from one stretch to another.
   number,
 
@@ -75,7 +78,7 @@ enum ExpressionWord {
     ExpressionPlace.share,
     ExpressionPlace.at,
   ], least: 2),
-  follow([ExpressionPlace.row]),
+  follow([ExpressionPlace.row, ExpressionPlace.more], least: 1),
   linear(_across, least: 3),
   ease(_across, least: 3),
   clamp([

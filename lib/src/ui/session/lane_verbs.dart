@@ -32,6 +32,8 @@ import '../../models/track_projection_row.dart' show projectionRowUnder;
 import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../models/track_transform_lane_carrier.dart';
 import '../../services/camera_pose_resolver.dart';
+import '../../services/editing/cut_deletion_helpers.dart'
+    show projectContentEndFrame;
 import '../../services/project_lookup.dart'
     show cutIdOfLayer, rowPoseSpace, rowWearsBaseComposite;
 import '../storyboard_layer_policy.dart' show projectedLayerInHand;
@@ -1276,6 +1278,12 @@ class LaneVerbs {
         : positionPutTogether(
             track,
             rest: layerIdentityPose(paper).center,
+            frames: switch (_cutWriting(layer)) {
+              final cut? => _drawnFramesOf(cut),
+              null => projectContentEndFrame(
+                _project.repository.requireProject(),
+              ),
+            },
             heldElsewhere: heldElsewhere,
           );
     if (identical(next, track)) {

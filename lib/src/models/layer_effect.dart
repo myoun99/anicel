@@ -6152,7 +6152,7 @@ class EffectParameter {
   final double value;
   final PropertyTrack<double> track;
 
-  bool get isAnimated => track.isNotEmpty;
+  bool get isAnimated => track.goesInTime;
 
   /// The value at [frameIndex] — the key track when it has keys, the
   /// static value otherwise, walking between keys as [space] does — a
@@ -6179,6 +6179,8 @@ class EffectParameter {
   Map<String, dynamic> toJson() => {
     if (value != 0) 'value': value,
     if (track.isNotEmpty) 'keys': track.toJson((value) => value),
+    if (track.expression case final expression?)
+      'expression': expression.toJson(),
   };
 
   factory EffectParameter.fromJson(Map<String, dynamic> json) {
@@ -6187,6 +6189,7 @@ class EffectParameter {
       track: PropertyTrack.fromJson(
         json['keys'] as List?,
         (value) => (value! as num).toDouble(),
+        expression: json['expression'],
       ),
     );
   }
@@ -6547,11 +6550,11 @@ class LayerEffect {
   }.where((lane) => !keepsNoKeysAt(lane));
 
   /// Whether it draws alike at every frame, as far as it says itself: off,
-  /// or no lane of it keyed, and its sample neither tells its frame nor runs
+  /// or no lane of it going in time, and its sample neither tells its frame nor runs
   /// on ([sampleLayerEffectAt]).
   bool get drawsAlike =>
       !enabled ||
-      keyedLanes.every((lane) => laneTrack(lane)?.isEmpty ?? true) &&
+      !keyedLanes.any((lane) => laneTrack(lane)?.goesInTime ?? false) &&
           !kind.readsTheFrame &&
           _ranBy(this, 0) == null;
 
@@ -6585,7 +6588,7 @@ class LayerEffect {
       for (final entry in parameters.entries)
         // A parameter sitting at its default with no keys says nothing.
         if (entry.value.value != (specOf(entry.key)?.defaultValue ?? 0) ||
-            entry.value.track.isNotEmpty)
+            entry.value.isAnimated)
           entry.key: entry.value.toJson(),
     },
     if (colors.values.any((keys) => keys.isNotEmpty))

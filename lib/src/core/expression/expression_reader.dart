@@ -127,6 +127,7 @@ final class _Reader {
   final Map<String, int> _names = {};
   final List<ExpressionNumber> _numbers = [];
   final Set<String> _follows = {};
+  final List<ExpressionSpan> _named = [];
 
   _Piece get _next => _pieces[_at];
 
@@ -160,9 +161,34 @@ final class _Reader {
       text,
       lines,
       _names.length,
-      List.unmodifiable(_numbers),
-      Set.unmodifiable(_follows),
+      numbers: List.unmodifiable(_numbers),
+      follows: Set.unmodifiable(_follows),
+      named: List.unmodifiable(_named),
+      shape: _shape(),
     );
+  }
+
+  /// [Expression.shape].
+  String _shape() {
+    final said = StringBuffer();
+    var past = 0;
+    final numbers = _numbers.iterator;
+    var more = numbers.moveNext();
+    for (final piece in _pieces) {
+      if (piece.at.start < past) {
+        continue;
+      }
+      if (more && numbers.current.at.start == piece.at.start) {
+        said.write('#');
+        past = numbers.current.at.end;
+        more = numbers.moveNext();
+        continue;
+      }
+      said.write(
+        piece.kind == _PieceKind.words ? '"${piece.said}"' : piece.said,
+      );
+    }
+    return said.toString();
   }
 
   _Line _line() {
@@ -189,17 +215,23 @@ final class _Reader {
     _at += 2;
     final from = _at;
     final term = _term(0);
+    final field = _fieldIn(
+      from,
+      _at,
+      (value, at) => ExpressionNumber._(value, at, name: named.said),
+    );
     // Named after it is read: a name stands for what came before it.
     final name = _names.putIfAbsent(named.said, () => _names.length);
-    if (_numberIn(from, _at) case (:final value, :final at)?) {
-      _numbers.add(ExpressionNumber._(value, at, name: named.said));
-    }
-    return (name: name, term: term);
+    return (name: name, term: field ?? term);
   }
 
   /// What the pieces [from] … [to] say, where that is a number alone, its
-  /// sign with it.
-  ({double value, ExpressionSpan at})? _numberIn(int from, int to) {
+  /// sign with it: one of the expression's own, as [made] has it.
+  _Term? _fieldIn(
+    int from,
+    int to,
+    ExpressionNumber Function(double value, ExpressionSpan at) made,
+  ) {
     final read = _pieces.sublist(from, to);
     final negative = read.length == 2 && read.first.said == '-';
     if (read.length != (negative ? 2 : 1) ||
@@ -207,10 +239,12 @@ final class _Reader {
       return null;
     }
     final value = double.parse(_whole(read.last.said));
-    return (
-      value: negative ? -value : value,
-      at: (start: read.first.at.start, end: read.last.at.end),
-    );
+    final number = made(negative ? -value : value, (
+      start: read.first.at.start,
+      end: read.last.at.end,
+    ));
+    _numbers.add(number);
+    return _Field(number);
   }
 
   /// A part, with every sign after it that binds tighter than [binds].
@@ -322,18 +356,23 @@ final class _Reader {
         piece.said,
       );
     }
+    final taken = <({_Term? term, String? words})>[];
     for (final (index, each) in handed.indexed) {
       if ((each.words != null) != places[index]._isWords) {
         throw _outOfPlace(_pieces[each.from]);
       }
-      if (_numberIn(each.from, each.to) case (:final value, :final at)?) {
-        final place = (word: word, place: places[index]);
-        _numbers.add(ExpressionNumber._(value, at, place: place));
+      if (places[index] == ExpressionPlace.row) {
+        _named.add(_pieces[each.from].at);
       }
+      final place = (word: word, place: places[index]);
+      final field = _fieldIn(
+        each.from,
+        each.to,
+        (value, at) => ExpressionNumber._(value, at, place: place),
+      );
+      taken.add((term: field ?? each.term, words: each.words));
     }
-    return _calling(piece, word, [
-      for (final each in handed) (term: each.term, words: each.words),
-    ]);
+    return _calling(piece, word, taken);
   }
 
   /// [word], called at [piece] with what is [handed] to it, each as it takes
@@ -360,9 +399,9 @@ final class _Reader {
           before: word == ExpressionWord.loopIn,
         );
       case ExpressionWord.follow:
-        final row = handed.single.words!;
+        final row = handed.first.words!;
         _follows.add(row);
-        return _Followed(row);
+        return _Followed(row, handed.length < 2 ? null : handed[1].term);
       case ExpressionWord.wiggle || ExpressionWord.random:
         _draws += 1;
         return _Called(

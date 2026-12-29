@@ -263,12 +263,22 @@ class TrackSeWindow {
   /// Keys landing BEFORE local 0 are dropped: they belong to an earlier cut
   /// and have no frame on this rail. The value such a key holds into the cut
   /// is read off the track's row, never off this clone — see [displayLayer].
-  PropertyTrack<T> _shift<T>(PropertyTrack<T> lane) => PropertyTrack<T>(
-    keys: {
-      for (final entry in lane.keys.entries)
-        if (entry.key >= cutStartFrame) toLocalFrame(entry.key): entry.value,
-    },
-  );
+  ///
+  /// The lane's expression goes with it, the keys of its numbers moved as
+  /// its own, and is asked what it was asked of the frames it had.
+  PropertyTrack<T> _shift<T>(PropertyTrack<T> lane) => lane
+      .withKeys({
+        for (final entry in lane.keys.entries)
+          if (entry.key >= cutStartFrame) toLocalFrame(entry.key): entry.value,
+      })
+      .withExpression(
+        lane.expression
+            ?.withEachNumber(_shift)
+            .copyWith(
+              footing: () =>
+                  lane.expression?.footing?.from(cutStartFrame),
+            ),
+      );
 
   /// [_shift] as a [_LaneTaken] — the display clone's.
   PropertyTrack<T> _shifted<T>(PropertyTrack<T> lane, LaneValues<T> _) =>
@@ -309,12 +319,12 @@ class TrackSeWindow {
     },
   );
 
-  /// [keys] as [lane] takes them — an empty lane stays as it is.
+  /// [keys] as [lane] takes them — a lane nothing goes by stays as it is.
   static PropertyTrack<T> _taken<T>(
     PropertyTrack<T> keys,
     LaneValues<T> values,
     _LaneTaken lane,
-  ) => keys.isEmpty ? keys : lane(keys, values);
+  ) => keys.goesInTime ? lane(keys, values) : keys;
 
   static SeNameTagTrack _nameTagTaken(SeNameTagTrack track, _LaneTaken lane) =>
       SeNameTagTrack(

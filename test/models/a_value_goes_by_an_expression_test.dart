@@ -1,0 +1,381 @@
+import 'dart:convert';
+
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_camera.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/se_sound.dart';
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/services/project_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// 🗣️유저 2026-12-29 (the-fx-system-grows-with-its-users-Q2): 「A 전부.」 —
+/// a row's value may go by an expression, which may ask for another row.
+void main() {
+  const paper = CanvasSize(width: 200, height: 100);
+
+  /// A row keyed as [keys] say, by the expression [said].
+  PropertyTrack<double> row(
+    Map<int, double> keys, [
+    String? said,
+    int seed = 0,
+  ]) => PropertyTrack<double>(
+    keys: {
+      for (final MapEntry(:key, :value) in keys.entries)
+        key: PropertyKey(value),
+    },
+    expression: said == null ? null : ValueExpression(said, seed: seed),
+  );
+
+  Layer turning(String id, PropertyTrack<double> rotation) => Layer(
+    id: LayerId(id),
+    name: id,
+    frames: const [],
+    transformTrack: TransformTrack.empty().copyWith(rotation: rotation),
+  );
+
+  Cut cutOf(List<Layer> layers, {CutCamera? camera, String id = 'cut'}) => Cut(
+    id: CutId(id),
+    name: id,
+    duration: 48,
+    canvasSize: paper,
+    layers: layers,
+    camera: camera,
+  );
+
+  ProjectRepository written(
+    List<Cut> cuts, {
+    List<Layer> seLayers = const [],
+    ProjectFrameRate frameRate = ProjectFrameRate.fps24,
+  }) => ProjectRepository(
+    initialProject: Project(
+      id: const ProjectId('p'),
+      name: 'p',
+      createdAt: DateTime.utc(2026, 12, 30),
+      frameRate: frameRate,
+      tracks: [
+        Track(
+          id: const TrackId('t'),
+          name: 't',
+          cuts: cuts,
+          seLayers: seLayers,
+        ),
+      ],
+    ),
+  );
+
+  Layer layerIn(ProjectRepository repository, String id, {int cut = 0}) =>
+      repository.requireProject().tracks.first.cuts[cut].layers.firstWhere(
+        (layer) => layer.id.value == id,
+      );
+
+  double turnAt(Layer layer, double time) =>
+      layer.transformTrack.rotation.resolveAtTime(
+        time: time,
+        orElse: () => 0,
+        space: doubleKeySpace,
+      );
+
+  test('what the keys say goes through what is written, once it lies in a '
+      'cut', () {
+    final loops = row({0: 0, 10: 20}, 'loopOut("cycle") + 1');
+    expect(turnAt(turning('a', loops), 15), 20, reason: 'in no cut: its keys');
+    final repository = written([cutOf([turning('a', loops)])]);
+    expect(turnAt(layerIn(repository, 'a'), 5), 11);
+    expect(turnAt(layerIn(repository, 'a'), 15), 11);
+  });
+
+  test('one this build cannot read is kept, and its keys are the value', () {
+    final repository = written([
+      cutOf([turning('a', row({0: 3}, 'newer(1)'))]),
+    ]);
+    final layer = layerIn(repository, 'a');
+    expect(turnAt(layer, 5), 3);
+    final back = Layer.fromJson(
+      jsonDecode(jsonEncode(layer.toJson())) as Map<String, dynamic>,
+    );
+    expect(back.transformTrack.rotation.expression?.text, 'newer(1)');
+  });
+
+  test('🚨a row follows another of its cut, as that is now', () {
+    final repository = written([
+      cutOf([
+        turning('a', row({}, 'follow("b/rotation", 2) + value')),
+        turning('b', row({0: 0, 10: 100}, 'value * 2')),
+      ]),
+    ]);
+    expect(turnAt(layerIn(repository, 'a'), 5), 102);
+
+    repository.updateLayer(
+      layerId: const LayerId('b'),
+      update: (layer) => layer.copyWith(
+        transformTrack: layer.transformTrack.copyWith(
+          rotation: layer.transformTrack.rotation.withKey(10, 10),
+        ),
+      ),
+    );
+    expect(turnAt(layerIn(repository, 'a'), 5), 12);
+  });
+
+  test('a row of its own layer goes by its lane, and a row with no key '
+      'follows from where it rests', () {
+    final repository = written([
+      cutOf(
+        [
+          Layer(
+            id: const LayerId('a'),
+            name: 'a',
+            frames: const [],
+            transformTrack: TransformTrack.empty().copyWith(
+              rotation: row({0: 7}),
+              opacity: row({}, 'follow("rotation") / 10'),
+              position: PropertyTrack(
+                expression: ValueExpression('value + follow("rotation")'),
+              ),
+              scale: PropertyTrack(
+                expression: ValueExpression('follow("camera/position")'),
+              ),
+            ),
+          ),
+        ],
+        camera: CutCamera.fromTrack(
+          TransformTrack.empty().copyWith(
+            position: PropertyTrack(
+              keys: {0: PropertyKey(CanvasPoint(x: 3, y: 4))},
+            ),
+          ),
+        ),
+      ),
+    ]);
+    final track = layerIn(repository, 'a').transformTrack;
+    expect(resolveOpacityTrackAt(track.opacity, 0), closeTo(0.7, 1e-12));
+    expect(
+      resolveAnchorTrackAt(track.position, 0),
+      CanvasPoint(x: 107, y: 57),
+      reason: 'the middle of the paper, both ways',
+    );
+    expect(
+      track.resolveAt(frameIndex: 0, orElse: () => layerIdentityPose(paper)).scale,
+      CanvasPoint(x: 3, y: 4),
+      reason: 'each part follows its own',
+    );
+  });
+
+  test('a position told apart follows as it did whole', () {
+    Layer halved({required bool apart}) => Layer(
+      id: const LayerId('a'),
+      name: 'a',
+      frames: const [],
+      transformTrack: apart
+          ? TransformTrack.properties(
+              anchorPoint: PropertyTrack.empty(),
+              position: PropertyTrack.empty(),
+              scale: PropertyTrack.empty(),
+              rotation: PropertyTrack.empty(),
+              opacity: PropertyTrack.empty(),
+              halves: (
+                x: row({}, 'follow("b/position") + wiggle(8, 24)', 5),
+                y: row({}, 'follow("b/position") + wiggle(8, 24)', 5),
+              ),
+            )
+          : TransformTrack.empty().copyWith(
+              position: PropertyTrack(
+                expression: ValueExpression(
+                  'follow("b/position") + wiggle(8, 24)',
+                  seed: 5,
+                ),
+              ),
+            ),
+    );
+    final other = Layer(
+      id: const LayerId('b'),
+      name: 'b',
+      frames: const [],
+      transformTrack: TransformTrack.empty().copyWith(
+        position: PropertyTrack(
+          keys: {0: PropertyKey(CanvasPoint(x: 10, y: 1000))},
+        ),
+      ),
+    );
+    CanvasPoint standing({required bool apart}) =>
+        layerIn(
+              written([
+                cutOf([halved(apart: apart), other]),
+              ]),
+              'a',
+            ).transformTrack
+            .resolveAt(frameIndex: 9, orElse: () => layerIdentityPose(paper))
+            .center;
+    final whole = standing(apart: false);
+    expect(whole.y, greaterThan(900));
+    expect(standing(apart: true), whole);
+  });
+
+  test('🚨two that ask for each other get neither, whichever way round, and '
+      'one that asks for them stands', () {
+    for (final turned in [false, true]) {
+      final rows = [
+        turning('a', row({0: 1}, 'value + follow("b/rotation")')),
+        turning('b', row({0: 2}, 'value + follow("a/rotation")')),
+        turning('c', row({0: 4}, 'value + follow("a/rotation")')),
+        turning('d', row({0: 8}, 'value + follow("d/rotation")')),
+      ];
+      final repository = written([
+        cutOf(turned ? rows.reversed.toList() : rows),
+      ]);
+      expect(turnAt(layerIn(repository, 'a'), 0), 1);
+      expect(turnAt(layerIn(repository, 'b'), 0), 2);
+      expect(turnAt(layerIn(repository, 'c'), 0), 5);
+      expect(turnAt(layerIn(repository, 'd'), 0), 8);
+    }
+  });
+
+  test('a write that touches neither leaves the very row there', () {
+    final repository = written([
+      cutOf([
+        turning('a', row({}, 'follow("b/rotation")')),
+        turning('b', row({0: 1})),
+        turning('c', row({})),
+      ]),
+    ]);
+    final before = layerIn(repository, 'a');
+    repository.updateLayer(
+      layerId: const LayerId('c'),
+      update: (layer) => layer.copyWith(name: 'other'),
+    );
+    expect(identical(layerIn(repository, 'a'), before), isTrue);
+  });
+
+  test('a second has as many frames as the work says, and says so when that '
+      'is changed', () {
+    final repository = written([
+      cutOf([turning('a', row({}, 'time'))]),
+    ]);
+    expect(turnAt(layerIn(repository, 'a'), 12), 0.5);
+    repository.updateProjectFrameRate(const ProjectFrameRate.integer(12));
+    expect(turnAt(layerIn(repository, 'a'), 12), 1);
+  });
+
+  test('rows made alike are thrown apart, a cut like another alike', () {
+    Cut cut(String id) => cutOf(id: id, [
+      for (final row_ in ['a', 'b'])
+        turning('$id-$row_', row({}, 'wiggle(8, 24)', 77)),
+    ]);
+    final repository = written([cut('one'), cut('two')]);
+    double at(int cut, String id) =>
+        turnAt(layerIn(repository, id, cut: cut), 31);
+    expect(at(0, 'one-a'), isNot(at(0, 'one-b')));
+    expect(at(1, 'two-a'), at(0, 'one-a'));
+    expect(at(1, 'two-b'), at(0, 'one-b'));
+  });
+
+  test('a track\'s own rows follow one another on its frames', () {
+    Layer sound(String id, {PropertyTrack<double>? pan}) => Layer(
+      id: LayerId(id),
+      name: id,
+      kind: LayerKind.se,
+      frames: const [],
+      seSound: SeSound(volume: row({0: 0, 10: 1}), pan: pan),
+    );
+    final repository = written(
+      [
+        cutOf([turning('a', row({}))]),
+      ],
+      seLayers: [
+        sound('s1'),
+        sound('s2', pan: row({}, 'follow("s1/sound:volume") - 1')),
+      ],
+    );
+    final rows = repository.requireProject().tracks.first.seLayers;
+    expect(rows[1].seSound.panAt(5), -0.5);
+  });
+
+  test('🚨a copy follows the copy of the row it did, an effect\'s value and '
+      'the camera\'s with it', () {
+    final effect = LayerEffect(
+      id: const EffectId('fx'),
+      kind: EffectKind.blur,
+    );
+    final amount = effect.parameters.keys.first;
+    final keyed = effect.withParameter(
+      amount,
+      EffectParameter(
+        track: row({}, 'follow("b/rotation") + follow(\'rotation\')'),
+      ),
+    );
+    final layer = turning('a', row({0: 1})).copyWith(effects: [keyed]);
+    LayerId? copied(LayerId id) =>
+        id.value == 'b' ? const LayerId('longer-b') : null;
+    expect(
+      layer
+          .namingRows(copied)
+          .effects
+          .single
+          .parameters[amount]!
+          .track
+          .expression!
+          .text,
+      'follow("longer-b/rotation") + follow(\'rotation\')',
+    );
+    final camera = CutCamera.fromTrack(
+      TransformTrack.empty().copyWith(
+        rotation: row({}, 'follow("b/rotation") + follow("c/rotation")'),
+      ),
+    );
+    expect(
+      camera.namingRows(copied).track.rotation.expression!.text,
+      'follow("longer-b/rotation") + follow("c/rotation")',
+    );
+
+    final repository = written([
+      cutOf([
+        layer,
+        turning('b', row({0: 20})),
+      ]),
+    ]);
+    expect(
+      layerIn(repository, 'a').effects.single.parameters[amount]!.resolveAt(0),
+      21,
+    );
+  });
+
+  test('its numbers are keyed, and all of it is in the file beside the '
+      'keys', () {
+    final track = PropertyTrack<double>(
+      keys: {0: const PropertyKey(5)},
+      expression: ValueExpression(
+        'value + max(linear(1, 0, 1, 0, 3), 0)',
+        seed: 9,
+        keyed: {
+          4: row({0: 0, 10: 100}),
+        },
+      ),
+    );
+    final repository = written([cutOf([turning('a', track)])]);
+    final layer = layerIn(repository, 'a');
+    expect(turnAt(layer, 5), 55);
+
+    final json =
+        jsonDecode(jsonEncode(layer.toJson())) as Map<String, dynamic>;
+    final transform = json['transform'] as Map<String, dynamic>;
+    expect(transform['rotation'], hasLength(1), reason: 'the keys as ever');
+    expect(jsonEncode(json), isNot(contains('footing')));
+    final back = Layer.fromJson(json);
+    expect(
+      back.transformTrack.rotation,
+      track,
+      reason: 'and what it stood on is no part of it',
+    );
+  });
+}

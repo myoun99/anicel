@@ -9,6 +9,8 @@ import '../models/media_reference.dart';
 import '../models/movie_cel.dart' show isMovieReference;
 import '../models/position_told_apart.dart' show positionToldApart;
 import '../models/property_track.dart';
+import '../models/property_track_cut.dart' show rowsSaidByKeys;
+import '../models/rows_of_numbers.dart' show transformWithRowsOfNumbers;
 import '../models/transform_track.dart';
 import 'cut_frame_composite_plan.dart'
     show
@@ -342,10 +344,26 @@ ReferenceCarry transformCarryingReferenceMove({
       referenceMoves(layer)) {
     return const ReferenceUncarried();
   }
-  final shown = layer.transformEnabled
-      ? layer
-      : layer.copyWith(transformTrack: TransformTrack.empty());
   final canvas = cut.canvasSize;
+  // What an expression says is carried frame by frame, as a move of keys
+  // that cannot be carried one by one is.
+  final byKeys = rowsSaidByKeys(frames: cut.duration);
+  final shown = layer.copyWith(
+    transformTrack: !layer.transformEnabled
+        ? TransformTrack.empty()
+        : transformWithRowsOfNumbers(
+            layer.transformTrack,
+            byKeys,
+            rest: layerIdentityPose(canvas),
+          ).copyWith(opacity: layer.transformTrack.opacity),
+  );
+  final moved = reference.copyWith(
+    fx: transformWithRowsOfNumbers(
+      reference.fx,
+      byKeys,
+      rest: reference.pose,
+    ),
+  );
   final row = shown.transformTrack;
   final own = [
     row.anchorPoint,
@@ -354,8 +372,8 @@ ReferenceCarry transformCarryingReferenceMove({
     row.rotation,
   ];
   final track = own.every((lane) => lane.keys.length < 2)
-      ? _keysCarried(shown, reference, canvas, nameIsFree)
-      : _framesCarried(shown, reference, canvas, own);
+      ? _keysCarried(shown, moved, canvas, nameIsFree)
+      : _framesCarried(shown, moved, canvas, own);
   return track == null
       ? const ReferenceUncarried()
       : ReferenceCarried(track, enabled: true);
@@ -444,8 +462,8 @@ class _KeysCarry {
     PropertyTrack<T> keys,
     TransformPropertyId property,
     PropertyKey<T> Function(PropertyKey<T> key) carry,
-  ) => PropertyTrack(
-    keys: keysNamedWhere(
+  ) => keys.withKeys(
+    keysNamedWhere(
       keys.keys.map((frame, key) => MapEntry(frame, carry(key))),
       (name, _) => nameIsFree(property, name),
     ),

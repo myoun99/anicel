@@ -337,24 +337,21 @@ PropertyLaneEdit laneKeysSpliced({
   }
   final (:start, :liftCount, :last) = splice;
   final end = start + liftCount;
-  final next = PropertyTrack<U>(
-    keys: {
-      for (final MapEntry(key: frame, value: key) in lane.keys.entries)
-        if (frame < start || frame >= end) frame: key,
-      for (final MapEntry(key: offset, value: key) in keys.entries)
-        if (last == null || start + offset <= last)
-          start + offset: key as PropertyKey<U>,
-    },
-  );
+  final next = lane.withKeys({
+    for (final MapEntry(key: frame, value: key) in lane.keys.entries)
+      if (frame < start || frame >= end) frame: key,
+    for (final MapEntry(key: offset, value: key) in keys.entries)
+      if (last == null || start + offset <= last)
+        start + offset: key as PropertyKey<U>,
+  });
   return next == lane ? null : next;
 };
 
 /// [made] put on the lane as they are — each a key of this very lane, made
 /// of it as it stood ([LaneHome.keyedAt]).
 PropertyLaneEdit _keysPut(Map<int, PropertyKey<Object?>> made) =>
-    <U>(PropertyTrack<U> lane) => PropertyTrack<U>(
-      keys: {...lane.keys, ...made.cast<int, PropertyKey<U>>()},
-    );
+    <U>(PropertyTrack<U> lane) =>
+        lane.withKeys({...lane.keys, ...made.cast<int, PropertyKey<U>>()});
 
 /// [start] with [step] applied for each of [items] in turn, or null when no
 /// step changed it — a step answers null when it leaves the value alone.

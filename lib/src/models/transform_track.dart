@@ -184,20 +184,23 @@ class TransformTrack {
     null => [position],
   };
 
-  bool get isEmpty => lanes.every((lane) => lane.isEmpty);
+  /// Whether nothing moves it or puts it anywhere: no key, and no
+  /// expression.
+  bool get isEmpty => !lanes.any((lane) => lane.goesInTime);
   bool get isNotEmpty => !isEmpty;
 
-  /// Whether nothing was ever done to it: no key, and its position not told
+  /// Whether nothing was ever done to it: empty, and its position not told
   /// apart — what a file leaves out.
   bool get isUntouched => isEmpty && halves == null;
 
-  /// Whether a key moves, sizes or turns what it carries — the lanes that
+  /// Whether a key or an expression moves, sizes or turns what it carries —
+  /// the lanes that
   /// make a pose; an animated Opacity alone makes none.
   bool get poses =>
-      anchorPoint.isNotEmpty ||
-      positionLanes.any((lane) => lane.isNotEmpty) ||
-      scale.isNotEmpty ||
-      rotation.isNotEmpty;
+      anchorPoint.goesInTime ||
+      positionLanes.any((lane) => lane.goesInTime) ||
+      scale.goesInTime ||
+      rotation.goesInTime;
 
   /// The union of every property's keyed frames, first to last.
   Set<int> get keyedFrames => SplayTreeSet<int>()
@@ -349,8 +352,20 @@ class TransformTrack {
       if (scale.isNotEmpty) 'scale': scale.toJson((value) => value.toJson()),
       if (rotation.isNotEmpty) 'rotation': rotation.toJson((value) => value),
       if (opacity.isNotEmpty) 'opacity': opacity.toJson((value) => value),
+      if (_expressionsToJson() case final said when said.isNotEmpty)
+        'expressions': said,
     };
   }
+
+  Map<String, dynamic> _expressionsToJson() => expressionsToJson({
+    'anchorPoint': anchorPoint,
+    'position': position,
+    'positionX': halves?.x,
+    'positionY': halves?.y,
+    'scale': scale,
+    'rotation': rotation,
+    'opacity': opacity,
+  });
 
   /// The position as a file has always said it: its own keys; and told
   /// apart, the two halves' put together ([positionKeysPutTogether]) for a
@@ -382,32 +397,30 @@ class TransformTrack {
     // ↩️A pose-keyed track ({'keyframes': [{index, pose}]}) migrated to
     // per-property keys here — the shape of files whose format is refused
     // by its number now (the save law, 유저 2026-10-06).
+    final expressions = json['expressions'] as Map<String, dynamic>?;
     PropertyTrack<double> numbers(String lane) => PropertyTrack.fromJson(
       json[lane] as List?,
       (value) => (value! as num).toDouble(),
+      expression: expressions?[lane],
     );
+    PropertyTrack<CanvasPoint> points(String lane, {bool roves = false}) =>
+        PropertyTrack.fromJson(
+          json[lane] as List?,
+          (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
+          roves: roves,
+          expression: expressions?[lane],
+        );
     final apart =
         json.containsKey('positionX') || json.containsKey('positionY');
     return TransformTrack.properties(
-      anchorPoint: PropertyTrack.fromJson(
-        json['anchorPoint'] as List?,
-        (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
-        roves: true,
-      ),
+      anchorPoint: points('anchorPoint', roves: true),
       position: apart
           ? PropertyTrack.empty()
-          : PropertyTrack.fromJson(
-              json['position'] as List?,
-              (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
-              roves: true,
-            ),
+          : points('position', roves: true),
       halves: apart
           ? (x: numbers('positionX'), y: numbers('positionY'))
           : null,
-      scale: PropertyTrack.fromJson(
-        json['scale'] as List?,
-        (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
-      ),
+      scale: points('scale'),
       rotation: numbers('rotation'),
       opacity: numbers('opacity'),
     );
@@ -677,7 +690,7 @@ double resolveOpacityTrackAt(PropertyTrack<double> track, int frameIndex) =>
 
 /// [resolveOpacityTrackAt] at a [time] between frames as well (I-89 ③).
 double resolveOpacityTrackAtTime(PropertyTrack<double> track, double time) {
-  if (track.isEmpty) {
+  if (!track.goesInTime) {
     return 1;
   }
   return track
@@ -687,8 +700,10 @@ double resolveOpacityTrackAtTime(PropertyTrack<double> track, double time) {
 }
 
 /// Samples an anchor-point track — or any lane whose keys walk a path, an
-/// effect's point's (`effectPointAt`); null while the track is empty (the
-/// consumer supplies its default — the canvas center for layer poses).
+/// effect's point's (`effectPointAt`); null while it rests (the consumer
+/// supplies its default — the canvas center for layer poses). By an
+/// expression it does not, once what holds the row has said where that is
+/// ([ExpressionFooting.rest]).
 CanvasPoint? resolveAnchorTrackAt(
   PropertyTrack<CanvasPoint> track,
   int frameIndex,
@@ -699,12 +714,13 @@ CanvasPoint? resolveAnchorTrackAtTime(
   PropertyTrack<CanvasPoint> track,
   double time,
 ) {
-  if (track.isEmpty) {
+  final middle = track.expression?.footing?.rest;
+  if (track.isEmpty && middle == null) {
     return null;
   }
   return track.resolveAtTime(
     time: time,
-    orElse: () => CanvasPoint(x: 0, y: 0),
+    orElse: () => middle! as CanvasPoint,
     space: pathKeySpace,
   );
 }

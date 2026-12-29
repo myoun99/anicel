@@ -3,7 +3,9 @@ import 'dart:math' as math;
 
 import 'camera_pose.dart';
 import 'canvas_size.dart';
+import 'layer_id.dart';
 import 'property_track.dart';
+import 'rows_of_numbers.dart';
 import 'transform_track.dart';
 
 /// The frames a camera's three lanes are keyed on, each its own — the
@@ -69,6 +71,18 @@ class CutCamera {
   CutCamera withoutKeyframe(int frameIndex) {
     return CutCamera.fromTrack(track.withoutKeyframe(frameIndex));
   }
+
+  /// This with the rows its expressions ask for in layers called by what
+  /// [rowOf] says those layers are now — a copied cut's
+  /// ([Layer.namingRows]).
+  CutCamera namingRows(LayerId? Function(LayerId row) rowOf) =>
+      CutCamera.fromTrack(
+        transformWithRowsOfNumbers(
+          track,
+          followedLayersNamed(rowOf),
+          rest: null,
+        ),
+      );
 
   /// As saved by a cut of [canvas], whose middle it rests on.
   Map<String, dynamic> toJson({CanvasSize? canvas}) {
@@ -236,13 +250,11 @@ PropertyTrack<T> _laneWithEndKeyOut<T>(
   if (key == null || lane.keys.containsKey(lastFrame)) {
     return lane;
   }
-  return PropertyTrack(
-    keys: {
-      for (final entry in lane.keys.entries)
-        if (entry.key != previousLastFrame) entry.key: entry.value,
-      lastFrame: key,
-    },
-  );
+  return lane.withKeys({
+    for (final entry in lane.keys.entries)
+      if (entry.key != previousLastFrame) entry.key: entry.value,
+    lastFrame: key,
+  });
 }
 
 /// [lane] with its keys on the frames of [moved] on the frames it says —
@@ -251,14 +263,12 @@ PropertyTrack<T> _laneWithEndKeyOut<T>(
 PropertyTrack<T> _laneWithFramesMoved<T>(
   PropertyTrack<T> lane,
   Map<int, int> moved,
-) => PropertyTrack(
-  keys: {
-    for (final entry in lane.keys.entries)
-      if (!moved.containsKey(entry.key)) entry.key: entry.value,
-    for (final entry in lane.keys.entries)
-      ?moved[entry.key]: entry.value,
-  },
-);
+) => lane.withKeys({
+  for (final entry in lane.keys.entries)
+    if (!moved.containsKey(entry.key)) entry.key: entry.value,
+  for (final entry in lane.keys.entries)
+    ?moved[entry.key]: entry.value,
+});
 
 /// [camera] with [edit] applied to each of its lanes — the very camera
 /// when it changed none.

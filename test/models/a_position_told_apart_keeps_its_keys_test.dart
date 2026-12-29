@@ -26,7 +26,11 @@ void main() {
   TransformTrack apart(TransformTrack track) =>
       positionToldApart(track, heldElsewhere: free);
   TransformTrack together(TransformTrack track) =>
-      positionPutTogether(track, rest: rest, heldElsewhere: free);
+      positionPutTogether(
+        track,
+        rest: rest,
+        frames: 24,
+        heldElsewhere: free);
 
   TransformPose at(TransformTrack track, double time) => track.resolveAtTime(
     time: time,

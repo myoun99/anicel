@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 
 import '../core/collection_equality.dart';
+import '../core/expression.dart';
 import 'canvas_point.dart';
 import 'key_path.dart';
 import 'key_side.dart';
@@ -9,6 +10,8 @@ import 'non_negative_index_map.dart';
 
 export 'key_path.dart';
 export 'key_side.dart';
+
+part 'property_track/value_expression.dart';
 
 /// One keyframe of a single property.
 class PropertyKey<T> {
@@ -124,6 +127,7 @@ class KeyValueSpace<T> {
     this.inverseLerp,
     this.distance,
     this.walk,
+    this.parts,
   });
 
   final T Function(T a, T b, double t) lerp;
@@ -148,6 +152,11 @@ class KeyValueSpace<T> {
   /// segment's walk once and asks it for every point along it
   /// ([PropertyTrack.resolveAtTime]).
   final SegmentWalker<T>? walk;
+
+  /// The numbers a value is, or null where it is none — a flag, a menu's
+  /// word, an outline: a lane of those goes by its keys alone, and takes no
+  /// expression ([ValueExpression]).
+  final KeyValueParts<T>? parts;
 }
 
 /// What lays a [SegmentWalk]: the way from the key at frame `from` to the
@@ -500,12 +509,14 @@ final class _TrackTime<T> {
 /// freezes it. An empty track means "no animation" — consumers supply
 /// their own default.
 class PropertyTrack<T> {
-  factory PropertyTrack({Map<int, PropertyKey<T>>? keys}) =>
-      keys == null || keys.isEmpty
+  factory PropertyTrack({
+    Map<int, PropertyKey<T>>? keys,
+    ValueExpression? expression,
+  }) => (keys == null || keys.isEmpty) && expression == null
       ? PropertyTrack.empty()
-      : PropertyTrack._(keys);
+      : PropertyTrack._(keys ?? const {}, expression);
 
-  PropertyTrack._(Map<int, PropertyKey<T>> keys)
+  PropertyTrack._(Map<int, PropertyKey<T>> keys, this.expression)
     : keys = nonNegativeIndexedCopy(
         keys,
         argumentName: 'keys',
@@ -520,11 +531,28 @@ class PropertyTrack<T> {
   /// map of its own. A track's keys never change under it — an edit is a
   /// new track —, so an empty one is whichever one it is.
   factory PropertyTrack.empty() =>
-      (_noTracks[T] ??= PropertyTrack<T>._(const {})) as PropertyTrack<T>;
+      (_noTracks[T] ??= PropertyTrack<T>._(const {}, null))
+              as PropertyTrack<T>;
 
   static final Map<Type, Object> _noTracks = {};
 
   final SplayTreeMap<int, PropertyKey<T>> keys;
+
+  /// What the value goes by over its keys, or null where it goes by them
+  /// alone.
+  final ValueExpression? expression;
+
+  /// This row with [keys] in place of its own — its expression the row's,
+  /// whatever is keyed. ⛔An edit of a row's keys is made by this, never by
+  /// [PropertyTrack.new], which would leave its expression behind.
+  PropertyTrack<T> withKeys(Map<int, PropertyKey<T>> keys) =>
+      PropertyTrack(keys: keys, expression: expression);
+
+  /// This row going by [expression] — by its keys alone for null.
+  PropertyTrack<T> withExpression(ValueExpression? expression) =>
+      expression == this.expression
+      ? this
+      : PropertyTrack(keys: keys, expression: expression);
 
   /// How the value walks in time ([resolveAtTime]), laid when it is first
   /// asked and kept: the keys never change under it — an edit is a new
@@ -533,6 +561,11 @@ class PropertyTrack<T> {
 
   bool get isEmpty => keys.isEmpty;
   bool get isNotEmpty => keys.isNotEmpty;
+
+  /// Whether the value may be another at another frame: what a picture kept
+  /// for one, or made ahead of one, has to ask. ⛔[isNotEmpty] says that
+  /// there are keys to draw and to go to.
+  bool get goesInTime => keys.isNotEmpty || expression != null;
 
   PropertyKey<T>? keyAt(int frameIndex) => keys[frameIndex];
 
@@ -558,27 +591,25 @@ class PropertyTrack<T> {
     KeyPath? path,
   }) {
     final existing = keys[frameIndex];
-    return PropertyTrack(
-      keys: {
-        ...keys,
-        frameIndex: PropertyKey(
-          value,
-          // A key's NAME and its TYPE both survive a value edit: they are
-          // the key's identity, not part of what it holds. 🗣️유저
-          // 2026-09-12: 「홀드인상태서 캔버스쪽 직접 컨트롤해서 값 바꾸면
-          // 홀드가 리니어로 돌아와」 — the camera's pose facade writes
-          // through here with no type to hand over, and the hold was gone
-          // on every drag. Its PATH survives it the same way: a key dragged
-          // across the canvas keeps the curve it was given (I-89 ④) — and
-          // a roving key still roves, its run placing it again.
-          incoming: incoming ?? existing?.incoming ?? KeySide.linear,
-          outgoing: outgoing ?? existing?.outgoing ?? KeySide.linear,
-          path: path ?? existing?.path ?? KeyPath.straight,
-          roving: existing?.roving ?? false,
-          name: existing?.name,
-        ),
-      },
-    );
+    return withKeys({
+      ...keys,
+      frameIndex: PropertyKey(
+        value,
+        // A key's NAME and its TYPE both survive a value edit: they are
+        // the key's identity, not part of what it holds. 🗣️유저
+        // 2026-09-12: 「홀드인상태서 캔버스쪽 직접 컨트롤해서 값 바꾸면
+        // 홀드가 리니어로 돌아와」 — the camera's pose facade writes
+        // through here with no type to hand over, and the hold was gone
+        // on every drag. Its PATH survives it the same way: a key dragged
+        // across the canvas keeps the curve it was given (I-89 ④) — and
+        // a roving key still roves, its run placing it again.
+        incoming: incoming ?? existing?.incoming ?? KeySide.linear,
+        outgoing: outgoing ?? existing?.outgoing ?? KeySide.linear,
+        path: path ?? existing?.path ?? KeyPath.straight,
+        roving: existing?.roving ?? false,
+        name: existing?.name,
+      ),
+    });
   }
 
   /// Every key inside [rangeStartIndex, [rangeEndIndexExclusive]) moved to
@@ -614,7 +645,7 @@ class PropertyTrack<T> {
       }
       next[landing] = keys[frame]!;
     }
-    return PropertyTrack(keys: next);
+    return withKeys(next);
   }
 
   /// [frameIndex]'s key with a new [name] (null clears it). A no-op when
@@ -624,9 +655,7 @@ class PropertyTrack<T> {
     if (key == null) {
       return this;
     }
-    return PropertyTrack(
-      keys: {...keys, frameIndex: key.copyWith(name: () => name)},
-    );
+    return withKeys({...keys, frameIndex: key.copyWith(name: () => name)});
   }
 
   /// Every key called [name] set to [held] — the link "same name, same
@@ -661,7 +690,7 @@ class PropertyTrack<T> {
       }
       next[entry.key] = key;
     }
-    return changed ? PropertyTrack(keys: next) : this;
+    return changed ? withKeys(next) : this;
   }
 
   /// Every name used here, with what it holds — what a track joining this
@@ -874,7 +903,7 @@ class PropertyTrack<T> {
         (next ??= Map<int, PropertyKey<T>>.of(keys))[frame] = edited;
       }
     }
-    return next == null ? null : PropertyTrack(keys: next);
+    return next == null ? null : withKeys(next);
   }
 
   /// The NAMED keys by frame — what a lane row hands its band so the link
@@ -900,7 +929,7 @@ class PropertyTrack<T> {
 
   PropertyTrack<T> withoutKey(int frameIndex) {
     final next = Map<int, PropertyKey<T>>.of(keys)..remove(frameIndex);
-    return PropertyTrack(keys: next);
+    return withKeys(next);
   }
 
   /// Resolves the property value at [frameIndex]; [orElse] supplies the
@@ -925,7 +954,20 @@ class PropertyTrack<T> {
   /// the keys that keep theirs alone, and the way between two of them walks
   /// through every roving key between, at the pace those two set — a
   /// roving key's frame says where it stands, not when it is passed.
+  ///
+  /// 🚨THE ONE DOOR TO A VALUE: the row's [expression] is asked here, over
+  /// what the keys say, so whatever shows, plays or writes out a value goes
+  /// by it. What asks [orElse] of an empty track itself goes past it.
   T resolveAtTime({
+    required double time,
+    required T Function() orElse,
+    required KeyValueSpace<T> space,
+  }) =>
+      expression?._on<T>(this, time: time, orElse: orElse, space: space) ??
+      _byKeys(time: time, orElse: orElse, space: space);
+
+  /// [resolveAtTime] by the keys alone.
+  T _byKeys({
     required double time,
     required T Function() orElse,
     required KeyValueSpace<T> space,
@@ -985,12 +1027,10 @@ class PropertyTrack<T> {
     if (placed.entries.every((entry) => entry.key == entry.value)) {
       return this;
     }
-    return PropertyTrack(
-      keys: {
-        for (final MapEntry(key: frame, :value) in keys.entries)
-          placed[frame] ?? frame: value,
-      },
-    );
+    return withKeys({
+      for (final MapEntry(key: frame, :value) in keys.entries)
+        placed[frame] ?? frame: value,
+    });
   }
 
   List<Map<String, dynamic>> toJson(Object? Function(T value) encodeValue) => [
@@ -1011,10 +1051,14 @@ class PropertyTrack<T> {
   /// [toJson] read back. A key may rove only on a lane whose keys walk a
   /// path ([roves]); one that roves anywhere else is a file this build
   /// cannot read, and says so.
+  ///
+  /// [expression] is what stands beside the keys in the row's owner
+  /// ([ValueExpression.toJson]), or null.
   static PropertyTrack<T> fromJson<T>(
     List<dynamic>? json,
     T Function(Object? value) decodeValue, {
     bool roves = false,
+    Object? expression,
   }) {
     final keys = <int, PropertyKey<T>>{};
     for (final item in json ?? const []) {
@@ -1042,21 +1086,33 @@ class PropertyTrack<T> {
         name: entry['name'] as String?,
       );
     }
-    return PropertyTrack(keys: keys);
+    return PropertyTrack(
+      keys: keys,
+      expression: expression == null
+          ? null
+          : ValueExpression.fromJson(expression as Map<String, dynamic>),
+    );
   }
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is PropertyTrack<T> && mapEquals(other.keys, keys);
+      other is PropertyTrack<T> &&
+          mapEquals(other.keys, keys) &&
+          other.expression == expression;
 
   @override
-  int get hashCode => Object.hashAll(
-    keys.entries.map((entry) => Object.hash(entry.key, entry.value)),
+  int get hashCode => Object.hash(
+    Object.hashAll(
+      keys.entries.map((entry) => Object.hash(entry.key, entry.value)),
+    ),
+    expression,
   );
 
   @override
-  String toString() => 'PropertyTrack(keys: $keys)';
+  String toString() =>
+      'PropertyTrack(keys: $keys'
+      '${expression == null ? '' : ', $expression'})';
 }
 
 /// What a named key hands its link: the number AND both of its sides AND

@@ -74,8 +74,8 @@ class SeNameTagTrack {
   final PropertyTrack<bool> showLine;
 
   bool get isEmpty =>
-      fontSize.isEmpty &&
-      letterSpacing.isEmpty &&
+      !fontSize.goesInTime &&
+      !letterSpacing.goesInTime &&
       bold.isEmpty &&
       italic.isEmpty &&
       underline.isEmpty &&
@@ -126,12 +126,19 @@ class SeNameTagTrack {
     if (boxColor.isNotEmpty) 'boxColor': boxColor.toJson((v) => v),
     if (lineInk.isNotEmpty) 'lineInk': lineInk.toJson((v) => v),
     if (showLine.isNotEmpty) 'showLine': showLine.toJson((v) => v),
+    if (expressionsToJson({
+          'fontSize': fontSize,
+          'letterSpacing': letterSpacing,
+        })
+        case final said when said.isNotEmpty)
+      'expressions': said,
   };
 
   factory SeNameTagTrack.fromJson(Map<String, dynamic> json) {
     PropertyTrack<double> number(String key) => PropertyTrack.fromJson(
       json[key] as List?,
       (v) => (v! as num).toDouble(),
+      expression: (json['expressions'] as Map<String, dynamic>?)?[key],
     );
     PropertyTrack<int> argb(String key) =>
         PropertyTrack.fromJson(json[key] as List?, (v) => (v! as num).toInt());

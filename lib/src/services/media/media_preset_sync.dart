@@ -10,7 +10,6 @@ import '../../models/media_asset.dart';
 import '../../models/media_reference.dart';
 import '../../models/movie_cel.dart' show isMovieReference;
 import '../../models/project.dart';
-import '../../models/property_track.dart';
 import '../../models/revise_letters.dart';
 import '../../models/se_take_placement.dart' show placedSoundBlockOf;
 import '../../models/timeline_exposure.dart';
@@ -349,18 +348,16 @@ MediaReference resizedTo(MediaReference reference, CanvasPoint size) {
   return reference.copyWith(
     pose: reference.pose.copyWith(scaleX: size.x, scaleY: size.y),
     fx: reference.fx.copyWith(
-      scale: PropertyTrack(
-        keys: {
-          for (final MapEntry(key: frame, value: key)
-              in reference.fx.scale.keys.entries)
-            frame: key.copyWith(
-              value: CanvasPoint(
-                x: key.value.x * across,
-                y: key.value.y * down,
-              ),
+      scale: reference.fx.scale.withKeys({
+        for (final MapEntry(key: frame, value: key)
+            in reference.fx.scale.keys.entries)
+          frame: key.copyWith(
+            value: CanvasPoint(
+              x: key.value.x * across,
+              y: key.value.y * down,
             ),
-        },
-      ),
+          ),
+      }),
     ),
     // Held as it is: a reference whose pixels are laid at its placed pose
     // keeps no `laid` of its own, and would move them along with it.

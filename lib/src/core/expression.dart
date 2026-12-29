@@ -117,7 +117,15 @@ enum ExpressionFaultKind {
 
 /// An expression, read.
 final class Expression {
-  Expression._(this.text, this._lines, this._names, this.numbers, this.follows);
+  Expression._(
+    this.text,
+    this._lines,
+    this._names, {
+    required this.numbers,
+    required this.follows,
+    required this.shape,
+    required List<ExpressionSpan> named,
+  }) : _named = named;
 
   /// Reads [text]. Throws an [ExpressionFault] where it is none.
   factory Expression.read(String text) => _Reader(text).read();
@@ -152,10 +160,23 @@ final class Expression {
   /// it is taken, whether two would ask for each other.
   final Set<String> follows;
 
+  /// Where it names them, the first first, the quotes with each.
+  final List<ExpressionSpan> _named;
+
+  /// What it says but for how much: its text with no space and no comment,
+  /// and a `#` for each of its [numbers] — alike for two that differ in
+  /// those alone, which is what says that a row wears a kept one.
+  final String shape;
+
   /// What it comes to on [scene], or null where that is no number: a
-  /// division by nought, a row that is not there.
-  double? on(ExpressionScene scene) {
-    final run = _Run(scene, List.filled(_names, 0));
+  /// division by nought, a row that is not there. [numberOf] says what one
+  /// of its [numbers] is there, for a row that keys them; each is as it is
+  /// written where nothing says.
+  double? on(
+    ExpressionScene scene, {
+    double Function(ExpressionNumber number)? numberOf,
+  }) {
+    final run = _Run(scene, List.filled(_names, 0), numberOf);
     var said = double.nan;
     for (final line in _lines) {
       said = line.term.on(run);
@@ -169,6 +190,16 @@ final class Expression {
   /// Its text with [number] now [value].
   String textWith(ExpressionNumber number, double value) =>
       text.replaceRange(number.at.start, number.at.end, _written(value));
+
+  /// Its text with every row it asks for called what [rowOf] calls it.
+  String textFollowing(String Function(String row) rowOf) {
+    var said = text;
+    for (final (:start, :end) in _named.reversed) {
+      final row = text.substring(start + 1, end - 1);
+      said = said.replaceRange(start + 1, end - 1, rowOf(row));
+    }
+    return said;
+  }
 
   /// [value] as one writes it: no `.0` on a whole one, no power of ten.
   static String _written(double value) {

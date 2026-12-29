@@ -24,6 +24,7 @@ import 'layer_mark.dart';
 import 'layer_process.dart';
 import 'media_reference.dart';
 import 'non_negative_index_map.dart';
+import 'rows_of_numbers.dart';
 import 'se_name_tag.dart';
 import 'se_sound.dart';
 import 'storyboard_coverage.dart' show storyboardConteStart;
@@ -490,7 +491,10 @@ class Layer {
   /// ⛔ONE WAY a copied row re-names them, beside the attach pointer and the
   /// folder ([attachedToLayerId], [folderId]) each site that copies rows
   /// re-names itself.
-  Layer namingRows(LayerId? Function(LayerId row) rowOf) => copyWith(
+  Layer namingRows(LayerId? Function(LayerId row) rowOf) =>
+      _namingRowsRead(rowOf).withRowsOfNumbers(followedLayersNamed(rowOf));
+
+  Layer _namingRowsRead(LayerId? Function(LayerId row) rowOf) => copyWith(
     effects: effectsWithRowsRenamed(effects, rowOf),
     matte: switch (matte) {
       final matte? => switch (rowOf(matte.row)) {
@@ -500,6 +504,45 @@ class Layer {
       null => null,
     },
   );
+
+  /// This with each row of numbers of it ([RowOfNumbersEdit]) as [edit]
+  /// leaves it — itself where none is another. [paper]: the canvas it is
+  /// posed on, where its holder knows it.
+  Layer withRowsOfNumbers(RowOfNumbersEdit edit, {CanvasSize? paper}) {
+    final transform = transformWithRowsOfNumbers(
+      transformTrack,
+      edit,
+      rest: paper == null ? null : layerIdentityPose(paper),
+    );
+    final sound = soundWithRowsOfNumbers(seSound, edit);
+    final tag = switch (seNameTag) {
+      final tag? => tagWithRowsOfNumbers(tag, edit),
+      null => null,
+    };
+    final reference = mediaReference;
+    final file = reference == null
+        ? null
+        : transformWithRowsOfNumbers(
+            reference.fx,
+            edit,
+            rest: reference.pose,
+            called: 'reference:',
+          );
+    final effects = effectsWithRowsOfNumbers(this.effects, edit, paper: paper);
+    return identical(transform, transformTrack) &&
+            identical(sound, seSound) &&
+            identical(tag, seNameTag) &&
+            identical(file, reference?.fx) &&
+            identical(effects, this.effects)
+        ? this
+        : copyWith(
+            transformTrack: transform,
+            seSound: sound,
+            seNameTag: tag,
+            mediaReference: reference?.copyWith(fx: file),
+            effects: effects,
+          );
+  }
 
   /// [posedOn]: the canvas it is posed on, where its holder knows it
   /// ([TransformTrack.toJson]).

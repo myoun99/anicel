@@ -5,10 +5,11 @@ typedef _Line = ({int? name, _Term term});
 
 /// An expression being asked: of whom, and what its names stand for.
 final class _Run {
-  _Run(this.scene, this.names);
+  _Run(this.scene, this.names, this.numberOf);
 
   final ExpressionScene scene;
   final List<double> names;
+  final double Function(ExpressionNumber number)? numberOf;
 
   double get time => scene.frame / scene.framesPerSecond;
 }
@@ -27,6 +28,16 @@ final class _Number extends _Term {
 
   @override
   double on(_Run run) => value;
+}
+
+/// One of the expression's own numbers, whatever a row has it be.
+final class _Field extends _Term {
+  const _Field(this.number);
+
+  final ExpressionNumber number;
+
+  @override
+  double on(_Run run) => run.numberOf?.call(number) ?? number.value;
 }
 
 final class _Named extends _Term {
@@ -115,12 +126,14 @@ final class _Either extends _Term {
 }
 
 final class _Followed extends _Term {
-  const _Followed(this.row);
+  const _Followed(this.row, this.more);
 
   final String row;
+  final _Term? more;
 
   @override
-  double on(_Run run) => run.scene.followed(row) ?? double.nan;
+  double on(_Run run) =>
+      (run.scene.followed(row) ?? double.nan) + (more?.on(run) ?? 0);
 }
 
 /// Past the last key, or — [before] — before the first, the way between it
