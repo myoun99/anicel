@@ -327,7 +327,7 @@ fn what_a_pass_takes_to_make_and_to_run_first() {
         ..full
     };
     println!("pass cost: any plan's: first show {:8.1} ms · then {:.1} · {:.1}", shown(full), shown(full), shown(full));
-    for pages in [1, 2, 4, 8, 16].into_iter().filter(|&pages| pages <= widest) {
+    for pages in [1, 3, 7, 15, 16].into_iter().filter(|&pages| pages <= widest) {
         let by = Compiled { pages, ..own };
         let begun = Instant::now();
         if composite.passes.asked(by).1 {
