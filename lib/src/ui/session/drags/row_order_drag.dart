@@ -242,7 +242,9 @@ class RowOrderDrag {
   /// The caret moved in [layerId]'s effect CHAIN — the pressed effect's own,
   /// or another row's: 🗣️유저 2026-12-29, 「다 기존재료 쓰면 되는것들인데」,
   /// of effects chosen and moved as chosen layers are. [onRow] is the row the
-  /// rail lights for a drop on the row itself, whose chain shows no gap.
+  /// rail lights for a drop on the row itself, whose chain shows no gap, and
+  /// [drawnAs] the row the caret stands in where the rail draws it by another
+  /// id — a conte row, over the layer in hand on it.
   ///
   /// The chain's order is shared STRUCTURE, so the commit goes through the
   /// coordinator's `updateLayerEffects` — which mirrors the shape across
@@ -254,6 +256,7 @@ class RowOrderDrag {
     List<EffectId> displayEffects,
     int slot, {
     LayerId? onRow,
+    LayerId? drawnAs,
   }) {
     final subject = _subject;
     // The V row's chain rides the same drag through the carrier id (R4b) —
@@ -287,7 +290,7 @@ class RowOrderDrag {
     _channel.value = LayerRowDragState(
       subject: _drawn,
       among: onRow == null
-          ? EffectRowSubject(layerId, subject.effectId)
+          ? EffectRowSubject(drawnAs ?? layerId, subject.effectId)
           : null,
       caretSlot: onRow == null ? slot : -1,
       onRowTarget: onRow,

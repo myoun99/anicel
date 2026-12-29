@@ -100,8 +100,16 @@ class LayerRowDrag {
         ? null
         : (cutId: seat.cutId, trackId: seat.trackId);
     _rowOrderDrag = RowOrderDrag(
-      subject: seat == null ? subject : LayerRowSubject(seat.layerId),
-      drawnAs: seat == null ? null : subject,
+      subject: switch (subject) {
+        _ when seat != null => LayerRowSubject(seat.layerId),
+        // A conte rail's row names the layer in hand on it.
+        EffectRowSubject(:final layerId, :final effectId) => EffectRowSubject(
+          _rowSelectionVerbs.layerActedOn(layerId),
+          effectId,
+        ),
+        _ => subject,
+      },
+      drawnAs: subject,
       channel: inFlight,
       tracksNow: () => _project.repository.requireProject().tracks,
       effectChainOf: _effectsAndFx.effectChainOf,
@@ -206,6 +214,7 @@ class LayerRowDrag {
     displayEffects,
     slot,
     onRow: onRow,
+    drawnAs: layerId,
   );
 
   void updateLayerRowDrag(

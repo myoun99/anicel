@@ -2764,6 +2764,7 @@ class EditorSessionManager extends ChangeNotifier
     updateCameraTrack: (cameraRow, track, {required description}) =>
         camera.updateCameraTrack(cameraRow, track, description: description),
     previewFormsOf: (row) => trackSe.previewFormsOf(row),
+    layerActedOn: (rowId) => rowSelectionVerbs.layerActedOn(rowId),
   );
 
   // The single-key lane naming verbs (`laneKeyName`, `laneHasKeyAt`,

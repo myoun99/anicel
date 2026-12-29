@@ -166,7 +166,8 @@ class _StoryboardRowsAndLabels {
       );
     }
     return LayerRowDragTarget(
-      subject: EffectRowSubject(chainId, parsed!.effectId),
+      // By the row drawn, as every lane's: a span grows from it.
+      subject: EffectRowSubject(chain.rowId, parsed!.effectId),
       slotBefore: slot,
       rowExtent: extent,
       // I-89 ③: the room an open graph stands past its lanes is no row.

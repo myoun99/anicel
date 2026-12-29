@@ -153,6 +153,7 @@ class LaneVerbs {
     })
     updateCameraTrack,
     required ({Layer shown, Layer? global}) Function(Layer row) previewFormsOf,
+    required LayerId Function(LayerId rowId) layerActedOn,
   }) : _project = project,
        _selection = selection,
        _timeline = timeline,
@@ -164,7 +165,8 @@ class LaneVerbs {
        _changes = changes,
        _activeCut = activeCut,
        _updateCameraTrack = updateCameraTrack,
-       _previewFormsOf = previewFormsOf;
+       _previewFormsOf = previewFormsOf,
+       _layerActedOn = layerActedOn;
 
   final EffectsAndFx _effectsAndFx;
   final ChangeSink _changes;
@@ -176,6 +178,10 @@ class LaneVerbs {
 
   /// The row the user stands on — `Standing.currentRow`, asked when needed.
   final TimelineRowAddress Function() _currentRow;
+
+  /// The layer a verb on a rail's row acts on ([RowSelection.layerActedOn]):
+  /// a conte rail's row names the one in hand.
+  final LayerId Function(LayerId rowId) _layerActedOn;
 
   /// Whether the session has been disposed — a plain flag, so it comes as
   /// the question.
@@ -3290,11 +3296,16 @@ class LaneVerbs {
   /// counted layer rows alone (「lane rows … contribute nothing here」,
   /// 08-12) after F-87 gave the band its fx, so a rail selection of fx
   /// headers fell through to the frame axis.
+  ///
+  /// A conte row's are its layer's in hand ([_layerActedOn]), as its layer
+  /// is what the selected row itself names. ↩️The seat's own id was asked for
+  /// a layer and found none: of two chosen there one moved, and the delete
+  /// and the copy took neither.
   List<({Layer row, List<EffectId> effects})> get effectsNamedBySelectedRows {
-    final laneIdsByRow = <LayerId, List<String>>{};
+    final laneIdsByRow = <LayerId, Set<String>>{};
     for (final row in _selection.rowSelection.value) {
       if (row case LaneRowAddress(:final layerId, :final laneId)) {
-        (laneIdsByRow[layerId] ??= []).add(laneId);
+        (laneIdsByRow[_layerActedOn(layerId)] ??= {}).add(laneId);
       }
     }
     return [
@@ -3404,7 +3415,7 @@ class LaneVerbs {
       for (final (:row, :effects) in arriving) row.id: effects.toSet(),
     };
     bool followed(LaneRowAddress lane) =>
-        brought[laneVerbLayerFor(lane.layerId)?.id]?.contains(
+        brought[_layerActedOn(lane.layerId)]?.contains(
           parseEffectLaneId(lane.laneId)?.effectId,
         ) ??
         false;

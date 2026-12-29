@@ -9,6 +9,7 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -38,7 +39,10 @@ void main() {
   LayerEffect effect(EffectId id, [EffectKind kind = EffectKind.blur]) =>
       LayerEffect.defaults(id: id, kind: kind);
 
-  EditorSessionManager open({List<EffectId> onB = const [other]}) {
+  EditorSessionManager open({
+    List<EffectId> onB = const [other],
+    bool conte = false,
+  }) {
     final session = EditorSessionManager(
       initialProject: Project(
         id: const ProjectId('p'),
@@ -66,6 +70,7 @@ void main() {
                   Layer(
                     id: a,
                     name: 'A',
+                    kind: conte ? LayerKind.storyboard : LayerKind.animation,
                     frames: const [],
                     effects: [effect(one), effect(two), effect(three)],
                   ),
@@ -195,6 +200,28 @@ void main() {
     expect(drop(session, b, other, into: b, slot: 1), isTrue);
     expect(chainOf(session, a), [two, three]);
     expect(chainOf(session, b), [one, other]);
+  });
+
+  test('🎯chosen on the conte\'s row, its layer\'s in hand are what the drag, '
+      'the copy and the delete take', () {
+    final session = open(conte: true);
+    session.rowSelectionVerbs.rowSelection.value = [
+      header(trackConteRowId(trackId), one),
+      header(trackConteRowId(trackId), three),
+    ];
+    expect(
+      [for (final each in session.effectClipboard.copyHere) each.id],
+      [one, three],
+    );
+    expect(session.rowsHoldWhatDeleteTakes, isTrue);
+
+    expect(drop(session, a, one, into: b, slot: 0), isTrue);
+    expect(chainOf(session, a), [two]);
+    expect(chainOf(session, b), [one, three, other]);
+    expect(session.rowSelectionVerbs.rowSelection.value, [
+      header(b, one),
+      header(b, three),
+    ]);
   });
 
   test('the V row takes them, and gives them back', () {
