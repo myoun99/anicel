@@ -45,8 +45,9 @@
 //!     is done. How long a busy encoder is waited for is the caller's one
 //!     law for every platform (`lib/src/native/encoder_patience.dart`): it
 //!     calls from the thread that draws, where a wait in here held the
-//!     window and the Cancel on it. (Media Foundation's sink writer waits
-//!     for its encoder inside the write, and gives none up.)
+//!     window and the Cancel on it. Media Foundation's sink writer waits
+//!     for its encoder inside its calls, so it is called on a thread of its
+//!     own (`aside`). ↩️It was called where the write was till 2026-12-29.
 //!   - `finish()` finalizes the file (a cancelled run finalizes a playable
 //!     partial, matching the ffmpeg path's behavior) — and on Windows and
 //!     Android writes
@@ -77,6 +78,9 @@ mod os;
 // there is read on every machine that runs the tests.
 #[cfg(any(windows, target_os = "android", test))]
 mod edit_list;
+// Media Foundation's writer, on a thread of its own.
+#[cfg(any(windows, test))]
+mod aside;
 // How long the front is that Android's encoder says nothing of.
 #[cfg(target_os = "android")]
 mod aac_lead;
@@ -161,7 +165,7 @@ enum Step {
 
 impl Step {
     /// A step that is over once it answers.
-    #[cfg(windows)]
+    #[cfg(any(windows, test))]
     fn over(done: bool) -> Step {
         if done { Step::Done } else { Step::Refused }
     }

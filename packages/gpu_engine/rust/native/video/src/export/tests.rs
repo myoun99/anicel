@@ -608,6 +608,34 @@ fn a_call_out_of_turn_is_answered_in_the_platform_s_words() {
     expect_own("an open job", &said, (13, NOT_ON_WINDOWS), (-1, NO_OS));
 }
 
+// Refused or done, a job that has ended is over (`qa_video_export_finish`):
+// the next open is taken with no abort between. A movie of no frame is one
+// Windows's sink will not finish.
+#[test]
+fn a_job_that_has_ended_leaves_room_for_the_next_even_refused() {
+    let _one = one_at_a_time();
+    if qa_video_export_supported() == 0 {
+        return;
+    }
+    for frames in [0, 2] {
+        let file = temp("ended", 0);
+        let path = file.path().to_str().unwrap();
+        assert_eq!(open(Some(path), MOVIE), 1, "{}", last_error());
+        for frame in 0..frames {
+            assert_eq!((hand(MOVIE, frame), settled(qa_video_export_takes)), (1, 1));
+        }
+        let ended = settled(qa_video_export_finish);
+        if cfg!(windows) {
+            assert_eq!(ended, i32::from(frames > 0), "LIVENESS: of {frames} frames, {}", last_error());
+        }
+
+        let next = temp("next", 0);
+        let opened = open(Some(next.path().to_str().unwrap()), MOVIE);
+        assert_eq!(opened, 1, "after one of {frames} frames that ended {ended}: {}", last_error());
+        qa_video_export_abort();
+    }
+}
+
 // The message is handed out cut to the room given — a byte short of it, for
 // the NUL — and -1 where there is no room or nowhere to put it, on every
 // platform: the handout is this code's, and only the words are the
