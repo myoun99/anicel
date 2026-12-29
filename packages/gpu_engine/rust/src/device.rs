@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::mem::ManuallyDrop;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe, Location};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock, PoisonError, Weak};
@@ -1769,6 +1770,12 @@ impl Engine {
     fn handed<T>(&self, made: T, counted: Option<Counted>) -> *mut T {
         let thread = self.thread.clone();
         Box::into_raw(Box::new(Handed { kept: made, thread, counted })).cast()
+    }
+
+    /// This engine kept by a thread that is none of its own
+    /// ([`HeldApart`]).
+    pub(crate) fn held_apart(&self) -> HeldApart {
+        HeldApart(ManuallyDrop::new(self.clone()))
     }
 
     /// This engine as the ABI hands one out, [`gpu_engine_close`]'s to let
@@ -3987,6 +3994,38 @@ impl EngineThread {
             }
         };
         self.hands(Location::caller(), Box::new(job));
+    }
+}
+
+/// A hold on an engine by a thread that is none of its own, let go of on
+/// the engine's, where all it held of the device was taken
+/// ([`EngineThread`]) — waited for by nobody: for work that goes on over
+/// the engine's close (`gpu_engine_close`).
+///
+/// 🚨★★★A THREAD THAT GOES ON HOLDS ITS ENGINE, ⛔NEVER WHERE IT LIES. The
+/// bundles the app compiles ahead were made on the engine by its address
+/// (`crate::off`), which their caller was to keep alive till each was told.
+/// 🔬검증/서피스 2026-12-30 (card the-android-app-died-as-it-made-its-fill-
+/// kernels), build 1119 on an emulator: the GPU did not answer in 30 s, the
+/// app closed that engine for another with three bundles still being made
+/// on it, and the one that came back from its compile read memory a driver
+/// had written a name into since.
+pub(crate) struct HeldApart(ManuallyDrop<Engine>);
+
+impl std::ops::Deref for HeldApart {
+    type Target = Engine;
+
+    fn deref(&self) -> &Engine {
+        &self.0
+    }
+}
+
+impl Drop for HeldApart {
+    fn drop(&mut self) {
+        // SAFETY: taken once, as the hold goes.
+        let engine = unsafe { ManuallyDrop::take(&mut self.0) };
+        let thread = engine.thread.clone();
+        thread.lets_go(engine);
     }
 }
 
