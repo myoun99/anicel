@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../services/diagnostics/kept_log.dart';
 import '../debug/measurement_mode.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../debug/repaint_cause.dart';
@@ -659,6 +661,7 @@ class RenderStaticRaster extends RenderProxyBox
     }
     _standDown = StandDownReason.none;
     _raster = captured;
+    _paperCopied(captured);
     _rasterFit = fit;
     _rasterSourceSize = Size(
       captured.width.toDouble(),
@@ -712,6 +715,43 @@ class RenderStaticRaster extends RenderProxyBox
   }
 
   final LayerHandle<ClipRectLayer> _clipLayer = LayerHandle<ClipRectLayer>();
+
+  /// Measuring only: what a sheet's paper takes to be read back once it has
+  /// stood a second.
+  void _paperCopied(ui.Image paper) {
+    if (!debugLabel.startsWith('timesheet-') &&
+        !debugLabel.startsWith('conte-')) {
+      return;
+    }
+    Timer(const Duration(seconds: 1), () async {
+      if (!identical(_raster, paper)) {
+        return;
+      }
+      final kept = paper.clone();
+      final took = <String>[];
+      for (var i = 0; i < 6; i++) {
+        final clock = Stopwatch()..start();
+        final asked = kept.toByteData(
+          format: i.isEven
+              ? ui.ImageByteFormat.rawRgba
+              : ui.ImageByteFormat.rawStraightRgba,
+        );
+        final called = clock.elapsedMicroseconds;
+        final bytes = await asked;
+        took.add(
+          '${i.isEven ? 'pre' : 'straight'} called ${called}us '
+          'there ${clock.elapsedMicroseconds}us '
+          '${bytes?.lengthInBytes} bytes',
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      const KeptLog('paper-copy-log.txt').write(
+        '$debugLabel ${kept.width}x${kept.height}',
+        took,
+      );
+      kept.dispose();
+    });
+  }
 
   void _blit(PaintingContext context, Offset offset) {
     // 1:1, and NOT by construction — by [RasterGridFit] having put it there.
