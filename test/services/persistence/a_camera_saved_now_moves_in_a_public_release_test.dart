@@ -11,6 +11,8 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
+import 'package:anicel/src/services/persistence/anicel_project_archive.dart'
+    show buildAnicelProjectJsonBytes;
 import 'package:anicel/src/services/persistence/anicel_project_carry.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -178,6 +180,17 @@ void main() {
         reason: 'of format $format',
       );
     }
+  });
+
+  test('🎯and it is what the file holds, not only what a cut can be asked '
+      'for', () {
+    final saved =
+        jsonDecode(utf8.decode(buildAnicelProjectJsonBytes(project: film)))
+            as Map<String, dynamic>;
+    final track = (saved['tracks'] as List).first as Map<String, dynamic>;
+    expect(track['cuts'], [
+      for (final cut in cutsOf(film)) jsonDecode(jsonEncode(savedCutJson(cut))),
+    ]);
   });
 
   test('🎯saved and opened again and again, it is the camera it was, key for '
