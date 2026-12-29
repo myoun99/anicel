@@ -3,7 +3,7 @@ import 'dart:ui' show Offset;
 
 import '../../services/project_lookup.dart'
     show projectLayersWithOwners, requireCut, requireLayerAnywhere;
-import '../../models/block_row_swap.dart' show LandingSwapsThem;
+import '../../models/block_row_swap.dart' show LandingPushesThem;
 import '../../models/conte_group.dart' show contePanelsOf;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
@@ -486,15 +486,15 @@ class SeEntries {
     required int length,
     required int to,
   }) {
-    final bank = _controllers.timelineController.bankLanesOf(row.id);
     final plan = planDrawingRangeMove(
       source: row,
       target: row,
       rangeStartIndex: from,
       rangeEndIndexExclusive: from + length,
       frameDelta: to - from,
-      sourceBank: bank,
-      landing: LandingSwapsThem(bank),
+      sourceBank: _controllers.timelineController.bankLanesOf(row.id),
+      // Along its own row it lands on nothing.
+      landing: const LandingPushesThem(),
     );
     return plan == null
         ? (row: row, start: from)
