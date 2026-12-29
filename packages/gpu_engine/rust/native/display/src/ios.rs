@@ -120,7 +120,6 @@ impl Beneath {
     pub fn puts_up(
         &self,
         buffer: Buffer,
-        _size: (i32, i32),
         (x, y): (i32, i32),
         then: impl FnOnce(Option<Fence>) + Send + 'static,
     ) -> bool {
