@@ -35,7 +35,7 @@ void main() {
     GpuShown frame,
     ExportFormatSelection format,
   ) async {
-    final bytes = await stillEncoderFor(format)!(frame);
+    final bytes = await fileOf(stillEncoderFor(format)!, frame);
     return Uint8List.fromList(bytes!);
   }
 

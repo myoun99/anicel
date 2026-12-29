@@ -89,7 +89,9 @@ ExportImageEncoder? stillEncoderFor(ExportFormatSelection format) =>
 /// 2026-11-13). It goes the one way now, and so the one switch tests turn
 /// ([debugWorkersRunHere]): a hook a test sets on this isolate, as
 /// [QaImageEncoder.debugForceRefusal] is, is not set on a worker's.
-Future<List<int>?> _encodeStill(
+///
+/// Answers once [frame] has been read, the writer still to run.
+Future<StillPress> _encodeStill(
   GpuShown frame,
   ExportFormatSelection format,
   Uint8List? Function(StillPixels picture) write,
@@ -108,20 +110,34 @@ Future<List<int>?> _encodeStill(
           height: height,
           channels: 3,
         );
-  final premultiplied = format.premultipliesAlpha;
-  return onAWorker(
-    () => write(
-      premultiplied
-          ? (
-              pixels: premultipliedRgbaCopy(picture.pixels),
-              width: width,
-              height: height,
-              channels: 4,
-            )
-          : picture,
-    ),
+  return _writtenOnAWorker(
+    picture,
+    write,
+    premultiplied: format.premultipliesAlpha,
   );
 }
+
+/// [picture] through [write] on a worker, when asked.
+///
+/// ⚠️Made out here, so what crosses to the worker is the picture and
+/// nothing of the frame it was read off (`onAWorkerReporting`'s 🚨).
+StillPress _writtenOnAWorker(
+  StillPixels picture,
+  Uint8List? Function(StillPixels picture) write, {
+  required bool premultiplied,
+}) =>
+    () => onAWorker(
+      () => write(
+        premultiplied
+            ? (
+                pixels: premultipliedRgbaCopy(picture.pixels),
+                width: picture.width,
+                height: picture.height,
+                channels: 4,
+              )
+            : picture,
+      ),
+    );
 
 /// What a layered still file (PSD — I-117) is laid up of, bottom-up: rows
 /// and folders of them, each under its name, shown or hidden, and laid
@@ -196,7 +212,8 @@ ExportImageEncoder? layeredEncoderFor(
     : stillEncoderFor(format);
 
 /// [composite] as a Photoshop document of [nodes], bottom-up ([LayeredPsd]).
-Future<List<int>?> encodePsd(
+/// Answers once every row has been drawn and read.
+Future<StillPress> encodePsd(
   GpuShown composite,
   ExportFormatSelection format,
   List<ExportLayerNode> nodes,
@@ -259,7 +276,7 @@ final class LayeredPsd {
 
   /// The document over [composite], which is written as every other still
   /// in [format] is ([_encodeStill]).
-  Future<List<int>?> encode(
+  Future<StillPress> encode(
     GpuShown composite,
     ExportFormatSelection format,
   ) => _encodeStill(

@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/native/app_gpu_engine.dart';
+import 'package:anicel/src/ui/export/png_sequence_export_service.dart'
+    show ExportImageEncoder;
 import 'package:anicel/src/ui/frame_shots.dart'
     show frameOfPicture, pictureOfLaid;
 
@@ -45,3 +47,7 @@ Future<GpuShown> filmFrameIn(
 /// picture of the caller's own to dispose, of the frame its writer takes.
 Future<ui.Image> pictureOfFilmFrame(Future<GpuShown> frame) async =>
     pictureOfLaid(await frame);
+
+/// The file [encode] writes [frame] as: read off it, and pressed.
+Future<List<int>?> fileOf(ExportImageEncoder encode, GpuShown frame) async =>
+    (await encode(frame))();

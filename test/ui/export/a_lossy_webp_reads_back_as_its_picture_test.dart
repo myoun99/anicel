@@ -72,8 +72,8 @@ void main() {
   test('asked lossy, a WebP is a lossy frame that reads back as its '
       'picture; asked nothing, it stays lossless and exact', () async {
     final frame = await filmFrameOf(await gradients());
-    final exact = (await stillEncoderFor(webp)!(frame))!;
-    final file = (await stillEncoderFor(lossy)!(frame))!;
+    final exact = (await fileOf(stillEncoderFor(webp)!, frame))!;
+    final file = (await fileOf(stillEncoderFor(lossy)!, frame))!;
 
     expect(chunksOf(exact), ['VP8L']);
     expect(chunksOf(file), ['VP8 '], reason: 'opaque: no alpha kept');
@@ -89,7 +89,7 @@ void main() {
       width: 16,
       height: 8,
     );
-    final file = (await stillEncoderFor(lossy)!(frame))!;
+    final file = (await fileOf(stillEncoderFor(lossy)!, frame))!;
 
     expect(chunksOf(file), ['VP8X', 'ALPH', 'VP8 ']);
     final shown = read(file);
@@ -103,11 +103,13 @@ void main() {
 
   test('a higher quality keeps more of the picture, in more bytes', () async {
     final frame = await filmFrameOf(await gradients());
-    final exact = read((await stillEncoderFor(webp)!(frame))!);
-    final low = (await stillEncoderFor(lossy.copyWith(webpQuality: 10))!(
+    final exact = read((await fileOf(stillEncoderFor(webp)!, frame))!);
+    final low = (await fileOf(
+      stillEncoderFor(lossy.copyWith(webpQuality: 10))!,
       frame,
     ))!;
-    final high = (await stillEncoderFor(lossy.copyWith(webpQuality: 95))!(
+    final high = (await fileOf(
+      stillEncoderFor(lossy.copyWith(webpQuality: 95))!,
       frame,
     ))!;
 
@@ -122,9 +124,15 @@ void main() {
       width: 8,
       height: 8,
     );
-    final file = (await stillEncoderFor(
-      lossy.copyWith(channels: ExportChannels.rgb, backgroundArgb: 0xFF2080C0),
-    )!(frame))!;
+    final file = (await fileOf(
+      stillEncoderFor(
+        lossy.copyWith(
+          channels: ExportChannels.rgb,
+          backgroundArgb: 0xFF2080C0,
+        ),
+      )!,
+      frame,
+    ))!;
 
     expect(chunksOf(file), ['VP8 ']);
     for (final pixel in read(file)) {

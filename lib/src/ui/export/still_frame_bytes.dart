@@ -32,15 +32,19 @@ Future<Uint8List> straightOf(GpuShown frame) =>
 Future<Uint8List> rgbOverGroundOf(GpuShown frame, int groundArgb) =>
     _overGround(frame, groundArgb).take();
 
+/// What is left of a frame's file once all it needs of the frame has been
+/// read off it: its bytes pressed, or null to write none.
+typedef StillPress = Future<List<int>?> Function();
+
 /// [frame] as a PNG of four channels — its colour straight, or multiplied
 /// by its alpha where [premultiplied] (I-214-Q1 = 1: 「알파 형식 공통」 — the
 /// PNG spec's alpha is straight, and the file is laid as asked), its rows
 /// under the filters the engine picks, deflated at zlib's [level] — with
 /// the sRGB stamp every PNG this app hands out carries ([tagPngAsSrgb]).
 ///
-/// Deflated in an isolate of its own: a run of frames would stall the
-/// window's cancel.
-Future<Uint8List> rgbaPngOf(
+/// Answers once [frame] has been read; deflated in an isolate of its own
+/// when asked: a run of frames would stall the window's cancel.
+Future<StillPress> rgbaPngOf(
   GpuShown frame, {
   int level = defaultExportPngLevel,
   bool premultiplied = false,
@@ -53,18 +57,35 @@ Future<Uint8List> rgbaPngOf(
           height,
         )
       : frame.export.pngRgba(frame, width, height);
-  final rows = await filtered.takePngRows(width, height, 4);
-  return tagPngAsSrgb(
-    await onAnIsolateOfItsOwn(
-      () => encodeStillPng(
-        width: width,
-        height: height,
-        colourType: pngRgba,
-        imageData: pngDeflated(rows, level: level),
-      ),
-    ),
+  return _pressedPng(
+    await filtered.takePngRows(width, height, 4),
+    width: width,
+    height: height,
+    level: level,
   );
 }
+
+/// [rows] under their filters as a PNG of four channels, deflated when
+/// asked.
+///
+/// ⚠️Made out here, so what crosses to the worker is the rows and nothing of
+/// the frame they were read off (`onAWorkerReporting`'s 🚨).
+StillPress _pressedPng(
+  Uint8List rows, {
+  required int width,
+  required int height,
+  required int level,
+}) =>
+    () => onAnIsolateOfItsOwn(
+      () => tagPngAsSrgb(
+        encodeStillPng(
+          width: width,
+          height: height,
+          colourType: pngRgba,
+          imageData: pngDeflated(rows, level: level),
+        ),
+      ),
+    );
 
 /// [frame] over [groundArgb] as a PNG of three channels — colour type 2,
 /// no alpha at all — with the sRGB stamp ([tagPngAsSrgb]): its rows
@@ -82,8 +103,9 @@ Future<Uint8List> rgbaPngOf(
 /// 1920×1080 — engine 1,180,600 B, this 1,083,146 B). Kept to one, a cel or
 /// a gradient each pays for the other's.
 ///
-/// Both deflated at zlib's [level] (I-214-Q1 = 1).
-Future<Uint8List> rgbPngOf(
+/// Both deflated at zlib's [level] (I-214-Q1 = 1). Answers once [frame] has
+/// been read.
+Future<StillPress> rgbPngOf(
   GpuShown frame,
   int groundArgb, {
   int level = defaultExportPngLevel,
@@ -100,24 +122,38 @@ Future<Uint8List> rgbPngOf(
   } finally {
     rgb.free();
   }
-  return tagPngAsSrgb(
-    await onAnIsolateOfItsOwn(() {
+  return _smallerPng(filtered, pixels, (width, height), level: level);
+}
+
+/// The smaller of [filtered] and [pixels], the same rows of a picture of
+/// [size] under their filters and as they are, as a PNG of three channels —
+/// each deflated when asked.
+///
+/// ⚠️Made out here, as [_pressedPng] is.
+StillPress _smallerPng(
+  Uint8List filtered,
+  Uint8List pixels,
+  (int, int) size, {
+  required int level,
+}) =>
+    () => onAnIsolateOfItsOwn(() {
+      final (width, height) = size;
       final underFilters = pngDeflated(filtered, level: level);
       final asTheyAre = pngDeflated(
         pngUnfiltered(pixels, width * 3),
         level: level,
       );
-      return encodeStillPng(
-        width: width,
-        height: height,
-        colourType: pngRgb,
-        imageData: underFilters.length <= asTheyAre.length
-            ? underFilters
-            : asTheyAre,
+      return tagPngAsSrgb(
+        encodeStillPng(
+          width: width,
+          height: height,
+          colourType: pngRgb,
+          imageData: underFilters.length <= asTheyAre.length
+              ? underFilters
+              : asTheyAre,
+        ),
       );
-    }),
-  );
-}
+    });
 
 /// [frame] over [groundArgb] ([rgbOverGroundOf]), on the GPU: the ground
 /// is the engine's colour of it, red its low byte.

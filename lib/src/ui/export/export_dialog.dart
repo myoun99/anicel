@@ -3542,7 +3542,7 @@ class ExportDialogState extends State<ExportDialog> {
       final composite = await drawn.of(render(0));
       bytes = composite == null
           ? null
-          : await document.encode(composite, _specs.conte.image);
+          : await (await document.encode(composite, _specs.conte.image))();
     } finally {
       drawn.dispose();
     }

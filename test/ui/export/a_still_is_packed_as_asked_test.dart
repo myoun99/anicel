@@ -45,8 +45,14 @@ void main() {
   test('a PNG deflated at 9 is smaller than at 1, and both are the same '
       'picture; at the default it is the default\'s own', () async {
     final frame = await filmFrameOf(await gradients());
-    final fast = (await stillEncoderFor(png.copyWith(pngLevel: 1))!(frame))!;
-    final small = (await stillEncoderFor(png.copyWith(pngLevel: 9))!(frame))!;
+    final fast = (await fileOf(
+      stillEncoderFor(png.copyWith(pngLevel: 1))!,
+      frame,
+    ))!;
+    final small = (await fileOf(
+      stillEncoderFor(png.copyWith(pngLevel: 9))!,
+      frame,
+    ))!;
 
     expect(small.length, lessThan(fast.length));
     expect(pixelsOf(small), pixelsOf(fast));
@@ -63,7 +69,7 @@ void main() {
     final premultiplied = png.copyWith(alphaKind: ExportAlphaKind.premultiplied);
 
     Future<List<int>> firstPixel(ExportFormatSelection format) async =>
-        pixelsOf((await stillEncoderFor(format)!(frame))!).take(4).toList();
+        pixelsOf((await fileOf(stillEncoderFor(format)!, frame))!).take(4).toList();
 
     for (final format in [
       premultiplied,
@@ -74,7 +80,7 @@ void main() {
       expect((green, blue), (0, 0));
       expect(alpha, closeTo(0x80, 1));
     }
-    final [straightRed, ...] = pixelsOf(await rgbaPngOf(frame));
+    final [straightRed, ...] = pixelsOf((await fileOf(rgbaPngOf, frame))!);
     expect(straightRed, closeTo(0xFF, 2), reason: 'straight');
     final [tiffRed, ...] = await firstPixel(
       png.copyWith(stillFormat: ExportStillFormat.tiff),
