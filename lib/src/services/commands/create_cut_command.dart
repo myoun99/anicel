@@ -29,7 +29,7 @@ class CreateCutCommand implements Command {
          name: name,
          canvasSize: canvasSize,
          leadingGapFrames: leadingGapFrames,
-         duration: duration,
+         duration: duration ?? bornLengthIn(repository.requireProject()),
        );
 
   /// A new cut is BARE (F-211): its fixtures, and no drawing row.
@@ -38,20 +38,17 @@ class CreateCutCommand implements Command {
     required String name,
     required CanvasSize canvasSize,
     required int leadingGapFrames,
-    required int? duration,
+    required int duration,
   }) {
     final base = createBareCut(
       cutId: cutId,
       name: name,
       canvasSize: canvasSize,
+      duration: duration,
     );
-    if (leadingGapFrames == 0 && duration == null) {
-      return base;
-    }
-    return base.copyWith(
-      leadingGapFrames: leadingGapFrames,
-      duration: duration ?? base.duration,
-    );
+    return leadingGapFrames == 0
+        ? base
+        : base.copyWith(leadingGapFrames: leadingGapFrames);
   }
 
   final ProjectRepository repository;

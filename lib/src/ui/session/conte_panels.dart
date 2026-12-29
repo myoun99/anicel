@@ -6,11 +6,11 @@ import '../../models/layer.dart';
 import '../../models/timeline_coverage.dart' show drawingBlocks;
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_repeat.dart' show ghostFreeTimeline;
+import '../../services/editing/default_cut_helpers.dart' show bornLengthIn;
 import '../storyboard_layer_policy.dart' show storyboardLayerForCut;
 import 'active_cut_controllers.dart';
 import 'auto_frame_for_stroke.dart';
 import 'drags/exposure_edge_drag.dart' show commitSpliceKeepingTheCutOnItsRow;
-import 'project_settings.dart';
 import 'session_roles.dart';
 
 /// THE CONTE'S PANELS as its paper makes them: one more at a cut's END.
@@ -26,30 +26,24 @@ class ContePanels {
     required ChangeSink changes,
     required FrameIds frameIds,
     required ActiveCutControllers controllers,
-    required ProjectSettings projectSettings,
     required AutoFrameForStroke autoFrame,
   }) : _project = project,
        _changes = changes,
        _frameIds = frameIds,
        _controllers = controllers,
-       _projectSettings = projectSettings,
        _autoFrame = autoFrame;
 
   final ProjectAccess _project;
   final ChangeSink _changes;
   final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
-  final ProjectSettings _projectSettings;
   final AutoFrameForStroke _autoFrame;
 
-  /// The length a panel is born with: 「1+0」, a second of the work at its
-  /// own rate.
-  int get bornLength => _projectSettings.projectFrameRate.countingBase;
-
-  /// Puts a blank panel of [bornLength] after [cutId]'s last one, the cut's
-  /// end moved out with its row's as every splice moves it
-  /// ([commitSpliceKeepingTheCutOnItsRow]) — one undo. Answers the frame of
-  /// the cut's own it starts on, or null where no such cut is.
+  /// Puts a blank panel as long as one is born ([bornLengthIn]) after
+  /// [cutId]'s last one, the cut's end moved out with its row's as every
+  /// splice moves it ([commitSpliceKeepingTheCutOnItsRow]) — one undo.
+  /// Answers the frame of the cut's own it starts on, or null where no such
+  /// cut is.
   ///
   /// A cut whose conte has no block shows ONE panel all the same, the whole
   /// cut: its row and that block are made first, as a stroke on it makes
@@ -89,7 +83,10 @@ class ContePanels {
       frames: [...row.frames, Frame(id: cel, duration: 1)],
       timeline: SplayTreeMap<int, TimelineExposure>.of(standing)
         ..[drawingBlocks(standing).last.endIndexExclusive] =
-            TimelineExposure.drawing(cel, length: bornLength),
+            TimelineExposure.drawing(
+              cel,
+              length: bornLengthIn(_project.repository.requireProject()),
+            ),
     );
   }
 }

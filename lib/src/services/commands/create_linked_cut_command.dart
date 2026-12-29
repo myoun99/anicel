@@ -131,7 +131,7 @@ class CreateLinkedCutCommand implements Command {
       final track = position.track;
       final source = position.cut;
       // F-97: a new cut's length, read where a new cut reads it.
-      const duration = defaultCutDuration;
+      final duration = bornLengthIn(project);
 
       BrushFrameKey keyOf(CutId cutId, LayerId layerId, FrameId frameId) =>
           BrushFrameKey(

@@ -1,7 +1,7 @@
-import '../../core/timeline/timeline_defaults.dart';
 import '../../models/track_frame_axis.dart';
 import '../../models/track_id.dart';
 import '../../services/commands/cut_insertion.dart' show CutLanding;
+import '../../services/editing/default_cut_helpers.dart' show bornLengthIn;
 import 'session_roles.dart';
 
 /// WHERE A NEW CUT LANDS — the one expression behind both the Create Cut
@@ -13,11 +13,14 @@ import 'session_roles.dart';
 /// selected and where the playhead is, and nothing else.
 class CutPlacement {
   CutPlacement({
+    required ProjectAccess project,
     required SelectionAccess selection,
     required TimelineAccess timeline,
-  }) : _selection = selection,
+  }) : _project = project,
+       _selection = selection,
        _timeline = timeline;
 
+  final ProjectAccess _project;
   final SelectionAccess _selection;
   final TimelineAccess _timeline;
 
@@ -87,7 +90,8 @@ class CutPlacement {
     for (final entry in axis.entries) {
       if (entry.startFrame > globalFrame) {
         final room = entry.startFrame - globalFrame;
-        return room < defaultCutDurationFrames ? room : null;
+        final born = bornLengthIn(_project.repository.requireProject());
+        return room < born ? room : null;
       }
     }
     return null;

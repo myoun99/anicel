@@ -2493,6 +2493,7 @@ class EditorSessionManager extends ChangeNotifier
   // The one expression the Create Cut pill and the verb both read
   // (session/cut_placement.dart).
   late final CutPlacement cutPlacement = CutPlacement(
+    project: this,
     selection: this,
     timeline: this,
   );
@@ -3545,7 +3546,6 @@ class EditorSessionManager extends ChangeNotifier
     changes: this,
     frameIds: this,
     controllers: activeCutControllers,
-    projectSettings: projectSettings,
     autoFrame: autoFrame,
   );
 

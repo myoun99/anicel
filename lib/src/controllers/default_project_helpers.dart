@@ -129,6 +129,7 @@ ProjectTimeline newTimelineIn(
           cutId: mintCutId(),
           rowA: rowA,
           canvasSize: canvasSize,
+          duration: bornLengthIn(project),
         ),
       ),
       rowA,
@@ -174,6 +175,7 @@ Cut _firstCut({
   CutId cutId = const CutId('default-cut-1'),
   LayerId? rowA,
   CanvasSize canvasSize = defaultCutCanvasSize,
+  int duration = defaultCutDuration,
 }) => createDefaultCut(
   cutId: cutId,
   // Bare numbers, the sheet convention (UI-R7 #3): cuts are '1',
@@ -181,4 +183,5 @@ Cut _firstCut({
   name: '1',
   layerId: rowA ?? defaultLayerIdForSequence(1),
   canvasSize: canvasSize,
+  duration: duration,
 );
