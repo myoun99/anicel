@@ -25,6 +25,8 @@ import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart' show trackIdOfConteRow;
 import '../../models/track_id.dart';
+import '../../models/track_transform_lane_carrier.dart'
+    show trackIdOfTransformLaneCarrier;
 import '../input/shift_press.dart';
 import '../input/timeline_edit_pan.dart';
 import '../theme/app_theme.dart' show AppShapes;
@@ -160,6 +162,11 @@ final class TrackRowSubject extends LayerRowDragSubject {
 
   @override
   bool sharesLaneWith(LayerRowDragSubject other) => other is TrackRowSubject;
+
+  /// By its lane carrier, which holds the row's fx: an effect dropped ON it.
+  @override
+  bool namesRow(LayerId rowId) =>
+      trackIdOfTransformLaneCarrier(rowId) == trackId;
 
   @override
   bool operator ==(Object other) =>
@@ -333,11 +340,16 @@ class LayerRowDragState {
     required this.legal,
     this.joinLabel,
     this.onRowTarget,
-  });
+    LayerRowDragSubject? among,
+  }) : among = among ?? subject;
 
   /// What the pointer holds (whatever else travels with it is the policy's
   /// business, not the caret's).
   final LayerRowDragSubject subject;
+
+  /// A row of the list the caret stands in, whose rows alone draw it: what is
+  /// held, unless an effect is over another row's chain.
+  final LayerRowDragSubject among;
 
   /// Where the caret sits, as a gap in the surface's LAYER row list: 0 is
   /// before the first, `length` after the last.
@@ -425,8 +437,12 @@ class TimelineRowDragHooks {
   }) => _noMove('a caret at $slot, the pointer $pointer');
   static void _onNoRow(List<Layer> displayLayers, int slot, LayerId id) =>
       _noMove('a drop on $id');
-  static void _chainNowhere(LayerId id, List<EffectId> effects, int slot) =>
-      _noMove('a chain slot $slot');
+  static void _chainNowhere(
+    LayerId id,
+    List<EffectId> effects,
+    int slot, {
+    LayerId? onRow,
+  }) => _noMove('a chain slot $slot, on $onRow');
   static void _endNothing() => _noMove('an end');
 
   final ValueListenable<LayerRowDragState?> drag;
@@ -467,11 +483,17 @@ class TimelineRowDragHooks {
   /// surface except the storyboard.
   final void Function(int slot)? onTrackUpdate;
 
-  /// The caret moved within one layer's effect CHAIN. [displayEffects] is
+  /// The caret moved in [layerId]'s effect CHAIN. [displayEffects] is
   /// that chain in the order this surface renders it — the rail lists it
   /// one way and the sheet the other, and the session infers which from
-  /// the list rather than being told.
-  final void Function(LayerId layerId, List<EffectId> displayEffects, int slot)
+  /// the list rather than being told. [onRow] names the row the pointer is
+  /// on, as this rail names it, where the drop goes into the row itself.
+  final void Function(
+    LayerId layerId,
+    List<EffectId> displayEffects,
+    int slot, {
+    LayerId? onRow,
+  })
   onEffectUpdate;
 
   /// ⑨ (user, 2026-08-12): 「첫 드래그가 선택(1개/여러 개), 그 다음이 드래그.
@@ -1141,10 +1163,7 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
         final showing = _showing(drag);
         // R5 #15: an ON-ROW drop has no caret — the row itself is the
         // landing, so the row lights and the gaps stay quiet.
-        final onRow =
-            showing != null &&
-            showing.onRowTarget != null &&
-            widget.subject.namesRow(showing.onRowTarget!);
+        final onRow = showing != null && showing.onRowTarget != null;
         final leading = _railLines == null && _drawsLineBefore(showing);
         final trailing = _railLines == null && _drawsLineAfter(showing);
         final lifted = drag?.subject == widget.subject || _lifting;
@@ -1187,11 +1206,16 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
 
   /// [drag] as this row shows it.
   ///
-  /// A caret belongs on rows of the dragged subject's OWN kind: a Blur
-  /// travelling on layer A raises nothing on layer B's chain, and nothing
-  /// on the layer stack either.
+  /// A caret belongs on the rows of the ONE list the drop lands in
+  /// ([LayerRowDragState.among]): a Blur over layer B's chain raises nothing
+  /// on layer A's, and nothing on the layer stack either.
   LayerRowDragState? _showing(LayerRowDragState? drag) =>
-      drag != null && drag.legal && widget.subject.sharesLaneWith(drag.subject)
+      drag != null &&
+          drag.legal &&
+          switch (drag.onRowTarget) {
+            null => widget.subject.sharesLaneWith(drag.among),
+            final onRow => widget.subject.namesRow(onRow),
+          }
       ? drag
       : null;
 
@@ -1625,11 +1649,77 @@ List<DragChipItem> layerRowDragChips({
   ];
 }
 
-/// I-39: the chip a picked-up fx HEADER hangs at the pointer — an effect
-/// travels alone along its own chain, under the glyph the add-effect menu
-/// names effects with and the name its header shows.
-DragChipItem effectRowDragChip(PropertyLaneRow header) =>
-    (icon: Icons.auto_fix_high_outlined, label: header.label);
+/// I-39: the chips a picked-up fx HEADER hangs at the pointer — one for each
+/// effect that travels with [pressed], under the glyph the add-effect menu
+/// names effects with and the name its header shows. [headers] are the
+/// rail's, in the order it draws them.
+List<DragChipItem> effectRowDragChips({
+  required Iterable<({EffectRowSubject subject, String label})> headers,
+  required EffectRowSubject pressed,
+  required TimelineRowDragHooks hooks,
+}) {
+  bool chosen(LayerRowDragSubject subject) =>
+      hooks.isInRowSelection?.call(subject) ?? false;
+  final together = chosen(pressed);
+  return [
+    for (final (:subject, :label) in headers)
+      if (subject == pressed || together && chosen(subject))
+        (icon: Icons.auto_fix_high_outlined, label: label),
+  ];
+}
+
+/// The fx group headers [rows] draw — none for a row that wears no layer —
+/// each as the subject its drag names.
+Iterable<({EffectRowSubject subject, String label})> effectHeadersIn(
+  Iterable<TimelineDisplayRow?> rows,
+) => [
+  for (final row in rows.nonNulls)
+    if (row.lane case final lane?)
+      if (effectHeadedBy(lane) case final effectId?)
+        (subject: EffectRowSubject(row.layer.id, effectId), label: lane.label),
+];
+
+/// Where a drag from the fx header at row [from] of [rows] would put what it
+/// carries: the chain of the row the pointer is in, [inRow] rows from there,
+/// and its gap — or that row itself ([onRow]), whose chain shows no gap to
+/// aim at, or which is another row stood on squarely ([over]).
+///
+/// The gap is the one the caret counts everywhere ([steps] rows crossed): the
+/// chain's headers drawn before it. Within the pressed chain that is what
+/// crossing its headers alone always said.
+({LayerId row, List<EffectId> effects, int slot, bool onRow})? effectDropUnder(
+  List<TimelineDisplayRow?> rows, {
+  required int from,
+  required int steps,
+  required int? over,
+  required int inRow,
+}) {
+  if (from < 0 || from >= rows.length) {
+    return null;
+  }
+  final under = rows[(from + inRow).clamp(0, rows.length - 1)];
+  if (under == null) {
+    return null;
+  }
+  final headers = effectHeaderRowsOf(rows, under.layer.id);
+  final another = under.layer.id != rows[from]?.layer.id;
+  if (headers.isEmpty || another && !under.isLane && over != null) {
+    final chain = [for (final effect in under.layer.effects) effect.id];
+    return (
+      row: under.layer.id,
+      effects: chain,
+      slot: chain.length,
+      onRow: true,
+    );
+  }
+  final gap = from + (steps > 0 ? steps + 1 : steps);
+  return (
+    row: under.layer.id,
+    effects: [for (final header in headers) header.effectId],
+    slot: headers.where((header) => header.rowIndex < gap).length,
+    onRow: false,
+  );
+}
 
 /// A layer row's drag wrapper: the movable row's [LayerRowDragTarget], the
 /// unmovable row's select-only target ([unmovableRowSelectTarget]), or the
@@ -1900,7 +1990,7 @@ Widget _laneSelectOnlyDragTarget(
 /// (the audit's clone scan, round 8, the grids' second-largest pair). Each
 /// grid had spelled the whole thing: the same four gates (a group header,
 /// an effect lane id, no parameter id, a slot that is still in the chain),
-/// the same subject, the same `effectChainAfterCrossing` tail — and each
+/// the same subject, the same tail after the crossing — and each
 /// had to remember the select-only fallback afterwards. Both answers live
 /// here now, so a caller cannot take one and forget the other.
 ///
@@ -1913,9 +2003,10 @@ Widget _laneSelectOnlyDragTarget(
 /// can be SELECTED. Those are two questions, and only the first one ever
 /// needed an answer here (B4-3).
 ///
-/// R5 #15: an fx chain has no "inside a row" to drop into — an effect
-/// holds nothing — so the on-row band is ignored and the caret stays the
-/// only answer.
+/// A header's drag lands in whichever row's chain the pointer is over
+/// ([effectDropUnder]). ↩️It stayed in its own (R5 #15: 「an effect holds
+/// nothing」, so the on-row band was ignored) until 유저 2026-12-29 asked for
+/// the chosen effects to go where they are dropped.
 Widget _laneRowDragTarget(
   ({TimelineDisplayRow row, PropertyLaneRow lane}) subject,
   TimelineRowDragHooks hooks,
@@ -1955,21 +2046,19 @@ Widget _laneRowDragTarget(
     child: child,
   );
 
-  final parsed = parseEffectLaneId(subject.lane.laneId);
-  if (!subject.lane.isGroupHeader ||
-      parsed == null ||
-      parsed.parameterId != null) {
+  final effectId = effectHeadedBy(subject.lane);
+  if (effectId == null) {
     return selectOnly();
   }
   final headers = effectHeaderRowsOf(wiring.dragRows(), row.layer.id);
   final slot = headers.indexWhere(
-    (header) => header.effectId == parsed.effectId,
+    (header) => header.effectId == effectId,
   );
   if (slot < 0) {
     return selectOnly();
   }
   return LayerRowDragTarget(
-    subject: EffectRowSubject(row.layer.id, parsed.effectId),
+    subject: EffectRowSubject(row.layer.id, effectId),
     slotBefore: slot,
     rowExtent: wiring.rowExtent,
     selectRowDeltaAt: wiring.reach.selectRowDeltaAt,
@@ -1978,15 +2067,32 @@ Widget _laneRowDragTarget(
     hooks: hooks,
     onGripTaken: wiring.onGripTaken,
     onGripReleased: wiring.onGripReleased,
-    grip: () => [effectRowDragChip(subject.lane)],
+    grip: () => effectRowDragChips(
+      headers: effectHeadersIn(wiring.dragRows()),
+      pressed: EffectRowSubject(row.layer.id, effectId),
+      hooks: hooks,
+    ),
     drawsTheGapAfter: slot == headers.length - 1,
     linesBeyond: wiring.reach.linesBeyond,
-    // An fx chain has no "inside a row" to drop into — an effect holds
-    // nothing — so the on-row band is ignored here and the caret stays
-    // the only answer (R5 #15).
-    onCrossed: (steps, _, _) {
-      final landed = effectChainAfterCrossing(headers, slot, steps);
-      hooks.onEffectUpdate(row.layer.id, landed.effectIds, landed.slot);
+    // The rows as drawn at the event: the rail keeps this wrapper across
+    // builds that moved no row (F-244).
+    onCrossed: (steps, over, inRow) {
+      final rows = wiring.dragRows();
+      final landed = effectDropUnder(
+        rows,
+        from: rows.indexWhere((each) => each.address == row.address),
+        steps: steps,
+        over: over,
+        inRow: inRow,
+      );
+      if (landed != null) {
+        hooks.onEffectUpdate(
+          landed.row,
+          landed.effects,
+          landed.slot,
+          onRow: landed.onRow ? landed.row : null,
+        );
+      }
     },
     // B4-3: the SELECT half, the same one every layer row already had.
     onSelectCrossed: hooks.onSelectBegin == null ? null : onSelectCrossed,

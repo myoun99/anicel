@@ -10,7 +10,6 @@ import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart' show trackConteRowOf;
 import '../../models/track_id.dart';
 import '../../models/track_projection_row.dart' show projectionRowInHand;
-import '../../models/track_transform_lane_carrier.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../models/media_asset.dart'
@@ -20,12 +19,14 @@ import '../timeline/layer_drop_policy.dart'
 import '../timeline/layer_row_drag.dart'
     show
         ConteSeatRowSubject,
+        EffectRowSubject,
         LayerRowDragState,
         LayerRowDragSubject,
         LayerRowSubject,
         MatteLinkSubject,
         MediaPlacementSubject;
 import 'attach_fx_confirm.dart';
+import 'lane_verbs.dart';
 import 'session_roles.dart';
 import 'row_selection.dart';
 import 'effects_and_fx.dart';
@@ -45,12 +46,14 @@ class LayerRowDrag {
     required ChangeSink changes,
     required AttachFxConfirmController attachFxConfirm,
     required EffectsAndFx effectsAndFx,
+    required LaneVerbs laneVerbs,
     required RowSelection rowSelectionVerbs,
     required TrackSeDisplay trackSe,
   }) : _project = project,
        _changes = changes,
        _attachFxConfirm = attachFxConfirm,
        _effectsAndFx = effectsAndFx,
+       _laneVerbs = laneVerbs,
        _rowSelectionVerbs = rowSelectionVerbs,
        _trackSe = trackSe;
 
@@ -58,6 +61,7 @@ class LayerRowDrag {
   final ChangeSink _changes;
   final AttachFxConfirmController _attachFxConfirm;
   final EffectsAndFx _effectsAndFx;
+  final LaneVerbs _laneVerbs;
   final RowSelection _rowSelectionVerbs;
   final TrackSeDisplay _trackSe;
 
@@ -109,7 +113,6 @@ class LayerRowDrag {
       rowSelectionCarriedBy: seat == null
           ? _rowSelectionVerbs.rowSelectionCarriedBy
           : (movingId) => _seatsCarriedBy(seat.cutId, movingId),
-      trackIdOfTransformLaneCarrier: trackIdOfTransformLaneCarrier,
       mountModeFor: _project.cutCommandCoordinator.mountModeFor,
       commitTrackReorder:
           ({required fromIndex, required toIndex, required trackName}) {
@@ -123,19 +126,13 @@ class LayerRowDrag {
             );
             _changes.notifyChanged();
           },
-      commitTrackEffects: (trackId, effects) => _effectsAndFx
-          .updateTrackEffects(trackId, effects, description: 'Reorder effects'),
-      commitLayerEffects:
-          ({required cutId, required layerId, required effects}) {
-            _project.cutCommandCoordinator.updateLayerEffects(
-              cutId: cutId,
-              layerId: layerId,
-              effects: effects,
-              description: 'Reorder effects',
-            );
-            _changes.refreshAfterCutCommand(preferredActiveLayerId: layerId);
-            _changes.notifyChanged();
-          },
+      effectsCarriedBy: _effectsCarriedBy,
+      rowTakesEffects: _laneVerbs.rowTakesEffects,
+      commitEffects: (carried, {required into, required order}) {
+        _laneVerbs.moveEffectsNamedByRows(carried, into: into, order: order);
+        _changes.refreshAfterCutCommand(preferredActiveLayerId: into);
+        _changes.notifyChanged();
+      },
       commitSeOrder: ({required trackId, required order}) {
         _project.cutCommandCoordinator.setTrackSeOrder(
           trackId: trackId,
@@ -168,13 +165,48 @@ class LayerRowDrag {
     );
   }
 
+  /// The effects a drag on [pressed] carries: every one the rail's selection
+  /// names while the pressed one is among them, that one alone when it is not
+  /// — the layer rows' own rule ([RowSelection.rowsActedOnBy]).
+  CarriedEffects _effectsCarriedBy(EffectRowSubject pressed) {
+    final named = _laneVerbs.effectsNamedBySelectedRows;
+    if (named.any(
+      (each) =>
+          each.row.id == pressed.layerId &&
+          each.effects.contains(pressed.effectId),
+    )) {
+      return [
+        for (final (:row, :effects) in named)
+          (
+            row: row,
+            // As its chain holds them, whichever way the rail lists it.
+            effects: [
+              for (final effect in row.effects)
+                if (effects.contains(effect.id)) effect.id,
+            ],
+          ),
+      ];
+    }
+    final row = _laneVerbs.laneVerbLayerFor(pressed.layerId);
+    return [
+      if (row != null) (row: row, effects: [pressed.effectId]),
+    ];
+  }
+
   void updateTrackRowDrag(int slot) => _rowOrderDrag?.updateTrackRow(slot);
 
   void updateEffectRowDrag(
     LayerId layerId,
     List<EffectId> displayEffects,
-    int slot,
-  ) => _rowOrderDrag?.updateEffectRow(layerId, displayEffects, slot);
+    int slot, {
+    LayerId? onRow,
+  }) => _rowOrderDrag?.updateEffectRow(
+    // A conte rail's row names the layer in hand on it.
+    _rowSelectionVerbs.layerActedOn(layerId),
+    displayEffects,
+    slot,
+    onRow: onRow,
+  );
 
   void updateLayerRowDrag(
     List<Layer> displayLayers,

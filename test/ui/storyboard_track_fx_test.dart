@@ -30,16 +30,22 @@ import '../helpers/storyboard_twirls.dart';
 /// gesture, one level up (user 2026-08-08).
 
 const _track = TrackId('fx-track');
+const _above = TrackId('fx-above');
 const _cut = CutId('fx-cut');
 
 LayerEffect _effect(String id, EffectKind kind) =>
     LayerEffect.defaults(id: EffectId(id), kind: kind);
 
-Project _project(List<LayerEffect> effects) => Project(
+Project _project(
+  List<LayerEffect> effects, {
+  List<LayerEffect>? above,
+}) => Project(
   id: const ProjectId('fx-project'),
   name: 'Project',
   createdAt: DateTime.utc(2026, 8, 8),
   tracks: [
+    if (above != null)
+      Track(id: _above, name: 'Above', effects: above, cuts: const []),
     Track(
       id: _track,
       name: 'Video',
@@ -63,9 +69,12 @@ Project _project(List<LayerEffect> effects) => Project(
 /// wiring, so the gesture runs the real command path.
 Future<EditorSessionManager> _pumpPanel(
   WidgetTester tester,
-  List<LayerEffect> effects,
-) async {
-  final session = EditorSessionManager(initialProject: _project(effects));
+  List<LayerEffect> effects, {
+  List<LayerEffect>? above,
+}) async {
+  final session = EditorSessionManager(
+    initialProject: _project(effects, above: above),
+  );
   await tester.binding.setSurfaceSize(const Size(1200, 800));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
@@ -106,10 +115,10 @@ Future<EditorSessionManager> _pumpPanel(
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(
-    find.named('storyboard-track-lane-toggle-fx-track'),
-  );
-  await tester.pumpAndSettle();
+  for (final track in [if (above != null) _above, _track]) {
+    await tester.tap(find.named('storyboard-track-lane-toggle-$track'));
+    await tester.pumpAndSettle();
+  }
   return session;
 }
 
@@ -118,9 +127,9 @@ List<EffectKind> _chain(EditorSessionManager session) => [
     effect.kind,
 ];
 
-Finder _fxHeaderLabel(String effectId) => find.byKey(
+Finder _fxHeaderLabel(String effectId, {TrackId on = _track}) => find.byKey(
   ValueKey<String>(
-    'storyboard-lane-label-v-track:${_track.value}-fx-group:$effectId',
+    'storyboard-lane-label-v-track:${on.value}-fx-group:$effectId',
   ),
 );
 
@@ -274,6 +283,45 @@ void main() {
 
     // Drain the prerender scheduler's debounced warming (the established
     // idiom for a test that commits through the session).
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+  });
+
+  // 🗣️유저 2026-12-29, of effects: 「다 기존재료 쓰면 되는것들인데」 — the
+  // conte reads the row under the hand as the timeline does.
+  testWidgets('🎯an fx header dragged onto another V row\'s chain goes there, '
+      'in the gap under the hand', (tester) async {
+    final session = await _pumpPanel(
+      tester,
+      [_effect('fx-a', EffectKind.blur)],
+      above: [_effect('fx-b', EffectKind.hueSaturation)],
+    );
+    List<String> chainOf(TrackId track) => [
+      for (final effect in session.trackById(track)!.effects) effect.id.value,
+    ];
+    final from = tester.getCenter(_fxHeaderLabel('fx-a'));
+    final over = tester.getRect(_fxHeaderLabel('fx-b', on: _above));
+
+    for (final (upper, chain) in [
+      (true, ['fx-a', 'fx-b']),
+      (false, ['fx-b', 'fx-a']),
+    ]) {
+      final hand = await tester.startGesture(from);
+      final to = Offset(from.dx, upper ? over.top + 3 : over.bottom - 3);
+      for (var step = 1; step <= 6; step += 1) {
+        await hand.moveTo(Offset.lerp(from, to, step / 6)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await hand.up();
+      await tester.pumpAndSettle();
+      expect(chainOf(_above), chain, reason: 'upper half: $upper');
+      expect(chainOf(_track), isEmpty);
+
+      session.undo();
+      await tester.pumpAndSettle();
+      expect(chainOf(_above), ['fx-b'], reason: 'one undo');
+      expect(chainOf(_track), ['fx-a']);
+    }
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
   });

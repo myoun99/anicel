@@ -11,6 +11,8 @@ import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
 import '../widgets/panel_flyout.dart';
+import 'instance_editor_commands.dart' show editOnPanel;
+import 'layer_name_commands.dart' show deleteRowSelectionWithDialog;
 import 'press_menu_scope.dart';
 import 'timeline_bar_menus.dart';
 import 'timeline_pill_buttons.dart';
@@ -38,6 +40,21 @@ class PanelPressMenus implements PressMenus {
     required this.onEditInstance,
     required this.onDeleteRowSelection,
   });
+
+  /// The menus of [panel]'s rows, whose windows open over [context]: the
+  /// edit its key opens too (③/B8, F-261), and the delete's row rung with
+  /// the confirmation the loose layer button used to carry (F). [previewAxis] is the way its rows run.
+  /// ↩️The two hosts each wrote them; the effects panel made it three.
+  PanelPressMenus.over(
+    BuildContext context,
+    this.session, {
+    required this.panel,
+    Axis previewAxis = Axis.horizontal,
+  }) : onEditInstance = (() => unawaited(
+         editOnPanel(context, session, panel: panel, previewAxis: previewAxis),
+       )),
+       onDeleteRowSelection = (() =>
+           unawaited(deleteRowSelectionWithDialog(context, session)));
 
   final EditorSessionManager session;
   final ToolbarPanelContext panel;

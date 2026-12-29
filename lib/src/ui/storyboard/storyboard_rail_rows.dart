@@ -22,12 +22,12 @@ typedef _RailAsOf = ({
 
 /// A row of the rail as a pointer counts it
 /// ([_StoryboardRailRows._pointerTable]): the address it is stood on by,
-/// the address of the row the timeline's rail holds for it
+/// the row the timeline's rail holds for it
 /// ([_StoryboardRailSlot.display]), and its track — none for the rows'
 /// foot ([_StoryboardRailRows._inTheFoot]).
 typedef _PointerRow = ({
   TimelineRowAddress? standing,
-  TimelineRowAddress? held,
+  TimelineDisplayRow? held,
   TrackId? track,
 });
 
@@ -2674,6 +2674,19 @@ class _StoryboardRailRows {
             0;
       };
 
+  /// The rows [pointerRowsFrom] counts, each as the timeline's rows hold it
+  /// — null for one that wears no layer — and where [anchor] stands among
+  /// them: what an effect's drag reads the row under it off.
+  ({List<TimelineDisplayRow?> rows, int from}) dropRowsFrom(
+    TimelineRowAddress anchor,
+  ) {
+    final table = _pointerTable();
+    return (
+      rows: [for (final row in table.rows) row.held],
+      from: table.rows.indexWhere((row) => row.standing == anchor),
+    );
+  }
+
   /// Where a pointer [offset] from the top of [anchor]'s label stands, in
   /// rows of the rail from that top ([LayerRowDragTarget.pointerRowsAt]),
   /// read off the table every track's rail is drawn from — where the room
@@ -2713,11 +2726,11 @@ class _StoryboardRailRows {
     if (at < 0) {
       return null;
     }
-    final head = rows[at].held;
+    final head = rows[at].held?.address;
     final track = rows[at].track;
     final owns = switch ((anchor, head)) {
       (TrackRowAddress(), _) => (int index) => rows[index].track == track,
-      (_, final head?) => (int index) => ownsTheLane(head, rows[index].held),
+      (_, final head?) => (int index) => ownsTheLane(head, rows[index].held?.address),
       _ => (int _) => false,
     };
     return linesBeyondRow(
@@ -2744,7 +2757,7 @@ class _StoryboardRailRows {
         slots.add((extent: slot.height, room: 0, joinsNext: false));
         rows.add((
           standing: _standingAddressOf(slot),
-          held: slot.display?.address,
+          held: slot.display,
           // The rows' foot closes the last group and is no track's: a V
           // row's drag carries none of it (I-219).
           track: _inTheFoot(slot) ? null : track.id,

@@ -3338,6 +3338,85 @@ class LaneVerbs {
     }
   });
 
+  /// Whether [rowId]'s chain can hold every one of [effects] — by the gate an
+  /// add of its kind keeps ([EffectsAndFx.canAddEffect]).
+  bool rowTakesEffects(LayerId rowId, Iterable<LayerEffect> effects) {
+    if (trackIdOfTransformLaneCarrier(rowId) case final trackId?) {
+      return effects.every(
+        (effect) => _effectsAndFx.canAddEffectToTrack(trackId, effect.kind),
+      );
+    }
+    final row = laneVerbLayerFor(rowId);
+    return row != null &&
+        !_wearsBaseFx(row) &&
+        effects.every(
+          (effect) => _effectsAndFx.layerTakesEffect(row, effect.kind),
+        );
+  }
+
+  /// Moves the effects [named] so that [into]'s chain stands as [order]: those
+  /// of other rows leave them and arrive as they were, shown as an added one
+  /// is ([EffectsAndFx.showEffects]) and selected still. One undo.
+  void moveEffectsNamedByRows(
+    List<({Layer row, List<EffectId> effects})> named, {
+    required LayerId into,
+    required List<EffectId> order,
+  }) {
+    final target = laneVerbLayerFor(into);
+    if (target == null) {
+      return;
+    }
+    final arriving = [
+      for (final (:row, :effects) in named)
+        if (row.id != into) (row: row, effects: effects),
+    ];
+    final byId = {
+      for (final row in [target, ...arriving.map((each) => each.row)])
+        for (final effect in row.effects) effect.id: effect,
+    };
+    final step = arriving.isEmpty ? 'Reorder effects' : 'Move effects';
+    _project.historyManager.runAsOneStep(step, () {
+      for (final (:row, :effects) in arriving) {
+        _removeEffects(row, effects);
+      }
+      _commitLaneEffects(target, [
+        for (final id in order) byId[id]!,
+      ], description: step);
+      _effectsAndFx.showEffects(into, [
+        for (final (row: _, :effects) in arriving)
+          for (final id in effects) byId[id]!,
+      ]);
+    });
+    _followEffectsTo(into, arriving);
+  }
+
+  /// The rail's selection, the lanes of what [arriving] brought named on
+  /// [into], where they stand now — a conte row's lane by the layer in hand
+  /// on it, as [RowSelection.rowIsSelected] reads one.
+  void _followEffectsTo(
+    LayerId into,
+    List<({Layer row, List<EffectId> effects})> arriving,
+  ) {
+    if (arriving.isEmpty) {
+      return;
+    }
+    final brought = {
+      for (final (:row, :effects) in arriving) row.id: effects.toSet(),
+    };
+    bool followed(LaneRowAddress lane) =>
+        brought[laneVerbLayerFor(lane.layerId)?.id]?.contains(
+          parseEffectLaneId(lane.laneId)?.effectId,
+        ) ??
+        false;
+    _selection.rowSelection.value = [
+      for (final row in _selection.rowSelection.value)
+        if (row case final LaneRowAddress lane when followed(lane))
+          LaneRowAddress(into, lane.laneId)
+        else
+          row,
+    ];
+  }
+
   /// [layer]'s chain without [removed], committed as one edit.
   void _removeEffects(Layer layer, Iterable<EffectId> removed) {
     var effects = layer.effects;
