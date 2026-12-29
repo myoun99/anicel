@@ -102,7 +102,13 @@ void main() {
         reason: 'gap $slot',
       );
     }
-    expect(drop([last], slot: 3)![3], (last, inner));
+    for (final under in [inner, deep]) {
+      expect(
+        drop([last], slot: 3, under: under)![3],
+        (last, inner),
+        reason: 'right under a folder in a folder, over $under',
+      );
+    }
   });
 
   test('🎯the gap past a folder\'s last is in it over its rows and out of it '

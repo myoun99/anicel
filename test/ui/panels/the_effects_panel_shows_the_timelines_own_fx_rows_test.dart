@@ -335,6 +335,21 @@ void main() {
     final into = await dragOver(tester, headers[2], nameOf(tester, folderRow));
     expect(lit, findsOneWidget);
     expect(
+      find.descendant(
+        of: find.byType(EffectsPanel),
+        matching: find.byWidgetPredicate(
+          (widget) => switch (widget.key) {
+            ValueKey<String>(:final value) => value.startsWith(
+              'timeline-row-swallow-',
+            ),
+            _ => false,
+          },
+        ),
+      ),
+      findsOneWidget,
+      reason: 'that row alone',
+    );
+    expect(
       session.layerRowDragVerbs.inFlight.value!.joinLabel,
       contains(folder.name),
     );
