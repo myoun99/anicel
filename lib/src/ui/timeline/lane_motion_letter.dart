@@ -7,6 +7,7 @@ import '../text/app_strings.dart' show AppText;
 import '../theme/app_theme.dart' show AppShapes;
 import '../widgets/ellipsis_text.dart';
 import '../widgets/panel_flyout.dart' show RailFlyoutTrigger;
+import 'axis_turn.dart' show pastAlong;
 import 'lane_motion.dart';
 import 'property_lane_model.dart';
 import 'timeline_frame_span_layout.dart';
@@ -117,11 +118,9 @@ class LaneMotionLetter extends StatelessWidget {
     Color ink,
   ) {
     final across = axis == Axis.horizontal;
-    return Positioned(
-      left: across ? side : 0,
-      top: across ? 0 : side,
-      right: 0,
-      bottom: 0,
+    return pastAlong(
+      axis,
+      along: side,
       child: IgnorePointer(
         child: RotatedBox(
           quarterTurns: across ? 0 : 1,

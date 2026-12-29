@@ -1741,8 +1741,11 @@ final _bodies = cloneBodies('lib');
 /// `near_clones.dart --top 300` on the lane over its base (`e95ca983a7`):
 /// one gone, none added — `TimelineLayerControlsRow._laneToggle | _fxSwitch`:
 /// the twirl asks what a row has under it, which is its lanes or its cels.
+///
+/// 175 → 174 (2026-12-30, a-letter-says-how-a-row-goes-on): a third body
+/// wrote one line of small quiet words, and the three are one `quietLine`.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 175;
+  const ceiling = 174;
 
   test(
     'near-miss copies across bodies do not grow past their count',
