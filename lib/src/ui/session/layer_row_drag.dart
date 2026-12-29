@@ -174,7 +174,8 @@ class LayerRowDrag {
 
   /// The effects a drag on [pressed] carries: every one the rail's selection
   /// names while the pressed one is among them, that one alone when it is not
-  /// — the layer rows' own rule ([RowSelection.rowsActedOnBy]).
+  /// — the layer rows' own rule ([RowSelection.rowsActedOnBy]) —, a folder
+  /// with what stands in it either way.
   CarriedEffects _effectsCarriedBy(EffectRowSubject pressed) {
     final named = _laneVerbs.effectsNamedBySelectedRows;
     if (named.any(
@@ -196,7 +197,8 @@ class LayerRowDrag {
     }
     final row = _laneVerbs.laneVerbLayerFor(pressed.layerId);
     return [
-      if (row != null) (row: row, effects: [pressed.effectId]),
+      if (row != null)
+        (row: row, effects: LaneVerbs.withTheirs(row, [pressed.effectId])),
     ];
   }
 

@@ -40,9 +40,9 @@ void main() {
       LayerEffect.defaults(id: id, kind: kind);
 
   EditorSessionManager open({
+    List<LayerEffect>? onA,
     List<EffectId> onB = const [other],
     bool conte = false,
-    bool folder = false,
   }) {
     final session = EditorSessionManager(
       initialProject: Project(
@@ -73,11 +73,8 @@ void main() {
                     name: 'A',
                     kind: conte ? LayerKind.storyboard : LayerKind.animation,
                     frames: const [],
-                    effects: [
-                      effect(one, folder ? EffectKind.folder : EffectKind.blur),
-                      effect(two),
-                      effect(three),
-                    ],
+                    effects:
+                        onA ?? [effect(one), effect(two), effect(three)],
                   ),
                   Layer(
                     id: b,
@@ -163,6 +160,36 @@ void main() {
     expect(chainOf(session, a), [three, one, two]);
   });
 
+  /// The first in a folder, and one under that.
+  List<LayerEffect> inAFolder() => [
+    effect(three, EffectKind.folder),
+    effect(one).copyWith(folderId: three),
+    effect(two),
+  ];
+
+  test('a folder goes with what stands in it, chosen or not', () {
+    for (final chosen in [true, false]) {
+      final session = open(onA: inAFolder());
+      if (chosen) {
+        session.rowSelectionVerbs.rowSelection.value = [header(a, three)];
+      }
+      expect(drop(session, a, three, into: b, slot: 1), isTrue);
+
+      expect(chainOf(session, a), [two], reason: 'chosen: $chosen');
+      expect(chainOf(session, b), [other, three, one]);
+      expect(session.effectsAndFx.effectChainOf(b)!.last.folderId, three);
+    }
+  });
+
+  test('one that goes to another row leaves its folder behind', () {
+    final session = open(onA: inAFolder());
+    expect(drop(session, a, one, into: b, slot: 1), isTrue);
+
+    expect(chainOf(session, a), [three, two]);
+    expect(chainOf(session, b), [other, one]);
+    expect(session.effectsAndFx.effectChainOf(b)!.last.folderId, isNull);
+  });
+
   test('where they already stand is no landing', () {
     final session = open();
     session.rowSelectionVerbs.rowSelection.value = [
@@ -237,7 +264,10 @@ void main() {
 
   test('🎯over a folder on the conte\'s row, the header the rail draws is lit, '
       'and the drop is in it', () {
-    final session = open(conte: true, folder: true);
+    final session = open(
+      conte: true,
+      onA: [effect(one, EffectKind.folder), effect(two), effect(three)],
+    );
     final conte = trackConteRowId(trackId);
     final drags = session.layerRowDragVerbs;
     drags.beginLayerRowDrag(EffectRowSubject(conte, three));

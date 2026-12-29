@@ -3272,7 +3272,7 @@ class LaneVerbs {
   void _deleteForLaneSpan(TimelineLaneSelection lane, {required bool range}) {
     final layer = laneVerbLayerFor(lane.layerId);
     final removed = range && layer != null
-        ? _withTheirs(
+        ? withTheirs(
             layer,
             _effectsNamedByHeaders(lane.layerId, lane.spanLaneIds),
           )
@@ -3306,12 +3306,12 @@ class LaneVerbs {
   List<({Layer row, List<EffectId> effects})> get effectsNamedBySelectedRows =>
       [
         for (final (:row, :effects) in effectsHeadedBySelectedRows)
-          (row: row, effects: _withTheirs(row, effects)),
+          (row: row, effects: withTheirs(row, effects)),
       ];
 
   /// [effects] of [row], and what stands in the folders among them, in the
   /// chain's order.
-  static List<EffectId> _withTheirs(Layer row, List<EffectId> effects) => [
+  static List<EffectId> withTheirs(Layer row, List<EffectId> effects) => [
     for (final effect in row.effects)
       if (effects.contains(effect.id) ||
           row.effects
