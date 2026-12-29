@@ -183,6 +183,31 @@ void main() {
       );
     });
 
+    // Card a-lone-batch-leaves-the-twin-checkout-idle (12-29: the wide check
+    // began at one suite on a file of fourteen minutes).
+    test('a batch at one suite leaves the long files to one with more, and '
+        'takes them where nothing else is left', () {
+      final known = {
+        'long_test.dart': 800000,
+        for (var i = 0; i < 100; i++) 'f${i}_test.dart': 100000,
+      };
+      List<String> cut(List<String> left, {bool inTheLine = true}) =>
+          nextBatch(
+            left,
+            known,
+            suites: 1,
+            inTheLine: inTheLine,
+            fits: (_) => true,
+          );
+      final batch = cut(known.keys.toList());
+      expect(batch, isNot(contains('long_test.dart')));
+      final lasts = batch.fold(0, (sum, file) => sum + known[file]!) ~/ 1000;
+      expect(lasts, inInclusiveRange(200, 400));
+      expect(cut(const ['long_test.dart']), const ['long_test.dart']);
+      // No line decides there, so there is nothing to be soon over for.
+      expect(cut(known.keys.toList(), inTheLine: false), hasLength(101));
+    });
+
     // Card a-batchs-last-long-file-holds-its-places-idle (관제 12-20).
     test('🚨a batch with a file longer than the five minutes is filled to '
         'that file\'s end — no suite waits for it idle', () {
