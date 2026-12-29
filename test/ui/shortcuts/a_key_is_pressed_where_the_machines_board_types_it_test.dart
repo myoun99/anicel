@@ -335,8 +335,8 @@ void law() {
         },
         TargetPlatform.iOS: {
           LogicalKeyboardKey.lang1: '⌘かな',
-          LogicalKeyboardKey(0x0130000008a): '⌘変換',
-          LogicalKeyboardKey(0x0130000008b): '⌘無変換',
+          const LogicalKeyboardKey(0x0130000008a): '⌘変換',
+          const LogicalKeyboardKey(0x0130000008b): '⌘無変換',
         },
         TargetPlatform.android: {
           LogicalKeyboardKey.hiraganaKatakana: 'Meta+かな',
