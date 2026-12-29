@@ -5,7 +5,7 @@
 //! 2026-11-08) — the fixed answers here are what it was measured to give.
 
 use std::cell::Cell;
-use std::ffi::c_char;
+use std::ffi::{CString, c_char};
 use std::ptr;
 use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use audio_mix::{Clip, EnvelopeKey, Source};
 
+use crate::backend::NULL_HEADSET_NAME;
 use crate::transport::{MAX_BLOCK, Slot, Transport, mix_slot};
 use crate::*;
 
@@ -28,10 +29,30 @@ fn serial() -> MutexGuard<'static, ()> {
     SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Waits for `done`, up to five seconds of the wall.
+/// `name` as a door takes it, for as long as `call` runs.
+fn as_a_door_takes<T>(name: Option<&str>, call: impl FnOnce(*const c_char) -> T) -> T {
+    let name = name.map(|name| CString::new(name).expect("no NUL"));
+    call(name.as_ref().map_or(ptr::null(), |name| name.as_ptr()))
+}
+
+/// The null output of `channels` at `rate`, on the device called `name`.
+fn open_on(rate: i32, channels: i32, name: Option<&str>) -> i32 {
+    // SAFETY: null, or a NUL-terminated text that outlives the call.
+    as_a_door_takes(name, |name| unsafe { qa_audio_device_open_on(rate, channels, 1, name) })
+}
+
+/// The null capture at `rate`, on the device called `name`.
+fn capture_on(rate: i32, name: Option<&str>) -> i32 {
+    // SAFETY: as above.
+    as_a_door_takes(name, |name| unsafe { qa_audio_capture_start_on(rate, 1, name) })
+}
+
+/// Waits for `done`, up to twenty seconds of the wall: a null device is a
+/// thread, and a busy machine gets round to it late (one run of some 160
+/// was red under load at five).
 fn within(mut done: impl FnMut() -> bool) -> bool {
     let started = Instant::now();
-    while started.elapsed() < Duration::from_secs(5) {
+    while started.elapsed() < Duration::from_secs(20) {
         if done() {
             return true;
         }
@@ -660,7 +681,7 @@ fn a_negative_count_refuses_the_schedule_as_the_cs_did() {
 struct Output {
     count: extern "C" fn(i32, i32) -> i32,
     describe: Describe,
-    open: extern "C" fn(i32, i32, i32, i32) -> i32,
+    open: fn(i32, i32, Option<&str>) -> i32,
     close: extern "C" fn(),
     is_open: extern "C" fn() -> i32,
     sample_rate: extern "C" fn() -> i32,
@@ -673,7 +694,7 @@ impl Output {
         Output {
             count: qa_audio_device_count,
             describe: qa_audio_device_describe,
-            open: qa_audio_device_open,
+            open: open_on,
             close: qa_audio_device_close,
             is_open: qa_audio_device_is_open,
             sample_rate: qa_audio_device_sample_rate,
@@ -709,19 +730,17 @@ impl Output {
         // SAFETY: a null default is not written.
         say("no default", unsafe { (self.describe)(0, 0, [0u8; 64].as_mut_ptr().cast(), 64, ptr::null_mut()) }.to_string());
         for (rate, channels) in [(0, 2), (-48_000, 2), (48_000, 0), (48_000, 9), (48_000, -1)] {
-            say("refused", (self.open)(rate, channels, 1, -1).to_string());
+            say("refused", (self.open)(rate, channels, None).to_string());
         }
-        say("a bogus index", (self.open)(48_000, 2, 1, 999).to_string());
-        say("one past the list", (self.open)(48_000, 2, 1, 1).to_string());
-        say("open", (self.open)(48_000, 2, 1, 0).to_string());
+        say("open", (self.open)(48_000, 2, Some("NULL Playback Device")).to_string());
         say("geometry", format!("{} {} {} {}", (self.is_open)(), (self.sample_rate)(), (self.channels)(), (self.latency)()));
-        say("again, another rate", (self.open)(44_100, 1, 1, -1).to_string());
+        say("again, another rate", (self.open)(44_100, 1, None).to_string());
         // An open output keeps its context: the OS's asked for, the null's
         // answers.
         say("the open one's list", (self.count)(0, 0).to_string());
         (self.close)();
         say("closed", format!("{} {} {} {}", (self.is_open)(), (self.sample_rate)(), (self.channels)(), (self.latency)()));
-        say("by default", (self.open)(44_100, 1, 1, -1).to_string());
+        say("by default", (self.open)(44_100, 1, None).to_string());
         say("geometry", format!("{} {} {} {}", (self.is_open)(), (self.sample_rate)(), (self.channels)(), (self.latency)()));
         (self.close)();
         (self.close)();
@@ -770,8 +789,6 @@ fn the_null_backend_lists_and_opens_as_the_cs_did() {
             "refused: 0",
             "refused: 0",
             "refused: 0",
-            "a bogus index: 0",
-            "one past the list: 0",
             "open: 48000",
             "geometry: 1 48000 2 1440",
             "again, another rate: 48000",
@@ -787,7 +804,7 @@ fn the_null_backend_lists_and_opens_as_the_cs_did() {
 fn the_null_device_plays_and_stamps_its_clock() {
     let _serial = serial();
     let schedule = Schedule::new();
-    assert_eq!(qa_audio_device_open(48_000, 2, 1, -1), 48_000);
+    assert_eq!(open_on(48_000, 2, None), 48_000);
     // SAFETY: each count is its array's.
     let set = unsafe {
         qa_audio_device_set_schedule(
@@ -836,7 +853,7 @@ fn the_null_device_plays_and_stamps_its_clock() {
     // SAFETY: two values.
     assert_eq!(unsafe { qa_audio_device_clock(point.as_mut_ptr()) }, 1, "a run that ran out keeps its last point");
     qa_audio_device_close();
-    assert_eq!(qa_audio_device_open(48_000, 2, 1, -1), 48_000);
+    assert_eq!(open_on(48_000, 2, None), 48_000);
     // SAFETY: two values.
     assert_eq!(unsafe { qa_audio_device_clock(point.as_mut_ptr()) }, 0, "a device just opened has no point");
     qa_audio_device_play(0, 0, 0, 0);
@@ -849,7 +866,7 @@ fn the_null_device_plays_and_stamps_its_clock() {
 
 #[derive(Clone, Copy)]
 struct Capture {
-    start: extern "C" fn(i32, i32, i32) -> i32,
+    start: fn(i32, Option<&str>) -> i32,
     read: Read,
     stop: extern "C" fn(),
     is_open: extern "C" fn() -> i32,
@@ -864,7 +881,7 @@ struct Capture {
 impl Capture {
     fn rust() -> Capture {
         Capture {
-            start: qa_audio_capture_start,
+            start: capture_on,
             read: qa_audio_capture_read,
             stop: qa_audio_capture_stop,
             is_open: qa_audio_capture_is_open,
@@ -895,12 +912,10 @@ impl Capture {
         let geometry =
             || format!("{} {} {} {}", (self.is_open)(), (self.channels)(), (self.sample_rate)(), (self.latency)());
         say("a point with none open", format!("{:?}", self.point()));
-        say("refused", format!("{} {}", (self.start)(0, 1, -1), (self.start)(-1, 1, -1)));
-        say("a bogus index", format!("{} {}", (self.start)(48_000, 1, 9_999), (self.is_open)()));
-        say("one past the list", format!("{} {}", (self.start)(48_000, 1, 1), (self.is_open)()));
-        say("start", (self.start)(44_100, 1, 0).to_string());
+        say("refused", format!("{} {}", (self.start)(0, None), (self.start)(-1, None)));
+        say("start", (self.start)(44_100, Some("NULL Capture Device")).to_string());
         say("geometry", geometry());
-        say("again", (self.start)(48_000, 1, -1).to_string());
+        say("again", (self.start)(48_000, None).to_string());
         let mut drained = Vec::new();
         let mut scratch = vec![0.0f32; 48_000];
         say("nothing asked for", format!("{} {}", self.read(&mut scratch, 0), self.read(&mut scratch, -5)));
@@ -921,7 +936,7 @@ impl Capture {
         (self.stop)();
         say("stopped", format!("{} {:?} {}", geometry(), self.point(), (self.frames)()));
         say("read stopped", self.read(&mut scratch, 64).to_string());
-        say("restart", (self.start)(48_000, 1, -1).to_string());
+        say("restart", (self.start)(48_000, None).to_string());
         say("its own point", self.point().is_none_or(|[frames, _]| frames < 9_600).to_string());
         (self.stop)();
         (self.stop)();
@@ -940,8 +955,6 @@ fn the_null_capture_runs_as_the_cs_did() {
         [
             "a point with none open: None",
             "refused: 0 0",
-            "a bogus index: 0 0",
-            "one past the list: 0 0",
             "start: 44100",
             "geometry: 1 2 44100 1323",
             "again: 0",
@@ -964,8 +977,8 @@ fn the_null_capture_runs_as_the_cs_did() {
 #[test]
 fn capture_runs_beside_playback() {
     let _serial = serial();
-    assert_eq!(qa_audio_device_open(48_000, 2, 1, -1), 48_000);
-    assert_eq!(qa_audio_capture_start(48_000, 1, -1), 48_000);
+    assert_eq!(open_on(48_000, 2, None), 48_000);
+    assert_eq!(capture_on(48_000, None), 48_000);
     assert_eq!((qa_audio_device_is_open(), qa_audio_capture_is_open()), (1, 1));
     qa_audio_capture_stop();
     assert_eq!(qa_audio_device_is_open(), 1, "the output is never touched");
@@ -994,7 +1007,7 @@ fn an_output_that_lost_its_device_plays_on_from_the_default() {
     let _serial = serial();
     let schedule = Schedule::new();
     // A geometry of its own: the one opened again is the transport's.
-    assert_eq!(qa_audio_device_open(44_100, 1, 1, -1), 44_100);
+    assert_eq!(open_on(44_100, 1, None), 44_100);
     let latency = qa_audio_device_latency_samples();
     assert!(PLAYBACK.set_schedule(&schedule.clips, &schedule.sources, &schedule.keys));
     qa_audio_device_play(0, 0, 0, 0);
@@ -1015,28 +1028,172 @@ fn an_output_that_lost_its_device_plays_on_from_the_default() {
     assert_eq!((opened(|devices| &devices.playback), qa_audio_device_is_open()), (None, 0), "…nor for one closed");
 }
 
-#[test]
-fn a_device_chosen_by_name_that_lost_it_is_not_moved() {
-    let _serial = serial();
-    assert_eq!(qa_audio_device_count(0, 1), 1);
-    assert_eq!(qa_audio_device_open(48_000, 2, 1, 0), 48_000);
-    let chosen = opened(|devices| &devices.playback);
-    qa_audio_device_play(0, 0, 0, 0);
-    lose(|devices| &devices.playback);
-    // A block in flight when it was lost is handed whole.
-    thread::sleep(Duration::from_millis(30));
+/// The null headset, there while this stands: taken away when it goes, for
+/// the test after.
+struct Headset;
+
+impl Headset {
+    fn connected() -> Headset {
+        qa_audio_null_headset(1);
+        Headset
+    }
+}
+
+impl Drop for Headset {
+    fn drop(&mut self) {
+        qa_audio_null_headset(0);
+    }
+}
+
+/// What the output was opened for, and whether another stands in for it.
+fn stands_for() -> (Option<String>, bool) {
+    let devices = devices();
+    let opened = devices.playback.as_ref().expect("an output");
+    (opened.chosen.clone(), opened.stands_in)
+}
+
+fn on_the_headset(stands_in: bool) -> (Option<String>, bool) {
+    (Some(NULL_HEADSET_NAME.to_owned()), stands_in)
+}
+
+/// The run goes on from where it stands now.
+fn plays_on() -> bool {
     let before = qa_audio_device_position();
-    thread::sleep(Duration::from_millis(100));
-    assert_eq!(opened(|devices| &devices.playback), chosen, "the device chosen stays the one chosen…");
-    assert_eq!(qa_audio_device_position(), before, "…and, lost, hands nothing more");
+    within(|| qa_audio_device_position() > before + 4_410)
+}
+
+// 유저 2026-12-30: 「에어팟으로 소리듣다가, 끄고 재생하니까 재생이 시작안되거든?」
+#[test]
+fn an_output_chosen_by_name_that_is_taken_away_plays_on_from_the_default() {
+    let _serial = serial();
+    let headset = Headset::connected();
+    assert_eq!(open_on(48_000, 2, Some(NULL_HEADSET_NAME)), 48_000);
+    assert_eq!(stands_for(), on_the_headset(false), "premise: it plays on the one chosen");
+    qa_audio_device_play(0, 0, 0, 0);
+    assert!(within(|| qa_audio_device_position() > 0), "premise: the run plays");
+    let before = qa_audio_device_position();
+    drop(headset);
+    assert!(within(|| stands_for() == on_the_headset(true)), "the default stands in, for the one chosen still");
+    assert!(qa_audio_device_position() >= before, "the run goes on from where it was…");
+    assert!(plays_on(), "…on the default");
     qa_audio_device_close();
+}
+
+#[test]
+fn an_output_taken_away_with_nothing_playing_starts_the_next_play() {
+    let _serial = serial();
+    let headset = Headset::connected();
+    assert_eq!(open_on(48_000, 2, Some(NULL_HEADSET_NAME)), 48_000);
+    drop(headset);
+    assert!(within(|| stands_for().1), "the default stands in");
+    qa_audio_device_play(0, 0, 0, 0);
+    assert!(plays_on(), "the next play begins");
+    qa_audio_device_close();
+}
+
+#[test]
+fn an_output_chosen_that_is_not_there_opens_on_the_default_in_its_place() {
+    let _serial = serial();
+    assert_eq!(open_on(48_000, 2, Some(NULL_HEADSET_NAME)), 48_000);
+    assert_eq!(stands_for(), on_the_headset(true));
+    qa_audio_device_close();
+    assert_eq!(open_on(48_000, 2, None), 48_000);
+    assert_eq!(stands_for(), (None, false), "the default chosen stands in for nothing");
+    qa_audio_device_close();
+}
+
+#[test]
+fn an_output_goes_back_to_the_one_chosen_when_it_is_there_again_never_under_a_run() {
+    let _serial = serial();
+    assert_eq!(open_on(48_000, 2, Some(NULL_HEADSET_NAME)), 48_000);
+    let standing_in = opened(|devices| &devices.playback).expect("premise: an output");
+    go_back_to_the_chosen(standing_in);
+    assert_eq!(opened(|devices| &devices.playback), Some(standing_in), "not there: what stands in stays, untouched");
+    qa_audio_device_play(0, 0, 0, 0);
+    let _headset = Headset::connected();
+    go_back_to_the_chosen(standing_in);
+    assert_eq!(opened(|devices| &devices.playback), Some(standing_in), "not under a run");
+    thread::sleep(LOOKS_EVERY + Duration::from_millis(300));
+    assert_eq!(stands_for(), on_the_headset(true), "…nor by the one that looks out for it");
+    qa_audio_device_stop();
+    assert!(within(|| stands_for() == on_the_headset(false)), "back, with nobody asking");
+    qa_audio_device_play(0, 0, 0, 0);
+    assert!(plays_on(), "the next play is heard there");
+    qa_audio_device_close();
+    go_back_to_the_chosen(standing_in);
+    assert_eq!(qa_audio_device_is_open(), 0, "nor does one closed open again");
+    qa_audio_null_headset(0);
+    assert_eq!(open_on(48_000, 2, Some(NULL_HEADSET_NAME)), 48_000);
+    let another = opened(|devices| &devices.playback);
+    qa_audio_null_headset(1);
+    go_back_to_the_chosen(standing_in);
+    assert_eq!(opened(|devices| &devices.playback), another, "…nor is another's open its to move");
+    qa_audio_device_close();
+}
+
+#[test]
+fn the_one_chosen_is_looked_for_only_while_the_default_stands_in_for_it() {
+    let _serial = serial();
+    let _headset = Headset::connected();
+    assert_eq!(open_on(48_000, 2, Some(NULL_HEADSET_NAME)), 48_000);
+    let open = opened(|devices| &devices.playback);
+    thread::sleep(LOOKS_EVERY + Duration::from_millis(300));
+    assert_eq!(opened(|devices| &devices.playback), open, "one on the device chosen is left as it is");
+    qa_audio_device_close();
+}
+
+#[test]
+fn a_take_whose_microphone_is_taken_away_counts_on_from_the_default() {
+    let _serial = serial();
+    let headset = Headset::connected();
+    assert_eq!(capture_on(48_000, Some(NULL_HEADSET_NAME)), 48_000);
+    assert!(within(|| qa_audio_capture_frames() > 0), "premise: the take runs");
+    let before = qa_audio_capture_frames();
+    drop(headset);
+    assert!(within(|| qa_audio_capture_frames() > before + 9_600), "the take goes on counting");
+    assert!(devices().capture.as_ref().is_some_and(|opened| opened.stands_in), "…from the default");
+    qa_audio_capture_stop();
+}
+
+#[test]
+fn a_device_that_stands_still_hands_nothing_and_is_there() {
+    let _serial = serial();
+    let _headset = Headset::connected();
+    assert_eq!(open_on(48_000, 2, Some(NULL_HEADSET_NAME)), 48_000);
+    qa_audio_null_headset(2);
+    // A block in flight as it is told is handed whole.
+    thread::sleep(Duration::from_millis(30));
+    qa_audio_device_play(0, 0, 0, 0);
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!((qa_audio_device_position(), qa_audio_device_is_playing()), (0, 1));
+    assert_eq!(qa_audio_device_count(0, 1), 2, "listed all the same");
+    qa_audio_null_headset(1);
+    assert!(plays_on(), "…and goes on when it does");
+    qa_audio_device_close();
+}
+
+#[test]
+fn a_device_is_opened_on_the_one_chosen_or_on_the_default_never_on_nothing() {
+    let asked = |chosen: Option<&str>, opens: &[Option<&str>]| {
+        let mut tried = Vec::new();
+        let opened = on_the_chosen_or_the_default(chosen, |name| {
+            tried.push(name.map(str::to_owned));
+            opens.contains(&name).then_some(())
+        });
+        (opened.map(|((), stands_in)| stands_in), tried.len())
+    };
+    assert_eq!(asked(Some("a"), &[Some("a"), None]), (Some(false), 1), "the one chosen, and no other is asked");
+    assert_eq!(asked(Some("a"), &[None]), (Some(true), 2), "…or the default in its place");
+    assert_eq!(asked(None, &[None]), (Some(false), 1), "the default chosen stands in for nothing");
+    assert_eq!(asked(Some("a"), &[]), (None, 2));
+    assert_eq!(asked(None, &[]), (None, 1), "…and is asked once");
 }
 
 #[test]
 fn a_device_with_no_default_to_open_again_on_is_closed() {
     let _serial = serial();
-    assert_eq!(qa_audio_device_open(48_000, 2, 1, -1), 48_000);
-    assert_eq!(qa_audio_capture_start(48_000, 1, -1), 48_000);
+    assert_eq!(open_on(48_000, 2, None), 48_000);
+    assert_eq!(capture_on(48_000, None), 48_000);
     qa_audio_device_play(0, 0, 0, 0);
     let (output, capture) = (opened(|devices| &devices.playback), opened(|devices| &devices.capture));
     devices().context = None;
@@ -1049,7 +1206,7 @@ fn a_device_with_no_default_to_open_again_on_is_closed() {
 #[test]
 fn a_capture_that_lost_its_device_counts_on_from_the_default() {
     let _serial = serial();
-    assert_eq!(qa_audio_capture_start(48_000, 1, -1), 48_000);
+    assert_eq!(capture_on(48_000, None), 48_000);
     assert!(within(|| qa_audio_capture_frames() > 0), "premise: the take runs");
     let lost = opened(|devices| &devices.capture).expect("premise: a capture");
     let before = qa_audio_capture_frames();
@@ -1065,21 +1222,20 @@ fn a_capture_that_lost_its_device_counts_on_from_the_default() {
 }
 
 #[test]
-fn only_a_stream_on_the_default_that_lost_its_device_asks_again() {
+fn only_a_stream_that_lost_its_device_asks_again() {
     use cpal::ErrorKind::{DeviceBusy, DeviceNotAvailable, StreamInvalidated};
-    let asked = |follows: bool, kind: cpal::ErrorKind| {
+    let asked = |kind: cpal::ErrorKind| {
         let asks = Arc::new(AtomicI32::new(0));
         let counted = Arc::clone(&asks);
-        let mut errors = crate::backend::on_error(follows.then_some(move || {
+        let mut errors = crate::backend::on_error(move || {
             counted.fetch_add(1, SeqCst);
-        }));
+        });
         errors(kind.into());
         asks.load(SeqCst)
     };
-    assert_eq!(asked(true, StreamInvalidated), 1, "the default changed under it");
-    assert_eq!(asked(true, DeviceNotAvailable), 1, "no default is left");
-    assert_eq!(asked(true, DeviceBusy), 0, "any other error is not a lost device");
-    assert_eq!(asked(false, StreamInvalidated), 0, "a device chosen by name stays the one chosen");
+    assert_eq!(asked(StreamInvalidated), 1, "the default changed under it");
+    assert_eq!(asked(DeviceNotAvailable), 1, "it was taken away");
+    assert_eq!(asked(DeviceBusy), 0, "any other error is not a lost device");
 }
 
 #[test]

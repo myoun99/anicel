@@ -634,7 +634,7 @@ class _DeafRecorder extends AudioRecorder {
   int start({
     required int sampleRate,
     bool useNullBackend = false,
-    int deviceIndex = -1,
+    String? deviceName,
   }) => 0;
 
   @override

@@ -18,6 +18,54 @@ void main() {
     nowMicros: nowMicros,
   );
 
+  /// Whether each look, [apart] from the one before, finds the device
+  /// standing — one whose count [moves] or does not.
+  List<bool> looksAt(
+    HeardOnTheDevice heard, {
+    required int looks,
+    Duration apart = const Duration(milliseconds: 100),
+    bool moves = false,
+    int from = 0,
+  }) => [
+    for (var i = 0; i < looks; i += 1)
+      heard.standsStill(
+        readAt(
+          1000000 + from + i * apart.inMicroseconds,
+          handed: 48000 + (moves ? i : 0),
+        ),
+      ),
+  ];
+
+  // 유저 2026-12-30: 「에어팟으로 소리듣다가, 끄고 재생하니까 재생이
+  // 시작안되거든?」
+  test('🚨a device whose count stands for two seconds of looks stands still, '
+      'and one that counts does not', () {
+    HeardOnTheDevice armed() =>
+        HeardOnTheDevice(frameClockNow: () => 0)
+          ..arm(deviceRate: rate, carriesFor: 4800);
+    final stood = looksAt(armed(), looks: 21);
+    expect(stood.indexOf(true), 20, reason: 'at two seconds, not before');
+    expect(looksAt(armed(), looks: 60, moves: true), everyElement(isFalse));
+
+    final again = armed();
+    looksAt(again, looks: 20);
+    again.arm(deviceRate: rate, carriesFor: 4800);
+    expect(
+      looksAt(again, looks: 20, from: 2000000),
+      everyElement(isFalse),
+      reason: 'started afresh, it is counted afresh',
+    );
+  });
+
+  test('🚨an app that stood with its device has not seen it stand', () {
+    final heard = HeardOnTheDevice(frameClockNow: () => 0)
+      ..arm(deviceRate: rate, carriesFor: 4800);
+    expect(
+      looksAt(heard, looks: 3, apart: const Duration(seconds: 60)),
+      everyElement(isFalse),
+    );
+  });
+
   test('🚨a moment after now is the count now, carried on to it at the '
       'device\'s rate', () {
     final heard = HeardOnTheDevice(frameClockNow: () => 1010000)

@@ -684,6 +684,14 @@ class MediaRun {
       _rasters.forgetRefusals();
       _retriedAt = elapsed;
     }
+    if (!_soundComing && sound.lostItsOutput) {
+      // Its output went away: the run stands here till its sound has one
+      // again, as after a press ([_soundHasCome]).
+      _surface.setState(() {
+        soundSeconds = _resumeSeconds();
+        buffering = _soundComing = true;
+      });
+    }
     sound.keepStreaming(frameTime: frameShownAt());
     // 🚨BEFORE the turn, from the page on screen — the page the cache will
     // not let go ([PageRasters.shown]). Asked after it, the new frame could

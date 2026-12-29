@@ -65,144 +65,58 @@ void main() {
       expect(capture, isNotEmpty,
           reason: 'capture enumeration is R5 recording groundwork');
 
-      // Open BY INDEX 0 — the same device the enumeration described.
+      // Open BY NAME — the same device the enumeration described.
       final rate = device.open(
         sampleRate: 48000,
         channels: 2,
         useNullBackend: true,
-        deviceIndex: 0,
+        deviceName: playback.first.name,
       );
       expect(rate, greaterThan(0));
       device.close();
     });
 
-    test('a bogus index FAILS instead of opening something else', () {
+    // 유저 2026-12-30: 「끄고 재생하니까 재생이 시작안되거든?」 — the engine's
+    // own suite holds the rule; here, that a name reaches it.
+    test('🚨a name opens the one it names, and the default stands in for one '
+        'that is not there', () {
       final device = QaAudioDevice.instance!;
-      expect(
-        device.open(
-          sampleRate: 48000,
-          channels: 2,
-          useNullBackend: true,
-          deviceIndex: 999,
-        ),
-        0,
-        reason: 'the fallback to default must be the CALLER\'s informed '
-            'choice, never a silent substitution',
-      );
-      // And the deliberate fallback works.
-      expect(
-        device.open(sampleRate: 48000, channels: 2, useNullBackend: true),
-        greaterThan(0),
-      );
+      const headset = QaAudioDevice.debugNullHeadsetName;
+      List<String> speakers() => [
+        for (final entry
+            in device.devicesOf(capture: false, useNullBackend: true))
+          entry.name,
+      ];
+      expect(speakers(), isNot(contains(headset)), reason: 'premise');
+      expect(device.open(useNullBackend: true, deviceName: headset), 48000);
+      expect(device.openedFor, headset, reason: 'still the one chosen');
+      device.close();
+
+      device.debugNullHeadset(connected: true);
+      addTearDown(() => device.debugNullHeadset(connected: false));
+      expect(speakers(), contains(headset));
+      expect(device.open(useNullBackend: true, deviceName: headset), 48000);
+      device.debugNullHeadset(connected: true, still: true);
+      final stood = device.positionSamples;
+      device.play(startSample: 0);
+      expect(device.isPlaying, isTrue);
+      expect(device.positionSamples, stood, reason: 'opened on THAT device');
       device.close();
     });
 
-    test('name-to-index mapping finds the enumerated device; the helper '
-        'maps null and missing names to the default', () {
+    test('openAudioOutput opens the output named, for the setting it was '
+        'opened under', () {
       final device = QaAudioDevice.instance!;
-      // Positive case against the NULL backend's own list (the production
-      // helper enumerates the default backend, which differs on purpose).
-      final playback = device.devicesOf(capture: false, useNullBackend: true);
-      final index = playback.indexWhere(
-        (entry) => entry.name == playback.first.name,
-      );
-      expect(index, 0);
-      // The helper's fallback paths hold on any machine, sound card or
-      // not: null and unattached names mean the system default.
-      expect(audioDeviceIndexByName(device, capture: false, name: null), -1);
-      expect(
-        audioDeviceIndexByName(
-          device,
-          capture: false,
-          name: 'no-such-speaker',
-        ),
-        -1,
-        reason: 'unplugged hardware falls back to the system default',
-      );
-      // The capture side answers on the same two paths (R5), so the one
-      // search is exercised on both kinds.
-      expect(audioDeviceIndexByName(device, capture: true, name: null), -1);
-      expect(
-        audioDeviceIndexByName(device, capture: true, name: 'no-such-mic'),
-        -1,
-        reason: 'an unplugged microphone falls back to the system default',
-      );
-
-      // And it searches the SIDE it was asked for. Only real hardware can
-      // show that: the helper enumerates the default backend on purpose,
-      // and a runner with no sound card has two empty lists, where every
-      // name answers -1 whichever side is read.
-      final speakers = device.devicesOf(capture: false);
-      final mics = device.devicesOf(capture: true);
-      for (final (capture, list) in [(false, speakers), (true, mics)]) {
-        if (list.isEmpty) {
-          continue;
-        }
+      expect(device.open(useNullBackend: true), greaterThan(0));
+      device.close();
+      for (final name in ['no-such-speaker', null]) {
         expect(
-          audioDeviceIndexByName(
-            device,
-            capture: capture,
-            name: list.first.name,
-          ),
-          0,
-          reason: 'the first enumerated device on this side is index 0',
+          openAudioOutput(device, sampleRate: 48000, preferredName: name),
+          isTrue,
         );
-        final other = capture ? speakers : mics;
-        final onlyHere = list
-            .map((entry) => entry.name)
-            .where((name) => other.every((entry) => entry.name != name));
-        if (onlyHere.isNotEmpty) {
-          expect(
-            audioDeviceIndexByName(
-              device,
-              capture: !capture,
-              name: onlyHere.first,
-            ),
-            -1,
-            reason: 'a name that exists only on one side is not found on '
-                'the other — the kind axis really reaches the enumeration',
-          );
-        }
+        expect(device.openedFor, name);
+        device.close();
       }
-    });
-
-    test('openAudioOutput opens on an unattached NAME — the fallback is to '
-        'the system default, never to silence (AUDIO-PRO R4)', () {
-      final device = QaAudioDevice.instance!;
-      // 🚨ASK WHETHER THE DEFAULT OPENS, not whether anything enumerates.
-      // A runner with no sound card still lists an ALSA default and then
-      // refuses to open it, so the enumeration answered yes and this bench
-      // failed for want of hardware (Linux CI, 2026-09-22 — the first guard
-      // asked `devicesOf` and never fired). What is under test is WHICH
-      // device the fallback picks, and that presupposes a default that
-      // opens; where none does, there is nothing to fall back to.
-      //
-      // ⚠️It keeps its teeth: a machine whose default opens must also open
-      // through the unattached name below, and a failure there is the
-      // product's, not the runner's.
-      if (device.open(sampleRate: 48000, channels: 2) <= 0) {
-        markTestSkipped('no playback device opens on this machine');
-        return;
-      }
-      device.close();
-      expect(
-        openAudioOutput(
-          device,
-          sampleRate: 48000,
-          preferredName: 'no-such-speaker',
-        ),
-        isTrue,
-        reason: 'the name resolves to -1, so the FIRST open is the default',
-      );
-      expect(device.isOpen, isTrue);
-      device.close();
-
-      expect(
-        openAudioOutput(device, sampleRate: 48000, preferredName: null),
-        isTrue,
-        reason: 'no preference is the same default',
-      );
-      device.close();
     });
   });
 
@@ -976,19 +890,18 @@ void main() {
       );
     });
 
-    test('a bad device index fails rather than opening something else', () {
+    test('🚨a microphone that is not there is stood in for by the default', () {
       final device = QaAudioDevice.instance!;
-      // Refresh the enumeration so the index check has a live list.
-      device.devicesOf(capture: true, useNullBackend: true);
       expect(
         device.captureStart(
           sampleRate: 48000,
           useNullBackend: true,
-          deviceIndex: 9999,
+          deviceName: 'no-such-mic',
         ),
-        0,
+        48000,
       );
-      expect(device.captureIsOpen, isFalse);
+      expect(device.captureIsOpen, isTrue);
+      device.captureStop();
     });
 
     test('capture runs BESIDE playback on one context '
@@ -1103,14 +1016,10 @@ void main() {
 
     test('a vanished saved microphone falls back to the default', () {
       final recorder = AudioRecorder(device: QaAudioDevice.instance);
-      // Index 9999 cannot exist; the recorder retries with the system
-      // default rather than failing the take (the R4 informed-fallback
-      // contract, applied by the caller).
-      QaAudioDevice.instance!.devicesOf(capture: true, useNullBackend: true);
       final rate = recorder.start(
         sampleRate: 48000,
         useNullBackend: true,
-        deviceIndex: 9999,
+        deviceName: 'no-such-mic',
       );
       expect(rate, 48000);
       expect(recorder.stop(), isNotNull);

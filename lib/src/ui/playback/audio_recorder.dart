@@ -79,31 +79,23 @@ class AudioRecorder {
   /// the chunks needs no conform). Returns the delivered rate, or 0 when
   /// the device could not open (no binary, no microphone, no permission).
   ///
-  /// [deviceIndex] follows the R4 contract: -1 = system default, a bad
-  /// index fails. Resolve a saved name with
-  /// [audioDeviceIndexByName] (`capture: true`).
+  /// [deviceName] is the microphone the settings name, or null for the
+  /// system default, which stands in for one that is not there
+  /// ([QaAudioDevice.captureStart]).
   int start({
     required int sampleRate,
     bool useNullBackend = false,
-    int deviceIndex = -1,
+    String? deviceName,
   }) {
     final device = _device;
     if (device == null || isRecording || device.captureIsOpen) {
       return 0;
     }
-    var rate = device.captureStart(
+    final rate = device.captureStart(
       sampleRate: sampleRate,
       useNullBackend: useNullBackend,
-      deviceIndex: deviceIndex,
+      deviceName: deviceName,
     );
-    // A vanished saved microphone falls back to the system default — the
-    // same deliberate, logged-in-settings fallback playback makes.
-    if (rate == 0 && deviceIndex >= 0) {
-      rate = device.captureStart(
-        sampleRate: sampleRate,
-        useNullBackend: useNullBackend,
-      );
-    }
     if (rate == 0) {
       return 0;
     }

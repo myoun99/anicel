@@ -224,7 +224,7 @@ class _RateProbeRecorder extends AudioRecorder {
   int start({
     required int sampleRate,
     bool useNullBackend = false,
-    int deviceIndex = -1,
+    String? deviceName,
   }) {
     requestedSampleRate = sampleRate;
     _started = true;

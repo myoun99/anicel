@@ -73,6 +73,30 @@ void main() {
     controller.stop();
   });
 
+  // 유저 2026-12-30: 「끄고 재생하니까 재생이 시작안되거든?」
+  testWidgets('🚨a run whose device stood goes on by its own clock from the '
+      'frame it stands on — the time it stood is not caught up', (
+    tester,
+  ) async {
+    controller.attachTicker(const TestVSync());
+    controller.play(scope: PlaybackScope.activeCut);
+    clock = const ClockReading(globalFrame: 2);
+    for (var i = 0; i < 20; i += 1) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(controller.globalFrameIndexListenable.value, 2, reason: 'premise');
+
+    clock = null;
+    controller.goOnByTheWallClock();
+    await tester.pump();
+    expect(controller.globalFrameIndexListenable.value, 2);
+    await tester.pump(const Duration(milliseconds: 310));
+    expect(controller.globalFrameIndexListenable.value, 5);
+    controller.stop();
+    controller.goOnByTheWallClock();
+    expect(controller.isActive, isFalse, reason: 'no run, nothing to go on');
+  });
+
   /// The-clock-is-read-when-the-tick-runs: a tick hands the clock the time
   /// of the frame it runs in, so the clock can be read at that time and not
   /// at the moment the tick happened to run.

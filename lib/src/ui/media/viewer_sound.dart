@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import '../../models/project_frame_rate.dart';
@@ -133,6 +134,15 @@ class ViewerSound {
   /// ([QaAudioDevice.meterPeaks]) — silence while it is not.
   ({double left, double right}) get meterPeaks =>
       _device?.meterPeaks ?? (left: 0, right: 0);
+
+  /// Whether the output went away under this sound, and what there is now
+  /// would not take its rate: closed, it plays nothing till the sound is
+  /// made ready again ([prepare]) — as the canvas's run waits for one
+  /// (`AudioDeviceTransport`).
+  bool get lostItsOutput {
+    final device = _device;
+    return device != null && !device.isOpen;
+  }
 
   /// Starts [sourcePath] at [fromSeconds], as loud as [gain]
   /// ([ViewerLoudness.gain]) — once it is armed there ([prepare]), which
@@ -327,10 +337,24 @@ class ViewerSound {
     }
     // A look of the run: a sound started since the last one starts now.
     _start.look(frameTime: frameTime);
+    final clock = device.readClock();
+    if (device.isPlaying && _heard.standsStill(clock)) {
+      // As the canvas's run: on without it, and the output opened again.
+      stop();
+      unawaited(
+        openAudioOutputAhead(
+          device,
+          sampleRate: conformStore.projectSampleRate,
+          preferredName: resolveOutputDeviceName?.call(),
+          anew: true,
+        ),
+      );
+      return null;
+    }
     final heard = math.max(
       _startSample,
       _heard.heard(
-        device.readClock(),
+        clock,
         frameTime: frameTime,
         latencySamples: device.latencySamples,
         userOffsetSamples: resolveUserOffsetSamples(_deviceRate),

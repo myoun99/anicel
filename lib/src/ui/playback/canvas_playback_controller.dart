@@ -605,6 +605,17 @@ class CanvasPlaybackController extends ChangeNotifier
     _clock.start(vsync);
   }
 
+  /// The run goes on by its own clock from the frame it stands on: the
+  /// device its clock was read from counts no more
+  /// ([resolveAudioClock]), and the time it stood is nobody's to catch up.
+  /// A run whose sound is on its way again stands at its next frame, as any
+  /// does ([waitsOn]).
+  void goOnByTheWallClock() {
+    if (_run != null && !isWaiting) {
+      _startTicker();
+    }
+  }
+
   /// Every way a run's clock ends — stopped, dragged, stood on a frame to
   /// wait, its view gone, the controller itself — comes through here.
   void _stopTicker() => _clock.stop();

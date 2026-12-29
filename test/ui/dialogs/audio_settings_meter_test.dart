@@ -102,7 +102,7 @@ class _FakeRecorder extends AudioRecorder {
   int start({
     required int sampleRate,
     bool useNullBackend = false,
-    int deviceIndex = -1,
+    String? deviceName,
   }) {
     _started = true;
     return 48000;

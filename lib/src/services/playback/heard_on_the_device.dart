@@ -60,6 +60,23 @@ final class HeardOnTheDevice {
   /// lap — null until the arm's first reading.
   int? _furthest;
 
+  /// How long a device that plays may count nothing on before it is taken
+  /// for one that will not ([standsStill]): far past any callback, and past
+  /// the time a lost device takes to be opened again on another
+  /// (🔬63–272 ms an open).
+  static const Duration standsStillAfter = Duration(seconds: 2);
+
+  /// The most one look counts towards that: looks come at every vsync, and
+  /// an app that stood — put behind another, with its device — saw nothing
+  /// stand in the meantime.
+  static const Duration _aLookCounts = Duration(milliseconds: 250);
+
+  /// The count at the latest look and when that was, and how long the looks
+  /// have seen it stand.
+  int? _countedTo;
+  int _lookedAtMicros = 0;
+  int _stoodMicros = 0;
+
   /// The device was started afresh ([DeviceClockLine.arm]): what was heard
   /// before is of another run.
   void arm({
@@ -70,12 +87,33 @@ final class HeardOnTheDevice {
   }) {
     _deviceRate = deviceRate;
     _furthest = null;
+    _countedTo = null;
     _line.arm(
       deviceRate: deviceRate,
       carriesFor: carriesFor,
       lapFrom: lapFrom,
       lapSamples: lapSamples,
     );
+  }
+
+  /// Whether the device, playing, has handed nothing for
+  /// [standsStillAfter] of its own clock, over every look since: whatever
+  /// ails it, a picture that goes by it stands with it — so whoever reads
+  /// it goes on without (유저 2026-12-30: 「끄고 재생하니까 재생이
+  /// 시작안되거든?」). ⛔Ask it of a device that is playing alone: one that
+  /// is silent counts nothing either.
+  bool standsStill(DeviceClockReading clock) {
+    if (_countedTo == clock.stairSamples) {
+      _stoodMicros += math.min(
+        clock.nowMicros - _lookedAtMicros,
+        _aLookCounts.inMicroseconds,
+      );
+    } else {
+      _countedTo = clock.stairSamples;
+      _stoodMicros = 0;
+    }
+    _lookedAtMicros = clock.nowMicros;
+    return _stoodMicros >= standsStillAfter.inMicroseconds;
   }
 
   /// The sample heard at [frameTime] — the moment the frame the reading is

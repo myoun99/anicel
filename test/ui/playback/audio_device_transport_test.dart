@@ -1471,6 +1471,118 @@ void main() {
     store.dispose();
   });
 
+  // 유저 2026-12-30: 「에어팟으로 소리듣다가, 끄고 재생하니까 재생이
+  // 시작안되거든?」 — a chosen output gone, or standing, holds no run.
+  group('the output chosen goes away', () {
+    const headset = QaAudioDevice.debugNullHeadsetName;
+
+    /// The device open on the headset, and a transport that plays on it.
+    Future<(QaAudioDevice, AudioDeviceTransport)> onTheHeadset() async {
+      final device = QaAudioDevice.instance!
+        ..debugNullHeadset(connected: true);
+      addTearDown(() => device.debugNullHeadset(connected: false));
+      expect(
+        device.open(useNullBackend: true, deviceName: headset),
+        greaterThan(0),
+      );
+      final store = _residentStore()..resultFor('tone.wav');
+      addTearDown(store.dispose);
+      await pumpEventQueue();
+      final transport = buildTransport(store, outputName: () => headset);
+      addTearDown(transport.dispose);
+      waitForTheSound(transport);
+      return (device, transport);
+    }
+
+    test('🚨with nothing playing: the next play starts, with its sound',
+        () async {
+      final (device, transport) = await onTheHeadset();
+      device.debugNullHeadset(connected: false);
+
+      controller.play(scope: PlaybackScope.activeCut);
+      expect(
+        await pollUntil(
+          () => (transport.clockStatus()?.globalFrame ?? 0) >= 2,
+          patience: deviceStoppedAfter,
+        ),
+        isTrue,
+        reason: 'the run goes on',
+      );
+      expect(transport.carryingPlayback, isTrue);
+      expect(transport.outputRefused, isFalse);
+      expect(device.openedFor, headset, reason: 'the setting stands');
+      controller.stop();
+      await pumpEventQueue();
+    });
+
+    test('🚨under a run: it goes on from where it was', () async {
+      final (device, transport) = await onTheHeadset();
+      controller.play(scope: PlaybackScope.activeCut);
+      Future<bool> reaches(int frame) => pollUntil(
+        () => (transport.clockStatus()?.globalFrame ?? 0) >= frame,
+        patience: deviceStoppedAfter,
+      );
+      expect(await reaches(2), isTrue, reason: 'premise');
+      device.debugNullHeadset(connected: false);
+      expect(await reaches(5), isTrue);
+      expect(transport.carryingPlayback, isTrue);
+      controller.stop();
+      await pumpEventQueue();
+    });
+
+    test('🚨a device whose clock stands holds no run: it goes on without '
+        'sound, and says so', () async {
+      final (device, transport) = await onTheHeadset();
+      device.debugNullHeadset(connected: true, still: true);
+      controller.play(scope: PlaybackScope.activeCut, startGlobalFrame: 3);
+      expect(transport.carryingPlayback, isTrue, reason: 'premise');
+      expect(
+        await pollUntil(
+          () => transport.clockStatus() == null,
+          patience: deviceStoppedAfter,
+        ),
+        isTrue,
+        reason: 'the run goes by its own clock',
+      );
+      expect(transport.outputRefused, isTrue);
+      expect(controller.playlistFrame, 3, reason: 'from where it stands');
+      expect(controller.isPlaying, isTrue);
+
+      await pollUntil(() => !device.isOpening);
+      device.debugNullHeadset(connected: true);
+      controller.stop();
+      controller.play(scope: PlaybackScope.activeCut);
+      expect(
+        await pollUntil(() => transport.carryingPlayback),
+        isTrue,
+        reason: 'the next run has its sound again',
+      );
+      expect(transport.outputRefused, isFalse);
+      controller.stop();
+      await pumpEventQueue();
+    });
+
+    test('🚨an output closed under a run is not its end: the run waits for '
+        'one, and goes on from where it stood', () async {
+      final (device, transport) = await onTheHeadset();
+      controller.play(scope: PlaybackScope.activeCut, startGlobalFrame: 3);
+      transport.clockStatus();
+      device.close();
+
+      final says = transport.clockStatus();
+      expect((says?.globalFrame, says?.ended), (3, false));
+      expect(transport.soundIsComing, isTrue);
+      expect(
+        await pollUntil(() => transport.carryingPlayback),
+        isTrue,
+        reason: 'opened again',
+      );
+      expect(controller.playlistFrame, 3);
+      controller.stop();
+      await pumpEventQueue();
+    });
+  });
+
   // play-press-first-frame-stall-Q1 (유저 10-15: 「프로젝트를 열면 미리
   // 연다(UI 스레드 밖에서)」): the output opened ahead of a run, and opened
   // again ahead for a changed setting — never at the press, where the open

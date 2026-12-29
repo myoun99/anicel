@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/native/qa_audio_device.dart';
@@ -10,6 +11,7 @@ import 'package:anicel/src/ui/audio/audio_conform_store.dart';
 import 'package:anicel/src/ui/media/viewer_sound.dart';
 import 'package:anicel/src/ui/playback/audio_windowed_upload.dart';
 
+import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
 
 /// playback-waits-for-its-sound (유저 2026-10-16, se-fallback-opens-the-
@@ -63,6 +65,51 @@ void main() {
     await pumpEventQueue();
     expect(sound.play('voice.wav'), isA<OutputRefused>());
     expect(sound.isCarrying, isFalse);
+  });
+
+  test('🚨a sound whose output stands is carried no more, and one whose '
+      'output went away says so', () async {
+    final device = QaAudioDevice.instance!
+      ..debugNullHeadset(connected: true, still: true);
+    addTearDown(() => device.debugNullHeadset(connected: false));
+    const headset = QaAudioDevice.debugNullHeadsetName;
+    device.open(useNullBackend: true, deviceName: headset);
+    final store = AudioConformStore(
+      resolveConformPath: (_) => null,
+      runner: (request) async => ConformResult(
+        outcome: ConformOutcome.built,
+        samples: Float32List(48000)..fillRange(0, 48000, 0.05),
+        channels: 1,
+        sampleRate: 48000,
+        frames: 48000,
+      ),
+      log: (_) {},
+    );
+    addTearDown(store.dispose);
+    store.resultFor('voice.wav');
+    await pumpEventQueue();
+    final sound = ViewerSound(
+      conformStore: store,
+      resolveDevice: () => QaAudioDevice.instance,
+      resolveOutputDeviceName: () => headset,
+    );
+    addTearDown(sound.stop);
+
+    expect(sound.lostItsOutput, isFalse, reason: 'it plays on none');
+    expect(sound.play('voice.wav'), isA<OutputArmed>());
+    expect(sound.heardAt()?.seconds, 0);
+    expect(sound.lostItsOutput, isFalse);
+    expect(
+      await pollUntil(() => sound.heardAt() == null),
+      isTrue,
+      reason: 'a run that follows it is held by nothing',
+    );
+    expect(sound.isCarrying, isFalse);
+    await pollUntil(() => !device.isOpening);
+
+    expect(sound.play('voice.wav'), isA<OutputArmed>());
+    device.close();
+    expect(sound.lostItsOutput, isTrue);
   });
 
   test('🚨a sound whose stream will not open is refused — not carried as '

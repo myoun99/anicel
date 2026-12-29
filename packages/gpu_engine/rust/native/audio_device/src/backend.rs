@@ -2,10 +2,11 @@
 //! null backend's, which runs the real callback on a real thread with no
 //! hardware: how the transport is tested on a runner with no sound card.
 //! The null devices are miniaudio's, as the C opened them: one of each,
-//! the default, a period of 10ms and three of them in the buffer.
+//! the default, a period of 10ms and three of them in the buffer — and a
+//! headset a test connects, takes away and has stand still ([`NullHeadset`]).
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering::SeqCst};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -76,8 +77,8 @@ impl Context {
     /// cannot say.
     pub(crate) fn refresh(&mut self) -> bool {
         let Some(host) = &self.host else {
-            self.playback = vec![null_info(Direction::Playback)];
-            self.capture = vec![null_info(Direction::Capture)];
+            self.playback = null_list(Direction::Playback);
+            self.capture = null_list(Direction::Capture);
             return true;
         };
         let (Some(playback), Some(capture)) =
@@ -98,54 +99,57 @@ impl Context {
         }
     }
 
-    /// The device `index` names in a FRESH list — the cache refreshed with
-    /// it — or the system's default for none. ⛔A stale or bad index finds
-    /// nothing rather than something else: the caller's fallback to the
-    /// default is an informed one.
-    fn pick(&mut self, direction: Direction, index: Option<usize>) -> Option<Picked> {
-        let Some(index) = index else {
+    /// The device called `name` in a FRESH list, or the system's default
+    /// for none. ⛔A name nothing goes by finds nothing rather than
+    /// something else: the fallback to the default is the one rule's
+    /// (`on_the_chosen_or_the_default`).
+    fn pick(&self, direction: Direction, name: Option<&str>) -> Option<Picked> {
+        let Some(name) = name else {
             return Some(match &self.host {
-                None => Picked::Null,
+                None => Picked::Null { headset: false },
                 Some(host) => Picked::System(match direction {
                     Direction::Playback => host.default_output_device()?,
                     Direction::Capture => host.default_input_device()?,
                 }),
             });
         };
-        if !self.refresh() || index >= self.listed(direction).len() {
-            return None;
-        }
         match &self.host {
-            None => Some(Picked::Null),
-            Some(host) => system_list(host, direction)?.into_iter().nth(index).map(|(_, device)| Picked::System(device)),
+            None => {
+                let there = null_list(direction).into_iter().map(|info| {
+                    let headset = info.name == NULL_HEADSET_NAME;
+                    (info, Picked::Null { headset })
+                });
+                called(there, name)
+            }
+            Some(host) => called(system_list(host, direction)?, name).map(Picked::System),
         }
     }
 
-    /// A playback device of `channels` at `sample_rate` — or at the
+    /// The playback device called `name`, or the system's default for none,
+    /// of `channels` at `sample_rate` — or at the
     /// device's own rate when it refuses that one ([`at_rate_or_its_own`]) —
     /// made and not yet started. `make_render` makes the callback that fills
-    /// each buffer it asks for, interleaved; `lost` is asked for when the
-    /// system's default, opened as `index` none, is lost ([`on_error`]).
+    /// each buffer it asks for, interleaved; `lost` is asked for when it
+    /// loses its device ([`on_error`]).
     pub(crate) fn build_playback<R: FnMut(&mut [f32]) + Send + 'static>(
-        &mut self,
-        index: Option<usize>,
+        &self,
+        name: Option<&str>,
         (sample_rate, channels): (i32, i32),
         latency: &'static AtomicI64,
         make_render: impl Fn() -> Option<R>,
         lost: impl Fn() + Clone + Send + 'static,
     ) -> Option<Built> {
-        let lost = follows(index, lost);
-        match self.pick(Direction::Playback, index)? {
-            Picked::Null => {
+        match self.pick(Direction::Playback, name)? {
+            Picked::Null { headset } => {
                 let period = null_period(sample_rate);
                 latency.store(period as i64 * NULL_PERIODS, SeqCst);
                 let mut render = make_render()?;
                 let mut buffer = vec![0.0f32; period * channels as usize];
-                let body = move |stop: &AtomicBool| {
+                let body = move |told: &Told| {
                     // Handed up to a full buffer ahead of what the wall has played.
-                    paced(stop, sample_rate, period, period as i64 * NULL_PERIODS, || render(&mut buffer));
+                    paced(told, sample_rate, period, period as i64 * NULL_PERIODS, || render(&mut buffer));
                 };
-                Some(Built::null(body, lost, sample_rate, channels))
+                Some(Built::null(body, lost, headset, (sample_rate, channels)))
             }
             Picked::System(device) => {
                 let build = |rate: i32| {
@@ -172,29 +176,29 @@ impl Context {
         }
     }
 
-    /// A capture device at `sample_rate` — or at its own rate, as the
+    /// The capture device called `name`, or the system's default for none,
+    /// at `sample_rate` — or at its own rate, as the
     /// playback's — of its own channel count, made and not yet started:
     /// `deliver` takes each buffer it fills, interleaved. `lost` as the
     /// playback's.
     pub(crate) fn build_capture(
-        &mut self,
-        index: Option<usize>,
+        &self,
+        name: Option<&str>,
         sample_rate: i32,
         latency: &'static AtomicI64,
         deliver: fn(&[f32]),
         lost: impl Fn() + Clone + Send + 'static,
     ) -> Option<Built> {
-        let lost = follows(index, lost);
-        match self.pick(Direction::Capture, index)? {
-            Picked::Null => {
+        match self.pick(Direction::Capture, name)? {
+            Picked::Null { headset } => {
                 let period = null_period(sample_rate);
                 latency.store(period as i64 * NULL_PERIODS, SeqCst);
                 let buffer = vec![0.0f32; period * NULL_CHANNELS as usize];
-                let body = move |stop: &AtomicBool| {
+                let body = move |told: &Told| {
                     // Delivered once the wall has taken it in: silence.
-                    paced(stop, sample_rate, period, 0, || deliver(&buffer));
+                    paced(told, sample_rate, period, 0, || deliver(&buffer));
                 };
-                Some(Built::null(body, lost, sample_rate, NULL_CHANNELS))
+                Some(Built::null(body, lost, headset, (sample_rate, NULL_CHANNELS)))
             }
             Picked::System(device) => {
                 let native = device.default_input_config().ok()?;
@@ -247,24 +251,33 @@ pub(crate) fn at_rate_or_its_own<T>(
     build(own).map(|built| (built, own))
 }
 
-/// What a device of `index` asks for when it loses its device: `lost` —
-/// opened on the system's default, it follows it — or nothing, chosen by
-/// name: it stays the one chosen.
-fn follows<F>(index: Option<usize>, lost: F) -> Option<F> {
-    index.is_none().then_some(lost)
+/// The first of `listed` that goes by `name`.
+fn called<T>(listed: impl IntoIterator<Item = (Info, T)>, name: &str) -> Option<T> {
+    listed.into_iter().find_map(|(info, device)| (info.name == name).then_some(device))
 }
 
-/// A stream's error callback: a stream that follows the default whose
-/// device is lost asks for `lost`. cpal's WASAPI stream never moves to a
-/// new default, and says it lost the old one instead — invalidated, or
-/// unavailable when no default is left. ⚠️On the device's thread: `lost`
-/// waits for nothing.
-pub(crate) fn on_error(lost: Option<impl Fn() + Send + 'static>) -> impl FnMut(cpal::Error) + Send + 'static {
+/// Whether a device called `name` is there now — listed by a host of its
+/// own, so nobody's context is waited for.
+pub(crate) fn is_there(backend: Backend, direction: Direction, name: &str) -> bool {
+    match backend {
+        Backend::Null => called(null_list(direction).into_iter().map(|info| (info, ())), name).is_some(),
+        Backend::System => system_list(&cpal::default_host(), direction).is_some_and(|all| called(all, name).is_some()),
+    }
+}
+
+/// A stream's error callback: one whose device is lost asks for `lost`.
+/// cpal's WASAPI stream never moves to a new default, and says it lost the
+/// old one instead — invalidated, or unavailable when no default is left;
+/// one on a device chosen by name says so when that is taken away. ⚠️On
+/// the device's thread: `lost` waits for nothing.
+///
+/// ↩️A device chosen by name never asked — 「it stays the one chosen」 —
+/// and stood open and dead: nothing it was asked to play began (유저
+/// 2026-12-30, a-chosen-output-that-goes-away-stops-every-play).
+pub(crate) fn on_error(lost: impl Fn() + Send + 'static) -> impl FnMut(cpal::Error) + Send + 'static {
     use cpal::ErrorKind::{DeviceNotAvailable, StreamInvalidated};
     move |error| {
-        if let Some(lost) = &lost
-            && matches!(error.kind(), StreamInvalidated | DeviceNotAvailable)
-        {
+        if matches!(error.kind(), StreamInvalidated | DeviceNotAvailable) {
             lost();
         }
     }
@@ -324,7 +337,7 @@ mod session {
 }
 
 enum Picked {
-    Null,
+    Null { headset: bool },
     System(cpal::Device),
 }
 
@@ -342,16 +355,21 @@ enum Starting {
 }
 
 impl Built {
-    /// A null device running `body` on its thread; opened on the default,
-    /// it asks for `lost` when it loses its device ([`NullThread::lose`]).
+    /// A null device running `body` on its thread, `headset` or the
+    /// default; it asks for `lost` when it loses its device
+    /// ([`NullThread::lose`]).
     fn null(
-        body: impl FnOnce(&AtomicBool) + Send + 'static,
-        lost: Option<impl Fn() + Send + 'static>,
-        sample_rate: i32,
-        channels: i32,
+        body: impl FnOnce(&Told) + Send + 'static,
+        lost: impl Fn() + Send + 'static,
+        headset: bool,
+        (sample_rate, channels): (i32, i32),
     ) -> Built {
-        let start = move || NullThread::spawn(body, lost);
+        let start = move || NullThread::spawn(body, lost, headset);
         Built { device: Starting::Null(Box::new(start)), sample_rate, channels }
+    }
+
+    pub(crate) fn geometry(&self) -> (i32, i32) {
+        (self.sample_rate, self.channels)
     }
 
     /// Starts it — or none, and it is gone.
@@ -366,48 +384,98 @@ impl Built {
 /// A device running. ⚠️Dropped, it stops, and once the drop returns its
 /// callback can no longer run — the C's ma_device_uninit, which joins the
 /// device thread: cpal's streams join theirs or stop their unit.
-#[expect(dead_code, reason = "held for its drop, which unmakes the device")]
 pub(crate) enum Running {
     Null(NullThread),
+    #[expect(dead_code, reason = "held for its drop, which unmakes the device")]
     System(cpal::Stream),
 }
 
+impl Running {
+    /// The null headset is `headset` now: one running on it hears so.
+    pub(crate) fn null_headset_is(&self, headset: NullHeadset) {
+        if let Running::Null(thread) = self
+            && thread.headset
+        {
+            thread.told.still.store(headset == NullHeadset::Still, SeqCst);
+            if headset == NullHeadset::Away {
+                thread.lose();
+            }
+        }
+    }
+}
+
+/// The null backend's second device: a headset that a test connects and
+/// takes away, as a person does theirs — an output and a microphone.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum NullHeadset {
+    Away,
+    There,
+    /// There, and its thread asks for nothing: a device whose clock stands.
+    Still,
+}
+
+impl NullHeadset {
+    pub(crate) fn of(state: i32) -> NullHeadset {
+        match state {
+            1 => NullHeadset::There,
+            2 => NullHeadset::Still,
+            _ => NullHeadset::Away,
+        }
+    }
+
+    fn now() -> NullHeadset {
+        NullHeadset::of(NULL_HEADSET.load(SeqCst))
+    }
+
+    /// This from here on.
+    pub(crate) fn set(self) {
+        NULL_HEADSET.store(self as i32, SeqCst);
+    }
+}
+
+static NULL_HEADSET: AtomicI32 = AtomicI32::new(NullHeadset::Away as i32);
+
+pub(crate) const NULL_HEADSET_NAME: &str = "NULL Headset";
+
 /// The null backend's device thread.
 pub(crate) struct NullThread {
+    headset: bool,
     told: Arc<Told>,
     thread: Option<JoinHandle<()>>,
 }
 
-/// What a null device's thread is told: to stop — its drop — or that its
-/// device is lost.
+/// What a null device's thread is told: to stop — its drop —, that its
+/// device is lost, or that it stands still.
 #[derive(Default)]
 struct Told {
     stop: AtomicBool,
     lost: AtomicBool,
+    still: AtomicBool,
 }
 
 impl NullThread {
     fn spawn(
-        body: impl FnOnce(&AtomicBool) + Send + 'static,
-        lost: Option<impl Fn() + Send + 'static>,
+        body: impl FnOnce(&Told) + Send + 'static,
+        lost: impl Fn() + Send + 'static,
+        headset: bool,
     ) -> Option<NullThread> {
-        let told = Arc::new(Told::default());
+        let still = headset && NullHeadset::now() == NullHeadset::Still;
+        let told = Arc::new(Told { still: AtomicBool::new(still), ..Told::default() });
         let seen = Arc::clone(&told);
         let run = move || {
-            body(&seen.stop);
+            body(&seen);
             // As a system stream's error is: said on the device's own
             // thread, which runs no more.
-            if let Some(lost) = lost.filter(|_| seen.lost.load(SeqCst)) {
+            if seen.lost.load(SeqCst) {
                 lost();
             }
         };
         let thread = thread::Builder::new().name("null audio device".into()).spawn(run).ok()?;
-        Some(NullThread { told, thread: Some(thread) })
+        Some(NullThread { headset, told, thread: Some(thread) })
     }
 
     /// Its device lost, as the system's default changing under a stream
     /// loses it: the thread says so, and runs no more.
-    #[cfg(test)]
     pub(crate) fn lose(&self) {
         self.told.lost.store(true, SeqCst);
         self.told.stop.store(true, SeqCst);
@@ -423,12 +491,16 @@ impl Drop for NullThread {
     }
 }
 
-fn null_info(direction: Direction) -> Info {
-    let name = match direction {
+fn null_list(direction: Direction) -> Vec<Info> {
+    let default = match direction {
         Direction::Playback => "NULL Playback Device",
         Direction::Capture => "NULL Capture Device",
     };
-    Info { name: name.to_owned(), is_default: true }
+    let mut list = vec![Info { name: default.to_owned(), is_default: true }];
+    if NullHeadset::now() != NullHeadset::Away {
+        list.push(Info { name: NULL_HEADSET_NAME.to_owned(), is_default: false });
+    }
+    list
 }
 
 fn null_period(sample_rate: i32) -> usize {
@@ -436,13 +508,14 @@ fn null_period(sample_rate: i32) -> usize {
 }
 
 /// Runs `tick` once a `period`, on the wall: each `period` frames ticked no
-/// further than `ahead` frames past what the wall has run — until `stop`.
-fn paced(stop: &AtomicBool, sample_rate: i32, period: usize, ahead: i64, mut tick: impl FnMut()) {
+/// further than `ahead` frames past what the wall has run — until `told` to
+/// stop, and none while it stands still.
+fn paced(told: &Told, sample_rate: i32, period: usize, ahead: i64, mut tick: impl FnMut()) {
     let started = Instant::now();
     let mut ticked = 0i64;
-    while !stop.load(SeqCst) {
+    while !told.stop.load(SeqCst) {
         let ran = frames_in(started.elapsed(), sample_rate);
-        if ticked + period as i64 <= ran + ahead {
+        if ticked + period as i64 <= ran + ahead && !told.still.load(SeqCst) {
             tick();
             ticked += period as i64;
         } else {

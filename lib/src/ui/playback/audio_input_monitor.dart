@@ -33,18 +33,15 @@ class AudioInputMonitor {
   /// Opens the capture device and starts polling. False when it would
   /// not open (no binary, no microphone, or the recorder holds it) —
   /// the meter simply stays empty then.
-  bool start({int sampleRate = 48000, int deviceIndex = -1}) {
+  bool start({int sampleRate = 48000, String? deviceName}) {
     final device = _device;
     if (device == null || isRunning || device.captureIsOpen) {
       return false;
     }
-    var rate = device.captureStart(
+    final rate = device.captureStart(
       sampleRate: sampleRate,
-      deviceIndex: deviceIndex,
+      deviceName: deviceName,
     );
-    if (rate == 0 && deviceIndex >= 0) {
-      rate = device.captureStart(sampleRate: sampleRate);
-    }
     if (rate == 0) {
       return false;
     }
