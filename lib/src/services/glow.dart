@@ -59,7 +59,11 @@ final class Glow {
         glow.parameter('compositeOriginal').round(),
         times,
         ((intensity - times) * _all).round(),
-        if (isInTwoColours(glow)) looping ~/ 2 + 1 else 0,
+        // The words of Glow Colors: its own, or the two.
+        if (glow.parameter('glowColors').round() == 1)
+          looping ~/ 2 + 1
+        else
+          0,
         (glow.parameter('colorLoops') * 256).round(),
         ((phase - phase.floorToDouble()) * 0x10000).round() & 0xFFFF,
         (glow.parameter('glowMidpoint') / 100 * 0x10000).round(),
@@ -70,14 +74,18 @@ final class Glow {
     );
   }
 
-  /// The first of the words of Glow Based On.
+  /// The first of the words of Glow Based On: what is asked of a pixel, and
+  /// not what it shines in — that is what Glow Colors says, of a glow based
+  /// on the alpha as of any. One in its own colours is the picture's own
+  /// light, however dark, spilled round it.
+  ///
+  /// ↩️Till 2026-12-28 one based on the alpha was in the two colours whatever
+  /// Glow Colors said, for 「the alpha has no colour of its own to shine in」
+  /// — but what shines is the pixel, which has. Till the 26th it said here:
+  /// 「After Effects, handed one in Original Colors, turns the menu to A & B
+  /// Colors itself.」 (🗣️유저 12-28, card effects-made-our-own-way-Q1.)
   static bool isBasedOnAlpha(ResolvedLayerEffect glow) =>
       glow.parameter('glowBasedOn').round() == 0;
-
-  /// The second of the words of Glow Colors — and every glow based on the
-  /// alpha, which has no colour of its own to shine in.
-  static bool isInTwoColours(ResolvedLayerEffect glow) =>
-      isBasedOnAlpha(glow) || glow.parameter('glowColors').round() == 1;
 
   /// The whole of a channel, a strength and a share.
   static const int _all = 65535;

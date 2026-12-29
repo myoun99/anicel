@@ -87,7 +87,7 @@ class _StoryboardCameraRow extends KeptPiece
   String get _markPrefix => 'storyboard-camera';
 
   @override
-  Layer? _layerOf(Cut cut) => cut.layers.cameraLayer;
+  Layer? _layerOf(Cut cut) => cameraOfCut(cut);
 
   /// The camera's lane — the timeline's camera row's: its keys' union, with
   /// the moves named over its line.
@@ -186,7 +186,7 @@ class _StoryboardCameraRow extends KeptPiece
       return const SizedBox.shrink();
     }
     for (final reach in reaches) {
-      if (reach.entry.cut.layers.cameraLayer?.id != selection.layerId) {
+      if (cameraOfCut(reach.entry.cut)?.id != selection.layerId) {
         continue;
       }
       // Held inside the cut: the timeline's cells run on past its end, and

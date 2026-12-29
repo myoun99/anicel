@@ -80,6 +80,13 @@ fn boxes(edge: Edge, puts: Pixels) -> Op<'static> {
     Op::Boxes(Boxes { across: way(608), down: way(192), picture: PAPER, edge, puts })
 }
 
+/// Two of 61.3 both ways, wide enough to be slid one after another
+/// (`Boxes::in_one_sum`).
+fn wide_boxes(edge: Edge, puts: Pixels) -> Op<'static> {
+    let way = BoxWay { radius: 3921, times: 2 };
+    Op::Boxes(Boxes { across: way, down: way, picture: PAPER, edge, puts })
+}
+
 /// The most of all but green, 12 pixels either side across and 3 down, over
 /// [`PAPER`] by `edge`, putting `puts`.
 fn extremes(edge: Edge, puts: Pixels) -> Op<'static> {
@@ -110,15 +117,11 @@ fn matrix() -> Op<'static> {
     Op::Colour(Colour::Matrix(matrix_words(&contrast()).expect("a matrix in range")))
 }
 
-/// A sharpening, an edge finder and an emboss lit from 2.3 across and 1.9
-/// up, on [`PAPER`].
+/// A sharpening, an edge finder and a height, on [`PAPER`].
 fn round_a_pixel() -> [Colour; 3] {
-    let [left, top, right, bottom] = PAPER.map(|side| side as u32);
-    [
-        Colour::Sharpen([4096]),
-        Colour::Edges([left, top, right, bottom, 0, 40000]),
-        Colour::Emboss([left, top, right, bottom, 2355, -1945i32 as u32, 6000, 1, 60000]),
-    ]
+    let paper = PAPER.map(|side| side as u32);
+    let [left, top, right, bottom] = paper;
+    [Colour::Sharpen([4096]), Colour::Edges([left, top, right, bottom, 0, 2]), Colour::Height(paper)]
 }
 
 /// A twirl of 40 pixels across and 25 down, 20 pixels in from [`PAPER`]'s
@@ -172,6 +175,7 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
         ("one of two passes a way".into(), vec![decal(far)]),
         ("a colour between two".into(), vec![decal(near), matrix(), decal(near)]),
         ("boxes putting past their picture".into(), vec![boxes(Edge::Nothing, past(PAPER))]),
+        ("wide ones".into(), vec![wide_boxes(Edge::Nothing, past(PAPER))]),
         ("the most putting past its picture".into(), vec![extremes(Edge::Nothing, past(PAPER))]),
         ("a mosaic of many blocks".into(), vec![Op::Mosaic(Mosaic { paper: PAPER, blocks: [37, 11], alone: false })]),
         ("one between two others".into(), vec![
@@ -226,6 +230,13 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
             decal(near),
             Op::Laid { lays: Lays::Bevel([300, 2900, -2800i32 as u32, 60000, 30000, 9]), against: back(1) },
         ]),
+        // And one of what was blurred, that of what lies on the paper or by
+        // its edge.
+        ("a relief's".into(), vec![Op::Colour(Colour::Height(PAPER.map(|side| side as u32))), decal(near), {
+            let [left, top, right, bottom] = PAPER.map(|side| side as u32);
+            let words = [4000, 2900, -2000i32 as u32, 1, left, top, right, bottom];
+            Op::Laid { lays: Lays::Relief(words), against: back(2) }
+        }]),
         ("a channel blur's".into(), vec![
             decal(near),
             Op::Laid { lays: Lays::Taken([5, -70i32 as u32, 9, 170, 201]), against: back(1) },
@@ -304,7 +315,7 @@ fn a_part_puts_what_the_whole_does_where_it_is_asked() {
 fn told(past: u32) -> [Told; 4] {
     let [left, top, right, bottom] = PAPER.map(|side| side as u32);
     let displaced = [left, top, right, bottom, 1, 40 * 65537 + 32640, 2, (-9 * 65537i32) as u32, past];
-    let matted = [left, top, right, bottom, 4, 1, 0, 9000, 30000, past];
+    let matted = [left, top, right, bottom, 4, 1, 0, 9000, 30000, past, 1 - past];
     let light = [left, top, right, bottom, -11585i32 as u32, 11585, 5_000_000];
     let textured = [&light[..], &srgb_light()].concat();
     let blurred = [left, top, right, bottom, 2 << 16, past];
@@ -374,7 +385,10 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     let both = Extremes { across: back(12), down: back(3), picture: PAPER, edge: Edge::Nothing, puts: PAPER };
     assert_eq!(read_for(vec![Op::Extremes(both)], ask), (Some([176, 94, 234, 110]), (1, 0, 1, 1)));
     let read = round_a_pixel().map(|law| read_for(vec![Op::Colour(law)], ask).0);
-    assert_eq!(read, [Some([199, 99, 211, 105]), Some([199, 99, 211, 105]), Some([197, 98, 213, 106])]);
+    assert_eq!(read, [Some([199, 99, 211, 105]), Some([199, 99, 211, 105]), Some(ask)]);
+    // Past its paper, the nearest of that too.
+    let height = Op::Colour(Colour::Height(PAPER.map(|side| side as u32)));
+    assert_eq!(read_for(vec![height], [440, 100, 450, 104]).0, Some([429, 100, 450, 104]));
     // From 40.5 pixels to either side and 9 above and below, and the next.
     let by_a_row = |told: Told| read_for(vec![Op::Told { told, row: Some(MapTiles::Drawn(&[])) }], ask).0;
     // Of a picture halved once, five of its pixels off and half of one, and

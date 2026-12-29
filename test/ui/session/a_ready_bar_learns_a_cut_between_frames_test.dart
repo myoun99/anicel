@@ -17,6 +17,7 @@ import 'package:anicel/src/services/playback/cut_composite_structure.dart';
 import 'package:anicel/src/services/step_aside.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/playback_cache_budget.dart';
+import 'package:anicel/src/ui/storyboard_playhead_mapping.dart';
 
 import '../../helpers/draw_on_current_frame.dart' show inkCel;
 
@@ -166,6 +167,89 @@ void main() {
     // Two of its turns at most between two of these.
     expect(turns.every((learned) => learned <= 2), isTrue, reason: '$turns');
     expect(budget.playbackReadyRuns(0, 40), [theHole, theTail]);
+  });
+
+  // 🔬2026-12-27, test VM: told of each chunk, the film's bar counted all
+  // its cuts once per cut — 43.9 s of counting over 400 cuts, 10.0 over 200.
+  test('🚨a film learned tells its bar as its chunks double, not of each — '
+      'of the first at once, and of the last', () async {
+    // The first cut four chunks long, the rest one each.
+    const cuts = 100;
+    const long = 256;
+    const end = long + (cuts - 1) * 4;
+    final s = EditorSessionManager(
+      initialProject: Project(
+        id: const ProjectId('film'),
+        name: 'P',
+        createdAt: DateTime.utc(2026),
+        tracks: [
+          Track(
+            id: const TrackId('track'),
+            name: 'T',
+            cuts: [
+              for (var n = 0; n < cuts; n += 1)
+                Cut(
+                  id: CutId('cut$n'),
+                  name: '$n',
+                  duration: n == 0 ? long : 4,
+                  canvasSize: canvasSize,
+                  layers: [
+                    Layer(
+                      id: LayerId('layer$n'),
+                      name: 'A',
+                      frames: [Frame(id: FrameId('a$n'), duration: 1)],
+                      timeline: {
+                        for (final at in n == 0 ? [0, 100, 200] : [0])
+                          at: TimelineExposure.drawing(
+                            FrameId('a$n'),
+                            length: 2,
+                          ),
+                      },
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    addTearDown(s.dispose);
+    final budget = budgetOf(s);
+    int learnedChunks() {
+      var learned = 0;
+      for (final cut in s.repository.requireProject().tracks.single.cuts) {
+        for (var at = 0; at < cut.duration; at += 64) {
+          if (knownCompositeStructureSpansIn(
+            cut,
+            start: at,
+            end: at + 4,
+          ).learned) {
+            learned += 1;
+          }
+        }
+      }
+      return learned;
+    }
+
+    final toldAt = <int>[];
+    budget.readinessMoved.addListener(() {
+      toldAt.add(learnedChunks());
+      storyboardReadyRuns(s, 0, end);
+    });
+
+    storyboardReadyRuns(s, 0, end);
+    await pumpEventQueue(times: cuts * 10);
+
+    expect(toldAt, [1, 2, 4, 8, 16, 32, 64, 103]);
+
+    // And the next learning begins anew: of an edit's cut, the first chunk
+    // is told at once too.
+    toldAt.clear();
+    s.layerSwitches.setAllLayersVisibility(false);
+    expect(learnedChunks(), 99, reason: '⛔premise: a new cut, not learned');
+    storyboardReadyRuns(s, 0, end);
+    await pumpEventQueue(times: 100);
+    expect(toldAt, [100, 101, 103]);
   });
 
   test('🚨an edit keeps the bar it had till the cut it makes is learned — '

@@ -98,6 +98,23 @@ typedef StreamWindowRead = ({
   FilteredStream? filtered,
 });
 
+/// Where [read]'s window starts and how many samples per channel it holds
+/// when it lands whole: clamped into the conform, and into the span where
+/// there is one — [readStreamedWindow] holds fewer where it did not read.
+({int start, int count}) streamedWindowAt(StreamWindowRead read) {
+  final filtered = read.filtered;
+  if (filtered == null) {
+    return read.reader.windowAt(read.start, read.count);
+  }
+  final span = filtered.span;
+  final spanEnd = math.min(span.start + span.length, read.reader.length);
+  final start = read.start.clamp(span.start, spanEnd);
+  return (
+    start: start,
+    count: (read.start + read.count).clamp(start, spanEnd) - start,
+  );
+}
+
 /// [read]'s window — through its filters where it has them, baked on from
 /// the checkpoint before it with the samples before it dropped; as the
 /// conform holds it where not ([ConformPcmStreamReader.readWindow]) — into
@@ -125,8 +142,7 @@ typedef StreamWindowRead = ({
   final reader = read.reader;
   final (:span, :checkpoints) = filtered;
   final spanEnd = math.min(span.start + span.length, reader.length);
-  final start = read.start.clamp(span.start, spanEnd);
-  final held = (read.start + read.count).clamp(start, spanEnd) - start;
+  final (:start, count: held) = streamedWindowAt(read);
   final empty = (startSample: start, samples: Float32List(0));
   if (held == 0 || checkpoints.memories.isEmpty) {
     return empty;

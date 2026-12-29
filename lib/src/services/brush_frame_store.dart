@@ -1486,12 +1486,15 @@ class BrushFrameStore {
   /// and whatever another project has of this one, its undo too, was pasted
   /// from there. Its tiles are told ([BitmapTile.isCopied]): theirs are the
   /// bytes this store holds on past itself ([_letGoOfEveryCel]).
-  BitmapSurface? surfaceForACopy(BrushFrameKey key) {
+  CopiedPicture? pictureForACopy(BrushFrameKey key) {
     final surface = bakedSurfaceOrNone(key);
-    for (final tile in surface?.tiles.values ?? const <BitmapTile>[]) {
+    if (surface == null) {
+      return null;
+    }
+    for (final tile in surface.tiles.values) {
       tile.isCopied = true;
     }
-    return surface;
+    return (surface: surface, notAsSaved: isNotAsSaved(key));
   }
 
   /// [key]'s picture as [read] asks for it, its kept bytes read by [kept]
@@ -2420,10 +2423,10 @@ class BrushFrameStore {
   /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
   /// read-Q6 a (유저 2026-12-18): 「읽지 못한 그림 n」 and read again every
   /// two seconds. ⛔It stops no read: the next read of such a cel tries
-  /// again, as one read as nothing always has (`FramePictures._readNow`)
-  /// — it only tells. ↩️Such a cel was noted nowhere, so nothing could say
-  /// it (검증/서피스 12-18: the frame was white paper till the next
-  /// stroke).
+  /// again — it only tells. (What a frame's making stops at is its own note
+  /// of the cel, `UnreadableCels`, taken back by the app's read.) ↩️Such a
+  /// cel was noted nowhere, so nothing could say it (검증/서피스 12-18: the
+  /// frame was white paper till the next stroke).
   Iterable<BrushFrameKey> get celsRefusedThisMoment => _refusedNow.keys;
 
   /// Each with the bytes that would not read: a cel drawn on is kept
@@ -2473,7 +2476,9 @@ class BrushFrameStore {
   /// same.
   ///
   /// ⚠️Till a person says what is to be made of it ([settleAsItIs]) — drawn
-  /// on, it is still that picture under the stroke.
+  /// on, it is still that picture under the stroke; copied, the copy is that
+  /// picture too ([CopiedPicture]); and saved, the file goes on saying it
+  /// ([bakedSnapshotForSave]).
   final Set<BrushFrameKey> _notAsSaved = {};
 
   bool get anyCelIsNotAsSaved => _notAsSaved.isNotEmpty;
@@ -2976,7 +2981,7 @@ class BrushFrameStore {
   /// nowhere any more ([_lost]) —, whichever cel's they
   /// are: one drawn on, for what its edit left ([_heldOn]), and one pasted
   /// of a kept cel, which is kept nowhere itself till a park or a save and
-  /// holds that cel's very tiles ([storeCopiedSurface]) — in whichever
+  /// holds that cel's very tiles ([storeCopiedPicture]) — in whichever
   /// project it was pasted: the store that reads the bytes is the one it was
   /// copied of, closed since or not. ↩️Told of that store's own cels alone
   /// till 2026-12-27, a cel pasted into another project left its frame
@@ -3416,13 +3421,8 @@ class BrushFrameStore {
     }
     _parksSavesRead.add(read);
     return () {
-      // Gone already where the store let go of every cel since.
-      if (!_parksSavesRead.remove(read)) {
-        return;
-      }
-      for (final park in read) {
-        _letGoUnlessKept(park);
-      }
+      _parksSavesRead.remove(read);
+      read.forEach(_letGoUnlessKept);
     };
   }
 
@@ -3593,10 +3593,14 @@ class BrushFrameStore {
   /// save (Q1: 「저장과 맞닿는 곳은 저장이 같이 정한다」 — said to 저장 on
   /// the card, 11-21 04:30): the save's order, hot before cold, stands
   /// as it is.
+  ///
+  /// [notAsSaved] of them are not what was saved ([isNotAsSaved]): the file
+  /// is to go on saying so.
   ({
     Map<BrushFrameKey, BitmapSurface> hot,
     Map<BrushFrameKey, AnicelCelFileRef> cold,
     Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
+    Set<BrushFrameKey> notAsSaved,
     Map<BrushFrameKey, int> dirtyTicks,
   })
   bakedSnapshotForSave() {
@@ -3605,6 +3609,7 @@ class BrushFrameStore {
       hot: Map.fromEntries(_hotTheSaveReads),
       cold: {..._coldCels},
       fileRefs: {..._fileCels},
+      notAsSaved: {..._notAsSaved},
       // The dirty keys WITH their edit marks — what [adoptSavedFile] needs
       // to tell "written by this save" apart from "edited while it ran".
       dirtyTicks: {
@@ -3715,7 +3720,7 @@ class BrushFrameStore {
   /// 🚨THE BYTES A TILE A COPY TOOK WAITS IN STAY TILL THE LAST SUCH TILE
   /// GOES, NOT TILL ITS STORE DOES: each cel's kept bytes go through the
   /// one door ([_holdOn]), as an edit's do. A picture is handed on by its
-  /// surface ([surfaceForACopy]) — a paste into another project
+  /// surface ([pictureForACopy]) — a paste into another project
   /// (`carryBakedPictures`), what the clipboard holds — and its tiles hold
   /// no byte: they read what the cel they came of is kept as. ↩️Till 1.0.2 all of it was cleared here: a
   /// cel pasted into another project read as 「a shell of a cel that has
@@ -3735,6 +3740,14 @@ class BrushFrameStore {
   /// tile a close wrote to the disk each kept cel anyone had looked at and
   /// the collector had not come to — of a project nothing was ever copied
   /// of, and never the same twice.
+  ///
+  /// 🚨AND EVERY OTHER PARK'S FILE GOES WITH ITS CEL, as an edit's does
+  /// ([_letGoUnlessKept]): held on still for such a tile, or for a save
+  /// that reads it yet ([holdParksForSave]), it goes with the last of
+  /// those. ↩️Till 2026-12-27 the refs alone were cleared, and each park
+  /// lay in the run's room till the app was closed (card
+  /// a-closed-projects-parked-cels-stay-on-the-disk-till-the-app-ends) —
+  /// every cel of an import closed unsaved, parked as it landed.
   void _letGoOfEveryCel() {
     for (final from in [..._keptBytes.values, ..._heldOn]) {
       from.tiles.removeWhere(
@@ -3758,14 +3771,12 @@ class BrushFrameStore {
     clearDisplayCaches();
     _bakedSurfaces.clear();
     _shells.clear();
+    // Each park once, a file kept twice too — and asked with no cel left.
+    final parks = Set<AnicelCelFileRef>.identity()..addAll(_coldCels.values);
     _coldCels.clear();
-    _parksSavesRead.clear();
+    parks.forEach(_letGoUnlessKept);
     _fileCels.clear();
     _hotWeights.clear();
-    // What is held on still lies in the room, a file kept twice once.
-    _coldBytes = (Set<AnicelCelFileRef>.identity()
-          ..addAll(_heldOn.map((from) => from.held).nonNulls))
-        .fold(0, (sum, held) => sum + held.length);
     _dirtySinceSave.clear();
     _dropCutAhead(_cutAhead);
     _cutAhead = null;
@@ -4559,11 +4570,18 @@ class BrushFrameStore {
     }
   }
 
-  /// [surface] stored under [key] as a COPY of the cel [source]
-  /// ([storeBakedSurface]) — and when it is the very surface [source] holds,
-  /// the preview [source] is drawn from is the copy's too. Any other
-  /// surface (a copy taken before the source was drawn over, one laid to
-  /// another canvas) is only stored.
+  /// [picture] stored under [key] as a COPY of the cel [source]
+  /// ([storeBakedSurface]), with what is told of it — and when it is the
+  /// very surface [source] holds, the preview [source] is drawn from is the
+  /// copy's too. Any other surface (a copy taken before the source was drawn
+  /// over, one laid to another canvas) is only stored, and so is one whose
+  /// source has no key here (null).
+  ///
+  /// ↩️What was told of it was asked of [source] as this store has it, till
+  /// 2026-12-27: a picture that is not what was saved, pasted from another
+  /// project or another cut, was told of nowhere, and the save then wrote it
+  /// as one that is (검증/서피스, card
+  /// a-copy-of-a-drawing-whose-data-changed-is-told-nowhere).
   ///
   /// 🚨F-275 (유저 2026-10-08): 「링크독립하면 싱크어태치 그림 사라지길래
   /// 해결안된건가 했는데 다른 레이어 이동하니 화면에 정상표시」 — 링크 독립
@@ -4572,15 +4590,15 @@ class BrushFrameStore {
   /// it until an asynchronous build came back with what they had shown —
   /// 🔬0 of 7225 pixels on that frame, in
   /// `an_unlinked_cel_keeps_its_attach_on_screen_test`.
-  void storeCopiedSurface(
+  void storeCopiedPicture(
     BrushFrameKey key,
-    BitmapSurface surface, {
-    required BrushFrameKey source,
+    CopiedPicture picture, {
+    required BrushFrameKey? source,
   }) {
-    storeBakedSurface(key, surface);
-    _sayNotAsSaved(key, isNotAsSaved(source));
-    final from = _canonicalize(source);
-    if (!identical(_bakedSurfaces[from], surface)) {
+    storeBakedSurface(key, picture.surface);
+    _sayNotAsSaved(key, picture.notAsSaved);
+    final from = source == null ? null : _canonicalize(source);
+    if (from == null || !identical(_bakedSurfaces[from], picture.surface)) {
       return;
     }
     // The preview a cel is drawn from is the copy's too, as a rekey carries
@@ -4612,7 +4630,7 @@ class BrushFrameStore {
   /// parked in the room thawed hot, and the copy took the thawed picture —
   /// and FU rose to 3000MB.
   ///
-  /// · Hot: the surface itself ([storeCopiedSurface]) — the tiles are shared.
+  /// · Hot: the surface itself ([storeCopiedPicture]) — the tiles are shared.
   /// · Kept at [canvasSize]: the bytes as they are kept, which the save
   ///   writes under the copy's own name — the very ref, a stretch of the
   ///   saved file or a parked file alike, nothing read and nothing written:
@@ -4645,12 +4663,10 @@ class BrushFrameStore {
     final source = _canonicalize(from);
     final hot = _bakedSurfaces[source];
     if (hot != null) {
-      final copy = resizeBitmapSurfaceCanvas(
-        hot,
-        canvasSize ?? hot.canvasSize,
-      );
-      storeCopiedSurface(to, copy, source: from);
-      return copy.canvasSize;
+      final copy = (surface: hot, notAsSaved: isNotAsSaved(from))
+          .laidOn(canvasSize ?? hot.canvasSize);
+      storeCopiedPicture(to, copy, source: from);
+      return copy.surface.canvasSize;
     }
     final kept = _kept(source);
     if (kept == null) {
@@ -5579,6 +5595,21 @@ class AnicelCelFileRef {
     tileSize: tileSize,
     showsSomething: showsSomething,
     photoPaths: photoPaths,
+  );
+}
+
+/// A cel's picture as a copy takes it, by value
+/// ([BrushFrameStore.pictureForACopy]) — and whether it is [notAsSaved]
+/// ([BrushFrameStore.isNotAsSaved]): what is told of a picture goes where
+/// the picture goes.
+typedef CopiedPicture = ({BitmapSurface surface, bool notAsSaved});
+
+extension LaidOnItsCanvas on CopiedPicture {
+  /// The picture at [canvas] — a cel's is its cut's canvas large — and told
+  /// of as it was.
+  CopiedPicture laidOn(CanvasSize canvas) => (
+    surface: resizeBitmapSurfaceCanvas(surface, canvas),
+    notAsSaved: notAsSaved,
   );
 }
 

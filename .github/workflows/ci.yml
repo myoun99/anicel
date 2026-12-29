@@ -318,6 +318,12 @@ jobs:
       # zero (silent). 26s on one shard is the price of that asymmetry.
       - if: matrix.shard == 0
         run: flutter analyze
+      # The one file in Ruby, which no PC of ours can read: how the Apple apps
+      # are signed and sent. A slip in its grammar was first met by a Mac, at
+      # a round's last build (관제 2026-12-27). Grammar alone — a wrong name
+      # is still the Mac's to find. The runner's own Ruby, nothing installed.
+      - if: matrix.shard == 0
+        run: ruby -c ios/fastlane/Fastfile
       # ↩️The C engine was built here, so the parity suites between it and
       # its Dart reference ran instead of skipping — #614 is the standing
       # lesson about what an unexercised parity suite is worth: it stayed

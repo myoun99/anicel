@@ -555,6 +555,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// once it is let be ([FramePictures.givenUpMoved], [_givenUpMoved]).
   void _hearItsStore() {
     _pictures.givenUpMoved.addListener(_givenUpMoved);
+    _pictures.layerImages.unreadable.takenBack.addListener(_aCelReads);
     _store.waits.addListener(_paintAgain);
     _store.wentWithItsTools.addListener(_itsPicturesWent);
     _askForItsTools();
@@ -570,6 +571,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// Hears [pictures] and their store no more ([_hearItsStore]).
   void _hearNoMore(FramePictures pictures) {
     pictures.givenUpMoved.removeListener(_givenUpMoved);
+    pictures.layerImages.unreadable.takenBack.removeListener(_aCelReads);
     pictures.store.waits.removeListener(_paintAgain);
     pictures.store.wentWithItsTools.removeListener(_itsPicturesWent);
   }
@@ -581,6 +583,25 @@ class _FramePictureViewState extends State<FramePictureView>
     _askAgainIfLetBe();
     _place?.saysRefused(this, _refusal);
   }
+
+  /// A cel noted as one that would not read reads: a frame of this view's
+  /// made without it is stood anew, and asked for with it. A read can come
+  /// mid-build.
+  ///
+  /// ↩️Nothing told the view of a cel on a row it does not stand on: the
+  /// frame stood without it till another was stepped to (2026-12-27).
+  void _aCelReads() => tellOutsideTheBuild(() {
+    if (mounted &&
+        _showing != null &&
+        _pictures.keyOfStack(widget.nodes, widget.picture) != _showing) {
+      setState(
+        () => _standAnew(
+          const {},
+          _pictures.keyAsItStands(widget.nodes, widget.picture),
+        ),
+      );
+    }
+  });
 
   /// The frame this view stands on, where the graphics device refused it
   /// and it was given up on for that ([FramePictures.refusalAt]).
@@ -1105,6 +1126,25 @@ class _FramePictureViewState extends State<FramePictureView>
         _pictures.celNow(cel).drawn;
   }
 
+  /// Whether the row a pen is on shows a drawing its cel is left out of the
+  /// frame's picture for as one that would not read
+  /// ([LayerFrameImageCache.unreadable]): its bytes have read, the cel's note
+  /// not taken back yet — read for another cel that waits in the same bytes,
+  /// a paste's other copy (`BrushFrameStore._readWhereItWaited`).
+  ///
+  /// 🚨THE NOTE ASKED, not whether the picture is made of the cel
+  /// ([FramePictures.celNow]): that is no of a cel with nothing to show too,
+  /// and the picture without it is the frame. ↩️Asked so on 2026-12-28, a
+  /// cel wiped to blank tiles, or undone to nothing with the pen's row a
+  /// build behind it, was taken for one left out, and its next stroke was
+  /// drawn with the whole frame composed at every step.
+  bool get _penShowsACelLeftOut {
+    final cel = _celDrawnOn();
+    return cel != null &&
+        !widget.live!.activeSurfacePainter!.surface.holdsNothing &&
+        _pictures.layerImages.unreadable.has(cel);
+  }
+
   /// [key]'s frame made, where the paint laid nothing of [live] to keep —
   /// a view standing bare ([_standsBare]), or one not painted.
   void _madeUnlessLaid(FramePictureKey key, StackedFrame live) {
@@ -1303,13 +1343,21 @@ class _FramePictureViewState extends State<FramePictureView>
   /// Tells what of the live rows the picture just taken holds: all of them
   /// where nothing is in hand — what is stored is what they show — and
   /// else what cannot be told, so the frame is drawn as it stands.
+  ///
+  /// 🚨NOR WHERE THE PICTURE WAS MADE WITHOUT THE CEL THE PEN'S ROW SHOWS
+  /// ([_penShowsACelLeftOut]). ↩️Told to hold it, the picture without the
+  /// cel was moved to the key that names it once the cel's note was taken
+  /// back ([_moves]: nothing had moved since) — blank paper under the
+  /// frame's own key, till another frame was stepped to (검증/서피스
+  /// 2026-12-28, 5 of 5: pasted, undone and pasted again, its file away a
+  /// moment).
   void _tell() {
     final live = _live;
     if (widget.live == null || live == null) {
       return;
     }
     final now = live.tokens;
-    if (_showsUnstored(now)) {
+    if (_showsUnstored(now) || _penShowsACelLeftOut) {
       _standing.whole = true;
       return;
     }
@@ -2163,19 +2211,23 @@ class _RenderFrameScreen extends RenderBox
       markNeedsPaint();
       _tellTheOverlays();
     },
-    putUp: ({required behind}) {
-      if (_theHoleShowsIt()) {
-        if (behind) {
-          _drawAgain();
-        }
-      } else {
-        behind ? markNeedsPaint() : _showWhatIsUp();
-      }
-      _tellTheOverlays();
-    },
+    putUp: _isUp,
     sideStep: _windowed || _floorsOwn ? _windowSideStep : null,
     replaced: (outgrown) => _seen.standOn(outgrown),
   );
+
+  /// A frame of this box's is up, another asked for meanwhile where [behind]
+  /// ([ScreenTexture.putUp]).
+  void _isUp({required bool behind}) {
+    if (_theHoleShowsIt()) {
+      if (behind) {
+        _drawAgain();
+      }
+    } else {
+      behind ? markNeedsPaint() : _showWhatIsUp();
+    }
+    _tellTheOverlays();
+  }
 
   /// Which texture this box's picture is seen through: its own, or the
   /// picture it stands on till its own is up.
@@ -2447,9 +2499,14 @@ class _RenderFrameScreen extends RenderBox
   /// What this box's frames are drawn from moved ([_FrameScreen.repaint]):
   /// painted again — or, a step of the stroke in hand whose frame up is seen
   /// beneath the window, drawn again there at the end of this turn, in no
-  /// frame of the app's ([_drawnBeneath]).
+  /// frame of the app's ([_drawnBeneath]) — unless a paint drew it by then: a
+  /// playhead that moves is told of here and handed to this box in one build.
+  /// ↩️Till 2026-12-27 it was drawn once more all the same: 🔬main PC, by the
+  /// app's own record, each frame stepped to was drawn twice, a frame of the
+  /// app's after the other.
   void _drawAgain() {
     if (_laidBeneath != null && _onlyStepped) {
+      _drawAsked = true;
       _atTheTurnsEnd.ask();
     } else {
       markNeedsPaint();
@@ -2477,7 +2534,7 @@ class _RenderFrameScreen extends RenderBox
   Object? _paintedButForItsSteps;
 
   late final OnceAMicrotask _atTheTurnsEnd = OnceAMicrotask(() {
-    if (attached && !_drawnBeneath()) {
+    if (attached && _drawAsked && !_drawnBeneath()) {
       markNeedsPaint();
     }
   });
@@ -2622,26 +2679,35 @@ class _RenderFrameScreen extends RenderBox
   /// the one waited for is the last.
   int _rests = 0;
 
-  /// How long a canvas coming to rest leaves the app alone before each frame
-  /// it asks for ([_goesBeneathOnceItRests]).
+  /// How long a canvas coming to rest leaves the app alone before it goes, and
+  /// before each frame it asks for ([_goesBeneathOnceItRests]).
   ///
   /// 🚨NOT ONE FRAME AFTER ANOTHER: a pen that comes down meanwhile is seen
   /// once the app's frame with its line comes to the glass, behind each asked
   /// for before it. 🔬검증/서피스 2026-12-27, filmed, 24 strokes at each (card
   /// a-stroke-a-tenth-of-a-second-behind-the-frame-key-shows-late): from 200
   /// ms behind the key on the first ink stands at 14–15 ms, 73–76 without
-  /// this rest. ⚠️40 to 100 ms behind it as late as without (74–123), and why
-  /// is not known: these frames are not all of it.
-  /// My choice (2026-12-27): every other frame of a 60 Hz screen's.
+  /// this rest.
+  /// My choice (2026-12-27): every other frame of a 60 Hz screen's — and
+  /// longer than what is left of a held key's 33 ms once its frame is up, so
+  /// that none of the frames it runs through goes there.
   static const Duration _aBreath = Duration(milliseconds: 20);
   Timer? _breath;
 
   /// Has the canvas's own picture drawn once more where it stands, to be
-  /// seen beneath the window, once it has stood still for as long as
-  /// Flutter may still show a frame from before it did
-  /// ([BeneathTheWindow.framesTillShown], [_aBreath] before each): nothing
+  /// seen beneath the window, once it has stood still for [_aBreath] and as
+  /// long as Flutter may still show a frame from before it did: nothing
   /// painted here, and the box where it was in the window. Not while the
   /// playhead is carried along ([CanvasStand]).
+  ///
+  /// Flutter may till it has drawn one that shows this picture
+  /// ([ScreenTexture.isShownByNow]) — or, where it does not say, till
+  /// [BeneathTheWindow.framesTillShown] of the app's came, [_aBreath] before
+  /// each. ↩️Till later on 2026-12-27 it was those frames everywhere:
+  /// 🔬main PC, 103 strokes behind a frame key, by the app's own record, the
+  /// canvas was beneath 121 ms behind the key though Flutter had drawn its
+  /// picture 25 ms behind it, and a pen that came before that waited for a
+  /// frame of the app's.
   ///
   /// 🚨BEFORE THE PEN IS DOWN. The first picture seen there waits for a
   /// frame of the app's that lays a hole over it, and for that frame to come
@@ -2690,15 +2756,22 @@ class _RenderFrameScreen extends RenderBox
       } else if (frames < BeneathTheWindow.framesTillShown) {
         _breath = Timer(
           _aBreath,
-          () => BeneathTheWindow.onceShown(
-            rests,
-            () => rested(frames + 1),
-            frames: 0,
-          ),
+          () => texture.isShownByNow
+              ? rested(BeneathTheWindow.framesTillShown)
+              : BeneathTheWindow.onceShown(
+                  rests,
+                  () => rested(frames + 1),
+                  frames: 0,
+                ),
         );
       } else {
         _restsFor = _drawnFor(corner);
-        markNeedsPaint();
+        if (!_drawnBeneath()) {
+          markNeedsPaint();
+        } else if (!texture.comesUp) {
+          // As it was drawn, which tells nobody.
+          _isUp(behind: false);
+        }
       }
     }
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../core/turn_trig.dart';
 import '../models/brush_anti_alias.dart';
 import '../models/brush_dab.dart';
@@ -49,12 +51,13 @@ typedef BrushTipNumbers = ({
 /// An analytic round tip is its [RoundTipProfile] — two ramps and a pixel's
 /// square, read along its radius, the law and its reasons written there.
 ///
-/// A picture tip is its picture read under the step's box ([_pictureBox]).
+/// A picture tip is its picture, the one of its sizes a dab this large reads
+/// ([BrushTipMask.readAt]), under the step's box ([_pictureBox]).
 BrushDabTipGeometry brushTipGeometry(BrushTipNumbers tip) {
   final radius = tip.size / 2.0;
   final isRound = tip.tipShape == BrushTipShape.round;
-  final tipMask = tip.tipMask;
-  final box = _pictureBox(tip, radius);
+  final tipMask = tip.tipMask?.readAt(tip.size);
+  final box = _pictureBox(tip, tipMask, radius);
   final isEllipse = tipMask == null && isRound && tip.roundness < 1.0;
   final profile = switch (roundTipAskOf(tip)) {
     final ask? => RoundTipProfile.of(
@@ -117,6 +120,20 @@ RoundTipAsk? roundTipAskOf(BrushTipNumbers tip) {
 /// ⚠️What would spread past the square is cut there: a dab reaches its
 /// square (`dirtyRegionForBrushDab`) — a tip drawn to its square's edge
 /// keeps half its smoothing there.
+///
+/// 🚨★★A TIP KEPT AT TWO SIZES IS SMOOTHED BY AS MANY CANVAS PIXELS READ OFF
+/// EITHER (card a-big-tip-picture-is-kept-at-256-and-lays-blurred-at-its-own-
+/// size). Off the one read down, a pixel of a dab as large as it is one of
+/// its texels, itself an average, read between four of them: a texel's
+/// square three times over, beside what the step asks — and off the picture
+/// itself laid at its own size the same. Between the two its texels are
+/// smaller than a pixel, so the box takes what they leave (the squares'
+/// variances add up), at 없음 too, and no size stands out from the next.
+/// ↩️2026-12-27 it was read off one of three sizes, four texels a pixel at
+/// 없음 whatever a pixel spanned: 🔬검증/서피스 12-28, a tip of fine lines
+/// growing under the pen past 512 px turned from grey to black lines within a
+/// few dabs.
+///
 /// 🚨★★★THE BOX IS READ, NOT BAKED (board
 /// a-stroke-end-stalls-half-a-second-on-ipad, 유저 2026-12-14 「근본/구조적으로
 /// 해결. 급하게 땜빵하지않고」 · 「cpu로하는거 최대한 전부 싹 다 gpu로」):
@@ -129,15 +146,23 @@ RoundTipAsk? roundTipAskOf(BrushTipNumbers tip) {
 /// second at the end of every stroke.
 ({double across, double down}) _pictureBox(
   BrushTipNumbers tip,
+  BrushTipMask? mask,
   double radius,
 ) {
-  final mask = tip.tipMask;
   if (!tipIsAPicture(mask, tip.tipShape)) {
     return (across: 0.0, down: 0.0);
   }
-  final across =
-      brushTipEdgeWidth(tip.edge, radius) * mask!.size / (2.0 * radius);
-  return (across: across, down: across / tip.roundness);
+  final width = brushTipEdgeWidth(tip.edge, radius);
+  final (side, size, roundness) = (mask!.size, 2.0 * radius, tip.roundness);
+  // What the three squares leave, in canvas pixels squared.
+  final left = mask.lesser == null || size >= side
+      ? 0.0
+      : 3.0 * (1.0 - (size * size) / (side * side));
+  double box(double left) => math.sqrt(width * width + left) * side / size;
+  return (
+    across: box(left),
+    down: box(left * roundness * roundness) / roundness,
+  );
 }
 
 /// Whether a tip of [mask] and [shape] is a picture — not a square baked

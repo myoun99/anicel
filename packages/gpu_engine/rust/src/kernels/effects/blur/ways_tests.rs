@@ -26,7 +26,7 @@ const EDGES: [(Edge, Lands); 4] = [
 /// the pass before left it, and the lines a band's plane holds past it — a
 /// wrap holds them, where a band is near the picture's side — where they
 /// lie. By `across` and `down`, reaching 52 and 100.
-fn reads_past_every_edge_as_one_laid_out_by_hand<W: Spread>(kernel: &WayBlur<W>, across: W, down: W) {
+fn reads_past_every_edge_as_one_laid_out_by_hand<W: Spread>(kernel: &WayBlur<W::By>, across: W, down: W) {
     let engine = first_engine();
     assert_eq!([across, down].map(|way| way.reach()), [52, 100], "⛔premise");
     let passes = |way: W| way.reads(false, &mut Vec::new()).len();
@@ -79,6 +79,31 @@ fn boxes_read_past_every_edge_as_ones_laid_out_by_hand() {
     // 12.2 pixels four times, and 49.5 twice.
     let (across, down) = (BoxWay { radius: 12 * PARTS + 13, times: 4 }, BoxWay { radius: 49 * PARTS + 32, times: 2 });
     reads_past_every_edge_as_one_laid_out_by_hand(&BoxBlur::new(first_engine()), across, down);
+}
+
+/// In one sum they are one pass a way, whose taps every edge is read past
+/// by as a near Gaussian's are: as laid out by hand all the same.
+#[test]
+fn boxes_in_one_sum_read_past_every_edge_as_ones_laid_out_by_hand() {
+    let engine = first_engine();
+    let (kernel, rect) = (Gaussian::new(engine), TileRect { x0: -1, y0: -1, columns: 3, rows: 3 });
+    let paper @ [left, top, right, bottom] = [-20, 30, 60, 90];
+    let way = |radius, times| BoxWay { radius, times };
+    let boxes = Blur { across: way(12 * PARTS + 13, 3), down: way(5 * PARTS, 1), picture: paper, edge: Edge::Nothing, puts: paper };
+    let put = |blur: Blur<BoxWay>, pixel: &dyn Fn(i32, i32) -> u32| {
+        let summed = blur.in_one_sum().expect("⛔premise: less in one sum");
+        let handed = tiles(engine, rect, pixel);
+        let out = kernel.run(engine, (&handed, rect, [Hands::Tiles; 2]), &summed).expect("blur");
+        Blurred::read(engine, rect, &out).words
+    };
+    for (edge, lands) in EDGES {
+        let laid = |x: i32, y: i32| match (lands(x, [left, right]), lands(y, [top, bottom])) {
+            (Some(x), Some(y)) => pattern(x, y),
+            _ => 0,
+        };
+        let want = put(Blur { picture: rect.pixels(), ..boxes }, &laid);
+        assert!(put(Blur { edge, ..boxes }, &pattern) == want, "{edge:?}");
+    }
 }
 
 /// Whether a tap reads anything is selected by, not branched on: the tests

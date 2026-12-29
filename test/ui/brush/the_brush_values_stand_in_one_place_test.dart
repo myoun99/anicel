@@ -181,6 +181,11 @@ void main() {
           ),
         );
 
+    /// The top strip's end, which the canvas starts at or runs on under: a
+    /// hand above it is over the strip.
+    double underTheStrip(WidgetTester tester) =>
+        tester.getRect(find.byType(EditorTopStrip)).bottom;
+
     Future<void> pumpWide(WidgetTester tester) async {
       openTestWindow(tester, const Size(1600, 1000));
       await pumpHome(tester);
@@ -221,7 +226,10 @@ void main() {
         final gesture = await carry(tester, switch (edge) {
           CanvasEdge.left => Offset(seen.left + 20, seen.center.dy - along),
           CanvasEdge.right => Offset(seen.right - 20, seen.center.dy - along),
-          CanvasEdge.top => Offset(window.center.dx - along, seen.top + 20),
+          CanvasEdge.top => Offset(
+            window.center.dx - along,
+            underTheStrip(tester) + 20,
+          ),
           CanvasEdge.bottom => Offset(
             window.center.dx - along,
             seen.bottom - 20,
@@ -249,7 +257,7 @@ void main() {
     ) async {
       await pumpWide(tester);
       final seen = seenOf(tester);
-      final to = Offset(seen.left + 40, seen.top + 14);
+      final to = Offset(seen.left + 80, underTheStrip(tester) + 14);
       final gesture = await carry(tester, to);
       await gesture.up();
       await tester.pumpAndSettle();
@@ -273,6 +281,19 @@ void main() {
       );
       expect(landing, findsOneWidget);
       final shown = tester.getRect(landing);
+      // Past the box its group has while the right strip's pills stand in the
+      // corner, and whole there.
+      var on = tester.renderObject(landing);
+      for (var over = on.parent; over != null; over = on.parent) {
+        if (over.describeApproximatePaintClip(on) case final cut?) {
+          final seen = MatrixUtils.transformRect(
+            over.getTransformTo(null),
+            cut,
+          );
+          expect(seen.right, greaterThanOrEqualTo(shown.right), reason: '$over');
+        }
+        on = over;
+      }
       await gesture.up();
       await tester.pumpAndSettle();
       expectOnTheStrip('let go there');
@@ -291,7 +312,12 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
       expectOnTheStrip('let go in the middle of it');
-      expect(tester.getCenter(grip).dx, closeTo(to.dx, 0.5));
+      expect(
+        tester.getCenter(grip).dx,
+        closeTo(to.dx, 0.5),
+        reason: 'the right strip\'s pills have the corner again, and the bar '
+            'stands where the hand held it',
+      );
       expect(
         tester.getRect(find.byKey(const ValueKey('project-tab-0'))).right,
         lessThan(tester.getRect(grip).left),

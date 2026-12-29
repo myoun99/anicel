@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
@@ -483,6 +484,47 @@ void main() {
       await tester.pressRingIn(row);
       await tester.pumpAndSettle();
       expect(AppInput.settings.value.curvesFastStrokes, on);
+    }
+  }, variant: TargetPlatformVariant.all());
+
+  // 🗣️유저 2026-12-28: 「일단은 설정에 두기로하자. 실험적 기능이라는 툴팁
+  // 다는식으로. 뭘 하는건지 투명하게 툴팁 표시하고. 기본off로하고」 — with
+  // the pen's own, where a tablet's reports are read at all.
+  testWidgets("reading the tablet's signals is a switch with the pen's own on "
+      'Windows alone: off as it comes, and its tooltip says what it is', (
+    tester,
+  ) async {
+    await pumpDialog(tester);
+    final row = find.byKey(
+      const ValueKey<String>('settings-pen-by-its-reports'),
+    );
+    if (defaultTargetPlatform != TargetPlatform.windows) {
+      expect(row, findsNothing);
+      return;
+    }
+    final bends = find.byKey(
+      const ValueKey<String>('settings-curve-fast-strokes'),
+    );
+    expect(tester.getTopLeft(row).dy, greaterThan(tester.getTopLeft(bends).dy));
+    final help = AppText.strings.inputPenByItsReportsHelp;
+    expect(help, startsWith('Experimental.'));
+    // Behind the pointer, and nowhere on the window.
+    expect(find.text(help), findsNothing);
+    expect(
+      find.ancestor(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is AppTooltip && widget.message == help,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(AppInput.settings.value.penByItsReports, isFalse);
+
+    for (final on in [true, false]) {
+      await tester.pressRingIn(row);
+      await tester.pumpAndSettle();
+      expect(AppInput.settings.value.penByItsReports, on);
     }
   }, variant: TargetPlatformVariant.all());
 

@@ -28,6 +28,7 @@ import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/panel_finders.dart';
+import '../../helpers/test_window.dart';
 import '../../helpers/wait_window.dart' show windowBehind;
 import '../../helpers/surface_rgba_in_place.dart';
 
@@ -247,6 +248,9 @@ void main() {
 
   testWidgets('a new stroke on the cel a transform round-tripped through '
       'survives its own commit', (tester) async {
+    // Room for the strokes clear of the pills that lie on the canvas: with
+    // no ground under the strips it runs beneath them all.
+    openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(
       // ⚠️The boundary is the TEST's, not the app's: nothing in the
       // workspace is a repaint boundary at the root, and the pixels are
@@ -254,6 +258,13 @@ void main() {
       RepaintBoundary(
         key: captureKey,
         child: MaterialApp(home: HomePage(initialProject: twoFrameProject())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The page where it is seen whole, so that the strokes are on it.
+    await tester.tap(
+      inMainCanvas(
+        find.byKey(const ValueKey<String>('canvas-viewport-fit')),
       ),
     );
     await tester.pumpAndSettle();
@@ -392,10 +403,20 @@ void main() {
       'gone from where it was, the float is where the hand put it, and the '
       'ink outside the box stays — and as the window goes, it lands before '
       'its history is let go', (tester) async {
+    // Room for the strokes clear of the pills that lie on the canvas: with
+    // no ground under the strips it runs beneath them all.
+    openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(
       RepaintBoundary(
         key: captureKey,
         child: MaterialApp(home: HomePage(initialProject: twoFrameProject())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The page where it is seen whole, so that the strokes are on it.
+    await tester.tap(
+      inMainCanvas(
+        find.byKey(const ValueKey<String>('canvas-viewport-fit')),
       ),
     );
     await tester.pumpAndSettle();

@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, visibleForTesting;
 import 'package:flutter/material.dart';
 
-import '../../native/app_file.dart';
 import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
@@ -55,6 +54,7 @@ import '../media/viewer_sound.dart';
 import '../../services/media/video_decode_worker.dart'
     show videoDecodeBackend;
 import '../../services/pdf/pdf_render_service.dart';
+import '../../services/persistence/asked_of_the_disk.dart';
 import '../../services/persistence/file_type_groups.dart'
     show OpenedAs, openedAs;
 import '../../services/persistence/folder_grant.dart'
@@ -85,6 +85,7 @@ import 'import_file_table.dart';
 import 'import_preview.dart';
 import 'import_warnings_notice.dart';
 import 'movie_rate_dialog.dart';
+import 'own_row_texts.dart';
 import 'reference_swap_words.dart';
 import 'settings_rows.dart';
 import 'suffix_memory_row.dart';
@@ -134,16 +135,22 @@ part 'import_sheets_read.dart';
 /// Where the one door's import part comes in while an import window stands
 /// (H81): into that window, rather than a second one over it.
 final class ImportWindowInbox {
-  Future<void> Function(List<FolderGrant> picked, List<OpenedFolder> folders)?
+  Future<void> Function(
+    List<FolderGrant> picked,
+    List<OpenedFolder> folders,
+    OwnRowTexts ownRowTexts,
+  )?
   _window;
 
-  /// [picked], the files of each of [folders] among them, taken into the
+  /// [picked], the files of each of [folders] among them and what those of
+  /// them that are rows of their own hold ([ownRowTexts]), taken into the
   /// window that stands, answering once it has closed, as a window the door
   /// opens does — null when none stands.
   Future<void>? takeIn(
     List<FolderGrant> picked, [
     List<OpenedFolder> folders = const [],
-  ]) => _window?.call(picked, folders);
+    OwnRowTexts ownRowTexts = const {},
+  ]) => _window?.call(picked, folders, ownRowTexts);
 }
 
 class ImportDialog extends StatefulWidget {
@@ -153,6 +160,7 @@ class ImportDialog extends StatefulWidget {
     this.initialPaths = const [],
     this.picked = const [],
     this.folders = const [],
+    this.ownRowTexts = const {},
     this.poolOnly = false,
     this.placeOnly = false,
     this.spot,
@@ -221,6 +229,13 @@ class ImportDialog extends StatefulWidget {
   /// The folders the door opened, their files among [picked]: each a bundle
   /// of its own ([_ImportDialogState._bundlesOf]).
   final List<OpenedFolder> folders;
+
+  /// What those of [picked] that come in as rows of their own hold, which the
+  /// door read before it opened the window ([ownRowTextsOf]): their rows
+  /// stand in its first frame, and the pictures beside a sheet with them.
+  /// One it was not read is read once the window stands
+  /// ([_ImportDialogState._takeLate]).
+  final OwnRowTexts ownRowTexts;
 
   /// Opened through a pool's door — the media panel's ＋, the viewer's
   /// 「미디어에 등록」 — whose job is to REGISTER a file for later rather
@@ -1183,16 +1198,10 @@ class _ImportDialogState extends State<ImportDialog> {
   PickedFileNames _namesOf(String path) => _names.names.of(path);
 
   /// The names of the files in [folder], read once ([_folderNames]).
-  List<String>? _namesIn(String folder) => _folderNames.putIfAbsent(folder, () {
-    try {
-      return [
-        for (final entry in Directory(folder).listSync())
-          if (entry is File) mediaFileName(entry.path),
-      ];
-    } on FileSystemException {
-      return null;
-    }
-  });
+  List<String>? _namesIn(String folder) => _folderNames.putIfAbsent(
+    folder,
+    () => filesListedHere(folder)?.map(mediaFileName).toList(),
+  );
 
   /// [paths] listed as files handed in, each asked of ([_probe]) once all
   /// of them are: a picture runs with the ones handed in beside it
@@ -1665,7 +1674,12 @@ class _ImportDialogState extends State<ImportDialog> {
     _picked.rows.addListener(_pickedChanged);
     _lettersShown = _letters;
     widget.session.addListener(_workChanged);
-    _takeIn(widget.initialPaths, widget.picked, widget.folders);
+    _takeIn(
+      widget.initialPaths,
+      widget.picked,
+      widget.folders,
+      widget.ownRowTexts,
+    );
     widget.inbox?._window = _takenFromTheDoor;
   }
 
@@ -1674,8 +1688,9 @@ class _ImportDialogState extends State<ImportDialog> {
   Future<void> _takenFromTheDoor(
     List<FolderGrant> picked,
     List<OpenedFolder> folders,
+    OwnRowTexts ownRowTexts,
   ) {
-    setState(() => _takeIn(const [], picked, folders));
+    setState(() => _takeIn(const [], picked, folders, ownRowTexts));
     return _closed.future;
   }
 
@@ -1724,6 +1739,7 @@ class _ImportDialogState extends State<ImportDialog> {
     List<String> paths,
     List<FolderGrant> picked,
     List<OpenedFolder> folders,
+    OwnRowTexts texts,
   ) {
     final into = _bundlesOf(folders);
     // A grant's path is taken now, as a path handed in is — the first frame
@@ -1752,9 +1768,12 @@ class _ImportDialogState extends State<ImportDialog> {
         if (grant.document != null) grant,
     ];
     final late = <({String path, int? into})>[];
-    _handIn(_takeOwnRows(paths, late: late));
+    _handIn(_takeOwnRows(paths, texts, late: late));
     for (final MapEntry(key: bundle, value: files) in granted.entries) {
-      _handIn(_takeOwnRows(files, late: late, into: bundle), into: bundle);
+      _handIn(
+        _takeOwnRows(files, texts, late: late, into: bundle),
+        into: bundle,
+      );
     }
     if (documents.isNotEmpty || late.isNotEmpty) {
       // Once this build is done: the wait they come under redraws.
@@ -1806,6 +1825,7 @@ class _ImportDialogState extends State<ImportDialog> {
     Map<FolderGrant, int> into,
   ) async {
     final copies = await _readablePathsOf(documents);
+    final texts = await ownRowTextsOf([for (final copy in copies) copy.path]);
     if (copies.isEmpty || !mounted) {
       return;
     }
@@ -1815,14 +1835,15 @@ class _ImportDialogState extends State<ImportDialog> {
     }
     setState(() {
       for (final MapEntry(key: bundle, value: paths) in byBundle.entries) {
-        _handIn(_takeOwnRows(paths, into: bundle), into: bundle);
+        _handIn(_takeOwnRows(paths, texts, into: bundle), into: bundle);
       }
     });
   }
 
   /// The files of [late] — ones that come in as rows of their own and had
-  /// nothing in them — each taken once its bytes are here, under the wait a
-  /// placement's file comes under ([_readableForImport]).
+  /// nothing in them, or were not read yet — each taken once its bytes are
+  /// here, under the wait a placement's file comes under
+  /// ([_readableForImport]).
   ///
   /// 🗣️(판단 = 관제 2026-12-22, 검증/서피스): a Drive folder's timesheet
   /// still in the cloud is a file of no bytes, and was called unreadable on
@@ -1830,6 +1851,7 @@ class _ImportDialogState extends State<ImportDialog> {
   Future<void> _takeLate(List<({String path, int? into})> late) async {
     for (final (:path, :into) in late) {
       final (path: here, :why) = await _readableForImport(path);
+      final texts = await ownRowTextsOf([?here]);
       if (!mounted) {
         return;
       }
@@ -1837,7 +1859,7 @@ class _ImportDialogState extends State<ImportDialog> {
         if (here == null) {
           _warnUnread([_unreadLine(mediaFileName(path), why)]);
         } else {
-          _takeOwnRows([here], into: into);
+          _takeOwnRows([here], texts, into: into);
         }
       });
     }
@@ -1846,12 +1868,14 @@ class _ImportDialogState extends State<ImportDialog> {
   /// [paths] with the files that come in as rows of their own taken — a
   /// settings file's, left out where nothing puts settings in place
   /// ([ImportDialog.putSettingsInPlace]), and a digital timesheet's — and
-  /// the rest of them handed back. One of either that does not read as
-  /// what it is named is named in the warnings the status line opens; one
-  /// with nothing in it is put in [late], where that is given, to be taken
+  /// the rest of them handed back. What each holds is in [texts]
+  /// ([ownRowTextsOf]). One of either that does not read as what it is named
+  /// is named in the warnings the status line opens; one with nothing in it,
+  /// or not read yet, is put in [late], where that is given, to be taken
   /// when it has ([_takeLate]). A timesheet's rows go in the bundle [into].
   List<String> _takeOwnRows(
-    Iterable<String> paths, {
+    Iterable<String> paths,
+    OwnRowTexts texts, {
     List<({String path, int? into})>? late,
     int? into,
   }) {
@@ -1870,7 +1894,7 @@ class _ImportDialogState extends State<ImportDialog> {
           files.add(path);
           continue;
       }
-      final text = _textOf(path);
+      final text = texts[path] ?? '';
       if (text.isEmpty && late != null) {
         late.add((path: path, into: into));
       } else if (!take(text)) {
@@ -1889,15 +1913,6 @@ class _ImportDialogState extends State<ImportDialog> {
         if (_status case _Warnings(lines: final before)) ...before,
         ...lines,
       ]);
-    }
-  }
-
-  /// What the file at [path] holds as text — none where it does not read.
-  static String _textOf(String path) {
-    try {
-      return AppFile.readAsStringSync(path);
-    } on Object {
-      return '';
     }
   }
 

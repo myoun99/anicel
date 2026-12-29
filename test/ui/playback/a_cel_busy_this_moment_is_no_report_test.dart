@@ -86,6 +86,7 @@ void main() {
       naming('reportPictureFailure('),
       {
         door,
+        'lib/src/ui/playback/frame_pictures.dart',
         'lib/src/ui/playback/frame_picture_view.dart',
         'lib/src/ui/playback/playback_prerender_scheduler.dart',
         'lib/src/ui/session/stands_with_its_picture.dart',

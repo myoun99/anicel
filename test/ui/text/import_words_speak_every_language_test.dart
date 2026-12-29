@@ -101,6 +101,7 @@ void main() {
     'trackMatteNotApplied',
     'lockNotImported',
     'celLeftOutUnread',
+    'soundLeftOutUnread',
     'frameLeftOutRefused',
     'tdtsHasNoSuchTerm',
     'tdtsHasTermByStrength',

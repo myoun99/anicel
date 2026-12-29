@@ -5,6 +5,7 @@ import 'layer.dart';
 import 'layer_id.dart';
 import 'project.dart';
 import 'timeline_row_address.dart';
+import 'track_camera_head.dart' show cameraOfCut;
 import 'track_camera_row.dart';
 import 'track_conte_row.dart';
 import 'track_frame_range.dart';
@@ -39,7 +40,7 @@ Layer? projectedRowOf(Cut cut, TimelineRowAddress? row) {
   if (seat != null) {
     return conteRowAtSeat(cut, seat);
   }
-  return isTrackCameraRow(row) ? cut.layers.cameraLayer : null;
+  return isTrackCameraRow(row) ? cameraOfCut(cut) : null;
 }
 
 /// The projection row [row] stands on: [row] itself, or the row one of
@@ -170,7 +171,7 @@ LayerId? bandRowShowing(
 /// shows [cut]'s row [layerId] — the camera row for its camera, the conte
 /// row at its seat for a row of its conte group — or null for any other row.
 LayerId? projectionRowIdOf(TrackId trackId, Cut cut, LayerId layerId) {
-  if (cut.layers.cameraLayer?.id == layerId) {
+  if (cameraOfCut(cut)?.id == layerId) {
     return trackCameraRowId(trackId);
   }
   final seat = conteSeatOf(cut, layerId);

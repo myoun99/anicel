@@ -6,6 +6,21 @@
 /// pixel is the mean of what it covers of the wall — a box filter, as
 /// Heckbert's "Fundamentals of Texture Mapping" (1989) has a picture made
 /// smaller.
+///
+/// A phase pushes every other column, or every other row, and leaves the ones
+/// between where they lie — so half a tile lays them as bricks are laid, and
+/// at any other phase a wall stands level as a whole. 🗣️How an effect behaves
+/// may go by what After Effects and other such tools do: 「그런건 동작적인건
+/// ae나 다른 프로툴 참고정도로 해서」 (유저 12-28, card effects-made-our-own-
+/// way-Q2); 관제 has it so for this one, the same day.
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬Read off After Effects 2027 (검증
+/// 2026-12-24, on what-moves-the-pixels-joins-the-fx-list): each of ten walls
+/// where that lays it, a tile as wide as its share of the paper, to no whole
+/// pixel, and a pixel the mean of what it covers of the wall.」 And for some
+/// hours of the 28th each column was pushed past the one before it, on the
+/// word that every such spot be set up anew (-Q1 of that card); no version
+/// went out with it.
 library;
 
 import 'dart:math' as math;

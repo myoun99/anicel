@@ -147,7 +147,7 @@ void main() {
     final undoButton = tester.appIconButton(
       find.byKey(const ValueKey<String>('undo-button')),
     );
-    expect(undoButton.onPressed, isNull);
+    expect(undoButton.looksOff, isTrue);
   });
 
   testWidgets('allows duplicate cut names without merging cuts', (

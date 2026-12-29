@@ -53,6 +53,7 @@ void main() {
     String who, {
     int? files,
     int? work,
+    int? longest,
     int waited = 0,
     bool old = false,
     bool first = false,
@@ -61,6 +62,7 @@ void main() {
     suites: null,
     files: files,
     work: work,
+    longest: longest,
     since: null,
     takesWhatIsLeft: !old,
     first: first,
@@ -70,12 +72,14 @@ void main() {
     int suites, {
     int? files,
     int? work,
+    int? longest,
     bool first = false,
   }) => (
     name: askedAs(who, 0),
     suites: suites,
     files: files,
     work: work,
+    longest: longest,
     since: null,
     takesWhatIsLeft: true,
     first: first,
@@ -183,6 +187,33 @@ void main() {
       expect(decide('a', [waiting('a', files: 3)]), 3);
     });
 
+    // Card a-batchs-last-long-file-holds-its-places-idle (관제 12-20): a last
+    // batch held five suites for twenty-one minutes on one file.
+    test('🚨a run is given no more suites than its longest file leaves work '
+        'for, and the rest are the other runs\'', () {
+      Standing tail({required int longest, bool first = false}) => waiting(
+        'a',
+        files: 40,
+        work: 1600,
+        longest: longest,
+        first: first,
+      );
+      expect(decide('a', [tail(longest: 800)]), 2);
+      expect(decide('a', [tail(longest: 799)]), 3);
+      expect(decide('a', [tail(longest: 1600)]), 1);
+      expect(decide('a', [tail(longest: 20)]), 10);
+      // Beside it, one that would have had half.
+      expect(decide('b', [tail(longest: 800), waiting('b')]), 8);
+      // The build's wide check at its own end: its two thirds go on.
+      final wide = [tail(longest: 800, first: true), waiting('b')];
+      expect(decide('a', wide), 2);
+      expect(decide('b', wide), 8);
+      // A tool from before says no such thing, and files that round to no
+      // seconds are held to their number alone.
+      expect(decide('a', [waiting('a', files: 40, work: 1600)]), 10);
+      expect(decide('a', [waiting('a', files: 3, work: 1, longest: 0)]), 3);
+    });
+
     test('of runs that waited alike, the shortest is first in line — and the '
         'longer takes what it leaves', () {
       final line = [
@@ -220,6 +251,7 @@ void main() {
         suites: null,
         files: null,
         work: null,
+        longest: null,
         since: ago(10),
         takesWhatIsLeft: true,
         first: false,
@@ -601,6 +633,19 @@ void main() {
       expect(workAsked(['dart', 'run', 'x.dart'], known), isNull);
     });
 
+    test('and the longest of them', () {
+      final known = {'test/a_test.dart': 3000, 'test/b_test.dart': 17000};
+      int? of(List<String> command) => longestAsked(command, known);
+      expect(of(['flutter', 'test', 'test/a_test.dart']), 3);
+      expect(
+        of(['flutter', 'test', 'test/a_test.dart', r'test\b_test.dart']),
+        17,
+      );
+      expect(of(['flutter', 'test']), isNull);
+      expect(of(['dart', 'run', 'x.dart']), isNull);
+      expect(of(['flutter', 'analyze']), isNull);
+    });
+
     test('an analysis is one thing to do: one place, and not an hour of the '
         'line', () {
       for (final command in [
@@ -937,6 +982,7 @@ void main() {
         'suites': 5,
         'files': 1,
         'work': 300,
+        'longest': 250,
         'takesWhatIsLeft': true,
       });
       // A tool from before 10-21 also says since when it began to wait.
@@ -952,6 +998,7 @@ void main() {
         suites: 5,
         files: 1,
         work: 300,
+        longest: 250,
         since: null,
         takesWhatIsLeft: true,
         first: false,
@@ -962,6 +1009,7 @@ void main() {
         suites: null,
         files: 2,
         work: null,
+        longest: null,
         since: t0,
         takesWhatIsLeft: false,
         first: false,
@@ -972,6 +1020,7 @@ void main() {
         suites: null,
         files: null,
         work: null,
+        longest: null,
         since: null,
         takesWhatIsLeft: false,
         first: false,
@@ -1194,13 +1243,13 @@ void main() {
         'a run',
         (turn) async {
           final mine = tickets().single;
-          final first = await turn.take(files: 40, work: 2400);
+          final first = await turn.take(files: 40, work: 2400, longest: 90);
           final whileRunning = standingOf(line, mine);
           turn.putDown();
           final between = standingOf(line, mine);
           // Another long run asks while the first batch runs.
           behind = askedAfter({'state': 'waiting'});
-          final second = await turn.take(files: 40, work: 2400);
+          final second = await turn.take(files: 40, work: 2400, longest: 800);
           return (
             first,
             whileRunning,
@@ -1220,6 +1269,7 @@ void main() {
       expect(whileWaiting!.suites, isNull);
       expect(whileWaiting!.files, 40);
       expect(whileWaiting!.work, 2400);
+      expect(whileWaiting!.longest, 90);
       expect(
         whileWaiting!.takesWhatIsLeft,
         isTrue,
@@ -1230,8 +1280,10 @@ void main() {
       expect(seen.$2.suites, 10);
       expect(seen.$2.files, 40);
       expect(seen.$2.work, 2400);
+      expect(seen.$2.longest, 90);
       expect(seen.$3, isNull);
-      expect(seen.$4, 5);
+      // Half of the ten is five; what its longest file leaves is three.
+      expect(seen.$4, 3);
       expect(seen.$5, isTrue);
       expect(tickets(), [nameOf(behind)]);
     });

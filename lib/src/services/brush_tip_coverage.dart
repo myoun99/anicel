@@ -21,6 +21,21 @@ import 'resample/coverage_resample.dart';
   );
 }
 
+/// The scale a paper tiles at — canvas pixels a texel of [kept] — for a file
+/// that names it as [percent] of the picture's own size, [drawn] on its long
+/// side: what was fitted to be kept ([brushTipMaskFitted]) is laid as large
+/// as it was drawn. A file that names none means 100.
+double brushPaperScale(
+  double? percent, {
+  required int drawn,
+  required BrushTipMask kept,
+}) {
+  final named = percent == null || !percent.isFinite || percent <= 0
+      ? 100.0
+      : percent;
+  return (named / 100.0 * drawn / kept.size).clamp(0.05, 10.0).toDouble();
+}
+
 /// What the straight RGBA picture [rgba] lays as a tip: alpha shaped by
 /// darkness, so a black-on-transparent tip reads as its own alpha and a
 /// black-on-white scan as inverted luminance. Where that holds nothing at
@@ -52,7 +67,12 @@ Uint8List brushTipCoverageOfRgba(Uint8List rgba) {
 
 /// [coverage] of [size] as a tip mask: fitted to [maxBrushTipMaskSide],
 /// read down through the app's one resampler when the fit shrank it, then
-/// squared and centred.
+/// squared and centred — with itself read down to [brushTipReadDownSide] beside
+/// it, where it is larger.
+///
+/// 🚨THAT ONE IS READ DOWN FROM THE MASK KEPT, not from [coverage]: the
+/// library keeps the one picture (`BrushTipLibraryService.writeImage`) and a
+/// launch makes the rest of it again, which has to be what the import made.
 ///
 /// The tail every coverage source ends with — the image decoder's inverted
 /// luminance, the cut piece's alpha plane and the Photoshop pattern's
@@ -86,10 +106,31 @@ Future<BrushTipMask> brushTipMaskFromCoverage(
       newHeight: fit.height,
     );
   }
-  return BrushTipMask.square(
+  final mask = BrushTipMask.square(
     id: id,
     pixels: coverage,
     width: fit.width,
     height: fit.height,
+  );
+  if (mask.size <= brushTipReadDownSide) {
+    return mask;
+  }
+  return BrushTipMask(
+    id: id,
+    size: mask.size,
+    width: mask.width,
+    height: mask.height,
+    alpha: mask.alpha,
+    lesser: BrushTipMask(
+      id: id,
+      size: brushTipReadDownSide,
+      alpha: await resampleCoverage(
+        mask.alpha,
+        width: mask.size,
+        height: mask.size,
+        newWidth: brushTipReadDownSide,
+        newHeight: brushTipReadDownSide,
+      ),
+    ),
   );
 }

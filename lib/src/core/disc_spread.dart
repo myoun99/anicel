@@ -11,6 +11,12 @@
 /// A level edge or an upright one goes just as far as it is told, and one
 /// that slants within a quarter of a pixel of it up to 13, and a twentieth
 /// of the way past.
+///
+/// ↩️Simple Choker was the picture blurred and cut between two levels, 「🔬Read
+/// off After Effects 2027 (관제 2026-12-23, on levels-shadow-and-choker-join-
+/// the-fx-list): twenty-five chokes from -100 to 100」, till 2026-12-26 (유저:
+/// our own, on published formulas — card effects-made-our-own-way): a number
+/// of 5 took off 2.3 pixels. A Luma Key was thinned by a square.
 library;
 
 import 'dart:math' as math;

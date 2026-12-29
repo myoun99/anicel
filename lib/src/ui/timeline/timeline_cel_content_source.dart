@@ -75,12 +75,16 @@ abstract interface class CelContentRevision implements ValueListenable<int> {
   /// the stroke's first frame, their words laid anew).
   factory CelContentRevision.acrossRows(
     CelContentRevision revision,
-    List<LayerId> rows,
+    Iterable<LayerId> rows,
   ) = _AcrossRows;
 
   /// What fires when [row]'s answers can have changed: every move that
   /// names it, and every move that names no rows.
   Listenable forRow(LayerId row);
+
+  /// What fires when the answers of any of [rows] can have changed — one
+  /// listening, however many they are ([KeyedNotices.ofAll]).
+  Listenable forRows(Iterable<LayerId> rows);
 }
 
 /// A [CelContentRevision] each move of which names the rows it concerns
@@ -109,6 +113,9 @@ class RowNamingRevision extends ChangeNotifier implements CelContentRevision {
   Listenable forRow(LayerId row) => _rows.of(row);
 
   @override
+  Listenable forRows(Iterable<LayerId> rows) => _rows.ofAll(rows);
+
+  @override
   void dispose() {
     _rows.clear();
     super.dispose();
@@ -132,13 +139,16 @@ class _EveryRow implements CelContentRevision {
 
   @override
   Listenable forRow(LayerId row) => _revision;
+
+  @override
+  Listenable forRows(Iterable<LayerId> rows) => _revision;
 }
 
 class _AcrossRows implements CelContentRevision {
   _AcrossRows(this._revision, this._rows);
 
   final CelContentRevision _revision;
-  final List<LayerId> _rows;
+  final Iterable<LayerId> _rows;
 
   @override
   int get value => _revision.value;
@@ -152,10 +162,11 @@ class _AcrossRows implements CelContentRevision {
 
   /// One for the row, whichever asks: a painter knows what it repaints off
   /// by identity.
-  late final Listenable _ofTheRows = Listenable.merge([
-    for (final row in _rows) _revision.forRow(row),
-  ]);
+  late final Listenable _ofTheRows = _revision.forRows(_rows);
 
   @override
   Listenable forRow(LayerId row) => _ofTheRows;
+
+  @override
+  Listenable forRows(Iterable<LayerId> rows) => _ofTheRows;
 }

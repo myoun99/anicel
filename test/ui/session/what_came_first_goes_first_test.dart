@@ -369,29 +369,32 @@ void main() {
     });
   }
 
-  testWidgets('🚨a run begun by its button while a move waits plays from where '
-      'the move goes', (tester) async {
-    final (:session, path: _, cel: _, ink: _) = await aSavedProject(tester);
-    final playback = session.playbackRig.playback;
-    picture.awaited(() => session.selectFrameIndex(1));
-    await tester.pump();
-    expect(session.standsWithItsPicture.waitsFor.value, 1, reason: 'premise');
-    final from = <int?>[];
-    void hears() => from.add(playback.position?.localFrameIndex);
-    playback.isActiveListenable.addListener(hears);
+  for (final walks in [false, true]) {
+    testWidgets('🚨a run begun by its button while '
+        '${walks ? 'an undo walks to its edit' : 'a move waits'} plays from '
+        'where the move goes', (tester) async {
+      final (:session, path: _, cel: _, ink: _) = await aSavedProject(tester);
+      final playback = session.playbackRig.playback;
+      picture.awaited(walks ? session.undo : () => session.selectFrameIndex(1));
+      await tester.pump();
+      expect(session.standsWithItsPicture.waitsFor.value, 1, reason: 'premise');
+      final from = <int?>[];
+      void hears() => from.add(playback.position?.localFrameIndex);
+      playback.isActiveListenable.addListener(hears);
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('playback-play-button')).first,
-    );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('playback-play-button')).first,
+      );
 
-    expect(from, [1]);
-    expect(session.standsWithItsPicture.waitsFor.value, isNull);
-    playback.isActiveListenable.removeListener(hears);
-    await tester.pump();
-    playback.stop();
-    await theMoveLands(tester, session);
-    await tester.pump(const Duration(seconds: 1));
-  });
+      expect(from, [1]);
+      expect(session.standsWithItsPicture.waitsFor.value, isNull);
+      playback.isActiveListenable.removeListener(hears);
+      await tester.pump();
+      playback.stop();
+      await theMoveLands(tester, session);
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
 
   testWidgets('🚨a colour pressed after the strokes held is in hand the first '
       'time', (tester) async {
@@ -568,6 +571,55 @@ void main() {
     );
     expect(inkOf(session, cel), isNot(same(ink)));
   }
+
+  /// [aSavedProject], an undo on its way to the edit of frame 1 (I-41), its
+  /// picture away.
+  Future<
+    ({EditorSessionManager session, BrushFrameKey cel, BitmapSurface? ink})
+  >
+  anUndoWalks(WidgetTester tester) async {
+    final (:session, path: _, :cel, :ink) = await aSavedProject(tester);
+    picture.awaited(session.undo);
+    await tester.pump();
+    expect(session.standsWithItsPicture.waitsFor.value, 1, reason: 'premise');
+    return (session: session, cel: cel, ink: ink);
+  }
+
+  testWidgets('🚨a stroke right behind an undo that walks to its edit goes on '
+      'the frame it walks to', (tester) async {
+    final (:session, :cel, :ink) = await anUndoWalks(tester);
+    final left = celStoodOn(session);
+    final leftInk = inkOf(session, left);
+    final undos = session.historyManager.undoCount;
+    await strokeAt(tester, 60);
+    expect(session.historyManager.undoCount, undos, reason: 'premise: held');
+
+    picture.comes();
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+
+    expect(session.currentFrameIndex, 1);
+    expect(session.historyManager.undoCount, undos + 1);
+    expect(inkOf(session, cel), isNot(same(ink)));
+    expect(inkOf(session, left), same(leftInk), reason: 'none where it left');
+  });
+
+  testWidgets('🚨a step right behind an undo that walks to its edit is taken '
+      'from there', (tester) async {
+    final (:session, cel: _, ink: _) = await anUndoWalks(tester);
+    session.standsWithItsPicture.inTurn(
+      () => session.selectFrameIndex(session.currentFrameIndex + 1),
+      repeated: false,
+    );
+
+    picture.comes();
+    await theMoveLands(tester, session);
+    await frames(tester);
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+
+    expect(session.currentFrameIndex, 2);
+  });
 
   Future<void> ctrlZ(WidgetTester tester) async {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);

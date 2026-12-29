@@ -231,7 +231,7 @@ void main() {
     );
     FolderPicker.debugFilePicker =
         ({required acceptedTypeGroups, required allowMultiple}) async => [
-          handedPath(path),
+          handedFile(path),
         ];
     await open(tester);
 

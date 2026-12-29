@@ -160,4 +160,9 @@ class _TimelineHoverWashPainter extends CustomPainter {
   @override
   bool shouldRepaint(_TimelineHoverWashPainter old) =>
       old.hover != hover || !old.shown.painted || old.shown.wash != _wash;
+
+  /// It says nothing to a screen reader — asked, the framework takes
+  /// [shouldRepaint] for the answer, and the wash was found once more.
+  @override
+  bool shouldRebuildSemantics(_TimelineHoverWashPainter old) => false;
 }

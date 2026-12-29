@@ -457,7 +457,8 @@ Future<Rect> _stripsCorner(WidgetTester tester) async {
   return const Rect.fromLTWH(0, 0, 720, 450);
 }
 
-/// The strips' buttons in their pills (`strips.png`), then the paper drawn
+/// The strips' buttons in their pills as the app comes (`strips.png`), then
+/// the paper drawn
 /// past the canvas's edges: with the strips' ground (`strips-ground.png`),
 /// and with the pills alone on it (`strips-alone.png`).
 /// ⚠️The pair's `strips-before.png` is the version before's own: drawn in
@@ -479,14 +480,17 @@ Future<void> _stripPictures(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 16));
   }
   await hand.up();
-  await settleReal(tester, 6);
-  await shot(tester, 'strips-ground', rect: corner, ratio: ratio);
   final settings = AppColors.accentSettings;
   final came = settings.value;
   addTearDown(() => settings.value = came);
-  settings.value = came.copyWith(stripGround: false);
-  await settleReal(tester, 6);
-  await shot(tester, 'strips-alone', rect: corner, ratio: ratio);
+  for (final (name, ground) in [
+    ('strips-ground', true),
+    ('strips-alone', false),
+  ]) {
+    settings.value = came.copyWith(stripGround: ground);
+    await settleReal(tester, 6);
+    await shot(tester, name, rect: corner, ratio: ratio);
+  }
 }
 
 /// The ball selected, and the brush in hand again: the selection's buttons

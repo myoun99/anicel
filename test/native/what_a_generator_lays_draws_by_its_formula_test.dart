@@ -347,11 +347,18 @@ void main() {
       expect(channel, closeTo(99.1, 1.1));
     }
     expect(a, 255);
-    // At a place all but a four hundredth of it is that one's.
+    // By a little blend a place's own colour is all there is at it, and past
+    // it too: none of the mean of the four.
     final near = await laid(over, [four([red, white, black, white], 5)]);
-    final [red_, green, blue, _] = near(28, 28);
-    expect(red_, closeTo(255, 1));
-    expect([green, blue], everyElement(lessThan(14)));
+    for (final (x, y) in const [(28, 28), (0, 0), (70, 70)]) {
+      final [red, green, blue, alpha] = near(x, y);
+      expect((red, alpha), (255, 255), reason: 'at ($x, $y)');
+      // But for the throw that keeps it from lying in bands.
+      expect([green, blue], everyElement(lessThan(2)), reason: '($x, $y)');
+    }
+    // Half way between two places it is as much of both, by any blend.
+    final sharp = await laid(over, [four([black, white, black, white], 5)]);
+    expect(sharp(128, 28)[0], closeTo(99.1, 1.1));
     // All four one colour is that one everywhere.
     final one = await laid(over, [four(List.filled(4, white), 100)]);
     expect(one(3, 200), [255, 255, 255, 255]);
@@ -385,43 +392,56 @@ void main() {
   });
 
   for (final MapEntry(key: operation, value: told) in _blended.entries) {
-    test('by ${operation.name} an effect is laid as a row is, a half-clear '
+    const colour = 4291579187.0; // 0xFFCC4D33
+    test('by ${operation.name} four colours are laid as a row is, a half-clear '
         'pixel as a whole one, and as clear as it was', () async {
-      const colour = 4291579187.0; // 0xFFCC4D33
-      final over = aPictureOfFourTiles(fading);
-      for (final effect in [
+      final at = await laid(aPictureOfFourTiles(fading), [
+        made(EffectKind.fourColorGradient, {
+          for (final one in [1, 2, 3, 4]) 'fourColor$one': colour,
+          'patternOpacity': 60,
+          'patternBlend': operation.index.toDouble(),
+        }),
+      ]);
+      for (final x in [255, 200, 128]) {
+        final [r, g, b, a] = at(x, 16);
+        final reason = 'at $x: $r $g $b $a for $told';
+        expect(a, x, reason: reason);
+        for (final (channel, value) in [r, g, b].indexed) {
+          // A byte of a half-clear one is two of its colour.
+          expect(value, closeTo(told[channel], 2.1), reason: reason);
+        }
+      }
+      expect(at(0, 16), [0, 0, 0, 0]);
+    });
+
+    final within = operation != EffectOperation.normal;
+    test('by ${operation.name} a pattern is laid '
+        '${within ? 'within the drawing' : 'as a row is, on clear paper too'}',
+        () async {
+      final at = await laid(aPictureOfFourTiles(fading), [
         made(EffectKind.circle, {
           'circleRadius': 400,
           'patternColor': colour,
           'patternOpacity': 60,
           'patternBlend': operation.index.toDouble(),
         }),
-        made(EffectKind.fourColorGradient, {
-          for (final one in [1, 2, 3, 4]) 'fourColor$one': colour,
-          'patternOpacity': 60,
-          'patternBlend': operation.index.toDouble(),
-        }),
-      ]) {
-        final at = await laid(over, [effect]);
-        for (final x in [255, 200, 128]) {
-          final [r, g, b, a] = at(x, 16);
-          final reason = '${effect.kind.label} at $x: $r $g $b $a for $told';
-          // By Normal a pattern covers what is clear beneath it too.
-          final covers =
-              effect.kind == EffectKind.circle &&
-              operation == EffectOperation.normal;
-          if (covers && x < 255) {
-            expect(a, closeTo(153 + 0.4 * x, 0.6), reason: reason);
-            continue;
-          }
-          expect(a, x, reason: reason);
-          for (final (channel, value) in [r, g, b].indexed) {
-            // A byte of a half-clear one is two of its colour.
-            expect(value, closeTo(told[channel], 2.1), reason: reason);
-          }
+      ]);
+      for (final x in [255, 200, 128, 0]) {
+        final [r, g, b, a] = at(x, 16);
+        if (within) {
+          expect(a, x);
+        } else {
+          expect(a, closeTo(153 + 0.4 * x, 0.6), reason: 'at $x');
         }
-        if (operation != EffectOperation.normal) {
-          expect(at(0, 16), [0, 0, 0, 0], reason: effect.kind.label);
+        for (final (channel, value) in [r, g, b].indexed) {
+          final own = const [204, 77, 51][channel];
+          final shown = switch (x) {
+            0 when within => 0,
+            _ when within => told[channel],
+            _ => ((255 - x) * 0.6 * own + x * told[channel]) / (153 + 0.4 * x),
+          };
+          // A byte of a half-clear one is two of its colour.
+          expect(value, closeTo(shown, 2.1), reason: 'at $x: $r $g $b $a');
         }
       }
     });

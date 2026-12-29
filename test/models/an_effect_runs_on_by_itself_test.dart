@@ -16,8 +16,8 @@ import 'package:anicel/src/services/fx_plugins/device_fx_binding.dart';
 import '../helpers/a_plugin_that_shifts.dart';
 
 /// A RIPPLE AND WAVES RUN ON WHILE THEIR LANES STAND STILL
-/// ([EffectKind.running]) — by the project's seconds: the speed at a frame
-/// times all the time up to it, back from its phase.
+/// ([EffectKind.running]) — by the project's seconds: as far as the speeds of
+/// the frames up to one have taken it, back from its phase.
 void main() {
   const second = ProjectFrameRate.fps24;
 
@@ -74,20 +74,30 @@ void main() {
     );
   });
 
-  test('a speed holds from its key to the next, and past it all the time so '
-      'far goes at the new one', () {
+  test('🚨a speed holds from its key to the next, and what it had run by '
+      'then it has run past it: no waves leap', () {
     final wave = waves({
       'waveSpeed': EffectParameter(
         track: PropertyTrack<double>(
           keys: {
             0: const PropertyKey<double>(1),
             24: const PropertyKey<double>(3),
+            30: const PropertyKey<double>(0),
+            36: const PropertyKey<double>(-1),
           },
         ),
       ),
     });
-    expect(at(wave, 12).parameter('wavePhase'), -180);
-    expect(at(wave, 24).parameter('wavePhase'), -3 * 360);
+    double phase(int frame) => at(wave, frame).parameter('wavePhase');
+    expect(phase(12), -180);
+    expect(phase(24), -360);
+    expect(phase(25), -360 - 45);
+    expect([for (final frame in [30, 33, 36]) phase(frame)], [
+      for (var stood = 0; stood < 3; stood += 1) -360 - 270,
+    ]);
+    expect(phase(42), -360 - 270 + 90);
+    expect(phase(-6), 90, reason: 'the first key\'s before it');
+    expect(at(wave, 31), at(wave, 35), reason: 'stood still, one picture');
     for (final kind in EffectKind.values) {
       if (kind.running case final running?) {
         final speed = kind.parameterSpec(running.speed)!;
@@ -111,6 +121,11 @@ void main() {
       worn: null,
     );
     expect(untold(3), isNot(untold(9)));
+    expect(
+      [runs(0).drawsAlike, runs(1).drawsAlike],
+      [true, false],
+      reason: 'and a stretch of frames is one picture as they are',
+    );
   });
 
   test('read by its row\'s blocks it stands through each', () {

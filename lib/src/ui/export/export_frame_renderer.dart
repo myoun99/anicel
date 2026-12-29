@@ -1799,10 +1799,7 @@ class ExportFrameRenderer {
     }
     // This cut's own TRACK axis: a transition is a track's, so the partner can
     // only come from here.
-    final entries = [
-      for (final entry in _layoutOf(task))
-        if (entry.trackId == own.trackId) entry,
-    ];
+    final entries = layoutOfTrack(_layoutOf(task), own.trackId);
     final globalFrame = own.startFrame + task.frameIndex;
     final contributions = resolveTransitionContributions(
       playlist: entries,

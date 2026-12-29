@@ -2,18 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/core/color_noise.dart';
 
-/// Grain as fx Noise throws it, one pixel at a time — what the
-/// engine's `noise.wgsl` runs, step for step, and the eyedropper reads.
+/// What a gradient's colours are thrown by that they lie in no bands, one
+/// pixel at a time — the engine's `drawn.wgsl`, step for step.
 void main() {
   /// What a grey of [ink] becomes at each pixel of 100 by 100.
   List<({int red, int green, int blue})> thrown(
     int ink, {
-    double amount = 0.2,
+    int wide = 13107,
     int frame = 0,
     bool eachChannel = true,
   }) {
-    final noise = ColorNoise.of(
-      amount,
+    final noise = ColorNoise.thrownWide(
+      wide,
       frame: frame,
       eachChannel: eachChannel,
     );
@@ -26,10 +26,10 @@ void main() {
 
   const middle = 32768;
 
-  test('throws a colour half its amount up and half down, as often anywhere '
+  test('throws a colour half its width up and half down, as often anywhere '
       'between', () {
-    for (final (amount, reach) in [(0.2, 6553), (1.0, 32767)]) {
-      final reds = [for (final made in thrown(middle, amount: amount)) made.red]
+    for (final (wide, reach) in [(13107, 6553), (65535, 32767)]) {
+      final reds = [for (final made in thrown(middle, wide: wide)) made.red]
         ..sort();
       expect(reds.first, inInclusiveRange(middle - reach, middle - reach + 40));
       expect(reds.last, inInclusiveRange(middle + reach - 40, middle + reach));
@@ -37,7 +37,7 @@ void main() {
         expect(
           reds[(reds.length * part).round()],
           closeTo(middle - reach + 2 * reach * part, reach * 0.05),
-          reason: '$part of the way up at $amount',
+          reason: '$part of the way up of $wide',
         );
       }
     }
@@ -71,9 +71,7 @@ void main() {
     }
   });
 
-  // After Effects' own at an Amount of 100: over white half of what it
-  // throws is white still, and none comes round (관제 2026-12-23).
-  test('is held at black and at white', () {
+  test('is held at black and at white, and none comes round', () {
     for (final ink in [0, 65535]) {
       final reds = [for (final made in thrown(ink)) made.red];
       final held = reds.where((red) => red == ink).length;
@@ -82,8 +80,8 @@ void main() {
     }
   });
 
-  test('of no amount changes nothing', () {
-    expect(thrown(1234, amount: 0).toSet(), {
+  test('of no width changes nothing', () {
+    expect(thrown(1234, wide: 0).toSet(), {
       (red: 1234, green: 1234, blue: 1234),
     });
   });
@@ -92,8 +90,7 @@ void main() {
   // what a finished frame looks like, so another table of them is another
   // picture of every cut that has one.
   test('each pixel of each frame has the number it has', () {
-    final noise = ColorNoise.of(1, frame: 24, eachChannel: true);
-    expect(noise.words, [24, 65535, 1]);
+    const noise = ColorNoise.thrownWide(65535, frame: 24);
     // Half the way down is thrown off, so this grey tells the number itself.
     const ink = 65535 ~/ 2;
     expect(

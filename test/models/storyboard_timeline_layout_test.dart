@@ -145,6 +145,33 @@ void main() {
     expect(layout.map((entry) => entry.duration), [0, 12]);
   });
 
+  test('🚨a project is laid once, and no asker can change what the others '
+      'are handed; one made anew is laid anew', () {
+    final project = _project([
+      Track(
+        id: const TrackId('track-a'),
+        name: 'Track A',
+        cuts: [_cut('cut-a', duration: 24), _cut('cut-b', duration: 12)],
+      ),
+    ]);
+
+    final layout = buildStoryboardTimelineLayout(project);
+
+    expect(buildStoryboardTimelineLayout(project), same(layout));
+    expect(layout.removeLast, throwsUnsupportedError);
+
+    final [track] = project.tracks;
+    final after = project.copyWith(
+      tracks: [
+        track.copyWith(
+          cuts: [track.cuts.first.copyWith(duration: 30), track.cuts.last],
+        ),
+      ],
+    );
+    expect(buildStoryboardTimelineLayout(after).last.startFrame, 30);
+    expect(buildStoryboardTimelineLayout(project).last.startFrame, 24);
+  });
+
   test('building layout does not mutate project', () {
     final project = _project([
       Track(
@@ -177,6 +204,31 @@ void main() {
       [3, 27, 44],
       reason: 'a cut begins AFTER its own leading gap',
     );
+  });
+
+  test('🚨the cuts of a track are narrowed out of a laying once: every asker '
+      'is handed the one list, and no asker can change it', () {
+    final layout = buildStoryboardTimelineLayout(
+      _project([
+        Track(
+          id: const TrackId('one'),
+          name: 'One',
+          cuts: [_cut('a', duration: 4), _cut('b', duration: 5)],
+        ),
+        Track(
+          id: const TrackId('two'),
+          name: 'Two',
+          cuts: [_cut('c', duration: 6)],
+        ),
+      ]),
+    );
+    final one = layoutOfTrack(layout, const TrackId('one'));
+
+    expect([for (final entry in one) entry.cutId.value], ['a', 'b']);
+    expect(layoutOfTrack(layout, const TrackId('two')).single, layout.last);
+    expect(layoutOfTrack(layout, const TrackId('three')), isEmpty);
+    expect(layoutOfTrack(layout, const TrackId('one')), same(one));
+    expect(one.clear, throwsUnsupportedError);
   });
 
   /// 🚨THE AXIS IS WALKED IN ONE PLACE.

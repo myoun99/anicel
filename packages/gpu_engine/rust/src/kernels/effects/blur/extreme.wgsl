@@ -5,6 +5,12 @@
 // its opening and closing (Serra, "Image Analysis and Mathematical
 // Morphology", 1982).
 //
+// ↩️Till 2026-12-26 it was 「After Effects' own, bit for bit (검증 2026-12-23,
+// on what-reads-round-a-pixel-joins-the-fx-list)」 — what is past what is
+// drawn, and what a clear pixel hands on, among it —, and the sums are the
+// same still; what they stand on is told anew since (유저: our own, on
+// published formulas — card effects-made-our-own-way).
+//
 // The most of the most is the most, so where a way goes in passes what each
 // put is the next one's to read — straight between them, for a pixel that is
 // clear itself may hold what lies about it for the pass after it.

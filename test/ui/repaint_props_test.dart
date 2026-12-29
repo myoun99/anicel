@@ -3,6 +3,7 @@
 // field that must compare by identity says so in `props`, where the one
 // `shouldRepaint` below cannot silently deep-compare it instead.
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/repaint_props.dart';
@@ -45,7 +46,63 @@ class _ListPainter extends CustomPainter with RepaintOnProps {
   void paint(Canvas canvas, Size size) {}
 }
 
+/// Counts how often its inputs are read.
+class _CountedPainter extends CustomPainter with RepaintOnProps {
+  _CountedPainter(this.width, this.asked);
+
+  final double width;
+  final List<double> asked;
+
+  @override
+  Object get props {
+    asked.add(width);
+    return (width,);
+  }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder =>
+      (size) => [
+        CustomPainterSemantics(
+          rect: Offset.zero & size,
+          properties: SemanticsProperties(
+            label: '$width',
+            textDirection: TextDirection.ltr,
+          ),
+        ),
+      ];
+
+  @override
+  void paint(Canvas canvas, Size size) {}
+}
+
 void main() {
+  group('a painter built anew', () {
+    Future<List<double>> askedAsBuiltAnew(WidgetTester tester) async {
+      final asked = <double>[];
+      Future<void> pump(double width) => tester.pumpWidget(
+        CustomPaint(
+          size: const Size(10, 10),
+          painter: _CountedPainter(width, asked),
+        ),
+      );
+      await pump(1);
+      asked.clear();
+      await pump(2);
+      return asked;
+    }
+
+    testWidgets('🚨with no semantics made is compared once', (tester) async {
+      expect(await askedAsBuiltAnew(tester), [1, 2]);
+    }, semanticsEnabled: false);
+
+    testWidgets('🚨with them made, what it says is said anew', (tester) async {
+      final asked = await askedAsBuiltAnew(tester);
+      expect(asked, [1, 2, 1, 2], reason: 'asked for its paint, and for that');
+      expect(find.semantics.byLabel('2.0'), findsOne);
+      expect(find.semantics.byLabel('1.0'), findsNothing);
+    });
+  });
+
   group('RepaintOnProps', () {
     test('a changed field repaints', () {
       const old = _ValuePainter(color: Color(0xFF000000), width: 1);

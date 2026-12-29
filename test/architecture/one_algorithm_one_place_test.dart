@@ -1711,8 +1711,33 @@ final _bodies = cloneBodies('lib');
 /// 71%): what a settings file still waits to be written is read first; and
 /// `recordRecentProject | storeRecentProjects` (70%): the one asks the
 /// other.
+///
+/// ⚠️177 → 178 (2026-12-27, the-open-holds-its-file). 🔬`near_clones.dart
+/// --top 2000` on the lane over master (`27bcfd030`): one added, none gone —
+/// `_FileWindowReader.readIntoSync | FileReaderApart.readInto`, the first of
+/// the four above come back. What of a window lies inside its medium is one
+/// function (`withinMedium`); what is left is 「to its place, and read」, by
+/// `AppFile` on a worker, which waits, and by `dart:io` for the thread that
+/// draws, which does not (`MediaReaderApart` has why): no one body is both
+/// waited for and awaited.
+///
+/// 178 → 177 (2026-12-28, a-steadied-line-looks-draws-nothing). 🔬
+/// `near_clones.dart --top 2000` on the lane over the tree 1119's lanes make
+/// (`835dcd0bce`): one gone, none added — `_BrushEditOverlay.
+/// _stepAtTheNextFrame | _BrushEditShapeShow._askFrame` (71%): a stroke's
+/// next step asks only to look (`askOnlyToLook`), a shape's show asks for a
+/// frame drawn.
+///
+/// 177 → 176 (2026-12-28, a-paper-tiles-by-its-own-sides). 🔬
+/// `near_clones.dart --top 500` on the lane over master (`5c8dd393de`):
+/// three gone, two added. Gone: Clip Studio's `_textureScaleOf` beside
+/// `_textureDensityOf`, `_signedPercent` and `_percentRatio`: a paper's
+/// scale is told by `brushPaperScale`, Photoshop's by the same. Added:
+/// `coverageOverBlack` beside `audioBusToFloat` and `int16PcmOf` — the one
+/// loop that three wrote each its own spreads a byte into a pixel's alpha,
+/// those two scale a sample to another kind: alike in shape alone.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 177;
+  const ceiling = 176;
 
   test(
     'near-miss copies across bodies do not grow past their count',

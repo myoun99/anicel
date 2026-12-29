@@ -4,13 +4,13 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 
-import '../../core/on_a_worker.dart';
 import '../../models/project_frame_rate.dart';
 import '../../native/qa_audio_device.dart';
 import '../../services/audio/audio_mixer_reference.dart'
     show AudioMixSource;
+import '../../services/audio/conform_pcm_stream.dart' show onAWorkerReading;
 import '../../services/audio/filtered_stream.dart'
-    show StreamWindowRead, readStreamedWindow;
+    show StreamWindowRead, readStreamedWindow, streamedWindowAt;
 import '../audio/audio_conform_store.dart';
 import '../audio/sound_cannot_play.dart';
 import 'audio_playback_schedule.dart';
@@ -179,8 +179,11 @@ class AudioStreamingWindow {
   /// play, so the old one plays on and the next tick reads again; a broken
   /// window put in its place would be silence until the advance after. (An
   /// arm has no window at the new place to keep, and puts in what came
-  /// back.)
-  void followPlayback({
+  /// back, saying which sounds it plays without: [upload].)
+  ///
+  /// What it uploaded, or why it did not — null where it had nothing to
+  /// move: what the run plays without may have changed with it.
+  OutputArm? followPlayback({
     required int positionSamples,
     required int deviceRate,
     required AudioConformStore conformStore,
@@ -192,13 +195,13 @@ class AudioStreamingWindow {
     }
     final landed = _read?.onDevice == false;
     if (!landed && !wantsRecentreAt(positionSamples, deviceRate)) {
-      return;
+      return null;
     }
     final now = current();
     if (now == null) {
-      return;
+      return null;
     }
-    upload(
+    return upload(
       device: now.device,
       conformStore: conformStore,
       deviceRate: now.deviceRate,
@@ -209,13 +212,16 @@ class AudioStreamingWindow {
   /// Uploads [mix] to [device] with streaming windows around
   /// [centerSample], and moves this window there on success — every clip
   /// but those of the sources nothing will make ready
-  /// ([OutputArmed.cannotPlay]).
+  /// ([OutputArmed.cannotPlay]) — and, silent and said there too, those
+  /// whose windows did not land whole.
   ///
   /// A streamed clip's windows are read on a worker ([readWindows]):
   /// [OutputComing] while they are on their way, and the owner is told when
   /// they land ([onLanded]). Asked again where the windows read hold
   /// [centerSample], for the same streamed clips, it puts those and reads
-  /// nothing; where the windows on their way hold it, it waits for them.
+  /// nothing — but where they had not landed whole, and played as silence
+  /// already, it has them read again beside; where the windows on their
+  /// way hold it, it waits for them.
   ///
   /// 🚨ANYTHING BUT [OutputArmed] means NOTHING WAS UPLOADED — a source
   /// still landing or a window on its way ([OutputComing]), or no mix held,
@@ -245,9 +251,18 @@ class AudioStreamingWindow {
     OutputArm armedBy(
       WindowedUploadPlan plan,
       List<AudioMixSource> read,
-      int center,
-    ) => _put(device, plan.withWindows(read), center)
-        ? OutputArmed(deviceRate: deviceRate, cannotPlay: plan.cannotPlay)
+      int center, {
+      bool whole = true,
+    }) => _put(device, plan.withWindows(read), center)
+        ? OutputArmed(
+            deviceRate: deviceRate,
+            cannotPlay: {
+              ...plan.cannotPlay,
+              if (!whole)
+                for (final path in plan.streamed)
+                  path: SoundCannotPlay.notReadYet,
+            },
+          )
         : const OutputRefused();
 
     final plan = planAround(centerSample);
@@ -274,7 +289,15 @@ class AudioStreamingWindow {
         ? null
         : sameAround(_AskedWindows(center: read.center, reads: read.reads));
     if (read != null && readThere != null) {
-      final armed = armedBy(readThere, read.windows, read.center);
+      if (!read.whole && read.onDevice && sameAround(_asked) == null) {
+        _ask(readThere, device, read.center);
+      }
+      final armed = armedBy(
+        readThere,
+        read.windows,
+        read.center,
+        whole: read.whole,
+      );
       if (armed is OutputArmed) {
         _read = (
           center: read.center,
@@ -301,7 +324,8 @@ class AudioStreamingWindow {
 
   /// [asked]'s windows, once read — kept where no later move was asked
   /// meanwhile, each empty where they did not land whole, and the owner
-  /// told ([onLanded]).
+  /// told ([onLanded]). Read again and not whole again, they leave what is
+  /// on the device as it stands.
   Future<void> _land(_AskedWindows asked, QaAudioDevice device) async {
     List<AudioMixSource>? windows;
     try {
@@ -313,6 +337,14 @@ class AudioStreamingWindow {
       return;
     }
     _asked = null;
+    final held = _read;
+    if (windows == null &&
+        held != null &&
+        held.onDevice &&
+        listEquals(held.reads, asked.reads)) {
+      onLanded?.call();
+      return;
+    }
     _read = (
       center: asked.center,
       reads: asked.reads,
@@ -402,7 +434,9 @@ Future<List<AudioMixSource>?> readStreamWindowsOnAWorker(
 /// closure's whole context, and this one holds [reads].
 Future<List<LandedStreamWindow>?> _readOnAWorker(
   List<StreamWindowRead> reads,
-) => onAWorker(() => readStreamWindowsInto(reads, audioBuffersHere()));
+) => onAWorkerReading([
+  for (final read in reads) read.reader.source,
+], () => readStreamWindowsInto(reads, audioBuffersHere()));
 
 /// Where a window read on a worker landed: [floats] samples from
 /// [startSample] in the buffer at [address] — none, at 0, for a window
@@ -449,7 +483,7 @@ LandedStreamWindow? _readInto(
   List<Pointer<Float>> made,
 ) {
   final reader = read.reader;
-  final at = reader.windowAt(read.start, read.count);
+  final at = streamedWindowAt(read);
   final floats = at.count * reader.channels;
   if (floats == 0) {
     return (startSample: at.start, address: 0, floats: 0);

@@ -143,8 +143,14 @@ void main() {
 
   /// How many files lie in the run's room — under it, a store's cels
   /// lying in a folder of its own.
-  int filesInTheRoom() =>
-      filesWrittenUnder(Directory(SessionScratch.stagedFolder())).length;
+  ///
+  /// Once what was let go is gone: a file the test before had let go of
+  /// was counted, and went before the next count (2026-12-27, a disk under
+  /// load).
+  Future<int> filesInTheRoom() async {
+    await ScratchFile.lettingGo;
+    return filesWrittenUnder(Directory(SessionScratch.stagedFolder())).length;
+  }
 
   group('a cel the saved file keeps', () {
     late AnicelCelFileRef kept;
@@ -154,7 +160,7 @@ void main() {
     test('🚨drawn on, it weighs the tile drawn and no other — and the room '
         'holds what it was, once', () async {
       final shell = itsShell();
-      final room = filesInTheRoom();
+      final room = await filesInTheRoom();
 
       drawOn(shell, 9);
 
@@ -163,7 +169,7 @@ void main() {
       expect(shell.tiles[right]!.hasItsBytesHere, isFalse);
       expect(store.keptBytesHeldOn, 1);
       expect(store.coldBakedBytes, kept.length);
-      expect(filesInTheRoom(), room + 1);
+      expect(await filesInTheRoom(), room + 1);
       engine.slots = false;
       expect(shell.tiles[left]!.pixels, pixelsOf(4));
       expect(
@@ -174,15 +180,15 @@ void main() {
     });
 
     test('drawn on again, nothing more is held: the tiles that wait are '
-        'of what it was first', () {
+        'of what it was first', () async {
       final drawn = drawOn(itsShell(), 9);
-      final room = filesInTheRoom();
+      final room = await filesInTheRoom();
 
       drawOn(drawn, 7);
 
       expect(store.keptBytesHeldOn, 1);
       expect(store.coldBakedBytes, kept.length);
-      expect(filesInTheRoom(), room);
+      expect(await filesInTheRoom(), room);
     });
 
     test('🚨kept anew, its tiles read what it is kept as now and the room '
@@ -208,13 +214,13 @@ void main() {
       engine.slots = true;
 
       waitsNoMore(steppedBack);
-      final room = filesInTheRoom();
+      final room = await filesInTheRoom();
       store.letGoOfBytesTheEngineHolds();
       await ScratchFile.lettingGo;
 
       expect(store.keptBytesHeldOn, 0);
       expect(store.coldBakedBytes, 0);
-      expect(filesInTheRoom(), room - 1, reason: 'what it was: gone');
+      expect(await filesInTheRoom(), room - 1, reason: 'what it was: gone');
       expect(leftAlone.hasItsBytesHere, isFalse);
       engine.slots = false;
       expect(
@@ -375,7 +381,7 @@ void main() {
       test('🚨nothing of it is written on this thread: the room has it once '
           'the write lands, and the tiles read it there', () async {
         final shell = itsShell();
-        final room = filesInTheRoom();
+        final room = await filesInTheRoom();
         final writtenHere = <String>[];
         ScratchFile.debugWritten = writtenHere.add;
         addTearDown(() => ScratchFile.debugWritten = null);
@@ -386,7 +392,7 @@ void main() {
         await store.drainTiering();
 
         expect(writtenHere, isEmpty);
-        expect(filesInTheRoom(), room + 1);
+        expect(await filesInTheRoom(), room + 1);
         expect(store.keptBytesHeldOn, 1);
         engine.slots = false;
         expect(shell.tiles[left]!.pixels, pixelsOf(4));
@@ -443,7 +449,7 @@ void main() {
       test('let go before its write lands, its file goes as it lands',
           () async {
         final shell = itsShell();
-        final room = filesInTheRoom();
+        final room = await filesInTheRoom();
         debugWorkersRunHere = false;
         addTearDown(() => debugWorkersRunHere = true);
 
@@ -455,7 +461,7 @@ void main() {
         await store.drainTiering();
         await ScratchFile.lettingGo;
 
-        expect(filesInTheRoom(), room);
+        expect(await filesInTheRoom(), room);
         expect(store.coldBakedBytes, 0);
       });
     });
@@ -473,7 +479,7 @@ void main() {
     test('🚨drawn on, its park is held on as it lies: no file written, '
         'none read, and the park the cel\'s no more', () async {
       final shell = itsShell();
-      final room = filesInTheRoom();
+      final room = await filesInTheRoom();
       final held = store.coldBakedBytes;
 
       drawOn(shell, 9);
@@ -481,7 +487,7 @@ void main() {
 
       expect(store.isCelParked(f), isFalse);
       expect(store.keptBytesHeldOn, 1);
-      expect(filesInTheRoom(), room);
+      expect(await filesInTheRoom(), room);
       expect(store.coldBakedBytes, held);
       expect(File(park).existsSync(), isTrue);
       expect(engine.reads, 0);
@@ -510,13 +516,13 @@ void main() {
     test('a hand going down on it asks for nothing: its park is held on '
         'as it lies', () async {
       itsShell();
-      final room = filesInTheRoom();
+      final room = await filesInTheRoom();
       final held = store.coldBakedBytes;
 
       await store.holdOnAhead(f);
       await ScratchFile.lettingGo;
 
-      expect(filesInTheRoom(), room);
+      expect(await filesInTheRoom(), room);
       expect(store.coldBakedBytes, held);
     });
 
@@ -659,7 +665,10 @@ void main() {
     /// The cel pasted under a name of its own as it stands ([itsShell]):
     /// the very picture, its tiles the cel's.
     BitmapSurface pastedAs(BrushFrameKey under) {
-      store.storeCopiedSurface(under, itsShell(), source: f);
+      store.storeCopiedPicture(under, (
+        surface: itsShell(),
+        notAsSaved: false,
+      ), source: f);
       final pasted = store.hotBakedSurfaceOrNull(under)!;
       expect(store.isCelParked(under), isFalse, reason: '⛔premise: its own');
       return pasted;

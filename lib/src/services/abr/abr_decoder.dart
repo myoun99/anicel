@@ -1,6 +1,7 @@
 import '../brush_import_result.dart';
 import '../brush_preset_id_mint.dart';
-import '../brush_tip_coverage.dart' show brushTipMaskFromCoverage;
+import '../brush_tip_coverage.dart'
+    show brushPaperScale, brushTipMaskFromCoverage;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -532,10 +533,11 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
           ((entry.numberValue('textureContrast') ?? 0.0) / 100.0)
               .clamp(-1.0, 1.0)
               .toDouble();
-      final scalePercent = entry.numberValue('textureScale');
-      if (scalePercent != null && scalePercent > 0) {
-        textureScale = (scalePercent / 100.0).clamp(0.05, 10.0).toDouble();
-      }
+      textureScale = brushPaperScale(
+        entry.numberValue('textureScale'),
+        drawn: math.max(pattern.width, pattern.height),
+        kept: textureMask,
+      );
       // Photoshop's texture "depth" is the same knob as Clip Studio's
       // density: how far the paper is allowed to eat into the coverage.
       final depthPercent = entry.numberValue('textureDepth');

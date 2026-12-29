@@ -1,4 +1,4 @@
-import 'dart:collection' show SplayTreeMap;
+import 'dart:collection' show ListBase, SplayTreeMap;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,6 +121,30 @@ void main() {
       expect(blocksOf(row), {0: ('a1', 4), 4: ('a2', 6), 13: ('b1', 8)});
       expect(row.id, trackConteRowId(trackId));
       expect(row.kind, LayerKind.storyboard);
+    });
+
+    // 🔬a-storyboard-drag-asks-every-cut-at-every-step (2026-12-28).
+    test('🚨asked again of one list of cuts, the row is handed back without '
+        'the list being read — each seat and each track its own', () {
+      final counted = _CountedList(
+        entriesOf([
+          cut('a', 10, conteLayer: conte('a', {0: block('a1', 10)})),
+          cut('b', 8, conteLayer: conte('b', {0: block('b1', 8)})),
+        ]),
+      );
+      final row = trackConteRowShown(trackId, counted);
+      expect(counted.reads, greaterThan(0), reason: '⛔CONTROL: counted');
+
+      counted.reads = 0;
+      expect(trackConteRowShown(trackId, counted), same(row));
+      expect(counted.reads, 0);
+
+      final rider = trackConteRowShown(trackId, counted, seat: 1);
+      expect(rider.id, trackConteRowId(trackId, seat: 1));
+      expect(
+        trackConteRowShown(const TrackId('u'), counted).id,
+        trackConteRowId(const TrackId('u')),
+      );
     });
 
     // 🔬a-cut-hand-still-walks-every-cut-of-a-long-film (검증/서피스,
@@ -692,4 +716,28 @@ class _ReadLayer extends Layer {
     _reads.add(id.value.split('-').last);
     return super.timeline;
   }
+}
+
+/// A list of cuts that counts each entry read of it.
+class _CountedList extends ListBase<StoryboardTimelineLayoutEntry> {
+  _CountedList(this._of);
+
+  final List<StoryboardTimelineLayoutEntry> _of;
+  int reads = 0;
+
+  @override
+  int get length => _of.length;
+
+  @override
+  set length(int value) => throw UnsupportedError('fixed');
+
+  @override
+  StoryboardTimelineLayoutEntry operator [](int index) {
+    reads += 1;
+    return _of[index];
+  }
+
+  @override
+  void operator []=(int index, StoryboardTimelineLayoutEntry value) =>
+      throw UnsupportedError('fixed');
 }

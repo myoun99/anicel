@@ -16,7 +16,9 @@ void main() {
       openCamera: () {},
       openClipboard: () {},
       openFolder: () {},
-      openHanded: (grants) => handed.add([for (final g in grants) g.path]),
+      openHanded: (grants) => handed.add([
+        for (final g in grants as List<FolderGrant>) g.path,
+      ]),
     );
 
     FolderGrant file(String path) => FolderGrant.granted(path: path);

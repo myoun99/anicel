@@ -87,6 +87,7 @@ class ViewerInkOverlay extends StatelessWidget {
     required this.viewport,
     required this.strokeActive,
     required this.strokes,
+    required this.anEditMayBegin,
     this.cacheInvalidationSink,
   });
 
@@ -107,6 +108,9 @@ class ViewerInkOverlay extends StatelessWidget {
   /// Forwarded to [SheetInkLayer.strokes].
   final SheetInkStrokes strokes;
 
+  /// Forwarded to [SheetInkLayer.anEditMayBegin].
+  final bool Function(SheetWindow window)? anEditMayBegin;
+
   final CacheInvalidationSink? cacheInvalidationSink;
 
   @override
@@ -119,6 +123,7 @@ class ViewerInkOverlay extends StatelessWidget {
     strokes: strokes,
     history: historyManager.gestures,
     inkChanges: controller,
+    anEditMayBegin: anEditMayBegin,
     sessionStateFor: (window) =>
         controller.sessionStateFor(window.plane! as CanvasSize, window.key),
     onStrokeCommitted: (window, strokeData) => controller.commitStroke(

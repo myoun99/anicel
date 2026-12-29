@@ -154,7 +154,10 @@ double narrowestOf(WidgetTester tester, Key key) => tester
 /// file, where the tenths the standings change in are two
 /// (2026-10-21, heavy-tests-common).
 ///
-/// ⚠️Never to under 300: at 280 two panel docks are left 24px, less than a
+/// ⚠️Never to under 320: with no ground under the strips their pills stand
+/// further apart, and under 316 the tabs are left less than their place
+/// (measured 2026-12-28). ↩️Never to under 300, beside a ground, where
+/// the_strips_stand_in_pills_test.dart still asks it: at 280 two panel docks are left 24px, less than a
 /// tab (`editor_panel_tabs.dart`), and the strip's own fixed parts leave
 /// its tabs 83 of the list's 96 (measured 2026-10-15) — and every error at
 /// every width is this sweep's to fail on. ↩️It stopped at 480 while the
@@ -231,7 +234,7 @@ void main() {
       final seen = await sweep(
         tester,
         from: 900,
-        to: 300,
+        to: 320,
         at: (width, standing) {
           // The tabs' place is kept at every width: the one tab stands in
           // it and never has to leave for the list.
@@ -338,7 +341,7 @@ void main() {
     await sweep(
       tester,
       from: 1100,
-      to: 300,
+      to: 320,
       at: (width, standing) {
         expect(
           inStrip(firstTab).evaluate().isNotEmpty ||
@@ -547,7 +550,7 @@ void main() {
       final seen = await sweep(
         tester,
         from: 900,
-        to: 300,
+        to: 320,
         at: (width, standing) {
           expect(inStrip(gauge), findsOneWidget, reason: 'at $width');
           final at = tester.getRect(inStrip(gauge));
@@ -555,8 +558,8 @@ void main() {
           expect(
             strip.right - at.right,
             // A sum of the strip's widths, read as a `RenderFlex` reads its
-            // own overflow: 3.000000000000057 at 360 is the end padding.
-            lessThanOrEqualTo(3 + precisionErrorTolerance),
+            // own overflow: 3.000000000000057 at 360 was the end padding.
+            lessThanOrEqualTo(StripPill.margin + precisionErrorTolerance),
             reason: 'nothing stands after it — at $width',
           );
           expect(

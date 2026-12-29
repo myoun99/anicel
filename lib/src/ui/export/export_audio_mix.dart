@@ -18,7 +18,6 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import '../../core/on_a_worker.dart';
 import '../../models/audio_pcm_scale.dart';
 import '../../models/project_frame_rate.dart';
 import '../../native/app_file.dart';
@@ -116,6 +115,7 @@ ExportAudioStreamResolver exportStreamsOf(AudioConformStore store) =>
 /// One clip whose PCM is read from disk a block at a time, with the source
 /// slot it refreshes (AUDIO-PRO R6).
 typedef _StreamedClip = ({
+  String path,
   AudioMixClip clip,
   ExportAudioStream stream,
   int slot,
@@ -130,6 +130,10 @@ typedef _StreamedClip = ({
 /// The length is EXACTLY [totalFrames] of video time, sample-converted
 /// with the same `frameToSample` pairing the clock uses; ffmpeg's
 /// `-shortest` then has nothing to trim.
+///
+/// [onLeftOut] is told of each sound of [schedule] that is not whole in the
+/// mix: one no source came of, and one whose conform did not read whole —
+/// twice, for the mix is made once more where one did not.
 Future<bool> writeExportAudioMixWav({
   required List<ScheduledAudioClip> schedule,
   required ProjectFrameRate rate,
@@ -140,32 +144,46 @@ Future<bool> writeExportAudioMixWav({
   ExportAudioStreamResolver? resolveStreamReader,
   int channels = 2,
   void Function(String message)? log,
+  void Function(String path)? onLeftOut,
   QaAudioDevice? Function() device = audioDeviceUnlessTesting,
 }) async {
   if (schedule.isEmpty || totalFrames <= 0) {
     return false;
   }
-  final writer = _ExportMixWriter(
-    mix: audioMixScheduleFrom(
-      schedule: schedule,
-      rate: rate,
+  for (var onceMore = true; ; ) {
+    final writer = _ExportMixWriter(
+      mix: audioMixScheduleFrom(
+        schedule: schedule,
+        rate: rate,
+        sampleRate: sampleRate,
+      ),
       sampleRate: sampleRate,
-    ),
-    sampleRate: sampleRate,
-    channels: channels,
-    resolveSource: resolveSource,
-    resolveStreamReader: resolveStreamReader,
-    log: log,
-  );
-  if (!await writer.bindSources()) {
-    return false;
+      channels: channels,
+      resolveSource: resolveSource,
+      resolveStreamReader: resolveStreamReader,
+      log: log,
+    );
+    final audible = await writer.bindSources();
+    if (audible) {
+      final unread = await writer.writeOnAWorker(
+        outputPath,
+        totalSamples: rate.frameToSample(totalFrames, sampleRate),
+        device: device(),
+      );
+      if (!await writer.readThemWhereTheyLie()) {
+        continue;
+      }
+      if (unread.isNotEmpty && onceMore) {
+        onceMore = false;
+        continue;
+      }
+      writer.leftOut.addAll(unread);
+    }
+    if (onLeftOut != null) {
+      writer.leftOut.forEach(onLeftOut);
+    }
+    return audible;
   }
-  await writer.writeOnAWorker(
-    outputPath,
-    totalSamples: rate.frameToSample(totalFrames, sampleRate),
-    device: device(),
-  );
-  return true;
 }
 
 /// The last [samples] frames of the mix at [path], interleaved as it was
@@ -224,35 +242,30 @@ class _ExportMixWriter {
   /// Streaming clips own a PRIVATE source slot each, refreshed per block.
   final List<_StreamedClip> _streamed = [];
 
+  /// The sounds the mix goes without.
+  final Set<String> leftOut = {};
+
+  /// Each source the mix streams, and the reader it was bound to.
+  final Map<AudioMixSourceOf, ConformPcmStreamReader> _readers = {};
+
+  /// Whether every stream was read from where its conform lies: a save that
+  /// ran meanwhile may have moved it (`ConformsInTheFile`), and what the
+  /// mix read of its old place is another's bytes, or none — so the mix is
+  /// made again.
+  Future<bool> readThemWhereTheyLie() async {
+    for (final MapEntry(key: source, value: reader) in _readers.entries) {
+      final now = await resolveStreamReader!(source);
+      if (now == null || !now.reader.readsWhere(reader)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// Resolves every source and binds every clip to the slot it reads.
   /// False = nothing audible came back, and the caller writes no file.
   Future<bool> bindSources() async {
-    final residentByOriginal = <int, int>{};
-    final streamByOriginal = <int, ExportAudioStream>{};
-    for (final (index, source) in mix.sources.indexed) {
-      final path = source.path;
-      // Disk-backed first (AUDIO-PRO R6): a streaming conform is read block
-      // by block below — asking the resolver for the whole file would hold
-      // exactly the memory streaming exists to avoid. Its conform is
-      // project-rate PCM, so a mix at any other rate falls through to the
-      // resolver (which resamples, at full residency — the honest cost of
-      // that rare setup).
-      final stream = await resolveStreamReader?.call(source);
-      if (stream != null && stream.reader.sampleRate == sampleRate) {
-        streamByOriginal[index] = stream;
-        continue;
-      }
-      final resolved = await resolveSource(source);
-      if (resolved == null) {
-        log?.call(
-          '[export audio] no decodable source for $path — that clip renders '
-          'silent',
-        );
-        continue;
-      }
-      residentByOriginal[index] = _sources.length;
-      _sources.add(resolved);
-    }
+    final (:residentByOriginal, :streamByOriginal) = await _resolveSources();
     // ⚠️THE ONLY EMPTY OUTCOME. Every source in `mix.sources` was put
     // there BY a clip (`audioMixScheduleFrom` walks the schedule), so once
     // one path resolves, the loop below binds at least one clip. The
@@ -280,20 +293,70 @@ class _ExportMixWriter {
       );
       final rebuilt = clip.pointedAt(slot);
       _clips.add(rebuilt);
-      _streamed.add((clip: rebuilt, stream: stream, slot: slot));
+      _streamed.add((
+        path: mix.sources[clip.sourceIndex].path,
+        clip: rebuilt,
+        stream: stream,
+        slot: slot,
+      ));
     }
     return true;
   }
 
+  /// Each source of [mix] by its index in it: the slot a resident one took,
+  /// or the stream one is read from block by block — in neither where there
+  /// is nothing to play of it ([leftOut]).
+  Future<
+    ({
+      Map<int, int> residentByOriginal,
+      Map<int, ExportAudioStream> streamByOriginal,
+    })
+  >
+  _resolveSources() async {
+    final residentByOriginal = <int, int>{};
+    final streamByOriginal = <int, ExportAudioStream>{};
+    for (final (index, source) in mix.sources.indexed) {
+      final path = source.path;
+      // Disk-backed first (AUDIO-PRO R6): a streaming conform is read block
+      // by block below — asking the resolver for the whole file would hold
+      // exactly the memory streaming exists to avoid. Its conform is
+      // project-rate PCM, so a mix at any other rate falls through to the
+      // resolver (which resamples, at full residency — the honest cost of
+      // that rare setup).
+      final stream = await resolveStreamReader?.call(source);
+      if (stream != null && stream.reader.sampleRate == sampleRate) {
+        streamByOriginal[index] = stream;
+        _readers[source] = stream.reader;
+        continue;
+      }
+      final resolved = await resolveSource(source);
+      if (resolved == null) {
+        log?.call(
+          '[export audio] no decodable source for $path — that clip renders '
+          'silent',
+        );
+        leftOut.add(path);
+        continue;
+      }
+      residentByOriginal[index] = _sources.length;
+      _sources.add(resolved);
+    }
+    return (
+      residentByOriginal: residentByOriginal,
+      streamByOriginal: streamByOriginal,
+    );
+  }
+
   /// Writes the header and then [totalSamples] of mixed audio, on a worker
   /// ([_mixOnAWorker]) — each resident source read where it lies, lent by
-  /// [device] for as long as the mix takes ([QaAudioDevice.lendToAWorker]).
+  /// [device] for as long as the mix takes ([QaAudioDevice.lendToAWorker]) —
+  /// and says which sounds' streams did not read whole.
   ///
   /// ↩️It mixed here, on the UI isolate, the whole timeline in one stretch
   /// (card `the-export-sound-blocks-the-ui-isolate`, the CPU census — 관제
   /// 2026-11-13). The Dart reference still mixes it (this library's head
   /// says why) — on a worker, which changes nothing it writes.
-  Future<void> writeOnAWorker(
+  Future<Set<String>> writeOnAWorker(
     String outputPath, {
     required int totalSamples,
     required QaAudioDevice? device,
@@ -360,16 +423,17 @@ Future<T> _lendingEach<T>(
   );
 }
 
-/// The mix [onAWorker] writes, in a function of its own: the closure
+/// The mix a worker writes, in a function of its own: the closure
 /// carries what it is handed — the clips, the sources, the streaming
 /// readers, which hold no OS handle — and nothing of the writer's, whose
 /// resolvers hold the session.
-Future<void> _mixOnAWorker(
+Future<Set<String>> _mixOnAWorker(
   _MixInto into,
   List<AudioMixClip> clips,
   List<_SourceCrossing> sources,
   List<_StreamedClip> streamed,
-) => onAWorker(
+) => onAWorkerReading(
+  [for (final each in streamed) each.stream.reader.source],
   () => _writeMix(into, clips, [
     for (final source in sources) _sourceHere(source),
   ], streamed),
@@ -387,18 +451,19 @@ AudioMixSource _sourceHere(_SourceCrossing source) {
 }
 
 /// Writes the header and then [into]'s samples of [clips] mixed over
-/// [sources].
+/// [sources] — and says which of [streamed]'s sounds did not read whole.
 ///
 /// Block-mixed so a long timeline never holds its whole bus in memory;
 /// the buffers are reused across blocks, and streaming sources read
 /// exactly one block's worth of disk at a time.
-void _writeMix(
+Set<String> _writeMix(
   _MixInto into,
   List<AudioMixClip> clips,
   List<AudioMixSource> sources,
   List<_StreamedClip> streamed,
 ) {
   final (:path, :totalSamples, :channels, :sampleRate) = into;
+  final unread = <String>{};
   final sink = AppFile.openSync(path, mode: FileMode.write);
   try {
     sink.writeFromSync(
@@ -414,7 +479,9 @@ void _writeMix(
     var position = 0;
     while (position < totalSamples) {
       final count = (totalSamples - position).clamp(0, blockSamples);
-      _refillStreamedSources(sources, streamed, position, count);
+      unread.addAll(
+        _refillStreamedSources(sources, streamed, position, count),
+      );
       final busView = count == blockSamples
           ? bus
           : Float64List.sublistView(bus, 0, count * channels);
@@ -441,15 +508,18 @@ void _writeMix(
   } finally {
     sink.closeSync();
   }
+  return unread;
 }
 
-/// Reads this block's window for every streaming clip that sounds in it.
-void _refillStreamedSources(
+/// Reads this block's window for every streaming clip that sounds in it —
+/// and says of which it did not land whole: that much of it is silent.
+Set<String> _refillStreamedSources(
   List<AudioMixSource> sources,
   List<_StreamedClip> streamed,
   int position,
   int count,
 ) {
+  final unread = <String>{};
   for (final each in streamed) {
     final clip = each.clip;
     if (position + count <= clip.startSample || position >= clip.endSample) {
@@ -461,18 +531,23 @@ void _refillStreamedSources(
     final to =
         clip.sourceOffset +
         (position + count - clip.startSample).clamp(0, clipLength);
-    final window = readStreamedWindow(
-      (
-        reader: each.stream.reader,
-        start: from,
-        count: to - from,
-        filtered: each.stream.filtered,
-      ),
+    final reader = each.stream.reader;
+    final read = (
+      reader: reader,
+      start: from,
+      count: to - from,
+      filtered: each.stream.filtered,
     );
+    final window = readStreamedWindow(read);
+    if (window.samples.length !=
+        streamedWindowAt(read).count * reader.channels) {
+      unread.add(each.path);
+    }
     sources[each.slot] = AudioMixSource(
       samples: window.samples,
-      channels: each.stream.reader.channels,
+      channels: reader.channels,
       sourceStart: window.startSample,
     );
   }
+  return unread;
 }

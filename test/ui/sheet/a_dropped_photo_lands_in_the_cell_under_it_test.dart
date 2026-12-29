@@ -19,6 +19,8 @@ import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
 import 'package:anicel/src/ui/media/media_asset_drop_target.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_photo_drop.dart';
+import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/frame_census.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/sheet_photo_drops.dart';
@@ -92,7 +94,9 @@ void main() {
       ),
     );
     addTearDown(session.dispose);
-    final ink = CutEnvelopeInkController()..syncGeometry(aspectRatio: 4 / 3);
+    final ink = CutEnvelopeInkController(
+      store: session.renderCaches.envelopeInkStore,
+    )..syncGeometry(aspectRatio: 4 / 3);
     addTearDown(ink.dispose);
     return (session, ink);
   }
@@ -219,6 +223,47 @@ void main() {
     final at = outer.placement.pixelOf(dropped);
     expect(photo.reference.pose.center.x, closeTo(at.dx, 1e-3));
     expect(photo.reference.pose.center.y, closeTo(at.dy, 1e-3));
+  });
+
+  // Card sheet-and-viewer-writing-that-would-not-read-is-not-read-again.
+  testWidgets('🚨a photo dropped on ink that would not read is refused, the '
+      'window up over it — and lands once it reads', (tester) async {
+    final png = await poolPicture(tester);
+    final (session, ink) = inkWith(png);
+    final store = session.renderCaches.envelopeInkStore;
+    final path = keepInAFile(store, {
+      inner.key: aCelOfManyColours(
+        const CanvasSize(width: 256, height: 256),
+        1,
+      ),
+    })[inner.key]!.filePath;
+    final gone = File(path).renameSync('$path.away');
+    await pumpSheet(
+      tester,
+      session: session,
+      ink: ink,
+      windows: [outer, inner],
+    );
+    const window = ValueKey<String>('unread-cel-window');
+
+    dropOnSheet(tester, png, sheetPaperOnScreen(tester, dropped));
+    expect(
+      await settleAsync(tester, () => find.byKey(window).evaluate().isNotEmpty),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+    expect(session.historyManager.undoCount, 0);
+    expect(store.isCelFileBacked(inner.key), isTrue, reason: 'as kept');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('unread-cel-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(window), findsNothing);
+
+    gone.renameSync(path);
+    await tester.runAsync(() => store.readAgain(inner.key));
+    dropOnSheet(tester, png, sheetPaperOnScreen(tester, dropped));
+    await settleAsync(tester, () => sheetPhotosOn(ink, inner.key).isNotEmpty);
+    expect(sheetPhotosOn(ink, inner.key), hasLength(1), reason: '⛔CONTROL');
   });
 
   testWidgets('a sheet closed while its picture is read lands nothing', (

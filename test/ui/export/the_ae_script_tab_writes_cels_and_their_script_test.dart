@@ -536,44 +536,71 @@ void main() {
     );
   });
 
+  /// The film with a sound on the track from the cut's second frame, its
+  /// conform what [made] says of the rate asked for.
+  EditorSessionManager soundingFilm(ConformResult Function(int rate) made) =>
+      film(
+        sounds: AudioConformStore(
+          resolveConformPath: (_) => null,
+          runner: (request) async => made(request.projectSampleRate),
+          log: (_) {},
+        ),
+        seLayers: [
+          Layer(
+            id: const LayerId('se'),
+            name: 'S1',
+            kind: LayerKind.se,
+            frames: [frame('se1', '1')],
+            timeline: {
+              1: const TimelineExposure.drawing(FrameId('se1'), length: 1),
+            },
+            audioClips: [
+              AudioClip(filePath: 'voice.wav', frameId: const FrameId('se1')),
+            ],
+          ),
+        ],
+      );
+
+  // 관제 2026-12-27 (card a-carried-sounds-conform-is-read-where-it-lay-
+  // before-a-save-packed-the-file): silence in what goes out is said.
+  testWidgets('🚨a sound the files go out without is said when the run ends, '
+      'by its name', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('qa-ae-script-unread');
+    deleteAfterSessionEnds(temp);
+    final session = soundingFilm(
+      (_) => const ConformResult(
+        outcome: ConformOutcome.undecodable,
+        error: 'fixture',
+      ),
+    );
+    addTearDown(session.dispose);
+    draw(session);
+
+    final state = await pumpAeScript(tester, session, temp);
+    await tester.runAsync(state.export);
+    await tester.pump();
+    await tester.pump();
+
+    expect(filesWrittenUnder(temp), isNot(contains('CUT1.wav')));
+    expect(inNotice(AppText.strings.exLeftOutOfTheFile), findsOneWidget);
+    expect(inNotice('voice.wav'), findsOneWidget);
+  });
+
   testWidgets('🎯a cut that sounds is heard in AE as the app plays it: its '
       'mix a WAV by the cut\'s name, as long as its comps, laid in its '
       'camera comp', (tester) async {
     final temp = Directory.systemTemp.createTempSync('qa-ae-script-sound');
     deleteAfterSessionEnds(temp);
-    // ae-script-export-Q4 「넣는다 — 앱이 놓은 그대로 WAV 로」: a sound on the
-    // track from the cut's second frame, its PCM a steady half.
-    final store = AudioConformStore(
-      resolveConformPath: (_) => null,
-      runner: (request) async => ConformResult(
+    // ae-script-export-Q4 「넣는다 — 앱이 놓은 그대로 WAV 로」: its PCM a
+    // steady half.
+    final session = soundingFilm(
+      (rate) => ConformResult(
         outcome: ConformOutcome.built,
-        samples: Float32List(request.projectSampleRate)..fillRange(
-          0,
-          request.projectSampleRate,
-          0.5,
-        ),
+        samples: Float32List(rate)..fillRange(0, rate, 0.5),
         channels: 1,
-        sampleRate: request.projectSampleRate,
-        frames: request.projectSampleRate,
+        sampleRate: rate,
+        frames: rate,
       ),
-      log: (_) {},
-    );
-    final session = film(
-      sounds: store,
-      seLayers: [
-        Layer(
-          id: const LayerId('se'),
-          name: 'S1',
-          kind: LayerKind.se,
-          frames: [frame('se1', '1')],
-          timeline: {
-            1: const TimelineExposure.drawing(FrameId('se1'), length: 1),
-          },
-          audioClips: [
-            AudioClip(filePath: 'voice.wav', frameId: const FrameId('se1')),
-          ],
-        ),
-      ],
     );
     addTearDown(session.dispose);
     draw(session);
@@ -600,6 +627,8 @@ void main() {
     expect(at(perFrame + perFrame ~/ 2), isNot(0), reason: 'frame 1 sounds');
     final script = File('${temp.path}/CUT1.jsx').readAsStringSync();
     expect(script, contains('footage("CUT1.wav")'));
+    await tester.pump();
+    expect(notice, findsNothing, reason: 'nothing was left out');
   });
 
   testWidgets('🎯a cut whose camera moves gets its path beside its cels, '

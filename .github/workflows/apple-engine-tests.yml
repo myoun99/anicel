@@ -62,6 +62,51 @@ jobs:
       - name: The iPad app compiles
         run: flutter build ios --debug --no-codesign
 
+      # The two apps just built are the ones a cable puts beside the user's
+      # own, and are named so; and what a Mac's session runs first goes on
+      # the Mac's own bash, 3.2 (관제 2026-12-28, card a-mac-comes-home-and-
+      # the-ipad-is-wired-to-it). Each answer is a line of the run's
+      # summary, which says which one it was.
+      # ↩️It stopped nothing till a Mac had shown it green (run
+      # 52247550212, 2026-12-28), as the pen's did.
+      - name: A cable's build has a name of its own
+        timeout-minutes: 5
+        run: |
+          failed=0
+          says() {
+            echo "$1 $2"
+            echo "- $1 $2" >> "$GITHUB_STEP_SUMMARY"
+            [ "$1" = ✅ ] || failed=1
+          }
+          named() {
+            local got
+            got="$(plutil -extract "$2" raw "$1")" || got=
+            if [ "$got" = "$3" ]; then says ✅ "$2: $got ($1)"
+            else says ❌ "$2: [$got], not [$3] ($1)"; fi
+          }
+          runs() {
+            if /bin/bash "$1"; then says ✅ "$1"; else says ❌ "$1"; fi
+          }
+          echo "### A cable's build, and bash $(/bin/bash -c 'echo $BASH_VERSION')" >> "$GITHUB_STEP_SUMMARY"
+          ipad=build/ios/iphoneos/Runner.app/Info.plist
+          mac=build/macos/Build/Products/Debug/Anicel.app/Contents/Info.plist
+          named "$ipad" CFBundleIdentifier com.myoun.anicel.qa
+          named "$ipad" CFBundleDisplayName 'Anicel QA'
+          named "$mac" CFBundleIdentifier com.myoun.anicel.qa
+          named "$mac" CFBundleName 'Anicel QA'
+          runs tool/mac_ready_test.sh
+          runs tool/to_device_test.sh
+          # A runner lacks much of what it asks for (1): what is judged is
+          # that it asked to the end.
+          said="$(/bin/bash tool/mac_ready.sh 2>&1)" && code=0 || code=$?
+          echo "$said"
+          last="$(printf '%s\n' "$said" | tail -1)"
+          case "$code $last" in
+          "0 다 갖췄다." | "1 남은 것 "*) says ✅ "tool/mac_ready.sh: $last" ;;
+          *) says ❌ "tool/mac_ready.sh: exit $code — $last" ;;
+          esac
+          exit "$failed"
+
       # The pen's own tests, which ask AppKit what a Mac pen's lines rest on
       # (native/pen/src/tests/appkit.rs). gpu-engine.yml's Mac job has them
       # too, and was last dispatched five days before they were written, so

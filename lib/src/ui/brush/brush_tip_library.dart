@@ -68,6 +68,37 @@ class BrushTipLibrary extends ChangeNotifier {
     return null;
   }
 
+  /// [mask] as an import may bring it in: under an id that is this picture's
+  /// alone. An id [among] or the library holds with ANOTHER picture is
+  /// numbered up to one that is free, or that holds this very picture — so a
+  /// file imported twice adds its picture once.
+  ///
+  /// 🚨AN ID WAS TAKEN FOR ITS PICTURE. A tip's id is the brush file's own,
+  /// and the app has read one file's picture differently between versions: a
+  /// paper kept at 256 a side came in at 1024 under the same id, was not
+  /// kept — the id was there — and the brush just imported went back to the
+  /// old paper at the next launch (서피스 2026-12-28, card
+  /// an-imported-paper-past-256-tiles-finer-than-its-own-size).
+  ///
+  /// ⛔NOT WRITTEN OVER THE OLD ONE: the brushes already here name it, and
+  /// an import only adds (유저 F-433).
+  ///
+  /// ⚠️The FILE answers where the library has no mask: while it still loads,
+  /// writing at an id it is about to read would be that very overwrite.
+  Future<BrushTipMask> standIn(
+    BrushTipMask mask, {
+    required Map<String, BrushTipMask> among,
+  }) async {
+    for (var number = 1; ; number += 1) {
+      final id = number == 1 ? mask.id : '${mask.id}-$number';
+      final held = among[id] ?? maskFor(id) ?? await _service.loadMask(id);
+      final named = mask.named(id);
+      if (held == null || held == named) {
+        return among[id] = held ?? named;
+      }
+    }
+  }
+
   /// Loads in two passes: the index first, so names and thumbnails are on
   /// screen immediately, then the images. Decoding a folder of PNGs is
   /// asynchronous, and a grid that fills in after the user has already
@@ -110,8 +141,8 @@ class BrushTipLibrary extends ChangeNotifier {
 
   /// Adds [mask] to the library under [name], writing its image. Used by
   /// brush-pack import (for a tip whose id the library does not hold yet —
-  /// one it holds is never written over) and by the user adding an image by
-  /// hand.
+  /// one it holds is never written over, [standIn]) and by the user adding an
+  /// image by hand.
   Future<BrushTipEntry> register(
     BrushTipMask mask, {
     required String name,

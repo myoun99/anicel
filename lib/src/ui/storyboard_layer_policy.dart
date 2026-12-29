@@ -72,24 +72,20 @@ Layer? projectedLayerInHand({
   return layer != null && layer.id == activeLayerId ? layer : null;
 }
 
-/// Each cut's PANELS, under the coverage rule — what the V row's strip
-/// paints a picture for, and what the conte row under it hangs its edge
-/// grips on. A cut with no storyboard row answers with ONE cell over the
-/// whole cut, so no reader has an empty case to handle.
+/// [entry]'s cut's PANELS, under the coverage rule — what the V row's strip
+/// paints a picture for, what the conte row under it hangs its edge grips
+/// on, and what the wash of the cut you stand on parts around
+/// (`storyboardCutWashOn`). A cut with no storyboard row answers with ONE
+/// cell over the whole cut, so no reader has an empty case to handle.
 ///
 /// ★One reading, because it had become three: the strip's painter and the
-/// row's grips each spelled this map out, and the flip was about to be the
-/// third (유저 2026-09-24: 「콘티레이어 있으면 콘티레이어 블록기준」).
-/// ↩️The flip read it as a list of blocks on the track's axis
+/// row's grips each spelled it out, and the flip was about to be the third
+/// (유저 2026-09-24: 「콘티레이어 있으면 콘티레이어 블록기준」). ↩️The flip
+/// read it as a list of blocks on the track's axis
 /// (`storyboardPanelsOnTrack`) while the V row's flip counted panels; the
 /// conte row's flip counts the blocks of [trackConteRowShown] now, as every
-/// layer row's does (I-73).
-Map<CutId, List<StoryboardCoverageCell>> storyboardCellsByCut(
-  Iterable<StoryboardTimelineLayoutEntry> entries,
-) => {for (final entry in entries) entry.cutId: storyboardCellsOf(entry)};
-
-/// [entry]'s cut's panels ([storyboardCellsByCut]) — what the wash of the
-/// cut you stand on parts around (`storyboardCutWashOn`).
+/// layer row's does (I-73). ↩️And the strip's painter was handed a map of
+/// every cut's, made anew at each step of a drag for the few it draws.
 List<StoryboardCoverageCell> storyboardCellsOf(
   StoryboardTimelineLayoutEntry entry,
 ) => contePanelsOf(entry.cut);
@@ -133,25 +129,39 @@ List<StoryboardCoverageCell> storyboardCellsOf(
 /// whole film's conte row again, and the row painter painted it again
 /// (card a-twirl-repaints-the-film-views-cut-band; 🔬the test VM, three
 /// cuts: four twirls, the band four times, an image each).
+///
+/// And one answer for ONE LIST of them, read off it at every ask after the
+/// first: every view of a laying is handed the same list ([layoutOfTrack]),
+/// which is never changed. ↩️Each of the four that ask in a step of a drag
+/// laid the list out and compared it, cut by cut, to be told the row was
+/// kept (a-storyboard-drag-asks-every-cut-at-every-step).
 Layer trackConteRowShown(
   TrackId trackId,
-  Iterable<StoryboardTimelineLayoutEntry> entries, {
+  List<StoryboardTimelineLayoutEntry> entries, {
   int seat = 0,
-}) {
-  final laid = <_ConteLaying>[
+}) => (_conteRowsOf[entries] ??= {})[(trackId, seat)] ??= _conteRowKept(
+  trackId,
+  [
     for (final entry in entries)
       (
         startFrame: entry.startFrame,
         duration: entry.duration,
         group: conteGroupOf(entry.cut),
       ),
-  ];
-  return _conteRowsShownAt(seat).resolve(
-    trackId,
-    laid,
-    () => _conteRowLaid(trackId, laid, seat),
-  );
-}
+  ],
+  seat,
+);
+
+/// [trackConteRowShown]'s rows of each list of cuts, held weakly on it.
+final Expando<Map<(TrackId, int), Layer>> _conteRowsOf = Expando(
+  'the conte rows of a list of cuts',
+);
+
+/// The row [laid] lays: the one shown last while it lies as that one did.
+Layer _conteRowKept(TrackId trackId, List<_ConteLaying> laid, int seat) =>
+    _conteRowsShownAt(
+      seat,
+    ).resolve(trackId, laid, () => _conteRowLaid(trackId, laid, seat));
 
 /// WHAT A TRACK'S CONTE ROW IS LAID FROM, a cut: where the cut starts on
 /// the track, how long it is, and its conte group ([conteGroupOf]).
@@ -199,7 +209,8 @@ SignedMemo<List<_ConteLaying>, Layer> _conteRowsShownAt(int seat) =>
 
 /// [trackConteRowShown] made from [laid].
 Layer _conteRowLaid(TrackId trackId, List<_ConteLaying> laid, int seat) {
-  final timeline = SplayTreeMap<int, TimelineExposure>();
+  // The layer sorts them: they are only gathered here.
+  final timeline = <int, TimelineExposure>{};
   final frames = <Frame>[];
   for (final laying in laid) {
     final cells = _conteCellsOf(laying, seat);

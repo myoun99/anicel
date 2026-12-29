@@ -4,6 +4,10 @@
 // premultiplied, and nothing where nothing lies — or, where a pixel takes in
 // more than one of them, the mean of as many such places spread over it.
 //
+// ↩️Till 2026-12-26 it said 「as After Effects makes a corner pin smaller (🔬AE
+// 2027, 2026-12-24, card what-moves-the-pixels-joins-the-fx-list: 2 by 2 at a
+// half's size, under 1 of 255 at the rms)」 (card effects-made-our-own-way).
+//
 // ⛔NO EFFECT IS DEFINED HERE — the app makes the words and the map from it
 // (`PlacedPicture`), and `effects::placed_words` holds them to what the sums
 // here do. The words, i32s all but the fifth and the last four:

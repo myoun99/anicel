@@ -366,7 +366,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// What a painter showing [cuts] listens to: a picture of one of them
   /// landed or let go, or one of them drawn on — never another cut's.
   Listenable noticesFor(Iterable<CutId> cuts) =>
-      Listenable.merge([for (final cut in {...cuts}) _shown.of(cut)]);
+      _shown.ofAll(cuts);
 
   /// The cached picture of [cut] at [frameIndex] for a surface drawing it
   /// [shownHeight] device pixels tall; asks for a (re)render when that

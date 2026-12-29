@@ -31,9 +31,9 @@ const double rowPictureInset = 4;
 /// there, for a box [shownHeight] device pixels tall — null for a row that
 /// shows no cel (a camera, an SE, a transition, a folder). [standsAt] is
 /// the frame its row stands on, whose picture its rail shows.
-/// [noticesFor] says when a picture of it may have changed: a picture of
-/// its cut landed or was let go, a cel of it was drawn on, its cut was
-/// left. [cursor] says when the frame a row stands on may have moved — what
+/// [noticesFor] says when a picture of any of [rows] may have changed: a
+/// picture of its cut landed or was let go, a cel of it was drawn on, its
+/// cut was left. [cursor] says when the frame a row stands on may have moved — what
 /// a frame block's picture, which stands on its own frame, never waits on.
 typedef RowPictures = ({
   int Function(LayerId layer) standsAt,
@@ -43,7 +43,7 @@ typedef RowPictures = ({
     required double shownHeight,
   })
   at,
-  Listenable Function(LayerId layer) noticesFor,
+  Listenable Function(Iterable<LayerId> rows) noticesFor,
   Listenable cursor,
 });
 
@@ -110,7 +110,7 @@ class _RowPicturePainter extends CustomPainter {
     required this.devicePixelRatio,
   }) : super(
          repaint: Listenable.merge([
-           pictures.noticesFor(layer),
+           pictures.noticesFor([layer]),
            pictures.cursor,
          ]),
        );

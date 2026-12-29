@@ -498,6 +498,28 @@ class BrushPresetLibrary extends ChangeNotifier {
     return AppText.strings.brExportFallbackName;
   }
 
+  /// [imported], each tip under an id that is its picture's alone
+  /// ([BrushTipLibrary.standIn]) — among the brushes here, whose tips may
+  /// still be on their way into the tip library.
+  Future<List<BrushPreset>> _withTipsOfTheirOwn(
+    List<BrushPreset> imported,
+  ) async {
+    final tipLibrary = _tipLibrary;
+    if (tipLibrary == null) {
+      return imported;
+    }
+    final among = {
+      for (final (:mask, name: _) in brushTipMasksIn(_presets)) mask.id: mask,
+    };
+    return [
+      for (final preset in imported)
+        await brushPresetWithMasks(
+          preset,
+          (mask) => tipLibrary.standIn(mask, among: among),
+        ),
+    ];
+  }
+
   /// The decode→merge half of [importFromFile], on a file already picked.
   Future<String?> _importBrushFile(PickedFile pick) async {
     final lowerName = pick.name.toLowerCase();
@@ -532,12 +554,13 @@ class BrushPresetLibrary extends ChangeNotifier {
     } on Exception {
       return AppText.strings.brImportUnreadable;
     }
+    final landing = await _withTipsOfTheirOwn(imported);
     if (_disposed) {
       return null;
     }
     final merged = mergeImportedBrushPresets(
       library: (groups: _groups, presets: _presets),
-      imported: imported,
+      imported: landing,
       sourceName: baseName,
     );
     _hold(merged);

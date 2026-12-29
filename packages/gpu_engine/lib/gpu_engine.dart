@@ -326,6 +326,18 @@ int _checked(int answer) {
   return answer;
 }
 
+/// [textures], as many pointers of [arena]'s.
+Pointer<Pointer<rust.DabTexture>> _dabTextures(
+  Arena arena,
+  List<GpuDabTexture> textures,
+) {
+  final held = arena<Pointer<rust.DabTexture>>(textures.length);
+  for (final (at, GpuDabTexture bitmap) in textures.indexed) {
+    held[at] = bitmap._texture;
+  }
+  return held;
+}
+
 /// [rect] — [left, top, right, bottom) — as four words of [arena]'s.
 Pointer<Int32> _rect(Arena arena, (int, int, int, int) rect) {
   final (left, top, right, bottom) = rect;
@@ -1834,11 +1846,11 @@ final class _Held<T extends NativeType> {
 /// A bitmap dabs read — a tip's or the paper's — kept for the piles that read
 /// it, and let go with this object.
 final class GpuDabTexture implements Finalizable {
-  /// A mask's [alphas], [side] × [side] row after row, each read on 0..=1
-  /// as its byte over 255 (rust/src/kernels/dab/mod.rs
-  /// `Texture::of_alphas`).
-  factory GpuDabTexture(Uint8List alphas, int side) => _kept(
-    using((arena) => rust.dabTextureNew(_bytes(arena, alphas), side)),
+  /// A mask's [alphas], [across] × [down] row after row — a tip's as many
+  /// each way —, each read on 0..=1 as its byte over 255
+  /// (rust/src/kernels/dab/mod.rs `Texture::of_alphas`).
+  factory GpuDabTexture(Uint8List alphas, int across, int down) => _kept(
+    using((arena) => rust.dabTextureNew(_bytes(arena, alphas), across, down)),
   );
 
   /// A tip's [alphas], [side] × [side] row after row, as the summed table
@@ -2330,10 +2342,16 @@ final class GpuBlurs implements _OfAnEngine {
   /// The bytes it keeps between its strokes.
   int get bytes => rust.blursBytes(_blurs);
 
-  /// [paper] on the engine ahead of the rubs that read it, as
-  /// [GpuStroke.placeAhead] places it on a stroke's.
-  void placeAhead(GpuDabTexture paper) =>
-      rust.blursPlace(_blurs, _engine._engine, paper._texture);
+  /// [textures] on the engine ahead of the rubs that read them, as
+  /// [GpuStroke.placeAhead] places them on a stroke's.
+  void placeAhead(List<GpuDabTexture> textures) => using(
+    (arena) => rust.blursPlace(
+      _blurs,
+      _engine._engine,
+      _dabTextures(arena, textures),
+      textures.length,
+    ),
+  );
 
   /// Test seam: whether [paper] is on the engine for the rubs, asked
   /// behind what was handed to the engine before ([placeAhead]).
@@ -2866,12 +2884,18 @@ class GpuStroke {
   /// Clears what the stroke wrote and lets its tiles go; the pages stay.
   void clear() => rust.strokeClear(_stroke, _engine._engine);
 
-  /// [paper] on the engine ahead of the piles that read it, so the first
-  /// writes none of it: handed to the engine's thread, waiting for none of
-  /// it (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_place`, has why).
+  /// [textures] — all a brush reads, in the one call — on the engine ahead of
+  /// the piles that read them, so the first writes none of them: handed to
+  /// the engine's thread, waiting for none of it (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_place`, has why).
   /// Of a stroke at rest alone — no pile of it on its way.
-  void placeAhead(GpuDabTexture paper) =>
-      rust.strokePlace(_stroke, _engine._engine, paper._texture);
+  void placeAhead(List<GpuDabTexture> textures) => using(
+    (arena) => rust.strokePlace(
+      _stroke,
+      _engine._engine,
+      _dabTextures(arena, textures),
+      textures.length,
+    ),
+  );
 
   /// Test seam: whether [paper] is on the engine for the piles, asked
   /// behind what was handed to the engine before ([placeAhead]).
@@ -3451,7 +3475,8 @@ enum GpuColourLaw {
 
   /// Each channel through a table of its own (`tables.wgsl`): 512 words,
   /// then the paper's left, top, right and bottom — inside which alone a
-  /// clear pixel shows as they make it.
+  /// clear pixel shows as they make it —, and whether a colour is counted in
+  /// whole bytes, 1, or lies between two of them, 0.
   tables,
 
   /// How brightly it shines past a threshold (`bright.wgsl`), what fx Glow
@@ -3496,14 +3521,15 @@ enum GpuColourLaw {
   /// A pixel taken from the four beside it (`blur/sharpen.wgsl`): 1 word.
   sharpen,
 
-  /// How steep the picture is by the eight round a pixel (`blur/edges.wgsl`):
-  /// the paper's left, top, right and bottom — whose edge stands in for what
-  /// lies past it —, then 2 words.
+  /// How unlike the picture is on either side by the eight round a pixel, of
+  /// what [inLab] puts (`blur/edges.wgsl`): the paper's left, top, right and
+  /// bottom — whose edge stands in for what lies past it —, then 2 words.
   edges,
 
-  /// What the picture is apart towards a light and away from it
-  /// (`blur/emboss.wgsl`): the paper as [edges]', then 5 words.
-  emboss,
+  /// How high the picture stands, as opaque and as bright as it is
+  /// (`blur/height.wgsl`), what a relief is lit by ([GpuLaysLaw.relief]): the
+  /// paper as [edges]', no other word.
+  height,
 
   /// Each pixel read from another place round a centre, by how far it lies
   /// from it, or along a line (`blur/moved.wgsl`): 18 words, then the 4098
@@ -3526,7 +3552,7 @@ enum GpuColourLaw {
   pattern,
 
   /// Four colours of four places across the picture
-  /// (`four_colours.wgsl`): 12 words, then the 514 of OKLab's table and
+  /// (`four_colours.wgsl`): 13 words, then the 514 of OKLab's table and
   /// where each of the four lies there, three apiece.
   four,
 
@@ -3542,8 +3568,8 @@ enum GpuColourLaw {
   /// words, then the 2050 of its table.
   polar,
 
-  /// It laid a row at a time (`blur/rows.wgsl`): 9 words, then six for each
-  /// of the two runs of each row.
+  /// It laid a row at a time (`blur/rows.wgsl`): 10 words, then for each of
+  /// the two runs of each row three, and two for each end of its spans.
   rows,
 
   /// The most or the least of it within so far of each pixel
@@ -3553,6 +3579,10 @@ enum GpuColourLaw {
 
   /// The paper's rim lit as four slopes (`rim.wgsl`): 11 words.
   rim,
+
+  /// The picture's colours as OKLab has them (`in_lab.wgsl`), what [edges]
+  /// goes by: OKLab's 514.
+  inLab,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before
@@ -3587,6 +3617,11 @@ enum GpuLaysLaw {
   /// The picture lit by how what was put, it blurred, rises towards a light
   /// (`blur/bevel.wgsl`): 6 words.
   bevel,
+
+  /// The picture, or a middle grey, lit as a surface as high as what was put
+  /// — a [GpuColourLaw.height], softened — says (`blur/relief.wgsl`): 4
+  /// words, then the paper's left, top, right and bottom.
+  relief,
 }
 
 /// A law by which another row's picture tells an effect chain what each pixel
@@ -3600,7 +3635,7 @@ enum GpuToldLaw {
   displaced,
 
   /// It as opaque as the row's number lies between two levels
-  /// (`blur/matted.wgsl`): 10 words.
+  /// (`blur/matted.wgsl`): 11 words.
   matted,
 
   /// It lit as a surface as high as the row is bright
@@ -9018,6 +9053,16 @@ class SharedTexture {
   /// Shows slot 0 (front) or 1 (back) on the next frame. On Android the
   /// texture's one buffer is what it shows each paint: nothing to tell.
   bool show(int slot) => Platform.isAndroid || shim.textureShow(id, slot);
+
+  /// The number of the first of Flutter's frames to read it since [show] —
+  /// null till one has, and where Flutter numbers none ([FluttersFrames]).
+  int? get firstReadIn {
+    if (!FluttersFrames.told) {
+      return null;
+    }
+    final frame = shim.textureFirstReadIn(id);
+    return frame == 0 ? null : frame;
+  }
 
   /// Flutter must no longer show the texture — done once Flutter reads
   /// none of it any more, where the platform tells when that is, and at

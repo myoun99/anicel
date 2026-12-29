@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/on_a_worker.dart' show debugWorkersRunHere;
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/native/qa_media_span.dart';
 import 'package:anicel/src/services/audio/conform_pcm_codec.dart';
 import 'package:anicel/src/services/audio/conform_wav_export.dart';
@@ -70,7 +72,7 @@ void main() {
     final out = at('exported.wav');
     expect(
       await writeConformAsWav(
-        conform: mediaAppFileSource(source),
+        conformNow: () async => mediaAppFileSource(source),
         destinationPath: out,
       ),
       isTrue,
@@ -104,10 +106,16 @@ void main() {
       reason: 'fixture: a ramp compresses, so the framed road is under test',
     );
 
+    // The same bytes each time it is asked, though not the same object: one
+    // that took them for moved would copy for ever.
+    var asked = 0;
     final out = at('exported.wav');
     expect(
       await writeConformAsWav(
-        conform: mediaAppFileSource(written.path),
+        conformNow: () async {
+          expect(asked += 1, lessThan(3));
+          return mediaAppFileSource(written.path);
+        },
         destinationPath: out,
       ),
       isTrue,
@@ -141,7 +149,7 @@ void main() {
 
     expect(
       await writeConformAsWav(
-        conform: mediaAppFileSource(written.path),
+        conformNow: () async => mediaAppFileSource(written.path),
         destinationPath: at('exported.wav'),
       ),
       isTrue,
@@ -157,6 +165,59 @@ void main() {
     expect(costs, hasLength(2), reason: 'the header, then the one copy');
   });
 
+  test('🚨it is read and written by a worker: the isolate that asks waits '
+      'for no disk', () async {
+    final source = at('take.wav.abc12345.wav');
+    File(source).writeAsBytesSync(conformBytes());
+    final out = at('exported.wav');
+    final waits = <String>[];
+    debugWorkersRunHere = false;
+    AppFile.debugWaitsHere = waits.add;
+    addTearDown(() {
+      debugWorkersRunHere = true;
+      AppFile.debugWaitsHere = null;
+    });
+
+    final wrote = await writeConformAsWav(
+      conformNow: () async => mediaAppFileSource(source),
+      destinationPath: out,
+    );
+
+    expect(wrote, isTrue);
+    expect(waits, isEmpty);
+    expect(File(out).existsSync(), isTrue);
+  });
+
+  test('🚨moved while it was copied, it is copied anew from where it lies '
+      'now', () async {
+    final before = at('before.wav.abc12345.wav');
+    final after = at('after.wav.abc12345.wav');
+    File(before).writeAsBytesSync(conformBytes(frames: 400));
+    final conform = conformBytes(frames: 700);
+    File(after).writeAsBytesSync(conform);
+    var asked = 0;
+
+    final out = at('exported.wav');
+    expect(
+      await writeConformAsWav(
+        conformNow: () async =>
+            mediaAppFileSource((asked += 1) == 1 ? before : after),
+        destinationPath: out,
+      ),
+      isTrue,
+    );
+
+    expect(asked, 3);
+    expect(
+      readWav(out).pcm,
+      Uint8List.sublistView(
+        conform,
+        ConformHeader.length,
+        ConformHeader.parse(conform).peaksOffset,
+      ),
+    );
+  });
+
   test('⛔a file that is not a conform writes nothing and says so', () async {
     final source = at('not-a-conform.bin');
     File(source).writeAsBytesSync(
@@ -166,7 +227,7 @@ void main() {
     final out = at('exported.wav');
     expect(
       await writeConformAsWav(
-        conform: mediaAppFileSource(source),
+        conformNow: () async => mediaAppFileSource(source),
         destinationPath: out,
       ),
       isFalse,
@@ -189,7 +250,7 @@ void main() {
     final out = at('exported.wav');
     expect(
       await writeConformAsWav(
-        conform: mediaAppFileSource(source),
+        conformNow: () async => mediaAppFileSource(source),
         destinationPath: out,
       ),
       isTrue,

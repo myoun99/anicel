@@ -303,6 +303,7 @@ void main() {
           'add-effect-sharpen',
         ],
         'fx-category-channel': [
+          'add-effect-arithmetic',
           'add-effect-invert',
           'add-effect-minimax',
           'add-effect-setMatte',

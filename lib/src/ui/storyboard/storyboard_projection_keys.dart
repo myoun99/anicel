@@ -626,5 +626,18 @@ typedef _ProjectionLanes = ({
 
 /// [layer]'s eye as its own [cut]'s folders gate it — the timeline rail's
 /// answer for it there ([railEyesOf]).
-RailEye _cutsOwnEye(Cut cut, Layer layer) =>
-    railEyesOf([layer], stack: cut.layers)[layer.id]!;
+///
+/// Read once a layer and the stack it stands in: a projection row wears the
+/// eye of every cut's layer, asked of the whole film at every step of a drag
+/// that lays the cuts.
+RailEye _cutsOwnEye(Cut cut, Layer layer) => _cutsOwnEyes.resolve(
+  layer,
+  cut.layers,
+  () => railEyesOf([layer], stack: cut.layers)[layer.id]!,
+);
+
+/// [_cutsOwnEye]'s answers.
+final SignedMemo<List<Layer>, RailEye> _cutsOwnEyes = SignedMemo(
+  "the eye of a cut's own layer",
+  same: identical,
+);

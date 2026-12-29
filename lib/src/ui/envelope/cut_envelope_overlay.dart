@@ -31,6 +31,7 @@ class CutEnvelopeInkOverlay extends StatelessWidget {
     required this.viewport,
     required this.strokeActive,
     required this.strokes,
+    required this.anEditMayBegin,
     this.cacheInvalidationSink,
     this.imageFor,
     this.imageRepaint,
@@ -55,6 +56,9 @@ class CutEnvelopeInkOverlay extends StatelessWidget {
   /// Forwarded to [SheetInkLayer.strokes].
   final SheetInkStrokes strokes;
 
+  /// Forwarded to [SheetInkLayer.anEditMayBegin].
+  final bool Function(SheetWindow window)? anEditMayBegin;
+
   final CacheInvalidationSink? cacheInvalidationSink;
 
   /// Forwarded to [SheetInkLayer.imageFor] and [SheetInkLayer.imageRepaint].
@@ -75,6 +79,7 @@ class CutEnvelopeInkOverlay extends StatelessWidget {
       strokes: strokes,
       history: historyManager.gestures,
       inkChanges: controller,
+      anEditMayBegin: anEditMayBegin,
       // ⛔One plane, so the window's plane stays null and this controller
       // never asks. That is the whole shape of the envelope's difference.
       sessionStateFor: (window) => controller.sessionStateFor(null, window.key),

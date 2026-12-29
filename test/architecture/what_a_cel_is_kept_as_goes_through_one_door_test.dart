@@ -98,14 +98,14 @@ void main() {
     );
   });
 
-  // A picture that goes out of its project past `surfaceForACopy` is one a
+  // A picture that goes out of its project past `pictureForACopy` is one a
   // close holds nothing on for: it is lost once the engine lets its slots
   // go, and no run shows it till a pool is full.
   test('🚨a copy takes a picture by the one door that tells its tiles', () {
     final taken = [
       for (final file in dartFilesUnder('lib/src/ui/session'))
         for (final line in file.readAsLinesSync().map(code))
-          if (line.contains(RegExp(r'\b(baked|hotBaked)SurfaceOrN')))
+          if (line.contains(RegExp(r'\b(baked|hotBaked)Surface(OrN|sFor)')))
             '${file.uri.pathSegments.last}: ${line.trim()}',
     ];
     expectSetMatchesLedger(
@@ -118,7 +118,7 @@ void main() {
       ],
       unledgered:
           'A picture is read out of a store here. Taken for a copy or handed '
-          'to another project, it goes by `surfaceForACopy`; read for this '
+          'to another project, it goes by `pictureForACopy`; read for this '
           'project alone, add it to the list with what it is for.',
       paidOff: 'These lines are gone — take them off the list here.',
     );

@@ -797,6 +797,8 @@ enum AppStrings {
   // --- Input settings ---
   String get inputPressureCurve => _s('inputPressureCurve');
   String get inputCurveFastStrokes => _s('inputCurveFastStrokes');
+  String get inputPenByItsReports => _s('inputPenByItsReports');
+  String get inputPenByItsReportsHelp => _s('inputPenByItsReportsHelp');
   String get inputCanvasHeading => _s('inputCanvasHeading');
   String get inputRightClick => _s('inputRightClick');
   String get inputWheelClick => _s('inputWheelClick');
@@ -1673,6 +1675,7 @@ enum AppStrings {
   String get mediaRegisterInProject => _s('mediaRegisterInProject');
   String get mediaExportWav => _s('mediaExportWav');
   String get mediaExportWavNoAudio => _s('mediaExportWavNoAudio');
+  String get mediaExportWavUnread => _s('mediaExportWavUnread');
   String get mediaCarriedState => _s('mediaCarriedState');
   String get mediaReferencedState => _s('mediaReferencedState');
 
@@ -3432,6 +3435,14 @@ enum AppStrings {
     'commonResize': 'Resize',
     'inputPressureCurve': 'Pen pressure response',
     'inputCurveFastStrokes': 'Curve fast strokes',
+    'inputPenByItsReports': "Read the tablet's signals directly",
+    'inputPenByItsReportsHelp':
+        "Experimental. Reads the tablet's own signals before its driver "
+        'evens them out, so the line follows the pen sooner. When first '
+        'turned on, some fifteen strokes go as before while it works out how '
+        'to read the tablet. Nothing changes where it cannot, or where the '
+        'pen arrives as a mouse. Turn it off if the line strays or the '
+        'pressure feels wrong.',
     'inputCanvasHeading': 'Canvas',
     'inputRightClick': 'Right click / pen side button',
     'inputWheelClick': 'Wheel click / pen upper button',
@@ -4030,6 +4041,8 @@ enum AppStrings {
     'mediaRegisterInProject': 'Keep inside the project file',
     'mediaExportWav': 'Export as WAV',
     'mediaExportWavNoAudio': 'This asset has no audio to export.',
+    'mediaExportWavUnread':
+        'The sound could not be read, so no file was written.',
     'mediaCarriedState': 'In the project',
     'mediaReferencedState': 'Linked',
     'mediaViewPresets': 'Preset view',
@@ -5523,6 +5536,13 @@ enum AppStrings {
     'commonResize': 'サイズ変更',
     'inputPressureCurve': '筆圧カーブ',
     'inputCurveFastStrokes': '速い線を曲線でつなぐ',
+    'inputPenByItsReports': 'タブレットの信号を直接読む',
+    'inputPenByItsReportsHelp':
+        '実験的な機能です。ドライバがならす前のタブレットの信号を直接読み、'
+        '線がペンにより早くついてきます。初めてオンにしたときは、信号の読み方が'
+        'わかるまで15ストロークほどは今までどおりです。読み方がわからない'
+        'タブレットや、ペンがマウスとして届くときは、オンにしても変わりません。'
+        '線がずれたり筆圧がおかしいときはオフにしてください。',
     'inputCanvasHeading': 'カンバス',
     'inputRightClick': '右クリック / ペンのサイドボタン',
     'inputWheelClick': 'ホイールクリック / ペンの上ボタン',
@@ -6172,6 +6192,7 @@ enum AppStrings {
     'effectKind.waveWarp': '波形ワープ',
     'effectKind.changeColor': '色を変更',
     'effectKind.changeToColor': '他のカラーへ変更',
+    'effectKind.arithmetic': 'アリスマチック',
     'effectKind.channelMixer': 'チャンネルミキサー',
     'effectKind.colorBalance': 'カラーバランス',
     'effectKind.colorBalanceHls': 'カラーバランス (HLS)',
@@ -6446,6 +6467,11 @@ enum AppStrings {
     'effectParameter.saturationTolerance': '彩度の許容量',
     'effectParameter.changeSoftness': '柔らかさ',
     'effectParameter.viewCorrectionMatte': '補正マットを表示',
+    'effectParameter.arithmeticOperator': '演算子',
+    'effectParameter.redValue': '赤の値',
+    'effectParameter.greenValue': '緑の値',
+    'effectParameter.blueValue': '青の値',
+    'effectParameter.clipResultValues': 'クリップ結果値',
     'effectParameter.mixRedRed': '赤-赤',
     'effectParameter.mixRedGreen': '赤-緑',
     'effectParameter.mixRedBlue': '赤-青',
@@ -6683,6 +6709,12 @@ enum AppStrings {
     'effectChoice.vertical': '垂直',
     'effectChoice.minimum': '最小',
     'effectChoice.maximum': '最大',
+    'effectChoice.bitsAnd': 'And',
+    'effectChoice.bitsOr': 'Or',
+    'effectChoice.bitsXor': 'Xor',
+    'effectChoice.blockAbove': '上のブロック',
+    'effectChoice.blockBelow': '下のブロック',
+    'effectChoice.slice': 'スライス',
     'effectChoice.minimumThenMaximum': '最小, 次に最大',
     'effectChoice.diagonal': '対角',
     'effectChoice.asymmetric': '非対称',
@@ -6825,6 +6857,7 @@ enum AppStrings {
     'mediaRegisterInProject': 'プロジェクトファイルに取り込む',
     'mediaExportWav': 'WAVで書き出す',
     'mediaExportWavNoAudio': 'この素材には書き出せる音声がありません。',
+    'mediaExportWavUnread': '音声を読めなかったため、ファイルは書き出されていません。',
     'mediaCarriedState': 'プロジェクト内',
     'mediaReferencedState': 'リンク',
     'mediaViewPresets': 'プリセット表示',
@@ -7163,6 +7196,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}: 絵を読めませんでした — {detail}',
     'importWarning.fileUnreadable': '{file}: ファイルを読めませんでした — {detail}',
     'importWarning.celLeftOutUnread': '{place}: 読めなかったため除きました',
+    'importWarning.soundLeftOutUnread': '{name}: 音声を読めなかったため除きました',
     'importWarning.frameLeftOutRefused': '{place}: グラフィックカードが描けなかったため除きました',
     'importWarning.psdBitDepth': '{depth}ビットのドキュメントを8ビットに落としました。',
     'importWarning.psdVectorMask': '{name}: ベクターマスクを無視しました。',
@@ -8538,6 +8572,13 @@ enum AppStrings {
     'commonResize': '크기 변경',
     'inputPressureCurve': '필압 곡선',
     'inputCurveFastStrokes': '빠른 획을 곡선으로 잇기',
+    'inputPenByItsReports': '태블릿 신호 직접 읽기',
+    'inputPenByItsReportsHelp':
+        '실험적 기능입니다. 드라이버가 고르게 다듬기 전의 태블릿 신호를 직접 '
+        '읽어, 선이 펜을 더 빨리 따라옵니다. 처음 켜면 신호를 읽는 법을 '
+        '알아낼 때까지 열다섯 획쯤은 전과 같습니다. 읽는 법을 알아내지 못하는 '
+        '태블릿이거나 펜이 마우스로 들어올 때는 켜도 달라지지 않습니다. 선이 '
+        '어긋나거나 필압이 이상하면 꺼 주세요.',
     'inputCanvasHeading': '캔버스',
     'inputRightClick': '우클릭 / 펜 사이드 버튼',
     'inputWheelClick': '휠 클릭 / 펜 위쪽 버튼',
@@ -9199,6 +9240,7 @@ enum AppStrings {
     'effectKind.waveWarp': '파도 비틀기',
     'effectKind.changeColor': '색상 변경',
     'effectKind.changeToColor': '색상으로 변경',
+    'effectKind.arithmetic': '산술 연산',
     'effectKind.channelMixer': '채널 혼합기',
     'effectKind.colorBalance': '색상 균형',
     'effectKind.colorBalanceHls': '색상 균형(HLS)',
@@ -9475,6 +9517,11 @@ enum AppStrings {
     'effectParameter.saturationTolerance': '채도 허용치',
     'effectParameter.changeSoftness': '부드러움',
     'effectParameter.viewCorrectionMatte': '교정 매트 보기',
+    'effectParameter.arithmeticOperator': '연산자',
+    'effectParameter.redValue': '빨강 값',
+    'effectParameter.greenValue': '녹색 값',
+    'effectParameter.blueValue': '파랑 값',
+    'effectParameter.clipResultValues': '결과 값 클리핑',
     'effectParameter.mixRedRed': '빨강-빨강',
     'effectParameter.mixRedGreen': '빨강-녹색',
     'effectParameter.mixRedBlue': '빨강-파랑',
@@ -9712,6 +9759,12 @@ enum AppStrings {
     'effectChoice.vertical': '세로',
     'effectChoice.minimum': '최소',
     'effectChoice.maximum': '최대',
+    'effectChoice.bitsAnd': 'And',
+    'effectChoice.bitsOr': 'Or',
+    'effectChoice.bitsXor': 'Xor',
+    'effectChoice.blockAbove': '이상 값 차단',
+    'effectChoice.blockBelow': '이하 값 차단',
+    'effectChoice.slice': '슬라이스',
     'effectChoice.minimumThenMaximum': '최소 후 최대',
     'effectChoice.diagonal': '대각선',
     'effectChoice.asymmetric': '비대칭',
@@ -9856,6 +9909,7 @@ enum AppStrings {
     'mediaRegisterInProject': '프로젝트 파일에 품기',
     'mediaExportWav': 'WAV로 내보내기',
     'mediaExportWavNoAudio': '이 소재에는 내보낼 오디오가 없습니다.',
+    'mediaExportWavUnread': '소리를 읽지 못해 파일을 내보내지 못했습니다.',
     'mediaCarriedState': '품음',
     'mediaReferencedState': '참조',
     'mediaViewPresets': '프리셋 보기',
@@ -10191,6 +10245,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}: 그림을 읽지 못했습니다 — {detail}',
     'importWarning.fileUnreadable': '{file}: 파일을 읽지 못했습니다 — {detail}',
     'importWarning.celLeftOutUnread': '{place}: 읽지 못해 뺐습니다',
+    'importWarning.soundLeftOutUnread': '{name}: 소리를 읽지 못해 뺐습니다',
     'importWarning.frameLeftOutRefused': '{place}: 그래픽 장치가 그리지 못해 뺐습니다',
     'importWarning.psdBitDepth': '{depth}비트 문서를 8비트로 낮췄습니다.',
     'importWarning.psdVectorMask': '{name}: 벡터 마스크를 무시했습니다.',
@@ -11591,6 +11646,14 @@ enum AppStrings {
     'commonResize': 'Redimensionner',
     'inputPressureCurve': 'Réponse à la pression',
     'inputCurveFastStrokes': 'Courber les traits rapides',
+    'inputPenByItsReports': 'Lire directement les signaux de la tablette',
+    'inputPenByItsReportsHelp':
+        'Expérimental. Lit les signaux de la tablette avant que son pilote '
+        'ne les lisse : le trait suit le stylet plus vite. À la première '
+        'activation, une quinzaine de traits restent comme avant, le temps '
+        'de trouver comment lire la tablette. Rien ne change si la tablette '
+        'ne peut pas être lue, ou si le stylet arrive comme une souris. '
+        'À désactiver si le trait dévie ou si la pression semble fausse.',
     'inputCanvasHeading': 'Canevas',
     'inputRightClick': 'Clic droit / bouton latéral du stylet',
     'inputWheelClick': 'Clic molette / bouton supérieur du stylet',
@@ -12343,6 +12406,7 @@ enum AppStrings {
     'effectKind.waveWarp': 'Onde progressive',
     'effectKind.changeColor': 'Correction colorimétrique',
     'effectKind.changeToColor': 'Métamorphose de couleurs',
+    'effectKind.arithmetic': 'Opérations',
     'effectKind.channelMixer': 'Mélangeur de couches',
     'effectKind.colorBalance': 'Balance des couleurs',
     'effectKind.colorBalanceHls': 'Balance des couleurs (TLS)',
@@ -12618,6 +12682,11 @@ enum AppStrings {
     'effectParameter.saturationTolerance': 'Tolérance de saturation',
     'effectParameter.changeSoftness': 'Lissage',
     'effectParameter.viewCorrectionMatte': 'Afficher le masque de correction',
+    'effectParameter.arithmeticOperator': 'Opérateur',
+    'effectParameter.redValue': 'Rouge',
+    'effectParameter.greenValue': 'Vert',
+    'effectParameter.blueValue': 'Bleu',
+    'effectParameter.clipResultValues': 'Écrêter le résultat',
     'effectParameter.mixRedRed': 'Rouge-Rouge',
     'effectParameter.mixRedGreen': 'Rouge-Vert',
     'effectParameter.mixRedBlue': 'Rouge-Bleu',
@@ -12857,6 +12926,12 @@ enum AppStrings {
     'effectChoice.vertical': 'Verticale',
     'effectChoice.minimum': 'Minimum',
     'effectChoice.maximum': 'Maximum',
+    'effectChoice.bitsAnd': 'ET',
+    'effectChoice.bitsOr': 'OU',
+    'effectChoice.bitsXor': 'OU exclusif',
+    'effectChoice.blockAbove': 'Masque supérieur',
+    'effectChoice.blockBelow': 'Masque inférieur',
+    'effectChoice.slice': 'Découpage',
     'effectChoice.minimumThenMaximum': 'Minimum puis maximum',
     'effectChoice.diagonal': 'Diagonale',
     'effectChoice.asymmetric': 'Asymétrique',
@@ -12999,6 +13074,8 @@ enum AppStrings {
     'mediaRegisterInProject': 'Conserver dans le fichier de projet',
     'mediaExportWav': 'Exporter en WAV',
     'mediaExportWavNoAudio': "Cet élément n'a pas d'audio à exporter.",
+    'mediaExportWavUnread':
+        "Le son ne se lisait pas : aucun fichier n'a été écrit.",
     'mediaCarriedState': 'Dans le projet',
     'mediaReferencedState': 'Lié',
     'mediaViewPresets': 'Vue des préréglages',
@@ -13367,6 +13444,8 @@ enum AppStrings {
         '{file} : impossible de lire le fichier — {detail}',
     'importWarning.celLeftOutUnread':
         '{place} : laissé de côté — le dessin ne se lisait pas',
+    'importWarning.soundLeftOutUnread':
+        '{name} : laissé de côté — le son ne se lisait pas',
     'importWarning.frameLeftOutRefused':
         '{place} : laissé de côté — la carte graphique n\'a pas pu le dessiner',
     'importWarning.psdBitDepth': 'Document {depth} bits ramené à 8 bits.',
@@ -14850,6 +14929,12 @@ enum AppStrings {
     'commonResize': '调整尺寸',
     'inputPressureCurve': '压感曲线',
     'inputCurveFastStrokes': '快速笔画用曲线连接',
+    'inputPenByItsReports': '直接读取数位板信号',
+    'inputPenByItsReportsHelp':
+        '实验性功能。直接读取驱动平滑之前的数位板信号，线条能更快跟上笔。'
+        '首次开启时，在找出信号的读法之前，大约十五笔仍与以前相同。'
+        '无法找出读法的数位板，或笔被识别为鼠标时，开启后也不会有变化。'
+        '如果线条偏移或压感异常，请将其关闭。',
     'inputCanvasHeading': '画布',
     'inputRightClick': '右键 / 笔侧键',
     'inputWheelClick': '滚轮点击 / 笔上键',
@@ -15434,6 +15519,7 @@ enum AppStrings {
     'effectKind.waveWarp': '波形变形',
     'effectKind.changeColor': '更改颜色',
     'effectKind.changeToColor': '更改为颜色',
+    'effectKind.arithmetic': '算术',
     'effectKind.channelMixer': '通道混合器',
     'effectKind.colorBalance': '颜色平衡',
     'effectKind.colorBalanceHls': '颜色平衡 (HLS)',
@@ -15708,6 +15794,11 @@ enum AppStrings {
     'effectParameter.saturationTolerance': '饱和度容差',
     'effectParameter.changeSoftness': '柔和度',
     'effectParameter.viewCorrectionMatte': '查看校正遮罩',
+    'effectParameter.arithmeticOperator': '运算符',
+    'effectParameter.redValue': '红色值',
+    'effectParameter.greenValue': '绿色值',
+    'effectParameter.blueValue': '蓝色值',
+    'effectParameter.clipResultValues': '剪切结果值',
     'effectParameter.mixRedRed': '红色 - 红色',
     'effectParameter.mixRedGreen': '红色 - 绿色',
     'effectParameter.mixRedBlue': '红色 - 蓝色',
@@ -15945,6 +16036,12 @@ enum AppStrings {
     'effectChoice.vertical': '垂直',
     'effectChoice.minimum': '最小值',
     'effectChoice.maximum': '最大值',
+    'effectChoice.bitsAnd': '与',
+    'effectChoice.bitsOr': '或',
+    'effectChoice.bitsXor': '异或',
+    'effectChoice.blockAbove': '上界',
+    'effectChoice.blockBelow': '下界',
+    'effectChoice.slice': '限制',
     'effectChoice.minimumThenMaximum': '先最小值再最大值',
     'effectChoice.diagonal': '对角',
     'effectChoice.asymmetric': '不对称',
@@ -16086,6 +16183,7 @@ enum AppStrings {
     'mediaRegisterInProject': '收入项目文件',
     'mediaExportWav': '导出为 WAV',
     'mediaExportWavNoAudio': '此素材没有可导出的音频。',
+    'mediaExportWavUnread': '音频未能读取，因此没有写出文件。',
     'mediaCarriedState': '在项目内',
     'mediaReferencedState': '链接',
     'mediaViewPresets': '预设视图',
@@ -16416,6 +16514,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}：无法读取该画面——{detail}',
     'importWarning.fileUnreadable': '{file}：无法读取文件——{detail}',
     'importWarning.celLeftOutUnread': '{place}：未能读取，已略去',
+    'importWarning.soundLeftOutUnread': '{name}：音频未能读取，已略去',
     'importWarning.frameLeftOutRefused': '{place}：显卡未能绘制，已略去',
     'importWarning.psdBitDepth': '{depth} 位文档已降为 8 位。',
     'importWarning.psdVectorMask': '{name}：已忽略矢量蒙版。',
@@ -17756,6 +17855,12 @@ enum AppStrings {
     'commonResize': '調整尺寸',
     'inputPressureCurve': '筆壓曲線',
     'inputCurveFastStrokes': '快速筆畫用曲線連接',
+    'inputPenByItsReports': '直接讀取數位板訊號',
+    'inputPenByItsReportsHelp':
+        '實驗性功能。直接讀取驅動程式平滑之前的數位板訊號，線條能更快跟上筆。'
+        '首次開啟時，在找出訊號的讀法之前，大約十五筆仍與以前相同。'
+        '無法找出讀法的數位板，或筆被辨識為滑鼠時，開啟後也不會有變化。'
+        '如果線條偏移或筆壓異常，請將其關閉。',
     'inputCanvasHeading': '畫布',
     'inputRightClick': '右鍵 / 筆側鍵',
     'inputWheelClick': '滾輪點按 / 筆上鍵',
@@ -18315,6 +18420,7 @@ enum AppStrings {
     'effectKind.waveWarp': '波形變形',
     'effectKind.changeColor': '變更顏色',
     'effectKind.changeToColor': '變更為顏色',
+    'effectKind.arithmetic': '算術',
     'effectKind.channelMixer': '通道混合器',
     'effectKind.colorBalance': '色彩平衡',
     'effectKind.colorBalanceHls': '色彩平衡 (HLS)',
@@ -18587,6 +18693,11 @@ enum AppStrings {
     'effectParameter.saturationTolerance': '飽和度容許度',
     'effectParameter.changeSoftness': '柔和度',
     'effectParameter.viewCorrectionMatte': '檢視校正遮罩',
+    'effectParameter.arithmeticOperator': '運算子',
+    'effectParameter.redValue': '紅色值',
+    'effectParameter.greenValue': '綠色值',
+    'effectParameter.blueValue': '藍色值',
+    'effectParameter.clipResultValues': '裁剪結果值',
     'effectParameter.mixRedRed': '紅色 - 紅色',
     'effectParameter.mixRedGreen': '紅色 - 綠色',
     'effectParameter.mixRedBlue': '紅色 - 藍色',
@@ -18824,6 +18935,12 @@ enum AppStrings {
     'effectChoice.vertical': '垂直',
     'effectChoice.minimum': '最小值',
     'effectChoice.maximum': '最大值',
+    'effectChoice.bitsAnd': '與',
+    'effectChoice.bitsOr': '或',
+    'effectChoice.bitsXor': '互斥或',
+    'effectChoice.blockAbove': '上界',
+    'effectChoice.blockBelow': '下界',
+    'effectChoice.slice': '限制',
     'effectChoice.minimumThenMaximum': '先最小值再最大值',
     'effectChoice.diagonal': '對角',
     'effectChoice.asymmetric': '不對稱',
@@ -18965,6 +19082,7 @@ enum AppStrings {
     'mediaRegisterInProject': '收入專案檔案',
     'mediaExportWav': '匯出為 WAV',
     'mediaExportWavNoAudio': '此素材沒有可匯出的音訊。',
+    'mediaExportWavUnread': '音訊未能讀取，因此沒有寫出檔案。',
     'mediaCarriedState': '在專案內',
     'mediaReferencedState': '連結',
     'mediaViewPresets': '預設集檢視',
@@ -19286,6 +19404,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}：無法讀取該畫面——{detail}',
     'importWarning.fileUnreadable': '{file}：無法讀取檔案——{detail}',
     'importWarning.celLeftOutUnread': '{place}：未能讀取，已略過',
+    'importWarning.soundLeftOutUnread': '{name}：音訊未能讀取，已略過',
     'importWarning.frameLeftOutRefused': '{place}：顯示卡未能繪製，已略過',
     'importWarning.psdBitDepth': '{depth} 位元文件已降為 8 位元。',
     'importWarning.psdVectorMask': '{name}：已忽略向量遮罩。',

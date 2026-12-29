@@ -1602,7 +1602,20 @@ void main() {
   /// came to be read a row at a time by one class; `_mergedPicture` (six)
   /// takes what the header says of the one picture the file ends in.
   /// 🔬`clean_code_diff` over master (`3d6d40f3a`), which stood at 496.
-  const wideSignatures = 492;
+  ///
+  /// 492 → 493 on 2026-12-28, three named, counted over the tree 1119's lanes
+  /// make together: none of them passes the ceiling by itself, and this one
+  /// lands before the last. `anEditMayBegin` (eight) is the one question
+  /// every edit asks of cels that would not read, and `aSheetEditMayBegin`
+  /// (six) is that question as a sheet asks it (card
+  /// sheet-and-viewer-writing-that-would-not-read-is-not-read-again): what
+  /// the edit's ways need to act, handed once instead of at each entrance.
+  /// `carryPictures` took the store and the source's key there, where
+  /// `carrySurfaces` was handed how to keep one (card
+  /// a-copy-of-a-drawing-whose-data-changed-is-told-nowhere).
+  /// 🔬`clean_code_diff` over master (`7a2568f457`), which stood at 490,
+  /// names those three added and nothing gone.
+  const wideSignatures = 493;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2805,7 +2818,18 @@ void main() {
   /// kept. 🔬`clean_code_diff` against the lane's base (`b36f43ce4`) names
   /// this one and no other. ⛔Not split to fit: the box is the tiles' own,
   /// which this class alone holds.
-  const longClasses = 104;
+  ///
+  /// ⚠️104 → 105 on 2026-12-28, TWO names, counted over the tree 1119's lanes
+  /// make together — master stood at 103, and neither passes the ceiling by
+  /// itself. `AudioConformStore` crossed when the sounds it reads out of the
+  /// project file came to follow a save that moves their bytes
+  /// (`ConformsInTheFile`), and `PlaybackCacheBudget` when the ready bars
+  /// came to be told of a structure learned as it doubles
+  /// (`_tellOfChunks`). 🔬`clean_code_diff` over master (`7a2568f457`)
+  /// names these and no other class. ⛔Not split to fit: which entries move
+  /// is the store's to say, whose they are, and how many chunks are told of
+  /// is counted where they are learned.
+  const longClasses = 105;
 
   late CleanCodeScan scan;
   setUpAll(() {

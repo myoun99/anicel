@@ -131,7 +131,7 @@ void main() {
       'window never comes up', (tester) async {
     final path = await projectNamed(tester, 'Cut 12.anicel');
     final projects = await pumpApp(tester);
-    final told = watchTheBar(tester);
+    final told = watchTheBar(tester, past: 1);
 
     await drop(tester, [path]);
     expect(find.byType(ImportDialog), findsNothing);

@@ -28,8 +28,14 @@ import 'mask_cut.dart';
 
 /// A cel as a pick reads it: `at` a pixel of its own artwork, the
 /// straight-alpha RGBA, or null beyond the pasteboard's wall — and the
-/// `paper` it is drawn on, which its masks are measured by.
-typedef CelPixels = ({CanvasSize paper, int? Function(int x, int y) at});
+/// `paper` it is drawn on, which its masks are measured by. One that
+/// [shows] nothing at all is no part of the picture, nor is what its row's
+/// chain would lay (`FramePictures`' own law of a blank cel).
+typedef CelPixels = ({
+  CanvasSize paper,
+  bool shows,
+  int? Function(int x, int y) at,
+});
 
 /// The cel [cel] of [row] as a canvas SHOWS it where it draws it from
 /// anything but the store — the hole a lift cut with its float over it, a
@@ -118,13 +124,62 @@ Uint8List _readBack(BitmapTile tile) {
 /// A stack laid up so far, PREMULTIPLIED: its colour and its coverage.
 typedef _Stack = ({double r, double g, double b, double coverage});
 
+const _Stack _clear = (r: 0, g: 0, b: 0, coverage: 0);
+
+/// A pixel straight, each of its four on the byte scale.
+typedef _Straight = ({double red, double green, double blue, double alpha});
+
+/// [stack] straight — of no colour where nothing covers the pixel.
+_Straight _straightOf(_Stack stack) {
+  final (:r, :g, :b, :coverage) = stack;
+  return coverage <= 0
+      ? (red: 0, green: 0, blue: 0, alpha: 0)
+      : (
+          red: r / coverage,
+          green: g / coverage,
+          blue: b / coverage,
+          alpha: coverage * 255,
+        );
+}
+
+/// A pixel as it shows: its straight colour, and its alpha byte.
+typedef _Shown = ({double red, double green, double blue, int alpha});
+
+/// What [effects] leave of [pixel], which lies under [point] on [paper],
+/// their masks cutting it before they run ([pixelThroughChain]) — null
+/// where nothing shows.
+///
+/// ⛔THE CHAIN IS ASKED, clear as the pixel may be: some draw where nothing
+/// was (`ChainDraw.drawsAnywhere` — a pattern laid by None or Normal, an
+/// alpha lifted off none), and the paint routes show it there. ↩️A pixel with
+/// no ink, or none its masks left, was none to pick before its chain was
+/// asked, on a row, an adjustment row and the V row alike: the pattern was on
+/// the screen and the dropper stood empty over it (card the-eyedropper-reads-
+/// what-an-effect-lays-on-clear-paper).
+_Shown? _shownThrough(
+  List<ResolvedLayerEffect> effects,
+  _Straight pixel, {
+  required CanvasPoint point,
+  required CanvasSize paper,
+}) {
+  final shown = pixelThroughChain(
+    effects,
+    on: _pixelAt(point, paper),
+    red: pixel.red,
+    green: pixel.green,
+    blue: pixel.blue,
+    alpha: pixel.alpha * maskedShareAt(_masksOn(effects, paper), point),
+  );
+  return shown.alpha <= 0 ? null : shown;
+}
+
 /// What an ADJUSTMENT row makes of [stack] — everything laid up below it —
 /// as the paint routes grade its scope: its chain run over the pixel in
 /// the chain's order, as a row's own runs ([pixelThroughChain]), and that
 /// crossfaded with the pixel by the row's MIX, as the engine lays it
 /// (composite_tree_plan.dart).
 /// Null when the row filters nothing this walk can answer (hidden, in a
-/// hidden folder, mix 0, nothing laid up to grade).
+/// hidden folder, mix 0).
 ///
 /// ↩️It folded the chain's colour matrices alone, so a key on an adjustment
 /// row picked as if it were not there — the row's own chain had been read
@@ -142,7 +197,7 @@ _Stack? _throughAdjustment(
   required int frameIndex,
 }) {
   final mix = adjustment.opacity.clamp(0.0, 1.0).toDouble();
-  if (!adjustment.isVisible || mix <= 0 || stack.coverage <= 0) {
+  if (!adjustment.isVisible || mix <= 0) {
     return null;
   }
   if (!resolveFolderChainAt(
@@ -153,16 +208,17 @@ _Stack? _throughAdjustment(
     return null;
   }
   final (:r, :g, :b, :coverage) = stack;
+  final (:red, :green, :blue, :alpha) = _straightOf(stack);
   final effects = effectsOnTheCanvas(cut, adjustment, frameIndex);
   // What its masks leave out is the stack as it is: its mix is theirs.
   final share = mix * maskedShareAt(_masksOn(effects, cut.canvasSize), point);
   final graded = pixelThroughChain(
     effects,
     on: _pixelAt(point, cut.canvasSize),
-    red: r / coverage,
-    green: g / coverage,
-    blue: b / coverage,
-    alpha: coverage * 255,
+    red: red,
+    green: green,
+    blue: blue,
+    alpha: alpha,
   );
   final gradedCoverage = graded.alpha / 255;
   double mixed(double from, double to) => from + (to - from) * share;
@@ -192,38 +248,29 @@ CanvasPoint? _artworkPointFor(
   return placement == null ? point : canvasToArtwork(placement)?.apply(point);
 }
 
-/// [entry]'s pixel under [point] as it SHOWS — through its pose, with its
-/// cel's letters laid (유저 2026-10-06: 「셀의 그림이랑 정확히 동일」) and
-/// its own chain run over it in the chain's order ([pixelThroughChain]):
-/// its straight colour, and its alpha byte. Null where it has none.
-({double red, double green, double blue, int alpha})? _shownPixelAt(
+/// [entry]'s pixel under [point] as it SHOWS, of its cel's [pixels] —
+/// through its pose, with its cel's letters laid (유저 2026-10-06: 「셀의
+/// 그림이랑 정확히 동일」) and its own chain run over it ([_shownThrough]).
+/// Null where it has none.
+_Shown? _shownPixelAt(
   CutFrameCompositeEntry entry,
   CanvasPoint point,
-  _CelPixelsOf pixelsOf,
+  CelPixels? pixels,
 ) {
-  final pixels = pixelsOf(entry);
   final artworkPoint = _artworkPointFor(entry, point);
   if (pixels == null || artworkPoint == null) {
     return null;
   }
   final rgba = pixels.at(artworkPoint.x.floor(), artworkPoint.y.floor());
-  if (rgba == null || rgba == 0) {
+  if (rgba == null) {
     return null;
   }
-  final left = maskedShareAt(
-    _masksOn(entry.effects, pixels.paper),
-    artworkPoint,
-  );
-  if (left <= 0) {
-    return null;
-  }
-  return pixelThroughChain(
+  double channel(int shift) => ((rgba >> shift) & 0xFF).toDouble();
+  return _shownThrough(
     entry.effects,
-    on: _pixelAt(artworkPoint, pixels.paper),
-    red: (rgba >> 24) & 0xFF,
-    green: (rgba >> 16) & 0xFF,
-    blue: (rgba >> 8) & 0xFF,
-    alpha: (rgba & 0xFF) * left,
+    (red: channel(24), green: channel(16), blue: channel(8), alpha: channel(0)),
+    point: artworkPoint,
+    paper: pixels.paper,
   );
 }
 
@@ -235,7 +282,15 @@ PixelOfPaper _pixelAt(CanvasPoint point, CanvasSize paper) =>
 List<MaskCut> _masksOn(List<ResolvedLayerEffect> effects, CanvasSize paper) =>
     masksOf(effects, paper: paper.canvasRect);
 
-/// The pixels of an entry's cel, its letters laid — null where it has none.
+/// [drawing]'s cel as the store has it, its letters laid.
+CelPixels _storedCel(BitmapSurface drawing) => (
+  paper: drawing.canvasSize,
+  shows: drawing.showsSomethingNow,
+  at: (x, y) => surfacePixelRgba(celSurfaceWithTextsLaid(drawing), x, y),
+);
+
+/// The pixels of an entry's cel, its letters laid — null where it has none,
+/// or is blank ([CelPixels]).
 typedef _CelPixelsOf = CelPixels? Function(CutFrameCompositeEntry entry);
 
 /// How much of [point] [cutBy] covers, 0…1 — their pixels' alpha laid
@@ -249,7 +304,7 @@ double _coverageAt(
 }) {
   var covered = 0.0;
   for (final entry in cutBy) {
-    final alphaByte = _shownPixelAt(entry, point, pixelsOf)?.alpha;
+    final alphaByte = _shownPixelAt(entry, point, pixelsOf(entry))?.alpha;
     if (alphaByte != null) {
       final alpha = alphaByte / 255.0 * leftOf(entry.layer);
       covered = alpha + covered * (1 - alpha);
@@ -272,7 +327,7 @@ double _leftByMattes(
     var covered = 0.0;
     var bright = 0.0;
     for (final entry in drawn) {
-      final shown = _shownPixelAt(entry, point, pixelsOf);
+      final shown = _shownPixelAt(entry, point, pixelsOf(entry));
       if (shown == null) {
         continue;
       }
@@ -321,17 +376,13 @@ int? sampleCompositeColor({
   List<ResolvedLayerEffect> overTheCut = const [],
 }) {
   CelPixels? pixelsOf(CutFrameCompositeEntry entry) {
-    if (held?.call(entry.layer.id, entry.frame.id) case final shown?) {
-      return shown;
-    }
-    final drawing = surfaceResolver(entry.layer, entry.frame);
-    return drawing == null
-        ? null
-        : (
-            paper: drawing.canvasSize,
-            at: (x, y) =>
-                surfacePixelRgba(celSurfaceWithTextsLaid(drawing), x, y),
-          );
+    final cel =
+        held?.call(entry.layer.id, entry.frame.id) ??
+        switch (surfaceResolver(entry.layer, entry.frame)) {
+          null => null,
+          final drawing => _storedCel(drawing),
+        };
+    return cel != null && cel.shows ? cel : null;
   }
 
   final read = layersReadBy(source, activeLayerId);
@@ -344,10 +395,11 @@ int? sampleCompositeColor({
   // the background is drawn outside it). The two agree only where the stack
   // is fully opaque, so a grade over a half-covered cel — or over nothing
   // at all — read a colour no route would ever paint.
-  var r = 0.0;
-  var g = 0.0;
-  var b = 0.0;
-  var coverage = 0.0;
+  //
+  // None till a row that draws is met, wherever it does: over nothing at
+  // all no adjustment and no V row's chain is laid, over what is clear here
+  // each is.
+  _Stack? stack;
 
   final entries = resolveCutFrameCompositeEntries(
     cut: cut,
@@ -382,17 +434,18 @@ int? sampleCompositeColor({
       if (read != null) {
         continue;
       }
-      // Nothing accumulated = nothing to grade, which is exactly when the
+      // No row under it = nothing to grade, which is exactly when the
       // composite tree emits no adjustment node either.
-      if (_throughAdjustment(
-            (r: r, g: g, b: b, coverage: coverage),
-            point: point,
-            adjustment: layer,
-            cut: cut,
-            frameIndex: frameIndex,
-          )
-          case final graded?) {
-        (:r, :g, :b, :coverage) = graded;
+      if (stack case final below?) {
+        stack =
+            _throughAdjustment(
+              below,
+              point: point,
+              adjustment: layer,
+              cut: cut,
+              frameIndex: frameIndex,
+            ) ??
+            below;
       }
       continue;
     }
@@ -413,7 +466,12 @@ int? sampleCompositeColor({
     //
     // The row's own chain filters its pixel BEFORE its opacity meets the
     // stack — the same order the paint routes use.
-    final shown = _shownPixelAt(entry, point, pixelsOf);
+    final pixels = pixelsOf(entry);
+    if (pixels == null) {
+      continue;
+    }
+    final (:r, :g, :b, :coverage) = stack ??= _clear;
+    final shown = _shownPixelAt(entry, point, pixels);
     if (shown == null) {
       continue;
     }
@@ -440,10 +498,12 @@ int? sampleCompositeColor({
       continue;
     }
     // Premultiplied src-over, coverage tracked alongside.
-    r = sourceR * alpha + r * (1 - alpha);
-    g = sourceG * alpha + g * (1 - alpha);
-    b = sourceB * alpha + b * (1 - alpha);
-    coverage = alpha + coverage * (1 - alpha);
+    stack = (
+      r: sourceR * alpha + r * (1 - alpha),
+      g: sourceG * alpha + g * (1 - alpha),
+      b: sourceB * alpha + b * (1 - alpha),
+      coverage: alpha + coverage * (1 - alpha),
+    );
   }
   // 🗣️I-163-Q6 (유저 2026-11-05): 「지금 합성에서 종이만 뺀다」 — the visible
   // picture is read as this composite with the paper left out: where nothing
@@ -451,30 +511,19 @@ int? sampleCompositeColor({
   // its ink's own colour. ⛔The question was the display read's alone
   // (I-163-Q4 · Q5 · Q6): the layer read keeps the paper under it.
   if (read == null) {
-    if (coverage <= 0) {
-      return null;
-    }
-    final (red, green, blue) = (r / coverage, g / coverage, b / coverage);
-    if (overTheCut.isEmpty) {
-      return _opaque(red, green, blue);
-    }
-    final shown = pixelThroughChain(
-      overTheCut,
-      on: _pixelAt(point, cut.canvasSize),
-      red: red,
-      green: green,
-      blue: blue,
-      alpha:
-          coverage *
-          255 *
-          maskedShareAt(_masksOn(overTheCut, cut.canvasSize), point),
-    );
-    return shown.alpha <= 0
+    final shown = stack == null
         ? null
-        : _opaque(shown.red, shown.green, shown.blue);
+        : _shownThrough(
+            overTheCut,
+            _straightOf(stack),
+            point: point,
+            paper: cut.canvasSize,
+          );
+    return shown == null ? null : _opaque(shown.red, shown.green, shown.blue);
   }
   // The paper joins LAST, under the graded stack — the order the routes
   // paint in.
+  final (:r, :g, :b, :coverage) = stack ?? _clear;
   return _opaque(
     r + argbRed(paperColor) * (1 - coverage),
     g + argbGreen(paperColor) * (1 - coverage),

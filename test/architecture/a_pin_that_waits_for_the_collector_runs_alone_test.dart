@@ -183,6 +183,39 @@ void main() {
       );
     });
 
+    // Card a-batchs-last-long-file-holds-its-places-idle (관제 12-20).
+    test('🚨a batch with a file longer than the five minutes is filled to '
+        'that file\'s end — no suite waits for it idle', () {
+      final known = {
+        'long_test.dart': 800000,
+        for (var i = 0; i < 100; i++) 'f${i}_test.dart': 100000,
+      };
+      List<String> cut({required bool inTheLine}) => nextBatch(
+        known.keys.toList(),
+        known,
+        suites: 5,
+        inTheLine: inTheLine,
+        fits: (_) => true,
+      );
+      final batch = cut(inTheLine: true);
+      expect(batch.first, 'long_test.dart');
+      // ↩️Five minutes' work of five suites was thirteen hundred seconds of
+      // the four thousand they stand for.
+      final held = batch.fold(0, (sum, file) => sum + known[file]!) / 1000;
+      expect(held / (5 * 800), inInclusiveRange(0.8, 1.2));
+      expect(cut(inTheLine: false), hasLength(101));
+      // What is left at the run's end is the line's to give: it is told the
+      // longest file with the work.
+      expect(
+        File('tool/affected_tests.dart').readAsStringSync(),
+        contains('longest: longestOf(left, known),'),
+      );
+      expect(
+        File('tool/test_queue.dart').readAsStringSync(),
+        contains('longest: longestAsked(args, timesOnThisMachine()),'),
+      );
+    });
+
     test('the tag the pins carry is one the suite declares', () {
       expect(
         File('dart_test.yaml').readAsStringSync(),

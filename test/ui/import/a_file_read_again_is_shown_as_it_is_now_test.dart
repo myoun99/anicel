@@ -27,7 +27,6 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/import/read_media_again.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_viewer_tab_host.dart';
-import 'package:anicel/src/ui/session/project_import_doors.dart';
 import 'package:anicel/src/ui/sheet/sheet_image_cache.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
@@ -274,7 +273,7 @@ void main() {
         await File(path).delete();
       }
     });
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
     expect(session.mediaPool.missingMediaPaths, {back, gone}, reason: 'premise');
 
     await tester.runAsync(() => writeSolidPng(tempDir, 'back.png'));
@@ -299,7 +298,13 @@ void main() {
     addTearDown(listening.cancel);
     final steps = session.historyManager.undoCount;
 
-    expect(ProjectImportDoors.readsAgain(path), isFalse);
+    expect(
+      session.mediaPool.readsAgain(path),
+      isTrue,
+      reason: 'as it was last looked for',
+    );
+    await session.mediaPool.refreshMediaExistence();
+    expect(session.mediaPool.readsAgain(path), isFalse);
     final undrawn = await tester.runAsync(
       () => session.importDoors.readAgainFrom({path}),
     );

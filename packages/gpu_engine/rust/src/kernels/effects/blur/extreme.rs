@@ -1,12 +1,13 @@
 //! fx Minimax — AE's: each pixel the most, or the least, of the square about
 //! it, a channel at a time: the rows' passes first, then the columns'.
 //! Where each pass reads and puts is `ways`'.
+//! What it was held to till 2026-12-26 is told in extreme.wgsl.
 
 #[cfg(test)]
 #[path = "extreme_tests.rs"]
 mod tests;
 
-use super::ways::{Pass, Reads, Spread, WAY_WGSL, WayBlur};
+use super::ways::{Pass, Passes, Reads, Spread, WAY_WGSL, WayBlur};
 use super::{GROUP, Spends, compile};
 use crate::device::Engine;
 use crate::fail;
@@ -19,7 +20,7 @@ const BACK: u32 = 32;
 
 /// The kernel, and the most or the least about each pixel as a chain runs
 /// it.
-pub(crate) type ExtremeBlur = WayBlur<ExtremeWay>;
+pub(crate) type ExtremeBlur = WayBlur<Picked>;
 pub(crate) type Extremes = super::ways::Blur<ExtremeWay>;
 
 /// One way of it: how many pixels either side of a pixel it takes in — none
@@ -36,6 +37,8 @@ pub(crate) struct ExtremeWay {
 }
 
 impl Spread for ExtremeWay {
+    type By = Picked;
+
     fn reach(&self) -> u32 {
         if self.what & BACK == 0 { self.reach } else { self.reach.saturating_mul(2) }
     }
@@ -65,6 +68,15 @@ impl Spread for ExtremeWay {
         reads
     }
 
+    fn again(&self) -> Option<Self> {
+        (self.what & BACK != 0).then_some(Self { what: (self.what & !BACK) ^ 1, ..*self })
+    }
+}
+
+/// The most or the least picked of what a pass reads (extreme.wgsl).
+pub(crate) struct Picked;
+
+impl Passes for Picked {
     /// A thread a pixel.
     fn groups(pass: &Pass) -> (u32, u32) {
         let [along, lines] = [pass.along, pass.lines].map(|[first, end]| ((end - first) as u32).div_ceil(GROUP));
@@ -76,10 +88,6 @@ impl Spread for ExtremeWay {
     /// the Galaxy Tab 1,208 of 17.
     fn spends(reads: &Reads) -> Spends {
         Spends { threads: GROUP * GROUP, charges: 500 + 140 * u64::from(2 * reads.each_side + 1) }
-    }
-
-    fn again(&self) -> Option<Self> {
-        (self.what & BACK != 0).then_some(Self { what: (self.what & !BACK) ^ 1, ..*self })
     }
 
     fn compile(engine: &Engine) -> wgpu::ComputePipeline {

@@ -18,19 +18,19 @@ use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
     BAND_WORDS, BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, CHANNEL_WGSL, DRAWN_WGSL,
-    EDGES_WORDS, EMBOSS_WORDS, FOUR_WGSL, Four, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL,
-    GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, InLab, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL,
-    Moved, NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, PATTERN_WGSL, Pattern, RIM_WGSL, RIM_WORDS, SHARPEN_WORDS, SHIFT_WGSL,
-    SHIFT_WORDS, SOFT_WGSL, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL,
-    VIBRANCE_WORDS, WIPE_WGSL, Wipe,
-    band_words, bright_words, cast_words, change_words, edges_words, emboss_words, four_words, glass_words,
-    gradient_words, greys_words, hls_words, moved_words, noise_words, pattern_words, rim_words, sharpen_words,
+    EDGES_WORDS, FOUR_WGSL, Four, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL, GREYS_WORDS,
+    HEIGHT_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, IN_LAB_WGSL, InLab, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS,
+    MOVED_WGSL, Moved, NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, PATTERN_WGSL, Pattern, RIM_WGSL, RIM_WORDS, SHARPEN_WORDS,
+    SHIFT_WGSL, SHIFT_WORDS, SOFT_WGSL, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS,
+    VIBRANCE_WGSL, VIBRANCE_WORDS, WIPE_WGSL, Wipe,
+    band_words, bright_words, cast_words, change_words, edges_words, four_words, glass_words, gradient_words,
+    greys_words, hls_words, in_lab_words, moved_words, noise_words, pattern_words, rim_words, sharpen_words,
     shift_words, steps_words, unmult_words, vibrance_words, wipe_words,
 };
 use crate::kernels::shared::{LUMA_WGSL, RESAMPLE_PLACE_WGSL, WIDE_WGSL, room, words_buffer};
 
 /// How far pixels lie apart that a law reads between, a pixel's 1024ths
-/// (emboss.wgsl).
+/// (cast.wgsl).
 const PART_BITS: u32 = 10;
 
 /// What a pass makes of each pixel's colour, by its words: a law of one
@@ -76,13 +76,13 @@ pub(crate) enum Colour {
     /// So many times what a pixel is apart from the four beside it
     /// (`effects::sharpen_words`): fx Sharpen.
     Sharpen([u32; SHARPEN_WORDS]),
-    /// How steep the picture is, by the eight round a pixel, the paper
-    /// beside it (`effects::edges_words`): fx Find Edges.
+    /// How unlike the picture is on either side, by the eight round a pixel,
+    /// the paper beside it (`effects::edges_words`): fx Find Edges, over
+    /// what [`Colour::Lab`] puts.
     Edges([u32; EDGES_WORDS]),
-    /// What the picture is apart, a little towards a light and away from it,
-    /// the paper beside it (`effects::emboss_words`): fx Emboss and Color
-    /// Emboss.
-    Emboss([u32; EMBOSS_WORDS]),
+    /// How high the picture stands, as it lies and by its paper's edge
+    /// (blur/height.wgsl): what fx Emboss and Color Emboss light, softened.
+    Height([u32; HEIGHT_WORDS]),
     /// Each pixel read from another place, by how far out from a centre or
     /// along a line it lies (`effects::moved_words`): fx Twirl, Spherize,
     /// Bulge, Ripple, Wave Warp and Optics Compensation.
@@ -104,6 +104,9 @@ pub(crate) enum Colour {
     Disc(Disc),
     /// The paper's rim lit (`effects::rim_words`): fx Bevel Edges.
     Rim([u32; RIM_WORDS]),
+    /// Its colours as OKLab has them (`effects::in_lab_words`): what fx Find
+    /// Edges tells an edge by.
+    Lab(InLab<0>),
     /// How much of a pixel is left by where it lies, that much of it put or
     /// how much alone (`effects::wipe_words`): fx Linear Wipe, Radial Wipe,
     /// Venetian Blinds and Iris Wipe.
@@ -143,7 +146,7 @@ impl Colour {
             11 => ("a vibrance", read(words, vibrance_words, Self::Vibrance)),
             12 => ("a sharpening", read(words, sharpen_words, Self::Sharpen)),
             13 => ("an edge finder", read(words, edges_words, Self::Edges)),
-            14 => ("an emboss", read(words, emboss_words, Self::Emboss)),
+            14 => ("a height", read(words, Some, Self::Height)),
             15 => ("a move", read(words, moved_words, Self::Moved)),
             16 => ("a wipe", read(words, wipe_words, Self::Wipe)),
             17 => ("a band of light", read(words, band_words, Self::Band)),
@@ -156,6 +159,7 @@ impl Colour {
             24 => ("a picture laid by its rows", rows_words(words).map(Self::Rows)),
             25 => ("a disc", disc_words(words).map(Self::Disc)),
             26 => ("a rim", read(words, rim_words, Self::Rim)),
+            27 => ("a picture in OKLab", read(words, in_lab_words, Self::Lab)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -180,13 +184,20 @@ impl Colour {
     /// or all a move may read them from.
     pub(crate) fn reads(&self, put: [i32; 4]) -> [i32; 4] {
         let round = |[x, y]: [i32; 2]| [put[0] - x, put[1] - y, put[2] + x, put[3] + y];
+        // Past the paper, the nearest of it too.
+        let held = |[left, top, right, bottom]: [u32; 4]| {
+            let [left, top, right, bottom] = [left, top, right, bottom].map(|side| side as i32);
+            [
+                put[0].min(put[0].clamp(left, right - 1)),
+                put[1].min(put[1].clamp(top, bottom - 1)),
+                put[2].max(put[2].clamp(left + 1, right)),
+                put[3].max(put[3].clamp(top + 1, bottom)),
+            ]
+        };
         match self {
             Self::Sharpen(_) | Self::Edges(_) => round([1, 1]),
             Self::Disc(disc) => round(disc.reach()),
-            // Between two pixels, and the next one to that way.
-            Self::Emboss([_, _, _, _, across, down, ..]) => {
-                round([*across, *down].map(|by| ((by as i32).abs() >> PART_BITS) + 1))
-            }
+            Self::Height(paper) => held(*paper),
             // Between two pixels where it falls so.
             Self::Cast([_, _, right, down, _]) => {
                 let [right, down] = [*right as i32, *down as i32];
@@ -201,15 +212,7 @@ impl Colour {
             Self::Polar(turn) => paper_of(&turn.words),
             Self::Rows(rows) => paper_of(&rows.words),
             // What stays alone, past the paper, goes by the paper's nearest.
-            Self::Band([left, top, right, bottom, 1, ..]) => {
-                let [left, top, right, bottom] = [*left, *top, *right, *bottom].map(|side| side as i32);
-                [
-                    put[0].min(put[0].clamp(left, right - 1)),
-                    put[1].min(put[1].clamp(top, bottom - 1)),
-                    put[2].max(put[2].clamp(left + 1, right)),
-                    put[3].max(put[3].clamp(top + 1, bottom)),
-                ]
-            }
+            Self::Band([left, top, right, bottom, 1, ..]) => held([*left, *top, *right, *bottom]),
             _ => put,
         }
     }
@@ -247,10 +250,10 @@ impl Makes {
 
 /// Every law's kernel: the sources it takes, and what they make. Each law's
 /// place here is [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], Makes); 28] = [
+const KERNELS: [(&[&str], Makes); 29] = [
     (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
     (&[HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
-    (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at))")),
+    (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at), law_word(4u) == 1u)")),
     (&[LINEAR_WGSL, BRIGHT_WGSL], Straight("bright_16(pixel)")),
     (&[WIDE_WGSL, DRAWN_WGSL, GRADIENT_WGSL], Straight("gradient_16(pixel, at)")),
     (&[DRAWN_WGSL, NOISE_WGSL], Straight("noise_16(pixel, at)")),
@@ -263,7 +266,7 @@ const KERNELS: [(&[&str], Makes); 28] = [
     (&[HEXCONE_WGSL, LINEAR_WGSL, OKLAB_WGSL, VIBRANCE_WGSL], Straight("vibrance_16(pixel)")),
     (&[ROUND_WGSL, SHARPEN_WGSL], Straight("sharpen_16(pixel, at)")),
     (&[ROUND_WGSL, EDGES_WGSL], Straight("edges_16(pixel, at)")),
-    (&[ROUND_WGSL, EMBOSS_WGSL], Straight("emboss_16(pixel, at)")),
+    (&[LUMA_WGSL, ROUND_WGSL, HEIGHT_WGSL], Laid("height_at(at)")),
     (&[WIDE_WGSL, ROUND_WGSL, MOVED_WGSL], Laid("moved_at(at)")),
     (&[WIDE_WGSL, WIPE_WGSL], Laid("wipe_at(held_read(at.x, at.y), at)")),
     (&[ROUND_WGSL, LUMA_WGSL, BAND_WGSL], Laid("band_at(at)")),
@@ -276,6 +279,7 @@ const KERNELS: [(&[&str], Makes); 28] = [
     (&[WIDE_WGSL, ROUND_WGSL, ROWS_WGSL], Laid("rows_at(at)")),
     (&[DISC_WGSL], Laid("disc_at(at)")),
     (&[RIM_WGSL], Straight("rim_16(pixel, at)")),
+    (&[LINEAR_WGSL, OKLAB_WGSL, IN_LAB_WGSL], Straight("in_lab_16(pixel)")),
 ];
 
 /// `makes` compiled, a pixel of the picture at a time, from its `sources`.
@@ -311,7 +315,7 @@ pub(super) fn put_by(
 pub(super) const ROUND_WGSL: &str = include_str!("round.wgsl");
 const SHARPEN_WGSL: &str = include_str!("sharpen.wgsl");
 const EDGES_WGSL: &str = include_str!("edges.wgsl");
-const EMBOSS_WGSL: &str = include_str!("emboss.wgsl");
+const HEIGHT_WGSL: &str = include_str!("height.wgsl");
 const BAND_WGSL: &str = include_str!("band.wgsl");
 const CAST_WGSL: &str = include_str!("cast.wgsl");
 
@@ -330,14 +334,14 @@ impl ColourPass {
         (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         colour: &Colour,
     ) -> Option<Lent> {
-        let paper = match colour {
-            Colour::Tables(of) => of.paper.map(|side| side as u32),
-            _ => [0; 4],
+        let told = match colour {
+            Colour::Tables(of) => of.told(),
+            _ => [0; 5],
         };
         let (kernel, words, table): (_, &[u32], Option<&[u32]>) = match colour {
             Colour::Matrix(words) => (0, words, None),
             Colour::Change(of) => (1, &of.words, Some(&of.table[..])),
-            Colour::Tables(of) => (2, &paper, Some(&of.words[..])),
+            Colour::Tables(of) => (2, &told, Some(&of.words[..])),
             Colour::Bright(of) => (3, &of.words, Some(&of.table[..])),
             Colour::Gradient(words) => (4, words, None),
             Colour::Noise(words) => (5, words, None),
@@ -350,7 +354,7 @@ impl ColourPass {
             Colour::Vibrance(of) => (12, &of.words, Some(&of.table[..])),
             Colour::Sharpen(words) => (13, words, None),
             Colour::Edges(words) => (14, words, None),
-            Colour::Emboss(words) => (15, words, None),
+            Colour::Height(words) => (15, words, None),
             Colour::Moved(of) => (16, &of.words, Some(&of.table[..])),
             Colour::Wipe(of) => (17, &of.words, Some(&of.table[..])),
             Colour::Band(words) => (18, words, None),
@@ -363,6 +367,7 @@ impl ColourPass {
             Colour::Rows(of) => (25, &of.words, Some(&of.table[..])),
             Colour::Disc(of) => (26, &of.words, Some(&of.table[..])),
             Colour::Rim(words) => (27, words, None),
+            Colour::Lab(of) => (28, &of.words, Some(&of.table[..])),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
         let more = table.as_ref();

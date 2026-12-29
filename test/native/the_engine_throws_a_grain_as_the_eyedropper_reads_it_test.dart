@@ -17,7 +17,7 @@ import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
 
 /// 🚨fx Noise is written twice — the engine's `noise.wgsl` over a picture,
-/// `ColorNoise.through` over the one pixel the eyedropper reads — in
+/// `Grain.through` over the one pixel the eyedropper reads — in
 /// integers, from the same words: the number the one throws a pixel by is
 /// the number the other does, or the eyedropper picks a colour that is
 /// nowhere on the screen.
@@ -50,7 +50,7 @@ void main() {
   for (final (name, lanes, frame) in <(String, Map<String, double>, int)>[
     ('a fifth of it', const {'noiseAmount': 20}, 0),
     ('all of it, at a later frame', const {'noiseAmount': 100}, 4321),
-    ('in greys', const {'noiseAmount': 60, 'useColorNoise': 0}, 7),
+    ('all three by one number', const {'noiseAmount': 60, 'useColorNoise': 0}, 7),
     ('a third of it', const {'noiseAmount': 33.3}, 1),
   ]) {
     test('$name: what the engine lays is what the eyedropper reads', () async {

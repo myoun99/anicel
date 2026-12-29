@@ -707,6 +707,28 @@ void main() {
     expect((panels, cels), (2, 1), reason: 'the same look');
   });
 
+  // 🔬a-storyboard-drag-asks-every-cut-at-every-step (2026-12-28): the V
+  // row's painter is built anew at every step of a drag, over every cut.
+  test('🚨a painter of many cuts comes and goes without them walked', () {
+    final store = StoryboardCutThumbnailStore(
+      originalSize: _original,
+      render: (_, _, _, _) => tinyImage(),
+    );
+    addTearDown(store.dispose);
+    var walked = 0;
+    void hear() {}
+    store.noticesFor(
+        Iterable.generate(1500, (at) {
+          walked += 1;
+          return CutId('c$at');
+        }),
+      )
+      ..addListener(hear)
+      ..removeListener(hear);
+
+    expect(walked, 0);
+  });
+
   testWidgets('a FAILED render is remembered (no hot re-kick loop) and a '
       'content change retries', (tester) async {
     var renderCount = 0;

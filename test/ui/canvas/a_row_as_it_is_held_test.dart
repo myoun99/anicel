@@ -58,6 +58,27 @@ void main() {
     expect(shownWith(cel, const []).paper, cel.canvasSize);
   });
 
+  test('shows something where its cel does or anything floats, and nothing '
+      'where neither is — a cel cleared of its ink has none', () {
+    final RowFloat float = (
+      preview: floating({(3, 5): blue}),
+      canvasToRow: null,
+    );
+    final inked = celWith({(3, 4): red});
+    final cleared = celWith({});
+    expect(
+      [
+        for (final (cel, over) in [
+          (inked, const <RowFloat>[]),
+          (cleared, [float]),
+          (cleared, const <RowFloat>[]),
+        ])
+          shownWith(cel, over).shows,
+      ],
+      [true, true, false],
+    );
+  });
+
   test('🚨what floats, at its place — the cel where it lays nothing', () {
     final row = read(celWith({(3, 4): red, (13, 5): red}), [
       (

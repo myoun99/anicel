@@ -41,6 +41,8 @@ fn colour_run(@builtin(global_invocation_id) here: vec3<u32>) {
   if (id.x >= held.grid_columns * TILE_SIDE || id.y >= held.grid_rows * TILE_SIDE) {
     return;
   }
+  // A law may have no word (in_lab.wgsl), and is handed them as any other.
+  _ = colour_words[0];
   let at = vec2<i32>(held.grid_x0 + i32(id.x), held.grid_y0 + i32(id.y));
   held_write(at.x, at.y, law_at(at));
 }

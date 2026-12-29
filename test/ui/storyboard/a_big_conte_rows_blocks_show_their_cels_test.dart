@@ -51,10 +51,14 @@ void main() {
     s.layerStack.giveTheCutAConte();
     final conte = storyboardLayerForCut(s.requireActiveCut)!.id;
     s.railView.bigRowIds.value = {conte};
+    final heardFor = <LayerId>[];
     RowPictures picturesHeardBy(ValueNotifier<int> cursor) => (
       standsAt: (_) => 0,
       at: (_, _, {required shownHeight}) => null,
-      noticesFor: (_) => cursor,
+      noticesFor: (rows) {
+        heardFor.addAll(rows);
+        return cursor;
+      },
       cursor: cursor,
     );
     final first = ValueNotifier(0);
@@ -66,14 +70,22 @@ void main() {
           widget is CustomPaint &&
           widget.painter is TimelineRowBlockPicturesPainter,
     );
-    Listenable heard() =>
+    RowPictures asked() =>
         (tester.widget<CustomPaint>(blocks).painter!
                 as TimelineRowBlockPicturesPainter)
-            .pictures
-            .cursor;
+            .pictures;
+    Listenable heard() => asked().cursor;
 
     await pumpStoryboardHostOn(tester, s, pictures: picturesHeardBy(first));
     expect(heard(), same(first), reason: '⛔전제: the row asks the first');
+    // Asked by itself: the rail's cel of the conte hears its row too.
+    heardFor.clear();
+    asked().noticesFor(const []);
+    expect(
+      heardFor,
+      [conte],
+      reason: 'heard for the rows it lays, not for the one it is',
+    );
     await pumpStoryboardHostOn(tester, s, pictures: picturesHeardBy(second));
     expect(heard(), same(second));
   });

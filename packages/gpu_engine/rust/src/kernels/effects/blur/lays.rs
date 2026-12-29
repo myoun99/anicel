@@ -13,8 +13,8 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
 use crate::kernels::effects::{
-    APART_WORDS, BEVEL_WORDS, GLOW_WORDS, InLab, LINEAR_WGSL, MATTE_WORDS, OKLAB_WGSL, TAKEN_WORDS, apart_words,
-    bevel_words, glow_words, matte_words, taken_words,
+    APART_WORDS, BEVEL_WORDS, GLOW_WORDS, InLab, LINEAR_WGSL, MATTE_WORDS, OKLAB_WGSL, RELIEF_WORDS, TAKEN_WORDS,
+    apart_words, bevel_words, glow_words, matte_words, relief_words, taken_words,
 };
 use crate::kernels::shared::words_buffer;
 
@@ -40,6 +40,10 @@ pub(crate) enum Lays {
     /// The picture lit by how what was put, itself blurred, rises
     /// (`effects::bevel_words`): fx Bevel Alpha.
     Bevel([u32; BEVEL_WORDS]),
+    /// The picture, or a middle grey as opaque, lit as a surface as high as
+    /// what was put, itself softened, says (`effects::relief_words`): fx
+    /// Emboss and Color Emboss.
+    Relief([u32; RELIEF_WORDS]),
 }
 
 impl Lays {
@@ -55,6 +59,7 @@ impl Lays {
             3 => ("a taking of colours", read(words, taken_words, Self::Taken)),
             4 => ("a picture over it", read(words, Some, Self::Over)),
             5 => ("a bevel", read(words, bevel_words, Self::Bevel)),
+            6 => ("a relief", read(words, relief_words, Self::Relief)),
             _ => return fail(format!("no law {law} that lays")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -64,7 +69,7 @@ impl Lays {
     /// ones beside them too.
     pub(crate) fn reads(&self, puts: [i32; 4]) -> [i32; 4] {
         match self {
-            Self::Bevel(_) => [puts[0] - 1, puts[1] - 1, puts[2] + 1, puts[3] + 1],
+            Self::Bevel(_) | Self::Relief(_) => [puts[0] - 1, puts[1] - 1, puts[2] + 1, puts[3] + 1],
             Self::Glow(_) | Self::Matte(_) | Self::Apart(_) | Self::Taken(_) | Self::Over(_) => puts,
         }
     }
@@ -79,6 +84,7 @@ impl Lays {
             Self::Taken(words) => (3, words, None),
             Self::Over(words) => (4, words, None),
             Self::Bevel(words) => (5, words, None),
+            Self::Relief(words) => (6, words, None),
         }
     }
 }
@@ -94,13 +100,14 @@ fn read<const GIVEN: usize, Held>(
 }
 
 /// Every law's file, where it is entered and what it takes beside put.wgsl.
-const KERNELS: [(&str, &str, &[&str]); 6] = [
+const KERNELS: [(&str, &str, &[&str]); 7] = [
     (include_str!("glow.wgsl"), "glow_run", &[LINEAR_WGSL, OKLAB_WGSL]),
     (include_str!("matte.wgsl"), "matte_run", &[]),
     (include_str!("apart.wgsl"), "apart_run", &[]),
     (include_str!("taken.wgsl"), "taken_run", &[]),
     (include_str!("over.wgsl"), "over_run", &[]),
     (include_str!("bevel.wgsl"), "bevel_run", &[]),
+    (include_str!("relief.wgsl"), "relief_run", &[]),
 ];
 
 pub(crate) struct LaysPass(Vec<wgpu::ComputePipeline>);

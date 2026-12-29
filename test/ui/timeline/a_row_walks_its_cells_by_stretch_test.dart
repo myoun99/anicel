@@ -321,6 +321,11 @@ void main() {
         }
       });
 
+      test('the edges ascend, each once', () {
+        final edges = timelineRowCellEdges(painters[name]!.layer);
+        expect(edges, {...edges}.toList()..sort());
+      });
+
       test('the paper is the paper laid cell by cell', () {
         final painter = painters[name]!;
         for (final (from, to) in [(0, frames), (1, 17), (11, 12)]) {

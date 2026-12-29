@@ -216,6 +216,7 @@ Uint8List _fixtureAbr({
   bool includeDesc = true,
   bool corruptDesc = false,
   bool patternsMissing = false,
+  int paperSide = 4,
   int angleControl = 6,
   String mainBlend = 'Mltp',
   String? dualBlend,
@@ -255,13 +256,16 @@ Uint8List _fixtureAbr({
     patt,
     name: 'packed paper',
     id: 'pattern-rle-uuid',
-    width: 4,
+    width: paperSide,
     height: 4,
-    rle: true,
+    // The writer's one run a row holds no more.
+    rle: paperSide <= 128,
     // Channel 0 is the only one that differs, so a decoder that ignored the
     // green/blue planes would produce a different luminance.
-    plane: (channel) =>
-        List<int>.generate(16, (i) => channel == 0 ? (i * 16) % 256 : 0),
+    plane: (channel) => List<int>.generate(
+      paperSide * 4,
+      (i) => channel == 0 ? (i * 16) % 256 : 0,
+    ),
   );
 
   final file = AbrBytes();
@@ -539,6 +543,21 @@ void main() {
         result.warnings.any((w) => w.contains('dual-brush blend mode')),
         isTrue,
       );
+    });
+
+    test('🚨a paper larger than the most kept is laid as large as it was '
+        'drawn', () async {
+      final result = await decodeAbrBrushFile(
+        _fixtureAbr(paperSide: 1536),
+        sourceName: 'fixture',
+      );
+      final settings = result.presets
+          .firstWhere((preset) => preset.settings.textureMaskSource != null)
+          .settings;
+      final paper = settings.textureMaskSource!;
+      expect((paper.width, paper.height), (1024, 3));
+      // 150% of a picture kept at two thirds of its size.
+      expect(settings.textureScale, closeTo(2.25, 1e-9));
     });
 
     test('a texture reference with no embedded pattern warns', () async {

@@ -28,6 +28,7 @@ import '../../core/path_names.dart';
 import '../../core/piece_read.dart';
 import '../../core/progress_share.dart';
 import 'app_documents.dart';
+import 'asked_of_the_disk.dart' show foldersAmong;
 import 'file_type_groups.dart';
 import 'provider_documents.dart';
 import 'session_scratch.dart';
@@ -250,18 +251,34 @@ class FolderGrant {
   }
 }
 
-/// A path handed over with nothing granted for it — a drop on the window,
-/// the file the viewer is showing, a file the OS opened the app with: a
-/// folder or a file, as the disk says, spelled as a pick of it is
-/// ([FolderPicker._normalize]). ↩️It kept the spelling it came in, and the
-/// import window named a file Windows opened the app with `C:\Users\…`
-/// where 「開く」 named the same file `C:/Users/…` (서피스 AI 실기
-/// 2026-10-23, card open-door-windows-open-with).
-FolderGrant handedPath(String path) => FolderGrant.granted(
+/// Paths handed over with nothing granted for them — a drop on the window,
+/// the files the OS opened the app with: each a folder or a file, as the
+/// disk says ([foldersAmong]).
+Future<List<FolderGrant>> handedPaths(List<String> paths) async {
+  final folders = await foldersAmong(paths);
+  return [
+    for (final path in paths)
+      if (folders.contains(path))
+        FolderGrant.granted(
+          path: FolderPicker._normalize(path),
+          kind: GrantKind.folder,
+        )
+      else
+        handedFile(path),
+  ];
+}
+
+/// The file at [path], handed over with nothing granted for it: one that is
+/// known to be a file — what a folder lists, the file the viewer is showing —
+/// spelled as a pick of it is ([FolderPicker._normalize]).
+///
+/// ↩️It kept the spelling it came in, and the import window named a file
+/// Windows opened the app with `C:\Users\…` where 「開く」 named the same
+/// file `C:/Users/…` (서피스 AI 실기 2026-10-23, card
+/// open-door-windows-open-with).
+FolderGrant handedFile(String path) => FolderGrant.granted(
   path: FolderPicker._normalize(path),
-  kind: FileSystemEntity.isDirectorySync(path)
-      ? GrantKind.folder
-      : GrantKind.file,
+  kind: GrantKind.file,
 );
 
 /// A folder the one door opened: its name, what it was granted by, and the
@@ -1316,6 +1333,23 @@ abstract final class FolderPicker {
       return Future.value();
     }
     return File(source.path).delete().then<void>((_) {}, onError: (_) {});
+  }
+
+  /// What [answer] says, waited for as a picked file is: [onWaiting] hears
+  /// the wait's beats, and a person who stops it is let go
+  /// ([MaterializeCancelled]) — the answer left to come to nobody.
+  static Future<T> outlast<T>(
+    Future<T> answer, {
+    required WaitReport onWaiting,
+    required bool Function() isCancelled,
+  }) async {
+    await _Wait(
+      within: null,
+      step: _firstStep,
+      onWaiting: onWaiting,
+      isCancelled: isCancelled,
+    ).outlast(answer);
+    return answer;
   }
 
   /// The default backstop of a wait nobody can stop ([materializeOpenedFile]).

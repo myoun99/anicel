@@ -76,6 +76,52 @@ void main() {
     expect(trap.indexOf('give_turn_back'), greaterThan(tell));
   });
 
+  // 관제 12-28 (card the-landing-turn-is-held-while-landed-lanes-are-
+  // cleared): 34 landed worktrees were deleted under the turn while the next
+  // land waited a quarter of an hour.
+  test('🚨the turn is given back before what landed is cleared, however the '
+      'land ends — and nothing under the turn clears it', () {
+    final turn = script.codeOf('land_turn');
+    final traps = [for (final line in turn) if (line.contains('trap ')) line];
+    expect(traps, hasLength(2));
+    final cleared = traps.last.indexOf('clear_the_landed');
+    expect(cleared, greaterThan(traps.last.indexOf('give_turn_back')));
+    for (final trap in traps) {
+      expect(
+        trap.indexOf('cleared_by_the_taker'),
+        greaterThan(trap.indexOf(trap == traps.last ? 'give_turn' : 'rm -f')),
+        reason: 'a land that waits for the clearing holds nobody back',
+      );
+    }
+    expect(
+      [
+        for (final function in script.functions)
+          if (script
+              .codeOf(function)
+              .skip(1)
+              .any((line) => line.trim() == 'clear_the_landed'))
+            function,
+      ],
+      isEmpty,
+      reason: 'the trap alone calls it',
+    );
+    final landed = script.codeOf('lanes_landed').join('\n');
+    for (final slow in ['rm -rf', 'branch -d', 'mirror_lets_go']) {
+      expect(landed, isNot(contains(slow)));
+    }
+  });
+
+  test('🚨a lane written in since it landed is not cleared', () {
+    final clears = script.codeOf('clear_the_landed');
+    final asked = at(clears, r'if ! as_it_landed "$p"; then');
+    final gone = at(clears, r'rm -rf "$p"');
+    expect([asked, gone], everyElement(isNot(-1)));
+    expect(
+      clears.sublist(asked, gone).map((line) => line.trim()),
+      contains('continue'),
+    );
+  });
+
   test('🚨the waiting lanes are taken after the taker\'s own are clean, '
       'before anything is rebased — and the bundle holds them after its '
       'own', () {
@@ -141,6 +187,12 @@ void main() {
     expect(names, greaterThan(leftOut));
     expect(gone, greaterThan(names),
         reason: 'a taker in between finds a note, or the ticket as it is');
+    final landed = at(told, r'if grep -qxF "landed $name" "$told"; then');
+    expect(
+      told[landed + 2].trim(),
+      r'TAKER_CLEARS+=("$name") TAKER="$by"',
+      reason: 'it ends once its lanes are cleared, as its own land would',
+    );
     final ends = at(told, 'land_said');
     expect(ends, isNot(-1));
     expect(told[ends + 1].trim(), 'exit 0');

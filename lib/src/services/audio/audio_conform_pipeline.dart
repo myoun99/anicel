@@ -162,7 +162,18 @@ class ConformResult {
   /// it lives (`conformingInto`), or none here while it crosses to where it
   /// does. On the class, so no field is left behind by a copy spelled out
   /// somewhere else.
-  ConformResult withSamples(Float32List? samples) => ConformResult(
+  ConformResult withSamples(Float32List? samples) =>
+      _held(samples: samples, conformBytes: conformBytes);
+
+  /// This result with its conform read from [conformBytes] — the same bytes,
+  /// where a save put them (`ConformsInTheFile`).
+  ConformResult readFrom(MediaByteSource conformBytes) =>
+      _held(samples: samples, conformBytes: conformBytes);
+
+  ConformResult _held({
+    required Float32List? samples,
+    required MediaByteSource? conformBytes,
+  }) => ConformResult(
     outcome: outcome,
     conformBytes: conformBytes,
     peaks: peaks,

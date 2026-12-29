@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart' show XTypeGroup;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/recent_projects.dart';
 import 'package:anicel/src/services/persistence/recent_projects_store.dart';
@@ -286,6 +287,37 @@ void main() {
     );
   });
 
+  testWidgets('🚨a remembered project is looked for on a worker: its machine '
+      'may be off', (tester) async {
+    final missing = '${folder.path.replaceAll('\\', '/')}/Gone.anicel';
+    seed(const RecentProjects().withOpened(RecentProject(path: missing)));
+    var pickerAsked = false;
+    FolderPicker.debugFilePicker =
+        ({
+          required List<XTypeGroup> acceptedTypeGroups,
+          required bool allowMultiple,
+        }) async {
+          pickerAsked = true;
+          return const [FolderGrant.cancelled()];
+        };
+    await openRecents(tester);
+    final others = IOOverrides.current;
+    final asked = <String>[];
+    IOOverrides.global = _Hears(missing, asked, others);
+    debugWorkersRunHere = false;
+    addTearDown(() {
+      IOOverrides.global = others;
+      debugWorkersRunHere = true;
+    });
+
+    await tester.tap(find.byKey(ValueKey<String>('menu-recent-$missing')));
+    await tester.pump();
+    await settleBehindTheWaitWindow(tester, () => pickerAsked);
+    await tester.pumpAndSettle();
+
+    expect(asked, isEmpty);
+  });
+
   testWidgets('a FILE bookmark resolves to the project itself — no name '
       'join, no false reconnect', (tester) async {
     // Since PICK-6 both Open and Save As store FILE bookmarks, whose
@@ -334,4 +366,26 @@ void main() {
 
     expect(AppRecent.projects.value.entries.single.needsReconnect, isFalse);
   });
+}
+
+/// Every file as [others] have it, and each time the one at [path] was asked
+/// for here.
+final class _Hears extends IOOverrides {
+  _Hears(this.path, this.asked, this.others);
+
+  final String path;
+  final List<String> asked;
+  final IOOverrides? others;
+
+  @override
+  File createFile(String path) {
+    if (path == this.path) {
+      asked.add(path);
+    }
+    return others?.createFile(path) ?? super.createFile(path);
+  }
+
+  @override
+  Directory getSystemTempDirectory() =>
+      others?.getSystemTempDirectory() ?? super.getSystemTempDirectory();
 }

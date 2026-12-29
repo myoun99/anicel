@@ -186,6 +186,14 @@ void main() {
         MaterialApp(home: HomePage(initialProject: project())),
       );
       await tester.pumpAndSettle();
+      // The page where it is seen whole, so that the ink is on it: it opens
+      // at the canvas's corner, under the panels.
+      await tester.tap(
+        inMainCanvas(
+          find.byKey(const ValueKey<String>('canvas-viewport-fit')),
+        ),
+      );
+      await tester.pumpAndSettle();
       await ink(tester);
       await enter(tester);
       final asked = systemAsked(tester);

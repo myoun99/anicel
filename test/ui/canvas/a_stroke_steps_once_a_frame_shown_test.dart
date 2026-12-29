@@ -22,6 +22,7 @@ import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/pen_into_the_line.dart';
 import 'package:anicel/src/ui/debug/stroke_steps.dart';
 
+import '../../helpers/look_test_binding.dart';
 import '../../helpers/the_points_the_os_saw.dart';
 import '../brush_canvas_test_helpers.dart';
 
@@ -35,6 +36,8 @@ import '../brush_canvas_test_helpers.dart';
 /// every frame the app built, the screen drawing one at a time, and the
 /// steps piled up behind it without end.
 void main() {
+  final binding = LookTestBinding.ensureInitialized();
+
   setUp(() {
     CanvasTouchContacts.reset();
     AppInput.settings.value = AppInputSettings.testCorpusBaseline;
@@ -471,6 +474,81 @@ void main() {
       tip = overlay.dabs.last.center.x;
     }
     expect(tip, closeTo(200, 1));
+
+    pen.lift(const Offset(200, 20));
+    await tester.pump();
+    await tester.pump();
+  });
+
+  testWidgets('🚨while a step is held for a frame being drawn, none of the '
+      'app\'s is drawn for the samples that come, and it is in the first '
+      'after', (tester) async {
+    final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+    addTearDown(overlay.dispose);
+    final together = PicturesUpTogether();
+    final pen = await aPenOn(tester, overlay: overlay, together: together);
+    pen.move(const Offset(40, 20));
+    for (var gone = 0; gone < 5; gone += 1) {
+      await tester.pump();
+    }
+
+    final up = Completer<void>();
+    unawaited(together.joined(up.future));
+    final (drawn, dabs) = (binding.drawnFrames, overlay.dabs.length);
+    for (final x in const [80.0, 120.0, 160.0]) {
+      pen.move(Offset(x, 20));
+      expect(binding.hasScheduledFrame, isTrue, reason: 'it is looked for');
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    expect(overlay.dabs.length, dabs, reason: '⛔premise: held');
+    expect(binding.drawnFrames, drawn);
+
+    up.complete();
+    await tester.idle();
+    await tester.pump(const Duration(milliseconds: 8));
+    expect(overlay.dabs.length, greaterThan(dabs));
+    expect(binding.drawnFrames, drawn + 1);
+
+    pen.lift(const Offset(160, 20));
+    await tester.pump();
+    await tester.pump();
+  });
+
+  // 🔬검증/서피스 2026-12-28 (card a-pen-down-before-the-canvas-rests-waits-
+  // for-the-apps-frame): each was drawn, whatever it found.
+  testWidgets('🚨a frame that finds the steadied line where it stood is not '
+      'drawn, and one that takes it on is', (tester) async {
+    final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+    addTearDown(overlay.dispose);
+    final pen = await aPenOn(
+      tester,
+      overlay: overlay,
+      together: PicturesUpTogether(),
+      correction: const BrushCorrection(stabilization: 100),
+    );
+    pen.move(const Offset(200, 20));
+    await tester.pump(const Duration(milliseconds: 8));
+
+    for (var round = 0; round < 6; round += 1) {
+      var (drawn, dabs) = (binding.drawnFrames, overlay.dabs.length);
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(overlay.dabs.length, greaterThan(dabs), reason: '⛔premise');
+      expect(binding.drawnFrames, drawn + 1, reason: 'in the look itself');
+
+      // At the time of the one before: the line has nowhere to go. The
+      // pictures the step took the place of go by frames drawn, three
+      // (`DeferredImageDisposer`).
+      for (var gone = 0; gone < 4; gone += 1) {
+        await tester.pump();
+      }
+      (drawn, dabs) = (binding.drawnFrames, overlay.dabs.length);
+      for (var look = 0; look < 3; look += 1) {
+        expect(binding.hasScheduledFrame, isTrue, reason: 'it looks on');
+        await tester.pump();
+      }
+      expect(overlay.dabs.length, dabs, reason: '⛔premise');
+      expect(binding.drawnFrames, drawn);
+    }
 
     pen.lift(const Offset(200, 20));
     await tester.pump();

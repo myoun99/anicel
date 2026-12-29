@@ -564,7 +564,7 @@ class BitmapTile implements Finalizable {
     _onEngine = besides;
   }
 
-  /// Whether a copy took it (`BrushFrameStore.surfaceForACopy`): it may be
+  /// Whether a copy took it (`BrushFrameStore.pictureForACopy`): it may be
   /// held past its project from then on, by the clipboard and by what is
   /// pasted of it. The tile's to say, for it stays the same object while
   /// what it reads is another's: a rest makes a tile a shell's in place

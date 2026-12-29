@@ -47,6 +47,9 @@ external void _stats(
   Pointer<Int64> storedBytesRead,
 );
 
+/// A span as another isolate is told of it ([QaMediaSpan.handOver]).
+typedef QaMediaSpanElsewhere = ({int address, int size});
+
 /// A medium stored in a span of a file — its own bytes, or FRAMED in
 /// compressed blocks — read a window at a time by the engine's one reader of
 /// both (native/media `span.rs`).
@@ -89,6 +92,7 @@ final class QaMediaSpan {
     required int length,
     required bool framed,
   }) {
+    assert(_waitedForHere());
     final utf8Path = path.toNativeUtf8(allocator: malloc);
     final Pointer<Void> handle;
     try {
@@ -102,6 +106,19 @@ final class QaMediaSpan {
     return QaMediaSpan._(handle, _size(handle));
   }
 
+  /// Given up open, for another isolate to hold as its own
+  /// ([QaMediaSpan.handedOver]) — read by one of them at a time.
+  QaMediaSpanElsewhere handOver() {
+    final given = (address: _handle.address, size: size);
+    _handle = nullptr;
+    return given;
+  }
+
+  /// The span another isolate gave up ([handOver]), this one's to close from
+  /// here on — or to give up again.
+  QaMediaSpan.handedOver(QaMediaSpanElsewhere given)
+    : this._(Pointer.fromAddress(given.address), given.size);
+
   /// Up to [count] bytes of the medium from [position] into [buffer]: how
   /// many landed, short only at the end and 0 past it. Throws a
   /// [FormatException] when the file would not read or a block would not
@@ -113,6 +130,7 @@ final class QaMediaSpan {
     if (_handle == nullptr) {
       throw StateError('read from a closed media span');
     }
+    assert(_waitedForHere());
     var wrote = 0;
     while (wrote < count) {
       final want = count - wrote < _windowBytes ? count - wrote : _windowBytes;
@@ -163,6 +181,16 @@ final class QaMediaSpan {
   @visibleForTesting
   static void Function(({int blocksDecoded, int storedBytesRead}) cost)?
   debugOnClose;
+
+  /// Test seam: hears each span this isolate waits for the disk to open or
+  /// to read — none a worker does.
+  @visibleForTesting
+  static void Function()? debugWaitsHere;
+
+  static bool _waitedForHere() {
+    debugWaitsHere?.call();
+    return true;
+  }
 
   /// The most one native read hands over at a time.
   static const int _windowBytes = 1024 * 1024;

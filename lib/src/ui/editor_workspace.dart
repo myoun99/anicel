@@ -2,7 +2,6 @@ import 'widgets/app_tooltip.dart';
 import 'widgets/app_icon_button.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show File;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -96,6 +95,7 @@ import 'shortcuts/shortcut_file_import.dart';
 import 'panel_pictures.dart';
 import 'import/import_dialog.dart';
 import 'open_projects.dart';
+import 'import/own_row_texts.dart' show OwnRowTexts;
 import 'import/read_media_again.dart';
 import 'import/settings_rows.dart';
 import 'import/swap_reference_rows.dart';
@@ -130,12 +130,12 @@ import 'layout/scroll_window_part.dart';
 import 'layout/strip_room.dart';
 import 'layout/top_strip_bottom.dart'
     show projectTabMaxWidth, projectTabMinWidth;
-import '../services/audio/conform_wav_export.dart';
 import '../services/persistence/file_type_groups.dart';
 import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
+import 'dialogs/sound_file_export.dart' show handSoundToUser;
 import 'dialogs/fx_plugin_install_flow.dart';
 import 'dialogs/preset_file_doors.dart';
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
@@ -253,8 +253,9 @@ import 'timeline/timeline_zoom_limits.dart' show TimelineZoomLimits;
 import 'workspace/strip_arrangement.dart';
 import 'workspace/workspace_bar_commands.dart';
 import 'workspace/workspace_door_commands.dart';
+import '../services/persistence/asked_of_the_disk.dart' show fileIsThere;
 import '../services/persistence/folder_grant.dart'
-    show FolderGrant, OpenedFolder, handedPath;
+    show FolderGrant, OpenedFolder, handedFile, handedPaths;
 import '../services/persistence/photo_picker.dart';
 import '../services/persistence/session_scratch.dart' show SessionScratch;
 import '../services/persistence/settings_file.dart' show SettingsFile;
@@ -1318,13 +1319,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // project's document until it is opened too.
     _viewersSeededFrom = null;
     for (final MapEntry(key: viewer, value: slot) in _viewerSlots.entries) {
+      final bookmark = project.mediaViewerBookmarks[viewer];
+      final pooled = _pooledRequestFor(bookmark, project);
       // What a viewer keeps of the files it shows is the project's (I-7) —
       // handed as it is seeded, so the file opens at it.
       slot
         ..keepIn(widget.session.mediaFileViews, viewer: viewer)
-        ..open(
-          _requestForBookmark(project.mediaViewerBookmarks[viewer], project),
-        );
+        ..open(pooled);
+      if (bookmark != null && pooled == null) {
+        unawaited(_openLooseOnceThere(slot, bookmark, project.id));
+      }
     }
     _viewersSeededFrom = project.id;
   }
@@ -1337,23 +1341,38 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// that is neither is simply gone: the viewer comes back empty and says
   /// nothing, because a reference is not the work and losing one must not
   /// greet anybody with a dialog.
-  MediaViewerRequest? _requestForBookmark(
+  ///
+  /// This is the pooled one; a loose file is the disk's to answer for
+  /// ([_openLooseOnceThere]).
+  MediaViewerRequest? _pooledRequestFor(
     MediaViewerBookmark? bookmark,
     Project project,
   ) {
-    if (bookmark == null) {
-      return null;
+    final asset = bookmark == null
+        ? null
+        : project.mediaAssetByPath(bookmark.path);
+    return asset == null
+        ? null
+        : MediaViewerRequest(path: asset.path, kind: asset.kind);
+  }
+
+  /// Opens the loose file [bookmark] names in [slot] once a worker has found
+  /// it ([fileIsThere]) — unless another project came under this widget
+  /// meanwhile, or the viewer shows something else by then.
+  ///
+  /// ↩️It was looked for in the notify that brought the project on screen,
+  /// and one left on a machine that does not answer held the app there.
+  Future<void> _openLooseOnceThere(
+    MediaViewerSlot slot,
+    MediaViewerBookmark bookmark,
+    ProjectId project,
+  ) async {
+    if (await fileIsThere(bookmark.path) &&
+        mounted &&
+        _viewersSeededFrom == project &&
+        slot.request.value == null) {
+      slot.open(MediaViewerRequest(path: bookmark.path, kind: bookmark.kind));
     }
-    final asset = project.mediaAssetByPath(bookmark.path);
-    if (asset != null) {
-      return MediaViewerRequest(path: asset.path, kind: asset.kind);
-    }
-    // Sync on purpose: this runs inside a notify, and a widget test's
-    // fake-async zone never completes an awaited dart:io future.
-    if (!File(bookmark.path).existsSync()) {
-      return null;
-    }
-    return MediaViewerRequest(path: bookmark.path, kind: bookmark.kind);
   }
 
   /// Writes both viewers back into the project — no command, so no undo
@@ -1959,27 +1978,20 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
   }
 
-  /// The pool's「WAV로 내보내기」: the session says which conform, the flow
-  /// says where the file goes, and the writer streams it. False when the
-  /// asset has no audio — the panel turns that into words.
+  /// The pool's「WAV로 내보내기」: the session says which conform, and
+  /// [handSoundToUser] does the rest. False when the asset has no audio —
+  /// the panel turns that into words.
   ///
   /// ⛔The conform is BUILT if this machine has not made it yet, rather
   /// than the item refusing on a file that simply has not been played. That
   /// is the same `ensureFor` playback would have called.
-  Future<bool> _exportAssetWav(BuildContext context, MediaAsset asset) async {
-    final conform = await widget.session.mediaPool.conformBytesForExport(asset.path);
-    if (conform == null || !context.mounted) {
-      return conform != null;
-    }
-    await handWrittenFileToUser(
-      context,
-      suggestedName: '${asset.name}.wav',
-      acceptedTypeGroups: const [FileTypeGroups.wav],
-      write: (path) =>
-          writeConformAsWav(conform: conform, destinationPath: path),
-    );
-    return true;
-  }
+  Future<bool> _exportAssetWav(BuildContext context, MediaAsset asset) =>
+      handSoundToUser(
+        context,
+        name: asset.name,
+        conformNow: () =>
+            widget.session.mediaPool.conformBytesForExport(asset.path),
+      );
 
   /// A browser "open" — point ONE viewer at the asset and reveal that
   /// viewer's panel, through the common reveal verb so an already-open
@@ -2596,9 +2608,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// it ([BrushBar.carried]).
   final ValueNotifier<double?> _barAlongStrip = ValueNotifier<double?>(null);
 
-  void _followBar() => _barAlongStrip.value = _brushBar.onStrip
-      ? _brushBar.place.along
-      : null;
+  void _followBar() => _barAlongStrip.value = _brushBar.alongStrip;
 
   /// What moves a pill from strip to strip beside the layout and the window
   /// ([_WorkspaceRail.arrangementIn]), and how far the top one's reach.
@@ -2741,9 +2751,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       place.take(paths);
       return;
     }
-    unawaited(
-      _door.open(context, [for (final path in paths) handedPath(path)]),
-    );
+    unawaited(_door.open(context, handedPaths(paths)));
   }
 
   /// The place a drag from the OS is over now, lit while it is
@@ -2776,9 +2784,20 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     openProjects: widget.onOpenProjects,
     // Into the window that stands, when one does (H81) — its 「파일 추가」
     // and 「폴더 추가」 come through this door.
-    importWindow: (picked, {required folders, required toPool}) =>
-        _importWindowInbox.takeIn(picked, folders) ??
-        _openImportWindow(picked: picked, folders: folders, poolOnly: toPool),
+    importWindow:
+        (
+          picked, {
+          required folders,
+          required ownRowTexts,
+          required toPool,
+        }) =>
+            _importWindowInbox.takeIn(picked, folders, ownRowTexts) ??
+            _openImportWindow(
+              picked: picked,
+              folders: folders,
+              ownRowTexts: ownRowTexts,
+              poolOnly: toPool,
+            ),
     // After the library has landed, as a resumed tool choice is
     // ([_WorkspaceBrushPresets.libraryLanded]): the read puts back what the
     // file holds, and brushes brought before it would go under it — a file
@@ -2859,7 +2878,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       SessionScratch.letOpenedCopyGo(copy);
       return;
     }
-    await _door.open(context, [handedPath(copy)]);
+    await _door.open(context, [handedFile(copy)]);
   }
 
   /// The top strip's 「폴더 열기」: a folder, or as many as the system's
@@ -2895,6 +2914,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     List<String> initialPaths = const [],
     List<FolderGrant> picked = const [],
     List<OpenedFolder> folders = const [],
+    OwnRowTexts ownRowTexts = const {},
     bool poolOnly = false,
     bool placeOnly = false,
     ImportLayerSpot? spot,
@@ -2911,6 +2931,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       initialPaths: initialPaths,
       picked: picked,
       folders: folders,
+      ownRowTexts: ownRowTexts,
       poolOnly: poolOnly,
       placeOnly: placeOnly,
       spot: spot,

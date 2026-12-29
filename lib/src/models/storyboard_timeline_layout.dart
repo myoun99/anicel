@@ -1,3 +1,4 @@
+import '../core/frozen_collections.dart';
 import 'cut.dart';
 import 'cut_id.dart';
 import 'project.dart';
@@ -80,9 +81,46 @@ StoryboardTimelineLayoutEntry? entryLaying(
   return null;
 }
 
+/// Every track's cuts of [project] where they lie, track by track.
+///
+/// Laid once a project, and handed to every asker of it ([_layouts]) —
+/// `cutPositionOf`'s law: a project is never changed, only made anew.
+/// 🔬a-storyboard-drag-asks-every-cut-at-every-step (2026-12-28): one step
+/// of a drag on the storyboard laid the film ten times over, for the end
+/// lines of two rulers, the sheet's dashes and each track's strip. ↩️The
+/// session kept it for itself on the project's identity
+/// (`ProjectSettings.projectLayout`), and every asker outside laid its own.
 List<StoryboardTimelineLayoutEntry> buildStoryboardTimelineLayout(
   Project project,
-) {
+) => _layouts[project] ??= _layoutOf(project);
+
+/// [buildStoryboardTimelineLayout]'s list of each project instance, held
+/// weakly — it goes when the project does.
+final Expando<List<StoryboardTimelineLayoutEntry>> _layouts = Expando(
+  'storyboard timeline layouts',
+);
+
+/// The cuts of [layout] that lie on the track [trackId], in order: the one
+/// narrowing of a laying, made once a laying and a track — a laying is never
+/// changed, only made anew ([buildStoryboardTimelineLayout]).
+///
+/// 🔬a-storyboard-drag-asks-every-cut-at-every-step (2026-12-28): ↩️ten
+/// places narrowed it, each into a list of its own at every ask, so a row
+/// kept by the cuts it is laid from ([trackConteRowShown]) had every cut of
+/// the film to compare each time one asked for it.
+List<StoryboardTimelineLayoutEntry> layoutOfTrack(
+  List<StoryboardTimelineLayoutEntry> layout,
+  TrackId trackId,
+) => (_ofTracks[layout] ??= {})[trackId] ??= frozenList([
+  for (final entry in layout)
+    if (entry.trackId == trackId) entry,
+]);
+
+/// [layoutOfTrack]'s lists of each laying, held weakly on it.
+final Expando<Map<TrackId, List<StoryboardTimelineLayoutEntry>>> _ofTracks =
+    Expando('the cuts of each track of a laying');
+
+List<StoryboardTimelineLayoutEntry> _layoutOf(Project project) {
   final entries = <StoryboardTimelineLayoutEntry>[];
 
   for (var trackIndex = 0; trackIndex < project.tracks.length; trackIndex++) {
@@ -97,7 +135,7 @@ List<StoryboardTimelineLayoutEntry> buildStoryboardTimelineLayout(
           cutIndex: cutIndex,
           startFrame: span.startFrame,
           endFrame: span.endFrame,
-          duration: span.cut.duration,
+          duration: span.endFrame - span.startFrame,
           cut: span.cut,
         ),
       );
@@ -105,7 +143,7 @@ List<StoryboardTimelineLayoutEntry> buildStoryboardTimelineLayout(
     }
   }
 
-  return entries;
+  return frozenList(entries);
 }
 
 /// Where the MOVIE ends (UI-R20 #3): the furthest cut end on any track in

@@ -163,7 +163,9 @@ const kAnalysisWork = 450;
 /// while it waits; the test files its `flutter test` names — null when it
 /// names none (the whole suite, a folder) or is no `flutter test`; the
 /// machine-seconds that `flutter test` should take ([workOf]) — null when
-/// it cannot say; since when a run of a tool from before 2026-10-21 says it
+/// it cannot say; the seconds the longest of those files should
+/// ([longestOf]) — null the same way, and for a tool from before
+/// 2026-12-27; since when a run of a tool from before 2026-10-21 says it
 /// has waited ([Standing.since]) — null for every run of this tool, which
 /// stands from its [name] ([askedAt]); whether its tool takes what is
 /// left of its share ([suitesToRun]) — false for a tool from before, which
@@ -188,6 +190,7 @@ typedef Standing = ({
   int? suites,
   int? files,
   int? work,
+  int? longest,
   DateTime? since,
   bool takesWhatIsLeft,
   bool first,
@@ -203,11 +206,28 @@ int _workOf(Standing standing) => standing.work ?? kUnknownWork;
 
 bool _isSmall(Standing standing) => _workOf(standing) <= kSmallWork;
 
+/// The most suites [standing] can keep at work, or null when it cannot say:
+/// one for each file it names, and never more than its work is times its
+/// longest file — with more, the rest are done while that one goes on, and
+/// they stand idle in its hold (card a-batchs-last-long-file-holds-its-
+/// places-idle, 12-20: a last batch held five for twenty-one minutes on one
+/// file). What it cannot fill is the other runs'.
+int? _mostOf(Standing standing) {
+  final files = standing.files;
+  final work = standing.work;
+  final longest = standing.longest;
+  final filled = work == null || longest == null || longest < 1
+      ? null
+      : math.max(1, (work / longest).ceil());
+  return files == null || filled == null
+      ? files ?? filled
+      : math.min(files, filled);
+}
+
 /// The suites of the [machine]'s that are [standing]'s side of the [line]'s:
 /// a run that stands first ([Standing.first]) has two thirds of them, and
 /// every other run shares the third BETWEEN them ([wideCheckShare]) — and
-/// what the runs of one side cannot take, by the files they name, is the
-/// other's.
+/// what the runs of one side cannot take ([_mostOf]) is the other's.
 ///
 /// 🗣️「넓은 검사가 12칸, 다른 실행이 6칸」 (유저 11-20, the-wide-check-takes-
 /// five-hours-Q1 「c 3분의 2」). ↩️Till 12-26 the third was each other run's,
@@ -226,13 +246,13 @@ bool _isSmall(Standing standing) => _workOf(standing) <= kSmallWork;
 /// 🧮What a side cannot take is the other's (card the-wide-check-leaves-
 /// suites-idle-beside-a-one-suite-run, 관제 11-30): the check stood at
 /// twelve beside a one-file bench that held one, and five stood free for its
-/// whole two hours. By the files a run NAMES, not by what its batch holds
+/// whole two hours. By the files a run has LEFT, not by what its batch holds
 /// now: a third stays a third while the check's batch holds few, so what is
 /// put down meanwhile is there for the check to take as that batch ends.
 int _sideOf(Standing standing, List<Standing> line, int machine) {
   int most({required bool first}) => line
       .where((o) => o.first == first)
-      .fold(0, (n, o) => n + (o.files ?? machine));
+      .fold(0, (n, o) => n + (_mostOf(o) ?? machine));
   final kept = math.min(wideCheckShare(machine), most(first: true));
   return standing.first
       ? machine - math.min(machine - kept, most(first: false))
@@ -241,7 +261,7 @@ int _sideOf(Standing standing, List<Standing> line, int machine) {
 
 /// The suites [standing] would take now of the [machine]'s: its share
 /// ([_shareOf]) or what the other runs of its side ([_sideOf]) leave,
-/// whichever is more — and never more than the files it names or what it
+/// whichever is more — and never more than it can fill ([_mostOf]) or what it
 /// [asked]. A run that comes waits one batch at most: at its boundary the
 /// other takes its share again.
 int _wants(
@@ -258,7 +278,7 @@ int _wants(
     _shareOf(standing, line, machine),
     _sideOf(standing, line, machine) - others,
   );
-  return [share, ?asked, ?standing.files].reduce(math.min);
+  return [share, ?asked, ?_mostOf(standing)].reduce(math.min);
 }
 
 /// The other runs of [standing]'s side of the [line] ([_sideOf]).
@@ -267,12 +287,12 @@ Iterable<Standing> _besideOf(Standing standing, List<Standing> line) => line
 
 /// The share the law gives [standing] of its side of the [line]
 /// ([_sideOf]): all of it alone among the long runs, half beside another —
-/// never more than the files it names.
+/// never more than it can fill ([_mostOf]).
 int _shareOf(Standing standing, List<Standing> line, int machine) {
   final side = _sideOf(standing, line, machine);
   final alone = _besideOf(standing, line).every(_isSmall);
   final share = alone ? side : side ~/ 2;
-  return [share, ?standing.files].reduce(math.min);
+  return [share, ?_mostOf(standing)].reduce(math.min);
 }
 
 /// The suites the build's wide check ([Standing.first]) takes of the
@@ -552,12 +572,26 @@ int? workAsked(List<String> command, Map<String, int> known) {
   if (_analyzes(command)) return kAnalysisWork;
   final at = _flutterTestAt(command);
   if (at == null) return null;
-  final files = [
-    for (final word in command.skip(at + 2))
-      if (word.endsWith('.dart')) word.replaceAll(r'\', '/'),
-  ];
-  return filesAsked(command) == null ? null : workOf(files, known);
+  return filesAsked(command) == null
+      ? null
+      : workOf(_filesNamedIn(command, at), known);
 }
+
+/// The seconds the longest file the `flutter test` in [command] names should
+/// take by [known] ([longestOf]) — null where [workAsked] cannot say, and
+/// for an analysis, which is one thing to do.
+int? longestAsked(List<String> command, Map<String, int> known) {
+  final at = _flutterTestAt(command);
+  if (at == null || filesAsked(command) == null) return null;
+  return longestOf(_filesNamedIn(command, at), known);
+}
+
+/// The test files the `flutter test` at [at] in [command] names, as this
+/// machine's times name them.
+List<String> _filesNamedIn(List<String> command, int at) => [
+  for (final word in command.skip(at + 2))
+    if (word.endsWith('.dart')) word.replaceAll(r'\', '/'),
+];
 
 /// [command] as its turn runs it: a `flutter test` holds [suites] suites,
 /// whatever it said; any other command runs as it was given.
@@ -716,6 +750,7 @@ Standing standingOf(Directory line, String name) {
         suites: about['state'] == 'running' ? about['suites'] as int? : null,
         files: about['files'] as int?,
         work: about['work'] as int?,
+        longest: about['longest'] as int?,
         since: DateTime.tryParse('${about['since'] ?? ''}'),
         takesWhatIsLeft: about['takesWhatIsLeft'] == true,
         first: about['first'] == true,
@@ -729,6 +764,7 @@ Standing standingOf(Directory line, String name) {
     suites: null,
     files: null,
     work: null,
+    longest: null,
     since: null,
     takesWhatIsLeft: false,
     first: false,
@@ -1028,18 +1064,20 @@ class Ticket {
   }
 
   /// Holds no suites, and its next `flutter test` names [files] and should
-  /// take [work] machine-seconds.
-  void waiting(int? files, {int? work}) => _tell({
+  /// take [work] machine-seconds, the longest of them [longest].
+  void waiting(int? files, {int? work, int? longest}) => _tell({
     'state': 'waiting',
     'files': files,
     'work': work,
+    'longest': longest,
   });
 
-  void running(int suites, int? files, {int? work}) => _tell({
+  void running(int suites, int? files, {int? work, int? longest}) => _tell({
     'state': 'running',
     'suites': suites,
     'files': files,
     'work': work,
+    'longest': longest,
   });
 
   void giveBack() {
@@ -1120,16 +1158,17 @@ class Turn {
   final Duration askAgain;
 
   /// The suites a `flutter test` naming [files] test files, with [work]
-  /// machine-seconds to do ([workOf]), may hold ([suitesToRun]), once its
+  /// machine-seconds to do ([workOf]) and its longest file [longest] seconds
+  /// ([longestOf]), may hold ([suitesToRun]), once its
   /// turn has come and the machine has [room]. [say] hears where it stands;
   /// nothing is said while nothing changes.
-  Future<int> take({int? files, int? work}) async {
+  Future<int> take({int? files, int? work, int? longest}) async {
     final folder = _folder;
     if (folder == null) {
       // No machine folder: no line to stand in, and the machine is its own.
       return [kMachineSuites, ?asked, ?files].reduce(math.min);
     }
-    _ticket!.waiting(files, work: work);
+    _ticket!.waiting(files, work: work, longest: longest);
     _noteUsage();
     List<Standing> standings() => [
       for (final name in heldTickets(folder, mine: _ticket!.name, ended: ended))
@@ -1139,6 +1178,7 @@ class Turn {
             suites: null,
             files: files,
             work: work,
+            longest: longest,
             since: null,
             takesWhatIsLeft: true,
             first: first,
@@ -1154,7 +1194,7 @@ class Turn {
       // stands nowhere; it takes another at the back.
       if (!_ticket!.file.existsSync()) {
         _ticket = Ticket.take(folder, _what, first: first)
-          ..waiting(files, work: work);
+          ..waiting(files, work: work, longest: longest);
       }
       // 🪟While the machine's measurement window is open no run takes
       // suites, whatever its turn (measure_window.dart) — every run waits
@@ -1186,7 +1226,7 @@ class Turn {
                     machine: machineSuitesOf(folder),
                   );
             if (now != null) {
-              _ticket!.running(now, files, work: work);
+              _ticket!.running(now, files, work: work, longest: longest);
               noteUsage(folder);
             }
             return now;
@@ -1304,6 +1344,7 @@ Future<T> inTurn<T>(
   int? asked,
   int? files,
   int? work,
+  int? longest,
   bool first = false,
   Directory? line,
   Future<bool> Function()? room,
@@ -1313,7 +1354,8 @@ Future<T> inTurn<T>(
   Duration askAgain = kAskAgain,
 }) => standInLine(
   what,
-  (turn) async => run(await turn.take(files: files, work: work)),
+  (turn) async =>
+      run(await turn.take(files: files, work: work, longest: longest)),
   asked: asked,
   first: first,
   line: line,
@@ -1619,6 +1661,7 @@ Future<void> main(List<String> args) async {
     asked: askedSuites(args),
     files: filesAsked(args),
     work: workAsked(args, timesOnThisMachine()),
+    longest: longestAsked(args, timesOnThisMachine()),
     first: aReleaseBuildRunsIn(Directory.current.path, DateTime.now()),
     (suites) async {
       final (:command, :limit) = timeLimitOf(placed(args, suites));

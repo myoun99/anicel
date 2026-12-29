@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -12,6 +13,7 @@ import 'package:anicel/src/services/tile_reads.dart';
 import '../helpers/a_canvas_standing_on_a_frame.dart'
     show opensTheEnginesScreens;
 import '../helpers/a_fill_on_the_engine.dart' show celOfPixels;
+import '../helpers/tiles_on_the_engine.dart' show surfaceOnEngine;
 
 /// 🗣️I-213 ⑤ (유저 2026-12-10, 「쓰인 색 목록」): how many pixels of each
 /// colour a drawing holds — a colour as a colour key names one, red, green
@@ -104,6 +106,23 @@ void main() {
 
     expect(after.whole, {0xFF0000: 1, 0x0000FF: 1});
     expect(debugTilesRead, 3);
+  });
+
+  test('a census of what the engine alone holds waits for no GPU here',
+      () async {
+    const canvas = CanvasSize(width: 512, height: 8);
+    final cel = surfaceOnEngine(
+      celOfPixels(canvas, {
+        (1, 1): [255, 0, 0, 255],
+        (300, 1): [255, 0, 0, 255],
+      }),
+    );
+    final waits = debugWaitsHere;
+
+    final census = await censusOf([cel], giveWay: () async {});
+
+    expect(census.whole, {0xFF0000: 2});
+    expect(debugWaitsHere, waits);
   });
 
   test('a census gives way before each slice it reads', () async {

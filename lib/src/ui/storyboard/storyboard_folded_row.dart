@@ -92,10 +92,10 @@ class _StoryboardFolded {
         dashes: const [],
       );
     }
-    final entries = [
-      for (final entry in buildStoryboardTimelineLayout(project))
-        if (entry.trackId == track.id) entry,
-    ];
+    final entries = layoutOfTrack(
+      buildStoryboardTimelineLayout(project),
+      track.id,
+    );
     final strip = _stripOf(rows, trackIndex, slot, entries);
     return (
       height: slot.height,

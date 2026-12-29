@@ -1,3 +1,4 @@
+import 'dart:async' show FutureOr;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -6,14 +7,17 @@ import 'package:flutter/material.dart';
 import '../../core/path_names.dart' show fileNameOfPath;
 import '../../services/persistence/app_documents.dart'
     show ensuredAppDocumentsDirectorySync;
+import '../../services/persistence/asked_of_the_disk.dart' show filesListedIn;
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/persistence/folder_grant.dart';
 import '../../services/persistence/provider_documents.dart';
 import '../brush/picked_file.dart' show PickedFile;
 import '../dialogs/app_confirm_dialog.dart' show showAppNotice;
-import '../dialogs/behind_the_wait_window.dart' show bringBehindTheWaitWindow;
+import '../dialogs/behind_the_wait_window.dart'
+    show askedBehindTheWaitWindow, bringBehindTheWaitWindow;
 import '../dialogs/folder_pick_flow.dart';
 import '../dialogs/open_file_flow.dart' show noticeUnsupportedFiles;
+import '../import/own_row_texts.dart';
 import '../text/app_strings.dart';
 import 'project_open_door.dart' show ProjectPick, projectPickOf;
 
@@ -145,20 +149,12 @@ Future<List<FolderGrant>?> _filesIn(FolderGrant folder) async {
 }
 
 /// The files directly inside [folder] — a folder inside it brings nothing
-/// (H93-Q1) — as a drop hands each ([handedPath]), by name; null where it
+/// (H93-Q1) — as a drop hands each ([handedFile]), by name; null where it
 /// cannot be listed.
-List<FolderGrant>? filesDirectlyIn(String folder) {
-  final List<String> files;
-  try {
-    files = [
-      for (final entry in Directory(folder).listSync())
-        if (entry is File) entry.path,
-    ];
-  } on FileSystemException {
-    return null;
-  }
-  files.sort(_byName);
-  return [for (final file in files) handedPath(file)];
+Future<List<FolderGrant>?> filesDirectlyIn(String folder) async {
+  final files = await filesListedIn(folder);
+  files?.sort(_byName);
+  return files == null ? null : [for (final file in files) handedFile(file)];
 }
 
 /// The order a folder's files come in: by name, blind to case, and by the
@@ -255,12 +251,14 @@ final class OpenedFilesDoor {
   final Future<void> Function(List<ProjectPick> picks) openProjects;
 
   /// The import window over [picked], answering once it has closed — the
-  /// files of each of [folders] among them.
+  /// files of each of [folders] among them, and what those that come in as
+  /// rows of their own hold in [ownRowTexts].
   /// [toPool]: it was a pool's door that was knocked on — the media panel's
   /// ＋ or the viewer's 「미디어에 등록」 — so the window registers.
   final Future<void> Function(
     List<FolderGrant> picked, {
     required List<OpenedFolder> folders,
+    required OwnRowTexts ownRowTexts,
     required bool toPool,
   })
   importWindow;
@@ -290,11 +288,11 @@ final class OpenedFilesDoor {
   /// Takes [handed] in, each where the judgement sends it.
   Future<void> open(
     BuildContext context,
-    List<FolderGrant> handed, {
+    FutureOr<List<FolderGrant>> handed, {
     bool toPool = false,
   }) async {
-    final sorted = await sortOpened(handed);
-    if (!context.mounted) {
+    final sorted = await _sorted(context, handed);
+    if (sorted == null || !context.mounted) {
       return;
     }
     if (sorted.refused.isNotEmpty) {
@@ -327,9 +325,14 @@ final class OpenedFilesDoor {
     }
     final intoTheWindow = intoTheImportWindow(sorted);
     if (intoTheWindow.isNotEmpty) {
+      final ownRowTexts = await _ownRowTextsOf(context, sorted);
+      if (!context.mounted) {
+        return;
+      }
       await importWindow(
         intoTheWindow,
         folders: foldersIntoTheImportWindow(sorted),
+        ownRowTexts: ownRowTexts,
         toPool: toPool,
       );
       if (!context.mounted) {
@@ -339,6 +342,37 @@ final class OpenedFilesDoor {
     if (sorted.projects.isNotEmpty) {
       await openProjects(sorted.projects);
     }
+  }
+
+  /// What [sorted]'s sheets and settings hold, read before the import window
+  /// opens on their rows — behind the one wait window, as what a library
+  /// takes is ([_bringAll]). A document is not among them: the window has it
+  /// copied first.
+  static Future<OwnRowTexts> _ownRowTextsOf(
+    BuildContext context,
+    SortedOpen sorted,
+  ) async {
+    final paths = [
+      for (final grant in [...sorted.sheets, ...sorted.settings]) ?grant.path,
+    ];
+    return paths.isEmpty
+        ? const {}
+        : await bringBehindTheWaitWindow(context, () => ownRowTextsOf(paths));
+  }
+
+  /// [handed] sorted ([sortOpened]) — behind the open's wait window where a
+  /// disk is asked for it: whether a path is a folder ([handedPaths]), what
+  /// a folder holds. Null where the person stopped waiting.
+  static Future<SortedOpen?> _sorted(
+    BuildContext context,
+    FutureOr<List<FolderGrant>> handed,
+  ) async {
+    if (handed is List<FolderGrant> &&
+        handed.every((grant) => grant.kind == GrantKind.file)) {
+      return sortOpened(handed);
+    }
+    Future<SortedOpen> asked() async => sortOpened(await handed);
+    return (await askedBehindTheWaitWindow(context, asked()))?.value;
   }
 
   /// Whether any of [sorted] goes into a library — a brush, a font, a

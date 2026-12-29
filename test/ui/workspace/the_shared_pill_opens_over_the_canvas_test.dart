@@ -296,6 +296,57 @@ void main() {
     }
   });
 
+  for (final (off, along) in const [
+    (CanvasEdge.left, CanvasEdge.top),
+    (CanvasEdge.right, CanvasEdge.top),
+    (CanvasEdge.top, CanvasEdge.left),
+    (CanvasEdge.bottom, CanvasEdge.left),
+  ]) {
+    test('🎯what stepped in from the ${off.name} and then past a pill along '
+        'the ${along.name} goes back to the ${off.name} where the first one '
+        'does not reach it', () {
+      const floor = Size(400, 400);
+      // [from]..[to] in from [off], [start]..[end] in from [along].
+      Rect at(double from, double to, double start, double end) =>
+          switch (off) {
+            CanvasEdge.left => Rect.fromLTRB(from, start, to, end),
+            CanvasEdge.right => Rect.fromLTRB(400 - to, start, 400 - from, end),
+            CanvasEdge.top => Rect.fromLTRB(start, from, end, to),
+            CanvasEdge.bottom => Rect.fromLTRB(start, 400 - to, end, 400 - from),
+          };
+      double inFrom(CanvasEdge edge, EdgeInsets clear) => switch (edge) {
+        CanvasEdge.left => clear.left,
+        CanvasEdge.right => clear.right,
+        CanvasEdge.top => clear.top,
+        CanvasEdge.bottom => clear.bottom,
+      };
+      CanvasEdgePill pill(CanvasEdge edge, Rect rect) => CanvasEdgePill(
+        name: edge.name,
+        edge: edge,
+        rect: rect,
+        floor: floor,
+        child: null,
+      );
+      Rect placed(EdgeInsets clear) {
+        final from = math.max(5.0, inFrom(off, clear));
+        final start = math.max(5.0, inFrom(along, clear));
+        return at(from, from + 30, start, start + 30);
+      }
+
+      final corner = pill(off, at(5, 45, 5, 50));
+      final row = pill(along, at(52, 390, 5, 50));
+      for (final standing in [
+        [corner, row],
+        [row, corner],
+      ]) {
+        expect(
+          placed(CanvasEdgePills(standing).clearOf(placed)),
+          at(5, 35, 50 + _margin, 80 + _margin),
+        );
+      }
+    });
+  }
+
   group('it stands', () {
     for (final MapEntry(key: laid, value: where) in _grounds.entries) {
       testWidgets('🎯just past its panel, where the panel\'s buttons begin — '

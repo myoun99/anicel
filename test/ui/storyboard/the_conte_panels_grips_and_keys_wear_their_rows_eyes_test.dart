@@ -161,6 +161,43 @@ void main() {
       );
     });
 
+    testWidgets('folder $state, and turned over: the keys follow it, their '
+        'layer the very one it was', (tester) async {
+      final session = await pumpStoryboardHost(
+        tester,
+        film(folderShown: folderShown),
+        surface: const Size(1600, 1000),
+        pixelsPerFrame: 12,
+      );
+      await tester.tap(find.named('storyboard-lane-toggle-a-conte'));
+      await tester.pumpAndSettle();
+      Layer conte() => session.repository
+          .requireProject()
+          .tracks
+          .first
+          .cuts
+          .first
+          .layers
+          .first;
+      Set<bool> eyes() => {
+        for (final element in find.byType(TimelineLaneKeyMarker).evaluate())
+          if ((element.widget as TimelineLaneKeyMarker).layer.id ==
+              const LayerId('a-conte'))
+            RailEyes.of(
+              element,
+              (element.widget as TimelineLaneKeyMarker).layer,
+            ).shown,
+      };
+      final before = conte();
+      expect(eyes(), {folderShown}, reason: '⛔전제');
+
+      session.layerSwitches.toggleLayerVisibility(shut);
+      await tester.pumpAndSettle();
+
+      expect(conte(), same(before), reason: '⛔전제: its folder alone changed');
+      expect(eyes(), {!folderShown});
+    });
+
     testWidgets('folder $state: the keys the conte row projects wear its '
         'head\'s eye in every cut — a folder\'s hide included', (
       tester,

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart'
     show Color, GlobalKey, Row, Size, SizedBox, Widget;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show gpuTileBytes;
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
@@ -33,6 +34,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_fill_on_a_session.dart';
+import '../../helpers/a_shown_surface.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/settle_async.dart';
 
@@ -346,6 +348,142 @@ void main() {
       expect(both.heldNodes.heldBytes, held, reason: '⛔premise: the same put');
       await patiently(fillPressedOn(stood, CanvasPoint(x: 30, y: 2)));
       expect(both.heldNodes.heldBytes, held);
+    });
+  });
+
+  // 🔬Main PC, 2026-12-27 (card the-first-stroke-on-a-stepped-frame-runs-its-
+  // folders-again): the first stroke on each frame made ahead ran its
+  // folder's blur again, 7–36 ms of the GPU before the stroke's next step.
+  testWidgets('🚨a canvas on a frame made ahead lays its folders from what '
+      'that made — read for a fill, or laid whole —, and runs them for itself '
+      'once that is let go of', (tester) async {
+    await tester.runAsync(() async {
+      final s = session();
+      addTearDown(s.dispose);
+      final pictures = s.playbackRig.framePictures;
+      final picture = drawn(s);
+      await pictures.make(picture, shouldAbort: () => false);
+      final ahead = pictures.aheadNodes.heldBytes;
+      expect(ahead, greaterThan(0), reason: '⛔premise: held');
+
+      expect(
+        await patiently(fillPressedOn(s, CanvasPoint(x: 30, y: 2))),
+        isNotNull,
+        reason: '⛔premise: it read a picture',
+      );
+      expect(pictures.heldNodes.heldBytes, 0, reason: 'read');
+      s.renderCaches.framePictureStore.letGoUnpinnedWhere((_) => true);
+      await shown(s, picture);
+      expect(pictures.heldNodes.heldBytes, 0, reason: 'laid whole');
+      expect(pictures.aheadNodes.heldBytes, ahead, reason: 'theirs still');
+
+      pictures.aheadNodes.clear();
+      s.renderCaches.framePictureStore.letGoUnpinnedWhere((_) => true);
+      await shown(s, picture);
+      expect(pictures.heldNodes.heldBytes, ahead, reason: 'run for itself');
+      expect(pictures.aheadNodes.heldBytes, 0);
+    });
+  });
+
+  // 관제 2026-12-27: what was made ahead, found for another picture, would
+  // show the blur as it was before.
+  testWidgets('🚨what a canvas lays from what was made ahead is the frame as '
+      'it is now — the blur\'s value turned, a row in the folder drawn on, '
+      'and each undone', (tester) async {
+    await tester.runAsync(() async {
+      final s = session();
+      addTearDown(s.dispose);
+      final pictures = s.playbackRig.framePictures;
+      final store = s.renderCaches.framePictureStore;
+      drawn(s);
+
+      /// What the canvas's picture shows, laid anew on what is held.
+      Future<int> laidNow() async {
+        store.letGoUnpinnedWhere((_) => true);
+        final picture = frameAt(s, 0);
+        await shown(s, picture);
+        final target = shownSurfaceOf(canvasSize.width, canvasSize.height);
+        store
+            .peek(pictures.keyOfStack(pictures.stackOf(picture), picture))!
+            .screen
+            .show(
+              target,
+              (canvasSize.width, canvasSize.height),
+              viewport: CanvasViewport(),
+              devicePixelRatio: 1,
+              landing: PictureLanding.fitted,
+            );
+        final print = target.fingerprint();
+        target.free();
+        return print;
+      }
+
+      /// The frame as it shows, the holds as they are — of the frame before
+      /// what was done to it —, then with it made ahead: each what it shows
+      /// with nothing held.
+      Future<int> asItIs(String after) async {
+        final behind = await laidNow();
+        store.letGoUnpinnedWhere((_) => true);
+        await pictures.make(frameAt(s, 0), shouldAbort: () => false);
+        pictures.heldNodes.clear();
+        final found = await laidNow();
+        expect(pictures.heldNodes.heldBytes, 0, reason: '⛔premise: found');
+
+        pictures.letGoOfNodes();
+        final fresh = await laidNow();
+        expect(behind, fresh, reason: '$after, held of the frame before');
+        expect(found, fresh, reason: '$after, made ahead');
+        store.letGoUnpinnedWhere((_) => true);
+        await pictures.make(frameAt(s, 0), shouldAbort: () => false);
+        pictures.heldNodes.clear();
+        return fresh;
+      }
+
+      final first = await asItIs('as drawn');
+      s.effectsAndFx.updateLayerEffects(const LayerId('folder'), [
+        LayerEffect(
+          id: const EffectId('blur'),
+          kind: EffectKind.blur,
+          parameters: {'blurriness': EffectParameter(value: 9)},
+        ),
+      ]);
+      final turned = await asItIs('its value turned');
+      expect(turned, isNot(first), reason: '⛔premise: another blur');
+      s.undo();
+      expect(await asItIs('its value undone'), first);
+
+      final cut = s.requireActiveCut;
+      final cel = s.brushFrameKeyForCut(
+        cut,
+        const LayerId('a'),
+        cut.layers.first.frames.first.id,
+      );
+      final pen = BrushFrameEditingCoordinator(
+        initialFrameKey: cel,
+        frameStore: s.renderCaches.brushFrameStore,
+        sessionStore: BrushFrameEditSessionStore(canvasSize: canvasSize),
+        historyPolicy: const BrushHistoryPolicy(),
+      );
+      final before = pen.shownSurfaceOf(cel);
+      pen.commitSourceStroke(
+        sourceDabs: [
+          BrushDab(
+            center: CanvasPoint(x: 24, y: 12),
+            color: 0xFFFF0000,
+            size: 8,
+            opacity: 1,
+            flow: 1,
+            hardness: 1,
+            tipShape: BrushTipShape.square,
+            pressure: 1,
+            sequence: 0,
+          ),
+        ],
+      );
+      final inked = await asItIs('drawn on');
+      expect(inked, isNot(first), reason: '⛔premise: another picture');
+      pen.restoreSurfaceSnapshot(cel, before);
+      expect(await asItIs('the stroke undone'), first);
     });
   });
 

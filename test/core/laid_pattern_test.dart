@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:anicel/src/core/four_colors.dart';
 import 'package:anicel/src/core/laid_pattern.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,8 +83,8 @@ void main() {
     expect(ring.takenAt(100, 117), greaterThan(10000));
   });
 
-  test('four colours are told no farther than theirs holds, blended by '
-      'something, and thrown by a byte and their jitter', () {
+  test('four colours are told no farther than theirs holds, go no sooner '
+      'than it counts, and are thrown by a byte and their jitter', () {
     const most = (1 << 20) - 1;
     final words = FourColors(
       of: const [
@@ -95,14 +97,32 @@ void main() {
       jitter: 100,
     ).words(blend: 7, share: 9);
     expect(words.take(2), [most, -most]);
-    expect(words[8], 1);
-    // A level of 255 either way.
-    expect(words[9], 512);
-    expect(words.sublist(10, 12), [9, 7]);
+    expect(words[8], 0xFFFFFFFF);
+    // A level of 255 either way, the two of them.
+    expect(words.sublist(9, 11), [256, 256]);
+    expect(words.sublist(11, 13), [9, 7]);
     // Black, and white as light as there is, no colour of either.
-    expect(words.sublist(12 + 514, 12 + 514 + 3), [0, 0, 0]);
-    final [light, red, yellow] = words.sublist(12 + 514 + 3, 12 + 514 + 6);
+    expect(words.sublist(13 + 514, 13 + 514 + 3), [0, 0, 0]);
+    final [light, red, yellow] = words.sublist(13 + 514 + 3, 13 + 514 + 6);
     expect(light, closeTo(1 << 18, 8));
     expect([red.abs(), yellow.abs()], everyElement(lessThan(8)));
+  });
+
+  test('a colour goes in half as much as another whose place lies so much '
+      'nearer, squared, by the blend and how far apart the four lie', () {
+    // Four of the six ways between them are 100 long and two 100 √2: 13333
+    // squared in the mean, 115.5 its root.
+    int goes(double blend, {double times = 1}) => FourColors(
+      of: [
+        for (final (x, y) in const [(0, 0), (100, 0), (0, 100), (100, 100)])
+          ((x * times, y * times), 0xFF000000),
+      ],
+      blend: blend,
+      jitter: 0,
+    ).words(blend: 7, share: 9)[8];
+    final half = 2 * math.ln2 * 50 * math.sqrt(80000 / 6) * 256;
+    expect(goes(50), closeTo((1 << 48) / half, 1));
+    expect(goes(100), closeTo((1 << 48) / half / 2, 1));
+    expect(goes(50, times: 2), closeTo((1 << 48) / half / 2, 1));
   });
 }

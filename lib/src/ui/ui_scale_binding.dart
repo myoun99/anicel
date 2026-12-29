@@ -1,6 +1,8 @@
 import 'dart:async' show unawaited;
 import 'dart:collection' show Queue;
-import 'dart:ui' as ui show PointerData, PointerDataPacket;
+import 'dart:ui'
+    as ui
+    show AppExitResponse, PointerData, PointerDataPacket;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
@@ -9,6 +11,7 @@ import 'package:flutter/services.dart' show BinaryMessenger;
 import 'package:flutter/widgets.dart';
 
 import '../models/app_input_settings.dart';
+import '../native/mac_quit_question.dart';
 import '../services/input/pen_path.dart';
 import '../services/wait_window.dart' show StepUnderWay;
 import 'debug/input_inspector.dart';
@@ -330,6 +333,12 @@ class AnicelBinding extends WidgetsFlutterBinding
     // H30: a shortcut must not rebuild every button — see the method.
     applyFocusHighlightPolicy(focusManager);
   }
+
+  /// Every quit the platform asks about is answered here, whatever is on
+  /// screen to ask it — and where nothing is.
+  @override
+  Future<ui.AppExitResponse> handleRequestAppExit() =>
+      MacQuitQuestion.answering(super.handleRequestAppExit);
 
   /// The places the app tells the platform, in the units it reads them in
   /// ([UiScaledOutbound]) — the scale's fourth half.

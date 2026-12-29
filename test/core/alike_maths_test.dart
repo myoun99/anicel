@@ -6,8 +6,8 @@ import 'package:anicel/src/core/alike_maths.dart';
 
 import '../helpers/pinned_fingerprints.dart';
 
-/// The sine, cosine, exponential and logarithm the app hands the engine are
-/// msun's, the same to the last bit on every device (board
+/// The sine, cosine, exponential, logarithm and tangent's angle the app hands
+/// the engine are msun's, the same to the last bit on every device (board
 /// `linux-libm-hands-the-engine-other-last-bits`): within an ulp of the
 /// device's own here, and pinned bit for bit in the one ledger, so a device
 /// that rounded them otherwise fails by name.
@@ -33,6 +33,18 @@ void main() {
       expect(_ulpsApart(alikeLog(x), math.log(x)), lessThanOrEqualTo(1),
           reason: 'log($x)');
     }
+  });
+
+  test('the angle of a tangent lies within an ulp of the device\'s own',
+      () {
+    for (final x in _tangents()) {
+      expect(_ulpsApart(alikeAtan(x), math.atan(x)), lessThanOrEqualTo(1),
+          reason: 'atan($x)');
+      expect(alikeAtan(-x), -alikeAtan(x), reason: '$x');
+    }
+    expect(_bitsOf(alikeAtan(-0.0)), _bitsOf(-0.0));
+    expect(alikeAtan(double.infinity), math.pi / 2);
+    expect(alikeAtan(double.nan), isNaN);
   });
 
   test('a power is near the device\'s own, and itself where it changes '
@@ -107,6 +119,29 @@ void main() {
       pinnedFingerprint('values/alike-log'),
     );
   });
+
+  test('a tangent\'s angle is the pinned bits', () {
+    final values = [for (final x in _tangents()) alikeAtan(x)];
+    final bytes = ByteData(values.length * 8);
+    for (final (index, value) in values.indexed) {
+      bytes.setFloat64(index * 8, value, Endian.little);
+    }
+    expect(
+      fingerprintHex(bytes.buffer.asUint8List()),
+      pinnedFingerprint('values/alike-atan'),
+    );
+  });
+}
+
+/// From none to four by a 128th, past each angle it is told from, and on by
+/// powers of 3 to where it is a quarter turn to the last bit.
+Iterable<double> _tangents() sync* {
+  for (var part = 0; part <= 512; part += 1) {
+    yield part / 128;
+  }
+  for (var x = 1e-12; x < 1e24; x *= 3) {
+    yield x;
+  }
 }
 
 /// Every share of a byte, and from the least there is to the most by

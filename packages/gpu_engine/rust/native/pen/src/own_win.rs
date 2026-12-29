@@ -3,9 +3,9 @@
 //! pen message's points laid by them as the message is read (points_win.rs
 //! `pointer`), on the UI's.
 //!
-//! OFF TILL IT IS TURNED ON ([`turn`]): it is measured first by 유저's own
-//! hand on their own PC (관제 2026-12-26, card a-real-pens-line-trails-more-
-//! than-a-mouses), and nothing is heard, sent or looked for till then.
+//! OFF TILL IT IS TURNED ON ([`turn`]), by the app's settings (유저
+//! 2026-12-28: 「기본off로하고」): nothing is heard, sent or looked for till
+//! then.
 
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -47,14 +47,31 @@ thread_local! {
     /// The device the last message was of: another, and the tablets are
     /// looked for again — one may have come since.
     static LAST: Cell<isize> = const { Cell::new(0) };
+    /// What was asked for last ([`turn`]).
+    static ASKED: Cell<bool> = const { Cell::new(false) };
+    /// Whether the last message left the pen on the glass.
+    static DRAWS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Has a pen's points laid by its tablet's own reports from here on, or no
 /// more. Asked on the UI's thread, and again for nothing.
 ///
+/// 🚨A STROKE IN HAND GOES ON AS IT BEGAN: the driver's words are where the
+/// pen was some reports ago, and a line that went over to them would step
+/// back. So it is no more once the pen is lifted.
+pub(crate) fn turn(on: bool) {
+    ASKED.set(on);
+    if !DRAWS.get() {
+        goes(on);
+    }
+}
+
+/// Goes by the reports from here on, or no more.
+///
 /// Either way nothing heard till then is of any use: what still waited as it
 /// was turned off would be the first heard as it is turned on again.
-pub(crate) fn turn(on: bool) {
+fn goes(on: bool) {
+    DRAWS.set(false);
     if ON.swap(on, Ordering::AcqRel) != on {
         LAST.set(0);
         WAYS.take();
@@ -92,6 +109,10 @@ pub(crate) fn hear(device: isize, reports: &[u8], long: usize, micros: i64) {
 /// tablet: `on_glass` says of each whether the pen was on it, `view` is where
 /// the screen's nought is in the view, and `device` the one that says them.
 pub(crate) fn laid(points: Vec<Point>, on_glass: &[bool], view: (f64, f64), told: Told, device: isize) -> Vec<Point> {
+    if told == Told::Landed && !ASKED.get() {
+        // A stroke whose end nothing told was in hand as it was turned off.
+        goes(false);
+    }
     if !ON.load(Ordering::Acquire) {
         return points;
     }
@@ -117,6 +138,10 @@ pub(crate) fn laid(points: Vec<Point>, on_glass: &[bool], view: (f64, f64), told
         ways.to_learn().into_iter().for_each(|(line, heard)| look(line, heard));
         by
     });
+    DRAWS.set(on_glass.last() == Some(&true));
+    if !DRAWS.get() && !ASKED.get() {
+        goes(false);
+    }
     match (by, points.last()) {
         (Some(by), Some(newest)) => by.into_iter().map(|place| of(place, view, newest)).collect(),
         _ => points,

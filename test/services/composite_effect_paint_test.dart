@@ -981,8 +981,8 @@ void main() {
       expect(resolveColorOnlyMatrix([noise(const {})]), isNull);
     });
 
-    test('throws as far as its amount, for its frame, each channel its own',
-        () {
+    test('throws as far as its amount, for its frame, each channel by its own '
+        'number or all by one', () {
       expect(wordsOf(noise(const {}, frame: 12)), [12, 26214, 1]);
       expect(wordsOf(noise(const {})).first, 0);
       expect(wordsOf(noise({'useColorNoise': 0}))[2], 0);
@@ -1600,12 +1600,12 @@ void main() {
           const <String, double>{},
           const ui.Rect.fromLTRB(19, 9, 31, 41),
         ),
-        // 2.6 across and 1.5 up: between the second and the third, and the
-        // first and the second.
+        // Its height softened over three pixels, of what that reads past the
+        // paper's edge from one past the last lit.
         (
           EffectKind.emboss,
           const {'relief': 3.0, 'embossDirection': 60.0},
-          const ui.Rect.fromLTRB(17, 8, 33, 42),
+          const ui.Rect.fromLTRB(13, 3, 37, 47),
         ),
       ]) {
         final plan = planOf([fx(kind, lanes)]);
@@ -1621,29 +1621,76 @@ void main() {
       expect(sharp.words, [2048], reason: 'half of 4096');
       expect(sharp.holdsThePaper, isFalse);
 
-      final edges = lawOfOne(EffectKind.findEdges, {
-        'invertEdges': 1,
-        'edgesBlend': 25,
-      });
+      final [lab, lines, kept] = paintedEffectsOf([
+        fx(EffectKind.findEdges, {'invertEdges': 1, 'edgesBlend': 25}),
+      ]);
+      expect(lab, isA<PaintedInLab>());
+      final edges = (lines as PaintedRound).law;
       expect(edges.kind, RoundLawKind.edges);
-      expect(edges.words, [1, 49152]);
+      expect(edges.words, [1, 4]);
       expect(edges.holdsThePaper, isTrue);
+      expect(
+        kept,
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.75)
+            .having((mix) => mix.back, 'back', 2),
+      );
+    });
 
-      // Up at 0 and clockwise: to the right, a pixel and a half away.
-      final emboss = lawOfOne(EffectKind.emboss, {
-        'embossDirection': 90,
-        'relief': 1.5,
-        'embossContrast': 150,
-      });
-      expect(emboss.kind, RoundLawKind.emboss);
-      expect(emboss.words, [1536, 0, 6144, 0, 65536]);
-      expect((emboss.right, emboss.down), (2, 1));
-      expect(emboss.holdsThePaper, isTrue);
-      final up = lawOfOne(EffectKind.colorEmboss, {
-        'embossDirection': 0,
-        'embossBlend': 50,
-      });
-      expect(up.words, [0, -1024, 4096, 1, 32768]);
+    test('an emboss softens how high the picture stands as far as its Relief, '
+        'and lights that', () {
+      List<PaintedEffect> embossed(
+        Map<String, double> lanes, {
+        EffectKind kind = EffectKind.emboss,
+      }) => paintedEffectsOf([fx(kind, lanes)]);
+      List<int> words(List<PaintedEffect> of) => (of[2] as PaintedRelief).words;
+
+      final far = embossed({'relief': 6, 'embossDirection': 90});
+      expect(far, hasLength(3));
+      expect((far[0] as PaintedHeight).reach, 6);
+      final height = far[1] as GaussianBlur;
+      expect((height.sigmaX, height.sigmaY, height.edge), (
+        2,
+        2,
+        BlurEdge.black,
+      ));
+      // An edge of black and white rises between the two pixels beside its
+      // first by those two's own weights, 1 and e^(-1/8), of all within six:
+      // so much of half of all a height may be is forty-five degrees.
+      var all = 1.0;
+      for (var by = 1; by <= 6; by += 1) {
+        all += 2 * math.exp(-by * by / 8);
+      }
+      final rises = 32767.5 * (1 + math.exp(-1 / 8)) / all;
+      // From the right, thirty degrees up: 4096 times the cosine of that.
+      expect(words(far), [rises.round(), 3547, 0, 0]);
+      // A pixel more than shows is read, and none more is drawn.
+      const box = ui.Rect.fromLTRB(3, 4, 5, 6);
+      expect((far[2].takes(box), far[2].past(box)), (box.inflate(1), box));
+
+      final half = words(embossed({'relief': 6, 'embossContrast': 50}));
+      expect(half.first, (2 * rises).round());
+      final up = embossed(
+        {'embossDirection': 0, 'embossBlend': 50, 'relief': 6},
+        kind: EffectKind.colorEmboss,
+      );
+      expect(words(up), [rises.round(), 0, -3547, 1]);
+      expect(
+        up.last,
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.5)
+            .having((mix) => mix.back, 'back', 3),
+      );
+
+      // No slope is shorter than a pixel, but as much less steep; and one of
+      // no steepness is flat.
+      final near = embossed({'relief': 0.5});
+      expect((near[1] as GaussianBlur).sigmaX, closeTo(1 / 3, 1e-12));
+      expect(
+        words(near).first,
+        closeTo(2 * words(embossed({'relief': 1})).first, 1),
+      );
+      expect(words(embossed({'embossContrast': 0})).first, 0x7fffffff);
     });
 
     test('is none where nothing of it shows', () {
@@ -1661,7 +1708,7 @@ void main() {
         paintedEffectsOf([
           fx(EffectKind.emboss, const {'relief': 0}),
         ]),
-        hasLength(1),
+        hasLength(3),
       );
     });
 
@@ -1672,8 +1719,11 @@ void main() {
         values: const [0, 0, 50],
       );
       expect(paintedEffectsOf([half]), [
+        isA<PaintedInLab>(),
         isA<PaintedRound>(),
-        isA<PaintedMix>().having((mix) => mix.share, 'share', 0.5),
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.5)
+            .having((mix) => mix.back, 'back', 2),
       ]);
       expect(
         pixelThroughChain(
@@ -2064,16 +2114,19 @@ void main() {
 
     test('a lens bends as wide as it sees, of the side it is told', () {
       final law = moved(EffectKind.opticsCompensation, {'fieldOfView': 60}).about;
-      // Half the width over the tangent of half the field: 86.6 pixels off.
-      const off = 86.60254;
+      // A width of 100 for a third of a half turn: 95.5 pixels for a radian,
+      // and a quarter turn off its middle 150.
+      const off = 300 / math.pi;
+      const most = 150;
       expect(law.words[10], 8);
-      expect(law.words[2], closeTo(2048 * 65536 / off, 2));
+      expect(law.words[2], closeTo(2048 * 65536 / most, 2));
       // All of the widest pasteboard, a pixel at its sight's end read from
       // 7.9 times as far.
       expect(law.moves, (-90, -30, 210, 120));
-      expect(law.away, (6.9 * off).ceil() + 1);
+      expect(law.away, closeTo(6.9 * most + 1, 1.01));
       expect(said(law, 0), (1, 0));
-      expect(said(law, 1024).$1, closeTo(1 / math.sqrt(0.75), 1e-6));
+      // Half of a quarter turn, whose tangent is one.
+      expect(said(law, 1024).$1, closeTo(4 / math.pi, 1e-6));
       expect(said(law, 2048).$1, closeTo(7.9, 1e-6));
       for (final (way, wide) in [(1, 50), (2, 111.80340)]) {
         final other = moved(EffectKind.opticsCompensation, {
@@ -2082,7 +2135,7 @@ void main() {
         }).about;
         expect(
           other.words[2],
-          closeTo(2048 * 65536 / (wide / 2 * math.sqrt(3)), 4),
+          closeTo(2048 * 65536 / (wide * 1.5), 4),
           reason: '$way',
         );
       }
@@ -2096,7 +2149,7 @@ void main() {
       expect(again.words[2], closeTo(2048 * 65536 / corner, 2));
       expect(
         said(again, 2048).$1,
-        closeTo(1 / math.sqrt(1 + corner * corner / off / off), 1e-6),
+        closeTo(math.atan(corner / off) / (corner / off), 1e-6),
       );
       // Its centre keyed far away, it bends what the engine still counts.
       final far = moved(
@@ -2508,6 +2561,7 @@ void main() {
         0,
         65535,
         1,
+        0,
       ]);
       expect(cut.clearShown, isNull);
       final stands = by(EffectKind.setMatte, {
@@ -2522,6 +2576,7 @@ void main() {
         1,
         0,
         65535,
+        0,
         0,
       ]);
       expect(stands.clearShown, paper);
@@ -2540,10 +2595,10 @@ void main() {
         }),
       ).law.words.sublist(4);
       expect(ChannelSource.luminance.index, 4);
-      expect(words(100, 0), [4, 1, 0, 65535, 257, 1]);
-      expect(words(50, 0), [4, 1, 0, 32639, 257, 1]);
-      expect(words(50, 100), [4, 1, 0, 0, 65535, 1]);
-      expect(words(25, 40), [4, 1, 0, 16384 + 6554 - 26214 - 1, 26214, 1]);
+      expect(words(100, 0), [4, 1, 0, 65535, 257, 1, 1]);
+      expect(words(50, 0), [4, 1, 0, 32639, 257, 1, 1]);
+      expect(words(50, 100), [4, 1, 0, 0, 65535, 1, 1]);
+      expect(words(25, 40), [4, 1, 0, 16384 + 6554 - 26214 - 1, 26214, 1, 1]);
       expect(
         leadOf(
           by(EffectKind.gradientWipe, {
@@ -2645,11 +2700,18 @@ void main() {
         ui.Rect? past(EffectOperation blend) => planOf([
           fx(kind, {'patternBlend': blend.index.toDouble()}),
         ]).inkPast(ink, stands: stands);
-        final anywhere = kind == EffectKind.fourColorGradient ? ink : stands;
-        expect(past(EffectOperation.none), anywhere, reason: kind.label);
-        expect(past(EffectOperation.normal), anywhere, reason: kind.label);
-        // By any other blend a pattern changes what is there alone.
-        expect(past(EffectOperation.multiply), ink, reason: kind.label);
+        for (final blend in EffectOperation.values) {
+          // By any blend but Normal a pattern changes what is there alone.
+          final anywhere =
+              kind != EffectKind.fourColorGradient &&
+              (blend == EffectOperation.none ||
+                  blend == EffectOperation.normal);
+          expect(
+            past(blend),
+            anywhere ? stands : ink,
+            reason: '${kind.label} by $blend',
+          );
+        }
       }
     });
 
@@ -2719,8 +2781,8 @@ void main() {
       );
     });
 
-    test('🚨the eyedropper reads nothing of one past its paper, nor over '
-        'nothing', () {
+    test('🚨the eyedropper reads nothing of one past its paper, nor of one '
+        'laid by a blend but Normal over nothing', () {
       WidePixel read(double blend, {required int x, int alpha = 0}) {
         final (:red, :green, :blue, alpha: out) = pixelThroughChain(
           [
@@ -2749,8 +2811,23 @@ void main() {
       final multiply = EffectOperation.multiply.index.toDouble();
       expect(read(multiply, x: 2).alpha, 0, reason: 'nothing to multiply');
       expect(read(multiply, x: 2, alpha: 200).alpha, 200);
+      expect(read(multiply, x: 128, alpha: 200), was);
       expect(read(1, x: 2, alpha: 200).alpha, 255);
     });
+  });
+
+  test('an Arithmetic is three tables, and none where its numbers leave every '
+      'value itself', () {
+    List<PaintedEffect> laid(Map<String, double> lanes) =>
+        paintedEffectsOf([fx(EffectKind.arithmetic, lanes)]);
+    expect(laid(const {}), isEmpty, reason: 'as it is added');
+    expect(laid(const {'arithmeticOperator': 3}), isEmpty, reason: '+ 0');
+    expect(laid(const {'blueValue': 1}), [isA<PaintedTables>()]);
+    // Multiplied by nothing, nothing is left.
+    expect(
+      laid(const {'arithmeticOperator': 11}),
+      [isA<PaintedTables>()],
+    );
   });
 
   test('a Channel Mixer is a colour laid on what shows, none as it is '

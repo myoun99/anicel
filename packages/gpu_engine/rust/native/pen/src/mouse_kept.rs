@@ -44,7 +44,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::mouse_seen;
-use crate::points::{Lost, book};
+use crate::points::{Lost, a_pixel_apart, book};
 use crate::points_win::{Move, around, made_at, mouse_history, mouse_lost, newer_than, told_alike};
 
 /// The view the mouse was over has it no more: the word of
@@ -186,8 +186,21 @@ impl Kept {
     /// and the moves kept up to its own went with the next message's: after
     /// it, the stroke gone back over them. ↩️Its millisecond alone was
     /// asked; and till 12-25 the newest at its place, however long after it.
+    ///
+    /// 🚨AND THE FIRST MADE AFTER IT WHERE THERE IS NO OTHER (🐞검증/서피스
+    /// 2026-12-26, card a-press-inside-a-stall-loses-its-first-moves): the
+    /// moves made while the UI's thread stands wait for it as ONE message, at
+    /// the last one's place — ⚠️and, by what was drawn, at times with the
+    /// time of one before it. Five of 54 pairs of strokes in one stand of a
+    /// second: the first went to its 28th move, 40 ms into the stand, and
+    /// straight on to its last; and of the second there was what the OS's 64
+    /// keep of its first moves, or of its last. The first of them, for the
+    /// line may go over the place again: what is after it is another
+    /// message's.
     pub(crate) fn take_through(&mut self, own: Move) -> Option<Vec<(Move, i64)>> {
-        let at = self.moves.iter().position(|&(kept, _)| told_alike(kept, own)).or_else(|| self.place_of(own))?;
+        let alike = || self.moves.iter().position(|&(kept, _)| told_alike(kept, own));
+        let after = || self.moves.iter().position(|&(kept, _)| a_pixel_apart((kept.0, kept.1), (own.0, own.1)));
+        let at = alike().or_else(|| self.place_of(own)).or_else(after)?;
         Some(self.moves.drain(..=at).rev().collect())
     }
 }
@@ -361,6 +374,26 @@ fn hear_sent(kept: &mut Option<Kept>) {
     }
 }
 
+/// Everything sent, and what `read` answers — this thread's own read, made
+/// now —, heard into `kept` each in its turn.
+///
+/// 🚨WHAT WAS SENT IS HEARD AGAIN ONCE THE READ IS MADE: this thread may stand
+/// between the two, for as long as a busy machine gives its turn to others,
+/// and the receiver reads on. The read made after that stand holds the
+/// newest 64 alone; heard first, it had every read sent in the stand
+/// before it taken for an older one's ([`Kept::hear`]), and the moves that
+/// those alone held were gone.
+pub(crate) fn hear_all(kept: &mut Option<Kept>, read: impl FnOnce() -> Option<Read>) {
+    hear_sent(kept);
+    let Some(read) = kept.is_some().then(read).flatten() else {
+        return;
+    };
+    hear_sent(kept);
+    if let Some(kept) = kept.as_mut() {
+        hear(kept, &read);
+    }
+}
+
 /// Hears `read` into `kept`, what is lost of it counted in the book.
 fn hear(kept: &mut Kept, read: &Read) {
     if let Some(looked) = read.since {
@@ -504,12 +537,7 @@ pub(crate) fn release() {
 /// With nothing kept, the OS's own read of it, and keeping starts from it.
 pub(crate) fn history_of(own: Move) -> Told {
     let mut kept = kept();
-    hear_sent(&mut kept);
-    if let Some(kept) = kept.as_mut()
-        && let Some(read) = mouse_seen::read(keeping())
-    {
-        hear(kept, &read);
-    }
+    hear_all(&mut kept, || mouse_seen::read(keeping()));
     let told = history_for(own, kept.as_mut(), mouse_history);
     if kept.is_none() {
         start(&mut kept, own);

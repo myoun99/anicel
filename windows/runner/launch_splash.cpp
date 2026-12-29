@@ -484,6 +484,11 @@ void LaunchSplash::Post(std::string face_files, std::string name) {
   }
 }
 
+void LaunchSplash::GiveWayTo(HWND window) {
+  if (window_ && ::GetForegroundWindow() == window_) BringForward(window);
+  Close();
+}
+
 void LaunchSplash::Close() {
   if (window_) {
     ::PostMessage(window_, kCloseMessage, 0, 0);

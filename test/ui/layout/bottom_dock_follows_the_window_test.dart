@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 
 import '../../helpers/test_window.dart';
@@ -131,8 +132,10 @@ void main() {
     ) async {
       await pumpAt(tester, Size(1600, height));
       final opened = regionHeight(tester);
+      // Of what the top strip leaves of the window, whether the canvas runs
+      // on up under it or not.
       final half =
-          tester.getSize(find.byType(EditorWorkspace)).height *
+          (height - tester.getRect(find.byType(EditorTopStrip)).bottom) *
           EditorWorkspace.bottomDockCeilingFraction;
       await growTimeline(tester, height);
       expect(regionHeight(tester), closeTo(math.max(half, opened), 1));

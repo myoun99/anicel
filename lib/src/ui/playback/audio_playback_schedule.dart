@@ -618,6 +618,20 @@ _residentSources({
   return (sources: sources, byMixIndex: byMixIndex, cannotPlay: cannotPlay);
 }
 
+/// What a streamed [source] is read through its filters by, its checkpoints
+/// made ([AudioConformStore.cannotPlayAt] has asked) — null for one that
+/// plays as it lies.
+FilteredStream? _filteredStreamOf(
+  AudioMixSourceOf source,
+  AudioConformStore conformStore,
+) => switch (source.filtered) {
+  null => null,
+  final span => (
+    span: span,
+    checkpoints: conformStore.filterCheckpointsFor(source.path, span)!,
+  ),
+};
+
 /// The window a streamed source [clip] needs right now: trailing behind
 /// the playhead and leading in front of it, clamped into the clip's own
 /// span (and, by the reader, into the file).
@@ -668,12 +682,16 @@ final class WindowedUploadPlan {
     required this.clips,
     required this.resident,
     required this.reads,
+    required this.streamed,
     required this.cannotPlay,
   });
 
   final List<AudioMixClip> clips;
   final List<AudioMixSource> resident;
   final List<StreamWindowRead> reads;
+
+  /// The sounds [reads] are windows of.
+  final Set<String> streamed;
 
   /// The mix's sources whose clips this upload leaves out, and why
   /// ([AudioConformStore.cannotPlayAt]): nothing is making them ready to
@@ -737,6 +755,7 @@ WindowedUploadPlan? planWindowedMixUpload({
   }
 
   final cannotPlay = resident.cannotPlay;
+  final streamed = <String>{};
   final clips = <AudioMixClip>[];
   final reads = <StreamWindowRead>[];
   final at = (
@@ -757,23 +776,15 @@ WindowedUploadPlan? planWindowedMixUpload({
     if (cannotPlay.containsKey(path)) {
       continue;
     }
+    streamed.add(path);
     final reader = conformStore.streamReaderFor(path)!;
     clips.add(clip.pointedAt(resident.sources.length + reads.length));
-    final filtered = source.filtered;
     reads.add(
       _streamWindowRead(
         clip,
         reader: reader,
         at: at,
-        filtered: filtered == null
-            ? null
-            : (
-                span: filtered,
-                checkpoints: conformStore.filterCheckpointsFor(
-                  path,
-                  filtered,
-                )!,
-              ),
+        filtered: _filteredStreamOf(source, conformStore),
       ),
     );
   }
@@ -781,6 +792,7 @@ WindowedUploadPlan? planWindowedMixUpload({
     clips: clips,
     resident: resident.sources,
     reads: reads,
+    streamed: streamed,
     cannotPlay: cannotPlay,
   );
 }

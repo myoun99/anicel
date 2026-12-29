@@ -717,6 +717,25 @@ void main() {
       final bare = cut([layer('a')]);
       expect(pick(bare, CanvasPoint(x: 6, y: 6), [ramp]), 0xFFCFCFCF);
     });
+
+    test('and one that is off, or mixed by none, leaves what is under it', () {
+      final adjustment = Layer(
+        id: const LayerId('adjusts'),
+        name: 'adjusts',
+        kind: LayerKind.adjustment,
+        frames: const [],
+        effects: [worn],
+      );
+      for (final idle in [
+        adjustment.copyWith(isVisible: false),
+        adjustment.copyWith(opacity: 0),
+      ]) {
+        expect(
+          pick(cut([layer('a'), idle]), CanvasPoint(x: 2, y: 2)),
+          0xFFC8280A,
+        );
+      }
+    });
   });
 
   group('the dropper reads FINISHED pixels', () {
@@ -762,6 +781,32 @@ void main() {
         isNot(0xFF404040),
         reason: 'reading the ink as drawn would report the unbrightened gray',
       );
+    });
+
+    test('a pattern laid by None is picked off a cel held open where that is '
+        'clear — but off none that shows nothing', () {
+      final row = layer('a').copyWith(
+        effects: [
+          LayerEffect(
+            id: const EffectId('checkers'),
+            kind: EffectKind.checkerboard,
+            parameters: {
+              'patternSizeFrom': EffectParameter(value: 1),
+              'patternWidth': EffectParameter(value: 64),
+              'patternBlend': EffectParameter(value: 0),
+            },
+          ),
+        ],
+      );
+      int? held({required bool shows}) => sampleCompositeColor(
+        cut: cut([row]),
+        frameIndex: 0,
+        surfaceResolver: (_, _) => surfaceWithPixels(const {}),
+        point: CanvasPoint(x: 2, y: 2),
+        held: (_, _) => (paper: canvasSize, shows: shows, at: (_, _) => 0),
+      );
+      expect(held(shows: true), 0xFFFFFFFF);
+      expect(held(shows: false), isNull);
     });
 
     test('a pixel the color key erased is not pickable in either mode', () {

@@ -169,9 +169,9 @@ PsPattern? _readPatternRecord(PhotoshopByteReader record) {
 /// dark means paint — so a Photoshop paper and a Clip Studio one behave
 /// alike. Inverting, brightening and contrast are `brushTipMaskWithLevels`'
 /// job, shared with the Clip Studio importer. Patterns larger than
-/// [maxBrushTipMaskSide] come down through the app's one resampler; paper
-/// tiles at that size, and a 2048px pattern would otherwise cost megabytes
-/// in every saved preset.
+/// [maxBrushTipMaskSide] come down through the app's one resampler — a
+/// 2048px pattern would otherwise cost megabytes in every saved preset — and
+/// tile at a scale as much larger ([brushPaperScale]).
 ///
 /// 🚨THE SAME TAIL EVERY COVERAGE SOURCE ENDS WITH. This used to fuse its
 /// own box downscale and its own centred-square padding into one loop —

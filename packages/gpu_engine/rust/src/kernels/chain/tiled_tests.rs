@@ -123,6 +123,27 @@ fn a_wall_is_the_mean_of_what_a_pixel_covers_of_it() {
     }
 }
 
+/// Every other column is pushed and the ones between lie as the first does,
+/// however far one is pushed and either way.
+#[test]
+fn a_wall_pushed_goes_by_turns() {
+    let paper = [0, 0, 30, 30];
+    let of = |pushed: f64| {
+        let out = made(&Wall { paper, begins: [0.0; 2], pushed, ..STILL }, ink);
+        let at = |x: i32, y: i32| pixels().position(|pixel| pixel == (x, y)).map(|at| out[at]).expect("a pixel");
+        let first: Vec<u32> = (0..90).map(|y| at(7, y)).collect();
+        (0..7)
+            .map(|tile| {
+                let column: Vec<u32> = (0..90).map(|y| at(7 + 30 * tile, y)).collect();
+                (0..30).find(|&down| (0..60).all(|y| column[y + down] == first[y])).expect("the first, pushed")
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(of(15.0), [0, 15, 0, 15, 0, 15, 0]);
+    assert_eq!(of(10.0), [0, 10, 0, 10, 0, 10, 0]);
+    assert_eq!(of(-10.0), [0, 20, 0, 20, 0, 20, 0]);
+}
+
 /// One tile where the paper lies, laid whole, is the very pixels; and past
 /// the paper there is nothing to lay.
 #[test]

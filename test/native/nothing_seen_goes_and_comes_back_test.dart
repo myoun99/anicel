@@ -250,7 +250,11 @@ void main() {
         await app.frames(4);
         final line = app.session.historyManager.undoCount;
         expect(line, bare + 1, reason: '⛔premise: a line, before $said');
-        expect(app.seesThrough, beneath, reason: '⛔premise: seen $how');
+        expect(
+          app.seesThrough,
+          beneath,
+          reason: '⛔premise: seen $how, before $said',
+        );
         expect(app.seen.last, greaterThan(100), reason: '⛔premise: a line');
 
         app.seen.clear();

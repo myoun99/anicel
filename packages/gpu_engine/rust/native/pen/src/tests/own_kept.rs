@@ -42,7 +42,7 @@ impl Drop for KeptIn {
 /// A maker nobody has, for no tablet of this machine's to be taken for it.
 pub(super) const CINTIQ_S: Make = Make { vendor: 0x1_056A, product: 0x03FD, version: 0x0110, page: 0xFF0D, usage: 1 };
 
-fn found(id: u8, form: Form) -> Kept {
+pub(super) fn found(id: u8, form: Form) -> Kept {
     Kept { make: CINTIQ_S, id, long: 16, form }
 }
 

@@ -50,6 +50,7 @@ final class EngineChainHolds {
   EngineChainHolds({
     required int Function() room,
     required this.ofThePensFrame,
+    this.besides,
   }) : _room = room;
 
   /// Whether these are of the frame a canvas stands on to draw
@@ -60,6 +61,23 @@ final class EngineChainHolds {
   /// one to a source is that frame's to keep, and a recording into any
   /// other holds takes none of its places (`FxPluginStages._keptSteps`).
   final bool ofThePensFrame;
+
+  /// Other holds that may keep what these do not — the frames' made ahead,
+  /// for the frame a canvas stands on: what those keep is laid from there
+  /// ([under]), and no chain is run for it.
+  ///
+  /// 🚨THE FIRST STROKE ON A FRAME STEPPED TO RAN ITS FOLDERS' CHAINS
+  /// (card the-first-stroke-on-a-stepped-frame-runs-its-folders-again): the
+  /// frame's picture was made ahead, so nothing was laid as the canvas came
+  /// to stand on it, and these held nothing of it till the pen was down —
+  /// with the same put kept a line away. 🔬Main PC, 2026-12-27, a cut under
+  /// one wide blur, 58 strokes behind frame keys: 7–36 ms of the GPU in the
+  /// first stroke on each frame, however long after the key, and none in
+  /// the next one there.
+  ///
+  /// ⛔Laid from there, never moved here: nothing is held twice, and what
+  /// they let go of these run for themselves, as ever.
+  final EngineChainHolds? besides;
 
   /// The hold the plans of [engine] name ([GpuPlan.chainHeld]): that
   /// engine's own, made for the first of its plans to ask. What these
@@ -128,11 +146,25 @@ final class EngineChainHolds {
         .id;
   }
 
+  /// Where [engine]'s plan has what [key] shows held: under its number here
+  /// ([idOf]) — or in the holds [besides], where they keep it and these do
+  /// not.
+  ChainHold under(GpuEngine engine, Object key) {
+    final besides = this.besides;
+    return besides != null && !_keepsHere(key) && besides.keeps(key)
+        ? besides.under(engine, key)
+        : (held: heldOf(engine), id: idOf(key));
+  }
+
   /// Whether the engine keeps what [key] shows as a run put it: weighed
   /// so ([settleOnce]) and not let go of since — a plan that names it lays
   /// that, and runs none of its chain, so none of the steps run apart in
-  /// it is met (`GpuPlan.chainStepHeld`). A LOOKUP: it names nothing.
+  /// it is met (`GpuPlan.chainStepHeld`) —, here or in the holds [besides]
+  /// ([under]). A LOOKUP: it names nothing.
   bool keeps(Object key) =>
+      _keepsHere(key) || (besides?.keeps(key) ?? false);
+
+  bool _keepsHere(Object key) =>
       ((_asked[key] ?? _holds.peek(key))?.bytes ?? 0) > 0;
 
   /// Weighs each hold the plan just planned named ([idOf]) — what its run
@@ -165,7 +197,11 @@ final class EngineChainHolds {
   /// kept is there once its done is told. ↩️Weighed as its plan was freed,
   /// each would weigh nothing then and be kept past the room. ⏳브러시/
   /// 렌더링, the user asleep; theirs to overturn.
+  ///
+  /// What it named in the holds [besides] is weighed there again: the
+  /// newest of theirs, and stood on by no one for it.
   void settleOnce(Future<void>? done, {Object? standing}) {
+    besides?.settleOnce(done);
     final named = [
       for (final key in _naming) (key: key, hold: _asked[key]!..runs += 1),
     ];
@@ -305,6 +341,9 @@ final class EngineChainHolds {
     _held.free();
   }
 }
+
+/// Where what a chain put is held: [held], under [id].
+typedef ChainHold = ({GpuHeldChains held, int id});
 
 /// A number the engine holds a chain's put under, what it weighed when
 /// last settled, the runs naming it still to be done, and who stands on it

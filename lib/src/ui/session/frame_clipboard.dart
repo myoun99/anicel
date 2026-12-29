@@ -34,7 +34,9 @@ import '../../services/canvas_selection_region.dart';
 import '../../services/canvas_selection_shape.dart';
 import '../../services/cut_piece_lift.dart' show readCutPieceAhead;
 import '../../services/bitmap_surface_geometry.dart'
-    show bitmapSurfaceContentBounds, resizeBitmapSurfaceCanvas;
+    show bitmapSurfaceContentBounds;
+import '../../services/brush_frame_store.dart'
+    show CopiedPicture, LaidOnItsCanvas;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cel_picture_replace_command.dart';
 import '../../services/editing/cut_duplicate_helpers.dart'
@@ -856,7 +858,7 @@ class FrameClipboard implements BringsMedia {
   /// — taken at the copy, for the reason [_celsCarriedBy] gives.
   ///
   /// Of [cels], those [row] holds — in the cut it is in.
-  Map<FrameId, BitmapSurface> _picturesCarriedBy(Layer row, List<Frame> cels) {
+  Map<FrameId, CopiedPicture> _picturesCarriedBy(Layer row, List<Frame> cels) {
     final cut = _cutHolding(row.id);
     if (cut == null) {
       return const {};
@@ -1087,8 +1089,8 @@ class FrameClipboard implements BringsMedia {
   /// A picture with nothing on it, at [canvas]: what a copy of a blank block
   /// hangs in a synced row's cel (F-545 ④) and what a cut or a delete
   /// leaves in one (H101).
-  BitmapSurface _blankPictureAt(CanvasSize canvas) =>
-      BitmapSurface(canvasSize: canvas);
+  CopiedPicture _blankPictureAt(CanvasSize canvas) =>
+      (surface: BitmapSurface(canvasSize: canvas), notAsSaved: false);
 
   void cutRunAtCurrentFrame() => cutAt(timelinePlace);
 
@@ -2127,11 +2129,11 @@ class FrameClipboard implements BringsMedia {
     // across this after the splice (F-62). Empty for a LINKED paste, which
     // mints nothing.
     final mintedByLayer =
-        <(LayerId, Map<FrameId, FrameId>, Map<FrameId, BitmapSurface>)>[];
+        <(LayerId, Map<FrameId, FrameId>, Map<FrameId, CopiedPicture>)>[];
     // Which handwriting each pasted block starts as a copy of, per row —
     // linked or not, a block writes on the conte for itself.
     final handwritten =
-        <(LayerId, Map<String, String>, Map<String, BitmapSurface>)>[];
+        <(LayerId, Map<String, String>, Map<String, CopiedPicture>)>[];
     final landings = _landingsOn(place, copied, independent: independent);
     // The cels it hangs pictures in are asked whether they read before
     // anything lands: once the step has begun, a refusal would leave the
@@ -2350,12 +2352,11 @@ class FrameClipboard implements BringsMedia {
     for (final MapEntry(key: cel, value: drawing) in taken.entries) {
       final key = _project.brushFrameKeyForCut(cut, landing.target.id, cel);
       final now = coordinator.currentSurfaceOf(key);
-      final picture = resizeBitmapSurfaceCanvas(
-        landing.pictures[drawing] ?? _blankPictureAt(cut.canvasSize),
-        cut.canvasSize,
-      );
-      if (identical(picture, now) ||
-          !picture.showsSomething && !now.showsSomething) {
+      final picture =
+          (landing.pictures[drawing] ?? _blankPictureAt(cut.canvasSize))
+              .laidOn(cut.canvasSize);
+      if (identical(picture.surface, now) ||
+          !picture.surface.showsSomething && !now.showsSomething) {
         continue;
       }
       _project.historyManager.execute(
@@ -2717,8 +2718,8 @@ typedef _PasteLanding = ({
   TimelineClipRow clip,
   List<Frame> cels,
   List<AudioClip> sounds,
-  Map<FrameId, BitmapSurface> pictures,
-  Map<String, BitmapSurface> handwriting,
+  Map<FrameId, CopiedPicture> pictures,
+  Map<String, CopiedPicture> handwriting,
 });
 
 /// The track's transition row as a paste leaves it, and how many of the
@@ -2954,12 +2955,12 @@ class _CopiedRow {
   /// The pictures those cels showed when they were copied, by cel id — BY
   /// VALUE so a paste in any cut brings the drawing (F-161). A cel with no
   /// picture of its own is simply absent.
-  final Map<FrameId, BitmapSurface> pictures;
+  final Map<FrameId, CopiedPicture> pictures;
 
   /// The handwriting the clip's blocks showed on the conte when they were
   /// copied, by each block's id — BY VALUE for [pictures]' reason. A block
   /// never written on is simply absent.
-  final Map<String, BitmapSurface> handwriting;
+  final Map<String, CopiedPicture> handwriting;
 
   /// How many blocks and keys it holds.
   int get blocksAndKeys => clip.exposures.length + _keysShownBy(keys);
@@ -3044,7 +3045,7 @@ class FrameBoard {
         .where((row) => row.layerId == copy.layerId)
         .firstOrNull;
     final picture =
-        standing?.pictures[copy?.frameId] ?? heldPictures.firstOrNull;
+        standing?.pictures[copy?.frameId]?.surface ?? heldPictures.firstOrNull;
     if (picture == null) {
       return null;
     }
@@ -3066,7 +3067,7 @@ class FrameBoard {
   /// to weigh.
   Iterable<BitmapSurface> get heldPictures => [
     for (final row in _copy?.rows ?? const <_CopiedRow>[])
-      ...row.pictures.values,
+      for (final picture in row.pictures.values) picture.surface,
   ];
 }
 

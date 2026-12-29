@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/on_a_worker.dart';
 import '../../services/flutter_test_run.dart';
 import '../../models/export_format_selection.dart';
 import '../../native/qa_video_encoder.dart';
@@ -22,6 +23,12 @@ import 'video_export_service.dart'
 /// The ffmpeg check is one `-version` run, async; until it lands the
 /// pairs the OS cannot take stay pessimistically off (they pop in when
 /// the answer arrives — honest at every moment).
+///
+/// 🚨Asked on a worker: the answer is awaited, but the program is started by
+/// the thread that asks, and it stands till the system has it running. ↩️Run
+/// here till 2026-12-27 — the user's app stood 1.18 s as the export window
+/// opened, 12-26 (card the-export-window-starts-a-program-on-the-screens-
+/// thread).
 class ExportFormatAvailability extends ChangeNotifier {
   ExportFormatAvailability({
     QaVideoEncoder? Function()? encoderResolver,
@@ -47,7 +54,7 @@ class ExportFormatAvailability extends ChangeNotifier {
             );
       }
     }
-    unawaited(_checkFfmpeg(ffmpegCheck ?? _defaultFfmpegCheck));
+    unawaited(_checkFfmpeg(ffmpegCheck ?? () => onAWorker(_ffmpegAnswers)));
   }
 
   /// Every pair allowed, immediately — the widget-test default (the fake
@@ -64,7 +71,13 @@ class ExportFormatAvailability extends ChangeNotifier {
   bool? _ffmpegPresent;
   bool _disposed = false;
 
-  static Future<bool> _defaultFfmpegCheck() async {
+  /// How many times this isolate started ffmpeg to see whether it is there
+  /// — none a worker did.
+  @visibleForTesting
+  static int debugStartedHere = 0;
+
+  static Future<bool> _ffmpegAnswers() async {
+    debugStartedHere += 1;
     try {
       final result = await Process.run('ffmpeg', const ['-version']);
       return result.exitCode == 0;

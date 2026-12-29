@@ -572,7 +572,7 @@ void main() {
     await pool.addMediaAssets([path], carried: true);
     File(path).deleteSync();
 
-    pool.refreshMediaExistence();
+    await pool.refreshMediaExistence();
 
     expect(
       pool.missingMediaPaths,

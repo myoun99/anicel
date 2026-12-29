@@ -44,7 +44,7 @@ class StrokeCorners {
     CanvasPoint back,
     CanvasPoint here,
     CanvasPoint ahead,
-  ) => _turnAt(here, back, ahead) >= _sharpest;
+  ) => turnBetween(back, here, ahead) >= _sharpest;
 
   /// The line since its start or its last corner, and how far along it
   /// each point stands.
@@ -152,7 +152,7 @@ class StrokeCorners {
 
 /// How far the way from [back] through [here] to [ahead] turns at [here],
 /// in radians — none where either side has no length.
-double _turnAt(CanvasPoint here, CanvasPoint back, CanvasPoint ahead) {
+double turnBetween(CanvasPoint back, CanvasPoint here, CanvasPoint ahead) {
   final inX = here.x - back.x;
   final inY = here.y - back.y;
   final outX = ahead.x - here.x;

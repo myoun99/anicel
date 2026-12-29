@@ -7,15 +7,16 @@ import 'package:flutter/painting.dart' show EdgeInsets;
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
 import '../core/black_and_white.dart';
+import '../core/channel_arithmetic.dart';
 import '../core/channel_curves.dart';
 import '../core/channel_shift.dart';
 import '../core/channel_tables.dart';
 import '../core/color_change.dart';
 import '../core/color_gradient.dart';
 import '../core/color_matrix.dart';
-import '../core/color_noise.dart';
 import '../core/color_steps.dart';
 import '../core/four_colors.dart';
+import '../core/grain.dart';
 import '../core/hls_change.dart';
 import '../core/laid_pattern.dart';
 import '../core/light_band.dart';
@@ -383,6 +384,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ),
     ),
     EffectKind.channelMixer => _mixerPart(effect),
+    EffectKind.arithmetic => _arithmeticPart(effect),
     EffectKind.levels => _levelsPart(effect),
     EffectKind.colorBalance => _curvesPart(_balanceCurves(effect)),
     EffectKind.colorBalanceHls => _changePart(
@@ -459,11 +461,11 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     ),
     EffectKind.noise => _PixelPart(
       PaintedNoise(
-        ColorNoise.of(
+        Grain(
           effect.parameter('noiseAmount') / 100,
           // A sample of a frame nobody named is the first's.
           frame: effect.frame ?? 0,
-          eachChannel: effect.flag('useColorNoise'),
+          coloured: effect.flag('useColorNoise'),
         ),
       ),
     ),
@@ -783,6 +785,28 @@ const _colourChannels = ['red', 'green', 'blue'];
 _PaintPart _curvesPart(List<ChannelCurve> colours) =>
     _PixelPart(PaintedTables(ChannelTables.of(colours)));
 
+/// fx Arithmetic: red, green and blue each worked with its number — nothing
+/// where that leaves all three as they are.
+_PaintPart _arithmeticPart(ResolvedLayerEffect effect) {
+  final sums = [
+    for (final channel in _colourChannels)
+      ChannelArithmetic(
+        ChannelSum.values[effect.parameter('arithmeticOperator').round()],
+        effect.parameter('${channel}Value'),
+        clips: effect.flag('clipResultValues'),
+      ),
+  ];
+  return sums.every((sum) => sum.changesNone)
+      ? const _NoPart()
+      : _PixelPart(
+          PaintedTables(
+            ChannelTables.of([
+              for (final sum in sums) sum.of,
+            ], inWholeBytes: true),
+          ),
+        );
+}
+
 /// fx Exposure's curves: the Master's for the three, or each channel's own
 /// — the words of its Channels, in order.
 List<ChannelCurve> _exposureCurves(ResolvedLayerEffect effect) {
@@ -1077,6 +1101,11 @@ _PaintPart _chokePart(ResolvedLayerEffect effect) {
 /// blur: the threshold dynamics of Merriman, Bence and Osher ("Diffusion
 /// generated motion by mean curvature", 1992). A hundred of
 /// its Gray Level Softness cuts nothing, and the blur is what is left.
+///
+/// ↩️A draft of it, never landed, was held to fifteen of After Effects 2027's
+/// (2026-12-26, card warps-edges-and-light-join-the-fx-list), a blur cut
+/// between two levels by its Choke. This is another formula (card
+/// effects-made-our-own-way).
 _PaintPart _matteChokePart(ResolvedLayerEffect effect) {
   final stages = [
     for (final stage in const ['1', '2']) ...[
@@ -1187,11 +1216,8 @@ _PaintPart _tritonePart(ResolvedLayerEffect effect) {
       ).of,
   ]);
   final laid = 1 - effect.parameter('toneBlend') / 100;
-  return _SpatialPart([
-    PaintedColour(grey),
-    PaintedTables(tables),
-    if (laid < 1) PaintedMix(laid, back: 2),
-  ], byPixel: (pixel, on) {
+  final made = _mixedIn([PaintedColour(grey), PaintedTables(tables)], laid);
+  return _SpatialPart(made, byPixel: (pixel, on) {
     final light = luminanceOf(pixel.red, pixel.green, pixel.blue).round();
     final toned = tables.through((
       red: light,
@@ -1529,7 +1555,15 @@ _PaintPart _pinnedPart(ui.Rect paper, List<(double, double)> corners) {
 /// but for its Blending Mode None.
 ///
 /// Its Link takes its Size, or that and its Feather, as many times as large
-/// as what it shows, as the words of its menu say.
+/// as what it shows: linked, they are told on the picture and not on the
+/// paper — a stop's field and the image of it, which is that times the
+/// magnification (Hecht, "Optics", §5.3) —, so what the glass takes in stays
+/// what it was however much larger it shows it.
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬Its Link takes its Size, or that and its
+/// Feather, as many times as large as what it shows (After Effects 2027, 검증
+/// 2026-12-24).」 That is what the law above has it do too, so no picture
+/// changed with it (🗣️유저 12-28, card effects-made-our-own-way-Q1).
 _PaintPart _magnifiedPart(
   ResolvedLayerEffect effect,
   ui.Rect paper,
@@ -1557,36 +1591,50 @@ _PaintPart _magnifiedPart(
   );
 }
 
-/// fx Find Edges, where any of it shows over the picture.
-_PaintPart _edgesPart(ResolvedLayerEffect effect) {
-  final laid = 1 - effect.parameter('edgesBlend') / 100;
-  return laid <= 0
-      ? const _NoPart()
-      : _roundPart(
-          RoundLaw.edges(inverted: effect.flag('invertEdges'), laid: laid),
-        );
-}
+/// fx Find Edges: the picture as OKLab has it, and its lines.
+_PaintPart _edgesPart(ResolvedLayerEffect effect) => _blendedPart(
+  effect,
+  'edgesBlend',
+  [
+    const PaintedInLab(),
+    PaintedRound(RoundLaw.edges(inverted: effect.flag('invertEdges'))),
+  ],
+);
 
-/// An emboss, where any of it shows over the picture — none where a pixel's
-/// own colour is lit by nothing.
+/// An emboss: how high the picture stands, softened as far as Relief says,
+/// and that surface lit — nothing where a pixel's own colour lies flat. No
+/// slope is shorter than a pixel, but as much less steep.
 _PaintPart _embossPart(
   ResolvedLayerEffect effect, {
   required bool ofItsOwnColour,
 }) {
   final relief = effect.parameter('relief');
-  final times = effect.parameter('embossContrast') / 100;
-  final laid = 1 - effect.parameter('embossBlend') / 100;
-  return laid <= 0 || (ofItsOwnColour && (relief <= 0 || times <= 0))
-      ? const _NoPart()
-      : _roundPart(
-          RoundLaw.emboss(
-            degrees: effect.parameter('embossDirection'),
-            relief: relief,
-            times: times,
-            ofItsOwnColour: ofItsOwnColour,
-            laid: laid,
-          ),
-        );
+  final steep = effect.parameter('embossContrast') / 100 * math.min(relief, 1);
+  if (ofItsOwnColour && steep <= 0) {
+    return const _NoPart();
+  }
+  final height = GaussianBlur.soft(math.max(relief, 1));
+  return _blendedPart(effect, 'embossBlend', [
+    PaintedHeight(reach: height.wholeReach.$1),
+    height,
+    PaintedRelief(
+      height,
+      degrees: effect.parameter('embossDirection'),
+      steep: steep,
+      ofItsOwnColour: ofItsOwnColour,
+    ),
+  ]);
+}
+
+/// What [effect] has [made] of the picture, laid over it but for the percent
+/// of it that its lane [blend] keeps — nothing where that is all of it.
+_PaintPart _blendedPart(
+  ResolvedLayerEffect effect,
+  String blend,
+  List<PaintedEffect> made,
+) {
+  final laid = 1 - effect.parameter(blend) / 100;
+  return laid <= 0 ? const _NoPart() : _SpatialPart(_mixedIn(made, laid));
 }
 
 /// What a chain draws in its turn — a step's lead, or a painted effect — by
@@ -1829,6 +1877,16 @@ final class GaussianBlur extends WayBlur {
   /// ([PaintedWipe.through]) — asked no farther than it reaches.
   double weighs(int far) =>
       far == 0 ? 1 : alikeExp(-far * far / (2 * sigmaX * sigmaX));
+
+  /// How much an edge it softens rises between the two pixels beside its
+  /// first — as steep as any slope it leaves —, of all that edge rises.
+  double get steepest {
+    var all = weighs(0);
+    for (var far = 1; far <= wholeReach.$1; far += 1) {
+      all += 2 * weighs(far);
+    }
+    return (weighs(0) + weighs(1)) / all;
+  }
 }
 
 /// fx Fast Box Blur ([_boxBlurPart]) as the engine takes it: how far its box
@@ -1838,6 +1896,13 @@ final class GaussianBlur extends WayBlur {
 /// A box 2·radius + 1 pixels long, what a radius runs on past a pixel taken
 /// of the next one out (Gwosdek, Grewenig, Bruhn and Weickert, "Theoretical
 /// foundations of Gaussian convolution by extended box filtering", 2011).
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬As After Effects' lays it (검증
+/// 2026-12-23, on what-reads-round-a-pixel-joins-the-fx-list): a box
+/// 2·radius + 1 pixels long, what a radius runs on past a pixel taken of the
+/// next one out — to 0.02 of 255 once and three times over.」 The sums are the
+/// same still; what they stand on is told anew since (유저: our own, on
+/// published formulas — card effects-made-our-own-way).
 final class BoxBlur extends WayBlur {
   BoxBlur.along(
     double dimensions, {
@@ -1899,9 +1964,9 @@ final class PaintedPattern extends PaintedByPixel {
 
   final ResolvedLayerEffect effect;
 
-  /// By itself and as Normal it lies on the whole paper; by any other blend
+  /// By itself and by Normal it lies on the whole paper; by any other blend
   /// it changes the picture's colour alone: where there is none there is
-  /// nothing to blend with.
+  /// nothing to blend with (pattern.wgsl has whose word that is).
   @override
   bool get drawsAnywhere =>
       laying.over == null || laying.over == LayerBlendMode.normal;
@@ -2063,12 +2128,12 @@ WideColour _wideColourOf(int word) => (
   blue: (word >> 16 & 0xff) * 257,
 );
 
-/// Grain ([ColorNoise]): the straight colours of what lies there, each
-/// thrown up or down (`Colour::Noise`).
+/// Grain ([Grain]): the straight colours of what lies there, each thrown a
+/// little lighter or darker (`Colour::Noise`).
 final class PaintedNoise extends PaintedByPixel {
   const PaintedNoise(this.noise);
 
-  final ColorNoise noise;
+  final Grain noise;
 
   @override
   WidePixel through(WidePixel pixel, PixelOfPaper on) => _coloured(
@@ -2097,9 +2162,30 @@ final class PaintedBright extends PaintedEffect {
   final List<int> words;
 }
 
+/// The picture as OKLab has it (`Colour::Lab`): what fx Find Edges tells an
+/// edge by.
+final class PaintedInLab extends PaintedEffect {
+  const PaintedInLab();
+}
+
+/// How high the picture stands, as opaque and as bright as it is, as it lies
+/// and by the paper's edge (`Colour::Height`): what an emboss lights the
+/// slopes of ([PaintedRelief]).
+final class PaintedHeight extends PaintedEffect {
+  const PaintedHeight({required this.reach});
+
+  /// What is to soften it reaches so far.
+  final int reach;
+
+  /// What the paper's edge holds stands past the paper as well, and what
+  /// softens it reads that from the pixel past the last one lit.
+  @override
+  ui.Rect past(ui.Rect drawn) => drawn.inflate(reach + 1.0);
+}
+
 /// A [law] that makes each pixel of the ones a little way round it — fx
-/// Sharpen, Find Edges and the two embosses, and what a choke grows and
-/// shrinks by (`Colour::Sharpen` and its kin).
+/// Sharpen and Find Edges, and what a choke grows and shrinks by
+/// (`Colour::Sharpen` and its kin).
 final class PaintedRound extends PaintedEffect {
   const PaintedRound(this.law);
 
@@ -2282,25 +2368,63 @@ final class PaintedBevel extends PaintedEffect {
     required int argb,
     required double intensity,
   }) : words = [
-         (256 / _steepest(height)).round(),
+         (256 / height.steepest).round(),
          (-turnSin(degrees) * 4096).round(),
          (turnCos(degrees) * 4096).round(),
          for (final channel in const [argbRed, argbGreen, argbBlue])
            (channel(argb) / 255 * intensity * 65536).round(),
        ];
 
-  /// How much an edge [height] blurs rises between the two pixels beside its
-  /// first.
-  static double _steepest(GaussianBlur height) {
-    var all = height.weighs(0);
-    for (var far = 1; far <= height.wholeReach.$1; far += 1) {
-      all += 2 * height.weighs(far);
-    }
-    return (height.weighs(0) + height.weighs(1)) / all;
-  }
-
   /// bevel.wgsl's: how many times, of 256, the way from the light, of 4096,
   /// and its light, of 65536.
+  final List<int> words;
+
+  /// Those beside each too, whose height it rises from.
+  @override
+  ui.Rect takes(ui.Rect shows) => shows.inflate(1);
+}
+
+/// The picture, or a middle grey as opaque, lit as a surface as high as the
+/// effect before it — the picture's height ([PaintedHeight]), softened —
+/// says (`Op::Laid`, blur/relief.wgsl). It draws no pixel more nor less.
+///
+/// 📐A light thirty degrees high, whose sine is a half, leaves what lies flat
+/// as it was: a middle grey stays one. How steep a surface is of so much
+/// height is the effect's own to say: here the edge of what is drawn, or one
+/// of black and white, is a slope of forty-five degrees at [steep] of one —
+/// so the wider it is softened the higher it stands, and is as steep. ↩️Till
+/// 2026-12-28 an emboss was a difference between two pixels, so many times
+/// over (relief.wgsl has it).
+final class PaintedRelief extends PaintedEffect {
+  /// What [height] softens lit from [degrees], up at 0 and clockwise.
+  PaintedRelief(
+    GaussianBlur height, {
+    required double degrees,
+    required double steep,
+    required bool ofItsOwnColour,
+  }) : words = [
+         _rise(_whole / 2 * height.steepest / steep),
+         (turnSin(degrees) * _far).round(),
+         (-turnCos(degrees) * _far).round(),
+         if (ofItsOwnColour) 1 else 0,
+       ];
+
+  /// All a height may be, of which being all opaque is a half and being all
+  /// bright the other.
+  static const int _whole = 65535;
+
+  /// How far the light comes from along the paper, of 4096 all together:
+  /// thirty degrees up, by the cosine of that.
+  static const double _far = 4096 * 0.8660254037844386;
+
+  /// The kernel's own bounds: none less than one, nor past its word — a
+  /// surface of no steepness, which is flat.
+  static int _rise(double by) =>
+      by < 0x7fffffff ? math.max(by.round(), 1) : 0x7fffffff;
+
+  /// relief.wgsl's, before the paper's: how much a height rises between a
+  /// pixel's two neighbours at forty-five degrees, where the light comes
+  /// from, and whether it is the picture's own colour that is lit.
   final List<int> words;
 
   /// Those beside each too, whose height it rises from.
@@ -2461,22 +2585,19 @@ List<PaintedEffect> paintedEffectsOf(
           painted.add(PaintedColour(next));
         }
       case _PixelPart(:final made):
-        painted.addAll(_mixedIn([made], effect));
+        painted.addAll(_mixedIn([made], effect.effectOpacity));
       case _SpatialPart(:final made):
-        painted.addAll(_mixedIn(made, effect));
+        painted.addAll(_mixedIn(made, effect.effectOpacity));
     }
   }
   return painted;
 }
 
-/// [made] of [effect], and its mix where it lays less than all of it.
-List<PaintedEffect> _mixedIn(
-  List<PaintedEffect> made,
-  ResolvedLayerEffect effect,
-) => [
+/// What an effect has [made], and its mix where it lays less than all of it:
+/// [share].
+List<PaintedEffect> _mixedIn(List<PaintedEffect> made, double share) => [
   ...made,
-  if (effect.effectOpacity case final share when share < 1)
-    PaintedMix(share, back: made.length),
+  if (share < 1) PaintedMix(share, back: made.length),
 ];
 
 /// A directional blur: a step of passes along its way.
@@ -2736,6 +2857,12 @@ final class PaperEdgeEffect extends EffectStepLead {
 ///
 /// A whole number of blocks a way, a pixel two of them share mixed of both by
 /// how much of it lies in each.
+///
+/// ↩️Till 2026-12-26 it said here: 「🔬As After Effects' cuts its layer (검증
+/// 2026-12-23, on what-reads-round-a-pixel-joins-the-fx-list) … but at the
+/// paper's outermost pixels, which AE leaves a hundredth clear.」 It cuts and
+/// mixes the same still; a sharp block's one pixel is its middle's since
+/// (mosaic.wgsl).
 final class MosaicEffect extends EffectStepLead {
   const MosaicEffect(this.effect, {required this.paper});
 
@@ -3167,12 +3294,14 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     PaintedAsOpaque() ||
     PaintedApart() ||
     PaintedBevel() ||
+    PaintedRelief() ||
     PaintedTaken() ||
     PaintedCut() ||
     PaintedOver() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
     PaintedBright() || PaintedMix() || PaintedMatteAlone() => false,
+    PaintedInLab() || PaintedHeight() => false,
   },
 );
 

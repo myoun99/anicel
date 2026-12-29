@@ -107,24 +107,59 @@ void main() {
     });
   }
 
-  test('a store that lets go of every cel while a save reads a park counts '
-      'nothing twice when the save lets go of it', () {
+  // ↩️The park's file stayed in the room for good till 2026-12-27.
+  test('🚨a store that lets go of every cel while a save reads a park leaves '
+      'the park to the save, and it goes once the save lets go of it — '
+      'counted once', () async {
     final store = BrushFrameStore();
     const canvasSize = CanvasSize(
       width: defaultCelTileSize,
       height: defaultCelTileSize,
     );
     parkCold(store, {_key('first'): _ink(canvasSize, 3)});
-    final letGo = store.holdParksForSave(
-      store.bakedSnapshotForSave().cold.values,
-    );
+    final park = store.bakedSnapshotForSave().cold[_key('first')]!;
+    final letGo = store.holdParksForSave([park]);
     // A whole store swapped in under the save — the next project's cels.
     parkCold(store, {_key('next'): _ink(canvasSize, 7)});
-    final nextBytes = store.coldBakedBytes;
+    final next = store.bakedSnapshotForSave().cold[_key('next')]!;
+    await ScratchFile.lettingGo;
+    expect(File(park.filePath).existsSync(), isTrue, reason: 'read yet');
+    expect(store.coldBakedBytes, park.length + next.length);
 
     letGo();
 
-    expect(store.coldBakedBytes, nextBytes);
+    await ScratchFile.lettingGo;
+    expect(File(park.filePath).existsSync(), isFalse);
+    expect(File(next.filePath).existsSync(), isTrue);
+    expect(store.coldBakedBytes, next.length);
+  });
+
+  test('🚨a store closed while a save reads a park leaves it to the save '
+      'likewise', () async {
+    final store = BrushFrameStore();
+    const canvasSize = CanvasSize(
+      width: defaultCelTileSize,
+      height: defaultCelTileSize,
+    );
+    parkCold(store, {
+      _key('read'): _ink(canvasSize, 3),
+      _key('not read'): _ink(canvasSize, 7),
+    });
+    final parks = store.bakedSnapshotForSave().cold;
+    final read = parks[_key('read')]!;
+    final letGo = store.holdParksForSave([read]);
+
+    store.dispose();
+
+    await ScratchFile.lettingGo;
+    expect(File(read.filePath).existsSync(), isTrue, reason: 'read yet');
+    expect(File(parks[_key('not read')]!.filePath).existsSync(), isFalse);
+
+    letGo();
+
+    await ScratchFile.lettingGo;
+    expect(File(read.filePath).existsSync(), isFalse);
+    expect(store.coldBakedBytes, 0);
   });
 }
 

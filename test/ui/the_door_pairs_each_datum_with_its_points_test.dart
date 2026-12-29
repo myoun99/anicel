@@ -129,7 +129,6 @@ void main() {
       hover();
       hover();
       return {
-        if (QaPenPoints.byReports) PenTrial.byItsReports,
         if (QaPenPoints.cursorAlong) PenTrial.cursorAlong,
         for (final trial in RunnersPenTrials.trials)
           if (asked.lastWhere(
@@ -143,6 +142,17 @@ void main() {
 
     expect(goingUnder({}), <PenTrial>{});
     expect(asked, isEmpty, reason: 'off as it comes: nothing is asked');
+    // The tablet's reports are a setting of their own (유저 2026-12-28).
+    for (final on in [true, false]) {
+      AppInput.settings.value = AppInput.settings.value.copyWith(
+        penByItsReports: on,
+      );
+      expect(goingUnder({}), <PenTrial>{});
+      expect(
+        QaPenPoints.byReports,
+        on && defaultTargetPlatform == TargetPlatform.windows,
+      );
+    }
     for (final trial in PenTrial.values) {
       expect(goingUnder({trial}), {if (trial.here()) trial});
     }

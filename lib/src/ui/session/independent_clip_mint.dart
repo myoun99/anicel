@@ -1,6 +1,5 @@
 import '../../core/progress_share.dart';
 import '../../models/audio_clip.dart';
-import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/conte/conte_ink_keys.dart'
     show conteHandwritingOfACopy, conteInkRowKey;
@@ -12,8 +11,6 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_splice.dart';
-import '../../services/bitmap_surface_geometry.dart'
-    show resizeBitmapSurfaceCanvas;
 import '../../services/brush_frame_store.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../../services/editing/cut_duplicate_helpers.dart'
@@ -351,9 +348,10 @@ _independentClipOf(
   );
 }
 
-/// 🚨★★★A COPY BRINGS ITS SURFACES: each of [sources] that shows one has
+/// 🚨★★★A COPY BRINGS ITS PICTURES: each of [sources] that shows one has
 /// it stored under the key its copy is kept by ([keyOfCopy]) — a cel's
-/// picture, a block's handwriting on a sheet — and one without is skipped.
+/// picture, a block's handwriting on a sheet — with what is told of it
+/// ([BrushFrameStore.storeCopiedPicture]), and one without is skipped.
 ///
 /// ⚠️Surfaces are IMMUTABLE with structural tile sharing, so storing the
 /// same object under the new key IS the copy — the same reasoning
@@ -365,27 +363,26 @@ _independentClipOf(
 /// writing (`CutVerbs`) were three loops saying it when the third arrived
 /// (2026-09-26).
 ///
-/// [keep] stores it: a store's own [BrushFrameStore.storeBakedSurface], or —
-/// where a source has a key of its own — its
-/// [BrushFrameStore.storeCopiedSurface], so a copy that stores the very
-/// surface that key holds shows its source's pictures from the frame it is
-/// made (F-275).
-void carrySurfaces<S>({
+/// [sourceKey] is the key a source has in [store], where it has one: a copy
+/// that stores the very surface that key holds shows its source's pictures
+/// from the frame it is made (F-275).
+void carryPictures<S>({
+  required BrushFrameStore store,
   required Iterable<S> sources,
-  required BitmapSurface? Function(S source) surfaceOf,
+  required CopiedPicture? Function(S source) pictureOf,
   required BrushFrameKey? Function(S source) keyOfCopy,
-  required void Function(BrushFrameKey key, BitmapSurface it, S source) keep,
+  BrushFrameKey? Function(S source)? sourceKey,
 }) {
   for (final source in sources) {
-    final surface = surfaceOf(source);
+    final picture = pictureOf(source);
     final key = keyOfCopy(source);
-    if (surface != null && key != null) {
-      keep(key, surface, source);
+    if (picture != null && key != null) {
+      store.storeCopiedPicture(key, picture, source: sourceKey?.call(source));
     }
   }
 }
 
-/// 🚨★★★AND THE PICTURES COME WITH THEM (F-62) — [carrySurfaces], said of
+/// 🚨★★★AND THE PICTURES COME WITH THEM (F-62) — [carryPictures], said of
 /// the cels a copy minted.
 ///
 /// ⛔A LINKED paste or duplicate copies nothing on purpose: it points the
@@ -405,28 +402,22 @@ void carryBakedPictures({
   required Cut cut,
   required LayerId to,
   required Map<FrameId, FrameId> minted,
-  required BitmapSurface? Function(FrameId source) pictureOf,
-}) => carrySurfaces(
+  required CopiedPicture? Function(FrameId source) pictureOf,
+}) => carryPictures(
+  store: store,
   sources: minted.entries,
-  surfaceOf: (minted) => switch (pictureOf(minted.key)) {
-    // 🚨A picture is kept at ITS CUT's canvas size, or its cel opens BLANK
-    // and the first stroke saves the blank over it — the D5 loss the load
-    // heal exists for (`_healStaleCelSizes`). A copy can come from a cut,
-    // or a project (I-7), of another size. It keeps its canvas numbers,
-    // as a pasted layer's transform does (`LayerCopyPayload.transformTrack`
-    // — 「the numbers travel」).
-    final surface? => resizeBitmapSurfaceCanvas(surface, cut.canvasSize),
-    null => null,
-  },
+  // 🚨A picture is kept at ITS CUT's canvas size, or its cel opens BLANK
+  // and the first stroke saves the blank over it — the D5 loss the load
+  // heal exists for (`_healStaleCelSizes`). A copy can come from a cut,
+  // or a project (I-7), of another size. It keeps its canvas numbers,
+  // as a pasted layer's transform does (`LayerCopyPayload.transformTrack`
+  // — 「the numbers travel」).
+  pictureOf: (minted) => pictureOf(minted.key)?.laidOn(cut.canvasSize),
   keyOfCopy: (minted) => project.brushFrameKeyForCut(cut, to, minted.value),
   // A cel pasted on its own row, its source not drawn over since, is its
   // source's picture as it stands; one pasted from anywhere else is only
   // stored.
-  keep: (key, surface, minted) => store.storeCopiedSurface(
-    key,
-    surface,
-    source: project.brushFrameKeyForCut(cut, to, minted.key),
-  ),
+  sourceKey: (minted) => project.brushFrameKeyForCut(cut, to, minted.key),
 );
 
 /// 🚨★★★A COPY MADE BESIDE ITS SOURCE TAKES THE PICTURE THROUGH THE STORE
@@ -493,18 +484,18 @@ void givePanelsTheirPictures({
 /// drawn over, when the copy keeps the tiles it took.
 ///
 /// 🚨★A CEL WHOSE PICTURE WOULD NOT READ STOPS THE COPY
-/// ([BrushFrameStore.surfaceForACopy] throws [CelUnreadableNow]) — a
+/// ([BrushFrameStore.pictureForACopy] throws [CelUnreadableNow]) — a
 /// 잘라내기 before it lifts a cel. ↩️Taken for none till 2026-12-16, it was
 /// left out of the clip, and pasted as an empty cel; a 잘라내기 then
 /// lifted the original — the picture nowhere but in the undo (card
 /// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read,
 /// 검증/메인PC's reading, 관제: 「③에서 잘라내기를 맨 앞에」).
-Map<FrameId, BitmapSurface> picturesShownBy({
+Map<FrameId, CopiedPicture> picturesShownBy({
   required BrushFrameStore store,
   required Iterable<Frame> cels,
   required BrushFrameKey Function(FrameId cel) keyOf,
 }) => {
-  for (final cel in cels) cel.id: ?store.surfaceForACopy(keyOf(cel.id)),
+  for (final cel in cels) cel.id: ?store.pictureForACopy(keyOf(cel.id)),
 };
 
 /// A drawing a copy reads the picture of ([picturesShownBy]): the cut it is
@@ -542,7 +533,7 @@ WorkAhead picturesShownAhead({
 /// handwriting its source had on the conte, under the id it was given
 /// ([placedClipFor]'s `handwriting`), in [cut] — 유저 2026-09-26 (cut-
 /// duplicate-sheet-ink-Q1) 「복제는 전부 복사」: the same, and from there
-/// on apart. [carrySurfaces], said of the blocks a copy wrote anew.
+/// on apart. [carryPictures], said of the blocks a copy wrote anew.
 ///
 /// ⚠️Stored as it is: a row plane's surface is the sheet body's whatever
 /// the cut's canvas, so there is nothing to fit, unlike a picture.
@@ -550,12 +541,12 @@ void carryConteHandwriting({
   required BrushFrameStore store,
   required CutId cut,
   required Map<String, String> copies,
-  required BitmapSurface? Function(String inkId) handwritingOf,
-}) => carrySurfaces(
+  required CopiedPicture? Function(String inkId) handwritingOf,
+}) => carryPictures(
+  store: store,
   sources: copies.entries,
-  surfaceOf: (copy) => handwritingOf(copy.value),
+  pictureOf: (copy) => handwritingOf(copy.value),
   keyOfCopy: (copy) => conteInkRowKey(cut, copy.key),
-  keep: (key, surface, _) => store.storeBakedSurface(key, surface),
 );
 
 /// [carryConteHandwriting] for a copy made beside its source — a duplicated
@@ -576,12 +567,12 @@ void copyConteHandwriting({
 /// NOW, by each block's id — what a copy takes BY VALUE, for
 /// [picturesShownBy]'s reason, and stopped as it is by one that would not
 /// read.
-Map<String, BitmapSurface> conteHandwritingShownBy({
+Map<String, CopiedPicture> conteHandwritingShownBy({
   required BrushFrameStore store,
   required CutId cut,
   required Iterable<TimelineExposure> exposures,
 }) => {
   for (final exposure in exposures)
     if (exposure.memo?.inkId case final inkId? when inkId.isNotEmpty)
-      inkId: ?store.surfaceForACopy(conteInkRowKey(cut, inkId)),
+      inkId: ?store.pictureForACopy(conteInkRowKey(cut, inkId)),
 };

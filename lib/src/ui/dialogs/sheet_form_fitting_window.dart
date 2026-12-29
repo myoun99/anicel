@@ -516,6 +516,7 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
       documentName: widget.sourceName,
       oneToOneOnPill: true,
       drawingOn: false,
+      unreadInk: null,
       transport: CanvasTransportBand.ofPages(
         context,
         keyPrefix: 'sheet-form-fitting',

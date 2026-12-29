@@ -15,6 +15,11 @@
 //
 // What is clear is black.
 //
+// ↩️Till 2026-12-26 it was 「After Effects' own (🔬AE 2027, 2026-12-24, card
+// what-moves-the-pixels-joins-the-fx-list)」: 「🔬The light is 0.3, 0.59 and
+// 0.11 of a colour's red, green and blue — Rec. 601's, a figure shorter than
+// a track matte's (`luma_601`)」 (card effects-made-our-own-way).
+//
 // 🚨PAST THE PAPER WHAT IS CLEAR GOES AS THE PAPER'S NEAREST DOES, alone:
 // nothing is there to be told bright or dark, and a picture that ends with
 // its paper would fade along it where its edge is thinned and softened.

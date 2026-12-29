@@ -14,7 +14,8 @@
 //! - the engine's, by each job it takes ([`job`]).
 //!
 //! One long in its job, or behind its beat, is a stand (`watch.rs`), looked at
-//! then and a few times more. Once it is over, the app's next beat takes
+//! then and a few times more — and the thread itself was seen half as far in,
+//! which is told only where it came to be one. Once it is over, the app's next beat takes
 //! the whole, to write it (`standLog`).
 //!
 //! 🚨A THREAD IS READ, NEVER UNWOUND. The probe this came from walked each

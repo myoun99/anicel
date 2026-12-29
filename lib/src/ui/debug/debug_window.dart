@@ -44,6 +44,7 @@ import 'repaint_cause.dart';
 import 'screen_asked.dart';
 import 'screen_check.dart';
 import 'stroke_steps.dart';
+import 'touch_places.dart';
 
 /// Hosts the debug window above the whole app.
 ///
@@ -433,10 +434,6 @@ class _PenTrialButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (:tooltip, :icon) = switch (_trial) {
-      PenTrial.byItsReports => (
-        tooltip: "Pen by the Tablet's Own Reports",
-        icon: Icons.sensors,
-      ),
       PenTrial.cursorAlong => (
         tooltip: 'Cursor Along with the Pen',
         icon: Icons.near_me,
@@ -911,7 +908,8 @@ List<String> engineLines({GpuAllocatorBlocks? blocks}) {
 /// the head's, then each column's as the column says it, the inspector's
 /// panel's as it writes them ([InputInspectorPanel.textLines]) — and the
 /// newest stroke point by point, which no column shows
-/// ([InputInspector.strokeLines]).
+/// ([InputInspector.strokeLines]), with every place the OS had for it
+/// ([TouchPlaces.lines]).
 List<String> everyLine(DebugReading reading) => [
   bottleneckWords(reading.stats),
   ...timeLines(reading),
@@ -922,6 +920,7 @@ List<String> everyLine(DebugReading reading) => [
   ...reading.caught,
   ...cacheLines(reading),
   ...InputInspector.strokeLines(),
+  ...TouchPlaces.lines(),
 ];
 
 /// The time column's lines: the frame clock's, the screens', the GPU's,
@@ -996,9 +995,10 @@ class _Column extends StatelessWidget {
           ),
           Padding(
             // Less above and below than beside: the three columns fill the
-            // Galaxy Tab's screen, and the strips' pills took 2 px more of it
-            // (F-750, 2026-12-25).
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            // Galaxy Tab's screen, and the top strip over them took 2 px more
+            // of it with its pills (F-750, 2026-12-25), then 4 more with no
+            // ground under those (2026-12-28).
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: children,

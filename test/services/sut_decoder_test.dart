@@ -15,11 +15,13 @@ import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_texture_mode.dart';
+import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_order.dart';
 import 'package:anicel/src/models/separable_blend_mode.dart';
 import 'package:anicel/src/services/brush_import_result.dart';
 import 'package:anicel/src/services/sut/sut_decoder.dart';
 import 'package:sqlite3/sqlite3.dart';
+import '../helpers/project_scratch_folder.dart';
 import '../helpers/temp_dir.dart';
 import 'import/clip_test_builder.dart';
 
@@ -186,6 +188,8 @@ void main() {
     required Uint8List tipPng,
     Uint8List? thumbnailPng,
     Uint8List? texturePng,
+    // The texture's whole material, in the place of a preview alone.
+    Uint8List? textureMaterial,
     Uint8List? dualPng,
     String catalogPath = '.:36:43:fixture-tip-catalog',
     String textureCatalogPath = '.:25:01:fixture-texture-catalog',
@@ -365,7 +369,10 @@ void main() {
           randomMinimumPercent: flowEffectorRandomMinimum,
         ),
         useSpray,
-        if (texturePng == null) null else patternArray(textureCatalogPath),
+        if (texturePng == null && textureMaterial == null)
+          null
+        else
+          patternArray(textureCatalogPath),
         brushSizeUnit,
         rotationEffector,
         rotationRandomScale,
@@ -487,12 +494,16 @@ void main() {
           ],
         );
       }
-      if (texturePng != null) {
+      if (texturePng != null || textureMaterial != null) {
         final textureData = BytesBuilder();
-        textureData.add(ascii.encode('catalog.zip'));
-        textureData.add(Uint8List(13));
-        textureData.add(texturePng);
-        textureData.add(Uint8List(7));
+        if (textureMaterial != null) {
+          textureData.add(textureMaterial);
+        } else {
+          textureData.add(ascii.encode('catalog.zip'));
+          textureData.add(Uint8List(13));
+          textureData.add(texturePng!);
+          textureData.add(Uint8List(7));
+        }
         database.execute(
           'INSERT INTO MaterialFile(CatalogPath, OriginalPath, FileData) '
           'VALUES (?, ?, ?)',
@@ -1391,6 +1402,51 @@ void main() {
     expect(s.dualScatterCount, 1);
   });
 
+  test('🚨a paper larger than the most kept is laid as large as it was '
+      'drawn', () async {
+    final grain = math.Random(1);
+    final layers = await Directory.systemTemp.createTemp('sut_paper');
+    deleteAfterSessionEnds(layers);
+    final path = await buildFixture(
+      tipPng: await blackPng(6, 4),
+      textureMaterial: sutMaterialBytes({
+        'catalog.zip': Uint8List(40),
+        'data/material_0.layer': sutMaterialLayerBytes(
+          layers,
+          offscreens: [
+            (
+              attribute: offscreenAttributeBytes(
+                width: 2048,
+                height: 512,
+                columns: 8,
+                rows: 2,
+                colourChannels: 0,
+              ),
+              blocks: blockRecordsBytes({
+                // Grain, for the blocks not to deflate into the pages that
+                // lie ciphered.
+                for (var block = 0; block < 16; block += 1)
+                  block: Uint8List.fromList(
+                    List.generate(256 * 256, (_) => grain.nextInt(256)),
+                  ),
+              }),
+            ),
+          ],
+        ),
+        'thumbnail/thumbnail.png': Uint8List(30),
+      }),
+    );
+    final result = await decodeSutBrushFile(
+      File(path).readAsBytesSync(),
+      sourceName: 'fixture',
+    );
+    final s = result.presets.first.settings;
+    final paper = s.textureMaskSource!;
+    expect((paper.width, paper.height), (1024, 256));
+    // 182% of a picture kept at half its size.
+    expect(s.textureScale, closeTo(3.64, 1e-9));
+  });
+
   test('imports the dual brush tip with a synced size ratio', () async {
     final path = await buildFixture(
       tipPng: await blackPng(4, 4),
@@ -2119,18 +2175,22 @@ void main() {
   });
 
   test('oversized tips are downscaled to the mask cap', () async {
-    final path = await buildFixture(tipPng: await blackPng(320, 100));
+    const side = maxBrushTipMaskSide;
+    final path = await buildFixture(
+      tipPng: await blackPng(side * 5 ~/ 4, side * 25 ~/ 64),
+    );
     final result = await decodeSutBrushFile(
       File(path).readAsBytesSync(),
       sourceName: 'fixture',
     );
 
     final mask = result.presets.first.settings.tipMask!;
-    expect(mask.size, 256); // 320 -> capped at 256, padded square
-    // The 100px side scales to 80 and centers vertically: rows well above
-    // and below the band stay empty, the middle is full coverage.
-    expect(mask.alpha[(128 * 256) + 128], 255);
-    expect(mask.alpha[(20 * 256) + 128], 0);
-    expect(mask.alpha[(235 * 256) + 128], 0);
+    expect(mask.size, side); // capped, padded square
+    // The short side scales to 5/16 of it and centers vertically: rows well
+    // above and below the band stay empty, the middle is full coverage.
+    int at(int row) => mask.alpha[row * side + side ~/ 2];
+    expect(at(side ~/ 2), 255);
+    expect(at(side ~/ 12), 0);
+    expect(at(side * 11 ~/ 12), 0);
   });
 }

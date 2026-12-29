@@ -1758,7 +1758,8 @@ class _StoryboardRailRows {
   /// geometry is global in a way the timeline's per-row one is not. It is a
   /// walk over a list of cuts, which is the cheap half of what the root
   /// subscription used to do; the expensive half was rebuilding the panel
-  /// around it.
+  /// around it. Once a step, for every track and every asker
+  /// ([buildStoryboardTimelineLayout]).
   List<StoryboardTimelineLayoutEntry> _previewedEntriesFor(
     int trackIndex,
     TimelineDragPreview? preview,
@@ -1786,10 +1787,11 @@ class _StoryboardRailRows {
     if (identical(project, _in.project)) {
       return _TrackStrip(committed, committedRow);
     }
-    return _TrackStrip([
-      for (final entry in buildStoryboardTimelineLayout(project))
-        if (entry.trackIndex == trackIndex) entry,
-    ], project.tracks[trackIndex].transitionLayer);
+    final track = project.tracks[trackIndex];
+    return _TrackStrip(
+      layoutOfTrack(buildStoryboardTimelineLayout(project), track.id),
+      track.transitionLayer,
+    );
   }
 
   /// The selection band both rail sweeps draw: the vertical extent that
@@ -2268,16 +2270,12 @@ class _StoryboardRailRows {
         if (shown == null || band == null) {
           return const SizedBox.shrink();
         }
-        final landed = projectWithTimelineDragPreview(_in.project, shown);
         final slots = _trackGroupRowGeometry(track);
         final now = (project: _in.project, preview: null, entries: entries);
         final then = (
-          project: landed,
+          project: projectWithTimelineDragPreview(_in.project, shown),
           preview: shown,
-          entries: [
-            for (final entry in buildStoryboardTimelineLayout(landed))
-              if (entry.trackIndex == index) entry,
-          ],
+          entries: _previewedEntriesFor(index, shown, entries),
         );
         final ends = blockMoveEnds(
           before: [for (final slot in slots) _blocksOn(slot, track, now)],
@@ -2980,10 +2978,11 @@ class _StoryboardRailRows {
     }
 
     for (final (index, track) in tracks.indexed) {
-      final entries = _previewedEntriesFor(index, preview, [
-        for (final entry in layout)
-          if (entry.trackIndex == index) entry,
-      ]);
+      final entries = _previewedEntriesFor(
+        index,
+        preview,
+        layoutOfTrack(layout, track.id),
+      );
       for (final slot in _trackGroupRowGeometry(track)) {
         if (_isFootRoom(slot)) {
           // The foot's room is no row: the sheet's room
@@ -3408,10 +3407,11 @@ class _StoryboardRailRows {
   List<CameraRowReach> _reachesNow(Track track) {
     final index = _in.project.tracks.indexOf(track);
     final preview = _state.widget.dragPreview?.value;
-    final strip = _previewedStripFor(index, preview, [
-      for (final entry in buildStoryboardTimelineLayout(_in.project))
-        if (entry.trackIndex == index) entry,
-    ]);
+    final strip = _previewedStripFor(
+      index,
+      preview,
+      layoutOfTrack(buildStoryboardTimelineLayout(_in.project), track.id),
+    );
     return _reachesOn(
       strip.entries,
       timelineDragPreviewGlobalLayerFor(preview, track.transitionLayer.id) ??
@@ -4090,7 +4090,7 @@ class _StoryboardRailRows {
     rowId: trackCameraRowId(track.id),
     keyName: 'camera',
     markPrefix: 'storyboard-camera',
-    layerOf: (cut) => cut.layers.cameraLayer,
+    layerOf: cameraOfCut,
     lanesOf: (cut, camera) => cameraPropertyLanes(
       camera,
       cut.camera.track,

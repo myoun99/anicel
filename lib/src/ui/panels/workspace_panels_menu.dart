@@ -89,13 +89,13 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
 
   WidgetBuilder? _historyPill;
 
-  /// The room at the top strip's end that the right strip's pills stand in,
-  /// where they stand in the window's corner — none where they start under
-  /// the top strip.
-  Widget cornerKept(BuildContext context) =>
-      _cornerKept?.call(context) ?? const SizedBox.shrink();
+  /// How much of the top strip's end the right strip's pills stand in, in a
+  /// window that gives the strips [room], with the brush's bar [barAlong]
+  /// the top one — null off it. None where they start under the top strip.
+  double cornerKept(Size room, double? barAlong) =>
+      _cornerKept?.call(room, barAlong) ?? 0;
 
-  WidgetBuilder? _cornerKept;
+  double Function(Size room, double? barAlong)? _cornerKept;
 
   /// Which edge the FLOATING REGION is docked to — the timeline and the
   /// paper panels it switches between.
@@ -155,7 +155,7 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
     void Function(String tabId)? floorTabSelector,
     WidgetBuilder? floorGroups,
     WidgetBuilder? historyPill,
-    WidgetBuilder? cornerKept,
+    double Function(Size room, double? barAlong)? cornerKept,
     bool Function()? regionOnTop,
     void Function(bool onTop)? regionMover,
     bool Function()? railToolsOnly,

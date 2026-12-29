@@ -69,10 +69,10 @@ void main() {
       ],
     );
     expect(
-      await laid({'blurRadius': 2.5, 'iterations': 1, 'blurDimensions': 2}),
+      await laid({'blurRadius': 2.25, 'iterations': 1, 'blurDimensions': 2}),
       [
-        [0, 0, 0, 0, 43, 0, 0, 0, 0],
-        [0, 21, 43, 43, 43, 43, 43, 21, 0],
+        [0, 0, 0, 0, 46, 0, 0, 0, 0],
+        [0, 12, 46, 46, 46, 46, 46, 12, 0],
       ],
     );
     // Three of three across, and as many down over those: 66 of 255 of 66.

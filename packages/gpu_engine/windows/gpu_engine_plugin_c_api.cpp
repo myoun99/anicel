@@ -8,6 +8,7 @@
 #include <wrl/client.h>
 
 #include <atomic>
+#include <condition_variable>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -74,6 +75,9 @@ Door FluttersDoor(const char* name) {
 struct SharedTexture {
   FlutterDesktopGpuSurfaceDescriptor slots[2] = {};
   std::atomic<int32_t> shown{0};
+  // The number of the first of Flutter's frames to read it since it was
+  // shown last (gpu_engine_texture_first_read_in): 0 till one has.
+  std::atomic<uint64_t> first_read_in{0};
 };
 
 // A texture on its way out of Flutter's hands
@@ -92,6 +96,11 @@ const FlutterDesktopGpuSurfaceDescriptor* Descriptor(size_t /*width*/,
                                                      size_t /*height*/,
                                                      void* user_data) {
   auto* texture = static_cast<SharedTexture*>(user_data);
+  // The frame being drawn, on the raster thread: the one after the last
+  // that was.
+  uint64_t none = 0;
+  texture->first_read_in.compare_exchange_strong(
+      none, gpu_engine_flutters_frames_drawn() + 1);
   return &texture->slots[texture->shown.load()];
 }
 
@@ -146,6 +155,8 @@ uint64_t LuidOf(IDXGIAdapter* adapter) {
 // it. So the runner starts it, before Flutter's engine is made.
 struct LaunchesDevice {
   std::mutex lock;
+  // Told as Flutter names its adapter, and as Dart lets the device go.
+  std::condition_variable said;
   ComPtr<ID3D12Device> device;
   // The adapter |device| was made on.
   uint64_t luid = 0;
@@ -205,14 +216,49 @@ ComPtr<IDXGIAdapter1> AdapterFlutterTakes(
   return adapter;
 }
 
+// Whether |adapter|'s driver may be brought up beside Flutter's own device.
+// 🚨NVIDIA's may not (card the-app-can-die-as-it-starts-on-an-nvidia-card):
+// making a device, on D3D11 as on D3D12, loads a part of the driver at its
+// first use with no lock -- it says the part is there, then fills the table
+// of its functions -- and a second thread between the two calls through
+// null. 🔬A measuring build died so a second after its launch, in the
+// D3D12CreateDevice below (2026-12-25, 32.0.16.1088). The gap stands open
+// 4-21 us in each process, and is shut once a device is made; with the
+// thread of one held in it, a device made beside that one died at the
+// address the dump gives.
+// Made once Flutter's stands, an RTX 4080 starts as soon: the engine open
+// at 1725 ms, not 1716, on empty app data, and 1819, not 1832, after it
+// (medians of 20 each, 2026-12-27).
+// Every other vendor's does: Intel's is what this device is for, and none
+// but NVIDIA's was seen to do this.
+bool ComesUpBesideFlutters(IDXGIAdapter1* adapter) {
+  constexpr UINT kNvidia = 0x10DE;
+  DXGI_ADAPTER_DESC1 desc = {};
+  return SUCCEEDED(adapter->GetDesc1(&desc)) && desc.VendorId != kNvidia;
+}
+
+// Waits till Flutter has a device of its own on |adapter| -- it names the
+// adapter as the plugin registers, off the one it made. False where none is
+// of use there any more.
+bool FluttersStands(IDXGIAdapter1* adapter) {
+  std::unique_lock<std::mutex> lock(g_launches_device.lock);
+  g_launches_device.said.wait(lock, [] {
+    return g_launches_device.flutters_luid != 0 || g_launches_device.let_go;
+  });
+  return StillOfUse(LuidOf(adapter));
+}
+
 // Makes the device on the thread the runner's call starts, and holds it
 // where it is still of use.
 void MakeTheLaunchesDevice(FlutterDesktopGpuPreference preference) {
   const ComPtr<IDXGIAdapter1> adapter = AdapterFlutterTakes(preference);
+  if (!adapter || (!ComesUpBesideFlutters(adapter.Get()) &&
+                   !FluttersStands(adapter.Get()))) {
+    return;
+  }
   ComPtr<ID3D12Device> device;
-  if (!adapter || FAILED(D3D12CreateDevice(adapter.Get(),
-                                           D3D_FEATURE_LEVEL_11_0,
-                                           IID_PPV_ARGS(&device)))) {
+  if (FAILED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0,
+                               IID_PPV_ARGS(&device)))) {
     return;
   }
   ComPtr<ID3D12Device> going;
@@ -265,6 +311,7 @@ void GpuEnginePluginCApiRegisterWithRegistrar(
     g_launches_device.flutters_luid = LuidOf(FluttersAdapter().Get());
     going = TakeTheDeviceOfNoUse();
   }
+  g_launches_device.said.notify_all();
 }
 
 void GpuEnginePluginCApiTheScreenStoodAgain(void) {
@@ -282,6 +329,7 @@ void gpu_engine_let_the_launches_device_go(void) {
     g_launches_device.let_go = true;
     going = TakeTheDeviceOfNoUse();
   }
+  g_launches_device.said.notify_all();
 }
 
 int64_t gpu_engine_texture_register(void* front,
@@ -334,8 +382,14 @@ bool gpu_engine_texture_show(int64_t texture_id, int32_t slot) {
     return false;
   }
   texture->shown.store(slot == 1 ? 1 : 0);
+  texture->first_read_in.store(0);
   return FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
       g_textures, texture_id);
+}
+
+uint64_t gpu_engine_texture_first_read_in(int64_t texture_id) {
+  const SharedTexture* texture = Find(texture_id);
+  return texture != nullptr ? texture->first_read_in.load() : 0;
 }
 
 void gpu_engine_texture_unregister_told(int64_t texture_id,

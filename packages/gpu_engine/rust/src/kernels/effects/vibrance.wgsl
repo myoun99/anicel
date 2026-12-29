@@ -2,6 +2,9 @@
 // with it, over one straight pixel: fx Vibrance and the Saturation beside
 // it. Needs hexcone.wgsl, linear.wgsl and oklab.wgsl.
 //
+// ↩️Till 2026-12-26 it was 「After Effects' own (card eleven-colour-effects-
+// join-the-fx-list)」 (card effects-made-our-own-way).
+//
 // ⛔NO AMOUNT IS DEFINED HERE — the app makes its words from the effect
 // (`core/vibrance.dart`, which runs the same steps over the one pixel the
 // eyedropper reads, and has why); this runs them. It is two words its host

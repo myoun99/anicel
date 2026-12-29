@@ -2,6 +2,7 @@
 //! `submits`) on a real GPU: what they put in one, to the byte — and what a
 //! pixel of each costs a device.
 
+use super::noise_tests::noise;
 use super::part_tests::{PAPER, RECT, chains, gaussian, moved, tiles_on};
 use super::placed_tests::smaller;
 use super::rows_tests::crossed;
@@ -118,7 +119,7 @@ fn a_law_that_reads_more_goes_in_more_submits() {
         drop(slow.run(&[Op::Colour(law)], handed, RECT));
         slow.submitted() - before
     };
-    let grain = Colour::Noise([0, 20000, 1]);
+    let grain = noise(0, 20000, 1);
     let many = [crossed(0), grain, covering(20.0), smaller(7.0), crossed(3)].map(submits);
     assert!(many.is_sorted_by(|less, more| less < more), "{many:?}");
 }
@@ -178,8 +179,8 @@ fn a_chain_holds_no_more_than_it_is_said_to() {
         assert!(took * 20 <= holds * TILE_BYTES * 21, "{name}: {took} bytes, said to hold {holds} tiles");
         said.push(holds / RECT.tiles());
     }
-    let each = [4, 6, 7, 6, 6, 6, 9, 2, 74, 5, 7, 7, 7, 5, 7, 7, 7, 7, 7, 8, 9, 6, 6];
-    assert_eq!(said[..23], each, "for each tile, by chain");
+    let each = [4, 6, 7, 4, 6, 6, 6, 9, 2, 74, 5, 7, 7, 7, 5, 7, 7, 7, 7, 7, 8, 9, 6, 6];
+    assert_eq!(said[..24], each, "for each tile, by chain");
     assert_eq!(said.last(), Some(&10), "a lens");
     let one = Chained { ops: vec![Op::Colour(Colour::Matrix([0; 20]))], rect: RECT, held: None };
     assert_eq!(one.holds(), 2 * RECT.tiles(), "what it takes, and what it puts");

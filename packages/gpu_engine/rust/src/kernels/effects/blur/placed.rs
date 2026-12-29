@@ -166,11 +166,16 @@ pub(crate) fn polar_words(named: [u32; POLAR_NAMED]) -> Option<Polar> {
     whole.then_some(turn)
 }
 
-/// The words of a picture laid a row at a time, those of a run of one, and
-/// how many of these a row has.
-pub(crate) const ROWS_WORDS: usize = 9;
-pub(crate) const RUN_WORDS: usize = 6;
+/// The words of a picture laid a row at a time, those of a run of one before
+/// where its spans' ends are read from, and how many runs a row has.
+pub(crate) const ROWS_WORDS: usize = 10;
+pub(crate) const RUN_HEAD: usize = 3;
 pub(crate) const ROW_RUNS: usize = 2;
+
+/// How many words a run is whose spans are halved so often.
+pub(crate) fn run_words(halved: u32) -> usize {
+    RUN_HEAD + 2 * ((1 << halved) + 1)
+}
 
 /// `words` as `rows.wgsl` runs them, and its table of runs: as many as what
 /// it lays has rows.
@@ -183,25 +188,26 @@ pub(crate) struct Rows {
 /// `named` as `rows.wgsl` may run it: its words, then its table's; `None`
 /// where that has more or fewer runs than its rows, or one is past what the
 /// sums there hold: a paper or what it lays 2^19 pixels away or farther or of
-/// no pixel, a pixel halved more than three times, a run that ends before it
-/// begins or 2^18 pixels off or farther, or one read from 2^19 pixels away
-/// or farther anywhere in it.
+/// no pixel, a pixel halved more than three times or a run more than eight, a
+/// run that ends before it begins or 2^18 pixels off or farther or is twice as
+/// long as its spans or longer, or one read from 2^19 pixels away or farther.
 pub(crate) fn rows_words(named: &[u32]) -> Option<Rows> {
     let (words, table) = named.split_at_checked(ROWS_WORDS)?;
     let words: [u32; ROWS_WORDS] = words.try_into().ok()?;
-    let lays = rect(&words, 5);
-    if words[4] > 3 || !holds(paper_of(&words)) || !holds(lays) {
+    let lays = rect(&words, 6);
+    if words[4] > 3 || words[5] > 8 || !holds(paper_of(&words)) || !holds(lays) {
         return None;
     }
     let rows = ((lays[3] - lays[1]) as usize) << words[4];
     let run = |run: &[u32]| {
-        let [begins, ends, across, down, on, under] = std::array::from_fn(|at| i64::from(run[at] as i32));
-        let far = |first: i64, by: i64| {
-            first.abs() < 1 << 29 && (by * (ends - begins + 1024)).abs() < 1 << 45
-        };
-        begins <= ends && begins.abs().max(ends.abs()) < 1 << 28 && far(across, on) && far(down, under)
+        let [begins, ends] = [0, 1].map(|at| i64::from(run[at] as i32));
+        begins <= ends
+            && begins.abs().max(ends.abs()) < 1 << 28
+            && i64::from(run[2]) * (ends - begins) < 1 << (36 + words[5])
+            && run[RUN_HEAD..].iter().all(|&at| (at as i32).unsigned_abs() < 1 << 29)
     };
-    let whole = table.len() == rows * ROW_RUNS * RUN_WORDS && table.chunks_exact(RUN_WORDS).all(run);
+    let each = run_words(words[5]);
+    let whole = table.len() == rows * ROW_RUNS * each && table.chunks_exact(each).all(run);
     whole.then(|| Rows { words, table: table.to_vec() })
 }
 

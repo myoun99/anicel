@@ -416,8 +416,22 @@ int workOf(Iterable<String> files, Map<String, int> known) =>
     files.fold(0, (sum, file) => sum + (known[file] ?? kUntimedFileMs)) ~/
     1000;
 
-/// [files] cut into batches of about [work] machine-seconds each, every
-/// batch longest first, and none past [fits] (the command line's budget).
+/// The seconds the longest of [files] should take by [known], counted as
+/// [workOf] counts it — what no number of suites makes a run of them
+/// shorter than.
+int longestOf(Iterable<String> files, Map<String, int> known) =>
+    files.fold(0, (most, file) {
+      final ms = known[file] ?? kUntimedFileMs;
+      return ms > most ? ms : most;
+    }) ~/
+    1000;
+
+/// [files] cut into batches of about [work] machine-seconds each — the
+/// nearest whole number of them, so a batch holds two thirds of it to one
+/// and a half — every batch longest first, and none past [fits] (the
+/// command line's budget). ↩️Till 2026-12-27 as many as kept every batch
+/// under [work]: work for one batch and a tenth went as two, each half
+/// full (card a-batchs-last-long-file-holds-its-places-idle).
 ///
 /// 🗣️유저 10-20, tests-crowd-the-machine-Q6 「전부」: a run's suites are
 /// fixed for a whole `flutter test`, so a batch is how long the line goes
@@ -440,7 +454,7 @@ List<List<String>> timedBatches(
 }) {
   if (files.isEmpty) return const [];
   final ordered = longestFirst(files, known);
-  for (var count = (workOf(files, known) / work).ceil().clamp(1, files.length);
+  for (var count = (workOf(files, known) / work).round().clamp(1, files.length);
       ;
       count++) {
     final batches = dealt(

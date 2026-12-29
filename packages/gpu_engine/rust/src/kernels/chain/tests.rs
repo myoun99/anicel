@@ -363,7 +363,7 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
     let both = in_turn(&[gaussian.clone(), line.clone()]);
     let same: fn(u32) -> u32 = |c| c * 257;
     let turned: fn(u32) -> u32 = |c| (255 - c) * 257;
-    let laid = |channels| Op::Colour(Colour::Tables(Tables { words: tables(channels), paper: PICTURE }));
+    let laid = |channels| Op::Colour(Colour::Tables(Tables { words: tables(channels), paper: PICTURE, whole: false }));
     for identity in [matrix(graded(1.0, 0.0)), AS_IT_IS, chooses_nothing(), laid([same; 4])] {
         assert_same(&in_turn(&[gaussian.clone(), identity.clone(), line.clone()]), &both);
         for blurred in [&gaussian, &line] {
@@ -427,7 +427,7 @@ fn tables_show_what_is_clear_on_the_paper_alone() {
     let ink = |x: i32, y: i32| (x + y).rem_euclid(3) == 0;
     let picture = |x: i32, y: i32| if ink(x, y) { rgba(10, 20, 30, 128) } else { rgba(9, 9, 9, 0) };
     let words = tables([|c| c * 257 + 257, |c| c * 514, |c| (255 - c) * 257, |c| 8 * 257 + c * 257 / 2]);
-    let ops = [Op::Colour(Colour::Tables(Tables { words, paper }))];
+    let ops = [Op::Colour(Colour::Tables(Tables { words, paper, whole: false }))];
     let got = held(&chained(tiles(picture), &ops).expect("chain"));
     for ((x, y), got) in pixels().zip(got) {
         let on_paper = (-3..70).contains(&x) && (5..200).contains(&y);

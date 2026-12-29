@@ -1507,7 +1507,7 @@ land_turn() {
   ticket="$(date +%s)-$$"
   ticket_names "$line/$ticket"
   # shellcheck disable=SC2064
-  trap "rm -f '$line/$ticket' '$turn.taken/$ticket'" EXIT
+  trap "rm -f '$line/$ticket' '$turn.taken/$ticket'; cleared_by_the_taker" EXIT
   # 🚨A ROUND STARTS NO PROGRAM (tool/nap.sh), as cargo_turn.sh's: a turn
   # that stands is not asked for, and its age is once a minute's.
   while :; do
@@ -1539,9 +1539,10 @@ land_turn() {
   HELD_TURN="$turn"
   # What the land runs keeps it alive while it waits too (cargo_turn.sh).
   export LANE_LAND_TURN="$turn"
-  # The lands whose lanes it takes are told before the turn is free.
+  # The lands whose lanes it takes are told before the turn is free, and what
+  # landed is cleared once it is (THE TURN ENDS BEFORE THE CLEARING, below).
   # shellcheck disable=SC2064
-  trap "tell_the_taken; give_turn_back '$turn'" EXIT
+  trap "tell_the_taken; give_turn_back '$turn'; clear_the_landed; cleared_by_the_taker" EXIT
 }
 
 # The ticket $1 names the lanes this land waits to land (THE LINE IS A
@@ -1672,44 +1673,87 @@ cmd_land() {
   [ "${#ASKED[@]}" -eq 1 ] || land_said
 }
 
-# What follows a merge, for each lane named that master now holds — one
-# `land`'s lane, or the lanes of a bundle's stack (A BUNDLE, below).
+# What follows a merge while the turn is held, for the lanes named that
+# master now holds — one `land`'s lane, or the lanes of a bundle's stack (A
+# BUNDLE, below): the trunk's copy and the trunk's packages. The lanes
+# themselves go once the turn is given back.
+# ⛔NOBODY IS THERE TO ANSWER A LOGIN. A land runs unattended, and with no
+# saved login git-credential-manager waited for one: the land never
+# returned, the trunk's C engine was never rebuilt (↩️a step that stood
+# below, till the C went), and the copy was never made
+# (lane-land-hangs-on-mirror-login, 2026-09-24). Here the push
+# fails at once (mirror_git) and says to run `backup`, which still asks
+# in a terminal — a person can log in there.
 lanes_landed() {
-  local name
-  for name in "$@"; do
+  echo "lane: $TRUNK is now $(git -C "$ROOT" rev-parse --short HEAD)"
+  mirror_trunk
+  trunk_resolved
+  TO_CLEAR+=("$@")
+}
+
+# 🧹THE TURN ENDS BEFORE THE CLEARING (card the-landing-turn-is-held-while-
+# landed-lanes-are-cleared, 관제 2026-12-28): a bundle of 36 merged at 10:5x
+# and held the turn till 11:10, deleting 34 worktrees and asking the mirror
+# about each, while the next land waited. Nothing the next land reads is in
+# it, so it runs as the land exits, the turn given back — the lanes a bundle
+# landed on the way included, whatever ends it.
+# ⚠️A LAND STILL ENDS WITH ITS LANES CLEARED: 관제's landing chain reads 「its
+# worktree is gone」 as 「it landed」 once `land` returns. So a land whose lanes
+# another one took stays till that one has cleared them
+# (cleared_by_the_taker), its ticket and its note gone first: it holds
+# nobody back.
+# ⛔A LANE WRITTEN IN SINCE IT LANDED STAYS. Its author may see it on the
+# trunk and go on in its worktree before the clearing comes to it.
+# The lanes this land has still to clear; those another land landed for it,
+# and that land.
+TO_CLEAR=() TAKER_CLEARS=() TAKER=
+clear_the_landed() {
+  local name p
+  [ "${#TO_CLEAR[@]}" -gt 0 ] || return 0
+  for name in "${TO_CLEAR[@]}"; do
+    p="$(lane_path "$name")"
+    if ! as_it_landed "$p"; then
+      echo "lane: ⚠️work/$name was written in after it landed — its worktree and its branch stay" >&2
+      continue
+    fi
     # rm, and not `git worktree remove`, as `drop` says why.
-    rm -rf "$(lane_path "$name")" 2>/dev/null
+    rm -rf "$p" 2>/dev/null
     git -C "$ROOT" worktree prune
     git -C "$ROOT" branch -d "work/$name" 2>/dev/null
     # The stamp was for the lane that just merged; the name is free again.
     git -C "$ROOT" update-ref -d "$(gate_ref "$name")" 2>/dev/null
     git -C "$ROOT" update-ref -d "$(below_ref "$name")" 2>/dev/null
   done
-  echo "lane: $TRUNK is now $(git -C "$ROOT" rev-parse --short HEAD)"
-  # ⛔NOBODY IS THERE TO ANSWER A LOGIN. A land runs unattended, and with no
-  # saved login git-credential-manager waited for one: the land never
-  # returned, the trunk's C engine was never rebuilt (↩️a step that stood
-  # below, till the C went), and the copy was never made
-  # (lane-land-hangs-on-mirror-login, 2026-09-24). Here the push
-  # fails at once (mirror_git) and says to run `backup`, which still asks
-  # in a terminal — a person can log in there.
-  mirror_trunk
   # A landed lane is finished on the mirror too: its OFFER goes — that is
   # how the machine that sent it, and `incoming` here, see that it landed —
   # and so do its stamp and its copy. (A lane that was never there has
   # nothing to take off.)
-  # ⚠️AFTER THE TRUNK IS MIRRORED, never before: the machine that sent the
-  # lane reads 「the offer is gone」 as 「look in the trunk」, and the trunk
-  # it looks in is the mirror's. Gone before the trunk was there, the lane
-  # read as one nobody took (card
+  # ⚠️AFTER THE TRUNK IS MIRRORED (lanes_landed), never before: the machine
+  # that sent the lane reads 「the offer is gone」 as 「look in the trunk」, and
+  # the trunk it looks in is the mirror's. Gone before the trunk was there,
+  # the lane read as one nobody took (card
   # a-lane-landed-during-a-sync-is-kept-as-turned-down, 2026-10-08).
-  for name in "$@"; do
-    mirror_lets_go_of_what_landed "$name"
-  done
-  trunk_resolved
+  mirror_lets_go_of_what_landed "${TO_CLEAR[@]}"
 }
 
-# The mirror's offer, stamp and copy of the lane $1 — each taken off only
+# Whether the landed lane at $1 holds nothing but what landed: no edit, and
+# no commit the trunk lacks.
+as_it_landed() {
+  [ -e "$1/.git" ] || return 0
+  git -C "$ROOT" merge-base --is-ancestor "$(git -C "$1" rev-parse HEAD)" "$TRUNK" 2>/dev/null \
+    && lane_is_clean "$1"
+}
+
+# Waits till the land that took this one's lanes has cleared those it landed,
+# or is gone.
+cleared_by_the_taker() {
+  local name
+  for name in ${TAKER_CLEARS[@]+"${TAKER_CLEARS[@]}"}; do
+    while [ -e "$(lane_path "$name")" ] && kill -0 "$TAKER" 2>/dev/null; do nap 2; done
+  done
+}
+
+# The mirror's offer, stamp and copy of each lane named — each taken off only
 # when the trunk holds every commit of it, and only at the commit that was
 # asked about.
 # ⚠️WHAT LANDED GOES, AND NOTHING ELSE. A machine may send its lane again
@@ -1722,21 +1766,28 @@ lanes_landed() {
 # one the away machine asks of its own lanes (trunk_holds, by patch): a
 # branch the trunk holds all of goes, a lease keeping a send made since;
 # one that holds more stays, and the next `receive` takes it.
+# The mirror is asked once and told once, however many lanes landed: a call
+# to it takes about three seconds, and a bundle of 34 made over a hundred. A
+# lease that fails keeps its own branch and no other.
 mirror_lets_go_of_what_landed() {
-  local name="$1" at ref
-  mirror_git ls-remote "$MIRROR" "refs/heads/sent/$name" \
-    "refs/heads/gated/$name" "refs/heads/work/$name" 2>/dev/null \
-    | while read -r at ref; do
-        git -C "$ROOT" cat-file -e "$at^{commit}" 2>/dev/null \
-          || mirror_git fetch --quiet --no-write-fetch-head "$MIRROR" "$ref" \
-            >/dev/null 2>&1
-        if trunk_holds "$at"; then
-          mirror_git push --quiet "$MIRROR" --force-with-lease="$ref:$at" \
-            --delete "${ref#refs/heads/}" >/dev/null 2>&1 || true
-        else
-          echo "lane: ⚠️${ref#refs/heads/} on $MIRROR is at ${at:0:10}, which $TRUNK does not hold — it stays: a lane sent again while this land waited is taken by the next receive" >&2
-        fi
-      done
+  local name at ref asked=() leases=() goes=()
+  for name in "$@"; do
+    asked+=("refs/heads/sent/$name" "refs/heads/gated/$name" "refs/heads/work/$name")
+  done
+  while read -r at ref; do
+    git -C "$ROOT" cat-file -e "$at^{commit}" 2>/dev/null \
+      || mirror_git fetch --quiet --no-write-fetch-head "$MIRROR" "$ref" \
+        >/dev/null 2>&1
+    if trunk_holds "$at"; then
+      leases+=("--force-with-lease=$ref:$at")
+      goes+=("${ref#refs/heads/}")
+    else
+      echo "lane: ⚠️${ref#refs/heads/} on $MIRROR is at ${at:0:10}, which $TRUNK does not hold — it stays: a lane sent again while this land waited is taken by the next receive" >&2
+    fi
+  done < <(mirror_git ls-remote "$MIRROR" "${asked[@]}" 2>/dev/null)
+  [ "${#goes[@]}" -eq 0 ] \
+    || mirror_git push --quiet "$MIRROR" "${leases[@]}" --delete "${goes[@]}" \
+      >/dev/null 2>&1 || true
 }
 
 # 🚨THE TRUNK'S PACKAGES FOLLOW ITS PUBSPEC, wherever it moves — a land's
@@ -1987,10 +2038,10 @@ land_stack() {
 # refuses the taker's own lane or leaves it out; a red one costs the
 # halving's runs.
 # A land whose lanes were taken waits, reads what became of each, and ends
-# as its own land would have: landed — said, and 0 (the taker cleared its
-# worktree as any landed lane's); refused — said, and 1: the stack that
-# refused it is the trunk now under it, the very tree its own land would
-# measure; left out — back in the line on the ticket it had, to land ALONE,
+# as its own land would have: landed — said, and 0 (once the taker has
+# cleared its worktree, as any landed lane's); refused — said, and 1: the
+# stack that refused it is the trunk now under it, the very tree its own land
+# would measure; left out — back in the line on the ticket it had, to land ALONE,
 # where its conflict is resolved; not reached when the taker ended — back in
 # the line by name, for the next land to take (↩️alone too, till 12-20: a
 # land killed sent each lane it had taken to an hour of its own). ⚠️Alone as
@@ -2083,6 +2134,7 @@ told_what_was_taken() {
   for name in "${NAMES[@]}"; do
     if grep -qxF "landed $name" "$told"; then
       LANDED+=("$name")
+      TAKER_CLEARS+=("$name") TAKER="$by"
       echo "lane: merged work/$name in the bundle of the land that took it -> $(sed -n "s/^$TRUNK //p" "$told" | tail -1)"
     elif grep -qxF "refused $name" "$told"; then
       REFUSED+=("$name")

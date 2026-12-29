@@ -9,7 +9,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/services/pdf/pdf_render_service.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart'
-    show GrantKind, handedPath;
+    show GrantKind, handedPaths;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/menu/opened_files_door.dart'
@@ -160,7 +160,7 @@ void main() {
     // What the one door hands the window of the folder.
     final handed = [
       for (final grant in intoTheImportWindow(
-        await sortOpened([handedPath(folder.path)]),
+        await sortOpened(await handedPaths([folder.path])),
       ))
         if (grant.kind == GrantKind.file) grant.path!,
     ];

@@ -29,10 +29,47 @@ final class ToneCurve {
       : middle + (highlight - middle) * (2 * value - 1);
 }
 
-/// An exposure over one channel: its light made two to the [exposure] times
-/// as much — a photograph's stops —, [offset] more, and bent by [gamma].
+/// A gain, an offset and a power over one channel, in that order and each on
+/// what the one before made: the slope, the offset and the power of the
+/// American Society of Cinematographers' Color Decision List ("ASC CDL
+/// Transfer Functions and Interchange Syntax", v1.2), what is under nothing
+/// or past all there is cut before it is bent.
 ///
-/// Its light is sRGB's ([srgbLight]), and what is below nothing is nothing.
+/// 📐ONE LAW FOR EVERY EFFECT THAT HAS ALL THREE — fx Exposure,
+/// Gamma/Pedestal/Gain and Color Balance —, so a number moved from one to
+/// another does what it did.
+final class ColorDecision {
+  const ColorDecision({
+    required this.slope,
+    required this.offset,
+    required this.power,
+  });
+
+  final double slope;
+  final double offset;
+  final double power;
+
+  double of(double value) =>
+      switch ((value * slope + offset).clamp(0.0, 1.0)) {
+        // None is none, however little it is bent by.
+        0 => 0,
+        final cut => alikePower(cut, power),
+      };
+}
+
+/// An exposure over one channel: its light made two to the [exposure] times
+/// as much — a photograph's stops —, [offset] more, and bent by [gamma]
+/// ([ColorDecision]).
+///
+/// Its light is sRGB's ([srgbLight]).
+///
+/// ↩️Till 2026-12-26 its light was the 2.4th power, 「🔬Read off After Effects
+/// 2027 (검증 2026-12-23, 256 greys or 32,768 colours a case, on eleven-colour-
+/// effects-join-the-fx-list): within 0.03 of 255」; and till the 28th the
+/// order was the one read then, no source told for it. It is the Color
+/// Decision List's since, as whole — which has the three in that same order,
+/// so no picture changed with it (🗣️유저 12-28, card effects-made-our-own-
+/// way-Q1).
 final class ExposureCurve {
   const ExposureCurve({
     required this.exposure,
@@ -50,24 +87,27 @@ final class ExposureCurve {
   final bool inLight;
 
   double of(double value) {
-    final light = inLight ? srgbLight(value) : value;
-    final put = light * alikePower(2, exposure) + offset;
-    if (put <= 0) {
-      return 0;
-    }
-    final bent = alikePower(put, 1 / gamma);
-    return inLight ? srgbValue(bent) : bent;
+    final made = ColorDecision(
+      slope: alikePower(2, exposure),
+      offset: offset,
+      power: 1 / gamma,
+    ).of(inLight ? srgbLight(value) : value);
+    return inLight ? srgbValue(made) : made;
   }
 }
 
-/// fx Gamma/Pedestal/Gain over one channel: from [pedestal] at black to
-/// [gain] at white, bent by [gamma] between — and what comes of it lifted,
-/// [blackStretch] times next to black, less and less toward white and none
-/// there. It rises all the way up to a stretch of four.
+/// fx Gamma/Pedestal/Gain over one channel: spread between [pedestal], where
+/// black is, and [gain], where white is, and that bent by [gamma]
+/// ([ColorDecision]) — and what comes of it lifted, [blackStretch] times next
+/// to black, less and less toward white and none there. It rises all the way
+/// up to a stretch of four.
 ///
 /// ↩️Only the half next to black was lifted, as After Effects 2027 was read
 /// to do (2026-12-23), till 2026-12-26 (유저: our own, on published formulas
-/// — card effects-made-our-own-way).
+/// — card effects-made-our-own-way); and till the 28th the gamma bent the
+/// channel before the two ends were laid, as it was read then, which left the
+/// ends themselves unbent. An exposure's order and a balance's now
+/// (🗣️유저 12-28, -Q1 of that card).
 final class PedestalCurve {
   const PedestalCurve({
     required this.gamma,
@@ -82,16 +122,18 @@ final class PedestalCurve {
   final double blackStretch;
 
   double of(double value) {
-    final way = alikePower(value, 1 / gamma);
-    final put = (pedestal + way * (gain - pedestal)).clamp(0.0, 1.0);
+    final put = ColorDecision(
+      slope: gain - pedestal,
+      offset: pedestal,
+      power: 1 / gamma,
+    ).of(value);
     final dark = 1 - put;
     return put * (1 + (blackStretch - 1) * dark * dark);
   }
 }
 
-/// fx Color Balance over one channel: a gain, an offset and a power, in that
-/// order — the American Society of Cinematographers' Color Decision List —,
-/// told by where they leave black, the middle and white.
+/// fx Color Balance over one channel: a gain, an offset and a power
+/// ([ColorDecision]), told by where they leave black, the middle and white.
 ///
 /// Each −1…1: [shadow] moves black and [highlight] white, a quarter of the
 /// way from the one to the other at the most, and what lies between the less
@@ -106,18 +148,17 @@ final class BalanceCurve {
     required double shadow,
     required double midtone,
     required double highlight,
-  }) : _offset = shadow * _most,
-       _slope = 1 + (highlight - shadow) * _most,
-       _power = alikePower(2, -midtone);
+  }) : _made = ColorDecision(
+         slope: 1 + (highlight - shadow) * _most,
+         offset: shadow * _most,
+         power: alikePower(2, -midtone),
+       );
 
   static const double _most = 0.25;
 
-  final double _slope;
-  final double _offset;
-  final double _power;
+  final ColorDecision _made;
 
-  double of(double value) =>
-      alikePower((value * _slope + _offset).clamp(0.0, 1.0), _power);
+  double of(double value) => _made.of(value);
 }
 
 /// A balance of red, green and blue without what of it makes a grey lighter

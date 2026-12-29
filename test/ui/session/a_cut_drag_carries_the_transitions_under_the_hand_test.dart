@@ -3,9 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/camera_instruction.dart'
     show InstructionEvent;
+import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/timeline_coverage.dart'
     show TimelineBlockEdge;
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/ui/timeline/timeline_cut_end_handle.dart'
@@ -113,6 +116,57 @@ void main() {
     session.edgeDrag.updateCutEdgeDrag(0);
     expect(line(), isNull);
     session.edgeDrag.endCutEdgeDrag();
+  });
+
+  // A film has had one track so far, and with one no test could tell whose
+  // cuts were read (관제, 2026-12-28).
+  test('🚨with two tracks the red line is read over the cuts of the track '
+      'the span is on — a longer cut of the other says nothing', () {
+    final base = createDefaultProject();
+    final own = base.tracks.single;
+    final long = own.cuts.single;
+    final session = EditorSessionManager(
+      initialProject: base.copyWith(
+        tracks: [
+          Track(
+            id: const TrackId('above'),
+            name: 'above',
+            cuts: [
+              Cut(
+                id: const CutId('long'),
+                name: 'long',
+                duration: long.duration * 10,
+                canvasSize: long.canvasSize,
+                layers: const [],
+              ),
+            ],
+          ),
+          own,
+        ],
+      ),
+    );
+    addTearDown(session.dispose);
+    session.selectCut(long.id);
+    session.cutVerbs.createCut();
+    session.selectCut(long.id);
+    expect(session.activeTrack.id, own.id, reason: '⛔전제');
+    expect(session.activeTrack.cuts, hasLength(2), reason: '⛔전제');
+    final start = long.duration - 4;
+    session.transitions.updateTransitionInstructions({
+      start: const InstructionEvent(instructionId: 'fo', length: 8),
+    });
+    String? line() =>
+        session.transitions.transitionCrossingWarningAtGlobalKey(start);
+
+    expect(line(), AppText.strings.tlTransitionCrossingWarning);
+    holdTheEnd(session, long.id, 6);
+    expect(
+      session.transitions.activeCutPlaceShown?.end,
+      long.duration + 6,
+      reason: '⛔전제: the drag lays the cuts of this track',
+    );
+    session.edgeDrag.cancelCutEdgeDrag();
+    expect(line(), AppText.strings.tlTransitionCrossingWarning);
   });
 
   group('the canvas reads the spans against the cut as the drag lays it', () {

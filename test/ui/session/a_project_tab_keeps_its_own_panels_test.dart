@@ -75,7 +75,7 @@ void main() {
   }
 
   Future<OpenProjects> openWindow(WidgetTester tester, Project project) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    await tester.binding.setSurfaceSize(const Size(1400, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(

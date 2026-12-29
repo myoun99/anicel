@@ -76,9 +76,9 @@ class _BrushEditOpening {
   /// Only an input the brush's curves READ is waited for: any other changes
   /// nothing it draws.
   ///
-  /// ★And the samples of a finger's landing wait for the first past it and
-  /// the one after, which say the way it is laid ([_Landing], F-611) — from
-  /// the press, painted or held.
+  /// ★And the samples of a finger's landing wait, with those its arc is
+  /// carried on over, for the one that says the way on from there
+  /// ([_Landing], F-611) — from the press, painted or held.
   ({Duration since, List<_WaitingSample> samples})? _waiting;
 
   /// How long a stroke waits for its first reading and for the corrections
@@ -132,44 +132,37 @@ class _BrushEditOpening {
     _press = null;
   }
 
-  /// The press, taken [at] at [position]: [paintPress] now — or held, when
+  /// The press, as it was [taken]: [paintPress] now — or held, when
   /// the stroke's brush reads an input the press has not read. It [lands] or
   /// not ([landsOf]).
   void press(
     void Function() paintPress, {
-    required Duration at,
-    required CanvasPoint position,
+    required _Taken taken,
     required bool lands,
   }) {
-    final press = _press = _waitingSample(
-      paintPress,
-      at,
-      position,
-      opens: true,
-    );
+    final press = _press = _waitingSample(paintPress, taken, opens: true);
     if (lands) {
       _landing = _Landing(press);
     }
     if (_awaitsAReading) {
-      _waiting = (since: at, samples: [press]);
+      _waiting = (since: taken.at, samples: [press]);
       return;
     }
     paintPress();
   }
 
-  /// Whether the sample taken [at] at [penPosition] — which [read] what
+  /// Whether the sample as it was [taken] — which [read] what
   /// [_BrushEditPressure.noteSample] answered — is HELD with the others
   /// until the readings come. When the stroke stops waiting, what waited is
   /// painted first, and the caller paints this one ([paint]).
   bool holds(
     void Function() paint, {
-    required CanvasPoint penPosition,
-    required Duration at,
+    required _Taken taken,
     required ({bool pressure, bool speed}) read,
   }) {
     final opens = _pressureUnread;
-    _takeTheReadings(read, penPosition: penPosition);
-    final sample = _waitingSample(paint, at, penPosition, opens: opens);
+    _takeTheReadings(read, penPosition: taken.position);
+    final sample = _waitingSample(paint, taken, opens: opens);
     final lands = _landing?.holds(sample) ?? false;
     final held =
         _waiting ??
@@ -182,7 +175,7 @@ class _BrushEditOpening {
     held.samples.add(sample);
     if (lands ||
         (_awaitsAReading || _awaitsACorrection) &&
-            at - held.since <= _patience) {
+            taken.at - held.since <= _patience) {
       return true;
     }
     held.samples.removeLast();
@@ -409,20 +402,23 @@ class _BrushEditOpening {
     return fixed;
   }
 
-  /// The sample just noted, stamped [at] at [position], as it waits.
+  /// The sample just noted, as it was [taken] and as it waits.
   _WaitingSample _waitingSample(
     void Function() paint,
-    Duration at,
-    CanvasPoint position, {
+    _Taken taken, {
     required bool opens,
   }) => _WaitingSample(
-    at: at,
-    position: position,
+    taken: taken,
     opens: opens,
     readings: _state._readings,
     paint: paint,
   );
 }
+
+/// When and where a sample was taken: its position, on the canvas, and where
+/// it was seen in the view — whose axes are the screen's however the canvas is
+/// turned, and a phone tells a finger along those ([_Landing]).
+typedef _Taken = ({Duration at, CanvasPoint position, Offset seen});
 
 /// One sample a stroke holds while it waits for its first readings
 /// ([_BrushEditOpening._waiting]): its own lean and twist and what it paints,
@@ -431,19 +427,23 @@ class _BrushEditOpening {
 /// none came, what the device reported in the reading's place.
 class _WaitingSample {
   _WaitingSample({
-    required this.at,
-    required this.position,
+    required this.taken,
     required this.opens,
     required this.readings,
     required this.paint,
   });
 
+  final _Taken taken;
+
   /// When the sample was taken — the key its platform record is under.
-  final Duration at;
+  Duration get at => taken.at;
 
   /// Where the pen was, before any smoothing: the press's is where the
   /// stroke's direction is measured from.
-  final CanvasPoint position;
+  CanvasPoint get position => taken.position;
+
+  /// Where that is in the view ([_Taken]).
+  Offset get seen => taken.seen;
 
   /// Whether it is of the contact's OPENING: taken before it read a pressure,
   /// or the sample that first did. What such a sample reported is the

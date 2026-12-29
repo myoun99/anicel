@@ -21,10 +21,12 @@ import 'package:anicel/src/ui/playback/frame_picture_view.dart'
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart'
     show SheetInkLayer, SheetInkScreens, SheetInkWindow;
 
+import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_picture_left_behind.dart';
 import '../../helpers/a_screen_shows_ink.dart';
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/carried_media_fixture.dart';
+import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
@@ -230,6 +232,78 @@ void main() {
     session.historyManager.redo();
     await tester.pump();
     expect(viewHoldsInk(), isTrue, reason: 'redone, it is back');
+  });
+
+  // Card sheet-and-viewer-writing-that-would-not-read-is-not-read-again.
+  testWidgets('🚨a page\'s ink that would not read is told of, the brush off '
+      'and on; a stroke over it is refused as it begins, the window up — '
+      'and lands once it reads', (tester) async {
+    final (:session, :path) = await carrying(
+      tester,
+      directory,
+      writeCarriedPicture,
+    );
+    // A look with the pen on, for the page's window: read off a controller
+    // that goes with it.
+    await view(tester, session, path, allowed: true);
+    SheetInkWindow shown() => tester
+        .widget<ViewerInkOverlay>(find.byType(ViewerInkOverlay))
+        .windows
+        .single;
+    final key = shown().key;
+    final plane = shown().plane! as CanvasSize;
+    await tester.pumpWidget(const SizedBox());
+
+    final store = session.renderCaches.viewerInkStore;
+    final file = keepInAFile(store, {
+      key: aCelOfManyColours(plane, 1),
+    })[key]!.filePath;
+    final gone = File(file).renameSync('$file.away');
+    const pill = ValueKey<String>('unread-cels-pill');
+    const window = ValueKey<String>('unread-cel-window');
+
+    final (:slot, :ink) = await view(tester, session, path);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(pill), findsOneWidget, reason: 'the brush off');
+
+    slot.brushAllowed.value = true;
+    await tester.pumpAndSettle();
+    expect(find.byKey(pill), findsOneWidget, reason: 'and on');
+
+    Future<void> stroke() async {
+      final overlay = tester.widget<ViewerInkOverlay>(
+        find.byType(ViewerInkOverlay),
+      );
+      final at =
+          tester.getTopLeft(find.byType(ViewerInkOverlay)) +
+          shown().screenRect(overlay.viewport).center;
+      final pen = await tester.startGesture(at, pointer: 7);
+      await tester.pump();
+      await pen.moveTo(at + const Offset(6, 4));
+      await tester.pump();
+      await pen.up();
+      await tester.pumpAndSettle();
+    }
+
+    // The picture carried is a step of its own.
+    final steps = session.historyManager.undoCount;
+    await stroke();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(window), findsOneWidget);
+    expect(session.historyManager.undoCount, steps);
+    expect(store.isCelFileBacked(key), isTrue, reason: 'as it was kept');
+    await tester.tap(find.byKey(const ValueKey<String>('unread-cel-cancel')));
+    await tester.pumpAndSettle();
+
+    gone.renameSync(file);
+    await tester.runAsync(() => store.readAgain(key));
+    await tester.pumpAndSettle();
+    expect(find.byKey(pill), findsNothing);
+    expect(ink.hasInkFor(plane, key), isTrue, reason: 'as it was');
+    await stroke();
+    expect(find.byKey(window), findsNothing);
+    expect(session.historyManager.undoCount, steps + 1, reason: '⛔CONTROL');
   });
 
   // 🗣️F-673 (유저 2026-12-09): 「캔버스 베이스패널에 그린 잉크가 패널 줌

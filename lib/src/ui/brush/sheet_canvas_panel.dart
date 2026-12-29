@@ -9,6 +9,7 @@ import '../canvas/picture_up_view.dart' show PaperViews, PaperWithItsPictures;
 import '../canvas/viewport_canvas_transform.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../sheet/sheet_shape_targets.dart';
+import '../sheet/unread_sheet_ink.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/panel_flyout.dart' show PanelFlyoutEntry;
@@ -94,6 +95,7 @@ class SheetCanvasPanel extends StatefulWidget {
     this.strokeHold,
     this.brushSwitch,
     required this.drawingOn,
+    required this.unreadInk,
     this.brushToolState,
     this.colorBackground,
     this.toolHold,
@@ -179,6 +181,10 @@ class SheetCanvasPanel extends StatefulWidget {
   /// laid the brush's stroke under whatever was in hand.
   final ValueListenable<BrushToolState>? brushToolState;
 
+  /// The ink the sheet shows, whose cels that would not read its warning
+  /// tells ([UnreadInkWarning]); null for a sheet with none.
+  final SheetInkShownNow? unreadInk;
+
   /// Pass-through — see [BrushCanvasPanel.colorBackground]: a sheet's
   /// window is drawn in as the canvas is (F-420), with the same colours.
   final ValueListenable<int>? colorBackground;
@@ -214,6 +220,9 @@ class SheetCanvasPanel extends StatefulWidget {
 class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
   /// What takes a shape here — the sheet's ink layer says (F-420).
   final SheetShapeTargets _shapes = SheetShapeTargets();
+
+  /// The warning of the sheet's ink that would not read.
+  final UnreadInkWarning _unreadInk = UnreadInkWarning();
 
   /// Whether this sheet runs the tool in hand: its drawing on, and the
   /// tool one it runs (F-80 · F-420).
@@ -262,6 +271,7 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
   @override
   void dispose() {
     widget.brushToolState?.removeListener(_hearTool);
+    _unreadInk.dispose();
     super.dispose();
   }
 
@@ -314,6 +324,7 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
   Widget build(BuildContext context) {
     final widget = this.widget;
     final runs = _runs;
+    _unreadInk.show(widget.unreadInk);
     return BrushCanvasPanel(
       coordinator: null,
       availableFrameKeys: const [],
@@ -342,6 +353,7 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
       unframedFit: _onPaper(widget.unframedFit),
       documentName: widget.documentName,
       documentAbsent: widget.documentAbsent,
+      warning: _unreadInk.pill,
       oneToOneOnPill: widget.oneToOneOnPill,
       viewLimit: _onPaper(widget.viewLimit),
       book: _bookOnPaper,

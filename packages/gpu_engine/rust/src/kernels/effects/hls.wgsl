@@ -1,6 +1,10 @@
 // Every colour turned over in HLS, over one straight pixel: fx Invert's hue,
 // lightness and saturation. Needs hexcone.wgsl.
 //
+// ↩️Till 2026-12-26 it ran fx Color Balance (HLS) as well, both 「After
+// Effects' own (card eleven-colour-effects-join-the-fx-list)」 (card
+// effects-made-our-own-way).
+//
 // ⛔NO TURN IS DEFINED HERE — the app makes its words from the effect
 // (`core/hls_change.dart`, which runs the same steps over the one pixel the
 // eyedropper reads); this runs them. It is two words its host reads through

@@ -118,11 +118,11 @@ void main() {
       String? initialDirectory,
     }) async {
       asked.add(suggestedName);
-      return handedPath(path);
+      return handedFile(path);
     };
     FolderPicker.debugFilePicker =
         ({required acceptedTypeGroups, required allowMultiple}) async => [
-          handedPath(path),
+          handedFile(path),
         ];
     final notice = find.byType(AppConfirmDialog);
     Future<String> said() async {

@@ -74,12 +74,11 @@ class CutShift {
   }
 
   /// [trackId]'s cuts as they lie on its axis, in order.
-  List<StoryboardTimelineLayoutEntry> _cutsOn(TrackId trackId) => [
-    for (final entry in buildStoryboardTimelineLayout(
-      _project.repository.requireProject(),
-    ))
-      if (entry.trackId == trackId) entry,
-  ];
+  List<StoryboardTimelineLayoutEntry> _cutsOn(TrackId trackId) =>
+      layoutOfTrack(
+        buildStoryboardTimelineLayout(_project.repository.requireProject()),
+        trackId,
+      );
 
   /// The cut whose leading gap carries the shove: the first one the scope's
   /// frame carries — null where no cut starts at or after it.

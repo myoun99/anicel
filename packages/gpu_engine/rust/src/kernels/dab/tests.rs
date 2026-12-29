@@ -504,7 +504,7 @@ fn tipped<'a>(texture: &'a Texture, radius: f64, turn: Turn, centre: [f64; 2]) -
 const CORNERS: [f64; 4] = [1.0, 128.0 / 255.0, 64.0 / 255.0, 0.0];
 
 pub(super) fn texture(texels: &[f64], side: u32) -> Texture {
-    Texture::new(texels, side).expect("texture")
+    Texture::new(texels, [side; 2]).expect("texture")
 }
 
 /// The alphas a dab of [`CORNERS`] leaves on pixels (9, 9), (10, 9),
@@ -614,16 +614,18 @@ fn an_ellipse_reads_its_profile_at_the_stretched_distance() {
 fn a_masks_alphas_make_the_texture_their_bytes_over_255_make() {
     let alphas: Vec<u8> = (0..=255).collect();
     let on_unit: Vec<f64> = alphas.iter().map(|&alpha| f64::from(alpha) / 255.0).collect();
-    let made = Texture::of_alphas(&alphas, 16).expect("a texture of the alphas");
+    let made = Texture::of_alphas(&alphas, [16; 2]).expect("a texture of the alphas");
     assert_eq!(made.kept.words, texture(&on_unit, 16).kept.words);
-    assert!(Texture::of_alphas(&[255, 128, 64], 2).is_none());
-    assert!(Texture::of_alphas(&[], 0).is_none());
+    assert!(Texture::of_alphas(&[255, 128, 64], [2; 2]).is_none());
+    assert!(Texture::of_alphas(&[], [0; 2]).is_none());
 }
 
 #[test]
 fn a_tip_past_what_the_integers_hold_is_refused() {
-    assert!(Texture::new(&CORNERS, 3).is_none());
-    assert!(Texture::new(&[], 0).is_none());
+    assert!(Texture::new(&CORNERS, [3; 2]).is_none());
+    assert!(Texture::new(&[], [0; 2]).is_none());
+    assert!(Texture::new(&[], [0, 2]).is_none());
+    assert!(Texture::new(&[], [2, 0]).is_none());
     let refused = |dab: Dab| tried(&[(0, 0)], [0; 4], &[dab]).is_none();
     let tip = texture(&CORNERS, 2);
     assert!(refused(tipped(&tip, 0.001, Turn::STRAIGHT, [10.0, 10.0])));
@@ -816,6 +818,33 @@ fn the_paper_runs_on_between_its_texels_and_across_the_tiles() {
     assert_eq!(row, [49151, 49151, 16384, 16384]);
     assert_eq!(piled.at(1, 0, 0).0[3], 49151);
     assert_eq!(piled.at(2, 127, 0).0[3], 16384);
+}
+
+// A paper of three texels by two tiles by each of its sides: it lays what
+// six by six of the same grain do, at any scale and on either side of the
+// canvas's origin.
+#[test]
+fn a_paper_that_is_not_square_tiles_by_each_of_its_sides() {
+    let grain = [1.0, 0.5, 0.25, 0.0, 0.75, 0.125];
+    let six: Vec<f64> = (0..36).map(|at| grain[(at / 6) % 2 * 3 + at % 6 % 3]).collect();
+    let (own, squared) = (Texture::new(&grain, [3, 2]).expect("a paper"), texture(&six, 6));
+    let tiles = [(0, 0), (-1, 0), (0, -1), (-1, -1)];
+    let dab = Dab { region: [-90, -90, 90, 90], ..on_paper(1.0) };
+    for scale in [1.0, 2.0, 0.7, 3.3] {
+        let [by_own, by_squared] = [&own, &squared].map(|texture| {
+            let paper = Paper { texture, scale, mode: MULTIPLY };
+            laid(&mut new_dabs(), &tiles, [0; 4], Some(&paper), &[dab]).expect("pile").planes
+        });
+        assert_eq!(by_own, by_squared, "at {scale}");
+    }
+}
+
+// A tip has one side.
+#[test]
+fn a_tip_that_is_not_square_is_refused() {
+    let tall = Texture::new(&[1.0; 6], [3, 2]).expect("a texture");
+    let tip = tipped(&tall, 9.0, turn_of(1), [20.0, 20.0]);
+    assert!(laid(&mut new_dabs(), &[(0, 0)], [0; 4], None, &[tip]).is_none());
 }
 
 // A paper at no whole part of a texel a pixel, or past u32 of them, is

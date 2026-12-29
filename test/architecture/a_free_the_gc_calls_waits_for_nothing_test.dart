@@ -39,6 +39,11 @@ import '../helpers/engine_verbs.dart';
 /// is called, the GC's thread among them as before, and waits for nothing
 /// either (`let_go_bytes`).
 ///
+/// Nor is the allocator's own free any engine's (`calloc.nativeFree`, a
+/// scratch left behind by the isolate that grew it — `NativeScratch`,
+/// 2026-12-27): it gives a block back and waits for nothing.
+/// ⏳저장; the user's to overturn.
+///
 /// ⛔SO THIS SCANS BOTH SIDES. The app binds a finalizer in Dart and the
 /// free waits or not in Rust; a test of behaviour passes each alone — a
 /// finalizer bound to a free that waits stalls nothing till the GC meets a
@@ -223,8 +228,9 @@ void main() {
     expect(
       _finalizersNamedElsewhere(dart),
       isEmpty,
-      reason: 'bind a finalizer to `Native.addressOf<…>(theFree)`: a free '
-          'named any other way is one this scan cannot hold to its law',
+      reason: 'bind a finalizer to `Native.addressOf<…>(theFree)`, or to the '
+          'allocator\'s own `calloc.nativeFree`: a free named any other way '
+          'is one this scan cannot hold to its law',
     );
   });
 
@@ -243,6 +249,10 @@ static final NativeFinalizer _freed = NativeFinalizer(
   Native.addressOf<NativeFunction<Void Function(Pointer<rust.Kept>)>>(
     rust.keptFree,
   ).cast(),
+);
+// Nor is the allocator's own free.
+static final NativeFinalizer _leftBehind = NativeFinalizer(
+  calloc.nativeFree,
 );
 // Another library's free is none of the engine's.
 final other = Native.addressOf<NativeFinalizerFunction>(_free);
@@ -323,12 +333,12 @@ final _binding = RegExp(
 final _addressOf = RegExp(r'Native\.addressOf<[^;{]*?>\(\s*([\w.]+)\s*,?\s*\)');
 
 /// The finalizers of [dart] that take their free from anything but
-/// `Native.addressOf`, each as it is written — one named in a comment is
-/// none.
+/// `Native.addressOf` or the allocator, each as it is written — one named in
+/// a comment is none.
 List<String> _finalizersNamedElsewhere(String dart) => [
   for (final made in RegExp(
     r'(NativeFinalizer\(|Pointer<NativeFinalizerFunction>\s+\w+\s*=)'
-    r'(?!\s*Native\.addressOf<)[^;]*;',
+    r'(?!\s*(Native\.addressOf<|calloc\.nativeFree\b))[^;]*;',
   ).allMatches(dart.replaceAll(RegExp(r'//[^\n]*'), '')))
     made.group(0)!,
 ];

@@ -84,9 +84,13 @@ void main() {
       ),
       (_) {},
     );
-    await tester.pump();
+    // Its window opens on what the file holds, read behind the wait window.
+    await settleBehindTheWaitWindow(
+      tester,
+      () => find.byType(ImportDialog).evaluate().isNotEmpty,
+      reason: 'CONTROL',
+    );
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(ImportDialog), findsOneWidget, reason: 'CONTROL');
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     await pumpPastTheWaitWindow(tester);
 

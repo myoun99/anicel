@@ -25,7 +25,8 @@ import '../ui/brush_canvas_test_helpers.dart';
 /// 入り抜き. [kind] draws with another pointer, [times] — one per point —
 /// stamps each when it was taken instead, and [rotationMode] turns a tip
 /// [roundness] wide. [sizePressureCurve] makes it a brush that reads
-/// pressure, and [canvas] is how large the canvas is.
+/// pressure, and [canvas] is how large the canvas is. [turned] turns the
+/// canvas under the view, by degrees: [hand] is then points of the view.
 Future<({List<BrushDab> beforeLift, List<BrushDab> committed})>
 drawWithPen(
   WidgetTester tester,
@@ -49,6 +50,7 @@ drawWithPen(
   double roundness = 1,
   BrushPressureCurve? sizePressureCurve,
   CanvasSize canvas = const CanvasSize(width: 200, height: 40),
+  double turned = 0,
 }) async {
   final committed = <List<BrushDab>>[];
   final laid = debugStrokeDabsLaid = <BrushDab>[];
@@ -66,7 +68,7 @@ drawWithPen(
             celNow: () => cel,
             layerId: const LayerId('layer-a'),
             frameId: const FrameId('frame-a'),
-            viewport: CanvasViewport(zoom: zoom),
+            viewport: CanvasViewport(zoom: zoom, rotationDegrees: turned),
             inputSettings: () => BrushEditCanvasInputSettings(
               size: 4,
               scatterRadiusRatio: scatter,

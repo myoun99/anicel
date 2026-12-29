@@ -59,6 +59,20 @@ void main() {
     });
   }
 
+  testWidgets('🎯a frame stepped to is drawn once, the canvas beneath till '
+      'then', (tester) async {
+    final app = await aCanvasAtRest(tester);
+    await app.frames(rest);
+    expect(app.seesThrough, isTrue, reason: '⛔premise');
+
+    AppOnTheGlass.framesDrawn = 0;
+    app.session.selectFrameIndex(0);
+    await app.frames(2);
+    expect(app.seesThrough, isFalse, reason: '⛔premise');
+    expect(AppOnTheGlass.framesDrawn, 1);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('🚨a run and a drag of the playhead leave it in the app\'s '
       'frames, however long a frame stands (관제 2026-12-27: 「재생하는 동안과 '
       '손가락으로 넘기는 동안에는 베끼지 않는 것」)', (tester) async {

@@ -11,7 +11,6 @@ import '../import/swap_reference_rows.dart';
 import '../input/control_press_claim.dart';
 import '../media/media_asset_pool_state.dart';
 import '../media/media_pool_chooser.dart' show MediaFileChooser;
-import '../session/project_import_doors.dart' show ProjectImportDoors;
 import '../text/app_strings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/anchored_popup.dart';
@@ -58,6 +57,9 @@ Future<void> showLayerReferencePopover(
   // ask again as it built, a fact landing mid-life would add a line to a
   // window already sized without it.
   final shortfall = layerReferenceShortfall(session, layerId);
+  // Whether the refresh finds a file ([MediaPool.readsAgain]), looked for
+  // anew: the window hears it as the pool does.
+  unawaited(session.mediaPool.refreshMediaExistence());
   // 🚨A PRESS RUNS ONCE THE WINDOW IS GONE, from the navigator's own
   // context. Closing is `maybePop`, which waits a microtask before it pops
   // — and a press that put its wait window up in that microtask made the
@@ -246,7 +248,7 @@ class _LayerReferencePopover extends StatelessWidget {
       // height ([_RasterizeButton]) — so the window measured round the row
       // stays as tall as it was (24 stood 32, and the window grew by 4).
       size: const AppIconButtonBox(width: 20, height: 20, iconSize: 16),
-      onPressed: paths.any(ProjectImportDoors.readsAgain)
+      onPressed: paths.any(session.mediaPool.readsAgain)
           ? () => press((host) => readMediaAgain(host, session, paths))
           : null,
     );

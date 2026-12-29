@@ -43,14 +43,14 @@ void main() {
     expect([asked(0, 0), asked(0, 1)], [1, 1], reason: 'how opaque it is');
   });
 
-  test('a glow based on the alpha is in two colours, whatever Glow Colors '
-      'says', () {
+  test('🚨a glow shines in the colours Glow Colors says, whatever it is '
+      'based on', () {
     int cycle(double basedOn, double colors) => of({
       'glowBasedOn': basedOn,
       'glowColors': colors,
     }).light[3];
-    expect(cycle(1, 0), 0);
-    expect([cycle(1, 1), cycle(0, 0), cycle(0, 1)], [2, 2, 2]);
+    expect([cycle(1, 0), cycle(0, 0)], [0, 0], reason: 'its own');
+    expect([cycle(1, 1), cycle(0, 1)], [2, 2], reason: 'the two');
   });
 
   test('a pixel shines from the threshold on, and all of it at white', () {

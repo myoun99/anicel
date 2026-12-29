@@ -52,6 +52,27 @@ void main() {
       expect(workOf(const [], const {}), 0);
     });
 
+    test('and the longest of them, counted the same way', () {
+      expect(longestOf(['a', 'b'], {'a': 1500, 'b': 2600}), 2);
+      expect(longestOf(['a', 'new'], {'a': 1500}), 10);
+      expect(longestOf(['a', 'new'], {'a': 15000}), 15);
+      expect(longestOf(const [], const {}), 0);
+    });
+
+    test('a batch is as near the work asked as a whole number of them comes',
+        () {
+      final files = [for (var i = 0; i < 14; i++) 'f$i'];
+      List<int> cut(int work) => [
+        for (final batch in timedBatches(files, const {}, work: work))
+          batch.length,
+      ];
+      // Fourteen files of ten seconds. ↩️Work for one batch and two fifths
+      // went as two, each seven tenths full.
+      expect(cut(100), [14]);
+      expect(cut(90), [7, 7]);
+      expect(cut(1000), [14]);
+    });
+
     test('files are dealt longest first to the batch that holds least, in '
         'as many batches as their work needs', () {
       final known = {

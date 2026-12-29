@@ -1,9 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/home_folded.dart';
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart'
     show openableExtensions;
 import 'package:anicel/src/services/persistence/folder_grant.dart';
@@ -28,18 +31,23 @@ void main() {
   setUp(() => folder = Directory.systemTemp.createTempSync('qa_one_door_'));
   tearDown(() => deleteTempQuietly(folder));
 
-  /// [path] as a pick spells it — and so a drop ([handedPath]).
+  /// [path] as a pick spells it — and so a drop ([handedFile]).
   String spelled(String path) => path.replaceAll(r'\', '/');
 
   /// A file named [name] holding [bytes], handed over as a drop hands it.
   FolderGrant fileNamed(String name, [List<int> bytes = const [1, 2, 3]]) {
     final file = File('${folder.path}/$name')..writeAsBytesSync(bytes);
-    return handedPath(file.path);
+    return handedFile(file.path);
   }
 
   /// What the door did, in the order it did it.
   final done = <String>[];
   late List<FolderGrant> windowGot;
+  late Map<String, String> windowTexts;
+
+  /// Whether the import window came straight after the wait window: its last
+  /// frame is what is on the screen yet.
+  late bool windowAfterAWait;
   late bool windowToPool;
   late List<ProjectPick> projectsGot;
   late Map<String, Uint8List> brushesGot;
@@ -60,6 +68,7 @@ void main() {
   OpenedFilesDoor door() {
     broughtBehindTheWindow = [];
     windowGot = [];
+    windowTexts = {};
     windowToPool = false;
     projectsGot = [];
     brushesGot = {};
@@ -72,11 +81,22 @@ void main() {
         done.add('projects');
         projectsGot = picks;
       },
-      importWindow: (picked, {required folders, required toPool}) async {
-        done.add('window');
-        windowGot = picked;
-        windowToPool = toPool;
-      },
+      importWindow:
+          (
+            picked, {
+            required folders,
+            required ownRowTexts,
+            required toPool,
+          }) async {
+            done.add('window');
+            windowGot = picked;
+            windowTexts = ownRowTexts;
+            windowAfterAWait = find
+                .byKey(const ValueKey<String>('import-progress-dialog'))
+                .evaluate()
+                .isNotEmpty;
+            windowToPool = toPool;
+          },
       bringBrushes: (name, bytes) async {
         done.add('brushes');
         bringing();
@@ -110,19 +130,19 @@ void main() {
     );
   }
 
+  /// Whether the door the last press opened has done with it.
+  var finished = false;
+
   /// [handed] through the door from inside a real Navigator, which its
-  /// notices need — closing each notice as it comes. A frame at a time: the
-  /// wait window the libraries are brought behind turns for as long as it
-  /// stands, and never settles.
-  Future<void> knock(
+  /// notices need.
+  Future<void> press(
     WidgetTester tester,
-    List<FolderGrant> handed, {
+    FutureOr<List<FolderGrant>> handed, {
     bool toPool = false,
-    void Function()? onNotice,
   }) async {
     done.clear();
     final theDoor = door();
-    var finished = false;
+    finished = false;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -139,6 +159,18 @@ void main() {
       ),
     );
     await tester.tap(find.text('go'));
+  }
+
+  /// [press], and frames until the door is done — closing each notice as it
+  /// comes. A frame at a time: the wait window the libraries are brought
+  /// behind turns for as long as it stands, and never settles.
+  Future<void> knock(
+    WidgetTester tester,
+    List<FolderGrant> handed, {
+    bool toPool = false,
+    void Function()? onNotice,
+  }) async {
+    await press(tester, handed, toPool: toPool);
     await settleAsync(
       tester,
       () => finished,
@@ -266,6 +298,35 @@ void main() {
     expect(windowAtNotice, isFalse);
   });
 
+  // The window listed them as it was built, each read there: one a cloud
+  // drive had yet to bring down stood the app still till it was here (card
+  // sound-export-trim-and-sheets-use-the-disk-on-the-screens-thread).
+  testWidgets('🚨what the import window\'s rows of their own hold is read '
+      'before it opens, behind the one wait window', (tester) async {
+    final sheet = fileNamed('c012.tdts', utf8.encode('a sheet'));
+    final settings = fileNamed('Mine.anisettings', utf8.encode('settings'));
+    var waitWindows = 0;
+    AppFile.debugWaitsHere = (_) => waitWindows += find
+        .byKey(const ValueKey<String>('import-progress-dialog'))
+        .evaluate()
+        .length;
+    addTearDown(() => AppFile.debugWaitsHere = null);
+
+    await knock(tester, [sheet, fileNamed('A1.png'), settings]);
+
+    expect(windowTexts, {sheet.path: 'a sheet', settings.path: 'settings'});
+    expect(waitWindows, greaterThan(0), reason: 'read behind it');
+    expect(windowAfterAWait, isTrue, reason: 'and no bare frame between');
+  });
+
+  testWidgets('pictures alone wait behind no window', (tester) async {
+    await knock(tester, [fileNamed('A1.png')]);
+
+    expect(done, ['window']);
+    expect(windowTexts, isEmpty);
+    expect(windowAfterAWait, isFalse);
+  });
+
   testWidgets('a program\'s shortcut files are handed over together, once '
       '— one program\'s make one preset — and one that cannot be read is '
       'named', (tester) async {
@@ -361,7 +422,7 @@ void main() {
     File('${cut.path}/A1.png').writeAsBytesSync(const [1, 2, 3]);
     File('${cut.path}/Pack.abr').writeAsBytesSync(const [7, 7]);
 
-    await knock(tester, [handedPath(cut.path)]);
+    await knock(tester, await handedPaths([cut.path]));
 
     expect([for (final grant in windowGot) grant.path], [
       spelled('${cut.path}/A1.png'),
@@ -404,7 +465,7 @@ void main() {
     var said = '';
     await knock(
       tester,
-      [handedPath(empty.path)],
+      await handedPaths([empty.path]),
       onNotice: () => said = tester
           .widget<AppConfirmDialog>(find.byType(AppConfirmDialog))
           .message,
@@ -436,6 +497,58 @@ void main() {
 
     expect(projectsGot.single.folderBookmark, 'BOOK==');
     expect(projectsGot.single.placed, isFalse);
+  });
+
+  /// Card a-file-on-a-machine-that-does-not-answer-stands-the-app: what a
+  /// drop or a launch holds is a file or a folder as its disk says, and
+  /// another machine's may be long in saying it.
+  final asking = find.byKey(const ValueKey<String>('open-progress-dialog'));
+
+  testWidgets('🚨what is handed over stands behind the open\'s window till '
+      'its disk has said what it is', (tester) async {
+    final disk = Completer<List<FolderGrant>>();
+    await press(tester, disk.future);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(asking, findsOneWidget);
+    expect(done, isEmpty);
+
+    disk.complete([fileNamed('A1.png')]);
+    await settleAsync(tester, () => finished);
+    await tester.pump();
+    expect(asking, findsNothing);
+    expect(done, ['window']);
+    expect(windowGot.single.path, spelled('${folder.path}/A1.png'));
+  });
+
+  testWidgets('🚨a person who stops waiting for a disk is let go, and what '
+      'it says later opens nothing', (tester) async {
+    final disk = Completer<List<FolderGrant>>();
+    await press(tester, disk.future);
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('app-progress-cancel')),
+    );
+    await settleAsync(
+      tester,
+      () => finished,
+      step: const Duration(milliseconds: 500),
+    );
+    await tester.pump();
+    expect(finished, isTrue);
+    expect(asking, findsNothing);
+
+    disk.complete([fileNamed('A1.png')]);
+    await tester.pump();
+    expect(done, isEmpty);
+  });
+
+  testWidgets('files a window of the system\'s picked are known for files, '
+      'and stand behind nothing', (tester) async {
+    await press(tester, [fileNamed('A1.png')]);
+    await tester.pump();
+    expect(asking, findsNothing);
+    expect(done, ['window']);
   });
 
   testWidgets('nothing that can come in, nothing opened — and no window', (

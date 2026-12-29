@@ -738,7 +738,7 @@ fn a_stroke_that_rubbed_leaves_a_painting_one_clean_planes() {
 
 /// A paper of 16 a side, a texel of each alpha.
 fn a_paper() -> Texture {
-    Texture::of_alphas(&(0..=255).collect::<Vec<u8>>(), 16).expect("a paper")
+    Texture::of_alphas(&(0..=255).collect::<Vec<u8>>(), [16; 2]).expect("a paper")
 }
 
 fn over(paper: &Texture) -> Paper<'_> {
@@ -760,7 +760,7 @@ fn a_paper_placed_ahead_is_written_by_no_pile_after_it() {
     let mut f = fixture();
     let paper = a_paper();
     let before = KEPT_WORDS.get();
-    f.stroke.plans().place(f.engine, &paper).expect("placed");
+    f.stroke.plans().place(f.engine, &[&paper]).expect("placed");
     assert_eq!(KEPT_WORDS.get() - before, 256, "the paper written as it is placed");
     f.stroke.pile(f.engine, &papered_dabs(1), Some(&over(&paper)), None).expect("a pile");
     assert_eq!(KEPT_WORDS.get() - before, 256, "and by no pile after");
@@ -834,8 +834,8 @@ fn a_paper_written_is_told_apart_by_where_it_was_asked() {
     // SAFETY: the engine is live through every call.
     unsafe { gpu_engine_timed(&engine, true) };
     let parts = |file: &str| parts_told(&engine, file);
-    let (paper, another) = (a_paper(), Texture::of_alphas(&(0..=255).rev().collect::<Vec<u8>>(), 16).expect("a paper"));
-    stroke.plans().place(&engine, &paper).expect("placed");
+    let (paper, another) = (a_paper(), Texture::of_alphas(&(0..=255).rev().collect::<Vec<u8>>(), [16; 2]).expect("a paper"));
+    stroke.plans().place(&engine, &[&paper]).expect("placed");
     let ahead = parts("dab/mod.rs:");
     assert_eq!(ahead.len(), 1, "the paper placed ahead: one part");
     stroke.pile(&engine, &papered_dabs(1), Some(&over(&paper)), None).expect("a pile");
@@ -883,7 +883,7 @@ fn a_rub_over_a_paper_placed_ahead_writes_none_of_it() {
     let mut f = fixture();
     let paper = a_paper();
     let before = KEPT_WORDS.get();
-    blurs_of(f.engine, &mut f.blurs).plans().place(f.engine, &paper).expect("placed");
+    blurs_of(f.engine, &mut f.blurs).plans().place(f.engine, &[&paper]).expect("placed");
     let dabs = [(Dab { density: Some(0.5), ..square([60, 60, 68, 68], RED) }, 2)];
     let told: HashMap<(i32, i32), Option<TileAt>> =
         ground_of_rubs(&dabs).expect("a blur's ground").into_iter().map(|tile| (tile, None)).collect();
@@ -901,7 +901,7 @@ fn a_stroke_over_a_paper_placed_ahead_lands_as_one_whose_pile_placed_it() {
             let mut f = fixture();
             let paper = a_paper();
             if ahead {
-                f.stroke.plans().place(f.engine, &paper).expect("placed");
+                f.stroke.plans().place(f.engine, &[&paper]).expect("placed");
             }
             f.stroke.pile(f.engine, &papered_dabs(count), Some(&over(&paper)), None).expect("a pile");
             let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);

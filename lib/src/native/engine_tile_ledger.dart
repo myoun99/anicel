@@ -1605,13 +1605,7 @@ final GpuEngine _engine;
   /// CPU's does.
   void read(Object cel, List<BitmapTile> tiles, Pointer<Uint8> into) {
     _refuseOtherGrids(tiles);
-    // Those whose bytes are not here and whose slot is: one of another
-    // ledger's, or a shell's whose slot went, reads through its own
-    // reader below, and is stored nowhere for it.
-    final asked = [
-      for (final tile in tiles)
-        if (!tile.hasItsBytesHere && _slotNow(tile) != null) tile,
-    ];
+    final asked = _askedOfTheEngine(tiles);
     if (asked.isNotEmpty) {
       final read = held((hold) {
         debugBeforeRead?.call(asked);
@@ -1629,6 +1623,70 @@ final GpuEngine _engine;
         asked,
         into.asTypedList(tiles.length * gpuTileBytes),
       );
+    }
+  }
+
+  /// Those of [tiles] whose bytes are not here and whose slot is: one of
+  /// another ledger's, or a shell's whose slot went, reads through its own
+  /// reader ([_laidInPlace]), and is stored nowhere for it.
+  List<BitmapTile> _askedOfTheEngine(List<BitmapTile> tiles) => [
+    for (final tile in tiles)
+      if (!tile.hasItsBytesHere && _slotNow(tile) != null) tile,
+  ];
+
+  /// [read], this isolate waiting for no GPU, nor for the turn of the
+  /// engine's thread ([_readOut]).
+  ///
+  /// A device that goes under the wait took these tiles with it: they are
+  /// read as [read] reads such a one's.
+  Future<void> _readOnceTold(
+    Object cel,
+    List<BitmapTile> tiles,
+    Pointer<Uint8> into,
+  ) async {
+    _refuseOtherGrids(tiles);
+    final asked = _askedOfTheEngine(tiles);
+    if (asked.isNotEmpty) {
+      try {
+        await _readOut(cel, asked, into);
+      } on GpuRefused {
+        if (!_engine.isGone) {
+          rethrow;
+        }
+        return read(cel, tiles, into);
+      }
+    }
+    if (asked.length < tiles.length) {
+      _laidInPlace(
+        tiles,
+        asked,
+        into.asTypedList(tiles.length * gpuTileBytes),
+      );
+    }
+  }
+
+  /// [tiles]' bytes in [block] — [gpuTileBytes] each, in order — once the
+  /// engine has them ([GpuPool.readingOut]): those their slots, on pages of
+  /// [cel]'s, hold as it is asked.
+  Future<void> _readOut(
+    Object cel,
+    List<BitmapTile> tiles,
+    Pointer<Uint8> block,
+  ) async {
+    final readout = await held(
+      (hold) => pool.readingOut(hold.slotsOf(cel, tiles)),
+    );
+    try {
+      readout.rows(
+        block,
+        offset: 0,
+        stride: gpuTileBytes,
+        rowBytes: gpuTileBytes,
+        rows: tiles.length,
+        dstStride: gpuTileBytes,
+      );
+    } finally {
+      readout.free();
     }
   }
 
@@ -1687,20 +1745,49 @@ final GpuEngine _engine;
     try {
       for (final batch in tiles.slices(readBatch)) {
         read(cel, batch, into);
-        final bytes = into.asTypedList(batch.length * gpuTileBytes);
-        for (var at = 0; at < batch.length; at++) {
-          use(
-            Uint8List.sublistView(
-              bytes,
-              at * gpuTileBytes,
-              (at + 1) * gpuTileBytes,
-            ),
-          );
-        }
+        _eachIn(into, batch.length).forEach(use);
       }
     } finally {
       blocks.free(into);
     }
+  }
+
+  /// [readEach] of one batch at most, this isolate waiting for no GPU, nor
+  /// for the turn of the engine's thread: handed to [use] once the engine
+  /// has told it is read ([_readOnceTold]). Who has more asks again, and
+  /// gives way in between (`readEachOnce`).
+  ///
+  /// 🚨What reads for a panel, while the hand goes on, reads by this. ↩️The
+  /// finishing panel's colours and gaps read by [readEach] till 2026-12-27,
+  /// sixteen tiles at a time behind every stroke, and this isolate stood for
+  /// as long as the GPU did (card the-ui-isolate-still-waits-for-the-gpu-in-
+  /// places: a read of tiles stood the user's app 1.37 s, 12-26).
+  Future<void> readEachOnceTold(
+    Object cel,
+    List<BitmapTile> tiles,
+    void Function(Uint8List bytes) use,
+  ) async {
+    assert(tiles.isNotEmpty && tiles.length <= readBatch);
+    final into = malloc<Uint8>(tiles.length * gpuTileBytes);
+    try {
+      await _readOnceTold(cel, tiles, into);
+      _eachIn(into, tiles.length).forEach(use);
+    } finally {
+      malloc.free(into);
+    }
+  }
+
+  /// The bytes of each of the [count] tiles laid in [block].
+  static Iterable<Uint8List> _eachIn(Pointer<Uint8> block, int count) {
+    final bytes = block.asTypedList(count * gpuTileBytes);
+    return Iterable.generate(
+      count,
+      (at) => Uint8List.sublistView(
+        bytes,
+        at * gpuTileBytes,
+        (at + 1) * gpuTileBytes,
+      ),
+    );
   }
 
   /// What the engine finds of each of [tiles]' ink, told to the tile
@@ -2212,21 +2299,7 @@ final GpuEngine _engine;
       slot.onItsWay = true;
     }
     try {
-      final readout = await held(
-        (hold) => pool.readingOut(hold.slotsOf(landedCel, tiles)),
-      );
-      try {
-        readout.rows(
-          block,
-          offset: 0,
-          stride: gpuTileBytes,
-          rowBytes: gpuTileBytes,
-          rows: tiles.length,
-          dstStride: gpuTileBytes,
-        );
-      } finally {
-        readout.free();
-      }
+      await _readOut(landedCel, tiles, block);
       final bytes = block.asTypedList(tiles.length * gpuTileBytes);
       for (final (at, (:tile, :slot)) in asked.indexed) {
         if (_stillWaits(tile, slot)) {

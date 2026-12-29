@@ -26,6 +26,9 @@ class BrushBar extends ChangeNotifier {
   /// Whether the top strip holds it now.
   bool get onStrip => _shown && _place.onStrip;
 
+  /// How far along the top strip it stands — null off it.
+  double? get alongStrip => onStrip ? _place.along : null;
+
   void stand({BrushBarPlace? place, bool? shown}) {
     final next = place ?? _place;
     final nextShown = shown ?? _shown;

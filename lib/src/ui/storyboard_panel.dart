@@ -11,6 +11,7 @@ import '../models/attached_layer_resolve.dart'
         attachGroupRowsBySide,
         attachRowWearsBaseComposite,
         isSyncedAttachedLayer;
+import '../core/signed_memo.dart';
 import '../models/attached_placement.dart' show AttachedPlacement;
 import '../models/block_move_ends.dart';
 import '../models/canvas_size.dart';
@@ -42,7 +43,7 @@ import '../models/timeline_coverage.dart'
 import '../models/camera_row_reach.dart';
 import '../models/lane_key_walk.dart' show filmKeyHolderAt;
 import '../models/track.dart';
-import '../models/track_camera_head.dart' show cameraHeadFamilyOf;
+import '../models/track_camera_head.dart' show cameraHeadFamilyOf, cameraOfCut;
 import '../models/track_camera_row.dart';
 import '../models/track_id.dart';
 import '../models/track_conte_row.dart';
@@ -3150,9 +3151,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
         _railRows.trackGroupSection(
           frame.project.tracks[index],
           index,
-          frame.layoutEntries
-              .where((entry) => entry.trackIndex == index)
-              .toList(growable: false),
+          layoutOfTrack(frame.layoutEntries, frame.project.tracks[index].id),
           index < frame.trackGlobalStripRowsByTrack.length
               ? frame.trackGlobalStripRowsByTrack[index]
               : const [],

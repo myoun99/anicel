@@ -39,6 +39,7 @@ void main() {
     bottomBarHostToken: hostToken,
     brushSwitch: (allowed: allowed, onChanged: onChanged, keyPrefix: 'probe'),
     drawingOn: drawingOn,
+    unreadInk: null,
     strokeHold: hold,
     content: (context, viewport) => const SizedBox.expand(),
   );
@@ -104,6 +105,7 @@ void main() {
             ),
           ],
           drawingOn: false,
+          unreadInk: null,
           content: (context, viewport) => const SizedBox.expand(),
         ),
       );

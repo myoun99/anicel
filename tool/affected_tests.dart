@@ -55,6 +55,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'bash_executable.dart';
 import 'held_assets.dart';
@@ -1033,6 +1034,16 @@ const kBatchWall = 300;
 /// so it starts on heavy files and ends on light ones — and never past
 /// [fits].
 ///
+/// 🧮A BATCH LASTS AS LONG AS ITS LONGEST FILE, SO IT IS FILLED TO THAT
+/// (2026-12-27, card a-batchs-last-long-file-holds-its-places-idle): a file
+/// of fourteen minutes went out with five minutes' work beside it, and its
+/// run held every suite but one idle for the other nine — on 12-20 five
+/// suites for twenty-one minutes on one file. The line waits for that file
+/// either way. 🧪Reckoned from the main PC's own times: the canvas's 345
+/// files at ten suites, 31 minutes at 54% of them → 17 at 99%; the whole
+/// suite, 193 at 80% → 159 at 96%. What is left at a run's end is the
+/// line's to give to another ([Standing.longest]).
+///
 /// 🚨THE WHOLE SUITE IS CUT LIKE ANY SELECTION. An empty command is the
 /// whole suite, so the whole suite once went out as one command with the
 /// collector's pins in it ([partitionByTag]) — and the parked-transform
@@ -1053,7 +1064,9 @@ List<String> nextBatch(
 }) => timedBatches(
   left,
   known,
-  work: inTheLine ? suites * kBatchWall : workOf(left, known) + 1,
+  work: inTheLine
+      ? suites * math.max(kBatchWall, longestOf(left, known))
+      : workOf(left, known) + 1,
   fits: fits,
 ).first;
 
@@ -1362,6 +1375,10 @@ Future<int> _runTests(
             kind: kind,
             checkout: checkout,
           );
+          final ends = result.ranTests
+              ? endsSaid(result.ends, batch, result.exitCode)
+              : null;
+          if (ends != null) _report('batch ${i + 1}: $ends');
           if (ranNowhere(
             kind: kind,
             exitCode: result.exitCode,
@@ -1440,6 +1457,7 @@ Future<int> _runTests(
           return turn.take(
             files: filesNamed(left),
             work: workOf(left, known),
+            longest: longestOf(left, known),
           );
         },
         run: (batch, suites, {required kind}) => launch(batch, suites, kind),
@@ -1920,6 +1938,31 @@ String cpuSaid(CpuSpent spent, Duration wall, int processors) {
       '${side(spent.ours)}, beside it ${side(spent.others)}';
 }
 
+/// How the testers of a batch ended ([EndWatch]) and which [files] it ran,
+/// where something of it did not end well — it answered [exitCode], or a
+/// tester ended by itself; null where all of it did.
+///
+/// 🔍THE FILES TOO: a file red only in company is looked for in that company,
+/// and the console names just those a line of its happened to stand on — 30
+/// of the 98 beside the tester that vanished on 2026-12-27.
+String? endsSaid(TesterEnds ends, List<String> files, int exitCode) {
+  final (:seen, :byThemselves) = ends;
+  if (exitCode == 0 && byThemselves.isEmpty) return null;
+  final alone = [
+    for (final (:pid, :code, :at) in byThemselves)
+      '🚨pid $pid ended by itself with ${codeSaid(code)}, seen '
+          '${clockAt(at)}',
+  ];
+  return '$seen tester(s) seen to end'
+      '${alone.isEmpty ? '' : ' — ${alone.join(' · ')}'}'
+      ' — its ${files.length} file(s): ${files.join(' ')}';
+}
+
+/// An exit code as it is looked up: a status of Windows' own, which is
+/// negative, in hexadecimal.
+String codeSaid(int code) =>
+    code < -1 ? '0x${code.toUnsigned(32).toRadixString(16)}' : '$code';
+
 class _BatchResult {
   const _BatchResult(
     this.exitCode,
@@ -1930,7 +1973,12 @@ class _BatchResult {
     required this.spent,
     required this.cut,
     required this.stoodIdle,
+    required this.ends,
   });
+
+  /// How its testers ended.
+  final TesterEnds ends;
+
   final int exitCode;
   final bool ranTests;
 
@@ -2213,6 +2261,7 @@ Future<_BatchResult> _flutterTestIn(
   final silence = BatchSilence(DateTime.now());
   var silent = false;
   var idle = 0;
+  final ends = EndWatch(process.pid);
   final look = Timer.periodic(kLookForSilence, (_) async {
     if (silent) return;
     final now = DateTime.now();
@@ -2255,6 +2304,7 @@ Future<_BatchResult> _flutterTestIn(
   memory.stop();
   final spent = cpu.stop();
   await Future.wait(pumped);
+  final ended = ends.stop();
   // With no report to name them by, the cut is said all the same.
   final open = stillRunning(_textOf(report));
   final stoodIdle = silent && open.isEmpty;
@@ -2278,6 +2328,7 @@ Future<_BatchResult> _flutterTestIn(
     spent: spent,
     cut: cut != null,
     stoodIdle: stoodIdle,
+    ends: ended,
   );
 }
 

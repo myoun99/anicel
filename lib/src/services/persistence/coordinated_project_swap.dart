@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../brush_frame_store.dart';
 import 'anicel_file_service.dart';
+import 'conforms_in_the_file.dart';
 import 'folder_grant.dart' show FolderPicker;
 import 'open_project_file.dart';
 import 'save_failure.dart' show SaveNotSwappedIn;
@@ -35,6 +36,7 @@ Future<void> replaceProjectFileCoordinated({
   required String from,
   required String to,
   required List<BrushFrameStore> stores,
+  ConformsInTheFile? conformsInUse,
 }) async {
   // [from] is held through the swap, which moves it from under its name: a
   // cel drawn on while the platform is asked reads its bytes through that
@@ -69,6 +71,7 @@ Future<void> replaceProjectFileCoordinated({
   for (final store in stores) {
     store.repointFileRefs(from, to);
   }
+  conformsInUse?.repoint(from, to);
   OpenProjectFile.instance.releaseFor(from);
   // The refs read from [to] now — held, as after every adopting save
   // ([OpenProjectFile.holdApart]).

@@ -109,7 +109,7 @@ void main() {
       source
         ..bakedSurfaceOrNone(copied)
         ..letGoOfBytesTheEngineHolds();
-      final picture = source.surfaceForACopy(copied)!;
+      final picture = source.pictureForACopy(copied)!.surface;
       expect(picture.keptTileBytes, 0, reason: '⛔premise: a shell');
       store
         ..storeBakedSurface(pasted, picture)

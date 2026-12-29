@@ -317,7 +317,7 @@ void main() {
     carry(a, b);
   });
 
-  test('storeCopiedSurface shares its source\'s preview only where the copy '
+  test('storeCopiedPicture shares its source\'s preview only where the copy '
       'is the very surface its source holds (F-275)', () {
     final store = BrushFrameStore();
     final source = key(layer: 'a');
@@ -326,14 +326,20 @@ void main() {
     store.storeRebuiltDisplayCache(key: source, previewSurface: surface);
 
     final copy = key(layer: 'b');
-    store.storeCopiedSurface(copy, surface, source: source);
+    store.storeCopiedPicture(copy, (
+      surface: surface,
+      notAsSaved: false,
+    ), source: source);
     expect(store.hasValidDisplayCache(copy), isTrue);
     expect(identical(store.bakedSurfaceOrNull(copy), surface), isTrue);
 
     // Pixels taken before the source was drawn over are not its preview.
     final older = key(layer: 'c');
     final olderSurface = surfaceWithInk();
-    store.storeCopiedSurface(older, olderSurface, source: source);
+    store.storeCopiedPicture(older, (
+      surface: olderSurface,
+      notAsSaved: false,
+    ), source: source);
     expect(store.hasValidDisplayCache(older), isFalse);
     expect(identical(store.bakedSurfaceOrNull(older), olderSurface), isTrue);
   });

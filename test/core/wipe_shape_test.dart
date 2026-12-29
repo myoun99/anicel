@@ -69,6 +69,48 @@ void main() {
     }
   });
 
+  test('a turn as thin as a fifth of a pixel where one lies hides a fifth of '
+      'it, and one past half as much leaves as little', () {
+    // Twenty pixels to the right of the centre, whose sides lie a tenth of
+    // one off either way there.
+    const half = 0.286477;
+    WipeShape about(double share, double degrees) => WipeShape.sector(
+      paper,
+      centre: (40.5, 50.5),
+      share: share,
+      degrees: degrees,
+      way: SectorWay.clockwise,
+    );
+    const thin = half / 180;
+    expect(
+      about(thin, 90 - half).leftAt(60, 50),
+      closeTo(all * 0.8, all / 500),
+    );
+    expect(
+      about(1 - thin, 90 + half).leftAt(60, 50),
+      closeTo(all * 0.2, all / 500),
+    );
+  });
+
+  test('a square wider than a pixel is hidden by as much of it as lies past, '
+      'whatever hides it', () {
+    // Straight down at 55; the square lies from 51.5 to 55.5.
+    final line = WipeShape.line(paper, share: 0.5, degrees: 90);
+    expect(line.leftAt(53, 40, wide: 4), closeTo(all / 8, 64));
+    expect(line.leftAt(53, 40), 0);
+    // Three of every eight pixels from there on: of the square from 53.5 to
+    // 61.5 all but those, and of one of four, from 55.5, all but two and a
+    // half.
+    final stripes = WipeShape.stripes(
+      paper,
+      share: 3 / 8,
+      degrees: 0,
+      width: 8,
+    );
+    expect(stripes.leftAt(57, 40, wide: 8), closeTo(all * 5 / 8, 64));
+    expect(stripes.leftAt(57, 40, wide: 4), closeTo(all * 3 / 8, 64));
+  });
+
   test('a centre keyed farther off than it counts hides as one as far as it '
       'does', () {
     WipeShape about(double x, double y) => WipeShape.sector(

@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 
-import '../core/neighbour_pairs.dart';
+import '../core/the_last_at_or_before.dart';
 import '../models/cut_id.dart';
 import '../models/storyboard_coverage.dart';
 import 'storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
@@ -197,9 +197,6 @@ StoryboardCutBlocksPainter storyboardCutBlocksPainterFor({
   bool drawsLinkGlyphs = true,
 }) => StoryboardCutBlocksPainter(
   entries: entries,
-  // The STRIP's content: the cut's panels, under the coverage rule — the
-  // same reading the conte row under this one draws its blocks from.
-  storyboardCellsByCut: storyboardCellsByCut(entries),
   linkedCutIds: linkedCutIds,
   syncedCutIds: syncedCutIds,
   drawsLinkGlyphs: drawsLinkGlyphs,
@@ -264,7 +261,6 @@ class StoryboardCutBlocksPainter extends CustomPainter
     with RepaintOnProps, RepaintOnWordBakes {
   StoryboardCutBlocksPainter({
     required this.entries,
-    required this.storyboardCellsByCut,
     this.linkedCutIds = const {},
     this.syncedCutIds = const {},
     this.drawsLinkGlyphs = true,
@@ -286,17 +282,11 @@ class StoryboardCutBlocksPainter extends CustomPainter
            ?selectedRange,
            ?windowBucket,
            // Its own cuts' pictures, never another track's.
-           ?thumbnails?.noticesFor([
-             for (final entry in entries) entry.cut.id,
-           ]),
+           ?thumbnails?.noticesFor(entries.map((entry) => entry.cut.id)),
          ]),
        );
 
   final List<StoryboardTimelineLayoutEntry> entries;
-
-  /// Each cut's panels (the coverage rule's cells), resolved by the row —
-  /// the strip's content: a picture a panel. A cut always has at least one.
-  final Map<CutId, List<StoryboardCoverageCell>> storyboardCellsByCut;
 
   /// The LINKED cuts among [entries] (I-25), resolved by the host that
   /// knows the project's links — the painter only reads them.
@@ -405,13 +395,16 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// 🗣️유저 2026-09-27 (「최대한 원래 공간만 차지하도록」): the floor is one
   /// pixel ([StoryboardPanel.cutBlockMinWidth]) — it keeps a sub-pixel cut
   /// from vanishing and grows nothing that covers a pixel of its own.
-  double _widthFor(StoryboardTimelineLayoutEntry entry) {
+  ///
+  /// The cut after the one [at] stands behind it in [entries], which are in
+  /// track order; the last has no one to stop for.
+  double _widthOf(int at) {
+    final entry = entries[at];
     final start = _left(entry.startFrame);
     final width = _left(entry.endFrame) - start;
-    final next = _nextStartByCut[entry.cutId];
-    final floor = next == null
+    final floor = at + 1 == entries.length
         ? minBlockWidth
-        : math.min(minBlockWidth, _left(next) - start);
+        : math.min(minBlockWidth, _left(entries[at + 1].startFrame) - start);
     return width < floor ? floor : width;
   }
 
@@ -426,13 +419,6 @@ class StoryboardCutBlocksPainter extends CustomPainter
     return timelineFrameAt(farEdge - 1e-6, _cellExtent) + 1;
   }
 
-  /// Where the cut after each one starts — [entries] are in track order,
-  /// and the last cut has no one to stop for.
-  late final Map<CutId, int> _nextStartByCut = {
-    for (final (entry, next) in neighbourPairs(entries))
-      entry.cutId: next.startFrame,
-  };
-
   /// The frame span worth drawing — the axis's frames under the classic
   /// contract, the bucket's whole window when the row is self-windowing:
   /// what every row on a frame axis draws
@@ -440,15 +426,40 @@ class StoryboardCutBlocksPainter extends CustomPainter
   ({int startIndex, int endIndexExclusive}) visibleFrameWindow() =>
       geometry.value.rowDrawnFrames(windowBucket);
 
-  /// Where [entry]'s block lies and what it prints — its rect, its title
-  /// and its total — or null when it lies outside the visible window: what
-  /// a sentence about the block reads, and what the rest of its picture
+  /// Where each cut starts — [entries] are in track order, so they ascend.
+  late final List<int> _starts = [
+    for (final entry in entries) entry.startFrame,
+  ];
+
+  /// The cuts whose blocks can lie in [window], each as its place in
+  /// [entries] — of a whole film, the few by it: a block reaches past its
+  /// own frames no further than where the next cut starts ([_widthOf]), so
+  /// none before the last cut to start by the
+  /// window's first frame reaches in. Asked a pixel's frames before that
+  /// frame, for the device grid rounds where a block ends.
+  ///
+  /// ⚠️Whether one does lie there is [_placedFor]'s to say.
+  Iterable<int> _cutsBy(({int startIndex, int endIndexExclusive}) window) {
+    var from = 0;
+    var to = entries.length;
+    if (entries.isNotEmpty && _cellExtent > 0) {
+      final first = window.startIndex - (1 / _cellExtent).ceil();
+      from = lastAtOrBefore(_starts, first);
+      to = lastAtOrBefore(_starts, window.endIndexExclusive) + 1;
+    }
+    return Iterable.generate(to - from, (index) => from + index);
+  }
+
+  /// Where the block of the cut [at] lies and what it prints — its rect, its
+  /// title and its total — or null when it lies outside the visible window:
+  /// what a sentence about the block reads, and what the rest of its picture
   /// stands on ([_visualFor]).
   ({Rect rect, String title, String? total})? _placedFor(
-    StoryboardTimelineLayoutEntry entry, {
+    int at, {
     required ({int startIndex, int endIndexExclusive}) window,
   }) {
-    final width = _widthFor(entry);
+    final entry = entries[at];
+    final width = _widthOf(at);
     final endFrame = _reachedEndFrame(entry, width);
     if (endFrame <= window.startIndex ||
         entry.startFrame >= window.endIndexExclusive) {
@@ -477,21 +488,24 @@ class StoryboardCutBlocksPainter extends CustomPainter
     );
   }
 
-  /// One cut's block, or null when it lies outside the visible window:
-  /// where it lies and what it prints ([_placedFor]), its bands, its
-  /// panels, the selection, and the thumbnails when they are shown.
+  /// The block of the cut [at], or null when it lies outside the visible
+  /// window: where it lies and what it prints ([_placedFor]), its bands, its
+  /// panels — what the strip shows a picture each of, under the coverage
+  /// rule, as the conte row under this one draws its blocks —, the
+  /// selection, and the thumbnails when they are shown.
   StoryboardCutBlockVisual? _visualFor(
-    StoryboardTimelineLayoutEntry entry, {
+    int at, {
     required ({int startIndex, int endIndexExclusive}) window,
     required TrackFrameRangeSelection? selection,
   }) {
-    final placed = _placedFor(entry, window: window);
+    final placed = _placedFor(at, window: window);
     if (placed == null) {
       return null;
     }
+    final entry = entries[at];
     final (:rect, :title, :total) = placed;
     final bands = storyboardCutBandsOf(rect, grid: _grid);
-    final cells = storyboardCellsByCut[entry.cutId] ?? const [];
+    final cells = storyboardCellsOf(entry);
     return StoryboardCutBlockVisual(
       cutId: entry.cutId,
       startFrame: entry.startFrame,
@@ -566,8 +580,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
         ? selectionValue
         : null;
     final visuals = <StoryboardCutBlockVisual>[];
-    for (final entry in entries) {
-      final visual = _visualFor(entry, window: window, selection: selection);
+    for (final at in _cutsBy(window)) {
+      final visual = _visualFor(at, window: window, selection: selection);
       if (visual != null) {
         visuals.add(visual);
       }
@@ -604,15 +618,16 @@ class StoryboardCutBlocksPainter extends CustomPainter
   List<(CutId, LinkKind, Rect)> badgeSquares() {
     final window = visibleFrameWindow();
     final squares = <(CutId, LinkKind, Rect)>[];
-    for (final entry in entries) {
-      final badges = badgesOf(entry.cutId);
-      final placed = badges.isEmpty ? null : _placedFor(entry, window: window);
+    for (final at in _cutsBy(window)) {
+      final cutId = entries[at].cutId;
+      final badges = badgesOf(cutId);
+      final placed = badges.isEmpty ? null : _placedFor(at, window: window);
       if (placed == null) {
         continue;
       }
       final top = storyboardCutBandsOf(placed.rect, grid: _grid).top;
       for (final (kind, square) in _badgeSquaresIn(top, placed.title, badges)) {
-        squares.add((entry.cutId, kind, square));
+        squares.add((cutId, kind, square));
       }
     }
     return squares;
@@ -673,11 +688,12 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// ([storyboardCutWashOn]); none outside the window.
   TimelineWash? washOf(CutId cutId) {
     final window = visibleFrameWindow();
-    for (final entry in entries) {
+    for (final at in _cutsBy(window)) {
+      final entry = entries[at];
       if (entry.cutId != cutId) {
         continue;
       }
-      final plate = _placedFor(entry, window: window)?.rect;
+      final plate = _placedFor(at, window: window)?.rect;
       return plate == null
           ? null
           : storyboardCutWashOn(
@@ -686,7 +702,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
                 plate,
                 (
                   startFrame: entry.startFrame,
-                  cells: storyboardCellsByCut[cutId] ?? const [],
+                  cells: storyboardCellsOf(entry),
                 ),
                 left: _left,
                 cellExtent: _cellExtent,
@@ -1015,20 +1031,20 @@ class StoryboardCutBlocksPainter extends CustomPainter
     ByIdentity(storyboardLayerForCut(entry.cut)),
   );
 
-  /// What the pictures a pass asks for are made of
-  /// ([StoryboardThumbnails.madeOf]) — of the cuts the window keeps, the
-  /// ones [_thumbnailsFor] is asked for. Two painters of one row read the
-  /// same live window, so it compares what the two would draw NOW.
-  List<Object> get _picturesMadeOf {
-    final thumbnails = this.thumbnails;
-    if (thumbnails == null) {
-      return const [];
-    }
+  /// What a pass draws: each block the window keeps ([_drawnOf]), with what
+  /// the pictures it asks for are made of ([StoryboardThumbnails.madeOf],
+  /// the ones [_thumbnailsFor] is asked for). Two painters of one row read
+  /// the same live window, so it compares what the two would draw NOW — and
+  /// a window that moves repaints the row whatever this said.
+  ///
+  /// ↩️The blocks of the whole film were compared, and only the pictures by
+  /// the window (a-storyboard-drag-asks-every-cut-at-every-step).
+  List<Object> get _drawn {
     final window = visibleFrameWindow();
     return [
-      for (final entry in entries)
-        if (_placedFor(entry, window: window) != null)
-          thumbnails.madeOf(entry.cut),
+      for (final at in _cutsBy(window))
+        if (_placedFor(at, window: window) != null)
+          (_drawnOf(entries[at]), thumbnails?.madeOf(entries[at].cut)),
     ];
   }
 
@@ -1044,8 +1060,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
   // painted every block of the film again (🔬the test VM, three cuts: four
   // twirls, the band four times, an image each).
   Object get props => (
-    ByList([for (final entry in entries) _drawnOf(entry)]),
-    ByList(_picturesMadeOf),
+    ByList(_drawn),
     BySet(linkedCutIds),
     BySet(syncedCutIds),
     drawsLinkGlyphs,
@@ -1071,8 +1086,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
     return [
       // One node per block: the `Text` widgets these replaced carried their
       // own, and dropping them would take the row away from screen readers.
-      for (final entry in entries)
-        if (_placedFor(entry, window: window) case (
+      for (final at in _cutsBy(window))
+        if (_placedFor(at, window: window) case (
           :final rect,
           :final title,
           :final total,

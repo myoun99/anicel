@@ -223,6 +223,7 @@ void main() {
       resolveSource: (_) async =>
           fail('a streamable source must never be loaded whole'),
       resolveStreamReader: (_) async => (reader: reader, filtered: null),
+      onLeftOut: (path) => fail('$path was read whole'),
       outputPath: streamedPath,
     );
 
@@ -234,8 +235,112 @@ void main() {
     );
   });
 
+  test('🚨a stream that lies elsewhere once the mix is made is mixed again '
+      'from there, though what lay in its old place read whole', () async {
+    ConformPcmStreamReader readerOf(String name, double sample) {
+      final file = File('${directory.path}/$name')
+        ..writeAsBytesSync(
+          encodeConform(
+            samples: Float32List(48000)..fillRange(0, 48000, sample),
+            channels: 1,
+            sampleRate: 48000,
+          ),
+        );
+      return ConformPcmStreamReader.open(file.path)!;
+    }
+
+    final before = readerOf('before.conform', 0.25);
+    final now = readerOf('now.conform', 0.5);
+    var asked = 0;
+    final path = '${directory.path}/mix.wav';
+    final written = await writeExportAudioMixWav(
+      schedule: const [
+        ScheduledAudioClip(
+          filePath: 'long',
+          startFrame: 0,
+          endFrameExclusive: 5,
+        ),
+      ],
+      rate: rate,
+      totalFrames: 5,
+      sampleRate: 48000,
+      resolveSource: (_) async => null,
+      resolveStreamReader: (_) async =>
+          (reader: (asked += 1) == 1 ? before : now, filtered: null),
+      onLeftOut: (path) => fail('$path was read whole'),
+      outputPath: path,
+    );
+
+    expect(written, isTrue);
+    final wav = readWav16(File(path).readAsBytesSync());
+    expect(wav.samples[2 * 4800 * 2], closeTo(0.5 * audioMonoOnStereo, step));
+  });
+
+  /// 관제 2026-12-27 (card a-carried-sounds-conform-is-read-where-it-lay-
+  /// before-a-save-packed-the-file): a stream that does not read is silence
+  /// in the film, which nobody hears of till it is watched.
+  for (final comesBack in [true, false]) {
+    test('🚨a stream that does not read whole is read once more — and '
+        '${comesBack ? 'is whole then' : 'told of, where it does not then '
+                  'either: the rest goes out'}', () async {
+      final conform = File('${directory.path}/long.conform');
+      final whole = encodeConform(
+        samples: Float32List(48000)..fillRange(0, 48000, 0.5),
+        channels: 1,
+        sampleRate: 48000,
+      );
+      conform.writeAsBytesSync(whole);
+      final reader = ConformPcmStreamReader.open(conform.path)!;
+      conform.writeAsBytesSync(whole.sublist(0, 9000));
+      final leftOut = <String>[];
+      var mixes = 0;
+      final path = '${directory.path}/mix.wav';
+
+      final written = await writeExportAudioMixWav(
+        schedule: const [
+          ScheduledAudioClip(
+            filePath: 'long',
+            startFrame: 0,
+            endFrameExclusive: 5,
+          ),
+          ScheduledAudioClip(
+            filePath: 'short',
+            startFrame: 5,
+            endFrameExclusive: 10,
+          ),
+        ],
+        rate: rate,
+        totalFrames: 10,
+        sampleRate: 48000,
+        resolveSource: (_) async {
+          mixes += 1;
+          if (mixes == 2 && comesBack) {
+            conform.writeAsBytesSync(whole);
+          }
+          return constantSource(0.5, 48000);
+        },
+        resolveStreamReader: (source) async =>
+            source.path == 'long' ? (reader: reader, filtered: null) : null,
+        onLeftOut: leftOut.add,
+        outputPath: path,
+      );
+
+      expect(written, isTrue);
+      expect(mixes, 2);
+      expect(leftOut, comesBack ? isEmpty : ['long']);
+      final wav = readWav16(File(path).readAsBytesSync());
+      const sounds = 0.5 * audioMonoOnStereo;
+      expect(
+        wav.samples[4 * 4800 * 2],
+        closeTo(comesBack ? sounds : 0, step),
+      );
+      expect(wav.samples[7 * 4800 * 2], closeTo(sounds, step));
+    });
+  }
+
   test('an unresolvable source renders ITS clip silent; nothing at all '
-      'renders no file', () async {
+      'renders no file — and either way the sound is told of', () async {
+    final leftOut = <String>[];
     final path = '${directory.path}/mix.wav';
     final written = await writeExportAudioMixWav(
       schedule: const [
@@ -253,7 +358,9 @@ void main() {
           source.path == 'ok' ? constantSource(0.5, 48000) : null,
       outputPath: path,
       log: (_) {},
+      onLeftOut: leftOut.add,
     );
+    expect(leftOut, ['gone']);
     expect(written, isTrue);
     final wav = readWav16(File(path).readAsBytesSync());
     expect(wav.samples[2 * 4800 * 2], closeTo(0.5 * audioMonoOnStereo, step));
@@ -274,10 +381,12 @@ void main() {
         resolveSource: (_) async => null,
         outputPath: '${directory.path}/none.wav',
         log: (_) {},
+        onLeftOut: leftOut.add,
       ),
       isFalse,
       reason: 'nothing audible means video-only encode, no silent track',
     );
+    expect(leftOut, ['gone', 'gone']);
 
     expect(
       await writeExportAudioMixWav(

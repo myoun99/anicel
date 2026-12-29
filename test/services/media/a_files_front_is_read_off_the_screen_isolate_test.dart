@@ -3,10 +3,13 @@ import 'dart:io';
 import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/services/media/image_viewer_document.dart';
 import 'package:anicel/src/services/media/media_byte_source.dart';
+import 'package:anicel/src/services/media/media_facts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
+import '../../helpers/foreign_wav.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/the_file_itself.dart';
 
 /// 🗣️F-678 (검증/서피스 2026-12-12 — 유저 「임포트중인건지 모르겟음」): a
 /// numbered run of TGAs Google Drive for desktop had not brought down froze
@@ -14,7 +17,11 @@ import '../../helpers/temp_dir.dart';
 /// each picture's front was read on the screen's isolate, and a cloud
 /// drive brings a file down INSIDE the read.
 ///
-/// Every reader of a picture's front reads it on a worker. A file asked
+/// And the pool's line of a sound, whose decoder reads of the file as it
+/// opens it: the user's app stood 0.56 s in one (2026-12-26, card a-sounds-
+/// facts-are-read-on-the-screens-thread).
+///
+/// Every reader of a file's front reads it on a worker. A file asked
 /// for on THIS isolate while one reads is the freeze come back:
 /// `IOOverrides` reach this isolate alone, so a read on a worker never
 /// meets [_refused], and the answer still being the file's says the worker
@@ -88,9 +95,25 @@ void main() {
       await document.dispose();
     }
   });
+
+  test('the media pool\'s lines: a sound asked its rate and its channels',
+      () async {
+    final file = File('${dir.path}${Platform.pathSeparator}S1.wav')
+      ..writeAsBytesSync(
+        foreignWav([
+          ('fmt ', fmtChunk(channels: 2, rate: 44100)),
+          ('data', List.filled(400, 0)),
+        ]),
+      );
+    final held = await theFileItself(file.path);
+    final facts = await offThisIsolate(
+      () => readSoundFacts(file.path, (_) async => held),
+    );
+    expect(facts, (sampleRate: 44100, channels: 2));
+  });
 }
 
-/// What a file asked for on this isolate is, while a picture's front is
-/// read ([main]'s note).
+/// What a file asked for on this isolate is, while a file's front is read
+/// ([main]'s note).
 File _refused(String path) =>
-    throw StateError('a picture\'s front read on the screen\'s isolate: $path');
+    throw StateError('a file\'s front read on the screen\'s isolate: $path');

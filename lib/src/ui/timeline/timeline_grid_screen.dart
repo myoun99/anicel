@@ -723,12 +723,20 @@ class _RenderGridScreen extends RenderBox {
     }
   }
 
-  /// Whether the frame up was laid where it has what the view shows of
-  /// [slot]'s row now — all of it ([_holdsOn]). False where none is up.
-  bool _upHolds(_RenderGridScreenSlot slot) {
+  /// Whether the frame up was laid where it has what the view shows now of
+  /// a part of [slot]'s row, in the row's own pixels — all of that part
+  /// ([_windowHolds]). None of any where no frame is up.
+  ///
+  /// 🚨ASKED OF EACH PART, NOT OF THE ROW (card eight-px-scroll-sits-on-the-
+  /// line, 2026-12-27): a scroll's step past the screen's room brings in a
+  /// strip at one edge, and the frame up has the rest of the row where it
+  /// stands. ↩️One answer for the whole row: every row in the view drew the
+  /// whole of itself again for the strip it lacked — 🔬56–63% of the frames
+  /// past 16.7 ms of a wheel over 24 rows at 8 px a frame.
+  bool Function(Rect part) _upHolds(_RenderGridScreenSlot slot) {
     final up = _screen._up;
     if (up == null) {
-      return false;
+      return (_) => false;
     }
     final view = owner!.rootNode!;
     final toView = getTransformTo(view);
@@ -736,18 +744,14 @@ class _RenderGridScreen extends RenderBox {
     // On the whole device pixels it was laid on, as the box's pixels took
     // it off them ([_composited]).
     final laid = MatrixUtils.transformRect(toView, up.at);
-    return shown.isEmpty ||
-        _holdsOn(
-          Rect.fromLTRB(
-            laid.left.roundToDouble(),
-            laid.top.roundToDouble(),
-            laid.right.roundToDouble(),
-            laid.bottom.roundToDouble(),
-          ),
-          shown,
-          slot,
-          view,
-        );
+    final window = Rect.fromLTRB(
+      laid.left.roundToDouble(),
+      laid.top.roundToDouble(),
+      laid.right.roundToDouble(),
+      laid.bottom.roundToDouble(),
+    );
+    final slotToView = slot.getTransformTo(view);
+    return (part) => _windowHolds(window, shown, _inView(slotToView, part));
   }
 
   @override
@@ -831,17 +835,22 @@ class _RenderGridScreen extends RenderBox {
     Rect shown,
     _RenderGridScreenSlot slot,
     RenderObject view,
-  ) {
-    final row = _inView(
-      slot.getTransformTo(view),
-      Offset.zero & slot.size,
-    ).intersect(shown);
-    return row.width <= 0 ||
-        row.height <= 0 ||
-        (window.left <= row.left &&
-            window.top <= row.top &&
-            window.right >= row.right &&
-            window.bottom >= row.bottom);
+  ) => _windowHolds(
+    window,
+    shown,
+    _inView(slot.getTransformTo(view), Offset.zero & slot.size),
+  );
+
+  /// Whether [window] has on it what of [part] lies within [shown], each in
+  /// the view's device pixels: all of it.
+  static bool _windowHolds(Rect window, Rect shown, Rect part) {
+    final seen = part.intersect(shown);
+    return seen.width <= 0 ||
+        seen.height <= 0 ||
+        (window.left <= seen.left &&
+            window.top <= seen.top &&
+            window.right >= seen.right &&
+            window.bottom >= seen.bottom);
   }
 
   /// [rect], in device pixels, out to the whole ones it touches — by the
@@ -921,8 +930,15 @@ class _RenderGridScreen extends RenderBox {
   /// under a tile — the sheet — and the two are one picture laid once.
   /// ↩️Laid on whole device pixels (9dfb49d80): nearest sampling picks the
   /// same pixel wherever a fraction puts it, and nothing changed.
+  ///
+  /// ON WHOLE DEVICE PIXELS, those whose centres a part holds, as the row
+  /// cuts what it draws there (`TimelineRowCellsPainter._cutToFrames`): a
+  /// part ends within the row now ([_upHolds]), and where a cell's edge
+  /// falls inside a pixel, neither of the two would cover it whole.
   List<Rect> _drawnItself() {
     final all = <Rect>[];
+    final view = owner!.rootNode!;
+    final toView = getTransformTo(view);
     for (final slot in _screen._slots) {
       if (!slot.attached || !slot.hasSize) {
         continue;
@@ -933,9 +949,20 @@ class _RenderGridScreen extends RenderBox {
       if (drawn.isEmpty) {
         continue;
       }
-      final toBox = slot.getTransformTo(this);
+      final slotToView = slot.getTransformTo(view);
       for (final rect in drawn) {
-        all.add(MatrixUtils.transformRect(toBox, rect));
+        final at = MatrixUtils.transformRect(slotToView, rect);
+        all.add(
+          MatrixUtils.inverseTransformRect(
+            toView,
+            Rect.fromLTRB(
+              at.left.roundToDouble(),
+              at.top.roundToDouble(),
+              at.right.roundToDouble(),
+              at.bottom.roundToDouble(),
+            ),
+          ),
+        );
       }
     }
     return all;
@@ -1853,12 +1880,13 @@ class _RenderGridScreenSlot extends RenderProxyBox
     }
     final since = _sinceLaid(tile, screen);
     final up = screen._layUp;
-    // And laid where it holds the row as it stands now ([_RenderGridScreen
-    // .performLayout]): a lay since which the row was not on its pixels.
+    // And laid where it holds the tile as it stands now ([_RenderGridScreen
+    // ._upHolds]): a lay since which the tile was not on its pixels.
     final shows =
         up != null &&
         up >= since &&
-        (_heldByTheFrameUp ??= screen._box?._upHolds(this) ?? false);
+        (_heldByTheFrameUp ??= screen._box?._upHolds(this))?.call(tile.onto) ==
+            true;
     if (!shows) {
       _drawsWhatIsNotUp = true;
     }
@@ -1928,9 +1956,9 @@ class _RenderGridScreenSlot extends RenderProxyBox
   /// once a paint that lays, as the clip's rects are ([_clipRects]).
   Matrix4? _toTheBox;
 
-  /// Whether the frame up was laid where it holds the row, asked once a
-  /// paint that lays ([_RenderGridScreen._upHolds]).
-  bool? _heldByTheFrameUp;
+  /// Whether the frame up was laid where it holds a part of the row, where
+  /// each stands taken once a paint that lays ([_RenderGridScreen._upHolds]).
+  bool Function(Rect part)? _heldByTheFrameUp;
 
   /// What of [tile] lies within [rect] of the row: that part of its
   /// picture onto that part of the row — null where none does.

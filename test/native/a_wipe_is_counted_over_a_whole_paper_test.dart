@@ -60,10 +60,23 @@ const _hard = <_Wiped>[
   ),
 ];
 
-/// How much of a pixel lies past an edge, by how far [past] it its middle
-/// does alone (Gupta and Sproull, "Filtering edges for gray-scale displays",
-/// 1981): none half a pixel short of it, and all half a pixel on.
-double _covered(double past) => (past + 0.5).clamp(0, 1).toDouble();
+/// How much of a pixel lies past an edge, what is past it the way [degrees]
+/// clockwise from straight up and its middle [past] it so far: the area of it
+/// there, by 256 lines across it the way the edge runs least.
+double _covered(double past, double degrees) {
+  if (past.abs() > 0.7072) {
+    return past > 0 ? 1 : 0;
+  }
+  final turn = degrees * math.pi / 180;
+  final (across, down) = (math.sin(turn).abs(), math.cos(turn).abs());
+  final (less, more) = (math.min(across, down), math.max(across, down));
+  var sum = 0.0;
+  for (var line = 0; line < 256; line += 1) {
+    final there = past + ((line + 0.5) / 256 - 0.5) * less;
+    sum += (0.5 + there / more).clamp(0.0, 1.0);
+  }
+  return sum / 256;
+}
 
 /// How far ([x], [y]) lies along [degrees], clockwise from straight up.
 double _along(double x, double y, double degrees) {
@@ -71,8 +84,8 @@ double _along(double x, double y, double degrees) {
   return x * math.sin(turn) - y * math.cos(turn);
 }
 
-/// What [effect] leaves of the pixels of [paper], 0…1, by where the middle
-/// of each lies — in doubles, from what each says of itself.
+/// What [effect] leaves of the pixels of [paper], 0…1, by how much of each
+/// lies past what — in doubles, from what each says of itself.
 double Function(int x, int y) _leftBy(
   ResolvedLayerEffect effect,
   CanvasSize paper,
@@ -95,6 +108,7 @@ double Function(int x, int y) _leftBy(
       final gone = first + (last - first) * lane('wipeCompletion') / 100;
       return (x, y) => _covered(
         _along(x + 0.5 - middleX, y + 0.5 - middleY, degrees) - gone,
+        degrees,
       );
     // What lies past both sides of what has been swept, or, of more than
     // half a turn, past either.
@@ -106,25 +120,39 @@ double Function(int x, int y) _leftBy(
           swept * const [0, 1, 0.5][lane('wipeWay').round()];
       return (x, y) {
         final (right, down) = (x + 0.5 - centre.x, y + 0.5 - centre.y);
-        final one = _covered(_along(right, down, from + 90));
-        final other = _covered(_along(right, down, from + swept - 90));
-        return swept <= 180 ? 1 - one * other : (1 - one) * (1 - other);
+        final (first, last) = (from + 90, from + swept - 90);
+        final one = _covered(_along(right, down, first), first);
+        final other = _covered(_along(right, down, last), last);
+        if (one == 0 || one == 1 || other == 0 || other == 1) {
+          return swept <= 180 ? 1 - one * other : (1 - one) * (1 - other);
+        }
+        // Both sides run through it: by 64 places a side.
+        var left = 0;
+        for (var at = 0; at < 64 * 64; at += 1) {
+          final (u, v) = (
+            right + (at % 64 + 0.5) / 64 - 0.5,
+            down + (at ~/ 64 + 0.5) / 64 - 0.5,
+          );
+          final (a, b) = (_along(u, v, first) > 0, _along(u, v, last) > 0);
+          left += (swept <= 180 ? a && b : a || b) ? 0 : 1;
+        }
+        return left / (64 * 64);
       };
     // So much of every so much, from the middle on.
     case EffectKind.venetianBlinds:
       final each = lane('blindsWidth');
       final blind = each * lane('wipeCompletion') / 100;
-      double upTo(double at) {
-        final whole = (at / each).floorToDouble();
-        return whole * blind + math.min(at - whole * each, blind);
-      }
+      final degrees = lane('blindsDirection') + 90;
       return (x, y) {
-        final at = _along(
-          x + 0.5 - middleX,
-          y + 0.5 - middleY,
-          lane('blindsDirection') + 90,
-        );
-        return 1 - (upTo(at + 0.5) - upTo(at - 0.5));
+        final at = _along(x + 0.5 - middleX, y + 0.5 - middleY, degrees);
+        final nearest = (at / each).roundToDouble() * each;
+        var left = 1.0;
+        for (final begins in [nearest - each, nearest, nearest + each]) {
+          left -=
+              _covered(at - begins, degrees) -
+              _covered(at - begins - blind, degrees);
+        }
+        return left;
       };
     // What lies in the star, by the side of it that a pixel lies towards.
     case _:
@@ -150,7 +178,11 @@ double Function(int x, int y) _leftBy(
         );
         final long = math.sqrt(sideX * sideX + sideY * sideY);
         final past = (sideX * aside - sideY * (along - outer)) / long;
-        return 1 - _covered(past);
+        // Which way that is: from the corner's, to the side it lies on.
+        final off = math.atan2(sideX, -sideY);
+        final corner = math.atan2(right, -down) - round;
+        final way = round <= half ? corner + off : corner + 2 * half - off;
+        return 1 - _covered(past, way * 180 / math.pi);
       };
   }
 }

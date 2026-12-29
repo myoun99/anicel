@@ -21,9 +21,9 @@ import '../timeline/timeline_drag_preview.dart'
     show
         TimelineDragPreview,
         camerasAsReleased,
+        projectWithTimelineDragPreview,
         timelineDragPreviewGlobalLayerFor,
-        timelineDragPreviewLayerFor,
-        timelineDragPreviewTrack;
+        timelineDragPreviewLayerFor;
 import 'session_roles.dart';
 import 'camera.dart';
 import 'transition_row_names.dart';
@@ -132,7 +132,7 @@ class Transitions {
   }
 
   /// Where the open cut stands on the active track as a drag in flight
-  /// lays the cuts ([timelineDragPreviewTrack]) — its place, its end and
+  /// lays the cuts ([_activeCutsLaid]) — its place, its end and
   /// the track frame its own frame 0 shows — or null with no cut open
   /// there. Every answer that reads [activeTrackTransitionRowShown] against
   /// the cut reads it against this: a cut's trim or move carries the spans
@@ -141,8 +141,8 @@ class Transitions {
   /// (transitions-follow-a-cut-drag-live).
   ({int start, int end, int mediaStart})? get activeCutPlaceShown {
     final cutId = _project.activeCutId;
-    for (final placed in cutSpansOf(_activeTrackLaid)) {
-      if (placed.cut.id == cutId) {
+    for (final placed in _activeCutsLaid) {
+      if (placed.cutId == cutId) {
         final lead = cutTransitionHandles(
           cutStart: placed.startFrame,
           cutEnd: placed.endFrame,
@@ -158,9 +158,17 @@ class Transitions {
     return null;
   }
 
-  /// The active track with its cuts where a drag in flight lays them.
-  Track get _activeTrackLaid =>
-      timelineDragPreviewTrack(_selection.activeTrack, _dragPreview.value);
+  /// The active track's cuts where a drag in flight lays them: read off the
+  /// project every view of that step shows ([projectWithTimelineDragPreview]).
+  Iterable<StoryboardTimelineLayoutEntry> get _activeCutsLaid => layoutOfTrack(
+    buildStoryboardTimelineLayout(
+      projectWithTimelineDragPreview(
+        _project.repository.requireProject(),
+        _dragPreview.value,
+      ),
+    ),
+    _selection.activeTrack.id,
+  );
 
   /// The track that owns [layerId] as its TRANSITION row, on any track.
   Track? trackTransitionOwner(LayerId layerId) {
@@ -443,7 +451,7 @@ class Transitions {
     if (transitionSidesOf(span.mark) == TransitionSides.both) {
       return null;
     }
-    for (final placed in cutSpansOf(_activeTrackLaid)) {
+    for (final placed in _activeCutsLaid) {
       if (oneSidedSpanOwnsCut(
         span: span,
         cutStart: placed.startFrame,

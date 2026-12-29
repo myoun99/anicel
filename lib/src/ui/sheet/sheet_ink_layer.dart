@@ -933,6 +933,7 @@ class SheetInkLayer extends StatefulWidget {
     required this.onStrokeCommitted,
     required this.inkChanges,
     required this.strokes,
+    required this.anEditMayBegin,
     this.imageFor,
     this.imageRepaint,
     this.photoHold,
@@ -968,6 +969,11 @@ class SheetInkLayer extends StatefulWidget {
 
   final void Function(SheetWindow window, BrushStrokeCommitData strokeData)
   onStrokeCommitted;
+
+  /// Whether a mark on [window]'s cel may begin — asked by a press that
+  /// would draw there, a stroke's or a shape's (`aSheetEditMayBegin`). Null
+  /// where nothing refuses.
+  final bool Function(SheetWindow window)? anEditMayBegin;
 
   /// What says the surfaces of [windows] moved — a stroke, an undo, a redo,
   /// a restored file ([SheetInkController]).
@@ -1082,8 +1088,9 @@ class _SheetInkLayerState extends State<SheetInkLayer> {
 
   /// What takes a shape whose press lands at [global]: the view of the
   /// window on top there, as it would take a stroke started there (H49),
-  /// and a point on the screen on its cel. Null off every window, and on a
-  /// window that refuses the pen — which says why, as it does to a stroke.
+  /// and a point on the screen on its cel. Null off every window, on a
+  /// window that refuses the pen — which says why, as it does to a stroke —
+  /// and on one whose cel may not be marked ([SheetInkLayer.anEditMayBegin]).
   ContentShapeTarget? _shapeTargetAt(Offset global) {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) {
@@ -1096,6 +1103,9 @@ class _SheetInkLayerState extends State<SheetInkLayer> {
     }
     if (window.refusal != null) {
       _refuseAt(at);
+      return null;
+    }
+    if (!(widget.anEditMayBegin?.call(window) ?? true)) {
       return null;
     }
     final show = _shapeShows[window.id]?.now;
@@ -1389,6 +1399,7 @@ class _SheetInkLayerState extends State<SheetInkLayer> {
       inputSettings: () => widget.brushToolState.value.toInputSettings(),
       viewport: window.inkViewport(widget.viewport),
       selectionNow: () => keeps,
+      anEditMayBegin: () => widget.anEditMayBegin?.call(window) ?? true,
       // The sheet paper is painted below this stack; an opaque
       // background here would cover it.
       showTransparentBackground: false,

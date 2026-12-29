@@ -24,20 +24,20 @@
 #[path = "gaussian_tests.rs"]
 mod tests;
 
-use super::ways::{Pass, Reads, Spread, WAY_WGSL, WayBlur};
+use super::ways::{Pass, Passes, Reads, Spread, WAY_WGSL, WayBlur};
 use super::{Spends, compile_unzeroed};
 use crate::device::Engine;
 use crate::fail;
 
 /// The weights' sum: 65535 under each of them is 65535·65536 at most, and
 /// with half of one for the rounding it stays a u32 (gaussian.wgsl).
-const WHOLE: u32 = 65536;
+pub(super) const WHOLE: u32 = 65536;
 
 /// A workgroup's threads (gaussian.wgsl's `GAUSSIAN_THREADS`).
 const THREADS: u32 = 256;
 
 /// The Gaussian's kernel, and a Gaussian as a chain runs it.
-pub(crate) type Gaussian = WayBlur<Way>;
+pub(crate) type Gaussian = WayBlur<Weighed>;
 pub(crate) type Blur = super::ways::Blur<Way>;
 
 /// One way of a Gaussian: its sigma in pixels, and how many pixels either
@@ -49,6 +49,8 @@ pub(crate) struct Way {
 }
 
 impl Spread for Way {
+    type By = Weighed;
+
     fn reach(&self) -> u32 {
         self.reach
     }
@@ -76,7 +78,13 @@ impl Spread for Way {
             })
             .collect()
     }
+}
 
+/// Each pixel the sum of those about it, each by its weight (gaussian.wgsl):
+/// a Gaussian's, or any that lie alike either side and sum to [`WHOLE`].
+pub(crate) struct Weighed;
+
+impl Passes for Weighed {
     /// A workgroup of 256 threads, as many of them side by side along a row
     /// as gaussian.wgsl's `gaussian_beside` says, the rest a stride on from
     /// each other: the columns' eight lines 32 down, the rows' one line 256
@@ -216,7 +224,7 @@ fn spline_weights(stride: u32) -> Vec<u32> {
 /// they fall short given a pair at a time — a weight stands either side —
 /// to the largest remainders, the nearer first among equals, and the odd
 /// one left to the middle.
-fn integers(shares: &[f64]) -> Vec<u32> {
+pub(super) fn integers(shares: &[f64]) -> Vec<u32> {
     let mut weights: Vec<u32> = shares.iter().map(|share| share.floor() as u32).collect();
     let mut short = WHOLE - weights[0] - 2 * weights[1..].iter().sum::<u32>();
     let remainder = |i: usize| shares[i] - f64::from(weights[i]);

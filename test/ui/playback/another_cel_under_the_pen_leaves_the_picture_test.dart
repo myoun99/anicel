@@ -23,6 +23,7 @@ import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
@@ -114,7 +115,7 @@ void main() {
       Future<FramePictureKey> Function(BrushFrameKey cel) landOn,
     })
   >
-  aCanvas(WidgetTester tester) async {
+  aCanvas(WidgetTester tester, {bool wiped = false}) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     final cels = BrushFrameStore();
@@ -130,6 +131,16 @@ void main() {
         tiles: {beside: tileOf(const [0x00, 0x00, 0x40, 0x80])},
       ),
     });
+    if (wiped) {
+      cels.storeBakedSurface(
+        high,
+        BitmapSurface(
+          canvasSize: canvasSize,
+          tileSize: tileSize,
+          tiles: {beside: tileOf(const [0, 0, 0, 0])},
+        ),
+      );
+    }
     final images = LayerFrameImageCache(frameStore: cels);
     addTearDown(images.dispose);
     final store = StoreTellingItsWrites();
@@ -264,6 +275,42 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  // The wide check of 1119, 2026-12-29: a line undone, and the next was seen
+  // in the app's own frames (`nothing_seen_goes_and_comes_back_test`).
+  for (final (handed, still) in [
+    ('its tiles blank', const <TileCoord, BitmapTile>{}),
+    ('the pen\'s row a build behind it', {beside: stroke}),
+  ]) {
+    testWidgets('🚨so is the first stroke on a row wiped, $handed: the '
+        'picture made without it is the frame', (tester) async {
+      final (:penOn, :step, :store, :picture, landOn: _) = await aCanvas(
+        tester,
+        wiped: true,
+      );
+
+      await penOn(high, more: still);
+      await tester.pump();
+      expect(
+        tester
+            .widget<FramePictureView>(theFramesPicture())
+            .live!
+            .activeSurfacePainter!
+            .surface
+            .holdsNothing,
+        isFalse,
+        reason: '⛔premise: it is handed a tile',
+      );
+      expect(drawnAsItStands(tester), isFalse);
+
+      await penOn(high);
+      step(at);
+      await tester.pump();
+      expect(store.landedAt(keptByTheCanvas(tester, picture)), isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('🚨and that stroke, landed, moves the picture to the frame\'s '
       'next key: the cel the pen is on is the one it came to', (tester) async {

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/color_matrix.dart';
+import '../core/oklab.dart' show oklabWords;
 import '../core/pixel_law.dart' show PixelLawKind;
 import '../core/place_law.dart' show PlaceLawKind;
 import '../core/placed_picture.dart' show PlacedPicture;
@@ -50,12 +51,15 @@ import '../services/composite_effect_paint.dart'
         PaintedFourColors,
         PaintedGlow,
         PaintedGradient,
+        PaintedHeight,
+        PaintedInLab,
         PaintedLaw,
         PaintedMatteAlone,
         PaintedMix,
         PaintedNoise,
         PaintedOver,
         PaintedPattern,
+        PaintedRelief,
         PaintedRim,
         PaintedRound,
         PaintedShift,
@@ -91,6 +95,7 @@ import '../services/tile_origin.dart'
 import '../ui/canvas/landing_preview.dart';
 import '../ui/canvas/subtree_buffer_bounds.dart'
     show Covered, coveredPastItsChain, subtreeCovered;
+import 'engine_chain_holds.dart' show ChainHold;
 import 'engine_letters.dart';
 import 'engine_mask_plates.dart';
 import 'engine_row_pose.dart';
@@ -273,9 +278,9 @@ PixelsPlanned? pixelsPlannedOf(EngineTiles row) =>
     ? (none: row.surface.tiles.isEmpty, reach: _heldBy(row))
     : null;
 
-/// Where the chains a plan runs are held past it ([GpuHeldChains]): the
-/// hold, what [shownBy] says a node shows — compared whole, null for one
-/// that runs each time — and the number [idOf] gives that.
+/// Where the chains a plan runs are held past it ([GpuHeldChains]): what
+/// [shownBy] says a node shows — compared whole, null for one that runs
+/// each time — and the hold and number that is [under].
 ///
 /// ⛔NO SPACE IN THE NUMBER: a chain puts its node's own pixels wherever
 /// the node is laid, and the one op that reads the space it runs in — a
@@ -294,9 +299,8 @@ PixelsPlanned? pixelsPlannedOf(EngineTiles row) =>
 /// [keeps] says whether the hold keeps what the chain that shows it put —
 /// the engine lays that and runs none of it ([_TreePlan._underAHold]).
 typedef ChainHolding = ({
-  GpuHeldChains held,
   Object? Function(CompositeNode<EngineRow> node) shownBy,
-  int Function(Object shown) idOf,
+  ChainHold Function(Object shown) under,
   bool Function(Object shown) keeps,
 });
 
@@ -1284,8 +1288,9 @@ class _TreePlan {
   /// [chain] held as what puts [shown] ([ChainHolding]), where anything is
   /// held.
   void _heldUnder(int chain, Object shown) {
-    if (holding case (:final held, :final idOf, shownBy: _, keeps: _)) {
-      plan.chainHeld(chain, held, idOf(shown));
+    if (holding case (:final under, shownBy: _, keeps: _)) {
+      final (:held, :id) = under(shown);
+      plan.chainHeld(chain, held, id);
     }
   }
 
@@ -1315,6 +1320,10 @@ class _TreePlan {
         plan.chainColour(chain, GpuColourLaw.cast, cast.words),
     PaintedThrown(:final law) => (chain) =>
         plan.chainColour(chain, GpuColourLaw.placed, law.words),
+    PaintedInLab() => (chain) =>
+        plan.chainColour(chain, GpuColourLaw.inLab, oklabWords),
+    PaintedHeight() => (chain) =>
+        plan.chainColour(chain, GpuColourLaw.height, _paperWords),
     PaintedRound(:final law) => (chain) => plan.chainColour(
       chain,
       _roundLaw(law.kind),
@@ -1324,6 +1333,13 @@ class _TreePlan {
         plan.chainLays(chain, GpuLaysLaw.matte, const [0], back: back),
     PaintedBevel(:final words) => (chain) =>
         plan.chainLays(chain, GpuLaysLaw.bevel, words, back: 1),
+    // The picture is what its height was made of, before that was softened.
+    PaintedRelief(:final words) => (chain) => plan.chainLays(
+      chain,
+      GpuLaysLaw.relief,
+      [...words, ..._paperWords],
+      back: 2,
+    ),
     PaintedApart(:final words) => (chain) =>
         plan.chainLays(chain, GpuLaysLaw.apart, words, back: 1),
     PaintedTaken(:final colours, :final onThePaper) => (chain) =>
@@ -1362,7 +1378,7 @@ class _TreePlan {
         PaintedLaw(:final law) => (_engineLaw(law.kind), law.words),
         PaintedTables(:final tables) => (
           GpuColourLaw.tables,
-          [...tables.words, ..._paperWords],
+          [...tables.words, ..._paperWords, if (tables.inWholeBytes) 1 else 0],
         ),
         PaintedShift(:final shift) => (
           GpuColourLaw.shift,
@@ -1415,7 +1431,6 @@ class _TreePlan {
   static GpuColourLaw _roundLaw(RoundLawKind kind) => switch (kind) {
     RoundLawKind.sharpen => GpuColourLaw.sharpen,
     RoundLawKind.edges => GpuColourLaw.edges,
-    RoundLawKind.emboss => GpuColourLaw.emboss,
     RoundLawKind.disc => GpuColourLaw.disc,
   };
 

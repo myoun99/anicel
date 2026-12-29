@@ -8,8 +8,10 @@ import 'package:anicel/src/ui/brush/canvas_visible_rect.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/theme/strip_ground.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
 
@@ -235,7 +237,16 @@ void main() {
 
       // Both edges flip, and neither needed a rule of its own.
       final high = regionRect();
-      expect(high.top, closeTo(canvas.top, 0.5));
+      expect(
+        high.top,
+        closeTo(
+          tester.getRect(find.byType(EditorTopStrip)).bottom +
+              StripGround.worn.clear,
+          0.5,
+        ),
+        reason: 'the canvas runs on up under the top strip\'s pills, and the '
+            'region stands clear of them',
+      );
       expect(
         handle().bottom,
         closeTo(high.bottom, 0.5),
@@ -413,16 +424,22 @@ void main() {
       // window, so give it a window where "beside" and "not beside" are
       // both reachable.
       await pumpApp(tester, size: const Size(1600, 1400));
-      // At its saved height the panel DOES reach the bar's row, so it is
-      // stepped in to begin with.
+      Future<void> pull(double down) async {
+        await tester.drag(
+          find.byKey(const ValueKey<String>('dock-resize-rail-R2-height')),
+          Offset(0, down),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      // Tall, the panel reaches the bar's row, so it is stepped in to begin
+      // with. ↩️At the height it opens at, which with no ground under the
+      // strips ends 15 above the bar.
+      await pull(400);
       final dodged = tester.getRect(vBar()).right;
 
       // Pull the panel up above the bar and the bar takes the edge back.
-      await tester.drag(
-        find.byKey(const ValueKey<String>('dock-resize-rail-R2-height')),
-        const Offset(0, -400),
-      );
-      await tester.pumpAndSettle();
+      await pull(-400);
       final atEdge = tester.getRect(vBar()).right;
       expect(
         atEdge,
@@ -431,11 +448,7 @@ void main() {
       );
 
       // And grow it back down and the bar yields again.
-      await tester.drag(
-        find.byKey(const ValueKey<String>('dock-resize-rail-R2-height')),
-        const Offset(0, 400),
-      );
-      await tester.pumpAndSettle();
+      await pull(400);
       expect(tester.getRect(vBar()).right, lessThan(atEdge));
     });
 

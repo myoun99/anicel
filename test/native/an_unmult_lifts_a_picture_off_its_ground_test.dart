@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:anicel/src/core/unmult.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
@@ -14,9 +15,10 @@ import '../helpers/an_effect_sampled.dart';
 
 /// fx Unmult, laid by the engine and counted in doubles from what it is: the
 /// least there could be over a black or a white that shows as the pixel does
-/// (Smith and Blinn, "Blue screen matting", 1996). ↩️Held to After Effects'
-/// own till 2026-12-26 (card effects-made-our-own-way), which came to the
-/// same.
+/// (Smith and Blinn, "Blue screen matting", 1996), and how gently it comes in
+/// by Schlick's bias of that (1994). ↩️Held to After Effects' own till
+/// 2026-12-26, and to its level and its straight way till the 28th (card
+/// effects-made-our-own-way).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -55,10 +57,17 @@ void main() {
       'unmultGround': 1,
       'unmultLifts': 0,
     },
+    'off a black of a fifth': {...whole, 'unmultBlack': 51},
     'off a black of a fifth, twice as soft': {
       ...whole,
       'unmultBlack': 51,
       'unmultSoftness': 510,
+    },
+    'off a white of a half, with no softness': {
+      ...whole,
+      'unmultGround': 1,
+      'unmultWhite': 127.5,
+      'unmultSoftness': 0,
     },
   };
 
@@ -67,10 +76,15 @@ void main() {
     final (r, g, b) = colour;
     final white = set['unmultGround'] == 1;
     final level = white ? set['unmultWhite']! : set['unmultBlack'] ?? 0;
-    final past = white
-        ? level - math.min(r, math.min(g, b))
-        : math.max(r, math.max(g, b)) - level;
-    final kept = (past / (set['unmultSoftness'] ?? 255)).clamp(0.0, 1.0);
+    final off = math.max(
+      0.0,
+      white
+          ? level - math.min(r, math.min(g, b))
+          : math.max(r, math.max(g, b)) - level,
+    );
+    final left = (white ? level : 255 - level) - off;
+    final softness = (set['unmultSoftness'] ?? 255) / 255;
+    final kept = off == 0 ? 0.0 : off / (off + softness * left);
     return [
       for (final channel in [r, g, b])
         if (set['unmultLifts'] == 1)
@@ -128,6 +142,34 @@ void main() {
     }
   });
 
+  test('is told once at the softness it is added with, whole', () {
+    for (final (softness, times) in [(0.0, 0), (255.0, 4096), (1020.0, 16384)]) {
+      final unmult = Unmult(
+        white: false,
+        level: 0,
+        softness: softness,
+        lifted: true,
+      );
+      expect(unmult.words, [0, 0, times, 1]);
+    }
+  });
+
+  test('with no softness, what is a step off its background is all there', () {
+    final unmult = Unmult(
+      white: false,
+      level: 128 - 1 / 257,
+      softness: 0,
+      lifted: true,
+    );
+    int kept(int light) => unmult.through((
+      red: light,
+      green: 0,
+      blue: 0,
+      alpha: 65535,
+    )).alpha;
+    expect([kept(128 * 257 - 1), kept(128 * 257)], [0, 65535]);
+  });
+
   // By hand: a red of (204, 77, 51) is 0.8 of its own strongest channel, and
   // off white it is 0.2 short of its weakest.
   test('laid back over what it was lifted off it is what it was', () {
@@ -136,11 +178,26 @@ void main() {
     for (final (at, by) in const [153.0, 26.0, 0.0, 204.0].indexed) {
       expect(offWhite[at], closeTo(by, 1e-9));
     }
-    for (final (ground, name) in [(0, 'as it is added'), (255, 'off white')]) {
+    // And off a black of a fifth, where nothing is darker than what shows of
+    // that.
+    for (final (ground, name) in [
+      (0, 'as it is added'),
+      (255, 'off white'),
+      (51, 'off a black of a fifth'),
+    ]) {
       for (final colour in colours) {
         final [r, g, b, a] = lifted(colour, told[name]!);
-        for (final (over, was) in [(r, colour.$1), (g, colour.$2), (b, colour.$3)]) {
-          expect(over + ground * (1 - a / 255), closeTo(was, 1e-9));
+        for (final (over, was) in [
+          (r, colour.$1),
+          (g, colour.$2),
+          (b, colour.$3),
+        ]) {
+          final shows = ground * (1 - a / 255);
+          expect(
+            over + shows,
+            closeTo(ground == 51 ? math.max(was, shows) : was, 1e-9),
+            reason: '$name: $colour',
+          );
         }
       }
     }

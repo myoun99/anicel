@@ -56,8 +56,9 @@ abstract final class PenPath {
       return;
     }
     QaPenPoints.start();
-    final trials = AppInput.settings.value.penTrials;
-    QaPenPoints.byReports = trials.goes(PenTrial.byItsReports);
+    final settings = AppInput.settings.value;
+    QaPenPoints.byReports = settings.penGoesByItsReports;
+    final trials = settings.penTrials;
     QaPenPoints.cursorAlong = trials.goes(PenTrial.cursorAlong);
     RunnersPenTrials.turn(trials);
     final points = QaPenPoints.take(

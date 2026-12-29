@@ -1274,7 +1274,12 @@ SplayTreeMap<int, TimelineExposure> _immutableTimeline(
 ///  · inside an entry that starts earlier → nowhere. ⛔Not a divide: a
 ///    constructor that cut a drawing in two would be the one thing here
 ///    that changed a picture.
-({List<Frame> frames, SplayTreeMap<int, TimelineExposure> timeline})
+///
+/// ⚠️What comes back as given is the caller's own map, which the constructor
+/// copies ([_immutableTimeline]) — and that copy is the one there is. ↩️Every
+/// row's was sorted into a tree here first, for its frames and again for its
+/// timeline (a-storyboard-drag-asks-every-cut-at-every-step).
+({List<Frame> frames, Map<int, TimelineExposure> timeline})
 _spansLaidAsBlocks(
   LayerKind kind,
   LayerId id,
@@ -1282,12 +1287,11 @@ _spansLaidAsBlocks(
   Map<int, TimelineExposure>? timeline,
   Map<int, InstructionEvent>? spans,
 ) {
-  final laid = SplayTreeMap<int, TimelineExposure>.of(
-    timeline ?? _deriveTimeline(frames),
-  );
+  final given = timeline ?? _deriveTimeline(frames);
   if (!kind.spansRideBlocks || spans == null || spans.isEmpty) {
-    return (frames: frames, timeline: laid);
+    return (frames: frames, timeline: given);
   }
+  final laid = SplayTreeMap<int, TimelineExposure>.of(given);
   final cels = [...frames];
   final taken = {for (final frame in frames) frame.id};
   for (final MapEntry(key: start, value: span) in spans.entries) {

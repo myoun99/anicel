@@ -51,6 +51,9 @@ class AppOnTheGlass {
   /// How many of them were put up beneath the window.
   int putBeneath = 0;
 
+  /// How many frames the app's screens drew since it was opened.
+  static int framesDrawn = 0;
+
   /// How often the engine sent work to the GPU for each of those, since the
   /// one before was read: its own read, which takes along what is not sent
   /// yet, is the last.
@@ -89,6 +92,7 @@ class AppOnTheGlass {
     // The screen beneath is kept past an app: one opened before is not this
     // one's.
     BeneathTheWindow.debugForget();
+    framesDrawn = 0;
     late final AppOnTheGlass app;
     BeneathTheWindow.debugOpen = (_) => (
       // Marked, it is looked at by the engine alone, and no ink is on it yet.
@@ -113,7 +117,13 @@ class AppOnTheGlass {
         final id = shownScreens.length + 1;
         surfaces[id] = shownScreens[id] = shownSurfaceOf(width, height);
       }
-      return ScreenTexture.debugInTurn(surfaces, done: Future.value);
+      return ScreenTexture.debugInTurn(
+        surfaces,
+        done: () {
+          framesDrawn += 1;
+          return Future.value();
+        },
+      );
     };
     final shows = debugLayerOfScreen;
     debugLayerOfScreen = forAPhoto ? screenDrawnAsAPicture : TextureLayer.new;

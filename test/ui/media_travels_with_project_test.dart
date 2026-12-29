@@ -125,6 +125,7 @@ void main() {
 
     final reopened = await openedSession(projectPath, make: session);
     addTearDown(reopened.dispose);
+    await pumpEventQueue();
 
     expect(
       reopened.mediaPool.missingMediaPaths,

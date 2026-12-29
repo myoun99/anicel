@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart' show IterableExtension;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'frame_window_semantics.dart';
@@ -118,7 +119,7 @@ TextPainter _glyphPainter(
 /// so nothing that reads the state rather than the paint (the semantics)
 /// may walk these.
 List<int> timelineRowCellEdges(Layer layer) {
-  final changes = <int>{0, ...timelineBlockEdgesOf(layer)};
+  final changes = <int>[0, ...timelineBlockEdgesOf(layer)];
   for (final MapEntry(key: start, value: block) in layer.timeline.entries) {
     for (final offset in block.breakdownOffsets) {
       changes.add(start + offset);
@@ -137,9 +138,21 @@ List<int> timelineRowCellEdges(Layer layer) {
   for (final row in folderBandRowsOf(layer) ?? const <Layer>[]) {
     changes.addAll(timelineBlockEdgesOf(row));
   }
-  return {
-    for (final change in changes) ...[change - 1, change, change + 1],
-  }.toList()..sort();
+  // Each change with the frame on either side of it, once, in order: only
+  // the changes are sorted, a third of the edges — and a row of plain blocks
+  // gathers them in order.
+  if (!changes.isSorted((one, next) => one - next)) {
+    changes.sort();
+  }
+  final edges = <int>[];
+  for (final change in changes) {
+    for (var edge = change - 1; edge <= change + 1; edge += 1) {
+      if (edges.isEmpty || edge > edges.last) {
+        edges.add(edge);
+      }
+    }
+  }
+  return edges;
 }
 
 /// Where a row [crossAxisExtent] across writes on its blocks, across it —

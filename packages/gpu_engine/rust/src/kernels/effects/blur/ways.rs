@@ -19,6 +19,7 @@
 #[path = "ways_tests.rs"]
 mod tests;
 
+use std::fmt::Debug;
 use std::marker::PhantomData;
 
 use super::{Dispatch, Edge, Hands, Held, Spends, TileRect, bands, run, words_buffer};
@@ -34,8 +35,24 @@ pub(crate) const MOST_REACH: u32 = 32767;
 /// One pass along a way: way.wgsl's `way_` and `way_tap`.
 pub(super) const WAY_WGSL: &str = include_str!("way.wgsl");
 
+/// What puts a blur's passes: a kernel, how a pass of it goes, and what that
+/// takes. More kinds of ways than one may go by it.
+pub(crate) trait Passes {
+    /// The workgroups a pass of its kernel takes.
+    fn groups(pass: &Pass) -> (u32, u32);
+
+    /// What a workgroup of a pass that reads so spends.
+    fn spends(reads: &Reads) -> Spends;
+
+    /// Its kernel.
+    fn compile(engine: &Engine) -> wgpu::ComputePipeline;
+}
+
 /// One way of a blur: what its passes sum by, and how.
-pub(crate) trait Spread: Copy + std::fmt::Debug {
+pub(crate) trait Spread: Copy + Debug {
+    /// What puts them.
+    type By: Passes;
+
     /// How many pixels either side of a pixel it reaches — none where the
     /// way is not blurred.
     fn reach(&self) -> u32;
@@ -48,20 +65,11 @@ pub(crate) trait Spread: Copy + std::fmt::Debug {
     /// not reach —, the words they sum by added to `words`.
     fn reads(&self, down: bool, words: &mut Vec<u32>) -> Vec<Reads>;
 
-    /// The workgroups a pass of its kernel takes.
-    fn groups(pass: &Pass) -> (u32, u32);
-
-    /// What a workgroup of a pass that reads so spends.
-    fn spends(reads: &Reads) -> Spends;
-
     /// The way it goes once more over what its blur made, both ways gone —
     /// none where it goes once.
     fn again(&self) -> Option<Self> {
         None
     }
-
-    /// Its kernel.
-    fn compile(engine: &Engine) -> wgpu::ComputePipeline;
 }
 
 /// A blur as a chain runs it: its ways, the picture it reads — [left, top,
@@ -160,13 +168,13 @@ impl Pass {
         ]
     }
 
-    fn dispatch<W: Spread>(&self) -> Dispatch {
+    fn dispatch<By: Passes>(&self) -> Dispatch {
         Dispatch {
             from: self.from,
             to: self.to,
             words: self.words(),
-            groups: W::groups(self),
-            spends: W::spends(&self.reads),
+            groups: By::groups(self),
+            spends: By::spends(&self.reads),
         }
     }
 }
@@ -274,21 +282,21 @@ pub(super) fn planes<W>(blur: &Blur<W>, reads: &[Reads], band: [i32; 2]) -> u64 
         .unwrap_or(0)
 }
 
-/// The kernel of blurs of ways `W`, compiled once.
-pub(crate) struct WayBlur<W> {
+/// The kernel of blurs whose passes go `By` it, compiled once.
+pub(crate) struct WayBlur<By> {
     pipeline: wgpu::ComputePipeline,
-    ways: PhantomData<W>,
+    by: PhantomData<By>,
 }
 
-impl<W: Spread> WayBlur<W> {
+impl<By: Passes> WayBlur<By> {
     pub(crate) fn new(engine: &Engine) -> Self {
-        Self { pipeline: W::compile(engine), ways: PhantomData }
+        Self { pipeline: By::compile(engine), by: PhantomData }
     }
 
     /// `tiles` — what is handed in over `rect`, as `hands[0]` says —
     /// through `blur`: what it put over the same rectangle, as `hands[1]`
     /// says (`Hands`). Submits the work; the caller waits.
-    pub(crate) fn run(
+    pub(crate) fn run<W: Spread<By = By>>(
         &self,
         engine: &Engine,
         (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
@@ -299,7 +307,7 @@ impl<W: Spread> WayBlur<W> {
 
     /// `run`, in bands whose plane a binding of `room` bytes holds
     /// ([`bands`]).
-    pub(super) fn run_in(
+    pub(super) fn run_in<W: Spread<By = By>>(
         &self,
         engine: &Engine,
         (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
@@ -331,7 +339,7 @@ impl<W: Spread> WayBlur<W> {
         let dispatches: Vec<Dispatch> = bands
             .iter()
             .flat_map(|&band| passes(blur, &reads, band, ends))
-            .map(|pass| pass.dispatch::<W>())
+            .map(|pass| pass.dispatch::<By>())
             .collect();
         // Bound where the kernel sums by any.
         let words = (!words.is_empty())

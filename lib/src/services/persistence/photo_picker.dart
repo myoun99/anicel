@@ -22,7 +22,7 @@ typedef PhotoPick = ({List<FolderGrant> photos, PhotoRefusal? refused});
 /// 추가로 카메라 버튼 … 최대한 통합코드」; -Q3 2026-12-04: 「image_picker
 /// (Flutter 팀 공식)」): a phone's or a tablet's photo library and camera,
 /// each photo handed over as the one door takes any file
-/// ([handedPath]).
+/// ([handedFile]).
 ///
 /// A photo the window hands over is a copy the plugin made in the app's
 /// cache — not a file the person keeps anywhere, so nothing may point at
@@ -124,7 +124,7 @@ abstract final class PhotoPicker {
   /// [handed], each moved into an opened copy of its own under its own
   /// name, as the door takes a file.
   static List<FolderGrant> _broughtIn(List<String> handed) => [
-    for (final path in handed) handedPath(_movedIn(path)),
+    for (final path in handed) handedFile(_movedIn(path)),
   ];
 
   static String _movedIn(String path) {

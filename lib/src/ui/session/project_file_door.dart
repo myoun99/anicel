@@ -10,6 +10,7 @@
 // whether the autosave tick may run all live in [ProjectFile], which
 // this pushes into.
 
+import 'dart:async' show unawaited;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
@@ -26,6 +27,7 @@ import '../../models/project.dart';
 import '../../native/engine_tile_ledger.dart' show EngineTileLedger;
 import '../../services/brush_frame_store.dart';
 import '../../services/diagnostics/memory_black_box.dart';
+import '../../services/dialogue_reader.dart';
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/media_moves.dart';
 import '../../services/media/sheet_photo_edits.dart';
@@ -1054,6 +1056,7 @@ class ProjectFileDoor {
           null => null,
         },
         heldEntries: _file.heldArchiveEntries,
+        conformsInUse: _audioConformStore,
         onLeftOut: carry.without.onLeftOut,
         lastSavedIn: _file.path,
         adoptRefs: adoptRefs,
@@ -1163,7 +1166,12 @@ class ProjectFileDoor {
   /// leaves the reader on the file that is gone.
   Future<void> _swapIn({required String from, required String to}) async {
     await _file.readersLetGoOf(to);
-    await replaceProjectFileCoordinated(from: from, to: to, stores: _stores);
+    await replaceProjectFileCoordinated(
+      from: from,
+      to: to,
+      stores: _stores,
+      conformsInUse: _audioConformStore,
+    );
   }
 
   Future<void> _writeProjectToFile(
@@ -1329,8 +1337,9 @@ class ProjectFileDoor {
       result.session.mediaFingerprints.moved(read._grants.moved),
     );
     final healed = _landCels(read);
-    // Held from now on, not from the first cel read — see
-    // [OpenProjectFile.hold] for the gap that left.
+    // Held since before it was read ([readProjectFile]), not from the first
+    // cel read — see [OpenProjectFile.hold] for the gap that left. Taken
+    // here where that did not come off, and the read then did.
     OpenProjectFile.instance.hold(read.path);
     _standWhereItWasSaved(
       ProjectResume.fromJson(result.session.resume),
@@ -1365,7 +1374,7 @@ class ProjectFileDoor {
     // on a machine that does not have its referenced media has to SAY so —
     // that is the whole point of the banner, and it is the one moment the
     // user has not done anything to prompt it.
-    _mediaPool.refreshMediaExistence();
+    unawaited(_mediaPool.refreshMediaExistence());
     _changes.warmActiveCut();
     _changes.notifyChanged();
   }
@@ -1542,16 +1551,52 @@ class ProjectFileRead {
 ///
 /// [onRead] is told how much of what the open reads is in
 /// ([AnicelFileService.open]): the window's bar, while the file comes down.
+///
+/// 🚨★★★THE FILE IS OPENED ONCE, BY A WORKER, AND HELD FROM THEN ON (card
+/// opening-a-project-opens-its-file-on-the-screens-thread, 2026-12-27; 유저
+/// 「멈칫은 최대한 근본적으로 해결되면 좋겠어」): it is read through what
+/// is held, and the session it settles into goes on holding it.
+/// ↩️A worker opened it twice, for its directory and for what that names,
+/// and [ProjectFileDoor.settle] once more on the thread that draws, to hold
+/// it — which a drive slow to open a file makes the app stand for. And
+/// between the read and that hold nothing kept the file from being taken
+/// away.
+///
+/// A read that does not come off lets go of the file again, if it was this
+/// that took hold of it: a project saved elsewhere since may read from it
+/// still.
 Future<ProjectFileRead> readProjectFile(
   String filePath, {
   String? bindTo,
   bool Function()? isCancelled,
   void Function(double fraction)? onRead,
 }) async {
+  final tookHold = await OpenProjectFile.instance.holdApart(filePath);
+  try {
+    return await _readHeld(filePath, bindTo, isCancelled, onRead);
+  } on Object {
+    if (tookHold) {
+      OpenProjectFile.instance.releaseFor(filePath);
+    }
+    rethrow;
+  }
+}
+
+/// [readProjectFile], of a file held where it could be.
+Future<ProjectFileRead> _readHeld(
+  String filePath,
+  String? bindTo,
+  bool Function()? isCancelled,
+  void Function(double fraction)? onRead,
+) async {
   final result = await const AnicelFileService().open(
     filePath: filePath,
     onRead: onRead,
+    held: OpenProjectFile.instance.again(filePath)?.handOver(),
   );
+  // Part of the read: the sheets and the rows it opens on write the lines in
+  // kana, and would draft them as they are built.
+  await DialogueReader.draftAhead(dialogueToDraft(result.project));
   // The read is the wait, and nothing has been made of it yet: a press on
   // the wait window's Cancel during it is honoured HERE, before a bookmark
   // is handed back to the OS — past this line the project is resolved and

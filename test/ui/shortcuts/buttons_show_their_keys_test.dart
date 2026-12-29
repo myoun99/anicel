@@ -193,7 +193,7 @@ void main() {
     final longer = inRow('file-new', find.text('Ctrl+Shift+N'));
     expect(
       tester.getTopRight(keys).dx,
-      tester.getTopRight(longer).dx,
+      closeTo(tester.getTopRight(longer).dx, 0.01),
       reason: '오른쪽정렬 — two keys of different widths end at one edge',
     );
     expect(

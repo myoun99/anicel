@@ -391,8 +391,10 @@ void main() {
       final (:session, :store, :pictures, drawn: _) = rows();
       var heard = 0;
       var stood = 0;
+      // Asked for many rows at once, as the conte's row of every cut asks —
+      // the first of them in no cut.
       pictures
-          .noticesFor(const LayerId('a'))
+          .noticesFor([const LayerId('gone'), const LayerId('a')])
           .addListener(() => heard += 1);
       pictures.cursor.addListener(() => stood += 1);
       session.selectFrameIndex(2);

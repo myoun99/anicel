@@ -2,6 +2,13 @@
 // tiles, the paper's own picture in each, and a pixel the mean of what it
 // covers of them, premultiplied.
 //
+// Every other column of tiles is pushed down, or every other row to the
+// right, and the ones between lie still (`TiledWall` has whose word that is,
+// and what it was for some hours of 2026-12-28).
+//
+// ↩️Till 2026-12-26 it said 「🔬AE 2027, 2026-12-24, card what-moves-the-
+// pixels-joins-the-fx-list: exact on ten walls but at noise」.
+//
 // The wall is told as it lies in the picture's own pixels, unfolded: tile
 // after tile of the paper's, the first — where the tile's middle was put —
 // from 0 on, and a pixel covers so many of them.

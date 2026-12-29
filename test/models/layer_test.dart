@@ -1,3 +1,5 @@
+import 'dart:collection' show MapBase;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -24,6 +26,29 @@ void main() {
     expect(layer.frameById(const FrameId('a')), same(layer.frames.first));
     expect(layer.frameById(const FrameId('b')), same(layer.frames[1]));
     expect(layer.frameById(const FrameId('c')), isNull);
+  });
+
+  // 🔬a-storyboard-drag-asks-every-cut-at-every-step (2026-12-28): a film's
+  // conte row is a layer of its thousands of blocks, made at every step.
+  test('🚨a layer reads the timeline it is given once, and keeps one of its '
+      'own in order', () {
+    final given = _CountedTimeline({
+      4: const TimelineExposure.drawing(FrameId('b'), length: 2),
+      0: const TimelineExposure.drawing(FrameId('a'), length: 4),
+    });
+    final layer = Layer(
+      id: const LayerId('l'),
+      name: 'l',
+      frames: [
+        for (final id in ['a', 'b']) Frame(id: FrameId(id), duration: 1),
+      ],
+      timeline: given,
+    );
+
+    expect(given.walks, 1);
+    expect(layer.timeline.keys, [0, 4]);
+    given.of[9] = const TimelineExposure.drawing(FrameId('a'), length: 1);
+    expect(layer.timeline.keys, [0, 4], reason: 'the map stays the caller\'s');
   });
 
   group('Layer.kind', () {
@@ -256,4 +281,30 @@ Layer _layer({
     kind: kind,
     mark: mark,
   );
+}
+
+/// A timeline that counts each walk of it.
+class _CountedTimeline extends MapBase<int, TimelineExposure> {
+  _CountedTimeline(this.of);
+
+  final Map<int, TimelineExposure> of;
+  int walks = 0;
+
+  @override
+  Iterable<int> get keys {
+    walks += 1;
+    return of.keys;
+  }
+
+  @override
+  TimelineExposure? operator [](Object? key) => of[key];
+
+  @override
+  void operator []=(int key, TimelineExposure value) => of[key] = value;
+
+  @override
+  void clear() => of.clear();
+
+  @override
+  TimelineExposure? remove(Object? key) => of.remove(key);
 }

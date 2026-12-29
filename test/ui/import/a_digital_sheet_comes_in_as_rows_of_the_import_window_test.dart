@@ -36,6 +36,8 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart';
 import 'package:anicel/src/ui/import/import_file_table.dart';
+import 'package:anicel/src/ui/import/own_row_texts.dart'
+    show OwnRowTexts, ownRowTextsOf;
 import 'package:anicel/src/ui/menu/opened_files_door.dart'
     show intoTheImportWindow, sortOpened;
 import 'package:anicel/src/ui/open_projects.dart';
@@ -125,7 +127,8 @@ void main() {
         ))
       .path;
 
-  /// The window on [paths], over a project of [cuts], the first open.
+  /// The window on [paths], over a project of [cuts], the first open — what
+  /// its sheets hold handed in as the door hands it, or [texts].
   Future<EditorSessionManager> open(
     WidgetTester tester,
     List<String> paths, {
@@ -134,8 +137,10 @@ void main() {
     bool poolOnly = false,
     ImportLayerSpot? spot,
     ImportWindowInbox? inbox,
+    OwnRowTexts? texts,
     void Function(EditorSessionManager session)? before,
   }) async {
+    final ownRowTexts = texts ?? await ownRowTextsOf(paths);
     // The tabs, for a file that comes in as a project of its own.
     final projects = OpenProjects(
       first: Project(
@@ -170,6 +175,7 @@ void main() {
                 builder: (_) => ImportDialog(
                   session: session,
                   initialPaths: paths,
+                  ownRowTexts: ownRowTexts,
                   poolOnly: poolOnly,
                   spot: spot,
                   inbox: inbox,
@@ -615,14 +621,19 @@ void main() {
       final other = writeTdts('061/c063.tdts', [
         cut('63', [row('A', [('3', 24)])]),
       ]);
+      final texts = await ownRowTextsOf([other]);
       unawaited(
-        inbox.takeIn([
-          FolderGrant(
-            status: FolderPickStatus.granted,
-            path: other,
-            kind: GrantKind.file,
-          ),
-        ]),
+        inbox.takeIn(
+          [
+            FolderGrant(
+              status: FolderPickStatus.granted,
+              path: other,
+              kind: GrantKind.file,
+            ),
+          ],
+          const [],
+          texts,
+        ),
       );
       await settle(tester);
       expect(labelled(tester, pictures.first), layout);
@@ -3051,12 +3062,20 @@ void main() {
       for (final grant in picked) fileNameOfPath(grant.path!),
     ];
     expect(
-      named(intoTheImportWindow(await sortOpened([handedPath(folder.path)]))),
+      named(
+        intoTheImportWindow(
+          await sortOpened(await handedPaths([folder.path])),
+        ),
+      ),
       ['A1.png', 'c012.xdts', 'c012'],
     );
     File('${folder.path}/A1.png').deleteSync();
     expect(
-      named(intoTheImportWindow(await sortOpened([handedPath(folder.path)]))),
+      named(
+        intoTheImportWindow(
+          await sortOpened(await handedPaths([folder.path])),
+        ),
+      ),
       ['c012.xdts', 'c012'],
     );
   });

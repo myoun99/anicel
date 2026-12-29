@@ -227,12 +227,22 @@ final class MovedAbout implements PlaceLaw {
     );
   }
 
-  /// fx Optics Compensation over [paper]: as a lens that sees [field] degrees
-  /// of [side] pixels bends what lies round a centre — an orthographic
-  /// fisheye, what lies an angle off its middle shown by the sine of that
-  /// where a pinhole shows it by its tangent (Miyamoto, "Fish eye lens",
-  /// 1964) — or, [reversed], as that is made straight again. Nothing lies
-  /// past what a lens sees.
+  /// fx Optics Compensation over [paper]: as a fisheye that sees [field]
+  /// degrees across [side] pixels bends what lies round a centre — what lies
+  /// an angle off its middle shown as far out as that is wide, where a pinhole
+  /// shows it by its tangent: the equidistant one (Miyamoto, "Fish eye lens",
+  /// 1964), which such lenses are made to and calibrated by (Kannala and
+  /// Brandt, "A generic camera model and calibration method for conventional,
+  /// wide-angle, and fish-eye lenses", 2006) — or, [reversed], as what such a
+  /// one took is made straight again. Nothing lies past a quarter turn off
+  /// its middle, which no pinhole sees: a field of 180 fills the side with all
+  /// there is before it.
+  ///
+  /// ↩️An orthographic one till 2026-12-28, by the angle's sine, its field told
+  /// of the picture it is handed. Till the 26th it said here: 「🔬To 0.12 of a
+  /// pixel at the rms」 of what After Effects 2027 bends (2026-12-23) — the
+  /// source had it beside others, and it was the one that came to what was
+  /// read (🗣️유저 12-28, card effects-made-our-own-way-Q1: each such spot anew).
   factory MovedAbout.lens(
     (double, double) centre, {
     required Rect paper,
@@ -250,13 +260,19 @@ final class MovedAbout implements PlaceLaw {
       math.max(y - seen.top, seen.bottom - y),
     );
     final corner = math.sqrt(across * across + down * down);
-    final off = math.max(side / 2 * turnCos(field / 2) / turnSin(field / 2), 1);
-    final radius = reversed ? corner : math.min(off, corner);
+    // The pixels it shows a radian in.
+    final off = math.max(side / (field * math.pi / 180), 1);
+    final radius = reversed ? corner : math.min(off * math.pi / 2, corner);
     double times(double out) {
-      final bent = out * radius / off * (out * radius / off);
-      return reversed
-          ? 1 / math.sqrt(1 + bent)
-          : 1 / math.sqrt(math.max(1 - bent, _mostTimes));
+      final angle = out * radius / off;
+      if (angle == 0) {
+        return 1;
+      }
+      if (reversed) {
+        return alikeAtan(angle) / angle;
+      }
+      final (up, on) = (alikeSin(angle), alikeCos(angle) * angle);
+      return up < _mostTimes * on ? up / on : _mostTimes;
     }
 
     return MovedAbout._(
@@ -393,7 +409,7 @@ final class MovedAbout implements PlaceLaw {
 
   /// As near none of a lens' bend as is read: 7.9 times as far out — the
   /// kernel counts no eight.
-  static const double _mostTimes = 1 / (7.9 * 7.9);
+  static const double _mostTimes = 7.9;
 
   /// The way from none to all by [share], with no crease at either: 3p² − 2p³
   /// (wide.wgsl's `wide_eased`).

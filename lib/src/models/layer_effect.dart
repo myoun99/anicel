@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
 import '../core/collection_equality.dart';
 import '../core/frozen_collections.dart';
@@ -370,6 +371,74 @@ enum EffectKind {
     changesNothingAtItsDefaults: false,
     filtersSound: false,
     category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Arithmetic: red, green and blue each worked with a number of its
+  /// own, by one of thirteen sums (`ChannelArithmetic`). Xor with nothing as
+  /// it is added, as AE's is, which changes none.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — its name, ranges and first values are AE's.
+  arithmetic(
+    'arithmetic',
+    label: 'Arithmetic',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'arithmeticOperator',
+        label: 'Operator',
+        choices: [
+          EffectChoice(id: 'bitsAnd', label: 'And'),
+          EffectChoice(id: 'bitsOr', label: 'Or'),
+          EffectChoice(id: 'bitsXor', label: 'Xor'),
+          EffectChoice(id: 'add', label: 'Add'),
+          EffectChoice(id: 'subtract', label: 'Subtract'),
+          EffectChoice(id: 'operationDifference', label: 'Difference'),
+          EffectChoice(id: 'minimum', label: 'Minimum'),
+          EffectChoice(id: 'maximum', label: 'Maximum'),
+          EffectChoice(id: 'blockAbove', label: 'Block Above'),
+          EffectChoice(id: 'blockBelow', label: 'Block Below'),
+          EffectChoice(id: 'slice', label: 'Slice'),
+          EffectChoice(id: 'operationMultiply', label: 'Multiply'),
+          EffectChoice(id: 'operationScreen', label: 'Screen'),
+        ],
+        defaultValue: 2,
+      ),
+      EffectParameterSpec(
+        id: 'redValue',
+        label: 'Red Value',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'greenValue',
+        label: 'Green Value',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'blueValue',
+        label: 'Blue Value',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec.flag(
+        id: 'clipResultValues',
+        label: 'Clip Result Values',
+        on: true,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.channel,
   ),
 
   /// AE's Channel Mixer: each of red, green and blue so many percent of the
@@ -3074,10 +3143,10 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
-  /// AE's Unmult: a picture lifted off the black or the white it is laid on
-  /// — line art scanned on white, a light rendered on black —, each pixel as
-  /// opaque as it is far from that (`Unmult`). It lifts as it is added, as
-  /// AE's does, off black.
+  /// AE's Unmult by name: a picture lifted off the black or the white it is
+  /// laid on — line art scanned on white, a light rendered on black —, each
+  /// pixel as opaque as it must be to have come of that (`Unmult`). It lifts
+  /// as it is added, off black.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」. Its names and first values are AE's. ⚠️AE's one level is Black
@@ -3380,11 +3449,11 @@ enum EffectKind {
     category: EffectCategory.noiseAndGrain,
   ),
 
-  /// AE's Noise: each pixel's colour thrown up or down by a number of its
-  /// own, half of Amount of Noise at the most each way and no farther than
-  /// black or white — each channel by one of its own with Use Color Noise
-  /// (`ColorNoise`, which has why there is no Clipping). Another grain at
-  /// every frame its [LayerEffect.basis] reads, as AE's is at every frame.
+  /// AE's Noise by name: each pixel thrown a little lighter or darker by a
+  /// number of its own, by its Amount of Noise at the farthest and a little
+  /// far oftener than far — each channel by its own with Use Color Noise
+  /// (`Grain`, which has why there is no Clipping). Another grain at every
+  /// frame its [LayerEffect.basis] reads, as film's is.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」. Its names and first values are AE's.
@@ -3614,9 +3683,9 @@ enum EffectKind {
     category: EffectCategory.perspective,
   ),
 
-  /// AE's Color Emboss: the picture's own colours, lit where it changes
-  /// towards a light and darkened where it changes away from one
-  /// (`RoundLaw.emboss`).
+  /// AE's Color Emboss by name: the picture's own colours, lit as a surface
+  /// that stands as high as the picture is opaque and bright, softened by
+  /// Relief (`PaintedRelief`).
   colorEmboss(
     'colorEmboss',
     label: 'Color Emboss',
@@ -3632,7 +3701,7 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
-  /// AE's Emboss: [colorEmboss]' light and dark on a middle grey.
+  /// AE's Emboss by name: [colorEmboss]' surface, of a middle grey.
   emboss(
     'emboss',
     label: 'Emboss',
@@ -3648,8 +3717,9 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
-  /// AE's Find Edges: how steep the picture is at each pixel, dark on white
-  /// — or, inverted, light on black (`RoundLaw.edges`).
+  /// AE's Find Edges by name: a line where the picture changes, as dark as
+  /// what lies on either side is unlike to look at, on white — or, inverted,
+  /// as light on black (`RoundLaw.edges`).
   findEdges(
     'findEdges',
     label: 'Find Edges',
@@ -3840,7 +3910,8 @@ enum EffectKind {
 
   /// AE's Motion Tile: the paper's picture laid over and over, smaller
   /// (`TiledWall`), over as much as its Output Width and Height — of the
-  /// paper's — say, and nothing past that.
+  /// paper's — say, and nothing past that. By its Phase every other column
+  /// lies that much further down, or every other row to the right.
   motionTile(
     'motionTile',
     label: 'Motion Tile',
@@ -4650,6 +4721,7 @@ enum EffectKind {
   bool get takesEffectOpacity => switch (this) {
     brightnessContrast || hueSaturation || tint || fill => true,
     changeColor || changeToColor || channelMixer || leaveColor => true,
+    arithmetic => true,
     levels || exposure || gammaPedestalGain || tritone => true,
     colorBalance || colorBalanceHls || invert || gradientRamp => true,
     checkerboard || grid || circle || fourColorGradient => true,
@@ -4684,6 +4756,7 @@ enum EffectKind {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
     changeColor || changeToColor || channelMixer || leaveColor => false,
+    arithmetic => false,
     levels || exposure || gammaPedestalGain => false,
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     checkerboard || grid || circle || fourColorGradient => false,
@@ -4719,18 +4792,28 @@ enum EffectKind {
   /// of ([ResolvedLayerEffect.frame]): a plug-in is told its frame, and
   /// grain is thrown anew at each.
   ///
-  /// One that runs on by itself reads it too, while it does ([running]).
+  /// One that runs on by itself says how far it has run instead ([running],
+  /// [ResolvedLayerEffect.ran]).
   bool get readsTheFrame => this == plugin || this == noise;
 
   /// What an effect of this kind runs on by while its lanes stand still —
   /// null for one that stands still with them.
   ///
-  /// The speed at a moment times all the time up to it, from the row's start
-  /// — so any frame tells where it is by its own values alone, and where a
-  /// speed is keyed the waves leap; its keys hold
-  /// ([EffectParameterSpec.holds]) — and against the way its phase goes, so
-  /// a ripple runs out from its middle. A script to After Effects hands both
-  /// lanes over as they are.
+  /// A phase is the integral of the frequency it goes by, over time (Carson
+  /// and Fry, "Variable frequency electric circuit theory", 1937): each frame
+  /// from the row's start on takes it as far as the speed shown there does
+  /// ([ResolvedLayerEffect.ran]). So where a speed is keyed the waves go
+  /// faster or slower from there on, and never leap. And against the way its
+  /// phase goes, so a ripple runs out from its middle.
+  ///
+  /// ↩️Till 2026-12-28 it was the speed at a moment times all the time up to
+  /// it, and past a key the waves leaped. Till the 26th it said here: 「🔬After
+  /// Effects 2027 (검증/메인PC 12-24, on what-moves-the-pixels-joins-the-fx-
+  /// list): the speed at a moment times all the time up to it, from the
+  /// layer's start — not what the speeds before it came to, so past a key the
+  /// waves leap — and out from a ripple's middle, against the way its phase
+  /// goes. Its keys hold there too」. 🗣️유저 12-28 (card effects-made-our-own-
+  /// way-Q1): each such spot anew.
   EffectRunning? get running => switch (this) {
     ripple => (speed: 'rippleSpeed', phase: 'ripplePhase', turn: 360),
     waveWarp => (speed: 'waveSpeed', phase: 'wavePhase', turn: 360),
@@ -4844,10 +4927,10 @@ const _bevelLightSpecs = [
   ),
 ];
 
-/// An emboss's lanes, AE's Emboss's and Color Emboss's alike: where the
-/// light is, up at 0 and clockwise; how far to either side of a pixel the
-/// picture is told apart; how many percent of that; and how much of the
-/// picture stays.
+/// An emboss's lanes, AE's Emboss's and Color Emboss's alike by name: where
+/// the light is, up at 0 and clockwise; how wide a slope an edge is, in
+/// pixels; how steep it is, a hundred of a hard one at forty-five degrees;
+/// and how much of the picture stays.
 const _embossSpecs = [
   EffectParameterSpec(
     id: 'embossDirection',
@@ -5546,12 +5629,13 @@ class LayerEffect {
   }.where((lane) => !keepsNoKeysAt(lane));
 
   /// Whether it draws alike at every frame, as far as it says itself: off,
-  /// or no lane of it keyed, and its sample tells no frame
-  /// ([sampleLayerEffectAt]).
+  /// or no lane of it keyed, and its sample neither tells its frame nor runs
+  /// on ([sampleLayerEffectAt]).
   bool get drawsAlike =>
       !enabled ||
       keyedLanes.every((lane) => laneTrack(lane)?.isEmpty ?? true) &&
-          !_tellsItsFrameAt(this, 0);
+          !kind.readsTheFrame &&
+          _ranBy(this, 0) == null;
 
   /// What every effect writes of itself, whatever its kind — all an
   /// [unread] one may be told here.
@@ -5766,6 +5850,7 @@ class ResolvedLayerEffect {
     Map<String, LayerId?> layers = const {},
     this.drawn,
     this.frame,
+    this.ran,
     this.worn,
     this.run,
   }) : values = frozenList(values),
@@ -5810,9 +5895,7 @@ class ResolvedLayerEffect {
   final MaskDrawn? drawn;
 
   /// The frame the sample is of, of a kind that is another at another frame
-  /// ([EffectKind.readsTheFrame]), and of one running on by itself till it
-  /// stands where that frame's second has it ([onTheClock]) — null for every
-  /// other's.
+  /// ([EffectKind.readsTheFrame]) — null for every other's.
   ///
   /// ★A plugin is told the frame it runs at (anicel_frame), so its
   /// picture may move from frame to frame where its values stand still, and
@@ -5836,6 +5919,12 @@ class ResolvedLayerEffect {
   /// 1.1–2.2 GB (64 MiB with it off) — 1–18 and 128–160 MiB since. The
   /// tests built their samples with no frame, so none saw it.
   final int? frame;
+
+  /// How far one that runs on by itself ([EffectKind.running]) has by its
+  /// frame, its speed at each before it summed: turns a second times frames,
+  /// till a rate says how long one of those is ([onTheClock]). Null for one
+  /// that stands and never ran, and for every other kind's.
+  final double? ran;
 
   /// Where the sample of a kind that runs apart is worn
   /// ([EffectKind.runsApart]) — null for every other kind's, and on a route
@@ -5881,19 +5970,18 @@ class ResolvedLayerEffect {
   /// This sample run with [run].
   ResolvedLayerEffect withRun(FxPluginRun run) => _but(run: run);
 
-  /// This sample as it stands when its [frame] comes at [rate]: where it
-  /// runs on by itself ([EffectKind.running]), its phase as far on as its
-  /// speed has taken it, at no speed and of no frame — so two frames it
-  /// stands alike at show one picture, as any other's do.
+  /// This sample as it stands when its frame comes at [rate]: where it runs
+  /// on by itself ([EffectKind.running]), its phase as far on as its speeds
+  /// have taken it ([ran]), at no speed and nothing left to run — so two
+  /// frames it stands alike at show one picture, as any other's do.
   ResolvedLayerEffect onTheClock(ProjectFrameRate rate) {
     final running = kind.running;
-    final at = frame;
-    if (running == null || at == null) {
+    final ran = this.ran;
+    if (running == null || ran == null) {
       return this;
     }
     final (:speed, :phase, :turn) = running;
-    final seconds = at * rate.denominator / rate.numerator;
-    final gone = turn * parameter(speed) * seconds;
+    final gone = turn * ran * rate.denominator / rate.numerator;
     return _but(
       onTime: [
         for (final EffectParameterSpec(:id) in specs)
@@ -5908,7 +5996,7 @@ class ResolvedLayerEffect {
   }
 
   /// This sample but for what is given — [onTime] its values where its
-  /// frame's second has them, which leaves it of no frame.
+  /// frame's second has them, which leaves it nothing to run.
   ResolvedLayerEffect _but({
     List<double>? onTime,
     Map<String, LayerId?>? layers,
@@ -5922,7 +6010,8 @@ class ResolvedLayerEffect {
     points: points,
     layers: layers ?? this.layers,
     drawn: drawn ?? this.drawn,
-    frame: onTime == null ? frame : null,
+    frame: frame,
+    ran: onTime == null ? ran : null,
     worn: worn,
     run: run ?? this.run,
   );
@@ -6015,6 +6104,7 @@ class ResolvedLayerEffect {
           mapEquals(other.points, points) &&
           mapEquals(other.layers, layers) &&
           other.drawn == drawn &&
+          other.ran == ran &&
           other.run == run &&
           (run != null || other.frame == frame);
 
@@ -6031,6 +6121,7 @@ class ResolvedLayerEffect {
       for (final entry in layers.entries) Object.hash(entry.key, entry.value),
     ]),
     drawn,
+    ran,
     run == null ? frame : null,
     run,
   );
@@ -6245,7 +6336,8 @@ ResolvedLayerEffect sampleLayerEffectAt(
     },
     layers: effect.layers,
     drawn: maskDrawnAt(effect, time),
-    frame: _tellsItsFrameAt(effect, time) ? read : null,
+    frame: effect.kind.readsTheFrame ? read : null,
+    ran: _ranBy(effect, read),
     worn: switch ((effect.kind.runsApart, worn)) {
       (true, (:final owner, :final wearer)) => (
         owner: owner,
@@ -6263,21 +6355,30 @@ double _sampledValueAt(
   double time,
 ) => spec.clamp(effectValueAt(effect, spec, time));
 
-/// Whether [effect]'s sample at [time] says which frame it is of
-/// ([ResolvedLayerEffect.frame]): its kind reads it always, or runs on by
-/// itself at a speed then ([EffectKind.running]).
-bool _tellsItsFrameAt(LayerEffect effect, double time) =>
-    effect.kind.readsTheFrame ||
-    switch (effect.kind.running) {
-      final running? =>
-        _sampledValueAt(
-              effect,
-              effect.kind.parameterSpec(running.speed)!,
-              time,
-            ) !=
-            0,
-      null => false,
-    };
+/// How far [effect] has run by [frame] ([ResolvedLayerEffect.ran]): the speed
+/// each frame from the first on shows, summed — and taken off for one before
+/// the first. A speed stands from a key to the next
+/// ([EffectParameterSpec.holds]), so each stretch is one product.
+double? _ranBy(LayerEffect effect, int frame) {
+  final running = effect.kind.running;
+  if (running == null) {
+    return null;
+  }
+  final spec = effect.kind.parameterSpec(running.speed)!;
+  final keys = effect.parameterOf(spec.id).track.keys;
+  double speedAt(int at) => _sampledValueAt(effect, spec, at.toDouble());
+  final (from, to) = frame < 0 ? (frame, 0) : (0, frame);
+  var ran = 0.0;
+  for (var at = from; at < to;) {
+    final next = math.min(keys.firstKeyAfter(at) ?? to, to);
+    ran += speedAt(at) * (next - at);
+    at = next;
+  }
+  if (ran == 0 && speedAt(frame) == 0) {
+    return null;
+  }
+  return frame < 0 ? -ran : ran;
+}
 
 /// [effects] each as it stands when its frame comes at [rate]
 /// ([ResolvedLayerEffect.onTheClock]) — [effects] itself where none of them
@@ -6286,7 +6387,7 @@ List<ResolvedLayerEffect> effectsOnTheClock(
   List<ResolvedLayerEffect> effects,
   ProjectFrameRate rate,
 ) =>
-    effects.any((effect) => effect.kind.running != null && effect.frame != null)
+    effects.any((effect) => effect.ran != null)
     ? frozenList([for (final effect in effects) effect.onTheClock(rate)])
     : effects;
 

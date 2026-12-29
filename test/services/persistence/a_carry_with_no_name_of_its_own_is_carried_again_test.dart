@@ -222,7 +222,7 @@ void main() {
         make: (project) => aSession('Opened', project),
       );
       addTearDown(opened.dispose);
-      opened.mediaPool.refreshMediaExistence();
+      await opened.mediaPool.refreshMediaExistence();
 
       expect(opened.projectFile.projectHoldsMediaBytes(picture), isFalse);
       expect(opened.mediaPool.missingMediaPaths, contains(picture));

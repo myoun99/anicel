@@ -210,7 +210,8 @@ void main() {
   });
 
   // The row is a grey of a level more a pixel: a wipe half through is gone
-  // up to the middle of it, and one softened by a fifth from 102 to 153.
+  // up to the middle of it, and one softened by a fifth from 102 to 153, as
+  // 3x² − 2x³: at 115 0.2549 of the way, and 0.1618 of it left.
   test('a gradient wipe is gone where the row is dark first, over as much of '
       'its brightness as it is soft', () async {
     List<int> ink(int x, int y) => const [204, 77, 51, 255];
@@ -225,12 +226,12 @@ void main() {
     final hard = await wiped({});
     expect([0, 126, 127, 128, 129, 255].map(hard), [0, 0, 0, 255, 255, 255]);
     final soft = await wiped({'wipeSoftness': 20});
-    expect([90, 102, 115, 140, 153, 200].map(soft), [0, 0, 65, 190, 255, 255]);
+    expect([90, 102, 115, 140, 153, 200].map(soft), [0, 0, 41, 214, 255, 255]);
     final turned = await wiped({'wipeSoftness': 20, 'invertGradient': 1});
-    expect([55, 102, 115, 140, 153].map(turned), [255, 255, 190, 65, 0]);
-    // From none at 24.6 of 255 to all at 25.6: 0.4 of what is at 25
-    // is left.
+    expect([55, 102, 115, 140, 153].map(turned), [255, 255, 214, 41, 0]);
+    // From none at 24.6 of 255 to all at 25.6: 25 is 0.4 of the way, and
+    // 0.353 of what is there is left.
     final begun = await wiped({'wipeCompletion': 10});
-    expect([24, 25, 26].map(begun), [0, 102, 255]);
+    expect([24, 25, 26].map(begun), [0, 90, 255]);
   });
 }

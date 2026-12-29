@@ -1,6 +1,9 @@
 // A colour seen through a coloured glass, over one straight pixel: fx Photo
 // Filter. Needs linear.wgsl and blend.wgsl.
 //
+// ↩️Till 2026-12-26 it was 「After Effects' own (card eleven-colour-effects-
+// join-the-fx-list)」 (card effects-made-our-own-way).
+//
 // ⛔NO GLASS IS DEFINED HERE — the app makes its words from the effect
 // (`core/photo_filter.dart`, which runs the same steps over the one pixel
 // the eyedropper reads, and has where a glass comes of); this runs them. It

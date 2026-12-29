@@ -1,8 +1,19 @@
 // fx Median (median.rs): each channel of a pixel, straight, the middle one of
 // the square about it (Tukey's running median, 1977, in the plane) — of an
-// even count the upper of the two, so no colour comes out that the picture
-// has not. What is clear has no colour, and counts for none: only for the
+// even count the lower of the two (Cormen, Leiserson, Rivest and Stein,
+// "Introduction to Algorithms", §9), so no colour comes out that the picture
+// has not, and where ink and paint are as many it is the ink, the darker,
+// that stays. What is clear has no colour, and counts for none: only for the
 // alpha, where that is made so too.
+//
+// ↩️Till 2026-12-26 it said 「of an even count the upper of the two, as After
+// Effects takes it (🔬2026-12-25, card what-reads-round-a-pixel-joins-the-fx-
+// list) —, what is clear counted as the black it holds」. What is clear counts
+// for none since (유저: our own, on published formulas — card effects-made-
+// our-own-way), and it is the lower of the two since the 28th: Tukey has the
+// middle one and does not say which of two, a mean of two flat colours is one
+// the picture has not (관제 2026-12-27), and the upper wore a thin line away
+// (🗣️유저 12-28, -Q1 of that card: each such spot anew).
 //
 // The middle is found sixteen values at a time, by counts alone: how many
 // pixels of the square have each of a value's first four bits says which of
@@ -289,7 +300,7 @@ fn median_told_at(at: vec2<i32>, window: Window) {
     if (median_wanted(at)) {
       let counts = window.counts;
       let all = median_sum(counts.a) + median_sum(counts.b) + median_sum(counts.c) + median_sum(counts.d);
-      let found = median_found(window, all / 2u);
+      let found = median_found(window, (max(all, 1u) - 1u) / 2u);
       rank = found.x | (found.y << 4u);
       atomicOr(&median_told, 1u << found.x);
     }

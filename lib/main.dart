@@ -347,8 +347,8 @@ Future<void> main(List<String> handedAtLaunch) async {
   // 🗣️관제 2026-12-16 11:26 (card the-first-stroke-after-launch-holds-one-
   // screen-61-ms-on-the-surface): 「설계 그대로 가세요」 — the paper of the
   // brush in hand goes on the engine once the hand rests from picking it,
-  // not at its first dab.
-  BrushLiveStrokeRasterizer.papersAtRest = true;
+  // not at its first dab — and its tips, since they are kept past 256 a side.
+  BrushLiveStrokeRasterizer.readsAtRest = true;
   runApp(
     AnicelApp(handedAtLaunch: handedAtLaunch, firstLaunch: firstLaunch),
   );

@@ -200,18 +200,17 @@ void main() {
       );
 
       back();
-      if (family == 'file') {
-        // 🗣️A cel the file refused is noted till its content changes (유저
-        // 2026-10-16, `UnreadableCels`) — or till the hand reads it again.
-        await tester.pumpWidget(shown(0.75));
-        await lendBothClocks(tester, rounds: 2);
-        expect(
-          onThePage(await shotOf(tester, screen)),
-          isNot(fill),
-          reason: '⛔premise: noted, it is not read at every step',
-        );
-        expect(await tester.runAsync(() => cels.readAgain(inked)), isTrue);
-      }
+      // 🗣️A cel that would not read is noted till its content changes (유저
+      // 2026-10-16, `UnreadableCels`) — or till it is read again. ↩️One of
+      // the room was read at every step till 2026-12-27.
+      await tester.pumpWidget(shown(0.75));
+      await lendBothClocks(tester, rounds: 2);
+      expect(
+        onThePage(await shotOf(tester, screen)),
+        isNot(fill),
+        reason: '⛔premise: noted, it is not read at every step',
+      );
+      expect(await tester.runAsync(() => cels.readAgain(inked)), isTrue);
       // The stroke's next step: the pen's row at another opacity.
       await tester.pumpWidget(shown(0.5));
       expect(

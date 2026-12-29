@@ -72,7 +72,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **"Convert to linked cut" shows everything it changes** — It used to list only the drawings and effects that would change. Now the layer settings, such as blend mode and opacity, and the keys are listed in the window too, before you convert.
 - **You can save even when a picture cannot be read** — A single damaged or unreadable picture used to stop the whole save. Now you are told which picture it is, and choose whether to read it again, save without it, or cancel. A picture left out is tried again at the next save. Autosave leaves it out and tells you afterwards.
 - **You are told when a drawing's data has changed since it was saved** — A failing disk or a copy that went wrong can alter a drawing inside the project file. It used to be shown altered, with nothing said. Now the canvas says "Altered drawing"; press it to keep the drawing as it is, restore it from history or reset it.
-- **The Conte panel is lighter in works with many cuts** — With a great many cuts, the screen used to stall for a moment when you deleted cuts, undid that or zoomed. Now only the panels in sight are prepared, so it stalls less. The picture also stops less while the conte of a very long work plays.
+- **The Conte panel is lighter in works with many cuts** — With a great many cuts, the screen used to stall for a moment when you deleted cuts, undid that or zoomed. Now only the panels in sight are prepared, so it stalls less. The picture also stops less while the conte of a very long work plays. Dragging the end of a panel or a cut there also follows your hand more smoothly.
 - **The timeline stutters less as you scroll it sideways** — In a cut with many rows and frames, scrolling the timeline sideways used to be jerky. Less is now worked out again at each step, so it moves more smoothly than before.
 - **Select a range on the conte panel's "ACTION" row** — Delete, copy or cut the words of several cells at once, and paste them on others. Drag the words you selected to swap them with those of other cells. The cells' pictures and lengths stay as they are.
 - **Tap a cut number or a time on the conte sheet to go to that cut** — You used to have to tap its picture.
@@ -81,9 +81,9 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **Groups of buttons stand apart** — Only thin lines used to part the buttons on the left, right and top strips. Now each group sits on a pill-shaped ground of its own.
   ![Before](strips-before.png)
   ![Now](strips.png)
-- **The buttons can float over the canvas, with no strips** — Turn off "Toolbar background" in "Preferences" › "Display". The strips go, and only the groups of buttons stay over the canvas. The canvas runs to the window's edges, and you can draw in the gaps between the groups.
-  ![On](strips-ground.png)
-  ![Off](strips-alone.png)
+- **The strips lose their ground, and the buttons float over the canvas** — Strips used to take up the left, right and top of the window. Now only the groups of buttons stay over the canvas, so the canvas runs to the window's edges, and you can draw in the gaps between the groups. If you prefer the strips, turn on "Toolbar background" in "Preferences" › "Display".
+  ![As it starts](strips-alone.png)
+  ![With "Toolbar background" on](strips-ground.png)
 - **Buttons that are on stand out** — Only the icon's color used to change. On the left, right and top strips, a button that is on is now a circle filled with the accent color.
 - **A flatter, cleaner look without outlines** — The lines around the groups of buttons on the canvas, around the bottom panel and around the color circles are gone.
 - **Bars with only a few values are simpler** — Bars with few values to choose from, such as "Expand" and "Gap Close" of "Fill", no longer have the ＋ － buttons and the pencil. Drag the bar or turn the mouse wheel.
@@ -93,6 +93,9 @@ We heard that it was a bother that the buttons under a selection showed only wit
   ![The left end of the timeline](playback-buttons.png)
 - **Scribble writes only in the box you are typing in (iPad)** — It used to look for handwriting each time Apple Pencil touched the canvas or a button too. Now tap a box to open it, then write in it by hand.
 - **Fast lines can be joined with curves** — When the pen moves very fast, the places it is read at lie far apart, and a line can look angular. Turn on "Curve fast strokes" in "Preferences" › "Input", and only the places far apart are joined with a curve. Lines drawn slowly stay as they are. It is off to begin with.
+- **The tablet's signals can be read directly (Windows, experimental)** — Turn on "Read the tablet's signals directly" in "Preferences" › "Input", and the signals are read before the tablet's driver evens them out, so the line can follow the pen sooner. When first turned on, some fifteen strokes go as before while the app works out how to read the tablet, and nothing changes on a tablet it cannot read. Turn it off if the line strays or the pressure is wrong. It is off to begin with.
+- **Brush tips made from large pictures stay sharp** — A picture brought in as a "Brush Tip" used to be reduced to 256 pixels on its longer side, and looked blurred when stamped with a large brush. Now it is not reduced up to 1024 pixels. Pictures and brushes you brought in before become sharp when you bring them in again.
+- **Textures of imported brushes are drawn at their own size** — The texture picture of a brush imported from CLIP STUDIO PAINT or Photoshop used to be laid reduced to 256 pixels, so its pattern came out small, and one that was not square left empty bands. It is now laid at its own size, with no bands. Please import brushes you brought in before once more.
 - **Saving very large drawings takes far less memory** — With a very large drawing, such as one filled beyond the edges of the paper, saving the project used to take several times the drawing's own size in extra memory. On a tablet with little memory, the app could close at that moment. Opening such a project takes a little less memory too.
 - **Closing asks with three buttons: "Save", "Don't save" and "Cancel"** — "Save as" used to stand among them, and it was not clear at a glance which button closed without saving.
 - **PSDs with many layers come in faster, on half the memory or less** — When a PSD was opened out into layers, every layer used to be unpacked at once and then cut one by one. Now layers are unpacked only as they are needed, and several are cut side by side. Exporting a PSD takes less memory too.
@@ -104,13 +107,15 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - A stroke drawn right after you move to another frame or cut is no longer left out of a save. If you saved before the screen had caught up, the stroke could be missing from the file, with nothing said.
 - Drawing quickly right after moving to another frame no longer cuts a stroke short.
 - A stroke drawn the moment you step to the next frame no longer disappears. It is drawn on the new frame from its first point.
-- Right after stepping to another frame, a stroke, an undo and another stroke made in quick succession now happen in the order you made them. The undo could be lost, and the first stroke stayed.
+- Right after stepping to another frame, a stroke, an undo and another stroke made in quick succession now happen in the order you made them. The undo could be lost, and the first stroke stayed. A stroke drawn while an undo was taking you to another frame could also vanish. It now stays, on the frame you were taken to.
 - In a heavy cut, pressing play the moment you step to the next frame now plays from the frame you stepped to. It sometimes played from the frame before it.
 - On a layer's row, the timesheet cell and the fold button now respond right up to their top and bottom edges. Pressing near an edge used to select the row instead.
 - On a phone held upright, a project can now be closed when two or more are open. Each line of the project list has its own close button.
 - The screen no longer catches when you import a merged PSD. A PSD with pictures hidden by a mask also makes a smaller project file than before.
 - Opening a PSD with many layers out into layers no longer makes the screen stand still for a moment.
 - When a project's file has gone missing and saving on the way out fails, the window stays open. It used to close even though nothing had been saved.
+- On a Mac, clicking the red close button with unsaved work now asks whether to save first. Before, the window vanished without asking, and the app stayed in the Dock, where clicking its icon did not bring the window back.
+- Closing the app or a project's tab in the middle of a stroke, or with text you have not confirmed yet, now asks whether to save first. Before, if nothing else was unsaved, it closed without asking and that stroke or text could be lost.
 - In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could as a save began, and a little after one, while the sync app was reading the project file.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
 - When autosave is due in a project you have never saved, "Never saved" now appears at the bottom of the canvas instead of a window. Tap it to choose where to save. The window used to come up while you were drawing, and the next stroke was not drawn.
@@ -118,12 +123,14 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - Pictures of different sizes brought in with a timesheet now all go into their own cels on it. Only those of the first size did, and the rest stood on rows of their own.
 - Once a file that had gone missing is back, "Refresh from file" takes it off the media files not found. It used to stay listed there until you opened the project again.
 - On Windows, shortcuts keep working when you switch the keyboard language. One set on a key that changes with the language, such as "=" and "^", could stop working after the switch.
+- On Windows computers with an NVIDIA graphics card, the app no longer closes just after it starts. This could happen on rare occasions.
 - On Windows, when the graphics device stops and you press "Save and restart", the restarted app comes up in front. It hid behind other windows and looked as if it had closed.
-- On Windows, the app no longer stands still while the file window is slow to open. With a network folder that was slow to answer, the whole app could stop for tens of seconds.
+- On Windows, the app's window comes up in front when you start it. As the start screen went away, it dropped behind other windows, such as File Explorer.
+- On Windows, the app no longer stands still while the file window is slow to open. With a network folder that was slow to answer, the whole app could stop for tens of seconds. It also no longer stops when you open or drop a file from a network folder that cannot be reached, or while it looks for missing media.
 - On Windows, a line drawn while the app stands still for a moment stays as you drew it. It could come out straightened or tangled.
 - A project with an effect plug-in that never finishes its work now opens without a long stall. It used to stall about a second for every frame under that effect.
 - When you use "Convert to linked cut" on cuts made apart, the transform, camera and effect keys of the same name now take the same value. Each cut kept its own, and editing one suddenly changed the other.
-- On iPhone and iPad, a curve drawn quickly with a finger is round from its very start. It used to start as a straight line.
+- On iPhone and iPad, a stroke drawn with a finger starts rounder, with less of a corner. The straight line it could start as is shorter now.
 - With "Anti-alias" on, "Fill" now paints solid right up to the canvas's edge. The outermost row of pixels used to be slightly see-through.
 - When you export or import a very long film, the numbers of "In" and "Out" stay on one line. They used to break onto two.
 - After you delete every cut that has a conte, a new conte starts with its default name and in sight. It used to take the deleted one's name, and to stay hidden if that one was.
@@ -141,6 +148,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - On Android, a movie's length and frame rate are read right. A movie could end on one empty frame too many, and one of 23.976 or 29.97 fps could be read as 24 or 30.
 - A movie whose pictures come at uneven intervals, such as a screen recording, now comes in whole. Pictures used to go missing, or its end was cut off.
 - When a movie's sound starts later than its pictures, the sound is now heard when it should be. It used to be heard that much too early.
+- Long sounds are still heard after you save. Very rarely, a sound could go silent in playback and in exported movies after a save, until the project was opened again. If a sound cannot be read, the app now tells you.
 - An export goes on to the end even past a frame that could not be drawn. It used to stop there when the graphics card failed on a single frame. You now choose to draw it again or to go on without it, and the cuts and frames left out are listed at the end.
 - "Queue" and "Presets" in the export window now open when pressed on smaller laptop and tablet screens too. Folded for want of room, they used to stay shut when pressed.
 - When you delete a cut, or duplicate one and undo it, its pictures leave the memory too. Pictures of cuts that were gone used to stay, and memory use grew.

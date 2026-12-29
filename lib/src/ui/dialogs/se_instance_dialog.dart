@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -188,6 +189,7 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
   void initState() {
     super.initState();
     DialogueReader.hold();
+    unawaited(DialogueReader.makeReady());
     _dialogueController.addListener(_onDialogueChanged);
     _readingController.addListener(_onReadingChanged);
   }

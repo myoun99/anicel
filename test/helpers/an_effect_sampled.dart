@@ -5,8 +5,9 @@ import 'package:anicel/src/models/mask_outline.dart';
 
 /// [kind] sampled at its defaults but for [lanes] — a value by its
 /// parameter's id —, standing on [points] and reading the rows [layers]
-/// name, a mask [drawn], of [frame] where one is told. Its effect opacity,
-/// the last of an effect's values, is among them where [lanes] name it.
+/// name, a mask [drawn], of [frame] where one is told, or [ran] so far. Its
+/// effect opacity, the last of an effect's values, is among them where
+/// [lanes] name it.
 ResolvedLayerEffect fx(
   EffectKind kind,
   Map<String, double> lanes, {
@@ -14,6 +15,7 @@ ResolvedLayerEffect fx(
   Map<String, LayerId?> layers = const {},
   MaskDrawn? drawn,
   int? frame,
+  double? ran,
 }) {
   // ↩️A lane [kind] has none of was passed over: a wave asked for at half its
   // Effect Opacity was laid whole, and its test held nothing of the half.
@@ -34,5 +36,6 @@ ResolvedLayerEffect fx(
     layers: layers,
     drawn: drawn,
     frame: frame,
+    ran: ran,
   );
 }

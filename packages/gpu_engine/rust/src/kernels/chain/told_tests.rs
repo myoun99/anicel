@@ -44,10 +44,10 @@ fn displaced([x, across]: [(u32, f64); 2], wraps: bool) -> Told {
 /// As opaque as the row's `source`, premultiplied, lies between `low` and
 /// `way` over it.
 fn matted(source: u32, inverts: bool, [low, way]: [i32; 2], cuts: bool) -> Told {
-    matted_by([source, 1, u32::from(inverts), low as u32, way as u32, u32::from(cuts)])
+    matted_by([source, 1, u32::from(inverts), low as u32, way as u32, u32::from(cuts), 0])
 }
 
-fn matted_by(own: [u32; 6]) -> Told {
+fn matted_by(own: [u32; 7]) -> Told {
     Told::named(1, &[PAPER.map(|side| side as u32).as_slice(), &own].concat()).expect("a matte")
 }
 
@@ -239,7 +239,7 @@ fn a_matte_reads_a_half_clear_row_premultiplied_or_as_it_is() {
         [(ALPHA, 102, 102), (RED, 80, 200), (LUMA, 47, 118), (HUE, 14, 14), (LIGHTNESS, 50, 125), (SATURATION, 153, 153)]
     {
         for (reads, want) in [(1, premultiplied), (0, straight)] {
-            let out = made(matted_by([source, reads, 0, 0, 65535, 1]), whole, row);
+            let out = made(matted_by([source, reads, 0, 0, 65535, 1, 0]), whole, row);
             assert_eq!(out[at], rgba(9, 9, 9, want), "number {source}, {reads}");
         }
     }
@@ -254,6 +254,20 @@ fn a_matte_s_way_between_its_levels_is_rounded() {
     let out = made(matted(ALPHA, false, [0, 26214], true), whole, row);
     let at = pixels().position(|pixel| pixel == (64, 64)).expect("in the grid");
     assert_eq!(out[at], rgba(9, 9, 9, 128));
+}
+
+/// Between its levels a wipe goes as 3x² − 2x³, x how far: a quarter of the
+/// way 0.156 of it is left, half of it a half, and three quarters 0.844.
+#[test]
+fn a_wipe_is_eased_between_its_levels() {
+    let row = |x: i32, _: i32| rgba(0, 0, 0, [51, 85, 119, 153, 187, 221][x.rem_euclid(6) as usize]);
+    let whole = |_: i32, _: i32| rgba(9, 9, 9, 255);
+    let (low, way) = (51 * 257, 136 * 257);
+    let out = made(matted_by([ALPHA, 1, 0, low, way, 1, 1]), whole, row);
+    for (i, (x, y)) in pixels().enumerate() {
+        let want = [0, 40, 128, 215, 255, 255][x.rem_euclid(6) as usize];
+        assert_eq!(out[i] >> 24, want, "({x}, {y})");
+    }
 }
 
 /// A wipe's levels move past both ends: one that begins shows all of the
@@ -338,10 +352,16 @@ fn a_law_told_by_words_it_cannot_run_is_refused() {
     assert!(Told::named(0, &[3, 9, 5, 9, 0, 5, 0, 5, 0]).is_none(), "a paper of no height");
     assert!(Told::named(0, &paper).is_none() && last_error().contains("a displacement of 4 words"));
     assert!(Told::named(0, &[&displaced([9, 5, 0, 5, 1])[..], &[1]].concat()).is_none(), "a word more");
-    let levels = |low: i32, way| [9, 1, 1, low as u32, way, 1];
-    let matted = |of: [u32; 6]| [&paper[..], &of].concat();
+    let levels = |low: i32, way| [9, 1, 1, low as u32, way, 1, 1];
+    let matted = |of: [u32; 7]| [&paper[..], &of].concat();
     assert!(Told::named(1, &matted(levels(-(1 << 17), 65535))).is_some());
-    let past = [[10, 1, 1, 0, 1, 1], [9, 2, 1, 0, 1, 1], [9, 1, 2, 0, 1, 1], [9, 1, 1, 0, 1, 2]];
+    let past = [
+        [10, 1, 1, 0, 1, 1, 1],
+        [9, 2, 1, 0, 1, 1, 1],
+        [9, 1, 2, 0, 1, 1, 1],
+        [9, 1, 1, 0, 1, 2, 1],
+        [9, 1, 1, 0, 1, 1, 2],
+    ];
     for of in [levels(0, 0), levels(0, 65536), levels(1 + (1 << 17), 1)].into_iter().chain(past) {
         assert!(Told::named(1, &matted(of)).is_none(), "{of:?}");
     }

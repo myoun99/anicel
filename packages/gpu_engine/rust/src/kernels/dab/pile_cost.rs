@@ -44,7 +44,7 @@ fn what_a_frame_of_a_stroke_costs() {
     println!("pile cost: {} ({:?})", info.name, info.backend);
     let evening = table(&(0..EVENING_ENTRIES).map(|at| (at as f64 / 1024.0).min(1.0) * 0.05).collect::<Vec<_>>());
     let alphas: Vec<u8> = (0..128 * 128u32).map(|at| (at.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
-    let picture = Texture::of_alphas(&alphas, 128).expect("a picture");
+    let picture = Texture::of_alphas(&alphas, [128; 2]).expect("a picture");
     for said in [false, true] {
         for size in SIZES {
             let entries = (size / 2.0 * 16.0) as usize + 32;
@@ -115,6 +115,71 @@ fn what_a_frame_of_a_stroke_costs() {
                     }
                 }
             }
+        }
+    }
+}
+
+/// What a picture tip's own side costs (card a-big-tip-picture-is-kept-at-
+/// 256-and-lays-blurred-at-its-own-size, 2026-12-27): its first pile, the
+/// texture made from its alphas for it, and a pile after — a dab every
+/// twentieth of the size, turned at each, a frame of a line of two thousand
+/// pixels a second. Read as its texels, and through its summed table under a
+/// box a canvas pixel wide.
+///
+/// `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_a_tips_side_costs`
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_tips_side_costs() {
+    let Rig { engine, .. } = rig();
+    println!("tip side: {}", engine.adapter.get_info().name);
+    let evening = table(&(0..EVENING_ENTRIES).map(|at| (at as f64 / 1024.0).min(1.0) * 0.05).collect::<Vec<_>>());
+    let whole = table(&[1.0; 32]);
+    let plain = radial(&whole, &whole, 0.5, -1.0);
+    for size in [30.0, 100.0, 300.0, 1000.0] {
+        for side in [256u32, 512, 1024, 2048] {
+            let alphas: Vec<u8> = (0..side * side).map(|at| (at.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+            let said = [false, true].map(|boxed| {
+                let made = || if boxed { Texture::summed(&alphas, side) } else { Texture::of_alphas(&alphas, [side; 2]) }.expect("a tip");
+                let texels = if boxed { (f64::from(side) / size).max(1.0) } else { 0.0 };
+                let step = size * 0.05;
+                let a_frame = (FRAMES[0] / step).ceil() as usize;
+                let laid = |tip: &Texture, stroke: &mut Stroke, at: usize| {
+                    let line: Vec<Dab> = (at * a_frame..(at + 1) * a_frame)
+                        .map(|dab| {
+                            let turn = dab as f64 * 2.4;
+                            let (centre, reach) = (centre(dab, step), size / 2.0 * std::f64::consts::SQRT_2 + 1.0);
+                            Dab {
+                                region: [centre[0] - reach, centre[1] - reach, centre[0] + reach, centre[1] + reach].map(|edge| edge.floor() as i32),
+                                shape: Shape::Tip { texture: tip, radius: size / 2.0, across: texels, down: texels },
+                                turn: Turn { cos: libm::cos(turn), sin: libm::sin(turn), roundness: 1.0 },
+                                evening: Some(&evening),
+                                flow: 0.6,
+                                ..round(&plain, centre)
+                            }
+                        })
+                        .collect();
+                    stroke.pile(engine, &line, None, None).expect("a pile");
+                };
+                let (kept, mut stroke, mut at) = (made(), Stroke::new(engine).expect("a stroke"), 0);
+                let mut fresh = Stroke::new(engine).expect("a stroke");
+                timed([
+                    &mut || {
+                        fresh.clear(engine);
+                        laid(&made(), &mut fresh, 0);
+                    },
+                    &mut || {
+                        if at == LINE {
+                            stroke.clear(engine);
+                            at = 0;
+                        }
+                        laid(&kept, &mut stroke, at);
+                        at += 1;
+                    },
+                ])
+                .map(|ms| format!("{ms:6.2}"))
+            });
+            let [[first, after], [summed_first, summed_after]] = said;
+            println!("tip side: {size:>4} px, tip {side:>4} a side, ms | texels: first {first} after {after} | summed: first {summed_first} after {summed_after}");
         }
     }
 }

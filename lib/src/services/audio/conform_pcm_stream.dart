@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
+import '../../core/on_a_worker.dart';
 import '../media/media_byte_source.dart';
+import '../persistence/worker_file_reads.dart';
 import 'audio_peaks_extractor.dart' show AudioPeaks;
 import 'conform_pcm_codec.dart';
 import 'wav16_header.dart';
@@ -30,6 +32,31 @@ bool conformStaysOnDisk({
     onDisk &&
     sampleRate > 0 &&
     frames > sampleRate * conformStreamingThresholdSeconds;
+
+/// [job] — whatever reads the conforms of [readers] — on a worker: a read of
+/// the project file like any other where one of them lies in it, which a
+/// save that puts another file in its place waits for
+/// ([WorkerFileReads.replacing]).
+///
+/// ⚠️[job] is a closure of a function of its own ([onAWorker]). And what it
+/// read of a reader the store has let go of meanwhile may be another's
+/// bytes: a save moved them (`ConformsInTheFile`). The asker keeps it only
+/// while the store still answers that very reader
+/// (`AudioConformStore.streamReaderFor`), as a cel's bytes are kept only
+/// while its ref is.
+Future<T> onAWorkerReading<T>(
+  Iterable<MediaByteSource> conforms,
+  T Function() job,
+) {
+  for (final conform in conforms) {
+    if (MediaArchiveBytes.within(conform) case final entry?) {
+      // The project's own file, whichever of them it is: a conform lies in
+      // no other archive.
+      return WorkerFileReads.run(entry.archivePath, job);
+    }
+  }
+  return onAWorker(job);
+}
 
 /// Windowed access to a conform (AUDIO-PRO R6).
 ///
@@ -84,7 +111,7 @@ bool conformStaysOnDisk({
 /// the margin this stands on.
 class ConformPcmStreamReader {
   ConformPcmStreamReader._(
-    this._source, {
+    this.source, {
     required ({int channels, int sampleRate, int frames}) layout,
     required int dataOffset,
     this.header,
@@ -93,7 +120,11 @@ class ConformPcmStreamReader {
        length = layout.frames,
        _dataOffset = dataOffset;
 
-  final MediaByteSource _source;
+  /// The conform's bytes, where they lie.
+  final MediaByteSource source;
+
+  /// Whether it reads the very bytes [other] does, where they lie.
+  bool readsWhere(ConformPcmStreamReader other) => source == other.source;
 
   /// Where the samples start — after whichever header the file wears.
   final int _dataOffset;
@@ -202,7 +233,7 @@ class ConformPcmStreamReader {
       return null;
     }
     final bytes = Uint8List(header.peaksBytes);
-    if (_source.readIntoSync(bytes, header.peaksOffset, bytes.length) <
+    if (source.readIntoSync(bytes, header.peaksOffset, bytes.length) <
         bytes.length) {
       throw const ConformFormatException('the peaks do not read whole');
     }
@@ -300,6 +331,11 @@ class ConformPcmStreamReader {
   /// (a file replaced mid-run, a drive gone: silence for this window, and
   /// the next refresh tries again). [place] is not asked for an empty
   /// window.
+  ///
+  /// ⚠️It throws nothing, so its askers tell by the length ([windowAt]) —
+  /// and say it: a run by the sounds it plays without
+  /// (`AudioStreamingWindow.upload`), an export by what it left out
+  /// (`writeExportAudioMixWav`).
   ({int start, Int16List samples}) _int16Into(
     int startSample,
     int sampleCount,
@@ -311,7 +347,7 @@ class ConformPcmStreamReader {
     }
     try {
       final out = place(count * channels);
-      final read = _source.readIntoSync(
+      final read = source.readIntoSync(
         Uint8List.view(out.buffer, out.offsetInBytes, out.lengthInBytes),
         _dataOffset + start * 2 * channels,
         out.lengthInBytes,

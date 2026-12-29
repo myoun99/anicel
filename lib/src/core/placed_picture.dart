@@ -163,6 +163,11 @@ final class PlacedPicture implements PlaceLaw {
   /// 📐A picture that stands even with what it throws on throws itself as
   /// many times as large as that is farther from the light: a planar
   /// projected shadow (Blinn, "Me and my (fake) shadow", 1988).
+  ///
+  /// ↩️A draft of it, never landed, was held to After Effects 2027's
+  /// (2026-12-26, card warps-edges-and-light-join-the-fx-list), blurred before
+  /// it was thrown. It is softened where it lies, as a Drop Shadow is, since
+  /// (card effects-made-our-own-way).
   factory PlacedPicture.thrown(
     Rect paper,
     (double, double) light, {

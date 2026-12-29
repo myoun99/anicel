@@ -27,8 +27,8 @@ APP_IDENTIFIER = "com.myoun.anicel".freeze
 # App Store Connect's Test Information kept two hand-typed copies of this
 # address — the privacy policy and the marketing page — and both went on
 # naming a dead site after the suspension took it down (2026-09-01). Moving
-# only the privacy one left the marketing one dead (2026-09-11), so the beta
-# lane writes every address it names from here.
+# only the privacy one left the marketing one dead (2026-09-11), so the
+# iOS `app_store_build` lane writes every address it names from here.
 SITE_URL = "https://myoun99.github.io/anicel-site/".freeze
 PRIVACY_PAGE = "privacy.html".freeze
 
@@ -215,14 +215,58 @@ def submit_for_review(platform:)
   )
 end
 
+# Whether App Store Connect holds this build already — asked before one is
+# sent, because it takes a number once. The two apps go one after the other
+# (app-stores.yml): where the second is refused, the run is red, and run
+# again it would stop at the first, whose number was used. PROCESSING and
+# VALID only: a build Apple turned down after taking it is sent again, and
+# Apple's answer to that is the one to read.
+# ⚠️A build stands in this list some minutes after its upload ends.
+# After `asc_key`, which is what lets Spaceship ask.
+def app_store_connect_holds?(platform)
+  number = ENV.fetch("BUILD_NUMBER").strip
+  app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+  UI.user_error!("App Store Connect has no app #{APP_IDENTIFIER}") unless app
+  held = Spaceship::ConnectAPI::Build.all(
+    app_id: app.id,
+    build_number: number,
+    platform: platform,
+    processing_states: "PROCESSING,VALID",
+  ).any?
+  if held
+    UI.important("App Store Connect holds build #{number} (#{platform}): " \
+                 "not sent again")
+  end
+  held
+end
+
+# Where the Mac App Store's package is made, and the package in it: read from
+# the folder rather than from what build_mac_app returns. What it returns
+# follows the export method — `developer_id` below gets the .app — and the
+# store wants the package, wherever gym's version puts the answer.
+def mac_store_output
+  File.join(File.expand_path("../.."), "ios", "build", "mac-app-store")
+end
+
+def mac_store_package
+  output = mac_store_output
+  pkg = Dir[File.join(output, "*.pkg")].max_by { |path| File.mtime(path) }
+  return pkg if pkg
+
+  there = Dir.exist?(output) ? Dir.children(output) : []
+  UI.user_error!("the export wrote no .pkg in #{output}: #{there.inspect}")
+end
+
 platform :ios do
   desc "Submit a promoted build of the iPhone and iPad app for review"
   lane :submit do
     submit_for_review(platform: "ios")
   end
 
-  desc "Build a signed .ipa and ship it to TestFlight"
-  lane :beta do
+  # Built in one lane and sent in another, as the Mac's is: the two apps go
+  # to App Store Connect only when both stand (.github/workflows/app-stores.yml).
+  desc "Build a signed .ipa for TestFlight, and send nothing"
+  lane :app_store_build do
     key = asc_key
 
     # What a tester is shown of the site, settled before anything is signed
@@ -282,11 +326,18 @@ platform :ios do
         provisioningProfiles: { APP_IDENTIFIER => profile_name },
       },
     )
+  end
+
+  desc "Send the .ipa app_store_build made to TestFlight"
+  lane :app_store_send do
+    key = asc_key
+    next if app_store_connect_holds?("IOS")
 
     # Processing takes Apple several minutes; waiting for it would just
     # burn runner time. The build shows up in TestFlight on its own.
     upload_to_testflight(
       api_key: key,
+      ipa: File.expand_path("../build/Anicel.ipa"),
       skip_waiting_for_build_processing: true,
     )
   end
@@ -318,7 +369,7 @@ platform :mac do
   # and handed over as a file. ↩️It was the Mac's only road while the Mac App
   # Store was left out of the app's registration; 🗣️유저 2026-12-11
   # (release-readiness-Q3 「첫날 같이」) opened the store beside it — the
-  # `app_store` lane below. The build both sign is the same sandboxed one.
+  # `app_store_build` lane below. The build both sign is the same sandboxed one.
   desc "Sign, notarize and zip the Mac app for direct distribution"
   lane :developer_id do
     # ⚠️ABSOLUTE PATHS, BECAUSE THIS FILE RUNS IN TWO DIRECTORIES. fastlane
@@ -386,11 +437,11 @@ platform :mac do
   # ID signs; only the signature and the wrapping differ — Apple
   # Distribution and the store's profile on the app, Mac Installer
   # Distribution on the .pkg around it.
-  desc "Sign the Mac app for the Mac App Store and upload its .pkg"
-  lane :app_store do
+  desc "Sign and package the Mac app for the Mac App Store, and send nothing"
+  lane :app_store_build do
     # Absolute, for the reason `developer_id` gives.
     repo = File.expand_path("../..")
-    output = File.join(repo, "ios", "build", "mac-app-store")
+    output = mac_store_output
 
     key = asc_key
     setup_ci
@@ -445,19 +496,18 @@ platform :mac do
         provisioningProfiles: { APP_IDENTIFIER => profile_name },
       },
     )
-    # Read from the folder rather than from what build_mac_app returns: what
-    # it returns follows the export method — `developer_id` above gets the
-    # .app — and this lane wants the package, wherever gym's version puts
-    # the answer.
-    pkg = Dir[File.join(output, "*.pkg")].max_by { |path| File.mtime(path) }
-    unless pkg
-      there = Dir.exist?(output) ? Dir.children(output) : []
-      UI.user_error!("the export wrote no .pkg in #{output}: #{there.inspect}")
-    end
+    # Here, and not as it is sent: by then the iPad's has gone.
+    mac_store_package
+  end
+
+  desc "Send the .pkg app_store_build made to App Store Connect"
+  lane :app_store_send do
+    key = asc_key
+    next if app_store_connect_holds?("MAC_OS")
 
     upload_to_testflight(
       api_key: key,
-      pkg: pkg,
+      pkg: mac_store_package,
       app_platform: "osx",
       skip_waiting_for_build_processing: true,
     )

@@ -16,7 +16,7 @@ class AppAccentSettings {
   const AppAccentSettings({
     this.accent = defaultAccent,
     this.mode = AppColorMode.dark,
-    this.stripGround = true,
+    this.stripGround = false,
   });
 
   /// The historical program teal.
@@ -33,9 +33,9 @@ class AppAccentSettings {
   /// pills — or the pills stand on the canvas, which then runs to the
   /// window's edges (F-750-Q2). What that decides: `StripGround`.
   ///
-  /// 🗣️유저 2026-12-25: 「띠는 가로 만들고, 나는 옵션으로 둘수있나? 내가 직접
-  /// 써보고 판단하게」 — so it is here to be tried, and goes when one of the
-  /// two is chosen.
+  /// 🗣️None is how the app comes, and the ground the switch's (유저
+  /// 2026-12-28): 「툴바 띠 배경없음은 나쁘지않아서 그냥 기본값 없음으로」.
+  /// ↩️It came with one from 2026-12-25, while the user tried both.
   final bool stripGround;
 
   /// 🪦**색 라벨의 톤과 글자 굵기가 여기 있었다. 둘 다 골랐고, 끝났다.**
@@ -84,7 +84,7 @@ class AppAccentSettings {
         accent: Color(json['accent'] as int? ?? defaultAccent.toARGB32()),
         mode: AppColorMode.values.asNameMap()[json['mode']] ??
             AppColorMode.dark,
-        stripGround: json['stripGround'] != false,
+        stripGround: json['stripGround'] == true,
       );
 
   @override

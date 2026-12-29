@@ -337,13 +337,13 @@ void main() {
     await tester.tap(addFrame);
     await tester.pumpAndSettle();
     final undoButton = find.byKey(const ValueKey<String>('undo-button'));
-    expect(tester.appIconButton(undoButton).onPressed, isNotNull);
+    expect(tester.appIconButton(undoButton).looksOff, isFalse);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
-    expect(tester.appIconButton(undoButton).onPressed, isNull);
+    expect(tester.appIconButton(undoButton).looksOff, isTrue);
 
     // 🗣️I-15 (유저 2026-09-11): 「기존 재생단축키가 스페이스바인데 그냥
     // 해제」 — Space HOLDS the pan now, and starts nothing.

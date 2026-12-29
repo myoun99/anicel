@@ -167,6 +167,9 @@ void main() {
           movieParts: MovieParts.picture,
         ),
       );
+      // Open first: one still on its way is closed by the count below
+      // before it ever opened.
+      await pollUntil(() => openNow(path) == 1);
       return path;
     });
     final two = session.requireActiveCut;

@@ -27,11 +27,20 @@ Layer cameraWearingHeadOf(Layer head, Layer camera) => camera.copyWith(
   opacity: head.opacity,
 );
 
+/// [cut]'s camera layer, found once a cut: a track's camera row shows every
+/// cut's, so what asks for one asks it of a whole film, at every step of a
+/// drag that lays the cuts.
+Layer? cameraOfCut(Cut cut) =>
+    (_cameras[cut] ??= (camera: cut.layers.cameraLayer)).camera;
+
+/// [cameraOfCut]'s answer for each cut, held weakly on it.
+final Expando<({Layer? camera})> _cameras = Expando("a cut's camera");
+
 /// The camera whose head a cut joining [cuts] wears: the first of their
 /// cameras. Null while none of them has one.
 Layer? cameraHeadOf(Iterable<Cut> cuts) {
   for (final cut in cuts) {
-    if (cut.layers.cameraLayer case final camera?) {
+    if (cameraOfCut(cut) case final camera?) {
       return camera;
     }
   }
@@ -43,7 +52,7 @@ Layer? cameraHeadOf(Iterable<Cut> cuts) {
 /// `headMirrorTargets`) and show one graph (`RailView.followHeads`).
 List<LayerId> cameraHeadFamilyOf(Iterable<Cut> cuts) => [
   for (final cut in cuts)
-    if (cut.layers.cameraLayer case final camera?) camera.id,
+    if (cameraOfCut(cut) case final camera?) camera.id,
 ];
 
 /// [cut] as it joins [cuts]' track: its camera wearing their head

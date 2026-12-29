@@ -157,9 +157,12 @@ void main() {
     expect(body, isNot(withTheCel), reason: '⛔CONTROL: the cel shows ink');
   });
 
-  testWidgets('🚨a cel held at the frame\'s size that read as nothing once is '
-      'read again: the frame\'s key names it, the making that missed it '
-      'lays nothing, and the next draws it', (tester) async {
+  // ↩️The key named the cel still, and the making laid nothing, till
+  // 2026-12-27 (card one-unread-cel-of-the-runs-room-keeps-its-whole-frame-
+  // from-being-made).
+  testWidgets('🚨a cel held at the frame\'s size that read as nothing once: '
+      'the frame is there without it, under a key that says so — and read '
+      'since, the cel is named and drawn', (tester) async {
     final tree = treeOf(withTheHand: true);
     final (:run, :cels, images: _) = aRun(() => tree);
     await itsToolsOpen(tester, run.pictures.store);
@@ -184,12 +187,19 @@ void main() {
           .having((miss) => miss.keptIn, 'kept in', CelKeptIn.runsRoom),
       reason: 'the miss is told, and where it was kept',
     );
-    final key = run.pictures.keyOfStack(tree, frame);
+    final without = run.pictures.keyOfStack(treeOf(withTheHand: false), frame);
     expect(
-      key,
-      isNot(run.pictures.keyOfStack(treeOf(withTheHand: false), frame)),
-      reason: 'the key names the cel read as nothing once',
+      run.pictures.keyOfStack(tree, frame),
+      without,
+      reason: 'the key names no cel its picture is made without',
     );
+    expect(run.pictures.has(frame), isTrue, reason: 'and it is there');
+
+    // Whoever reads it: no making is asked, and no one takes a note back.
+    expect(cels.bakedSurfaceOrNull(hand), isNotNull);
+    await tester.pump();
+    final key = run.pictures.keyOfStack(tree, frame);
+    expect(key, isNot(without), reason: 'read, the cel is named again');
     expect(
       run.pictures.store.holds(key),
       isFalse,

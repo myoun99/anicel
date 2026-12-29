@@ -15,6 +15,7 @@ import '../../services/brush_frame_store.dart'
 import '../../services/persistence/anicel_file_service.dart' show CelLeftOut;
 import '../../services/persistence/anicel_project_archive.dart';
 import '../../services/persistence/app_documents.dart';
+import '../../services/persistence/asked_of_the_disk.dart' show fileIsThere;
 import '../../services/persistence/failed_save_copies.dart';
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/persistence/folder_grant.dart';
@@ -25,6 +26,7 @@ import '../../services/persistence/recent_projects.dart';
 import '../../services/persistence/recent_projects_store.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_progress_dialog.dart';
+import '../dialogs/behind_the_wait_window.dart' show askedBehindTheWaitWindow;
 import '../../native/device_battery.dart';
 import '../../native/window_full_screen.dart';
 import '../brush/brush_bar.dart';
@@ -82,6 +84,7 @@ import '../shortcuts/editor_key_funnel.dart' show EditorKeyRoad;
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../shortcuts/panel_actions.dart';
 import '../shortcuts/shortcut_settings_dialog.dart';
+import '../layout/strip_room.dart';
 import '../layout/top_strip_bottom.dart'
     show projectTabMaxWidth, projectTabMinWidth;
 import '../theme/app_theme.dart';
@@ -282,27 +285,35 @@ class EditorTopStrip extends StatelessWidget {
       // from the pick is what reads it — and the name comes from the row,
       // the one place a new run has it.
       ProviderDocuments.remember(ProviderDocument(uri: path, name: entry.name));
-    } else if (!File(path).existsSync()) {
-      // No bookmark, or a bookmark that resolved to a folder the project has
-      // since left. Offer the picker here too: without this the row wears a
-      // "Reconnect" label that nothing honours, and on Android — where there
-      // are no bookmarks at all — every row after a revoked storage grant
-      // became permanently dead with a "not found" that blamed the wrong
-      // thing.
+    } else {
       if (!context.mounted) {
         return;
       }
-      final relinked = await _reconnect(context, entry);
-      if (relinked == null) {
+      final there = await _isThere(context, path);
+      if (there == null || !context.mounted) {
         return;
       }
-      path = relinked.path;
-      bookmark = relinked.folderBookmark;
-      if (!File(path).existsSync()) {
-        if (context.mounted) {
-          showFileError(context, AppText.strings.imNotFound(path));
+      if (!there) {
+        // No bookmark, or a bookmark that resolved to a folder the project
+        // has since left. Offer the picker here too: without this the row
+        // wears a "Reconnect" label that nothing honours, and on Android —
+        // where there are no bookmarks at all — every row after a revoked
+        // storage grant became permanently dead with a "not found" that
+        // blamed the wrong thing.
+        final relinked = await _reconnect(context, entry);
+        if (relinked == null || !context.mounted) {
+          return;
         }
-        return;
+        path = relinked.path;
+        bookmark = relinked.folderBookmark;
+        final found = await _isThere(context, path);
+        if (found == null || !context.mounted) {
+          return;
+        }
+        if (!found) {
+          showFileError(context, AppText.strings.imNotFound(path));
+          return;
+        }
       }
     }
     // The old row goes when the project moved, or the list keeps a dead
@@ -319,6 +330,11 @@ class EditorTopStrip extends StatelessWidget {
       placed: false,
     ));
   }
+
+  /// Whether [path]'s file is there, asked behind the open's wait window —
+  /// null where the person stopped waiting.
+  static Future<bool?> _isThere(BuildContext context, String path) async =>
+      (await askedBehindTheWaitWindow(context, fileIsThere(path)))?.value;
 
   /// Flags [entry] as needing a reconnect and asks for the project it has
   /// lost track of — with the FILE picker, the same door Open uses.
@@ -765,6 +781,9 @@ class EditorTopStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ground = StripGround.worn;
+    final room = StripRoom.of(context);
+    double cornerWith(double? barAlong) =>
+        panelsMenu.cornerKept(room, barAlong);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         ground.margin,
@@ -802,11 +821,13 @@ class EditorTopStrip extends StatelessWidget {
               brushTool: brushTool,
               bar: panelsMenu.brushBar,
               battery: battery,
+              corner: cornerWith,
             ),
           ),
           ListenableBuilder(
             listenable: panelsMenu,
-            builder: (context, _) => panelsMenu.cornerKept(context),
+            builder: (context, _) =>
+                SizedBox(width: cornerWith(panelsMenu.brushBar.alongStrip)),
           ),
         ],
       ),
@@ -864,6 +885,7 @@ class _TabsAndBrushGroup extends StatefulWidget {
     required this.brushTool,
     required this.bar,
     required this.battery,
+    required this.corner,
   });
 
   /// The tabs, their row under the key it is handed — its width is where the
@@ -872,6 +894,10 @@ class _TabsAndBrushGroup extends StatefulWidget {
   final ValueNotifier<BrushToolState>? brushTool;
   final BrushBar bar;
   final ValueListenable<BatteryReading>? battery;
+
+  /// What the right strip's pills keep of the strip's end past this, with
+  /// the bar so far along it ([WorkspacePanelsMenuController.cornerKept]).
+  final double Function(double? barAlong) corner;
 
   @override
   State<_TabsAndBrushGroup> createState() => _TabsAndBrushGroupState();
@@ -912,16 +938,23 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
     _ => null,
   };
 
+  /// How much longer this is with the bar let go [along] the strip than it is
+  /// now: a bar put at the strip's end sends the right strip's pills down out
+  /// of the corner, and one taken from there lets them up into it.
+  double _gainedWith(double along) =>
+      widget.corner(widget.bar.alongStrip) - widget.corner(along);
+
   /// Where the strip's empty part starts, and how far a bar there may travel
-  /// in it — none, and the bar at the strip's end over the tabs, where it is
-  /// shorter than the bar.
+  /// in it, off the strip's end — none, and the bar at the end over the tabs,
+  /// where it is shorter than the bar.
   ({double from, double travel}) _blankIn(RenderBox strip) {
     final tabs = switch (_tabsRow.currentContext?.findRenderObject()) {
       final RenderBox row when row.hasSize => row.size.width,
       _ => 0.0,
     };
     final end =
-        strip.size.width -
+        strip.size.width +
+        _gainedWith(0) -
         (widget.battery == null
             ? 0
             : StripPill.gap + _BatteryGauge.widthIn(context)) -
@@ -954,6 +987,8 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
+    // A bar about to stand at the strip's end is shown there, past this.
+    clipBehavior: Clip.none,
     children: [
       SlicedListenableBuilder<(bool, double)>(
         listenable: widget.bar,
@@ -981,7 +1016,10 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
     }
     final blank = _blankIn(strip);
     return Positioned(
-      left: blank.from + blank.travel * carried.along,
+      left:
+          blank.from +
+          blank.travel * carried.along +
+          (_gainedWith(carried.along) - _gainedWith(0)),
       top: 0,
       bottom: 0,
       child: Center(

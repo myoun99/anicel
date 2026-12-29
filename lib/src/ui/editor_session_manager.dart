@@ -361,7 +361,7 @@ class EditorSessionManager extends ChangeNotifier
     layerStack.attach();
     _unreadCelsReadAgain = UnreadCelsReadAgain.ofASession(
       noted: renderCaches.layerFrameImageCache.unreadable,
-      store: renderCaches.brushFrameStore,
+      stores: renderCaches.celStores,
       unread: unreadPictures,
     );
     // Every cache's budget, from this device's laws and the allowance a
@@ -2303,6 +2303,7 @@ class EditorSessionManager extends ChangeNotifier
     () => historyManager.removeListener(_railFollowsTheDocument),
     () => historyManager.removeListener(renderCaches.framesMoved),
     () => historyManager.removeListener(mediaPool.sweepWhereThePoolMoved),
+    mediaPool.dispose,
     mediaPoolPicks.dispose,
     // Off the history it listens to, and its view off the stores, before
     // either goes.

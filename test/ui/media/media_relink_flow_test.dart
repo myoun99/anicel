@@ -42,7 +42,7 @@ void main() {
       ),
     );
     session.mediaPool.debugMediaFileExists = (path) => path != missingPath;
-    session.mediaPool.refreshMediaExistence();
+    await session.mediaPool.refreshMediaExistence();
     expect(session.mediaPool.missingMediaPaths, {missingPath});
 
     FolderPicker.debugFolderPicker = ({String? initialDirectory}) async =>

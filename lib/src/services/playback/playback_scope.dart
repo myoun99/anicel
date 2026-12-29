@@ -44,9 +44,10 @@ playbackRunOf(
       );
     case PlaybackScope.allCuts:
       return (
-        playlist: buildStoryboardTimelineLayout(
-          project,
-        ).where((entry) => entry.trackId == activeTrackId).toList(),
+        playlist: layoutOfTrack(
+          buildStoryboardTimelineLayout(project),
+          activeTrackId,
+        ),
         // The movie, to the end line the storyboard draws: past the last
         // cut its trailing frames play as the gap void (UI-R20 #3) — and
         // with no cut at all, those frames alone (F-341).

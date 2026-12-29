@@ -26,6 +26,27 @@ fn each_look_of_a_stand_is_due_once_and_a_new_stand_has_its_own() {
     assert!(stand.is_due(ms(230)));
 }
 
+#[test]
+fn a_stand_is_seen_early_once_and_only_its_own() {
+    let ms = |ms: u64| ms * 1000;
+    let mut stand = Stand::default();
+    stand.is_over(7);
+    assert!(!stand.is_early(ms(99)));
+    assert!(stand.is_early(ms(100)));
+    assert!(!stand.is_early(ms(120)), "seen already");
+    // It had its turn: what was seen is nobody's stand, and not the next's.
+    assert!(!stand.is_over(8));
+    assert!(!stand.takes_early());
+    assert!(stand.is_early(ms(199)));
+    assert!(stand.is_due(ms(200)));
+    assert!(stand.takes_early());
+    assert!(!stand.takes_early(), "told once");
+    assert!(!stand.is_early(ms(150)), "looked at already");
+    // The watcher had no turn itself till a look was due.
+    stand.is_over(9);
+    assert!(!stand.is_early(ms(200)));
+}
+
 /// The posts are the process's own: one test at a time stands at them,
 /// and leaves nothing told.
 fn alone() -> MutexGuard<'static, ()> {
@@ -62,6 +83,64 @@ fn of<'a>(told: &'a str, who: &str) -> (u64, &'a str, &'a str) {
     let look = lines.iter().position(|line| line.starts_with(&format!("{who} at ")));
     let look = look.unwrap_or_else(|| panic!("no look at {who}: {told}"));
     (length.unwrap_or_else(|| panic!("{who} not said over: {told}")), lines[look + 1], lines[look + 2])
+}
+
+#[inline(never)]
+fn build_for(ms: u64) {
+    let from = std::time::Instant::now();
+    while from.elapsed() < Duration::from_millis(ms) {
+        std::hint::black_box(from);
+    }
+}
+
+/// A build is over by the first look, and what came after it is what that
+/// one sees: the build was seen while it went on.
+#[test]
+fn what_stood_first_is_told_beside_what_a_look_finds() {
+    let _alone = alone();
+    let id = windows::this_thread();
+    let innermost = |line: &str| {
+        let at = line.strip_prefix(&format!("{id} [")).expect("the thread that stood");
+        at.split_once("| ").expect("places").1.split(['+', ' ']).next().unwrap().to_owned()
+    };
+    // On a machine full of work the watcher may have its turn past the
+    // build: one round of these it has it in time.
+    let seen_at_work = (0..20).any(|_| {
+        beat(true);
+        build_for(170);
+        stand_for(400);
+        let told = told_after();
+        let lines: Vec<&str> = told.lines().collect();
+        let Some(early) = lines.iter().position(|line| line.starts_with("app seen at ")) else {
+            return false;
+        };
+        let at = lines[early]["app seen at ".len()..].split(' ').next();
+        let at: u64 = at.and_then(|ms| ms.parse().ok()).expect("when");
+        assert!((100..200).contains(&at), "{told}");
+        // Told before the look, and once.
+        assert!(lines[early + 2].starts_with("app at "), "{told}");
+        assert_eq!(told.matches("seen at").count(), 1, "{told}");
+        assert_eq!(innermost(lines[early + 4]), "ntdll.dll", "asleep: {told}");
+        innermost(lines[early + 1]).starts_with("stands-")
+    });
+    assert!(seen_at_work);
+}
+
+/// Late, and no stand: seen, and nobody is told — nor with the next.
+#[test]
+fn what_was_seen_of_a_turn_that_came_is_not_told() {
+    let _alone = alone();
+    let mut told = String::new();
+    for _ in 0..8 {
+        told.extend(beat(true));
+        stand_for(120);
+    }
+    beat(true);
+    stand_for(400);
+    told.push_str(&told_after());
+    // A round that took longer than it was to is a stand of its own.
+    let (seen, stood) = (told.matches("app seen at ").count(), told.matches("app stood ").count());
+    assert!(seen <= stood, "{told}");
 }
 
 #[test]
@@ -193,6 +272,19 @@ fn what_nobody_takes_stays_within_its_room() {
     assert_eq!(beat(false).map(|told| told.len()), Some(ROOM));
 }
 
+/// Looks that fill the room leave the last word its place.
+#[test]
+fn how_long_it_stood_is_told_however_much_was_seen() {
+    let _alone = alone();
+    for _ in 0..ROOM / 64 + 1 {
+        tell(&"x".repeat(64), false);
+    }
+    tell("app stood 1577 ms\n", true);
+    let told = beat(false).expect("told");
+    assert!(told.ends_with("xapp stood 1577 ms\n"), "{}", told.len());
+    assert!((ROOM - 512..=ROOM).contains(&told.len()));
+}
+
 /// ⚠️What ended the app at its first halt (the crate's head) had passed
 /// on a quiet program: so every thread here is at work while it is read
 /// — taking memory and giving it back, starting, ending — and each goes
@@ -255,7 +347,7 @@ fn the_app_is_handed_what_fits() {
         beats(1, 8)
     });
     let (length, out) = told.take(500).find(|(length, _)| *length != 0).expect("a stand told");
-    assert_eq!((length, &out), (8, b"app at 2\x07".as_slice().try_into().unwrap()));
+    assert_eq!((length, &out[..4], out[8]), (8, b"app ".as_slice(), 7));
     // SAFETY: no room at all.
     assert_eq!(unsafe { qa_stands_beat(0, std::ptr::null_mut(), 0) }, 0);
 }

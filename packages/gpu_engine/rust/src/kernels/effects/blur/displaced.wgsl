@@ -3,8 +3,19 @@
 // what lies between the four pixels that place falls between, premultiplied.
 // It is SVG's feDisplacementMap (W3C, Filter Effects Module Level 1): a
 // number of 0…1 less a half, times a scale that is here twice the most a
-// pixel moves. ⚠️That reads a clear pixel as black, and moves all where
-// nothing is drawn; here a colour moves a pixel by as much as it is opaque.
+// pixel moves — of the row laid over the half that moves nothing (Porter and
+// Duff's over, 1984). SVG's own map is a whole picture, made to be one; a row
+// is drawn on a clear cel, and one laid over nothing would be black where it
+// is clear, and push all that nobody drew under. Over the half a colour
+// moves a pixel by as much as it is opaque: c·a + ½·(1 − a), less a half.
+//
+// ↩️A draft of it, never landed, said 「The row is read as it lies over the
+// middle grey. After Effects' own (🔬AE 2027, eighteen of them, 2026-12-25,
+// card what-another-row-tells-joins-the-fx-list), to 0.01 of a pixel」. The
+// numbers are SVG's since 2026-12-26 (유저: our own, on published formulas —
+// card effects-made-our-own-way), and what the row lies over is told anew
+// since the 28th, for the reason above: it came to the same, and no picture
+// changed with it (🗣️유저 12-28, -Q1 of that card).
 //
 // Its words, i32s all:
 //   0…3  the paper's left, top, right and bottom

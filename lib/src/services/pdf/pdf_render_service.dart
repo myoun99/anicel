@@ -9,6 +9,7 @@ import '../../core/progress_share.dart';
 import '../../models/kept_span.dart';
 import '../flutter_test_run.dart';
 import '../media/media_byte_source.dart';
+import '../media/media_reader_apart.dart';
 import '../media/viewer_document.dart';
 import 'pdf_scan_density.dart';
 
@@ -42,7 +43,7 @@ import 'pdf_scan_density.dart';
 /// anything short of the whole window is a failure, and 0 is the one answer
 /// it reads as one (audit 2026-09-24).
 Future<int> readPdfWindow(
-  MediaWindowReader reader,
+  MediaReaderApart reader,
   Uint8List buffer,
   int position,
   int size,
@@ -142,7 +143,7 @@ abstract final class PdfRenderService {
   ///
   /// Every PDF is served a window at a time, through a reader that keeps
   /// its file open for as long as the document is
-  /// ([MediaByteSource.openWindowReader]): a hundred-page conte is never
+  /// ([MediaByteSource.openReaderApart]): a hundred-page conte is never
   /// pulled whole, and never unpacked to a temp file (유저 2026-08-27
   /// 「사본 남으면 진짜 용서안할게」).
   ///
@@ -151,7 +152,7 @@ abstract final class PdfRenderService {
   /// number while it came down (decoder-reads-skip-the-percent). One
   /// reader for every PDF now; 🔬its open took 0.33 s where the path's
   /// took 0.10–0.18 s for 141 MB read warm (저장 11-24), the price of
-  /// reading off the UI isolate ([MediaWindowReader.readInto]).
+  /// reading off the UI isolate ([MediaReaderApart]).
   static Future<ViewerDocument?> open(
     MediaByteSource source, {
     void Function(double fraction)? onRead,
@@ -179,15 +180,14 @@ abstract final class PdfRenderService {
   }
 
   /// [source] opened on a reader that keeps its file open for the
-  /// document's whole life ([MediaByteSource.openWindowReader]) — closed
+  /// document's whole life ([MediaByteSource.openReaderApart]) — closed
   /// when the document is, or at once when it never opens.
   static Future<pdfrx.PdfDocument> _openWindowed(
     MediaByteSource source,
     void Function(double fraction)? onRead,
   ) async {
-    final length = source.lengthSync();
-    final reads = PdfOpeningReads(length, onRead);
-    final reader = source.openWindowReader();
+    final reader = await source.openReaderApart();
+    final reads = PdfOpeningReads(reader.length, onRead);
     try {
       final document = await pdfrx.PdfDocument.openCustom(
         read: (buffer, position, size) async {
@@ -195,7 +195,7 @@ abstract final class PdfRenderService {
           reads.took(got);
           return got;
         },
-        fileSize: length,
+        fileSize: reader.length,
         sourceName: '$source',
         onDispose: reader.close,
       );

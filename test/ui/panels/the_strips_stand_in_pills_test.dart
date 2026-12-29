@@ -246,22 +246,43 @@ void main() {
   });
 
   // The sizes the app tells itself on each, at the scale it opens at.
-  for (final (window, size, insets) in const [
+  for (final (window, size, insets, ground) in const [
     (
       'a phone upright',
       Size(491, 1065),
       EdgeInsets.fromLTRB(0, 74, 0, 43),
+      false,
     ),
     (
       'a phone on its side',
       Size(1065, 491),
       EdgeInsets.fromLTRB(74, 0, 74, 26),
+      false,
     ),
-    ('a third of a tablet', Size(400, 930), EdgeInsets.fromLTRB(0, 30, 0, 25)),
-    ('a desktop window pulled low', Size(1250, 400), EdgeInsets.zero),
+    (
+      'a third of a tablet',
+      Size(400, 930),
+      EdgeInsets.fromLTRB(0, 30, 0, 25),
+      false,
+    ),
+    ('a desktop window pulled low', Size(1250, 400), EdgeInsets.zero, false),
+    // Under 370 the top strip's own need the corner the right one's pills
+    // have beside them on a wider window.
+    (
+      'a small phone at 130%',
+      Size(346, 615),
+      EdgeInsets.fromLTRB(0, 23, 0, 0),
+      false,
+    ),
+    ('the narrowest', Size(320, 900), EdgeInsets.zero, false),
+    ('the narrowest beside a ground', Size(300, 900), EdgeInsets.zero, true),
   ]) {
     testWidgets('🚨$window: nothing runs over, and no pill stands under the '
         'notch', (tester) async {
+      AppColors.accentSettings.value = AppAccentSettings(stripGround: ground);
+      addTearDown(
+        () => AppColors.accentSettings.value = const AppAccentSettings(),
+      );
       openTestWindow(tester, size, insets: insets);
       await tester.pumpWidget(const MaterialApp(home: HomePage()));
       await tester.pumpAndSettle();
@@ -295,9 +316,12 @@ void main() {
   });
 
   for (final mode in AppColorMode.values) {
-    testWidgets('${mode.name}: the strips, their pills and what is shown in '
-        'one are three tones', (tester) async {
-      AppColors.accentSettings.value = AppAccentSettings(mode: mode);
+    testWidgets('${mode.name}: beside a ground the strips, their pills and '
+        'what is shown in one are three tones', (tester) async {
+      AppColors.accentSettings.value = AppAccentSettings(
+        mode: mode,
+        stripGround: true,
+      );
       addTearDown(
         () => AppColors.accentSettings.value = const AppAccentSettings(),
       );

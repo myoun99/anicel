@@ -247,6 +247,7 @@ void main() {
                   viewport: seen?.call(picture.shown) ?? CanvasViewport(),
                   strokeActive: strokeActive,
                   strokes: strokes,
+                  anEditMayBegin: null,
                   pictures: cels,
                   pictureWindows: [picture.window],
                   unwrittenInkIdOf: bandOf,

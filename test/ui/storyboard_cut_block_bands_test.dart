@@ -298,7 +298,6 @@ StoryboardCutBlocksPainter _painterLike(
   ValueListenable<TrackFrameRangeSelection?>? selectedRange,
 }) => StoryboardCutBlocksPainter(
   entries: painter.entries,
-  storyboardCellsByCut: painter.storyboardCellsByCut,
   geometry: painter.geometry,
   crossAxisExtent: crossAxisExtent ?? painter.crossAxisExtent,
   minBlockWidth: painter.minBlockWidth,

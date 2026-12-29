@@ -61,6 +61,8 @@ mod placed_tests;
 #[cfg(test)]
 mod polar_tests;
 #[cfg(test)]
+mod relief_tests;
+#[cfg(test)]
 mod rim_tests;
 #[cfg(test)]
 mod rows_tests;
@@ -127,7 +129,8 @@ pub(crate) enum Op<'a> {
     Keys(KeyChain),
     /// fx Gaussian Blur, the Gaussian itself a way a pass.
     Gaussian(Blur),
-    /// fx Fast Box Blur, a box a pass.
+    /// fx Fast Box Blur, a box a pass, or a way's in one
+    /// ([`Boxes::in_one_sum`]).
     Boxes(Boxes),
     /// fx Minimax, once: the most or the least about each pixel.
     Extremes(Extremes),
@@ -711,7 +714,10 @@ impl Chain {
             }
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
-            Op::Boxes(blur) => self.boxes.run(engine, (tiles, rect, hands), blur),
+            Op::Boxes(blur) => match blur.in_one_sum() {
+                Some(summed) => self.gaussian.run(engine, (tiles, rect, hands), &summed),
+                None => self.boxes.run(engine, (tiles, rect, hands), blur),
+            },
             Op::Extremes(blur) => self.extremes.run(engine, (tiles, rect, hands), blur),
             Op::Mosaic(mosaic) => self.mosaics.run(engine, (tiles, rect, hands), mosaic),
             Op::Median(median) => self.medians.run(engine, (tiles, rect, hands), median),

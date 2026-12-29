@@ -105,7 +105,10 @@ void main() {
       find.byType(CanvasFloorInsets),
     );
     expect(
-      floor.edgePills.standing.single.rect.left,
+      floor.edgePills.standing
+          .singleWhere((pill) => pill.name == 'brush')
+          .rect
+          .left,
       greaterThan(floor.insets.left),
     );
     expect(floor.insets.left, greaterThan(0), reason: '⛔premise: a rail');

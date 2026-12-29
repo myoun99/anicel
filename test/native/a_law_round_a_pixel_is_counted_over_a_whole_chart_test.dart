@@ -108,7 +108,14 @@ void main() {
   // The paper's edge stands in for what lies past it.
   final onThePaper = _heldAtItsEdge(premultiplied);
 
-  test('an edge is as steep as Sobel\'s two say', () async {
+  // Of OKLab's three and the alpha at once, the way they change most (Di
+  // Zenzo), by Scharr's weights; four times as dark as the two sides are
+  // unlike.
+  test('a line is as dark as what lies on its two sides is unlike', () async {
+    final asSeen = _kept((x, y) {
+      final [r, g, b, a] = _heldAtItsEdge(straight)(x, y);
+      return [for (final part in _oklabOf(r, g, b)) part * a / 255, a / 255];
+    });
     for (final (inverted, blend) in [(false, 0.0), (true, 0.0), (false, 25.0)]) {
       await isAsCounted(
           fx(EffectKind.findEdges, {
@@ -116,43 +123,75 @@ void main() {
             'edgesBlend': blend,
           }), (x, y) {
         final own = straight(x, y);
-        final alpha = own[3];
-        double steep(int c) {
-          double at(int dx, int dy) => onThePaper(x + dx, y + dy)[c];
-          final across = at(1, -1) + 2 * at(1, 0) + at(1, 1) -
-              at(-1, -1) - 2 * at(-1, 0) - at(-1, 1);
-          final down = at(-1, 1) + 2 * at(0, 1) + at(1, 1) -
-              at(-1, -1) - 2 * at(0, -1) - at(1, -1);
-          return math.min(alpha, math.sqrt(across * across + down * down));
-        }
-
-        if (alpha == 0) {
+        if (own[3] == 0) {
           return own;
         }
+        var (across, down, both) = (0.0, 0.0, 0.0);
+        for (var c = 0; c < 4; c += 1) {
+          double at(int dx, int dy) => asSeen(x + dx, y + dy)[c];
+          double weighed(double one, double two, double three) =>
+              (3 * one + 10 * two + 3 * three) / 16;
+          final right = weighed(
+            at(1, -1) - at(-1, -1),
+            at(1, 0) - at(-1, 0),
+            at(1, 1) - at(-1, 1),
+          );
+          final under = weighed(
+            at(-1, 1) - at(-1, -1),
+            at(0, 1) - at(0, -1),
+            at(1, 1) - at(1, -1),
+          );
+          across += right * right;
+          down += under * under;
+          both += right * under;
+        }
+        final apart = across - down;
+        final most =
+            (across + down + math.sqrt(apart * apart + 4 * both * both)) / 2;
+        final line = math.min(4 * math.sqrt(most), 1) * 255;
+        final shown = inverted ? line : 255 - line;
         return [
           for (var c = 0; c < 3; c += 1)
-            own[c] * blend / 100 +
-                (inverted ? steep(c) : alpha - steep(c)) *
-                    255 / alpha * (1 - blend / 100),
-          alpha,
+            own[c] * blend / 100 + shown * (1 - blend / 100),
+          own[3],
         ];
       });
     }
   });
 
-  test('an emboss is a grey, or the pixel, lit by how much the picture rises '
-      'towards the light', () async {
+  // Lambert's cosine law over a surface that stands as high as the picture
+  // is opaque, and as high again as it is bright, softened by a Gaussian as
+  // far as Relief: a hard edge is forty-five degrees at a Contrast of 100,
+  // and the light thirty degrees high.
+  test('an emboss is a grey, or the pixel, lit as a surface that stands as '
+      'high as the picture is opaque and bright', () async {
     for (final (kind, direction, relief, contrast) in [
       (EffectKind.emboss, 45.0, 1.0, 100.0),
       (EffectKind.emboss, 0.0, 3.0, 200.0),
       (EffectKind.colorEmboss, 200.0, 2.5, 60.0),
+      // No slope is shorter than a pixel, but as much less steep.
+      (EffectKind.emboss, 300.0, 0.4, 100.0),
+      (EffectKind.emboss, 300.0, 5.0, 0.0),
     ]) {
-      // A kernel is told how far by 1024ths of a pixel.
-      final way = direction * math.pi / 180;
-      final [across, down] = [
-        for (final by in [math.sin(way), -math.cos(way)])
-          (by * relief * 1024).round() / 1024,
+      final far = math.max(relief, 1.0);
+      final reach = far.ceil();
+      final shares = [
+        for (var by = -reach; by <= reach; by += 1)
+          (by, math.exp(-by * by * 9 / (2 * far * far))),
       ];
+      final all = shares.fold(0.0, (sum, share) => sum + share.$2);
+      List<(int, double)> round(int at) => [
+        for (final (by, share) in shares) (at + by, share / all),
+      ];
+      final height = _kept((x, y) {
+        final [r, g, b, a] = onThePaper(x, y);
+        return [(a + 0.2126 * r + 0.7152 * g + 0.0722 * b) / 510, 0, 0, 0];
+      });
+      final along = _kept((x, y) => _mean(height, round(x), [(y, 1)]));
+      final soft = _kept((x, y) => _mean(along, [(x, 1)], round(y)));
+      final edge = (shares[reach].$2 + shares[reach + 1].$2) / all / 2;
+      final steep = contrast / 100 * math.min(relief, 1) / edge;
+      final way = direction * math.pi / 180;
       await isAsCounted(
           fx(kind, {
             'embossDirection': direction,
@@ -160,12 +199,16 @@ void main() {
             'embossContrast': contrast,
           }), (x, y) {
         final own = straight(x, y);
-        final towards = _between(onThePaper, x + across, y + down);
-        final away = _between(onThePaper, x - across, y - down);
+        final right = (soft(x + 1, y)[0] - soft(x - 1, y)[0]) * steep;
+        final under = (soft(x, y + 1)[0] - soft(x, y - 1)[0]) * steep;
+        final along = under * math.cos(way) - right * math.sin(way);
+        final faces =
+            (0.5 + along * math.sqrt(3) / 2) /
+            math.sqrt(1 + right * right + under * under);
         return [
           for (var c = 0; c < 3; c += 1)
-            ((kind == EffectKind.emboss ? 127.5 : own[c]) +
-                    (towards[c] - away[c]) * contrast / 100)
+            ((kind == EffectKind.emboss ? 127.5 : own[c]) *
+                    2 * math.max(faces, 0))
                 .clamp(0, 255),
           own[3],
         ];
@@ -274,14 +317,23 @@ _Plane _kept(_Plane plane) {
 _Plane _heldAtItsEdge(_Plane plane) =>
     (x, y) => plane(x.clamp(0, _side - 1), y.clamp(0, _side - 1));
 
-/// [plane] at (x, y), between the four pixels round it.
-List<double> _between(_Plane plane, double x, double y) {
-  final (column, row) = (x.floor(), y.floor());
-  return _mean(
-    plane,
-    [(column, 1 - (x - column)), (column + 1, x - column)],
-    [(row, 1 - (y - row)), (row + 1, y - row)],
-  );
+/// Where a colour of 255 lies in OKLab: how light, how red, how yellow
+/// (Ottosson, 2020).
+List<double> _oklabOf(double red, double green, double blue) {
+  double light(double of) => of / 255 <= 0.04045
+      ? of / 255 / 12.92
+      : math.pow((of / 255 + 0.055) / 1.055, 2.4).toDouble();
+  final (r, g, b) = (light(red), light(green), light(blue));
+  double cone(double ofRed, double ofGreen, double ofBlue) =>
+      math.pow(ofRed * r + ofGreen * g + ofBlue * b, 1 / 3).toDouble();
+  final long = cone(0.4122214708, 0.5363325363, 0.0514459929);
+  final middle = cone(0.2119034982, 0.6806995451, 0.1073969566);
+  final short = cone(0.0883024619, 0.2817188376, 0.6299787005);
+  return [
+    0.2104542553 * long + 0.7936177850 * middle - 0.0040720468 * short,
+    1.9779984951 * long - 2.4285922050 * middle + 0.4505937099 * short,
+    0.0259040371 * long + 0.7827717662 * middle - 0.8086757660 * short,
+  ];
 }
 
 /// The [columns] and [rows] of [plane], each by its share.

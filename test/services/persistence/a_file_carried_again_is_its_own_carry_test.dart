@@ -378,7 +378,7 @@ void main() {
     await save();
 
     expect(file.projectHoldsMediaBytes(gone), isFalse);
-    pool.refreshMediaExistence();
+    await pool.refreshMediaExistence();
     expect(
       pool.missingMediaPaths,
       contains(gone),

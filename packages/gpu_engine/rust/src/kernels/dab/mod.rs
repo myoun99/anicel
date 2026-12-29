@@ -62,7 +62,7 @@ use crate::kernels::shared::{
 
 /// A tile's side in pixels (1a ①).
 const TILE: i32 = 128;
-const HEAD_WORDS: usize = 7;
+const HEAD_WORDS: usize = 8;
 const TILE_WORDS: usize = 8;
 const DAB_WORDS: usize = 39;
 const SUMMED_WGSL: &str = include_str!("summed.wgsl");
@@ -117,8 +117,9 @@ pub(crate) struct RoundProfile<'a> {
     pub(crate) row_length: u32,
 }
 
-/// A bitmap the kernel reads — a tip's or the paper's: `side` texels a
-/// side, row after row, on the 16-bit scale — or a tip's summed table
+/// A bitmap the kernel reads — a tip's or the paper's: `sides` texels
+/// across and down, row after row, on the 16-bit scale, a tip's as many
+/// each way — or a tip's summed table
 /// ([`Texture::summed`]). Made once; every pile that reads it after the
 /// first finds it on the GPU.
 ///
@@ -127,7 +128,7 @@ pub(crate) struct RoundProfile<'a> {
 /// them go where it is called (`gpu_engine_stroke_pile`).
 #[derive(Clone)]
 pub(crate) struct Texture {
-    side: u32,
+    sides: [u32; 2],
     /// Whether its words are a tip's summed table, not its texels.
     summed: bool,
     kept: Kept,
@@ -211,34 +212,38 @@ impl Table {
 impl Texture {
     /// A mask's `alphas`, row after row, each on 0..=1 as its byte over
     /// 255 (the app's `alphaByteOnUnit`) — or nothing, where the alphas
-    /// don't fill the side or the side is past what the integers hold: a
-    /// tip's t = 2(u + R)·side and the paper's 2^16 parts a texel stay in
-    /// u32 to a side of 16384 (1a 보탬). The paper wraps by its side, so
-    /// a texture has one.
+    /// don't fill the sides, across and down, or a side is past what the
+    /// integers hold: a tip's t = 2(u + R)·side and the paper's 2^16 parts
+    /// a texel stay in u32 to a side of 16384 (1a 보탬). The paper wraps
+    /// by each of its sides; a tip has one.
+    /// ↩️So had the paper till 2026-12-28, and one that was not square was
+    /// tiled with what had made it so: a bare band between its grains (card
+    /// an-imported-paper-that-is-not-square-is-tiled-with-bare-bands).
     ///
     /// ↩️Till 2026-12-16 the app handed each texel over on 0..=1, eight
     /// bytes to its alpha's one, made on the thread its frames are built on
     /// and copied again to be handed: 8 MiB twice for a paper of 1024 a
     /// side, at the brush's first dab (card the-first-stroke-after-launch-
     /// holds-one-screen-61-ms-on-the-surface).
-    pub(crate) fn of_alphas(alphas: &[u8], side: u32) -> Option<Texture> {
+    pub(crate) fn of_alphas(alphas: &[u8], sides: [u32; 2]) -> Option<Texture> {
         let on_unit: [u32; 256] = std::array::from_fn(|alpha| sixteen_bit(alpha as f64 / 255.0));
-        Texture::filling(side, alphas.len())?;
-        Some(Texture::made(side, alphas.iter().map(|&alpha| on_unit[usize::from(alpha)]).collect()))
+        Texture::filling(sides, alphas.len())?;
+        Some(Texture::made(sides, alphas.iter().map(|&alpha| on_unit[usize::from(alpha)]).collect()))
     }
 
     /// `texels` on 0..=1, row after row, as [`Texture::of_alphas`] takes
     /// its alphas: the tests' own texels, which no byte over 255 makes.
     #[cfg(test)]
-    pub(crate) fn new(texels: &[f64], side: u32) -> Option<Texture> {
-        Texture::filling(side, texels.len())?;
-        Some(Texture::made(side, texels.iter().map(|&texel| sixteen_bit(texel)).collect()))
+    pub(crate) fn new(texels: &[f64], sides: [u32; 2]) -> Option<Texture> {
+        Texture::filling(sides, texels.len())?;
+        Some(Texture::made(sides, texels.iter().map(|&texel| sixteen_bit(texel)).collect()))
     }
 
-    /// Whether `count` texels fill a side the integers hold.
-    fn filling(side: u32, count: usize) -> Option<()> {
-        if side == 0 || side > 16384 || count != side as usize * side as usize {
-            return fail(format!("a texture of side {side} and {count} texels"));
+    /// Whether `count` texels fill sides the integers hold.
+    fn filling([across, down]: [u32; 2], count: usize) -> Option<()> {
+        let held = 1..=16384;
+        if !held.contains(&across) || !held.contains(&down) || count != across as usize * down as usize {
+            return fail(format!("a texture of {across} × {down} and {count} texels"));
         }
         Some(())
     }
@@ -269,11 +274,11 @@ impl Texture {
             return fail(format!("a summed tip of side {side} and {} alphas", alphas.len()));
         }
         let words = Words::Summed { alphas: alphas.into(), side };
-        Some(Texture { side, summed: true, kept: Kept::made(words) })
+        Some(Texture { sides: [side; 2], summed: true, kept: Kept::made(words) })
     }
 
-    fn made(side: u32, words: Arc<[u32]>) -> Texture {
-        Texture { side, summed: false, kept: Kept::made(Words::Written(words)) }
+    fn made(sides: [u32; 2], words: Arc<[u32]>) -> Texture {
+        Texture { sides, summed: false, kept: Kept::made(Words::Written(words)) }
     }
 }
 
@@ -576,8 +581,10 @@ impl Plans {
     }
 
     /// Places `textures` on it ahead of the piles that read them, which
-    /// then write none of them ([`Plans::room`]): a brush's paper, before
-    /// its first dab (`gpu_engine_stroke_place`).
+    /// then write none of them ([`Plans::room`]): a brush's paper and tips,
+    /// before its first dab (`gpu_engine_stroke_place`). 🚨All a brush reads
+    /// in the one call: where one does not fit beside what is on it, the
+    /// plan starts over with the call's own alone.
     fn place(&mut self, engine: &Engine, textures: &[&Texture]) -> Option<()> {
         let kept: Vec<&Kept> = textures.iter().map(|texture| &texture.kept).collect();
         let mut encoding = Encoding::new(engine);
@@ -682,10 +689,10 @@ impl KeptPlans {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `texture` on the plan ahead of the piles that read it
+    /// `textures` on the plan ahead of the piles that read them
     /// ([`Plans::place`]).
-    pub(crate) fn place(&self, engine: &Engine, texture: &Texture) -> Option<()> {
-        self.held().place(engine, &[texture])
+    pub(crate) fn place(&self, engine: &Engine, textures: &[&Texture]) -> Option<()> {
+        self.held().place(engine, textures)
     }
 
     /// Whether `texture` is on the plan.
@@ -990,17 +997,14 @@ fn planned(
         }
         Some(paper) => Some((paper, paper_step(paper)?)),
     };
-    let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, NO_TABLE, 0];
+    let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, 0, NO_TABLE, 0];
     if let Some((paper, step)) = paper {
-        head[1..5].copy_from_slice(&[
-            placed[&paper.texture.kept.id],
-            paper.texture.side,
-            step,
-            paper.mode,
-        ]);
+        let [across, down] = paper.texture.sides;
+        let at = placed[&paper.texture.kept.id];
+        head[1..6].copy_from_slice(&[at, across, down, step, paper.mode]);
     }
     if let Some(second) = second {
-        head[5..].copy_from_slice(&[second.mode, sixteen_bit(second.density)]);
+        head[6..].copy_from_slice(&[second.mode, sixteen_bit(second.density)]);
     }
     let listed: usize = lists.iter().map(Vec::len).sum();
     let records_at = frame_at + tiles.len() * TILE_WORDS + listed;
@@ -1012,8 +1016,8 @@ fn planned(
         let (across, down) = match paper {
             None => (0, 0),
             Some((paper, step)) => {
-                let side = paper.texture.side;
-                (paper_at(tile.column * TILE, step, side), paper_at(tile.row * TILE, step, side))
+                let [across, down] = paper.texture.sides;
+                (paper_at(tile.column * TILE, step, across), paper_at(tile.row * TILE, step, down))
             }
         };
         let slot = u32::from(tile.at.slot);
@@ -1067,7 +1071,7 @@ fn paper_step(paper: &Paper) -> Option<u32> {
     Some(step as u32)
 }
 
-/// Where the centre of pixel `x` lies on paper of `side` texels taken
+/// Where the centre of pixel `x` lies on paper of `side` texels that way taken
 /// `step` parts of 1/65536 texel a pixel: c(x) = ((2x + 1)·step >> 1)
 /// mod side·2^16 — the law dab.wgsl carries on pixel by pixel from here.
 fn paper_at(x: i32, step: u32, side: u32) -> u32 {
@@ -1180,8 +1184,12 @@ fn record(dab: &Dab, placed: &HashMap<u64, u32>) -> Option<[u32; DAB_WORDS]> {
             let kind = if texture.summed { "summed" } else { "plain" };
             return fail(format!("a box of {across} × {down} texels over a {kind} tip"));
         }
+        let [side, tall] = texture.sides;
+        if side != tall {
+            return fail(format!("a tip of {side} × {tall} texels"));
+        }
         words[26] = placed[&texture.kept.id];
-        words[27] = texture.side;
+        words[27] = side;
         if boxed {
             let [half_across, half_down] = [across, down].map(box_half);
             let area = 4 * u64::from(half_across) * u64::from(half_down);

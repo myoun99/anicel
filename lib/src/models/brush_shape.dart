@@ -307,6 +307,11 @@ class BrushShape {
   /// Paper texture tiled in canvas space, WITH the levels baked in — what a
   /// dab actually carries; see the same field on `BrushDab`.
   ///
+  /// ⚖️AT ITS OWN SIZE, as Photoshop and Clip Studio tile it: a texel of the
+  /// picture to a pixel at 100%. ↩️Till 2026-12-28 the one read down to 256,
+  /// which laid a paper of 1024 a side a quarter as large as it is (card
+  /// an-imported-paper-past-256-tiles-finer-than-its-own-size).
+  ///
   /// ⚠️Derived, not stored, so the levels can never be out of step with the
   /// mask beside them. It costs nothing when the levels are neutral (the
   /// source comes straight back) and one bake per (source, levels)

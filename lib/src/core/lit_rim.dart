@@ -6,6 +6,11 @@
 /// and a pixel by how much of it each covers (Catmull, "A hidden-surface
 /// algorithm with anti-aliasing", 1978).
 ///
+/// ↩️A draft of it, never landed, was held to seven of After Effects 2027's
+/// (2026-12-26, card warps-edges-and-light-join-the-fx-list), where a pixel
+/// in a corner is one slope's or the other's. This is another formula (card
+/// effects-made-our-own-way).
+///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `rim.wgsl`: the engine
 /// runs it over a picture and this over the eyedropper's one pixel, from the
 /// same [LitRim.words].

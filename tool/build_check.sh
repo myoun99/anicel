@@ -11,7 +11,8 @@
 # to belong here — before a build you had to work out whether the last Apple
 # run had seen this commit, and on 2026-08-14 that reasoning went wrong (the
 # newest apple.yml success was a BRANCH run, not master). The fix was not a
-# better check, it was moving the check into testflight.yml itself, where the
+# better check, it was moving the check into the build itself (app-stores.yml),
+# where the
 # release path cannot skip it. Do not add it back here.
 #
 # Usage:
@@ -47,14 +48,18 @@ if [ -z "$head" ]; then
 fi
 short=${head:0:8}
 
-# Three calls, because on a loaded machine each gh launch costs more than
+# Four calls, because on a loaded machine each gh launch costs more than
 # the query does — see the note in merge_check.sh.
 ci=$("$GH" run list --repo "$REPO" --workflow ci.yml --branch master --limit 8 \
   --json headSha,status,conclusion \
   --jq '.[] | "\(.headSha)\t\(.status)\t\(.conclusion // "-")"' 2>/dev/null)
-last_build=$("$GH" run list --repo "$REPO" --workflow testflight.yml --limit 12 \
-  --json headSha,conclusion,number \
-  --jq '[.[] | select(.conclusion == "success")][0] | "\(.headSha)\t\(.number)"' 2>/dev/null)
+# The iPad's build goes with the Mac's (app-stores.yml) or alone
+# (testflight.yml): the newer of the two is what the device has.
+last_build=$(for wf in app-stores.yml testflight.yml; do
+  "$GH" run list --repo "$REPO" --workflow "$wf" --limit 12 \
+    --json headSha,conclusion,createdAt \
+    --jq '[.[] | select(.conclusion == "success")][0] // empty | "\(.createdAt)\t\(.headSha)"' 2>/dev/null
+done | sort | tail -n 1)
 open_prs=$("$GH" pr list --repo "$REPO" --state open --limit 30 \
   --json number,title --jq '.[] | "  #\(.number) \(.title)"' 2>/dev/null)
 
@@ -62,8 +67,8 @@ ci_line=$(printf '%s\n' "$ci" | awk -F'\t' -v h="$head" '$1 == h {print; exit}')
 ci_status=$(printf '%s' "$ci_line" | cut -f2)
 ci_conclusion=$(printf '%s' "$ci_line" | cut -f3)
 
-built_sha=$(printf '%s' "$last_build" | cut -f1)
-built_number=$(printf '%s' "$last_build" | cut -f2)
+built_at=$(printf '%s' "$last_build" | cut -f1)
+built_sha=$(printf '%s' "$last_build" | cut -f2)
 
 echo "master $short — $(git log -1 --format=%s "$head" | cut -c1-60)"
 if [ -z "$ci_line" ]; then
@@ -76,7 +81,7 @@ fi
 # skip, and it is the half that tells you whether to ship at all.
 if [ -n "$built_sha" ] && git cat-file -e "$built_sha^{commit}" 2>/dev/null; then
   ahead=$(git rev-list --count "$built_sha..$head" 2>/dev/null)
-  echo "  last shipped  : build #$built_number (${built_sha:0:8}), $ahead commit(s) ago"
+  echo "  last shipped  : ${built_at%T*} (${built_sha:0:8}), $ahead commit(s) ago"
   if [ "${ahead:-0}" -gt 0 ]; then
     echo "  new in this build:"
     git log --oneline "$built_sha..$head" | head -12 | sed 's/^/    /'
@@ -108,6 +113,6 @@ if [ "$ci_conclusion" != "success" ]; then
 fi
 
 echo "SHIP IT — CI green on $short."
-echo "  gh workflow run testflight.yml --repo $REPO --ref master"
+echo "  gh workflow run testflight.yml --repo $REPO --ref master -f build_number=<the round's>"
 echo "  (the build runs the Apple parity check itself; nothing to dispatch first)"
 exit 0

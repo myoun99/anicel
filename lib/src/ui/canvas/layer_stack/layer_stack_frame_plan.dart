@@ -225,11 +225,9 @@ final class _RowsTold {
 /// What a plan asked of where its chains are held ([ChainHolding]), and what
 /// it was answered: the steps it laid are of those answers.
 final class _HoldsAsked {
-  GpuHeldChains? _held;
-
   /// Under what each asked: what a chain shows is a walk to hash — all a
   /// folder draws —, and is asked for again at every step.
-  final Map<HashedOnce, int> _numbers = {};
+  final Map<HashedOnce, ChainHold> _under = {};
   final Map<HashedOnce, bool> _kept = {};
 
   /// [holding], each ask of it remembered here.
@@ -237,13 +235,11 @@ final class _HoldsAsked {
     if (holding == null) {
       return null;
     }
-    _held = holding.held;
     return (
-      held: holding.held,
       shownBy: holding.shownBy,
-      idOf: (shown) {
+      under: (shown) {
         final key = HashedOnce(shown);
-        return _numbers[key] = holding.idOf(key);
+        return _under[key] = holding.under(key);
       },
       keeps: (shown) {
         final key = HashedOnce(shown);
@@ -252,15 +248,16 @@ final class _HoldsAsked {
     );
   }
 
-  /// Whether each ask is answered on [on] as it was — each number asked for
-  /// again, as the plan that names it asks ([EngineChainHolds.idOf]).
+  /// Whether each ask is answered on [on] as it was — each hold asked for
+  /// again, as the plan that names it asks ([EngineChainHolds.under]).
   bool answerAsTheyDid(_PlannedOn on) {
     final holds = on.holds;
     if (holds == null) {
       return true;
     }
-    return identical(holds.heldOf(on.composite.engine), _held) &&
-        _kept.entries.every((ask) => holds.keeps(ask.key) == ask.value) &&
-        _numbers.entries.every((ask) => holds.idOf(ask.key) == ask.value);
+    return _kept.entries.every((ask) => holds.keeps(ask.key) == ask.value) &&
+        _under.entries.every(
+          (ask) => holds.under(on.composite.engine, ask.key) == ask.value,
+        );
   }
 }

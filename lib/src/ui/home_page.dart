@@ -49,7 +49,7 @@ import '../services/memory_pressure_budget.dart';
 import '../services/persistence/app_language_settings_store.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/folder_grant.dart'
-    show FolderGrant, handedPath;
+    show FolderGrant, handedPaths;
 import '../services/persistence/save_failure.dart' show SaveFailure;
 import '../services/persistence/photo_picker.dart' show PhotoPicker;
 import '../services/persistence/app_accent_settings_store.dart';
@@ -593,11 +593,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     brushActionsOf(_brushKeys.groups, _brushKeys.presets),
   );
 
-  /// The paper of the brush in hand on the engine before its first dab,
+  /// What the brush in hand reads on the engine before its first dab,
   /// once the hand rests from picking it
-  /// ([BrushLiveStrokeRasterizer.readyThePaperOf]) — every surface draws
+  /// ([BrushLiveStrokeRasterizer.readyTheReadsOf]) — every surface draws
   /// with the one brush in hand ([_brushTool]).
-  void _readyThePaper() => BrushLiveStrokeRasterizer.readyThePaperOf(
+  void _readyTheReads() => BrushLiveStrokeRasterizer.readyTheReadsOf(
     () => _brushTool.value.toInputSettings(),
   );
 
@@ -750,8 +750,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_shortcuts.restore());
     _panelsMenu.addListener(_showPanelsToShortcuts);
     AppText.settings.addListener(_showPanelsToShortcuts);
-    _brushTool.addListener(_readyThePaper);
-    _readyThePaper();
+    _brushTool.addListener(_readyTheReads);
+    _readyTheReads();
     AppText.settings.addListener(_relabel);
     _paletteService =
         widget.paletteService ?? _unlessTesting(ColorPaletteFileService.new);
@@ -836,7 +836,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final handed = widget.handedAtLaunch;
     if (handed.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _openHanded([for (final path in handed) handedPath(path)]),
+        (_) => _openHanded(handedPaths(handed)),
       );
     }
     // And what the platform hands the running app, while this window is
@@ -893,7 +893,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// [handed] through the one door, once its windows may open
   /// ([_windowsMayOpen]): the door says what it did in notices, and opens
   /// a project behind a window of its own.
-  void _openHanded(List<FolderGrant> handed) => unawaited(
+  void _openHanded(FutureOr<List<FolderGrant>> handed) => unawaited(
     _windowsMayOpen().then((_) => _workspaceDoor.openHanded(handed)),
   );
 
@@ -2447,13 +2447,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ///
   /// The strokes held for their frame come before that: drawn, they are
   /// work the question asks about
-  /// ([StandsWithItsPicture.afterWhatCameFirst]).
+  /// ([StandsWithItsPicture.afterWhatCameFirst]). So are the line the pen is
+  /// in the middle of and a text not set yet, landed as a save a person asks
+  /// for lands them ([LiveStrokeLanding.landNow]). ↩️Till 2026-12-29 they
+  /// were counted by nobody: a project with nothing else to lose closed on
+  /// them without a word.
   Future<bool> _settleWithItOnScreen(EditorSessionManager session) async {
     if (identical(session, _session)) {
       final landed = Completer<void>();
-      session.standsWithItsPicture.afterWhatCameFirst(
-        () => _canvasSelectionCommands.landPendingMoveThen(landed.complete),
-      );
+      session.standsWithItsPicture.afterWhatCameFirst(() {
+        session.liveStrokeLanding.landNow();
+        _canvasSelectionCommands.landPendingMoveThen(landed.complete);
+      });
       await landed.future;
       if (!mounted) {
         return false;

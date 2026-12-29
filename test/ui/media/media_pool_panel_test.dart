@@ -78,6 +78,7 @@ Future<void> _pump(
             modifiedTimes: modifiedTimes,
             onSync: onSync,
             onReadAssetAgain: onReadAssetAgain,
+            readsAgain: callbacks.existingPaths.contains,
             // RELINK-2: the panel no longer probes the disk — the session
             // caches the answer and hands down the MISSING set. The suite
             // still declares which paths exist, so the inversion happens

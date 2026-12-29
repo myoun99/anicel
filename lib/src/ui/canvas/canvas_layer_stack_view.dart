@@ -5,7 +5,6 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuCorners,
         GpuEngine,
         GpuFloodPicture,
-        GpuHeldChains,
         GpuMask,
         GpuPlan,
         GpuPool,

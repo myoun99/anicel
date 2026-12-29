@@ -15,6 +15,7 @@ import '../models/brush_blend_mode.dart';
 import '../models/brush_dab.dart';
 import '../models/brush_edit_canvas_input_settings.dart';
 import '../models/brush_tip_mask.dart';
+import '../models/brush_tip_shape.dart';
 import '../models/brush_texture_mode.dart';
 import '../models/dirty_region.dart';
 import '../models/pasteboard_bounds.dart';
@@ -25,6 +26,7 @@ import '../native/engine_tile_ledger.dart';
 import 'brush_blur_picture.dart';
 import 'brush_dab_dirty_region.dart';
 import 'brush_dab_kernel.dart';
+import 'brush_dab_tip_geometry.dart';
 import 'selection_clip.dart';
 import 'brush_stroke_blend.dart'
     show engineBlendModeOf, paperModeNativeId, separableBlendModeNativeId;
@@ -594,46 +596,86 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// stroke under a selection.
   GpuMask? _selectionMask() => selectionClip?.maskOnEngine();
 
-  /// Whether the paper of the brush in hand goes on the engine once the
-  /// hand rests from picking it ([readyThePaperOf]): a launch's word,
+  /// Whether what the brush in hand reads goes on the engine once the hand
+  /// rests from picking it ([readyTheReadsOf]): a launch's word,
   /// before its first frame (`main`). False where no launch said so — a
   /// test's arms no timer, which a widget test's clock would not end of its
   /// own accord.
-  static bool papersAtRest = false;
+  static bool readsAtRest = false;
 
-  static Timer? _paperRest;
+  static Timer? _readsRest;
 
   /// The brush in hand changed — [brush] reads it as it stands: its paper
-  /// goes on the engine ahead of its first dab ([EngineStrokes.placeAhead])
+  /// and its tips go on the engine ahead of its first dab ([EngineStrokes.placeAhead])
   /// once the hand has rested from it [EngineTileLedger.rest]. A slider
   /// dragged bakes a paper at each value it passes
   /// (`brushTipMaskWithCachedLevels`); the one it rests on is drawn with.
   ///
-  /// The tip still goes with its first dab: whether it is read as its
-  /// texels or its summed table is the dab's, by its size against the
-  /// tip's (`boxAcross`), and a tip is 256 a side at most
-  /// ([maxBrushTipMaskSide]) — 🔬its summed table a quarter of the 1,348
-  /// KiB a first pile wrote beside a paper of 512 (12-16, card the-first-
-  /// stroke-after-launch-holds-one-screen-61-ms-on-the-surface).
-  static void readyThePaperOf(BrushEditCanvasInputSettings Function() brush) {
-    if (!papersAtRest) {
+  /// ↩️The tip went with its first dab till 2026-12-27, when it was 256 a
+  /// side at most. 🔬A first pile on the RTX 4080 with a tip of 1024 a side:
+  /// 22 ms read as its texels, 6 to 9 through its summed table; of 256, 1.6
+  /// (card a-big-tip-picture-is-kept-at-256-and-lays-blurred-at-its-own-
+  /// size).
+  static void readyTheReadsOf(BrushEditCanvasInputSettings Function() brush) {
+    if (!readsAtRest) {
       return;
     }
-    _paperRest?.cancel();
-    _paperRest = Timer(EngineTileLedger.rest, () {
+    _readsRest?.cancel();
+    _readsRest = Timer(EngineTileLedger.rest, () {
       final settings = brush();
       final paper = settings.textureMask;
-      EngineStrokes.placeAhead(
-        paper == null ? null : _textureOf(paper),
-        blurs: settings.blurs,
-      );
+      EngineStrokes.placeAhead([
+        if (paper != null) _paperOf(paper),
+        for (final tip in settings.tips) ..._tipReadsOf(settings, tip),
+      ], blurs: settings.blurs);
     });
   }
 
-  /// The tile of [mask] as the engine reads a bitmap: once per mask.
+  /// [tip] as the dabs of [settings] read it: at its full size, and at those
+  /// a lighter hand takes it to — under its picture's own, read through a box
+  /// at every step (`brushTipGeometry`), and the one read down.
+  static Set<GpuDabTexture> _tipReadsOf(
+    BrushEditCanvasInputSettings settings,
+    BrushTipMask tip,
+  ) {
+    final (own, least) = (tip.size.toDouble(), tip.least.size.toDouble());
+    final reads = <GpuDabTexture>{};
+    for (final size in [
+      settings.size,
+      if (settings.size > own && own > least) (own + least) / 2,
+      if (settings.size > least) least,
+    ]) {
+      final read = brushTipGeometry((
+        size: size,
+        hardness: settings.hardness,
+        roundness: settings.roundness,
+        angleDegrees: settings.angleDegrees,
+        tipShape: BrushTipShape.round,
+        tipMask: tip,
+        edge: settings.antiAlias.edge,
+        threshold: false,
+      ));
+      reads.add(_tipTextureOf(read.tipMask!, read));
+    }
+    return reads;
+  }
+
+  /// [mask] as [tip]'s step reads it: through its box, or its texels alone.
+  static GpuDabTexture _tipTextureOf(
+    BrushTipMask mask,
+    BrushDabTipGeometry tip,
+  ) => tip.boxAcross > 0.0 ? _summedOf(mask) : _textureOf(mask);
+
+  /// [mask] as the engine reads a bitmap tip: once per mask.
   static GpuDabTexture _textureOf(BrushTipMask mask) =>
-      _textures[mask] ??= GpuDabTexture(mask.alpha, mask.size);
+      _textures[mask] ??= GpuDabTexture(mask.alpha, mask.size, mask.size);
   static final Expando<GpuDabTexture> _textures = Expando('dab textures');
+
+  /// [mask] as the engine tiles a paper — its picture, with none of what
+  /// squared it: once per mask.
+  static GpuDabTexture _paperOf(BrushTipMask mask) => _papers[mask] ??=
+      GpuDabTexture(mask.picture, mask.width, mask.height);
+  static final Expando<GpuDabTexture> _papers = Expando('dab papers');
 
   /// [mask] as the summed table a dab reads it by under its step's box
   /// (dab.wgsl `dab_tip_boxed`): once per mask, whatever the box.
@@ -677,11 +719,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
               inner: profile.inner,
               rowLength: profile.rowLength,
             ),
-      tip: switch (mask) {
-        null => null,
-        _ when tip.boxAcross > 0.0 => _summedOf(mask),
-        _ => _textureOf(mask),
-      },
+      tip: mask == null ? null : _tipTextureOf(mask, tip),
       across: tip.boxAcross,
       down: tip.boxDown,
       radius: tip.radius,
@@ -712,7 +750,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     debugPiles += 1;
     final first = _engineDabsOf;
     final mask = first?.textureMask;
-    final paper = mask == null ? null : _textureOf(mask);
+    final paper = mask == null ? null : _paperOf(mask);
     final stroke = _engineStroke ??= EngineStrokes.take();
     final blurBase = _blurBase;
     if (blurBase != null) {
