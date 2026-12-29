@@ -8,6 +8,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -30,6 +31,7 @@ void main() {
     LayerBlendMode blend = LayerBlendMode.normal,
     bool shown = true,
     bool clips = false,
+    LayerColor? color,
   }) => CelLayer(
     number: number,
     laying: (
@@ -37,6 +39,7 @@ void main() {
       blendMode: blend,
       isVisible: shown,
       clipsToBelow: clips,
+      layerColor: color,
     ),
   );
 
@@ -46,6 +49,7 @@ void main() {
     LayerBlendMode blend = LayerBlendMode.passThrough,
     bool shown = true,
     bool clips = false,
+    LayerColor? color,
   }) => CelFolder(
     nodes: nodes,
     laying: (
@@ -53,6 +57,7 @@ void main() {
       blendMode: blend,
       isVisible: shown,
       clipsToBelow: clips,
+      layerColor: color,
     ),
   );
 
@@ -178,6 +183,7 @@ void main() {
               blendMode: LayerBlendMode.normal,
               isVisible: true,
               clipsToBelow: false,
+              layerColor: null,
             ),
           ),
         ],
@@ -219,6 +225,51 @@ void main() {
     expect(shownOf(row: false), isFalse);
     expect(shownOf(box: false), isFalse);
     expect(shownOf(own: false), isFalse);
+  });
+
+  test('its colour goes through each it stands in, one switched off through '
+      'none — and two colours are two rows', () {
+    const red = LayerColor(main: 0xFFFF0000);
+    const blue = LayerColor(main: 0xFF0000FF, sub: 0xFF00FF00);
+    final plainTop = layer(9);
+    List<LayerColor?> shownBy(CelLayerNode node, {LayerColor? row}) => [
+      for (final made in madeOf(
+        rowOf([
+          cel('x', [node, plainTop]),
+        ]).copyWith(layerColor: row),
+      ))
+        made.layerColor,
+    ];
+
+    expect(shownBy(layer(1)), [null]);
+    expect(shownBy(layer(1, color: red)), [red]);
+    expect(shownBy(folder([layer(1)], color: blue)), [blue]);
+    expect(
+      shownBy(folder([layer(1, color: red)], color: blue)),
+      [red.shownIn(blue)],
+    );
+    expect(shownBy(layer(1, color: red), row: blue), [red.shownIn(blue)]);
+    expect(
+      shownBy(
+        folder([
+          layer(1, color: red),
+        ], color: blue.copyWith(isOn: false)),
+      ),
+      [red],
+    );
+    expect(
+      linesOf([
+        rowOf([
+          cel('x', [layer(1, color: red), layer(2)]),
+          cel('y', [layer(1, color: blue), layer(2)]),
+          cel('z', [layer(1, color: red), layer(2)]),
+        ]),
+      ]).map((line) => line.last),
+      unorderedEquals([
+        {'x': 1, 'z': 1},
+        {'y': 1},
+      ]),
+    );
   });
 
   test('🚨what is clipped stands directly on what it is clipped to, no other '

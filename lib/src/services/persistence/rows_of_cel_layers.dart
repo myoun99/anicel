@@ -9,6 +9,7 @@ import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/layer_color.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_exposure.dart';
 import 'cel_names_in_file.dart';
@@ -89,17 +90,24 @@ bool _holdsLayers(Frame cel) => !cel.layers.isAsBorn;
 
 /// How one picture of a cel is laid once it stands in no folder and no box:
 /// theirs handed down to it, as an import hands down a folder's.
-typedef _Look = ({double opacity, LayerBlendMode blendMode, bool isVisible});
+typedef _Look = ({
+  double opacity,
+  LayerBlendMode blendMode,
+  bool isVisible,
+  LayerColor? layerColor,
+});
 
 const _Look _plainly = (
   opacity: 1.0,
   blendMode: LayerBlendMode.normal,
   isVisible: true,
+  layerColor: null,
 );
 
 /// [laying] with what lies [over] it: the strengths multiplied, shown where
-/// both are, and the outermost blend that is one — a group laid normally, or
-/// passed through, leaves its members' own.
+/// both are, in its colour through the other's, and the outermost blend that
+/// is one — a group laid normally, or passed through, leaves its members'
+/// own.
 _Look _laidUnder(_Look over, _Look laying) => (
   opacity: over.opacity * laying.opacity,
   blendMode: switch (over.blendMode) {
@@ -107,13 +115,20 @@ _Look _laidUnder(_Look over, _Look laying) => (
     final outer => outer,
   },
   isVisible: over.isVisible && laying.isVisible,
+  layerColor: switch ((over.layerColor, laying.layerColor)) {
+    (final outer?, final own?) => own.shownIn(outer),
+    (final outer, final own) => outer ?? own,
+  },
 );
 
 _Look _lookOf(CelLaying laying) => (
   opacity: laying.opacity,
   blendMode: laying.blendMode,
   isVisible: laying.isVisible,
+  layerColor: _on(laying.layerColor),
 );
+
+LayerColor? _on(LayerColor? color) => color?.isOn ?? false ? color : null;
 
 typedef _Picture = ({int number, _Look look});
 
@@ -185,8 +200,12 @@ Map<CelLayerLine, _Lined> _linesOf(Layer row) {
   };
 }
 
-String _spelledLook(_Look look) =>
-    '${look.opacity}.${look.blendMode.name}${look.isVisible ? '' : '.off'}';
+String _spelledLook(_Look look) => [
+  '${look.opacity}.${look.blendMode.name}',
+  if (!look.isVisible) 'off',
+  if (look.layerColor case final color?)
+    '${color.main.toRadixString(16)}.${color.sub.toRadixString(16)}',
+].join('.');
 
 /// [rowsOfCelLayersIn] on its way through [_cut].
 final class _MakingRows {
@@ -231,6 +250,7 @@ final class _MakingRows {
       opacity: row.opacity,
       blendMode: row.blendMode,
       isVisible: row.isVisible,
+      layerColor: _on(row.layerColor),
     ), lined.look);
     final made = Layer(
       id: _idOf(row, line),
@@ -241,7 +261,7 @@ final class _MakingRows {
       isVisible: look.isVisible,
       clipsToBelow: row.clipsToBelow || line.index > 0,
       matte: row.matte,
-      layerColor: row.layerColor,
+      layerColor: look.layerColor,
       // As the app bears an attach row: its base's kind and label, off the
       // sheet (`FoldersAndAttachments.addAttachedLayer`).
       kind: row.kind,

@@ -4,6 +4,7 @@ import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Card a-cel-holds-layers-of-its-own (유저 2026-12-29): a cel's layers go
@@ -29,6 +30,11 @@ void main() {
                 blendMode: LayerBlendMode.multiply,
                 isVisible: false,
                 clipsToBelow: true,
+                layerColor: LayerColor(
+                  main: 0xFFFF0000,
+                  sub: 0xFF00FF00,
+                  isOn: false,
+                ),
               ),
             ),
           ],
@@ -39,6 +45,7 @@ void main() {
             blendMode: LayerBlendMode.passThrough,
             isVisible: true,
             clipsToBelow: false,
+            layerColor: const LayerColor(main: 0xFF0000FF),
           ),
         ),
         const CelLayer(number: 7),
@@ -48,6 +55,7 @@ void main() {
         blendMode: LayerBlendMode.screen,
         isVisible: false,
         clipsToBelow: false,
+        layerColor: null,
       ),
     );
 
@@ -80,6 +88,7 @@ void main() {
           blendMode: LayerBlendMode.normal,
           isVisible: true,
           clipsToBelow: false,
+          layerColor: null,
         ),
       ),
     );

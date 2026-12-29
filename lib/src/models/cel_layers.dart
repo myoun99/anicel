@@ -246,6 +246,7 @@ Map<String, dynamic> _layingToJson(CelLaying laying) => {
     'blendMode': laying.blendMode.toJson(),
   if (!laying.isVisible) 'isVisible': false,
   if (laying.clipsToBelow) 'clipToBelow': true,
+  'layerColor': ?laying.layerColor?.toJson(),
 };
 
 CelLaying _layingFromJson(Map<String, dynamic> json) => (
@@ -253,6 +254,7 @@ CelLaying _layingFromJson(Map<String, dynamic> json) => (
   blendMode: LayerBlendMode.fromJson(json['blendMode']),
   isVisible: json['isVisible'] as bool? ?? true,
   clipsToBelow: json['clipToBelow'] as bool? ?? false,
+  layerColor: LayerColor.fromJson(json['layerColor']),
 );
 
 int _mostOf(Iterable<CelLayerNode> nodes, int made) => _layersIn(

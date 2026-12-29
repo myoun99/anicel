@@ -75,6 +75,7 @@ void main() {
     blendMode: LayerBlendMode.multiply,
     isVisible: true,
     clipsToBelow: false,
+    layerColor: null,
   );
 
   /// A row of each of two 겸용 cuts, its cels [cels].
