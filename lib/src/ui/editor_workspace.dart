@@ -121,6 +121,7 @@ import 'media/media_sync_flow.dart';
 import 'media/media_pool_pictures.dart';
 import 'media/media_relink_flow.dart';
 import 'media/open_viewer_document.dart' show openViewerDocument;
+import 'media/pool_file_export.dart' show exportPoolFiles;
 import 'media/media_viewer_tab_host.dart';
 import 'media/viewer_ink.dart';
 import 'layout/device_grid.dart';
@@ -135,7 +136,6 @@ import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
-import 'dialogs/sound_file_export.dart' show handSoundToUser;
 import 'dialogs/fx_plugin_install_flow.dart';
 import 'dialogs/preset_file_doors.dart';
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
@@ -1981,19 +1981,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
   }
 
-  /// The pool's「WAV로 내보내기」: the session says which conform, and
-  /// [handSoundToUser] does the rest. False when the asset has no audio —
-  /// the panel turns that into words.
+  /// The pool's 「내보내기」 ([exportPoolFiles]): the session says where the
+  /// bytes are.
   ///
-  /// ⛔The conform is BUILT if this machine has not made it yet, rather
-  /// than the item refusing on a file that simply has not been played. That
+  /// ⛔A sound's conform is BUILT if this machine has not made it yet, rather
+  /// than the export refusing a file that simply has not been played. That
   /// is the same `ensureFor` playback would have called.
-  Future<bool> _exportAssetWav(BuildContext context, MediaAsset asset) =>
-      handSoundToUser(
-        context,
-        name: asset.name,
-        conformNow: () =>
-            widget.session.mediaPool.conformBytesForExport(asset.path),
+  void _exportPoolFiles(BuildContext context, List<MediaAsset> files) =>
+      unawaited(
+        exportPoolFiles(
+          context,
+          files,
+          reads: (
+            hold: widget.session.projectFile.holdMediaBytes,
+            conformNow: widget.session.mediaPool.conformBytesForExport,
+          ),
+        ),
       );
 
   /// A browser "open" — point ONE viewer at the asset and reveal that

@@ -1270,10 +1270,7 @@ Future<FolderGrant?> placeStagedFileForUser(
   // 버리게?」 ↩️It was `anicel_stage_` in the temp, and a run killed with
   // the window up left a whole project there that nothing ever looked for
   // — and the window had already made its 0-byte file at the place picked.
-  final stagingDirectory = Directory(
-    '${SessionScratch.outboxFolder()}${Platform.pathSeparator}'
-    'stage-${DateTime.now().microsecondsSinceEpoch}',
-  )..createSync(recursive: true);
+  final stagingDirectory = _stagingRoom();
   // 🚨EVERY WAY OUT TAKES THE ONE CLEANUP, A THROW INCLUDED (2026-10-08).
   // It was written out on each road that returned, so a writer or a window
   // that THREW left the whole staged file in the temp for good — the
@@ -1310,6 +1307,42 @@ Future<FolderGrant?> placeStagedFileForUser(
     _discardStaging(stagingDirectory);
   }
 }
+
+/// [handWrittenFileToUser] for several files at once: ONE folder is asked,
+/// and [write] writes them all into the folder it is given — the one picked,
+/// or, where that has no path (a Drive folder), a staging room of the app's
+/// they are handed over from ([askWhereOutputsGo], [handOverFilesForUser]).
+///
+/// Nothing is written when the user backs out of the window.
+Future<void> handWrittenFilesToUser(
+  BuildContext context, {
+  required Future<void> Function(String folder) write,
+}) async {
+  switch (await askWhereOutputsGo(context, loneFileName: null)) {
+    case ExportIntoFolder(:final folderPath):
+      await write(folderPath);
+    case ExportHandOver(:final into):
+      final staging = _stagingRoom();
+      try {
+        await write(staging.path);
+        final made = [for (final file in staging.listSync()) file.path];
+        if (made.isNotEmpty && context.mounted) {
+          await handOverFilesForUser(context, paths: made, into: into);
+        }
+      } finally {
+        _discardStaging(staging);
+      }
+    case ExportToFile() || null:
+      return;
+  }
+}
+
+/// A folder of its own in this run's outbox, for what is made before it is
+/// placed.
+Directory _stagingRoom() => Directory(
+  '${SessionScratch.outboxFolder()}${Platform.pathSeparator}'
+  'stage-${DateTime.now().microsecondsSinceEpoch}',
+)..createSync(recursive: true);
 
 /// A leaked file must never fail an export — or a cancel, which is the path
 /// that reaches it most often. The DESKTOP road's cleanup: it writes

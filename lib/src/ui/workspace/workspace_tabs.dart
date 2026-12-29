@@ -1626,7 +1626,7 @@ class _WorkspaceTabs {
         onRelinkMissing: () => runMediaRelinkFlow(context, session),
         onRemoveAsset: pool.removeMediaAsset,
         onPromoteAsset: pool.promoteMediaAssetIntoProject,
-        onExportAssetWav: (asset) => _state._exportAssetWav(context, asset),
+        onExportAssets: (files) => _state._exportPoolFiles(context, files),
         onOpenAsset: _openPoolAsset,
         onOpenAssetInSubViewer: _openPoolAssetInTheSubViewer,
         onPlaceAsset: _placePoolAsset,

@@ -714,7 +714,7 @@ void main() {
     'gpuWentByRemoval': (s) => s.gpuWentByRemoval,
     'gpuWentByReset': (s) => s.gpuWentByReset,
     'gpuWentByDriver': (s) => s.gpuWentByDriver,
-    'mediaExportWav': (s) => s.mediaExportWav,
+    'mediaExportOriginal': (s) => s.mediaExportOriginal,
     'mediaExportWavNoAudio': (s) => s.mediaExportWavNoAudio,
     'mediaExportWavUnread': (s) => s.mediaExportWavUnread,
     'projectLegacyAssetsFolder': (s) => s.projectLegacyAssetsFolder,

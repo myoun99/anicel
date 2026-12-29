@@ -37,6 +37,7 @@ void main() {
 
   late ValueNotifier<MediaPoolView> view;
   late ValueNotifier<bool?> verdict;
+  late List<List<String>> exported;
 
   Future<EditorSessionManager> pumpPool(
     WidgetTester tester, {
@@ -47,6 +48,7 @@ void main() {
     view = ValueNotifier(MediaPoolView(icons: icons));
     addTearDown(view.dispose);
     verdict = ValueNotifier<bool?>(null);
+    exported = [];
     addTearDown(verdict.dispose);
     final session = EditorSessionManager(
       initialProject: createDefaultProject().copyWith(
@@ -102,7 +104,8 @@ void main() {
                       onRelinkAsset: (_, _, _) {},
                       onRemoveAsset: (_) {},
                       onPromoteAsset: (_) async => false,
-                      onExportAssetWav: (_) async => false,
+                      onExportAssets: (files) =>
+                          exported.add([for (final file in files) file.path]),
                     ),
                   ),
                 ),
@@ -189,6 +192,45 @@ void main() {
     expect(picked(session), files([two]));
     await click(tester, line(four), shift: true);
     expect(picked(session), files([two, three, four]), reason: 'from two');
+  });
+
+  testWidgets('🗣️12-29: 내보내기 on a pick writes out every pick, a picked '
+      'folder\'s files among them; on another file, that file alone', (
+    tester,
+  ) async {
+    final session = await pumpPool(tester);
+    Future<void> export(String path) async {
+      await tester.tapAt(
+        tester.getCenter(line(path)),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byWidgetPredicate(
+        (widget) =>
+            widget is PopupMenuEntry<Object?> &&
+            widget.key == const ValueKey<String>('media-asset-menu-export'),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await click(tester, line(one));
+    await click(tester, line(three), shift: true);
+    await export(two);
+    expect(exported.removeLast(), [one, two, three]);
+
+    await export(four);
+    expect(exported.removeLast(), [four]);
+
+    final folder = session.mediaPool.addMediaFolder(holdingFile: four);
+    await tester.pumpAndSettle();
+    session.mediaPoolPicks.press(MediaPoolFolderItem(folder));
+    await tester.pumpAndSettle();
+    await click(tester, line(two), shift: true);
+    final picks = picked(session);
+    expect(picks, contains(MediaPoolFolderItem(folder)), reason: '⛔premise');
+    await export(two);
+    expect(exported.removeLast(), contains(four));
   });
 
   testWidgets('a drag from a file not picked sweeps the files it crosses '

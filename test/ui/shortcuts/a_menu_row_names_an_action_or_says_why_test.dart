@@ -68,7 +68,7 @@ const ledger = <String, Why>{
       Why.aChoice,
   // 🗣️I-40-Q2 (유저 2026-10-09, a file row's ⋮ — which file would a key
   // take?): 「그런건 단축키 안만들어도됨」.
-  "media/media_pool_panel.dart | 'media-asset-menu-export-wav'": Why.declined,
+  "media/media_pool_panel.dart | 'media-asset-menu-export'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-open'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-open-sub'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-place'": Why.declined,

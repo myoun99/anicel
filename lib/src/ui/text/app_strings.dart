@@ -1713,7 +1713,7 @@ enum AppStrings {
   String get mediaRemoveInUse => _s('mediaRemoveInUse');
   String get mediaUsesHeading => _s('mediaUsesHeading');
   String get mediaRegisterInProject => _s('mediaRegisterInProject');
-  String get mediaExportWav => _s('mediaExportWav');
+  String get mediaExportOriginal => _s('mediaExportOriginal');
   String get mediaExportWavNoAudio => _s('mediaExportWavNoAudio');
   String get mediaExportWavUnread => _s('mediaExportWavUnread');
   String get mediaCarriedState => _s('mediaCarriedState');
@@ -4094,7 +4094,7 @@ enum AppStrings {
     'mediaDeleteFolder': 'Delete folder',
     'mediaFolderUp': 'Up one level',
     'mediaRegisterInProject': 'Keep inside the project file',
-    'mediaExportWav': 'Export as WAV',
+    'mediaExportOriginal': 'As it is',
     'mediaExportWavNoAudio': 'This asset has no audio to export.',
     'mediaExportWavUnread':
         'The sound could not be read, so no file was written.',
@@ -7130,7 +7130,7 @@ enum AppStrings {
     'mediaDeleteFolder': 'フォルダーを削除',
     'mediaFolderUp': '1 つ上へ',
     'mediaRegisterInProject': 'プロジェクトファイルに取り込む',
-    'mediaExportWav': 'WAVで書き出す',
+    'mediaExportOriginal': '元のまま',
     'mediaExportWavNoAudio': 'この素材には書き出せる音声がありません。',
     'mediaExportWavUnread': '音声を読めなかったため、ファイルは書き出されていません。',
     'mediaCarriedState': 'プロジェクト内',
@@ -10402,7 +10402,7 @@ enum AppStrings {
     'mediaDeleteFolder': '폴더 삭제',
     'mediaFolderUp': '위로',
     'mediaRegisterInProject': '프로젝트 파일에 품기',
-    'mediaExportWav': 'WAV로 내보내기',
+    'mediaExportOriginal': '원본 그대로',
     'mediaExportWavNoAudio': '이 소재에는 내보낼 오디오가 없습니다.',
     'mediaExportWavUnread': '소리를 읽지 못해 파일을 내보내지 못했습니다.',
     'mediaCarriedState': '품음',
@@ -13793,7 +13793,7 @@ enum AppStrings {
     'mediaDeleteFolder': 'Supprimer le dossier',
     'mediaFolderUp': 'Niveau supérieur',
     'mediaRegisterInProject': 'Conserver dans le fichier de projet',
-    'mediaExportWav': 'Exporter en WAV',
+    'mediaExportOriginal': 'Tel quel',
     'mediaExportWavNoAudio': "Cet élément n'a pas d'audio à exporter.",
     'mediaExportWavUnread':
         "Le son ne se lisait pas : aucun fichier n'a été écrit.",
@@ -17122,7 +17122,7 @@ enum AppStrings {
     'mediaDeleteFolder': '删除文件夹',
     'mediaFolderUp': '向上一级',
     'mediaRegisterInProject': '收入项目文件',
-    'mediaExportWav': '导出为 WAV',
+    'mediaExportOriginal': '原样',
     'mediaExportWavNoAudio': '此素材没有可导出的音频。',
     'mediaExportWavUnread': '音频未能读取，因此没有写出文件。',
     'mediaCarriedState': '在项目内',
@@ -20241,7 +20241,7 @@ enum AppStrings {
     'mediaDeleteFolder': '刪除資料夾',
     'mediaFolderUp': '向上一級',
     'mediaRegisterInProject': '收入專案檔案',
-    'mediaExportWav': '匯出為 WAV',
+    'mediaExportOriginal': '原樣',
     'mediaExportWavNoAudio': '此素材沒有可匯出的音訊。',
     'mediaExportWavUnread': '音訊未能讀取，因此沒有寫出檔案。',
     'mediaCarriedState': '在專案內',
