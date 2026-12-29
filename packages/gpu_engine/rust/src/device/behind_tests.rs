@@ -148,3 +148,30 @@ fn what_is_let_go_of_meanwhile_is_kept_till_it_is_through() {
         assert!(gone.load(Ordering::Acquire), "and is gone with it");
     }
 }
+
+#[test]
+fn what_the_next_may_read_outlasts_the_one_before_it() {
+    let turn = a_device_of_its_own();
+    let engine = turn.engine();
+    let gpu = engine.polls_held();
+    let gone = Arc::new(AtomicBool::new(false));
+    let read = engine.hands(Dropped(gone.clone()));
+    let first = handed(&engine, |engine| {
+        a_piece(engine);
+        a_piece(engine);
+        Some(())
+    });
+    let seen = gone.clone();
+    let next = handed(&engine, move |_| match seen.load(Ordering::Acquire) {
+        true => fail("gone under it"),
+        false => Some(()),
+    });
+    // Let go of behind both, and read by the second.
+    // SAFETY: handed out above, and let go of once.
+    unsafe { let_go(read) };
+    drop(gpu);
+    assert_eq!(heard(&first), Ok(()));
+    assert_eq!(heard(&next), Ok(()));
+    assert_eq!(engine.on_thread(|| Some(7)), Some(7));
+    assert!(gone.load(Ordering::Acquire), "and is gone with it");
+}
