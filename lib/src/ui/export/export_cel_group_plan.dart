@@ -1309,15 +1309,8 @@ ExportCelGroupPlan buildExportCelGroupPlan({
   int Function(Cut cut)? sheetPagesOf,
   StrengthWords? strengthWords,
 }) {
-  _NamingRun naming() => (
-    project: project,
-    spec: spec,
-    namer: ExportCelFileNamer(
-      naming: spec.namingInForce,
-      fileExtension: fileExtension,
-    ),
-    strengthWords: strengthWords,
-  );
+  _NamingRun naming() =>
+      _namingRun(project, spec, fileExtension, strengthWords);
   final run = naming();
   final projectScope = spec.scope == ExportScopeKind.project;
   final sheets = <ExportCelSheet>[];
@@ -1369,6 +1362,22 @@ ExportCelGroupPlan buildExportCelGroupPlan({
     writesSheetInk: spec.writesSheetInk(fps: project.fps),
   );
 }
+
+/// A naming of [project]'s cels that has given no name yet.
+_NamingRun _namingRun(
+  Project project,
+  CelsExportSpec spec,
+  String fileExtension,
+  StrengthWords? strengthWords,
+) => (
+  project: project,
+  spec: spec,
+  namer: ExportCelFileNamer(
+    naming: spec.namingInForce,
+    fileExtension: fileExtension,
+  ),
+  strengthWords: strengthWords,
+);
 
 /// One of a cut's documents before its files are counted: which, the cut it
 /// is of and the name it is called by ([ExportDocumentSheet.named]), how
