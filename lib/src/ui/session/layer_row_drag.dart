@@ -15,7 +15,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/media_asset.dart'
     show MediaAssetKind, mediaAssetKindForPath;
 import '../timeline/layer_drop_policy.dart'
-    show PointerInRow, RowPointer, newRowInsertionForSlot;
+    show EffectCaret, PointerInRow, RowPointer, newRowInsertionForSlot;
 import '../timeline/layer_row_drag.dart'
     show
         ConteSeatRowSubject,
@@ -136,8 +136,8 @@ class LayerRowDrag {
           },
       effectsCarriedBy: _effectsCarriedBy,
       rowTakesEffects: _laneVerbs.rowTakesEffects,
-      commitEffects: (carried, {required into, required order}) {
-        _laneVerbs.moveEffectsNamedByRows(carried, into: into, order: order);
+      commitEffects: (carried, {required into, required chain}) {
+        _laneVerbs.moveEffectsNamedByRows(carried, into: into, chain: chain);
         _changes.refreshAfterCutCommand(preferredActiveLayerId: into);
         _changes.notifyChanged();
       },
@@ -205,14 +205,13 @@ class LayerRowDrag {
 
   void updateEffectRowDrag(
     LayerId layerId,
-    List<EffectId> displayEffects,
-    int slot, {
+    EffectCaret at, {
     LayerId? onRow,
   }) => _rowOrderDrag?.updateEffectRow(
     // A conte rail's row names the layer in hand on it.
     _rowSelectionVerbs.layerActedOn(layerId),
     drawn: (row: layerId, whole: onRow != null),
-    gap: (effects: displayEffects, slot: slot),
+    at: at,
   );
 
   void updateLayerRowDrag(

@@ -412,7 +412,7 @@ void main() {
           rows: [for (final row in rows) row.id.value],
           slot: slot,
         )),
-        onEffectUpdate: (_, _, _, {onRow}) {},
+        onEffectUpdate: (_, _, {onRow}) {},
         onEnd: () {},
         onCancel: () {},
       ),

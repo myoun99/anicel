@@ -20,7 +20,7 @@ import '../../models/layer_kind.dart';
 
 import '../../models/layer.dart';
 import '../../services/import/import_layer_spot.dart' show DroppedFiles;
-import '../../models/layer_effect.dart' show EffectId;
+import '../../models/layer_effect.dart' show EffectFolderQueries, EffectId;
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart' show trackIdOfConteRow;
@@ -340,6 +340,7 @@ class LayerRowDragState {
     required this.legal,
     this.joinLabel,
     this.onRowTarget,
+    this.onHeader,
     LayerRowDragSubject? among,
   }) : among = among ?? subject;
 
@@ -373,6 +374,13 @@ class LayerRowDragState {
   /// names the row ([LayerRowDragSubject.namesRow]) — a conte row by its
   /// address.
   final LayerId? onRowTarget;
+
+  /// The header of the fx folder the drop goes into, lit as [onRowTarget]'s
+  /// row is.
+  final EffectRowSubject? onHeader;
+
+  /// Whether the drop goes into a row, and so into no gap between two.
+  bool get goesIntoARow => onRowTarget != null || onHeader != null;
 }
 
 /// What a rail needs to run a row drag. Null anywhere leaves the rows
@@ -437,12 +445,8 @@ class TimelineRowDragHooks {
   }) => _noMove('a caret at $slot, the pointer $pointer');
   static void _onNoRow(List<Layer> displayLayers, int slot, LayerId id) =>
       _noMove('a drop on $id');
-  static void _chainNowhere(
-    LayerId id,
-    List<EffectId> effects,
-    int slot, {
-    LayerId? onRow,
-  }) => _noMove('a chain slot $slot, on $onRow');
+  static void _chainNowhere(LayerId id, EffectCaret at, {LayerId? onRow}) =>
+      _noMove('a chain slot ${at.slot}, on $onRow');
   static void _endNothing() => _noMove('an end');
 
   final ValueListenable<LayerRowDragState?> drag;
@@ -483,17 +487,10 @@ class TimelineRowDragHooks {
   /// surface except the storyboard.
   final void Function(int slot)? onTrackUpdate;
 
-  /// The caret moved in [layerId]'s effect CHAIN. [displayEffects] is
-  /// that chain in the order this surface renders it — the rail lists it
-  /// one way and the sheet the other, and the session infers which from
-  /// the list rather than being told. [onRow] names the row the pointer is
-  /// on, as this rail names it, where the drop goes into the row itself.
-  final void Function(
-    LayerId layerId,
-    List<EffectId> displayEffects,
-    int slot, {
-    LayerId? onRow,
-  })
+  /// The caret moved to [at] in [layerId]'s effect CHAIN. [onRow] names the
+  /// row the pointer is on, as this rail names it, where the drop goes into
+  /// the row itself.
+  final void Function(LayerId layerId, EffectCaret at, {LayerId? onRow})
   onEffectUpdate;
 
   /// ⑨ (user, 2026-08-12): 「첫 드래그가 선택(1개/여러 개), 그 다음이 드래그.
@@ -1163,7 +1160,7 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
         final showing = _showing(drag);
         // R5 #15: an ON-ROW drop has no caret — the row itself is the
         // landing, so the row lights and the gaps stay quiet.
-        final onRow = showing != null && showing.onRowTarget != null;
+        final onRow = showing != null && showing.goesIntoARow;
         final leading = _railLines == null && _drawsLineBefore(showing);
         final trailing = _railLines == null && _drawsLineAfter(showing);
         final lifted = drag?.subject == widget.subject || _lifting;
@@ -1212,9 +1209,12 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
   LayerRowDragState? _showing(LayerRowDragState? drag) =>
       drag != null &&
           drag.legal &&
-          switch (drag.onRowTarget) {
-            null => widget.subject.sharesLaneWith(drag.among),
-            final onRow => widget.subject.namesRow(onRow),
+          switch (drag) {
+            LayerRowDragState(:final onRowTarget?) => widget.subject.namesRow(
+              onRowTarget,
+            ),
+            LayerRowDragState(:final onHeader?) => widget.subject == onHeader,
+            _ => widget.subject.sharesLaneWith(drag.among),
           }
       ? drag
       : null;
@@ -1222,14 +1222,14 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
   /// Whether the line [showing] draws is the one before this row.
   bool _drawsLineBefore(LayerRowDragState? showing) =>
       showing != null &&
-      showing.onRowTarget == null &&
+      !showing.goesIntoARow &&
       showing.caretSlot == widget.slotBefore;
 
   /// Whether the line [showing] draws is the one past this row.
   bool _drawsLineAfter(LayerRowDragState? showing) {
     final slot = widget.slotBefore;
     return showing != null &&
-        showing.onRowTarget == null &&
+        !showing.goesIntoARow &&
         widget.drawsTheGapAfter &&
         slot != null &&
         showing.caretSlot == slot + 1;
@@ -1687,7 +1687,11 @@ Iterable<({EffectRowSubject subject, String label})> effectHeadersIn(
 /// The gap is the one the caret counts everywhere ([steps] rows crossed): the
 /// chain's headers drawn before it. Within the pressed chain that is what
 /// crossing its headers alone always said.
-({LayerId row, List<EffectId> effects, int slot, bool onRow})? effectDropUnder(
+///
+/// Which way the rail runs the chain is read off where its layer's row
+/// stands: before its headers, or — on the sheet — past them. ⛔Not off the
+/// headers' own order, which one header alone does not say.
+({LayerId row, EffectCaret at, bool onRow})? effectDropUnder(
   ({List<TimelineDisplayRow?> rows, int from}) held, {
   required int steps,
   required int? over,
@@ -1707,16 +1711,30 @@ Iterable<({EffectRowSubject subject, String label})> effectHeadersIn(
     final chain = [for (final effect in under.layer.effects) effect.id];
     return (
       row: under.layer.id,
-      effects: chain,
-      slot: chain.length,
+      at: (
+        headers: chain,
+        turned: false,
+        slot: chain.length,
+        under: null,
+        onto: null,
+      ),
       onRow: true,
     );
   }
   final gap = from + (steps > 0 ? steps + 1 : steps);
+  final itsRow = rows.indexWhere(
+    (row) => row != null && !row.isLane && row.layer.id == under.layer.id,
+  );
+  final stoodOn = over == null ? null : effectHeadedBy(under.lane);
   return (
     row: under.layer.id,
-    effects: [for (final header in headers) header.effectId],
-    slot: headers.where((header) => header.rowIndex < gap).length,
+    at: (
+      headers: [for (final header in headers) header.effectId],
+      turned: itsRow > headers.first.rowIndex,
+      slot: headers.where((header) => header.rowIndex < gap).length,
+      under: parseEffectLaneId(under.lane?.laneId ?? '')?.effectId,
+      onto: under.layer.effects.folderById(stoodOn)?.id,
+    ),
     onRow: false,
   );
 }
@@ -1738,8 +1756,7 @@ void Function(int steps, int? over, int inRow) effectRowCrossing(
   if (landed != null) {
     hooks.onEffectUpdate(
       landed.row,
-      landed.effects,
-      landed.slot,
+      landed.at,
       onRow: landed.onRow ? landed.row : null,
     );
   }

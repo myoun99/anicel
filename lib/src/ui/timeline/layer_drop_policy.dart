@@ -31,7 +31,7 @@ import '../../models/attached_layer_resolve.dart';
 import '../../models/attached_placement.dart';
 import '../../models/conte_group.dart' show ridesTheConte;
 import '../../models/layer.dart';
-import '../../models/layer_effect.dart' show EffectId;
+import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
@@ -1714,52 +1714,137 @@ int rowStepsBetween(List<int> rowIndices, int fromRowIndex, int rowSteps) {
   return steps;
 }
 
-/// The chain a header drag drops on, after it, in MODEL order — or null when
-/// the drop leaves it as it is.
+/// Where a caret stands among the fx headers a rail draws of ONE chain.
+///
+/// [headers] are those, in the rail's order: an effect in a folded folder has
+/// none. [turned] is whether that order is the chain's the other way round,
+/// as the sheet's is, and [slot] the gap of them the caret is in. The pointer
+/// is in the rows of [under], and squarely on the header of the folder
+/// [onto] — null where it is in no effect's, and on none.
+typedef EffectCaret = ({
+  List<EffectId> headers,
+  bool turned,
+  int slot,
+  EffectId? under,
+  EffectId? onto,
+});
+
+/// What letting a header drag go would make of a chain, and the folder it
+/// was dropped ON — null where it goes into a gap.
+typedef EffectDropPlan = ({List<LayerEffect> chain, EffectId? onto});
+
+/// The chain a header drag drops on, after it — or null when the drop leaves
+/// it as it is.
 ///
 /// [moving] are the effects the drag carries, in the order they are to stand:
-/// this chain's own among them leave their places, and one of another row's
+/// [chain]'s own among them leave their places, and one of another row's
 /// arrives. 🗣️유저 2026-12-29: 「여러개 선택하고 이동하면 선택된것들이아니라
 /// 한 fx만 움직여지네?」
 ///
-/// [displayEffects] is the chain as the SURFACE lists it. The rail runs it
-/// in model order (effects downward from the layer, Transform last) and the
-/// sheet runs it reversed, and which one this is comes from COMPARING the
-/// two lists rather than from a flag — the same rule the row drop follows,
-/// for the same reason.
+/// They go into the folder dropped ON, first of what it holds, or into the
+/// one their gap is in ([_folderOfEffectGap]) — a layer's two ways into its
+/// folders, as an effect's folder is the layers' own (🗣️the-fx-system-grows-
+/// with-its-users-Q3, 유저 2026-12-29: 「레이어 추가버튼의 폴더 그대로
+/// 사용하면 될거같은데」).
 ///
-/// The Transform group is not in either list: it is not a chain member, it
-/// is where the chain ends, so nothing can be dropped past it.
-List<EffectId>? resolveEffectDrop({
-  required List<EffectId> modelEffects,
-  required List<EffectId> displayEffects,
-  required List<EffectId> moving,
-  required int slot,
+/// The Transform group is in no list here: it is not a chain member, it is
+/// where the chain ends, so nothing can be dropped past it.
+EffectDropPlan? resolveEffectDrop({
+  required List<LayerEffect> chain,
+  required List<LayerEffect> moving,
+  required EffectCaret at,
 }) {
-  if (displayEffects.length != modelEffects.length) {
+  final (:headers, :turned, :slot, :under, :onto) = at;
+  final shown = turned ? [...headers.reversed] : headers;
+  final gap = turned ? shown.length - slot : slot;
+  final ids = [for (final effect in chain) effect.id];
+  // Headers that stand otherwise than the chain does: refuse rather than
+  // guess what the slot was counted in.
+  if (moving.isEmpty ||
+      gap < 0 ||
+      gap > shown.length ||
+      !listEquals(shown, [...ids.where(shown.contains)])) {
     return null;
   }
-  final bool reversed;
-  if (listEquals(displayEffects, modelEffects)) {
-    reversed = false;
-  } else if (listEquals(displayEffects, modelEffects.reversed.toList())) {
-    reversed = true;
-  } else {
-    // An arrangement neither way round: refuse rather than guess which
-    // half of it the slot was counted in.
+  if (onto != null) {
+    final taken = _effectsLanded(
+      chain,
+      moving,
+      at: ids.indexOf(onto) + 1,
+      folderId: onto,
+    );
+    if (taken != null) {
+      return (chain: taken, onto: onto);
+    }
+  }
+  final below = gap < shown.length ? ids.indexOf(shown[gap]) : ids.length;
+  final landed = _effectsLanded(
+    chain,
+    moving,
+    // Right before the header under the gap, and so past what a folded
+    // folder over it holds.
+    at: below,
+    folderId: _folderOfEffectGap(
+      chain,
+      above: gap > 0 ? chain[ids.indexOf(shown[gap - 1])] : null,
+      below: below < chain.length ? chain[below] : null,
+      under: under,
+    ),
+  );
+  return landed == null ? null : (chain: landed, onto: null);
+}
+
+/// [chain] with [moving] at [at], in the folder [folderId] — those held by a
+/// folder that moves with them stay in it. Null where that is [chain] as it
+/// is, or a folder inside itself.
+List<LayerEffect>? _effectsLanded(
+  List<LayerEffect> chain,
+  List<LayerEffect> moving, {
+  required int at,
+  required EffectId? folderId,
+}) {
+  final carried = {for (final effect in moving) effect.id};
+  if (chain
+      .ancestryOf(folderId)
+      .any((folder) => carried.contains(folder.id))) {
     return null;
   }
-  if (moving.isEmpty || slot < 0 || slot > displayEffects.length) {
-    return null;
+  bool stays(LayerEffect effect) => !carried.contains(effect.id);
+  final next = effectsInTheirOrder([
+    ...chain.take(at).where(stays),
+    for (final effect in moving)
+      effect.folderId == folderId || carried.contains(effect.folderId)
+          ? effect
+          : effect.copyWith(folderId: folderId),
+    ...chain.skip(at).where(stays),
+  ]);
+  return listEquals(next, chain) ? null : next;
+}
+
+/// The folder the gap between [above] and [below] is in.
+///
+/// The gap past a folder's last effect is both the last place in it and the
+/// first one after it, so the half of it the pointer stands in says which:
+/// in it over the rows of what it holds ([under]), out of it past them —
+/// F-31②'s halves ([_pointerHalf]), which part a layer's folders so.
+EffectId? _folderOfEffectGap(
+  List<LayerEffect> chain, {
+  required LayerEffect? above,
+  required LayerEffect? below,
+  required EffectId? under,
+}) {
+  final after = below?.folderId;
+  final before = above?.id == after ? after : above?.folderId;
+  if (before == after || under == null) {
+    return after;
   }
-  final insertAt = reversed ? modelEffects.length - slot : slot;
-  bool stays(EffectId effect) => !moving.contains(effect);
-  final next = [
-    ...modelEffects.take(insertAt).where(stays),
-    ...moving,
-    ...modelEffects.skip(insertAt).where(stays),
-  ];
-  return listEquals(next, modelEffects) ? null : next;
+  final stoodIn = chain
+      .where((effect) => effect.id == under)
+      .firstOrNull
+      ?.folderId;
+  return chain.ancestryOf(stoodIn).any((folder) => folder.id == before)
+      ? before
+      : after;
 }
 
 /// The SE rows' plan: a flat permutation of the track's list. They carry no

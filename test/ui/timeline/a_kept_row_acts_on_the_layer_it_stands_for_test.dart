@@ -672,7 +672,7 @@ TimelineRowDragHooks _dragsHeardBy(List<String> heard) => TimelineRowDragHooks(
   },
   onUpdate: (_, _, {pointer}) {},
   onRowTarget: (_, _, _) {},
-  onEffectUpdate: (_, _, _, {onRow}) {},
+  onEffectUpdate: (_, _, {onRow}) {},
   onEnd: () {},
   onCancel: () {},
   isInRowSelection: (_) => true,

@@ -3479,13 +3479,13 @@ class LaneVerbs {
         );
   }
 
-  /// Moves the effects [named] so that [into]'s chain stands as [order]: those
-  /// of other rows leave them and arrive as they were, shown as an added one
+  /// Moves the effects [named] so that [into]'s chain is [chain]: those of
+  /// other rows leave them and arrive as they were, shown as an added one
   /// is ([EffectsAndFx.showEffects]) and selected still. One undo.
   void moveEffectsNamedByRows(
     List<({Layer row, List<EffectId> effects})> named, {
     required LayerId into,
-    required List<EffectId> order,
+    required List<LayerEffect> chain,
   }) {
     final target = laneVerbLayerFor(into);
     if (target == null) {
@@ -3495,21 +3495,16 @@ class LaneVerbs {
       for (final (:row, :effects) in named)
         if (row.id != into) (row: row, effects: effects),
     ];
-    final byId = {
-      for (final row in [target, ...arriving.map((each) => each.row)])
-        for (final effect in row.effects) effect.id: effect,
-    };
+    final brought = {for (final each in arriving) ...each.effects};
     final step = arriving.isEmpty ? 'Reorder effects' : 'Move effects';
     _project.historyManager.runAsOneStep(step, () {
       for (final (:row, :effects) in arriving) {
         _removeEffects(row, effects);
       }
-      _commitLaneEffects(target, [
-        for (final id in order) byId[id]!,
-      ], description: step);
+      _commitLaneEffects(target, chain, description: step);
       _effectsAndFx.showEffects(into, [
-        for (final (row: _, :effects) in arriving)
-          for (final id in effects) byId[id]!,
+        for (final effect in chain)
+          if (brought.contains(effect.id)) effect,
       ]);
     });
     _followEffectsTo(into, arriving);

@@ -69,7 +69,7 @@ void main() {
       onBegin: (_) {},
       onUpdate: (_, _, {pointer}) {},
       onRowTarget: (_, _, _) {},
-      onEffectUpdate: (_, _, _, {onRow}) {},
+      onEffectUpdate: (_, _, {onRow}) {},
       onEnd: () {},
       onCancel: () {},
       onSelectBegin: (_) {},

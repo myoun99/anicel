@@ -109,7 +109,13 @@ void main() {
   }) {
     final drags = session.layerRowDragVerbs;
     drags.beginLayerRowDrag(EffectRowSubject(from, pressed));
-    drags.updateEffectRowDrag(into, chainOf(session, into), slot);
+    drags.updateEffectRowDrag(into, (
+      headers: chainOf(session, into),
+      turned: false,
+      slot: slot,
+      under: null,
+      onto: null,
+    ));
     final legal = drags.inFlight.value!.legal;
     drags.endLayerRowDrag();
     return legal;

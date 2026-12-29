@@ -2,7 +2,8 @@ import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/layer_effect.dart' show EffectKind;
+import 'package:anicel/src/models/layer_effect.dart'
+    show EffectId, EffectKind;
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/models/working_panel.dart';
@@ -307,6 +308,60 @@ void main() {
     await carry.up();
     await tester.pumpAndSettle();
     expect(chain(), [headers[2].laneId, headers[0].laneId, headers[1].laneId]);
+  });
+
+  testWidgets('🎯an effect dragged onto a folder\'s row goes into it, the row '
+      'lit and saying so; dragged past its last row, out again', (tester) async {
+    final session = await pumpTheApp(tester);
+    final headers = await threeBlursShown(tester, session);
+    session.rowSelectionVerbs.rowSelection.value = [headers[0]];
+    session.laneVerbs.addEffectFolder();
+    session.rowSelectionVerbs.rowSelection.value = [headers[2]];
+    await tester.pumpAndSettle();
+    List<EffectId?> folders() => [
+      for (final effect in session.activeLayer!.effects) effect.folderId,
+    ];
+    final folder = session.activeLayer!.effects.first;
+    expect(folders(), [null, folder.id, null, null], reason: '⛔premise');
+    final folderRow = LaneRowAddress(
+      headers[0].layerId,
+      effectGroupLaneId(folder.id),
+    );
+    final lit = find.descendant(
+      of: find.byType(EffectsPanel),
+      matching: key('timeline-row-swallow-${folder.id.value}'),
+    );
+
+    final into = await dragOver(tester, headers[2], nameOf(tester, folderRow));
+    expect(lit, findsOneWidget);
+    expect(
+      session.layerRowDragVerbs.inFlight.value!.joinLabel,
+      contains(folder.name!),
+    );
+    await into.up();
+    await tester.pumpAndSettle();
+    expect(lit, findsNothing);
+    expect(folders(), [null, folder.id, folder.id, null]);
+    expect(
+      effectGroupLaneId(session.activeLayer!.effects[1].id),
+      headers[2].laneId,
+      reason: 'first of what it holds',
+    );
+
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(folders(), [null, folder.id, null, null], reason: 'one undo');
+
+    session.rowSelectionVerbs.rowSelection.value = [headers[0]];
+    await tester.pumpAndSettle();
+    final out = await dragOver(
+      tester,
+      headers[0],
+      nameOf(tester, headers[1]) - const Offset(0, 9),
+    );
+    await out.up();
+    await tester.pumpAndSettle();
+    expect(folders(), everyElement(isNull));
   });
 
   testWidgets('a right press on the panel\'s row opens the row\'s menu, the '

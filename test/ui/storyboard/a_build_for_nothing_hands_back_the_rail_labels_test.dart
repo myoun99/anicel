@@ -962,7 +962,7 @@ void main() {
         onUpdate: (rows, slot, {pointer}) =>
             moves.add([for (final row in rows) row.name]),
         onTrackUpdate: (_) {},
-        onEffectUpdate: (_, _, _, {onRow}) {},
+        onEffectUpdate: (_, _, {onRow}) {},
         onEnd: () {},
         onCancel: () {},
       );
@@ -1013,7 +1013,7 @@ void main() {
       onRowTarget: (_, _, _) {},
       onUpdate: (_, _, {pointer}) => heard.add(pointer),
       onTrackUpdate: (_) {},
-      onEffectUpdate: (_, _, _, {onRow}) {},
+      onEffectUpdate: (_, _, {onRow}) {},
       onEnd: () {},
       onCancel: () {},
     );
