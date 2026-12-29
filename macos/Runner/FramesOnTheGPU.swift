@@ -13,29 +13,30 @@ import Metal
 /// waits for the frame two back, OpenGL copies as it is handed. On macOS
 /// FlutterSurfaceManager waits till a frame is SCHEDULED, and nothing bounds
 /// how many are. 🔬On a virtual macOS 15 the app stood up to 20 behind as it
-/// started, and its letters or icons were broken 6 times in 6; held to three,
-/// 0 in 6. On a real Mac (A18 Pro, macOS 27.2) a bare Flutter app broke the
-/// same way under a load laid on purpose, and the app itself was not seen to.
+/// started, and its letters or icons were broken 6 times in 6; held so by this,
+/// 0 in 6, a release build too. On a real Mac (A18 Pro, macOS 27.2) opened
+/// while another program filled the GPU, it stood 5, 7 and 12 behind and broke
+/// 3 times in 3; held, 0 in 5.
 /// What a glyph atlas took broken stayed broken till it was drawn again.
 ///
 /// ⛔Not a wait for the GPU: a frame waits for the third before it alone, and
-/// where the GPU keeps up that is long through.
+/// where the GPU keeps up that is long through — over three strokes on that
+/// Mac no frame waited.
 ///
 /// ⚠️FLUTTER'S OWN CLASS, BY ITS NAMES — no part of its interface. A Flutter
 /// that names them otherwise is not held, so a test reads them in the source
 /// of the one we build with (a_mac_overwrites_no_letters_still_unread_test),
 /// and is red as well the day Flutter bounds them itself.
-///
-/// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
 enum FramesOnTheGPU {
   /// How many frames may be on their way at once. The one written next goes
   /// into the buffer of the fourth back.
   private static let atMost = 3
 
   /// How long a frame waits for one before it: a GPU that answers no more
-  /// leaves the app slow, not stopped. As long as Flutter gives its own wait
-  /// for a drawable on iOS (FlutterMetalLayer.nextTexture).
-  private static let patience = DispatchTimeInterval.seconds(1)
+  /// leaves the app slow, not stopped. 🔬As it opened on the virtual macOS 15
+  /// one frame in each of 6 runs took 1.1 to 1.5 s (검증/맥 2026-12-29), and a
+  /// wait of one second let the next write over it.
+  private static let patience = DispatchTimeInterval.seconds(5)
 
   /// What says that each of the latest frames on Flutter's queue is through,
   /// oldest first. One list for every view: they draw from the same four
