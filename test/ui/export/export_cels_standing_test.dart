@@ -10,10 +10,12 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
@@ -80,6 +82,7 @@ void main() {
     Cut cut, {
     CelsExportSpec spec = celsAlone,
     ExportCelsCutDelta? delta,
+    CelDrawn drawn = everyFrameDrawn,
   }) {
     final overrides = delta == null
         ? ExportProjectOverrides()
@@ -95,7 +98,7 @@ void main() {
         createdAt: DateTime.utc(2026),
       ),
       activeCutId: cutId,
-      drawn: everyFrameDrawn,
+      drawn: drawn,
       spec: spec,
       overrides: overrides,
     );
@@ -200,6 +203,119 @@ void main() {
       // Another cut shown and this one again: read once more.
       expect(plan.leftOutOf(cutId).single.fileName, 'A1.png');
       expect(plan.leftOutOf(const CutId('other')), isEmpty);
+    });
+
+    // 🗣️I-153-Q5 (유저 2026-12-18): 「흐린 줄에 경고」 — of a cel that holds
+    // a picture and wears no name.
+    test('🚨a row tells how many of its drawings are no file for want of a '
+        'name — whether its switch is on or off, and not of one with no '
+        'picture, one no block places, or one that is the layer itself', () {
+      Frame nameless(String id) => Frame(id: FrameId(id), duration: 1);
+      Layer mixed(String id, {LayerMark mark = key, LayerKind? kind}) => Layer(
+        id: LayerId(id),
+        name: id,
+        kind: kind ?? LayerKind.animation,
+        mark: mark,
+        frames: [
+          frame('$id-1', '1'),
+          nameless('$id-x'),
+          nameless('$id-y'),
+          nameless('$id-empty'),
+          nameless('$id-loose'),
+        ],
+        timeline: {
+          for (final (at, cel) in ['1', 'x', 'y', 'empty'].indexed)
+            at: TimelineExposure.drawing(FrameId('$id-$cel'), length: 1),
+        },
+      );
+      final cut = Cut(
+        id: cutId,
+        name: '301',
+        duration: 8,
+        canvasSize: const CanvasSize(width: 8, height: 8),
+        layers: [
+          mixed('off', mark: layout),
+          mixed('on'),
+          row('named', 'named', ['1']),
+          Layer(
+            id: const LayerId('new'),
+            name: 'new',
+            mark: key,
+            frames: [nameless('new-x')],
+          ),
+          mixed('conte', kind: LayerKind.storyboard),
+          Layer(
+            id: const LayerId('book'),
+            name: 'BOOK',
+            kind: LayerKind.image,
+            mark: key,
+            frames: [nameless('book-x')],
+          ),
+          createCameraLayer(cutId: cutId),
+        ],
+      );
+      final (:rows, :plan) = board(
+        cut,
+        drawn: (_, row, cel) => cel != FrameId('${row.value}-empty'),
+      );
+      expect(plan.unnamedOf(cutId), {
+        const LayerId('off'): 2,
+        const LayerId('on'): 2,
+        const LayerId('new'): 1,
+      });
+      expect(plan.unnamedOf(const CutId('other')), isEmpty);
+      expect(
+        {
+          for (final row in rows.whereType<ExportCelsLayerRow>())
+            row.idValue: row.unnamed,
+        },
+        containsPair('new', 1),
+      );
+      int said(String id) => (of(rows, id) as ExportCelsLayerRow).unnamed;
+      expect([said('off'), said('on'), said('named'), said('book')], [
+        2,
+        2,
+        0,
+        0,
+      ]);
+      expect(of(rows, 'new').sheets, isEmpty, reason: '⛔premise: no file');
+      expect(of(rows, 'off').state, BooleanMix.off, reason: '⛔premise');
+    });
+
+    test('🚨a cut whose only drawing wants a name is a cut of the list — '
+        'there is where it says so — and one with no drawing at all is not', () {
+      Cut one(String id, List<Frame> frames) => Cut(
+        id: CutId(id),
+        name: id,
+        duration: 8,
+        canvasSize: const CanvasSize(width: 8, height: 8),
+        layers: [
+          Layer(id: LayerId('$id-a'), name: 'A', mark: key, frames: frames),
+          createCameraLayer(cutId: CutId(id)),
+        ],
+      );
+      final plan = buildExportCelGroupPlan(
+        project: Project(
+          id: const ProjectId('project'),
+          name: 'Project',
+          tracks: [
+            Track(
+              id: const TrackId('track'),
+              name: 'Track',
+              cuts: [
+                one('nameless', [Frame(id: const FrameId('x'), duration: 1)]),
+                one('blank', []),
+                one('named', [frame('y', '1')]),
+              ],
+            ),
+          ],
+          createdAt: DateTime.utc(2026),
+        ),
+        activeCutId: const CutId('blank'),
+        drawn: everyFrameDrawn,
+        spec: celsAlone.copyWith(scope: ExportScopeKind.project),
+      );
+      expect(plan.listedCuts, {const CutId('nameless'), const CutId('named')});
     });
 
     test('🚨a block turned on in a row left out comes on alone, the row with '

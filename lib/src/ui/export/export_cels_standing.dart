@@ -38,6 +38,7 @@ class ExportCelsListing {
     ...layerRows(
       plan.sheets.where((sheet) => sheet.cut.id == cut.id),
       leftOut: plan.leftOutOf(cut.id),
+      unnamed: plan.unnamedOf(cut.id),
     ),
     ...documentRows(
       plan.documents.where((sheet) => sheet.listedIn.id == cut.id),
@@ -74,9 +75,13 @@ class ExportCelsListing {
   /// with no file to write out of the list (「안보이게 해도 된다고생각」), and
   /// took it back within the hour. ↩️Such a row had no block till it was
   /// switched on once (F-751).
+  ///
+  /// [unnamed] is how many drawings of each stack are no file for want of a
+  /// name ([ExportCelGroupPlan.unnamedOf]).
   List<ExportCelsLayerRow> layerRows(
     Iterable<ExportCelSheet> sheets, {
     required Iterable<ExportCelSheet> leftOut,
+    required Map<LayerId, int> unnamed,
   }) {
     final layers = cut.layers;
     Map<LayerId, List<ExportCelSheet>> byBase(Iterable<ExportCelSheet> sheets) =>
@@ -93,6 +98,7 @@ class ExportCelsListing {
               state: exportRowState(files),
               sheets: files,
               leftOut: !held.containsKey(layer.id),
+              unnamed: unnamed[layer.id] ?? 0,
             ),
     ];
   }
