@@ -9,6 +9,8 @@ import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/ui/dialogs/se_instance_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/widgets/cursor_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -69,8 +71,8 @@ void main() {
     ];
   }
 
-  testWidgets('🎯a line pressed on the paper opens its window, over the cell '
-      'stood in', (tester) async {
+  testWidgets('🎯a line pressed on the paper opens its window, and goes to '
+      'no cell (F-753-Q1 = a)', (tester) async {
     final (s, page) = await pumpContePaper(
       tester,
       film: filmWith([
@@ -78,12 +80,15 @@ void main() {
       ]),
     );
 
+    final stoodIn = s.activeCutOrNull?.id;
+    expect(stoodIn?.value, isNot('c'), reason: '⛔전제: in another cut');
+
     await press(tester, page, 2.5);
 
     expect(opened(tester).creating, isFalse);
     expect(opened(tester).initialDialogue, 'いいえ');
     expect(opened(tester).initialPlace, (start: 1, length: 4));
-    expect(s.activeCutOrNull?.id.value, 'c');
+    expect(s.activeCutOrNull?.id, stoodIn);
   });
 
   testWidgets('of two lines in a cell, the one pressed', (tester) async {
@@ -159,6 +164,8 @@ void main() {
 
     expect(find.byType(SeInstanceDialog), findsNothing);
     expect(linesOf(s), [(0, 3, 'ひみつ')]);
+    expect(cursorNotices.message, AppText.strings.noticeNoSeLayer);
+    await tester.pump(CursorNoticeController.defaultDuration);
   });
 
   testWidgets('with the brush on, the column is drawn on', (tester) async {

@@ -1,3 +1,4 @@
+import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/conte/conte_page_tabs.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -57,12 +58,10 @@ void main() {
     WidgetTester tester,
     ContePageLayout page,
     Offset from,
-    double cells,
-  ) async {
-    final gesture = await tester.startGesture(
-      from,
-      kind: PointerDeviceKind.mouse,
-    );
+    double cells, {
+    PointerDeviceKind kind = PointerDeviceKind.mouse,
+  }) async {
+    final gesture = await tester.startGesture(from, kind: kind);
     final to = (cells + 0.05 * cells.sign) * page.metrics.rowHeight;
     for (var step = 1; step <= 6; step += 1) {
       await gesture.moveTo(from + Offset(0, to * step / 6));
@@ -208,7 +207,8 @@ void main() {
     );
     expect(lineAt(), 5);
     s.historyManager.undo();
-    expect((lineAt(), panelsOf(s)), (1, film));
+    expect(lineAt(), 1);
+    expect(panelsOf(s), film);
     await tester.pumpAndSettle();
 
     await drop(
@@ -219,6 +219,30 @@ void main() {
     s.historyManager.undo();
     expect((lineAt(), orderOf(s).first), (1, 'a'));
   });
+
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.stylus]) {
+    testWidgets('🎯a ${kind.name} on a handle carries it, and the paper '
+        'stays where it is', (tester) async {
+      final (s, page) = await pumpContePaper(tester);
+      CanvasViewport view() =>
+          tester.widget<ConteBookPage>(keyed('conte-page-2')).views.live;
+      final before = view();
+
+      final hand = await carry(
+        tester,
+        page,
+        handle(tester, cel: 'A'),
+        1,
+        kind: kind,
+      );
+      expect(shownCells(tester).take(2), ['', '走る']);
+      expect(view(), before);
+      await drop(tester, hand);
+
+      expect(panelsOf(s).first, ('a', 0, 4, ''));
+      expect(view(), before);
+    });
+  }
 
   testWidgets('a handle pressed and let go is a press on its cell; brought '
       'back to where it was, it moved nothing', (tester) async {

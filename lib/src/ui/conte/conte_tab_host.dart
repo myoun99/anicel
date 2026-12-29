@@ -583,9 +583,10 @@ class _ConteTabHostState extends State<ConteTabHost> {
 
   /// The DIALOGUE column pressed by [cell]'s rows: the window of the [line]
   /// pressed — or, where the cell writes none, of the one that would stand
-  /// there (`SeEntries.seLineSeatIn`) — over the cell stood in.
+  /// there (`SeEntries.seLineSeatIn`). ⛔It goes to no cell: the words'
+  /// columns are written in, and only the two ends of a row and its picture
+  /// go to it (F-753-Q1 = a, 유저 2026-12-26).
   void _pressDialogue(ContePlacedCell cell, ConteDialogueLine? line) {
-    _selectCell(cell);
     if (line?.of case (:final row, :final start)) {
       unawaited(
         editSeEntryInstance(
@@ -1048,8 +1049,11 @@ class _ConteTabHostState extends State<ConteTabHost> {
             when shown.isNotEmpty)
           _photoDrop(controller, shown, live),
         // Over the pen's layer and the photos': the brush on or off, a
-        // handle and a ＋ are pressed — the ＋ where the two meet.
+        // handle and a ＋ are pressed — the ＋ where the two meet. Keyed:
+        // the pen's layer goes from under the handles as one of them begins
+        // to carry, and a layer made anew would drop it.
         Positioned.fill(
+          key: const ValueKey<String>('conte-paper-tabs'),
           child: ContePaperTabs(
             tabs: [
               for (final at in placed)

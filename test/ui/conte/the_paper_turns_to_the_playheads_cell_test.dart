@@ -27,6 +27,8 @@ import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/sheet/sheet_playhead.dart';
+import 'package:anicel/src/ui/widgets/cursor_notice.dart'
+    show CursorNoticeController;
 
 import '../../helpers/a_canvas_whose_frame_is_told.dart';
 
@@ -290,6 +292,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(session.activeCutId, const CutId('1'));
+    // This film has no S row to write a line on, and the press says so.
+    await tester.pump(CursorNoticeController.defaultDuration);
   });
 
   /// Cuts `1` and `2` of 24 frames joined by an O.L of 12 on frames
