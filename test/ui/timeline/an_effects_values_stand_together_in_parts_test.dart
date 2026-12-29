@@ -268,6 +268,20 @@ void main() {
       expect(drawn(seatOf(), standsOn: radius), [radius]);
     });
 
+    test('two graphs of the same lanes are not one where a lane has gone '
+        'to another part', () {
+      TimelineGraphSeat of(List<String> under) => TimelineGraphSeat(
+        groupKey: key,
+        graph: const LaneGraph(),
+        lanes: [shape, radius, center],
+        picked: const [],
+        pinned: const [],
+        parts: {shape: under},
+      );
+      expect(of([radius, center]), of([radius, center]));
+      expect(of([radius]), isNot(of([radius, center])));
+    });
+
     test('folded it shows none, and is no lane picked or stood on', () {
       final folded = {whole, light};
       final all = seatOf(open: folded).lanes;
