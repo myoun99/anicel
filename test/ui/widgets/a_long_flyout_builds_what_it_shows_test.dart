@@ -1,6 +1,7 @@
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 🚨A LIST OF THOUSANDS BUILDS THE ROWS IT SHOWS (card
@@ -210,6 +211,48 @@ void main() {
       tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
       0,
     );
+  });
+
+  testWidgets('the arrow keys walk it row by row, past what was built', (
+    tester,
+  ) async {
+    await open(tester, [
+      for (var n = 0; n < 1500; n += 1)
+        // One far down is the widest, and is built from the first.
+        row(n, label: n == 900 ? 'a name longer than any other' : 'c$n'),
+    ]);
+    await tester.pumpAndSettle();
+    int? stoodOn() {
+      final at = FocusManager.instance.primaryFocus?.context;
+      String? key;
+      at?.visitAncestorElements((element) {
+        if (element.widget.key case ValueKey<String>(:final value)
+            when value.startsWith('row-')) {
+          key = value;
+        }
+        return key == null;
+      });
+      return key == null ? null : int.parse(key!.substring(4));
+    }
+
+    Future<void> press(LogicalKeyboardKey arrow) async {
+      await tester.sendKeyEvent(arrow);
+      await tester.pumpAndSettle();
+    }
+
+    await press(LogicalKeyboardKey.arrowDown);
+    final first = stoodOn();
+    expect(first, isNotNull, reason: '⛔premise: the keys reach the list');
+    for (var step = 1; step <= 40; step += 1) {
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(stoodOn(), first! + step);
+      expect(shows(tester, first + step), isTrue);
+    }
+    for (var step = 39; step >= 0; step -= 1) {
+      await press(LogicalKeyboardKey.arrowUp);
+      expect(stoodOn(), first! + step);
+      expect(shows(tester, first + step), isTrue);
+    }
   });
 
   testWidgets('a list the window holds builds every row of it', (
