@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -1554,23 +1555,39 @@ void main() {
 
     test('🚨a device whose clock stands holds no run: it goes on without '
         'sound, and says so', () async {
+      // Opened anew off this thread, as in the app: run here it would be
+      // open again before it could be asked whether it is opening.
+      final corpus = debugWorkersRunHere;
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = corpus);
       final (device, transport) = await onTheHeadset();
       device.debugNullHeadset(connected: true, still: true);
       controller.play(scope: PlaybackScope.activeCut, startGlobalFrame: 3);
       expect(transport.carryingPlayback, isTrue, reason: 'premise');
       expect(
         await pollUntil(
-          () => transport.clockStatus() == null,
+          () {
+            transport.clockStatus();
+            return transport.outputRefused;
+          },
         ),
         isTrue,
-        reason: 'the run goes by its own clock',
       );
-      expect(transport.outputRefused, isTrue);
       expect(controller.playlistFrame, 3, reason: 'from where it stands');
       expect(controller.isPlaying, isTrue);
-      // A turn is enough for an open that finds nothing to do.
-      await Future<void>.delayed(Duration.zero);
+      // Microtasks are enough for an open that finds nothing to do, and a
+      // worker's answer is no microtask: however fast it opens, it is not
+      // back yet. ⚠️So the wait above ends on the look that finds it
+      // standing — ↩️on the next look, ten milliseconds on, it was open.
+      for (var turn = 0; turn < 50; turn += 1) {
+        await Future<void>.value();
+      }
       expect(device.isOpening, isTrue, reason: 'opened anew for the next');
+      expect(
+        transport.clockStatus(),
+        isNull,
+        reason: 'the run goes by its own clock',
+      );
 
       await pollUntil(() => !device.isOpening);
       device.debugNullHeadset(connected: true);
