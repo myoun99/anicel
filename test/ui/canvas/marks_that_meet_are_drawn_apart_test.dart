@@ -29,6 +29,16 @@ void main() {
     expect(aside, const [Offset.zero, Offset(15, 0), Offset(0, 15)]);
   });
 
+  test('🚨one that gave is met where it is drawn, not where it stood', () {
+    final aside = marksKeptApart(const [
+      (at: Offset(50, 50), size: size, gives: Offset.zero),
+      (at: Offset(50, 50), size: size, gives: right),
+      (at: Offset(50, 50), size: size, gives: right),
+    ]);
+    // Each 16 clear of the last, by threes.
+    expect(aside, const [Offset.zero, Offset(18, 0), Offset(36, 0)]);
+  });
+
   test('a mark with no way to give keeps its place, met or not', () {
     expect(
       marksKeptApart(const [

@@ -16,6 +16,7 @@ import 'package:anicel/src/ui/canvas/row_transform_box.dart';
 import 'package:anicel/src/ui/input/control_press_claim.dart'
     show SurfaceDragClaim;
 import 'package:anicel/src/ui/timeline/transform_lane_editing.dart';
+import 'package:anicel/src/ui/widgets/handle_mark.dart';
 
 import '../../helpers/the_points_the_os_saw.dart';
 
@@ -70,6 +71,7 @@ void main() {
     bool Function(CanvasPoint at)? stage,
     ValueChanged<PointerDownEvent>? onPressedPast,
     List<RowBoxTangent> tangents = const [],
+    List<RowBoxMark> marks = const [],
   }) => RowTransformBox(
     corners: at ?? corners,
     pose: pose ?? TransformPose(center: anchor),
@@ -92,6 +94,7 @@ void main() {
         (at: anchor, value: anchor, landing: into(anchors)),
     ],
     tangents: tangents,
+    marks: marks,
   );
 
   Future<void> pumpBox(WidgetTester tester, Widget child) async {
@@ -1388,6 +1391,69 @@ void main() {
     });
   });
 
+  group('its marks as they are painted', () {
+    RowBoxMark mark(
+      HandleMarkShape shape,
+      double x, {
+      Color? colour,
+      double share = 0,
+    }) => (
+      shape: shape,
+      at: CanvasPoint(x: x, y: 60),
+      aside: Offset.zero,
+      share: share,
+      colour: colour,
+      landing: into([]),
+    );
+    final painted = find.descendant(
+      of: find.byKey(const ValueKey<String>('row-transform-box')),
+      matching: find.byType(CustomPaint),
+    );
+
+    testWidgets('🚨of two over one another the one a press takes, the first, '
+        'is on top', (tester) async {
+      const first = Color(0xFFC81E1E);
+      const second = Color(0xFF1E1EC8);
+      await pumpBox(
+        tester,
+        box(
+          marks: [
+            mark(HandleMarkShape.pick, 60, colour: first),
+            mark(HandleMarkShape.pick, 66, colour: second),
+          ],
+        ),
+      );
+      expect(painted, _drawsDiscsInOrder(second, first));
+      expect(painted, isNot(_drawsDiscsInOrder(first, second)));
+    });
+
+    testWidgets('a strip is full as far as its share', (tester) async {
+      Future<double> filled(double share) async {
+        await pumpBox(
+          tester,
+          box(marks: [mark(HandleMarkShape.strip, 60, share: share)]),
+        );
+        double? wide;
+        expect(
+          painted,
+          paints..everything((method, arguments) {
+            // The last drawn of its three: its ground, its line, its share.
+            if (method == #drawRRect) {
+              wide = (arguments[0] as RRect).width;
+            }
+            return true;
+          }),
+        );
+        return wide!;
+      }
+
+      final whole = await filled(1);
+      expect(whole, closeTo(handleStripLong - 3, 1e-9));
+      expect(await filled(0.25), closeTo(whole / 4, 1e-9));
+      expect(await filled(0), 0);
+    });
+  });
+
   /// 🚨★★★**THE HANDLE OR THE KNOB THE HAND IS ON IS DRAWN AS BIG AS IT IS
   /// TAKEN** (H79) — a mouse over the row's box, as the hand is.
   ///
@@ -1451,6 +1517,16 @@ void main() {
       expect(chrome(), _drawsCircle(const Offset(50, 20), 7));
     });
   });
+}
+
+/// What paints a circle in [first], and after it one in [then].
+PaintPattern _drawsDiscsInOrder(Color first, Color then) {
+  bool fills(Symbol method, List<dynamic> arguments, Color color) =>
+      method == #drawCircle &&
+      (arguments[2] as Paint).color.toARGB32() == color.toARGB32();
+  return paints
+    ..something((method, arguments) => fills(method, arguments, first))
+    ..something((method, arguments) => fills(method, arguments, then));
 }
 
 /// What paints a rect of [rect] among the rest — `paints..rect` reads only

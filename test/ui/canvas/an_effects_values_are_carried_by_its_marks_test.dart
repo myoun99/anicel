@@ -452,6 +452,33 @@ void main() {
     s.undo();
     await tester.pump();
     expect(effectOf(s), effect, reason: 'one undo');
+
+    // It is under the hand all the way, and back at the foot for the next.
+    PaintPattern drawnUnder(Offset at) => paints
+      ..something(
+        (method, arguments) =>
+            method == #drawCircle &&
+            ((arguments[0] as Offset) - (at - origin)).distance < 0.01,
+      );
+    final painted = find.descendant(
+      of: find.byKey(const ValueKey<String>('row-transform-box')),
+      matching: find.byType(CustomPaint),
+    );
+    final again = await tester.startGesture(
+      foot,
+      kind: PointerDeviceKind.mouse,
+    );
+    await again.moveTo(onScreen(-60));
+    await tester.pump();
+    expect(painted, drawnUnder(onScreen(-60)));
+    await again.moveTo(onScreen(-100));
+    await tester.pump();
+    expect(painted, drawnUnder(onScreen(-100)));
+    expect(painted, isNot(drawnUnder(foot)));
+    await again.up();
+    await tester.pump();
+    expect(painted, drawnUnder(foot));
+    expect(painted, isNot(drawnUnder(onScreen(-100))));
     await wrapUp(tester);
   });
 
@@ -467,6 +494,10 @@ void main() {
     // From where it is drawn, by as far as the hand goes and no further.
     await carry(tester, 0, const [Offset(25, 0), Offset(25, 0)]);
     expect(valueOf(s, 'sphereRadius'), 50);
+
+    // Across what it stands on, it is the least it may be.
+    await carry(tester, 0, const [Offset(-60, 0), Offset(-60, 0)]);
+    expect(valueOf(s, 'sphereRadius'), 0);
     await wrapUp(tester);
   });
 
