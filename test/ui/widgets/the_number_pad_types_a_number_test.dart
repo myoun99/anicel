@@ -198,6 +198,20 @@ void main() {
     );
   });
 
+  testWidgets('a whole number\'s field takes digits alone, off the '
+      'keyboard that has no point', (tester) async {
+    final typed = await pumpBox(tester, text: '4', digitsOnly: true);
+    await openPad(tester);
+    await openThePadsKeyboard(tester);
+    expect(
+      tester.widget<TextField>(field).keyboardType,
+      TextInputType.number,
+    );
+    await tester.enterText(field, '１2a-3.');
+    await press(tester, 'enter');
+    expect(typed, ['123']);
+  });
+
   testWidgets('✓ hands on what an IME still composes, its numerals '
       'half-width', (tester) async {
     final typed = await pumpBox(tester);
