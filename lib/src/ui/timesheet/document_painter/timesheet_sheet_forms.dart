@@ -161,8 +161,25 @@ final class _OurSheetForm extends _SheetForm {
     _padding + TimesheetDocumentLayout.headerBandHeight,
   );
 
+  /// The logo's part of the header band where the sheet prints one: about
+  /// the name's box.
+  static const double _logoShare = 0.145;
+
+  /// The logo's box, the last of the band — null on a sheet that prints
+  /// none ([TimesheetDocument.printedLogo]), whose boxes keep the whole of
+  /// it.
+  late final Rect? logoBox = _layout.document.printedLogo == null
+      ? null
+      : Rect.fromLTRB(
+          headerBand.right - headerBand.width * _logoShare,
+          headerBand.top,
+          headerBand.right,
+          headerBand.bottom,
+        );
+
   /// Width fractions of the header boxes when all print; hiding boxes
-  /// renormalizes the rest over the band. Proportions follow the user's
+  /// renormalizes the rest over the band, or over what of it the logo
+  /// leaves ([logoBox]). Proportions follow the user's
   /// reference sheets (R7-⑥): a slim Ep.no box, the Title clearly widest,
   /// then compact Cut/Duration/Name/Page boxes.
   static const Map<TimesheetHeaderField, double> _fractions = {
@@ -177,7 +194,13 @@ final class _OurSheetForm extends _SheetForm {
 
   @override
   List<TimesheetHeaderBox> headerBoxes(List<TimesheetHeaderField> shown) {
-    final band = headerBand;
+    final whole = headerBand;
+    final band = Rect.fromLTRB(
+      whole.left,
+      whole.top,
+      logoBox?.left ?? whole.right,
+      whole.bottom,
+    );
     var total = 0.0;
     for (final field in shown) {
       total += _fractions[field]!;

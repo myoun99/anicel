@@ -106,6 +106,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
   late TimesheetSheet? _kind = widget.sheet?.kind;
   late bool _fixedText = widget.initialInfo.sheetFixedText;
   late bool _shortBooks = widget.initialInfo.sheetBookNamesShortened;
+  late bool _logo = widget.initialInfo.sheetLogo;
 
   /// The cut's own fixed text as picked — null until one is, so saving
   /// leaves it as it stands.
@@ -135,6 +136,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         cellExposureBarThreshold: () => _cellLine.threshold,
         sheetFixedText: _fixedText,
         sheetBookNamesShortened: _shortBooks,
+        sheetLogo: _logo,
       ),
       kind: _kind,
       cutFixedText: _cutFixedText,
@@ -309,6 +311,8 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
     }
   });
 
+  /// The header's boxes, and after them the logo's — the one that is off
+  /// until it is put in ([TimesheetInfo.sheetLogo]).
   Widget _headerBoxes() => PillStrip(
     items: [
       for (final field in TimesheetHeaderField.values)
@@ -318,6 +322,12 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
           selected: !_hiddenFields.contains(field),
           onTap: () => _toggleField(field),
         ),
+      PillItem(
+        keyValue: 'timesheet-format-visible-logo',
+        label: AppText.strings.sheetFormLogoGroup,
+        selected: _logo,
+        onTap: () => setState(() => _logo = !_logo),
+      ),
     ],
   );
 
