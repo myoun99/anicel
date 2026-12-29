@@ -28,8 +28,6 @@ const _CHECKOUT: Option<&str> = option_env!("QA_CHECKOUT");
 
 #[cfg(target_os = "android")]
 mod android;
-#[cfg(any(test, target_os = "android"))]
-mod crop;
 #[cfg(target_os = "ios")]
 mod ios;
 #[cfg(test)]
