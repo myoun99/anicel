@@ -674,8 +674,9 @@ class GpuEngine {
   /// A compose was handed over — [GpuComposite.run], [GpuComposite.show],
   /// [GpuScreen.compose], [GpuScreen.composeOver] — or a move, which keeps
   /// a buffer as they do ([GpuComposite.move]), or a stack shown with a
-  /// buffer opened ([GpuScreen.showStack]), or a frame of an export: made
-  /// ([GpuExport.blank], [GpuExport.shown]), converted, read back
+  /// buffer opened ([GpuScreen.showStack]), or a frame of an export: shot
+  /// ([surfaceOfAShot]), made ([GpuExport.blank], [GpuExport.shown]),
+  /// converted, read back
   /// ([GpuReadout.mapping]) — each takes a buffer kept: a hand is at work,
   /// and rests once none is for [restsAfter]. The engine takes the rest
   /// in turn behind what it was handed before, this isolate waiting for
@@ -1067,14 +1068,37 @@ class GpuEngine {
     int height, {
     required bool bgra,
     bool asTheDriverChooses = false,
-  }) {
-    final surface = rust.surfaceNew(
-      _engine,
+  }) => _surfaceOrWhy(
+    rust.surfaceNew(_engine, width, height, bgra, !asTheDriverChooses),
+    width,
+    height,
+    bgra: bgra,
+    asTheDriverChooses: asTheDriverChooses,
+  );
+
+  /// A texture of [width] × [height] 8-bit texels, BGRA when [bgra], for a
+  /// frame to be shown on and copied from ([GpuExport.shown]), which
+  /// nothing else shows: one of the engine's own, kept from the last shot
+  /// of the size while a hand is at work ([restsAfter]). What lies on it is
+  /// what that shot left: a frame is shown over all of it.
+  GpuSurface surfaceOfAShot(int width, int height, {required bool bgra}) {
+    _handAtWork();
+    return _surfaceOrWhy(
+      rust.surfaceOfAShot(_engine, width, height, bgra),
       width,
       height,
-      bgra,
-      !asTheDriverChooses,
+      bgra: bgra,
+      asTheDriverChooses: false,
     );
+  }
+
+  GpuSurface _surfaceOrWhy(
+    Pointer<rust.Surface> surface,
+    int width,
+    int height, {
+    required bool bgra,
+    required bool asTheDriverChooses,
+  }) {
     if (surface == nullptr) {
       throw GpuRefused(_lastError());
     }

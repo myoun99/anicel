@@ -308,7 +308,7 @@ Future<GpuShown> _oneShot(
               )
         : null;
     final tools = await session.renderCaches.framePictureStore.tools;
-    final raster = target = ScreenTexture.surfaceOf(
+    final raster = target = ScreenTexture.surfaceOfAShot(
       tools.composite.engine,
       output.width,
       output.height,

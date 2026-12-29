@@ -106,7 +106,7 @@ impl Under {
     /// ⚠️Before whoever asks for a done behind this is told of it
     /// ([`Engine::done_then`]), and so before the app lays a hole over it.
     pub(super) fn show(&mut self, engine: &Engine, surface: &Surface, at: (i32, i32)) -> Option<()> {
-        let Some(buffer) = NonNull::new(surface.shared.raw()) else {
+        let Some(buffer) = NonNull::new(surface.raw()) else {
             return fail("a surface with no buffer to hand over".to_owned());
         };
         // SAFETY: the surface's own, live through this.

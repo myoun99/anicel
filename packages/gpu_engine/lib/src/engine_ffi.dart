@@ -444,6 +444,16 @@ external Pointer<Surface> surfaceNew(
   bool forTheCpuToo,
 );
 
+@Native<Pointer<Surface> Function(Pointer<Engine>, Uint32, Uint32, Bool)>(
+  symbol: 'gpu_engine_surface_of_a_shot',
+)
+external Pointer<Surface> surfaceOfAShot(
+  Pointer<Engine> engine,
+  int width,
+  int height,
+  bool bgra,
+);
+
 @Native<Size Function(Pointer<Surface>, Pointer<Uint8>, Size)>(
   symbol: 'gpu_engine_surface_laid_said',
 )

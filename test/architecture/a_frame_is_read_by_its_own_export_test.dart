@@ -62,7 +62,7 @@ void main() {
     );
     expect(
       shots,
-      contains('ScreenTexture.surfaceOf('),
+      contains('ScreenTexture.surfaceOfAShot('),
       reason: '⛔premise: the shot opens its target here',
     );
     expect(RegExp(r'\bappGpuEngine\b').allMatches(shots), isEmpty);

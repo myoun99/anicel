@@ -157,6 +157,9 @@ pub struct Engine {
     /// The buffers a show was drawn through, kept for the next show
     /// (kernels/composite's `Spares`, `Drawn::draw_on`).
     pub(crate) drawn_spares: crate::kernels::composite::Spares<wgpu::Texture>,
+    /// The textures shots were shown on, kept for the next
+    /// (`platform::Surface::of_a_shot`).
+    pub(crate) shots: crate::kernels::composite::Spares<wgpu::Texture>,
     /// The buffers an export made its frames in, and what it made of them,
     /// kept for the next frame (kernels/composite's `Spares`).
     pub(crate) exported: crate::kernels::composite::Spares,
@@ -1444,7 +1447,7 @@ impl Engine {
             let pages = pages.clone();
             crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work))
         }
-        let (spares, drawn_spares) = (kept_on(&pages), kept_on(&pages));
+        let (spares, drawn_spares, shots) = (kept_on(&pages), kept_on(&pages), kept_on(&pages));
         let (exported, read_back) = (kept_on(&pages), kept_on(&pages));
         Some(Self {
             queue: Queue {
@@ -1475,6 +1478,7 @@ impl Engine {
             plans: Default::default(),
             spares,
             drawn_spares,
+            shots,
             exported,
             read_back,
             refusals,
@@ -2926,7 +2930,6 @@ fn used(rest: wgpu::Limits) -> wgpu::Limits {
 /// A texture of the engine's own that a compute pass stores to, the grid
 /// screen's pass draws on ([`crate::platform::SURFACE_USES`]) and a copy
 /// reads — shared with nothing.
-#[cfg(any(test, target_os = "android"))]
 pub(crate) fn storage_texture(
     device: &wgpu::Device,
     width: u32,

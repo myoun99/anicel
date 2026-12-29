@@ -12,6 +12,9 @@ use crate::kernels::composite::abi::{
 use crate::kernels::export::shown_tests::shown_on;
 use crate::kernels::export::tests::premultiplied;
 use crate::kernels::pool::folded_tests::{numbered, told};
+use crate::platform::{
+    gpu_engine_surface_free, gpu_engine_surface_handle, gpu_engine_surface_of_a_shot, gpu_engine_surface_texture,
+};
 use crate::testing::{an_engine_of_its_own, last_error};
 
 const MIB: u64 = 1 << 20;
@@ -86,6 +89,22 @@ impl Own {
 
     fn kept(&self) -> (u64, u64) {
         (self.engine.exported.bytes(), self.engine.read_back.bytes())
+    }
+
+    /// A surface of a shot made and let go of, and the texture it was.
+    fn shot(&self, width: u32, height: u32, bgra: bool) -> wgpu::Texture {
+        // SAFETY: the engine is live; the surface is let go of once, and its
+        // texture is read before.
+        let texture = unsafe {
+            let surface = gpu_engine_surface_of_a_shot(&self.engine, width, height, bgra);
+            assert!(!surface.is_null(), "{}", last_error());
+            assert!(gpu_engine_surface_handle(surface).is_null(), "nothing shows it");
+            let texture = (*gpu_engine_surface_texture(surface)).clone();
+            gpu_engine_surface_free(surface);
+            texture
+        };
+        self.engine.on_thread(|| ());
+        texture
     }
 }
 
@@ -232,21 +251,69 @@ fn an_exports_buffers_are_let_go_of_at_a_rest_and_given_back_with_the_idle_bytes
     };
     let before = idle();
     own.frames(37, 21);
+    own.shot(37, 21, false);
     let kept = own.kept();
     assert!(kept.0 > 0 && kept.1 > 0, "the premise: both kept past the frame");
-    assert_eq!(idle(), before + kept.0 + kept.1, "counted among the bytes kept for no picture");
+    assert_eq!(engine.shots.bytes(), 37 * 21 * 4, "and the surface it was shot on");
+    let all = kept.0 + kept.1 + engine.shots.bytes();
+    assert_eq!(idle(), before + all, "counted among the bytes kept for no picture");
     let held = engine.exported.of_a_frame(engine, 64);
     let read = engine.read_back.to_read(engine, 64);
     rest();
     assert_eq!(own.kept(), (0, 0), "let go of at the rest");
+    assert_eq!(engine.shots.bytes(), 0);
     drop(held);
     engine.read_back.given(read);
     assert_eq!(own.kept(), (0, 0), "and what comes home after it");
     own.frames(37, 21);
+    own.shot(37, 21, false);
     assert_ne!(own.kept(), (0, 0), "a frame is a hand at work: kept");
+    assert_ne!(engine.shots.bytes(), 0);
     // SAFETY: as above.
     unsafe { gpu_engine_pictures_give_back(engine, 0) };
     assert_eq!(own.kept(), (0, 0), "given back where memory is asked for");
+    assert_eq!(engine.shots.bytes(), 0);
+}
+
+// A run's shots are shown on one surface: the next takes the last's, just
+// its size and its texels' order, and one of another lets go of it. What no
+// device makes is refused, and says why.
+#[test]
+fn a_shot_is_shown_on_the_surface_of_the_last_of_its_size() {
+    let own = Own::new();
+    let shots = &own.engine.shots;
+    let first = own.shot(37, 21, false);
+    assert_eq!((first.width(), first.height(), first.format()), (37, 21, wgpu::TextureFormat::Rgba8Unorm));
+    assert!(own.shot(37, 21, false) == first, "the last one's");
+    assert_eq!(shots.made(), 1);
+    // SAFETY: the engine is live; each surface is let go of once, and its
+    // texture is read before.
+    let [one, other] = unsafe {
+        let both = [(); 2].map(|()| gpu_engine_surface_of_a_shot(&own.engine, 37, 21, false));
+        let textures = both.map(|surface| (*gpu_engine_surface_texture(surface)).clone());
+        both.map(|surface| gpu_engine_surface_free(surface));
+        textures
+    };
+    own.engine.on_thread(|| ());
+    assert!(one == first && other != first, "one in hand is no one else's");
+    let made = shots.made();
+    assert_eq!(made, 2);
+    for (at, (width, height, bgra)) in [(21, 37, false), (20, 37, false), (20, 37, true)].into_iter().enumerate() {
+        let shot = own.shot(width, height, bgra);
+        assert_eq!((shot.width(), shot.height()), (width, height));
+        assert_eq!(shot.format(), crate::platform::surface_format(bgra));
+        assert_eq!(shots.made(), made + at as u64 + 1, "{width} x {height}, bgra {bgra}: one of its own");
+        assert_eq!(shots.bytes(), u64::from(width * height) * 4, "the one before let go of");
+    }
+    let most = own.engine.device().limits().max_texture_dimension_2d;
+    for (width, height, why) in [
+        (0, 4, "a 0 × 4 surface".to_owned()),
+        (4, most + 1, format!("a 4 × {} surface, past the device's {most} texels a side", most + 1)),
+    ] {
+        // SAFETY: the engine is live.
+        assert!(unsafe { gpu_engine_surface_of_a_shot(&own.engine, width, height, false) }.is_null());
+        assert_eq!(last_error(), why);
+    }
 }
 
 // Let go of with no one waiting for it, an export's buffers are dropped on
@@ -257,11 +324,15 @@ fn an_exports_buffers_drop_on_the_engines_thread_for_pages() {
     let engine = an_engine_of_its_own();
     let pages = engine.on_pages_thread(|| std::thread::current().id());
     assert_ne!(pages, engine.on_thread(|| std::thread::current().id()), "the premise: not the bodies' thread");
-    for spares in [&engine.exported, &engine.read_back] {
-        let (tell, told) = std::sync::mpsc::channel();
-        spares.unwaited(move || {
-            let _ = tell.send(std::thread::current().id());
-        });
+    let (tell, told) = std::sync::mpsc::channel();
+    let telling = || {
+        let tell = tell.clone();
+        move || drop(tell.send(std::thread::current().id()))
+    };
+    engine.exported.unwaited(telling());
+    engine.read_back.unwaited(telling());
+    engine.shots.unwaited(telling());
+    for _ in 0..3 {
         assert_eq!(told.recv_timeout(std::time::Duration::from_secs(20)), Ok(pages));
     }
 }

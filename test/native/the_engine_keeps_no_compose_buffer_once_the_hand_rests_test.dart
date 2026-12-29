@@ -7,6 +7,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
+import 'package:anicel/src/native/screen_texture.dart';
 
 import '../helpers/a_shown_surface.dart';
 
@@ -146,6 +147,9 @@ void main() {
     late final GpuReadout readout;
     var mapped = false;
     final doors = <String, void Function()>{
+      'a surface to shoot on': () => appGpuEngine
+          .surfaceOfAShot(4, 4, bgra: ScreenTexture.bgra)
+          .free(),
       'blank': () => frame = export.blank(4, 4),
       'shown': () => export.shown(surface, 4, 4).free(),
       'a conversion': () => readout = export.straight(frame, 4, 4),

@@ -170,7 +170,7 @@ use std::panic::Location;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::TILE_BYTES;
-use crate::device::{Engine, NoWaitHeld};
+use crate::device::{Engine, NoWaitHeld, storage_texture};
 use crate::kernels::shared::room;
 
 /// What spares keep: a buffer a walk makes for itself, or a texture a show
@@ -195,7 +195,7 @@ impl Spared for wgpu::Texture {
 }
 
 /// The engine's spares of a kind ([`Engine`]'s `spares`, a walk's buffers;
-/// its `drawn_spares`, a show's; its `exported` and `read_back`, an
+/// its `drawn_spares`, a show's; its `shots`, `exported` and `read_back`, an
 /// export's): a clone is the same ones.
 pub(crate) struct Spares<K = wgpu::Buffer>(Arc<Mutex<Idle<K>>>);
 
@@ -569,6 +569,29 @@ impl Spares {
 }
 
 impl Spares<wgpu::Texture> {
+    /// A texture of `size` and `format` a shot is shown on and copied from
+    /// (`platform::Surface::of_a_shot`), of the spares of a run's
+    /// ([`Spares::kept_for_a_run`]): just the size asked — what is shown on
+    /// it is laid by its size.
+    #[track_caller]
+    pub(crate) fn of_a_shot(
+        &self,
+        engine: &Engine,
+        size: (u32, u32),
+        format: wgpu::TextureFormat,
+    ) -> Lent<wgpu::Texture> {
+        let asked = Location::caller();
+        let serves =
+            |kept: &wgpu::Texture| (kept.width(), kept.height()) == size && kept.format() == format;
+        self.kept_for_a_run(serves);
+        self.taken(serves, || {
+            let making = engine.part_begun();
+            let made = storage_texture(&engine.device(), size.0, size.1, format);
+            engine.part_ended(making, asked);
+            made
+        })
+    }
+
     /// Paints over every texture kept, as holding what some show left
     /// there — a pass's clear: a show's buffer is drawn on, never copied
     /// to. Taken out of the books meanwhile, as a buffer's are.

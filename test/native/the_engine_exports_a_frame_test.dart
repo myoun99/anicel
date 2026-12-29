@@ -38,12 +38,14 @@ void main() {
 
   /// A surface showing a picture of [width] × [height] 1:1, as the canvas
   /// shows a frame — its pixel (x, y) [colour], straight RGBA8,
-  /// A<<24|B<<16|G<<8|R, or nothing where that is null.
+  /// A<<24|B<<16|G<<8|R, or nothing where that is null —: [onto], or one
+  /// made as a screen's.
   GpuSurface surfaceOf(
     int width,
     int height,
-    int? Function(int, int) colour,
-  ) {
+    int? Function(int, int) colour, {
+    GpuSurface? onto,
+  }) {
     final plan = GpuPlan(appGpuEngine);
     addTearDown(plan.free);
     for (var y = 0; y < height; y++) {
@@ -58,8 +60,11 @@ void main() {
     final screen = GpuScreen(composite, whole);
     addTearDown(screen.free);
     unawaited(screen.compose(pool, plan, whole));
-    final surface = ScreenTexture.surfaceOf(appGpuEngine, width, height);
-    addTearDown(surface.free);
+    final surface =
+        onto ?? ScreenTexture.surfaceOf(appGpuEngine, width, height);
+    if (onto == null) {
+      addTearDown(surface.free);
+    }
     GpuScreen.showStack(composite, surface, [
       GpuShowScreen(
         screen,
@@ -332,6 +337,36 @@ void main() {
 
   // ↩️Each verb threw where it was asked till 2026-12-29, for it waited
   // there for the engine's thread to say so.
+  // A shot's surface is the last shot's of its size (`GpuEngine
+  // .surfaceOfAShot`), as that left it: a frame shown on it covers all of
+  // it, and leaves clear what the frame leaves clear.
+  test('a frame shot on the surface of the last holds nothing of it', () async {
+    int idle() {
+      appGpuEngine.givePicturesBackPast(1 << 62);
+      return appGpuEngine.idlePictureBytes;
+    }
+
+    Future<Uint8List> shot(int? Function(int, int) colour) async {
+      final surface = ScreenTexture.surfaceOfAShot(appGpuEngine, 3, 5);
+      final frame = export.shown(
+        surfaceOf(3, 5, colour, onto: surface),
+        3,
+        5,
+      );
+      surface.free();
+      addTearDown(frame.free);
+      return readAll(export.straight(frame, 3, 5));
+    }
+
+    await shot((_, _) => red);
+    final kept = idle();
+    final taken = ScreenTexture.surfaceOfAShot(appGpuEngine, 3, 5);
+    expect(kept - idle(), 3 * 5 * 4, reason: '⛔premise: the last one\'s');
+    taken.free();
+
+    expect(await shot(colours), await readAll(export.straight(mixed(), 3, 5)));
+  });
+
   test('a picture its surface does not hold is no frame: what asks '
       'whether it stands is told, and what reads it', () async {
     final frame = export.shown(surfaceOf(3, 5, (_, _) => red), 3, 6);

@@ -2240,15 +2240,22 @@ pub(super) fn work_bytes(engine: &Engine) -> u64 {
 }
 
 /// `engine`'s spares that are buffers ([`super::Spares`]): a walk's, and
-/// what an export makes its frames in and reads them back through. A
-/// show's are textures (`Engine::drawn_spares`).
+/// what an export makes its frames in and reads them back through.
 fn buffer_spares(engine: &Engine) -> [&super::Spares; 3] {
     [&engine.spares, &engine.exported, &engine.read_back]
 }
 
+/// `engine`'s spares that are textures: what a show is drawn through, and
+/// what a shot is shown on.
+fn texture_spares(engine: &Engine) -> [&super::Spares<wgpu::Texture>; 2] {
+    [&engine.drawn_spares, &engine.shots]
+}
+
 /// The bytes `engine`'s spares keep, of every kind.
 fn spares_bytes(engine: &Engine) -> u64 {
-    buffer_spares(engine).iter().map(|spares| spares.bytes()).sum::<u64>() + engine.drawn_spares.bytes()
+    let buffers = buffer_spares(engine).map(super::Spares::bytes);
+    let textures = texture_spares(engine).map(super::Spares::bytes);
+    buffers.iter().chain(&textures).sum()
 }
 
 /// The bytes of the pages `engine`'s pictures have their tiles on, made
@@ -2303,7 +2310,7 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
         let kept = || engine.pictures.idle_bytes() + work_bytes(engine) + spares_bytes(engine);
         if kept() > most_idle {
             buffer_spares(engine).iter().for_each(|spares| spares.let_go());
-            engine.drawn_spares.let_go();
+            texture_spares(engine).iter().for_each(|spares| spares.let_go());
         }
         if kept() > most_idle {
             engine.work.let_go();
@@ -2354,7 +2361,7 @@ pub unsafe extern "C" fn gpu_engine_pictures_rest(
         // SAFETY: live till this has run (the function's contract).
         let engine = unsafe { &*handed.taken() };
         buffer_spares(engine).iter().for_each(|spares| spares.rest());
-        engine.drawn_spares.rest();
+        texture_spares(engine).iter().for_each(|spares| spares.rest());
         engine.apart.rests(engine);
         engine.pictures.rests(engine, told_by(told, number));
         Some(())

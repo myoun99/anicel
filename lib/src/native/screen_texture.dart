@@ -381,8 +381,15 @@ sealed class ScreenTexture with _DrawsAhead {
   /// gpu-canonical-store ⑦).
   static final bool bgra = !Platform.isLinux && !Platform.isAndroid;
 
-  /// A surface of [width] × [height] on [engine], laid as this platform's
-  /// screens are: what a picture for a file is shown on and read back from.
+  /// A surface of [width] × [height] on [engine] for a frame to be shown on
+  /// and copied from — a picture for a file, a panel's ([GpuEngine
+  /// .surfaceOfAShot]) —, its texels laid as this platform's screens' are:
+  /// the pass that shows on it is the screens'.
+  static GpuSurface surfaceOfAShot(GpuEngine engine, int width, int height) =>
+      engine.surfaceOfAShot(width, height, bgra: bgra);
+
+  /// A surface of [width] × [height] on [engine], made as this platform's
+  /// screens are: what the debug screen's check shows and reads back.
   static GpuSurface surfaceOf(
     GpuEngine engine,
     int width,
