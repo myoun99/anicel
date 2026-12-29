@@ -581,7 +581,7 @@ class RenderStaticRaster extends RenderProxyBox
     // ⚠️Only where a capture can happen at all: a CAPTURE freezes an inner
     // boundary, painting through never does, and the walk visits the whole
     // subtree on every paint of a surface that has none.
-    if (StaticRaster.capturePays) {
+    if (_measured || StaticRaster.capturePays) {
       _nestedBoundary = _childHasRepaintBoundary();
     } else {
       _nestedBoundary = false;
@@ -613,7 +613,7 @@ class RenderStaticRaster extends RenderProxyBox
       _paintThrough(context, offset);
       return;
     }
-    if (!StaticRaster.capturePays) {
+    if (!_measured && !StaticRaster.capturePays) {
       _standDown = StandDownReason.renderer;
       _dropRaster();
       _paintThrough(context, offset);
@@ -715,6 +715,10 @@ class RenderStaticRaster extends RenderProxyBox
   }
 
   final LayerHandle<ClipRectLayer> _clipLayer = LayerHandle<ClipRectLayer>();
+
+  /// Measuring only: a sheet is baked on Impeller too.
+  bool get _measured =>
+      debugLabel.startsWith('timesheet-') || debugLabel.startsWith('conte-');
 
   /// Measuring only: what a sheet's paper takes to be read back once it has
   /// stood a second.
