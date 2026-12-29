@@ -32,10 +32,15 @@ enum FramesOnTheGPU {
   /// into the buffer of the fourth back.
   private static let atMost = 3
 
-  /// Behind each of the latest frames on Flutter's queue, a command buffer
-  /// that is through once it is, oldest first. One list for every view: they
-  /// draw from the same four buffers, on the one raster thread.
-  private static var marks: [MTLCommandBuffer] = []
+  /// How long a frame waits for one before it: a GPU that answers no more
+  /// leaves the app slow, not stopped. As long as Flutter gives its own wait
+  /// for a drawable on iOS (FlutterMetalLayer.nextTexture).
+  private static let patience = DispatchTimeInterval.seconds(1)
+
+  /// What says that each of the latest frames on Flutter's queue is through,
+  /// oldest first. One list for every view: they draw from the same four
+  /// buffers, on the one raster thread.
+  private static var marks: [DispatchSemaphore] = []
 
   private typealias Notify = @convention(block) () -> Void
   private typealias Present = @convention(c) (
@@ -72,10 +77,12 @@ enum FramesOnTheGPU {
     guard let mark = queue.makeCommandBuffer() else {
       return
     }
+    let through = DispatchSemaphore(value: 0)
+    mark.addCompletedHandler { _ in through.signal() }
     mark.commit()
-    marks.append(mark)
+    marks.append(through)
     if marks.count > atMost {
-      marks.removeFirst().waitUntilCompleted()
+      _ = marks.removeFirst().wait(timeout: .now() + patience)
     }
   }
 }
