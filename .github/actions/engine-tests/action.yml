@@ -24,6 +24,13 @@ inputs:
       on pull requests.
     required: false
     default: ''
+  answered-at:
+    description: >-
+      Where a Mac of ours leaves its green of a tree (refs/apple-tests): the
+      round puts <this>/<tree> on GitHub once it has read that Mac's answer
+      (tool/apple_answer.dart). Empty: not asked.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -31,6 +38,7 @@ runs:
     - shell: bash
       env:
         ANSWERED_BY: ${{ inputs.answered-by }}
+        ANSWERED_AT: ${{ inputs.answered-at }}
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
@@ -53,12 +61,23 @@ runs:
         # run is listed by its head all the same. So the merge's files are
         # asked for too — merge_commit_sha, the test merge while the pull
         # request is open and the merge itself after.
+        tree=$(git rev-parse 'HEAD^{tree}')
+        has_these_files() {
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$1" \
+            --jq .tree.sha 2>/dev/null)" = "$tree" ]
+        }
+        # A MAC OF OURS ASKED THE SAME STEPS (2026-12-29, card the-rounds-
+        # apple-tests-run-on-the-users-mac): its green is a mark named after
+        # the tree. The commit the mark is on is asked for its files all the
+        # same — a mark put on another by a slip answers nothing.
+        if [ -n "$ANSWERED_AT" ]; then
+          at=$(git ls-remote origin "$ANSWERED_AT/$tree" 2>/dev/null | cut -f 1) || at=
+          if [ -n "$at" ] && has_these_files "$at"; then
+            echo "engine tests: a Mac of ours went green at $at, whose files are this commit's (tree $tree) — not run again"
+            exit 0
+          fi
+        fi
         if [ -n "$ANSWERED_BY" ]; then
-          tree=$(git rev-parse 'HEAD^{tree}')
-          has_these_files() {
-            [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$1" \
-              --jq .tree.sha 2>/dev/null)" = "$tree" ]
-          }
           for run in $(gh run list --repo "$GITHUB_REPOSITORY" \
               --workflow "$ANSWERED_BY" --status success --limit 30 \
               --json event,headSha --jq '.[] | .event + ":" + .headSha' \
@@ -75,20 +94,4 @@ runs:
           done
           echo "engine tests: no green $ANSWERED_BY run with this commit's files (tree $tree) — they run here"
         fi
-        # The selector is ONE script: Windows ARM64 asks it too, before it
-        # leaves its own out. It exits 1 when it selects nothing, which
-        # fails this step under -e.
-        bash tool/native_parity_tests.sh > "$RUNNER_TEMP/parity.txt"
-        echo "engine subset: $(wc -l < "$RUNNER_TEMP/parity.txt") of $(find test -name '*_test.dart' | wc -l) files"
-        # Run by the run plan, as every list run goes: the pins that wait
-        # for the collector alone and last (tool/affected_tests.dart).
-        # A native crash on a Mac is one line here; its stack is in the
-        # crash report macOS writes beside it, which
-        # `print_mac_crash_reports.py` prints.
-        dart tool/affected_tests.dart --files-from "$RUNNER_TEMP/parity.txt" || {
-          status=$?
-          if [ "$RUNNER_OS" = macOS ]; then
-            python3 tool/print_mac_crash_reports.py
-          fi
-          exit $status
-        }
+        bash tool/engine_tests.sh "$RUNNER_TEMP/parity.txt"

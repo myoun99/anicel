@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# What .github/actions/engine-tests does with `answered-by` — run by hand;
+# What .github/actions/engine-tests does with `answered-by` and
+# `answered-at` — run by hand;
 # the suite spawns no process (tests_do_not_race_the_code_test). Its wiring
 # is pinned there instead (an_apple_build_asks_the_engine_tests_once_for_
 # its_files_test).
@@ -22,16 +23,19 @@ awk '/^      run: \|$/ { on = 1; next }
      on && /^ {0,7}[^ ]/ { exit }
      on { print substr($0, 9) }' "$HERE/.github/actions/engine-tests/action.yml" \
   > "$TMP/script.sh"
-grep -q 'native_parity_tests.sh' "$TMP/script.sh" || { echo "FAIL: the action's script did not cut out"; exit 1; }
+grep -q 'engine_tests.sh' "$TMP/script.sh" || { echo "FAIL: the action's script did not cut out"; exit 1; }
 
 REPO="$TMP/repo"
 STUB="$TMP/stub"
 mkdir -p "$REPO/tool" "$STUB"
-printf 'echo "the selector ran" >&2\nexit 3\n' > "$REPO/tool/native_parity_tests.sh"
+printf 'echo "the selector ran" >&2\nexit 3\n' > "$REPO/tool/engine_tests.sh"
 git -C "$REPO" init -q
 git -C "$REPO" add .
 git -C "$REPO" -c user.name=t -c user.email=t@t commit -q -m files
 TREE=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
+HEAD=$(git -C "$REPO" rev-parse HEAD)
+git init -q --bare "$TMP/origin"
+git -C "$REPO" remote add origin "$TMP/origin"
 # The stand-in lists runs as GitHub does: every workflow's, every outcome's,
 # unless --workflow and --status narrow them. ↩️It once listed whatever it
 # held whatever it was asked, so a script that dropped --workflow — any
@@ -78,8 +82,8 @@ pull() { # head merge tree-of-the-merge: that head's run is a pull request's
   [ -z "$2" ] || echo "$2 $3" >> "$STUB/trees"
 }
 E=apple-engine-tests.yml
-run() { # answered-by; sets OUT, ERR, CODE
-  (cd "$REPO" && ANSWERED_BY="$1" GITHUB_REPOSITORY=o/r RUNNER_TEMP="$TMP" \
+run() { # answered-by, answered-at; sets OUT, ERR, CODE
+  (cd "$REPO" && ANSWERED_BY="$1" ANSWERED_AT="$2" GITHUB_REPOSITORY=o/r RUNNER_TEMP="$TMP" \
     RUNNER_OS=Test STUB="$STUB" PATH="$STUB:$PATH" \
     bash "$TMP/script.sh" > "$TMP/out" 2> "$TMP/err")
   CODE=$?
@@ -150,5 +154,38 @@ run ""
 [ "$CODE" -eq 3 ] || say_fail "none named: exit $CODE"
 [ -f "$STUB/calls" ] && say_fail "none named, and gh was asked: $(cat "$STUB/calls")"
 
-[ $fail -eq 0 ] && echo "ALL OK (same files · other files · another workflow · a failed run · a pull request's merge, the same · more in it · none · no answer · none named)"
+# A Mac of ours answers by a mark named after the tree, on a commit of these
+# files: not run again, with no green run on GitHub. (The mark's commit is
+# asked of the stand-in gh, which knows the trees it was given.)
+A=refs/apple-tests
+mark() { git -C "$REPO" push -qf origin "HEAD:$A/$1"; }
+unmark() { git -C "$TMP/origin" for-each-ref --format='delete %(refname)' "$A" | git -C "$TMP/origin" update-ref --stdin; }
+runs $E success "$HEAD" "$TREE"; : > "$STUB/runs"
+mark "$TREE"
+run $E $A
+[ "$CODE" -eq 0 ] || say_fail "a Mac's mark: exit $CODE ($ERR)"
+case "$OUT" in *"a Mac of ours went green at $HEAD"*"not run again"*) ;; *) say_fail "a Mac's mark said: $OUT";; esac
+
+# A workflow that asks for no mark is answered by none.
+run $E ""
+[ "$CODE" -eq 3 ] || say_fail "a mark nobody asked for: exit $CODE ($OUT)"
+
+# The mark of another tree is none of these files'; nor is one of this name
+# put on a commit of other files.
+unmark; mark other-tree
+run $E $A
+[ "$CODE" -eq 3 ] || say_fail "another tree's mark: exit $CODE ($OUT)"
+unmark; mark "$TREE"
+runs $E success "$HEAD" other-tree; : > "$STUB/runs"
+run $E $A
+[ "$CODE" -eq 3 ] || say_fail "a mark on another's commit: exit $CODE ($OUT)"
+
+# No mark, and GitHub's own green still answers.
+unmark
+runs $E success bbb2 "$TREE"
+run $E $A
+[ "$CODE" -eq 0 ] || say_fail "no mark, a green run: exit $CODE ($ERR)"
+case "$OUT" in *"went green at bbb2"*) ;; *) say_fail "no mark, a green run said: $OUT";; esac
+
+[ $fail -eq 0 ] && echo "ALL OK (a Mac's mark · another tree's · a slipped one · same files · other files · another workflow · a failed run · a pull request's merge, the same · more in it · none · no answer · none named)"
 exit $fail
