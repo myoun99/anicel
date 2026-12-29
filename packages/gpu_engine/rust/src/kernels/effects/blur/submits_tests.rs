@@ -5,8 +5,13 @@ use super::boxed::Slid;
 use super::extreme::Picked;
 use super::gaussian::Weighed;
 use super::ways::{Passes, Reads};
-use super::{Piece, SUBMIT_BUDGET, Spends, submits};
+use super::{Piece, SUBMIT_BUDGET, Spends};
 use crate::kernels::plugin::Pace;
+
+/// [`super::submits`] held to a submit's budget, each without its share.
+fn submits(dispatches: &[((u32, u32), Spends)], pace: Pace) -> Vec<Vec<Piece>> {
+    super::submits(dispatches, SUBMIT_BUDGET, pace).into_iter().map(|(_, pieces)| pieces).collect()
+}
 
 /// A device that spends `charges` of a workgroup in a hundredth of a
 /// submit's budget.

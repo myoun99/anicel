@@ -1624,7 +1624,18 @@ void main() {
   /// `SheetInkController.commitStroke` and `putPhoto`.
   /// 🔬`clean_code_diff` over master (`24ea88e9ed`), which stood at 493,
   /// names those four gone and nothing added.
-  const wideSignatures = 489;
+  ///
+  /// 489 → 492 on 2026-12-29, three named (card on-the-tablet-a-stroke-soon-
+  /// after-another-waits-behind-a-blurred-cuts-frames): a frame made ahead is
+  /// laid a part at a time. `EngineStackScreen.composeByParts` (six) takes
+  /// what a lay takes — the frame, what it is laid over, who holds its chains
+  /// and for whom — and the two a part is asked by: what goes now, and how
+  /// much at once. `_plannedByParts` (ten) is `_planned`'s twin and takes its
+  /// own with those two. `FxPluginStages.recordedThrough` (five) hears of a
+  /// round given up, beside the three it told before.
+  /// 🔬`clean_code_diff` over master (`e95ca983a7`), which stood at 489,
+  /// names those three added and nothing gone.
+  const wideSignatures = 492;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

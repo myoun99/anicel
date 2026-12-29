@@ -1,6 +1,8 @@
 //! The wgpu device every kernel runs on, opened on the adapter Flutter
 //! draws with so a shared texture lives on the GPU that reads it.
 
+pub(crate) mod behind;
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe, Location};
@@ -3235,6 +3237,8 @@ pub(crate) struct EngineThread {
     /// count stood above none for good — nothing left encoded went from it
     /// again, and who asked to be told was asked of what never went.
     said_as_one: Arc<AtomicUsize>,
+    /// The bodies handed here that go behind ([`Engine::posted_behind`]).
+    behind: Arc<behind::Behind>,
 }
 
 /// The turns at an [`EngineThread`]'s jobs — as many as the threads it was
@@ -3494,6 +3498,7 @@ impl EngineThread {
             beside: Vec::new(),
             bodies_behind: Arc::default(),
             said_as_one: Arc::default(),
+            behind: Arc::default(),
         };
         for _ in 0..count {
             if let Err(error) = started.works(Turn::Held) {
@@ -3928,15 +3933,16 @@ impl EngineThread {
     /// where it is. Let go of even where the driver's own work has ended
     /// the thread ([`Self::ended`]), as a body is run: it is let go of
     /// nowhere else. A drop that panics there ends the thread as the
-    /// driver's own work does — no caller is left to take the panic.
+    /// driver's own work does — no caller is left to take the panic. Kept
+    /// till the bodies that go behind are through ([`Self::drops`]).
     #[track_caller]
     fn lets_go<T: 'static>(&self, kept: T) {
         if self.is_here() {
-            return drop(kept);
+            return self.drops(kept);
         }
-        let (kept, ended) = (Sent(kept), Arc::clone(&self.ended));
+        let (kept, ended, thread) = (Sent(kept), Arc::clone(&self.ended), self.clone());
         let job = move || {
-            if catch_unwind(AssertUnwindSafe(move || drop(kept))).is_err() {
+            if catch_unwind(AssertUnwindSafe(move || thread.drops(kept.taken()))).is_err() {
                 ended.store(true, Ordering::Release);
             }
         };
@@ -4033,15 +4039,16 @@ unsafe fn taken<T>(handed: *mut T) -> Option<(EngineThread, Box<Handed<T>>)> {
 /// the thread of the engine that made it, the caller waiting till it is
 /// gone: what the thing counted is counted off as its free returns (the
 /// `*_BYTES` the app's tests read right after one), as when the caller's
-/// own thread let go of it.
+/// own thread let go of it — but for what is let go of while a body that
+/// goes behind may read it, gone as that ends ([`EngineThread::drops`]).
 ///
 /// # Safety
 /// `handed` came from [`Engine::hands`], and is let go of once.
 #[track_caller]
-pub(crate) unsafe fn let_go<T>(handed: *mut T) {
+pub(crate) unsafe fn let_go<T: 'static>(handed: *mut T) {
     // SAFETY: see the function's contract.
     if let Some((thread, whole)) = unsafe { taken(handed) } {
-        thread.run_lent(move || drop(whole));
+        thread.run_lent(|| thread.drops(whole));
     }
 }
 
@@ -4530,6 +4537,30 @@ pub unsafe extern "C" fn gpu_engine_took(
     copy_out(&engine.thread.took.told(), buffer, capacity)
 }
 
+impl Engine {
+    /// What tells a caller across the boundary how the wait it knows by
+    /// `wait` went ([`gpu_engine_done_then`]).
+    pub(crate) fn tells_its_caller(
+        &self,
+        then: Listener,
+        wait: u64,
+    ) -> impl FnOnce(Result<Waited, String>) + Send + 'static {
+        let then = then.now();
+        let (ended, went) = (self.ended.clone(), self.waits_went.clone());
+        move |done| {
+            match &done {
+                Ok(waited) => {
+                    went.kept().insert(wait, *waited);
+                }
+                Err(why) => {
+                    ended.kept().insert(wait, why.clone());
+                }
+            }
+            then.tell(wait, done.is_ok());
+        }
+    }
+}
+
 /// [`Engine::done_then`] across the boundary: a thread of the engine's
 /// calls `then` with `wait` — the number its caller knows this wait by: one
 /// `then` serves every wait of a caller — and whether the GPU finished all
@@ -4547,19 +4578,7 @@ pub unsafe extern "C" fn gpu_engine_done_then(
 ) {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    let then = then.now();
-    let (ended, went) = (engine.ended.clone(), engine.waits_went.clone());
-    engine.done_waited(WAIT_LIMIT, move |done| {
-        match &done {
-            Ok(waited) => {
-                went.kept().insert(wait, *waited);
-            }
-            Err(why) => {
-                ended.kept().insert(wait, why.clone());
-            }
-        }
-        then.tell(wait, done.is_ok());
-    });
+    engine.done_waited(WAIT_LIMIT, engine.tells_its_caller(then, wait));
 }
 
 /// [`Engine::together`] across the boundary: the bodies handed to `engine`

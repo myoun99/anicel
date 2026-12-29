@@ -282,15 +282,21 @@ final class FxPluginStages implements PluginSteps {
   ///
   /// [told] hears, once it is recorded, what each of its steps told
   /// ([_told]) — for what keeps the picture to tell again.
+  ///
+  /// [goesOn], where one is given, ends once a round's drawing is through —
+  /// waited for before what it made is read — and says whether to go on:
+  /// a round given up ([EngineStackScreen.composeByParts]) is the last, and
+  /// what it made is the answer.
   static Future<T> recordedThrough<T>(
     T Function() record, {
     required void Function(T made) discard,
+    Future<bool> Function(T made)? goesOn,
     void Function(bool waits)? waitsForKernels,
     void Function(FxPluginRunsTold told)? told,
   }) async {
     while (true) {
       try {
-        return await _recordedOnce(record, discard, told);
+        return await _recordedOnce(record, discard, goesOn, told);
       } on FrameKernelsToCome catch (wait) {
         waitsForKernels?.call(true);
         try {
@@ -305,12 +311,14 @@ final class FxPluginStages implements PluginSteps {
   static Future<T> _recordedOnce<T>(
     T Function() record,
     void Function(T made) discard,
+    Future<bool> Function(T made)? goesOn,
     void Function(FxPluginRunsTold told)? told,
   ) async {
     final stages = FxPluginStages._();
     try {
       var made = stages._recording(record);
-      while (stages.aRoundComesAfter) {
+      while ((goesOn == null || await goesOn(made)) &&
+          stages.aRoundComesAfter) {
         await stages._resolve();
         stages._round += 1;
         discard(made);

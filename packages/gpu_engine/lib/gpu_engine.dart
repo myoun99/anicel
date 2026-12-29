@@ -910,13 +910,20 @@ class GpuEngine {
   /// Ends with how the wait went ([GpuWaited]) — null where the engine
   /// kept no word of it — for whoever reads why a frame took as long as it
   /// did (`ScreenTexture`'s finish).
-  Future<GpuWaited?> done() {
+  Future<GpuWaited?> done() =>
+      _toldOnce((told, wait) => rust.doneThen(_engine, told, wait));
+
+  /// What [hands] hands the engine, ended by a thread of the engine's
+  /// telling `told` of the wait it is handed ([_waits]).
+  Future<GpuWaited?> _toldOnce(
+    void Function(
+      Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+      int wait,
+    )
+    hands,
+  ) {
     final ended = Completer<GpuWaited?>();
-    rust.doneThen(
-      _engine,
-      _waits.told,
-      _waits.kept((ended: ended, engine: this)),
-    );
+    hands(_waits.told, _waits.kept((ended: ended, engine: this)));
     return ended.future;
   }
 
@@ -5089,6 +5096,37 @@ class GpuComposite implements _OfAnEngine {
     );
     _engine._composed();
     return _engine.done();
+  }
+
+  /// Runs the first of [plan]'s chains its hold keeps nothing of yet
+  /// ([GpuPlan.chainHeld]), as [runChains] runs them all, and no other —
+  /// nothing, where none is left: what it puts is the hold's from here on,
+  /// and a compose of [plan] lays it.
+  ///
+  /// ⚠️No hand waits for it: it goes to the GPU in pieces, and what is handed
+  /// over after it goes between them (rust/src/device/behind.rs). Ended by
+  /// its own word, not by a [GpuEngine.done] asked after it — and till then
+  /// what it reads is written by none.
+  Future<void> runAChain(
+    GpuPool pool,
+    GpuPlan plan,
+    (int, int, int, int) extent,
+  ) {
+    final ended = _engine._toldOnce(
+      (told, wait) => using(
+        (arena) => rust.compositeRunAChain(
+          _composite,
+          _engine._engine,
+          _engine._its(pool)._pool,
+          _engine._its(plan)._plan,
+          _rect(arena, extent),
+          told,
+          wait,
+        ),
+      ),
+    );
+    _engine._composed();
+    return ended;
   }
 
   /// Composites [plan] of [pool]'s tiles onto the pixels [rect] of

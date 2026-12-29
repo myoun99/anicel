@@ -96,6 +96,53 @@ final class EngineStackScreen {
     );
   }
 
+  /// Lays [frame] as [compose] does the first time — as [composeOver] does,
+  /// where [over] says what over —, a part at a time: the chains a hold is
+  /// to keep ([GpuComposite.runAChain]), as many at once as [pace] says,
+  /// then the rest, each part once the GPU is through with the one before
+  /// it and [next] was asked what of it goes now. Ends with whether it was laid: false where [next] gave it
+  /// up, nothing on this screen — what its chains put meanwhile stays held
+  /// in [holds] for [standing], and laying it again runs none of those.
+  ///
+  /// 🚨WHAT THE GPU WAS HANDED IT RUNS TO ITS END, WHOEVER COMES (card
+  /// on-the-tablet-a-stroke-soon-after-another-waits-behind-a-blurred-cuts-
+  /// frames, 2026-12-29 — 관제: 「흐림만의 규칙이 아니라 미리 만드는 그림
+  /// 전부가 토막마다 손을 묻는 것으로」). ↩️A frame made ahead was one
+  /// composite handed whole (H59 B2, 11-17): of a cut with two blurred rows,
+  /// 143–243 ms of the Galaxy Tab S9+'s GPU, all of it ahead of the stroke
+  /// that began under it.
+  Future<bool> composeByParts(
+    StackedFrame frame, {
+    required NextPart Function() next,
+    required PartsPace pace,
+    ({EngineStackScreen film, Rect fresh})? over,
+    EngineChainHolds? holds,
+    Object? standing,
+  }) {
+    final under = over?.film._screen;
+    final fresh = under == null ? null : over!.fresh;
+    final laid = _plannedByParts(
+      frame,
+      _composite,
+      _letters,
+      maskOf: _range.of,
+      holds: holds,
+      standing: standing,
+      within: fresh,
+      next: next,
+      pace: pace,
+      run: (pool, plan, world) {
+        final kept = _screenOver(world);
+        _lays.made(null);
+        return under == null
+            ? kept.compose(pool, plan, _edgesOf(world))
+            : kept.composeOver(under, pool, plan, _edgesOf(fresh!));
+      },
+    );
+    _range.settle();
+    return laid;
+  }
+
   /// [frame]'s rows planned ([_planned]) and handed to [lay] with the kept
   /// frame — made again over the world the frame holds where it is not the
   /// one kept: what [lay] ends by. Its chains' puts are held in [holds], if
@@ -1520,6 +1567,135 @@ T _planned<T>(
         rows.keeps(null);
       }
       holds?.settleOnce(done, standing: standing);
+    }
+  });
+}
+
+/// What of a frame laid a part at a time goes to the engine now
+/// ([EngineStackScreen.composeByParts]).
+enum NextPart {
+  /// The next part, and it is asked again once that is through.
+  one,
+
+  /// All that is left, in one: someone waits for it.
+  rest,
+
+  /// None: it is given up, or gives way to another.
+  none,
+}
+
+/// How much of a frame laid a part at a time goes to the engine at once
+/// ([EngineStackScreen.composeByParts]): what it takes [a part] at most to
+/// be through with, as the last ones took — one step of it, a chain or the
+/// laying of them all, where they take longer.
+///
+/// 🔬A STEP EACH TIME COST THE QUICK GPU WHAT THE SLOW ONE NEEDS (main PC
+/// under other work, 2026-12-29, a page of 1920×1080 under n blurred rows,
+/// handed whole and a step at a time, 80 frames each): 12.5 → 16.0 ms a
+/// frame at one row, 17.2 → 27.6 at two, 27.0 → 45.5 at six — some 3 ms a
+/// part for its end to be heard and the next to be handed, the GPU still.
+/// There a whole frame is through within a picture or two of the screen's.
+/// 🔢The part is 브러시/렌더링's to pick (no rule of the user's): 16 ms,
+/// one picture of a 60 Hz screen, which is what a pen that comes down may
+/// wait for what was handed ahead of it.
+final class PartsPace {
+  PartsPace({required this.part});
+
+  /// How long a part may take.
+  final Duration part;
+
+  /// What one step took of late, in microseconds — none before the first.
+  double? _each;
+
+  /// How many steps go at once now.
+  int get atOnce => switch (_each) {
+    null => 1,
+    final each => math.max(1, part.inMicroseconds ~/ math.max(1, each)),
+  };
+
+  /// [steps] handed at once took [so] long.
+  void took(int steps, Duration so) {
+    final each = so.inMicroseconds / steps;
+    _each = switch (_each) {
+      null => each,
+      final before => (before + each) / 2,
+    };
+  }
+}
+
+/// [frame] planned as [_planned] plans one laid whole — no row of it drawn
+/// live, its plan kept by none —, its chains run a part at a time and then
+/// [run], as [next] says ([EngineStackScreen.composeByParts]): over the
+/// world, or [within] of it. Its tiles stay where the plan reads them, and
+/// the plan, till it ends.
+Future<bool> _plannedByParts(
+  StackedFrame frame,
+  GpuComposite composite,
+  EngineLetters letters, {
+  required GpuMask Function(FloodFillRegion cover) maskOf,
+  required EngineChainHolds? holds,
+  required Object? standing,
+  required Rect? within,
+  required NextPart Function() next,
+  required PartsPace pace,
+  required Future<void> Function(GpuPool pool, GpuPlan plan, Rect world) run,
+}) {
+  final stages = FxPluginStages.recording;
+  final ledger = EngineTileLedger.instance;
+  return ledger.heldTill((hold) async {
+    final through = Completer<void>();
+    _FramePlan? planned;
+    try {
+      try {
+        planned = _FramePlan.anew(
+          _FrameReading(frame._painter),
+          (
+            composite: composite,
+            letters: letters,
+            maskOf: maskOf,
+            holds: holds,
+            reads: null,
+          ),
+          hold,
+          stages,
+        );
+      } finally {
+        // In the turn that named them: another plan names its own in the
+        // next ([EngineChainHolds.settleOnce]).
+        holds?.settleOnce(through.future, standing: standing);
+      }
+      final _FramePlan(:plan, :world, :chainsToRun) = planned;
+      FrameKernelsToCome.throwIfNamedBy(plan, composite);
+      final pool = ledger.pool;
+      final extent = _edgesOf(within ?? world);
+      final watch = Stopwatch()..start();
+      var left = chainsToRun;
+      var part = next();
+      // The laying of them all is a step of the last part.
+      while (part == NextPart.one && pace.atOnce <= left) {
+        final steps = pace.atOnce;
+        watch.reset();
+        await Future.wait([
+          for (var step = 0; step < steps; step += 1)
+            composite.runAChain(pool, plan, extent),
+        ]);
+        pace.took(steps, watch.elapsed);
+        left -= steps;
+        part = next();
+      }
+      if (part == NextPart.none) {
+        return false;
+      }
+      watch.reset();
+      await (stages != null && stages.aRoundComesAfter
+          // On no screen, as [EngineStackScreen._laid] has it.
+          ? composite.runChains(pool, plan, _edgesOf(world))
+          : run(pool, plan, world));
+      pace.took(left + 1, watch.elapsed);
+      return true;
+    } finally {
+      planned?.plan.free();
+      through.complete();
     }
   });
 }

@@ -2,6 +2,8 @@
 //! `submits`) on a real GPU: what they put in one, to the byte — and what a
 //! pixel of each costs a device.
 
+use std::sync::Arc;
+
 use super::noise_tests::noise;
 use super::part_tests::{PAPER, RECT, chains, gaussian, moved, tiles_on};
 use super::placed_tests::smaller;
@@ -9,7 +11,7 @@ use super::rows_tests::crossed;
 use super::tests::lens;
 use super::tiled_tests::covering;
 use super::{Against, Chain, Chained, Colour, MapTiles, Op, Stored};
-use crate::device::Engine;
+use crate::device::{Engine, Sent};
 use crate::kernels::composite::tests::{contrast, texel};
 use crate::kernels::composite::{Composite, Lent, TILE_BYTES};
 use crate::kernels::effects::blur::boxed::BoxWay;
@@ -48,6 +50,22 @@ impl Rig {
     /// How many submits it was handed, ever.
     fn submitted(&self) -> u64 {
         self.engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number)
+    }
+
+    /// How many submits `ops` go in over `handed`, and what they put —
+    /// as a body no hand waits for ([`Engine::posted_behind`]).
+    fn ran_behind(self: &Arc<Self>, ops: Vec<Op<'static>>, handed: Lent, rect: TileRect) -> (u64, Lent) {
+        let (tell, told) = std::sync::mpsc::channel();
+        let (says, said) = std::sync::mpsc::channel();
+        let (rig, handed) = (self.clone(), Sent(handed));
+        let body = move |_: &Engine| {
+            let before = rig.submitted();
+            let out = rig.run(&ops, handed.taken(), rect);
+            says.send(Sent((rig.submitted() - before, out))).ok()
+        };
+        self.engine.posted_behind(body, move |went| tell.send(went.map(drop)).expect("heard"));
+        assert_eq!(told.recv().expect("told"), Ok(()));
+        said.recv().expect("ran").taken()
     }
 }
 
@@ -150,6 +168,31 @@ fn a_blur_of_a_canvas_goes_to_the_tablet_in_one_submit() {
         drop(rig.run(&[op], handed, rect));
         assert_eq!(rig.submitted() - before, 1, "{name}");
     }
+}
+
+/// One no hand waits for goes in pieces, so what a hand asks for goes between
+/// them (`device::behind`) — the farther it reaches, the more —, and puts what
+/// one in turn does.
+#[test]
+fn a_blur_no_hand_waits_for_goes_to_the_tablet_in_pieces() {
+    let rig = Arc::new(rig());
+    rig.engine.plugin_pace.set(Pace::new(4.07e-8, 5.07e-12)).expect("none known before");
+    let rect = TileRect { x0: 0, y0: 0, columns: 15, rows: 9 };
+    let (picture, edge) = (rect.pixels(), Edge::Nothing);
+    let source = Lent::alone(tiles_on(&rig.engine, rect, |x, y| texel(93, x, y)));
+    let [near, far] = [30u32, 500].map(|reach| {
+        let way = Way { sigma: f64::from(reach) / 3.0, reach };
+        let blur = || Op::Gaussian(Blur { across: way, down: way, picture, edge, puts: picture });
+        let before = rig.submitted();
+        let whole = rig.run(&[blur()], source.clone(), rect);
+        assert_eq!(rig.submitted() - before, 1, "in turn");
+        let (pieces, out) = rig.ran_behind(vec![blur()], source.clone(), rect);
+        let put = (rect.tiles() * TILE_BYTES) as usize;
+        let [whole, cut] = [&whole, &out].map(|lent| read_buffer(&rig.engine, lent.buffer()));
+        assert!(cut[..put] == whole[..put], "{reach}: {pieces} pieces");
+        pieces
+    });
+    assert!((2..far).contains(&near), "{near} and {far} pieces");
 }
 
 /// What a chain is said to hold at once as it runs ([`Chained::holds`]) is no
