@@ -68,7 +68,7 @@ class _StoryboardRowsAndLabels {
   /// A null [chainId] leaves the headers to select like every lane: a
   /// projection row with nothing stood in edits nothing (I-73 ④).
   ///
-  /// Where one lands is the timeline's own reading ([effectDropUnder]) of the
+  /// Where one lands is the timeline's own reading ([effectRowCrossing]) of the
   /// rows this rail draws: this chain, or another row's.
   List<Widget> laneRows(
     LayerId rowId,
@@ -180,24 +180,10 @@ class _StoryboardRowsAndLabels {
       ),
       drawsTheGapAfter: slot == displayEffects.length - 1,
       linesBeyond: _state._railRows.linesBeyondFrom(address),
-      onCrossed: (steps, over, inRow) {
-        final (:rows, :from) = _state._railRows.dropRowsFrom(address);
-        final landed = effectDropUnder(
-          rows,
-          from: from,
-          steps: steps,
-          over: over,
-          inRow: inRow,
-        );
-        if (landed != null) {
-          hooks.onEffectUpdate(
-            landed.row,
-            landed.effects,
-            landed.slot,
-            onRow: landed.onRow ? landed.row : null,
-          );
-        }
-      },
+      onCrossed: effectRowCrossing(
+        hooks,
+        () => _state._railRows.dropRowsFrom(address),
+      ),
       // B4-3's select half, as the timeline's chain header has it — from
       // the row the rail draws, which a projection row's chain is not.
       onSelectCrossed: _spanOnSelect(),

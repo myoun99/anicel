@@ -39,6 +39,14 @@ import '../../timeline/timeline_section_runs.dart'
 /// in the order that row's chain holds them.
 typedef CarriedEffects = List<({Layer row, List<EffectId> effects})>;
 
+/// What [carried] brings row [into] from the others.
+List<LayerEffect> _arrivingFrom(CarriedEffects carried, LayerId into) => [
+  for (final (:row, :effects) in carried)
+    if (row.id != into)
+      for (final effect in row.effects)
+        if (effects.contains(effect.id)) effect,
+];
+
 /// The row-order drag (layer / track / effect rows) as its own object.
 ///
 /// It follows [EditorDragSession]'s lifecycle — begun by constructing it,
@@ -256,7 +264,16 @@ class RowOrderDrag {
       return;
     }
     final carried = _effectsCarriedBy(subject);
-    final order = _takesArriving(layerId, chain, carried)
+    // Each of what comes from other rows, or the drop would leave some
+    // behind unsaid. ⛔Nor an effect the chain holds already: a row made as
+    // another's link shares its chain, so there is nowhere for that one to go.
+    final arriving = _arrivingFrom(carried, layerId);
+    final held = {for (final effect in chain) effect.id};
+    final taken =
+        arriving.isEmpty ||
+        !arriving.any((effect) => held.contains(effect.id)) &&
+            _rowTakesEffects(layerId, arriving);
+    final order = taken
         ? resolveEffectDrop(
             modelEffects: [for (final effect in chain) effect.id],
             displayEffects: displayEffects,
@@ -276,27 +293,6 @@ class RowOrderDrag {
       onRowTarget: onRow,
       legal: order != null,
     );
-  }
-
-  /// Whether [into]'s [chain] can hold what [carried] brings it from other
-  /// rows — each of them, or the drop would leave some behind unsaid. ⛔Nor
-  /// an effect it holds already: a row made as another's link shares its
-  /// chain, so there is nowhere for that one to go.
-  bool _takesArriving(
-    LayerId into,
-    List<LayerEffect> chain,
-    CarriedEffects carried,
-  ) {
-    final arriving = [
-      for (final (:row, :effects) in carried)
-        if (row.id != into)
-          for (final effect in row.effects)
-            if (effects.contains(effect.id)) effect,
-    ];
-    final held = {for (final effect in chain) effect.id};
-    return arriving.isEmpty ||
-        !arriving.any((effect) => held.contains(effect.id)) &&
-            _rowTakesEffects(into, arriving);
   }
 
   /// The caret moved to [slot] of [displayLayers] — the list the SURFACE

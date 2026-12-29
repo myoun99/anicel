@@ -1679,7 +1679,7 @@ Iterable<({EffectRowSubject subject, String label})> effectHeadersIn(
         (subject: EffectRowSubject(row.layer.id, effectId), label: lane.label),
 ];
 
-/// Where a drag from the fx header at row [from] of [rows] would put what it
+/// Where a drag from the fx header at row `from` of `rows` would put what it
 /// carries: the chain of the row the pointer is in, [inRow] rows from there,
 /// and its gap — or that row itself ([onRow]), whose chain shows no gap to
 /// aim at, or which is another row stood on squarely ([over]).
@@ -1688,12 +1688,12 @@ Iterable<({EffectRowSubject subject, String label})> effectHeadersIn(
 /// chain's headers drawn before it. Within the pressed chain that is what
 /// crossing its headers alone always said.
 ({LayerId row, List<EffectId> effects, int slot, bool onRow})? effectDropUnder(
-  List<TimelineDisplayRow?> rows, {
-  required int from,
+  ({List<TimelineDisplayRow?> rows, int from}) held, {
   required int steps,
   required int? over,
   required int inRow,
 }) {
+  final (:rows, :from) = held;
   if (from < 0 || from >= rows.length) {
     return null;
   }
@@ -1720,6 +1720,30 @@ Iterable<({EffectRowSubject subject, String label})> effectHeadersIn(
     onRow: false,
   );
 }
+
+/// An fx header's [LayerRowDragTarget.onCrossed]: [hooks] hear where what it
+/// carries would land ([effectDropUnder]) among the rows [held] answers with
+/// at the event — the rail keeps a target across builds that moved no row
+/// (F-244).
+void Function(int steps, int? over, int inRow) effectRowCrossing(
+  TimelineRowDragHooks hooks,
+  ({List<TimelineDisplayRow?> rows, int from}) Function() held,
+) => (steps, over, inRow) {
+  final landed = effectDropUnder(
+    held(),
+    steps: steps,
+    over: over,
+    inRow: inRow,
+  );
+  if (landed != null) {
+    hooks.onEffectUpdate(
+      landed.row,
+      landed.effects,
+      landed.slot,
+      onRow: landed.onRow ? landed.row : null,
+    );
+  }
+};
 
 /// A layer row's drag wrapper: the movable row's [LayerRowDragTarget], the
 /// unmovable row's select-only target ([unmovableRowSelectTarget]), or the
@@ -2051,9 +2075,7 @@ Widget _laneRowDragTarget(
     return selectOnly();
   }
   final headers = effectHeaderRowsOf(wiring.dragRows(), row.layer.id);
-  final slot = headers.indexWhere(
-    (header) => header.effectId == effectId,
-  );
+  final slot = headers.indexWhere((header) => header.effectId == effectId);
   if (slot < 0) {
     return selectOnly();
   }
@@ -2074,26 +2096,11 @@ Widget _laneRowDragTarget(
     ),
     drawsTheGapAfter: slot == headers.length - 1,
     linesBeyond: wiring.reach.linesBeyond,
-    // The rows as drawn at the event: the rail keeps this wrapper across
-    // builds that moved no row (F-244).
-    onCrossed: (steps, over, inRow) {
+    onCrossed: effectRowCrossing(hooks, () {
       final rows = wiring.dragRows();
-      final landed = effectDropUnder(
-        rows,
-        from: rows.indexWhere((each) => each.address == row.address),
-        steps: steps,
-        over: over,
-        inRow: inRow,
-      );
-      if (landed != null) {
-        hooks.onEffectUpdate(
-          landed.row,
-          landed.effects,
-          landed.slot,
-          onRow: landed.onRow ? landed.row : null,
-        );
-      }
-    },
+      final from = rows.indexWhere((each) => each.address == row.address);
+      return (rows: rows, from: from);
+    }),
     // B4-3: the SELECT half, the same one every layer row already had.
     onSelectCrossed: hooks.onSelectBegin == null ? null : onSelectCrossed,
     child: child,
