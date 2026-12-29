@@ -124,10 +124,8 @@ void main() {
     session.liveStrokeLanding.lander.up(
       () => (
         landed: false,
-        coming: Future<void>.delayed(
-          const Duration(milliseconds: 20),
-          () => inkTheCel(session, key),
-        ),
+        // A turn of the loop from now, and the save is what waits for it.
+        coming: Future<void>(() => inkTheCel(session, key)),
       ),
     );
 
