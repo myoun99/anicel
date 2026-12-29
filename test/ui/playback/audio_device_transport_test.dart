@@ -1623,6 +1623,31 @@ void main() {
       controller.stop();
     });
 
+    test('🚨at rest it lets the output go, and a run pressed as it opens '
+        'again waits for it and goes on on it', () async {
+      final device = aBenchDevice();
+      final transport = buildTransport(await resident());
+      addTearDown(transport.dispose);
+      waitForTheSound(transport);
+      transport.openAhead();
+      await pumpEventQueue();
+      expect(device.isOpen, isTrue, reason: 'fixture');
+
+      transport.letGoAtRest();
+      expect(device.isOpen, isFalse);
+
+      transport.openAhead();
+      controller.play(scope: PlaybackScope.activeCut);
+      expect(controller.isWaiting, isTrue);
+      await pumpEventQueue();
+      expect(transport.carryingPlayback, isTrue);
+
+      transport.letGoAtRest();
+      expect(device.isOpen, isTrue, reason: 'never under a run');
+      expect(transport.carryingPlayback, isTrue);
+      controller.stop();
+    });
+
     test('🚨a transport going lets the output go: closed where nobody else '
         'keeps it — ↩️it closed it under every other open project', () async {
       final device = aBenchDevice();
