@@ -415,7 +415,8 @@ class SeEntries {
   FrameId? createSeLine(LayerId layerId, SeLineAt at) {
     final cel = _frameIds.mintFrameId(layerId);
     // ⚠️The fills funnel puts the row's axis offset on what it is handed, as
-    // `TrackSeDisplay.createTrackSeEntriesForRange` says: taken off here.
+    // `TrackSeDisplay.createTrackSeEntriesForRange` says: taken off here, or
+    // the line lands double-shifted.
     final commands = _controllers.timelineController
         .drawingFramesCommandsForLayers({
           layerId: [

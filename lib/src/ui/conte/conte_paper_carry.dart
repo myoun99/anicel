@@ -46,16 +46,16 @@ class ContePaperCarry {
        _from = from,
        _track = track;
 
-  /// The carry of [tab] — a handle of the sheet [source], laid on [pages] —
-  /// by a hand that went down [from] cells into it ([conteCellsBefore]).
+  /// The carry of [tab] — a handle of the [sheet], its pages laid — by a
+  /// hand that went down [from] cells into it ([conteCellsBefore]).
   /// Null where its cut is gone.
   static ContePaperCarry? take(
     EditorSessionManager session, {
     required ConteTab tab,
-    required ConteSheetSource source,
-    required List<ContePageLayout> pages,
+    required (ConteSheetSource, List<ContePageLayout>) sheet,
     required double from,
   }) {
+    final (source, pages) = sheet;
     final at = cutPositionOnCurrentTimeline(
       session.repository.requireProject(),
       CutId(tab.cell.cutId),
