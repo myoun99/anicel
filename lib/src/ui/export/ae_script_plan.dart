@@ -17,7 +17,8 @@ import '../../models/import/import_warning.dart'
         clippingNotApplied,
         layerEffectsNotApplied,
         maskModeAsItOpens,
-        trackMatteNotApplied;
+        trackMatteNotApplied,
+        vignetteAsCircle;
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_effect.dart';
@@ -151,6 +152,7 @@ List<ImportWarning> aeLeftOutOf(List<AeComp> comps) => {
           AeNearer.edgeAsRepeated => borderTypeAsRepeatEdgePixels(layer.name),
           AeNearer.edgeAsBlack => borderTypeAsBlack(layer.name),
           AeNearer.maskHeldAsItOpens => maskModeAsItOpens(layer.name),
+          AeNearer.ellipseAsCircle => vignetteAsCircle(layer.name),
         },
   ],
 }.toList();

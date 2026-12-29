@@ -212,6 +212,25 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
     EffectHandle.swatch('patternColor', about: 'circleCenter'),
     EffectHandle.bar('patternOpacity', about: 'circleCenter'),
   ],
+  EffectKind.vignette => const [
+    EffectHandle.point('vignetteCenter'),
+    EffectHandle.size(
+      'vignetteWidth',
+      about: 'vignetteCenter',
+      per: 0.005,
+      of: EffectScale.across,
+    ),
+    EffectHandle.size(
+      'vignetteHeight',
+      about: 'vignetteCenter',
+      way: 180,
+      per: 0.005,
+      of: EffectScale.down,
+    ),
+    EffectHandle.swatch('patternColor', about: 'vignetteCenter'),
+    EffectHandle.bar('vignetteFeather', about: 'vignetteCenter'),
+    EffectHandle.bar('patternOpacity', about: 'vignetteCenter'),
+  ],
   EffectKind.fill => const [
     EffectHandle.swatch('fillColor'),
     EffectHandle.bar('fillOpacity'),

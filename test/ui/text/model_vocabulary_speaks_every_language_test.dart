@@ -217,6 +217,7 @@ void main() {
       EffectKind.roughenEdges: 'ラフエッジ',
       EffectKind.texturize: 'テクスチャ',
       EffectKind.threshold: 'しきい値',
+      EffectKind.vignette: 'ビネット',
       EffectKind.gradientWipe: 'グラデーションワイプ',
       EffectKind.irisWipe: 'アイリスワイプ',
       EffectKind.linearWipe: 'リニアワイプ',

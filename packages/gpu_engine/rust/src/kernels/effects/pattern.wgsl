@@ -1,5 +1,5 @@
 // A pattern of one colour laid over a pixel by where on the paper it lies:
-// fx Checkerboard, Grid and Circle. A pixel is as much of the colour as of
+// fx Checkerboard, Grid, Circle and Vignette. A pixel is as much of the colour as of
 // it the shape covers, its edge softened by the app's one softness
 // (soft.wgsl).
 //
@@ -23,7 +23,9 @@
 //   8, 9    the middle of a square, or of where two lines cross, or of the
 //           disc, across and down, 1024 to the pixel, as i32s
 //   10, 11  how far from it the next lies, across and down, 1024 to the
-//           pixel: past the next square, one there is none of
+//           pixel: past the next square, one there is none of. Of a disc, how
+//           much of a pixel one counts across and down, 65536 all of it: less
+//           one way than the other, it is an ellipse
 //   12, 13  how far from the middle the first of its tables begins and the
 //           other, as i32s, 1024 to the pixel, and 14, 15 how many steps of
 //           each a pixel is, 2^24 to one (soft_taken)
@@ -72,11 +74,18 @@ fn pattern_along(way: i32, axis: u32) -> u32 {
   return pattern_edge(axis, min(past, apart - past));
 }
 
+// How far a pixel `way` from the disc's middle counts, along the `axis`
+// across (0) or down (1).
+fn pattern_counted(way: i32, axis: u32) -> i32 {
+  return i32(wide_shr(wide_mul_i32(way, pattern_word(10u + axis)), 16u).x);
+}
+
 // How much of the pixel at `at` the pattern takes, of 65535.
 fn pattern_taken(at: vec2<i32>) -> u32 {
   let way = at * PATTERN_PARTS + PATTERN_PARTS / 2 - vec2<i32>(pattern_word(8u), pattern_word(9u));
   if (law_word(0u) > PATTERN_LINES) {
-    let out = i32(wide_isqrt(wide_add(wide_mul_i32(way.x, way.x), wide_mul_i32(way.y, way.y))));
+    let far = vec2<i32>(pattern_counted(way.x, 0u), pattern_counted(way.y, 1u));
+    let out = i32(wide_isqrt(wide_add(wide_mul_i32(far.x, far.x), wide_mul_i32(far.y, far.y))));
     let disc = pattern_edge(0u, out);
     return disc - min(disc, pattern_edge(1u, out));
   }

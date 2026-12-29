@@ -350,6 +350,21 @@ void main() {
         32, 24, 8, 10, 6, 1, ...white, 100, 1,
       ],
     );
+    // An ellipse 20 across and 10 down of its middle, 10 soft where it is
+    // the narrower: the circle between the two.
+    expect(all(EffectKind.vignette, {}, 'ADBE Circle'), [
+      paper.width / 2, paper.height / 2, 15, 15, 1, //
+      0, 0, 0, 1, 50, 6,
+    ]);
+    for (final (across, nearer) in [
+      (50.0, <AeNearer>{}),
+      (100.0, {AeNearer.ellipseAsCircle}),
+    ]) {
+      expect(
+        aeOf(effectOf(EffectKind.vignette, {'vignetteWidth': across})).nearer,
+        nearer,
+      );
+    }
     List<double> circle(Map<String, double> lanes) =>
         all(EffectKind.circle, {
           'circleEdgeRadius': 40,

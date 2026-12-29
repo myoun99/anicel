@@ -837,8 +837,9 @@ fn is_near(place: u32) -> bool {
 
 /// `named` as `pattern.wgsl` may run it; `None` where what is laid is none
 /// of its three, or by no blend, its paper holds no pixel, or it is past what
-/// the sums there hold: anything 65536 pixels away or farther, or bars less
-/// than a pixel apart.
+/// the sums there hold: anything 65536 pixels away or farther, bars less
+/// than a pixel apart, or a disc whose pixels count for none or for more
+/// than all.
 pub(crate) fn pattern_words(named: [u32; PATTERN_NAMED]) -> Option<Pattern> {
     const DISC: u32 = 2;
     let pattern = Pattern::split(&named)?;
@@ -850,7 +851,7 @@ pub(crate) fn pattern_words(named: [u32; PATTERN_NAMED]) -> Option<Pattern> {
         && laid <= 65535
         && is_a_paper(&words[4..8])
         && words[8..12].iter().all(|&at| is_near(at))
-        && (what == DISC || words[10..12].iter().all(|&apart| apart >= 1024))
+        && words[10..12].iter().all(|&each| if what == DISC { (1..=1 << 16).contains(&each) } else { each >= 1024 })
         && (0..2).all(|at| is_a_shape(&pattern.table[at * SOFT_WORDS..][..SOFT_WORDS], words[12 + at], words[14 + at]))
         && words[16] < 2;
     whole.then_some(pattern)

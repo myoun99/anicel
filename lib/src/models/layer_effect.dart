@@ -4748,6 +4748,76 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
+  /// Vignette: the picture in Color away from an ellipse, the more the
+  /// farther — dark towards its corners as it is added, so that what stands
+  /// in the middle is looked at (`LaidPattern.beside`). Width and Height are
+  /// how large the ellipse is of the paper, where the colour is half of what
+  /// it comes to; Feather how far on either side it goes from none to all,
+  /// a hundred to half the paper's shorter side.
+  ///
+  /// 📐No lens's own falling off, which goes by the fourth power of a cosine
+  /// and has one shape: the colour is laid as a soft circle's is, by the one
+  /// softness of the app — so it may be of any size, colour and blend.
+  ///
+  /// 🗣️the-fx-system-grows-with-its-users (유저 2026-12-29, 1.0.2 의 새
+  /// 이펙트들을 놓고): 「전부 넣고 낸다」.
+  vignette(
+    'vignette',
+    label: 'Vignette',
+    parameters: [
+      EffectParameterSpec.point(id: 'vignetteCenter', label: 'Center'),
+      EffectParameterSpec(
+        id: 'vignetteWidth',
+        label: 'Width',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 1000,
+      ),
+      EffectParameterSpec(
+        id: 'vignetteHeight',
+        label: 'Height',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 1000,
+      ),
+      EffectParameterSpec(
+        id: 'vignetteFeather',
+        label: 'Feather',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 200,
+      ),
+      EffectParameterSpec.color(
+        id: 'patternColor',
+        label: 'Color',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec(
+        id: 'patternOpacity',
+        label: 'Opacity',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.choice(
+        id: 'patternBlend',
+        label: 'Blending Mode',
+        choices: effectOperations,
+        // Multiply: it darkens what is drawn, and lies on no clear paper.
+        defaultValue: 3,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
   /// Gradient Wipe: the picture gone where another row's is dark first, and
   /// last where it is bright (`MattedByARow.wipe`). Its names and first
   /// values are AE's. Left out: how AE lays a gradient of another size, as
@@ -5444,7 +5514,7 @@ enum EffectKind {
     colorBalance || colorBalanceHls || invert || gradientRamp => true,
     beam || ellipse || solidComposite || selectiveColor => true,
     checkerboard || grid || circle || fourColorGradient => true,
-    posterize || shiftChannels || threshold || unmult => true,
+    posterize || shiftChannels || threshold || unmult || vignette => true,
     displacementMap || gradientWipe || setMatte || texturize => true,
     blackAndWhite || photoFilter || vibrance || roughenEdges => true,
     blur || directionalBlur || radialBlur || fastBoxBlur => true,
@@ -5481,7 +5551,7 @@ enum EffectKind {
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     beam || ellipse || solidComposite || selectiveColor => false,
     checkerboard || grid || circle || fourColorGradient => false,
-    posterize || shiftChannels || threshold => false,
+    posterize || shiftChannels || threshold || vignette => false,
     displacementMap || gradientWipe || setMatte || texturize => false,
     blackAndWhite || photoFilter || vibrance || roughenEdges => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,

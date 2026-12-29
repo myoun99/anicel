@@ -82,7 +82,9 @@ impl Laid {
         let mut words = vec![self.what, self.blend, self.colour, self.share];
         words.extend(self.paper.map(|side| side as u32));
         let parts = |pixels: f64| (pixels * 1024.0).round() as i32 as u32;
-        words.extend([self.place, self.apart, self.shapes.map(|shape| shape.begins)].concat().into_iter().map(parts));
+        // Of a disc, how much of a pixel one counts: all of it 65536.
+        let every = self.apart.map(|each| if self.what == DISC { each * 64.0 } else { each });
+        words.extend([self.place, every, self.shapes.map(|shape| shape.begins)].concat().into_iter().map(parts));
         words.extend(self.shapes.map(|shape| (64.0 * f64::from(1 << 24) / shape.wide).round() as u32));
         words.push(u32::from(self.turned));
         words.extend(self.shapes.iter().flat_map(Shape::told).map(sixteen_bit));
@@ -97,7 +99,7 @@ impl Laid {
     fn taken(&self, x: i32, y: i32) -> f64 {
         let way = [f64::from(x) + 0.5 - self.place[0], f64::from(y) + 0.5 - self.place[1]];
         let taken = if self.what == DISC {
-            let out = way[0].hypot(way[1]);
+            let out = (way[0] * self.apart[0]).hypot(way[1] * self.apart[1]);
             let [disc, hole] = self.shapes.map(|shape| shape.taken(out));
             (disc - hole).max(0.0)
         } else {
@@ -135,6 +137,10 @@ fn patterns() -> Vec<Laid> {
         disc,
         Laid { shapes: [soft(53.5, 41.5), Shape::hard(40.0)], ..disc },
         Laid { shapes: [Shape::hard(75.75), soft(50.0, 21.5)], turned: true, ..disc },
+        // Ellipses: twice as wide as they are high, and near three times as
+        // high as wide.
+        Laid { apart: [0.5, 1.0], turned: true, ..disc },
+        Laid { apart: [1.0, 0.35], shapes: [soft(20.0, 41.5), Shape::NONE], ..disc },
         // So soft that there is more of the hole in its middle than of it.
         Laid { shapes: [soft(-40.0, 120.0), Shape::hard(30.0)], ..disc },
     ]
@@ -284,10 +290,13 @@ fn a_pattern_past_what_the_sums_hold_is_refused() {
         words[at] = past;
         assert!(pattern_words(words).is_none(), "{at}: {past}");
     }
-    // A disc lies no way apart from another.
-    let mut disc = Laid::disc([0.0; 2], 9.0).words();
-    disc[10] = 0;
-    assert!(pattern_words(disc).is_some());
+    // A disc lies no way apart from another: how much of a pixel one counts
+    // is told there, some of it and no more than all.
+    for (at, each, held) in [(10, 1, true), (11, 1 << 16, true), (10, 0, false), (11, 0, false), (10, (1 << 16) + 1, false)] {
+        let mut disc = Laid::disc([0.0; 2], 9.0).words();
+        disc[at] = each;
+        assert_eq!(pattern_words(disc).is_some(), held, "{at}: {each}");
+    }
 }
 
 const PLACES: [[f64; 2]; 4] = [[25.5, 25.5], [230.0, 26.0], [-60.0, 230.0], [230.0, 230.0]];

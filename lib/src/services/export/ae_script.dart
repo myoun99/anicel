@@ -320,6 +320,10 @@ enum AeNearer {
   /// A mask whose Mode or Inverted changes along the comp, as what they are
   /// where it opens: After Effects keys neither.
   maskHeldAsItOpens,
+
+  /// A Vignette's ellipse of two lengths, as the circle between them: After
+  /// Effects' Circle has one.
+  ellipseAsCircle,
 }
 
 /// One property's value over a comp: the one value it holds, or its value

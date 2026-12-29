@@ -1813,6 +1813,7 @@ void main() {
           mirrored,
           layer('B', {}),
           layer('C', {AeNearer.edgeAsBlack}),
+          layer('V', {AeNearer.ellipseAsCircle}),
           masked,
         ]),
         comp([mirrored]),
@@ -1822,6 +1823,7 @@ void main() {
         clippingNotApplied('G'),
         borderTypeAsRepeatEdgePixels('A'),
         borderTypeAsBlack('C'),
+        vignetteAsCircle('V'),
         maskModeAsItOpens('M'),
       ],
     );

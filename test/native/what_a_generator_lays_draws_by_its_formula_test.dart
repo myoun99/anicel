@@ -154,6 +154,38 @@ final _drawn = <_Drawn>[
       (214, 128): 255,
     },
   ),
+  // All but an ellipse 80 across and 60 down from the middle of a pixel:
+  // (48, 48) off it lies on it, three fifths of the one and four of the
+  // other.
+  (
+    EffectKind.vignette,
+    {
+      'patternColor': 4294967295.0, // 0xFFFFFFFF
+      'patternOpacity': 100,
+      'patternBlend': 0,
+      'vignetteCenter.x': 128.5,
+      'vignetteCenter.y': 128.5,
+      'vignetteWidth': 62.5,
+      'vignetteHeight': 46.875,
+      'vignetteFeather': 0,
+    },
+    {
+      (128, 128): 0,
+      (207, 128): 0,
+      (208, 128): 127.5,
+      (209, 128): 255,
+      (48, 128): 127.5,
+      (128, 187): 0,
+      (128, 188): 127.5,
+      (128, 189): 255,
+      (128, 68): 127.5,
+      (175, 175): 0,
+      (176, 176): 127.5,
+      (177, 177): 255,
+      (80, 80): 127.5,
+      (0, 0): 255,
+    },
+  ),
   // 5 thick along the middle of a row, round at either end: (18.5, 99.5)
   // lies 2.0616 from where it begins.
   (
@@ -285,7 +317,8 @@ const _blended = <EffectOperation, List<double>>{
   EffectOperation.colorDodge: [233.4, 75.6, 46],
 };
 
-/// fx Checkerboard, Grid, Circle and 4-Color Gradient, laid by the engine.
+/// fx Checkerboard, Grid, Circle, Vignette and 4-Color Gradient, laid by the
+/// engine.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

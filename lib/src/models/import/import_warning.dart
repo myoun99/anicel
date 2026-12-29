@@ -269,6 +269,16 @@ ImportWarning maskModeAsItOpens(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A Vignette of an ellipse, which After Effects has none to lay a colour
+/// beside, written as a circle, named by the layer that wears it: what an
+/// export left out, said when it ends (🗣️I-117-Q2).
+ImportWarning vignetteAsCircle(String name) => ImportWarning(
+  'vignetteAsCircle',
+  "{name}: After Effects' Circle has one radius — the Vignette's ellipse "
+      'was written as a circle.',
+  {'name': name},
+);
+
 /// A direction of the cut [name] whose term is none of the TDTS's, which
 /// writes a term by its number alone — S.I, a term of the user's own, a
 /// note. Not written there (🗣️a-timesheet-exports-as-tdts-Q2, 유저

@@ -1,6 +1,6 @@
 /// A PATTERN OF ONE COLOUR BY WHERE ON THE PAPER A PIXEL LIES — fx
-/// Checkerboard, Grid and Circle —, as the numbers the engine's kernel takes
-/// (rust/src/kernels/effects/pattern.wgsl).
+/// Checkerboard, Grid, Circle and Vignette —, as the numbers the engine's
+/// kernel takes (rust/src/kernels/effects/pattern.wgsl).
 ///
 /// A pixel is as much of the colour as of it the shape covers, by where its
 /// middle lies, and a feather is the app's one softness ([EdgeTable]). Bars
@@ -27,15 +27,15 @@ final class LaidPattern {
   LaidPattern._(
     this._what, {
     required (double, double) place,
-    (double, double) apart = (1, 1),
+    required (int, int) every,
     required (EdgeTable, EdgeTable) edges,
     bool turned = false,
   }) : _edges = [edges.$1, edges.$2],
        _geometry = [
-         for (final (across, down) in [place, apart]) ...[
-           _parted(across),
-           _parted(down),
-         ],
+         _parted(place.$1),
+         _parted(place.$2),
+         every.$1,
+         every.$2,
          edges.$1.begins,
          edges.$2.begins,
          edges.$1.each,
@@ -54,7 +54,7 @@ final class LaidPattern {
     return LaidPattern._(
       _squares,
       place: (anchor.$1 + wide / 2, anchor.$2 + high / 2),
-      apart: (2 * wide, 2 * high),
+      every: (_parted(2 * wide), _parted(2 * high)),
       edges: (
         EdgeTable.bars(wide, apart: 2 * wide, softness: feather.$1),
         EdgeTable.bars(high, apart: 2 * high, softness: feather.$2),
@@ -75,7 +75,7 @@ final class LaidPattern {
     return LaidPattern._(
       _lines,
       place: anchor,
-      apart: (wide, high),
+      every: (_parted(wide), _parted(high)),
       edges: (
         EdgeTable.bars(border, apart: wide, softness: feather.$1),
         EdgeTable.bars(border, apart: high, softness: feather.$2),
@@ -96,6 +96,7 @@ final class LaidPattern {
   }) : this._(
          _disc,
          place: centre,
+         every: (_whole, _whole),
          edges: (
            EdgeTable.disc(radius, softness: feather.outer),
            hole == null
@@ -105,11 +106,33 @@ final class LaidPattern {
          turned: turned,
        );
 
+  /// fx Vignette: all but an ellipse about [centre], [half] so wide and so
+  /// high, its edge under [softness] pixels where it is the narrower and as
+  /// much more as it is wider the other way — or, of no width one way, all
+  /// there is.
+  factory LaidPattern.beside(
+    (double, double) centre, {
+    required (double, double) half,
+    required double softness,
+  }) {
+    final radius = math.min(half.$1, half.$2);
+    int each(double wide) =>
+        radius <= 0 ? _whole : math.max(1, (radius / wide * _whole).round());
+    return LaidPattern._(
+      _disc,
+      place: centre,
+      every: (each(half.$1), each(half.$2)),
+      edges: (EdgeTable.disc(radius, softness: softness), EdgeTable.none),
+      turned: true,
+    );
+  }
+
   // What pattern.wgsl's head says of its words.
   static const int _squares = 0;
   static const int _lines = 1;
   static const int _disc = 2;
   static const int _parts = 1024;
+  static const int _whole = 1 << 16;
 
   /// [pixels] as the kernel counts them, no farther than its sums hold.
   static int _parted(double pixels) =>
@@ -156,7 +179,8 @@ final class LaidPattern {
     );
     final int taken;
     if (_what == _disc) {
-      final out = wholeRootOf(across * across + down * down);
+      final (wider, higher) = ((across * wide) >> 16, (down * high) >> 16);
+      final out = wholeRootOf(wider * wider + higher * higher);
       final [disc, hole] = [for (final edge in _edges) edge.at(out)];
       taken = disc - math.min(disc, hole);
     } else {

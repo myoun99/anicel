@@ -57,6 +57,7 @@ import '../models/layer_effect.dart';
 import '../models/levels_channel.dart';
 import '../models/layer_id.dart';
 import '../models/pasteboard_bounds.dart' show PasteboardBounds;
+import '../models/vignette_shape.dart';
 import 'camera_lens_blur_passes.dart';
 import 'canvas_selection.dart' show solveHomography;
 import 'cel_source_effect_pass.dart';
@@ -472,7 +473,8 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.gradientRamp => _gradientPart(effect),
     EffectKind.checkerboard ||
     EffectKind.grid ||
-    EffectKind.circle => _laidPart(effect, PaintedPattern(effect)),
+    EffectKind.circle ||
+    EffectKind.vignette => _laidPart(effect, PaintedPattern(effect)),
     EffectKind.fourColorGradient => _laidPart(
       effect,
       PaintedFourColors(effect),
@@ -2101,7 +2103,8 @@ final class PaintedGradient extends PaintedByPixel {
 }
 
 /// A pattern of one colour ([LaidPattern]), by where on the paper a pixel
-/// lies (`Colour::Pattern`): [effect]'s Checkerboard, Grid or Circle.
+/// lies (`Colour::Pattern`): [effect]'s Checkerboard, Grid, Circle or
+/// Vignette.
 final class PaintedPattern extends PaintedByPixel {
   const PaintedPattern(this.effect);
 
@@ -2123,6 +2126,18 @@ final class PaintedPattern extends PaintedByPixel {
     final lane = effect.parameter;
     if (effect.kind == EffectKind.circle) {
       return _discOn(paper);
+    }
+    if (effect.kind == EffectKind.vignette) {
+      final (:half, :softness) = vignetteOn(
+        effect,
+        wide: paper.width,
+        high: paper.height,
+      );
+      return LaidPattern.beside(
+        _placeOn(paper, effect, 'vignetteCenter'),
+        half: half,
+        softness: softness,
+      );
     }
     final anchor = _placeOn(paper, effect, 'patternAnchor');
     final (width, height) = (lane('patternWidth'), lane('patternHeight'));

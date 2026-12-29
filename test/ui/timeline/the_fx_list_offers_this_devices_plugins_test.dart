@@ -389,6 +389,7 @@ void main() {
           'add-effect-roughenEdges',
           'add-effect-texturize',
           'add-effect-threshold',
+          'add-effect-vignette',
         ],
         'fx-category-text': ['add-effect-celNumber'],
         'fx-category-transition': [

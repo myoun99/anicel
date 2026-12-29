@@ -6471,6 +6471,7 @@ enum AppStrings {
     'effectKind.roughenEdges': 'ラフエッジ',
     'effectKind.texturize': 'テクスチャ',
     'effectKind.threshold': 'しきい値',
+    'effectKind.vignette': 'ビネット',
     'effectKind.gradientWipe': 'グラデーションワイプ',
     'effectKind.irisWipe': 'アイリスワイプ',
     'effectKind.linearWipe': 'リニアワイプ',
@@ -6830,6 +6831,10 @@ enum AppStrings {
     'effectParameter.circleFeatherOuter': 'エッジの外側のぼかし',
     'effectParameter.circleFeatherInner': 'エッジの内側のぼかし',
     'effectParameter.circleInverted': '円を反転',
+    'effectParameter.vignetteCenter': '中心',
+    'effectParameter.vignetteWidth': '幅',
+    'effectParameter.vignetteHeight': '高さ',
+    'effectParameter.vignetteFeather': 'ぼかし',
     'effectParameter.fourPoint1': 'ポイント1',
     'effectParameter.fourColor1': 'カラー1',
     'effectParameter.fourPoint2': 'ポイント2',
@@ -7625,6 +7630,8 @@ enum AppStrings {
         '{name}: After Effects のブラー（方向）・ブラー（放射状）には境界の種類がないため、ブラックで書き出しました。',
     'importWarning.maskModeAsItOpens':
         '{name}: After Effects ではマスクのモードと反転にキーを打てないため、最初のフレームの値で書き出しました。',
+    'importWarning.vignetteAsCircle':
+        '{name}: After Effects の「円」は半径が一つのため、ビネットの楕円を円として書き出しました。',
     'importWarning.tdtsHasNoSuchTerm': '{name}: 指示「{term}」は TDTS に番号がないため、書き出していません。',
     'importWarning.tdtsHasTermByStrength':
         '{name}: 「{term}」は TDTS では強さ（弱・中・強）ごとの指示のため、強さを選んでいないものは書き出していません。',
@@ -9796,6 +9803,7 @@ enum AppStrings {
     'effectKind.roughenEdges': '가장자리 거칠게',
     'effectKind.texturize': '텍스처화',
     'effectKind.threshold': '임계값',
+    'effectKind.vignette': '비네팅',
     'effectKind.gradientWipe': '그라디언트 지우기',
     'effectKind.irisWipe': '조리개 지우기',
     'effectKind.linearWipe': '선형 지우기',
@@ -10155,6 +10163,10 @@ enum AppStrings {
     'effectParameter.circleFeatherOuter': '페더 외부 가장자리',
     'effectParameter.circleFeatherInner': '페더 내부 가장자리',
     'effectParameter.circleInverted': '원 반전',
+    'effectParameter.vignetteCenter': '가운데',
+    'effectParameter.vignetteWidth': '폭',
+    'effectParameter.vignetteHeight': '높이',
+    'effectParameter.vignetteFeather': '페더',
     'effectParameter.fourPoint1': '점 1',
     'effectParameter.fourColor1': '색상 1',
     'effectParameter.fourPoint2': '점 2',
@@ -10949,6 +10961,8 @@ enum AppStrings {
         '{name}: After Effects 의 방향 흐림 · 방사형 흐림에는 Border Type 이 없어 Black 으로 내보냈습니다.',
     'importWarning.maskModeAsItOpens':
         '{name}: After Effects 에서는 마스크의 모드와 반전에 키를 줄 수 없어, 첫 프레임의 값으로 내보냈습니다.',
+    'importWarning.vignetteAsCircle':
+        '{name}: After Effects 의 원은 반지름이 하나라, 비네팅의 타원을 원으로 내보냈습니다.',
     'importWarning.tdtsHasNoSuchTerm': '{name}: "{term}" 지시는 TDTS 에 번호가 없어 적지 않았습니다.',
     'importWarning.tdtsHasTermByStrength':
         '{name}: "{term}" 는 TDTS 에 세기(약 · 중 · 강)로만 있어, 세기를 고르지 않은 것은 적지 않았습니다.',
@@ -13241,6 +13255,7 @@ enum AppStrings {
     'effectKind.roughenEdges': 'Contours rugueux',
     'effectKind.texturize': 'Placage de texture',
     'effectKind.threshold': 'Seuil',
+    'effectKind.vignette': 'Vignettage',
     'effectKind.gradientWipe': 'Volet graduel',
     'effectKind.irisWipe': 'Volet en diaphragme en x',
     'effectKind.linearWipe': 'Volet linéaire',
@@ -13601,6 +13616,10 @@ enum AppStrings {
     'effectParameter.circleFeatherOuter': 'Contour progressif extérieur',
     'effectParameter.circleFeatherInner': 'Contour progressif intérieur',
     'effectParameter.circleInverted': 'Inverser le cercle',
+    'effectParameter.vignetteCenter': 'Centre',
+    'effectParameter.vignetteWidth': 'Largeur',
+    'effectParameter.vignetteHeight': 'Hauteur',
+    'effectParameter.vignetteFeather': 'Contour progressif',
     'effectParameter.fourPoint1': 'Point 1',
     'effectParameter.fourColor1': 'Couleur 1',
     'effectParameter.fourPoint2': 'Point 2',
@@ -14438,6 +14457,8 @@ enum AppStrings {
         '{name} : Flou directionnel et Flou radial d\'After Effects n\'ont pas de Border Type — exportés en Black.',
     'importWarning.maskModeAsItOpens':
         '{name} : After Effects ne peut pas animer le Mode ni l\'option Inversé d\'un masque — exportés avec la valeur de la première image.',
+    'importWarning.vignetteAsCircle':
+        '{name} : le Cercle d\'After Effects n\'a qu\'un rayon — l\'ellipse du Vignettage a été exportée comme un cercle.',
     'importWarning.tdtsHasNoSuchTerm':
         '{name} : l\'instruction « {term} » n\'a pas de numéro dans le TDTS — non écrite.',
     'importWarning.tdtsHasTermByStrength':
@@ -16631,6 +16652,7 @@ enum AppStrings {
     'effectKind.roughenEdges': '毛边',
     'effectKind.texturize': '纹理化',
     'effectKind.threshold': '阈值',
+    'effectKind.vignette': '晕影',
     'effectKind.gradientWipe': '渐变擦除',
     'effectKind.irisWipe': '光圈擦除',
     'effectKind.linearWipe': '线性擦除',
@@ -16990,6 +17012,10 @@ enum AppStrings {
     'effectParameter.circleFeatherOuter': '羽化外侧边缘',
     'effectParameter.circleFeatherInner': '羽化内侧边缘',
     'effectParameter.circleInverted': '反转圆形',
+    'effectParameter.vignetteCenter': '中心',
+    'effectParameter.vignetteWidth': '宽度',
+    'effectParameter.vignetteHeight': '高度',
+    'effectParameter.vignetteFeather': '羽化',
     'effectParameter.fourPoint1': '点 1',
     'effectParameter.fourColor1': '颜色 1',
     'effectParameter.fourPoint2': '点 2',
@@ -17776,6 +17802,8 @@ enum AppStrings {
         '{name}：After Effects 的定向模糊与径向模糊没有 Border Type，已按 Black 导出。',
     'importWarning.maskModeAsItOpens':
         '{name}：After Effects 无法为蒙版的模式与反转设置关键帧，已按第一帧的值导出。',
+    'importWarning.vignetteAsCircle':
+        '{name}：After Effects 的“圆形”只有一个半径，晕影的椭圆已导出为圆形。',
     'importWarning.tdtsHasNoSuchTerm': '{name}：TDTS 中没有指示“{term}”的编号，未写入。',
     'importWarning.tdtsHasTermByStrength':
         '{name}：TDTS 中的“{term}”只按强度（弱・中・强）区分，未选强度的没有写入。',
@@ -19807,6 +19835,7 @@ enum AppStrings {
     'effectKind.roughenEdges': '邊緣粗糙化',
     'effectKind.texturize': '紋理化',
     'effectKind.threshold': '臨界值',
+    'effectKind.vignette': '暈映',
     'effectKind.gradientWipe': '漸層擦除',
     'effectKind.irisWipe': '光圈擦除',
     'effectKind.linearWipe': '線性擦除',
@@ -20164,6 +20193,10 @@ enum AppStrings {
     'effectParameter.circleFeatherOuter': '羽化外側邊緣',
     'effectParameter.circleFeatherInner': '羽化內側邊緣',
     'effectParameter.circleInverted': '反轉圓形',
+    'effectParameter.vignetteCenter': '中心',
+    'effectParameter.vignetteWidth': '寬度',
+    'effectParameter.vignetteHeight': '高度',
+    'effectParameter.vignetteFeather': '羽化',
     'effectParameter.fourPoint1': '點 1',
     'effectParameter.fourColor1': '顏色 1',
     'effectParameter.fourPoint2': '點 2',
@@ -20941,6 +20974,8 @@ enum AppStrings {
         '{name}：After Effects 的方向性模糊與放射狀模糊沒有 Border Type，已以 Black 匯出。',
     'importWarning.maskModeAsItOpens':
         '{name}：After Effects 無法為遮罩的模式與反轉設定關鍵影格，已以第一個影格的值匯出。',
+    'importWarning.vignetteAsCircle':
+        '{name}：After Effects 的「圓形」只有一個半徑，暈映的橢圓已匯出為圓形。',
     'importWarning.tdtsHasNoSuchTerm': '{name}：TDTS 中沒有指示「{term}」的編號，未寫入。',
     'importWarning.tdtsHasTermByStrength':
         '{name}：TDTS 中的「{term}」只依強度（弱・中・強）區分，未選強度的沒有寫入。',

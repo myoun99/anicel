@@ -153,6 +153,7 @@ void main() {
             EffectKind.posterize,
             EffectKind.roughenEdges,
             EffectKind.threshold,
+            EffectKind.vignette,
             EffectKind.celNumber,
           ],
         );

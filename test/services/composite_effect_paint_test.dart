@@ -20,6 +20,7 @@ import 'package:anicel/src/core/wave_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_color.dart';
+import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/levels_channel.dart';
@@ -2984,6 +2985,7 @@ void main() {
       EffectKind.checkerboard,
       EffectKind.grid,
       EffectKind.circle,
+      EffectKind.vignette,
       EffectKind.fourColorGradient,
       EffectKind.fractalNoise,
     ];
@@ -3089,6 +3091,29 @@ void main() {
         65535,
         reason: 'a disc of no hole has none to soften',
       );
+    });
+
+    test('a vignette is as large as its paper: half the colour in the middle '
+        'of each side, more in the corners and none in the middle', () {
+      final painted = PaintedPattern(fx(EffectKind.vignette, const {}));
+      expect(painted.colour, 0);
+      expect(painted.laying.over, LayerBlendMode.multiply);
+      for (final (wide, high) in const [(320, 180), (90, 200)]) {
+        final on = painted.on(
+          ui.Rect.fromLTWH(0, 0, wide.toDouble(), high.toDouble()),
+        );
+        final (across, down) = (wide ~/ 2, high ~/ 2);
+        // A soft circle's half lies a little within its edge.
+        for (final side in [(0, down), (across, 0)]) {
+          expect(
+            on.takenAt(side.$1, side.$2) / 65535,
+            inInclusiveRange(0.5, 0.62),
+            reason: '$wide by $high at $side',
+          );
+        }
+        expect(on.takenAt(0, 0) / 65535, greaterThan(0.87));
+        expect(on.takenAt(across, down) / 65535, lessThan(0.02));
+      }
     });
 
     test('🚨the eyedropper reads nothing of one past its paper, nor of one '

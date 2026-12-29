@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
 import '../../models/canvas_point.dart';
 import '../../core/argb_channels.dart';
@@ -15,6 +16,7 @@ import '../../models/mask_outline.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../../models/project_frame_rate.dart';
 import '../../models/timeline_exposure.dart';
+import '../../models/vignette_shape.dart';
 import '../composite_effect_paint.dart' show GaussianBlur;
 import '../effect_operation.dart';
 import '../guide_geometry.dart' show GuideTransform;
@@ -145,6 +147,7 @@ AeEffect? aeEffectOf(
     EffectKind.checkerboard => kin.checkerboard(),
     EffectKind.grid => kin.grid(),
     EffectKind.circle => kin.circle(),
+    EffectKind.vignette => kin.vignette(),
     EffectKind.fourColorGradient => kin.fourColorGradient(),
     EffectKind.solidComposite => kin.solidComposite(),
     EffectKind.fractalNoise => kin.fractalNoise(),
@@ -544,6 +547,35 @@ class _AeKin extends _AeLanes {
     '0009': _flag('circleInverted'),
     ..._laid(10),
   });
+
+  /// All but a circle, laid as a circle is: After Effects has no ellipse to
+  /// lay a colour beside, so one of two lengths goes as the circle between
+  /// them, its edge as much of it as the ellipse's is.
+  AeEffect vignette() {
+    ({(double, double) half, double softness}) shape(ResolvedLayerEffect at) =>
+        vignetteOn(at, wide: paper.width * 1.0, high: paper.height * 1.0);
+    double radius(ResolvedLayerEffect at) => switch (shape(at).half) {
+      (final wide, final high) => (wide + high) / 2,
+    };
+    return _ae(
+      'ADBE Circle',
+      {
+        '0001': _point('vignetteCenter'),
+        '0002': _number(radius),
+        '0006': _number((at) {
+          final (half: (wide, high), :softness) = shape(at);
+          final narrower = math.min(wide, high);
+          return narrower > 0 ? softness * radius(at) / narrower : softness;
+        }),
+        '0009': const AeChannel.still([1]),
+        ..._laid(10),
+      },
+      nearer: {
+        if (samples.any((at) => shape(at).half.$1 != shape(at).half.$2))
+          AeNearer.ellipseAsCircle,
+      },
+    );
+  }
 
   AeEffect fourColorGradient() => _ae('ADBE 4ColorGradient', {
     for (var one = 1; one <= 4; one += 1) ...{
