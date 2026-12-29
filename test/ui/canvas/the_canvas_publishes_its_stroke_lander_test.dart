@@ -176,7 +176,7 @@ void main() {
       reason: 'fixture premise: nothing has landed while the pen is down',
     );
 
-    final landed = landers.now!();
+    final landed = landers.now!().landed;
 
     expect(landed, isTrue, reason: 'it had dabs to land');
     expect(
@@ -203,7 +203,7 @@ void main() {
       'the teardown', (tester) async {
     await pumpInk(tester);
 
-    expect(landers.now!(), isFalse);
+    expect(landers.now!(), (landed: false, coming: null));
     expect(commits, isEmpty);
     expect(
       strokeActive,

@@ -26,7 +26,8 @@ import '../helpers/panel_finders.dart' show visibleCanvasPoint;
 import '../helpers/settle_async.dart';
 
 /// 🚨WHAT IS IN THE HAND IS WORK A CLOSE ASKS ABOUT: a line whose pen is
-/// still down, a text not set yet — on a project with nothing else to lose
+/// still down, a text not set yet, a fill let go of and still being worked
+/// out — on a project with nothing else to lose
 /// each is all there is, and the app went without a word of it (관제
 /// 2026-12-29, card a-macs-red-button-shuts-the-window-before-the-app-asks).
 void main() {
@@ -248,6 +249,32 @@ void main() {
         expect(await asks(tester, close), isTrue);
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
+        await isOneStep(tester, session);
+      });
+
+      testWidgets('🚨a letter typed and not shown yet is asked about', (
+        tester,
+      ) async {
+        final session = await up(tester, CanvasTool.text);
+        await tester.tapAt(visibleCanvasPoint(tester));
+        await tester.pumpAndSettle();
+        tester.testTextInput.enterText('A');
+        expect(await asks(tester, close), isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        await isOneStep(tester, session);
+      });
+
+      testWidgets('🚨a fill let go, its range still being worked out, is '
+          'asked about', (tester) async {
+        final session = await up(tester, CanvasTool.fill);
+        await tester.tapAt(visibleCanvasPoint(tester));
+        expect(
+          session.historyManager.undoCount,
+          0,
+          reason: '⛔premise: it has not landed',
+        );
+        expect(await asks(tester, close), isTrue);
         await isOneStep(tester, session);
       });
     });

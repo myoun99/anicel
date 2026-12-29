@@ -71,6 +71,7 @@ import 'canvas_press.dart';
 import 'canvas_tool_holds.dart';
 import 'canvas_touch_contacts.dart';
 import 'fill_range_mark.dart';
+import 'landed_now.dart';
 import 'picture_up_view.dart' show PictureUpViewScope, PicturesUpTogether;
 import 'shown_cels.dart';
 import 'stroke_in_flight.dart';
@@ -99,11 +100,12 @@ List<BrushDab>? debugStrokeDabsLaid;
 
 /// Lands the stroke the pen is in the middle of, if any, and answers
 /// whether anything landed — [BrushEditPress.landActiveStroke] handed out
-/// so a caller that is not a pointer event can perform the same landing.
+/// so a caller that is not a pointer event can perform the same landing —
+/// and the fill the hand let go of ([_BrushEditFill.landLetGo]).
 ///
 /// ⚠️A FUNCTION rather than the press object: what leaves this view is the
 /// one verb a save needs, not a handle onto its input state.
-typedef StrokeLander = bool Function();
+typedef StrokeLander = LandedNow Function();
 
 /// How long one frame may spend laying a dragged shape before it hands the
 /// rest of the frame back ([_BrushEditShapeShow]) — a quarter of a 60 Hz
@@ -451,7 +453,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// THAT file). 유저 2026-09-10: 「그냥 스트로크 커밋시키고 저장로직
   /// 발동시키면 되는거아닌가?」
   ///
-  /// ⛔The lander is the view's own [BrushEditPress.landActiveStroke] and
+  /// ⛔The lander lands a stroke by [BrushEditPress.landActiveStroke] and
   /// nothing else — a save that ended the stroke its own way would be that
   /// four-step ordering written twice.
   final ViewHand<StrokeLander>? strokeLander;
@@ -739,11 +741,18 @@ class _InteractiveBrushEditCanvasViewState
   void initState() {
     super.initState();
     CanvasTouchContacts.addMultiTouchListener(_press.handleSharedMultiTouch);
-    _landerKeeper?.up(_press.landActiveStroke);
+    _landerKeeper?.up(_landForASave);
     _shapeKeeper?.up(_shapeShow);
     _holdKeeper?.up(_fill);
     _toolHolds.handOver = _door;
     _onTheEngine.start();
+  }
+
+  /// This view's [StrokeLander].
+  LandedNow _landForASave() {
+    final strokeLanded = _press.landActiveStroke();
+    final fill = _fill.landLetGo();
+    return (landed: strokeLanded || fill.landed, coming: fill.coming);
   }
 
   /// This view's door for a press it could not hear
@@ -850,7 +859,7 @@ class _InteractiveBrushEditCanvasViewState
     // still published after that point would land a stroke into freed
     // rasterizer tiles. Putting it down is the only thing that says 「there
     // is no pen here any more」.
-    _landerKeeper?.down(_press.landActiveStroke);
+    _landerKeeper?.down(_landForASave);
     _shapeKeeper?.down(_shapeShow);
     _holdKeeper?.down(_fill);
     if (identical(_toolHolds.handOver, _door)) {

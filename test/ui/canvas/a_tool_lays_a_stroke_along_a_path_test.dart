@@ -693,7 +693,11 @@ void main() {
       host.show!.showStroke(corner);
       await untilShown(tester, overlay);
       expect(host.active, isEmpty, reason: 'the host heard nothing');
-      expect(host.lander!(), isFalse, reason: 'a save lands nothing of it');
+      expect(
+        host.lander!(),
+        (landed: false, coming: null),
+        reason: 'a save lands nothing of it',
+      );
       expect(host.committed, isEmpty);
       expect(overlay.hasStrokeContent, isTrue, reason: 'and it still shows');
 

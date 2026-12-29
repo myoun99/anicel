@@ -132,6 +132,7 @@ import 'eyedropper_swatch_painter.dart' show eyedropperSwatchLook;
 import 'tool_cursor_look.dart';
 import 'tool_cursor_sprite.dart';
 import '../canvas/interactive_brush_edit_canvas_view.dart';
+import '../canvas/landed_now.dart';
 import '../canvas/selection_drag.dart'
     show
         DrawnShapePath,
@@ -3438,7 +3439,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// AND the text in hand — nothing while no view is up. Held up for the
   /// panel's life ([BrushCanvasPanel.strokeLander]); it asks the view's
   /// hand when the save does.
-  bool _landWorkInFlight() => _text.landBeside(_viewLander.now);
+  LandedNow _landWorkInFlight() => _text.landBeside(_viewLander.now);
 
   /// The keeper [_landWorkInFlight] is held up to — taken as the panel
   /// comes up, so it is put down there as the panel goes.

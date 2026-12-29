@@ -90,7 +90,7 @@ void main() {
     session.liveStrokeLanding.lander.up(() {
       landed += 1;
       inkTheCel(session, key);
-      return true;
+      return (landed: true, coming: null);
     });
 
     final path = '${directory.path}/scene.anicel';
@@ -117,6 +117,35 @@ void main() {
     );
   });
 
+  test('🚨and what the hand let go of and the engine still works out is '
+      'waited for: the file has it', () async {
+    final (session, key) = sessionWithADrawing();
+    addTearDown(session.dispose);
+    session.liveStrokeLanding.lander.up(
+      () => (
+        landed: false,
+        coming: Future<void>.delayed(
+          const Duration(milliseconds: 20),
+          () => inkTheCel(session, key),
+        ),
+      ),
+    );
+
+    final path = '${directory.path}/later.anicel';
+    await session.projectDoor.saveProjectToFile(
+      path,
+      asked: SaveAsked.byAPerson,
+    );
+
+    final readBack = await openedSession(path);
+    addTearDown(readBack.dispose);
+    expect(
+      readBack.renderCaches.brushFrameStore.bakedSurfaceOrNull(key)?.tiles,
+      isNotEmpty,
+    );
+    expect(session.projectFile.hasUnsavedChanges, isFalse);
+  });
+
   test('⛔a save the CLOCK asked for leaves the pen alone', () async {
     final (session, key) = sessionWithADrawing();
     addTearDown(session.dispose);
@@ -124,7 +153,7 @@ void main() {
     session.liveStrokeLanding.lander.up(() {
       landed += 1;
       inkTheCel(session, key);
-      return true;
+      return (landed: true, coming: null);
     });
 
     await session.projectDoor.saveProjectToFile(

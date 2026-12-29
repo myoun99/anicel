@@ -93,7 +93,7 @@ void main() {
       reason: 'fixture premise: nothing has landed while the pen is down',
     );
 
-    expect(lander.now!(), isTrue, reason: 'it had a stroke to land');
+    expect(lander.now!().landed, isTrue, reason: 'it had a stroke to land');
     expect(history.undoCount, steps + 1, reason: 'one step back');
 
     await pen.up();

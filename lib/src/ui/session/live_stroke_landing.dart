@@ -23,8 +23,8 @@ import '../canvas/view_hand.dart';
 /// 커밋시키고 저장로직 발동시키면 되는거아닌가?」
 ///
 /// ⚠️Null whenever no canvas is mounted, which a headless save, a test, and
-/// the moments between layer switches all really are. [landNow] answers
-/// false there rather than making every caller ask first.
+/// the moments between layer switches all really are: [landAll] lands
+/// nothing there rather than making every caller ask first.
 class LiveStrokeLanding {
   /// Held up by the mounted canvas view and taken back when it goes — see
   /// [InteractiveBrushEditCanvasView.strokeLander], which explains
@@ -33,6 +33,8 @@ class LiveStrokeLanding {
   /// goes down, and the last word was the old one's null (F-419).
   final ViewHand<StrokeLander> lander = ViewHand();
 
-  /// Lands the stroke in flight, if any. Answers whether anything landed.
-  bool landNow() => lander.now?.call() ?? false;
+  /// Lands what the hand has done: the stroke in flight, before anything is
+  /// waited for — and done once what the engine still works out of it has
+  /// landed too ([LandedNow.coming]).
+  Future<void> landAll() async => lander.now?.call().coming;
 }

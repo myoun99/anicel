@@ -297,14 +297,36 @@ class _BrushEditFill implements GradientRangeHold {
       _lifted();
       return;
     }
+    final letGo = _letGo = asked.then((_) {
+      if (_state.mounted && _state._fillPress?.pointer == held.pointer) {
+        _lifted();
+      }
+    });
     unawaited(
-      asked.then((_) {
-        if (_state.mounted && _state._fillPress?.pointer == held.pointer) {
-          _lifted();
+      letGo.whenComplete(() {
+        if (identical(_letGo, letGo)) {
+          _letGo = null;
         }
       }),
     );
   }
+
+  /// The press let go of whose floods are still to be told ([lift]).
+  Future<void>? _letGo;
+
+  /// Lands the fill the hand let go of without its frame — for a save a
+  /// person asks for and a close, which take what the hand has done
+  /// (`LiveStrokeLanding`): now where its range is known, and as soon as it
+  /// is where the engine still works it out.
+  ///
+  /// ↩️Till 2026-12-29 neither knew of it: the file was written without the
+  /// fill, and a project with nothing else to lose closed on it unasked.
+  LandedNow landLetGo() => (
+    landed: _runPendingFillCommit(),
+    coming: _letGo?.then((_) {
+      _runPendingFillCommit();
+    }),
+  );
 
   /// [lift], every flood of the press told.
   void _lifted() {
@@ -496,11 +518,12 @@ class _BrushEditFill implements GradientRangeHold {
     SchedulerBinding.instance.ensureVisualUpdate();
   }
 
-  void _runPendingFillCommit() {
+  /// Whether there was one to commit.
+  bool _runPendingFillCommit() {
     final pending = _state._pendingFill;
     _state._pendingFill = null;
     if (pending == null || !_state.mounted) {
-      return;
+      return false;
     }
     landResult(
       tiles: pending.tiles,
@@ -508,6 +531,7 @@ class _BrushEditFill implements GradientRangeHold {
       blend: _state.widget.inputSettings().blendMode,
       base: pending.base,
     );
+    return true;
   }
 
   /// Shows [tiles] — a fill's result, made by the commit's own function

@@ -22,6 +22,7 @@ import '../../brush/text_tool_options.dart';
 import '../../text/cel_text_bake.dart' show CelTextBaker;
 import '../../text/cel_text_layout.dart'
     show CelTextBox, celTextAwaitsAFace, celTextBoxOf;
+import '../landed_now.dart';
 import 'cel_text_editing_controller.dart';
 import 'cel_text_session.dart';
 
@@ -759,17 +760,21 @@ class CelTextTool extends ChangeNotifier {
     _changed();
   }
 
-  /// Lands everything this tool holds AS IT IS SHOWN, now — and keeps in
-  /// hand what is in hand: what a save a PERSON asked for takes
+  /// Lands everything this tool holds — and keeps in hand what is in hand:
+  /// what a save a PERSON asked for, and a close, takes
   /// (`ProjectFileDoor._settleWorkInFlight`; of the pen, 유저 2026-09-10:
   /// 「그냥 스트로크 커밋시키고 저장로직 발동시키면 되는거아닌가?」). The file
   /// then holds the text they were looking at when they asked, and the
   /// typing goes on: what is typed after lands when the visit ends, a step
   /// of its own.
   ///
-  /// Answers whether anything landed. (Whoever draws the canvas hears of it
-  /// from the text itself, which then stands on what the cel carries.)
-  bool landShown() => _wayOut.landShown();
+  /// Where the engine still sets the last letters typed, it lands once they
+  /// are shown — one step, whole. ↩️Till 2026-12-29 it landed what stood
+  /// there, and the file was a letter short of what had been typed.
+  ///
+  /// (Whoever draws the canvas hears of a landing from the text itself,
+  /// which then stands on what the cel carries.)
+  LandedNow landForASave() => _wayOut.landForASave();
 
   /// Whether anything is in hand or still owed a landing — what a step of
   /// history asks before it is taken.

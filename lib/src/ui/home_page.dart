@@ -2476,15 +2476,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// The strokes held for their frame come before that: drawn, they are
   /// work the question asks about
   /// ([StandsWithItsPicture.afterWhatCameFirst]). So are the line the pen is
-  /// in the middle of and a text not set yet, landed as a save a person asks
-  /// for lands them ([LiveStrokeLanding.landNow]). ↩️Till 2026-12-29 they
-  /// were counted by nobody: a project with nothing else to lose closed on
-  /// them without a word.
+  /// in the middle of, a fill let go of and a text not set yet, landed as a
+  /// save a person asks for lands them ([LiveStrokeLanding.landAll]). ↩️Till
+  /// 2026-12-29 they were counted by nobody: a project with nothing else to
+  /// lose closed on them without a word.
   Future<bool> _settleWithItOnScreen(EditorSessionManager session) async {
     if (identical(session, _session)) {
       final landed = Completer<void>();
-      session.standsWithItsPicture.afterWhatCameFirst(() {
-        session.liveStrokeLanding.landNow();
+      session.standsWithItsPicture.afterWhatCameFirst(() async {
+        await session.liveStrokeLanding.landAll();
         _canvasSelectionCommands.landPendingMoveThen(landed.complete);
       });
       await landed.future;
