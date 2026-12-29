@@ -794,6 +794,30 @@ bool runHasEnded(File ticket) {
   }
 }
 
+/// Where the runs' temp folders stand: the system temp — but on Windows a
+/// folder of this machine's own, beside the line's ([queueFolder]).
+///
+/// 🚨WINDOWS EMPTIES ITS TEMP WHILE A RUN STANDS IN IT (card a-running-
+/// tests-temp-folder-is-emptied-from-outside-on-the-surface). Four times
+/// from 2026-12-20 to 12-28 the folder of a running test file went, two
+/// lanes' folders within a hundredth of a second of each other, and every
+/// test left in the file was red with a path not found. What fits all four
+/// is Storage Sense (검증/서피스 12-29): it runs where the disk is short,
+/// the days it says it ran on hold those four, and what went held no file
+/// at the time — a folder with one, as the lock's, stayed. ⚠️Not seen at
+/// it: it keeps the hour of its last run alone. A file held open in the
+/// run's folder would keep that folder and none a test makes within it;
+/// outside the system's temp nothing sweeps but us.
+///
+/// ⚠️Spelled as Windows spells it: a run refuses a temp of `C:/…`.
+Directory runTempHome(Map<String, String> environment, {bool? windows}) {
+  if (!(windows ?? Platform.isWindows)) return Directory.systemTemp;
+  final machine = machineCacheFolder(environment);
+  return machine == null
+      ? Directory.systemTemp
+      : Directory('$machine/temp'.replaceAll('/', r'\'));
+}
+
 /// The temp folder of one `flutter test` a tool starts — the line's command,
 /// a batch of `affected_tests`, a mutant's suite — which goes when it ends.
 ///
@@ -824,14 +848,19 @@ bool runHasEnded(File ticket) {
 class RunTemp {
   RunTemp._(this.folder, this._lock);
 
-  /// Takes the first free folder in [parent] — the system temp unless a test
+  /// Takes the first free folder in [parent] — [runTempHome] unless a test
   /// names one — of the checkout at [where] (the folder the child runs in),
   /// empties it of what a killed run left, and holds its lock until [end];
   /// first what every other ended run left there goes ([sweepEndedRunTemps]).
   factory RunTemp.take({Directory? parent, DateTime? now, String? where}) {
-    final at = parent ?? Directory.systemTemp;
+    final at = parent ?? runTempHome(Platform.environment);
     final checkout = where ?? Directory.current.path;
     sweepEndedRunTemps(at, now: now);
+    // What the runs left there before they stood in [runTempHome], and those
+    // of a checkout older than it.
+    if (parent == null && at.path != Directory.systemTemp.path) {
+      sweepEndedRunTemps(Directory.systemTemp, now: now);
+    }
     for (var number = 0; ; number++) {
       final folder = Directory(
         '${at.path}${Platform.pathSeparator}${runTempName(checkout, number)}',

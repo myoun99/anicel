@@ -2181,8 +2181,8 @@ List<String> stillRunning(String report) {
 final _testOutput = RegExp(r'\+\d+|All tests passed|Some tests failed');
 
 /// The folder a run writes its batches' reports to: a [RunTemp] of the
-/// checkout, in a parent of its own ([kReportsParent]) under [temp] — the
-/// system temp unless a test names one.
+/// checkout, in a parent of its own ([kReportsParent]) under [temp] —
+/// [runTempHome] unless a test names one.
 ///
 /// 🗣️2026-11-20 (card the-wide-check-takes-five-hours): it was a new
 /// `affected-times*` folder each run, removed when the run ended — and each
@@ -2191,12 +2191,12 @@ final _testOutput = RegExp(r'\+\d+|All tests passed|Some tests failed');
 /// one whose checkout is gone goes with the sweep.
 ///
 /// ⛔A PARENT OF ITS OWN: the batches' temps are [RunTemp]s of the same
-/// checkout in the system temp, numbered from 0, and the hooks runner keeps
+/// checkout in [runTempHome], numbered from 0, and the hooks runner keeps
 /// a build only while TEMP is what it was. Beside them this folder would
 /// take number 0 and move every batch to 1 — every hook built again.
 RunTemp takeReportsFolder({Directory? temp}) => RunTemp.take(
   parent: Directory(
-    '${(temp ?? Directory.systemTemp).path}'
+    '${(temp ?? runTempHome(Platform.environment)).path}'
     '${Platform.pathSeparator}$kReportsParent',
   ),
 );
