@@ -30,7 +30,7 @@ use crate::fail;
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::{TILE_BYTES, TileAt};
 use crate::kernels::shared::{
-    Copied, Encoded, Given, INK_BOX_WGSL, NO_PAGE, Own, Pages, TILE_WGSL, copied, cut_by, encode_on,
+    Copied, Encoded, Given, INK_BOX_WGSL, NO_PAGE, Own, Pages, TILE_WGSL, copied, cut_by,
     encoded, fits, le_words, page_table, pipeline, plane, range, runs, tiles_a_pass,
 };
 
@@ -229,7 +229,7 @@ impl Write {
                 encoded(&self.pages, &self.changed, pool, pass, given, own)
             })
             .collect();
-        encode_on(engine, encoder, &dispatches);
+        encoding.computes(&dispatches);
         Some(Some(changed))
     }
 

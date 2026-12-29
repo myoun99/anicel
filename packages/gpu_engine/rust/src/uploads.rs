@@ -18,7 +18,8 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::device::Submission;
+use crate::device::{Engine, Submission};
+use crate::kernels::shared::{Encoded, Held};
 use crate::submits::now_micros;
 
 /// The bytes of a chunk: the words of a stroke's step over a cut of sixty
@@ -79,7 +80,9 @@ pub(crate) type AsksOfIt = Box<dyn FnOnce(Option<Submission>) + Send>;
 
 /// An encoder, and the chunks what it puts goes up through.
 pub(crate) struct Recording {
-    pub(crate) encoder: wgpu::CommandEncoder,
+    /// Behind it, what `held` holds ([`Self::encoder`]).
+    encoder: wgpu::CommandEncoder,
+    held: Held,
     /// The last is written from `used` on.
     chunks: Vec<wgpu::Buffer>,
     used: u64,
@@ -100,13 +103,31 @@ pub(crate) struct Went {
 
 impl From<wgpu::CommandEncoder> for Recording {
     fn from(encoder: wgpu::CommandEncoder) -> Self {
-        Self { encoder, chunks: Vec::new(), used: 0, asks: Vec::new(), begun: now_micros() }
+        Self { encoder, held: Held::default(), chunks: Vec::new(), used: 0, asks: Vec::new(), begun: now_micros() }
     }
 }
 
 impl Recording {
     pub(crate) fn new(device: &wgpu::Device) -> Self {
         device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default()).into()
+    }
+
+    /// The encoder, for what is no dispatch: what was held goes ahead of it.
+    pub(crate) fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
+        self.held.go_on(&mut self.encoder);
+        &mut self.encoder
+    }
+
+    /// `dispatches` behind all it has, in one pass with the dispatches they
+    /// follow ([`Held`]).
+    pub(crate) fn computes(&mut self, engine: &Engine, dispatches: &[Encoded]) {
+        self.held.holds(engine, &mut self.encoder, dispatches);
+    }
+
+    /// Whether a dispatch it holds reads or writes `buffer`: what is put
+    /// there goes behind them, and parts them from what comes after.
+    pub(crate) fn binds(&self, buffer: &wgpu::Buffer) -> bool {
+        self.held.binds(buffer)
     }
 
     /// `bytes` — a whole number of words — on `onto` from its byte `at` for
@@ -134,6 +155,9 @@ impl Recording {
         if let Ok(mut mapped) = chunk.get_mapped_range_mut(self.used..self.used + length) {
             mapped.slice(..).copy_from_slice(bytes);
         }
+        if self.held.binds(onto) {
+            self.held.go_on(&mut self.encoder);
+        }
         self.encoder.copy_buffer_to_buffer(chunk, self.used, onto, at, length);
         self.used = (self.used + length).next_multiple_of(wgpu::MAP_ALIGNMENT);
     }
@@ -151,7 +175,8 @@ impl Recording {
 
     /// Its commands, to submit, and what is left to do once they are: the
     /// chunks they copy from are the device's till then.
-    pub(crate) fn finish(self) -> (wgpu::CommandBuffer, Went) {
+    pub(crate) fn finish(mut self) -> (wgpu::CommandBuffer, Went) {
+        self.held.go_on(&mut self.encoder);
         for chunk in &self.chunks {
             chunk.unmap();
         }

@@ -10,7 +10,7 @@ use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use crate::clock::Clock;
-use crate::kernels::shared::{Counted, built_here, put_built_here};
+use crate::kernels::shared::{Counted, Encoded, built_here, put_built_here};
 use crate::submits::Submits;
 use crate::told::Listener;
 use crate::took::Took;
@@ -119,7 +119,7 @@ pub struct Engine {
     pub(crate) work: crate::kernels::composite::Work,
     /// The words a walk's passes and a show's draws read, kept so too
     /// (`Work::of_words`).
-    pub(crate) plans: crate::kernels::composite::Work,
+    pub(crate) plans: crate::kernels::composite::WordPlans,
     /// The buffers a walk made for itself, kept for the next
     /// (kernels/composite's `Spares`).
     pub(crate) spares: crate::kernels::composite::Spares,
@@ -1065,9 +1065,25 @@ impl<'a> Encoding<'a> {
         self.engine
     }
 
-    /// The encoder the next part encodes on.
+    /// The encoder the next part encodes on, where it is no dispatch
+    /// ([`Self::computes`]).
     pub(crate) fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
-        &mut self.recording().encoder
+        self.recording().encoder()
+    }
+
+    /// `dispatches` in order behind what is encoded so far, each seeing what
+    /// the ones before it put, as in one pass (`encode_on`): in the pass of
+    /// the dispatches ahead of them, a body before's too, where nothing else
+    /// lies between ([`crate::kernels::shared::Held`]).
+    pub(crate) fn computes(&mut self, dispatches: &[Encoded]) {
+        let engine = self.engine;
+        self.recording().computes(engine, dispatches);
+    }
+
+    /// Whether words put on `buffer` now would part what is encoded next
+    /// from the pass before it.
+    pub(crate) fn binds(&mut self, buffer: &wgpu::Buffer) -> bool {
+        self.recording().binds(buffer)
     }
 
     /// `bytes` on `onto` from its byte `at`, in this encoding's turn: what is

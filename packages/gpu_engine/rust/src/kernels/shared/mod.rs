@@ -23,6 +23,8 @@ mod every_test_pool;
 #[cfg(test)]
 mod every_verb;
 #[cfg(test)]
+mod held_tests;
+#[cfg(test)]
 mod no_product_shifted_down;
 #[cfg(test)]
 mod no_structs_by_number_in_a_uniform;
@@ -82,9 +84,11 @@ use crate::device::{CompilerTurn, Engine, KernelSource};
 pub(crate) use copies::{Copied, copied};
 pub(crate) use counted::Counted;
 pub(crate) use dispatch::{
-    Encoded, Laid, aligned, bands, buffer_holds, chunks, encode, encode_laid, encode_on, fits, flat, land_storage_writes, le_bytes, le_words, passes_on_the_plan, plane, range, room,
+    Encoded, Held, Laid, aligned, bands, buffer_holds, chunks, encode, encode_laid, encode_on, fits, flat, land_storage_writes, le_bytes, le_words, passes_on_the_plan, plane, range, room,
     rows_a_binding, tiles_a_page, tiles_a_pass, whole, words_bound, words_buffer,
 };
+#[cfg(test)]
+pub(crate) use dispatch::PASSES;
 pub(crate) use paged::{Given, Run, cut_by, encoded, given};
 pub(crate) use pages::{NO_PAGE, Own, Pages, page_table, runs};
 pub(crate) use resample::{CEILING, ResampleMap, ResampleMode, ResampleModes, q};

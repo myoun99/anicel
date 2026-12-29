@@ -56,7 +56,7 @@ use crate::kernels::blend::{BLEND_WGSL, mode};
 use crate::kernels::composite::TileAt;
 use mix::MixRun;
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, WIDE_WGSL, encode_on, passes_on_the_plan, pipeline,
+    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, WIDE_WGSL, passes_on_the_plan, pipeline,
     range, runs, sixteen_bit, whole,
 };
 
@@ -833,7 +833,7 @@ impl Dabs {
                 Some(Encoded { pipeline: &way.pipeline, bound, groups })
             })
             .collect();
-        encode_on(engine, encoding.encoder(), &dispatches);
+        encoding.computes(&dispatches);
         Some(())
     }
 }
@@ -912,7 +912,7 @@ fn laid(encoding: &mut Encoding, summing: &[wgpu::ComputePipeline; 2], buffer: &
             let tip = engine.filled("summed tip", &tip, wgpu::BufferUsages::STORAGE);
             let [rows, columns] = summing;
             let along = side + 1 + picture.div_ceil(256);
-            encode_on(engine, encoding.encoder(), &[
+            encoding.computes(&[
                 Encoded { pipeline: rows, bound: whole(&[(0, buffer), (1, &tip)]), groups: (along, 1, 1) },
                 Encoded { pipeline: columns, bound: whole(&[(0, buffer), (1, &tip)]), groups: (*side, 1, 1) },
             ]);

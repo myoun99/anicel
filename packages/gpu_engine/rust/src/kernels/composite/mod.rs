@@ -132,7 +132,7 @@ use crate::kernels::plugin::Pace;
 use crate::kernels::pool::{Lying, Stamps};
 use crate::kernels::shared::{
     Encoded, ISQRT_WGSL, LUMA_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
-    ResampleModes, WIDE_WGSL, encode_on, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
+    ResampleModes, WIDE_WGSL, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
     passes_on_the_plan, range, room, runs, storage_format, tiles_a_page, tiles_a_pass, whole,
 };
 use crate::platform::{self, stores};
@@ -1476,6 +1476,63 @@ impl<'a> Target<'a> {
     }
 }
 
+/// The buffers walks and shows read their words from, kept from one to the
+/// next on their engine.
+///
+/// More than one, so the words of a walk go ahead of the walks held before it
+/// and all of them in one pass ([`crate::kernels::shared::Held`]): put on the
+/// buffer one of those reads, they would go behind it. ↩️One till 2026-12-29.
+#[derive(Clone, Default)]
+pub(crate) struct WordPlans(Arc<Mutex<Vec<wgpu::Buffer>>>);
+
+impl WordPlans {
+    /// How many are kept: a stroke's step has its landing's walks, the
+    /// screen's and the show's.
+    const KEPT: usize = 4;
+
+    /// The buffer that holds `words` for what `encoding` encodes next, past
+    /// them whatever an earlier use left: put there in its turn
+    /// ([`Encoding::puts`]), so what it encoded before reads what it put
+    /// before.
+    ///
+    /// ↩️A buffer made filled at each walk and each show till 2026-12-24
+    /// (`uploads.rs` has what one costs).
+    pub(crate) fn of_words(&self, encoding: &mut Encoding, words: &[u8]) -> wgpu::Buffer {
+        let size = (words.len() as u64).next_power_of_two();
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let holds = |plan: &wgpu::Buffer| plan.size() >= size;
+        let free = kept.iter().position(|plan| holds(plan) && !encoding.binds(plan));
+        // With as many as are kept, one a dispatch held reads does: the words
+        // go behind it.
+        let serves = free.or_else(|| kept.iter().position(holds).filter(|_| kept.len() == Self::KEPT));
+        let at = serves.unwrap_or_else(|| {
+            let plan = encoding.engine().device().create_buffer(&wgpu::BufferDescriptor {
+                label: Some("plan"),
+                size,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            if kept.len() == Self::KEPT {
+                kept.remove(0);
+            }
+            kept.push(plan);
+            kept.len() - 1
+        });
+        encoding.puts(&kept[at], 0, words);
+        kept[at].clone()
+    }
+
+    /// The buffers kept, let go: the next use makes its own.
+    pub(crate) fn let_go(&self) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
+    /// The bytes of the buffers kept.
+    pub(crate) fn bytes(&self) -> u64 {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).iter().map(wgpu::Buffer::size).sum()
+    }
+}
+
 /// Where a run puts each of its output tiles, in the order asked: a place
 /// on `pages` each — fresh slots of the pool a picture is kept in
 /// ([`Composite::run_onto`]).
@@ -1512,44 +1569,18 @@ pub(crate) struct Work(Arc<Mutex<Option<wgpu::Buffer>>>);
 impl Work {
     /// A work buffer of `size` bytes at least.
     pub(crate) fn of(&self, engine: &Engine, size: u64) -> wgpu::Buffer {
-        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
-        self.holding(engine, ("work", size, usage))
-    }
-
-    /// The buffer kept, where it holds `size` bytes, or one made and kept
-    /// in its place.
-    fn holding(
-        &self,
-        engine: &Engine,
-        (label, size, usage): (&str, u64, wgpu::BufferUsages),
-    ) -> wgpu::Buffer {
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(work) = kept.as_ref().filter(|work| work.size() >= size) {
             return work.clone();
         }
         let work = engine.device().create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
+            label: Some("work"),
             size,
-            usage,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         *kept = Some(work.clone());
         work
-    }
-
-    /// The buffer that holds `words` for what `encoding` encodes next, past
-    /// them whatever an earlier use left: put there in its turn
-    /// ([`Encoding::puts`]), so what it encoded before reads what it put
-    /// before.
-    ///
-    /// ↩️A buffer made filled at each walk and each show till 2026-12-24
-    /// (`uploads.rs` has what one costs).
-    pub(crate) fn of_words(&self, encoding: &mut Encoding, words: &[u8]) -> wgpu::Buffer {
-        let size = (words.len() as u64).next_power_of_two();
-        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST;
-        let plan = self.holding(encoding.engine(), ("plan", size, usage));
-        encoding.puts(&plan, 0, words);
-        plan
     }
 
     /// The buffer kept, let go: the next run makes its own.
@@ -2867,12 +2898,12 @@ impl Composite {
                 in_submit = 0;
             }
             in_submit += chunk_tiles;
-            let encoder = encoding.encoder();
             if let Some(mask) = plan.mask {
                 let (plane, bytes) = mask.rows(&rows);
                 if !bytes.is_empty() {
                     let length = bytes.end - bytes.start;
-                    encoder.copy_buffer_to_buffer(plane, bytes.start, &work, mask_at(chunk_tiles) * 4, length);
+                    let onto = mask_at(chunk_tiles) * 4;
+                    encoding.encoder().copy_buffer_to_buffer(plane, bytes.start, &work, onto, length);
                 }
             }
             let dispatches: Vec<Encoded> = batches
@@ -2905,12 +2936,12 @@ impl Composite {
                     Encoded { pipeline, bound, groups }
                 })
                 .collect();
-            encode_on(engine, encoder, &dispatches);
+            encoding.computes(&dispatches);
             passes += dispatches.len();
             if let Target::Still { onto, first } = target {
                 let a_tile = 2 * TILE_BYTES;
                 let (at, length) = ((first + first_tile) as u64 * a_tile, chunk_tiles as u64 * a_tile);
-                encoder.copy_buffer_to_buffer(&work, 0, onto, at, length);
+                encoding.encoder().copy_buffer_to_buffer(&work, 0, onto, at, length);
             }
         }
         Some(passes)

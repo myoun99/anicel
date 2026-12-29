@@ -5,6 +5,7 @@
 //! kernel to need them (11-05) — a kernel's own module adds its bindings,
 //! never its own plumbing.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 
@@ -337,24 +338,103 @@ pub(crate) fn encode_on(
     encoder: &mut wgpu::CommandEncoder,
     dispatches: &[Encoded],
 ) {
-    let bind_groups: Vec<wgpu::BindGroup> = dispatches
-        .iter()
-        .map(|dispatch| {
-            engine.device().create_bind_group(&wgpu::BindGroupDescriptor {
-                label: None,
-                layout: &dispatch.pipeline.get_bind_group_layout(0),
-                entries: &dispatch.bound,
-            })
-        })
-        .collect();
-    let mut compute = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
-    for (dispatch, bind_group) in dispatches.iter().zip(&bind_groups) {
-        let (across, down, deep) = dispatch.groups;
-        compute.set_pipeline(dispatch.pipeline);
-        compute.set_bind_group(0, bind_group, &[]);
-        compute.dispatch_workgroups(across, down, deep);
-    }
+    in_one_pass(encoder, dispatches.iter().map(|dispatch| Ready::new(engine, dispatch)).collect());
     crate::submits::encoded(dispatches.iter().map(|dispatch| dispatch.groups));
+}
+
+/// A dispatch with its group bound: what a pass is encoded of.
+struct Ready {
+    pipeline: wgpu::ComputePipeline,
+    bind_group: wgpu::BindGroup,
+    groups: (u32, u32, u32),
+}
+
+impl Ready {
+    fn new(engine: &Engine, dispatch: &Encoded) -> Self {
+        let bind_group = engine.device().create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &dispatch.pipeline.get_bind_group_layout(0),
+            entries: &dispatch.bound,
+        });
+        Self { pipeline: dispatch.pipeline.clone(), bind_group, groups: dispatch.groups }
+    }
+}
+
+fn in_one_pass(encoder: &mut wgpu::CommandEncoder, dispatches: Vec<Ready>) {
+    #[cfg(test)]
+    PASSES.set(PASSES.get() + 1);
+    let mut compute = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+    for Ready { pipeline, bind_group, groups: (across, down, deep) } in &dispatches {
+        compute.set_pipeline(pipeline);
+        compute.set_bind_group(0, bind_group, &[]);
+        compute.dispatch_workgroups(*across, *down, *deep);
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The compute passes encoded on this thread.
+    pub(crate) static PASSES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The dispatches of an encoder's bodies not yet encoded on it
+/// ([`crate::device::Encoding::computes`]): they go in one pass, once
+/// something that is no dispatch is encoded behind them, or it is finished.
+///
+/// 🚨WHY (card the-line-stands-within-ten-ms-of-the-pen, 브러시/렌더링
+/// 2026-12-29): wgpu gives a pass two command lists of its own — its
+/// barriers', and its own — and what lies between two passes a third. A
+/// stroke's step went in seventeen, for four compute passes with the copy of
+/// the words each reads ahead of it. 🔬The main PC, D3D12, the engine alone:
+/// opening and closing them 0.32 to 0.35 ms of the 0.78 to 0.82 its
+/// encoder's finish took, and with the memory busy the finish is the largest
+/// part of what the engine's thread does for a step.
+///
+/// A copy of words ahead of them all is none of theirs to wait for, but
+/// where one of them binds what it is put on ([`Self::binds`]).
+#[derive(Default)]
+pub(crate) struct Held {
+    dispatches: Vec<Ready>,
+    buffers: HashSet<wgpu::Buffer>,
+    textures: HashSet<wgpu::Texture>,
+}
+
+impl Held {
+    /// Whether one of them reads or writes `buffer`.
+    pub(crate) fn binds(&self, buffer: &wgpu::Buffer) -> bool {
+        self.buffers.contains(buffer)
+    }
+
+    /// Holds `dispatches` behind those it holds, which go on `encoder` first
+    /// where the two bind one texture: a pass puts no barrier between two
+    /// write-only uses of it ([`land_storage_writes`]).
+    pub(crate) fn holds(&mut self, engine: &Engine, encoder: &mut wgpu::CommandEncoder, dispatches: &[Encoded]) {
+        let (mut buffers, mut textures) = (Vec::new(), Vec::new());
+        for entry in dispatches.iter().flat_map(|dispatch| &dispatch.bound) {
+            match &entry.resource {
+                wgpu::BindingResource::Buffer(bound) => buffers.push(bound.buffer),
+                wgpu::BindingResource::BufferArray(bound) => buffers.extend(bound.iter().map(|bound| bound.buffer)),
+                wgpu::BindingResource::TextureView(view) => textures.push(view.texture()),
+                wgpu::BindingResource::TextureViewArray(views) => textures.extend(views.iter().map(|view| view.texture())),
+                _ => {}
+            }
+        }
+        if textures.iter().any(|texture| self.textures.contains(*texture)) {
+            self.go_on(encoder);
+        }
+        self.buffers.extend(buffers.into_iter().cloned());
+        self.textures.extend(textures.into_iter().cloned());
+        self.dispatches.extend(dispatches.iter().map(|dispatch| Ready::new(engine, dispatch)));
+        crate::submits::encoded(dispatches.iter().map(|dispatch| dispatch.groups));
+    }
+
+    /// Encodes them on `encoder`, none held after.
+    pub(crate) fn go_on(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        let Self { dispatches, .. } = std::mem::take(self);
+        if !dispatches.is_empty() {
+            in_one_pass(encoder, dispatches);
+        }
+    }
 }
 
 /// Encodes `dispatches` in order and submits them; the caller waits —
