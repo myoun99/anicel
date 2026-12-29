@@ -191,11 +191,39 @@ void main() {
       addTearDown(other.dispose);
       transports.add(other);
       other.play();
-      shift = false;
       await hand.moveTo(const Offset(20, 10));
+      shift = false;
+      await hand.moveTo(const Offset(30, 10));
       expect(other.isPlaying, isTrue, reason: 'held since before it');
       transports.remove(other);
     });
+
+    for (final (said, handed) in [
+      ('built over', false),
+      ('handed', true),
+    ]) {
+      testWidgets('as the gate is $said a run already going are no press of '
+          'it, let go while it plays', (tester) async {
+        if (handed) {
+          await pumpGate(tester);
+          final before = transports;
+          transports = PlaybackTransports();
+          addTearDown(before.dispose);
+        }
+        final other = FakePlaybackTransport();
+        addTearDown(other.dispose);
+        transports.add(other);
+        other.play();
+        shift = true;
+        await pumpGate(tester);
+        final hand = await hover(tester);
+        await hand.moveTo(const Offset(20, 10));
+        shift = false;
+        await hand.moveTo(const Offset(30, 10));
+        expect(other.isPlaying, isTrue);
+        transports.remove(other);
+      });
+    }
   });
 
   testWidgets('stopped, the work surface does its own job', (tester) async {
