@@ -795,7 +795,7 @@ bool runHasEnded(File ticket) {
 }
 
 /// Where the runs' temp folders stand: the system temp — but on Windows a
-/// folder of this machine's own, beside the line's ([queueFolder]).
+/// folder of their own, in the user's.
 ///
 /// 🚨WINDOWS EMPTIES ITS TEMP WHILE A RUN STANDS IN IT (card a-running-
 /// tests-temp-folder-is-emptied-from-outside-on-the-surface). Four times
@@ -858,15 +858,21 @@ class RunTemp {
   /// Takes the first free folder in [parent] — [runTempHome] unless a test
   /// names one — of the checkout at [where] (the folder the child runs in),
   /// empties it of what a killed run left, and holds its lock until [end];
-  /// first what every other ended run left there goes ([sweepEndedRunTemps]).
-  factory RunTemp.take({Directory? parent, DateTime? now, String? where}) {
+  /// first what every other ended run left there goes ([sweepEndedRunTemps]),
+  /// and what the runs left in [before], the system's temp, where they stood
+  /// before [runTempHome] did and those of an older checkout stand yet. A test
+  /// that names its [parent] alone has nothing of the machine's swept.
+  factory RunTemp.take({
+    Directory? parent,
+    Directory? before,
+    DateTime? now,
+    String? where,
+  }) {
     final at = parent ?? runTempHome(Platform.environment);
     final checkout = where ?? Directory.current.path;
-    sweepEndedRunTemps(at, now: now);
-    // What the runs left there before they stood in [runTempHome], and those
-    // of a checkout older than it.
-    if (parent == null && at.path != Directory.systemTemp.path) {
-      sweepEndedRunTemps(Directory.systemTemp, now: now);
+    final old = before ?? (parent == null ? Directory.systemTemp : at);
+    for (final home in {at.path, old.path}) {
+      sweepEndedRunTemps(Directory(home), now: now);
     }
     for (var number = 0; ; number++) {
       final folder = Directory(

@@ -887,6 +887,28 @@ void main() {
       next.end();
     });
 
+    test("🚨what the runs left where they stood before goes too: the system's "
+        'temp, of a run that stands out of it', () {
+      final home = Directory('${parent.path}/home')..createSync();
+      final left = leftBy(runTempName('${parent.path}/gone', 0));
+
+      RunTemp.take(parent: home, now: later, where: checkout('lane-a')).end();
+      expect(left.existsSync(), isTrue, reason: 'a test that names its own');
+
+      RunTemp.take(
+        parent: home,
+        before: parent,
+        now: later,
+        where: checkout('lane-a'),
+      ).end();
+      expect(left.existsSync(), isFalse);
+      expect(
+        File('tool/test_queue.dart').readAsStringSync(),
+        contains('before ?? (parent == null ? Directory.systemTemp : at);'),
+        reason: 'where the tools, which name neither, sweep',
+      );
+    });
+
     test("⛔what is no ended run's folder stays: one that may not be locked "
         "yet, one this process holds, another tool's", () {
       final young = leftBy('${kRunTempPrefix}1_1');
