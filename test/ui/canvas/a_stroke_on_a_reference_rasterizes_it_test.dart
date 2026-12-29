@@ -181,15 +181,15 @@ void main() {
     tester,
   ) async {
     final (session, row) = await openOnAReference(tester);
-    // An fx with no box of its own on the canvas, so the press is the
-    // tool's to refuse — the transform's lane wears the row's box, which
-    // takes a drag as its own.
-    session.effectsAndFx.addEffectToActiveLayer(EffectKind.blur);
+    // An fx with nothing of its own on the canvas, so the press is the
+    // tool's to refuse — the transform's lane wears the row's box, and a
+    // blur's its mark in the paper's middle, which take a drag as theirs.
+    session.effectsAndFx.addEffectToActiveLayer(EffectKind.levels);
     await tester.pumpAndSettle();
-    final blur = rowOf(session, row).effects
-        .firstWhere((effect) => effect.kind == EffectKind.blur)
+    final levels = rowOf(session, row).effects
+        .firstWhere((effect) => effect.kind == EffectKind.levels)
         .id;
-    session.standOnRow(LaneRowAddress(row, effectGroupLaneId(blur)));
+    session.standOnRow(LaneRowAddress(row, effectGroupLaneId(levels)));
     await tester.pumpAndSettle();
 
     var said = false;
