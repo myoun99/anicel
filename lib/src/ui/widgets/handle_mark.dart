@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
@@ -25,7 +27,31 @@ import 'package:flutter/widgets.dart';
 ///
 /// ⚠️What each host keeps is its colours — a guide wears its own, a point
 /// in hand the accent — and the order its marks are taken in.
-enum HandleMarkShape { square, disc }
+///
+/// The last three are an effect's alone (`EffectMark`): 🗣️유저 2026-12-29,
+/// 「손잡이는 최대한 다양하게」 — a mark says by its shape what it carries.
+enum HandleMarkShape {
+  square,
+  disc,
+
+  /// How softly, how far past an edge.
+  diamond,
+
+  /// How strong, how high.
+  pill,
+
+  /// How many: a disc with a dot in it.
+  dotted;
+
+  /// What it is drawn in, across and down, for a mark [side] wide.
+  Size sizeOf(double side) => switch (this) {
+    square || disc || dotted => Size.square(side),
+    // Its corners reach as far as a square's sides, and it looks the smaller
+    // for it: at rest it goes out to where the two look alike.
+    diamond => Size.square(math.min(side * 1.4, handleGrabSide)),
+    pill => Size(side * 1.75, side * 0.75),
+  };
+}
 
 /// What a mark is drawn across at rest — its line on its edge.
 const double handleMarkSide = 9;
@@ -34,16 +60,26 @@ const double handleMarkSide = 9;
 /// drawn across — its line inside — while the hand is on it.
 const double handleGrabSide = 16;
 
-/// The box a press at a mark standing [at] takes it in.
-Rect handleGrabBox(Offset at) =>
-    Rect.fromCenter(center: at, width: handleGrabSide, height: handleGrabSide);
+/// The box a press at a mark standing [at] takes it in: what it is drawn in
+/// under the hand.
+Rect handleGrabBox(
+  Offset at, {
+  HandleMarkShape shape = HandleMarkShape.square,
+}) {
+  final size = shape.sizeOf(handleGrabSide);
+  return Rect.fromCenter(center: at, width: size.width, height: size.height);
+}
 
 /// Whether a press at [press] takes the mark of [shape] standing [at] — in
 /// its box, or in the disc that box holds.
 bool handleMarkTakes(HandleMarkShape shape, Offset at, Offset press) =>
     switch (shape) {
-      HandleMarkShape.square => handleGrabBox(at).contains(press),
-      HandleMarkShape.disc => (press - at).distance <= handleGrabSide / 2,
+      HandleMarkShape.square ||
+      HandleMarkShape.diamond ||
+      HandleMarkShape.pill =>
+        handleGrabBox(at, shape: shape).contains(press),
+      HandleMarkShape.disc ||
+      HandleMarkShape.dotted => (press - at).distance <= handleGrabSide / 2,
     };
 
 /// Paints the mark of [shape] standing [at] — filled in [fill], its line in
@@ -69,16 +105,37 @@ void paintHandleMark(
         ..strokeWidth = inkWidth
         ..color = ink,
   ];
+  final size = shape.sizeOf(side);
+  final box = Rect.fromCenter(
+    center: at,
+    width: size.width,
+    height: size.height,
+  );
   for (final paint in paints) {
     switch (shape) {
       case HandleMarkShape.square:
-        canvas.drawRect(
-          Rect.fromCenter(center: at, width: side, height: side),
+        canvas.drawRect(box, paint);
+      case HandleMarkShape.disc || HandleMarkShape.dotted:
+        canvas.drawCircle(at, side / 2, paint);
+      case HandleMarkShape.diamond:
+        canvas.drawPath(
+          Path()..addPolygon([
+            box.topCenter,
+            box.centerRight,
+            box.bottomCenter,
+            box.centerLeft,
+          ], true),
           paint,
         );
-      case HandleMarkShape.disc:
-        canvas.drawCircle(at, side / 2, paint);
+      case HandleMarkShape.pill:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(box, Radius.circular(box.height / 2)),
+          paint,
+        );
     }
+  }
+  if (shape == HandleMarkShape.dotted && ink != null) {
+    canvas.drawCircle(at, side / 4, Paint()..color = ink);
   }
 }
 

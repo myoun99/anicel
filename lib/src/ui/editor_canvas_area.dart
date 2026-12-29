@@ -14,9 +14,9 @@ import '../models/cel_number_letters.dart' show celNumberWriting;
 import '../models/layer_effect.dart';
 import '../services/cel_numbered_row.dart' show celNumberLettersOf;
 import 'text/cel_number_paint.dart' show celNumberBox;
-import 'timeline/effect_lane_editing.dart' show maskKeyedAt;
+import 'timeline/effect_lane_editing.dart' show effectKeyedAt, maskKeyedAt;
 import 'timeline/effect_lane_policy.dart'
-    show effectBoxedOn, effectLaneId, parseEffectLaneId;
+    show asEffectLanesWrite, effectBoxedOn, effectLaneId, parseEffectLaneId;
 import '../models/camera_path_settings.dart';
 import '../models/camera_pose.dart';
 import '../models/canvas_size.dart';
@@ -25,6 +25,7 @@ import '../models/rows_as_printed.dart'
     show EyeOnThePage, trackAsPrinted;
 import '../models/pasteboard_bounds.dart';
 import '../models/canvas_viewport.dart';
+import '../models/effect_handles.dart' show handlesOfEffect;
 import '../models/layer_id.dart';
 import '../models/key_path_walk.dart' show KeyPathKnob, keyPathKnobs;
 import '../models/mask_outline.dart' show MaskPath;
@@ -41,6 +42,7 @@ import '../services/playback/frame_demand.dart'
     show DemandedPicture, FrameGhosts, nameTagsPictureOf, standingPicturesOf;
 import '../services/playback/playback_frame_mapping.dart'
     show TrackStackContribution;
+import '../services/effect_handle_places.dart';
 import '../services/last_stroke_slot.dart';
 import '../services/mask_cut.dart' show masksOf;
 import '../services/mask_drawing.dart'
@@ -91,6 +93,7 @@ import 'shortcuts/editor_action_registry.dart' show EditorActionIds;
 import 'shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import 'session/canvas_adjust.dart' show CameraSizeDraft;
 import 'canvas/bitmap_surface_painter.dart';
+import 'canvas/effect_marks_shown.dart';
 import 'canvas/flip_hud_controller.dart';
 import '../models/drawing_guide.dart';
 import 'canvas/guide_overlay.dart';
@@ -217,12 +220,13 @@ typedef _LaneLanding =
       required String description,
     });
 
-/// How a mask's box hands what a handle's drag makes of the mask to its
-/// lanes ([_EditorCanvasAreaState._maskBox]) — [_LaneLanding]'s of a whole
+/// How a mask's box and an effect's marks hand what a drag makes of the
+/// effect to its lanes ([_EditorCanvasAreaState._maskBox],
+/// [_EditorCanvasAreaState._effectMarksBox]) — [_LaneLanding]'s of a whole
 /// effect.
-typedef _MaskLanding =
+typedef _WholeEffectLanding =
     RowBoxLanding<T> Function<T>(
-      LayerEffect Function(LayerEffect mask, int frame, T value) editOf, {
+      LayerEffect Function(LayerEffect effect, int frame, T value) editOf, {
       required String description,
     });
 
@@ -1644,8 +1648,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 
   /// The box an effect declares while the lane [_HostFrame.effectBoxLane]
   /// names is stood on ([effectBoxedOn]) — over the picture it draws
-  /// ([_effectPictureBox]), a mask's shape ([_maskBox]) or a point's cross
-  /// ([_effectPointBox]) — on the
+  /// ([_effectPictureBox]), a mask's shape ([_maskBox]) or the marks its
+  /// values are touched by ([_effectMarksBox]) — on the
   /// row whose value the lanes show: a track-SE row's at the global frame
   /// (F-102). Each grab writes ONE key at the playhead, one undo, through
   /// the lane's own keys ([LaneVerbs.editEffectKeysAtPlayhead]), as the
@@ -1678,7 +1682,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         frame,
         viewport,
         canvasSize,
-        landing: _maskLandings(session, row.id, boxed.effect.id),
+        landing: _wholeEffectLandings(session, row.id, boxed.effect.id),
         mask: resolved,
         space: space,
         name: name,
@@ -1696,33 +1700,31 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
             landing: _effectLandings(
               session,
               row.id,
-              effectLaneId(boxed.effect.id, boxed.lanes.single),
+              effectLaneId(
+                boxed.effect.id,
+                boxed.lane ?? effectStandLanes.first,
+              ),
             ),
           )
-        : _effectPointBox(
+        : _effectMarksBox(
             frame,
             viewport,
             canvasSize,
             row: row,
-            points: _pointsOnPaper(boxed, resolved, canvasSize),
-            space: space,
+            marks: EffectMarksShown(
+              EffectHandlePlaces.of(
+                resolved,
+                handlesOfEffect(boxed.effect),
+                canvasSize,
+              ),
+              lane: boxed.lane,
+              toCanvas: space.toCanvas,
+              fromCanvas: space.fromCanvas,
+            ),
+            effect: boxed.effect.id,
             name: name,
           );
   }
-
-  /// Where the points of the effect [boxed] stands on are on the paper, by
-  /// their lanes, as it is [resolved].
-  static Map<String, CanvasPoint> _pointsOnPaper(
-    ({LayerEffect effect, List<String> lanes}) boxed,
-    ResolvedLayerEffect resolved,
-    CanvasSize canvasSize,
-  ) => {
-    for (final lane in boxed.lanes)
-      effectLaneId(boxed.effect.id, lane): resolved.pointOnPaper(
-        lane,
-        canvasSize,
-      ),
-  };
 
   /// What a handle's drag makes of the keys of effect lane [laneId] of row
   /// [layerId]: shown while it moves, written once it lets go
@@ -1812,7 +1814,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     _HostFrame frame,
     CanvasViewport viewport,
     CanvasSize canvasSize, {
-    required _MaskLanding landing,
+    required _WholeEffectLanding landing,
     required ResolvedLayerEffect mask,
     required _ShownSpace space,
     required String name,
@@ -1879,7 +1881,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   static List<RowBoxKnob> _maskCorners(
     MaskOnCanvas shown, {
     required MaskPath path,
-    required _MaskLanding landing,
+    required _WholeEffectLanding landing,
     required String name,
   }) {
     final pathPointAt = shown.pathPointAt;
@@ -1900,9 +1902,9 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     ];
   }
 
-  /// What a handle's drag makes of mask [id] of row [layerId] — several of
+  /// What a handle's drag makes of effect [id] of row [layerId] — several of
   /// its lanes at once — shown while it moves, written once it lets go.
-  _MaskLanding _maskLandings(
+  _WholeEffectLanding _wholeEffectLandings(
     EditorSessionManager session,
     LayerId layerId,
     EffectId id,
@@ -1912,12 +1914,12 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       changed: (value) => verbs.previewEffectAtPlayhead(
         layerId,
         id,
-        (mask, frame) => editOf(mask, frame, value),
+        (effect, frame) => editOf(effect, frame, value),
       ),
       committed: (value) => verbs.editEffectAtPlayhead(
         layerId,
         id,
-        (mask, frame) => editOf(mask, frame, value),
+        (effect, frame) => editOf(effect, frame, value),
         description: description,
       ),
     );
@@ -1950,41 +1952,63 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     );
   }
 
-  /// The crosses of an effect's [points], by lane (I-132-Q12 b) — a radial
-  /// blur's centre — while a point's lane or its effect's header is stood on
-  /// ([effectBoxedOn]): the cross a row's anchor point is placed with, where
-  /// the canvas shows each — on the row's paper, laid where the row is — and
-  /// a drag keys the point where it lets go, as Position's key is laid
-  /// ([_movedTo]).
-  Widget _effectPointBox(
+  /// The [marks] an effect's values are touched by, while its header or a
+  /// value's lane is stood on ([effectBoxedOn]), where the canvas shows each
+  /// — on the row's paper, laid where the row is: a point's cross (I-132-Q12
+  /// b), the one a row's anchor point is placed with, and the squares, discs
+  /// and lines of its lengths and angles. A drag keys what it carries where
+  /// it lets go — a point as Position's key is laid ([_movedTo]).
+  Widget _effectMarksBox(
     _HostFrame frame,
     CanvasViewport viewport,
     CanvasSize canvasSize, {
     required Layer row,
-    required Map<String, CanvasPoint> points,
-    required _ShownSpace space,
+    required EffectMarksShown marks,
+    required EffectId effect,
     required String name,
   }) {
     final session = frame.session;
+    final whole = _wholeEffectLandings(session, row.id, effect);
     return RowTransformBox(
-      // A point frames nothing: the cross alone, as a row's anchor stands
-      // over a row with nothing drawn.
+      // A mark frames nothing: it stands alone, as a row's anchor does over
+      // a row with nothing drawn.
       corners: const [],
-      pose: TransformPose(center: space.toCanvas(points.values.first)),
+      pose: TransformPose(center: marks.first),
       pasteboard: session.pasteboardOf(canvasSize),
       viewport: viewport,
       onCancelled: session.laneVerbs.endLaneEditPreview,
       crosses: [
-        for (final MapEntry(key: laneId, value: point) in points.entries)
+        for (final (:id, :at) in marks.points)
           (
-            at: space.toCanvas(point),
-            value: space.toCanvas(point),
-            landing: _effectLandings(session, row.id, laneId)<CanvasPoint>(
-              (dropped) => _movedTo(space.fromCanvas(dropped)),
+            at: at,
+            value: at,
+            landing: _effectLandings(
+              session,
+              row.id,
+              effectLaneId(effect, id),
+            )<CanvasPoint>(
+              (dropped) => _movedTo(marks.fromCanvas(dropped)),
               description: 'Move $name',
             ),
           ),
       ],
+      marks: [
+        for (final (:shape, :at, :aside, :valuesAt) in marks.carried(viewport))
+          (
+            shape: shape,
+            at: at,
+            aside: aside,
+            landing: whole<CanvasPoint>(
+              (effect, frame, dropped) => effectKeyedAt(
+                effect,
+                frame,
+                asEffectLanesWrite(effect.specs, valuesAt(dropped)),
+              ),
+              description: 'Edit $name',
+            ),
+          ),
+      ],
+      guides: marks.guides,
       tangents: _rowPathTangents(frame, canvasSize),
     );
   }

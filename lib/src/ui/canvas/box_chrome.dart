@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../dashed_path.dart';
 import '../theme/app_theme.dart';
 import '../widgets/handle_mark.dart';
 
@@ -115,6 +116,32 @@ void paintBoxChrome(
   }
 }
 
+/// A line beside an effect's marks, on screen: closed or open, and how it is
+/// dashed — whole, where null.
+typedef BoxGuideChrome = ({
+  List<Offset> line,
+  bool closed,
+  DashPattern? dashes,
+});
+
+/// The lines beside an effect's marks, each in [color] over white as a
+/// path's handle is ([_paintOnAny]).
+void paintBoxGuides(
+  Canvas canvas,
+  List<BoxGuideChrome> guides, {
+  required Color color,
+}) {
+  for (final (:line, :closed, :dashes) in guides) {
+    final whole = Path()..addPolygon(line, closed);
+    final drawn = dashes == null ? [whole] : dashesAlong(whole, dashes);
+    _paintOnAny(color, (paint) {
+      for (final path in drawn) {
+        canvas.drawPath(path, paint);
+      }
+    });
+  }
+}
+
 /// The rotation centre: a cross, drawn LAST so it reads over the box.
 ///
 /// 🗣️유저 2026-09-20 handed CLIP's own as the reference — 「디자인은 별도
@@ -143,7 +170,14 @@ void _paintLineOnAny(
   Canvas canvas,
   List<(Offset, Offset)> lines,
   Color color,
-) {
+) => _paintOnAny(color, (paint) {
+  for (final (from, to) in lines) {
+    canvas.drawLine(from, to, paint);
+  }
+});
+
+/// What [draw] strokes, in white and in [color] over it.
+void _paintOnAny(Color color, void Function(Paint paint) draw) {
   final white = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 3
@@ -152,9 +186,5 @@ void _paintLineOnAny(
     ..style = PaintingStyle.stroke
     ..strokeWidth = _chromeStroke
     ..color = color;
-  for (final paint in [white, ink]) {
-    for (final (from, to) in lines) {
-      canvas.drawLine(from, to, paint);
-    }
-  }
+  [white, ink].forEach(draw);
 }

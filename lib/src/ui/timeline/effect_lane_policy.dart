@@ -2,6 +2,7 @@ import 'dart:ui' show Offset, VoidCallback;
 
 import 'package:flutter/foundation.dart' show Listenable;
 
+import '../../models/effect_handles.dart' show handlesOfEffect;
 import '../../models/fx_basis.dart';
 import '../../models/fx_plugin_description.dart';
 import '../../models/key_line.dart';
@@ -73,14 +74,18 @@ String effectLaneId(EffectId effectId, String parameterId) =>
 }
 
 /// The effect of [effects] the CANVAS's box drives while [laneId] is stood
-/// on, and the [lanes] of it whose keys the box moves — R5 #10, 「an fx
+/// on, and the [lane] of it stood on, null on its header — R5 #10, 「an fx
 /// declares its own manipulators」 (`canvasManipulatorsForLane`): an
 /// effect on and drawing declares, on its header and on the lanes its
 /// keys keep as a transform's ([LayerEffect.transformLaneAt]), the box
 /// over the picture it draws — where it stands — as a transform's header
-/// and its Position and Scale declare the row's; or a point's cross — on
-/// its header, every point's. Its colours and numbers, and every lane of
-/// any other effect, declare none. Null for every other lane.
+/// and its Position and Scale declare the row's; any other, the marks its
+/// values are touched by ([handlesOfEffect]) — on its header every one's,
+/// on a value's lane that value's. Null for every other lane.
+///
+/// 🗣️the-fx-system-grows-with-its-users-Q1 (유저 2026-12-29): 「캔버스에서
+/// 최대한 조작하게하고싶어서. 물론 … 헤더에 섰을때 얘기지만」. ↩️Only a point
+/// was touched on the canvas; its colours and numbers declared none.
 ///
 /// 🗣️every-path-is-bent-where-its-key-stands (유저 2026-12-20): 「머리줄엔
 /// 조작가능한게 전부 나오니까」. ↩️A header declared its FIRST point's cross
@@ -95,7 +100,7 @@ String effectLaneId(EffectId effectId, String parameterId) =>
 /// 캔버스에 뜨고 조작가능하고, 키에 서도 해당 키 조작가능한거면 가능할수
 /// 있게」. ↩️Only the transform's lanes declared one, so a cel number's
 /// header and its Position and Scale drew nothing on the canvas.
-({LayerEffect effect, List<String> lanes})? effectBoxedOn(
+({LayerEffect effect, String? lane})? effectBoxedOn(
   List<LayerEffect> effects,
   String? laneId,
 ) {
@@ -107,19 +112,16 @@ String effectLaneId(EffectId effectId, String parameterId) =>
     if (effect.id != address.effectId) {
       continue;
     }
-    if (effect.kind == EffectKind.mask) {
-      return effect.enabled && effect.drawn != null
-          ? (effect: effect, lanes: const [maskCenterId])
-          : null;
-    }
-    final lanes = switch (address.parameterId) {
-      final lane? => [if (effect.transformLaneAt(lane) != null) lane],
-      null when effect.kind.drawsItsOwnPicture => [effectStandLanes.first],
-      null => effect.points.keys.toList(),
+    final lane = address.parameterId;
+    final declares = switch (effect.kind) {
+      EffectKind.mask => effect.drawn != null,
+      final kind when kind.drawsItsOwnPicture =>
+        lane == null || effect.transformLaneAt(lane) != null,
+      _ => handlesOfEffect(effect).any(
+        (handle) => lane == null || handle.carries.contains(lane),
+      ),
     };
-    return effect.enabled && lanes.isNotEmpty
-        ? (effect: effect, lanes: lanes)
-        : null;
+    return effect.enabled && declares ? (effect: effect, lane: lane) : null;
   }
   return null;
 }
@@ -582,3 +584,23 @@ String? scrubEffectLaneValue(
       : scrubbedNumber(current, dragDelta);
   return formatEffectLaneValue(spec, spec.clamp(scrubbed));
 }
+
+/// [values] of [specs]' parameters as a drag of a mark on the canvas writes
+/// them: to the digit their lanes show, as a scrub there does
+/// ([scrubEffectLaneValue]) — a pixel's whole.
+///
+/// 🗣️유저 2026-09-22: 「캔버스쪽 직접 손으로 끌어서 이동하는거는 소수점은
+/// 이동안되게. 즉 스냅. 15다음이 15.2 이런식말고 16되도록」.
+Map<String, double> asEffectLanesWrite(
+  List<EffectParameterSpec> specs,
+  Map<String, double> values,
+) => {
+  for (final spec in specs)
+    if (values[spec.id] case final value?)
+      spec.id: switch (spec.unit) {
+        EffectParameterUnit.pixels => value.roundToDouble(),
+        _ =>
+          parseEffectLaneValue(spec, formatEffectLaneValue(spec, value)) ??
+              value,
+      },
+};

@@ -677,6 +677,33 @@ List<LayerEffect>? effectsWithEffectEdited(
   LayerEffect? Function(LayerEffect effect) edit,
 ) => _editEffect(effects, effectId, edit);
 
+/// [effect] with each of [values] keyed at [frame], by the parameter's id
+/// and kept to its range — a mark or a mask's box dragged on the canvas,
+/// which keys as a value typed into its lane does
+/// ([effectsWithLaneValueEdited]).
+LayerEffect effectKeyedAt(
+  LayerEffect effect,
+  int frame,
+  Map<String, double> values,
+) {
+  var next = effect;
+  for (final MapEntry(key: id, :value) in values.entries) {
+    final spec = next.specOf(id)!;
+    final parameter = next.parameterOf(id);
+    next = next.withParameter(
+      id,
+      parameter.copyWith(
+        track: parameter.track.withKey(
+          frame,
+          spec.clamp(value),
+          outgoing: spec.keyExit,
+        ),
+      ),
+    );
+  }
+  return next;
+}
+
 /// [mask] at [frame] as the canvas has it — drawn there, or its box or one
 /// of its corners dragged: each value handed keyed there, as one typed into
 /// its lane is ([effectsWithLaneValueEdited]).
@@ -713,27 +740,11 @@ LayerEffect maskKeyedAt(
       ),
     );
   }
-  for (final (id, value) in [
-    (maskWidthId, width),
-    (maskHeightId, height),
-    (maskRotationId, rotation),
-  ]) {
-    if (value == null) {
-      continue;
-    }
-    final spec = next.specOf(id)!;
-    final parameter = next.parameterOf(id);
-    next = next.withParameter(
-      id,
-      parameter.copyWith(
-        track: parameter.track.withKey(
-          frame,
-          spec.clamp(value),
-          outgoing: spec.keyExit,
-        ),
-      ),
-    );
-  }
+  next = effectKeyedAt(next, frame, {
+    maskWidthId: ?width,
+    maskHeightId: ?height,
+    maskRotationId: ?rotation,
+  });
   final corners = path ??
       (drawn == null || drawn.shape.isItsBox ? null : drawn.path);
   return corners == null
